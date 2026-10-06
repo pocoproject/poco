@@ -33,6 +33,7 @@ public:
 	void testSendFileRange();
 	void testShutdownBidirectional();
 	void testStaleErrorQueue();
+	void testHandshakeTimeout();
 
 	void setUp();
 	void tearDown();
