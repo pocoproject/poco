@@ -40,6 +40,7 @@ public:
 	void testCachedSession();
 	void testUnknownContentLength();
 	void testServerAbort();
+	void testStalledPeerTimeout();
 
 
 	void setUp();
