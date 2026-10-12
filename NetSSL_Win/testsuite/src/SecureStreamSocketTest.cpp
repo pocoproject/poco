@@ -11,6 +11,7 @@
 #include "SecureStreamSocketTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/Buffer.h"
 #include "Poco/Net/TCPServer.h"
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/Net/TCPServerConnectionFactory.h"
@@ -125,6 +126,53 @@ void SecureStreamSocketTest::testSendReceive()
 }
 
 
+void SecureStreamSocketTest::testBufVecAndBufferOverloadsRefused()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SocketAddress sa("127.0.0.1", svs.address().port());
+	SecureStreamSocket ss(sa);
+	char data[] = "cleartext";
+	Poco::Net::SocketBufVec vec{Poco::Net::Socket::makeBuffer(data, sizeof(data) - 1)};
+	try
+	{
+		ss.sendBytes(vec);
+		fail("sendBytes() of a SocketBufVec bypasses TLS - must throw");
+	}
+	catch (Poco::InvalidAccessException&)
+	{
+	}
+	try
+	{
+		ss.receiveBytes(vec);
+		fail("receiveBytes() into a SocketBufVec bypasses TLS - must throw");
+	}
+	catch (Poco::InvalidAccessException&)
+	{
+	}
+	Poco::Buffer<char> pocoBuffer(0);
+	try
+	{
+		ss.receiveBytes(pocoBuffer);
+		fail("receiveBytes() into a Poco::Buffer bypasses TLS - must throw");
+	}
+	catch (Poco::InvalidAccessException&)
+	{
+	}
+
+	// the echo arrives intact only if the refused calls did not touch the connection
+	int n = ss.sendBytes("hello, world!", 13);
+	assertTrue (n == 13);
+	char buffer[256];
+	n = ss.receiveBytes(buffer, sizeof(buffer));
+	assertTrue (n == 13);
+	assertTrue (std::string(buffer, n) == "hello, world!");
+	ss.close();
+}
+
+
 void SecureStreamSocketTest::testPeek()
 {
 	SecureServerSocket svs(0);
@@ -215,6 +263,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("SecureStreamSocketTest");
 
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBufVecAndBufferOverloadsRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeek);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNB);
 
