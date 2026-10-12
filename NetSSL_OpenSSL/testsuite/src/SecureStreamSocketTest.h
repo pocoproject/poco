@@ -26,6 +26,7 @@ public:
 
 	void testSendReceive();
 	void testPeek();
+	void testBufVecAndBufferOverloadsRefused();
 	void testNB();
 	void testSendFile();
 	void testSendFileLarge();

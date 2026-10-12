@@ -32,6 +32,9 @@ namespace Net {
 class NetSSL_Win_API SecureStreamSocket: public StreamSocket
 	/// A subclass of StreamSocket for secure SSL sockets.
 	///
+	/// The sendBytes() and receiveBytes() overloads taking a SocketBufVec
+	/// or a Poco::Buffer throw a Poco::InvalidAccessException.
+	///
 	/// A few notes about nonblocking IO:
 	/// sendBytes() and receiveBytes() can return a
 	/// negative value when using a nonblocking socket, which means
