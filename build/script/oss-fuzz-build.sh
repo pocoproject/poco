@@ -15,6 +15,8 @@ make -j$(nproc)
 
 # Copy binaries with preserving historical names
 cp bin/JSON-parse-fuzzer $OUT/json_parser_fuzzer
+cp bin/JSON-stringify-fuzzer $OUT/json_stringify_fuzzer
+cp bin/JSON-var-fuzzer $OUT/json_var_fuzzer
 cp bin/XML-parse-fuzzer $OUT/xml_parser_fuzzer
 cp bin/Foundation-datetime-fuzzer $OUT/date_time_fuzzer
 cp bin/Foundation-misc-fuzzer $OUT/foundation_misc_fuzzer
@@ -38,6 +40,8 @@ zip -q -r -j $OUT/mcp_event_stream_fuzzer_seed_corpus.zip $SRC/poco/AI/MCP/HTTP/
 zip -q -r -j $OUT/date_time_fuzzer_seed_corpus.zip $SRC/poco/Foundation/fuzzing/seed/DateTime
 zip -q -r -j $OUT/jwt_decode_fuzzer_seed_corpus.zip $SRC/poco/JWT/fuzzing/seed/Token
 zip -q -r -j $OUT/json_parser_fuzzer_seed_corpus.zip $SRC/poco/JSON/fuzzing/seed/JSON
+zip -q -r -j $OUT/json_stringify_fuzzer_seed_corpus.zip $SRC/poco/JSON/fuzzing/seed/Var
+zip -q -r -j $OUT/json_var_fuzzer_seed_corpus.zip $SRC/poco/JSON/fuzzing/seed/Var
 zip -q -r -j $OUT/zip_archive_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/Archive
 zip -q -r -j $OUT/zip_decompress_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/Archive
 zip -q -r -j $OUT/net_address_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Address
@@ -50,6 +54,8 @@ cp $SRC/poco/AI/MCP/fuzzing/mcp.dict $OUT/mcp_client_fuzzer.dict
 cp $SRC/poco/AI/MCP/HTTP/fuzzing/eventstream.dict $OUT/mcp_event_stream_fuzzer.dict
 cp $SRC/poco/JWT/fuzzing/jwt.dict $OUT/jwt_decode_fuzzer.dict
 cp $SRC/poco/JSON/fuzzing/json.dict $OUT/json_parser_fuzzer.dict
+cp $SRC/poco/JSON/fuzzing/json.dict $OUT/json_stringify_fuzzer.dict
+cp $SRC/poco/JSON/fuzzing/json.dict $OUT/json_var_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/http.dict $OUT/http_message_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/mail.dict $OUT/mail_message_fuzzer.dict
 cp $SRC/poco/Zip/fuzzing/zip.dict $OUT/zip_archive_fuzzer.dict
