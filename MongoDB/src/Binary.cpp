@@ -17,6 +17,8 @@
 #include "Poco/Exception.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/StreamCopier.h"
+#include <algorithm>
+#include <array>
 #include <cstring>
 #include <sstream>
 
@@ -24,6 +26,48 @@ using namespace std::string_literals;
 
 
 namespace Poco::MongoDB {
+
+
+namespace {
+
+
+constexpr std::size_t UUID_SIZE = 16;
+// Ends of the RFC 4122 fields time_low, time_mid and time_hi_and_version.
+constexpr std::size_t TIME_LOW_END = 4;
+constexpr std::size_t TIME_MID_END = 6;
+constexpr std::size_t TIME_HI_END = 8;
+
+
+[[nodiscard]] unsigned char uuidSubtype(Binary::UUIDRepresentation representation)
+{
+	return static_cast<unsigned char>(representation == Binary::UUIDRepresentation::STANDARD ? Binary::SUBTYPE_UUID : Binary::SUBTYPE_UUID_OLD);
+}
+
+
+void reorderUUIDBytes(unsigned char* bytes, Binary::UUIDRepresentation representation)
+	/// Converts between RFC 4122 byte order and the byte order of the given
+	/// representation. Each conversion is its own inverse.
+{
+	switch (representation)
+	{
+	case Binary::UUIDRepresentation::JAVA_LEGACY:
+		std::reverse(bytes, bytes + UUID_SIZE / 2);
+		std::reverse(bytes + UUID_SIZE / 2, bytes + UUID_SIZE);
+		break;
+	case Binary::UUIDRepresentation::CSHARP_LEGACY:
+		std::reverse(bytes, bytes + TIME_LOW_END);
+		std::reverse(bytes + TIME_LOW_END, bytes + TIME_MID_END);
+		std::reverse(bytes + TIME_MID_END, bytes + TIME_HI_END);
+		break;
+	case Binary::UUIDRepresentation::STANDARD:
+	case Binary::UUIDRepresentation::PYTHON_LEGACY:
+	default:
+		break;
+	}
+}
+
+
+} // namespace
 
 
 Binary::Binary():
@@ -41,12 +85,17 @@ Binary::Binary(Poco::Int32 size, unsigned char subtype):
 
 
 Binary::Binary(const UUID& uuid):
-	_buffer(128 / 8),
-	_subtype(SUBTYPE_UUID)
+	Binary(uuid, UUIDRepresentation::STANDARD)
 {
-    unsigned char szUUID[16];
-    uuid.copyTo(reinterpret_cast<char*>(szUUID));
-    _buffer.assign(szUUID, 16);
+}
+
+
+Binary::Binary(const UUID& uuid, UUIDRepresentation representation):
+	_buffer(UUID_SIZE),
+	_subtype(uuidSubtype(representation))
+{
+	uuid.copyTo(reinterpret_cast<char*>(_buffer.begin()));
+	reorderUUIDBytes(_buffer.begin(), representation);
 }
 
 
@@ -105,13 +154,21 @@ std::string Binary::toString(int indent) const
 
 UUID Binary::uuid() const
 {
-	if (_subtype == SUBTYPE_UUID && _buffer.size() == 16)
-	{
-		UUID uuid;
-		uuid.copyFrom(reinterpret_cast<const char*>(_buffer.begin()));
-		return uuid;
-	}
-	throw BadCastException("Invalid subtype");
+	return uuid(UUIDRepresentation::STANDARD);
+}
+
+
+UUID Binary::uuid(UUIDRepresentation representation) const
+{
+	if (_subtype != uuidSubtype(representation) || _buffer.size() != UUID_SIZE)
+		throw BadCastException("Invalid subtype");
+
+	std::array<unsigned char, UUID_SIZE> bytes{};
+	std::copy(_buffer.begin(), _buffer.end(), bytes.begin());
+	reorderUUIDBytes(bytes.data(), representation);
+	UUID uuid;
+	uuid.copyFrom(reinterpret_cast<const char*>(bytes.data()));
+	return uuid;
 }
 
 

@@ -31,7 +31,9 @@
 #include "Poco/BinaryWriter.h"
 #include "Poco/Exception.h"
 #include "Poco/DateTime.h"
+#include "Poco/HexBinaryEncoder.h"
 #include "Poco/UTF8Encoding.h"
+#include "Poco/UUID.h"
 #include "Poco/UUIDGenerator.h"
 #include <limits>
 #include <sstream>
@@ -71,6 +73,17 @@ namespace
 		writer.flush();
 		return os.str();
 	}
+
+	[[nodiscard]] std::string hex(const Binary& binary)
+	{
+		std::ostringstream os;
+		Poco::HexBinaryEncoder encoder(os);
+		encoder << binary.toRawString();
+		encoder.close();
+		return os.str();
+	}
+
+	const Poco::UUID TEST_UUID("00112233-4455-6677-8899-aabbccddeeff");
 }
 
 
@@ -832,6 +845,90 @@ void BSONTest::testBinarySubtypes()
 	assertEqual(static_cast<int>(doc->get<Binary::Ptr>("md5")->subtype()), static_cast<int>(Binary::SUBTYPE_MD5));
 	assertEqual(static_cast<int>(doc->get<Binary::Ptr>("encrypted")->subtype()), static_cast<int>(Binary::SUBTYPE_ENCRYPTED));
 	assertEqual(static_cast<int>(doc->get<Binary::Ptr>("userDefined")->subtype()), static_cast<int>(Binary::SUBTYPE_USER_DEFINED));
+}
+
+
+void BSONTest::testBinaryUUIDRepresentations()
+{
+	const struct
+	{
+		Binary::UUIDRepresentation representation;
+		unsigned char subtype;
+		std::string bytes;
+	} cases[] = {
+		{Binary::UUIDRepresentation::STANDARD, Binary::SUBTYPE_UUID, "00112233445566778899aabbccddeeff"s},
+		{Binary::UUIDRepresentation::PYTHON_LEGACY, Binary::SUBTYPE_UUID_OLD, "00112233445566778899aabbccddeeff"s},
+		{Binary::UUIDRepresentation::JAVA_LEGACY, Binary::SUBTYPE_UUID_OLD, "7766554433221100ffeeddccbbaa9988"s},
+		{Binary::UUIDRepresentation::CSHARP_LEGACY, Binary::SUBTYPE_UUID_OLD, "33221100554477668899aabbccddeeff"s}
+	};
+	for (const auto& c: cases)
+	{
+		const Binary binary(TEST_UUID, c.representation);
+		assertEqual(static_cast<int>(c.subtype), static_cast<int>(binary.subtype()));
+		assertEqual(c.bytes, hex(binary));
+		assertTrue(binary.uuid(c.representation) == TEST_UUID);
+	}
+	assertTrue(Binary(TEST_UUID).uuid() == TEST_UUID);
+}
+
+
+void BSONTest::testBinaryUUIDRepresentationMismatch()
+{
+	const auto rejected = [](const Binary& binary, Binary::UUIDRepresentation representation)
+		/// Returns true if binary.uuid(representation) throws BadCastException.
+	{
+		try
+		{
+			static_cast<void>(binary.uuid(representation));
+			return false;
+		}
+		catch (Poco::BadCastException&)
+		{
+			return true;
+		}
+	};
+
+	const Binary standard(TEST_UUID);
+	assertTrue(rejected(standard, Binary::UUIDRepresentation::PYTHON_LEGACY));
+	assertTrue(rejected(standard, Binary::UUIDRepresentation::JAVA_LEGACY));
+	assertTrue(rejected(standard, Binary::UUIDRepresentation::CSHARP_LEGACY));
+
+	const Binary legacy(TEST_UUID, Binary::UUIDRepresentation::JAVA_LEGACY);
+	assertTrue(rejected(legacy, Binary::UUIDRepresentation::STANDARD));
+	try
+	{
+		static_cast<void>(legacy.uuid());
+		fail("uuid() accepted subtype 0x03");
+	}
+	catch (Poco::BadCastException&)
+	{
+	}
+
+	const Binary shortLegacy("0123456789"s, Binary::SUBTYPE_UUID_OLD);
+	assertTrue(rejected(shortLegacy, Binary::UUIDRepresentation::PYTHON_LEGACY));
+}
+
+
+void BSONTest::testBinaryUUIDLegacySerializeDocument()
+{
+	Document doc;
+	doc.add("java"s, Binary::Ptr(new Binary(TEST_UUID, Binary::UUIDRepresentation::JAVA_LEGACY)));
+	doc.add("csharp"s, Binary::Ptr(new Binary(TEST_UUID, Binary::UUIDRepresentation::CSHARP_LEGACY)));
+
+	std::istringstream istr(serialize(doc));
+	Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+	Document copy;
+	copy.read(reader);
+
+	const Binary::Ptr java = copy.get<Binary::Ptr>("java"s);
+	assertEqual(static_cast<int>(Binary::SUBTYPE_UUID_OLD), static_cast<int>(java->subtype()));
+	assertEqual("7766554433221100ffeeddccbbaa9988"s, hex(*java));
+	assertTrue(java->uuid(Binary::UUIDRepresentation::JAVA_LEGACY) == TEST_UUID);
+
+	const Binary::Ptr csharp = copy.get<Binary::Ptr>("csharp"s);
+	assertEqual(static_cast<int>(Binary::SUBTYPE_UUID_OLD), static_cast<int>(csharp->subtype()));
+	assertEqual("33221100554477668899aabbccddeeff"s, hex(*csharp));
+	assertTrue(csharp->uuid(Binary::UUIDRepresentation::CSHARP_LEGACY) == TEST_UUID);
 }
 
 
@@ -2614,6 +2711,9 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testBinaryGeneric);
 	CppUnit_addTest(pSuite, BSONTest, testBinaryUUID);
 	CppUnit_addTest(pSuite, BSONTest, testBinarySubtypes);
+	CppUnit_addTest(pSuite, BSONTest, testBinaryUUIDRepresentations);
+	CppUnit_addTest(pSuite, BSONTest, testBinaryUUIDRepresentationMismatch);
+	CppUnit_addTest(pSuite, BSONTest, testBinaryUUIDLegacySerializeDocument);
 
 	// ObjectId tests
 	CppUnit_addTest(pSuite, BSONTest, testObjectID);
