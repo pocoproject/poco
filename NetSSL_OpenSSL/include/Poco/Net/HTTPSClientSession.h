@@ -67,6 +67,10 @@ class NetSSL_API HTTPSClientSession: public HTTPClientSession
 	/// to the HTTPSClientSession, the HTTPSClientSession class will
 	/// attempt to reuse a previously obtained Session object in
 	/// case of a reconnect with the same peer host name.
+	///
+	/// SNI and certificate verification use the peer host name (getHost(),
+	/// unless one has been set on the socket), also when an address has been
+	/// set with setResolvedAddress().
 {
 public:
 	enum

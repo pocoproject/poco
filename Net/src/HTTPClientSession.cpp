@@ -198,9 +198,27 @@ void HTTPClientSession::initProxySessionFactory()
 void HTTPClientSession::setHost(const std::string& host)
 {
 	if (!connected())
+	{
 		_host = host;
+		_resolvedAddress.reset();
+	}
 	else
 		throw IllegalStateException("Cannot set the host for an already connected session");
+}
+
+
+void HTTPClientSession::setResolvedAddress(const IPAddress& address)
+{
+	if (!connected())
+		_resolvedAddress = address;
+	else
+		throw IllegalStateException("Cannot set the resolved address for an already connected session");
+}
+
+
+void HTTPClientSession::clearResolvedAddress()
+{
+	_resolvedAddress.reset();
 }
 
 
@@ -667,6 +685,8 @@ void HTTPClientSession::reconnect()
 	{
 		if (SocketAddress::isUnixLocal(_host))
 			addr = SocketAddress(_host);
+		else if (_resolvedAddress.has_value())
+			addr = SocketAddress(*_resolvedAddress, _port);
 		else
 			addr = SocketAddress(_host, _port);
 	}

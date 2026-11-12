@@ -58,6 +58,11 @@ public:
 	void testProxyNonTunnel();
 	void testGlobalProxyConfig();
 	void testBypassProxyExtended();
+	void testResolvedAddress();
+	void testSetResolvedAddressWhenConnectedThrows();
+	void testResolvedAddressCleared();
+	void testProxyIgnoresResolvedAddress();
+	void testBypassedProxyUsesResolvedAddress();
 	void testChunkedFramingErrorReconnects();
 	void testInvalidRequestKeepsConnection();
 	void testIncompleteFixedLengthResponse();
