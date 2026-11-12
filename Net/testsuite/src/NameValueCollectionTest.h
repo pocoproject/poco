@@ -25,6 +25,7 @@ public:
 	~NameValueCollectionTest();
 
 	void testNameValueCollection();
+	void testGetAll();
 
 	void setUp();
 	void tearDown();

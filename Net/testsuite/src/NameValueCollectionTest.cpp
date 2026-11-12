@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/Exception.h"
+#include <vector>
 
 
 using Poco::Net::NameValueCollection;
@@ -106,6 +107,35 @@ void NameValueCollectionTest::testNameValueCollection()
 }
 
 
+void NameValueCollectionTest::testGetAll()
+{
+	NameValueCollection nvc;
+	assertTrue (nvc.getAll("Set-Cookie").empty());
+
+	nvc.add("Content-Type", "text/plain");
+	nvc.add("Set-Cookie", "a=1");
+	nvc.add("Server", "test");
+	nvc.add("set-cookie", "b=2");
+	nvc.add("SET-COOKIE", "c=3");
+	nvc.add("Content-Length", "0");
+
+	const std::vector<std::string> cookies{"a=1", "b=2", "c=3"};
+	assertTrue (nvc.getAll("Set-Cookie") == cookies);
+	assertTrue (nvc.getAll("set-cookie") == cookies);
+	const std::vector<std::string> servers{"test"};
+	assertTrue (nvc.getAll("SERVER") == servers);
+	assertTrue (nvc.getAll("Cookie").empty());
+
+	nvc.set("set-cookie", "d=4");
+	const std::vector<std::string> cookiesAfterSet{"d=4", "b=2", "c=3"};
+	assertTrue (nvc.getAll("Set-Cookie") == cookiesAfterSet);
+
+	nvc.erase("Set-Cookie");
+	assertTrue (nvc.getAll("Set-Cookie").empty());
+	assertTrue (nvc.size() == 3);
+}
+
+
 void NameValueCollectionTest::setUp()
 {
 }
@@ -121,6 +151,7 @@ CppUnit::Test* NameValueCollectionTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("NameValueCollectionTest");
 
 	CppUnit_addTest(pSuite, NameValueCollectionTest, testNameValueCollection);
+	CppUnit_addTest(pSuite, NameValueCollectionTest, testGetAll);
 
 	return pSuite;
 }

@@ -22,6 +22,7 @@
 #include "Poco/String.h"
 #include "Poco/ListMap.h"
 #include <cstddef>
+#include <vector>
 
 
 namespace Poco::Net {
@@ -81,6 +82,11 @@ public:
 	[[nodiscard]] std::string get(const std::string& name, const std::string& defaultValue) const;
 		/// Returns the value of the first name-value pair with the given name.
 		/// If no value with the given name has been found, the defaultValue is returned.
+
+	[[nodiscard]] std::vector<std::string> getAll(const std::string& name) const;
+		/// Returns the values of all name-value pairs with the given name
+		/// (compared case-insensitively), in insertion order.
+		/// Returns an empty vector if there are none.
 
 	[[nodiscard]] bool has(const std::string& name) const;
 		/// Returns true if there is at least one name-value pair

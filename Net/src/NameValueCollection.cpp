@@ -115,6 +115,18 @@ std::string NameValueCollection::get(const std::string& name, const std::string&
 }
 
 
+std::vector<std::string> NameValueCollection::getAll(const std::string& name) const
+{
+	std::vector<std::string> values;
+	// ListMap::insert() keeps the pairs with equal names adjacent.
+	for (ConstIterator it = _map.find(name); it != _map.end() && Poco::icompare(it->first, name) == 0; ++it)
+	{
+		values.push_back(it->second);
+	}
+	return values;
+}
+
+
 bool NameValueCollection::has(const std::string& name) const
 {
 	return _map.find(name) != _map.end();
