@@ -130,7 +130,7 @@ TCPReactorServerConnection* TCPReactorAcceptor::createServiceHandler(Poco::Net::
 	if (socket.address().family() != AddressFamily::UNIX_LOCAL)
 #endif
 	{
-		socket.setNoDelay(true);
+		socket.setNoDelay(_pParams->getNoDelay());
 	}
 	// Bound blocking response writes on the reactor thread: without this a
 	// client that stops reading wedges the worker reactor (and every

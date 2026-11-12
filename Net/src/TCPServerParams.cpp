@@ -29,7 +29,8 @@ TCPServerParams::TCPServerParams():
 	_useSelfReactor(false),
 	_sendTimeout(0),
 	_maxPendingRequestSize(10*1024*1024),
-	_nonBlocking(false)
+	_nonBlocking(false),
+	_noDelay(true)
 {
 }
 
