@@ -28,6 +28,7 @@ public:
 	void testWriteMultipart();
 	void testReadUrlGET();
 	void testReadUrlGETMultiple();
+	void testReadUrlGETAll();
 	void testReadUrlPOST();
 	void testReadUrlPUT();
 	void testReadUrlBOM();

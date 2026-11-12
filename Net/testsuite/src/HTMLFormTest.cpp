@@ -19,6 +19,7 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/NameValueCollection.h"
 #include <sstream>
+#include <vector>
 
 
 using Poco::Net::HTMLForm;
@@ -183,6 +184,15 @@ void HTMLFormTest::testReadUrlGETMultiple()
 	assertTrue (it->first == "field1" && it->second == "value&4");
 	++it;
 	assertTrue (it == form.end());
+}
+
+
+void HTMLFormTest::testReadUrlGETAll()
+{
+	HTTPRequest req("GET", "/form.cgi?tag=a&Tag=b");
+	HTMLForm form(req);
+	const std::vector<std::string> tags{"a", "b"};
+	assertTrue (form.getAll("tag") == tags);
 }
 
 
@@ -493,6 +503,7 @@ CppUnit::Test* HTMLFormTest::suite()
 	CppUnit_addTest(pSuite, HTMLFormTest, testWriteMultipart);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlGET);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlGETMultiple);
+	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlGETAll);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlPOST);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlPUT);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlBOM);
