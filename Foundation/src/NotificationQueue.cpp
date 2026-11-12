@@ -134,6 +134,19 @@ Notification* NotificationQueue::waitDequeueNotification(long milliseconds)
 }
 
 
+std::deque<Notification::Ptr> NotificationQueue::dequeueAll()
+{
+	// Constructing a std::deque can allocate; swap() does not, so nothing
+	// allocates while the mutex is held.
+	std::deque<Notification::Ptr> all;
+	{
+		FastMutex::ScopedLock lock(_mutex);
+		all.swap(_nfQueue);
+	}
+	return all;
+}
+
+
 void NotificationQueue::dispatch(NotificationCenter& notificationCenter)
 {
 	FastMutex::ScopedLock lock(_mutex);

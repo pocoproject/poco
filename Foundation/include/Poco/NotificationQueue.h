@@ -107,6 +107,12 @@ public:
 		/// assigned to a Notification::Ptr, to avoid potential
 		/// memory management issues.
 
+	[[nodiscard]] std::deque<Notification::Ptr> dequeueAll();
+		/// Removes all notifications from the queue and returns them
+		/// in queue order (urgent notifications first).
+		/// Does not block and does not wake up waiting threads.
+		/// Returns an empty container if the queue is empty.
+
 	void dispatch(NotificationCenter& notificationCenter);
 		/// Dispatches all queued notifications to the given
 		/// notification center.
