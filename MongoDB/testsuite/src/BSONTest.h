@@ -59,6 +59,9 @@ public:
 	void testBinaryGeneric();
 	void testBinaryUUID();
 	void testBinarySubtypes();
+	void testBinaryUUIDRepresentations();
+	void testBinaryUUIDRepresentationMismatch();
+	void testBinaryUUIDLegacySerializeDocument();
 
 	// ObjectId tests
 	void testObjectID();

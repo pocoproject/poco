@@ -48,6 +48,16 @@ public:
 		SUBTYPE_USER_DEFINED = 0x80   /// User defined (start of range)
 	};
 
+	enum class UUIDRepresentation
+		/// Byte order of a UUID in a Binary, as defined by the
+		/// MongoDB driver specification for UUID representations.
+	{
+		STANDARD,      /// Subtype 0x04, RFC 4122 byte order.
+		PYTHON_LEGACY, /// Subtype 0x03, RFC 4122 byte order.
+		JAVA_LEGACY,   /// Subtype 0x03, bytes 0-7 and bytes 8-15 each reversed.
+		CSHARP_LEGACY  /// Subtype 0x03, bytes 0-3, 4-5 and 6-7 each reversed, bytes 8-15 unchanged.
+	};
+
 	Binary();
 		/// Creates an empty Binary with subtype 0.
 
@@ -56,6 +66,10 @@ public:
 
 	Binary(const UUID& uuid);
 		/// Creates a Binary containing an UUID.
+
+	Binary(const UUID& uuid, UUIDRepresentation representation);
+		/// Creates a Binary containing an UUID in the given representation:
+		/// subtype 0x04 for STANDARD, subtype 0x03 for the legacy representations.
 
 	Binary(const char* data, unsigned char subtype = 0);
 		/// Creates a Binary with the contents of the given C-string and the given subtype.
@@ -93,6 +107,12 @@ public:
 	[[nodiscard]] UUID uuid() const;
 		/// Returns the UUID when the binary subtype is 0x04.
 		/// Otherwise, throws a Poco::BadCastException.
+
+	[[nodiscard]] UUID uuid(UUIDRepresentation representation) const;
+		/// Returns the UUID stored in the given representation.
+		/// Throws a Poco::BadCastException if the size is not 16 bytes or
+		/// the subtype does not match the representation (0x04 for STANDARD,
+		/// 0x03 for the legacy representations).
 
 private:
 	Buffer<unsigned char> _buffer;
