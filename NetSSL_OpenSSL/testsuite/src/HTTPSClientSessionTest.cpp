@@ -24,6 +24,7 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPSessionFactory.h"
 #include "Poco/Net/HTTPSSessionInstantiator.h"
+#include "Poco/Net/IPAddress.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
@@ -1419,6 +1420,37 @@ void HTTPSClientSessionTest::testReconnectOffersGivenSessionToSameHostOnly()
 }
 
 
+void HTTPSClientSessionTest::testResolvedAddressVerifiesHostName()
+{
+	// The certificate of the test server is issued for www.appinf.com. With an
+	// address set, the certificate is checked against the host name, not the address.
+	// The name that cannot be resolved comes first: if the address is not used,
+	// the test fails there and never connects to the real www.appinf.com.
+	HTTPSTestServer srv;
+	HTTPSClientSession s1("other.invalid", srv.port(), SSLManager::instance().defaultClientContext());
+	s1.setResolvedAddress(IPAddress("127.0.0.1"));
+	HTTPRequest request1(HTTPRequest::HTTP_GET, "/small");
+	try
+	{
+		s1.sendRequest(request1);
+		fail("the certificate is not issued for other.invalid");
+	}
+	catch (CertificateValidationException&)
+	{
+	}
+
+	HTTPSClientSession s2("www.appinf.com", srv.port(), SSLManager::instance().defaultClientContext());
+	s2.setResolvedAddress(IPAddress("127.0.0.1"));
+	HTTPRequest request2(HTTPRequest::HTTP_GET, "/small");
+	s2.sendRequest(request2);
+	HTTPResponse response2;
+	std::istream& rs2 = s2.receiveResponse(response2);
+	std::ostringstream ostr2;
+	StreamCopier::copyStream(rs2, ostr2);
+	assertTrue (ostr2.str() == HTTPSTestServer::SMALL_BODY);
+}
+
+
 bool HTTPSClientSessionTest::getSmallReusesSession(HTTPSClientSession& session, const std::string& host)
 {
 	session.reset();
@@ -1546,6 +1578,7 @@ CppUnit::Test* HTTPSClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testReconnectKeepsSocketPeerHostName);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testReconnectResumesSessionOfSameHost);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testReconnectOffersGivenSessionToSameHostOnly);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testResolvedAddressVerifiesHostName);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testSessionPool);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testDecryptedStrayDataPreventsReuse);
 

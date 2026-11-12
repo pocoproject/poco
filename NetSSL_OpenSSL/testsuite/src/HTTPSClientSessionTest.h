@@ -68,6 +68,7 @@ public:
 	void testReconnectKeepsSocketPeerHostName();
 	void testReconnectResumesSessionOfSameHost();
 	void testReconnectOffersGivenSessionToSameHostOnly();
+	void testResolvedAddressVerifiesHostName();
 	void testSessionPool();
 	void testDecryptedStrayDataPreventsReuse();
 

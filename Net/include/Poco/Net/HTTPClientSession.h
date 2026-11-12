@@ -96,9 +96,33 @@ public:
 		///
 		/// The host must not be changed once there is an
 		/// open connection to the server.
+		///
+		/// Clears the address set with setResolvedAddress().
 
 	[[nodiscard]] const std::string& getHost() const;
 		/// Returns the host name of the target HTTP server.
+
+	void setResolvedAddress(const IPAddress& address);
+		/// Sets the IP address that the session connects to instead
+		/// of resolving the host. This applies only to direct connections,
+		/// including hosts for which the proxy is bypassed. The address
+		/// is ignored when a proxy is used, because the proxy resolves
+		/// the host, and when the host is a UNIX socket path.
+		///
+		/// The Host header, the CONNECT target, SNI and certificate
+		/// verification still use getHost(). The address is not checked
+		/// against the host.
+		///
+		/// The address must not be changed once there is an
+		/// open connection to the server.
+
+	void clearResolvedAddress();
+		/// Clears the address set with setResolvedAddress(),
+		/// so that the session resolves the host again.
+
+	[[nodiscard]] const std::optional<IPAddress>& getResolvedAddress() const;
+		/// Returns the address set with setResolvedAddress(),
+		/// or no value if none is set.
 
 	void setPort(Poco::UInt16 port);
 		/// Sets the port number of the target HTTP server.
@@ -417,6 +441,7 @@ private:
 
 	std::string           _host;
 	Poco::UInt16          _port;
+	std::optional<IPAddress> _resolvedAddress;
 	SocketAddress         _sourceAddress;
 	SocketAddress         _sourceAddress4;
 	SocketAddress         _sourceAddress6;
@@ -479,6 +504,12 @@ private:
 inline const std::string& HTTPClientSession::getHost() const
 {
 	return _host;
+}
+
+
+inline const std::optional<IPAddress>& HTTPClientSession::getResolvedAddress() const
+{
+	return _resolvedAddress;
 }
 
 

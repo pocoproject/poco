@@ -21,6 +21,7 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
+#include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
@@ -53,6 +54,7 @@ using Poco::Net::HTTPServerParams;
 using Poco::Net::HTTPServerRequest;
 using Poco::Net::HTTPServerResponse;
 using Poco::Net::HTTPMessage;
+using Poco::Net::IPAddress;
 using Poco::Net::MessageException;
 using Poco::Net::ServerSocket;
 using Poco::Net::Socket;
@@ -833,6 +835,94 @@ void HTTPClientSessionTest::testBypassProxyExtended()
 	HTTPClientSession s3("127.0.0.1", 80);
 	s3.setProxyConfig(config);
 	assertTrue (!s3.bypassProxy());
+}
+
+
+void HTTPClientSessionTest::testResolvedAddress()
+{
+	HTTPTestServer srv;
+	HTTPClientSession s("pinned.invalid", srv.port());
+	s.setResolvedAddress(IPAddress("127.0.0.1"));
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/small");
+	s.sendRequest(request);
+	HTTPResponse response;
+	std::istream& rs = s.receiveResponse(response);
+	std::ostringstream ostr;
+	StreamCopier::copyStream(rs, ostr);
+	assertTrue (ostr.str() == HTTPTestServer::SMALL_BODY);
+	assertTrue (srv.lastRequest().find("\r\nHost: pinned.invalid:" + std::to_string(srv.port()) + "\r\n") != std::string::npos);
+}
+
+
+void HTTPClientSessionTest::testSetResolvedAddressWhenConnectedThrows()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession s("127.0.0.1", server.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/");
+	s.sendRequest(request);
+	assertTrue (s.connected());
+	try
+	{
+		s.setResolvedAddress(IPAddress("127.0.0.1"));
+		failmsg("must throw IllegalStateException");
+	}
+	catch (IllegalStateException&)
+	{
+	}
+	assertTrue (!s.getResolvedAddress().has_value());
+}
+
+
+void HTTPClientSessionTest::testResolvedAddressCleared()
+{
+	HTTPClientSession s("pinned.invalid", HTTPSession::HTTP_PORT);
+	s.setResolvedAddress(IPAddress("127.0.0.1"));
+	assertTrue (s.getResolvedAddress().has_value() && *s.getResolvedAddress() == IPAddress("127.0.0.1"));
+	s.setHost("other.invalid");
+	assertTrue (!s.getResolvedAddress().has_value());
+
+	s.setResolvedAddress(IPAddress("127.0.0.1"));
+	s.clearResolvedAddress();
+	assertTrue (!s.getResolvedAddress().has_value());
+}
+
+
+void HTTPClientSessionTest::testProxyIgnoresResolvedAddress()
+{
+	constexpr Poco::UInt16 HOST_PORT = 8080;
+	HTTPTestServer proxy;
+	HTTPClientSession s("www.somehost.com", HOST_PORT);
+	s.setResolvedAddress(IPAddress("127.0.0.1"));
+	s.setProxy("127.0.0.1", proxy.port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/large");
+	s.sendRequest(request);
+	HTTPResponse response;
+	std::istream& rs = s.receiveResponse(response);
+	std::ostringstream ostr;
+	StreamCopier::copyStream(rs, ostr);
+	assertTrue (ostr.str() == HTTPTestServer::LARGE_BODY);
+	assertTrue (proxy.lastRequest().find("GET http://www.somehost.com:" + std::to_string(HOST_PORT) + "/large") != std::string::npos);
+}
+
+
+void HTTPClientSessionTest::testBypassedProxyUsesResolvedAddress()
+{
+	HTTPTestServer srv;
+	ProxyConfig proxyConfig;
+	proxyConfig.host = "proxy.invalid";
+	proxyConfig.port = HTTPSession::HTTP_PORT;
+	proxyConfig.nonProxyHosts = "pinned\\.invalid";
+	HTTPClientSession s("pinned.invalid", srv.port());
+	s.setProxyConfig(proxyConfig);
+	s.setResolvedAddress(IPAddress("127.0.0.1"));
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/small");
+	s.sendRequest(request);
+	HTTPResponse response;
+	std::istream& rs = s.receiveResponse(response);
+	std::ostringstream ostr;
+	StreamCopier::copyStream(rs, ostr);
+	assertTrue (ostr.str() == HTTPTestServer::SMALL_BODY);
+	assertTrue (srv.lastRequest().find("\r\nHost: pinned.invalid:" + std::to_string(srv.port()) + "\r\n") != std::string::npos);
 }
 
 
@@ -2060,6 +2150,11 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testProxyNonTunnel);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testGlobalProxyConfig);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testBypassProxyExtended);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResolvedAddress);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testSetResolvedAddressWhenConnectedThrows);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResolvedAddressCleared);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testProxyIgnoresResolvedAddress);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testBypassedProxyUsesResolvedAddress);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testChunkedFramingErrorReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testInvalidRequestKeepsConnection);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteFixedLengthResponse);
