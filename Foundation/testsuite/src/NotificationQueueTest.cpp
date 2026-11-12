@@ -18,7 +18,11 @@
 #include "Poco/RunnableAdapter.h"
 #include "Poco/Random.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
+#include <memory>
+#include <set>
+#include <string>
 #include <vector>
 
 
@@ -30,6 +34,9 @@ using Poco::RunnableAdapter;
 
 namespace
 {
+	constexpr std::chrono::seconds WAIT_LIMIT{10};
+
+
 	class QTestNotification: public Notification
 	{
 	public:
@@ -47,6 +54,15 @@ namespace
 	private:
 		std::string _data;
 	};
+
+
+	[[nodiscard]] std::string dataOf(const Notification::Ptr& pNf)
+		/// Returns the data of a QTestNotification, or an empty string
+		/// for any other notification or nullptr.
+	{
+		const auto pTNf = pNf.cast<QTestNotification>();
+		return pTNf != nullptr ? pTNf->data() : std::string();
+	}
 }
 
 
@@ -334,6 +350,112 @@ void NotificationQueueTest::testWakeUpAllBeforeWait()
 }
 
 
+void NotificationQueueTest::testDequeueAllEmpty()
+{
+	NotificationQueue queue;
+	assertTrue (queue.dequeueAll().empty());
+	assertTrue (queue.empty());
+}
+
+
+void NotificationQueueTest::testDequeueAllOrder()
+{
+	NotificationQueue queue;
+	queue.enqueueNotification(new QTestNotification("A"));
+	queue.enqueueNotification(new QTestNotification("B"));
+	queue.enqueueUrgentNotification(new QTestNotification("U"));
+
+	const auto all = queue.dequeueAll();
+	assertEqual (3, all.size());
+	assertEqual ("U", dataOf(all[0]));
+	assertEqual ("A", dataOf(all[1]));
+	assertEqual ("B", dataOf(all[2]));
+	assertTrue (queue.empty());
+	assertTrue (queue.dequeueAll().empty());
+}
+
+
+void NotificationQueueTest::testDequeueAllKeepsWaitingThread()
+{
+	NotificationQueue queue;
+	std::string received;
+	Thread waiter;
+	waiter.startFunc([&queue, &received]()
+	{
+		Notification::Ptr pNf = queue.waitDequeueNotification();
+		received = dataOf(pNf);
+	});
+
+	const auto deadline = std::chrono::steady_clock::now() + WAIT_LIMIT;
+	while (!queue.hasIdleThreads() && std::chrono::steady_clock::now() < deadline)
+	{
+		Thread::yield();
+	}
+	const bool waiting = queue.hasIdleThreads();
+	const bool emptyResult = queue.dequeueAll().empty();
+	// wakeUpAll() would have removed the thread from the wait queue.
+	const bool stillWaiting = queue.hasIdleThreads();
+
+	queue.enqueueNotification(new QTestNotification("after"));
+	const bool joined = waiter.tryJoin(static_cast<long>(std::chrono::milliseconds(WAIT_LIMIT).count()));
+	if (!joined)
+	{
+		queue.wakeUpAll();
+		waiter.join();
+	}
+
+	assertTrue (waiting);
+	assertTrue (emptyResult);
+	assertTrue (stillWaiting);
+	assertTrue (joined);
+	assertEqual ("after", received);
+}
+
+
+void NotificationQueueTest::testDequeueAllConcurrentProducers()
+{
+	constexpr int PRODUCERS = 4;
+	constexpr int PER_PRODUCER = 1000;
+	constexpr std::size_t TOTAL = static_cast<std::size_t>(PRODUCERS) * PER_PRODUCER;
+	NotificationQueue queue;
+
+	std::vector<std::unique_ptr<Thread>> producers;
+	for (int p = 0; p < PRODUCERS; ++p)
+	{
+		producers.push_back(std::make_unique<Thread>());
+		producers.back()->startFunc([&queue, p]()
+		{
+			for (int i = 0; i < PER_PRODUCER; ++i)
+			{
+				queue.enqueueNotification(new QTestNotification(std::to_string(p) + ":" + std::to_string(i)));
+			}
+		});
+	}
+
+	std::size_t collected = 0;
+	std::set<std::string> seen;
+	const auto deadline = std::chrono::steady_clock::now() + WAIT_LIMIT;
+	while (collected < TOTAL && std::chrono::steady_clock::now() < deadline)
+	{
+		const auto batch = queue.dequeueAll();
+		if (batch.empty()) Thread::yield();
+		for (const auto& pNf: batch)
+		{
+			seen.insert(dataOf(pNf));
+		}
+		collected += batch.size();
+	}
+	for (auto& pThread: producers)
+	{
+		pThread->join();
+	}
+
+	assertEqual (TOTAL, collected);
+	assertEqual (TOTAL, seen.size());
+	assertTrue (queue.empty());
+}
+
+
 CppUnit::Test* NotificationQueueTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("NotificationQueueTest");
@@ -344,6 +466,10 @@ CppUnit::Test* NotificationQueueTest::suite()
 	CppUnit_addTest(pSuite, NotificationQueueTest, testThreads);
 	CppUnit_addTest(pSuite, NotificationQueueTest, testDefaultQueue);
 	CppUnit_addTest(pSuite, NotificationQueueTest, testWakeUpAllBeforeWait);
+	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllEmpty);
+	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllOrder);
+	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllKeepsWaitingThread);
+	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllConcurrentProducers);
 
 	return pSuite;
 }

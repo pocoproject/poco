@@ -33,6 +33,10 @@ public:
 	void testThreads();
 	void testDefaultQueue();
 	void testWakeUpAllBeforeWait();
+	void testDequeueAllEmpty();
+	void testDequeueAllOrder();
+	void testDequeueAllKeepsWaitingThread();
+	void testDequeueAllConcurrentProducers();
 
 	void setUp();
 	void tearDown();
