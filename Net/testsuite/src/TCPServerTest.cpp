@@ -285,6 +285,41 @@ namespace
 	};
 
 	DerivedServer::~DerivedServer() = default;
+
+	class NoDelayConnection: public TCPServerConnection
+		/// Sends "1" if TCP_NODELAY is enabled on the connection, "0" otherwise.
+	{
+	public:
+		NoDelayConnection() = delete;
+		explicit NoDelayConnection(const StreamSocket& s);
+		~NoDelayConnection() override;
+
+		void run() override;
+	};
+
+	NoDelayConnection::NoDelayConnection(const StreamSocket& s): TCPServerConnection(s)
+	{
+	}
+
+	NoDelayConnection::~NoDelayConnection() = default;
+
+	void NoDelayConnection::run()
+	{
+		const char flag = socket().getNoDelay() ? '1' : '0';
+		socket().sendBytes(&flag, sizeof(flag));
+	}
+
+	[[nodiscard]] std::string reportedNoDelay(const TCPServerParams::Ptr& pParams)
+		/// Returns what a NoDelayConnection of a server with the given parameters sends.
+	{
+		TCPServer srv(new TCPServerConnectionFactoryImpl<NoDelayConnection>(), 0, pParams);
+		srv.start();
+		StreamSocket ss(SocketAddress("127.0.0.1", srv.port()));
+		ss.setReceiveTimeout(Timespan(WAIT_LIMIT));
+		char buffer[RECEIVE_BUFFER_SIZE];
+		const int n = ss.receiveBytes(buffer, sizeof(buffer));
+		return std::string(buffer, n > 0 ? n : 0);
+	}
 }
 
 
@@ -624,6 +659,18 @@ void TCPServerTest::testDestroyRunningSubclass()
 }
 
 
+void TCPServerTest::testNoDelay()
+{
+	TCPServerParams::Ptr pParams = new TCPServerParams;
+	assertTrue (pParams->getNoDelay());
+	assertTrue (reportedNoDelay(pParams) == "1");
+
+	pParams = new TCPServerParams;
+	pParams->setNoDelay(false);
+	assertTrue (reportedNoDelay(pParams) == "0");
+}
+
+
 void TCPServerTest::setUp()
 {
 }
@@ -648,6 +695,7 @@ CppUnit::Test* TCPServerTest::suite()
 	CppUnit_addTest(pSuite, TCPServerTest, testFactoryThrows);
 	CppUnit_addTest(pSuite, TCPServerTest, testRefusedNotCounted);
 	CppUnit_addTest(pSuite, TCPServerTest, testDestroyRunningSubclass);
+	CppUnit_addTest(pSuite, TCPServerTest, testNoDelay);
 
 	return pSuite;
 }

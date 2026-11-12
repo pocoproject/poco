@@ -170,6 +170,15 @@ public:
 		///
 		/// Default false.
 
+	void setNoDelay(bool flag);
+		/// Sets whether TCP_NODELAY is enabled on TCP connections when they
+		/// are accepted, in thread-pool and reactor mode. A connection handler
+		/// may change it later. UNIX-domain connections are not affected.
+		/// Default is true.
+
+	[[nodiscard]] bool getNoDelay() const;
+		/// Returns true if TCP_NODELAY is enabled on accepted TCP connections.
+
 protected:
 	virtual ~TCPServerParams();
 		/// Destroys the TCPServerParams.
@@ -186,6 +195,7 @@ private:
 	Poco::Timespan _sendTimeout;
 	std::size_t _maxPendingRequestSize;
 	bool _nonBlocking;
+	bool _noDelay;
 };
 
 
@@ -249,6 +259,18 @@ inline bool TCPServerParams::getNonBlocking() const
 inline void TCPServerParams::setNonBlocking(bool nonBlocking)
 {
 	_nonBlocking = nonBlocking;
+}
+
+
+inline void TCPServerParams::setNoDelay(bool flag)
+{
+	_noDelay = flag;
+}
+
+
+inline bool TCPServerParams::getNoDelay() const
+{
+	return _noDelay;
 }
 
 

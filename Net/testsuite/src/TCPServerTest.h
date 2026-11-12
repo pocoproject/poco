@@ -34,6 +34,7 @@ public:
 	void testFactoryThrows();
 	void testRefusedNotCounted();
 	void testDestroyRunningSubclass();
+	void testNoDelay();
 
 	void setUp();
 	void tearDown();

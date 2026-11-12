@@ -27,6 +27,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -45,6 +46,9 @@ using Poco::Net::SocketAddress;
 
 namespace
 {
+	constexpr std::chrono::seconds ACCEPT_WAIT_LIMIT{10};
+
+
 	class Recorder
 		/// Keeps what the callbacks of the connections were given,
 		/// and lets a test wait for it.
@@ -559,6 +563,37 @@ void TCPReactorServerTest::testCallbackCloses()
 }
 
 
+bool TCPReactorServerTest::acceptedNoDelay(const TCPServerParams::Ptr& pParams)
+{
+	std::promise<bool> noDelay;
+	std::future<bool> result = noDelay.get_future();
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, pParams);
+	server.setAcceptCallback([&noDelay](const TcpReactorConnectionPtr& pConnection)
+	{
+		noDelay.set_value(pConnection->socket().getNoDelay());
+		return false;
+	});
+	server.start();
+
+	StreamSocket client(ss.address());
+	bool accepted = result.wait_for(ACCEPT_WAIT_LIMIT) == std::future_status::ready;
+	server.stop();
+	assertTrue (accepted);
+	return result.get();
+}
+
+
+void TCPReactorServerTest::testNoDelay()
+{
+	assertTrue (acceptedNoDelay(params(false)));
+
+	TCPServerParams::Ptr pParams = params(false);
+	pParams->setNoDelay(false);
+	assertTrue (!acceptedNoDelay(pParams));
+}
+
+
 void TCPReactorServerTest::setUp()
 {
 }
@@ -580,6 +615,7 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testDataBeforeErrorIsDelivered);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseCallbackOnce);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCallbackCloses);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testNoDelay);
 
 	return pSuite;
 }
