@@ -83,24 +83,25 @@ bool ORB::invoke(const Listener& listener, const std::string& uri, ServerTranspo
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 
-		URIAliases::const_iterator ita = findAlias(uriPath);
-		if (ita == _uriAliases.end())
+		RemoteObjectInfo::Ptr pInfo = findAlias(listener, uriPath);
+		if (!pInfo)
 		{
 			Poco::StringTokenizer tok(theURI.getPathEtc(), "/", Poco::StringTokenizer::TOK_IGNORE_EMPTY);
 			if (tok.count() == 3)
 			{
 				objectPath = makeObjectPath(listener, tok[1], tok[2]);
+				RemoteObjects::const_iterator it = _remoteObjects.find(objectPath);
+				if (it == _remoteObjects.end()) return false;
+				pInfo = it->second;
 			}
 			else return false;
 		}
 		else
 		{
-			objectPath = ita->second;
+			objectPath = pInfo->objectPath;
 		}
-		RemoteObjects::const_iterator it = _remoteObjects.find(objectPath);
-		if (it == _remoteObjects.end()) return false;
-		pRemoteObject = it->second->pRemoteObject;
-		pSkeleton = it->second->pSkeleton;
+		pRemoteObject = pInfo->pRemoteObject;
+		pSkeleton = pInfo->pSkeleton;
 	}
 
 	if (_logger.information())
@@ -243,6 +244,7 @@ void ORB::unregisterListener(const std::string& listenerId, bool autoRemoveObjec
 				if (!autoRemoveObjects) throw RemotingException("Listener has registered objects and cannot be unregistered");
 				removedObjects.push_back(itRO->second);
 				_remoteObjectURIs.erase(itRO->second->uri);
+				removeAliases(itRO->second->objectPath);
 				itRO = _remoteObjects.erase(itRO);
 			}
 			else ++itRO;
@@ -344,6 +346,7 @@ void ORB::unregisterSkeleton(const Identifiable::TypeId& tid, bool autoRemoveObj
 				if (!autoRemoveObjects) throw RemotingException("Skeleton is still in use and cannot be unregistered");
 				removedObjects.push_back(itRO->second);
 				_remoteObjectURIs.erase(itRO->second->uri);
+				removeAliases(itRO->second->objectPath);
 				itRO = _remoteObjects.erase(itRO);
 			}
 			else ++itRO;
@@ -504,11 +507,7 @@ void ORB::unregisterObject(const std::string& uri)
 		pInfo = itRO->second;
 
 		_remoteObjects.erase(pInfo->objectPath);
-		URIAliases::iterator itAl = _uriAliases.find(pInfo->pRemoteObject->remoting__getURI().getPath());
-		if (itAl != _uriAliases.end())
-		{
-			_uriAliases.erase(itAl);
-		}
+		removeAliases(pInfo->objectPath);
 		_remoteObjectURIs.erase(itRO);
 	}
 
@@ -628,16 +627,25 @@ EventDispatcher::Ptr ORB::findEventDispatcher(const Listener& listener, const st
 }
 
 
-ORB::URIAliases::const_iterator ORB::findAlias(const std::string& path) const
+ORB::RemoteObjectInfo::Ptr ORB::findAlias(const Listener& listener, const std::string& path) const
 {
-	for (URIAliases::const_iterator it = _uriAliases.begin(); it != _uriAliases.end(); ++it)
+	for (const auto& alias: _uriAliases)
 	{
-		if (URIUtility::matchPath(path, it->first))
+		if (URIUtility::matchPath(path, alias.first))
 		{
-			return it;
+			if (auto itRO = _remoteObjects.find(alias.second); itRO != _remoteObjects.end() && itRO->second->pListener.get() == &listener)
+			{
+				return itRO->second;
+			}
 		}
 	}
-	return _uriAliases.end();
+	return nullptr;
+}
+
+
+void ORB::removeAliases(const std::string& objectPath)
+{
+	std::erase_if(_uriAliases, [&objectPath](const auto& alias) { return alias.second == objectPath; });
 }
 
 

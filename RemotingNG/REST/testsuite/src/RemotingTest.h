@@ -20,6 +20,7 @@
 #include "IAuthTester.h"
 #include "Poco/RemotingNG/REST/Listener.h"
 #include "Poco/Net/HTTPServer.h"
+#include "Poco/Net/ServerSocket.h"
 #include "Poco/SharedPtr.h"
 
 
@@ -36,6 +37,11 @@ public:
 	void testGetNotFound();
 	void testCookie();
 	void testFault();
+	void testAliasOtherListener();
+	void testAliasOnTwoListeners();
+	void testAliasOnTwoListenersUnregisterFirst();
+	void testAliasSameObjectTwoListeners();
+	void testAliasRemovedWithListener();
 
 	void setUp() override;
 	void tearDown() override;
@@ -43,11 +49,27 @@ public:
 protected:
 	virtual ITester::Ptr createProxy(const std::string& uri);
 
+	void registerOtherListener();
+		/// Registers a second Listener on a port of the loopback address.
+		/// The port is kept for a later registration of another Listener.
+
+	void registerOtherObject();
+		/// Registers an object with the alias of the first Listener's object
+		/// with the second Listener.
+
+	void assertNotFound(ITester::Ptr pTester);
+		/// Fails unless a request through the given proxy gives 404.
+
 protected:
 	std::string _listener;
 	std::string _objectURI;
 	std::string _publicURI;
 	Poco::RemotingNG::REST::Listener::Ptr _pListener;
+	Poco::Net::ServerSocket _otherSocket;
+	std::string _otherEndPoint;
+	std::string _otherPublicURI;
+	std::string _otherListener;
+	std::string _otherObjectURI;
 };
 
 
