@@ -20,13 +20,19 @@
 #include "Poco/TemporaryFile.h"
 #include "Poco/Buffer.h"
 #include "Poco/Exception.h"
+#include "Poco/Random.h"
+#include "Poco/BinaryWriter.h"
+#include "Poco/Types.h"
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <unistd.h>
 #endif
 #include <array>
+#include <cstddef>
+#include <exception>
 #include <initializer_list>
 #include <ios>
 #include <istream>
+#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -84,6 +90,27 @@ namespace
 	}
 
 
+	class FailingSyncBuffer: public std::stringbuf
+		/// A string buffer whose sync() fails.
+	{
+	public:
+		FailingSyncBuffer() = default;
+			/// Creates the buffer.
+
+		~FailingSyncBuffer() override = default;
+			/// Destroys the buffer.
+
+	protected:
+		int sync() override;
+	};
+
+
+	int FailingSyncBuffer::sync()
+	{
+		return -1;
+	}
+
+
 	std::string compress(const std::string& data, DeflatingStreamBuf::StreamType type)
 	{
 		std::stringstream buffer;
@@ -92,6 +119,33 @@ namespace
 		deflater.close();
 		return buffer.str();
 	}
+
+
+	[[nodiscard]] std::string incompressible(std::size_t size)
+	{
+		Poco::Random rnd;
+		rnd.seed(1);
+		std::string data;
+		data.reserve(size);
+		while (data.size() < size)
+		{
+			data += rnd.nextChar();
+		}
+		return data;
+	}
+
+
+	[[nodiscard]] std::string storedBlock(const std::string& data, bool last)
+	{
+		// a deflate block that stores the data uncompressed (RFC 1951, section 3.2.4)
+		const auto size = static_cast<Poco::UInt16>(data.size());
+		std::ostringstream block;
+		Poco::BinaryWriter writer(block, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+		writer << static_cast<Poco::UInt8>(last ? 1 : 0) << size << static_cast<Poco::UInt16>(~size);
+		writer.writeRaw(data);
+		return block.str();
+	}
+
 
 	bool readFails(std::istream& istr)
 	{
@@ -500,6 +554,444 @@ void ZLibTest::testInflateResetAfterTrailerError()
 }
 
 
+void ZLibTest::testInflateResetAfterPartialRead()
+{
+	const std::string random = incompressible(50000); // larger than the input buffer
+	struct
+	{
+		InflatingStreamBuf::StreamType inflateType;
+		DeflatingStreamBuf::StreamType deflateType;
+	} types[] =
+	{
+		{InflatingStreamBuf::STREAM_ZLIB, DeflatingStreamBuf::STREAM_ZLIB},
+		{InflatingStreamBuf::STREAM_GZIP, DeflatingStreamBuf::STREAM_GZIP}
+	};
+	struct
+	{
+		std::string first;
+		std::size_t read;
+	} cases[] =
+	{
+		{std::string(40000, 'x'), 1},
+		{std::string(40000, 'x'), 40000 - 500},
+		{std::string(40000, 'x'), 40000 - 10}, // zlib has reached the end of the stream
+		{"first-a first-b\n", 7},              // zlib has reached the end of the stream
+		{random, 1}
+	};
+	for (const auto& t: types)
+	{
+		for (const auto& c: cases)
+		{
+			std::stringstream buffer(compress(c.first, t.deflateType) + compress(random, t.deflateType) + '!');
+			InflatingInputStream inflater(buffer, t.inflateType);
+			std::string data(c.read, '\0');
+			inflater.read(&data[0], static_cast<std::streamsize>(data.size()));
+			assertTrue (data == c.first.substr(0, c.read));
+
+			inflater.reset();
+			data.clear();
+			StreamCopier::copyToString(inflater, data);
+			assertTrue (data == random);
+			assertEqual (0, inflater.close());
+			assertTrue (buffer.get() == '!');
+		}
+	}
+
+	// Skipping an unfinished member keeps the next member buffered until close().
+	const std::string compressed =
+		compress(std::string(40000, 'x'), DeflatingStreamBuf::STREAM_ZLIB) +
+		compress("second\n", DeflatingStreamBuf::STREAM_ZLIB);
+	ReadCountingBuffer counted(compressed + '!');
+	std::istream source(&counted);
+	InflatingInputStream inflater(source);
+	assertTrue (inflater.get() == 'x');
+	inflater.reset();
+	std::string data;
+	StreamCopier::copyToString(inflater, data);
+	assertTrue (data == "second\n");
+	assertEqual (0, inflater.close());
+	assertTrue (source.get() == '!');
+	assertEqual (static_cast<std::streamsize>(compressed.size() + 1), counted.bytesRead());
+}
+
+
+void ZLibTest::testInflateCloseAfterReset()
+{
+	// close() right after reset() returns the input read ahead to the source
+	const std::string second = compress("second\n", DeflatingStreamBuf::STREAM_ZLIB);
+	std::stringstream buffer(compress(std::string(40000, 'x'), DeflatingStreamBuf::STREAM_ZLIB) + second + '!');
+	InflatingInputStream inflater(buffer);
+	assertTrue (inflater.get() == 'x');
+	inflater.reset();
+	assertEqual (0, inflater.close());
+	std::string data;
+	StreamCopier::copyToString(buffer, data);
+	assertTrue (data == second + '!');
+}
+
+
+void ZLibTest::testInflateResetUnreadData()
+{
+	std::stringstream buffer(
+		compress("first-a first-b\n", DeflatingStreamBuf::STREAM_ZLIB) +
+		compress("second\n", DeflatingStreamBuf::STREAM_ZLIB));
+	InflatingInputStream inflater(buffer);
+	std::string data;
+	inflater >> data;
+	assertTrue (data == "first-a");
+
+	inflater.reset();
+	data.clear();
+	inflater >> data;
+	assertTrue (data == "second");
+	data.clear();
+	inflater >> data;
+	assertTrue (data.empty());
+	assertTrue (inflater.eof());
+}
+
+
+void ZLibTest::testInflateResetBeforeRead()
+{
+	// a stream of which nothing has been read is not skipped
+	std::stringstream buffer(
+		compress("first\n", DeflatingStreamBuf::STREAM_ZLIB) +
+		compress("second\n", DeflatingStreamBuf::STREAM_ZLIB));
+	InflatingInputStream inflater(buffer);
+	inflater.reset();
+	std::string data;
+	inflater >> data;
+	assertTrue (data == "first");
+
+	inflater.reset();
+	inflater.reset();
+	data.clear();
+	inflater >> data;
+	assertTrue (data == "second");
+}
+
+
+void ZLibTest::testInflateResetDamagedRest()
+{
+	const std::string valid = compress("second\n", DeflatingStreamBuf::STREAM_ZLIB);
+
+	// the checksum in the trailer is damaged: reset() throws, and the next stream follows
+	std::string first = compress(std::string(40000, 'x'), DeflatingStreamBuf::STREAM_ZLIB);
+	first[first.size() - 1] ^= 0x01;
+	std::stringstream buffer(first + valid);
+	InflatingInputStream inflater(buffer);
+	char c = 0;
+	inflater.get(c);
+	assertTrue (c == 'x');
+	try
+	{
+		inflater.reset();
+		fail("reset() must report the damaged trailer");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+	inflater.reset();
+	std::string data;
+	inflater >> data;
+	assertTrue (data == "second");
+
+	// the stream is truncated: reset() throws, and the next stream is read from the underlying stream
+	std::stringstream truncated;
+	truncated << first.substr(0, first.size() - 10);
+	InflatingInputStream inflater2(truncated);
+	inflater2.get(c);
+	assertTrue (c == 'x');
+	try
+	{
+		inflater2.reset();
+		fail("reset() must report the missing rest");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+	truncated.clear();
+	truncated << valid;
+	inflater2.reset();
+	data.clear();
+	inflater2 >> data;
+	assertTrue (data == "second");
+
+	// a read has reached the end of the truncated stream before reset()
+	std::stringstream truncated3;
+	truncated3 << first.substr(0, first.size() - 10);
+	InflatingInputStream inflater3(truncated3);
+	assertTrue (readFails(inflater3) || inflater3.eof());
+	truncated3.clear();
+	truncated3 << valid;
+	inflater3.reset();
+	data.clear();
+	inflater3 >> data;
+	assertTrue (data == "second");
+}
+
+
+void ZLibTest::testInflateResetSkipFailure()
+{
+	// The underlying stream throws while reset() skips the rest: with failbit in exceptions(), the
+	// short read at its end throws. The exception is passed on, and reads fail until the next reset(),
+	// which does not skip. The first stream is larger than the input buffer, so that reset() reads
+	// from the underlying stream.
+	const std::string first = compress(incompressible(50000), DeflatingStreamBuf::STREAM_ZLIB);
+	std::stringstream source(first + compress("second\n", DeflatingStreamBuf::STREAM_ZLIB));
+	InflatingInputStream inflater(source);
+	assertTrue (inflater.get() != std::char_traits<char>::eof());
+	source.exceptions(std::ios::failbit);
+	bool thrown = false;
+	try
+	{
+		inflater.reset();
+	}
+	catch (std::exception&)
+	{
+		thrown = true;
+	}
+	assertTrue (thrown);
+	source.exceptions(std::ios::goodbit);
+	source.clear();
+	source.seekg(static_cast<std::streamoff>(first.size()));
+	assertTrue (inflater.get() == std::char_traits<char>::eof());
+	inflater.reset();
+	std::string data;
+	inflater >> data;
+	assertTrue (data == "second");
+}
+
+
+void ZLibTest::testInflateResetTruncatedChecksum()
+{
+	// The checksum is incomplete, and a read of reset() uses up the input buffer just as it fills its
+	// own buffer: the next read returns 0, and only the read after it reports the early end. This
+	// depends on the buffer sizes of InflatingStreamBuf: the zlib header and two stored blocks fill the
+	// input buffer, and the data that reset() skips fills a whole number of its reads.
+	constexpr std::size_t inputBufferSize = 32768;
+	constexpr std::size_t streamBufferSize = 1024;
+	constexpr std::size_t putbackSize = 4;
+	constexpr std::size_t zlibHeaderSize = 2;
+	constexpr std::size_t blockHeaderSize = 5;
+	constexpr std::size_t blockSize = (inputBufferSize - zlibHeaderSize - 2 * blockHeaderSize) / 2;
+	constexpr std::size_t headSize = 3 * (streamBufferSize - putbackSize); // three reads before reset()
+	static_assert((2 * blockSize - headSize) % streamBufferSize == 0);
+	std::string stored("\x78\x01", zlibHeaderSize);
+	stored += storedBlock(std::string(blockSize, 'a'), false);
+	stored += storedBlock(std::string(blockSize, 'b'), true);
+	stored += std::string("\x01\x02", 2); // 2 of the 4 bytes of the checksum
+	std::stringstream truncated(stored);
+	InflatingInputStream inflater(truncated);
+	std::string head(headSize, '\0');
+	inflater.read(head.data(), static_cast<std::streamsize>(head.size()));
+	assertTrue (head == std::string(headSize, 'a'));
+	try
+	{
+		inflater.reset();
+		fail("reset() must report the incomplete checksum");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+}
+
+
+void ZLibTest::testInflateResetAtEndOfInput()
+{
+	const std::string second = compress("second\n", DeflatingStreamBuf::STREAM_ZLIB);
+
+	// a read stops at the end of the input before the end of the stream: reset() does not skip
+	const std::string first = compress("first-a first-b\n", DeflatingStreamBuf::STREAM_ZLIB);
+	std::stringstream buffer;
+	buffer << first.substr(0, first.size() - 4);
+	InflatingInputStream inflater(buffer);
+	std::string data;
+	inflater >> data;
+	assertTrue (data == "first-a");
+	buffer.clear();
+	buffer << second;
+	inflater.reset();
+	data.clear();
+	inflater >> data;
+	assertTrue (data == "second");
+
+	// more input arrives after a read has stopped at the end of the input: reset() skips the rest
+	const std::string big = compress(std::string(40000, 'x'), DeflatingStreamBuf::STREAM_ZLIB);
+	std::stringstream buffer2;
+	buffer2 << big.substr(0, 3);
+	InflatingInputStream inflater2(buffer2);
+	assertTrue (inflater2.get() == std::char_traits<char>::eof());
+	buffer2.clear();
+	buffer2 << big.substr(3) << second;
+	inflater2.clear();
+	assertTrue (inflater2.get() == 'x');
+	inflater2.reset();
+	data.clear();
+	inflater2 >> data;
+	assertTrue (data == "second");
+}
+
+
+void ZLibTest::testInflateOutputReset()
+{
+	const std::string random = incompressible(5000);
+	const std::string second = "abcdefabcdefabcdefabcdefabcdefabcdef\n";
+	for (const auto& first: {std::string("short first text\n"), random})
+	{
+		for (bool flush: {false, true})
+		{
+			std::stringstream buffer;
+			InflatingOutputStream inflater(buffer);
+			inflater << compress(first, DeflatingStreamBuf::STREAM_ZLIB);
+			if (flush) inflater.flush();
+			inflater.rdbuf()->reset();
+			assertTrue (buffer.str() == first);
+			inflater << compress(second, DeflatingStreamBuf::STREAM_ZLIB);
+			inflater.flush();
+			assertTrue (inflater.good());
+			assertTrue (buffer.str() == first + second);
+		}
+	}
+
+	std::stringstream buffer;
+	InflatingOutputStream inflater(buffer);
+	inflater << compress("short first text\n", DeflatingStreamBuf::STREAM_ZLIB);
+	inflater.rdbuf()->reset();
+	inflater.close();
+	assertTrue (buffer.str() == "short first text\n");
+}
+
+
+void ZLibTest::testInflateOutputResetAfterError()
+{
+	const std::string second = "abcdefabcdefabcdefabcdefabcdefabcdef\n";
+	std::stringstream buffer;
+	InflatingOutputStream inflater(buffer);
+	inflater << "not a zlib stream";
+	inflater.flush();
+	assertTrue (inflater.bad());
+
+	inflater.clear();
+	inflater.rdbuf()->reset();
+	inflater << compress(second, DeflatingStreamBuf::STREAM_ZLIB);
+	inflater.flush();
+	assertTrue (inflater.good());
+	assertTrue (buffer.str() == second);
+
+	// the error occurs when reset() inflates the pending data
+	inflater.rdbuf()->reset();
+	inflater << "not a zlib stream";
+	try
+	{
+		inflater.rdbuf()->reset();
+		fail("must throw");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+	inflater.rdbuf()->reset();
+	inflater << compress(second, DeflatingStreamBuf::STREAM_ZLIB);
+	inflater.flush();
+	assertTrue (inflater.good());
+	assertTrue (buffer.str() == second + second);
+}
+
+
+void ZLibTest::testInflateOutputIncomplete()
+{
+	// reset() and close() report an incomplete stream; close() detaches the output stream also when it throws
+	const std::string compressed = compress("abcdefabcdefabcdefabcdefabcdefabcdef\n", DeflatingStreamBuf::STREAM_ZLIB);
+	const std::string incomplete = compressed.substr(0, compressed.size() - 2);
+	std::stringstream buffer;
+	InflatingOutputStream inflater(buffer);
+	inflater << incomplete;
+	try
+	{
+		inflater.rdbuf()->reset();
+		fail("reset() must report the incomplete stream");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+	inflater.rdbuf()->reset();
+	inflater << incomplete;
+	try
+	{
+		inflater.close();
+		fail("close() must report the incomplete stream");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+	assertEqual (0, inflater.close());
+}
+
+
+void ZLibTest::testInflateOutputFlushFailure()
+{
+	const std::string compressed = compress("abcdefabcdefabcdefabcdefabcdefabcdef\n", DeflatingStreamBuf::STREAM_ZLIB);
+
+	// flushing the output stream fails: reset() throws, and the next reset() succeeds
+	std::stringstream buffer;
+	InflatingOutputStream inflater(buffer);
+	inflater << compressed;
+	inflater.flush();
+	buffer.setstate(std::ios::badbit);
+	try
+	{
+		inflater.rdbuf()->reset();
+		fail("reset() must report the failed flush");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+	inflater.rdbuf()->reset();
+
+	// flushing the output stream throws: reset() passes the exception on, and the next reset() succeeds
+	FailingSyncBuffer failingSync;
+	std::ostream target(&failingSync);
+	target.exceptions(std::ios::badbit);
+	InflatingOutputStream inflater2(target);
+	inflater2 << compressed;
+	bool thrown = false;
+	try
+	{
+		inflater2.rdbuf()->reset();
+	}
+	catch (std::exception&)
+	{
+		thrown = true;
+	}
+	assertTrue (thrown);
+	inflater2.rdbuf()->reset();
+}
+
+
+void ZLibTest::testInflateOutputWriteAfterError()
+{
+	// after a failed write, writes fail until reset(), and the pending data is not inflated again
+	const std::string text = "abcdefabcdefabcdefabcdefabcdefabcdef\n";
+	std::stringstream buffer;
+	buffer.setstate(std::ios::badbit);
+	InflatingOutputStream inflater(buffer);
+	inflater << compress(text, DeflatingStreamBuf::STREAM_ZLIB);
+	inflater.flush();
+	assertTrue (inflater.bad());
+	buffer.clear();
+	inflater.clear();
+	inflater.flush();
+	assertTrue (inflater.bad());
+
+	inflater.clear();
+	inflater.rdbuf()->reset();
+	inflater << compress(text, DeflatingStreamBuf::STREAM_ZLIB);
+	inflater.flush();
+	assertTrue (inflater.good());
+	assertTrue (buffer.str() == text);
+}
+
+
 void ZLibTest::setUp()
 {
 }
@@ -531,6 +1023,19 @@ CppUnit::Test* ZLibTest::suite()
 	CppUnit_addTest(pSuite, ZLibTest, testGzip3);
 	CppUnit_addTest(pSuite, ZLibTest, testInflateResetAfterError);
 	CppUnit_addTest(pSuite, ZLibTest, testInflateResetAfterTrailerError);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetAfterPartialRead);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateCloseAfterReset);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetUnreadData);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetBeforeRead);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetDamagedRest);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetSkipFailure);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetTruncatedChecksum);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetAtEndOfInput);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputReset);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputResetAfterError);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputIncomplete);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputFlushFailure);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputWriteAfterError);
 
 	return pSuite;
 }
