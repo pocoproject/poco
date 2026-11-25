@@ -39,6 +39,19 @@ public:
 	void testGzip3();
 	void testInflateResetAfterError();
 	void testInflateResetAfterTrailerError();
+	void testInflateResetAfterPartialRead();
+	void testInflateCloseAfterReset();
+	void testInflateResetUnreadData();
+	void testInflateResetBeforeRead();
+	void testInflateResetDamagedRest();
+	void testInflateResetSkipFailure();
+	void testInflateResetTruncatedChecksum();
+	void testInflateResetAtEndOfInput();
+	void testInflateOutputReset();
+	void testInflateOutputResetAfterError();
+	void testInflateOutputIncomplete();
+	void testInflateOutputFlushFailure();
+	void testInflateOutputWriteAfterError();
 
 	void setUp() override;
 	void tearDown() override;

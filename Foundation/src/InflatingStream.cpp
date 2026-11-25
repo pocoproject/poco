@@ -51,7 +51,8 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, StreamType type):
 	_pHeader(nullptr),
 	_eof(false),
 	_check(type != STREAM_ZIP),
-	_failed(false)
+	_failed(false),
+	_inputEnded(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
@@ -77,7 +78,8 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, int windowBits):
 	_pHeader(nullptr),
 	_eof(false),
 	_check(false),
-	_failed(false)
+	_failed(false),
+	_inputEnded(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
@@ -103,7 +105,8 @@ InflatingStreamBuf::InflatingStreamBuf(std::ostream& ostr, StreamType type):
 	_pHeader(nullptr),
 	_eof(false),
 	_check(type != STREAM_ZIP),
-	_failed(false)
+	_failed(false),
+	_inputEnded(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 
@@ -126,7 +129,8 @@ InflatingStreamBuf::InflatingStreamBuf(std::ostream& ostr, int windowBits):
 	_pHeader(nullptr),
 	_eof(false),
 	_check(false),
-	_failed(false)
+	_failed(false),
+	_inputEnded(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
 
@@ -160,10 +164,21 @@ InflatingStreamBuf::~InflatingStreamBuf()
 
 int InflatingStreamBuf::close()
 {
-	sync();
+	if (_pOstr != nullptr)
+	{
+		try
+		{
+			finishOutput();
+		}
+		catch (...)
+		{
+			_pOstr = nullptr; // the caller may destroy the output stream after close() failed
+			throw;
+		}
+	}
 	if (_pIstr != nullptr)
 	{
-		if (_eof && _multipleMembers) rewindUnusedInput();
+		if (_multipleMembers && (_eof || _pZstr->total_in == 0)) rewindUnusedInput();
 		setg(eback(), eback(), eback());
 	}
 	_pIstr = nullptr;
@@ -187,18 +202,58 @@ void InflatingStreamBuf::rewindUnusedInput()
 }
 
 
+void InflatingStreamBuf::finishOutput()
+{
+	try
+	{
+		if (sync() != 0) throw IOException("Failed writing inflated data to output stream");
+		if (_pZstr->total_in > 0 && !_eof) throw IOException("The compressed stream is incomplete");
+	}
+	catch (...)
+	{
+		_failed = true; // writes fail, and the next reset() discards the pending data
+		throw;
+	}
+}
+
+
 void InflatingStreamBuf::reset()
 {
+	// Nothing of the previous stream may reach the next one.
+	setg(egptr(), egptr(), egptr());
+	// Buffered input is kept for the next stream rather than rewound to the source.
+	_multipleMembers = true;
+	if (_pIstr != nullptr && !_eof && !_failed && !_inputEnded && _pZstr->total_in > 0)
+	{
+		// Skip the rest of the unfinished stream. An early end of the input
+		// is reported by the read that follows a read returning 0.
+		try
+		{
+			char skipped[STREAM_BUFFER_SIZE];
+			while (!_eof) readFromDevice(skipped, STREAM_BUFFER_SIZE);
+		}
+		catch (...)
+		{
+			_failed = true; // reads fail, and the next reset() does not skip again
+			throw;
+		}
+	}
+	else if (_pOstr != nullptr && !_failed)
+	{
+		// Written data that has not been inflated yet belongs to the previous stream.
+		finishOutput();
+	}
+	setp(pbase(), epptr());
 	int rc = inflateReset(_pZstr);
 	if (rc == Z_OK)
 	{
 		_eof = false;
 		_failed = false;
-		if (_pHeader) watchHeader(_pZstr, _pHeader);
+		_inputEnded = false;
+		if (_pHeader != nullptr) watchHeader(_pZstr, _pHeader);
 	}
 	else
 		throw IOException(zError(rc));
-	_multipleMembers = true;
 }
 
 
@@ -217,6 +272,7 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 		}
 		_pZstr->next_in   = (unsigned char*) _buffer;
 		_pZstr->avail_in  = n;
+		_inputEnded = (n == 0);
 	}
 	_pZstr->next_out  = (unsigned char*) buffer;
 	_pZstr->avail_out = static_cast<unsigned>(length);
@@ -265,7 +321,7 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 					_pZstr->avail_in = 0;
 				}
 			}
-			throw IOException(zError(rc));
+			throw IOException(rc == Z_BUF_ERROR ? "The compressed stream is incomplete" : zError(rc));
 		}
 		if (_pZstr->avail_out == 0)
 			return length;
@@ -282,7 +338,11 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 				_pZstr->next_in  = (unsigned char*) _buffer;
 				_pZstr->avail_in = n;
 			}
-			else return length - _pZstr->avail_out;
+			else
+			{
+				_inputEnded = true;
+				return length - _pZstr->avail_out;
+			}
 		}
 	}
 }
@@ -290,8 +350,10 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 
 std::streamsize InflatingStreamBuf::writeToDevice(const char* buffer, std::streamsize length)
 {
-	if (length == 0 || !_pOstr) return 0;
+	if (length == 0 || _pOstr == nullptr) return 0;
+	if (_failed) throw IOException("Cannot write after an error, reset() must be called first");
 
+	_failed = true; // until the write has succeeded
 	_pZstr->next_in   = (unsigned char*) buffer;
 	_pZstr->avail_in  = static_cast<unsigned>(length);
 	_pZstr->next_out  = (unsigned char*) _buffer;
@@ -301,6 +363,7 @@ std::streamsize InflatingStreamBuf::writeToDevice(const char* buffer, std::strea
 		int rc = inflate(_pZstr, Z_NO_FLUSH);
 		if (rc == Z_STREAM_END)
 		{
+			_eof = true;
 			_pOstr->write(_buffer, INFLATE_BUFFER_SIZE - _pZstr->avail_out);
 			if (!_pOstr->good()) throw IOException("Failed writing inflated data to output stream");
 			break;
@@ -322,6 +385,7 @@ std::streamsize InflatingStreamBuf::writeToDevice(const char* buffer, std::strea
 			break;
 		}
 	}
+	_failed = false;
 	return length;
 }
 
@@ -329,7 +393,7 @@ std::streamsize InflatingStreamBuf::writeToDevice(const char* buffer, std::strea
 int InflatingStreamBuf::sync()
 {
 	int n = BufferedStreamBuf::sync();
-	if (!n && _pOstr) _pOstr->flush();
+	if (n == 0 && _pOstr != nullptr && !_pOstr->flush()) n = -1;
 	return n;
 }
 
