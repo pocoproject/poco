@@ -626,8 +626,7 @@ void MemoryDBInspectorTest::testPolicyIndependentOfSqlParseFeature()
 
 	// The session feature "sqlParse" defaults to false. Classification must not
 	// depend on it (Statement::isSelect() would report "unspecified" here), and the
-	// inspector must not switch it on behind the owner's back: it is session-wide
-	// state that also decides when the owner's transactions begin.
+	// inspector must leave the owner's session-wide setting unchanged.
 	assertTrue (!db.session().getFeature("sqlParse"));
 
 	assertTrue (insp.query("SELECT count(*) FROM t").ok);
