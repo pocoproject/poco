@@ -103,6 +103,12 @@ bool PooledSessionImpl::canTransact() const
 }
 
 
+bool PooledSessionImpl::canAutoBegin() const
+{
+	return access()->canAutoBegin();
+}
+
+
 bool PooledSessionImpl::isTransaction() const
 {
 	const SessionImpl::Ptr pImpl = heldSession();

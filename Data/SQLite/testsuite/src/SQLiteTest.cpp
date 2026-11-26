@@ -3680,8 +3680,9 @@ void SQLiteTest::testCloseRollsBack()
 	assertTrue (count == 2);
 
 	// a transaction begun with SQL, not with begin(), is rolled back too
-	Statement beginInsert(session);
-	beginInsert << "BEGIN; INSERT INTO PERSON VALUES('Simpson', 'Homer', 'Springfield', 39)", now;
+	session << "BEGIN", now;
+	Statement insertHomer(session);
+	insertHomer << "INSERT INTO PERSON VALUES('Simpson', 'Homer', 'Springfield', 39)", now;
 	assertTrue (!session.isTransaction());
 	session.close();
 	try
@@ -4287,7 +4288,9 @@ void SQLiteTest::testNotifierPooledSession()
 	// a transaction begun with SQL is rolled back on closing too, before the callbacks are removed
 	Notifier nextNotifier(next);
 	nextNotifier.rollback += delegate(this, &SQLiteTest::onRollback);
-	next << "BEGIN; INSERT INTO PERSON VALUES('Simpson', 'Maggie', 'Springfield', 1)", now;
+	assertTrue (!next.impl()->canAutoBegin());
+	next << "BEGIN", now;
+	next << "INSERT INTO PERSON VALUES('Simpson', 'Maggie', 'Springfield', 1)", now;
 	assertTrue (!next.isTransaction());
 	next.close();
 	assertTrue (_rollbackCounter == 2);
@@ -4856,6 +4859,64 @@ void SQLiteTest::testTransaction()
 
 	local.close();
 	assertTrue (!local.isConnected());
+}
+
+
+void SQLiteTest::testSQLBeginTransaction()
+{
+	Session session(Poco::Data::SQLite::Connector::KEY, ":memory:");
+	session << "CREATE TABLE t (i INTEGER)", now;
+
+	session << "BEGIN", now;
+	session << "INSERT INTO t VALUES (42)", now;
+	assertTrue (!session.isTransaction());
+	assertTrue (!session.isAutocommit());
+	int value = 0;
+	session << "SELECT i FROM t", into(value), now;
+	assertEqual (42, value);
+
+	session << "COMMIT", now;
+	assertTrue (session.isAutocommit());
+	value = 0;
+	session << "SELECT i FROM t", into(value), now;
+	assertEqual (42, value);
+
+	session << "BEGIN", now;
+	session << "UPDATE t SET i = 43", now;
+	assertTrue (!session.isTransaction());
+	assertTrue (!session.isAutocommit());
+	session << "SELECT i FROM t", into(value), now;
+	assertEqual (43, value);
+
+	session << "ROLLBACK", now;
+	assertTrue (session.isAutocommit());
+	session << "SELECT i FROM t", into(value), now;
+	assertEqual (42, value);
+}
+
+
+void SQLiteTest::testSQLSavepointTransaction()
+{
+	Session session(Poco::Data::SQLite::Connector::KEY, ":memory:");
+	session << "CREATE TABLE t (i INTEGER)", now;
+	session << "SAVEPOINT outer_transaction", now;
+	session << "INSERT INTO t VALUES (42)", now;
+	assertTrue (!session.isTransaction());
+	assertTrue (!session.isAutocommit());
+
+	session << "SAVEPOINT inner_transaction", now;
+	session << "UPDATE t SET i = 43", now;
+	int value = 0;
+	session << "SELECT i FROM t", into(value), now;
+	assertEqual (43, value);
+	session << "ROLLBACK TO inner_transaction", now;
+	session << "RELEASE inner_transaction", now;
+	assertTrue (!session.isAutocommit());
+
+	session << "RELEASE outer_transaction", now;
+	assertTrue (session.isAutocommit());
+	session << "SELECT i FROM t", into(value), now;
+	assertEqual (42, value);
 }
 
 
@@ -5434,6 +5495,8 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testSessionTransactionSerializable);
 	CppUnit_addTest(pSuite, SQLiteTest, testSessionTransactionRepeatableRead);
 	CppUnit_addTest(pSuite, SQLiteTest, testTransaction);
+	CppUnit_addTest(pSuite, SQLiteTest, testSQLBeginTransaction);
+	CppUnit_addTest(pSuite, SQLiteTest, testSQLSavepointTransaction);
 	CppUnit_addTest(pSuite, SQLiteTest, testTransactor);
 	CppUnit_addTest(pSuite, SQLiteTest, testFTS);
 	CppUnit_addTest(pSuite, SQLiteTest, testVec);

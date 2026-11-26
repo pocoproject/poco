@@ -62,6 +62,7 @@ public:
 	void setConnectionTimeout(std::size_t timeout) override;
 	[[nodiscard]] std::size_t getConnectionTimeout() const override;
 	[[nodiscard]] bool canTransact() const override;
+	[[nodiscard]] bool canAutoBegin() const override;
 	[[nodiscard]] bool isTransaction() const override;
 		/// Returns false once the session has been returned to its pool.
 	void setTransactionIsolation(Poco::UInt32) override;
