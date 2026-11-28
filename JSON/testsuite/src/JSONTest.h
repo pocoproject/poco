@@ -66,6 +66,10 @@ public:
 	void testQuery();
 	void testComment();
 	void testPrintHandler();
+	void testParserReuseAfterFailure();
+	void testPrintHandlerReuseAfterFailure();
+	void testParserPreservesJSONExceptionWhenResetThrows();
+	void testParserWithoutHandler();
 	void testStringify();
 	void testStringifyNaN();
 	void testStringifyPreserveOrder();
