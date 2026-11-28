@@ -86,6 +86,14 @@ void ParserImpl::handle(const std::string& json)
 	catch (...)
 	{
 		json_close(_pJSON);
+		try
+		{
+			resetImpl();
+		}
+		catch (...)
+		{
+			// Preserve the original parsing exception.
+		}
 		throw;
 	}
 }
@@ -107,6 +115,14 @@ void ParserImpl::handle(std::istream& json)
 	catch (...)
 	{
 		json_close(_pJSON);
+		try
+		{
+			resetImpl();
+		}
+		catch (...)
+		{
+			// Preserve the original parsing exception.
+		}
 		throw;
 	}
 }
