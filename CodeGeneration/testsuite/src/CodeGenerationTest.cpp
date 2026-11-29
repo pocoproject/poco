@@ -248,6 +248,20 @@ void CodeGenerationTest::testCreateInclude()
 }
 
 
+void CodeGenerationTest::testIncludeOfUnknownParentClass()
+{
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("", "", false, "Copyright (c) 2026, Test", hOut, cppOut);
+	GeneratorEngine::handleIncludeFile(nullptr, "IBase", "", gen);
+	GeneratorEngine::handleIncludeFile(nullptr, "IBase", "Lib", gen);
+
+	assertTrue (gen.includes().contains("IBase.h"));
+	assertTrue (gen.includes().contains("Lib/IBase.h"));
+	assertTrue (gen.includes().size() == 2);
+}
+
+
 void CodeGenerationTest::setUp()
 {
 }
@@ -270,6 +284,7 @@ CppUnit::Test* CodeGenerationTest::suite()
 	CppUnit_addTest(pSuite, CodeGenerationTest, testExplicitConstructor);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testStdHeader);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testCreateInclude);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testIncludeOfUnknownParentClass);
 
 	return pSuite;
 }
