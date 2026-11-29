@@ -499,8 +499,7 @@ Bug Fixes and Improvements:
   CompareStringOrdinal().
   Threads of MinGW builds get the default stack size; the build defined POCO_THREAD_STACK_SIZE
   without a value, which made it 1.
-  Net compiles with MinGW headers that declare close() through <wchar.h>: SocketImpl::poll()
-  closes its wepoll handle with epoll_close().
+  Net compiles with MinGW headers that declare close() through <wchar.h>.
   On Windows, CMake stops with an error when the Windows API level of the toolchain
   (_WIN32_WINNT and WINVER) is older than Windows 10 (0x0A00).
   CppUnit compares the names of ignored tests without the "class " and "struct " keywords
@@ -509,6 +508,11 @@ Bug Fixes and Improvements:
 - PR #5714 Poco::CppParser::Utility and PocoDoc put the configured compiler path before
   the directories in PATH while they start the preprocessor, and restore PATH afterwards.
   They set PATH to the configured path alone and did not restore it.
+- GH #5406 On Windows, an idle keep-alive connection of Poco::Net::HTTPServer ends when the
+  server is stopped; it held its thread until the keep-alive timeout.
+  Poco::Net::SocketImpl::poll() waits with WSAPoll() instead of creating a wepoll instance
+  for each call, whose wait did not end when the server closed the socket.
+  Poco::Net::PollSet and the deprecated Poco::Net::Socket::select() keep epoll and wepoll.
 
 
 Release 1.15.4 (2026-09-22)

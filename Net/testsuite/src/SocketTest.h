@@ -89,6 +89,10 @@ public:
 	void testSendDontWaitBlocking();
 #endif
 #endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	void testPollInterruptedByClose();
+	void testPollUrgentDataNotReadable();
+#endif
 
 	void setUp() override;
 	void tearDown() override;

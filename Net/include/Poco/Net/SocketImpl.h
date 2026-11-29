@@ -367,8 +367,8 @@ public:
 
 	[[nodiscard]] virtual bool poll(const Poco::Timespan& timeout, int mode);
 		/// Determines the status of the socket, using poll() where the
-		/// platform provides it, epoll_wait() of wepoll on Windows, or
-		/// select() otherwise.
+		/// platform provides it, WSAPoll() on Windows, or select()
+		/// otherwise.
 		///
 		/// The mode argument is constructed by combining the values
 		/// of the SelectMode enumeration.

@@ -2210,6 +2210,76 @@ void SocketTest::testSendDontWaitBlocking()
 #endif
 
 
+#if defined(POCO_OS_FAMILY_WINDOWS)
+void SocketTest::testPollInterruptedByClose()
+{
+	const Timespan CLOSE_DELAY(0, 200000);
+	const Timespan POLL_TIMEOUT(10, 0);
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss;
+	ss.connect(server.address());
+	StreamSocket peer = server.acceptConnection();
+
+	// another thread closes the socket poll() waits on, as
+	// HTTPServerConnection::onServerStopped() does to abort a connection;
+	// the test pins what that function relies on, not a supported use of a socket
+	Poco::Event pollStarts;
+	Poco::Thread closerThread;
+	closerThread.startFunc([&ss, &pollStarts, CLOSE_DELAY]
+		{
+			pollStarts.wait();
+			// nothing reports that poll() waits: the pause lets it begin
+			Poco::Thread::sleep(static_cast<long>(CLOSE_DELAY.totalMilliseconds()));
+			ss.close();
+		});
+
+	bool closeReported = false;
+	pollStarts.set();
+	try
+	{
+		ss.poll(POLL_TIMEOUT, Socket::SELECT_READ);
+	}
+	catch (Poco::IOException& exc)
+	{
+		closeReported = exc.code() == POCO_ENOTSOCK;
+	}
+	catch (Poco::Exception&)
+	{
+	}
+	closerThread.join();
+
+	// without the close, poll() returns false after its timeout
+	assertTrue (closeReported);
+}
+
+
+void SocketTest::testPollUrgentDataNotReadable()
+{
+	const Timespan ARRIVAL_TIMEOUT(10, 0);
+	const Timespan NO_DATA_WAIT(0, 100000);
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss;
+	ss.connect(server.address());
+	StreamSocket peer = server.acceptConnection();
+	peer.sendUrgent('!');
+
+	// select() reports in its exception set that the urgent data has arrived
+	fd_set fdExcept;
+	FD_ZERO(&fdExcept);
+	FD_SET(ss.impl()->sockfd(), &fdExcept);
+	timeval arrivalTimeout;
+	arrivalTimeout.tv_sec = static_cast<long>(ARRIVAL_TIMEOUT.totalSeconds());
+	arrivalTimeout.tv_usec = static_cast<long>(ARRIVAL_TIMEOUT.useconds());
+	assertEqual (1, ::select(0, nullptr, nullptr, &fdExcept, &arrivalTimeout));
+
+	// a receive would wait: there is no normal data
+	assertTrue (!ss.poll(NO_DATA_WAIT, Socket::SELECT_READ));
+}
+#endif // POCO_OS_FAMILY_WINDOWS
+
+
 void SocketTest::onReadable(bool& b)
 {
 	if (b) ++_notToReadable;
@@ -2320,6 +2390,10 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testReceiveDontWaitBlocking);
 	CppUnit_addTest(pSuite, SocketTest, testSendDontWaitBlocking);
 #endif
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	CppUnit_addTest(pSuite, SocketTest, testPollInterruptedByClose);
+	CppUnit_addTest(pSuite, SocketTest, testPollUrgentDataNotReadable);
 #endif
 
 	return pSuite;
