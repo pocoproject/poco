@@ -112,6 +112,30 @@ namespace
 		return false;
 #endif
 	}
+
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	[[nodiscard]] int waitForConnect(poco_socket_t sockfd, const Poco::Timespan& timeout)
+		/// Waits until a connect in progress has succeeded or failed.
+		/// Returns the result of select(): 0 if the timeout expires
+		/// first, a negative value if select() fails. A negative timeout
+		/// waits without limit.
+		///
+		/// WSAPoll() does not report a failed connect before Windows 10
+		/// version 2004; select() reports it in its exception set.
+	{
+		fd_set fdWrite;
+		fd_set fdExcept;
+		FD_ZERO(&fdWrite);
+		FD_ZERO(&fdExcept);
+		FD_SET(sockfd, &fdWrite);
+		FD_SET(sockfd, &fdExcept);
+		timeval tv;
+		tv.tv_sec = static_cast<long>(timeout.totalSeconds());
+		tv.tv_usec = static_cast<long>(timeout.useconds());
+		// Windows ignores the first argument of select().
+		return ::select(0, nullptr, &fdWrite, &fdExcept, timeout < 0 ? nullptr : &tv);
+	}
+#endif
 }
 
 
@@ -339,7 +363,14 @@ void SocketImpl::connect(const SocketAddress& address, const Poco::Timespan& tim
 			int err = lastError();
 			if (err != POCO_EINPROGRESS && err != POCO_EWOULDBLOCK)
 				error(err, address.toString());
-			if (!poll(timeout, SELECT_READ | SELECT_WRITE | SELECT_ERROR))
+#if defined(POCO_OS_FAMILY_WINDOWS)
+			const int ready = waitForConnect(_sockfd, timeout);
+			if (ready < 0) error(lastError(), address.toString());
+			const bool completed = ready > 0;
+#else
+			const bool completed = poll(timeout, SELECT_READ | SELECT_WRITE | SELECT_ERROR);
+#endif
+			if (!completed)
 				throw Poco::TimeoutException("connect timed out", address.toString());
 			err = socketError();
 			if (err != 0) error(err, address.toString());

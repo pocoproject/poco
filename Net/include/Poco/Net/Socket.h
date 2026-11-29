@@ -196,6 +196,10 @@ public:
 		/// mode will not block, false otherwise.
 		///
 		/// Throws an IOException if the socket descriptor is not open.
+		///
+		/// Note: on Windows before Windows 10 version 2004, WSAPoll()
+		/// does not report a failed connect of a non-blocking socket;
+		/// connect() with a timeout and PollSet report it.
 
 	[[nodiscard]] int available() const;
 		/// Returns the number of bytes available that can be read

@@ -36,6 +36,7 @@ public:
 	void testConnect();
 	void testConnectRefused();
 	void testConnectRefusedNB();
+	void testConnectRefusedWithTimeout();
 	void testConnectTimeoutErrorNamesAddress();
 	void testBindErrorNamesAddress();
 	void testErrorNamesArgument();

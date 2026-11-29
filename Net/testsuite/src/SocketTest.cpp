@@ -589,6 +589,27 @@ void SocketTest::testConnectRefusedNB()
 }
 
 
+void SocketTest::testConnectRefusedWithTimeout()
+{
+	// longer than Windows takes to give up a connect to a closed local port
+	const Timespan CONNECT_TIMEOUT(10, 0);
+	ServerSocket serv;
+	serv.bind(SocketAddress());
+	serv.listen();
+	const SocketAddress address("127.0.0.1", serv.address().port());
+	serv.close();
+	StreamSocket ss;
+	try
+	{
+		ss.connect(address, CONNECT_TIMEOUT);
+		fail("connection refused - must throw");
+	}
+	catch (ConnectionRefusedException&)
+	{
+	}
+}
+
+
 void SocketTest::testConnectTimeoutErrorNamesAddress()
 {
 	const Timespan CONNECT_TIMEOUT(2, 0);
@@ -2338,6 +2359,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testConnect);
 	CppUnit_addTest(pSuite, SocketTest, testConnectRefused);
 	CppUnit_addTest(pSuite, SocketTest, testConnectRefusedNB);
+	CppUnit_addTest(pSuite, SocketTest, testConnectRefusedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testConnectTimeoutErrorNamesAddress);
 	CppUnit_addTest(pSuite, SocketTest, testBindErrorNamesAddress);
 	CppUnit_addTest(pSuite, SocketTest, testErrorNamesArgument);
