@@ -643,7 +643,7 @@ void SecureSocketImpl::close()
 	// Close the descriptor only after a thread blocked on this socket has left
 	// the call that shutdown() ended: a descriptor opened in between could get
 	// the same number, and the call would continue on it. On Windows a shutdown
-	// does not end a call that waits in select(); closing the descriptor does.
+	// does not end a call that waits in poll(); closing the descriptor does.
 	LockT l(_mutex);
 #endif
 	_pSocket->close();
@@ -853,9 +853,10 @@ int SecureSocketImpl::handshakeWithDeadline(const Poco::Timespan& timeout)
 			if (mode != 0)
 			{
 #if defined(_WIN32)
-				// close() of another thread does not wait for this call, and a
-				// socket that is closed during poll() is not reported: the short
-				// wait lets the next poll() find the closed socket and throw.
+				// close() of another thread does not wait for this call, and it
+				// does not end a poll() while a duplicate of the socket handle is
+				// open: the short wait lets the next poll() find the closed socket
+				// and throw.
 				(void) _pSocket->poll(std::min(remaining, LOCK_WAIT), mode);
 #else
 				(void) _pSocket->poll(remaining, mode);
