@@ -261,7 +261,7 @@ std::string HTTPTestServer::handleRequest() const
 			response.append("HTTP/1.0 200 OK\r\n");
 			response.append("Content-Type: text/plain\r\n");
 			response.append("Content-Length: ");
-			response.append(NumberFormatter::format((int) body.size()));
+			response.append(std::to_string(body.size()));
 			response.append("\r\n");
 			response.append("Connection: Close\r\n");
 			response.append("\r\n");

@@ -39,6 +39,7 @@ public:
 	void testCredentialsDigestMultipleHeaders();
 	void testProxyCredentialsDigest();
 	void testExtractCredentials();
+	void testIsSameOrigin();
 	void testVerifyAuthInfo();
 	void testVerifyAuthInfoQoP();
 	void testVerifyAuthInfoQoPSHA256();
