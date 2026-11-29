@@ -30,6 +30,9 @@
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
+#if defined(POCO_OS_FAMILY_UNIX)
+#include <signal.h>
+#endif
 
 
 using namespace std::string_literals;
@@ -881,6 +884,19 @@ namespace
 		}
 		return true;
 	}
+
+
+	bool waitForExit(const ProcessHandle& ph, int seconds, int& rc)
+	{
+		Poco::Stopwatch sw;
+		sw.start();
+		while ((rc = ph.tryWait()) == -1)
+		{
+			if (sw.elapsedSeconds() > seconds) return false;
+			Thread::sleep(10);
+		}
+		return true;
+	}
 }
 
 
@@ -897,11 +913,58 @@ void ProcessTest::testRequestTerminationOfNewGroup()
 	if (!appears(ready, 30))
 	{
 		Process::kill(ph);
+		(void) ph.wait();
 		fail("the child does not wait for the request to end");
 	}
 	Process::requestTermination(ph.id(), Poco::PROCESS_NEW_GROUP);
-	assertEqual (42, ph.wait());
+	int rc = -1;
+	if (!waitForExit(ph, 30, rc))
+	{
+		Process::kill(ph);
+		(void) ph.wait();
+		Poco::File(ready).remove();
+		fail("the child did not exit after requestTermination");
+	}
 	Poco::File(ready).remove();
+	assertEqual (42, rc);
+#endif
+}
+
+
+void ProcessTest::testRequestTerminationSigintIgnored()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_ANDROID
+	// On macOS and the BSDs, an ignored signal is discarded even when blocked,
+	// whereas on Linux a blocked ignored signal remains pending and sigwait()
+	// still receives it. This test detects the defect on macOS/BSDs and passes
+	// on Linux.
+	struct SigintIgnoreGuard
+	{
+		struct sigaction oldAction {};
+		bool armed {false};
+
+		SigintIgnoreGuard()
+		{
+			struct sigaction ignoreAction {};
+			ignoreAction.sa_handler = SIG_IGN;
+			::sigemptyset(&ignoreAction.sa_mask);
+			if (::sigaction(SIGINT, &ignoreAction, &oldAction) != 0)
+				throw Poco::SystemException("sigaction(SIGINT)");
+			armed = true;
+		}
+
+		SigintIgnoreGuard(const SigintIgnoreGuard&) = delete;
+		SigintIgnoreGuard& operator = (const SigintIgnoreGuard&) = delete;
+
+		~SigintIgnoreGuard()
+		{
+			if (armed)
+				::sigaction(SIGINT, &oldAction, nullptr);
+		}
+	};
+
+	SigintIgnoreGuard guard;
+	testRequestTerminationOfNewGroup();
 #endif
 }
 
@@ -1017,6 +1080,7 @@ CppUnit::Test* ProcessTest::suite()
 	CppUnit_addTest(pSuite, ProcessTest, testKillAfterExit);
 	CppUnit_addTest(pSuite, ProcessTest, testKillAfterExitWithCodeStillActive);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationOfNewGroup);
+	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationSigintIgnored);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationWithoutConsole);
 	CppUnit_addTest(pSuite, ProcessTest, testRequestTerminationKeepsStandardHandles);
 	CppUnit_addTest(pSuite, ProcessTest, testInvalidPid);
