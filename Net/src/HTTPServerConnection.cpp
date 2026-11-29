@@ -19,6 +19,7 @@
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Exception.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Clock.h"
@@ -90,8 +91,18 @@ void HTTPServerConnection::run()
 {
 	std::string server = _pParams->getSoftwareVersion();
 	HTTPServerSession session(socket(), _pParams);
-	while (!_stopped && session.hasMoreRequests())
+	while (!_stopped)
 	{
+		try
+		{
+			if (!session.hasMoreRequests()) break;
+		}
+		catch (Poco::Exception&)
+		{
+			// The server stopped the connection while it waited for the next request.
+			if (_stopped) break;
+			throw;
+		}
 		try
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
@@ -188,8 +199,8 @@ void HTTPServerConnection::onServerStopped(const bool& abortCurrent)
 	{
 		try
 		{
-			// Note: On Windows, select() will not return if one of its socket is being
-			// shut down. Therefore we have to call close(), which works better.
+			// On Windows, a shutdown of the socket, abortConnection() included, does not
+			// end a poll() that waits on it; a close does.
 			// On other platforms, we do the more graceful thing.
 #if defined(_WIN32)
 			socket().close();

@@ -513,6 +513,8 @@ Bug Fixes and Improvements:
   Poco::Net::SocketImpl::poll() waits with WSAPoll() instead of creating a wepoll instance
   for each call, whose wait did not end when the server closed the socket.
   Poco::Net::PollSet and the deprecated Poco::Net::Socket::select() keep epoll and wepoll.
+  Poco::Net::HTTPServerConnection ends without a report to the Poco::ErrorHandler when the
+  server stops it while it waits for the next request.
 
 
 Release 1.15.4 (2026-09-22)

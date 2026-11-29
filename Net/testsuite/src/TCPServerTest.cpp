@@ -11,6 +11,8 @@
 #include "TCPServerTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ErrorHandlerGuard.h"
+#include "CountingErrorHandler.h"
 #include "Poco/Net/TCPServer.h"
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/Net/TCPServerConnectionFactory.h"
@@ -21,7 +23,6 @@
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Thread.h"
 #include "Poco/Mutex.h"
-#include "Poco/ErrorHandler.h"
 #include "Poco/Exception.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Timespan.h"
@@ -86,51 +87,6 @@ namespace
 		{
 			return false;
 		}
-	};
-
-	class CountingErrorHandler: public Poco::ErrorHandler
-		/// Counts the exceptions reported to it. It is installed as the
-		/// ErrorHandler for its lifetime.
-	{
-	public:
-		POCO_NODISCARD_CTOR CountingErrorHandler():
-			_pPrevious(Poco::ErrorHandler::set(this))
-		{
-		}
-
-		~CountingErrorHandler() override
-		{
-			Poco::ErrorHandler::set(_pPrevious);
-		}
-
-		CountingErrorHandler(const CountingErrorHandler&) = delete;
-		CountingErrorHandler(CountingErrorHandler&&) = delete;
-		CountingErrorHandler& operator = (const CountingErrorHandler&) = delete;
-		CountingErrorHandler& operator = (CountingErrorHandler&&) = delete;
-
-		void exception(const Poco::Exception&) override
-		{
-			++_reports;
-		}
-
-		void exception(const std::exception&) override
-		{
-			++_reports;
-		}
-
-		void exception() override
-		{
-			++_reports;
-		}
-
-		[[nodiscard]] int reports() const
-		{
-			return _reports;
-		}
-
-	private:
-		Poco::ErrorHandler* _pPrevious;
-		std::atomic<int> _reports{0};
 	};
 
 	class FailingAcceptSocketImpl: public Poco::Net::ServerSocketImpl
@@ -545,6 +501,7 @@ void TCPServerTest::checkPauseAfterAcceptError(int errorCode)
 
 	const std::string context = "error code " + std::to_string(errorCode) + ": ";
 	CountingErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
 	FailingAcceptSocket svs(errorCode);
 	svs.bind(SocketAddress("127.0.0.1", 0));
 	svs.listen();

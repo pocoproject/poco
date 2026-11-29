@@ -11,6 +11,8 @@
 #include "SyslogTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ErrorHandlerGuard.h"
+#include "CountingErrorHandler.h"
 #include "Poco/Net/RemoteSyslogChannel.h"
 #include "Poco/Net/RemoteSyslogListener.h"
 #include "Poco/Net/ServerSocket.h"
@@ -25,7 +27,6 @@
 #include "Poco/Timestamp.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Exception.h"
-#include "Poco/ErrorHandler.h"
 #include "Poco/Event.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Timespan.h"
@@ -424,64 +425,25 @@ namespace
 	};
 
 
-	class CountingErrorHandler: public Poco::ErrorHandler
-		/// Counts the exceptions reported to it, and logs through a channel
-		/// while it is at it, as the handler of an application may.
+	class LoggingErrorHandler: public CountingErrorHandler
+		/// Also logs through a channel when an exception is reported to it,
+		/// as the handler of an application may.
 	{
 	public:
-		explicit CountingErrorHandler(Poco::Channel::Ptr pChannel):
+		explicit LoggingErrorHandler(Poco::Channel::Ptr pChannel):
 			_pChannel(pChannel)
 		{
 		}
 
-		void exception(const Poco::Exception&) override
+	protected:
+		void reported() override
 		{
-			reported();
-		}
-
-		void exception(const std::exception&) override
-		{
-			reported();
-		}
-
-		void exception() override
-		{
-			reported();
-		}
-
-		int reports() const
-		{
-			return _reports;
-		}
-
-	private:
-		void reported()
-		{
-			++_reports;
+			CountingErrorHandler::reported();
 			_pChannel->log(Poco::Message("handler", "reported", Poco::Message::PRIO_ERROR));
 		}
 
-		Poco::Channel::Ptr _pChannel;
-		std::atomic<int>   _reports{0};
-	};
-
-
-	class ErrorHandlerGuard
-		/// Installs an ErrorHandler for the time of a test.
-	{
-	public:
-		explicit ErrorHandlerGuard(Poco::ErrorHandler& handler):
-			_pPrevious(Poco::ErrorHandler::set(&handler))
-		{
-		}
-
-		~ErrorHandlerGuard()
-		{
-			Poco::ErrorHandler::set(_pPrevious);
-		}
-
 	private:
-		Poco::ErrorHandler* _pPrevious;
+		Poco::Channel::Ptr _pChannel;
 	};
 
 
@@ -2007,7 +1969,7 @@ void SyslogTest::testTCPChannelServerAwayReported()
 	channel->setProperty("host", "ahost");
 	Poco::Message msg("asource", "sent", Poco::Message::PRIO_CRITICAL);
 
-	CountingErrorHandler handler(channel);
+	LoggingErrorHandler handler(channel);
 	ErrorHandlerGuard guard(handler);
 	channel->log(msg);
 	channel->log(msg);
@@ -2060,7 +2022,7 @@ void SyslogTest::testTCPChannelServerCloses()
 	channel->setProperty("retryInterval", "3600000");
 	channel->setProperty("host", "ahost");
 	Poco::Message msg("asource", "lost", Poco::Message::PRIO_CRITICAL);
-	CountingErrorHandler handler(channel);
+	LoggingErrorHandler handler(channel);
 	ErrorHandlerGuard guard(handler);
 
 	// Every message finds the connection of the one before it closed, or
