@@ -19,8 +19,10 @@
 #include "Poco/RemotingNG/TCP/FrameHandler.h"
 #include "Poco/RemotingNG/TCP/ChannelStream.h"
 #include "Poco/RemotingNG/RemotingException.h"
+#include "Poco/RemotingNG/Proxy.h"
 #include "Poco/Format.h"
-#include "Poco/NumberFormatter.h"
+#include "Poco/UUIDGenerator.h"
+#include "Poco/UUID.h"
 #include "Poco/String.h"
 
 
@@ -62,6 +64,15 @@ namespace
 		Poco::FastMutex::ScopedLock lock(registry.mutex);
 
 		registry.subscribers.erase(SubscriberRegistry::Key(&connectionManager, path));
+	}
+
+	[[nodiscard]] Poco::AutoPtr<Transport> proxyTransport(const Poco::RemotingNG::EventSubscriber& eventSubscriber)
+		/// Returns the Transport of the subscriber's Proxy, or a null pointer
+		/// if it has no Proxy, or the Proxy has no TCP Transport.
+	{
+		Poco::RemotingNG::Proxy* pProxy = eventSubscriber.proxy();
+		if (pProxy == nullptr || !pProxy->remoting__isConnected()) return nullptr;
+		return Poco::AutoPtr<Transport>(dynamic_cast<Transport*>(&pProxy->remoting__transport()), true);
 	}
 }
 
@@ -109,7 +120,6 @@ private:
 
 
 Poco::FastMutex Listener::_staticMutex;
-Poco::UInt32 Listener::_nextSubscriberId(1);
 Listener::Ptr Listener::_pDefaultListener;
 
 
@@ -226,7 +236,10 @@ std::string Listener::subscribeToEvents(Poco::RemotingNG::EventSubscriber::Ptr p
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 
-	EventSubscription::Ptr pEventSubscription = new EventSubscription(*this, pEventSubscriber->uri(), nextSubscriberId());
+	// The subscriber URI names the subscription to the server and must not be guessable.
+	EventSubscription::Ptr pEventSubscription = new EventSubscription(*this, pEventSubscriber->uri(), Poco::UUIDGenerator::defaultGenerator().createRandom().toString(), proxyTransport(*pEventSubscriber));
+	// A subscription whose authentication fails is not registered.
+	pEventSubscription->authenticate(_connectionManager.getConnection(Poco::URI(pEventSubscriber->uri())));
 	EventSubscriptionsMap::iterator it = _eventSubscriptions.find(pEventSubscriber);
 	if (it == _eventSubscriptions.end())
 	{
@@ -361,9 +374,10 @@ void Listener::unregisterObject(Poco::RemotingNG::RemoteObject::Ptr /*pRemoteObj
 }
 
 
-Listener::EventSubscription::EventSubscription(Listener& listener, const std::string& uri, Poco::UInt32 id):
+Listener::EventSubscription::EventSubscription(Listener& listener, const std::string& uri, const std::string& id, Poco::AutoPtr<Transport> pTransport):
 	_listener(listener),
-	_uri(uri)
+	_uri(uri),
+	_pTransport(pTransport)
 {
 	Poco::URI suri(uri);
 	Connection::Ptr pConnection = _listener.connectionManager().getConnection(suri);
@@ -372,7 +386,7 @@ Listener::EventSubscription::EventSubscription(Listener& listener, const std::st
 	else
 		suri.setAuthority(pConnection->localAddress().toString());
 
-	suri.setFragment(Poco::NumberFormatter::format(id));
+	suri.setFragment(id);
 	_suri = suri.toString();
 	// Event messages name the object by its decoded id, whatever percent-encoding the URI used.
 	// setPath() decodes its argument, so a '%' of the decoded path is escaped.
@@ -404,10 +418,19 @@ void Listener::EventSubscription::run()
 	{
 		_listener.registerEventFrameHandler(pConnection);
 	}
+	// The server lets a connection end a subscription of another connection
+	// only if both have authenticated with the same credentials.
+	authenticate(pConnection);
 	Frame::Ptr pFrame = new Frame(isCancelled() ? Frame::FRAME_TYPE_EVUN : Frame::FRAME_TYPE_EVSU, 0, Frame::FRAME_FLAG_EOM, static_cast<Poco::UInt16>(Frame::FRAME_HEADER_SIZE + _suri.size()));
 	_suri.copy(pFrame->payloadBegin(), _suri.size());
 	pFrame->setPayloadSize(static_cast<Poco::UInt16>(_suri.size()));
 	pConnection->sendFrame(pFrame);
+}
+
+
+void Listener::EventSubscription::authenticate(Connection::Ptr pConnection)
+{
+	if (_pTransport != nullptr) _pTransport->authenticateConnection(pConnection);
 }
 
 
@@ -418,13 +441,6 @@ void Listener::registerEventFrameHandler(Connection::Ptr pConnection)
 		pConnection->pushFrameHandler(new EventFrameHandler(Listener::Ptr(this, true)));
 		pConnection->setAttribute("EventFrameHandler", "");
 	}
-}
-
-
-Poco::UInt32 Listener::nextSubscriberId()
-{
-	Poco::FastMutex::ScopedLock lock(_staticMutex);
-	return _nextSubscriberId++;
 }
 
 

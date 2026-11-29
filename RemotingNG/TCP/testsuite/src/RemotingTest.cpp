@@ -27,6 +27,7 @@
 #include "Poco/RemotingNG/TCP/PlainClientAuthenticator.h"
 #include "Poco/RemotingNG/TCP/SCRAMClientAuthenticator.h"
 #include "Poco/RemotingNG/TCP/SCRAMAuthenticator.h"
+#include "Poco/RemotingNG/TCP/CredentialsStore.h"
 #include "Poco/RemotingNG/Context.h"
 #include "Poco/RemotingNG/RemotingException.h"
 #include "Poco/Net/HTTPServerRequest.h"
@@ -35,14 +36,15 @@
 #include "Poco/Net/HTTPBasicCredentials.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/TCPServerParams.h"
+#include "Poco/Net/StreamSocket.h"
 #include "Poco/URI.h"
+#include "Poco/UUID.h"
 #include "Poco/AtomicCounter.h"
 #include "Poco/MD5Engine.h"
 #include "Poco/SHA1Engine.h"
 #include "Poco/HMACEngine.h"
 #include "Poco/PBKDF2Engine.h"
 #include "Poco/NumberFormatter.h"
-#include "Poco/NumberParser.h"
 #include "Poco/Format.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/NullStream.h"
@@ -55,6 +57,10 @@
 #include "Poco/Runnable.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Event.h"
+#include "Poco/Logger.h"
+#include "Poco/Channel.h"
+#include "Poco/Message.h"
+#include "Poco/Mutex.h"
 #include "Tester.h"
 #include "TesterServerHelper.h"
 #include "TesterClientHelper.h"
@@ -66,15 +72,26 @@
 #include "LocalEventTesterProxy.h"
 #include "DerivedLocalEventTesterServerHelper.h"
 #include "DerivedLocalEventTesterProxy.h"
+#include "TesterEventDispatcher.h"
+#include "GuardedTester.h"
+#include "GuardedTesterServerHelper.h"
+#include "GuardedTesterProxy.h"
+#include "DerivedTester.h"
+#include "DerivedTesterServerHelper.h"
+#include "DerivedTesterRemoteObject.h"
+#include "DerivedTesterProxy.h"
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <sstream>
 #include <thread>
+#include <vector>
 
 
 namespace
 {
+	constexpr long WAIT_TIMEOUT = 5000; // milliseconds a test waits for what it expects to happen
+
 	class ThreadKeeper: public Poco::Runnable
 		/// Keeps threads of a thread pool busy until it is told to let
 		/// them go.
@@ -175,16 +192,330 @@ private:
 };
 
 
+template <typename E>
+class ExceptionCounter: public Poco::ErrorHandler
+	/// Is the error handler for as long as it exists, counts the exceptions
+	/// of type E that are reported to it, and passes every other exception
+	/// on to the error handler it replaced.
+{
+public:
+	POCO_NODISCARD_CTOR ExceptionCounter():
+		_pPreviousHandler(Poco::ErrorHandler::set(this))
+		/// Makes this object the error handler, until it is destroyed.
+	{
+	}
+
+	~ExceptionCounter() override
+	{
+		try
+		{
+			Poco::ErrorHandler::set(_pPreviousHandler);
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+	ExceptionCounter(const ExceptionCounter&) = delete;
+	ExceptionCounter(ExceptionCounter&&) = delete;
+	ExceptionCounter& operator = (const ExceptionCounter&) = delete;
+	ExceptionCounter& operator = (ExceptionCounter&&) = delete;
+
+	void exception(const Poco::Exception& exc) override
+		/// Counts an exception of type E, and passes every other one on.
+	{
+		if (dynamic_cast<const E*>(&exc) != nullptr)
+		{
+			++_count;
+			_reported.set();
+		}
+		else _pPreviousHandler->exception(exc);
+	}
+
+	void exception(const std::exception& exc) override
+		/// Passes the exception on.
+	{
+		_pPreviousHandler->exception(exc);
+	}
+
+	void exception() override
+		/// Passes the unknown exception on.
+	{
+		_pPreviousHandler->exception();
+	}
+
+	[[nodiscard]] int count() const
+		/// Returns the number of exceptions of type E reported so far.
+	{
+		return _count;
+	}
+
+	[[nodiscard]] bool reported(long milliseconds)
+		/// Waits up to the given time for the first report, and returns
+		/// true if there has been one.
+	{
+		return _reported.tryWait(milliseconds);
+	}
+
+private:
+	Poco::ErrorHandler* _pPreviousHandler;
+	std::atomic<int> _count{0};
+	Poco::Event _reported{Poco::Event::EVENT_MANUALRESET};
+};
+
+
+class CloseWatcher
+	/// Tells when a connection has been closed.
+{
+public:
+	CloseWatcher() = default;
+	~CloseWatcher() = default;
+
+	void onClosed(const void* /*pSender*/, Poco::RemotingNG::TCP::Connection::Ptr& /*pConnection*/);
+		/// Records that the connection has been closed.
+
+	[[nodiscard]] bool closed(long milliseconds);
+		/// Waits up to the given time for the connection to be closed, and
+		/// returns true if it has been.
+
+private:
+	Poco::Event _closed;
+};
+
+
+void CloseWatcher::onClosed(const void* /*pSender*/, Poco::RemotingNG::TCP::Connection::Ptr& /*pConnection*/)
+{
+	_closed.set();
+}
+
+
+bool CloseWatcher::closed(long milliseconds)
+{
+	return _closed.tryWait(milliseconds);
+}
+
+
+class ClosingSubscriberChecker
+	/// Watches the server side of the first connection the Listener accepts
+	/// and, when that connection is closing, tells whether the EventDispatcher
+	/// refuses the Transport of the subscriber.
+{
+public:
+	ClosingSubscriberChecker() = delete;
+	ClosingSubscriberChecker(Poco::RemotingNG::EventDispatcher::Ptr pDispatcher, const std::string& subscriberURI);
+		/// Creates a checker for the subscriber of the EventDispatcher.
+
+	~ClosingSubscriberChecker() = default;
+
+	void onAccepted(const void* /*pSender*/, Poco::RemotingNG::TCP::Connection::Ptr& pConnection);
+		/// Starts to watch the connection, if it is the first one accepted.
+
+	void onClosing(const void* /*pSender*/, Poco::RemotingNG::TCP::Connection::Ptr& /*pConnection*/);
+		/// Checks whether the EventDispatcher still has a Transport for the subscriber.
+
+	[[nodiscard]] bool checked(long milliseconds);
+		/// Waits up to the given time for the check, and returns true if it has been made.
+
+	[[nodiscard]] bool refused() const;
+		/// Returns true if the EventDispatcher refused the Transport of the subscriber.
+
+	void stop();
+		/// Stops watching the connection.
+
+private:
+	Poco::RemotingNG::EventDispatcher::Ptr _pDispatcher;
+	std::string _subscriberURI;
+	Poco::RemotingNG::TCP::Connection::Ptr _pConnection;
+	std::atomic<bool> _refused{false};
+	Poco::Event _checked{Poco::Event::EVENT_MANUALRESET};
+	Poco::FastMutex _mutex;
+};
+
+
+ClosingSubscriberChecker::ClosingSubscriberChecker(Poco::RemotingNG::EventDispatcher::Ptr pDispatcher, const std::string& subscriberURI):
+	_pDispatcher(pDispatcher),
+	_subscriberURI(subscriberURI)
+{
+}
+
+
+void ClosingSubscriberChecker::onAccepted(const void* /*pSender*/, Poco::RemotingNG::TCP::Connection::Ptr& pConnection)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	if (_pConnection != nullptr) return;
+	_pConnection = pConnection;
+	_pConnection->connectionClosing += Poco::delegate(this, &ClosingSubscriberChecker::onClosing);
+}
+
+
+void ClosingSubscriberChecker::onClosing(const void* /*pSender*/, Poco::RemotingNG::TCP::Connection::Ptr& /*pConnection*/)
+{
+	try
+	{
+		static_cast<void>(_pDispatcher->attributes(_subscriberURI));
+	}
+	catch (Poco::NotFoundException&)
+	{
+		_refused = true;
+	}
+	_checked.set();
+}
+
+
+bool ClosingSubscriberChecker::checked(long milliseconds)
+{
+	return _checked.tryWait(milliseconds);
+}
+
+
+bool ClosingSubscriberChecker::refused() const
+{
+	return _refused;
+}
+
+
+void ClosingSubscriberChecker::stop()
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	if (_pConnection != nullptr)
+	{
+		_pConnection->connectionClosing -= Poco::delegate(this, &ClosingSubscriberChecker::onClosing);
+		_pConnection.reset();
+	}
+}
+
+
+class WarningCounter
+	/// Is the channel of the logger, at level debug, for as long as it
+	/// exists, and counts the warnings logged to it.
+{
+public:
+	WarningCounter() = delete;
+	POCO_NODISCARD_CTOR explicit WarningCounter(Poco::Logger& logger);
+		/// Replaces the channel and the level of the logger until it is destroyed.
+
+	~WarningCounter();
+
+	WarningCounter(const WarningCounter&) = delete;
+	WarningCounter& operator = (const WarningCounter&) = delete;
+
+	[[nodiscard]] int count() const;
+		/// Returns the number of warnings logged so far.
+
+	[[nodiscard]] std::string lastWarning() const;
+		/// Returns the text of the last warning, or an empty string.
+
+private:
+	class Channel: public Poco::Channel
+	{
+	public:
+		Channel() = default;
+		~Channel() override = default;
+
+		using Poco::Channel::log;
+
+		void log(const Poco::Message& msg) override;
+
+		[[nodiscard]] int count() const;
+			/// Returns the number of warnings logged so far.
+
+		[[nodiscard]] std::string lastWarning() const;
+			/// Returns the text of the last warning, or an empty string.
+
+	private:
+		int _count = 0;
+		std::string _lastWarning;
+		mutable Poco::FastMutex _mutex;
+	};
+
+	Poco::Logger& _logger;
+	Poco::Channel::Ptr _pPreviousChannel;
+	int _previousLevel;
+	Poco::AutoPtr<Channel> _pChannel = new Channel;
+};
+
+
+WarningCounter::WarningCounter(Poco::Logger& logger):
+	_logger(logger),
+	_pPreviousChannel(logger.getChannel()),
+	_previousLevel(logger.getLevel())
+{
+	_logger.setChannel(_pChannel);
+	_logger.setLevel(Poco::Message::PRIO_DEBUG);
+}
+
+
+WarningCounter::~WarningCounter()
+{
+	_logger.setChannel(_pPreviousChannel);
+	_logger.setLevel(_previousLevel);
+}
+
+
+int WarningCounter::count() const
+{
+	return _pChannel->count();
+}
+
+
+std::string WarningCounter::lastWarning() const
+{
+	return _pChannel->lastWarning();
+}
+
+
+void WarningCounter::Channel::log(const Poco::Message& msg)
+{
+	if (msg.getPriority() != Poco::Message::PRIO_WARNING) return;
+
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	++_count;
+	_lastWarning = msg.getText();
+}
+
+
+int WarningCounter::Channel::count() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _count;
+}
+
+
+std::string WarningCounter::Channel::lastWarning() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _lastWarning;
+}
+
+
 namespace
 {
+	[[nodiscard]] Poco::RemotingNG::TCP::Frame::Ptr createFrame(Poco::UInt32 type, const std::string& payload)
+		/// Returns a single frame of the given type that carries the payload.
+	{
+		Poco::RemotingNG::TCP::Frame::Ptr pFrame = new Poco::RemotingNG::TCP::Frame(type, 0, Poco::RemotingNG::TCP::Frame::FRAME_FLAG_EOM,
+			static_cast<Poco::UInt16>(Poco::RemotingNG::TCP::Frame::FRAME_HEADER_SIZE + payload.size()));
+		payload.copy(pFrame->payloadBegin(), payload.size());
+		pFrame->setPayloadSize(static_cast<Poco::UInt16>(payload.size()));
+		return pFrame;
+	}
+
+
 	void sendEventFrame(Poco::RemotingNG::TCP::Connection::Ptr pConnection, Poco::UInt32 type, const std::string& subscriberURI)
 		/// Subscribes or unsubscribes the subscriber, as a Listener does.
 	{
-		Poco::RemotingNG::TCP::Frame::Ptr pFrame = new Poco::RemotingNG::TCP::Frame(type, 0, Poco::RemotingNG::TCP::Frame::FRAME_FLAG_EOM,
-			static_cast<Poco::UInt16>(Poco::RemotingNG::TCP::Frame::FRAME_HEADER_SIZE + subscriberURI.size()));
-		subscriberURI.copy(pFrame->payloadBegin(), subscriberURI.size());
-		pFrame->setPayloadSize(static_cast<Poco::UInt16>(subscriberURI.size()));
-		pConnection->sendFrame(pFrame);
+		pConnection->sendFrame(createFrame(type, subscriberURI));
+	}
+
+
+	void sendRawFrame(Poco::Net::StreamSocket& socket, Poco::UInt32 type, const std::string& payload)
+		/// Sends a frame over a socket that has no Connection.
+	{
+		Poco::RemotingNG::TCP::Frame::Ptr pFrame = createFrame(type, payload);
+		socket.sendBytes(pFrame->bufferBegin(), pFrame->frameSize());
 	}
 }
 
@@ -326,87 +657,6 @@ namespace
 		_pListener->stop();
 		_socket.close();
 	}
-
-
-	class TransportErrorWatcher: public Poco::ErrorHandler
-		/// Replaces the ErrorHandler while it exists. Tells when a
-		/// TransportException is reported, and passes every other
-		/// exception on to the ErrorHandler it replaced.
-	{
-	public:
-		TransportErrorWatcher();
-			/// Registers the TransportErrorWatcher as the ErrorHandler.
-
-		~TransportErrorWatcher() override;
-			/// Registers the ErrorHandler it replaced again.
-
-		TransportErrorWatcher(const TransportErrorWatcher&) = delete;
-		TransportErrorWatcher& operator = (const TransportErrorWatcher&) = delete;
-
-		void exception(const Poco::Exception& exc) override;
-			/// Tells about a TransportException, passes on other exceptions.
-
-		void exception(const std::exception& exc) override;
-			/// Passes the exception on.
-
-		void exception() override;
-			/// Passes the unknown exception on.
-
-		[[nodiscard]] bool reported(long milliseconds);
-			/// Returns true if a TransportException is reported within the
-			/// given time.
-
-	private:
-		Poco::Event _reported;
-		Poco::ErrorHandler* _pPrevious;
-	};
-
-
-	TransportErrorWatcher::TransportErrorWatcher():
-		_pPrevious(Poco::ErrorHandler::set(this))
-	{
-	}
-
-
-	TransportErrorWatcher::~TransportErrorWatcher()
-	{
-		try
-		{
-			Poco::ErrorHandler::set(_pPrevious);
-		}
-		catch (...)
-		{
-			poco_unexpected();
-		}
-	}
-
-
-	void TransportErrorWatcher::exception(const Poco::Exception& exc)
-	{
-		if (dynamic_cast<const Poco::RemotingNG::TransportException*>(&exc) != nullptr)
-		{
-			_reported.set();
-		}
-		else _pPrevious->exception(exc);
-	}
-
-
-	void TransportErrorWatcher::exception(const std::exception& exc)
-	{
-		_pPrevious->exception(exc);
-	}
-
-
-	void TransportErrorWatcher::exception()
-	{
-		_pPrevious->exception();
-	}
-
-
-	bool TransportErrorWatcher::reported(long milliseconds)
-	{
-		return _reported.tryWait(milliseconds);
-	}
 }
 
 
@@ -436,6 +686,38 @@ public:
 private:
 	std::string _lastUsername;
 };
+
+
+class CountingAuthenticator: public MockAuthenticator
+	/// Counts the authentications it is asked for.
+{
+public:
+	using Ptr = Poco::AutoPtr<CountingAuthenticator>;
+
+	CountingAuthenticator() = default;
+	~CountingAuthenticator() override = default;
+
+	[[nodiscard]] Poco::RemotingNG::AuthenticateResult authenticate(const Poco::RemotingNG::Credentials& creds, Poco::UInt32 conversationID) override;
+
+	[[nodiscard]] int count() const;
+		/// Returns the number of authentications asked for so far.
+
+private:
+	std::atomic<int> _count{0};
+};
+
+
+Poco::RemotingNG::AuthenticateResult CountingAuthenticator::authenticate(const Poco::RemotingNG::Credentials& creds, Poco::UInt32 conversationID)
+{
+	++_count;
+	return MockAuthenticator::authenticate(creds, conversationID);
+}
+
+
+int CountingAuthenticator::count() const
+{
+	return _count;
+}
 
 
 class MockSCRAMAuthenticator: public Poco::RemotingNG::TCP::SCRAMAuthenticator
@@ -491,6 +773,103 @@ private:
 };
 
 
+class HoldingSCRAMAuthenticator: public MockSCRAMAuthenticator
+	/// Once armed, holds the first step of the next conversation on the
+	/// thread of the server connection, and tells when it has begun to hold it.
+{
+public:
+	using Ptr = Poco::AutoPtr<HoldingSCRAMAuthenticator>;
+
+	static constexpr long HOLD = 300; // milliseconds
+
+	HoldingSCRAMAuthenticator() = default;
+	~HoldingSCRAMAuthenticator() override = default;
+
+	void arm();
+		/// Has the next conversation held at its first step.
+
+	[[nodiscard]] bool entered(long milliseconds);
+		/// Waits up to the given time for the hold to begin, and returns true if it has.
+
+	void releaseHold();
+		/// Lets the held conversation step go on.
+
+	// SCRAMAuthenticator
+	[[nodiscard]] Poco::RemotingNG::AuthenticateResult authenticate(const Poco::RemotingNG::Credentials& credentials, Poco::UInt32 conversationID) override;
+
+private:
+	std::atomic<bool> _armed{false};
+	Poco::Event _entered;
+	Poco::Event _release;
+};
+
+
+void HoldingSCRAMAuthenticator::arm()
+{
+	_armed = true;
+}
+
+
+bool HoldingSCRAMAuthenticator::entered(long milliseconds)
+{
+	return _entered.tryWait(milliseconds);
+}
+
+
+void HoldingSCRAMAuthenticator::releaseHold()
+{
+	_release.set();
+}
+
+
+Poco::RemotingNG::AuthenticateResult HoldingSCRAMAuthenticator::authenticate(const Poco::RemotingNG::Credentials& credentials, Poco::UInt32 conversationID)
+{
+	if (conversationID == 0 && _armed.exchange(false))
+	{
+		_entered.set();
+		_release.tryWait(HOLD);
+	}
+	return MockSCRAMAuthenticator::authenticate(credentials, conversationID);
+}
+
+
+class AnonymousAuthenticator: public Poco::RemotingNG::Authenticator
+	/// Accepts everyone, with credentials that have no attributes.
+{
+public:
+	AnonymousAuthenticator() = default;
+	~AnonymousAuthenticator() override = default;
+
+	[[nodiscard]] Poco::RemotingNG::AuthenticateResult authenticate(const Poco::RemotingNG::Credentials& /*creds*/, Poco::UInt32 /*conversationID*/) override;
+};
+
+
+Poco::RemotingNG::AuthenticateResult AnonymousAuthenticator::authenticate(const Poco::RemotingNG::Credentials& /*creds*/, Poco::UInt32 /*conversationID*/)
+{
+	return Poco::RemotingNG::AuthenticateResult(Poco::RemotingNG::AuthenticateResult::AUTH_DONE, Poco::RemotingNG::Credentials());
+}
+
+
+class AnyUserAuthenticator: public Poco::RemotingNG::Authenticator
+	/// Accepts every user name with the password "pass".
+{
+public:
+	AnyUserAuthenticator() = default;
+	~AnyUserAuthenticator() override = default;
+
+	[[nodiscard]] Poco::RemotingNG::AuthenticateResult authenticate(const Poco::RemotingNG::Credentials& creds, Poco::UInt32 /*conversationID*/) override;
+};
+
+
+Poco::RemotingNG::AuthenticateResult AnyUserAuthenticator::authenticate(const Poco::RemotingNG::Credentials& creds, Poco::UInt32 /*conversationID*/)
+{
+	if (creds.getAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "") == "pass")
+		return Poco::RemotingNG::AuthenticateResult(Poco::RemotingNG::AuthenticateResult::AUTH_DONE, creds);
+	else
+		return Poco::RemotingNG::AuthenticateResult(Poco::RemotingNG::AuthenticateResult::AUTH_FAILED);
+}
+
+
 class MockAuthorizer: public Poco::RemotingNG::Authorizer
 {
 public:
@@ -506,6 +885,247 @@ public:
 		return username == "admin";
 	}
 };
+
+
+class RecordingAuthorizer: public Poco::RemotingNG::Authorizer
+	/// Records what it is asked, with the object and the user name of the
+	/// Context, and accepts "admin" only and, if an object path is given,
+	/// only for that object.
+{
+public:
+	using Ptr = Poco::AutoPtr<RecordingAuthorizer>;
+
+	struct Call
+	{
+		std::string method;
+		std::string permission;
+		std::string uri;
+		std::string username;
+	};
+
+	explicit RecordingAuthorizer(const std::string& objectPath = std::string());
+		/// Creates an Authorizer that accepts "admin" for the given object, or for every object if objectPath is empty.
+
+	~RecordingAuthorizer() override = default;
+
+	[[nodiscard]] bool authorize(const std::string& method, const std::string& permission) override;
+
+	[[nodiscard]] std::vector<Call> calls() const;
+		/// Returns what the Authorizer has been asked so far.
+
+private:
+	std::string _objectPath;
+	std::vector<Call> _calls;
+	mutable Poco::FastMutex _mutex;
+};
+
+
+RecordingAuthorizer::RecordingAuthorizer(const std::string& objectPath):
+	_objectPath(objectPath)
+{
+}
+
+
+bool RecordingAuthorizer::authorize(const std::string& method, const std::string& permission)
+{
+	Poco::RemotingNG::Context::Ptr pContext = Poco::RemotingNG::Context::get();
+	Call call;
+	call.method = method;
+	call.permission = permission;
+	call.uri = pContext->getValue<std::string>("uri");
+	call.username = pContext->getCredentials().getAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, "");
+
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_calls.push_back(call);
+	return call.username == "admin" && (_objectPath.empty() || call.uri == _objectPath);
+}
+
+
+std::vector<RecordingAuthorizer::Call> RecordingAuthorizer::calls() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _calls;
+}
+
+
+namespace
+{
+	[[nodiscard]] Poco::RemotingNG::Credentials userCredentials(const std::string& username, const std::string& password)
+		/// Returns credentials with the given user name and password.
+	{
+		Poco::RemotingNG::Credentials creds;
+		creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, username);
+		creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, password);
+		return creds;
+	}
+
+
+	void setCredentials(Poco::RemotingNG::Proxy& proxy, const std::string& username, const std::string& password)
+		/// Has the proxy authenticate with the given credentials.
+	{
+		Poco::RemotingNG::TCP::Transport& trans = static_cast<Poco::RemotingNG::TCP::Transport&>(proxy.remoting__transport());
+
+		trans.setCredentials(userCredentials(username, password));
+		trans.setAuthenticator(new Poco::RemotingNG::TCP::PlainClientAuthenticator);
+	}
+
+
+	[[nodiscard]] Poco::AutoPtr<TesterRemoteObject> serverObject(const std::string& uri)
+		/// Returns the remote object of the server, whose events go to the
+		/// subscribers without a request of a client.
+	{
+		Poco::AutoPtr<TesterRemoteObject> pRemoteObject = Poco::RemotingNG::ORB::instance().findObject(uri).cast<TesterRemoteObject>();
+		poco_check_ptr (pRemoteObject);
+		return pRemoteObject;
+	}
+}
+
+
+class SubscriberConnection
+	/// A connection to the server from a ConnectionManager of its own. It
+	/// subscribes with frames, as a Listener does, and tells when an event
+	/// arrives on it.
+	///
+	/// A request to the object it was created for is the point of
+	/// synchronization: the server takes the frames of a connection in order.
+{
+public:
+	SubscriberConnection() = delete;
+	explicit SubscriberConnection(const std::string& objectURI);
+		/// Connects to the server of the object.
+
+	~SubscriberConnection();
+
+	void authenticate(const std::string& username, const std::string& password);
+		/// Authenticates the connection with the given credentials, in
+		/// addition to those it has authenticated with before.
+
+	void send(Poco::UInt32 type, const std::string& subscriberURI);
+		/// Sends the frame, and returns when the server has taken it.
+
+	void sync();
+		/// Returns when the server has taken the frames sent before, and
+		/// the events it sent before have arrived.
+
+	[[nodiscard]] bool received(long milliseconds);
+		/// Waits up to the given time for an event, and returns true if one has arrived.
+
+	[[nodiscard]] bool close(long milliseconds);
+		/// Closes the connection, and returns true if it has been closed
+		/// within the given time.
+
+private:
+	[[nodiscard]] Poco::AutoPtr<TesterProxy> createProxy();
+		/// Creates a proxy whose requests go over this connection.
+
+	Poco::RemotingNG::TCP::ConnectionManager _connectionManager;
+	std::string _objectURI;
+	Poco::AutoPtr<TesterProxy> _pProxy;
+	Poco::RemotingNG::TCP::Connection::Ptr _pConnection;
+	EventFrameCatcher::Ptr _pCatcher = new EventFrameCatcher;
+};
+
+
+SubscriberConnection::SubscriberConnection(const std::string& objectURI):
+	_objectURI(objectURI),
+	_pProxy(createProxy()),
+	_pConnection(_connectionManager.getConnection(Poco::URI(objectURI)))
+{
+	_pConnection->pushFrameHandler(_pCatcher);
+}
+
+
+SubscriberConnection::~SubscriberConnection()
+{
+	_pConnection->popFrameHandler(_pCatcher);
+}
+
+
+void SubscriberConnection::authenticate(const std::string& username, const std::string& password)
+{
+	Poco::AutoPtr<TesterProxy> pProxy = createProxy();
+	setCredentials(*pProxy, username, password);
+	poco_assert (pProxy->testInt1(42) == 42);
+}
+
+
+void SubscriberConnection::send(Poco::UInt32 type, const std::string& subscriberURI)
+{
+	sendEventFrame(_pConnection, type, subscriberURI);
+	sync();
+}
+
+
+void SubscriberConnection::sync()
+{
+	poco_assert (_pProxy->testInt1(42) == 42);
+}
+
+
+bool SubscriberConnection::received(long milliseconds)
+{
+	return _pCatcher->received(milliseconds);
+}
+
+
+bool SubscriberConnection::close(long milliseconds)
+{
+	CloseWatcher watcher;
+	_pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	_pConnection->close();
+	const bool closed = watcher.closed(milliseconds);
+	_pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	return closed;
+}
+
+
+Poco::AutoPtr<TesterProxy> SubscriberConnection::createProxy()
+{
+	// A protocol name of its own leaves the factory for "tcp" alone.
+	const std::string protocol("tcp.subscriber");
+	Poco::RemotingNG::TransportFactoryManager::instance().registerFactory(protocol, new Poco::RemotingNG::TCP::TransportFactory(_connectionManager));
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("TheTester");
+	pProxy->remoting__connect(protocol, _objectURI);
+	Poco::RemotingNG::TransportFactoryManager::instance().unregisterFactory(protocol);
+	return pProxy;
+}
+
+
+namespace
+{
+	void authenticateUsers(SubscriberConnection& connection, std::size_t count)
+		/// Authenticates the connection with the given number of credentials
+		/// of different users, which an AnyUserAuthenticator accepts.
+	{
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			connection.authenticate("user" + Poco::NumberFormatter::format(i), "pass");
+		}
+	}
+}
+
+
+class RestrictedTesterEventDispatcher: public TesterEventDispatcher
+	/// Sends its events only to an authenticated subscriber or, if a
+	/// permission is given, only to a subscriber with that permission.
+{
+public:
+	RestrictedTesterEventDispatcher() = delete;
+	RestrictedTesterEventDispatcher(ITester* pInterface, const Poco::RemotingNG::Identifiable::ObjectId& objectId, const std::string& permission);
+		/// Creates the EventDispatcher for the TCP Transport.
+
+	~RestrictedTesterEventDispatcher() override = default;
+};
+
+
+RestrictedTesterEventDispatcher::RestrictedTesterEventDispatcher(ITester* pInterface, const Poco::RemotingNG::Identifiable::ObjectId& objectId, const std::string& permission):
+	TesterEventDispatcher(pInterface, objectId, "tcp")
+{
+	if (permission.empty())
+		setAuthenticationRequired(true);
+	else
+		setPermission(permission);
+}
 
 
 bool operator == (const Struct1& s1, const Struct1& s2)
@@ -599,6 +1219,21 @@ void RemotingTest::setUp()
 
 void RemotingTest::tearDown()
 {
+	if (!_restrictedURI.empty())
+	{
+		TesterServerHelper::unregisterObject(_restrictedURI);
+		_restrictedURI.clear();
+	}
+	if (!_guardedURI.empty())
+	{
+		GuardedTesterServerHelper::unregisterObject(_guardedURI);
+		_guardedURI.clear();
+	}
+	if (!_derivedURI.empty())
+	{
+		DerivedTesterServerHelper::unregisterObject(_derivedURI);
+		_derivedURI.clear();
+	}
 	TesterServerHelper::unregisterObject(_objectURI);
 	Poco::RemotingNG::TCP::TransportFactory::unregisterFactory();
 	Poco::RemotingNG::ORB::instance().unregisterListener(_listener);
@@ -1419,6 +2054,9 @@ void RemotingTest::testEventSubscriptionRenewedOnNewConnection()
 {
 	// A client that renews its subscription after a reconnect gets
 	// its events over the new connection.
+	constexpr long RETRY_INTERVAL = 200;
+	constexpr auto RENEWAL_TIMEOUT = std::chrono::seconds(10);
+
 	TesterServerHelper::enableEvents(_objectURI, "tcp");
 	Poco::Net::ServerSocket otherEndpoint(Poco::Net::SocketAddress("127.0.0.1", 0));
 
@@ -1437,11 +2075,17 @@ void RemotingTest::testEventSubscriptionRenewedOnNewConnection()
 	assert (pNewConnection != pConnection);
 	EventFrameCatcher::Ptr pCatcher = new EventFrameCatcher;
 	pNewConnection->pushFrameHandler(pCatcher);
-	sendEventFrame(pNewConnection, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, uri);
-	assert (pTester->testInt1(42) == 42);
-	pTester->fireTestOneWayEvent("s3cr3t");
-
-	const bool received = pCatcher->received(5000);
+	// The subscription stays with the old connection until the server has
+	// seen that connection closed, which close() does not wait for.
+	bool received = false;
+	const auto deadline = std::chrono::steady_clock::now() + RENEWAL_TIMEOUT;
+	while (!received && std::chrono::steady_clock::now() < deadline)
+	{
+		sendEventFrame(pNewConnection, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, uri);
+		assert (pTester->testInt1(42) == 42);
+		pTester->fireTestOneWayEvent("s3cr3t");
+		received = pCatcher->received(RETRY_INTERVAL);
+	}
 	pNewConnection->popFrameHandler(pCatcher);
 	sendEventFrame(pNewConnection, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVUN, uri);
 	assert (pTester->testInt1(42) == 42);
@@ -1526,14 +2170,10 @@ void RemotingTest::testEventSubscriberURIAtFrameLimit()
 	// A subscriber URI as long as the payload of a frame is subscribed and
 	// gets events, one byte more is refused. The subscriber URI is
 	// remoting.tcp://<local address>/tcp/Tester/<object id>#<subscriber id>,
-	// and the subscriber id counts the subscriptions of the process, so the
-	// length of the rest is taken from a subscription made first.
+	// and the subscriber id is a random UUID of fixed length, so the length
+	// of everything but the object id is taken from a subscription made first.
 	constexpr long EVENT_TIMEOUT = 5000;
 	constexpr std::size_t PAYLOAD_LIMIT = Poco::RemotingNG::TCP::Frame::FRAME_MAX_PAYLOAD_SIZE;
-	const auto nextSubscriberId = [](const std::string& subscriberURI)
-	{
-		return Poco::NumberParser::parseUnsigned(subscriberURI.substr(subscriberURI.rfind('#') + 1)) + 1;
-	};
 
 	const std::string shortId("TheShortTester");
 	TesterRegistration shortTester(shortId, _listener);
@@ -1543,15 +2183,14 @@ void RemotingTest::testEventSubscriberURIAtFrameLimit()
 	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
 	const std::string shortURI = pShortProxy->remoting__enableEvents(pEventListener);
 	pShortProxy->remoting__enableEvents(pEventListener, false);
-	const std::size_t idPos = shortURI.rfind('#');
-	assertTrue (idPos != std::string::npos);
-	const std::size_t otherLength = idPos + 1 - shortId.size();
-	const auto objectIdFor = [otherLength](std::size_t subscriberURILength, unsigned subscriberId)
+	assertTrue (shortURI.find(shortId) != std::string::npos);
+	const std::size_t otherLength = shortURI.size() - shortId.size();
+	const auto objectIdFor = [otherLength](std::size_t subscriberURILength)
 	{
-		return std::string(subscriberURILength - otherLength - Poco::NumberFormatter::format(subscriberId).size(), 'x');
+		return std::string(subscriberURILength - otherLength, 'x');
 	};
 
-	const std::string limitId = objectIdFor(PAYLOAD_LIMIT, nextSubscriberId(shortURI));
+	const std::string limitId = objectIdFor(PAYLOAD_LIMIT);
 	TesterRegistration limitTester(limitId, _listener);
 	TesterServerHelper::enableEvents(limitTester.uri(), "tcp");
 	EventCounter counter;
@@ -1566,7 +2205,7 @@ void RemotingTest::testEventSubscriberURIAtFrameLimit()
 	assertEqual (PAYLOAD_LIMIT, limitURI.size());
 	assertTrue (received);
 
-	const std::string longerId = objectIdFor(PAYLOAD_LIMIT + 1, nextSubscriberId(limitURI));
+	const std::string longerId = objectIdFor(PAYLOAD_LIMIT + 1);
 	TesterRegistration longerTester(longerId, _listener);
 	Poco::AutoPtr<TesterProxy> pLongerProxy = new TesterProxy(longerId);
 	pLongerProxy->remoting__connect("tcp", longerTester.uri());
@@ -1635,7 +2274,7 @@ void RemotingTest::testEventSubscriptionFailureNotRenewed()
 	constexpr std::chrono::milliseconds RENEWAL_INTERVAL = SUBSCRIPTION_TIMEOUT/2;
 	constexpr int RENEWALS_WAITED_FOR = 10;
 
-	TransportErrorWatcher watcher;
+	ExceptionCounter<Poco::RemotingNG::TransportException> watcher;
 	const std::string objectId(LONG_OBJECT_ID_LENGTH, 'x');
 	TesterRegistration tester(objectId, _listener);
 	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy(objectId);
@@ -1734,6 +2373,992 @@ void RemotingTest::testEventOfServiceWithLocalBase()
 	assert (received);
 	assert (_eventArg == "s3cr3t");
 	assertEqual (43, resultAfterUnsubscribe);
+}
+
+
+void RemotingTest::testEventSubscriptionNeedsAuthentication()
+{
+	registerRestrictedTester(std::string());
+	SubscriberConnection connection(_objectURI);
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	connection.sync();
+
+	assert (!connection.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionAuthenticated()
+{
+	registerRestrictedTester(std::string());
+	_pListener->setAuthenticator(new MockAuthenticator);
+	SubscriberConnection connection(_objectURI);
+	connection.authenticate("user", "pass");
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+
+	assert (connection.received(WAIT_TIMEOUT));
+}
+
+
+void RemotingTest::testEventSubscriptionNeedsPermission()
+{
+	registerRestrictedTester("perm1");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	_pListener->setAuthorizer(new MockAuthorizer);
+	SubscriberConnection anonymous(_objectURI);
+	SubscriberConnection user(_objectURI);
+	user.authenticate("user", "pass");
+	SubscriberConnection admin(_objectURI);
+	admin.authenticate("admin", "s3cr3t");
+
+	anonymous.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	user.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#2");
+	admin.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#3");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	anonymous.sync();
+	user.sync();
+
+	assert (admin.received(WAIT_TIMEOUT));
+	assert (!anonymous.received(0));
+	assert (!user.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionPermissionWithoutAuthorizer()
+{
+	registerRestrictedTester("perm1");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	SubscriberConnection admin(_objectURI);
+	admin.authenticate("admin", "s3cr3t");
+
+	admin.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	admin.sync();
+
+	assert (!admin.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionPermissionOfAnyCredentials()
+{
+	registerRestrictedTester("perm1");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	_pListener->setAuthorizer(new MockAuthorizer);
+	SubscriberConnection connection(_objectURI);
+	connection.authenticate("user", "pass");
+	connection.authenticate("admin", "s3cr3t");
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+
+	assert (connection.received(WAIT_TIMEOUT));
+}
+
+
+void RemotingTest::testEventUnsubscribeFromOtherConnectionRefused()
+{
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	SubscriberConnection owner(_objectURI);
+	SubscriberConnection other(_objectURI);
+	const std::string subscriberURI = _objectURI + "#1";
+	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	assert (owner.received(WAIT_TIMEOUT));
+
+	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVUN, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+
+	assert (owner.received(WAIT_TIMEOUT));
+}
+
+
+void RemotingTest::testEventSubscribeFromOtherConnectionRefused()
+{
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	SubscriberConnection owner(_objectURI);
+	SubscriberConnection other(_objectURI);
+	const std::string subscriberURI = _objectURI + "#1";
+	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	assert (owner.received(WAIT_TIMEOUT));
+
+	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	other.sync();
+
+	assert (owner.received(WAIT_TIMEOUT));
+	assert (!other.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionTakenWithEqualCredentials()
+{
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	SubscriberConnection owner(_objectURI);
+	owner.authenticate("user", "pass");
+	SubscriberConnection other(_objectURI);
+	other.authenticate("user", "pass");
+	const std::string subscriberURI = _objectURI + "#1";
+	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	assert (owner.received(WAIT_TIMEOUT));
+
+	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	owner.sync();
+
+	assert (other.received(WAIT_TIMEOUT));
+	assert (!owner.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionKeptFromOtherCredentials()
+{
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	SubscriberConnection owner(_objectURI);
+	owner.authenticate("user", "pass");
+	SubscriberConnection other(_objectURI);
+	other.authenticate("admin", "s3cr3t");
+	const std::string subscriberURI = _objectURI + "#1";
+	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	assert (owner.received(WAIT_TIMEOUT));
+
+	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	other.sync();
+
+	assert (owner.received(WAIT_TIMEOUT));
+	assert (!other.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionKeptFromEmptyCredentials()
+{
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	_pListener->setAuthenticator(new AnonymousAuthenticator);
+	SubscriberConnection owner(_objectURI);
+	owner.authenticate("user", "pass");
+	SubscriberConnection other(_objectURI);
+	other.authenticate("user", "pass");
+	const std::string subscriberURI = _objectURI + "#1";
+	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	assert (owner.received(WAIT_TIMEOUT));
+
+	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	other.sync();
+
+	assert (owner.received(WAIT_TIMEOUT));
+	assert (!other.received(0));
+}
+
+
+void RemotingTest::testEventListenerAuthenticatesSubscription()
+{
+	registerRestrictedTester(std::string());
+	_pListener->setAuthenticator(new MockAuthenticator);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	setCredentials(*pProxy, "user", "pass");
+	pProxy->remoting__enableEvents(pEventListener);
+	// Frames of a connection are taken in order: the subscription is there
+	// when the reply comes.
+	assert (pProxy->testInt1(42) == 42);
+	EventCounter counter;
+	pProxy->testEvent += Poco::delegate(&counter, &EventCounter::onEvent);
+
+	serverObject(_restrictedURI)->fireTestEvent("s3cr3t");
+	const bool received = counter.received(WAIT_TIMEOUT);
+
+	pProxy->testEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener, false);
+	assert (pProxy->testInt1(42) == 42);
+
+	assert (received);
+}
+
+
+void RemotingTest::testEventListenerAuthenticationRefused()
+{
+	constexpr long RENEWAL_TIMEOUT = 500;
+	constexpr Poco::Timespan::TimeDiff SUBSCRIPTION_TIMEOUT = 100000; // microseconds
+
+	registerRestrictedTester(std::string());
+	_pListener->setAuthenticator(new MockAuthenticator);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	// A subscription is renewed every 50 milliseconds.
+	pEventListener->setEventSubscriptionTimeout(Poco::Timespan(SUBSCRIPTION_TIMEOUT));
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	setCredentials(*pProxy, "user", "bad");
+
+	bool refused = false;
+	bool renewed = false;
+	{
+		// A renewal on the timer thread reports the refused authentication to the error handler.
+		ExceptionCounter<Poco::RemotingNG::AuthenticationFailedException> watcher;
+		try
+		{
+			pProxy->remoting__enableEvents(pEventListener);
+		}
+		catch (Poco::RemotingNG::AuthenticationFailedException&)
+		{
+			refused = true;
+		}
+		renewed = watcher.reported(RENEWAL_TIMEOUT);
+	}
+
+	assert (refused);
+	assert (!renewed);
+}
+
+
+void RemotingTest::testEventListenerAuthenticatesAfterReconnect()
+{
+	constexpr long RETRY_INTERVAL = 200;
+	constexpr auto RECONNECT_TIMEOUT = std::chrono::seconds(10);
+	constexpr Poco::Timespan::TimeDiff SUBSCRIPTION_TIMEOUT = 1000000; // microseconds
+
+	registerRestrictedTester(std::string());
+	_pListener->setAuthenticator(new MockAuthenticator);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	// The subscription is renewed every half second.
+	pEventListener->setEventSubscriptionTimeout(Poco::Timespan(SUBSCRIPTION_TIMEOUT));
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	setCredentials(*pProxy, "user", "pass");
+	pProxy->remoting__enableEvents(pEventListener);
+	assert (pProxy->testInt1(42) == 42);
+	EventCounter counter;
+	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	const bool received = counter.received(WAIT_TIMEOUT);
+
+	// Once the connection is closed, the events come only after the renewal
+	// of the subscription has authenticated the new connection.
+	Poco::RemotingNG::TCP::Connection::Ptr pConnection = Poco::RemotingNG::TCP::ConnectionManager::defaultManager().getConnection(Poco::URI(_restrictedURI));
+	CloseWatcher watcher;
+	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	pConnection->close();
+	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	bool receivedAfterReconnect = false;
+	const auto deadline = std::chrono::steady_clock::now() + RECONNECT_TIMEOUT;
+	while (!receivedAfterReconnect && std::chrono::steady_clock::now() < deadline)
+	{
+		serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+		receivedAfterReconnect = counter.received(RETRY_INTERVAL);
+	}
+
+	pProxy->testOneWayEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener, false);
+	assert (pProxy->testInt1(42) == 42);
+
+	assert (received);
+	assert (closed);
+	assert (receivedAfterReconnect);
+}
+
+
+void RemotingTest::testEventRenewalAuthenticatesBesideRequests()
+{
+	// The renewal of the subscription and the requests of the proxy
+	// authenticate with the same SCRAM conversation state, from two threads.
+	constexpr long RETRY_INTERVAL = 200;
+	constexpr auto RECONNECT_TIMEOUT = std::chrono::seconds(10);
+	constexpr Poco::Timespan::TimeDiff SUBSCRIPTION_TIMEOUT = 100000; // microseconds
+
+	registerRestrictedTester(std::string());
+	HoldingSCRAMAuthenticator::Ptr pAuthenticator = new HoldingSCRAMAuthenticator;
+	_pListener->setAuthenticator(pAuthenticator);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	// The subscription is renewed every 50 milliseconds.
+	pEventListener->setEventSubscriptionTimeout(Poco::Timespan(SUBSCRIPTION_TIMEOUT));
+	EventCounter counter;
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	Poco::RemotingNG::TCP::Transport& trans = static_cast<Poco::RemotingNG::TCP::Transport&>(pProxy->remoting__transport());
+	trans.setCredentials(userCredentials("user", "pass"));
+	trans.setAuthenticator(new Poco::RemotingNG::TCP::SCRAMClientAuthenticator);
+	// A renewal on the timer thread reports its failure to the error handler.
+	ExceptionCounter<Poco::AssertionViolationException> assertionCounter;
+	pProxy->remoting__enableEvents(pEventListener);
+	assert (pProxy->testInt1(42) == 42);
+	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	const bool received = counter.received(WAIT_TIMEOUT);
+
+	// The first renewal on the new connection is held in the server while
+	// it authenticates, and the proxy makes a request in the meantime.
+	pAuthenticator->arm();
+	Poco::RemotingNG::TCP::Connection::Ptr pConnection = Poco::RemotingNG::TCP::ConnectionManager::defaultManager().getConnection(Poco::URI(_restrictedURI));
+	CloseWatcher watcher;
+	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	pConnection->close();
+	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	const bool entered = pAuthenticator->entered(WAIT_TIMEOUT);
+	const int answer = pProxy->testInt1(42);
+	pAuthenticator->releaseHold();
+	bool receivedAfterReconnect = false;
+	const auto deadline = std::chrono::steady_clock::now() + RECONNECT_TIMEOUT;
+	while (!receivedAfterReconnect && std::chrono::steady_clock::now() < deadline)
+	{
+		serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+		receivedAfterReconnect = counter.received(RETRY_INTERVAL);
+	}
+
+	pProxy->testOneWayEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener, false);
+	assert (pProxy->testInt1(42) == 42);
+
+	assert (received);
+	assert (closed);
+	assert (entered);
+	assertEqual (42, answer);
+	assert (receivedAfterReconnect);
+	assertEqual (0, assertionCounter.count());
+}
+
+
+void RemotingTest::testEventSubscriptionAuthorizationContext()
+{
+	registerRestrictedTester("perm1");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	RecordingAuthorizer::Ptr pAuthorizer = new RecordingAuthorizer;
+	_pListener->setAuthorizer(pAuthorizer);
+	SubscriberConnection connection(_objectURI);
+	connection.authenticate("user", "pass");
+	connection.authenticate("admin", "s3cr3t");
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	const bool received = connection.received(WAIT_TIMEOUT);
+
+	// The path of the object, as a request to it gives it to the Authorizer.
+	const std::string objectPath = Poco::URI(_restrictedURI).getPath().substr(1);
+	// The order of the credentials of a connection is not defined.
+	bool askedForAdmin = false;
+	for (const auto& call: pAuthorizer->calls())
+	{
+		assert (call.method.empty());
+		assertEqual ("perm1", call.permission);
+		assertEqual (objectPath, call.uri);
+		assert (call.username == "user" || call.username == "admin");
+		if (call.username == "admin") askedForAdmin = true;
+	}
+	assert (askedForAdmin);
+	assert (received);
+}
+
+
+void RemotingTest::testEventSubscriptionAuthorizesResolvedObject()
+{
+	registerRestrictedTester("perm1");
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	const std::string restrictedPath = Poco::URI(_restrictedURI).getPath();
+	// The Authorizer gives the permission for the unguarded object only.
+	RecordingAuthorizer::Ptr pAuthorizer = new RecordingAuthorizer(Poco::URI(_objectURI).getPath().substr(1));
+	_pListener->setAuthorizer(pAuthorizer);
+	SubscriberConnection connection(_objectURI);
+	connection.authenticate("admin", "s3cr3t");
+	Poco::URI prefixedURI(_restrictedURI);
+	prefixedURI.setPath("/x/y" + restrictedPath);
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, prefixedURI.toString() + "#1");
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _objectURI + "?" + restrictedPath + "#2");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	connection.sync();
+
+	const std::vector<RecordingAuthorizer::Call> calls = pAuthorizer->calls();
+	assert (!calls.empty());
+	for (const auto& call: calls)
+	{
+		assertEqual (restrictedPath.substr(1), call.uri);
+	}
+	assert (!connection.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionOfClosedConnectionGetsNoEvents()
+{
+	constexpr auto RETRY_INTERVAL = std::chrono::milliseconds(20);
+	constexpr auto CLOSE_TIMEOUT = std::chrono::seconds(10);
+
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	const std::string subscriberURI = _objectURI + "#1";
+	SubscriberConnection connection(_objectURI);
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	const bool received = connection.received(WAIT_TIMEOUT);
+	const bool closed = connection.close(WAIT_TIMEOUT);
+
+	// An event goes to the address of its subscriber, which someone else can have once the
+	// connection is closed: the EventDispatcher then has no Transport for the subscriber.
+	Poco::RemotingNG::EventDispatcher::Ptr pDispatcher = Poco::RemotingNG::ORB::instance().findEventDispatcher(_objectURI, "tcp");
+	bool ownerGone = false;
+	const auto deadline = std::chrono::steady_clock::now() + CLOSE_TIMEOUT;
+	while (!ownerGone && std::chrono::steady_clock::now() < deadline)
+	{
+		try
+		{
+			static_cast<void>(pDispatcher->attributes(subscriberURI));
+			std::this_thread::sleep_for(RETRY_INTERVAL);
+		}
+		catch (Poco::NotFoundException&)
+		{
+			ownerGone = true;
+		}
+	}
+
+	assert (received);
+	assert (closed);
+	assert (ownerGone);
+}
+
+
+void RemotingTest::testEventSubscriptionOfClosingConnectionGetsNoEvents()
+{
+	constexpr auto SUBSCRIBE_TIMEOUT = std::chrono::seconds(10);
+	constexpr long CLOSING_TIMEOUT = 10000;
+	constexpr auto RETRY_INTERVAL = std::chrono::milliseconds(20);
+
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	const std::string subscriberURI = _objectURI + "#1";
+	Poco::RemotingNG::EventDispatcher::Ptr pDispatcher = Poco::RemotingNG::ORB::instance().findEventDispatcher(_objectURI, "tcp");
+	// The check is made while the server's connection is closing: after its BYE frame, before it waits for the peer.
+	ClosingSubscriberChecker checker(pDispatcher, subscriberURI);
+	_pListener->connectionAccepted += Poco::delegate(&checker, &ClosingSubscriberChecker::onAccepted);
+	// A peer that never answers the BYE frame of the server, which then waits before it closes the connection.
+	Poco::Net::StreamSocket socket(Poco::Net::SocketAddress(Poco::URI(_objectURI).getAuthority()));
+	// The protocol version, no flags and no capabilities.
+	const std::string hello{static_cast<char>(Poco::RemotingNG::TCP::Frame::PROTO_MAJOR_VERSION), static_cast<char>(Poco::RemotingNG::TCP::Frame::PROTO_MINOR_VERSION), '\0', '\0'};
+	sendRawFrame(socket, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_HELO, hello);
+	sendRawFrame(socket, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+
+	bool subscribed = false;
+	const auto subscribeDeadline = std::chrono::steady_clock::now() + SUBSCRIBE_TIMEOUT;
+	while (!subscribed && std::chrono::steady_clock::now() < subscribeDeadline)
+	{
+		try
+		{
+			static_cast<void>(pDispatcher->attributes(subscriberURI));
+			subscribed = true;
+		}
+		catch (Poco::NotFoundException&)
+		{
+			std::this_thread::sleep_for(RETRY_INTERVAL);
+		}
+	}
+	sendRawFrame(socket, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_BYE, std::string());
+	const bool checked = checker.checked(CLOSING_TIMEOUT);
+	_pListener->connectionAccepted -= Poco::delegate(&checker, &ClosingSubscriberChecker::onAccepted);
+	checker.stop();
+	socket.close();
+
+	assert (subscribed);
+	assert (checked);
+	assert (checker.refused());
+}
+
+
+void RemotingTest::testEventUnsubscribeAfterRefusalNotWarned()
+{
+	registerRestrictedTester(std::string());
+	WarningCounter serverWarnings(Poco::Logger::get("RemotingNG.TCP.ServerConnection"));
+	WarningCounter connectionWarnings(Poco::Logger::get("RemotingNG.TCP.Connection"));
+	SubscriberConnection connection(_objectURI);
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	const int serverCount = serverWarnings.count();
+	const int connectionCount = connectionWarnings.count();
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVUN, _restrictedURI + "#1");
+
+	assertEqual (serverCount, serverWarnings.count());
+	assertEqual (connectionCount, connectionWarnings.count());
+}
+
+
+void RemotingTest::testEventSubscriptionRefusalWarningsLimited()
+{
+	constexpr int SUBSCRIPTIONS = 20;
+
+	registerRestrictedTester(std::string());
+	WarningCounter warnings(Poco::Logger::get("RemotingNG.TCP.ServerConnection"));
+	SubscriberConnection connection(_objectURI);
+
+	for (int i = 0; i < SUBSCRIPTIONS; ++i)
+	{
+		connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	}
+	const int count = warnings.count();
+	for (int i = 0; i < SUBSCRIPTIONS; ++i)
+	{
+		connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	}
+
+	assertEqual (count, warnings.count());
+	assert (count > 0);
+	assert (count < SUBSCRIPTIONS);
+	assert (Poco::endsWith(warnings.lastWarning(), std::string("Further refusals for this connection are logged at debug level.")));
+}
+
+
+void RemotingTest::testEventUnsubscribeAuthenticationFailureLeavesNoSubscriber()
+{
+	registerRestrictedTester(std::string());
+	_pListener->setAuthenticator(new MockAuthenticator);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	setCredentials(*pProxy, "user", "pass");
+	const std::string subscriberURI = pProxy->remoting__enableEvents(pEventListener);
+	assert (pProxy->testInt1(42) == 42);
+
+	// The unsubscribe has to authenticate a new connection, and its credentials are refused.
+	Poco::RemotingNG::TCP::Connection::Ptr pConnection = Poco::RemotingNG::TCP::ConnectionManager::defaultManager().getConnection(Poco::URI(_restrictedURI));
+	CloseWatcher watcher;
+	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	pConnection->close();
+	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	setCredentials(*pProxy, "user", "bad");
+	bool refused = false;
+	try
+	{
+		pProxy->remoting__enableEvents(pEventListener, false);
+	}
+	catch (Poco::RemotingNG::AuthenticationFailedException&)
+	{
+		refused = true;
+	}
+
+	// The path of the subscriber, as an event message names it.
+	const std::string path = Poco::URI(subscriberURI).getPathEtc().substr(1);
+	assert (closed);
+	assert (refused);
+	assert (pEventListener->findEventSubscriber(path, pConnection) == nullptr);
+}
+
+
+void RemotingTest::testEventUnsubscribeWithEqualCredentialsAccepted()
+{
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	SubscriberConnection owner(_objectURI);
+	owner.authenticate("user", "pass");
+	SubscriberConnection other(_objectURI);
+	other.authenticate("user", "pass");
+	const std::string subscriberURI = _objectURI + "#1";
+	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	assert (owner.received(WAIT_TIMEOUT));
+
+	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVUN, subscriberURI);
+	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+	owner.sync();
+
+	assert (!owner.received(0));
+}
+
+
+void RemotingTest::testEventListenerUsesCredentialsSetLater()
+{
+	constexpr long RETRY_INTERVAL = 200;
+	constexpr auto RENEWAL_TIMEOUT = std::chrono::seconds(10);
+	constexpr Poco::Timespan::TimeDiff SUBSCRIPTION_TIMEOUT = 500000; // microseconds
+
+	registerRestrictedTester(std::string());
+	_pListener->setAuthenticator(new MockAuthenticator);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	// The subscription is renewed every 250 milliseconds.
+	pEventListener->setEventSubscriptionTimeout(Poco::Timespan(SUBSCRIPTION_TIMEOUT));
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	EventCounter counter;
+	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener);
+
+	// No request follows: only a renewal of the subscription takes the credentials to the server.
+	setCredentials(*pProxy, "user", "pass");
+	bool received = false;
+	const auto deadline = std::chrono::steady_clock::now() + RENEWAL_TIMEOUT;
+	while (!received && std::chrono::steady_clock::now() < deadline)
+	{
+		serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+		received = counter.received(RETRY_INTERVAL);
+	}
+
+	pProxy->testOneWayEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener, false);
+	assert (pProxy->testInt1(42) == 42);
+
+	assert (received);
+}
+
+
+void RemotingTest::testEventListenerUsesReplacedCredentials()
+{
+	constexpr long RETRY_INTERVAL = 200;
+	constexpr auto RENEWAL_TIMEOUT = std::chrono::seconds(10);
+	constexpr Poco::Timespan::TimeDiff SUBSCRIPTION_TIMEOUT = 500000; // microseconds
+
+	registerRestrictedTester("perm1");
+	_pListener->setAuthenticator(new MockAuthenticator);
+	_pListener->setAuthorizer(new MockAuthorizer);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	// The subscription is renewed every 250 milliseconds.
+	pEventListener->setEventSubscriptionTimeout(Poco::Timespan(SUBSCRIPTION_TIMEOUT));
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	// These credentials authenticate, but do not have the permission.
+	setCredentials(*pProxy, "user", "pass");
+	EventCounter counter;
+	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener);
+
+	// No request follows: only a renewal of the subscription takes the credentials to the server.
+	setCredentials(*pProxy, "admin", "s3cr3t");
+	bool received = false;
+	const auto deadline = std::chrono::steady_clock::now() + RENEWAL_TIMEOUT;
+	while (!received && std::chrono::steady_clock::now() < deadline)
+	{
+		serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+		received = counter.received(RETRY_INTERVAL);
+	}
+
+	pProxy->testOneWayEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener, false);
+	assert (pProxy->testInt1(42) == 42);
+
+	assert (received);
+}
+
+
+void RemotingTest::testEventListenerAuthenticatesBeforeUnsubscribe()
+{
+	registerRestrictedTester(std::string());
+	CountingAuthenticator::Ptr pAuthenticator = new CountingAuthenticator;
+	_pListener->setAuthenticator(pAuthenticator);
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("RestrictedTester");
+	pProxy->remoting__connect("tcp", _restrictedURI);
+	setCredentials(*pProxy, "user", "pass");
+	pProxy->remoting__enableEvents(pEventListener);
+	assert (pProxy->testInt1(42) == 42);
+
+	// The unsubscribe goes over a new connection, which has to be authenticated first.
+	Poco::RemotingNG::TCP::Connection::Ptr pConnection = Poco::RemotingNG::TCP::ConnectionManager::defaultManager().getConnection(Poco::URI(_restrictedURI));
+	CloseWatcher watcher;
+	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	pConnection->close();
+	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
+	const int countBefore = pAuthenticator->count();
+	bool failed = false;
+	try
+	{
+		pProxy->remoting__enableEvents(pEventListener, false);
+	}
+	catch (Poco::Exception&)
+	{
+		failed = true;
+	}
+	const int countAfter = pAuthenticator->count();
+	assert (pProxy->testInt1(42) == 42);
+
+	assert (closed);
+	assert (!failed);
+	assertEqual (countBefore + 1, countAfter);
+}
+
+
+void RemotingTest::testEventSubscriptionPermissionCheckedUpToLimit()
+{
+	registerRestrictedTester("perm1");
+	_pListener->setAuthenticator(new AnyUserAuthenticator);
+	_pListener->setAuthorizer(new MockAuthorizer);
+	SubscriberConnection connection(_objectURI);
+	authenticateUsers(connection, Poco::RemotingNG::TCP::CredentialsStore::MAX_CHECKED_CREDENTIALS - 1);
+	connection.authenticate("admin", "pass");
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+
+	assert (connection.received(WAIT_TIMEOUT));
+}
+
+
+void RemotingTest::testEventSubscriptionPermissionRefusedAboveLimit()
+{
+	registerRestrictedTester("perm1");
+	_pListener->setAuthenticator(new AnyUserAuthenticator);
+	RecordingAuthorizer::Ptr pAuthorizer = new RecordingAuthorizer;
+	_pListener->setAuthorizer(pAuthorizer);
+	SubscriberConnection connection(_objectURI);
+	authenticateUsers(connection, Poco::RemotingNG::TCP::CredentialsStore::MAX_CHECKED_CREDENTIALS);
+	connection.authenticate("admin", "pass");
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	connection.sync();
+
+	assert (!connection.received(0));
+	assert (pAuthorizer->calls().empty());
+}
+
+
+void RemotingTest::testEventSubscriptionAuthenticatedAboveLimit()
+{
+	registerRestrictedTester(std::string());
+	_pListener->setAuthenticator(new AnyUserAuthenticator);
+	SubscriberConnection connection(_objectURI);
+	authenticateUsers(connection, Poco::RemotingNG::TCP::CredentialsStore::MAX_CHECKED_CREDENTIALS + 1);
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+
+	assert (connection.received(WAIT_TIMEOUT));
+}
+
+
+void RemotingTest::testEventSubscriptionRefusalLogsNoControlCharacters()
+{
+	registerRestrictedTester(std::string());
+	WarningCounter warnings(Poco::Logger::get("RemotingNG.TCP.ServerConnection"));
+	SubscriberConnection connection(_objectURI);
+	// Poco::URI accepts a line feed in the path, and the object is found by the last segments of the path.
+	std::string subscriberURI = _restrictedURI;
+	subscriberURI.insert(subscriberURI.find('/', subscriberURI.find("://") + 3), "/x\nforged line");
+	subscriberURI += "#1";
+	const int count = warnings.count();
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+
+	const std::string warning = warnings.lastWarning();
+	assertEqual (count + 1, warnings.count());
+	assert (warning.find('\n') == std::string::npos);
+	assert (warning.find('\r') == std::string::npos);
+	assert (warning.find("x%0Aforged line") != std::string::npos);
+}
+
+
+void RemotingTest::testCredentialsStoreAddsEqualCredentialsOnce()
+{
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pStore = new Poco::RemotingNG::TCP::CredentialsStore;
+
+	const Poco::UInt64 userToken = pStore->addCredentials(userCredentials("user", "pass"));
+	const Poco::UInt64 sameUserToken = pStore->addCredentials(userCredentials("user", "pass"));
+	const Poco::UInt64 adminToken = pStore->addCredentials(userCredentials("admin", "s3cr3t"));
+
+	assertEqual (userToken, sameUserToken);
+	assert (adminToken != userToken);
+	assert (pStore->credentials().size() == 2);
+}
+
+
+void RemotingTest::testCredentialsStoreSharesCredentials()
+{
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pUserStore = new Poco::RemotingNG::TCP::CredentialsStore;
+	static_cast<void>(pUserStore->addCredentials(userCredentials("user", "pass")));
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pUserAndAdminStore = new Poco::RemotingNG::TCP::CredentialsStore;
+	static_cast<void>(pUserAndAdminStore->addCredentials(userCredentials("admin", "s3cr3t")));
+	static_cast<void>(pUserAndAdminStore->addCredentials(userCredentials("user", "pass")));
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pAdminStore = new Poco::RemotingNG::TCP::CredentialsStore;
+	static_cast<void>(pAdminStore->addCredentials(userCredentials("admin", "s3cr3t")));
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pEmptyStore = new Poco::RemotingNG::TCP::CredentialsStore;
+	static_cast<void>(pEmptyStore->addCredentials(Poco::RemotingNG::Credentials()));
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pOtherEmptyStore = new Poco::RemotingNG::TCP::CredentialsStore;
+	static_cast<void>(pOtherEmptyStore->addCredentials(Poco::RemotingNG::Credentials()));
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pLargeStore = new Poco::RemotingNG::TCP::CredentialsStore;
+	static_cast<void>(pLargeStore->addCredentials(userCredentials("user", "pass")));
+	for (std::size_t i = 0; i < Poco::RemotingNG::TCP::CredentialsStore::MAX_CHECKED_CREDENTIALS; ++i)
+	{
+		static_cast<void>(pLargeStore->addCredentials(userCredentials("user" + Poco::NumberFormatter::format(i), "pass")));
+	}
+
+	assert (pUserStore->sharesCredentialsWith(*pUserAndAdminStore));
+	assert (pUserAndAdminStore->sharesCredentialsWith(*pUserStore));
+	assert (!pUserStore->sharesCredentialsWith(*pAdminStore));
+	assert (!pEmptyStore->sharesCredentialsWith(*pOtherEmptyStore));
+	assert (!pUserStore->sharesCredentialsWith(*pLargeStore));
+	assert (!pLargeStore->sharesCredentialsWith(*pUserStore));
+}
+
+
+void RemotingTest::testCredentialsStoreLooksUpEqualCredentialsUpToLimit()
+{
+	Poco::RemotingNG::TCP::CredentialsStore::Ptr pStore = new Poco::RemotingNG::TCP::CredentialsStore;
+	const Poco::UInt64 userToken = pStore->addCredentials(userCredentials("user", "pass"));
+	for (std::size_t i = 1; i < Poco::RemotingNG::TCP::CredentialsStore::MAX_CHECKED_CREDENTIALS; ++i)
+	{
+		static_cast<void>(pStore->addCredentials(userCredentials("user" + Poco::NumberFormatter::format(i), "pass")));
+	}
+
+	const Poco::UInt64 sameUserToken = pStore->addCredentials(userCredentials("user", "pass"));
+	const std::size_t fullCount = pStore->countCredentials();
+	static_cast<void>(pStore->addCredentials(userCredentials("other", "pass")));
+	const Poco::UInt64 largeStoreUserToken = pStore->addCredentials(userCredentials("user", "pass"));
+
+	assertEqual (userToken, sameUserToken);
+	assert (fullCount == Poco::RemotingNG::TCP::CredentialsStore::MAX_CHECKED_CREDENTIALS);
+	assert (largeStoreUserToken != userToken);
+	assert (pStore->countCredentials() == Poco::RemotingNG::TCP::CredentialsStore::MAX_CHECKED_CREDENTIALS + 2);
+}
+
+
+void RemotingTest::testEventSubscriberURIUnguessable()
+{
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	ITester::Ptr pTester1 = createProxy(_objectURI);
+	ITester::Ptr pTester2 = createProxy(_objectURI);
+	Poco::AutoPtr<TesterProxy> pProxy1 = pTester1.cast<TesterProxy>();
+	Poco::AutoPtr<TesterProxy> pProxy2 = pTester2.cast<TesterProxy>();
+
+	const std::string subscriberURI1 = pProxy1->remoting__enableEvents(pEventListener);
+	const std::string subscriberURI2 = pProxy2->remoting__enableEvents(pEventListener);
+	pProxy1->remoting__enableEvents(pEventListener, false);
+	pProxy2->remoting__enableEvents(pEventListener, false);
+	assert (pTester1->testInt1(42) == 42);
+
+	Poco::UUID uuid1;
+	Poco::UUID uuid2;
+	assert (uuid1.tryParse(Poco::URI(subscriberURI1).getFragment()));
+	assert (uuid2.tryParse(Poco::URI(subscriberURI2).getFragment()));
+	assert (uuid1.version() == Poco::UUID::UUID_RANDOM);
+	assert (uuid2.version() == Poco::UUID::UUID_RANDOM);
+	assert (uuid1 != uuid2);
+}
+
+
+void RemotingTest::testGeneratedEventDispatcherNeedsPermission()
+{
+	_pListener->setAuthenticator(new MockAuthenticator);
+	_pListener->setAuthorizer(new MockAuthorizer);
+	Poco::SharedPtr<GuardedTester> pGuardedTester = registerGuardedTester();
+	SubscriberConnection anonymous(_objectURI);
+	SubscriberConnection user(_objectURI);
+	user.authenticate("user", "pass");
+	SubscriberConnection admin(_objectURI);
+	admin.authenticate("admin", "s3cr3t");
+
+	anonymous.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _guardedURI + "#1");
+	user.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _guardedURI + "#2");
+	admin.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _guardedURI + "#3");
+	pGuardedTester->fireTestOneWayEvent("s3cr3t");
+	anonymous.sync();
+	user.sync();
+
+	assert (admin.received(WAIT_TIMEOUT));
+	assert (!anonymous.received(0));
+	assert (!user.received(0));
+}
+
+
+void RemotingTest::testGeneratedEventSubscriberAuthenticatesSubscription()
+{
+	_pListener->setAuthenticator(new MockAuthenticator);
+	_pListener->setAuthorizer(new MockAuthorizer);
+	Poco::SharedPtr<GuardedTester> pGuardedTester = registerGuardedTester();
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	Poco::AutoPtr<GuardedTesterProxy> pProxy = new GuardedTesterProxy("TheGuardedTester");
+	pProxy->remoting__connect("tcp", _guardedURI);
+	setCredentials(*pProxy, "admin", "s3cr3t");
+	// No request before: the subscription itself has to authenticate the connection.
+	pProxy->remoting__enableEvents(pEventListener);
+	// Frames of a connection are taken in order: the subscription is there
+	// when the reply comes.
+	assert (pProxy->testInt1(42) == 42);
+	EventCounter counter;
+	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
+
+	pGuardedTester->fireTestOneWayEvent("s3cr3t");
+	const bool received = counter.received(WAIT_TIMEOUT);
+
+	pProxy->testOneWayEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
+	pProxy->remoting__enableEvents(pEventListener, false);
+	assert (pProxy->testInt1(42) == 42);
+
+	assert (received);
+}
+
+
+void RemotingTest::testInheritedEventNeedsAuthentication()
+{
+	_pListener->setAuthenticator(new MockAuthenticator);
+	Poco::SharedPtr<DerivedTester> pDerivedTester = registerDerivedTester();
+	SubscriberConnection anonymous(_objectURI);
+	SubscriberConnection user(_objectURI);
+	user.authenticate("user", "pass");
+
+	anonymous.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _derivedURI + "#1");
+	user.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _derivedURI + "#2");
+	pDerivedTester->fireBaseEvent("s3cr3t");
+	anonymous.sync();
+
+	assert (user.received(WAIT_TIMEOUT));
+	assert (!anonymous.received(0));
+}
+
+
+void RemotingTest::testInheritedMethodNeedsAuthentication()
+{
+	_pListener->setAuthenticator(new MockAuthenticator);
+	registerDerivedTester();
+	Poco::AutoPtr<DerivedTesterProxy> pProxy = new DerivedTesterProxy("TheDerivedTester");
+	pProxy->remoting__connect("tcp", _derivedURI);
+
+	assertEqual (42, pProxy->testInt1(42));
+	try
+	{
+		pProxy->baseInt(42);
+		fail("no credentials - must throw");
+	}
+	catch (Poco::RemotingNG::RemoteException& exc)
+	{
+		assertMessageEqual ("Authentication failed", exc.message());
+	}
+
+	setCredentials(*pProxy, "user", "pass");
+	assertEqual (42, pProxy->baseInt(42));
+}
+
+
+void RemotingTest::registerRestrictedTester(const std::string& permission)
+{
+	Poco::AutoPtr<TesterRemoteObject> pRemoteObject = TesterServerHelper::createRemoteObject(new Tester, "RestrictedTester");
+	_restrictedURI = TesterServerHelper::registerRemoteObject(pRemoteObject, _listener);
+	Poco::RemotingNG::ORB::instance().registerEventDispatcher(_restrictedURI, new RestrictedTesterEventDispatcher(pRemoteObject.get(), "RestrictedTester", permission));
+}
+
+
+Poco::SharedPtr<GuardedTester> RemotingTest::registerGuardedTester()
+{
+	Poco::SharedPtr<GuardedTester> pGuardedTester = new GuardedTester;
+	_guardedURI = GuardedTesterServerHelper::registerObject(pGuardedTester, "TheGuardedTester", _listener);
+	GuardedTesterServerHelper::enableEvents(_guardedURI, "tcp");
+	return pGuardedTester;
+}
+
+
+Poco::SharedPtr<DerivedTester> RemotingTest::registerDerivedTester()
+{
+	Poco::SharedPtr<DerivedTester> pDerivedTester = new DerivedTester;
+	Poco::AutoPtr<DerivedTesterRemoteObject> pRemoteObject = DerivedTesterServerHelper::createRemoteObject(pDerivedTester, "TheDerivedTester");
+	_derivedURI = DerivedTesterServerHelper::registerRemoteObject(pRemoteObject, _listener);
+	// The generated helper has no enableEvents() for a class whose events are all inherited.
+	pRemoteObject->remoting__enableRemoteEvents("tcp");
+	return pDerivedTester;
 }
 
 
@@ -2101,6 +3726,43 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeFailureLeavesNoSubscription);
 	CppUnit_addTest(pSuite, RemotingTest, testServiceWithoutRemoteEvents);
 	CppUnit_addTest(pSuite, RemotingTest, testEventOfServiceWithLocalBase);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionNeedsAuthentication);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthenticated);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionNeedsPermission);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionPermissionWithoutAuthorizer);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionPermissionOfAnyCredentials);
+	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeFromOtherConnectionRefused);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscribeFromOtherConnectionRefused);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionTakenWithEqualCredentials);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionKeptFromOtherCredentials);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionKeptFromEmptyCredentials);
+	CppUnit_addTest(pSuite, RemotingTest, testEventListenerAuthenticatesSubscription);
+	CppUnit_addTest(pSuite, RemotingTest, testEventListenerAuthenticationRefused);
+	CppUnit_addTest(pSuite, RemotingTest, testEventListenerAuthenticatesAfterReconnect);
+	CppUnit_addTest(pSuite, RemotingTest, testEventRenewalAuthenticatesBesideRequests);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthorizationContext);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthorizesResolvedObject);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionOfClosedConnectionGetsNoEvents);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionOfClosingConnectionGetsNoEvents);
+	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeAfterRefusalNotWarned);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionRefusalWarningsLimited);
+	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeAuthenticationFailureLeavesNoSubscriber);
+	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeWithEqualCredentialsAccepted);
+	CppUnit_addTest(pSuite, RemotingTest, testEventListenerUsesCredentialsSetLater);
+	CppUnit_addTest(pSuite, RemotingTest, testEventListenerUsesReplacedCredentials);
+	CppUnit_addTest(pSuite, RemotingTest, testEventListenerAuthenticatesBeforeUnsubscribe);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionPermissionCheckedUpToLimit);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionPermissionRefusedAboveLimit);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthenticatedAboveLimit);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionRefusalLogsNoControlCharacters);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriberURIUnguessable);
+	CppUnit_addTest(pSuite, RemotingTest, testGeneratedEventDispatcherNeedsPermission);
+	CppUnit_addTest(pSuite, RemotingTest, testGeneratedEventSubscriberAuthenticatesSubscription);
+	CppUnit_addTest(pSuite, RemotingTest, testCredentialsStoreAddsEqualCredentialsOnce);
+	CppUnit_addTest(pSuite, RemotingTest, testCredentialsStoreSharesCredentials);
+	CppUnit_addTest(pSuite, RemotingTest, testCredentialsStoreLooksUpEqualCredentialsUpToLimit);
+	CppUnit_addTest(pSuite, RemotingTest, testInheritedEventNeedsAuthentication);
+	CppUnit_addTest(pSuite, RemotingTest, testInheritedMethodNeedsAuthentication);
 
 	return pSuite;
 }

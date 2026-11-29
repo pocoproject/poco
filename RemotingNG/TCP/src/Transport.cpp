@@ -141,6 +141,8 @@ Poco::Timespan Transport::getTimeout() const
 
 void Transport::setTimeout(const Poco::Timespan& timeout)
 {
+	Poco::FastMutex::ScopedLock lock(_authMutex);
+
 	_timeout = timeout;
 }
 
@@ -165,28 +167,65 @@ const std::string& Transport::endPoint() const
 
 void Transport::setAuthenticator(ClientAuthenticator::Ptr pAuthenticator)
 {
+	Poco::FastMutex::ScopedLock lock(_authMutex);
+
 	_pClientAuthenticator = pAuthenticator;
 }
 
 
 ClientAuthenticator::Ptr Transport::getAuthenticator() const
 {
+	Poco::FastMutex::ScopedLock lock(_authMutex);
+
 	return _pClientAuthenticator;
 }
 
 
 void Transport::setCredentials(const Credentials& credentials)
 {
+	Poco::FastMutex::ScopedLock lock(_authMutex);
+
 	_credentials = credentials;
 	// force re-authentication with next request
 	_authToken = 0;
 	_authConnectionId = 0;
+	_lastAuthenticatedConnectionId = 0;
 }
 
 
 const Credentials& Transport::getCredentials() const
 {
 	return _credentials;
+}
+
+
+void Transport::authenticateConnection(Connection::Ptr pConnection)
+{
+	const Poco::UInt32 connectionId = pConnection->id();
+	// The renewal of an event subscription asks every time: no lock while nothing has changed.
+	if (_lastAuthenticatedConnectionId == connectionId) return;
+
+	Poco::FastMutex::ScopedLock lock(_authMutex);
+
+	if (_credentials.countAttributes() == 0 || _pClientAuthenticator == nullptr) return;
+
+	if (_authConnectionId != connectionId)
+	{
+		const Poco::UInt32 channel = pConnection->allocChannel();
+		try
+		{
+			// The token is dropped: a request reads _authToken after authenticate() without
+			// the lock, so only the thread that makes requests changes it.
+			static_cast<void>(exchangeCredentials(pConnection, channel));
+		}
+		catch (...)
+		{
+			pConnection->releaseChannel(channel);
+			throw;
+		}
+		pConnection->releaseChannel(channel);
+	}
+	_lastAuthenticatedConnectionId = connectionId;
 }
 
 
@@ -393,93 +432,110 @@ namespace
 
 void Transport::authenticate()
 {
-	if (_credentials.countAttributes() > 0 && _authConnectionId != _pConnection->id() && _pClientAuthenticator)
+	Poco::FastMutex::ScopedLock lock(_authMutex);
+
+	if (_credentials.countAttributes() > 0 && _authConnectionId != _pConnection->id() && _pClientAuthenticator != nullptr)
 	{
-		if (verifyCredentials(_credentials))
+		try
 		{
+			_authToken = exchangeCredentials(_pConnection, _channel);
+			_authConnectionId = _pConnection->id();
+		}
+		catch (Poco::Exception&)
+		{
+			_authToken = 0;
+			_authConnectionId = 0;
+			throw;
+		}
+	}
+}
+
+
+Poco::UInt64 Transport::exchangeCredentials(Connection::Ptr pConnection, Poco::UInt32 channel)
+{
+	if (verifyCredentials(_credentials))
+	{
+		if (_logger.debug())
+		{
+			_logger.debug("Authenticating transport..."s);
+		}
+		AuthResponseFrameHandler::Ptr pAuthResponseFrameHandler = new AuthResponseFrameHandler(channel);
+		pConnection->pushFrameHandler(pAuthResponseFrameHandler);
+		Poco::UInt64 authToken = 0;
+		try
+		{
+			Credentials clientCreds(_credentials);
+			std::string mechanism = _pClientAuthenticator->startAuthentication(clientCreds);
+
+			Frame::Ptr pFrame = new Frame(Frame::FRAME_TYPE_AUTH, channel, Frame::FRAME_FLAG_EOM, Frame::FRAME_MAX_SIZE);
+
+			Poco::MemoryOutputStream ostr(pFrame->payloadBegin(), pFrame->maxPayloadSize());
+			Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
+
+			writer << mechanism;
+			serializeCredentials(clientCreds, writer);
+			pFrame->setPayloadSize(static_cast<Poco::UInt16>(ostr.charsWritten()));
+			pConnection->sendFrame(pFrame);
+
 			if (_logger.debug())
 			{
-				_logger.debug("Authenticating transport..."s);
+				_logger.debug("Waiting for authentication response..."s);
 			}
-			AuthResponseFrameHandler::Ptr pAuthResponseFrameHandler = new AuthResponseFrameHandler(_channel);
-			_pConnection->pushFrameHandler(pAuthResponseFrameHandler);
-			try
+
+			bool cont = true;
+			while (cont)
 			{
-				Credentials clientCreds(_credentials);
-				std::string mechanism = _pClientAuthenticator->startAuthentication(clientCreds);
-
-				Frame::Ptr pFrame = new Frame(Frame::FRAME_TYPE_AUTH, _channel, Frame::FRAME_FLAG_EOM, Frame::FRAME_MAX_SIZE);
-
-				Poco::MemoryOutputStream ostr(pFrame->payloadBegin(), pFrame->maxPayloadSize());
-				Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
-
-				writer << mechanism;
-				serializeCredentials(clientCreds, writer);
-				pFrame->setPayloadSize(static_cast<Poco::UInt16>(ostr.charsWritten()));
-				_pConnection->sendFrame(pFrame);
-
+				cont = false;
+				pAuthResponseFrameHandler->wait(static_cast<long>(_timeout.totalMilliseconds()));
 				if (_logger.debug())
 				{
-					_logger.debug("Waiting for authentication response..."s);
+					_logger.debug("Authentication response received."s);
 				}
 
-				bool cont = true;
-				while (cont)
+				if (pAuthResponseFrameHandler->result().cont())
 				{
-					cont = false;
-					pAuthResponseFrameHandler->wait(static_cast<long>(_timeout.totalMilliseconds()));
-					if (_logger.debug())
+					clientCreds.clearAttributes();
+					if (_pClientAuthenticator->continueAuthentication(pAuthResponseFrameHandler->result().credentials(), clientCreds))
 					{
-						_logger.debug("Authentication response received."s);
-					}
-
-					if (pAuthResponseFrameHandler->result().cont())
-					{
-						clientCreds.clearAttributes();
-						if (_pClientAuthenticator->continueAuthentication(pAuthResponseFrameHandler->result().credentials(), clientCreds))
+						if (_logger.debug())
 						{
-							if (_logger.debug())
-							{
-								_logger.debug("Continuing authentication..."s);
-							}
-
-							Frame::Ptr pFrame = new Frame(Frame::FRAME_TYPE_AUTC, _channel, Frame::FRAME_FLAG_EOM, Frame::FRAME_MAX_SIZE);
-
-							Poco::MemoryOutputStream ostr(pFrame->payloadBegin(), pFrame->maxPayloadSize());
-							Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
-
-							writer << pAuthResponseFrameHandler->result().conversationID();
-							serializeCredentials(clientCreds, writer);
-							pFrame->setPayloadSize(static_cast<Poco::UInt16>(ostr.charsWritten()));
-							_pConnection->sendFrame(pFrame);
-
-							cont = true;
+							_logger.debug("Continuing authentication..."s);
 						}
-					}
-				}
 
-				if (pAuthResponseFrameHandler->result().done())
-				{
-					_authToken = pAuthResponseFrameHandler->token();
-					_authConnectionId = _pConnection->id();
-					if (_logger.debug())
-					{
-						_logger.debug("Authentication done."s);
+						Frame::Ptr pFrame = new Frame(Frame::FRAME_TYPE_AUTC, channel, Frame::FRAME_FLAG_EOM, Frame::FRAME_MAX_SIZE);
+
+						Poco::MemoryOutputStream ostr(pFrame->payloadBegin(), pFrame->maxPayloadSize());
+						Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
+
+						writer << pAuthResponseFrameHandler->result().conversationID();
+						serializeCredentials(clientCreds, writer);
+						pFrame->setPayloadSize(static_cast<Poco::UInt16>(ostr.charsWritten()));
+						pConnection->sendFrame(pFrame);
+
+						cont = true;
 					}
 				}
-				else throw AuthenticationFailedException("The server refused the provided credentials");
 			}
-			catch (Poco::Exception&)
+
+			if (pAuthResponseFrameHandler->result().done())
 			{
-				_authToken = 0;
-				_authConnectionId = 0;
-				_pConnection->popFrameHandler(pAuthResponseFrameHandler);
-				throw;
+				authToken = pAuthResponseFrameHandler->token();
+				if (_logger.debug())
+				{
+					_logger.debug("Authentication done."s);
+				}
 			}
-			_pConnection->popFrameHandler(pAuthResponseFrameHandler);
+			else throw AuthenticationFailedException("The server refused the provided credentials");
 		}
-		else throw InvalidCredentialsException("Credentials too large");
+		catch (...)
+		{
+			pConnection->popFrameHandler(pAuthResponseFrameHandler);
+			throw;
+		}
+		pConnection->popFrameHandler(pAuthResponseFrameHandler);
+		return authToken;
 	}
+	else throw InvalidCredentialsException("Credentials too large");
 }
 
 

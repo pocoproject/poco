@@ -21,8 +21,13 @@
 #include "Poco/RemotingNG/TCP/ChannelStream.h"
 #include "Poco/RemotingNG/TCP/Timer.h"
 #include "Poco/RemotingNG/EventDispatcher.h"
+#include "Poco/RemotingNG/EventSubscriptionOwner.h"
+#include "Poco/RemotingNG/Authorizer.h"
+#include "Poco/RemotingNG/RemotingException.h"
 #include "Poco/RemotingNG/Context.h"
 #include "Poco/RemotingNG/ORB.h"
+#include "Poco/RemotingNG/URIUtility.h"
+#include "Poco/RemotingNG/Identifiable.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/RefCountedObject.h"
@@ -31,13 +36,56 @@
 #include "Poco/Clock.h"
 #include "Poco/URI.h"
 #include "Poco/String.h"
+#include "Poco/Format.h"
+#include "Poco/Ascii.h"
+#include "Poco/NumberFormatter.h"
+#include "Poco/Exception.h"
+#include <atomic>
 #include <deque>
+#include <vector>
 
 
 using namespace std::string_literals;
 
 
 namespace Poco::RemotingNG::TCP {
+
+
+namespace
+{
+	void setConnectionValues(Context& context, Connection::Ptr pConnection)
+		/// Sets the values of the Context that describe the connection.
+	{
+		context.setValue("transport"s, Transport::PROTOCOL);
+		context.setValue("remoteAddress"s, pConnection->remoteAddress());
+		context.setValue("localAddress"s, pConnection->localAddress());
+		context.setValue("id"s, pConnection->id());
+		context.setValue("connection"s, pConnection.get());
+	}
+
+
+	[[nodiscard]] std::string printable(const std::string& peerText)
+		/// Returns text that the peer sent in a form that is safe to log: every
+		/// character that is not printable ASCII is written as %XX. A '%' is kept,
+		/// so that a percent-encoded URI is logged as it was sent.
+	{
+		std::string result;
+		result.reserve(peerText.size());
+		for (const char c: peerText)
+		{
+			if (Poco::Ascii::isPrintable(static_cast<unsigned char>(c)))
+			{
+				result += c;
+			}
+			else
+			{
+				result += '%';
+				result += Poco::NumberFormatter::formatHex(static_cast<unsigned>(static_cast<unsigned char>(c)), 2);
+			}
+		}
+		return result;
+	}
+}
 
 
 class AuthFrameHandler: public FrameHandler
@@ -94,11 +142,7 @@ public:
 
 					Poco::RemotingNG::ScopedContext scopedContext;
 					Context::Ptr pContext = scopedContext.context();
-					pContext->setValue("transport"s, Transport::PROTOCOL);
-					pContext->setValue("remoteAddress"s, pConnection->remoteAddress());
-					pContext->setValue("localAddress"s, pConnection->localAddress());
-					pContext->setValue("id"s, pConnection->id());
-					pContext->setValue("connection"s, pConnection.get());
+					setConnectionValues(*pContext, pConnection);
 					pContext->clearCredentials();
 
 					authResult = pAuthenticator->authenticate(creds, conversationID);
@@ -159,6 +203,100 @@ private:
 };
 
 
+class ConnectionSubscriptionOwner: public Poco::RemotingNG::EventSubscriptionOwner
+	/// Owns the event subscriptions made over one connection.
+{
+public:
+	using Ptr = Poco::AutoPtr<ConnectionSubscriptionOwner>;
+
+	ConnectionSubscriptionOwner() = delete;
+	ConnectionSubscriptionOwner(CredentialsStore::Ptr pCredentialsStore, Connection::Ptr pConnection);
+		/// Creates the owner of the subscriptions made over the connection.
+
+	~ConnectionSubscriptionOwner() override = default;
+
+	void closed();
+		/// The connection is gone.
+
+	[[nodiscard]] bool yieldsTo(const Poco::RemotingNG::EventSubscriptionOwner& other) const override;
+		/// Yields to anyone once the connection is gone, and to a connection
+		/// that holds credentials equal to some of this connection's.
+
+	[[nodiscard]] bool gone() const override;
+		/// Returns true once the connection is no longer established.
+
+private:
+	[[nodiscard]] CredentialsStore::Ptr credentialsStore() const;
+		/// Returns the CredentialsStore of the connection, or a null pointer
+		/// once the connection is closed.
+
+	CredentialsStore::Ptr _pCredentialsStore;
+	Connection::Ptr _pConnection;
+	std::atomic<bool> _closed{false};
+	mutable Poco::FastMutex _mutex;
+};
+
+
+ConnectionSubscriptionOwner::ConnectionSubscriptionOwner(CredentialsStore::Ptr pCredentialsStore, Connection::Ptr pConnection):
+	_pCredentialsStore(pCredentialsStore),
+	_pConnection(pConnection)
+{
+}
+
+
+void ConnectionSubscriptionOwner::closed()
+{
+	_closed = true;
+
+	// The subscriptions can outlive the connection, and must not keep it or its credentials alive.
+	// They are let go after the lock: this may be the last reference.
+	Connection::Ptr pConnection;
+	CredentialsStore::Ptr pCredentialsStore;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+
+		pConnection.swap(_pConnection);
+		pCredentialsStore.swap(_pCredentialsStore);
+	}
+}
+
+
+bool ConnectionSubscriptionOwner::yieldsTo(const Poco::RemotingNG::EventSubscriptionOwner& other) const
+{
+	if (gone()) return true;
+
+	const auto* pOther = dynamic_cast<const ConnectionSubscriptionOwner*>(&other);
+	if (pOther == nullptr) return false;
+
+	// Each store is read under the mutex of its own owner, never under both.
+	const CredentialsStore::Ptr pCredentialsStore = credentialsStore();
+	if (pCredentialsStore == nullptr) return true;
+	const CredentialsStore::Ptr pOtherCredentialsStore = pOther->credentialsStore();
+	if (pOtherCredentialsStore == nullptr) return false;
+
+	return pCredentialsStore->sharesCredentialsWith(*pOtherCredentialsStore);
+}
+
+
+bool ConnectionSubscriptionOwner::gone() const
+{
+	if (_closed) return true;
+
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	// A connection that is closing can wait for its peer for a while before it is gone.
+	return _pConnection == nullptr || _pConnection->state() != Connection::STATE_ESTABLISHED;
+}
+
+
+CredentialsStore::Ptr ConnectionSubscriptionOwner::credentialsStore() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	return _pCredentialsStore;
+}
+
+
 class SubscriptionChanges: public Poco::Runnable, public Poco::RefCountedObject
 	/// The changes to event subscriptions that a connection asks for.
 	///
@@ -181,24 +319,38 @@ public:
 	using Ptr = Poco::AutoPtr<SubscriptionChanges>;
 
 	static constexpr long RETRY_INTERVAL = 50; // milliseconds
+	static constexpr int MAX_REFUSAL_WARNINGS = 8;
 
-	SubscriptionChanges(Listener::Ptr pListener, Timer& timer, Poco::Logger& logger):
+	SubscriptionChanges(Listener::Ptr pListener, Connection::Ptr pConnection, CredentialsStore::Ptr pCredentialsStore, Timer& timer, Poco::Logger& logger):
 		_pListener(pListener),
+		_pCredentialsStore(pCredentialsStore),
+		_pOwner(new ConnectionSubscriptionOwner(pCredentialsStore, pConnection)),
 		_timer(timer),
 		_logger(logger)
 	{
 	}
 
-	void change(bool subscribe, const std::string& subscriberURI, const std::string& endpointURI)
+	void change(Connection::Ptr pConnection, bool subscribe, const std::string& subscriberURI, const std::string& endpointURI)
 		/// Subscribes or unsubscribes the subscriber, now if nothing
 		/// is pending and its EventDispatcher is free, otherwise after
 		/// what is pending. Events for the subscriber go to endpointURI.
+		///
+		/// A subscription is made only if the connection meets the
+		/// requirement of the EventDispatcher, and a subscription of
+		/// another connection is changed only if that connection yields.
 	{
 		Item item;
 		item.type = subscribe ? Item::SUBSCRIBE : Item::UNSUBSCRIBE;
 		item.subscriberURI = subscriberURI;
 		item.endpointURI = endpointURI;
-		if (subscribe) item.expireTime += _pListener->getEventSubscriptionTimeout().totalMicroseconds();
+		item.remoteAddress = pConnection->remoteAddress().toString();
+		findEventDispatcher(item);
+		if (subscribe)
+		{
+			// The Authorizer is application code and may block: the check is made before _mutex is locked.
+			if (!meetsRequirement(item, pConnection)) return;
+			item.expireTime += _pListener->getEventSubscriptionTimeout().totalMicroseconds();
+		}
 
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
@@ -235,6 +387,8 @@ public:
 	void closed()
 		/// The connection is gone.
 	{
+		_pOwner->closed();
+
 		Poco::FastMutex::ScopedLock lock(_mutex);
 
 		_closed = true;
@@ -313,7 +467,10 @@ private:
 		Type type = SUBSCRIBE;
 		std::string subscriberURI;
 		std::string endpointURI;
+		std::string remoteAddress;
 		Poco::Clock expireTime;
+		Poco::RemotingNG::EventDispatcher::Ptr pEventDispatcher;
+		std::string objectPath;
 		ServerTransport::Ptr pServerTransport;
 	};
 
@@ -374,39 +531,187 @@ private:
 		return start();
 	}
 
+	void findEventDispatcher(Item& item) const;
+		/// Looks up the EventDispatcher of the object the subscriber URI
+		/// names, and the path of the object.
+
+	[[nodiscard]] bool meetsRequirement(const Item& item, Connection::Ptr pConnection);
+		/// Returns true if the connection may subscribe to the events of the
+		/// EventDispatcher. Reports the refusal otherwise.
+
+	void refuse(const std::string& message);
+		/// Reports a refused change, as a warning for the first refusals
+		/// of the connection.
+
 	bool make(const Item& item, bool wait)
 		/// Makes the change. If the EventDispatcher is busy, waits for
 		/// it, or returns false with nothing changed.
 	{
-		Poco::URI dispatcherURI(item.subscriberURI);
-		dispatcherURI.setAuthority(_pListener->endPoint());
-		dispatcherURI.setFragment("");
-		// Look the object up by the decoded path, whatever percent-encoding the subscriber used.
-		// setPath() decodes its argument, so a '%' of the decoded path is escaped.
-		dispatcherURI.setPath(Poco::replace(dispatcherURI.getPath(), "%", "%25"));
-		Poco::RemotingNG::EventDispatcher::Ptr pEventDispatcher = Poco::RemotingNG::ORB::instance().findEventDispatcher(dispatcherURI.toString(), Transport::PROTOCOL);
-		if (item.type == Item::SUBSCRIBE)
+		Poco::RemotingNG::EventDispatcher::Ptr pEventDispatcher = item.pEventDispatcher;
+		try
 		{
-			if (!wait) return pEventDispatcher->trySubscribe(item.subscriberURI, item.endpointURI, item.expireTime);
-			pEventDispatcher->subscribe(item.subscriberURI, item.endpointURI, item.expireTime);
+			if (item.type == Item::SUBSCRIBE)
+			{
+				if (!wait) return pEventDispatcher->trySubscribe(item.subscriberURI, item.endpointURI, item.expireTime, _pOwner);
+				pEventDispatcher->subscribe(item.subscriberURI, item.endpointURI, item.expireTime, _pOwner);
+			}
+			else
+			{
+				if (!wait) return pEventDispatcher->tryUnsubscribe(item.subscriberURI, _pOwner);
+				pEventDispatcher->unsubscribe(item.subscriberURI, _pOwner);
+			}
 		}
-		else
+		catch (Poco::RemotingNG::NoPermissionException&)
 		{
-			if (!wait) return pEventDispatcher->tryUnsubscribe(item.subscriberURI);
-			pEventDispatcher->unsubscribe(item.subscriberURI);
+			refuse(Poco::format("Change of the event subscription of %s from %s refused: the subscription belongs to another connection. It stays as it is."s,
+				printable(item.subscriberURI), item.remoteAddress));
+		}
+		catch (Poco::NotFoundException&)
+		{
+			if (item.type != Item::UNSUBSCRIBE) throw;
+			// A client whose subscription was refused ends it later.
+			if (_logger.debug())
+			{
+				_logger.debug("The event subscription of %s from %s that was to be ended does not exist."s, printable(item.subscriberURI), item.remoteAddress);
+			}
 		}
 		return true;
 	}
 
 	Listener::Ptr _pListener;
+	CredentialsStore::Ptr _pCredentialsStore;
+	ConnectionSubscriptionOwner::Ptr _pOwner;
 	Timer& _timer;
 	Poco::Logger& _logger;
 	std::deque<Item> _pending;
 	bool _working = false;
 	bool _closed = false;
+	std::atomic<int> _refusals{0};
 	Ptr _pSelf;
 	Poco::FastMutex _mutex;
 };
+
+
+void SubscriptionChanges::findEventDispatcher(Item& item) const
+{
+	Poco::URI dispatcherURI(item.subscriberURI);
+	dispatcherURI.setAuthority(_pListener->endPoint());
+	dispatcherURI.setQuery("");
+	dispatcherURI.setFragment("");
+	// Look the object up by the decoded path, whatever percent-encoding the subscriber used.
+	// setPath() decodes its argument, so a '%' of the decoded path is escaped.
+	dispatcherURI.setPath(Poco::replace(dispatcherURI.getPath(), "%", "%25"));
+	const std::string uri = dispatcherURI.toString();
+	item.pEventDispatcher = Poco::RemotingNG::ORB::instance().findEventDispatcher(uri, Transport::PROTOCOL);
+	// The Authorizer is asked about the object the ORB resolves, whatever the peer wrote in front of it.
+	Poco::RemotingNG::Identifiable::ObjectId objectId;
+	Poco::RemotingNG::Identifiable::TypeId typeId;
+	std::string protocol;
+	Poco::RemotingNG::URIUtility::parseURIPath(uri, objectId, typeId, protocol);
+	item.objectPath = protocol + "/" + typeId + "/" + objectId;
+}
+
+
+bool SubscriptionChanges::meetsRequirement(const Item& item, Connection::Ptr pConnection)
+{
+	const Poco::RemotingNG::EventDispatcher& eventDispatcher = *item.pEventDispatcher;
+	if (!eventDispatcher.authenticationRequired()) return true;
+
+	const std::size_t credentialsCount = _pCredentialsStore->countCredentials();
+	if (credentialsCount == 0)
+	{
+		refuse(Poco::format("Event subscription of %s from %s refused: the events of this class need an authenticated subscriber, and the connection has not authenticated. The subscriber gets no events."s,
+			printable(item.subscriberURI), item.remoteAddress));
+		return false;
+	}
+	if (eventDispatcher.permission().empty()) return true;
+
+	Authorizer::Ptr pAuthorizer = _pListener->getAuthorizer();
+	if (pAuthorizer == nullptr)
+	{
+		refuse(Poco::format("Event subscription of %s from %s refused: the events of this class need the permission '%s', and the Listener has no Authorizer. The subscriber gets no events."s,
+			printable(item.subscriberURI), item.remoteAddress, eventDispatcher.permission()));
+		return false;
+	}
+	// The client decides how many credentials its connection holds, and each one costs a call of the Authorizer.
+	if (credentialsCount > CredentialsStore::MAX_CHECKED_CREDENTIALS)
+	{
+		refuse(Poco::format("Event subscription of %s from %s refused: the events of this class need the permission '%s', and the connection has authenticated with more than %z different credentials, which is more than the server checks. The subscriber gets no events."s,
+			printable(item.subscriberURI), item.remoteAddress, eventDispatcher.permission(), CredentialsStore::MAX_CHECKED_CREDENTIALS));
+		return false;
+	}
+	for (const auto& creds: _pCredentialsStore->credentials())
+	{
+		Poco::RemotingNG::ScopedContext scopedContext;
+		Context::Ptr pContext = scopedContext.context();
+		setConnectionValues(*pContext, pConnection);
+		pContext->setValue("uri"s, item.objectPath);
+		pContext->setCredentials(creds);
+		if (pAuthorizer->authorize(std::string(), eventDispatcher.permission())) return true;
+	}
+	refuse(Poco::format("Event subscription of %s from %s refused: the events of this class need the permission '%s', and no credentials of the connection have it. The subscriber gets no events."s,
+		printable(item.subscriberURI), item.remoteAddress, eventDispatcher.permission()));
+	return false;
+}
+
+
+void SubscriptionChanges::refuse(const std::string& message)
+{
+	// A client that renews a refused subscription must not fill the log.
+	// One atomic step counts a warning, so that two threads cannot both pass the limit.
+	int refusals = _refusals;
+	while (refusals < MAX_REFUSAL_WARNINGS)
+	{
+		if (_refusals.compare_exchange_weak(refusals, refusals + 1)) break;
+	}
+	if (refusals < MAX_REFUSAL_WARNINGS)
+	{
+		if (refusals + 1 == MAX_REFUSAL_WARNINGS)
+			_logger.warning(message + " Further refusals for this connection are logged at debug level."s);
+		else
+			_logger.warning(message);
+	}
+	else if (_logger.debug())
+	{
+		_logger.debug(message);
+	}
+}
+
+
+class SubscriptionChangesCloser
+	/// Tells the SubscriptionChanges that the connection is gone when it
+	/// goes out of scope.
+{
+public:
+	POCO_NODISCARD_CTOR explicit SubscriptionChangesCloser(SubscriptionChanges::Ptr pSubscriptionChanges);
+	~SubscriptionChangesCloser();
+
+	SubscriptionChangesCloser() = delete;
+	SubscriptionChangesCloser(const SubscriptionChangesCloser&) = delete;
+	SubscriptionChangesCloser& operator = (const SubscriptionChangesCloser&) = delete;
+
+private:
+	SubscriptionChanges::Ptr _pSubscriptionChanges;
+};
+
+
+SubscriptionChangesCloser::SubscriptionChangesCloser(SubscriptionChanges::Ptr pSubscriptionChanges):
+	_pSubscriptionChanges(pSubscriptionChanges)
+{
+}
+
+
+SubscriptionChangesCloser::~SubscriptionChangesCloser()
+{
+	try
+	{
+		_pSubscriptionChanges->closed();
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
+}
 
 
 class RequestFrameHandler: public FrameHandler
@@ -474,7 +779,7 @@ public:
 		{
 			std::string suri(pFrame->payloadBegin(), pFrame->getPayloadSize());
 			const bool subscribe = pFrame->type() == Frame::FRAME_TYPE_EVSU;
-			_pSubscriptionChanges->change(subscribe, suri, subscribe ? eventEndpoint(pConnection, suri) : std::string());
+			_pSubscriptionChanges->change(pConnection, subscribe, suri, subscribe ? eventEndpoint(pConnection, suri) : std::string());
 			pConnection->returnFrame(pFrame);
 			return true;
 		}
@@ -522,7 +827,9 @@ void ServerConnection::run()
 	if (_logger.debug()) _logger.debug("ServerConnection started."s);
 	Connection::Ptr pConnection = new Connection(socket(), Connection::MODE_SERVER);
 	AuthFrameHandler::Ptr pAuthFrameHandler = new AuthFrameHandler(_pListener, _pCredentialsStore, _logger);
-	SubscriptionChanges::Ptr pSubscriptionChanges = new SubscriptionChanges(_pListener, _pListener->_timer, _logger);
+	SubscriptionChanges::Ptr pSubscriptionChanges = new SubscriptionChanges(_pListener, pConnection, _pCredentialsStore, _pListener->_timer, _logger);
+	// The connection and the subscriptions hold each other until closed() is called, also if this function throws.
+	SubscriptionChangesCloser subscriptionChangesCloser(pSubscriptionChanges);
 	EventSubscriptionFrameHandler::Ptr pEventSubFrameHandler = new EventSubscriptionFrameHandler(pSubscriptionChanges);
 	RequestFrameHandler::Ptr pRequestFrameHandler = new RequestFrameHandler(_pListener, _pCredentialsStore, pSubscriptionChanges);
 	pConnection->setHandshakeTimeout(_pListener->getHandshakeTimeout());
@@ -551,8 +858,9 @@ void ServerConnection::run()
 	{
 		_logger.log(exc);
 	}
-	_pListener->connectionManager().unregisterConnection(pConnection);
+	// Nobody waits for pending changes any more, and the subscriptions let go of the connection.
 	pSubscriptionChanges->closed();
+	_pListener->connectionManager().unregisterConnection(pConnection);
 	pConnection->popFrameHandler(pRequestFrameHandler);
 	pConnection->popFrameHandler(pEventSubFrameHandler);
 	pConnection->popFrameHandler(pAuthFrameHandler);

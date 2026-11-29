@@ -21,6 +21,7 @@
 #include "Poco/RemotingNG/TCP/TCP.h"
 #include "Poco/RemotingNG/TCP/ConnectionManager.h"
 #include "Poco/RemotingNG/TCP/Timer.h"
+#include "Poco/RemotingNG/TCP/Transport.h"
 #include "Poco/RemotingNG/EventListener.h"
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/Net/TCPServer.h"
@@ -148,8 +149,10 @@ public:
 	// Poco::RemotingNG::EventListener
 	[[nodiscard]] std::string subscribeToEvents(Poco::RemotingNG::EventSubscriber::Ptr pEventSubscriber) override;
 		/// A subscription whose first subscribe fails is not registered.
-		/// Throws a Poco::RemotingNG::TransportException if the subscriber URI
-		/// does not fit in a frame.
+		/// Throws a Poco::RemotingNG::AuthenticationFailedException if the
+		/// server refuses the credentials of the proxy's Transport, and a
+		/// Poco::RemotingNG::TransportException if the subscriber URI does
+		/// not fit in a frame.
 
 	void unsubscribeFromEvents(Poco::RemotingNG::EventSubscriber::Ptr pEventSubscriber) override;
 		/// The subscription is removed even if the unsubscribe frame
@@ -190,8 +193,11 @@ private:
 	public:
 		using Ptr = Poco::AutoPtr<EventSubscription>;
 
-		EventSubscription(Listener& listener, const std::string& uri, Poco::UInt32 id);
+		EventSubscription(Listener& listener, const std::string& uri, const std::string& id, Poco::AutoPtr<Transport> pTransport);
 		void run() override;
+		void authenticate(Connection::Ptr pConnection);
+			/// Authenticates the connection with the given Transport, if there
+			/// is one. The Transport decides whether the connection needs it.
 		[[nodiscard]] const std::string& uri() const;
 		[[nodiscard]] const std::string& path() const;
 
@@ -200,11 +206,11 @@ private:
 		Poco::URI _uri;
 		std::string _suri;
 		std::string _path;
+		Poco::AutoPtr<Transport> _pTransport; // the renewal runs on the timer thread, where the Proxy must not be used
 	};
 
 	using EventSubscriptionsMap = std::map<Poco::RemotingNG::EventSubscriber::Ptr, EventSubscription::Ptr>;
 
-	[[nodiscard]] static Poco::UInt32 nextSubscriberId();
 	[[nodiscard]] static std::string encodeEndPoint(const std::string& endPoint);
 
 	ConnectionManager& _connectionManager;
@@ -217,7 +223,6 @@ private:
 	Timer _timer;
 	mutable Poco::FastMutex _mutex;
 	static Poco::FastMutex _staticMutex;
-	static Poco::UInt32 _nextSubscriberId;
 	static Ptr _pDefaultListener;
 
 	friend class ServerConnection;

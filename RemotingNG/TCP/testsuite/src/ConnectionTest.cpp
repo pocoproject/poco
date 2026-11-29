@@ -25,6 +25,7 @@
 #include "Poco/Format.h"
 #include "Poco/URI.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <thread>
 
@@ -334,6 +335,64 @@ void ConnectionTest::testListenerThreadPool()
 }
 
 
+void ConnectionTest::testListenerReleasesResetConnection()
+{
+	// Connections that their peers reset before the Listener takes them fail
+	// on the server's thread: nothing made for them is kept, and so nothing
+	// keeps a reference to the Listener either.
+	constexpr int RESET_CLIENTS = 4;
+	constexpr auto RELEASE_TIMEOUT = std::chrono::seconds(10);
+	constexpr auto RETRY_INTERVAL = std::chrono::milliseconds(20);
+
+	Poco::ThreadPool pool("endpoint", 1, 8);
+	ConnectionManager manager(pool);
+	ServerSocket socket(SocketAddress("127.0.0.1", 0));
+	for (int i = 0; i < RESET_CLIENTS; ++i)
+	{
+		StreamSocket resetClient(socket.address());
+		resetClient.setLinger(true, 0);
+		resetClient.close();
+	}
+	// One thread serves the connections in the order they came: once a later
+	// connection is established, the reset ones are through.
+	Poco::Net::TCPServerParams::Ptr pParams = new Poco::Net::TCPServerParams;
+	pParams->setMaxThreads(1);
+	Listener::Ptr pListener = new Listener(socket.address().toString(), socket, pParams, manager);
+	const int references = pListener->referenceCount();
+	pListener->start();
+
+	bool established = false;
+	bool released = false;
+	try
+	{
+		{
+			Client client;
+			Connection::Ptr pConnection = client.manager().getConnection(Poco::URI(Poco::format("remoting.tcp://%s", socket.address().toString())));
+			established = pConnection->state() == Connection::STATE_ESTABLISHED;
+		}
+		const auto deadline = std::chrono::steady_clock::now() + RELEASE_TIMEOUT;
+		while (!released && std::chrono::steady_clock::now() < deadline)
+		{
+			released = pListener->referenceCount() == references;
+			if (!released) std::this_thread::sleep_for(RETRY_INTERVAL);
+		}
+	}
+	catch (...)
+	{
+		pListener->stop();
+		manager.shutdown();
+		pool.joinAll();
+		throw;
+	}
+	pListener->stop();
+	manager.shutdown();
+	pool.joinAll();
+
+	assertTrue (established);
+	assertTrue (released);
+}
+
+
 void ConnectionTest::setUp()
 {
 }
@@ -353,6 +412,7 @@ CppUnit::Test* ConnectionTest::suite()
 	CppUnit_addTest(pSuite, ConnectionTest, testHandshakeTimeoutZero);
 	CppUnit_addTest(pSuite, ConnectionTest, testStart);
 	CppUnit_addTest(pSuite, ConnectionTest, testListenerThreadPool);
+	CppUnit_addTest(pSuite, ConnectionTest, testListenerReleasesResetConnection);
 
 	return pSuite;
 }

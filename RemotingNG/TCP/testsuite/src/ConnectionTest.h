@@ -29,6 +29,7 @@ public:
 	void testHandshakeTimeoutZero();
 	void testStart();
 	void testListenerThreadPool();
+	void testListenerReleasesResetConnection();
 
 	void setUp() override;
 	void tearDown() override;

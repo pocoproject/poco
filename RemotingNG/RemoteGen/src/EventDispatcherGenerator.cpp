@@ -208,6 +208,16 @@ void EventDispatcherGenerator::constructorCodeGen(const Poco::CppParser::Functio
 	poco_check_ptr (pProxy);
 
 	const Poco::CppParser::Struct* pDataType = pProxy->_pStructIn; // returns the data type for which pStruct was generated
+
+	// The events need what the class requires and what every class that declares one of them requires.
+	std::string permission;
+	bool authenticated = false;
+	pProxy->eventRequirement(permission, authenticated);
+	if (!permission.empty())
+		gen.writeMethodImplementation("setPermission(\"" + permission + "\");");
+	else if (authenticated)
+		gen.writeMethodImplementation("setAuthenticationRequired(true);");
+
 	const std::vector<std::string>& events = pProxy->_events;
 	std::vector<std::string>::const_iterator it = events.begin();
 	for (; it != events.end(); ++it)
@@ -883,6 +893,7 @@ void EventDispatcherGenerator::checkForEventMembers(const Poco::CppParser::Struc
 
 void EventDispatcherGenerator::checkForEventMembersImpl(const Poco::CppParser::Struct* pStruct, const CodeGenerator::Properties& properties)
 {
+	const std::size_t eventCount = _events.size();
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
 	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
@@ -978,6 +989,8 @@ void EventDispatcherGenerator::checkForEventMembersImpl(const Poco::CppParser::S
 			}
 		}
 	}
+	if (_events.size() > eventCount)
+		_eventClasses.push_back(pStruct);
 
 	if (!_events.empty())
 	{
@@ -987,6 +1000,40 @@ void EventDispatcherGenerator::checkForEventMembersImpl(const Poco::CppParser::S
 		file.setBaseName(newFileName);
 		std::string inclFile = file.toString(Poco::Path::PATH_UNIX);
 		_cppGen.addIncludeFile(inclFile);
+	}
+}
+
+
+void EventDispatcherGenerator::eventRequirement(std::string& permission, bool& authenticated) const
+{
+	permission.clear();
+	authenticated = false;
+	const Poco::CppParser::Struct* pPermissionClass = nullptr;
+	std::vector<const Poco::CppParser::Struct*> classes(1, _pStructIn);
+	classes.insert(classes.end(), _eventClasses.begin(), _eventClasses.end());
+	for (const Poco::CppParser::Struct* pClass: classes)
+	{
+		CodeGenerator::Properties classProps;
+		GeneratorEngine::parseProperties(pClass, classProps);
+		bool classAuthenticated = false;
+		GeneratorEngine::getBoolProperty(classProps, Utility::AUTHENTICATED, classAuthenticated);
+		authenticated = authenticated || classAuthenticated;
+		std::string classPermission;
+		GeneratorEngine::getStringProperty(classProps, Utility::PERMISSION, classPermission);
+		if (!classPermission.empty())
+		{
+			if (pPermissionClass == nullptr)
+			{
+				permission = classPermission;
+				pPermissionClass = pClass;
+			}
+			else if (classPermission != permission)
+			{
+				throw Poco::InvalidArgumentException("The events of " + _pStructIn->fullName() + " need one permission, but "
+					+ pPermissionClass->fullName() + " specifies '" + permission + "' and "
+					+ pClass->fullName() + " specifies '" + classPermission + "'");
+			}
+		}
 	}
 }
 

@@ -11,6 +11,36 @@ objects = \
 	RemotingTest \
 	ConnectionTest \
 	TCPTestSuite \
+	DerivedTester \
+	IDerivedTester \
+	DerivedTesterClientHelper \
+	DerivedTesterEventDispatcher \
+	DerivedTesterEventSubscriber \
+	DerivedTesterProxy \
+	DerivedTesterProxyFactory \
+	DerivedTesterRemoteObject \
+	DerivedTesterServerHelper \
+	DerivedTesterSkeleton \
+	GuardedBase \
+	IGuardedBase \
+	GuardedBaseClientHelper \
+	GuardedBaseEventDispatcher \
+	GuardedBaseEventSubscriber \
+	GuardedBaseProxy \
+	GuardedBaseProxyFactory \
+	GuardedBaseRemoteObject \
+	GuardedBaseServerHelper \
+	GuardedBaseSkeleton \
+	GuardedTester \
+	IGuardedTester \
+	GuardedTesterClientHelper \
+	GuardedTesterEventDispatcher \
+	GuardedTesterEventSubscriber \
+	GuardedTesterProxy \
+	GuardedTesterProxyFactory \
+	GuardedTesterRemoteObject \
+	GuardedTesterServerHelper \
+	GuardedTesterSkeleton \
 	Tester \
 	ITester \
 	TesterClientHelper \

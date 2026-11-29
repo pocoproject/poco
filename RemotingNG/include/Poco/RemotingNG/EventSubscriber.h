@@ -32,6 +32,9 @@
 namespace Poco::RemotingNG {
 
 
+class Proxy;
+
+
 class RemotingNG_API EventSubscriber: public Skeleton
 	/// The EventSubscriber is responsible for deserializing
 	/// and dispatching event messages received from a
@@ -40,8 +43,9 @@ class RemotingNG_API EventSubscriber: public Skeleton
 public:
 	using Ptr = Poco::AutoPtr<EventSubscriber>;
 
-	EventSubscriber(const std::string& uri);
-		/// Creates an EventSubscriber, using the given URI.
+	explicit EventSubscriber(const std::string& uri, Proxy* pProxy = nullptr);
+		/// Creates an EventSubscriber, using the given URI, for
+		/// the given Proxy, which receives the events.
 		///
 		/// The given URI is used for subscribing to the event.
 		/// Usually, this will be the URI of the remote object
@@ -57,8 +61,13 @@ public:
 		/// Returns the URI of the remote object providing the
 		/// events for this EventSubscriber.
 
+	[[nodiscard]] Proxy* proxy() const;
+		/// Returns the Proxy the events are delivered to, or a null pointer
+		/// if the EventSubscriber was created without one.
+
 private:
 	std::string _uri;
+	Proxy* _pProxy = nullptr;
 };
 
 
@@ -68,6 +77,12 @@ private:
 inline const std::string& EventSubscriber::uri() const
 {
 	return _uri;
+}
+
+
+inline Proxy* EventSubscriber::proxy() const
+{
+	return _pProxy;
 }
 
 

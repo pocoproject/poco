@@ -14,6 +14,7 @@
 
 #include "Poco/RemotingNG/EventDispatcher.h"
 #include "Poco/RemotingNG/TransportFactoryManager.h"
+#include "Poco/RemotingNG/RemotingException.h"
 #include "Poco/Exception.h"
 
 
@@ -39,6 +40,15 @@ namespace
 	private:
 		Poco::FastMutex& _mutex;
 	};
+
+	void checkOwner(const std::string& subscriberURI, Poco::Clock expireTime, const Poco::RemotingNG::EventSubscriptionOwner::Ptr& pCurrentOwner, const Poco::RemotingNG::EventSubscriptionOwner& owner)
+		/// Throws a NoPermissionException if the subscription has not
+		/// expired and owner may not change it.
+	{
+		const bool expired = expireTime != 0 && expireTime < Poco::Clock();
+		if (expired || pCurrentOwner == nullptr || pCurrentOwner == &owner || pCurrentOwner->yieldsTo(owner)) return;
+		throw Poco::RemotingNG::NoPermissionException("event subscriber", subscriberURI);
+	}
 }
 
 
@@ -96,7 +106,63 @@ bool EventDispatcher::tryUnsubscribe(const std::string& subscriberURI)
 }
 
 
-void EventDispatcher::addSubscriber(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime)
+void EventDispatcher::subscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime, EventSubscriptionOwner::Ptr pOwner)
+{
+	poco_check_ptr (pOwner);
+
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	addSubscriber(subscriberURI, endpointURI, expireTime, pOwner);
+}
+
+
+void EventDispatcher::unsubscribe(const std::string& subscriberURI, EventSubscriptionOwner::Ptr pOwner)
+{
+	poco_check_ptr (pOwner);
+
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	removeSubscriber(subscriberURI, pOwner);
+}
+
+
+bool EventDispatcher::trySubscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime, EventSubscriptionOwner::Ptr pOwner)
+{
+	poco_check_ptr (pOwner);
+
+	if (!_mutex.tryLock()) return false;
+	Unlocker unlocker(_mutex);
+
+	addSubscriber(subscriberURI, endpointURI, expireTime, pOwner);
+	return true;
+}
+
+
+bool EventDispatcher::tryUnsubscribe(const std::string& subscriberURI, EventSubscriptionOwner::Ptr pOwner)
+{
+	poco_check_ptr (pOwner);
+
+	if (!_mutex.tryLock()) return false;
+	Unlocker unlocker(_mutex);
+
+	removeSubscriber(subscriberURI, pOwner);
+	return true;
+}
+
+
+void EventDispatcher::setAuthenticationRequired(bool required)
+{
+	_authenticationRequired = required;
+}
+
+
+void EventDispatcher::setPermission(const std::string& permission)
+{
+	_permission = permission;
+}
+
+
+void EventDispatcher::addSubscriber(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime, EventSubscriptionOwner::Ptr pOwner)
 {
 	SubscriberMap::iterator it = _subscribers.find(subscriberURI);
 	if (it == _subscribers.end())
@@ -104,10 +170,16 @@ void EventDispatcher::addSubscriber(const std::string& subscriberURI, const std:
 		SubscriberInfo::Ptr pInfo = new SubscriberInfo;
 		pInfo->endpoint = endpointURI;
 		pInfo->expireTime = expireTime;
+		pInfo->pOwner = pOwner;
 		_subscribers[subscriberURI] = pInfo;
 	}
 	else 
 	{
+		if (pOwner != nullptr)
+		{
+			checkOwner(subscriberURI, it->second->expireTime, it->second->pOwner, *pOwner);
+			it->second->pOwner = pOwner;
+		}
 		if (it->second->endpoint != endpointURI)
 		{
 			// The subscriber renews its subscription from another endpoint,
@@ -125,11 +197,12 @@ void EventDispatcher::addSubscriber(const std::string& subscriberURI, const std:
 }
 
 
-void EventDispatcher::removeSubscriber(const std::string& subscriberURI)
+void EventDispatcher::removeSubscriber(const std::string& subscriberURI, EventSubscriptionOwner::Ptr pOwner)
 {
 	SubscriberMap::iterator it = _subscribers.find(subscriberURI);
 	if (it != _subscribers.end())
 	{
+		if (pOwner != nullptr) checkOwner(subscriberURI, it->second->expireTime, it->second->pOwner, *pOwner);
 		_subscribers.erase(it);
 	}
 	else throw Poco::NotFoundException("event subscriber", subscriberURI);
@@ -170,6 +243,8 @@ Transport& EventDispatcher::transportForSubscriber(const std::string& subscriber
 	SubscriberMap::iterator it = _subscribers.find(subscriberURI);
 	if (it != _subscribers.end())
 	{
+		// Events go to the address of the subscriber, which may belong to someone else once its owner is gone.
+		if (it->second->pOwner != nullptr && it->second->pOwner->gone()) throw Poco::NotFoundException("event subscriber", subscriberURI);
 		if (!it->second->pTransport)
 		{
 			it->second->pTransport = tfm.createTransport(_protocol, it->second->endpoint);

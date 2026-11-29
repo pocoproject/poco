@@ -64,7 +64,7 @@ private:
 
 
 DerivedLocalEventTesterEventSubscriber::DerivedLocalEventTesterEventSubscriber(const std::string& uri, DerivedLocalEventTesterProxy* pProxy):
-	Poco::RemotingNG::EventSubscriber(uri)
+	Poco::RemotingNG::EventSubscriber(uri, pProxy)
 
 {
 	using namespace std::string_literals;

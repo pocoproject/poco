@@ -263,7 +263,7 @@ private:
 
 
 TesterEventSubscriber::TesterEventSubscriber(const std::string& uri, TesterProxy* pProxy):
-	Poco::RemotingNG::EventSubscriber(uri)
+	Poco::RemotingNG::EventSubscriber(uri, pProxy)
 
 {
 	using namespace std::string_literals;
