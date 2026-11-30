@@ -12,22 +12,30 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestCase.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/CppParser/NameSpace.h"
+#include "Poco/CppParser/Symbol.h"
 #include "Poco/CppParser/Utility.h"
 #include "Poco/Environment.h"
+#include "Poco/Exception.h"
 #include "Poco/File.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/Path.h"
 #include "Poco/String.h"
 #include "Poco/TemporaryFile.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
 
+using Poco::CppParser::NameSpace;
 using Poco::CppParser::Utility;
 using Poco::Environment;
 using Poco::File;
+using Poco::NumberFormatter;
 using Poco::Path;
 using Poco::TemporaryFile;
 using namespace std::string_literals;
@@ -89,6 +97,59 @@ namespace {
 	{
 		Utility::addLanguageStandard(exec, options);
 		return Poco::cat(" "s, options.begin(), options.end());
+	}
+
+
+	// The program that preprocesses includes of the form #include "<name>" is built next to the test runner.
+	[[nodiscard]] std::string testPreprocessor()
+	{
+		std::string name("CppParserTestPreprocessor");
+#if defined(_DEBUG)
+		name += "d";
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		name += ".exe";
+#endif
+		Path preprocessor(Path::self());
+		preprocessor.setFileName(name);
+		return preprocessor.toString();
+	}
+
+
+	void writeFile(const std::string& path, const std::string& content)
+	{
+		File(Path(path).parent()).createDirectories();
+		std::ofstream ostr(path);
+		ostr << content;
+	}
+
+
+	[[nodiscard]] std::string readFile(const std::string& path)
+	{
+		std::ifstream istr(path);
+		std::ostringstream content;
+		content << istr.rdbuf();
+		return content.str();
+	}
+
+
+	// The line number that Utility::parse() gives a class on the first line of a header, or 0 if it finds none.
+	[[nodiscard]] int firstLineNumber(const std::string& className)
+	{
+		const std::string header = "ref/"s + className + ".h"s;
+		writeFile(header, "class "s + className + "\n{\n};\n"s);
+		NameSpace::SymbolTable st;
+		Utility::parse(header, st, testPreprocessor(), "%.i"s, ""s);
+		const auto it = st.find(className);
+		return it == st.end() ? 0 : it->second->getLineNumber();
+	}
+
+
+	[[nodiscard]] std::string currentDirectoryEntries()
+	{
+		std::vector<std::string> names;
+		File(Path::current()).list(names);
+		return lines({names.begin(), names.end()});
 	}
 }
 
@@ -365,22 +426,142 @@ void UtilityTest::testPreprocessFileCompilerPath()
 
 void UtilityTest::testPreprocessFileNameWithSpace()
 {
-	// The program that copies the file to preprocess to the output file is built next to the test runner.
-	std::string name("CppParserTestPreprocessor");
-#if defined(_DEBUG)
-	name += "d";
-#endif
-#if defined(POCO_OS_FAMILY_WINDOWS)
-	name += ".exe";
-#endif
-	Path preprocessor(Path::self());
-	preprocessor.setFileName(name);
 	File(inRoot("with space/")).createDirectories();
 	assertTrue (File(inRoot("with space/B.h")).createFile());
 
 	// The preprocessor receives the name of the file as one argument, as it is written.
-	assertEqual ("B.i"s, PreprocessUtility::preprocessFile(inRoot("with space/B.h"), preprocessor.toString(), inRoot("%.i"), ""s));
+	assertEqual ("B.i"s, PreprocessUtility::preprocessFile(inRoot("with space/B.h"), testPreprocessor(), inRoot("%.i"), ""s));
 	assertTrue (File(inRoot("B.i")).exists());
+}
+
+
+void UtilityTest::testParseDirParsesAllHeaders()
+{
+	constexpr int HEADER_COUNT = 12;
+	std::vector<std::string> classes{"ParseDirSameA"s, "ParseDirSameB"s};
+	for (int i = 0; i < HEADER_COUNT; ++i)
+	{
+		const std::string number = NumberFormatter::format0(i, 2);
+		classes.push_back("ParseDirAll"s + number);
+		writeFile("par/a/H"s + number + ".h"s, "class "s + classes.back() + "\n{\n};\n"s);
+	}
+	writeFile("par/a/Same.h"s, "class ParseDirSameA\n{\n};\n"s);
+	writeFile("par/b/Same.h"s, "class ParseDirSameB\n{\n};\n"s);
+	const int firstLine = firstLineNumber("ParseDirReferenceAll"s);
+	const std::string entries = currentDirectoryEntries();
+
+	NameSpace::SymbolTable st;
+	Utility::parseDir({"par/*/*.h"s}, {}, st, testPreprocessor(), "%.i"s, ""s);
+	assertTrue (std::ranges::all_of(classes, [&st](const std::string& name) { return st.contains(name); }));
+	const auto itSameA = st.find("ParseDirSameA"s);
+	assertEqual (inRoot("par/a/Same.h"), itSameA->second->getFile());
+	assertEqual (firstLine, itSameA->second->getLineNumber());
+	const auto itSameB = st.find("ParseDirSameB"s);
+	assertEqual (inRoot("par/b/Same.h"), itSameB->second->getFile());
+	assertEqual (firstLine, itSameB->second->getLineNumber());
+	assertEqual (entries, currentDirectoryEntries());
+}
+
+
+void UtilityTest::testParseDirHeaderIncludedByAnotherHeader()
+{
+	File(inRoot("inc2/sub/")).createDirectories();
+	writeFile("inc2/A.h"s, "#include \"B.h\"\nclass ParseDirIncluderA\n{\n};\n"s);
+	writeFile("inc2/B.h"s, "class ParseDirIncludedB\n{\n};\n"s);
+	writeFile("inc2/C.h"s, "#include \"sub/../B.h\"\nclass ParseDirIncluderC\n{\n};\n"s);
+	const int firstLine = firstLineNumber("ParseDirReferenceIncluded"s);
+
+	NameSpace::SymbolTable st;
+	Utility::parseDir({"inc2/*.h"s}, {}, st, testPreprocessor(), "%.i"s, ""s);
+	assertTrue (st.count("ParseDirIncludedB"s) == 1);
+	assertEqual (inRoot("inc2/B.h"), st.find("ParseDirIncludedB"s)->second->getFile());
+	// The classes are on the second line of their headers.
+	for (const auto& name: {"ParseDirIncluderA"s, "ParseDirIncluderC"s})
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		assertEqual (firstLine + 1, it->second->getLineNumber());
+	}
+}
+
+
+void UtilityTest::testParseDirPreprocessorFailure()
+{
+	writeFile("fail/A.h"s, "class ParseDirFailA\n{\n};\n"s);
+	writeFile("fail/B.h"s, "#include \"missing.h\"\n"s);
+	const std::string entries = currentDirectoryEntries();
+
+	NameSpace::SymbolTable st;
+	try
+	{
+		Utility::parseDir({"fail/*.h"s}, {}, st, testPreprocessor(), "%.i"s, ""s);
+		fail("a failing preprocessor must throw");
+	}
+	catch (Poco::RuntimeException&)
+	{
+	}
+	assertEqual (entries, currentDirectoryEntries());
+}
+
+
+void UtilityTest::testParseDirRunsPreprocessorOnce()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// The preprocessor appends a line to a file for each run.
+	writeFile(inRoot("bin/countingcpp"), "#!/bin/sh\necho run >> \""s + inRoot("runs") + "\"\nexec \""s + testPreprocessor() + "\" \"$@\"\n"s);
+	File(inRoot("bin/countingcpp")).setExecutable(true);
+	constexpr int HEADER_COUNT = 5;
+	std::vector<std::string> classes;
+	for (int i = 0; i < HEADER_COUNT; ++i)
+	{
+		classes.push_back("ParseDirOnce"s + NumberFormatter::format(i));
+		writeFile("once/"s + classes.back() + ".h"s, "class "s + classes.back() + "\n{\n};\n"s);
+	}
+	// The second header gets its text through the spelling of the first header's include, which passes a link.
+	std::filesystem::create_directory_symlink("."s, "once/link"s);
+	writeFile("once/ParseDirOnce0.h"s, "#include \"link/ParseDirOnce1.h\"\nclass ParseDirOnce0\n{\n};\n"s);
+
+	NameSpace::SymbolTable st;
+	Utility::parseDir({"once/*.h"s}, {}, st, inRoot("bin/countingcpp"), "%.i"s, ""s);
+	assertEqual ("run\n"s, readFile(inRoot("runs")));
+	assertTrue (std::ranges::all_of(classes, [&st](const std::string& name) { return st.count(name) == 1; }));
+#endif
+}
+
+
+void UtilityTest::testParseDirHeaderWithoutSymbolsIsPreprocessedAlone()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// The preprocessor counts its runs and, in the run on all headers, drops ParseDirHiddenB, as an include guard does.
+	writeFile(inRoot("bin/hidingcpp"), "#!/bin/sh\necho run >> \""s + inRoot("runs") + "\"\n\""s + testPreprocessor() +
+		"\" \"$@\" || exit 1\nfor last; do :; done\nif grep -q '^#include' \"$last\"; then\n"
+		"\tsed -e '/ParseDirHiddenB/,/^};/d' \"$1\" > \"$1.tmp\"\n\tmv \"$1.tmp\" \"$1\"\nfi\n"s);
+	File(inRoot("bin/hidingcpp")).setExecutable(true);
+	writeFile("hid/A.h"s, "class ParseDirHiddenA\n{\n};\n"s);
+	writeFile("hid/B.h"s, "class ParseDirHiddenB\n{\n};\n"s);
+	writeFile("hid/C.h"s, "class ParseDirHiddenC\n{\n};\n"s);
+	writeFile(inRoot("runs"), ""s);
+	const std::string entries = currentDirectoryEntries();
+
+	NameSpace::SymbolTable st;
+	Utility::parseDir({"hid/*.h"s}, {}, st, inRoot("bin/hidingcpp"), "%.i"s, ""s);
+	assertTrue (st.contains("ParseDirHiddenA"s));
+	assertTrue (st.count("ParseDirHiddenB"s) == 1);
+	assertTrue (st.contains("ParseDirHiddenC"s));
+	assertEqual ("run\nrun\n"s, readFile(inRoot("runs")));
+	assertEqual (entries, currentDirectoryEntries());
+#endif
+}
+
+
+void UtilityTest::testParseDirLineOfMarkerFormInComment()
+{
+	writeFile("cmt/A.h"s, "class ParseDirCommentBefore\n{\n};\n/*\n# 1 \"no-such-file.h\"\n*/\nclass ParseDirCommentAfter\n{\n};\n"s);
+
+	NameSpace::SymbolTable st;
+	Utility::parseDir({"cmt/*.h"s}, {}, st, testPreprocessor(), "%.i"s, ""s);
+	assertTrue (st.contains("ParseDirCommentBefore"s));
+	assertTrue (st.contains("ParseDirCommentAfter"s));
 }
 
 
@@ -434,6 +615,12 @@ CppUnit::Test* UtilityTest::suite()
 	CppUnit_addTest(pSuite, UtilityTest, testAddLanguageStandard);
 	CppUnit_addTest(pSuite, UtilityTest, testPreprocessFileCompilerPath);
 	CppUnit_addTest(pSuite, UtilityTest, testPreprocessFileNameWithSpace);
+	CppUnit_addTest(pSuite, UtilityTest, testParseDirParsesAllHeaders);
+	CppUnit_addTest(pSuite, UtilityTest, testParseDirHeaderIncludedByAnotherHeader);
+	CppUnit_addTest(pSuite, UtilityTest, testParseDirPreprocessorFailure);
+	CppUnit_addTest(pSuite, UtilityTest, testParseDirRunsPreprocessorOnce);
+	CppUnit_addTest(pSuite, UtilityTest, testParseDirHeaderWithoutSymbolsIsPreprocessedAlone);
+	CppUnit_addTest(pSuite, UtilityTest, testParseDirLineOfMarkerFormInComment);
 
 	return pSuite;
 }

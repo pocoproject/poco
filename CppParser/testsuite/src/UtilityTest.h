@@ -40,6 +40,12 @@ public:
 	void testAddLanguageStandard();
 	void testPreprocessFileCompilerPath();
 	void testPreprocessFileNameWithSpace();
+	void testParseDirParsesAllHeaders();
+	void testParseDirHeaderIncludedByAnotherHeader();
+	void testParseDirPreprocessorFailure();
+	void testParseDirRunsPreprocessorOnce();
+	void testParseDirHeaderWithoutSymbolsIsPreprocessedAlone();
+	void testParseDirLineOfMarkerFormInComment();
 
 	void setUp() override;
 	void tearDown() override;

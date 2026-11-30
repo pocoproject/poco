@@ -117,7 +117,7 @@ generator, a configuration file for the code generator must be
 crafted first. The configuration file tells the code generator
 which classes to generate code for, as well as what code should
 be generated. The code generator needs to invoke the C++ compiler's
-preprocessor before parsing each header file, so the configuration
+preprocessor before parsing the header files, so the configuration
 file also contains information on how to invoke the preprocessor.
 The configuration file uses the XML format.
 

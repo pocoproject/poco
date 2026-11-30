@@ -762,6 +762,61 @@ class GlobalAfter {};
 }
 
 
+void CppParserTest::testNamespaceInGlobalSymbolTableOnce()
+{
+	// A namespace that several headers open is listed once, in whichever form it is opened.
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace OnceOuter::OnceInner
+{
+	class OnceFirst {};
+}
+)", st);
+
+	assertTrue (st.count("OnceOuter") == 1);
+	assertTrue (st.count("OnceInner") == 1);
+
+	parseString(R"(
+namespace OnceOuter
+{
+namespace OnceInner
+{
+	class OnceSecond {};
+}
+}
+)", st);
+	parseString(R"(
+namespace OnceOuter::OnceInner
+{
+	class OnceThird {};
+}
+)", st);
+
+	assertTrue (st.count("OnceOuter") == 1);
+	assertTrue (st.count("OnceInner") == 1);
+
+	const Symbol* pInner = st.find("OnceInner")->second;
+	assertTrue (pInner->kind() == Symbol::SYM_NAMESPACE);
+	assertTrue (pInner->fullName() == "OnceOuter::OnceInner");
+	const auto* pNSInner = static_cast<const NameSpace*>(pInner);
+	assertTrue (pNSInner->lookup("OnceFirst") != nullptr);
+	assertTrue (pNSInner->lookup("OnceSecond") != nullptr);
+	assertTrue (pNSInner->lookup("OnceThird") != nullptr);
+
+	// The namespaces exist for the whole process; a symbol table that does not list them yet gets them.
+	NameSpace::SymbolTable stSecond;
+	parseString(R"(
+namespace OnceOuter::OnceInner
+{
+	class OnceFourth {};
+}
+)", stSecond);
+
+	assertTrue (stSecond.count("OnceOuter") == 1);
+	assertTrue (stSecond.count("OnceInner") == 1);
+}
+
+
 void CppParserTest::testLookupOverloadedFunction()
 {
 	NameSpace::SymbolTable st;
@@ -1719,6 +1774,104 @@ void CppParserTest::testParseUnterminatedAttribute()
 }
 
 
+void CppParserTest::testOtherFilesAreNotParsed()
+{
+	checkOtherFilesAreNotParsed("\n", "skip");
+}
+
+
+void CppParserTest::testLineMarkerForms()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(int formsBefore();
+#line 7 "other.h"
+int formsOtherLine();
+#line 12 "test.h"
+int formsAfterLine();
+  # 3 "other.h" 1
+int formsOtherIndented();
+#pragma pack(1)
+#linear 3 "test.h"
+int formsOtherLinear();
+	# 20 "test.h" 2
+int formsAfterIndented();
+#pragma once
+int formsAfterPragma();
+# 5
+int formsAfterNoFile();
+)", st);
+
+	assertTrue (st.contains("formsBefore"));
+	assertTrue (st.contains("formsAfterLine"));
+	assertTrue (st.contains("formsAfterIndented"));
+	assertTrue (st.contains("formsAfterPragma"));
+	assertTrue (st.contains("formsAfterNoFile"));
+	assertTrue (!st.contains("formsOtherLine"));
+	assertTrue (!st.contains("formsOtherIndented"));
+	assertTrue (!st.contains("formsOtherLinear"));
+
+	NameSpace::SymbolTable stEnd;
+	parseString("int formsEndBefore();\n# 1 \"other.h\" 1\nint formsEndOther();\n", stEnd);
+	assertTrue (stEnd.contains("formsEndBefore"));
+	assertTrue (!stEnd.contains("formsEndOther"));
+
+	NameSpace::SymbolTable stNoNewline;
+	parseString("int markerEndBefore();\n# 1 \"other.h\"", stNoNewline);
+	assertTrue (stNoNewline.contains("markerEndBefore"));
+
+	// A preprocessor escapes a backslash and a quote in the file name of a line marker.
+	NameSpace::SymbolTable stBackslash;
+	std::istringstream backslashInput(R"(#line 1 "back\\slash.h"
+int markerBackslash();
+)");
+	Parser backslashParser(stBackslash, "back\\slash.h", backslashInput);
+	backslashParser.parse();
+	assertTrue (stBackslash.contains("markerBackslash"));
+
+	NameSpace::SymbolTable stQuote;
+	std::istringstream quoteInput(R"(# 1 "quo\"te.h"
+int markerQuote();
+)");
+	Parser quoteParser(stQuote, "quo\"te.h", quoteInput);
+	quoteParser.parse();
+	assertTrue (stQuote.contains("markerQuote"));
+}
+
+
+void CppParserTest::testOtherFilesWithCarriageReturns()
+{
+	checkOtherFilesAreNotParsed("\r\n", "crlf");
+}
+
+
+void CppParserTest::checkOtherFilesAreNotParsed(const std::string& lineEnd, const std::string& prefix)
+{
+	NameSpace::SymbolTable st;
+	parseString("int " + prefix + "Before();" + lineEnd
+		+ "# 1 \"other.h\" 1" + lineEnd
+		+ "/// Documentation in another file." + lineEnd
+		+ "class " + prefix + "OtherClass { void " + prefix + "OtherMember(); };" + lineEnd
+		+ "int " + prefix + "OtherFunc() { return '\"'; }" + lineEnd
+		+ "# 40 \"test.h\" 2" + lineEnd
+		+ "int " + prefix + "After();" + lineEnd, st);
+
+	const auto itBefore = st.find(prefix + "Before");
+	assertTrue (itBefore != st.end());
+	assertTrue (itBefore->second->getDocumentation().empty());
+	assertTrue (!st.contains(prefix + "OtherClass"));
+	assertTrue (!st.contains(prefix + "OtherMember"));
+	assertTrue (!st.contains(prefix + "OtherFunc"));
+	const auto itAfter = st.find(prefix + "After");
+	assertTrue (itAfter != st.end());
+
+	NameSpace::SymbolTable stPlain;
+	parseString("# 40 \"test.h\"" + lineEnd + "int " + prefix + "AfterPlain();" + lineEnd, stPlain);
+	const auto itPlain = stPlain.find(prefix + "AfterPlain");
+	assertTrue (itPlain != stPlain.end());
+	assertEqual (itPlain->second->getLineNumber(), itAfter->second->getLineNumber());
+}
+
+
 void CppParserTest::setUp()
 {
 }
@@ -1752,6 +1905,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseNamespaceShadowingOuterNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseSingleNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseDeepNestedNamespace);
+	CppUnit_addTest(pSuite, CppParserTest, testNamespaceInGlobalSymbolTableOnce);
 	CppUnit_addTest(pSuite, CppParserTest, testLookupOverloadedFunction);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConcept);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptRequiresExpression);
@@ -1784,6 +1938,9 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseFreeFunctionAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFunctionTemplateAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseUnterminatedAttribute);
+	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesAreNotParsed);
+	CppUnit_addTest(pSuite, CppParserTest, testLineMarkerForms);
+	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesWithCarriageReturns);
 
 	return pSuite;
 }

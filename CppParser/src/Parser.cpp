@@ -25,11 +25,18 @@
 #include "Poco/CppParser/TypeDef.h"
 #include "Poco/CppParser/Variable.h"
 #include "Poco/CppParser/AttributesParser.h"
+#include "LineMarker.h"
 #include "Poco/Path.h"
 #include "Poco/String.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Exception.h"
+#include <algorithm>
+#include <ios>
+#include <istream>
+#include <limits>
 #include <sstream>
+#include <string>
+#include <string_view>
 #include <cctype>
 
 
@@ -54,15 +61,17 @@ static const std::string ID_FINAL("final");
 
 Parser::Parser(NameSpace::SymbolTable& gst, const std::string& file, std::istream& istr):
 	_gst(gst),
+	_input(istr),
 	_istr(istr),
 	_tokenizer(_istr),
 	_file(file),
+	_currentDirectory(Path::current()),
 	_inFile(false),
 	_pCurrentSymbol(nullptr),
 	_access(Symbol::ACC_PUBLIC)
 {
 	Path p(file);
-	p.makeAbsolute();
+	p.makeAbsolute(_currentDirectory);
 	_path = p.toString();
 	_currentPath = _path;
 
@@ -290,7 +299,10 @@ const Token* Parser::parseNameSpace(const Token* pNext)
 				// update the inline flag
 				pNS->setInline(inlineFlags[i]);
 			}
-			pushNameSpace(pNS, -1, i == 0);
+			// The global symbol table lists a namespace once, however many headers open it.
+			const auto [itListed, itListedEnd] = _gst.equal_range(pNS->name());
+			const bool listed = std::ranges::any_of(itListed, itListedEnd, [pNS](const auto& entry) { return entry.second == pNS; });
+			pushNameSpace(pNS, -1, !listed);
 			nestLevel++;
 		}
 		
@@ -1315,29 +1327,43 @@ const Token* Parser::nextPreprocessed()
 	const Token* pNext = nextToken();
 	while (pNext->is(Token::PREPROCESSOR_TOKEN))
 	{
-		std::istringstream pps(pNext->tokenString());
-		pps.get();
-		Tokenizer ppt(pps);
-		const Token* pPPT = ppt.next();
-		if (pPPT->tokenString() == "line" || pPPT->is(Token::INTEGER_LITERAL_TOKEN))
-		{
-			if (!pPPT->is(Token::INTEGER_LITERAL_TOKEN))
-				pPPT = ppt.next();
-			int line = pPPT->asInteger();
-			_istr.setCurrentLineNumber(line);
-			pPPT = ppt.next();
-			if (pPPT->is(Token::STRING_LITERAL_TOKEN))
-			{
-				std::string path = pPPT->asString();
-				Path p(path);
-				p.makeAbsolute();
-				_currentPath = p.toString();
-				_inFile = (icompare(_path, _currentPath) == 0);
-			}
-		}
+		handleDirective(pNext->tokenString());
+		if (!_inFile) skipOtherFiles();
 		pNext = nextToken();
 	}
 	return pNext;
+}
+
+
+void Parser::handleDirective(std::string_view directive)
+{
+	const auto marker = parseLineMarker(directive);
+	if (!marker.has_value()) return;
+
+	_istr.setCurrentLineNumber(marker->line);
+	// Most line markers repeat the file of the marker before them.
+	if (marker->file.has_value() && *marker->file != _markerFile)
+	{
+		_markerFile = *marker->file;
+		Path p(_markerFile);
+		// The current directory is read once per Parser, not for each line marker.
+		p.makeAbsolute(_currentDirectory);
+		_currentPath = p.toString();
+		_inFile = (icompare(_path, _currentPath) == 0);
+	}
+}
+
+
+void Parser::skipOtherFiles()
+{
+	// The text of other files is most of the input and is not parsed: it is read without the tokenizer.
+	// A line marker in a comment or a string literal of another file is taken for a marker.
+	_istr.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+	std::string line;
+	while (!_inFile && std::getline(_input, line))
+	{
+		handleDirective(line);
+	}
 }
 
 

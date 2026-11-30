@@ -146,6 +146,7 @@ protected:
 	void writeDescription(std::ostream& ostr, const std::string& text, std::ostream* pSstr = nullptr);
 	void writeDescriptionLine(std::ostream& ostr, const std::string& text, TextState& state, std::ostream* pSstr = nullptr);
 	void writeSummary(std::ostream& ostr, const std::string& text, const std::string& uri);
+	void endLiteral(std::ostream& ostr);
 	static std::string htmlize(const std::string& str);
 	static std::string htmlize(char c);
 	static TextState analyzeLine(const std::string& line);
