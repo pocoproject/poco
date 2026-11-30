@@ -126,19 +126,6 @@ private:
 	static const std::string DEFAULT_NS;
 	Poco::RemotingNG::EventListener::Ptr _pEventListener;
 	Poco::RemotingNG::EventSubscriber::Ptr _pEventSubscriber;
-	mutable Class1 _testClass11Ret;
-	mutable Enum1 _testEnum11Ret;
-	mutable Struct1::Enum2 _testEnum21Ret;
-	mutable int _testInt1Ret;
-	mutable Poco::Int64 _testNestedTypeRet;
-	mutable std::string _testOneWayResultRet;
-	mutable Poco::SharedPtr<Struct1> _testPtrRet;
-	mutable Struct1 _testStruct11Ret;
-	mutable std::vector<Struct1> _testStruct1Vec1Ret;
-	mutable Struct2 _testStruct21Ret;
-	mutable Struct3 _testStruct31Ret;
-	mutable Struct4 _testStruct41Ret;
-	mutable Struct5 _testStruct51Ret;
 };
 
 

@@ -40,7 +40,6 @@ public:
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable std::vector < Pizzeria::Pizza > _getRet;
 };
 
 

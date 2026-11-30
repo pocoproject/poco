@@ -44,8 +44,6 @@ public:
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable std::vector < Pizzeria::Order > _getRet;
-	mutable Pizzeria::Order _postRet;
 };
 
 

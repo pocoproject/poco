@@ -40,7 +40,6 @@ public:
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Poco::DateTime _currentTimeRet;
 };
 
 

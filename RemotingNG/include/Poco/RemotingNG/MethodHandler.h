@@ -22,6 +22,7 @@
 #include "Poco/RemotingNG/RemoteObject.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/AutoPtr.h"
+#include <string>
 
 
 namespace Poco::RemotingNG {
@@ -56,6 +57,20 @@ public:
 		///
 		/// After the invocation, serializes the return value and output parameters (or exception) of the
 		/// method using the ServerTransport's Serializer.
+
+protected:
+	static void replyFault(ServerTransport& transport, const std::string& messageName);
+		/// Sends a fault reply for the exception that is currently being handled,
+		/// and must therefore be called from within a catch handler.
+		///
+		/// A Poco::Exception is sent as it is; a std::exception is sent as a
+		/// Poco::Exception with the message what(); any other exception is sent
+		/// as a Poco::Exception with the message "Unknown Exception".
+
+	static void reportAndReplyFault(ServerTransport& transport, const std::string& method, const std::string& messageName);
+		/// Reports the exception that is currently being handled to the transport
+		/// with ServerTransport::reportException(), using the given method name,
+		/// then sends a fault reply like replyFault().
 };
 
 

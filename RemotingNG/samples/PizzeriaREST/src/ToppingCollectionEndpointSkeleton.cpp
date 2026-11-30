@@ -51,33 +51,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<std::vector<Pizzeria::ExtTopping>>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, remoting__return, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::ToppingCollectionEndpoint::get"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::ToppingCollectionEndpoint::get"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::ToppingCollectionEndpoint::get"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::ToppingCollectionEndpoint::get"s, REMOTING__NAMES[0]);
 			}
 		}
 	}

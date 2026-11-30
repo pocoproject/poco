@@ -46,8 +46,6 @@ public:
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Pizzeria::Order _getRet;
-	mutable Pizzeria::Order _patchRet;
 };
 
 

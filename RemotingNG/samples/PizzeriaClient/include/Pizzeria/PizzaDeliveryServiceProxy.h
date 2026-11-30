@@ -65,7 +65,6 @@ private:
 	mutable bool _getToppingsResultIsSet;
 	mutable std::vector < Pizzeria::ExtTopping > _getToppingsRet;
 	mutable Poco::Timespan _getWaitTimeRet;
-	mutable Poco::DateTime _orderRet;
 };
 
 

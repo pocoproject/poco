@@ -115,6 +115,11 @@ private:
 
 	[[nodiscard]] static std::string generateRetParamName(const Poco::CppParser::Function* pFunc);
 
+	[[nodiscard]] static bool returnsLocalValue(const Poco::CppParser::Function* pFunc, bool useCache);
+		/// Returns true if the generated method deserializes its return value into a local
+		/// variable instead of a member variable: the method returns by value and does not
+		/// cache its result.
+
 	[[nodiscard]] static std::string generateFunctResultName(const Poco::CppParser::Function* pFunc);
 
 	static void writeCachingBlock(const Poco::CppParser::Function* pFunc, CodeGenerator& gen, bool cacheCanExpire);
@@ -123,7 +128,7 @@ private:
 	static void writeDeserializingBlock(const Poco::CppParser::Function* pFunc, const OrderedParameters& attrs, const OrderedParameters& elems, const std::map<std::string, int>& nsIdx, CodeGenerator& gen, bool isOneWay, bool useCache, bool cacheCanExpire, Poco::UInt64 expireTime, bool isEvent);
 		/// expireTime is in microsec
 
-	static void writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, CodeGenerator& gen);
+	static void writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, bool useCache, CodeGenerator& gen);
 
 	void checkForEventMembers(const Poco::CppParser::Struct* pStruct);
 		/// checks if the class or any parent contains public BasicEvents

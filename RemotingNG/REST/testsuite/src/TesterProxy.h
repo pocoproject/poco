@@ -40,9 +40,6 @@ public:
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Object _getRet;
-	mutable Object _postRet;
-	mutable Object _putRet;
 };
 
 

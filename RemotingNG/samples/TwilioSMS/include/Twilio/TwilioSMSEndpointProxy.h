@@ -37,7 +37,6 @@ public:
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Twilio::TwilioSMSResponse _postRet;
 };
 
 

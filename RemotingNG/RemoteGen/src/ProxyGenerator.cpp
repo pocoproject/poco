@@ -78,6 +78,18 @@ std::string ProxyGenerator::generateRetParamName(const Poco::CppParser::Function
 	return result;
 }
 
+
+bool ProxyGenerator::returnsLocalValue(const Poco::CppParser::Function* pFunc, bool useCache)
+{
+	// a cached method returns the member on a cache hit
+	if (useCache || generateRetParamName(pFunc).empty())
+		return false;
+
+	Poco::CppParser::Parameter retParam(pFunc->getReturnParameter() + " dummy", nullptr);
+	return !retParam.isReference() && !retParam.isPointer();
+}
+
+
 std::string ProxyGenerator::generateFunctResultName(const Poco::CppParser::Function* pFunc)
 {
 	std::string result("_");
@@ -239,7 +251,7 @@ void ProxyGenerator::methodStartImpl(Poco::CppParser::Function* pFunc, const Cod
 	}
 
 	std::string retParamName = generateRetParamName(pFunc);
-	if (!retParamName.empty())
+	if (!retParamName.empty() && !returnsLocalValue(pFunc, enableCachingForThisMethod))
 	{
 		Poco::CppParser::Parameter p(pFunc->getReturnParameter() + " " + retParamName, nullptr);
 		std::string decl("mutable " + p.declType());
@@ -895,9 +907,9 @@ void ProxyGenerator::writeDeserializingBlock(const Poco::CppParser::Function* pF
 
 		writeTypeDeserializers(pFunc, attrs, outParams, useCache, "", gen);
 
-		std::string retParamName(generateRetParamName(pFunc));
+		std::string retParamName(returnsLocalValue(pFunc, useCache) ? "remoting__return" : generateRetParamName(pFunc));
 		bool hasReturnParam = !retParamName.empty();
-		writeDeserializeReturnParam(pFunc, gen);
+		writeDeserializeReturnParam(pFunc, useCache, gen);
 
 		writeTypeDeserializers(pFunc, elems, outParams, useCache, "", gen);
 		if (name != responseName)
@@ -1109,9 +1121,10 @@ void ProxyGenerator::writeTypeDeserializers(const Poco::CppParser::Function* pFu
 }
 
 
-void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, CodeGenerator& gen)
+void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, bool useCache, CodeGenerator& gen)
 {
-	std::string retParamName(generateRetParamName(pFunc));
+	const bool localReturn = returnsLocalValue(pFunc, useCache);
+	std::string retParamName(localReturn ? "remoting__return" : generateRetParamName(pFunc));
 	bool hasReturnParam = !retParamName.empty();
 
 	// always get the return param first
@@ -1167,7 +1180,11 @@ void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function
 			&& !GenUtility::isStdOptionalType(pFunc->nameSpace(), &retParam);
 		bool needsReset = GenUtility::isStdOptionalType(pFunc->nameSpace(), &retParam);
 
-		if (needsClear)
+		if (localReturn)
+		{
+			gen.writeMethodImplementation(retParam.declType() + " " + retParamName + "{};");
+		}
+		else if (needsClear)
 		{
 			gen.writeMethodImplementation(retParamName+".clear();");
 		}

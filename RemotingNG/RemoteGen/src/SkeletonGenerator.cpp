@@ -688,36 +688,12 @@ void SkeletonGenerator::invokeCodeGen(const Poco::CppParser::Function* /*pFuncNe
 		}
 
 		gen.writeMethodImplementation("}");
-		gen.writeMethodImplementation("catch (const Poco::Exception& e)");
-		gen.writeMethodImplementation("{");
-		// don't catch errors which happen during serializing data back to the caller
-		gen.writeMethodImplementation(indentation + "if (!remoting__requestSucceeded)");
-		gen.writeMethodImplementation(indentation + "{");
-		gen.writeMethodImplementation(indentation + "\tremoting__trans.reportException(\"" + pFunc->fullName() + "\"s, e);");
-		gen.writeMethodImplementation(indentation + "\tPoco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);");
-		gen.writeMethodImplementation(indentation + "\tremoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);");
-		gen.writeMethodImplementation(indentation + "}");
-		gen.writeMethodImplementation("}");
-		gen.writeMethodImplementation("catch (const std::exception& e)");
-		gen.writeMethodImplementation("{");
-		// don't catch errors which happen during serializing data back to the caller
-		gen.writeMethodImplementation(indentation + "if (!remoting__requestSucceeded)");
-		gen.writeMethodImplementation(indentation + "{");
-		gen.writeMethodImplementation(indentation + "\tconst Poco::Exception exc(e.what());");
-		gen.writeMethodImplementation(indentation + "\tremoting__trans.reportException(\"" + pFunc->fullName() + "\"s, exc);");
-		gen.writeMethodImplementation(indentation + "\tPoco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);");
-		gen.writeMethodImplementation(indentation + "\tremoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);");
-		gen.writeMethodImplementation(indentation + "}");
-		gen.writeMethodImplementation("}");
 		gen.writeMethodImplementation("catch (...)");
 		gen.writeMethodImplementation("{");
 		// don't catch errors which happen during serializing data back to the caller
 		gen.writeMethodImplementation(indentation + "if (!remoting__requestSucceeded)");
 		gen.writeMethodImplementation(indentation + "{");
-		gen.writeMethodImplementation(indentation + "\tconst Poco::Exception exc(\"Unknown Exception\"s);");
-		gen.writeMethodImplementation(indentation + "\tremoting__trans.reportException(\"" + pFunc->fullName() + "\"s, exc);");
-		gen.writeMethodImplementation(indentation + "\tPoco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);");
-		gen.writeMethodImplementation(indentation + "\tremoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);");
+		gen.writeMethodImplementation(indentation + "\treportAndReplyFault(remoting__trans, \"" + pFunc->fullName() + "\"s, REMOTING__NAMES[0]);");
 		gen.writeMethodImplementation(indentation + "}");
 		gen.writeMethodImplementation("}");
 	}
