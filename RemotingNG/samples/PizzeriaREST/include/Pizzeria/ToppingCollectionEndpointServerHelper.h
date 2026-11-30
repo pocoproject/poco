@@ -34,7 +34,7 @@ public:
 	ToppingCollectionEndpointServerHelper();
 		/// Creates a ToppingCollectionEndpointServerHelper.
 
-	~ToppingCollectionEndpointServerHelper();
+	~ToppingCollectionEndpointServerHelper() = default;
 		/// Destroys the ToppingCollectionEndpointServerHelper.
 
 	static Poco::AutoPtr<Pizzeria::ToppingCollectionEndpointRemoteObject> createRemoteObject(Poco::SharedPtr<Pizzeria::ToppingCollectionEndpoint> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);

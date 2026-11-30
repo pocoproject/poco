@@ -24,11 +24,6 @@ PizzaCollectionEndpointProxyFactory::PizzaCollectionEndpointProxyFactory():
 }
 
 
-PizzaCollectionEndpointProxyFactory::~PizzaCollectionEndpointProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* PizzaCollectionEndpointProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new Pizzeria::PizzaCollectionEndpointProxy(oid);

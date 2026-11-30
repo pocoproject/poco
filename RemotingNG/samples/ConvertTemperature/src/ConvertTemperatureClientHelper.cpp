@@ -31,11 +31,6 @@ ConvertTemperatureClientHelper::ConvertTemperatureClientHelper():
 }
 
 
-ConvertTemperatureClientHelper::~ConvertTemperatureClientHelper()
-{
-}
-
-
 IConvertTemperature::Ptr ConvertTemperatureClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);

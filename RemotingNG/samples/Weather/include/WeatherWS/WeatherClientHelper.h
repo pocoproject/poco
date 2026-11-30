@@ -27,7 +27,7 @@ public:
 	WeatherClientHelper();
 		/// Creates a WeatherClientHelper.
 
-	~WeatherClientHelper();
+	~WeatherClientHelper() = default;
 		/// Destroys the WeatherClientHelper.
 
 	static IWeather::Ptr find(const std::string& uri);

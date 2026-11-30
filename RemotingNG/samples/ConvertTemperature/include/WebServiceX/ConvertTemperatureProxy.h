@@ -25,15 +25,15 @@ class ConvertTemperatureProxy: public WebServiceX::IConvertTemperature, public P
 public:
 	using Ptr = Poco::AutoPtr<ConvertTemperatureProxy>;
 
-	ConvertTemperatureProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit ConvertTemperatureProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a ConvertTemperatureProxy.
 
-	virtual ~ConvertTemperatureProxy();
+	~ConvertTemperatureProxy() override;
 		/// Destroys the ConvertTemperatureProxy.
 
-	virtual void convertTemp(double temperature, const std::string& fromUnit, const std::string& toUnit, double& convertTempResult);
+	void convertTemp(double temperature, const std::string& fromUnit, const std::string& toUnit, double& convertTempResult) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

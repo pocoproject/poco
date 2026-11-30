@@ -228,6 +228,8 @@ void Utility::writeClassDeclaration(std::ostream& ostr, const std::string& libNa
 			ostr << libName << "_API ";
 		}
 		ostr << pStruct->name();
+		if (pStruct->isFinal())
+			ostr << " final";
 	}
 	if (begin != end)
 	{

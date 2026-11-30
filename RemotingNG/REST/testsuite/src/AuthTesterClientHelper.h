@@ -24,7 +24,7 @@ public:
 	AuthTesterClientHelper();
 		/// Creates a AuthTesterClientHelper.
 
-	~AuthTesterClientHelper();
+	~AuthTesterClientHelper() = default;
 		/// Destroys the AuthTesterClientHelper.
 
 	static IAuthTester::Ptr find(const std::string& uri);

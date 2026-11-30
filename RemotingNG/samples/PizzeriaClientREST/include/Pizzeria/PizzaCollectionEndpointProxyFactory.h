@@ -28,10 +28,10 @@ public:
 	PizzaCollectionEndpointProxyFactory();
 		/// Creates a PizzaCollectionEndpointProxyFactory.
 
-	~PizzaCollectionEndpointProxyFactory();
+	~PizzaCollectionEndpointProxyFactory() override = default;
 		/// Destroys the PizzaCollectionEndpointProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

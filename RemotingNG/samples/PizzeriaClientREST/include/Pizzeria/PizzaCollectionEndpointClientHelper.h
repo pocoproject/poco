@@ -29,7 +29,7 @@ public:
 	PizzaCollectionEndpointClientHelper();
 		/// Creates a PizzaCollectionEndpointClientHelper.
 
-	~PizzaCollectionEndpointClientHelper();
+	~PizzaCollectionEndpointClientHelper() = default;
 		/// Destroys the PizzaCollectionEndpointClientHelper.
 
 	static IPizzaCollectionEndpoint::Ptr find(const std::string& uri);

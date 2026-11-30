@@ -25,10 +25,10 @@
 namespace Services {
 
 
-class TimeServiceCurrentTimeMethodHandler: public Poco::RemotingNG::MethodHandler
+class TimeServiceCurrentTimeMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -81,10 +81,10 @@ public:
 };
 
 
-class TimeServiceWakeMeUpMethodHandler: public Poco::RemotingNG::MethodHandler
+class TimeServiceWakeMeUpMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -148,11 +148,6 @@ TimeServiceSkeleton::TimeServiceSkeleton():
 	
 	addMethodHandler("currentTime"s, new Services::TimeServiceCurrentTimeMethodHandler);
 	addMethodHandler("wakeMeUp"s, new Services::TimeServiceWakeMeUpMethodHandler);
-}
-
-
-TimeServiceSkeleton::~TimeServiceSkeleton()
-{
 }
 
 

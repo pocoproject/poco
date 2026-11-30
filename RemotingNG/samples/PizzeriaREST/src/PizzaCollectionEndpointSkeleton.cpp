@@ -27,10 +27,10 @@
 namespace Pizzeria {
 
 
-class PizzaCollectionEndpointGetMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaCollectionEndpointGetMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -92,11 +92,6 @@ PizzaCollectionEndpointSkeleton::PizzaCollectionEndpointSkeleton():
 	using namespace std::string_literals;
 	
 	addMethodHandler("get"s, new Pizzeria::PizzaCollectionEndpointGetMethodHandler);
-}
-
-
-PizzaCollectionEndpointSkeleton::~PizzaCollectionEndpointSkeleton()
-{
 }
 
 

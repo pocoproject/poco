@@ -34,11 +34,6 @@ OrderEndpointServerHelper::OrderEndpointServerHelper():
 }
 
 
-OrderEndpointServerHelper::~OrderEndpointServerHelper()
-{
-}
-
-
 void OrderEndpointServerHelper::shutdown()
 {
 	OrderEndpointServerHelper::instance().unregisterSkeleton();

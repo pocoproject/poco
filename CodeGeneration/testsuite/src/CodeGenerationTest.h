@@ -27,6 +27,10 @@ public:
 
 	void testGenerateClass();
 	void testPointerMemberInitializer();
+	void testOverrideMember();
+	void testDefaultedDestructor();
+	void testFinalClass();
+	void testExplicitConstructor();
 	void testStdHeader();
 	void testCreateInclude();
 

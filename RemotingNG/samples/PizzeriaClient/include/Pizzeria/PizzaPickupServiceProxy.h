@@ -30,35 +30,35 @@ class PizzaPickupServiceProxy: public Pizzeria::IPizzaPickupService, public Poco
 public:
 	using Ptr = Poco::AutoPtr<PizzaPickupServiceProxy>;
 
-	PizzaPickupServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit PizzaPickupServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a PizzaPickupServiceProxy.
 
-	virtual ~PizzaPickupServiceProxy();
+	~PizzaPickupServiceProxy() override;
 		/// Destroys the PizzaPickupServiceProxy.
 
-	const Pizzeria::Pizza& getAnyPizza() const;
+	const Pizzeria::Pizza& getAnyPizza() const override;
 
-	const Pizzeria::ExtTopping& getMostPopularTopping() const;
+	const Pizzeria::ExtTopping& getMostPopularTopping() const override;
 
-	const std::set < std::string >& getPizzaNames() const;
+	const std::set < std::string >& getPizzaNames() const override;
 
-	const std::vector < Pizzeria::Pizza >& getPizzas() const;
+	const std::vector < Pizzeria::Pizza >& getPizzas() const override;
 		/// Returns the different types of pizza which we offer.
 
-	const std::vector < Pizzeria::ExtTopping >& getToppings() const;
+	const std::vector < Pizzeria::ExtTopping >& getToppings() const override;
 
-	Poco::Timespan getWaitTime() const;
+	Poco::Timespan getWaitTime() const override;
 		/// Returns the approximate wait time.
 
-	virtual Poco::DateTime order(const Pizzeria::Pizza& pizza, const Pizzeria::DeliveryAddress& deliverTo);
+	Poco::DateTime order(const Pizzeria::Pizza& pizza, const Pizzeria::DeliveryAddress& deliverTo) override;
 		/// Order a pizza, send it to the given deliveryAddress.
 		/// Returns the expected time when the Pizza will arrive.
 
-	Poco::DateTime orderForSelfPickup(const Pizzeria::Pizza& pizza, const std::string& phoneNumber);
+	Poco::DateTime orderForSelfPickup(const Pizzeria::Pizza& pizza, const std::string& phoneNumber) override;
 		/// Order a pizza, send it to the given deliveryAddress.
 		/// Returns the expected time when the Pizza will arrive.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

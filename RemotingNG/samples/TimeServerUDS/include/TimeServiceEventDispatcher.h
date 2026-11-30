@@ -28,7 +28,7 @@ public:
 	TimeServiceEventDispatcher(ITimeService* pInterface, const Poco::RemotingNG::Identifiable::ObjectId& objectId, const std::string& protocol);
 		/// Creates a TimeServiceEventDispatcher.
 
-	virtual ~TimeServiceEventDispatcher();
+	~TimeServiceEventDispatcher() override;
 		/// Destroys the TimeServiceEventDispatcher.
 
 	void event__wakeUp(const void* pSender, const Services::WakeUpEvent& data);

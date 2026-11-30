@@ -31,7 +31,7 @@ public:
 	IDeviceIOBinding();
 		/// Creates a IDeviceIOBinding.
 
-	virtual ~IDeviceIOBinding();
+	~IDeviceIOBinding() override = default;
 		/// Destroys the IDeviceIOBinding.
 
 	virtual void getAudioOutputConfiguration(const std::string& audioOutputToken, ONVIF::AudioOutputConfiguration& audioOutputConfiguration) = 0;

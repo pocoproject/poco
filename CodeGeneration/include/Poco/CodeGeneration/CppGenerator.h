@@ -152,6 +152,7 @@ private:
 	bool                      _inInlineFct = false;
 	bool                      _isTemplate = false;
 	bool                      _inPureVirtualFct = false;
+	bool                      _inDefaultedFct = false;
 	Poco::CppParser::Symbol::Access _lastAcc = Poco::CppParser::Symbol::ACC_PUBLIC;
 	const Poco::CppParser::Struct*  _pStruct = nullptr;
 	const Poco::CppParser::Function* _pFunc = nullptr;

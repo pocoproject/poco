@@ -29,7 +29,7 @@ public:
 	PizzaDeliveryServiceClientHelper();
 		/// Creates a PizzaDeliveryServiceClientHelper.
 
-	~PizzaDeliveryServiceClientHelper();
+	~PizzaDeliveryServiceClientHelper() = default;
 		/// Destroys the PizzaDeliveryServiceClientHelper.
 
 	static IPizzaDeliveryService::Ptr find(const std::string& uri);

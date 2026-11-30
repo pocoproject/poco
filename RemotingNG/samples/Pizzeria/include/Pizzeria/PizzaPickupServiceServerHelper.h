@@ -35,7 +35,7 @@ public:
 	PizzaPickupServiceServerHelper();
 		/// Creates a PizzaPickupServiceServerHelper.
 
-	~PizzaPickupServiceServerHelper();
+	~PizzaPickupServiceServerHelper() = default;
 		/// Destroys the PizzaPickupServiceServerHelper.
 
 	static Poco::AutoPtr<Pizzeria::PizzaPickupServiceRemoteObject> createRemoteObject(Poco::SharedPtr<Pizzeria::PizzaPickupService> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);

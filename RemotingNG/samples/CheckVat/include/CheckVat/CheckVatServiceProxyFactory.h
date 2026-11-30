@@ -26,10 +26,10 @@ public:
 	CheckVatServiceProxyFactory();
 		/// Creates a CheckVatServiceProxyFactory.
 
-	~CheckVatServiceProxyFactory();
+	~CheckVatServiceProxyFactory() override = default;
 		/// Destroys the CheckVatServiceProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

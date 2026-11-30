@@ -34,11 +34,6 @@ PizzaCollectionEndpointServerHelper::PizzaCollectionEndpointServerHelper():
 }
 
 
-PizzaCollectionEndpointServerHelper::~PizzaCollectionEndpointServerHelper()
-{
-}
-
-
 void PizzaCollectionEndpointServerHelper::shutdown()
 {
 	PizzaCollectionEndpointServerHelper::instance().unregisterSkeleton();

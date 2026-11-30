@@ -29,7 +29,7 @@ public:
 	PizzaPickupServiceSkeleton();
 		/// Creates a PizzaPickupServiceSkeleton.
 
-	virtual ~PizzaPickupServiceSkeleton();
+	~PizzaPickupServiceSkeleton() override = default;
 		/// Destroys a PizzaPickupServiceSkeleton.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

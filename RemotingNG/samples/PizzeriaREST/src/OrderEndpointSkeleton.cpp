@@ -27,10 +27,10 @@
 namespace Pizzeria {
 
 
-class OrderEndpointDelete_MethodHandler: public Poco::RemotingNG::MethodHandler
+class OrderEndpointDelete_MethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -88,10 +88,10 @@ public:
 };
 
 
-class OrderEndpointGetMethodHandler: public Poco::RemotingNG::MethodHandler
+class OrderEndpointGetMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -150,10 +150,10 @@ public:
 };
 
 
-class OrderEndpointPatchMethodHandler: public Poco::RemotingNG::MethodHandler
+class OrderEndpointPatchMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -223,11 +223,6 @@ OrderEndpointSkeleton::OrderEndpointSkeleton():
 	addMethodHandler("delete_"s, new Pizzeria::OrderEndpointDelete_MethodHandler);
 	addMethodHandler("get"s, new Pizzeria::OrderEndpointGetMethodHandler);
 	addMethodHandler("patch"s, new Pizzeria::OrderEndpointPatchMethodHandler);
-}
-
-
-OrderEndpointSkeleton::~OrderEndpointSkeleton()
-{
 }
 
 

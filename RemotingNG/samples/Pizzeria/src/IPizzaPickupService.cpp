@@ -24,11 +24,6 @@ IPizzaPickupService::IPizzaPickupService():
 }
 
 
-IPizzaPickupService::~IPizzaPickupService()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IPizzaPickupService::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("Pizzeria.PizzaPickupService");

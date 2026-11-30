@@ -27,16 +27,16 @@ class PizzaCollectionEndpointProxy: public Pizzeria::IPizzaCollectionEndpoint, p
 public:
 	using Ptr = Poco::AutoPtr<PizzaCollectionEndpointProxy>;
 
-	PizzaCollectionEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit PizzaCollectionEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a PizzaCollectionEndpointProxy.
 
-	virtual ~PizzaCollectionEndpointProxy();
+	~PizzaCollectionEndpointProxy() override;
 		/// Destroys the PizzaCollectionEndpointProxy.
 
-	std::vector < Pizzeria::Pizza > get() const;
+	std::vector < Pizzeria::Pizza > get() const override;
 		/// Returns a vector containing the available pizzas.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

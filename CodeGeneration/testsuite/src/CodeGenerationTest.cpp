@@ -112,6 +112,119 @@ void CodeGenerationTest::testPointerMemberInitializer()
 }
 
 
+void CodeGenerationTest::testOverrideMember()
+{
+	NameSpace* pNameSpace = new NameSpace("OverrideLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("OverrideLib");
+	pStruct->setPackage("OverridePackage");
+	pStruct->setFile("include/OverrideLib/Bar.h");
+
+	Function* pRun = new Function("void run", pStruct);
+	pRun->setAccess(Symbol::ACC_PUBLIC);
+	pRun->makeOverride();
+
+	Function* pValue = new Function("int value", pStruct);
+	pValue->setAccess(Symbol::ACC_PUBLIC);
+	pValue->makeConst();
+	pValue->makeOverride();
+
+	Function* pReset = new Function("void reset", pStruct);
+	pReset->setAccess(Symbol::ACC_PUBLIC);
+	pReset->makePureVirtual();
+	pReset->makeOverride();
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("OverrideLib", "OverrideLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	const std::string header = hOut.str();
+	assertTrue (header.find("\tvoid run() override;") != std::string::npos);
+	assertTrue (header.find("\tint value() const override;") != std::string::npos);
+	assertTrue (header.find("\tvoid reset() override = 0;") != std::string::npos);
+	assertTrue (header.find("virtual") == std::string::npos);
+
+	const std::string source = cppOut.str();
+	assertTrue (source.find("void Bar::run()\n") != std::string::npos);
+	assertTrue (source.find("int Bar::value() const\n") != std::string::npos);
+	assertTrue (source.find("override") == std::string::npos);
+}
+
+
+void CodeGenerationTest::testDefaultedDestructor()
+{
+	NameSpace* pNameSpace = new NameSpace("DefaultLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("DefaultLib");
+	pStruct->setPackage("DefaultPackage");
+	pStruct->setFile("include/DefaultLib/Bar.h");
+
+	Function* pDestr = new Function("~Bar", pStruct);
+	pDestr->setAccess(Symbol::ACC_PUBLIC);
+	pDestr->makeDefault();
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("DefaultLib", "DefaultLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	assertTrue (hOut.str().find("\t~Bar() = default;") != std::string::npos);
+	assertTrue (cppOut.str().find("Bar::~Bar") == std::string::npos);
+}
+
+
+void CodeGenerationTest::testFinalClass()
+{
+	NameSpace* pNameSpace = new NameSpace("FinalLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("FinalLib");
+	pStruct->setPackage("FinalPackage");
+	pStruct->setFile("include/FinalLib/Bar.h");
+	pStruct->makeFinal();
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("FinalLib", "FinalLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	assertTrue (hOut.str().find("class FinalLib_API Bar final\n") != std::string::npos);
+}
+
+
+void CodeGenerationTest::testExplicitConstructor()
+{
+	NameSpace* pNameSpace = new NameSpace("ExplicitLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("ExplicitLib");
+	pStruct->setPackage("ExplicitPackage");
+	pStruct->setFile("include/ExplicitLib/Bar.h");
+
+	Function* pConstr = new Function("explicit Bar", pStruct);
+	pConstr->setAccess(Symbol::ACC_PUBLIC);
+	pConstr->addParameter(new Parameter("int x", pConstr));
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("ExplicitLib", "ExplicitLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	assertTrue (hOut.str().find("\texplicit Bar(int x);") != std::string::npos);
+
+	const std::string source = cppOut.str();
+	assertTrue (source.find("Bar::Bar(int x)") != std::string::npos);
+	assertTrue (source.find("explicit") == std::string::npos);
+}
+
+
 void CodeGenerationTest::testStdHeader()
 {
 	std::ostringstream ostr;
@@ -151,6 +264,10 @@ CppUnit::Test* CodeGenerationTest::suite()
 
 	CppUnit_addTest(pSuite, CodeGenerationTest, testGenerateClass);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testPointerMemberInitializer);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testOverrideMember);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testDefaultedDestructor);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testFinalClass);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testExplicitConstructor);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testStdHeader);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testCreateInclude);
 

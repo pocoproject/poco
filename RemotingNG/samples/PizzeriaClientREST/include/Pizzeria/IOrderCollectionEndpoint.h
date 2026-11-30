@@ -32,7 +32,7 @@ public:
 	IOrderCollectionEndpoint();
 		/// Creates a IOrderCollectionEndpoint.
 
-	virtual ~IOrderCollectionEndpoint();
+	~IOrderCollectionEndpoint() override = default;
 		/// Destroys the IOrderCollectionEndpoint.
 
 	virtual std::vector < Pizzeria::Order > get(int maxOrders = int(10)) const = 0;

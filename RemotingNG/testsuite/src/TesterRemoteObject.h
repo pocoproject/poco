@@ -27,120 +27,120 @@ public:
 	TesterRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Tester> pServiceObject);
 		/// Creates a TesterRemoteObject.
 
-	virtual ~TesterRemoteObject();
+	~TesterRemoteObject() override;
 		/// Destroys the TesterRemoteObject.
 
-	void fireTestEvent(const std::string& arg);
+	void fireTestEvent(const std::string& arg) override;
 
-	void fireTestFilteredEvent(int arg);
+	void fireTestFilteredEvent(int arg) override;
 
-	void fireTestOneWayEvent(const std::string& arg);
+	void fireTestOneWayEvent(const std::string& arg) override;
 
-	void fireTestVoidEvent();
+	void fireTestVoidEvent() override;
 
-	virtual std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true));
+	std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true)) override;
 
-	virtual void remoting__enableRemoteEvents(const std::string& protocol);
+	void remoting__enableRemoteEvents(const std::string& protocol) override;
 
-	virtual bool remoting__hasEvents() const;
+	bool remoting__hasEvents() const override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
-	void testArgNamespace(const Struct3& s31, Struct3& s32);
+	void testArgNamespace(const Struct3& s31, Struct3& s32) override;
 
-	Poco::Array<int, 4> testArray(const Poco::Array<int, 4>& arr);
+	Poco::Array<int, 4> testArray(const Poco::Array<int, 4>& arr) override;
 
-	Class1 testClass11(const Class1& c1);
+	Class1 testClass11(const Class1& c1) override;
 
-	void testClass12(Class1& c1);
+	void testClass12(Class1& c1) override;
 
-	void testClass13(const Class1& c1, Class1& c2);
+	void testClass13(const Class1& c1, Class1& c2) override;
 
-	Enum1 testEnum11(Enum1 e1);
+	Enum1 testEnum11(Enum1 e1) override;
 
-	void testEnum12(Enum1& e1);
+	void testEnum12(Enum1& e1) override;
 
-	void testEnum13(Enum1 e1, Enum1& e2);
+	void testEnum13(Enum1 e1, Enum1& e2) override;
 
-	Struct1::Enum2 testEnum21(Struct1::Enum2 e1);
+	Struct1::Enum2 testEnum21(Struct1::Enum2 e1) override;
 
-	void testEnum22(Struct1::Enum2& e1);
+	void testEnum22(Struct1::Enum2& e1) override;
 
-	void testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2);
+	void testEnum23(Struct1::Enum2 e1, Struct1::Enum2& e2) override;
 
-	int testInt1(int i);
+	int testInt1(int i) override;
 
-	void testInt2(int& i);
+	void testInt2(int& i) override;
 
-	void testInt3(int i1, int& i2);
+	void testInt3(int i1, int& i2) override;
 
-	Poco::Int64 testNestedType(Poco::Int64 arg);
+	Poco::Int64 testNestedType(Poco::Int64 arg) override;
 
-	void testOneWay(const std::string& arg);
+	void testOneWay(const std::string& arg) override;
 
-	std::string testOneWayResult();
+	std::string testOneWayResult() override;
 
-	void testPermission1();
+	void testPermission1() override;
 
-	void testPermission2();
+	void testPermission2() override;
 
-	Poco::Optional<std::string> testPocoOptional(const Poco::Optional<std::string>& value);
+	Poco::Optional<std::string> testPocoOptional(const Poco::Optional<std::string>& value) override;
 
-	Poco::SharedPtr<Struct1> testPtr(Poco::SharedPtr<Struct1> p1);
+	Poco::SharedPtr<Struct1> testPtr(Poco::SharedPtr<Struct1> p1) override;
 
-	std::array<int, 4> testStdArray(const std::array<int, 4>& arr);
+	std::array<int, 4> testStdArray(const std::array<int, 4>& arr) override;
 
-	std::optional<std::string> testStdOptional(const std::optional<std::string>& value);
+	std::optional<std::string> testStdOptional(const std::optional<std::string>& value) override;
 
-	std::shared_ptr<Struct1> testStdSharedPtr(const std::shared_ptr<Struct1>& pStruct1);
+	std::shared_ptr<Struct1> testStdSharedPtr(const std::shared_ptr<Struct1>& pStruct1) override;
 
-	Struct1 testStruct11(const Struct1& s1);
+	Struct1 testStruct11(const Struct1& s1) override;
 
-	void testStruct12(Struct1& s1);
+	void testStruct12(Struct1& s1) override;
 
-	void testStruct13(const Struct1& s1, Struct1& s2);
+	void testStruct13(const Struct1& s1, Struct1& s2) override;
 
-	std::vector<Struct1> testStruct1Vec1(const std::vector<Struct1>& vec);
+	std::vector<Struct1> testStruct1Vec1(const std::vector<Struct1>& vec) override;
 
-	void testStruct1Vec2(std::vector<Struct1>& vec);
+	void testStruct1Vec2(std::vector<Struct1>& vec) override;
 
-	void testStruct1Vec3(const std::vector<Struct1>& vec1, std::vector<Struct1>& vec2);
+	void testStruct1Vec3(const std::vector<Struct1>& vec1, std::vector<Struct1>& vec2) override;
 
-	Struct2 testStruct21(const Struct2& s1);
+	Struct2 testStruct21(const Struct2& s1) override;
 
-	void testStruct22(Struct2& s1);
+	void testStruct22(Struct2& s1) override;
 
-	void testStruct23(const Struct2& s1, Struct2& s2);
+	void testStruct23(const Struct2& s1, Struct2& s2) override;
 
-	Struct3 testStruct31(const Struct3& s1);
+	Struct3 testStruct31(const Struct3& s1) override;
 
-	void testStruct32(Struct3& s1);
+	void testStruct32(Struct3& s1) override;
 
-	void testStruct33(const Struct3& s1, Struct3& s2);
+	void testStruct33(const Struct3& s1, Struct3& s2) override;
 
-	Struct4 testStruct41(const Struct4& s1);
+	Struct4 testStruct41(const Struct4& s1) override;
 
-	void testStruct42(Struct4& s1);
+	void testStruct42(Struct4& s1) override;
 
-	void testStruct43(const Struct4& s1, Struct4& s2);
+	void testStruct43(const Struct4& s1, Struct4& s2) override;
 
-	Struct5 testStruct51(const Struct5& s1);
+	Struct5 testStruct51(const Struct5& s1) override;
 
-	void testStruct52(Struct5& s1);
+	void testStruct52(Struct5& s1) override;
 
-	void testStruct53(const Struct5& s1, Struct5& s2);
+	void testStruct53(const Struct5& s1, Struct5& s2) override;
 
-	Struct6 testStruct6(const Struct6& s1);
+	Struct6 testStruct6(const Struct6& s1) override;
 
-	Struct7 testStruct7(const Struct7& s1);
+	Struct7 testStruct7(const Struct7& s1) override;
 
-	Struct8 testStruct8(const Struct8& value);
+	Struct8 testStruct8(const Struct8& value) override;
 
-	void testSynchronized();
+	void testSynchronized() override;
 
-	void testSynchronizedProxy();
+	void testSynchronizedProxy() override;
 
-	void testSynchronizedRemote();
+	void testSynchronizedRemote() override;
 
 protected:
 	void event__testEnumEvent(Enum1& data);

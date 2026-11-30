@@ -34,11 +34,6 @@ PizzaPickupServiceServerHelper::PizzaPickupServiceServerHelper():
 }
 
 
-PizzaPickupServiceServerHelper::~PizzaPickupServiceServerHelper()
-{
-}
-
-
 void PizzaPickupServiceServerHelper::shutdown()
 {
 	PizzaPickupServiceServerHelper::instance().unregisterSkeleton();

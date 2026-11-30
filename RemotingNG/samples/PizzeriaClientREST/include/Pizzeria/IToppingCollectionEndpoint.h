@@ -32,7 +32,7 @@ public:
 	IToppingCollectionEndpoint();
 		/// Creates a IToppingCollectionEndpoint.
 
-	virtual ~IToppingCollectionEndpoint();
+	~IToppingCollectionEndpoint() override = default;
 		/// Destroys the IToppingCollectionEndpoint.
 
 	virtual std::vector < Pizzeria::ExtTopping > get() const = 0;

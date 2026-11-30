@@ -81,7 +81,9 @@ void InterfaceGenerator::structStart(const Poco::CppParser::Struct* pStruct, con
 	Poco::CppParser::Function* pConstr = new Poco::CppParser::Function(_pStruct->name(), _pStruct);
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
-	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("virtual ~")+_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
+	pDestr->makeDefault();
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
 	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function(std::string("static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId()"), _pStruct);
@@ -95,10 +97,12 @@ void InterfaceGenerator::structStart(const Poco::CppParser::Struct* pStruct, con
 		// const std::type_info& type() const;
 		Poco::CppParser::Function* pType = new Poco::CppParser::Function(std::string("const std::type_info& type"), _pStruct);
 		pType->makeConst();
+		pType->makeOverride();
 		pType->addDocumentation(" Returns the type information for the object's class.");
 		// bool isA(const std::type_info& otherType) const;
 		Poco::CppParser::Function* pIsA = new Poco::CppParser::Function(std::string("bool isA"), _pStruct);
 		pIsA->makeConst();
+		pIsA->makeOverride();
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter("const std::type_info& otherType", nullptr);
 		pIsA->addParameter(pParam);
 		pIsA->addDocumentation(" Returns true if the class is a subclass of the class given by otherType.");
@@ -113,6 +117,8 @@ void InterfaceGenerator::structStart(const Poco::CppParser::Struct* pStruct, con
 		pParam = new Poco::CppParser::Parameter("bool enable = true", nullptr);
 		pEvents->addParameter(pParam);
 		pEvents->makePureVirtual();
+		if (GenUtility::parentsHaveEvents(pStruct))
+			pEvents->makeOverride();
 		pEvents->addDocumentation(" Enable or disable delivery of remote events.");
 		pEvents->addDocumentation("");
 		pEvents->addDocumentation(" The given Listener instance must implement the Poco::RemotingNG::EventListener");

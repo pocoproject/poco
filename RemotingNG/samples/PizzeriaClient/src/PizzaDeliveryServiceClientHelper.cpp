@@ -33,11 +33,6 @@ PizzaDeliveryServiceClientHelper::PizzaDeliveryServiceClientHelper():
 }
 
 
-PizzaDeliveryServiceClientHelper::~PizzaDeliveryServiceClientHelper()
-{
-}
-
-
 IPizzaDeliveryService::Ptr PizzaDeliveryServiceClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);

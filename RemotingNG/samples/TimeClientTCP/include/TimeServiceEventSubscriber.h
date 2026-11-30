@@ -28,7 +28,7 @@ public:
 	TimeServiceEventSubscriber(const std::string& uri, TimeServiceProxy* pProxy);
 		/// Creates a TimeServiceEventSubscriber.
 
-	virtual ~TimeServiceEventSubscriber();
+	~TimeServiceEventSubscriber() override = default;
 		/// Destroys the TimeServiceEventSubscriber.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

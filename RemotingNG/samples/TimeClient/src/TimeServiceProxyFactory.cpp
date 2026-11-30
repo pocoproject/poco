@@ -24,11 +24,6 @@ TimeServiceProxyFactory::TimeServiceProxyFactory():
 }
 
 
-TimeServiceProxyFactory::~TimeServiceProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* TimeServiceProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new Services::TimeServiceProxy(oid);

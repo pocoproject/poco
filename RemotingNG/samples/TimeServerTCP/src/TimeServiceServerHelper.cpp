@@ -35,11 +35,6 @@ TimeServiceServerHelper::TimeServiceServerHelper():
 }
 
 
-TimeServiceServerHelper::~TimeServiceServerHelper()
-{
-}
-
-
 void TimeServiceServerHelper::shutdown()
 {
 	TimeServiceServerHelper::instance().unregisterSkeleton();

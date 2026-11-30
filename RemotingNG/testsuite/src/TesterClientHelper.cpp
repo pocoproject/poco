@@ -28,11 +28,6 @@ TesterClientHelper::TesterClientHelper():
 }
 
 
-TesterClientHelper::~TesterClientHelper()
-{
-}
-
-
 ITester::Ptr TesterClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);

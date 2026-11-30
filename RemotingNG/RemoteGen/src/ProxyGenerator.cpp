@@ -91,14 +91,15 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 {
 	AbstractGenerator::structStart(pStruct, properties);
 	// add constructor/destructor
-	Poco::CppParser::Function* pConstr = new Poco::CppParser::Function(_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pConstr = new Poco::CppParser::Function("explicit " + _pStruct->name(), _pStruct);
 	//const Identifiable::ObjectId& oid
 	Poco::CppParser::Parameter* pParam1 = new Poco::CppParser::Parameter("const Poco::RemotingNG::Identifiable::ObjectId& oid", pConstr);
 	pConstr->addParameter(pParam1);
 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
-	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("virtual ~")+_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
 
@@ -108,9 +109,10 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 	_cppGen.addSrcIncludeFile("Poco/RemotingNG/Deserializer.h");
 	_cppGen.addSrcIncludeFile("Poco/RemotingNG/TypeSerializer.h");
 	_cppGen.addSrcIncludeFile("Poco/RemotingNG/TypeDeserializer.h");
-	// add a method virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const
-	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
+	// add a method const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override
+	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->makeOverride();
 	pTypeId->makeInline();
 
 	// add a member: static const std::string DEFAULT_NS;
@@ -127,7 +129,8 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 
 	if (_hasEvents)
 	{
-		Poco::CppParser::Function* pEvents = new Poco::CppParser::Function("virtual std::string remoting__enableEvents", _pStruct);
+		Poco::CppParser::Function* pEvents = new Poco::CppParser::Function("std::string remoting__enableEvents", _pStruct);
+		pEvents->makeOverride();
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter("Poco::RemotingNG::Listener::Ptr pListener", nullptr);
 		pEvents->addParameter(pParam);
 		pParam = new Poco::CppParser::Parameter("bool enable = true", nullptr);
@@ -186,6 +189,7 @@ void ProxyGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, cons
 		_functions.insert(pFuncOld->name());
 
 		Poco::CppParser::Function* pFunc = methodClone(pFuncOld, methodProperties);
+		pFunc->makeOverride();
 		methodStartImpl(pFunc, methodProperties);
 	}
 }

@@ -28,10 +28,10 @@ public:
 	ToppingCollectionEndpointProxyFactory();
 		/// Creates a ToppingCollectionEndpointProxyFactory.
 
-	~ToppingCollectionEndpointProxyFactory();
+	~ToppingCollectionEndpointProxyFactory() override = default;
 		/// Destroys the ToppingCollectionEndpointProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

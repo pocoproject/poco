@@ -27,16 +27,16 @@ class TimeServiceProxy: public Services::ITimeService, public Poco::RemotingNG::
 public:
 	using Ptr = Poco::AutoPtr<TimeServiceProxy>;
 
-	TimeServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit TimeServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TimeServiceProxy.
 
-	virtual ~TimeServiceProxy();
+	~TimeServiceProxy() override;
 		/// Destroys the TimeServiceProxy.
 
-	Poco::DateTime currentTime() const;
+	Poco::DateTime currentTime() const override;
 		/// Returns the current date and time.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

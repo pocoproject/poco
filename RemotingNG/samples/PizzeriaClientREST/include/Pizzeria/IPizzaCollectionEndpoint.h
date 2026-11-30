@@ -32,7 +32,7 @@ public:
 	IPizzaCollectionEndpoint();
 		/// Creates a IPizzaCollectionEndpoint.
 
-	virtual ~IPizzaCollectionEndpoint();
+	~IPizzaCollectionEndpoint() override = default;
 		/// Destroys the IPizzaCollectionEndpoint.
 
 	virtual std::vector < Pizzeria::Pizza > get() const = 0;

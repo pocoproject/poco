@@ -30,7 +30,7 @@ public:
 	ITwilioSMSEndpoint();
 		/// Creates a ITwilioSMSEndpoint.
 
-	virtual ~ITwilioSMSEndpoint();
+	~ITwilioSMSEndpoint() override = default;
 		/// Destroys the ITwilioSMSEndpoint.
 
 	virtual Twilio::TwilioSMSResponse post(const std::string& accountSID, const std::string& from, const std::string& to, const std::string& body) = 0;

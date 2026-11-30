@@ -29,7 +29,7 @@ public:
 	OrderEndpointClientHelper();
 		/// Creates a OrderEndpointClientHelper.
 
-	~OrderEndpointClientHelper();
+	~OrderEndpointClientHelper() = default;
 		/// Destroys the OrderEndpointClientHelper.
 
 	static IOrderEndpoint::Ptr find(const std::string& uri);

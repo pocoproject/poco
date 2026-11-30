@@ -22,11 +22,6 @@ CheckVatServiceProxyFactory::CheckVatServiceProxyFactory():
 }
 
 
-CheckVatServiceProxyFactory::~CheckVatServiceProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* CheckVatServiceProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new CheckVat::CheckVatServiceProxy(oid);

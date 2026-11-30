@@ -23,7 +23,7 @@ public:
 	TesterSkeleton();
 		/// Creates a TesterSkeleton.
 
-	virtual ~TesterSkeleton();
+	~TesterSkeleton() override = default;
 		/// Destroys a TesterSkeleton.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

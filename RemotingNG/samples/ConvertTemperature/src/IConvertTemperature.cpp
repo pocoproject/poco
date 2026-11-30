@@ -22,11 +22,6 @@ IConvertTemperature::IConvertTemperature():
 }
 
 
-IConvertTemperature::~IConvertTemperature()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IConvertTemperature::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("WebServiceX.ConvertTemperature");

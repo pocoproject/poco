@@ -32,7 +32,7 @@ public:
 	IOrderEndpoint();
 		/// Creates a IOrderEndpoint.
 
-	virtual ~IOrderEndpoint();
+	~IOrderEndpoint() override = default;
 		/// Destroys the IOrderEndpoint.
 
 	virtual void delete_(int orderNumber) = 0;

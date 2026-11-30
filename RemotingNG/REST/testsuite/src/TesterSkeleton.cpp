@@ -22,10 +22,10 @@
 #include "Poco/SharedPtr.h"
 
 
-class TesterDelete_MethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterDelete_MethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -83,10 +83,10 @@ public:
 };
 
 
-class TesterGetMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterGetMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -149,10 +149,10 @@ public:
 };
 
 
-class TesterPostMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterPostMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -213,10 +213,10 @@ public:
 };
 
 
-class TesterPutMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterPutMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -287,11 +287,6 @@ TesterSkeleton::TesterSkeleton():
 	addMethodHandler("get"s, new TesterGetMethodHandler);
 	addMethodHandler("post"s, new TesterPostMethodHandler);
 	addMethodHandler("put"s, new TesterPutMethodHandler);
-}
-
-
-TesterSkeleton::~TesterSkeleton()
-{
 }
 
 

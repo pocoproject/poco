@@ -32,13 +32,13 @@ public:
 	TimeServiceRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Services::TimeService> pServiceObject);
 		/// Creates a TimeServiceRemoteObject.
 
-	virtual ~TimeServiceRemoteObject();
+	~TimeServiceRemoteObject() override;
 		/// Destroys the TimeServiceRemoteObject.
 
-	Poco::DateTime currentTime() const;
+	Poco::DateTime currentTime() const override;
 		/// Returns the current date and time.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Services::TimeService> _pServiceObject;

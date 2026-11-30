@@ -35,6 +35,7 @@ public:
 	void testParseAlignas();
 	void testParseNoexceptExpr();
 	void testParseDeleteDefault();
+	void testParseExplicitConstructor();
 	void testParseAnonymousNamespace();
 	void testParseFriendInline();
 	void testParseNestedNamespace();

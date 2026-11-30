@@ -71,6 +71,7 @@ void ServerHelperGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
 	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeDefault();
 	pDestr->setAccess(Poco::CppParser::Symbol::ACC_PUBLIC);
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 

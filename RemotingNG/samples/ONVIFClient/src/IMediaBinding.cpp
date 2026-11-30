@@ -23,11 +23,6 @@ IMediaBinding::IMediaBinding():
 }
 
 
-IMediaBinding::~IMediaBinding()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IMediaBinding::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("ONVIF.Media.MediaBinding");

@@ -27,7 +27,7 @@ public:
 	IAuthTester();
 		/// Creates a IAuthTester.
 
-	virtual ~IAuthTester();
+	~IAuthTester() override = default;
 		/// Destroys the IAuthTester.
 
 	virtual Object get(int id, const std::string& options = std::string("none")) = 0;

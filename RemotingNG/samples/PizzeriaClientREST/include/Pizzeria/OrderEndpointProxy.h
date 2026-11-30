@@ -27,22 +27,22 @@ class OrderEndpointProxy: public Pizzeria::IOrderEndpoint, public Poco::Remoting
 public:
 	using Ptr = Poco::AutoPtr<OrderEndpointProxy>;
 
-	OrderEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit OrderEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a OrderEndpointProxy.
 
-	virtual ~OrderEndpointProxy();
+	~OrderEndpointProxy() override;
 		/// Destroys the OrderEndpointProxy.
 
-	void delete_(int orderNumber);
+	void delete_(int orderNumber) override;
 		/// Deletes the Order with the given ID.
 
-	Pizzeria::Order get(int orderNumber) const;
+	Pizzeria::Order get(int orderNumber) const override;
 		/// Returns the Order with the given orderId.
 
-	Pizzeria::Order patch(int orderNumber, const Pizzeria::Order& order);
+	Pizzeria::Order patch(int orderNumber, const Pizzeria::Order& order) override;
 		/// Changes the given order.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

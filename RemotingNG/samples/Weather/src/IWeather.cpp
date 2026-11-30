@@ -22,11 +22,6 @@ IWeather::IWeather():
 }
 
 
-IWeather::~IWeather()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IWeather::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("WeatherWS.Weather");

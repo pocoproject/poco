@@ -34,11 +34,6 @@ ToppingCollectionEndpointServerHelper::ToppingCollectionEndpointServerHelper():
 }
 
 
-ToppingCollectionEndpointServerHelper::~ToppingCollectionEndpointServerHelper()
-{
-}
-
-
 void ToppingCollectionEndpointServerHelper::shutdown()
 {
 	ToppingCollectionEndpointServerHelper::instance().unregisterSkeleton();

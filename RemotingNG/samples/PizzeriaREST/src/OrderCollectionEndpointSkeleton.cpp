@@ -27,10 +27,10 @@
 namespace Pizzeria {
 
 
-class OrderCollectionEndpointGetMethodHandler: public Poco::RemotingNG::MethodHandler
+class OrderCollectionEndpointGetMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -89,10 +89,10 @@ public:
 };
 
 
-class OrderCollectionEndpointPostMethodHandler: public Poco::RemotingNG::MethodHandler
+class OrderCollectionEndpointPostMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -157,11 +157,6 @@ OrderCollectionEndpointSkeleton::OrderCollectionEndpointSkeleton():
 	
 	addMethodHandler("get"s, new Pizzeria::OrderCollectionEndpointGetMethodHandler);
 	addMethodHandler("post"s, new Pizzeria::OrderCollectionEndpointPostMethodHandler);
-}
-
-
-OrderCollectionEndpointSkeleton::~OrderCollectionEndpointSkeleton()
-{
 }
 
 

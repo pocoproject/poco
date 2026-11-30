@@ -33,11 +33,6 @@ ToppingCollectionEndpointClientHelper::ToppingCollectionEndpointClientHelper():
 }
 
 
-ToppingCollectionEndpointClientHelper::~ToppingCollectionEndpointClientHelper()
-{
-}
-
-
 IToppingCollectionEndpoint::Ptr ToppingCollectionEndpointClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);

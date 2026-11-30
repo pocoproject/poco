@@ -22,10 +22,10 @@
 #include "Poco/SharedPtr.h"
 
 
-class AuthTesterGetMethodHandler: public Poco::RemotingNG::MethodHandler
+class AuthTesterGetMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -90,10 +90,10 @@ public:
 };
 
 
-class AuthTesterPostMethodHandler: public Poco::RemotingNG::MethodHandler
+class AuthTesterPostMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -167,11 +167,6 @@ AuthTesterSkeleton::AuthTesterSkeleton():
 	
 	addMethodHandler("get"s, new AuthTesterGetMethodHandler);
 	addMethodHandler("post"s, new AuthTesterPostMethodHandler);
-}
-
-
-AuthTesterSkeleton::~AuthTesterSkeleton()
-{
 }
 
 

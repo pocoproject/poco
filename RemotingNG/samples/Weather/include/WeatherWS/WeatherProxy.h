@@ -25,19 +25,19 @@ class WeatherProxy: public WeatherWS::IWeather, public Poco::RemotingNG::Proxy
 public:
 	using Ptr = Poco::AutoPtr<WeatherProxy>;
 
-	WeatherProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit WeatherProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a WeatherProxy.
 
-	virtual ~WeatherProxy();
+	~WeatherProxy() override;
 		/// Destroys the WeatherProxy.
 
-	virtual void getCityForecastByZIP(const Poco::Optional<std::string>& zIP, Poco::Optional<WeatherWS::ForecastReturn>& getCityForecastByZIPResult);
+	void getCityForecastByZIP(const Poco::Optional<std::string>& zIP, Poco::Optional<WeatherWS::ForecastReturn>& getCityForecastByZIPResult) override;
 
-	virtual void getCityWeatherByZIP(const Poco::Optional<std::string>& zIP, WeatherWS::WeatherReturn& getCityWeatherByZIPResult);
+	void getCityWeatherByZIP(const Poco::Optional<std::string>& zIP, WeatherWS::WeatherReturn& getCityWeatherByZIPResult) override;
 
-	virtual void getWeatherInformation(Poco::Optional<WeatherWS::ArrayOfWeatherDescription>& getWeatherInformationResult);
+	void getWeatherInformation(Poco::Optional<WeatherWS::ArrayOfWeatherDescription>& getWeatherInformationResult) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

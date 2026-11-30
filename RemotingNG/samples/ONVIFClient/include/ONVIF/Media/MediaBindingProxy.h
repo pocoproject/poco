@@ -26,171 +26,171 @@ class MediaBindingProxy: public ONVIF::Media::IMediaBinding, public Poco::Remoti
 public:
 	using Ptr = Poco::AutoPtr<MediaBindingProxy>;
 
-	MediaBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit MediaBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a MediaBindingProxy.
 
-	virtual ~MediaBindingProxy();
+	~MediaBindingProxy() override;
 		/// Destroys the MediaBindingProxy.
 
-	virtual void addAudioDecoderConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addAudioDecoderConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addAudioEncoderConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addAudioEncoderConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addAudioOutputConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addAudioOutputConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addAudioSourceConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addAudioSourceConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addMetadataConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addMetadataConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addPTZConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addPTZConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addVideoAnalyticsConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addVideoAnalyticsConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addVideoEncoderConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addVideoEncoderConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void addVideoSourceConfiguration(const std::string& profileToken, const std::string& configurationToken);
+	void addVideoSourceConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
 
-	virtual void createOSD(const ONVIF::OSDConfiguration& oSD, std::string& oSDToken);
+	void createOSD(const ONVIF::OSDConfiguration& oSD, std::string& oSDToken) override;
 
-	virtual void createProfile(const std::string& name, const Poco::Optional<std::string>& token, ONVIF::Profile& profile);
+	void createProfile(const std::string& name, const Poco::Optional<std::string>& token, ONVIF::Profile& profile) override;
 
-	virtual void deleteOSD(const std::string& oSDToken);
+	void deleteOSD(const std::string& oSDToken) override;
 
-	virtual void deleteProfile(const std::string& profileToken);
+	void deleteProfile(const std::string& profileToken) override;
 
-	virtual void getAudioDecoderConfiguration(const std::string& configurationToken, ONVIF::AudioDecoderConfiguration& configuration);
+	void getAudioDecoderConfiguration(const std::string& configurationToken, ONVIF::AudioDecoderConfiguration& configuration) override;
 
-	virtual void getAudioDecoderConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioDecoderConfigurationOptions& options);
+	void getAudioDecoderConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioDecoderConfigurationOptions& options) override;
 
-	virtual void getAudioDecoderConfigurations(std::vector<ONVIF::AudioDecoderConfiguration>& configurations);
+	void getAudioDecoderConfigurations(std::vector<ONVIF::AudioDecoderConfiguration>& configurations) override;
 
-	virtual void getAudioEncoderConfiguration(const std::string& configurationToken, ONVIF::AudioEncoderConfiguration& configuration);
+	void getAudioEncoderConfiguration(const std::string& configurationToken, ONVIF::AudioEncoderConfiguration& configuration) override;
 
-	virtual void getAudioEncoderConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioEncoderConfigurationOptions& options);
+	void getAudioEncoderConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioEncoderConfigurationOptions& options) override;
 
-	virtual void getAudioEncoderConfigurations(std::vector<ONVIF::AudioEncoderConfiguration>& configurations);
+	void getAudioEncoderConfigurations(std::vector<ONVIF::AudioEncoderConfiguration>& configurations) override;
 
-	virtual void getAudioOutputConfiguration(const std::string& configurationToken, ONVIF::AudioOutputConfiguration& configuration);
+	void getAudioOutputConfiguration(const std::string& configurationToken, ONVIF::AudioOutputConfiguration& configuration) override;
 
-	virtual void getAudioOutputConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioOutputConfigurationOptions& options);
+	void getAudioOutputConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioOutputConfigurationOptions& options) override;
 
-	virtual void getAudioOutputConfigurations(std::vector<ONVIF::AudioOutputConfiguration>& configurations);
+	void getAudioOutputConfigurations(std::vector<ONVIF::AudioOutputConfiguration>& configurations) override;
 
-	virtual void getAudioOutputs(std::vector<ONVIF::AudioOutput>& audioOutputs);
+	void getAudioOutputs(std::vector<ONVIF::AudioOutput>& audioOutputs) override;
 
-	virtual void getAudioSourceConfiguration(const std::string& configurationToken, ONVIF::AudioSourceConfiguration& configuration);
+	void getAudioSourceConfiguration(const std::string& configurationToken, ONVIF::AudioSourceConfiguration& configuration) override;
 
-	virtual void getAudioSourceConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioSourceConfigurationOptions& options);
+	void getAudioSourceConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::AudioSourceConfigurationOptions& options) override;
 
-	virtual void getAudioSourceConfigurations(std::vector<ONVIF::AudioSourceConfiguration>& configurations);
+	void getAudioSourceConfigurations(std::vector<ONVIF::AudioSourceConfiguration>& configurations) override;
 
-	virtual void getAudioSources(std::vector<ONVIF::AudioSource>& audioSources);
+	void getAudioSources(std::vector<ONVIF::AudioSource>& audioSources) override;
 
-	virtual void getCompatibleAudioDecoderConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioDecoderConfiguration>& configurations);
+	void getCompatibleAudioDecoderConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioDecoderConfiguration>& configurations) override;
 
-	virtual void getCompatibleAudioEncoderConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioEncoderConfiguration>& configurations);
+	void getCompatibleAudioEncoderConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioEncoderConfiguration>& configurations) override;
 
-	virtual void getCompatibleAudioOutputConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioOutputConfiguration>& configurations);
+	void getCompatibleAudioOutputConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioOutputConfiguration>& configurations) override;
 
-	virtual void getCompatibleAudioSourceConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioSourceConfiguration>& configurations);
+	void getCompatibleAudioSourceConfigurations(const std::string& profileToken, std::vector<ONVIF::AudioSourceConfiguration>& configurations) override;
 
-	virtual void getCompatibleMetadataConfigurations(const std::string& profileToken, std::vector<ONVIF::MetadataConfiguration>& configurations);
+	void getCompatibleMetadataConfigurations(const std::string& profileToken, std::vector<ONVIF::MetadataConfiguration>& configurations) override;
 
-	virtual void getCompatibleVideoAnalyticsConfigurations(const std::string& profileToken, std::vector<ONVIF::VideoAnalyticsConfiguration>& configurations);
+	void getCompatibleVideoAnalyticsConfigurations(const std::string& profileToken, std::vector<ONVIF::VideoAnalyticsConfiguration>& configurations) override;
 
-	virtual void getCompatibleVideoEncoderConfigurations(const std::string& profileToken, std::vector<ONVIF::VideoEncoderConfiguration>& configurations);
+	void getCompatibleVideoEncoderConfigurations(const std::string& profileToken, std::vector<ONVIF::VideoEncoderConfiguration>& configurations) override;
 
-	virtual void getCompatibleVideoSourceConfigurations(const std::string& profileToken, std::vector<ONVIF::VideoSourceConfiguration>& configurations);
+	void getCompatibleVideoSourceConfigurations(const std::string& profileToken, std::vector<ONVIF::VideoSourceConfiguration>& configurations) override;
 
-	virtual void getGuaranteedNumberOfVideoEncoderInstances(const std::string& configurationToken, int& totalNumber, Poco::Optional<int>& jPEG, Poco::Optional<int>& h264, Poco::Optional<int>& mPEG4);
+	void getGuaranteedNumberOfVideoEncoderInstances(const std::string& configurationToken, int& totalNumber, Poco::Optional<int>& jPEG, Poco::Optional<int>& h264, Poco::Optional<int>& mPEG4) override;
 
-	virtual void getMetadataConfiguration(const std::string& configurationToken, ONVIF::MetadataConfiguration& configuration);
+	void getMetadataConfiguration(const std::string& configurationToken, ONVIF::MetadataConfiguration& configuration) override;
 
-	virtual void getMetadataConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::MetadataConfigurationOptions& options);
+	void getMetadataConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::MetadataConfigurationOptions& options) override;
 
-	virtual void getMetadataConfigurations(std::vector<ONVIF::MetadataConfiguration>& configurations);
+	void getMetadataConfigurations(std::vector<ONVIF::MetadataConfiguration>& configurations) override;
 
-	virtual void getOSD(const std::string& oSDToken, ONVIF::OSDConfiguration& oSD);
+	void getOSD(const std::string& oSDToken, ONVIF::OSDConfiguration& oSD) override;
 
-	virtual void getOSDOptions(const std::string& configurationToken, ONVIF::OSDConfigurationOptions& oSDOptions);
+	void getOSDOptions(const std::string& configurationToken, ONVIF::OSDConfigurationOptions& oSDOptions) override;
 
-	virtual void getOSDs(const Poco::Optional<std::string>& configurationToken, std::vector<ONVIF::OSDConfiguration>& oSDs);
+	void getOSDs(const Poco::Optional<std::string>& configurationToken, std::vector<ONVIF::OSDConfiguration>& oSDs) override;
 
-	virtual void getProfile(const std::string& profileToken, ONVIF::Profile& profile);
+	void getProfile(const std::string& profileToken, ONVIF::Profile& profile) override;
 
-	virtual void getProfiles(std::vector<ONVIF::Profile>& profiles);
+	void getProfiles(std::vector<ONVIF::Profile>& profiles) override;
 
-	virtual void getServiceCapabilities(ONVIF::Media::Capabilities& capabilities);
+	void getServiceCapabilities(ONVIF::Media::Capabilities& capabilities) override;
 
-	virtual void getSnapshotUri(const std::string& profileToken, ONVIF::MediaUri& mediaUri);
+	void getSnapshotUri(const std::string& profileToken, ONVIF::MediaUri& mediaUri) override;
 
-	virtual void getStreamUri(const ONVIF::StreamSetup& streamSetup, const std::string& profileToken, ONVIF::MediaUri& mediaUri);
+	void getStreamUri(const ONVIF::StreamSetup& streamSetup, const std::string& profileToken, ONVIF::MediaUri& mediaUri) override;
 
-	virtual void getVideoAnalyticsConfiguration(const std::string& configurationToken, ONVIF::VideoAnalyticsConfiguration& configuration);
+	void getVideoAnalyticsConfiguration(const std::string& configurationToken, ONVIF::VideoAnalyticsConfiguration& configuration) override;
 
-	virtual void getVideoAnalyticsConfigurations(std::vector<ONVIF::VideoAnalyticsConfiguration>& configurations);
+	void getVideoAnalyticsConfigurations(std::vector<ONVIF::VideoAnalyticsConfiguration>& configurations) override;
 
-	virtual void getVideoEncoderConfiguration(const std::string& configurationToken, ONVIF::VideoEncoderConfiguration& configuration);
+	void getVideoEncoderConfiguration(const std::string& configurationToken, ONVIF::VideoEncoderConfiguration& configuration) override;
 
-	virtual void getVideoEncoderConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::VideoEncoderConfigurationOptions& options);
+	void getVideoEncoderConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::VideoEncoderConfigurationOptions& options) override;
 
-	virtual void getVideoEncoderConfigurations(std::vector<ONVIF::VideoEncoderConfiguration>& configurations);
+	void getVideoEncoderConfigurations(std::vector<ONVIF::VideoEncoderConfiguration>& configurations) override;
 
-	virtual void getVideoSourceConfiguration(const std::string& configurationToken, ONVIF::VideoSourceConfiguration& configuration);
+	void getVideoSourceConfiguration(const std::string& configurationToken, ONVIF::VideoSourceConfiguration& configuration) override;
 
-	virtual void getVideoSourceConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::VideoSourceConfigurationOptions& options);
+	void getVideoSourceConfigurationOptions(const Poco::Optional<std::string>& configurationToken, const Poco::Optional<std::string>& profileToken, ONVIF::VideoSourceConfigurationOptions& options) override;
 
-	virtual void getVideoSourceConfigurations(std::vector<ONVIF::VideoSourceConfiguration>& configurations);
+	void getVideoSourceConfigurations(std::vector<ONVIF::VideoSourceConfiguration>& configurations) override;
 
-	virtual void getVideoSourceModes(const std::string& videoSourceToken, std::vector<ONVIF::Media::VideoSourceMode>& videoSourceModes);
+	void getVideoSourceModes(const std::string& videoSourceToken, std::vector<ONVIF::Media::VideoSourceMode>& videoSourceModes) override;
 
-	virtual void getVideoSources(std::vector<ONVIF::VideoSource>& videoSources);
+	void getVideoSources(std::vector<ONVIF::VideoSource>& videoSources) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
-	virtual void removeAudioDecoderConfiguration(const std::string& profileToken);
+	void removeAudioDecoderConfiguration(const std::string& profileToken) override;
 
-	virtual void removeAudioEncoderConfiguration(const std::string& profileToken);
+	void removeAudioEncoderConfiguration(const std::string& profileToken) override;
 
-	virtual void removeAudioOutputConfiguration(const std::string& profileToken);
+	void removeAudioOutputConfiguration(const std::string& profileToken) override;
 
-	virtual void removeAudioSourceConfiguration(const std::string& profileToken);
+	void removeAudioSourceConfiguration(const std::string& profileToken) override;
 
-	virtual void removeMetadataConfiguration(const std::string& profileToken);
+	void removeMetadataConfiguration(const std::string& profileToken) override;
 
-	virtual void removePTZConfiguration(const std::string& profileToken);
+	void removePTZConfiguration(const std::string& profileToken) override;
 
-	virtual void removeVideoAnalyticsConfiguration(const std::string& profileToken);
+	void removeVideoAnalyticsConfiguration(const std::string& profileToken) override;
 
-	virtual void removeVideoEncoderConfiguration(const std::string& profileToken);
+	void removeVideoEncoderConfiguration(const std::string& profileToken) override;
 
-	virtual void removeVideoSourceConfiguration(const std::string& profileToken);
+	void removeVideoSourceConfiguration(const std::string& profileToken) override;
 
-	virtual void setAudioDecoderConfiguration(const ONVIF::AudioDecoderConfiguration& configuration, bool forcePersistence);
+	void setAudioDecoderConfiguration(const ONVIF::AudioDecoderConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setAudioEncoderConfiguration(const ONVIF::AudioEncoderConfiguration& configuration, bool forcePersistence);
+	void setAudioEncoderConfiguration(const ONVIF::AudioEncoderConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setAudioOutputConfiguration(const ONVIF::AudioOutputConfiguration& configuration, bool forcePersistence);
+	void setAudioOutputConfiguration(const ONVIF::AudioOutputConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setAudioSourceConfiguration(const ONVIF::AudioSourceConfiguration& configuration, bool forcePersistence);
+	void setAudioSourceConfiguration(const ONVIF::AudioSourceConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setMetadataConfiguration(const ONVIF::MetadataConfiguration& configuration, bool forcePersistence);
+	void setMetadataConfiguration(const ONVIF::MetadataConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setOSD(const ONVIF::OSDConfiguration& oSD);
+	void setOSD(const ONVIF::OSDConfiguration& oSD) override;
 
-	virtual void setSynchronizationPoint(const std::string& profileToken);
+	void setSynchronizationPoint(const std::string& profileToken) override;
 
-	virtual void setVideoAnalyticsConfiguration(const ONVIF::VideoAnalyticsConfiguration& configuration, bool forcePersistence);
+	void setVideoAnalyticsConfiguration(const ONVIF::VideoAnalyticsConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setVideoEncoderConfiguration(const ONVIF::VideoEncoderConfiguration& configuration, bool forcePersistence);
+	void setVideoEncoderConfiguration(const ONVIF::VideoEncoderConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setVideoSourceConfiguration(const ONVIF::VideoSourceConfiguration& configuration, bool forcePersistence);
+	void setVideoSourceConfiguration(const ONVIF::VideoSourceConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setVideoSourceMode(const std::string& videoSourceToken, const std::string& videoSourceModeToken, bool& reboot);
+	void setVideoSourceMode(const std::string& videoSourceToken, const std::string& videoSourceModeToken, bool& reboot) override;
 
-	virtual void startMulticastStreaming(const std::string& profileToken);
+	void startMulticastStreaming(const std::string& profileToken) override;
 
-	virtual void stopMulticastStreaming(const std::string& profileToken);
+	void stopMulticastStreaming(const std::string& profileToken) override;
 
 private:
 	static const std::string DEFAULT_NS;

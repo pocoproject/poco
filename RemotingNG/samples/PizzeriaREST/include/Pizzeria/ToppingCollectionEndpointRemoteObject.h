@@ -32,13 +32,13 @@ public:
 	ToppingCollectionEndpointRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Pizzeria::ToppingCollectionEndpoint> pServiceObject);
 		/// Creates a ToppingCollectionEndpointRemoteObject.
 
-	virtual ~ToppingCollectionEndpointRemoteObject();
+	~ToppingCollectionEndpointRemoteObject() override;
 		/// Destroys the ToppingCollectionEndpointRemoteObject.
 
-	std::vector<Pizzeria::ExtTopping> get() const;
+	std::vector<Pizzeria::ExtTopping> get() const override;
 		/// Returns a vector containing the available toppings.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::ToppingCollectionEndpoint> _pServiceObject;

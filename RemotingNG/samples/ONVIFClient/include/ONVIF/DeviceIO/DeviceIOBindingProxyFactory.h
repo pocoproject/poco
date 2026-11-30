@@ -27,10 +27,10 @@ public:
 	DeviceIOBindingProxyFactory();
 		/// Creates a DeviceIOBindingProxyFactory.
 
-	~DeviceIOBindingProxyFactory();
+	~DeviceIOBindingProxyFactory() override = default;
 		/// Destroys the DeviceIOBindingProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

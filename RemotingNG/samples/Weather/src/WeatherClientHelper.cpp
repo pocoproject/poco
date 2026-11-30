@@ -31,11 +31,6 @@ WeatherClientHelper::WeatherClientHelper():
 }
 
 
-WeatherClientHelper::~WeatherClientHelper()
-{
-}
-
-
 IWeather::Ptr WeatherClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);

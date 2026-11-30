@@ -28,7 +28,7 @@ public:
 	MediaBindingClientHelper();
 		/// Creates a MediaBindingClientHelper.
 
-	~MediaBindingClientHelper();
+	~MediaBindingClientHelper() = default;
 		/// Destroys the MediaBindingClientHelper.
 
 	static IMediaBinding::Ptr find(const std::string& uri);

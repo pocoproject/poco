@@ -29,11 +29,6 @@ TesterServerHelper::TesterServerHelper():
 }
 
 
-TesterServerHelper::~TesterServerHelper()
-{
-}
-
-
 void TesterServerHelper::shutdown()
 {
 	TesterServerHelper::instance().unregisterSkeleton();

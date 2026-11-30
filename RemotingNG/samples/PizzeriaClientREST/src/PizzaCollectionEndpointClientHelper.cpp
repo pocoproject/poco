@@ -33,11 +33,6 @@ PizzaCollectionEndpointClientHelper::PizzaCollectionEndpointClientHelper():
 }
 
 
-PizzaCollectionEndpointClientHelper::~PizzaCollectionEndpointClientHelper()
-{
-}
-
-
 IPizzaCollectionEndpoint::Ptr PizzaCollectionEndpointClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);

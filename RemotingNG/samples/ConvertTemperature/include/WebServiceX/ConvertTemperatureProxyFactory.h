@@ -26,10 +26,10 @@ public:
 	ConvertTemperatureProxyFactory();
 		/// Creates a ConvertTemperatureProxyFactory.
 
-	~ConvertTemperatureProxyFactory();
+	~ConvertTemperatureProxyFactory() override = default;
 		/// Destroys the ConvertTemperatureProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

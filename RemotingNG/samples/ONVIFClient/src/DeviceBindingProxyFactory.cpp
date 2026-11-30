@@ -23,11 +23,6 @@ DeviceBindingProxyFactory::DeviceBindingProxyFactory():
 }
 
 
-DeviceBindingProxyFactory::~DeviceBindingProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* DeviceBindingProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new ONVIF::Device::DeviceBindingProxy(oid);

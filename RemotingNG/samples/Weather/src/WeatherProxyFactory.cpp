@@ -22,11 +22,6 @@ WeatherProxyFactory::WeatherProxyFactory():
 }
 
 
-WeatherProxyFactory::~WeatherProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* WeatherProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new WeatherWS::WeatherProxy(oid);

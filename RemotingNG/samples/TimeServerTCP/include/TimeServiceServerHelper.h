@@ -34,7 +34,7 @@ public:
 	TimeServiceServerHelper();
 		/// Creates a TimeServiceServerHelper.
 
-	~TimeServiceServerHelper();
+	~TimeServiceServerHelper() = default;
 		/// Destroys the TimeServiceServerHelper.
 
 	static Poco::AutoPtr<Services::TimeServiceRemoteObject> createRemoteObject(Poco::SharedPtr<Services::TimeService> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);

@@ -32,11 +32,6 @@ MediaBindingClientHelper::MediaBindingClientHelper():
 }
 
 
-MediaBindingClientHelper::~MediaBindingClientHelper()
-{
-}
-
-
 IMediaBinding::Ptr MediaBindingClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);

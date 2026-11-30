@@ -29,11 +29,6 @@ AuthTesterServerHelper::AuthTesterServerHelper():
 }
 
 
-AuthTesterServerHelper::~AuthTesterServerHelper()
-{
-}
-
-
 void AuthTesterServerHelper::shutdown()
 {
 	AuthTesterServerHelper::instance().unregisterSkeleton();

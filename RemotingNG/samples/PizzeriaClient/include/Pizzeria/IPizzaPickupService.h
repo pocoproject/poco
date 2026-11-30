@@ -31,7 +31,7 @@ public:
 	IPizzaPickupService();
 		/// Creates a IPizzaPickupService.
 
-	virtual ~IPizzaPickupService();
+	~IPizzaPickupService() override = default;
 		/// Destroys the IPizzaPickupService.
 
 	virtual Poco::DateTime orderForSelfPickup(const Pizzeria::Pizza& pizza, const std::string& phoneNumber) = 0;

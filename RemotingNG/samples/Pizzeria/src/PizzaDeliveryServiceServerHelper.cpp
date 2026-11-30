@@ -34,11 +34,6 @@ PizzaDeliveryServiceServerHelper::PizzaDeliveryServiceServerHelper():
 }
 
 
-PizzaDeliveryServiceServerHelper::~PizzaDeliveryServiceServerHelper()
-{
-}
-
-
 void PizzaDeliveryServiceServerHelper::shutdown()
 {
 	PizzaDeliveryServiceServerHelper::instance().unregisterSkeleton();

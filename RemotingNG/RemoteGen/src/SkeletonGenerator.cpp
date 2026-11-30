@@ -101,7 +101,9 @@ void SkeletonGenerator::structStart(const Poco::CppParser::Struct* pStruct, cons
 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
-	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("virtual ~")+_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
+	pDestr->makeDefault();
 	pDestr->addDocumentation(	" Destroys a " + _pStruct->name() + ".");
 
 
@@ -179,6 +181,7 @@ void SkeletonGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, c
 	Poco::CppParser::Struct* pStruct = new Poco::CppParser::Struct(decl, true, _pNs);
 	pStruct->addBase("Poco::RemotingNG::MethodHandler", Poco::CppParser::Symbol::ACC_PUBLIC, false);
 	pStruct->makeInline();
+	pStruct->makeFinal();
 	pStruct->fixupBases();
 	if (pFuncOld->attrs().has("event"))
 	{
@@ -190,6 +193,7 @@ void SkeletonGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, c
 
 	// add: void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deserializer, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
 	Poco::CppParser::Function* pInvoke = new Poco::CppParser::Function("void invoke", pStruct);
+	pInvoke->makeOverride();
 	Poco::CppParser::Parameter* pParam1 = new Poco::CppParser::Parameter("Poco::RemotingNG::ServerTransport& remoting__trans", nullptr);
 	Poco::CppParser::Parameter* pParam2 = new Poco::CppParser::Parameter("Poco::RemotingNG::Deserializer& remoting__deser", nullptr);
 	Poco::CppParser::Parameter* pParam3 = new Poco::CppParser::Parameter("Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject", nullptr);

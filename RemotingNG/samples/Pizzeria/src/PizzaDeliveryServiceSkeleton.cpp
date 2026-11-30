@@ -31,10 +31,10 @@
 namespace Pizzeria {
 
 
-class PizzaDeliveryServiceGetAnyPizzaMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetAnyPizzaMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -91,10 +91,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetMostPopularToppingMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetMostPopularToppingMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -151,10 +151,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetPizzaNamesMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetPizzaNamesMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -211,10 +211,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetPizzasMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetPizzasMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -271,10 +271,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetToppingsMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetToppingsMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -331,10 +331,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetWaitTimeMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetWaitTimeMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -391,10 +391,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceOrderMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceOrderMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -468,11 +468,6 @@ PizzaDeliveryServiceSkeleton::PizzaDeliveryServiceSkeleton():
 	addMethodHandler("getToppings"s, new Pizzeria::PizzaDeliveryServiceGetToppingsMethodHandler);
 	addMethodHandler("getWaitTime"s, new Pizzeria::PizzaDeliveryServiceGetWaitTimeMethodHandler);
 	addMethodHandler("order"s, new Pizzeria::PizzaDeliveryServiceOrderMethodHandler);
-}
-
-
-PizzaDeliveryServiceSkeleton::~PizzaDeliveryServiceSkeleton()
-{
 }
 
 

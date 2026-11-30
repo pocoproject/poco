@@ -22,11 +22,6 @@ ConvertTemperatureProxyFactory::ConvertTemperatureProxyFactory():
 }
 
 
-ConvertTemperatureProxyFactory::~ConvertTemperatureProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* ConvertTemperatureProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new WebServiceX::ConvertTemperatureProxy(oid);

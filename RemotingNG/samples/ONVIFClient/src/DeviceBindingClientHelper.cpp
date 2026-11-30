@@ -32,11 +32,6 @@ DeviceBindingClientHelper::DeviceBindingClientHelper():
 }
 
 
-DeviceBindingClientHelper::~DeviceBindingClientHelper()
-{
-}
-
-
 IDeviceBinding::Ptr DeviceBindingClientHelper::findImpl(const std::string& uri)
 {
 	Poco::RemotingNG::Identifiable::Ptr pInterface = _pORB->findObject(uri);
