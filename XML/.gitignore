@@ -36,4 +36,6 @@ src/random_rand_s.h
 src/fallthrough.h
 src/hash_table.h
 src/memory_sanitizer.h
-src/xcsinc.c
+src/entities.h
+src/xcs.c
+src/xcs.h
