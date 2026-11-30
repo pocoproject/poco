@@ -17,7 +17,7 @@
 #include "Poco/Exception.h"
 #include "Poco/NumberFormatter.h"
 #include "DecoderError.h"
-#include <array>
+#include "Base64Codec.h"
 
 
 namespace Poco {
@@ -25,23 +25,9 @@ namespace Poco {
 
 namespace
 {
-	constexpr unsigned char INVALID = 0xFF;
+        constexpr unsigned char INVALID = Base64Codec::INVALID;
 
-	constexpr std::array<unsigned char, 256> makeDecodingTable(const char* alphabet)
-	{
-		std::array<unsigned char, 256> table{};
-		for (auto& value: table) value = INVALID;
-		for (unsigned i = 0; i < 64; ++i)
-			table[static_cast<unsigned char>(alphabet[i])] = static_cast<unsigned char>(i);
-		return table;
-	}
-
-	constexpr std::array<unsigned char, 256> DECODING = makeDecodingTable(
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/");
-	constexpr std::array<unsigned char, 256> DECODING_URL = makeDecodingTable(
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_");
-
-	[[noreturn]] void throwIncompleteGroup()
+        [[noreturn]] void throwIncompleteGroup()
 	{
 		throw DataFormatException("incomplete Base64 group at end of input");
 	}
@@ -74,7 +60,7 @@ Base64DecoderBuf::Base64DecoderBuf(std::istream& istr, int options):
 	_groupIndex(0),
 	_pos(0),
 	_buf(*istr.rdbuf()),
-	_pInEncoding((options & BASE64_URL_ENCODING) ? DECODING_URL.data() : DECODING.data())
+	_pInEncoding((options & BASE64_URL_ENCODING) ? Base64Codec::DECODING_URL.data() : Base64Codec::DECODING.data())
 {
 }
 
@@ -151,6 +137,37 @@ int Base64DecoderBuf::readFromDevice()
 }
 
 
+std::streamsize Base64DecoderBuf::xsgetn(char* s, std::streamsize n)
+{
+        if (n <= 0) return 0;
+
+        static constexpr int eof = std::char_traits<char>::eof();
+
+        std::streamsize copied = 0;
+
+        // Consume a pending peek or putback character first.
+        int c = uflow();
+
+        if (c == eof) return 0;
+
+        *s++ = static_cast<char>(c);
+        ++copied;
+
+        // Decode subsequent bytes directly, avoiding repeated uflow calls.
+        while (copied < n)
+        {
+                c = readFromDevice();
+
+                if (c == eof) break;
+
+                *s++ = static_cast<char>(c);
+                ++copied;
+        }
+
+        return copied;
+}
+
+
 int Base64DecoderBuf::readOne()
 {
 	int ch = _buf.sbumpc();
@@ -164,6 +181,152 @@ int Base64DecoderBuf::readOne()
 		}
 	}
 	return ch;
+}
+
+
+std::string Base64Decoder::decode(std::string_view data, int options)
+{
+        std::string result;
+        result.reserve(data.size());
+
+        const bool urlEncoding = (options & BASE64_URL_ENCODING) != 0;
+        const bool noPadding = (options & BASE64_NO_PADDING) != 0;
+
+        const unsigned char* table = urlEncoding
+                ? Base64Codec::DECODING_URL.data()
+                : Base64Codec::DECODING.data();
+
+        std::size_t position = 0;
+
+        auto readOne = [&]() -> int
+        {
+                if (position >= data.size())
+                        return std::char_traits<char>::eof();
+
+                int c = static_cast<unsigned char>(data[position++]);
+
+                if (!urlEncoding)
+                {
+                        while (Base64Codec::isWhitespace(c))
+                        {
+                                if (position >= data.size())
+                                        return std::char_traits<char>::eof();
+
+                                c = static_cast<unsigned char>(data[position++]);
+                        }
+                }
+
+                return c;
+        };
+
+        bool terminalGroup = false;
+
+        while (true)
+        {
+                if (terminalGroup)
+                {
+                        const int c = readOne();
+
+                        if (c != std::char_traits<char>::eof())
+                        {
+                                throwDataAfterPadding(
+                                        c, static_cast<std::streamoff>(position - 1));
+                        }
+
+                        break;
+                }
+
+                int c = readOne();
+
+                if (c == std::char_traits<char>::eof())
+                        break;
+
+                const unsigned char a = decodeChar(
+                        table, c, static_cast<std::streamoff>(position - 1));
+
+                c = readOne();
+
+                if (c == std::char_traits<char>::eof())
+                        throwIncompleteGroup();
+
+                const unsigned char b = decodeChar(
+                        table, c, static_cast<std::streamoff>(position - 1));
+
+                unsigned char v2 = 0;
+                unsigned char v3 = 0;
+                int length = 3;
+
+                c = readOne();
+
+                if (c == std::char_traits<char>::eof())
+                {
+                        if (!noPadding)
+                                throwIncompleteGroup();
+
+                        length = 1;
+                }
+                else if (c == '=')
+                {
+                        c = readOne();
+
+                        if (c == std::char_traits<char>::eof())
+                        {
+                                if (!noPadding)
+                                        throwIncompleteGroup();
+                        }
+                        else if (c != '=')
+                        {
+                                throwDataAfterPadding(
+                                        c, static_cast<std::streamoff>(position - 1));
+                        }
+
+                        length = 1;
+                }
+                else
+                {
+                        v2 = decodeChar(
+                                table, c, static_cast<std::streamoff>(position - 1));
+
+                        c = readOne();
+
+                        if (c == std::char_traits<char>::eof())
+                        {
+                                if (!noPadding)
+                                        throwIncompleteGroup();
+
+                                length = 2;
+                        }
+                        else if (c == '=')
+                        {
+                                length = 2;
+                        }
+                        else
+                        {
+                                v3 = decodeChar(
+                                        table, c,
+                                        static_cast<std::streamoff>(position - 1));
+                        }
+                }
+
+                result += static_cast<char>((a << 2) | (b >> 4));
+
+                if (length > 1)
+                {
+                        result += static_cast<char>(
+                                ((b & 0x0F) << 4) | (v2 >> 2));
+                }
+
+                if (length > 2)
+                {
+                        result += static_cast<char>(
+                                ((v2 & 0x03) << 6) | v3);
+                }
+
+                if (length < 3)
+                        terminalGroup = true;
+        }
+
+        return result;
 }
 
 
