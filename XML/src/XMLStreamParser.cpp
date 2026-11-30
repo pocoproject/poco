@@ -5,7 +5,7 @@
 // Package: XML
 // Module:  XMLStreamParser
 //
-// Copyright (c) 2015, Applied Informatics Software Engineering GmbH.
+// Copyright (c) 2015-2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
 // Based on libstudxml (http://www.codesynthesis.com/projects/libstudxml/).
@@ -17,6 +17,7 @@
 
 #include "Poco/XML/XMLStreamParser.h"
 #include "Poco/XML/XMLString.h"
+#include "ExpatPosition.h"
 #include <expat.h>
 #include <new>
 #include <cstring>
@@ -187,7 +188,7 @@ void XMLStreamParser::handleError()
 		}
 	}
 	else
-		throw XMLStreamParserException(_inputName, XML_GetCurrentLineNumber(_parser), XML_GetCurrentColumnNumber(_parser), XML_ErrorString(e));
+		throw XMLStreamParserException(_inputName, currentLineNumber(_parser), currentColumnNumber(_parser), XML_ErrorString(e));
 }
 
 
@@ -587,8 +588,8 @@ XMLStreamParser::EventType XMLStreamParser::nextBody()
 		_currentEvent = _queue;
 		_queue = EV_EOF;
 
-		_line = XML_GetCurrentLineNumber(_parser);
-		_column = XML_GetCurrentColumnNumber(_parser);
+		_line = currentLineNumber(_parser);
+		_column = currentColumnNumber(_parser);
 
 		return _currentEvent;
 	}
@@ -773,8 +774,8 @@ void XMLStreamParser::handleStartElement(void* v, const XMLChar* name, const XML
 			// It would have been easier to throw the exception directly,
 			// however, the Expat code is most likely not exception safe.
 			//
-			p._line = XML_GetCurrentLineNumber(p._parser);
-			p._column = XML_GetCurrentColumnNumber(p._parser);
+			p._line = currentLineNumber(p._parser);
+			p._column = currentColumnNumber(p._parser);
 			XML_StopParser(p._parser, false);
 			return;
 		}
@@ -782,8 +783,8 @@ void XMLStreamParser::handleStartElement(void* v, const XMLChar* name, const XML
 		p._currentEvent = EV_START_ELEMENT;
 		splitName(name, p._qname);
 
-		p._line = XML_GetCurrentLineNumber(p._parser);
-		p._column = XML_GetCurrentColumnNumber(p._parser);
+		p._line = currentLineNumber(p._parser);
+		p._column = currentColumnNumber(p._parser);
 
 		// Handle attributes.
 		//
@@ -869,8 +870,8 @@ void XMLStreamParser::handleEndElement(void* v, const XMLChar* name)
 			{
 				p._currentEvent = EV_END_ELEMENT;
 
-				p._line = XML_GetCurrentLineNumber(p._parser);
-				p._column = XML_GetCurrentColumnNumber(p._parser);
+				p._line = currentLineNumber(p._parser);
+				p._column = currentColumnNumber(p._parser);
 			}
 
 			XML_StopParser(p._parser, true);
@@ -917,8 +918,8 @@ void XMLStreamParser::handleCharacters(void* v, const XMLChar* s, int n)
 				// It would have been easier to throw the exception directly,
 				// however, the Expat code is most likely not exception safe.
 				//
-				p._line = XML_GetCurrentLineNumber(p._parser);
-				p._column = XML_GetCurrentColumnNumber(p._parser);
+				p._line = currentLineNumber(p._parser);
+				p._column = currentColumnNumber(p._parser);
 				XML_StopParser(p._parser, false);
 				break;
 			}
@@ -942,8 +943,8 @@ void XMLStreamParser::handleCharacters(void* v, const XMLChar* s, int n)
 			p._currentEvent = EV_CHARACTERS;
 			p._value.assign(s, n);
 
-			p._line = XML_GetCurrentLineNumber(p._parser);
-			p._column = XML_GetCurrentColumnNumber(p._parser);
+			p._line = currentLineNumber(p._parser);
+			p._column = currentColumnNumber(p._parser);
 
 			// In simple content we need to accumulate all the characters
 			// into a single event. To do this we will let the XMLStreamParser run

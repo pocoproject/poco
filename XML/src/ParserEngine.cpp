@@ -13,6 +13,7 @@
 
 
 #include "ParserEngine.h"
+#include "ExpatPosition.h"
 #include "Poco/XML/NamespaceStrategy.h"
 #include "Poco/XML/XMLException.h"
 #include "Poco/SAX/EntityResolver.h"
@@ -69,12 +70,12 @@ public:
 
 	int getLineNumber() const
 	{
-		return XML_GetCurrentLineNumber(_parser);
+		return static_cast<int>(currentLineNumber(_parser));
 	}
 
 	int getColumnNumber() const
 	{
-		return XML_GetCurrentColumnNumber(_parser);
+		return static_cast<int>(currentColumnNumber(_parser));
 	}
 
 private:
