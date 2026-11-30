@@ -190,9 +190,25 @@ Breaking Changes:
   header field of the part (RFC 2046, section 5.1.1; RFC 7578, section 4.8). The constructors of
   MultipartStreamBuf, MultipartIOS and MultipartInputStream that take a content length are
   removed.
+- PR #5800 With the bundled expat 2.11.0, Poco::XML::SAXParser, DOMParser and XMLStreamParser
+  check names against the fifth edition of XML 1.0: more characters are accepted in names, and
+  U+00AA, U+00B5 and U+00BA are no longer accepted in names of ISO-8859-1 and UTF-16 documents.
+  The billion laughs attack protection counts more expansion paths, so a document with parameter
+  entities can reach the amplification limit (SAXParser::PROPERTY_BLA_MAXIMUM_AMPLIFICATION)
+  sooner and is then rejected.
+
+Security Fixes:
+
+- PR #5800 Upgrade bundled expat to 2.11.0 (CVE-2026-77214, CVE-2026-102633, CVE-2026-113351,
+  CVE-2026-115506, CVE-2026-117610, CVE-2026-118370, CVE-2026-124317, CVE-2026-134703;
+  CVE-2026-128241 concerns the xmlwf tool only, which is not bundled)
 
 Bundled Third-Party Library Upgrades:
 
+- expat 2.8.5 -> 2.11.0 (8 CVEs; see Security Fixes). Expat 2.9.0 deprecates
+  XML_GetCurrentLineNumber(), XML_GetCurrentColumnNumber(), XML_GetCurrentByteIndex(),
+  XML_GetCurrentByteCount() and XML_GetInputContext() in favour of 64-bit variants, removes
+  XML_GetAttributeInfo()/XML_ATTR_INFO and XML_MIN_SIZE, and deprecates XML_LARGE_SIZE.
 - sqlite-vec 0.1.9 -- new optional bundled dependency (MIT OR Apache-2.0): vector search
   extension for Data/SQLite, compiled as a separate translation unit next to SQLite with
   SQLITE_CORE and SQLITE_VEC_STATIC; disabled by default
