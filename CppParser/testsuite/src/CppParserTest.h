@@ -76,6 +76,9 @@ public:
 	void testParseFreeFunctionAttributes();
 	void testParseFunctionTemplateAttributes();
 	void testParseUnterminatedAttribute();
+	void testOtherFilesAreNotParsed();
+	void testLineMarkerForms();
+	void testOtherFilesWithCarriageReturns();
 
 	void setUp();
 	void tearDown();
@@ -91,6 +94,7 @@ protected:
 	void parseExpectingSyntaxError(const std::string& code);
 
 private:
+	void checkOtherFilesAreNotParsed(const std::string& lineEnd, const std::string& prefix);
 };
 
 
