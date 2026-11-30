@@ -18,6 +18,7 @@
 #include "Poco/String.h"
 #include "Poco/NumberParser.h"
 #include "Poco/Ascii.h"
+#include <algorithm>
 #include <typeinfo>
 #include <cctype>
 
@@ -59,6 +60,27 @@ bool GenUtility::isRemoteEvent(const Poco::CppParser::Variable* pVar, const Poco
 		}
 	}
 	return false;
+}
+
+
+bool GenUtility::isRemoteEventMember(const Poco::CppParser::Variable* pVar, const Poco::CodeGeneration::CodeGenerator::Properties& classProperties)
+{
+	Poco::CodeGeneration::CodeGenerator::Properties eventProperties(classProperties);
+	Poco::CodeGeneration::GeneratorEngine::parseProperties(pVar, eventProperties);
+	return isRemoteEvent(pVar, eventProperties);
+}
+
+
+bool GenUtility::hasRemoteEvents(const Poco::CppParser::Struct* pStruct)
+{
+	Poco::CodeGeneration::CodeGenerator::Properties classProperties;
+	Poco::CodeGeneration::GeneratorEngine::parseProperties(pStruct, classProperties);
+	Poco::CppParser::NameSpace::SymbolTable tbl;
+	pStruct->variables(tbl);
+	return std::ranges::any_of(tbl, [&classProperties](const auto& entry)
+	{
+		return isRemoteEventMember(static_cast<const Poco::CppParser::Variable*>(entry.second), classProperties);
+	});
 }
 
 
@@ -464,23 +486,7 @@ bool GenUtility::hasEvents(const Poco::CppParser::Struct* pStruct)
 	if (!pStruct)
 		return false;
 
-	Poco::CppParser::NameSpace::SymbolTable tbl;
-	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
-	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
-		const std::string& varType = pVar->declType();
-		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC)
-		{
-			if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
-			{
-				return true;
-			}
-		}
-	}
-	return parentsHaveEvents(pStruct);
+	return hasRemoteEvents(pStruct) || parentsHaveEvents(pStruct);
 }
 
 
@@ -494,7 +500,7 @@ bool GenUtility::parentsHaveEvents(const Poco::CppParser::Struct* pStruct)
 	Poco::CppParser::Struct::BaseIterator itBEnd = pStruct->baseEnd();
 	for (; itB != itBEnd; ++itB)
 	{
-		if (itB->pClass)
+		if (itB->pClass != nullptr && Poco::CodeGeneration::Utility::hasAnyRemoteProperty(itB->pClass))
 		{
 			if (GenUtility::hasEvents(itB->pClass))
 				return true;

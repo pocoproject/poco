@@ -135,7 +135,7 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 
 	// replicate parent functions
 	handleParentFunctions(pStruct);
-	// checks if the class or any parent contains public BasicEvents
+	// checks if the class or any remote parent contains remote events
 	checkForParentEventMembers(pStruct);
 	checkForEventMembers(pStruct);
 
@@ -1397,6 +1397,8 @@ void ProxyGenerator::doElemAttrSplit(const Poco::CppParser::Function* pFunc, Ord
 
 void ProxyGenerator::checkForEventMembers(const Poco::CppParser::Struct* pStruct)
 {
+	CodeGenerator::Properties classProperties;
+	Poco::CodeGeneration::GeneratorEngine::parseProperties(pStruct, classProperties);
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
 	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
@@ -1404,13 +1406,9 @@ void ProxyGenerator::checkForEventMembers(const Poco::CppParser::Struct* pStruct
 	for (; it != itEnd; ++it)
 	{
 		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
-		const std::string& varType = pVar->declType();
-		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC && !(pVar->flags() & Poco::CppParser::Variable::VAR_STATIC))
+		if (GenUtility::isRemoteEventMember(pVar, classProperties))
 		{
-			if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
-			{
-				_events.push_back(pVar->name());
-			}
+			_events.push_back(pVar->name());
 		}
 
 	}
@@ -1446,22 +1444,8 @@ void ProxyGenerator::checkForParentEventMembers(const Poco::CppParser::Struct* p
 
 void ProxyGenerator::checkForParentEventMembersImpl(const Poco::CppParser::Struct* pStruct)
 {
-	Poco::CppParser::NameSpace::SymbolTable tbl;
-	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
-	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
-		const std::string& varType = pVar->declType();
-		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC && !(pVar->flags() & Poco::CppParser::Variable::VAR_STATIC))
-		{
-			if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
-			{
-				_hasEvents = true;
-			}
-		}
-	}
+	if (GenUtility::hasRemoteEvents(pStruct))
+		_hasEvents = true;
 }
 
 

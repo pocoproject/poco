@@ -73,6 +73,8 @@ public:
 	void testEventSubscriptionFailureLeavesNoSubscription();
 	void testEventSubscriptionFailureNotRenewed();
 	void testEventUnsubscribeFailureLeavesNoSubscription();
+	void testServiceWithoutRemoteEvents();
+	void testEventOfServiceWithLocalBase();
 
 	void setUp() override;
 	void tearDown() override;

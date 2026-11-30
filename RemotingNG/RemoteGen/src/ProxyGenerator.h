@@ -131,7 +131,7 @@ private:
 	static void writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, bool useCache, CodeGenerator& gen);
 
 	void checkForEventMembers(const Poco::CppParser::Struct* pStruct);
-		/// checks if the class or any parent contains public BasicEvents
+		/// collects the remote events of the class
 
 	void checkForParentEventMembers(const Poco::CppParser::Struct* pStruct);
 	void checkForParentEventMembersImpl(const Poco::CppParser::Struct* pStruct);
