@@ -31,14 +31,6 @@ class CppParser_API Utility
 	/// Various helpers for parsing and analyzing C++ header files.
 {
 public:
-	class CppParser_API FwdDeclBlock
-	{
-	public:
-		std::string beginNameSpaceDecl;      // contains either $(NS)_BEGIN or the namespace x { decl
-		std::string endNameSpaceDecl;        // contains either $(NS)_END or the closing brackets }
-		std::vector<std::string> classDecls; // contains strings of the form "class X;"
-	};
-
 	static void parse(const std::string& file, NameSpace::SymbolTable& st, const std::string& exec, const std::string& options, const std::string& path);
 		/// Preprocesses and parses the file. The resulting symboltable has base class references already fixed,
 
@@ -69,9 +61,6 @@ public:
 
 	static void fixup(NameSpace::SymbolTable& st);
 		/// Fixes all base pointers in the symbol table
-
-	static void detectPrefixAndIncludes(const std::string& origHFile, std::vector<std::string>& lines, std::string& prefix);
-		/// This method is poco coding style specific! It looks for a $(PREFIX)_BEGIN and extracts from it a prefix, also include files and fwd declarations are extracted from the h file.
 
 	static void removeFile(const std::string& preprocessedfile);
 		/// Tries to remove the file. If it fails, the error is silently ignored.
