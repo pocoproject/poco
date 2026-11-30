@@ -26,6 +26,8 @@ cp bin/AIMCP-client-fuzzer $OUT/mcp_client_fuzzer
 cp bin/AIMCPHTTP-eventstream-fuzzer $OUT/mcp_event_stream_fuzzer
 cp bin/Zip-archive-fuzzer $OUT/zip_archive_fuzzer
 cp bin/Zip-decompress-fuzzer $OUT/zip_decompress_fuzzer
+cp bin/Net-address-fuzzer $OUT/net_address_fuzzer
+cp bin/Net-cookie-fuzzer $OUT/net_cookie_fuzzer
 
 # Seed corpus
 zip -q -r -j $OUT/mail_message_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Mail
@@ -38,6 +40,8 @@ zip -q -r -j $OUT/jwt_decode_fuzzer_seed_corpus.zip $SRC/poco/JWT/fuzzing/seed/T
 zip -q -r -j $OUT/json_parser_fuzzer_seed_corpus.zip $SRC/poco/JSON/fuzzing/seed/JSON
 zip -q -r -j $OUT/zip_archive_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/Archive
 zip -q -r -j $OUT/zip_decompress_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/Archive
+zip -q -r -j $OUT/net_address_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Address
+zip -q -r -j $OUT/net_cookie_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Cookie
 
 # Dictionaries
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/xml_parser_fuzzer.dict
@@ -50,3 +54,5 @@ cp $SRC/poco/Net/fuzzing/http.dict $OUT/http_message_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/mail.dict $OUT/mail_message_fuzzer.dict
 cp $SRC/poco/Zip/fuzzing/zip.dict $OUT/zip_archive_fuzzer.dict
 cp $SRC/poco/Zip/fuzzing/zip.dict $OUT/zip_decompress_fuzzer.dict
+cp $SRC/poco/Net/fuzzing/address.dict $OUT/net_address_fuzzer.dict
+cp $SRC/poco/Net/fuzzing/cookie.dict $OUT/net_cookie_fuzzer.dict
