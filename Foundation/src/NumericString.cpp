@@ -171,16 +171,25 @@ namespace Poco {
 
 namespace {
 
+/// Returns 0 for -0: double-conversion writes -0 as 0 (UNIQUE_ZERO).
+template <typename T>
+T uniqueZero(T value)
+{
+	return value == T{0} ? T{0} : value;
+}
+
+
 /// Format a floating-point value using std::to_chars with shortest representation.
-/// Chooses fixed or scientific notation based on the value's exponent and the
-/// [lowDec, highDec] range, matching double-conversion's ToShortest behavior.
+/// Writes fixed notation when the value's decimal exponent is within [lowDec, highDec];
+/// otherwise the shorter notation that std::to_chars chooses, and scientific notation
+/// outside the range of Int64 and UInt64.
 template <typename T>
 void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDec)
 {
 	// Handle NaN, infinity, and -0 directly -- log10 is undefined for these.
 	if (!std::isfinite(value) || value == T(0))
 	{
-		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value);
+		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value));
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
 		*ptr = '\0';
 		return;
@@ -216,7 +225,17 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 	}
 	else
 	{
-		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value);
+		// Without a format, std::to_chars writes fixed notation where it is shorter. Outside the
+		// range of Int64 and UInt64, that integer literal would not parse back (NumberParser::parse64(),
+		// parseUnsigned64()). lowest() and max() + 1 = 2^digits are exact in a double, while max()
+		// may round up to 2^digits.
+		constexpr double INTEGER_RANGE_BEGIN = static_cast<double>(std::numeric_limits<Int64>::lowest());
+		constexpr double INTEGER_RANGE_END =
+			static_cast<double>(std::uintmax_t{1} << (std::numeric_limits<UInt64>::digits - 1)) * 2;
+		const bool outsideIntegerRange = value < INTEGER_RANGE_BEGIN || value >= INTEGER_RANGE_END;
+		auto [ptr, ec] = outsideIntegerRange ?
+			std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::scientific) :
+			std::to_chars(buffer, buffer + bufferSize, value);
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
 		*ptr = '\0';
 	}
@@ -314,7 +333,7 @@ void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highD
 // precision with round-half-up rounding, matching double-conversion's behavior.
 void floatToFixedStr(char* buffer, int bufferSize, float value, int precision)
 {
-	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::fixed);
+	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';
 	adjustPrecision(buffer, ptr, precision);
@@ -410,7 +429,7 @@ void doubleToStr(char* buffer, int bufferSize, double value, int lowDec, int hig
 
 void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
 {
-	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::fixed);
+	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';
 	adjustPrecision(buffer, ptr, precision);

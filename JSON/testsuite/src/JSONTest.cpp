@@ -1629,6 +1629,38 @@ void JSONTest::testStringifyNaN()
 }
 
 
+void JSONTest::testStringifyDoubleBeyondIntegerRange()
+{
+	// Written as integer literals, doubles outside the range of Int64 and UInt64 would not parse back.
+	const std::string json = R"({"i":-92233720368547758086.2,"p":18446744073709551616.0,"u":184467440737309550.55})";
+	Parser parser;
+	std::ostringstream once;
+	Stringifier::stringify(parser.parse(json), once);
+
+	Parser reparser;
+	const Object::Ptr pObject = reparser.parse(once.str()).extract<Object::Ptr>();
+	assertTrue (pObject->get("i").type() == typeid(double));
+	assertEqual (-9.223372036854776e19, pObject->getValue<double>("i"));
+	assertTrue (pObject->get("p").type() == typeid(double));
+	assertEqual (1.8446744073709552e19, pObject->getValue<double>("p"));
+
+	std::ostringstream twice;
+	Stringifier::stringify(pObject, twice);
+	assertEqual (once.str(), twice.str());
+}
+
+
+void JSONTest::testStringifyNegativeZero()
+{
+	// Written as -0, a negative zero would parse back as the integer 0 and stringify differently.
+	const std::string json = R"([-0.0,-0e5])";
+	Parser parser;
+	std::ostringstream stream;
+	Stringifier::stringify(parser.parse(json), stream);
+	assertEqual ("[0,0]", stream.str());
+}
+
+
 void JSONTest::testStringifyPreserveOrder()
 {
 	Object presObj(Poco::JSON_PRESERVE_KEY_ORDER);
@@ -3019,6 +3051,8 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandler);
 	CppUnit_addTest(pSuite, JSONTest, testStringify);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNaN);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);
 	CppUnit_addTest(pSuite, JSONTest, testVarConvert);
 	CppUnit_addTest(pSuite, JSONTest, testBasicJson);
