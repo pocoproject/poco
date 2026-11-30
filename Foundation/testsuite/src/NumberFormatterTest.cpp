@@ -317,6 +317,16 @@ void NumberFormatterTest::testFormatFloat()
 	assertTrue (NumberFormatter::format(50.546f, 0) == "51");
 	assertTrue (NumberFormatter::format(50.546f, 2) == "50.55");
 
+#ifdef POCO_HAS_FLOAT_CHARCONV
+	assertEqual ("2147483648", NumberFormatter::format(2147483648.0f));
+	assertEqual ("12345678901234568", NumberFormatter::format(12345678901234568.0));
+#else
+	assertEqual ("2.1474836e+9", NumberFormatter::format(2147483648.0f));
+	assertEqual ("1.2345678901234568e+16", NumberFormatter::format(12345678901234568.0));
+#endif
+	assertEqual ("1.8446744073709552e+19", NumberFormatter::format(18446744073709551616.0));
+	assertEqual ("-1.8446744073709552e+19", NumberFormatter::format(-18446744073709551616.0));
+
 	try
 	{
 		(void) Poco::NumberFormatter::format(0.1, -1);

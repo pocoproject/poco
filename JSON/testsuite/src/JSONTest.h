@@ -68,6 +68,7 @@ public:
 	void testPrintHandler();
 	void testStringify();
 	void testStringifyNaN();
+	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyPreserveOrder();
 	void testVarConvert();
 

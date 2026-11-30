@@ -172,8 +172,9 @@ namespace Poco {
 namespace {
 
 /// Format a floating-point value using std::to_chars with shortest representation.
-/// Chooses fixed or scientific notation based on the value's exponent and the
-/// [lowDec, highDec] range, matching double-conversion's ToShortest behavior.
+/// Writes fixed notation when the value's decimal exponent is within [lowDec, highDec];
+/// otherwise the shorter notation that std::to_chars chooses, and scientific notation
+/// outside the range of Int64 and UInt64.
 template <typename T>
 void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDec)
 {
@@ -216,7 +217,17 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 	}
 	else
 	{
-		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value);
+		// Without a format, std::to_chars writes fixed notation where it is shorter. Outside the
+		// range of Int64 and UInt64, that integer literal would not parse back (NumberParser::parse64(),
+		// parseUnsigned64()). lowest() and max() + 1 = 2^digits are exact in a double, while max()
+		// may round up to 2^digits.
+		constexpr double INTEGER_RANGE_BEGIN = static_cast<double>(std::numeric_limits<Int64>::lowest());
+		constexpr double INTEGER_RANGE_END =
+			static_cast<double>(std::uintmax_t{1} << (std::numeric_limits<UInt64>::digits - 1)) * 2;
+		const bool outsideIntegerRange = value < INTEGER_RANGE_BEGIN || value >= INTEGER_RANGE_END;
+		auto [ptr, ec] = outsideIntegerRange ?
+			std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::scientific) :
+			std::to_chars(buffer, buffer + bufferSize, value);
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
 		*ptr = '\0';
 	}
