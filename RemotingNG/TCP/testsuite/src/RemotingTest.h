@@ -83,6 +83,7 @@ public:
 	void testEventSubscriptionAuthenticated();
 	void testEventSubscriptionNeedsPermission();
 	void testEventSubscriptionPermissionWithoutAuthorizer();
+	void testEventSubscriptionOtherListener();
 	void testEventSubscriptionPermissionOfAnyCredentials();
 	void testEventUnsubscribeFromOtherConnectionRefused();
 	void testEventSubscribeFromOtherConnectionRefused();
@@ -95,6 +96,7 @@ public:
 	void testEventRenewalAuthenticatesBesideRequests();
 	void testEventSubscriptionAuthorizationContext();
 	void testEventSubscriptionAuthorizesResolvedObject();
+	void testEventSubscriptionAuthorizesDecodedObjectId();
 	void testEventSubscriptionOfClosedConnectionGetsNoEvents();
 	void testEventSubscriptionOfClosingConnectionGetsNoEvents();
 	void testEventUnsubscribeAfterRefusalNotWarned();
@@ -158,8 +160,8 @@ private:
 		/// Subscribes to testEvent through a proxy for proxyURI, fires the
 		/// event, checks that it arrives and unsubscribes.
 
-	void registerRestrictedTester(const std::string& permission);
-		/// Registers a Tester as "RestrictedTester", whose events go only to an
+	void registerRestrictedTester(const std::string& permission, const std::string& objectId = "RestrictedTester");
+		/// Registers a Tester with the given object ID, whose events go only to an
 		/// authenticated subscriber or, if a permission is given, only to a
 		/// subscriber with that permission.
 

@@ -657,6 +657,57 @@ namespace
 		_pListener->stop();
 		_socket.close();
 	}
+
+
+	class ListenerRegistration
+		/// A server Listener on a port of the loopback address, registered
+		/// with the ORB until it goes out of scope.
+	{
+	public:
+		ListenerRegistration();
+			/// Starts the Listener and registers it.
+
+		~ListenerRegistration();
+			/// Unregisters the Listener.
+
+		ListenerRegistration(const ListenerRegistration&) = delete;
+		ListenerRegistration& operator = (const ListenerRegistration&) = delete;
+
+		[[nodiscard]] const std::string& endPoint() const;
+			/// Returns the end point of the Listener.
+
+	private:
+		Poco::Net::ServerSocket _socket;
+		Poco::RemotingNG::TCP::Listener::Ptr _pListener;
+		std::string _listenerId;
+	};
+
+
+	ListenerRegistration::ListenerRegistration():
+		_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
+		_pListener(new Poco::RemotingNG::TCP::Listener(_socket.address().toString(), _socket, new Poco::Net::TCPServerParams)),
+		_listenerId(Poco::RemotingNG::ORB::instance().registerListener(_pListener))
+	{
+	}
+
+
+	ListenerRegistration::~ListenerRegistration()
+	{
+		try
+		{
+			Poco::RemotingNG::ORB::instance().unregisterListener(_listenerId);
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+
+	const std::string& ListenerRegistration::endPoint() const
+	{
+		return _pListener->endPoint();
+	}
 }
 
 
@@ -2442,6 +2493,54 @@ void RemotingTest::testEventSubscriptionPermissionWithoutAuthorizer()
 }
 
 
+void RemotingTest::testEventSubscriptionOtherListener()
+{
+	// A client of a Listener cannot subscribe to the events of an object
+	// that is registered only with another Listener.
+	TesterServerHelper::enableEvents(_objectURI, "tcp");
+	bool served = true;
+	bool received = true;
+	{
+		const ListenerRegistration otherListener;
+		Poco::URI otherURI(_objectURI);
+		otherURI.setAuthority(otherListener.endPoint());
+		ITester::Ptr pOtherTester = createProxy(otherURI.toString());
+		Poco::RemotingNG::TCP::Connection::Ptr pConnection = Poco::RemotingNG::TCP::ConnectionManager::defaultManager().getConnection(otherURI);
+		EventFrameCatcher::Ptr pCatcher = new EventFrameCatcher;
+		pConnection->pushFrameHandler(pCatcher);
+		// The server takes the frames of a connection in order: when a request
+		// has been answered, served or not, the frames sent before it have been
+		// taken, and the events sent before the reply have arrived.
+		const auto requestServed = [&pOtherTester]()
+		{
+			try
+			{
+				return pOtherTester->testInt1(42) == 42;
+			}
+			catch (Poco::RemotingNG::RemoteException&)
+			{
+				return false;
+			}
+		};
+
+		otherURI.setFragment("1");
+		const std::string subscriberURI = otherURI.toString();
+		sendEventFrame(pConnection, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
+		served = requestServed();
+		serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
+		requestServed();
+		received = pCatcher->received(0);
+
+		pConnection->popFrameHandler(pCatcher);
+		sendEventFrame(pConnection, Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVUN, subscriberURI);
+		requestServed();
+	}
+
+	assert (!served);
+	assert (!received);
+}
+
+
 void RemotingTest::testEventSubscriptionPermissionOfAnyCredentials()
 {
 	registerRestrictedTester("perm1");
@@ -2773,9 +2872,12 @@ void RemotingTest::testEventSubscriptionAuthorizesResolvedObject()
 	connection.authenticate("admin", "s3cr3t");
 	Poco::URI prefixedURI(_restrictedURI);
 	prefixedURI.setPath("/x/y" + restrictedPath);
+	Poco::URI otherProtocolURI(_restrictedURI);
+	otherProtocolURI.setPath("/x" + restrictedPath.substr(restrictedPath.find('/', 1)));
 
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, prefixedURI.toString() + "#1");
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _objectURI + "?" + restrictedPath + "#2");
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, otherProtocolURI.toString() + "#3");
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
 	connection.sync();
 
@@ -2786,6 +2888,36 @@ void RemotingTest::testEventSubscriptionAuthorizesResolvedObject()
 		assertEqual (restrictedPath.substr(1), call.uri);
 	}
 	assert (!connection.received(0));
+}
+
+
+void RemotingTest::testEventSubscriptionAuthorizesDecodedObjectId()
+{
+	// The Authorizer is asked about the object with its decoded object ID,
+	// as for a method call, also when the subscriber URI percent-encodes it.
+	const std::string objectId("Restricted Tester");
+	const std::string objectPath("tcp/Tester/" + objectId);
+	registerRestrictedTester("perm1", objectId);
+	_pListener->setAuthenticator(new MockAuthenticator);
+	RecordingAuthorizer::Ptr pAuthorizer = new RecordingAuthorizer(objectPath);
+	_pListener->setAuthorizer(pAuthorizer);
+	SubscriberConnection connection(_objectURI);
+	connection.authenticate("admin", "s3cr3t");
+	Poco::URI subscriberURI(_objectURI);
+	subscriberURI.setPath("/" + objectPath);
+	subscriberURI.setFragment("1");
+
+	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI.toString());
+	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
+	const bool received = connection.received(EXPECT_TIMEOUT);
+
+	const std::vector<RecordingAuthorizer::Call> calls = pAuthorizer->calls();
+	assert (!calls.empty());
+	for (const auto& call: calls)
+	{
+		assertEqual (objectPath, call.uri);
+	}
+	assert (received);
 }
 
 
@@ -3334,11 +3466,11 @@ void RemotingTest::testInheritedMethodNeedsAuthentication()
 }
 
 
-void RemotingTest::registerRestrictedTester(const std::string& permission)
+void RemotingTest::registerRestrictedTester(const std::string& permission, const std::string& objectId)
 {
-	Poco::AutoPtr<TesterRemoteObject> pRemoteObject = TesterServerHelper::createRemoteObject(new Tester, "RestrictedTester");
+	Poco::AutoPtr<TesterRemoteObject> pRemoteObject = TesterServerHelper::createRemoteObject(new Tester, objectId);
 	_restrictedURI = TesterServerHelper::registerRemoteObject(pRemoteObject, _listener);
-	Poco::RemotingNG::ORB::instance().registerEventDispatcher(_restrictedURI, new RestrictedTesterEventDispatcher(pRemoteObject.get(), "RestrictedTester", permission));
+	Poco::RemotingNG::ORB::instance().registerEventDispatcher(_restrictedURI, new RestrictedTesterEventDispatcher(pRemoteObject.get(), objectId, permission));
 }
 
 
@@ -3730,6 +3862,7 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthenticated);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionNeedsPermission);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionPermissionWithoutAuthorizer);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionOtherListener);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionPermissionOfAnyCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeFromOtherConnectionRefused);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscribeFromOtherConnectionRefused);
@@ -3742,6 +3875,7 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testEventRenewalAuthenticatesBesideRequests);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthorizationContext);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthorizesResolvedObject);
+	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionAuthorizesDecodedObjectId);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionOfClosedConnectionGetsNoEvents);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionOfClosingConnectionGetsNoEvents);
 	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeAfterRefusalNotWarned);

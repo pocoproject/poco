@@ -253,6 +253,15 @@ public:
 		///
 		/// Throws a Poco::NotFoundException if no matching EventDispatcher has been registered.
 
+	[[nodiscard]] EventDispatcher::Ptr findEventDispatcher(const Listener& listener, const std::string& uri, const std::string& protocol) const;
+		/// Returns the EventDispatcher handling the given protocol, for the RemoteObject
+		/// registered with the given Listener whose type ID and object ID are the last two
+		/// segments of the decoded path of the given URI. The segment before them must be
+		/// the protocol of the Listener; the scheme and authority of the URI are not used.
+		///
+		/// Throws a Poco::NotFoundException if no matching EventDispatcher has been registered,
+		/// or a Poco::SyntaxException if the path has fewer than three segments.
+
 private:
 	using EventDispatchers = std::map<std::string, EventDispatcher::Ptr>;
 	
@@ -278,6 +287,8 @@ private:
 
 	[[nodiscard]] RemoteObjectInfo::Ptr findLocalObject(const Identifiable::TypeId& tid, const Identifiable::ObjectId& oid, const std::string& protocol) const;
 	[[nodiscard]] URIAliases::const_iterator findAlias(const std::string& path) const;
+	[[nodiscard]] static std::string makeObjectPath(const Listener& listener, const Identifiable::TypeId& tid, const Identifiable::ObjectId& oid);
+		/// Returns the object path <protocol>/<endpoint>/<typeId>/<objectId> of an object registered with the Listener.
 
 	bool                _enabled = true;
 	ListenerMap         _listeners;         /// Maps endpoints to Listener objects

@@ -602,12 +602,13 @@ void SubscriptionChanges::findEventDispatcher(Item& item) const
 	// setPath() decodes its argument, so a '%' of the decoded path is escaped.
 	dispatcherURI.setPath(Poco::replace(dispatcherURI.getPath(), "%", "%25"));
 	const std::string uri = dispatcherURI.toString();
-	item.pEventDispatcher = Poco::RemotingNG::ORB::instance().findEventDispatcher(uri, Transport::PROTOCOL);
-	// The Authorizer is asked about the object the ORB resolves, whatever the peer wrote in front of it.
+	item.pEventDispatcher = Poco::RemotingNG::ORB::instance().findEventDispatcher(*_pListener, uri, Transport::PROTOCOL);
+	// The Authorizer is asked about the object the ORB resolves, whatever the peer wrote in front of it,
+	// with the decoded IDs that a method call gives it.
 	Poco::RemotingNG::Identifiable::ObjectId objectId;
 	Poco::RemotingNG::Identifiable::TypeId typeId;
 	std::string protocol;
-	Poco::RemotingNG::URIUtility::parseURIPath(uri, objectId, typeId, protocol);
+	Poco::RemotingNG::URIUtility::parseURIPath(dispatcherURI.getPath(), objectId, typeId, protocol);
 	item.objectPath = protocol + "/" + typeId + "/" + objectId;
 }
 
