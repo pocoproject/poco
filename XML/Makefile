@@ -22,7 +22,7 @@ objects = AbstractContainerNode AbstractNode Attr AttrMap Attributes \
 	TreeWalker WhitespaceFilter XMLException XMLFilter XMLFilterImpl XMLReader \
 	XMLString XMLWriter XMLStreamParser XMLStreamParserException ValueTraits
 
-expat_objects = xmlparse xmlrole xmltok xmltok_impl xmltok_ns
+expat_objects = xcs xmlparse xmlrole xmltok xmltok_impl xmltok_ns
 
 # Per-platform entropy source object for Expat 2.8+. Each random_*.c file
 # is only valid when its corresponding HAVE_* macro is defined; mirror
@@ -47,6 +47,10 @@ else
 		ln -sf $(POCO_BASE)/dependencies/expat/src/*.h src/ \
 	)
 	INCLUDE += -I$(POCO_BASE)/dependencies/expat/src
+	# Expat 2.11.0 recommends -fno-strict-aliasing; the expat sources are the only C files here.
+	ifneq (,$(findstring gcc,$(CC))$(findstring clang,$(CC)))
+		CFLAGS += -fno-strict-aliasing
+	endif
 	# Platform-specific entropy source for Expat
 	ifeq ($(findstring BSD,$(OSNAME)),BSD)
 		COMMONFLAGS += -DHAVE_ARC4RANDOM_BUF

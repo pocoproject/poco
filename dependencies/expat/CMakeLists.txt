@@ -1,6 +1,6 @@
 # Expat XML parser library
-# Version: 2.8.5
-# Source: https://github.com/libexpat/libexpat/releases/tag/R_2_8_5
+# Version: 2.11.0
+# Source: https://github.com/libexpat/libexpat/releases/tag/R_2_11_0
 
 if(POCO_UNBUNDLED)
 	if (ENABLE_XML)
@@ -12,14 +12,12 @@ else()
 	# Core sources -- exclude the per-entropy-source random_*.c files;
 	# those are added conditionally below to mirror the upstream
 	# CMakeLists gating (see expat-2.8.1/CMakeLists.txt).
-	# Also exclude xcsinc.c: unlike xmltok_impl.c/xmltok_ns.c (which guard
-	# themselves with #ifdef XML_TOK_IMPL_C/XML_TOK_NS_C and compile to an
-	# empty translation unit standalone), xcsinc.c has no include guard and
-	# is only meant to be #include-d from xmlparse.c; compiling it as its
-	# own translation unit fails since XML_Char is undefined.
+	# xmltok_impl.c/xmltok_ns.c guard themselves with #ifdef XML_TOK_IMPL_C/
+	# XML_TOK_NS_C and compile to an empty translation unit standalone, so
+	# they need no exclusion. xcs.c (2.10+, replaces the #include-only
+	# xcsinc.c) is a regular translation unit.
 	file(GLOB SRCS_G "src/*.c")
 	list(FILTER SRCS_G EXCLUDE REGEX "/random_.*\\.c$")
-	list(FILTER SRCS_G EXCLUDE REGEX "/xcsinc\\.c$")
 	POCO_SOURCES(SRCS expat ${SRCS_G})
 
 	# Headers
@@ -46,6 +44,13 @@ else()
 	add_library(_BUNDLED_EXPAT OBJECT EXCLUDE_FROM_ALL ${SRCS} ${_BUNDLED_EXPAT_RANDOM_SRCS})
 
 	set_property(TARGET _BUNDLED_EXPAT PROPERTY POSITION_INDEPENDENT_CODE ON)
+
+	# Expat 2.11.0 restored -fno-strict-aliasing in its own build systems and
+	# recommends it to embedders: known strict aliasing violations that
+	# -Wstrict-aliasing=3 does not detect risk miscompilation at -O2/-O3.
+	if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+		target_compile_options(_BUNDLED_EXPAT PRIVATE -fno-strict-aliasing)
+	endif()
 
 	# Match each entropy source file with the macro its body checks for.
 	if(WIN32)
