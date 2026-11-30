@@ -54,13 +54,12 @@ void TimeServiceEventDispatcher::event__wakeUp(const void* pSender, const Servic
 	{
 		Poco::Clock now;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SubscriberMap::iterator it = _subscribers.begin();
+		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
 			if (it->second->expireTime != 0 && it->second->expireTime < now)
 			{
-				SubscriberMap::iterator itDel(it++);
-				_subscribers.erase(itDel);
+				it = _subscribers.erase(it);
 			}
 			else
 			{
@@ -68,11 +67,11 @@ void TimeServiceEventDispatcher::event__wakeUp(const void* pSender, const Servic
 				{
 					event__wakeUpImpl(it->first, data);
 				}
-				catch (Poco::RemotingNG::RemoteException&)
+				catch (const Poco::RemotingNG::RemoteException&)
 				{
 					throw;
 				}
-				catch (Poco::Exception&)
+				catch (const Poco::Exception&)
 				{
 				}
 				++it;

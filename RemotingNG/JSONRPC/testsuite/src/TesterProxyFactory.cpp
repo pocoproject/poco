@@ -19,11 +19,6 @@ TesterProxyFactory::TesterProxyFactory():
 }
 
 
-TesterProxyFactory::~TesterProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* TesterProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new TesterProxy(oid);

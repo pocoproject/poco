@@ -28,7 +28,7 @@ public:
 	TimeServiceSkeleton();
 		/// Creates a TimeServiceSkeleton.
 
-	virtual ~TimeServiceSkeleton();
+	~TimeServiceSkeleton() override = default;
 		/// Destroys a TimeServiceSkeleton.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

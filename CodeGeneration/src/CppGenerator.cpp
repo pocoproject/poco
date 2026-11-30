@@ -273,14 +273,20 @@ void CppGenerator::methodStart(const Poco::CppParser::Function* pFunc, const Cod
 	_inPureVirtualFct = (pFunc->flags() & Poco::CppParser::Function::FN_PURE_VIRTUAL) != 0;
 	if (_isTemplate || _pStruct->isInline() || pFunc->flags() & Poco::CppParser::Function::FN_TEMPLATE)
 	{
+		poco_assert (!pFunc->isDefault());
 		writeMethodStartTemplate(pFunc, properties);
 	}
 	else
 	{
 		writeMethodStartH(pFunc, properties);
 		_inInlineFct = ((pFunc->flags() & Poco::CppParser::Function::FN_INLINE) != 0);
+		_inDefaultedFct = pFunc->isDefault();
 
-		if (!_inInlineFct && !_inPureVirtualFct)
+		if (_inDefaultedFct)
+		{
+			poco_assert (!_inInlineFct);
+		}
+		else if (!_inInlineFct && !_inPureVirtualFct)
 			writeMethodStartCpp(pFunc, properties, _cppOut);
 		else if (!_inPureVirtualFct)
 		{
@@ -366,11 +372,14 @@ void CppGenerator::writeFunctionHeader(const Poco::CppParser::Function* pFunc, b
 			Utility::writeAttributes(out, pFunc->attrs(), 1);
 		}
 		out << "\t"; //indentation
-		if ( (pFunc->flags() & Poco::CppParser::Function::FN_VIRTUAL) || _inPureVirtualFct)
+		if (((pFunc->flags() & Poco::CppParser::Function::FN_VIRTUAL) || _inPureVirtualFct) && (pFunc->flags() & Poco::CppParser::Function::FN_OVERRIDE) == 0)
 			out << Utility::VIRTUAL << " ";
 
 		if (pFunc->flags() & Poco::CppParser::Function::FN_STATIC)
 			out << Utility::STATIC << " ";
+
+		if (pFunc->flags() & Poco::CppParser::Function::FN_EXPLICIT)
+			out << "explicit ";
 	}
 
 	// write the return type
@@ -403,6 +412,12 @@ void CppGenerator::writeFunctionHeader(const Poco::CppParser::Function* pFunc, b
 	else
 		out << ")";
 
+	if (inHFile && (pFunc->flags() & Poco::CppParser::Function::FN_OVERRIDE))
+		out << " override";
+
+	if (inHFile && pFunc->isDefault())
+		out << " = default";
+
 	if (inHFile && _inPureVirtualFct)
 	{
 		out << " = 0";
@@ -430,6 +445,8 @@ void CppGenerator::writeMethodImplementation(const std::string& code)
 	poco_assert (_pFunc);
 	if(_inPureVirtualFct)
 		return;
+	if (_inDefaultedFct)
+		poco_bugcheck_msg("code for a defaulted function");
 
 	if (_isTemplate || _pStruct->isInline() || _pFunc->flags() & Poco::CppParser::Function::FN_TEMPLATE)
 	{
@@ -477,10 +494,11 @@ void CppGenerator::methodEnd(const Poco::CppParser::Function* pFunc, const CodeG
 		std::ostream& out = _pStruct->isInline()? _cppOut : _hOut;
 		out << "\t}\n\n";
 	}
-	else if (!_inInlineFct && !_inPureVirtualFct)
+	else if (!_inInlineFct && !_inPureVirtualFct && !_inDefaultedFct)
 		methodEndImpl(pFunc, properties, _cppOut);
 	_inInlineFct = false;
 	_inPureVirtualFct = false;
+	_inDefaultedFct = false;
 	_pFunc = nullptr;
 }
 
@@ -711,10 +729,10 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 				out << pParam->name();
 			}
 			else if (pVar->isPointer())
-				out << "0";
+				out << "nullptr";
 		}
 		else if (pVar->isPointer())
-			out << "0";
+			out << "nullptr";
 		out << ")";
 
 		first = false;

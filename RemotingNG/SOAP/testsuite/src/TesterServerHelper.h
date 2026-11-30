@@ -29,7 +29,7 @@ public:
 	TesterServerHelper();
 		/// Creates a TesterServerHelper.
 
-	~TesterServerHelper();
+	~TesterServerHelper() = default;
 		/// Destroys the TesterServerHelper.
 
 	static Poco::AutoPtr<TesterRemoteObject> createRemoteObject(Poco::SharedPtr<Tester> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);

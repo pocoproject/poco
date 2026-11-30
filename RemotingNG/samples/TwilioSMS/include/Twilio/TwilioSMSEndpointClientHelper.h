@@ -27,7 +27,7 @@ public:
 	TwilioSMSEndpointClientHelper();
 		/// Creates a TwilioSMSEndpointClientHelper.
 
-	~TwilioSMSEndpointClientHelper();
+	~TwilioSMSEndpointClientHelper() = default;
 		/// Destroys the TwilioSMSEndpointClientHelper.
 
 	static ITwilioSMSEndpoint::Ptr find(const std::string& uri);

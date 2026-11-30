@@ -19,11 +19,6 @@ IAuthTester::IAuthTester():
 }
 
 
-IAuthTester::~IAuthTester()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IAuthTester::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("AuthTester");

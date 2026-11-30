@@ -23,7 +23,7 @@ public:
 	TesterEventDispatcher(ITester* pInterface, const Poco::RemotingNG::Identifiable::ObjectId& objectId, const std::string& protocol);
 		/// Creates a TesterEventDispatcher.
 
-	virtual ~TesterEventDispatcher();
+	~TesterEventDispatcher() override;
 		/// Destroys the TesterEventDispatcher.
 
 	void event__testEvent(const void* pSender, std::string& data);

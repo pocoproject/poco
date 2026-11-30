@@ -27,20 +27,19 @@ class ToppingCollectionEndpointProxy: public Pizzeria::IToppingCollectionEndpoin
 public:
 	using Ptr = Poco::AutoPtr<ToppingCollectionEndpointProxy>;
 
-	ToppingCollectionEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit ToppingCollectionEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a ToppingCollectionEndpointProxy.
 
-	virtual ~ToppingCollectionEndpointProxy();
+	~ToppingCollectionEndpointProxy() override;
 		/// Destroys the ToppingCollectionEndpointProxy.
 
-	std::vector < Pizzeria::ExtTopping > get() const;
+	std::vector < Pizzeria::ExtTopping > get() const override;
 		/// Returns a vector containing the available toppings.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable std::vector < Pizzeria::ExtTopping > _getRet;
 };
 
 

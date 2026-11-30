@@ -28,7 +28,7 @@ public:
 	PizzaCollectionEndpointSkeleton();
 		/// Creates a PizzaCollectionEndpointSkeleton.
 
-	virtual ~PizzaCollectionEndpointSkeleton();
+	~PizzaCollectionEndpointSkeleton() override = default;
 		/// Destroys a PizzaCollectionEndpointSkeleton.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

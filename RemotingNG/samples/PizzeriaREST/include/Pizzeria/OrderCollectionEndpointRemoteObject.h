@@ -32,17 +32,17 @@ public:
 	OrderCollectionEndpointRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Pizzeria::OrderCollectionEndpoint> pServiceObject);
 		/// Creates a OrderCollectionEndpointRemoteObject.
 
-	virtual ~OrderCollectionEndpointRemoteObject();
+	~OrderCollectionEndpointRemoteObject() override;
 		/// Destroys the OrderCollectionEndpointRemoteObject.
 
-	std::vector<Pizzeria::Order> get(int maxOrders = int(10)) const;
+	std::vector<Pizzeria::Order> get(int maxOrders = int(10)) const override;
 		/// Returns a vector containing the most recent orders.
 		/// A maximum number of orders to be returned can be specified.
 
-	Pizzeria::Order post(const Pizzeria::Order& order);
+	Pizzeria::Order post(const Pizzeria::Order& order) override;
 		/// Creates a new Order.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::OrderCollectionEndpoint> _pServiceObject;

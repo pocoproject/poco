@@ -31,10 +31,10 @@
 namespace Pizzeria {
 
 
-class PizzaDeliveryServiceGetAnyPizzaMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetAnyPizzaMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -57,33 +57,11 @@ public:
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getAnyPizza"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getAnyPizza"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getAnyPizza"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::PizzaDeliveryService::getAnyPizza"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -91,10 +69,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetMostPopularToppingMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetMostPopularToppingMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -117,33 +95,11 @@ public:
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getMostPopularTopping"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getMostPopularTopping"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getMostPopularTopping"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::PizzaDeliveryService::getMostPopularTopping"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -151,10 +107,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetPizzaNamesMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetPizzaNamesMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -177,33 +133,11 @@ public:
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getPizzaNames"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getPizzaNames"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getPizzaNames"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::PizzaDeliveryService::getPizzaNames"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -211,10 +145,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetPizzasMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetPizzasMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -237,33 +171,11 @@ public:
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getPizzas"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getPizzas"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getPizzas"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::PizzaDeliveryService::getPizzas"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -271,10 +183,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetToppingsMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetToppingsMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -297,33 +209,11 @@ public:
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getToppings"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getToppings"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getToppings"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::PizzaDeliveryService::getToppings"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -331,10 +221,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceGetWaitTimeMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceGetWaitTimeMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -357,33 +247,11 @@ public:
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getWaitTime"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getWaitTime"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::getWaitTime"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::PizzaDeliveryService::getWaitTime"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -391,10 +259,10 @@ public:
 };
 
 
-class PizzaDeliveryServiceOrderMethodHandler: public Poco::RemotingNG::MethodHandler
+class PizzaDeliveryServiceOrderMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -421,33 +289,11 @@ public:
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::order"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::order"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Pizzeria::PizzaDeliveryService::order"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Pizzeria::PizzaDeliveryService::order"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -468,11 +314,6 @@ PizzaDeliveryServiceSkeleton::PizzaDeliveryServiceSkeleton():
 	addMethodHandler("getToppings"s, new Pizzeria::PizzaDeliveryServiceGetToppingsMethodHandler);
 	addMethodHandler("getWaitTime"s, new Pizzeria::PizzaDeliveryServiceGetWaitTimeMethodHandler);
 	addMethodHandler("order"s, new Pizzeria::PizzaDeliveryServiceOrderMethodHandler);
-}
-
-
-PizzaDeliveryServiceSkeleton::~PizzaDeliveryServiceSkeleton()
-{
 }
 
 

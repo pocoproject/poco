@@ -61,6 +61,11 @@
 #include "TesterRemoteObject.h"
 #include "TesterProxy.h"
 #include "TesterEventSubscriber.h"
+#include "LocalEventTester.h"
+#include "LocalEventTesterServerHelper.h"
+#include "LocalEventTesterProxy.h"
+#include "DerivedLocalEventTesterServerHelper.h"
+#include "DerivedLocalEventTesterProxy.h"
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -1680,6 +1685,58 @@ void RemotingTest::testEventUnsubscribeFailureLeavesNoSubscription()
 }
 
 
+void RemotingTest::testServiceWithoutRemoteEvents()
+{
+	// A service whose only event is marked remote=false is served without
+	// event support.
+	const std::string uri = LocalEventTesterServerHelper::registerObject(new LocalEventTester, "TheLocalEventTester", _listener);
+	Poco::AutoPtr<LocalEventTesterProxy> pProxy = new LocalEventTesterProxy("TheLocalEventTester");
+	pProxy->remoting__connect("tcp", uri);
+
+	const int result = pProxy->echo(42);
+	pProxy = nullptr;
+	LocalEventTesterServerHelper::unregisterObject(uri);
+
+	assertEqual (42, result);
+}
+
+
+void RemotingTest::testEventOfServiceWithLocalBase()
+{
+	// The event of a base class that is not remote does not count as an
+	// event of the service; the service's own remote event is delivered.
+	constexpr long EVENT_TIMEOUT = 2000;
+
+	Poco::SharedPtr<DerivedLocalEventTester> pService = new DerivedLocalEventTester;
+	const std::string uri = DerivedLocalEventTesterServerHelper::registerObject(pService, "TheDerivedLocalEventTester", _listener);
+	DerivedLocalEventTesterServerHelper::enableEvents(uri, "tcp");
+
+	Poco::RemotingNG::TCP::Listener::Ptr pEventListener = new Poco::RemotingNG::TCP::Listener;
+	Poco::AutoPtr<DerivedLocalEventTesterProxy> pProxy = new DerivedLocalEventTesterProxy("TheDerivedLocalEventTester");
+	pProxy->remoting__connect("tcp", uri);
+	pProxy->remoting__enableEvents(pEventListener);
+	pProxy->derivedEvent += Poco::delegate(this, &RemotingTest::onEvent);
+
+	const int result = pProxy->echo(42);
+	_eventArg.clear();
+	std::string arg("s3cr3t");
+	pService->derivedEvent(this, arg);
+	const bool received = _eventReceived.tryWait(EVENT_TIMEOUT);
+
+	pProxy->derivedEvent -= Poco::delegate(this, &RemotingTest::onEvent);
+	pProxy->remoting__enableEvents(pEventListener, false);
+	// Served after the unsubscribe, so the object is unregistered after it.
+	const int resultAfterUnsubscribe = pProxy->echo(43);
+	pProxy = nullptr;
+	DerivedLocalEventTesterServerHelper::unregisterObject(uri);
+
+	assertEqual (42, result);
+	assert (received);
+	assert (_eventArg == "s3cr3t");
+	assertEqual (43, resultAfterUnsubscribe);
+}
+
+
 void RemotingTest::onVoidEvent(const void* /*pSender*/)
 {
 	_eventArg = "FIRED";
@@ -2042,6 +2099,8 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionFailureLeavesNoSubscription);
 	CppUnit_addTest(pSuite, RemotingTest, testEventSubscriptionFailureNotRenewed);
 	CppUnit_addTest(pSuite, RemotingTest, testEventUnsubscribeFailureLeavesNoSubscription);
+	CppUnit_addTest(pSuite, RemotingTest, testServiceWithoutRemoteEvents);
+	CppUnit_addTest(pSuite, RemotingTest, testEventOfServiceWithLocalBase);
 
 	return pSuite;
 }

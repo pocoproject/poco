@@ -27,7 +27,7 @@ public:
 	ITester();
 		/// Creates a ITester.
 
-	virtual ~ITester();
+	~ITester() override = default;
 		/// Destroys the ITester.
 
 	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();

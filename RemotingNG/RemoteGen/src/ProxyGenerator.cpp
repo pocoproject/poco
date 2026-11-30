@@ -78,6 +78,18 @@ std::string ProxyGenerator::generateRetParamName(const Poco::CppParser::Function
 	return result;
 }
 
+
+bool ProxyGenerator::returnsLocalValue(const Poco::CppParser::Function* pFunc, bool useCache)
+{
+	// a cached method returns the member on a cache hit
+	if (useCache || generateRetParamName(pFunc).empty())
+		return false;
+
+	Poco::CppParser::Parameter retParam(pFunc->getReturnParameter() + " dummy", nullptr);
+	return !retParam.isReference() && !retParam.isPointer();
+}
+
+
 std::string ProxyGenerator::generateFunctResultName(const Poco::CppParser::Function* pFunc)
 {
 	std::string result("_");
@@ -91,14 +103,15 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 {
 	AbstractGenerator::structStart(pStruct, properties);
 	// add constructor/destructor
-	Poco::CppParser::Function* pConstr = new Poco::CppParser::Function(_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pConstr = new Poco::CppParser::Function("explicit " + _pStruct->name(), _pStruct);
 	//const Identifiable::ObjectId& oid
 	Poco::CppParser::Parameter* pParam1 = new Poco::CppParser::Parameter("const Poco::RemotingNG::Identifiable::ObjectId& oid", pConstr);
 	pConstr->addParameter(pParam1);
 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
-	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("virtual ~")+_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
 
@@ -108,9 +121,10 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 	_cppGen.addSrcIncludeFile("Poco/RemotingNG/Deserializer.h");
 	_cppGen.addSrcIncludeFile("Poco/RemotingNG/TypeSerializer.h");
 	_cppGen.addSrcIncludeFile("Poco/RemotingNG/TypeDeserializer.h");
-	// add a method virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const
-	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
+	// add a method const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override
+	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->makeOverride();
 	pTypeId->makeInline();
 
 	// add a member: static const std::string DEFAULT_NS;
@@ -121,13 +135,14 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 
 	// replicate parent functions
 	handleParentFunctions(pStruct);
-	// checks if the class or any parent contains public BasicEvents
+	// checks if the class or any remote parent contains remote events
 	checkForParentEventMembers(pStruct);
 	checkForEventMembers(pStruct);
 
 	if (_hasEvents)
 	{
-		Poco::CppParser::Function* pEvents = new Poco::CppParser::Function("virtual std::string remoting__enableEvents", _pStruct);
+		Poco::CppParser::Function* pEvents = new Poco::CppParser::Function("std::string remoting__enableEvents", _pStruct);
+		pEvents->makeOverride();
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter("Poco::RemotingNG::Listener::Ptr pListener", nullptr);
 		pEvents->addParameter(pParam);
 		pParam = new Poco::CppParser::Parameter("bool enable = true", nullptr);
@@ -186,6 +201,7 @@ void ProxyGenerator::methodStart(const Poco::CppParser::Function* pFuncOld, cons
 		_functions.insert(pFuncOld->name());
 
 		Poco::CppParser::Function* pFunc = methodClone(pFuncOld, methodProperties);
+		pFunc->makeOverride();
 		methodStartImpl(pFunc, methodProperties);
 	}
 }
@@ -235,7 +251,7 @@ void ProxyGenerator::methodStartImpl(Poco::CppParser::Function* pFunc, const Cod
 	}
 
 	std::string retParamName = generateRetParamName(pFunc);
-	if (!retParamName.empty())
+	if (!retParamName.empty() && !returnsLocalValue(pFunc, enableCachingForThisMethod))
 	{
 		Poco::CppParser::Parameter p(pFunc->getReturnParameter() + " " + retParamName, nullptr);
 		std::string decl("mutable " + p.declType());
@@ -891,9 +907,9 @@ void ProxyGenerator::writeDeserializingBlock(const Poco::CppParser::Function* pF
 
 		writeTypeDeserializers(pFunc, attrs, outParams, useCache, "", gen);
 
-		std::string retParamName(generateRetParamName(pFunc));
+		std::string retParamName(returnsLocalValue(pFunc, useCache) ? "remoting__return" : generateRetParamName(pFunc));
 		bool hasReturnParam = !retParamName.empty();
-		writeDeserializeReturnParam(pFunc, gen);
+		writeDeserializeReturnParam(pFunc, useCache, gen);
 
 		writeTypeDeserializers(pFunc, elems, outParams, useCache, "", gen);
 		if (name != responseName)
@@ -1105,9 +1121,10 @@ void ProxyGenerator::writeTypeDeserializers(const Poco::CppParser::Function* pFu
 }
 
 
-void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, CodeGenerator& gen)
+void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, bool useCache, CodeGenerator& gen)
 {
-	std::string retParamName(generateRetParamName(pFunc));
+	const bool localReturn = returnsLocalValue(pFunc, useCache);
+	std::string retParamName(localReturn ? "remoting__return" : generateRetParamName(pFunc));
 	bool hasReturnParam = !retParamName.empty();
 
 	// always get the return param first
@@ -1163,7 +1180,11 @@ void ProxyGenerator::writeDeserializeReturnParam(const Poco::CppParser::Function
 			&& !GenUtility::isStdOptionalType(pFunc->nameSpace(), &retParam);
 		bool needsReset = GenUtility::isStdOptionalType(pFunc->nameSpace(), &retParam);
 
-		if (needsClear)
+		if (localReturn)
+		{
+			gen.writeMethodImplementation(retParam.declType() + " " + retParamName + "{};");
+		}
+		else if (needsClear)
 		{
 			gen.writeMethodImplementation(retParamName+".clear();");
 		}
@@ -1376,6 +1397,8 @@ void ProxyGenerator::doElemAttrSplit(const Poco::CppParser::Function* pFunc, Ord
 
 void ProxyGenerator::checkForEventMembers(const Poco::CppParser::Struct* pStruct)
 {
+	CodeGenerator::Properties classProperties;
+	Poco::CodeGeneration::GeneratorEngine::parseProperties(pStruct, classProperties);
 	Poco::CppParser::NameSpace::SymbolTable tbl;
 	pStruct->variables(tbl);
 	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
@@ -1383,13 +1406,9 @@ void ProxyGenerator::checkForEventMembers(const Poco::CppParser::Struct* pStruct
 	for (; it != itEnd; ++it)
 	{
 		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
-		const std::string& varType = pVar->declType();
-		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC && !(pVar->flags() & Poco::CppParser::Variable::VAR_STATIC))
+		if (GenUtility::isRemoteEventMember(pVar, classProperties))
 		{
-			if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
-			{
-				_events.push_back(pVar->name());
-			}
+			_events.push_back(pVar->name());
 		}
 
 	}
@@ -1425,22 +1444,8 @@ void ProxyGenerator::checkForParentEventMembers(const Poco::CppParser::Struct* p
 
 void ProxyGenerator::checkForParentEventMembersImpl(const Poco::CppParser::Struct* pStruct)
 {
-	Poco::CppParser::NameSpace::SymbolTable tbl;
-	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
-	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
-		const std::string& varType = pVar->declType();
-		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC && !(pVar->flags() & Poco::CppParser::Variable::VAR_STATIC))
-		{
-			if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
-			{
-				_hasEvents = true;
-			}
-		}
-	}
+	if (GenUtility::hasRemoteEvents(pStruct))
+		_hasEvents = true;
 }
 
 

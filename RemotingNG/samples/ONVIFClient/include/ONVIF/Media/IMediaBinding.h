@@ -31,7 +31,7 @@ public:
 	IMediaBinding();
 		/// Creates a IMediaBinding.
 
-	virtual ~IMediaBinding();
+	~IMediaBinding() override = default;
 		/// Destroys the IMediaBinding.
 
 	virtual void addAudioDecoderConfiguration(const std::string& profileToken, const std::string& configurationToken) = 0;

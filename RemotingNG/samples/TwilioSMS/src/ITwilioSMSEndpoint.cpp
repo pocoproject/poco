@@ -22,11 +22,6 @@ ITwilioSMSEndpoint::ITwilioSMSEndpoint():
 }
 
 
-ITwilioSMSEndpoint::~ITwilioSMSEndpoint()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& ITwilioSMSEndpoint::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("Twilio.TwilioSMSEndpoint");

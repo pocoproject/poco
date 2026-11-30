@@ -23,11 +23,6 @@ IDeviceIOBinding::IDeviceIOBinding():
 }
 
 
-IDeviceIOBinding::~IDeviceIOBinding()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IDeviceIOBinding::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("ONVIF.DeviceIO.DeviceIOBinding");

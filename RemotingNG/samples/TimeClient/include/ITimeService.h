@@ -32,7 +32,7 @@ public:
 	ITimeService();
 		/// Creates a ITimeService.
 
-	virtual ~ITimeService();
+	~ITimeService() override = default;
 		/// Destroys the ITimeService.
 
 	virtual Poco::DateTime currentTime() const = 0;

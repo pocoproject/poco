@@ -40,6 +40,8 @@ Function::Function(const std::string& decl, NameSpace* pNameSpace):
 		_flags |= FN_INLINE;
 	if (hasAttr(decl, "template"))
 		_flags |= FN_TEMPLATE;
+	if (hasAttr(decl, "explicit"))
+		_flags |= FN_EXPLICIT;
 
 	if (isMethod() || isFunction())
 	{
@@ -48,10 +50,11 @@ Function::Function(const std::string& decl, NameSpace* pNameSpace):
 		const std::size_t pos = std::min(decl.rfind(name()), decl.size());
 		if (pos > headEnd)
 			_retParam = decl.substr(headEnd, pos - headEnd);
-		// eliminate static, virtual, inline
+		// eliminate static, virtual, inline, explicit
 		_retParam = replace(_retParam, "static ", "");
 		_retParam = replace(_retParam, "virtual ", "");
 		_retParam = replace(_retParam, "inline ", "");
+		_retParam = replace(_retParam, "explicit ", "");
 		Poco::trimInPlace(_retParam);
 	}
 }

@@ -105,7 +105,8 @@ void EventDispatcherGenerator::structStart(const Poco::CppParser::Struct* pStruc
 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
-	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("virtual ~")+_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 	// include as fwd decl the concrete RemoteObject
 	_cppGen.addIncludeFile("Poco/RemotingNG/EventDispatcher.h");
@@ -1018,13 +1019,12 @@ void EventDispatcherGenerator::eventCodeGen(const Poco::CppParser::Function* pFu
 	gen.writeMethodImplementation("{");
 	gen.writeMethodImplementation("\tPoco::Clock now;");
 	gen.writeMethodImplementation("\tPoco::FastMutex::ScopedLock lock(_mutex);");
-	gen.writeMethodImplementation("\tSubscriberMap::iterator it = _subscribers.begin();");
+	gen.writeMethodImplementation("\tauto it = _subscribers.begin();");
 	gen.writeMethodImplementation("\twhile (it != _subscribers.end())");
 	gen.writeMethodImplementation("\t{");
 	gen.writeMethodImplementation("\t\tif (it->second->expireTime != 0 && it->second->expireTime < now)");
 	gen.writeMethodImplementation("\t\t{");
-	gen.writeMethodImplementation("\t\t\tSubscriberMap::iterator itDel(it++);");
-	gen.writeMethodImplementation("\t\t\t_subscribers.erase(itDel);");
+	gen.writeMethodImplementation("\t\t\tit = _subscribers.erase(it);");
 	gen.writeMethodImplementation("\t\t}");
 	gen.writeMethodImplementation("\t\telse");
 	gen.writeMethodImplementation("\t\t{");
@@ -1051,7 +1051,7 @@ void EventDispatcherGenerator::eventCodeGen(const Poco::CppParser::Function* pFu
 			}
 		}
 		gen.writeMethodImplementation("\t\t\t}");
-		gen.writeMethodImplementation("\t\t\tcatch (Poco::Exception&)");
+		gen.writeMethodImplementation("\t\t\tcatch (const Poco::Exception&)");
 		gen.writeMethodImplementation("\t\t\t{");
 		gen.writeMethodImplementation("\t\t\t}");
 	}
@@ -1078,11 +1078,11 @@ void EventDispatcherGenerator::eventCodeGen(const Poco::CppParser::Function* pFu
 			}
 		}
 		gen.writeMethodImplementation("\t\t\t}");
-		gen.writeMethodImplementation("\t\t\tcatch (Poco::RemotingNG::RemoteException&)");
+		gen.writeMethodImplementation("\t\t\tcatch (const Poco::RemotingNG::RemoteException&)");
 		gen.writeMethodImplementation("\t\t\t{");
 		gen.writeMethodImplementation("\t\t\t\tthrow;");
 		gen.writeMethodImplementation("\t\t\t}");
-		gen.writeMethodImplementation("\t\t\tcatch (Poco::Exception&)");
+		gen.writeMethodImplementation("\t\t\tcatch (const Poco::Exception&)");
 		gen.writeMethodImplementation("\t\t\t{");
 		gen.writeMethodImplementation("\t\t\t}");
 	}

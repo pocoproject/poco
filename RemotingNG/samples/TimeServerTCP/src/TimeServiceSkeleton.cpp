@@ -25,10 +25,10 @@
 namespace Services {
 
 
-class TimeServiceCurrentTimeMethodHandler: public Poco::RemotingNG::MethodHandler
+class TimeServiceCurrentTimeMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -47,33 +47,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<Poco::DateTime>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, remoting__return, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Services::TimeService::currentTime"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Services::TimeService::currentTime"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Services::TimeService::currentTime"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Services::TimeService::currentTime"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -81,10 +59,10 @@ public:
 };
 
 
-class TimeServiceWakeMeUpMethodHandler: public Poco::RemotingNG::MethodHandler
+class TimeServiceWakeMeUpMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -106,33 +84,11 @@ public:
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Services::TimeService::wakeMeUp"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Services::TimeService::wakeMeUp"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Services::TimeService::wakeMeUp"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Services::TimeService::wakeMeUp"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -148,11 +104,6 @@ TimeServiceSkeleton::TimeServiceSkeleton():
 	
 	addMethodHandler("currentTime"s, new Services::TimeServiceCurrentTimeMethodHandler);
 	addMethodHandler("wakeMeUp"s, new Services::TimeServiceWakeMeUpMethodHandler);
-}
-
-
-TimeServiceSkeleton::~TimeServiceSkeleton()
-{
 }
 
 

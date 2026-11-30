@@ -14,6 +14,7 @@
 #include "SkeletonGenerator.h"
 #include "InterfaceGenerator.h"
 #include "EventDispatcherGenerator.h"
+#include "GenUtility.h"
 #include "Poco/CodeGeneration/Utility.h"
 #include "Poco/CodeGeneration/GeneratorEngine.h"
 #include "Poco/CppParser/Function.h"
@@ -71,6 +72,7 @@ void ServerHelperGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
 	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeDefault();
 	pDestr->setAccess(Poco::CppParser::Symbol::ACC_PUBLIC);
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
@@ -144,7 +146,7 @@ void ServerHelperGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	Poco::CppParser::Function* pShutdown = new Poco::CppParser::Function("static void shutdown", _pStruct);
 	pShutdown->addDocumentation(" Removes the Skeleton for " + pStruct->fullName() + " from the ORB.");
 
-	bool events = hasEvents(pStruct);
+	bool events = GenUtility::hasRemoteEvents(pStruct);
 	if (events)
 	{
 		Poco::CppParser::Function* pEnableEvents = new Poco::CppParser::Function("static void enableEvents", _pStruct);
@@ -451,26 +453,4 @@ void ServerHelperGenerator::enableEventsImplCodeGen(const Poco::CppParser::Funct
 	gen.writeMethodImplementation("\tpRemoteObject->remoting__enableRemoteEvents(protocol);");
 	gen.writeMethodImplementation("}");
 	gen.writeMethodImplementation("else throw Poco::NotFoundException(\"remote object\", uri);");
-}
-
-
-bool ServerHelperGenerator::hasEvents(const Poco::CppParser::Struct* pStruct)
-{
-	Poco::CppParser::NameSpace::SymbolTable tbl;
-	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
-	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
-		const std::string& varType = pVar->declType();
-		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC)
-		{
-			if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
-			{
-				return true;
-			}
-		}
-	}
-	return false;
 }

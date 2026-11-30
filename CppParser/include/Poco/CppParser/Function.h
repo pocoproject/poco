@@ -45,7 +45,8 @@ public:
 		FN_OVERRIDE     = 128, /// The function is override.
 		FN_NOEXCEPT     = 256, /// The function is noexcept.
 		FN_DEFAULT      = 512, /// The function is default.
-		FN_DELETE       = 1024 /// The function has been deleted.
+		FN_DELETE       = 1024, /// The function has been deleted.
+		FN_EXPLICIT     = 2048 /// The constructor is explicit.
 	};
 
 	using Parameters = std::vector<Parameter*>;

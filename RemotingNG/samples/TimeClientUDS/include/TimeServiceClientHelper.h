@@ -29,7 +29,7 @@ public:
 	TimeServiceClientHelper();
 		/// Creates a TimeServiceClientHelper.
 
-	~TimeServiceClientHelper();
+	~TimeServiceClientHelper() = default;
 		/// Destroys the TimeServiceClientHelper.
 
 	static ITimeService::Ptr find(const std::string& uri);

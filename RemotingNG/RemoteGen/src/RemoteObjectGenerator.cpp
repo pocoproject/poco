@@ -66,7 +66,8 @@ void RemoteObjectGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
-	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("virtual ~")+_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
 	[[maybe_unused]] Poco::CppParser::TypeAlias* pTypeAlias = new Poco::CppParser::TypeAlias("using Ptr = Poco::AutoPtr<" + generateClassName(pStruct) + ">", _pStruct); // registers itself with _pStruct
@@ -77,23 +78,27 @@ void RemoteObjectGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	_cppGen.addIncludeFile("Poco/RemotingNG/Identifiable.h");
 	Poco::CppParser::Variable* pVar = new Poco::CppParser::Variable("Poco::SharedPtr<" + pStruct->fullName() + "> _pServiceObject", _pStruct);
 	pVar->setAccess(Poco::CppParser::Symbol::ACC_PRIVATE);
-	// add a method virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const
-	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
+	// add a method const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override
+	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->makeOverride();
 	pTypeId->makeInline();
 
 	if (GenUtility::hasEvents(pStruct))
 	{
-		Poco::CppParser::Function* pEvents = new Poco::CppParser::Function("virtual std::string remoting__enableEvents", _pStruct);
+		Poco::CppParser::Function* pEvents = new Poco::CppParser::Function("std::string remoting__enableEvents", _pStruct);
+		pEvents->makeOverride();
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter("Poco::RemotingNG::Listener::Ptr pListener", nullptr);
 		pEvents->addParameter(pParam);
 		pParam = new Poco::CppParser::Parameter("bool enable = true", nullptr);
 		pEvents->addParameter(pParam);
 
-		Poco::CppParser::Function* pHasEvents = new Poco::CppParser::Function("virtual bool remoting__hasEvents", _pStruct);
+		Poco::CppParser::Function* pHasEvents = new Poco::CppParser::Function("bool remoting__hasEvents", _pStruct);
 		pHasEvents->makeConst();
+		pHasEvents->makeOverride();
 
-		Poco::CppParser::Function* pRemoteEvents = new Poco::CppParser::Function("virtual void remoting__enableRemoteEvents", _pStruct);
+		Poco::CppParser::Function* pRemoteEvents = new Poco::CppParser::Function("void remoting__enableRemoteEvents", _pStruct);
+		pRemoteEvents->makeOverride();
 		pParam = new Poco::CppParser::Parameter("const std::string& protocol", nullptr);
 		pRemoteEvents->addParameter(pParam);
 
@@ -148,6 +153,7 @@ void RemoteObjectGenerator::methodStart(const Poco::CppParser::Function* pFuncOl
 	{
 		_functions.insert(pFuncOld->name());
 		Poco::CppParser::Function* pFunc = methodClone(pFuncOld, properties);
+		pFunc->makeOverride();
 		pFunc->makeInline(); // impl is just one single line
 		Poco::CodeGeneration::CodeGenerator::Properties::const_iterator itSync = properties.find(Poco::CodeGeneration::Utility::SYNCHRONIZED);
 		if (itSync != properties.end() && (itSync->second == Utility::VAL_TRUE || itSync->second.empty() || itSync->second == "all" || itSync->second == "remote"))

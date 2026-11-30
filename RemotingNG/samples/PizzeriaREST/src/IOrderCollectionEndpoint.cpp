@@ -24,11 +24,6 @@ IOrderCollectionEndpoint::IOrderCollectionEndpoint():
 }
 
 
-IOrderCollectionEndpoint::~IOrderCollectionEndpoint()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IOrderCollectionEndpoint::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("Pizzeria.OrderCollectionEndpoint");

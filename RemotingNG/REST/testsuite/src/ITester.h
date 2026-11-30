@@ -27,7 +27,7 @@ public:
 	ITester();
 		/// Creates a ITester.
 
-	virtual ~ITester();
+	~ITester() override = default;
 		/// Destroys the ITester.
 
 	virtual void delete_(int id) = 0;

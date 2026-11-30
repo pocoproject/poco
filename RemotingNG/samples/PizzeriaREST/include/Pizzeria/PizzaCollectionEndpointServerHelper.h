@@ -34,7 +34,7 @@ public:
 	PizzaCollectionEndpointServerHelper();
 		/// Creates a PizzaCollectionEndpointServerHelper.
 
-	~PizzaCollectionEndpointServerHelper();
+	~PizzaCollectionEndpointServerHelper() = default;
 		/// Destroys the PizzaCollectionEndpointServerHelper.
 
 	static Poco::AutoPtr<Pizzeria::PizzaCollectionEndpointRemoteObject> createRemoteObject(Poco::SharedPtr<Pizzeria::PizzaCollectionEndpoint> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);

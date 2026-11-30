@@ -44,6 +44,13 @@ public:
 
 	[[nodiscard]] static bool isRemoteEvent(const Poco::CppParser::Variable* pVar, const Poco::CodeGeneration::CodeGenerator::Properties& properties);
 
+	[[nodiscard]] static bool isRemoteEventMember(const Poco::CppParser::Variable* pVar, const Poco::CodeGeneration::CodeGenerator::Properties& classProperties);
+		/// Returns true if pVar is a remote event, with the properties of pVar
+		/// applied over the given properties of its class.
+
+	[[nodiscard]] static bool hasRemoteEvents(const Poco::CppParser::Struct* pStruct);
+		/// Returns true if the class itself declares a remote event.
+
 	[[nodiscard]] static std::string getMethodName(const Poco::CppParser::Function* pFunc);
 
 	[[nodiscard]] static std::string getRequestMethodName(const Poco::CppParser::Function* pFunc);
@@ -132,10 +139,10 @@ public:
 		///Returns a microseconds value
 
 	[[nodiscard]] static bool hasEvents(const Poco::CppParser::Struct* pService);
-		/// Check if the Struct or any of its parent classes have events
+		/// Check if the Struct or any of its remote parent classes have remote events
 
 	[[nodiscard]] static bool parentsHaveEvents(const Poco::CppParser::Struct* pStruct);
-		/// Checks only the parent classes for exporting events
+		/// Checks only the remote parent classes for remote events
 
 	static void checkFunctionParams(const Poco::CppParser::Function* pFunction);
 		/// Checks for unnamed parameters.

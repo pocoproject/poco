@@ -27,18 +27,18 @@ public:
 	TesterRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Tester> pServiceObject);
 		/// Creates a TesterRemoteObject.
 
-	virtual ~TesterRemoteObject();
+	~TesterRemoteObject() override;
 		/// Destroys the TesterRemoteObject.
 
-	void delete_(int id);
+	void delete_(int id) override;
 
-	Object get(int id, const std::string& options = std::string("none"));
+	Object get(int id, const std::string& options = std::string("none")) override;
 
-	Object post(int id, const Object& object);
+	Object post(int id, const Object& object) override;
 
-	Object put(int id, const Object& object);
+	Object put(int id, const Object& object) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Tester> _pServiceObject;

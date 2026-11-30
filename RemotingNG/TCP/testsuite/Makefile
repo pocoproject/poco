@@ -20,7 +20,24 @@ objects = \
 	TesterProxyFactory \
 	TesterRemoteObject \
 	TesterServerHelper \
-	TesterSkeleton
+	TesterSkeleton \
+	LocalEventTester \
+	ILocalEventTester \
+	LocalEventTesterClientHelper \
+	LocalEventTesterProxy \
+	LocalEventTesterProxyFactory \
+	LocalEventTesterRemoteObject \
+	LocalEventTesterServerHelper \
+	LocalEventTesterSkeleton \
+	IDerivedLocalEventTester \
+	DerivedLocalEventTesterClientHelper \
+	DerivedLocalEventTesterEventDispatcher \
+	DerivedLocalEventTesterEventSubscriber \
+	DerivedLocalEventTesterProxy \
+	DerivedLocalEventTesterProxyFactory \
+	DerivedLocalEventTesterRemoteObject \
+	DerivedLocalEventTesterServerHelper \
+	DerivedLocalEventTesterSkeleton
 
 target         = testrunner
 target_version = 1

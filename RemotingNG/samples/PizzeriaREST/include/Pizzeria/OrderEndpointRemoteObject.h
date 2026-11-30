@@ -32,19 +32,19 @@ public:
 	OrderEndpointRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Pizzeria::OrderEndpoint> pServiceObject);
 		/// Creates a OrderEndpointRemoteObject.
 
-	virtual ~OrderEndpointRemoteObject();
+	~OrderEndpointRemoteObject() override;
 		/// Destroys the OrderEndpointRemoteObject.
 
-	void delete_(int orderNumber);
+	void delete_(int orderNumber) override;
 		/// Deletes the Order with the given ID.
 
-	Pizzeria::Order get(int orderNumber) const;
+	Pizzeria::Order get(int orderNumber) const override;
 		/// Returns the Order with the given orderId.
 
-	Pizzeria::Order patch(int orderNumber, const Pizzeria::Order& order);
+	Pizzeria::Order patch(int orderNumber, const Pizzeria::Order& order) override;
 		/// Changes the given order.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::OrderEndpoint> _pServiceObject;

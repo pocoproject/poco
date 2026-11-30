@@ -22,10 +22,10 @@
 #include "Poco/SharedPtr.h"
 
 
-class TesterDelete_MethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterDelete_MethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -49,33 +49,11 @@ public:
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Tester::delete_"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Tester::delete_"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Tester::delete_"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Tester::delete_"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -83,10 +61,10 @@ public:
 };
 
 
-class TesterGetMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterGetMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -115,33 +93,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<Object>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, remoting__return, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Tester::get"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Tester::get"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Tester::get"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Tester::get"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -149,10 +105,10 @@ public:
 };
 
 
-class TesterPostMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterPostMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -179,33 +135,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<Object>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, remoting__return, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Tester::post"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Tester::post"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Tester::post"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Tester::post"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -213,10 +147,10 @@ public:
 };
 
 
-class TesterPutMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterPutMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -243,33 +177,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<Object>::serialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, remoting__return, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 		}
-		catch (const Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				remoting__trans.reportException("Tester::put"s, e);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (const std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				const Poco::Exception exc(e.what());
-				remoting__trans.reportException("Tester::put"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				const Poco::Exception exc("Unknown Exception"s);
-				remoting__trans.reportException("Tester::put"s, exc);
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				reportAndReplyFault(remoting__trans, "Tester::put"s, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -287,11 +199,6 @@ TesterSkeleton::TesterSkeleton():
 	addMethodHandler("get"s, new TesterGetMethodHandler);
 	addMethodHandler("post"s, new TesterPostMethodHandler);
 	addMethodHandler("put"s, new TesterPutMethodHandler);
-}
-
-
-TesterSkeleton::~TesterSkeleton()
-{
 }
 
 

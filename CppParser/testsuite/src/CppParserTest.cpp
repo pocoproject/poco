@@ -466,6 +466,45 @@ public:
 }
 
 
+void CppParserTest::testParseExplicitConstructor()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+class Foo
+{
+public:
+    Foo();
+    explicit Foo(int x);
+};
+)", st);
+
+	Symbol* pSym = st.lower_bound("Foo")->second;
+	Struct* pClass = dynamic_cast<Struct*>(pSym);
+	assertTrue (pClass != nullptr);
+
+	bool foundExplicit = false;
+	for (auto it = pClass->begin(); it != pClass->end(); ++it)
+	{
+		const auto* pFunc = dynamic_cast<const Function*>(it->second);
+		if (pFunc != nullptr && pFunc->name() == "Foo")
+		{
+			assertTrue (pFunc->isConstructor());
+			assertTrue (pFunc->getReturnParameter().empty());
+			if (pFunc->countParameters() == 1)
+			{
+				assertTrue ((pFunc->flags() & Function::FN_EXPLICIT) != 0);
+				foundExplicit = true;
+			}
+			else
+			{
+				assertTrue ((pFunc->flags() & Function::FN_EXPLICIT) == 0);
+			}
+		}
+	}
+	assertTrue (foundExplicit);
+}
+
+
 void CppParserTest::testParseAnonymousNamespace()
 {
 	NameSpace::SymbolTable st;
@@ -1704,6 +1743,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseAlignas);
 	CppUnit_addTest(pSuite, CppParserTest, testParseNoexceptExpr);
 	CppUnit_addTest(pSuite, CppParserTest, testParseDeleteDefault);
+	CppUnit_addTest(pSuite, CppParserTest, testParseExplicitConstructor);
 	CppUnit_addTest(pSuite, CppParserTest, testParseAnonymousNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFriendInline);
 	CppUnit_addTest(pSuite, CppParserTest, testParseNestedNamespace);

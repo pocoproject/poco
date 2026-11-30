@@ -24,11 +24,6 @@ ToppingCollectionEndpointProxyFactory::ToppingCollectionEndpointProxyFactory():
 }
 
 
-ToppingCollectionEndpointProxyFactory::~ToppingCollectionEndpointProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* ToppingCollectionEndpointProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new Pizzeria::ToppingCollectionEndpointProxy(oid);

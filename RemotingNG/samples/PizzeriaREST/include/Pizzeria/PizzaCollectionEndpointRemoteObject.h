@@ -32,13 +32,13 @@ public:
 	PizzaCollectionEndpointRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Pizzeria::PizzaCollectionEndpoint> pServiceObject);
 		/// Creates a PizzaCollectionEndpointRemoteObject.
 
-	virtual ~PizzaCollectionEndpointRemoteObject();
+	~PizzaCollectionEndpointRemoteObject() override;
 		/// Destroys the PizzaCollectionEndpointRemoteObject.
 
-	std::vector<Pizzeria::Pizza> get() const;
+	std::vector<Pizzeria::Pizza> get() const override;
 		/// Returns a vector containing the available pizzas.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::PizzaCollectionEndpoint> _pServiceObject;

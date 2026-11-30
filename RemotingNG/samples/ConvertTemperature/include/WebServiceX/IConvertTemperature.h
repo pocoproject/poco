@@ -30,7 +30,7 @@ public:
 	IConvertTemperature();
 		/// Creates a IConvertTemperature.
 
-	virtual ~IConvertTemperature();
+	~IConvertTemperature() override = default;
 		/// Destroys the IConvertTemperature.
 
 	virtual void convertTemp(double temperature, const std::string& fromUnit, const std::string& toUnit, double& convertTempResult) = 0;

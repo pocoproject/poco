@@ -24,11 +24,6 @@ PizzaPickupServiceProxyFactory::PizzaPickupServiceProxyFactory():
 }
 
 
-PizzaPickupServiceProxyFactory::~PizzaPickupServiceProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* PizzaPickupServiceProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new Pizzeria::PizzaPickupServiceProxy(oid);

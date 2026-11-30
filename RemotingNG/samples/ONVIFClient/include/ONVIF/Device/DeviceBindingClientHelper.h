@@ -28,7 +28,7 @@ public:
 	DeviceBindingClientHelper();
 		/// Creates a DeviceBindingClientHelper.
 
-	~DeviceBindingClientHelper();
+	~DeviceBindingClientHelper() = default;
 		/// Destroys the DeviceBindingClientHelper.
 
 	static IDeviceBinding::Ptr find(const std::string& uri);

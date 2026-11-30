@@ -26,15 +26,10 @@ namespace
 
 
 TimeServiceClientHelper::TimeServiceClientHelper():
-	_pORB(0)
+	_pORB(nullptr)
 {
 	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("Services.TimeService", new TimeServiceProxyFactory);
-}
-
-
-TimeServiceClientHelper::~TimeServiceClientHelper()
-{
 }
 
 

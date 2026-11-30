@@ -26,10 +26,10 @@ public:
 	WeatherProxyFactory();
 		/// Creates a WeatherProxyFactory.
 
-	~WeatherProxyFactory();
+	~WeatherProxyFactory() override = default;
 		/// Destroys the WeatherProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

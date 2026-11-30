@@ -26,71 +26,71 @@ class DeviceIOBindingProxy: public ONVIF::DeviceIO::IDeviceIOBinding, public Poc
 public:
 	using Ptr = Poco::AutoPtr<DeviceIOBindingProxy>;
 
-	DeviceIOBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit DeviceIOBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a DeviceIOBindingProxy.
 
-	virtual ~DeviceIOBindingProxy();
+	~DeviceIOBindingProxy() override;
 		/// Destroys the DeviceIOBindingProxy.
 
-	virtual void getAudioOutputConfiguration(const std::string& audioOutputToken, ONVIF::AudioOutputConfiguration& audioOutputConfiguration);
+	void getAudioOutputConfiguration(const std::string& audioOutputToken, ONVIF::AudioOutputConfiguration& audioOutputConfiguration) override;
 
-	virtual void getAudioOutputConfigurationOptions(const std::string& audioOutputToken, ONVIF::AudioOutputConfigurationOptions& audioOutputOptions);
+	void getAudioOutputConfigurationOptions(const std::string& audioOutputToken, ONVIF::AudioOutputConfigurationOptions& audioOutputOptions) override;
 
-	virtual void getAudioOutputs(std::vector<std::string>& token);
+	void getAudioOutputs(std::vector<std::string>& token) override;
 
-	virtual void getAudioSourceConfiguration(const std::string& audioSourceToken, ONVIF::AudioSourceConfiguration& audioSourceConfiguration);
+	void getAudioSourceConfiguration(const std::string& audioSourceToken, ONVIF::AudioSourceConfiguration& audioSourceConfiguration) override;
 
-	virtual void getAudioSourceConfigurationOptions(const std::string& audioSourceToken, ONVIF::AudioSourceConfigurationOptions& audioSourceOptions);
+	void getAudioSourceConfigurationOptions(const std::string& audioSourceToken, ONVIF::AudioSourceConfigurationOptions& audioSourceOptions) override;
 
-	virtual void getAudioSources(std::vector<std::string>& token);
+	void getAudioSources(std::vector<std::string>& token) override;
 
-	virtual void getDigitalInputConfigurationOptions(const Poco::Optional<std::string>& token, ONVIF::DeviceIO::DigitalInputConfigurationOptions& digitalInputOptions);
+	void getDigitalInputConfigurationOptions(const Poco::Optional<std::string>& token, ONVIF::DeviceIO::DigitalInputConfigurationOptions& digitalInputOptions) override;
 
-	virtual void getDigitalInputs(std::vector<ONVIF::DigitalInput>& digitalInputs);
+	void getDigitalInputs(std::vector<ONVIF::DigitalInput>& digitalInputs) override;
 
-	virtual void getRelayOutputOptions(const Poco::Optional<std::string>& relayOutputToken, std::vector<ONVIF::DeviceIO::RelayOutputOptions>& relayOutputOptions);
+	void getRelayOutputOptions(const Poco::Optional<std::string>& relayOutputToken, std::vector<ONVIF::DeviceIO::RelayOutputOptions>& relayOutputOptions) override;
 
-	virtual void getRelayOutputs(std::vector<ONVIF::RelayOutput>& relayOutputs);
+	void getRelayOutputs(std::vector<ONVIF::RelayOutput>& relayOutputs) override;
 
-	virtual void getSerialPortConfiguration(const std::string& serialPortToken, ONVIF::DeviceIO::SerialPortConfiguration& serialPortConfiguration);
+	void getSerialPortConfiguration(const std::string& serialPortToken, ONVIF::DeviceIO::SerialPortConfiguration& serialPortConfiguration) override;
 
-	virtual void getSerialPortConfigurationOptions(const std::string& serialPortToken, ONVIF::DeviceIO::SerialPortConfigurationOptions& serialPortOptions);
+	void getSerialPortConfigurationOptions(const std::string& serialPortToken, ONVIF::DeviceIO::SerialPortConfigurationOptions& serialPortOptions) override;
 
-	virtual void getSerialPorts(std::vector<ONVIF::DeviceIO::SerialPort>& serialPort);
+	void getSerialPorts(std::vector<ONVIF::DeviceIO::SerialPort>& serialPort) override;
 
-	virtual void getServiceCapabilities(ONVIF::DeviceIO::Capabilities& capabilities);
+	void getServiceCapabilities(ONVIF::DeviceIO::Capabilities& capabilities) override;
 
-	virtual void getVideoOutputConfiguration(const std::string& videoOutputToken, ONVIF::VideoOutputConfiguration& videoOutputConfiguration);
+	void getVideoOutputConfiguration(const std::string& videoOutputToken, ONVIF::VideoOutputConfiguration& videoOutputConfiguration) override;
 
-	virtual void getVideoOutputConfigurationOptions(const std::string& videoOutputToken, ONVIF::VideoOutputConfigurationOptions& videoOutputConfigurationOptions);
+	void getVideoOutputConfigurationOptions(const std::string& videoOutputToken, ONVIF::VideoOutputConfigurationOptions& videoOutputConfigurationOptions) override;
 
-	virtual void getVideoOutputs(std::vector<ONVIF::VideoOutput>& videoOutputs);
+	void getVideoOutputs(std::vector<ONVIF::VideoOutput>& videoOutputs) override;
 
-	virtual void getVideoSourceConfiguration(const std::string& videoSourceToken, ONVIF::VideoSourceConfiguration& videoSourceConfiguration);
+	void getVideoSourceConfiguration(const std::string& videoSourceToken, ONVIF::VideoSourceConfiguration& videoSourceConfiguration) override;
 
-	virtual void getVideoSourceConfigurationOptions(const std::string& videoSourceToken, ONVIF::VideoSourceConfigurationOptions& videoSourceConfigurationOptions);
+	void getVideoSourceConfigurationOptions(const std::string& videoSourceToken, ONVIF::VideoSourceConfigurationOptions& videoSourceConfigurationOptions) override;
 
-	virtual void getVideoSources(std::vector<std::string>& token);
+	void getVideoSources(std::vector<std::string>& token) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
-	virtual void sendReceiveSerialCommand(const Poco::Optional<std::string>& token, const Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData, const Poco::Optional<std::string>& timeOut, Poco::Optional<int> dataLength, const Poco::Optional<std::string>& delimiter, Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData2);
+	void sendReceiveSerialCommand(const Poco::Optional<std::string>& token, const Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData, const Poco::Optional<std::string>& timeOut, Poco::Optional<int> dataLength, const Poco::Optional<std::string>& delimiter, Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData2) override;
 
-	virtual void setAudioOutputConfiguration(const ONVIF::AudioOutputConfiguration& configuration, bool forcePersistence);
+	void setAudioOutputConfiguration(const ONVIF::AudioOutputConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setAudioSourceConfiguration(const ONVIF::AudioSourceConfiguration& configuration, bool forcePersistence);
+	void setAudioSourceConfiguration(const ONVIF::AudioSourceConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setDigitalInputConfigurations(const std::vector<ONVIF::DigitalInput>& digitalInputs);
+	void setDigitalInputConfigurations(const std::vector<ONVIF::DigitalInput>& digitalInputs) override;
 
-	virtual void setRelayOutputSettings(const ONVIF::RelayOutput& relayOutput);
+	void setRelayOutputSettings(const ONVIF::RelayOutput& relayOutput) override;
 
-	virtual void setRelayOutputState(const std::string& relayOutputToken, const std::string& logicalState);
+	void setRelayOutputState(const std::string& relayOutputToken, const std::string& logicalState) override;
 
-	virtual void setSerialPortConfiguration(const ONVIF::DeviceIO::SerialPortConfiguration& serialPortConfiguration, bool forcePersistance);
+	void setSerialPortConfiguration(const ONVIF::DeviceIO::SerialPortConfiguration& serialPortConfiguration, bool forcePersistance) override;
 
-	virtual void setVideoOutputConfiguration(const ONVIF::VideoOutputConfiguration& configuration, bool forcePersistence);
+	void setVideoOutputConfiguration(const ONVIF::VideoOutputConfiguration& configuration, bool forcePersistence) override;
 
-	virtual void setVideoSourceConfiguration(const ONVIF::VideoSourceConfiguration& configuration, bool forcePersistence);
+	void setVideoSourceConfiguration(const ONVIF::VideoSourceConfiguration& configuration, bool forcePersistence) override;
 
 private:
 	static const std::string DEFAULT_NS;

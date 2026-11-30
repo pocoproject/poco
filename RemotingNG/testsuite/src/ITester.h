@@ -28,7 +28,7 @@ public:
 	ITester();
 		/// Creates a ITester.
 
-	virtual ~ITester();
+	~ITester() override = default;
 		/// Destroys the ITester.
 
 	virtual void fireTestEvent(const std::string& arg) = 0;

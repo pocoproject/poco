@@ -24,11 +24,6 @@ ITimeService::ITimeService():
 }
 
 
-ITimeService::~ITimeService()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& ITimeService::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("Services.TimeService");

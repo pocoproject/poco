@@ -27,27 +27,27 @@ class PizzaDeliveryServiceProxy: public Pizzeria::IPizzaDeliveryService, public 
 public:
 	using Ptr = Poco::AutoPtr<PizzaDeliveryServiceProxy>;
 
-	PizzaDeliveryServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit PizzaDeliveryServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a PizzaDeliveryServiceProxy.
 
-	virtual ~PizzaDeliveryServiceProxy();
+	~PizzaDeliveryServiceProxy() override;
 		/// Destroys the PizzaDeliveryServiceProxy.
 
-	virtual void getAnyPizza(Pizzeria::Pizza& return_);
+	void getAnyPizza(Pizzeria::Pizza& return_) override;
 
-	virtual void getMostPopularTopping(Pizzeria::ExtTopping& return_);
+	void getMostPopularTopping(Pizzeria::ExtTopping& return_) override;
 
-	virtual void getPizzaNames(std::vector<std::string>& return_);
+	void getPizzaNames(std::vector<std::string>& return_) override;
 
-	virtual void getPizzas(std::vector<Pizzeria::Pizza>& return_);
+	void getPizzas(std::vector<Pizzeria::Pizza>& return_) override;
 
-	virtual void getToppings(std::vector<Pizzeria::ExtTopping>& return_);
+	void getToppings(std::vector<Pizzeria::ExtTopping>& return_) override;
 
-	virtual void getWaitTime(Poco::Int64& return_);
+	void getWaitTime(Poco::Int64& return_) override;
 
-	virtual void order(const Pizzeria::DeliveryAddress& deliverTo, const Pizzeria::Pizza& pizza, Poco::DateTime& return_);
+	void order(const Pizzeria::DeliveryAddress& deliverTo, const Pizzeria::Pizza& pizza, Poco::DateTime& return_) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

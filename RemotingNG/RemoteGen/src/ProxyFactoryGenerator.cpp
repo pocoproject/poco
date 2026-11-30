@@ -57,6 +57,8 @@ void ProxyFactoryGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
 	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
+	pDestr->makeDefault();
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
 	std::string proxyName = ProxyGenerator::generateQualifiedClassName(nameSpace(), pStruct);
@@ -70,6 +72,7 @@ void ProxyFactoryGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	Poco::CppParser::Parameter* pParam1 = new Poco::CppParser::Parameter("const Poco::RemotingNG::Identifiable::ObjectId& oid", pCreate);
 	pCreate->addParameter(pParam1);
 	pCreate->makeConst();
+	pCreate->makeOverride();
 }
 
 

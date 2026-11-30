@@ -28,7 +28,7 @@ public:
 	ToppingCollectionEndpointSkeleton();
 		/// Creates a ToppingCollectionEndpointSkeleton.
 
-	virtual ~ToppingCollectionEndpointSkeleton();
+	~ToppingCollectionEndpointSkeleton() override = default;
 		/// Destroys a ToppingCollectionEndpointSkeleton.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

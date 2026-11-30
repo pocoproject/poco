@@ -24,11 +24,6 @@ OrderEndpointProxyFactory::OrderEndpointProxyFactory():
 }
 
 
-OrderEndpointProxyFactory::~OrderEndpointProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* OrderEndpointProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new Pizzeria::OrderEndpointProxy(oid);
