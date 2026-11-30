@@ -25,7 +25,7 @@ namespace
 
 
 MediaBindingClientHelper::MediaBindingClientHelper():
-	_pORB(0)
+	_pORB(nullptr)
 {
 	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("ONVIF.Media.MediaBinding", new MediaBindingProxyFactory);

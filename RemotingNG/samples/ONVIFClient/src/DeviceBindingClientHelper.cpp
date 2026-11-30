@@ -25,7 +25,7 @@ namespace
 
 
 DeviceBindingClientHelper::DeviceBindingClientHelper():
-	_pORB(0)
+	_pORB(nullptr)
 {
 	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("ONVIF.Device.DeviceBinding", new DeviceBindingProxyFactory);

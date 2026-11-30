@@ -26,6 +26,7 @@ public:
 	~CodeGenerationTest() override;
 
 	void testGenerateClass();
+	void testPointerMemberInitializer();
 	void testStdHeader();
 	void testCreateInclude();
 

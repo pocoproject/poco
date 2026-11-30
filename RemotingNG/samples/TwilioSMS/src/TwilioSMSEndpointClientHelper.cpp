@@ -24,7 +24,7 @@ namespace
 
 
 TwilioSMSEndpointClientHelper::TwilioSMSEndpointClientHelper():
-	_pORB(0)
+	_pORB(nullptr)
 {
 	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("Twilio.TwilioSMSEndpoint", new TwilioSMSEndpointProxyFactory);

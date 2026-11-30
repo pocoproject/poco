@@ -84,6 +84,34 @@ void CodeGenerationTest::testGenerateClass()
 }
 
 
+void CodeGenerationTest::testPointerMemberInitializer()
+{
+	NameSpace* pNameSpace = new NameSpace("PtrLib", NameSpace::root());
+	Struct* pStruct = new Struct("class Bar", true, pNameSpace);
+	pStruct->setLibrary("PtrLib");
+	pStruct->setPackage("PtrPackage");
+	pStruct->setFile("include/PtrLib/Bar.h");
+
+	Function* pConstr = new Function("Bar", pStruct);
+	pConstr->setAccess(Symbol::ACC_PUBLIC);
+
+	Variable* pVar = new Variable("int* _pValue", pStruct);
+	pVar->setAccess(Symbol::ACC_PRIVATE);
+
+	std::ostringstream hOut;
+	std::ostringstream cppOut;
+	CppGenerator gen("PtrLib", "PtrLib", true, "Copyright (c) 2026, Test", hOut, cppOut);
+	gen.enableTimestamps(false);
+	GeneratorEngine engine;
+	engine.generate(pStruct, gen);
+
+	const std::string source = cppOut.str();
+	assertTrue (source.find("Bar::Bar()") != std::string::npos);
+	assertTrue (source.find("_pValue(nullptr)") != std::string::npos);
+	assertTrue (source.find("_pValue(0)") == std::string::npos);
+}
+
+
 void CodeGenerationTest::testStdHeader()
 {
 	std::ostringstream ostr;
@@ -122,6 +150,7 @@ CppUnit::Test* CodeGenerationTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("CodeGenerationTest");
 
 	CppUnit_addTest(pSuite, CodeGenerationTest, testGenerateClass);
+	CppUnit_addTest(pSuite, CodeGenerationTest, testPointerMemberInitializer);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testStdHeader);
 	CppUnit_addTest(pSuite, CodeGenerationTest, testCreateInclude);
 

@@ -711,10 +711,10 @@ void CppGenerator::handleMemberInitInConstructor(const Poco::CppParser::Function
 				out << pParam->name();
 			}
 			else if (pVar->isPointer())
-				out << "0";
+				out << "nullptr";
 		}
 		else if (pVar->isPointer())
-			out << "0";
+			out << "nullptr";
 		out << ")";
 
 		first = false;

@@ -21,7 +21,7 @@ namespace
 
 
 TesterClientHelper::TesterClientHelper():
-	_pORB(0)
+	_pORB(nullptr)
 {
 	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("Tester", new TesterProxyFactory);
