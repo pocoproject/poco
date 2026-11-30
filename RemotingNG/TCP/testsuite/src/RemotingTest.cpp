@@ -90,7 +90,7 @@
 
 namespace
 {
-	constexpr long WAIT_TIMEOUT = 5000; // milliseconds a test waits for what it expects to happen
+	constexpr long EXPECT_TIMEOUT = 5000; // milliseconds a test waits for what it expects to happen
 
 	class ThreadKeeper: public Poco::Runnable
 		/// Keeps threads of a thread pool busy until it is told to let
@@ -2399,7 +2399,7 @@ void RemotingTest::testEventSubscriptionAuthenticated()
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
 
-	assert (connection.received(WAIT_TIMEOUT));
+	assert (connection.received(EXPECT_TIMEOUT));
 }
 
 
@@ -2421,7 +2421,7 @@ void RemotingTest::testEventSubscriptionNeedsPermission()
 	anonymous.sync();
 	user.sync();
 
-	assert (admin.received(WAIT_TIMEOUT));
+	assert (admin.received(EXPECT_TIMEOUT));
 	assert (!anonymous.received(0));
 	assert (!user.received(0));
 }
@@ -2454,7 +2454,7 @@ void RemotingTest::testEventSubscriptionPermissionOfAnyCredentials()
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
 
-	assert (connection.received(WAIT_TIMEOUT));
+	assert (connection.received(EXPECT_TIMEOUT));
 }
 
 
@@ -2466,12 +2466,12 @@ void RemotingTest::testEventUnsubscribeFromOtherConnectionRefused()
 	const std::string subscriberURI = _objectURI + "#1";
 	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 
 	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVUN, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
 
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 }
 
 
@@ -2483,13 +2483,13 @@ void RemotingTest::testEventSubscribeFromOtherConnectionRefused()
 	const std::string subscriberURI = _objectURI + "#1";
 	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 
 	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
 	other.sync();
 
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 	assert (!other.received(0));
 }
 
@@ -2505,13 +2505,13 @@ void RemotingTest::testEventSubscriptionTakenWithEqualCredentials()
 	const std::string subscriberURI = _objectURI + "#1";
 	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 
 	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
 	owner.sync();
 
-	assert (other.received(WAIT_TIMEOUT));
+	assert (other.received(EXPECT_TIMEOUT));
 	assert (!owner.received(0));
 }
 
@@ -2527,13 +2527,13 @@ void RemotingTest::testEventSubscriptionKeptFromOtherCredentials()
 	const std::string subscriberURI = _objectURI + "#1";
 	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 
 	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
 	other.sync();
 
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 	assert (!other.received(0));
 }
 
@@ -2549,13 +2549,13 @@ void RemotingTest::testEventSubscriptionKeptFromEmptyCredentials()
 	const std::string subscriberURI = _objectURI + "#1";
 	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 
 	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
 	other.sync();
 
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 	assert (!other.received(0));
 }
 
@@ -2576,7 +2576,7 @@ void RemotingTest::testEventListenerAuthenticatesSubscription()
 	pProxy->testEvent += Poco::delegate(&counter, &EventCounter::onEvent);
 
 	serverObject(_restrictedURI)->fireTestEvent("s3cr3t");
-	const bool received = counter.received(WAIT_TIMEOUT);
+	const bool received = counter.received(EXPECT_TIMEOUT);
 
 	pProxy->testEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
 	pProxy->remoting__enableEvents(pEventListener, false);
@@ -2640,7 +2640,7 @@ void RemotingTest::testEventListenerAuthenticatesAfterReconnect()
 	EventCounter counter;
 	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
-	const bool received = counter.received(WAIT_TIMEOUT);
+	const bool received = counter.received(EXPECT_TIMEOUT);
 
 	// Once the connection is closed, the events come only after the renewal
 	// of the subscription has authenticated the new connection.
@@ -2648,7 +2648,7 @@ void RemotingTest::testEventListenerAuthenticatesAfterReconnect()
 	CloseWatcher watcher;
 	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
 	pConnection->close();
-	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	const bool closed = watcher.closed(EXPECT_TIMEOUT);
 	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
 	bool receivedAfterReconnect = false;
 	const auto deadline = std::chrono::steady_clock::now() + RECONNECT_TIMEOUT;
@@ -2694,7 +2694,7 @@ void RemotingTest::testEventRenewalAuthenticatesBesideRequests()
 	assert (pProxy->testInt1(42) == 42);
 	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
-	const bool received = counter.received(WAIT_TIMEOUT);
+	const bool received = counter.received(EXPECT_TIMEOUT);
 
 	// The first renewal on the new connection is held in the server while
 	// it authenticates, and the proxy makes a request in the meantime.
@@ -2703,9 +2703,9 @@ void RemotingTest::testEventRenewalAuthenticatesBesideRequests()
 	CloseWatcher watcher;
 	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
 	pConnection->close();
-	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	const bool closed = watcher.closed(EXPECT_TIMEOUT);
 	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
-	const bool entered = pAuthenticator->entered(WAIT_TIMEOUT);
+	const bool entered = pAuthenticator->entered(EXPECT_TIMEOUT);
 	const int answer = pProxy->testInt1(42);
 	pAuthenticator->releaseHold();
 	bool receivedAfterReconnect = false;
@@ -2741,7 +2741,7 @@ void RemotingTest::testEventSubscriptionAuthorizationContext()
 
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
-	const bool received = connection.received(WAIT_TIMEOUT);
+	const bool received = connection.received(EXPECT_TIMEOUT);
 
 	// The path of the object, as a request to it gives it to the Authorizer.
 	const std::string objectPath = Poco::URI(_restrictedURI).getPath().substr(1);
@@ -2799,8 +2799,8 @@ void RemotingTest::testEventSubscriptionOfClosedConnectionGetsNoEvents()
 	SubscriberConnection connection(_objectURI);
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
-	const bool received = connection.received(WAIT_TIMEOUT);
-	const bool closed = connection.close(WAIT_TIMEOUT);
+	const bool received = connection.received(EXPECT_TIMEOUT);
+	const bool closed = connection.close(EXPECT_TIMEOUT);
 
 	// An event goes to the address of its subscriber, which someone else can have once the
 	// connection is closed: the EventDispatcher then has no Transport for the subscriber.
@@ -2929,7 +2929,7 @@ void RemotingTest::testEventUnsubscribeAuthenticationFailureLeavesNoSubscriber()
 	CloseWatcher watcher;
 	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
 	pConnection->close();
-	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	const bool closed = watcher.closed(EXPECT_TIMEOUT);
 	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
 	setCredentials(*pProxy, "user", "bad");
 	bool refused = false;
@@ -2961,7 +2961,7 @@ void RemotingTest::testEventUnsubscribeWithEqualCredentialsAccepted()
 	const std::string subscriberURI = _objectURI + "#1";
 	owner.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
-	assert (owner.received(WAIT_TIMEOUT));
+	assert (owner.received(EXPECT_TIMEOUT));
 
 	other.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVUN, subscriberURI);
 	serverObject(_objectURI)->fireTestOneWayEvent("s3cr3t");
@@ -3061,7 +3061,7 @@ void RemotingTest::testEventListenerAuthenticatesBeforeUnsubscribe()
 	CloseWatcher watcher;
 	pConnection->connectionClosed += Poco::delegate(&watcher, &CloseWatcher::onClosed);
 	pConnection->close();
-	const bool closed = watcher.closed(WAIT_TIMEOUT);
+	const bool closed = watcher.closed(EXPECT_TIMEOUT);
 	pConnection->connectionClosed -= Poco::delegate(&watcher, &CloseWatcher::onClosed);
 	const int countBefore = pAuthenticator->count();
 	bool failed = false;
@@ -3094,7 +3094,7 @@ void RemotingTest::testEventSubscriptionPermissionCheckedUpToLimit()
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
 
-	assert (connection.received(WAIT_TIMEOUT));
+	assert (connection.received(EXPECT_TIMEOUT));
 }
 
 
@@ -3127,7 +3127,7 @@ void RemotingTest::testEventSubscriptionAuthenticatedAboveLimit()
 	connection.send(Poco::RemotingNG::TCP::Frame::FRAME_TYPE_EVSU, _restrictedURI + "#1");
 	serverObject(_restrictedURI)->fireTestOneWayEvent("s3cr3t");
 
-	assert (connection.received(WAIT_TIMEOUT));
+	assert (connection.received(EXPECT_TIMEOUT));
 }
 
 
@@ -3259,7 +3259,7 @@ void RemotingTest::testGeneratedEventDispatcherNeedsPermission()
 	anonymous.sync();
 	user.sync();
 
-	assert (admin.received(WAIT_TIMEOUT));
+	assert (admin.received(EXPECT_TIMEOUT));
 	assert (!anonymous.received(0));
 	assert (!user.received(0));
 }
@@ -3283,7 +3283,7 @@ void RemotingTest::testGeneratedEventSubscriberAuthenticatesSubscription()
 	pProxy->testOneWayEvent += Poco::delegate(&counter, &EventCounter::onEvent);
 
 	pGuardedTester->fireTestOneWayEvent("s3cr3t");
-	const bool received = counter.received(WAIT_TIMEOUT);
+	const bool received = counter.received(EXPECT_TIMEOUT);
 
 	pProxy->testOneWayEvent -= Poco::delegate(&counter, &EventCounter::onEvent);
 	pProxy->remoting__enableEvents(pEventListener, false);
@@ -3306,7 +3306,7 @@ void RemotingTest::testInheritedEventNeedsAuthentication()
 	pDerivedTester->fireBaseEvent("s3cr3t");
 	anonymous.sync();
 
-	assert (user.received(WAIT_TIMEOUT));
+	assert (user.received(EXPECT_TIMEOUT));
 	assert (!anonymous.received(0));
 }
 

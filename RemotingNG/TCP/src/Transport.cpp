@@ -502,15 +502,15 @@ Poco::UInt64 Transport::exchangeCredentials(Connection::Ptr pConnection, Poco::U
 							_logger.debug("Continuing authentication..."s);
 						}
 
-						Frame::Ptr pFrame = new Frame(Frame::FRAME_TYPE_AUTC, channel, Frame::FRAME_FLAG_EOM, Frame::FRAME_MAX_SIZE);
+						Frame::Ptr pContinueFrame = new Frame(Frame::FRAME_TYPE_AUTC, channel, Frame::FRAME_FLAG_EOM, Frame::FRAME_MAX_SIZE);
 
-						Poco::MemoryOutputStream ostr(pFrame->payloadBegin(), pFrame->maxPayloadSize());
-						Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
+						Poco::MemoryOutputStream continueStream(pContinueFrame->payloadBegin(), pContinueFrame->maxPayloadSize());
+						Poco::BinaryWriter continueWriter(continueStream, Poco::BinaryWriter::NETWORK_BYTE_ORDER);
 
-						writer << pAuthResponseFrameHandler->result().conversationID();
-						serializeCredentials(clientCreds, writer);
-						pFrame->setPayloadSize(static_cast<Poco::UInt16>(ostr.charsWritten()));
-						pConnection->sendFrame(pFrame);
+						continueWriter << pAuthResponseFrameHandler->result().conversationID();
+						serializeCredentials(clientCreds, continueWriter);
+						pContinueFrame->setPayloadSize(static_cast<Poco::UInt16>(continueStream.charsWritten()));
+						pConnection->sendFrame(pContinueFrame);
 
 						cont = true;
 					}
