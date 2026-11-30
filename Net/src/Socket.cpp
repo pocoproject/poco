@@ -107,16 +107,19 @@ Socket::~Socket()
 
 
 #if !defined(POCO_HAVE_FD_EPOLL)
-namespace
+namespace {
+
+
+void checkDescriptors(const Socket::SocketList& sockets)
 {
-	void checkDescriptors(const Socket::SocketList& sockets)
-	{
-		// With epoll, select() uses PollSet::add(), which rejects a socket without a
-		// descriptor, while poll() and select() ignore it; check here to reject it as well.
-		if (std::any_of(sockets.begin(), sockets.end(), [](const Socket& s) { return s.impl()->sockfd() == POCO_INVALID_SOCKET; }))
-			throw InvalidSocketException();
-	}
+	// With epoll, select() uses PollSet::add(), which rejects a socket without a
+	// descriptor, while poll() and select() ignore it; check here to reject it as well.
+	if (std::any_of(sockets.begin(), sockets.end(), [](const Socket& s) { return s.impl()->sockfd() == POCO_INVALID_SOCKET; }))
+		throw InvalidSocketException();
 }
+
+
+} // namespace
 #endif
 
 
@@ -253,23 +256,17 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 	for (SocketList::const_iterator it = readList.begin(); it != readList.end(); ++it)
 	{
 		poco_socket_t fd = it->sockfd();
-		if (fd != POCO_INVALID_SOCKET)
-		{
-			if (int(fd) > nfd)
-				nfd = int(fd);
-			FD_SET(fd, &fdRead);
-		}
+		if (int(fd) > nfd)
+			nfd = int(fd);
+		FD_SET(fd, &fdRead);
 	}
 	FD_ZERO(&fdWrite);
 	for (SocketList::const_iterator it = writeList.begin(); it != writeList.end(); ++it)
 	{
 		poco_socket_t fd = it->sockfd();
-		if (fd != POCO_INVALID_SOCKET)
-		{
-			if (int(fd) > nfd)
-				nfd = int(fd);
-			FD_SET(fd, &fdWrite);
-		}
+		if (int(fd) > nfd)
+			nfd = int(fd);
+		FD_SET(fd, &fdWrite);
 	}
 	FD_ZERO(&fdExcept);
 	for (SocketList::const_iterator it = exceptList.begin(); it != exceptList.end(); ++it)
@@ -310,22 +307,16 @@ int Socket::select(SocketList& readList, SocketList& writeList, SocketList& exce
 	for (SocketList::const_iterator it = readList.begin(); it != readList.end(); ++it)
 	{
 		poco_socket_t fd = it->sockfd();
-		if (fd != POCO_INVALID_SOCKET)
-		{
-			if (FD_ISSET(fd, &fdRead))
-				readyReadList.push_back(*it);
-		}
+		if (FD_ISSET(fd, &fdRead))
+			readyReadList.push_back(*it);
 	}
 	std::swap(readList, readyReadList);
 	SocketList readyWriteList;
 	for (SocketList::const_iterator it = writeList.begin(); it != writeList.end(); ++it)
 	{
 		poco_socket_t fd = it->sockfd();
-		if (fd != POCO_INVALID_SOCKET)
-		{
-			if (FD_ISSET(fd, &fdWrite))
-				readyWriteList.push_back(*it);
-		}
+		if (FD_ISSET(fd, &fdWrite))
+			readyWriteList.push_back(*it);
 	}
 	std::swap(writeList, readyWriteList);
 	SocketList readyExceptList;

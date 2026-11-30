@@ -161,15 +161,15 @@ void HTTPResponseTest::testInvalid3()
 void HTTPResponseTest::testInvalidControlCharacter()
 {
 	using namespace std::string_literals;
-	for (const std::string& s: {"HTTP/1.1 200 O\x01K\r\n\r\n"s, "HTTP/1.1 200 OK\r\nX-Probe: a\x01" "b\r\n\r\n"s,
-		"HTTP/1.1 200 OK\r\nX-Probe: a\0b\r\n\r\n"s})
+	for (const std::string& s: {"HTTP/1.\x01 200 OK\r\n\r\n"s, "HTTP/1.1 200 O\x01K\r\n\r\n"s,
+		"HTTP/1.1 200 OK\r\nX-Probe: a\x01" "b\r\n\r\n"s, "HTTP/1.1 200 OK\r\nX-Probe: a\0b\r\n\r\n"s})
 	{
 		std::istringstream istr(s);
 		HTTPResponse response;
 		try
 		{
 			response.read(istr);
-			fail("control character in reason phrase or header field - must throw");
+			fail("control character in version, reason phrase or header field - must throw");
 		}
 		catch (MessageException&)
 		{
