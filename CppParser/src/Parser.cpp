@@ -29,6 +29,7 @@
 #include "Poco/String.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Exception.h"
+#include <algorithm>
 #include <sstream>
 #include <cctype>
 
@@ -290,7 +291,10 @@ const Token* Parser::parseNameSpace(const Token* pNext)
 				// update the inline flag
 				pNS->setInline(inlineFlags[i]);
 			}
-			pushNameSpace(pNS, -1, i == 0);
+			// The global symbol table lists a namespace once, however many headers open it.
+			const auto [itListed, itListedEnd] = _gst.equal_range(pNS->name());
+			const bool listed = std::ranges::any_of(itListed, itListedEnd, [pNS](const auto& entry) { return entry.second == pNS; });
+			pushNameSpace(pNS, -1, !listed);
 			nestLevel++;
 		}
 		

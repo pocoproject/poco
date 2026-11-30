@@ -43,6 +43,7 @@ public:
 	void testParseNamespaceShadowingOuterNamespace();
 	void testParseSingleNamespace();
 	void testParseDeepNestedNamespace();
+	void testNamespaceInGlobalSymbolTableOnce();
 	void testLookupOverloadedFunction();
 	void testParseConcept();
 	void testParseConceptRequiresExpression();

@@ -723,6 +723,61 @@ class GlobalAfter {};
 }
 
 
+void CppParserTest::testNamespaceInGlobalSymbolTableOnce()
+{
+	// A namespace that several headers open is listed once, in whichever form it is opened.
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace OnceOuter::OnceInner
+{
+	class OnceFirst {};
+}
+)", st);
+
+	assertTrue (st.count("OnceOuter") == 1);
+	assertTrue (st.count("OnceInner") == 1);
+
+	parseString(R"(
+namespace OnceOuter
+{
+namespace OnceInner
+{
+	class OnceSecond {};
+}
+}
+)", st);
+	parseString(R"(
+namespace OnceOuter::OnceInner
+{
+	class OnceThird {};
+}
+)", st);
+
+	assertTrue (st.count("OnceOuter") == 1);
+	assertTrue (st.count("OnceInner") == 1);
+
+	const Symbol* pInner = st.find("OnceInner")->second;
+	assertTrue (pInner->kind() == Symbol::SYM_NAMESPACE);
+	assertTrue (pInner->fullName() == "OnceOuter::OnceInner");
+	const auto* pNSInner = static_cast<const NameSpace*>(pInner);
+	assertTrue (pNSInner->lookup("OnceFirst") != nullptr);
+	assertTrue (pNSInner->lookup("OnceSecond") != nullptr);
+	assertTrue (pNSInner->lookup("OnceThird") != nullptr);
+
+	// The namespaces exist for the whole process; a symbol table that does not list them yet gets them.
+	NameSpace::SymbolTable stSecond;
+	parseString(R"(
+namespace OnceOuter::OnceInner
+{
+	class OnceFourth {};
+}
+)", stSecond);
+
+	assertTrue (stSecond.count("OnceOuter") == 1);
+	assertTrue (stSecond.count("OnceInner") == 1);
+}
+
+
 void CppParserTest::testLookupOverloadedFunction()
 {
 	NameSpace::SymbolTable st;
@@ -1712,6 +1767,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseNamespaceShadowingOuterNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseSingleNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseDeepNestedNamespace);
+	CppUnit_addTest(pSuite, CppParserTest, testNamespaceInGlobalSymbolTableOnce);
 	CppUnit_addTest(pSuite, CppParserTest, testLookupOverloadedFunction);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConcept);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptRequiresExpression);
