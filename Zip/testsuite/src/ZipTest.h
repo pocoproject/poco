@@ -51,6 +51,7 @@ public:
 	void testDuplicateEndOfCentralDirectory();
 	void testIllegalHeader();
 	void testReplaceUnsupportedMethod();
+	void testOutputStreamRejectsUnsupportedEntry();
 	void testDecompressFailedEntryWithDataDescriptor();
 	void testSizeOrOffsetOutOfRange();
 	void testKeepEntryBeyondEndOfArchive();

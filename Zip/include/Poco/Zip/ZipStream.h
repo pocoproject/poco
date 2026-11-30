@@ -108,7 +108,7 @@ protected:
 };
 
 
-class Zip_API ZipInputStream: public ZipIOS, public std::istream
+class Zip_API ZipInputStream: public std::istream, public ZipIOS
 	/// This stream copies all characters read through it
 	/// to one or multiple output streams.
 {
@@ -126,7 +126,7 @@ public:
 
 
 
-class Zip_API ZipOutputStream: public ZipIOS, public std::ostream
+class Zip_API ZipOutputStream: public std::ostream, public ZipIOS
 	/// This stream compresses all characters written through it
 	/// to one output stream.
 {
