@@ -3,7 +3,7 @@
 //
 // Definition of the SAXParserTest class.
 //
-// Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
+// Copyright (c) 2004-2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
 // SPDX-License-Identifier:	BSL-1.0
@@ -51,6 +51,9 @@ public:
 	void testCharacters();
 	void testParsePartialReads();
 	void testContentHandlerThrows();
+#ifndef POCO_UNBUNDLED
+	void testFifthEditionNameCharacters();
+#endif
 
 	void setUp();
 	void tearDown();

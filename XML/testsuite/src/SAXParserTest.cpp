@@ -1,7 +1,7 @@
 //
 // SAXParserTest.cpp
 //
-// Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
+// Copyright (c) 2004-2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
 //
 // SPDX-License-Identifier:	BSL-1.0
@@ -484,6 +484,46 @@ void SAXParserTest::testContentHandlerThrows()
 }
 
 
+// Unbundled builds use the system expat, which may predate the fifth-edition name rules (2.11.0).
+#ifndef POCO_UNBUNDLED
+
+
+void SAXParserTest::testFifthEditionNameCharacters()
+{
+	SAXParser parser;
+
+	assertTrue (parse(parser, XMLWriter::CANONICAL, "<a\xF0\x90\x80\x80/>") == "<a\xF0\x90\x80\x80/>");
+	assertTrue (parse(parser, XMLWriter::CANONICAL, "<\xF3\xAF\xBF\xBF/>") == "<\xF3\xAF\xBF\xBF/>");
+
+	// UTF-16LE with BOM: <a U+10000 /> as a surrogate pair.
+	static constexpr char utf16[] = "\xFF\xFE<\0a\0\x00\xD8\x00\xDC/\0>\0";
+	assertTrue (parse(parser, XMLWriter::CANONICAL, std::string(utf16, sizeof(utf16) - 1)) == "<a\xF0\x90\x80\x80/>");
+
+	try
+	{
+		parse(parser, XMLWriter::CANONICAL, "<\xF3\xB0\x80\x80/>");
+		fail("U+F0000 is not a name character");
+	}
+	catch (const SAXParseException& exc)
+	{
+		assertTrue (exc.message().find("Invalid token") == 0);
+	}
+
+	try
+	{
+		parse(parser, XMLWriter::CANONICAL, "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a\xB5/>");
+		fail("U+00B5 is no longer a name character");
+	}
+	catch (const SAXParseException& exc)
+	{
+		assertTrue (exc.message().find("Invalid token") == 0);
+	}
+}
+
+
+#endif // POCO_UNBUNDLED
+
+
 void SAXParserTest::setUp()
 {
 }
@@ -552,6 +592,9 @@ CppUnit::Test* SAXParserTest::suite()
 	CppUnit_addTest(pSuite, SAXParserTest, testParseMemory);
 	CppUnit_addTest(pSuite, SAXParserTest, testParsePartialReads);
 	CppUnit_addTest(pSuite, SAXParserTest, testContentHandlerThrows);
+#ifndef POCO_UNBUNDLED
+	CppUnit_addTest(pSuite, SAXParserTest, testFifthEditionNameCharacters);
+#endif
 
 	return pSuite;
 }
