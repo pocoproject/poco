@@ -1650,6 +1650,17 @@ void JSONTest::testStringifyDoubleBeyondIntegerRange()
 }
 
 
+void JSONTest::testStringifyNegativeZero()
+{
+	// Written as -0, a negative zero would parse back as the integer 0 and stringify differently.
+	const std::string json = R"([-0.0,-0e5])";
+	Parser parser;
+	std::ostringstream stream;
+	Stringifier::stringify(parser.parse(json), stream);
+	assertEqual ("[0,0]", stream.str());
+}
+
+
 void JSONTest::testStringifyPreserveOrder()
 {
 	Object presObj(Poco::JSON_PRESERVE_KEY_ORDER);
@@ -3041,6 +3052,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testStringify);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNaN);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);
 	CppUnit_addTest(pSuite, JSONTest, testVarConvert);
 	CppUnit_addTest(pSuite, JSONTest, testBasicJson);

@@ -327,6 +327,14 @@ void NumberFormatterTest::testFormatFloat()
 	assertEqual ("1.8446744073709552e+19", NumberFormatter::format(18446744073709551616.0));
 	assertEqual ("-1.8446744073709552e+19", NumberFormatter::format(-18446744073709551616.0));
 
+	assertEqual ("0", NumberFormatter::format(-0.0));
+	assertEqual ("0", NumberFormatter::format(-0.0f));
+	assertEqual ("0.00", NumberFormatter::format(-0.0, 2));
+	assertEqual ("0.00", NumberFormatter::format(-0.0f, 2));
+	assertEqual ("  0.00", NumberFormatter::format(-0.0, 6, 2));
+	assertEqual ("-0.00", NumberFormatter::format(-0.001, 2));
+	assertEqual ("-0.00", NumberFormatter::format(-0.001f, 2));
+
 	try
 	{
 		(void) Poco::NumberFormatter::format(0.1, -1);

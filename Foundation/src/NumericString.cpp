@@ -171,6 +171,14 @@ namespace Poco {
 
 namespace {
 
+/// Returns 0 for -0: double-conversion writes -0 as 0 (UNIQUE_ZERO).
+template <typename T>
+T uniqueZero(T value)
+{
+	return value == T{0} ? T{0} : value;
+}
+
+
 /// Format a floating-point value using std::to_chars with shortest representation.
 /// Writes fixed notation when the value's decimal exponent is within [lowDec, highDec];
 /// otherwise the shorter notation that std::to_chars chooses, and scientific notation
@@ -181,7 +189,7 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 	// Handle NaN, infinity, and -0 directly -- log10 is undefined for these.
 	if (!std::isfinite(value) || value == T(0))
 	{
-		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value);
+		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value));
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
 		*ptr = '\0';
 		return;
@@ -325,7 +333,7 @@ void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highD
 // precision with round-half-up rounding, matching double-conversion's behavior.
 void floatToFixedStr(char* buffer, int bufferSize, float value, int precision)
 {
-	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::fixed);
+	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';
 	adjustPrecision(buffer, ptr, precision);
@@ -421,7 +429,7 @@ void doubleToStr(char* buffer, int bufferSize, double value, int lowDec, int hig
 
 void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
 {
-	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::fixed);
+	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';
 	adjustPrecision(buffer, ptr, precision);

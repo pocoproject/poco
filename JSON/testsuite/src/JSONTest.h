@@ -69,6 +69,7 @@ public:
 	void testStringify();
 	void testStringifyNaN();
 	void testStringifyDoubleBeyondIntegerRange();
+	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();
 	void testVarConvert();
 
