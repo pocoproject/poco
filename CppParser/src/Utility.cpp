@@ -13,13 +13,16 @@
 
 
 #include "Poco/CppParser/Utility.h"
+#include "Poco/CppParser/NameSpace.h"
 #include "Poco/CppParser/Parser.h"
 #include "Poco/CppParser/Struct.h"
+#include "LineMarker.h"
 #include "Poco/StringTokenizer.h"
 #include "Poco/String.h"
 #include "Poco/Glob.h"
 #include "Poco/Path.h"
 #include "Poco/File.h"
+#include "Poco/TemporaryFile.h"
 #include "Poco/Process.h"
 #include "Poco/Environment.h"
 #include "Poco/NumberFormatter.h"
@@ -28,9 +31,13 @@
 #include <fstream>
 #include <cstddef>
 #include <filesystem>
+#include <iomanip>
+#include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -39,6 +46,7 @@ using Poco::StringTokenizer;
 using Poco::Glob;
 using Poco::Path;
 using Poco::File;
+using Poco::TemporaryFile;
 using Poco::Process;
 using Poco::ProcessHandle;
 using Poco::Environment;
@@ -65,6 +73,13 @@ namespace {
 	[[nodiscard]] std::filesystem::path toFilesystemPath(const std::string& path)
 	{
 		return {std::u8string(path.begin(), path.end())};
+	}
+
+
+	[[nodiscard]] std::string fromFilesystemPath(const std::filesystem::path& path)
+	{
+		const auto name = path.u8string();
+		return {name.begin(), name.end()};
 	}
 
 
@@ -98,8 +113,7 @@ namespace {
 			deepest /= component;
 			if (component == "..") deepest = std::filesystem::canonical(deepest);
 		}
-		const auto deepestName = deepest.u8string();
-		Path deepestPath(std::string(deepestName.begin(), deepestName.end()));
+		Path deepestPath(fromFilesystemPath(deepest));
 		deepestPath.makeDirectory();
 		directories.insert(deepestPath.toString());
 		if (isLink(next))
@@ -178,6 +192,83 @@ namespace {
 			searched = std::move(found);
 		}
 	}
+
+
+	// Equal for every spelling of a file: the canonical path has the links resolved and the letter case of the file system.
+	[[nodiscard]] std::string fileKey(const std::string& path)
+	{
+		const std::filesystem::path absolute = toFilesystemPath(Path(path).absolute().toString());
+		std::error_code error;
+		const std::filesystem::path canonical = std::filesystem::weakly_canonical(absolute, error);
+		return fromFilesystemPath(error ? absolute : canonical);
+	}
+
+
+	struct Header
+		/// A header of the file list and its part of the preprocessed text.
+	{
+		std::string file;
+		std::ostringstream text;
+	};
+
+
+	// No value if the line only has the form of a line marker, as in a comment; nullptr for a file that is not in the list.
+	[[nodiscard]] std::optional<Header*> markedHeader(const std::string& file, const std::unordered_map<std::string, Header*>& headerByKey)
+	{
+		std::error_code error;
+		// Preprocessors name text that is not a file in angle brackets, such as <built-in>.
+		if (!file.starts_with('<') && !std::filesystem::exists(toFilesystemPath(Path(file).absolute().toString()), error))
+			return std::nullopt;
+		const auto itKey = headerByKey.find(fileKey(file));
+		return itKey == headerByKey.end() ? nullptr : itKey->second;
+	}
+
+
+	[[nodiscard]] std::vector<Header> splitByHeader(const std::set<std::string>& files, const std::string& preprocessedFile)
+	{
+		std::vector<Header> headers;
+		// The headers do not move: pointers to them stay valid.
+		headers.reserve(files.size());
+		std::unordered_map<std::string, Header*> headerByKey;
+		for (const auto& file: files)
+		{
+			Header& header = headers.emplace_back();
+			header.file = file;
+			headerByKey.try_emplace(fileKey(header.file), &header);
+		}
+
+		std::ifstream istr(preprocessedFile);
+		if (!istr.good()) throw Poco::OpenFileException(preprocessedFile);
+		std::unordered_map<std::string, std::optional<Header*>> headerBySpelling;
+		Header* pCurrent = nullptr;
+		std::string line;
+		while (std::getline(istr, line))
+		{
+			const auto marker = parseLineMarker(line);
+			std::optional<Header*> marked;
+			if (marker.has_value() && marker->file.has_value())
+			{
+				// A header that another header of the list includes gets its own text too.
+				const auto [itSpelling, inserted] = headerBySpelling.try_emplace(*marker->file);
+				if (inserted) itSpelling->second = markedHeader(*marker->file, headerByKey);
+				marked = itSpelling->second;
+				if (marked.has_value() && *marked != nullptr)
+				{
+					// The Parser recognises its file by the spelling of the file list.
+					(*marked)->text << "# " << NumberFormatter::format(marker->line) << ' ' << std::quoted((*marked)->file) << '\n';
+				}
+			}
+			if (marked.has_value())
+			{
+				pCurrent = *marked;
+			}
+			else if (pCurrent != nullptr)
+			{
+				pCurrent->text << line << '\n';
+			}
+		}
+		return headers;
+	}
 }
 
 
@@ -185,9 +276,48 @@ void Utility::parseDir(const std::vector<std::string>& includePattern, const std
 {
 	std::set<std::string> files;
 	Utility::buildFileList(files, includePattern, excludePattern);
-	for (const auto& file : files)
+	if (!files.empty())
 	{
-		Utility::parse(file, st, exec, options, path);
+		// One preprocessor run reads what the headers share, such as the standard library, once.
+		// Both files are in the current directory, where the preprocessor writes its output.
+		const std::string name = Path(TemporaryFile::tempName()).getFileName();
+		const std::string allHeaders = name + ".h";
+		const std::string preprocessed = name + ".i";
+		try
+		{
+			{
+				std::ofstream ostr(allHeaders);
+				if (!ostr.good()) throw Poco::CreateFileException(allHeaders);
+				for (const auto& file: files)
+				{
+					std::string absolute = Path(file).absolute().toString();
+					// A #include name has no escape sequences; Windows also takes a slash as separator.
+					std::ranges::replace(absolute, Path::separator(), '/');
+					ostr << "#include \"" << absolute << "\"\n";
+				}
+			}
+			Utility::preprocessFile(allHeaders, exec, options, path);
+			for (auto& header: splitByHeader(files, preprocessed))
+			{
+				const std::size_t symbols = st.size();
+				{
+					std::istringstream input(std::move(header.text).str());
+					Parser parser(st, header.file, input);
+					parser.parse();
+				}
+				// No symbol: another file, such as a copy of the header, may have defined its include guard first.
+				if (st.size() == symbols)
+					Utility::parse(header.file, st, exec, options, path);
+			}
+		}
+		catch (...)
+		{
+			Utility::removeFile(allHeaders);
+			Utility::removeFile(preprocessed);
+			throw;
+		}
+		Utility::removeFile(allHeaders);
+		Utility::removeFile(preprocessed);
 	}
 	Utility::fixup(st);
 }

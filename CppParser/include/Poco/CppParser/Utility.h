@@ -43,7 +43,10 @@ public:
 		/// Preprocesses and parses the file. The resulting symboltable has base class references already fixed,
 
 	static void parseDir(const std::vector <std::string>& includePattern, const std::vector <std::string>& excludePattern, NameSpace::SymbolTable& st, const std::string& exec, const std::string& options, const std::string& path);
-		/// Preprocesses and parses all files specified by the include pattern (e.g.: p:/poco/Foundation/include/*/*.h) minus the ones defined in the exclude pattern
+		/// Preprocesses and parses all files that match the include patterns (e.g.: p:/poco/Foundation/include/*/*.h)
+		/// and none of the exclude patterns. The preprocessor runs once, on a file that includes all of them, so a
+		/// header sees the macros of the headers before it. A header that yields no symbol in that run is
+		/// preprocessed again on its own.
 
 	static void collectDependencies(const std::vector<std::string>& includePattern,
 		const std::vector<std::string>& excludePattern,

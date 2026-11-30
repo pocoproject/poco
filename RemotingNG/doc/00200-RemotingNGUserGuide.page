@@ -553,7 +553,7 @@ To run the code generator, a configuration file for the code generator must be
 crafted first. The configuration file tells the code generator
 which classes to generate code for, as well as what code should
 be generated. The code generator needs to invoke the C++ compiler's
-preprocessor before parsing each header file, so the configuration
+preprocessor before parsing the header files, so the configuration
 file also contains information on how to invoke the preprocessor.
 The configuration file uses the XML format.
 
@@ -1015,8 +1015,22 @@ The service location specified should always have the form:
 
 !compiler
 
-RemoteGenNG will invoke the C++ preprocessor on every header file
-prior to parsing it.
+RemoteGenNG invokes the C++ preprocessor prior to parsing the header files.
+The preprocessor runs once, on a file that RemoteGenNG writes to the current
+directory and that includes all header files. Therefore:
+
+  * A header file is preprocessed with the macros that the header files
+    before it define. The header files are included in the order of their names.
+  * Every header file needs an include guard. A header file without one
+    is parsed twice if another header file includes it.
+  * A line of the form <[# 12 "name"]> in a comment or a string literal of
+    a header file is taken for a line marker of the preprocessor if a file
+    with that name exists.
+
+A header file in which RemoteGenNG finds no declaration is preprocessed again
+on its own. This is the case if a copy of the header file with the same include
+guard, found earlier on the include path, was included first.
+
 The <*compiler*> element (and its child elements) specify how to invoke the C++
 preprocessor. Multiple <*compiler*> elements can be specified. If this is the case,
 every <*compiler*> element should have an <*id*> attribute, giving it a unique name.
@@ -1039,9 +1053,10 @@ To use GCC, use:
 
 This element specifies the command line options passed to the compiler.
 The options should direct the compiler to simply run the
-preprocessor, and write the preprocessed output to a
-file named <*header.i*> in the current directory. This
-file is then parsed by the code generator.
+preprocessor, and write the preprocessed output of the
+file <*name.h*> that it is given to a file named <*name.i*>
+in the current directory. In the options, <[%]> stands for
+<*name*>. This file is then parsed by the code generator.
 Options must be separated with either a newline, a comma
 or a semicolon.
 Unless the options select a language standard, RemoteGenNG adds
