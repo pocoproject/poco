@@ -20,6 +20,7 @@
 
 #include "Poco/JSON/JSON.h"
 #include "Poco/JSON/Array.h"
+#include "Poco/JSON/VarTypeIds.h"
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/JSONString.h"
 #include "Poco/SharedPtr.h"
@@ -31,6 +32,8 @@
 #include <deque>
 #include <iostream>
 #include <sstream>
+#include <type_traits>
+#include <utility>
 
 
 namespace Poco::JSON {
@@ -100,7 +103,7 @@ public:
 		/// Struct is not copied to keep the operation as
 		/// efficient as possible (when needed, it will be generated upon request).
 
-	Object(Object&& other) noexcept;
+	Object(Object&& other) noexcept(NOTHROW_MOVE_CONSTRUCTIBLE);
 		/// Move constructor
 
 	~Object();
@@ -267,6 +270,11 @@ private:
 	using KeyList = std::deque<ValueMap::const_iterator>;
 	using StructPtr = Poco::DynamicStruct::Ptr;
 	using OrdStructPtr = Poco::OrderedDynamicStruct::Ptr;
+
+	static constexpr bool NOTHROW_MOVE_CONSTRUCTIBLE = std::is_nothrow_move_constructible_v<ValueMap> &&
+		std::is_nothrow_move_constructible_v<KeyList> && std::is_nothrow_move_constructible_v<StructPtr> &&
+		std::is_nothrow_move_constructible_v<OrdStructPtr>;
+		/// False with libstdc++, whose std::deque allocates when it is moved.
 
 	void syncKeys(const KeyList& keys);
 
@@ -536,6 +544,10 @@ public:
 	{
 	}
 
+	explicit VarHolderImpl(JSON::Object::Ptr&& val) noexcept(std::is_nothrow_move_constructible_v<JSON::Object::Ptr>): _val(std::move(val))
+	{
+	}
+
 	~VarHolderImpl() override = default;
 
 	const std::type_info& type() const override
@@ -660,6 +672,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object::Ptr>) override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	JSON::Object::Ptr _val;
 };
@@ -670,6 +688,10 @@ class VarHolderImpl<JSON::Object>: public VarHolder
 {
 public:
 	VarHolderImpl(const JSON::Object& val): _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(JSON::Object&& val) noexcept(std::is_nothrow_move_constructible_v<JSON::Object>): _val(std::move(val))
 	{
 	}
 
@@ -795,6 +817,12 @@ public:
 	bool isString() const override
 	{
 		return false;
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object>) override
+	{
+		return moveHolder(pVarHolder, _val);
 	}
 
 private:

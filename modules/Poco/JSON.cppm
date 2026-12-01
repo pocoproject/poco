@@ -25,6 +25,7 @@ module;
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/JSON/TemplateCache.h"
 #include "Poco/JSON/Template.h"
+#include "Poco/JSON/VarTypeIds.h"
 #endif
 
 export module Poco:JSON;

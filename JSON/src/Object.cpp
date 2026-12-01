@@ -53,7 +53,7 @@ Object::Object(const Object& other) :
 }
 
 
-Object::Object(Object&& other) noexcept:
+Object::Object(Object&& other) noexcept(NOTHROW_MOVE_CONSTRUCTIBLE):
 	_values(std::move(other._values)),
 	_keys(std::move(other._keys)),
 	_preserveInsOrder(other._preserveInsOrder),

@@ -156,6 +156,50 @@ runtime, and a chat service an application serves its users with.
     undeclarations) are no longer forwarded to the handlers. Since 1.15.4 the exception is stored
     and the parse is stopped with <*XML_StopParser()*>, so handlers received these events after
     their own exception.
+  - GH #5752 <*Poco::Dynamic::Var*>, <*Poco::Any*>:
+    - Copy assignment leaves the target unchanged when it throws and is safe when the source is
+      part of the target (<*v = v["a"]*>), except that an assignment of a struct or array to a
+      <*Var*> that holds one of the same type, where neither is part of the other, replaces the
+      elements of the held value in place (a struct reuses its nodes, a vector keeps its capacity)
+      and leaves it valid but partly assigned when it throws. Values are stored aligned.
+      <*swap()*> is correct for every combination of locally stored and heap-allocated values,
+      where neither operand contains the other.
+    - <*Var*> and <*Any*> have noexcept move operations and move rvalues in; a moved-from <*Var*>
+      or <*Any*> is empty (the move of <*Any*> copied before). <*Var*> has <*emplace<T>()*>,
+      <*extract<T>()*> of a non-const <*Var*> that returns <*T&*> to change the value in place
+      (so <*v.extract<DynamicStruct>()["x"]*> inserts <*x*>), and <*isLocal()*>; <*Any*> stores
+      a string literal as a pointer. The copy assignment of a string of POCO's own value types
+      reuses the buffer of the target (not with <*POCO_NO_SOO*>).
+    - <*Poco::Dynamic::Struct*> and <*Pair*> have move operations and are moved instead of
+      copied; every <*Struct*> and <*Pair*> instantiation is held as a struct or a pair in a
+      <*Var*>. The copy assignment of <*Pair*> assigns the members one by one and gives the
+      basic guarantee: if it throws, the pair is valid but may be partly assigned.
+    - <*Poco/Placeholder.h*> holds <*Poco::Placeholder*>, the storage of <*Any*> and <*Var*>.
+      The internal helpers <*TypeSizeLE*> and <*TypeSizeGT*> of <*Poco/Any.h*> are removed.
+    - Holders written outside POCO: a holder is stored locally only if it overrides
+      <*moveTo()*> itself as <*noexcept*>, or keeps the default <*moveTo()*> and its constructor
+      from the value is <*noexcept*>; a <*VarHolderImpl*> specialization whose constructors do
+      nothing but construct the value may declare <*using ConstructsOnlyValue = VarHolderImpl;*>
+      instead. An application holder derived from a POCO holder, such as
+      <*VarHolderImpl<Int32>*>, is therefore stored on the heap unless it overrides
+      <*moveTo()*>; so is a holder that declares <*moveTo()*> private or overloads it.
+      <*VarHolder*> has the protected virtual functions <*moveTo()*>, <*assignFrom()*>,
+      <*holdsAddress()*> and <*assignContainerFrom()*>, which a holder may override and only
+      <*Var*> calls. <*VarHolder::clone()*> and <*VarHolder::cloneHolder()*> construct the copy
+      in a <*Placeholder*> that must be empty. The class documentation of <*VarHolder*> lists the
+      contract of a holder.
+    - <*Var*> and <*Any*> recognize the holders of POCO's own value types by a type id
+      (<*Poco/ValueTypeId.h*>, <*Poco/AnyTypeIds.h*>, <*Poco/Dynamic/VarTypeIds.h*>,
+      <*Poco/JSON/VarTypeIds.h*>, <*Poco/Data/VarTypeIds.h*>), every other holder, including an
+      application's specialization and a holder derived from a POCO holder, by its <*type()*>.
+      The type ids are internal to POCO and fixed: an application that specializes
+      <*VAR_TYPE_ID*> or <*ANY_TYPE_ID*> for its own type does not compile.
+    - <*Poco::Timestamp*>, <*Poco::DateTime*>, <*Poco::LocalDateTime*>, <*Poco::UUID*>,
+      <*Poco::Data::Date*> and <*Poco::Data::Time*> are trivially copyable. They are trivially
+      destructible, so an unused local variable of these types can be reported by
+      <*-Wunused-variable*>.
+    - The move constructor of <*Poco::JSON::Object*> is <*noexcept*> only where the moves of its
+      members are (not with libstdc++, whose <*std::deque*> allocates when it is moved).
 
 
 !!!Release 1.15.4

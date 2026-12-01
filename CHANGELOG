@@ -309,6 +309,11 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5752 Poco::Dynamic::Var and Poco::Any: copy assignment is safe when it throws or when the
+  source is part of the target (a struct or array of the same type that is not part of it is
+  assigned in place, with the basic guarantee), values are stored aligned, swap() is fixed, moves
+  and emplace<T>() are added (a moved-from value is empty); Struct and Pair are moved instead of
+  copied. Details for holders written outside POCO are in the release notes.
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.

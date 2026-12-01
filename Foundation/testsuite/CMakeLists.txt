@@ -25,6 +25,12 @@ POCO_SOURCES_AUTO(TEST_SRCS ${SRCS_G})
 file(GLOB_RECURSE HDRS_G "src/*.h")
 POCO_HEADERS_AUTO(TEST_SRCS ${HDRS_G})
 
+# Code that includes the Any and Var headers is built with this warning as an error.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+	set_source_files_properties(src/AnyTest.cpp src/VarTest.cpp
+		PROPERTIES COMPILE_OPTIONS "-Wnull-dereference;-Werror=null-dereference")
+endif()
+
 poco_add_executable(Foundation-testrunner ${TEST_SRCS})
 if(ANDROID)
 	# The tests start TestApp and load TestLibrary from the directory of the test runner.

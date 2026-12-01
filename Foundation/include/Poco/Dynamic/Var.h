@@ -29,6 +29,12 @@
 #include <typeinfo>
 #include <map>
 #include <set>
+#include <type_traits>
+#include <utility>
+#include <algorithm>
+#include <vector>
+#include <list>
+#include <deque>
 
 
 namespace Poco::Dynamic {
@@ -36,6 +42,38 @@ namespace Poco::Dynamic {
 
 template <typename K, typename M, typename S>
 class Struct;
+
+
+namespace Impl {
+
+
+template <typename T>
+concept MovableIntoVar = std::is_same_v<T, std::remove_cvref_t<T>> &&
+	!std::is_same_v<T, Var> && !std::is_pointer_v<T> && !std::is_array_v<T> &&
+	!requires (const T& value) { value.operator Var(); };
+	/// The type of an rvalue that Var(T&&) and operator = (T&&) move into a Var:
+	/// a deduced T that is neither a reference nor const, and not a Var,
+	/// a pointer, an array or a type with a conversion operator to Var.
+
+
+template <typename T>
+inline constexpr bool IS_VAR_SEQUENCE =
+	std::is_same_v<T, std::vector<Var>> || std::is_same_v<T, std::list<Var>> || std::is_same_v<T, std::deque<Var>>;
+	/// True for std::vector<Var>, std::list<Var> and std::deque<Var>, whose
+	/// elements operator = (const T&) replaces with assignSequence().
+
+
+template <typename T>
+inline constexpr bool IS_VAR_CONTAINER = IS_VAR_SEQUENCE<T>;
+	/// True for the containers of Var that operator = (const T&) assigns in place:
+	/// the sequences of IS_VAR_SEQUENCE and every Struct instantiation, which is copy assigned.
+
+
+template <typename K, typename M, typename S>
+inline constexpr bool IS_VAR_CONTAINER<Struct<K, M, S>> = true;
+
+
+} // namespace Impl
 
 
 class Foundation_API Var
@@ -79,6 +117,13 @@ class Foundation_API Var
 	///
 	/// A Var can be created from and converted to a value of any type for which a specialization of
 	/// VarHolderImpl is available. For supported types, see VarHolder documentation.
+	///
+	/// Copy assignment leaves the Var unchanged if it throws, also when the source is part of the
+	/// Var (v = v["a"]). Where the Var holds a Struct, std::vector<Var>, std::list<Var> or
+	/// std::deque<Var> and the source is a value or a Var of the same type (from a Var, also a Pair),
+	/// and neither is part of the other, the elements of the held value are replaced in place instead
+	/// (not with POCO_NO_SOO), so that a Struct reuses its nodes and a vector keeps its capacity: if
+	/// copying an element throws, the Var holds a valid but partly assigned value.
 {
 public:
 	using Ptr = SharedPtr<Var>;
@@ -95,16 +140,27 @@ public:
 		construct(val);
 	}
 
+	template <Impl::MovableIntoVar T>
+	Var(T&& val)
+		/// Creates the Var from the given rvalue, which is moved into the Var,
+		/// or copied if T is not move constructible.
+	{
+		moveIn(std::forward<T>(val));
+	}
+
 	Var(const char* pVal);
 		// Convenience constructor for const char* which gets mapped to a std::string internally, i.e. pVal is deep-copied.
 
 	Var(const Var& other);
 		/// Copy constructor.
 
-	~Var();
+	Var(Var&& other) noexcept;
+		/// Move constructor. Leaves other empty.
+
+	~Var() = default;
 		/// Destroys the Var.
 
-	void swap(Var& other);
+	void swap(Var& other) noexcept;
 		/// Swaps the content of the this Var with the other Var.
 
 	[[nodiscard]] ConstIterator begin() const;
@@ -156,12 +212,14 @@ public:
 		/// not available for the given type.
 		/// Throws InvalidAccessException if Var is empty.
 	{
+		const VarHolderImpl<T>* pHolderImpl = holderOf<T>();
+		if (pHolderImpl != nullptr)
+			return pHolderImpl->value();
+
 		VarHolder* pHolder = content();
 
 		if (!pHolder)
 			throw InvalidAccessException("Can not convert empty value.");
-
-		if (typeid(T) == pHolder->type()) return extract<T>();
 
 		T result;
 		pHolder->convert(result);
@@ -182,13 +240,14 @@ public:
 		/// not available for the given type.
 		/// Throws InvalidAccessException if Var is empty.
 	{
+		const VarHolderImpl<T>* pHolderImpl = holderOf<T>();
+		if (pHolderImpl != nullptr)
+			return pHolderImpl->value();
+
 		VarHolder* pHolder = content();
 
 		if (!pHolder)
 			throw InvalidAccessException("Can not convert empty value.");
-
-		if (typeid(T) == pHolder->type())
-			return extract<T>();
 
 		T result;
 		pHolder->convert(result);
@@ -204,13 +263,11 @@ public:
 		/// is thrown.
 		/// Throws InvalidAccessException if Var is empty.
 	{
-		VarHolder* pHolder = content();
-
-		if ( (pHolder != nullptr) && pHolder->type() == typeid(T))
-		{
-			auto* pHolderImpl = static_cast<VarHolderImpl<T>*>(pHolder);
+		const VarHolderImpl<T>* pHolderImpl = holderOf<T>();
+		if (pHolderImpl != nullptr)
 			return pHolderImpl->value();
-		}
+
+		VarHolder* pHolder = content();
 
 		if (!pHolder)
 			throw InvalidAccessException("Can not extract empty value.");
@@ -221,11 +278,47 @@ public:
 	}
 
 	template <typename T>
+	[[nodiscard]] T& extract()
+		/// Returns a reference to the actual value, through which
+		/// the value can be changed.
+		///
+		/// Must be instantiated with the exact type of
+		/// the stored value, otherwise a BadCastException
+		/// is thrown.
+		/// Throws InvalidAccessException if Var is empty.
+	{
+		return const_cast<T&>(std::as_const(*this).extract<T>());
+	}
+
+	template <typename T, typename... Args>
+	T& emplace(Args&&... args)
+		/// Replaces the content with a T constructed from args and
+		/// returns a reference to it. The arguments may refer to the
+		/// current content. If the construction throws, the Var is unchanged.
+	{
+		static_assert(std::is_same_v<T, std::remove_cvref_t<T>> && !std::is_pointer_v<T> && !std::is_array_v<T>,
+			"emplace() requires a type that is not a reference, cv-qualified, a pointer or an array");
+		static_assert(!std::is_same_v<T, Var>, "a Var cannot hold a Var");
+		T value(std::forward<Args>(args)...);
+		Var tmp;
+		tmp.moveIn(std::move(value));
+		_placeholder.moveFrom(tmp._placeholder);
+		return extract<T>();
+	}
+
+	template <typename T>
 	Var& operator = (const T& other)
 		/// Assignment operator for assigning POD to Var
 	{
-		clear();
-		construct(other);
+		replace(other);
+		return *this;
+	}
+
+	template <Impl::MovableIntoVar T>
+	Var& operator = (T&& other)
+		/// Assignment operator that moves the given rvalue into the Var.
+	{
+		replace(std::forward<T>(other));
 		return *this;
 	}
 
@@ -234,6 +327,9 @@ public:
 
 	Var& operator = (const Var& other);
 		/// Assignment operator specialization for Var
+
+	Var& operator = (Var&& other) noexcept;
+		/// Move assignment operator. Unless other is this Var, it is left empty.
 
 	template <typename T>
 	const Var operator + (const T& other) const
@@ -490,6 +586,9 @@ public:
 	[[nodiscard]] bool isEmpty() const;
 		/// Returns true if empty.
 
+	[[nodiscard]] bool isLocal() const noexcept;
+		/// Returns true if the content is stored locally. Always false with POCO_NO_SOO.
+
 	[[nodiscard]] bool isInteger() const;
 		/// Returns true if stored value is integer.
 
@@ -540,6 +639,27 @@ private:
 	static constexpr std::size_t MAX_PARSE_DEPTH = 128;
 		/// Bounds the recursion of parse() so that nested input cannot exhaust the stack.
 
+	friend class VarHolder;
+
+	[[nodiscard]] bool holdsAddress(const void* pAddress) const;
+		/// Returns true if pAddress is the address of this Var or of anything
+		/// it holds (see VarHolder::holdsAddress()), and for any address if the
+		/// content is held by a holder without a type id.
+
+	template <typename K, typename M, typename S>
+	[[nodiscard]] static bool containerHoldsAddress(const Struct<K, M, S>& container, const void* pAddress)
+		/// Returns true if a member of container holds pAddress (see holdsAddress()).
+	{
+		return std::ranges::any_of(container, [pAddress](const auto& member) { return member.second.holdsAddress(pAddress); });
+	}
+
+	template <typename C>
+	[[nodiscard]] static bool containerHoldsAddress(const C& container, const void* pAddress)
+		/// Returns true if an element of container, a sequence of Var, holds pAddress (see holdsAddress()).
+	{
+		return std::ranges::any_of(container, [pAddress](const Var& element) { return element.holdsAddress(pAddress); });
+	}
+
 	[[nodiscard]] Var& getAt(std::size_t n);
 	[[nodiscard]] Var& getAt(const std::string& n);
 
@@ -580,15 +700,32 @@ private:
 	template <typename T, typename E>
 	[[nodiscard]] VarHolderImpl<T>* holderImpl(const std::string errorMessage = "") const
 	{
-		VarHolder* pHolder = content();
+		VarHolderImpl<T>* pHolderImpl = holderOf<T>();
+		if (pHolderImpl != nullptr)
+			return pHolderImpl;
 
-		if (pHolder && pHolder->type() == typeid(T))
-			return static_cast<VarHolderImpl<T>*>(pHolder);
-
-		if (pHolder == nullptr)
+		if (content() == nullptr)
 			throw InvalidAccessException("Can not access empty value.");
 		else
 			throw E(errorMessage);
+	}
+
+	template <typename T>
+	[[nodiscard]] VarHolderImpl<T>* holderOf() const
+		/// Returns the content if it holds a T, otherwise nullptr.
+		/// A holder with a type id is recognized by the id in the
+		/// placeholder, any other holder by its type().
+	{
+		constexpr unsigned char expected = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<T>, T>();
+		if constexpr (expected != Poco::Impl::TYPE_ID_OTHER)
+		{
+			const unsigned char typeId = _placeholder.typeId();
+			if (typeId == expected) return static_cast<VarHolderImpl<T>*>(content());
+			// A holder derived from VarHolderImpl<T> has no type id.
+			if (typeId != Poco::Impl::TYPE_ID_OTHER) return nullptr;
+		}
+		VarHolder* pHolder = content();
+		return (pHolder != nullptr && pHolder->type() == typeid(T)) ? static_cast<VarHolderImpl<T>*>(pHolder) : nullptr;
 	}
 
 	template <typename T, typename N>
@@ -602,21 +739,67 @@ private:
 		return _placeholder.content();
 	}
 
-	void destruct()
-	{
-	}
-
 	template<typename ValueType>
 	void construct(const ValueType& value)
 	{
-		_placeholder.assign<VarHolderImpl<ValueType>, ValueType>(value);
+		_placeholder.create<VarHolderImpl<ValueType>, ValueType>(value);
 	}
 
-	void construct(const char* value);
 	void construct(const Var& other);
+
+	template <typename T>
+	void moveIn(T&& value)
+		/// Constructs the content of an empty Var from the rvalue value,
+		/// which is moved if T is move constructible and copied otherwise.
+	{
+		static_assert(!std::is_reference_v<T>, "moveIn() requires an rvalue");
+		// Not part of MovableIntoVar: there, the check recurses for types
+		// that convert to Var, such as Poco::Tuple<Var, ...>.
+		if constexpr (std::is_move_constructible_v<T>)
+			_placeholder.create<VarHolderImpl<T>, T>(std::forward<T>(value));
+		else
+			construct(std::as_const(value));
+	}
+
+	template <typename T>
+	void replace(T&& value)
+		/// Replaces the content with value. The new content is built before
+		/// the old one is destroyed, because value may refer to the old content,
+		/// unless a container of the same type is assigned in place (see Var).
+	{
+		using ValueType = std::remove_cvref_t<T>;
+		if constexpr (std::is_arithmetic_v<ValueType>)
+		{
+			const ValueType copy = value;
+			clear();
+			construct(copy);
+		}
+		else
+		{
+			constexpr unsigned char typeId = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<ValueType>, ValueType>();
+			// Only POCO's own holder is assigned in place; a holder derived from it has no type id.
+			if constexpr (Impl::IS_VAR_CONTAINER<ValueType> && std::is_lvalue_reference_v<T> && typeId != Poco::Impl::TYPE_ID_OTHER)
+			{
+				if (_placeholder.typeId() == typeId && !holdsAddress(&value) && !containerHoldsAddress(value, this))
+				{
+					if constexpr (Impl::IS_VAR_SEQUENCE<ValueType>)
+						Impl::assignSequence(extract<ValueType>(), value);
+					else
+						extract<ValueType>() = value;
+					return;
+				}
+			}
+			Var tmp(std::forward<T>(value));
+			_placeholder.moveFrom(tmp._placeholder);
+		}
+	}
 
 	Placeholder<VarHolder> _placeholder;
 };
+
+
+static_assert(std::is_nothrow_move_constructible_v<Var>, "the move constructor of Var must not throw");
+static_assert(std::is_nothrow_move_assignable_v<Var>, "the move assignment of Var must not throw");
 
 
 ///
@@ -628,11 +811,8 @@ private:
 /// Var members
 ///
 
-inline void Var::construct(const char* value)
-{
-	const std::string val(value);
-	_placeholder.assign<VarHolderImpl<std::string>, std::string>(val);
-}
+// Defaulted outside the class, so that value-initialization does not zero the storage first.
+inline Var::Var() = default;
 
 
 inline void Var::construct(const Var& other)
@@ -642,28 +822,9 @@ inline void Var::construct(const Var& other)
 }
 
 
-inline void Var::swap(Var& other)
+inline void Var::swap(Var& other) noexcept
 {
-	if (this == &other) return;
-
-	if (!_placeholder.isLocal() && !other._placeholder.isLocal())
-	{
-		_placeholder.swap(other._placeholder);
-	}
-	else
-	{
-		const Var tmp(*this);
-		try
-		{
-			construct(other);
-			other = tmp;
-		}
-		catch (...)
-		{
-			construct(tmp);
-			throw;
-		}
-	}
+	_placeholder.swap(other._placeholder);
 }
 
 
@@ -743,6 +904,27 @@ inline bool Var::operator ! () const
 inline bool Var::isEmpty() const
 {
 	return nullptr == content();
+}
+
+
+inline bool Var::isLocal() const noexcept
+{
+	return _placeholder.isLocal();
+}
+
+
+inline bool Var::holdsAddress(const void* pAddress) const
+{
+	if (this == pAddress) return true;
+	if (_placeholder.holdsLeaf()) return false;
+	// Only POCO's own holders have a type id; a holder derived from one may keep its value elsewhere.
+	return _placeholder.typeId() == Poco::Impl::TYPE_ID_OTHER || content()->holdsAddress(pAddress);
+}
+
+
+inline void Var::clear()
+{
+	_placeholder.erase();
 }
 
 
@@ -861,8 +1043,26 @@ inline std::size_t Var::size() const
 
 
 ///
+/// VarHolder members that need the definition of Var
+///
+
+template <typename C>
+bool VarHolder::containerHoldsAddress(const C& container, const void* pAddress)
+{
+	return Var::containerHoldsAddress(container, pAddress);
+}
+
+
+///
 /// Var non-member functions
 ///
+
+inline void swap(Var& var1, Var& var2) noexcept
+	/// Swaps the content of the two Vars.
+{
+	var1.swap(var2);
+}
+
 
 inline const Var operator + (const char* other, const Var& da)
 	/// Addition operator for adding Var to const char*

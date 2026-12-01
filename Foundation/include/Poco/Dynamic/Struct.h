@@ -27,6 +27,7 @@
 #include <map>
 #include <set>
 #include <type_traits>
+#include <utility>
 
 
 namespace Poco::Dynamic {
@@ -99,8 +100,20 @@ public:
 		assignMap(val);
 	}
 
+	Struct(const Struct& other) = default;
+		/// Creates the Struct from another Struct.
+
+	Struct(Struct&& other) noexcept(std::is_nothrow_move_constructible_v<Data>) = default;
+		/// Moves the members of the other Struct into the Struct.
+
 	virtual ~Struct() = default;
 		/// Destroys the Struct.
+
+	Struct& operator = (const Struct& other) = default;
+		/// Assigns the members of another Struct.
+
+	Struct& operator = (Struct&& other) noexcept(std::is_nothrow_move_assignable_v<Data>) = default;
+		/// Moves the members of the other Struct into the Struct.
 
 	[[nodiscard]] inline Var& operator [] (const K& name)
 		/// Returns the Var with the given name, creates an entry if not found.
@@ -309,6 +322,18 @@ extern template class Foundation_API Struct<int, OrderedMap<int, Var>, OrderedSe
 #endif
 
 
+namespace Impl {
+
+
+// Not in VarTypeIds.h, which would then include the OrderedMap and OrderedSet headers for every user of Var.
+POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::ORDERED_DYNAMIC_STRUCT,
+	Struct<std::string, Poco::OrderedMap<std::string, Var>, Poco::OrderedSet<std::string>>);
+POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::ORDERED_INT_STRUCT, Struct<int, OrderedMap<int, Var>, OrderedSet<int>>);
+
+
+} // namespace Impl
+
+
 template <typename K, typename M, typename S>
 class VarHolderImpl<Struct<K, M, S>>: public VarHolder
 {
@@ -319,6 +344,10 @@ public:
 	using ValueType = Struct<KeyType, MapType, SetType>;
 
 	VarHolderImpl(const ValueType& val): _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(ValueType&& val) noexcept(std::is_nothrow_move_constructible_v<ValueType>): _val(std::move(val))
 	{
 	}
 
@@ -467,6 +496,24 @@ public:
 	[[nodiscard]] const Var& operator [] (const KeyType& name) const
 	{
 		return _val[name];
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<ValueType>) override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
+	[[nodiscard]] bool holdsAddress(const void* pAddress) const override
+	{
+		return &_val == pAddress || containerHoldsAddress(_val, pAddress);
+	}
+
+	[[nodiscard]] bool assignContainerFrom(const VarHolder& source) override
+	{
+		poco_assert_dbg (source.type() == type());
+		_val = static_cast<const VarHolderImpl&>(source)._val;
+		return true;
 	}
 
 private:

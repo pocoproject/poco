@@ -9,14 +9,29 @@
 
 
 #include "AnyTest.h"
+#include "ValueTestTypes.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Exception.h"
 #include "Poco/Any.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Bugcheck.h"
+#include "Poco/DateTime.h"
+#include "Poco/LocalDateTime.h"
+#include "Poco/Timestamp.h"
+#include "Poco/UUID.h"
+#include "Poco/UTFString.h"
 #include <vector>
 #include <memory>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <cstring>
+#include <cwchar>
+#include <tuple>
+#include <type_traits>
 
 
 using namespace Poco;
@@ -35,6 +50,21 @@ public:
 		return i == other.i && str == other.str;
 	}
 };
+
+
+namespace {
+
+
+template <typename Tuple, std::size_t... I>
+constexpr bool hasTypeIdOneAboveIndex(std::index_sequence<I...>)
+	/// Returns true if the I-th type of Tuple has the type id I + 1,
+	/// which also shows that Tuple contains no type twice.
+{
+	return ((Poco::Impl::ANY_TYPE_ID<std::tuple_element_t<I, Tuple>> == I + 1) && ...);
+}
+
+
+}
 
 
 AnyTest::AnyTest(const std::string& name): CppUnit::TestCase(name)
@@ -196,6 +226,15 @@ void AnyTest::testAnySwap()
 	assertTrue (empty1.empty());
 	assertTrue (!empty2.empty());
 	assertTrue (text == AnyCast<std::string>(empty2));
+
+	Any localInt = 1;
+	Any localText = text;
+	localInt.swap(localText);
+	assertTrue (AnyCast<std::string>(localInt) == text);
+	assertTrue (AnyCast<int>(localText) == 1);
+	localText.swap(localInt);
+	assertTrue (AnyCast<int>(localInt) == 1);
+	assertTrue (AnyCast<std::string>(localText) == text);
 
 	Any original = text, swapped;
 #ifdef POCO_NO_SOO
@@ -471,6 +510,364 @@ void AnyTest::testAnyVector()
 }
 
 
+void AnyTest::testAnySelfMoveAssign()
+{
+	const std::string text(100, 'x');
+	Any value = text;
+	Any& alias = value;
+	value = std::move(alias);
+	assertTrue (value.type() == typeid(std::string));
+	assertTrue (AnyCast<std::string>(value) == text);
+}
+
+
+void AnyTest::testAnyMoveDoesNotCopy()
+{
+	CopyCounter::resetCopies();
+	Any source = CopyCounter(7);
+	Any target(std::move(source));
+	assertTrue (source.empty());
+	assertTrue (RefAnyCast<CopyCounter>(target).value() == 7);
+
+	Any assigned = 1;
+	assigned = std::move(target);
+	assertTrue (target.empty());
+	assertTrue (RefAnyCast<CopyCounter>(assigned).value() == 7);
+	assertTrue (CopyCounter::copies() == 0);
+}
+
+
+void AnyTest::testAnyFromLvalueAndRvalue()
+{
+	struct Flags
+	{
+		unsigned mode: 3;
+	};
+	Flags flags{5};
+	const Any mode(flags.mode);
+	assertTrue (mode.type() == typeid(unsigned));
+	assertTrue (AnyCast<unsigned>(mode) == 5);
+
+	CopyCounter::resetCopies();
+	CopyCounter value(1);
+	const Any copied(value);
+	assertTrue (CopyCounter::copies() == 1);
+	const Any moved(CopyCounter(2));
+	assertTrue (CopyCounter::copies() == 1);
+	assertTrue (RefAnyCast<CopyCounter>(moved).value() == 2);
+
+	std::string text(100, 'x');
+	const char* pData = text.data();
+	const Any movedText(std::move(text));
+	assertTrue (RefAnyCast<std::string>(movedText).data() == pData);
+
+	Any assigned;
+	flags.mode = 3;
+	assigned = flags.mode;
+	assertTrue (assigned.type() == typeid(unsigned));
+	assertTrue (AnyCast<unsigned>(assigned) == 3);
+
+	CopyCounter::resetCopies();
+	assigned = value;
+	assertTrue (CopyCounter::copies() == 1);
+	assigned = CopyCounter(4);
+	assertTrue (CopyCounter::copies() == 1);
+	assertTrue (RefAnyCast<CopyCounter>(assigned).value() == 4);
+
+	std::string otherText(100, 'y');
+	const char* pOtherData = otherText.data();
+	assigned = std::move(otherText);
+	assertTrue (RefAnyCast<std::string>(assigned).data() == pOtherData);
+}
+
+
+void AnyTest::testAnyFailedCopyLeavesTargetEmpty()
+{
+	const Any source = ThrowOnCopy(true);
+	Any target;
+	try
+	{
+		target = source;
+		fail ("copy must throw");
+	}
+	catch (RuntimeException&)
+	{
+	}
+	assertTrue (target.empty());
+	assertTrue (target.type() == typeid(void));
+	assertTrue (source.type() == typeid(ThrowOnCopy));
+
+	const ThrowOnCopy value(true);
+	try
+	{
+		target = value;
+		fail ("copy must throw");
+	}
+	catch (RuntimeException&)
+	{
+	}
+	assertTrue (target.empty());
+	assertTrue (target.type() == typeid(void));
+}
+
+
+void AnyTest::testAnyFailedCopyKeepsTargetValue()
+{
+	const Any source = ThrowOnCopy(true);
+	Any target = 42;
+	try
+	{
+		target = source;
+		fail ("copy must throw");
+	}
+	catch (RuntimeException&)
+	{
+	}
+	assertTrue (AnyCast<int>(target) == 42);
+}
+
+
+void AnyTest::testAnyMoveUsesNothrowCopy()
+{
+	const ThrowOnMove value(true);
+	Any source = value;
+#ifndef POCO_NO_SOO
+	assertTrue (source.local());
+#endif
+	Any target(std::move(source));
+	assertTrue (source.empty());
+	assertTrue (RefAnyCast<ThrowOnMove>(target).throwing());
+
+	Any assigned = 1;
+	assigned = std::move(target);
+	assertTrue (target.empty());
+	assertTrue (RefAnyCast<ThrowOnMove>(assigned).throwing());
+
+	Any other = std::string("abc");
+	assigned.swap(other);
+	assertTrue (RefAnyCast<ThrowOnMove>(other).throwing());
+	assertTrue (RefAnyCast<std::string>(assigned) == "abc");
+}
+
+
+void AnyTest::testAnyFailedMoveKeepsTargetValue()
+{
+	Any target = 42;
+	ThrowOnMove value(true);
+	try
+	{
+		target = std::move(value);
+		fail ("move must throw");
+	}
+	catch (RuntimeException&)
+	{
+	}
+	assertTrue (AnyCast<int>(target) == 42);
+}
+
+
+void AnyTest::testAnyCopyAssignmentPaths()
+{
+	const std::vector<int> values{1, 2, 3};
+	const Any vectorAny = values;
+	const Any intAny = 7;
+	const Any emptyAny;
+
+	Any target = 1;
+	target = vectorAny;
+	assertTrue (RefAnyCast<std::vector<int>>(target) == values);
+
+	target = 1;
+	target = intAny;
+	assertTrue (AnyCast<int>(target) == 7);
+
+	target = emptyAny;
+	assertTrue (target.empty());
+	target = intAny;
+	assertTrue (AnyCast<int>(target) == 7);
+}
+
+
+void AnyTest::testCopyAssignInContainer()
+{
+	const Any textAny = std::string("text");
+	const Any intAny = 1;
+	const Any emptyAny;
+
+	Any target = std::string("old");
+	target = textAny;
+	assertTrue (AnyCast<std::string>(target) == "text");
+
+	target = intAny;
+	assertTrue (AnyCast<int>(target) == 1);
+
+	target = emptyAny;
+	assertTrue (target.empty());
+	target = textAny;
+	assertTrue (AnyCast<std::string>(target) == "text");
+
+	std::vector<Any> values{Any(2), Any(std::string("last"))};
+	values.insert(values.begin(), {Any(std::string("first")), Any(1)});
+	assertTrue (values.size() == 4);
+	assertTrue (AnyCast<std::string>(values[0]) == "first");
+	assertTrue (AnyCast<int>(values[1]) == 1);
+	assertTrue (AnyCast<int>(values[2]) == 2);
+	assertTrue (AnyCast<std::string>(values[3]) == "last");
+}
+
+
+void AnyTest::testAnyVolatileValue()
+{
+	volatile int value = 5;
+	Any any(value);
+	assertTrue (any.type() == typeid(int));
+	assertTrue (AnyCast<int>(any) == 5);
+
+	value = 6;
+	any = value;
+	assertTrue (AnyCast<int>(any) == 6);
+}
+
+
+void AnyTest::testAnyOverAlignedValue()
+{
+	const std::vector<Any> values(4, Any(OverAligned{7}));
+	for (const auto& value: values)
+	{
+		assertFalse (value.local());
+		const OverAligned* pValue = AnyCast<OverAligned>(&value);
+		assertTrue (pValue != nullptr);
+		// volatile, so that the compiler cannot fold the check from the alignment of the type
+		const volatile std::uintptr_t address = std::bit_cast<std::uintptr_t>(pValue);
+		assertTrue (address % alignof(OverAligned) == 0);
+		assertTrue (pValue->value == 7);
+	}
+}
+
+
+void AnyTest::testAnyLocalStorage()
+{
+#ifdef POCO_NO_SOO
+	constexpr bool smallIsLocal = false;
+#else
+	constexpr bool smallIsLocal = true;
+#endif
+	assertTrue (Any(1).local() == smallIsLocal);
+	assertTrue (Any(std::string("abc")).local() == smallIsLocal);
+	assertTrue (Any(CopyCounter(1)).local() == smallIsLocal);
+	assertTrue (Any(Timestamp()).local() == smallIsLocal);
+	assertTrue (Any(DateTime()).local() == smallIsLocal);
+	assertTrue (Any(LocalDateTime()).local() == smallIsLocal);
+	assertTrue (Any(UUID()).local() == smallIsLocal);
+	assertFalse (Any(MayThrowOnMove()).local());
+}
+
+
+void AnyTest::testAnyValuesWithTypeIdAreLocal()
+{
+#ifdef POCO_NO_SOO
+	constexpr bool smallIsLocal = false;
+#else
+	constexpr bool smallIsLocal = true;
+#endif
+	assertTrue (Any(true).local() == smallIsLocal);
+	assertTrue (Any('a').local() == smallIsLocal);
+	assertTrue (Any(static_cast<signed char>(1)).local() == smallIsLocal);
+	assertTrue (Any(static_cast<unsigned char>(1)).local() == smallIsLocal);
+	assertTrue (Any(L'a').local() == smallIsLocal);
+	assertTrue (Any(u8'a').local() == smallIsLocal);
+	assertTrue (Any(u'a').local() == smallIsLocal);
+	assertTrue (Any(U'a').local() == smallIsLocal);
+	assertTrue (Any(static_cast<short>(1)).local() == smallIsLocal);
+	assertTrue (Any(static_cast<unsigned short>(1)).local() == smallIsLocal);
+	assertTrue (Any(1).local() == smallIsLocal);
+	assertTrue (Any(1U).local() == smallIsLocal);
+	assertTrue (Any(1L).local() == smallIsLocal);
+	assertTrue (Any(1UL).local() == smallIsLocal);
+	assertTrue (Any(1LL).local() == smallIsLocal);
+	assertTrue (Any(1ULL).local() == smallIsLocal);
+	assertTrue (Any(1.5f).local() == smallIsLocal);
+	assertTrue (Any(2.5).local() == smallIsLocal);
+	assertTrue (Any(3.5L).local() == smallIsLocal);
+	assertTrue (Any(std::string(100, 'x')).local() == smallIsLocal);
+	assertTrue (Any(std::wstring(100, L'x')).local() == smallIsLocal);
+	assertTrue (Any(std::u8string(100, u8'x')).local() == smallIsLocal);
+	assertTrue (Any(std::u16string(100, u'x')).local() == smallIsLocal);
+	assertTrue (Any(std::u32string(100, U'x')).local() == smallIsLocal);
+	assertTrue (Any(DateTime()).local() == smallIsLocal);
+	assertTrue (Any(LocalDateTime()).local() == smallIsLocal);
+	assertTrue (Any(Timestamp()).local() == smallIsLocal);
+	assertTrue (Any(UUID()).local() == smallIsLocal);
+}
+
+
+void AnyTest::testAnyCopyOnlyValue()
+{
+	const CopyOnly value(1);
+	Any any = value;
+	any = CopyOnly(2);
+	assertTrue (RefAnyCast<CopyOnly>(any).value() == 2);
+
+	Any moved(std::move(any));
+	assertTrue (any.empty());
+	assertTrue (RefAnyCast<CopyOnly>(moved).value() == 2);
+
+	Any assigned = 1;
+	assigned = std::move(moved);
+	assertTrue (moved.empty());
+	assertTrue (RefAnyCast<CopyOnly>(assigned).value() == 2);
+}
+
+
+void AnyTest::testAnyStringLiteral()
+{
+	static_assert(std::is_constructible_v<Any, const char(&)[4]>);
+	static_assert(std::is_assignable_v<Any&, const char(&)[4]>);
+	static_assert(std::is_constructible_v<Any, const wchar_t(&)[4]>);
+	static_assert(std::is_assignable_v<Any&, const wchar_t(&)[4]>);
+	static_assert(std::is_constructible_v<Any, const char8_t(&)[4]>);
+	static_assert(std::is_assignable_v<Any&, const char8_t(&)[4]>);
+	static_assert(std::is_constructible_v<Any, const char16_t(&)[4]>);
+	static_assert(std::is_assignable_v<Any&, const char16_t(&)[4]>);
+	static_assert(std::is_constructible_v<Any, const char32_t(&)[4]>);
+	static_assert(std::is_assignable_v<Any&, const char32_t(&)[4]>);
+
+	Any text = "abc";
+	assertTrue (text.type() == typeid(const char*));
+	assertTrue (std::strcmp(AnyCast<const char*>(text), "abc") == 0);
+	text = "defg";
+	assertTrue (std::strcmp(AnyCast<const char*>(text), "defg") == 0);
+
+	const Any wideText = L"abc";
+	assertTrue (wideText.type() == typeid(const wchar_t*));
+	assertTrue (std::wcscmp(AnyCast<const wchar_t*>(wideText), L"abc") == 0);
+}
+
+
+void AnyTest::testAnyRejectsArrayAndFunction()
+{
+	static_assert(!std::is_constructible_v<Any, int(&)[3]>);
+	static_assert(!std::is_assignable_v<Any&, int(&)[3]>);
+	static_assert(!std::is_constructible_v<Any, const int(&)[3]>);
+	static_assert(!std::is_assignable_v<Any&, const int(&)[3]>);
+	static_assert(!std::is_constructible_v<Any, int[3]>);
+	static_assert(!std::is_assignable_v<Any&, int[3]>);
+	static_assert(!std::is_constructible_v<Any, char(&)[4]>);
+	static_assert(!std::is_assignable_v<Any&, char(&)[4]>);
+	static_assert(!std::is_constructible_v<Any, void(&)()>);
+	static_assert(!std::is_assignable_v<Any&, void(&)()>);
+
+	void (*pFunction)() = [] {};
+	const Any function(pFunction);
+	assertTrue (AnyCast<void(*)()>(function) == pFunction);
+
+	const int values[3] = {1, 2, 3};
+	const int* pValues = values;
+	const Any pointer(pValues);
+	assertTrue (AnyCast<const int*>(pointer) == pValues);
+}
+
+
 void AnyTest::testPlaceholder()
 {
 #ifndef POCO_NO_SOO
@@ -507,7 +904,8 @@ void AnyTest::testPlaceholder()
 	i = **sph.assign<std::shared_ptr<int>, int*>(new int(1));
 	assertTrue(1 == i);
 	assertFalse(sph.isEmpty());
-	assertTrue(sph.isLocal());
+	// on the heap: its construction from the pointer can throw
+	assertFalse(sph.isLocal());
 
 	Placeholder<Poco::SharedPtr<int>> psph;
 	assertTrue(psph.isEmpty());
@@ -516,7 +914,8 @@ void AnyTest::testPlaceholder()
 	i = **psph.assign<Poco::SharedPtr<int>, int*>(new int(2));
 	assertTrue(2 == i);
 	assertFalse(psph.isEmpty());
-	assertTrue(psph.isLocal());
+	// on the heap: its construction from the pointer can throw
+	assertFalse(psph.isLocal());
 
 	Placeholder<std::vector<int>> vph;
 	assertTrue(vph.isEmpty());
@@ -526,10 +925,152 @@ void AnyTest::testPlaceholder()
 	std::vector<int> outv = *vph.assign<std::vector<int>, std::vector<int>>(inv);
 	assertTrue(inv == outv);
 	assertFalse(vph.isEmpty());
-	assertTrue(vph.isLocal());
+	// on the heap: its copy can throw
+	assertFalse(vph.isLocal());
 
 	// ...
 #endif
+}
+
+
+void AnyTest::testStringAssignmentKeepsBuffer()
+{
+	// A string is assigned in place only if its holder has a type id, which is not stored with POCO_NO_SOO.
+#ifdef POCO_NO_SOO
+	constexpr bool keepsBuffer = false;
+#else
+	constexpr bool keepsBuffer = true;
+#endif
+	const std::string text(100, 'x');
+	Any target(std::string(200, 'a'));
+	const std::string* pInitialText = AnyCast<std::string>(&target);
+	assertTrue (pInitialText != nullptr);
+	const char* pData = pInitialText->data();
+	const Any source(text);
+	target = source;
+	const std::string* pTargetText = AnyCast<std::string>(&target);
+	assertTrue (pTargetText != nullptr);
+	assertTrue (*pTargetText == text);
+	assertTrue ((pTargetText->data() == pData) == keepsBuffer);
+	const std::string* pSourceText = AnyCast<std::string>(&source);
+	assertTrue (pSourceText != nullptr);
+	assertTrue (*pSourceText == text);
+
+	target = Any(42);
+	assertTrue (AnyCast<int>(target) == 42);
+
+	const std::wstring wideText(100, L'x');
+	Any wideTarget(std::wstring(200, L'a'));
+	const std::wstring* pInitialWideText = AnyCast<std::wstring>(&wideTarget);
+	assertTrue (pInitialWideText != nullptr);
+	const wchar_t* pWideData = pInitialWideText->data();
+	const Any wideSource(wideText);
+	wideTarget = wideSource;
+	const std::wstring* pWideTargetText = AnyCast<std::wstring>(&wideTarget);
+	assertTrue (pWideTargetText != nullptr);
+	assertTrue (*pWideTargetText == wideText);
+	assertTrue ((pWideTargetText->data() == pWideData) == keepsBuffer);
+
+	const std::u16string utf16Text(100, u'x');
+	Any utf16Target(std::u16string(200, u'a'));
+	const std::u16string* pInitialUtf16Text = AnyCast<std::u16string>(&utf16Target);
+	assertTrue (pInitialUtf16Text != nullptr);
+	const char16_t* pUtf16Data = pInitialUtf16Text->data();
+	const Any utf16Source(utf16Text);
+	utf16Target = utf16Source;
+	const std::u16string* pUtf16TargetText = AnyCast<std::u16string>(&utf16Target);
+	assertTrue (pUtf16TargetText != nullptr);
+	assertTrue (*pUtf16TargetText == utf16Text);
+	assertTrue ((pUtf16TargetText->data() == pUtf16Data) == keepsBuffer);
+
+	// UTF16String has a type id only where it is std::wstring.
+	constexpr bool utf16StringKeepsBuffer = keepsBuffer && std::is_same_v<UTF16String, std::wstring>;
+	const UTF16String utf16StringText(100, 'x');
+	Any utf16StringTarget(UTF16String(200, 'a'));
+	const UTF16String* pInitialUtf16String = AnyCast<UTF16String>(&utf16StringTarget);
+	assertTrue (pInitialUtf16String != nullptr);
+	const UTF16Char* pUtf16StringData = pInitialUtf16String->data();
+	const Any utf16StringSource(utf16StringText);
+	utf16StringTarget = utf16StringSource;
+	const UTF16String* pUtf16StringTarget = AnyCast<UTF16String>(&utf16StringTarget);
+	assertTrue (pUtf16StringTarget != nullptr);
+	assertTrue (*pUtf16StringTarget == utf16StringText);
+	assertTrue ((pUtf16StringTarget->data() == pUtf16StringData) == utf16StringKeepsBuffer);
+}
+
+
+void AnyTest::testAnyStorageSize()
+{
+#if !defined(POCO_NO_SOO) && POCO_SMALL_OBJECT_SIZE == 64
+	// With the default buffer size, the type id byte fits into the padding behind the tag byte.
+	constexpr std::size_t alignment = alignof(std::max_align_t);
+	constexpr std::size_t expectedSize = (POCO_SMALL_OBJECT_SIZE + 1 + alignment - 1) / alignment * alignment;
+	assertEqual (expectedSize, sizeof(Any));
+#endif
+}
+
+
+void AnyTest::testAnyCastByTypeId()
+{
+	using ValueTypes = std::tuple<bool, char, signed char, unsigned char, wchar_t, char8_t, char16_t, char32_t,
+		short, unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long,
+		float, double, long double, std::string, std::wstring, std::u8string, std::u16string, std::u32string,
+		DateTime, LocalDateTime, Timestamp, UUID>;
+	static_assert(hasTypeIdOneAboveIndex<ValueTypes>(std::make_index_sequence<std::tuple_size_v<ValueTypes>>()),
+		"the type ids of the value types of Any must keep their values");
+
+	Any intAny = 42;
+	const int* pInt = AnyCast<int>(&intAny);
+	assertTrue (pInt != nullptr);
+	assertTrue (*pInt == 42);
+	assertTrue (AnyCast<unsigned>(&intAny) == nullptr);
+	assertTrue (AnyCast<long>(&intAny) == nullptr);
+
+	const Any charAny = 'a';
+	const char* pChar = AnyCast<char>(&charAny);
+	assertTrue (pChar != nullptr);
+	assertTrue (*pChar == 'a');
+	assertTrue (AnyCast<signed char>(&charAny) == nullptr);
+	assertTrue (AnyCast<unsigned char>(&charAny) == nullptr);
+
+	const Any signedCharAny = static_cast<signed char>(1);
+	const signed char* pSignedChar = AnyCast<signed char>(&signedCharAny);
+	assertTrue (pSignedChar != nullptr);
+	assertTrue (*pSignedChar == 1);
+	assertTrue (AnyCast<char>(&signedCharAny) == nullptr);
+
+	const Any textAny = std::string("abc");
+	const std::string* pText = AnyCast<std::string>(&textAny);
+	assertTrue (pText != nullptr);
+	assertTrue (*pText == "abc");
+	assertTrue (AnyCast<const char*>(&textAny) == nullptr);
+	const Any pointerAny = "abc";
+	assertTrue (AnyCast<std::string>(&pointerAny) == nullptr);
+	assertTrue (AnyCast<const char*>(&pointerAny) != nullptr);
+
+	assertTrue (RefAnyCast<bool>(Any(true)));
+	assertTrue (RefAnyCast<double>(Any(1.5)) == 1.5);
+	assertTrue (AnyCast<float>(Any(2.5f)) == 2.5f);
+	assertTrue (AnyCast<long long>(Any(3LL)) == 3LL);
+	assertTrue (AnyCast<unsigned long>(Any(4UL)) == 4UL);
+
+	const Any dateTimeAny = DateTime(2026, 11, 26);
+	const DateTime* pDateTime = AnyCast<DateTime>(&dateTimeAny);
+	assertTrue (pDateTime != nullptr);
+	assertTrue (pDateTime->year() == 2026);
+	assertTrue (AnyCast<LocalDateTime>(&dateTimeAny) == nullptr);
+	assertTrue (AnyCast<Timestamp>(&dateTimeAny) == nullptr);
+	assertTrue (AnyCast<UUID>(Any(UUID("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"))).toString() == "f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+
+	const Any counterAny = CopyCounter(5);
+	const CopyCounter* pCounter = AnyCast<CopyCounter>(&counterAny);
+	assertTrue (pCounter != nullptr);
+	assertTrue (pCounter->value() == 5);
+	assertTrue (AnyCast<int>(&counterAny) == nullptr);
+
+	const Any emptyAny;
+	assertTrue (AnyCast<int>(&emptyAny) == nullptr);
+	assertTrue (AnyCast<int>(static_cast<Any*>(nullptr)) == nullptr);
 }
 
 
@@ -560,7 +1101,26 @@ CppUnit::Test* AnyTest::suite()
 	CppUnit_addTest(pSuite, AnyTest, testAnyInt);
 	CppUnit_addTest(pSuite, AnyTest, testAnyComplexType);
 	CppUnit_addTest(pSuite, AnyTest, testAnyVector);
+	CppUnit_addTest(pSuite, AnyTest, testAnySelfMoveAssign);
+	CppUnit_addTest(pSuite, AnyTest, testAnyMoveDoesNotCopy);
+	CppUnit_addTest(pSuite, AnyTest, testAnyFromLvalueAndRvalue);
+	CppUnit_addTest(pSuite, AnyTest, testAnyFailedCopyLeavesTargetEmpty);
+	CppUnit_addTest(pSuite, AnyTest, testAnyFailedCopyKeepsTargetValue);
+	CppUnit_addTest(pSuite, AnyTest, testAnyOverAlignedValue);
+	CppUnit_addTest(pSuite, AnyTest, testAnyLocalStorage);
+	CppUnit_addTest(pSuite, AnyTest, testAnyValuesWithTypeIdAreLocal);
+	CppUnit_addTest(pSuite, AnyTest, testAnyCopyOnlyValue);
+	CppUnit_addTest(pSuite, AnyTest, testAnyStringLiteral);
+	CppUnit_addTest(pSuite, AnyTest, testAnyRejectsArrayAndFunction);
+	CppUnit_addTest(pSuite, AnyTest, testAnyMoveUsesNothrowCopy);
+	CppUnit_addTest(pSuite, AnyTest, testAnyFailedMoveKeepsTargetValue);
+	CppUnit_addTest(pSuite, AnyTest, testAnyCopyAssignmentPaths);
+	CppUnit_addTest(pSuite, AnyTest, testCopyAssignInContainer);
+	CppUnit_addTest(pSuite, AnyTest, testAnyVolatileValue);
 	CppUnit_addTest(pSuite, AnyTest, testPlaceholder);
+	CppUnit_addTest(pSuite, AnyTest, testStringAssignmentKeepsBuffer);
+	CppUnit_addTest(pSuite, AnyTest, testAnyStorageSize);
+	CppUnit_addTest(pSuite, AnyTest, testAnyCastByTypeId);
 
 	return pSuite;
 }
