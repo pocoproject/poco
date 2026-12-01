@@ -26,6 +26,13 @@ public:
 
 	void testTrySubscribe();
 	void testTryUnsubscribe();
+	void testSubscriptionKeptFromOtherOwner();
+	void testOwnerChangesSubscription();
+	void testSubscriptionTakenWhenOwnerYields();
+	void testExpiredSubscriptionTaken();
+	void testSubscriptionWithoutOwnerTaken();
+	void testChangeWithoutOwnerUnchecked();
+	void testSubscriptionOfGoneOwnerGetsNoTransport();
 
 	void setUp() override;
 	void tearDown() override;

@@ -60,6 +60,9 @@ public:
 		/// attribute for the respective remote method. If no @permission attribute
 		/// has been specified for a remote method, this method will not be called.
 		///
+		/// For an event subscription, method is empty, and permission is the
+		/// one specified for the class.
+		///
 		/// An implementation of this method will usually obtain the Context
 		/// object associated with the request to retrieve authentication
 		/// data (e.g., username and password, or any other transport-specific

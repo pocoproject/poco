@@ -59,7 +59,7 @@ private:
 
 
 TimeServiceEventSubscriber::TimeServiceEventSubscriber(const std::string& uri, TimeServiceProxy* pProxy):
-	Poco::RemotingNG::EventSubscriber(uri)
+	Poco::RemotingNG::EventSubscriber(uri, pProxy)
 
 {
 	using namespace std::string_literals;

@@ -23,6 +23,10 @@
 #include "Poco/Event.h"
 
 
+class GuardedTester;
+class DerivedTester;
+
+
 class RemotingTest: public CppUnit::TestCase
 {
 public:
@@ -75,6 +79,45 @@ public:
 	void testEventUnsubscribeFailureLeavesNoSubscription();
 	void testServiceWithoutRemoteEvents();
 	void testEventOfServiceWithLocalBase();
+	void testEventSubscriptionNeedsAuthentication();
+	void testEventSubscriptionAuthenticated();
+	void testEventSubscriptionNeedsPermission();
+	void testEventSubscriptionPermissionWithoutAuthorizer();
+	void testEventSubscriptionOtherListener();
+	void testEventSubscriptionPermissionOfAnyCredentials();
+	void testEventUnsubscribeFromOtherConnectionRefused();
+	void testEventSubscribeFromOtherConnectionRefused();
+	void testEventSubscriptionTakenWithEqualCredentials();
+	void testEventSubscriptionKeptFromOtherCredentials();
+	void testEventSubscriptionKeptFromEmptyCredentials();
+	void testEventListenerAuthenticatesSubscription();
+	void testEventListenerAuthenticationRefused();
+	void testEventListenerAuthenticatesAfterReconnect();
+	void testEventRenewalAuthenticatesBesideRequests();
+	void testEventSubscriptionAuthorizationContext();
+	void testEventSubscriptionAuthorizesResolvedObject();
+	void testEventSubscriptionAuthorizesDecodedObjectId();
+	void testEventSubscriptionOfClosedConnectionGetsNoEvents();
+	void testEventSubscriptionOfClosingConnectionGetsNoEvents();
+	void testEventUnsubscribeAfterRefusalNotWarned();
+	void testEventSubscriptionRefusalWarningsLimited();
+	void testEventUnsubscribeAuthenticationFailureLeavesNoSubscriber();
+	void testEventUnsubscribeWithEqualCredentialsAccepted();
+	void testEventListenerUsesCredentialsSetLater();
+	void testEventListenerUsesReplacedCredentials();
+	void testEventListenerAuthenticatesBeforeUnsubscribe();
+	void testEventSubscriptionPermissionCheckedUpToLimit();
+	void testEventSubscriptionPermissionRefusedAboveLimit();
+	void testEventSubscriptionAuthenticatedAboveLimit();
+	void testEventSubscriptionRefusalLogsNoControlCharacters();
+	void testEventSubscriberURIUnguessable();
+	void testGeneratedEventDispatcherNeedsPermission();
+	void testGeneratedEventSubscriberAuthenticatesSubscription();
+	void testCredentialsStoreAddsEqualCredentialsOnce();
+	void testCredentialsStoreSharesCredentials();
+	void testCredentialsStoreLooksUpEqualCredentialsUpToLimit();
+	void testInheritedEventNeedsAuthentication();
+	void testInheritedMethodNeedsAuthentication();
 
 	void setUp() override;
 	void tearDown() override;
@@ -116,6 +159,23 @@ private:
 	void checkEvent(const std::string& proxyURI);
 		/// Subscribes to testEvent through a proxy for proxyURI, fires the
 		/// event, checks that it arrives and unsubscribes.
+
+	void registerRestrictedTester(const std::string& permission, const std::string& objectId = "RestrictedTester");
+		/// Registers a Tester with the given object ID, whose events go only to an
+		/// authenticated subscriber or, if a permission is given, only to a
+		/// subscriber with that permission.
+
+	Poco::SharedPtr<GuardedTester> registerGuardedTester();
+		/// Registers a GuardedTester as "TheGuardedTester", with events
+		/// enabled, and returns its service object.
+
+	Poco::SharedPtr<DerivedTester> registerDerivedTester();
+		/// Registers a DerivedTester as "TheDerivedTester", with events
+		/// enabled, and returns its service object.
+
+	std::string _restrictedURI;
+	std::string _guardedURI;
+	std::string _derivedURI;
 };
 
 

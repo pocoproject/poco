@@ -32,6 +32,8 @@
 #include "Poco/SharedPtr.h"
 #include "Poco/URI.h"
 #include "Poco/Logger.h"
+#include "Poco/Mutex.h"
+#include <atomic>
 
 
 namespace Poco::RemotingNG::TCP {
@@ -69,6 +71,9 @@ public:
 
 	void setAuthenticator(ClientAuthenticator::Ptr pAuthenticator);
 		/// Sets the ClientAuthenticator to be used for authentication.
+		///
+		/// A ClientAuthenticator keeps the state of an authentication in
+		/// progress and must not be shared by Transports.
 		
 	[[nodiscard]] ClientAuthenticator::Ptr getAuthenticator() const;
 		/// Returns the ClientAuthenticator.
@@ -78,6 +83,16 @@ public:
 		
 	[[nodiscard]] const Credentials& getCredentials() const;
 		/// Returns the credentials for authentication.
+
+	void authenticateConnection(Connection::Ptr pConnection);
+		/// Authenticates the given connection with the credentials and the
+		/// ClientAuthenticator of this Transport, unless the Transport has no
+		/// credentials or no ClientAuthenticator, or has authenticated that
+		/// connection with its current credentials already.
+		///
+		/// May be called from another thread than the one that makes requests.
+		///
+		/// Throws what a request throws if the server refuses the credentials.
 	
 	// Poco::RemotingNG::Transport
 	[[nodiscard]] const std::string& endPoint() const override;
@@ -96,6 +111,13 @@ protected:
 	[[nodiscard]] static bool verifyCredentials(const Credentials& credentials);
 
 private:
+	[[nodiscard]] Poco::UInt64 exchangeCredentials(Connection::Ptr pConnection, Poco::UInt32 channel);
+		/// Authenticates the connection on the given channel and returns the
+		/// authentication token. The caller has locked _authMutex.
+		///
+		/// Throws an AuthenticationFailedException if the server refuses the
+		/// credentials.
+
 	static constexpr long DEFAULT_TIMEOUT = 30; // Seconds
 	
 	ConnectionManager& _connectionManager;
@@ -111,6 +133,8 @@ private:
 	Poco::UInt32 _channel;
 	Poco::UInt64 _authToken;
 	Poco::UInt32 _authConnectionId;
+	std::atomic<Poco::UInt32> _lastAuthenticatedConnectionId{0}; // the connection that authenticateConnection() last found authenticated with the current credentials
+	mutable Poco::FastMutex _authMutex;
 	Poco::SharedPtr<ChannelOutputStream> _pRequestStream;
 	Poco::SharedPtr<ChannelInputStream> _pReplyStream;
 	Poco::SharedPtr<Poco::DeflatingOutputStream> _pDeflatingStream;

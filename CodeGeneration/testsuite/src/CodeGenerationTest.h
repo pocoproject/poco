@@ -33,6 +33,7 @@ public:
 	void testExplicitConstructor();
 	void testStdHeader();
 	void testCreateInclude();
+	void testIncludeOfUnknownParentClass();
 
 	void setUp() override;
 	void tearDown() override;

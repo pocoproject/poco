@@ -73,6 +73,8 @@ method-level attribute). If set to true, a transport-specific authentication mec
 must be used to provide credentials (e.g., a username and password) with the request.
 Before the actual method is invoked, the Poco::RemotingNG::Authenticator instance
 registered with the Listener is used to validate the supplied credentials.
+On class level, the attribute also applies to the events of the class: only a
+client that has authenticated can subscribe to them.
   * level: class/method
   * type: boolean
   * default: true
@@ -498,6 +500,7 @@ instance registered with the Listener is used to verify that the user identified
 the supplied credentials has the specific permission. Names and semantics of the
 permission string are entirely up to the supplied Poco::RemotingNG::Authorizer
 implementation.
+On class level, the permission is also required to subscribe to the events of the class.
   * level: class/method
   * type: string
 

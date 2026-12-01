@@ -89,14 +89,7 @@ bool ORB::invoke(const Listener& listener, const std::string& uri, ServerTranspo
 			Poco::StringTokenizer tok(theURI.getPathEtc(), "/", Poco::StringTokenizer::TOK_IGNORE_EMPTY);
 			if (tok.count() == 3)
 			{
-				objectPath.reserve(256);
-				objectPath += listener.protocol();
-				objectPath += '/';
-				objectPath += listener.endPoint();
-				objectPath += '/';
-				objectPath += tok[1];
-				objectPath += '/';
-				objectPath += tok[2];
+				objectPath = makeObjectPath(listener, tok[1], tok[2]);
 			}
 			else return false;
 		}
@@ -433,15 +426,7 @@ std::string ORB::registerObject(RemoteObject::Ptr pRemoteObject, const std::stri
 	}
 	Listener::Ptr pListener = itListener->second;
 
-	std::string objectPath;
-	objectPath.reserve(256);
-	objectPath += pListener->protocol();
-	objectPath += '/';
-	objectPath += pListener->endPoint();
-	objectPath += '/';
-	objectPath += pRemoteObject->remoting__typeId();
-	objectPath += '/';
-	objectPath += pRemoteObject->remoting__objectId();
+	const std::string objectPath = makeObjectPath(*pListener, pRemoteObject->remoting__typeId(), pRemoteObject->remoting__objectId());
 
 	RemoteObjects::iterator it = _remoteObjects.find(objectPath);
 	if (it != _remoteObjects.end())
@@ -623,6 +608,26 @@ EventDispatcher::Ptr ORB::findEventDispatcher(const std::string& uri, const std:
 }
 
 
+EventDispatcher::Ptr ORB::findEventDispatcher(const Listener& listener, const std::string& uri, const std::string& protocol) const
+{
+	Identifiable::TypeId tid;
+	Identifiable::ObjectId oid;
+	std::string proto;
+	URIUtility::parseURIPath(Poco::URI(uri).getPath(), oid, tid, proto);
+	if (proto != listener.protocol()) throw Poco::NotFoundException("event dispatcher for URI", uri);
+
+	const std::string objectPath = makeObjectPath(listener, tid, oid);
+
+	Poco::FastMutex::ScopedLock lock(_mutex);
+
+	RemoteObjects::const_iterator itRO = _remoteObjects.find(objectPath);
+	if (itRO == _remoteObjects.end()) throw Poco::NotFoundException("event dispatcher for URI", uri);
+	EventDispatchers::const_iterator itED = itRO->second->eventDispatchers.find(protocol);
+	if (itED == itRO->second->eventDispatchers.end()) throw Poco::NotFoundException(Poco::format("event dispatcher for URI: %s and protocol: %s"s, uri, protocol));
+	return itED->second;
+}
+
+
 ORB::URIAliases::const_iterator ORB::findAlias(const std::string& path) const
 {
 	for (URIAliases::const_iterator it = _uriAliases.begin(); it != _uriAliases.end(); ++it)
@@ -633,6 +638,23 @@ ORB::URIAliases::const_iterator ORB::findAlias(const std::string& path) const
 		}
 	}
 	return _uriAliases.end();
+}
+
+
+std::string ORB::makeObjectPath(const Listener& listener, const Identifiable::TypeId& tid, const Identifiable::ObjectId& oid)
+{
+	constexpr std::string::size_type SEPARATORS = 3;
+
+	std::string objectPath;
+	objectPath.reserve(listener.protocol().size() + listener.endPoint().size() + tid.size() + oid.size() + SEPARATORS);
+	objectPath += listener.protocol();
+	objectPath += '/';
+	objectPath += listener.endPoint();
+	objectPath += '/';
+	objectPath += tid;
+	objectPath += '/';
+	objectPath += oid;
+	return objectPath;
 }
 
 

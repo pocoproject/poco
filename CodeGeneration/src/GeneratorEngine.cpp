@@ -245,7 +245,7 @@ void GeneratorEngine::handleIncludeFile(const Poco::CppParser::Struct* pStruct, 
 			else
 			{
 				// parentdecl contains only the class
-				libraryName = defaultLibrary + "::" + classDecl;
+				libraryName = defaultLibrary.empty() ? classDecl : defaultLibrary + "::" + classDecl;
 			}
 			libraryName.append(".h");
 			libraryName = Poco::CppParser::replace(libraryName, "::", "/");

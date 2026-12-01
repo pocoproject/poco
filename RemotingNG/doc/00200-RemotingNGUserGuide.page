@@ -537,6 +537,35 @@ be available from the <[ATTR_USERNAME]> attribute in the Credentials.
 ----
 
 
+!!Authentication, Authorization and Events
+
+The <[authenticated]> and <[permission]> attributes of a class also apply to the
+events of the class. Only a client that meets the requirement of the class can
+subscribe to its events: a client that has authenticated or, if a permission is
+specified, a client that has the permission. An attribute of a method does not
+affect the events.
+
+The events that a class inherits from a parent class also need what the
+attributes of that parent class require. RemoteGenNG reports an error if the
+class and the parent classes whose events it inherits specify different
+permissions.
+
+The generated EventDispatcher carries the requirement, and the Transport that
+accepts the event subscriptions has to check it: the EventDispatcher itself
+accepts every subscription. The TCP Transport makes this check. For an event
+subscription, the <[authorize()]> method of the Authorizer is called with an
+empty method name and the permission of the class.
+
+Note: the code of a service must be generated again after one of the two
+attributes has been added to or removed from its class.
+
+Note: a subscription that does not meet the requirement is not reported to the
+client. The server logs the refusal, and the client receives no events.
+
+The [[00210-RemotingNGTCPTransportUserGuide.html Remoting NG TCP Transport User Guide]]
+describes how a client of the TCP Transport authenticates its event subscriptions.
+
+
 !!!The Remoting NG Code Generator (RemoteGenNG)
 
 The Remoting NG Code Generator (or <*RemoteGenNG*> or <*RemoteGen*> for short) is a
