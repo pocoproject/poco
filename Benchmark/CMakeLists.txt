@@ -13,6 +13,7 @@
 set(SRCS
 	src/BenchmarkApp.cpp
 	src/ChecksumBench.cpp
+	src/RegularExpressionBench.cpp
 	src/PatternFormatterBench.cpp
 	src/LoggerBench.cpp
 	src/NotificationQueueBench.cpp

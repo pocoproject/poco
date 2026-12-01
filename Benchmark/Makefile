@@ -39,7 +39,7 @@ endif
 # Check if we found it
 ifneq ($(BENCHMARK_LIBS),)
 
-objects = BenchmarkApp ChecksumBench PatternFormatterBench LoggerBench NotificationQueueBench
+objects = BenchmarkApp ChecksumBench PatternFormatterBench LoggerBench NotificationQueueBench RegularExpressionBench
 
 target         = benchmark
 target_version = 1
