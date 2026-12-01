@@ -1,0 +1,25 @@
+# The scenarios of the MCP conformance test suite that fail against
+# MCPConformanceServer over https, for the --expected-failures option of the
+# suite. Over http they pass, and the baseline is not used there.
+#
+# All three fail for how the suite sends its requests, not for what the
+# server answers:
+#
+#   - dns-rebinding-protection: the suite sends a Host header that the
+#     certificate does not name, which its own TLS client refuses, and names
+#     the origin of the server with the http scheme, which is another origin
+#     than that of an https server.
+#   - http-header-validation, http-custom-header-server-validation: the
+#     suite sends these requests with a plain HTTP client whatever the
+#     scheme of the URL.
+#
+# The first is a scenario the protocol revision requires, and fails the run
+# without its entry. The other two are not scored yet (--requirements): the
+# suite reports them and judges neither them nor their entries.
+#
+# An entry of a scored scenario that passes makes the suite fail the run:
+# the entry is then removed.
+server:
+  - dns-rebinding-protection
+  - http-header-validation
+  - http-custom-header-server-validation
