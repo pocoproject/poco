@@ -23,12 +23,16 @@
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
+#include <cstddef>
+#include <functional>
 #include <iosfwd>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -49,18 +53,40 @@ class AIMCP_API Server
 	///   - server/discover, with the supported revision, the capabilities and
 	///     the instructions;
 	///   - tools/list and tools/call;
-	///   - resources/list, resources/templates/list (always empty) and
-	///     resources/read, once a resource is registered;
-	///   - prompts/list and prompts/get, once a prompt is registered.
+	///   - resources/list, resources/templates/list and resources/read, once
+	///     a resource or a resource template is registered;
+	///   - prompts/list and prompts/get, once a prompt is registered;
+	///   - completion/complete, once a completer is registered.
 	///
-	/// server/discover advertises the resources and prompts capabilities only
-	/// then, and their methods get METHOD_NOT_FOUND before, as the
-	/// specification has it for a capability the server does not advertise.
+	/// server/discover advertises the resources, prompts and completions
+	/// capabilities only then, and their methods get METHOD_NOT_FOUND before,
+	/// as the specification has it for a capability the server does not
+	/// advertise.
 	///
-	/// Every result carries resultType "complete" and, when set, the server
-	/// info in its _meta object. Lists come in one page, in name order.
+	/// Every result carries its resultType and, when set, the server info in
+	/// its _meta object. Lists come in one page, in name order.
 	/// Notifications get no reply; notifications/cancelled is accepted, and
 	/// has no effect because requests are served synchronously.
+	///
+	/// A handler of tools/call, resources/read or prompts/get that needs
+	/// input from the client, from its user or its model, throws an
+	/// InputRequiredException: the result is then input_required, with the
+	/// requests of the handler, and the client sends the request again with
+	/// its answers, which the handler finds in its RequestContext. The server
+	/// refuses requests the client declared no capability for with
+	/// MISSING_REQUIRED_CLIENT_CAPABILITY, as it does for a handler that
+	/// throws a MissingCapabilityException. A handler tells the client how
+	/// far it is with RequestContext::progress().
+	///
+	/// A client learns of changes with subscriptions/listen, a request that
+	/// stays open: the server sends it a notification when a tool, a prompt,
+	/// a resource or a resource template is registered, and when the
+	/// application says with notifyResourceUpdated() that a resource has
+	/// changed, each to the subscriptions that asked for it. A transport
+	/// that can keep the request open, as serve() and the Streamable HTTP
+	/// transport do, takes the request to listen() instead of handle(), and
+	/// sets RequestContext::subscriptions, so that server/discover
+	/// advertises list changes and resource subscriptions.
 	///
 	/// Registration is thread-safe. Handlers run on the thread that calls
 	/// handle() or serve(), outside the server's lock.
@@ -70,6 +96,23 @@ class AIMCP_API Server
 	/// to a file.
 {
 public:
+	static constexpr std::size_t MAX_COMPLETION_VALUES = 100;
+		/// The most suggestions a completion/complete result carries.
+
+	using NotificationSink = std::function<void (const Poco::JSON::Object::Ptr& message)>;
+		/// Takes the messages of a subscription to the client: the
+		/// acknowledgement, the notifications, and the result that closes the
+		/// subscription. The server calls it from the threads that change
+		/// what it offers, one call at a time for each subscription, and not
+		/// after unsubscribe() or closeSubscriptions() has returned. It does
+		/// not throw, and does not change what the server offers.
+
+	using SubscriptionHandle = Poco::UInt64;
+		/// Names a subscription of the server; zero names none.
+
+	static constexpr std::size_t NO_SUBSCRIPTION_LIMIT = 0;
+		/// For listen(): any number of subscriptions.
+
 	enum class CacheScope
 		/// Whether caches may share what the server lists and returns.
 	{
@@ -111,11 +154,37 @@ public:
 		/// Throws Poco::InvalidArgumentException if the URI is empty or the
 		/// reader is empty.
 
+	void registerResourceTemplate(const ResourceTemplate& resourceTemplate, ResourceTemplateReader reader);
+		/// Registers a resource template, replacing one with the same URI
+		/// template. resources/read serves a URI no resource is registered
+		/// for with the first template it matches, in the order of the URI
+		/// templates.
+		///
+		/// Throws Poco::InvalidArgumentException if the URI template is empty
+		/// or not valid (see ResourceTemplate), or the reader is empty.
+
 	void registerPrompt(const Prompt& prompt, PromptRenderer renderer);
 		/// Registers a prompt, replacing one of the same name.
 		///
 		/// Throws Poco::InvalidArgumentException if the name is empty or the
 		/// renderer is empty.
+
+	void registerPromptCompleter(const std::string& promptName, Completer completer);
+		/// Registers the completer that suggests values for the arguments of
+		/// a prompt, replacing the one the prompt had. completion/complete
+		/// answers for a prompt without one with no suggestions.
+		///
+		/// Throws Poco::InvalidArgumentException if the name is empty or the
+		/// completer is empty.
+
+	void registerResourceCompleter(const std::string& uriTemplate, Completer completer);
+		/// Registers the completer that suggests values for the variables of
+		/// a resource template, replacing the one the template had.
+		/// completion/complete answers for a template without one with no
+		/// suggestions.
+		///
+		/// Throws Poco::InvalidArgumentException if the URI template is empty
+		/// or the completer is empty.
 
 	void setServerInfo(const Implementation& info);
 		/// Sets the name and version the server reports in the _meta object
@@ -149,9 +218,58 @@ public:
 		/// integer) gets an INVALID_REQUEST reply, without an id when it has
 		/// none that can be read. Only a valid notification gets no reply.
 
+	[[nodiscard]] Poco::JSON::Object::Ptr listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, NotificationSink sink, SubscriptionHandle& subscription, std::size_t maxSubscriptions = NO_SUBSCRIPTION_LIMIT);
+		/// The ingress of a transport that can keep a request open, for a
+		/// subscriptions/listen request: sends the acknowledgement to the
+		/// sink, which names the notifications the server will send, starts
+		/// the subscription, sets subscription to its handle and returns
+		/// null, as the request has no reply while the subscription lasts.
+		/// The transport ends the subscription with unsubscribe() when the
+		/// client cancels the request or goes away.
+		///
+		/// With a limit, the server takes the subscription only while it
+		/// has fewer than maxSubscriptions, and answers the request with
+		/// INTERNAL_ERROR otherwise: a transport whose subscriptions each
+		/// hold a thread names how many it can bear.
+		///
+		/// A request the server refuses, and any other message, is answered
+		/// as handle() answers it, and subscription is set to zero. Never
+		/// throws.
+
+	void unsubscribe(SubscriptionHandle subscription);
+		/// Ends a subscription without a word to the client, which has
+		/// cancelled it or has gone. The sink of the subscription is not
+		/// called once this has returned. Does nothing for a handle of no
+		/// subscription.
+
+	[[nodiscard]] bool subscribed(SubscriptionHandle subscription) const;
+		/// Returns true while the subscription lasts: until unsubscribe()
+		/// or closeSubscriptions() ends it.
+
+	[[nodiscard]] std::size_t subscriptionCount() const;
+		/// Returns the number of subscriptions that last.
+
+	void closeSubscriptions();
+		/// Ends every subscription, e.g. before the application shuts down:
+		/// sends each the result of its subscriptions/listen request, which
+		/// tells the client that the subscription ended in good order. A
+		/// subscription counts as lasting, for subscribed(), until its
+		/// result has gone to its sink.
+
+	void notifyResourceUpdated(const std::string& uri);
+		/// Tells the subscriptions that asked for the updates of the resource
+		/// that it has changed, with notifications/resources/updated. The
+		/// application calls it when the contents of a resource change.
+
 	void serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE);
 		/// Stream-level ingress: reads newline-delimited messages from in,
-		/// writes the replies to out, and returns at the end of in. A line
+		/// writes the replies to out, and returns at the end of in. The
+		/// notifications of a handler go to out ahead of its reply, and
+		/// those of the subscriptions the client opens with
+		/// subscriptions/listen as they happen, from the threads that cause
+		/// them, until the client cancels the request or in ends; a client
+		/// that does not read out holds those threads up, as it holds up
+		/// the replies. A line
 		/// that is not JSON gets a Parse error reply; a line that is JSON but
 		/// not an object (a scalar, or a batch) or is longer than
 		/// maxMessageSize bytes gets an Invalid Request reply. These replies
@@ -167,10 +285,35 @@ private:
 		ResourceReader reader;
 	};
 
+	struct TemplateEntry
+	{
+		ResourceTemplate resourceTemplate;
+		ResourceTemplateReader reader;
+	};
+
 	struct PromptEntry
 	{
 		Prompt prompt;
 		PromptRenderer renderer;
+	};
+
+	struct Features
+		/// What the server has to offer besides tools.
+	{
+		bool resources = false;
+		bool prompts = false;
+		bool completions = false;
+	};
+
+	struct Subscription;
+
+	enum class Change
+		/// What a subscription is told about.
+	{
+		TOOLS,
+		PROMPTS,
+		RESOURCES,
+		RESOURCE
 	};
 
 	struct Settings
@@ -182,9 +325,13 @@ private:
 		std::string loggerName = "AI.MCP.Server";
 	};
 
+	Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, SubscriptionHandle* pSubscription, std::size_t maxSubscriptions);
 	Poco::JSON::Object::Ptr dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
+	Poco::JSON::Object::Ptr dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
 	Poco::JSON::Object::Ptr failed(const Id& id, const std::string& method, const std::string& what) const;
-	Poco::JSON::Object::Ptr onDiscover(const Id& id);
+	Poco::JSON::Object::Ptr onDiscover(const Id& id, const RequestContext& context);
+	Poco::JSON::Object::Ptr onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, SubscriptionHandle& subscription, std::size_t maxSubscriptions);
+	void publish(Change change, const std::string& uri = std::string());
 	Poco::JSON::Object::Ptr onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params);
 	Poco::JSON::Object::Ptr onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
 	Poco::JSON::Object::Ptr onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params);
@@ -192,8 +339,12 @@ private:
 	Poco::JSON::Object::Ptr onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
 	Poco::JSON::Object::Ptr onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params);
 	Poco::JSON::Object::Ptr onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
+	Poco::JSON::Object::Ptr onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
 	Poco::JSON::Object::Ptr complete(const Id& id, Poco::JSON::Object::Ptr result, bool cacheable);
+	Poco::JSON::Object::Ptr inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context);
+	Poco::JSON::Object::Ptr finish(const Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType);
 	Settings settings() const;
+	Features features() const;
 
 	Server(const Server&) = delete;
 	Server& operator = (const Server&) = delete;
@@ -201,7 +352,12 @@ private:
 	mutable Poco::FastMutex _mutex;
 	std::map<std::string, Tool> _tools;
 	std::map<std::string, ResourceEntry> _resources;
+	std::map<std::string, TemplateEntry> _templates;
 	std::map<std::string, PromptEntry> _prompts;
+	std::map<std::string, Completer> _promptCompleters;
+	std::map<std::string, Completer> _resourceCompleters;
+	std::map<SubscriptionHandle, std::shared_ptr<Subscription>> _subscriptions;
+	SubscriptionHandle _lastSubscription = 0;
 	Settings _settings;
 };
 

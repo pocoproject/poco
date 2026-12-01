@@ -27,6 +27,11 @@ public:
 	void testResourceNotFound();
 	void testHandlerExceptions();
 	void testResourceTemplatesEmpty();
+	void testResourceTemplateMatch();
+	void testResourceTemplateInvalid();
+	void testResourceTemplates();
+	void testCompletion();
+	void testCompletionErrors();
 	void testPromptsList();
 	void testPromptGet();
 	void testPromptArgumentErrors();

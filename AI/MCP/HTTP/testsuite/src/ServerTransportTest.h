@@ -41,6 +41,14 @@ public:
 	void testDecodedHeadersRefused();
 	void testOtherRevisions();
 	void testReplyStatus();
+	void testEventStream();
+	void testEventStreamNotOpened();
+	void testEventStreamCarriesErrors();
+	void testNotificationsOfTheHost();
+	void testSubscription();
+	void testSubscriptionClosedByServer();
+	void testSubscriptionKeepAlive();
+	void testSubscriptionRefused();
 	void testContext();
 	void testBodyReadByHost();
 	void testUnavailable();

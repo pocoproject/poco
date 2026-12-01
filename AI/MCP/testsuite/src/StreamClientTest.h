@@ -32,6 +32,8 @@ public:
 	void testPageLimit();
 	void testInputRequiredIsSentAgain();
 	void testInputRequiredLimit();
+	void testInputHandlers();
+	void testInputHandlerMissing();
 	void testCallerMeta();
 	void testClientInfo();
 	void testResourcesAndPrompts();
@@ -39,6 +41,7 @@ public:
 	void testOversizedReply();
 	void testDiscoverMalformed();
 	void testDiscoverChecksVersion();
+	void testRefusedRevisionIsSentAgain();
 
 	void setUp();
 	void tearDown();

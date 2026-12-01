@@ -41,16 +41,91 @@ resource links, embedded resources), optional structured content, and an error f
 tool that failed. Resources are read by a reader that returns <[ResourceContents]>, prompts
 are rendered by a renderer that returns their messages.
 
+A <[ResourceTemplate]> describes a family of resources by a URI template, such as
+<*file:///logs/{date}/{+path}*>: the server reads every URI that matches it with the reader of
+the template, which gets the values of the variables. A <[Completer]> suggests values for the
+arguments of a prompt or the variables of a resource template while a user fills them in.
+
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
 or <[Server::serve()]>. One server serves any number of clients at once.
+
+
+!!Asking the Client for Input
+
+A server sends its client no requests. A tool handler, a resource reader or a prompt renderer
+that needs something from the client, a form the user fills in (elicitation), a completion of
+the client's model (sampling) or the directories the client works in (roots), throws an
+<[InputRequiredException]> with its <[InputRequests]>. The result of the request is then
+<*input_required*>; the client gathers the answers and sends the request again with them, and
+the handler runs anew and finds them in <[RequestContext::inputResponses]>:
+
+    tool.handler = [pSchema](const Poco::JSON::Object::Ptr&, const RequestContext& context)
+    {
+        const Poco::JSON::Object::Ptr pAnswer = context.inputResponse("name");
+        if (pAnswer.isNull())
+        {
+            InputRequests requests;
+            requests.elicit("name", "What is your name?", pSchema);
+            throw InputRequiredException(requests);
+        }
+        const Poco::JSON::Object::Ptr pForm = pAnswer->getObject("content");
+        ToolResult result;
+        result.addText("Hello, " + pForm->getValue<std::string>("name"));
+        return result;
+    };
+
+The server keeps nothing between the two requests. What a handler has to remember goes into
+the request state of the exception, a string the client sends back as it got it. The state
+passes through the client, which may have changed it, kept it for too long or taken it from
+another request: a handler whose decisions depend on it signs it with a
+<[RequestStateSigner]>, which ties the state to its purpose, to the caller and to the time it
+is good for, and refuses a state that fails the check, with a <[RequestRefusedException]>
+with the code <*INVALID_PARAMS*>:
+
+    const std::string state = signer.sign(pState, "greet", context);
+    ...
+    const Poco::JSON::Object::Ptr pState = signer.verify(context.requestState, "greet", context);
+
+A client fulfills only the kinds of requests it declared a capability for. The server answers
+a handler that asks for another kind with the error <*MISSING_REQUIRED_CLIENT_CAPABILITY*>,
+as it does for a handler that calls <[RequestContext::requireCapability()]> for a capability
+the client did not declare; a handler that can do without asks
+<[RequestContext::hasCapability()]>.
+
+
+!!Progress
+
+A handler that runs long tells the client how far it is with <[RequestContext::progress()]>.
+The notifications go to a client that sent a progress token with its request, ahead of the
+reply: on the stream of <[Server::serve()]>, and over HTTP on an event stream.
+
+
+!!Subscriptions
+
+A client learns of changes with <*subscriptions/listen*>, a request that stays open. The
+server tells the subscriptions that asked for it when a tool, a prompt, a resource or a
+resource template is registered, and when the application says with
+<[Server::notifyResourceUpdated()]> that the contents of a resource have changed.
+<[Server::serve()]> and the Streamable HTTP transport keep the request open; over them,
+<*server/discover*> advertises list changes and resource subscriptions. A subscription ends
+when the client cancels its request, over HTTP by closing the stream, or when the application
+calls <[Server::closeSubscriptions()]>, e.g. before it shuts down, which sends every
+subscription the result of its request.
+
+Over HTTP a subscription holds the thread that serves its request for as long as it lasts:
+<[Poco::AI::MCP::HTTP::ServerTransport::Params]> limits their number, and the HTTP server
+needs threads for them besides those for its other requests.
 
 
 !!Servers over HTTP
 
 <[Poco::AI::MCP::HTTP::ServerTransport]> serves a <[Server]> at an endpoint of a
 <[Poco::Net::HTTPServer]>. Every request is a POST of one JSON-RPC message, and gets one JSON
-reply, or 202 Accepted for a notification; the transport opens no stream and keeps no session,
-so GET and DELETE get 405. It checks what the transport of the protocol asks of a request: the
+reply, or 202 Accepted for a notification; the transport keeps no session and opens no stream
+of its own, so GET and DELETE get 405. A handler that sends notifications ahead of its reply,
+as <[RequestContext::progress()]> does, gets its request answered with an event stream
+(<*text/event-stream*>) that carries them and then the reply, if the client asks for event
+streams in its Accept header. The transport checks what the protocol asks of a request: the
 Origin header of a browser against the allowed origins (403), the Content-Type (415), the
 Accept header (406), the size of the body (413), and the headers <*MCP-Protocol-Version*>,
 <*Mcp-Method*>, <*Mcp-Name*> and the <*Mcp-Param*> headers of the arguments a tool's input
@@ -82,6 +157,13 @@ transport: <[Client::discover()]>, <[Client::listTools()]>, <[Client::callTool()
 page. An error reply becomes an <[MCPException]> with the JSON-RPC error code in
 <[Poco::Exception::code()]>.
 
+A server may answer a tool call, a resource read or a prompt with a request for input: a form
+for the user (elicitation), a completion of a model (sampling) or the roots of the client. A
+client answers the requests it has an input handler for, set with
+<[Client::setInputHandler()]>, declares the capability of every handler with its requests,
+and sends the request again with the answers. What a server asks for is untrusted input: a
+handler shows the user what is asked, and does not answer in the user's place.
+
 The transports:
 
   - <[StreamClient]> exchanges newline-delimited JSON over a pair of streams.
@@ -98,6 +180,38 @@ The transports:
 Whatever a server returns is untrusted input: tool descriptions, annotations and results may
 have been written by an attacker, and a model that reads them may be led to call tools it
 should not.
+
+
+!!Authorization
+
+An MCP server over HTTP may ask its clients for an access token: it answers a request without
+one with 401. A <[Poco::AI::MCP::HTTP::HTTPClient]> that is given a
+<[Poco::AI::MCP::HTTP::OAuthClient]> then gets a token and sends the request again, and sends
+the token with every request after it:
+
+    OAuthClient::Params params;
+    params.redirectURI = "http://127.0.0.1:8123/callback";
+    HTTPClient client(endpoint);
+    client.setOAuthClient(std::make_shared<OAuthClient>(endpoint, params, openBrowser));
+
+The OAuth client is the client side of OAuth 2.1, with the authorization code grant and PKCE.
+It finds the authorization server of the MCP server from the metadata the server publishes,
+gets a client id (one the application registered beforehand, the URL of the application's
+client id metadata document, or one from dynamic client registration), and has the
+authorization handler of the application take the user to the authorization server. The
+handler, <*openBrowser*> above, gets the authorization URL, opens it in a browser, and returns
+the URL the authorization server sent the browser to in the end: the redirect URI, on which the
+application listens, with the code. The OAuth client checks that answer, trades the code for
+tokens, renews them with a refresh token where it has one, and asks for a token of a wider
+scope when the server asks for one.
+
+Every URL the OAuth client is sent to by the MCP server or the authorization server must be an
+https URL, or an http URL of the local host. For https the application registers a session
+instantiator of NetSSL, as for the HTTP client itself. The tokens are kept in memory, and so
+is the client id of a client that registered itself: an application that keeps them longer
+reads them with <[OAuthClient::tokens()]> and <[OAuthClient::registeredClient()]>, and gives
+them back with <[OAuthClient::setTokens()]> and <[OAuthClient::setRegisteredClient()]>. Both
+belong together: a refresh token is good for the client id it was issued to.
 
 
 !!!Building AI/MCP

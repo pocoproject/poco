@@ -37,6 +37,14 @@ using ContextToolHandler = std::function<ToolResult (const Poco::JSON::Object::P
 	/// result with isError set and the text of the exception, which the
 	/// client, and a model that reads the result, gets. A handler whose
 	/// exceptions may tell what a client must not know catches them itself.
+	///
+	/// Three exceptions are no failure of the tool. A
+	/// RequestRefusedException refuses the call itself: it becomes an error
+	/// reply with its code and message, e.g. INVALID_PARAMS for a request
+	/// state that was changed. A MissingCapabilityException refuses it for a
+	/// capability the client did not declare. An InputRequiredException asks
+	/// the client for input: the result is input_required, and the client
+	/// calls again with its answers.
 
 
 using ToolHandler = std::function<ToolResult (const Poco::JSON::Object::Ptr& arguments)>;

@@ -14,6 +14,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/MCPException.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
@@ -235,6 +236,169 @@ void ToolsTest::testHandlerThrowIsToolError()
 	assertTrue(!pResult.isNull());
 	assertTrue(pResult->getValue<bool>("isError"));
 	assertTrue(firstText(pResult).find("kaboom") != std::string::npos);
+}
+
+
+void ToolsTest::testHandlerRefusesCall()
+{
+	Server server;
+	buildServer(server);
+	server.registerTool("guarded", "Refuses the call.", nullptr,
+		[](const Object::Ptr&) -> ToolResult
+		{
+			throw Poco::AI::MCP::RequestRefusedException("The request state was changed", static_cast<int>(ErrorCode::INVALID_PARAMS));
+		});
+	server.registerTool("proxy", "Fails with the error of another server.", nullptr,
+		[](const Object::Ptr&) -> ToolResult
+		{
+			throw Poco::AI::MCP::MCPException("Method not found: upstream/method", static_cast<int>(ErrorCode::METHOD_NOT_FOUND));
+		});
+
+	// A RequestRefusedException refuses the call itself: an error reply
+	// with its code and message, not a result of the tool.
+	Object::Ptr pReply = callTool(server, 7, std::string("guarded"));
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
+	assertEqual(7, pReply->getValue<int>("id"));
+	assertMessageEqual("The request state was changed", pReply->getObject("error")->getValue<std::string>("message"));
+	assertTrue(result(pReply).isNull());
+
+	// An MCPException of another kind, e.g. the error of a server the tool
+	// called itself, is a failure of the tool.
+	pReply = callTool(server, 8, std::string("proxy"));
+	assertEqual(0, errorCode(pReply));
+	assertTrue(result(pReply)->getValue<bool>("isError"));
+	assertTrue(firstText(result(pReply)).find("upstream/method") != std::string::npos);
+}
+
+
+void ToolsTest::testMissingCapability()
+{
+	Server server;
+	Tool summarize;
+	summarize.name = "summarize";
+	summarize.handler = [](const Object::Ptr&, const RequestContext& context)
+	{
+		context.requireCapability("sampling");
+		ToolResult toolResult;
+		toolResult.addText(context.hasCapability("roots") ? "sampling and roots" : "sampling");
+		return toolResult;
+	};
+	server.registerTool(summarize);
+
+	// A client that did not declare the capability is told which one the
+	// request needs.
+	Object::Ptr pReply = callTool(server, 3, std::string("summarize"));
+	assertEqual(code(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY), errorCode(pReply));
+	assertEqual(3, pReply->getValue<int>("id"));
+	const Object::Ptr pRequired = pReply->getObject("error")->getObject("data")->getObject("requiredCapabilities");
+	assertEqual(std::size_t(1), pRequired->size());
+	assertTrue(pRequired->isObject("sampling"));
+
+	Object::Ptr pParams = new Object;
+	pParams->set("name", "summarize");
+	Object::Ptr pRequest = MCPTest::declare(request(Id(4), "tools/call", pParams), "sampling");
+	assertEqual(std::string("sampling"), firstText(result(server.handle(pRequest))));
+
+	// The exception names the capability, and carries the code of the error.
+	try
+	{
+		RequestContext().requireCapability("roots");
+		fail("a capability that was not declared must throw");
+	}
+	catch (const Poco::AI::MCP::MissingCapabilityException& exc)
+	{
+		assertEqual(std::string("roots"), exc.capability());
+		assertEqual(code(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY), exc.code());
+		Poco::Exception* pClone = exc.clone();
+		assertEqual(std::string("roots"), dynamic_cast<Poco::AI::MCP::MissingCapabilityException&>(*pClone).capability());
+		delete pClone;
+	}
+
+	// A capability is an object: a client that sets it to another value did
+	// not declare it.
+	MCPTest::metaOf(pRequest)->getObject(Poco::AI::MCP::META_CLIENT_CAPABILITIES)->set("sampling", true);
+	assertEqual(code(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY), errorCode(server.handle(pRequest)));
+}
+
+
+void ToolsTest::testProgress()
+{
+	Server server;
+	Tool work;
+	work.name = "work";
+	work.handler = [](const Object::Ptr&, const RequestContext& context)
+	{
+		context.progress(1, 4, "one of four");
+		context.progress(2.5);
+		return ToolResult();
+	};
+	server.registerTool(work);
+	Object::Ptr pParams = new Object;
+	pParams->set("name", "work");
+
+	// The transport takes the notifications of a handler.
+	std::vector<Object::Ptr> notifications;
+	RequestContext context;
+	context.notify = [&notifications](const Object::Ptr& pNotification) { notifications.push_back(pNotification); };
+
+	Object::Ptr pRequest = request(Id(1), "tools/call", pParams);
+	MCPTest::metaOf(pRequest)->set("progressToken", "token-1");
+	assertEqual(0, errorCode(server.handle(pRequest, context)));
+	assertEqual(std::size_t(2), notifications.size());
+	assertEqual(std::string("notifications/progress"), notifications[0]->getValue<std::string>("method"));
+	assertTrue(!notifications[0]->has("id"));
+	Object::Ptr pProgress = notifications[0]->getObject("params");
+	assertEqual(std::string("token-1"), pProgress->getValue<std::string>("progressToken"));
+	assertEqual(1.0, pProgress->getValue<double>("progress"));
+	assertEqual(4.0, pProgress->getValue<double>("total"));
+	assertEqual(std::string("one of four"), pProgress->getValue<std::string>("message"));
+	pProgress = notifications[1]->getObject("params");
+	assertEqual(2.5, pProgress->getValue<double>("progress"));
+	assertTrue(!pProgress->has("total"));
+	assertTrue(!pProgress->has("message"));
+
+	// A token is a string or an integer, and comes back as it was sent.
+	notifications.clear();
+	MCPTest::metaOf(pRequest)->set("progressToken", 17);
+	assertEqual(0, errorCode(server.handle(pRequest, context)));
+	assertEqual(std::size_t(2), notifications.size());
+	assertTrue(notifications[0]->getObject("params")->get("progressToken").isInteger());
+	assertEqual(17, notifications[0]->getObject("params")->getValue<int>("progressToken"));
+
+	// A progress that is no number is not sent, and a total that is none
+	// is left out.
+	Tool broken;
+	broken.name = "broken";
+	broken.handler = [](const Object::Ptr&, const RequestContext& context)
+	{
+		const double zero = 0;
+		context.progress(zero / zero);
+		context.progress(1 / zero);
+		context.progress(1, 1 / zero);
+		return ToolResult();
+	};
+	server.registerTool(broken);
+	notifications.clear();
+	Object::Ptr pBroken = new Object;
+	pBroken->set("name", "broken");
+	Object::Ptr pBrokenRequest = request(Id(2), "tools/call", pBroken);
+	MCPTest::metaOf(pBrokenRequest)->set("progressToken", "token-3");
+	assertEqual(0, errorCode(server.handle(pBrokenRequest, context)));
+	assertEqual(std::size_t(1), notifications.size());
+	assertEqual(1.0, notifications[0]->getObject("params")->getValue<double>("progress"));
+	assertTrue(!notifications[0]->getObject("params")->has("total"));
+
+	// No token, or a value that is none: the client asked for no progress.
+	notifications.clear();
+	MCPTest::metaOf(pRequest)->set("progressToken", true);
+	assertEqual(0, errorCode(server.handle(pRequest, context)));
+	MCPTest::metaOf(pRequest)->remove("progressToken");
+	assertEqual(0, errorCode(server.handle(pRequest, context)));
+	assertTrue(notifications.empty());
+
+	// A transport that sends no notifications: the handler runs as well.
+	MCPTest::metaOf(pRequest)->set("progressToken", "token-2");
+	assertEqual(0, errorCode(server.handle(pRequest)));
 }
 
 
@@ -463,6 +627,9 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testToolsCall);
 	CppUnit_addTest(pSuite, ToolsTest, testCallErrors);
 	CppUnit_addTest(pSuite, ToolsTest, testHandlerThrowIsToolError);
+	CppUnit_addTest(pSuite, ToolsTest, testHandlerRefusesCall);
+	CppUnit_addTest(pSuite, ToolsTest, testMissingCapability);
+	CppUnit_addTest(pSuite, ToolsTest, testProgress);
 	CppUnit_addTest(pSuite, ToolsTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotations);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultForms);

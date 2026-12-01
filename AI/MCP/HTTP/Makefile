@@ -6,7 +6,7 @@
 
 include $(POCO_BASE)/build/rules/global
 
-objects = SessionFactory Body Connection EventStreamReader Headers HTTPClient \
+objects = SessionFactory Body Connection EventStreamReader Headers HTTPClient OAuthClient Watchdog \
 	ServerTransport ServerRequestHandler
 
 target         = PocoAIMCPHTTP

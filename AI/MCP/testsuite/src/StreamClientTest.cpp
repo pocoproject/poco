@@ -22,6 +22,7 @@
 #include "Poco/PipeStream.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
+#include <algorithm>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -417,6 +418,165 @@ void StreamClientTest::testInputRequiredLimit()
 }
 
 
+void StreamClientTest::testInputHandlers()
+{
+	// A server asks for a form and the roots at once, then for a completion,
+	// and then completes the call.
+	std::istringstream in(
+		reply(1, "{\"resultType\":\"input_required\",\"requestState\":\"round one\",\"inputRequests\":{"
+			"\"who\":{\"method\":\"elicitation/create\",\"params\":{\"message\":\"Who are you?\"}},"
+			"\"where\":{\"method\":\"roots/list\"}}}")
+		+ reply(2, "{\"resultType\":\"input_required\",\"inputRequests\":{\"what\":{\"method\":\"sampling/createMessage\",\"params\":{\"maxTokens\":5}}}}")
+		+ reply(3, "{\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}")
+		+ reply(4, "{\"tools\":[]}"));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	std::vector<std::string> asked;
+	client.setInputHandler("elicitation", parse("{\"form\":{}}"), [&asked](const std::string& method, const Object::Ptr& pParams)
+	{
+		asked.push_back(method + ":" + pParams->getValue<std::string>("message"));
+		return parse("{\"action\":\"accept\",\"content\":{\"name\":\"Ada\"}}");
+	});
+	client.setInputHandler("roots", nullptr, [&asked](const std::string& method, const Object::Ptr& pParams)
+	{
+		asked.push_back(method + (pParams.isNull() ? ":no params" : ":params"));
+		return parse("{\"roots\":[]}");
+	});
+	client.setInputHandler("sampling", nullptr, [&asked](const std::string& method, const Object::Ptr& pParams)
+	{
+		asked.push_back(method + ":" + std::to_string(pParams->getValue<int>("maxTokens")));
+		return parse("{\"role\":\"assistant\",\"content\":{\"type\":\"text\",\"text\":\"hi\"},\"model\":\"m\"}");
+	});
+
+	const ToolResult toolResult = client.callTool("greet");
+	assertEqual(std::string("done"), toolResult.content()->getObject(0)->getValue<std::string>("text"));
+	// The requests of one result are answered in no order that matters; the
+	// rounds follow each other.
+	assertEqual(std::size_t(3), asked.size());
+	std::sort(asked.begin(), asked.begin() + 2);
+	assertEqual(std::string("elicitation/create:Who are you?"), asked[0]);
+	assertEqual(std::string("roots/list:no params"), asked[1]);
+	assertEqual(std::string("sampling/createMessage:5"), asked[2]);
+
+	std::vector<Object::Ptr> requests = sent(out);
+	assertEqual(std::size_t(3), requests.size());
+	// Every request declares the capabilities of the handlers.
+	for (const Object::Ptr& pRequest: requests)
+	{
+		const Object::Ptr pCapabilities = pRequest->getObject("params")->getObject("_meta")->getObject(Poco::AI::MCP::META_CLIENT_CAPABILITIES);
+		assertEqual(std::size_t(3), pCapabilities->size());
+		assertTrue(pCapabilities->getObject("elicitation")->isObject("form"));
+		assertEqual(std::size_t(0), pCapabilities->getObject("roots")->size());
+	}
+	// The first round carries neither answers nor a state.
+	assertTrue(!requests[0]->getObject("params")->has("inputResponses"));
+	assertTrue(!requests[0]->getObject("params")->has("requestState"));
+	// The second carries the answers under the keys of the requests, and the
+	// state as it came, with a new id.
+	Object::Ptr pParams = requests[1]->getObject("params");
+	assertEqual(2, requests[1]->getValue<int>("id"));
+	assertEqual(std::string("round one"), pParams->getValue<std::string>("requestState"));
+	assertEqual(std::size_t(2), pParams->getObject("inputResponses")->size());
+	assertEqual(std::string("Ada"), pParams->getObject("inputResponses")->getObject("who")->getObject("content")->getValue<std::string>("name"));
+	assertTrue(pParams->getObject("inputResponses")->getObject("where")->isArray("roots"));
+	assertEqual(std::string("greet"), pParams->getValue<std::string>("name"));
+	// The third carries the answers of its round alone, and no state, as
+	// the result before it had none.
+	pParams = requests[2]->getObject("params");
+	assertEqual(std::size_t(1), pParams->getObject("inputResponses")->size());
+	assertTrue(pParams->getObject("inputResponses")->isObject("what"));
+	assertTrue(!pParams->has("requestState"));
+
+	// A capability that is withdrawn is declared no more, and the answers
+	// of a call stay with it.
+	client.setInputHandler("sampling", nullptr, Poco::AI::MCP::Client::InputHandler());
+	(void) client.listTools();
+	requests = sent(out);
+	const Object::Ptr pLast = requests[3]->getObject("params");
+	assertEqual(std::size_t(2), pLast->getObject("_meta")->getObject(Poco::AI::MCP::META_CLIENT_CAPABILITIES)->size());
+	assertTrue(!pLast->has("inputResponses"));
+
+	try
+	{
+		client.setInputHandler("tools", nullptr, [](const std::string&, const Object::Ptr&) { return Object::Ptr(new Object); });
+		fail("a capability that answers no input request must be refused");
+	}
+	catch (const Poco::InvalidArgumentException&)
+	{
+	}
+
+	// A server asks for a form, and then only to send the call again: the
+	// answers went with the round they were asked in, and with no later one.
+	std::istringstream again(
+		reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":{\"method\":\"elicitation/create\",\"params\":{\"message\":\"Who?\"}}}}")
+		+ reply(2, "{\"resultType\":\"input_required\",\"requestState\":\"wait\"}")
+		+ reply(3, "{\"resultType\":\"complete\",\"content\":[]}"));
+	std::ostringstream sentAgain;
+	StreamClient patient(again, sentAgain);
+	patient.setInputHandler("elicitation", parse("{\"form\":{}}"), [](const std::string&, const Object::Ptr&)
+	{
+		return parse("{\"action\":\"accept\",\"content\":{\"name\":\"Ada\"}}");
+	});
+	(void) patient.callTool("greet");
+	const std::vector<Object::Ptr> rounds = sent(sentAgain);
+	assertEqual(std::size_t(3), rounds.size());
+	assertTrue(rounds[1]->getObject("params")->isObject("inputResponses"));
+	assertTrue(!rounds[2]->getObject("params")->has("inputResponses"));
+	assertEqual(std::string("wait"), rounds[2]->getObject("params")->getValue<std::string>("requestState"));
+}
+
+
+void StreamClientTest::testInputHandlerMissing()
+{
+	const char* refused[] = {
+		// A request the client has no handler for, beside one it has.
+		"{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":{\"method\":\"elicitation/create\",\"params\":{}},\"what\":{\"method\":\"sampling/createMessage\",\"params\":{}}}}",
+		// A request that is none a server may send.
+		"{\"resultType\":\"input_required\",\"inputRequests\":{\"list\":{\"method\":\"tools/list\"}}}",
+		// Requests that are no requests.
+		"{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":7}}",
+		"{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":{\"params\":{}}}}",
+		"{\"resultType\":\"input_required\",\"inputRequests\":[]}",
+		// A handler without an answer.
+		"{\"resultType\":\"input_required\",\"inputRequests\":{\"where\":{\"method\":\"roots/list\"}}}"
+	};
+	for (const char* result: refused)
+	{
+		std::istringstream in(reply(1, result));
+		std::ostringstream out;
+		StreamClient client(in, out);
+		client.setInputHandler("elicitation", nullptr, [](const std::string&, const Object::Ptr&) { return Object::Ptr(new Object); });
+		client.setInputHandler("roots", nullptr, [](const std::string&, const Object::Ptr&) { return Object::Ptr(); });
+		try
+		{
+			(void) client.callTool("t");
+			fail(std::string("a request the client cannot answer must throw: ") + result);
+		}
+		catch (const Poco::ProtocolException&)
+		{
+		}
+		assertEqual(1u, static_cast<unsigned>(sent(out).size()));
+	}
+
+	// What a handler throws ends the call.
+	std::istringstream in(reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":{\"method\":\"elicitation/create\"}}}"));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	client.setInputHandler("elicitation", nullptr, [](const std::string&, const Object::Ptr&) -> Object::Ptr
+	{
+		throw Poco::TimeoutException("the user did not answer");
+	});
+	try
+	{
+		(void) client.callTool("t");
+		fail("the exception of a handler must end the call");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+}
+
+
 void StreamClientTest::testCallerMeta()
 {
 	// What the caller puts in _meta is sent along; the protocol members are
@@ -630,6 +790,67 @@ void StreamClientTest::testDiscoverChecksVersion()
 }
 
 
+void StreamClientTest::testRefusedRevisionIsSentAgain()
+{
+	const std::string refusal = "{\"jsonrpc\":\"2.0\",\"id\":%ID%,\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version\","
+		"\"data\":{\"supported\":[%SUPPORTED%],\"requested\":\"x\"}}}\n";
+	const auto refused = [&refusal](int id, const std::string& supported)
+	{
+		std::string text = refusal;
+		text.replace(text.find("%ID%"), 4, std::to_string(id));
+		text.replace(text.find("%SUPPORTED%"), 11, supported);
+		return text;
+	};
+	const std::string ours = std::string("\"") + Poco::AI::MCP::PROTOCOL_VERSION + "\"";
+
+	// A server that refuses the revision, and lists this client's among
+	// those it implements, is asked once more, with a new id.
+	std::istringstream in(refused(1, "\"2025-11-25\"," + ours) + reply(2, TOOLS_PAGE));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	assertEqual(std::size_t(1), client.listTools().size());
+	const std::vector<Object::Ptr> requests = sent(out);
+	assertEqual(std::size_t(2), requests.size());
+	assertEqual(2, requests[1]->getValue<int>("id"));
+	assertEqual(std::string(Poco::AI::MCP::PROTOCOL_VERSION), requests[1]->getObject("params")->getObject("_meta")->getValue<std::string>(Poco::AI::MCP::META_PROTOCOL_VERSION));
+
+	// Once more, and no more than that.
+	std::istringstream twice(refused(1, ours) + refused(2, ours) + reply(3, TOOLS_PAGE));
+	std::ostringstream twiceOut;
+	StreamClient twiceClient(twice, twiceOut);
+	try
+	{
+		(void) twiceClient.listTools();
+		fail("a revision refused twice must throw");
+	}
+	catch (const MCPException& exc)
+	{
+		assertEqual(static_cast<int>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION), exc.code());
+	}
+	assertEqual(std::size_t(2), sent(twiceOut).size());
+
+	// A server that does not implement this client's revision is not asked
+	// again.
+	const char* others[] = {"\"2025-11-25\"", "", "7"};
+	for (const char* supported: others)
+	{
+		std::istringstream other(refused(1, supported) + reply(2, TOOLS_PAGE));
+		std::ostringstream otherOut;
+		StreamClient otherClient(other, otherOut);
+		try
+		{
+			(void) otherClient.listTools();
+			fail("a server of another revision must throw");
+		}
+		catch (const MCPException& exc)
+		{
+			assertEqual(static_cast<int>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION), exc.code());
+		}
+		assertEqual(std::size_t(1), sent(otherOut).size());
+	}
+}
+
+
 void StreamClientTest::setUp()
 {
 }
@@ -655,6 +876,8 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testPageLimit);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputRequiredIsSentAgain);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputRequiredLimit);
+	CppUnit_addTest(pSuite, StreamClientTest, testInputHandlers);
+	CppUnit_addTest(pSuite, StreamClientTest, testInputHandlerMissing);
 	CppUnit_addTest(pSuite, StreamClientTest, testCallerMeta);
 	CppUnit_addTest(pSuite, StreamClientTest, testClientInfo);
 	CppUnit_addTest(pSuite, StreamClientTest, testResourcesAndPrompts);
@@ -662,6 +885,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testOversizedReply);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverMalformed);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverChecksVersion);
+	CppUnit_addTest(pSuite, StreamClientTest, testRefusedRevisionIsSentAgain);
 
 	return pSuite;
 }

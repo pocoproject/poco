@@ -27,6 +27,9 @@ public:
 	void testToolsCall();
 	void testCallErrors();
 	void testHandlerThrowIsToolError();
+	void testHandlerRefusesCall();
+	void testMissingCapability();
+	void testProgress();
 	void testRegistrationRefused();
 	void testHeaderAnnotations();
 	void testToolResultForms();
