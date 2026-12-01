@@ -21,6 +21,7 @@
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <limits>
 #include <string>
 #include <algorithm>
 #include <vector>
@@ -371,10 +372,9 @@ void ToolsTest::testProgress()
 	broken.name = "broken";
 	broken.handler = [](const Object::Ptr&, const RequestContext& context)
 	{
-		const double zero = 0;
-		context.progress(zero / zero);
-		context.progress(1 / zero);
-		context.progress(1, 1 / zero);
+		context.progress(std::numeric_limits<double>::quiet_NaN());
+		context.progress(std::numeric_limits<double>::infinity());
+		context.progress(1, std::numeric_limits<double>::infinity());
 		return ToolResult();
 	};
 	server.registerTool(broken);

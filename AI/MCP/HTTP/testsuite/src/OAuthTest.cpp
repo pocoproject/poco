@@ -548,7 +548,7 @@ namespace
 	}
 
 
-	bool refused(AuthorizationHost& host, OAuthClient::Params params = OAuthClient::Params())
+	bool refused(AuthorizationHost& host, const OAuthClient::Params& params = OAuthClient::Params())
 		/// Returns true if a request of a client ends with the exception of
 		/// an authorization that failed.
 	{
