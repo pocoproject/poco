@@ -54,6 +54,7 @@ namespace
 	private:
 		pcre2_match_data* _match;
 	};
+
 }
 
 
@@ -254,95 +255,138 @@ int RegularExpression::split(const std::string& subject, std::string::size_type 
 
 int RegularExpression::subst(std::string& subject, std::string::size_type offset, const std::string& replacement, int options) const
 {
-	if (options & RE_GLOBAL)
-	{
-		int rc = 0;
-		std::string::size_type pos = substOne(subject, offset, replacement, options);
-		while (pos != std::string::npos)
-		{
-			++rc;
-			pos = substOne(subject, pos, replacement, options);
-		}
-		return rc;
-	}
-	else
-	{
-		return substOne(subject, offset, replacement, options) != std::string::npos ? 1 : 0;
-	}
+	std::string::size_type end = std::string::npos;
+	return substitute(subject, offset, replacement, options, end);
 }
 
 
 std::string::size_type RegularExpression::substOne(std::string& subject, std::string::size_type offset, const std::string& replacement, int options) const
 {
-	if (offset >= subject.length()) return std::string::npos;
+	std::string::size_type end = std::string::npos;
+	substitute(subject, offset, replacement, options & ~RE_GLOBAL, end);
+	return end;
+}
 
-	MatchData matchData(reinterpret_cast<pcre2_code*>(_pcre));
-	int rc = pcre2_match(reinterpret_cast<pcre2_code*>(_pcre), reinterpret_cast<PCRE2_SPTR>(subject.c_str()), subject.size(), offset, matchOptions(options), matchData, nullptr);
-	if (rc == PCRE2_ERROR_NOMATCH)
-	{
-		return std::string::npos;
-	}
-	else if (rc == PCRE2_ERROR_BADOPTION)
-	{
-		throw RegularExpressionException("bad option");
-	}
-	else if (rc == 0)
-	{
-		throw RegularExpressionException("too many captured substrings");
-	}
-	else if (rc < 0)
-	{
-		PCRE2_UCHAR buffer[256];
-		pcre2_get_error_message(rc, buffer, sizeof(buffer));
-		throw RegularExpressionException(std::string(reinterpret_cast<char*>(buffer)));
-	}
-	const PCRE2_SIZE* ovec = matchData.data();
+
+int RegularExpression::substitute(std::string& subject, std::string::size_type offset, const std::string& replacement, int options, std::string::size_type& end) const
+{
+	const std::string::size_type length = subject.length();
+	if (offset > length) return 0;
+
+	pcre2_code* code = reinterpret_cast<pcre2_code*>(_pcre);
+	std::uint32_t patternOptions = 0;
+	std::uint32_t newline = 0;
+	pcre2_pattern_info(code, PCRE2_INFO_ALLOPTIONS, &patternOptions);
+	pcre2_pattern_info(code, PCRE2_INFO_NEWLINE, &newline);
+	const bool utf8 = (patternOptions & PCRE2_UTF) != 0;
+	const bool crlf = newline == PCRE2_NEWLINE_CRLF || newline == PCRE2_NEWLINE_ANY || newline == PCRE2_NEWLINE_ANYCRLF;
+	const bool global = (options & RE_GLOBAL) != 0;
+	const bool vars = (options & RE_NO_VARS) == 0;
+
+	MatchData matchData(code);
 	std::string result;
-	std::string::size_type len = subject.length();
-	std::string::size_type pos = 0;
-	std::string::size_type rp = std::string::npos;
-	while (pos < len)
+	std::string::size_type copied = 0; // the subject before this position is in result
+	std::string::size_type start = offset;
+	std::uint32_t pcreOptions = matchOptions(options);
+	std::uint32_t emptyMatchOptions = 0; // set for the attempt that follows a match of the empty string
+	int count = 0;
+	for (;;)
 	{
-		if (ovec[0] == pos)
+		int rc = pcre2_match(code, reinterpret_cast<PCRE2_SPTR>(subject.c_str()), length, start, pcreOptions | emptyMatchOptions, matchData, nullptr);
+		if (rc == PCRE2_ERROR_NOMATCH)
 		{
-			std::string::const_iterator it  = replacement.begin();
-			std::string::const_iterator end = replacement.end();
-			while (it != end)
-			{
-				if (*it == '$' && !(options & RE_NO_VARS))
-				{
-					++it;
-					if (it != end)
-					{
-						char d = *it;
-						if (d >= '0' && d <= '9')
-						{
-							int c = d - '0';
-							if (c < rc)
-							{
-								std::size_t o = ovec[c*2];
-								std::size_t l = ovec[c*2 + 1] - o;
-								result.append(subject, o, l);
-							}
-						}
-						else
-						{
-							result += '$';
-							result += d;
-						}
-						++it;
-					}
-					else result += '$';
-				}
-				else result += *it++;
-			}
-			pos = ovec[1];
-			rp = result.length();
+			if (emptyMatchOptions == 0 || start >= length) break;
+			// Nothing but the empty string matches at start, and that match
+			// has been replaced: the search goes on after the next character.
+			emptyMatchOptions = 0;
+			start = nextCharacter(subject, start, utf8, crlf);
+			continue;
 		}
-		else result += subject[pos++];
+		else if (rc == PCRE2_ERROR_BADOPTION)
+		{
+			throw RegularExpressionException("bad option");
+		}
+		else if (rc == 0)
+		{
+			throw RegularExpressionException("too many captured substrings");
+		}
+		else if (rc < 0)
+		{
+			PCRE2_UCHAR buffer[256];
+			pcre2_get_error_message(rc, buffer, sizeof(buffer));
+			throw RegularExpressionException(std::string(reinterpret_cast<char*>(buffer)));
+		}
+		const PCRE2_SIZE* ovec = matchData.data();
+		// \K in a lookaround assertion can report such a match; the search could not go on from it
+		if (ovec[0] < start || ovec[1] < ovec[0])
+			throw RegularExpressionException("match outside of the searched part of the subject");
+
+		if (count == 0) result.reserve(length);
+		result.append(subject, copied, ovec[0] - copied);
+		appendReplacement(result, subject, replacement, ovec, rc, vars);
+		end = result.length();
+		copied = ovec[1];
+		++count;
+		if (!global) break;
+
+		start = ovec[1];
+		// After a match of the empty string, a match at the same position must not be empty.
+		emptyMatchOptions = (ovec[0] == ovec[1]) ? (PCRE2_NOTEMPTY_ATSTART | PCRE2_ANCHORED) : 0;
+		// The first match has checked the subject from offset to its end.
+		pcreOptions |= PCRE2_NO_UTF_CHECK;
 	}
-	subject = result;
-	return rp;
+	if (count > 0)
+	{
+		result.append(subject, copied, length - copied);
+		subject.swap(result);
+	}
+	return count;
+}
+
+
+void RegularExpression::appendReplacement(std::string& result, const std::string& subject, const std::string& replacement, const std::size_t* ovector, int groups, bool vars)
+{
+	std::string::const_iterator it  = replacement.begin();
+	std::string::const_iterator end = replacement.end();
+	while (it != end)
+	{
+		if (*it == '$' && vars)
+		{
+			++it;
+			if (it != end)
+			{
+				char d = *it;
+				if (d >= '0' && d <= '9')
+				{
+					int c = d - '0';
+					if (c < groups && ovector[c*2] != PCRE2_UNSET)
+						result.append(subject, ovector[c*2], ovector[c*2 + 1] - ovector[c*2]);
+				}
+				else
+				{
+					result += '$';
+					result += d;
+				}
+				++it;
+			}
+			else result += '$';
+		}
+		else result += *it++;
+	}
+}
+
+
+std::string::size_type RegularExpression::nextCharacter(const std::string& subject, std::string::size_type pos, bool utf8, bool crlf)
+{
+	const std::string::size_type length = subject.length();
+	if (crlf && pos + 1 < length && subject[pos] == '\r' && subject[pos + 1] == '\n')
+		return pos + 2;
+	++pos;
+	if (utf8)
+	{
+		while (pos < length && (static_cast<unsigned char>(subject[pos]) & 0xC0) == 0x80) ++pos;
+	}
+	return pos;
 }
 
 
