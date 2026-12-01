@@ -14,7 +14,6 @@
 
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
-#include "Poco/AI/MCP/HTTP/Connection.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Headers.h"
 #include "Watchdog.h"
@@ -367,7 +366,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	try
 	{
 		std::ostream& os = httpSession.sendRequest(httpRequest);
-		pWatchdog = std::make_unique<Watchdog>(httpSession.socket().impl()->sockfd(), deadline);
+		pWatchdog = std::make_unique<Watchdog>(httpSession.socket(), deadline);
 		os << body;
 		os.flush();
 		if (os.bad())

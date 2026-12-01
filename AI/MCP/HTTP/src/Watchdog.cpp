@@ -13,7 +13,6 @@
 
 
 #include "Watchdog.h"
-#include "Poco/AI/MCP/HTTP/Connection.h"
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <chrono>
@@ -23,10 +22,9 @@
 namespace Poco::AI::MCP::HTTP {
 
 
-Watchdog::Watchdog(poco_socket_t fd, const Poco::Timestamp& deadline):
-	_fd(Impl::duplicate(fd))
+Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp& deadline):
+	_socket(socket)
 {
-	if (_fd == POCO_INVALID_SOCKET) return;
 	const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(std::max<Poco::Timestamp::TimeDiff>(0, deadline - Poco::Timestamp()));
 	try
 	{
@@ -36,14 +34,22 @@ Watchdog::Watchdog(poco_socket_t fd, const Poco::Timestamp& deadline):
 			if (!_ready.wait_until(lock, until, [this]() { return _stopped; }))
 			{
 				_fired = true;
-				// 2 shuts both directions down, on every platform.
-				(void) ::shutdown(_fd, 2);
+				lock.unlock();
+				try
+				{
+					// The thread of the request, which waits for the peer,
+					// gets an error or the end of the stream.
+					(void) _socket.shutdown();
+				}
+				catch (...)
+				{
+					// The session has closed the connection already.
+				}
 			}
 		});
 	}
 	catch (const std::system_error& exc)
 	{
-		poco_closesocket(_fd);
 		throw Poco::SystemException("Cannot start the watchdog of a request", exc.what());
 	}
 }
@@ -57,7 +63,6 @@ Watchdog::~Watchdog()
 	}
 	_ready.notify_all();
 	if (_thread.joinable()) _thread.join();
-	if (_fd != POCO_INVALID_SOCKET) poco_closesocket(_fd);
 }
 
 

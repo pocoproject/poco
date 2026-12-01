@@ -20,7 +20,7 @@
 
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
-#include "Poco/Net/SocketDefs.h"
+#include "Poco/Net/StreamSocket.h"
 #include "Poco/Timestamp.h"
 #include <condition_variable>
 #include <mutex>
@@ -35,12 +35,12 @@ class Watchdog
 	/// destroyed. The session bounds each read and write by itself only:
 	/// a server that sends the head of its answer a byte at a time, or one
 	/// 100 Continue after another, would hold a request past its deadline.
-	/// The watchdog works on a descriptor of its own, so that it never
-	/// shuts down another connection.
+	/// The watchdog holds the socket of the connection, as the session
+	/// does, and shuts the connection down through it.
 {
 public:
-	Watchdog(poco_socket_t fd, const Poco::Timestamp& deadline);
-		/// Starts to watch the connection of fd.
+	Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp& deadline);
+		/// Starts to watch the connection of the socket.
 		///
 		/// Throws Poco::SystemException if its thread cannot be started.
 
@@ -55,7 +55,7 @@ public:
 	Watchdog& operator = (const Watchdog&) = delete;
 
 private:
-	poco_socket_t _fd;
+	Poco::Net::StreamSocket _socket;
 	mutable std::mutex _mutex;
 	std::condition_variable _ready;
 	bool _stopped = false;

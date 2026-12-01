@@ -13,7 +13,6 @@ module;
 
 #ifdef ENABLE_AI_MCP_HTTP
 #include "Poco/AI/MCP/HTTP/Body.h"
-#include "Poco/AI/MCP/HTTP/Connection.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/HTTP/HTTP.h"

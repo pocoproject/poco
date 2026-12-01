@@ -273,7 +273,7 @@ namespace
 		try
 		{
 			std::ostream& out = pSession->sendRequest(request);
-			pWatchdog = std::make_unique<Watchdog>(pSession->socket().impl()->sockfd(), deadline);
+			pWatchdog = std::make_unique<Watchdog>(pSession->socket(), deadline);
 			if (method == Poco::Net::HTTPRequest::HTTP_POST) out << body;
 			out.flush();
 			Poco::Net::HTTPResponse response;
