@@ -962,6 +962,7 @@
                                 <File Id="ACTIVITY.H" Name="Activity.h" Source="$(var.POCO)\Foundation\include\Poco\Activity.h" />
                                 <File Id="ALIGNMENT.H" Name="Alignment.h" Source="$(var.POCO)\Foundation\include\Poco\Alignment.h" />
                                 <File Id="ANY.H" Name="Any.h" Source="$(var.POCO)\Foundation\include\Poco\Any.h" />
+                                <File Id="ANYTYPEIDS.H" Name="AnyTypeIds.h" Source="$(var.POCO)\Foundation\include\Poco\AnyTypeIds.h" />
                                 <File Id="ARCHIVESTRATEGY.H" Name="ArchiveStrategy.h" Source="$(var.POCO)\Foundation\include\Poco\ArchiveStrategy.h" />
                                 <File Id="ARRAY.H" Name="Array.h" Source="$(var.POCO)\Foundation\include\Poco\Array.h" />
                                 <File Id="ASCII.H" Name="Ascii.h" Source="$(var.POCO)\Foundation\include\Poco\Ascii.h" />
@@ -1200,6 +1201,7 @@
                                 <File Id="UUID.H" Name="UUID.h" Source="$(var.POCO)\Foundation\include\Poco\UUID.h" />
                                 <File Id="UUIDGENERATOR.H" Name="UUIDGenerator.h" Source="$(var.POCO)\Foundation\include\Poco\UUIDGenerator.h" />
                                 <File Id="VALIDARGS.H" Name="ValidArgs.h" Source="$(var.POCO)\Foundation\include\Poco\ValidArgs.h" />
+                                <File Id="VALUETYPEID.H" Name="ValueTypeId.h" Source="$(var.POCO)\Foundation\include\Poco\ValueTypeId.h" />
                                 <File Id="VERSION.H" Name="Version.h" Source="$(var.POCO)\Foundation\include\Poco\Version.h" />
                                 <File Id="VOID.H" Name="Void.h" Source="$(var.POCO)\Foundation\include\Poco\Void.h" />
                                 <File Id="WINDOWS1250ENCODING.H" Name="Windows1250Encoding.h" Source="$(var.POCO)\Foundation\include\Poco\Windows1250Encoding.h" />
@@ -1216,6 +1218,7 @@
                                     <File Id="VAR.H" Name="Var.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\Var.h" />
                                     <File Id="VARHOLDER.H" Name="VarHolder.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarHolder.h" />
                                     <File Id="VARITERATOR.H" Name="VarIterator.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarIterator.h" />
+                                    <File Id="VARTYPEIDS.H_1" Name="VarTypeIds.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarTypeIds.h" />
                                 </Component>
                             </Directory>
                             <Directory Id="CRYPTO" Name="Crypto">
@@ -1290,6 +1293,7 @@
                                     <File Id="TIME.H" Name="Time.h" Source="$(var.POCO)\Data\include\Poco\Data\Time.h" />
                                     <File Id="TRANSACTION.H" Name="Transaction.h" Source="$(var.POCO)\Data\include\Poco\Data\Transaction.h" />
                                     <File Id="TYPEHANDLER.H" Name="TypeHandler.h" Source="$(var.POCO)\Data\include\Poco\Data\TypeHandler.h" />
+                                    <File Id="VARTYPEIDS.H" Name="VarTypeIds.h" Source="$(var.POCO)\Data\include\Poco\Data\VarTypeIds.h" />
                                 </Component>
                                 <Directory Id="MYSQL" Name="MySQL">
                                     <Component Win64="$(var.Win64)" Id="Poco.Data.MySQL.inc" DiskId="1" Guid="F46CC846-0846-4DAE-9ADD-1B450A8F061C">
@@ -1372,6 +1376,7 @@
                                     <File Id="TEMPLATE.H" Name="Template.h" Source="$(var.POCO)\JSON\include\Poco\JSON\Template.h" />
                                     <File Id="TEMPLATECACHE.H" Name="TemplateCache.h" Source="$(var.POCO)\JSON\include\Poco\JSON\TemplateCache.h" />
                                     <File Id="STRINGIFIER.H" Name="Stringifier.h" Source="$(var.POCO)\JSON\include\Poco\JSON\Stringifier.h" />
+                                    <File Id="VARTYPEIDS.H_2" Name="VarTypeIds.h" Source="$(var.POCO)\JSON\include\Poco\JSON\VarTypeIds.h" />
                                 </Component>
                             </Directory>
                             <Directory Id="MONGODB" Name="MongoDB">

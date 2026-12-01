@@ -594,6 +594,24 @@ void DataTest::readFromCLOB(BinaryReader& reader)
 }
 
 
+void DataTest::testLOBVarMove()
+{
+	const std::string text(100, 'x');
+	const BLOB blob(std::vector<unsigned char>(text.begin(), text.end()));
+	Var blobVar = blob;
+	Var movedBlob(std::move(blobVar));
+	assertTrue (blobVar.isEmpty());
+	assertTrue (movedBlob.extract<BLOB>() == blob);
+
+	const CLOB clob(text.data(), text.size());
+	Var clobVar = clob;
+	Var movedClob;
+	movedClob = std::move(clobVar);
+	assertTrue (clobVar.isEmpty());
+	assertTrue (movedClob.extract<CLOB>() == clob);
+}
+
+
 void DataTest::testColumnVector()
 {
 	MetaColumn mc(0, "mc", MetaColumn::FDT_DOUBLE, 2, 3, true);
@@ -3184,6 +3202,72 @@ void DataTest::testBulkBindingReset()
 }
 
 
+void DataTest::testVarExtractByTypeId()
+{
+#ifndef POCO_NO_SOO
+	using Poco::Dynamic::VarHolder;
+	using Poco::Dynamic::VarHolderImpl;
+	// Type ids are compiled into applications: these values never change.
+	assertTrue ((Placeholder<VarHolder>::holderTypeId<VarHolderImpl<Date>, Date>() == 160));
+	assertTrue ((Placeholder<VarHolder>::holderTypeId<VarHolderImpl<Poco::Data::Time>, Poco::Data::Time>() == 161));
+	assertTrue ((Placeholder<VarHolder>::holderTypeId<VarHolderImpl<BLOB>, BLOB>() == 162));
+	assertTrue ((Placeholder<VarHolder>::holderTypeId<VarHolderImpl<CLOB>, CLOB>() == 163));
+
+	assertTrue (Var(Date()).isLocal());
+	assertTrue (Var(Poco::Data::Time()).isLocal());
+	assertTrue (Var(BLOB()).isLocal());
+	assertTrue (Var(CLOB()).isLocal());
+#endif
+
+	const Var dateVar = Date(2026, 11, 26);
+	assertTrue (dateVar.extract<Date>() == Date(2026, 11, 26));
+	const Var timeVar = Poco::Data::Time(12, 30, 15);
+	assertTrue (timeVar.extract<Poco::Data::Time>() == Poco::Data::Time(12, 30, 15));
+	const BLOB blob(std::vector<unsigned char>{1, 2, 3});
+	const Var blobVar = blob;
+	assertTrue (blobVar.extract<BLOB>() == blob);
+	const CLOB clob("abc", 3);
+	const Var clobVar = clob;
+	assertTrue (clobVar.extract<CLOB>() == clob);
+
+	try
+	{
+		(void) dateVar.extract<Poco::Data::Time>();
+		fail ("extract of a Date as Time must throw");
+	}
+	catch (BadCastException&)
+	{
+	}
+
+	try
+	{
+		(void) timeVar.extract<Date>();
+		fail ("extract of a Time as Date must throw");
+	}
+	catch (BadCastException&)
+	{
+	}
+
+	try
+	{
+		(void) blobVar.extract<CLOB>();
+		fail ("extract of a BLOB as CLOB must throw");
+	}
+	catch (BadCastException&)
+	{
+	}
+
+	try
+	{
+		(void) clobVar.extract<BLOB>();
+		fail ("extract of a CLOB as BLOB must throw");
+	}
+	catch (BadCastException&)
+	{
+	}
+}
+
+
 void DataTest::setUp()
 {
 }
@@ -3207,6 +3291,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testLOB);
 	CppUnit_addTest(pSuite, DataTest, testCLOB);
 	CppUnit_addTest(pSuite, DataTest, testCLOBStreams);
+	CppUnit_addTest(pSuite, DataTest, testLOBVarMove);
 	CppUnit_addTest(pSuite, DataTest, testColumnVector);
 	CppUnit_addTest(pSuite, DataTest, testColumnVectorBool);
 	CppUnit_addTest(pSuite, DataTest, testColumnDeque);
@@ -3255,6 +3340,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testArchiveStrategyOpenReleasesStatements);
 	CppUnit_addTest(pSuite, DataTest, testBulkModeMixing);
 	CppUnit_addTest(pSuite, DataTest, testBulkBindingReset);
+	CppUnit_addTest(pSuite, DataTest, testVarExtractByTypeId);
 
 	return pSuite;
 }

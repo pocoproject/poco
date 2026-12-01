@@ -19,10 +19,12 @@
 
 
 #include "Poco/JSON/JSON.h"
+#include "Poco/JSON/VarTypeIds.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/Var.h"
 #include <vector>
 #include <sstream>
+#include <utility>
 
 
 namespace Poco::JSON {
@@ -351,6 +353,10 @@ public:
 	{
 	}
 
+	explicit VarHolderImpl(JSON::Array::Ptr&& val) noexcept(std::is_nothrow_move_constructible_v<JSON::Array::Ptr>): _val(std::move(val))
+	{
+	}
+
 	~VarHolderImpl() override = default;
 
 	const std::type_info& type() const override
@@ -470,6 +476,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array::Ptr>) override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	JSON::Array::Ptr _val;
 };
@@ -480,6 +492,10 @@ class VarHolderImpl<JSON::Array>: public VarHolder
 {
 public:
 	VarHolderImpl(const JSON::Array& val): _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(JSON::Array&& val) noexcept(std::is_nothrow_move_constructible_v<JSON::Array>): _val(std::move(val))
 	{
 	}
 
@@ -600,6 +616,12 @@ public:
 	bool isString() const override
 	{
 		return false;
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array>) override
+	{
+		return moveHolder(pVarHolder, _val);
 	}
 
 private:

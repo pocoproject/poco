@@ -29,6 +29,7 @@ module;
 #include "Poco/ActiveThreadPool.h"
 #include "Poco/Activity.h"
 #include "Poco/Any.h"
+#include "Poco/AnyTypeIds.h"
 #include "Poco/ArchiveStrategy.h"
 #include "Poco/Array.h"
 #include "Poco/ASCIIEncoding.h"
@@ -285,6 +286,7 @@ module;
 #include "Poco/UUIDGenerator.h"
 #include "Poco/UUID.h"
 #include "Poco/ValidArgs.h"
+#include "Poco/ValueTypeId.h"
 #include "Poco/Void.h"
 #ifdef ENABLE_ENCODINGS
 #include "Poco/Windows874Encoding.h"
@@ -313,6 +315,7 @@ module;
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Dynamic/VarHolder.h"
 #include "Poco/Dynamic/VarIterator.h"
+#include "Poco/Dynamic/VarTypeIds.h"
 #include "Poco/Dynamic/VarVisitor.h"
 
 export module Poco:Foundation;
@@ -740,7 +743,6 @@ export namespace Poco {
 	using Poco::TypeGetter;
 	using Poco::TypeList;
 	using Poco::TypeListType;
-	using Poco::TypeSizeGT;
 	using Poco::TypeSizeLE;
 	using Poco::TypeWrapper;
 	using Poco::ULID;
