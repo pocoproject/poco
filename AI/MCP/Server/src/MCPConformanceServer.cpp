@@ -34,6 +34,8 @@
 #include "Poco/Net/NetSSL.h"
 #endif
 #include "Poco/NumberParser.h"
+#include "Poco/Thread.h"
+#include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include <iostream>
 #include <string>
@@ -56,6 +58,12 @@ namespace
 	// lasts: threads for the subscriptions the transport allows, and for the
 	// other requests besides.
 	constexpr int REQUEST_THREADS = 16;
+
+	// How long the requests that run have to end when the server stops,
+	// and how long those that are cut off then.
+	constexpr long STOP_GRACE_MILLISECONDS = 1000;
+	constexpr long STOP_ABORT_MILLISECONDS = 5000;
+	constexpr long STOP_POLL_MILLISECONDS = 10;
 }
 
 
@@ -258,11 +266,34 @@ private:
 		logger().information("MCP endpoint: " + scheme + socket.address().toString() + ENDPOINT_PATH);
 		waitForTerminationRequest();
 
-		// The clients that listen learn that their subscriptions end in
-		// good order.
+		// No more connections. The clients that listen learn that their
+		// subscriptions end in good order, and have a moment to read it;
+		// the connections that are left then are cut off. The MCP server
+		// outlives the threads that serve its requests.
+		httpServer.stop();
 		server.closeSubscriptions();
-		httpServer.stopAll(true);
+		if (!requestsEnded(httpServer, STOP_GRACE_MILLISECONDS))
+		{
+			httpServer.stopAll(true);
+			if (!requestsEnded(httpServer, STOP_ABORT_MILLISECONDS))
+			{
+				logger().warning("Requests still run as the server ends");
+			}
+		}
 		return Application::EXIT_OK;
+	}
+
+	static bool requestsEnded(const Poco::Net::HTTPServer& httpServer, long milliseconds)
+		/// Waits for the threads that serve the requests to end. Returns
+		/// false if they have not ended within the time.
+	{
+		const Poco::Timestamp start;
+		while (httpServer.currentThreads() > 0)
+		{
+			if (start.isElapsed(milliseconds*Poco::Timestamp::resolution()/1000)) return false;
+			Poco::Thread::sleep(STOP_POLL_MILLISECONDS);
+		}
+		return true;
 	}
 
 	std::string _host = "127.0.0.1";
