@@ -53,8 +53,7 @@ Object::Object(const Object& other) :
 }
 
 
-Object::Object(Object&& other) noexcept:
-	_values(std::move(other._values)),
+Object::Object(Object&& other) noexcept(NOTHROW_MOVE_CONSTRUCTIBLE):
 	_keys(std::move(other._keys)),
 	_preserveInsOrder(other._preserveInsOrder),
 	_escapeUnicode(other._escapeUnicode),
@@ -64,6 +63,8 @@ Object::Object(Object&& other) noexcept:
 	_structModified(other._structModified),
 	_ordStructModified(other._ordStructModified)
 {
+	// _values moves last: _keys refers to its nodes, and the move of _keys can throw.
+	_values.swap(other._values);
 }
 
 

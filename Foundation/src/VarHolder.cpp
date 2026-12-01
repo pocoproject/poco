@@ -40,13 +40,9 @@ template class Struct<int, OrderedMap<int, Var>, OrderedSet<int>>;
 #endif
 
 
-VarHolder::VarHolder()
+bool VarHolder::varHoldsAddress(const Var& var, const void* pAddress)
 {
-}
-
-
-VarHolder::~VarHolder()
-{
+	return var.holdsAddress(pAddress);
 }
 
 

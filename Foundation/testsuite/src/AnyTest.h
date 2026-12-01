@@ -39,8 +39,28 @@ public:
 	void testAnyInt();
 	void testAnyComplexType();
 	void testAnyVector();
+	void testAnySelfMoveAssign();
+	void testAnyMoveDoesNotCopy();
+	void testAnyFromLvalueAndRvalue();
+	void testAnyFailedCopyLeavesTargetEmpty();
+	void testAnyFailedCopyKeepsTargetValue();
+	void testAnyOverAlignedValue();
+	void testAnyLocalStorage();
+	void testAnyValuesWithTypeIdAreLocal();
+	void testAnyCopyOnlyValue();
+	void testAnyStringLiteral();
+	void testAnyRejectsArrayAndFunction();
+	void testAnyMoveUsesNothrowCopy();
+	void testAnyFailedMoveKeepsTargetValue();
+	void testAnyCopyAssignmentPaths();
+	void testCopyAssignInContainer();
+	void testAnyVolatileValue();
 
 	void testPlaceholder();
+	void testPlaceholderSwapValue();
+	void testStringAssignmentKeepsBuffer();
+	void testAnyStorageSize();
+	void testAnyCastByTypeId();
 
 	void setUp();
 	void tearDown();

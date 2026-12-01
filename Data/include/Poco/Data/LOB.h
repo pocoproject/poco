@@ -19,11 +19,13 @@
 
 
 #include "Poco/Data/Data.h"
+#include "Poco/Data/VarTypeIds.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/VarHolder.h"
 #include "Poco/Exception.h"
 #include <vector>
 #include <algorithm>
+#include <utility>
 
 
 namespace Poco::Data {
@@ -261,21 +263,23 @@ public:
 	{
 	}
 
-	~VarHolderImpl()
+	explicit VarHolderImpl(Poco::Data::BLOB&& val) noexcept(std::is_nothrow_move_constructible_v<Poco::Data::BLOB>): _val(std::move(val))
 	{
 	}
 
-	[[nodiscard]] const std::type_info& type() const
+	~VarHolderImpl() override = default;
+
+	[[nodiscard]] const std::type_info& type() const override
 	{
 		return typeid(Poco::Data::BLOB);
 	}
 
-	void convert(std::string& val) const
+	void convert(std::string& val) const override
 	{
 		val.assign(_val.begin(), _val.end());
 	}
 
-	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -283,6 +287,12 @@ public:
 	[[nodiscard]] const Poco::Data::BLOB& value() const
 	{
 		return _val;
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<Poco::Data::BLOB>) override
+	{
+		return moveHolder(pVarHolder, _val);
 	}
 
 private:
@@ -299,21 +309,23 @@ public:
 	{
 	}
 
-	~VarHolderImpl()
+	explicit VarHolderImpl(Poco::Data::CLOB&& val) noexcept(std::is_nothrow_move_constructible_v<Poco::Data::CLOB>): _val(std::move(val))
 	{
 	}
 
-	[[nodiscard]] const std::type_info& type() const
+	~VarHolderImpl() override = default;
+
+	[[nodiscard]] const std::type_info& type() const override
 	{
 		return typeid(Poco::Data::CLOB);
 	}
 
-	void convert(std::string& val) const
+	void convert(std::string& val) const override
 	{
 		val.assign(_val.begin(), _val.end());
 	}
 
-	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -321,6 +333,12 @@ public:
 	[[nodiscard]] const Poco::Data::CLOB& value() const
 	{
 		return _val;
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<Poco::Data::CLOB>) override
+	{
+		return moveHolder(pVarHolder, _val);
 	}
 
 private:
