@@ -200,7 +200,13 @@ JSON-clean:
 	$(MAKE) -C $(POCO_BASE)/JSON/testsuite clean
 	$(MAKE) -C $(POCO_BASE)/JSON/samples clean
 
+# Util is built without its XML configuration, and without XML, with
+# POCO_UTIL_NO_XMLCONFIGURATION=1.
+ifdef POCO_UTIL_NO_XMLCONFIGURATION
+Util-libexec: Foundation-libexec JSON-libexec
+else
 Util-libexec: Foundation-libexec XML-libexec JSON-libexec
+endif
 	$(MAKE) -C $(POCO_BASE)/Util
 
 Util-tests: Util-libexec cppunit
