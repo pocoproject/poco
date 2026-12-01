@@ -129,8 +129,9 @@ Poco::JSON::Object::Ptr RequestStateSigner::verify(const std::string& requestSta
 
 std::string RequestStateSigner::generateKey()
 {
+	// A key is made of the random source of the system only.
 	std::string key(KEY_SIZE, '\0');
-	Poco::RandomInputStream random;
+	Poco::RandomInputStream random(Poco::RandomBuf::SOURCE_SYSTEM);
 	random.read(key.data(), static_cast<std::streamsize>(key.size()));
 	if (random.gcount() != static_cast<std::streamsize>(key.size()))
 	{

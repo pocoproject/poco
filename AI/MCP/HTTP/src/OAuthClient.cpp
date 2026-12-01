@@ -151,8 +151,10 @@ namespace
 	std::string randomText(std::size_t bytes)
 		/// Random bytes, in base64 with the URL alphabet.
 	{
+		// What an authorization rests on is made of the random source of
+		// the system only.
 		std::string random(bytes, '\0');
-		Poco::RandomInputStream stream;
+		Poco::RandomInputStream stream(Poco::RandomBuf::SOURCE_SYSTEM);
 		stream.read(random.data(), static_cast<std::streamsize>(random.size()));
 		if (stream.gcount() != static_cast<std::streamsize>(random.size()))
 		{

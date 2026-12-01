@@ -83,7 +83,11 @@ public:
 		/// another caller.
 
 	[[nodiscard]] static std::string generateKey();
-		/// Returns a new random key of KEY_SIZE bytes.
+		/// Returns a new random key of KEY_SIZE bytes, from the random
+		/// source of the system.
+		///
+		/// Throws Poco::IOException if the system has no such source, or
+		/// it fails.
 
 private:
 	[[nodiscard]] std::string signature(const std::string& payload, const std::string& purpose, const RequestContext& context) const;
