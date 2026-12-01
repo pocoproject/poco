@@ -1302,7 +1302,8 @@ void OAuthTest::testLocalHostOnlyForLocalEndpoints()
 {
 	// A server elsewhere must not send the client to the services of the
 	// machine the client runs on: for an endpoint that is not on the local
-	// host, an http URL of the local host is none the client goes to.
+	// host, a URL of the local host is none the client goes to, be it an
+	// http or an https URL.
 	AuthorizationHost local;
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
@@ -1310,7 +1311,10 @@ void OAuthTest::testLocalHostOnlyForLocalEndpoints()
 	const std::string challenges[] = {
 		"Bearer resource_metadata=\"" + local.base() + "/.well-known/oauth-protected-resource/mcp\"",
 		"Bearer resource_metadata=\"http://localhost:1/metadata\"",
-		"Bearer resource_metadata=\"http://[::1]:1/metadata\""
+		"Bearer resource_metadata=\"http://[::1]:1/metadata\"",
+		"Bearer resource_metadata=\"https://localhost:1/metadata\"",
+		"Bearer resource_metadata=\"https://127.0.0.1:1/metadata\"",
+		"Bearer resource_metadata=\"https://[::1]:1/metadata\""
 	};
 	for (const std::string& challenge: challenges)
 	{

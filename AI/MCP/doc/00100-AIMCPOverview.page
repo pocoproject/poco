@@ -206,7 +206,8 @@ tokens, renews them with a refresh token where it has one, and asks for a token 
 scope when the server asks for one.
 
 Every URL the OAuth client is sent to by the MCP server or the authorization server must be an
-https URL, or an http URL of the local host. For https the application registers a session
+https URL, or an http URL of the local host; a URL of the local host is good for an MCP server on
+the local host only. For https the application registers a session
 instantiator of NetSSL, as for the HTTP client itself. The tokens are kept in memory, and so
 is the client id of a client that registered itself: an application that keeps them longer
 reads them with <[OAuthClient::tokens()]> and <[OAuthClient::registeredClient()]>, and gives

@@ -82,8 +82,10 @@ class AIMCPHTTP_API OAuthClient
 	/// host: a token is not sent in the clear. The URLs the client reads and
 	/// posts to come from the server and from the authorization server: each
 	/// must be an https URL, or, for an endpoint on the local host, an http
-	/// URL of the local host, so that no server elsewhere sends the client
-	/// to the services of its own machine. The client follows no redirects,
+	/// URL of the local host. A URL of the local host, https or http, is
+	/// one the client goes to for an endpoint on the local host only, so
+	/// that no server elsewhere sends the client to the services of its own
+	/// machine. The client follows no redirects,
 	/// and every request it makes has its timeout as a whole.
 	///
 	/// The tokens are kept in memory, and so is the client id the client got

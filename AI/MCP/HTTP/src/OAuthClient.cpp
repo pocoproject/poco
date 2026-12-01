@@ -529,10 +529,15 @@ void OAuthClient::forget()
 bool OAuthClient::allowed(const Poco::URI& uri) const
 {
 	// A server elsewhere must not send the client to the services of the
-	// machine the client runs on: only an endpoint on the local host has
-	// its metadata and its authorization server there.
+	// machine the client runs on, with or without TLS: only an endpoint on
+	// the local host has its metadata and its authorization server there.
 	if (uri.getHost().empty()) return false;
-	return uri.getScheme() == "https" || (uri.getScheme() == "http" && isLocalHost(uri.getHost()) && isLocalHost(_endpoint.getHost()));
+	const bool secure = uri.getScheme() == "https";
+	if (isLocalHost(uri.getHost()))
+	{
+		return (secure || uri.getScheme() == "http") && isLocalHost(_endpoint.getHost());
+	}
+	return secure;
 }
 
 
