@@ -30,6 +30,8 @@ cp bin/Zip-archive-fuzzer $OUT/zip_archive_fuzzer
 cp bin/Zip-decompress-fuzzer $OUT/zip_decompress_fuzzer
 cp bin/Net-address-fuzzer $OUT/net_address_fuzzer
 cp bin/Net-cookie-fuzzer $OUT/net_cookie_fuzzer
+cp bin/Encodings-decode-fuzzer $OUT/encodings_decode_fuzzer
+cp bin/Encodings-encode-fuzzer $OUT/encodings_encode_fuzzer
 
 # Seed corpus
 zip -q -r -j $OUT/mail_message_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Mail
@@ -46,6 +48,8 @@ zip -q -r -j $OUT/zip_archive_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/
 zip -q -r -j $OUT/zip_decompress_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/Archive
 zip -q -r -j $OUT/net_address_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Address
 zip -q -r -j $OUT/net_cookie_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Cookie
+zip -q -r -j $OUT/encodings_decode_fuzzer_seed_corpus.zip $SRC/poco/Encodings/fuzzing/seed/Decode
+zip -q -r -j $OUT/encodings_encode_fuzzer_seed_corpus.zip $SRC/poco/Encodings/fuzzing/seed/Encode
 
 # Dictionaries
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/xml_parser_fuzzer.dict
