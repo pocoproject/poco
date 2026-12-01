@@ -678,28 +678,46 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 		// far behind, or the server ends its subscriptions. This thread
 		// sends what waits for the client; a comment line now and then shows
 		// that the client is still there where its socket does not.
-		const std::function<bool ()> gone = clientGone(request);
 		const auto sendWaiting = [&listening, &stream]()
 		{
 			for (const Poco::JSON::Object::Ptr& pMessage: listening.take()) stream.send(pMessage);
 		};
-		Poco::Timestamp lastComment;
-		sendWaiting();
-		while (server.subscribed(listening.subscription) && !listening.overflow() && !gone() && !context.isCancelled() && !stream.failed())
+		try
 		{
-			(void) listening.arrived.tryWait(SUBSCRIPTION_POLL_MILLISECONDS);
+			const std::function<bool ()> gone = clientGone(request);
+			Poco::Timestamp lastComment;
 			sendWaiting();
-			if (lastComment.isElapsed(_params.keepAlive.totalMicroseconds()))
+			while (server.subscribed(listening.subscription) && !listening.overflow() && !gone() && !context.isCancelled() && !stream.failed())
 			{
-				stream.comment();
-				lastComment.update();
+				(void) listening.arrived.tryWait(SUBSCRIPTION_POLL_MILLISECONDS);
+				sendWaiting();
+				if (lastComment.isElapsed(_params.keepAlive.totalMicroseconds()))
+				{
+					stream.comment();
+					lastComment.update();
+				}
 			}
+		}
+		catch (...)
+		{
+			// What the host gave the request has failed, e.g. its
+			// cancellation callback: the subscription ends with the request.
+			// The server sends to the messages that wait here, so the
+			// subscription must not outlive this call whatever ends it.
+			Poco::Logger::get(_params.loggerName).error("An MCP subscription ends with a failure of its request");
 		}
 		// Nothing arrives once the subscription has ended; what the server
 		// sent last, the result of the request when it ends its
 		// subscriptions, goes out as well.
 		server.unsubscribe(listening.subscription);
-		sendWaiting();
+		try
+		{
+			sendWaiting();
+		}
+		catch (...)
+		{
+			// The client gets no more of the stream.
+		}
 		return;
 	}
 	if (stream.opened())

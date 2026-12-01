@@ -49,6 +49,8 @@ public:
 	void testSubscriptionClosedByServer();
 	void testSubscriptionKeepAlive();
 	void testSubscriptionRefused();
+	void testSubscriptionOfFailingHost();
+	void testSubscriptionOfSlowClient();
 	void testContext();
 	void testBodyReadByHost();
 	void testUnavailable();

@@ -1457,6 +1457,99 @@ void ServerTransportTest::testSubscriptionRefused()
 }
 
 
+void ServerTransportTest::testSubscriptionOfFailingHost()
+{
+	// A host whose cancellation callback throws while a subscription lasts:
+	// the request ends, and its subscription with it. The server then
+	// sends its changes to nobody, and goes on serving.
+	Server server;
+	buildServer(server);
+	const ServerTransport transport;
+	std::atomic<bool> failing{false};
+	Endpoint endpoint([&server, &transport, &failing](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			RequestContext context;
+			context.cancelled = [&failing]() -> bool
+			{
+				if (failing) throw Poco::IllegalStateException("the host fails");
+				return false;
+			};
+			transport.handle(server, request, response, context);
+		});
+	Listener listener(endpoint, Id(1), "{\"toolsListChanged\":true}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
+	assertTrue(waitForSubscriptions(server, 1));
+	failing = true;
+	assertTrue(waitForSubscriptions(server, 0));
+	failing = false;
+	server.registerTool("second", "", nullptr, echo);
+	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
+}
+
+
+void ServerTransportTest::testSubscriptionOfSlowClient()
+{
+	// The thread of a subscription is held up, here by the host, as it is
+	// by a client that does not read: the threads that change what the
+	// server offers are not, and the messages that wait are bounded. A
+	// subscription that falls further behind ends, and makes room.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxSubscriptions = 1;
+	const ServerTransport transport(params);
+	Poco::Event held;
+	Poco::Event release;
+	std::atomic<bool> holding{true};
+	Endpoint endpoint([&server, &transport, &held, &release, &holding](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			RequestContext context;
+			context.cancelled = [&held, &release, &holding]() -> bool
+			{
+				if (holding)
+				{
+					held.set();
+					release.wait();
+				}
+				return false;
+			};
+			transport.handle(server, request, response, context);
+		});
+	Listener listener(endpoint, Id(1), "{\"toolsListChanged\":true}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
+	assertTrue(held.tryWait(10000));
+
+	// More changes than may wait: none of them waits for the subscription.
+	const int changes = 1200;
+	const Poco::Timestamp start;
+	for (int i = 0; i < changes; ++i)
+	{
+		server.registerTool("tool-" + std::to_string(i), "", nullptr, echo);
+	}
+	assertTrue(start.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
+
+	// The subscription ends once its thread goes on: the client gets what
+	// waited, which is not all, and then the end of the stream.
+	holding = false;
+	release.set();
+	assertTrue(waitForSubscriptions(server, 0));
+	int received = 0;
+	while (!listener.message().isNull()) ++received;
+	assertTrue(received > 0);
+	assertTrue(received < changes);
+
+	// There is room for another subscription, which gets the changes.
+	Listener next(endpoint, Id(3), "{\"toolsListChanged\":true}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), next.message()->getValue<std::string>("method"));
+	assertTrue(waitForSubscriptions(server, 1));
+	server.registerTool("another", "", nullptr, echo);
+	assertEqual(std::string("notifications/tools/list_changed"), next.message()->getValue<std::string>("method"));
+	next.close();
+	assertTrue(waitForSubscriptions(server, 0));
+}
+
+
 void ServerTransportTest::testContext()
 {
 	Server server;
@@ -1695,6 +1788,8 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionClosedByServer);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionKeepAlive);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfSlowClient);
 	CppUnit_addTest(pSuite, ServerTransportTest, testContext);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyReadByHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testUnavailable);
