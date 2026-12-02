@@ -672,4 +672,13 @@ int ODBCStatementImpl::affectedRowCount() const
 }
 
 
+std::size_t ODBCStatementImpl::executionRowCount(std::size_t extracted) const
+{
+	const auto count = StatementImpl::executionRowCount(extracted);
+	// The affected count can include bound parameter sets even for an empty result set.
+	if (count != extracted && hasData()) return extracted;
+	return count;
+}
+
+
 } // namespace Poco::Data::ODBC

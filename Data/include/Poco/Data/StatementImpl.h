@@ -316,6 +316,10 @@ protected:
 	[[nodiscard]] bool hasMoreDataSets() const;
 		/// Returns true if there are data sets not activated yet.
 
+	[[nodiscard]] virtual std::size_t executionRowCount(std::size_t extracted) const;
+		/// Returns the row count for an execution step. By default, a positive
+		/// affected row count is used when no rows were extracted.
+
 private:
 	void compile();
 		/// Compiles the statement.
