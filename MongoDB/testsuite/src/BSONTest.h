@@ -89,6 +89,7 @@ public:
 	void testDocumentDeserialization();
 	void testArraySerialization();
 	void testComplexDocumentSerialization();
+	void testDocumentSameBytesAsBSONWriter();
 
 	// toString tests
 	void testSimpleDocumentToString();

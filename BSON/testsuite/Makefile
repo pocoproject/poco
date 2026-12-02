@@ -6,7 +6,7 @@
 
 include $(POCO_BASE)/build/rules/global
 
-objects = BSONTestSuite Driver ValueTest
+objects = BSONTestSuite Driver DocumentViewTest ValueTest WriterTest
 
 target         = testrunner
 target_version = 1

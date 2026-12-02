@@ -9,7 +9,9 @@
 
 
 #include "BSONTestSuite.h"
+#include "DocumentViewTest.h"
 #include "ValueTest.h"
+#include "WriterTest.h"
 
 
 CppUnit::Test* BSONTestSuite::suite()
@@ -17,6 +19,8 @@ CppUnit::Test* BSONTestSuite::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("BSONTestSuite");
 
 	pSuite->addTest(ValueTest::suite());
+	pSuite->addTest(WriterTest::suite());
+	pSuite->addTest(DocumentViewTest::suite());
 
 	return pSuite;
 }

@@ -6,7 +6,7 @@
 
 include $(POCO_BASE)/build/rules/global
 
-objects = Binary Decimal128 JavaScriptCode ObjectId RegularExpression
+objects = Binary Decimal128 DocumentView Format JavaScriptCode ObjectId RegularExpression Writer
 
 target         = PocoBSON
 target_version = $(LIBVERSION)
