@@ -10,6 +10,7 @@
 
 #include "SyslogTest.h"
 #include "CppUnit/TestCaller.h"
+#include "CppUnit/TestCase.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/RemoteSyslogChannel.h"
 #include "Poco/Net/RemoteSyslogListener.h"
@@ -588,11 +589,11 @@ void SyslogTest::testChannelFacility()
 	Poco::AutoPtr<RemoteSyslogChannel> channel = new RemoteSyslogChannel();
 	channel->setProperty("loghost", listener.address());
 	channel->setProperty("host", "ahost");
-	channel->setProperty("facility", "KERN");
+	channel->setProperty("facility", "LOG_LOCAL5");
 	channel->open();
 	Poco::Message msg("asource", "amessage", Poco::Message::PRIO_CRITICAL);
 	channel->log(msg);
-	channel->setProperty("facility", "USER");
+	channel->setProperty("facility", "sYsLoG_kErN");
 	msg.setText("asecondmessage");
 	channel->log(msg);
 	assertFalse (msg.has("facility"));
@@ -605,13 +606,13 @@ void SyslogTest::testChannelFacility()
 	assertTrue (msgs[0].getText() == "amessage");
 	assertTrue (msgs[0].getPriority() == Poco::Message::PRIO_CRITICAL);
 	assertTrue (msgs[0].has("facility"));
-	assertTrue (msgs[0].get("facility") == "KERN");
+	assertEqual ("LOCAL5", msgs[0].get("facility"));
 
 	assertTrue (msgs[1].getSource() == "asource");
 	assertTrue (msgs[1].getText() == "asecondmessage");
 	assertTrue (msgs[1].getPriority() == Poco::Message::PRIO_CRITICAL);
 	assertTrue (msgs[1].has("facility"));
-	assertTrue (msgs[1].get("facility") == "USER");
+	assertEqual ("KERN", msgs[1].get("facility"));
 }
 
 
