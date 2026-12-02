@@ -215,6 +215,16 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 		if (rc == Z_STREAM_END)
 		{
 			_eof = true;
+			if (_pZstr->avail_in > 0 && !_pIstr->bad())
+			{
+				// Use a separate stream so an unsupported seek leaves the source state intact for reset().
+				std::istream source(_pIstr->rdbuf());
+				if (source.seekg(-static_cast<off_type>(_pZstr->avail_in), std::ios::cur))
+				{
+					_pZstr->avail_in = 0;
+					if (_pIstr->eof()) _pIstr->clear(); // undo the short read's eofbit and failbit
+				}
+			}
 			return length - _pZstr->avail_out;
 		}
 		if (rc != Z_OK)

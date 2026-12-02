@@ -198,6 +198,9 @@ class Foundation_API InflatingInputStream: public std::istream, public Inflating
 	/// The underlying input stream can contain more than one gzip/deflate stream.
 	/// After a gzip/deflate stream has been processed, reset() can be called
 	/// to inflate the next stream.
+	/// If the underlying input stream supports seeking, it is positioned at
+	/// the first byte after the compressed stream when decompression completes.
+	/// On non-seekable inputs, any bytes read ahead are buffered for reset().
 {
 public:
 	InflatingInputStream(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);

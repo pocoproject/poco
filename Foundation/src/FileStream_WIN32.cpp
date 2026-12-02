@@ -188,8 +188,6 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 	else
 		adj = 0;
 
-	resetBuffers();
-
 	DWORD offset = FILE_BEGIN;
 	if (dir == std::ios::cur)
 	{
@@ -207,6 +205,7 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 
 	if (li.LowPart == INVALID_SET_FILE_POINTER && ::GetLastError() != NO_ERROR)
 		File::handleLastError(_path);
+	resetBuffers();
 	_pos = li.QuadPart;
 	return std::streampos(static_cast<std::streamoff>(_pos));
 }

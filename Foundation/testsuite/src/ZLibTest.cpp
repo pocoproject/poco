@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/InflatingStream.h"
 #include "Poco/DeflatingStream.h"
+#include "Poco/CountingStream.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Buffer.h"
@@ -134,6 +135,52 @@ void ZLibTest::testDeflate4()
 	std::string data2;
 	inflater >> data2;
 	assertTrue (data2 == data);
+}
+
+
+void ZLibTest::testInflatePreservesTrailingData()
+{
+	const std::string prefix = compress("payload", DeflatingStreamBuf::STREAM_ZLIB) + '!';
+	// Exercise both a short final read and a full read with more data still in the source.
+	for (int size: {1, 65536})
+	{
+		const std::string trailer(size, 'x');
+		std::istringstream source(prefix + trailer);
+		{
+			InflatingInputStream inflater(source);
+			std::string data;
+			StreamCopier::copyToString(inflater, data);
+			assertTrue (data == "payload");
+			assertTrue (source.get() == '!');
+		}
+		std::string remaining;
+		StreamCopier::copyToString(source, remaining);
+		assertTrue (remaining == trailer);
+	}
+}
+
+
+void ZLibTest::testInflateResetOnNonSeekableSource()
+{
+	const std::string second(65536, 'x');
+	std::stringstream buffer;
+	buffer << compress("first", DeflatingStreamBuf::STREAM_ZLIB);
+	// Store the second member uncompressed so it spans several input buffer reads.
+	DeflatingOutputStream deflater(buffer, DeflatingStreamBuf::STREAM_ZLIB, DeflatingStreamBuf::NO_COMPRESSION);
+	deflater << second;
+	deflater.close();
+
+	Poco::CountingInputStream source(buffer);
+	InflatingInputStream inflater(source);
+	std::string data;
+	StreamCopier::copyToString(inflater, data);
+	assertTrue (data == "first");
+	assertTrue (source.good());
+
+	inflater.reset();
+	data.clear();
+	StreamCopier::copyToString(inflater, data);
+	assertTrue (data == second);
 }
 
 
@@ -310,6 +357,8 @@ CppUnit::Test* ZLibTest::suite()
 	CppUnit_addTest(pSuite, ZLibTest, testDeflate2);
 	CppUnit_addTest(pSuite, ZLibTest, testDeflate3);
 	CppUnit_addTest(pSuite, ZLibTest, testDeflate4);
+	CppUnit_addTest(pSuite, ZLibTest, testInflatePreservesTrailingData);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetOnNonSeekableSource);
 	CppUnit_addTest(pSuite, ZLibTest, testGzip1);
 	CppUnit_addTest(pSuite, ZLibTest, testGzip2);
 	CppUnit_addTest(pSuite, ZLibTest, testGzip3);
