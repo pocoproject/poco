@@ -24,6 +24,7 @@ POCO_IMPLEMENT_EXCEPTION(SSHKeyExchangeException, SSHException, "SSH Key Exchang
 POCO_IMPLEMENT_EXCEPTION(SSHAuthenticationException, SSHException, "SSH Authentication Failed")
 POCO_IMPLEMENT_EXCEPTION(SSHChannelException, SSHException, "SSH Channel Error")
 POCO_IMPLEMENT_EXCEPTION(SSHConnectionException, SSHException, "SSH Connection Error")
+POCO_IMPLEMENT_EXCEPTION(SSHHostKeyException, SSHException, "SSH Host Key Rejected")
 
 
 } } // namespace Poco::SSH

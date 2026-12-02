@@ -121,6 +121,21 @@ int main(int argc, char* argv[])
 	try
 	{
 		Poco::SSH::SSHClient client;
+		client.setHostKeyVerifier([](const Poco::SSH::SSHClient::HostKey& hostKey)
+		{
+			if (hostKey.status == Poco::SSH::SSHClient::HostKeyStatus::CHANGED)
+			{
+				std::cerr << "The " << hostKey.type << " host key " << hostKey.fingerprint
+				          << " differs from the one in the known hosts file." << std::endl;
+				return false;
+			}
+			std::cerr << "The authenticity of the host cannot be established.\n"
+			          << hostKey.type << " key fingerprint is " << hostKey.fingerprint << ".\n"
+			          << "Continue connecting (yes/no)? " << std::flush;
+			std::string answer;
+			std::getline(std::cin, answer);
+			return answer == "yes";
+		});
 		client.connect(host, port);
 
 		// Try key auth first, then password
