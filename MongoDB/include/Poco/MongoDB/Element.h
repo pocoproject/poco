@@ -18,6 +18,7 @@
 #define MongoDB_Element_INCLUDED
 
 
+#include "Poco/BSON/BSONTimestamp.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/DateTime.h"
@@ -322,11 +323,8 @@ inline void BSONWriter::write<NullValue>(const NullValue& from)
 }
 
 
-struct BSONTimestamp
-{
-	Poco::Timestamp ts;
-	Poco::Int32 inc;
-};
+using BSONTimestamp = Poco::BSON::BSONTimestamp;
+	/// Poco::BSON::BSONTimestamp under its MongoDB name.
 
 
 // BSON Timestamp

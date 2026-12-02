@@ -35,6 +35,10 @@ if(ENABLE_ACTIVERECORD)
 	poco_modules_add(ENABLE_ACTIVERECORD ActiveRecord Poco/ActiveRecord.cppm)
 endif()
 
+if(ENABLE_BSON)
+	poco_modules_add(ENABLE_BSON BSON Poco/BSON.cppm)
+endif()
+
 if(ENABLE_CODEGENERATION)
 	poco_modules_add(ENABLE_CODEGENERATION CodeGeneration Poco/CodeGeneration.cppm)
 endif()

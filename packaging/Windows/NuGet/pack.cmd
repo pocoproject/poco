@@ -10,7 +10,7 @@ if "%3"=="" goto usage
 
 del *.%1.%3.nupkg *.%1.%3.snupkg
 
-for %%G in (Data/SQLite Data/ODBC Data/MySQL Data/PostgreSQL Foundation Encodings XML JSON Util Net Crypto NetSSL_OpenSSL NetSSL_Win Data  Zip   JWT PDF CppParser MongoDB Redis) do (
+for %%G in (Data/SQLite Data/ODBC Data/MySQL Data/PostgreSQL Foundation Encodings XML JSON BSON Util Net Crypto NetSSL_OpenSSL NetSSL_Win Data  Zip   JWT PDF CppParser MongoDB Redis) do (
 	@copy Poco.front foo
 	if exist ..\..\..\%%G\dependencies (
 		for /f "delims=" %%M in (..\..\..\%%G\dependencies) do (

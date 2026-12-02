@@ -1,0 +1,55 @@
+BSON Overview
+BSON
+
+!!!Introduction
+
+BSON is the binary format of JSON-like documents that the BSON specification (bsonspec.org)
+defines. A document starts with its size as a little-endian 32-bit integer, holds a sequence
+of elements and ends with a zero byte. Each element is a type byte, a null-terminated name and
+a value. A nested document or array is an element whose value is again a document; the
+elements of an array are named "0", "1", and so on. Besides the JSON types, BSON has 32-bit
+and 64-bit integers, UTC datetimes in milliseconds, binary data with a subtype, ObjectIds,
+Decimal128 values, regular expressions, JavaScript code, timestamps, MinKey and MaxKey.
+
+The <*BSON*> library (<*PocoBSON*>, namespace <[Poco::BSON]>) writes, reads and checks BSON
+documents in contiguous byte buffers:
+
+  - <[Poco::BSON::Writer]>: appends documents, arrays and elements to a buffer it owns,
+  - <[Poco::BSON::ArrayIndex]>: the names of the elements of an array, in order,
+  - <[Poco::BSON::DocumentView]> and <[Poco::BSON::ElementView]>: read a document in place,
+    without copying; <[DocumentView::get()]> and <[ElementView::extract()]> return values as
+    C++ types, <[ElementView::convert()]> converts between numbers,
+    <[DocumentView::parse()]> calls a handler for every element,
+  - <[Poco::BSON::ArrayView]>: reads an array in place, with access to the elements by position;
+    both views are forward ranges of elements (<[Poco::BSON::ElementIterator]>),
+  - <[Poco::BSON::validate()]>: checks a whole document at once, for example one received from
+    a client: its structure at every level, boolean values, array indexes and, as
+    <[Poco::BSON::ValidateOptions]> sets, the element names.
+
+<[Poco::BSON::ElementType]> lists the element types that the library reads and writes;
+<[Poco::BSON::MAX_DEPTH]> and <[Poco::BSON::MAX_SIZE]> are the limits it applies.
+
+The library also provides the value types of the BSON format that have no direct C++
+equivalent:
+
+  - <[Poco::BSON::ObjectId]>: the 12-byte object identifier,
+  - <[Poco::BSON::Binary]>: binary data with a subtype, including UUIDs,
+  - <[Poco::BSON::Decimal128]>: an IEEE 754-2008 decimal128 value,
+  - <[Poco::BSON::RegularExpression]>: a pattern with its options,
+  - <[Poco::BSON::JavaScriptCode]>: JavaScript code,
+  - <[Poco::BSON::BSONTimestamp]>: the timestamp type that the MongoDB server uses internally,
+  - <[Poco::BSON::MinKey]> and <[Poco::BSON::MaxKey]>: the values that compare lower and higher
+    than any other value.
+
+The <*MongoDB*> library uses these types under the same names in namespace <[Poco::MongoDB]>.
+
+Dependencies: Foundation.
+
+
+!!!Building BSON
+
+The CMake option <*ENABLE_BSON*> is on by default and off with <*POCO_MINIMAL_BUILD*>.
+<*ENABLE_MONGODB*> turns it on.
+
+    cmake -B build -DENABLE_BSON=ON
+    cmake --build build

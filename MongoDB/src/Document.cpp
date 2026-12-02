@@ -150,7 +150,7 @@ Element::Ptr Document::readValue(unsigned char type, std::string&& name, BSONRea
 	case ElementTraits<Binary::Ptr>::TypeId:
 		return new ConcreteElement<Binary::Ptr>(std::move(name), reader.readBinary(available));
 	case ElementTraits<ObjectId::Ptr>::TypeId:
-		return fixedElement<ObjectId::Ptr>(reader, available, std::move(name), new ObjectId, 12);
+		return fixedElement<ObjectId::Ptr>(reader, available, std::move(name), ObjectId::Ptr(), 12);
 	case ElementTraits<bool>::TypeId:
 		return fixedElement<bool>(reader, available, std::move(name), false, 1);
 	case ElementTraits<Poco::Timestamp>::TypeId:

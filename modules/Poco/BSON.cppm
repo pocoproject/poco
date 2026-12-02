@@ -1,0 +1,40 @@
+//
+// BSON.cppm
+//
+// C++ module file
+//
+// Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
+// and Contributors.
+//
+// SPDX-License-Identifier:	BSL-1.0
+//
+
+module;
+
+#ifdef ENABLE_BSON
+#include "Poco/BSON/BSON.h"
+#include "Poco/BSON/ArrayIndex.h"
+#include "Poco/BSON/BSONTimestamp.h"
+#include "Poco/BSON/Binary.h"
+#include "Poco/BSON/Decimal128.h"
+#include "Poco/BSON/JavaScriptCode.h"
+#include "Poco/BSON/MaxKey.h"
+#include "Poco/BSON/MinKey.h"
+#include "Poco/BSON/ObjectId.h"
+#include "Poco/BSON/RegularExpression.h"
+#endif
+
+export module Poco:BSON;
+
+export namespace Poco::BSON {
+	#ifdef ENABLE_BSON
+	using Poco::BSON::BSONTimestamp;
+	using Poco::BSON::Binary;
+	using Poco::BSON::Decimal128;
+	using Poco::BSON::JavaScriptCode;
+	using Poco::BSON::MaxKey;
+	using Poco::BSON::MinKey;
+	using Poco::BSON::ObjectId;
+	using Poco::BSON::RegularExpression;
+	#endif
+}
