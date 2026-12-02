@@ -190,6 +190,14 @@ Breaking Changes:
   header field of the part (RFC 2046, section 5.1.1; RFC 7578, section 4.8). The constructors of
   MultipartStreamBuf, MultipartIOS and MultipartInputStream that take a content length are
   removed.
+- GH #5751 Poco::MongoDB::Binary, ObjectId, Decimal128, RegularExpression, JavaScriptCode,
+  MinKey, MaxKey and BSONTimestamp are classes of the new BSON component (Poco::BSON); MongoDB
+  keeps the names as aliases, so a forward declaration of one of them in Poco::MongoDB no longer
+  compiles. ObjectId has no default constructor. PocoMongoDB links PocoBSON: applications that list
+  POCO libraries by name (make target_libs, -l options) add PocoBSON. BSONTimestamp::inc is unsigned
+  (Poco::UInt32) and initialized to 0, so toString() prints increments from 2^31 on as unsigned.
+  BSONReader::read<ObjectId::Ptr>() assigns a new ObjectId to the pointer instead of writing into the
+  one it points to.
 
 Bundled Third-Party Library Upgrades:
 
@@ -312,6 +320,11 @@ New Components:
   ChatEndpoint is its HTTP interface for a chat in a browser: the health, a turn as server-sent
   events with comments while the model works, cancelling, the choice of provider and model, and
   the settings, whose keys are set there only where the application lets them be.
+- GH #5751 BSON (depends on Foundation only): Poco::BSON::Writer; zero-copy DocumentView and
+  ArrayView with iterators, get<T>(), exists() and parse() with a handler; ElementView with
+  extract<T>() and convert<T>(); validate(); and the BSON value classes formerly in MongoDB. CMake
+  option ENABLE_BSON (on by default, off with POCO_MINIMAL_BUILD, turned on by ENABLE_MONGODB);
+  make component BSON.
 
 Bug Fixes and Improvements:
 
@@ -319,6 +332,14 @@ Bug Fixes and Improvements:
   the TCP sockets they create, also those of ReplicaSet and the connection pool, so that a request
   written in more than one send is not delayed by Nagle's algorithm. Sockets given to Connection or
   created by a SocketFactory subclass are left unchanged. New: Connection::socket().
+- GH #5751 Poco::MongoDB::ObjectId::timestamp() (now Poco::BSON::ObjectId) returns the right date
+  for ids from 2038-01-19T03:14:08Z on; it read the seconds as a signed 32-bit number.
+- GH #5751 Poco::DateTime created from a Timestamp or a UTC time value, or changed by adding a
+  Timespan, more than about 1600 years before 1582-10-15 and at a time other than midnight, threw
+  InvalidArgumentException with negative hours; it computes the time of day for every date in its
+  range.
+- GH #5751 Poco::MongoDB::Document::getInteger() throws RangeException for a double that is NaN or
+  outside the range of Int64; the conversion was undefined.
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.
