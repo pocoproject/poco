@@ -158,7 +158,7 @@ public:
 		/// The following properties are supported:
 		///     * name:      The name used to identify the source of log messages.
 		///     * facility:  The facility added to each log message. See the Facility enumeration for a list of supported values.
-		///                  The LOG_ prefix can be omitted and values are case insensitive (e.g. a facility value "mail" is recognized as SYSLOG_MAIL)
+		///                  Values are case insensitive and may have a LOG_ or SYSLOG_ prefix (e.g. "mail", "LOG_MAIL" or "SYSLOG_MAIL").
 		///     * format:    "bsd"/"rfc3164" (RFC 3164 format) or "new"/"rfc5424" (default)
 		///     * loghost:   The target IP address or host name where log messages are sent. Optionally, a port number (separated
 		///                  by a colon) can also be specified. An IPv6 address that a port number follows is put in

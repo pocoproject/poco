@@ -581,9 +581,9 @@ void RemoteSyslogChannel::setProperty(const std::string& name, const std::string
 	else if (name == PROP_FACILITY)
 	{
 		std::string facility;
-		if (Poco::icompare(value, 4, "LOG_") == 0)
+		if (Poco::icompare(value, 0, 4, "LOG_") == 0)
 			facility = Poco::toUpper(value.substr(4));
-		else if (Poco::icompare(value, 7, "SYSLOG_") == 0)
+		else if (Poco::icompare(value, 0, 7, "SYSLOG_") == 0)
 			facility = Poco::toUpper(value.substr(7));
 		else
 			facility = Poco::toUpper(value);
