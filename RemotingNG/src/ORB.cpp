@@ -84,7 +84,7 @@ bool ORB::invoke(const Listener& listener, const std::string& uri, ServerTranspo
 		Poco::FastMutex::ScopedLock lock(_mutex);
 
 		RemoteObjectInfo::Ptr pInfo = findAlias(listener, uriPath);
-		if (!pInfo)
+		if (pInfo == nullptr)
 		{
 			Poco::StringTokenizer tok(theURI.getPathEtc(), "/", Poco::StringTokenizer::TOK_IGNORE_EMPTY);
 			if (tok.count() == 3)
