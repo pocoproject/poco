@@ -841,6 +841,79 @@ namespace Overloaded
 }
 
 
+void CppParserTest::testLookupInjectedClassName()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace DefaultCtorFirst {
+	struct Node { Node(); Node(int value); struct Child {}; };
+	inline Node::Node() {}
+}
+namespace IntCtorFirst {
+	struct Node { Node(int value); Node(); struct Child {}; };
+	inline Node::Node(int value) {}
+}
+)", st);
+
+	const auto check = [this](const std::string& ns, int firstParameterCount)
+	{
+		const auto* pNS = dynamic_cast<const NameSpace*>(NameSpace::root()->lookupMember(ns));
+		assertTrue (pNS != nullptr);
+		const auto* pNode = dynamic_cast<const Struct*>(pNS->lookup("Node"));
+		assertTrue (pNode != nullptr);
+		const auto* pCtor = dynamic_cast<const Function*>(pNS->lookup("Node::Node"));
+		assertTrue (pCtor != nullptr);
+		assertTrue (pCtor->isConstructor());
+		assertEqual (firstParameterCount, pCtor->countParameters());
+		assertTrue ((pCtor->flags() & Function::FN_INLINE) != 0);
+		assertTrue (pNode->lookup("Node") == pNode);
+		const auto* pChild = dynamic_cast<const Struct*>(pNode->lookupMember("Child"));
+		assertTrue (pChild != nullptr);
+		assertTrue (pNode->lookup("Node::Child") == pChild);
+		assertTrue (pChild->lookup("Node") == pNode);
+		assertTrue (pChild->lookup("Child::Node") == nullptr);
+	};
+	check("DefaultCtorFirst", 0);
+	check("IntCtorFirst", 1);
+}
+
+
+void CppParserTest::testLookupQualifiedName()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace FunctionFirst {
+	void Config();
+	struct Config { enum Mode { On }; };
+	namespace Inner { struct Config {}; }
+}
+namespace ClassFirst {
+	struct Config { enum Mode { On }; };
+	void Config();
+}
+)", st);
+
+	const auto check = [this](const std::string& ns, Symbol::Kind firstKind)
+	{
+		const auto* pNS = dynamic_cast<const NameSpace*>(NameSpace::root()->lookupMember(ns));
+		assertTrue (pNS != nullptr);
+		const auto* pFirst = pNS->lookup("Config");
+		assertTrue (pFirst != nullptr);
+		assertTrue (pFirst->kind() == firstKind);
+		const auto* pMode = pNS->lookup("Config::Mode");
+		assertTrue (pMode != nullptr);
+		assertTrue (pMode->kind() == Symbol::SYM_ENUM);
+		assertTrue (pMode->fullName() == ns + "::Config::Mode");
+	};
+	check("ClassFirst", Symbol::SYM_STRUCT);
+	check("FunctionFirst", Symbol::SYM_FUNCTION);
+
+	const auto* pInner = dynamic_cast<const NameSpace*>(NameSpace::root()->lookup("FunctionFirst::Inner"));
+	assertTrue (pInner != nullptr);
+	assertTrue (pInner->lookup("Config::Mode") == nullptr);
+}
+
+
 void CppParserTest::testParseConcept()
 {
 	NameSpace::SymbolTable st;
@@ -1907,6 +1980,8 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseDeepNestedNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testNamespaceInGlobalSymbolTableOnce);
 	CppUnit_addTest(pSuite, CppParserTest, testLookupOverloadedFunction);
+	CppUnit_addTest(pSuite, CppParserTest, testLookupInjectedClassName);
+	CppUnit_addTest(pSuite, CppParserTest, testLookupQualifiedName);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConcept);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptRequiresExpression);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptConjunction);

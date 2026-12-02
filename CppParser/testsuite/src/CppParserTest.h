@@ -46,6 +46,8 @@ public:
 	void testParseDeepNestedNamespace();
 	void testNamespaceInGlobalSymbolTableOnce();
 	void testLookupOverloadedFunction();
+	void testLookupInjectedClassName();
+	void testLookupQualifiedName();
 	void testParseConcept();
 	void testParseConceptRequiresExpression();
 	void testParseConceptConjunction();

@@ -14,6 +14,7 @@
 
 #include "Poco/CppParser/NameSpace.h"
 #include "Poco/Exception.h"
+#include <algorithm>
 #include <sstream>
 #include <cstddef>
 
@@ -105,7 +106,7 @@ Symbol* NameSpace::lookupMember(const std::string& name) const
 }
 
 
-Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& alreadyVisited) const
+Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& alreadyVisited, bool qualified) const
 {
 	Symbol* pSymbol = nullptr;
 	
@@ -118,6 +119,11 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 	std::string head;
 	std::string tail;
 	splitName(name, head, tail);
+	if (head == this->name() && kind() == Symbol::SYM_STRUCT)
+	{
+		if (!tail.empty()) return lookup(tail, alreadyVisited, true);
+		return qualified ? lookupMember(head) : const_cast<NameSpace*>(this);
+	}
 	
 	alreadyVisited.insert(this);
 	bool currentNSInserted = true;
@@ -127,21 +133,18 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 		alreadyVisited.insert(this);
 		return root()->lookup(tail, alreadyVisited);
 	}
-	// find() may return any of several symbols with the same name
 	const auto [it, itEnd] = _symbols.equal_range(head);
 	if (it != itEnd)
 	{
-		pSymbol = it->second;
-		if (!tail.empty())
+		if (tail.empty()) return it->second;
+
+		const auto itScope = std::ranges::find_if(it, itEnd, [](const auto& entry)
 		{
-			alreadyVisited.insert(this);
-			// kind() discriminator: SYM_NAMESPACE and SYM_STRUCT both derive
-			// from NameSpace, so accept either for nested lookup.
-			if (pSymbol->kind() == Symbol::SYM_NAMESPACE || pSymbol->kind() == Symbol::SYM_STRUCT)
-				pSymbol = static_cast<NameSpace*>(pSymbol)->lookup(tail, alreadyVisited);
-			else
-				pSymbol = nullptr;
-		}
+			const auto kind = entry.second->kind();
+			return kind == Symbol::SYM_NAMESPACE || kind == Symbol::SYM_STRUCT;
+		});
+		if (itScope != itEnd)
+			return static_cast<NameSpace*>(itScope->second)->lookup(tail, alreadyVisited, true);
 	}
 	else if (tail.empty())
 	{
@@ -162,7 +165,7 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 		}
 	}
 	auto* pNS = nameSpace();
-	if (!pSymbol && pNS && (alreadyVisited.find(pNS) == alreadyVisited.end()))
+	if (!qualified && !pSymbol && pNS && !alreadyVisited.contains(pNS))
 	{
 		// if we have to go up, never push the NS!
 		if (currentNSInserted)
