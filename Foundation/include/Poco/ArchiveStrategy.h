@@ -51,10 +51,11 @@ public:
 	virtual LogFile* open(LogFile* pFile) = 0;
 		/// Open a new log file and return it.
 
+	// OOKLA MODIFICATION: archive() must delete pFile even if it throws, since FileChannel relies on it.
 	virtual LogFile* archive(LogFile* pFile) = 0;
 		/// Renames the given log file for archiving
 		/// and creates and returns a new log file.
-		/// The given LogFile object is deleted.
+		/// The given LogFile object is deleted, even if an exception is thrown.
 
 	void close();
 
@@ -126,13 +127,20 @@ public:
 	/// file name. If the new file name exists, additionally a monotonic
 	/// increasing number is appended to the log file name.
 	{
-		FastMutex::ScopedLock l(_rotateMutex);
-
-		while (_compressingCount > 0)
-			_compressingComplete.wait(_rotateMutex, 1000);
-
+		// OOKLA MODIFICATION
+		// Delete the log file before anything that can throw, so it is always deleted as documented.
 		std::string path = pFile->path();
 		delete pFile;
+		// END MODIFICATION
+
+		FastMutex::ScopedLock l(_rotateMutex);
+
+		// OOKLA MODIFICATION
+		// tryWait() returns on timeout instead of throwing, so keep checking until all compressions finish.
+		while (_compressingCount > 0)
+			_compressingComplete.tryWait(_rotateMutex, 1000);
+		// END MODIFICATION
+
 		std::string archPath = path;
 		archPath.append(".");
 		DateTimeFormatter::append(archPath, DT().timestamp(), "%Y%m%d%H%M%S%i");

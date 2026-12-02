@@ -88,24 +88,34 @@ void FileChannel::open()
 {
 	FastMutex::ScopedLock lock(_mutex);
 
+	unsafeOpen();
+}
+
+
+// OOKLA MODIFICATION
+// archive() deletes the LogFile it is given, even if it throws. Keep that pointer out of
+// _pFile until a new LogFile exists, so _pFile never points to a deleted LogFile.
+void FileChannel::unsafeOpen()
+{
 	if (!_pFile)
 	{
-		_pFile = new LogFile(_path);
-		if (_rotateOnOpen && _pFile->size() > 0)
+		LogFile* pFile = new LogFile(_path);
+		if (_rotateOnOpen && pFile->size() > 0)
 		{
 			try
 			{
-				_pFile = _pArchiveStrategy->archive(_pFile);
+				pFile = _pArchiveStrategy->archive(pFile);
 			}
 			catch (...)
 			{
-				_pFile = new LogFile(_path);
+				pFile = new LogFile(_path);
 			}
 		}
 
-		_pFile = _pArchiveStrategy->open(_pFile);
+		_pFile = _pArchiveStrategy->open(pFile);
 	}
 }
+// END MODIFICATION
 
 
 void FileChannel::close()
@@ -115,33 +125,43 @@ void FileChannel::close()
 	if (_pFile != nullptr)
 		_pArchiveStrategy->close();
 
-	delete _pFile;
-	_pFile = nullptr;
+	delete _pFile.exchange(nullptr); // OOKLA MODIFICATION
 }
 
 
 void FileChannel::log(const Message& msg)
 {
-	open();
+	// OOKLA MODIFICATION
+	// A channel that is not open is opened by open(), which a subclass may have overridden.
+	if (!_pFile) open();
 
 	FastMutex::ScopedLock lock(_mutex);
 
+	// The channel may have been closed again since.
+	unsafeOpen();
+	// END MODIFICATION
+
 	if (_pRotateStrategy->mustRotate(_pFile))
 	{
+		// OOKLA MODIFICATION
+		// archive() deletes the LogFile even if it throws, so clear _pFile first. If the
+		// reopen below also throws, _pFile stays null and the next log() reopens it.
+		LogFile* pFile = _pFile.exchange(nullptr);
 		try
 		{
-			_pFile = _pArchiveStrategy->archive(_pFile);
+			_pFile = _pArchiveStrategy->archive(pFile);
 		}
 		catch (...)
 		{
 			_pFile = new LogFile(_path);
 		}
+		// END MODIFICATION
 		// we must call mustRotate() again to give the
 		// RotateByIntervalStrategy a chance to write its timestamp
 		// to the new file.
 		_pRotateStrategy->mustRotate(_pFile);
 	}
-	_pFile->write(msg.getText(), _flush);
+	_pFile.load()->write(msg.getText(), _flush);
 }
 
 
@@ -207,8 +227,11 @@ std::string FileChannel::getProperty(const std::string& name) const
 
 Timestamp FileChannel::creationDate() const
 {
-	if (_pFile)
-		return _pFile->creationDate();
+	FastMutex::ScopedLock lock(_mutex); // OOKLA MODIFICATION
+
+	const LogFile* pFile = _pFile;
+	if (pFile)
+		return pFile->creationDate();
 	else
 		return 0;
 }
@@ -216,8 +239,11 @@ Timestamp FileChannel::creationDate() const
 
 UInt64 FileChannel::size() const
 {
-	if (_pFile)
-		return _pFile->size();
+	FastMutex::ScopedLock lock(_mutex); // OOKLA MODIFICATION
+
+	const LogFile* pFile = _pFile;
+	if (pFile)
+		return pFile->size();
 	else
 		return 0;
 }

@@ -23,6 +23,7 @@
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
 #include "Poco/Mutex.h"
+#include <atomic> // OOKLA MODIFICATION
 
 
 namespace Poco {
@@ -255,6 +256,11 @@ protected:
 	void purge();
 
 private:
+	// OOKLA MODIFICATION
+	void unsafeOpen();
+		/// Opens the log file if it is not open. The caller must hold _mutex.
+	// END MODIFICATION
+
 	bool setNoPurge(const std::string& value);
 	int extractDigit(const std::string& value, std::string::const_iterator* nextToDigit = nullptr) const;
 	Timespan::TimeDiff extractFactor(const std::string& value, std::string::const_iterator start) const;
@@ -271,11 +277,11 @@ private:
 	std::string      _purgeCount;
 	bool             _flush;
 	bool             _rotateOnOpen;
-	LogFile*         _pFile;
+	std::atomic<LogFile*> _pFile; // OOKLA MODIFICATION: atomic so log() can check it before locking
 	RotateStrategy*  _pRotateStrategy;
 	ArchiveStrategy* _pArchiveStrategy;
 	PurgeStrategy*   _pPurgeStrategy;
-	FastMutex        _mutex;
+	mutable FastMutex _mutex; // OOKLA MODIFICATION: mutable so creationDate()/size() can lock
 };
 
 

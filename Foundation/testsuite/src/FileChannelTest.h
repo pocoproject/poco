@@ -46,6 +46,7 @@ public:
 	void testArchiveByStrategy();
 	void testCompress();
 	void testCompressedRotation();
+	void testCompressedRotationUnwritableDir();
 	void testPurgeAge();
 	void testPurgeCount();
 	void testWrongPurgeOption();

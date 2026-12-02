@@ -96,8 +96,11 @@ void ArchiveStrategy::close()
 {
 	FastMutex::ScopedLock l(_rotateMutex);
 
+	// OOKLA MODIFICATION
+	// tryWait() returns on timeout instead of throwing, so keep checking until all compressions finish.
 	while (_compressingCount > 0)
-		_compressingComplete.wait(_rotateMutex, 1000);
+		_compressingComplete.tryWait(_rotateMutex, 1000);
+	// END MODIFICATION
 
 	delete _pCompressor;
 	_pCompressor = nullptr;
@@ -136,16 +139,29 @@ void ArchiveStrategy::moveFile(const std::string& oldPath, const std::string& ne
 	}
 	else
 	{
-		_compressingCount++;
 		Path logdir { newPath };
 		logdir.makeParent();
 		const auto logfile { Path(newPath).getFileName() };
 		const auto compressPath = logdir.append(compressFilePrefix + logfile).toString();
 		f.renameTo(compressPath);
-		if (!_pCompressor)
-			_pCompressor = new ArchiveCompressor;
+		// OOKLA MODIFICATION
+		// Count the compression only once the file is renamed, so every increment has a matching decrement.
+		_compressingCount++;
+		try
+		{
+			if (!_pCompressor)
+				_pCompressor = new ArchiveCompressor;
 
-		_pCompressor.load()->compress( {this, compressPath} );
+			_pCompressor.load()->compress( {this, compressPath} );
+		}
+		catch (...)
+		{
+			_compressingCount--;
+			if (_compressingCount < 1)
+				_compressingComplete.broadcast();
+			throw;
+		}
+		// END MODIFICATION
 	}
 }
 
@@ -171,6 +187,26 @@ bool ArchiveStrategy::exists(const std::string& name)
 void ArchiveStrategy::compressFile(const std::string& path)
 {
 	FastMutex::ScopedLock l(_rotateMutex);
+
+	// OOKLA MODIFICATION
+	// Always count the compression as finished, even if a file operation below throws.
+	// Declared after the lock so it runs with the lock held.
+	struct CompressingCountGuard
+	{
+		ArchiveStrategy& strategy;
+		bool dismissed = false;
+
+		~CompressingCountGuard()
+		{
+			if (!dismissed)
+			{
+				strategy._compressingCount--;
+				if (strategy._compressingCount < 1)
+					strategy._compressingComplete.broadcast();
+			}
+		}
+	} countGuard { *this };
+	// END MODIFICATION
 
 	Path logdir { path };
 	logdir.makeParent();
@@ -218,6 +254,7 @@ void ArchiveStrategy::compressFile(const std::string& path)
 	}
 	f.remove();
 
+	countGuard.dismissed = true; // OOKLA MODIFICATION
 	_compressingCount--;
 	if (_compressingCount < 1)
 	{
@@ -251,13 +288,20 @@ LogFile* ArchiveByNumberStrategy::open(LogFile* pFile)
 
 LogFile* ArchiveByNumberStrategy::archive(LogFile* pFile)
 {
-	FastMutex::ScopedLock l(_rotateMutex);
-
-	while (_compressingCount > 0)
-		_compressingComplete.wait(_rotateMutex, 1000);
-
+	// OOKLA MODIFICATION
+	// Delete the log file before anything that can throw, so it is always deleted as documented.
 	std::string basePath = pFile->path();
 	delete pFile;
+	// END MODIFICATION
+
+	FastMutex::ScopedLock l(_rotateMutex);
+
+	// OOKLA MODIFICATION
+	// tryWait() returns on timeout instead of throwing, so keep checking until all compressions finish.
+	while (_compressingCount > 0)
+		_compressingComplete.tryWait(_rotateMutex, 1000);
+	// END MODIFICATION
+
 	int n = -1;
 	std::string path;
 	do
