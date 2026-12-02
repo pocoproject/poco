@@ -6697,14 +6697,14 @@ yyreduce:
 #line 1701 "bison_parser.y"
                                  {
   int duration{0}, chars_parsed{0};
-  // If the whole string is parsed, chars_parsed points to the terminating null byte after the last character
-  if (sscanf((yyvsp[-1].sval), "%d%n", &duration, &chars_parsed) != 1 || (yyvsp[-1].sval)[chars_parsed] != 0) {
+  // Keep a whole integer in ival. With an explicit field, other values
+  // retain their original text in name, including fractional seconds.
+  if (sscanf((yyvsp[-1].sval), "%d%n", &duration, &chars_parsed) == 1 && (yyvsp[-1].sval)[chars_parsed] == 0) {
     free((yyvsp[-1].sval));
-    yyerror(&yyloc, result, scanner, "Found incorrect interval format. Expected format: INTEGER");
-    YYERROR;
+    (yyval.expr) = Expr::makeIntervalLiteral(duration, (yyvsp[0].datetime_field));
+  } else {
+    (yyval.expr) = Expr::makeIntervalRangeLiteral((yyvsp[-1].sval), (yyvsp[0].datetime_field));
   }
-  free((yyvsp[-1].sval));
-  (yyval.expr) = Expr::makeIntervalLiteral(duration, (yyvsp[0].datetime_field));
 }
 #line 6710 "bison_parser.cpp"
     break;

@@ -828,12 +828,13 @@ TEST(IntervalColumnTypeTest) {
 }
 
 TEST(IntervalInsertTest) {
-  TEST_PARSE_SINGLE_SQL("INSERT INTO interval_table VALUES (INTERVAL '1' YEAR, INTERVAL '1-2' YEAR TO MONTH)",
-                        kStmtInsert, InsertStatement, result, stmt);
+  TEST_PARSE_SINGLE_SQL(
+      "INSERT INTO interval_table VALUES (INTERVAL '1' YEAR, INTERVAL '1-2' YEAR TO MONTH, INTERVAL '0.001' SECOND)",
+      kStmtInsert, InsertStatement, result, stmt);
 
-  ASSERT_EQ(stmt->values->size(), 2);
+  ASSERT_EQ(stmt->values->size(), 3);
 
-  // INTERVAL '1' YEAR: a single field takes an integer.
+  // INTERVAL '1' YEAR: a whole integer is stored in ival.
   ASSERT_EQ(stmt->values->at(0)->type, kExprLiteralInterval);
   ASSERT_EQ(stmt->values->at(0)->ival, 1);
   ASSERT_NULL(stmt->values->at(0)->name);
@@ -844,6 +845,13 @@ TEST(IntervalInsertTest) {
   ASSERT_STREQ(stmt->values->at(1)->name, "1-2");
   ASSERT_EQ(stmt->values->at(1)->ival, 0);
   ASSERT_EQ(stmt->values->at(1)->datetimeField, kIntervalYearToMonth);
+
+  const Expr* fractional = stmt->values->at(2);
+  ASSERT_EQ(fractional->type, kExprLiteralInterval);
+  ASSERT_NOTNULL(fractional->name);
+  ASSERT_STREQ(fractional->name, "0.001");
+  ASSERT_EQ(fractional->ival, 0);
+  ASSERT_EQ(fractional->datetimeField, kDatetimeSecond);
 }
 
 TEST(CurrentDateTest) {

@@ -1167,13 +1167,13 @@ TEST(IntervalToIntervalTypes) {
 
 TEST(IntervalRangeLiteral) {
   TEST_PARSE_SQL_QUERY(
-      "SELECT INTERVAL '1-2' YEAR TO MONTH, INTERVAL '2 04:30' DAY TO MINUTE FROM t;"
+      "SELECT INTERVAL '1-2' YEAR TO MONTH, INTERVAL '2 04:30' DAY TO MINUTE, INTERVAL '1-2' YEAR FROM t;"
       "SELECT * FROM t WHERE a = DATE '2000-01-01' - INTERVAL '10:30' HOUR TO MINUTE;",
       result, 2);
 
   // A field range keeps the formatted value as the string it is; ival stays 0.
   auto stmt = (SelectStatement*)result.getStatement(0);
-  ASSERT_EQ(stmt->selectList->size(), 2);
+  ASSERT_EQ(stmt->selectList->size(), 3);
   ASSERT_EQ(stmt->selectList->at(0)->type, kExprLiteralInterval);
   ASSERT_STREQ(stmt->selectList->at(0)->name, "1-2");
   ASSERT_EQ(stmt->selectList->at(0)->ival, 0);
@@ -1182,17 +1182,19 @@ TEST(IntervalRangeLiteral) {
   ASSERT_STREQ(stmt->selectList->at(1)->name, "2 04:30");
   ASSERT_EQ(stmt->selectList->at(1)->datetimeField, kIntervalDayToMinute);
 
+  const Expr* singleField = stmt->selectList->at(2);
+  ASSERT_EQ(singleField->type, kExprLiteralInterval);
+  ASSERT_NOTNULL(singleField->name);
+  ASSERT_STREQ(singleField->name, "1-2");
+  ASSERT_EQ(singleField->ival, 0);
+  ASSERT_EQ(singleField->datetimeField, kDatetimeYear);
+
   stmt = (SelectStatement*)result.getStatement(1);
   Expr* interval_literal = stmt->whereClause->expr2->expr2;
   ASSERT_EQ(interval_literal->type, kExprLiteralInterval);
   ASSERT_STREQ(interval_literal->name, "10:30");
   ASSERT_EQ(interval_literal->datetimeField, kIntervalHourToMinute);
   ASSERT_TRUE(interval_literal->isLiteral());
-
-  // A single field still takes an integer and nothing else.
-  SQLParserResult rejectedResult;
-  SQLParser::parse("SELECT INTERVAL '1-2' YEAR;", &rejectedResult);
-  ASSERT_FALSE(rejectedResult.isValid());
 }
 
 TEST(LockingClauseWithoutWaitPolicy) {

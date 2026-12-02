@@ -1700,14 +1700,14 @@ timestamp_literal : TIMESTAMP STRING { $$ = Expr::makeTimestampLiteral($2); }
 interval_literal : INTVAL duration_field { $$ = Expr::makeIntervalLiteral($1, $2); }
 | INTERVAL STRING datetime_field {
   int duration{0}, chars_parsed{0};
-  // If the whole string is parsed, chars_parsed points to the terminating null byte after the last character
-  if (sscanf($2, "%d%n", &duration, &chars_parsed) != 1 || $2[chars_parsed] != 0) {
+  // Keep a whole integer in ival. With an explicit field, other values
+  // retain their original text in name, including fractional seconds.
+  if (sscanf($2, "%d%n", &duration, &chars_parsed) == 1 && $2[chars_parsed] == 0) {
     free($2);
-    yyerror(&yyloc, result, scanner, "Found incorrect interval format. Expected format: INTEGER");
-    YYERROR;
+    $$ = Expr::makeIntervalLiteral(duration, $3);
+  } else {
+    $$ = Expr::makeIntervalRangeLiteral($2, $3);
   }
-  free($2);
-  $$ = Expr::makeIntervalLiteral(duration, $3);
 }
 // A field range such as YEAR TO MONTH takes a formatted value, e.g. '1-2',
 // which is kept as the string it is.
