@@ -38,3 +38,19 @@ target_include_directories(Benchmark
 		# ChecksumBench measures each CRC and Adler-32 implementation through the private headers CRC.h and Adler32.h
 		${PROJECT_SOURCE_DIR}/Foundation/src
 )
+
+if(TARGET Poco::MongoDB)
+	target_sources(Benchmark
+		PRIVATE
+			src/BSONBench.cpp
+			src/BSONBenchData.cpp
+			src/BSONBenchData.h
+	)
+	target_link_libraries(Benchmark PRIVATE Poco::MongoDB)
+endif()
+
+# BSONCoreBench encodes, parses and reads the documents of BSONBenchData, so that its results compare with BSONBench
+if(TARGET Poco::BSON AND TARGET Poco::MongoDB)
+	target_sources(Benchmark PRIVATE src/BSONCoreBench.cpp)
+	target_link_libraries(Benchmark PRIVATE Poco::BSON)
+endif()
