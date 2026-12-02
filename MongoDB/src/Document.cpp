@@ -21,6 +21,7 @@
 #include "Poco/MongoDB/MinKey.h"
 #include "Poco/MongoDB/ObjectId.h"
 #include "Poco/MongoDB/RegularExpression.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/Exception.h"
 #include "Poco/Timestamp.h"
 #include <sstream>
@@ -38,7 +39,7 @@ namespace {
 // recurse once per level. 512 levels fit the smallest default thread stack (512 KiB,
 // macOS) in a debug build as long as the recursive frames stay small: see readValue
 // and beginDocument/endDocument.
-constexpr int BSON_MAX_DEPTH = 512;
+constexpr int BSON_MAX_DEPTH = Poco::BSON::MAX_DEPTH;
 
 
 // Below this size a linear scan for a duplicate name is faster than the index;
