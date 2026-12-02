@@ -174,6 +174,13 @@ public:
 
 	virtual void close();
 		/// Close the socket.
+		///
+		/// Another thread may call shutdown(), shutdownReceive() or
+		/// shutdownSend() on this object at the same time, to end
+		/// a call that waits for the peer. Such a call either shuts
+		/// the connection down before it is closed, or throws an
+		/// InvalidSocketException. It never reaches a native socket
+		/// that was opened after the close.
 
 	[[nodiscard]] virtual poco_socket_t releaseSocket();
 		/// Returns the native socket and detaches it from this
@@ -191,6 +198,9 @@ public:
 
 	virtual void shutdownReceive();
 		/// Shuts down the receiving part of the socket connection.
+		///
+		/// May be called while another thread uses or closes the
+		/// socket; see close().
 
 	virtual int shutdownSend();
 		/// Shuts down the sending part of the socket connection.
@@ -199,6 +209,9 @@ public:
 		/// a negative value for a non-blocking socket in case
 		/// of a TLS connection. In that case, the operation should
 		/// be retried once the underlying socket becomes writable.
+		///
+		/// May be called while another thread uses or closes the
+		/// socket; see close().
 
 	virtual int shutdown();
 		/// Shuts down both the receiving and the sending part
@@ -208,6 +221,9 @@ public:
 		/// a negative value for a non-blocking socket in case
 		/// of a TLS connection. In that case, the operation should
 		/// be retried once the underlying socket becomes writable.
+		///
+		/// May be called while another thread uses or closes the
+		/// socket; see close().
 
 	virtual int sendBytes(const void* buffer, int length, int flags = 0);
 		/// Sends the contents of the given buffer through
@@ -639,11 +655,23 @@ private:
 		/// Sets SO_RCVTIMEO (SELECT_READ) or SO_SNDTIMEO (SELECT_WRITE) on
 		/// the socket; does not change the stored timeouts.
 
+	[[nodiscard]] poco_socket_t takeSocket();
+		/// Leaves this object without a native socket, and returns
+		/// the one it had once no shutdown of another thread uses it.
+
+	void shutdownNative(int how);
+		/// Shuts the native socket down, unless close() or
+		/// releaseSocket() has taken it from this object.
+		///
+		/// Throws an InvalidSocketException if no native socket is set.
+
 	std::atomic<poco_socket_t>  _sockfd;
 	Poco::Timespan _recvTimeout;
 	Poco::Timespan _sndTimeout;
 	bool           _blocking;
 	bool           _isBrokenTimeout;
+	std::atomic<int> _shutdowns{0};
+		/// The number of shutdowns that use the native socket now.
 
 	friend class Socket;
 	friend class SecureSocketImpl;

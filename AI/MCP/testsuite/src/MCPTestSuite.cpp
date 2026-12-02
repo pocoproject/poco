@@ -13,7 +13,9 @@
 #include "DiscoverTest.h"
 #include "ToolsTest.h"
 #include "FeaturesTest.h"
+#include "InputRequiredTest.h"
 #include "StreamIngressTest.h"
+#include "SubscriptionTest.h"
 #include "StreamClientTest.h"
 #include "ProcessClientTest.h"
 
@@ -26,7 +28,9 @@ CppUnit::Test* MCPTestSuite::suite()
 	pSuite->addTest(DiscoverTest::suite());
 	pSuite->addTest(ToolsTest::suite());
 	pSuite->addTest(FeaturesTest::suite());
+	pSuite->addTest(InputRequiredTest::suite());
 	pSuite->addTest(StreamIngressTest::suite());
+	pSuite->addTest(SubscriptionTest::suite());
 	pSuite->addTest(StreamClientTest::suite());
 	pSuite->addTest(ProcessClientTest::suite());
 

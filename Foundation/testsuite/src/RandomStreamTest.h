@@ -25,6 +25,7 @@ public:
 	~RandomStreamTest();
 
 	void testStream();
+	void testSystemSource();
 
 	void setUp();
 	void tearDown();

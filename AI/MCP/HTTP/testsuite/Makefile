@@ -6,7 +6,7 @@
 
 include $(POCO_BASE)/build/rules/global
 
-objects = Driver HTTPTestSuite HTTPTest ServerTransportTest
+objects = Driver HTTPTestSuite HTTPTest OAuthTest ServerTransportTest
 
 target         = testrunner
 target_version = 1

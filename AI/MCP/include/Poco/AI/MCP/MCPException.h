@@ -20,6 +20,7 @@
 
 #include "Poco/AI/MCP/MCP.h"
 #include "Poco/Exception.h"
+#include <string>
 
 
 namespace Poco::AI::MCP {
@@ -34,6 +35,57 @@ POCO_DECLARE_EXCEPTION(AIMCP_API, MCPException, Poco::RuntimeException)
 POCO_DECLARE_EXCEPTION(AIMCP_API, MessageTooLargeException, MCPException)
 	/// A message longer than the size limit of the reader. code() is
 	/// INVALID_REQUEST, what a server replies to it.
+
+
+POCO_DECLARE_EXCEPTION(AIMCP_API, RequestRefusedException, MCPException)
+	/// Thrown by a tool handler that refuses the call itself, e.g. with the
+	/// code INVALID_PARAMS for a request state that was changed: the server
+	/// replies with an error with its code and message. Any other exception
+	/// of a tool handler, an MCPException of another kind included, is a
+	/// failure of the tool, which the client gets as the result of the tool.
+
+
+class AIMCP_API MissingCapabilityException: public MCPException
+	/// A request that needs a capability its client did not declare. A
+	/// server whose handler throws it replies with the error
+	/// MISSING_REQUIRED_CLIENT_CAPABILITY, which names the capability in its
+	/// data; RequestContext::requireCapability() throws it. code() is the
+	/// code of that error.
+{
+public:
+	explicit MissingCapabilityException(const std::string& capability);
+		/// Creates the exception for the capability the client did not
+		/// declare, e.g. "sampling".
+
+	MissingCapabilityException(const MissingCapabilityException& exc);
+		/// Creates a copy of the exception.
+
+	~MissingCapabilityException() noexcept override;
+		/// Destroys the exception.
+
+	MissingCapabilityException& operator = (const MissingCapabilityException& exc);
+		/// Assigns another exception.
+
+	[[nodiscard]] const std::string& capability() const;
+		/// Returns the name of the capability.
+
+	[[nodiscard]] const char* name() const noexcept override;
+	[[nodiscard]] const char* className() const noexcept override;
+	[[nodiscard]] Poco::Exception* clone() const override;
+	[[noreturn]] void rethrow() const override;
+
+private:
+	std::string _capability;
+};
+
+
+//
+// inlines
+//
+inline const std::string& MissingCapabilityException::capability() const
+{
+	return _capability;
+}
 
 
 } // namespace Poco::AI::MCP

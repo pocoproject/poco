@@ -1482,6 +1482,88 @@ void SocketTest::testSelectTimeoutBeyondIntMilliseconds()
 }
 
 
+void SocketTest::testShutdownDuringClose()
+{
+	// A thread that watches a connection shuts it down while the thread
+	// that uses the connection closes it. The shutdown must not reach a
+	// socket that was opened after the close began, which the operating
+	// system can give the same descriptor.
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+	StreamSocket watcher(ss);
+
+	// The peer does not read: with data that cannot be sent, a close that
+	// lingers stays in the system call.
+	const std::vector<char> block(65536, 'x');
+	ss.setBlocking(false);
+	try
+	{
+		for (int i = 0; i < 4096; ++i)
+		{
+			if (ss.sendBytes(block.data(), static_cast<int>(block.size())) <= 0) break;
+		}
+	}
+	catch (Poco::Exception&)
+	{
+	}
+	ss.setBlocking(true);
+	ss.setLinger(true, 5);
+
+	Poco::Event closing;
+	Poco::Thread closer;
+	closer.startFunc([&ss, &closing]()
+	{
+		closing.set();
+		try
+		{
+			ss.close();
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	// The close is under way once the socket object has no native socket
+	// any more; the wait is shorter than the time the close lingers.
+	closing.wait();
+	const Poco::Clock start;
+	while (watcher.impl()->initialized() && !start.isElapsed(2000000)) Poco::Thread::sleep(1);
+
+	bool refused = false;
+	bool alive = false;
+	std::string error;
+	try
+	{
+		StreamSocket other(server.address());
+		StreamSocket otherPeer = server.acceptConnection();
+		otherPeer.setReceiveTimeout(Timespan(5, 0));
+		try
+		{
+			watcher.shutdown();
+		}
+		catch (Poco::Net::InvalidSocketException&)
+		{
+			refused = true;
+		}
+		char c = 0;
+		alive = other.sendBytes("a", 1) == 1 && otherPeer.receiveBytes(&c, 1) == 1 && c == 'a';
+	}
+	catch (Poco::Exception& exc)
+	{
+		error = exc.displayText();
+	}
+
+	// Ends the wait of the close.
+	peer.close();
+	closer.join();
+
+	assertEqual (std::string(), error);
+	assertTrue (refused);
+	assertTrue (alive);
+}
+
+
 #if defined(POCO_OS_FAMILY_UNIX)
 void SocketTest::testReceiveInterruptedWithTimeout()
 {
@@ -2014,6 +2096,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testPollNegativeTimeoutBelowOneMillisecond);
 	CppUnit_addTest(pSuite, SocketTest, testSelectNegativeTimeoutBelowOneMillisecond);
 	CppUnit_addTest(pSuite, SocketTest, testSelectTimeoutBeyondIntMilliseconds);
+	CppUnit_addTest(pSuite, SocketTest, testShutdownDuringClose);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveWaitAllInterruptedKeepsTimeout);
