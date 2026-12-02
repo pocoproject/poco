@@ -7,6 +7,7 @@
             "${POCO_BASE}/Encodings/include",
             "${POCO_BASE}/XML/include",
             "${POCO_BASE}/JSON/include",
+            "${POCO_BASE}/BSON/include",
             "${POCO_BASE}/Util/include",
             "${POCO_BASE}/Net/include",
             "${POCO_BASE}/Crypto/include",

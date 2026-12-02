@@ -19,6 +19,7 @@
 
 
 #include "Poco/MongoDB/MongoDB.h"
+#include "Poco/BSON/Binary.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/Exception.h"
 #include "Poco/SharedPtr.h"
@@ -27,9 +28,6 @@
 
 
 namespace Poco::MongoDB {
-
-
-class Binary;
 
 
 class MongoDB_API BSONReader
@@ -85,7 +83,7 @@ public:
 		/// Reads a BSON string (length, bytes, null character) that fits in the
 		/// available bytes and subtracts its size from available.
 
-	[[nodiscard]] Poco::SharedPtr<Binary> readBinary(Int32& available);
+	[[nodiscard]] Poco::SharedPtr<Poco::BSON::Binary> readBinary(Int32& available);
 		/// Reads a BSON binary (length, subtype, bytes) that fits in the
 		/// available bytes and subtracts its size from available. Defined in Binary.h.
 

@@ -10,6 +10,6 @@ objects = Driver BSONTest MongoDBTest MongoDBTestOpMsg MongoDBTestServer MongoDB
 
 target         = testrunner
 target_version = 1
-target_libs    = PocoMongoDB PocoFoundation PocoNet CppUnit
+target_libs    = PocoMongoDB PocoBSON PocoFoundation PocoNet CppUnit
 
 include $(POCO_BASE)/build/rules/exec

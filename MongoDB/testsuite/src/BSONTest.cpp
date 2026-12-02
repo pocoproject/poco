@@ -674,12 +674,12 @@ void BSONTest::testBSONTimestampSerializeDocument()
 	const struct
 	{
 		Poco::UInt32 seconds;
-		Poco::Int32 increment;
+		Poco::UInt32 increment;
 	} values[] = {
 		{0, 0},
 		{1700000000, 42},
 		// Above INT32_MAX seconds; the increment must not change the seconds.
-		{4000000000u, -1},
+		{4000000000u, 0xFFFFFFFFu},
 	};
 	for (const auto& value: values)
 	{

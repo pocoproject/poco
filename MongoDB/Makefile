@@ -8,17 +8,17 @@ include $(POCO_BASE)/build/rules/global
 
 INCLUDE += -I $(POCO_BASE)/MongoDB/include/Poco/MongoDB
 
-objects = Array Binary Connection Database \
-	Decimal128 Document Element JavaScriptCode \
-	Message MessageHeader ObjectId \
+objects = Array Connection Database \
+	Document Element \
+	Message MessageHeader \
 	OpMsgCursor OpMsgMessage \
 	PooledConnection PooledReplicaSetConnection \
-	ReadPreference RegularExpression \
+	ReadPreference \
 	ReplicaSet ReplicaSetConnection ReplicaSetURI \
 	ServerDescription TopologyDescription
 
 target         = PocoMongoDB
 target_version = $(LIBVERSION)
-target_libs    = PocoFoundation PocoNet
+target_libs    = PocoFoundation PocoBSON PocoNet
 
 include $(POCO_BASE)/build/rules/lib

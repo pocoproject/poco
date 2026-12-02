@@ -3,6 +3,7 @@ CppUnit
 Encodings
 XML
 JSON
+BSON
 Util
 Net
 Crypto
