@@ -314,6 +314,8 @@ Breaking Changes:
   Transport User Guide.
 - GH #4558 Poco::icompare(str, pos, ptr) and Poco::UTF8::icompare(str, pos, ptr) are deleted; use
   icompare(str, pos, n, ptr). See the release notes.
+- GH #5751 The BSON value classes of Poco::MongoDB (Binary, ObjectId, BSONTimestamp and others) are
+  aliases of classes of the new BSON component, and PocoMongoDB links PocoBSON. See the release notes.
 
 Security Fixes:
 
@@ -508,6 +510,8 @@ New Components:
 - GH #5803 AI, AI/MCP/HTTP: a deadline or a cancellation ends the connection of a request
   through its socket, below TLS, instead of through a duplicated descriptor. The header
   Poco/AI/MCP/HTTP/Connection.h is removed.
+- GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
+  Foundation only (CMake option ENABLE_BSON). See the release notes.
 
 Bug Fixes and Improvements:
 
@@ -551,6 +555,11 @@ Bug Fixes and Improvements:
   assigned in place, with the basic guarantee), values are stored aligned, swap() is fixed, moves
   and emplace<T>() are added (a moved-from value is empty); Struct and Pair are moved instead of
   copied. Details for holders written outside POCO are in the release notes.
+- GH #5751 Poco::BSON::ObjectId::timestamp() returns the right date for ids from 2038-01-19 on.
+- GH #5751 Poco::DateTime computes the time of day of dates long before 1582, where it threw
+  InvalidArgumentException.
+- GH #5751 Poco::MongoDB::Document::getInteger() throws RangeException for a double that is NaN or
+  outside the range of Int64.
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.

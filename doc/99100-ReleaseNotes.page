@@ -23,6 +23,8 @@ Geo (geographic coordinates and angles, great-circle and rhumb-line calculations
 conversions to and from local cartesian coordinates, and geofences), previously part of
 macchina.io, is a POCO component.
 Serial (serial port I/O), previously part of macchina.io, is a POCO component.
+BSON (writing, reading and validating BSON documents, and the BSON value types) is a
+POCO component that MongoDB builds on.
 AI/MCP and AI/MCP/HTTP implement the Model Context Protocol, revision 2026-07-28: a server
 any POCO application can expose tools, resources and prompts with, over a stream or at an
 endpoint of its HTTP server, and clients over a stream, a server process and Streamable HTTP.
@@ -91,6 +93,9 @@ runtime, and a chat service an application serves its users with.
     CRC-32 unchanged (32), Adler-32 4.3 -> 46, CRC-64/XZ 79. Where the system zlib of an
     unbundled build is zlib-ng, CRC-32 and Adler-32 were already at this speed on x86-64, and
     CRC-32 goes from 11 to 29 on AArch64. An unbundled build needs zlib 1.2.9 or later.
+  - GH #5751 <*BSON*>: <*Poco::BSON::Writer*>, zero-copy <*DocumentView*> and <*ArrayView*>, and
+    <*validate()*>; depends on Foundation only, CMake option <*ENABLE_BSON*> (turned on by
+    <*ENABLE_MONGODB*>). See the BSON Overview.
 
 !!Breaking Changes
 
@@ -233,12 +238,22 @@ runtime, and a chat service an application serves its users with.
   - PR #5890 All socket classes have noexcept move operations in every build; the build option
     <*POCO_NEW_STATE_ON_MOVE*> is removed. A moved-from socket throws <*InvalidSocketException*>
     on use: copy a socket that is used after <*std::move()*>. See <*Poco::Net::Socket::isNull()*>.
+  - GH #5751 The BSON value classes of <*Poco::MongoDB*> (<*Binary*>, <*ObjectId*>, <*BSONTimestamp*>
+    and others) are aliases of <*Poco::BSON*> classes: code that forward-declares them includes the
+    header, and link lines that name POCO libraries add <*PocoBSON*>.
+  - GH #5751 <*Poco::BSON::ObjectId*> has no default constructor; <*BSONTimestamp::inc*> is
+    <*Poco::UInt32*>.
 
 !!Bug Fixes and Improvements
 
   - PR #5900 <*Poco::icompare()*> and <*Poco::UTF8::icompare()*> limit a length to the end of the
     string also when the position is above 0, so that <*std::string::npos*> compares up to the
     end, as in <*std::string::compare()*>.
+  - GH #5751 <*Poco::BSON::ObjectId::timestamp()*> returns the right date for ids from 2038-01-19 on.
+  - GH #5751 <*Poco::DateTime*> computes the time of day of dates long before 1582, where it threw
+    <*InvalidArgumentException*>.
+  - GH #5751 <*Poco::MongoDB::Document::getInteger()*> throws <*RangeException*> for a double that
+    is NaN or outside the range of <*Int64*>.
   - GH #5450 <*Poco::XML::SAXParser*>, <*DOMParser*>: when a content handler throws, the events
     Expat still delivers for the current token (the end tag of an empty element and its namespace
     undeclarations) are no longer forwarded to the handlers. Since 1.15.4 the exception is stored
