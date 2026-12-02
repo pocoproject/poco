@@ -449,6 +449,28 @@ void RegularExpressionTest::testSubstManyMatches()
 }
 
 
+void RegularExpressionTest::testSubstSplitCharacter()
+{
+	// \C matches one byte of a UTF-8 character. The search for the
+	// next match cannot start inside the character, and the subject
+	// stays as it was.
+	RegularExpression re("\\C", RegularExpression::RE_UTF8);
+	std::string s = "a\xC3\xA4";
+	try
+	{
+		re.subst(s, "x", RegularExpression::RE_GLOBAL);
+		failmsg("match ends inside a character - must throw");
+	}
+	catch (RegularExpressionException&)
+	{
+	}
+	assertTrue (s == "a\xC3\xA4");
+
+	assertEqual (1, re.subst(s, "x"));
+	assertTrue (s == "x\xC3\xA4");
+}
+
+
 void RegularExpressionTest::testSubstOne()
 {
 	class Substitution: public RegularExpression
@@ -568,6 +590,7 @@ CppUnit::Test* RegularExpressionTest::suite()
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstUnsetGroup);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstOffset);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstManyMatches);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstSplitCharacter);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstOne);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testError);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testGroup);

@@ -45,6 +45,7 @@ public:
 	void testSubstUnsetGroup();
 	void testSubstOffset();
 	void testSubstManyMatches();
+	void testSubstSplitCharacter();
 	void testSubstOne();
 	void testError();
 	void testGroup();
