@@ -36,3 +36,7 @@ POCO_GENERATE_PACKAGE(BSON)
 if(ENABLE_TESTS)
 	add_subdirectory(testsuite)
 endif()
+
+if(ENABLE_FUZZING)
+	add_subdirectory(fuzzing)
+endif()

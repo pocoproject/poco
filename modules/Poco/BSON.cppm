@@ -24,6 +24,7 @@ module;
 #include "Poco/BSON/MinKey.h"
 #include "Poco/BSON/ObjectId.h"
 #include "Poco/BSON/RegularExpression.h"
+#include "Poco/BSON/Validator.h"
 #include "Poco/BSON/Writer.h"
 #endif
 
@@ -50,10 +51,12 @@ export namespace Poco::BSON {
 	using Poco::BSON::MinKey;
 	using Poco::BSON::ObjectId;
 	using Poco::BSON::RegularExpression;
+	using Poco::BSON::ValidateOptions;
 	using Poco::BSON::Writer;
 	using Poco::BSON::decodeTimestamp;
 	using Poco::BSON::encodeTimestamp;
 	using Poco::BSON::millisecondsFromTimestamp;
 	using Poco::BSON::timestampFromMilliseconds;
+	using Poco::BSON::validate;
 	#endif
 }
