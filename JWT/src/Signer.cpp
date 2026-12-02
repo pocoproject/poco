@@ -25,6 +25,8 @@
 #include "Poco/Crypto/DigestEngine.h"
 #include "Poco/Crypto/RSADigestEngine.h"
 #include "Poco/Crypto/ECDSADigestEngine.h"
+#include "Poco/Crypto/CryptoException.h"
+#include <algorithm>
 #include <sstream>
 
 
@@ -221,11 +223,6 @@ public:
 class ECDSAAlgorithm: public Algorithm
 {
 public:
-	enum
-	{
-		RS_PADDING = 32
-	};
-
 	ECDSAAlgorithm(const std::string& digestType):
 		_digestType(digestType)
 	{
@@ -240,16 +237,14 @@ public:
 		ecdsa.update('.');
 		ecdsa.update(payload);
 
+		// RFC 7518, section 3.4: r and s, each zero-padded to the byte size of the curve order.
+		const std::size_t n = coordinateSize(*signer.getECKey());
 		Poco::Crypto::ECDSASignature ecdsaSig(ecdsa.signature());
 		Poco::DigestEngine::Digest rawR(ecdsaSig.rawR());
 		Poco::DigestEngine::Digest rawS(ecdsaSig.rawS());
-		Poco::DigestEngine::Digest jwtSig;
-		jwtSig.reserve(RS_PADDING*2);
-		for (std::size_t i = rawR.size(); i < RS_PADDING; i++) jwtSig.push_back(0);
-		jwtSig.insert(jwtSig.end(), rawR.begin(), rawR.end());
-		for (std::size_t i = rawS.size(); i < RS_PADDING; i++) jwtSig.push_back(0);
-		jwtSig.insert(jwtSig.end(), rawS.begin(), rawS.end());
-
+		Poco::DigestEngine::Digest jwtSig(2*n, 0);
+		std::copy(rawR.begin(), rawR.end(), jwtSig.begin() + static_cast<std::ptrdiff_t>(n - rawR.size()));
+		std::copy(rawS.begin(), rawS.end(), jwtSig.end() - static_cast<std::ptrdiff_t>(rawS.size()));
 		return jwtSig;
 	}
 
@@ -257,8 +252,12 @@ public:
 	{
 		if (!signer.getECKey()) throw SignatureVerificationException("No EC key available");
 
-		Poco::DigestEngine::Digest rawR(signature.begin(), signature.begin() + signature.size() / 2);
-		Poco::DigestEngine::Digest rawS(signature.begin() + signature.size() / 2, signature.end());
+		// RFC 7518, section 3.4: r and s, each in the byte size of the curve order.
+		const std::size_t n = coordinateSize(*signer.getECKey());
+		if (signature.size() != 2*n) return false;
+
+		Poco::DigestEngine::Digest rawR(signature.begin(), signature.begin() + static_cast<std::ptrdiff_t>(n));
+		Poco::DigestEngine::Digest rawS(signature.begin() + static_cast<std::ptrdiff_t>(n), signature.end());
 
 		Poco::Crypto::ECDSASignature ecdsaSig(rawR, rawS);
 		Poco::DigestEngine::Digest derSig = ecdsaSig.toDER();
@@ -271,6 +270,13 @@ public:
 	}
 
 private:
+	static std::size_t coordinateSize(const Poco::Crypto::ECKey& key)
+	{
+		const int bits = key.size();
+		if (bits <= 0) throw Poco::Crypto::CryptoException("cannot determine EC key size");
+		return (static_cast<std::size_t>(bits) + 7)/8;
+	}
+
 	std::string _digestType;
 };
 
