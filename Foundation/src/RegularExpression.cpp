@@ -296,12 +296,13 @@ int RegularExpression::substitute(std::string& subject, std::string::size_type o
 	std::string result;
 	std::string::size_type copied = 0; // the subject before this position is in result
 	std::string::size_type start = offset;
-	std::uint32_t pcreOptions = matchOptions(options);
+	const std::uint32_t pcreOptions = matchOptions(options);
 	std::uint32_t emptyMatchOptions = 0; // set for the attempt that follows a match of the empty string
+	std::uint32_t checkedOptions = 0; // set when the subject is checked and the search starts at a character
 	int count = 0;
 	for (;;)
 	{
-		int rc = pcre2_match(code, reinterpret_cast<PCRE2_SPTR>(subject.c_str()), length, start, pcreOptions | emptyMatchOptions, matchData, nullptr);
+		int rc = pcre2_match(code, reinterpret_cast<PCRE2_SPTR>(subject.c_str()), length, start, pcreOptions | emptyMatchOptions | checkedOptions, matchData, nullptr);
 		if (rc == PCRE2_ERROR_NOMATCH)
 		{
 			if (emptyMatchOptions == 0 || start >= length) break;
@@ -341,8 +342,10 @@ int RegularExpression::substitute(std::string& subject, std::string::size_type o
 		start = ovec[1];
 		// After a match of the empty string, a match at the same position must not be empty.
 		emptyMatchOptions = (ovec[0] == ovec[1]) ? (PCRE2_NOTEMPTY_ATSTART | PCRE2_ANCHORED) : 0;
-		// The first match has checked the subject from offset to its end.
-		pcreOptions |= PCRE2_NO_UTF_CHECK;
+		// The first match has checked the subject from offset to its end. A match that
+		// ends inside a UTF-8 character (\C) keeps the check, which refuses such an offset.
+		const bool insideCharacter = utf8 && start < length && (static_cast<unsigned char>(subject[start]) & 0xC0) == 0x80;
+		checkedOptions = insideCharacter ? 0 : PCRE2_NO_UTF_CHECK;
 	}
 	if (count > 0)
 	{
