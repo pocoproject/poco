@@ -61,8 +61,8 @@ enum class ElementType: unsigned char
 
 
 inline constexpr int MAX_DEPTH = 512;
-	/// The deepest nesting level that DocumentView::parse() accepts; the outermost document
-	/// is level 0. The other functions of this library do not limit the nesting.
+	/// The deepest nesting level that DocumentView::parse() and validate() accept; the
+	/// outermost document is level 0. The other functions of this library do not recurse.
 
 inline constexpr std::size_t MAX_SIZE = 0x7FFFFFFF;
 	/// The largest size that a BSON length field states.

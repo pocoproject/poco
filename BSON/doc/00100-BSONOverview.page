@@ -41,13 +41,8 @@ equivalent:
   - <[Poco::BSON::MinKey]> and <[Poco::BSON::MaxKey]>: the values that compare lower and higher
     than any other value.
 
-The <*MongoDB*> library uses these types under the same names in namespace <[Poco::MongoDB]>.
-
-The library also writes and reads BSON documents in contiguous byte buffers:
-
-  - <[Poco::BSON::Writer]>: appends documents, arrays and elements to a buffer it owns,
-  - <[Poco::BSON::DocumentView]> and <[Poco::BSON::ElementView]>: read a document in place,
-    without copying; <[DocumentView::parse()]> calls a handler for every element.
+The <*MongoDB*> library builds on this library and uses these types under the same names in
+namespace <[Poco::MongoDB]>.
 
 Dependencies: Foundation.
 
