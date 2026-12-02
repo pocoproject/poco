@@ -1637,7 +1637,7 @@ void SQLExecutor::internalExtraction()
 		int curVal = 3;
 		do
 		{
-			assertTrue (rset["str0"] == curVal);
+			assertTrue (rset["str0"] == std::to_string(curVal));
 			++curVal;
 		} while (rset.moveNext());
 

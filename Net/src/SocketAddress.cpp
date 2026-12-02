@@ -17,16 +17,16 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/DNS.h"
 #include "Poco/RefCountedObject.h"
-#include "Poco/NumberParser.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/RegularExpression.h"
 #include <algorithm>
+#include <charconv>
 #include <cstring>
+#include <system_error>
 
 
 using Poco::RefCountedObject;
-using Poco::NumberParser;
 using Poco::RegularExpression;
 using Poco::UInt16;
 using Poco::InvalidArgumentException;
@@ -401,8 +401,11 @@ void SocketAddress::init(const std::string& hostAndPort)
 
 Poco::UInt16 SocketAddress::resolveService(const std::string& service)
 {
-	unsigned port;
-	if (NumberParser::tryParseUnsigned(service, port) && port <= 0xFFFF)
+	// A port number is decimal digits only: no sign, white space or thousands separator.
+	unsigned port = 0;
+	const char* const serviceEnd = service.data() + service.size();
+	const auto [pEnd, error] = std::from_chars(service.data(), serviceEnd, port);
+	if (error == std::errc() && pEnd == serviceEnd && port <= 0xFFFF)
 	{
 		return (UInt16) port;
 	}

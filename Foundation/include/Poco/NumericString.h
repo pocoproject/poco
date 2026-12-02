@@ -19,10 +19,12 @@
 
 
 #include "Poco/Foundation.h"
+#include "Poco/Ascii.h"
 #include "Poco/Exception.h"
 #include "Poco/FPEnvironment.h"
 #include <cctype>
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -184,12 +186,39 @@ template <typename To, typename From>
 // String to Number Conversions
 //
 
+[[nodiscard]] inline bool isGroupedByThousands(const char* begin, const char* end, char thSep)
+	/// Returns true if [begin, end) is a non-empty sequence of decimal digits in which
+	/// every thousand separator thSep stands between groups: a first group of one to
+	/// three digits, followed by groups of exactly three digits.
+{
+	constexpr std::ptrdiff_t GROUP_LENGTH = 3;
+	const char* groupBegin = begin;
+	bool isFirstGroup = true;
+	for (const char* it = begin; it < end; ++it)
+	{
+		if (*it == thSep)
+		{
+			const std::ptrdiff_t length = it - groupBegin;
+			if (length == 0 || length > GROUP_LENGTH || (!isFirstGroup && length != GROUP_LENGTH)) return false;
+			isFirstGroup = false;
+			groupBegin = it + 1;
+		}
+		else if (!Ascii::isDigit(static_cast<unsigned char>(*it)))
+		{
+			return false;
+		}
+	}
+	const std::ptrdiff_t length = end - groupBegin;
+	return length > 0 && (isFirstGroup || length == GROUP_LENGTH);
+}
+
+
 template <typename I>
 [[nodiscard]] bool strToInt(const char* begin, const char* end, I& outResult, short base, char thSep = ',')
 	/// Converts character range [begin, end) to integer number;
 	/// begin must point past any leading whitespace.
-	/// Thousand separators are recognized for base10 and current locale;
-	/// they are silently skipped and not verified for correct positioning.
+	/// Thousand separators are recognized for base10 between groups of
+	/// three digits (see isGroupedByThousands()) and skipped.
 	/// It is not allowed to convert a negative number to anything except
 	/// 10-base signed integer.
 	/// For hexadecimal numbers, the case of the digits is not relevant.
@@ -221,6 +250,7 @@ template <typename I>
 
 	// from_chars consumed some digits then stopped at a non-digit character.
 	// The input may contain thousand separators -- strip them and retry.
+	if (!isGroupedByThousands((*start == '-') ? start + 1 : start, end, thSep)) return false;
 	char cleaned[POCO_MAX_INT_STRING_LEN];
 	char* dst = cleaned;
 	for (const char* src = start; src < end; ++src)
@@ -741,10 +771,32 @@ Foundation_API std::string& doubleToFixedStr(std::string& str,
 	/// precision (total number of digits after the decimal point) and width (total length of formatted string).
 
 
+#ifdef POCO_HAVE_LONG_DOUBLE_CHARCONV
+
+Foundation_API void longDoubleToStr(char* buffer,
+	int bufferSize,
+	long double value,
+	int lowDec = -std::numeric_limits<double>::digits10,
+	int highDec = std::numeric_limits<double>::digits10);
+	/// Converts a long double value to string. Converted string must be shorter than bufferSize.
+	/// Conversion is done by computing the shortest string of digits that converts back to the
+	/// same long double. Depending on lowDec and highDec values, the function returns decimal or
+	/// exponential representation; the defaults are those of doubleToStr(), so that a long double
+	/// is written in the notation of a double of the same magnitude.
+	/// Available where std::to_chars supports long double at its own precision
+	/// (POCO_HAVE_LONG_DOUBLE_CHARCONV).
+
+#endif // POCO_HAVE_LONG_DOUBLE_CHARCONV
+
+
 Foundation_API float strToFloat(const char* str,
 	const char* inf = POCO_FLT_INF, const char* nan = POCO_FLT_NAN);
 	/// Converts the string of characters into single-precision floating point number.
-	/// Function uses double_conversion::DoubleToStringConverter to do the conversion.
+	/// Leading and trailing whitespace is skipped; one '+' sign is accepted, as by strToInt();
+	/// the decimal separator is '.', and thousand separators and an 'f' suffix are not
+	/// accepted. The conversion does not depend on the locale. Returns NaN if the string is
+	/// not a number, zero (with the sign) if the number is too small, and infinity (with the
+	/// sign) if it is too large.
 
 
 Foundation_API bool strToFloat(const std::string&, float& result,
@@ -755,12 +807,18 @@ Foundation_API bool strToFloat(const std::string&, float& result,
 	/// If decimal separator and/or thousand separator are different from defaults, they should be
 	/// supplied to ensure proper conversion.
 	///
-	/// Returns true if successful, false otherwise.
+	/// Leading and trailing whitespace is skipped, and one '+' sign is accepted. Thousand
+	/// separators are accepted only in the integer part, between groups of three digits (see
+	/// isGroupedByThousands()). One 'f' suffix after a digit or the decimal point, as in
+	/// the C literal 1.5f, is accepted; an 'f' anywhere else makes the string invalid.
+	///
+	/// Returns true if successful, false otherwise (also for NaN and infinity).
 
 
 Foundation_API double strToDouble(const char* str,
 	const char* inf = POCO_FLT_INF, const char* nan = POCO_FLT_NAN);
-	/// Converts the string of characters into double-precision floating point number.
+	/// Converts the string of characters into double-precision floating point number,
+	/// with the rules of strToFloat(const char*, const char*, const char*).
 
 
 Foundation_API bool strToDouble(const std::string& str, double& result,
@@ -771,7 +829,10 @@ Foundation_API bool strToDouble(const std::string& str, double& result,
 	/// If decimal separator and/or thousand separator are different from defaults, they should be
 	/// supplied to ensure proper conversion.
 	///
-	/// Returns true if successful, false otherwise.
+	/// Whitespace, thousand separators and the 'f' suffix are handled as in
+	/// strToFloat(const std::string&, float&, char, char, const char*, const char*).
+	///
+	/// Returns true if successful, false otherwise (also for NaN and infinity).
 
 
 } // namespace Poco

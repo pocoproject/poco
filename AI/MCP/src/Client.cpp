@@ -38,7 +38,7 @@ namespace
 			throw Poco::ProtocolException(notAnError);
 		}
 		const Poco::Dynamic::Var code = pError->get("code");
-		if (!code.isInteger() || code.isBoolean())
+		if (!code.isInteger())
 		{
 			throw Poco::ProtocolException(notAnError);
 		}

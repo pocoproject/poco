@@ -171,6 +171,26 @@ void SocketAddressTest::testSocketRelationals()
 }
 
 
+void SocketAddressTest::testPortNumberDigitsOnly()
+{
+	assertTrue (SocketAddress("127.0.0.1:80").port() == 80);
+	assertTrue (SocketAddress("127.0.0.1:65535").port() == 65535);
+	assertTrue (SocketAddress("127.0.0.1", "80").port() == 80);
+
+	for (const char* hostAndPort: {"127.0.0.1:80 ", "127.0.0.1: 80", "127.0.0.1:8,0", "127.0.0.1:+80", "127.0.0.1:65536"})
+	{
+		try
+		{
+			SocketAddress sa(hostAndPort);
+			failmsg(std::string("invalid port in ") + hostAndPort + " - must throw");
+		}
+		catch (ServiceNotFoundException&)
+		{
+		}
+	}
+}
+
+
 void SocketAddressTest::testSocketAddress6()
 {
 #ifdef POCO_HAVE_IPv6
@@ -276,6 +296,7 @@ CppUnit::Test* SocketAddressTest::suite()
 
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddress);
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketRelationals);
+	CppUnit_addTest(pSuite, SocketAddressTest, testPortNumberDigitsOnly);
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddress6);
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddressUnixLocal);
 	CppUnit_addTest(pSuite, SocketAddressTest, testMoveNoexcept);

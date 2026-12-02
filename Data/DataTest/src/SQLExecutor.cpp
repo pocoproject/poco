@@ -2850,7 +2850,7 @@ void SQLExecutor::internalExtraction()
 		int curVal = 3;
 		do
 		{
-			assertTrue (rset["str0"] == curVal);
+			assertTrue (rset["str0"] == std::to_string(curVal));
 			++curVal;
 		} while (rset.moveNext());
 
@@ -3046,7 +3046,7 @@ void SQLExecutor::filter(const std::string& query, const std::string& intFldName
 		assertTrue (rset.moveNext());
 		assertTrue (3.5 == rset["flt0"]);
 		assertTrue (!rset.moveNext());
-		pRF->add("str0", RowFilter::VALUE_EQUAL, 6);
+		pRF->add("str0", RowFilter::VALUE_EQUAL, "6");
 		assertTrue (rset.rowCount() == 4);
 		assertTrue (rset.moveLast());
 		assertTrue ("6" == rset["str0"]);
@@ -3396,7 +3396,7 @@ void SQLExecutor::internalStorageType()
 			int curVal = 3;
 			do
 			{
-				assertTrue (rset["str0"] == curVal);
+				assertTrue (rset["str0"] == std::to_string(curVal));
 				++curVal;
 			} while (rset.moveNext());
 

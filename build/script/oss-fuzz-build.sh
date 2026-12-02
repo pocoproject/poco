@@ -28,6 +28,7 @@ cp bin/AIMCP-server-fuzzer $OUT/mcp_server_fuzzer
 cp bin/AIMCP-client-fuzzer $OUT/mcp_client_fuzzer
 cp bin/AIMCPHTTP-eventstream-fuzzer $OUT/mcp_event_stream_fuzzer
 cp bin/CppParser-attributes-fuzzer $OUT/cppparser_attributes_fuzzer
+cp bin/Foundation-var-json-fuzzer $OUT/foundation_var_json_fuzzer
 cp bin/Zip-archive-fuzzer $OUT/zip_archive_fuzzer
 cp bin/Zip-decompress-fuzzer $OUT/zip_decompress_fuzzer
 cp bin/Net-address-fuzzer $OUT/net_address_fuzzer
@@ -47,6 +48,7 @@ zip -q -r -j $OUT/jwt_decode_fuzzer_seed_corpus.zip $SRC/poco/JWT/fuzzing/seed/T
 zip -q -r -j $OUT/json_parser_fuzzer_seed_corpus.zip $SRC/poco/JSON/fuzzing/seed/JSON
 zip -q -r -j $OUT/json_stringify_fuzzer_seed_corpus.zip $SRC/poco/JSON/fuzzing/seed/Var
 zip -q -r -j $OUT/json_var_fuzzer_seed_corpus.zip $SRC/poco/JSON/fuzzing/seed/Var
+zip -q -r -j $OUT/foundation_var_json_fuzzer_seed_corpus.zip $SRC/poco/Foundation/fuzzing/seed/VarJSON $SRC/poco/JSON/fuzzing/seed/JSON
 zip -q -r -j $OUT/zip_archive_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/Archive
 zip -q -r -j $OUT/zip_decompress_fuzzer_seed_corpus.zip $SRC/poco/Zip/fuzzing/seed/Archive
 zip -q -r -j $OUT/net_address_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Address
@@ -65,6 +67,7 @@ cp $SRC/poco/JSON/fuzzing/json.dict $OUT/json_stringify_fuzzer.dict
 cp $SRC/poco/JSON/fuzzing/json.dict $OUT/json_var_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/http.dict $OUT/http_message_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/mail.dict $OUT/mail_message_fuzzer.dict
+cp $SRC/poco/JSON/fuzzing/json.dict $OUT/foundation_var_json_fuzzer.dict
 cp $SRC/poco/Zip/fuzzing/zip.dict $OUT/zip_archive_fuzzer.dict
 cp $SRC/poco/Zip/fuzzing/zip.dict $OUT/zip_decompress_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/address.dict $OUT/net_address_fuzzer.dict

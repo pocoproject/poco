@@ -87,7 +87,7 @@ std::string& SimpleRowFormatter::formatValues(const ValueVec& vals, std::string&
 	for (; it != end; ++it)
 	{
 		if (it != vals.begin()) str << space;
-		if (it->isNumeric())
+		if (it->isNumeric() || it->isBoolean())
 		{
 			str << std::right
 				<< std::fixed

@@ -184,8 +184,9 @@ runtime, and a chat service an application serves its users with.
       <*VarHolderImpl<Int32>*>, is therefore stored on the heap unless it overrides
       <*moveTo()*>; so is a holder that declares <*moveTo()*> private or overloads it.
       <*VarHolder*> has the protected virtual functions <*moveTo()*>, <*assignFrom()*>,
-      <*holdsAddress()*> and <*assignContainerFrom()*>, which a holder may override and only
-      <*Var*> calls. <*VarHolder::clone()*> and <*VarHolder::cloneHolder()*> construct the copy
+      <*holdsAddress()*>, <*assignContainerFrom()*>, <*assignNumber()*>, <*cloneUnderlying()*>,
+      <*at()*>, <*moveCursor()*> and <*element()*>, which a holder may override and only <*Var*>
+      and its iterators call. <*VarHolder::clone()*> and <*VarHolder::cloneHolder()*> construct the copy
       in a <*Placeholder*> that must be empty. The class documentation of <*VarHolder*> lists the
       contract of a holder.
     - <*Var*> and <*Any*> recognize the holders of POCO's own value types by a type id

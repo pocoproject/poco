@@ -8,6 +8,15 @@ include $(POCO_BASE)/build/rules/global
 
 objects = TestPlugin TestLibrary
 
+# Hidden visibility, as many applications build their libraries, so that values created
+# in the library must use the instantiations that Foundation exports. Only for compilers
+# that accept the options, and not for Windows targets, which have no symbol visibility.
+ifeq ($(findstring MinGW, $(POCO_CONFIG))$(findstring Cygwin, $(POCO_CONFIG)),)
+ifneq ($(shell $(CXX) -fvisibility=hidden -fvisibility-inlines-hidden -x c++ -fsyntax-only /dev/null 2>/dev/null && echo yes),)
+EXTRA_CXXFLAGS += -fvisibility=hidden -fvisibility-inlines-hidden
+endif
+endif
+
 target         = TestLibrary
 target_version = 1
 target_libs    = PocoFoundation

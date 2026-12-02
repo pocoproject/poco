@@ -91,7 +91,8 @@ void ArchiveByAgeStrategy::archive()
 	DateTime now;
 	_archiveDateTime = now - _maxAge;
 	getCountStatement().execute();
-	if (_archiveCount > 0)
+	// A connector may return the count as a string, which a Var orders after every number.
+	if (_archiveCount.convert<Poco::Int64>() > 0)
 	{
 		getCopyStatement().execute();
 		getDeleteStatement().execute();

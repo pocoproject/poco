@@ -116,6 +116,8 @@ void UtilityTest::testRenderValue()
 	assertTrue(Utility::renderValue(Poco::Dynamic::Var(42)) == "42");
 	assertTrue(Utility::renderValue(Poco::Dynamic::Var(3.5)) == "3.5");
 	assertTrue(Utility::renderValue(Poco::Dynamic::Var(std::string("hi"))) == "'hi'");
+	assertTrue(Utility::renderValue(Poco::Dynamic::Var('x')) == "'x'");
+	assertTrue(Utility::renderValue(Poco::Dynamic::Var('\'')) == "''''");
 	assertTrue(Utility::renderValue(Poco::Dynamic::Var(Poco::DateTime(2026, 5, 27, 14, 30, 45)))
 		== "'2026-05-27 14:30:45'");
 	assertTrue(Utility::renderValue(Poco::Dynamic::Var(Poco::Data::Date(2026, 5, 27)))

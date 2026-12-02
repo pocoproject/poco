@@ -40,7 +40,7 @@ objects = ActiveMethodTest ActivityTest ActiveDispatcherTest \
 	HashingTestSuite HashTableTest SimpleHashTableTest LinearHashTableTest \
 	HashSetTest HashMapTest SharedMemoryTest OrderedContainersTest \
 	UniqueExpireCacheTest UniqueExpireLRUCacheTest UnicodeConverterTest \
-	TuplesTest NamedTuplesTest TypeListTest VarTest DynamicTestSuite FileStreamTest \
+	TuplesTest NamedTuplesTest TypeListTest VarTest VarConversionTest VarOperatorTest VarContainerTest VarJSONTest VarIteratorTest VarIteratorOnly DynamicTestSuite FileStreamTest \
 	MemoryStreamTest ObjectPoolTest DirectoryWatcherTest DirectoryIteratorsTest \
 	DataURIStreamTest FileStreamRWLockTest SPSCQueueTest MPSCQueueTest PipeTest
 

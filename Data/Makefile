@@ -9,7 +9,7 @@ include $(POCO_BASE)/build/rules/global
 objects = AbstractBinder AbstractBinding AbstractExtraction AbstractExtractor \
 	AbstractPreparation AbstractPreparator ArchiveStrategy Transaction \
 	Bulk Connector DataException Date DynamicLOB JSONRowFormatter \
-	Limit MetaColumn PooledSessionHolder PooledSessionImpl Position \
+	Limit LOB MetaColumn PooledSessionHolder PooledSessionImpl Position \
 	Range RecordSet Row RowFilter RowFormatter RowIterator \
 	SimpleRowFormatter Session SessionFactory SessionImpl \
 	SessionPool SessionPoolContainer SQLChannel \

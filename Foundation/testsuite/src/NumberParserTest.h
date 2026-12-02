@@ -33,6 +33,11 @@ public:
 	void testLimits();
 	void testParseError();
 	void testParseErrorMessages();
+	void testWhiteSpaceAroundNumbers();
+	void testAcceptedInput();
+	void testFloatSuffix();
+	void testFloatSignAndRange();
+	void testFloatRangeIgnoresLocale();
 
 	void setUp();
 	void tearDown();

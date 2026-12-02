@@ -17,6 +17,7 @@
 #include "Poco/Data/ODBC/Unicode_WIN32.h"
 #include "Poco/Buffer.h"
 #include "Poco/Exception.h"
+#include "Poco/UnicodeConverter.h"
 #include <algorithm>
 #include <limits>
 
