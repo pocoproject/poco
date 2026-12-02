@@ -324,7 +324,6 @@ public:
 		return isLocal() ? *reinterpret_cast<PlaceholderT*>(holder) : *pHolder;
 	}
 
-private:
 	template <typename T, typename V>
 	[[nodiscard]] static constexpr bool storesLocally()
 		/// Returns true if a holder of type T for a value of type V is stored
@@ -358,6 +357,7 @@ private:
 		}
 	}
 
+private:
 	using AlignerType = std::max_align_t;
 #ifndef POCO_DOC
 	static_assert(
@@ -552,6 +552,12 @@ private:
 	[[nodiscard]] static constexpr unsigned char holderTypeId() noexcept
 	{
 		return Impl::TYPE_ID_OTHER;
+	}
+
+	template <typename T, typename V>
+	[[nodiscard]] static constexpr bool storesLocally()
+	{
+		return false;
 	}
 
 	template <typename T, typename V>

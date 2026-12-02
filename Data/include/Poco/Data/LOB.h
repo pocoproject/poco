@@ -22,7 +22,6 @@
 #include "Poco/Data/VarTypeIds.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/VarHolder.h"
-#include "Poco/Exception.h"
 #include <vector>
 #include <algorithm>
 #include <utility>
@@ -256,10 +255,10 @@ namespace Poco::Dynamic {
 
 
 template <>
-class VarHolderImpl<Poco::Data::BLOB>: public VarHolder
+class Data_API VarHolderImpl<Poco::Data::BLOB>: public VarHolder
 {
 public:
-	VarHolderImpl(const Poco::Data::BLOB& val): _val(val)
+	explicit VarHolderImpl(const Poco::Data::BLOB& val): _val(val)
 	{
 	}
 
@@ -269,17 +268,11 @@ public:
 
 	~VarHolderImpl() override = default;
 
-	[[nodiscard]] const std::type_info& type() const override
-	{
-		return typeid(Poco::Data::BLOB);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(std::string& val) const override
-	{
-		val.assign(_val.begin(), _val.end());
-	}
+	void convert(std::string& val) const override;
 
-	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -302,10 +295,10 @@ private:
 
 
 template <>
-class VarHolderImpl<Poco::Data::CLOB>: public VarHolder
+class Data_API VarHolderImpl<Poco::Data::CLOB>: public VarHolder
 {
 public:
-	VarHolderImpl(const Poco::Data::CLOB& val): _val(val)
+	explicit VarHolderImpl(const Poco::Data::CLOB& val): _val(val)
 	{
 	}
 
@@ -315,17 +308,11 @@ public:
 
 	~VarHolderImpl() override = default;
 
-	[[nodiscard]] const std::type_info& type() const override
-	{
-		return typeid(Poco::Data::CLOB);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(std::string& val) const override
-	{
-		val.assign(_val.begin(), _val.end());
-	}
+	void convert(std::string& val) const override;
 
-	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}

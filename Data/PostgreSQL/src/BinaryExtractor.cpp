@@ -18,6 +18,7 @@
 #include "Poco/NumberParser.h"
 #include "Poco/DateTimeParser.h"
 #include "Poco/ByteOrder.h"
+#include "Poco/Debugger.h"
 #include <limits>
 
 

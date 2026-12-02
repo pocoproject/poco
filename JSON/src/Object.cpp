@@ -13,7 +13,14 @@
 
 
 #include "Poco/JSON/Object.h"
+#include "Poco/DateTime.h"
+#include "Poco/Exception.h"
+#include "Poco/LocalDateTime.h"
+#include "Poco/Timestamp.h"
 #include <iostream>
+#include <sstream>
+#include <string>
+#include <typeinfo>
 
 
 using Poco::Dynamic::Var;
@@ -41,6 +48,7 @@ Object::Object(int options):
 }
 
 
+// A copy builds its own cached conversions: shared ones would show the writes through one copy in the others.
 Object::Object(const Object& other) :
 	_values(other._values),
 	_preserveInsOrder(other._preserveInsOrder),
@@ -60,8 +68,8 @@ Object::Object(Object&& other) noexcept(NOTHROW_MOVE_CONSTRUCTIBLE):
 	_lowercaseHex(other._lowercaseHex),
 	_pStruct(std::move(other._pStruct)),
 	_pOrdStruct(std::move(other._pOrdStruct)),
-	_structModified(other._structModified),
-	_ordStructModified(other._ordStructModified)
+	_structModified(other._structModified.load(std::memory_order_relaxed)),
+	_ordStructModified(other._ordStructModified.load(std::memory_order_relaxed))
 {
 	// _values moves last: _keys refers to its nodes, and the move of _keys can throw.
 	_values.swap(other._values);
@@ -86,8 +94,8 @@ Object &Object::operator = (const Object &other)
 			_lowercaseHex = other._lowercaseHex;
 			_pStruct = nullptr;
 			_pOrdStruct = nullptr;
-			_structModified = true;
-			_ordStructModified = true;
+			_structModified.store(true, std::memory_order_relaxed);
+			_ordStructModified.store(true, std::memory_order_relaxed);
 			syncKeys(other._keys);
 		}
 		catch (...)
@@ -109,8 +117,8 @@ Object& Object::operator = (Object&& other) noexcept
 	_lowercaseHex = other._lowercaseHex;
 	_pStruct = std::move(other._pStruct);
 	_pOrdStruct = std::move(other._pOrdStruct);
-	_structModified = other._structModified;
-	_ordStructModified = other._ordStructModified;
+	_structModified.store(other._structModified.load(std::memory_order_relaxed), std::memory_order_relaxed);
+	_ordStructModified.store(other._ordStructModified.load(std::memory_order_relaxed), std::memory_order_relaxed);
 
 	return *this;
 }
@@ -219,8 +227,8 @@ Object& Object::set(const std::string& key, const Dynamic::Var& value)
 {
 	const auto [it, inserted] = _values.insert_or_assign(key, value);
 	if (inserted && _preserveInsOrder) _keys.emplace_back(it);
-	_structModified = true;
-	_ordStructModified = true;
+	_structModified.store(true, std::memory_order_relaxed);
+	_ordStructModified.store(true, std::memory_order_relaxed);
 	return *this;
 }
 
@@ -238,11 +246,11 @@ Poco::OrderedDynamicStruct Object::makeOrderedStruct(const Object::Ptr& obj)
 
 Object::operator const Poco::DynamicStruct& () const
 {
-	if (_values.empty())
-	{
-		resetDynStruct(_pStruct);
-	}
-	else if (_structModified)
+	// Concurrent const conversions of an empty object must not write the cache.
+	static const Poco::DynamicStruct EMPTY_STRUCT;
+	if (_values.empty()) return EMPTY_STRUCT;
+
+	if (_structModified.load(std::memory_order_relaxed))
 	{
 		auto it = _values.begin();
 		const auto end = _values.end();
@@ -262,7 +270,7 @@ Object::operator const Poco::DynamicStruct& () const
 				_pStruct->insert(it->first, it->second);
 			}
 		}
-		_structModified = false;
+		_structModified.store(false, std::memory_order_relaxed);
 	}
 
 	return *_pStruct;
@@ -271,11 +279,10 @@ Object::operator const Poco::DynamicStruct& () const
 
 Object::operator const Poco::OrderedDynamicStruct& () const
 {
-	if (_values.empty())
-	{
-		resetDynStruct(_pOrdStruct);
-	}
-	else if (_ordStructModified)
+	static const Poco::OrderedDynamicStruct EMPTY_STRUCT;
+	if (_values.empty()) return EMPTY_STRUCT;
+
+	if (_ordStructModified.load(std::memory_order_relaxed))
 	{
 		if (_preserveInsOrder)
 		{
@@ -319,7 +326,7 @@ Object::operator const Poco::OrderedDynamicStruct& () const
 				}
 			}
 		}
-		_ordStructModified = false;
+		_ordStructModified.store(false, std::memory_order_relaxed);
 	}
 
 	return *_pOrdStruct;
@@ -332,9 +339,101 @@ void Object::clear()
 	_keys.clear();
 	_pStruct = nullptr;
 	_pOrdStruct = nullptr;
-	_structModified = true;
-	_ordStructModified = true;
+	_structModified.store(true, std::memory_order_relaxed);
+	_ordStructModified.store(true, std::memory_order_relaxed);
 }
 
 
 } // namespace Poco::JSON
+
+
+namespace Poco::Dynamic {
+
+
+//
+// VarHolderImpl<JSON::Object::Ptr>
+//
+
+
+const std::type_info& VarHolderImpl<JSON::Object::Ptr>::type() const
+{
+	return typeid(JSON::Object::Ptr);
+}
+
+
+void VarHolderImpl<JSON::Object::Ptr>::convert(bool& value) const
+{
+	value = !_val.isNull() && _val->size() > 0;
+}
+
+
+void VarHolderImpl<JSON::Object::Ptr>::convert(std::string& s) const
+{
+	std::ostringstream oss;
+	_val->stringify(oss);
+	s = oss.str();
+}
+
+
+void VarHolderImpl<JSON::Object::Ptr>::convert(DateTime& /*val*/) const
+{
+	throw NotImplementedException("Conversion not implemented: JSON:Object => DateTime");
+}
+
+
+void VarHolderImpl<JSON::Object::Ptr>::convert(LocalDateTime& /*ldt*/) const
+{
+	throw NotImplementedException("Conversion not implemented: JSON:Object => LocalDateTime");
+}
+
+
+void VarHolderImpl<JSON::Object::Ptr>::convert(Timestamp& /*ts*/) const
+{
+	throw NotImplementedException("Conversion not implemented: JSON:Object => Timestamp");
+}
+
+
+//
+// VarHolderImpl<JSON::Object>
+//
+
+
+const std::type_info& VarHolderImpl<JSON::Object>::type() const
+{
+	return typeid(JSON::Object);
+}
+
+
+void VarHolderImpl<JSON::Object>::convert(bool& value) const
+{
+	value = _val.size() > 0;
+}
+
+
+void VarHolderImpl<JSON::Object>::convert(std::string& s) const
+{
+	std::ostringstream oss;
+	_val.stringify(oss);
+	s = oss.str();
+}
+
+
+void VarHolderImpl<JSON::Object>::convert(DateTime& /*val*/) const
+{
+	throw NotImplementedException("Conversion not implemented: JSON:Object => DateTime");
+}
+
+
+void VarHolderImpl<JSON::Object>::convert(LocalDateTime& /*ldt*/) const
+{
+	throw NotImplementedException("Conversion not implemented: JSON:Object => LocalDateTime");
+}
+
+
+void VarHolderImpl<JSON::Object>::convert(Timestamp& /*ts*/) const
+{
+	throw NotImplementedException("Conversion not implemented: JSON:Object => Timestamp");
+}
+
+
+} // namespace Poco::Dynamic

@@ -16,6 +16,10 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/JSONString.h"
+#include <sstream>
+#include <string>
+#include <typeinfo>
+#include <utility>
 
 
 using Poco::Dynamic::Var;
@@ -53,7 +57,7 @@ Array::Array(const Array& other):
 Array::Array(Array&& other) noexcept:
 	_values(std::move(other._values)),
 	_pArray(std::move(other._pArray)),
-	_modified(other._modified),
+	_modified(other._modified.load(std::memory_order_relaxed)),
 	_escapeUnicode(other._escapeUnicode),
 	_lowercaseHex(other._lowercaseHex)
 {
@@ -67,7 +71,7 @@ Array& Array::operator = (const Array& other)
 		// the cached array is generated again on request, also if the
 		// assignment of _values throws
 		_pArray = nullptr;
-		_modified = true;
+		_modified.store(true, std::memory_order_relaxed);
 		_values = other._values;
 		_escapeUnicode = other._escapeUnicode;
 		_lowercaseHex = other._lowercaseHex;
@@ -80,7 +84,7 @@ Array& Array::operator = (Array&& other) noexcept
 {
 	_values = std::move(other._values);
 	_pArray = std::move(other._pArray);
-	_modified = other._modified;
+	_modified.store(other._modified.load(std::memory_order_relaxed), std::memory_order_relaxed);
 	_escapeUnicode = other._escapeUnicode;
 	_lowercaseHex = other._lowercaseHex;
 
@@ -216,11 +220,11 @@ void Array::resetDynArray() const
 
 Array::operator const Poco::Dynamic::Array& () const
 {
-	if (_values.empty())
-	{
-		resetDynArray();
-	}
-	else if (_modified)
+	// Concurrent const conversions of an empty array must not write the cache.
+	static const Poco::Dynamic::Array EMPTY_ARRAY;
+	if (_values.empty()) return EMPTY_ARRAY;
+
+	if (_modified.load(std::memory_order_relaxed))
 	{
 		auto it = _values.begin();
 		const auto end = _values.end();
@@ -241,7 +245,7 @@ Array::operator const Poco::Dynamic::Array& () const
 				_pArray->insert(_pArray->end(), *it);
 			}
 		}
-		_modified = false;
+		_modified.store(false, std::memory_order_relaxed);
 	}
 
 	return *_pArray;
@@ -261,13 +265,13 @@ Poco::Dynamic::Array Array::makeArray(const JSON::Array::Ptr& arr)
 		{
 			Object::Ptr pObj = arr->getObject(index);
 			DynamicStruct str = Poco::JSON::Object::makeStruct(pObj);
-			vec.insert(vec.end(), str);
+			vec.insert(vec.end(), std::move(str));
 		}
 		else if (arr->isArray(it))
 		{
 			Array::Ptr pArr = arr->getArray(index);
 			std::vector<Poco::Dynamic::Var> v = makeArray(pArr);
-			vec.insert(vec.end(), v);
+			vec.insert(vec.end(), std::move(v));
 		}
 		else
 			vec.insert(vec.end(), *it);
@@ -285,3 +289,59 @@ void Array::clear()
 
 
 } // namespace Poco::JSON
+
+
+namespace Poco::Dynamic {
+
+
+//
+// VarHolderImpl<JSON::Array::Ptr>
+//
+
+
+const std::type_info& VarHolderImpl<JSON::Array::Ptr>::type() const
+{
+	return typeid(JSON::Array::Ptr);
+}
+
+
+void VarHolderImpl<JSON::Array::Ptr>::convert(bool& value) const
+{
+	value = !_val.isNull() && _val->size() > 0;
+}
+
+
+void VarHolderImpl<JSON::Array::Ptr>::convert(std::string& s) const
+{
+	std::ostringstream oss;
+	_val->stringify(oss);
+	s = oss.str();
+}
+
+
+//
+// VarHolderImpl<JSON::Array>
+//
+
+
+const std::type_info& VarHolderImpl<JSON::Array>::type() const
+{
+	return typeid(JSON::Array);
+}
+
+
+void VarHolderImpl<JSON::Array>::convert(bool& value) const
+{
+	value = _val.size() > 0;
+}
+
+
+void VarHolderImpl<JSON::Array>::convert(std::string& s) const
+{
+	std::ostringstream oss;
+	_val.stringify(oss);
+	s = oss.str();
+}
+
+
+} // namespace Poco::Dynamic
