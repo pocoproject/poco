@@ -1,8 +1,8 @@
 //
 // Decimal128.cpp
 //
-// Library: MongoDB
-// Package: MongoDB
+// Library: BSON
+// Package: BSON
 // Module:  Decimal128
 //
 // Copyright (c) 2025, Applied Informatics Software Engineering GmbH.
@@ -12,14 +12,14 @@
 //
 
 
-#include "Poco/MongoDB/Decimal128.h"
+#include "Poco/BSON/Decimal128.h"
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
 
 
-namespace Poco::MongoDB {
+namespace Poco::BSON {
 
 
 namespace
@@ -396,4 +396,4 @@ Decimal128 Decimal128::fromString(const std::string& s)
 }
 
 
-} // namespace Poco::MongoDB
+} // namespace Poco::BSON

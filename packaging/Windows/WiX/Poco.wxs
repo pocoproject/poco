@@ -147,6 +147,13 @@
                         <Component Win64="$(var.Win64)" Id="JSON64.shared.release" DiskId="1" Guid="815DBE00-DB89-4088-8C89-268970EA1386">
                             <File Id="POCOJSON64.DLL" Name="PocoJSON64.dll" Source="$(var.POCO)\bin64\PocoJSON64.dll" />
                         </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON64.shared.debug" DiskId="1" Guid="90869FD9-82FC-4AC4-9FD2-81CD1185A0AA">
+                            <File Id="POCOBSON64D.DLL" Name="PocoBSON64d.dll" Source="$(var.POCO)\bin64\PocoBSON64d.dll" />
+                            <File Id="POCOBSON64D.PDB" Name="PocoBSON64d.pdb" Source="$(var.POCO)\bin64\PocoBSON64d.pdb" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON64.shared.release" DiskId="1" Guid="40A349C1-7F6E-41FE-B689-60DC1A226725">
+                            <File Id="POCOBSON64.DLL" Name="PocoBSON64.dll" Source="$(var.POCO)\bin64\PocoBSON64.dll" />
+                        </Component>
                         <Component Win64="$(var.Win64)" Id="MongoDB64.shared.debug" DiskId="1" Guid="7F97A522-1BE3-4D3A-907B-D07DF4BD5A72">
                             <File Id="POCOMONGODB64D.DLL" Name="PocoMongoDB64d.dll" Source="$(var.POCO)\bin64\PocoMongoDB64d.dll" />
                             <File Id="POCOMONGODB64D.PDB" Name="PocoMongoDB64d.pdb" Source="$(var.POCO)\bin64\PocoMongoDB64d.pdb" />
@@ -238,6 +245,13 @@
                         </Component>
                         <Component Win64="$(var.Win64)" Id="JSON.shared.release" Guid="7FD5F9E1-DF29-4A32-A11F-45755C1F9E6E">
                             <File Id="POCOJSON.DLL" Name="PocoJSON.dll" Source="$(var.POCO)\bin\PocoJSON.dll" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON.shared.debug" Guid="8EF583E4-B3DE-4C5A-B9AE-897903127DB1">
+                            <File Id="POCOBSOND.DLL" Name="PocoBSONd.dll" Source="$(var.POCO)\bin\PocoBSONd.dll" />
+                            <File Id="POCOBSOND.PDB" Name="PocoBSONd.pdb" Source="$(var.POCO)\bin\PocoBSONd.pdb" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON.shared.release" Guid="3D1B9FDB-FE85-469B-A1E9-A961C04E7621">
+                            <File Id="POCOBSON.DLL" Name="PocoBSON.dll" Source="$(var.POCO)\bin\PocoBSON.dll" />
                         </Component>
                         <Component Win64="$(var.Win64)" Id="NetSSL.shared.debug" Guid="C02291F7-57F7-43B4-8722-2C411E8E7FD9">
                             <File Id="POCONETSSLD.DLL" Name="PocoNetSSLd.dll" Source="$(var.POCO)\bin\PocoNetSSLd.dll" />
@@ -376,6 +390,16 @@
                         <Component Win64="$(var.Win64)" Id="JSON64.static.release" Guid="019422B9-5A58-4595-BE28-28F8DB320764">
                             <File Id="POCOJSON64MD.LIB" Name="PocoJSON64md.lib" Source="$(var.POCO)\lib64\PocoJSONmd.lib" />
                             <File Id="POCOJSON64MT.LIB" Name="PocoJSON64mt.lib" Source="$(var.POCO)\lib64\PocoJSONmt.lib" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON64.static.debug" Guid="993F8601-4CAF-41ED-BE27-1C9F8890B6AF">
+                            <File Id="POCOBSON64MDD.LIB" Name="PocoBSON64mdd.lib" Source="$(var.POCO)\lib64\PocoBSONmdd.lib" />
+                            <File Id="POCOBSON64MDD.PDB" Name="pocobson64mdd.pdb" Source="$(var.POCO)\lib64\pocobsonmdd.pdb" />
+                            <File Id="POCOBSON64MTD.LIB" Name="PocoBSON64mtd.lib" Source="$(var.POCO)\lib64\PocoBSONmtd.lib" />
+                            <File Id="POCOBSON64MTD.PDB" Name="pocobson64mtd.pdb" Source="$(var.POCO)\lib64\pocobsonmtd.pdb" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON64.static.release" Guid="7168A962-4F67-4938-BA8A-9556E6344826">
+                            <File Id="POCOBSON64MD.LIB" Name="PocoBSON64md.lib" Source="$(var.POCO)\lib64\PocoBSONmd.lib" />
+                            <File Id="POCOBSON64MT.LIB" Name="PocoBSON64mt.lib" Source="$(var.POCO)\lib64\PocoBSONmt.lib" />
                         </Component>
                         <Component Win64="$(var.Win64)" Id="NetSSL64.static.debug" Guid="A84090EC-8518-4557-B895-BFE8F54047C7">
                             <File Id="POCONETSS64LMDD.LIB" Name="PocoNetSSL64mdd.lib" Source="$(var.POCO)\lib64\PocoNetSSLmdd.lib" />
@@ -547,6 +571,16 @@
                         <Component Win64="$(var.Win64)" Id="JSON.static.release" Guid="019422B9-5A58-4595-BE28-28F8DB320764">
                             <File Id="POCOJSONMD.LIB" Name="PocoJSONmd.lib" Source="$(var.POCO)\lib\PocoJSONmd.lib" />
                             <File Id="POCOJSONMT.LIB" Name="PocoJSONmt.lib" Source="$(var.POCO)\lib\PocoJSONmt.lib" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON.static.debug" Guid="DD441A04-EEB4-49E5-AD32-93055FE1F86D">
+                            <File Id="POCOBSONMDD.LIB" Name="PocoBSONmdd.lib" Source="$(var.POCO)\lib\PocoBSONmdd.lib" />
+                            <File Id="POCOBSONMDD.PDB" Name="pocobsonmdd.pdb" Source="$(var.POCO)\lib\pocobsonmdd.pdb" />
+                            <File Id="POCOBSONMTD.LIB" Name="PocoBSONmtd.lib" Source="$(var.POCO)\lib\PocoBSONmtd.lib" />
+                            <File Id="POCOBSONMTD.PDB" Name="pocobsonmtd.pdb" Source="$(var.POCO)\lib\pocobsonmtd.pdb" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON.static.release" Guid="2E430314-31C9-4316-AAA1-51C2C0AE9BBC">
+                            <File Id="POCOBSONMD.LIB" Name="PocoBSONmd.lib" Source="$(var.POCO)\lib\PocoBSONmd.lib" />
+                            <File Id="POCOBSONMT.LIB" Name="PocoBSONmt.lib" Source="$(var.POCO)\lib\PocoBSONmt.lib" />
                         </Component>
                         <Component Win64="$(var.Win64)" Id="NetSSL.static.debug" Guid="048A5AC5-D07E-4AEB-99C1-95B590FC620E">
                             <File Id="POCONETSSLMDD.LIB" Name="PocoNetSSLmdd.lib" Source="$(var.POCO)\lib\PocoNetSSLmdd.lib" />
@@ -740,6 +774,14 @@
                             <File Id="POCOJSON64.LIB" Name="PocoJSON64.lib" Source="$(var.POCO)\lib64\PocoJSON.lib" />
                             <File Id="POCOJSON64.EXP" Name="PocoJSON64.exp" Source="$(var.POCO)\lib64\PocoJSON.exp" />
                         </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON64.import.debug" DiskId="1" Guid="3F2CFF6F-719F-488F-B8C9-2111D30B3B45">
+                            <File Id="POCOBSON64D.LIB" Name="PocoBSON64d.lib" Source="$(var.POCO)\lib64\PocoBSONd.lib" />
+                            <File Id="POCOBSON64D.EXP" Name="PocoBSON64d.exp" Source="$(var.POCO)\lib64\PocoBSONd.exp" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON64.import.release" DiskId="1" Guid="E45447CC-F79F-4ACE-8B54-D6F2555E65AB">
+                            <File Id="POCOBSON64.LIB" Name="PocoBSON64.lib" Source="$(var.POCO)\lib64\PocoBSON.lib" />
+                            <File Id="POCOBSON64.EXP" Name="PocoBSON64.exp" Source="$(var.POCO)\lib64\PocoBSON.exp" />
+                        </Component>
                         <Component Win64="$(var.Win64)" Id="MongoDB64.import.debug" DiskId="1" Guid="00E3841D-9BF5-4466-B892-E4766E7E8910">
                             <File Id="POCOMONGODB64D.LIB" Name="PocoMongoDB64d.lib" Source="$(var.POCO)\lib64\PocoMongoDBd.lib" />
                             <File Id="POCOMONGODB64D.EXP" Name="PocoMongoDB64d.exp" Source="$(var.POCO)\lib64\PocoMongoDBd.exp" />
@@ -844,6 +886,14 @@
                         <Component Win64="$(var.Win64)" Id="JSON.import.release" Guid="EB6DEE26-35B0-4D1F-8CE4-931027D4CFB4">
                             <File Id="POCOJSON.LIB" Name="PocoJSON.lib" Source="$(var.POCO)\lib\PocoJSON.lib" />
                             <File Id="POCOJSON.EXP" Name="PocoJSON.exp" Source="$(var.POCO)\lib\PocoJSON.exp" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON.import.debug" Guid="DAC7CC50-C6B4-42D8-8BAB-977375FE266B">
+                            <File Id="POCOBSOND.LIB" Name="PocoBSONd.lib" Source="$(var.POCO)\lib\PocoBSONd.lib" />
+                            <File Id="POCOBSOND.EXP" Name="PocoBSONd.exp" Source="$(var.POCO)\lib\PocoBSONd.exp" />
+                        </Component>
+                        <Component Win64="$(var.Win64)" Id="BSON.import.release" Guid="E922E06A-0C7F-48C3-B8E1-21590BD6EF98">
+                            <File Id="POCOBSON.LIB" Name="PocoBSON.lib" Source="$(var.POCO)\lib\PocoBSON.lib" />
+                            <File Id="POCOBSON.EXP" Name="PocoBSON.exp" Source="$(var.POCO)\lib\PocoBSON.exp" />
                         </Component>
                         <Component Win64="$(var.Win64)" Id="NetSSL.import.debug" Guid="D14B1DD8-FD2A-40D4-9A2C-BA89C174BD71">
                             <File Id="POCONETSSLD.LIB" Name="PocoNetSSLd.lib" Source="$(var.POCO)\lib\PocoNetSSLd.lib" />
@@ -1361,6 +1411,24 @@
                                         <File Id="UTILITY.H_4" Name="Utility.h" Source="$(var.POCO)\Data\PostgreSQL\include\Poco\Data\PostgreSQL\Utility.h" />
                                     </Component>
                                 </Directory>
+                            </Directory>
+                            <Directory Id="BSON" Name="BSON">
+                                <Component Win64="$(var.Win64)" Id="Poco.BSON.inc" DiskId="1" Guid="31744C70-CDED-4E3B-A572-715C54437B8D">
+                                    <File Id="BSON.ARRAYINDEX.H" Name="ArrayIndex.h" Source="$(var.POCO)\BSON\include\Poco\BSON\ArrayIndex.h" />
+                                    <File Id="BSON.BINARY.H" Name="Binary.h" Source="$(var.POCO)\BSON\include\Poco\BSON\Binary.h" />
+                                    <File Id="BSON.BSON.H" Name="BSON.h" Source="$(var.POCO)\BSON\include\Poco\BSON\BSON.h" />
+                                    <File Id="BSON.BSONTIMESTAMP.H" Name="BSONTimestamp.h" Source="$(var.POCO)\BSON\include\Poco\BSON\BSONTimestamp.h" />
+                                    <File Id="BSON.DECIMAL128.H" Name="Decimal128.h" Source="$(var.POCO)\BSON\include\Poco\BSON\Decimal128.h" />
+                                    <File Id="BSON.DOCUMENTVIEW.H" Name="DocumentView.h" Source="$(var.POCO)\BSON\include\Poco\BSON\DocumentView.h" />
+                                    <File Id="BSON.FORMAT.H" Name="Format.h" Source="$(var.POCO)\BSON\include\Poco\BSON\Format.h" />
+                                    <File Id="BSON.JAVASCRIPTCODE.H" Name="JavaScriptCode.h" Source="$(var.POCO)\BSON\include\Poco\BSON\JavaScriptCode.h" />
+                                    <File Id="BSON.MAXKEY.H" Name="MaxKey.h" Source="$(var.POCO)\BSON\include\Poco\BSON\MaxKey.h" />
+                                    <File Id="BSON.MINKEY.H" Name="MinKey.h" Source="$(var.POCO)\BSON\include\Poco\BSON\MinKey.h" />
+                                    <File Id="BSON.OBJECTID.H" Name="ObjectId.h" Source="$(var.POCO)\BSON\include\Poco\BSON\ObjectId.h" />
+                                    <File Id="BSON.REGULAREXPRESSION.H" Name="RegularExpression.h" Source="$(var.POCO)\BSON\include\Poco\BSON\RegularExpression.h" />
+                                    <File Id="BSON.VALIDATOR.H" Name="Validator.h" Source="$(var.POCO)\BSON\include\Poco\BSON\Validator.h" />
+                                    <File Id="BSON.WRITER.H" Name="Writer.h" Source="$(var.POCO)\BSON\include\Poco\BSON\Writer.h" />
+                                </Component>
                             </Directory>
                             <Directory Id="JSON" Name="JSON">
                                 <Component Win64="$(var.Win64)" Id="Poco.JSON.inc" DiskId="1" Guid="5E06611F-78EE-4E5C-8F73-5E1CB5AAB8D4">
@@ -1941,6 +2009,9 @@
                             <File Id="PACKAGE_FOUNDATION.URI.HTML" Name="package-Foundation.URI.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\package-Foundation.URI.html" />
                             <File Id="PACKAGE_FOUNDATION.UUID.HTML" Name="package-Foundation.UUID.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\package-Foundation.UUID.html" />
                         </Component>
+                        <Component Win64="$(var.Win64)" Id="PACKAGE_BSON.HTML" DiskId="1" Guid="1DB3DBAB-FDE3-4EE3-B62C-4C9A99AD2305">
+                            <File Id="PACKAGE_BSON.BSON.HTML" Name="package-BSON.BSON.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\package-BSON.BSON.html" />
+                        </Component>
                         <Component Win64="$(var.Win64)" Id="PACKAGE_JSON.HTML" DiskId="1" Guid="52742503-7CA9-4CA5-8589-DAFEBE26150C">
                             <File Id="PACKAGE_JSON.JSON.HTML" Name="package-JSON.JSON.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\package-JSON.JSON.html" />
                         </Component>
@@ -2179,6 +2250,24 @@
                             <File Id="POCO.DYNAMIC.VARITERATOR.HTML" Name="Poco.Dynamic.VarIterator.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Dynamic.VarIterator.html" />
                             <File Id="POCO.DYNAMICFACTORY.HTML" Name="Poco.DynamicFactory.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.DynamicFactory.html" />
                         </Component>
+                        <Component Win64="$(var.Win64)" Id="POCO.BSON.HTML" DiskId="1" Guid="42945311-A1CD-46C4-B778-8DED5071B146">
+                            <File Id="POCO.BSON.HTML" Name="Poco.BSON.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.html" />
+                            <File Id="POCO.BSON.ARRAYINDEX.HTML" Name="Poco.BSON.ArrayIndex.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.ArrayIndex.html" />
+                            <File Id="POCO.BSON.ARRAYVIEW.HTML" Name="Poco.BSON.ArrayView.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.ArrayView.html" />
+                            <File Id="POCO.BSON.BINARY.HTML" Name="Poco.BSON.Binary.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.Binary.html" />
+                            <File Id="POCO.BSON.BSONTIMESTAMP.HTML" Name="Poco.BSON.BSONTimestamp.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.BSONTimestamp.html" />
+                            <File Id="POCO.BSON.DECIMAL128.HTML" Name="Poco.BSON.Decimal128.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.Decimal128.html" />
+                            <File Id="POCO.BSON.DOCUMENTVIEW.HTML" Name="Poco.BSON.DocumentView.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.DocumentView.html" />
+                            <File Id="POCO.BSON.ELEMENTITERATOR.HTML" Name="Poco.BSON.ElementIterator.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.ElementIterator.html" />
+                            <File Id="POCO.BSON.ELEMENTVIEW.HTML" Name="Poco.BSON.ElementView.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.ElementView.html" />
+                            <File Id="POCO.BSON.JAVASCRIPTCODE.HTML" Name="Poco.BSON.JavaScriptCode.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.JavaScriptCode.html" />
+                            <File Id="POCO.BSON.MAXKEY.HTML" Name="Poco.BSON.MaxKey.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.MaxKey.html" />
+                            <File Id="POCO.BSON.MINKEY.HTML" Name="Poco.BSON.MinKey.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.MinKey.html" />
+                            <File Id="POCO.BSON.OBJECTID.HTML" Name="Poco.BSON.ObjectId.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.ObjectId.html" />
+                            <File Id="POCO.BSON.REGULAREXPRESSION.HTML" Name="Poco.BSON.RegularExpression.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.RegularExpression.html" />
+                            <File Id="POCO.BSON.VALIDATEOPTIONS.HTML" Name="Poco.BSON.ValidateOptions.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.ValidateOptions.html" />
+                            <File Id="POCO.BSON.WRITER.HTML" Name="Poco.BSON.Writer.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.BSON.Writer.html" />
+                        </Component>
                         <Component Win64="$(var.Win64)" Id="POCO.JSON.HTML" DiskId="1" Guid="76C53917-5CBE-4FE2-927A-F00C5750FA3C">
                             <File Id="POCO.JSON.ARRAY.HTML" Name="Poco.JSON.Array.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.JSON.Array.html" />
                             <File Id="POCO.JSON.HANDLER.HTML" Name="Poco.JSON.Handler.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.JSON.Handler.html" />
@@ -2196,7 +2285,6 @@
                         </Component>
                         <Component Win64="$(var.Win64)" Id="POCO.MONGODB.HTML" DiskId="1" Guid="5C2424E0-7FD7-4F01-8B80-08A8A4803917">
                             <File Id="POCO.MONGODB.ARRAY.HTML" Name="Poco.MongoDB.Array.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.Array.html" />
-                            <File Id="POCO.MONGODB.BINARY.HTML" Name="Poco.MongoDB.Binary.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.Binary.html" />
                             <File Id="POCO.MONGODB.BSONREADER.HTML" Name="Poco.MongoDB.BSONReader.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.BSONReader.html" />
                             <File Id="POCO.MONGODB.BSONWRITER.HTML" Name="Poco.MongoDB.BSONWriter.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.BSONWriter.html" />
                             <File Id="POCO.MONGODB.CONCRETEELEMENT.HTML" Name="Poco.MongoDB.ConcreteElement.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.ConcreteElement.html" />
@@ -2214,14 +2302,11 @@
                             <File Id="POCO.MONGODB.GETMOREREQUEST.HTML" Name="Poco.MongoDB.GetMoreRequest.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.GetMoreRequest.html" />
                             <File Id="POCO.MONGODB.HTML" Name="Poco.MongoDB.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.html" />
                             <File Id="POCO.MONGODB.INSERTREQUEST.HTML" Name="Poco.MongoDB.InsertRequest.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.InsertRequest.html" />
-                            <File Id="POCO.MONGODB.JAVASCRIPTCODE.HTML" Name="Poco.MongoDB.JavaScriptCode.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.JavaScriptCode.html" />
                             <File Id="POCO.MONGODB.KILLCURSORSREQUEST.HTML" Name="Poco.MongoDB.KillCursorsRequest.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.KillCursorsRequest.html" />
                             <File Id="POCO.MONGODB.MESSAGE.HTML" Name="Poco.MongoDB.Message.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.Message.html" />
                             <File Id="POCO.MONGODB.MESSAGEHEADER.HTML" Name="Poco.MongoDB.MessageHeader.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.MessageHeader.html" />
-                            <File Id="POCO.MONGODB.OBJECTID.HTML" Name="Poco.MongoDB.ObjectId.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.ObjectId.html" />
                             <File Id="POCO.MONGODB.POOLEDCONNECTION.HTML" Name="Poco.MongoDB.PooledConnection.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.PooledConnection.html" />
                             <File Id="POCO.MONGODB.QUERYREQUEST.HTML" Name="Poco.MongoDB.QueryRequest.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.QueryRequest.html" />
-                            <File Id="POCO.MONGODB.REGULAREXPRESSION.HTML" Name="Poco.MongoDB.RegularExpression.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.RegularExpression.html" />
                             <File Id="POCO.MONGODB.REPLICASET.HTML" Name="Poco.MongoDB.ReplicaSet.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.ReplicaSet.html" />
                             <File Id="POCO.MONGODB.REQUESTMESSAGE.HTML" Name="Poco.MongoDB.RequestMessage.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.RequestMessage.html" />
                             <File Id="POCO.MONGODB.RESPONSEMESSAGE.HTML" Name="Poco.MongoDB.ResponseMessage.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.ResponseMessage.html" />
@@ -3113,6 +3198,7 @@
                     <ComponentRef Id="Poco.Data.SQLite.inc" />
                     <ComponentRef Id="Poco.Data.PostgreSQL.inc" />
                     <ComponentRef Id="Poco.JSON.inc" />
+                    <ComponentRef Id="Poco.BSON.inc" />
                     <ComponentRef Id="Poco.MongoDB.inc" />
                     <ComponentRef Id="Poco.Net.inc" />
                     <ComponentRef Id="Poco.NetSSL_OpenSSL.inc" />
@@ -3135,6 +3221,7 @@
                     <ComponentRef Id="DataPostgreSQL64.shared.release" />
                     <ComponentRef Id="Foundation64.shared.release" />
                     <ComponentRef Id="JSON64.shared.release" />
+                    <ComponentRef Id="BSON64.shared.release" />
                     <ComponentRef Id="MongoDB64.shared.release" />
                     <ComponentRef Id="Net64.shared.release" />
                     <ComponentRef Id="NetSSL64.shared.release" />
@@ -3152,6 +3239,7 @@
                     <ComponentRef Id="DataPostgreSQL64.import.release" />
                     <ComponentRef Id="Foundation64.import.release" />
                     <ComponentRef Id="JSON64.import.release" />
+                    <ComponentRef Id="BSON64.import.release" />
                     <ComponentRef Id="MongoDB64.import.release" />
                     <ComponentRef Id="Net64.import.release" />
                     <ComponentRef Id="NetSSL64.import.release" />
@@ -3170,6 +3258,7 @@
                     <ComponentRef Id="DataPostgreSQL.shared.release" />
                     <ComponentRef Id="Foundation.shared.release" />
                     <ComponentRef Id="JSON.shared.release" />
+                    <ComponentRef Id="BSON.shared.release" />
                     <ComponentRef Id="MongoDB.shared.release" />
                     <ComponentRef Id="Net.shared.release" />
                     <ComponentRef Id="NetSSL.shared.release" />
@@ -3187,6 +3276,7 @@
                     <ComponentRef Id="DataPostgreSQL.import.release" />
                     <ComponentRef Id="Foundation.import.release" />
                     <ComponentRef Id="JSON.import.release" />
+                    <ComponentRef Id="BSON.import.release" />
                     <ComponentRef Id="MongoDB.import.release" />
                     <ComponentRef Id="Net.import.release" />
                     <ComponentRef Id="NetSSL.import.release" />
@@ -3208,6 +3298,7 @@
                     <ComponentRef Id="DataPostgreSQL64.static.release" />
                     <ComponentRef Id="Foundation64.static.release" />
                     <ComponentRef Id="JSON64.static.release" />
+                    <ComponentRef Id="BSON64.static.release" />
                     <ComponentRef Id="MongoDB64.static.release" />
                     <ComponentRef Id="Net64.static.release" />
                     <ComponentRef Id="NetSSL64.static.release" />
@@ -3226,6 +3317,7 @@
                     <ComponentRef Id="DataPostgreSQL.static.release" />
                     <ComponentRef Id="Foundation.static.release" />
                     <ComponentRef Id="JSON.static.release" />
+                    <ComponentRef Id="BSON.static.release" />
                     <ComponentRef Id="MongoDB.static.release" />
                     <ComponentRef Id="Net.static.release" />
                     <ComponentRef Id="NetSSL.static.release" />
@@ -3250,6 +3342,7 @@
                     <ComponentRef Id="DataPostgreSQL64.shared.debug" />
                     <ComponentRef Id="Foundation64.shared.debug" />
                     <ComponentRef Id="JSON64.shared.debug" />
+                    <ComponentRef Id="BSON64.shared.debug" />
                     <ComponentRef Id="MongoDB64.shared.debug" />
                     <ComponentRef Id="Net64.shared.debug" />
                     <ComponentRef Id="NetSSL64.shared.debug" />
@@ -3267,6 +3360,7 @@
                     <ComponentRef Id="DataPostgreSQL64.import.debug" />
                     <ComponentRef Id="Foundation64.import.debug" />
                     <ComponentRef Id="JSON64.import.debug" />
+                    <ComponentRef Id="BSON64.import.debug" />
                     <ComponentRef Id="MongoDB64.import.debug" />
                     <ComponentRef Id="Net64.import.debug" />
                     <ComponentRef Id="NetSSL64.import.debug" />
@@ -3285,6 +3379,7 @@
                     <ComponentRef Id="DataPostgreSQL.shared.debug" />
                     <ComponentRef Id="Foundation.shared.debug" />
                     <ComponentRef Id="JSON.shared.debug" />
+                    <ComponentRef Id="BSON.shared.debug" />
                     <ComponentRef Id="MongoDB.shared.debug" />
                     <ComponentRef Id="Net.shared.debug" />
                     <ComponentRef Id="NetSSL.shared.debug" />
@@ -3302,6 +3397,7 @@
                     <ComponentRef Id="DataPostgreSQL.import.debug" />
                     <ComponentRef Id="Foundation.import.debug" />
                     <ComponentRef Id="JSON.import.debug" />
+                    <ComponentRef Id="BSON.import.debug" />
                     <ComponentRef Id="MongoDB.import.debug" />
                     <ComponentRef Id="Net.import.debug" />
                     <ComponentRef Id="NetSSL.import.debug" />
@@ -3323,6 +3419,7 @@
                     <ComponentRef Id="DataPostgreSQL64.static.debug" />
                     <ComponentRef Id="Foundation64.static.debug" />
                     <ComponentRef Id="JSON64.static.debug" />
+                    <ComponentRef Id="BSON64.static.debug" />
                     <ComponentRef Id="MongoDB64.static.debug" />
                     <ComponentRef Id="Net64.static.debug" />
                     <ComponentRef Id="NetSSL64.static.debug" />
@@ -3341,6 +3438,7 @@
                     <ComponentRef Id="DataPostgreSQL.static.debug" />
                     <ComponentRef Id="Foundation.static.debug" />
                     <ComponentRef Id="JSON.static.debug" />
+                    <ComponentRef Id="BSON.static.debug" />
                     <ComponentRef Id="MongoDB.static.debug" />
                     <ComponentRef Id="Net.static.debug" />
                     <ComponentRef Id="NetSSL.static.debug" />
@@ -3429,6 +3527,7 @@
                 <ComponentRef Id="PACKAGE_DATA.HTML" />
                 <ComponentRef Id="PACKAGE_FOUNDATION.HTML" />
                 <ComponentRef Id="PACKAGE_JSON.HTML" />
+                <ComponentRef Id="PACKAGE_BSON.HTML" />
                 <ComponentRef Id="PACKAGE_MONGODB.HTML" />
                 <ComponentRef Id="PACKAGE_NET.HTML" />
                 <ComponentRef Id="PACKAGE_NETSSL_OPENSSL.HTML" />
@@ -3444,6 +3543,7 @@
                 <ComponentRef Id="POCO.DATA.SQLITE.HTML" />
                 <ComponentRef Id="POCO.DYNAMIC.HTML" />
                 <ComponentRef Id="POCO.JSON.HTML" />
+                <ComponentRef Id="POCO.BSON.HTML" />
                 <ComponentRef Id="POCO.MONGODB.HTML" />
                 <ComponentRef Id="POCO.NET.HTML" />
                 <ComponentRef Id="POCO.UTIL.HTML" />

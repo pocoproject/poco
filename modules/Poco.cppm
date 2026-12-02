@@ -25,6 +25,9 @@ export import :AI.MCP.HTTP;
 #ifdef ENABLE_ACTIVERECORD
 export import :ActiveRecord;
 #endif
+#ifdef ENABLE_BSON
+export import :BSON;
+#endif
 #ifdef ENABLE_CODEGENERATION
 export import :CodeGeneration;
 #endif

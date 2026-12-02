@@ -22,48 +22,14 @@
 #include "Poco/MongoDB/BSONReader.h"
 #include "Poco/MongoDB/BSONWriter.h"
 #include "Poco/MongoDB/Element.h"
-#include "Poco/SharedPtr.h"
+#include "Poco/BSON/JavaScriptCode.h"
 
 
 namespace Poco::MongoDB {
 
 
-class MongoDB_API JavaScriptCode
-	/// Represents JavaScript type in BSON.
-{
-public:
-	using Ptr = SharedPtr<JavaScriptCode>;
-
-	JavaScriptCode();
-		/// Creates an empty JavaScriptCode object.
-
-	virtual ~JavaScriptCode();
-		/// Destroys the JavaScriptCode.
-
-	void setCode(const std::string& code);
-		/// Sets the JavaScript code.
-
-	[[nodiscard]] std::string getCode() const;
-		/// Returns the JavaScript code.
-
-private:
-	std::string _code;
-};
-
-
-//
-// inlines
-//
-inline void JavaScriptCode::setCode(const std::string& code)
-{
-	_code = code;
-}
-
-
-inline std::string JavaScriptCode::getCode() const
-{
-	return _code;
-}
+using JavaScriptCode = Poco::BSON::JavaScriptCode;
+	/// Poco::BSON::JavaScriptCode under its MongoDB name.
 
 
 // BSON JavaScript code

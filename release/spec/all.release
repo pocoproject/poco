@@ -10,6 +10,7 @@ Data/DataTest
 Zip
 PageCompiler
 PageCompiler/File2Page
+BSON
 MongoDB
 Redis
 ActiveRecord
