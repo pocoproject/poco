@@ -47,6 +47,10 @@ public:
 	void testRotateAtTimeHourLocal();
 	void testRotateAtTimeMinUTC();
 	void testRotateAtTimeMinLocal();
+	void testDailyRotation();
+		/// Checks both sides of a daily deadline.
+	void testDailyRotationAfterClockJump();
+		/// Checks that missed deadlines cause a single rotation.
 	void testRotateAtTimeInvalid();
 	void testRotateByStrategy();
 	void testArchive();

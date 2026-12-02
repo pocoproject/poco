@@ -10,6 +10,7 @@
 
 #include "FileChannelTest.h"
 #include "CppUnit/TestCaller.h"
+#include "CppUnit/TestCase.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/FileChannel.h"
 #include "Poco/Message.h"
@@ -61,6 +62,32 @@ using Poco::InvalidArgumentException;
 
 namespace
 {
+	class RotationTestTime: public DateTime
+		/// Takes its default value from the clock set by the test.
+	{
+	public:
+		RotationTestTime();
+			/// Samples the current test time.
+
+		static void set(const DateTime& now);
+			/// Sets the time returned by subsequent samples.
+
+	private:
+		static thread_local DateTime _now;
+	};
+
+	thread_local DateTime RotationTestTime::_now;
+
+	RotationTestTime::RotationTestTime(): DateTime(_now)
+	{
+	}
+
+	void RotationTestTime::set(const DateTime& now)
+	{
+		_now = now;
+	}
+
+
 	class CountingFileChannel: public FileChannel
 		/// Counts the calls of open().
 	{
@@ -700,6 +727,36 @@ void FileChannelTest::testRotateAtTimeMinLocal()
 		throw;
 	}
 	remove(name);
+}
+
+
+void FileChannelTest::testDailyRotation()
+{
+	RotationTestTime::set(DateTime(2024, 1, 1, 9));
+	Poco::RotateAtTimeStrategy<RotationTestTime> strategy("09:00");
+	RotationTestTime::set(DateTime(2024, 1, 2, 8, 59));
+	assertFalse (strategy.mustRotate(nullptr));
+	RotationTestTime::set(DateTime(2024, 1, 2, 9));
+	assertTrue (strategy.mustRotate(nullptr));
+	assertFalse (strategy.mustRotate(nullptr));
+}
+
+
+void FileChannelTest::testDailyRotationAfterClockJump()
+{
+	RotationTestTime::set(DateTime(2024, 1, 1, 9));
+	Poco::RotateAtTimeStrategy<RotationTestTime> strategy("09:00");
+	RotationTestTime::set(DateTime(2024, 1, 5, 9));
+	assertTrue (strategy.mustRotate(nullptr));
+	assertFalse (strategy.mustRotate(nullptr));
+
+	// A late rotation just before the next deadline still leaves that deadline due.
+	RotationTestTime::set(DateTime(2024, 1, 7, 8, 59, 59, 999));
+	assertTrue (strategy.mustRotate(nullptr));
+	assertFalse (strategy.mustRotate(nullptr));
+	RotationTestTime::set(DateTime(2024, 1, 7, 9));
+	assertTrue (strategy.mustRotate(nullptr));
+	assertFalse (strategy.mustRotate(nullptr));
 }
 
 
@@ -1343,6 +1400,8 @@ CppUnit::Test* FileChannelTest::suite()
 	CppUnit_addLongTest(pSuite, FileChannelTest, testRotateAtTimeHourLocal);
 	CppUnit_addLongTest(pSuite, FileChannelTest, testRotateAtTimeMinUTC);
 	CppUnit_addLongTest(pSuite, FileChannelTest, testRotateAtTimeMinLocal);
+	CppUnit_addTest(pSuite, FileChannelTest, testDailyRotation);
+	CppUnit_addTest(pSuite, FileChannelTest, testDailyRotationAfterClockJump);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeInvalid);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateByStrategy);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchive);
