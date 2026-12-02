@@ -16,6 +16,7 @@
 #include "Poco/Data/SimpleRowFormatter.h"
 #include "Poco/String.h"
 #include "Poco/Exception.h"
+#include <compare>
 
 
 namespace Poco::Data {
@@ -294,22 +295,29 @@ bool Row::operator < (const Row& other) const
 			return false;
 
 		case COMPARE_AS_INTEGER:
-			if (_values[it->get<0>()].convert<Poco::Int64>() <
-				other._values[it->get<0>()].convert<Poco::Int64>())
-				return true;
-			else if (_values[it->get<0>()].convert<Poco::Int64>() !=
-				other._values[it->get<0>()].convert<Poco::Int64>())
-				return false;
-			break;
-
 		case COMPARE_AS_FLOAT:
-			if (_values[it->get<0>()].convert<double>() <
-				other._values[it->get<0>()].convert<double>())
-				return true;
-			// CodeQL [cpp/float-equality]: intentional exact comparison in dynamic type system
-			else if (_values[it->get<0>()].convert<double>() !=
-				other._values[it->get<0>()].convert<double>())
-				return false;
+			{
+				const Poco::Dynamic::Var& value = _values[it->get<0>()];
+				const Poco::Dynamic::Var& otherValue = other._values[it->get<0>()];
+				std::partial_ordering order = std::partial_ordering::equivalent;
+				// The criterion declares the column numeric, but a connector may return its values as strings.
+				if (!value.isEmpty() && !otherValue.isEmpty() && (value.isString() || otherValue.isString()))
+				{
+					if (it->get<1>() == COMPARE_AS_INTEGER)
+						order = value.convert<Poco::Int64>() <=> otherValue.convert<Poco::Int64>();
+					else
+						order = value.convert<double>() <=> otherValue.convert<double>();
+				}
+				else
+				{
+					// Numbers of different types by value, NULL first; converting both to Int64 or double can throw.
+					order = value.compareByKind(otherValue);
+				}
+				if (std::is_lt(order))
+					return true;
+				else if (std::is_neq(order))
+					return false;
+			}
 			break;
 
 		case COMPARE_AS_STRING:

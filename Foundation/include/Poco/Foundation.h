@@ -116,6 +116,27 @@ using namespace std::literals;
 
 
 //
+// Foundation_DECLARE_INSTANTIATION and Foundation_DEFINE_INSTANTIATION declare and
+// define an explicit instantiation of a class template in Foundation, so that code
+// that uses the template uses the one of the library instead of instantiating its own.
+// With MinGW, a DLL does not export the inline members of an explicit instantiation,
+// so code that uses the template instantiates it itself.
+//
+#if defined(POCO_COMPILER_MINGW)
+	#define Foundation_DECLARE_INSTANTIATION(...)
+#elif defined(POCO_OS_FAMILY_WINDOWS) && defined(Foundation_EXPORTS)
+	#define Foundation_DECLARE_INSTANTIATION(...) extern template class __VA_ARGS__;
+#else
+	#define Foundation_DECLARE_INSTANTIATION(...) extern template class Foundation_API __VA_ARGS__;
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS) && defined(Foundation_EXPORTS)
+	#define Foundation_DEFINE_INSTANTIATION(...) template class Foundation_API __VA_ARGS__;
+#else
+	#define Foundation_DEFINE_INSTANTIATION(...) template class __VA_ARGS__;
+#endif
+
+
+//
 // Guard for headers that use std::numeric_limits<>::min()/max().
 //
 // A function-like min() or max() macro breaks those headers, and the compiler

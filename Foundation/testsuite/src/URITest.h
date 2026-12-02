@@ -43,6 +43,7 @@ public:
 	void testResolveRawPath();
 	void testNormalizeRawPath();
 	void testCompareRawPath();
+	void testPortSyntax();
 
 	void setUp() override;
 	void tearDown() override;

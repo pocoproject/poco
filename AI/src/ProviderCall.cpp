@@ -290,7 +290,7 @@ std::string stringOf(const Poco::JSON::Object::Ptr& pObject, const std::string& 
 Poco::UInt64 countOf(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
 {
 	const Poco::Dynamic::Var value = memberOf(pObject, key);
-	if (!value.isInteger() || value.isBoolean()) return 0;
+	if (!value.isInteger()) return 0;
 	try
 	{
 		const Poco::Int64 count = value.convert<Poco::Int64>();

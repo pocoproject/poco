@@ -14,6 +14,7 @@
 
 #include "Poco/Data/AbstractExtractor.h"
 #include "Poco/Data/Transcoder.h"
+#include "Poco/Debugger.h"
 #include "Poco/Exception.h"
 
 

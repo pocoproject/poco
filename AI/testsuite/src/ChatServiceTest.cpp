@@ -1749,6 +1749,7 @@ void ChatServiceTest::testEndpointManage()
 	// integer, and what is left out gets its default.
 	assertEqual(400, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":\"false\"}]}", "root", true).status);
 	assertEqual(400, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"maxTokens\":1.5}]}", "root", true).status);
+	assertEqual(400, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"maxTokens\":true}]}", "root", true).status);
 	assertEqual(200, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true},{\"name\":\"lab\",\"baseUrl\":\"http://lab.test/v1\"}]}", "root", true).status);
 	assertTrue(!service.settings().providers[1].enabled);
 }

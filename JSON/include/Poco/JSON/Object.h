@@ -27,11 +27,15 @@
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Dynamic/Struct.h"
 #include "Poco/Nullable.h"
+#include <atomic>
+#include <cstddef>
+#include <iterator>
 #include <map>
 #include <vector>
 #include <deque>
 #include <iostream>
-#include <sstream>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -99,9 +103,6 @@ public:
 
 	Object(const Object& copy);
 		/// Creates an Object by copying another one.
-		///
-		/// Struct is not copied to keep the operation as
-		/// efficient as possible (when needed, it will be generated upon request).
 
 	Object(Object&& other) noexcept(NOTHROW_MOVE_CONSTRUCTIBLE);
 		/// Move constructor
@@ -127,8 +128,13 @@ public:
 	[[nodiscard]] bool getLowercaseHex() const;
 		/// Returns the flag for using lowercase hex numbers
 
+	[[nodiscard]] bool getPreserveInsertionOrder() const;
+		/// Returns true if the object preserves the insertion order of its properties.
+
 	[[nodiscard]] Iterator begin();
 		/// Returns begin iterator for values.
+		/// A write through the iterator is not seen by an existing cached
+		/// conversion; write with mutableValue() or set() instead.
 
 	[[nodiscard]] ConstIterator begin() const;
 		/// Returns const begin iterator for values.
@@ -138,6 +144,23 @@ public:
 
 	[[nodiscard]] ConstIterator end() const;
 		/// Returns const end iterator for values.
+
+	[[nodiscard]] ConstIterator find(const std::string& key) const;
+		/// Returns a const iterator to the property with the given key,
+		/// or end() if there is none.
+
+	[[nodiscard]] ConstIterator memberAt(std::size_t position) const;
+		/// Returns a const iterator to the property at position, which must be
+		/// less than size(), in the order of stringify(): the insertion order if
+		/// the object preserves it, otherwise the key order. Takes constant time
+		/// if the object preserves the insertion order, otherwise linear time.
+
+	[[nodiscard]] Dynamic::Var& mutableValue(ConstIterator it);
+		/// Returns the value of the property at it, which must not be end(),
+		/// for writing and marks the cached Poco::DynamicStruct and
+		/// Poco::OrderedDynamicStruct conversions as stale, so that the next
+		/// conversion rebuilds them. A write through a reference that is kept
+		/// across a later conversion is not seen by that conversion.
 
 	[[nodiscard]] Dynamic::Var get(const std::string& key) const;
 		/// Retrieves a property. An empty value is
@@ -330,13 +353,13 @@ private:
 				{
 					Object::Ptr pObj = obj->getObject(it->first);
 					S str = makeStructImpl<S>(pObj);
-					ds.insert(it->first, str);
+					ds.insert(it->first, std::move(str));
 				}
 				else if (obj->isArray(it->first))
 				{
 					Array::Ptr pArr = obj->getArray(it->first);
 					std::vector<Poco::Dynamic::Var> v = Poco::JSON::Array::makeArray(pArr);
-					ds.insert(it->first, v);
+					ds.insert(it->first, std::move(v));
 				}
 				else
 					ds.insert(it->first, it->second);
@@ -352,13 +375,13 @@ private:
 				{
 					Object::Ptr pObj = obj->getObject(it->first);
 					S str = makeStructImpl<S>(pObj);
-					ds.insert(it->first, str);
+					ds.insert(it->first, std::move(str));
 				}
 				else if (obj->isArray(it))
 				{
 					Array::Ptr pArr = obj->getArray(it->first);
 					std::vector<Poco::Dynamic::Var> v = Poco::JSON::Array::makeArray(pArr);
-					ds.insert(it->first, v);
+					ds.insert(it->first, std::move(v));
 				}
 				else
 					ds.insert(it->first, it->second);
@@ -383,8 +406,8 @@ private:
 	bool              _lowercaseHex;
 	mutable StructPtr    _pStruct;
 	mutable OrdStructPtr _pOrdStruct;
-	mutable bool         _structModified;
-	mutable bool         _ordStructModified;
+	mutable std::atomic<bool> _structModified;
+	mutable std::atomic<bool> _ordStructModified;
 };
 
 
@@ -436,6 +459,35 @@ inline Object::Iterator Object::end()
 inline Object::ConstIterator Object::end() const
 {
 	return _values.end();
+}
+
+
+inline Object::ConstIterator Object::find(const std::string& key) const
+{
+	return _values.find(key);
+}
+
+
+inline Object::ConstIterator Object::memberAt(std::size_t position) const
+{
+	poco_assert_dbg (position < _values.size());
+	if (_preserveInsOrder) return _keys[position];
+	return std::next(_values.begin(), static_cast<std::ptrdiff_t>(position));
+}
+
+
+inline bool Object::getPreserveInsertionOrder() const
+{
+	return _preserveInsOrder;
+}
+
+
+inline Dynamic::Var& Object::mutableValue(ConstIterator it)
+{
+	_structModified.store(true, std::memory_order_relaxed);
+	_ordStructModified.store(true, std::memory_order_relaxed);
+	// Erasing the empty range at it returns it as an Iterator.
+	return _values.erase(it, it)->second;
 }
 
 
@@ -501,8 +553,8 @@ inline void Object::remove(const std::string& key)
 		}
 	}
 	_values.erase(key);
-	_structModified = true;
-	_ordStructModified = true;
+	_structModified.store(true, std::memory_order_relaxed);
+	_ordStructModified.store(true, std::memory_order_relaxed);
 }
 
 
@@ -537,10 +589,10 @@ namespace Poco::Dynamic {
 
 
 template <>
-class VarHolderImpl<JSON::Object::Ptr>: public VarHolder
+class JSON_API VarHolderImpl<JSON::Object::Ptr>: public VarHolder
 {
 public:
-	VarHolderImpl(const JSON::Object::Ptr& val): _val(val)
+	explicit VarHolderImpl(const JSON::Object::Ptr& val): _val(val)
 	{
 	}
 
@@ -550,94 +602,19 @@ public:
 
 	~VarHolderImpl() override = default;
 
-	const std::type_info& type() const override
-	{
-		return typeid(JSON::Object::Ptr);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(Int8&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(bool& value) const override;
 
-	void convert(Int16&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(std::string& s) const override;
 
-	void convert(Int32&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(DateTime& val) const override;
 
-	void convert(Int64&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(LocalDateTime& ldt) const override;
 
-	void convert(UInt8&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(Timestamp& ts) const override;
 
-	void convert(UInt16&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt32&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt64&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(bool& value) const override
-	{
-		value = !_val.isNull() && _val->size() > 0;
-	}
-
-	void convert(float&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(double&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(char&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(std::string& s) const override
-	{
-		std::ostringstream oss;
-		_val->stringify(oss);
-		s = oss.str();
-	}
-
-	void convert(DateTime& /*val*/) const override
-	{
-		throw NotImplementedException("Conversion not implemented: JSON:Object => DateTime");
-	}
-
-	void convert(LocalDateTime& /*ldt*/) const override
-	{
-		throw NotImplementedException("Conversion not implemented: JSON:Object => LocalDateTime");
-	}
-
-	void convert(Timestamp& /*ts*/) const override
-	{
-		throw NotImplementedException("Conversion not implemented: JSON:Object => Timestamp");
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -647,47 +624,79 @@ public:
 		return _val;
 	}
 
-	bool isArray() const override
+	[[nodiscard]] std::size_t size() const override
 	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return false;
-	}
-
-	bool isSigned() const override
-	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
+		return _val.isNull() ? 0 : _val->size();
 	}
 
 protected:
+	using VarHolder::at;
+
+	[[nodiscard]] Var& at(std::string_view name) override
+	{
+		// Looked up first, so that a null pointer gives NotFoundException like the const overload.
+		const auto it = property(name);
+		return _val->mutableValue(it);
+	}
+
+	[[nodiscard]] const Var& at(std::string_view name) const override
+	{
+		return property(name)->second;
+	}
+
+	void moveCursor(Impl::ElementCursor& cursor, std::size_t position) const override
+	{
+		if (_val.isNull() || _val->getPreserveInsertionOrder())
+			VarHolder::moveCursor(cursor, position);
+		else
+			Impl::moveCursor(*_val, cursor, position);
+	}
+
+	[[nodiscard]] const Var* element(const Impl::ElementCursor& cursor, std::size_t position) const override
+	{
+		if (_val.isNull() || position >= _val->size()) return nullptr;
+		return &memberAt(cursor, position)->second;
+	}
+
+	[[nodiscard]] Var* element(const Impl::ElementCursor& cursor, std::size_t position) override
+	{
+		if (_val.isNull() || position >= _val->size()) return nullptr;
+		return &_val->mutableValue(memberAt(cursor, position));
+	}
+
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object::Ptr>) override
 	{
 		return moveHolder(pVarHolder, _val);
 	}
 
 private:
+	[[nodiscard]] JSON::Object::ConstIterator memberAt(const Impl::ElementCursor& cursor, std::size_t position) const
+		/// Returns the property at position in the order of the object.
+	{
+		if (_val->getPreserveInsertionOrder()) return _val->memberAt(position);
+		return Impl::cursorIterator(*_val, cursor, position);
+	}
+
+	[[nodiscard]] JSON::Object::ConstIterator property(std::string_view name) const
+	{
+		const std::string key(name);
+		if (!_val.isNull())
+		{
+			const auto it = _val->find(key);
+			if (it != _val->end()) return it;
+		}
+		throw NotFoundException(key);
+	}
+
 	JSON::Object::Ptr _val;
 };
 
 
 template <>
-class VarHolderImpl<JSON::Object>: public VarHolder
+class JSON_API VarHolderImpl<JSON::Object>: public VarHolder
 {
 public:
-	VarHolderImpl(const JSON::Object& val): _val(val)
+	explicit VarHolderImpl(const JSON::Object& val): _val(val)
 	{
 	}
 
@@ -697,94 +706,19 @@ public:
 
 	~VarHolderImpl() override = default;
 
-	const std::type_info& type() const override
-	{
-		return typeid(JSON::Object);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(Int8&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(bool& value) const override;
 
-	void convert(Int16&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(std::string& s) const override;
 
-	void convert(Int32&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(DateTime& val) const override;
 
-	void convert(Int64&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(LocalDateTime& ldt) const override;
 
-	void convert(UInt8&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(Timestamp& ts) const override;
 
-	void convert(UInt16&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt32&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt64&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(bool& value) const override
-	{
-		value = _val.size() > 0;
-	}
-
-	void convert(float&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(double&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(char&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(std::string& s) const override
-	{
-		std::ostringstream oss;
-		_val.stringify(oss);
-		s = oss.str();
-	}
-
-	void convert(DateTime& /*val*/) const override
-	{
-		throw NotImplementedException("Conversion not implemented: JSON:Object => DateTime");
-	}
-
-	void convert(LocalDateTime& /*ldt*/) const override
-	{
-		throw NotImplementedException("Conversion not implemented: JSON:Object => LocalDateTime");
-	}
-
-	void convert(Timestamp& /*ts*/) const override
-	{
-		throw NotImplementedException("Conversion not implemented: JSON:Object => Timestamp");
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -794,38 +728,64 @@ public:
 		return _val;
 	}
 
-	bool isArray() const override
+	[[nodiscard]] std::size_t size() const override
 	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return false;
-	}
-
-	bool isSigned() const override
-	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
+		return _val.size();
 	}
 
 protected:
+	using VarHolder::at;
+
+	[[nodiscard]] Var& at(std::string_view name) override
+	{
+		return _val.mutableValue(property(name));
+	}
+
+	[[nodiscard]] const Var& at(std::string_view name) const override
+	{
+		return property(name)->second;
+	}
+
+	void moveCursor(Impl::ElementCursor& cursor, std::size_t position) const override
+	{
+		if (_val.getPreserveInsertionOrder())
+			VarHolder::moveCursor(cursor, position);
+		else
+			Impl::moveCursor(_val, cursor, position);
+	}
+
+	[[nodiscard]] const Var* element(const Impl::ElementCursor& cursor, std::size_t position) const override
+	{
+		return (position < _val.size()) ? &memberAt(cursor, position)->second : nullptr;
+	}
+
+	[[nodiscard]] Var* element(const Impl::ElementCursor& cursor, std::size_t position) override
+	{
+		return (position < _val.size()) ? &_val.mutableValue(memberAt(cursor, position)) : nullptr;
+	}
+
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object>) override
 	{
 		return moveHolder(pVarHolder, _val);
 	}
 
 private:
+	[[nodiscard]] JSON::Object::ConstIterator memberAt(const Impl::ElementCursor& cursor, std::size_t position) const
+		/// Returns the property at position in the order of the object.
+	{
+		if (_val.getPreserveInsertionOrder()) return _val.memberAt(position);
+		return Impl::cursorIterator(_val, cursor, position);
+	}
+
+	[[nodiscard]] JSON::Object::ConstIterator property(std::string_view name) const
+	{
+		const std::string key(name);
+		const auto it = _val.find(key);
+		if (it != _val.end()) return it;
+
+		throw NotFoundException(key);
+	}
+
 	JSON::Object _val;
 };
 

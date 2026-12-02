@@ -28,6 +28,11 @@
 #include "MemoryPoolTest.h"
 #include "AnyTest.h"
 #include "VarTest.h"
+#include "VarConversionTest.h"
+#include "VarOperatorTest.h"
+#include "VarContainerTest.h"
+#include "VarJSONTest.h"
+#include "VarIteratorTest.h"
 #include "FormatTest.h"
 #include "TuplesTest.h"
 #ifndef POCO_VXWORKS
@@ -63,6 +68,11 @@ CppUnit::Test* CoreTestSuite::suite()
 	pSuite->addTest(MemoryPoolTest::suite());
 	pSuite->addTest(AnyTest::suite());
 	pSuite->addTest(VarTest::suite());
+	pSuite->addTest(VarConversionTest::suite());
+	pSuite->addTest(VarOperatorTest::suite());
+	pSuite->addTest(VarContainerTest::suite());
+	pSuite->addTest(VarJSONTest::suite());
+	pSuite->addTest(VarIteratorTest::suite());
 	pSuite->addTest(FormatTest::suite());
 	pSuite->addTest(TuplesTest::suite());
 #ifndef POCO_VXWORKS

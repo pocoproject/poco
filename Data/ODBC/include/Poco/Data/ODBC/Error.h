@@ -26,6 +26,7 @@
 #include "Poco/UnWindows.h"
 #endif
 #include <sqlext.h>
+#include <memory>
 
 
 namespace Poco::Data::ODBC {

@@ -14,9 +14,14 @@
 
 #include "Poco/Data/Date.h"
 #include "Poco/DateTime.h"
+#include "Poco/DateTimeFormatter.h"
+#include "Poco/LocalDateTime.h"
 #include "Poco/NumberFormatter.h"
+#include "Poco/Timestamp.h"
 #include "Poco/Data/DynamicDateTime.h"
 #include "Poco/Dynamic/Var.h"
+#include <string>
+#include <typeinfo>
 
 
 using Poco::DateTime;
@@ -98,6 +103,45 @@ Date& Date::operator = (const Var& var)
 
 
 } // namespace Poco::Data
+
+
+namespace Poco::Dynamic {
+
+
+const std::type_info& VarHolderImpl<Poco::Data::Date>::type() const
+{
+	return typeid(Poco::Data::Date);
+}
+
+
+void VarHolderImpl<Poco::Data::Date>::convert(Poco::Timestamp& val) const
+{
+	DateTime dt;
+	dt.assign(_val.year(), _val.month(), _val.day());
+	val = dt.timestamp();
+}
+
+
+void VarHolderImpl<Poco::Data::Date>::convert(Poco::DateTime& val) const
+{
+	val.assign(_val.year(), _val.month(), _val.day());
+}
+
+
+void VarHolderImpl<Poco::Data::Date>::convert(Poco::LocalDateTime& val) const
+{
+	val.assign(_val.year(), _val.month(), _val.day());
+}
+
+
+void VarHolderImpl<Poco::Data::Date>::convert(std::string& val) const
+{
+	const DateTime dt(_val.year(), _val.month(), _val.day());
+	val = DateTimeFormatter::format(dt, "%Y/%m/%d");
+}
+
+
+} // namespace Poco::Dynamic
 
 
 #ifdef __GNUC__

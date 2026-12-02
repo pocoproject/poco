@@ -26,6 +26,7 @@
 #include "Poco/String.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
+#include "Poco/Debugger.h"
 #include "Poco/AutoPtr.h"
 #include <ostream>
 #include <limits>

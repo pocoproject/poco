@@ -17,6 +17,7 @@
 #include <cstring>
 #include <functional>
 #include <new>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -1282,6 +1283,28 @@ void URITest::testCompareRawPath()
 }
 
 
+void URITest::testPortSyntax()
+{
+	assertTrue (URI("http://h:8080/p").getPort() == 8080);
+	assertTrue (URI("http://h:65535/p").getPort() == 65535);
+	assertTrue (URI("http://h:/p").getPort() == 80);
+
+	const std::vector<std::string> invalid{"http://h:80 /p", "http://h: 80/p", "http://h:8,080/p", "http://h:+80/p",
+		"http://h:-80/p", "http://h:0/p", "http://h:65536/p", "http://h:0x50/p", "http://h:80a/p"};
+	for (const std::string& text: invalid)
+	{
+		try
+		{
+			URI uri(text);
+			fail("port not rejected: " + text);
+		}
+		catch (Poco::URISyntaxException&)
+		{
+		}
+	}
+}
+
+
 void URITest::setUp()
 {
 }
@@ -1315,6 +1338,7 @@ CppUnit::Test* URITest::suite()
 	CppUnit_addTest(pSuite, URITest, testResolveRawPath);
 	CppUnit_addTest(pSuite, URITest, testNormalizeRawPath);
 	CppUnit_addTest(pSuite, URITest, testCompareRawPath);
+	CppUnit_addTest(pSuite, URITest, testPortSyntax);
 
 	return pSuite;
 }

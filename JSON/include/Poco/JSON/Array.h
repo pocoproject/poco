@@ -22,8 +22,10 @@
 #include "Poco/JSON/VarTypeIds.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/Var.h"
+#include <atomic>
 #include <vector>
-#include <sstream>
+#include <iosfwd>
+#include <cstddef>
 #include <utility>
 
 
@@ -128,6 +130,14 @@ public:
 	[[nodiscard]] Dynamic::Var get(unsigned int index) const;
 		/// Retrieves the element at the given index.
 		/// Will return an empty value when the element doesn't exist.
+
+	[[nodiscard]] Dynamic::Var& mutableValue(std::size_t index);
+		/// Returns the element at the given index for writing and marks the
+		/// cached Poco::Dynamic::Array conversion as stale, so that the next
+		/// conversion rebuilds it. A write through a reference that is kept
+		/// across a later conversion is not seen by that conversion.
+		///
+		/// Throws RangeException if the element doesn't exist.
 
 	[[nodiscard]] Array::Ptr getArray(unsigned int index) const;
 		/// Retrieves an array. When the element is not
@@ -235,7 +245,7 @@ private:
 
 	ValueVec         _values;
 	mutable ArrayPtr _pArray;
-	mutable bool     _modified;
+	mutable std::atomic<bool> _modified;
 	// Note:
 	//  The flags are the defaults for stringify(out, indent, step) and
 	//  Dynamic::Var::toString(), which have no options argument.
@@ -296,6 +306,15 @@ inline bool Array::empty() const
 }
 
 
+inline Dynamic::Var& Array::mutableValue(std::size_t index)
+{
+	if (index >= _values.size()) throw RangeException("Array index out of range");
+
+	_modified.store(true, std::memory_order_relaxed);
+	return _values[index];
+}
+
+
 inline bool Array::isArray(unsigned int index) const
 {
 	Dynamic::Var value = get(index);
@@ -318,7 +337,7 @@ inline bool Array::isArray(ConstIterator& it) const
 inline Array& Array::add(const Dynamic::Var& value)
 {
 	_values.push_back(value);
-	_modified = true;
+	_modified.store(true, std::memory_order_relaxed);
 	return *this;
 }
 
@@ -327,7 +346,7 @@ inline Array& Array::set(unsigned int index, const Dynamic::Var& value)
 {
 	if (index >= _values.size()) _values.resize(index + 1);
 	_values[index] = value;
-	_modified = true;
+	_modified.store(true, std::memory_order_relaxed);
 	return *this;
 }
 
@@ -335,7 +354,7 @@ inline Array& Array::set(unsigned int index, const Dynamic::Var& value)
 inline void Array::remove(unsigned int index)
 {
 	_values.erase(_values.begin() + index);
-	_modified = true;
+	_modified.store(true, std::memory_order_relaxed);
 }
 
 
@@ -346,10 +365,10 @@ namespace Poco::Dynamic {
 
 
 template <>
-class VarHolderImpl<JSON::Array::Ptr>: public VarHolder
+class JSON_API VarHolderImpl<JSON::Array::Ptr>: public VarHolder
 {
 public:
-	VarHolderImpl(const JSON::Array::Ptr& val): _val(val)
+	explicit VarHolderImpl(const JSON::Array::Ptr& val): _val(val)
 	{
 	}
 
@@ -359,94 +378,13 @@ public:
 
 	~VarHolderImpl() override = default;
 
-	const std::type_info& type() const override
-	{
-		return typeid(JSON::Array::Ptr);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(Int8&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(bool& value) const override;
 
-	void convert(Int16&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(std::string& s) const override;
 
-	void convert(Int32&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(Int64&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt8&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt16&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt32&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt64&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(bool& value) const override
-	{
-		value = !_val.isNull() && _val->size() > 0;
-	}
-
-	void convert(float&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(double&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(char&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(std::string& s) const override
-	{
-		std::ostringstream oss;
-		_val->stringify(oss);
-		s = oss.str();
-	}
-
-	void convert(DateTime& /*val*/) const override
-	{
-		throw BadCastException("Cannot convert Array to DateTime");
-	}
-
-	void convert(LocalDateTime& /*ldt*/) const override
-	{
-		throw BadCastException("Cannot convert Array to LocalDateTime");
-	}
-
-	void convert(Timestamp& /*ts*/) const override
-	{
-		throw BadCastException("Cannot convert Array to Timestamp");
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -456,27 +394,43 @@ public:
 		return _val;
 	}
 
-	bool isInteger() const override
+	[[nodiscard]] bool isArray() const override
 	{
-		return false;
+		return true;
 	}
 
-	bool isSigned() const override
+	[[nodiscard]] std::size_t size() const override
 	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
+		return _val.isNull() ? 0 : _val->size();
 	}
 
 protected:
+	using VarHolder::at;
+
+	[[nodiscard]] Var& at(std::size_t index) override
+	{
+		if (_val.isNull()) throw RangeException("Array index out of range");
+
+		return _val->mutableValue(index);
+	}
+
+	[[nodiscard]] const Var& at(std::size_t index) const override
+	{
+		if (!_val.isNull() && index < _val->size()) return _val->begin()[static_cast<std::ptrdiff_t>(index)];
+
+		throw RangeException("Array index out of range");
+	}
+
+	[[nodiscard]] const Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) const override
+	{
+		return (!_val.isNull() && position < _val->size()) ? &_val->begin()[static_cast<std::ptrdiff_t>(position)] : nullptr;
+	}
+
+	[[nodiscard]] Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) override
+	{
+		return (!_val.isNull() && position < _val->size()) ? &_val->mutableValue(position) : nullptr;
+	}
+
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array::Ptr>) override
 	{
 		return moveHolder(pVarHolder, _val);
@@ -488,10 +442,10 @@ private:
 
 
 template <>
-class VarHolderImpl<JSON::Array>: public VarHolder
+class JSON_API VarHolderImpl<JSON::Array>: public VarHolder
 {
 public:
-	VarHolderImpl(const JSON::Array& val): _val(val)
+	explicit VarHolderImpl(const JSON::Array& val): _val(val)
 	{
 	}
 
@@ -501,94 +455,13 @@ public:
 
 	~VarHolderImpl() override = default;
 
-	const std::type_info& type() const override
-	{
-		return typeid(JSON::Array);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(Int8&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(bool& value) const override;
 
-	void convert(Int16&) const override
-	{
-		throw BadCastException();
-	}
+	void convert(std::string& s) const override;
 
-	void convert(Int32&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(Int64&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt8&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt16&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt32&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(UInt64&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(bool& value) const override
-	{
-		value = _val.size() > 0;
-	}
-
-	void convert(float&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(double&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(char&) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(std::string& s) const override
-	{
-		std::ostringstream oss;
-		_val.stringify(oss);
-		s = oss.str();
-	}
-
-	void convert(DateTime& /*val*/) const override
-	{
-		throw BadCastException("Cannot convert Array to DateTime");
-	}
-
-	void convert(LocalDateTime& /*ldt*/) const override
-	{
-		throw BadCastException("Cannot convert Array to LocalDateTime");
-	}
-
-	void convert(Timestamp& /*ts*/) const override
-	{
-		throw BadCastException("Cannot convert Array to Timestamp");
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -598,27 +471,41 @@ public:
 		return _val;
 	}
 
-	bool isInteger() const override
+	[[nodiscard]] bool isArray() const override
 	{
-		return false;
+		return true;
 	}
 
-	bool isSigned() const override
+	[[nodiscard]] std::size_t size() const override
 	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
+		return _val.size();
 	}
 
 protected:
+	using VarHolder::at;
+
+	[[nodiscard]] Var& at(std::size_t index) override
+	{
+		return _val.mutableValue(index);
+	}
+
+	[[nodiscard]] const Var& at(std::size_t index) const override
+	{
+		if (index < _val.size()) return _val.begin()[static_cast<std::ptrdiff_t>(index)];
+
+		throw RangeException("Array index out of range");
+	}
+
+	[[nodiscard]] const Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) const override
+	{
+		return (position < _val.size()) ? &_val.begin()[static_cast<std::ptrdiff_t>(position)] : nullptr;
+	}
+
+	[[nodiscard]] Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) override
+	{
+		return (position < _val.size()) ? &_val.mutableValue(position) : nullptr;
+	}
+
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array>) override
 	{
 		return moveHolder(pVarHolder, _val);
