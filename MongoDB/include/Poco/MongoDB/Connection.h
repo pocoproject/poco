@@ -48,6 +48,11 @@ class MongoDB_API Connection
 	/// - Each thread has its own Connection instance
 	/// - Use ObjectPool<Connection> with PooledConnection for connection pooling
 	/// - Protect shared Connection with external mutex
+	///
+	/// TCP_NODELAY is set on the TCP sockets that a Connection creates, so that
+	/// requests are not delayed by Nagle's algorithm. A socket given to the
+	/// constructor or to connect() as a Poco::Net::StreamSocket, or created by a
+	/// SocketFactory subclass, is used as it is.
 {
 public:
 	using Ptr = Poco::SharedPtr<Connection>;
@@ -66,8 +71,8 @@ public:
 			/// Poco::Net::SecureStreamSocket (if secure is true) connected to the
 			/// given host and port number.
 			///
-			/// The default implementation will throw a Poco::NotImplementedException
-			/// if secure is true.
+			/// The default implementation sets TCP_NODELAY on the socket and
+			/// throws a Poco::NotImplementedException if secure is true.
 	};
 
 	Connection();
@@ -101,6 +106,9 @@ public:
 
 	[[nodiscard]] Poco::Net::SocketAddress address() const;
 		/// Returns the address of the MongoDB server.
+
+	[[nodiscard]] const Poco::Net::StreamSocket& socket() const noexcept;
+		/// Returns the socket of the connection.
 
 	void connect(const std::string& hostAndPort);
 		/// Connects to the given MongoDB server.
@@ -199,6 +207,12 @@ private:
 inline Net::SocketAddress Connection::address() const
 {
 	return _address;
+}
+
+
+inline const Net::StreamSocket& Connection::socket() const noexcept
+{
+	return _socket;
 }
 
 

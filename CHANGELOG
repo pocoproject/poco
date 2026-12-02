@@ -309,6 +309,10 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5751 Poco::MongoDB::Connection and the default Connection::SocketFactory set TCP_NODELAY on
+  the TCP sockets they create, also those of ReplicaSet and the connection pool, so that a request
+  written in more than one send is not delayed by Nagle's algorithm. Sockets given to Connection or
+  created by a SocketFactory subclass are left unchanged. New: Connection::socket().
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.

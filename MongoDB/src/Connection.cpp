@@ -27,6 +27,18 @@ using namespace std::string_literals;
 namespace Poco::MongoDB {
 
 
+namespace
+{
+	void setNoDelay(Poco::Net::StreamSocket& socket, const Poco::Net::SocketAddress& address)
+	{
+#if defined(POCO_HAS_UNIX_SOCKET)
+		if (address.family() != Poco::Net::SocketAddress::UNIX_LOCAL)
+#endif
+			socket.setNoDelay(true);
+	}
+}
+
+
 Connection::SocketFactory::SocketFactory() = default;
 
 
@@ -43,6 +55,7 @@ Poco::Net::StreamSocket Connection::SocketFactory::createSocket(const std::strin
 			socket.connect(addr, connectTimeout);
 		else
 			socket.connect(addr);
+		setNoDelay(socket, addr);
 		return socket;
 	}
 	else throw Poco::NotImplementedException("Default SocketFactory implementation does not support SecureStreamSocket");
@@ -106,6 +119,7 @@ Connection::~Connection()
 void Connection::connect()
 {
 	_socket.connect(_address);
+	setNoDelay(_socket, _address);
 }
 
 
@@ -137,6 +151,7 @@ void Connection::connect(const Poco::Net::SocketAddress& addrs, const Poco::Time
 		_socket.connect(_address, connectTimeout);
 	else
 		_socket.connect(_address);
+	setNoDelay(_socket, _address);
 
 	if (socketTimeout > 0)
 	{
