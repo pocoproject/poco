@@ -31,6 +31,7 @@ POCO_DECLARE_EXCEPTION(SSH_API, SSHKeyExchangeException, SSHException)
 POCO_DECLARE_EXCEPTION(SSH_API, SSHAuthenticationException, SSHException)
 POCO_DECLARE_EXCEPTION(SSH_API, SSHChannelException, SSHException)
 POCO_DECLARE_EXCEPTION(SSH_API, SSHConnectionException, SSHException)
+POCO_DECLARE_EXCEPTION(SSH_API, SSHHostKeyException, SSHException)
 
 
 } } // namespace Poco::SSH

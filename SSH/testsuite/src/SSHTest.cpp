@@ -19,6 +19,7 @@
 #include "Poco/SSH/SSHException.h"
 #include "Poco/Path.h"
 #include "Poco/File.h"
+#include "Poco/FileStream.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Thread.h"
 #include "Poco/Event.h"
@@ -864,6 +865,70 @@ namespace
 		return cfg;
 	}
 
+	using KeyPtr = std::unique_ptr<ssh_key_struct, void (*)(ssh_key)>;
+
+	KeyPtr importPrivateKey(const std::string& privateKeyFile)
+		/// Reads a private key file, such as the host key file of the test server.
+	{
+		ssh_key key = nullptr;
+		if (ssh_pki_import_privkey_file(privateKeyFile.c_str(), nullptr, nullptr, nullptr, &key) != SSH_OK)
+			throw Poco::IOException("Cannot read the private key", privateKeyFile);
+		return KeyPtr(key, ssh_key_free);
+	}
+
+	std::string hostKeyFingerprint(const std::string& privateKeyFile)
+		/// Returns the SHA256 fingerprint of the key as the OpenSSH tools print it.
+	{
+		const KeyPtr key = importPrivateKey(privateKeyFile);
+		unsigned char* hash = nullptr;
+		std::size_t hashLength = 0;
+		if (ssh_get_publickey_hash(key.get(), SSH_PUBLICKEY_HASH_SHA256, &hash, &hashLength) != SSH_OK)
+			throw Poco::IOException("Cannot hash the public key", privateKeyFile);
+		char* fingerprint = ssh_get_fingerprint_hash(SSH_PUBLICKEY_HASH_SHA256, hash, hashLength);
+		ssh_clean_pubkey_hash(&hash);
+		if (fingerprint == nullptr)
+			throw Poco::IOException("Cannot format the fingerprint", privateKeyFile);
+		const std::string result(fingerprint);
+		ssh_string_free_char(fingerprint);
+		return result;
+	}
+
+	std::string hostKeyPublicKey(const std::string& privateKeyFile)
+		/// Returns the public key in base64, as a known hosts file writes it.
+	{
+		const KeyPtr key = importPrivateKey(privateKeyFile);
+		char* base64 = nullptr;
+		if (ssh_pki_export_pubkey_base64(key.get(), &base64) != SSH_OK)
+			throw Poco::IOException("Cannot export the public key", privateKeyFile);
+		const std::string result(base64);
+		ssh_string_free_char(base64);
+		return result;
+	}
+
+	std::string knownHostsFile(const std::string& keyDir)
+		/// The known hosts file of the clients of a test; it does not exist until the test writes it.
+	{
+		return Poco::Path(keyDir, "known_hosts").toString();
+	}
+
+	void writeKnownHosts(const std::string& path, Poco::UInt16 port, const std::string& privateKeyFile)
+		/// Writes a known hosts file that records the key as the key of the test server.
+	{
+		Poco::FileOutputStream ostr(path);
+		ostr << "[127.0.0.1]:" << port << " ssh-ed25519 " << hostKeyPublicKey(privateKeyFile) << "\n";
+	}
+
+	void trustHostKey(SSHClient& client, const std::string& keyDir)
+		/// Lets the client accept the host key of the test server in keyDir, and no other key.
+	{
+		const std::string fingerprint = hostKeyFingerprint(SSHHostKeyManager::ensureHostKey(keyDir));
+		client.setKnownHostsFile(knownHostsFile(keyDir));
+		client.setHostKeyVerifier([fingerprint](const SSHClient::HostKey& hostKey)
+		{
+			return hostKey.fingerprint == fingerprint;
+		});
+	}
+
 	void authorizeKey(const std::string& privateKeyFile, const std::string& keyFile)
 		/// Writes the public key of the private key file to an authorized keys file, whose name is UTF-8 also on
 		/// Windows, where libssh opens a file name in the ANSI code page.
@@ -880,11 +945,14 @@ namespace
 		Poco::File(publicKeyFile).copyTo(keyFile);
 	}
 
-	[[nodiscard]] bool loginWithPublicKey(Poco::UInt16 port, const std::string& user, const std::string& privateKeyFile)
-		/// Connects a new client to the server and returns whether it logs in as the user with the key.
+	[[nodiscard]] bool loginWithPublicKey(const std::string& keyDir, Poco::UInt16 port, const std::string& user,
+		const std::string& privateKeyFile)
+		/// Connects a new client to the server with the host key in keyDir and returns whether it logs in as the
+		/// user with the key.
 	{
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, keyDir);
 		client.connect("127.0.0.1", port);
 		return client.authenticatePublicKey(user, privateKeyFile);
 	}
@@ -903,6 +971,7 @@ namespace
 
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, keyDir);
 		client.connect("127.0.0.1", server.port());
 		if (!client.authenticatePassword("testuser", "testpass"))
 			throw SSHAuthenticationException("Test user rejected");
@@ -1013,8 +1082,166 @@ void SSHTest::testClientConnect()
 	{
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", port);
 		assertTrue(client.isConnected());
+		client.disconnect();
+	}
+
+	server.stop();
+}
+
+
+void SSHTest::testHostKeyNotKnownRejected()
+{
+	SSHServerConfig cfg = makeTestConfig(_testDir);
+
+	SSHServer server(cfg, [](ssh_session s, const SSHServerConfig& c, SSHServer& srv) -> SSHSession*
+	{
+		return new EchoSession(s, c, srv);
+	});
+	server.start();
+
+	// Without a known hosts entry and without a verifier the client must not talk to the server
+	SSHClient client;
+	setClassicalKex(client.session());
+	client.setKnownHostsFile(knownHostsFile(_testDir));
+	try
+	{
+		client.connect("127.0.0.1", server.port());
+		failmsg("connect() accepted an unknown host key");
+	}
+	catch (SSHHostKeyException& exc)
+	{
+		assertTrue(exc.message().find("not in the known hosts") != std::string::npos);
+		assertTrue(exc.message().find(hostKeyFingerprint(cfg.hostKeyPath)) != std::string::npos);
+	}
+	assertFalse(client.isConnected());
+
+	server.stop();
+}
+
+
+void SSHTest::testHostKeyVerifier()
+{
+	SSHServerConfig cfg = makeTestConfig(_testDir);
+
+	SSHServer server(cfg, [](ssh_session s, const SSHServerConfig& c, SSHServer& srv) -> SSHSession*
+	{
+		return new EchoSession(s, c, srv);
+	});
+	server.start();
+	const std::string fingerprint = hostKeyFingerprint(cfg.hostKeyPath);
+	const std::string publicKey = hostKeyPublicKey(cfg.hostKeyPath);
+
+	// The verifier sees the key the server presented; a refusal disconnects the client
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHostsFile(_testDir));
+		int calls = 0;
+		SSHClient::HostKey seen;
+		client.setHostKeyVerifier([&calls, &seen](const SSHClient::HostKey& hostKey)
+		{
+			++calls;
+			seen = hostKey;
+			return false;
+		});
+		try
+		{
+			client.connect("127.0.0.1", server.port());
+			failmsg("connect() ignored the refusal of the verifier");
+		}
+		catch (SSHHostKeyException&)
+		{
+		}
+		assertFalse(client.isConnected());
+		assertEqual(1, calls);
+		assertTrue(seen.status == SSHClient::HostKeyStatus::UNKNOWN);
+		assertEqual(std::string("ssh-ed25519"), seen.type);
+		assertEqual(publicKey, seen.publicKey);
+		assertEqual(fingerprint, seen.fingerprint);
+		assertTrue(seen.fingerprint.compare(0, 7, "SHA256:") == 0);
+	}
+
+	// A verifier that accepts the key lets the connection proceed to the authentication
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHostsFile(_testDir));
+		client.setHostKeyVerifier([fingerprint](const SSHClient::HostKey& hostKey)
+		{
+			return hostKey.fingerprint == fingerprint;
+		});
+		client.connect("127.0.0.1", server.port());
+		assertTrue(client.isConnected());
+		assertTrue(client.authenticatePassword("testuser", "testpass"));
+		client.disconnect();
+	}
+
+	// Accepting a key does not record it
+	assertFalse(Poco::File(knownHostsFile(_testDir)).exists());
+
+	server.stop();
+}
+
+
+void SSHTest::testHostKeyFromKnownHostsFile()
+{
+	SSHServerConfig cfg = makeTestConfig(_testDir);
+
+	SSHServer server(cfg, [](ssh_session s, const SSHServerConfig& c, SSHServer& srv) -> SSHSession*
+	{
+		return new EchoSession(s, c, srv);
+	});
+	server.start();
+	const std::string knownHosts = knownHostsFile(_testDir);
+
+	// The key recorded for the host and port is accepted without a verifier
+	writeKnownHosts(knownHosts, server.port(), cfg.hostKeyPath);
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHosts);
+		client.connect("127.0.0.1", server.port());
+		assertTrue(client.isConnected());
+		assertTrue(client.authenticatePassword("testuser", "testpass"));
+		client.disconnect();
+	}
+
+	// Another recorded key means that another host answers: the client refuses it
+	const std::string otherKey = SSHHostKeyManager::ensureHostKey(Poco::Path(_testDir, "other").toString());
+	writeKnownHosts(knownHosts, server.port(), otherKey);
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHosts);
+		try
+		{
+			client.connect("127.0.0.1", server.port());
+			failmsg("connect() accepted a changed host key");
+		}
+		catch (SSHHostKeyException& exc)
+		{
+			assertTrue(exc.message().find("differs from the known hosts entry") != std::string::npos);
+		}
+		assertFalse(client.isConnected());
+	}
+
+	// A verifier learns that the key changed
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHosts);
+		SSHClient::HostKeyStatus status = SSHClient::HostKeyStatus::UNKNOWN;
+		client.setHostKeyVerifier([&status](const SSHClient::HostKey& hostKey)
+		{
+			status = hostKey.status;
+			return true;
+		});
+		client.connect("127.0.0.1", server.port());
+		assertTrue(client.isConnected());
+		assertTrue(status == SSHClient::HostKeyStatus::CHANGED);
 		client.disconnect();
 	}
 
@@ -1037,6 +1264,7 @@ void SSHTest::testPasswordAuth()
 	{
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", port);
 		bool ok = client.authenticatePassword("testuser", "testpass");
 		assertTrue(ok);
@@ -1067,6 +1295,7 @@ void SSHTest::testPasswordAuthFail()
 	{
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", port);
 		bool ok = client.authenticatePassword("testuser", "wrongpass");
 		assertTrue(!ok);
@@ -1109,9 +1338,9 @@ void SSHTest::testPublicKeyAuthUserNameMustEqualKeyFileName()
 	});
 	server.start();
 
-	const auto loginWithKey = [&server, &clientKey](const std::string& user)
+	const auto loginWithKey = [this, &server, &clientKey](const std::string& user)
 	{
-		return loginWithPublicKey(server.port(), user, clientKey);
+		return loginWithPublicKey(_testDir, server.port(), user, clientKey);
 	};
 	assertTrue(loginWithKey("testuser"));
 	assertFalse(loginWithKey("../elsewhere/uploaded"));
@@ -1179,6 +1408,7 @@ void SSHTest::testPublicKeyAuthKeepsSessionWhenKeyFileCannotBeRead()
 		// Without a timeout, a login on a connection whose session has ended waits forever
 		constexpr long timeoutSeconds = 10;
 		ssh_options_set(client.session(), SSH_OPTIONS_TIMEOUT, &timeoutSeconds);
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", server.port());
 		assertFalse(client.authenticatePublicKey("testuser", clientKey));
 		// The refused key leaves the session open for another authentication method
@@ -1211,7 +1441,7 @@ void SSHTest::testPublicKeyAuthTakesTildeAsFileName()
 	});
 	server.start();
 
-	assertTrue(loginWithPublicKey(server.port(), "~", clientKey));
+	assertTrue(loginWithPublicKey(_testDir, server.port(), "~", clientKey));
 
 	server.stop();
 }
@@ -1242,9 +1472,9 @@ void SSHTest::testPublicKeyAuthNonAsciiUserNameUsesItsOwnKeyFile()
 	});
 	server.start();
 
-	assertTrue(loginWithPublicKey(server.port(), fullwidthUser, keyB));
-	assertFalse(loginWithPublicKey(server.port(), fullwidthUser, keyA));
-	assertTrue(loginWithPublicKey(server.port(), "testuser", keyA));
+	assertTrue(loginWithPublicKey(_testDir, server.port(), fullwidthUser, keyB));
+	assertFalse(loginWithPublicKey(_testDir, server.port(), fullwidthUser, keyA));
+	assertTrue(loginWithPublicKey(_testDir, server.port(), "testuser", keyA));
 
 	server.stop();
 }
@@ -1275,7 +1505,7 @@ void SSHTest::testPublicKeyAuthLogsUserNameOnOneLine()
 	server.start();
 
 	// The server logs the refusal before it replies to the client
-	assertFalse(loginWithPublicKey(server.port(), "test\r\nuser", clientKey));
+	assertFalse(loginWithPublicKey(_testDir, server.port(), "test\r\nuser", clientKey));
 	assertEqual(1, refusals.load());
 	assertEqual(0, linesWithBreak.load());
 
@@ -1298,6 +1528,7 @@ void SSHTest::testSessionHandling()
 	{
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", port);
 		assertTrue(client.authenticatePassword("testuser", "testpass"));
 
@@ -1343,6 +1574,7 @@ void SSHTest::testServerShutdownWithActiveSession()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", port);
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 
@@ -1375,6 +1607,7 @@ void SSHTest::testClientDisconnect()
 	{
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", port);
 		assertTrue(client.authenticatePassword("testuser", "testpass"));
 		// Client goes out of scope -- destructor disconnects
@@ -1399,6 +1632,7 @@ void SSHTest::testMaxConnections()
 
 	SSHClient client1;
 	setClassicalKex(client1.session());
+	trustHostKey(client1, _testDir);
 	client1.connect("127.0.0.1", port);
 	assertTrue(client1.authenticatePassword("testuser", "testpass"));
 
@@ -1420,6 +1654,7 @@ void SSHTest::testMaxConnections()
 	bool connected2 = false;
 	try
 	{
+		trustHostKey(client2, _testDir);
 		client2.connect("127.0.0.1", port);
 		connected2 = true;
 		// Key exchange should timeout since server can't handle the session
@@ -1526,6 +1761,7 @@ void SSHTest::testServerReportsChosenPort()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	client.disconnect();
@@ -1548,6 +1784,7 @@ void SSHTest::testServerStopTimeout()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -1587,12 +1824,13 @@ void SSHTest::testServerStopWaitsForSessionNotStarted()
 	// The client waits for the key exchange, which starts when the session runs
 	const Poco::UInt16 port = server.port();
 	Poco::Thread clientThread;
-	clientThread.startFunc([port]()
+	clientThread.startFunc([this, port]()
 	{
 		try
 		{
 			SSHClient client;
 			setClassicalKex(client.session());
+			trustHostKey(client, _testDir);
 			client.connect("127.0.0.1", port);
 		}
 		catch (Poco::Exception&)
@@ -1641,6 +1879,7 @@ void SSHTest::testServerStopRequestsSessionsOnce()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -1697,6 +1936,7 @@ void SSHTest::testServerDestructorWarnsOnce()
 		server.start();
 
 		setClassicalKex(client.session());
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", server.port());
 		assertTrue(client.authenticatePassword("testuser", "testpass"));
 		channel = client.openShellChannel();
@@ -1766,6 +2006,7 @@ void SSHTest::testLoginGraceTimeLimitsAuthentication()
 	setClassicalKex(client.session());
 	// The grace time of the server starts before the key exchange
 	const auto start = std::chrono::steady_clock::now();
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	// libssh 0.10 does not end the wait for a reply when the server closes the connection instead of replying,
 	// so each wait of the client is limited
@@ -1806,6 +2047,7 @@ void SSHTest::testLoginGraceTimeLimitsChannelOpening()
 	setClassicalKex(client.session());
 	// The grace time of the server starts before the key exchange
 	const auto start = std::chrono::steady_clock::now();
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 
@@ -1848,6 +2090,7 @@ void SSHTest::testLoginGraceTimeEndsWithChannelOpening()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -1883,12 +2126,13 @@ void SSHTest::testServerStopDuringPasswordCheck()
 
 	const Poco::UInt16 port = pServer->port();
 	Poco::Thread clientThread;
-	clientThread.startFunc([port, &clientDone]()
+	clientThread.startFunc([this, port, &clientDone]()
 	{
 		try
 		{
 			SSHClient client;
 			setClassicalKex(client.session());
+			trustHostKey(client, _testDir);
 			client.connect("127.0.0.1", port);
 			static_cast<void>(client.authenticatePassword("testuser", "testpass"));
 		}
@@ -1957,6 +2201,7 @@ void SSHTest::testServerStopDuringAuthentication()
 	// The client completes the key exchange and sends no authentication request
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 
 	assertTrue(stopTime(server) < MAX_STOP_TIME);
@@ -1976,6 +2221,7 @@ void SSHTest::testServerStopDuringChannelOpening()
 	// The client authenticates and opens no channel
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 
@@ -1998,6 +2244,7 @@ void SSHTest::testServerStopDuringReadLine()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2029,6 +2276,7 @@ void SSHTest::testServerStopDuringStreamWrite()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2077,6 +2325,7 @@ void SSHTest::testServerStopDuringStreamWriteToFullConnection()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2117,6 +2366,7 @@ void SSHTest::testServerStopDuringStreamWriteBeforeChannelClose()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2158,6 +2408,7 @@ void SSHTest::testLoginResumesAfterTimedOutWaits()
 	DelayingProxy proxy(server.port(), 3 * SSHSession::STOP_CHECK_INTERVAL);
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", proxy.port());
 	// The authentication of the server times out several times as well
 	proxy.delayNextData();
@@ -2190,6 +2441,7 @@ void SSHTest::testServerStopDuringRawRead()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2216,6 +2468,7 @@ void SSHTest::testHandlerReadWaitsWithoutTimeLimit()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2245,6 +2498,7 @@ void SSHTest::testHandlerReadAfterStreamWriteWaitsWithoutTimeLimit()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2274,6 +2528,7 @@ void SSHTest::testServerStopDuringReadLineBeforeRawRead()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2311,6 +2566,7 @@ void SSHTest::testReadLineEchoWaitsForWindow()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2369,6 +2625,7 @@ void SSHTest::testReadLineTimeoutEndsEchoWaitingForWindow()
 
 		SSHClient client;
 		setClassicalKex(client.session());
+		trustHostKey(client, _testDir);
 		client.connect("127.0.0.1", server.port());
 		assertTrue(client.authenticatePassword("testuser", "testpass"));
 		ssh_channel channel = client.openShellChannel();
@@ -2402,6 +2659,7 @@ void SSHTest::testStreamWriteSendsAllDataBeforeSessionEnds()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2449,6 +2707,7 @@ void SSHTest::testServerStopDuringStreamWriteToReadingClient()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2514,6 +2773,7 @@ void SSHTest::testWriteFailsWhenStopCheckReturnsTrue()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 	ssh_channel channel = client.openShellChannel();
@@ -2541,6 +2801,9 @@ CppUnit::Test* SSHTest::suite()
 	CppUnit_addTest(pSuite, SSHTest, testHostKeyReuse);
 	CppUnit_addTest(pSuite, SSHTest, testServerStartStop);
 	CppUnit_addTest(pSuite, SSHTest, testClientConnect);
+	CppUnit_addTest(pSuite, SSHTest, testHostKeyNotKnownRejected);
+	CppUnit_addTest(pSuite, SSHTest, testHostKeyVerifier);
+	CppUnit_addTest(pSuite, SSHTest, testHostKeyFromKnownHostsFile);
 	CppUnit_addTest(pSuite, SSHTest, testPasswordAuth);
 	CppUnit_addTest(pSuite, SSHTest, testPasswordAuthFail);
 	CppUnit_addTest(pSuite, SSHTest, testPublicKeyAuthUserNameMustEqualKeyFileName);

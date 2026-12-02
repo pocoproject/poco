@@ -21,6 +21,7 @@
 #include "Poco/SSH/SSH.h"
 #include "Poco/SSH/SSHTypes.h"
 #include "Poco/Types.h"
+#include <functional>
 #include <string>
 
 
@@ -33,14 +34,68 @@ class SSH_API SSHClient
 	///
 	/// Provides connect, authenticate (password or public key),
 	/// and channel management. RAII - disconnects on destruction.
+	///
+	/// connect() accepts the host key of the server only if the known
+	/// hosts files have it or the host key verifier accepts it, see
+	/// setKnownHostsFile() and setHostKeyVerifier().
 {
 public:
+	enum class HostKeyStatus
+	{
+		UNKNOWN,
+			/// The known hosts files have no key for the host.
+		CHANGED
+			/// The known hosts files have another key for the host.
+	};
+
+	struct HostKey
+		/// The host key a server presented in the key exchange.
+	{
+		std::string type;
+			/// The key type as a known hosts file writes it, for example "ssh-ed25519".
+		std::string publicKey;
+			/// The public key in base64, as a known hosts file writes it.
+		std::string fingerprint;
+			/// The SHA-256 fingerprint of the public key in the form OpenSSH shows it:
+			/// "SHA256:" followed by the hash in base64 without padding.
+		HostKeyStatus status = HostKeyStatus::UNKNOWN;
+	};
+
+	using HostKeyVerifier = std::function<bool(const HostKey& hostKey)>;
+		/// Decides whether connect() accepts a host key the known hosts
+		/// files do not have, see setHostKeyVerifier().
+
 	SSHClient();
 	~SSHClient();
 
 	void connect(const std::string& host, Poco::UInt16 port = 22);
 		/// Connects to the SSH server at host:port.
-		/// Performs key exchange automatically.
+		/// Performs key exchange automatically and checks the host key of
+		/// the server against the known hosts files.
+		///
+		/// Throws a SSHHostKeyException, after disconnecting, when the host
+		/// key is not in the known hosts files or differs from the key
+		/// recorded there, unless the host key verifier accepts it.
+
+	void setKnownHostsFile(const std::string& path);
+		/// Sets the known hosts file connect() checks the host key of the
+		/// server against. The file has the format of the known_hosts file
+		/// of OpenSSH; a host with a port other than 22 is written as
+		/// "[host]:port".
+		///
+		/// The default is the known hosts file of the user
+		/// (~/.ssh/known_hosts). The global known hosts file of the system
+		/// is read in any case.
+
+	void setHostKeyVerifier(HostKeyVerifier verifier);
+		/// Sets the function connect() calls when the host key of the server
+		/// is not in the known hosts files (HostKeyStatus::UNKNOWN) or
+		/// differs from the key recorded there (HostKeyStatus::CHANGED).
+		/// The function returns true to accept the key; connect() then
+		/// continues and leaves the known hosts file unchanged.
+		///
+		/// Without a verifier, connect() accepts only a host key the known
+		/// hosts files have.
 
 	bool authenticatePassword(const std::string& user, const std::string& password);
 		/// Authenticates using username and password.
@@ -69,8 +124,17 @@ private:
 	SSHClient(const SSHClient&) = delete;
 	SSHClient& operator=(const SSHClient&) = delete;
 
+	void verifyHostKey(const std::string& host);
+		/// Checks the host key of the connected server against the known hosts
+		/// files and asks the verifier for a key they do not have. Disconnects
+		/// and throws a SSHHostKeyException for a key that is not accepted.
+
+	void readServerHostKey(HostKey& hostKey) const;
+		/// Fills type, publicKey and fingerprint with the host key of the connected server.
+
 	ssh_session _session;
 	bool _connected;
+	HostKeyVerifier _hostKeyVerifier;
 };
 
 

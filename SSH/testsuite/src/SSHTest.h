@@ -28,6 +28,9 @@ public:
 	void testHostKeyReuse();
 	void testServerStartStop();
 	void testClientConnect();
+	void testHostKeyNotKnownRejected();
+	void testHostKeyVerifier();
+	void testHostKeyFromKnownHostsFile();
 	void testPasswordAuth();
 	void testPasswordAuthFail();
 	void testPublicKeyAuthUserNameMustEqualKeyFileName();
