@@ -16,6 +16,7 @@ set(SRCS
 	src/PatternFormatterBench.cpp
 	src/LoggerBench.cpp
 	src/NotificationQueueBench.cpp
+	src/VarBench.cpp
 )
 
 # Headers
