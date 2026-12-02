@@ -1,0 +1,52 @@
+# Dictionary of the BSON document fuzz target: element types, size and length fields, boolean and binary subtype bytes, and element names.
+
+# element types, followed by the first byte of a name
+"\x01a"
+"\x02a"
+"\x03a"
+"\x04a"
+"\x05a"
+"\x07a"
+"\x08a"
+"\x09a"
+"\x0aa"
+"\x0ba"
+"\x0da"
+"\x10a"
+"\x11a"
+"\x12a"
+"\x13a"
+"\x7fa"
+"\xffa"
+# deprecated types
+"\x06"
+"\x0c"
+"\x0e"
+"\x0f"
+# size and length fields (little-endian Int32)
+"\x00\x00\x00\x00"
+"\x01\x00\x00\x00"
+"\x05\x00\x00\x00"
+"\x0c\x00\x00\x00"
+"\x10\x00\x00\x00"
+"\xff\xff\xff\x7f"
+"\xff\xff\xff\xff"
+"\x00\x00\x00\x80"
+# empty document
+"\x05\x00\x00\x00\x00"
+# boolean values
+"\x00"
+"\x01"
+"\x02"
+# binary subtypes
+"\x04"
+"\x80"
+# element names with their terminator
+"_id\x00"
+"0\x00"
+"1\x00"
+"10\x00"
+"00\x00"
+"$set\x00"
+"$in\x00"
+"a.b\x00"

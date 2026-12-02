@@ -9,6 +9,7 @@
 
 
 #include "DocumentViewTest.h"
+#include "TestDocuments.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/BSON/ArrayIndex.h"
@@ -41,7 +42,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 
 using Poco::BSON::ArrayIndex;
@@ -54,7 +54,11 @@ using Poco::BSON::DocumentView;
 using Poco::BSON::ElementIterator;
 using Poco::BSON::ElementType;
 using Poco::BSON::ElementView;
+using Poco::BSON::JavaScriptCode;
+using Poco::BSON::MaxKey;
+using Poco::BSON::MinKey;
 using Poco::BSON::ObjectId;
+using Poco::BSON::RegularExpression;
 using Poco::BSON::Writer;
 using namespace std::string_literals;
 
@@ -331,12 +335,9 @@ static_assert(!DocumentHandler<HandlerWithoutEndArray>, "a handler without endAr
 std::string everyType()
 	// A document with an element of every type that ElementType lists.
 {
-	static constexpr std::array<unsigned char, 3> DATA = {1, 2, 3};
-
 	Writer writer;
 	const std::size_t start = writer.beginDocument();
-	writer.appendDouble("double", 1.5);
-	writer.appendString("string", "abc");
+	appendEveryType(writer, nullptr);
 	const std::size_t inner = writer.beginDocument("doc");
 	writer.appendInt32("i", 1);
 	writer.endDocument(inner);
@@ -346,20 +347,6 @@ std::string everyType()
 	index.next();
 	writer.appendBool(index.name(), true);
 	writer.endDocument(array);
-	writer.appendBinary("bin", DATA, Binary::SUBTYPE_GENERIC);
-	writer.appendUUID("uuid", Poco::UUID("550e8400-e29b-41d4-a716-446655440000"));
-	writer.appendObjectId("oid", ObjectId("507f1f77bcf86cd799439011"));
-	writer.appendBool("bool", true);
-	writer.appendDateTime("date", Poco::Timestamp(1700000000123456));
-	writer.appendNull("null");
-	writer.appendRegularExpression("regex", "^a.*", "i");
-	writer.appendJavaScriptCode("js", "x = 1");
-	writer.appendInt32("int32", -7);
-	writer.appendTimestamp("ts", BSONTimestamp{Poco::Timestamp::fromEpochTime(1700000000), 7});
-	writer.appendInt64("int64", Poco::Int64{1} << 40);
-	writer.appendDecimal128("dec", Decimal128::fromString("1.5"));
-	writer.appendMaxKey("max");
-	writer.appendMinKey("min");
 	writer.endDocument(start);
 	return {writer.bytes().data(), writer.bytes().size()};
 }
@@ -372,20 +359,6 @@ std::string document(const std::string& elements)
 	std::string result(Poco::BSON::Impl::INT32_SIZE, '\0');
 	std::memcpy(result.data(), &size, sizeof(size));
 	return result + elements + '\0';
-}
-
-
-std::string nested(int levels)
-	// A document with levels documents nested in each other.
-{
-	Writer writer;
-	std::vector<std::size_t> starts;
-	starts.push_back(writer.beginDocument());
-	for (int level = 0; level < levels; ++level)
-		starts.push_back(writer.beginDocument("a"));
-	for (auto it = starts.rbegin(); it != starts.rend(); ++it)
-		writer.endDocument(*it);
-	return {writer.bytes().data(), writer.bytes().size()};
 }
 
 
@@ -632,10 +605,10 @@ void DocumentViewTest::testParseEveryType()
 	Recorder recorder;
 	view.parse(recorder);
 	assertEqual(
-		"double=double 1.5;string=string abc;doc={i=int32 1;};arr=[0=string x;1=bool true;];"
+		"double=double 1.5;string=string abc;"
 		"bin=binary 0 3;uuid=binary 4 16;oid=other 7;bool=bool true;date=datetime 1700000000123;"
 		"null=null;regex=other 11;js=other 13;int32=int32 -7;ts=other 17;int64=int64 1099511627776;"
-		"dec=other 19;max=other 127;min=other 255;"s,
+		"dec=other 19;max=other 127;min=other 255;doc={i=int32 1;};arr=[0=string x;1=bool true;];"s,
 		recorder.log());
 }
 
@@ -664,7 +637,7 @@ void DocumentViewTest::testForEachOrder()
 	const DocumentView view(bytes.data(), bytes.size());
 	std::string names;
 	view.forEach([&names](const ElementView& element) { names += std::string(element.name()) + ","; });
-	assertEqual("double,string,doc,arr,bin,uuid,oid,bool,date,null,regex,js,int32,ts,int64,dec,max,min,"s, names);
+	assertEqual("double,string,bin,uuid,oid,bool,date,null,regex,js,int32,ts,int64,dec,max,min,doc,arr,"s, names);
 }
 
 
@@ -970,8 +943,8 @@ void DocumentViewTest::testUnsupportedTypes()
 
 void DocumentViewTest::testDepthLimit()
 {
-	assertTrue(!parseThrows<Poco::Exception>(nested(Poco::BSON::MAX_DEPTH)));
-	assertTrue(parseThrows<Poco::DataFormatException>(nested(Poco::BSON::MAX_DEPTH + 1)));
+	assertTrue(!parseThrows<Poco::Exception>(nested(Poco::BSON::MAX_DEPTH, ElementType::DOCUMENT)));
+	assertTrue(parseThrows<Poco::DataFormatException>(nested(Poco::BSON::MAX_DEPTH + 1, ElementType::DOCUMENT)));
 }
 
 
