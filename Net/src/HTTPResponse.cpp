@@ -293,6 +293,7 @@ void HTTPResponse::read(std::istream& istr)
 	if (ch == eof) throw MessageException("No HTTP response header");
 	while (!Poco::Ascii::isSpace(ch) && ch != eof && version.length() < MAX_VERSION_LENGTH) { version += (char) ch; ch = istr.get(); }
 	if (!Poco::Ascii::isSpace(ch)) throw MessageException("Invalid HTTP version string");
+	if (std::any_of(version.begin(), version.end(), isSpaceOrControl)) throw MessageException("HTTP version contains control characters");
 	while (Poco::Ascii::isSpace(ch)) ch = istr.get();
 	while (!Poco::Ascii::isSpace(ch) && ch != eof && status.length() < MAX_STATUS_LENGTH) { status += (char) ch; ch = istr.get(); }
 	if (!Poco::Ascii::isSpace(ch)) throw MessageException("Invalid HTTP status code");
@@ -301,10 +302,12 @@ void HTTPResponse::read(std::istream& istr)
 	while (Poco::Ascii::isSpace(ch) && ch != '\r' && ch != '\n' && ch != eof) ch = istr.get();
 	while (ch != '\r' && ch != '\n' && ch != eof && reason.length() < MAX_REASON_LENGTH) { reason += (char) ch; ch = istr.get(); }
 	if (!Poco::Ascii::isSpace(ch)) throw MessageException("HTTP reason string too long");
+	if (std::any_of(reason.begin(), reason.end(), isInvalidValueChar)) throw MessageException("Invalid character in HTTP reason phrase");
 	if (ch == '\r') ch = istr.get();
 	if (ch != '\n') throw MessageException("Unterminated HTTP response line");
 
 	HTTPMessage::read(istr);
+	for (const auto& [name, value]: *this) checkFieldValue(name, value, false);
 	ch = istr.get();
 	while (ch != '\n' && ch != eof) { ch = istr.get(); }
 	setVersion(version);

@@ -951,10 +951,16 @@ void ServerTransportTest::testParamHeaders()
 	NameValueCollection headers = headersOf("tools/call", "route");
 	headers.set("Mcp-Param-Region", "anything");
 	assertEqual(200, endpoint.post(sparse, headers).status);
+	headers.set("Mcp-Param-Region", "e\xC3\xBC");
+	answer = endpoint.post(sparse, headers);
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+
+	// A control character is refused by the HTTP server, before the transport.
 	headers.set("Mcp-Param-Region", "a\x01" "b");
 	answer = endpoint.postBytes(sparse, headers);
 	assertEqual(400, answer.status);
-	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+	assertEqual(std::string(), answer.body);
 
 	// A plain value holds printable ASCII and tabs only.
 	NameValueCollection tabbed = withParams();
