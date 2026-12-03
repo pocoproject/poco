@@ -50,6 +50,11 @@ public:
 	void addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM);
 		/// Adds a single file to the Zip File. fileName must not be a directory name. The file must exist physically!
 
+	void addSymbolicLink(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName);
+		/// Adds a symbolic link entry that points to target. fileName must not be a directory name.
+		/// target is stored as given; it must not be empty, contain a NUL character or be longer
+		/// than ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE. Throws a ZipException otherwise.
+
 	void addDirectory(const Poco::Path& entryName, const Poco::DateTime& lastModifiedAt);
 		/// Adds a directory entry excluding all children to the Zip file, entryName must not be empty.
 
@@ -98,9 +103,9 @@ private:
 	Compress(const Compress&);
 	Compress& operator=(const Compress&);
 
-	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM);
+	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM, bool symbolicLink = false);
 		/// Either adds a file or a single directory entry (excluding subchildren) to the Zip file. the compression level will be ignored
-		/// for directories.
+		/// for directories. If symbolicLink is true, the central directory entry gets the Unix mode of a symbolic link.
 
 	void addFileRaw(std::istream& in, const ZipLocalFileHeader& hdr, const Poco::Path& fileName, const std::optional<ZipFileInfo>& info);
 		/// Copies an already compressed ZipEntry from in. The directory entry of the copy

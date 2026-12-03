@@ -21,7 +21,9 @@
 #include "Poco/StreamCopier.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
+#include <sstream>
 
 
 namespace Poco::Zip {
@@ -48,7 +50,7 @@ Compress::~Compress()
 }
 
 
-void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl)
+void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl, bool symbolicLink)
 {
 	if (cm == ZipCommon::CM_AUTO)
 	{
@@ -105,6 +107,8 @@ void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, 
 	ZipFileInfo nfo(hdr);
 	nfo.setOffset(localHeaderOffset);
 	nfo.setZip64Data();
+	if (symbolicLink)
+		nfo.setUnixMode(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE);
 	_infos.insert(std::make_pair(fileName.toString(Poco::Path::PATH_UNIX), nfo));
 	EDone.notify(this, hdr);
 }
@@ -222,6 +226,26 @@ void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCo
 		addDirectory(fileName.parent(), aParent.getLastModified());
 	}
 	addFile(in, aFile.getLastModified(), fileName, cm, cl);
+}
+
+
+void Compress::addSymbolicLink(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName)
+{
+	if (!fileName.isFile())
+		throw ZipException("Not a file: "+ fileName.toString());
+	if (target.empty())
+		throw ZipException("Empty target of symbolic link " + fileName.toString());
+	if (target.find('\0') != std::string::npos)
+		throw ZipException("NUL character in the target of symbolic link " + fileName.toString());
+	if (target.size() > ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE)
+		throw ZipException("Target of symbolic link " + fileName.toString() + " longer than " + Poco::NumberFormatter::format(ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE) + " bytes");
+
+	if (fileName.depth() > 1)
+	{
+		addDirectory(fileName.parent(), lastModifiedAt);
+	}
+	std::istringstream in(target);
+	addEntry(in, lastModifiedAt, fileName, ZipCommon::CM_STORE, ZipCommon::CL_NORMAL, true);
 }
 
 

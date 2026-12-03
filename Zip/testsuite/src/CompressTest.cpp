@@ -12,9 +12,11 @@
 #include "ZipTest.h"
 #include "Poco/Buffer.h"
 #include "Poco/Zip/Compress.h"
+#include "Poco/Zip/ZipException.h"
 #include "Poco/Zip/ZipManipulator.h"
 #include "Poco/Zip/ZipStream.h"
 #include "Poco/Zip/ZipUtil.h"
+#include "Poco/Exception.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
@@ -28,6 +30,26 @@
 
 
 using namespace Poco::Zip;
+
+
+namespace
+{
+	std::string readEntry(const std::string& archive, const std::string& name)
+		/// Returns the uncompressed data of the entry name of the archive.
+		/// Throws a NotFoundException if the archive has no such entry.
+	{
+		std::istringstream archiveIn(archive);
+		const ZipArchive zipArchive(archiveIn);
+		const auto it = zipArchive.findHeader(name);
+		if (it == zipArchive.headerEnd())
+			throw Poco::NotFoundException(name);
+		std::istringstream entryIn(archive);
+		ZipInputStream zipIn(entryIn, it->second);
+		std::ostringstream out(std::ios::binary);
+		Poco::StreamCopier::copyStream(zipIn, out);
+		return out.str();
+	}
+}
 
 
 CompressTest::CompressTest(const std::string& name): CppUnit::TestCase(name)
@@ -384,6 +406,82 @@ void CompressTest::testZip64()
 }
 
 
+void CompressTest::testAddSymbolicLink()
+{
+	// Position of the host system of the version needed to extract in the central directory header.
+	constexpr Poco::UInt32 VERSION_NEEDED_HOST_POS = 7;
+
+	const std::string longTarget(ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE, 'x');
+	const std::pair<std::string, std::string> links[] =
+	{
+		{"link.txt", "target.txt"},
+		{"a/b/link", "../../outside"},
+		{"long", longTarget}
+	};
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	std::istringstream content("content");
+	c.addFile(content, Poco::DateTime(), "target.txt");
+	for (const auto& [name, target]: links)
+	{
+		c.addSymbolicLink(target, Poco::DateTime(), name);
+	}
+	c.close();
+
+	const std::string data = out.str();
+	std::istringstream in(data);
+	ZipArchive archive(in);
+	for (const auto& [name, target]: links)
+	{
+		const auto it = archive.findFileInfo(name);
+		assertTrue (it != archive.fileInfoEnd());
+		assertTrue (it->second.isSymbolicLink());
+		assertEqual (0120777, static_cast<int>(it->second.getUnixMode()));
+		assertTrue (ZipCommon::HS_UNIX == it->second.getHostSystem());
+		assertTrue (ZipCommon::CM_STORE == it->second.getCompressionMethod());
+		assertEqual (0, static_cast<int>(it->second.createHeader()[VERSION_NEEDED_HOST_POS]));
+		assertEqual (target, readEntry(data, name));
+	}
+	const auto itTarget = archive.findFileInfo("target.txt");
+	assertTrue (itTarget != archive.fileInfoEnd());
+	assertTrue (!itTarget->second.isSymbolicLink());
+	assertTrue (ZipCommon::HS_FAT == itTarget->second.getHostSystem());
+	assertEqual (0, static_cast<int>(itTarget->second.getUnixMode()));
+	assertTrue (archive.findFileInfo("a/b/") != archive.fileInfoEnd());
+	archive.checkConsistency();
+}
+
+
+void CompressTest::testAddSymbolicLinkRejectsIllegalTargets()
+{
+	const std::pair<std::string, Poco::Path> links[] =
+	{
+		{"", Poco::Path("empty")},
+		{std::string("a\0b", 3), Poco::Path("nul")},
+		{std::string(ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE + 1, 'x'), Poco::Path("long")},
+		{"target", Poco::Path("dir/")}
+	};
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	for (const auto& [target, name]: links)
+	{
+		try
+		{
+			c.addSymbolicLink(target, Poco::DateTime(), name);
+			fail("symbolic link " + name.toString() + " must be rejected");
+		}
+		catch (ZipException&)
+		{
+		}
+	}
+	c.close();
+
+	std::istringstream in(out.str());
+	const ZipArchive archive(in);
+	assertTrue (archive.fileInfoBegin() == archive.fileInfoEnd());
+}
+
+
 void CompressTest::setUp()
 {
 }
@@ -409,6 +507,8 @@ CppUnit::Test* CompressTest::suite()
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorCopiesEntriesWithZip64DataDescriptor);
 	CppUnit_addTest(pSuite, CompressTest, testSetZipComment);
 	CppUnit_addTest(pSuite, CompressTest, testZip64);
+	CppUnit_addTest(pSuite, CompressTest, testAddSymbolicLink);
+	CppUnit_addTest(pSuite, CompressTest, testAddSymbolicLinkRejectsIllegalTargets);
 
 	return pSuite;
 }

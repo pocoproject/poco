@@ -19,6 +19,7 @@
 
 
 #include "Poco/Zip/Zip.h"
+#include <cstddef>
 
 
 namespace Poco::Zip {
@@ -38,6 +39,7 @@ public:
 	static constexpr Poco::UInt16 ZIP64_VALUE_SIZE	= 8;		  // One 64-bit value in a Zip64 extra field
 	static constexpr Poco::UInt16 ZIP64_MAGIC_SHORT = 0xFFFF;
 	static constexpr Poco::UInt32 ZIP64_MAGIC		= 0xFFFFFFFF;
+	static constexpr std::size_t MAX_SYMBOLIC_LINK_TARGET_SIZE = 4096; // Longest symbolic link target that Compress stores and Decompress creates
 
 	enum CompressionMethod: int
 	{
