@@ -131,53 +131,287 @@ namespace
 		}
 		return true;
 	}
-}
 
 
-struct Server::Subscription
-	/// A subscriptions/listen request that lasts.
-{
-	Id id;
-		/// The id of the request, which its messages carry.
-	bool tools = false;
-	bool prompts = false;
-	bool resources = false;
-	std::set<std::string> uris;
-		/// The resources whose updates the client asked for.
-	NotificationSink sink;
-	Poco::FastMutex mutex;
-		/// Held while the sink is called, and to end the subscription: the
-		/// sink is not called once the subscription has ended.
-	bool ended = false;
-
-	void send(const Poco::JSON::Object::Ptr& pMessage)
-		/// Sends a message, unless the subscription has ended.
+	class StreamSubscriptions
+		/// The subscriptions of a stream that Server::serve() serves, by
+		/// request id, at most LIMIT. They end with the stream, which their
+		/// sink writes to.
 	{
-		Poco::FastMutex::ScopedLock lock(mutex);
-		if (!ended) deliver(pMessage);
+	public:
+		explicit StreamSubscriptions(Server& server);
+		~StreamSubscriptions();
+
+		StreamSubscriptions() = delete;
+		StreamSubscriptions(const StreamSubscriptions&) = delete;
+		StreamSubscriptions(StreamSubscriptions&&) = delete;
+		StreamSubscriptions& operator = (const StreamSubscriptions&) = delete;
+		StreamSubscriptions& operator = (StreamSubscriptions&&) = delete;
+
+		[[nodiscard]] Poco::JSON::Object::Ptr listen(const Poco::JSON::Object::Ptr& pMessage, const Id& id, const RequestContext& context, const Server::NotificationSink& sink);
+			/// Answers a subscriptions/listen request. One with the id of a
+			/// lasting subscription replaces it once the server takes it, and
+			/// leaves it if refused.
+
+		void cancel(const Poco::Dynamic::Var& requestId);
+			/// Ends the subscription of the request, if it has one.
+
+	private:
+		static constexpr std::size_t LIMIT = 64;
+
+		[[nodiscard]] static std::string key(const Poco::Dynamic::Var& id);
+
+		Server& _server;
+		std::map<std::string, Server::SubscriptionHandle> _subscriptions;
+	};
+
+
+	StreamSubscriptions::StreamSubscriptions(Server& server):
+		_server(server)
+	{
 	}
 
-	void deliver(const Poco::JSON::Object::Ptr& pMessage)
-		/// Hands a message to the sink, with the mutex held. What the sink
-		/// throws against its contract is dropped: a subscription is no
-		/// reason for the change that caused the message to fail.
+
+	StreamSubscriptions::~StreamSubscriptions()
 	{
 		try
 		{
-			sink(pMessage);
+			for (const auto& [requestKey, subscription]: _subscriptions) _server.unsubscribe(subscription);
 		}
 		catch (...)
 		{
-			// Nobody to tell: the sink does not throw.
+			poco_unexpected();
 		}
 	}
 
-	void end()
+
+	Poco::JSON::Object::Ptr StreamSubscriptions::listen(const Poco::JSON::Object::Ptr& pMessage, const Id& id, const RequestContext& context, const Server::NotificationSink& sink)
 	{
-		Poco::FastMutex::ScopedLock lock(mutex);
-		ended = true;
+		// Those the server has ended leave room.
+		std::erase_if(_subscriptions, [this](const auto& entry) { return !_server.subscribed(entry.second); });
+		const auto [it, added] = _subscriptions.try_emplace(key(id), 0);
+		if (added && _subscriptions.size() > LIMIT)
+		{
+			_subscriptions.erase(it);
+			return Response::error(id, ErrorCode::INTERNAL_ERROR, "Too many subscriptions");
+		}
+		const Server::ListenResult result = _server.listen(pMessage, context, sink);
+		if (result.subscription != 0)
+		{
+			_server.unsubscribe(it->second);
+			it->second = result.subscription;
+		}
+		else if (added)
+		{
+			_subscriptions.erase(it);
+		}
+		return result.reply;
 	}
+
+
+	void StreamSubscriptions::cancel(const Poco::Dynamic::Var& requestId)
+	{
+		if (!isValidId(requestId)) return;
+		const auto it = _subscriptions.find(key(requestId));
+		if (it == _subscriptions.end()) return;
+		_server.unsubscribe(it->second);
+		_subscriptions.erase(it);
+	}
+
+
+	std::string StreamSubscriptions::key(const Poco::Dynamic::Var& id)
+	{
+		return (id.isString() ? "s:" : "i:") + id.toString();
+	}
+}
+
+
+class Server::Subscription
+	/// A subscriptions/listen request that lasts. Its mutex is held while
+	/// the sink is called and to end it, so the sink is not called after
+	/// the end.
+{
+public:
+	struct Filter
+		/// The notifications the client asked for.
+	{
+		bool tools = false;
+		bool prompts = false;
+		bool resources = false;
+		std::set<std::string> uris;
+			/// The resources whose updates the client asked for.
+	};
+
+	Subscription(const Id& id, const Filter& filter, const NotificationSink& sink);
+	~Subscription() = default;
+
+	Subscription() = delete;
+	Subscription(const Subscription&) = delete;
+	Subscription(Subscription&&) = delete;
+	Subscription& operator = (const Subscription&) = delete;
+	Subscription& operator = (Subscription&&) = delete;
+
+	[[nodiscard]] static std::string readFilter(const Poco::JSON::Object::Ptr& params, Filter& filter);
+		/// Sets filter from the parameters of a subscriptions/listen request
+		/// and returns an empty string, or returns what is wrong with them.
+
+	[[nodiscard]] const Id& id() const;
+		/// Returns the id of the request, which its messages carry.
+
+	[[nodiscard]] Poco::JSON::Object::Ptr acknowledgement() const;
+		/// Returns the notification that tells the client which
+		/// notifications the subscription brings.
+
+	[[nodiscard]] bool wants(Change change, const std::string& uri) const;
+		/// Returns true if the client asked to be told of the change.
+
+	[[nodiscard]] bool begin(const std::function<bool ()>& registration, const Poco::JSON::Object::Ptr& pAcknowledgement);
+		/// Calls registration and, if it returns true, delivers the
+		/// acknowledgement, all under the mutex. Returns what registration
+		/// returns.
+
+	void deliver(const Poco::JSON::Object::Ptr& pMessage);
+		/// Sends a message, unless the subscription has ended.
+
+	[[nodiscard]] bool close(const Poco::JSON::Object::Ptr& pMessage);
+		/// Sends the last message and ends the subscription under one lock.
+		/// Returns false, and sends nothing, if the subscription had ended.
+
+	void end();
+		/// Ends the subscription; waits for a message on its way to the sink.
+
+private:
+	void call(const Poco::JSON::Object::Ptr& pMessage);
+		/// Hands a message to the sink, with the mutex held. What the sink
+		/// throws against its contract is dropped: a subscription is no
+		/// reason for the change that caused the message to fail.
+
+	const Id _id;
+	const Filter _filter;
+	const NotificationSink _sink;
+	Poco::FastMutex _mutex;
+	bool _ended = false;
 };
+
+
+Server::Subscription::Subscription(const Id& id, const Filter& filter, const NotificationSink& sink):
+	_id(id),
+	_filter(filter),
+	_sink(sink)
+{
+}
+
+
+std::string Server::Subscription::readFilter(const Poco::JSON::Object::Ptr& params, Filter& filter)
+{
+	if (!params->isObject("notifications"))
+	{
+		return "A subscriptions/listen request needs a notifications object";
+	}
+	const Poco::JSON::Object::Ptr pFilter = params->getObject("notifications");
+	if (!flag(pFilter, "toolsListChanged", filter.tools)
+		|| !flag(pFilter, "promptsListChanged", filter.prompts)
+		|| !flag(pFilter, "resourcesListChanged", filter.resources))
+	{
+		return "The list changes of a notification filter must be booleans";
+	}
+	if (pFilter->has("resourceSubscriptions"))
+	{
+		if (!pFilter->isArray("resourceSubscriptions"))
+		{
+			return "The resourceSubscriptions of a notification filter must be an array of strings";
+		}
+		for (const Poco::Dynamic::Var& uri: *pFilter->getArray("resourceSubscriptions"))
+		{
+			if (!uri.isString())
+			{
+				return "The resourceSubscriptions of a notification filter must be an array of strings";
+			}
+			filter.uris.insert(uri.extract<std::string>());
+		}
+	}
+	return std::string();
+}
+
+
+const Id& Server::Subscription::id() const
+{
+	return _id;
+}
+
+
+Poco::JSON::Object::Ptr Server::Subscription::acknowledgement() const
+{
+	Poco::JSON::Object::Ptr pHonored = new Poco::JSON::Object;
+	if (_filter.tools) pHonored->set("toolsListChanged", true);
+	if (_filter.prompts) pHonored->set("promptsListChanged", true);
+	if (_filter.resources) pHonored->set("resourcesListChanged", true);
+	if (!_filter.uris.empty())
+	{
+		Poco::JSON::Array::Ptr pURIs = new Poco::JSON::Array;
+		for (const std::string& uri: _filter.uris) pURIs->add(uri);
+		pHonored->set("resourceSubscriptions", pURIs);
+	}
+	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
+	pParams->set("_meta", subscriptionMeta(_id));
+	pParams->set("notifications", pHonored);
+	return Request::makeNotification("notifications/subscriptions/acknowledged", pParams);
+}
+
+
+bool Server::Subscription::wants(Change change, const std::string& uri) const
+{
+	return (change == Change::TOOLS && _filter.tools)
+		|| (change == Change::PROMPTS && _filter.prompts)
+		|| (change == Change::RESOURCES && _filter.resources)
+		|| (change == Change::RESOURCE && _filter.uris.contains(uri));
+}
+
+
+bool Server::Subscription::begin(const std::function<bool ()>& registration, const Poco::JSON::Object::Ptr& pAcknowledgement)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (!registration()) return false;
+	call(pAcknowledgement);
+	return true;
+}
+
+
+void Server::Subscription::deliver(const Poco::JSON::Object::Ptr& pMessage)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (!_ended) call(pMessage);
+}
+
+
+bool Server::Subscription::close(const Poco::JSON::Object::Ptr& pMessage)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (_ended) return false;
+	call(pMessage);
+	_ended = true;
+	return true;
+}
+
+
+void Server::Subscription::end()
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_ended = true;
+}
+
+
+void Server::Subscription::call(const Poco::JSON::Object::Ptr& pMessage)
+{
+	try
+	{
+		_sink(pMessage);
+	}
+	catch (...)
+	{
+		// Nobody to tell: the sink does not throw.
+	}
+}
 
 
 Server::Server()
@@ -398,14 +632,15 @@ Poco::JSON::Object::Ptr Server::handle(const Poco::JSON::Object::Ptr& message, c
 }
 
 
-Poco::JSON::Object::Ptr Server::listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, NotificationSink sink, SubscriptionHandle& subscription, std::size_t maxSubscriptions)
+Server::ListenResult Server::listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink& sink, std::size_t maxSubscriptions)
 {
-	subscription = 0;
-	return answer(message, context, &sink, &subscription, maxSubscriptions);
+	ListenResult result;
+	result.reply = answer(message, context, &sink, &result, maxSubscriptions);
+	return result;
 }
 
 
-Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, SubscriptionHandle* pSubscription, std::size_t maxSubscriptions)
+Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pListening, std::size_t maxSubscriptions)
 {
 	if (message == nullptr)
 	{
@@ -479,9 +714,9 @@ Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, c
 	{
 		// A request to listen is one for a transport that keeps it open;
 		// any other transport has no such method.
-		if (name == "subscriptions/listen" && pSink != nullptr && *pSink && pSubscription != nullptr)
+		if (name == "subscriptions/listen" && pSink != nullptr && *pSink && pListening != nullptr)
 		{
-			return onListen(id, pParams, *pSink, *pSubscription, maxSubscriptions);
+			return onListen(id, pParams, *pSink, *pListening, maxSubscriptions);
 		}
 		return takesInput(name) ? dispatchWithInput(id, name, pParams, requestContext) : dispatch(id, name, pParams, requestContext);
 	}
@@ -1001,77 +1236,42 @@ Poco::JSON::Object::Ptr Server::onComplete(const Id& id, const Poco::JSON::Objec
 }
 
 
-Poco::JSON::Object::Ptr Server::onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, SubscriptionHandle& subscription, std::size_t maxSubscriptions)
+Poco::JSON::Object::Ptr Server::onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& listening, std::size_t maxSubscriptions)
 {
-	if (!params->isObject("notifications"))
-	{
-		return invalidParams(id, "A subscriptions/listen request needs a notifications object");
-	}
-	const Poco::JSON::Object::Ptr pFilter = params->getObject("notifications");
-	std::shared_ptr<Subscription> pSubscription = std::make_shared<Subscription>();
-	pSubscription->id = id;
-	pSubscription->sink = sink;
-	if (!flag(pFilter, "toolsListChanged", pSubscription->tools)
-		|| !flag(pFilter, "promptsListChanged", pSubscription->prompts)
-		|| !flag(pFilter, "resourcesListChanged", pSubscription->resources))
-	{
-		return invalidParams(id, "The list changes of a notification filter must be booleans");
-	}
-	if (pFilter->has("resourceSubscriptions"))
-	{
-		if (!pFilter->isArray("resourceSubscriptions"))
-		{
-			return invalidParams(id, "The resourceSubscriptions of a notification filter must be an array of strings");
-		}
-		for (const Poco::Dynamic::Var& uri: *pFilter->getArray("resourceSubscriptions"))
-		{
-			if (!uri.isString())
-			{
-				return invalidParams(id, "The resourceSubscriptions of a notification filter must be an array of strings");
-			}
-			pSubscription->uris.insert(uri.extract<std::string>());
-		}
-	}
+	Subscription::Filter filter;
+	const std::string invalid = Subscription::readFilter(params, filter);
+	if (!invalid.empty()) return invalidParams(id, invalid);
 
 	// The server tells of what it has: a client that asks for the changes of
 	// prompts or resources of a server without any is told so by their
 	// absence from the acknowledgement.
 	const Features current = features();
-	if (!current.prompts) pSubscription->prompts = false;
+	if (!current.prompts) filter.prompts = false;
 	if (!current.resources)
 	{
-		pSubscription->resources = false;
-		pSubscription->uris.clear();
+		filter.resources = false;
+		filter.uris.clear();
 	}
-	Poco::JSON::Object::Ptr pHonored = new Poco::JSON::Object;
-	if (pSubscription->tools) pHonored->set("toolsListChanged", true);
-	if (pSubscription->prompts) pHonored->set("promptsListChanged", true);
-	if (pSubscription->resources) pHonored->set("resourcesListChanged", true);
-	if (!pSubscription->uris.empty())
-	{
-		Poco::JSON::Array::Ptr pURIs = new Poco::JSON::Array;
-		for (const std::string& uri: pSubscription->uris) pURIs->add(uri);
-		pHonored->set("resourceSubscriptions", pURIs);
-	}
-	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
-	pParams->set("_meta", subscriptionMeta(id));
-	pParams->set("notifications", pHonored);
 
 	// The acknowledgement is the first message of the subscription, and no
 	// change is missed once it is out: the subscription is registered and
 	// acknowledged with its mutex held, so that a change that finds it waits
 	// with its notification until the acknowledgement has gone.
-	Poco::FastMutex::ScopedLock subscriptionLock(pSubscription->mutex);
-	{
-		Poco::FastMutex::ScopedLock lock(_mutex);
-		if (maxSubscriptions != NO_SUBSCRIPTION_LIMIT && _subscriptions.size() >= maxSubscriptions)
+	const std::shared_ptr<Subscription> pSubscription = std::make_shared<Subscription>(id, filter, sink);
+	const bool registered = pSubscription->begin([this, &pSubscription, &listening, maxSubscriptions]()
 		{
-			return Response::error(id, ErrorCode::INTERNAL_ERROR, "Too many subscriptions");
-		}
-		subscription = ++_lastSubscription;
-		_subscriptions[subscription] = pSubscription;
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			if (maxSubscriptions != NO_SUBSCRIPTION_LIMIT && _subscriptions.size() >= maxSubscriptions) return false;
+			const SubscriptionHandle subscription = ++_lastSubscription;
+			_subscriptions[subscription] = pSubscription;
+			listening.subscription = subscription;
+			return true;
+		}, pSubscription->acknowledgement());
+	if (!registered)
+	{
+		listening.full = true;
+		return Response::error(id, ErrorCode::INTERNAL_ERROR, "Too many subscriptions");
 	}
-	pSubscription->deliver(Request::makeNotification("notifications/subscriptions/acknowledged", pParams));
 	return Poco::JSON::Object::Ptr();
 }
 
@@ -1113,22 +1313,22 @@ void Server::closeSubscriptions()
 		subscriptions = _subscriptions;
 	}
 	const Implementation serverInfo = settings().serverInfo;
-	for (const auto& entry: subscriptions)
+	for (const auto& [handle, pSubscription]: subscriptions)
 	{
 		// The result of the request, which a subscription that ends in good
 		// order has, and one that breaks off has not.
-		Poco::JSON::Object::Ptr pMeta = subscriptionMeta(entry.second->id);
+		Poco::JSON::Object::Ptr pMeta = subscriptionMeta(pSubscription->id());
 		if (!serverInfo.empty()) pMeta->set(META_SERVER_INFO, serverInfo.toObject());
 		Poco::JSON::Object::Ptr pResult = new Poco::JSON::Object;
 		pResult->set("resultType", "complete");
 		pResult->set("_meta", pMeta);
-		entry.second->send(Response::result(entry.second->id, pResult));
-		entry.second->end();
+		// A subscription that has ended meanwhile is gone, or about to be.
+		if (!pSubscription->close(Response::result(pSubscription->id(), pResult))) continue;
 		// The subscription lasts, for its transport, until its sink has seen
 		// its last call: a transport that finds it gone may take the sink
 		// away.
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		_subscriptions.erase(entry.first);
+		_subscriptions.erase(handle);
 	}
 }
 
@@ -1146,12 +1346,7 @@ void Server::publish(Change change, const std::string& uri)
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		for (const auto& entry: _subscriptions)
 		{
-			const Subscription& subscription = *entry.second;
-			const bool wanted = (change == Change::TOOLS && subscription.tools)
-				|| (change == Change::PROMPTS && subscription.prompts)
-				|| (change == Change::RESOURCES && subscription.resources)
-				|| (change == Change::RESOURCE && subscription.uris.count(uri) > 0);
-			if (wanted) subscriptions.push_back(entry.second);
+			if (entry.second->wants(change, uri)) subscriptions.push_back(entry.second);
 		}
 	}
 	std::string method;
@@ -1176,9 +1371,9 @@ void Server::publish(Change change, const std::string& uri)
 	for (const std::shared_ptr<Subscription>& pSubscription: subscriptions)
 	{
 		Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
-		pParams->set("_meta", subscriptionMeta(pSubscription->id));
+		pParams->set("_meta", subscriptionMeta(pSubscription->id()));
 		if (change == Change::RESOURCE) pParams->set("uri", uri);
-		pSubscription->send(Request::makeNotification(method, pParams));
+		pSubscription->deliver(Request::makeNotification(method, pParams));
 	}
 }
 
@@ -1204,90 +1399,42 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 	};
 	RequestContext context;
 	context.subscriptions = true;
-	context.notify = [&out, &outMutex](const Poco::JSON::Object::Ptr& pNotification)
-	{
-		Poco::FastMutex::ScopedLock lock(outMutex);
-		writeMessage(out, pNotification);
-	};
+	context.notify = sink;
 
-	// The subscriptions of the stream, by the id of their request, end with
-	// the stream: their sink writes to out. A client gets no more of them
-	// than it has any use for.
-	constexpr std::size_t STREAM_SUBSCRIPTION_LIMIT = 64;
-	std::map<std::string, SubscriptionHandle> subscriptions;
-	const auto idKey = [](const Poco::Dynamic::Var& id)
+	StreamSubscriptions subscriptions(*this);
+	for (;;)
 	{
-		return (id.isString() ? "s:" : "i:") + id.toString();
-	};
-	const auto endSubscriptions = [this, &subscriptions]()
-	{
-		for (const auto& entry: subscriptions) unsubscribe(entry.second);
-		subscriptions.clear();
-	};
-	try
-	{
-		for (;;)
+		Poco::JSON::Object::Ptr pReply;
+		try
 		{
-			Poco::JSON::Object::Ptr pReply;
-			try
+			const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize);
+			if (pMessage == nullptr) break;
+			const Poco::Dynamic::Var method = pMessage->get("method");
+			const Poco::Dynamic::Var id = pMessage->get("id");
+			if (method.isString() && method.extract<std::string>() == "subscriptions/listen" && isValidId(id))
 			{
-				const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize);
-				if (pMessage == nullptr) break;
-				const Poco::Dynamic::Var method = pMessage->get("method");
-				const Poco::Dynamic::Var id = pMessage->get("id");
-				if (method.isString() && method.extract<std::string>() == "subscriptions/listen" && isValidId(id))
-				{
-					// A request with the id of one that lasts takes its place.
-					const auto it = subscriptions.find(idKey(id));
-					if (it != subscriptions.end())
-					{
-						unsubscribe(it->second);
-						subscriptions.erase(it);
-					}
-					if (subscriptions.size() >= STREAM_SUBSCRIPTION_LIMIT)
-					{
-						pReply = Response::error(id, ErrorCode::INTERNAL_ERROR, "Too many subscriptions");
-					}
-					else
-					{
-						SubscriptionHandle subscription = 0;
-						pReply = listen(pMessage, context, sink, subscription);
-						if (subscription != 0) subscriptions[idKey(id)] = subscription;
-					}
-				}
-				else
-				{
-					if (method.isString() && method.extract<std::string>() == "notifications/cancelled" && pMessage->isObject("params"))
-					{
-						// The client ends a subscription by cancelling its request.
-						const Poco::Dynamic::Var requestId = pMessage->getObject("params")->get("requestId");
-						const auto it = isValidId(requestId) ? subscriptions.find(idKey(requestId)) : subscriptions.end();
-						if (it != subscriptions.end())
-						{
-							unsubscribe(it->second);
-							subscriptions.erase(it);
-						}
-					}
-					pReply = handle(pMessage, context);
-				}
+				pReply = subscriptions.listen(pMessage, id, context, sink);
 			}
-			catch (const MCPException& exc)
+			else
 			{
-				pReply = Response::error(Id(), static_cast<ErrorCode>(exc.code()), exc.message());
-			}
-			if (pReply != nullptr)
-			{
-				Poco::FastMutex::ScopedLock lock(outMutex);
-				writeMessage(out, pReply);
+				if (method.isString() && method.extract<std::string>() == "notifications/cancelled" && pMessage->isObject("params"))
+				{
+					// The client ends a subscription by cancelling its request.
+					subscriptions.cancel(pMessage->getObject("params")->get("requestId"));
+				}
+				pReply = handle(pMessage, context);
 			}
 		}
+		catch (const MCPException& exc)
+		{
+			pReply = Response::error(Id(), static_cast<ErrorCode>(exc.code()), exc.message());
+		}
+		if (pReply != nullptr)
+		{
+			Poco::FastMutex::ScopedLock lock(outMutex);
+			writeMessage(out, pReply);
+		}
 	}
-	catch (...)
-	{
-		endSubscriptions();
-		throw;
-	}
-	endSubscriptions();
 }
 
 

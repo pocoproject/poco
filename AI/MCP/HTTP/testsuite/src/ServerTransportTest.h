@@ -51,6 +51,10 @@ public:
 	void testSubscriptionRefused();
 	void testSubscriptionOfFailingHost();
 	void testSubscriptionOfSlowClient();
+	void testSubscriptionEndsWhenLogChannelThrows();
+	void testKeepAliveRefused();
+	void testOtherListenErrorIsNot503();
+	void testClientLeavesDuringProgress();
 	void testContext();
 	void testBodyReadByHost();
 	void testUnavailable();
