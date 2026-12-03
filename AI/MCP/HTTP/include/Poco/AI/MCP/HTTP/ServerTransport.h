@@ -73,7 +73,9 @@ class AIMCPHTTP_API ServerTransport
 	///     Mcp-Param header of an argument without a value; a value in the
 	///     base64 form is decoded first; an integer argument is compared as a
 	///     number.
-	///     A mismatch gets 400 with HEADER_MISMATCH.
+	///     A mismatch gets 400 with HEADER_MISMATCH. A header value with a
+	///     control character other than a tab does not reach the transport:
+	///     the HTTP server refuses the request with 400 and no message.
 	///
 	/// The refusals before the body carry no message, and a request refused
 	/// before its body was read ends its connection.
