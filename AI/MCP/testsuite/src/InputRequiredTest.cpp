@@ -334,7 +334,7 @@ void InputRequiredTest::testToolAsksForInput()
 	std::atomic<bool> empty(false);
 	addTool(server, "look", [&empty](const Object::Ptr&, const RequestContext& context)
 	{
-		empty = !context.inputResponses.isNull() && context.inputResponses->size() == 0 && context.requestState.empty()
+		empty = context.inputResponses.isNull() && context.requestState.empty()
 			&& context.inputResponse("any").isNull();
 		return ToolResult();
 	});

@@ -25,6 +25,7 @@
 #include "Poco/JSON/Array.h"
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -129,9 +130,8 @@ struct AIMCP_API ResourceTemplate
 		/// form, an empty or repeated variable name, or two expressions
 		/// without text between them.
 
-	[[nodiscard]] bool match(const std::string& uri, std::map<std::string, std::string>& values) const;
-		/// Returns true if the URI matches the template, and sets values to
-		/// the values of its variables then.
+	[[nodiscard]] std::optional<std::map<std::string, std::string>> match(const std::string& uri) const;
+		/// Returns the variable values if the URI matches, else nothing.
 		///
 		/// Throws Poco::DataFormatException for a template that is not valid.
 

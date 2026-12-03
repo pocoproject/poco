@@ -25,9 +25,12 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/Mutex.h"
+#include <atomic>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 
@@ -165,17 +168,15 @@ namespace
 	bool matches(const std::string& uriTemplate, const std::string& uri, const Values& expected)
 		/// Returns true if the URI matches the template with the values.
 	{
-		Values values;
-		return templateOf(uriTemplate).match(uri, values) && values == expected;
+		const std::optional<Values> values = templateOf(uriTemplate).match(uri);
+		return values.has_value() && *values == expected;
 	}
 
 
 	bool mismatches(const std::string& uriTemplate, const std::string& uri)
-		/// Returns true if the URI does not match the template, and the
-		/// values stay as they were.
+		/// Returns true if the URI does not match the template.
 	{
-		Values values{{"kept", "yes"}};
-		return !templateOf(uriTemplate).match(uri, values) && values == Values{{"kept", "yes"}};
+		return !templateOf(uriTemplate).match(uri).has_value();
 	}
 
 
@@ -392,6 +393,19 @@ void FeaturesTest::testResourceTemplateMatch()
 }
 
 
+void FeaturesTest::testTemplateMatchValues()
+{
+	const std::optional<Values> values = templateOf("file:///logs/{date}/{+path}").match("file:///logs/2026-11-30/app/x.log");
+	assertTrue(values.has_value());
+	assertTrue(*values == Values({{"date", "2026-11-30"}, {"path", "app/x.log"}}));
+	const std::optional<Values> none = templateOf("test://fixed").match("test://fixed");
+	assertTrue(none.has_value());
+	assertTrue(none->empty());
+	assertTrue(!templateOf("test://{name}").match("test://a/b").has_value());
+	assertTrue(!templateOf("test://fixed").match("test://fixed/more").has_value());
+}
+
+
 void FeaturesTest::testResourceTemplateInvalid()
 {
 	const std::string invalid[] = {
@@ -411,8 +425,7 @@ void FeaturesTest::testResourceTemplateInvalid()
 		}
 		try
 		{
-			Values values;
-			(void) templateOf(uriTemplate).match("test://x", values);
+			(void) templateOf(uriTemplate).match("test://x");
 			fail("match() must refuse " + uriTemplate);
 		}
 		catch (const Poco::DataFormatException&)
@@ -519,6 +532,57 @@ void FeaturesTest::testResourceTemplates()
 	assertEqual(std::size_t(2), pResult->getArray("resourceTemplates")->size());
 	assertEqual(std::string("notes again"), pResult->getArray("resourceTemplates")->getObject(0)->getValue<std::string>("name"));
 	assertEqual(std::string("replaced"), result(read(server, 10, std::string("test://notes/7")))->getArray("contents")->getObject(0)->getValue<std::string>("text"));
+}
+
+
+void FeaturesTest::testTemplatesChangedWhileReading()
+{
+	// A request reads a snapshot of the templates: one that stays registered is always read,
+	// one registered meanwhile is read or not found.
+	Server server;
+	const auto readerOf = [](const std::string& text) -> Poco::AI::MCP::ResourceTemplateReader
+	{
+		return [text](const std::string&, const Values& values, const RequestContext&)
+		{
+			ResourceContents contents;
+			contents.text = text + " " + values.at("name");
+			return contents;
+		};
+	};
+	const int registrations = 200;
+	server.registerResourceTemplate(templateOf("test://docs/{name}"), readerOf("first"));
+	std::atomic<bool> done(false);
+	std::thread writer([&server, &done, &readerOf]()
+	{
+		for (int i = 0; i < registrations; ++i)
+		{
+			server.registerResourceTemplate(templateOf("test://more" + std::to_string(i) + "/{name}"), readerOf("more"));
+			server.registerResourceTemplate(templateOf("test://docs/{name}"), readerOf(i % 2 == 0 ? "second" : "first"));
+		}
+		done = true;
+	});
+	const auto text = [](const Object::Ptr& pReply)
+	{
+		return pReply->isObject("result") ? result(pReply)->getArray("contents")->getObject(0)->getValue<std::string>("text") : std::string();
+	};
+	std::atomic<int> failures(0);
+	std::vector<std::thread> readers;
+	for (int r = 0; r < 4; ++r)
+	{
+		readers.emplace_back([&server, &done, &failures, &text, r]()
+		{
+			for (int i = 0; !done || i < 100; ++i)
+			{
+				const std::string docs = text(read(server, 2 * i, std::string("test://docs/x")));
+				if (docs != "first x" && docs != "second x") ++failures;
+				const Object::Ptr pMore = read(server, 2 * i + 1, "test://more" + std::to_string((r + i) % registrations) + "/x");
+				if (text(pMore) != "more x" && errorCode(pMore) != code(ErrorCode::INVALID_PARAMS)) ++failures;
+			}
+		});
+	}
+	writer.join();
+	for (std::thread& reader: readers) reader.join();
+	assertEqual(0, failures.load());
 }
 
 
@@ -775,8 +839,10 @@ CppUnit::Test* FeaturesTest::suite()
 	CppUnit_addTest(pSuite, FeaturesTest, testHandlerExceptions);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplatesEmpty);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplateMatch);
+	CppUnit_addTest(pSuite, FeaturesTest, testTemplateMatchValues);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplateInvalid);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplates);
+	CppUnit_addTest(pSuite, FeaturesTest, testTemplatesChangedWhileReading);
 	CppUnit_addTest(pSuite, FeaturesTest, testCompletion);
 	CppUnit_addTest(pSuite, FeaturesTest, testCompletionErrors);
 	CppUnit_addTest(pSuite, FeaturesTest, testPromptsList);

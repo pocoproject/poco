@@ -419,7 +419,7 @@ void registerInputTools(Poco::AI::MCP::Server& server, const Poco::AI::MCP::Requ
 		[&signer](const Object::Ptr&, const RequestContext& context)
 		{
 			static const std::string TOOL("test_input_required_result_capabilities");
-			if (context.inputResponses->size() > 0)
+			if (context.inputResponses != nullptr && context.inputResponses->size() > 0)
 			{
 				const std::vector<std::string> keys = context.inputResponses->getNames();
 				return textResult("capabilities-ok: received " + Poco::cat(std::string(","), keys.begin(), keys.end()));

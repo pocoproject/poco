@@ -71,13 +71,12 @@ struct AIMCP_API RequestContext
 		/// was given. It is valid while the handler runs, not after.
 
 	Poco::JSON::Object::Ptr inputResponses;
-		/// What the client answers to the input requests of an earlier round
-		/// of the request, by the keys of the requests (see
-		/// InputRequiredException). Never null within a handler of
-		/// tools/call, resources/read or prompts/get, and empty in the first
-		/// round; every member is an object. It comes from the client: a
-		/// handler checks what it reads from it, passes over keys it did not
-		/// ask for, and asks again for what is missing.
+		/// The client's answers to the input requests of an earlier round, by
+		/// request key (see InputRequiredException); every member is an
+		/// object. Null when the request carries no input responses, as in the
+		/// first round. It comes from the client: a handler checks what it
+		/// reads, ignores keys it did not ask for, and asks again for what is
+		/// missing.
 
 	std::string requestState;
 		/// The request state the server sent with an input_required result,
