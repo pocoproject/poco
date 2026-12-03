@@ -1893,16 +1893,70 @@ void ZipTest::testDecompressTwiceKeepsSymbolicLinkTarget()
 {
 #if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
 	const std::string archive = createArchive({{.name = "target.txt", .content = "original"}, {.name = "link", .content = "target.txt", .symbolicLink = true}});
+	const Decompress::SymbolicLinkMode modes[] = {Decompress::SymbolicLinkMode::CONTAINED, Decompress::SymbolicLinkMode::UNRESTRICTED};
+	for (const Decompress::SymbolicLinkMode mode: modes)
+	{
+		Poco::TemporaryFile outputDir;
+		extract(archive, outputDir.path(), mode);
+		assertEqual (0, _errCnt);
+		extract(archive, outputDir.path(), mode);
+		assertEqual (0, _errCnt);
+		const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
+		assertEqual ("original", fileContent(Poco::Path(outputPath, "target.txt").toString()));
+		const std::string link = Poco::Path(outputPath, "link").toString();
+		assertTrue (Poco::File(link).isLink());
+		assertEqual ("target.txt", linkTarget(link));
+	}
+#endif
+}
+
+
+void ZipTest::testDecompressSymbolicLinkReplacedByDirectory()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	// The duplicate "a" fails its CRC check, which removes the extracted file "a"; "a/x" then creates the directory "a".
+	struct RawEntry
+	{
+		std::string_view name;
+		std::string_view data;
+		bool symbolicLink;
+		bool validCrc;
+	};
+	const RawEntry rawEntries[] =
+	{
+		{.name = "a", .data = "x", .symbolicLink = true, .validCrc = true},
+		{.name = "a", .data = "y", .symbolicLink = false, .validCrc = false},
+		{.name = "a/x", .data = "data", .symbolicLink = false, .validCrc = true},
+		{.name = "z", .data = "a/x", .symbolicLink = true, .validCrc = true}
+	};
+	std::string data;
+	std::string directory;
+	for (const RawEntry& raw: rawEntries)
+	{
+		Poco::Checksum crc(Poco::Checksum::TYPE_CRC32);
+		crc.update(raw.data.data(), raw.data.size());
+		const auto size = static_cast<Poco::UInt32>(raw.data.size());
+		const Entry entry{.name = raw.name, .data = raw.data, .crc = raw.validCrc ? crc.checksum() : ~crc.checksum(), .compressedSize = size, .uncompressedSize = size, .localHeaderOffset = static_cast<Poco::UInt32>(data.size())};
+		data += localFile(entry);
+		std::istringstream istr(centralDirectoryEntry(entry));
+		ZipFileInfo info(istr, false);
+		if (raw.symbolicLink)
+			info.setUnixMode(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE);
+		directory += info.createHeader();
+	}
+	const auto directoryOffset = static_cast<Poco::UInt32>(data.size());
+	data += directory + endOfCentralDirectory(directoryOffset);
+
 	Poco::TemporaryFile outputDir;
-	extract(archive, outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
-	assertEqual (0, _errCnt);
-	extract(archive, outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
-	assertEqual (0, _errCnt);
+	const Decompress::ZipMapping mapping = extract(data, outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
+	assertEqual (2, _errCnt);
+	assertTrue (!mapping.contains("a"));
 	const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
-	assertEqual ("original", fileContent(Poco::Path(outputPath, "target.txt").toString()));
-	const std::string link = Poco::Path(outputPath, "link").toString();
+	assertTrue (Poco::File(Poco::Path(outputPath, "a")).isDirectory());
+	assertEqual ("data", fileContent(Poco::Path(outputPath, Poco::Path("a/x")).toString()));
+	const std::string link = Poco::Path(outputPath, "z").toString();
 	assertTrue (Poco::File(link).isLink());
-	assertEqual ("target.txt", linkTarget(link));
+	assertEqual ("a/x", linkTarget(link));
 #endif
 }
 
@@ -2011,6 +2065,7 @@ CppUnit::Test* ZipTest::suite()
 	CppUnit_addTest(pSuite, ZipTest, testDecompressTwiceKeepsSymbolicLinkTarget);
 	CppUnit_addTest(pSuite, ZipTest, testDecompressRefusesEntryBelowSymbolicLink);
 	CppUnit_addTest(pSuite, ZipTest, testDecompressFileBelowSymbolicLinkEntry);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressSymbolicLinkReplacedByDirectory);
 
 	return pSuite;
 }

@@ -270,12 +270,14 @@ void Decompress::createSymbolicLinks(const ZipArchive& archive)
 		Poco::Path dest(_outDir, file);
 		dest.makeFile();
 		Poco::File aFile(dest);
-		// Created already for another entry with the same output file: a duplicate name, or flattened directories.
-		if (aFile.isLink())
-			continue;
-
 		try
 		{
+			// Created already for another entry with the same output file, for example with flattened directories.
+			if (aFile.isLink())
+				continue;
+			// A later entry can replace the extracted file, for example with a directory.
+			if (!aFile.exists() || !aFile.isFile())
+				throw ZipException("Not a regular file");
 			const Poco::File::FileSize size = aFile.getSize();
 			if (size == 0 || size > ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE)
 				throw ZipException("Target empty or too long");
@@ -297,7 +299,7 @@ void Decompress::createSymbolicLinks(const ZipArchive& archive)
 		}
 		catch (Poco::Exception& e)
 		{
-			if (aFile.exists())
+			if (aFile.exists() && aFile.isFile())
 				aFile.remove();
 			std::pair<const ZipLocalFileHeader, const std::string> tmp = std::make_pair(itHeader->second, "Cannot create symbolic link " + dest.toString() + ": " + e.displayText());
 			_mapping.erase(itMapping);

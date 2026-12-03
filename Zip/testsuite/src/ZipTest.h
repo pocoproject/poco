@@ -81,6 +81,7 @@ public:
 	void testDecompressTwiceKeepsSymbolicLinkTarget();
 	void testDecompressRefusesEntryBelowSymbolicLink();
 	void testDecompressFileBelowSymbolicLinkEntry();
+	void testDecompressSymbolicLinkReplacedByDirectory();
 
 	void setUp();
 	void tearDown();
