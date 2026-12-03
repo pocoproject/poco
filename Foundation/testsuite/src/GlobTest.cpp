@@ -600,6 +600,14 @@ void GlobTest::testMatchManyAsterisksInBoundedTime()
 }
 
 
+void GlobTest::testMatchConst()
+{
+	const Glob g("*.[hc]", Glob::GLOB_CASELESS);
+	assertTrue (g.match("foo.H"));
+	assertTrue (!g.match("foo.i"));
+}
+
+
 void GlobTest::createFile(const std::string& path)
 {
 	Path p(path, Path::PATH_UNIX);
@@ -648,6 +656,7 @@ CppUnit::Test* GlobTest::suite()
 	CppUnit_addTest(pSuite, GlobTest, testMatchEmptyPattern);
 	CppUnit_addTest(pSuite, GlobTest, testMatchAsteriskBacktracking);
 	CppUnit_addTest(pSuite, GlobTest, testMatchManyAsterisksInBoundedTime);
+	CppUnit_addTest(pSuite, GlobTest, testMatchConst);
 
 	return pSuite;
 }
