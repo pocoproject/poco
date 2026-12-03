@@ -160,3 +160,52 @@ To decompress single files you must first parse a Zip file, and then decompress 
 Note that this will only work with local files which allow us to seek inside the file.
 Directly extracting single entries from a network file is currently not possible via the Decompress class.
 
+!!Symbolic Links
+By default, Compress follows symbolic links: <*addFile*> and <*addRecursive*> store the file or the
+directory that a link points to. To store a link as a symbolic link entry, set the option before adding
+files:
+
+    std::ofstream out("test.zip", std::ios::binary);
+    Compress c(out, true);
+    c.setPreserveSymbolicLinks(true);
+    Poco::Path data("data");
+    data.makeDirectory();
+    c.addRecursive(data);
+    c.close();
+----
+A symbolic link entry holds the link target as its content and the Unix file type symbolic link in its
+external file attributes, as <*zip -y*> stores it. <*addRecursive*> does not descend into a link to a
+directory. A symbolic link entry can also be added without a file system object:
+
+    c.addSymbolicLink("libfoo.so.1", Poco::DateTime(), "lib/libfoo.so");
+----
+By default, Decompress extracts a symbolic link entry as a regular file that contains the link target.
+To create symbolic links, set the mode before <*decompressAllFiles*>:
+
+    std::ifstream inp("test.zip", std::ios::binary);
+    Decompress dec(inp, Poco::Path("out"));
+    dec.setSymbolicLinkMode(Decompress::SymbolicLinkMode::CONTAINED);
+    dec.decompressAllFiles();
+----
+The modes are:
+  * <*AS_FILE*> (the default): the entry is extracted as a regular file that contains the link target.
+  * <*CONTAINED*>: a link is created only if its target is a relative path that stays within the output directory: ".." components are accepted only at the beginning of the target, and not more of them than the directory depth of the link. Other links, and entries that would be extracted below a symbolic link, are reported with the <!EError!> event. Use this mode for archives from an untrusted source.
+  * <*UNRESTRICTED*>: every link is created, whatever its target.
+
+Note: the guarantee of <*CONTAINED*> covers the links that Decompress creates. A link that already exists
+in the output directory and leads outside it is not detected, and the target of a new link may pass
+through it.
+
+Note: links are created after the whole archive has been read, because only the central directory at the
+end of the archive marks an entry as a symbolic link. A link entry therefore raises <!EOk!> when its
+content is extracted, and <!EError!> afterwards if the link is refused. If the archive cannot be read to
+its end, link entries remain regular files.
+
+Note: in the modes <*CONTAINED*> and <*UNRESTRICTED*>, a symbolic link at the path of a file entry is
+replaced by the extracted file. In the mode <*UNRESTRICTED*>, Decompress writes through symbolic links in
+the directories of an entry; in the mode <*AS_FILE*>, it writes through every symbolic link that exists in
+the output directory.
+
+Note: on Windows and VxWorks, <*setPreserveSymbolicLinks*> has no effect and every mode of Decompress
+acts as <*AS_FILE*>. <*addSymbolicLink*> works on every platform.
+
