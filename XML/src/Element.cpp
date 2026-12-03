@@ -334,12 +334,31 @@ bool Element::hasAttributes() const
 
 XMLString Element::innerText() const
 {
+	// Appends the text of all descendants to one string in document order,
+	// without recursion, so that text is not copied once per nesting level.
+	// pParent is always an element, because Attr::parentNode() returns
+	// nullptr also for an attribute that was appended as a child.
 	XMLString result;
-	Node* pChild = firstChild();
-	while (pChild)
+	const Node* pParent = this;
+	const Node* pNode = firstChild();
+	while (pNode != nullptr)
 	{
-		result.append(pChild->innerText());
-		pChild = pChild->nextSibling();
+		if (pNode->nodeType() == Node::ELEMENT_NODE && pNode->firstChild() != nullptr)
+		{
+			pParent = pNode;
+			pNode = pNode->firstChild();
+		}
+		else
+		{
+			if (pNode->nodeType() != Node::ELEMENT_NODE)
+				result.append(pNode->innerText());
+			pNode = pNode->nextSibling();
+			while (pNode == nullptr && pParent != nullptr && pParent != this)
+			{
+				pNode = pParent->nextSibling();
+				pParent = pParent->parentNode();
+			}
+		}
 	}
 	return result;
 }
