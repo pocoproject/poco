@@ -947,7 +947,8 @@ void ProcessTest::testRequestTerminationSigintIgnored()
 		{
 			struct sigaction ignoreAction {};
 			ignoreAction.sa_handler = SIG_IGN;
-			::sigemptyset(&ignoreAction.sa_mask);
+			// No :: prefix: macOS defines sigemptyset() as a macro.
+			sigemptyset(&ignoreAction.sa_mask);
 			if (::sigaction(SIGINT, &ignoreAction, &oldAction) != 0)
 				throw Poco::SystemException("sigaction(SIGINT)");
 			armed = true;

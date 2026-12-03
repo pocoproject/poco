@@ -300,7 +300,8 @@ int waitForBreak(const std::string& readyPath)
 	// the parent process (e.g. a non-interactive shell or nohup) ignored it.
 	struct sigaction sa {};
 	sa.sa_handler = SIG_DFL;
-	::sigemptyset(&sa.sa_mask);
+	// No :: prefix: macOS defines sigemptyset() as a macro.
+	sigemptyset(&sa.sa_mask);
 	::sigaction(SIGINT, &sa, nullptr);
 
 	sigset_t sset;
