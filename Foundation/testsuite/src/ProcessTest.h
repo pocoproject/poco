@@ -48,6 +48,7 @@ public:
 	void testKillAfterExit();
 	void testKillAfterExitWithCodeStillActive();
 	void testRequestTerminationOfNewGroup();
+	void testRequestTerminationSigintIgnored();
 	void testRequestTerminationWithoutConsole();
 	void testRequestTerminationKeepsStandardHandles();
 	void testInvalidPid();

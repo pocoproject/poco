@@ -296,6 +296,14 @@ int waitForBreak(const std::string& readyPath)
 	}
 	return breakArrived.tryWait(60000) ? 42 : 1;
 #elif defined(POCO_OS_FAMILY_UNIX)
+	// Reset SIGINT to default disposition so sigwait() receives it even when
+	// the parent process (e.g. a non-interactive shell or nohup) ignored it.
+	struct sigaction sa {};
+	sa.sa_handler = SIG_DFL;
+	// No :: prefix: macOS defines sigemptyset() as a macro.
+	sigemptyset(&sa.sa_mask);
+	::sigaction(SIGINT, &sa, nullptr);
+
 	sigset_t sset;
 	sigemptyset(&sset);
 	sigaddset(&sset, SIGINT);
@@ -316,7 +324,9 @@ int waitForBreak(const std::string& readyPath)
 int breakOwnChild(const std::string& self, const std::string& readyPath)
 	/// Without a console of its own, starts a child that waits for the
 	/// request to end, asks it to end, and exits with its exit code, or with
-	/// 3 if its own standard handles were not the same afterwards (Windows).
+	/// 2 if the child never became ready, 3 if its own standard handles were
+	/// not the same afterwards (Windows), 4 if CreatePipe() failed (Windows),
+	/// or 5 if the child did not end after the request.
 {
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	FreeConsole();
@@ -339,12 +349,25 @@ int breakOwnChild(const std::string& self, const std::string& readyPath)
 		if (sw.elapsedSeconds() > 30)
 		{
 			Poco::Process::kill(child);
+			(void) child.wait();
 			return 2;
 		}
 		Poco::Thread::sleep(10);
 	}
 	Poco::Process::requestTermination(child.id(), Poco::PROCESS_NEW_GROUP);
-	const int rc = child.wait();
+	int rc = -1;
+	sw.restart();
+	while ((rc = child.tryWait()) == -1)
+	{
+		if (sw.elapsedSeconds() > 30)
+		{
+			Poco::Process::kill(child);
+			(void) child.wait();
+			rc = 5;
+			break;
+		}
+		Poco::Thread::sleep(10);
+	}
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	const bool kept = GetStdHandle(STD_INPUT_HANDLE) == readEnd
 		&& GetStdHandle(STD_OUTPUT_HANDLE) == writeEnd
