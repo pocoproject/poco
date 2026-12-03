@@ -36,6 +36,7 @@ public:
 	void testMatchEmptyPattern();
 	void testMatchAsteriskBacktracking();
 	void testMatchManyAsterisksInBoundedTime();
+	void testMatchConst();
 
 	void setUp();
 	void tearDown();

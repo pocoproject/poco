@@ -35,7 +35,7 @@ Glob::~Glob()
 }
 
 
-bool Glob::match(const std::string& subject)
+bool Glob::match(const std::string& subject) const
 {
 	UTF8Encoding utf8;
 	TextIterator itp(_pattern, utf8);
@@ -96,7 +96,7 @@ void Glob::glob(const Path& pathPattern, const Path& basePath, std::set<std::str
 }
 
 
-bool Glob::match(TextIterator& itp, const TextIterator& endp, TextIterator& its, const TextIterator& ends)
+bool Glob::match(TextIterator& itp, const TextIterator& endp, TextIterator& its, const TextIterator& ends) const
 {
 	// After a mismatch, only the last '*' takes one more subject character. The last '*'
 	// can take any characters that an earlier one could, so going back to an earlier '*'
@@ -158,13 +158,13 @@ bool Glob::match(TextIterator& itp, const TextIterator& endp, TextIterator& its,
 }
 
 
-bool Glob::matchAfterAsterisk(TextIterator itp, const TextIterator& endp, TextIterator its, const TextIterator& ends)
+bool Glob::matchAfterAsterisk(TextIterator itp, const TextIterator& endp, TextIterator its, const TextIterator& ends) const
 {
 	return match(itp, endp, its, ends);
 }
 
 
-bool Glob::matchSet(TextIterator& itp, const TextIterator& endp, int c)
+bool Glob::matchSet(TextIterator& itp, const TextIterator& endp, int c) const
 {
 	if (_options & GLOB_CASELESS)
 		c = Unicode::toLower(c);
