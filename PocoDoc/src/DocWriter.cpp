@@ -972,6 +972,7 @@ void DocWriter::writeDescription(std::ostream& ostr, const std::string& text, st
 		writeDescriptionLine(ostr, line, state, pSstr);
 		if (it != end) ++it;
 	}
+	endLiteral(ostr);
 	switch (state)
 	{
 	case TEXT_PARAGRAPH:
@@ -1134,12 +1135,24 @@ void DocWriter::writeSummary(std::ostream& ostr, const std::string& text, const 
 	while (it != end && *it != '.') ++it;
 	if (it != end) ++it;
 	writeText(ostr, beg, it);
+	endLiteral(ostr);
 	if (!uri.empty())
 	{
 		ostr << "&nbsp;";
 		writeImageLink(ostr, uri, "arrow.png", tr("more"));
 	}
 	ostr << "</p>\n";
+}
+
+
+void DocWriter::endLiteral(std::ostream& ostr)
+{
+	// Literal text that a description or a summary leaves open must not format the text written after it.
+	if (_literalMode)
+	{
+		ostr << "</tt>";
+		_literalMode = false;
+	}
 }
 
 

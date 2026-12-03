@@ -1070,6 +1070,30 @@ void StringTest::testFloatToString()
 	assertTrue (doubleToStr(str, ival, 1, 15, ',') == "1,234,567,890.0");
 	ival = -123456789;
 	assertTrue (doubleToStr(str, ival, 1, 14, ',') == "-123,456,789.0");
+
+	// Outside the range of Int64 and UInt64 in scientific notation, also where fixed notation would be shorter.
+	assertEqual ("1.8446744073709552e+19", doubleToStr(str, 1.8446744073709552e19));
+	assertEqual ("-1.8446744073709552e+19", doubleToStr(str, -1.8446744073709552e19));
+	assertEqual ("-1.2345678901234567e+19", doubleToStr(str, -1.2345678901234567e19));
+	assertEqual ("2.222222222222222e+19", doubleToStr(str, 2.2222222222222222e19));
+	assertEqual ("1.8446744e+19", floatToStr(str, 1.8446744e19f));
+	assertEqual ("1e+300", doubleToStr(str, 1e300));
+	assertEqual ("1.5e-17", doubleToStr(str, 1.5e-17));
+
+	// Within that range, std::to_chars writes the shorter notation; double-conversion keeps its decimal range.
+#ifdef POCO_HAS_FLOAT_CHARCONV
+	assertEqual ("12345678", floatToStr(str, 12345678.f));
+	assertEqual ("2147483648", floatToStr(str, 2147483648.f));
+	assertEqual ("12345678901234568", doubleToStr(str, 12345678901234568.0));
+	assertEqual ("12345678901234567168", doubleToStr(str, 1.2345678901234567e19));
+	assertEqual ("-9223372036854775808", doubleToStr(str, -9223372036854775808.0));
+#else
+	assertEqual ("1.2345678e+7", floatToStr(str, 12345678.f));
+	assertEqual ("2.1474836e+9", floatToStr(str, 2147483648.f));
+	assertEqual ("1.2345678901234568e+16", doubleToStr(str, 12345678901234568.0));
+	assertEqual ("1.2345678901234567e+19", doubleToStr(str, 1.2345678901234567e19));
+	assertEqual ("-9.223372036854776e+18", doubleToStr(str, -9223372036854775808.0));
+#endif
 }
 
 

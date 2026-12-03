@@ -22,22 +22,20 @@ class AuthTesterProxy: public IAuthTester, public Poco::RemotingNG::Proxy
 public:
 	using Ptr = Poco::AutoPtr<AuthTesterProxy>;
 
-	AuthTesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit AuthTesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a AuthTesterProxy.
 
-	virtual ~AuthTesterProxy();
+	~AuthTesterProxy() override;
 		/// Destroys the AuthTesterProxy.
 
-	Object get(int id, const std::string& options = std::string("none"));
+	Object get(int id, const std::string& options = std::string("none")) override;
 
-	Object post(int id, const Object& object);
+	Object post(int id, const Object& object) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Object _getRet;
-	mutable Object _postRet;
 };
 
 

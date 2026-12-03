@@ -27,7 +27,7 @@ public:
 	ConvertTemperatureClientHelper();
 		/// Creates a ConvertTemperatureClientHelper.
 
-	~ConvertTemperatureClientHelper();
+	~ConvertTemperatureClientHelper() = default;
 		/// Destroys the ConvertTemperatureClientHelper.
 
 	static IConvertTemperature::Ptr find(const std::string& uri);

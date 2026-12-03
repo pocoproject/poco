@@ -23,6 +23,8 @@
 #include "Poco/CppParser/Symbol.h"
 #include "Poco/CppParser/NameSpace.h"
 #include "Poco/CountingStream.h"
+#include "Poco/Path.h"
+#include <string_view>
 #include <vector>
 
 
@@ -112,15 +114,25 @@ protected:
 	const Poco::Token* nextPreprocessed();
 	const Poco::Token* nextToken();
 
+	void handleDirective(std::string_view directive);
+		/// Sets the current line number and file from a line marker; other directives are ignored.
+
+	void skipOtherFiles();
+		/// Reads the input up to the line marker that returns to the parsed file.
+		/// Called directly after the tokenizer has read a directive.
+
 private:
 	using NSStack = std::vector<NameSpace*>;
 
 	NameSpace::SymbolTable& _gst;
+	std::istream&  _input;
 	Poco::CountingInputStream _istr;
 	Tokenizer      _tokenizer;
 	std::string    _file;
+	Poco::Path     _currentDirectory;
 	std::string    _path;
 	std::string    _currentPath;
+	std::string    _markerFile;
 	bool           _inFile;
 	std::string    _package;
 	std::string    _library;

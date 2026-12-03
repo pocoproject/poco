@@ -29,7 +29,7 @@ public:
 	AuthTesterServerHelper();
 		/// Creates a AuthTesterServerHelper.
 
-	~AuthTesterServerHelper();
+	~AuthTesterServerHelper() = default;
 		/// Destroys the AuthTesterServerHelper.
 
 	static Poco::AutoPtr<AuthTesterRemoteObject> createRemoteObject(Poco::SharedPtr<AuthTester> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);

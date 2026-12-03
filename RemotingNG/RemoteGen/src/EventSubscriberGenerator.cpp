@@ -68,7 +68,9 @@ void EventSubscriberGenerator::structStart(const Poco::CppParser::Struct* pStruc
 	pConstr->addParameter(pConstr2);
 	pConstr->addDocumentation(	" Creates a " + _pStruct->name() + ".");
 
-	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("virtual ~")+_pStruct->name(), _pStruct);
+	Poco::CppParser::Function* pDestr = new Poco::CppParser::Function(std::string("~")+_pStruct->name(), _pStruct);
+	pDestr->makeOverride();
+	pDestr->makeDefault();
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
 	// add a method virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const
@@ -166,13 +168,14 @@ void EventSubscriberGenerator::generateEventFunction(const Poco::CppParser::Func
 	Poco::CppParser::Struct* pStruct = new Poco::CppParser::Struct(decl, true, _pNs);
 	pStruct->addBase("Poco::RemotingNG::MethodHandler", Poco::CppParser::Symbol::ACC_PUBLIC, false);
 	pStruct->makeInline();
+	pStruct->makeFinal();
 	pStruct->fixupBases();
 	if (pFuncOld->attrs().has("event"))
 	{
 		pStruct->attrs().set("event", "true");
 		_isEvent = true;
 	}
-	Poco::CppParser::Function* pConstr = new Poco::CppParser::Function(className, pStruct);
+	Poco::CppParser::Function* pConstr = new Poco::CppParser::Function("explicit " + className, pStruct);
 	Poco::CppParser::Parameter* pConstr1 = new Poco::CppParser::Parameter(ProxyGenerator::generateClassName(_pStructIn)+ "* pProxy", nullptr);
 	pConstr->addParameter(pConstr1);
 	Poco::CppParser::Variable* pVar = new Poco::CppParser::Variable(ProxyGenerator::generateClassName(_pStructIn)+ "* _pProxy", pStruct);
@@ -181,6 +184,7 @@ void EventSubscriberGenerator::generateEventFunction(const Poco::CppParser::Func
 
 	// add: void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Desrializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
 	Poco::CppParser::Function* pInvoke = new Poco::CppParser::Function("void invoke", pStruct);
+	pInvoke->makeOverride();
 	Poco::CppParser::Parameter* pParam1 = new Poco::CppParser::Parameter("Poco::RemotingNG::ServerTransport& remoting__trans", nullptr);
 	Poco::CppParser::Parameter* pParam2 = new Poco::CppParser::Parameter("Poco::RemotingNG::Deserializer& remoting__deser", nullptr);
 	Poco::CppParser::Parameter* pParam3 = new Poco::CppParser::Parameter("Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject", nullptr);
@@ -492,33 +496,12 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 		}
 
 		gen.writeMethodImplementation("}");
-		gen.writeMethodImplementation("catch (Poco::Exception& e)");
-		gen.writeMethodImplementation("{");
-		// don't catch errors which happen during serializing data back to the caller
-		gen.writeMethodImplementation(indentation+"if (!remoting__requestSucceeded)");
-		gen.writeMethodImplementation(indentation+"{");
-		gen.writeMethodImplementation(indentation+"\tPoco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);");
-		gen.writeMethodImplementation(indentation+"\tremoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);");
-		gen.writeMethodImplementation(indentation+"}");
-		gen.writeMethodImplementation("}");
-		gen.writeMethodImplementation("catch (std::exception& e)");
-		gen.writeMethodImplementation("{");
-		// don't catch errors which happen during serializing data back to the caller
-		gen.writeMethodImplementation(indentation+"if (!remoting__requestSucceeded)");
-		gen.writeMethodImplementation(indentation+"{");
-		gen.writeMethodImplementation(indentation+"\tPoco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);");
-		gen.writeMethodImplementation(indentation+"\tPoco::Exception exc(e.what());");
-		gen.writeMethodImplementation(indentation+"\tremoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);");
-		gen.writeMethodImplementation(indentation+"}");
-		gen.writeMethodImplementation("}");
 		gen.writeMethodImplementation("catch (...)");
 		gen.writeMethodImplementation("{");
 		// don't catch errors which happen during serializing data back to the caller
 		gen.writeMethodImplementation(indentation+"if (!remoting__requestSucceeded)");
 		gen.writeMethodImplementation(indentation+"{");
-		gen.writeMethodImplementation(indentation+"\tPoco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);");
-		gen.writeMethodImplementation(indentation+"\tPoco::Exception exc(\"Unknown Exception\");");
-		gen.writeMethodImplementation(indentation+"\tremoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);");
+		gen.writeMethodImplementation(indentation+"\treplyFault(remoting__trans, REMOTING__NAMES[0]);");
 		gen.writeMethodImplementation(indentation+"}");
 		gen.writeMethodImplementation("}");
 	}

@@ -26,211 +26,211 @@ class DeviceBindingProxy: public ONVIF::Device::IDeviceBinding, public Poco::Rem
 public:
 	using Ptr = Poco::AutoPtr<DeviceBindingProxy>;
 
-	DeviceBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit DeviceBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a DeviceBindingProxy.
 
-	virtual ~DeviceBindingProxy();
+	~DeviceBindingProxy() override;
 		/// Destroys the DeviceBindingProxy.
 
-	virtual void addIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter);
+	void addIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter) override;
 
-	virtual void addScopes(const std::vector<Poco::URI>& scopeItem);
+	void addScopes(const std::vector<Poco::URI>& scopeItem) override;
 
-	virtual void createCertificate(const Poco::Optional<std::string>& certificateID, const Poco::Optional<std::string>& subject, const Poco::Optional<Poco::DateTime>& validNotBefore, const Poco::Optional<Poco::DateTime>& validNotAfter, ONVIF::Certificate& nvtCertificate);
+	void createCertificate(const Poco::Optional<std::string>& certificateID, const Poco::Optional<std::string>& subject, const Poco::Optional<Poco::DateTime>& validNotBefore, const Poco::Optional<Poco::DateTime>& validNotAfter, ONVIF::Certificate& nvtCertificate) override;
 
-	virtual void createDot1XConfiguration(const ONVIF::Dot1XConfiguration& dot1XConfiguration);
+	void createDot1XConfiguration(const ONVIF::Dot1XConfiguration& dot1XConfiguration) override;
 
-	virtual void createStorageConfiguration(const ONVIF::Device::StorageConfigurationData& storageConfiguration, std::string& token);
+	void createStorageConfiguration(const ONVIF::Device::StorageConfigurationData& storageConfiguration, std::string& token) override;
 
-	virtual void createUsers(const std::vector<ONVIF::User>& user);
+	void createUsers(const std::vector<ONVIF::User>& user) override;
 
-	virtual void deleteCertificates(const std::vector<std::string>& certificateID);
+	void deleteCertificates(const std::vector<std::string>& certificateID) override;
 
-	virtual void deleteDot1XConfiguration(const std::vector<std::string>& dot1XConfigurationToken);
+	void deleteDot1XConfiguration(const std::vector<std::string>& dot1XConfigurationToken) override;
 
-	virtual void deleteGeoLocation(const std::vector<ONVIF::LocationEntity>& location);
+	void deleteGeoLocation(const std::vector<ONVIF::LocationEntity>& location) override;
 
-	virtual void deleteStorageConfiguration(const std::string& token);
+	void deleteStorageConfiguration(const std::string& token) override;
 
-	virtual void deleteUsers(const std::vector<std::string>& username);
+	void deleteUsers(const std::vector<std::string>& username) override;
 
-	virtual void getAccessPolicy(ONVIF::BinaryData& policyFile);
+	void getAccessPolicy(ONVIF::BinaryData& policyFile) override;
 
-	virtual void getAuthFailureWarningConfiguration(bool& enabled, int& monitorPeriod, int& maxAuthFailures);
+	void getAuthFailureWarningConfiguration(bool& enabled, int& monitorPeriod, int& maxAuthFailures) override;
 
-	virtual void getAuthFailureWarningOptions(ONVIF::IntRange& monitorPeriodRange, ONVIF::IntRange& authFailureRange);
+	void getAuthFailureWarningOptions(ONVIF::IntRange& monitorPeriodRange, ONVIF::IntRange& authFailureRange) override;
 
-	virtual void getCACertificates(std::vector<ONVIF::Certificate>& cACertificate);
+	void getCACertificates(std::vector<ONVIF::Certificate>& cACertificate) override;
 
-	virtual void getCapabilities(const std::vector<std::string>& category, ONVIF::Capabilities& capabilities);
+	void getCapabilities(const std::vector<std::string>& category, ONVIF::Capabilities& capabilities) override;
 
-	virtual void getCertificateInformation(const std::string& certificateID, ONVIF::CertificateInformation& certificateInformation);
+	void getCertificateInformation(const std::string& certificateID, ONVIF::CertificateInformation& certificateInformation) override;
 
-	virtual void getCertificates(std::vector<ONVIF::Certificate>& nvtCertificate);
+	void getCertificates(std::vector<ONVIF::Certificate>& nvtCertificate) override;
 
-	virtual void getCertificatesStatus(std::vector<ONVIF::CertificateStatus>& certificateStatus);
+	void getCertificatesStatus(std::vector<ONVIF::CertificateStatus>& certificateStatus) override;
 
-	virtual void getClientCertificateMode(bool& enabled);
+	void getClientCertificateMode(bool& enabled) override;
 
-	virtual void getDNS(ONVIF::DNSInformation& dNSInformation);
+	void getDNS(ONVIF::DNSInformation& dNSInformation) override;
 
-	virtual void getDPAddresses(std::vector<ONVIF::NetworkHost>& dPAddress);
+	void getDPAddresses(std::vector<ONVIF::NetworkHost>& dPAddress) override;
 
-	virtual void getDeviceInformation(std::string& manufacturer, std::string& model, std::string& firmwareVersion, std::string& serialNumber, std::string& hardwareId);
+	void getDeviceInformation(std::string& manufacturer, std::string& model, std::string& firmwareVersion, std::string& serialNumber, std::string& hardwareId) override;
 
-	virtual void getDiscoveryMode(std::string& discoveryMode);
+	void getDiscoveryMode(std::string& discoveryMode) override;
 
-	virtual void getDot11Capabilities(ONVIF::Dot11Capabilities& capabilities);
+	void getDot11Capabilities(ONVIF::Dot11Capabilities& capabilities) override;
 
-	virtual void getDot11Status(const std::string& interfaceToken, ONVIF::Dot11Status& status);
+	void getDot11Status(const std::string& interfaceToken, ONVIF::Dot11Status& status) override;
 
-	virtual void getDot1XConfiguration(const std::string& dot1XConfigurationToken, ONVIF::Dot1XConfiguration& dot1XConfiguration);
+	void getDot1XConfiguration(const std::string& dot1XConfigurationToken, ONVIF::Dot1XConfiguration& dot1XConfiguration) override;
 
-	virtual void getDot1XConfigurations(std::vector<ONVIF::Dot1XConfiguration>& dot1XConfiguration);
+	void getDot1XConfigurations(std::vector<ONVIF::Dot1XConfiguration>& dot1XConfiguration) override;
 
-	virtual void getDynamicDNS(ONVIF::DynamicDNSInformation& dynamicDNSInformation);
+	void getDynamicDNS(ONVIF::DynamicDNSInformation& dynamicDNSInformation) override;
 
-	virtual void getEndpointReference(std::string& gUID);
+	void getEndpointReference(std::string& gUID) override;
 
-	virtual void getGeoLocation(std::vector<ONVIF::LocationEntity>& location);
+	void getGeoLocation(std::vector<ONVIF::LocationEntity>& location) override;
 
-	virtual void getHostname(ONVIF::HostnameInformation& hostnameInformation);
+	void getHostname(ONVIF::HostnameInformation& hostnameInformation) override;
 
-	virtual void getIPAddressFilter(ONVIF::IPAddressFilter& iPAddressFilter);
+	void getIPAddressFilter(ONVIF::IPAddressFilter& iPAddressFilter) override;
 
-	virtual void getNTP(ONVIF::NTPInformation& nTPInformation);
+	void getNTP(ONVIF::NTPInformation& nTPInformation) override;
 
-	virtual void getNetworkDefaultGateway(ONVIF::NetworkGateway& networkGateway);
+	void getNetworkDefaultGateway(ONVIF::NetworkGateway& networkGateway) override;
 
-	virtual void getNetworkInterfaces(std::vector<ONVIF::NetworkInterface>& networkInterfaces);
+	void getNetworkInterfaces(std::vector<ONVIF::NetworkInterface>& networkInterfaces) override;
 
-	virtual void getNetworkProtocols(std::vector<ONVIF::NetworkProtocol>& networkProtocols);
+	void getNetworkProtocols(std::vector<ONVIF::NetworkProtocol>& networkProtocols) override;
 
-	virtual void getPasswordComplexityConfiguration(Poco::Optional<int>& minLen, Poco::Optional<int>& uppercase, Poco::Optional<int>& number, Poco::Optional<int>& specialChars, Poco::Optional<bool>& blockUsernameOccurrence, Poco::Optional<bool>& policyConfigurationLocked);
+	void getPasswordComplexityConfiguration(Poco::Optional<int>& minLen, Poco::Optional<int>& uppercase, Poco::Optional<int>& number, Poco::Optional<int>& specialChars, Poco::Optional<bool>& blockUsernameOccurrence, Poco::Optional<bool>& policyConfigurationLocked) override;
 
-	virtual void getPasswordComplexityOptions(Poco::SharedPtr<ONVIF::IntRange>& minLenRange, Poco::SharedPtr<ONVIF::IntRange>& uppercaseRange, Poco::SharedPtr<ONVIF::IntRange>& numberRange, Poco::SharedPtr<ONVIF::IntRange>& specialCharsRange, Poco::Optional<bool>& blockUsernameOccurrenceSupported, Poco::Optional<bool>& policyConfigurationLockSupported);
+	void getPasswordComplexityOptions(Poco::SharedPtr<ONVIF::IntRange>& minLenRange, Poco::SharedPtr<ONVIF::IntRange>& uppercaseRange, Poco::SharedPtr<ONVIF::IntRange>& numberRange, Poco::SharedPtr<ONVIF::IntRange>& specialCharsRange, Poco::Optional<bool>& blockUsernameOccurrenceSupported, Poco::Optional<bool>& policyConfigurationLockSupported) override;
 
-	virtual void getPasswordHistoryConfiguration(bool& enabled, int& length);
+	void getPasswordHistoryConfiguration(bool& enabled, int& length) override;
 
-	virtual void getPkcs10Request(const std::string& certificateID, const Poco::Optional<std::string>& subject, const Poco::SharedPtr<ONVIF::BinaryData>& attributes, ONVIF::BinaryData& pkcs10Request);
+	void getPkcs10Request(const std::string& certificateID, const Poco::Optional<std::string>& subject, const Poco::SharedPtr<ONVIF::BinaryData>& attributes, ONVIF::BinaryData& pkcs10Request) override;
 
-	virtual void getRelayOutputs(std::vector<ONVIF::RelayOutput>& relayOutputs);
+	void getRelayOutputs(std::vector<ONVIF::RelayOutput>& relayOutputs) override;
 
-	virtual void getRemoteDiscoveryMode(std::string& remoteDiscoveryMode);
+	void getRemoteDiscoveryMode(std::string& remoteDiscoveryMode) override;
 
-	virtual void getRemoteUser(Poco::SharedPtr<ONVIF::RemoteUser>& remoteUser);
+	void getRemoteUser(Poco::SharedPtr<ONVIF::RemoteUser>& remoteUser) override;
 
-	virtual void getScopes(std::vector<ONVIF::Scope>& scopes);
+	void getScopes(std::vector<ONVIF::Scope>& scopes) override;
 
-	virtual void getServiceCapabilities(ONVIF::Device::DeviceServiceCapabilities& capabilities);
+	void getServiceCapabilities(ONVIF::Device::DeviceServiceCapabilities& capabilities) override;
 
-	virtual void getServices(bool includeCapability, std::vector<ONVIF::Device::Service>& service);
+	void getServices(bool includeCapability, std::vector<ONVIF::Device::Service>& service) override;
 
-	virtual void getStorageConfiguration(const std::string& token, ONVIF::Device::StorageConfiguration& storageConfiguration);
+	void getStorageConfiguration(const std::string& token, ONVIF::Device::StorageConfiguration& storageConfiguration) override;
 
-	virtual void getStorageConfigurations(std::vector<ONVIF::Device::StorageConfiguration>& storageConfigurations);
+	void getStorageConfigurations(std::vector<ONVIF::Device::StorageConfiguration>& storageConfigurations) override;
 
-	virtual void getSystemBackup(std::vector<ONVIF::BackupFile>& backupFiles);
+	void getSystemBackup(std::vector<ONVIF::BackupFile>& backupFiles) override;
 
-	virtual void getSystemDateAndTime(ONVIF::SystemDateTime& systemDateAndTime);
+	void getSystemDateAndTime(ONVIF::SystemDateTime& systemDateAndTime) override;
 
-	virtual void getSystemLog(const ONVIF::SystemLog& logType, ONVIF::SystemLog& systemLog);
+	void getSystemLog(const ONVIF::SystemLog& logType, ONVIF::SystemLog& systemLog) override;
 
-	virtual void getSystemSupportInformation(ONVIF::SupportInformation& supportInformation);
+	void getSystemSupportInformation(ONVIF::SupportInformation& supportInformation) override;
 
-	virtual void getSystemUris(Poco::SharedPtr<ONVIF::SystemLogUriList>& systemLogUris, Poco::Optional<Poco::URI>& supportInfoUri, Poco::Optional<Poco::URI>& systemBackupUri, Poco::SharedPtr<ONVIF::Device::Extension>& extension);
+	void getSystemUris(Poco::SharedPtr<ONVIF::SystemLogUriList>& systemLogUris, Poco::Optional<Poco::URI>& supportInfoUri, Poco::Optional<Poco::URI>& systemBackupUri, Poco::SharedPtr<ONVIF::Device::Extension>& extension) override;
 
-	virtual void getUsers(std::vector<ONVIF::User>& user);
+	void getUsers(std::vector<ONVIF::User>& user) override;
 
-	virtual void getWsdlUrl(Poco::URI& wsdlUrl);
+	void getWsdlUrl(Poco::URI& wsdlUrl) override;
 
-	virtual void getZeroConfiguration(ONVIF::NetworkZeroConfiguration& zeroConfiguration);
+	void getZeroConfiguration(ONVIF::NetworkZeroConfiguration& zeroConfiguration) override;
 
-	virtual void loadCACertificates(const std::vector<ONVIF::Certificate>& cACertificate);
+	void loadCACertificates(const std::vector<ONVIF::Certificate>& cACertificate) override;
 
-	virtual void loadCertificateWithPrivateKey(const std::vector<ONVIF::CertificateWithPrivateKey>& certificateWithPrivateKey);
+	void loadCertificateWithPrivateKey(const std::vector<ONVIF::CertificateWithPrivateKey>& certificateWithPrivateKey) override;
 
-	virtual void loadCertificates(const std::vector<ONVIF::Certificate>& nVTCertificate);
+	void loadCertificates(const std::vector<ONVIF::Certificate>& nVTCertificate) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
-	virtual void removeIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter);
+	void removeIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter) override;
 
-	virtual void removeScopes(const std::vector<Poco::URI>& scopeItem, std::vector<Poco::URI>& scopeItem2);
+	void removeScopes(const std::vector<Poco::URI>& scopeItem, std::vector<Poco::URI>& scopeItem2) override;
 
-	virtual void restoreSystem(const std::vector<ONVIF::BackupFile>& backupFiles);
+	void restoreSystem(const std::vector<ONVIF::BackupFile>& backupFiles) override;
 
-	virtual void scanAvailableDot11Networks(const std::string& interfaceToken, std::vector<ONVIF::Dot11AvailableNetworks>& networks);
+	void scanAvailableDot11Networks(const std::string& interfaceToken, std::vector<ONVIF::Dot11AvailableNetworks>& networks) override;
 
-	virtual void sendAuxiliaryCommand(const std::string& auxiliaryCommand, Poco::Optional<std::string>& auxiliaryCommandResponse);
+	void sendAuxiliaryCommand(const std::string& auxiliaryCommand, Poco::Optional<std::string>& auxiliaryCommandResponse) override;
 
-	virtual void setAccessPolicy(const ONVIF::BinaryData& policyFile);
+	void setAccessPolicy(const ONVIF::BinaryData& policyFile) override;
 
-	virtual void setAuthFailureWarningConfiguration(bool enabled, int monitorPeriod, int maxAuthFailures);
+	void setAuthFailureWarningConfiguration(bool enabled, int monitorPeriod, int maxAuthFailures) override;
 
-	virtual void setCertificatesStatus(const std::vector<ONVIF::CertificateStatus>& certificateStatus);
+	void setCertificatesStatus(const std::vector<ONVIF::CertificateStatus>& certificateStatus) override;
 
-	virtual void setClientCertificateMode(bool enabled);
+	void setClientCertificateMode(bool enabled) override;
 
-	virtual void setDNS(bool fromDHCP, const std::vector<std::string>& searchDomain, const std::vector<ONVIF::IPAddress>& dNSManual);
+	void setDNS(bool fromDHCP, const std::vector<std::string>& searchDomain, const std::vector<ONVIF::IPAddress>& dNSManual) override;
 
-	virtual void setDPAddresses(const std::vector<ONVIF::NetworkHost>& dPAddress);
+	void setDPAddresses(const std::vector<ONVIF::NetworkHost>& dPAddress) override;
 
-	virtual void setDiscoveryMode(const std::string& discoveryMode);
+	void setDiscoveryMode(const std::string& discoveryMode) override;
 
-	virtual void setDot1XConfiguration(const ONVIF::Dot1XConfiguration& dot1XConfiguration);
+	void setDot1XConfiguration(const ONVIF::Dot1XConfiguration& dot1XConfiguration) override;
 
-	virtual void setDynamicDNS(const std::string& type, const Poco::Optional<std::string>& name, const Poco::Optional<std::string>& tTL);
+	void setDynamicDNS(const std::string& type, const Poco::Optional<std::string>& name, const Poco::Optional<std::string>& tTL) override;
 
-	virtual void setGeoLocation(const std::vector<ONVIF::LocationEntity>& location);
+	void setGeoLocation(const std::vector<ONVIF::LocationEntity>& location) override;
 
-	virtual void setHashingAlgorithm(const std::vector<std::string>& algorithm);
+	void setHashingAlgorithm(const std::vector<std::string>& algorithm) override;
 
-	virtual void setHostname(const std::string& name);
+	void setHostname(const std::string& name) override;
 
-	virtual void setHostnameFromDHCP(bool fromDHCP, bool& rebootNeeded);
+	void setHostnameFromDHCP(bool fromDHCP, bool& rebootNeeded) override;
 
-	virtual void setIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter);
+	void setIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter) override;
 
-	virtual void setNTP(bool fromDHCP, const std::vector<ONVIF::NetworkHost>& nTPManual);
+	void setNTP(bool fromDHCP, const std::vector<ONVIF::NetworkHost>& nTPManual) override;
 
-	virtual void setNetworkDefaultGateway(const std::vector<std::string>& iPv4Address, const std::vector<std::string>& iPv6Address);
+	void setNetworkDefaultGateway(const std::vector<std::string>& iPv4Address, const std::vector<std::string>& iPv6Address) override;
 
-	virtual void setNetworkInterfaces(const std::string& interfaceToken, const ONVIF::NetworkInterfaceSetConfiguration& networkInterface, bool& rebootNeeded);
+	void setNetworkInterfaces(const std::string& interfaceToken, const ONVIF::NetworkInterfaceSetConfiguration& networkInterface, bool& rebootNeeded) override;
 
-	virtual void setNetworkProtocols(const std::vector<ONVIF::NetworkProtocol>& networkProtocols);
+	void setNetworkProtocols(const std::vector<ONVIF::NetworkProtocol>& networkProtocols) override;
 
-	virtual void setPasswordComplexityConfiguration(Poco::Optional<int> minLen, Poco::Optional<int> uppercase, Poco::Optional<int> number, Poco::Optional<int> specialChars, Poco::Optional<bool> blockUsernameOccurrence, Poco::Optional<bool> policyConfigurationLocked);
+	void setPasswordComplexityConfiguration(Poco::Optional<int> minLen, Poco::Optional<int> uppercase, Poco::Optional<int> number, Poco::Optional<int> specialChars, Poco::Optional<bool> blockUsernameOccurrence, Poco::Optional<bool> policyConfigurationLocked) override;
 
-	virtual void setPasswordHistoryConfiguration(bool enabled, int length);
+	void setPasswordHistoryConfiguration(bool enabled, int length) override;
 
-	virtual void setRelayOutputSettings(const std::string& relayOutputToken, const ONVIF::RelayOutputSettings& properties);
+	void setRelayOutputSettings(const std::string& relayOutputToken, const ONVIF::RelayOutputSettings& properties) override;
 
-	virtual void setRelayOutputState(const std::string& relayOutputToken, const std::string& logicalState);
+	void setRelayOutputState(const std::string& relayOutputToken, const std::string& logicalState) override;
 
-	virtual void setRemoteDiscoveryMode(const std::string& remoteDiscoveryMode);
+	void setRemoteDiscoveryMode(const std::string& remoteDiscoveryMode) override;
 
-	virtual void setRemoteUser(const Poco::SharedPtr<ONVIF::RemoteUser>& remoteUser);
+	void setRemoteUser(const Poco::SharedPtr<ONVIF::RemoteUser>& remoteUser) override;
 
-	virtual void setScopes(const std::vector<Poco::URI>& scopes);
+	void setScopes(const std::vector<Poco::URI>& scopes) override;
 
-	virtual void setStorageConfiguration(const ONVIF::Device::StorageConfiguration& storageConfiguration);
+	void setStorageConfiguration(const ONVIF::Device::StorageConfiguration& storageConfiguration) override;
 
-	virtual void setSystemDateAndTime(const std::string& dateTimeType, bool daylightSavings, const Poco::SharedPtr<ONVIF::TimeZone>& timeZone, const Poco::SharedPtr<ONVIF::DateTime>& uTCDateTime);
+	void setSystemDateAndTime(const std::string& dateTimeType, bool daylightSavings, const Poco::SharedPtr<ONVIF::TimeZone>& timeZone, const Poco::SharedPtr<ONVIF::DateTime>& uTCDateTime) override;
 
-	virtual void setSystemFactoryDefault(const std::string& factoryDefault);
+	void setSystemFactoryDefault(const std::string& factoryDefault) override;
 
-	virtual void setUser(const std::vector<ONVIF::User>& user);
+	void setUser(const std::vector<ONVIF::User>& user) override;
 
-	virtual void setZeroConfiguration(const std::string& interfaceToken, bool enabled);
+	void setZeroConfiguration(const std::string& interfaceToken, bool enabled) override;
 
-	virtual void startFirmwareUpgrade(Poco::URI& uploadUri, std::string& uploadDelay, std::string& expectedDownTime);
+	void startFirmwareUpgrade(Poco::URI& uploadUri, std::string& uploadDelay, std::string& expectedDownTime) override;
 
-	virtual void startSystemRestore(Poco::URI& uploadUri, std::string& expectedDownTime);
+	void startSystemRestore(Poco::URI& uploadUri, std::string& expectedDownTime) override;
 
-	virtual void systemReboot(std::string& message);
+	void systemReboot(std::string& message) override;
 
-	virtual void upgradeSystemFirmware(const ONVIF::AttachmentData& firmware, Poco::Optional<std::string>& message);
+	void upgradeSystemFirmware(const ONVIF::AttachmentData& firmware, Poco::Optional<std::string>& message) override;
 
 private:
 	static const std::string DEFAULT_NS;

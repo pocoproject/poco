@@ -27,14 +27,14 @@ public:
 	AuthTesterRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<AuthTester> pServiceObject);
 		/// Creates a AuthTesterRemoteObject.
 
-	virtual ~AuthTesterRemoteObject();
+	~AuthTesterRemoteObject() override;
 		/// Destroys the AuthTesterRemoteObject.
 
-	Object get(int id, const std::string& options = std::string("none"));
+	Object get(int id, const std::string& options = std::string("none")) override;
 
-	Object post(int id, const Object& object);
+	Object post(int id, const Object& object) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<AuthTester> _pServiceObject;

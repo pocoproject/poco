@@ -28,10 +28,10 @@ public:
 	OrderEndpointProxyFactory();
 		/// Creates a OrderEndpointProxyFactory.
 
-	~OrderEndpointProxyFactory();
+	~OrderEndpointProxyFactory() override = default;
 		/// Destroys the OrderEndpointProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

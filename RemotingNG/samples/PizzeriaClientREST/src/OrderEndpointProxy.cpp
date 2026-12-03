@@ -26,9 +26,8 @@ namespace Pizzeria {
 
 OrderEndpointProxy::OrderEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	Pizzeria::IOrderEndpoint(),
-	Poco::RemotingNG::Proxy(oid),
-	_getRet(),
-	_patchRet()
+	Poco::RemotingNG::Proxy(oid)
+
 {
 }
 
@@ -77,10 +76,11 @@ Pizzeria::Order OrderEndpointProxy::get(int orderNumber) const
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	static const std::string REMOTING__REPLY_NAME("getReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Pizzeria::Order >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getRet);
+	Pizzeria::Order remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Pizzeria::Order>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__trans.endRequest();
-	return _getRet;
+	return remoting__return;
 }
 
 
@@ -102,10 +102,11 @@ Pizzeria::Order OrderEndpointProxy::patch(int orderNumber, const Pizzeria::Order
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	static const std::string REMOTING__REPLY_NAME("patchReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Pizzeria::Order >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _patchRet);
+	Pizzeria::Order remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Pizzeria::Order>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__trans.endRequest();
-	return _patchRet;
+	return remoting__return;
 }
 
 

@@ -23,7 +23,7 @@ public:
 	TesterEventSubscriber(const std::string& uri, TesterProxy* pProxy);
 		/// Creates a TesterEventSubscriber.
 
-	virtual ~TesterEventSubscriber();
+	~TesterEventSubscriber() override = default;
 		/// Destroys the TesterEventSubscriber.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

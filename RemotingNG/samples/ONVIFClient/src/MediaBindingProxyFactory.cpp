@@ -23,11 +23,6 @@ MediaBindingProxyFactory::MediaBindingProxyFactory():
 }
 
 
-MediaBindingProxyFactory::~MediaBindingProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* MediaBindingProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new ONVIF::Media::MediaBindingProxy(oid);

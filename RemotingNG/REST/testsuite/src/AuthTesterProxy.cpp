@@ -21,9 +21,8 @@
 
 AuthTesterProxy::AuthTesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	IAuthTester(),
-	Poco::RemotingNG::Proxy(oid),
-	_getRet(),
-	_postRet()
+	Poco::RemotingNG::Proxy(oid)
+
 {
 }
 
@@ -53,10 +52,11 @@ Object AuthTesterProxy::get(int id, const std::string& options)
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	static const std::string REMOTING__REPLY_NAME("getReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Object>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getRet);
+	Object remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Object>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__trans.endRequest();
-	return _getRet;
+	return remoting__return;
 }
 
 
@@ -78,10 +78,11 @@ Object AuthTesterProxy::post(int id, const Object& object)
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	static const std::string REMOTING__REPLY_NAME("postReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Object>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _postRet);
+	Object remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Object>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__trans.endRequest();
-	return _postRet;
+	return remoting__return;
 }
 
 

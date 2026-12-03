@@ -196,11 +196,16 @@ public:
 		VER_60		= 17,
 		VER_61		= 18,
 		VER_62		= 19,
+		VER_63		= 20,
 		VER_70		= 21,
 		VER_71		= 22,
 		VER_72		= 23,
 		VER_73		= 24,
-		VER_80		= 25
+		VER_80		= 25,
+		VER_81		= 26,
+		VER_82		= 27,
+		VER_83		= 28,
+		VER_90		= 29
 	};
 
 protected:

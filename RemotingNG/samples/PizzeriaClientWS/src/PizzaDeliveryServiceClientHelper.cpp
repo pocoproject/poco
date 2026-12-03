@@ -26,15 +26,10 @@ namespace
 
 
 PizzaDeliveryServiceClientHelper::PizzaDeliveryServiceClientHelper():
-	_pORB(0)
+	_pORB(nullptr)
 {
 	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("Pizzeria.PizzaDeliveryService", new PizzaDeliveryServiceProxyFactory);
-}
-
-
-PizzaDeliveryServiceClientHelper::~PizzaDeliveryServiceClientHelper()
-{
 }
 
 

@@ -27,15 +27,10 @@ namespace
 
 
 ToppingCollectionEndpointServerHelper::ToppingCollectionEndpointServerHelper():
-	_pORB(0)
+	_pORB(nullptr)
 {
 	_pORB = &Poco::RemotingNG::ORB::instance();
 	registerSkeleton();
-}
-
-
-ToppingCollectionEndpointServerHelper::~ToppingCollectionEndpointServerHelper()
-{
 }
 
 

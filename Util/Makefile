@@ -26,6 +26,8 @@ target_libs    = PocoFoundation
 ifndef POCO_UTIL_NO_XMLCONFIGURATION
 objects     += XMLConfiguration
 target_libs += PocoXML
+else
+COMMONFLAGS += -DPOCO_UTIL_NO_XMLCONFIGURATION
 endif
 
 ifndef POCO_UTIL_NO_JSONCONFIGURATION

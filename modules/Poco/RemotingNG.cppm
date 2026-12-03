@@ -25,6 +25,7 @@ module;
 #include "Poco/RemotingNG/EventFilter.h"
 #include "Poco/RemotingNG/EventListener.h"
 #include "Poco/RemotingNG/EventSubscriber.h"
+#include "Poco/RemotingNG/EventSubscriptionOwner.h"
 #include "Poco/RemotingNG/Identifiable.h"
 #include "Poco/RemotingNG/Listener.h"
 #include "Poco/RemotingNG/MethodHandler.h"
@@ -84,6 +85,7 @@ export namespace Poco::RemotingNG {
 	using Poco::RemotingNG::EventFilter;
 	using Poco::RemotingNG::EventListener;
 	using Poco::RemotingNG::EventSubscriber;
+	using Poco::RemotingNG::EventSubscriptionOwner;
 	using Poco::RemotingNG::HysteresisFilter;
 	using Poco::RemotingNG::Identifiable;
 	using Poco::RemotingNG::InvalidCredentialsException;

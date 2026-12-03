@@ -38,15 +38,15 @@
 #include "Struct8Serializer.h"
 
 
-class TesterEvent__testEnumEventMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterEvent__testEnumEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	TesterEvent__testEnumEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testEnumEventMethodHandler(TesterProxy* pProxy)
 	{
 		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -69,30 +69,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], (int)data, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
 		}
-		catch (Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				Poco::Exception exc(e.what());
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				Poco::Exception exc("Unknown Exception");
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				replyFault(remoting__trans, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -102,15 +83,15 @@ private:
 };
 
 
-class TesterEvent__testEventMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterEvent__testEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	TesterEvent__testEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testEventMethodHandler(TesterProxy* pProxy)
 	{
 		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -131,30 +112,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<std::string>::serialize(REMOTING__NAMES[1], data, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
 		}
-		catch (Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				Poco::Exception exc(e.what());
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				Poco::Exception exc("Unknown Exception");
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				replyFault(remoting__trans, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -164,15 +126,15 @@ private:
 };
 
 
-class TesterEvent__testFilteredEventMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterEvent__testFilteredEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	TesterEvent__testFilteredEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testFilteredEventMethodHandler(TesterProxy* pProxy)
 	{
 		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -195,15 +157,15 @@ private:
 };
 
 
-class TesterEvent__testOneWayEventMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterEvent__testOneWayEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	TesterEvent__testOneWayEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testOneWayEventMethodHandler(TesterProxy* pProxy)
 	{
 		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -226,15 +188,15 @@ private:
 };
 
 
-class TesterEvent__testScopedEnumEventMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterEvent__testScopedEnumEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	TesterEvent__testScopedEnumEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testScopedEnumEventMethodHandler(TesterProxy* pProxy)
 	{
 		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -257,30 +219,11 @@ public:
 			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], (int)data, remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
 		}
-		catch (Poco::Exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], e);
-			}
-		}
-		catch (std::exception& e)
-		{
-			if (!remoting__requestSucceeded)
-			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				Poco::Exception exc(e.what());
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
-			}
-		}
 		catch (...)
 		{
 			if (!remoting__requestSucceeded)
 			{
-				Poco::RemotingNG::Serializer& remoting__ser = remoting__trans.sendReply(Poco::RemotingNG::SerializerBase::MESSAGE_FAULT);
-				Poco::Exception exc("Unknown Exception");
-				remoting__ser.serializeFaultMessage(REMOTING__NAMES[0], exc);
+				replyFault(remoting__trans, REMOTING__NAMES[0]);
 			}
 		}
 	}
@@ -290,15 +233,15 @@ private:
 };
 
 
-class TesterEvent__testVoidEventMethodHandler: public Poco::RemotingNG::MethodHandler
+class TesterEvent__testVoidEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	TesterEvent__testVoidEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testVoidEventMethodHandler(TesterProxy* pProxy)
 	{
 		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject)
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
 	{
 		using namespace std::string_literals;
 		
@@ -320,7 +263,7 @@ private:
 
 
 TesterEventSubscriber::TesterEventSubscriber(const std::string& uri, TesterProxy* pProxy):
-	Poco::RemotingNG::EventSubscriber(uri)
+	Poco::RemotingNG::EventSubscriber(uri, pProxy)
 
 {
 	using namespace std::string_literals;
@@ -331,11 +274,6 @@ TesterEventSubscriber::TesterEventSubscriber(const std::string& uri, TesterProxy
 	addMethodHandler("testOneWayEvent"s, new TesterEvent__testOneWayEventMethodHandler(pProxy));
 	addMethodHandler("testScopedEnumEvent"s, new TesterEvent__testScopedEnumEventMethodHandler(pProxy));
 	addMethodHandler("testVoidEvent"s, new TesterEvent__testVoidEventMethodHandler(pProxy));
-}
-
-
-TesterEventSubscriber::~TesterEventSubscriber()
-{
 }
 
 

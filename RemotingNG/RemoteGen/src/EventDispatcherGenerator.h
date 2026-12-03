@@ -123,12 +123,18 @@ private:
 	void checkForEventMembersImpl(const Poco::CppParser::Struct* pStruct, const CodeGenerator::Properties& properties);
 		/// checks if the class or any parent contains public BasicEvents
 
+	void eventRequirement(std::string& permission, bool& authenticated) const;
+		/// Returns the permission and the authentication that the events require:
+		/// the requirement of the class and of every class that declares one of the events.
+		/// Throws an InvalidArgumentException if two of these classes specify different permissions.
+
 	void methodStartImpl(Poco::CppParser::Function* pFunc, const CodeGenerator::Properties& methodProperties);
 
 
 private:
 	std::vector<std::string> _boolsToInit;
 	std::vector<std::string> _events;
+	std::vector<const Poco::CppParser::Struct*> _eventClasses;
 	std::vector<std::string> _outerEventFunctions;
 };
 

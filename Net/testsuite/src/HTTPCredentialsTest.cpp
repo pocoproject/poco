@@ -351,6 +351,25 @@ void HTTPCredentialsTest::testExtractCredentials()
 }
 
 
+void HTTPCredentialsTest::testIsSameOrigin()
+{
+	assertTrue (HTTPCredentials::isSameOrigin(Poco::URI("http://host.com/"), Poco::URI("http://host.com/other")));
+
+	// The default port of the scheme counts when a URI has no port.
+	assertTrue (HTTPCredentials::isSameOrigin(Poco::URI("http://host.com/"), Poco::URI("http://host.com:80/")));
+	assertTrue (HTTPCredentials::isSameOrigin(Poco::URI("https://host.com/"), Poco::URI("https://host.com:443/")));
+
+	// The host is compared without regard to case.
+	assertTrue (HTTPCredentials::isSameOrigin(Poco::URI("http://host.com/"), Poco::URI("http://HOST.COM/")));
+
+	// A different scheme, host or port is another origin.
+	assertFalse (HTTPCredentials::isSameOrigin(Poco::URI("http://host.com/"), Poco::URI("https://host.com/")));
+	assertFalse (HTTPCredentials::isSameOrigin(Poco::URI("http://host.com/"), Poco::URI("http://other.com/")));
+	assertFalse (HTTPCredentials::isSameOrigin(Poco::URI("http://host.com/"), Poco::URI("http://host.com:8080/")));
+	assertFalse (HTTPCredentials::isSameOrigin(Poco::URI("https://host.com/"), Poco::URI("https://host.com:80/")));
+}
+
+
 void HTTPCredentialsTest::testVerifyAuthInfo()
 {
 	HTTPDigestCredentials creds("user", "s3cr3t");
@@ -445,6 +464,7 @@ CppUnit::Test* HTTPCredentialsTest::suite()
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testCredentialsDigestMultipleHeaders);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testProxyCredentialsDigest);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testExtractCredentials);
+	CppUnit_addTest(pSuite, HTTPCredentialsTest, testIsSameOrigin);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfo);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfoQoP);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfoQoPSHA256);

@@ -28,7 +28,7 @@ public:
 	OrderEndpointSkeleton();
 		/// Creates a OrderEndpointSkeleton.
 
-	virtual ~OrderEndpointSkeleton();
+	~OrderEndpointSkeleton() override = default;
 		/// Destroys a OrderEndpointSkeleton.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

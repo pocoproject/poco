@@ -31,7 +31,7 @@ public:
 	IDeviceBinding();
 		/// Creates a IDeviceBinding.
 
-	virtual ~IDeviceBinding();
+	~IDeviceBinding() override = default;
 		/// Destroys the IDeviceBinding.
 
 	virtual void addIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter) = 0;

@@ -13,10 +13,35 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/JWT/Signer.h"
 #include "Poco/JWT/JWTException.h"
+#include "Poco/Base64Encoder.h"
+#include "Poco/Base64Decoder.h"
 #include <iostream>
+#include <iterator>
+#include <sstream>
+#include <vector>
 
 
 using namespace Poco::JWT;
+
+
+namespace
+{
+	std::vector<unsigned char> decodeSignature(const std::string& signature)
+	{
+		std::istringstream istr(signature);
+		Poco::Base64Decoder decoder(istr, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING);
+		return std::vector<unsigned char>(std::istreambuf_iterator<char>(decoder), std::istreambuf_iterator<char>());
+	}
+
+	std::string encodeSignature(const std::vector<unsigned char>& signature)
+	{
+		std::ostringstream ostr;
+		Poco::Base64Encoder encoder(ostr, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING);
+		encoder.write(reinterpret_cast<const char*>(signature.data()), static_cast<std::streamsize>(signature.size()));
+		encoder.close();
+		return ostr.str();
+	}
+}
 
 
 const std::string SignerTest::RSA_PRIVATE_KEY(
@@ -416,6 +441,58 @@ void SignerTest::testSignVerifyES256()
 }
 
 
+void SignerTest::testVerifyES256ShortSignature()
+{
+	// Signatures of fewer than 2 bytes must be rejected like any other
+	// invalid signature, without an assertion violation.
+	const std::string headerAndPayload("eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJ4In0.");
+
+	std::istringstream publicKeyStream(ECDSA_PUBLIC_KEY);
+	Poco::SharedPtr<Poco::Crypto::ECKey> pKey = new Poco::Crypto::ECKey(&publicKeyStream);
+
+	Signer signer(pKey);
+	signer.addAlgorithm(Signer::ALGO_ES256);
+
+	for (const char* signature: {"", "A", "AA"})
+	{
+		try
+		{
+			(void) signer.verify(headerAndPayload + signature);
+			fail("Verification must fail");
+		}
+		catch (SignatureVerificationException&)
+		{
+		}
+	}
+}
+
+
+void SignerTest::testVerifyES256PaddedSignature()
+{
+	// RFC 7518, section 3.4: a valid signature with an extra zero byte
+	// in front of r and s has the wrong length and must be rejected.
+	const std::string headerAndPayload("eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE1MTYyMzkwMjIsIm5hbWUiOiJKb2huIERvZSIsInN1YiI6IjEyMzQ1Njc4OTAifQ.");
+	std::vector<unsigned char> sig = decodeSignature("kLfRdCmR-qewMgzhCtqJrXVoagoh7es0yWsn3VunuS51FMBBcxLTKRDfdgHih0os4gvBdLMYkJu61_IQqoIYZw");
+	assertEqual(64, sig.size());
+	sig.insert(sig.begin() + 32, 0);
+	sig.insert(sig.begin(), 0);
+
+	std::istringstream publicKeyStream(ECDSA_PUBLIC_KEY);
+	Poco::SharedPtr<Poco::Crypto::ECKey> pKey = new Poco::Crypto::ECKey(&publicKeyStream);
+
+	Signer signer(pKey);
+	signer.addAlgorithm(Signer::ALGO_ES256);
+	try
+	{
+		(void) signer.verify(headerAndPayload + encodeSignature(sig));
+		fail("Verification must fail");
+	}
+	catch (SignatureVerificationException&)
+	{
+	}
+}
+
+
 void SignerTest::testVerifyES256()
 {
 	std::string jwt("eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE1MTYyMzkwMjIsIm5hbWUiOiJKb2huIERvZSIsInN1YiI6IjEyMzQ1Njc4OTAifQ.kLfRdCmR-qewMgzhCtqJrXVoagoh7es0yWsn3VunuS51FMBBcxLTKRDfdgHih0os4gvBdLMYkJu61_IQqoIYZw");
@@ -570,6 +647,33 @@ void SignerTest::testVerifyES512()
 }
 
 
+void SignerTest::testSignVerifyES512P521()
+{
+	// With a P-521 key, r and s must each be zero-padded to 66 bytes.
+	Poco::SharedPtr<Poco::Crypto::ECKey> pKey = new Poco::Crypto::ECKey("secp521r1");
+	Signer signer(pKey);
+	signer.addAlgorithm(Signer::ALGO_ES512);
+
+	for (int i = 0; i < 20; i++)
+	{
+		Token token;
+		token.setSubject("1234567890");
+		token.payload().set("n", i);
+		std::string jwt = signer.sign(token, Signer::ALGO_ES512);
+		assertEqual(132, decodeSignature(token.signature()).size());
+		try
+		{
+			Token token2 = signer.verify(jwt);
+			assertTrue(token2.payload().getValue<int>("n") == i);
+		}
+		catch (JWTException&)
+		{
+			fail("Verification must succeed");
+		}
+	}
+}
+
+
 CppUnit::Test* SignerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("SignerTest");
@@ -591,7 +695,10 @@ CppUnit::Test* SignerTest::suite()
 	CppUnit_addTest(pSuite, SignerTest, testSignVerifyES256);
 	CppUnit_addTest(pSuite, SignerTest, testSignVerifyES384);
 	CppUnit_addTest(pSuite, SignerTest, testSignVerifyES512);
+	CppUnit_addTest(pSuite, SignerTest, testSignVerifyES512P521);
 	CppUnit_addTest(pSuite, SignerTest, testVerifyES256);
+	CppUnit_addTest(pSuite, SignerTest, testVerifyES256ShortSignature);
+	CppUnit_addTest(pSuite, SignerTest, testVerifyES256PaddedSignature);
 	CppUnit_addTest(pSuite, SignerTest, testVerifyES384);
 	CppUnit_addTest(pSuite, SignerTest, testVerifyES512);
 

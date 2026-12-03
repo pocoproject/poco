@@ -19,11 +19,6 @@ ITester::ITester():
 }
 
 
-ITester::~ITester()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& ITester::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("Tester");

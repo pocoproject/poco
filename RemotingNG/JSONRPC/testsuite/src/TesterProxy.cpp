@@ -31,21 +31,8 @@
 
 TesterProxy::TesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	ITester(),
-	Poco::RemotingNG::Proxy(oid),
-	_testClass11Ret(),
-	_testEnum11Ret(),
-	_testEnum21Ret(),
-	_testInt1Ret(),
-	_testNestedTypeRet(),
-	_testOneWayResultRet(),
-	_testPtrRet(),
-	_testStruct11Ret(),
-	_testStruct1Vec1Ret(),
-	_testStruct21Ret(),
-	_testStruct31Ret(),
-	_testStruct41Ret(),
-	_testStruct51Ret(),
-	_verifyCookieRet()
+	Poco::RemotingNG::Proxy(oid)
+
 {
 }
 
@@ -119,11 +106,12 @@ Class1 TesterProxy::testClass11(const Class1& c1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testClass11Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Class1>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testClass11Ret);
+	Class1 remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Class1>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testClass11Ret;
+	return remoting__return;
 }
 
 
@@ -195,13 +183,14 @@ Enum1 TesterProxy::testEnum11(Enum1 e1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testEnum11Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+	Enum1 remoting__return{};
 	int remoting__tmpReturn;
 	Poco::RemotingNG::TypeDeserializer<int>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__tmpReturn);
-	_testEnum11Ret = static_cast<Enum1>(remoting__tmpReturn);
+	remoting__return = static_cast<Enum1>(remoting__tmpReturn);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testEnum11Ret;
+	return remoting__return;
 }
 
 
@@ -277,13 +266,14 @@ Struct1::Enum2 TesterProxy::testEnum21(Struct1::Enum2 e1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testEnum21Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
+	Struct1::Enum2 remoting__return{};
 	int remoting__tmpReturn;
 	Poco::RemotingNG::TypeDeserializer<int>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__tmpReturn);
-	_testEnum21Ret = static_cast<Struct1::Enum2>(remoting__tmpReturn);
+	remoting__return = static_cast<Struct1::Enum2>(remoting__tmpReturn);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testEnum21Ret;
+	return remoting__return;
 }
 
 
@@ -382,11 +372,12 @@ int TesterProxy::testInt1(int i)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("TestInt1Response");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<int>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testInt1Ret);
+	int remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<int>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testInt1Ret;
+	return remoting__return;
 }
 
 
@@ -458,11 +449,12 @@ Poco::Int64 TesterProxy::testNestedType(Poco::Int64 arg)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testNestedTypeReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Poco::Int64>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testNestedTypeRet);
+	Poco::Int64 remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Poco::Int64>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testNestedTypeRet;
+	return remoting__return;
 }
 
 
@@ -501,11 +493,12 @@ std::string TesterProxy::testOneWayResult()
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testOneWayResultReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<std::string>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testOneWayResultRet);
+	std::string remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<std::string>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testOneWayResultRet;
+	return remoting__return;
 }
 
 
@@ -550,11 +543,12 @@ Poco::SharedPtr<Struct1> TesterProxy::testPtr(Poco::SharedPtr<Struct1> p1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testPtrReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Poco::SharedPtr<Struct1>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testPtrRet);
+	Poco::SharedPtr<Struct1> remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Poco::SharedPtr<Struct1>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testPtrRet;
+	return remoting__return;
 }
 
 
@@ -576,11 +570,12 @@ Struct1 TesterProxy::testStruct11(const Struct1& s1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testStruct11Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Struct1>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testStruct11Ret);
+	Struct1 remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Struct1>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testStruct11Ret;
+	return remoting__return;
 }
 
 
@@ -652,12 +647,12 @@ std::vector<Struct1> TesterProxy::testStruct1Vec1(const std::vector<Struct1>& ve
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testStruct1Vec1Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	_testStruct1Vec1Ret.clear();
-	Poco::RemotingNG::TypeDeserializer<std::vector<Struct1>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testStruct1Vec1Ret);
+	std::vector<Struct1> remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<std::vector<Struct1>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testStruct1Vec1Ret;
+	return remoting__return;
 }
 
 
@@ -729,11 +724,12 @@ Struct2 TesterProxy::testStruct21(const Struct2& s1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testStruct21Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Struct2>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testStruct21Ret);
+	Struct2 remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Struct2>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testStruct21Ret;
+	return remoting__return;
 }
 
 
@@ -805,11 +801,12 @@ Struct3 TesterProxy::testStruct31(const Struct3& s1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testStruct31Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Struct3>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testStruct31Ret);
+	Struct3 remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Struct3>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testStruct31Ret;
+	return remoting__return;
 }
 
 
@@ -881,11 +878,12 @@ Struct4 TesterProxy::testStruct41(const Struct4& s1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testStruct41Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Struct4>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testStruct41Ret);
+	Struct4 remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Struct4>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testStruct41Ret;
+	return remoting__return;
 }
 
 
@@ -957,11 +955,12 @@ Struct5 TesterProxy::testStruct51(const Struct5& s1)
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("testStruct51Reply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Struct5>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _testStruct51Ret);
+	Struct5 remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Struct5>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _testStruct51Ret;
+	return remoting__return;
 }
 
 
@@ -1104,11 +1103,12 @@ bool TesterProxy::verifyCookie()
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("verifyCookieReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<bool>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _verifyCookieRet);
+	bool remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<bool>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _verifyCookieRet;
+	return remoting__return;
 }
 
 

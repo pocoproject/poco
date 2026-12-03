@@ -30,7 +30,7 @@ public:
 	PizzaPickupServiceClientHelper();
 		/// Creates a PizzaPickupServiceClientHelper.
 
-	~PizzaPickupServiceClientHelper();
+	~PizzaPickupServiceClientHelper() = default;
 		/// Destroys the PizzaPickupServiceClientHelper.
 
 	static IPizzaPickupService::Ptr find(const std::string& uri);

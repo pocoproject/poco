@@ -23,7 +23,7 @@ public:
 	AuthTesterSkeleton();
 		/// Creates a AuthTesterSkeleton.
 
-	virtual ~AuthTesterSkeleton();
+	~AuthTesterSkeleton() override = default;
 		/// Destroys a AuthTesterSkeleton.
 
 	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;

@@ -26,8 +26,8 @@ namespace Pizzeria {
 
 PizzaCollectionEndpointProxy::PizzaCollectionEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	Pizzeria::IPizzaCollectionEndpoint(),
-	Poco::RemotingNG::Proxy(oid),
-	_getRet()
+	Poco::RemotingNG::Proxy(oid)
+
 {
 }
 
@@ -51,11 +51,11 @@ std::vector < Pizzeria::Pizza > PizzaCollectionEndpointProxy::get() const
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	static const std::string REMOTING__REPLY_NAME("getReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	_getRet.clear();
-	Poco::RemotingNG::TypeDeserializer<std::vector < Pizzeria::Pizza > >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _getRet);
+	std::vector<Pizzeria::Pizza> remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<std::vector<Pizzeria::Pizza>>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__trans.endRequest();
-	return _getRet;
+	return remoting__return;
 }
 
 

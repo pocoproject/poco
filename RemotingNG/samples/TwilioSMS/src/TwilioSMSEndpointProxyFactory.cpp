@@ -22,11 +22,6 @@ TwilioSMSEndpointProxyFactory::TwilioSMSEndpointProxyFactory():
 }
 
 
-TwilioSMSEndpointProxyFactory::~TwilioSMSEndpointProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* TwilioSMSEndpointProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new Twilio::TwilioSMSEndpointProxy(oid);

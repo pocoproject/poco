@@ -24,11 +24,6 @@ IToppingCollectionEndpoint::IToppingCollectionEndpoint():
 }
 
 
-IToppingCollectionEndpoint::~IToppingCollectionEndpoint()
-{
-}
-
-
 const Poco::RemotingNG::Identifiable::TypeId& IToppingCollectionEndpoint::remoting__typeId()
 {
 	static const std::string REMOTING__TYPE_ID("Pizzeria.ToppingCollectionEndpoint");

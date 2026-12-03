@@ -22,6 +22,7 @@
 #include "Poco/TimedNotificationQueue.h"
 #include "Poco/Thread.h"
 #include "Poco/Runnable.h"
+#include <atomic>
 
 
 namespace Poco::RemotingNG::TCP {
@@ -60,7 +61,7 @@ protected:
 		/// Destroys the TimerTask.
 
 private:
-	bool _isCancelled = false;
+	std::atomic<bool> _isCancelled{false};
 
 	friend class TaskNotification;
 };

@@ -32,7 +32,7 @@ public:
 	IPizzaDeliveryService();
 		/// Creates a IPizzaDeliveryService.
 
-	virtual ~IPizzaDeliveryService();
+	~IPizzaDeliveryService() override = default;
 		/// Destroys the IPizzaDeliveryService.
 
 	virtual void getAnyPizza(Pizzeria::Pizza& return_) = 0;

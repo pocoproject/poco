@@ -30,7 +30,7 @@ public:
 	ICheckVatService();
 		/// Creates a ICheckVatService.
 
-	virtual ~ICheckVatService();
+	~ICheckVatService() override = default;
 		/// Destroys the ICheckVatService.
 
 	virtual void checkVat(const std::string& countryCode, const std::string& vatNumber, std::string& countryCode2, std::string& vatNumber2, Poco::DateTime& requestDate, bool& valid, Poco::Nullable<std::string>& name, Poco::Nullable<std::string>& address) = 0;

@@ -32,21 +32,21 @@ public:
 	TimeServiceRemoteObject(const Poco::RemotingNG::Identifiable::ObjectId& oid, Poco::SharedPtr<Services::TimeService> pServiceObject);
 		/// Creates a TimeServiceRemoteObject.
 
-	virtual ~TimeServiceRemoteObject();
+	~TimeServiceRemoteObject() override;
 		/// Destroys the TimeServiceRemoteObject.
 
-	Poco::DateTime currentTime() const;
+	Poco::DateTime currentTime() const override;
 		/// Returns the current date and time.
 
-	virtual std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true));
+	std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true)) override;
 
-	virtual void remoting__enableRemoteEvents(const std::string& protocol);
+	void remoting__enableRemoteEvents(const std::string& protocol) override;
 
-	virtual bool remoting__hasEvents() const;
+	bool remoting__hasEvents() const override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
-	void wakeMeUp(const Poco::DateTime& time, const std::string& message);
+	void wakeMeUp(const Poco::DateTime& time, const std::string& message) override;
 		/// Schedules a wakeup call.
 		///
 		/// Fires the wakeUp event at the given time, passing

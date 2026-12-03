@@ -29,20 +29,20 @@ class TimeServiceProxy: public Services::ITimeService, public Poco::RemotingNG::
 public:
 	using Ptr = Poco::AutoPtr<TimeServiceProxy>;
 
-	TimeServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit TimeServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TimeServiceProxy.
 
-	virtual ~TimeServiceProxy();
+	~TimeServiceProxy() override;
 		/// Destroys the TimeServiceProxy.
 
-	Poco::DateTime currentTime() const;
+	Poco::DateTime currentTime() const override;
 		/// Returns the current date and time.
 
-	virtual std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true));
+	std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true)) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
-	void wakeMeUp(const Poco::DateTime& time, const std::string& message);
+	void wakeMeUp(const Poco::DateTime& time, const std::string& message) override;
 		/// Schedules a wakeup call.
 		///
 		/// Fires the wakeUp event at the given time, passing
@@ -50,7 +50,6 @@ public:
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Poco::DateTime _currentTimeRet;
 	Poco::RemotingNG::EventListener::Ptr _pEventListener;
 	Poco::RemotingNG::EventSubscriber::Ptr _pEventSubscriber;
 };

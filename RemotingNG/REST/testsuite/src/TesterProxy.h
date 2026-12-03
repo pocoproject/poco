@@ -22,27 +22,24 @@ class TesterProxy: public ITester, public Poco::RemotingNG::Proxy
 public:
 	using Ptr = Poco::AutoPtr<TesterProxy>;
 
-	TesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit TesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TesterProxy.
 
-	virtual ~TesterProxy();
+	~TesterProxy() override;
 		/// Destroys the TesterProxy.
 
-	void delete_(int id);
+	void delete_(int id) override;
 
-	Object get(int id, const std::string& options = std::string("none"));
+	Object get(int id, const std::string& options = std::string("none")) override;
 
-	Object post(int id, const Object& object);
+	Object post(int id, const Object& object) override;
 
-	Object put(int id, const Object& object);
+	Object put(int id, const Object& object) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Object _getRet;
-	mutable Object _postRet;
-	mutable Object _putRet;
 };
 
 

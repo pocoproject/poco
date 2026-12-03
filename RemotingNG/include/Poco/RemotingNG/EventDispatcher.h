@@ -21,6 +21,7 @@
 #include "Poco/RemotingNG/RemotingNG.h"
 #include "Poco/RemotingNG/Transport.h"
 #include "Poco/RemotingNG/EventFilter.h"
+#include "Poco/RemotingNG/EventSubscriptionOwner.h"
 #include "Poco/Clock.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/AutoPtr.h"
@@ -106,6 +107,40 @@ public:
 		///
 		/// Throws a Poco::NotFoundException if no subscription exists.
 
+	void subscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime, EventSubscriptionOwner::Ptr pOwner);
+		/// Does what subscribe() without an owner does, for the given owner,
+		/// which must not be null. The subscription then belongs to pOwner.
+		///
+		/// A subscription that has not expired and belongs to another owner is
+		/// changed only if that owner yields to pOwner; otherwise nothing is
+		/// changed and a NoPermissionException is thrown.
+
+	void unsubscribe(const std::string& subscriberURI, EventSubscriptionOwner::Ptr pOwner);
+		/// Does what unsubscribe() without an owner does, for the given owner,
+		/// which must not be null, under the same condition as
+		/// subscribe() with an owner.
+
+	[[nodiscard]] bool trySubscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime, EventSubscriptionOwner::Ptr pOwner);
+		/// Does what subscribe() with an owner does, but does not wait if
+		/// the EventDispatcher is busy: then nothing is changed, and false
+		/// is returned.
+
+	[[nodiscard]] bool tryUnsubscribe(const std::string& subscriberURI, EventSubscriptionOwner::Ptr pOwner);
+		/// Does what unsubscribe() with an owner does, but does not wait if
+		/// the EventDispatcher is busy: then nothing is changed, and false
+		/// is returned.
+
+	[[nodiscard]] bool authenticationRequired() const;
+		/// Returns true if only a subscriber that has authenticated may
+		/// subscribe to the events; always true if a permission is set.
+		///
+		/// The EventDispatcher does not check this itself: the Transport
+		/// that accepts a subscription does, before it calls subscribe().
+
+	[[nodiscard]] const std::string& permission() const;
+		/// Returns the permission a subscriber needs, or an empty string.
+		/// The Transport checks it, like authenticationRequired().
+
 	template <typename T>
 	void setEventFilter(const std::string& subscriberURI, const std::string& event, typename EventFilter<T>::Ptr pFilter)
 		/// Sets an event filter for the given subscriber and event.
@@ -129,6 +164,9 @@ public:
 		/// Returns the attributes for the subscriber identified
 		/// by the given URI. The attributes are stored in the
 		/// Transport object.
+		///
+		/// Throws a Poco::NotFoundException if the subscriber is not known,
+		/// or if the owner of its subscription is gone.
 		
 protected:	
 	[[nodiscard]] Transport& transportForSubscriber(const std::string& subscriberURI);
@@ -136,8 +174,22 @@ protected:
 		/// with the remote EventSubscriber identified by the 
 		/// given URI.
 		///
-		/// Throws a Poco::NotFoundException if the subscriber is not known.
+		/// Throws a Poco::NotFoundException if the subscriber is not known,
+		/// or if the owner of its subscription is gone.
 		
+	void setAuthenticationRequired(bool required);
+		/// Sets whether the events go only to a subscriber that has
+		/// authenticated.
+		///
+		/// For the constructor of a subclass: it is not synchronized, and must
+		/// be called before the EventDispatcher is shared.
+
+	void setPermission(const std::string& permission);
+		/// Sets the permission a subscriber needs.
+		///
+		/// For the constructor of a subclass: it is not synchronized, and must
+		/// be called before the EventDispatcher is shared.
+
 	void setEventFilterImpl(const std::string& subscriberURI, const std::string& event, const Poco::Any& filter);
 		/// Sets the event filter for the given subscriber and event.
 		///
@@ -165,6 +217,7 @@ protected:
 		Transport::Ptr  pTransport;
 		Poco::Clock     expireTime;
 		FilterMap       filters;
+		EventSubscriptionOwner::Ptr pOwner;
 	};
 	using SubscriberMap = std::map<std::string, SubscriberInfo::Ptr>;
 
@@ -172,12 +225,17 @@ protected:
 	Poco::FastMutex _mutex;
 
 private:
-	void addSubscriber(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime);
+	void addSubscriber(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime, EventSubscriptionOwner::Ptr pOwner = nullptr);
 		/// Registers the subscriber, or gives its subscription the new
 		/// expireTime. The mutex is locked by the caller.
+		///
+		/// With a non-null pOwner, checks the ownership of the subscription
+		/// and gives it to pOwner.
 
-	void removeSubscriber(const std::string& subscriberURI);
+	void removeSubscriber(const std::string& subscriberURI, EventSubscriptionOwner::Ptr pOwner = nullptr);
 		/// Unregisters the subscriber. The mutex is locked by the caller.
+		///
+		/// With a non-null pOwner, checks the ownership of the subscription.
 		///
 		/// Throws a Poco::NotFoundException if no subscription exists.
 
@@ -190,6 +248,8 @@ private:
 
 	std::string _protocol;
 	Poco::AutoPtr<Poco::RefCountedObject> _pOwner;
+	bool _authenticationRequired = false;
+	std::string _permission;
 
 	friend class ORB;
 };
@@ -201,6 +261,18 @@ private:
 inline const std::string& EventDispatcher::protocol() const
 {
 	return _protocol;
+}
+
+
+inline bool EventDispatcher::authenticationRequired() const
+{
+	return _authenticationRequired || !_permission.empty();
+}
+
+
+inline const std::string& EventDispatcher::permission() const
+{
+	return _permission;
 }
 
 

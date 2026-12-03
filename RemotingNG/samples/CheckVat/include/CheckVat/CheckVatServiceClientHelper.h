@@ -27,7 +27,7 @@ public:
 	CheckVatServiceClientHelper();
 		/// Creates a CheckVatServiceClientHelper.
 
-	~CheckVatServiceClientHelper();
+	~CheckVatServiceClientHelper() = default;
 		/// Destroys the CheckVatServiceClientHelper.
 
 	static ICheckVatService::Ptr find(const std::string& uri);

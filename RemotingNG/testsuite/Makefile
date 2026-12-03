@@ -12,6 +12,7 @@ objects = \
 	EventFilterTest \
 	EventDispatcherTest \
 	URIUtilityTest \
+	MethodHandlerTest \
 	RemotingTestSuite \
 	Tester \
 	ITester \

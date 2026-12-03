@@ -38,9 +38,7 @@ PizzaPickupServiceProxy::PizzaPickupServiceProxy(const Poco::RemotingNG::Identif
 	_getPizzasRet(),
 	_getToppingsResultIsSet(false),
 	_getToppingsRet(),
-	_getWaitTimeRet(),
-	_orderForSelfPickupRet(),
-	_orderRet()
+	_getWaitTimeRet()
 {
 }
 
@@ -243,11 +241,12 @@ Poco::DateTime PizzaPickupServiceProxy::order(const Pizzeria::Pizza& pizza, cons
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("orderReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Poco::DateTime >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _orderRet);
+	Poco::DateTime remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Poco::DateTime>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _orderRet;
+	return remoting__return;
 }
 
 
@@ -271,11 +270,12 @@ Poco::DateTime PizzaPickupServiceProxy::orderForSelfPickup(const Pizzeria::Pizza
 	remoting__deser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, DEFAULT_NS);
 	static const std::string REMOTING__REPLY_NAME("orderForSelfPickupReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Poco::DateTime >::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _orderForSelfPickupRet);
+	Poco::DateTime remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Poco::DateTime>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__deser.popProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE);
 	remoting__trans.endRequest();
-	return _orderForSelfPickupRet;
+	return remoting__return;
 }
 
 

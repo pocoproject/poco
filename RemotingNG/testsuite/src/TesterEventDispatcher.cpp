@@ -57,13 +57,12 @@ void TesterEventDispatcher::event__testEnumEvent(const void* pSender, Enum1& dat
 	{
 		Poco::Clock now;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SubscriberMap::iterator it = _subscribers.begin();
+		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
 			if (it->second->expireTime != 0 && it->second->expireTime < now)
 			{
-				SubscriberMap::iterator itDel(it++);
-				_subscribers.erase(itDel);
+				it = _subscribers.erase(it);
 			}
 			else
 			{
@@ -71,11 +70,11 @@ void TesterEventDispatcher::event__testEnumEvent(const void* pSender, Enum1& dat
 				{
 					event__testEnumEventImpl(it->first, data);
 				}
-				catch (Poco::RemotingNG::RemoteException&)
+				catch (const Poco::RemotingNG::RemoteException&)
 				{
 					throw;
 				}
-				catch (Poco::Exception&)
+				catch (const Poco::Exception&)
 				{
 				}
 				++it;
@@ -91,13 +90,12 @@ void TesterEventDispatcher::event__testEvent(const void* pSender, std::string& d
 	{
 		Poco::Clock now;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SubscriberMap::iterator it = _subscribers.begin();
+		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
 			if (it->second->expireTime != 0 && it->second->expireTime < now)
 			{
-				SubscriberMap::iterator itDel(it++);
-				_subscribers.erase(itDel);
+				it = _subscribers.erase(it);
 			}
 			else
 			{
@@ -105,11 +103,11 @@ void TesterEventDispatcher::event__testEvent(const void* pSender, std::string& d
 				{
 					event__testEventImpl(it->first, data);
 				}
-				catch (Poco::RemotingNG::RemoteException&)
+				catch (const Poco::RemotingNG::RemoteException&)
 				{
 					throw;
 				}
-				catch (Poco::Exception&)
+				catch (const Poco::Exception&)
 				{
 				}
 				++it;
@@ -126,13 +124,12 @@ void TesterEventDispatcher::event__testFilteredEvent(const void* pSender, const 
 	{
 		Poco::Clock now;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SubscriberMap::iterator it = _subscribers.begin();
+		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
 			if (it->second->expireTime != 0 && it->second->expireTime < now)
 			{
-				SubscriberMap::iterator itDel(it++);
-				_subscribers.erase(itDel);
+				it = _subscribers.erase(it);
 			}
 			else
 			{
@@ -143,11 +140,11 @@ void TesterEventDispatcher::event__testFilteredEvent(const void* pSender, const 
 						event__testFilteredEventImpl(it->first, data);
 					}
 				}
-				catch (Poco::RemotingNG::RemoteException&)
+				catch (const Poco::RemotingNG::RemoteException&)
 				{
 					throw;
 				}
-				catch (Poco::Exception&)
+				catch (const Poco::Exception&)
 				{
 				}
 				++it;
@@ -163,13 +160,12 @@ void TesterEventDispatcher::event__testOneWayEvent(const void* pSender, std::str
 	{
 		Poco::Clock now;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SubscriberMap::iterator it = _subscribers.begin();
+		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
 			if (it->second->expireTime != 0 && it->second->expireTime < now)
 			{
-				SubscriberMap::iterator itDel(it++);
-				_subscribers.erase(itDel);
+				it = _subscribers.erase(it);
 			}
 			else
 			{
@@ -177,7 +173,7 @@ void TesterEventDispatcher::event__testOneWayEvent(const void* pSender, std::str
 				{
 					event__testOneWayEventImpl(it->first, data);
 				}
-				catch (Poco::Exception&)
+				catch (const Poco::Exception&)
 				{
 				}
 				++it;
@@ -193,13 +189,12 @@ void TesterEventDispatcher::event__testScopedEnumEvent(const void* pSender, Scop
 	{
 		Poco::Clock now;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SubscriberMap::iterator it = _subscribers.begin();
+		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
 			if (it->second->expireTime != 0 && it->second->expireTime < now)
 			{
-				SubscriberMap::iterator itDel(it++);
-				_subscribers.erase(itDel);
+				it = _subscribers.erase(it);
 			}
 			else
 			{
@@ -207,11 +202,11 @@ void TesterEventDispatcher::event__testScopedEnumEvent(const void* pSender, Scop
 				{
 					event__testScopedEnumEventImpl(it->first, data);
 				}
-				catch (Poco::RemotingNG::RemoteException&)
+				catch (const Poco::RemotingNG::RemoteException&)
 				{
 					throw;
 				}
-				catch (Poco::Exception&)
+				catch (const Poco::Exception&)
 				{
 				}
 				++it;
@@ -227,13 +222,12 @@ void TesterEventDispatcher::event__testVoidEvent(const void* pSender)
 	{
 		Poco::Clock now;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SubscriberMap::iterator it = _subscribers.begin();
+		auto it = _subscribers.begin();
 		while (it != _subscribers.end())
 		{
 			if (it->second->expireTime != 0 && it->second->expireTime < now)
 			{
-				SubscriberMap::iterator itDel(it++);
-				_subscribers.erase(itDel);
+				it = _subscribers.erase(it);
 			}
 			else
 			{
@@ -241,11 +235,11 @@ void TesterEventDispatcher::event__testVoidEvent(const void* pSender)
 				{
 					event__testVoidEventImpl(it->first);
 				}
-				catch (Poco::RemotingNG::RemoteException&)
+				catch (const Poco::RemotingNG::RemoteException&)
 				{
 					throw;
 				}
-				catch (Poco::Exception&)
+				catch (const Poco::Exception&)
 				{
 				}
 				++it;

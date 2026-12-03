@@ -35,6 +35,7 @@ public:
 	void testParseAlignas();
 	void testParseNoexceptExpr();
 	void testParseDeleteDefault();
+	void testParseExplicitConstructor();
 	void testParseAnonymousNamespace();
 	void testParseFriendInline();
 	void testParseNestedNamespace();
@@ -43,6 +44,7 @@ public:
 	void testParseNamespaceShadowingOuterNamespace();
 	void testParseSingleNamespace();
 	void testParseDeepNestedNamespace();
+	void testNamespaceInGlobalSymbolTableOnce();
 	void testLookupOverloadedFunction();
 	void testParseConcept();
 	void testParseConceptRequiresExpression();
@@ -75,6 +77,9 @@ public:
 	void testParseFreeFunctionAttributes();
 	void testParseFunctionTemplateAttributes();
 	void testParseUnterminatedAttribute();
+	void testOtherFilesAreNotParsed();
+	void testLineMarkerForms();
+	void testOtherFilesWithCarriageReturns();
 
 	void setUp();
 	void tearDown();
@@ -90,6 +95,7 @@ protected:
 	void parseExpectingSyntaxError(const std::string& code);
 
 private:
+	void checkOtherFilesAreNotParsed(const std::string& lineEnd, const std::string& prefix);
 };
 
 

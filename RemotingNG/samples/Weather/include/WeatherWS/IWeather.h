@@ -30,7 +30,7 @@ public:
 	IWeather();
 		/// Creates a IWeather.
 
-	virtual ~IWeather();
+	~IWeather() override = default;
 		/// Destroys the IWeather.
 
 	virtual void getCityForecastByZIP(const Poco::Optional<std::string>& zIP, Poco::Optional<WeatherWS::ForecastReturn>& getCityForecastByZIPResult) = 0;

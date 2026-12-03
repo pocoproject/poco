@@ -25,19 +25,18 @@ class TwilioSMSEndpointProxy: public Twilio::ITwilioSMSEndpoint, public Poco::Re
 public:
 	using Ptr = Poco::AutoPtr<TwilioSMSEndpointProxy>;
 
-	TwilioSMSEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
+	explicit TwilioSMSEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TwilioSMSEndpointProxy.
 
-	virtual ~TwilioSMSEndpointProxy();
+	~TwilioSMSEndpointProxy() override;
 		/// Destroys the TwilioSMSEndpointProxy.
 
-	Twilio::TwilioSMSResponse post(const std::string& accountSID, const std::string& from, const std::string& to, const std::string& body);
+	Twilio::TwilioSMSResponse post(const std::string& accountSID, const std::string& from, const std::string& to, const std::string& body) override;
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;
-	mutable Twilio::TwilioSMSResponse _postRet;
 };
 
 

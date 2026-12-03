@@ -19,11 +19,6 @@ AuthTesterProxyFactory::AuthTesterProxyFactory():
 }
 
 
-AuthTesterProxyFactory::~AuthTesterProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* AuthTesterProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new AuthTesterProxy(oid);

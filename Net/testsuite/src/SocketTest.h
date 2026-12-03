@@ -69,6 +69,7 @@ public:
 	void testSelectNegativeTimeoutBelowOneMillisecond();
 	void testSelectTimeoutBeyondIntMilliseconds();
 	void testSelectClosedSocket();
+	void testShutdownDuringClose();
 #if defined(POCO_OS_FAMILY_UNIX)
 	void testReceiveInterruptedWithTimeout();
 	void testReceiveWaitAllInterruptedKeepsTimeout();

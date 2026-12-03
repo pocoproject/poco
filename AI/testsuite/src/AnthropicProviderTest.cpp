@@ -203,6 +203,48 @@ namespace
 	}
 
 
+	class CancellingSession: public Poco::Net::HTTPClientSession
+		/// A session that cancels the call before it connects.
+	{
+	public:
+		CancellingSession(const Poco::URI& uri, Cancellation& cancellation):
+			Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+			_cancellation(cancellation)
+		{
+		}
+
+		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override
+		{
+			_cancellation.cancel();
+			return Poco::Net::HTTPClientSession::sendRequest(request);
+		}
+
+	private:
+		Cancellation& _cancellation;
+	};
+
+
+	class SwappingSession: public Poco::Net::HTTPClientSession
+		/// A session that has another socket once it is connected, as one
+		/// that goes through a proxy to an https server has.
+	{
+	public:
+		explicit SwappingSession(const Poco::URI& uri):
+			Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort())
+		{
+			setKeepAlive(true);
+		}
+
+		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override
+		{
+			Poco::Net::StreamSocket connected;
+			connected.connect(Poco::Net::SocketAddress(getHost(), getPort()));
+			attachSocket(connected);
+			return Poco::Net::HTTPClientSession::sendRequest(request);
+		}
+	};
+
+
 	struct ChatThread
 		/// Runs one chat call on a thread of its own.
 	{
@@ -819,17 +861,63 @@ void AnthropicProviderTest::testCancelDuringConnect()
 }
 
 
+void AnthropicProviderTest::testCancelBeforeConnection()
+{
+	// A cancel that comes before the session has connected finds no
+	// connection to shut down: it takes effect once the session has one,
+	// and the call does not wait for the server.
+	CannedServer::Response response;
+	response.waitBeforeHeaders = true;
+	CannedServer server(response);
+	AnthropicProvider::Params settings = params(server.baseUrl());
+	settings.timeout = Poco::Timespan(20, 0);
+	Cancellation cancellation;
+	AnthropicProvider provider(settings, [&cancellation](const Poco::URI& uri)
+	{
+		return std::make_unique<CancellingSession>(uri, cancellation);
+	});
+	Events events;
+	const Poco::Timestamp started;
+	const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+	assertTrue(started.elapsed() < 5 * Poco::Timestamp::resolution());
+	assertTrue(result.stopReason == StopReason::CANCELLED);
+	assertEqual(0, events.errors());
+}
+
+
+void AnthropicProviderTest::testCancelAfterSocketChange()
+{
+	// The cancel shuts down the socket the session has once it is
+	// connected, not the one it had when the call began.
+	CannedServer::Response response;
+	response.waitBeforeHeaders = true;
+	CannedServer server(response);
+	AnthropicProvider::Params settings = params(server.baseUrl());
+	settings.timeout = Poco::Timespan(20, 0);
+	AnthropicProvider provider(settings, [](const Poco::URI& uri)
+	{
+		return std::make_unique<SwappingSession>(uri);
+	});
+	ChatThread chat(provider, userRequest("Hi"));
+	assertTrue(server.waitForRequest(10000));
+	const Poco::Timestamp cancelled;
+	chat.cancellation.cancel();
+	chat.join();
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+	assertTrue(chat.error.empty());
+}
+
+
 void AnthropicProviderTest::testCancelDuringHandshake()
 {
-	// Over https the connection has no descriptor the cancel can reach before
-	// the TLS handshake has ended: a cancel during a handshake the server
-	// never answers takes effect when the timeout ends it, and the call ends
-	// as cancelled.
+	// Over https a cancel during a handshake the server never answers ends
+	// the handshake, not the timeout, and the call ends as cancelled.
 #if defined(POCO_AI_TEST_NETSSL)
 	Poco::Net::ServerSocket listener(Poco::Net::SocketAddress("127.0.0.1", 0));
 	Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
 	AnthropicProvider::Params settings = params("https://127.0.0.1:" + std::to_string(listener.address().port()) + "/v1");
-	settings.timeout = Poco::Timespan(2, 0);
+	settings.timeout = Poco::Timespan(20, 0);
 	AnthropicProvider provider(settings, [pContext](const Poco::URI& uri)
 	{
 		return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
@@ -843,7 +931,7 @@ void AnthropicProviderTest::testCancelDuringHandshake()
 	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
-	assertTrue(cancelled.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 #endif
@@ -1072,6 +1160,8 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRequestMembersAndHeaders);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringConnect);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeConnection);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelAfterSocketChange);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringHandshake);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCutToolCall);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testThinkingSignatures);

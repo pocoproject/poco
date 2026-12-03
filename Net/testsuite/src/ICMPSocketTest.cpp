@@ -96,7 +96,15 @@ void ICMPSocketTest::testSendToReceiveFrom()
 	catch (Exception&) { }
 
 	ss.sendTo(sa);
-	ss.receiveFrom(sa);
+	try
+	{
+		ss.receiveFrom(sa);
+	}
+	catch (TimeoutException&)
+	{
+		std::cout << "No echo reply from " << sa.toString() << ", test skipped." << std::endl;
+		return;
+	}
 
 	assertTrue (sr.host().toString() == sa.host().toString());
 	ss.close();
@@ -122,7 +130,11 @@ void ICMPSocketTest::testMTU()
 		addr = SocketAddress("github.com:0");
 		mtu = ICMPSocket::mtu(addr, sz);
 		std::cout << addr.toString() << " : MTU=" << mtu << std::endl;
-		assertTrue (mtu != 0 && mtu <= sz);
+		// A remote host may drop large echo requests, so 0 (not measured) is not a failure.
+		if (mtu == 0)
+			std::cout << "Path MTU to " << addr.toString() << " not measured, check skipped." << std::endl;
+		else
+			assertTrue (mtu <= sz);
 	}
 	catch (Poco::NotImplementedException& ex)
 	{

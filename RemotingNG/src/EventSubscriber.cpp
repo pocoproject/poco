@@ -18,8 +18,9 @@
 namespace Poco::RemotingNG {
 
 
-EventSubscriber::EventSubscriber(const std::string& uri):
-	_uri(uri)
+EventSubscriber::EventSubscriber(const std::string& uri, Proxy* pProxy):
+	_uri(uri),
+	_pProxy(pProxy)
 {
 }
 

@@ -26,10 +26,10 @@ public:
 	TwilioSMSEndpointProxyFactory();
 		/// Creates a TwilioSMSEndpointProxyFactory.
 
-	~TwilioSMSEndpointProxyFactory();
+	~TwilioSMSEndpointProxyFactory() override = default;
 		/// Destroys the TwilioSMSEndpointProxyFactory.
 
-	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const;
+	Poco::RemotingNG::Proxy* createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const override;
 		/// Creates and returns a new Proxy object.
 
 };

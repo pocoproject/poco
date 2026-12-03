@@ -27,7 +27,6 @@ namespace Services {
 TimeServiceProxy::TimeServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	Services::ITimeService(),
 	Poco::RemotingNG::Proxy(oid),
-	_currentTimeRet(),
 	_pEventListener(),
 	_pEventSubscriber()
 {
@@ -63,10 +62,11 @@ Poco::DateTime TimeServiceProxy::currentTime() const
 	Poco::RemotingNG::Deserializer& remoting__deser = remoting__trans.sendRequest(remoting__objectId(), remoting__typeId(), REMOTING__NAMES[0], Poco::RemotingNG::SerializerBase::MESSAGE_REQUEST);
 	static const std::string REMOTING__REPLY_NAME("currentTimeReply");
 	remoting__deser.deserializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
-	Poco::RemotingNG::TypeDeserializer<Poco::DateTime>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, _currentTimeRet);
+	Poco::DateTime remoting__return{};
+	Poco::RemotingNG::TypeDeserializer<Poco::DateTime>::deserialize(Poco::RemotingNG::SerializerBase::RETURN_PARAM, true, remoting__deser, remoting__return);
 	remoting__deser.deserializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_REPLY);
 	remoting__trans.endRequest();
-	return _currentTimeRet;
+	return remoting__return;
 }
 
 

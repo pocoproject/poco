@@ -24,7 +24,7 @@ public:
 	TesterClientHelper();
 		/// Creates a TesterClientHelper.
 
-	~TesterClientHelper();
+	~TesterClientHelper() = default;
 		/// Destroys the TesterClientHelper.
 
 	static ITester::Ptr find(const std::string& uri);

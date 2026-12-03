@@ -489,7 +489,7 @@ protected:
 			else if (itS->second->kind() == Symbol::SYM_STRUCT)
 			{
 				// Note that Codegeneration will change the content of _gst, thus copy all structs to a seperate vector
-				_structsToProcess.push_back(static_cast<const Poco::CppParser::Struct*>(itS->second));
+				addStructToProcess(static_cast<const Poco::CppParser::Struct*>(itS->second));
 			}
 		}
 
@@ -519,6 +519,7 @@ protected:
 			generateSwagger(swaggerPath);
 		}
 		_structsToProcess.clear();
+		_structsSeen.clear();
 
 		generateWSDL();
 
@@ -569,9 +570,16 @@ protected:
 			else if (it->second->kind() == Symbol::SYM_STRUCT)
 			{
 				// Note that Codegeneration will change the content of _gst, thus copy all structs to a seperate vector
-				_structsToProcess.push_back(static_cast<const Poco::CppParser::Struct*>(it->second));
+				addStructToProcess(static_cast<const Poco::CppParser::Struct*>(it->second));
 			}
 		}
+	}
+
+	void addStructToProcess(const Poco::CppParser::Struct* pStruct)
+	{
+		// The global symbol table lists a class by itself and through each namespace around it.
+		if (_structsSeen.insert(pStruct).second)
+			_structsToProcess.push_back(pStruct);
 	}
 
 	void checkNameSpaceExists(const std::string& ns)
@@ -1225,6 +1233,7 @@ private:
 	std::vector<std::string> _errMsgs;
 	std::vector<const Poco::CppParser::Struct*> _schemaGen;
 	std::vector<const Poco::CppParser::Struct*> _structsToProcess;
+	std::set<const Poco::CppParser::Struct*> _structsSeen;
 	std::vector<BundleActivatorGenerator::BundleService> _bundleServices;
 	std::string  _mode;
 	bool _enableTimestamps = true;

@@ -29,7 +29,7 @@ public:
 	ToppingCollectionEndpointClientHelper();
 		/// Creates a ToppingCollectionEndpointClientHelper.
 
-	~ToppingCollectionEndpointClientHelper();
+	~ToppingCollectionEndpointClientHelper() = default;
 		/// Destroys the ToppingCollectionEndpointClientHelper.
 
 	static IToppingCollectionEndpoint::Ptr find(const std::string& uri);

@@ -26,6 +26,8 @@
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/JSON/Object.h"
+#include "Poco/Timespan.h"
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -38,8 +40,29 @@ class AIMCPHTTP_API ServerTransport
 	/// 2026-07-28, for one endpoint of a host's HTTP server. The revision is
 	/// stateless: every POST carries one JSON-RPC message and gets one reply,
 	/// a JSON object, or 202 Accepted without a body for a notification. The
-	/// transport opens no stream of its own and keeps no session, so every
-	/// other method, GET and DELETE among them, gets 405.
+	/// transport keeps no session and opens no stream but the one that
+	/// carries the reply of a request, so every other method, GET and DELETE
+	/// among them, gets 405.
+	///
+	/// A handler that sends notifications ahead of its reply, as
+	/// RequestContext::progress() does, has handle() answer with an event
+	/// stream (text/event-stream) that carries the notifications and then
+	/// the reply, if the Accept header of the request names
+	/// text/event-stream. For other clients, and with answer(), which
+	/// returns the reply alone, the notifications are dropped, unless the
+	/// context of the host has a notify function of its own.
+	///
+	/// For such a client handle() also keeps a subscriptions/listen request
+	/// open: its event stream carries the acknowledgement and then the
+	/// notifications of the subscription, with a comment line now and then
+	/// when there is nothing to tell, until the client closes the stream or
+	/// the server ends its subscriptions (Server::closeSubscriptions()). A
+	/// subscription holds the thread that serves its request for as long as
+	/// it lasts, so their number is limited, and the HTTP server needs
+	/// threads for them besides those for its other requests. That thread
+	/// sends the messages of the subscription, so that a client that is slow
+	/// to read holds up nobody else; one that falls far behind loses its
+	/// subscription. With answer() the server has no such method.
 	///
 	/// The host's HTTP server must pass the request headers on as they were
 	/// sent: Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false). By
@@ -107,6 +130,13 @@ public:
 		/// the limit of a message of the stdio transport, as a server answers
 		/// many requests at once.
 
+	static constexpr std::size_t DEFAULT_MAX_SUBSCRIPTIONS = 8;
+		/// The default limit of subscriptions.
+
+	static constexpr int DEFAULT_KEEP_ALIVE_SECONDS = 15;
+		/// The default time between the comment lines of a silent
+		/// subscription stream, in seconds.
+
 	struct Params
 		/// The settings of a transport.
 	{
@@ -122,6 +152,16 @@ public:
 			/// from a client that is no browser, needs none.
 		std::string loggerName = "AI.MCP.HTTP.ServerTransport";
 			/// The logger of the transport.
+
+		std::size_t maxSubscriptions = DEFAULT_MAX_SUBSCRIPTIONS;
+			/// The most subscriptions the server may have for the transport
+			/// to take another subscriptions/listen request; one beyond gets
+			/// 503. Each holds a thread of the HTTP server.
+
+		Poco::Timespan keepAlive = Poco::Timespan(DEFAULT_KEEP_ALIVE_SECONDS, 0);
+			/// How long the stream of a subscription may stay silent before
+			/// it gets a comment line, which keeps intermediaries from
+			/// closing it and tells the transport that a client has gone.
 	};
 
 	struct Reply
@@ -156,8 +196,10 @@ public:
 		/// Sends a reply.
 
 	void handle(Server& server, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const RequestContext& context = RequestContext()) const;
-		/// Answers the request and sends the reply. Never throws: a reply
-		/// that cannot be sent, because the client has gone away, is dropped.
+		/// Answers the request and sends the reply, as a JSON object, or at
+		/// the end of an event stream once the handler of the request has
+		/// sent a notification. Never throws: a reply that cannot be sent,
+		/// because the client has gone away, is dropped.
 
 	[[nodiscard]] bool allowsOrigin(const std::string& origin) const;
 		/// Returns true if a request may come from the origin.
@@ -171,7 +213,10 @@ public:
 
 private:
 	[[nodiscard]] bool refuse(const Poco::Net::HTTPServerRequest& request, Reply& reply) const;
-	[[nodiscard]] Reply answerMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const std::string& body, const RequestContext& context) const;
+	struct Listening;
+
+	[[nodiscard]] Reply answerRequest(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context, Listening* pListening) const;
+	[[nodiscard]] Reply answerMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const std::string& body, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply tooLarge() const;
 	[[nodiscard]] Reply decodedHeaders() const;
 	[[nodiscard]] Reply failed(const std::string& what) const;

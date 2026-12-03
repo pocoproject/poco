@@ -27,7 +27,6 @@
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/NameValueCollection.h"
-#include "Poco/Net/SocketDefs.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Dynamic/Var.h"
@@ -73,11 +72,10 @@ public:
 	void send(const std::string& body, Cancellation& cancellation);
 		/// Registers the abort with cancellation, and sends the request, with
 		/// body unless it is empty. The abort is registered first, so that a
-		/// cancel ends the connect and the upload too. Over TLS the abort
-		/// reaches the connection only once the handshake has ended, as the
-		/// secure socket has no descriptor before: a cancel during the connect
-		/// or the handshake takes effect when they end, at the latest when the
-		/// timeout ends.
+		/// cancel ends the connect and the upload too, and over TLS the
+		/// handshake. Over TLS a cancel during the connect itself takes
+		/// effect when the connect ends, at the latest when the timeout
+		/// ends: a secure socket has no connection to shut down before.
 		///
 		/// Throws Poco::IOException when the call is cancelled before it is
 		/// sent, a Poco::Net::NetException when the request does not go out
@@ -100,12 +98,14 @@ public:
 private:
 	void abort();
 		/// Shuts the connection down, so that a read or write the calling
-		/// thread blocks in returns. Only the connection: the socket and, for
-		/// TLS, its state stay with the calling thread, which closes them.
+		/// thread blocks in returns. The calling thread closes the socket.
 
-	void keepDescriptor();
-		/// Once connected: the abort reaches the connection through a
-		/// descriptor of its own from now on.
+	void keepSocket();
+		/// Once connected: the abort shuts down the socket the session has
+		/// now, which is another one when the session went through a proxy.
+
+	void shutdown();
+		/// Shuts the connection of the socket down, if it has one.
 
 	ProviderCall(const ProviderCall&) = delete;
 	ProviderCall& operator = (const ProviderCall&) = delete;
@@ -115,7 +115,6 @@ private:
 	Poco::Net::HTTPResponse _response;
 	Poco::FastMutex _abortMutex;
 	Poco::AutoPtr<Poco::Net::SocketImpl> _pSocket;
-	poco_socket_t _descriptor;
 	bool _aborted;
 	std::unique_ptr<Cancellation::Request> _pAbort;
 };

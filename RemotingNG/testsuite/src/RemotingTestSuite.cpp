@@ -13,6 +13,7 @@
 #include "EventFilterTest.h"
 #include "EventDispatcherTest.h"
 #include "URIUtilityTest.h"
+#include "MethodHandlerTest.h"
 
 
 CppUnit::Test* RemotingTestSuite::suite()
@@ -23,6 +24,7 @@ CppUnit::Test* RemotingTestSuite::suite()
 	pSuite->addTest(EventFilterTest::suite());
 	pSuite->addTest(EventDispatcherTest::suite());
 	pSuite->addTest(URIUtilityTest::suite());
+	pSuite->addTest(MethodHandlerTest::suite());
 
 	return pSuite;
 }

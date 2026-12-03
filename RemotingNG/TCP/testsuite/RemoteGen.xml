@@ -4,6 +4,10 @@
 			<include>
 				../../../Foundation/include/Poco/Timestamp.h
 				src/Tester.h
+				src/LocalEventTester.h
+				src/GuardedTester.h
+				src/GuardedBase.h
+				src/DerivedTester.h
 			</include>
 		</files>
 		<output>

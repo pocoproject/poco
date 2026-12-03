@@ -24,11 +24,6 @@ PizzaDeliveryServiceProxyFactory::PizzaDeliveryServiceProxyFactory():
 }
 
 
-PizzaDeliveryServiceProxyFactory::~PizzaDeliveryServiceProxyFactory()
-{
-}
-
-
 Poco::RemotingNG::Proxy* PizzaDeliveryServiceProxyFactory::createProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid) const
 {
 	return new Pizzeria::PizzaDeliveryServiceProxy(oid);

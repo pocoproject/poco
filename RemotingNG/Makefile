@@ -15,7 +15,7 @@ objects = SerializerBase Serializer Deserializer \
 	Authorizer Authenticator Credentials \
 	Proxy ProxyFactory ProxyFactoryManager \
 	Identifiable RemoteObject Skeleton MethodHandler \
-	EventDispatcher EventListener EventSubscriber \
+	EventDispatcher EventListener EventSubscriber EventSubscriptionOwner \
 	ORB \
 	AttributedObject RemotingException URIUtility
 

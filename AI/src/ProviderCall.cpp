@@ -13,7 +13,6 @@
 
 
 #include "ProviderCall.h"
-#include "Poco/AI/MCP/HTTP/Connection.h"
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/JSON/Array.h"
@@ -91,7 +90,6 @@ namespace
 ProviderCall::ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, const Poco::Timespan& timeout, const Poco::Net::NameValueCollection& headers):
 	_pSession(sessionFactory ? sessionFactory(uri) : createClientSession(uri)),
 	_request(method, uri.getPathAndQuery().empty() ? std::string("/") : uri.getPathAndQuery(), Poco::Net::HTTPMessage::HTTP_1_1),
-	_descriptor(POCO_INVALID_SOCKET),
 	_aborted(false)
 {
 	if (_pSession == nullptr)
@@ -116,10 +114,6 @@ ProviderCall::~ProviderCall()
 {
 	// Once the abort is unregistered it neither runs nor will be called.
 	_pAbort.reset();
-	if (_descriptor != POCO_INVALID_SOCKET)
-	{
-		poco_closesocket(_descriptor);
-	}
 }
 
 
@@ -156,7 +150,7 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 		// was not reached.
 		throw Poco::Net::NetException(exc.message(), exc, exc.code());
 	}
-	keepDescriptor();
+	keepSocket();
 	*pOut << body;
 }
 
@@ -177,33 +171,31 @@ void ProviderCall::abort()
 {
 	Poco::FastMutex::ScopedLock lock(_abortMutex);
 	_aborted = true;
-	if (_descriptor != POCO_INVALID_SOCKET)
-	{
-		// 2 shuts both directions down, on every platform.
-		(void) ::shutdown(_descriptor, 2);
-		return;
-	}
-	// Still connecting or sending the head: through the socket the session
-	// had when the call began. Should the session close it in a failure at
-	// this very moment and another thread open a socket that gets the same
-	// descriptor at once, that one would be shut down; a descriptor of its
-	// own, from keepDescriptor() on, rules that out.
-	if (!_pSocket.isNull())
-	{
-		const poco_socket_t fd = _pSocket->sockfd();
-		if (fd != POCO_INVALID_SOCKET) (void) ::shutdown(fd, 2);
-	}
+	// Still connecting, or sending the head: the socket the session had
+	// when the call began. keepSocket() repeats the abort for a socket that
+	// had no connection yet.
+	shutdown();
 }
 
 
-void ProviderCall::keepDescriptor()
+void ProviderCall::keepSocket()
 {
-	const poco_socket_t copy = Poco::AI::MCP::HTTP::Impl::duplicate(_pSession->socket().impl()->sockfd());
 	Poco::FastMutex::ScopedLock lock(_abortMutex);
-	_descriptor = copy;
-	if (_aborted && _descriptor != POCO_INVALID_SOCKET)
+	_pSocket = Poco::AutoPtr<Poco::Net::SocketImpl>(_pSession->socket().impl(), true);
+	if (_aborted) shutdown();
+}
+
+
+void ProviderCall::shutdown()
+{
+	if (_pSocket.isNull()) return;
+	try
 	{
-		(void) ::shutdown(_descriptor, 2);
+		(void) _pSocket->shutdown();
+	}
+	catch (const Poco::Exception&)
+	{
+		// The socket has no connection yet, or has none any more.
 	}
 }
 
