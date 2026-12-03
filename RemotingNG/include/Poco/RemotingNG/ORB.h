@@ -97,7 +97,7 @@ public:
 		///
 		/// URI can be a complete URI, or a URI path. In any case, only the URI path will
 		/// be considered. The given URI can be an alias URI, which will be matched against
-		/// registered aliases.
+		/// the aliases of the objects registered with the given Listener.
 
 	[[nodiscard]] bool invoke(const std::string& objectPath, ServerTransport& transport) const;
 		/// Invoke a method on the object registered for the given object path.
@@ -221,7 +221,8 @@ public:
 		/// If the registration fails due to the ORB being in shutdown mode, an exception is thrown.
 		///
 		/// If an URI has been assigned to the RemoteObject (by calling remoting__setURI()), that
-		/// URI's path is registered as an alias for the object.
+		/// URI's path is registered as an alias for the object. The alias is only served by
+		/// the Listener the object is registered with.
 		///
 		/// Returns the URI created for the object.
 
@@ -279,14 +280,18 @@ private:
 	using ListenerMap = std::map<std::string, Listener::Ptr>;
 	using RemoteObjects = std::map<std::string, RemoteObjectInfo::Ptr>;
 	using Skeletons = std::map<Identifiable::TypeId, Skeleton::Ptr>;
-	using URIAliases = std::map<std::string, std::string>;
+	using URIAliases = std::multimap<std::string, std::string>;
 	using LocalURIs = std::set<std::string>;
 
 	ORB();
 	~ORB();
 
 	[[nodiscard]] RemoteObjectInfo::Ptr findLocalObject(const Identifiable::TypeId& tid, const Identifiable::ObjectId& oid, const std::string& protocol) const;
-	[[nodiscard]] URIAliases::const_iterator findAlias(const std::string& path) const;
+	[[nodiscard]] RemoteObjectInfo::Ptr findAlias(const Listener& listener, const std::string& path) const;
+		/// Returns the object of the first alias that matches path and that is
+		/// registered with the given Listener, or null if there is no such alias.
+	void removeAliases(const std::string& objectPath);
+		/// Removes the aliases of the object with the given object path.
 	[[nodiscard]] static std::string makeObjectPath(const Listener& listener, const Identifiable::TypeId& tid, const Identifiable::ObjectId& oid);
 		/// Returns the object path <protocol>/<endpoint>/<typeId>/<objectId> of an object registered with the Listener.
 
