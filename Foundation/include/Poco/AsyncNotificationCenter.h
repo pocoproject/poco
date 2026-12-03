@@ -188,7 +188,7 @@ private:
 
 	std::vector<std::jthread> _workers;
 		/// Workers pop notifications from the lists and call the observers' notification handlers.
-		/// If an observer is not registered anymore (hasObserver), it is removed from the map.
+		/// The list of an observer is erased when the observer is removed (observerRemoved()).
 		/// Workers pick observers in a round robin fashion.
 
 	ObserversMap _lists;

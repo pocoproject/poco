@@ -135,6 +135,8 @@ void AsyncNotificationCenter::notifyObservers(Notification::Ptr& pNotification)
 	if (_mode == AsyncMode::NOTIFY || _mode == AsyncMode::BOTH)
 	{
 		std::unique_lock<std::mutex> lock(_listsMutex);
+		// Called under _listsMutex, so that a concurrent post can not create the list
+		// of an observer again after observerRemoved() erased it.
 		auto observers = observersToNotify(pNotification);
 		if (observers.empty())
 			return;
