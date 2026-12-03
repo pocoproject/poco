@@ -2121,6 +2121,10 @@ Call functions of the C library and of the operating system API in the global na
 (`::close(fd)`, `::read(fd, buffer, length)`, `::GetLastError()`). The prefix shows that a system function is meant
 and avoids a call of a member function with the same name.
 
+> NOTE: The prefix is left out, with a comment at the call, for a function that a platform defines as a
+> function-like macro. The macOS SDK defines `sigemptyset()`, `sigfillset()`, `sigaddset()`, `sigdelset()` and
+> `sigismember()` as macros, and `::sigemptyset(&set)` does not compile there.
+
 #### Rule 103
 
 OpenSSL version checks use `POCO_OPENSSL_VERSION_PREREQ(major, minor, patch)` (defined in `Poco/Crypto/Crypto.h`),
