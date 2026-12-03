@@ -43,8 +43,9 @@ public:
 
 	static void fillFromSystem(void* buffer, std::size_t length);
 		/// Fills the buffer with bytes from the random source
-		/// of the system. With getrandom() (Linux), waits until
-		/// the source is initialized.
+		/// of the system. On Linux, waits until the source is
+		/// initialized, unless getrandom() is refused and
+		/// /dev/urandom is read instead.
 		///
 		/// Throws a Poco::SystemException if the system has
 		/// no such source, or it fails.
