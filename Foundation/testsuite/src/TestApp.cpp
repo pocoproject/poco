@@ -428,7 +428,7 @@ int breakOwnChildWithoutStdHandles(const std::string& self, const std::string& r
 
 
 #if defined(__linux__) && !defined(__ANDROID__)
-bool denyGetrandom(int error)
+[[nodiscard]] bool denyGetrandom(int error)
 	/// Makes every getrandom() system call of this process fail with the
 	/// given error. Returns false if the filter cannot be installed, or if
 	/// getrandom() still delivers: the C library may serve it without a
@@ -449,7 +449,7 @@ bool denyGetrandom(int error)
 }
 
 
-int randomWithoutSource()
+[[nodiscard]] int randomWithoutSource()
 	/// Exits with 0 if, without getrandom() and without free file
 	/// descriptors, RandomBuf::fillFromSystem() and the UUID and ULID
 	/// generators throw a SystemException, a default RandomInputStream
@@ -495,7 +495,7 @@ int randomWithoutSource()
 }
 
 
-int randomFromDevice()
+[[nodiscard]] int randomFromDevice()
 	/// Exits with 0 if, with getrandom() refused, RandomBuf::fillFromSystem()
 	/// delivers from the device file; with 1 otherwise, and with 2 if
 	/// getrandom() cannot be made to fail.

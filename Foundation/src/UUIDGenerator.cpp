@@ -192,7 +192,7 @@ UUID UUIDGenerator::createV7()
 	UInt32 timeHigh = UInt32((tv >> 16) & 0xFFFFFFFF);
 	UInt16 timeMid = UInt16(tv & 0xFFFF);
 	UInt16 randAVersion = (_counter++ & 0x0FFF) + (UUID::UUID_TIME_BASED_V7 << 12);
-	UInt16 randBHiVar = static_cast<UInt16>(((randB[0] << 8) | randB[1]) & 0x3FFF) | 0x8000;
+	UInt16 randBHiVar = static_cast<UInt16>((((randB[0] << 8) | randB[1]) & 0x3FFF) | 0x8000);
 	return UUID(timeHigh, timeMid, randAVersion, randBHiVar, randB + 2);
 }
 

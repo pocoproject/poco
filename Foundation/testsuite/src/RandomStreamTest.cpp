@@ -33,7 +33,7 @@ using Poco::RandomBuf;
 namespace {
 
 
-int runTestApp(const std::string& mode)
+[[nodiscard]] int runTestApp(const std::string& mode)
 	/// Runs TestApp in the given mode and returns its exit code.
 {
 	std::string name("TestApp");
