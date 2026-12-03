@@ -175,12 +175,14 @@ public:
 	virtual void close();
 		/// Close the socket.
 		///
-		/// Another thread may call shutdown(), shutdownReceive() or
-		/// shutdownSend() on this object at the same time, to end
-		/// a call that waits for the peer. Such a call either shuts
-		/// the connection down before it is closed, or throws an
+		/// Another thread may call shutdown(), shutdownReceive(),
+		/// shutdownSend() or abortConnection() at the same time to end
+		/// a waiting call. Such a call reaches the socket before the
+		/// close, or finds none and the shutdown functions throw an
 		/// InvalidSocketException. It never reaches a native socket
-		/// that was opened after the close.
+		/// opened later, unless this object reconnected. This does not
+		/// hold for SecureServerSocketImpl, which does not forward the
+		/// shutdown functions.
 
 	[[nodiscard]] virtual poco_socket_t releaseSocket();
 		/// Returns the native socket and detaches it from this
@@ -224,6 +226,17 @@ public:
 		///
 		/// May be called while another thread uses or closes the
 		/// socket; see close().
+
+	virtual void abortConnection();
+		/// Shuts down both directions of the native socket and changes
+		/// nothing else in this object; sends nothing above TCP and does
+		/// not wait for the peer. A read or write of another thread, in
+		/// progress or started later, returns or throws.
+		///
+		/// Note: on Windows, a receive that already waits ends only when
+		/// the peer sends or closes, or at the receive timeout.
+		///
+		/// May be called from another thread; does not throw.
 
 	virtual int sendBytes(const void* buffer, int length, int flags = 0);
 		/// Sends the contents of the given buffer through

@@ -471,6 +471,55 @@ void WebSocketTest::testReleaseSocketRefused()
 }
 
 
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+// On Windows, abortConnection() does not end a receive that waits.
+void WebSocketTest::testAbortConnection()
+{
+	SingleFrameState::Ptr pState = new SingleFrameState;
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new SingleFrameRequestHandlerFactory(pState), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	HTTPClientSession cs("127.0.0.1", ss.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	WebSocket ws(cs, request, response);
+	ws.setReceiveTimeout(Poco::Timespan(5, 0));
+	assertTrue (pState->upgraded.tryWait(10000));
+
+	// the server waits for a frame and sends nothing, so the receive waits
+	Poco::Event receiving;
+	Poco::Thread reader;
+	reader.startFunc([&ws, &receiving]()
+	{
+		receiving.set();
+		try
+		{
+			char buffer[256];
+			int flags = 0;
+			ws.receiveFrame(buffer, sizeof(buffer), flags);
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+	receiving.wait();
+
+	ws.impl()->abortConnection();
+	const bool readerEnded = reader.tryJoin(1000);
+	reader.join();
+	const bool serverReturned = pState->done.tryWait(10000);
+	const bool closeFrameReceived = pState->received >= 0 &&
+		(pState->flags & WebSocket::FRAME_OP_BITMASK) == WebSocket::FRAME_OP_CLOSE;
+	server.stop();
+
+	assertTrue (readerEnded);
+	assertTrue (serverReturned);
+	assertFalse (closeFrameReceived);
+}
+#endif
+
+
 void WebSocketTest::testWebSocketLarge()
 {
 	const int msgSize = 64000;
@@ -1202,6 +1251,9 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocket);
 	CppUnit_addTest(pSuite, WebSocketTest, testBufVecOverloadsRefused);
 	CppUnit_addTest(pSuite, WebSocketTest, testReleaseSocketRefused);
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	CppUnit_addTest(pSuite, WebSocketTest, testAbortConnection);
+#endif
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLarge);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLargeInOneFrame);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketNB);

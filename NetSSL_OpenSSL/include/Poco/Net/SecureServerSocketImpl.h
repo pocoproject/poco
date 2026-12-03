@@ -29,6 +29,9 @@ namespace Poco::Net {
 
 class NetSSL_API SecureServerSocketImpl: public ServerSocketImpl
 	/// The SocketImpl class for SecureServerSocket.
+	///
+	/// Does not forward the shutdown functions to the wrapped socket,
+	/// so they are not coordinated with close(); see SocketImpl::close().
 {
 public:
 	SecureServerSocketImpl(Context::Ptr pContext);

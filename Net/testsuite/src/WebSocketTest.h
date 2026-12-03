@@ -29,6 +29,7 @@ public:
 	void testWebSocket();
 	void testBufVecOverloadsRefused();
 	void testReleaseSocketRefused();
+	void testAbortConnection();
 	void testWebSocketLarge();
 	void testWebSocketLargeInOneFrame();
 	void testWebSocketNB();

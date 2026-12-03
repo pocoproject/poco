@@ -34,6 +34,7 @@
 #include "Poco/Thread.h"
 #include "Poco/Runnable.h"
 #include "Poco/Event.h"
+#include "Poco/Clock.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
 #include "Poco/File.h"
@@ -517,6 +518,67 @@ namespace
 	private:
 		ServerSocket _socket;
 		Poco::Event _release;
+	};
+
+	class StreamingServer: public Poco::Runnable
+		/// A TLS server for one connection that sends chunks, or nothing, until it is stopped.
+	{
+	public:
+		explicit StreamingServer(bool sendChunks):
+			_socket(SocketAddress("127.0.0.1", 0)),
+			_sendChunks(sendChunks)
+		{
+		}
+
+		[[nodiscard]] Poco::UInt16 port() const
+		{
+			return _socket.address().port();
+		}
+
+		void stop()
+		{
+			_stop.set();
+		}
+
+		[[nodiscard]] bool closedByAlert() const
+			/// Returns true if the client ended the connection with a close_notify alert.
+		{
+			return _closedByAlert;
+		}
+
+		void run() override
+		{
+			try
+			{
+				if (!_socket.poll(Poco::Timespan(10, 0), Socket::SELECT_READ))
+					return;
+				SecureStreamSocket socket(_socket.acceptConnection());
+				socket.setReceiveTimeout(Poco::Timespan(10, 0));
+				socket.completeHandshake();
+				while (!_stop.tryWait(50))
+				{
+					if (_sendChunks) socket.sendBytes("chunk", 5);
+				}
+				char buffer[256];
+				int n = 0;
+				do
+				{
+					n = socket.receiveBytes(buffer, sizeof(buffer));
+				}
+				while (n > 0);
+				// a TCP close also reads as 0; only a close_notify of the client makes shutdown() return 1
+				_closedByAlert = (n == 0 && socket.shutdown() == 1);
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		}
+
+	private:
+		SecureServerSocket _socket;
+		bool _sendChunks;
+		Poco::Event _stop;
+		bool _closedByAlert = false;
 	};
 
 	bool sendUntilTimeout(SecureStreamSocket& socket)
@@ -2233,6 +2295,88 @@ void SecureStreamSocketTest::testSendAfterShutdownStaleError()
 }
 
 
+void SecureStreamSocketTest::testAbortConnectionIdle()
+{
+	StreamingServer server(true);
+	HelperThread serverThread(server, [&server]() { server.stop(); });
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+
+	// the reader is outside a socket call, as in a callback, when the connection is aborted
+	Poco::Event received;
+	Poco::Event aborted;
+	Thread reader;
+	reader.startFunc([&ss, &received, &aborted]()
+	{
+		try
+		{
+			char buffer[256];
+			ss.receiveBytes(buffer, sizeof(buffer));
+			received.set();
+			aborted.tryWait(10000);
+			while (ss.receiveBytes(buffer, sizeof(buffer)) > 0)
+			{
+			}
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+	const bool chunkReceived = received.tryWait(10000);
+
+	const Poco::Clock start;
+	ss.impl()->abortConnection();
+	const Poco::Timespan elapsed(start.elapsed());
+	aborted.set();
+	const bool readerEnded = reader.tryJoin(1000);
+	// a reader that did not end receives the chunks until the server stops
+	serverThread.join();
+	reader.join();
+
+	assertTrue (chunkReceived);
+	assertTrue (elapsed < Poco::Timespan(0, 100000));
+	assertTrue (readerEnded);
+	assertFalse (server.closedByAlert());
+}
+
+
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+// On Windows, abortConnection() does not end a receive that waits.
+void SecureStreamSocketTest::testAbortConnectionDuringReceive()
+{
+	StreamingServer server(false);
+	HelperThread serverThread(server, [&server]() { server.stop(); });
+
+	GatedSocketImpl* pImpl = new GatedSocketImpl;
+	StreamSocket socket(pImpl);
+	socket.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+	socket.setReceiveTimeout(Poco::Timespan(10, 0));
+	SecureStreamSocket ss(SecureStreamSocket::attach(socket, "127.0.0.1"));
+
+	// the server sends nothing, so the receive waits for its timeout
+	pImpl->arm();
+	Thread receiver;
+	receiver.startFunc([&ss]() { receiveOnce(ss); });
+	const bool entered = pImpl->waitEntered();
+	pImpl->proceed();
+
+	const Poco::Clock start;
+	ss.impl()->abortConnection();
+	const Poco::Timespan elapsed(start.elapsed());
+	const bool receiveEnded = receiver.tryJoin(1000);
+	receiver.join();
+	serverThread.join();
+
+	assertTrue (entered);
+	assertTrue (elapsed < Poco::Timespan(0, 100000));
+	assertTrue (receiveEnded);
+	assertFalse (server.closedByAlert());
+}
+#endif
+
+
 #if defined(POCO_OS_FAMILY_UNIX)
 void SecureStreamSocketTest::testReceiveInterruptedNoTimeout()
 {
@@ -2455,6 +2599,10 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownAfterReceiveTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterCloseNotifyStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendAfterShutdownStaleError);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionIdle);
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionDuringReceive);
+#endif
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveInterruptedNoTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveInterruptedWithTimeout);

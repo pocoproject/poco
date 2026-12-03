@@ -20,6 +20,7 @@
 #include "Poco/FileStream.h"
 #include "Poco/Error.h"
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <optional>
 #include <thread>
@@ -94,6 +95,16 @@ namespace
 
 namespace
 {
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	constexpr int SHUTDOWN_RECEIVE = SD_RECEIVE;
+	constexpr int SHUTDOWN_SEND = SD_SEND;
+	constexpr int SHUTDOWN_BOTH = SD_BOTH;
+#else
+	constexpr int SHUTDOWN_RECEIVE = SHUT_RD;
+	constexpr int SHUTDOWN_SEND = SHUT_WR;
+	constexpr int SHUTDOWN_BOTH = SHUT_RDWR;
+#endif
+
 	[[nodiscard]] bool dontWait(int flags)
 		/// Returns true if the flags ask for a call that does not wait,
 		/// whatever the blocking mode of the socket is.
@@ -475,7 +486,19 @@ poco_socket_t SocketImpl::takeSocket()
 		// with sequentially consistent operations, a shutdown that still
 		// read the native socket is counted here. Its system call does not
 		// wait for the peer, so the wait is short.
-		while (_shutdowns.load() != 0) std::this_thread::yield();
+#ifdef POCO_HAVE_ATOMIC_WAIT
+		int shutdowns = _shutdowns.load();
+		// a shutdown that starts after the exchange raises the count for a moment
+		while (shutdowns != 0)
+		{
+			_shutdowns.wait(shutdowns);
+			shutdowns = _shutdowns.load();
+		}
+#else
+		// unlike a yield, a sleep lets a preempted shutdown thread of lower priority run
+		constexpr std::chrono::milliseconds SHUTDOWN_POLL_INTERVAL(1);
+		while (_shutdowns.load() != 0) std::this_thread::sleep_for(SHUTDOWN_POLL_INTERVAL);
+#endif
 	}
 	return sockfd;
 }
@@ -483,21 +506,34 @@ poco_socket_t SocketImpl::takeSocket()
 
 void SocketImpl::shutdownReceive()
 {
-	shutdownNative(0);
+	shutdownNative(SHUTDOWN_RECEIVE);
 }
 
 
 int SocketImpl::shutdownSend()
 {
-	shutdownNative(1);
+	shutdownNative(SHUTDOWN_SEND);
 	return 0;
 }
 
 
 int SocketImpl::shutdown()
 {
-	shutdownNative(2);
+	shutdownNative(SHUTDOWN_BOTH);
 	return 0;
+}
+
+
+void SocketImpl::abortConnection()
+{
+	try
+	{
+		shutdownNative(SHUTDOWN_BOTH);
+	}
+	catch (const Poco::Exception&)
+	{
+		// without a native socket or a connection there is nothing to end
+	}
 }
 
 
@@ -507,7 +543,14 @@ void SocketImpl::shutdownNative(int how)
 	struct Counted
 	{
 		explicit Counted(std::atomic<int>& count): _count(count) { ++_count; }
-		~Counted() { --_count; }
+		~Counted()
+		{
+#ifdef POCO_HAVE_ATOMIC_WAIT
+			if (--_count == 0) _count.notify_all();
+#else
+			--_count;
+#endif
+		}
 		std::atomic<int>& _count;
 	};
 	const Counted counted(_shutdowns);

@@ -69,6 +69,8 @@ public:
 	void testShutdownAfterReceiveTimeout();
 	void testReceiveAfterCloseNotifyStaleError();
 	void testSendAfterShutdownStaleError();
+	void testAbortConnectionIdle();
+	void testAbortConnectionDuringReceive();
 	void testReceiveInterruptedNoTimeout();
 	void testReceiveInterruptedWithTimeout();
 	void testSendInterruptedNoTimeout();

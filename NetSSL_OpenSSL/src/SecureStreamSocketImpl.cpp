@@ -142,6 +142,12 @@ void SecureStreamSocketImpl::abort()
 }
 
 
+void SecureStreamSocketImpl::abortConnection()
+{
+	_impl.abortConnection();
+}
+
+
 int SecureStreamSocketImpl::sendBytes(const void* buffer, int length, int flags)
 {
 	return _impl.sendBytes(buffer, length, flags);
