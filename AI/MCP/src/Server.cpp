@@ -188,6 +188,22 @@ namespace
 	}
 
 
+	[[nodiscard]] Poco::JSON::Object::Ptr readArguments(const Id& id, const Poco::JSON::Object::Ptr& pParams, const char* invalid, Poco::JSON::Object::Ptr& pArguments)
+		/// Sets pArguments to the request's arguments object, an empty one if
+		/// there is none, and returns null. Returns the error reply with the
+		/// message invalid for any other value, an object put in by value
+		/// included.
+	{
+		static const std::string ARGUMENTS("arguments");
+
+		pArguments = pParams->getObject(ARGUMENTS);
+		if (pArguments != nullptr) return Poco::JSON::Object::Ptr();
+		if (pParams->has(ARGUMENTS)) return invalidParams(id, invalid);
+		pArguments = new Poco::JSON::Object;
+		return Poco::JSON::Object::Ptr();
+	}
+
+
 	class StreamSubscriptions
 		/// The subscriptions of a stream that Server::serve() serves, by
 		/// request id, at most LIMIT. They end with the stream, which their
@@ -473,8 +489,7 @@ void Server::Subscription::call(const Poco::JSON::Object::Ptr& pMessage)
 }
 
 
-Server::Server():
-	_pTemplates(std::make_shared<const std::vector<TemplateEntry>>())
+Server::Server()
 {
 	_settings.serverInfo = Implementation::library();
 }
@@ -820,7 +835,7 @@ Poco::JSON::Object::Ptr Server::failed(const Id& id, const std::string& method, 
 }
 
 
-Poco::JSON::Object::Ptr Server::dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context)
+Poco::JSON::Object::Ptr Server::dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const
 {
 	if (method == "server/discover") return onDiscover(id, context);
 	if (method == "tools/list") return onToolsList(id, params);
@@ -847,7 +862,7 @@ Poco::JSON::Object::Ptr Server::dispatch(const Id& id, const std::string& method
 }
 
 
-Poco::JSON::Object::Ptr Server::dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context)
+Poco::JSON::Object::Ptr Server::dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context) const
 {
 	// A method of a capability the server does not advertise is not found,
 	// whatever its params are.
@@ -895,7 +910,8 @@ Poco::JSON::Object::Ptr Server::dispatchWithInput(const Id& id, const std::strin
 	{
 		if (method == "tools/call") return onToolsCall(id, params, context);
 		if (method == "resources/read") return onResourcesRead(id, params, context);
-		return onPromptsGet(id, params, context);
+		if (method == "prompts/get") return onPromptsGet(id, params, context);
+		return dispatch(id, method, params, context);
 	}
 	catch (const InputRequiredException& exc)
 	{
@@ -904,7 +920,7 @@ Poco::JSON::Object::Ptr Server::dispatchWithInput(const Id& id, const std::strin
 }
 
 
-Poco::JSON::Object::Ptr Server::inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context)
+Poco::JSON::Object::Ptr Server::inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context) const
 {
 	const InputRequests& requests = exc.requests();
 	if (requests.empty() && exc.requestState().empty())
@@ -947,7 +963,7 @@ Poco::JSON::Object::Ptr Server::finish(const Id& id, Poco::JSON::Object::Ptr res
 }
 
 
-Poco::JSON::Object::Ptr Server::onDiscover(const Id& id, const RequestContext& context)
+Poco::JSON::Object::Ptr Server::onDiscover(const Id& id, const RequestContext& context) const
 {
 	const Features current = features();
 	// A client can be told of changes over a transport that keeps its
@@ -980,7 +996,7 @@ Poco::JSON::Object::Ptr Server::onDiscover(const Id& id, const RequestContext& c
 }
 
 
-Poco::JSON::Object::Ptr Server::onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params)
+Poco::JSON::Object::Ptr Server::onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params) const
 {
 	if (hasCursor(params)) return invalidCursor(id);
 	std::vector<Tool> tools;
@@ -998,27 +1014,19 @@ Poco::JSON::Object::Ptr Server::onToolsList(const Id& id, const Poco::JSON::Obje
 }
 
 
-Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context)
+Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const
 {
 	static const std::string NAME("name");
-	static const std::string ARGUMENTS("arguments");
 
 	const Poco::Dynamic::Var name = params->get(NAME);
 	if (!name.isString())
 	{
 		return invalidParams(id, "The tool name must be a string");
 	}
-	Poco::JSON::Object::Ptr pArguments = params->getObject(ARGUMENTS);
-	if (pArguments == nullptr)
+	Poco::JSON::Object::Ptr pArguments;
+	if (const Poco::JSON::Object::Ptr pError = readArguments(id, params, "The tool arguments must be an object", pArguments); pError != nullptr)
 	{
-		if (!params->has(ARGUMENTS))
-		{
-			pArguments = new Poco::JSON::Object;
-		}
-		else if (!params->isObject(ARGUMENTS))
-		{
-			return invalidParams(id, "The tool arguments must be an object");
-		}
+		return pError;
 	}
 	const std::string& toolName = name.extract<std::string>();
 
@@ -1063,7 +1071,7 @@ Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Obje
 }
 
 
-Poco::JSON::Object::Ptr Server::onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params)
+Poco::JSON::Object::Ptr Server::onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params) const
 {
 	if (hasCursor(params)) return invalidCursor(id);
 	std::vector<Resource> resources;
@@ -1081,7 +1089,7 @@ Poco::JSON::Object::Ptr Server::onResourcesList(const Id& id, const Poco::JSON::
 }
 
 
-Poco::JSON::Object::Ptr Server::onResourceTemplatesList(const Id& id, const Poco::JSON::Object::Ptr& params)
+Poco::JSON::Object::Ptr Server::onResourceTemplatesList(const Id& id, const Poco::JSON::Object::Ptr& params) const
 {
 	if (hasCursor(params)) return invalidCursor(id);
 	std::shared_ptr<const std::vector<TemplateEntry>> pTemplates;
@@ -1098,7 +1106,7 @@ Poco::JSON::Object::Ptr Server::onResourceTemplatesList(const Id& id, const Poco
 }
 
 
-Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context)
+Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const
 {
 	static const std::string URI("uri");
 
@@ -1126,7 +1134,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 		}
 	}
 	std::optional<ResourceContents> contents;
-	if (pTemplates == nullptr)
+	if (reader)
 	{
 		contents = reader(resourceURI, context);
 	}
@@ -1137,7 +1145,9 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 		{
 			if (const auto values = entry.pMatcher->match(resourceURI); values.has_value())
 			{
-				contents = entry.reader(resourceURI, *values, context);
+				// A copy: the snapshot is shared, and a reader may keep state.
+				const ResourceTemplateReader templateReader = entry.reader;
+				contents = templateReader(resourceURI, *values, context);
 				mimeType = entry.resourceTemplate.mimeType;
 				break;
 			}
@@ -1161,7 +1171,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 }
 
 
-Poco::JSON::Object::Ptr Server::onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params)
+Poco::JSON::Object::Ptr Server::onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params) const
 {
 	if (hasCursor(params)) return invalidCursor(id);
 	std::vector<Prompt> prompts;
@@ -1179,27 +1189,19 @@ Poco::JSON::Object::Ptr Server::onPromptsList(const Id& id, const Poco::JSON::Ob
 }
 
 
-Poco::JSON::Object::Ptr Server::onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context)
+Poco::JSON::Object::Ptr Server::onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const
 {
 	static const std::string NAME("name");
-	static const std::string ARGUMENTS("arguments");
 
 	const Poco::Dynamic::Var name = params->get(NAME);
 	if (!name.isString())
 	{
 		return invalidParams(id, "The prompt name must be a string");
 	}
-	Poco::JSON::Object::Ptr pArguments = params->getObject(ARGUMENTS);
-	if (pArguments == nullptr)
+	Poco::JSON::Object::Ptr pArguments;
+	if (const Poco::JSON::Object::Ptr pError = readArguments(id, params, "The prompt arguments must be an object", pArguments); pError != nullptr)
 	{
-		if (!params->has(ARGUMENTS))
-		{
-			pArguments = new Poco::JSON::Object;
-		}
-		else if (!params->isObject(ARGUMENTS))
-		{
-			return invalidParams(id, "The prompt arguments must be an object");
-		}
+		return pError;
 	}
 	const std::string& promptName = name.extract<std::string>();
 
@@ -1239,7 +1241,7 @@ Poco::JSON::Object::Ptr Server::onPromptsGet(const Id& id, const Poco::JSON::Obj
 }
 
 
-Poco::JSON::Object::Ptr Server::onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context)
+Poco::JSON::Object::Ptr Server::onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const
 {
 	if (!params->isObject("ref") || !params->isObject("argument"))
 	{
@@ -1438,12 +1440,12 @@ void Server::notifyResourceUpdated(const std::string& uri)
 }
 
 
-void Server::publish(Change change, const std::string& uri)
+void Server::publish(Change change, const std::string& uri) const
 {
 	std::vector<std::shared_ptr<Subscription>> subscriptions;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		for (const auto& [handle, pSubscription]: _subscriptions)
+		for (const std::shared_ptr<Subscription>& pSubscription: std::views::values(_subscriptions))
 		{
 			if (pSubscription->wants(change, uri)) subscriptions.push_back(pSubscription);
 		}

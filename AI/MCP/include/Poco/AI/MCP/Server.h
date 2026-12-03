@@ -341,24 +341,24 @@ private:
 	};
 
 	[[nodiscard]] Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pResult, std::size_t maxSubscriptions);
-	Poco::JSON::Object::Ptr dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	[[nodiscard]] Poco::JSON::Object::Ptr dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context);
+	Poco::JSON::Object::Ptr dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context) const;
 	Poco::JSON::Object::Ptr failed(const Id& id, const std::string& method, const std::string& what) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr exceptionReply(const Id& id, const std::string& method) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr onDiscover(const Id& id, const RequestContext& context);
+	[[nodiscard]] Poco::JSON::Object::Ptr onDiscover(const Id& id, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& result, std::size_t maxSubscriptions);
-	void publish(Change change, const std::string& uri = std::string());
-	Poco::JSON::Object::Ptr onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	Poco::JSON::Object::Ptr onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onResourceTemplatesList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	Poco::JSON::Object::Ptr onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	[[nodiscard]] Poco::JSON::Object::Ptr onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
+	void publish(Change change, const std::string& uri = std::string()) const;
+	Poco::JSON::Object::Ptr onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	Poco::JSON::Object::Ptr onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onResourceTemplatesList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	Poco::JSON::Object::Ptr onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr findCompleter(const Id& id, const Poco::JSON::Object::Ptr& ref, Completer& completer) const;
-	Poco::JSON::Object::Ptr complete(const Id& id, Poco::JSON::Object::Ptr result, bool cacheable) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context);
+	[[nodiscard]] Poco::JSON::Object::Ptr complete(const Id& id, Poco::JSON::Object::Ptr result, bool cacheable) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr finish(const Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType, const Settings& current) const;
 	Settings settings() const;
 	[[nodiscard]] Features features() const;
@@ -369,9 +369,9 @@ private:
 	mutable Poco::FastMutex _mutex;
 	std::map<std::string, Tool> _tools;
 	std::map<std::string, ResourceEntry> _resources;
-	std::shared_ptr<const std::vector<TemplateEntry>> _pTemplates;
-		/// In the order of the URI templates. A registration replaces the
-		/// vector, so that a reader matches URIs without the lock.
+	std::shared_ptr<const std::vector<TemplateEntry>> _pTemplates = std::make_shared<const std::vector<TemplateEntry>>();
+		/// In URI template order. A registration replaces the vector, so that
+		/// readers match URIs without the lock.
 	std::map<std::string, PromptEntry> _prompts;
 	std::map<std::string, Completer> _promptCompleters;
 	std::map<std::string, Completer> _resourceCompleters;

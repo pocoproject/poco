@@ -586,6 +586,23 @@ void FeaturesTest::testTemplatesChangedWhileReading()
 }
 
 
+void FeaturesTest::testTemplateReaderIsCopied()
+{
+	// Requests do not share the state a reader keeps.
+	Server server;
+	server.registerResourceTemplate(templateOf("test://docs/{name}"), [reads = 0](const std::string&, const Values&, const RequestContext&) mutable
+	{
+		ResourceContents contents;
+		contents.text = std::to_string(++reads);
+		return contents;
+	});
+	for (int i = 1; i <= 2; ++i)
+	{
+		assertEqual(std::string("1"), result(read(server, i, std::string("test://docs/x")))->getArray("contents")->getObject(0)->getValue<std::string>("text"));
+	}
+}
+
+
 void FeaturesTest::testCompletion()
 {
 	Server server;
@@ -843,6 +860,7 @@ CppUnit::Test* FeaturesTest::suite()
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplateInvalid);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplates);
 	CppUnit_addTest(pSuite, FeaturesTest, testTemplatesChangedWhileReading);
+	CppUnit_addTest(pSuite, FeaturesTest, testTemplateReaderIsCopied);
 	CppUnit_addTest(pSuite, FeaturesTest, testCompletion);
 	CppUnit_addTest(pSuite, FeaturesTest, testCompletionErrors);
 	CppUnit_addTest(pSuite, FeaturesTest, testPromptsList);

@@ -32,6 +32,7 @@ public:
 	void testResourceTemplateInvalid();
 	void testResourceTemplates();
 	void testTemplatesChangedWhileReading();
+	void testTemplateReaderIsCopied();
 	void testCompletion();
 	void testCompletionErrors();
 	void testPromptsList();

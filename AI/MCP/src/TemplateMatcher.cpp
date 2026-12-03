@@ -17,6 +17,7 @@
 #include "Poco/Exception.h"
 #include "Poco/URI.h"
 #include <set>
+#include <utility>
 
 
 namespace Poco::AI::MCP {
@@ -128,7 +129,7 @@ std::optional<std::map<std::string, std::string>> TemplateMatcher::match(const s
 			{
 				std::string decoded;
 				Poco::URI::decode(value, decoded);
-				value = decoded;
+				value = std::move(decoded);
 			}
 			catch (const Poco::SyntaxException&)
 			{
@@ -136,7 +137,7 @@ std::optional<std::map<std::string, std::string>> TemplateMatcher::match(const s
 				return std::nullopt;
 			}
 		}
-		values[part.text] = value;
+		values[part.text] = std::move(value);
 		pos = end;
 	}
 	if (pos != uri.size()) return std::nullopt;
