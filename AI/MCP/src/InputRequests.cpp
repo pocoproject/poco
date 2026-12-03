@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/InputRequests.h"
+#include "InputMethods.h"
 #include "JSONCopy.h"
 #include <string>
 #include <typeinfo>
@@ -28,28 +29,24 @@ namespace
 	const std::string ROOTS_METHOD("roots/list");
 
 
-	std::string capabilityOf(const std::string& method)
-		/// The client capability a request of the method needs; empty for a
-		/// method a server may not ask of a client.
+	[[nodiscard]] Poco::JSON::Object::Ptr copyRequests(const Poco::JSON::Object::Ptr& pRequests)
+		/// A deep copy of the requests; null for none.
 	{
-		if (method == ELICITATION_METHOD) return "elicitation";
-		if (method == SAMPLING_METHOD) return "sampling";
-		if (method == ROOTS_METHOD) return "roots";
-		return std::string();
+		return pRequests != nullptr ? copyObject(*pRequests) : Poco::JSON::Object::Ptr();
 	}
 }
 
 
-InputRequests::InputRequests():
-	_pRequests(new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER))
-{
-}
+InputRequests::InputRequests() = default;
 
 
 InputRequests::InputRequests(const InputRequests& other):
-	_pRequests(copyObject(*other._pRequests))
+	_pRequests(copyRequests(other._pRequests))
 {
 }
+
+
+InputRequests::InputRequests(InputRequests&& other) noexcept = default;
 
 
 InputRequests::~InputRequests() = default;
@@ -59,10 +56,13 @@ InputRequests& InputRequests::operator = (const InputRequests& other)
 {
 	if (&other != this)
 	{
-		_pRequests = copyObject(*other._pRequests);
+		_pRequests = copyRequests(other._pRequests);
 	}
 	return *this;
 }
+
+
+InputRequests& InputRequests::operator = (InputRequests&& other) noexcept = default;
 
 
 InputRequests& InputRequests::elicit(const std::string& key, const std::string& message, const Poco::JSON::Object::Ptr& requestedSchema)
@@ -100,17 +100,18 @@ InputRequests& InputRequests::add(const std::string& key, const std::string& met
 	{
 		throw Poco::InvalidArgumentException("An input request needs a key");
 	}
-	if (_pRequests->has(key))
+	if (_pRequests != nullptr && _pRequests->has(key))
 	{
 		throw Poco::InvalidArgumentException("An input request with this key exists already", key);
 	}
-	if (capabilityOf(method).empty())
+	if (inputCapability(method).empty())
 	{
 		throw Poco::InvalidArgumentException("A server may not ask a client for " + method, key);
 	}
 	Poco::JSON::Object::Ptr pRequest = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	pRequest->set("method", method);
 	if (params != nullptr) pRequest->set("params", copyObject(*params));
+	if (_pRequests == nullptr) _pRequests = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	_pRequests->set(key, pRequest);
 	return *this;
 }
@@ -118,19 +119,20 @@ InputRequests& InputRequests::add(const std::string& key, const std::string& met
 
 bool InputRequests::empty() const
 {
-	return _pRequests->size() == 0;
+	return _pRequests == nullptr || _pRequests->size() == 0;
 }
 
 
 Poco::JSON::Object::Ptr InputRequests::missingCapabilities(const Poco::JSON::Object::Ptr& clientCapabilities) const
 {
+	if (_pRequests == nullptr) return Poco::JSON::Object::Ptr();
 	Poco::JSON::Object::Ptr pMissing = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	for (const std::string& key: _pRequests->getNames())
 	{
 		const Poco::JSON::Object::Ptr pRequest = _pRequests->getObject(key);
 		const std::string method = pRequest->getValue<std::string>("method");
 		const Poco::JSON::Object::Ptr pParams = pRequest->isObject("params") ? pRequest->getObject("params") : Poco::JSON::Object::Ptr();
-		const std::string capability = capabilityOf(method);
+		const std::string capability = inputCapability(method);
 		const Poco::JSON::Object::Ptr pDeclared = (clientCapabilities != nullptr && clientCapabilities->isObject(capability))
 			? clientCapabilities->getObject(capability) : Poco::JSON::Object::Ptr();
 
@@ -160,6 +162,7 @@ Poco::JSON::Object::Ptr InputRequests::missingCapabilities(const Poco::JSON::Obj
 
 Poco::JSON::Object::Ptr InputRequests::toObject() const
 {
+	if (_pRequests == nullptr) return new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	return copyObject(*_pRequests);
 }
 

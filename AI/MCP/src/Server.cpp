@@ -13,7 +13,9 @@
 
 
 #include "Poco/AI/MCP/Server.h"
+#include "InputMethods.h"
 #include "TemplateMatcher.h"
+#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
@@ -110,14 +112,6 @@ namespace
 		if (!member.isBoolean()) return false;
 		value = member.extract<bool>();
 		return true;
-	}
-
-
-	bool takesInput(const std::string& method)
-		/// Returns true for the methods the server may answer with an
-		/// input_required result.
-	{
-		return method == "tools/call" || method == "resources/read" || method == "prompts/get";
 	}
 
 

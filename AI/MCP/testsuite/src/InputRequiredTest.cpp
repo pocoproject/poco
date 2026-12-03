@@ -31,6 +31,7 @@
 #define POCO_TEST_NO_FILE_DESCRIPTORS
 #endif
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -245,6 +246,31 @@ void InputRequiredTest::testInputRequestsCopy()
 		assertEqual(std::size_t(1), cloned.requests().toObject()->size());
 	}
 	delete pClone;
+}
+
+
+void InputRequiredTest::testInputRequestsMoved()
+{
+	// Requests moved from are empty, and take new requests.
+	InputRequests requests;
+	requests.listRoots("where");
+	InputRequests moved(std::move(requests));
+	assertEqual(std::size_t(1), moved.toObject()->size());
+	assertTrue(requests.empty());
+	assertEqual(std::size_t(0), requests.toObject()->size());
+	assertTrue(requests.missingCapabilities(nullptr).isNull());
+	assertTrue(InputRequests(requests).empty());
+	requests.listRoots("there");
+	assertEqual(std::size_t(1), requests.toObject()->size());
+
+	InputRequests assigned;
+	assigned = std::move(moved);
+	assertEqual(std::size_t(1), assigned.toObject()->size());
+	assertTrue(moved.empty());
+	assigned = moved;
+	assertTrue(assigned.empty());
+	assigned.listRoots("here");
+	assertFalse(assigned.empty());
 }
 
 
@@ -661,7 +687,7 @@ void InputRequiredTest::testRequestStateRefused()
 		{joined, "greet", alice},
 		{divided, "a:b", rest},
 		{expired, "greet", alice},
-		{RequestStateSigner("another key").sign(parse("{\"round\":2}"), "greet", alice), "greet", alice}
+		{RequestStateSigner("another key of the test").sign(parse("{\"round\":2}"), "greet", alice), "greet", alice}
 	};
 	for (const Case& refusedCase: refused)
 	{
@@ -690,6 +716,33 @@ void InputRequiredTest::testRequestStateRefused()
 }
 
 
+void InputRequiredTest::testSignerKeyTooShort()
+{
+	try
+	{
+		const RequestStateSigner signer(std::string(15, 'k'));
+		fail("a key of 15 bytes must be refused");
+	}
+	catch (const Poco::InvalidArgumentException&)
+	{
+	}
+	const RequestStateSigner signer(std::string(16, 'k'));
+	const RequestContext context;
+	assertEqual(1, signer.verify(signer.sign(parse("{\"round\":1}"), "greet", context), "greet", context)->getValue<int>("round"));
+}
+
+
+void InputRequiredTest::testStatePresentedAgain()
+{
+	const RequestStateSigner signer("a key of the test");
+	RequestContext alice;
+	alice.identity.principal = "alice";
+	const std::string state = signer.sign(parse("{\"round\":2}"), "greet", alice);
+	assertEqual(2, signer.verify(state, "greet", alice)->getValue<int>("round"));
+	assertEqual(2, signer.verify(state, "greet", alice)->getValue<int>("round"));
+}
+
+
 void InputRequiredTest::setUp()
 {
 }
@@ -707,6 +760,7 @@ CppUnit::Test* InputRequiredTest::suite()
 	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequests);
 	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequestsRefused);
 	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequestsCopy);
+	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequestsMoved);
 	CppUnit_addTest(pSuite, InputRequiredTest, testMissingCapabilities);
 	CppUnit_addTest(pSuite, InputRequiredTest, testToolAsksForInput);
 	CppUnit_addTest(pSuite, InputRequiredTest, testStateWithoutRequests);
@@ -717,6 +771,8 @@ CppUnit::Test* InputRequiredTest::suite()
 	CppUnit_addTest(pSuite, InputRequiredTest, testOtherMethodsDoNotAsk);
 	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateSigner);
 	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateRefused);
+	CppUnit_addTest(pSuite, InputRequiredTest, testSignerKeyTooShort);
+	CppUnit_addTest(pSuite, InputRequiredTest, testStatePresentedAgain);
 
 	return pSuite;
 }

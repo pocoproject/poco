@@ -15,18 +15,21 @@
 #include "Poco/AI/MCP/RequestStateSigner.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/JSON/JSONException.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/DigestEngine.h"
 #include "Poco/Exception.h"
 #include "Poco/HMACEngine.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/RandomStream.h"
 #include "Poco/SHA2Engine.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Timestamp.h"
-#include <exception>
 #include <sstream>
+#include <typeinfo>
 
 
 namespace Poco::AI::MCP {
@@ -73,9 +76,9 @@ RequestStateSigner::RequestStateSigner(const std::string& key, const Poco::Times
 	_key(key),
 	_lifetime(lifetime)
 {
-	if (key.empty())
+	if (key.size() < MIN_KEY_SIZE)
 	{
-		throw Poco::InvalidArgumentException("A request state signer needs a key");
+		throw Poco::InvalidArgumentException("A request state signer needs a key of at least " + Poco::NumberFormatter::format(MIN_KEY_SIZE) + " bytes");
 	}
 }
 
@@ -110,16 +113,18 @@ Poco::JSON::Object::Ptr RequestStateSigner::verify(const std::string& requestSta
 	const std::string payload = requestState.substr(separator + 1);
 	if (!Poco::DigestEngine::constantTimeEquals(requestState.substr(0, separator), signature(payload, purpose, context))) refuse();
 
-	Poco::JSON::Object::Ptr pPayload;
+	Poco::Dynamic::Var parsed;
 	try
 	{
 		Poco::JSON::Parser parser;
-		pPayload = parser.parse(decode(payload)).extract<Poco::JSON::Object::Ptr>();
+		parsed = parser.parse(decode(payload));
 	}
-	catch (const std::exception&)
+	catch (const Poco::JSON::JSONException&)
 	{
 		refuse();
 	}
+	if (parsed.type() != typeid(Poco::JSON::Object::Ptr)) refuse();
+	const Poco::JSON::Object::Ptr pPayload = parsed.extract<Poco::JSON::Object::Ptr>();
 	const Poco::Dynamic::Var expires = pPayload->get(EXPIRES_MEMBER);
 	if (!pPayload->isObject(STATE_MEMBER) || !expires.isInteger()) refuse();
 	if (Poco::Timestamp().epochMicroseconds() >= expires.convert<Poco::Timestamp::TimeVal>()) refuse();
@@ -148,7 +153,7 @@ std::string RequestStateSigner::signature(const std::string& payload, const std:
 	Poco::HMACEngine<Poco::SHA2Engine256> hmac(_key);
 	for (const std::string* pPart: {&purpose, &context.identity.principal, &payload})
 	{
-		hmac.update(std::to_string(pPart->size()));
+		hmac.update(Poco::NumberFormatter::format(pPart->size()));
 		hmac.update(':');
 		hmac.update(*pPart);
 	}

@@ -1,9 +1,8 @@
 //
 // ServerFuzz.cpp
 //
-// Feeds arbitrary bytes to the stream ingress of an MCP server with tools,
-// a resource, a resource template, a prompt and completers. A request the
-// server answers with an internal error is a finding.
+// Feeds arbitrary bytes to the stream ingress of an MCP server with tools, resources, prompts,
+// completers and a signed request state; an internal error reply is a finding.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -16,6 +15,7 @@
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/RequestStateSigner.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Array.h"
@@ -95,20 +95,22 @@ namespace
 				return Poco::JSON::Array::Ptr(new Poco::JSON::Array);
 			});
 
-			// A tool that reports its progress and asks the client for input:
-			// for its roots if the client has any, else to call again.
+			// Reports progress and asks for the roots if the client has any, else to call
+			// again, with a signed request state.
 			Tool ask;
 			ask.name = "ask";
 			ask.handler = [](const Poco::JSON::Object::Ptr&, const RequestContext& context)
 			{
+				static const RequestStateSigner signer(std::string(RequestStateSigner::KEY_SIZE, 'k'));
 				context.progress(1, 2);
+				const Poco::JSON::Object::Ptr pState = signer.verify(context.requestState, "ask", context);
 				if (context.hasCapability("roots") && context.inputResponse("roots").isNull())
 				{
-					throw InputRequiredException(InputRequests().listRoots("roots"), "asked");
+					throw InputRequiredException(InputRequests().listRoots("roots"), signer.sign(new Poco::JSON::Object, "ask", context));
 				}
-				if (!context.hasCapability("roots") && context.requestState.empty())
+				if (!context.hasCapability("roots") && pState == nullptr)
 				{
-					throw InputRequiredException(std::string("again"));
+					throw InputRequiredException(signer.sign(new Poco::JSON::Object, "ask", context));
 				}
 				ToolResult result;
 				result.addText(context.requestState);

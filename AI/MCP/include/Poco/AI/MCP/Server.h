@@ -23,7 +23,6 @@
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/RequestContext.h"
-#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
@@ -41,6 +40,7 @@
 namespace Poco::AI::MCP {
 
 
+class InputRequiredException;
 class TemplateMatcher;
 
 

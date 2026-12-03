@@ -86,7 +86,7 @@ the handler runs anew and finds them in <[RequestContext::inputResponses]>:
 The server keeps nothing between the two requests. What a handler has to remember goes into
 the request state of the exception, a string the client sends back as it got it. The state
 passes through the client, which may have changed it, kept it for too long or taken it from
-another request: a handler whose decisions depend on it signs it with a
+another caller: a handler whose decisions depend on it signs it with a
 <[RequestStateSigner]>, which ties the state to its purpose, to the caller and to the time it
 is good for, and refuses a state that fails the check, with a <[RequestRefusedException]>
 with the code <*INVALID_PARAMS*>:
@@ -94,6 +94,9 @@ with the code <*INVALID_PARAMS*>:
     const std::string state = signer.sign(pState, "greet", context);
     ...
     const Poco::JSON::Object::Ptr pState = signer.verify(context.requestState, "greet", context);
+
+A state is good until it expires and may come back more than once; a handler that must act on
+a state only once keeps track of the states it took.
 
 A client fulfills only the kinds of requests it declared a capability for. The server answers
 a handler that asks for another kind with the error <*MISSING_REQUIRED_CLIENT_CAPABILITY*>,
