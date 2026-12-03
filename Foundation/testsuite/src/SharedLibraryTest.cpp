@@ -18,11 +18,17 @@
 #include "Poco/Glob.h"
 #include "Poco/Format.h"
 #include "Poco/Environment.h"
+#include "Poco/Any.h"
+#include "Poco/UUID.h"
+#include "Poco/Dynamic/Pair.h"
+#include "Poco/Dynamic/Struct.h"
+#include "Poco/Dynamic/Var.h"
 #include <algorithm>
 #include <vector>
 #include <string>
 #include <set>
 #include <iostream>
+#include <typeinfo>
 
 
 using Poco::SharedLibrary;
@@ -36,6 +42,7 @@ using Poco::Environment;
 
 
 typedef int (*GimmeFiveFunc)();
+using MakeDynamicValuesFunc = void (*)(std::vector<Poco::Dynamic::Var>&, std::vector<Poco::Any>&);
 
 
 SharedLibraryTest::SharedLibraryTest(const std::string& name): CppUnit::TestCase(name)
@@ -147,6 +154,78 @@ void SharedLibraryTest::testSharedLibrary3()
 
 	sl.unload();
 	assertTrue (!sl.isLoaded());
+}
+
+
+void SharedLibraryTest::testDynamicValuesFromLibrary()
+{
+#ifdef POCO_STATIC
+	return; // Skip test in static builds where TestLibrary is not built
+#endif
+
+	using Poco::Any;
+	using Poco::DynamicStruct;
+	using Poco::UUID;
+	using Poco::Dynamic::Pair;
+	using Poco::Dynamic::Var;
+	using Poco::Dynamic::Vector;
+
+	SharedLibrary sl(getFullName("TestLibrary"));
+	const auto makeDynamicValues = reinterpret_cast<MakeDynamicValuesFunc>(sl.getSymbol("makeDynamicValues"));
+	{
+		// Destroyed before the library is unloaded: with MinGW and MSVC, the values can use code of the library.
+		std::vector<Var> vars;
+		std::vector<Any> anys;
+		makeDynamicValues(vars, anys);
+
+		assertTrue (vars[0].type() == typeid(int));
+		assertEqual (42, vars[0].extract<int>());
+		assertEqual ("42", vars[0].convert<std::string>());
+		assertTrue (vars[0].isInteger());
+
+		assertTrue (vars[1].type() == typeid(std::string));
+		assertEqual ("text", vars[1].extract<std::string>());
+		assertTrue (vars[1].isString());
+
+		assertTrue (vars[2].type() == typeid(UUID));
+		assertTrue (vars[2].extract<UUID>() == UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8"));
+		assertEqual ("6ba7b810-9dad-11d1-80b4-00c04fd430c8", vars[2].convert<std::string>());
+		assertTrue (vars[2].isUUID());
+
+		assertTrue (vars[3].type() == typeid(Vector));
+		assertTrue (vars[3].isVector());
+		assertTrue (vars[3].extract<Vector>().size() == 2);
+		assertEqual ("two", vars[3][1].extract<std::string>());
+
+		assertTrue (vars[4].type() == typeid(DynamicStruct));
+		assertTrue (vars[4].isStruct());
+		assertEqual ("value", vars[4].extract<DynamicStruct>()["name"].extract<std::string>());
+		const Var copy = vars[4];
+		assertEqual ("{ \"name\": \"value\" }", copy.convert<std::string>());
+
+		assertTrue (vars[5].type() == typeid(Pair<std::string>));
+		assertEqual ("key", vars[5].extract<Pair<std::string>>().first());
+		assertEqual ("{ \"key\": 1 }", vars[5].convert<std::string>());
+
+		assertTrue (anys[0].type() == typeid(int));
+		assertEqual (42, Poco::AnyCast<int>(anys[0]));
+		assertEqual ("text", Poco::RefAnyCast<std::string>(anys[1]));
+
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+		// type() returns the type_info of Foundation or the C++ runtime, not a copy in the library.
+		assertTrue (&vars[0].type() == &typeid(int));
+		assertTrue (&vars[4].type() == &typeid(DynamicStruct));
+		assertTrue (&vars[5].type() == &typeid(Pair<std::string>));
+		assertTrue (&anys[0].type() == &typeid(int));
+#if POCO_OS != POCO_OS_MAC_OS_X
+		// Apple platforms do not merge the type_info copies of the images, so std::string and UUID are not checked.
+		assertTrue (&vars[1].type() == &typeid(std::string));
+		assertTrue (&vars[2].type() == &typeid(UUID));
+		assertTrue (&anys[1].type() == &typeid(std::string));
+#endif
+#endif
+	}
+	sl.unload();
 }
 
 
@@ -316,6 +395,7 @@ CppUnit::Test* SharedLibraryTest::suite()
 	CppUnit_addTest(pSuite, SharedLibraryTest, testSharedLibrary1);
 	CppUnit_addTest(pSuite, SharedLibraryTest, testSharedLibrary2);
 	CppUnit_addTest(pSuite, SharedLibraryTest, testSharedLibrary3);
+	CppUnit_addTest(pSuite, SharedLibraryTest, testDynamicValuesFromLibrary);
 	CppUnit_addTest(pSuite, SharedLibraryTest, testMissingDependencies);
 
 	return pSuite;

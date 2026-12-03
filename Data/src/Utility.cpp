@@ -488,7 +488,7 @@ std::string Utility::formatVar(const Poco::Dynamic::Var& v)
 	if (ti == typeid(BLOB))                return formatBLOB(v.extract<BLOB>());
 	if (ti == typeid(CLOB))                return formatCLOB(v.extract<CLOB>());
 
-	if (v.isString()) return quoteString(v.convert<std::string>());
+	if (v.isString() || ti == typeid(char)) return quoteString(v.convert<std::string>());
 
 	return "?";
 }

@@ -27,6 +27,7 @@ public:
 	void testSharedLibrary1();
 	void testSharedLibrary2();
 	void testSharedLibrary3();
+	void testDynamicValuesFromLibrary();
 	void testMissingDependencies();
 
 	void setUp();

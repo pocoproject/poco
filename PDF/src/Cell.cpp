@@ -3,6 +3,7 @@
 //
 
 #include "Poco/PDF/Cell.h"
+#include "Poco/Format.h"
 
 
 namespace Poco::PDF {

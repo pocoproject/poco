@@ -19,48 +19,39 @@
 
 
 #include "Poco/Foundation.h"
-#include "Poco/NumberFormatter.h"
+#include "Poco/Types.h"
 #include "Poco/NumberParser.h"
 #include "Poco/DateTime.h"
 #include "Poco/Timestamp.h"
 #include "Poco/LocalDateTime.h"
-#include "Poco/DateTimeFormat.h"
-#include "Poco/DateTimeFormatter.h"
-#include "Poco/DateTimeParser.h"
-#include "Poco/String.h"
-#include "Poco/UnicodeConverter.h"
+#include "Poco/JSONString.h"
 #include "Poco/UTFString.h"
-#include "Poco/UTF8String.h"
 #include "Poco/UUID.h"
 #include "Poco/Placeholder.h"
 #include "Poco/ValueTypeId.h"
 #include "Poco/Dynamic/VarTypeIds.h"
-#include "Poco/Format.h"
-#include "Poco/Debugger.h"
 #include "Poco/Exception.h"
 #include <vector>
 #include <list>
 #include <deque>
 #include <map>
 #include <set>
+#include <functional>
 #include <typeinfo>
 #include <type_traits>
-#include <string_view>
 #include <limits>
+#include <cmath>
 #include <cstdint>
+#include <array>
+#include <cstddef>
+#include <cstring>
+#include <iterator>
+#include <string>
+#include <string_view>
 #include <utility>
 
 
 POCO_CHECK_MINMAX_MACROS
-
-
-// Throws RangeException with diagnostic info about the failed conversion.
-// Uses rangeExcCastStr() to safely show the cast value without undefined behavior.
-#define POCO_VAR_RANGE_EXCEPTION(str, from) \
-	throw RangeException(Poco::format("%v ((%s/%d) %s > (%s/%d) %s) @ %s.", \
-		std::string_view(#str), Poco::demangle<F>(), numValDigits(from), std::to_string(from), \
-		Poco::demangle<T>(), numTypeDigits<T>(), rangeExcCastStr<F, T>(from), \
-		poco_src_loc))
 
 
 namespace Poco::Dynamic {
@@ -79,6 +70,10 @@ class Pair;
 
 
 namespace Impl {
+
+
+class VarPosition;
+
 
 [[nodiscard]] bool Foundation_API isJSONString(const Var& any);
 	/// Returns true for values that should be JSON-formatted as string.
@@ -127,6 +122,370 @@ void containerToJSON(C& cont, std::string& val)
 }
 
 
+template <typename K>
+void appendJSONMember(std::string& val, const K& name, const Var& value, bool wrap = true)
+	/// Appends a member of a JSON object to val: the name as a JSON string,
+	/// ": " and the value as appendJSONValue() appends it.
+{
+	if constexpr (std::is_same_v<K, std::string>)
+		val.append(Poco::toJSON(name));
+	else
+		appendJSONKey(val, name);
+	val.append(": ");
+	appendJSONValue(val, value, wrap);
+}
+
+
+template <typename T>
+concept NumericValue = std::is_arithmetic_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char> &&
+	!std::is_same_v<T, wchar_t> && !std::is_same_v<T, char8_t> && !std::is_same_v<T, char16_t> &&
+	!std::is_same_v<T, char32_t>;
+	/// The arithmetic types that VarHolderImpl holds as numbers:
+	/// all but bool and the character types.
+
+
+template <typename T>
+concept EnumValue = std::is_enum_v<T>;
+	/// The enumeration types, which VarHolderImpl converts as their underlying type.
+
+
+template <typename T>
+concept SequenceValue = std::is_same_v<T, std::vector<typename T::value_type>> ||
+	std::is_same_v<T, std::list<typename T::value_type>> || std::is_same_v<T, std::deque<typename T::value_type>>;
+	/// std::vector, std::list and std::deque, which VarHolderImpl holds as arrays.
+
+
+template <typename T>
+concept TimeValue = std::is_same_v<T, DateTime> || std::is_same_v<T, LocalDateTime> || std::is_same_v<T, Timestamp>;
+	/// The date and time values, which VarHolderImpl converts through their UTC time.
+
+
+template <typename T>
+[[nodiscard]] constexpr bool isIntegerType()
+	/// Returns true if T is an integral type other than bool. Applied to the number types
+	/// and to the underlying types of enumerations.
+{
+	return std::is_integral_v<T> && !std::is_same_v<T, bool>;
+}
+
+
+template <typename T>
+[[nodiscard]] constexpr bool isSignedType()
+	/// Returns true if a Var holding a T is signed: T is signed and not char,
+	/// which Var converts as an unsigned byte on every platform.
+{
+	return std::is_signed_v<T> && !std::is_same_v<T, char>;
+}
+
+
+template <typename T>
+[[nodiscard]] constexpr bool isNumericType()
+	/// Returns true if T is an arithmetic type other than bool. Applied to the number types
+	/// and to the underlying types of enumerations.
+{
+	return std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
+}
+
+
+[[noreturn]] void Foundation_API throwRangeException(Int64 value, const std::type_info& from, const std::type_info& to);
+	/// Throws a RangeException saying that the given value of type from
+	/// does not fit into type to. The value is formatted as appendNumber() formats it.
+
+
+[[noreturn]] void Foundation_API throwRangeException(UInt64 value, const std::type_info& from, const std::type_info& to);
+	/// Throws a RangeException as throwRangeException(Int64, const std::type_info&, const std::type_info&) does.
+
+
+[[noreturn]] void Foundation_API throwRangeException(float value, const std::type_info& from, const std::type_info& to);
+	/// Throws a RangeException as throwRangeException(Int64, const std::type_info&, const std::type_info&) does.
+
+
+[[noreturn]] void Foundation_API throwRangeException(double value, const std::type_info& from, const std::type_info& to);
+	/// Throws a RangeException as throwRangeException(Int64, const std::type_info&, const std::type_info&) does.
+
+
+[[noreturn]] void Foundation_API throwRangeException(long double value, const std::type_info& from, const std::type_info& to);
+	/// Throws a RangeException as throwRangeException(Int64, const std::type_info&, const std::type_info&) does.
+	/// Where a long double is formatted through double, a value outside the range of double
+	/// is not written into the message.
+
+
+template <typename To, typename From>
+[[noreturn]] void throwRangeException(From from)
+	/// Throws a RangeException saying that from does not fit into type To.
+{
+	if constexpr (std::is_floating_point_v<From>)
+		throwRangeException(from, typeid(From), typeid(To));
+	else if constexpr (std::is_signed_v<From>)
+		throwRangeException(static_cast<Int64>(from), typeid(From), typeid(To));
+	else
+		throwRangeException(static_cast<UInt64>(from), typeid(From), typeid(To));
+}
+
+
+template <typename To, typename From>
+[[nodiscard]] To convertNumber(From from)
+	/// Converts the arithmetic value from to To and returns it.
+	///
+	/// A char converts as an unsigned byte, so a char target takes the values 0 to 255.
+	/// A bool converts to 0 or 1, and a number converts to bool as from != 0.
+	/// An integer converts to a floating-point type only if the result is exact.
+	/// A floating-point value converts to an integer type by truncation; NaN and
+	/// infinity do not convert. A finite floating-point value converts to a smaller
+	/// floating-point type only if it is within its range; infinity and NaN convert.
+	///
+	/// Throws a RangeException if the value does not fit into To.
+{
+	static_assert(std::is_arithmetic_v<To> && std::is_arithmetic_v<From>, "convertNumber() requires arithmetic types");
+
+	if constexpr (std::is_same_v<From, char>)
+	{
+		return convertNumber<To>(static_cast<unsigned char>(from));
+	}
+	else if constexpr (std::is_same_v<To, char>)
+	{
+		return static_cast<char>(convertNumber<unsigned char>(from));
+	}
+	else if constexpr (std::is_same_v<To, bool>)
+	{
+		return from != 0;
+	}
+	else if constexpr (std::is_same_v<From, To> || std::is_same_v<From, bool>)
+	{
+		return static_cast<To>(from);
+	}
+	else if constexpr (std::is_integral_v<From> && std::is_integral_v<To>)
+	{
+		if (!std::in_range<To>(from)) throwRangeException<To>(from);
+		return static_cast<To>(from);
+	}
+	else if constexpr (std::is_integral_v<From>)
+	{
+		// max() + 1 = 2^digits is exact in To; a value rounded up to it is outside the range of From,
+		// so it is rejected before the conversion back.
+		constexpr To UPPER = static_cast<To>(std::uintmax_t{1} << (std::numeric_limits<From>::digits - 1)) * 2;
+		const To to = static_cast<To>(from);
+		if (!(to < UPPER) || static_cast<From>(to) != from) throwRangeException<To>(from);
+		return to;
+	}
+	else if constexpr (std::is_integral_v<To>)
+	{
+		// lowest() and 2^digits are exact in From (max() may round up); the negated comparison rejects NaN.
+		constexpr From LOWER = static_cast<From>(std::numeric_limits<To>::lowest());
+		constexpr From UPPER = static_cast<From>(std::uintmax_t{1} << (std::numeric_limits<To>::digits - 1)) * 2;
+		const From truncated = std::trunc(from);
+		if (!(truncated >= LOWER && truncated < UPPER)) throwRangeException<To>(from);
+		return static_cast<To>(truncated);
+	}
+	else
+	{
+		if (std::isfinite(from) && (from < std::numeric_limits<To>::lowest() || from > std::numeric_limits<To>::max()))
+			throwRangeException<To>(from);
+		return static_cast<To>(from);
+	}
+}
+
+
+[[noreturn]] void Foundation_API throwIntegerParseError(const std::string& str, bool isSigned, const std::type_info& to);
+	/// Throws the exception for a string that NumberParser cannot parse as a 64-bit
+	/// integer: a RangeException if str is a decimal integer outside the range of
+	/// Int64 (if isSigned or for a negative number) or UInt64, otherwise a SyntaxException.
+	/// The message names the type to.
+
+
+[[nodiscard]] float Foundation_API parseFloat(const std::string& str);
+	/// Parses str with the rules of NumberParser::parseFloat() and returns the nearest float.
+	///
+	/// Throws a SyntaxException if str is not a number, and a RangeException
+	/// if the number is outside the range of float.
+
+
+template <typename To>
+[[nodiscard]] To parseNumber(const std::string& str)
+	/// Parses str with NumberParser and converts the result to To with convertNumber():
+	/// an integer at 64 bits of the signedness of To (a negative number for an unsigned
+	/// To as Int64, so that -0 converts to 0), a floating-point number as double,
+	/// for a float with parseFloat().
+	///
+	/// Throws a SyntaxException if str is not a number, and a RangeException
+	/// if the number does not fit into To.
+{
+	static_assert(NumericValue<To>, "parseNumber() requires a numeric type");
+
+	if constexpr (std::is_same_v<To, float>)
+	{
+		return parseFloat(str);
+	}
+	else if constexpr (std::is_floating_point_v<To>)
+	{
+		return convertNumber<To>(NumberParser::parseFloat(str));
+	}
+	else
+	{
+		std::conditional_t<std::is_signed_v<To>, Int64, UInt64> value = 0;
+		bool parsed = false;
+		if constexpr (std::is_signed_v<To>)
+			parsed = NumberParser::tryParse64(str, value);
+		else
+			parsed = NumberParser::tryParseUnsigned64(str, value);
+		if (parsed) return convertNumber<To>(value);
+
+		if constexpr (!std::is_signed_v<To>)
+		{
+			// The unsigned parse rejects every '-'.
+			Int64 negative = 0;
+			if (NumberParser::tryParse64(str, negative)) return convertNumber<To>(negative);
+		}
+		throwIntegerParseError(str, std::is_signed_v<To>, typeid(To));
+	}
+}
+
+
+void Foundation_API timeFromEpochMicroseconds(Int64 microseconds, DateTime& dateTime);
+	/// Sets dateTime to the given number of microseconds since the epoch.
+	///
+	/// Throws a RangeException outside the years 0 to 9999, which DateTime supports.
+
+
+void Foundation_API timeFromEpochMicroseconds(Int64 microseconds, LocalDateTime& localDateTime);
+	/// Sets localDateTime to the given number of microseconds since the epoch.
+	///
+	/// Throws a RangeException if the time or the local time is outside the
+	/// years 0 to 9999, which DateTime supports.
+
+
+void Foundation_API timeFromEpochMicroseconds(Int64 microseconds, Timestamp& timestamp);
+	/// Sets timestamp to the given number of microseconds since the epoch.
+
+
+void Foundation_API appendNumber(std::string& str, Int64 value);
+	/// Appends value in decimal notation to str.
+
+
+void Foundation_API appendNumber(std::string& str, UInt64 value);
+	/// Appends value in decimal notation to str.
+
+
+void Foundation_API appendNumber(std::string& str, float value);
+	/// Appends value to str as NumberFormatter::append() formats a float.
+
+
+void Foundation_API appendNumber(std::string& str, double value);
+	/// Appends value to str as NumberFormatter::append() formats a double.
+
+
+void Foundation_API appendNumber(std::string& str, long double value);
+	/// Appends value to str as Var::toString(const Var&) describes it.
+
+
+void Foundation_API appendJSONNumber(std::string& json, Int64 value);
+	/// Appends value in JSON format to json, as appendNumber() appends it.
+
+
+void Foundation_API appendJSONNumber(std::string& json, UInt64 value);
+	/// Appends value in JSON format to json, as appendNumber() appends it.
+
+
+void Foundation_API appendJSONNumber(std::string& json, float value);
+	/// Appends value in JSON format to json: as appendNumber(), but NaN and
+	/// infinity as null and a negative zero as 0.
+
+
+void Foundation_API appendJSONNumber(std::string& json, double value);
+	/// Appends value in JSON format to json: as appendNumber(), but NaN and
+	/// infinity as null and a negative zero as 0.
+
+
+void Foundation_API appendJSONNumber(std::string& json, long double value);
+	/// Appends value in JSON format to json: as appendNumber(), but NaN and
+	/// infinity as null and a negative zero as 0.
+
+
+struct ElementCursor
+	/// The position of an iterator over the elements of a Var (see VarHolder::moveCursor()).
+	/// For a container without access by position in constant time, it also keeps
+	/// the container's iterator, so that stepping through the container takes constant time.
+{
+	enum class State: unsigned char
+	{
+		UNSET,    /// VarHolder::moveCursor() has not been called yet.
+		POSITION, /// The position is enough to access the element.
+		ITERATOR  /// iterator holds the container's const_iterator at position.
+	};
+
+	static constexpr std::size_t ITERATOR_SIZE = 2 * sizeof(void*);
+		/// The size of the largest container iterator that the cursor keeps.
+
+	State state = State::UNSET;
+	std::size_t position = 0;
+	std::array<std::byte, ITERATOR_SIZE> iterator{};
+};
+
+
+template <typename It>
+[[nodiscard]] constexpr bool keepsIterator()
+	/// Returns true if an ElementCursor keeps a container iterator of type It: an
+	/// iterator without random access that fits into the cursor and can be copied
+	/// as bytes (debug iterators of some standard libraries cannot).
+{
+	return !std::is_base_of_v<std::random_access_iterator_tag, typename std::iterator_traits<It>::iterator_category> &&
+		std::is_trivially_copyable_v<It> && sizeof(It) <= ElementCursor::ITERATOR_SIZE;
+}
+
+
+template <typename C>
+void moveCursor(const C& container, ElementCursor& cursor, std::size_t position)
+	/// Moves the cursor of an iterator over container to position, which is at most
+	/// the size of the container. Implements VarHolder::moveCursor() for a container.
+{
+	using ConstIterator = decltype(container.begin());
+	if constexpr (keepsIterator<ConstIterator>())
+	{
+		ConstIterator it;
+		if (cursor.state == ElementCursor::State::ITERATOR)
+		{
+			std::memcpy(&it, cursor.iterator.data(), sizeof(it));
+			std::advance(it, static_cast<std::ptrdiff_t>(position) - static_cast<std::ptrdiff_t>(cursor.position));
+		}
+		else if (position <= container.size() / 2)
+		{
+			it = std::next(container.begin(), static_cast<std::ptrdiff_t>(position));
+		}
+		else
+		{
+			it = std::prev(container.end(), static_cast<std::ptrdiff_t>(container.size() - position));
+		}
+		std::memcpy(cursor.iterator.data(), &it, sizeof(it));
+		cursor.state = ElementCursor::State::ITERATOR;
+	}
+	else
+	{
+		cursor.state = ElementCursor::State::POSITION;
+	}
+	cursor.position = position;
+}
+
+
+template <typename C>
+[[nodiscard]] auto cursorIterator(const C& container, const ElementCursor& cursor, std::size_t position)
+	/// Returns the iterator to the element of container at position, which is less
+	/// than the size of the container. Uses the iterator that the cursor keeps
+	/// if it is at position.
+{
+	using ConstIterator = decltype(container.begin());
+	if constexpr (keepsIterator<ConstIterator>())
+	{
+		if (cursor.state == ElementCursor::State::ITERATOR && cursor.position == position)
+		{
+			ConstIterator it;
+			std::memcpy(&it, cursor.iterator.data(), sizeof(it));
+			return it;
+		}
+	}
+	return std::next(container.begin(), static_cast<std::ptrdiff_t>(position));
+}
+
+
 template <typename S>
 void assignSequence(S& target, const S& source)
 	/// Replaces the elements of target with copies of the elements of source.
@@ -166,17 +525,19 @@ class Foundation_API VarHolder
 	///     of noexcept constructors; "using DestroysOnlyValue = VarHolderImpl;" states
 	///     that the destructor does nothing but destroy the value, so that Var reuses
 	///     the storage of a trivially destructible value without calling it.
-	///   - The protected functions moveTo(), assignFrom(), holdsAddress() and
-	///     assignContainerFrom() are called only by Var; a holder may override them.
+	///   - A holder of a container of Var overrides size(), at() and element(), and
+	///     moveCursor() if element() takes linear time.
+	///   - The protected functions moveTo(), assignFrom(), holdsAddress(),
+	///     assignContainerFrom(), assignNumber(), cloneUnderlying(), at(), moveCursor()
+	///     and element() are called only by Var and its iterators; a holder may override them.
 	///   - Type ids (Impl::VAR_TYPE_ID) are internal to POCO and fixed: Var recognizes
 	///     every other holder, also one derived from a POCO holder, by type().
 	///
-	/// The convert() functions of this class throw BadCastException; a holder
-	/// overrides those of the conversions it supports.
+	/// The convert() functions of this class throw BadCastException, except the
+	/// conversion to Poco::UTF16String, which converts the conversion to std::string;
+	/// a holder overrides those of the conversions it supports.
 {
 public:
-	using ArrayValueType = Var;
-
 	template <typename T, typename V>
 	[[nodiscard]] static constexpr unsigned char holderTypeId() noexcept
 		/// Returns the type id of the holder T for a value of type V (see
@@ -195,7 +556,7 @@ public:
 	virtual ~VarHolder() = default;
 		/// Destroys the VarHolder.
 
-	[[nodiscard]] virtual VarHolder* clone(Placeholder<VarHolder>* pHolder = nullptr) const = 0;
+	[[nodiscard]] virtual VarHolder* clone(Placeholder<VarHolder>* pHolder) const = 0;
 		/// Implementation must implement this function to
 		/// deep-copy the VarHolder.
 		/// If small object optimization is enabled (i.e. if
@@ -259,10 +620,10 @@ public:
 #ifndef POCO_INT64_IS_LONG
 
 	void convert(long& val) const;
-		/// Calls convert(Int32).
+		/// Calls convert(Int64) or convert(Int32), whichever has the width of long.
 
 	void convert(unsigned long& val) const;
-		/// Calls convert(UInt32).
+		/// Calls convert(UInt64) or convert(UInt32), whichever has the width of unsigned long.
 
 #else
 
@@ -297,11 +658,19 @@ public:
 		/// specialization in order to support the conversion.
 
 	virtual void convert(Poco::UTF16String& val) const;
-	/// Throws BadCastException. Must be overridden in a type
-	/// specialization in order to support the conversion.
+		/// Converts the conversion to std::string to UTF-16 and assigns it to val.
+		/// Throws BadCastException if the value has no conversion to std::string.
+
+	virtual void appendJSON(std::string& json) const;
+		/// Appends the value in JSON format to json (see Var::toString(const Var&)).
+		///
+		/// The default implementation appends the conversion to std::string.
+		/// A specialization whose value is a JSON string, number, array or
+		/// object overrides it.
 
 	[[nodiscard]] virtual bool isArray() const;
-		/// Returns true.
+		/// Returns false. Must be overridden by a type
+		/// specialization that holds an array.
 
 	[[nodiscard]] virtual bool isVector() const;
 		/// Returns false. Must be properly overridden in a type
@@ -394,6 +763,78 @@ protected:
 		/// neither value is part of the other (see holdsAddress()). If copying an
 		/// element throws, the held value is valid but may be partly assigned.
 
+	virtual bool assignNumber(const VarHolder& number);
+		/// Replaces the held number with the number held by number, converted
+		/// to the type held as convert() converts it, and returns true. Returns
+		/// false without a change if this VarHolder holds no number or cannot
+		/// convert to its type. The default implementation returns false.
+		/// Requires that number holds an Int64, a UInt64, a double or a long double.
+		///
+		/// Throws a RangeException if the number does not fit; the held
+		/// number is unchanged then.
+
+	virtual VarHolder* cloneUnderlying(Placeholder<VarHolder>* pVarHolder) const;
+		/// For an unscoped enumeration, stores a VarHolder of the value as its
+		/// underlying integer type in pVarHolder and returns it; the arithmetic
+		/// operators of Var compute with that integer. Returns nullptr
+		/// for other values. The default implementation returns nullptr.
+		///
+		/// Throws an InvalidArgumentException for a scoped enumeration, which
+		/// has no arithmetic.
+
+	[[nodiscard]] virtual Var& at(std::size_t index);
+		/// Returns the element at index of an array, or the member with the key
+		/// index of a struct with integer keys, which is inserted if it is missing.
+		///
+		/// Throws InvalidAccessException if the value is not such a container,
+		/// RangeException if index is out of the range of an array.
+
+	[[nodiscard]] virtual const Var& at(std::size_t index) const;
+		/// Returns the element at index of an array, or the member with the key
+		/// index of a struct with integer keys.
+		///
+		/// Throws InvalidAccessException if the value is not such a container,
+		/// RangeException if index is out of the range of an array,
+		/// NotFoundException if the struct has no such member.
+
+	[[nodiscard]] virtual Var& at(std::string_view name);
+		/// Returns the member with the given name of a struct with string keys,
+		/// which is inserted if it is missing.
+		///
+		/// Throws InvalidAccessException if the value is not such a struct.
+
+	[[nodiscard]] virtual const Var& at(std::string_view name) const;
+		/// Returns the member with the given name of a struct with string keys.
+		///
+		/// Throws InvalidAccessException if the value is not such a struct,
+		/// NotFoundException if the struct has no such member.
+
+	virtual void moveCursor(Impl::ElementCursor& cursor, std::size_t position) const;
+		/// Moves the cursor of an iterator over the elements (see element()) to
+		/// position, which is at most size(). The default implementation sets the
+		/// position; a container whose element() takes linear time keeps its
+		/// iterator in the cursor (see Impl::moveCursor()).
+
+	[[nodiscard]] virtual const Var* element(const Impl::ElementCursor& cursor, std::size_t position) const;
+		/// Returns the element at position in the iteration order: the elements of
+		/// an array, the member values of a struct in the order of its iterator.
+		/// Uses the cursor if moveCursor() has moved it to position.
+		///
+		/// Returns nullptr if position is not less than size() or the value is not
+		/// a container. The default implementation returns nullptr.
+		///
+		/// Throws InvalidAccessException for a container whose elements are not Var.
+
+	[[nodiscard]] virtual Var* element(const Impl::ElementCursor& cursor, std::size_t position);
+		/// Returns the element at position like the const overload, for writing.
+		///
+		/// The default implementation returns the element of the const overload.
+		/// A container that must know about changes of its elements, for example
+		/// to rebuild a cached conversion, overrides it.
+
+	void appendStringAsJSON(std::string& json) const;
+		/// Appends the conversion to std::string as a JSON string to json.
+
 	template <typename T>
 	[[nodiscard]] VarHolder* cloneHolder(Placeholder<VarHolder>* pVarHolder, const T& val) const
 		/// Instantiates value holder wrapper.
@@ -455,229 +896,10 @@ protected:
 			return VarHolder::assignContainerFrom(source);
 	}
 
-	template <typename F, typename T>
-	static void convertToSmaller(const F& from, T& to)
-		/// Converts signed integral or floating-point values from larger to smaller type.
-		/// Checks bounds and precision loss where applicable.
-	{
-		if constexpr (std::is_same_v<F, bool>)
-		{
-			// Boolean to floating-point: direct cast
-			to = static_cast<T>(from);
-		}
-		else if constexpr (std::is_integral_v<F> && std::is_floating_point_v<T>)
-		{
-			// Integral to floating-point: check precision loss
-			if (isPrecisionLost<F, T>(from))
-				POCO_VAR_RANGE_EXCEPTION("Lost precision", from);
-			to = static_cast<T>(from);
-		}
-		else
-		{
-			// Signed integral/floating-point to smaller type: check bounds
-			checkLimits<F, T>(from);
-			to = static_cast<T>(from);
-		}
-	}
-
-	template <typename F, typename T>
-	static void convertToSmallerUnsigned(const F& from, T& to)
-		/// Converts unsigned integral data types from larger to smaller, as well as to floating-point, types.
-	{
-		checkLimits<F, T>(from);
-		to = static_cast<T>(from);
-	}
-
-	template <typename F, typename T>
-	static void convertSignedToUnsigned(const F& from, T& to)
-		/// Converts signed integral data types to unsigned data types.
-		/// Negative values can not be converted and if one is encountered, RangeException is thrown.
-	{
-		checkLimits<F, T>(from);
-		to = static_cast<T>(from);
-	}
-
-	template <typename F, typename T>
-	static void convertSignedFloatToUnsigned(const F& from, T& to)
-		/// Converts floating point data types to unsigned integral data types.
-		/// Negative values can not be converted and if one is encountered, RangeException is thrown.
-	{
-		checkLimits<F, T>(from);
-		to = static_cast<T>(from);
-	}
-
-	template <typename F, typename T>
-	static void convertUnsignedToSigned(const F& from, T& to)
-		/// Converts unsigned integral data types to signed integral data types.
-		/// If upper limit is within the target data type limits, the conversion is performed.
-	{
-		checkLimits<F, T>(from);
-		to = static_cast<T>(from);
-	}
-
-	template <typename F, typename T>
-	void convertToSigned(const F& from, T& to) const
-		/// Converts value to signed integer type T.
-	{
-		if constexpr (!std::is_signed_v<F>)
-			convertUnsignedToSigned(from, to);
-		else if constexpr (sizeof(F) <= sizeof(T))
-			to = static_cast<T>(from);
-		else
-			convertToSmaller(from, to);
-	}
-
-	template <typename F, typename T>
-	void convertToUnsigned(const F& from, T& to) const
-		/// Converts value to unsigned integer type T.
-	{
-		if constexpr (std::is_signed_v<F>)
-			convertSignedToUnsigned(from, to);
-		else if constexpr (sizeof(F) <= sizeof(T))
-			to = static_cast<T>(from);
-		else
-			convertToSmallerUnsigned(from, to);
-	}
-
-	template <typename F, typename T>
-	static void convertToFP(const F& from, T& to)
-		/// Converts integral data types to floating-point data types.
-		/// If the number of significant digits used for the integer value exceeds the number
-		/// of available digits in the floating-point destination (i.e. if precision would be lost
-		/// by casting the value), RangeException is thrown.
-	{
-		static_assert(std::is_integral_v<F> && std::is_floating_point_v<T>,
-			"convertToFP requires integral source and floating-point target");
-		if (isPrecisionLost<F, T>(from))
-			POCO_VAR_RANGE_EXCEPTION("Lost precision", from);
-		to = static_cast<T>(from);
-	}
-
 private:
 	friend class Var;
+	friend class Impl::VarPosition;
 	friend union Placeholder<VarHolder>;
-
-	template <typename F, typename T>
-	[[nodiscard]] static std::string rangeExcCastStr(const F& from)
-		/// Returns a string representation of 'from' cast to the largest
-		/// integer type matching T's signedness. Used in range exception messages.
-		///
-		/// For integral F: safely casts to intmax_t/uintmax_t (always fits).
-		/// For floating-point F: returns "?" since the value might overflow
-		/// even 64-bit integers (e.g., 1e20 > UINT64_MAX).
-	{
-		if constexpr (std::is_integral_v<F>)
-		{
-			// Integral source always fits in std::intmax_t/std::uintmax_t
-			using LargestInt = std::conditional_t<std::is_signed_v<T>, std::intmax_t, std::uintmax_t>;
-			return std::to_string(static_cast<LargestInt>(from));
-		}
-		else
-		{
-			// Floating point might overflow even 64-bit integers
-			return "float ?"s;
-		}
-	}
-
-	template <typename T, std::enable_if_t<std::is_same_v<T, bool>, bool> = true>
-	[[nodiscard]] static constexpr int numValDigits(const T& value)
-	{
-		return 1;
-	}
-
-	template <typename T, std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool>, bool> = true>
-	[[nodiscard]] static constexpr int numValDigits(const T& value)
-		/// Returns the number of binary digits (bits) needed to represent
-		/// the magnitude of the given integer value.
-		///
-		/// For signed types, computes the absolute value using unsigned
-		/// arithmetic to avoid undefined behavior when value equals the
-		/// minimum signed value (e.g., INT_MIN). The conversion to unsigned
-		/// is well-defined, and unsigned subtraction wraps safely:
-		///   U(0) - static_cast<U>(INT_MIN) == |INT_MIN|
-	{
-		using U = std::make_unsigned_t<T>;
-		if (value == 0) return 0;
-
-		// Get magnitude using unsigned arithmetic (avoids UB for INT_MIN).
-		// For negative values: U(0) - static_cast<U>(v) computes |v| safely.
-		U magnitude = (value < 0) ? U(0) - static_cast<U>(value) : static_cast<U>(value);
-
-		// Count bits by right-shifting until zero.
-		// Example: magnitude=5 (binary 101) -> shifts: 10, 1, 0 -> count=2
-		// The result is floor(log2(magnitude)), i.e., position of highest set bit.
-		int digitCount = 0;
-		while (magnitude >>= 1) ++digitCount;
-		return digitCount;
-	}
-
-	template <typename T, std::enable_if_t<std::is_floating_point_v<T>, bool> = true>
-	[[nodiscard]] static int numValDigits(T value)
-		/// Returns approximate number of binary digits for a floating point value.
-		/// Uses ilogb() to get the exponent, which represents the bit position
-		/// of the most significant bit. This avoids undefined behavior when
-		/// the value exceeds the range of any integer type.
-	{
-		if (value == 0) return 0;
-		// ilogb returns the exponent of the floating point value,
-		// which corresponds to the position of the highest bit.
-		return std::ilogb(std::fabs(value));
-	}
-
-	template <typename T, std::enable_if_t<std::is_floating_point_v<T>, bool> = true>
-	[[nodiscard]] static constexpr int numTypeDigits()
-	{
-		return std::numeric_limits<T>::digits;
-	}
-
-	template <typename T, std::enable_if_t<std::is_integral_v<T>, bool> = true>
-	[[nodiscard]] static constexpr int numTypeDigits()
-	{
-		return numValDigits(std::numeric_limits<T>::max());
-	}
-
-	template <typename F, typename T,
-		std::enable_if_t<std::is_integral_v<F>, bool> = true,
-		std::enable_if_t<std::is_floating_point_v<T>, bool> = true>
-	[[nodiscard]] static bool isPrecisionLost(const F& from)
-		// Checks for loss of precision in integral -> floating point conversion.
-	{
-		return numValDigits(from) > numTypeDigits<T>();
-	}
-
-	template <typename F, typename T>
-	static void checkLimits(const F& from)
-		/// Throws RangeException if 'from' is outside the range of type T.
-		/// A floating-point 'from' is in the range of an integral T
-		/// if lowest() <= from < max() + 1; NaN is not.
-	{
-		if constexpr (std::is_integral_v<F> && std::is_integral_v<T>)
-		{
-			// Unary plus promotes bool and character types, which std::cmp_less() does not accept.
-			if (std::cmp_less(+from, +std::numeric_limits<T>::lowest()))
-				POCO_VAR_RANGE_EXCEPTION("Value too small", from);
-			if (std::cmp_greater(+from, +std::numeric_limits<T>::max()))
-				POCO_VAR_RANGE_EXCEPTION("Value too big", from);
-		}
-		else if constexpr (std::is_integral_v<T>)
-		{
-			// lowest() and max() + 1 = 2^digits are exact in F, while max() may round up to 2^digits.
-			// The negated comparisons reject NaN.
-			constexpr F lower = static_cast<F>(std::numeric_limits<T>::lowest());
-			constexpr F upper = static_cast<F>(std::uintmax_t{1} << (std::numeric_limits<T>::digits - 1)) * 2;
-			if (!(from >= lower))
-				POCO_VAR_RANGE_EXCEPTION("Value too small", from);
-			if (!(from < upper))
-				POCO_VAR_RANGE_EXCEPTION("Value too big", from);
-		}
-		else
-		{
-			if (from < std::numeric_limits<T>::lowest())
-				POCO_VAR_RANGE_EXCEPTION("Value too small", from);
-			if (from > std::numeric_limits<T>::max())
-				POCO_VAR_RANGE_EXCEPTION("Value too big", from);
-		}
-	}
 };
 
 
@@ -710,75 +932,15 @@ inline bool VarHolder::assignContainerFrom(const VarHolder& /*source*/)
 }
 
 
-inline void VarHolder::convert(Int8& /*val*/) const
+inline bool VarHolder::assignNumber(const VarHolder& /*number*/)
 {
-	throw BadCastException("Can not convert to Int8");
+	return false;
 }
 
 
-inline void VarHolder::convert(Int16& /*val*/) const
+inline VarHolder* VarHolder::cloneUnderlying(Placeholder<VarHolder>* /*pVarHolder*/) const
 {
-	throw BadCastException("Can not convert to Int16");
-}
-
-
-inline void VarHolder::convert(Int32& /*val*/) const
-{
-	throw BadCastException("Can not convert to Int32");
-}
-
-
-inline void VarHolder::convert(Int64& /*val*/) const
-{
-	throw BadCastException("Can not convert to Int64");
-}
-
-
-inline void VarHolder::convert(UInt8& /*val*/) const
-{
-	throw BadCastException("Can not convert to UInt8");
-}
-
-
-inline void VarHolder::convert(UInt16& /*val*/) const
-{
-	throw BadCastException("Can not convert to UInt16");
-}
-
-
-inline void VarHolder::convert(UInt32& /*val*/) const
-{
-	throw BadCastException("Can not convert to UInt32");
-}
-
-
-inline void VarHolder::convert(UInt64& /*val*/) const
-{
-	throw BadCastException("Can not convert to UInt64");
-}
-
-
-inline void VarHolder::convert(DateTime& /*val*/) const
-{
-	throw BadCastException("Can not convert to DateTime");
-}
-
-
-inline void VarHolder::convert(LocalDateTime& /*val*/) const
-{
-	throw BadCastException("Can not convert to LocalDateTime");
-}
-
-
-inline void VarHolder::convert(Timestamp& /*val*/) const
-{
-	throw BadCastException("Can not convert to Timestamp");
-}
-
-
-inline void VarHolder::convert(UUID& /*val*/) const
-{
-	throw BadCastException("Can not convert to UUID");
+	return nullptr;
 }
 
 
@@ -787,167 +949,39 @@ inline void VarHolder::convert(UUID& /*val*/) const
 
 inline void VarHolder::convert(long& val) const
 {
-	Int32 tmp;
+	std::conditional_t<sizeof(long) == sizeof(Int64), Int64, Int32> tmp = 0;
 	convert(tmp);
-	val = tmp;
+	val = static_cast<long>(tmp);
 }
 
 
 inline void VarHolder::convert(unsigned long& val) const
 {
-	UInt32 tmp;
+	std::conditional_t<sizeof(unsigned long) == sizeof(UInt64), UInt64, UInt32> tmp = 0;
 	convert(tmp);
-	val = tmp;
-}
-
-
-#else
-
-
-inline void VarHolder::convert(long long& /*val*/) const
-{
-	throw BadCastException("Can not convert to long long");
-}
-
-
-inline void VarHolder::convert(unsigned long long& /*val*/) const
-{
-	throw BadCastException("Can not convert to unsigned long long");
+	val = static_cast<unsigned long>(tmp);
 }
 
 
 #endif
 
 
-inline void VarHolder::convert(bool& /*val*/) const
+inline void VarHolder::moveCursor(Impl::ElementCursor& cursor, std::size_t position) const
 {
-	throw BadCastException("Can not convert to bool");
+	cursor.state = Impl::ElementCursor::State::POSITION;
+	cursor.position = position;
 }
 
 
-inline void VarHolder::convert(float& /*val*/) const
+inline const Var* VarHolder::element(const Impl::ElementCursor& /*cursor*/, std::size_t /*position*/) const
 {
-	throw BadCastException("Can not convert to float");
+	return nullptr;
 }
 
 
-inline void VarHolder::convert(double& /*val*/) const
+inline Var* VarHolder::element(const Impl::ElementCursor& cursor, std::size_t position)
 {
-	throw BadCastException("Can not convert to double");
-}
-
-
-inline void VarHolder::convert(char& /*val*/) const
-{
-	throw BadCastException("Can not convert to char");
-}
-
-
-inline void VarHolder::convert(std::string& /*val*/) const
-{
-	throw BadCastException("Can not convert to std::string");
-}
-
-
-inline void VarHolder::convert(Poco::UTF16String& /*val*/) const
-{
-	throw BadCastException("Can not convert to Poco::UTF16String");
-}
-
-
-inline bool VarHolder::isArray() const
-{
-	return true;
-}
-
-
-inline bool VarHolder::isVector() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isList() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isDeque() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isStruct() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isOrdered() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isInteger() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isSigned() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isNumeric() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isBoolean() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isString() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isDate() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isTime() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isDateTime() const
-{
-	return false;
-}
-
-
-inline bool VarHolder::isUUID() const
-{
-	return false;
-}
-
-
-inline std::size_t VarHolder::size() const
-{
-	return 1u;
+	return const_cast<Var*>(std::as_const(*this).element(cursor, position));
 }
 
 
@@ -973,7 +1007,7 @@ class VarHolderImpl: public VarHolder
 	/// returning a const reference to the actual stored value.
 {
 public:
-	VarHolderImpl(const T& val) noexcept(std::is_nothrow_copy_constructible_v<T>): _val(val)
+	explicit VarHolderImpl(const T& val) noexcept(std::is_nothrow_copy_constructible_v<T>): _val(val)
 	{
 	}
 
@@ -994,293 +1028,12 @@ public:
 		return typeid(T);
 	}
 
-	void convert(Int8& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToSigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(Int16& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToSigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(Int32& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToSigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(Int64& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToSigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(UInt8& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToUnsigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(UInt16& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToUnsigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(UInt32& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToUnsigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(UInt64& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToUnsigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToSigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			convertToUnsigned(std::underlying_type_t<T>(_val), val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			val = (std::underlying_type_t<T>(_val) != 0);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(float& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			val = static_cast<float>(_val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(double& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			val = static_cast<double>(_val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(char& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			val = static_cast<char>(_val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(std::string& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			val = NumberFormatter::format(std::underlying_type_t<T>(_val));
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	void convert(Poco::UTF16String& val) const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			std::string str = NumberFormatter::format(std::underlying_type_t<T>(_val));
-			Poco::UnicodeConverter::convert(str, val);
-		}
-		else
-		{
-			VarHolder::convert(val);
-		}
-	}
-
-	bool isArray() const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			return false;
-		}
-		else
-		{
-			return VarHolder::isArray();
-		}
-	}
-
-	bool isStruct() const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			return false;
-		}
-		else
-		{
-			return VarHolder::isStruct();
-		}
-	}
-
-	bool isInteger() const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			return std::numeric_limits<std::underlying_type_t<T>>::is_integer;
-		}
-		else
-		{
-			return VarHolder::isInteger();
-		}
-	}
-
-	bool isSigned() const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			return std::numeric_limits<std::underlying_type_t<T>>::is_signed;
-		}
-		else
-		{
-			return VarHolder::isSigned();
-		}
-	}
-
-	bool isNumeric() const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			return std::numeric_limits<std::underlying_type_t<T>>::is_specialized;
-		}
-		else
-		{
-			return VarHolder::isNumeric();
-		}
-	}
-
-	bool isBoolean() const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			return false;
-		}
-		else
-		{
-			return VarHolder::isBoolean();
-		}
-	}
-
-	bool isString() const override
-	{
-		if constexpr (std::is_enum_v<T>)
-		{
-			return false;
-		}
-		else
-		{
-			return VarHolder::isString();
-		}
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const T& value() const
+	[[nodiscard]] const T& value() const
 	{
 		return _val;
 	}
@@ -1302,11 +1055,28 @@ private:
 };
 
 
-template <>
-class VarHolderImpl<Int8>: public VarHolder
+namespace Impl {
+
+
+template <typename T>
+concept ConversionTarget = requires (const VarHolder& holder, T& value) { holder.convert(value); };
+	/// A type to which VarHolder::convert() converts.
+
+
+} // namespace Impl
+
+
+template <Impl::NumericValue T>
+class VarHolderImpl<T>: public VarHolder
+	/// The VarHolder for the arithmetic types other than bool and the character types.
+	/// It converts to the other arithmetic types with Impl::convertNumber().
+	/// An integer also converts to the time values as microseconds since the epoch.
 {
 public:
-	VarHolderImpl(Int8 val) noexcept: _val(val)
+	static_assert(std::is_floating_point_v<T> || sizeof(T) <= sizeof(Int64),
+		"VarHolderImpl holds integers of at most 64 bits, which it formats as Int64 or UInt64");
+
+	explicit VarHolderImpl(T val) noexcept: _val(val)
 	{
 	}
 
@@ -1320,627 +1090,141 @@ public:
 
 	const std::type_info& type() const override
 	{
-		return typeid(Int8);
+		return typeid(T);
 	}
 
 	void convert(Int8& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<Int8>(_val);
 	}
 
 	void convert(Int16& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<Int16>(_val);
 	}
 
 	void convert(Int32& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<Int32>(_val);
 	}
 
 	void convert(Int64& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<Int64>(_val);
 	}
 
 	void convert(UInt8& val) const override
 	{
-		convertSignedToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt8>(_val);
 	}
 
 	void convert(UInt16& val) const override
 	{
-		convertSignedToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt16>(_val);
 	}
 
 	void convert(UInt32& val) const override
 	{
-		convertSignedToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt32>(_val);
 	}
 
 	void convert(UInt64& val) const override
 	{
-		convertSignedToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt64>(_val);
 	}
 
 #ifdef POCO_INT64_IS_LONG
 
 	void convert(long long& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<long long>(_val);
 	}
 
 	void convert(unsigned long long& val) const override
 	{
-		convertSignedToUnsigned(_val, val);
+		val = Impl::convertNumber<unsigned long long>(_val);
 	}
 
 #endif
 
 	void convert(bool& val) const override
 	{
-		val = (_val != 0);
+		val = Impl::convertNumber<bool>(_val);
 	}
 
 	void convert(float& val) const override
 	{
-		convertToFP(_val, val);
+		val = Impl::convertNumber<float>(_val);
 	}
 
 	void convert(double& val) const override
 	{
-		convertToFP(_val, val);
+		val = Impl::convertNumber<double>(_val);
 	}
 
 	void convert(char& val) const override
 	{
-		val = static_cast<char>(_val);
+		val = Impl::convertNumber<char>(_val);
 	}
 
 	void convert(std::string& val) const override
 	{
-		val = NumberFormatter::format(_val);
+		val.clear();
+		Impl::appendNumber(val, static_cast<FormattedType>(_val));
 	}
 
-	void convert(Poco::UTF16String& val) const override
+	void appendJSON(std::string& json) const override
 	{
-		const std::string str = NumberFormatter::format(_val);
-		Poco::UnicodeConverter::convert(str, val);
+		Impl::appendJSONNumber(json, static_cast<FormattedType>(_val));
 	}
 
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	void convert(DateTime& val) const override
 	{
-		return cloneHolder(pVarHolder, _val);
+		if constexpr (HOLDS_EPOCH_MICROSECONDS)
+			Impl::timeFromEpochMicroseconds(Impl::convertNumber<Int64>(_val), val);
+		else
+			VarHolder::convert(val);
 	}
 
-	const Int8& value() const
+	void convert(LocalDateTime& val) const override
 	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<Int8>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<Int8>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<Int8>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	Int8 _val;
-};
-
-
-template <>
-class VarHolderImpl<Int16>: public VarHolder
-{
-public:
-	VarHolderImpl(Int16 val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(Int16);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(Int32& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(double& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	void convert(Poco::UTF16String& val) const override
-	{
-		const std::string str = NumberFormatter::format(_val);
-		Poco::UnicodeConverter::convert(str, val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const Int16& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<Int16>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<Int16>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<Int16>::is_specialized;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	Int16 _val;
-};
-
-
-template <>
-class VarHolderImpl<Int32>: public VarHolder
-{
-public:
-	VarHolderImpl(Int32 val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(Int32);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(double& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const Int32& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<Int32>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<Int32>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<Int32>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	Int32 _val;
-};
-
-
-template <>
-class VarHolderImpl<Int64>: public VarHolder
-{
-public:
-	VarHolderImpl(Int64 val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(Int64);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(double& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	void convert(DateTime& dt) const override
-	{
-		dt = Timestamp(_val);
-	}
-
-	void convert(LocalDateTime& ldt) const override
-	{
-		ldt = Timestamp(_val);
+		if constexpr (HOLDS_EPOCH_MICROSECONDS)
+			Impl::timeFromEpochMicroseconds(Impl::convertNumber<Int64>(_val), val);
+		else
+			VarHolder::convert(val);
 	}
 
 	void convert(Timestamp& val) const override
 	{
-		val = Timestamp(_val);
+		if constexpr (HOLDS_EPOCH_MICROSECONDS)
+			Impl::timeFromEpochMicroseconds(Impl::convertNumber<Int64>(_val), val);
+		else
+			VarHolder::convert(val);
 	}
 
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const Int64& value() const
+	[[nodiscard]] const T& value() const
 	{
 		return _val;
 	}
 
-	bool isArray() const override
+	[[nodiscard]] bool isInteger() const override
 	{
-		return false;
+		return Impl::isIntegerType<T>();
 	}
 
-	bool isStruct() const override
+	[[nodiscard]] bool isSigned() const override
 	{
-		return false;
+		return Impl::isSignedType<T>();
 	}
 
-	bool isInteger() const override
+	[[nodiscard]] bool isNumeric() const override
 	{
-		return std::numeric_limits<Int64>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<Int64>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<Int64>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
+		return Impl::isNumericType<T>();
 	}
 
 protected:
@@ -1949,16 +1233,40 @@ protected:
 		return moveHolder(pVarHolder, _val);
 	}
 
+	bool assignNumber(const VarHolder& number) override
+	{
+		// There is no convert(long double&); arithmetic with a long double gives a long double anyway.
+		if constexpr (Impl::ConversionTarget<T>)
+		{
+			T value = 0;
+			number.convert(value);
+			_val = value;
+			return true;
+		}
+		else
+		{
+			return false;
+		}
+	}
+
 private:
-	Int64 _val;
+	static constexpr bool HOLDS_EPOCH_MICROSECONDS = std::is_integral_v<T>;
+
+	using FormattedType = std::conditional_t<std::is_floating_point_v<T>, T,
+		std::conditional_t<std::is_signed_v<T>, Int64, UInt64>>;
+		/// The type of the Impl::appendNumber() overload that formats the value.
+
+	T _val;
 };
 
 
-template <>
-class VarHolderImpl<UInt8>: public VarHolder
+template <Impl::EnumValue T>
+class VarHolderImpl<T>: public VarHolder
+	/// The VarHolder for enumeration types. It converts the value as its
+	/// underlying type, with Impl::convertNumber().
 {
 public:
-	VarHolderImpl(UInt8 val) noexcept: _val(val)
+	explicit VarHolderImpl(T val) noexcept: _val(val)
 	{
 	}
 
@@ -1972,133 +1280,112 @@ public:
 
 	const std::type_info& type() const override
 	{
-		return typeid(UInt8);
+		return typeid(T);
 	}
 
 	void convert(Int8& val) const override
 	{
-		convertUnsignedToSigned(_val, val);
+		val = Impl::convertNumber<Int8>(underlyingValue());
 	}
 
 	void convert(Int16& val) const override
 	{
-		convertUnsignedToSigned(_val, val);
+		val = Impl::convertNumber<Int16>(underlyingValue());
 	}
 
 	void convert(Int32& val) const override
 	{
-		val = static_cast<Int32>(_val);
+		val = Impl::convertNumber<Int32>(underlyingValue());
 	}
 
 	void convert(Int64& val) const override
 	{
-		val = static_cast<Int64>(_val);
+		val = Impl::convertNumber<Int64>(underlyingValue());
 	}
 
 	void convert(UInt8& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<UInt8>(underlyingValue());
 	}
 
 	void convert(UInt16& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<UInt16>(underlyingValue());
 	}
 
 	void convert(UInt32& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<UInt32>(underlyingValue());
 	}
 
 	void convert(UInt64& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<UInt64>(underlyingValue());
 	}
 
 #ifdef POCO_INT64_IS_LONG
 
 	void convert(long long& val) const override
 	{
-		val = static_cast<long long>(_val);
+		val = Impl::convertNumber<long long>(underlyingValue());
 	}
 
 	void convert(unsigned long long& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<unsigned long long>(underlyingValue());
 	}
 
 #endif
 
 	void convert(bool& val) const override
 	{
-		val = (_val != 0);
+		val = Impl::convertNumber<bool>(underlyingValue());
 	}
 
 	void convert(float& val) const override
 	{
-		convertToFP(_val, val);
+		val = Impl::convertNumber<float>(underlyingValue());
 	}
 
 	void convert(double& val) const override
 	{
-		convertToFP(_val, val);
+		val = Impl::convertNumber<double>(underlyingValue());
 	}
 
 	void convert(char& val) const override
 	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
+		val = Impl::convertNumber<char>(underlyingValue());
 	}
 
 	void convert(std::string& val) const override
 	{
-		val = NumberFormatter::format(_val);
+		val.clear();
+		Impl::appendNumber(val, Impl::convertNumber<FormattedType>(underlyingValue()));
 	}
 
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const UInt8& value() const
+	[[nodiscard]] const T& value() const
 	{
 		return _val;
 	}
 
-	bool isArray() const override
+	[[nodiscard]] bool isInteger() const override
 	{
-		return false;
+		return Impl::isIntegerType<std::underlying_type_t<T>>();
 	}
 
-	bool isStruct() const override
+	[[nodiscard]] bool isSigned() const override
 	{
-		return false;
+		return Impl::isSignedType<std::underlying_type_t<T>>();
 	}
 
-	bool isInteger() const override
+	[[nodiscard]] bool isNumeric() const override
 	{
-		return std::numeric_limits<UInt8>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<UInt8>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<UInt8>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
+		return Impl::isNumericType<std::underlying_type_t<T>>();
 	}
 
 protected:
@@ -2107,511 +1394,37 @@ protected:
 		return moveHolder(pVarHolder, _val);
 	}
 
+	VarHolder* cloneUnderlying(Placeholder<VarHolder>* pVarHolder) const override
+	{
+		if constexpr (std::is_convertible_v<T, std::underlying_type_t<T>>)
+			return cloneHolder(pVarHolder, static_cast<IntegerType>(underlyingValue()));
+		else
+			throw InvalidArgumentException("Arithmetic is not defined for a scoped enumeration");
+	}
+
 private:
-	UInt8 _val;
+	using FormattedType = std::conditional_t<Impl::isSignedType<std::underlying_type_t<T>>(), Int64, UInt64>;
+		/// The type in which the value is formatted as its number; an underlying char
+		/// is an unsigned byte, as in convertNumber().
+
+	using IntegerType = std::conditional_t<std::is_same_v<std::underlying_type_t<T>, char>, unsigned char, std::underlying_type_t<T>>;
+		/// The integer type of arithmetic with an unscoped enumeration; an underlying
+		/// char is an unsigned byte, as in convertNumber().
+
+	[[nodiscard]] std::underlying_type_t<T> underlyingValue() const
+	{
+		return static_cast<std::underlying_type_t<T>>(_val);
+	}
+
+	T _val;
 };
 
 
 template <>
-class VarHolderImpl<UInt16>: public VarHolder
+class Foundation_API VarHolderImpl<bool>: public VarHolder
 {
 public:
-	VarHolderImpl(UInt16 val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(UInt16);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = static_cast<Int64>(_val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(UInt32& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = _val;
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		val = static_cast<long long>(_val);
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		val = _val;
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(double& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const UInt16& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<UInt16>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<UInt16>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<UInt16>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	UInt16 _val;
-};
-
-
-template <>
-class VarHolderImpl<UInt32>: public VarHolder
-{
-public:
-	VarHolderImpl(UInt32 val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(UInt32);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = _val;
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		val = _val;
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(double& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const UInt32& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<UInt32>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<UInt32>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<UInt32>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	UInt32 _val;
-};
-
-
-template <>
-class VarHolderImpl<UInt64>: public VarHolder
-{
-public:
-	VarHolderImpl(UInt64 val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(UInt64);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = _val;
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		val = _val;
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(double& val) const override
-	{
-		convertToFP(_val, val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	void convert(DateTime& dt) const override
-	{
-		Int64 val;
-		convertUnsignedToSigned(_val, val);
-		dt = Timestamp(val);
-	}
-
-	void convert(LocalDateTime& ldt) const override
-	{
-		Int64 val;
-		convertUnsignedToSigned(_val, val);
-		ldt = Timestamp(val);
-	}
-
-	void convert(Timestamp& val) const override
-	{
-		Int64 tmp;
-		convertUnsignedToSigned(_val, tmp);
-		val = Timestamp(tmp);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const UInt64& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<UInt64>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<UInt64>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<UInt64>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	UInt64 _val;
-};
-
-
-template <>
-class VarHolderImpl<bool>: public VarHolder
-{
-public:
-	VarHolderImpl(bool val) noexcept: _val(val)
+	explicit VarHolderImpl(bool val) noexcept: _val(val)
 	{
 	}
 
@@ -2622,61 +1435,58 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
-	{
-		return typeid(bool);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
 	void convert(Int8& val) const override
 	{
-		val = static_cast<Int8>(_val ? 1 : 0);
+		val = Impl::convertNumber<Int8>(_val);
 	}
 
 	void convert(Int16& val) const override
 	{
-		val = static_cast<Int16>(_val ? 1 : 0);
+		val = Impl::convertNumber<Int16>(_val);
 	}
 
 	void convert(Int32& val) const override
 	{
-		val = static_cast<Int32>(_val ? 1 : 0);
+		val = Impl::convertNumber<Int32>(_val);
 	}
 
 	void convert(Int64& val) const override
 	{
-		val = static_cast<Int64>(_val ? 1 : 0);
+		val = Impl::convertNumber<Int64>(_val);
 	}
 
 	void convert(UInt8& val) const override
 	{
-		val = static_cast<UInt8>(_val ? 1 : 0);
+		val = Impl::convertNumber<UInt8>(_val);
 	}
 
 	void convert(UInt16& val) const override
 	{
-		val = static_cast<UInt16>(_val ? 1 : 0);
+		val = Impl::convertNumber<UInt16>(_val);
 	}
 
 	void convert(UInt32& val) const override
 	{
-		val = static_cast<UInt32>(_val ? 1 : 0);
+		val = Impl::convertNumber<UInt32>(_val);
 	}
 
 	void convert(UInt64& val) const override
 	{
-		val = static_cast<UInt64>(_val ? 1 : 0);
+		val = Impl::convertNumber<UInt64>(_val);
 	}
 
 #ifdef POCO_INT64_IS_LONG
 
 	void convert(long long& val) const override
 	{
-		val = static_cast<long long>(_val ? 1 : 0);
+		val = Impl::convertNumber<long long>(_val);
 	}
 
 	void convert(unsigned long long& val) const override
 	{
-		val = static_cast<unsigned long long>(_val ? 1 : 0);
+		val = Impl::convertNumber<unsigned long long>(_val);
 	}
 
 #endif
@@ -2688,67 +1498,36 @@ public:
 
 	void convert(float& val) const override
 	{
-		val = (_val ? 1.0f : 0.0f);
+		val = Impl::convertNumber<float>(_val);
 	}
 
 	void convert(double& val) const override
 	{
-		val = (_val ? 1.0 : 0.0);
+		val = Impl::convertNumber<double>(_val);
 	}
 
 	void convert(char& val) const override
 	{
-		val = static_cast<char>(_val ? 1 : 0);
+		val = Impl::convertNumber<char>(_val);
 	}
 
-	void convert(std::string& val) const override
-	{
-		val = (_val ? "true" : "false");
-	}
+	void convert(std::string& val) const override;
 
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	void appendJSON(std::string& json) const override;
+
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const bool& value() const
+	[[nodiscard]] const bool& value() const
 	{
 		return _val;
 	}
 
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<bool>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<bool>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<bool>::is_specialized;
-	}
-
-	bool isBoolean() const override
+	[[nodiscard]] bool isBoolean() const override
 	{
 		return true;
-	}
-
-	bool isString() const override
-	{
-		return false;
 	}
 
 protected:
@@ -2763,10 +1542,10 @@ private:
 
 
 template <>
-class VarHolderImpl<float>: public VarHolder
+class Foundation_API VarHolderImpl<char>: public VarHolder
 {
 public:
-	VarHolderImpl(float val) noexcept: _val(val)
+	explicit VarHolderImpl(char val) noexcept: _val(val)
 	{
 	}
 
@@ -2778,396 +1557,75 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
-	{
-		return typeid(float);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
 	void convert(Int8& val) const override
 	{
-		convertToSmaller(_val, val);
+		val = Impl::convertNumber<Int8>(_val);
 	}
 
 	void convert(Int16& val) const override
 	{
-		convertToSmaller(_val, val);
+		val = Impl::convertNumber<Int16>(_val);
 	}
 
 	void convert(Int32& val) const override
 	{
-		convertToSmaller(_val, val);
+		val = Impl::convertNumber<Int32>(_val);
 	}
 
 	void convert(Int64& val) const override
 	{
-		convertToSmaller(_val, val);
+		val = Impl::convertNumber<Int64>(_val);
 	}
 
 	void convert(UInt8& val) const override
 	{
-		convertSignedFloatToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt8>(_val);
 	}
 
 	void convert(UInt16& val) const override
 	{
-		convertSignedFloatToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt16>(_val);
 	}
 
 	void convert(UInt32& val) const override
 	{
-		convertSignedFloatToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt32>(_val);
 	}
 
 	void convert(UInt64& val) const override
 	{
-		convertSignedFloatToUnsigned(_val, val);
+		val = Impl::convertNumber<UInt64>(_val);
 	}
 
 #ifdef POCO_INT64_IS_LONG
 
 	void convert(long long& val) const override
 	{
-		convertToSmaller(_val, val);
+		val = Impl::convertNumber<long long>(_val);
 	}
 
 	void convert(unsigned long long& val) const override
 	{
-		convertSignedFloatToUnsigned(_val, val);
+		val = Impl::convertNumber<unsigned long long>(_val);
 	}
 
 #endif
 
 	void convert(bool& val) const override
 	{
-		val = _val > std::numeric_limits<float>::min() ||
-			_val < -1 * std::numeric_limits<float>::min();
+		val = Impl::convertNumber<bool>(_val);
 	}
 
 	void convert(float& val) const override
 	{
-		val = _val;
+		val = Impl::convertNumber<float>(_val);
 	}
 
 	void convert(double& val) const override
 	{
-		val = _val;
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const float& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<float>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<float>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<float>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	float _val;
-};
-
-
-template <>
-class VarHolderImpl<double>: public VarHolder
-{
-public:
-	VarHolderImpl(double val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(double);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertSignedFloatToUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertSignedFloatToUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertSignedFloatToUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		convertSignedFloatToUnsigned(_val, val);
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		convertSignedFloatToUnsigned(_val, val);
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = _val > std::numeric_limits<double>::min() ||
-			_val < -1 * std::numeric_limits<double>::min();
-	}
-
-	void convert(float& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(double& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const double& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<double>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<double>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<double>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	double _val;
-};
-
-
-template <>
-class VarHolderImpl<char>: public VarHolder
-{
-public:
-	VarHolderImpl(char val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(char);
-	}
-
-	void convert(Int8& val) const override
-	{
-		val = static_cast<Int8>(_val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		val = static_cast<UInt8>(_val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		val = static_cast<UInt8>(_val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = static_cast<UInt8>(_val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		val = static_cast<UInt8>(_val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		val = static_cast<UInt8>(_val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		val = static_cast<UInt8>(_val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = static_cast<UInt8>(_val);
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		val = static_cast<long long>(_val);
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		val = static_cast<unsigned long long>(_val);
-	}
-
-#endif
-
-	void convert(bool& val) const override
-	{
-		val = (_val != '\0');
-	}
-
-	void convert(float& val) const override
-	{
-		val = static_cast<float>(_val);
-	}
-
-	void convert(double& val) const override
-	{
-		val = static_cast<double>(_val);
+		val = Impl::convertNumber<double>(_val);
 	}
 
 	void convert(char& val) const override
@@ -3175,54 +1633,18 @@ public:
 		val = _val;
 	}
 
-	void convert(std::string& val) const override
-	{
-		val = std::string(1, _val);
-	}
+	void convert(std::string& val) const override;
 
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	void appendJSON(std::string& json) const override;
+
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const char& value() const
+	[[nodiscard]] const char& value() const
 	{
 		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<char>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<char>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<char>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
 	}
 
 protected:
@@ -3237,14 +1659,14 @@ private:
 
 
 template <>
-class VarHolderImpl<std::string>: public VarHolder
+class Foundation_API VarHolderImpl<std::string>: public VarHolder
 {
 public:
-	VarHolderImpl(const char* pVal): _val(pVal)
+	explicit VarHolderImpl(const char* pVal): _val(pVal)
 	{
 	}
 
-	VarHolderImpl(const std::string& val) : _val(val)
+	explicit VarHolderImpl(const std::string& val) : _val(val)
 	{
 	}
 
@@ -3258,160 +1680,109 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
-	{
-		return typeid(std::string);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
 	void convert(Int8& val) const override
 	{
-		const int v = NumberParser::parse(_val);
-		convertToSmaller(v, val);
+		val = Impl::parseNumber<Int8>(_val);
 	}
 
 	void convert(Int16& val) const override
 	{
-		const int v = NumberParser::parse(_val);
-		convertToSmaller(v, val);
+		val = Impl::parseNumber<Int16>(_val);
 	}
 
 	void convert(Int32& val) const override
 	{
-		val = NumberParser::parse(_val);
+		val = Impl::parseNumber<Int32>(_val);
 	}
 
 	void convert(Int64& val) const override
 	{
-		val = NumberParser::parse64(_val);
+		val = Impl::parseNumber<Int64>(_val);
 	}
 
 	void convert(UInt8& val) const override
 	{
-		const unsigned int v = NumberParser::parseUnsigned(_val);
-		convertToSmallerUnsigned(v, val);
+		val = Impl::parseNumber<UInt8>(_val);
 	}
 
 	void convert(UInt16& val) const override
 	{
-		const unsigned int v = NumberParser::parseUnsigned(_val);
-		convertToSmallerUnsigned(v, val);
+		val = Impl::parseNumber<UInt16>(_val);
 	}
 
 	void convert(UInt32& val) const override
 	{
-		val = NumberParser::parseUnsigned(_val);
+		val = Impl::parseNumber<UInt32>(_val);
 	}
 
 	void convert(UInt64& val) const override
 	{
-		val = NumberParser::parseUnsigned64(_val);
+		val = Impl::parseNumber<UInt64>(_val);
 	}
 
 #ifdef POCO_INT64_IS_LONG
 
 	void convert(long long& val) const override
 	{
-		val = NumberParser::parse64(_val);
+		val = Impl::parseNumber<long long>(_val);
 	}
 
 	void convert(unsigned long long& val) const override
 	{
-		val = NumberParser::parseUnsigned64(_val);
+		val = Impl::parseNumber<unsigned long long>(_val);
 	}
 
 #endif
 
-	void convert(bool& val) const override
-	{
-		if (_val.empty())
-		{
-			val = false;
-			return;
-		}
-
-		static const std::string VAL_FALSE("false");
-		static const std::string VAL_INT_FALSE("0");
-		val = (_val != VAL_INT_FALSE &&
-			(icompare(_val, VAL_FALSE) != 0));
-	}
+	void convert(bool& val) const override;
 
 	void convert(float& val) const override
 	{
-		const double v = NumberParser::parseFloat(_val);
-		convertToSmaller(v, val);
+		val = Impl::parseNumber<float>(_val);
 	}
 
 	void convert(double& val) const override
 	{
-		val = NumberParser::parseFloat(_val);
+		val = Impl::parseNumber<double>(_val);
 	}
 
-	void convert(char& val) const override
-	{
-		if (_val.empty())
-			val = '\0';
-		else
-			val = _val[0];
-	}
+	void convert(char& val) const override;
 
 	void convert(std::string& val) const override
 	{
 		val = _val;
 	}
 
-	void convert(Poco::UTF16String& val) const override
-	{
-		Poco::UnicodeConverter::convert(_val, val);
-	}
+	void convert(Poco::UTF16String& val) const override;
 
-	void convert(DateTime& val) const override
-	{
-		int tzd = 0;
-		if (!DateTimeParser::tryParse(DateTimeFormat::ISO8601_FORMAT, _val, val, tzd))
-			throw BadCastException("string -> DateTime");
-	}
+	void appendJSON(std::string& json) const override;
 
-	void convert(LocalDateTime& ldt) const override
-	{
-		int tzd = 0;
-		DateTime tmp;
-		if (!DateTimeParser::tryParse(DateTimeFormat::ISO8601_FORMAT, _val, tmp, tzd))
-			throw BadCastException("string -> LocalDateTime");
+	void convert(DateTime& val) const override;
 
-		ldt = LocalDateTime(tzd, tmp, false);
-	}
+	void convert(LocalDateTime& ldt) const override;
 
-	void convert(Timestamp& ts) const override
-	{
-		int tzd = 0;
-		DateTime tmp;
-		if (!DateTimeParser::tryParse(DateTimeFormat::ISO8601_FORMAT, _val, tmp, tzd))
-			throw BadCastException("string -> Timestamp");
+	void convert(Timestamp& ts) const override;
 
-		ts = tmp.timestamp();
-	}
+	void convert(UUID& uuid) const override;
 
-	void convert(UUID& uuid) const override
-	{
-		uuid.parse(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const std:: string& value() const
+	[[nodiscard]] const std::string& value() const
 	{
 		return _val;
 	}
 
-	bool isString() const override
+	[[nodiscard]] bool isString() const override
 	{
 		return true;
 	}
 
-	std::size_t size() const override
+	[[nodiscard]] std::size_t size() const override
 	{
 		return _val.length();
 	}
@@ -3450,14 +1821,12 @@ private:
 
 
 template <>
-class VarHolderImpl<UTF16String>: public VarHolder
+class Foundation_API VarHolderImpl<UTF16String>: public VarHolder
 {
 public:
-	VarHolderImpl(const char* pVal) : _val(Poco::UnicodeConverter::to<UTF16String>(pVal))
-	{
-	}
+	explicit VarHolderImpl(const char* pVal);
 
-	VarHolderImpl(const Poco::UTF16String& val) : _val(val)
+	explicit VarHolderImpl(const Poco::UTF16String& val) : _val(val)
 	{
 	}
 
@@ -3471,158 +1840,71 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
-	{
-		return typeid(Poco::UTF16String);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(Int8& val) const override
-	{
-		const int v = NumberParser::parse(toStdString());
-		convertToSmaller(v, val);
-	}
+	void convert(Int8& val) const override;
 
-	void convert(Int16& val) const override
-	{
-		const int v = NumberParser::parse(toStdString());
-		convertToSmaller(v, val);
-	}
+	void convert(Int16& val) const override;
 
-	void convert(Int32& val) const override
-	{
-		val = NumberParser::parse(toStdString());
-	}
+	void convert(Int32& val) const override;
 
-	void convert(Int64& val) const override
-	{
-		val = NumberParser::parse64(toStdString());
-	}
+	void convert(Int64& val) const override;
 
-	void convert(UInt8& val) const override
-	{
-		const unsigned int v = NumberParser::parseUnsigned(toStdString());
-		convertToSmallerUnsigned(v, val);
-	}
+	void convert(UInt8& val) const override;
 
-	void convert(UInt16& val) const override
-	{
-		const unsigned int v = NumberParser::parseUnsigned(toStdString());
-		convertToSmallerUnsigned(v, val);
-	}
+	void convert(UInt16& val) const override;
 
-	void convert(UInt32& val) const override
-	{
-		val = NumberParser::parseUnsigned(toStdString());
-	}
+	void convert(UInt32& val) const override;
 
-	void convert(UInt64& val) const override
-	{
-		val = NumberParser::parseUnsigned64(toStdString());
-	}
+	void convert(UInt64& val) const override;
 
 #ifdef POCO_INT64_IS_LONG
 
-	void convert(long long& val) const override
-	{
-		val = NumberParser::parse64(toStdString());
-	}
+	void convert(long long& val) const override;
 
-	void convert(unsigned long long& val) const override
-	{
-		val = NumberParser::parseUnsigned64(toStdString());
-	}
+	void convert(unsigned long long& val) const override;
 
 #endif
 
-	void convert(bool& val) const override
-	{
-		static const std::string VAL_FALSE("false");
-		static const std::string VAL_INT_FALSE("0");
+	void convert(bool& val) const override;
 
-		if (_val.empty()) val = false;
+	void convert(float& val) const override;
 
-		std::string str;
-		UnicodeConverter::convert(_val, str);
-		val = (str != VAL_INT_FALSE &&
-			(icompare(str, VAL_FALSE) != 0));
-	}
+	void convert(double& val) const override;
 
-	void convert(float& val) const override
-	{
-		const double v = NumberParser::parseFloat(toStdString());
-		convertToSmaller(v, val);
-	}
-
-	void convert(double& val) const override
-	{
-		val = NumberParser::parseFloat(toStdString());
-	}
-
-	void convert(char& val) const override
-	{
-		if (_val.empty())
-			val = '\0';
-		else
-		{
-			std::string s;
-			UnicodeConverter::convert(_val, s);
-			val = s[0];
-		}
-	}
+	void convert(char& val) const override;
 
 	void convert(Poco::UTF16String& val) const override
 	{
 		val = _val;
 	}
 
-	void convert(std::string& val) const override
-	{
-		UnicodeConverter::convert(_val, val);
-	}
+	void convert(std::string& val) const override;
 
-	void convert(DateTime& val) const override
-	{
-		int tzd = 0;
-		if (!DateTimeParser::tryParse(DateTimeFormat::ISO8601_FORMAT, toStdString(), val, tzd))
-			throw BadCastException("string -> DateTime");
-	}
+	void appendJSON(std::string& json) const override;
 
-	void convert(LocalDateTime& ldt) const override
-	{
-		int tzd = 0;
-		DateTime tmp;
-		if (!DateTimeParser::tryParse(DateTimeFormat::ISO8601_FORMAT, toStdString(), tmp, tzd))
-			throw BadCastException("string -> LocalDateTime");
+	void convert(DateTime& val) const override;
 
-		ldt = LocalDateTime(tzd, tmp, false);
-	}
+	void convert(LocalDateTime& ldt) const override;
 
-	void convert(Timestamp& ts) const override
-	{
-		int tzd = 0;
-		DateTime tmp;
-		if (!DateTimeParser::tryParse(DateTimeFormat::ISO8601_FORMAT, toStdString(), tmp, tzd))
-			throw BadCastException("string -> Timestamp");
+	void convert(Timestamp& ts) const override;
 
-		ts = tmp.timestamp();
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const Poco::UTF16String& value() const
+	[[nodiscard]] const Poco::UTF16String& value() const
 	{
 		return _val;
 	}
 
-	bool isString() const override
+	[[nodiscard]] bool isString() const override
 	{
 		return true;
 	}
 
-	std::size_t size() const override
+	[[nodiscard]] std::size_t size() const override
 	{
 		return _val.length();
 	}
@@ -3656,631 +1938,27 @@ protected:
 	}
 
 private:
-	std::string toStdString() const
-	{
-		std::string str;
-		UnicodeConverter::convert(_val, str);
-		return str;
-	}
+	[[nodiscard]] std::string toStdString() const;
 
 	Poco::UTF16String _val;
 };
 
 
-#ifndef POCO_INT64_IS_LONG
-
-
-template <>
-class VarHolderImpl<long>: public VarHolder
+// Matched by its template arguments, not by a constrained VarHolderImpl<C>: GCC 12 gives internal linkage
+// to the members of a partial specialization whose arguments repeat those of another one (the number
+// holder), so Foundation could not export their explicit instantiations.
+template <template <typename, typename> class S, typename E, typename A>
+	requires Impl::SequenceValue<S<E, A>>
+class VarHolderImpl<S<E, A>>: public VarHolder
+	/// The VarHolder for std::vector, std::list and std::deque. Var accesses
+	/// and iterates over their elements if they are Var.
 {
 public:
-	VarHolderImpl(long val) noexcept: _val(val)
+	explicit VarHolderImpl(const S<E, A>& val): _val(val)
 	{
 	}
 
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator = (const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(long);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		val = static_cast<Int32>(_val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = static_cast<Int64>(_val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		val = static_cast<float>(_val);
-	}
-
-	void convert(double& val) const override
-	{
-		val = static_cast<double>(_val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const long& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<long>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<long>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<long>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	long _val;
-};
-
-
-template <>
-class VarHolderImpl<unsigned long>: public VarHolder
-{
-public:
-	VarHolderImpl(unsigned long val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator = (const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(unsigned long);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = static_cast<UInt64>(_val);
-	}
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		val = static_cast<float>(_val);
-	}
-
-	void convert(double& val) const override
-	{
-		val = static_cast<double>(_val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const unsigned long& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<unsigned long>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<unsigned long>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<unsigned long>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	unsigned long _val;
-};
-
-
-#else // if defined (POCO_INT64_IS_LONG)
-
-
-template <>
-class VarHolderImpl<long long>: public VarHolder
-{
-public:
-	VarHolderImpl(long long val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(long long);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertToSmaller(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = static_cast<Int64>(_val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(long long& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		convertSignedToUnsigned(_val, val);
-	}
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		val = static_cast<float>(_val);
-	}
-
-	void convert(double& val) const override
-	{
-		val = static_cast<double>(_val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const long long& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<long long>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<long long>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<long long>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	long long _val;
-};
-
-
-template <>
-class VarHolderImpl<unsigned long long>: public VarHolder
-{
-public:
-	VarHolderImpl(unsigned long long val) noexcept: _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(unsigned long long);
-	}
-
-	void convert(Int8& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int16& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int32& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(Int64& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(UInt8& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt16& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt32& val) const override
-	{
-		convertToSmallerUnsigned(_val, val);
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = static_cast<UInt64>(_val);
-	}
-
-	void convert(long long& val) const override
-	{
-		convertUnsignedToSigned(_val, val);
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(bool& val) const override
-	{
-		val = (_val != 0);
-	}
-
-	void convert(float& val) const override
-	{
-		val = static_cast<float>(_val);
-	}
-
-	void convert(double& val) const override
-	{
-		val = static_cast<double>(_val);
-	}
-
-	void convert(char& val) const override
-	{
-		UInt8 tmp;
-		convert(tmp);
-		val = static_cast<char>(tmp);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = NumberFormatter::format(_val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const unsigned long long& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return std::numeric_limits<unsigned long long>::is_integer;
-	}
-
-	bool isSigned() const override
-	{
-		return std::numeric_limits<unsigned long long>::is_signed;
-	}
-
-	bool isNumeric() const override
-	{
-		return std::numeric_limits<unsigned long long>::is_specialized;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	unsigned long long _val;
-};
-
-
-#endif // POCO_INT64_IS_LONG
-
-
-template <typename T>
-class VarHolderImpl<std::vector<T>>: public VarHolder
-{
-public:
-	VarHolderImpl(const std::vector<T>& val): _val(val)
-	{
-	}
-
-	explicit VarHolderImpl(std::vector<T>&& val) noexcept(std::is_nothrow_move_constructible_v<std::vector<T>>): _val(std::move(val))
+	explicit VarHolderImpl(S<E, A>&& val) noexcept(std::is_nothrow_move_constructible_v<S<E, A>>): _val(std::move(val))
 	{
 	}
 
@@ -4290,52 +1968,60 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
+	[[nodiscard]] const std::type_info& type() const override
 	{
-		return typeid(std::vector<T>);
+		return typeid(S<E, A>);
 	}
 
 	void convert(std::string& val) const override
 	{
-		Impl::containerToJSON(_val, val);
+		std::string json;
+		Impl::containerToJSON(_val, json);
+		val = std::move(json);
 	}
 
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	void appendJSON(std::string& json) const override
+	{
+		Impl::containerToJSON(_val, json);
+	}
+
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const std::vector<T>& value() const
+	[[nodiscard]] const S<E, A>& value() const
 	{
 		return _val;
 	}
 
-	bool isVector() const override
+	[[nodiscard]] bool isArray() const override
 	{
 		return true;
 	}
 
-	std::size_t size() const override
+	[[nodiscard]] bool isVector() const override
+	{
+		return IS_VECTOR;
+	}
+
+	[[nodiscard]] bool isList() const override
+	{
+		return IS_LIST;
+	}
+
+	[[nodiscard]] bool isDeque() const override
+	{
+		return IS_DEQUE;
+	}
+
+	[[nodiscard]] std::size_t size() const override
 	{
 		return _val.size();
 	}
 
-	T& operator[](typename std::vector<T>::size_type n)
-	{
-		if (n < size()) return _val.operator[](n);
-
-		throw RangeException("List index out of range");
-	}
-
-	const T& operator[](typename std::vector<T>::size_type n) const
-	{
-		if (n < size()) return _val.operator[](n);
-
-		throw RangeException("List index out of range");
-	}
-
 protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<std::vector<T>>) override
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<S<E, A>>) override
 	{
 		return moveHolder(pVarHolder, _val);
 	}
@@ -4350,348 +2036,162 @@ protected:
 		return assignSequenceFrom(_val, source);
 	}
 
-private:
-	std::vector<T> _val;
-};
+	using VarHolder::at;
 
-
-template <typename T>
-class VarHolderImpl<std::list<T>>: public VarHolder
-{
-public:
-	VarHolderImpl(const std::list<T>& val): _val(val)
+	[[nodiscard]] Var& at(std::size_t index) override
 	{
+		return const_cast<Var&>(std::as_const(*this).at(index));
 	}
 
-	explicit VarHolderImpl(std::list<T>&& val) noexcept(std::is_nothrow_move_constructible_v<std::list<T>>): _val(std::move(val))
+	[[nodiscard]] const Var& at(std::size_t index) const override
 	{
+		if constexpr (std::is_same_v<ElementType, Var>)
+		{
+			if (index < _val.size()) return *std::next(_val.begin(), static_cast<std::ptrdiff_t>(index));
+
+			throw RangeException(IS_VECTOR ? "Vector index out of range" : (IS_LIST ? "List index out of range" : "Deque index out of range"));
+		}
+		else throw InvalidAccessException("Not a container of Var.");
 	}
 
-	~VarHolderImpl() override = default;
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
+	void moveCursor(Impl::ElementCursor& cursor, std::size_t position) const override
 	{
-		return typeid(std::list<T>);
+		Impl::moveCursor(_val, cursor, position);
 	}
 
-	void convert(std::string& val) const override
+	using VarHolder::element;
+
+	[[nodiscard]] const Var* element(const Impl::ElementCursor& cursor, std::size_t position) const override
 	{
-		Impl::containerToJSON(_val, val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const std::list<T>& value() const
-	{
-		return _val;
-	}
-
-	bool isList() const override
-	{
-		return true;
-	}
-
-	std::size_t size() const override
-	{
-		return _val.size();
-	}
-
-	T& operator[](typename std::list<T>::size_type n)
-	{
-		if (n >= size())
-			throw RangeException("List index out of range");
-
-		typename std::list<T>::size_type counter = 0;
-		typename std::list<T>::iterator it = _val.begin();
-		for (; counter < n; ++counter) ++it;
-
-		return *it;
-	}
-
-	const T& operator[](typename std::list<T>::size_type n) const
-	{
-		if (n >= size())
-			throw RangeException("List index out of range");
-
-		typename std::list<T>::size_type counter = 0;
-		typename std::list<T>::const_iterator it = _val.begin();
-		for (; counter < n; ++counter) ++it;
-
-		return *it;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<std::list<T>>) override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-	[[nodiscard]] bool holdsAddress(const void* pAddress) const override
-	{
-		return sequenceHoldsAddress(_val, pAddress);
-	}
-
-	[[nodiscard]] bool assignContainerFrom(const VarHolder& source) override
-	{
-		return assignSequenceFrom(_val, source);
+		if constexpr (std::is_same_v<ElementType, Var>)
+			return (position < _val.size()) ? &*Impl::cursorIterator(_val, cursor, position) : nullptr;
+		else
+			throw InvalidAccessException("Not a container of Var.");
 	}
 
 private:
-	std::list<T> _val;
+	using ElementType = E;
+
+	static constexpr bool IS_VECTOR = std::is_same_v<S<E, A>, std::vector<ElementType>>;
+	static constexpr bool IS_LIST = std::is_same_v<S<E, A>, std::list<ElementType>>;
+	static constexpr bool IS_DEQUE = std::is_same_v<S<E, A>, std::deque<ElementType>>;
+
+	S<E, A> _val;
 };
 
 
-template <typename T>
-class VarHolderImpl<std::deque<T>>: public VarHolder
+namespace Impl {
+
+
+template <TimeValue T>
+class TimeVarHolder: public VarHolder
+	/// The implementation of VarHolderImpl for DateTime, LocalDateTime and Timestamp.
 {
 public:
-	VarHolderImpl(const std::deque<T>& val): _val(val)
+	explicit TimeVarHolder(const T& val) noexcept(std::is_nothrow_copy_constructible_v<T>): _val(val)
 	{
 	}
 
-	explicit VarHolderImpl(std::deque<T>&& val) noexcept(std::is_nothrow_move_constructible_v<std::deque<T>>): _val(std::move(val))
-	{
-	}
+	~TimeVarHolder() override = default;
 
-	~VarHolderImpl() override = default;
+	TimeVarHolder() = delete;
+	TimeVarHolder(const TimeVarHolder&) = delete;
+	TimeVarHolder& operator=(const TimeVarHolder&) = delete;
 
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
+	[[nodiscard]] const std::type_info& type() const override;
 
-	const std::type_info& type() const override
-	{
-		return typeid(std::deque<T>);
-	}
+	void convert(Int64& val) const override;
 
-	void convert(std::string& val) const override
-	{
-		Impl::containerToJSON(_val, val);
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const std::deque<T>& value() const
-	{
-		return _val;
-	}
-
-	bool isDeque() const override
-	{
-		return true;
-	}
-
-	std::size_t size() const override
-	{
-		return _val.size();
-	}
-
-	T& operator[](typename std::deque<T>::size_type n)
-	{
-		if (n < size()) return _val.operator[](n);
-
-		throw RangeException("List index out of range");
-	}
-
-	const T& operator[](typename std::deque<T>::size_type n) const
-	{
-		if (n < size()) return _val.operator[](n);
-
-		throw RangeException("List index out of range");
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<std::deque<T>>) override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-	[[nodiscard]] bool holdsAddress(const void* pAddress) const override
-	{
-		return sequenceHoldsAddress(_val, pAddress);
-	}
-
-	[[nodiscard]] bool assignContainerFrom(const VarHolder& source) override
-	{
-		return assignSequenceFrom(_val, source);
-	}
-
-private:
-	std::deque<T> _val;
-};
-
-
-template <>
-class VarHolderImpl<DateTime>: public VarHolder
-{
-public:
-	VarHolderImpl(const DateTime& val) noexcept(std::is_nothrow_copy_constructible_v<DateTime>): _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(DateTime);
-	}
-
-	void convert(Int8 & /*val*/) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(Int16 & /*val*/) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(Int32 & /*val*/) const override
-	{
-		throw BadCastException();
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = _val.timestamp().epochMicroseconds();
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = _val.timestamp().epochMicroseconds();
-	}
+	void convert(UInt64& val) const override;
 
 #ifdef POCO_INT64_IS_LONG
 
-	void convert(long long& val) const override
-	{
-		val = _val.timestamp().epochMicroseconds();
-	}
+	void convert(long long& val) const override;
 
-	void convert(unsigned long long& val) const override
-	{
-		val = _val.timestamp().epochMicroseconds();
-	}
+	void convert(unsigned long long& val) const override;
 
 #endif
 
-	void convert(std::string& val) const override
-	{
-		val = DateTimeFormatter::format(_val, Poco::DateTimeFormat::ISO8601_FORMAT);
-	}
+	void convert(std::string& val) const override;
 
-	void convert(DateTime& val) const override
-	{
-		val = _val;
-	}
+	void appendJSON(std::string& json) const override;
 
-	void convert(LocalDateTime &ldt) const override
-	{
-		ldt = _val.timestamp();
-	}
+	void convert(DateTime& val) const override;
 
-	void convert(Timestamp &ts) const override
-	{
-		ts = _val.timestamp();
-	}
+	void convert(LocalDateTime& ldt) const override;
 
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	void convert(Timestamp& ts) const override;
+
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
 
-	const DateTime& value() const
+	[[nodiscard]] const T& value() const
 	{
 		return _val;
 	}
 
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return false;
-	}
-
-	bool isSigned() const override
-	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-	bool isDate() const override
+	[[nodiscard]] bool isDate() const override
 	{
 		return true;
 	}
 
-	bool isTime() const override
+	[[nodiscard]] bool isTime() const override
 	{
 		return true;
 	}
 
-	bool isDateTime() const override
+	[[nodiscard]] bool isDateTime() const override
 	{
 		return true;
-	}
-
-	bool isUUID() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
 	}
 
 private:
-	DateTime _val;
+	[[nodiscard]] Timestamp utcTimestamp() const;
+		/// Returns the UTC time of the value; LocalDateTime::timestamp() returns its local time.
+
+	T _val;
+};
+
+
+} // namespace Impl
+
+
+// The members are in the primary template Impl::TimeVarHolder, which Foundation instantiates: Clang 16
+// rejects out-of-line member definitions of a partial specialization with the arguments of the primary
+// template, and GCC 12 would not export them (see the sequence holder).
+template <Impl::TimeValue T>
+class VarHolderImpl<T>: public Impl::TimeVarHolder<T>
+	/// The VarHolder for DateTime, LocalDateTime and Timestamp. It converts
+	/// the value through its UTC time, to integers as microseconds since the epoch.
+{
+public:
+	using Impl::TimeVarHolder<T>::TimeVarHolder;
+
+	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
+
+	VarHolderImpl() = delete;
+	VarHolderImpl(const VarHolderImpl&) = delete;
+	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
+
+protected:
+	// Declared here so that the Placeholder stores the holder locally (see VarHolder); cloneHolder()
+	// copies the value, which is private in Impl::TimeVarHolder, as moveHolder() would.
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return this->cloneHolder(pVarHolder, this->value());
+	}
 };
 
 
 template <>
-class VarHolderImpl<LocalDateTime>: public VarHolder
+class Foundation_API VarHolderImpl<UUID>: public VarHolder
 {
 public:
-	VarHolderImpl(const LocalDateTime& val) noexcept(std::is_nothrow_copy_constructible_v<LocalDateTime>): _val(val)
+	explicit VarHolderImpl(const UUID& val) noexcept(std::is_nothrow_copy_constructible_v<UUID>): _val(val)
 	{
 	}
 
@@ -4703,298 +2203,15 @@ public:
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
 
-	const std::type_info& type() const override
-	{
-		return typeid(LocalDateTime);
-	}
+	[[nodiscard]] const std::type_info& type() const override;
 
-	void convert(Int64& val) const override
-	{
-		val = _val.timestamp().epochMicroseconds();
-	}
+	void convert(std::string& val) const override;
 
-	void convert(UInt64& val) const override {
-		val = _val.timestamp().epochMicroseconds();
-	}
+	void appendJSON(std::string& json) const override;
 
-#ifdef POCO_INT64_IS_LONG
+	void convert(UUID& val) const override;
 
-	void convert(long long& val) const override
-	{
-		val = _val.timestamp().epochMicroseconds();
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		val = _val.timestamp().epochMicroseconds();
-	}
-
-#endif
-
-	void convert(std::string& val) const override
-	{
-		val = DateTimeFormatter::format(_val, Poco::DateTimeFormat::ISO8601_FORMAT);
-	}
-
-	void convert(DateTime& val) const override
-	{
-		val = _val.timestamp();
-	}
-
-	void convert(LocalDateTime &ldt) const override
-	{
-		ldt = _val;
-	}
-
-	void convert(Timestamp &ts) const override
-	{
-		ts = _val.timestamp();
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const LocalDateTime& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return false;
-	}
-
-	bool isSigned() const override
-	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-	bool isDate() const override
-	{
-		return true;
-	}
-
-	bool isTime() const override
-	{
-		return true;
-	}
-
-	bool isDateTime() const override
-	{
-		return true;
-	}
-
-	bool isUUID() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	LocalDateTime _val;
-};
-
-
-template <>
-class VarHolderImpl<Timestamp>: public VarHolder
-{
-public:
-	VarHolderImpl(const Timestamp& val) noexcept(std::is_nothrow_copy_constructible_v<Timestamp>): _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(Timestamp);
-	}
-
-	void convert(Int64& val) const override
-	{
-		val = _val.epochMicroseconds();
-	}
-
-	void convert(UInt64& val) const override
-	{
-		val = _val.epochMicroseconds();
-	}
-
-#ifdef POCO_INT64_IS_LONG
-
-	void convert(long long& val) const override
-	{
-		val = _val.epochMicroseconds();
-	}
-
-	void convert(unsigned long long& val) const override
-	{
-		val = _val.epochMicroseconds();
-	}
-
-#endif
-
-	void convert(std::string& val) const override
-	{
-		val = DateTimeFormatter::format(_val, Poco::DateTimeFormat::ISO8601_FORMAT);
-	}
-
-	void convert(DateTime& val) const override
-	{
-		val = _val;
-	}
-
-	void convert(LocalDateTime &ldt) const override
-	{
-		ldt = _val;
-	}
-
-	void convert(Timestamp &ts) const override
-	{
-		ts = _val;
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
-	{
-		return cloneHolder(pVarHolder, _val);
-	}
-
-	const Timestamp& value() const
-	{
-		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return false;
-	}
-
-	bool isSigned() const override
-	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-	bool isDate() const override
-	{
-		return true;
-	}
-
-	bool isTime() const override
-	{
-		return true;
-	}
-
-	bool isDateTime() const override
-	{
-		return true;
-	}
-
-	bool isUUID() const override
-	{
-		return false;
-	}
-
-protected:
-	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
-	{
-		return moveHolder(pVarHolder, _val);
-	}
-
-private:
-	Timestamp _val;
-};
-
-
-template <>
-class VarHolderImpl<UUID>: public VarHolder
-{
-public:
-	VarHolderImpl(const UUID& val) noexcept(std::is_nothrow_copy_constructible_v<UUID>): _val(val)
-	{
-	}
-
-	~VarHolderImpl() override = default;
-
-	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
-
-	VarHolderImpl() = delete;
-	VarHolderImpl(const VarHolderImpl&) = delete;
-	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
-
-	const std::type_info& type() const override
-	{
-		return typeid(UUID);
-	}
-
-	void convert(std::string& val) const override
-	{
-		val = _val.toString();
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}
@@ -5002,56 +2219,6 @@ public:
 	const UUID& value() const
 	{
 		return _val;
-	}
-
-	bool isArray() const override
-	{
-		return false;
-	}
-
-	bool isStruct() const override
-	{
-		return false;
-	}
-
-	bool isInteger() const override
-	{
-		return false;
-	}
-
-	bool isSigned() const override
-	{
-		return false;
-	}
-
-	bool isNumeric() const override
-	{
-		return false;
-	}
-
-	bool isBoolean() const override
-	{
-		return false;
-	}
-
-	bool isString() const override
-	{
-		return false;
-	}
-
-	bool isDate() const override
-	{
-		return false;
-	}
-
-	bool isTime() const override
-	{
-		return false;
-	}
-
-	bool isDateTime() const override
-	{
-		return false;
 	}
 
 	bool isUUID() const override
@@ -5077,6 +2244,9 @@ using Array = Vector;
 
 
 } // namespace Poco::Dynamic
+
+
+#include "Poco/Dynamic/VarHolderInstantiations.h"
 
 
 #endif // Foundation_VarHolder_INCLUDED

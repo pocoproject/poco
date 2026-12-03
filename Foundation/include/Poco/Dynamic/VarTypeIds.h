@@ -23,6 +23,7 @@
 #include "Poco/ValueTypeId.h"
 #include "Poco/UTFString.h"
 #include <deque>
+#include <functional>
 #include <list>
 #include <map>
 #include <set>
@@ -100,6 +101,7 @@ POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LONG_LONG, long long);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UNSIGNED_LONG_LONG, unsigned long long);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::FLOAT, float);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DOUBLE, double);
+POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LONG_DOUBLE, long double);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::STRING, std::string);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UTF16_STRING, UTF16String);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DATE_TIME, DateTime);
@@ -109,8 +111,8 @@ POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UUID, UUID);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::VECTOR, std::vector<Var>);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LIST, std::list<Var>);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DEQUE, std::deque<Var>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DYNAMIC_STRUCT, Struct<std::string, std::map<std::string, Var>, std::set<std::string>>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::INT_STRUCT, Struct<int, std::map<int, Var>, std::set<int>>);
+POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DYNAMIC_STRUCT, Struct<std::string, std::map<std::string, Var, std::less<>>, std::set<std::string, std::less<>>>);
+POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::INT_STRUCT, Struct<int, std::map<int, Var, std::less<>>, std::set<int, std::less<>>>);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::STRING_PAIR, Pair<std::string>);
 POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::INT_PAIR, Pair<int>);
 

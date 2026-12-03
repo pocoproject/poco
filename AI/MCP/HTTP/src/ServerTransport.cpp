@@ -317,7 +317,7 @@ namespace
 		/// parameter: an integer as the same number, 42.0 as well as 42, any
 		/// other value as the same text.
 	{
-		if (annotation.type == "integer" && !value.isBoolean() && !value.isString() && value.isNumeric() && isDecimal(received))
+		if (annotation.type == "integer" && !value.isString() && value.isNumeric() && isDecimal(received))
 		{
 			double number = 0;
 			return Poco::NumberParser::tryParseFloat(received, number) && number == value.convert<double>();

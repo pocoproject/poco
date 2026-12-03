@@ -10,7 +10,7 @@ ifdef POCO_ENABLE_TRACE
 INCLUDE += -I$(POCO_BASE)/dependencies/cpptrace/include
 endif
 
-objects = ArchiveStrategy Ascii ASCIIEncoding AsyncChannel AsyncNotificationCenter ActiveThreadPool\
+objects = Any ArchiveStrategy Ascii ASCIIEncoding AsyncChannel AsyncNotificationCenter ActiveThreadPool\
 	Base32Decoder Base32Encoder Base64Decoder Base64Encoder \
 	BinaryReader BinaryWriter Bugcheck ByteOrder Channel Checksum Clock Configurable ConsoleChannel \
 	Adler32 CpuFeatures CRC \
