@@ -78,6 +78,9 @@ public:
 	void testDecompressDeflatedSymbolicLink();
 	void testDecompressFlatSymbolicLinks();
 	void testSymbolicLinkRoundTrip();
+	void testDecompressTwiceKeepsSymbolicLinkTarget();
+	void testDecompressRefusesEntryBelowSymbolicLink();
+	void testDecompressFileBelowSymbolicLinkEntry();
 
 	void setUp();
 	void tearDown();

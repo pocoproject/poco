@@ -130,6 +130,9 @@ bool Decompress::handleZipEntry(std::istream& zipStream, const ZipLocalFileHeade
 				throw ZipException("Illegal entry name", dirName);
 			Poco::Path dir(_outDir, dirName);
 			dir.makeDirectory();
+			// dir holds dirName as one component; the check needs each directory.
+			if (createsSymbolicLinks() && _symbolicLinkMode == SymbolicLinkMode::CONTAINED && hasSymbolicLinkComponent(Poco::Path(_outDir, Poco::Path(dirName))))
+				throw ZipException("Entry below a symbolic link", dirName);
 			Poco::File aFile(dir);
 			aFile.createDirectories();
 		}
@@ -167,10 +170,19 @@ bool Decompress::handleZipEntry(std::istream& zipStream, const ZipLocalFileHeade
 		file.makeFile();
 		Poco::Path dest(_outDir, file);
 		dest.makeFile();
+		if (createsSymbolicLinks() && _symbolicLinkMode == SymbolicLinkMode::CONTAINED && hasSymbolicLinkComponent(dest))
+			throw ZipException("Entry below a symbolic link", fileName);
 		if (dest.depth() > 0)
 		{
 			Poco::File aFile(dest.parent());
 			aFile.createDirectories();
+		}
+		if (createsSymbolicLinks())
+		{
+			// FileOutputStream would write through a link that an earlier extraction created.
+			Poco::File existing(dest);
+			if (existing.isLink())
+				existing.remove();
 		}
 		Poco::FileOutputStream out(dest.toString());
 		ZipInputStream inp(zipStream, hdr, false);
@@ -258,7 +270,7 @@ void Decompress::createSymbolicLinks(const ZipArchive& archive)
 		Poco::Path dest(_outDir, file);
 		dest.makeFile();
 		Poco::File aFile(dest);
-		// Created already for an earlier entry of the same name.
+		// Created already for another entry with the same output file: a duplicate name, or flattened directories.
 		if (aFile.isLink())
 			continue;
 
