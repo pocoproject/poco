@@ -16,7 +16,10 @@
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/ServerTransport.h"
+#include "Poco/Net/DNS.h"
+#include "Poco/Net/HostEntry.h"
 #include "Poco/Net/HTMLForm.h"
+#include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPServer.h"
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPRequestHandler.h"
@@ -39,7 +42,9 @@
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/URI.h"
+#include <algorithm>
 #include <functional>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <set>
@@ -109,6 +114,11 @@ namespace
 			/// The issuer the server metadata names; the issuer when empty.
 		std::string authorizationServer;
 			/// The authorization server the resource names; the issuer when empty.
+		std::string authorizationEndpoint;
+		std::string tokenEndpoint;
+		std::string registrationEndpoint;
+			/// The endpoints the server metadata names; those of the host
+			/// when empty.
 		bool pkce = true;
 		bool clientMetadataDocuments = false;
 		bool registration = true;
@@ -341,8 +351,9 @@ namespace
 		std::string serverMetadata() const
 		{
 			std::string json = "{\"issuer\":\"" + (settings.issuerOfMetadata.empty() ? issuer() : settings.issuerOfMetadata) + "\"";
-			json += ",\"authorization_endpoint\":\"" + base() + "/authorize\",\"token_endpoint\":\"" + base() + "/token\"";
-			if (settings.registration) json += ",\"registration_endpoint\":\"" + base() + "/register\"";
+			json += ",\"authorization_endpoint\":\"" + (settings.authorizationEndpoint.empty() ? base() + "/authorize" : settings.authorizationEndpoint) + "\"";
+			json += ",\"token_endpoint\":\"" + (settings.tokenEndpoint.empty() ? base() + "/token" : settings.tokenEndpoint) + "\"";
+			if (settings.registration) json += ",\"registration_endpoint\":\"" + (settings.registrationEndpoint.empty() ? base() + "/register" : settings.registrationEndpoint) + "\"";
 			if (settings.pkce) json += ",\"code_challenge_methods_supported\":[\"S256\"]";
 			if (settings.clientMetadataDocuments) json += ",\"client_id_metadata_document_supported\":true";
 			if (settings.advertisesIssuer) json += ",\"authorization_response_iss_parameter_supported\":true";
@@ -563,6 +574,66 @@ namespace
 		{
 			return true;
 		}
+	}
+
+
+	const std::string REMOTE_ENDPOINT("https://mcp.example.com/mcp");
+
+	const std::vector<std::string> LOCAL_HOSTS = {
+		"localhost.", "LOCALHOST.", "foo.localhost", "127.1", "127.0.1", "2130706433", "0x7f000001", "0177.0.0.1",
+		"127.0.0.2", "0.0.0.0", "0", "0.1.2.3", "[0:0:0:0:0:0:0:1]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[::]",
+		"[::ffff:0.0.0.0]", "[::127.0.0.1]"
+	};
+		/// Hosts of URLs that lead to the client's own machine.
+
+	const std::vector<std::string> PRIVATE_HOSTS = {
+		"10.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.1.1", "100.64.0.1", "100.127.255.254", "169.254.169.254",
+		"[fd00::1]", "[fc00::1]", "[fe80::1]", "[fec0::1]", "[::ffff:10.0.0.1]", "[::ffff:a9fe:a9fe]", "012.0.0.1",
+		"167772161", "0xa9fea9fe"
+	};
+		/// Hosts of URLs that lead to a private network.
+
+
+	[[nodiscard]] OAuthClient::Params recording(std::vector<std::string>& hosts, const std::string& served = std::string(), const std::string& base = std::string())
+		/// Params whose session factory records each host and connects nowhere,
+		/// except that the served host goes to base, unrecorded.
+	{
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		params.sessionFactory = [&hosts, served, base](const Poco::URI& uri)
+		{
+			if (!served.empty() && uri.getHost() == served)
+			{
+				const Poco::URI target(base);
+				return std::make_unique<Poco::Net::HTTPClientSession>(target.getHost(), target.getPort());
+			}
+			hosts.push_back(uri.getHost());
+			throw Poco::IOException("The test connects nowhere", uri.toString());
+		};
+		return params;
+	}
+
+
+	[[nodiscard]] bool reaches(const std::string& endpoint, const std::string& host, bool privateNetwork = false)
+		/// Returns true if the client goes to resource metadata named at the host.
+	{
+		std::vector<std::string> hosts;
+		OAuthClient::Params params = recording(hosts);
+		params.privateNetwork = privateNetwork;
+		OAuthClient client(Poco::URI(endpoint), params, [](const std::string&) { return std::string(); });
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://" + host + ":8443/metadata\"");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		catch (const Poco::IOException&)
+		{
+			// Only the session factory may throw it.
+			if (hosts.empty()) throw;
+		}
+		return !hosts.empty();
 	}
 }
 
@@ -1333,6 +1404,218 @@ void OAuthTest::testLocalHostOnlyForLocalEndpoints()
 }
 
 
+void OAuthTest::testLocalHostSpellings()
+{
+	// The local host is refused also with Params::privateNetwork set.
+	const std::string publicHosts[] = {"192.0.2.1", "[2001:db8::1]"};
+	for (const bool privateNetwork: {false, true})
+	{
+		for (const std::string& host: LOCAL_HOSTS)
+		{
+			if (reaches(REMOTE_ENDPOINT, host, privateNetwork)) fail("a client for an endpoint elsewhere must not go to the local host: " + host);
+		}
+		for (const std::string& host: publicHosts)
+		{
+			if (!reaches(REMOTE_ENDPOINT, host, privateNetwork)) fail("a client must go to a public address: " + host);
+		}
+	}
+}
+
+
+void OAuthTest::testPrivateNetwork()
+{
+	// Refused for an endpoint elsewhere unless Params::privateNetwork is set.
+	for (const std::string& host: PRIVATE_HOSTS)
+	{
+		if (reaches(REMOTE_ENDPOINT, host)) fail("a client for an endpoint elsewhere must not go to a private network: " + host);
+	}
+	const std::string publicHosts[] = {"172.15.255.255", "172.32.0.1", "100.63.255.255", "100.128.0.1", "192.169.0.1", "[fbff::1]", "[fe00::1]"};
+	for (const std::string& host: publicHosts)
+	{
+		if (!reaches(REMOTE_ENDPOINT, host)) fail("an address next to a private network must be followed: " + host);
+	}
+	for (const std::string& host: PRIVATE_HOSTS)
+	{
+		if (!reaches(REMOTE_ENDPOINT, host, true)) fail("a client that allows private networks must go there: " + host);
+	}
+
+	// An endpoint on a private network may use it, but not the local host.
+	const std::string privateEndpoints[] = {"https://10.0.0.5/mcp", "https://[fd00::5]/mcp"};
+	for (const std::string& endpoint: privateEndpoints)
+	{
+		for (const std::string& host: PRIVATE_HOSTS)
+		{
+			if (!reaches(endpoint, host)) fail("a client for " + endpoint + " must go to its private network: " + host);
+		}
+		for (const std::string& host: LOCAL_HOSTS)
+		{
+			if (reaches(endpoint, host)) fail("a client for " + endpoint + " must not go to the local host: " + host);
+		}
+	}
+}
+
+
+void OAuthTest::testAddressRuleAtEveryURL()
+{
+	// The rule holds for the authorization server the resource names and for
+	// each endpoint of its metadata, as for the resource metadata.
+	const std::string origin("https://192.0.2.1");
+	const std::string challenge("Bearer resource_metadata=\"" + origin + "/.well-known/oauth-protected-resource/mcp\"");
+	struct URLs
+	{
+		std::string authorizationServer;
+		std::string authorizationEndpoint;
+		std::string tokenEndpoint;
+		std::string registrationEndpoint;
+	};
+	const auto serve = [&origin](AuthorizationHost& host, const URLs& urls)
+	{
+		host.set([&origin, &urls](Settings& settings)
+		{
+			settings.resource = origin + "/mcp";
+			settings.issuerOfMetadata = origin;
+			settings.authorizationServer = urls.authorizationServer;
+			settings.authorizationEndpoint = urls.authorizationEndpoint;
+			settings.tokenEndpoint = urls.tokenEndpoint;
+			settings.registrationEndpoint = urls.registrationEndpoint;
+		});
+	};
+
+	// All at the public address: the authorization goes through.
+	const URLs served{origin, origin + "/authorize", origin + "/token", origin + "/register"};
+	{
+		AuthorizationHost host;
+		serve(host, served);
+		std::vector<std::string> others;
+		OAuthClient client(Poco::URI(origin + "/mcp"), recording(others, "192.0.2.1", host.base()), host.handler());
+		client.authorize(401, challenge);
+		assertTrue(others.empty());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+		assertEqual(1, host.registrations);
+		assertEqual(std::size_t(1), host.tokenRequests.size());
+	}
+
+	const std::string local("https://[::ffff:127.0.0.1]:8443/x");
+	const std::string internal("https://10.0.0.1/x");
+	const URLs refusedURLs[] = {
+		{"https://127.1", served.authorizationEndpoint, served.tokenEndpoint, served.registrationEndpoint},
+		{origin, local, served.tokenEndpoint, served.registrationEndpoint},
+		{origin, served.authorizationEndpoint, local, served.registrationEndpoint},
+		{origin, served.authorizationEndpoint, served.tokenEndpoint, local},
+		{origin, internal, served.tokenEndpoint, served.registrationEndpoint},
+		{origin, served.authorizationEndpoint, internal, served.registrationEndpoint},
+		{origin, served.authorizationEndpoint, served.tokenEndpoint, internal}
+	};
+	for (const URLs& urls: refusedURLs)
+	{
+		AuthorizationHost host;
+		serve(host, urls);
+		std::vector<std::string> others;
+		OAuthClient client(Poco::URI(origin + "/mcp"), recording(others, "192.0.2.1", host.base()), host.handler());
+		try
+		{
+			client.authorize(401, challenge);
+			fail("the authorization must be refused");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		catch (const Poco::IOException&)
+		{
+			if (others.empty()) throw;
+			fail("a client for an endpoint elsewhere must not go to " + others.front());
+		}
+		assertTrue(others.empty());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertTrue(host.authorizations.empty());
+		assertEqual(0, host.registrations);
+		assertTrue(host.tokenRequests.empty());
+	}
+}
+
+
+void OAuthTest::testNamesResolved()
+{
+	// A name that resolves to an address of the local host is the local host.
+	const std::string candidates[] = {"ip6-localhost", "ip6-loopback", "localhost.localdomain"};
+	std::vector<std::string> names;
+	for (const std::string& candidate: candidates)
+	{
+		try
+		{
+			const Poco::Net::HostEntry::AddressList addresses = Poco::Net::DNS::hostByName(candidate).addresses();
+			const bool loopback = std::ranges::all_of(addresses, [](const Poco::Net::IPAddress& address) { return address.isLoopback(); });
+			if (!addresses.empty() && loopback) names.push_back(candidate);
+		}
+		catch (const Poco::Net::DNSException&)
+		{
+		}
+	}
+	if (names.empty())
+	{
+		std::cout << "no name other than localhost resolves to a loopback address; test skipped" << std::endl;
+		return;
+	}
+	for (const std::string& name: names)
+	{
+		if (reaches(REMOTE_ENDPOINT, name)) fail("a client for an endpoint elsewhere must not go to a name of the local host: " + name);
+	}
+}
+
+
+void OAuthTest::testUnresolvedHostIsNotLocal()
+{
+	// An unresolved name is left to the session, which may reach it through a proxy.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.resource = "https://192.0.2.1/mcp";
+		settings.authorizationServer = "https://as.invalid";
+	});
+	std::vector<std::string> others;
+	OAuthClient client(Poco::URI("https://192.0.2.1/mcp"), recording(others, "192.0.2.1", host.base()), host.handler());
+	try
+	{
+		client.authorize(401, "Bearer resource_metadata=\"https://192.0.2.1/.well-known/oauth-protected-resource/mcp\"");
+		fail("the session factory must be asked for the authorization server");
+	}
+	catch (const Poco::IOException&)
+	{
+	}
+	assertEqual(std::size_t(1), others.size());
+	assertEqual(std::string("as.invalid"), others[0]);
+}
+
+
+void OAuthTest::testLocalHostWithoutProxy()
+{
+	// A request to the local host goes there directly: a proxy cannot reach
+	// the client's own machine.
+	AuthorizationHost host;
+	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
+	const Poco::UInt16 proxyPort = proxy.address().port();
+	OAuthClient::Params params;
+	params.timeout = Poco::Timespan(2, 0);
+	params.sessionFactory = [proxyPort](const Poco::URI& uri)
+	{
+		auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+		pSession->setProxy("127.0.0.1", proxyPort);
+		return pSession;
+	};
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth(params));
+	assertEqual(std::size_t(1), client.listTools().size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+		assertEqual(std::size_t(1), host.tokenRequests.size());
+	}
+	// The connections the proxy has not accepted wait in its backlog.
+	assertFalse(proxy.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ));
+}
+
+
 void OAuthTest::testRefreshTokenStaysWithItsIssuer()
 {
 	AuthorizationHost host;
@@ -1957,6 +2240,12 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerOfResponse);
 	CppUnit_addTest(pSuite, OAuthTest, testRefresh);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostOnlyForLocalEndpoints);
+	CppUnit_addTest(pSuite, OAuthTest, testLocalHostSpellings);
+	CppUnit_addTest(pSuite, OAuthTest, testPrivateNetwork);
+	CppUnit_addTest(pSuite, OAuthTest, testAddressRuleAtEveryURL);
+	CppUnit_addTest(pSuite, OAuthTest, testNamesResolved);
+	CppUnit_addTest(pSuite, OAuthTest, testUnresolvedHostIsNotLocal);
+	CppUnit_addTest(pSuite, OAuthTest, testLocalHostWithoutProxy);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenStaysWithItsIssuer);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshFailures);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestsRefusedAtOnce);

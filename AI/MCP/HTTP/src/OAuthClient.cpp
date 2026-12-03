@@ -15,9 +15,14 @@
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Watchdog.h"
+#include "Poco/Net/DNS.h"
+#include "Poco/Net/HostEntry.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/IPAddress.h"
+#include "Poco/Net/NetException.h"
+#include "Poco/Net/ProxyConfig.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/RandomStream.h"
@@ -94,16 +99,111 @@ namespace
 	};
 
 
-	bool isLocalHost(const std::string& host)
+	struct Network
+		/// An address range: the address of the network and its mask.
 	{
-		const std::string name = Poco::toLower(host);
-		return name == "localhost" || name == "127.0.0.1" || name == "::1" || name == "[::1]";
+		Poco::Net::IPAddress address;
+		Poco::Net::IPAddress mask;
+	};
+
+
+	[[nodiscard]] Network network(const std::string& address, unsigned prefix)
+	{
+		const Poco::Net::IPAddress parsed = Poco::Net::IPAddress::parse(address);
+		return Network{parsed, Poco::Net::IPAddress(prefix, parsed.family())};
+	}
+
+
+	[[nodiscard]] const std::vector<Network>& localNetworks()
+		/// The addresses of the machine itself: this host and loopback. An
+		/// IPv6 address of the local host is one of them after unmapped().
+	{
+		static const std::vector<Network> networks = {network("0.0.0.0", 8), network("127.0.0.0", 8)};
+		return networks;
+	}
+
+
+	[[nodiscard]] const std::vector<Network>& privateNetworks()
+		/// The private, shared and link-local address ranges.
+	{
+		static const std::vector<Network> networks = {
+			network("10.0.0.0", 8),
+			network("172.16.0.0", 12),
+			network("192.168.0.0", 16),
+			network("100.64.0.0", 10),
+			network("169.254.0.0", 16),
+#if defined(POCO_HAVE_IPv6)
+			network("fc00::", 7),
+			network("fe80::", 10),
+			network("fec0::", 10)
+#endif
+		};
+		return networks;
+	}
+
+
+	[[nodiscard]] Poco::Net::IPAddress unmapped(const Poco::Net::IPAddress& address)
+		/// The IPv4 address that an IPv4-mapped or IPv4-compatible IPv6
+		/// address carries; the address itself otherwise.
+	{
+		// Both tests are true for every IPv4 address.
+		if (!address.isV6() || !(address.isIPv4Mapped() || address.isIPv4Compatible())) return address;
+		const Poco::Net::IPAddress::RawIPv6 bytes = address.toV6Bytes();
+		return Poco::Net::IPAddress(bytes.data() + Poco::Net::IPAddress::IPv6Size - Poco::Net::IPAddress::IPv4Size, Poco::Net::IPAddress::IPv4Size);
+	}
+
+
+	[[nodiscard]] bool within(const Poco::Net::IPAddress& address, const std::vector<Network>& networks)
+	{
+		// Without the scope of an IPv6 address: the masks have none, and
+		// masking an address of another scope throws.
+		const Poco::Net::IPAddress unscoped(address.addr(), address.length());
+		return std::ranges::any_of(networks, [&unscoped](const Network& network)
+		{
+			return unscoped.family() == network.address.family() && (unscoped & network.mask) == network.address;
+		});
+	}
+
+
+	[[nodiscard]] std::vector<Poco::Net::IPAddress> addresses(const std::string& host)
+		/// The address a host is written as, or else the addresses its name
+		/// resolves to; none for a name that does not resolve.
+	{
+		Poco::Net::IPAddress address;
+		if (Poco::Net::IPAddress::tryParse(host, address)) return {address};
+		try
+		{
+			return Poco::Net::DNS::hostByName(host).addresses();
+		}
+		catch (const Poco::Net::DNSException&)
+		{
+			return {};
+		}
+	}
+
+
+	[[nodiscard]] bool isLocalHost(const std::string& host)
+		/// Returns true for localhost and a loopback address, by the text
+		/// alone: an answer of the name service does not make a host local.
+	{
+		Poco::Net::IPAddress address;
+		return Poco::icompare(host, "localhost") == 0 || (Poco::Net::IPAddress::tryParse(host, address) && address.isLoopback());
+	}
+
+
+	[[nodiscard]] bool namesLocalHost(const std::string& host)
+		/// Returns true for localhost and the names under it, with or
+		/// without the dot of the root.
+	{
+		std::string name = Poco::toLower(host);
+		if (!name.empty() && name.back() == '.') name.pop_back();
+		return name == "localhost" || name.ends_with(".localhost");
 	}
 
 
 	bool isSecure(const Poco::URI& uri)
 		/// Returns true for an https URL, and for an http URL of the local
-		/// host, which leaves the machine no more than the application does.
+		/// host.
 	{
 		if (uri.getHost().empty()) return false;
 		return uri.getScheme() == "https" || (uri.getScheme() == "http" && isLocalHost(uri.getHost()));
@@ -254,6 +354,8 @@ namespace
 		};
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = params.sessionFactory ? params.sessionFactory(uri) : createClientSession(uri);
 		poco_check_ptr (pSession.get());
+		// A proxy cannot reach the client's own machine.
+		if (isLocalHost(uri.getHost())) pSession->setProxyConfig(Poco::Net::ProxyConfig());
 		pSession->setTimeout(left());
 		pSession->setKeepAlive(false);
 		std::string path = uri.getPathAndQuery();
@@ -530,16 +632,18 @@ void OAuthClient::forget()
 
 bool OAuthClient::allowed(const Poco::URI& uri) const
 {
-	// A server elsewhere must not send the client to the services of the
-	// machine the client runs on, with or without TLS: only an endpoint on
-	// the local host has its metadata and its authorization server there.
-	if (uri.getHost().empty()) return false;
-	const bool secure = uri.getScheme() == "https";
-	if (isLocalHost(uri.getHost()))
+	// A server elsewhere must not send the client to this machine or into a
+	// private network it is not on.
+	if (isLocalHost(_endpoint.getHost())) return isSecure(uri);
+	if (uri.getScheme() != "https" || uri.getHost().empty() || namesLocalHost(uri.getHost())) return false;
+	Poco::Net::IPAddress endpointAddress;
+	const bool privateAllowed = _params.privateNetwork
+		|| (Poco::Net::IPAddress::tryParse(_endpoint.getHost(), endpointAddress) && within(unmapped(endpointAddress), privateNetworks()));
+	return std::ranges::none_of(addresses(uri.getHost()), [privateAllowed](const Poco::Net::IPAddress& address)
 	{
-		return (secure || uri.getScheme() == "http") && isLocalHost(_endpoint.getHost());
-	}
-	return secure;
+		const Poco::Net::IPAddress plain = unmapped(address);
+		return within(plain, localNetworks()) || (!privateAllowed && within(plain, privateNetworks()));
+	});
 }
 
 
@@ -558,7 +662,7 @@ Poco::URI OAuthClient::locate(const std::string& url, const std::string& what) c
 	}
 	if (!allowed(uri))
 	{
-		throw OAuthException(what + " is no https URL, nor an http URL of the local host for an endpoint there", Impl::excerpt(url, ERROR_EXCERPT));
+		throw OAuthException(what + " is not a URL the client goes to for this endpoint: it must be https, and of the local host or a private network only for an endpoint there", Impl::excerpt(url, ERROR_EXCERPT));
 	}
 	return uri;
 }

@@ -37,6 +37,12 @@ public:
 	void testIssuerOfResponse();
 	void testRefresh();
 	void testLocalHostOnlyForLocalEndpoints();
+	void testLocalHostSpellings();
+	void testPrivateNetwork();
+	void testAddressRuleAtEveryURL();
+	void testNamesResolved();
+	void testUnresolvedHostIsNotLocal();
+	void testLocalHostWithoutProxy();
 	void testRefreshTokenStaysWithItsIssuer();
 	void testRefreshFailures();
 	void testRequestsRefusedAtOnce();

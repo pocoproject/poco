@@ -82,11 +82,14 @@ class AIMCPHTTP_API OAuthClient
 	/// host: a token is not sent in the clear. The URLs the client reads and
 	/// posts to come from the server and from the authorization server: each
 	/// must be an https URL, or, for an endpoint on the local host, an http
-	/// URL of the local host. A URL of the local host, https or http, is
-	/// one the client goes to for an endpoint on the local host only, so
-	/// that no server elsewhere sends the client to the services of its own
-	/// machine. The client follows no redirects,
-	/// and every request it makes has its timeout as a whole.
+	/// URL of the local host. The client decides by the address a URL leads
+	/// to, however the host is written, and resolves a host name for it: for
+	/// an endpoint elsewhere it goes to no address of its own machine, and to
+	/// no address of a private network unless the endpoint is an address
+	/// there or Params::privateNetwork allows it. Through a proxy, or with a
+	/// session factory of the application, the proxy or the factory decides
+	/// where a name leads. The client follows no redirects, and every request
+	/// it makes has its timeout as a whole.
 	///
 	/// The tokens are kept in memory, and so is the client id the client got
 	/// by registering itself. An application that keeps them longer reads
@@ -190,6 +193,13 @@ public:
 		bool refreshTokens = true;
 			/// Whether the client asks for the offline_access scope where
 			/// the authorization server lists it, to get a refresh token.
+
+		bool privateNetwork = false;
+			/// Whether the URLs the server and the authorization server name may
+			/// lead to a private network (10.0.0.0/8, 172.16.0.0/12,
+			/// 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, fc00::/7, fe80::/10,
+			/// fec0::/10) for an endpoint whose host is not an address there.
+			/// It never opens the local host to an endpoint elsewhere.
 
 		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
 			/// The limit of an answer of the server or the authorization
