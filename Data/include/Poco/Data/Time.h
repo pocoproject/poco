@@ -19,6 +19,7 @@
 
 
 #include "Poco/Data/Data.h"
+#include "Poco/Data/VarTypeIds.h"
 #include "Poco/Dynamic/VarHolder.h"
 #include "Poco/Exception.h"
 
@@ -53,11 +54,14 @@ public:
 	Time(const DateTime& dt);
 		/// Creates the Time from DateTime
 
-	~Time();
+	~Time() = default;
 		/// Destroys the Time.
 
-	Time(const Time & ) = default;
-	Time(Time && ) = default;
+	Time(const Time& t) noexcept = default;
+		/// Copy constructor.
+
+	Time(Time&& t) noexcept = default;
+		/// Move constructor.
 
 	[[nodiscard]] int hour() const;
 		/// Returns the hour.
@@ -71,8 +75,11 @@ public:
 	void assign(int hour, int minute, int second);
 		/// Assigns time.
 
-	Time& operator = (const Time& t);
+	Time& operator = (const Time& t) noexcept = default;
 		/// Assignment operator for Time.
+
+	Time& operator = (Time&& t) noexcept = default;
+		/// Move assignment operator for Time.
 
 	Time& operator = (const DateTime& dt);
 		/// Assignment operator for DateTime.
@@ -120,13 +127,6 @@ inline  int Time::second() const
 }
 
 
-inline Time& Time::operator = (const Time& t)
-{
-	assign(t.hour(), t.minute(), t.second());
-	return *this;
-}
-
-
 inline Time& Time::operator = (const DateTime& dt)
 {
 	assign(dt.hour(), dt.minute(), dt.second());
@@ -171,11 +171,14 @@ template <>
 class VarHolderImpl<Poco::Data::Time>: public VarHolder
 {
 public:
-	VarHolderImpl(const Poco::Data::Time& val): _val(val)
+	VarHolderImpl(const Poco::Data::Time& val) noexcept(std::is_nothrow_copy_constructible_v<Poco::Data::Time>): _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
+
 	VarHolderImpl() = delete;
 
 	const std::type_info& type() const override
@@ -223,6 +226,12 @@ public:
 	const Poco::Data::Time& value() const
 	{
 		return _val;
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
 	}
 
 private:

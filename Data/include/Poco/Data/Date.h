@@ -19,6 +19,7 @@
 
 
 #include "Poco/Data/Data.h"
+#include "Poco/Data/VarTypeIds.h"
 #include "Poco/Dynamic/VarHolder.h"
 #include "Poco/Exception.h"
 
@@ -53,11 +54,14 @@ public:
 	Date(const DateTime& dt);
 		/// Creates the Date from DateTime
 
-	~Date();
+	~Date() = default;
 		/// Destroys the Date.
 
-	Date(const Date & ) = default;
-	Date(Date && ) = default;
+	Date(const Date& d) noexcept = default;
+		/// Copy constructor.
+
+	Date(Date&& d) noexcept = default;
+		/// Move constructor.
 
 	[[nodiscard]] int year() const;
 		/// Returns the year.
@@ -71,8 +75,11 @@ public:
 	void assign(int year, int month, int day);
 		/// Assigns date.
 
-	Date& operator = (const Date& d);
+	Date& operator = (const Date& d) noexcept = default;
 		/// Assignment operator for Date.
+
+	Date& operator = (Date&& d) noexcept = default;
+		/// Move assignment operator for Date.
 
 	Date& operator = (const DateTime& dt);
 		/// Assignment operator for DateTime.
@@ -120,13 +127,6 @@ inline int Date::day() const
 }
 
 
-inline Date& Date::operator = (const Date& d)
-{
-	assign(d.year(), d.month(), d.day());
-	return *this;
-}
-
-
 inline Date& Date::operator = (const DateTime& dt)
 {
 	assign(dt.year(), dt.month(), dt.day());
@@ -170,11 +170,14 @@ template <>
 class VarHolderImpl<Poco::Data::Date>: public VarHolder
 {
 public:
-	VarHolderImpl(const Poco::Data::Date& val): _val(val)
+	VarHolderImpl(const Poco::Data::Date& val) noexcept(std::is_nothrow_copy_constructible_v<Poco::Data::Date>): _val(val)
 	{
 	}
 
 	~VarHolderImpl() = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
+
 	VarHolderImpl() = delete;
 
 	const std::type_info& type() const override
@@ -218,6 +221,12 @@ public:
 	const Poco::Data::Date& value() const
 	{
 		return _val;
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
 	}
 
 private:

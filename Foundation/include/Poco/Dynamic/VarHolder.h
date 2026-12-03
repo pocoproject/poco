@@ -32,13 +32,17 @@
 #include "Poco/UTFString.h"
 #include "Poco/UTF8String.h"
 #include "Poco/UUID.h"
-#include "Poco/Any.h"
+#include "Poco/Placeholder.h"
+#include "Poco/ValueTypeId.h"
+#include "Poco/Dynamic/VarTypeIds.h"
 #include "Poco/Format.h"
 #include "Poco/Debugger.h"
 #include "Poco/Exception.h"
 #include <vector>
 #include <list>
 #include <deque>
+#include <map>
+#include <set>
 #include <typeinfo>
 #include <type_traits>
 #include <string_view>
@@ -63,6 +67,15 @@ namespace Poco::Dynamic {
 
 
 class Var;
+
+template <typename T>
+class VarHolderImpl;
+
+template <typename K, typename M, typename S>
+class Struct;
+
+template <typename K>
+class Pair;
 
 
 namespace Impl {
@@ -114,29 +127,72 @@ void containerToJSON(C& cont, std::string& val)
 }
 
 
+template <typename S>
+void assignSequence(S& target, const S& source)
+	/// Replaces the elements of target with copies of the elements of source.
+	/// A vector keeps its capacity. Requires that source is not part of target.
+	/// If copying an element throws, target holds the elements copied so far.
+{
+	target.clear();
+	target.insert(target.end(), source.begin(), source.end());
+}
+
+
 } // namespace Impl
 
 
 class Foundation_API VarHolder
 	/// Interface for a data holder used by the Var class.
 	/// Provides methods to convert between data types.
-	/// Only data types for which VarHolder specialization exists are supported.
 	///
-	/// Provided are specializations for all C++ built-in types with addition of
-	/// std::string, Poco::UTF16String, DateTime, LocalDateTime, Timestamp, std::vector<Var> and DynamicStruct.
+	/// POCO provides the holders, specializations of VarHolderImpl, for the C++
+	/// arithmetic types, std::string, UTF16String, DateTime, LocalDateTime, Timestamp,
+	/// UUID, the sequences of Var, Struct and Pair; the JSON and Data libraries
+	/// provide the holders of their value types. A holder written outside POCO,
+	/// usually a specialization VarHolderImpl<V> for a value type V, follows this contract:
+	///   - It implements type(), which returns typeid(V), clone(), which creates a copy
+	///     in the given Placeholder, which is empty (see cloneHolder()), and
+	///     "const V& value() const", which Var::extract() returns.
+	///   - A holder derived from another holder overrides clone(), otherwise a copy
+	///     of the Var is a holder of the base class, and moveTo(), otherwise it is
+	///     stored on the heap.
+	///   - moveTo() moves the value into the given Placeholder, which is empty
+	///     (see moveHolder()), and is noexcept if moving the value cannot throw.
+	///   - A holder is stored in the local buffer of the Placeholder if it fits and
+	///     either declares moveTo() itself as noexcept, or keeps the default moveTo()
+	///     and its constructor from the value is noexcept; a private or overloaded
+	///     moveTo() puts it on the heap. "using ConstructsOnlyValue = VarHolderImpl;"
+	///     states that the constructors do nothing but construct the value, instead
+	///     of noexcept constructors; "using DestroysOnlyValue = VarHolderImpl;" states
+	///     that the destructor does nothing but destroy the value, so that Var reuses
+	///     the storage of a trivially destructible value without calling it.
+	///   - The protected functions moveTo(), assignFrom(), holdsAddress() and
+	///     assignContainerFrom() are called only by Var; a holder may override them.
+	///   - Type ids (Impl::VAR_TYPE_ID) are internal to POCO and fixed: Var recognizes
+	///     every other holder, also one derived from a POCO holder, by type().
 	///
-	/// Additional types can be supported by adding specializations. When implementing specializations,
-	/// the only condition is that they reside in Poco namespace and implement the pure virtual functions
-	/// clone() and type().
-	///
-	/// Those conversions that are not implemented shall fail back to this base
-	/// class implementation. All the convert() function overloads in this class
-	/// throw BadCastException.
+	/// The convert() functions of this class throw BadCastException; a holder
+	/// overrides those of the conversions it supports.
 {
 public:
 	using ArrayValueType = Var;
 
-	virtual ~VarHolder();
+	template <typename T, typename V>
+	[[nodiscard]] static constexpr unsigned char holderTypeId() noexcept
+		/// Returns the type id of the holder T for a value of type V (see
+		/// Placeholder::holderTypeId()): Impl::VAR_TYPE_ID<V> if T is
+		/// VarHolderImpl<V>, otherwise Poco::Impl::TYPE_ID_OTHER.
+	{
+		if constexpr (std::is_same_v<T, VarHolderImpl<V>> && Impl::VAR_TYPE_ID<V> != Poco::Impl::TYPE_ID_OTHER)
+		{
+			static_assert(std::is_same_v<typename Impl::VarTypeOfId<Impl::VAR_TYPE_ID<V>>::Type, V>,
+				"a type id belongs to one value type, and only POCO assigns type ids (see POCO_VAR_TYPE_ID)");
+			return Impl::VAR_TYPE_ID<V>;
+		}
+		else return Poco::Impl::TYPE_ID_OTHER;
+	}
+
+	virtual ~VarHolder() = default;
 		/// Destroys the VarHolder.
 
 	[[nodiscard]] virtual VarHolder* clone(Placeholder<VarHolder>* pHolder = nullptr) const = 0;
@@ -144,8 +200,9 @@ public:
 		/// deep-copy the VarHolder.
 		/// If small object optimization is enabled (i.e. if
 		/// POCO_NO_SOO is not defined), VarHolder will be
-		/// instantiated in-place if it's size is smaller
-		/// than POCO_SMALL_OBJECT_SIZE.
+		/// instantiated in-place if the Placeholder can
+		/// store it in its local buffer (see Placeholder).
+		/// The Placeholder must be empty.
 
 	[[nodiscard]] virtual const std::type_info& type() const = 0;
 		/// Implementation must return the type information
@@ -306,8 +363,36 @@ public:
 		/// Returns 1 iff Var is not empty or this function overridden.
 
 protected:
-	VarHolder();
+	VarHolder() = default;
 		/// Creates the VarHolder.
+
+	// GCC 12 rejects a dependent noexcept on an override unless the base states noexcept(false).
+	virtual VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(false);
+		/// Moves the held value into a new VarHolder in pVarHolder,
+		/// which must be empty, and returns it. The value of this VarHolder is valid but
+		/// unspecified afterwards. The default implementation copies the value with clone().
+
+	[[nodiscard]] virtual bool assignFrom(const VarHolder& source);
+		/// Replaces the held value with a copy of the value of source and
+		/// returns true, if this VarHolder can do so in place and the
+		/// assignment has no effect if it throws. Returns false without a
+		/// change otherwise. The default implementation returns false.
+		/// Requires that source holds the same value type as this VarHolder.
+
+	[[nodiscard]] virtual bool holdsAddress(const void* pAddress) const;
+		/// Returns true if pAddress is the address of the value held, of one
+		/// of its Var elements, or of anything those elements hold. The default
+		/// implementation returns true, so that a holder that does not know its
+		/// elements is treated as possibly containing any address.
+
+	[[nodiscard]] virtual bool assignContainerFrom(const VarHolder& source);
+		/// Replaces the held value with a copy of the value of source in place,
+		/// reusing the nodes of a Struct or the buffer of a vector, and returns
+		/// true, if this VarHolder supports it. Returns false without a change
+		/// otherwise; the default implementation returns false.
+		/// Requires that source holds the same value type as this VarHolder and that
+		/// neither value is part of the other (see holdsAddress()). If copying an
+		/// element throws, the held value is valid but may be partly assigned.
 
 	template <typename T>
 	[[nodiscard]] VarHolder* cloneHolder(Placeholder<VarHolder>* pVarHolder, const T& val) const
@@ -316,13 +401,58 @@ protected:
 		/// Called from clone() member function of the implementation.
 		///
 		/// When the small object optimization is enabled (POCO_NO_SOO not
-		/// defined), if size of the wrapper is larger than
-		/// POCO_SMALL_OBJECT_SIZE, holder is instantiated on
+		/// defined), if the Placeholder cannot store the wrapper in
+		/// its local buffer (see Placeholder), holder is instantiated on
 		/// the heap, otherwise it is instantiated in-place (in the
 		/// pre-allocated buffer inside the holder).
 	{
 		poco_check_ptr (pVarHolder);
-		return pVarHolder->assign<VarHolderImpl<T>, T>(val);
+		return pVarHolder->create<VarHolderImpl<T>, T>(val);
+	}
+
+	template <typename T>
+	[[nodiscard]] VarHolder* moveHolder(Placeholder<VarHolder>* pVarHolder, T& val)
+		/// Instantiates value holder wrapper from val, which is moved.
+		///
+		/// Called from moveTo() member function of the implementation.
+	{
+		poco_assert_dbg (pVarHolder != nullptr);
+		return pVarHolder->create<VarHolderImpl<T>, T>(std::move(val));
+	}
+
+	[[nodiscard]] static bool varHoldsAddress(const Var& var, const void* pAddress);
+		/// Returns true if pAddress is the address of var or of anything it holds
+		/// (see holdsAddress()).
+
+	template <typename C>
+	[[nodiscard]] static bool containerHoldsAddress(const C& container, const void* pAddress);
+		/// Returns true if an element of container, a Struct or a sequence of Var,
+		/// holds pAddress (see varHoldsAddress()).
+
+	template <typename S>
+	[[nodiscard]] bool sequenceHoldsAddress(const S& sequence, const void* pAddress) const
+		/// Implements holdsAddress() for a holder of sequence, a std::vector,
+		/// std::list or std::deque, which knows its elements only if they are Var.
+	{
+		if constexpr (std::is_same_v<typename S::value_type, Var>)
+			return &sequence == pAddress || containerHoldsAddress(sequence, pAddress);
+		else
+			return VarHolder::holdsAddress(pAddress);
+	}
+
+	template <typename S>
+	[[nodiscard]] bool assignSequenceFrom(S& sequence, const VarHolder& source)
+		/// Implements assignContainerFrom() for a holder of sequence, a std::vector,
+		/// std::list or std::deque, which is assigned in place only if its elements are Var.
+	{
+		if constexpr (std::is_same_v<typename S::value_type, Var>)
+		{
+			poco_assert_dbg (source.type() == type());
+			Impl::assignSequence(sequence, static_cast<const VarHolderImpl<S>&>(source).value());
+			return true;
+		}
+		else
+			return VarHolder::assignContainerFrom(source);
 	}
 
 	template <typename F, typename T>
@@ -424,6 +554,8 @@ protected:
 	}
 
 private:
+	friend class Var;
+	friend union Placeholder<VarHolder>;
 
 	template <typename F, typename T>
 	[[nodiscard]] static std::string rangeExcCastStr(const F& from)
@@ -552,6 +684,30 @@ private:
 //
 // inlines
 //
+
+
+inline VarHolder* VarHolder::moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(false)
+{
+	return clone(pVarHolder);
+}
+
+
+inline bool VarHolder::assignFrom(const VarHolder& /*source*/)
+{
+	return false;
+}
+
+
+inline bool VarHolder::holdsAddress(const void* /*pAddress*/) const
+{
+	return true;
+}
+
+
+inline bool VarHolder::assignContainerFrom(const VarHolder& /*source*/)
+{
+	return false;
+}
 
 
 inline void VarHolder::convert(Int8& /*val*/) const
@@ -817,11 +973,17 @@ class VarHolderImpl: public VarHolder
 	/// returning a const reference to the actual stored value.
 {
 public:
-	VarHolderImpl(const T& val): _val(val)
+	VarHolderImpl(const T& val) noexcept(std::is_nothrow_copy_constructible_v<T>): _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(T&& val) noexcept(std::is_nothrow_move_constructible_v<T>): _val(std::move(val))
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -1123,6 +1285,18 @@ public:
 		return _val;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<T> || std::is_nothrow_copy_constructible_v<T>) override
+	{
+		// A throwing move is used only if the copy can throw as well;
+		// such a holder is stored on the heap, where moveTo() is not called.
+		if constexpr (std::is_nothrow_move_constructible_v<T> ||
+			(std::is_move_constructible_v<T> && !std::is_nothrow_copy_constructible_v<T>))
+			return moveHolder(pVarHolder, _val);
+		else
+			return clone(pVarHolder);
+	}
+
 private:
 	T _val;
 };
@@ -1132,11 +1306,13 @@ template <>
 class VarHolderImpl<Int8>: public VarHolder
 {
 public:
-	VarHolderImpl(Int8 val): _val(val)
+	VarHolderImpl(Int8 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -1277,6 +1453,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	Int8 _val;
 };
@@ -1286,11 +1468,13 @@ template <>
 class VarHolderImpl<Int16>: public VarHolder
 {
 public:
-	VarHolderImpl(Int16 val): _val(val)
+	VarHolderImpl(Int16 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -1428,6 +1612,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	Int16 _val;
 };
@@ -1437,11 +1627,13 @@ template <>
 class VarHolderImpl<Int32>: public VarHolder
 {
 public:
-	VarHolderImpl(Int32 val): _val(val)
+	VarHolderImpl(Int32 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -1578,6 +1770,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	Int32 _val;
 };
@@ -1587,11 +1785,13 @@ template <>
 class VarHolderImpl<Int64>: public VarHolder
 {
 public:
-	VarHolderImpl(Int64 val): _val(val)
+	VarHolderImpl(Int64 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -1743,6 +1943,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	Int64 _val;
 };
@@ -1752,11 +1958,13 @@ template <>
 class VarHolderImpl<UInt8>: public VarHolder
 {
 public:
-	VarHolderImpl(UInt8 val): _val(val)
+	VarHolderImpl(UInt8 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -1893,6 +2101,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	UInt8 _val;
 };
@@ -1902,11 +2116,13 @@ template <>
 class VarHolderImpl<UInt16>: public VarHolder
 {
 public:
-	VarHolderImpl(UInt16 val): _val(val)
+	VarHolderImpl(UInt16 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -2043,6 +2259,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	UInt16 _val;
 };
@@ -2052,11 +2274,13 @@ template <>
 class VarHolderImpl<UInt32>: public VarHolder
 {
 public:
-	VarHolderImpl(UInt32 val): _val(val)
+	VarHolderImpl(UInt32 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -2193,6 +2417,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	UInt32 _val;
 };
@@ -2202,11 +2432,13 @@ template <>
 class VarHolderImpl<UInt64>: public VarHolder
 {
 public:
-	VarHolderImpl(UInt64 val): _val(val)
+	VarHolderImpl(UInt64 val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -2364,6 +2596,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	UInt64 _val;
 };
@@ -2373,11 +2611,13 @@ template <>
 class VarHolderImpl<bool>: public VarHolder
 {
 public:
-	VarHolderImpl(bool val): _val(val)
+	VarHolderImpl(bool val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
 	VarHolderImpl& operator=(const VarHolderImpl&) = delete;
@@ -2511,6 +2751,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	bool _val;
 };
@@ -2520,11 +2766,13 @@ template <>
 class VarHolderImpl<float>: public VarHolder
 {
 public:
-	VarHolderImpl(float val): _val(val)
+	VarHolderImpl(float val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -2662,6 +2910,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	float _val;
 };
@@ -2671,11 +2925,13 @@ template <>
 class VarHolderImpl<double>: public VarHolder
 {
 public:
-	VarHolderImpl(double val): _val(val)
+	VarHolderImpl(double val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -2813,6 +3069,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	double _val;
 };
@@ -2822,11 +3084,13 @@ template <>
 class VarHolderImpl<char>: public VarHolder
 {
 public:
-	VarHolderImpl(char val): _val(val)
+	VarHolderImpl(char val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -2961,6 +3225,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	char _val;
 };
@@ -2975,6 +3245,10 @@ public:
 	}
 
 	VarHolderImpl(const std::string& val) : _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(std::string&& val) noexcept: _val(std::move(val))
 	{
 	}
 
@@ -3156,6 +3430,20 @@ public:
 		throw RangeException("String index out of range");
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
+	[[nodiscard]] bool assignFrom(const VarHolder& source) override
+	{
+		// A member function of basic_string that throws has no effect on the string.
+		poco_assert_dbg (source.type() == type());
+		_val = static_cast<const VarHolderImpl&>(source)._val;
+		return true;
+	}
+
 private:
 	std::string _val;
 };
@@ -3170,6 +3458,10 @@ public:
 	}
 
 	VarHolderImpl(const Poco::UTF16String& val) : _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(Poco::UTF16String&& val) noexcept: _val(std::move(val))
 	{
 	}
 
@@ -3349,6 +3641,20 @@ public:
 		throw RangeException("String index out of range");
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
+	[[nodiscard]] bool assignFrom(const VarHolder& source) override
+	{
+		// A member function of basic_string that throws has no effect on the string.
+		poco_assert_dbg (source.type() == type());
+		_val = static_cast<const VarHolderImpl&>(source)._val;
+		return true;
+	}
+
 private:
 	std::string toStdString() const
 	{
@@ -3368,11 +3674,13 @@ template <>
 class VarHolderImpl<long>: public VarHolder
 {
 public:
-	VarHolderImpl(long val): _val(val)
+	VarHolderImpl(long val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -3495,6 +3803,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	long _val;
 };
@@ -3504,11 +3818,13 @@ template <>
 class VarHolderImpl<unsigned long>: public VarHolder
 {
 public:
-	VarHolderImpl(unsigned long val): _val(val)
+	VarHolderImpl(unsigned long val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -3631,6 +3947,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	unsigned long _val;
 };
@@ -3643,11 +3965,13 @@ template <>
 class VarHolderImpl<long long>: public VarHolder
 {
 public:
-	VarHolderImpl(long long val): _val(val)
+	VarHolderImpl(long long val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -3780,6 +4104,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	long long _val;
 };
@@ -3789,11 +4119,13 @@ template <>
 class VarHolderImpl<unsigned long long>: public VarHolder
 {
 public:
-	VarHolderImpl(unsigned long long val): _val(val)
+	VarHolderImpl(unsigned long long val) noexcept: _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -3926,6 +4258,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	unsigned long long _val;
 };
@@ -3939,6 +4277,10 @@ class VarHolderImpl<std::vector<T>>: public VarHolder
 {
 public:
 	VarHolderImpl(const std::vector<T>& val): _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(std::vector<T>&& val) noexcept(std::is_nothrow_move_constructible_v<std::vector<T>>): _val(std::move(val))
 	{
 	}
 
@@ -3992,6 +4334,22 @@ public:
 		throw RangeException("List index out of range");
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<std::vector<T>>) override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
+	[[nodiscard]] bool holdsAddress(const void* pAddress) const override
+	{
+		return sequenceHoldsAddress(_val, pAddress);
+	}
+
+	[[nodiscard]] bool assignContainerFrom(const VarHolder& source) override
+	{
+		return assignSequenceFrom(_val, source);
+	}
+
 private:
 	std::vector<T> _val;
 };
@@ -4002,6 +4360,10 @@ class VarHolderImpl<std::list<T>>: public VarHolder
 {
 public:
 	VarHolderImpl(const std::list<T>& val): _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(std::list<T>&& val) noexcept(std::is_nothrow_move_constructible_v<std::list<T>>): _val(std::move(val))
 	{
 	}
 
@@ -4065,6 +4427,22 @@ public:
 		return *it;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<std::list<T>>) override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
+	[[nodiscard]] bool holdsAddress(const void* pAddress) const override
+	{
+		return sequenceHoldsAddress(_val, pAddress);
+	}
+
+	[[nodiscard]] bool assignContainerFrom(const VarHolder& source) override
+	{
+		return assignSequenceFrom(_val, source);
+	}
+
 private:
 	std::list<T> _val;
 };
@@ -4075,6 +4453,10 @@ class VarHolderImpl<std::deque<T>>: public VarHolder
 {
 public:
 	VarHolderImpl(const std::deque<T>& val): _val(val)
+	{
+	}
+
+	explicit VarHolderImpl(std::deque<T>&& val) noexcept(std::is_nothrow_move_constructible_v<std::deque<T>>): _val(std::move(val))
 	{
 	}
 
@@ -4128,6 +4510,22 @@ public:
 		throw RangeException("List index out of range");
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<std::deque<T>>) override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
+	[[nodiscard]] bool holdsAddress(const void* pAddress) const override
+	{
+		return sequenceHoldsAddress(_val, pAddress);
+	}
+
+	[[nodiscard]] bool assignContainerFrom(const VarHolder& source) override
+	{
+		return assignSequenceFrom(_val, source);
+	}
+
 private:
 	std::deque<T> _val;
 };
@@ -4137,11 +4535,13 @@ template <>
 class VarHolderImpl<DateTime>: public VarHolder
 {
 public:
-	VarHolderImpl(const DateTime& val): _val(val)
+	VarHolderImpl(const DateTime& val) noexcept(std::is_nothrow_copy_constructible_v<DateTime>): _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -4276,6 +4676,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	DateTime _val;
 };
@@ -4285,11 +4691,13 @@ template <>
 class VarHolderImpl<LocalDateTime>: public VarHolder
 {
 public:
-	VarHolderImpl(const LocalDateTime& val): _val(val)
+	VarHolderImpl(const LocalDateTime& val) noexcept(std::is_nothrow_copy_constructible_v<LocalDateTime>): _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -4408,6 +4816,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	LocalDateTime _val;
 };
@@ -4417,11 +4831,13 @@ template <>
 class VarHolderImpl<Timestamp>: public VarHolder
 {
 public:
-	VarHolderImpl(const Timestamp& val): _val(val)
+	VarHolderImpl(const Timestamp& val) noexcept(std::is_nothrow_copy_constructible_v<Timestamp>): _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -4541,6 +4957,12 @@ public:
 		return false;
 	}
 
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
+	}
+
 private:
 	Timestamp _val;
 };
@@ -4550,11 +4972,13 @@ template <>
 class VarHolderImpl<UUID>: public VarHolder
 {
 public:
-	VarHolderImpl(const UUID& val): _val(val)
+	VarHolderImpl(const UUID& val) noexcept(std::is_nothrow_copy_constructible_v<UUID>): _val(val)
 	{
 	}
 
 	~VarHolderImpl() override = default;
+
+	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 
 	VarHolderImpl() = delete;
 	VarHolderImpl(const VarHolderImpl&) = delete;
@@ -4633,6 +5057,12 @@ public:
 	bool isUUID() const override
 	{
 		return true;
+	}
+
+protected:
+	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
+	{
+		return moveHolder(pVarHolder, _val);
 	}
 
 private:
