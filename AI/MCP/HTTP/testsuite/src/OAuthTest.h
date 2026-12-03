@@ -43,6 +43,7 @@ public:
 	void testNamesResolved();
 	void testUnresolvedHostIsNotLocal();
 	void testLocalHostWithoutProxy();
+	void testSessionConnectedByFactory();
 	void testRefreshTokenStaysWithItsIssuer();
 	void testRefreshFailures();
 	void testRequestsRefusedAtOnce();
@@ -57,6 +58,19 @@ public:
 	void testResourceOfEndpoint();
 	void testParamsRefused();
 	void testWithoutOAuthClient();
+	void testScopesAfterRefusal();
+	void testAuthorizationResponseWithoutState();
+	void testMetadataFailureText();
+	void testEndpointRedacted();
+	void testLastChallengeReported();
+	void testRequireIssuer();
+	void testTokenNotSentToAuthorizationServer();
+	void testTokenTypeNotBearer();
+	void testAnswerWithoutAccessToken();
+	void testRegistrationWithoutClientId();
+	void testMetadataSizeLimit();
+	void testPlainChallengeMethodOnly();
+	void testConcurrentRefusals();
 
 	void setUp() override;
 	void tearDown() override;

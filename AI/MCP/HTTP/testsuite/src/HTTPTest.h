@@ -29,6 +29,8 @@ public:
 	void testInvalidAnnotationsDropped();
 	void testErrorReplies();
 	void testHttpStatus();
+	void testForbiddenWithErrorBody();
+	void testLocalHostWithoutProxy();
 	void testEventStream();
 	void testCutEventStream();
 	void testResponseLimit();

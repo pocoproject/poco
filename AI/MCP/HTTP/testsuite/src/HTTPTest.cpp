@@ -17,6 +17,7 @@
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
+#include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/Net/HTTPClientSession.h"
@@ -412,6 +413,64 @@ void HTTPTest::testHttpStatus()
 		assertTrue(exc.displayText().find("502") != std::string::npos);
 		assertTrue(exc.displayText().find("Bad Gateway") != std::string::npos);
 	}
+}
+
+
+void HTTPTest::testForbiddenWithErrorBody()
+{
+	// A 403 without insufficient_scope gets no token, with or without an OAuth client.
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.setFault(TestHTTPHost::FAULT_FORBIDDEN);
+	host.start();
+	int authorizations = 0;
+	Poco::AI::MCP::HTTP::OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:9/callback";
+	const auto pOAuth = std::make_shared<Poco::AI::MCP::HTTP::OAuthClient>(Poco::URI(host.url()), params, [&authorizations](const std::string&)
+	{
+		++authorizations;
+		return std::string();
+	});
+	for (const bool withOAuth: {false, true})
+	{
+		HTTPClient client{Poco::URI(host.url())};
+		if (withOAuth) client.setOAuthClient(pOAuth);
+		try
+		{
+			(void) client.listTools();
+			fail("a 403 must throw");
+		}
+		catch (const Poco::Net::HTTPException& exc)
+		{
+			assertTrue(exc.displayText().find("403") != std::string::npos);
+			assertTrue(exc.displayText().find("Not for this client") != std::string::npos);
+		}
+	}
+	assertEqual(0, authorizations);
+	assertEqual(2, host.requests());
+}
+
+
+void HTTPTest::testLocalHostWithoutProxy()
+{
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.start();
+	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
+	const Poco::UInt16 proxyPort = proxy.address().port();
+	HTTPClient client(Poco::URI(host.url()),
+		[proxyPort](const Poco::URI& uri)
+		{
+			auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+			pSession->setProxy("127.0.0.1", proxyPort);
+			return pSession;
+		});
+	client.setTimeout(Poco::Timespan(2, 0));
+	assertEqual(std::size_t(1), client.listTools().size());
+	// A connection to the proxy would wait in its backlog.
+	assertFalse(proxy.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ));
 }
 
 
@@ -1113,6 +1172,8 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testInvalidAnnotationsDropped);
 	CppUnit_addTest(pSuite, HTTPTest, testErrorReplies);
 	CppUnit_addTest(pSuite, HTTPTest, testHttpStatus);
+	CppUnit_addTest(pSuite, HTTPTest, testForbiddenWithErrorBody);
+	CppUnit_addTest(pSuite, HTTPTest, testLocalHostWithoutProxy);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testCutEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testResponseLimit);
