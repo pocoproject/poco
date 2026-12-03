@@ -260,6 +260,10 @@ Features:
   default) extracts a link as a file that contains its target, CONTAINED creates only links that
   stay in the output directory, UNRESTRICTED creates every link. Not on Windows and VxWorks.
   Poco::Zip::ZipFileInfo::getHostSystem() returns the host system of "version made by" (PR #5822).
+- GH #5803 Poco::Net::SocketImpl::abortConnection() shuts down both directions of a connection
+  from another thread without sending anything above TCP: no TLS alert, no WebSocket close
+  frame. SecureStreamSocketImpl (NetSSL_OpenSSL and NetSSL_Win) and WebSocketImpl forward it to
+  the TCP socket.
 
 New Components:
 
@@ -312,6 +316,29 @@ New Components:
   ChatEndpoint is its HTTP interface for a chat in a browser: the health, a turn as server-sent
   events with comments while the model works, cancelling, the choice of provider and model, and
   the settings, whose keys are set there only where the application lets them be.
+- GH #5801 AI/MCP passes the scored scenarios of the MCP conformance test suite for revision
+  2026-07-28: requests for input (elicitation, sampling, roots) with a request state that
+  RequestStateSigner signs with a key of at least 16 bytes, subscriptions/listen, progress,
+  completion, resource templates matched as RFC 6570 describes (ResourceTemplate::match()
+  returns the values of the variables, or nothing for a URI that does not match), and input
+  handlers in the clients. A tool handler that throws RequestRefusedException,
+  MissingCapabilityException or InputRequiredException ends the request with its error or with
+  the input_required result instead of a tool result with isError. AI/MCP/HTTP: an event stream
+  carries the notifications of a request ahead of its reply; OAuthClient is an OAuth 2.1 client
+  (authorization code with PKCE, metadata discovery, client id metadata documents, dynamic
+  client registration). It follows the URLs the servers name to https only, or to http of the
+  local host for an endpoint on the local host; for an endpoint elsewhere to no loopback or
+  unspecified address, and to a private network only for an endpoint there or with
+  Params::privateNetwork. Params::requireIssuer refuses an answer of the authorization server
+  without its issuer (RFC 9207). Durations in seconds are std::chrono::seconds constants:
+  RequestStateSigner::DEFAULT_LIFETIME, ServerTransport::DEFAULT_KEEP_ALIVE,
+  OAuthClient::DEFAULT_TIMEOUT and MAX_EXPIRES. The programs MCPConformanceServer and
+  MCPConformanceClient, which the suite runs against, are built with the CMake option
+  ENABLE_AI_MCP_CONFORMANCE and are part of the release archive; make
+  POCO_UTIL_NO_XMLCONFIGURATION=1 builds Util without XML for them.
+- GH #5803 AI, AI/MCP/HTTP: a deadline or a cancellation ends the connection of a request
+  through its socket, below TLS, instead of through a duplicated descriptor. The header
+  Poco/AI/MCP/HTTP/Connection.h is removed.
 
 Bug Fixes and Improvements:
 
@@ -319,6 +346,9 @@ Bug Fixes and Improvements:
   the TCP sockets they create, also those of ReplicaSet and the connection pool, so that a request
   written in more than one send is not delayed by Nagle's algorithm. Sockets given to Connection or
   created by a SocketFactory subclass are left unchanged. New: Connection::socket().
+- GH #5806 Poco::Net::SocketImpl: a shutdown() of another thread cannot reach a native socket
+  that was opened after close() or releaseSocket(); these wait for a shutdown that has already
+  read the native socket.
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.

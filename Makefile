@@ -201,7 +201,9 @@ JSON-clean:
 	$(MAKE) -C $(POCO_BASE)/JSON/samples clean
 
 # Util is built without its XML configuration, and without XML, with
-# POCO_UTIL_NO_XMLCONFIGURATION=1.
+# POCO_UTIL_NO_XMLCONFIGURATION=1, for the MCP conformance programs:
+# make POCO_UTIL_NO_XMLCONFIGURATION=1 AI/MCP/HTTP-tests. The tests of
+# Util need XML.
 ifdef POCO_UTIL_NO_XMLCONFIGURATION
 Util-libexec: Foundation-libexec JSON-libexec
 else

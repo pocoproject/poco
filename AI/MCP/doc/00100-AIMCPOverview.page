@@ -43,7 +43,9 @@ are rendered by a renderer that returns their messages.
 
 A <[ResourceTemplate]> describes a family of resources by a URI template, such as
 <*file:///logs/{date}/{+path}*>: the server reads every URI that matches it with the reader of
-the template, which gets the values of the variables. A <[Completer]> suggests values for the
+the template, which gets the values of the variables. A value ends where the text that follows
+its expression comes first: a <*{+name}*> that another expression follows, as in
+<*file:///logs/{+path}/{date}*>, holds no slash either. A <[Completer]> suggests values for the
 arguments of a prompt or the variables of a resource template while a user fills them in.
 
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
@@ -68,9 +70,16 @@ the handler runs anew and finds them in <[RequestContext::inputResponses]>:
             requests.elicit("name", "What is your name?", pSchema);
             throw InputRequiredException(requests);
         }
-        const Poco::JSON::Object::Ptr pForm = pAnswer->getObject("content");
         ToolResult result;
-        result.addText("Hello, " + pForm->getValue<std::string>("name"));
+        // The user may decline or cancel the form.
+        if (pAnswer->optValue<std::string>("action", "") == "accept" && pAnswer->isObject("content"))
+        {
+            result.addText("Hello, " + pAnswer->getObject("content")->getValue<std::string>("name"));
+        }
+        else
+        {
+            result.addText("Hello, stranger");
+        }
         return result;
     };
 
@@ -226,6 +235,11 @@ The CMake options <*ENABLE_AI_MCP*> and <*ENABLE_AI_MCP_HTTP*> are off by defaul
 
     cmake -B build -DENABLE_AI_MCP_HTTP=ON
     cmake --build build
+
+<*ENABLE_AI_MCP_CONFORMANCE*> builds the two programs that the MCP conformance test suite runs
+against, a server and a client (<*AI/MCP/Server*> and <*AI/MCP/Client*>, each with a README),
+and turns on <*ENABLE_AI_MCP_HTTP*> and <*ENABLE_UTIL*> for them. A build with
+<*ENABLE_TESTS*>, <*ENABLE_AI_MCP_HTTP*> and Util builds them as well.
 
 !!GNU Make
 
