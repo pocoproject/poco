@@ -162,6 +162,49 @@ namespace
 	};
 
 
+	class HostRequest: public Poco::Net::HTTPServerRequest
+		/// A request a host builds for ServerTransport::answer(): a method and
+		/// headers only, which may hold what Poco::Net::MessageHeader refuses.
+	{
+	public:
+		HostRequest()
+		{
+			// The transport refuses a request whose headers were decoded.
+			setAutoDecode(false);
+		}
+
+		std::istream& stream() override
+		{
+			throw Poco::NotImplementedException("stream");
+		}
+
+		const Poco::Net::SocketAddress& clientAddress() const override
+		{
+			throw Poco::NotImplementedException("clientAddress");
+		}
+
+		const Poco::Net::SocketAddress& serverAddress() const override
+		{
+			throw Poco::NotImplementedException("serverAddress");
+		}
+
+		const Poco::Net::HTTPServerParams& serverParams() const override
+		{
+			throw Poco::NotImplementedException("serverParams");
+		}
+
+		Poco::Net::HTTPServerResponse& response() const override
+		{
+			throw Poco::NotImplementedException("response");
+		}
+
+		bool secure() const override
+		{
+			throw Poco::NotImplementedException("secure");
+		}
+	};
+
+
 	Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
@@ -1148,6 +1191,33 @@ void ServerTransportTest::testDecodedHeadersRefused()
 }
 
 
+void ServerTransportTest::testMismatchLogEscapesHeaderName()
+{
+	// A host that builds the request itself may pass control bytes in a header name.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.MismatchLog";
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pCollector, Poco::Message::PRIO_DEBUG);
+	const ServerTransport transport(params);
+
+	HostRequest hostRequest;
+	hostRequest.setMethod(HTTPRequest::HTTP_POST);
+	for (const auto& header: headersOf("tools/list")) hostRequest.set(header.first, header.second);
+	hostRequest.add("Mcp-Param-A\x01\nB", "x");
+	hostRequest.add("Mcp-Param-A\x01\nB", "x");
+	const ServerTransport::Reply reply = transport.answer(server, hostRequest, request(Id(1), "tools/list"));
+	assertEqual(static_cast<int>(HTTPResponse::HTTP_BAD_REQUEST), static_cast<int>(reply.status));
+
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].find("Mcp-Param-A\\x01\\x0aB") != std::string::npos);
+	assertTrue(texts[0].find('\x01') == std::string::npos);
+	assertTrue(texts[0].find('\n') == std::string::npos);
+}
+
+
 void ServerTransportTest::testOtherRevisions()
 {
 	Server server;
@@ -1554,7 +1624,7 @@ void ServerTransportTest::testSubscriptionOfFailingHost()
 			};
 			transport.handle(server, request, response, context);
 		});
-	Listener listener(endpoint, Id(1), "{\"toolsListChanged\":true}");
+	Listener listener(endpoint, Id(std::string("a\nb")), "{\"toolsListChanged\":true}");
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
 	assertTrue(waitForSubscriptions(server, 1));
 	failing = true;
@@ -1563,11 +1633,14 @@ void ServerTransportTest::testSubscriptionOfFailingHost()
 	server.registerTool("second", "", nullptr, echo);
 	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
 
-	// The log names the request and the failure.
+	// Only the part before the failure is checked for line breaks: with ENABLE_TRACE the
+	// exception text of the host carries a stack trace.
 	const std::vector<std::string> texts = pCollector->texts();
 	assertEqual(std::size_t(1), texts.size());
-	assertTrue(texts[0].find("request 1") != std::string::npos);
-	assertTrue(texts[0].find("the host fails") != std::string::npos);
+	const std::size_t failure = texts[0].find("the host fails");
+	assertTrue(failure != std::string::npos);
+	assertTrue(texts[0].find("request a\\x0ab") != std::string::npos);
+	assertTrue(texts[0].rfind('\n', failure) == std::string::npos);
 }
 
 
@@ -2008,6 +2081,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testParamHeaders);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEncodedWords);
 	CppUnit_addTest(pSuite, ServerTransportTest, testDecodedHeadersRefused);
+	CppUnit_addTest(pSuite, ServerTransportTest, testMismatchLogEscapesHeaderName);
 	CppUnit_addTest(pSuite, ServerTransportTest, testOtherRevisions);
 	CppUnit_addTest(pSuite, ServerTransportTest, testReplyStatus);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStream);

@@ -39,6 +39,7 @@ public:
 	void testParamHeaders();
 	void testEncodedWords();
 	void testDecodedHeadersRefused();
+	void testMismatchLogEscapesHeaderName();
 	void testOtherRevisions();
 	void testReplyStatus();
 	void testEventStream();

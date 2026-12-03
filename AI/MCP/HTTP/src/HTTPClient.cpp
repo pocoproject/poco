@@ -51,31 +51,6 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	constexpr std::size_t MAX_LOGGED_NAME = 128;
-
-
-	std::string loggable(const std::string& text)
-		/// Text from the server as a log line may carry it: control bytes
-		/// escaped, at most MAX_LOGGED_NAME bytes.
-	{
-		static const char HEX[] = "0123456789abcdef";
-		std::string result;
-		for (const char c: text)
-		{
-			const unsigned char u = static_cast<unsigned char>(c);
-			if (u < 0x20 || u == 0x7F)
-			{
-				result += "\\x";
-				result += HEX[u >> 4];
-				result += HEX[u & 0x0F];
-			}
-			else result += c;
-			if (result.size() > MAX_LOGGED_NAME) break;
-		}
-		return Impl::excerpt(result, MAX_LOGGED_NAME);
-	}
-
-
 	bool readsOnly(const std::string& method)
 		/// The requests that change nothing on the server, which may be sent
 		/// again after an answer was lost.

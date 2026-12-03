@@ -870,11 +870,11 @@ void ServerTransport::logEnd(const Listening& listening, const std::optional<std
 		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
 		if (failure)
 		{
-			logger.error("MCP subscription of request %s ended because its request failed: %s", listening.requestId().toString(), *failure);
+			logger.error("MCP subscription of request %s ended because its request failed: %s", loggable(listening.requestId().toString()), *failure);
 		}
 		else if (listening.overflow())
 		{
-			logger.warning("MCP subscription of request %s ended: more than %z messages waited for the client", listening.requestId().toString(), Listening::MAX_WAITING);
+			logger.warning("MCP subscription of request %s ended: more than %z messages waited for the client", loggable(listening.requestId().toString()), Listening::MAX_WAITING);
 		}
 	}
 	catch (...)
@@ -956,7 +956,7 @@ ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco
 		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
 		if (logger.debug())
 		{
-			logger.debug("MCP request refused: %s", mismatch);
+			logger.debug("MCP request refused: %s", loggable(mismatch));
 		}
 		const Poco::Dynamic::Var id = pMessage->get("id");
 		return errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, isValidId(id) ? id : Id(), ErrorCode::HEADER_MISMATCH, "Header mismatch: " + mismatch);
