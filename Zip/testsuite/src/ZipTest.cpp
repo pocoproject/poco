@@ -78,6 +78,7 @@ namespace
 	constexpr Poco::UInt16 VERSION_20 = 0x0014;
 	constexpr Poco::UInt16 VERSION_45 = 0x002D;
 
+	constexpr Poco::UInt16 ENCRYPTION_FLAG = 0x0001;      // the entry data is encrypted
 	constexpr Poco::UInt16 DATA_DESCRIPTOR_FLAG = 0x0008; // CRC-32 and sizes follow the data
 
 	constexpr Poco::UInt16 VERSION_20_UNIX = 0x0314; // version made by 2.0, host system Unix
@@ -1143,6 +1144,47 @@ void ZipTest::testReplaceUnsupportedMethod()
 	}
 	catch (const ZipException&)
 	{
+	}
+}
+
+
+void ZipTest::testOutputStreamRejectsUnsupportedEntry()
+{
+	// The ZipStreamBuf constructor throws while the ZipOutputStream is
+	// constructed; the partly constructed stream must be destroyed cleanly.
+	{
+		std::string data = localFile({.flags = ENCRYPTION_FLAG});
+		const auto directoryOffset = static_cast<Poco::UInt32>(data.size());
+		data += centralDirectoryEntry({.flags = ENCRYPTION_FLAG});
+		data += endOfCentralDirectory(directoryOffset);
+		std::istringstream istr(data);
+		const ZipArchive arch(istr);
+		const auto itHeader = arch.findHeader(std::string(ENTRY_NAME));
+		assertTrue (itHeader != arch.headerEnd());
+		ZipLocalFileHeader hdr = itHeader->second;
+		assertTrue (hdr.isEncrypted());
+		std::ostringstream ostr;
+		try
+		{
+			ZipOutputStream zipout(ostr, hdr, true);
+			fail("an encrypted entry must be rejected");
+		}
+		catch (const Poco::NotImplementedException&)
+		{
+		}
+	}
+
+	{
+		ZipLocalFileHeader hdr(Poco::Path(std::string(ENTRY_NAME)), Poco::DateTime(), ZipCommon::CM_BZIP2, ZipCommon::CL_NORMAL);
+		std::ostringstream ostr;
+		try
+		{
+			ZipOutputStream zipout(ostr, hdr, true);
+			fail("an entry with an unsupported compression method must be rejected");
+		}
+		catch (const ZipException&)
+		{
+		}
 	}
 }
 
@@ -2394,6 +2436,7 @@ CppUnit::Test* ZipTest::suite()
 	CppUnit_addTest(pSuite, ZipTest, testDuplicateEndOfCentralDirectory);
 	CppUnit_addTest(pSuite, ZipTest, testIllegalHeader);
 	CppUnit_addTest(pSuite, ZipTest, testReplaceUnsupportedMethod);
+	CppUnit_addTest(pSuite, ZipTest, testOutputStreamRejectsUnsupportedEntry);
 	CppUnit_addTest(pSuite, ZipTest, testDecompressFailedEntryWithDataDescriptor);
 	CppUnit_addTest(pSuite, ZipTest, testSizeOrOffsetOutOfRange);
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryBeyondEndOfArchive);

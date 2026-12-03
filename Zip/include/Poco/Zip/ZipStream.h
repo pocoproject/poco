@@ -108,7 +108,11 @@ protected:
 };
 
 
-class Zip_API ZipInputStream: public ZipIOS, public std::istream
+// std::istream comes before ZipIOS so that std::ios is initialized before the
+// ZipStreamBuf constructor, which can throw, runs. With ZipIOS first, an exception
+// there destroys an uninitialized std::ios, which crashes with libc++ 16 and
+// older (#5729).
+class Zip_API ZipInputStream: public std::istream, public ZipIOS
 	/// This stream copies all characters read through it
 	/// to one or multiple output streams.
 {
@@ -126,7 +130,8 @@ public:
 
 
 
-class Zip_API ZipOutputStream: public ZipIOS, public std::ostream
+// std::ostream comes before ZipIOS for the same reason as in ZipInputStream.
+class Zip_API ZipOutputStream: public std::ostream, public ZipIOS
 	/// This stream compresses all characters written through it
 	/// to one output stream.
 {
