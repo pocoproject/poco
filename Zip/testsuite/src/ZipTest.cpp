@@ -22,6 +22,7 @@
 #include "Poco/Zip/ZipArchiveInfo.h"
 #include "Poco/Zip/ZipDataInfo.h"
 #include "Poco/Zip/ZipManipulator.h"
+#include "Poco/Zip/ZipUtil.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
@@ -93,6 +94,7 @@ namespace
 	struct Entry
 		/// The fields of a local file header and a central directory entry that the tests change.
 	{
+		Poco::UInt16 versionMadeBy = VERSION_20;     // central directory entry only
 		Poco::UInt16 versionNeeded = VERSION_20;
 		Poco::UInt16 flags = 0;
 		ZipCommon::CompressionMethod method = ZipCommon::CM_STORE;
@@ -101,6 +103,7 @@ namespace
 		Poco::UInt32 crc = ENTRY_CRC;
 		Poco::UInt32 compressedSize = ENTRY_SIZE;
 		Poco::UInt32 uncompressedSize = ENTRY_SIZE;
+		Poco::UInt32 externalAttributes = 0;         // central directory entry only
 		Poco::UInt32 localHeaderOffset = 0;          // central directory entry only
 		std::string extraField{};
 		std::string_view comment{};                  // central directory entry only
@@ -129,11 +132,12 @@ namespace
 		std::ostringstream ostr;
 		Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
 		writer.writeRaw(ZipFileInfo::HEADER, ZipCommon::HEADER_SIZE);
-		writer << entry.versionNeeded << entry.versionNeeded << entry.flags << static_cast<Poco::UInt16>(entry.method);
+		writer << entry.versionMadeBy << entry.versionNeeded << entry.flags << static_cast<Poco::UInt16>(entry.method);
 		writer << ENTRY_TIME << ENTRY_DATE << entry.crc << entry.compressedSize << entry.uncompressedSize;
 		writer << static_cast<Poco::UInt16>(entry.name.size()) << static_cast<Poco::UInt16>(entry.extraField.size());
 		writer << static_cast<Poco::UInt16>(entry.comment.size());
-		writer.writeRaw(std::string(8, '\0'));                 // disk, attributes
+		writer.writeRaw(std::string(4, '\0'));                 // disk, internal attributes
+		writer << entry.externalAttributes;
 		writer << entry.localHeaderOffset;
 		writer.writeRaw(entry.name.data(), entry.name.size());
 		writer.writeRaw(entry.extraField.data(), entry.extraField.size());
@@ -783,8 +787,8 @@ void ZipTest::testUnknownMethodAndHostSystem()
 	data.append(2, '\0');                                  // extra field length
 	data.append("a", 1);                                   // file name
 	data.append("PK\x01\x02", 4);                          // central directory header
-	data.append("\x14\x00", 2);                            // version made by
-	data.append("\x14\x7f", 2);                            // version needed 2.0, host system 0x7f
+	data.append("\x14\x7f", 2);                            // version made by 2.0, host system 0x7f
+	data.append("\x14\x00", 2);                            // version needed 2.0
 	data.append(2, '\0');                                  // general purpose flags
 	data.append("\x6f\x6d", 2);                            // compression method 0x6d6f
 	data.append(4, '\0');                                  // time and date
@@ -1554,6 +1558,56 @@ void ZipTest::testDecompressTruncatedEntryData()
 }
 
 
+void ZipTest::testUnixMode()
+{
+	// Info-ZIP on Unix wrote attributes.zip with "zip -y".
+	Poco::FileInputStream in(getTestFile("data", "attributes.zip"));
+	const ZipArchive archive(in);
+	const auto itLink = archive.findFileInfo("link.txt");
+	assertTrue (itLink != archive.fileInfoEnd());
+	assertTrue (itLink->second.isSymbolicLink());
+	assertEqual (0120755, static_cast<int>(itLink->second.getUnixMode()));
+	assertTrue (ZipCommon::HS_UNIX == itLink->second.getHostSystem());
+	const auto itTool = archive.findFileInfo("tool.sh");
+	assertTrue (itTool != archive.fileInfoEnd());
+	assertTrue (!itTool->second.isSymbolicLink());
+	assertEqual (0100755, static_cast<int>(itTool->second.getUnixMode()));
+	const auto itTarget = archive.findFileInfo("target.txt");
+	assertTrue (itTarget != archive.fileInfoEnd());
+	assertTrue (!itTarget->second.isSymbolicLink());
+	assertEqual (0100644, static_cast<int>(itTarget->second.getUnixMode()));
+}
+
+
+void ZipTest::testSetUnixMode()
+{
+	// Host FAT with a Unix mode in the upper bits and the MS-DOS directory bit in the lower bits.
+	constexpr Poco::UInt32 VERSION_MADE_BY_POS = 4;
+	constexpr Poco::UInt32 VERSION_MADE_BY_HOST_POS = VERSION_MADE_BY_POS + 1;
+	constexpr Poco::UInt32 VERSION_NEEDED_POS = 6;
+	constexpr Poco::UInt32 EXTERNAL_FILE_ATTRIBUTES_POS = 38;
+	std::string data = localFile({});
+	const auto directoryOffset = static_cast<Poco::UInt32>(data.size());
+	data += centralDirectoryEntry({.externalAttributes = 0x81A40010});
+	data += endOfCentralDirectory(directoryOffset);
+	std::istringstream istr(data);
+	const ZipArchive archive(istr);
+	const auto it = archive.findFileInfo(std::string(ENTRY_NAME));
+	assertTrue (it != archive.fileInfoEnd());
+	ZipFileInfo info(it->second);
+	assertEqual (0, static_cast<int>(info.getUnixMode()));
+	assertTrue (!info.isSymbolicLink());
+	info.setUnixMode(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE);
+	assertTrue (info.isSymbolicLink());
+	assertTrue (ZipCommon::HS_UNIX == info.getHostSystem());
+	const std::string header = info.createHeader();
+	assertEqual (VERSION_20 & 0xFF, static_cast<int>(static_cast<unsigned char>(header[VERSION_MADE_BY_POS])));
+	assertEqual (3, static_cast<int>(header[VERSION_MADE_BY_HOST_POS]));
+	assertEqual (static_cast<int>(VERSION_20), static_cast<int>(ZipUtil::get16BitValue(header.data(), VERSION_NEEDED_POS)));
+	assertEqual (0xA1FF0010u, ZipUtil::get32BitValue(header.data(), EXTERNAL_FILE_ATTRIBUTES_POS));
+}
+
+
 CppUnit::Test* ZipTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ZipTest");
@@ -1593,6 +1647,8 @@ CppUnit::Test* ZipTest::suite()
 	CppUnit_addTest(pSuite, ZipTest, testDuplicateNamesDataOffsets);
 	CppUnit_addTest(pSuite, ZipTest, testParseContinuesAtEndOfEntryData);
 	CppUnit_addTest(pSuite, ZipTest, testDecompressTruncatedEntryData);
+	CppUnit_addTest(pSuite, ZipTest, testUnixMode);
+	CppUnit_addTest(pSuite, ZipTest, testSetUnixMode);
 
 	return pSuite;
 }

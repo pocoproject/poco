@@ -66,6 +66,8 @@ public:
 	void testDuplicateNamesDataOffsets();
 	void testParseContinuesAtEndOfEntryData();
 	void testDecompressTruncatedEntryData();
+	void testUnixMode();
+	void testSetUnixMode();
 
 	void setUp();
 	void tearDown();
