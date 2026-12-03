@@ -20,6 +20,7 @@
 #include "Poco/Zip/ZipFileInfo.h"
 #include "SymbolicLinkSupport.h"
 #include "Poco/File.h"
+#include "Poco/Checksum.h"
 #include "Poco/Exception.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/StringTokenizer.h"
@@ -120,6 +121,7 @@ ZipArchive Decompress::decompressAllFiles(const bool checkConsistency)
 
 bool Decompress::handleZipEntry(std::istream& zipStream, const ZipLocalFileHeader& hdr)
 {
+	const bool refuseBelowLinks = createsSymbolicLinks() && _symbolicLinkMode == SymbolicLinkMode::CONTAINED;
 	if (hdr.isDirectory())
 	{
 		// directory have 0 size, nth to read
@@ -131,7 +133,7 @@ bool Decompress::handleZipEntry(std::istream& zipStream, const ZipLocalFileHeade
 			Poco::Path dir(_outDir, dirName);
 			dir.makeDirectory();
 			// dir holds dirName as one component; the check needs each directory.
-			if (createsSymbolicLinks() && _symbolicLinkMode == SymbolicLinkMode::CONTAINED && hasSymbolicLinkComponent(Poco::Path(_outDir, Poco::Path(dirName))))
+			if (refuseBelowLinks && hasSymbolicLinkComponent(Poco::Path(_outDir, Poco::Path(dirName))))
 				throw ZipException("Entry below a symbolic link", dirName);
 			Poco::File aFile(dir);
 			aFile.createDirectories();
@@ -170,7 +172,7 @@ bool Decompress::handleZipEntry(std::istream& zipStream, const ZipLocalFileHeade
 		file.makeFile();
 		Poco::Path dest(_outDir, file);
 		dest.makeFile();
-		if (createsSymbolicLinks() && _symbolicLinkMode == SymbolicLinkMode::CONTAINED && hasSymbolicLinkComponent(dest))
+		if (refuseBelowLinks && hasSymbolicLinkComponent(dest))
 			throw ZipException("Entry below a symbolic link", fileName);
 		if (dest.depth() > 0)
 		{
@@ -276,15 +278,23 @@ void Decompress::createSymbolicLinks(const ZipArchive& archive)
 			if (aFile.isLink())
 				continue;
 			// A later entry can replace the extracted file, for example with a directory.
-			if (!aFile.exists() || !aFile.isFile())
-				throw ZipException("Not a regular file");
+			if (!aFile.isFile())
+				throw ZipException("Missing or not a regular file");
+			// A size or CRC that differs means that another entry with the same output file was
+			// extracted after this one; the last entry wins, as for regular files.
 			const Poco::File::FileSize size = aFile.getSize();
+			if (size != info.getUncompressedSize())
+				continue;
 			if (size == 0 || size > ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE)
 				throw ZipException("Target empty or too long");
 			Poco::FileInputStream in(dest.toString());
 			std::string target;
 			Poco::StreamCopier::copyToString(in, target);
 			in.close();
+			Poco::Checksum crc(Poco::Checksum::TYPE_CRC32);
+			crc.update(target);
+			if (crc.checksum() != info.getCRC())
+				continue;
 			if (target.find('\0') != std::string::npos)
 				throw ZipException("Target contains a NUL character");
 			if (_symbolicLinkMode == SymbolicLinkMode::CONTAINED)

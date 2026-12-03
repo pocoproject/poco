@@ -82,6 +82,8 @@ public:
 	void testDecompressRefusesEntryBelowSymbolicLink();
 	void testDecompressFileBelowSymbolicLinkEntry();
 	void testDecompressSymbolicLinkReplacedByDirectory();
+	void testDecompressSymbolicLinkOverwrittenByFile();
+	void testDecompressSymbolicLinkSameFlattenedName();
 
 	void setUp();
 	void tearDown();
