@@ -7,7 +7,7 @@
 include $(POCO_BASE)/build/rules/global
 
 objects = AutoDetectStream Compress Decompress ParseCallback PartialStream \
-	SkipCallback ZipArchive ZipArchiveInfo ZipDataInfo \
+	SkipCallback SymbolicLink ZipArchive ZipArchiveInfo ZipDataInfo \
 	ZipFileInfo ZipLocalFileHeader ZipStream ZipUtil ZipCommon ZipException \
 	Add Delete Keep Rename Replace ZipManipulator ZipOperation
 

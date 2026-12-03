@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -38,6 +39,7 @@ using namespace Poco::Zip;
 namespace
 {
 	constexpr std::size_t MAX_INPUT_SIZE = 4u * 1024u;
+	constexpr const char* REAL_DIR = "real"; // the directory that the output directory links to
 
 
 	template <typename F>
@@ -78,54 +80,84 @@ namespace
 	}
 
 
-	void assertOnlyChild(const std::string& dir, const std::string& expected)
-		/// Aborts if dir contains anything other than a single child named expected.
+	void assertChildren(const std::string& dir, const std::set<std::string>& expected)
+		/// Aborts if the children of dir are not exactly the names in expected.
 	{
+		std::set<std::string> found;
 		DirectoryIterator it(dir);
 		DirectoryIterator end;
-		int count = 0;
 		for (; it != end; ++it)
 		{
-			if (it.name() != expected)
-			{
-				std::cerr << "unexpected entry \"" << it.name() << "\" in " << dir << std::endl;
-				std::abort();
-			}
-			++count;
+			found.insert(it.name());
 		}
-		if (count != 1)
+		if (found != expected)
 		{
-			std::cerr << "expected exactly one entry in " << dir << ", found " << count << std::endl;
+			std::cerr << "unexpected entries in " << dir << ":";
+			for (const auto& name: found)
+			{
+				std::cerr << " \"" << name << "\"";
+			}
+			std::cerr << std::endl;
 			std::abort();
 		}
 	}
 
 
-	Path prepareExtractDir(const std::string& runDir)
-		/// Builds <runDir>/a/b/out and returns out. Parents must stay clean.
+	Path prepareExtractDir(const std::string& runDir, bool linked)
+		/// Builds <runDir>/a/b/out and returns out. If linked is true, out is a symbolic link to the
+		/// sibling directory <runDir>/a/b/real. Parents must stay clean.
 	{
-		Path out(runDir);
-		out.makeDirectory();
-		out.pushDirectory("a");
-		out.pushDirectory("b");
+		Path parent(runDir);
+		parent.makeDirectory();
+		parent.pushDirectory("a");
+		parent.pushDirectory("b");
+		Path out(parent);
 		out.pushDirectory("out");
-		File(out).createDirectories();
+		if (linked)
+		{
+			Path real(parent);
+			real.pushDirectory(REAL_DIR);
+			File(real).createDirectories();
+			File(REAL_DIR).linkTo(Path(parent, "out").toString());
+		}
+		else
+		{
+			File(out).createDirectories();
+		}
 		return out;
 	}
 
 
-	void verifyParents(const std::string& runDir)
+	void verifyParents(const std::string& runDir, bool linked)
 	{
-		assertOnlyChild(runDir, "a");
+		assertChildren(runDir, {"a"});
 
 		Path a(runDir);
 		a.makeDirectory();
 		a.pushDirectory("a");
-		assertOnlyChild(a.toString(), "b");
+		assertChildren(a.toString(), {"b"});
 
 		Path b(a);
 		b.pushDirectory("b");
-		assertOnlyChild(b.toString(), "out");
+		if (linked)
+			assertChildren(b.toString(), {"out", REAL_DIR});
+		else
+			assertChildren(b.toString(), {"out"});
+	}
+
+
+	void verifyOutputLink(const Path& outDir)
+		/// Aborts if outDir is no longer a symbolic link to the sibling directory REAL_DIR.
+	{
+		Path link(outDir);
+		link.makeFile(); // without the trailing '/', which would follow the link
+		char buffer[PATH_MAX];
+		const ssize_t length = ::readlink(link.toString().c_str(), buffer, sizeof(buffer));
+		if (length < 0 || std::string(buffer, static_cast<std::size_t>(length)) != REAL_DIR)
+		{
+			std::cerr << "the output directory " << link.toString() << " is no longer a link to " << REAL_DIR << std::endl;
+			std::abort();
+		}
 	}
 
 
@@ -171,8 +203,9 @@ namespace
 	}
 
 
-	void verifyLinksBelow(const std::string& dir, const std::string& root)
-		/// Aborts if a symbolic link below dir resolves outside root, which ends with '/'.
+	void verifyLinksBelow(const std::string& dir, const std::optional<std::string>& root)
+		/// Aborts if a symbolic link below dir resolves outside root, which ends with '/', or if
+		/// root is empty and there is a symbolic link below dir.
 	{
 		DirectoryIterator it(dir);
 		DirectoryIterator end;
@@ -182,19 +215,21 @@ namespace
 			const File entry(path);
 			if (entry.isLink())
 			{
-				std::optional<std::string> resolved = realPath(path);
-				if (!resolved && errno == ENOENT)
+				if (!root.has_value())
 				{
-					// A dangling link: resolve its target as far as it exists.
-					char buffer[PATH_MAX];
-					const ssize_t length = ::readlink(path.c_str(), buffer, sizeof(buffer));
-					if (length >= 0)
-					{
-						const std::string target(buffer, static_cast<std::size_t>(length));
-						resolved = resolveMissing(target.starts_with('/') ? target : Path(path).parent().toString() + target);
-					}
+					std::cerr << "symbolic link " << path << " created in the mode AS_FILE" << std::endl;
+					std::abort();
 				}
-				if (resolved && !(*resolved + "/").starts_with(root))
+				// The target is resolved as far as it exists, so that dangling links are checked too.
+				std::optional<std::string> resolved;
+				char buffer[PATH_MAX];
+				const ssize_t length = ::readlink(path.c_str(), buffer, sizeof(buffer));
+				if (length >= 0)
+				{
+					const std::string target(buffer, static_cast<std::size_t>(length));
+					resolved = resolveMissing(target.starts_with('/') ? target : Path(path).parent().toString() + target);
+				}
+				if (resolved.has_value() && !(*resolved + "/").starts_with(*root))
 				{
 					std::cerr << "symbolic link " << path << " resolves outside the output directory: " << *resolved << std::endl;
 					std::abort();
@@ -248,20 +283,23 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	{
 		File prior(runDir);
 		if (prior.exists()) prior.remove(true);
-		const Path outDir = prepareExtractDir(runDir);
+		const Path outDir = prepareExtractDir(runDir, false);
 		// Only the extraction is wrapped: the parent checks run after every
 		// extraction, also when it threw.
 		attempt([&] { extractOnce(input, outDir, flattenDirs, Decompress::SymbolicLinkMode::AS_FILE); });
-		verifyParents(runDir);
+		verifyParents(runDir, false);
+		verifyLinksBelow(outDir.toString(), std::nullopt);
 
-		// The second extraction finds the links that the first one created.
+		// The output directory is a link, which no entry may replace. The second
+		// extraction finds the links that the first one created.
 		File(runDir).remove(true);
-		const Path linkOutDir = prepareExtractDir(runDir);
+		const Path linkOutDir = prepareExtractDir(runDir, true);
 		for (int i = 0; i < 2; ++i)
 		{
 			attempt([&] { extractOnce(input, linkOutDir, flattenDirs, Decompress::SymbolicLinkMode::CONTAINED); });
 		}
-		verifyParents(runDir);
+		verifyParents(runDir, true);
+		verifyOutputLink(linkOutDir);
 		verifyLinksInside(linkOutDir);
 	}
 

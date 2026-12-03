@@ -12,6 +12,7 @@
 #include "ZipTest.h"
 #include "Poco/Buffer.h"
 #include "Poco/Zip/Compress.h"
+#include "Poco/Zip/Decompress.h"
 #include "Poco/Zip/ZipException.h"
 #include "Poco/Zip/ZipManipulator.h"
 #include "Poco/Zip/ZipStream.h"
@@ -49,6 +50,32 @@ namespace
 		Poco::StreamCopier::copyStream(zipIn, out);
 		return out.str();
 	}
+
+
+#if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
+	void createLinkTree(const Poco::Path& root)
+		/// Creates below the existing directory root: file.txt ("file content"), dir/inner.txt
+		/// ("inner content") and the symbolic links link-file -> file.txt, link-dir -> dir and
+		/// dangling -> missing.txt (with Poco::File::linkTo()).
+	{
+		Poco::Path rootDir(root);
+		rootDir.makeDirectory();
+		Poco::Path dir(rootDir);
+		dir.pushDirectory("dir");
+		Poco::File(dir).createDirectories();
+		{
+			Poco::FileOutputStream ostr(Poco::Path(rootDir, "file.txt").toString());
+			ostr << "file content";
+		}
+		{
+			Poco::FileOutputStream ostr(Poco::Path(dir, "inner.txt").toString());
+			ostr << "inner content";
+		}
+		Poco::File("file.txt").linkTo(Poco::Path(rootDir, "link-file").toString());
+		Poco::File("dir").linkTo(Poco::Path(rootDir, "link-dir").toString());
+		Poco::File("missing.txt").linkTo(Poco::Path(rootDir, "dangling").toString());
+	}
+#endif
 }
 
 
@@ -482,30 +509,9 @@ void CompressTest::testAddSymbolicLinkRejectsIllegalTargets()
 }
 
 
-void CompressTest::createLinkTree(const Poco::Path& root)
-{
-	Poco::Path rootDir(root);
-	rootDir.makeDirectory();
-	Poco::Path dir(rootDir);
-	dir.pushDirectory("dir");
-	Poco::File(dir).createDirectories();
-	{
-		Poco::FileOutputStream ostr(Poco::Path(rootDir, "file.txt").toString());
-		ostr << "file content";
-	}
-	{
-		Poco::FileOutputStream ostr(Poco::Path(dir, "inner.txt").toString());
-		ostr << "inner content";
-	}
-	Poco::File("file.txt").linkTo(Poco::Path(rootDir, "link-file").toString());
-	Poco::File("dir").linkTo(Poco::Path(rootDir, "link-dir").toString());
-	Poco::File("missing.txt").linkTo(Poco::Path(rootDir, "dangling").toString());
-}
-
-
 void CompressTest::testAddRecursivePreservesSymbolicLinks()
 {
-#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+#if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
 	Poco::TemporaryFile root;
 	root.createDirectories();
 	createLinkTree(root.path());
@@ -541,13 +547,27 @@ void CompressTest::testAddRecursivePreservesSymbolicLinks()
 	}
 	assertTrue (archive.findFileInfo("link-dir/") == archive.fileInfoEnd());
 	assertTrue (archive.findFileInfo("link-dir/inner.txt") == archive.fileInfoEnd());
+
+	// Decompress creates the same links.
+	Poco::TemporaryFile outputDir;
+	std::istringstream extractIn(data);
+	Decompress dec(extractIn, outputDir.path());
+	dec.setSymbolicLinkMode(Decompress::SymbolicLinkMode::CONTAINED);
+	dec.decompressAllFiles();
+	const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
+	for (const auto& [name, target]: links)
+	{
+		assertTrue (dec.mapping().contains(name));
+		assertEqual (target, ZipTest::linkTarget(Poco::Path(outputPath, name).toString()));
+	}
+	assertEqual ("inner content", ZipTest::fileContent(Poco::Path(outputPath, Poco::Path("link-dir/inner.txt")).toString()));
 #endif
 }
 
 
 void CompressTest::testAddRecursiveFollowsSymbolicLinksByDefault()
 {
-#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+#if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
 	Poco::TemporaryFile root;
 	root.createDirectories();
 	createLinkTree(root.path());
@@ -572,7 +592,7 @@ void CompressTest::testAddRecursiveFollowsSymbolicLinksByDefault()
 
 void CompressTest::testAddFilePreservesSymbolicLink()
 {
-#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+#if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
 	Poco::TemporaryFile dir;
 	dir.createDirectories();
 	Poco::Path dirPath = Poco::Path::forDirectory(dir.path());

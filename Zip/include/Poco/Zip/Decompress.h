@@ -21,8 +21,15 @@
 #include "Poco/Zip/Zip.h"
 #include "Poco/Zip/ParseCallback.h"
 #include "Poco/Zip/ZipArchive.h"
+#include "Poco/Zip/ZipLocalFileHeader.h"
 #include "Poco/Path.h"
 #include "Poco/BasicEvent.h"
+#include <cstddef>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 
 namespace Poco::Zip {
@@ -91,10 +98,41 @@ private:
 
 	void createSymbolicLinks(const ZipArchive& archive);
 		/// Replaces the extracted files of the symbolic link entries of archive with symbolic links.
+		/// A central directory record is matched to its local entry by the offset of the local header,
+		/// or by name if the stream has no positions or an offset is not that of a local entry. A link
+		/// is created only if that local entry was the last one to write the extracted file, and wrote
+		/// it without error.
+
+	void replaceBySymbolicLink(ZipMapping::iterator itMapping, const Poco::Path& dest, std::size_t entry);
+		/// Replaces the extracted file dest of the mapping by a symbolic link to its content, if the
+		/// local entry with the index entry was the last one to write it and wrote it without error.
+		/// If the link is not created for another reason, the extracted file is removed if possible,
+		/// except below a symbolic link or if its status cannot be read, the mapping is erased and
+		/// EError is notified.
+
+	void notifySymbolicLinkError(std::size_t entry, const std::string& link, const std::string& reason);
+		/// Notifies EError, with the header of the local entry with the index entry, that the symbolic
+		/// link is not created, for the given reason. link is the output path, or the name of the
+		/// central directory record if nothing is extracted under that name.
 
 	[[nodiscard]] bool hasSymbolicLinkComponent(const Poco::Path& path) const;
 		/// Returns true if a directory of path below the output directory is a symbolic link. path is
 		/// absolute and below the output directory; for a directory path, the directory itself counts.
+
+	struct LocalEntry
+		/// A local entry of the archive.
+	{
+		std::string name;
+		ZipLocalFileHeader header;
+		std::optional<Poco::UInt64> offset; // from the start of the archive; empty if the stream has no positions
+	};
+
+	struct Writer
+		/// The local entry that opened an extracted file last.
+	{
+		std::size_t entry; // index into _localEntries
+		bool ok;           // false when the file is opened, true when the entry is extracted without error
+	};
 
 private:
 	std::istream& _in;
@@ -103,6 +141,10 @@ private:
 	bool          _keepIncompleteFiles;
 	ZipMapping    _mapping;
 	SymbolicLinkMode _symbolicLinkMode;
+	// Maintained only if createsSymbolicLinks().
+	std::optional<Poco::UInt64> _archiveStart;   // position of the stream when decompressAllFiles() starts
+	std::vector<LocalEntry> _localEntries;       // every local entry, in stream order
+	std::map<std::pair<Poco::UInt64, Poco::UInt64>, Writer> _lastWriters; // extracted file (device, inode) -> local entry that opened it last
 };
 
 

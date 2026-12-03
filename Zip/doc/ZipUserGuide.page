@@ -201,6 +201,16 @@ end of the archive marks an entry as a symbolic link. A link entry therefore rai
 content is extracted, and <!EError!> afterwards if the link is refused. If the archive cannot be read to
 its end, link entries remain regular files.
 
+Note: link records are matched to local entries by offset, or by name if the stream has no positions or
+an offset is not that of a local entry (as in a self-extracting archive whose offsets were not adjusted).
+A link is created only if its local entry wrote the extracted file last and without error; a later entry
+with the same output file wins without an error. With offset matching, a link record whose name differs
+from its local entry, or that shares its offset with another record, gives <!EError!>. With name matching,
+a link name that belongs to more than one entry or record gives <!EError!>. The extracted file then stays
+a regular file.
+
+Note: <*CONTAINED*> assumes that no other process writes to the output directory during the extraction.
+
 Note: in the modes <*CONTAINED*> and <*UNRESTRICTED*>, a symbolic link at the path of a file entry is
 replaced by the extracted file. In the mode <*UNRESTRICTED*>, Decompress writes through symbolic links in
 the directories of an entry; in the mode <*AS_FILE*>, it writes through every symbolic link that exists in

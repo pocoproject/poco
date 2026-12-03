@@ -15,7 +15,6 @@
 
 
 #include "Poco/Zip/Zip.h"
-#include "Poco/Path.h"
 #include "CppUnit/TestCase.h"
 
 
@@ -39,10 +38,6 @@ public:
 	static constexpr Poco::UInt64 KB = 1024;
 	static constexpr Poco::UInt64 MB = 1024*KB;
 	void createDataFile(const std::string& path, Poco::UInt64 size);
-	static void createLinkTree(const Poco::Path& root);
-		/// Creates below the existing directory root: file.txt ("file content"), dir/inner.txt
-		/// ("inner content") and the symbolic links link-file -> file.txt, link-dir -> dir and
-		/// dangling -> missing.txt (with Poco::File::linkTo()).
 	void testZip64();
 	void testAddSymbolicLink();
 	void testAddSymbolicLinkRejectsIllegalTargets();

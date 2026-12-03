@@ -18,18 +18,12 @@
 #include "Poco/Zip/ZipArchiveInfo.h"
 #include "Poco/Zip/ZipDataInfo.h"
 #include "Poco/Zip/ZipException.h"
-#include "SymbolicLinkSupport.h"
+#include "SymbolicLink.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
-#include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
 #include <sstream>
-
-
-#if defined(POCO_ZIP_HAVE_SYMBOLIC_LINKS)
-#include "Compress_POSIX.cpp"
-#endif
 
 
 namespace Poco::Zip {
@@ -225,11 +219,10 @@ void Compress::addFile(std::istream& in, const Poco::DateTime& lastModifiedAt, c
 
 void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl)
 {
-#if defined(POCO_ZIP_HAVE_SYMBOLIC_LINKS)
 	// Before anything opens the file: a dangling link cannot be opened.
 	if (storesAsSymbolicLink(file))
 	{
-		const SymbolicLink link = readSymbolicLink(file);
+		const Impl::SymbolicLink link = Impl::readSymbolicLink(file);
 		if (fileName.depth() > 1)
 		{
 			Poco::File aParent(file.parent());
@@ -238,7 +231,6 @@ void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCo
 		addSymbolicLink(link.target, link.lastModifiedAt, fileName);
 		return;
 	}
-#endif
 	Poco::File aFile(file);
 	Poco::FileInputStream in(file.toString());
 	if (fileName.depth() > 1)
@@ -254,12 +246,7 @@ void Compress::addSymbolicLink(const std::string& target, const Poco::DateTime& 
 {
 	if (!fileName.isFile())
 		throw ZipException("Not a file: "+ fileName.toString());
-	if (target.empty())
-		throw ZipException("Empty target of symbolic link " + fileName.toString());
-	if (target.find('\0') != std::string::npos)
-		throw ZipException("NUL character in the target of symbolic link " + fileName.toString());
-	if (target.size() > ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE)
-		throw ZipException("Target of symbolic link " + fileName.toString() + " longer than " + Poco::NumberFormatter::format(ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE) + " bytes");
+	Impl::checkSymbolicLinkTarget(target, fileName.toString());
 
 	if (fileName.depth() > 1)
 	{
@@ -431,13 +418,9 @@ ZipArchive Compress::close()
 }
 
 
-bool Compress::storesAsSymbolicLink([[maybe_unused]] const Poco::Path& file) const
+bool Compress::storesAsSymbolicLink(const Poco::Path& file) const
 {
-#if defined(POCO_ZIP_HAVE_SYMBOLIC_LINKS)
-	return _preserveSymbolicLinks && Poco::File(file).isLink();
-#else
-	return false;
-#endif
+	return Impl::HAVE_SYMBOLIC_LINKS && _preserveSymbolicLinks && Poco::File(file).isLink();
 }
 
 

@@ -105,7 +105,8 @@ public:
 
 	[[nodiscard]] Poco::UInt16 getUnixMode() const;
 		/// Returns the Unix file mode (file type and permission bits) from the upper 16 bits of the
-		/// external file attributes, or 0 if the host system of the version made by is not Unix.
+		/// external file attributes, or 0 if the host system of the version made by is neither Unix
+		/// nor OS X.
 
 	[[nodiscard]] bool isSymbolicLink() const;
 		/// Returns true if the file type of the Unix file mode is symbolic link. The content of such an
@@ -402,7 +403,8 @@ inline Poco::UInt32 ZipFileInfo::getExternalFileAttributes() const
 
 inline Poco::UInt16 ZipFileInfo::getUnixMode() const
 {
-	if (getHostSystem() == ZipCommon::HS_UNIX)
+	const ZipCommon::HostSystem hostSystem = getHostSystem();
+	if (hostSystem == ZipCommon::HS_UNIX || hostSystem == ZipCommon::HS_OSX)
 		return static_cast<Poco::UInt16>(getExternalFileAttributes() >> UNIX_MODE_SHIFT);
 	return 0;
 }
