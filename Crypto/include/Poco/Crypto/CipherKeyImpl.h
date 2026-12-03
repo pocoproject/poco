@@ -71,6 +71,9 @@ public:
 	CipherKeyImpl(const std::string& name);
 		/// Creates a new CipherKeyImpl object. Autoinitializes key
 		/// and initialization vector.
+		///
+		/// Throws a Poco::Crypto::OpenSSLException if OpenSSL cannot
+		/// generate the random bytes.
 
 	virtual ~CipherKeyImpl();
 		/// Destroys the CipherKeyImpl.
@@ -115,7 +118,10 @@ private:
 		/// Generates key and IV from random data.
 
 	void getRandomBytes(ByteVec& vec, std::size_t count);
-		/// Stores random bytes in vec.
+		/// Stores count random bytes from the OpenSSL generator in vec.
+		///
+		/// Throws a Poco::Crypto::OpenSSLException if OpenSSL cannot
+		/// generate them.
 
 private:
 	const EVP_CIPHER*  _pCipher;

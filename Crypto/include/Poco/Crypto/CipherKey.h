@@ -88,6 +88,9 @@ public:
 	CipherKey(const std::string& name);
 		/// Creates a new CipherKeyImpl object. Autoinitializes key and
 		/// initialization vector.
+		///
+		/// Throws a Poco::Crypto::OpenSSLException if OpenSSL cannot
+		/// generate the random bytes.
 
 	CipherKey(const CipherKey& other);
 		/// Copy constructor.
