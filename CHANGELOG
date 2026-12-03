@@ -309,6 +309,11 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5804 Poco::RandomBuf::fillFromSystem() fills a buffer from the random source of the system or
+  throws a SystemException. It uses getrandom() on Linux, arc4random_buf() on macOS and the BSD family
+  and BCryptGenRandom() on Windows, none of which needs a file descriptor. The UUID and ULID
+  generators, the OAuth 1.0 nonce, the SCRAM nonces of MongoDB and RemotingNG/TCP and the MCP keys use
+  it; Crypto cipher keys come from RAND_bytes(). A default RandomInputStream behaves as before.
 - GH #5751 Poco::MongoDB::Connection and the default Connection::SocketFactory set TCP_NODELAY on
   the TCP sockets they create, also those of ReplicaSet and the connection pool, so that a request
   written in more than one send is not delayed by Nagle's algorithm. Sockets given to Connection or
