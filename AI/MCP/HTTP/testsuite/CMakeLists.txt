@@ -24,5 +24,11 @@ else()
 		WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 		COMMAND AIMCPHTTP-testrunner -ignore ${CPPIGNORE_FILE} -all
 	)
+	set_tests_properties(AIMCPHTTP PROPERTIES ENVIRONMENT POCO_BASE=${PROJECT_SOURCE_DIR})
 endif()
 target_link_libraries(AIMCPHTTP-testrunner PUBLIC Poco::AIMCPHTTP CppUnit)
+# A deadline test talks https where NetSSL is built.
+if(ENABLE_NETSSL AND EXISTS ${PROJECT_SOURCE_DIR}/NetSSL_OpenSSL)
+	target_link_libraries(AIMCPHTTP-testrunner PUBLIC Poco::NetSSL)
+	target_compile_definitions(AIMCPHTTP-testrunner PRIVATE POCO_AI_MCP_HTTP_TEST_NETSSL)
+endif()

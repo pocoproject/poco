@@ -37,6 +37,7 @@ public:
 	void testEventAtResponseLimit();
 	void testTimeout();
 	void testEventStreamDeadline();
+	void testDeadlineOverTLS();
 	void testStaleKeepAlive();
 	void testLostAnswerNotRepeated();
 	void testAnswersRefused();

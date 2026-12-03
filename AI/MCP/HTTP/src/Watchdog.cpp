@@ -13,6 +13,7 @@
 
 
 #include "Watchdog.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <chrono>
@@ -33,18 +34,10 @@ Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp&
 			std::unique_lock<std::mutex> lock(_mutex);
 			if (!_ready.wait_until(lock, until, [this]() { return _stopped; }))
 			{
+				// The abort does not wait, so it runs under the lock: a thread
+				// whose read it ended sees fired() true.
+				_socket.impl()->abortConnection();
 				_fired = true;
-				lock.unlock();
-				try
-				{
-					// The thread of the request, which waits for the peer,
-					// gets an error or the end of the stream.
-					(void) _socket.shutdown();
-				}
-				catch (...)
-				{
-					// The session has closed the connection already.
-				}
 			}
 		});
 	}
@@ -57,12 +50,19 @@ Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp&
 
 Watchdog::~Watchdog()
 {
+	try
 	{
-		std::lock_guard<std::mutex> lock(_mutex);
-		_stopped = true;
+		{
+			std::lock_guard<std::mutex> lock(_mutex);
+			_stopped = true;
+		}
+		_ready.notify_all();
+		if (_thread.joinable()) _thread.join();
 	}
-	_ready.notify_all();
-	if (_thread.joinable()) _thread.join();
+	catch (...)
+	{
+		poco_unexpected();
+	}
 }
 
 

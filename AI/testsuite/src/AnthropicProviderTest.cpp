@@ -22,6 +22,14 @@
 #if defined(POCO_AI_TEST_NETSSL)
 #include "Poco/Net/Context.h"
 #include "Poco/Net/HTTPSClientSession.h"
+#include "Poco/Net/SecureServerSocket.h"
+#include "Poco/Net/SecureStreamSocket.h"
+#include "Poco/Crypto/EVPPKey.h"
+#include "Poco/Crypto/X509Certificate.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Clock.h"
+#include "Poco/Environment.h"
+#include "Poco/Runnable.h"
 #endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
@@ -277,6 +285,11 @@ namespace
 			_thread.join();
 		}
 
+		[[nodiscard]] bool tryJoin(long milliseconds)
+		{
+			return _thread.tryJoin(milliseconds);
+		}
+
 		Cancellation cancellation;
 		Events events;
 		ChatResult result;
@@ -288,6 +301,164 @@ namespace
 		ChatRequest _request;
 		Poco::Thread _thread;
 	};
+
+
+#if defined(POCO_AI_TEST_NETSSL)
+	Poco::Net::Context::Ptr serverContext()
+		/// A server context with the test certificate of NetSSL_OpenSSL.
+	{
+		const std::string pem = Poco::Environment::get("POCO_BASE") + "/NetSSL_OpenSSL/testsuite/any.pem";
+		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_SERVER_USE, "", "", "", Poco::Net::Context::VERIFY_NONE);
+		pContext->useCertificate(Poco::Crypto::X509Certificate(pem));
+		pContext->usePrivateKey(Poco::Crypto::EVPPKey("", pem, "secret"));
+		return pContext;
+	}
+
+
+	AnthropicProvider httpsProvider(Poco::UInt16 port)
+		/// A provider for the https server at the loopback port, without
+		/// certificate verification.
+	{
+		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+		return AnthropicProvider(params("https://127.0.0.1:" + std::to_string(port) + "/v1"), [pContext](const Poco::URI& uri)
+		{
+			return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
+		});
+	}
+
+
+	class EventStreamServer: public Poco::Runnable
+		/// An https server for one call, in a thread of its own: reads the
+		/// request head, sends what its mode says, and records how the client
+		/// ends the connection. The destructor waits for the thread.
+	{
+	public:
+		enum class Mode
+			/// What the server sends after the request head.
+		{
+			STREAMING, /// An event stream with a piece of text every 50 milliseconds
+			SILENT     /// Nothing
+		};
+
+		explicit EventStreamServer(Mode mode):
+			_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()),
+			_mode(mode)
+		{
+			_thread.start(*this);
+		}
+
+		~EventStreamServer() override
+		{
+			try
+			{
+				join();
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
+		}
+
+		[[nodiscard]] Poco::UInt16 port() const
+		{
+			return _listener.address().port();
+		}
+
+		[[nodiscard]] bool waitForRequest(long milliseconds)
+			/// Returns true once the server has read the request head.
+		{
+			return _requestRead.tryWait(milliseconds);
+		}
+
+		void join()
+			/// Waits until the server has ended.
+		{
+			if (!_joined)
+			{
+				_thread.join();
+				_joined = true;
+			}
+		}
+
+		[[nodiscard]] bool closedByAlert() const
+			/// Returns true if the client ended the connection with a
+			/// close_notify alert. Valid after join().
+		{
+			return _closedByAlert;
+		}
+
+		void run() override
+		{
+			try
+			{
+				if (!_listener.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return;
+				Poco::Net::SecureStreamSocket socket(_listener.acceptConnection());
+				socket.setReceiveTimeout(Poco::Timespan(10, 0));
+				std::string head;
+				char c = 0;
+				while (head.find("\r\n\r\n") == std::string::npos && socket.receiveBytes(&c, 1) == 1)
+				{
+					head += c;
+				}
+				_requestRead.set();
+				const int n = _mode == Mode::STREAMING ? stream(socket) : drain(socket);
+				// A TCP close also reads as 0; only the client's alert lets shutdown() return 1.
+				_closedByAlert = (n == 0 && socket.shutdown() == 1);
+			}
+			catch (const Poco::Exception&)
+			{
+				// The client has ended the connection.
+			}
+		}
+
+	private:
+		static int stream(Poco::Net::SecureStreamSocket& socket)
+			/// Sends the event stream, reading between the pieces. Returns the
+			/// result of the read that found the end of the connection, or -1
+			/// if the client did not end it within 3 seconds.
+		{
+			const std::string start = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+				+ sse("message_start", "{\"type\":\"message_start\",\"message\":{\"id\":\"m1\",\"usage\":{\"input_tokens\":1}}}")
+				+ sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}");
+			socket.sendBytes(start.data(), static_cast<int>(start.size()));
+			const std::string piece = sse("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"x\"}}");
+			const Poco::Timespan interval(0, 50000);
+			const Poco::Clock started;
+			char buffer[256];
+			while (!started.isElapsed(3 * Poco::Clock::resolution()))
+			{
+				socket.sendBytes(piece.data(), static_cast<int>(piece.size()));
+				if (socket.poll(interval, Poco::Net::Socket::SELECT_READ))
+				{
+					const int n = socket.receiveBytes(buffer, sizeof(buffer));
+					if (n <= 0) return n;
+				}
+			}
+			return -1;
+		}
+
+		static int drain(Poco::Net::SecureStreamSocket& socket)
+			/// Reads until the client ends the connection, and returns the
+			/// result of the last read.
+		{
+			char buffer[256];
+			int n = 0;
+			do
+			{
+				n = socket.receiveBytes(buffer, sizeof(buffer));
+			}
+			while (n > 0);
+			return n;
+		}
+
+		Poco::Net::SecureServerSocket _listener;
+		Mode _mode;
+		Poco::Event _requestRead;
+		Poco::Thread _thread;
+		bool _joined = false;
+		bool _closedByAlert = false;
+	};
+#endif
 }
 
 
@@ -938,6 +1109,82 @@ void AnthropicProviderTest::testCancelDuringHandshake()
 }
 
 
+void AnthropicProviderTest::testCancelInCallbackOverTLS()
+{
+	// The cancel comes while the callback runs, so that no read holds the TLS connection.
+#if defined(POCO_AI_TEST_NETSSL)
+	EventStreamServer server(EventStreamServer::Mode::STREAMING);
+	AnthropicProvider provider = httpsProvider(server.port());
+	Cancellation cancellation;
+	Poco::Event inCallback;
+	Poco::Event cancelled(Poco::Event::EVENT_MANUALRESET);
+	ChatResult result;
+	std::string error;
+	Poco::Thread chat;
+	chat.startFunc([&provider, &cancellation, &inCallback, &cancelled, &result, &error]()
+	{
+		try
+		{
+			result = provider.chat(userRequest("Hi"), [&inCallback, &cancelled](const ContentEvent& event)
+			{
+				if (event.type != ContentEvent::Type::TEXT) return;
+				inCallback.set();
+				// The callback runs on until the cancel has returned.
+				cancelled.tryWait(10000);
+			}, cancellation);
+		}
+		catch (const Poco::Exception& exc)
+		{
+			error = exc.displayText();
+		}
+	});
+	const bool called = inCallback.tryWait(10000);
+
+	const Poco::Clock start;
+	cancellation.cancel();
+	const Poco::Timespan elapsed(start.elapsed());
+	cancelled.set();
+	const bool ended = chat.tryJoin(1000);
+	chat.join();
+	server.join();
+
+	assertTrue(called);
+	assertTrue(elapsed < Poco::Timespan(0, 100000));
+	assertTrue(ended);
+	assertTrue(result.stopReason == StopReason::CANCELLED);
+	assertTrue(error.empty());
+	assertFalse(server.closedByAlert());
+#endif
+}
+
+
+void AnthropicProviderTest::testCancelBlockedReadOverTLS()
+{
+	// The cancel does not wait for a read that holds the TLS connection.
+	// Not on Windows: there the abort does not end a waiting read.
+#if defined(POCO_AI_TEST_NETSSL) && !defined(POCO_OS_FAMILY_WINDOWS)
+	EventStreamServer server(EventStreamServer::Mode::SILENT);
+	AnthropicProvider provider = httpsProvider(server.port());
+	ChatThread chat(provider, userRequest("Hi"));
+	const bool requested = server.waitForRequest(10000);
+
+	const Poco::Clock start;
+	chat.cancellation.cancel();
+	const Poco::Timespan elapsed(start.elapsed());
+	const bool ended = chat.tryJoin(1000);
+	chat.join();
+	server.join();
+
+	assertTrue(requested);
+	assertTrue(elapsed < Poco::Timespan(0, 100000));
+	assertTrue(ended);
+	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+	assertTrue(chat.error.empty());
+	assertFalse(server.closedByAlert());
+#endif
+}
+
+
 void AnthropicProviderTest::testConcurrentCalls()
 {
 	// Two calls share the provider; cancelling one leaves the other running.
@@ -1163,6 +1410,8 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeConnection);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelAfterSocketChange);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringHandshake);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelInCallbackOverTLS);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBlockedReadOverTLS);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCutToolCall);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testThinkingSignatures);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testBlocksAsTheyCame);
