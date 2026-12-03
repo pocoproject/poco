@@ -15,23 +15,23 @@
 #include "Poco/RandomStream.h"
 #include "Poco/Random.h"
 #include "Poco/SHA1Engine.h"
-#if defined(POCO_OS_FAMILY_WINDOWS)
-#include "Poco/UnWindows.h"
-#include <wincrypt.h>
-#elif defined(POCO_OS_FAMILY_UNIX)
-#include <fcntl.h>
-#include <unistd.h>
-#endif
-#include <cerrno>
+#include "Poco/Exception.h"
+#include <bit>
+#include <cstdint>
 #include <ctime>
+
+
+#if defined(POCO_OS_FAMILY_WINDOWS)
+#include "RandomStream_WIN32.cpp"
+#elif defined(POCO_OS_FAMILY_UNIX)
+#include "RandomStream_UNIX.cpp"
+#endif
 
 
 namespace Poco {
 
 
-RandomBuf::RandomBuf(Source source):
-	BufferedStreamBuf(256, std::ios::in),
-	_source(source)
+RandomBuf::RandomBuf(): BufferedStreamBuf(256, std::ios::in)
 {
 }
 
@@ -41,37 +41,17 @@ RandomBuf::~RandomBuf()
 }
 
 
-std::streamsize RandomBuf::readFromSystem(char* buffer, std::streamsize length)
+#if !defined(POCO_OS_FAMILY_WINDOWS) && !defined(POCO_OS_FAMILY_UNIX)
+bool RandomBuf::readFromSystem(char*, std::size_t, bool) noexcept
 {
-#if defined(POCO_OS_FAMILY_WINDOWS)
-	HCRYPTPROV hProvider = 0;
-	if (!CryptAcquireContext(&hProvider, nullptr, nullptr, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT)) return -1;
-	const BOOL filled = CryptGenRandom(hProvider, (DWORD) length, (BYTE*) buffer);
-	CryptReleaseContext(hProvider, 0);
-	return filled ? length : -1;
-#elif defined(POCO_OS_FAMILY_UNIX)
-	int fd = open("/dev/urandom", O_RDONLY, 0);
-	if (fd < 0) return -1;
-	std::streamsize n = 0;
-	while (n < length)
-	{
-		const auto rc = read(fd, buffer + n, static_cast<std::size_t>(length - n));
-		if (rc > 0) n += rc;
-		else if (rc == 0 || errno != EINTR) break;
-	}
-	close(fd);
-	return n > 0 ? n : -1;
-#else
-	return -1;
-#endif
+	return false;
 }
+#endif
 
 
 std::streamsize RandomBuf::readFromDevice(char* buffer, std::streamsize length)
 {
-	std::streamsize n = readFromSystem(buffer, length);
-	if (n > 0) return n;
-	if (_source == SOURCE_SYSTEM) return -1;
+	if (readFromSystem(buffer, static_cast<std::size_t>(length), false)) return length;
 
 	// x is here as a source of randomness, so it does not make
 	// much sense to protect it with a Mutex.
@@ -80,15 +60,13 @@ std::streamsize RandomBuf::readFromDevice(char* buffer, std::streamsize length)
 	Random rnd2(64);
 	x += rnd1.next();
 
-	n = 0;
+	std::streamsize n = 0;
 	SHA1Engine engine;
 	UInt32 t = (UInt32) std::time(nullptr);
 	engine.update(&t, sizeof(t));
-	void* p = this;
-	engine.update(&p, sizeof(p));
+	const auto address = std::bit_cast<std::uintptr_t>(this);
+	engine.update(&address, sizeof(address));
 	engine.update(buffer, length);
-	UInt32 junk[32];
-	engine.update(junk, sizeof(junk));
 	while (n < length)
 	{
 		for (int i = 0; i < 100; ++i)
@@ -109,8 +87,17 @@ std::streamsize RandomBuf::readFromDevice(char* buffer, std::streamsize length)
 }
 
 
-RandomIOS::RandomIOS(RandomBuf::Source source):
-	_buf(source)
+void RandomBuf::fillFromSystem(void* buffer, std::size_t length)
+{
+	if (length == 0) return;
+	if (!readFromSystem(static_cast<char*>(buffer), length, true))
+	{
+		throw SystemException("Cannot read the random source of the system");
+	}
+}
+
+
+RandomIOS::RandomIOS()
 {
 	poco_ios_init(&_buf);
 }
@@ -127,9 +114,7 @@ RandomBuf* RandomIOS::rdbuf()
 }
 
 
-RandomInputStream::RandomInputStream(RandomBuf::Source source):
-	RandomIOS(source),
-	std::istream(&_buf)
+RandomInputStream::RandomInputStream(): std::istream(&_buf)
 {
 }
 

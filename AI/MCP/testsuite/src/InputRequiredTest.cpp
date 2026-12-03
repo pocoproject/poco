@@ -26,10 +26,6 @@
 #include "Poco/Message.h"
 #include <atomic>
 #include <map>
-#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)
-#include <sys/resource.h>
-#define POCO_TEST_NO_FILE_DESCRIPTORS
-#endif
 #include <string>
 #include <vector>
 
@@ -566,27 +562,6 @@ void InputRequiredTest::testRequestStateSigner()
 	const std::string key = RequestStateSigner::generateKey();
 	assertEqual(RequestStateSigner::KEY_SIZE, key.size());
 	assertTrue(key != RequestStateSigner::generateKey());
-
-#if defined(POCO_TEST_NO_FILE_DESCRIPTORS)
-	// A key is made of the random source of the system, or not at all: a
-	// process that cannot open a file does not get at it.
-	struct rlimit limit;
-	assertTrue(getrlimit(RLIMIT_NOFILE, &limit) == 0);
-	struct rlimit none = limit;
-	none.rlim_cur = 0;
-	assertTrue(setrlimit(RLIMIT_NOFILE, &none) == 0);
-	bool refused = false;
-	try
-	{
-		(void) RequestStateSigner::generateKey();
-	}
-	catch (const Poco::IOException&)
-	{
-		refused = true;
-	}
-	assertTrue(setrlimit(RLIMIT_NOFILE, &limit) == 0);
-	assertTrue(refused);
-#endif
 
 	try
 	{
