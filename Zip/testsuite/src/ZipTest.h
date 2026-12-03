@@ -16,7 +16,9 @@
 
 #include "Poco/Zip/Zip.h"
 #include "Poco/Zip/ZipLocalFileHeader.h"
+#include "Poco/Zip/Decompress.h"
 #include "CppUnit/TestCase.h"
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -68,6 +70,14 @@ public:
 	void testDecompressTruncatedEntryData();
 	void testUnixMode();
 	void testSetUnixMode();
+	void testDecompressSymbolicLinkAsFile();
+	void testDecompressSymbolicLinkContained();
+	void testDecompressRefusesEscapingSymbolicLinks();
+	void testDecompressSymbolicLinkUnrestricted();
+	void testDecompressSymbolicLinkWithoutCentralDirectory();
+	void testDecompressDeflatedSymbolicLink();
+	void testDecompressFlatSymbolicLinks();
+	void testSymbolicLinkRoundTrip();
 
 	void setUp();
 	void tearDown();
@@ -82,6 +92,10 @@ private:
 		/// comment and as much of the archive comment as it holds, exactly when it ends at a record
 		/// boundary, within a record signature or within the archive comment, and that every other
 		/// prefix is rejected with an IOException. The last record has the archive comment.
+
+	Poco::Zip::Decompress::ZipMapping extract(const std::string& archive, const std::string& outputDir, Poco::Zip::Decompress::SymbolicLinkMode mode, bool flattenDirs = false);
+		/// Extracts archive into outputDir, sets _errCnt to the number of EError events of this call and
+		/// returns the mapping.
 
 	void onDecompressError(const void* pSender, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>& info);
 

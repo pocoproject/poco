@@ -9,6 +9,8 @@
 
 
 #include "ZipTest.h"
+#include "CompressTest.h"
+#include "Poco/Zip/Compress.h"
 #include "Poco/Zip/SkipCallback.h"
 #include "Poco/Zip/ParseCallback.h"
 #include "Poco/Zip/ZipLocalFileHeader.h"
@@ -35,9 +37,14 @@
 #include "Poco/TemporaryFile.h"
 #include "Poco/Exception.h"
 #include "Poco/Checksum.h"
+#include "Poco/DateTime.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+#include <unistd.h>
+#endif
 #include <algorithm>
+#include <cstddef>
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
@@ -236,6 +243,81 @@ namespace
 		std::string _data;
 		std::streamoff _offset;
 	};
+
+
+	struct ArchiveEntry
+		/// An entry for createArchive().
+	{
+		std::string name;                    // a name that ends with '/' is added with Compress::addDirectory()
+		std::string content;
+		bool symbolicLink = false;
+		ZipCommon::CompressionMethod method = ZipCommon::CM_STORE;
+	};
+
+
+	std::string createArchive(const std::vector<ArchiveEntry>& entries)
+		/// Returns the archive that Compress writes from entries with addFile(std::istream&, ...), with
+		/// the central directory entries of the symbolic links given the Unix mode of a symbolic link.
+		/// The content is not checked, so the tests can use targets that addSymbolicLink() refuses.
+	{
+		std::ostringstream out(std::ios::binary);
+		Compress compress(out, true);
+		std::set<std::string> links;
+		for (const ArchiveEntry& entry: entries)
+		{
+			if (entry.name.ends_with('/'))
+			{
+				compress.addDirectory(Poco::Path(entry.name), Poco::DateTime());
+			}
+			else
+			{
+				std::istringstream content(entry.content);
+				compress.addFile(content, Poco::DateTime(), Poco::Path(entry.name), entry.method);
+			}
+			if (entry.symbolicLink)
+				links.insert(entry.name);
+		}
+		compress.close();
+
+		const std::string_view signature(ZipFileInfo::HEADER, ZipCommon::HEADER_SIZE);
+		std::string data = out.str();
+		std::size_t pos = data.find(signature);
+		while (pos < data.size() && std::string_view(data).substr(pos).starts_with(signature))
+		{
+			std::istringstream istr(data.substr(pos));
+			ZipFileInfo info(istr, false);
+			if (links.contains(info.getFileName()))
+			{
+				info.setUnixMode(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE);
+				data.replace(pos, info.getHeaderSize(), info.createHeader());
+			}
+			pos += info.getHeaderSize();
+		}
+		return data;
+	}
+
+
+	std::string fileContent(const std::string& path)
+		/// Returns the content of the file at path.
+	{
+		Poco::FileInputStream in(path);
+		std::string content;
+		Poco::StreamCopier::copyToString(in, content);
+		return content;
+	}
+
+
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	std::string linkTarget(const std::string& path)
+		/// Returns the target of the symbolic link at path.
+	{
+		char buffer[ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE];
+		const ssize_t length = ::readlink(path.c_str(), buffer, sizeof(buffer));
+		if (length < 0)
+			throw Poco::IOException("Cannot read symbolic link", path);
+		return std::string(buffer, static_cast<std::size_t>(length));
+	}
+#endif
 }
 
 
@@ -602,6 +684,19 @@ void ZipTest::testValidPath()
 	assertTrue (!ZipCommon::isValidPath("C:\\Windows\\system32"));
 	assertTrue (!ZipCommon::isValidPath(std::string("a\0b", 3)));
 	assertTrue (!ZipCommon::isValidPath(std::string("..\0/x", 5)));
+}
+
+
+Decompress::ZipMapping ZipTest::extract(const std::string& archive, const std::string& outputDir, Decompress::SymbolicLinkMode mode, bool flattenDirs)
+{
+	_errCnt = 0;
+	std::istringstream istr(archive);
+	Decompress dec(istr, outputDir, flattenDirs);
+	dec.setSymbolicLinkMode(mode);
+	dec.EError += Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
+	dec.decompressAllFiles();
+	dec.EError -= Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
+	return dec.mapping();
 }
 
 
@@ -1608,6 +1703,192 @@ void ZipTest::testSetUnixMode()
 }
 
 
+void ZipTest::testDecompressSymbolicLinkAsFile()
+{
+	Poco::FileInputStream in(getTestFile("data", "attributes.zip"));
+	Poco::TemporaryFile outputDir;
+	Decompress dec(in, outputDir.path());
+	assertTrue (dec.getSymbolicLinkMode() == Decompress::SymbolicLinkMode::AS_FILE);
+	dec.EError += Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
+	dec.decompressAllFiles();
+	dec.EError -= Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
+	assertEqual (0, _errCnt);
+	const Poco::File link(Poco::Path(Poco::Path::forDirectory(outputDir.path()), "link.txt"));
+	assertTrue (!link.isLink());
+	assertTrue (link.isFile());
+	assertEqual ("target.txt", fileContent(link.path()));
+}
+
+
+void ZipTest::testDecompressSymbolicLinkContained()
+{
+	Poco::TemporaryFile outputDir;
+	const Decompress::ZipMapping mapping = extract(fileContent(getTestFile("data", "attributes.zip")), outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
+	assertEqual (0, _errCnt);
+	const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
+	const std::string link = Poco::Path(outputPath, "link.txt").toString();
+	assertTrue (mapping.contains("link.txt"));
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	assertTrue (Poco::File(link).isLink());
+	assertEqual ("target.txt", linkTarget(link));
+	assertEqual (fileContent(Poco::Path(outputPath, "target.txt").toString()), fileContent(link));
+#else
+	assertTrue (!Poco::File(link).isLink());
+	assertTrue (Poco::File(link).isFile());
+	assertEqual ("target.txt", fileContent(link));
+#endif
+}
+
+
+void ZipTest::testDecompressRefusesEscapingSymbolicLinks()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	const std::pair<std::string, std::string> refused[] =
+	{
+		{"abs", "/etc/passwd"},
+		{"up", "../x"},
+		{"dir/up", "../../x"},
+		{"dir/mixed", "a/../b"},
+		{"long", std::string(ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE + 1, 'x')},
+		{"empty", ""},
+		{"nul", std::string("a\0b", 3)}
+	};
+	const std::pair<std::string, std::string> accepted[] =
+	{
+		{"dir/sibling", "../file.txt"},
+		{"dangling", "missing"},
+		{"dot", "."},
+		{"dotslash", "./file.txt"},
+		{"double", "dir//sibling"}
+	};
+	std::vector<ArchiveEntry> entries = {{.name = "file.txt", .content = "content"}};
+	for (const auto& [name, target]: refused)
+	{
+		entries.push_back({.name = name, .content = target, .symbolicLink = true});
+	}
+	for (const auto& [name, target]: accepted)
+	{
+		entries.push_back({.name = name, .content = target, .symbolicLink = true});
+	}
+
+	Poco::TemporaryFile outputDir;
+	const Decompress::ZipMapping mapping = extract(createArchive(entries), outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
+	assertEqual (std::size(refused), _errCnt);
+	const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
+	for (const auto& [name, target]: refused)
+	{
+		const Poco::File link(Poco::Path(outputPath, Poco::Path(name)));
+		assertTrue (!link.exists());
+		assertTrue (!link.isLink());
+		assertTrue (!mapping.contains(name));
+	}
+	for (const auto& [name, target]: accepted)
+	{
+		const std::string link = Poco::Path(outputPath, Poco::Path(name)).toString();
+		assertTrue (Poco::File(link).isLink());
+		assertEqual (target, linkTarget(link));
+		assertTrue (mapping.contains(name));
+	}
+#endif
+}
+
+
+void ZipTest::testDecompressSymbolicLinkUnrestricted()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	const Poco::TemporaryFile target;
+	const std::string absoluteTarget = Poco::Path(target.path()).absolute().toString();
+	Poco::TemporaryFile outputDir;
+	extract(createArchive({{.name = "abs", .content = absoluteTarget, .symbolicLink = true}, {.name = "up", .content = "../x", .symbolicLink = true}}), outputDir.path(), Decompress::SymbolicLinkMode::UNRESTRICTED);
+	assertEqual (0, _errCnt);
+	const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
+	const std::string absoluteLink = Poco::Path(outputPath, "abs").toString();
+	const std::string upLink = Poco::Path(outputPath, "up").toString();
+	assertTrue (Poco::File(absoluteLink).isLink());
+	assertEqual (absoluteTarget, linkTarget(absoluteLink));
+	assertTrue (Poco::File(upLink).isLink());
+	assertEqual ("../x", linkTarget(upLink));
+#endif
+}
+
+
+void ZipTest::testDecompressSymbolicLinkWithoutCentralDirectory()
+{
+	// Only the central directory marks an entry as a symbolic link.
+	const std::string archive = createArchive({{.name = "link", .content = "target.txt", .symbolicLink = true}});
+	const std::string localEntries = archive.substr(0, archive.find(std::string_view(ZipFileInfo::HEADER, ZipCommon::HEADER_SIZE)));
+	Poco::TemporaryFile outputDir;
+	extract(localEntries, outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
+	assertEqual (0, _errCnt);
+	const Poco::File link(Poco::Path(Poco::Path::forDirectory(outputDir.path()), "link"));
+	assertTrue (!link.isLink());
+	assertTrue (link.isFile());
+	assertEqual ("target.txt", fileContent(link.path()));
+}
+
+
+void ZipTest::testDecompressDeflatedSymbolicLink()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	Poco::TemporaryFile outputDir;
+	extract(createArchive({{.name = "file.txt", .content = "content"}, {.name = "link", .content = "file.txt", .symbolicLink = true, .method = ZipCommon::CM_DEFLATE}}), outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
+	assertEqual (0, _errCnt);
+	const std::string link = Poco::Path(Poco::Path::forDirectory(outputDir.path()), "link").toString();
+	assertTrue (Poco::File(link).isLink());
+	assertEqual ("file.txt", linkTarget(link));
+#endif
+}
+
+
+void ZipTest::testDecompressFlatSymbolicLinks()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	// Flattening moves a link to the output directory, so its target may not move up.
+	Poco::TemporaryFile outputDir;
+	const Decompress::ZipMapping mapping = extract(createArchive({{.name = "dir/up", .content = "../x", .symbolicLink = true}, {.name = "dir/near", .content = "file.txt", .symbolicLink = true}}), outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED, true);
+	assertEqual (1, _errCnt);
+	const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
+	const Poco::File up(Poco::Path(outputPath, "up"));
+	assertTrue (!up.exists());
+	assertTrue (!up.isLink());
+	const std::string near = Poco::Path(outputPath, "near").toString();
+	assertTrue (Poco::File(near).isLink());
+	assertEqual ("file.txt", linkTarget(near));
+#endif
+}
+
+
+void ZipTest::testSymbolicLinkRoundTrip()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	Poco::TemporaryFile source;
+	source.createDirectories();
+	CompressTest::createLinkTree(source.path());
+	std::ostringstream out(std::ios::binary);
+	Compress compress(out, true);
+	compress.setPreserveSymbolicLinks(true);
+	compress.addRecursive(Poco::Path::forDirectory(source.path()));
+	compress.close();
+
+	Poco::TemporaryFile outputDir;
+	extract(out.str(), outputDir.path(), Decompress::SymbolicLinkMode::CONTAINED);
+	assertEqual (0, _errCnt);
+	const Poco::Path outputPath = Poco::Path::forDirectory(outputDir.path());
+	const std::pair<std::string, std::string> links[] =
+	{
+		{"link-file", "file.txt"},
+		{"link-dir", "dir"},
+		{"dangling", "missing.txt"}
+	};
+	for (const auto& [name, target]: links)
+	{
+		assertEqual (target, linkTarget(Poco::Path(outputPath, name).toString()));
+	}
+	assertEqual ("inner content", fileContent(Poco::Path(outputPath, Poco::Path("link-dir/inner.txt")).toString()));
+#endif
+}
+
+
 CppUnit::Test* ZipTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ZipTest");
@@ -1649,6 +1930,14 @@ CppUnit::Test* ZipTest::suite()
 	CppUnit_addTest(pSuite, ZipTest, testDecompressTruncatedEntryData);
 	CppUnit_addTest(pSuite, ZipTest, testUnixMode);
 	CppUnit_addTest(pSuite, ZipTest, testSetUnixMode);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressSymbolicLinkAsFile);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressSymbolicLinkContained);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressRefusesEscapingSymbolicLinks);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressSymbolicLinkUnrestricted);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressSymbolicLinkWithoutCentralDirectory);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressDeflatedSymbolicLink);
+	CppUnit_addTest(pSuite, ZipTest, testDecompressFlatSymbolicLinks);
+	CppUnit_addTest(pSuite, ZipTest, testSymbolicLinkRoundTrip);
 
 	return pSuite;
 }

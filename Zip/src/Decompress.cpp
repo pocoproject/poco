@@ -17,15 +17,54 @@
 #include "Poco/Zip/ZipArchive.h"
 #include "Poco/Zip/ZipStream.h"
 #include "Poco/Zip/ZipException.h"
+#include "Poco/Zip/ZipFileInfo.h"
+#include "SymbolicLinkSupport.h"
 #include "Poco/File.h"
 #include "Poco/Exception.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/StringTokenizer.h"
 #include "Poco/Delegate.h"
 #include "Poco/FileStream.h"
 #include "Poco/Format.h"
+#include <string>
 
 
 namespace Poco::Zip {
+
+
+namespace {
+
+
+bool isContainedTarget(const std::string& target, int depth)
+	/// Returns true if target does not begin with '/', has ".." components only before its first
+	/// other component, and has not more of them than depth. Empty and "." components are ignored.
+	///
+	/// Lexical normalization is not sufficient: two links that each stay inside can lead outside together.
+{
+	if (target.starts_with('/'))
+		return false;
+
+	int parents = 0;
+	bool descends = false;
+	const Poco::StringTokenizer components(target, "/", Poco::StringTokenizer::TOK_IGNORE_EMPTY);
+	for (const auto& component: components)
+	{
+		if (component == "..")
+		{
+			++parents;
+			if (descends || parents > depth)
+				return false;
+		}
+		else if (component != ".")
+		{
+			descends = true;
+		}
+	}
+	return true;
+}
+
+
+} // namespace
 
 
 Decompress::Decompress(std::istream& in, const Poco::Path& outputDir, bool flattenDirs, bool keepIncompleteFiles):
@@ -33,7 +72,8 @@ Decompress::Decompress(std::istream& in, const Poco::Path& outputDir, bool flatt
 	_outDir(outputDir),
 	_flattenDirs(flattenDirs),
 	_keepIncompleteFiles(keepIncompleteFiles),
-	_mapping()
+	_mapping(),
+	_symbolicLinkMode(SymbolicLinkMode::AS_FILE)
 {
 	_outDir.makeAbsolute();
 	_outDir.makeDirectory();
@@ -70,6 +110,9 @@ ZipArchive Decompress::decompressAllFiles(const bool checkConsistency)
 
 	if (checkConsistency)
 		arch.checkConsistency();
+
+	if (createsSymbolicLinks())
+		createSymbolicLinks(arch);
 
 	return arch;
 }
@@ -184,6 +227,88 @@ bool Decompress::handleZipEntry(std::istream& zipStream, const ZipLocalFileHeade
 void Decompress::onOk(const void*, std::pair<const ZipLocalFileHeader, const Poco::Path>& val)
 {
 	_mapping.insert(std::make_pair(val.first.getFileName(), val.second));
+}
+
+
+bool Decompress::createsSymbolicLinks() const
+{
+#if defined(POCO_ZIP_HAVE_SYMBOLIC_LINKS)
+	return _symbolicLinkMode != SymbolicLinkMode::AS_FILE;
+#else
+	return false;
+#endif
+}
+
+
+void Decompress::createSymbolicLinks(const ZipArchive& archive)
+{
+	// The central directory, which marks an entry as a symbolic link, follows the data of all
+	// entries, so the links replace the extracted files after the archive is parsed.
+	for (auto itInfo = archive.fileInfoBegin(); itInfo != archive.fileInfoEnd(); ++itInfo)
+	{
+		const auto& [key, info] = *itInfo;
+		if (!info.isSymbolicLink())
+			continue;
+		const auto itMapping = _mapping.find(info.getFileName());
+		const auto itHeader = archive.findHeader(key);
+		if (itMapping == _mapping.end() || itHeader == archive.headerEnd())
+			continue;
+
+		const Poco::Path& file = itMapping->second;
+		Poco::Path dest(_outDir, file);
+		dest.makeFile();
+		Poco::File aFile(dest);
+		// Created already for an earlier entry of the same name.
+		if (aFile.isLink())
+			continue;
+
+		try
+		{
+			const Poco::File::FileSize size = aFile.getSize();
+			if (size == 0 || size > ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE)
+				throw ZipException("Target empty or too long");
+			Poco::FileInputStream in(dest.toString());
+			std::string target;
+			Poco::StreamCopier::copyToString(in, target);
+			in.close();
+			if (target.find('\0') != std::string::npos)
+				throw ZipException("Target contains a NUL character");
+			if (_symbolicLinkMode == SymbolicLinkMode::CONTAINED)
+			{
+				if (hasSymbolicLinkComponent(dest))
+					throw ZipException("Entry below a symbolic link");
+				if (!isContainedTarget(target, file.depth()))
+					throw ZipException("Target outside the output directory", target);
+			}
+			aFile.remove();
+			Poco::File(target).linkTo(dest.toString(), Poco::File::LINK_SYMBOLIC);
+		}
+		catch (Poco::Exception& e)
+		{
+			if (aFile.exists())
+				aFile.remove();
+			std::pair<const ZipLocalFileHeader, const std::string> tmp = std::make_pair(itHeader->second, "Cannot create symbolic link " + dest.toString() + ": " + e.displayText());
+			_mapping.erase(itMapping);
+			EError.notify(this, tmp);
+		}
+	}
+}
+
+
+bool Decompress::hasSymbolicLinkComponent(const Poco::Path& path) const
+{
+	Poco::Path dir(_outDir);
+	for (int i = _outDir.depth(); i < path.depth(); ++i)
+	{
+		dir.pushDirectory(path[i]);
+		const Poco::File aDir(dir);
+		if (aDir.isLink())
+			return true;
+		// Nothing below a missing directory or a file can exist; lstat() below a file fails with ENOTDIR.
+		if (!aDir.exists() || !aDir.isDirectory())
+			return false;
+	}
+	return false;
 }
 
 
