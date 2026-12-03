@@ -161,12 +161,11 @@ public:
 			/// 503. Each holds a thread of the HTTP server.
 
 		Poco::Timespan keepAlive = DEFAULT_KEEP_ALIVE;
-			/// How long the stream of a subscription may stay silent before
-			/// it gets a comment line, which keeps intermediaries from
-			/// closing it and tells the transport that a client has gone.
-			/// Over TLS the transport learns it only so: the subscription of
-			/// a client that has gone holds its thread up to this long. It
-			/// must be above zero.
+			/// How long a subscription stream may stay silent before it gets
+			/// a comment line, which keeps intermediaries from closing it and
+			/// shows whether the client has gone. Over TLS only such a line
+			/// shows it, so a gone client holds its thread up to this long.
+			/// Must be above zero.
 	};
 
 	struct Reply

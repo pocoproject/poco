@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <ostream>
+#include <ranges>
 #include <set>
 #include <utility>
 #include <vector>
@@ -228,13 +229,16 @@ namespace
 
 	StreamSubscriptions::~StreamSubscriptions()
 	{
-		try
+		for (const Server::SubscriptionHandle subscription: std::views::values(_subscriptions))
 		{
-			for (const auto& [requestKey, subscription]: _subscriptions) _server.unsubscribe(subscription);
-		}
-		catch (...)
-		{
-			poco_unexpected();
+			try
+			{
+				_server.unsubscribe(subscription);
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
 		}
 	}
 
@@ -708,7 +712,7 @@ Server::ListenResult Server::listen(const Poco::JSON::Object::Ptr& message, cons
 }
 
 
-Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pListening, std::size_t maxSubscriptions)
+Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pResult, std::size_t maxSubscriptions)
 {
 	static const std::string ID("id");
 	static const std::string METHOD("method");
@@ -758,9 +762,9 @@ Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, c
 	{
 		// A request to listen is one for a transport that keeps it open;
 		// any other transport has no such method.
-		if (name == "subscriptions/listen" && pSink != nullptr && *pSink && pListening != nullptr)
+		if (name == "subscriptions/listen" && pSink != nullptr && *pSink && pResult != nullptr)
 		{
-			return onListen(id, pParams, *pSink, *pListening, maxSubscriptions);
+			return onListen(id, pParams, *pSink, *pResult, maxSubscriptions);
 		}
 		return takesInput(name) ? dispatchWithInput(id, name, pParams, requestContext) : dispatch(id, name, pParams, requestContext);
 	}
@@ -1331,7 +1335,7 @@ Poco::JSON::Object::Ptr Server::findCompleter(const Id& id, const Poco::JSON::Ob
 }
 
 
-Poco::JSON::Object::Ptr Server::onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& listening, std::size_t maxSubscriptions)
+Poco::JSON::Object::Ptr Server::onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& result, std::size_t maxSubscriptions)
 {
 	Subscription::Filter filter;
 	const std::string invalid = Subscription::readFilter(params, filter);
@@ -1353,18 +1357,18 @@ Poco::JSON::Object::Ptr Server::onListen(const Id& id, const Poco::JSON::Object:
 	// acknowledged with its mutex held, so that a change that finds it waits
 	// with its notification until the acknowledgement has gone.
 	const std::shared_ptr<Subscription> pSubscription = std::make_shared<Subscription>(id, filter, sink);
-	const bool registered = pSubscription->begin([this, &pSubscription, &listening, maxSubscriptions]()
+	const bool registered = pSubscription->begin([this, &pSubscription, &result, maxSubscriptions]()
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			if (maxSubscriptions != NO_SUBSCRIPTION_LIMIT && _subscriptions.size() >= maxSubscriptions) return false;
 			const SubscriptionHandle subscription = ++_lastSubscription;
 			_subscriptions[subscription] = pSubscription;
-			listening.subscription = subscription;
+			result.subscription = subscription;
 			return true;
 		}, pSubscription->acknowledgement());
 	if (!registered)
 	{
-		listening.full = true;
+		result.full = true;
 		return Response::error(id, ErrorCode::INTERNAL_ERROR, "Too many subscriptions");
 	}
 	return Poco::JSON::Object::Ptr();

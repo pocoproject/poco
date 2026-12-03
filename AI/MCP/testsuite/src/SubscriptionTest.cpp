@@ -153,9 +153,9 @@ namespace
 	Server::SubscriptionHandle listen(Server& server, Inbox& inbox, const Id& id, const std::string& filter)
 		/// Opens a subscription, which the server must take.
 	{
-		const Server::ListenResult listening = server.listen(listenRequest(id, filter), RequestContext(), inbox.sink());
-		if (!listening.reply.isNull() || listening.subscription == 0) throw Poco::IllegalStateException("The server did not take the subscription");
-		return listening.subscription;
+		const Server::ListenResult result = server.listen(listenRequest(id, filter), RequestContext(), inbox.sink());
+		if (!result.reply.isNull() || result.subscription == 0) throw Poco::IllegalStateException("The server did not take the subscription");
+		return result.subscription;
 	}
 
 
@@ -210,12 +210,12 @@ void SubscriptionTest::testListen()
 	// The request stays open: no reply, and the acknowledgement as the first
 	// message of the subscription, which carries the id of the request and
 	// the notifications the server will send.
-	const Server::ListenResult listening = server.listen(
+	const Server::ListenResult result = server.listen(
 		listenRequest(Id(7), "{\"toolsListChanged\":true,\"promptsListChanged\":false,\"resourceSubscriptions\":[\"test://readme\"]}"),
 		RequestContext(), inbox.sink());
-	assertTrue(listening.reply.isNull());
-	assertTrue(!listening.full);
-	const Server::SubscriptionHandle subscription = listening.subscription;
+	assertTrue(result.reply.isNull());
+	assertTrue(!result.full);
+	const Server::SubscriptionHandle subscription = result.subscription;
 	assertTrue(subscription != 0);
 	assertTrue(server.subscribed(subscription));
 	assertEqual(std::size_t(1), server.subscriptionCount());
@@ -420,7 +420,7 @@ void SubscriptionTest::testSubscriptionLastsUntilClosed()
 	Server::SubscriptionHandle handles[3] = {0, 0, 0};
 	for (int i = 0; i < 3; ++i)
 	{
-		const Server::ListenResult listening = server.listen(listenRequest(Id(i + 1), "{}"), RequestContext(),
+		const Server::ListenResult result = server.listen(listenRequest(Id(i + 1), "{}"), RequestContext(),
 			[&server, &closing, &gone, &handles](const Object::Ptr& pMessage)
 			{
 				if (!pMessage->has("result")) return;
@@ -432,8 +432,8 @@ void SubscriptionTest::testSubscriptionLastsUntilClosed()
 					if (!server.subscribed(handle)) ++gone;
 				}
 			});
-		assertTrue(listening.reply.isNull());
-		handles[i] = listening.subscription;
+		assertTrue(result.reply.isNull());
+		handles[i] = result.subscription;
 	}
 	server.closeSubscriptions();
 	assertEqual(3, closing.load());
@@ -467,7 +467,7 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 	{
 		if (acknowledging.tryWait(10000)) addTool(server, "second");
 	});
-	const Server::ListenResult listening = server.listen(listenRequest(Id(2), "{\"toolsListChanged\":true}"), RequestContext(),
+	const Server::ListenResult result = server.listen(listenRequest(Id(2), "{\"toolsListChanged\":true}"), RequestContext(),
 		[&keep, &acknowledging, &found, &foundInTime](const Object::Ptr& pMessage)
 		{
 			if (pMessage->optValue<std::string>("method", "") == "notifications/subscriptions/acknowledged")
@@ -478,13 +478,13 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 			keep(pMessage);
 		});
 	changer.join();
-	assertTrue(listening.reply.isNull());
+	assertTrue(result.reply.isNull());
 	assertTrue(foundInTime);
 	assertEqual(std::size_t(2), inbox.size());
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), inbox.method(0));
 	assertEqual(std::string("notifications/tools/list_changed"), inbox.method(1));
 	server.unsubscribe(older.subscription);
-	server.unsubscribe(listening.subscription);
+	server.unsubscribe(result.subscription);
 }
 
 
@@ -523,8 +523,8 @@ void SubscriptionTest::testSubscriptionLimit()
 	{
 		clients.emplace_back([&server, &taken, i]()
 		{
-			const Server::ListenResult listening = server.listen(listenRequest(Id(100 + i), "{}"), RequestContext(), [](const Object::Ptr&) {}, 3);
-			if (listening.reply.isNull() && listening.subscription != 0) ++taken;
+			const Server::ListenResult result = server.listen(listenRequest(Id(100 + i), "{}"), RequestContext(), [](const Object::Ptr&) {}, 3);
+			if (result.reply.isNull() && result.subscription != 0) ++taken;
 		});
 	}
 	for (std::thread& client: clients) client.join();
@@ -581,24 +581,24 @@ void SubscriptionTest::testListenRefused()
 	}
 
 	// A request that is none of this revision is refused as any other.
-	Server::ListenResult listening = server.listen(parse("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"subscriptions/listen\",\"params\":{\"notifications\":{}}}"), RequestContext(), inbox.sink());
-	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(listening.reply));
-	assertTrue(listening.subscription == 0);
+	Server::ListenResult outcome = server.listen(parse("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"subscriptions/listen\",\"params\":{\"notifications\":{}}}"), RequestContext(), inbox.sink());
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(outcome.reply));
+	assertTrue(outcome.subscription == 0);
 
 	// Any other message gets the answer handle() gives it.
-	listening = server.listen(request(Id(6), "tools/list"), RequestContext(), inbox.sink());
-	assertTrue(result(listening.reply)->isArray("tools"));
-	assertTrue(listening.subscription == 0);
-	listening = server.listen(Poco::AI::MCP::Request::makeNotification("notifications/cancelled"), RequestContext(), inbox.sink());
-	assertTrue(listening.reply.isNull());
-	assertTrue(listening.subscription == 0);
+	outcome = server.listen(request(Id(6), "tools/list"), RequestContext(), inbox.sink());
+	assertTrue(result(outcome.reply)->isArray("tools"));
+	assertTrue(outcome.subscription == 0);
+	outcome = server.listen(Poco::AI::MCP::Request::makeNotification("notifications/cancelled"), RequestContext(), inbox.sink());
+	assertTrue(outcome.reply.isNull());
+	assertTrue(outcome.subscription == 0);
 
 	// A transport that cannot keep the request open has no such method:
 	// handle(), and listen() without a sink.
 	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(server.handle(listenRequest(Id(7), "{}"))));
-	listening = server.listen(listenRequest(Id(8), "{}"), RequestContext(), Server::NotificationSink());
-	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(listening.reply));
-	assertTrue(listening.subscription == 0);
+	outcome = server.listen(listenRequest(Id(8), "{}"), RequestContext(), Server::NotificationSink());
+	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(outcome.reply));
+	assertTrue(outcome.subscription == 0);
 
 	assertEqual(std::size_t(0), inbox.size());
 	assertEqual(std::size_t(0), server.subscriptionCount());
@@ -641,7 +641,7 @@ void SubscriptionTest::testSinkThatThrows()
 	Server server;
 	buildServer(server);
 	std::atomic<int> calls(0);
-	const Server::ListenResult listening = server.listen(listenRequest(Id(1), "{\"toolsListChanged\":true}"), RequestContext(),
+	const Server::ListenResult result = server.listen(listenRequest(Id(1), "{\"toolsListChanged\":true}"), RequestContext(),
 		[&calls](const Object::Ptr&)
 		{
 			++calls;
@@ -649,8 +649,8 @@ void SubscriptionTest::testSinkThatThrows()
 		});
 
 	// A sink that fails does not fail the change it was told of.
-	assertTrue(listening.reply.isNull());
-	assertTrue(listening.subscription != 0);
+	assertTrue(result.reply.isNull());
+	assertTrue(result.subscription != 0);
 	addTool(server, "second");
 	server.closeSubscriptions();
 	assertEqual(3, calls.load());
@@ -759,10 +759,10 @@ void SubscriptionTest::testConcurrentSubscriptions()
 				// The counter is gone once the round is over: the sink must
 				// not be called after unsubscribe() has returned.
 				int own = 0;
-				const Server::ListenResult listening = server.listen(listenRequest(Id(i * 1000 + round), "{\"toolsListChanged\":true,\"resourceSubscriptions\":[\"test://readme\"]}"),
+				const Server::ListenResult result = server.listen(listenRequest(Id(i * 1000 + round), "{\"toolsListChanged\":true,\"resourceSubscriptions\":[\"test://readme\"]}"),
 					RequestContext(), [&own](const Object::Ptr&) { ++own; });
-				if (!listening.reply.isNull() || listening.subscription == 0) return;
-				server.unsubscribe(listening.subscription);
+				if (!result.reply.isNull() || result.subscription == 0) return;
+				server.unsubscribe(result.subscription);
 				received += own;
 			}
 		});

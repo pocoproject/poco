@@ -340,13 +340,13 @@ private:
 		std::string loggerName = "AI.MCP.Server";
 	};
 
-	[[nodiscard]] Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pListening, std::size_t maxSubscriptions);
+	[[nodiscard]] Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pResult, std::size_t maxSubscriptions);
 	Poco::JSON::Object::Ptr dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
 	[[nodiscard]] Poco::JSON::Object::Ptr dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context);
 	Poco::JSON::Object::Ptr failed(const Id& id, const std::string& method, const std::string& what) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr exceptionReply(const Id& id, const std::string& method) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr onDiscover(const Id& id, const RequestContext& context);
-	[[nodiscard]] Poco::JSON::Object::Ptr onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& listening, std::size_t maxSubscriptions);
+	[[nodiscard]] Poco::JSON::Object::Ptr onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& result, std::size_t maxSubscriptions);
 	void publish(Change change, const std::string& uri = std::string());
 	Poco::JSON::Object::Ptr onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params);
 	Poco::JSON::Object::Ptr onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);

@@ -38,6 +38,7 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Event.h"
+#include "Poco/Clock.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
@@ -124,7 +125,14 @@ namespace
 
 		~Release()
 		{
-			_event.set();
+			try
+			{
+				_event.set();
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
 		}
 
 	private:
@@ -1808,9 +1816,9 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 			context.progress(1);
 			if (left.tryWait(10000))
 			{
-				const Poco::Timestamp since;
+				const Poco::Clock since;
 				double step = 1;
-				while (!context.isCancelled() && !since.isElapsed(10 * Poco::Timestamp::resolution()))
+				while (!context.isCancelled() && !since.isElapsed(10 * Poco::Clock::resolution()))
 				{
 					context.progress(++step);
 					Poco::Thread::sleep(10);
