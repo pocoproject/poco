@@ -186,6 +186,14 @@ void ZipFileInfo::copyAttributes(const ZipFileInfo& info)
 }
 
 
+void ZipFileInfo::setUnixMode(Poco::UInt16 mode)
+{
+	// setHostSystem() would also change the version needed to extract.
+	_rawInfo[VERSIONMADEBY_POS + 1] = static_cast<char>(ZipCommon::HS_UNIX);
+	setExternalFileAttributes((static_cast<Poco::UInt32>(mode) << UNIX_MODE_SHIFT) | (getExternalFileAttributes() & MSDOS_ATTRIBUTES_MASK));
+}
+
+
 void ZipFileInfo::setUnixAttributes()
 {
 	bool isDir = isDirectory();
