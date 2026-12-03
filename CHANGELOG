@@ -349,6 +349,9 @@ Bug Fixes and Improvements:
 - GH #5806 Poco::Net::SocketImpl: a shutdown() of another thread cannot reach a native socket
   that was opened after close() or releaseSocket(); these wait for a shutdown that has already
   read the native socket.
+- PR #5828 Poco::Net::IPAddress::tryParse() and IPAddress(const std::string&) accept every
+  spelling of 0.0.0.0 that the system's address parser accepts, such as "0" or "0x0", on all
+  platforms; only "0.0.0.0" was accepted before.
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.

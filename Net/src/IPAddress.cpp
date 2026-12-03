@@ -21,6 +21,7 @@
 #include "Poco/String.h"
 #include "Poco/Format.h"
 #include "Poco/Types.h"
+#include <optional>
 
 
 using Poco::RefCountedObject;
@@ -106,10 +107,9 @@ IPAddress::IPAddress(const std::string& addr)
 		return;
 	}
 
-	IPv4AddressImpl addr4(IPv4AddressImpl::parse(addr));
-	if (addr4 != empty4)
+	if (const std::optional<IPv4AddressImpl> addr4 = IPv4AddressImpl::tryParse(addr); addr4.has_value())
 	{
-		newIPv4(addr4.addr());
+		newIPv4(addr4->addr());
 		return;
 	}
 
@@ -543,11 +543,11 @@ IPAddress IPAddress::parse(const std::string& addr)
 
 bool IPAddress::tryParse(const std::string& addr, IPAddress& result)
 {
-	IPv4AddressImpl impl4(IPv4AddressImpl::parse(addr));
+	const std::optional<IPv4AddressImpl> impl4 = IPv4AddressImpl::tryParse(addr);
 	// CodeQL [cpp/auth-bypass]: IP address parsing, not authentication
-	if (impl4 != IPv4AddressImpl() || trim(addr) == "0.0.0.0")
+	if (impl4.has_value() || trim(addr) == "0.0.0.0")
 	{
-		result.newIPv4(impl4.addr());
+		result.newIPv4(impl4.value_or(IPv4AddressImpl()).addr());
 		return true;
 	}
 #if defined(POCO_HAVE_IPv6)
