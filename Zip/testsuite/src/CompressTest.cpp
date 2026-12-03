@@ -482,6 +482,136 @@ void CompressTest::testAddSymbolicLinkRejectsIllegalTargets()
 }
 
 
+void CompressTest::createLinkTree(const Poco::Path& root)
+{
+	Poco::Path rootDir(root);
+	rootDir.makeDirectory();
+	Poco::Path dir(rootDir);
+	dir.pushDirectory("dir");
+	Poco::File(dir).createDirectories();
+	{
+		Poco::FileOutputStream ostr(Poco::Path(rootDir, "file.txt").toString());
+		ostr << "file content";
+	}
+	{
+		Poco::FileOutputStream ostr(Poco::Path(dir, "inner.txt").toString());
+		ostr << "inner content";
+	}
+	Poco::File("file.txt").linkTo(Poco::Path(rootDir, "link-file").toString());
+	Poco::File("dir").linkTo(Poco::Path(rootDir, "link-dir").toString());
+	Poco::File("missing.txt").linkTo(Poco::Path(rootDir, "dangling").toString());
+}
+
+
+void CompressTest::testAddRecursivePreservesSymbolicLinks()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	Poco::TemporaryFile root;
+	root.createDirectories();
+	createLinkTree(root.path());
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	assertTrue (!c.getPreserveSymbolicLinks());
+	c.setPreserveSymbolicLinks(true);
+	c.addRecursive(Poco::Path::forDirectory(root.path()), ZipCommon::CM_DEFLATE);
+	c.close();
+
+	const std::string data = out.str();
+	std::istringstream in(data);
+	const ZipArchive archive(in);
+	const std::pair<std::string, std::string> links[] =
+	{
+		{"link-file", "file.txt"},
+		{"link-dir", "dir"},
+		{"dangling", "missing.txt"}
+	};
+	for (const auto& [name, target]: links)
+	{
+		const auto it = archive.findFileInfo(name);
+		assertTrue (it != archive.fileInfoEnd());
+		assertTrue (it->second.isSymbolicLink());
+		assertEqual (target, readEntry(data, name));
+	}
+	const std::string files[] = {"file.txt", "dir/inner.txt"};
+	for (const auto& name: files)
+	{
+		const auto it = archive.findFileInfo(name);
+		assertTrue (it != archive.fileInfoEnd());
+		assertTrue (!it->second.isSymbolicLink());
+	}
+	assertTrue (archive.findFileInfo("link-dir/") == archive.fileInfoEnd());
+	assertTrue (archive.findFileInfo("link-dir/inner.txt") == archive.fileInfoEnd());
+#endif
+}
+
+
+void CompressTest::testAddRecursiveFollowsSymbolicLinksByDefault()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	Poco::TemporaryFile root;
+	root.createDirectories();
+	createLinkTree(root.path());
+	// A dangling link cannot be followed.
+	Poco::File(Poco::Path(Poco::Path::forDirectory(root.path()), "dangling")).remove();
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	c.addRecursive(Poco::Path::forDirectory(root.path()), ZipCommon::CM_DEFLATE);
+	c.close();
+
+	const std::string data = out.str();
+	std::istringstream in(data);
+	const ZipArchive archive(in);
+	const auto it = archive.findFileInfo("link-file");
+	assertTrue (it != archive.fileInfoEnd());
+	assertTrue (!it->second.isSymbolicLink());
+	assertEqual (std::string("file content"), readEntry(data, "link-file"));
+	assertEqual (std::string("inner content"), readEntry(data, "link-dir/inner.txt"));
+#endif
+}
+
+
+void CompressTest::testAddFilePreservesSymbolicLink()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+	Poco::TemporaryFile dir;
+	dir.createDirectories();
+	Poco::Path dirPath = Poco::Path::forDirectory(dir.path());
+	dirPath.makeAbsolute();
+	const Poco::Path file(dirPath, "file.txt");
+	const Poco::Path dangling(dirPath, "dangling");
+	const Poco::Path absolute(dirPath, "absolute");
+	{
+		Poco::FileOutputStream ostr(file.toString());
+		ostr << "file content";
+	}
+	Poco::File("missing.txt").linkTo(dangling.toString());
+	Poco::File(file).linkTo(absolute.toString());
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	c.setPreserveSymbolicLinks(true);
+	c.addFile(dangling, "stored/dangling");
+	c.addFile(absolute, "absolute");
+	c.close();
+
+	const std::string data = out.str();
+	std::istringstream in(data);
+	const ZipArchive archive(in);
+	const std::pair<std::string, std::string> links[] =
+	{
+		{"stored/dangling", "missing.txt"},
+		{"absolute", file.toString()}
+	};
+	for (const auto& [name, target]: links)
+	{
+		const auto it = archive.findFileInfo(name);
+		assertTrue (it != archive.fileInfoEnd());
+		assertTrue (it->second.isSymbolicLink());
+		assertEqual (target, readEntry(data, name));
+	}
+#endif
+}
+
+
 void CompressTest::setUp()
 {
 }
@@ -509,6 +639,9 @@ CppUnit::Test* CompressTest::suite()
 	CppUnit_addTest(pSuite, CompressTest, testZip64);
 	CppUnit_addTest(pSuite, CompressTest, testAddSymbolicLink);
 	CppUnit_addTest(pSuite, CompressTest, testAddSymbolicLinkRejectsIllegalTargets);
+	CppUnit_addTest(pSuite, CompressTest, testAddRecursivePreservesSymbolicLinks);
+	CppUnit_addTest(pSuite, CompressTest, testAddRecursiveFollowsSymbolicLinksByDefault);
+	CppUnit_addTest(pSuite, CompressTest, testAddFilePreservesSymbolicLink);
 
 	return pSuite;
 }

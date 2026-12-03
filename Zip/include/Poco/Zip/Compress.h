@@ -94,6 +94,16 @@ public:
 		///
 		/// See setStoreExtensions() for more information.
 
+	void setPreserveSymbolicLinks(bool flag);
+		/// If flag is true, addFile(const Poco::Path&, ...) and addRecursive() store a symbolic link as
+		/// a symbolic link entry instead of following it. The default is false. The option has no
+		/// effect on Windows and VxWorks.
+
+	[[nodiscard]] bool getPreserveSymbolicLinks() const;
+		/// Returns true if symbolic links are stored as symbolic link entries.
+		///
+		/// See setPreserveSymbolicLinks() for more information.
+
 private:
 	enum
 	{
@@ -111,6 +121,9 @@ private:
 		/// Copies an already compressed ZipEntry from in. The directory entry of the copy
 		/// gets the attributes of info, or the default attributes if info is empty.
 
+	[[nodiscard]] bool storesAsSymbolicLink(const Poco::Path& file) const;
+		/// Returns true if the option is set, the platform supports symbolic links and file is one.
+
 private:
 	std::set<std::string>        _storeExtensions;
 	std::ostream&                _out;
@@ -122,6 +135,7 @@ private:
 	ZipArchive::DirectoryInfos64 _dirs64;
 	Poco::UInt64				 _offset;
     std::string                  _comment;
+	bool                         _preserveSymbolicLinks;
 
 	friend class Keep;
 	friend class Rename;
@@ -148,6 +162,18 @@ inline const std::string& Compress::getZipComment() const
 inline const std::set<std::string>& Compress::getStoreExtensions() const
 {
 	return _storeExtensions;
+}
+
+
+inline void Compress::setPreserveSymbolicLinks(bool flag)
+{
+	_preserveSymbolicLinks = flag;
+}
+
+
+inline bool Compress::getPreserveSymbolicLinks() const
+{
+	return _preserveSymbolicLinks;
 }
 
 

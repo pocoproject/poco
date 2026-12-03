@@ -18,12 +18,18 @@
 #include "Poco/Zip/ZipArchiveInfo.h"
 #include "Poco/Zip/ZipDataInfo.h"
 #include "Poco/Zip/ZipException.h"
+#include "SymbolicLinkSupport.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
 #include <sstream>
+
+
+#if defined(POCO_ZIP_HAVE_SYMBOLIC_LINKS)
+#include "Compress_POSIX.cpp"
+#endif
 
 
 namespace Poco::Zip {
@@ -36,7 +42,8 @@ Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
 	_files(),
 	_infos(),
 	_dirs(),
-	_offset(0)
+	_offset(0),
+	_preserveSymbolicLinks(false)
 {
 	_storeExtensions.insert("gif");
 	_storeExtensions.insert("png");
@@ -218,6 +225,20 @@ void Compress::addFile(std::istream& in, const Poco::DateTime& lastModifiedAt, c
 
 void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl)
 {
+#if defined(POCO_ZIP_HAVE_SYMBOLIC_LINKS)
+	// Before anything opens the file: a dangling link cannot be opened.
+	if (storesAsSymbolicLink(file))
+	{
+		const SymbolicLink link = readSymbolicLink(file);
+		if (fileName.depth() > 1)
+		{
+			Poco::File aParent(file.parent());
+			addDirectory(fileName.parent(), aParent.getLastModified());
+		}
+		addSymbolicLink(link.target, link.lastModifiedAt, fileName);
+		return;
+	}
+#endif
 	Poco::File aFile(file);
 	Poco::FileInputStream in(file.toString());
 	if (fileName.depth() > 1)
@@ -327,7 +348,7 @@ void Compress::addRecursive(const Poco::Path& entry, ZipCommon::CompressionMetho
 		Poco::Path realFile(entry, *it);
 		Poco::Path renamedFile(aName, *it);
 		Poco::File childFile(realFile);
-		if (childFile.isDirectory())
+		if (!storesAsSymbolicLink(realFile) && childFile.isDirectory())
 		{
 			realFile.makeDirectory();
 			renamedFile.makeDirectory();
@@ -407,6 +428,16 @@ ZipArchive Compress::close()
 	_offset += centr.size();
 	_dirs.insert(std::make_pair(static_cast<Poco::UInt16>(0), central));
 	return ZipArchive(_files, _infos, _dirs, _dirs64);
+}
+
+
+bool Compress::storesAsSymbolicLink([[maybe_unused]] const Poco::Path& file) const
+{
+#if defined(POCO_ZIP_HAVE_SYMBOLIC_LINKS)
+	return _preserveSymbolicLinks && Poco::File(file).isLink();
+#else
+	return false;
+#endif
 }
 
 
