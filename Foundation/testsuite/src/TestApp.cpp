@@ -53,6 +53,8 @@
 
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "Poco/RandomStream.h"
+#include "Poco/ULIDGenerator.h"
+#include "Poco/UUIDGenerator.h"
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <sys/prctl.h>
@@ -449,30 +451,47 @@ bool denyGetrandom(int error)
 
 int randomWithoutSource()
 	/// Exits with 0 if, without getrandom() and without free file
-	/// descriptors, RandomBuf::fillFromSystem() throws a SystemException
-	/// and a default RandomInputStream still delivers; with 1 otherwise,
-	/// and with 2 if getrandom() cannot be made to fail.
+	/// descriptors, RandomBuf::fillFromSystem() and the UUID and ULID
+	/// generators throw a SystemException, a default RandomInputStream
+	/// still delivers, and a ULID generator whose source failed draws new
+	/// random bits once the device file is available again; with 1
+	/// otherwise, and with 2 if getrandom() cannot be made to fail.
 {
 	if (!denyGetrandom(ENOSYS)) return 2;
-	struct rlimit none;
-	if (::getrlimit(RLIMIT_NOFILE, &none) != 0) return 1;
+	struct rlimit limit;
+	if (::getrlimit(RLIMIT_NOFILE, &limit) != 0) return 1;
+	struct rlimit none = limit;
 	none.rlim_cur = 0;
 	if (::setrlimit(RLIMIT_NOFILE, &none) != 0) return 1;
+	const auto refuses = [](const auto& call)
+	{
+		bool refused = false;
+		try
+		{
+			call();
+		}
+		catch (const Poco::SystemException&)
+		{
+			refused = true;
+		}
+		return refused;
+	};
 	char bytes[16];
-	bool refused = false;
-	try
-	{
-		Poco::RandomBuf::fillFromSystem(bytes, sizeof(bytes));
-	}
-	catch (const Poco::SystemException&)
-	{
-		refused = true;
-	}
-	if (!refused) return 1;
+	if (!refuses([&bytes]() { Poco::RandomBuf::fillFromSystem(bytes, sizeof(bytes)); })) return 1;
+	if (!refuses([]() { return Poco::UUIDGenerator().createRandom(); })) return 1;
+	if (!refuses([]() { return Poco::UUIDGenerator().createV7(); })) return 1;
+	if (!refuses([]() { return Poco::ULIDGenerator().create(); })) return 1;
+	Poco::ULIDGenerator ulids;
+	if (!refuses([&ulids]() { return ulids.create(1000); })) return 1;
 	char streamBytes[64];
 	Poco::RandomInputStream stream;
 	stream.read(streamBytes, sizeof(streamBytes));
-	return stream.gcount() == static_cast<std::streamsize>(sizeof(streamBytes)) ? 0 : 1;
+	if (stream.gcount() != static_cast<std::streamsize>(sizeof(streamBytes))) return 1;
+	// Had the failed call kept its time, the generator would count on from
+	// the old random bits, which are 0.
+	if (::setrlimit(RLIMIT_NOFILE, &limit) != 0) return 1;
+	const Poco::ULID ulid = ulids.create(1000);
+	return ulid.randomHigh() == 0 && ulid.randomLow() == 1 ? 1 : 0;
 }
 
 

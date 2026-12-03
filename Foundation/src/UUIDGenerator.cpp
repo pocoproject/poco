@@ -109,8 +109,7 @@ UUID UUIDGenerator::createFromName(const UUID& nsid, const std::string& name, Di
 UUID UUIDGenerator::createRandom()
 {
 	char buffer[16];
-	RandomInputStream ris;
-	ris.read(buffer, sizeof(buffer));
+	RandomBuf::fillFromSystem(buffer, sizeof(buffer));
 	return UUID(buffer, UUID::UUID_RANDOM);
 }
 
@@ -153,8 +152,7 @@ UUID UUIDGenerator::createV6()
 		}
 		catch (Poco::Exception&)
 		{
-			RandomInputStream ris;
-			ris.read(reinterpret_cast<char*>(_node), sizeof(_node));
+			RandomBuf::fillFromSystem(_node, sizeof(_node));
 		}
 	}
 	Timestamp::UtcTimeVal tv = timeStamp();
@@ -168,6 +166,11 @@ UUID UUIDGenerator::createV6()
 
 UUID UUIDGenerator::createV7()
 {
+	// Read before locking: the read needs no state, and a failing source
+	// leaves the counter unchanged.
+	UInt8 randB[8];
+	RandomBuf::fillFromSystem(randB, sizeof(randB));
+
 	FastMutex::ScopedLock lock(_mutex);
 
 	//  0                   1                   2                   3
@@ -189,11 +192,8 @@ UUID UUIDGenerator::createV7()
 	UInt32 timeHigh = UInt32((tv >> 16) & 0xFFFFFFFF);
 	UInt16 timeMid = UInt16(tv & 0xFFFF);
 	UInt16 randAVersion = (_counter++ & 0x0FFF) + (UUID::UUID_TIME_BASED_V7 << 12);
-	UInt16 randBHiVar = (UInt16(_random.next() >> 4) & 0x3FFF) | 0x8000;
-	Poco::UInt8 randBLow[6];
-	RandomInputStream ris;
-	ris.read(reinterpret_cast<char*>(randBLow), sizeof(randBLow));
-	return UUID(timeHigh, timeMid, randAVersion, randBHiVar, randBLow);
+	UInt16 randBHiVar = static_cast<UInt16>(((randB[0] << 8) | randB[1]) & 0x3FFF) | 0x8000;
+	return UUID(timeHigh, timeMid, randAVersion, randBHiVar, randB + 2);
 }
 
 

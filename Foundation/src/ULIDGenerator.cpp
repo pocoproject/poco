@@ -14,11 +14,32 @@
 
 #include "Poco/ULIDGenerator.h"
 #include "Poco/RandomStream.h"
-#include "Poco/BinaryReader.h"
+#include "Poco/ByteOrder.h"
 #include "Poco/Exception.h"
+#include <cstring>
+#include <utility>
 
 
 namespace Poco {
+
+
+namespace {
+
+
+[[nodiscard]] std::pair<UInt16, UInt64> randomPart()
+	/// Returns the 80 random bits of a ULID from the random source of the system.
+{
+	UInt8 bytes[sizeof(UInt16) + sizeof(UInt64)];
+	RandomBuf::fillFromSystem(bytes, sizeof(bytes));
+	UInt16 hi = 0;
+	std::memcpy(&hi, bytes, sizeof(hi));
+	UInt64 lo = 0;
+	std::memcpy(&lo, bytes + sizeof(hi), sizeof(lo));
+	return {ByteOrder::fromNetwork(hi), ByteOrder::fromNetwork(lo)};
+}
+
+
+} // namespace
 
 
 ULIDGenerator::ULIDGenerator()
@@ -62,10 +83,10 @@ ULID ULIDGenerator::create()
 			}
 			else
 			{
+				const auto [randomHi, randomLo] = randomPart();
 				_lastTime = time;
-				Poco::RandomInputStream random;
-				Poco::BinaryReader reader(random, Poco::BinaryReader::NETWORK_BYTE_ORDER);
-				reader >> _lastRandomHi >> _lastRandomLo;
+				_lastRandomHi = randomHi;
+				_lastRandomLo = randomLo;
 			}
 			lastRandomHi = _lastRandomHi;
 			lastRandomLo = _lastRandomLo;
@@ -93,10 +114,10 @@ ULID ULIDGenerator::create(UInt64 time)
 		}
 		else
 		{
+			const auto [randomHi, randomLo] = randomPart();
 			_lastTime = time;
-			Poco::RandomInputStream random;
-			Poco::BinaryReader reader(random, Poco::BinaryReader::NETWORK_BYTE_ORDER);
-			reader >> _lastRandomHi >> _lastRandomLo;
+			_lastRandomHi = randomHi;
+			_lastRandomLo = randomLo;
 		}
 		lastRandomHi = _lastRandomHi;
 		lastRandomLo = _lastRandomLo;
