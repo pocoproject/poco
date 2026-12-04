@@ -6,7 +6,7 @@ MUSL_GCC_VERSION = "15.1"
 def agents = [
   deb13_64bit:   [ label: 'native-deb13-64' ],
   freebsd_jail:  [ label: 'freebsd-jail', injectGHKey: true, ccache: true ],
-  macos:         [ label: 'native-apple-tb' ],
+  macos:         [ label: 'native-apple-tb', injectGHKey: true ],
   win32:         [ label: 'windows-build-pool' ],
   win64:         [ label: 'windows-build-pool' ]
 ]
@@ -33,13 +33,34 @@ def createBuildStages(builds) {
   }
 }
 
+// Runs body with git's ssh pointed at the GitHub deploy key for just that scope, rather than overwriting
+// ~/.ssh/id_rsa, which other users of a shared agent depend on.
+def withGitSshKey(enabled, Closure body) {
+  if (!enabled) {
+    body()
+    return
+  }
+  withCredentials([[
+    $class: 'SSHUserPrivateKeyBinding',
+    credentialsId: 'jenkins-ssh-key',
+    keyFileVariable: 'ID_RSA_FILE',
+  ]]) {
+    // single quotes: the shell git runs this through expands $ID_RSA_FILE, so Groovy never sees the secret
+    withEnv(['GIT_SSH_COMMAND=ssh -i "$ID_RSA_FILE" -o IdentitiesOnly=yes']) {
+      body()
+    }
+  }
+}
+
 def createBuildStage(name, definition) {
   return {
     stage(name) {
 
       node(definition.agent.label) {
         ws("workspace/" + generateWorkspaceName("${env.APPLICATION_NAME}-${env.BRANCH_NAME}-${name}")) {
-          checkout scm
+          // changelog: false because the git plugin's changelog uses `git whatchanged`, which newer git
+          // (e.g. on native-apple-tb) refuses to run.
+          checkout(changelog: false, poll: false, scm: scm)
 
           def isMuslToolchain = definition.toolchain?.startsWith('static-musl-')
           def toolchainTag = isMuslToolchain ? "${definition.toolchain}-gcc-${MUSL_GCC_VERSION}"
@@ -58,17 +79,6 @@ def createBuildStage(name, definition) {
             "CCACHE_FILE=${ccacheFile}",
             "FREEBSD_JAIL=${definition.jail ?: ''}",
           ]) {
-            if (definition.agent.injectGHKey) {
-              withCredentials([[
-                $class: 'SSHUserPrivateKeyBinding',
-                credentialsId: 'jenkins-ssh-key',
-                keyFileVariable: 'ID_RSA_FILE',
-              ]]) {
-                sh "rm -f ~/.ssh/id_rsa; cp \\${ID_RSA_FILE} ~/.ssh/id_rsa"
-              }
-
-            }
-
             withAwsCredentials('jenkins-native-builds') {
               sh """
                       aws s3 cp --no-progress s3://ookla-native-toolchains/openssl-${OPENSSL_VERSION}-${definition.openssl}.tar.gz openssl.tgz
@@ -100,7 +110,10 @@ def createBuildStage(name, definition) {
                 // /opt/cmake-3.11.4/bin PATH entry was dropped -- it was appended
                 // after $PATH so it never took effect, and 3.11.4 is now too old
                 // to configure the project at all.
-                sh 'exec ./jenkins.sh'
+                // jenkins.sh clones speedtest-sharedsuite over ssh, which needs the deploy key
+                withGitSshKey(definition.agent.injectGHKey) {
+                  sh 'exec ./jenkins.sh'
+                }
               } else {
                 msvcBat '"c:/Program Files/Git/bin/bash.exe" -x ./jenkins.sh', [winPlatform: definition.winPlatform]
               }
