@@ -6,7 +6,7 @@ MUSL_GCC_VERSION = "15.1"
 def agents = [
   deb13_64bit:   [ label: 'native-deb13-64' ],
   freebsd_jail:  [ label: 'freebsd-jail', injectGHKey: true, ccache: true ],
-  macos:         [ label: 'macos' ],
+  macos:         [ label: 'native-apple-tb' ],
   win32:         [ label: 'windows-build-pool' ],
   win64:         [ label: 'windows-build-pool' ]
 ]

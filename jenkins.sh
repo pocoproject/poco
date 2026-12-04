@@ -65,12 +65,11 @@ case "$PLATFORM" in
         ;;
     mac*)
         # Poco 1.15.4 defaults CMAKE_OSX_DEPLOYMENT_TARGET to 15.0; we override it
-        # back to 10.11. That only builds with ENABLE_FASTLOGGER=OFF (see
-        # COMMON_FLAGS) -- Quill needs >= 10.15 for aligned new/delete and
-        # std::filesystem::path.
+        # to 11.0, the oldest macOS the current libc++ headers support (older
+        # targets trigger "The selected platform is no longer supported by libc++").
         CMAKE_FLAGS+=(
             '-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64'
-            '-DCMAKE_OSX_DEPLOYMENT_TARGET=10.11'
+            '-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0'
         )
         ;;
 esac

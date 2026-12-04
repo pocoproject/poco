@@ -31,6 +31,9 @@
 #include "Poco/PurgeStrategy.h"
 #include <vector>
 #include <iostream>
+#if defined(POCO_OS_FAMILY_UNIX)
+#include <unistd.h>
+#endif
 
 
 using Poco::FileChannel;
@@ -620,6 +623,81 @@ void FileChannelTest::testCompressedRotation()
 }
 
 
+void FileChannelTest::testCompressedRotationUnwritableDir()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// root ignores directory permissions, so the rename would succeed
+	if (::geteuid() == 0) return;
+
+	// The log file is writable but its directory is not, so every rotation fails at the
+	// rename. That must not leak the log file descriptor or stall the logging thread.
+	Poco::Path logsPath(Poco::Path::current(), "logs_ro");
+	Poco::File logsDir(logsPath.toString());
+	if (logsDir.exists())
+	{
+		logsDir.setWriteable(true);
+		logsDir.remove(true);
+	}
+	logsDir.createDirectory();
+	logsPath.append("test.log");
+	const std::string name = logsPath.toString();
+
+	const auto openDescriptors = []()
+	{
+		int n = 0;
+		for (DirectoryIterator it(std::string("/dev/fd")), end; it != end; ++it) ++n;
+		return n;
+	};
+	const auto filesInDir = [&logsDir]()
+	{
+		int n = 0;
+		for (DirectoryIterator it(logsDir), end; it != end; ++it) ++n;
+		return n;
+	};
+
+	try
+	{
+		AutoPtr<FileChannel> pChannel = new FileChannel(name);
+		pChannel->setProperty(FileChannel::PROP_ROTATION, "1 K");
+		pChannel->setProperty(FileChannel::PROP_ARCHIVE, "timestamp");
+		pChannel->setProperty(FileChannel::PROP_COMPRESS, "true");
+		pChannel->open();
+
+		// Take the file over the rotation size, then make the directory read-only.
+		Message msg("source", std::string(200, 'x'), Message::PRIO_INFORMATION);
+		for (int i = 0; i < 10; ++i) pChannel->log(msg);
+		pChannel->close();
+		// The directory was still writable above, so a rotation may already have archived a file.
+		const int filesBefore = filesInDir();
+		logsDir.setWriteable(false);
+
+		pChannel->open();
+		const int before = openDescriptors();
+		Poco::Timestamp start;
+		for (int i = 0; i < 20; ++i) pChannel->log(msg);
+		const Poco::Timestamp::TimeDiff elapsed = start.elapsed();
+		const int after = openDescriptors();
+		pChannel->close();
+
+		// Unpatched 1.15.4 leaks one descriptor and waits one second per line.
+		assertEqual (before, after);
+		assertTrue (elapsed < 2 * Poco::Timestamp::resolution());
+
+		// No rotation succeeded while the directory was read-only, so no files were added.
+		assertEqual (filesBefore, filesInDir());
+	}
+	catch (...)
+	{
+		logsDir.setWriteable(true);
+		logsDir.remove(true);
+		throw;
+	}
+	logsDir.setWriteable(true);
+	logsDir.remove(true);
+#endif
+}
+
+
 void FileChannelTest::purgeAge(const std::string& pa)
 {
 	std::string name = filename();
@@ -960,6 +1038,7 @@ CppUnit::Test* FileChannelTest::suite()
 	CppUnit_addTest(pSuite, FileChannelTest, testArchiveByStrategy);
 	CppUnit_addTest(pSuite, FileChannelTest, testCompress);
 	CppUnit_addTest(pSuite, FileChannelTest, testCompressedRotation);
+	CppUnit_addTest(pSuite, FileChannelTest, testCompressedRotationUnwritableDir);
 	CppUnit_addLongTest(pSuite, FileChannelTest, testPurgeAge);
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeCount);
 	CppUnit_addTest(pSuite, FileChannelTest, testWrongPurgeOption);
