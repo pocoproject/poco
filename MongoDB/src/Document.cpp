@@ -23,7 +23,9 @@
 #include "Poco/MongoDB/RegularExpression.h"
 #include "Poco/BSON/Format.h"
 #include "Poco/Exception.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -242,7 +244,12 @@ Int64 Document::getInteger(const std::string& name) const
 	{
 		// Type is already verified, static_cast is safe and ~10x faster than dynamic_cast
 		auto* concrete = static_cast<ConcreteElement<double>*>(element.get());
-		return static_cast<Int64>(concrete->value());
+		const double value = concrete->value();
+		// -2^63 is exact in a double; the negated comparison rejects NaN.
+		constexpr double LOWER = static_cast<double>(std::numeric_limits<Int64>::min());
+		if (!(value >= LOWER && value < -LOWER))
+			throw Poco::RangeException("BSON element " + name + " value " + Poco::NumberFormatter::format(value) + " is outside the range of Int64");
+		return static_cast<Int64>(value);
 	}
 	else if (ElementTraits<Int32>::TypeId == element->type())
 	{
