@@ -40,6 +40,13 @@ public:
 	void testSubst3();
 	void testSubst4();
 	void testSubst5();
+	void testSubstEmptyMatch();
+	void testSubstSearchesUnchangedSubject();
+	void testSubstUnsetGroup();
+	void testSubstOffset();
+	void testSubstManyMatches();
+	void testSubstSplitCharacter();
+	void testSubstOne();
 	void testError();
 	void testGroup();
 	void testMatchCaptureGroupCount();
