@@ -464,6 +464,9 @@ bool ODBCStatementImpl::hasNext()
 
 		if (!nextRowReady())
 		{
+			// Let SQLRowCount report the driver's count for the exhausted result set.
+			// doBind() cached the number of parameter sets for statements without results.
+			_affectedRowCount = 0;
 			if (!hasMoreDataSets()) return false;
 
 			SQLRETURN rc = SQLMoreResults(_stmt);
