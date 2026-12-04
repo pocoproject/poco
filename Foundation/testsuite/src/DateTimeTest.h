@@ -25,6 +25,7 @@ public:
 	~DateTimeTest();
 
 	void testTimestamp();
+	void testTimestampTimeOfDay();
 	void testJulian();
 	void testGregorian();
 	void testConversions();
