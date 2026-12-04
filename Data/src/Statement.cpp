@@ -510,7 +510,8 @@ void Statement::formatQuery()
 void Statement::checkBeginTransaction()
 {
 	SessionImpl& session = _pImpl->session();
-	if (!session.isTransaction() && !session.isAutocommit()) {
+	if (session.canAutoBegin() && !session.isTransaction() && !session.isAutocommit())
+	{
 		if (!session.isConnected()) return;
 		if (session.shouldParse())
 		{

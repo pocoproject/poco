@@ -124,6 +124,11 @@ public:
 	[[nodiscard]] virtual bool canTransact() const = 0;
 		/// Returns true if session has transaction capabilities.
 
+	[[nodiscard]] virtual bool canAutoBegin() const;
+		/// Returns true if Statement may begin a transaction automatically
+		/// when autocommit is off and isTransaction() returns false.
+		/// The default implementation returns true.
+
 	[[nodiscard]] virtual bool isTransaction() const = 0;
 		/// Returns true iff a transaction is in progress, false otherwise.
 
@@ -262,6 +267,12 @@ inline std::string SessionImpl::uri(const std::string& connector,
 inline std::string SessionImpl::uri() const
 {
 	return uri(connectorName(), connectionString());
+}
+
+
+inline bool SessionImpl::canAutoBegin() const
+{
+	return true;
 }
 
 
