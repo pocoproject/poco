@@ -32,6 +32,8 @@ public:
 	void testCreatedSocketsSetNoDelay();
 	void testCallerAndFactorySocketsUnchanged();
 	void testUnixSocketConnection();
+	void testScramRejectsLowIterationCount();
+	void testScramRejectsForeignNonce();
 	void testServerHelloAndPing();
 	void testScriptedErrorReply();
 	void testNoReplyTimesOut();
