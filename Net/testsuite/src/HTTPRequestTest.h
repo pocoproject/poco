@@ -38,6 +38,7 @@ public:
 	void testInvalidControlCharacter();
 	void testCookies();
 	void testCookiesNotDecoded();
+	void testReadNoAutoDecode();
 	void testTooManyCookies();
 	void testWriteInvalid();
 	void testWhiteSpaceLimit();

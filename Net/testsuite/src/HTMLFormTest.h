@@ -26,6 +26,7 @@ public:
 
 	void testWriteUrl();
 	void testWriteMultipart();
+	void testWriteMultipartEscaping();
 	void testReadUrlGET();
 	void testReadUrlGETMultiple();
 	void testReadUrlPOST();

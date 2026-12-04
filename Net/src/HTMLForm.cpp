@@ -41,6 +41,35 @@ using Poco::icompare;
 namespace Poco::Net {
 
 
+namespace
+{
+	void appendMultipartParamValue(const std::string& value, std::string& result)
+	{
+		// HTML standard, multipart/form-data: percent-encode '"', CR and LF only.
+		result += '"';
+		for (const char c: value)
+		{
+			switch (c)
+			{
+			case '"':
+				result.append("%22");
+				break;
+			case '\r':
+				result.append("%0D");
+				break;
+			case '\n':
+				result.append("%0A");
+				break;
+			default:
+				result += c;
+				break;
+			}
+		}
+		result += '"';
+	}
+}
+
+
 const std::string HTMLForm::ENCODING_URL           = "application/x-www-form-urlencoded";
 const std::string HTMLForm::ENCODING_MULTIPART     = "multipart/form-data";
 
@@ -405,9 +434,8 @@ void HTMLForm::writeMultipart(std::ostream& ostr)
 	for (auto it = begin(); it != end(); ++it)
 	{
 		MessageHeader header;
-		std::string disp("form-data; name=\"");
-		disp.append(it->first);
-		disp.append("\"");
+		std::string disp("form-data; name=");
+		appendMultipartParamValue(it->first, disp);
 		header.set("Content-Disposition", disp);
 		writer.nextPart(header);
 		ostr << it->second;
@@ -415,15 +443,13 @@ void HTMLForm::writeMultipart(std::ostream& ostr)
 	for (const auto& part: _parts)
 	{
 		MessageHeader header(part.pSource->headers());
-		std::string disp("form-data; name=\"");
-		disp.append(part.name);
-		disp.append("\"");
+		std::string disp("form-data; name=");
+		appendMultipartParamValue(part.name, disp);
 		std::string filename = part.pSource->filename();
 		if (!filename.empty())
 		{
-			disp.append("; filename=\"");
-			disp.append(filename);
-			disp.append("\"");
+			disp.append("; filename=");
+			appendMultipartParamValue(filename, disp);
 		}
 		header.set("Content-Disposition", disp);
 		header.set("Content-Type", part.pSource->mediaType());

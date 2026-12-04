@@ -61,12 +61,14 @@ const std::string HTTPMessage::EMPTY;
 HTTPMessage::HTTPMessage():
 	_version(HTTP_1_0)
 {
+	setAutoDecode(false);
 }
 
 
 HTTPMessage::HTTPMessage(const std::string& version):
 	_version(version)
 {
+	setAutoDecode(false);
 }
 
 

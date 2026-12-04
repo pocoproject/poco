@@ -24,7 +24,7 @@ HTTPServerParams::HTTPServerParams():
 	_maxKeepAliveRequests(0),
 	_keepAliveTimeout(15000000),
 	_requestHeaderTimeout(30000000),
-	_autoDecodeHeaders(true)
+	_autoDecodeHeaders(false)
 {
 }
 
