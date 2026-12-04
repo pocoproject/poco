@@ -27,6 +27,7 @@ public:
 	void testPatternFormatter();
 	void testExtractBasename();
 	void testMissingParameter();
+	void testWeekdayOfFirstDate();
 
 	void setUp();
 	void tearDown();

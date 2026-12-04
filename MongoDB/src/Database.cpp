@@ -47,6 +47,10 @@ const std::string Database::AUTH_SCRAM_SHA256("SCRAM-SHA-256");
 
 namespace
 {
+	// The MongoDB driver authentication specification requires a client to
+	// reject a SCRAM iteration count of the server below this value.
+	constexpr unsigned MIN_SCRAM_ITERATIONS = 4096;
+
 	std::map<std::string, std::string> parseKeyValueList(const std::string& str)
 	{
 		std::map<std::string, std::string> kvm;
@@ -177,6 +181,10 @@ namespace
 		const std::string serverNonce = kvm["r"];
 		const std::string salt = decodeBase64(kvm["s"]);
 		const unsigned iterations = Poco::NumberParser::parseUnsigned(kvm["i"]);
+		if (iterations < MIN_SCRAM_ITERATIONS)
+			throw Poco::ProtocolException(Poco::format("server SCRAM iteration count %u is below the minimum of %u", iterations, MIN_SCRAM_ITERATIONS));
+		if (serverNonce.size() <= clientNonce.size() || !serverNonce.starts_with(clientNonce))
+			throw Poco::ProtocolException("server SCRAM nonce does not extend the client nonce");
 
 		// SCRAM-SHA-1 path (MongoDB legacy): hash the credential as MD5 hex
 		//   of "username:mongo:password" before passing to PBKDF2. SCRAM-SHA-256
@@ -243,7 +251,7 @@ namespace
 		kvm = parseKeyValueList(serverSecondMsg);
 		std::string serverSignatureReceived = kvm["v"];
 
-		if (serverSignature != serverSignatureReceived)
+		if (!Poco::DigestEngine::constantTimeEquals(serverSignature, serverSignatureReceived))
 			throw Poco::ProtocolException("server signature verification failed");
 
 		pCommand = db.createOpMsgMessage("$cmd");

@@ -787,6 +787,14 @@ void DateTimeTest::testDayOfWeek()
 	{
 		//Line no.    year   month   day    expDay
 		//-------   -----  -----  -----   -------
+		{ __LINE__, -4713,   1,       1,   DateTime::WEDNESDAY },
+		{ __LINE__, -4713,   1,       2,   DateTime::THURSDAY  },
+		{ __LINE__, -4713,  11,      20,   DateTime::THURSDAY  },
+		{ __LINE__, -4713,  11,      21,   DateTime::FRIDAY    },
+		{ __LINE__, -4713,  11,      22,   DateTime::SATURDAY  },
+		{ __LINE__, -4713,  11,      23,   DateTime::SUNDAY    },
+		{ __LINE__, -4713,  11,      24,   DateTime::MONDAY    },
+		{ __LINE__, -4713,  11,      25,   DateTime::TUESDAY   },
 		{ __LINE__,  1600,   1,       1,   DateTime::SATURDAY  },
 		{ __LINE__,  1600,   1,       2,   DateTime::SUNDAY    },
 		{ __LINE__,  1600,   1,       3,   DateTime::MONDAY    },
@@ -826,6 +834,10 @@ void DateTimeTest::testDayOfWeek()
 		const DateTime& X = x;
 		loop_1_assert (line, data[di].d_expDay == X.dayOfWeek());
 	}
+
+	// -4713-01-01 is a Wednesday, the first Monday of the year is January 6
+	assertEqual (1, DateTime(-4713, 1, 1).week());
+	assertEqual (2, DateTime(-4713, 1, 6).week());
 }
 
 
