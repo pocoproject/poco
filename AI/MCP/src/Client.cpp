@@ -19,6 +19,8 @@
 #include "Poco/NumberFormatter.h"
 #include <algorithm>
 #include <limits>
+#include <map>
+#include <utility>
 
 
 namespace Poco::AI::MCP {
@@ -69,6 +71,35 @@ namespace
 	{
 		return method == "tools/call" || method == "resources/read" || method == "prompts/get";
 	}
+
+
+	bool implementsRevision(const Poco::JSON::Object::Ptr& pResponse)
+		/// Returns true if the reply is the error of a server that refuses
+		/// the revision of a request, and lists this client's revision among
+		/// those it implements.
+	{
+		if (!pResponse->isObject("error")) return false;
+		const Poco::JSON::Object::Ptr pError = pResponse->getObject("error");
+		const Poco::Dynamic::Var code = pError->get("code");
+		if (!code.isInteger() || code.convert<Poco::Int64>() != static_cast<Poco::Int64>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)) return false;
+		if (!pError->isObject("data") || !pError->getObject("data")->isArray("supported")) return false;
+		for (const Poco::Dynamic::Var& revision: *pError->getObject("data")->getArray("supported"))
+		{
+			if (revision.isString() && revision.extract<std::string>() == PROTOCOL_VERSION) return true;
+		}
+		return false;
+	}
+
+
+	std::string inputCapability(const std::string& method)
+		/// The capability a client answers an input request of the method
+		/// with; empty for a method that is no input request.
+	{
+		if (method == "elicitation/create") return "elicitation";
+		if (method == "sampling/createMessage") return "sampling";
+		if (method == "roots/list") return "roots";
+		return std::string();
+	}
 }
 
 
@@ -112,6 +143,22 @@ Poco::Timespan Client::getTimeout() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _timeout;
+}
+
+
+void Client::setInputHandler(const std::string& capability, const Poco::JSON::Object::Ptr& declaration, InputHandler handler)
+{
+	if (capability != "elicitation" && capability != "sampling" && capability != "roots")
+	{
+		throw Poco::InvalidArgumentException("Not a capability a client answers input requests with", capability);
+	}
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (!handler)
+	{
+		_inputs.erase(capability);
+		return;
+	}
+	_inputs[capability] = Input{declaration != nullptr ? declaration : Poco::JSON::Object::Ptr(new Poco::JSON::Object), std::move(handler)};
 }
 
 
@@ -176,8 +223,19 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 		pMeta = new Poco::JSON::Object(*pParams->getObject("_meta"));
 	}
 	else pMeta = new Poco::JSON::Object;
+	// The capabilities of the client are those it has input handlers for.
+	std::map<std::string, Input> inputs;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		inputs = _inputs;
+	}
+	Poco::JSON::Object::Ptr pCapabilities = new Poco::JSON::Object;
+	for (const auto& input: inputs)
+	{
+		pCapabilities->set(input.first, input.second.declaration);
+	}
 	pMeta->set(META_PROTOCOL_VERSION, PROTOCOL_VERSION);
-	pMeta->set(META_CLIENT_CAPABILITIES, Poco::JSON::Object::Ptr(new Poco::JSON::Object));
+	pMeta->set(META_CLIENT_CAPABILITIES, pCapabilities);
 	const Implementation clientInfo = getClientInfo();
 	if (!clientInfo.empty())
 	{
@@ -187,6 +245,7 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 	pParams->set("_meta", pMeta);
 
 	const int maxRounds = getMaxInputRounds();
+	bool revisionRefused = false;
 	Poco::FastMutex::ScopedLock lock(_callMutex);
 	for (int round = 1;; ++round)
 	{
@@ -198,6 +257,15 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 		}
 		if (pResponse->has("error"))
 		{
+			// A server that refuses the revision of a request names the
+			// revisions it implements: the request is sent once more if
+			// this client's revision is among them.
+			if (!revisionRefused && implementsRevision(pResponse))
+			{
+				revisionRefused = true;
+				--round;
+				continue;
+			}
 			throw errorOf(pResponse, method);
 		}
 		if (!pResponse->has("result"))
@@ -218,15 +286,45 @@ Poco::JSON::Object::Ptr Client::call(const std::string& method, const Poco::JSON
 		{
 			throw Poco::ProtocolException("The reply to " + method + " has a result type this client does not handle", resultType.toString());
 		}
-		// The client declares no capabilities, so there is no input it may be
-		// asked for; a result that asks for none is a request to send again.
-		if (pResult->isObject("inputRequests") ? pResult->getObject("inputRequests")->size() > 0 : pResult->has("inputRequests"))
+		if (pResult->has("inputRequests") && !pResult->isObject("inputRequests"))
 		{
-			throw Poco::ProtocolException("The server asks for input this client does not declare it can give, to complete " + method);
+			throw Poco::ProtocolException("The inputRequests of the reply to " + method + " are not an object");
 		}
 		if (round >= maxRounds)
 		{
 			throw Poco::ProtocolException("The server still asks to send " + method + " again after " + Poco::NumberFormatter::format(round) + " rounds");
+		}
+		// The answers to the requests of this result go with the next round,
+		// and with no other; a result that asks for nothing is a request to
+		// send again.
+		pParams->remove("inputResponses");
+		const Poco::JSON::Object::Ptr pRequests = pResult->isObject("inputRequests") ? pResult->getObject("inputRequests") : Poco::JSON::Object::Ptr();
+		if (pRequests != nullptr && pRequests->size() > 0)
+		{
+			Poco::JSON::Object::Ptr pResponses = new Poco::JSON::Object;
+			for (const std::string& key: pRequests->getNames())
+			{
+				const Poco::JSON::Object::Ptr pRequest = pRequests->isObject(key) ? pRequests->getObject(key) : Poco::JSON::Object::Ptr();
+				const Poco::Dynamic::Var requested = pRequest != nullptr ? pRequest->get("method") : Poco::Dynamic::Var();
+				if (!requested.isString())
+				{
+					throw Poco::ProtocolException("The input request " + key + " of the reply to " + method + " has no method");
+				}
+				const auto it = inputs.find(inputCapability(requested.extract<std::string>()));
+				if (it == inputs.end())
+				{
+					// The client declared no capability for it, so the server
+					// must not ask.
+					throw Poco::ProtocolException("The server asks for input this client does not declare it can give, to complete " + method, requested.extract<std::string>());
+				}
+				const Poco::JSON::Object::Ptr pAnswer = it->second.handler(requested.extract<std::string>(), pRequest->isObject("params") ? pRequest->getObject("params") : Poco::JSON::Object::Ptr());
+				if (pAnswer == nullptr)
+				{
+					throw Poco::ProtocolException("The input handler has no answer to " + requested.extract<std::string>() + ", to complete " + method);
+				}
+				pResponses->set(key, pAnswer);
+			}
+			pParams->set("inputResponses", pResponses);
 		}
 		const Poco::Dynamic::Var state = pResult->get("requestState");
 		if (state.isString()) pParams->set("requestState", state);

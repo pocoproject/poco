@@ -20,6 +20,7 @@
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
 #include "Poco/AI/MCP/HTTP/SessionFactory.h"
+#include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/Client.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
@@ -66,6 +67,13 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// a tool called before it was listed, or whose definition changed, gets
 	/// its headers that way.
 	///
+	/// A client that is given an OAuthClient sends its access token with
+	/// every request. When the server answers 401, or 403 for a token whose
+	/// scope does not suffice, the client has the OAuthClient get a token,
+	/// which may take the user through an authorization, and sends the
+	/// request once more, as a new one; a request the server still refuses
+	/// after a few authorizations ends with an OAuthException.
+	///
 	/// The client keeps its session for later requests, and opens a new one
 	/// when the server has closed the kept connection. A request that fails
 	/// on a kept session is sent once more on a new one, as a new request
@@ -77,6 +85,10 @@ public:
 	using RequestHook = std::function<void (Poco::Net::HTTPRequest& request)>;
 		/// Called for every request once the client has set its headers, e.g.
 		/// to add an Authorization header.
+
+	static constexpr int MAX_AUTHORIZATIONS = 3;
+		/// How many times at most the client has its OAuthClient get a token
+		/// for one request.
 
 	explicit HTTPClient(const Poco::URI& endpoint, SessionFactory sessionFactory = SessionFactory());
 		/// Creates a client of the MCP endpoint. Sessions come from the given
@@ -90,6 +102,13 @@ public:
 
 	void setRequestHook(RequestHook hook);
 		/// Sets the hook called for every request.
+
+	void setOAuthClient(std::shared_ptr<OAuthClient> pOAuthClient);
+		/// Sets the OAuth client that gets the access tokens of the requests,
+		/// for the endpoint of this client; null for none.
+		///
+		/// Throws Poco::InvalidArgumentException for an OAuth client of
+		/// another endpoint, whose tokens are not for this one.
 
 	void setMaxResponseSize(std::size_t maxSize);
 		/// Sets the limit, in bytes, of a reply; 16 MB by default.
@@ -108,7 +127,18 @@ private:
 		std::vector<std::string> path;
 	};
 
-	Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Timestamp& deadline, bool& retry);
+	struct Refusal
+		/// An answer of the server that asks for authorization.
+	{
+		int status = 0;
+			/// 401 or 403; zero for an answer that asks for none.
+		std::string challenge;
+			/// The WWW-Authenticate headers of the answer, joined with commas.
+		std::string token;
+			/// The access token the request was sent with; empty for none.
+	};
+
+	Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Timestamp& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
 	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request);
 	Poco::Net::HTTPClientSession& session(bool& reused);
 	std::string redactedEndpoint() const;
@@ -120,6 +150,7 @@ private:
 	const SessionFactory _sessionFactory;
 	mutable Poco::FastMutex _mutex;
 	RequestHook _hook;
+	std::shared_ptr<OAuthClient> _pOAuthClient;
 	std::size_t _maxResponseSize;
 	std::map<std::string, std::vector<ParamHeader>> _paramHeaders;
 	std::unique_ptr<Poco::Net::HTTPClientSession> _pSession;

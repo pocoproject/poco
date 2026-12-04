@@ -251,6 +251,7 @@ option(ENABLE_SSH "Enable SSH" OFF)
 option(ENABLE_PROMETHEUS "Enable Prometheus" ${_enable_default})
 option(ENABLE_AI_MCP "Enable AI MCP (Model Context Protocol 2026-07-28: server, clients, stdio transport)" OFF)
 option(ENABLE_AI_MCP_HTTP "Enable AI MCP HTTP (Streamable HTTP client and server transport)" OFF)
+option(ENABLE_AI_MCP_CONFORMANCE "Enable the programs of the MCP conformance test suite (a server and a client under test)" OFF)
 option(ENABLE_AI "Enable AI (LLM providers and agent runtime; experimental)" OFF)
 option(ENABLE_UTIL "Enable Util" ${_enable_default})
 option(ENABLE_NET "Enable Net" ${_enable_default})
@@ -469,6 +470,13 @@ endif()
 
 if(ENABLE_AI)
 	set(ENABLE_AI_MCP_HTTP ON CACHE BOOL "Enable AI MCP HTTP (Streamable HTTP client and server transport)" FORCE)
+endif()
+
+if(ENABLE_AI_MCP_CONFORMANCE)
+	# The programs are applications: they need Util, which is built without
+	# XML where nothing else asks for XML.
+	set(ENABLE_AI_MCP_HTTP ON CACHE BOOL "Enable AI MCP HTTP (Streamable HTTP client and server transport)" FORCE)
+	set(ENABLE_UTIL ON CACHE BOOL "Enable Util" FORCE)
 endif()
 
 if(ENABLE_AI_MCP_HTTP)

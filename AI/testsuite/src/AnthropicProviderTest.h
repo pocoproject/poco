@@ -41,6 +41,8 @@ public:
 	void testRequestMembersAndHeaders();
 	void testCancelDuringUpload();
 	void testCancelDuringConnect();
+	void testCancelBeforeConnection();
+	void testCancelAfterSocketChange();
 	void testCancelDuringHandshake();
 	void testCutToolCall();
 	void testThinkingSignatures();

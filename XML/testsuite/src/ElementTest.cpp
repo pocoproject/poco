@@ -15,15 +15,24 @@
 #include "Poco/DOM/Element.h"
 #include "Poco/DOM/Attr.h"
 #include "Poco/DOM/Text.h"
+#include "Poco/DOM/CDATASection.h"
+#include "Poco/DOM/Comment.h"
+#include "Poco/DOM/EntityReference.h"
+#include "Poco/DOM/ProcessingInstruction.h"
 #include "Poco/DOM/NamedNodeMap.h"
 #include "Poco/DOM/NodeList.h"
 #include "Poco/DOM/AutoPtr.h"
+#include <string>
 
 
 using Poco::XML::Element;
 using Poco::XML::Document;
 using Poco::XML::Attr;
 using Poco::XML::Text;
+using Poco::XML::CDATASection;
+using Poco::XML::Comment;
+using Poco::XML::EntityReference;
+using Poco::XML::ProcessingInstruction;
 using Poco::XML::Node;
 using Poco::XML::NamedNodeMap;
 using Poco::XML::NodeList;
@@ -561,6 +570,62 @@ void ElementTest::testInnerText()
 }
 
 
+void ElementTest::testInnerTextNested()
+{
+	AutoPtr<Document> pDoc = new Document;
+	AutoPtr<Element> pRoot = pDoc->createElement("root");
+	AutoPtr<Text> pText1 = pDoc->createTextNode("text1");
+	AutoPtr<Element> pElem1 = pDoc->createElement("elem1");
+	AutoPtr<Comment> pComment = pDoc->createComment("comment");
+	AutoPtr<Element> pElem11 = pDoc->createElement("elem11");
+	AutoPtr<Text> pText11 = pDoc->createTextNode("text11");
+	AutoPtr<Element> pEmpty = pDoc->createElement("empty");
+	AutoPtr<CDATASection> pCData = pDoc->createCDATASection("cdata");
+	AutoPtr<ProcessingInstruction> pPI = pDoc->createProcessingInstruction("target", "data");
+	AutoPtr<Element> pElem12 = pDoc->createElement("elem12");
+	AutoPtr<Text> pText12 = pDoc->createTextNode("text12");
+	AutoPtr<Attr> pAttr = pDoc->createAttribute("attr");
+	AutoPtr<EntityReference> pEntityRef = pDoc->createEntityReference("ref");
+	AutoPtr<Text> pText2 = pDoc->createTextNode("text2");
+
+	pElem11->appendChild(pText11);
+	pElem11->appendChild(pEmpty);
+	pAttr->setValue("attrvalue");
+	pElem12->appendChild(pText12);
+	pElem12->appendChild(pEntityRef);
+	pElem12->appendChild(pAttr);
+	pElem1->appendChild(pComment);
+	pElem1->appendChild(pElem11);
+	pElem1->appendChild(pCData);
+	pElem1->appendChild(pPI);
+	pElem1->appendChild(pElem12);
+	pRoot->appendChild(pText1);
+	pRoot->appendChild(pElem1);
+	pRoot->appendChild(pText2);
+
+	assertTrue (pRoot->innerText() == "text1text11cdatatext12attrvaluetext2");
+	assertTrue (pElem1->innerText() == "text11cdatatext12attrvalue");
+	assertTrue (pElem11->innerText() == "text11");
+	assertTrue (pElem12->innerText() == "text12attrvalue");
+	assertTrue (pEmpty->innerText().empty());
+
+	constexpr int DEPTH = 1000;
+	XMLString expected;
+	Element* pParent = pRoot;
+	for (int i = 0; i < DEPTH; ++i)
+	{
+		const XMLString text = "t" + std::to_string(i);
+		AutoPtr<Element> pElem = pDoc->createElement("e");
+		AutoPtr<Text> pText = pDoc->createTextNode(text);
+		pParent->appendChild(pElem);
+		pElem->appendChild(pText);
+		expected += text;
+		pParent = pElem;
+	}
+	assertTrue (pRoot->innerText() == "text1text11cdatatext12attrvaluetext2" + expected);
+}
+
+
 void ElementTest::testChildElement()
 {
 	AutoPtr<Document> pDoc  = new Document;
@@ -967,6 +1032,7 @@ CppUnit::Test* ElementTest::suite()
 	CppUnit_addTest(pSuite, ElementTest, testElementsByTagName);
 	CppUnit_addTest(pSuite, ElementTest, testElementsByTagNameNS);
 	CppUnit_addTest(pSuite, ElementTest, testInnerText);
+	CppUnit_addTest(pSuite, ElementTest, testInnerTextNested);
 	CppUnit_addTest(pSuite, ElementTest, testChildElement);
 	CppUnit_addTest(pSuite, ElementTest, testChildElementNS);
 	CppUnit_addTest(pSuite, ElementTest, testNodeByPath);

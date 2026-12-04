@@ -34,6 +34,9 @@ class Zip_API ZipFileInfo
 public:
 	static constexpr char HEADER[ZipCommon::HEADER_SIZE] = {'\x50', '\x4b', '\x01', '\x02'};
 
+	static constexpr Poco::UInt16 UNIX_SYMBOLIC_LINK_MODE = 0120777;
+		/// The Unix mode of a symbolic link entry: the file type symbolic link and all permission bits.
+
 	ZipFileInfo(const ZipLocalFileHeader& header);
 		/// Creates a ZipFileInfo from a ZipLocalFileHeader
 
@@ -99,6 +102,20 @@ public:
 	void copyAttributes(const ZipFileInfo& info);
 		/// Copies the version made by, which includes the host system, and the
 		/// internal and external file attributes from the given directory entry.
+
+	[[nodiscard]] Poco::UInt16 getUnixMode() const;
+		/// Returns the Unix file mode (file type and permission bits) from the upper 16 bits of the
+		/// external file attributes, or 0 if the host system of the version made by is neither Unix
+		/// nor OS X.
+
+	[[nodiscard]] bool isSymbolicLink() const;
+		/// Returns true if the file type of the Unix file mode is symbolic link. The content of such an
+		/// entry is the link target. The local file header of the entry does not tell.
+
+	void setUnixMode(Poco::UInt16 mode);
+		/// Sets the host system of the version made by to Unix and stores mode in the upper 16 bits of
+		/// the external file attributes. The version needed to extract and the lower 16 bits of the
+		/// external file attributes do not change.
 
 private:
 
@@ -202,6 +219,10 @@ private:
 		DEFAULT_UNIX_FILE_MODE = 0640,
 		DEFAULT_UNIX_DIR_MODE  = 0755
 	};
+
+	static constexpr Poco::UInt16 UNIX_FILE_TYPE_MASK = 0170000;
+	static constexpr int UNIX_MODE_SHIFT = 16;
+	static constexpr Poco::UInt32 MSDOS_ATTRIBUTES_MASK = 0xFFFF;
 
 	char           _rawInfo[FULLHEADER_SIZE];
 	Poco::UInt32   _crc32;
@@ -358,7 +379,7 @@ inline void ZipFileInfo::getRequiredVersion(int& major, int& minor) const
 
 inline ZipCommon::HostSystem ZipFileInfo::getHostSystem() const
 {
-	return static_cast<ZipCommon::HostSystem>(_rawInfo[VERSION_NEEDED_POS + 1]);
+	return static_cast<ZipCommon::HostSystem>(_rawInfo[VERSIONMADEBY_POS + 1]);
 }
 
 
@@ -377,6 +398,21 @@ inline ZipCommon::FileType ZipFileInfo::getFileType() const
 inline Poco::UInt32 ZipFileInfo::getExternalFileAttributes() const
 {
 	return ZipUtil::get32BitValue(_rawInfo, EXTERNALFILE_ATTR_POS);
+}
+
+
+inline Poco::UInt16 ZipFileInfo::getUnixMode() const
+{
+	const ZipCommon::HostSystem hostSystem = getHostSystem();
+	if (hostSystem == ZipCommon::HS_UNIX || hostSystem == ZipCommon::HS_OSX)
+		return static_cast<Poco::UInt16>(getExternalFileAttributes() >> UNIX_MODE_SHIFT);
+	return 0;
+}
+
+
+inline bool ZipFileInfo::isSymbolicLink() const
+{
+	return (getUnixMode() & UNIX_FILE_TYPE_MASK) == (UNIX_SYMBOLIC_LINK_MODE & UNIX_FILE_TYPE_MASK);
 }
 
 

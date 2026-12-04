@@ -1,0 +1,186 @@
+# Conformance of the MCP libraries (AI/MCP, AI/MCP/HTTP) with the Model
+# Context Protocol, and fuzzing of what they read from a peer.
+#
+# conformance: runs the MCP conformance test suite
+#   (https://github.com/modelcontextprotocol/conformance) against the
+#   programs AI/MCP/Server and AI/MCP/Client, for the scenarios the protocol
+#   revision requires of a server and of a client. A scenario that fails,
+#   fails the job; the scenarios of extensions run without counting. The
+#   server scenarios run over https as well, where the scenarios in
+#   AI/MCP/Server/conformance-https-baseline.yml are expected to fail, and
+#   the client then runs against the server over TLS.
+#
+# oss-fuzz: builds the fuzz targets as OSS-Fuzz does, from the sources and
+#   with the build script of the commit under test, checks the build, and
+#   runs the MCP targets, for every sanitizer of the OSS-Fuzz project.
+#
+# The scheduled run takes the newest pre-release of the suite, which the
+# other runs pin, and gives the fuzzers more time.
+
+name: MCP conformance and fuzzing
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'AI/MCP/**'
+      - 'build/script/oss-fuzz-build.sh'
+      - '.github/workflows/mcp-conformance.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'AI/MCP/**'
+      - 'build/script/oss-fuzz-build.sh'
+      - '.github/workflows/mcp-conformance.yml'
+  schedule:
+    - cron: '17 3 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The protocol revision the libraries implement.
+  MCP_REVISION: '2026-07-28'
+  # The release of the suite the runs pin; the releases before 0.2 do not
+  # know the revision.
+  MCP_CONFORMANCE_VERSION: '0.2.0-alpha.12'
+
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MCP_PORT: '3000'
+      MCP_TLS_PORT: '3443'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/ensure-apt-packages
+        with:
+          packages: libssl-dev
+          commands: cmake:cmake ninja:ninja-build openssl:openssl
+      - name: Build the conformance programs
+        run: |
+          # The programs with Util, which is built without XML, and with
+          # NetSSL for the run over https.
+          cmake -S. -Bcmake-build -GNinja -DPOCO_MINIMAL_BUILD=ON -DENABLE_AI_MCP_CONFORMANCE=ON -DENABLE_NETSSL=ON
+          cmake --build cmake-build --target MCPConformanceServer MCPConformanceClient --parallel $(nproc)
+      - name: Install the conformance suite
+        run: |
+          VERSION="$MCP_CONFORMANCE_VERSION"
+          if [ "${{ github.event_name }}" = "schedule" ]; then VERSION=alpha; fi
+          node --version
+          mkdir conformance && cd conformance
+          npm init -y > /dev/null
+          npm install "@modelcontextprotocol/conformance@$VERSION"
+          npx conformance --version
+      - name: Server scenarios
+        run: |
+          cmake-build/bin/MCPConformanceServer --port "$MCP_PORT" > server.log 2>&1 &
+          SERVER=$!
+          trap 'kill $SERVER 2> /dev/null || true' EXIT
+          STARTED=no
+          for attempt in $(seq 1 50); do
+            if (exec 3<> "/dev/tcp/127.0.0.1/$MCP_PORT") 2> /dev/null; then STARTED=yes; break; fi
+            kill -0 "$SERVER" 2> /dev/null || break
+            sleep 0.2
+          done
+          if [ "$STARTED" != yes ]; then
+            echo "::error::MCPConformanceServer did not start"
+            cat server.log
+            exit 1
+          fi
+          cd conformance
+          npx conformance server --url "http://127.0.0.1:$MCP_PORT/mcp" --requirements "$MCP_REVISION" -o "$GITHUB_WORKSPACE/results/server"
+      - name: Client scenarios
+        run: |
+          cd conformance
+          npx conformance client --command "$GITHUB_WORKSPACE/cmake-build/bin/MCPConformanceClient" --requirements "$MCP_REVISION" -o "$GITHUB_WORKSPACE/results/client"
+      - name: Server scenarios over https
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout tls-key.pem -out tls-cert.pem -days 2 \
+            -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+          cmake-build/bin/MCPConformanceServer --port "$MCP_TLS_PORT" --certificate tls-cert.pem --private-key tls-key.pem > server-https.log 2>&1 &
+          SERVER=$!
+          trap 'kill $SERVER 2> /dev/null || true' EXIT
+          STARTED=no
+          for attempt in $(seq 1 50); do
+            if (exec 3<> "/dev/tcp/127.0.0.1/$MCP_TLS_PORT") 2> /dev/null; then STARTED=yes; break; fi
+            kill -0 "$SERVER" 2> /dev/null || break
+            sleep 0.2
+          done
+          if [ "$STARTED" != yes ]; then
+            echo "::error::MCPConformanceServer did not start with a certificate"
+            cat server-https.log
+            exit 1
+          fi
+          # The client against the server over TLS: with the certificate
+          # trusted it calls a tool, without it refuses the server.
+          cmake-build/bin/MCPConformanceClient --ca-file tls-cert.pem "https://127.0.0.1:$MCP_TLS_PORT/mcp"
+          if cmake-build/bin/MCPConformanceClient "https://127.0.0.1:$MCP_TLS_PORT/mcp"; then
+            echo "::error::MCPConformanceClient took a certificate it has no reason to trust"
+            exit 1
+          fi
+          cd conformance
+          NODE_EXTRA_CA_CERTS="$GITHUB_WORKSPACE/tls-cert.pem" npx conformance server --url "https://127.0.0.1:$MCP_TLS_PORT/mcp" --requirements "$MCP_REVISION" \
+            --expected-failures "$GITHUB_WORKSPACE/AI/MCP/Server/conformance-https-baseline.yml" -o "$GITHUB_WORKSPACE/results/server-https"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mcp-conformance-results
+          path: |
+            results
+            server.log
+            server-https.log
+          if-no-files-found: ignore
+
+  oss-fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, undefined, memory]
+    env:
+      # Seconds for each target.
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '900' || '120' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: poco
+      - uses: actions/checkout@v5
+        with:
+          repository: google/oss-fuzz
+          path: oss-fuzz
+      - name: Build the image
+        working-directory: oss-fuzz
+        run: python3 infra/helper.py build_image --pull poco
+      - name: Build the fuzz targets
+        working-directory: oss-fuzz
+        run: python3 infra/helper.py build_fuzzers --sanitizer ${{ matrix.sanitizer }} poco "$GITHUB_WORKSPACE/poco"
+      - name: Check the build
+        working-directory: oss-fuzz
+        run: python3 infra/helper.py check_build --sanitizer ${{ matrix.sanitizer }} poco
+      - name: Run the MCP targets
+        working-directory: oss-fuzz
+        run: |
+          for target in mcp_server_fuzzer mcp_client_fuzzer mcp_event_stream_fuzzer; do
+            mkdir -p "$GITHUB_WORKSPACE/corpus/$target"
+            python3 infra/helper.py run_fuzzer --sanitizer ${{ matrix.sanitizer }} --corpus-dir "$GITHUB_WORKSPACE/corpus/$target" poco "$target" -- "-max_total_time=$FUZZ_SECONDS"
+          done
+      - name: Upload what the fuzzers found
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mcp-fuzzing-${{ matrix.sanitizer }}
+          path: |
+            oss-fuzz/build/out/poco/crash-*
+            oss-fuzz/build/out/poco/leak-*
+            oss-fuzz/build/out/poco/oom-*
+            oss-fuzz/build/out/poco/timeout-*
+          if-no-files-found: ignore

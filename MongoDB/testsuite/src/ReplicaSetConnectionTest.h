@@ -29,6 +29,9 @@ public:
 	void testCustomSocketFactoryFailure();
 	void testCustomSocketFactoryIPv6();
 	void testCustomSocketFactoryMonitoringTimeout();
+	void testCreatedSocketsSetNoDelay();
+	void testCallerAndFactorySocketsUnchanged();
+	void testUnixSocketConnection();
 	void testServerHelloAndPing();
 	void testScriptedErrorReply();
 	void testNoReplyTimesOut();

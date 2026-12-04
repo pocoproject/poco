@@ -292,7 +292,7 @@ ZipStreamBuf* ZipIOS::rdbuf()
 }
 
 
-ZipInputStream::ZipInputStream(std::istream& istr, const ZipLocalFileHeader& fileEntry, bool reposition): ZipIOS(istr, fileEntry, reposition), std::istream(&_buf)
+ZipInputStream::ZipInputStream(std::istream& istr, const ZipLocalFileHeader& fileEntry, bool reposition): std::istream(&_buf), ZipIOS(istr, fileEntry, reposition)
 {
 	if (!fileEntry.hasSupportedCompressionMethod())
 	{
@@ -312,7 +312,7 @@ bool ZipInputStream::crcValid() const
 }
 
 
-ZipOutputStream::ZipOutputStream(std::ostream& ostr, ZipLocalFileHeader& fileEntry, bool seekableOutput): ZipIOS(ostr, fileEntry, seekableOutput), std::ostream(&_buf)
+ZipOutputStream::ZipOutputStream(std::ostream& ostr, ZipLocalFileHeader& fileEntry, bool seekableOutput): std::ostream(&_buf), ZipIOS(ostr, fileEntry, seekableOutput)
 {
 }
 

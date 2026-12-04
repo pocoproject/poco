@@ -81,6 +81,10 @@ inline constexpr char META_CLIENT_INFO[] = "io.modelcontextprotocol/clientInfo";
 inline constexpr char META_SERVER_INFO[] = "io.modelcontextprotocol/serverInfo";
 	/// The key of the server's name and version in the _meta object of a result.
 
+inline constexpr char META_SUBSCRIPTION_ID[] = "io.modelcontextprotocol/subscriptionId";
+	/// The key of the id of a subscriptions/listen request in the _meta
+	/// object of the messages of its subscription.
+
 inline constexpr std::size_t DEFAULT_MAX_MESSAGE_SIZE = 16*1024*1024;
 	/// The default limit, in bytes, of one message read from a peer.
 

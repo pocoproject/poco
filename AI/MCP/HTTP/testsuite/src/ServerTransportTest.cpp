@@ -313,6 +313,135 @@ namespace
 	{
 		return pReply->getObject("result")->getArray("content")->getObject(0)->getValue<std::string>("text");
 	}
+
+
+	void addWork(Server& server)
+		/// Adds a tool that reports its progress twice, and then fails if it
+		/// is told to.
+	{
+		Tool work;
+		work.name = "work";
+		work.handler = [](const Object::Ptr& pArgs, const RequestContext& context)
+		{
+			context.progress(1, 2, "half");
+			context.progress(2, 2);
+			if (pArgs->optValue<bool>("refuse", false))
+			{
+				throw Poco::AI::MCP::RequestRefusedException("Refused after all", static_cast<int>(ErrorCode::INVALID_PARAMS));
+			}
+			ToolResult result;
+			result.addText("done");
+			return result;
+		};
+		server.registerTool(work);
+	}
+
+
+	std::string workRequest(const Id& id, const Poco::Dynamic::Var& progressToken, const std::string& params = "{\"name\":\"work\"}")
+		/// A call of the work tool; with a progress token unless it is empty.
+	{
+		Object::Ptr pParams = parse(params);
+		Object::Ptr pMeta = meta();
+		if (!progressToken.isEmpty()) pMeta->set("progressToken", progressToken);
+		pParams->set("_meta", pMeta);
+		return Poco::AI::MCP::serialize(Poco::AI::MCP::Request::make(id, "tools/call", pParams));
+	}
+
+
+	class Listener
+		/// A client with a subscriptions/listen request that stays open,
+		/// which reads the stream of the subscription line by line.
+	{
+	public:
+		Listener(const Endpoint& endpoint, const Id& id, const std::string& filter):
+			_session("127.0.0.1", Poco::URI(endpoint.url()).getPort())
+		{
+			_session.setTimeout(Poco::Timespan(10, 0));
+			const std::string body = request(id, "subscriptions/listen", "{\"notifications\":" + filter + "}");
+			HTTPRequest httpRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
+			for (const auto& header: headersOf("subscriptions/listen")) httpRequest.add(header.first, header.second);
+			httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+			_session.sendRequest(httpRequest) << body << std::flush;
+			_pIn = &_session.receiveResponse(_response);
+		}
+
+		const HTTPResponse& response() const
+		{
+			return _response;
+		}
+
+		std::string line()
+			/// The next line of the stream that is not empty; an empty
+			/// string at the end of the stream.
+		{
+			std::string text;
+			while (std::getline(*_pIn, text))
+			{
+				if (!text.empty()) return text;
+			}
+			return std::string();
+		}
+
+		Object::Ptr message()
+			/// The message of the next event; null at the end of the stream.
+		{
+			for (;;)
+			{
+				const std::string text = line();
+				if (text.empty()) return Object::Ptr();
+				const std::string prefix("data: ");
+				if (text.compare(0, prefix.size(), prefix) == 0) return parse(text.substr(prefix.size()));
+			}
+		}
+
+		void close()
+			/// Closes the connection, which cancels the request.
+		{
+			_session.reset();
+		}
+
+	private:
+		Poco::Net::HTTPClientSession _session;
+		HTTPResponse _response;
+		std::istream* _pIn = nullptr;
+	};
+
+
+	bool waitForSubscriptions(const Server& server, std::size_t count)
+		/// Returns true once the server has that many subscriptions; false
+		/// after ten seconds without.
+	{
+		const Poco::Timestamp start;
+		while (server.subscriptionCount() != count)
+		{
+			if (start.isElapsed(10 * Poco::Timestamp::resolution())) return false;
+			Poco::Thread::yield();
+		}
+		return true;
+	}
+
+
+	std::vector<Object::Ptr> eventsOf(const std::string& body)
+		/// The messages of an event stream: of every event, the data of an
+		/// event of the type message.
+	{
+		std::vector<Object::Ptr> messages;
+		std::string::size_type pos = 0;
+		while (pos < body.size())
+		{
+			std::string::size_type end = body.find("\n\n", pos);
+			if (end == std::string::npos) end = body.size();
+			const std::string event = body.substr(pos, end - pos);
+			const std::string prefix("event: message\ndata: ");
+			if (event.compare(0, prefix.size(), prefix) != 0 || event.find('\n', prefix.size()) != std::string::npos)
+			{
+				throw Poco::DataFormatException("Not a message event", event);
+			}
+			messages.push_back(parse(event.substr(prefix.size())));
+			pos = end + 2;
+		}
+		return messages;
+	}
 }
 
 
@@ -822,10 +951,16 @@ void ServerTransportTest::testParamHeaders()
 	NameValueCollection headers = headersOf("tools/call", "route");
 	headers.set("Mcp-Param-Region", "anything");
 	assertEqual(200, endpoint.post(sparse, headers).status);
+	headers.set("Mcp-Param-Region", "e\xC3\xBC");
+	answer = endpoint.post(sparse, headers);
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+
+	// A control character is refused by the HTTP server, before the transport.
 	headers.set("Mcp-Param-Region", "a\x01" "b");
 	answer = endpoint.postBytes(sparse, headers);
 	assertEqual(400, answer.status);
-	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+	assertEqual(std::string(), answer.body);
 
 	// A plain value holds printable ASCII and tabs only.
 	NameValueCollection tabbed = withParams();
@@ -1000,7 +1135,7 @@ void ServerTransportTest::testReplyStatus()
 	Endpoint endpoint(server);
 
 	// A method the server does not know: 404.
-	Answer answer = endpoint.post(request(Id(1), "subscriptions/listen"), headersOf("subscriptions/listen"));
+	Answer answer = endpoint.post(request(Id(1), "logging/setLevel"), headersOf("logging/setLevel"));
 	assertEqual(404, answer.status);
 	assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), answer.code());
 
@@ -1023,6 +1158,401 @@ void ServerTransportTest::testReplyStatus()
 	answer = endpoint.post(Poco::AI::MCP::serialize(Poco::AI::MCP::Request::make(Id(5), "tools/list", pParams)), headersOf("tools/list"));
 	assertEqual(400, answer.status);
 	assertEqual(static_cast<int>(ErrorCode::INVALID_PARAMS), answer.code());
+}
+
+
+void ServerTransportTest::testEventStream()
+{
+	Server server;
+	buildServer(server);
+	addWork(server);
+	Endpoint endpoint(server);
+
+	// The notifications of the handler open an event stream, which carries
+	// them and then the reply.
+	const Answer answer = endpoint.post(workRequest(Id(7), std::string("token")), headersOf("tools/call", "work"));
+	assertEqual(200, answer.status);
+	assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
+	assertEqual(std::string("no-cache"), answer.headers.get("Cache-Control"));
+	assertEqual(std::string("no"), answer.headers.get("X-Accel-Buffering"));
+	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+	assertEqual(std::size_t(3), messages.size());
+	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
+	assertEqual(std::string("token"), messages[0]->getObject("params")->getValue<std::string>("progressToken"));
+	assertEqual(1.0, messages[0]->getObject("params")->getValue<double>("progress"));
+	assertEqual(std::string("half"), messages[0]->getObject("params")->getValue<std::string>("message"));
+	assertEqual(std::string("notifications/progress"), messages[1]->getValue<std::string>("method"));
+	assertEqual(2.0, messages[1]->getObject("params")->getValue<double>("progress"));
+	assertEqual(7, messages[2]->getValue<int>("id"));
+	assertEqual(std::string("done"), firstText(messages[2]));
+
+	// A client of HTTP/1.0 gets the stream to the end of its connection.
+	Poco::Net::HTTPClientSession session("127.0.0.1", Poco::URI(endpoint.url()).getPort());
+	session.setTimeout(Poco::Timespan(10, 0));
+	const std::string body = workRequest(Id(8), 5);
+	HTTPRequest oldRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_0);
+	for (const auto& header: headersOf("tools/call", "work")) oldRequest.add(header.first, header.second);
+	oldRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+	session.sendRequest(oldRequest) << body << std::flush;
+	HTTPResponse oldResponse;
+	std::istream& in = session.receiveResponse(oldResponse);
+	std::string oldBody;
+	Poco::StreamCopier::copyToString(in, oldBody);
+	assertEqual(std::string("text/event-stream"), oldResponse.getContentType());
+	assertTrue(!oldResponse.getChunkedTransferEncoding());
+	assertEqual(std::size_t(3), eventsOf(oldBody).size());
+
+	// The client of the library reads the reply behind the notifications.
+	HTTPClient client{Poco::URI(endpoint.url())};
+	Object::Ptr pParams = parse("{\"name\":\"work\",\"_meta\":{\"progressToken\":\"t\"}}");
+	const Object::Ptr pResult = client.call("tools/call", pParams);
+	assertEqual(std::string("done"), pResult->getArray("content")->getObject(0)->getValue<std::string>("text"));
+}
+
+
+void ServerTransportTest::testEventStreamNotOpened()
+{
+	Server server;
+	buildServer(server);
+	addWork(server);
+	Endpoint endpoint(server);
+
+	// A handler that sends nothing, because the client asked for no progress:
+	// the reply is a JSON object.
+	Answer answer = endpoint.post(workRequest(Id(1), Poco::Dynamic::Var()), headersOf("tools/call", "work"));
+	assertEqual(200, answer.status);
+	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+	assertEqual(std::string("done"), firstText(answer.message()));
+
+	// A client that does not ask for event streams gets none: the
+	// notifications are dropped.
+	const std::string accepts[] = {"application/json", "*/*", "text/*, application/json", "application/json, text/event-stream;q=0"};
+	NameValueCollection headers = headersOf("tools/call", "work");
+	for (const std::string& accept: accepts)
+	{
+		headers.set("Accept", accept);
+		answer = endpoint.post(workRequest(Id(2), std::string("token")), headers);
+		assertEqual(200, answer.status);
+		assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+		assertEqual(std::string("done"), firstText(answer.message()));
+	}
+	headers.erase("Accept");
+	answer = endpoint.post(workRequest(Id(3), std::string("token")), headers);
+	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+	assertEqual(std::string("done"), firstText(answer.message()));
+}
+
+
+void ServerTransportTest::testEventStreamCarriesErrors()
+{
+	Server server;
+	buildServer(server);
+	addWork(server);
+	Tool needy;
+	needy.name = "needy";
+	needy.handler = [](const Object::Ptr&, const RequestContext& context)
+	{
+		context.requireCapability("sampling");
+		return ToolResult();
+	};
+	server.registerTool(needy);
+	Endpoint endpoint(server);
+
+	// An error of a handler that has sent notifications ends its stream,
+	// which began with 200.
+	Answer answer = endpoint.post(workRequest(Id(4), std::string("token"), "{\"name\":\"work\",\"arguments\":{\"refuse\":true}}"), headersOf("tools/call", "work"));
+	assertEqual(200, answer.status);
+	assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
+	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+	assertEqual(std::size_t(3), messages.size());
+	assertEqual(4, messages[2]->getValue<int>("id"));
+	assertEqual(static_cast<int>(ErrorCode::INVALID_PARAMS), messages[2]->getObject("error")->getValue<int>("code"));
+
+	// A request refused for a capability its client did not declare: 400.
+	answer = endpoint.post(request(Id(5), "tools/call", "{\"name\":\"needy\"}"), headersOf("tools/call", "needy"));
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY), answer.code());
+	assertTrue(answer.message()->getObject("error")->getObject("data")->getObject("requiredCapabilities")->isObject("sampling"));
+
+	// The initialize request of a client of this revision is a method the
+	// server does not have: 404.
+	answer = endpoint.post(request(Id(6), "initialize"), headersOf("initialize"));
+	assertEqual(404, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), answer.code());
+}
+
+
+void ServerTransportTest::testNotificationsOfTheHost()
+{
+	Server server;
+	buildServer(server);
+	addWork(server);
+	const ServerTransport transport;
+	Poco::FastMutex mutex;
+	std::vector<std::string> methods;
+
+	// A host that sends the reply itself gets the reply alone, and the
+	// notifications if its context takes them.
+	Endpoint endpoint([&](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			RequestContext context;
+			if (request.has("X-Notify"))
+			{
+				context.notify = [&mutex, &methods](const Object::Ptr& pNotification)
+				{
+					Poco::FastMutex::ScopedLock lock(mutex);
+					methods.push_back(pNotification->getValue<std::string>("method"));
+				};
+			}
+			if (request.has("X-Handle")) transport.handle(server, request, response, context);
+			else transport.send(transport.answer(server, request, context), response);
+		});
+
+	NameValueCollection headers = headersOf("tools/call", "work");
+	Answer answer = endpoint.post(workRequest(Id(1), std::string("token")), headers);
+	assertEqual(200, answer.status);
+	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+	assertEqual(std::string("done"), firstText(answer.message()));
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		assertTrue(methods.empty());
+	}
+
+	headers.set("X-Notify", "yes");
+	answer = endpoint.post(workRequest(Id(2), std::string("token")), headers);
+	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+	assertEqual(std::string("done"), firstText(answer.message()));
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		assertEqual(std::size_t(2), methods.size());
+		assertEqual(std::string("notifications/progress"), methods[0]);
+	}
+
+	// A host that takes the notifications keeps them when the transport
+	// sends the reply: no event stream is opened beside it.
+	headers.set("X-Handle", "yes");
+	answer = endpoint.post(workRequest(Id(3), std::string("token")), headers);
+	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+	assertEqual(std::string("done"), firstText(answer.message()));
+	Poco::FastMutex::ScopedLock lock(mutex);
+	assertEqual(std::size_t(4), methods.size());
+}
+
+
+void ServerTransportTest::testSubscription()
+{
+	Server server;
+	buildServer(server);
+	Endpoint endpoint(server);
+
+	// The server tells a client that takes event streams of changes.
+	Answer answer = endpoint.post(request(Id(1), "server/discover"), headersOf("server/discover"));
+	assertTrue(answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->getValue<bool>("listChanged"));
+
+	// The request stays open: an event stream with the acknowledgement,
+	// and then the notifications the client asked for.
+	Listener listener(endpoint, Id(std::string("sub-1")), "{\"toolsListChanged\":true}");
+	assertEqual(200, static_cast<int>(listener.response().getStatus()));
+	assertEqual(std::string("text/event-stream"), listener.response().getContentType());
+	Object::Ptr pMessage = listener.message();
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), pMessage->getValue<std::string>("method"));
+	assertEqual(std::string("sub-1"), pMessage->getObject("params")->getObject("_meta")->getValue<std::string>(Poco::AI::MCP::META_SUBSCRIPTION_ID));
+	assertTrue(pMessage->getObject("params")->getObject("notifications")->getValue<bool>("toolsListChanged"));
+	assertTrue(waitForSubscriptions(server, 1));
+
+	// Other requests go on meanwhile, and one that changes the tools tells
+	// the subscription.
+	answer = endpoint.post(request(Id(2), "tools/call", "{\"name\":\"echo\",\"arguments\":{\"message\":\"hi\"}}"), headersOf("tools/call", "echo"));
+	assertEqual(std::string("hi"), firstText(answer.message()));
+	server.registerTool("second", "", nullptr, echo);
+	pMessage = listener.message();
+	assertEqual(std::string("notifications/tools/list_changed"), pMessage->getValue<std::string>("method"));
+	assertEqual(std::string("sub-1"), pMessage->getObject("params")->getObject("_meta")->getValue<std::string>(Poco::AI::MCP::META_SUBSCRIPTION_ID));
+
+	// The client closes the stream, which cancels the request: the
+	// subscription ends.
+	listener.close();
+	assertTrue(waitForSubscriptions(server, 0));
+	server.registerTool("third", "", nullptr, echo);
+}
+
+
+void ServerTransportTest::testSubscriptionClosedByServer()
+{
+	Server server;
+	buildServer(server);
+	Endpoint endpoint(server);
+	Listener listener(endpoint, Id(5), "{}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
+	assertTrue(waitForSubscriptions(server, 1));
+
+	// The server ends its subscriptions: the request gets its result, and
+	// the stream ends.
+	server.closeSubscriptions();
+	const Object::Ptr pMessage = listener.message();
+	assertEqual(5, pMessage->getValue<int>("id"));
+	assertEqual(std::string("complete"), pMessage->getObject("result")->getValue<std::string>("resultType"));
+	assertEqual(5, pMessage->getObject("result")->getObject("_meta")->getValue<int>(Poco::AI::MCP::META_SUBSCRIPTION_ID));
+	assertTrue(listener.message().isNull());
+}
+
+
+void ServerTransportTest::testSubscriptionKeepAlive()
+{
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.keepAlive = Poco::Timespan(0, 50000);
+	Endpoint endpoint(server, params);
+	Listener listener(endpoint, Id(1), "{}");
+
+	// A stream with nothing to tell carries a comment line now and then.
+	assertEqual(std::string("event: message"), listener.line());
+	assertTrue(listener.line().compare(0, 6, "data: ") == 0);
+	assertEqual(std::string(":"), listener.line());
+	assertEqual(std::string(":"), listener.line());
+	listener.close();
+	assertTrue(waitForSubscriptions(server, 0));
+}
+
+
+void ServerTransportTest::testSubscriptionRefused()
+{
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxSubscriptions = 1;
+	Endpoint endpoint(server, params);
+	const std::string body = request(Id(1), "subscriptions/listen", "{\"notifications\":{}}");
+
+	// A client that takes no event stream cannot keep a request open: the
+	// server has no such method for it, and tells it of no changes.
+	NameValueCollection headers = headersOf("subscriptions/listen");
+	headers.set("Accept", "application/json");
+	Answer answer = endpoint.post(body, headers);
+	assertEqual(404, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), answer.code());
+	headers = headersOf("server/discover");
+	headers.set("Accept", "application/json");
+	answer = endpoint.post(request(Id(2), "server/discover"), headers);
+	assertEqual(std::size_t(0), answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->size());
+
+	// A request the server refuses gets its error as a JSON object.
+	answer = endpoint.post(request(Id(3), "subscriptions/listen"), headersOf("subscriptions/listen"));
+	assertEqual(200, answer.status);
+	assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+	assertEqual(static_cast<int>(ErrorCode::INVALID_PARAMS), answer.code());
+	assertEqual(std::size_t(0), server.subscriptionCount());
+
+	// No more subscriptions than the transport allows.
+	Listener listener(endpoint, Id(4), "{}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
+	assertTrue(waitForSubscriptions(server, 1));
+	answer = endpoint.post(body, headersOf("subscriptions/listen"));
+	assertEqual(503, answer.status);
+	assertEqual(1, answer.message()->getValue<int>("id"));
+	assertEqual(std::size_t(1), server.subscriptionCount());
+
+	// One that ends makes room for another.
+	listener.close();
+	assertTrue(waitForSubscriptions(server, 0));
+	Listener next(endpoint, Id(5), "{}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), next.message()->getValue<std::string>("method"));
+	next.close();
+	assertTrue(waitForSubscriptions(server, 0));
+}
+
+
+void ServerTransportTest::testSubscriptionOfFailingHost()
+{
+	// A host whose cancellation callback throws while a subscription lasts:
+	// the request ends, and its subscription with it. The server then
+	// sends its changes to nobody, and goes on serving.
+	Server server;
+	buildServer(server);
+	const ServerTransport transport;
+	std::atomic<bool> failing{false};
+	Endpoint endpoint([&server, &transport, &failing](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			RequestContext context;
+			context.cancelled = [&failing]() -> bool
+			{
+				if (failing) throw Poco::IllegalStateException("the host fails");
+				return false;
+			};
+			transport.handle(server, request, response, context);
+		});
+	Listener listener(endpoint, Id(1), "{\"toolsListChanged\":true}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
+	assertTrue(waitForSubscriptions(server, 1));
+	failing = true;
+	assertTrue(waitForSubscriptions(server, 0));
+	failing = false;
+	server.registerTool("second", "", nullptr, echo);
+	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
+}
+
+
+void ServerTransportTest::testSubscriptionOfSlowClient()
+{
+	// The thread of a subscription is held up, here by the host, as it is
+	// by a client that does not read: the threads that change what the
+	// server offers are not, and the messages that wait are bounded. A
+	// subscription that falls further behind ends, and makes room.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxSubscriptions = 1;
+	const ServerTransport transport(params);
+	Poco::Event held;
+	Poco::Event release;
+	std::atomic<bool> holding{true};
+	Endpoint endpoint([&server, &transport, &held, &release, &holding](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			RequestContext context;
+			context.cancelled = [&held, &release, &holding]() -> bool
+			{
+				if (holding)
+				{
+					held.set();
+					release.wait();
+				}
+				return false;
+			};
+			transport.handle(server, request, response, context);
+		});
+	Listener listener(endpoint, Id(1), "{\"toolsListChanged\":true}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
+	assertTrue(held.tryWait(10000));
+
+	// More changes than may wait: none of them waits for the subscription.
+	const int changes = 1200;
+	const Poco::Timestamp start;
+	for (int i = 0; i < changes; ++i)
+	{
+		server.registerTool("tool-" + std::to_string(i), "", nullptr, echo);
+	}
+	assertTrue(start.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
+
+	// The subscription ends once its thread goes on: the client gets what
+	// waited, which is not all, and then the end of the stream.
+	holding = false;
+	release.set();
+	assertTrue(waitForSubscriptions(server, 0));
+	int received = 0;
+	while (!listener.message().isNull()) ++received;
+	assertTrue(received > 0);
+	assertTrue(received < changes);
+
+	// There is room for another subscription, which gets the changes.
+	Listener next(endpoint, Id(3), "{\"toolsListChanged\":true}");
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), next.message()->getValue<std::string>("method"));
+	assertTrue(waitForSubscriptions(server, 1));
+	server.registerTool("another", "", nullptr, echo);
+	assertEqual(std::string("notifications/tools/list_changed"), next.message()->getValue<std::string>("method"));
+	next.close();
+	assertTrue(waitForSubscriptions(server, 0));
 }
 
 
@@ -1139,7 +1669,7 @@ void ServerTransportTest::testClientRoundTrip()
 	assertEqual(std::string("sunny"), result.content()->getObject(0)->getValue<std::string>("text"));
 	try
 	{
-		(void) client.call("subscriptions/listen");
+		(void) client.call("logging/setLevel");
 		fail("an unknown method must throw");
 	}
 	catch (const Poco::AI::MCP::MCPException& exc)
@@ -1256,6 +1786,16 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testDecodedHeadersRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testOtherRevisions);
 	CppUnit_addTest(pSuite, ServerTransportTest, testReplyStatus);
+	CppUnit_addTest(pSuite, ServerTransportTest, testEventStream);
+	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamNotOpened);
+	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamCarriesErrors);
+	CppUnit_addTest(pSuite, ServerTransportTest, testNotificationsOfTheHost);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscription);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionClosedByServer);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionKeepAlive);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfSlowClient);
 	CppUnit_addTest(pSuite, ServerTransportTest, testContext);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyReadByHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testUnavailable);

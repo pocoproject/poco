@@ -200,7 +200,13 @@ JSON-clean:
 	$(MAKE) -C $(POCO_BASE)/JSON/testsuite clean
 	$(MAKE) -C $(POCO_BASE)/JSON/samples clean
 
+# Util is built without its XML configuration, and without XML, with
+# POCO_UTIL_NO_XMLCONFIGURATION=1.
+ifdef POCO_UTIL_NO_XMLCONFIGURATION
+Util-libexec: Foundation-libexec JSON-libexec
+else
 Util-libexec: Foundation-libexec XML-libexec JSON-libexec
+endif
 	$(MAKE) -C $(POCO_BASE)/Util
 
 Util-tests: Util-libexec cppunit
@@ -578,8 +584,10 @@ AI/MCP-clean:
 AI/MCP/HTTP-libexec: AI/MCP-libexec Net-libexec
 	$(MAKE) -C $(POCO_BASE)/AI/MCP/HTTP
 
-AI/MCP/HTTP-tests: AI/MCP/HTTP-libexec cppunit
+AI/MCP/HTTP-tests: AI/MCP/HTTP-libexec Util-libexec cppunit
 	$(MAKE) -C $(POCO_BASE)/AI/MCP/HTTP/testsuite
+	$(MAKE) -C $(POCO_BASE)/AI/MCP/Server
+	$(MAKE) -C $(POCO_BASE)/AI/MCP/Client
 
 AI/MCP/HTTP-samples: AI/MCP/HTTP-libexec Util-libexec
 	$(MAKE) -C $(POCO_BASE)/AI/MCP/HTTP/samples
@@ -588,6 +596,8 @@ AI/MCP/HTTP-clean:
 	$(MAKE) -C $(POCO_BASE)/AI/MCP/HTTP clean
 	$(MAKE) -C $(POCO_BASE)/AI/MCP/HTTP/testsuite clean
 	$(MAKE) -C $(POCO_BASE)/AI/MCP/HTTP/samples clean
+	$(MAKE) -C $(POCO_BASE)/AI/MCP/Server clean
+	$(MAKE) -C $(POCO_BASE)/AI/MCP/Client clean
 
 AI-libexec: AI/MCP/HTTP-libexec Net-libexec JSON-libexec
 	$(MAKE) -C $(POCO_BASE)/AI

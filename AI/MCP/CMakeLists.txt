@@ -37,6 +37,15 @@ if(ENABLE_AI_MCP_HTTP)
 	add_subdirectory(HTTP)
 endif()
 
+# The programs of the MCP conformance test suite, a server and a client
+# under test, are test programs. They speak HTTP, and are applications:
+# ENABLE_AI_MCP_CONFORMANCE builds them, with Util, and so do the tests
+# where Util is built.
+if(ENABLE_AI_MCP_HTTP AND TARGET Poco::Util AND (ENABLE_TESTS OR ENABLE_AI_MCP_CONFORMANCE))
+	add_subdirectory(Server)
+	add_subdirectory(Client)
+endif()
+
 if(ENABLE_SAMPLES)
 	add_subdirectory(samples)
 endif()

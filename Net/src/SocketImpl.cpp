@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <limits>
 #include <optional>
+#include <thread>
 #include <string.h> // FD_SET needs memset on some platforms, so we can't use <cstring>
 
 
@@ -446,46 +447,76 @@ void SocketImpl::listen(int backlog)
 
 void SocketImpl::close()
 {
-	if (_sockfd != POCO_INVALID_SOCKET)
+	// The native socket is taken from this object before it is closed, and
+	// it is closed only once no shutdown of another thread uses it: the
+	// operating system can give its descriptor to the next socket that is
+	// opened, and a shutdown must not reach that one.
+	const poco_socket_t sockfd = takeSocket();
+	if (sockfd != POCO_INVALID_SOCKET)
 	{
-		poco_closesocket(_sockfd);
-		_sockfd = POCO_INVALID_SOCKET;
+		poco_closesocket(sockfd);
 	}
 }
 
 
 poco_socket_t SocketImpl::releaseSocket()
 {
-	return _sockfd.exchange(POCO_INVALID_SOCKET);
+	return takeSocket();
+}
+
+
+poco_socket_t SocketImpl::takeSocket()
+{
+	const poco_socket_t sockfd = _sockfd.exchange(POCO_INVALID_SOCKET);
+	if (sockfd != POCO_INVALID_SOCKET)
+	{
+		// A shutdown counts itself before it reads the native socket, and
+		// this thread reads the count after it has taken the native socket:
+		// with sequentially consistent operations, a shutdown that still
+		// read the native socket is counted here. Its system call does not
+		// wait for the peer, so the wait is short.
+		while (_shutdowns.load() != 0) std::this_thread::yield();
+	}
+	return sockfd;
 }
 
 
 void SocketImpl::shutdownReceive()
 {
-	if (_sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
-
-	int rc = ::shutdown(_sockfd, 0);
-	if (rc != 0) error();
+	shutdownNative(0);
 }
 
 
 int SocketImpl::shutdownSend()
 {
-	if (_sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
-
-	int rc = ::shutdown(_sockfd, 1);
-	if (rc != 0) error();
+	shutdownNative(1);
 	return 0;
 }
 
 
 int SocketImpl::shutdown()
 {
-	if (_sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
-
-	int rc = ::shutdown(_sockfd, 2);
-	if (rc != 0) error();
+	shutdownNative(2);
 	return 0;
+}
+
+
+void SocketImpl::shutdownNative(int how)
+{
+	// See takeSocket(): the count is raised before the native socket is read.
+	struct Counted
+	{
+		explicit Counted(std::atomic<int>& count): _count(count) { ++_count; }
+		~Counted() { --_count; }
+		std::atomic<int>& _count;
+	};
+	const Counted counted(_shutdowns);
+
+	const poco_socket_t sockfd = _sockfd.load();
+	if (sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
+
+	int rc = ::shutdown(sockfd, how);
+	if (rc != 0) error();
 }
 
 
@@ -1561,8 +1592,7 @@ void SocketImpl::initSocket(int af, int type, int proto)
 	if (!setCloseOnExec(_sockfd))
 	{
 		int err = lastError();
-		poco_closesocket(_sockfd);
-		_sockfd = POCO_INVALID_SOCKET;
+		poco_closesocket(takeSocket());
 		error(err);
 	}
 #endif

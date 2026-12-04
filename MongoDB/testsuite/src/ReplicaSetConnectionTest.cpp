@@ -9,8 +9,9 @@
 
 //
 // This suite verifies the re-send rules of ReplicaSetConnection, the cursor
-// release of OpMsgCursor::kill(), and ReplicaSet socket factory dispatch and
-// timeouts. It needs no real MongoDB server: the transport tests
+// release of OpMsgCursor::kill(), ReplicaSet socket factory dispatch and
+// timeouts, and the TCP_NODELAY option of Connection sockets. It needs no real
+// MongoDB server: the transport tests
 // run against one or two instances of the in-process MongoDBTestServer, whose
 // replies are scripted per command (an error reply, no reply at all, a raw byte
 // sequence, or a closed connection).
@@ -42,7 +43,10 @@
 #include "Poco/MongoDB/ReplicaSetConnection.h"
 #include "Poco/MongoDB/TopologyDescription.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
+#include "Poco/TemporaryFile.h"
 #include "Poco/Timespan.h"
 #include <chrono>
 #include <condition_variable>
@@ -1489,6 +1493,57 @@ void ReplicaSetConnectionTest::testCustomSocketFactoryMonitoringTimeout()
 }
 
 
+void ReplicaSetConnectionTest::testCreatedSocketsSetNoDelay()
+{
+	MongoDBTestServer server;
+
+	Connection connection(server.address());
+	assertTrue(connection.socket().getNoDelay());
+
+	Connection withTimeouts;
+	withTimeouts.connect(server.address(), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
+	assertTrue(withTimeouts.socket().getNoDelay());
+
+	Connection::SocketFactory defaultFactory;
+	Connection fromDefaultFactory("mongodb://"s + server.address().toString(), defaultFactory);
+	assertTrue(fromDefaultFactory.socket().getNoDelay());
+
+	ReplicaSet replicaSet(makeConfig({&server}));
+	Connection::Ptr primary = replicaSet.getPrimaryConnection();
+	assertTrue(!primary.isNull());
+	assertTrue(primary->socket().getNoDelay());
+}
+
+
+void ReplicaSetConnectionTest::testCallerAndFactorySocketsUnchanged()
+{
+	MongoDBTestServer server;
+
+	Poco::Net::StreamSocket socket(server.address());
+	Connection connection(socket);
+	assertFalse(socket.getNoDelay());
+
+	RecordingSocketFactory factory;
+	Connection fromFactory("mongodb://"s + server.address().toString(), factory);
+	assertEqual(1, factory.calls);
+	assertFalse(factory.lastSocket.getNoDelay());
+}
+
+
+void ReplicaSetConnectionTest::testUnixSocketConnection()
+{
+#if defined(POCO_HAS_UNIX_SOCKET)
+	Poco::TemporaryFile socketFile;
+	const Poco::Net::SocketAddress address(Poco::Net::SocketAddress::UNIX_LOCAL, socketFile.path());
+	Poco::Net::ServerSocket listener(address);
+
+	// Setting TCP_NODELAY on a UNIX domain socket fails.
+	Connection connection(address);
+	assertTrue(connection.isConnected());
+#endif
+}
+
+
 CppUnit::Test* ReplicaSetConnectionTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ReplicaSetConnectionTest"s);
@@ -1546,6 +1601,9 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryFailure);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryIPv6);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryMonitoringTimeout);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCreatedSocketsSetNoDelay);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCallerAndFactorySocketsUnchanged);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testUnixSocketConnection);
 
 	return pSuite;
 }

@@ -1,0 +1,307 @@
+//
+// OAuthClient.h
+//
+// Library: AI/MCP/HTTP
+// Package: HTTP
+// Module:  OAuthClient
+//
+// Definition of the OAuthClient class.
+//
+// Copyright (c) 2026, Aleph ONE Software Engineering LLC.
+// and Contributors.
+//
+// SPDX-License-Identifier:	BSL-1.0
+//
+
+
+#ifndef AIMCPHTTP_OAuthClient_INCLUDED
+#define AIMCPHTTP_OAuthClient_INCLUDED
+
+
+#include "Poco/AI/MCP/HTTP/HTTP.h"
+#include "Poco/AI/MCP/HTTP/SessionFactory.h"
+#include "Poco/JSON/Object.h"
+#include "Poco/Exception.h"
+#include "Poco/Mutex.h"
+#include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
+#include "Poco/URI.h"
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+
+namespace Poco::AI::MCP::HTTP {
+
+
+POCO_DECLARE_EXCEPTION(AIMCPHTTP_API, OAuthException, Poco::RuntimeException)
+	/// An authorization that did not get the client a token: the server or
+	/// the authorization server answered what the client must not go on
+	/// with, the authorization server refused the request, or the user did.
+
+
+class AIMCPHTTP_API OAuthClient
+	/// Gets the access tokens an MCP client needs for an MCP server that
+	/// asks for authorization, as the authorization part of MCP revision
+	/// 2026-07-28 has it for the Streamable HTTP transport: the client side
+	/// of OAuth 2.1 with the authorization code grant and PKCE. An
+	/// HTTPClient that is given an OAuthClient sends its token with every
+	/// request, and calls authorize() when the server answers 401, or 403
+	/// for a token whose scope does not suffice.
+	///
+	/// authorize() then does the following:
+	///
+	///   - It reads the protected resource metadata of the server (RFC
+	///     9728), from the URL the WWW-Authenticate header of the answer
+	///     names, or else from the well-known URLs of the endpoint. The
+	///     resource the metadata names must be the endpoint, or one it lies
+	///     under.
+	///   - It reads the metadata of the first authorization server the
+	///     resource names (RFC 8414, or OpenID Connect Discovery), whose
+	///     issuer must be the one the resource named, and which must support
+	///     PKCE with S256.
+	///   - It gets a client id: one the application registered beforehand
+	///     with that authorization server, or the URL of the application's
+	///     client id metadata document where the server takes those, or one
+	///     from dynamic client registration (RFC 7591).
+	///   - It asks for a refresh of the tokens it has, where it has a
+	///     refresh token. Otherwise it has the authorization handler of the
+	///     application take the user to the authorization server, checks
+	///     the state and the issuer (RFC 9207) of the answer, and trades the
+	///     authorization code for tokens.
+	///
+	/// Every request to the authorization server names the MCP server as
+	/// the resource the token is for (RFC 8707). The scopes asked for are
+	/// those the server names in its WWW-Authenticate header, or else those
+	/// its metadata lists; for a token whose scope did not suffice, those of
+	/// the token as well.
+	///
+	/// The MCP endpoint must be an https URL, or an http URL of the local
+	/// host: a token is not sent in the clear. The URLs the client reads and
+	/// posts to come from the server and from the authorization server: each
+	/// must be an https URL, or, for an endpoint on the local host, an http
+	/// URL of the local host. A URL of the local host, https or http, is
+	/// one the client goes to for an endpoint on the local host only, so
+	/// that no server elsewhere sends the client to the services of its own
+	/// machine. The client follows no redirects,
+	/// and every request it makes has its timeout as a whole.
+	///
+	/// The tokens are kept in memory, and so is the client id the client got
+	/// by registering itself. An application that keeps them longer reads
+	/// them with tokens() and registeredClient(), and gives them back with
+	/// setTokens() and setRegisteredClient(): a refresh token is good for the
+	/// client id it was issued to only. Tokens are secrets, and so is the
+	/// secret of a client.
+	///
+	/// A client serves one MCP endpoint. Its methods may be called from any
+	/// thread; one authorization runs at a time, and a request that was
+	/// refused with a token another request has replaced meanwhile gets the
+	/// new one without another authorization.
+{
+public:
+	static constexpr std::size_t DEFAULT_MAX_RESPONSE_SIZE = 256*1024;
+		/// The default limit of an answer, in bytes.
+
+	static constexpr int DEFAULT_TIMEOUT_SECONDS = 30;
+		/// The default time a request may take, in seconds.
+
+	static constexpr Poco::Int64 MAX_EXPIRES_SECONDS = 366*24*3600;
+		/// The longest time, in seconds, the client believes a token to be
+		/// good for: an authorization server that names a longer one is
+		/// taken to mean this.
+
+	using AuthorizationHandler = std::function<std::string (const std::string& authorizationURL)>;
+		/// Takes the user to the authorization URL, in a browser, and returns
+		/// the URL the authorization server sent the browser to in the end:
+		/// the redirect URI of the client, with the query the authorization
+		/// server added. The application listens on its redirect URI for it,
+		/// or has the user paste the URL. An exception of the handler ends
+		/// the authorization.
+
+	struct Registration
+		/// A client the application registered with an authorization server
+		/// beforehand, or that the client registered itself.
+	{
+		std::string issuer;
+			/// The authorization server the client id belongs to; it is
+			/// used with no other.
+
+		std::string clientId;
+
+		std::string clientSecret;
+			/// Empty for a public client.
+
+		std::string tokenEndpointAuthMethod;
+			/// How the client names itself to the token endpoint:
+			/// client_secret_basic, client_secret_post or none. When empty,
+			/// a client with a secret uses the first of the two that the
+			/// authorization server supports, and one without uses none.
+	};
+
+	struct Tokens
+		/// What an authorization server issued.
+	{
+		std::string accessToken;
+
+		std::string refreshToken;
+			/// Empty if the server issued none.
+
+		std::string scope;
+			/// The scopes of the access token, separated by spaces, as far
+			/// as the client knows them.
+
+		std::string issuer;
+			/// The authorization server that issued the tokens.
+
+		Poco::Timestamp expires;
+			/// When the access token expires; meaningful if expiring is set.
+
+		bool expiring = false;
+			/// Whether the authorization server said when the token expires.
+	};
+
+	struct Params
+		/// The settings of a client.
+	{
+		std::string clientName = "POCO MCP Client";
+			/// The name a user is shown for the client, for dynamic client
+			/// registration.
+
+		std::string redirectURI;
+			/// Where the authorization server sends the browser of the user
+			/// when it is done: an http URL of the local host the
+			/// application listens on, or an https URL. Required.
+
+		std::string clientMetadataURL;
+			/// The https URL of the client id metadata document of the
+			/// application, which is its client id at authorization servers
+			/// that take such documents; empty for none.
+
+		std::vector<Registration> registrations;
+			/// The clients the application registered beforehand, each with
+			/// its authorization server.
+
+		bool dynamicRegistration = true;
+			/// Whether the client may register itself with an authorization
+			/// server that offers it and knows the client in no other way.
+
+		bool refreshTokens = true;
+			/// Whether the client asks for the offline_access scope where
+			/// the authorization server lists it, to get a refresh token.
+
+		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
+			/// The limit of an answer of the server or the authorization
+			/// server to the client, in bytes.
+
+		Poco::Timespan timeout = Poco::Timespan(DEFAULT_TIMEOUT_SECONDS, 0);
+			/// How long a request of the client may take. The time the user
+			/// takes is the handler's.
+
+		SessionFactory sessionFactory;
+			/// Makes the sessions of the requests; createClientSession()
+			/// when empty.
+	};
+
+	OAuthClient(const Poco::URI& endpoint, const Params& params, AuthorizationHandler handler);
+		/// Creates a client for the MCP endpoint.
+		///
+		/// Throws Poco::InvalidArgumentException if the endpoint or the
+		/// redirect URI is neither an https URL nor an http URL of the local
+		/// host, the client metadata URL is given and is no https URL with a
+		/// path, or the handler is empty.
+
+	~OAuthClient();
+		/// Destroys the client.
+
+	[[nodiscard]] const Poco::URI& endpoint() const;
+		/// Returns the MCP endpoint the client gets tokens for.
+
+	[[nodiscard]] std::string accessToken() const;
+		/// Returns the access token to send, or an empty string if the
+		/// client has none, or one that has expired.
+
+	void authorize(int status, const std::string& challenge, const std::string& refusedToken = std::string());
+		/// Gets tokens, for a request the MCP server answered with the
+		/// status, 401 or 403, and the WWW-Authenticate headers that are the
+		/// challenge, joined with commas; empty if the answer had none.
+		/// refusedToken is the access token the request was sent with, empty
+		/// for none: if the client has another one by now, which another
+		/// request got, a 401 needs no new authorization, and a token the
+		/// server refuses although the client just got it with its refresh
+		/// token has the user asked.
+		///
+		/// Throws OAuthException if the authorization fails, and passes on
+		/// the exceptions of the requests it makes and of the handler.
+
+	void accepted(const std::string& accessToken);
+		/// Tells the client that the MCP server served a request with the
+		/// access token. A token the server took and refuses later is
+		/// renewed with the refresh token like any other; only one it never
+		/// took after a refresh has the user asked.
+
+	[[nodiscard]] Tokens tokens() const;
+		/// Returns the tokens the client has; empty ones if it has none.
+
+	void setTokens(const Tokens& tokens);
+		/// Gives the client tokens it got earlier. A refresh token is used
+		/// with the authorization server that is its issuer, and with no
+		/// other: tokens without their issuer are not refreshed.
+
+	[[nodiscard]] Registration registeredClient() const;
+		/// Returns the client id the client got by registering itself with
+		/// an authorization server; an empty registration if it has none.
+
+	void setRegisteredClient(const Registration& registration);
+		/// Gives the client a client id it got by registering itself
+		/// earlier. It is used with the authorization server that is its
+		/// issuer, and the client registers itself again if that server
+		/// knows the client id no more.
+
+	void forget();
+		/// Drops the tokens, and the client id the client registered itself.
+
+private:
+	struct Challenge;
+	struct Server;
+	struct Refusal;
+
+	[[nodiscard]] bool allowed(const Poco::URI& uri) const;
+	[[nodiscard]] Poco::URI locate(const std::string& url, const std::string& what) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Challenge& challenge) const;
+	[[nodiscard]] Server serverMetadata(const std::string& issuer) const;
+	[[nodiscard]] Registration registration(const Server& server);
+	[[nodiscard]] bool unregister(const Registration& client);
+	[[nodiscard]] bool refresh(const Server& server, const Registration& client, const std::string& resource, const Tokens& held, Refusal& refusal);
+	void authorizeUser(const Server& server, const Registration& client, const std::string& resource, const std::string& scope);
+	[[nodiscard]] bool requestTokens(const Server& server, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal);
+
+	OAuthClient(const OAuthClient&) = delete;
+	OAuthClient& operator = (const OAuthClient&) = delete;
+
+	const Poco::URI _endpoint;
+	const Params _params;
+	const AuthorizationHandler _handler;
+	mutable Poco::FastMutex _mutex;
+	Poco::FastMutex _flowMutex;
+	Tokens _tokens;
+	Registration _registered;
+	std::string _refreshed;
+	std::vector<std::string> _requestedScopes;
+};
+
+
+//
+// inlines
+//
+inline const Poco::URI& OAuthClient::endpoint() const
+{
+	return _endpoint;
+}
+
+
+} // namespace Poco::AI::MCP::HTTP
+
+
+#endif // AIMCPHTTP_OAuthClient_INCLUDED

@@ -1,9 +1,9 @@
 //
 // ServerFuzz.cpp
 //
-// Feeds arbitrary bytes to the stream ingress of an MCP server with a tool,
-// a resource and a prompt. A request the server answers with an internal
-// error is a finding.
+// Feeds arbitrary bytes to the stream ingress of an MCP server with tools,
+// a resource, a resource template, a prompt and completers. A request the
+// server answers with an internal error is a finding.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -14,6 +14,7 @@
 
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/Implementation.h"
+#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/ToolResult.h"
@@ -26,8 +27,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <string>
+#include <vector>
 
 
 using namespace Poco::AI::MCP;
@@ -91,6 +94,45 @@ namespace
 			{
 				return Poco::JSON::Array::Ptr(new Poco::JSON::Array);
 			});
+
+			// A tool that reports its progress and asks the client for input:
+			// for its roots if the client has any, else to call again.
+			Tool ask;
+			ask.name = "ask";
+			ask.handler = [](const Poco::JSON::Object::Ptr&, const RequestContext& context)
+			{
+				context.progress(1, 2);
+				if (context.hasCapability("roots") && context.inputResponse("roots").isNull())
+				{
+					throw InputRequiredException(InputRequests().listRoots("roots"), "asked");
+				}
+				if (!context.hasCapability("roots") && context.requestState.empty())
+				{
+					throw InputRequiredException(std::string("again"));
+				}
+				ToolResult result;
+				result.addText(context.requestState);
+				return result;
+			};
+			instance.registerTool(ask);
+
+			// The URIs a client asks for are matched with the template.
+			ResourceTemplate resourceTemplate;
+			resourceTemplate.uriTemplate = "fuzz://files/{name}/{+path}";
+			resourceTemplate.name = "files";
+			instance.registerResourceTemplate(resourceTemplate, [](const std::string&, const std::map<std::string, std::string>& values, const RequestContext&)
+			{
+				ResourceContents contents;
+				contents.text = values.at("name") + values.at("path");
+				return contents;
+			});
+
+			const Completer completer = [](const std::string& argument, const std::string& value, const std::map<std::string, std::string>& resolved, const RequestContext&)
+			{
+				return std::vector<std::string>(resolved.size() + 1, argument + value);
+			};
+			instance.registerPromptCompleter(prompt.name, completer);
+			instance.registerResourceCompleter(resourceTemplate.uriTemplate, completer);
 			return true;
 		}();
 		(void) ready;

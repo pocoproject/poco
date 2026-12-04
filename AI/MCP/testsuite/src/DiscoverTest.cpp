@@ -17,6 +17,9 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include <map>
+#include <string>
+#include <vector>
 
 
 using Poco::AI::MCP::Server;
@@ -157,6 +160,26 @@ void DiscoverTest::testDiscoverCapabilities()
 	assertTrue(pCapabilities->isObject("tools"));
 	assertTrue(pCapabilities->isObject("resources"));
 	assertTrue(pCapabilities->isObject("prompts"));
+	assertTrue(!pCapabilities->has("completions"));
+
+	// A completer makes the completions capability, a resource template the
+	// resources capability.
+	full.registerPromptCompleter("p", [](const std::string&, const std::string&, const std::map<std::string, std::string>&, const RequestContext&)
+	{
+		return std::vector<std::string>();
+	});
+	pCapabilities = result(full.handle(request(Id(3), "server/discover")))->getObject("capabilities");
+	assertTrue(pCapabilities->isObject("completions"));
+
+	Server templates;
+	addEcho(templates);
+	Poco::AI::MCP::ResourceTemplate resourceTemplate;
+	resourceTemplate.uriTemplate = "test://{name}";
+	resourceTemplate.name = "t";
+	templates.registerResourceTemplate(resourceTemplate, [](const std::string& uri, const std::map<std::string, std::string>&, const RequestContext&) { ResourceContents c; c.uri = uri; c.text = "x"; return c; });
+	pCapabilities = result(templates.handle(request(Id(4), "server/discover")))->getObject("capabilities");
+	assertTrue(pCapabilities->isObject("resources"));
+	assertTrue(!pCapabilities->has("prompts"));
 }
 
 
@@ -310,6 +333,20 @@ void DiscoverTest::testInitializeRefused()
 
 	// ping went with the handshake.
 	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(server.handle(request(Id(2), "ping"))));
+
+	// So did initialize: a client of this revision that sends it asks for a
+	// method there is none of.
+	pReply = server.handle(request(Id(4), "initialize"));
+	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(pReply));
+	assertEqual(4, pReply->getValue<int>("id"));
+
+	// With the _meta object of another revision, it is that revision the
+	// server does not implement.
+	Object::Ptr pOther = request(Id(5), "initialize");
+	pOther->getObject("params")->getObject("_meta")->set(Poco::AI::MCP::META_PROTOCOL_VERSION, "2027-01-01");
+	pReply = server.handle(pOther);
+	assertEqual(code(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION), errorCode(pReply));
+	assertEqual(std::string("2027-01-01"), pReply->getObject("error")->getObject("data")->getValue<std::string>("requested"));
 }
 
 

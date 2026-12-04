@@ -13,7 +13,9 @@ objects = \
 	DiscoverTest \
 	ToolsTest \
 	FeaturesTest \
+	InputRequiredTest \
 	StreamIngressTest \
+	SubscriptionTest \
 	StreamClientTest \
 	ProcessClientTest
 
