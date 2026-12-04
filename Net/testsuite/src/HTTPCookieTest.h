@@ -26,6 +26,7 @@ public:
 	~HTTPCookieTest();
 
 	void testCookie();
+	void testQuotedAttributes();
 	void testEscape();
 	void testUnescape();
 	void testExpiryFuture();

@@ -238,6 +238,26 @@ void HTTPRequestTest::testCookiesNotDecoded()
 }
 
 
+void HTTPRequestTest::testReadNoAutoDecode()
+{
+	std::istringstream istr(
+		"GET / HTTP/1.1\r\n"
+		"Host: localhost\r\n"
+		"Cookie: sid==?UTF-8?Q?abc?=\r\n"
+		"X-Token: =?UTF-8?Q?abc?=\r\n"
+		"\r\n");
+	HTTPRequest request;
+	assertTrue (!request.getAutoDecode());
+	request.read(istr);
+	assertEqual ("sid==?UTF-8?Q?abc?=", request.get("Cookie"));
+	NameValueCollection cookies;
+	request.getCookies(cookies);
+	assertEqual ("=?UTF-8?Q?abc?=", cookies["sid"]);
+	assertEqual ("=?UTF-8?Q?abc?=", request.get("X-Token"));
+	assertEqual ("abc", request.getDecoded("X-Token"));
+}
+
+
 void HTTPRequestTest::testCookies()
 {
 	HTTPRequest request1;
@@ -411,6 +431,7 @@ CppUnit::Test* HTTPRequestTest::suite()
 	CppUnit_addTest(pSuite, HTTPRequestTest, testInvalidControlCharacter);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testCookies);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testCookiesNotDecoded);
+	CppUnit_addTest(pSuite, HTTPRequestTest, testReadNoAutoDecode);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testTooManyCookies);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testWriteInvalid);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testWhiteSpaceLimit);

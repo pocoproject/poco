@@ -110,7 +110,7 @@ public:
 	void setAutoDecodeHeaders(bool autoDecode);
 		/// Enables or disables automatic HTTP header value conversions, for example
 		/// RFC2047.
-		/// Default is true: convert header values when reading HTTP header.
+		/// Default is false: header values are not decoded when reading an HTTP header.
 
 	[[nodiscard]] bool getAutoDecodeHeaders() const;
 		/// Returns true if automatic conversion of HTTP header values
