@@ -19,7 +19,11 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <cerrno>
+#include <cstdint>
+#include <cstdlib>
 #include <string>
+#include <utility>
 
   using namespace hsql;
 
@@ -30,6 +34,16 @@
   }
 
   namespace {
+
+  // Return the remaining input, or nullptr if there is no signed 64-bit decimal duration.
+  const char* parseIntervalDuration(const char* text, std::int64_t& duration) {
+    char* end = nullptr;
+    errno = 0;
+    const auto value = std::strtoll(text, &end, 10);
+    if (end == text || errno == ERANGE || !std::in_range<std::int64_t>(value)) return nullptr;
+    duration = static_cast<std::int64_t>(value);
+    return end;
+  }
 
   // Joins two name parts with a dot, taking ownership of both. Multi-part names
   // are folded into one string wherever the node has a single slot for them.
@@ -1699,10 +1713,10 @@ timestamp_literal : TIMESTAMP STRING { $$ = Expr::makeTimestampLiteral($2); }
 
 interval_literal : INTVAL duration_field { $$ = Expr::makeIntervalLiteral($1, $2); }
 | INTERVAL STRING datetime_field {
-  int duration{0}, chars_parsed{0};
-  // Keep a whole integer in ival. With an explicit field, other values
-  // retain their original text in name, including fractional seconds.
-  if (sscanf($2, "%d%n", &duration, &chars_parsed) == 1 && $2[chars_parsed] == 0) {
+  std::int64_t duration{};
+  const char* end = parseIntervalDuration($2, duration);
+  // With an explicit field, keep the original text unless the whole value fits in ival.
+  if (end && *end == '\0') {
     free($2);
     $$ = Expr::makeIntervalLiteral(duration, $3);
   } else {
@@ -1713,11 +1727,12 @@ interval_literal : INTVAL duration_field { $$ = Expr::makeIntervalLiteral($1, $2
 // which is kept as the string it is.
 | INTERVAL STRING interval_range { $$ = Expr::makeIntervalRangeLiteral($2, $3); }
 | INTERVAL STRING {
-  int duration{0}, chars_parsed{0};
+  std::int64_t duration{};
+  const char* end = parseIntervalDuration($2, duration);
   // 'seconds' and 'minutes' are the longest accepted interval qualifiers (7 chars) + null byte
   char unit_string[8];
-  // If the whole string is parsed, chars_parsed points to the terminating null byte after the last character
-  if (sscanf($2, "%d %7s%n", &duration, unit_string, &chars_parsed) != 2 || $2[chars_parsed] != 0) {
+  char trailing{};
+  if (!end || sscanf(end, "%7s%c", unit_string, &trailing) != 1) {
     free($2);
     yyerror(&yyloc, result, scanner, "Found incorrect interval format. Expected format: INTEGER INTERVAL_QUALIFIER");
     YYERROR;

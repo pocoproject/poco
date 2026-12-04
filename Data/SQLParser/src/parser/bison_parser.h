@@ -53,7 +53,7 @@
 extern int hsql_debug;
 #endif
 /* "%code requires" blocks.  */
-#line 149 "bison_parser.y"
+#line 163 "bison_parser.y"
 
 // %code requires block
 
@@ -308,7 +308,7 @@ struct QueryBody {
 #if ! defined HSQL_STYPE && ! defined HSQL_STYPE_IS_DECLARED
 union HSQL_STYPE
 {
-#line 229 "bison_parser.y"
+#line 243 "bison_parser.y"
 
   // clang-format on
   bool bval;

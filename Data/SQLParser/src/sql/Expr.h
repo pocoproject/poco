@@ -211,7 +211,7 @@ struct SQLParser_API Expr {
   static Expr* makeIntervalLiteral(int64_t duration, DatetimeField unit);
 
   // Takes ownership of the value text for an explicit field or field range.
-  static Expr* makeIntervalRangeLiteral(char* value, DatetimeField range);
+  static Expr* makeIntervalRangeLiteral(char* value, DatetimeField field);
 
   static Expr* makeColumnRef(char* name);
 
