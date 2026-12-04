@@ -43,6 +43,7 @@ public:
 	void testVerifyAuthInfo();
 	void testVerifyAuthInfoQoP();
 	void testVerifyAuthInfoQoPSHA256();
+	void testVerifyAuthInfoUnsupportedQoP();
 	void testIsAlgorithmSupported();
 
 	void setUp();

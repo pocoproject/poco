@@ -118,6 +118,9 @@ public:
 		/// Verifies the digest authentication information in the given HTTPRequest
 		/// and HTTPAuthenticationParams by recomputing the response and comparing
 		/// it with what's in the request.
+		///
+		/// Returns false if the parameters name a quality of protection (qop)
+		/// other than auth, which is not implemented.
 
 	[[nodiscard]] bool isAlgorithmSupported(const std::string& algorithm) const;
 		/// Check if digest algorithm is supported
