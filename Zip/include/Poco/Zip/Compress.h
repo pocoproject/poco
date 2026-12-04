@@ -50,6 +50,11 @@ public:
 	void addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM);
 		/// Adds a single file to the Zip File. fileName must not be a directory name. The file must exist physically!
 
+	void addSymbolicLink(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName);
+		/// Adds a symbolic link entry that points to target. fileName must not be a directory name.
+		/// target is stored as given; it must not be empty, contain a NUL character or be longer
+		/// than ZipCommon::MAX_SYMBOLIC_LINK_TARGET_SIZE. Throws a ZipException otherwise.
+
 	void addDirectory(const Poco::Path& entryName, const Poco::DateTime& lastModifiedAt);
 		/// Adds a directory entry excluding all children to the Zip file, entryName must not be empty.
 
@@ -89,6 +94,16 @@ public:
 		///
 		/// See setStoreExtensions() for more information.
 
+	void setPreserveSymbolicLinks(bool flag);
+		/// If flag is true, addFile(const Poco::Path&, ...) and addRecursive() store a symbolic link as
+		/// a symbolic link entry instead of following it. The default is false. The option has no
+		/// effect on Windows and VxWorks.
+
+	[[nodiscard]] bool getPreserveSymbolicLinks() const;
+		/// Returns true if symbolic links are stored as symbolic link entries.
+		///
+		/// See setPreserveSymbolicLinks() for more information.
+
 private:
 	enum
 	{
@@ -98,13 +113,16 @@ private:
 	Compress(const Compress&);
 	Compress& operator=(const Compress&);
 
-	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM);
+	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM, bool symbolicLink = false);
 		/// Either adds a file or a single directory entry (excluding subchildren) to the Zip file. the compression level will be ignored
-		/// for directories.
+		/// for directories. If symbolicLink is true, the central directory entry gets the Unix mode of a symbolic link.
 
 	void addFileRaw(std::istream& in, const ZipLocalFileHeader& hdr, const Poco::Path& fileName, const std::optional<ZipFileInfo>& info);
 		/// Copies an already compressed ZipEntry from in. The directory entry of the copy
 		/// gets the attributes of info, or the default attributes if info is empty.
+
+	[[nodiscard]] bool storesAsSymbolicLink(const Poco::Path& file) const;
+		/// Returns true if the option is set, the platform supports symbolic links and file is one.
 
 private:
 	std::set<std::string>        _storeExtensions;
@@ -117,6 +135,7 @@ private:
 	ZipArchive::DirectoryInfos64 _dirs64;
 	Poco::UInt64				 _offset;
     std::string                  _comment;
+	bool                         _preserveSymbolicLinks;
 
 	friend class Keep;
 	friend class Rename;
@@ -143,6 +162,18 @@ inline const std::string& Compress::getZipComment() const
 inline const std::set<std::string>& Compress::getStoreExtensions() const
 {
 	return _storeExtensions;
+}
+
+
+inline void Compress::setPreserveSymbolicLinks(bool flag)
+{
+	_preserveSymbolicLinks = flag;
+}
+
+
+inline bool Compress::getPreserveSymbolicLinks() const
+{
+	return _preserveSymbolicLinks;
 }
 
 

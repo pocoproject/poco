@@ -179,6 +179,41 @@ void StreamIngressTest::testOutputFailureStops()
 }
 
 
+void StreamIngressTest::testNotificationsBeforeReply()
+{
+	Server server;
+	buildServer(server);
+	Poco::AI::MCP::Tool work;
+	work.name = "work";
+	work.handler = [](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
+	{
+		context.progress(1, 2);
+		context.progress(2, 2);
+		return ToolResult();
+	};
+	server.registerTool(work);
+
+	Object::Ptr pParams = new Object;
+	pParams->set("name", "work");
+	Object::Ptr pWork = request(Id(1), "tools/call", pParams);
+	MCPTest::metaOf(pWork)->set("progressToken", "t");
+	Object::Ptr pEcho = new Object;
+	pEcho->set("name", "echo");
+
+	// The notifications of a handler go out ahead of its reply, and belong
+	// to its request alone.
+	const std::vector<Object::Ptr> messages = serve(server, line(pWork) + line(request(Id(2), "tools/call", pEcho)));
+	assertEqual(std::size_t(4), messages.size());
+	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
+	assertEqual(1.0, messages[0]->getObject("params")->getValue<double>("progress"));
+	assertEqual(std::string("notifications/progress"), messages[1]->getValue<std::string>("method"));
+	assertEqual(2.0, messages[1]->getObject("params")->getValue<double>("progress"));
+	assertEqual(1, messages[2]->getValue<int>("id"));
+	assertTrue(messages[2]->isObject("result"));
+	assertEqual(2, messages[3]->getValue<int>("id"));
+}
+
+
 void StreamIngressTest::setUp()
 {
 }
@@ -198,6 +233,7 @@ CppUnit::Test* StreamIngressTest::suite()
 	CppUnit_addTest(pSuite, StreamIngressTest, testBatchRejected);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOversizedLine);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOutputFailureStops);
+	CppUnit_addTest(pSuite, StreamIngressTest, testNotificationsBeforeReply);
 
 	return pSuite;
 }

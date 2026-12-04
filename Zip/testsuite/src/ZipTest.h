@@ -16,9 +16,17 @@
 
 #include "Poco/Zip/Zip.h"
 #include "Poco/Zip/ZipLocalFileHeader.h"
+#include "Poco/Zip/Decompress.h"
 #include "CppUnit/TestCase.h"
+#include <istream>
+#include <string>
 #include <string_view>
 #include <vector>
+
+
+#if defined(POCO_OS_FAMILY_UNIX) && POCO_OS != POCO_OS_VXWORKS
+#define POCO_ZIP_TEST_SYMBOLIC_LINKS 1 // the platform where Decompress creates and Compress reads symbolic links
+#endif
 
 
 class ZipTest: public CppUnit::TestCase
@@ -51,6 +59,7 @@ public:
 	void testDuplicateEndOfCentralDirectory();
 	void testIllegalHeader();
 	void testReplaceUnsupportedMethod();
+	void testOutputStreamRejectsUnsupportedEntry();
 	void testDecompressFailedEntryWithDataDescriptor();
 	void testSizeOrOffsetOutOfRange();
 	void testKeepEntryBeyondEndOfArchive();
@@ -66,6 +75,32 @@ public:
 	void testDuplicateNamesDataOffsets();
 	void testParseContinuesAtEndOfEntryData();
 	void testDecompressTruncatedEntryData();
+	void testUnixMode();
+	void testUnixModeOfHostOSX();
+	void testSetUnixMode();
+	void testDecompressSymbolicLinkModes();
+	void testDecompressRefusesEscapingSymbolicLinks();
+	void testDecompressSymbolicLinkUnrestricted();
+	void testDecompressSymbolicLinkWithoutCentralDirectory();
+	void testDecompressDeflatedSymbolicLink();
+	void testDecompressFlatSymbolicLinks();
+	void testDecompressTwiceKeepsSymbolicLinkTarget();
+	void testDecompressRefusesEntryBelowSymbolicLink();
+	void testDecompressFileBelowSymbolicLinkEntry();
+	void testDecompressSymbolicLinkReplacedByDirectory();
+	void testDecompressSymbolicLinkOverwrittenByFile();
+	void testDecompressRefusesOutputDirectoryAsEntry();
+	void testDecompressSymbolicLinkTargetWithSlash();
+	void testDecompressSymbolicLinkInReadOnlyDirectory();
+	void testDecompressDuplicateNamesWithSymbolicLink();
+	void testDecompressDuplicateNamesWithoutPositions();
+	void testDecompressSymbolicLinkWithUnsupportedMethod();
+	void testDecompressRecordsWithSameOffset();
+	void testDecompressRecordNameDiffersFromLocalEntry();
+	void testDecompressLinkRecordWithoutExtractedFile();
+	void testDecompressSymbolicLinkWithCrcMismatch();
+	void testDecompressSymbolicLinksWithUnadjustedOffsets();
+	void testDecompressSymbolicLinkOnCaseInsensitiveFileSystem();
 
 	void setUp();
 	void tearDown();
@@ -74,6 +109,14 @@ public:
 
 	static std::string getTestFile(const std::string& directory, const std::string& type);
 
+	static std::string fileContent(const std::string& path);
+		/// Returns the content of the file at path.
+
+#if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
+	static std::string linkTarget(const std::string& path);
+		/// Returns the target of the symbolic link at path.
+#endif
+
 private:
 	void verifyTruncatedArchive(const std::vector<std::string>& records, std::string_view fileComment = {}, std::string_view archiveComment = {});
 		/// Checks that a prefix of the archive made of the records is read, with the entry, the file
@@ -81,9 +124,17 @@ private:
 		/// boundary, within a record signature or within the archive comment, and that every other
 		/// prefix is rejected with an IOException. The last record has the archive comment.
 
+	Poco::Zip::Decompress::ZipMapping extract(std::istream& archive, const std::string& outputDir, Poco::Zip::Decompress::SymbolicLinkMode mode, bool flattenDirs = false, bool keepIncompleteFiles = false, bool checkConsistency = true);
+		/// Extracts archive into outputDir, sets _errCnt to the number of EError events of this call,
+		/// _lastError to the message of the last one, and returns the mapping.
+
+	Poco::Zip::Decompress::ZipMapping extract(const std::string& archive, const std::string& outputDir, Poco::Zip::Decompress::SymbolicLinkMode mode, bool flattenDirs = false, bool keepIncompleteFiles = false, bool checkConsistency = true);
+		/// Extracts archive from a seekable stream, as extract(std::istream&, ...) does.
+
 	void onDecompressError(const void* pSender, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>& info);
 
 	int _errCnt;
+	std::string _lastError;
 };
 
 

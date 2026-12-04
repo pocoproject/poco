@@ -254,6 +254,12 @@ Features:
 - GH #5769 CppParser and PocoDoc read C++20 concepts and requires clauses; PocoDoc lists concepts
   in their own section, documents class templates whose template parameter list contains
   parentheses under their names and shows trailing requires clauses.
+- GH #5819 Poco::Zip::Compress stores symbolic links as symbolic link entries, as Info-ZIP
+  zip -y does: setPreserveSymbolicLinks() for addFile() and addRecursive(), and
+  addSymbolicLink(). Poco::Zip::Decompress::setSymbolicLinkMode() creates them: AS_FILE (the
+  default) extracts a link as a file that contains its target, CONTAINED creates only links that
+  stay in the output directory, UNRESTRICTED creates every link. Not on Windows and VxWorks.
+  Poco::Zip::ZipFileInfo::getHostSystem() returns the host system of "version made by" (PR #5822).
 
 New Components:
 
@@ -309,6 +315,10 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5751 Poco::MongoDB::Connection and the default Connection::SocketFactory set TCP_NODELAY on
+  the TCP sockets they create, also those of ReplicaSet and the connection pool, so that a request
+  written in more than one send is not delayed by Nagle's algorithm. Sockets given to Connection or
+  created by a SocketFactory subclass are left unchanged. New: Connection::socket().
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.

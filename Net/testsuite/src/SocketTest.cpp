@@ -55,6 +55,7 @@ using Poco::Net::SocketAddress;
 using Poco::Net::SocketImpl;
 using Poco::Net::NetException;
 using Poco::Net::ConnectionRefusedException;
+using Poco::Net::InvalidSocketException;
 using Poco::Net::TCPServerConnection;
 using Poco::Net::TCPServerConnectionFactoryImpl;
 using Poco::Net::TCPServer;
@@ -1482,6 +1483,113 @@ void SocketTest::testSelectTimeoutBeyondIntMilliseconds()
 }
 
 
+void SocketTest::testSelectClosedSocket()
+{
+	// With epoll, select() adds the sockets to a PollSet, which rejects a closed socket; the test
+	// detects the defect where poll() or select() is used (BSD, macOS), which ignored it.
+	StreamSocket ss(SocketAddress::IPv4);
+	ss.close();
+
+	for (int list = 0; list < 2; ++list)
+	{
+		Socket::SocketList readList;
+		Socket::SocketList writeList;
+		Socket::SocketList exceptList;
+		(list == 0 ? readList : writeList).push_back(ss);
+		try
+		{
+			Socket::select(readList, writeList, exceptList, Timespan(0, 100000));
+			fail("closed socket - must throw");
+		}
+		catch (InvalidSocketException&)
+		{
+		}
+	}
+}
+
+
+void SocketTest::testShutdownDuringClose()
+{
+	// A thread that watches a connection shuts it down while the thread
+	// that uses the connection closes it. The shutdown must not reach a
+	// socket that was opened after the close began, which the operating
+	// system can give the same descriptor.
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+	StreamSocket watcher(ss);
+
+	// The peer does not read: with data that cannot be sent, a close that
+	// lingers stays in the system call.
+	const std::vector<char> block(65536, 'x');
+	ss.setBlocking(false);
+	try
+	{
+		for (int i = 0; i < 4096; ++i)
+		{
+			if (ss.sendBytes(block.data(), static_cast<int>(block.size())) <= 0) break;
+		}
+	}
+	catch (Poco::Exception&)
+	{
+	}
+	ss.setBlocking(true);
+	ss.setLinger(true, 5);
+
+	Poco::Event closing;
+	Poco::Thread closer;
+	closer.startFunc([&ss, &closing]()
+	{
+		closing.set();
+		try
+		{
+			ss.close();
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	// The close is under way once the socket object has no native socket
+	// any more; the wait is shorter than the time the close lingers.
+	closing.wait();
+	const Poco::Clock start;
+	while (watcher.impl()->initialized() && !start.isElapsed(2000000)) Poco::Thread::sleep(1);
+
+	bool refused = false;
+	bool alive = false;
+	std::string error;
+	try
+	{
+		StreamSocket other(server.address());
+		StreamSocket otherPeer = server.acceptConnection();
+		otherPeer.setReceiveTimeout(Timespan(5, 0));
+		try
+		{
+			watcher.shutdown();
+		}
+		catch (Poco::Net::InvalidSocketException&)
+		{
+			refused = true;
+		}
+		char c = 0;
+		alive = other.sendBytes("a", 1) == 1 && otherPeer.receiveBytes(&c, 1) == 1 && c == 'a';
+	}
+	catch (Poco::Exception& exc)
+	{
+		error = exc.displayText();
+	}
+
+	// Ends the wait of the close.
+	peer.close();
+	closer.join();
+
+	assertEqual (std::string(), error);
+	assertTrue (refused);
+	assertTrue (alive);
+}
+
+
 #if defined(POCO_OS_FAMILY_UNIX)
 void SocketTest::testReceiveInterruptedWithTimeout()
 {
@@ -2014,6 +2122,8 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testPollNegativeTimeoutBelowOneMillisecond);
 	CppUnit_addTest(pSuite, SocketTest, testSelectNegativeTimeoutBelowOneMillisecond);
 	CppUnit_addTest(pSuite, SocketTest, testSelectTimeoutBeyondIntMilliseconds);
+	CppUnit_addTest(pSuite, SocketTest, testSelectClosedSocket);
+	CppUnit_addTest(pSuite, SocketTest, testShutdownDuringClose);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveWaitAllInterruptedKeepsTimeout);

@@ -50,6 +50,22 @@ inline Poco::JSON::Object::Ptr request(const Poco::AI::MCP::Id& id, const std::s
 }
 
 
+inline Poco::JSON::Object::Ptr metaOf(const Poco::JSON::Object::Ptr& pRequest)
+	/// The _meta object of a request made with request().
+{
+	return pRequest->getObject("params")->getObject("_meta");
+}
+
+
+inline Poco::JSON::Object::Ptr declare(const Poco::JSON::Object::Ptr& pRequest, const std::string& capability)
+	/// Adds a capability to those the client of a request declares; returns
+	/// the request.
+{
+	metaOf(pRequest)->getObject(Poco::AI::MCP::META_CLIENT_CAPABILITIES)->set(capability, Poco::JSON::Object::Ptr(new Poco::JSON::Object));
+	return pRequest;
+}
+
+
 inline int errorCode(const Poco::JSON::Object::Ptr& pReply)
 	/// The code of an error reply; 0 for a reply that is not an error.
 {

@@ -18,10 +18,12 @@
 #include "Poco/Zip/ZipArchiveInfo.h"
 #include "Poco/Zip/ZipDataInfo.h"
 #include "Poco/Zip/ZipException.h"
+#include "SymbolicLink.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
 #include "Poco/String.h"
+#include <sstream>
 
 
 namespace Poco::Zip {
@@ -34,7 +36,8 @@ Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
 	_files(),
 	_infos(),
 	_dirs(),
-	_offset(0)
+	_offset(0),
+	_preserveSymbolicLinks(false)
 {
 	_storeExtensions.insert("gif");
 	_storeExtensions.insert("png");
@@ -48,7 +51,7 @@ Compress::~Compress()
 }
 
 
-void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl)
+void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl, bool symbolicLink)
 {
 	if (cm == ZipCommon::CM_AUTO)
 	{
@@ -105,6 +108,8 @@ void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, 
 	ZipFileInfo nfo(hdr);
 	nfo.setOffset(localHeaderOffset);
 	nfo.setZip64Data();
+	if (symbolicLink)
+		nfo.setUnixMode(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE);
 	_infos.insert(std::make_pair(fileName.toString(Poco::Path::PATH_UNIX), nfo));
 	EDone.notify(this, hdr);
 }
@@ -214,6 +219,18 @@ void Compress::addFile(std::istream& in, const Poco::DateTime& lastModifiedAt, c
 
 void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl)
 {
+	// Before anything opens the file: a dangling link cannot be opened.
+	if (storesAsSymbolicLink(file))
+	{
+		const Impl::SymbolicLink link = Impl::readSymbolicLink(file);
+		if (fileName.depth() > 1)
+		{
+			Poco::File aParent(file.parent());
+			addDirectory(fileName.parent(), aParent.getLastModified());
+		}
+		addSymbolicLink(link.target, link.lastModifiedAt, fileName);
+		return;
+	}
 	Poco::File aFile(file);
 	Poco::FileInputStream in(file.toString());
 	if (fileName.depth() > 1)
@@ -222,6 +239,21 @@ void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCo
 		addDirectory(fileName.parent(), aParent.getLastModified());
 	}
 	addFile(in, aFile.getLastModified(), fileName, cm, cl);
+}
+
+
+void Compress::addSymbolicLink(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName)
+{
+	if (!fileName.isFile())
+		throw ZipException("Not a file: "+ fileName.toString());
+	Impl::checkSymbolicLinkTarget(target, fileName.toString());
+
+	if (fileName.depth() > 1)
+	{
+		addDirectory(fileName.parent(), lastModifiedAt);
+	}
+	std::istringstream in(target);
+	addEntry(in, lastModifiedAt, fileName, ZipCommon::CM_STORE, ZipCommon::CL_NORMAL, true);
 }
 
 
@@ -303,7 +335,7 @@ void Compress::addRecursive(const Poco::Path& entry, ZipCommon::CompressionMetho
 		Poco::Path realFile(entry, *it);
 		Poco::Path renamedFile(aName, *it);
 		Poco::File childFile(realFile);
-		if (childFile.isDirectory())
+		if (!storesAsSymbolicLink(realFile) && childFile.isDirectory())
 		{
 			realFile.makeDirectory();
 			renamedFile.makeDirectory();
@@ -383,6 +415,12 @@ ZipArchive Compress::close()
 	_offset += centr.size();
 	_dirs.insert(std::make_pair(static_cast<Poco::UInt16>(0), central));
 	return ZipArchive(_files, _infos, _dirs, _dirs64);
+}
+
+
+bool Compress::storesAsSymbolicLink(const Poco::Path& file) const
+{
+	return Impl::HAVE_SYMBOLIC_LINKS && _preserveSymbolicLinks && Poco::File(file).isLink();
 }
 
 

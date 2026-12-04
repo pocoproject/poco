@@ -167,6 +167,8 @@ void RemotingTest::setUp()
 
 void RemotingTest::tearDown()
 {
+	if (!_otherObjectURI.empty()) TesterServerHelper::unregisterObject(_otherObjectURI);
+	if (!_otherListener.empty()) Poco::RemotingNG::ORB::instance().unregisterListener(_otherListener);
 	TesterServerHelper::unregisterObject(_objectURI);
 	Poco::RemotingNG::REST::TransportFactory::unregisterFactory();
 	Poco::RemotingNG::ORB::instance().unregisterListener(_listener);
@@ -284,6 +286,148 @@ void RemotingTest::testFault()
 }
 
 
+void RemotingTest::testAliasOtherListener()
+{
+	// The alias belongs to an object of the first Listener only.
+	registerOtherListener();
+
+	assertNotFound(createProxy(_otherPublicURI));
+}
+
+
+void RemotingTest::testAliasOnTwoListeners()
+{
+	// Each Listener serves its own object for an alias that both objects have,
+	// and unregistering the second object leaves the alias of the first.
+	registerOtherListener();
+	registerOtherObject();
+
+	ITester::Ptr pTester = createProxy(_publicURI);
+	ITester::Ptr pOtherTester = createProxy(_otherPublicURI);
+	Object object;
+	object.data = "Object 1";
+	pTester->put(1, object);
+	object.data = "Object 2";
+	pOtherTester->put(1, object);
+	assert (pTester->get(1).data == "Object 1");
+	assert (pOtherTester->get(1).data == "Object 2");
+
+	TesterServerHelper::unregisterObject(_otherObjectURI);
+	_otherObjectURI.clear();
+	assert (pTester->get(1).data == "Object 1");
+	assertNotFound(pOtherTester);
+}
+
+
+void RemotingTest::testAliasOnTwoListenersUnregisterFirst()
+{
+	// Unregistering the first of two objects with the same alias leaves the
+	// alias of the second.
+	registerOtherListener();
+	registerOtherObject();
+
+	ITester::Ptr pTester = createProxy(_publicURI);
+	ITester::Ptr pOtherTester = createProxy(_otherPublicURI);
+	Object object;
+	object.data = "Object 2";
+	pOtherTester->put(1, object);
+
+	TesterServerHelper::unregisterObject(_objectURI);
+	_objectURI.clear();
+	assert (pOtherTester->get(1).data == "Object 2");
+	assertNotFound(pTester);
+}
+
+
+void RemotingTest::testAliasSameObjectTwoListeners()
+{
+	// One RemoteObject registered with two Listeners keeps its alias on both,
+	// and unregistering one of the two registrations leaves the alias of the other.
+	registerOtherListener();
+	TesterServerHelper::unregisterObject(_objectURI);
+	Poco::SharedPtr<Tester> pShared = new Tester;
+	Poco::AutoPtr<TesterRemoteObject> pSharedRemoteObject = TesterServerHelper::createRemoteObject(pShared, "TheTester");
+	pSharedRemoteObject->remoting__setURI(Poco::URI(_publicURI));
+	_objectURI = TesterServerHelper::registerRemoteObject(pSharedRemoteObject, _listener);
+	_otherObjectURI = TesterServerHelper::registerRemoteObject(pSharedRemoteObject, _otherListener);
+
+	ITester::Ptr pTester = createProxy(_publicURI);
+	ITester::Ptr pOtherTester = createProxy(_otherPublicURI);
+	Object object;
+	object.data = "Object 1";
+	pTester->put(1, object);
+	assert (pOtherTester->get(1).data == "Object 1");
+
+	TesterServerHelper::unregisterObject(_otherObjectURI);
+	_otherObjectURI.clear();
+	assertNotFound(pOtherTester);
+	assert (pTester->get(1).data == "Object 1");
+}
+
+
+void RemotingTest::testAliasRemovedWithListener()
+{
+	// Unregistering a Listener removes the aliases of its objects, so an object
+	// registered later with the same object path does not inherit them.
+	registerOtherListener();
+	registerOtherObject();
+
+	Poco::RemotingNG::ORB::instance().unregisterListener(_otherListener, true);
+	_otherListener.clear();
+	_otherObjectURI.clear();
+
+	registerOtherListener();
+	Poco::SharedPtr<Tester> pOther = new Tester;
+	// No URI is assigned to the object, so it has no alias.
+	Poco::AutoPtr<TesterRemoteObject> pOtherRemoteObject = new TesterRemoteObject("TheTester", pOther);
+	_otherObjectURI = TesterServerHelper::registerRemoteObject(pOtherRemoteObject, _otherListener);
+
+	assertNotFound(createProxy(_otherPublicURI));
+}
+
+
+void RemotingTest::registerOtherListener()
+{
+	if (_otherEndPoint.empty())
+	{
+		// The test suites run in parallel, so the second Listener must not use
+		// the fixed port of another suite.
+		_otherSocket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		_otherEndPoint = _otherSocket.address().toString();
+		_otherPublicURI = "http://" + _otherEndPoint + "/tester/{id}";
+	}
+	Poco::RemotingNG::REST::Listener::Ptr pOtherListener = new Poco::RemotingNG::REST::Listener(_otherEndPoint, _otherSocket);
+	pOtherListener->enableChunkedTransferEncoding(false);
+	_otherListener = Poco::RemotingNG::ORB::instance().registerListener(pOtherListener);
+}
+
+
+void RemotingTest::registerOtherObject()
+{
+	Poco::SharedPtr<Tester> pOther = new Tester;
+	Poco::AutoPtr<TesterRemoteObject> pOtherRemoteObject = TesterServerHelper::createRemoteObject(pOther, "TheTester");
+	pOtherRemoteObject->remoting__setURI(Poco::URI(_otherPublicURI));
+	_otherObjectURI = TesterServerHelper::registerRemoteObject(pOtherRemoteObject, _otherListener);
+}
+
+
+void RemotingTest::assertNotFound(ITester::Ptr pTester)
+{
+	// A write through the alias must not reach an object either.
+	try
+	{
+		Object object;
+		object.data = "Object 3";
+		pTester->put(1, object);
+		fail("alias not served by this listener - must throw");
+	}
+	catch (Poco::RemotingNG::REST::RESTServerException& exc)
+	{
+		assert (exc.status() == 404);
+	}
+}
+
+
 ITester::Ptr RemotingTest::createProxy(const std::string& uri)
 {
 	Poco::AutoPtr<TesterProxy> pProxy = new TesterProxy("TheTester");
@@ -319,6 +463,11 @@ CppUnit::Test* RemotingTestREST::suite()
 	CppUnit_addTest(pSuite, RemotingTestREST, testGetNotFound);
 	CppUnit_addTest(pSuite, RemotingTestREST, testCookie);
 	CppUnit_addTest(pSuite, RemotingTestREST, testFault);
+	CppUnit_addTest(pSuite, RemotingTestREST, testAliasOtherListener);
+	CppUnit_addTest(pSuite, RemotingTestREST, testAliasOnTwoListeners);
+	CppUnit_addTest(pSuite, RemotingTestREST, testAliasOnTwoListenersUnregisterFirst);
+	CppUnit_addTest(pSuite, RemotingTestREST, testAliasSameObjectTwoListeners);
+	CppUnit_addTest(pSuite, RemotingTestREST, testAliasRemovedWithListener);
 
 	return pSuite;
 }

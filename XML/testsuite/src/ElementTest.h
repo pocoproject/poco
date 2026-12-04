@@ -31,6 +31,7 @@ public:
 	void testElementsByTagName();
 	void testElementsByTagNameNS();
 	void testInnerText();
+	void testInnerTextNested();
 	void testChildElement();
 	void testChildElementNS();
 	void testNodeByPath();

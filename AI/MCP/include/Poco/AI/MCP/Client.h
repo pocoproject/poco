@@ -27,6 +27,8 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -68,10 +70,17 @@ class AIMCP_API Client
 	/// without it reach such a server and fail in its own terms.
 	///
 	/// A tools/call, resources/read or prompts/get the server answers with an
-	/// input_required result that asks for no input (under load, for instance)
-	/// is sent again, with a new id and the server's requestState, up to a
-	/// limit of rounds. The client declares no capabilities, so a server must
-	/// not ask it for input; one that does gets a Poco::ProtocolException.
+	/// input_required result is sent again, with a new id, the server's
+	/// requestState and the answers to the requests of the result, up to a
+	/// limit of rounds. The client answers the requests it has an input
+	/// handler for (see setInputHandler()), and declares the capabilities of
+	/// its handlers with every request. Without handlers it declares no
+	/// capabilities, so a server must not ask it for input; a request the
+	/// client has no handler for ends the call with a Poco::ProtocolException.
+	///
+	/// A request the server refuses with UNSUPPORTED_PROTOCOL_VERSION,
+	/// while it lists this client's revision among those it implements, is
+	/// sent once more.
 	///
 	/// Calls are serialized: a client runs one request at a time, whichever
 	/// thread calls it.
@@ -86,6 +95,18 @@ public:
 	static constexpr int DEFAULT_MAX_INPUT_ROUNDS = 8;
 		/// The default limit of times a request is sent while the server
 		/// answers it with input_required.
+
+	using InputHandler = std::function<Poco::JSON::Object::Ptr (const std::string& method, const Poco::JSON::Object::Ptr& params)>;
+		/// Fulfills a request a server sends with an input_required result:
+		/// elicitation/create, which asks the user to fill in a form,
+		/// sampling/createMessage, which asks for a completion of a model,
+		/// or roots/list. Gets the method and the params of the request,
+		/// null without any, and returns its result, e.g. {"action":
+		/// "accept", "content": {...}} for an elicitation. What the server
+		/// asks for is untrusted input: a handler shows a user what it is
+		/// asked, and does not answer in its place. An exception of the
+		/// handler ends the call it was asked for. A handler does not call
+		/// the client that calls it.
 
 	virtual ~Client();
 		/// Destroys the client.
@@ -119,6 +140,15 @@ public:
 	[[nodiscard]] int getMaxInputRounds() const;
 		/// Returns how many times a request is sent at most while the server
 		/// answers it with input_required.
+
+	void setInputHandler(const std::string& capability, const Poco::JSON::Object::Ptr& declaration, InputHandler handler);
+		/// Declares a capability of the client, elicitation, sampling or
+		/// roots, with the object that describes it, e.g. {"form": {}} for
+		/// an elicitation of forms alone, or null for an empty one, and sets
+		/// the handler of the requests that need it. An empty handler
+		/// withdraws the capability.
+		///
+		/// Throws Poco::InvalidArgumentException for another capability.
 
 	[[nodiscard]] ServerDescription discover();
 		/// Sends server/discover.
@@ -198,7 +228,14 @@ private:
 
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _callMutex;
+	struct Input
+	{
+		Poco::JSON::Object::Ptr declaration;
+		InputHandler handler;
+	};
+
 	Implementation _clientInfo;
+	std::map<std::string, Input> _inputs;
 	Poco::Timespan _timeout;
 	int _maxPages;
 	int _maxInputRounds;

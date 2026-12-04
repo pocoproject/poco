@@ -14,9 +14,9 @@
 
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
-#include "Poco/AI/MCP/HTTP/Connection.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Headers.h"
+#include "Watchdog.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPMessage.h"
@@ -93,72 +93,6 @@ namespace
 		}
 		return std::max(remaining, Poco::Timespan(0, 1000));
 	}
-
-
-	class Watchdog
-		/// Shuts a connection down once the deadline passes, until it is
-		/// destroyed. The session bounds each read and write by itself only:
-		/// a server that sends the head of its answer a byte at a time, or one
-		/// 100 Continue after another, would hold a request past its deadline.
-		/// The watchdog works on a descriptor of its own, so that it never
-		/// shuts down another connection.
-	{
-	public:
-		Watchdog(poco_socket_t fd, const Poco::Timestamp& deadline):
-			_fd(Impl::duplicate(fd))
-		{
-			if (_fd == POCO_INVALID_SOCKET) return;
-			const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(std::max<Poco::Timestamp::TimeDiff>(0, deadline - Poco::Timestamp()));
-			try
-			{
-				_thread = std::thread([this, until]()
-				{
-					std::unique_lock<std::mutex> lock(_mutex);
-					if (!_ready.wait_until(lock, until, [this]() { return _stopped; }))
-					{
-						_fired = true;
-						// 2 shuts both directions down, on every platform.
-						(void) ::shutdown(_fd, 2);
-					}
-				});
-			}
-			catch (const std::system_error& exc)
-			{
-				poco_closesocket(_fd);
-				throw Poco::SystemException("Cannot start the watchdog of a request", exc.what());
-			}
-		}
-
-		~Watchdog()
-		{
-			{
-				std::lock_guard<std::mutex> lock(_mutex);
-				_stopped = true;
-			}
-			_ready.notify_all();
-			if (_thread.joinable()) _thread.join();
-			if (_fd != POCO_INVALID_SOCKET) poco_closesocket(_fd);
-		}
-
-		[[nodiscard]] bool fired() const
-			/// Returns true if the deadline passed, and the connection was shut
-			/// down.
-		{
-			std::lock_guard<std::mutex> lock(_mutex);
-			return _fired;
-		}
-
-	private:
-		Watchdog(const Watchdog&) = delete;
-		Watchdog& operator = (const Watchdog&) = delete;
-
-		poco_socket_t _fd;
-		mutable std::mutex _mutex;
-		std::condition_variable _ready;
-		bool _stopped = false;
-		bool _fired = false;
-		std::thread _thread;
-	};
 }
 
 
@@ -173,6 +107,17 @@ HTTPClient::HTTPClient(const Poco::URI& endpoint, SessionFactory sessionFactory)
 
 HTTPClient::~HTTPClient()
 {
+}
+
+
+void HTTPClient::setOAuthClient(std::shared_ptr<OAuthClient> pOAuthClient)
+{
+	if (pOAuthClient != nullptr && pOAuthClient->endpoint() != _uri)
+	{
+		throw Poco::InvalidArgumentException("The OAuth client is for another MCP endpoint", pOAuthClient->endpoint().toString());
+	}
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_pOAuthClient = std::move(pOAuthClient);
 }
 
 
@@ -322,25 +267,49 @@ Poco::Net::HTTPClientSession& HTTPClient::session(bool& reused)
 
 Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& request)
 {
-	// One deadline for the request and the one time it may be sent again.
-	const Poco::Timestamp deadline = Poco::Timestamp() + getTimeout().totalMicroseconds();
-	bool retry = false;
-	Poco::JSON::Object::Ptr pReply = post(request, deadline, retry);
-	if (retry)
+	std::shared_ptr<OAuthClient> pOAuthClient;
 	{
-		// As a new request, with an id of its own: the server may have the
-		// first one.
-		Poco::JSON::Object::Ptr pAgain = new Poco::JSON::Object(*request);
-		pAgain->set("id", nextId());
-		pReply = post(pAgain, deadline, retry);
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		pOAuthClient = _pOAuthClient;
 	}
-	return pReply;
+	Poco::JSON::Object::Ptr pRequest = request;
+	for (int authorizations = 0;; ++authorizations)
+	{
+		// One deadline for the request and the one time it may be sent again.
+		// A request sent again after an authorization, which takes as long
+		// as its user takes, has its own.
+		const Poco::Timestamp deadline = Poco::Timestamp() + getTimeout().totalMicroseconds();
+		bool retry = false;
+		Refusal refusal;
+		Poco::JSON::Object::Ptr pReply = post(pRequest, deadline, retry, pOAuthClient, refusal);
+		if (retry)
+		{
+			// As a new request, with an id of its own: the server may have
+			// the first one.
+			Poco::JSON::Object::Ptr pAgain = new Poco::JSON::Object(*pRequest);
+			pAgain->set("id", nextId());
+			pReply = post(pAgain, deadline, retry, pOAuthClient, refusal);
+		}
+		if (refusal.status == 0) return pReply;
+
+		// The server asks for a token, or for one of a wider scope. It did
+		// not serve the request, which goes out again as a new one.
+		if (authorizations >= MAX_AUTHORIZATIONS)
+		{
+			throw OAuthException(Poco::format("The MCP endpoint still answers HTTP %d after %d authorizations", refusal.status, authorizations));
+		}
+		pOAuthClient->authorize(refusal.status, refusal.challenge, refusal.token);
+		Poco::JSON::Object::Ptr pAgain = new Poco::JSON::Object(*pRequest);
+		pAgain->set("id", nextId());
+		pRequest = pAgain;
+	}
 }
 
 
-Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request, const Poco::Timestamp& deadline, bool& retry)
+Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request, const Poco::Timestamp& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal)
 {
 	retry = false;
+	refusal = Refusal();
 	const Id id = request->get("id");
 	const std::string method = request->getValue<std::string>("method");
 	const std::string body = serialize(request);
@@ -355,6 +324,13 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	httpRequest.set("Accept", "application/json, text/event-stream");
 	addHeaders(httpRequest, request);
 	httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+	std::string token;
+	if (pOAuthClient != nullptr)
+	{
+		// In the header, never in the URL, and with every request.
+		token = pOAuthClient->accessToken();
+		if (!token.empty()) httpRequest.set("Authorization", "Bearer " + token);
+	}
 
 	RequestHook hook;
 	std::size_t maxSize = 0;
@@ -390,7 +366,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	try
 	{
 		std::ostream& os = httpSession.sendRequest(httpRequest);
-		pWatchdog = std::make_unique<Watchdog>(httpSession.socket().impl()->sockfd(), deadline);
+		pWatchdog = std::make_unique<Watchdog>(httpSession.socket(), deadline);
 		os << body;
 		os.flush();
 		if (os.bad())
@@ -434,6 +410,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	{
 		const int status = static_cast<int>(response.getStatus());
 		const bool success = status >= 200 && status < 300 && status != Poco::Net::HTTPResponse::HTTP_ACCEPTED;
+		// The server took the token.
+		if (success && pOAuthClient != nullptr && !token.empty()) pOAuthClient->accepted(token);
 		const bool eventStream = response.has(Poco::Net::HTTPMessage::CONTENT_TYPE)
 			&& Poco::Net::MediaType(response.getContentType()).matches("text", "event-stream");
 		if (success && eventStream)
@@ -470,6 +448,20 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		if (status == Poco::Net::HTTPResponse::HTTP_ACCEPTED)
 		{
 			throw Poco::ProtocolException("The MCP endpoint accepted the request without a reply");
+		}
+		if (pOAuthClient != nullptr && (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED || status == Poco::Net::HTTPResponse::HTTP_FORBIDDEN))
+		{
+			// The server asks for authorization: the OAuth client reads what
+			// it asks for from the header.
+			refusal.status = status;
+			refusal.token = token;
+			for (const auto& header: response)
+			{
+				if (Poco::icompare(header.first, "WWW-Authenticate") != 0) continue;
+				if (!refusal.challenge.empty()) refusal.challenge += ", ";
+				refusal.challenge += header.second;
+			}
+			return Poco::JSON::Object::Ptr();
 		}
 		const Poco::JSON::Object::Ptr pMessage = Impl::parseObject(text);
 		if (success)

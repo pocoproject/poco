@@ -26,8 +26,14 @@
 #include "Poco/String.h"
 #include "Poco/Logger.h"
 #include "Poco/Exception.h"
+#include "Poco/Event.h"
+#include "Poco/Mutex.h"
+#include "Poco/Timestamp.h"
 #include <functional>
 #include <optional>
+#include <deque>
+#include <exception>
+#include <ostream>
 #include <set>
 #include <typeinfo>
 
@@ -41,6 +47,9 @@ namespace
 	const std::string METHOD_HEADER("Mcp-Method");
 	const std::string NAME_HEADER("Mcp-Name");
 	const std::string PARAM_HEADER_PREFIX("Mcp-Param-");
+
+	constexpr long SUBSCRIPTION_POLL_MILLISECONDS = 100;
+		/// How often the transport looks whether a subscription has ended.
 
 
 	ServerTransport::Reply refusal(Poco::Net::HTTPResponse::HTTPStatus status)
@@ -153,6 +162,138 @@ namespace
 		}
 		return false;
 	}
+
+
+	bool acceptsEventStream(const Poco::Net::HTTPServerRequest& request)
+		/// Returns true if the Accept header of the request names
+		/// text/event-stream with a quality above zero. A range such as */*
+		/// does not count: only a client that asks for event streams is
+		/// sent one.
+	{
+		try
+		{
+			std::string accept;
+			if (!header(request, "Accept", accept)) return false;
+			std::vector<std::string> ranges;
+			Poco::Net::MessageHeader::splitElements(accept, ranges);
+			for (const std::string& text: ranges)
+			{
+				const Poco::Net::MediaType range(text);
+				if (!range.matches("text", "event-stream")) continue;
+				double quality = 1;
+				if (range.hasParameter("q") && !Poco::NumberParser::tryParseFloat(range.getParameter("q"), quality)) continue;
+				if (quality > 0) return true;
+			}
+		}
+		catch (const std::exception&)
+		{
+			// A header that cannot be read asks for nothing.
+			return false;
+		}
+		return false;
+	}
+
+
+	class EventStream
+		/// The response of a request as an event stream, which carries the
+		/// notifications of the handler and then the reply. The stream opens
+		/// with its first message: a request whose handler sends no
+		/// notification gets its reply as a JSON object.
+	{
+	public:
+		EventStream(const Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const std::string& loggerName):
+			_request(request),
+			_response(response),
+			_loggerName(loggerName)
+		{
+		}
+
+		[[nodiscard]] bool opened() const
+		{
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			return _pStream != nullptr;
+		}
+
+		[[nodiscard]] bool failed() const
+			/// Returns true once the stream has failed, because the client
+			/// has gone away.
+		{
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			return _failed;
+		}
+
+		void send(const Poco::JSON::Object::Ptr& pMessage)
+			/// Sends a message as an event, from any thread. Never throws:
+			/// once the client has gone away, messages are dropped.
+		{
+			if (pMessage.isNull()) return;
+			write("event: message\ndata: " + serialize(pMessage) + "\n\n");
+		}
+
+		void comment()
+			/// Sends a comment line, which a client passes over.
+		{
+			write(":\n\n");
+		}
+
+	private:
+		void write(const std::string& text)
+		{
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			if (_failed) return;
+			try
+			{
+				if (_pStream == nullptr) open();
+				*_pStream << text;
+				_pStream->flush();
+				if (!_pStream->good()) fail("the stream failed");
+			}
+			catch (const Poco::Exception& exc)
+			{
+				fail(exc.displayText());
+			}
+			catch (const std::exception& exc)
+			{
+				fail(exc.what());
+			}
+		}
+
+		void open()
+		{
+			_response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+			_response.setContentType("text/event-stream");
+			_response.set("Cache-Control", "no-cache");
+			// Keeps a proxy from holding events back.
+			_response.set("X-Accel-Buffering", "no");
+			if (_request.getVersion() == Poco::Net::HTTPMessage::HTTP_1_0)
+			{
+				// No chunks: the stream ends with the connection.
+				_response.setKeepAlive(false);
+			}
+			else
+			{
+				_response.setChunkedTransferEncoding(true);
+			}
+			_pStream = &_response.send();
+		}
+
+		void fail(const std::string& what)
+		{
+			_failed = true;
+			Poco::Logger& logger = Poco::Logger::get(_loggerName);
+			if (logger.debug())
+			{
+				logger.debug("Cannot send an event of an MCP response stream: %s", what);
+			}
+		}
+
+		const Poco::Net::HTTPServerRequest& _request;
+		Poco::Net::HTTPServerResponse& _response;
+		std::string _loggerName;
+		mutable Poco::FastMutex _mutex;
+		std::ostream* _pStream = nullptr;
+		bool _failed = false;
+	};
 
 
 	bool isDecimal(const std::string& text)
@@ -346,6 +487,56 @@ namespace
 }
 
 
+struct ServerTransport::Listening
+	/// What a subscription of a request that handle() serves needs: where
+	/// its messages wait for the thread of the request to send them, and the
+	/// subscription once it has begun. The messages of a subscription come
+	/// from the threads that change what the server offers, which a client
+	/// that is slow to read must not hold up: they leave a message here and
+	/// go on.
+{
+	static constexpr std::size_t MAX_WAITING = 1024;
+		/// The most messages that may wait. A client that falls further
+		/// behind loses its subscription.
+
+	void push(const Poco::JSON::Object::Ptr& pMessage)
+	{
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			if (waiting.size() >= MAX_WAITING)
+			{
+				overflowed = true;
+			}
+			else
+			{
+				waiting.push_back(pMessage);
+			}
+		}
+		arrived.set();
+	}
+
+	[[nodiscard]] std::deque<Poco::JSON::Object::Ptr> take()
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		std::deque<Poco::JSON::Object::Ptr> taken;
+		taken.swap(waiting);
+		return taken;
+	}
+
+	[[nodiscard]] bool overflow() const
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		return overflowed;
+	}
+
+	mutable Poco::FastMutex mutex;
+	std::deque<Poco::JSON::Object::Ptr> waiting;
+	bool overflowed = false;
+	Poco::Event arrived;
+	Server::SubscriptionHandle subscription = 0;
+};
+
+
 ServerTransport::ServerTransport()
 {
 }
@@ -363,6 +554,12 @@ ServerTransport::~ServerTransport()
 
 
 ServerTransport::Reply ServerTransport::answer(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context) const
+{
+	return answerRequest(server, request, context, nullptr);
+}
+
+
+ServerTransport::Reply ServerTransport::answerRequest(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context, Listening* pListening) const
 {
 	try
 	{
@@ -395,7 +592,7 @@ ServerTransport::Reply ServerTransport::answer(Server& server, Poco::Net::HTTPSe
 		{
 			return closing(errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, Id(), ErrorCode::PARSE_ERROR, "Parse error: the body broke off"));
 		}
-		return answerMessage(server, request, body, context);
+		return answerMessage(server, request, body, context, pListening);
 	}
 	catch (const Poco::Exception& exc)
 	{
@@ -420,7 +617,7 @@ ServerTransport::Reply ServerTransport::answer(Server& server, const Poco::Net::
 		Reply reply;
 		if (refuse(request, reply)) return reply;
 		if (body.size() > _params.maxMessageSize) return tooLarge();
-		return answerMessage(server, request, body, context);
+		return answerMessage(server, request, body, context, nullptr);
 	}
 	catch (const Poco::Exception& exc)
 	{
@@ -458,7 +655,76 @@ void ServerTransport::send(const Reply& reply, Poco::Net::HTTPServerResponse& re
 
 void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const RequestContext& context) const
 {
-	const Reply reply = answer(server, request, context);
+	// The notifications of a handler open an event stream, which then
+	// carries the reply as well, for a client that takes one. So do the
+	// messages of a subscription, which has no reply while it lasts.
+	EventStream stream(request, response, _params.loggerName);
+	Listening listening;
+	RequestContext streaming(context);
+	const bool streams = acceptsEventStream(request);
+	if (streams)
+	{
+		streaming.subscriptions = true;
+		if (!streaming.notify)
+		{
+			streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
+		}
+	}
+	const Reply reply = answerRequest(server, request, streaming, streams ? &listening : nullptr);
+	if (listening.subscription != 0)
+	{
+		// The subscription lasts until the client closes the stream, which
+		// cancels the request, the host cancels it, the client falls too
+		// far behind, or the server ends its subscriptions. This thread
+		// sends what waits for the client; a comment line now and then shows
+		// that the client is still there where its socket does not.
+		const auto sendWaiting = [&listening, &stream]()
+		{
+			for (const Poco::JSON::Object::Ptr& pMessage: listening.take()) stream.send(pMessage);
+		};
+		try
+		{
+			const std::function<bool ()> gone = clientGone(request);
+			Poco::Timestamp lastComment;
+			sendWaiting();
+			while (server.subscribed(listening.subscription) && !listening.overflow() && !gone() && !context.isCancelled() && !stream.failed())
+			{
+				(void) listening.arrived.tryWait(SUBSCRIPTION_POLL_MILLISECONDS);
+				sendWaiting();
+				if (lastComment.isElapsed(_params.keepAlive.totalMicroseconds()))
+				{
+					stream.comment();
+					lastComment.update();
+				}
+			}
+		}
+		catch (...)
+		{
+			// What the host gave the request has failed, e.g. its
+			// cancellation callback: the subscription ends with the request.
+			// The server sends to the messages that wait here, so the
+			// subscription must not outlive this call whatever ends it.
+			Poco::Logger::get(_params.loggerName).error("An MCP subscription ends with a failure of its request");
+		}
+		// Nothing arrives once the subscription has ended; what the server
+		// sent last, the result of the request when it ends its
+		// subscriptions, goes out as well.
+		server.unsubscribe(listening.subscription);
+		try
+		{
+			sendWaiting();
+		}
+		catch (...)
+		{
+			// The client gets no more of the stream.
+		}
+		return;
+	}
+	if (stream.opened())
+	{
+		stream.send(reply.message);
+		return;
+	}
 	try
 	{
 		send(reply, response);
@@ -527,7 +793,7 @@ bool ServerTransport::refuse(const Poco::Net::HTTPServerRequest& request, Reply&
 }
 
 
-ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const std::string& body, const RequestContext& context) const
+ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const std::string& body, const RequestContext& context, Listening* pListening) const
 {
 	Poco::JSON::Object::Ptr pMessage;
 	try
@@ -558,7 +824,29 @@ ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco
 	RequestContext handled(context);
 	handled.cancelled = [given = context.cancelled, gone = clientGone(request)]() { return (given && given()) || gone(); };
 	Reply reply;
-	reply.message = server.handle(pMessage, handled);
+	const Poco::Dynamic::Var method = pMessage->get("method");
+	const Poco::Dynamic::Var requestId = pMessage->get("id");
+	if (pListening != nullptr && isValidId(requestId) && method.isString() && method.extract<std::string>() == "subscriptions/listen")
+	{
+		// A request that stays open holds its thread: no more of them than
+		// the host has threads to spare.
+		reply.message = server.listen(pMessage, handled,
+			[pListening](const Poco::JSON::Object::Ptr& pSubscriptionMessage) { pListening->push(pSubscriptionMessage); },
+			pListening->subscription, _params.maxSubscriptions);
+		// The subscription has begun: its stream is the answer.
+		if (pListening->subscription != 0) return reply;
+		if (!reply.message.isNull() && reply.message->isObject("error")
+			&& reply.message->getObject("error")->get("code") == static_cast<int>(ErrorCode::INTERNAL_ERROR))
+		{
+			// No room for the subscription now.
+			reply.status = Poco::Net::HTTPResponse::HTTP_SERVICE_UNAVAILABLE;
+			return reply;
+		}
+	}
+	else
+	{
+		reply.message = server.handle(pMessage, handled);
+	}
 	if (reply.message.isNull())
 	{
 		reply.status = Poco::Net::HTTPResponse::HTTP_ACCEPTED;
