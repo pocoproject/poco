@@ -38,6 +38,12 @@ public:
 	void testServe();
 	void testServeEndsSubscriptions();
 	void testConcurrentSubscriptions();
+	void testCloseWhilePublishing();
+	void testCloseSubscriptionsTwice();
+	void testClosedSubscriptionsLeaveRoom();
+	void testInvalidListenKeepsSubscription();
+	void testProgressAfterStreamFailure();
+	void testServeWithConcurrentWriters();
 
 	void setUp() override;
 	void tearDown() override;

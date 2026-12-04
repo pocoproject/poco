@@ -27,7 +27,9 @@
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Timespan.h"
+#include <chrono>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -133,9 +135,9 @@ public:
 	static constexpr std::size_t DEFAULT_MAX_SUBSCRIPTIONS = 8;
 		/// The default limit of subscriptions.
 
-	static constexpr int DEFAULT_KEEP_ALIVE_SECONDS = 15;
+	static constexpr std::chrono::seconds DEFAULT_KEEP_ALIVE{15};
 		/// The default time between the comment lines of a silent
-		/// subscription stream, in seconds.
+		/// subscription stream.
 
 	struct Params
 		/// The settings of a transport.
@@ -158,10 +160,12 @@ public:
 			/// to take another subscriptions/listen request; one beyond gets
 			/// 503. Each holds a thread of the HTTP server.
 
-		Poco::Timespan keepAlive = Poco::Timespan(DEFAULT_KEEP_ALIVE_SECONDS, 0);
-			/// How long the stream of a subscription may stay silent before
-			/// it gets a comment line, which keeps intermediaries from
-			/// closing it and tells the transport that a client has gone.
+		Poco::Timespan keepAlive = DEFAULT_KEEP_ALIVE;
+			/// How long a subscription stream may stay silent before it gets
+			/// a comment line, which keeps intermediaries from closing it and
+			/// shows whether the client has gone. Over TLS only such a line
+			/// shows it, so a gone client holds its thread up to this long.
+			/// Must be above zero.
 	};
 
 	struct Reply
@@ -174,13 +178,14 @@ public:
 			/// Headers to send besides Content-Type and Content-Length.
 	};
 
-	ServerTransport();
+	ServerTransport() = default;
 		/// Creates a transport with the default settings.
 
 	explicit ServerTransport(const Params& params);
-		/// Creates a transport.
+		/// Creates a transport. Throws Poco::InvalidArgumentException if the
+		/// keep-alive time is not above zero.
 
-	~ServerTransport();
+	~ServerTransport() = default;
 		/// Destroys the transport.
 
 	[[nodiscard]] Reply answer(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context = RequestContext()) const;
@@ -213,10 +218,14 @@ public:
 
 private:
 	[[nodiscard]] bool refuse(const Poco::Net::HTTPServerRequest& request, Reply& reply) const;
-	struct Listening;
+	class EventStream;
+	class Listening;
 
+	void serveSubscription(Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const;
+	void logEnd(const Listening& listening, const std::optional<std::string>& failure) const;
 	[[nodiscard]] Reply answerRequest(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply answerMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const std::string& body, const RequestContext& context, Listening* pListening) const;
+	[[nodiscard]] Reply dispatchMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply tooLarge() const;
 	[[nodiscard]] Reply decodedHeaders() const;
 	[[nodiscard]] Reply failed(const std::string& what) const;

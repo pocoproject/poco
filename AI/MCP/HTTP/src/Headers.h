@@ -5,8 +5,8 @@
 // Package: HTTP
 // Module:  Headers
 //
-// The values of the MCP headers of the Streamable HTTP transport, which the
-// client and the server transport share. Not installed.
+// MCP header values and loggable peer text of the Streamable HTTP transport,
+// shared by the client and the server transport; not installed.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -67,6 +67,16 @@ namespace Poco::AI::MCP::HTTP {
 
 [[nodiscard]] Poco::Dynamic::Var valueAt(const Poco::JSON::Object::Ptr& pArguments, const std::vector<std::string>& path);
 	/// The value at the property path of the arguments, or an empty Var.
+
+
+inline constexpr std::size_t MAX_LOGGED_TEXT = 128;
+	/// The most bytes of text that loggable() keeps.
+
+
+[[nodiscard]] std::string loggable(const std::string& text);
+	/// Text from the peer as a log line may carry it: control bytes and DEL
+	/// escaped as \xNN, cut to at most MAX_LOGGED_TEXT bytes ending with "..."
+	/// when longer.
 
 
 } // namespace Poco::AI::MCP::HTTP

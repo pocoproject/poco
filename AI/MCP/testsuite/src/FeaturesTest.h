@@ -28,8 +28,11 @@ public:
 	void testHandlerExceptions();
 	void testResourceTemplatesEmpty();
 	void testResourceTemplateMatch();
+	void testTemplateMatchValues();
 	void testResourceTemplateInvalid();
 	void testResourceTemplates();
+	void testTemplatesChangedWhileReading();
+	void testTemplateReaderIsCopied();
 	void testCompletion();
 	void testCompletionErrors();
 	void testPromptsList();

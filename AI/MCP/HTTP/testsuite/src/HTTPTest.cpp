@@ -17,6 +17,7 @@
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
+#include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/Net/HTTPClientSession.h"
@@ -24,6 +25,19 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/NetException.h"
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+#include "Poco/Net/Context.h"
+#include "Poco/Net/HTTPSClientSession.h"
+#include "Poco/Net/SecureServerSocket.h"
+#include "Poco/Net/SecureStreamSocket.h"
+#include "Poco/Crypto/EVPPKey.h"
+#include "Poco/Crypto/X509Certificate.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Clock.h"
+#include "Poco/Environment.h"
+#include "Poco/Runnable.h"
+#include "Poco/Thread.h"
+#endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
@@ -197,6 +211,122 @@ namespace
 		cut = reader.cut();
 		return result;
 	}
+
+
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	Poco::Net::Context::Ptr serverContext()
+		/// A server context with the test certificate of NetSSL_OpenSSL.
+	{
+		const std::string pem = Poco::Environment::get("POCO_BASE") + "/NetSSL_OpenSSL/testsuite/any.pem";
+		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_SERVER_USE, "", "", "", Poco::Net::Context::VERIFY_NONE);
+		pContext->useCertificate(Poco::Crypto::X509Certificate(pem));
+		pContext->usePrivateKey(Poco::Crypto::EVPPKey("", pem, "secret"));
+		return pContext;
+	}
+
+
+	class TrickleHeadServer: public Poco::Runnable
+		/// An https server for one request that trickles an answer head that
+		/// never ends, and records how the client ends the connection.
+	{
+	public:
+		TrickleHeadServer():
+			_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext())
+		{
+			_thread.start(*this);
+		}
+
+		~TrickleHeadServer() override
+		{
+			try
+			{
+				join();
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
+		}
+
+		TrickleHeadServer(const TrickleHeadServer&) = delete;
+		TrickleHeadServer& operator = (const TrickleHeadServer&) = delete;
+
+		[[nodiscard]] Poco::UInt16 port() const
+		{
+			return _listener.address().port();
+		}
+
+		void join()
+			/// Waits until the server has ended.
+		{
+			if (!_joined)
+			{
+				_thread.join();
+				_joined = true;
+			}
+		}
+
+		[[nodiscard]] bool closedByAlert() const
+			/// Returns true if the client ended the connection with a
+			/// close_notify alert. Valid after join().
+		{
+			return _closedByAlert;
+		}
+
+		void run() override
+		{
+			try
+			{
+				if (!_listener.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return;
+				Poco::Net::SecureStreamSocket socket(_listener.acceptConnection());
+				socket.setReceiveTimeout(Poco::Timespan(10, 0));
+				std::string head;
+				char c = 0;
+				while (head.find("\r\n\r\n") == std::string::npos && socket.receiveBytes(&c, 1) == 1)
+				{
+					head += c;
+				}
+				const int n = trickle(socket);
+				// A TCP close also reads as 0; only a close_notify alert lets
+				// shutdown() return 1.
+				_closedByAlert = (n == 0 && socket.shutdown() == 1);
+			}
+			catch (const Poco::Exception&)
+			{
+				// The client has ended the connection.
+			}
+		}
+
+	private:
+		static int trickle(Poco::Net::SecureStreamSocket& socket)
+			/// Sends a header value a byte at a time and reads in between until
+			/// the client ends the connection. Returns the result of that read,
+			/// or -1 if the client did not end it within 3 seconds.
+		{
+			const std::string start("HTTP/1.1 200 OK\r\nX-Field: ");
+			socket.sendBytes(start.data(), static_cast<int>(start.size()));
+			const char value = 'v';
+			const Poco::Timespan interval(0, 50000);
+			const Poco::Clock started;
+			char buffer[256];
+			while (!started.isElapsed(3 * Poco::Clock::resolution()))
+			{
+				socket.sendBytes(&value, 1);
+				if (socket.poll(interval, Poco::Net::Socket::SELECT_READ))
+				{
+					const int n = socket.receiveBytes(buffer, sizeof(buffer));
+					if (n <= 0) return n;
+				}
+			}
+			return -1;
+		}
+
+		Poco::Net::SecureServerSocket _listener;
+		Poco::Thread _thread;
+		bool _joined = false;
+		bool _closedByAlert = false;
+	};
+#endif
 }
 
 
@@ -415,6 +545,64 @@ void HTTPTest::testHttpStatus()
 }
 
 
+void HTTPTest::testForbiddenWithErrorBody()
+{
+	// A 403 without insufficient_scope gets no token, with or without an OAuth client.
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.setFault(TestHTTPHost::FAULT_FORBIDDEN);
+	host.start();
+	int authorizations = 0;
+	Poco::AI::MCP::HTTP::OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:9/callback";
+	const auto pOAuth = std::make_shared<Poco::AI::MCP::HTTP::OAuthClient>(Poco::URI(host.url()), params, [&authorizations](const std::string&)
+	{
+		++authorizations;
+		return std::string();
+	});
+	for (const bool withOAuth: {false, true})
+	{
+		HTTPClient client{Poco::URI(host.url())};
+		if (withOAuth) client.setOAuthClient(pOAuth);
+		try
+		{
+			(void) client.listTools();
+			fail("a 403 must throw");
+		}
+		catch (const Poco::Net::HTTPException& exc)
+		{
+			assertTrue(exc.displayText().find("403") != std::string::npos);
+			assertTrue(exc.displayText().find("Not for this client") != std::string::npos);
+		}
+	}
+	assertEqual(0, authorizations);
+	assertEqual(2, host.requests());
+}
+
+
+void HTTPTest::testLocalHostWithoutProxy()
+{
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.start();
+	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
+	const Poco::UInt16 proxyPort = proxy.address().port();
+	HTTPClient client(Poco::URI(host.url()),
+		[proxyPort](const Poco::URI& uri)
+		{
+			auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+			pSession->setProxy("127.0.0.1", proxyPort);
+			return pSession;
+		});
+	client.setTimeout(Poco::Timespan(2, 0));
+	assertEqual(std::size_t(1), client.listTools().size());
+	// A connection to the proxy would wait in its backlog.
+	assertFalse(proxy.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ));
+}
+
+
 void HTTPTest::testEventStream()
 {
 	Server server;
@@ -565,6 +753,38 @@ void HTTPTest::testEventStreamDeadline()
 	catch (const Poco::TimeoutException&)
 	{
 	}
+}
+
+
+void HTTPTest::testDeadlineOverTLS()
+{
+	// The deadline aborts the connection below TLS, without a close_notify alert.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	TrickleHeadServer server;
+	Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+	HTTPClient client(Poco::URI("https://127.0.0.1:" + std::to_string(server.port()) + "/mcp"),
+		[pContext](const Poco::URI& uri)
+		{
+			return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
+		});
+	client.setTimeout(Poco::Timespan(0, 300000));
+	bool timedOut = false;
+	const Poco::Clock start;
+	try
+	{
+		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+	}
+	catch (const Poco::TimeoutException&)
+	{
+		timedOut = true;
+	}
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	server.join();
+
+	assertTrue(timedOut);
+	assertTrue(elapsed < Poco::Clock::resolution());
+	assertFalse(server.closedByAlert());
+#endif
 }
 
 
@@ -1113,12 +1333,15 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testInvalidAnnotationsDropped);
 	CppUnit_addTest(pSuite, HTTPTest, testErrorReplies);
 	CppUnit_addTest(pSuite, HTTPTest, testHttpStatus);
+	CppUnit_addTest(pSuite, HTTPTest, testForbiddenWithErrorBody);
+	CppUnit_addTest(pSuite, HTTPTest, testLocalHostWithoutProxy);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testCutEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testEventAtResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamDeadline);
+	CppUnit_addTest(pSuite, HTTPTest, testDeadlineOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testStaleKeepAlive);
 	CppUnit_addTest(pSuite, HTTPTest, testLostAnswerNotRepeated);
 	CppUnit_addTest(pSuite, HTTPTest, testAnswersRefused);

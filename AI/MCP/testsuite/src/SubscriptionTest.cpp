@@ -23,6 +23,7 @@
 #include "Poco/Mutex.h"
 #include <algorithm>
 #include <atomic>
+#include <list>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -107,6 +108,20 @@ namespace
 	}
 
 
+	void addGrow(Server& server)
+		/// Adds a tool that registers the tool its argument names.
+	{
+		Tool grow;
+		grow.name = "grow";
+		grow.handler = [&server](const Object::Ptr& pArgs, const RequestContext&)
+		{
+			addTool(server, pArgs->getValue<std::string>("name"));
+			return ToolResult();
+		};
+		server.registerTool(grow);
+	}
+
+
 	void addResource(Server& server, const std::string& uri)
 	{
 		Resource resource;
@@ -138,10 +153,9 @@ namespace
 	Server::SubscriptionHandle listen(Server& server, Inbox& inbox, const Id& id, const std::string& filter)
 		/// Opens a subscription, which the server must take.
 	{
-		Server::SubscriptionHandle subscription = 0;
-		const Object::Ptr pReply = server.listen(listenRequest(id, filter), RequestContext(), inbox.sink(), subscription);
-		if (!pReply.isNull() || subscription == 0) throw Poco::IllegalStateException("The server did not take the subscription");
-		return subscription;
+		const Server::ListenResult result = server.listen(listenRequest(id, filter), RequestContext(), inbox.sink());
+		if (!result.reply.isNull() || result.subscription == 0) throw Poco::IllegalStateException("The server did not take the subscription");
+		return result.subscription;
 	}
 
 
@@ -149,6 +163,30 @@ namespace
 		/// The id of the subscription a notification belongs to.
 	{
 		return pMessage->getObject("params")->getObject("_meta")->get(Poco::AI::MCP::META_SUBSCRIPTION_ID);
+	}
+
+
+	bool endsWithItsResult(const Inbox& inbox)
+		/// Returns true if the subscription got its result once, as its last
+		/// message.
+	{
+		const std::vector<Object::Ptr> messages = inbox.messages();
+		const auto results = std::count_if(messages.begin(), messages.end(), [](const Object::Ptr& pMessage) { return pMessage->has("result"); });
+		return results == 1 && messages.back()->has("result");
+	}
+
+
+	std::vector<Object::Ptr> served(Server& server, const std::string& input)
+		/// The messages serve() writes for the input.
+	{
+		std::istringstream in(input);
+		std::ostringstream out;
+		server.serve(in, out);
+		std::vector<Object::Ptr> messages;
+		std::istringstream lines(out.str());
+		std::string line;
+		while (std::getline(lines, line)) messages.push_back(parse(line));
+		return messages;
 	}
 }
 
@@ -172,11 +210,12 @@ void SubscriptionTest::testListen()
 	// The request stays open: no reply, and the acknowledgement as the first
 	// message of the subscription, which carries the id of the request and
 	// the notifications the server will send.
-	Server::SubscriptionHandle subscription = 0;
-	const Object::Ptr pReply = server.listen(
+	const Server::ListenResult result = server.listen(
 		listenRequest(Id(7), "{\"toolsListChanged\":true,\"promptsListChanged\":false,\"resourceSubscriptions\":[\"test://readme\"]}"),
-		RequestContext(), inbox.sink(), subscription);
-	assertTrue(pReply.isNull());
+		RequestContext(), inbox.sink());
+	assertTrue(result.reply.isNull());
+	assertTrue(!result.full);
+	const Server::SubscriptionHandle subscription = result.subscription;
 	assertTrue(subscription != 0);
 	assertTrue(server.subscribed(subscription));
 	assertEqual(std::size_t(1), server.subscriptionCount());
@@ -381,7 +420,7 @@ void SubscriptionTest::testSubscriptionLastsUntilClosed()
 	Server::SubscriptionHandle handles[3] = {0, 0, 0};
 	for (int i = 0; i < 3; ++i)
 	{
-		const Object::Ptr pReply = server.listen(listenRequest(Id(i + 1), "{}"), RequestContext(),
+		const Server::ListenResult result = server.listen(listenRequest(Id(i + 1), "{}"), RequestContext(),
 			[&server, &closing, &gone, &handles](const Object::Ptr& pMessage)
 			{
 				if (!pMessage->has("result")) return;
@@ -392,8 +431,9 @@ void SubscriptionTest::testSubscriptionLastsUntilClosed()
 					// come are not.
 					if (!server.subscribed(handle)) ++gone;
 				}
-			}, handles[i]);
-		assertTrue(pReply.isNull());
+			});
+		assertTrue(result.reply.isNull());
+		handles[i] = result.subscription;
 	}
 	server.closeSubscriptions();
 	assertEqual(3, closing.load());
@@ -407,38 +447,44 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 {
 	Server server;
 	buildServer(server);
-	Inbox inbox;
-	Poco::Event acknowledging;
-	Poco::Event changing;
-	const Server::NotificationSink keep = inbox.sink();
+
+	// The older subscription is told first: once it is, the change has found both.
+	Poco::Event found;
+	const Server::ListenResult older = server.listen(listenRequest(Id(1), "{\"toolsListChanged\":true}"), RequestContext(),
+		[&found](const Object::Ptr& pMessage)
+		{
+			if (pMessage->optValue<std::string>("method", "") == "notifications/tools/list_changed") found.set();
+		});
+	assertTrue(older.reply.isNull());
 
 	// A change that happens while the acknowledgement is on its way is not
 	// lost, and comes behind the acknowledgement.
-	std::thread changer([&server, &acknowledging, &changing]()
+	Inbox inbox;
+	const Server::NotificationSink keep = inbox.sink();
+	Poco::Event acknowledging;
+	std::atomic<bool> foundInTime(false);
+	std::thread changer([&server, &acknowledging]()
 	{
-		acknowledging.wait();
-		changing.set();
-		addTool(server, "second");
+		if (acknowledging.tryWait(10000)) addTool(server, "second");
 	});
-	Server::SubscriptionHandle subscription = 0;
-	const Object::Ptr pReply = server.listen(listenRequest(Id(1), "{\"toolsListChanged\":true}"), RequestContext(),
-		[&keep, &acknowledging, &changing](const Object::Ptr& pMessage)
+	const Server::ListenResult result = server.listen(listenRequest(Id(2), "{\"toolsListChanged\":true}"), RequestContext(),
+		[&keep, &acknowledging, &found, &foundInTime](const Object::Ptr& pMessage)
 		{
 			if (pMessage->optValue<std::string>("method", "") == "notifications/subscriptions/acknowledged")
 			{
-				// The change begins while this acknowledgement is not out yet.
 				acknowledging.set();
-				changing.wait();
-				std::this_thread::yield();
+				foundInTime = found.tryWait(10000);
 			}
 			keep(pMessage);
-		}, subscription);
+		});
 	changer.join();
-	assertTrue(pReply.isNull());
+	assertTrue(result.reply.isNull());
+	assertTrue(foundInTime);
 	assertEqual(std::size_t(2), inbox.size());
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), inbox.method(0));
 	assertEqual(std::string("notifications/tools/list_changed"), inbox.method(1));
-	server.unsubscribe(subscription);
+	server.unsubscribe(older.subscription);
+	server.unsubscribe(result.subscription);
 }
 
 
@@ -447,27 +493,26 @@ void SubscriptionTest::testSubscriptionLimit()
 	Server server;
 	buildServer(server);
 	Inbox inbox;
-	Server::SubscriptionHandle first = 0;
-	Server::SubscriptionHandle second = 0;
-	Server::SubscriptionHandle third = 99;
-	assertTrue(server.listen(listenRequest(Id(1), "{}"), RequestContext(), inbox.sink(), first, 2).isNull());
-	assertTrue(server.listen(listenRequest(Id(2), "{}"), RequestContext(), inbox.sink(), second, 2).isNull());
+	const Server::ListenResult first = server.listen(listenRequest(Id(1), "{}"), RequestContext(), inbox.sink(), 2);
+	assertTrue(first.reply.isNull());
+	assertTrue(server.listen(listenRequest(Id(2), "{}"), RequestContext(), inbox.sink(), 2).reply.isNull());
 
 	// A transport whose subscriptions each cost it a thread says how many
 	// the server may have: one more is refused, without a word to its sink.
-	const Object::Ptr pReply = server.listen(listenRequest(Id(3), "{}"), RequestContext(), inbox.sink(), third, 2);
-	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
-	assertEqual(3, pReply->getValue<int>("id"));
-	assertTrue(third == 0);
+	const Server::ListenResult beyond = server.listen(listenRequest(Id(3), "{}"), RequestContext(), inbox.sink(), 2);
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(beyond.reply));
+	assertEqual(3, beyond.reply->getValue<int>("id"));
+	assertTrue(beyond.subscription == 0);
+	assertTrue(beyond.full);
 	assertEqual(std::size_t(2), inbox.size());
 	assertEqual(std::size_t(2), server.subscriptionCount());
 
 	// One that ends makes room, and a transport without a limit has none.
-	server.unsubscribe(first);
-	assertTrue(server.listen(listenRequest(Id(4), "{}"), RequestContext(), inbox.sink(), third, 2).isNull());
-	assertTrue(third != 0);
-	Server::SubscriptionHandle fourth = 0;
-	assertTrue(server.listen(listenRequest(Id(5), "{}"), RequestContext(), inbox.sink(), fourth).isNull());
+	server.unsubscribe(first.subscription);
+	const Server::ListenResult third = server.listen(listenRequest(Id(4), "{}"), RequestContext(), inbox.sink(), 2);
+	assertTrue(third.reply.isNull());
+	assertTrue(third.subscription != 0);
+	assertTrue(server.listen(listenRequest(Id(5), "{}"), RequestContext(), inbox.sink()).reply.isNull());
 	assertEqual(std::size_t(3), server.subscriptionCount());
 
 	// The limit holds for requests that come at once.
@@ -478,9 +523,8 @@ void SubscriptionTest::testSubscriptionLimit()
 	{
 		clients.emplace_back([&server, &taken, i]()
 		{
-			Server::SubscriptionHandle subscription = 0;
-			const Object::Ptr pRefused = server.listen(listenRequest(Id(100 + i), "{}"), RequestContext(), [](const Object::Ptr&) {}, subscription, 3);
-			if (pRefused.isNull() && subscription != 0) ++taken;
+			const Server::ListenResult result = server.listen(listenRequest(Id(100 + i), "{}"), RequestContext(), [](const Object::Ptr&) {}, 3);
+			if (result.reply.isNull() && result.subscription != 0) ++taken;
 		});
 	}
 	for (std::thread& client: clients) client.join();
@@ -529,33 +573,32 @@ void SubscriptionTest::testListenRefused()
 	};
 	for (const std::string& params: invalid)
 	{
-		Server::SubscriptionHandle subscription = 99;
-		const Object::Ptr pReply = server.listen(request(Id(4), "subscriptions/listen", parse(params)), RequestContext(), inbox.sink(), subscription);
-		assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-		assertEqual(4, pReply->getValue<int>("id"));
-		assertTrue(subscription == 0);
+		const Server::ListenResult refused = server.listen(request(Id(4), "subscriptions/listen", parse(params)), RequestContext(), inbox.sink());
+		assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(refused.reply));
+		assertEqual(4, refused.reply->getValue<int>("id"));
+		assertTrue(refused.subscription == 0);
+		assertTrue(!refused.full);
 	}
 
 	// A request that is none of this revision is refused as any other.
-	Server::SubscriptionHandle subscription = 99;
-	Object::Ptr pReply = server.listen(parse("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"subscriptions/listen\",\"params\":{\"notifications\":{}}}"), RequestContext(), inbox.sink(), subscription);
-	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-	assertTrue(subscription == 0);
+	Server::ListenResult outcome = server.listen(parse("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"subscriptions/listen\",\"params\":{\"notifications\":{}}}"), RequestContext(), inbox.sink());
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(outcome.reply));
+	assertTrue(outcome.subscription == 0);
 
 	// Any other message gets the answer handle() gives it.
-	pReply = server.listen(request(Id(6), "tools/list"), RequestContext(), inbox.sink(), subscription);
-	assertTrue(result(pReply)->isArray("tools"));
-	assertTrue(subscription == 0);
-	pReply = server.listen(Poco::AI::MCP::Request::makeNotification("notifications/cancelled"), RequestContext(), inbox.sink(), subscription);
-	assertTrue(pReply.isNull());
-	assertTrue(subscription == 0);
+	outcome = server.listen(request(Id(6), "tools/list"), RequestContext(), inbox.sink());
+	assertTrue(result(outcome.reply)->isArray("tools"));
+	assertTrue(outcome.subscription == 0);
+	outcome = server.listen(Poco::AI::MCP::Request::makeNotification("notifications/cancelled"), RequestContext(), inbox.sink());
+	assertTrue(outcome.reply.isNull());
+	assertTrue(outcome.subscription == 0);
 
 	// A transport that cannot keep the request open has no such method:
 	// handle(), and listen() without a sink.
 	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(server.handle(listenRequest(Id(7), "{}"))));
-	pReply = server.listen(listenRequest(Id(8), "{}"), RequestContext(), Server::NotificationSink(), subscription);
-	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(pReply));
-	assertTrue(subscription == 0);
+	outcome = server.listen(listenRequest(Id(8), "{}"), RequestContext(), Server::NotificationSink());
+	assertEqual(code(ErrorCode::METHOD_NOT_FOUND), errorCode(outcome.reply));
+	assertTrue(outcome.subscription == 0);
 
 	assertEqual(std::size_t(0), inbox.size());
 	assertEqual(std::size_t(0), server.subscriptionCount());
@@ -598,17 +641,16 @@ void SubscriptionTest::testSinkThatThrows()
 	Server server;
 	buildServer(server);
 	std::atomic<int> calls(0);
-	Server::SubscriptionHandle subscription = 0;
-	const Object::Ptr pReply = server.listen(listenRequest(Id(1), "{\"toolsListChanged\":true}"), RequestContext(),
+	const Server::ListenResult result = server.listen(listenRequest(Id(1), "{\"toolsListChanged\":true}"), RequestContext(),
 		[&calls](const Object::Ptr&)
 		{
 			++calls;
 			throw std::runtime_error("the stream broke");
-		}, subscription);
+		});
 
 	// A sink that fails does not fail the change it was told of.
-	assertTrue(pReply.isNull());
-	assertTrue(subscription != 0);
+	assertTrue(result.reply.isNull());
+	assertTrue(result.subscription != 0);
 	addTool(server, "second");
 	server.closeSubscriptions();
 	assertEqual(3, calls.load());
@@ -619,15 +661,7 @@ void SubscriptionTest::testServe()
 {
 	Server server;
 	buildServer(server);
-	// A tool that changes the list of tools.
-	Tool grow;
-	grow.name = "grow";
-	grow.handler = [&server](const Object::Ptr& pArgs, const RequestContext&)
-	{
-		addTool(server, pArgs->getValue<std::string>("name"));
-		return ToolResult();
-	};
-	server.registerTool(grow);
+	addGrow(server);
 
 	const auto call = [](int id, const std::string& name)
 	{
@@ -722,14 +756,13 @@ void SubscriptionTest::testConcurrentSubscriptions()
 		{
 			for (int round = 0; round < 200; ++round)
 			{
-				Server::SubscriptionHandle subscription = 0;
 				// The counter is gone once the round is over: the sink must
 				// not be called after unsubscribe() has returned.
 				int own = 0;
-				const Object::Ptr pReply = server.listen(listenRequest(Id(i * 1000 + round), "{\"toolsListChanged\":true,\"resourceSubscriptions\":[\"test://readme\"]}"),
-					RequestContext(), [&own](const Object::Ptr&) { ++own; }, subscription);
-				if (!pReply.isNull() || subscription == 0) return;
-				server.unsubscribe(subscription);
+				const Server::ListenResult result = server.listen(listenRequest(Id(i * 1000 + round), "{\"toolsListChanged\":true,\"resourceSubscriptions\":[\"test://readme\"]}"),
+					RequestContext(), [&own](const Object::Ptr&) { ++own; });
+				if (!result.reply.isNull() || result.subscription == 0) return;
+				server.unsubscribe(result.subscription);
 				received += own;
 			}
 		});
@@ -741,6 +774,198 @@ void SubscriptionTest::testConcurrentSubscriptions()
 	assertEqual(std::size_t(0), server.subscriptionCount());
 	// Every subscription got its acknowledgement, at the least.
 	assertTrue(received.load() >= 800);
+}
+
+
+void SubscriptionTest::testCloseWhilePublishing()
+{
+	Server server;
+	buildServer(server);
+
+	// Each subscription gets its result once, and nothing after it.
+	constexpr int PUBLISHERS = 2;
+	constexpr int NOTIFICATIONS = 10000;
+	std::atomic<int> publishing(PUBLISHERS);
+	std::vector<std::thread> publishers;
+	for (int i = 0; i < PUBLISHERS; ++i)
+	{
+		publishers.emplace_back([&server, &publishing]()
+		{
+			for (int n = 0; n < NOTIFICATIONS; ++n) server.notifyResourceUpdated("test://readme");
+			--publishing;
+		});
+	}
+	std::list<Inbox> inboxes;
+	int id = 0;
+	while (publishing > 0)
+	{
+		for (int i = 0; i < 20; ++i) (void) listen(server, inboxes.emplace_back(), Id(++id), "{\"resourceSubscriptions\":[\"test://readme\"]}");
+		server.closeSubscriptions();
+	}
+	for (std::thread& publisher: publishers) publisher.join();
+	for (const Inbox& inbox: inboxes) assertTrue(endsWithItsResult(inbox));
+}
+
+
+void SubscriptionTest::testCloseSubscriptionsTwice()
+{
+	Server server;
+	buildServer(server);
+
+	// Two threads close at once; each subscription gets its result once.
+	constexpr int CLOSERS = 2;
+	for (int round = 0; round < 20; ++round)
+	{
+		std::list<Inbox> inboxes;
+		for (int i = 0; i < 200; ++i) (void) listen(server, inboxes.emplace_back(), Id(i + 1), "{}");
+		// Both threads begin at once.
+		std::atomic<int> ready(0);
+		std::vector<std::thread> closers;
+		for (int i = 0; i < CLOSERS; ++i)
+		{
+			closers.emplace_back([&server, &ready]()
+			{
+				++ready;
+				while (ready < CLOSERS) std::this_thread::yield();
+				server.closeSubscriptions();
+			});
+		}
+		for (std::thread& closer: closers) closer.join();
+		assertEqual(std::size_t(0), server.subscriptionCount());
+		for (const Inbox& inbox: inboxes) assertTrue(endsWithItsResult(inbox));
+	}
+}
+
+
+void SubscriptionTest::testClosedSubscriptionsLeaveRoom()
+{
+	Server server;
+	buildServer(server);
+	Tool closer;
+	closer.name = "close";
+	closer.handler = [&server](const Object::Ptr&, const RequestContext&)
+	{
+		server.closeSubscriptions();
+		return ToolResult();
+	};
+	server.registerTool(closer);
+
+	// More subscriptions, one after the other, than the stream may have at once.
+	constexpr int SUBSCRIPTIONS = 65;
+	std::string input;
+	for (int i = 1; i <= SUBSCRIPTIONS; ++i)
+	{
+		input += Poco::AI::MCP::serialize(listenRequest(Id(i), "{}")) + "\n";
+		input += Poco::AI::MCP::serialize(request(Id(1000 + i), "tools/call", parse("{\"name\":\"close\"}"))) + "\n";
+	}
+	const std::vector<Object::Ptr> messages = served(server, input);
+	// The acknowledgement, the result and the reply to the call.
+	assertEqual(std::size_t(3 * SUBSCRIPTIONS), messages.size());
+	for (const Object::Ptr& pMessage: messages) assertTrue(!pMessage->has("error"));
+}
+
+
+void SubscriptionTest::testInvalidListenKeepsSubscription()
+{
+	Server server;
+	buildServer(server);
+	addGrow(server);
+
+	// The refused request has the id of the lasting subscription.
+	const std::vector<Object::Ptr> messages = served(server,
+		Poco::AI::MCP::serialize(listenRequest(Id(1), "{\"toolsListChanged\":true}")) + "\n"
+		+ Poco::AI::MCP::serialize(listenRequest(Id(1), "{\"toolsListChanged\":1}")) + "\n"
+		+ Poco::AI::MCP::serialize(request(Id(2), "tools/call", parse("{\"name\":\"grow\",\"arguments\":{\"name\":\"second\"}}"))) + "\n");
+	assertEqual(std::size_t(4), messages.size());
+	assertEqual(std::string("notifications/subscriptions/acknowledged"), messages[0]->getValue<std::string>("method"));
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(messages[1]));
+	assertEqual(1, messages[1]->getValue<int>("id"));
+	assertEqual(std::string("notifications/tools/list_changed"), messages[2]->getValue<std::string>("method"));
+	assertEqual(1, subscriptionId(messages[2]).convert<int>());
+	assertEqual(2, messages[3]->getValue<int>("id"));
+	assertEqual(std::size_t(0), server.subscriptionCount());
+}
+
+
+void SubscriptionTest::testProgressAfterStreamFailure()
+{
+	Server server;
+	std::ostringstream out;
+	bool threw = false;
+	Tool work;
+	work.name = "work";
+	work.handler = [&out, &threw](const Object::Ptr&, const RequestContext& context)
+	{
+		// The client has gone away.
+		out.setstate(std::ios::badbit);
+		try
+		{
+			context.progress(1, 2);
+		}
+		catch (...)
+		{
+			threw = true;
+		}
+		return ToolResult();
+	};
+	server.registerTool(work);
+	const Object::Ptr pCall = request(Id(1), "tools/call", parse("{\"name\":\"work\"}"));
+	MCPTest::metaOf(pCall)->set("progressToken", "token");
+	std::istringstream in(Poco::AI::MCP::serialize(pCall) + "\n");
+
+	// Progress is dropped once the stream has failed; the reply then stops the server.
+	try
+	{
+		server.serve(in, out);
+		fail("a stream that fails must stop the server");
+	}
+	catch (const Poco::WriteFileException&)
+	{
+	}
+	assertTrue(!threw);
+}
+
+
+void SubscriptionTest::testServeWithConcurrentWriters()
+{
+	Server server;
+	buildServer(server);
+
+	// Subscription messages and progress from several threads: each comes whole, on its own line.
+	constexpr int CHANGERS = 2;
+	constexpr int CHANGES = 200;
+	constexpr int STEPS = 200;
+	Tool busy;
+	busy.name = "busy";
+	busy.handler = [&server](const Object::Ptr&, const RequestContext& context)
+	{
+		std::vector<std::thread> changers;
+		for (int i = 0; i < CHANGERS; ++i)
+		{
+			changers.emplace_back([&server]()
+			{
+				for (int n = 0; n < CHANGES; ++n) server.notifyResourceUpdated("test://readme");
+			});
+		}
+		for (int step = 1; step <= STEPS; ++step) context.progress(step);
+		for (std::thread& changer: changers) changer.join();
+		return ToolResult();
+	};
+	server.registerTool(busy);
+	const Object::Ptr pCall = request(Id(3), "tools/call", parse("{\"name\":\"busy\"}"));
+	MCPTest::metaOf(pCall)->set("progressToken", 3);
+	const std::vector<Object::Ptr> messages = served(server,
+		Poco::AI::MCP::serialize(listenRequest(Id(1), "{\"resourceSubscriptions\":[\"test://readme\"]}")) + "\n"
+		+ Poco::AI::MCP::serialize(listenRequest(Id(2), "{\"resourceSubscriptions\":[\"test://readme\"]}")) + "\n"
+		+ Poco::AI::MCP::serialize(pCall) + "\n");
+
+	std::map<std::string, int> methods;
+	for (const Object::Ptr& pMessage: messages) ++methods[pMessage->optValue<std::string>("method", "")];
+	assertEqual(2, methods["notifications/subscriptions/acknowledged"]);
+	assertEqual(2 * CHANGERS * CHANGES, methods["notifications/resources/updated"]);
+	assertEqual(STEPS, methods["notifications/progress"]);
+	assertEqual(std::size_t(2 + 2 * CHANGERS * CHANGES + STEPS + 1), messages.size());
+	assertEqual(3, messages.back()->getValue<int>("id"));
 }
 
 
@@ -773,6 +998,12 @@ CppUnit::Test* SubscriptionTest::suite()
 	CppUnit_addTest(pSuite, SubscriptionTest, testServe);
 	CppUnit_addTest(pSuite, SubscriptionTest, testServeEndsSubscriptions);
 	CppUnit_addTest(pSuite, SubscriptionTest, testConcurrentSubscriptions);
+	CppUnit_addTest(pSuite, SubscriptionTest, testCloseWhilePublishing);
+	CppUnit_addTest(pSuite, SubscriptionTest, testCloseSubscriptionsTwice);
+	CppUnit_addTest(pSuite, SubscriptionTest, testClosedSubscriptionsLeaveRoom);
+	CppUnit_addTest(pSuite, SubscriptionTest, testInvalidListenKeepsSubscription);
+	CppUnit_addTest(pSuite, SubscriptionTest, testProgressAfterStreamFailure);
+	CppUnit_addTest(pSuite, SubscriptionTest, testServeWithConcurrentWriters);
 
 	return pSuite;
 }

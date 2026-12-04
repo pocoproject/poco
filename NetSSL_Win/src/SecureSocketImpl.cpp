@@ -334,6 +334,12 @@ void SecureSocketImpl::abort()
 }
 
 
+void SecureSocketImpl::abortConnection()
+{
+	_pSocket->abortConnection();
+}
+
+
 int SecureSocketImpl::available() const
 {
 	if (_state == ST_ERROR) return 0;

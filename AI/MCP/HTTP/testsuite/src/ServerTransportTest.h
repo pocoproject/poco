@@ -39,6 +39,7 @@ public:
 	void testParamHeaders();
 	void testEncodedWords();
 	void testDecodedHeadersRefused();
+	void testMismatchLogEscapesHeaderName();
 	void testOtherRevisions();
 	void testReplyStatus();
 	void testEventStream();
@@ -51,6 +52,10 @@ public:
 	void testSubscriptionRefused();
 	void testSubscriptionOfFailingHost();
 	void testSubscriptionOfSlowClient();
+	void testSubscriptionEndsWhenLogChannelThrows();
+	void testKeepAliveRefused();
+	void testOtherListenErrorIsNot503();
+	void testClientLeavesDuringProgress();
 	void testContext();
 	void testBodyReadByHost();
 	void testUnavailable();

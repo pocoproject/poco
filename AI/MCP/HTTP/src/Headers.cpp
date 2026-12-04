@@ -13,6 +13,7 @@
 
 
 #include "Headers.h"
+#include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
@@ -191,6 +192,26 @@ Poco::Dynamic::Var valueAt(const Poco::JSON::Object::Ptr& pArguments, const std:
 	}
 	if (pObject.isNull() || path.empty()) return Poco::Dynamic::Var();
 	return pObject->get(path.back());
+}
+
+
+std::string loggable(const std::string& text)
+{
+	static constexpr char HEX[] = "0123456789abcdef";
+	std::string result;
+	for (const char c: text)
+	{
+		const unsigned char u = static_cast<unsigned char>(c);
+		if (u < 0x20 || u == 0x7F)
+		{
+			result += "\\x";
+			result += HEX[u >> 4];
+			result += HEX[u & 0x0F];
+		}
+		else result += c;
+		if (result.size() > MAX_LOGGED_TEXT) break;
+	}
+	return Impl::excerpt(result, MAX_LOGGED_TEXT);
 }
 
 

@@ -70,6 +70,9 @@ public:
 	void testSelectTimeoutBeyondIntMilliseconds();
 	void testSelectClosedSocket();
 	void testShutdownDuringClose();
+	void testShutdownCloseStress();
+	void testAbortConnectionDuringReceive();
+	void testAbortConnectionClosed();
 #if defined(POCO_OS_FAMILY_UNIX)
 	void testReceiveInterruptedWithTimeout();
 	void testReceiveWaitAllInterruptedKeepsTimeout();

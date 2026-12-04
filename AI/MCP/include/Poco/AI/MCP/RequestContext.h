@@ -71,13 +71,12 @@ struct AIMCP_API RequestContext
 		/// was given. It is valid while the handler runs, not after.
 
 	Poco::JSON::Object::Ptr inputResponses;
-		/// What the client answers to the input requests of an earlier round
-		/// of the request, by the keys of the requests (see
-		/// InputRequiredException). Never null within a handler of
-		/// tools/call, resources/read or prompts/get, and empty in the first
-		/// round; every member is an object. It comes from the client: a
-		/// handler checks what it reads from it, passes over keys it did not
-		/// ask for, and asks again for what is missing.
+		/// The client's answers to the input requests of an earlier round, by
+		/// request key (see InputRequiredException); every member is an
+		/// object. Null when the request carries no input responses, as in the
+		/// first round. It comes from the client: a handler checks what it
+		/// reads, ignores keys it did not ask for, and asks again for what is
+		/// missing.
 
 	std::string requestState;
 		/// The request state the server sent with an input_required result,
@@ -89,12 +88,11 @@ struct AIMCP_API RequestContext
 		/// when the client asked for no progress notifications.
 
 	std::function<void (const Poco::JSON::Object::Ptr& notification)> notify;
-		/// Sends the client a notification that belongs to the request,
-		/// ahead of the reply. Set by a transport that can send one:
-		/// Server::serve() and the Streamable HTTP transport, for a client
-		/// that accepts an event stream; empty otherwise. It is valid while
-		/// the handler runs, not after, and is called from the thread of the
-		/// handler.
+		/// Sends the client a notification of the request, ahead of the
+		/// reply. Set by Server::serve() and by the Streamable HTTP transport
+		/// for a client that accepts an event stream; empty otherwise. Valid
+		/// while the handler runs, and called from its thread. Does not throw:
+		/// a notification the transport cannot send is dropped.
 
 	bool subscriptions = false;
 		/// Whether the transport of the request can keep a

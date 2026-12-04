@@ -53,6 +53,8 @@ class AIMCP_API MissingCapabilityException: public MCPException
 	/// code of that error.
 {
 public:
+	MissingCapabilityException() = delete;
+
 	explicit MissingCapabilityException(const std::string& capability);
 		/// Creates the exception for the capability the client did not
 		/// declare, e.g. "sampling".
@@ -70,9 +72,16 @@ public:
 		/// Returns the name of the capability.
 
 	[[nodiscard]] const char* name() const noexcept override;
+		/// Returns a static string describing the exception.
+
 	[[nodiscard]] const char* className() const noexcept override;
+		/// Returns the name of the exception class.
+
 	[[nodiscard]] Poco::Exception* clone() const override;
+		/// Creates an exact copy of the exception.
+
 	[[noreturn]] void rethrow() const override;
+		/// Throws a copy of the exception.
 
 private:
 	std::string _capability;

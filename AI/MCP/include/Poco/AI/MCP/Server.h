@@ -23,7 +23,6 @@
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/RequestContext.h"
-#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
@@ -35,9 +34,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 
 namespace Poco::AI::MCP {
+
+
+class InputRequiredException;
+class TemplateMatcher;
 
 
 class AIMCP_API Server
@@ -101,17 +105,30 @@ public:
 
 	using NotificationSink = std::function<void (const Poco::JSON::Object::Ptr& message)>;
 		/// Takes the messages of a subscription to the client: the
-		/// acknowledgement, the notifications, and the result that closes the
-		/// subscription. The server calls it from the threads that change
-		/// what it offers, one call at a time for each subscription, and not
-		/// after unsubscribe() or closeSubscriptions() has returned. It does
-		/// not throw, and does not change what the server offers.
+		/// acknowledgement, the notifications and the closing result. Called
+		/// from the threads that change what the server offers, one call at a
+		/// time per subscription, and not after unsubscribe() or
+		/// closeSubscriptions() has returned. Must not throw, change what the
+		/// server offers, or call unsubscribe() or closeSubscriptions(): the
+		/// server holds their lock while it calls the sink.
 
 	using SubscriptionHandle = Poco::UInt64;
 		/// Names a subscription of the server; zero names none.
 
 	static constexpr std::size_t NO_SUBSCRIPTION_LIMIT = 0;
 		/// For listen(): any number of subscriptions.
+
+	struct ListenResult
+		/// What listen() answers.
+	{
+		Poco::JSON::Object::Ptr reply;
+			/// The reply; null while the subscription lasts and for a
+			/// notification.
+		SubscriptionHandle subscription = 0;
+			/// The subscription that began; zero if none did.
+		bool full = false;
+			/// True if the request was refused at the subscription limit.
+	};
 
 	enum class CacheScope
 		/// Whether caches may share what the server lists and returns.
@@ -218,23 +235,18 @@ public:
 		/// integer) gets an INVALID_REQUEST reply, without an id when it has
 		/// none that can be read. Only a valid notification gets no reply.
 
-	[[nodiscard]] Poco::JSON::Object::Ptr listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, NotificationSink sink, SubscriptionHandle& subscription, std::size_t maxSubscriptions = NO_SUBSCRIPTION_LIMIT);
-		/// The ingress of a transport that can keep a request open, for a
-		/// subscriptions/listen request: sends the acknowledgement to the
-		/// sink, which names the notifications the server will send, starts
-		/// the subscription, sets subscription to its handle and returns
-		/// null, as the request has no reply while the subscription lasts.
-		/// The transport ends the subscription with unsubscribe() when the
-		/// client cancels the request or goes away.
+	[[nodiscard]] ListenResult listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink& sink, std::size_t maxSubscriptions = NO_SUBSCRIPTION_LIMIT);
+		/// Ingress of a transport that can keep a request open: for a
+		/// subscriptions/listen request, sends the acknowledgement to the
+		/// sink, starts the subscription and returns its handle without a
+		/// reply. The transport ends the subscription with unsubscribe() when
+		/// the client cancels the request or goes away.
 		///
-		/// With a limit, the server takes the subscription only while it
-		/// has fewer than maxSubscriptions, and answers the request with
-		/// INTERNAL_ERROR otherwise: a transport whose subscriptions each
-		/// hold a thread names how many it can bear.
+		/// With a limit, a request beyond maxSubscriptions is answered with
+		/// INTERNAL_ERROR and full set.
 		///
-		/// A request the server refuses, and any other message, is answered
-		/// as handle() answers it, and subscription is set to zero. Never
-		/// throws.
+		/// A refused request, and any other message, is answered as handle()
+		/// answers it. Never throws.
 
 	void unsubscribe(SubscriptionHandle subscription);
 		/// Ends a subscription without a word to the client, which has
@@ -250,11 +262,13 @@ public:
 		/// Returns the number of subscriptions that last.
 
 	void closeSubscriptions();
-		/// Ends every subscription, e.g. before the application shuts down:
-		/// sends each the result of its subscriptions/listen request, which
-		/// tells the client that the subscription ended in good order. A
-		/// subscription counts as lasting, for subscribed(), until its
-		/// result has gone to its sink.
+		/// Ends every subscription, e.g. before shutdown: sends each, once and
+		/// as its last message, the result of its subscriptions/listen
+		/// request. A subscription counts for subscribed() until its result
+		/// has gone to its sink.
+		///
+		/// Note: a subscriptions/listen request that arrives meanwhile may
+		/// start a subscription that lasts; stop taking requests first.
 
 	void notifyResourceUpdated(const std::string& uri);
 		/// Tells the subscriptions that asked for the updates of the resource
@@ -288,6 +302,7 @@ private:
 	struct TemplateEntry
 	{
 		ResourceTemplate resourceTemplate;
+		std::shared_ptr<const TemplateMatcher> pMatcher;
 		ResourceTemplateReader reader;
 	};
 
@@ -305,7 +320,7 @@ private:
 		bool completions = false;
 	};
 
-	struct Subscription;
+	class Subscription;
 
 	enum class Change
 		/// What a subscription is told about.
@@ -325,26 +340,28 @@ private:
 		std::string loggerName = "AI.MCP.Server";
 	};
 
-	Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, SubscriptionHandle* pSubscription, std::size_t maxSubscriptions);
-	Poco::JSON::Object::Ptr dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	Poco::JSON::Object::Ptr dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
+	[[nodiscard]] Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pResult, std::size_t maxSubscriptions);
+	Poco::JSON::Object::Ptr dispatch(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr dispatchWithInput(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context) const;
 	Poco::JSON::Object::Ptr failed(const Id& id, const std::string& method, const std::string& what) const;
-	Poco::JSON::Object::Ptr onDiscover(const Id& id, const RequestContext& context);
-	Poco::JSON::Object::Ptr onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, SubscriptionHandle& subscription, std::size_t maxSubscriptions);
-	void publish(Change change, const std::string& uri = std::string());
-	Poco::JSON::Object::Ptr onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	Poco::JSON::Object::Ptr onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onResourceTemplatesList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	Poco::JSON::Object::Ptr onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params);
-	Poco::JSON::Object::Ptr onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	Poco::JSON::Object::Ptr onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context);
-	Poco::JSON::Object::Ptr complete(const Id& id, Poco::JSON::Object::Ptr result, bool cacheable);
-	Poco::JSON::Object::Ptr inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context);
-	Poco::JSON::Object::Ptr finish(const Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType);
+	[[nodiscard]] Poco::JSON::Object::Ptr exceptionReply(const Id& id, const std::string& method) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onDiscover(const Id& id, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onListen(const Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& result, std::size_t maxSubscriptions);
+	void publish(Change change, const std::string& uri = std::string()) const;
+	Poco::JSON::Object::Ptr onToolsList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onToolsCall(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	Poco::JSON::Object::Ptr onResourcesList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onResourceTemplatesList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onResourcesRead(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	Poco::JSON::Object::Ptr onPromptsList(const Id& id, const Poco::JSON::Object::Ptr& params) const;
+	Poco::JSON::Object::Ptr onPromptsGet(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr findCompleter(const Id& id, const Poco::JSON::Object::Ptr& ref, Completer& completer) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr complete(const Id& id, Poco::JSON::Object::Ptr result, bool cacheable) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr inputRequired(const Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr finish(const Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType, const Settings& current) const;
 	Settings settings() const;
-	Features features() const;
+	[[nodiscard]] Features features() const;
 
 	Server(const Server&) = delete;
 	Server& operator = (const Server&) = delete;
@@ -352,7 +369,9 @@ private:
 	mutable Poco::FastMutex _mutex;
 	std::map<std::string, Tool> _tools;
 	std::map<std::string, ResourceEntry> _resources;
-	std::map<std::string, TemplateEntry> _templates;
+	std::shared_ptr<const std::vector<TemplateEntry>> _pTemplates = std::make_shared<const std::vector<TemplateEntry>>();
+		/// In URI template order. A registration replaces the vector, so that
+		/// readers match URIs without the lock.
 	std::map<std::string, PromptEntry> _prompts;
 	std::map<std::string, Completer> _promptCompleters;
 	std::map<std::string, Completer> _resourceCompleters;

@@ -79,7 +79,8 @@ public:
 		FAULT_CUT_BODY,         /// Sends half of the body, and closes the connection
 		FAULT_ONE_LINE,         /// Sends the reply as the one event of a stream, on one data line
 		FAULT_TRICKLE_HEAD,     /// Sends the head of an answer one byte every 20 ms
-		FAULT_CONTINUE_FLOOD    /// Sends a 100 Continue every 100 ms, and no answer
+		FAULT_CONTINUE_FLOOD,   /// Sends a 100 Continue every 100 ms, and no answer
+		FAULT_FORBIDDEN         /// Answers 403 with an error for the request, and no challenge
 	};
 
 	explicit TestHTTPHost(Poco::AI::MCP::Server& server, ReplyMode replyMode = REPLY_JSON):
@@ -306,6 +307,10 @@ private:
 			case FAULT_ERROR_OTHER_ID:
 				sendJson(response, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST,
 					Poco::AI::MCP::Response::error(Poco::AI::MCP::Id(std::string("someone-else")), Poco::AI::MCP::ErrorCode::INVALID_PARAMS, "Not yours"));
+				return;
+			case FAULT_FORBIDDEN:
+				sendJson(response, Poco::Net::HTTPResponse::HTTP_FORBIDDEN,
+					Poco::AI::MCP::Response::error(reply.message->get("id"), Poco::AI::MCP::ErrorCode::INVALID_REQUEST, "Not for this client"));
 				return;
 			case FAULT_OVERSIZED:
 				if (reply.message->isObject("result"))

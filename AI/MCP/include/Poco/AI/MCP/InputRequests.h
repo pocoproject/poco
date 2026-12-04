@@ -49,11 +49,17 @@ public:
 	InputRequests(const InputRequests& other);
 		/// Creates a copy that shares no object with the other.
 
+	InputRequests(InputRequests&& other) noexcept;
+		/// Takes over the requests of the other, which is then empty.
+
 	~InputRequests();
 		/// Destroys the requests.
 
 	InputRequests& operator = (const InputRequests& other);
 		/// Assigns a copy that shares no object with the other.
+
+	InputRequests& operator = (InputRequests&& other) noexcept;
+		/// Takes over the requests of the other, which is then empty.
 
 	InputRequests& elicit(const std::string& key, const std::string& message, const Poco::JSON::Object::Ptr& requestedSchema);
 		/// Adds an elicitation/create request, which asks the user to fill in
@@ -107,6 +113,7 @@ public:
 
 private:
 	Poco::JSON::Object::Ptr _pRequests;
+		/// Null until the first request is added, and after a move.
 };
 
 
@@ -119,14 +126,13 @@ class AIMCP_API InputRequiredException: public Poco::Exception
 	/// stateless, so what the handler has to remember between the rounds
 	/// goes into the request state.
 	///
-	/// The request state is an opaque string that comes back through the
-	/// client, and whoever holds the client may have changed it: a handler
-	/// whose decisions depend on the state protects it, e.g. with an HMAC
-	/// (Poco::HMACEngine) over the state, the caller and an expiry time, and
-	/// refuses a state that fails the check with a RequestRefusedException
-	/// with code INVALID_PARAMS.
+	/// The request state is an opaque string that passes through the client,
+	/// which may change it: a handler whose decisions depend on it signs it
+	/// with a RequestStateSigner.
 {
 public:
+	InputRequiredException() = delete;
+
 	explicit InputRequiredException(const InputRequests& requests, const std::string& requestState = std::string());
 		/// Creates the exception with the requests and the request state;
 		/// without a state, the result carries none.
@@ -151,9 +157,16 @@ public:
 		/// Returns the request state; empty for none.
 
 	[[nodiscard]] const char* name() const noexcept override;
+		/// Returns a static string describing the exception.
+
 	[[nodiscard]] const char* className() const noexcept override;
+		/// Returns the name of the exception class.
+
 	[[nodiscard]] Poco::Exception* clone() const override;
+		/// Creates an exact copy of the exception.
+
 	[[noreturn]] void rethrow() const override;
+		/// Throws a copy of the exception.
 
 private:
 	InputRequests _requests;

@@ -152,6 +152,15 @@ void IPAddressTest::testParse()
 	assertTrue (IPAddress::tryParse("255.255.255.255", ip));
 	assertTrue (IPAddress::tryParse("192.168.1.120", ip));
 	assertTrue (!IPAddress::tryParse("192.168.1.280", ip));
+	for (const char* zero: {"0", "00", "0x0", "0.0", "0.0.0"})
+	{
+		ip = IPAddress("10.0.0.1");
+		assertTrue (IPAddress::tryParse(zero, ip));
+		assertTrue (ip.isWildcard());
+		assertTrue (IPAddress(zero).isWildcard());
+	}
+	assertFalse (IPAddress::tryParse("0.0.0.256", ip));
+	assertFalse (IPAddress::tryParse("x", ip));
 
 	ip = IPAddress::parse("192.168.1.120");
 	try

@@ -6,7 +6,7 @@
 
 include $(POCO_BASE)/build/rules/global
 
-objects = MCPException Message Implementation JSONCopy RequestContext RequestStateSigner InputRequests ToolResult Resource Tool Server Client StreamClient ProcessClient
+objects = MCPException Message Implementation JSONCopy InputMethods RequestContext RequestStateSigner InputRequests ToolResult TemplateMatcher Resource Tool Server Client StreamClient ProcessClient
 
 target         = PocoAIMCP
 target_version = $(LIBVERSION)

@@ -85,6 +85,7 @@ public:
 	void shutdownReceive() override;
 	int shutdownSend() override;
 	int shutdown() override;
+	void abortConnection() override;
 	int sendTo(const void* buffer, int length, const SocketAddress& address, int flags = 0) override;
 	int receiveFrom(void* buffer, int length, SocketAddress& address, int flags = 0) override;
 	void sendUrgent(unsigned char data) override;

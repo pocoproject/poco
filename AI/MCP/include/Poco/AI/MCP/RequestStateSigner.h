@@ -19,9 +19,9 @@
 
 
 #include "Poco/AI/MCP/MCP.h"
-#include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Timespan.h"
+#include <chrono>
 #include <cstddef>
 #include <string>
 
@@ -29,38 +29,47 @@
 namespace Poco::AI::MCP {
 
 
+struct RequestContext;
+
+
 class AIMCP_API RequestStateSigner
 	/// Signs the request state a handler sends with an input_required
-	/// result (see InputRequiredException), and checks the state the client
-	/// sends back. The state passes through the client, which may have
-	/// changed it, kept it for too long, or taken it from another request
-	/// or another caller: a handler whose decisions depend on its state
-	/// signs it.
+	/// result (see InputRequiredException) and checks the state the client
+	/// sends back, which the client may have changed, kept too long or
+	/// taken from another caller.
 	///
-	/// A signed state carries a JSON object, the time it expires at, and an
-	/// HMAC (SHA-256) with the key of the signer over both, the purpose the
-	/// handler names and the principal of the caller (Identity::principal).
-	/// The purpose ties a state to what it was made for: the name of the
-	/// tool, and what else of the request the state depends on.
+	/// A signed state carries a JSON object, its expiry time and an HMAC
+	/// (SHA-256) over both, the purpose and the caller's principal
+	/// (Identity::principal). The purpose names what the state is for: the
+	/// tool, and what else of the request the state depends on. The state is
+	/// signed, not encrypted: the client can read it.
 	///
-	/// The state is signed, not encrypted: the client can read it.
+	/// A state is valid for every request of its purpose and caller until it
+	/// expires, also more than once; a handler that must act on a state only
+	/// once tracks the states it took. Callers that no transport signed in
+	/// share the empty principal.
 	///
-	/// Servers that answer the requests of one client in turn, behind a load
-	/// balancer, share one key. A signer has no state of its own after its
-	/// construction: one serves the requests of all threads.
+	/// Servers behind a load balancer share one key. A signer does not change
+	/// after construction; one serves all threads.
 {
 public:
 	static constexpr std::size_t KEY_SIZE = 32;
 		/// The size of a key generateKey() makes, in bytes.
 
-	static constexpr int DEFAULT_LIFETIME_SECONDS = 600;
-		/// How long a state is good for by default, in seconds.
+	static constexpr std::size_t MIN_KEY_SIZE = 16;
+		/// The minimum size of a key, in bytes.
 
-	explicit RequestStateSigner(const std::string& key, const Poco::Timespan& lifetime = Poco::Timespan(DEFAULT_LIFETIME_SECONDS, 0));
-		/// Creates a signer with a key, the bytes of a secret, and the time
-		/// a state is good for, counted from its signing.
+	static constexpr std::chrono::seconds DEFAULT_LIFETIME{600};
+		/// How long a state is good for by default.
+
+	RequestStateSigner() = delete;
+
+	explicit RequestStateSigner(const std::string& key, const Poco::Timespan& lifetime = Poco::Timespan(DEFAULT_LIFETIME));
+		/// Creates a signer with a secret key and the lifetime of a state,
+		/// counted from its signing.
 		///
-		/// Throws Poco::InvalidArgumentException if the key is empty.
+		/// Throws Poco::InvalidArgumentException if the key is shorter than
+		/// MIN_KEY_SIZE.
 
 	~RequestStateSigner();
 		/// Destroys the signer.

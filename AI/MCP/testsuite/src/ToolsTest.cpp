@@ -226,6 +226,8 @@ void ToolsTest::testCallErrors()
 	pReply = server.handle(MCPTest::request(Id(6), "tools/call", parse("{\"name\":\"echo\",\"arguments\":[1,2]}")));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 	assertEqual(6, pReply->getValue<int>("id"));
+	// An object held by value is refused too: the handler gets a non-null arguments object.
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(callTool(server, 7, std::string("echo"), Poco::JSON::Object())));
 }
 
 

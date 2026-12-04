@@ -97,15 +97,16 @@ public:
 
 private:
 	void abort();
-		/// Shuts the connection down, so that a read or write the calling
-		/// thread blocks in returns. The calling thread closes the socket.
+		/// Aborts the connection with SocketImpl::abortConnection(), which does
+		/// not wait for a read that holds the TLS connection. The thread that
+		/// runs the call closes the socket.
 
 	void keepSocket();
 		/// Once connected: the abort shuts down the socket the session has
 		/// now, which is another one when the session went through a proxy.
 
 	void shutdown();
-		/// Shuts the connection of the socket down, if it has one.
+		/// Aborts the connection of the socket, if it has one; see abort().
 
 	ProviderCall(const ProviderCall&) = delete;
 	ProviderCall& operator = (const ProviderCall&) = delete;

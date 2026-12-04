@@ -24,6 +24,7 @@
 #include "Poco/ByteOrder.h"
 #include "Poco/String.h"
 #include "Poco/Types.h"
+#include <optional>
 
 
 using Poco::RefCountedObject;
@@ -259,31 +260,25 @@ bool IPv4AddressImpl::isGlobalMC() const
 
 IPv4AddressImpl IPv4AddressImpl::parse(const std::string& addr)
 {
+	return tryParse(addr).value_or(IPv4AddressImpl());
+}
+
+
+std::optional<IPv4AddressImpl> IPv4AddressImpl::tryParse(const std::string& addr)
+{
 	// The C functions below stop at an embedded NUL.
-	if (addr.empty() || addr.find('\0') != std::string::npos) return IPv4AddressImpl();
+	if (addr.empty() || addr.find('\0') != std::string::npos) return std::nullopt;
+	struct in_addr ia{};
 #if defined(_WIN32)
-	struct in_addr ia;
 	ia.s_addr = inet_addr(addr.c_str());
-	if (ia.s_addr == INADDR_NONE && addr != "255.255.255.255")
-		return IPv4AddressImpl();
-	else
-		return IPv4AddressImpl(&ia);
-#else
-#if __GNUC__ < 3 || defined(POCO_VXWORKS)
-	struct in_addr ia;
+	if (ia.s_addr == INADDR_NONE && addr != "255.255.255.255") return std::nullopt;
+#elif __GNUC__ < 3 || defined(POCO_VXWORKS)
 	ia.s_addr = inet_addr(const_cast<char*>(addr.c_str()));
-	if (ia.s_addr == INADDR_NONE && addr != "255.255.255.255")
-		return IPv4AddressImpl();
-	else
-		return IPv4AddressImpl(&ia);
+	if (ia.s_addr == INADDR_NONE && addr != "255.255.255.255") return std::nullopt;
 #else
-	struct in_addr ia;
-	if (inet_aton(addr.c_str(), &ia))
-		return IPv4AddressImpl(&ia);
-	else
-		return IPv4AddressImpl();
+	if (inet_aton(addr.c_str(), &ia) == 0) return std::nullopt;
 #endif
-#endif
+	return IPv4AddressImpl(&ia);
 }
 
 

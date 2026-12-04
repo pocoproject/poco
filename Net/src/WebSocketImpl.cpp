@@ -700,6 +700,12 @@ int WebSocketImpl::shutdown()
 }
 
 
+void WebSocketImpl::abortConnection()
+{
+	_pStreamSocketImpl->abortConnection();
+}
+
+
 int WebSocketImpl::sendTo(const void* buffer, int length, const SocketAddress& address, int flags)
 {
 	throw Poco::InvalidAccessException("Cannot sendTo() on a WebSocketImpl");
