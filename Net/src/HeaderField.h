@@ -92,6 +92,10 @@ public:
 		///
 		/// Throws a MessageException if a mailbox that cannot be parsed contains
 		/// non-ASCII characters.
+
+	static void appendQuotedString(std::string_view value, std::string& result);
+		/// Appends value to result as an RFC 9110 quoted-string, enclosed in
+		/// double quotes with each '"' and '\' preceded by a backslash.
 };
 
 

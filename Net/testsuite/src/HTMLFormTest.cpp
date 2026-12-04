@@ -152,6 +152,31 @@ void HTMLFormTest::testWriteMultipart()
 }
 
 
+void HTMLFormTest::testWriteMultipartEscaping()
+{
+	HTMLForm form(HTMLForm::ENCODING_MULTIPART);
+	form.set("a\"b\r\nc\\d", "value1");
+	form.addPart("p\"1\r\n", new StringPartSource("data", "text/plain", "f\"i\r\nle\\1.txt"));
+
+	std::ostringstream ostr;
+	form.write(ostr, "MIME_boundary_0123456789");
+	const std::string s = ostr.str();
+	assertEqual (
+		"--MIME_boundary_0123456789\r\n"
+		"Content-Disposition: form-data; name=\"a%22b%0D%0Ac\\d\"\r\n"
+		"\r\n"
+		"value1\r\n"
+		"--MIME_boundary_0123456789\r\n"
+		"Content-Disposition: form-data; name=\"p%221%0D%0A\"; filename=\"f%22i%0D%0Ale\\1.txt\"\r\n"
+		"Content-Type: text/plain\r\n"
+		"\r\n"
+		"data\r\n"
+		"--MIME_boundary_0123456789--\r\n",
+		s);
+	assertEqual (s.length(), form.calculateContentLength());
+}
+
+
 void HTMLFormTest::testReadUrlGET()
 {
 	HTTPRequest req("GET", "/form.cgi?field1=value1&field2=value%202&field3=value%3D3&field4=value%264");
@@ -501,6 +526,7 @@ CppUnit::Test* HTMLFormTest::suite()
 
 	CppUnit_addTest(pSuite, HTMLFormTest, testWriteUrl);
 	CppUnit_addTest(pSuite, HTMLFormTest, testWriteMultipart);
+	CppUnit_addTest(pSuite, HTMLFormTest, testWriteMultipartEscaping);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlGET);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlGETMultiple);
 	CppUnit_addTest(pSuite, HTMLFormTest, testReadUrlGETAll);

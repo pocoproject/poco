@@ -29,6 +29,7 @@ public:
 	void testRead1();
 	void testRead2();
 	void testRead3();
+	void testReadNoAutoDecode();
 	void testInvalid1();
 	void testInvalid2();
 	void testInvalid3();

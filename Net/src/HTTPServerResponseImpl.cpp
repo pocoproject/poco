@@ -31,6 +31,7 @@
 #include "Poco/DateTimeFormat.h"
 #include "Poco/Error.h"
 #include "Poco/Net/NetException.h"
+#include "HeaderField.h"
 #include <memory>
 
 
@@ -189,9 +190,8 @@ void HTTPServerResponseImpl::requireAuthentication(const std::string& realm)
 	poco_assert (!_pStream);
 
 	setStatusAndReason(HTTPResponse::HTTP_UNAUTHORIZED);
-	std::string auth("Basic realm=\"");
-	auth.append(realm);
-	auth.append("\"");
+	std::string auth("Basic realm=");
+	HeaderField::appendQuotedString(realm, auth);
 	set("WWW-Authenticate"s, auth);
 }
 
