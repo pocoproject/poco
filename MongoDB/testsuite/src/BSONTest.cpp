@@ -606,6 +606,45 @@ void BSONTest::testInt64()
 }
 
 
+void BSONTest::testGetIntegerDoubleRange()
+{
+	Document doc;
+	doc.add("truncated", 2.9);
+	doc.add("lowest", -9223372036854775808.0);
+	doc.add("huge", 1e300);
+	doc.add("twoTo63", 9223372036854775808.0);
+	doc.add("infinity", std::numeric_limits<double>::infinity());
+	doc.add("nan", std::numeric_limits<double>::quiet_NaN());
+
+	assertEqual(2, doc.getInteger("truncated"));
+	assertEqual(std::numeric_limits<Poco::Int64>::min(), doc.getInteger("lowest"));
+	for (const std::string& name: {"huge"s, "twoTo63"s, "infinity"s, "nan"s})
+	{
+		try
+		{
+			(void) doc.getInteger(name);
+			fail("getInteger() must reject the double " + name);
+		}
+		catch (Poco::RangeException&)
+		{
+		}
+	}
+
+	OpMsgMessage doubleReply;
+	doubleReply.body().add("ok", 1.0);
+	assertTrue(doubleReply.responseOk());
+	OpMsgMessage failedReply;
+	failedReply.body().add("ok", 0.0);
+	assertFalse(failedReply.responseOk());
+	OpMsgMessage int32Reply;
+	int32Reply.body().add("ok", Poco::Int32{1});
+	assertTrue(int32Reply.responseOk());
+	OpMsgMessage int64Reply;
+	int64Reply.body().add("ok", Poco::Int64{1});
+	assertTrue(int64Reply.responseOk());
+}
+
+
 void BSONTest::testTimestamp()
 {
 	Document::Ptr doc = new Document();
@@ -2672,6 +2711,7 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testBool);
 	CppUnit_addTest(pSuite, BSONTest, testInt32);
 	CppUnit_addTest(pSuite, BSONTest, testInt64);
+	CppUnit_addTest(pSuite, BSONTest, testGetIntegerDoubleRange);
 	CppUnit_addTest(pSuite, BSONTest, testTimestamp);
 	CppUnit_addTest(pSuite, BSONTest, testNull);
 	CppUnit_addTest(pSuite, BSONTest, testBSONTimestamp);
