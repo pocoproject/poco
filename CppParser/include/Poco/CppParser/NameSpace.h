@@ -67,8 +67,12 @@ public:
 		/// if no symbol can be found. The name can include
 		/// a namespace.
 		///
-		/// If more than one symbol has the name (overloaded
-		/// functions), the one declared first is returned.
+		/// Before ::, only classes and namespaces are considered.
+		/// The name following :: is looked up only in the selected scope.
+		/// Within a class, its unqualified name denotes the class itself.
+		/// Otherwise, if several declarations match (including constructors
+		/// for a qualified name such as Node::Node), the one declared first
+		/// is returned.
 
 	[[nodiscard]] Symbol* lookupMember(const std::string& name) const;
 		/// Returns the symbol with the given unqualified name that is
@@ -120,11 +124,8 @@ public:
 	[[nodiscard]] std::string toString() const;
 
 private:
-	[[nodiscard]] Symbol* lookup(const std::string& name, std::set<const NameSpace*>& alreadyVisited) const;
-		/// Looks up the given name in the symbol table
-		/// and returns the corresponding symbol, or null
-		/// if no symbol can be found. The name can include
-		/// a namespace.
+	[[nodiscard]] Symbol* lookup(const std::string& name, std::set<const NameSpace*>& alreadyVisited, bool qualified = false) const;
+		/// If qualified, look for a member of the scope selected by ::.
 
 protected:
 	void extract(Symbol::Kind kind, SymbolTable& table) const;
