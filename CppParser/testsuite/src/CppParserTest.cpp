@@ -885,9 +885,8 @@ void CppParserTest::testLookupQualifiedName()
 namespace FunctionFirst {
 	void Config();
 	struct Config { enum Mode { On }; };
-	namespace Inner { struct Config {}; }
 }
-namespace ClassFirst {
+namespace TypeFirst {
 	struct Config { enum Mode { On }; };
 	void Config();
 }
@@ -905,12 +904,27 @@ namespace ClassFirst {
 		assertTrue (pMode->kind() == Symbol::SYM_ENUM);
 		assertTrue (pMode->fullName() == ns + "::Config::Mode");
 	};
-	check("ClassFirst", Symbol::SYM_STRUCT);
+	check("TypeFirst", Symbol::SYM_STRUCT);
 	check("FunctionFirst", Symbol::SYM_FUNCTION);
+}
 
-	const auto* pInner = dynamic_cast<const NameSpace*>(NameSpace::root()->lookup("FunctionFirst::Inner"));
+
+void CppParserTest::testLookupQualifiedNameShadowing()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace ClassFirst {
+	struct Config { enum Mode { On }; };
+	void Config();
+	namespace Inner { struct Config {}; }
+}
+)", st);
+
+	const auto* pInner = dynamic_cast<const NameSpace*>(NameSpace::root()->lookup("ClassFirst::Inner"));
 	assertTrue (pInner != nullptr);
-	assertTrue (pInner->lookup("Config::Mode") == nullptr);
+	assertTrue (pInner->nameSpace()->lookup("Config::Mode") != nullptr);
+	if (const auto* pMode = pInner->lookup("Config::Mode"); pMode != nullptr)
+		failmsg("unexpected enclosing symbol " + pMode->fullName());
 }
 
 
@@ -1982,6 +1996,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testLookupOverloadedFunction);
 	CppUnit_addTest(pSuite, CppParserTest, testLookupInjectedClassName);
 	CppUnit_addTest(pSuite, CppParserTest, testLookupQualifiedName);
+	CppUnit_addTest(pSuite, CppParserTest, testLookupQualifiedNameShadowing);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConcept);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptRequiresExpression);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptConjunction);

@@ -68,9 +68,11 @@ public:
 		/// a namespace.
 		///
 		/// Before ::, only classes and namespaces are considered.
+		/// The name following :: is looked up only in the selected scope.
 		/// Within a class, its unqualified name denotes the class itself.
 		/// Otherwise, if several declarations match (including constructors
-		/// for a qualified name such as Node::Node), the first is returned.
+		/// for a qualified name such as Node::Node), the one declared first
+		/// is returned.
 
 	[[nodiscard]] Symbol* lookupMember(const std::string& name) const;
 		/// Returns the symbol with the given unqualified name that is

@@ -133,6 +133,7 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 		alreadyVisited.insert(this);
 		return root()->lookup(tail, alreadyVisited);
 	}
+	// find() may return any of several symbols with the same name
 	const auto [it, itEnd] = _symbols.equal_range(head);
 	if (it != itEnd)
 	{
@@ -165,7 +166,7 @@ Symbol* NameSpace::lookup(const std::string& name, std::set<const NameSpace*>& a
 		}
 	}
 	auto* pNS = nameSpace();
-	if (!qualified && !pSymbol && pNS && !alreadyVisited.contains(pNS))
+	if (!qualified && pSymbol == nullptr && pNS != nullptr && !alreadyVisited.contains(pNS))
 	{
 		// if we have to go up, never push the NS!
 		if (currentNSInserted)
