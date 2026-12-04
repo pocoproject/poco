@@ -47,6 +47,10 @@ public:
 	void testRotateAtTimeHourLocal();
 	void testRotateAtTimeMinUTC();
 	void testRotateAtTimeMinLocal();
+	void testRotateAtTimeDaily();
+		/// Checks both sides of a daily deadline.
+	void testRotateAtTimeAfterClockJump();
+		/// Checks that missed deadlines cause a single rotation.
 	void testRotateAtTimeInvalid();
 	void testRotateByStrategy();
 	void testArchive();
@@ -64,6 +68,7 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+		template <class DT> void checkRotateAtTimeAfterClockJump();
 		template <class D> std::string rotation(TimeRotation rtype) const;
 		void remove(const std::string& baseName);
 		std::string filename() const;

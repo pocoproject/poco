@@ -26,6 +26,7 @@
 #include "Poco/StringTokenizer.h"
 #include "Poco/DateTimeParser.h"
 #include "Poco/NumberParser.h"
+#include <utility>
 
 
 namespace Poco {
@@ -58,7 +59,8 @@ public:
 
 template <class DT>
 class RotateAtTimeStrategy: public RotateStrategy
-	/// The file is rotated at specified [day,][hour]:minute
+	/// The file is rotated at specified [day,][hour]:minute.
+	/// If several rotation times have passed, the file is rotated once.
 	///
 	/// The hour must be in the range 0-23 and the minute in the range 0-59,
 	/// otherwise the constructor throws an InvalidArgumentException.
@@ -101,40 +103,38 @@ public:
 		default:
 			throw InvalidArgumentException("Invalid rotation time specified.");
 		}
-		getNextRollover();
+		updateRollover(DT(), true);
 	}
 
 	~RotateAtTimeStrategy() override = default;
 
 	[[nodiscard]] bool mustRotate([[maybe_unused]] LogFile* pFile) override
 	{
-		if (DT() >= _threshold)
-		{
-			getNextRollover();
-			return true;
-		}
-		return false;
+		return updateRollover(DT(), false);
 	}
 
 private:
-	void getNextRollover()
+	bool updateRollover(DT time, bool initialize)
+		/// Sets the initial deadline or advances an expired one. Returns true
+		/// if a deadline was set. The search uses its own clock sample.
 	{
-		// A change of the UTC offset, such as the start of daylight saving time, and the millisecond
-		// added per step can each skip one occurrence, so the rotation time is reached within three weeks.
+		if (!initialize && !(std::move(time) >= _threshold)) return false;
+
+		// A change of the UTC offset can skip one occurrence of the rotation time.
 		constexpr int MAX_STEPS = 3*7*24*60;
-		Timespan tsp(0, 0, 1, 0, 1000); // 0,00:01:00.001
+		Timespan step(Timespan::MINUTES);
 		int steps = 0;
 		do
 		{
 			if (++steps > MAX_STEPS)
 				poco_bugcheck_msg("Rotation time not reached within three weeks");
-			_threshold += tsp;
+			time += step;
 		}
-		while (!(_threshold.minute() == _minute &&
-				 (-1 == _hour || _threshold.hour() == _hour) &&
-				 (-1 == _day  || _threshold.dayOfWeek() == _day)));
-		// round to :00.0 seconds
-		_threshold.assign(_threshold.year(), _threshold.month(), _threshold.day(), _threshold.hour(), _threshold.minute());
+		while (!(time.minute() == _minute &&
+				 (-1 == _hour || time.hour() == _hour) &&
+				 (-1 == _day  || time.dayOfWeek() == _day)));
+		_threshold.assign(time.year(), time.month(), time.day(), time.hour(), time.minute());
+		return true;
 	}
 
 	DT  _threshold;
