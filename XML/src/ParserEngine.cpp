@@ -38,6 +38,27 @@ using Poco::TextEncoding;
 namespace Poco::XML {
 
 
+// Expat 2.9 deprecates the XML_Size location functions in favour of the 64-bit ones.
+static Poco::UInt64 currentLineNumber(XML_Parser parser)
+{
+#if XML_MAJOR_VERSION > 2 || (XML_MAJOR_VERSION == 2 && XML_MINOR_VERSION >= 9)
+	return XML_GetCurrentLineNumber64(parser);
+#else
+	return XML_GetCurrentLineNumber(parser);
+#endif
+}
+
+
+static Poco::UInt64 currentColumnNumber(XML_Parser parser)
+{
+#if XML_MAJOR_VERSION > 2 || (XML_MAJOR_VERSION == 2 && XML_MINOR_VERSION >= 9)
+	return XML_GetCurrentColumnNumber64(parser);
+#else
+	return XML_GetCurrentColumnNumber(parser);
+#endif
+}
+
+
 class ContextLocator: public Locator
 {
 public:
@@ -69,12 +90,12 @@ public:
 
 	int getLineNumber() const
 	{
-		return XML_GetCurrentLineNumber(_parser);
+		return static_cast<int>(currentLineNumber(_parser));
 	}
 
 	int getColumnNumber() const
 	{
-		return XML_GetCurrentColumnNumber(_parser);
+		return static_cast<int>(currentColumnNumber(_parser));
 	}
 
 private:
