@@ -190,6 +190,12 @@ Breaking Changes:
   header field of the part (RFC 2046, section 5.1.1; RFC 7578, section 4.8). The constructors of
   MultipartStreamBuf, MultipartIOS and MultipartInputStream that take a content length are
   removed.
+- Poco::SSH::SSHClient::connect() checks the host key of the server against the known hosts
+  files (~/.ssh/known_hosts and the global file of the system) and throws
+  Poco::SSH::SSHHostKeyException for a key that is not recorded there or differs from the
+  recorded key, where it used to accept any key. SSHClient::setKnownHostsFile() names another
+  file, and SSHClient::setHostKeyVerifier() takes a function that accepts or rejects such a key
+  (new: SSHClient::HostKey, SSHClient::HostKeyStatus and SSHClient::HostKeyVerifier).
 
 Bundled Third-Party Library Upgrades:
 
