@@ -369,28 +369,6 @@ void ODBCTest::testZeroRows()
 		_pSession->setFeature("autoBind", bindValue(i));
 		_pSession->setFeature("autoExtract", bindValue(i+1));
 		_pExecutor->zeroRows();
-
-		session() << "INSERT INTO Person (FirstName, Age) VALUES ('Alice', 40)", now;
-		int expectedAge = 40;
-		for (const auto& rowLimit: {limit(1), limit(Poco::Data::Limit::LIMIT_UNLIMITED)})
-		{
-			Poco::Data::Statement update(session());
-			update << "UPDATE Person SET Age = Age + 1", rowLimit;
-			assertEqual (1, update.execute());
-			assertEqual (0, update.rowsExtracted());
-			++expectedAge;
-
-			for (bool matches: {false, true})
-			{
-				const std::string name = matches ? "Alice" : "Bob";
-				int age = -1;
-				Poco::Data::Statement select(session());
-				select << "SELECT Age FROM Person WHERE FirstName = ?", into(age), bind(name), rowLimit;
-				assertEqual (matches ? 1 : 0, select.execute());
-				assertEqual (matches ? 1 : 0, select.rowsExtracted());
-				assertEqual (matches ? expectedAge : -1, age);
-			}
-		}
 		i += 2;
 	}
 }

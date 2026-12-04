@@ -65,9 +65,6 @@ protected:
 		/// Used to find out the number of rows affected by insert or update.
 		/// Once the connection of the statement has been closed, returns the number known by then.
 
-	[[nodiscard]] std::size_t executionRowCount(std::size_t extracted) const override;
-		/// For a result set, execute() returns the number of rows extracted.
-
 	[[nodiscard]] const MetaColumn& metaColumn(std::size_t pos) const override;
 		/// Returns column meta data.
 
