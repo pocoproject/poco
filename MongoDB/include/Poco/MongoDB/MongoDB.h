@@ -21,6 +21,7 @@
 
 
 #include "Poco/Foundation.h"
+#include "Poco/BSON/Format.h"
 
 
 //
@@ -45,10 +46,10 @@ namespace MongoDB {
 inline constexpr Poco::Int32 BSON_MAX_DOCUMENT_SIZE = 16 * 1024 * 1024;
 
 /// Minimum BSON document size (5 bytes): 4-byte size field + 1-byte null terminator.
-inline constexpr Poco::Int32 BSON_MIN_DOCUMENT_SIZE = 5;
+inline constexpr Poco::Int32 BSON_MIN_DOCUMENT_SIZE = static_cast<Poco::Int32>(Poco::BSON::MIN_DOCUMENT_SIZE);
 
 /// Minimum BSON string size (1 byte for the null terminator).
-inline constexpr Poco::Int32 BSON_MIN_STRING_SIZE = 1;
+inline constexpr Poco::Int32 BSON_MIN_STRING_SIZE = static_cast<Poco::Int32>(Poco::BSON::MIN_STRING_SIZE);
 
 /// No longer used; MAX_MESSAGE_SIZE_BYTES limits messages in both directions.
 POCO_DEPRECATED("use MAX_MESSAGE_SIZE_BYTES")

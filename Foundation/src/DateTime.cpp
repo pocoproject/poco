@@ -32,6 +32,9 @@ namespace {
 constexpr double MIN_JULIAN_DAY = -327.5;
 constexpr double MAX_JULIAN_DAY = 5373484.5;
 
+// UTC time values count 100 nanosecond intervals.
+constexpr Timestamp::UtcTimeVal UTC_TICKS_PER_DAY = 10*Timespan::DAYS;
+
 
 } // namespace
 
@@ -453,14 +456,11 @@ void DateTime::computeGregorian(double julianDay)
 
 void DateTime::computeDaytime()
 {
-	Timestamp::UtcTimeVal ut(_utcTime);
-	if (ut < 0) {
-		// GH3723: UtcTimeVal is negative for pre-gregorian dates
-		// move it 1600 years to the future
-		// keeping hour, minute, second,... for corrections
-		ut += Int64(86400)*1000*1000*10*1600*365;
-	}
-	Timespan span(ut/10);
+	// UtcTimeVal is negative before 1582-10-15 00:00:00; the time of day
+	// is the non-negative remainder of the division by one day
+	Timestamp::UtcTimeVal ticksOfDay = _utcTime % UTC_TICKS_PER_DAY;
+	if (ticksOfDay < 0) ticksOfDay += UTC_TICKS_PER_DAY;
+	Timespan span(ticksOfDay/10);
 	int hour = span.hours();
 	// Due to double rounding issues, the previous call to computeGregorian()
 	// may have crossed into the next or previous day. We need to correct that.

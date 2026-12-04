@@ -60,6 +60,24 @@
       ]
   },
   {
+    "name": "Linux GDB BSON Test",
+    "type": "cppdbg",
+    "request": "launch",
+    "program": "${workspaceFolder}/BSON/testsuite/bin/${env:OSNAME}/${env:OSARCH}/testrunnerd",
+    "args": ["-all"],
+    "stopAtEntry": false,
+    "cwd": "${workspaceFolder}",
+    "externalConsole": false,
+    "MIMode": "gdb",
+    "setupCommands": [
+      {
+          "description": "Enable pretty-printing for gdb",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+      }
+      ]
+  },
+  {
     "name": "Linux GDB Util Test",
     "type": "cppdbg",
     "request": "launch",
@@ -287,6 +305,13 @@
     "type": "lldb",
     "request": "launch",
     "program": "${workspaceFolder}/JSON/testsuite/bin/${env:OSNAME}/${env:OSARCH}/testrunnerd",
+    "args": ["-all"]
+  },
+  {
+    "name": "CodeLLDB BSON Test",
+    "type": "lldb",
+    "request": "launch",
+    "program": "${workspaceFolder}/BSON/testsuite/bin/${env:OSNAME}/${env:OSARCH}/testrunnerd",
     "args": ["-all"]
   },
   {

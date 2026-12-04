@@ -1,8 +1,8 @@
 //
 // Binary.cpp
 //
-// Library: MongoDB
-// Package: MongoDB
+// Library: BSON
+// Package: BSON
 // Module:  Binary
 //
 // Copyright (c) 2012-2025, Applied Informatics Software Engineering GmbH.
@@ -12,7 +12,7 @@
 //
 
 
-#include "Poco/MongoDB/Binary.h"
+#include "Poco/BSON/Binary.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/Exception.h"
 #include "Poco/MemoryStream.h"
@@ -23,7 +23,7 @@
 using namespace std::string_literals;
 
 
-namespace Poco::MongoDB {
+namespace Poco::BSON {
 
 
 Binary::Binary():
@@ -76,7 +76,7 @@ Binary::~Binary()
 }
 
 
-std::string Binary::toString(int indent) const
+std::string Binary::toString(int) const
 {
 	// Special handling for UUID subtype - format like MongoDB tools: UUID("...")
 	if (_subtype == SUBTYPE_UUID && _buffer.size() == 16)
@@ -115,4 +115,4 @@ UUID Binary::uuid() const
 }
 
 
-} // namespace Poco::MongoDB
+} // namespace Poco::BSON

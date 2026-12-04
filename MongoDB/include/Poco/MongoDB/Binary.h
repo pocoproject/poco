@@ -20,117 +20,14 @@
 
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/Element.h"
-#include "Poco/Buffer.h"
-#include "Poco/UUID.h"
+#include "Poco/BSON/Binary.h"
 
 
 namespace Poco::MongoDB {
 
 
-class MongoDB_API Binary
-	/// Implements BSON Binary.
-	///
-	/// A Binary stores its data in a Poco::Buffer<unsigned char>.
-{
-public:
-	using Ptr = SharedPtr<Binary>;
-
-	/// BSON Binary subtypes
-	enum Subtype
-	{
-		SUBTYPE_GENERIC      = 0x00,  /// Generic binary data
-		SUBTYPE_FUNCTION     = 0x01,  /// Function
-		SUBTYPE_BINARY_OLD   = 0x02,  /// Binary (Old)
-		SUBTYPE_UUID_OLD     = 0x03,  /// UUID (Old)
-		SUBTYPE_UUID         = 0x04,  /// UUID
-		SUBTYPE_MD5          = 0x05,  /// MD5
-		SUBTYPE_ENCRYPTED    = 0x06,  /// Encrypted BSON value
-		SUBTYPE_USER_DEFINED = 0x80   /// User defined (start of range)
-	};
-
-	Binary();
-		/// Creates an empty Binary with subtype 0.
-
-	Binary(Poco::Int32 size, unsigned char subtype);
-		/// Creates a Binary with a buffer of the given size and the given subtype.
-
-	Binary(const UUID& uuid);
-		/// Creates a Binary containing an UUID.
-
-	Binary(const char* data, unsigned char subtype = 0);
-		/// Creates a Binary with the contents of the given C-string and the given subtype.
-
-	Binary(const std::string& data, unsigned char subtype = 0);
-		/// Creates a Binary with the contents of the given string and the given subtype.
-
-	Binary(const void* data, Poco::Int32 size, unsigned char subtype);
-		/// Creates a Binary with the contents of the given buffer and the given subtype.
-
-	virtual ~Binary();
-		/// Destroys the Binary.
-
-	const Buffer<unsigned char>& buffer() const;
-		/// Returns a reference to the internal buffer
-
-	Buffer<unsigned char>& buffer();
-		/// Returns a reference to the internal buffer
-
-	[[nodiscard]] unsigned char subtype() const;
-		/// Returns the subtype.
-
-	void subtype(unsigned char type);
-		/// Sets the subtype.
-
-	[[nodiscard]] std::string toString(int indent = 0) const;
-		/// Returns the contents of the Binary as a string.
-		/// For UUID subtype (SUBTYPE_UUID), returns a formatted UUID string
-		/// wrapped in UUID() (e.g., UUID("550e8400-e29b-41d4-a716-446655440000")).
-		/// For other subtypes, returns Base64-encoded data.
-
-	[[nodiscard]] std::string toRawString() const;
-		/// Returns the raw content of the Binary as a string.
-
-	[[nodiscard]] UUID uuid() const;
-		/// Returns the UUID when the binary subtype is 0x04.
-		/// Otherwise, throws a Poco::BadCastException.
-
-private:
-	Buffer<unsigned char> _buffer;
-	unsigned char _subtype;
-};
-
-
-//
-// inlines
-//
-inline unsigned char Binary::subtype() const
-{
-	return _subtype;
-}
-
-
-inline void Binary::subtype(unsigned char type)
-{
-	_subtype = type;
-}
-
-
-inline const Buffer<unsigned char>& Binary::buffer() const
-{
-	return _buffer;
-}
-
-
-inline Buffer<unsigned char>& Binary::buffer()
-{
-	return _buffer;
-}
-
-
-inline std::string Binary::toRawString() const
-{
-	return {reinterpret_cast<const char*>(_buffer.begin()), _buffer.size()};
-}
+using Binary = Poco::BSON::Binary;
+	/// Poco::BSON::Binary under its MongoDB name.
 
 
 // BSON Embedded Document

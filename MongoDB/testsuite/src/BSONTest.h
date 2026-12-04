@@ -50,6 +50,7 @@ public:
 	void testBool();
 	void testInt32();
 	void testInt64();
+	void testGetIntegerDoubleRange();
 	void testTimestamp();
 	void testNull();
 	void testBSONTimestamp();
@@ -89,6 +90,7 @@ public:
 	void testDocumentDeserialization();
 	void testArraySerialization();
 	void testComplexDocumentSerialization();
+	void testDocumentSameBytesAsBSONWriter();
 
 	// toString tests
 	void testSimpleDocumentToString();

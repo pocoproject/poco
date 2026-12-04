@@ -23,6 +23,8 @@ Geo (geographic coordinates and angles, great-circle and rhumb-line calculations
 conversions to and from local cartesian coordinates, and geofences), previously part of
 macchina.io, is a POCO component.
 Serial (serial port I/O), previously part of macchina.io, is a POCO component.
+BSON (writing, reading and validating BSON documents, and the BSON value types) is a
+POCO component that MongoDB builds on.
 AI/MCP and AI/MCP/HTTP implement the Model Context Protocol, revision 2026-07-28: a server
 any POCO application can expose tools, resources and prompts with, over a stream or at an
 endpoint of its HTTP server, and clients over a stream, a server process and Streamable HTTP.
@@ -96,6 +98,12 @@ runtime, and a chat service an application serves its users with.
     CRC-32 unchanged (32), Adler-32 4.3 -> 46, CRC-64/XZ 79. Where the system zlib of an
     unbundled build is zlib-ng, CRC-32 and Adler-32 were already at this speed on x86-64, and
     CRC-32 goes from 11 to 29 on AArch64. An unbundled build needs zlib 1.2.9 or later.
+  - GH #5751 <*BSON*>: <*Poco::BSON::Writer*>; zero-copy <*DocumentView*> and <*ArrayView*> with
+    iterators, <*get<T>()*>, <*exists()*> and <*parse()*> with a handler; <*ElementView*> with
+    <*extract<T>()*> and <*convert<T>()*>; <*validate()*>; and the BSON value classes formerly in
+    MongoDB; depends on Foundation only. Enable with cmake <*ENABLE_BSON*>
+    (on by default; off with <*POCO_MINIMAL_BUILD*>; turned on by <*ENABLE_MONGODB*>); make
+    component <*BSON*>.
 
 !!Breaking Changes
 
@@ -148,9 +156,26 @@ runtime, and a chat service an application serves its users with.
     - <*poll()*>, <*available()*>, <*device()*>, <*baudRate()*>, <*parameters()*>,
       <*flowControl()*> and <*getRTS()*> are <*[[nodiscard]]*>, so discarding one of those
       results is a warning.
+  - GH #5751 <*Poco::MongoDB::Binary*>, <*ObjectId*>, <*Decimal128*>, <*RegularExpression*>,
+    <*JavaScriptCode*>, <*MinKey*>, <*MaxKey*> and <*BSONTimestamp*> are classes of the BSON
+    component (<*Poco::BSON*>); MongoDB keeps the names as aliases, so a forward declaration of
+    one of them in <*Poco::MongoDB*> no longer compiles. <*ObjectId*> has no default
+    constructor. <*PocoMongoDB*> links <*PocoBSON*>: applications that list POCO libraries by name
+    (make <*target_libs*>, <*-l*> options) add <*PocoBSON*>. <*BSONTimestamp::inc*> is unsigned
+    (<*Poco::UInt32*>) and initialized to 0, so <*toString()*> prints increments from 2^31 on as
+    unsigned. <*BSONReader::read<ObjectId::Ptr>()*> assigns a new <*ObjectId*> to the pointer
+    instead of writing into the one it points to.
 
 !!Bug Fixes and Improvements
 
+  - GH #5751 <*Poco::MongoDB::ObjectId::timestamp()*> (now <*Poco::BSON::ObjectId*>) returns the
+    right date for ids from 2038-01-19T03:14:08Z on; it read the seconds as a signed 32-bit number.
+  - GH #5751 <*Poco::DateTime*> created from a <*Timestamp*> or a UTC time value, or changed by
+    adding a <*Timespan*>, more than about 1600 years before 1582-10-15 and at a time other than
+    midnight, threw <*InvalidArgumentException*> with negative hours; it computes the time of day
+    for every date in its range.
+  - GH #5751 <*Poco::MongoDB::Document::getInteger()*> throws <*RangeException*> for a double that
+    is NaN or outside the range of <*Int64*>; the conversion was undefined.
   - GH #5450 <*Poco::XML::SAXParser*>, <*DOMParser*>: when a content handler throws, the events
     Expat still delivers for the current token (the end tag of an empty element and its namespace
     undeclarations) are no longer forwarded to the handlers. Since 1.15.4 the exception is stored
