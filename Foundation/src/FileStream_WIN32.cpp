@@ -213,22 +213,7 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 
 std::streampos FileStreamBuf::seekpos(std::streampos pos, std::ios::openmode mode)
 {
-	if (INVALID_HANDLE_VALUE == _handle || !(getMode() & mode))
-		return -1;
-
-	if (getMode() & std::ios::out)
-		sync();
-
-	resetBuffers();
-
-	LARGE_INTEGER li;
-	li.QuadPart = pos;
-	li.LowPart  = ::SetFilePointer(_handle, li.LowPart, &li.HighPart, FILE_BEGIN);
-
-	if (li.LowPart == INVALID_SET_FILE_POINTER && ::GetLastError() != NO_ERROR)
-		File::handleLastError(_path);
-	_pos = li.QuadPart;
-	return std::streampos(static_cast<std::streamoff>(_pos));
+	return FileStreamBuf::seekoff(pos, std::ios::beg, mode);
 }
 
 

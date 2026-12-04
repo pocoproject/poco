@@ -14,11 +14,21 @@
 #include "Poco/InflatingStream.h"
 #include "Poco/DeflatingStream.h"
 #include "Poco/CountingStream.h"
+#include "Poco/FileStream.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/TemporaryFile.h"
 #include "Poco/Buffer.h"
 #include "Poco/Exception.h"
 #include <sstream>
+#include <array>
+#include <initializer_list>
+#include <ios>
+#include <istream>
+#include <string>
+#if defined(POCO_OS_FAMILY_UNIX)
+#include <unistd.h>
+#endif
 
 using Poco::InflatingInputStream;
 using Poco::InflatingOutputStream;
@@ -31,6 +41,28 @@ using Poco::StreamCopier;
 
 namespace
 {
+	class ReadCountingBuffer: public std::stringbuf
+	{
+	public:
+		using std::stringbuf::stringbuf;
+
+		[[nodiscard]] std::streamsize bytesRead() const
+		{
+			return _bytesRead;
+		}
+
+	protected:
+		std::streamsize xsgetn(char* buffer, std::streamsize size) override
+		{
+			const auto n = std::stringbuf::xsgetn(buffer, size);
+			_bytesRead += n;
+			return n;
+		}
+
+	private:
+		std::streamsize _bytesRead = 0;
+	};
+
 	std::string compress(const std::string& data, DeflatingStreamBuf::StreamType type)
 	{
 		std::stringstream buffer;
@@ -181,6 +213,114 @@ void ZLibTest::testInflateResetOnNonSeekableSource()
 	data.clear();
 	StreamCopier::copyToString(inflater, data);
 	assertTrue (data == second);
+}
+
+
+#if defined(POCO_OS_FAMILY_WINDOWS) || defined(POCO_OS_FAMILY_UNIX)
+void ZLibTest::testInflateFromPipeFileStream()
+{
+	Poco::FileInputStream source;
+	Poco::FileOutputStream sink;
+	std::array<Poco::FileIOS::NativeHandle, 2> handles;
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	assertTrue (::CreatePipe(&handles[0], &handles[1], nullptr, 0) != 0);
+#else
+	assertTrue (::pipe(handles.data()) == 0);
+#endif
+	source.openHandle(handles[0], std::ios::in);
+	sink.openHandle(handles[1], std::ios::out);
+	sink << compress("first", DeflatingStreamBuf::STREAM_ZLIB) << compress("second", DeflatingStreamBuf::STREAM_ZLIB);
+	sink.close();
+
+	// Both members are in the file buffer. A failed seek on the pipe must preserve them.
+	assertTrue (source.peek() != std::char_traits<char>::eof());
+	std::istream probe(source.rdbuf());
+	probe.seekg(0, std::ios::cur);
+	assertTrue (probe.fail());
+	probe.clear();
+	probe.seekg(0);
+	assertTrue (probe.fail());
+
+	InflatingInputStream inflater(source);
+	std::string data;
+	StreamCopier::copyToString(inflater, data);
+	assertTrue (data == "first");
+	inflater.reset();
+	data.clear();
+	StreamCopier::copyToString(inflater, data);
+	assertTrue (data == "second");
+}
+#endif
+
+
+void ZLibTest::testInflateResetReusesBufferedInput()
+{
+	const std::string member = compress("member", DeflatingStreamBuf::STREAM_ZLIB);
+	constexpr int MEMBER_COUNT = 16;
+	std::string compressed;
+	for (int i = 0; i < MEMBER_COUNT; ++i) compressed += member;
+	ReadCountingBuffer buffer(compressed + '!');
+	std::istream source(&buffer);
+	InflatingInputStream inflater(source);
+	for (int i = 0; i < MEMBER_COUNT; ++i)
+	{
+		if (i > 0) inflater.reset();
+		std::string data;
+		StreamCopier::copyToString(inflater, data);
+		assertTrue (data == "member");
+	}
+	assertEqual (0, inflater.close());
+	assertTrue (source.get() == '!');
+	assertEqual (0, inflater.close());
+	assertTrue (source.get() == std::char_traits<char>::eof());
+	// After the first reset selects the next member, the remaining bytes fit in one read.
+	assertTrue (buffer.bytesRead() <= 2 * static_cast<std::streamsize>(compressed.size() + 1));
+}
+
+
+void ZLibTest::testInflateCloseBeforeNormalEnd()
+{
+	const std::string first = compress("1", DeflatingStreamBuf::STREAM_ZLIB);
+	for (bool damaged: {false, true})
+	{
+		std::string second = compress(std::string(8192, 'x'), DeflatingStreamBuf::STREAM_ZLIB);
+		if (damaged) second.back() ^= 1; // Adler-32 mismatch
+		std::istringstream source(first + second + std::string(65536, '!'));
+		InflatingInputStream inflater(source);
+		assertTrue (inflater.get() == '1');
+		assertTrue (inflater.get() == std::char_traits<char>::eof());
+		inflater.reset();
+
+		if (damaged)
+			assertTrue (readFails(inflater));
+		else
+			assertTrue (inflater.get() == 'x'); // leave more output in the inflater's buffer
+
+		const std::streampos pos = source.tellg();
+		assertTrue (pos > 0);
+		assertEqual (0, inflater.close());
+		assertTrue (source.tellg() == pos);
+		inflater.clear();
+		assertTrue (inflater.get() == std::char_traits<char>::eof());
+	}
+}
+
+
+void ZLibTest::testGzipPreservesTrailingFileData()
+{
+	Poco::TemporaryFile file;
+	{
+		Poco::FileOutputStream output(file.path());
+		output << compress("payload", DeflatingStreamBuf::STREAM_GZIP) << '!';
+	}
+	Poco::FileInputStream source(file.path());
+	{
+		InflatingInputStream inflater(source, InflatingStreamBuf::STREAM_GZIP);
+		std::string data;
+		StreamCopier::copyToString(inflater, data);
+		assertTrue (data == "payload");
+	}
+	assertTrue (source.get() == '!');
 }
 
 
@@ -359,6 +499,12 @@ CppUnit::Test* ZLibTest::suite()
 	CppUnit_addTest(pSuite, ZLibTest, testDeflate4);
 	CppUnit_addTest(pSuite, ZLibTest, testInflatePreservesTrailingData);
 	CppUnit_addTest(pSuite, ZLibTest, testInflateResetOnNonSeekableSource);
+#if defined(POCO_OS_FAMILY_WINDOWS) || defined(POCO_OS_FAMILY_UNIX)
+	CppUnit_addTest(pSuite, ZLibTest, testInflateFromPipeFileStream);
+#endif
+	CppUnit_addTest(pSuite, ZLibTest, testInflateResetReusesBufferedInput);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateCloseBeforeNormalEnd);
+	CppUnit_addTest(pSuite, ZLibTest, testGzipPreservesTrailingFileData);
 	CppUnit_addTest(pSuite, ZLibTest, testGzip1);
 	CppUnit_addTest(pSuite, ZLibTest, testGzip2);
 	CppUnit_addTest(pSuite, ZLibTest, testGzip3);

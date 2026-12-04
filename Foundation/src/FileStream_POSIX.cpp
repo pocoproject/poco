@@ -175,7 +175,7 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 	{
 		whence = SEEK_END;
 	}
-	const auto pos = ::lseek(_fd, off, whence);
+	const off_t pos = ::lseek(_fd, off, whence);
 	if (pos == -1) return -1;
 	resetBuffers();
 	_pos = pos;
@@ -185,16 +185,7 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 
 std::streampos FileStreamBuf::seekpos(std::streampos pos, std::ios::openmode mode)
 {
-	if (_fd == -1 || !(getMode() & mode))
-		return -1;
-
-	if (getMode() & std::ios::out)
-		sync();
-
-	resetBuffers();
-
-	_pos = ::lseek(_fd, pos, SEEK_SET);
-	return _pos;
+	return FileStreamBuf::seekoff(pos, std::ios::beg, mode);
 }
 
 

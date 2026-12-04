@@ -74,6 +74,7 @@ public:
 		/// Finishes up the stream.
 		///
 		/// Must be called when inflating to an output stream.
+		/// For input streams, see InflatingInputStream::close().
 
 	void reset();
 		/// Resets the stream buffer so that another stream can be read
@@ -99,6 +100,8 @@ protected:
 	int sync() override;
 
 private:
+	void rewindUnusedInput();
+
 	enum
 	{
 		STREAM_BUFFER_SIZE  = 1024,
@@ -110,6 +113,7 @@ private:
 	char*			_buffer;
 	z_stream_s*		_pZstr;
 	gz_header_s*	_pHeader;
+	bool			_multipleMembers = false;
 	bool			_eof;
 	bool			_check;
 	bool			_failed;
@@ -198,8 +202,10 @@ class Foundation_API InflatingInputStream: public std::istream, public Inflating
 	/// The underlying input stream can contain more than one gzip/deflate stream.
 	/// After a gzip/deflate stream has been processed, reset() can be called
 	/// to inflate the next stream.
-	/// If the underlying input stream supports seeking, it is positioned at
-	/// the first byte after the compressed stream when decompression completes.
+	/// When a single member ends normally, a seekable source is positioned
+	/// at the first byte following that member. Once reset() is used, input
+	/// is buffered across members. Call close() after the last member to
+	/// return any trailing bytes to a seekable source.
 	/// On non-seekable inputs, any bytes read ahead are buffered for reset().
 {
 public:
@@ -216,6 +222,12 @@ public:
 
 	~InflatingInputStream() override;
 	/// Destroys the InflatingInputStream.
+
+	int close();
+		/// Detaches the underlying input stream. After a member ends normally,
+		/// close() returns any unread input to a seekable source. Call it
+		/// while the source is still alive. An incomplete member or a
+		/// decompression error leaves the source at its current position.
 
 	void reset();
 		/// Resets the zlib machinery so that another zlib stream can be read from
