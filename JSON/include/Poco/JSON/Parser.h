@@ -48,6 +48,11 @@ class JSON_API Parser: private ParserImpl
 	/// or an Array. Therefore the result of parse() is a Poco::Dynamic::Var
 	/// containing a Poco::SharedPtr to an Object or Array instance.
 	///
+	/// If processing JSON tokens fails, the parser attempts to reset its handler
+	/// and rethrows the original exception, suppressing exceptions from reset().
+	/// A handler whose reset() fails may be unsuitable for reuse. Previously
+	/// written output is not rolled back. Successful parses do not reset the handler.
+	///
 	/// Example:
 	///
 	///    std::string json = "{ \"name\" : \"Franky\", \"children\" : [ \"Jonas\", \"Ellen\" ] }";

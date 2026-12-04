@@ -37,6 +37,50 @@ using Poco::DynamicStruct;
 using Poco::DateTime;
 using Poco::DateTimeFormatter;
 
+
+namespace {
+
+
+class ResetTestHandler: public ParseHandler
+{
+public:
+	ResetTestHandler() = default;
+
+	void reset() override;
+	[[nodiscard]] int resetCalls() const;
+
+private:
+	int _resetCalls = 0;
+};
+
+
+void ResetTestHandler::reset()
+{
+	++_resetCalls;
+	throw Poco::IllegalStateException("reset failure");
+}
+
+
+int ResetTestHandler::resetCalls() const
+{
+	return _resetCalls;
+}
+
+
+Var parseInput(Parser& parser, const std::string& json, bool useStream)
+{
+	if (useStream)
+	{
+		std::istringstream input(json);
+		return parser.parse(input);
+	}
+	return parser.parse(json);
+}
+
+
+} // namespace
+
+
 JSONTest::JSONTest(const std::string& name): CppUnit::TestCase("JSON")
 {
 
@@ -1258,6 +1302,107 @@ void JSONTest::testComment()
 
 	std::string firstChild = query.findValue("children[0]", "");
 	assertTrue (firstChild.compare("Jonas") == 0);
+}
+
+
+void JSONTest::testParserReuseAfterFailure()
+{
+	for (bool useStream: {false, true})
+	{
+		Parser parser;
+		for (const std::string json: {"{\"first\":[1,2,{\"x\":", "[[1,", "{\"first\":[1,@]}", "{} trailing"})
+		{
+			try
+			{
+				parseInput(parser, json, useStream);
+				fail("Invalid JSON must throw");
+			}
+			catch (const JSONException&)
+			{
+			}
+			assertTrue (parser.result().isEmpty());
+
+			Var result = parseInput(parser, "{\"second\":true}", useStream);
+			std::ostringstream output;
+			Stringifier::condense(result, output);
+			assertEqual (std::string("{\"second\":true}"), output.str());
+
+			result = parseInput(parser, "[1,{\"third\":false}]", useStream);
+			assertEqual (2, result.extract<Poco::JSON::Array::Ptr>()->size());
+		}
+	}
+}
+
+
+void JSONTest::testPrintHandlerReuseAfterFailure()
+{
+	std::ostringstream expected;
+	Parser fresh(new PrintHandler(expected, 2));
+	fresh.parse("{\"second\":true}");
+
+	for (bool useStream: {false, true})
+	{
+		std::ostringstream output;
+		Parser parser(new PrintHandler(output, 2));
+		for (const std::string json: {"{\"first\":[1,2,{\"x\":", "[1,"})
+		{
+			try
+			{
+				parseInput(parser, json, useStream);
+				fail("Truncated JSON must throw");
+			}
+			catch (const JSONException&)
+			{
+			}
+			assertTrue (!output.str().empty());
+			output.str("");
+			parseInput(parser, "{\"second\":true}", useStream);
+			assertEqual (expected.str(), output.str());
+		}
+	}
+}
+
+
+void JSONTest::testParserPreservesJSONExceptionWhenResetThrows()
+{
+	for (bool useStream: {false, true})
+	{
+		Poco::SharedPtr<ResetTestHandler> pHandler = new ResetTestHandler;
+		Parser parser(pHandler);
+		parseInput(parser, "{}", useStream);
+		parseInput(parser, "[]", useStream);
+		assertEqual (0, pHandler->resetCalls());
+
+		try
+		{
+			parseInput(parser, "{\"first\":", useStream);
+			fail("Truncated JSON must throw");
+		}
+		catch (const JSONException& exc)
+		{
+			// ENABLE_TRACE appends a stack trace after the first line.
+			assertEqual (std::string("unexpected end of text"), exc.message().substr(0, exc.message().find('\n')));
+		}
+		assertEqual (1, pHandler->resetCalls());
+	}
+}
+
+
+void JSONTest::testParserWithoutHandler()
+{
+	for (bool useStream: {false, true})
+	{
+		Parser parser(nullptr);
+		try
+		{
+			parseInput(parser, "{\"first\":[", useStream);
+			fail("Truncated JSON must throw");
+		}
+		catch (const JSONException&)
+		{
+		}
+		assertTrue (parseInput(parser, "{}", useStream).isEmpty());
+	}
 }
 
 
@@ -3049,6 +3194,10 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testQuery);
 	CppUnit_addTest(pSuite, JSONTest, testComment);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandler);
+	CppUnit_addTest(pSuite, JSONTest, testParserReuseAfterFailure);
+	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerReuseAfterFailure);
+	CppUnit_addTest(pSuite, JSONTest, testParserPreservesJSONExceptionWhenResetThrows);
+	CppUnit_addTest(pSuite, JSONTest, testParserWithoutHandler);
 	CppUnit_addTest(pSuite, JSONTest, testStringify);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNaN);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
