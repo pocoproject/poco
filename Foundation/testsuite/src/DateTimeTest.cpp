@@ -70,6 +70,63 @@ void DateTimeTest::testTimestamp()
 }
 
 
+void DateTimeTest::testTimestampTimeOfDay()
+{
+	DateTime dt(Timestamp(-173306225360892000));
+	assertEqual (-3522, dt.year());
+	assertEqual (2, dt.month());
+	assertEqual (21, dt.day());
+	assertEqual (21, dt.hour());
+	assertEqual (50, dt.minute());
+	assertEqual (39, dt.second());
+	assertEqual (108, dt.millisecond());
+	assertEqual (0, dt.microsecond());
+
+	static constexpr struct
+	{
+		int d_lineNum;      // source line number
+		int d_year;         // year under test
+		int d_month;        // month under test
+		int d_day;          // day under test
+		int d_hour;         // hour under test
+		int d_minute;       // minute under test
+		int d_second;       // second under test
+		int d_millisecond;  // millisecond under test
+		int d_microsecond;  // microsecond under test
+	} data[] =
+	{
+		//line no.   year  month  day  hour  minute  second   ms   us
+		//-------   -----  -----  ---  ----  ------  ------  ---  ---
+		{ __LINE__, -4713,     1,   1,    0,      0,      0,   0,   0 },
+		{ __LINE__, -4713,     1,   1,   12,      0,      0,   0,   0 },
+		{ __LINE__, -3522,     2,  21,   21,     50,     39, 108,   0 },
+		{ __LINE__,  -100,     6,  15,   12,     30,      0,   0,   0 },
+		{ __LINE__,    -1,    12,  31,   23,     59,     59, 999, 999 },
+		{ __LINE__,  1582,    10,  14,   23,     59,     59, 999, 999 },
+		{ __LINE__,  1582,    10,  15,    0,      0,      0,   0,   0 },
+		{ __LINE__,  2005,     1,  28,   14,     24,     44, 234, 567 },
+		{ __LINE__,  9999,    12,  31,   23,     59,     59, 999, 999 },
+	};
+
+	const int num_data = sizeof data / sizeof *data;
+	for (int di = 0; di < num_data; ++di)
+	{
+		const int line = data[di].d_lineNum;
+		const DateTime orig(data[di].d_year, data[di].d_month, data[di].d_day, data[di].d_hour,
+			data[di].d_minute, data[di].d_second, data[di].d_millisecond, data[di].d_microsecond);
+		const DateTime dt(orig.timestamp());
+		loop_1_assert (line, dt.year() == data[di].d_year);
+		loop_1_assert (line, dt.month() == data[di].d_month);
+		loop_1_assert (line, dt.day() == data[di].d_day);
+		loop_1_assert (line, dt.hour() == data[di].d_hour);
+		loop_1_assert (line, dt.minute() == data[di].d_minute);
+		loop_1_assert (line, dt.second() == data[di].d_second);
+		loop_1_assert (line, dt.millisecond() == data[di].d_millisecond);
+		loop_1_assert (line, dt.microsecond() == data[di].d_microsecond);
+	}
+}
+
+
 void DateTimeTest::testJulian()
 {
 	DateTime dt(2440587.5); // unix epoch as Julian day
@@ -1251,6 +1308,7 @@ CppUnit::Test* DateTimeTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("DateTimeTest");
 
 	CppUnit_addTest(pSuite, DateTimeTest, testTimestamp);
+	CppUnit_addTest(pSuite, DateTimeTest, testTimestampTimeOfDay);
 	CppUnit_addTest(pSuite, DateTimeTest, testJulian);
 	CppUnit_addTest(pSuite, DateTimeTest, testGregorian);
 	CppUnit_addTest(pSuite, DateTimeTest, testConversions);
