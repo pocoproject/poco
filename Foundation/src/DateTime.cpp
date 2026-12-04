@@ -197,7 +197,9 @@ void DateTime::swap(DateTime& dateTime) noexcept
 
 int DateTime::dayOfWeek() const
 {
-	return int((std::floor(julianDay() + 1.5))) % 7;
+	// the day number is negative for the dates before -4713-11-23
+	const int day = static_cast<int>(std::floor(julianDay() + 1.5));
+	return ((day % 7) + 7) % 7;
 }
 
 
