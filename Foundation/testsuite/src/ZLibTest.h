@@ -28,6 +28,12 @@ public:
 	void testDeflate2();
 	void testDeflate3();
 	void testDeflate4();
+	void testInflatePreservesTrailingData();
+	void testInflateResetOnNonSeekableSource();
+	void testInflateFromPipeFileStream();
+	void testInflateResetReusesBufferedInput();
+	void testInflateCloseBeforeNormalEnd();
+	void testGzipPreservesTrailingFileData();
 	void testGzip1();
 	void testGzip2();
 	void testGzip3();

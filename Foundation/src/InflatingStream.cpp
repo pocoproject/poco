@@ -35,8 +35,7 @@ namespace
 		/// Lets zlib record in pHeader->done whether the current stream
 		/// has a gzip header (1) or not (-1).
 	{
-		pHeader->done = -1;
-		inflateGetHeader(pZstr, pHeader); // fails, leaving done at -1, if gzip is not accepted
+		inflateGetHeader(pZstr, pHeader);
 	}
 }
 
@@ -54,7 +53,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, StreamType type):
 	_failed(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
-	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
+	std::unique_ptr<gz_header> pHeader = type == STREAM_GZIP ? std::make_unique<gz_header>() : nullptr;
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = inflateInit2(pZstr.get(), 15 + (type == STREAM_GZIP ? 16 : 0));
@@ -66,7 +65,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, StreamType type):
 	_pZstr = pZstr.release();
 	_pHeader = pHeader.release();
 	_buffer = buffer.release();
-	watchHeader(_pZstr, _pHeader);
+	if (_pHeader) watchHeader(_pZstr, _pHeader);
 }
 
 
@@ -80,7 +79,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, int windowBits):
 	_failed(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
-	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
+	std::unique_ptr<gz_header> pHeader = windowBits > MAX_WBITS ? std::make_unique<gz_header>() : nullptr;
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = inflateInit2(pZstr.get(), windowBits);
@@ -92,7 +91,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, int windowBits):
 	_pZstr = pZstr.release();
 	_pHeader = pHeader.release();
 	_buffer = buffer.release();
-	watchHeader(_pZstr, _pHeader);
+	if (_pHeader) watchHeader(_pZstr, _pHeader);
 }
 
 
@@ -146,7 +145,7 @@ InflatingStreamBuf::~InflatingStreamBuf()
 {
 	try
 	{
-		close();
+		if (_pOstr) close();
 	}
 	catch (...)
 	{
@@ -161,9 +160,29 @@ InflatingStreamBuf::~InflatingStreamBuf()
 int InflatingStreamBuf::close()
 {
 	sync();
+	if (_pIstr)
+	{
+		if (_eof && _multipleMembers) rewindUnusedInput();
+		setg(eback(), eback(), eback());
+	}
 	_pIstr = nullptr;
 	_pOstr = nullptr;
 	return 0;
+}
+
+
+void InflatingStreamBuf::rewindUnusedInput()
+{
+	if (_pZstr->avail_in == 0 || _pIstr->bad()) return;
+
+	// A pipe may reject the seek or throw (FileStreamBuf on Windows).
+	// A separate stream keeps either failure out of the source's state.
+	std::istream source(_pIstr->rdbuf());
+	if (source.seekg(-static_cast<off_type>(_pZstr->avail_in), std::ios::cur))
+	{
+		_pZstr->avail_in = 0;
+		if (_pIstr->eof()) _pIstr->clear(); // undo the short read's eofbit and failbit
+	}
 }
 
 
@@ -178,6 +197,7 @@ void InflatingStreamBuf::reset()
 	}
 	else
 		throw IOException(zError(rc));
+	_multipleMembers = true;
 }
 
 
@@ -215,6 +235,7 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 		if (rc == Z_STREAM_END)
 		{
 			_eof = true;
+			if (!_multipleMembers) rewindUnusedInput();
 			return length - _pZstr->avail_out;
 		}
 		if (rc != Z_OK)
@@ -392,6 +413,12 @@ InflatingInputStream::InflatingInputStream(std::istream& istr, int windowBits):
 
 InflatingInputStream::~InflatingInputStream()
 {
+}
+
+
+int InflatingInputStream::close()
+{
+	return _buf.close();
 }
 
 
