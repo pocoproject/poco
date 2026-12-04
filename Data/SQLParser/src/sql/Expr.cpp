@@ -215,10 +215,10 @@ Expr* Expr::makeIntervalLiteral(int64_t duration, DatetimeField unit) {
   return e;
 }
 
-Expr* Expr::makeIntervalRangeLiteral(char* value, DatetimeField range) {
+Expr* Expr::makeIntervalRangeLiteral(char* value, DatetimeField field) {
   Expr* e = new Expr(kExprLiteralInterval);
   e->name = value;
-  e->datetimeField = range;
+  e->datetimeField = field;
   return e;
 }
 

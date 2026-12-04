@@ -210,8 +210,8 @@ struct SQLParser_API Expr {
 
   static Expr* makeIntervalLiteral(int64_t duration, DatetimeField unit);
 
-  // For a field range such as YEAR TO MONTH, whose value is a formatted string.
-  static Expr* makeIntervalRangeLiteral(char* value, DatetimeField range);
+  // Takes ownership of the value text for an explicit field or field range.
+  static Expr* makeIntervalRangeLiteral(char* value, DatetimeField field);
 
   static Expr* makeColumnRef(char* name);
 
