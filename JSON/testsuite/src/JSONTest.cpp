@@ -2589,6 +2589,43 @@ void JSONTest::testCopyStruct()
 }
 
 
+void JSONTest::testCopyArrayStruct()
+{
+	// a copy does not share the cached array with its source
+	Poco::JSON::Array source;
+	source.add(1);
+	const Poco::Dynamic::Array& sourceArray = source;
+	assertTrue (sourceArray.size() == 1);
+
+	Poco::JSON::Array constructed(source);
+	const Poco::Dynamic::Array& unchangedArray = constructed;
+	assertTrue (&unchangedArray != &sourceArray);
+	assertTrue (unchangedArray.size() == 1);
+	constructed.add(2);
+	const Poco::Dynamic::Array& constructedArray = constructed;
+	assertTrue (constructedArray.size() == 2);
+	assertTrue (sourceArray.size() == 1);
+
+	Poco::JSON::Array assigned;
+	assigned.add(0);
+	assigned = source;
+	const Poco::Dynamic::Array& assignedArray = assigned;
+	assertTrue (&assignedArray != &sourceArray);
+	assertTrue (assignedArray.size() == 1);
+	assertTrue (assignedArray[0] == 1);
+	assigned.add(2);
+	const Poco::Dynamic::Array& changedArray = assigned;
+	assertTrue (changedArray.size() == 2);
+	assertTrue (sourceArray.size() == 1);
+
+	Poco::JSON::Array empty;
+	assigned = empty;
+	const Poco::Dynamic::Array& emptyArray = assigned;
+	assertTrue (emptyArray.empty());
+	assertTrue (sourceArray.size() == 1);
+}
+
+
 void JSONTest::testMove()
 {
 	Object obj1(Poco::JSON_PRESERVE_KEY_ORDER);
@@ -3069,6 +3106,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testCopy);
 	CppUnit_addTest(pSuite, JSONTest, testCopyAssign);
 	CppUnit_addTest(pSuite, JSONTest, testCopyStruct);
+	CppUnit_addTest(pSuite, JSONTest, testCopyArrayStruct);
 	CppUnit_addTest(pSuite, JSONTest, testMove);
 	CppUnit_addTest(pSuite, JSONTest, testRemove);
 	CppUnit_addTest(pSuite, JSONTest, testSetExistingKey);
