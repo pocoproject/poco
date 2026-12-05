@@ -41,7 +41,13 @@ Array::Array(int options):
 }
 
 
-Array::Array(const Array& other) = default;
+Array::Array(const Array& other):
+	_values(other._values),
+	_modified(true),
+	_escapeUnicode(other._escapeUnicode),
+	_lowercaseHex(other._lowercaseHex)
+{
+}
 
 
 Array::Array(Array&& other) noexcept:
@@ -58,9 +64,11 @@ Array& Array::operator = (const Array& other)
 {
 	if (&other != this)
 	{
+		// the cached array is generated again on request, also if the
+		// assignment of _values throws
+		_pArray = nullptr;
+		_modified = true;
 		_values = other._values;
-		_pArray = other._pArray;
-		_modified = other._modified;
 		_escapeUnicode = other._escapeUnicode;
 		_lowercaseHex = other._lowercaseHex;
 	}
