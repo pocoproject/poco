@@ -89,6 +89,7 @@ public:
 	void testCopy();
 	void testCopyAssign();
 	void testCopyStruct();
+	void testCopyArrayStruct();
 	void testMove();
 	void testRemove();
 	void testSetExistingKey();
