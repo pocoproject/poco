@@ -66,6 +66,11 @@ public:
 
 	// Utility methods
 	[[nodiscard]] static std::string createNonce();
+		/// Returns 16 random bytes as 32 hexadecimal characters.
+		///
+		/// Throws a Poco::SystemException if the random source of the
+		/// system fails.
+
 	[[nodiscard]] static std::string digestToBinaryString(Poco::DigestEngine& engine);
 	[[nodiscard]] static std::string digestToHexString(Poco::DigestEngine& engine);
 	[[nodiscard]] static std::string computeClientProof(const std::string& username, const std::string& clientNonce, const std::string& salt, int iterations, const std::string& saltedPassword, const std::string& serverNonce, std::string& clientAuthMessage);

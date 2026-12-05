@@ -17,6 +17,8 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/HTMLForm.h"
 #include "Poco/URI.h"
+#include "Poco/Ascii.h"
+#include <algorithm>
 
 
 using Poco::Net::HTTPRequest;
@@ -25,6 +27,23 @@ using Poco::Net::OAuth10Credentials;
 using Poco::Net::NotAuthenticatedException;
 using Poco::Net::HTMLForm;
 using Poco::URI;
+
+
+namespace {
+
+
+class NonceCredentials final: public OAuth10Credentials
+	/// Makes the protected createNonce() callable from the test.
+{
+public:
+	NonceCredentials() = default;
+	~NonceCredentials() = default;
+
+	using OAuth10Credentials::createNonce;
+};
+
+
+} // namespace
 
 
 OAuth10CredentialsTest::OAuth10CredentialsTest(const std::string& name): CppUnit::TestCase(name)
@@ -284,6 +303,24 @@ void OAuth10CredentialsTest::testPercentEncodedPath()
 }
 
 
+void OAuth10CredentialsTest::testNonce()
+{
+	// Base64 of 32 bytes without the padding character.
+	constexpr std::size_t MAX_NONCE_LENGTH = 43;
+
+	NonceCredentials creds;
+	const std::string first = creds.createNonce();
+	const std::string second = creds.createNonce();
+	assertTrue (first != second);
+	for (const auto& nonce: {first, second})
+	{
+		assertTrue (!nonce.empty());
+		assertTrue (nonce.size() <= MAX_NONCE_LENGTH);
+		assertTrue (std::all_of(nonce.begin(), nonce.end(), Poco::Ascii::isAlphaNumeric));
+	}
+}
+
+
 void OAuth10CredentialsTest::setUp()
 {
 }
@@ -305,6 +342,7 @@ CppUnit::Test* OAuth10CredentialsTest::suite()
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testVerify);
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testVerifyPlaintext);
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testPercentEncodedPath);
+	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testNonce);
 
 	return pSuite;
 }

@@ -86,7 +86,7 @@ public:
 		/// Returns a new random key of KEY_SIZE bytes, from the random
 		/// source of the system.
 		///
-		/// Throws Poco::IOException if the system has no such source, or
+		/// Throws Poco::SystemException if the system has no such source, or
 		/// it fails.
 
 private:

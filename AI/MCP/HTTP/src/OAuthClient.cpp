@@ -154,12 +154,7 @@ namespace
 		// What an authorization rests on is made of the random source of
 		// the system only.
 		std::string random(bytes, '\0');
-		Poco::RandomInputStream stream(Poco::RandomBuf::SOURCE_SYSTEM);
-		stream.read(random.data(), static_cast<std::streamsize>(random.size()));
-		if (stream.gcount() != static_cast<std::streamsize>(random.size()))
-		{
-			throw Poco::IOException("Cannot read random bytes for an authorization request");
-		}
+		Poco::RandomBuf::fillFromSystem(random.data(), random.size());
 		return base64URL(random);
 	}
 

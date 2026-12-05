@@ -15,10 +15,12 @@
 #include "Poco/Crypto/CipherKeyImpl.h"
 #include "Poco/Crypto/CryptoTransform.h"
 #include "Poco/Crypto/CipherFactory.h"
+#include "Poco/Crypto/CryptoException.h"
 #include "Poco/Exception.h"
-#include "Poco/RandomStream.h"
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <limits>
 
 
 namespace
@@ -160,13 +162,14 @@ void CipherKeyImpl::generateKey()
 
 void CipherKeyImpl::getRandomBytes(ByteVec& vec, std::size_t count)
 {
-	Poco::RandomInputStream random;
+	if (count > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+		throw Poco::InvalidArgumentException("Too many random bytes requested");
 
-	vec.clear();
-	vec.reserve(count);
+	vec.assign(count, 0);
+	if (count == 0) return;
 
-	for (std::size_t i = 0; i < count; ++i)
-		vec.push_back(static_cast<unsigned char>(random.get()));
+	if (::RAND_bytes(vec.data(), static_cast<int>(count)) != 1)
+		throw OpenSSLException("Cannot generate random bytes");
 }
 
 

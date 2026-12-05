@@ -14,7 +14,6 @@
 
 #include "Poco/RemotingNG/TCP/SCRAMAuthenticator.h"
 #include "Poco/RemotingNG/Context.h"
-#include "Poco/MD5Engine.h"
 #include "Poco/SHA1Engine.h"
 #include "Poco/PBKDF2Engine.h"
 #include "Poco/HMACEngine.h"
@@ -149,13 +148,10 @@ std::string SCRAMAuthenticator::digestToHexString(Poco::DigestEngine& engine)
 
 std::string SCRAMAuthenticator::createNonce()
 {
-	Poco::MD5Engine md5;
-	Poco::RandomInputStream randomStream;
-	for (int i = 0; i < 8; i++)
-	{
-		md5.update(randomStream.get());
-	}
-	return digestToHexString(md5);
+	constexpr std::size_t NONCE_SIZE = 16;
+	Poco::DigestEngine::Digest nonce(NONCE_SIZE);
+	Poco::RandomBuf::fillFromSystem(nonce.data(), nonce.size());
+	return Poco::DigestEngine::digestToHex(nonce);
 }
 
 

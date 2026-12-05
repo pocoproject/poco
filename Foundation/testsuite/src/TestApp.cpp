@@ -51,6 +51,22 @@
 #include "Poco/NamedEvent.h"
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "Poco/RandomStream.h"
+#include "Poco/ULIDGenerator.h"
+#include "Poco/UUIDGenerator.h"
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/random.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <algorithm>
+#include <cerrno>
+#include <cstddef>
+#include <iterator>
+#endif
+
 using namespace Poco;
 
 #if defined(POCO_OS_FAMILY_UNIX)
@@ -434,6 +450,94 @@ int breakOwnChildWithoutStdHandles(const std::string& self, const std::string& r
 }
 
 
+#if defined(__linux__) && !defined(__ANDROID__)
+[[nodiscard]] bool denyGetrandom(int error)
+	/// Makes every getrandom() system call of this process fail with the
+	/// given error. Returns false if the filter cannot be installed, or if
+	/// getrandom() still delivers: the C library may serve it without a
+	/// system call once the process has called it.
+{
+	struct sock_filter filter[] = {
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_getrandom, 0, 1),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (static_cast<unsigned>(error) & SECCOMP_RET_DATA)),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+	};
+	struct sock_fprog program = {static_cast<unsigned short>(std::size(filter)), filter};
+	if (::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return false;
+	if (::prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) != 0) return false;
+	char probe[16];
+	if (::syscall(SYS_getrandom, probe, sizeof(probe), 0) != -1) return false;
+	return ::getrandom(probe, sizeof(probe), GRND_NONBLOCK) == -1;
+}
+
+
+[[nodiscard]] int randomWithoutSource()
+	/// Exits with 0 if, without getrandom() and without free file
+	/// descriptors, RandomBuf::fillFromSystem() and the UUID and ULID
+	/// generators throw a SystemException, a default RandomInputStream
+	/// still delivers, and a ULID generator whose source failed draws new
+	/// random bits once the device file is available again; with 1
+	/// otherwise, and with 2 if getrandom() cannot be made to fail.
+{
+	if (!denyGetrandom(ENOSYS)) return 2;
+	struct rlimit limit;
+	if (::getrlimit(RLIMIT_NOFILE, &limit) != 0) return 1;
+	struct rlimit none = limit;
+	none.rlim_cur = 0;
+	if (::setrlimit(RLIMIT_NOFILE, &none) != 0) return 1;
+	const auto refuses = [](const auto& call)
+	{
+		bool refused = false;
+		try
+		{
+			call();
+		}
+		catch (const Poco::SystemException&)
+		{
+			refused = true;
+		}
+		return refused;
+	};
+	char bytes[16];
+	if (!refuses([&bytes]() { Poco::RandomBuf::fillFromSystem(bytes, sizeof(bytes)); })) return 1;
+	if (!refuses([]() { return Poco::UUIDGenerator().createRandom(); })) return 1;
+	if (!refuses([]() { return Poco::UUIDGenerator().createV7(); })) return 1;
+	if (!refuses([]() { return Poco::ULIDGenerator().create(); })) return 1;
+	Poco::ULIDGenerator ulids;
+	if (!refuses([&ulids]() { return ulids.create(1000); })) return 1;
+	char streamBytes[64];
+	Poco::RandomInputStream stream;
+	stream.read(streamBytes, sizeof(streamBytes));
+	if (stream.gcount() != static_cast<std::streamsize>(sizeof(streamBytes))) return 1;
+	// Had the failed call kept its time, the generator would count on from
+	// the old random bits, which are 0.
+	if (::setrlimit(RLIMIT_NOFILE, &limit) != 0) return 1;
+	const Poco::ULID ulid = ulids.create(1000);
+	return ulid.randomHigh() == 0 && ulid.randomLow() == 1 ? 1 : 0;
+}
+
+
+[[nodiscard]] int randomFromDevice()
+	/// Exits with 0 if, with getrandom() refused, RandomBuf::fillFromSystem()
+	/// delivers from the device file; with 1 otherwise, and with 2 if
+	/// getrandom() cannot be made to fail.
+{
+	if (!denyGetrandom(EPERM)) return 2;
+	unsigned char bytes[64] = {};
+	try
+	{
+		Poco::RandomBuf::fillFromSystem(bytes, sizeof(bytes));
+	}
+	catch (const Poco::SystemException&)
+	{
+		return 1;
+	}
+	return std::any_of(std::begin(bytes), std::end(bytes), [](unsigned char c) { return c != 0; }) ? 0 : 1;
+}
+#endif
+
+
 class ReleaseLoggingChannel: public Poco::Channel
 	/// Passes messages on to another channel, slowly, and logs "released"
 	/// to it when it is destroyed.
@@ -566,6 +670,16 @@ int main(int argc, char** argv)
 				std::cout << argv[i] << std::endl;
 			}
 		}
+#if defined(__linux__) && !defined(__ANDROID__)
+		else if (arg == "-random-no-source")
+		{
+			return randomWithoutSource();
+		}
+		else if (arg == "-random-device-fallback")
+		{
+			return randomFromDevice();
+		}
+#endif
 #if defined(POCO_OS_FAMILY_UNIX)
 		else if (arg == "-std-fds")
 		{

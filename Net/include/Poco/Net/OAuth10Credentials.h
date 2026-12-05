@@ -202,8 +202,11 @@ protected:
 		/// Signs the given HTTP request according to OAuth 1.0A HMAC-SHA1 signature method.
 
 	[[nodiscard]] std::string createNonce() const;
-		/// Creates a nonce, which is basically a Base64-encoded 32 character random
-		/// string, with non-alphanumeric characters removed.
+		/// Creates a nonce, which is basically 32 random bytes, Base64-encoded,
+		/// with non-alphanumeric characters removed.
+		///
+		/// Throws a Poco::SystemException if the random source of the
+		/// system fails.
 
 	[[nodiscard]] std::string createSignature(const Poco::Net::HTTPRequest& request, const std::string& uri, const Poco::Net::HTMLForm& params, const std::string& nonce, const std::string& timestamp) const;
 		/// Creates a OAuth signature for the given request and its parameters, according

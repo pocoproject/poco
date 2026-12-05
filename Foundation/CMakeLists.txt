@@ -147,7 +147,7 @@ if(WIN32)
 	if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 		target_compile_definitions(Foundation PUBLIC POCO_NO_AUTOMATIC_LIBS)
 	endif()
-	target_link_libraries(Foundation PUBLIC iphlpapi)
+	target_link_libraries(Foundation PUBLIC iphlpapi bcrypt)
 endif()
 
 if(CYGWIN)

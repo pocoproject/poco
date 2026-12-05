@@ -289,13 +289,12 @@ void OAuth10Credentials::signHMACSHA1(Poco::Net::HTTPRequest& request, const std
 
 std::string OAuth10Credentials::createNonce() const
 {
+	constexpr std::size_t NONCE_SIZE = 32;
+	std::string bytes(NONCE_SIZE, '\0');
+	Poco::RandomBuf::fillFromSystem(bytes.data(), bytes.size());
 	std::ostringstream base64Nonce;
 	Poco::Base64Encoder base64Encoder(base64Nonce);
-	Poco::RandomInputStream randomStream;
-	for (int i = 0; i < 32; i++)
-	{
-		base64Encoder.put(randomStream.get());
-	}
+	base64Encoder << bytes;
 	base64Encoder.close();
 	std::string nonce = base64Nonce.str();
 	return Poco::translate(nonce, "+/=", "");

@@ -31,6 +31,7 @@ public:
 	void testVerify();
 	void testVerifyPlaintext();
 	void testPercentEncodedPath();
+	void testNonce();
 
 	void setUp();
 	void tearDown();

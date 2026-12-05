@@ -25,7 +25,10 @@ public:
 	~RandomStreamTest();
 
 	void testStream();
+	void testFillFromSystem();
 	void testSystemSource();
+	void testSystemSourceFails();
+	void testDeviceFallback();
 
 	void setUp();
 	void tearDown();

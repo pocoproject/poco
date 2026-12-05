@@ -12,9 +12,11 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/RandomStream.h"
+#include "Poco/Exception.h"
+#include <algorithm>
 #include <vector>
 #include <cmath>
-#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__) || defined(__FreeBSD__)
 #include <sys/resource.h>
 #define POCO_TEST_NO_FILE_DESCRIPTORS
 #endif
@@ -22,6 +24,31 @@
 
 using Poco::RandomInputStream;
 using Poco::RandomBuf;
+
+
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "Poco/Process.h"
+
+
+namespace {
+
+
+[[nodiscard]] int runTestApp(const std::string& mode)
+	/// Runs TestApp in the given mode and returns its exit code.
+{
+	std::string name("TestApp");
+#if defined(_DEBUG)
+	name += "d";
+#endif
+	std::vector<std::string> args;
+	args.push_back(mode);
+	Poco::ProcessHandle ph = Poco::Process::launch(name, args);
+	return ph.wait();
+}
+
+
+} // namespace
+#endif
 
 
 RandomStreamTest::RandomStreamTest(const std::string& name): CppUnit::TestCase(name)
@@ -60,39 +87,85 @@ void RandomStreamTest::testStream()
 }
 
 
-void RandomStreamTest::testSystemSource()
+void RandomStreamTest::testFillFromSystem()
 {
-	// The random source of the system alone delivers as well.
-	const std::streamsize size = 64;
-	std::vector<char> first(size, 0);
-	std::vector<char> second(size, 0);
-	RandomInputStream rnd(RandomBuf::SOURCE_SYSTEM);
-	rnd.read(first.data(), size);
-	assertTrue (rnd.good());
-	assertTrue (rnd.gcount() == size);
-	rnd.read(second.data(), size);
-	assertTrue (rnd.gcount() == size);
+	std::vector<unsigned char> first(64, 0);
+	std::vector<unsigned char> second(64, 0);
+	RandomBuf::fillFromSystem(first.data(), first.size());
+	RandomBuf::fillFromSystem(second.data(), second.size());
 	assertTrue (first != second);
 
+	unsigned char guard = 0xA5;
+	RandomBuf::fillFromSystem(&guard, 0);
+	assertTrue (guard == 0xA5);
+
+	// More than one request to the system: the end is filled as well.
+	std::vector<unsigned char> large(1000, 0);
+	RandomBuf::fillFromSystem(large.data(), large.size());
+	assertTrue (std::any_of(large.end() - 32, large.end(), [](unsigned char c) { return c != 0; }));
+}
+
+
+void RandomStreamTest::testSystemSource()
+{
 #if defined(POCO_TEST_NO_FILE_DESCRIPTORS)
-	// A process that cannot open a file does not get at the source of
-	// the system: a stream that may generate its data still delivers,
-	// one that must not is at its end.
+	// A process that cannot open a file gets at the random source of the
+	// system, and the default stream delivers as well.
+	const std::streamsize size = 64;
+	std::vector<unsigned char> bytes(size, 0);
+	std::vector<char> streamBytes(size, 0);
 	struct rlimit limit;
 	assertTrue (getrlimit(RLIMIT_NOFILE, &limit) == 0);
 	struct rlimit none = limit;
 	none.rlim_cur = 0;
 	assertTrue (setrlimit(RLIMIT_NOFILE, &none) == 0);
-	RandomInputStream any;
-	any.read(first.data(), size);
-	const bool generated = any.good() && any.gcount() == size;
-	RandomInputStream system(RandomBuf::SOURCE_SYSTEM);
-	system.read(second.data(), size);
-	const bool ended = system.eof() && system.gcount() == 0;
+	bool filled = true;
+	try
+	{
+		RandomBuf::fillFromSystem(bytes.data(), bytes.size());
+	}
+	catch (const Poco::SystemException&)
+	{
+		filled = false;
+	}
+	RandomInputStream rnd;
+	rnd.read(streamBytes.data(), size);
+	const bool delivered = rnd.good() && rnd.gcount() == size;
 	const bool restored = setrlimit(RLIMIT_NOFILE, &limit) == 0;
 	assertTrue (restored);
-	assertTrue (generated);
-	assertTrue (ended);
+	assertTrue (filled);
+	assertTrue (std::any_of(bytes.begin(), bytes.end(), [](unsigned char c) { return c != 0; }));
+	assertTrue (delivered);
+#endif
+}
+
+
+void RandomStreamTest::testSystemSourceFails()
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	// TestApp makes getrandom() fail and takes all file descriptors away.
+	const int rc = runTestApp("-random-no-source");
+	if (rc == 2)
+	{
+		warnmsg("seccomp filter not available, skipping test");
+		return;
+	}
+	assertEqual (0, rc);
+#endif
+}
+
+
+void RandomStreamTest::testDeviceFallback()
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	// TestApp makes getrandom() fail as a sandbox does that forbids it.
+	const int rc = runTestApp("-random-device-fallback");
+	if (rc == 2)
+	{
+		warnmsg("seccomp filter not available, skipping test");
+		return;
+	}
+	assertEqual (0, rc);
 #endif
 }
 
@@ -112,7 +185,10 @@ CppUnit::Test* RandomStreamTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("RandomStreamTest");
 
 	CppUnit_addTest(pSuite, RandomStreamTest, testStream);
+	CppUnit_addTest(pSuite, RandomStreamTest, testFillFromSystem);
 	CppUnit_addTest(pSuite, RandomStreamTest, testSystemSource);
+	CppUnit_addTest(pSuite, RandomStreamTest, testSystemSourceFails);
+	CppUnit_addTest(pSuite, RandomStreamTest, testDeviceFallback);
 
 	return pSuite;
 }
