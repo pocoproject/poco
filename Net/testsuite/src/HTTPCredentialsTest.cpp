@@ -18,6 +18,9 @@
 #include "Poco/Net/HTTPDigestCredentials.h"
 #include "Poco/Net/HTTPCredentials.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/DigestEngine.h"
+#include "Poco/MD5Engine.h"
+#include "Poco/Timestamp.h"
 #include "Poco/URI.h"
 #include <utility>
 #include <vector>
@@ -453,6 +456,52 @@ void HTTPCredentialsTest::testIsAlgorithmSupported() {
 	assertFalse (sha256Creds.isAlgorithmSupported("random_algorithm"));
 }
 
+
+void HTTPCredentialsTest::testCreateNonce()
+{
+	// A nonce must not be reproducible from a call counter and the time of the
+	// call: the MD5 digest of a counter below COUNTER_BOUND and a microsecond
+	// time within the measured window must not match it. The window between the
+	// two clock readings holds the reading of createNonce(), and two calls must
+	// not return the same NONCE_LENGTH characters.
+	constexpr int COUNTER_BOUND = 1024;
+	constexpr int MAX_ATTEMPTS = 10;
+	constexpr std::string::size_type NONCE_LENGTH = 32;
+	constexpr Poco::Timestamp::TimeVal MAX_WINDOW = 256;
+	Poco::Timestamp::TimeVal before = 0;
+	Poco::Timestamp::TimeVal after = 0;
+	std::string nonce;
+	for (int attempt = 0; attempt < MAX_ATTEMPTS; ++attempt)
+	{
+		before = Poco::Timestamp().epochMicroseconds();
+		nonce = HTTPDigestCredentials::createNonce();
+		after = Poco::Timestamp().epochMicroseconds();
+		if (after - before <= MAX_WINDOW) break;
+	}
+	if (after - before > MAX_WINDOW) after = before + MAX_WINDOW;
+
+	assertTrue (nonce.size() == NONCE_LENGTH);
+	assertTrue (nonce != HTTPDigestCredentials::createNonce());
+
+	bool reproduced = false;
+	for (int counter = 0; counter < COUNTER_BOUND && !reproduced; ++counter)
+	{
+		for (Poco::Timestamp::TimeVal now = before; now <= after; ++now)
+		{
+			Poco::MD5Engine md5;
+			md5.update(&counter, sizeof(counter));
+			md5.update(&now, sizeof(now));
+			if (Poco::DigestEngine::digestToHex(md5.digest()) == nonce)
+			{
+				reproduced = true;
+				break;
+			}
+		}
+	}
+	assertTrue (!reproduced);
+}
+
+
 void HTTPCredentialsTest::setUp()
 {
 }
@@ -488,6 +537,7 @@ CppUnit::Test* HTTPCredentialsTest::suite()
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfoQoPSHA256);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfoUnsupportedQoP);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testIsAlgorithmSupported);
+	CppUnit_addTest(pSuite, HTTPCredentialsTest, testCreateNonce);
 
 	return pSuite;
 }

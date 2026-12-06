@@ -20,7 +20,6 @@
 
 
 #include "Poco/Net/HTTPAuthenticationParams.h"
-#include "Poco/Mutex.h"
 #include <map>
 
 
@@ -126,7 +125,11 @@ public:
 		/// Check if digest algorithm is supported
 
 	[[nodiscard]] static std::string createNonce();
-		/// Creates a random nonce string.
+		/// Creates a nonce from 16 bytes of the random source of the
+		/// system, as 32 hexadecimal characters.
+		///
+		/// Throws a Poco::SystemException if the random source of the
+		/// system fails.
 
 	static const std::string SCHEME;
 
@@ -170,9 +173,6 @@ private:
 	std::string _password;
 	HTTPAuthenticationParams _requestAuthParams;
 	NonceCounterMap _nc;
-
-	static int _nonceCounter;
-	static Poco::FastMutex _nonceMutex;
 };
 
 
