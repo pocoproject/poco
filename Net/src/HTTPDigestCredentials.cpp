@@ -13,9 +13,6 @@
 //
 
 
-#include "Poco/DateTime.h"
-#include "Poco/DateTimeFormat.h"
-#include "Poco/DateTimeFormatter.h"
 #include "Poco/Exception.h"
 #include "Poco/MD5Engine.h"
 #include "Poco/SHA1Engine.h"
@@ -24,6 +21,7 @@
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/NumberFormatter.h"
+#include "Poco/RandomStream.h"
 #include "Poco/StringTokenizer.h"
 #include "Poco/String.h"
 
@@ -104,8 +102,6 @@ const std::string HTTPDigestCredentials::RESPONSE_PARAM("response");
 const std::string HTTPDigestCredentials::AUTH_PARAM("auth");
 const std::string HTTPDigestCredentials::CNONCE_PARAM("cnonce");
 const std::string HTTPDigestCredentials::NC_PARAM("nc");
-int HTTPDigestCredentials::_nonceCounter(0);
-Poco::FastMutex HTTPDigestCredentials::_nonceMutex;
 
 
 class HTTPDigestCredentials::DigestEngineProvider 
@@ -242,17 +238,15 @@ void HTTPDigestCredentials::updateProxyAuthInfo(HTTPRequest& request)
 
 std::string HTTPDigestCredentials::createNonce()
 {
-	Poco::FastMutex::ScopedLock lock(_nonceMutex);
-
-	MD5Engine md5;
-	Timestamp::TimeVal now = Timestamp().epochMicroseconds();
-
-	md5.update(&_nonceCounter, sizeof(_nonceCounter));
-	md5.update(&now, sizeof(now));
-
-	++_nonceCounter;
-
-	return DigestEngine::digestToHex(md5.digest());
+	// The security of the scheme depends on the randomness of both nonces, which
+	// a strong or properly seeded source has to provide (RFC 7616, section 5.12).
+	// A cnonce the server can guess leaves the response with no input that the
+	// attacker did not choose (sections 5.9 and 5.10), and a server nonce that a
+	// third party can guess is answered before the server has sent it.
+	constexpr std::size_t NONCE_SIZE = 16;
+	DigestEngine::Digest nonce(NONCE_SIZE);
+	Poco::RandomBuf::fillFromSystem(nonce.data(), nonce.size());
+	return DigestEngine::digestToHex(nonce);
 }
 
 

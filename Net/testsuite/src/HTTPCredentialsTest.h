@@ -45,6 +45,7 @@ public:
 	void testVerifyAuthInfoQoPSHA256();
 	void testVerifyAuthInfoUnsupportedQoP();
 	void testIsAlgorithmSupported();
+	void testCreateNonce();
 
 	void setUp();
 	void tearDown();
