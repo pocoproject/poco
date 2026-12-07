@@ -51,6 +51,7 @@ public:
 	void testSQLParse();
 	void testTransactionUnparsedStatement();
 	void testSQLChannel();
+	void testSQLChannelAsyncNotSupported();
 	void testNullableExtract();
 	void testTransactionAutoCommit();
 	void testExecuteDirectNotImplemented();

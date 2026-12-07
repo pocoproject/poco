@@ -1781,6 +1781,14 @@ void DataTest::testSQLChannel()
 }
 
 
+void DataTest::testSQLChannelAsyncNotSupported()
+{
+	AutoPtr<SQLChannel> pChannel = new SQLChannel;
+	try { pChannel->setProperty("async", "true"); fail ("must fail"); }
+	catch (PropertyNotSupportedException&) { }
+}
+
+
 void DataTest::testNullableExtract()
 {
 	Poco::Data::Test::Extractor ext;
@@ -3193,6 +3201,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSQLParse);
 	CppUnit_addTest(pSuite, DataTest, testTransactionUnparsedStatement);
 	CppUnit_addTest(pSuite, DataTest, testSQLChannel);
+	CppUnit_addTest(pSuite, DataTest, testSQLChannelAsyncNotSupported);
 	CppUnit_addTest(pSuite, DataTest, testNullableExtract);
 	CppUnit_addTest(pSuite, DataTest, testTransactionAutoCommit);
 	CppUnit_addTest(pSuite, DataTest, testExecuteDirectNotImplemented);

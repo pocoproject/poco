@@ -59,9 +59,9 @@ class Data_API SQLChannel: public Poco::Channel, Poco::Runnable
 	/// field names are not mandated. However, it is recommended to use names as specified above.
 	///
 	/// To provide as non-intrusive operation as possible, the log entries are cached and
-	/// inserted into the target database asynchronously by default. The blocking, however, will occur
+	/// inserted into the target database asynchronously. The blocking, however, will occur
 	/// before the next entry insertion with default timeout of 1 second. The default settings can be
-	/// overridden (see async, timeout and throw properties for details).
+	/// overridden (see timeout and throw properties for details).
 	/// If throw property is false, insertion timeouts are ignored, otherwise a TimeoutException is thrown.
 	/// A timeout of 0 given to the constructor makes close() wait until the logging thread has
 	/// taken every queued entry. This, however, introduces a risk of long blocking periods in
@@ -160,15 +160,6 @@ public:
 		///                  Table must exist in the target database. To disable archiving,
 		///                  set this property to empty string.
 		///
-		///     * async:     Indicates asynchronous execution. When executing asynchronously,
-		///                  messages are sent to the target using asynchronous execution.
-		///                  However, prior to the next message being processed and sent to
-		///                  the target, the previous operation must have been either completed
-		///                  or timed out (see timeout and throw properties for details on
-		///                  how abnormal conditos are handled).
-		///                  This property is deprecated and has no effect - all logging
-		///                  is asynchronous since the 1.13.0. release.
-		///
 		///     * timeout:   Timeout (ms) close() waits for the logging thread to take the
 		///                  queued entries. Values "0" and "" make close() wait only one
 		///                  polling interval (about 10 ms); a timeout of 0 given to the
@@ -234,7 +225,6 @@ public:
 	static const std::string PROP_TABLE;
 	static const std::string PROP_ARCHIVE_TABLE;
 	static const std::string PROP_MAX_AGE;
-	POCO_DEPRECATED("Not used, pending removal.") static const std::string PROP_ASYNC;
 	static const std::string PROP_TIMEOUT;
 	static const std::string PROP_MIN_BATCH;
 	static const std::string PROP_MAX_BATCH;

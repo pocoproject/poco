@@ -40,7 +40,6 @@ const std::string SQLChannel::PROP_NAME("name");
 const std::string SQLChannel::PROP_TABLE("table");
 const std::string SQLChannel::PROP_ARCHIVE_TABLE("archive");
 const std::string SQLChannel::PROP_MAX_AGE("keep");
-const std::string SQLChannel::PROP_ASYNC("async");
 const std::string SQLChannel::PROP_TIMEOUT("timeout");
 const std::string SQLChannel::PROP_MIN_BATCH("minBatch");
 const std::string SQLChannel::PROP_MAX_BATCH("maxBatch");
@@ -665,10 +664,6 @@ void SQLChannel::setProperty(const std::string& name, const std::string& value)
 			if (_pArchiveStrategy) destination = _pArchiveStrategy->getDestination();
 			_pArchiveStrategy = new ArchiveByAgeStrategy(_connector, _connect, _table, destination, value);
 		}
-	}
-	else if (name == PROP_ASYNC)
-	{
-		// no-op, deprecated
 	}
 	else if (name == PROP_TIMEOUT)
 	{
