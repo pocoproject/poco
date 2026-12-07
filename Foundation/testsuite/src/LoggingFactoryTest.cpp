@@ -62,6 +62,18 @@ namespace
 		{
 		}
 	};
+
+	[[nodiscard]] [[maybe_unused]] bool canCreateChannel(const LoggingFactory& factory, const std::string& name)
+	{
+		try
+		{
+			return !factory.createChannel(name).isNull();
+		}
+		catch (Poco::NotFoundException&)
+		{
+			return false;
+		}
+	}
 }
 
 
@@ -92,10 +104,21 @@ void LoggingFactoryTest::testBuiltins()
 
 	Channel::Ptr pSimpleFileChannel = fact.createChannel("SimpleFileChannel");
 	assertTrue(!pSimpleFileChannel.cast<SimpleFileChannel>().isNull());
+#else
+	assertTrue (!canCreateChannel(fact, "FileChannel"));
+	assertTrue (!canCreateChannel(fact, "SimpleFileChannel"));
 #endif
 
+#ifndef POCO_NO_SPLITTERCHANNEL
 	Channel::Ptr pSplitterChannel = fact.createChannel("SplitterChannel");
 	assertTrue (!pSplitterChannel.cast<SplitterChannel>().isNull());
+#else
+	assertTrue (!canCreateChannel(fact, "SplitterChannel"));
+#endif
+
+#ifdef POCO_NO_SYSLOGCHANNEL
+	assertTrue (!canCreateChannel(fact, "SyslogChannel"));
+#endif
 
 	try
 	{

@@ -69,6 +69,7 @@ LoggingConfiguratorTest::~LoggingConfiguratorTest()
 }
 
 
+#if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)
 void LoggingConfiguratorTest::testConfigurator()
 {
 	static const std::string config =
@@ -126,6 +127,30 @@ void LoggingConfiguratorTest::testConfigurator()
 	assertTrue (logger2.getLevel() == Message::PRIO_DEBUG);
 	assertTrue (!logger2.getChannel().cast<SplitterChannel>().isNull());
 }
+#endif
+
+
+#ifdef POCO_NO_FILECHANNEL
+void LoggingConfiguratorTest::testConfigureLeftOutChannel()
+{
+	static const std::string config =
+		"logging.loggers.root.channel = c1\n"
+		"logging.channels.c1.class = FileChannel\n";
+
+	std::istringstream istr(config);
+	AutoPtr<PropertyFileConfiguration> pConfig = new PropertyFileConfiguration(istr);
+
+	LoggingConfigurator configurator;
+	try
+	{
+		configurator.configure(pConfig);
+		failmsg("channel class left out of the build - must throw");
+	}
+	catch (Poco::NotFoundException&)
+	{
+	}
+}
+#endif
 
 
 void LoggingConfiguratorTest::testFastLoggerConfigurator()
@@ -223,6 +248,7 @@ void LoggingConfiguratorTest::testFastLoggerRootConfigurator()
 }
 
 
+#if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)
 void LoggingConfiguratorTest::testFastLoggerRootPocoLoggerWritesFile()
 {
 	// Root logger is type=fast with a splitter (console + file). Messages logged
@@ -281,8 +307,10 @@ void LoggingConfiguratorTest::testFastLoggerRootPocoLoggerWritesFile()
 	try { f.remove(); } catch (...) {}
 #endif
 }
+#endif
 
 
+#ifndef POCO_NO_FILECHANNEL
 void LoggingConfiguratorTest::testFastLoggerPerLoggerTraceIndependence()
 {
 	// Per-logger trace levels must work under type=fast. With the root FastLogger at
@@ -593,8 +621,10 @@ void LoggingConfiguratorTest::testFastLoggerConcurrentSourcesRouted()
 	try { f.remove(); } catch (...) {}
 #endif
 }
+#endif
 
 
+#if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)
 void LoggingConfiguratorTest::testFastLoggerPerLoggerLevelWithSplitter()
 {
 	// Per-logger level filtering must apply consistently across all sinks of a
@@ -662,6 +692,7 @@ void LoggingConfiguratorTest::testFastLoggerPerLoggerLevelWithSplitter()
 	try { Poco::File(p2).remove(); } catch (...) {}
 #endif
 }
+#endif
 
 
 void LoggingConfiguratorTest::testFastLoggerMalformedBackendOption()
@@ -1176,6 +1207,7 @@ void LoggingConfiguratorTest::testGetLoggerCollision()
 }
 
 
+#ifndef POCO_NO_SPLITTERCHANNEL
 void LoggingConfiguratorTest::testConfigureLogger()
 {
 	static const std::string config = R"(
@@ -1244,6 +1276,7 @@ logging.loggers.my.level = debug
 	// Logger should be reconfigured with new level
 	assertTrue (logger.getLevel() == Message::PRIO_DEBUG);
 }
+#endif
 
 
 void LoggingConfiguratorTest::testGetLoggerNoFormattersNoChannels()
@@ -1265,6 +1298,7 @@ logging.loggers.l1.level = debug
 }
 
 
+#ifndef POCO_NO_SPLITTERCHANNEL
 void LoggingConfiguratorTest::testConfigureLoggerNestedSplitter()
 {
 	// Test deeply nested SplitterChannel traversal via collectChannelNames.
@@ -1293,6 +1327,7 @@ logging.loggers.nested.level = trace
 	assertTrue (logger.name() == "nestedSplitLogger");
 	assertTrue (logger.getLevel() == Message::PRIO_TRACE);
 }
+#endif
 
 
 void LoggingConfiguratorTest::setUp()
@@ -1314,16 +1349,27 @@ CppUnit::Test* LoggingConfiguratorTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("LoggingConfiguratorTest");
 
+#if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testConfigurator);
+#endif
+#ifdef POCO_NO_FILECHANNEL
+	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testConfigureLeftOutChannel);
+#endif
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerConfigurator);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerRootConfigurator);
+#if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerRootPocoLoggerWritesFile);
+#endif
+#ifndef POCO_NO_FILECHANNEL
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerPerLoggerTraceIndependence);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerFlushDrainsPerSourceLoggers);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerMultipleSourcesRouted);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerReconfigureRoutesToNewSinks);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerConcurrentSourcesRouted);
+#endif
+#if !defined(POCO_NO_FILECHANNEL) && !defined(POCO_NO_SPLITTERCHANNEL)
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerPerLoggerLevelWithSplitter);
+#endif
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerMalformedBackendOption);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerEventChannelOnlyNoConsole);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerWithRegistry);
@@ -1338,9 +1384,11 @@ CppUnit::Test* LoggingConfiguratorTest::suite()
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testGetLoggerExisting);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testGetLoggerCollision);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testGetLoggerNoFormattersNoChannels);
+#ifndef POCO_NO_SPLITTERCHANNEL
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testConfigureLogger);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testConfigureLoggerNestedSplitter);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testReconfigureLogger);
+#endif
 
 	return pSuite;
 }

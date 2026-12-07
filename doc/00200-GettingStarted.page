@@ -357,6 +357,13 @@ Here is an overview of POCO build options:
     * ENABLE_MODULES                   Set to OFF|ON (default is OFF) to build C++ modules (requires CMake 3.28+)
     * ENABLE_COMPILER_WARNINGS         Set to OFF|ON (default is OFF) to enable compiler warnings
     * POCO_UNBUNDLED                   Set to OFF|ON (default is OFF) to control linking dependencies as external
+    * POCO_NO_FILECHANNEL              Set to OFF|ON (default is OFF) to leave FileChannel and SimpleFileChannel out of the channel classes that LoggingFactory registers
+    * POCO_NO_SPLITTERCHANNEL          Set to OFF|ON (default is OFF) to leave SplitterChannel out of the channel classes that LoggingFactory registers
+    * POCO_NO_SYSLOGCHANNEL            Set to OFF|ON (default is ON on QNX, OFF elsewhere) to leave SyslogChannel out of the channel classes that LoggingFactory registers
+    * POCO_NO_WSTRING                  Set to OFF|ON (default is ON on Cygwin and Android, OFF elsewhere) to build Poco::UTF16String and Poco::UTF32String without wchar_t and std::wstring, and Poco::cstrlen() without its wchar_t overload; not supported on Windows
+    * POCO_NO_FPENVIRONMENT            Set to OFF|ON (default is ON on Cygwin, iOS and Android, OFF elsewhere) to build Poco::FPEnvironment without access to the rounding mode and the floating-point exception flags
+    * POCO_NO_SHAREDMEMORY             Set to OFF|ON (default is ON on Android, OFF elsewhere) to build Poco::SharedMemory as a dummy that maps no memory
+    * POCO_UTIL_NO_INIFILECONFIGURATION Set to OFF|ON (default is OFF) to build Util without Poco::Util::IniFileConfiguration and without the .ini files of Poco::Util::Application
 
 Windows only parameters:
 

@@ -25,6 +25,7 @@ public:
 	~LoggingConfiguratorTest();
 
 	void testConfigurator();
+	void testConfigureLeftOutChannel();
 	void testFastLoggerConfigurator();
 	void testFastLoggerRootConfigurator();
 	void testFastLoggerRootPocoLoggerWritesFile();

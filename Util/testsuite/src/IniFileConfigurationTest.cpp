@@ -9,6 +9,11 @@
 
 
 #include "IniFileConfigurationTest.h"
+
+
+#ifndef POCO_UTIL_NO_INIFILECONFIGURATION
+
+
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Util/IniFileConfiguration.h"
@@ -166,3 +171,6 @@ CppUnit::Test* IniFileConfigurationTest::suite()
 
 	return pSuite;
 }
+
+
+#endif // POCO_UTIL_NO_INIFILECONFIGURATION

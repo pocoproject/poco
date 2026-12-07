@@ -16,7 +16,9 @@
 #include "MapConfigurationTest.h"
 #include "LayeredConfigurationTest.h"
 #include "SystemConfigurationTest.h"
+#ifndef POCO_UTIL_NO_INIFILECONFIGURATION
 #include "IniFileConfigurationTest.h"
+#endif
 #include "PropertyFileConfigurationTest.h"
 #include "XMLConfigurationTest.h"
 #include "FilesystemConfigurationTest.h"
@@ -35,7 +37,9 @@ CppUnit::Test* ConfigurationTestSuite::suite()
 	pSuite->addTest(MapConfigurationTest::suite());
 	pSuite->addTest(LayeredConfigurationTest::suite());
 	pSuite->addTest(SystemConfigurationTest::suite());
+#ifndef POCO_UTIL_NO_INIFILECONFIGURATION
 	pSuite->addTest(IniFileConfigurationTest::suite());
+#endif
 	pSuite->addTest(PropertyFileConfigurationTest::suite());
 	pSuite->addTest(XMLConfigurationTest::suite());
 	pSuite->addTest(FilesystemConfigurationTest::suite());

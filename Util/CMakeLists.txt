@@ -46,6 +46,9 @@ if(ENABLE_JSON)
 else()
 	target_compile_definitions(Util PUBLIC POCO_UTIL_NO_JSONCONFIGURATION)
 endif()
+if(POCO_UTIL_NO_INIFILECONFIGURATION)
+	target_compile_definitions(Util PUBLIC POCO_UTIL_NO_INIFILECONFIGURATION)
+endif()
 
 target_include_directories(Util
 	PUBLIC

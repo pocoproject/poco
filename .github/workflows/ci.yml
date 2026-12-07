@@ -429,6 +429,49 @@ jobs:
             ctest ${{ env.POCO_CTEST_COMMON }} --parallel $(nproc) -R "^(Foundation|Util)$"
       - uses: ./.github/actions/upload-test-report
 
+  # Reduced features probe: Foundation + Util with every feature removal option ON.
+  linux-gcc-cmake-reduced-features:
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: |
+      needs.changes.outputs.foundation_util == 'true' ||
+      needs.changes.outputs.ci_core == 'true' ||
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/ensure-apt-packages
+        with:
+          commands: cmake:cmake ninja:ninja-build
+      - run: >-
+          cmake -S. -Bcmake-build -GNinja -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
+          -DPOCO_NO_FILECHANNEL=ON -DPOCO_NO_SPLITTERCHANNEL=ON -DPOCO_NO_SYSLOGCHANNEL=ON
+          -DPOCO_NO_WSTRING=ON -DPOCO_NO_FPENVIRONMENT=ON -DPOCO_NO_SHAREDMEMORY=ON
+          -DPOCO_UTIL_NO_INIFILECONFIGURATION=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          ${{ env.POCO_CMAKE_FOUNDATION_UTIL }}
+      # The tests skip what an option leaves out, so they pass also when an
+      # option does not reach the compiler.
+      - name: Check that the options define the feature macros
+        run: |
+          for macro in POCO_NO_FILECHANNEL POCO_NO_SPLITTERCHANNEL POCO_NO_SYSLOGCHANNEL \
+              POCO_NO_WSTRING POCO_NO_FPENVIRONMENT POCO_NO_SHAREDMEMORY \
+              POCO_UTIL_NO_INIFILECONFIGURATION; do
+            grep -qw -- "-D${macro}" cmake-build/compile_commands.json || {
+              echo "${macro} is not passed to the compiler" >&2
+              exit 1
+            }
+          done
+      - run: cmake --build cmake-build --target all --parallel $(nproc)
+      - uses: ./.github/actions/retry-action
+        with:
+          timeout_minutes: 90
+          max_attempts: 3
+          retry_on: any
+          command: >-
+            cd cmake-build &&
+            PWD=`pwd`
+            ctest ${{ env.POCO_CTEST_COMMON }} --parallel $(nproc) -R "^(Foundation|Util)$"
+      - uses: ./.github/actions/upload-test-report
+
   # Linkage + unbundled probe: full static build against system third-party
   # libs; tests Foundation/Util plus XML/expat, JSON/pdjson, Zip/zlib.
   linux-gcc-cmake-unbundled-static:

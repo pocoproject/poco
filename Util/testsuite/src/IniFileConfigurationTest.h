@@ -18,6 +18,9 @@
 #include "Poco/Util/Util.h"
 
 
+#ifndef POCO_UTIL_NO_INIFILECONFIGURATION
+
+
 class IniFileConfigurationTest: public AbstractConfigurationTest
 {
 public:
@@ -35,6 +38,9 @@ public:
 private:
 	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
 };
+
+
+#endif // POCO_UTIL_NO_INIFILECONFIGURATION
 
 
 #endif // IniFileConfigurationTest_INCLUDED
