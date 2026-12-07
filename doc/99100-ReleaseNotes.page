@@ -143,6 +143,20 @@ runtime, and a chat service an application serves its users with.
     - <*poll()*>, <*available()*>, <*device()*>, <*baudRate()*>, <*parameters()*>,
       <*flowControl()*> and <*getRTS()*> are <*[[nodiscard]]*>, so discarding one of those
       results is a warning.
+  - Support for Tru64, IRIX, Native Client and HP-UX is removed: the macros <*POCO_OS_TRU64*>,
+    <*POCO_OS_IRIX*>, <*POCO_OS_NACL*> and <*POCO_OS_HPUX*>, their platform code,
+    <*FPEnvironment_DEC*> and <*SharedLibrary_HPUX*>. The architecture macros
+    <*POCO_ARCH_ALPHA*>, <*POCO_ARCH_IA64*>, <*POCO_ARCH_HPPA*>, <*POCO_ARCH_SH*> and
+    <*POCO_ARCH_NIOS2*> are removed; <*Poco/Platform.h*> stops with "Unknown Hardware
+    Architecture" on these processors. The compiler macros <*POCO_COMPILER_INTEL*>,
+    <*POCO_COMPILER_SUN*>, <*POCO_COMPILER_CODEWARRIOR*>, <*POCO_COMPILER_SGI*>,
+    <*POCO_COMPILER_HP_ACC*>, <*POCO_COMPILER_CBUILDER*>, <*POCO_COMPILER_DMARS*> and
+    <*POCO_COMPILER_COMPAC*> are removed with the code for those compilers, none of which is a
+    supported compiler of POCO 2.0 (Intel oneAPI icx and the Clang-based C++Builder are
+    detected as Clang); <*POCO_NO_TEMPLATE_ICOMPARE*> is no longer recognized. The code for
+    Windows CE and for Windows versions before Windows 10 is removed. (GH #5365)
+  - Solaris support is deprecated and will be removed in a future release. <*Poco/Platform.h*>
+    prints a message on Solaris unless <*POCO_SILENCE_DEPRECATED*> is defined. (GH #5365)
 
 !!Bug Fixes and Improvements
 

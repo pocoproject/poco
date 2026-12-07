@@ -195,6 +195,18 @@ Breaking Changes:
   under Features); the Getting Started page lists the CMake option for each configure option.
   Libraries and test runners are in the CMake build directory (lib/, bin/), not in the
   <OS>/<arch> directories of the make build.
+- GH #5365 Support for Tru64, IRIX, Native Client and HP-UX is removed: the macros POCO_OS_TRU64,
+  POCO_OS_IRIX, POCO_OS_NACL and POCO_OS_HPUX, their platform code, FPEnvironment_DEC and
+  SharedLibrary_HPUX. The architecture macros POCO_ARCH_ALPHA, POCO_ARCH_IA64, POCO_ARCH_HPPA,
+  POCO_ARCH_SH and POCO_ARCH_NIOS2 are removed; Poco/Platform.h stops with "Unknown Hardware
+  Architecture" on these processors. The compiler macros POCO_COMPILER_INTEL, POCO_COMPILER_SUN,
+  POCO_COMPILER_CODEWARRIOR, POCO_COMPILER_SGI, POCO_COMPILER_HP_ACC, POCO_COMPILER_CBUILDER,
+  POCO_COMPILER_DMARS and POCO_COMPILER_COMPAC are removed with the code for those compilers,
+  none of which is a supported compiler of POCO 2.0 (Intel oneAPI icx and the Clang-based
+  C++Builder are detected as Clang); POCO_NO_TEMPLATE_ICOMPARE is no longer recognized. The code
+  for Windows CE and for Windows versions before Windows 10 is removed.
+- GH #5365 Solaris support is deprecated and will be removed in a future release. Poco/Platform.h
+  prints a message on Solaris unless POCO_SILENCE_DEPRECATED is defined.
 - PR #5767 Poco::Net::MultipartReader ends a part at the boundary and ignores a Content-Length
   header field of the part (RFC 2046, section 5.1.1; RFC 7578, section 4.8). The constructors of
   MultipartStreamBuf, MultipartIOS and MultipartInputStream that take a content length are
