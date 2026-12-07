@@ -27,6 +27,29 @@ install(
 	INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
+# The output file names come from the class attribute of the page.
+function(poco_pagecompiler_page page handler sources)
+	if(WIN32)
+		set(output_option "/output-dir=${CMAKE_CURRENT_BINARY_DIR}")
+	else()
+		set(output_option "--output-dir=${CMAKE_CURRENT_BINARY_DIR}")
+	endif()
+	set(page "${CMAKE_CURRENT_SOURCE_DIR}/${page}")
+	set(source "${CMAKE_CURRENT_BINARY_DIR}/${handler}.cpp")
+	set(header "${CMAKE_CURRENT_BINARY_DIR}/${handler}.h")
+	add_custom_command(
+		OUTPUT "${source}" "${header}"
+		COMMAND PageCompiler "${output_option}" "${page}"
+		DEPENDS PageCompiler "${page}"
+		VERBATIM
+	)
+	set(${sources} ${${sources}} "${source}" "${header}" PARENT_SCOPE)
+endfunction()
+
+
+if(ENABLE_SAMPLES)
+	add_subdirectory(samples)
+endif()
 
 if(ENABLE_TESTS)
 	add_subdirectory(testsuite)

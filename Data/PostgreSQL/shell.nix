@@ -8,9 +8,9 @@
 #
 # (--pure is recommended to avoid interference from host environment)
 #
-# This sets up PostgreSQL with ODBC driver and configures the Poco
-# build environment. The database starts automatically and stops
-# when the shell exits.
+# This sets up PostgreSQL with ODBC driver and provides build_and_test,
+# which builds and runs the PostgreSQL tests with CMake in cmake-build-nix-postgresql.
+# The database starts automatically and stops when the shell exits.
 #
 # Test database: postgres (user: postgres, trust authentication)
 
@@ -51,10 +51,7 @@ pkgs.mkShell {
     inetutils  # netstat, etc.
   ];
 
-  # ODBC configuration for Poco build
-  POCO_ODBC_INCLUDE = "${pkgs.unixODBC}/include";
-  POCO_ODBC_LIB = "${pkgs.unixODBC}/lib";
-
+  # ODBC configuration for the tests
   ODBCSYSINI = "${dataDir}/odbc";
   ODBCINI = "${dataDir}/odbc/odbc.ini";
 
@@ -64,12 +61,11 @@ pkgs.mkShell {
 
     mkdir -p "$DATA_DIR" "$PGDATA" "$ODBCSYSINI"
 
-    # Configure Poco and source environment
+    # Source tree for build_and_test
     POCO_BASE="$(cd "$DATA_DIR/../../.." && pwd)"
-    (cd "$POCO_BASE" && ./configure)
-    source "$POCO_BASE/poco_env.bash"
+    export POCO_BASE
 
-    # Add PostgreSQL ODBC driver library path (after poco_env.bash which sets LD_LIBRARY_PATH)
+    # Add PostgreSQL ODBC driver library path
     export LD_LIBRARY_PATH="${pkgs.psqlodbc}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
     cat > "$ODBCSYSINI/odbcinst.ini" << EOF
@@ -120,9 +116,16 @@ EOF
       pg_ctl status -D "$PGDATA" > /dev/null 2>&1 && pg_ctl stop -D "$PGDATA" || true
     }
 
+    build_and_test() {
+      cmake -S "$POCO_BASE" -B "$POCO_BASE/cmake-build-nix-postgresql" -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+        -DPOCO_MINIMAL_BUILD=ON -DENABLE_TESTS=ON -DENABLE_DATA_POSTGRESQL=ON || return 1
+      cmake --build "$POCO_BASE/cmake-build-nix-postgresql" --target DataPostgreSQL-testrunner --parallel "$(nproc)" || return 1
+      (cd "$POCO_BASE/cmake-build-nix-postgresql/bin" && ./DataPostgreSQL-testrunner -all)
+    }
+
     trap stop_postgres EXIT
 
-    export -f start_postgres stop_postgres
+    export -f start_postgres stop_postgres build_and_test
 
     # Auto-start database
     start_postgres
@@ -131,6 +134,7 @@ EOF
     echo "=== Poco PostgreSQL Test Environment ==="
     echo "PostgreSQL auto-started (will stop on shell exit)"
     echo "Connect: psql -h $DATA_DIR -U postgres postgres"
+    echo "Build and run tests: build_and_test"
     echo ""
   '';
 }

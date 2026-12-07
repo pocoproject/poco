@@ -767,7 +767,7 @@ jobs:
   # sanity check so the legacy ./configure + make path keeps compiling. All
   # standard components are built (--everything); tests are compiled but not
   # run (cmake jobs above already cover the test signal). Samples are skipped.
-  # Uses the Linux-c++20 config; the Nix ODBC jobs build with the default config.
+  # Uses the Linux-c++20 config.
   # Always run: the ci_core path filter does not cover the make build system
   # (build/**, configure, component Makefiles), so gating on it would skip this
   # sanity check on the very PRs that change the legacy make path.
@@ -1656,7 +1656,7 @@ jobs:
           retry_on: any
           command: cd cmake-build/bin && ./DataODBC-testrunner -all
 
-  nix-gcc-make-odbc-sqlserver:
+  nix-gcc-cmake-odbc-sqlserver:
     runs-on: ubuntu-24.04
     needs: changes
     if: |
@@ -1687,7 +1687,7 @@ jobs:
           retry_on: any
           command: nix-shell Data/ODBC/mssql.nix --pure --run "build_and_test"
 
-  nix-gcc-make-odbc-oracle:
+  nix-gcc-cmake-odbc-oracle:
     runs-on: ubuntu-24.04
     needs: changes
     if: |
