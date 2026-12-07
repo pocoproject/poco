@@ -16,8 +16,6 @@
 #include "Poco/Exception.h"
 #include "Poco/Path.h"
 #include "Poco/File.h"
-#include "Poco/Format.h"
-#include "Poco/Environment.h"
 #include "TestPlugin.h"
 
 
@@ -29,7 +27,6 @@ using Poco::NotFoundException;
 using Poco::InvalidAccessException;
 using Poco::Path;
 using Poco::File;
-using Poco::Environment;
 
 
 ClassLoaderTest::ClassLoaderTest(const std::string& name): CppUnit::TestCase(name)
@@ -217,23 +214,6 @@ std::string ClassLoaderTest::getFullName(const std::string& libName)
 
 	if (File(name).exists())
 		return name;
-
-	// Fallback: make build layout
-	std::string pocoBase = Environment::get("POCO_BASE", "");
-	if (!pocoBase.empty())
-	{
-		char c = Path::separator();
-		std::string OSNAME = Environment::get("OSNAME", "");
-		std::string OSARCH = Environment::get("OSARCH", "");
-		name = pocoBase;
-		name.append(1, c)
-			.append(Poco::format("Foundation%ctestsuite%cbin%c", c, c, c))
-			.append(Poco::format("%s%c%s%c", OSNAME, c, OSARCH, c))
-			.append(libName).append(SharedLibrary::suffix());
-
-		if (File(name).exists())
-			return name;
-	}
 
 	// Last resort: just the library name
 	return libName + SharedLibrary::suffix();

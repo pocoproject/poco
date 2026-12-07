@@ -16,8 +16,6 @@
 #include "Poco/Path.h"
 #include "Poco/File.h"
 #include "Poco/Glob.h"
-#include "Poco/Format.h"
-#include "Poco/Environment.h"
 #include <algorithm>
 #include <vector>
 #include <string>
@@ -32,7 +30,6 @@ using Poco::LibraryAlreadyLoadedException;
 using Poco::Path;
 using Poco::File;
 using Poco::Glob;
-using Poco::Environment;
 
 
 typedef int (*GimmeFiveFunc)();
@@ -179,8 +176,7 @@ void SharedLibraryTest::testMissingDependencies()
 	if (File(missingDepsLib).exists())
 	{
 		// Delete all NonExistentLibrary files (including versioned ones and symlinks) to ensure the test is valid
-		// Try both with and without "lib" prefix since CMake and make builds differ
-		// Also check the lib/ directory for make builds (libraries have absolute paths embedded)
+		// Try both with and without "lib" prefix since platforms differ
 		std::set<std::string> libFiles;
 		Path selfPath(Path::self());
 		selfPath.setFileName("");
@@ -188,17 +184,6 @@ void SharedLibraryTest::testMissingDependencies()
 		std::replace(baseDir.begin(), baseDir.end(), '\\', '/');
 		Glob::glob(baseDir + "NonExistentLibrary*", libFiles);
 		Glob::glob(baseDir + "libNonExistentLibrary*", libFiles);
-
-		// For make builds, also check POCO_BASE/lib/OSNAME/OSARCH/
-		std::string pocoBase = Environment::get("POCO_BASE", "");
-		if (!pocoBase.empty())
-		{
-			std::string OSNAME = Environment::get("OSNAME", "");
-			std::string OSARCH = Environment::get("OSARCH", "");
-			std::string libDir = pocoBase + "/lib/" + OSNAME + "/" + OSARCH + "/";
-			Glob::glob(libDir + "NonExistentLibrary*", libFiles);
-			Glob::glob(libDir + "libNonExistentLibrary*", libFiles);
-		}
 
 		for (const auto& libFile : libFiles)
 		{
@@ -236,23 +221,6 @@ std::string SharedLibraryTest::getFullName(const std::string& libName)
 	if (File(name).exists())
 		return name;
 
-	// Fallback: make build layout
-	std::string pocoBase = Environment::get("POCO_BASE", "");
-	if (!pocoBase.empty())
-	{
-		char c = Path::separator();
-		std::string OSNAME = Environment::get("OSNAME", "");
-		std::string OSARCH = Environment::get("OSARCH", "");
-		name = pocoBase;
-		name.append(1, c)
-			.append(Poco::format("Foundation%ctestsuite%cbin%c", c, c, c))
-			.append(Poco::format("%s%c%s%c", OSNAME, c, OSARCH, c))
-			.append(libName).append(SharedLibrary::suffix());
-
-		if (File(name).exists())
-			return name;
-	}
-
 	// Last resort: just the library name
 	return libName + SharedLibrary::suffix();
 }
@@ -275,24 +243,6 @@ std::string SharedLibraryTest::getLibFullName(const std::string& libName)
 
 	if (File(name).exists())
 		return name;
-
-#if !defined(_WIN32)
-	// Fallback: make build layout - libraries in lib/ directory with lib prefix
-	std::string pocoBase = Environment::get("POCO_BASE", "");
-	if (!pocoBase.empty())
-	{
-		char c = Path::separator();
-		std::string OSNAME = Environment::get("OSNAME", "");
-		std::string OSARCH = Environment::get("OSARCH", "");
-		name = pocoBase;
-		name.append(1, c)
-			.append(Poco::format("lib%c%s%c%s%c", c, OSNAME, c, OSARCH, c))
-			.append("lib").append(libName).append(suffix);
-
-		if (File(name).exists())
-			return name;
-	}
-#endif
 
 	// Last resort: just the library name
 	return libName + suffix;

@@ -32,8 +32,6 @@ cp ${src}/src/* ${dst}/src >/dev/null 2>&1
 cp ${src}/*.sln ${dst} >/dev/null 2>&1
 cp ${src}/*.vcxproj ${dst} >/dev/null 2>&1
 cp ${src}/*.vcxproj.filters ${dst} >/dev/null 2>&1
-cp ${src}/Makefile* ${dst} >/dev/null 2>&1
-cp ${src}/*.make ${dst} >/dev/null 2>&1
 cp ${src}/*.progen ${dst} >/dev/null 2>&1
 cp ${src}/CMakeLists.txt ${dst} >/dev/null 2>&1
 
@@ -77,8 +75,6 @@ if [ -d ${src}/testsuite ] ; then
 	cp ${src}/testsuite/src/* ${dst}/testsuite/src >/dev/null 2>&1
 	cp ${src}/testsuite/*.vcxproj ${dst}/testsuite >/dev/null 2>&1
 	cp ${src}/testsuite/*.vcxproj.filters ${dst}/testsuite >/dev/null 2>&1
-	cp ${src}/testsuite/Makefile* ${dst}/testsuite >/dev/null 2>&1
-	cp ${src}/testsuite/*.make ${dst}/testsuite >/dev/null 2>&1
 	cp ${src}/testsuite/*.progen ${dst}/testsuite >/dev/null 2>&1
 	cp ${src}/testsuite/CMakeLists.txt ${dst}/testsuite >/dev/null 2>&1
 
@@ -114,7 +110,6 @@ if [ -d ${src}/samples ] ; then
 	mkdir -p ${dst}/samples
 
 	cp ${src}/samples/*.sln ${dst}/samples >/dev/null 2>&1
-	cp ${src}/samples/Makefile* ${dst}/samples >/dev/null 2>&1
 	cp ${src}/samples/*.progen ${dst}/samples >/dev/null 2>&1
 	cp ${src}/samples/CMakeLists.txt ${dst}/samples >/dev/null 2>&1
 
@@ -151,8 +146,6 @@ if [ -d ${src}/samples ] ; then
 
 			cp ${src}/samples/${sample}/*.vcxproj ${dst}/samples/${sample} >/dev/null 2>&1
 			cp ${src}/samples/${sample}/*.vcxproj.filters ${dst}/samples/${sample} >/dev/null 2>&1
-			cp ${src}/samples/${sample}/Makefile* ${dst}/samples/${sample} >/dev/null 2>&1
-			cp ${src}/samples/${sample}/*.make ${dst}/samples/${sample} >/dev/null 2>&1
 			cp ${src}/samples/${sample}/*.progen ${dst}/samples/${sample} >/dev/null 2>&1
 			cp ${src}/samples/${sample}/CMakeLists.txt ${dst}/samples/${sample} >/dev/null 2>&1
 

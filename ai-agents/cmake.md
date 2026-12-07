@@ -82,10 +82,6 @@ NOTE: `ENABLE_COMPILER_WARNINGS` does not add `-Werror`. Read the build log for 
   file. POCO uses it on purpose and does not use `CONFIGURE_DEPENDS`: run the configure step again after adding,
   removing or renaming a file. Test sources follow the same rule.
 
-NOTE: The GNU make build (see [Adding a component](#adding-a-component)) compiles only the files named in the `objects`
-list of `<Component>/Makefile` and `<Component>/testsuite/Makefile`. Add a new source or test file there too, or the CI
-job `linux-gcc-make-build` does not compile it.
-
 ## Rules for CMake files
 
 1. **Targets, not directories.** Use `target_link_libraries`, `target_include_directories`,
@@ -160,11 +156,6 @@ What `Serial` (issue #5449) added for the CMake build and the release archives, 
 6. `release/spec/all.release` (release archives).
 7. `-DENABLE_<COMPONENT>=ON` in the full-build option lists of `.github/workflows/ci.yml`.
 8. `CHANGELOG` and `doc/99100-ReleaseNotes.page` (see [releasing.md](releasing.md)).
-
-NOTE: The GNU make build files still exist on `main`, and the CI job `linux-gcc-make-build` builds with them, so a
-component also needs them until GNU make is removed: `<Component>/Makefile` and `<Component>/testsuite/Makefile` with
-their `objects` lists, `<Component>/dependencies`, and its entries in the root `Makefile`, in `components` and in
-`configure`. `Serial` has each of them.
 
 ## Known pitfalls
 

@@ -37,11 +37,6 @@ coverage/
 *.wixobj
 *.wixpdb
 
-# Make #
-########
-config.build
-config.make
-
 # CLion #
 #########
 .idea/
