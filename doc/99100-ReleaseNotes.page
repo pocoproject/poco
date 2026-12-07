@@ -178,6 +178,26 @@ runtime, and a chat service an application serves its users with.
     <*operator ++*> of <*DirectoryIterator*> (use the prefix operator) are removed. (GH #5446)
   - The logger macros <*poco_<level>_f1*> to <*poco_<level>_f4*> are removed; use
     <*poco_<level>_f*>, which takes any number of arguments. (GH #5446)
+  - <*Poco::Net::PollSet::count()*> is removed; use <*size()*>. The alias
+    <*NetworkInterface::NetworkInterfaceList*> is removed; use <*NetworkInterface::List*>. The
+    <*HTTPResponse::HTTPStatus*> enumerators <*HTTP_USEPROXY*>, <*HTTP_REQUESTENTITYTOOLARGE*>,
+    <*HTTP_REQUESTURITOOLONG*> and <*HTTP_UNSUPPORTEDMEDIATYPE*> are removed; use
+    <*HTTP_USE_PROXY*>, <*HTTP_REQUEST_ENTITY_TOO_LARGE*>, <*HTTP_REQUEST_URI_TOO_LONG*> and
+    <*HTTP_UNSUPPORTED_MEDIA_TYPE*>. (GH #5446)
+  - <*Poco::Net::HTTPCookie*> supports RFC 6265 cookies only: <*setVersion()*>, <*getVersion()*>,
+    <*setComment()*> and <*getComment()*> are removed, <*toString()*> writes the RFC 6265 form, and
+    the <*Version*> and <*Comment*> attributes of a received cookie are ignored. (GH #5446)
+  - NetSSL_OpenSSL and NetSSL_Win: the <*Context::Usage*> values <*CLIENT_USE*>, <*SERVER_USE*> and
+    <*TLSV1_CLIENT_USE*> to <*TLSV1_3_SERVER_USE*> are removed; use <*TLS_CLIENT_USE*> or
+    <*TLS_SERVER_USE*>, and <*requireMinimumProtocol()*> for a minimum protocol version. In
+    NetSSL_Win, <*disableProtocols()*> and <*requireMinimumProtocol()*> replace each other's
+    setting, so the one called last applies. The SSLManager configuration properties
+    <*requireTLSv1*> to <*requireTLSv1_3*> keep their meaning.
+    (GH #5446)
+  - NetSSL_OpenSSL and NetSSL_Win: the macros <*POCO_REGISTER_CHFACTORY*> and
+    <*POCO_REGISTER_KEYFACTORY*> are removed; register a factory with
+    <*SSLManager::instance().certificateHandlerFactoryMgr().setFactory()*> or
+    <*privateKeyFactoryMgr().setFactory()*>. (GH #5446)
 
 !!Bug Fixes and Improvements
 
