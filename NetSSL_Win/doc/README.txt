@@ -57,13 +57,3 @@ To create the certificate, follow these steps:
   8. Import the certificate into your personal store by
      selecting "Place all certificates in the following store" and
      selecting the "Personal" store in the import wizard.
-
-
-Windows Embedded Compact
-------------------------
-
-Windows Embedded Compact does not support the following Schannel
-features:
-  - certificate revocation checking (Context::OPT_PERFORM_REVOCATION_CHECK)
-  - TLS 1.1 and 1.2 (Context::TLSV1_1_CLIENT_USE, etc.)
-  - disabling weak security algorithms (Context::OPT_USE_STRONG_CRYPTO)

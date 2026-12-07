@@ -60,12 +60,12 @@ public:
 		SERVER_USE,         /// DEPRECATED. Context is used by a server.
 		TLSV1_CLIENT_USE,   /// DEPRECATED. Context is used by a client requiring TLSv1.
 		TLSV1_SERVER_USE,   /// DEPRECATED. Context is used by a server requiring TLSv1.
-		TLSV1_1_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.1. Not supported on Windows Embedded Compact.
-		TLSV1_1_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.1. Not supported on Windows Embedded Compact.
-		TLSV1_2_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.2. Not supported on Windows Embedded Compact.
-		TLSV1_2_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.2. Not supported on Windows Embedded Compact.
-		TLSV1_3_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.3. Not supported on Windows Embedded Compact.
-		TLSV1_3_SERVER_USE  /// DEPRECATED. Context is used by a server requiring TLSv1.3. Not supported on Windows Embedded Compact.
+		TLSV1_1_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.1.
+		TLSV1_1_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.1.
+		TLSV1_2_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.2.
+		TLSV1_2_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.2.
+		TLSV1_3_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.3.
+		TLSV1_3_SERVER_USE  /// DEPRECATED. Context is used by a server requiring TLSv1.3.
 	};
 
 	enum VerificationMode
@@ -123,7 +123,7 @@ public:
 	enum Options
 	{
 		OPT_PERFORM_REVOCATION_CHECK    = 0x01,
-			/// Check certificates against revocation list. Not supported (ignored) on Windows Embedded Compact.
+			/// Check certificates against revocation list.
 		OPT_TRUST_ROOTS_WIN_CERT_STORE  = 0x02,
 			/// Trust root certificates from Windows root certificate store.
 		OPT_USE_MACHINE_STORE           = 0x04,

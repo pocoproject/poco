@@ -1082,8 +1082,7 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 		unsigned ifIndex = 0;
 
 #if defined(POCO_HAVE_IPv6)
-	#if (_WIN32_WINNT >= 0x0501) && (NTDDI_VERSION >= 0x05010100) // Win XP SP1
-		#if defined (IP_ADAPTER_IPV6_ENABLED) // Vista
+	#if defined (IP_ADAPTER_IPV6_ENABLED) // Vista
 			if(osvi.dwMajorVersion>=6)//vista
 			{
 				if ((pAddress->Flags & IP_ADAPTER_IPV6_ENABLED) &&
@@ -1103,15 +1102,14 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 					ifIndex = pAddress->Ipv6IfIndex;
 				}
 			}
-		#else // !defined(IP_ADAPTER_IPV6_ENABLED)
+	#else // !defined(IP_ADAPTER_IPV6_ENABLED)
 			if ((osvi.dwMajorVersion >= 5) &&
 				(osvi.dwMinorVersion >= 1) &&
 				(osvi.dwBuildNumber >= 1))
 			{
 				ifIndex = pAddress->Ipv6IfIndex;
 			}
-		#endif // defined(IP_ADAPTER_IPV6_ENABLED)
-	#endif // (_WIN32_WINNT >= 0x0501) && (NTDDI_VERSION >= 0x05010100)
+	#endif // defined(IP_ADAPTER_IPV6_ENABLED)
 #endif // POCO_HAVE_IPv6
 
 #if defined (IP_ADAPTER_IPV4_ENABLED)
@@ -1152,14 +1150,12 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 			ifIt->second.impl().setFlags(pAddress->Flags, pAddress->IfType);
 			ifIt->second.impl().setMTU(pAddress->Mtu);
 			ifIt->second.impl().setUp(pAddress->OperStatus == IfOperStatusUp);
-#if (_WIN32_WINNT >= 0x0600) // Vista and newer only
 			if ((osvi.dwMajorVersion >= 6) &&
 				(osvi.dwMinorVersion >= 0) &&
 				(osvi.dwBuildNumber >= 0))
 			{
 				ifIt->second.impl().setRunning(pAddress->ReceiveLinkSpeed > 0 || pAddress->TransmitLinkSpeed > 0);
 			}
-#endif
 			ifIt->second.impl().setType(fromNative(pAddress->IfType));
 			if (pAddress->PhysicalAddressLength)
 				ifIt->second.impl().setMACAddress(pAddress->PhysicalAddress, pAddress->PhysicalAddressLength);
@@ -1183,8 +1179,6 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 						// we reflect the actual values held by system and protect against misconfiguration (e.g. bad DHCP config entry)
 						ULONG prefixLength = 0;
 
-#if (_WIN32_WINNT >= 0x0501) && (NTDDI_VERSION >= 0x05010100) // Win XP SP1
-	#if (_WIN32_WINNT >= 0x0600) // Vista and newer
 						if (osvi.dwMajorVersion >= 6)
 						{
 							prefixLength = pUniAddr->OnLinkPrefixLength;
@@ -1194,9 +1188,6 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 						{
 							broadcastAddress = getBroadcastAddress(pAddress->FirstPrefix, address, &prefixLength);
 						}
-	#else
-						broadcastAddress = getBroadcastAddress(pAddress->FirstPrefix, address, &prefixLength);
-	#endif
 						poco_assert (prefixLength <= 32);
 						if (broadcastAddress.isWildcard())
 						{
@@ -1204,7 +1195,6 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 							IPAddress host(mask & address);
 							broadcastAddress = host | ~mask;
 						}
-#endif // (_WIN32_WINNT >= 0x0501) && (NTDDI_VERSION >= 0x05010100)
 						if (prefixLength)
 						{
 							subnetMask = IPAddress(static_cast<unsigned>(prefixLength), IPAddress::IPv4);

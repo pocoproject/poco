@@ -486,7 +486,6 @@ void FileImpl::linkToImpl(const std::string& path, int type) const
 	}
 	else
 	{
-#if _WIN32_WINNT >= 0x0600 && defined(SYMBOLIC_LINK_FLAG_DIRECTORY)
 		DWORD flags = 0;
 		if (isDirectoryImpl()) flags |= SYMBOLIC_LINK_FLAG_DIRECTORY;
 #ifdef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
@@ -494,9 +493,6 @@ void FileImpl::linkToImpl(const std::string& path, int type) const
 #endif
 		if (::CreateSymbolicLinkW(upath.c_str(), _upath.c_str(), flags) == 0)
 			handleLastErrorImpl(_path);
-#else
-		throw Poco::NotImplementedException("Symbolic link support not available in used version of the Windows SDK");
-#endif
 	}
 }
 

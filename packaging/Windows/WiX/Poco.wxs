@@ -1899,9 +1899,6 @@
                         <Component Win64="$(var.Win64)" Id="_99150_WINDOWSPLATFORMNOTES.HTML" DiskId="1" Guid="F6283D37-1AE0-465E-8B0A-D82596788FFB">
                             <File Id="_99150_WINDOWSPLATFORMNOTES.HTML" Name="99150-WindowsPlatformNotes.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\99150-WindowsPlatformNotes.html" />
                         </Component>
-                        <Component Win64="$(var.Win64)" Id="_99200_WINCEPLATFORMNOTES.HTML" DiskId="1" Guid="3BB4EBED-A596-470B-9025-B140145335A5">
-                            <File Id="_99200_WINCEPLATFORMNOTES.HTML" Name="99200-WinCEPlatformNotes.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\99200-WinCEPlatformNotes.html" />
-                        </Component>
                         <Component Win64="$(var.Win64)" Id="_99250_VXWORKSPLATFORMNOTES.HTML" DiskId="1" Guid="A1A4D9D9-F06D-4D22-A64D-B6C0AC1B4123">
                             <File Id="_99250_VXWORKSPLATFORMNOTES.HTML" Name="99250-VxWorksPlatformNotes.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\99250-VxWorksPlatformNotes.html" />
                         </Component>
@@ -3439,7 +3436,6 @@
                 <ComponentRef Id="_99100_DATARELEASENOTES.HTML" />
                 <ComponentRef Id="_99100_RELEASENOTES.HTML" />
                 <ComponentRef Id="_99150_WINDOWSPLATFORMNOTES.HTML" />
-                <ComponentRef Id="_99200_WINCEPLATFORMNOTES.HTML" />
                 <ComponentRef Id="_99250_VXWORKSPLATFORMNOTES.HTML" />
                 <ComponentRef Id="_99300_ANDROIDPLATFORMNOTES.HTML" />
                 <ComponentRef Id="INDEX.HTML" />
