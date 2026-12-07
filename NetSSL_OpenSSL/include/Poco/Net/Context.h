@@ -491,12 +491,17 @@ public:
 		/// values from the Protocols enumeration, e.g.:
 		///
 		///   context.disableProtocols(PROTO_SSLV2 | PROTO_SSLV3);
+		///
+		/// Protocols disabled by an earlier call stay disabled.
 
 	void requireMinimumProtocol(Protocols protocol);
 		/// Disables all protocol version lower than the given one.
 		/// To require at least TLS 1.2 or later:
 		///
 		///   context.requireMinimumProtocol(PROTO_TLSV1_2);
+		///
+		/// Replaces the minimum of an earlier call. Protocols disabled
+		/// with disableProtocols() stay disabled.
 
 	void preferServerCiphers();
 		/// When choosing a cipher, use the server's preferences instead of the client

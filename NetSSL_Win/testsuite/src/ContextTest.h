@@ -27,6 +27,10 @@ public:
 
 	void testImportPKCS12FileWithChain();
 	void testImportPKCS12FileWithNonASCIIPassword();
+	void testDisableProtocolsKeepsMinimum();
+	void testMinimumProtocolKeepsDisabled();
+	void testMinimumProtocolReplacesMinimum();
+	void testNoProtocolEnabled();
 
 	void setUp() override;
 	void tearDown() override;

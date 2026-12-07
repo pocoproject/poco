@@ -189,10 +189,8 @@ runtime, and a chat service an application serves its users with.
     the <*Version*> and <*Comment*> attributes of a received cookie are ignored. (GH #5446)
   - NetSSL_OpenSSL and NetSSL_Win: the <*Context::Usage*> values <*CLIENT_USE*>, <*SERVER_USE*> and
     <*TLSV1_CLIENT_USE*> to <*TLSV1_3_SERVER_USE*> are removed; use <*TLS_CLIENT_USE*> or
-    <*TLS_SERVER_USE*>, and <*requireMinimumProtocol()*> for a minimum protocol version. In
-    NetSSL_Win, <*disableProtocols()*> and <*requireMinimumProtocol()*> replace each other's
-    setting, so the one called last applies. The SSLManager configuration properties
-    <*requireTLSv1*> to <*requireTLSv1_3*> keep their meaning.
+    <*TLS_SERVER_USE*>, and <*requireMinimumProtocol()*> for a minimum protocol version. The
+    SSLManager configuration properties <*requireTLSv1*> to <*requireTLSv1_3*> keep their meaning.
     (GH #5446)
   - NetSSL_OpenSSL and NetSSL_Win: the macros <*POCO_REGISTER_CHFACTORY*> and
     <*POCO_REGISTER_KEYFACTORY*> are removed; register a factory with

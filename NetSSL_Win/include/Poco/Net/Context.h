@@ -193,8 +193,7 @@ public:
 		///
 		///   context.disableProtocols(PROTO_SSLV2 | PROTO_SSLV3);
 		///
-		/// Replaces the protocols disabled by an earlier call of
-		/// disableProtocols() or requireMinimumProtocol().
+		/// Protocols disabled by an earlier call stay disabled.
 
 	void requireMinimumProtocol(Protocols protocol);
 		/// Disables all protocol version lower than the given one.
@@ -202,8 +201,8 @@ public:
 		///
 		///   context.requireMinimumProtocol(PROTO_TLSV1_2);
 		///
-		/// Replaces the protocols disabled by an earlier call of
-		/// disableProtocols() or requireMinimumProtocol().
+		/// Replaces the minimum of an earlier call. Protocols disabled
+		/// with disableProtocols() stay disabled.
 
 	[[nodiscard]] Poco::Net::X509Certificate certificate();
 		/// Loads or imports and returns the certificate specified in the constructor.
@@ -219,6 +218,9 @@ public:
 
 	[[nodiscard]] CredHandle& credentials();
 		/// Returns a reference to the Schannel credentials for this Context.
+		///
+		/// Throws an SSLContextException if disableProtocols() and
+		/// requireMinimumProtocol() leave no protocol version enabled.
 
 	static const std::string CERT_STORE_MY;
 	static const std::string CERT_STORE_ROOT;
@@ -234,7 +236,6 @@ protected:
 	SECURITY_STATUS acquireSchannelCredentials(CredHandle& credHandle) const;
 	SECURITY_STATUS acquireSchannelCredentialsLegacy(CredHandle& credHandle) const;
 	[[nodiscard]] DWORD proto() const;
-	[[nodiscard]] DWORD enabledProtocols() const;
 	[[nodiscard]] DWORD disabledProtocols() const;
 
 private:
@@ -245,6 +246,7 @@ private:
 	Context::VerificationMode  _mode;
 	int                        _options;
 	int                        _disabledProtocols;
+	int                        _protocolsBelowMinimum;
 	bool                       _extendedCertificateVerification;
 	std::string                _certInfoOrPath;
 	std::string                _certStoreName;

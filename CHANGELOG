@@ -235,9 +235,8 @@ Breaking Changes:
   and Comment attributes of a received cookie are ignored.
 - GH #5446 NetSSL_OpenSSL and NetSSL_Win: the Context::Usage values CLIENT_USE, SERVER_USE and
   TLSV1_CLIENT_USE to TLSV1_3_SERVER_USE are removed; use TLS_CLIENT_USE or TLS_SERVER_USE, and
-  requireMinimumProtocol() for a minimum protocol version. In NetSSL_Win, disableProtocols() and
-  requireMinimumProtocol() replace each other's setting, so the one called last applies. The
-  SSLManager configuration properties requireTLSv1 to requireTLSv1_3 keep their meaning.
+  requireMinimumProtocol() for a minimum protocol version. The SSLManager configuration
+  properties requireTLSv1 to requireTLSv1_3 keep their meaning.
 - GH #5446 NetSSL_OpenSSL and NetSSL_Win: the macros POCO_REGISTER_CHFACTORY and
   POCO_REGISTER_KEYFACTORY are removed; register a factory with
   SSLManager::instance().certificateHandlerFactoryMgr().setFactory() or
@@ -639,6 +638,13 @@ Bug Fixes and Improvements:
   takes the first pair as the name and value of the cookie, as RFC 6265 specifies. A cookie whose
   name equals an attribute name, such as Domain or Max-Age, was read as that attribute.
   HTTPResponse::getCookies() ignores a Set-Cookie header without a cookie name.
+- Poco::Net::Context (NetSSL_Win): disableProtocols() adds to the protocols disabled by earlier
+  calls, and requireMinimumProtocol() no longer enables protocols that disableProtocols()
+  disabled, as in NetSSL_OpenSSL. Each call replaced the setting of the other, so a call of
+  disableProtocols() after requireMinimumProtocol() dropped the minimum version. A Context that
+  has no protocol version left enabled throws SSLContextException when its credentials are
+  acquired, instead of using the system default protocols on Windows versions that need the
+  legacy SCHANNEL_CRED structure.
 
 
 Release 1.15.4 (2026-09-22)
