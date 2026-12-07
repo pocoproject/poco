@@ -1896,9 +1896,6 @@
                         <Component Win64="$(var.Win64)" Id="_99100_RELEASENOTES.HTML" DiskId="1" Guid="5476D274-5BF3-4A88-9003-F674F9CA61B6">
                             <File Id="_99100_RELEASENOTES.HTML" Name="99100-ReleaseNotes.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\99100-ReleaseNotes.html" />
                         </Component>
-                        <Component Win64="$(var.Win64)" Id="_99150_GMAKEBUILDNOTES.HTML" DiskId="1" Guid="4258DB8D-AB57-4B79-8F36-4901310D17BE">
-                            <File Id="_99150_GMAKEBUILDNOTES.HTML" Name="99150-GMakeBuildNotes.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\99150-GMakeBuildNotes.html" />
-                        </Component>
                         <Component Win64="$(var.Win64)" Id="_99150_WINDOWSPLATFORMNOTES.HTML" DiskId="1" Guid="F6283D37-1AE0-465E-8B0A-D82596788FFB">
                             <File Id="_99150_WINDOWSPLATFORMNOTES.HTML" Name="99150-WindowsPlatformNotes.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\99150-WindowsPlatformNotes.html" />
                         </Component>
@@ -3441,7 +3438,6 @@
                 <ComponentRef Id="_90100_ACKNOWLEDGEMENTS.HTML" />
                 <ComponentRef Id="_99100_DATARELEASENOTES.HTML" />
                 <ComponentRef Id="_99100_RELEASENOTES.HTML" />
-                <ComponentRef Id="_99150_GMAKEBUILDNOTES.HTML" />
                 <ComponentRef Id="_99150_WINDOWSPLATFORMNOTES.HTML" />
                 <ComponentRef Id="_99200_WINCEPLATFORMNOTES.HTML" />
                 <ComponentRef Id="_99250_VXWORKSPLATFORMNOTES.HTML" />

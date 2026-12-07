@@ -235,12 +235,21 @@ If the version is out of date, or you detect any wrong behavior, please [create 
 on the Conan Center Index repository.
 
 
-### Building Without CMake
+### Building with the Top-Level Makefile
 
-If you do not want to or cannot use CMake, POCO can also be built with GNU Make
-(Linux, macOS and other supported Unix platforms).
+The `Makefile` in the root directory runs CMake, so CMake is required. `make` configures and builds,
+`make test` also builds and runs the tests, and `make install` installs to `CMAKE_INSTALL_PREFIX`:
 
-Please refer to the [documentation](https://docs.pocoproject.org/current/) for more information.
+```
+$ make CMAKE_OPTIONS='-DENABLE_TESTS=ON'
+```
+
+The variables `CMAKE_BUILD_DIR` (default `cmake-build`), `CMAKE_BUILD_TYPE` (default `RelWithDebInfo`),
+`CMAKE_GENERATOR` (default Ninja if it is installed, otherwise Unix Makefiles), `CMAKE_BUILD_PARALLEL_LEVEL`
+(default: the number of CPUs) and `CMAKE_OPTIONS` (further options for the configure step) select the build.
+The defaults of `CMAKE_BUILD_TYPE` and `CMAKE_GENERATOR` apply only to a new build directory. A build type
+given on the `make` command line also changes an existing build directory; a different generator needs a new one
+(`make clean`).
 
 
 ### Getting POCO via a Package Manager

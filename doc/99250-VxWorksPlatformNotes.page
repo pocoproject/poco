@@ -4,8 +4,7 @@ AAAIntroduction
 !!!Introduction
 
 Starting with release 1.4.1 the POCO C++ Libraries can be used on
-VxWorks 5.5.1 and newer. Project files for Tornado are provided that
-support debug and release builds using the Diab C++ compiler.
+VxWorks 5.5.1 and newer.
 
 
 !!!Requirements
@@ -161,29 +160,6 @@ SQLite 3.7.4 and may not work with other releases.
 
 
 !!!Build Notes
-
-!!Generating Tornado 2.2 Project Files
-
-The POCO C++ Libraries source code package does not contain
-project files for Tornado. However, a Bash shell script is provided that
-will generate the project files (.wpj). On Windows, a Cygwin installation
-is required to run this script. Project files are
-generated from VxWorks build description files (<**.vxbuild*>),
-which are present in all library directories (<*$POCO_BASE/Foundation*>,
-<*$POCO_BASE/XML*>, etc.) of libraries that are available on VxWorks. Also
-required are build configuration files that specify the build settings
-for a specific target architecture. These are located in
-<*$POCO_BASE/build/vxconfig*>. To generate
-a Tornado project file, run the <[vxprogen]> script from the
-respective directory and pass the name(s) of the desired build configuration
-as argument(s), e.g.:
-
-    $ cd Foundation
-    $ ../build/script/vxprogen PPC440diab_release
-
-A new directory named <*vx*> will be created, containing the
-generated Tornado project file. The project file can be
-opened in Tornado, and a build can be started.
 
 !!Testing
 

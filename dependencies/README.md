@@ -4,8 +4,8 @@ The Poco C++ Libraries include third-party code in two forms:
 1. **Bundled dependencies** in this `dependencies/` directory -- self-contained libraries that can be updated independently
 2. **Embedded code** in the main source tree -- algorithms and small components integrated directly into Poco source files
 
-When `POCO_UNBUNDLED` is enabled (CMake) or set in the environment (GNU Make), marked libraries
-are replaced with system-installed versions via `find_package()` or `-l` flags.
+When the CMake option `POCO_UNBUNDLED` is enabled, marked libraries
+are replaced with system-installed versions via `find_package()`.
 
 ## Bundled Dependencies
 

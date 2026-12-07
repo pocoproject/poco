@@ -85,12 +85,6 @@ The CMake option <*ENABLE_AI*> is off by default; it turns on <*ENABLE_AI_MCP*> 
     cmake -B build -DENABLE_AI=ON
     cmake --build build
 
-!!GNU Make
-
-The component <*AI*> is omitted from the typical configuration, together with <*AI/MCP*> and
-<*AI/MCP/HTTP*>. Configure with <*--everything*>, or with an <*--omit*> list that does not
-name <*AI*>.
-
 
 !!!Example
 

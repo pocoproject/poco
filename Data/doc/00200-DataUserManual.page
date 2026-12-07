@@ -120,8 +120,7 @@ In the case of SQLite, the path of the database file is sufficient as connection
 
 SQLite sessions can optionally provide vector search through the bundled
 <*sqlite-vec*> extension (<[https://github.com/asg017/sqlite-vec]>). It is
-enabled at build time with the CMake option <[ENABLE_DATA_SQLITE_VEC]> (or
-<[./configure --sqlite-vec]> for the GNU make build) and is then registered
+enabled at build time with the CMake option <[ENABLE_DATA_SQLITE_VEC]> and is then registered
 automatically for every SQLite session, including Poco::Data::SQLite::MemoryDB.
 No additional API is involved; the extension is used through SQL:
 

@@ -6,7 +6,7 @@ The rules are application policy, which is why this lives in a sample and not in
 
 ## Build
 
-CMake: configure POCO with `-DENABLE_AI=ON -DENABLE_SAMPLES=ON`; the binary is `bin/ToolDispatch`. Make: build the libraries, then `make -C AI/samples`.
+CMake: configure POCO with `-DENABLE_AI=ON -DENABLE_SAMPLES=ON`; the binary is `bin/ToolDispatch`.
 
 ## Run
 

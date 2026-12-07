@@ -15,8 +15,6 @@ The fixtures are in `src/Fixtures.cpp`.
 
 CMake builds the program with `-DENABLE_AI_MCP_CONFORMANCE=ON`; the binary is `bin/MCPConformanceServer` in the build directory (`bin/MCPConformanceServerd` in a debug build). The program is a `Poco::Util::ServerApplication`: besides the MCP libraries and what they need (Foundation, JSON, Net) it needs Util, and Util needs no XML for it. `-DPOCO_MINIMAL_BUILD=ON -DENABLE_AI_MCP_CONFORMANCE=ON` builds just these, with Util without its XML configuration. With `-DENABLE_NETSSL=ON` as well the program speaks https, and links NetSSL and Crypto. A build with the tests (`-DENABLE_TESTS=ON`) and Util builds the program as well; it has XML, which the tests of Util need.
 
-Make builds it with `make AI/MCP/HTTP-tests`, without https; the binary is `AI/MCP/Server/bin/<OS>/<arch>/MCPConformanceServer`. `make POCO_UTIL_NO_XMLCONFIGURATION=1 AI/MCP/HTTP-tests` builds Util without XML for it.
-
 ## Running
 
 ```bash

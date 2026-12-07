@@ -6,8 +6,6 @@ A minimal [Model Context Protocol](https://modelcontextprotocol.io) server built
 
 CMake: configure POCO with `-DENABLE_AI_MCP=ON -DENABLE_SAMPLES=ON`; the binary is `bin/MCPServer` in the build directory.
 
-Make: build the library with `make -C AI/MCP` and the sample with `make -C AI/MCP/samples`; the binary is `AI/MCP/samples/MCPServer/bin/<OS>/<arch>/MCPServer`.
-
 With shared POCO libraries the binary needs the library directory on the loader path (`LD_LIBRARY_PATH` or `DYLD_LIBRARY_PATH`), or a static build.
 
 ## Tools

@@ -159,10 +159,10 @@ What `Serial` (issue #5449) added for the CMake build and the release archives, 
 
 ## Known pitfalls
 
-**The checkout is full of generated files (`CMakeCache.txt`, `CMakeFiles/`, `bin/`, `lib/`) and tracked `Makefile`s show
-as modified.**
+**The checkout is full of generated files (`CMakeCache.txt`, `CMakeFiles/`, `bin/`, `lib/`) and the tracked top-level
+`Makefile` shows as modified.**
 Cause: CMake was configured with the checkout as the build directory (`cmake .`); with the default Makefile generator it
-also overwrites the tracked `Makefile`s.
+also overwrites the tracked top-level `Makefile`.
 What to do: always configure with `-S <repo-root> -B <build-dir>`. To recover, list the changes with
 `git status --short --ignored`, delete the CMake-generated files and restore the changed tracked files with
 `git checkout -- <path>`.
