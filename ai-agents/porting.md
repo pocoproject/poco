@@ -85,12 +85,12 @@ interface. Read `Thread_POSIX.h` for the full set of `ThreadImpl` functions (`st
 | `Environment`, `File`, `Process` | `_UNIX`, `_VX`, `_WIN32U` |
 | `Event`, `Semaphore`, `Thread` | `_POSIX`, `_VX`, `_WIN32` |
 | `FileStream`, `FileStreamRWLock` | `_POSIX`, `_WIN32` |
-| `FPEnvironment` | `_C99`, `_DEC`, `_QNX`, `_SUN`, `_WIN32`, `_DUMMY` |
+| `FPEnvironment` | `_C99`, `_QNX`, `_SUN`, `_WIN32`, `_DUMMY` |
 | `Mutex` | `_POSIX`, `_STD`, `_VX`, `_WIN32` |
 | `NamedEvent`, `NamedMutex` | `_Android`, `_UNIX`, `_WIN32U` |
 | `Pipe` (`PipeImpl`), `SharedMemory` | `_POSIX`, `_WIN32`, `_DUMMY` |
 | `RWLock` | `_Android`, `_POSIX`, `_VX`, `_WIN32` |
-| `SharedLibrary` | `_HPUX`, `_UNIX`, `_VX`, `_WIN32U` |
+| `SharedLibrary` | `_UNIX`, `_VX`, `_WIN32U` |
 | `Timezone` | `_UNIX`, `_VX`, `_WIN32` (source files only) |
 
 `_WIN32U` files use the wide-character Windows API through `Poco::UnicodeConverter`; `_DUMMY` files are empty

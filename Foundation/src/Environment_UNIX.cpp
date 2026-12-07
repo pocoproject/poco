@@ -22,8 +22,6 @@
 #include <sys/param.h>
 #if defined(POCO_OS_FAMILY_BSD)
 #include <sys/sysctl.h>
-#elif POCO_OS == POCO_OS_HPUX
-#include <pthread.h>
 #endif
 
 
@@ -117,8 +115,6 @@ unsigned EnvironmentImpl::processorCountImpl()
 		return 1;
 	else
 		return count;
-#elif POCO_OS == POCO_OS_HPUX
-	return pthread_num_processors_np();
 #else
 	return 1;
 #endif

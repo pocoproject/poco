@@ -26,18 +26,14 @@
 //
 #define POCO_OS_FREE_BSD      0x0001
 #define POCO_OS_AIX           0x0002
-#define POCO_OS_HPUX          0x0003
-#define POCO_OS_TRU64         0x0004
 #define POCO_OS_LINUX         0x0005
 #define POCO_OS_MAC_OS_X      0x0006
 #define POCO_OS_NET_BSD       0x0007
 #define POCO_OS_OPEN_BSD      0x0008
-#define POCO_OS_IRIX          0x0009
 #define POCO_OS_SOLARIS       0x000a
 #define POCO_OS_QNX           0x000b
 #define POCO_OS_VXWORKS       0x000c
 #define POCO_OS_CYGWIN        0x000d
-#define POCO_OS_NACL	      0x000e
 #define POCO_OS_ANDROID       0x000f
 #define POCO_OS_GNU_HURD      0x0010
 #define POCO_OS_UNKNOWN_UNIX  0x00ff
@@ -52,15 +48,6 @@
 #elif defined(_AIX) || defined(__TOS_AIX__)
 	#define POCO_OS_FAMILY_UNIX 1
 	#define POCO_OS POCO_OS_AIX
-#elif defined(hpux) || defined(_hpux) || defined(__hpux)
-	#define POCO_OS_FAMILY_UNIX 1
-	#define POCO_OS POCO_OS_HPUX
-#elif defined(__digital__) || defined(__osf__)
-	#define POCO_OS_FAMILY_UNIX 1
-	#define POCO_OS POCO_OS_TRU64
-#elif defined(__NACL__)
-	#define POCO_OS_FAMILY_UNIX 1
-	#define POCO_OS POCO_OS_NACL
 #elif defined(linux) || defined(__linux) || defined(__linux__) || defined(__TOS_LINUX__) || defined(__EMSCRIPTEN__)
 	#define POCO_OS_FAMILY_UNIX 1
 	#if defined(__ANDROID__)
@@ -83,9 +70,6 @@
 	#define POCO_OS_FAMILY_UNIX 1
 	#define POCO_OS_FAMILY_BSD 1
 	#define POCO_OS POCO_OS_OPEN_BSD
-#elif defined(sgi) || defined(__sgi)
-	#define POCO_OS_FAMILY_UNIX 1
-	#define POCO_OS POCO_OS_IRIX
 #elif defined(sun) || defined(__sun)
 	#define POCO_OS_FAMILY_UNIX 1
 	#define POCO_OS POCO_OS_SOLARIS

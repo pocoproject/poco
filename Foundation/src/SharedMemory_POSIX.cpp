@@ -34,10 +34,6 @@ SharedMemoryImpl::SharedMemoryImpl(const std::string& name, std::size_t size, Sh
 	_fileMapped(false),
 	_server(server)
 {
-#if POCO_OS == POCO_OS_HPUX
-	_name.append("tmp/");
-#endif
-
 	_name.append(name);
 
 	int flags = _server ? O_CREAT : 0;

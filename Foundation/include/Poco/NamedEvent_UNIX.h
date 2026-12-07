@@ -21,7 +21,7 @@
 
 #include <Poco/Platform.h>
 
-#if defined(sun) || defined(__APPLE__) || defined(__osf__) || defined(__QNX__) || defined(_AIX) || defined(__GNU__)
+#if defined(sun) || defined(__APPLE__) || defined(__QNX__) || defined(_AIX) || defined(__GNU__)
 	#define POCO_NAMED_EVENT_USE_POSIX_SEMAPHORES 1
 	#define POCO_NAMED_EVENT_USE_SYS_V_SEMAPHORES 0
 #else
