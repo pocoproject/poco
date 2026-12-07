@@ -585,30 +585,6 @@ template <typename T>
 
 
 template <typename T>
-POCO_DEPRECATED("use intToStr instead")
-bool uIntToStr(T value,
-	unsigned short base,
-	char* result,
-	std::size_t& size,
-	bool prefix = false,
-	int width = -1,
-	char fill = ' ',
-	char thSep = 0,
-	bool lowercase = false)
-	/// Converts unsigned integer to string. Numeric bases from binary to hexadecimal are supported.
-	/// If width is non-zero, it pads the return value with fill character to the specified width.
-	/// When padding is zero character ('0'), it is prepended to the number itself; all other
-	/// paddings are prepended to the formatted result with minus sign or base prefix included
-	/// If prefix is true and base is octal or hexadecimal, respective prefix ('0' for octal,
-	/// "0x" for hexadecimal) is prepended. For all other bases, prefix argument is ignored.
-	/// Formatted string has at least [width] total length.
-	/// @deprecated Use intToStr instead.
-{
-	return intToStr(value, base, result, size, prefix, width, fill, thSep, lowercase);
-}
-
-
-template <typename T>
 [[nodiscard]] bool intToStr(T number,
 	unsigned short base,
 	std::string& result,
@@ -625,24 +601,6 @@ template <typename T>
 	const bool ret = intToStr(number, base, res, size, prefix, width, fill, thSep, lowercase);
 	result.assign(res, size);
 	return ret;
-}
-
-
-template <typename T>
-POCO_DEPRECATED("use intToStr instead")
-bool uIntToStr(T number,
-	unsigned short base,
-	std::string& result,
-	bool prefix = false,
-	int width = -1,
-	char fill = ' ',
-	char thSep = 0,
-	bool lowercase = false)
-	/// Converts unsigned integer to string; This is a wrapper function, for details see the
-	/// bool uIntToStr(T, unsigned short, char*, int, int, char, char) implementation.
-	/// @deprecated Use intToStr instead.
-{
-	return intToStr(number, base, result, prefix, width, fill, thSep, lowercase);
 }
 
 

@@ -132,15 +132,4 @@ DirectoryIterator& DirectoryIterator::operator ++ ()
 }
 
 
-DirectoryIterator DirectoryIterator::operator ++ (int dummy)
-{
-	if (_pImpl)
-	{
-		_path.setFileName(_pImpl->next());
-		_file = _path;
-	}
-	return *this;
-}
-
-
 } // namespace Poco
