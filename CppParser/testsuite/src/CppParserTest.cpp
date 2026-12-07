@@ -23,6 +23,7 @@
 #include "Poco/CppParser/Enum.h"
 #include "Poco/CppParser/EnumValue.h"
 #include "Poco/Exception.h"
+#include <algorithm>
 #include <sstream>
 #include <iostream>
 #include <vector>
@@ -2204,6 +2205,231 @@ inline constexpr int plainVar = 4;
 }
 
 
+void CppParserTest::testParseBraceInitializers()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class S
+{
+public:
+	int _type{Unknown};
+	const std::size_t _workersCount { defaultWorkersCount() };
+	long _rtt{std::numeric_limits<long>::max()};
+	std::vector<int> _values{1, 2, 3};
+	std::array<int, 2> _pair{{1, 2}};
+	std::function<void()> _callback{[]() { return; }};
+
+	int member() const;
+};
+
+inline const int braced{compute(1)};
+)", st);
+
+	const auto findVar = [this, &st](const std::string& name) -> const Variable*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pVar = dynamic_cast<const Variable*>(it->second);
+		assertTrue (pVar != nullptr);
+		return pVar;
+	};
+
+	const auto* pType = findVar("_type");
+	assertTrue (pType->fullName() == "S::_type");
+	assertTrue (pType->declaration().find("Unknown") != std::string::npos);
+
+	const auto* pWorkers = findVar("_workersCount");
+	assertTrue (pWorkers->fullName() == "S::_workersCount");
+	assertTrue (pWorkers->declaration().find("defaultWorkersCount") != std::string::npos);
+
+	const auto* pRtt = findVar("_rtt");
+	assertTrue (pRtt->fullName() == "S::_rtt");
+	assertTrue (pRtt->declaration().find("numeric_limits") != std::string::npos);
+
+	const auto* pValues = findVar("_values");
+	assertTrue (pValues->fullName() == "S::_values");
+	assertTrue (pValues->declaration().find("1, 2, 3") != std::string::npos);
+
+	const auto* pPair = findVar("_pair");
+	assertTrue (pPair->fullName() == "S::_pair");
+	assertTrue (pPair->declaration().find("1, 2") != std::string::npos);
+
+	const auto* pCallback = findVar("_callback");
+	assertTrue (pCallback->fullName() == "S::_callback");
+	assertTrue (pCallback->declaration().find("return") != std::string::npos);
+
+	const auto* pBraced = findVar("braced");
+	assertTrue (pBraced->fullName() == "braced");
+	assertTrue (pBraced->declaration().find("compute") != std::string::npos);
+
+	assertTrue (!st.contains("defaultWorkersCount"));
+	assertTrue (!st.contains("compute"));
+	assertTrue (std::ranges::none_of(st, [](const auto& entry) { return entry.first.find('}') != std::string::npos; }));
+
+	const auto itMember = st.find("member");
+	assertTrue (itMember != st.end());
+	const auto* pMember = dynamic_cast<const Function*>(itMember->second);
+	assertTrue (pMember != nullptr);
+	assertTrue (pMember->fullName() == "S::member");
+}
+
+
+void CppParserTest::testParseQualifiedClassDefinition()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class Pool
+{
+public:
+	class Handle;
+	void reset();
+};
+
+class Pool::Handle : public Base
+{
+public:
+	Handle();
+	~Handle();
+	int get() const;
+};
+
+namespace Nest {
+class Outer
+{
+public:
+	class Inner;
+};
+}
+
+class Nest::Outer::Inner
+{
+public:
+	int x() const;
+};
+
+namespace M {
+class X;
+}
+
+class M::X
+{
+public:
+	int y() const;
+};
+
+class Unknown::Lost
+	/// lost class doc
+{
+public:
+	int lost() const;
+		/// lost doc
+};
+
+int afterLost();
+
+template <>
+class Special<int>
+	/// special doc
+{
+};
+
+int afterSpecial();
+
+struct ns::Thing* pThing;
+
+class Fwd::Declared;
+
+int notAScope();
+
+class notAScope::Bad
+{
+	int bad() const;
+};
+
+struct Pool pool{1};
+
+class Sealed
+{
+	class Secret;
+protected:
+	class Guarded;
+public:
+	class Open;
+};
+
+class Sealed::Secret
+{
+};
+
+class Sealed::Guarded
+{
+};
+
+class Sealed::Open
+{
+};
+)", st);
+
+	// The constructor of a class has the name of the class.
+	const auto findStruct = [this, &st](const std::string& name) -> const Struct*
+	{
+		const auto [it, itEnd] = st.equal_range(name);
+		const auto itStruct = std::find_if(it, itEnd, [](const auto& entry) { return dynamic_cast<const Struct*>(entry.second) != nullptr; });
+		assertTrue (itStruct != itEnd);
+		return dynamic_cast<const Struct*>(itStruct->second);
+	};
+	const auto findFunc = [this, &st](const std::string& name) -> const Function*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pFunc = dynamic_cast<const Function*>(it->second);
+		assertTrue (pFunc != nullptr);
+		return pFunc;
+	};
+
+	const auto* pHandle = findStruct("Handle");
+	assertTrue (pHandle->fullName() == "Pool::Handle");
+	assertTrue (pHandle->declaration() == "class Handle");
+	assertTrue (pHandle->baseEnd() - pHandle->baseBegin() == 1);
+	assertTrue (pHandle->baseBegin()->name == "Base");
+	assertTrue (findFunc("get")->fullName() == "Pool::Handle::get");
+	assertTrue (findFunc("reset")->fullName() == "Pool::reset");
+
+	assertTrue (findStruct("Inner")->fullName() == "Nest::Outer::Inner");
+	assertTrue (findFunc("x")->fullName() == "Nest::Outer::Inner::x");
+
+	assertTrue (findStruct("X")->fullName() == "M::X");
+	assertTrue (findFunc("y")->fullName() == "M::X::y");
+
+	assertTrue (!st.contains("Lost"));
+	assertTrue (!st.contains("lost"));
+	// The documentation of a skipped class does not go to the next symbol.
+	assertTrue (findFunc("afterLost")->getDocumentation().empty());
+	assertTrue (findFunc("afterSpecial")->getDocumentation().empty());
+
+	const auto itThing = st.find("pThing");
+	assertTrue (itThing != st.end());
+	const auto* pThing = dynamic_cast<const Variable*>(itThing->second);
+	assertTrue (pThing != nullptr);
+	assertTrue (pThing->declaration().find("ns::Thing") != std::string::npos);
+
+	assertTrue (!st.contains("Declared"));
+	assertTrue (!st.contains("Fwd::Declared"));
+	assertTrue (!st.contains("Bad"));
+	assertTrue (!st.contains("bad"));
+
+	const auto itPool = st.find("pool");
+	assertTrue (itPool != st.end());
+	const auto* pPool = dynamic_cast<const Variable*>(itPool->second);
+	assertTrue (pPool != nullptr);
+	assertTrue (pPool->declaration().find("struct Pool") != std::string::npos);
+
+	assertTrue (findStruct("Secret")->getAccess() == Symbol::ACC_PRIVATE);
+	assertTrue (findStruct("Guarded")->getAccess() == Symbol::ACC_PROTECTED);
+	assertTrue (findStruct("Open")->getAccess() == Symbol::ACC_PUBLIC);
+}
+
+
 void CppParserTest::testOtherFilesAreNotParsed()
 {
 	checkOtherFilesAreNotParsed("\n", "skip");
@@ -2375,6 +2601,8 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseAliasAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseEnumAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testSymbolIsDeprecated);
+	CppUnit_addTest(pSuite, CppParserTest, testParseBraceInitializers);
+	CppUnit_addTest(pSuite, CppParserTest, testParseQualifiedClassDefinition);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesAreNotParsed);
 	CppUnit_addTest(pSuite, CppParserTest, testLineMarkerForms);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesWithCarriageReturns);

@@ -84,6 +84,8 @@ public:
 	void testParseAliasAttributes();
 	void testParseEnumAttributes();
 	void testSymbolIsDeprecated();
+	void testParseBraceInitializers();
+	void testParseQualifiedClassDefinition();
 	void testOtherFilesAreNotParsed();
 	void testLineMarkerForms();
 	void testOtherFilesWithCarriageReturns();

@@ -564,10 +564,13 @@ Bug Fixes and Improvements:
   enumeration heads and on enumerators, and skips alignas(), __declspec() and __attribute__()
   after the class key (GH #4917). It threw a syntax error for these declarations, and dropped a
   class declared with __declspec(). An explicit specialization declared without a body no longer
-  hides the declarations after it. New: Poco::CppParser::Symbol::isDeprecated(). PocoDoc marks
-  deprecated classes, functions, variables, types, enumerations and enumerators, and its
-  configurations no longer define POCO_SILENCE_DEPRECATED, so that the documentation shows
-  which API is deprecated.
+  hides the declarations after it. A variable with a brace initializer gets its own name, also
+  when the initializer contains a call, and a class defined with a qualified name, such as
+  class Outer::Inner, is a member of the class or namespace that the qualifier names, with the
+  access of its declaration in the class; both threw a syntax error or gave a wrong name
+  before. New: Poco::CppParser::Symbol::isDeprecated(). PocoDoc marks deprecated classes,
+  functions, variables, types, enumerations and enumerators, and its configurations no longer
+  define POCO_SILENCE_DEPRECATED, so that the documentation shows which API is deprecated.
 
 
 Release 1.15.4 (2026-09-22)

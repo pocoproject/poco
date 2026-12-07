@@ -24,6 +24,7 @@
 #include "Poco/CppParser/NameSpace.h"
 #include "Poco/CountingStream.h"
 #include "Poco/Path.h"
+#include <map>
 #include <string_view>
 #include <vector>
 
@@ -125,6 +126,7 @@ protected:
 
 private:
 	using NSStack = std::vector<NameSpace*>;
+	using AccessMap = std::map<std::string, Symbol::Access>;
 
 	NameSpace::SymbolTable& _gst;
 	std::istream&  _input;
@@ -143,6 +145,7 @@ private:
 	Symbol::Access _access;
 	std::string    _doc;
 	std::string    _attrs;
+	AccessMap      _memberClassAccess;
 };
 
 

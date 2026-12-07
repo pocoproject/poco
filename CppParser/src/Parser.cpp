@@ -413,11 +413,21 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 			pNext = parseBalanced(pNext, nullptr);
 		}
 	}
-	if (pNext->is(Token::IDENTIFIER_TOKEN))
-		append(decl, pNext);
-	else
+	if (!pNext->is(Token::IDENTIFIER_TOKEN))
 		syntaxError("class/struct name");
+	std::string name = pNext->tokenString();
+	std::string qualifier;
 	pNext = next();
+	while (isOperator(pNext, OperatorToken::OP_DBL_COLON))
+	{
+		if (!qualifier.empty()) qualifier.append("::");
+		qualifier.append(name);
+		pNext = next();
+		if (!pNext->is(Token::IDENTIFIER_TOKEN))
+			syntaxError("class/struct name");
+		name = pNext->tokenString();
+		pNext = next();
+	}
 
 	bool isFinal = false;
 	if (isIdentifier(pNext) && pNext->asString() == ID_FINAL)
@@ -427,16 +437,22 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 	}
 	if (!isOperator(pNext, OperatorToken::OP_SEMICOLON))
 	{
-		// if we have a template specialization the next token will be a <
-		if (isOperator(pNext, OperatorToken::OP_LT))
+		const bool isDefinition = isOperator(pNext, OperatorToken::OP_COLON) || isOperator(pNext, OperatorToken::OP_OPENBRACE);
+		NameSpace* pScope = currentNameSpace();
+		if (isDefinition && !qualifier.empty())
+			pScope = dynamic_cast<NameSpace*>(pScope->lookup(qualifier));
+		// skip a template specialization (the next token is <) and a class whose qualifier names no known class or namespace
+		if (isOperator(pNext, OperatorToken::OP_LT) || pScope == nullptr)
 		{
-			// skip all template specializations
-			// skip until at { bracket, then parseBlock to ignore it;
-			// a declaration without a body ends at ;
+			// skip until at { bracket, then parseBlock to ignore it
+			// (a declaration without a body ends at the semicolon)
 			while (!isOperator(pNext, OperatorToken::OP_OPENBRACE) && !isOperator(pNext, OperatorToken::OP_SEMICOLON) && !isEOF(pNext))
 				pNext = next();
 			if (isOperator(pNext, OperatorToken::OP_OPENBRACE))
 				pNext = parseBlock(pNext); // skip after }
+			// the documentation of the skipped class must not go to the next symbol
+			_doc.clear();
+			_attrs.clear();
 
 			expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
 			pNext = next();
@@ -444,11 +460,16 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 			_pCurrentSymbol = nullptr;
 			return pNext;
 		}
-		if (isOperator(pNext, OperatorToken::OP_COLON) || isOperator(pNext, OperatorToken::OP_OPENBRACE))
+		if (isDefinition)
 		{
-			Struct* pClass = new Struct(decl, isClass, currentNameSpace());
+			append(decl, name);
+			Struct* pClass = new Struct(decl, isClass, pScope);
 			pClass->setAttributeList(attrs);
 			if (isFinal) pClass->makeFinal();
+			// a member class defined outside its class has the access of its declaration in the class,
+			// if the declaration is in the parsed file
+			if (const auto itAccess = _memberClassAccess.find(pClass->fullName()); itAccess != _memberClassAccess.end())
+				_access = itAccess->second;
 			pushNameSpace(pClass, line);
 			_access = access;
 			if (isOperator(pNext, OperatorToken::OP_COLON))
@@ -460,7 +481,15 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 			expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
 			popNameSpace();
 		}
-		else return parseVarFunc(pNext, decl);
+		else
+		{
+			append(decl, qualifier.empty() ? name : qualifier + "::" + name);
+			return parseVarFunc(pNext, decl);
+		}
+	}
+	else if (qualifier.empty() && currentNameSpace()->kind() == Symbol::SYM_STRUCT)
+	{
+		_memberClassAccess[currentNameSpace()->fullName() + "::" + name] = _access;
 	}
 	pNext = next();
 	_access = prevAccess;
@@ -829,10 +858,10 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 		std::size_t declaratorLength = std::string::npos;
 		while (!isOperator(pNext, OperatorToken::OP_SEMICOLON) && !(tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_OPENPARENT)) && !isEOF(pNext))
 		{
-			if (!isOperatorKeyword && tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_ASSIGN))
+			if (!isOperatorKeyword && tmplDepth == 0 && (isOperator(pNext, OperatorToken::OP_ASSIGN) || isOperator(pNext, OperatorToken::OP_OPENBRACE)))
 			{
-				// The initializer of a variable can contain parentheses, which do not start
-				// a parameter list, and ';' in braces (a requires-expression, a lambda).
+				// The initializer of a variable, after '=' or in braces, can contain parentheses,
+				// which do not start a parameter list, and ';' in braces (a requires-expression, a lambda).
 				declaratorLength = decl.size();
 				while (!isOperator(pNext, OperatorToken::OP_SEMICOLON) && !isEOF(pNext))
 				{
