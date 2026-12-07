@@ -28,6 +28,7 @@ FIFOBufferStreamBuf::FIFOBufferStreamBuf():
 	_pFIFOBuffer(new FIFOBuffer(STREAM_BUFFER_SIZE, true)),
 	_fifoBuffer(*_pFIFOBuffer)
 {
+	setDirectTransfer(std::ios::in | std::ios::out);
 }
 
 
@@ -37,6 +38,7 @@ FIFOBufferStreamBuf::FIFOBufferStreamBuf(FIFOBuffer& fifoBuffer):
 	_fifoBuffer(fifoBuffer)
 {
 	fifoBuffer.setNotify(true);
+	setDirectTransfer(std::ios::in | std::ios::out);
 }
 
 
@@ -45,6 +47,7 @@ FIFOBufferStreamBuf::FIFOBufferStreamBuf(char* pBuffer, std::size_t length):
 	_pFIFOBuffer(new FIFOBuffer(pBuffer, length, true)),
 	_fifoBuffer(*_pFIFOBuffer)
 {
+	setDirectTransfer(std::ios::in | std::ios::out);
 }
 
 
@@ -53,6 +56,7 @@ FIFOBufferStreamBuf::FIFOBufferStreamBuf(const char* pBuffer, std::size_t length
 	_pFIFOBuffer(new FIFOBuffer(pBuffer, length, true)),
 	_fifoBuffer(*_pFIFOBuffer)
 {
+	setDirectTransfer(std::ios::in | std::ios::out);
 }
 
 
@@ -61,6 +65,7 @@ FIFOBufferStreamBuf::FIFOBufferStreamBuf(std::size_t length):
 	_pFIFOBuffer(new FIFOBuffer(length, true)),
 	_fifoBuffer(*_pFIFOBuffer)
 {
+	setDirectTransfer(std::ios::in | std::ios::out);
 }
 
 

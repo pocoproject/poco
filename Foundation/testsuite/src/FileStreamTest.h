@@ -38,6 +38,9 @@ public:
 	void testMultiOpen();
 	void testBufferSize();
 	void testBufferSizePerformance();
+	void testLargeBlocks();
+	void testUngetAfterLargeRead();
+	void testReadWriteLargeBlocks();
 
 	void setUp();
 	void tearDown();

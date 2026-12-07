@@ -27,6 +27,7 @@ public:
 	void testStreamEcho();
 	void testLargeStreamEcho();
 	void testEOF();
+	void testLargeBlockEcho();
 #ifdef POCO_HAVE_SENDFILE
 	void testSendFile();
 #endif

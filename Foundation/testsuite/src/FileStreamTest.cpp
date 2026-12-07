@@ -9,6 +9,7 @@
 
 
 #include "FileStreamTest.h"
+#include "StreamTestData.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/FileStream.h"
@@ -17,6 +18,30 @@
 #include "Poco/Exception.h"
 #include "Poco/Stopwatch.h"
 #include <iostream>
+
+
+namespace
+{
+	// Around and above the 4096 byte buffer of FileStreamBuf.
+	constexpr std::size_t LARGE_BLOCK_SIZES[] = {4095, 4096, 4097, 12289, 1048579};
+	constexpr std::size_t FILE_SIZE = 12289;
+	constexpr std::size_t READ_BLOCK_SIZE = 8192;
+	constexpr std::streamoff SEEK_DISTANCE = 10;
+
+
+	class FileStreamBufProbe: public Poco::FileStreamBuf
+		/// A FileStreamBuf that makes getDirectTransfer() public.
+	{
+	public:
+		FileStreamBufProbe() = default;
+			/// Creates the streambuf.
+
+		~FileStreamBufProbe() override = default;
+			/// Destroys the streambuf.
+
+		using Poco::FileStreamBuf::getDirectTransfer;
+	};
+}
 
 
 FileStreamTest::FileStreamTest(const std::string& name): CppUnit::TestCase(name)
@@ -454,6 +479,92 @@ void FileStreamTest::testBufferSizePerformance()
 	//assertTrue(readDefUs > readLargeUs);
 }
 
+
+void FileStreamTest::testLargeBlocks()
+{
+	Poco::TemporaryFile file;
+	std::string expected;
+	Poco::FileOutputStream ostr(file.path());
+	for (const auto size: LARGE_BLOCK_SIZES)
+	{
+		const std::string block = makeData(size);
+		ostr << "ab";
+		ostr.write(block.data(), static_cast<std::streamsize>(size));
+		ostr.put('c');
+		expected += "ab" + block + 'c';
+	}
+	ostr.close();
+	assertTrue (ostr.good());
+
+	Poco::FileInputStream istr(file.path());
+	assertTrue (FileStreamBufProbe().getDirectTransfer() == (std::ios::in | std::ios::out));
+	std::string received;
+	for (const auto size: LARGE_BLOCK_SIZES)
+	{
+		received += static_cast<char>(istr.get());
+		received += static_cast<char>(istr.get());
+		std::string block(size, '\0');
+		istr.read(block.data(), static_cast<std::streamsize>(size));
+		assertEqual (size, istr.gcount());
+		received += block;
+		assertTrue (istr.tellg() == std::streampos(static_cast<std::streamoff>(received.size())));
+		received += static_cast<char>(istr.get());
+	}
+	assertEqual (expected, received);
+	assertTrue (istr.get() == std::char_traits<char>::eof());
+}
+
+
+void FileStreamTest::testUngetAfterLargeRead()
+{
+	Poco::TemporaryFile file;
+	const std::string data = makeData(FILE_SIZE);
+	Poco::FileOutputStream ostr(file.path());
+	ostr << data;
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	std::string block(READ_BLOCK_SIZE, '\0');
+	istr.read(block.data(), static_cast<std::streamsize>(block.size()));
+	assertEqual (data.substr(0, READ_BLOCK_SIZE), block);
+	istr.unget();
+	assertTrue (istr.good());
+	assertTrue (istr.tellg() == std::streampos(static_cast<std::streamoff>(READ_BLOCK_SIZE - 1)));
+	assertEqual (data[READ_BLOCK_SIZE - 1], static_cast<char>(istr.get()));
+	istr.unget();
+	istr.seekg(SEEK_DISTANCE, std::ios::cur);
+	const std::size_t position = READ_BLOCK_SIZE - 1 + static_cast<std::size_t>(SEEK_DISTANCE);
+	assertTrue (istr.tellg() == std::streampos(static_cast<std::streamoff>(position)));
+	assertEqual (data[position], static_cast<char>(istr.get()));
+}
+
+
+void FileStreamTest::testReadWriteLargeBlocks()
+{
+	Poco::TemporaryFile file;
+	const std::string data = makeData(FILE_SIZE);
+	Poco::FileStream str(file.path(), std::ios::in | std::ios::out | std::ios::trunc);
+	str.write(data.data(), static_cast<std::streamsize>(data.size()));
+	str.seekg(0);
+	std::string block(data.size(), '\0');
+	str.read(block.data(), static_cast<std::streamsize>(block.size()));
+	assertEqual (data, block);
+
+	const std::string prefix("hello");
+	str.seekp(0);
+	str << prefix;
+	block.resize(READ_BLOCK_SIZE);
+	str.read(block.data(), static_cast<std::streamsize>(block.size()));
+	assertEqual (data.substr(prefix.size(), READ_BLOCK_SIZE), block);
+	str.close();
+
+	Poco::FileInputStream istr(file.path());
+	std::string content(data.size(), '\0');
+	istr.read(content.data(), static_cast<std::streamsize>(content.size()));
+	assertEqual (prefix + data.substr(prefix.size()), content);
+}
+
+
 void FileStreamTest::setUp()
 {
 }
@@ -482,6 +593,9 @@ CppUnit::Test* FileStreamTest::suite()
 	CppUnit_addTest(pSuite, FileStreamTest, testMultiOpen);
 	CppUnit_addTest(pSuite, FileStreamTest, testBufferSize);
 	CppUnit_addLongTest(pSuite, FileStreamTest, testBufferSizePerformance);
+	CppUnit_addTest(pSuite, FileStreamTest, testLargeBlocks);
+	CppUnit_addTest(pSuite, FileStreamTest, testUngetAfterLargeRead);
+	CppUnit_addTest(pSuite, FileStreamTest, testReadWriteLargeBlocks);
 
 	return pSuite;
 }

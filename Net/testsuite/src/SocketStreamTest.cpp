@@ -22,9 +22,11 @@
 #include "Poco/FileStream.h"
 #include "Poco/TemporaryFile.h"
 #include <iostream>
+#include <thread>
 
 using Poco::Net::Socket;
 using Poco::Net::SocketStream;
+using Poco::Net::SocketInputStream;
 using Poco::Net::StreamSocket;
 using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
@@ -35,6 +37,41 @@ using Poco::TimeoutException;
 using Poco::InvalidArgumentException;
 using Poco::FileInputStream;
 using Poco::FileOutputStream;
+
+
+namespace
+{
+	// Larger than the per-call limit of a direct transfer.
+	constexpr std::size_t LARGE_BLOCK_SIZE = 200000;
+
+
+	[[nodiscard]] std::string makeData(std::size_t size)
+		/// Returns size bytes of printable test data.
+	{
+		std::string data;
+		for (std::size_t i = 0; i < size; ++i)
+		{
+			data += static_cast<char>('a' + i % ('z' - 'a' + 1));
+		}
+		return data;
+	}
+
+
+	class SocketStreamBufProbe: public Poco::Net::SocketStreamBuf
+		/// A SocketStreamBuf that makes getDirectTransfer() public.
+	{
+	public:
+		SocketStreamBufProbe() = delete;
+
+		using Poco::Net::SocketStreamBuf::SocketStreamBuf;
+
+		~SocketStreamBufProbe() override = default;
+			/// Destroys the streambuf.
+
+		using Poco::Net::SocketStreamBuf::getDirectTransfer;
+	};
+}
+
 
 SocketStreamTest::SocketStreamTest(const std::string& name): CppUnit::TestCase(name)
 {
@@ -122,6 +159,43 @@ void SocketStreamTest::testEOF()
 	ss.close();
 }
 
+
+void SocketStreamTest::testLargeBlockEcho()
+{
+	EchoServer echoServer;
+	StreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", echoServer.port()));
+	ss.setReceiveTimeout(Timespan(10, 0));
+	SocketStream str(ss);
+	assertTrue (SocketStreamBufProbe(ss).getDirectTransfer() == (std::ios::in | std::ios::out));
+
+	const std::string block = makeData(LARGE_BLOCK_SIZE);
+	const std::string expected = "ab" + block + 'c';
+	std::string received(expected.size(), '\0');
+	std::streamsize receivedSize = 0;
+	// The echo server answers while it receives, so the answer is read
+	// while the block is written.
+	std::thread reader([&]()
+	{
+		SocketInputStream istr(ss);
+		istr.read(received.data(), static_cast<std::streamsize>(received.size()));
+		receivedSize = istr.gcount();
+	});
+	str << "ab";
+	str.write(block.data(), static_cast<std::streamsize>(block.size()));
+	str << 'c';
+	str.flush();
+	const bool written = str.good();
+	ss.shutdownSend();
+	reader.join();
+
+	assertTrue (written);
+	assertEqual (expected.size(), receivedSize);
+	assertEqual (expected, received);
+
+	ss.close();
+}
+
 #ifdef POCO_HAVE_SENDFILE
 void SocketStreamTest::testSendFile()
 {
@@ -188,6 +262,7 @@ CppUnit::Test* SocketStreamTest::suite()
 	CppUnit_addTest(pSuite, SocketStreamTest, testStreamEcho);
 	CppUnit_addTest(pSuite, SocketStreamTest, testLargeStreamEcho);
 	CppUnit_addTest(pSuite, SocketStreamTest, testEOF);
+	CppUnit_addTest(pSuite, SocketStreamTest, testLargeBlockEcho);
 #ifdef POCO_HAVE_SENDFILE
 	CppUnit_addTest(pSuite, SocketStreamTest, testSendFile);
 #endif

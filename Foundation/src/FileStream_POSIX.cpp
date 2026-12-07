@@ -31,6 +31,7 @@ FileStreamBuf::FileStreamBuf():
 	_fd(-1),
 	_pos(0)
 {
+	setDirectTransfer(std::ios::in | std::ios::out);
 }
 
 
@@ -45,6 +46,7 @@ void FileStreamBuf::open(const std::string& path, std::ios::openmode mode)
 	poco_assert (_fd == -1);
 
 	_pos = 0;
+	_readAheadAdvised = false;
 	_path = path;
 	setMode(mode);
 	resetBuffers();
@@ -78,6 +80,7 @@ void FileStreamBuf::openHandle(NativeHandle fd, std::ios::openmode mode)
 	poco_assert(fd != -1);
 
 	_pos = 0;
+	_readAheadAdvised = false;
 	setMode(mode);
 	resetBuffers();
 
@@ -100,6 +103,20 @@ std::streamsize FileStreamBuf::readFromDevice(char* buffer, std::streamsize leng
 		File::handleLastError(_path);
 	_pos += n;
 	return static_cast<std::streamsize>(n);
+}
+
+
+std::streamsize FileStreamBuf::readBlockFromDevice(char* buffer, std::streamsize length)
+{
+#if defined(POSIX_FADV_SEQUENTIAL)
+	if (!_readAheadAdvised)
+	{
+		// A failure (on a pipe, for example) is ignored: the advice only affects read-ahead.
+		::posix_fadvise(_fd, 0, 0, POSIX_FADV_SEQUENTIAL);
+		_readAheadAdvised = true;
+	}
+#endif
+	return readFromDevice(buffer, length);
 }
 
 

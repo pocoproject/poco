@@ -77,12 +77,14 @@ protected:
 	};
 
 	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+	std::streamsize readBlockFromDevice(char* buffer, std::streamsize length) override;
 	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	std::string _path;
 	NativeHandle _fd;
 	std::streamoff _pos {0};
+	bool _readAheadAdvised {false};
 };
 
 
