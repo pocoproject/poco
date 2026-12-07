@@ -137,30 +137,6 @@ Credentials Transport::getCredentials() const
 }
 
 
-void Transport::setUsername(const std::string& username)
-{
-	_creds.setUsername(username);
-}
-
-
-const std::string& Transport::getUsername() const
-{
-	return _creds.getUsername();
-}
-
-
-void Transport::setPassword( const std::string& password)
-{
-	_creds.setPassword(password);
-}
-
-
-const std::string& Transport::getPassword() const
-{
-	return _creds.getPassword();
-}
-
-
 const std::string& Transport::getUserAgent() const
 {
 	return _userAgent;

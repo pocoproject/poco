@@ -377,9 +377,7 @@ A typical example would be a username and a password:
 The client's credentials are passed to the Transport, which then passes them to server
 for validation, using a transport-specific method. All Transport implementations
 supporting authentication provide a <[setCredentials()]> method that accepts a
-Poco::RemotingNG::Credentials object as argument. The <[setUsername()]> and
-<[setPassword()]> methods of some transport implementations are deprecated in favor of
-<[setCredentials()]>.
+Poco::RemotingNG::Credentials object as argument.
 
 
 !Authentication Mechanisms

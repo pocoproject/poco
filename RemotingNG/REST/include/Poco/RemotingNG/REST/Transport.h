@@ -129,38 +129,6 @@ public:
 	[[nodiscard]] AuthMode getAuthentication() const;
 		/// Returns the authentication mode.
 
-	//@ deprecated
-	POCO_DEPRECATED("use setCredentials() instead")
-	void setUsername(const std::string& username);
-		/// Sets the username for HTTP authentication.
-		///
-		/// Deprecated. Code should be changed to
-		/// use setCredentials().
-
-	//@ deprecated
-	[[nodiscard]] POCO_DEPRECATED("use getCredentials() instead")
-	const std::string& getUsername() const;
-		/// Returns the username for HTTP authentication.
-		///
-		/// Deprecated. Code should be changed to
-		/// use getCredentials().
-
-	//@ deprecated
-	POCO_DEPRECATED("use setCredentials() instead")
-	void setPassword(const std::string& password);
-		/// Sets the password for HTTP authentication.
-		///
-		/// Deprecated. Code should be changed to
-		/// use setCredentials().
-
-	//@ deprecated
-	[[nodiscard]] POCO_DEPRECATED("use getCredentials() instead")
-	const std::string& getPassword() const;
-		/// Returns the password for HTTP authentication.
-		///
-		/// Deprecated. Code should be changed to
-		/// use getCredentials().
-
 	void setCredentials(const Poco::RemotingNG::Credentials& creds);
 		/// Sets the credentials which must match the specified
 		/// authentication mode (see setAuthentication()).

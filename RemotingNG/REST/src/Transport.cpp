@@ -113,30 +113,6 @@ Transport::AuthMode Transport::getAuthentication() const
 }
 
 
-void Transport::setUsername(const std::string& username)
-{
-	_creds.setAttribute(Credentials::ATTR_USERNAME, username);
-}
-
-
-const std::string& Transport::getUsername() const
-{
-	return _creds.getAttribute(Credentials::ATTR_USERNAME, EMPTY);
-}
-
-
-void Transport::setPassword( const std::string& password)
-{
-	_creds.setAttribute(Credentials::ATTR_PASSWORD, password);
-}
-
-
-const std::string& Transport::getPassword() const
-{
-	return _creds.getAttribute(Credentials::ATTR_PASSWORD, EMPTY);
-}
-
-
 void Transport::setCredentials(const Poco::RemotingNG::Credentials& creds)
 {
 	_creds = creds;

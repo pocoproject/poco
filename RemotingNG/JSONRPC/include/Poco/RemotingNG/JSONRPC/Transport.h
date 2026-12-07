@@ -161,38 +161,6 @@ public:
 		/// Returns the credentials, containing username and password
 		/// attributes.
 
-	//@ deprecated
-	POCO_DEPRECATED("use setCredentials() instead")
-	void setUsername(const std::string& username);
-		/// Sets the username for HTTP authentication.
-		///
-		/// This method is deprecated and may be removed in a future version.
-		/// Code should be changed to use setCredentials() instead.
-		
-	//@ deprecated
-	[[nodiscard]] POCO_DEPRECATED("use getCredentials() instead")
-	const std::string& getUsername() const;
-		/// Returns the username for HTTP authentication.
-		///
-		/// This method is deprecated and may be removed in a future version.
-		/// Code should be changed to use getCredentials() instead.
-		
-	//@ deprecated
-	POCO_DEPRECATED("use setCredentials() instead")
-	void setPassword(const std::string& password);
-		/// Sets the password for HTTP authentication.
-		///
-		/// This method is deprecated and may be removed in a future version.
-		/// Code should be changed to use setCredentials() instead.
-		
-	//@ deprecated
-	[[nodiscard]] POCO_DEPRECATED("use getCredentials() instead")
-	const std::string& getPassword() const;
-		/// Returns the password for HTTP authentication.
-		///
-		/// This method is deprecated and may be removed in a future version.
-		/// Code should be changed to use getCredentials() instead.
-
 	[[nodiscard]] const std::string& getUserAgent() const;
 		/// Returns the value of the User-Agent header sent with JSON-RPC HTTP
 		/// requests, or an empty string if no User-Agent value has been set.
