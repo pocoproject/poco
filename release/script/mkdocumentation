@@ -27,15 +27,11 @@ if [ "$POCO_BASE" = "" ] ; then
   exit 1
 fi
 
-make=make
 include=`dirname $0`
 build=$POCO_BASE/stage/docbuild
 dist=$POCO_BASE/releases
 docConfig=""
 read version <$POCO_BASE/VERSION
-
-osname=`uname -s | tr ' ' '_'`
-osarch=`uname -m | tr ' ' '_'`
 
 comps=""
 specfile=""

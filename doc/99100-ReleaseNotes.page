@@ -34,8 +34,7 @@ runtime, and a chat service an application serves its users with.
   - GH #5440 <*Data/SQLite*>: sqlite-vec vector search extension -- optional bundled
     <*sqlite-vec*> 0.1.9 with <*vec0*> virtual tables, KNN queries and distance functions,
     available in every SQLite session including <*MemoryDB*>. Disabled by default; enable
-    with cmake <*ENABLE_DATA_SQLITE_VEC*>, gnu make <*POCO_ENABLE_SQLITE_VEC*> or
-    <*./configure --sqlite-vec*>. (PR #5459)
+    with cmake <*ENABLE_DATA_SQLITE_VEC*>. (PR #5459)
   - GH #5447 <*RemotingNG*>, <*CodeGeneration*>: the RemotingNG remote objects framework from
     macchina.io with the TCP, HTTP, JSON-RPC, REST and SOAP transports and the <*RemoteGenNG*>
     code generator, and the <*CodeGeneration*> library it builds on. Enable with cmake
@@ -47,31 +46,27 @@ runtime, and a chat service an application serves its users with.
     <*XSDGen*> code generator and the libxml2-based <*Validator*> from macchina.io. Enable with
     cmake <*ENABLE_XSD_TYPES*>, <*ENABLE_XSD_PARSER*>, <*ENABLE_XSD_CODEGEN*> (on by default;
     off with <*POCO_MINIMAL_BUILD*>) and <*ENABLE_XSD_VALIDATOR*> (off by default, requires
-    libxml2); make components <*XSD/Types*>, <*XSD/Parser*>, <*XSD/CodeGen*>.
-    <*XSD/Validator*> is built with <*make -C XSD/Validator*> and its headers are not installed
-    by <*make install*>.
+    libxml2).
   - GH #5448 <*Geo*>: geographic coordinates and angles, great-circle and rhumb-line
     distances and azimuths, conversions to and from local cartesian coordinates, and
     circular and polygonal geofences, from macchina.io. Enable with cmake
-    <*ENABLE_GEO*> (on by default; off with <*POCO_MINIMAL_BUILD*>); make component
-    <*Geo*>.
+    <*ENABLE_GEO*> (on by default; off with <*POCO_MINIMAL_BUILD*>).
   - GH #5449 <*Serial*>: serial port I/O through <*Poco::Serial::SerialPort*>, from
     macchina.io. Enable with cmake <*ENABLE_SERIAL*> (on by default; off with
-    <*POCO_MINIMAL_BUILD*>); make component <*Serial*>. The component is turned off
-    automatically for the emscripten target, which it does not support.
+    <*POCO_MINIMAL_BUILD*>). The component is turned off automatically for the emscripten
+    target, which it does not support.
   - GH #5532 <*AI/MCP*>, <*AI/MCP/HTTP*>: the Model Context Protocol, revision 2026-07-28,
     the stateless one: a <*Server*> with message and stream ingress (tools, resources,
     prompts, <*server/discover*>, cache hints), an abstract <*Client*> with the stream
     transport <*StreamClient*>, the stdio transport to a server process <*ProcessClient*>
     and the Streamable HTTP transport <*HTTPClient*>, which takes its sessions from
     <*Poco::Net::HTTPSessionFactory*> and links Net only. Enable with cmake
-    <*ENABLE_AI_MCP*> and <*ENABLE_AI_MCP_HTTP*> (off by default); make components
-    <*AI/MCP*> and <*AI/MCP/HTTP*>.
+    <*ENABLE_AI_MCP*> and <*ENABLE_AI_MCP_HTTP*> (off by default).
   - GH #5533 <*AI*> (experimental: the interface may change within 2.x): providers for the
     Anthropic Messages API and the OpenAI Chat Completions format with per-call
     cancellation, a tool registry of MCP tools, the agent loop, and <*MCPHost*>, which
     mirrors the tools of MCP servers into the registry. Enable with cmake <*ENABLE_AI*> (off
-    by default); make component <*AI*>.
+    by default).
   - GH #5573 <*Foundation*>: the launch option <*PROCESS_CLEAR_ENVIRONMENT*> of
     <*Poco::Process*> starts a child with only the environment variables given to
     <*Process::launch()*>, on every platform.

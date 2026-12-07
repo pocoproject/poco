@@ -103,11 +103,6 @@
 		"__verbose_abort": "cpp",
 		"charconv": "cpp"
 	},
-	"files.exclude": {
-        "**/.dep": true,
-        "**/bin": true,
-        "**/obj": true
-	},
 	"git.ignoreLimitWarning": true,
 	"cmake.configureOnOpen": false
 }

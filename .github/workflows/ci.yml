@@ -752,25 +752,24 @@ jobs:
           POCO_BASE="${GITHUB_WORKSPACE}" PATH="${PATH}:$(pwd)" ./Crypto-testrunner OpenSSLInitializerTest
       - uses: ./.github/actions/upload-test-report
 
-  # Classic GNU make build. Not officially supported anymore, but kept as a
-  # sanity check so the legacy ./configure + make path keeps compiling. All
-  # standard components are built (--everything); tests are compiled but not
-  # run (cmake jobs above already cover the test signal). Samples are skipped.
-  # Uses the Linux-c++20 config.
-  # Always run: the ci_core path filter does not cover the make build system
-  # (build/**, configure, component Makefiles), so gating on it would skip this
-  # sanity check on the very PRs that change the legacy make path.
-  linux-gcc-make-build:
+  # Build-only probe with GCC: the full component set with the database
+  # connectors, as Debug with -D_DEBUG so that poco_assert_dbg and the other
+  # debug-only code is compiled. Tests are compiled, not run. Always runs: no
+  # other job compiles the connectors and the debug code on every pull request.
+  linux-gcc-cmake-debug-build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - run: >-
-          sudo apt -y update &&
-          sudo apt -y install libssl-dev unixodbc-dev libltdl-dev libmysqlclient-dev libpq-dev
-      - name: Configure (classic make, C++20)
-        run: ./configure --config=Linux-c++20 --everything --no-samples --sqlite-vec
-      - name: Build libraries and testsuites
-        run: make -s -j$(nproc)
+          sudo apt -y update && sudo apt -y install libssl-dev libssh-dev libltdl-dev apache2-dev libapr1-dev libaprutil1-dev libavahi-client-dev
+          libsqlite3-dev libxml2-dev unixodbc-dev libmysqlclient-dev libpq-dev
+      - run: >-
+          cmake -S. -Bcmake-build -GNinja -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-D_DEBUG"
+          ${{ env.POCO_CMAKE_FULL_COMMON }}
+          ${{ env.POCO_CMAKE_FULL_LINUX_EXTRA }}
+          -DENABLE_DATA_ODBC=ON -DENABLE_DATA_MYSQL=ON -DENABLE_DATA_POSTGRESQL=ON
+      - run: cmake --build cmake-build --target all --parallel $(nproc)
 
   # ------------------------------------------------------------------------
   # Linux cross-compile and other arch build-only probes

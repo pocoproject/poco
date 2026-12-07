@@ -179,13 +179,22 @@ Breaking Changes:
   GCC 12, Clang 16, Apple Clang 16 or Visual C++ 2022. A CMAKE_CXX_STANDARD above 20 is kept.
   Poco/Config.h stops the compilation of code that includes a POCO header with an older
   standard; with Visual C++ it reads _MSVC_LANG, so /Zc:__cplusplus is not needed. The installed
-  CMake targets require cxx_std_20. The make configurations in build/config that selected C++17
-  select C++20; a configuration without a -std option uses the default of its compiler.
+  CMake targets require cxx_std_20.
   POCO_HAVE_CPP17_COMPILER and POCO_HAVE_CPP20_COMPILER are always 1.
   Poco::CppParser::Utility::parse() and parseDir(), which RemoteGenNG uses, and PocoDoc add
   -std=c++20 (/std:c++20 for cl and clang-cl) to preprocessor options that select no language
   standard (Poco::CppParser::Utility::addLanguageStandard()), so that existing configuration
   files keep working.
+- GH #5689 The GNU make build is removed: configure, the files in build/ except
+  build/script/oss-fuzz-build.sh, the Makefile, Makefile-* and dependencies files of the
+  components, the *.make files and poco_env.bash. CMake is the only build system. The top-level
+  Makefile forwards to CMake (make, make test, make install; CMake options in CMAKE_OPTIONS);
+  CMAKE_BUILD_DIR, CMAKE_BUILD_TYPE, CMAKE_GENERATOR and CMAKE_BUILD_PARALLEL_LEVEL select the
+  build (GH #5842). The configure switches --no-wstring,
+  --no-fpenvironment, --no-sharedmemory and --poquito have CMake options (see the GH #5689 entry
+  under Features); the Getting Started page lists the CMake option for each configure option.
+  Libraries and test runners are in the CMake build directory (lib/, bin/), not in the
+  <OS>/<arch> directories of the make build.
 - PR #5767 Poco::Net::MultipartReader ends a part at the boundary and ignores a Content-Length
   header field of the part (RFC 2046, section 5.1.1; RFC 7578, section 4.8). The constructors of
   MultipartStreamBuf, MultipartIOS and MultipartInputStream that take a content length are
@@ -226,9 +235,8 @@ Features:
 - GH #5440 Data/SQLite: integrate the sqlite-vec vector search extension (PR #5459) -- vec0
   virtual tables, vec_distance_* functions and KNN MATCH ... ORDER BY distance queries in every
   SQLite session, including MemoryDB (virtual tables are persisted whole in the always-in-memory
-  active shard). Disabled by default; enable with ENABLE_DATA_SQLITE_VEC (cmake),
-  POCO_ENABLE_SQLITE_VEC (gnu make) or ./configure --sqlite-vec. Works with bundled and
-  unbundled SQLite (3.37 or newer required); optional AVX2/NEON SIMD kernels.
+  active shard). Disabled by default; enable with the CMake option ENABLE_DATA_SQLITE_VEC. Works
+  with bundled and unbundled SQLite (3.37 or newer required); optional AVX2/NEON SIMD kernels.
 - GH #5573 Poco::Process::launch(): the option PROCESS_CLEAR_ENVIRONMENT starts the child with
   only the environment variables given to launch(), on every platform. Without it the child
   inherits the environment of the parent with the given variables added, except on QNX when the
@@ -293,28 +301,25 @@ New Components:
 - GH #5447 RemotingNG (remote objects framework with TCP, HTTP, JSON-RPC, REST and SOAP
   transports and the RemoteGenNG code generator) and CodeGeneration moved from macchina.io into
   POCO. CMake options ENABLE_REMOTINGNG, ENABLE_REMOTINGNG_{TCP,HTTP,JSONRPC,REST,SOAP},
-  ENABLE_REMOTINGNG_REMOTEGEN, ENABLE_CODEGENERATION; make components CodeGeneration,
-  RemotingNG, RemotingNG/{TCP,HTTP,JSONRPC,REST,SOAP,RemoteGen}.
+  ENABLE_REMOTINGNG_REMOTEGEN, ENABLE_CODEGENERATION.
 - GH #5450 XSD (XML Schema object model, XML Schema and WSDL parser, the XSDGen code generator
   and the libxml2-based Validator) moved from macchina.io into POCO. CMake options
   ENABLE_XSD_TYPES, ENABLE_XSD_PARSER, ENABLE_XSD_CODEGEN (on by default) and
-  ENABLE_XSD_VALIDATOR (off by default, requires libxml2); make components XSD/Types,
-  XSD/Parser, XSD/CodeGen; XSD/Validator is built with make -C XSD/Validator and its headers
-  are not installed by make install.
+  ENABLE_XSD_VALIDATOR (off by default, requires libxml2).
 - GH #5448 Geo (geographic coordinates and angles, great-circle and rhumb-line calculations,
   conversions to and from local cartesian coordinates, and circular and polygonal geofences)
-  moved from macchina.io into POCO. CMake option ENABLE_GEO; make component Geo.
+  moved from macchina.io into POCO. CMake option ENABLE_GEO.
 - GH #5449 Serial (serial port I/O: Poco::Serial::SerialPort, depends on Foundation only) moved
   from macchina.io into POCO. CMake option ENABLE_SERIAL (on by default, off with
-  POCO_MINIMAL_BUILD); make component Serial. The component is turned off automatically for the
-  emscripten target, which it does not support.
+  POCO_MINIMAL_BUILD). The component is turned off automatically for the emscripten target,
+  which it does not support.
 - GH #5532 AI/MCP (Model Context Protocol, revision 2026-07-28, the stateless one: server with
   message and stream ingress for tools, resources and prompts, server/discover and cache
   hints; an abstract client with the stream transport and the stdio transport to a server
   process) and AI/MCP/HTTP (the Streamable HTTP client transport, which takes its sessions
   from Poco::Net::HTTPSessionFactory and therefore links Net only; HTTPS comes from the
   instantiator the application registers). CMake options ENABLE_AI_MCP and
-  ENABLE_AI_MCP_HTTP (off by default); make components AI/MCP and AI/MCP/HTTP.
+  ENABLE_AI_MCP_HTTP (off by default).
 - GH #5533 AI (experimental: the interface may change within 2.x): a client library for large
   language model APIs and a minimal agent runtime: providers for the Anthropic Messages API
   and the OpenAI Chat Completions format (streaming, tool calls, per-call cancellation, model
@@ -322,7 +327,7 @@ New Components:
   the agent loop (call the model, execute the tools it requests, feed the results back,
   repeat), and MCPHost, which mirrors the tools of MCP servers into the registry. HTTPS
   through Poco::Net::HTTPSessionFactory, so no NetSSL link. CMake option ENABLE_AI (off by
-  default); make component AI.
+  default).
 - GH #5576 AI/MCP/HTTP: the server side of the Streamable HTTP transport. ServerTransport
   serves a Poco::AI::MCP::Server at one endpoint of an application's Poco::Net::HTTPServer,
   statelessly: POST only, the Origin of a browser against the allowed origins, the Content-Type,
@@ -357,8 +362,7 @@ New Components:
   RequestStateSigner::DEFAULT_LIFETIME, ServerTransport::DEFAULT_KEEP_ALIVE,
   OAuthClient::DEFAULT_TIMEOUT and MAX_EXPIRES. The programs MCPConformanceServer and
   MCPConformanceClient, which the suite runs against, are built with the CMake option
-  ENABLE_AI_MCP_CONFORMANCE and are part of the release archive; make
-  POCO_UTIL_NO_XMLCONFIGURATION=1 builds Util without XML for them.
+  ENABLE_AI_MCP_CONFORMANCE and are part of the release archive.
 - GH #5803 AI, AI/MCP/HTTP: a deadline or a cancellation ends the connection of a request
   through its socket, below TLS, instead of through a duplicated descriptor. The header
   Poco/AI/MCP/HTTP/Connection.h is removed.

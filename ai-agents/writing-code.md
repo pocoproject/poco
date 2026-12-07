@@ -39,7 +39,7 @@ Rules for changing library code. The style itself (layout, naming, formatting, c
   `SPDX-License-Identifier: BSL-1.0`; guard `<Component>_<Class>_INCLUDED`).
 - Exported classes carry the component's export macro (`Foundation_API`, `Net_API`, `SQLite_API`), defined in the
   component's main header such as `Poco/Net/Net.h`.
-- Adding a file needs the configure step again; the naming rule for `_`, platform-only sources and the make build are in
+- Adding a file needs the configure step again; the naming rule for `_` and platform-only sources are in
   [cmake.md](cmake.md#source-files).
 - The `// Package:` line of the banner names the source group in IDE projects.
 
