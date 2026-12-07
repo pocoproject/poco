@@ -125,43 +125,6 @@ HTTPCookie::HTTPCookie(const std::string& name, const std::string& value):
 }
 
 
-HTTPCookie::HTTPCookie(const HTTPCookie& cookie):
-	_name(cookie._name),
-	_value(cookie._value),
-	_domain(cookie._domain),
-	_path(cookie._path),
-	_priority(cookie._priority),
-	_secure(cookie._secure),
-	_maxAge(cookie._maxAge),
-	_httpOnly(cookie._httpOnly),
-	_sameSite(cookie._sameSite)
-{
-}
-
-
-HTTPCookie::~HTTPCookie()
-{
-}
-
-
-HTTPCookie& HTTPCookie::operator = (const HTTPCookie& cookie)
-{
-	if (&cookie != this)
-	{
-		_name     = cookie._name;
-		_value    = cookie._value;
-		_domain   = cookie._domain;
-		_path     = cookie._path;
-		_priority = cookie._priority;
-		_secure   = cookie._secure;
-		_maxAge   = cookie._maxAge;
-		_httpOnly = cookie._httpOnly;
-		_sameSite = cookie._sameSite;
-	}
-	return *this;
-}
-
-
 void HTTPCookie::setName(const std::string& name)
 {
 	_name = name;

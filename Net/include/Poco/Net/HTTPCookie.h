@@ -71,14 +71,20 @@ public:
 		/// characters, the value should be escaped by calling escape()
 		/// before passing it to the constructor.
 
-	HTTPCookie(const HTTPCookie& cookie);
+	HTTPCookie(const HTTPCookie& cookie) = default;
 		/// Creates the HTTPCookie by copying another one.
 
-	~HTTPCookie();
+	HTTPCookie(HTTPCookie&& cookie) noexcept = default;
+		/// Creates the HTTPCookie by moving another one.
+
+	~HTTPCookie() = default;
 		/// Destroys the HTTPCookie.
 
-	HTTPCookie& operator = (const HTTPCookie& cookie);
+	HTTPCookie& operator = (const HTTPCookie& cookie) = default;
 		/// Assigns a cookie.
+
+	HTTPCookie& operator = (HTTPCookie&& cookie) noexcept = default;
+		/// Move-assigns a cookie.
 
 	void setName(const std::string& name);
 		/// Sets the name of the cookie.
