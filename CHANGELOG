@@ -561,16 +561,21 @@ Bug Fixes and Improvements:
   version 2004. On these versions, poll() after connectNB() does not report a failed connect;
   Poco::Net::PollSet does.
 - GH #4795 CppParser reads C++ attributes after the class key, in alias declarations, in
-  enumeration heads and on enumerators, and skips alignas(), __declspec() and __attribute__()
-  after the class key (GH #4917). It threw a syntax error for these declarations, and dropped a
-  class declared with __declspec(). An explicit specialization declared without a body no longer
-  hides the declarations after it. A variable with a brace initializer gets its own name, also
-  when the initializer contains a call, and a class defined with a qualified name, such as
-  class Outer::Inner, is a member of the class or namespace that the qualifier names, with the
-  access of its declaration in the class; both threw a syntax error or gave a wrong name
-  before. New: Poco::CppParser::Symbol::isDeprecated(). PocoDoc marks deprecated classes,
-  functions, variables, types, enumerations and enumerators, and its configurations no longer
-  define POCO_SILENCE_DEPRECATED, so that the documentation shows which API is deprecated.
+  enumeration heads, on enumerators and after the name of a variable or function, and skips
+  alignas(), __declspec() and __attribute__() after the class key (GH #4917). It threw a
+  syntax error for these declarations, and dropped a class declared with __declspec(). An
+  explicit specialization declared without a body no longer hides the declarations after it. A
+  variable with a brace initializer gets its own name, also when the initializer contains a
+  call, and a class defined with a qualified name, such as class Outer::Inner, is a member of
+  the class or namespace that the qualifier names, with the access of its declaration in the
+  class; both threw a syntax error or gave a wrong name before. A bit-field no longer stops
+  the parser with an assertion, and documentation of declarations that are not symbols
+  (anonymous namespaces, extern blocks, friend declarations, static assertions,
+  using-directives, unnamed bit-fields, member definitions outside the class) no longer goes
+  to the enclosing class or to the next declaration. New:
+  Poco::CppParser::Symbol::isDeprecated(). PocoDoc marks deprecated classes, functions,
+  variables, types, enumerations and enumerators, and its configurations no longer define
+  POCO_SILENCE_DEPRECATED, so that the documentation shows which API is deprecated.
 
 
 Release 1.15.4 (2026-09-22)

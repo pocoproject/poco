@@ -2164,6 +2164,10 @@ int plainFunc(int x);
 //@ deprecated
 inline constexpr int docDeprecatedVar = 3;
 inline constexpr int plainVar = 4;
+
+int deprecatedAfterNameVar [[deprecated("x")]];
+void deprecatedAfterNameFunc [[deprecated]] ();
+AttrHolder<int [[maybe_unused]]> attrInTemplateArg;
 )", st);
 
 	const auto isDeprecated = [this, &st](const std::string& name) -> bool
@@ -2202,6 +2206,17 @@ inline constexpr int plainVar = 4;
 	assertTrue (!isDeprecated("soonVar"));
 	assertTrue (isDeprecated("docDeprecatedVar"));
 	assertTrue (!isDeprecated("plainVar"));
+
+	assertTrue (isDeprecated("deprecatedAfterNameVar"));
+	const auto* pAfterNameVar = dynamic_cast<const Variable*>(st.find("deprecatedAfterNameVar")->second);
+	assertTrue (pAfterNameVar != nullptr);
+	assertTrue (pAfterNameVar->declaration().find("[[") == std::string::npos);
+	assertTrue (isDeprecated("deprecatedAfterNameFunc"));
+
+	// an attribute in a template argument belongs to the type, not to the variable
+	const auto itInTemplateArg = st.find("attrInTemplateArg");
+	assertTrue (itInTemplateArg != st.end());
+	assertTrue (itInTemplateArg->second->getAttributeList().find("maybe_unused") == std::string::npos);
 }
 
 
@@ -2430,6 +2445,232 @@ class Sealed::Open
 }
 
 
+void CppParserTest::testParseBitFields()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+struct BitFields
+{
+	int bitPlain : 3;
+	unsigned bitInit : 4 = 1;
+	int bitBraced : 2 {0};
+	int : 0;
+	unsigned int : 4;
+	std::uint8_t : 4;
+	int bitWidth : WIDTH;
+	int bitExpr : sizeof(int) * 2;
+	decltype(0) : 0;
+	decltype(0) bitDecltype : 3;
+	UInt8 : 4;
+	unsigned bitAttr [[maybe_unused]] : 3;
+	int : 0;
+		/// padding doc
+	//@ paddingAttr
+	int bitAfterPadding;
+	int bitAfter;
+};
+)", st);
+
+	const auto findVar = [this, &st](const std::string& name) -> const Variable*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pVar = dynamic_cast<const Variable*>(it->second);
+		assertTrue (pVar != nullptr);
+		assertTrue (pVar->fullName() == "BitFields::" + name);
+		return pVar;
+	};
+
+	findVar("bitPlain");
+	assertTrue (findVar("bitInit")->declaration().find("= 1") != std::string::npos);
+	findVar("bitBraced");
+	findVar("bitWidth");
+	assertTrue (findVar("bitExpr")->declaration().find("sizeof") != std::string::npos);
+	// the name is not checked: Symbol::extractName() returns "decltype" for a variable of a decltype type
+	const auto isDecltypeVar = [](const auto& entry)
+	{
+		const auto* pVar = dynamic_cast<const Variable*>(entry.second);
+		return pVar != nullptr && pVar->declaration().find("decltype") != std::string::npos;
+	};
+	const auto itDecltype = std::ranges::find_if(st, isDecltypeVar);
+	assertTrue (itDecltype != st.end());
+	assertTrue (dynamic_cast<const Variable*>(itDecltype->second)->declaration().find("bitDecltype") != std::string::npos);
+	assertTrue (std::ranges::count_if(st, isDecltypeVar) == 1);
+	assertTrue (findVar("bitAttr")->getAttributeList().find("maybe_unused") != std::string::npos);
+	const auto* pAfterPadding = findVar("bitAfterPadding");
+	assertTrue (pAfterPadding->getDocumentation().empty());
+	assertTrue (pAfterPadding->getAttributes().has("paddingAttr"));
+	findVar("bitAfter");
+
+	// unnamed bit-fields are padding, not members
+	assertTrue (std::ranges::none_of(st, [](const auto& entry) { return entry.first.find(':') != std::string::npos; }));
+	assertTrue (!st.contains("int"));
+	assertTrue (!st.contains("uint8_t"));
+	assertTrue (!st.contains("UInt8"));
+}
+
+
+void CppParserTest::testParseSkippedDeclarationComments()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+namespace
+{
+	/// anonymous namespace doc
+	//@ anonAttr
+	int anonHidden();
+}
+
+int afterAnonNamespace();
+
+extern "C"
+{
+	/// extern block doc
+	int externCFunc();
+}
+	/// extern trailing doc
+//@ externAttr
+int afterExternBlock();
+
+class FriendBody
+	/// Compares values.
+{
+public:
+	friend bool operator == (const FriendBody&, const FriendBody&)
+	{
+		/// friend body doc
+		return true;
+	}
+	int afterFriendBody();
+};
+
+class FriendDecl
+	/// Grants access.
+{
+public:
+	friend class FriendOfDecl;
+		/// friend declaration doc
+	int afterFriendDecl();
+};
+
+class OutOfLine
+{
+public:
+	int outOfLineMember() const;
+		/// Returns the member.
+};
+
+inline int OutOfLine::outOfLineMember() const
+{
+	/// definition body doc
+	return 0;
+}
+
+int afterOutOfLine();
+
+static_assert(sizeof(int) >= 4);
+	/// static assertion doc
+
+int afterStaticAssert();
+
+namespace SkippedDocsOuter {
+namespace
+{
+	/// inner anonymous namespace doc
+	int innerAnonHidden();
+}
+	/// after anonymous namespace doc
+int afterInnerAnonNamespace();
+}
+
+class AssertFirst
+	/// Checks sizes.
+{
+public:
+	static_assert(sizeof(int) >= 4);
+		/// member static assertion doc
+	int afterAssertFirst();
+};
+
+//@ specAttr
+template <>
+class SpecNoBody<long>
+	/// specialization doc
+;
+
+int afterSpecNoBody();
+
+namespace UsedDocsNs {
+int usedDocsNsFunc();
+}
+
+namespace UsingDocsOuter {
+using namespace UsedDocsNs;
+	/// using-directive doc
+
+int afterUsingDirective();
+}
+
+class StaticDef
+{
+public:
+	static int staticDefMember;
+		/// The member.
+};
+
+int StaticDef::staticDefMember = 0;
+	/// definition doc
+
+int afterStaticDef();
+
+extern int externDeclVar;
+	/// extern declaration doc
+
+int afterExternDecl();
+)", st);
+
+	const auto findSymbol = [this, &st](const std::string& name) -> const Symbol*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		return it->second;
+	};
+
+	assertTrue (findSymbol("afterAnonNamespace")->getDocumentation().empty());
+	assertTrue (!findSymbol("afterAnonNamespace")->getAttributes().has("anonAttr"));
+	assertTrue (findSymbol("afterExternBlock")->getDocumentation().empty());
+	assertTrue (findSymbol("afterExternBlock")->getAttributes().has("externAttr"));
+	assertTrue (findSymbol("afterFriendBody")->getDocumentation().empty());
+	assertTrue (findSymbol("afterFriendDecl")->getDocumentation().empty());
+	assertTrue (findSymbol("afterOutOfLine")->getDocumentation().empty());
+	assertTrue (findSymbol("afterStaticAssert")->getDocumentation().empty());
+	assertTrue (findSymbol("SkippedDocsOuter")->getDocumentation().empty());
+	assertTrue (findSymbol("afterInnerAnonNamespace")->getDocumentation().empty());
+	assertTrue (findSymbol("afterSpecNoBody")->getDocumentation().empty());
+	assertTrue (!findSymbol("afterSpecNoBody")->getAttributes().has("specAttr"));
+	assertTrue (findSymbol("afterUsingDirective")->getDocumentation().empty());
+	assertTrue (findSymbol("afterStaticDef")->getDocumentation().empty());
+	assertTrue (findSymbol("afterExternDecl")->getDocumentation().empty());
+
+	const std::string friendBodyDoc = findSymbol("FriendBody")->getDocumentation();
+	assertTrue (friendBodyDoc.find("Compares values.") != std::string::npos);
+	assertTrue (friendBodyDoc.find("friend") == std::string::npos);
+	const std::string friendDeclDoc = findSymbol("FriendDecl")->getDocumentation();
+	assertTrue (friendDeclDoc.find("Grants access.") != std::string::npos);
+	assertTrue (friendDeclDoc.find("friend") == std::string::npos);
+	const std::string assertFirstDoc = findSymbol("AssertFirst")->getDocumentation();
+	assertTrue (assertFirstDoc.find("Checks sizes.") != std::string::npos);
+	assertTrue (assertFirstDoc.find("static assertion") == std::string::npos);
+
+	const std::string memberDoc = findSymbol("outOfLineMember")->getDocumentation();
+	assertTrue (memberDoc.find("Returns the member.") != std::string::npos);
+	assertTrue (memberDoc.find("body") == std::string::npos);
+	const std::string staticMemberDoc = findSymbol("staticDefMember")->getDocumentation();
+	assertTrue (staticMemberDoc.find("The member.") != std::string::npos);
+	assertTrue (staticMemberDoc.find("definition") == std::string::npos);
+}
+
+
 void CppParserTest::testOtherFilesAreNotParsed()
 {
 	checkOtherFilesAreNotParsed("\n", "skip");
@@ -2603,6 +2844,8 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testSymbolIsDeprecated);
 	CppUnit_addTest(pSuite, CppParserTest, testParseBraceInitializers);
 	CppUnit_addTest(pSuite, CppParserTest, testParseQualifiedClassDefinition);
+	CppUnit_addTest(pSuite, CppParserTest, testParseBitFields);
+	CppUnit_addTest(pSuite, CppParserTest, testParseSkippedDeclarationComments);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesAreNotParsed);
 	CppUnit_addTest(pSuite, CppParserTest, testLineMarkerForms);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesWithCarriageReturns);

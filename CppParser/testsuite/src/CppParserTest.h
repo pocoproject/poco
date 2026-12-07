@@ -86,6 +86,8 @@ public:
 	void testSymbolIsDeprecated();
 	void testParseBraceInitializers();
 	void testParseQualifiedClassDefinition();
+	void testParseBitFields();
+	void testParseSkippedDeclarationComments();
 	void testOtherFilesAreNotParsed();
 	void testLineMarkerForms();
 	void testOtherFilesWithCarriageReturns();

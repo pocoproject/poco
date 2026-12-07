@@ -368,7 +368,10 @@ const Token* Parser::parseNameSpace(const Token* pNext)
 	{
 		// Anonymous namespace (namespace { ... }) contains implementation
 		// details not relevant for API documentation; skip the entire block.
+		_pCurrentSymbol = nullptr;
 		pNext = parseBlock(pNext);
+		// documentation after a declaration that is not a symbol describes that declaration
+		_doc.clear();
 		return pNext;
 	}
 	else syntaxError("namespace name");
@@ -794,6 +797,9 @@ const Token* Parser::parseUsing(const Token* pNext)
 	if (!isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		syntaxError("semicolon");
 	pNext = next();
+	// the documentation after a declaration that created no symbol describes that declaration
+	if (_pCurrentSymbol == nullptr)
+		_doc.clear();
 	_pCurrentSymbol = nullptr;
 	return pNext;
 }
@@ -803,6 +809,7 @@ const Token* Parser::parseFriend(const Token* pNext)
 {
 	poco_assert (isKeyword(pNext, IdentifierToken::KW_FRIEND));
 
+	_pCurrentSymbol = nullptr;
 	// Friend declarations come in two forms:
 	//   friend class Foo;                          - ends with ;
 	//   friend bool operator==(A a, B b) { ... }  - inline definition ends with }
@@ -817,6 +824,7 @@ const Token* Parser::parseFriend(const Token* pNext)
 		pNext = parseBlock(pNext);
 	else if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		pNext = next();
+	_doc.clear();
 	return pNext;
 }
 
@@ -851,17 +859,29 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 				pNext = parseBalanced(pNext, &decl);
 			}
 		}
-		append(decl, pNext);
-		pNext = next();
+		const auto isDeclaratorName = [&decl](const Token* pToken) { return pToken->is(Token::IDENTIFIER_TOKEN) && !decl.empty() && !decl.ends_with("::"); };
+		bool endsWithName = isDeclaratorName(pNext);
+		if (!isOperator(pNext, OperatorToken::OP_COLON))
+		{
+			append(decl, pNext);
+			pNext = next();
+		}
 		bool isOperatorKeyword = false;
+		bool isUnnamedBitField = false;
 		int tmplDepth = 0;
 		std::size_t declaratorLength = std::string::npos;
 		while (!isOperator(pNext, OperatorToken::OP_SEMICOLON) && !(tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_OPENPARENT)) && !isEOF(pNext))
 		{
-			if (!isOperatorKeyword && tmplDepth == 0 && (isOperator(pNext, OperatorToken::OP_ASSIGN) || isOperator(pNext, OperatorToken::OP_OPENBRACE)))
+			if (tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
 			{
-				// The initializer of a variable, after '=' or in braces, can contain parentheses,
+				pNext = parseAttributes(pNext, attrs);
+				continue;
+			}
+			if (!isOperatorKeyword && tmplDepth == 0 && (isOperator(pNext, OperatorToken::OP_ASSIGN) || isOperator(pNext, OperatorToken::OP_OPENBRACE) || isOperator(pNext, OperatorToken::OP_COLON)))
+			{
+				// The initializer of a variable, after '=' or in braces, and a bit-field width after ':' can contain parentheses,
 				// which do not start a parameter list, and ';' in braces (a requires-expression, a lambda).
+				isUnnamedBitField = isOperator(pNext, OperatorToken::OP_COLON) && !endsWithName;
 				declaratorLength = decl.size();
 				while (!isOperator(pNext, OperatorToken::OP_SEMICOLON) && !isEOF(pNext))
 				{
@@ -890,6 +910,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 				tmplDepth--;
 			else if (!isOperatorKeyword && isOperator(pNext, OperatorToken::OP_SHR) && tmplDepth > 1)
 				tmplDepth -= 2;
+			endsWithName = isDeclaratorName(pNext);
 			append(decl, pNext);
 			isOperatorKeyword = isKeyword(pNext, IdentifierToken::KW_OPERATOR);
 			pNext = next();
@@ -897,7 +918,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 		if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		{
 			std::string name = Symbol::extractName(decl.substr(0, declaratorLength));
-			if (!currentNameSpace()->lookup(name))
+			if (!isUnnamedBitField && currentNameSpace()->lookup(name) == nullptr)
 			{
 				Variable* pVar = new Variable(decl, declaratorLength, currentNameSpace());
 				pVar->setAttributeList(attrs);
@@ -919,6 +940,9 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 			pNext = parseFunc(pNext, attrs, decl);
 		}
 	}
+	// the documentation after a declaration that created no symbol describes that declaration
+	if (_pCurrentSymbol == nullptr)
+		_doc.clear();
 	_pCurrentSymbol = nullptr;
 	return pNext;
 }
@@ -1120,7 +1144,18 @@ const Token* Parser::parseBlock(const Token* pNext)
 {
 	poco_assert (isOperator(pNext, OperatorToken::OP_OPENBRACE));
 
-	return parseBalanced(pNext, nullptr);
+	pNext = next();
+	while (!isOperator(pNext, OperatorToken::OP_CLOSBRACE) && !isEOF(pNext))
+	{
+		if (isOperator(pNext, OperatorToken::OP_OPENBRACE))
+			pNext = parseBalanced(pNext, nullptr);
+		else
+			pNext = next();
+	}
+	// The comments buffered in a skipped block belong to no symbol; those after it can belong to the next declaration.
+	_doc.clear();
+	_attrs.clear();
+	return isEOF(pNext) ? pNext : next();
 }
 
 
@@ -1328,6 +1363,7 @@ const Token* Parser::parseStaticAssert(const Token* pNext)
 {
 	poco_assert (isKeyword(pNext, IdentifierToken::KW_STATIC_ASSERT));
 
+	_pCurrentSymbol = nullptr;
 	// skip static_assert(...); - not a declaration
 	pNext = next();
 	if (isOperator(pNext, OperatorToken::OP_OPENPARENT))
@@ -1339,6 +1375,7 @@ const Token* Parser::parseStaticAssert(const Token* pNext)
 		pNext = next();
 	if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		pNext = next();
+	_doc.clear();
 	return pNext;
 }
 
