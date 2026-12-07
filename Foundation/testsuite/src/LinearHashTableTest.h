@@ -29,10 +29,8 @@ public:
 	void testIterator();
 	void testConstIterator();
 
-#if defined(POCO_TEST_DEPRECATED)
 	void testPerformanceInt();
 	void testPerformanceStr();
-#endif
 
 	void setUp() override;
 	void tearDown() override;

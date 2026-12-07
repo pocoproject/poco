@@ -15,11 +15,7 @@
 #include "Poco/Stopwatch.h"
 #include "Poco/NumberFormatter.h"
 #include <set>
-
-#if defined(POCO_TEST_DEPRECATED)
-#include "Poco/HashTable.h"
 #include <iostream>
-#endif
 
 #ifdef POCO_COMPILER_MSVC
 #pragma warning(push)
@@ -31,9 +27,6 @@ using Poco::LinearHashTable;
 using Poco::Hash;
 using Poco::Stopwatch;
 using Poco::NumberFormatter;
-#if defined(POCO_TEST_DEPRECATED)
-using Poco::HashTable;
-#endif
 
 
 LinearHashTableTest::LinearHashTableTest(const std::string& name): CppUnit::TestCase(name)
@@ -193,7 +186,6 @@ void LinearHashTableTest::testConstIterator()
 	assertTrue (values.size() == N);
 }
 
-#if defined(POCO_TEST_DEPRECATED)
 
 void LinearHashTableTest::testPerformanceInt()
 {
@@ -222,27 +214,6 @@ void LinearHashTableTest::testPerformanceInt()
 	}
 
 	{
-		HashTable<int, int> ht;
-
-		sw.start();
-		for (int i = 0; i < N; ++i)
-		{
-			ht.insert(i, i);
-		}
-		sw.stop();
-		std::cout << "Insert HT: " << sw.elapsedSeconds() << std::endl;
-		sw.reset();
-
-		sw.start();
-		for (int i = 0; i < N; ++i)
-		{
-			(void) ht.exists(i);
-		}
-		sw.stop();
-		std::cout << "Find HT: " << sw.elapsedSeconds() << std::endl;
-	}
-
-	{
 		std::set<int> s;
 		sw.start();
 		for (int i = 0; i < N; ++i)
@@ -256,7 +227,7 @@ void LinearHashTableTest::testPerformanceInt()
 		sw.start();
 		for (int i = 0; i < N; ++i)
 		{
-			auto it = s.find(i);
+			(void) s.find(i);
 		}
 		sw.stop();
 		std::cout << "Find set: " << sw.elapsedSeconds() << std::endl;
@@ -300,27 +271,6 @@ void LinearHashTableTest::testPerformanceStr()
 	}
 
 	{
-		HashTable<std::string, int> ht;
-
-		sw.start();
-		for (int i = 0; i < N; ++i)
-		{
-			ht.insert(values[i], i);
-		}
-		sw.stop();
-		std::cout << "Insert HT: " << sw.elapsedSeconds() << std::endl;
-		sw.reset();
-
-		sw.start();
-		for (int i = 0; i < N; ++i)
-		{
-			(void) ht.exists(values[i]);
-		}
-		sw.stop();
-		std::cout << "Find HT: " << sw.elapsedSeconds() << std::endl;
-	}
-
-	{
 		std::set<std::string> s;
 		sw.start();
 		for (int i = 0; i < N; ++i)
@@ -334,7 +284,7 @@ void LinearHashTableTest::testPerformanceStr()
 		sw.start();
 		for (int i = 0; i < N; ++i)
 		{
-			auto it = s.find(values[i]);
+			(void) s.find(values[i]);
 		}
 		sw.stop();
 		std::cout << "Find set: " << sw.elapsedSeconds() << std::endl;
@@ -342,7 +292,6 @@ void LinearHashTableTest::testPerformanceStr()
 	}
 }
 
-#endif
 
 void LinearHashTableTest::setUp()
 {
@@ -363,10 +312,8 @@ CppUnit::Test* LinearHashTableTest::suite()
 	CppUnit_addTest(pSuite, LinearHashTableTest, testIterator);
 	CppUnit_addTest(pSuite, LinearHashTableTest, testConstIterator);
 
-#if defined(POCO_TEST_DEPRECATED)
 	CppUnit_addLongTest(pSuite, LinearHashTableTest, testPerformanceInt);
 	CppUnit_addLongTest(pSuite, LinearHashTableTest, testPerformanceStr);
-#endif
 
 	return pSuite;
 }

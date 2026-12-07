@@ -1046,11 +1046,8 @@
                                 <File Id="FUNCTIONPRIORITYDELEGATE.H" Name="FunctionPriorityDelegate.h" Source="$(var.POCO)\Foundation\include\Poco\FunctionPriorityDelegate.h" />
                                 <File Id="GLOB.H" Name="Glob.h" Source="$(var.POCO)\Foundation\include\Poco\Glob.h" />
                                 <File Id="HASH.H" Name="Hash.h" Source="$(var.POCO)\Foundation\include\Poco\Hash.h" />
-                                <File Id="HASHFUNCTION.H" Name="HashFunction.h" Source="$(var.POCO)\Foundation\include\Poco\HashFunction.h" />
                                 <File Id="HASHMAP.H" Name="HashMap.h" Source="$(var.POCO)\Foundation\include\Poco\HashMap.h" />
                                 <File Id="HASHSET.H" Name="HashSet.h" Source="$(var.POCO)\Foundation\include\Poco\HashSet.h" />
-                                <File Id="HASHSTATISTIC.H" Name="HashStatistic.h" Source="$(var.POCO)\Foundation\include\Poco\HashStatistic.h" />
-                                <File Id="HASHTABLE.H" Name="HashTable.h" Source="$(var.POCO)\Foundation\include\Poco\HashTable.h" />
                                 <File Id="HEXBINARYDECODER.H" Name="HexBinaryDecoder.h" Source="$(var.POCO)\Foundation\include\Poco\HexBinaryDecoder.h" />
                                 <File Id="HEXBINARYENCODER.H" Name="HexBinaryEncoder.h" Source="$(var.POCO)\Foundation\include\Poco\HexBinaryEncoder.h" />
                                 <File Id="HMACENGINE.H" Name="HMACEngine.h" Source="$(var.POCO)\Foundation\include\Poco\HMACEngine.h" />
@@ -1147,7 +1144,6 @@
                                 <File Id="SHAREDPTR.H" Name="SharedPtr.h" Source="$(var.POCO)\Foundation\include\Poco\SharedPtr.h" />
                                 <File Id="SIGNALHANDLER.H" Name="SignalHandler.h" Source="$(var.POCO)\Foundation\include\Poco\SignalHandler.h" />
                                 <File Id="SIMPLEFILECHANNEL.H" Name="SimpleFileChannel.h" Source="$(var.POCO)\Foundation\include\Poco\SimpleFileChannel.h" />
-                                <File Id="SIMPLEHASHTABLE.H" Name="SimpleHashTable.h" Source="$(var.POCO)\Foundation\include\Poco\SimpleHashTable.h" />
                                 <File Id="SINGLETONHOLDER.H" Name="SingletonHolder.h" Source="$(var.POCO)\Foundation\include\Poco\SingletonHolder.h" />
                                 <File Id="SORTEDDIRECTORYITERATOR.H" Name="SortedDirectoryIterator.h" Source="$(var.POCO)\Foundation\include\Poco\SortedDirectoryIterator.h" />
                                 <File Id="SPLITTERCHANNEL.H" Name="SplitterChannel.h" Source="$(var.POCO)\Foundation\include\Poco\SplitterChannel.h" />
@@ -2780,13 +2776,10 @@
                             <File Id="POCO.GETTER.HTML" Name="Poco.Getter.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Getter.html" />
                             <File Id="POCO.GLOB.HTML" Name="Poco.Glob.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Glob.html" />
                             <File Id="POCO.HASH.HTML" Name="Poco.Hash.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.Hash.html" />
-                            <File Id="POCO.HASHFUNCTION.HTML" Name="Poco.HashFunction.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HashFunction.html" />
                             <File Id="POCO.HASHMAP.HTML" Name="Poco.HashMap.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HashMap.html" />
                             <File Id="POCO.HASHMAPENTRY.HTML" Name="Poco.HashMapEntry.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HashMapEntry.html" />
                             <File Id="POCO.HASHMAPENTRYHASH.HTML" Name="Poco.HashMapEntryHash.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HashMapEntryHash.html" />
                             <File Id="POCO.HASHSET.HTML" Name="Poco.HashSet.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HashSet.html" />
-                            <File Id="POCO.HASHSTATISTIC.HTML" Name="Poco.HashStatistic.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HashStatistic.html" />
-                            <File Id="POCO.HASHTABLE.HTML" Name="Poco.HashTable.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HashTable.html" />
                             <File Id="POCO.HEXBINARYDECODER.HTML" Name="Poco.HexBinaryDecoder.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HexBinaryDecoder.html" />
                             <File Id="POCO.HEXBINARYDECODERBUF.HTML" Name="Poco.HexBinaryDecoderBuf.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HexBinaryDecoderBuf.html" />
                             <File Id="POCO.HEXBINARYDECODERIOS.HTML" Name="Poco.HexBinaryDecoderIOS.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.HexBinaryDecoderIOS.html" />
@@ -2954,8 +2947,6 @@
                         <File Id="POCO.SIGNALHANDLER.JUMPBUFFER.HTML" Name="Poco.SignalHandler.JumpBuffer.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SignalHandler.JumpBuffer.html" />
 -->
                             <File Id="POCO.SIMPLEFILECHANNEL.HTML" Name="Poco.SimpleFileChannel.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SimpleFileChannel.html" />
-                            <File Id="POCO.SIMPLEHASHTABLE.HASHENTRY.HTML" Name="Poco.SimpleHashTable.HashEntry.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SimpleHashTable.HashEntry.html" />
-                            <File Id="POCO.SIMPLEHASHTABLE.HTML" Name="Poco.SimpleHashTable.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SimpleHashTable.html" />
                             <File Id="POCO.SINGLETONHOLDER.HTML" Name="Poco.SingletonHolder.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SingletonHolder.html" />
                             <File Id="POCO.SORTEDDIRECTORYITERATOR.HTML" Name="Poco.SortedDirectoryIterator.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SortedDirectoryIterator.html" />
                             <File Id="POCO.SPLITTERCHANNEL.HTML" Name="Poco.SplitterChannel.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SplitterChannel.html" />
