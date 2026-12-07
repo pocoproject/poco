@@ -39,6 +39,11 @@ constexpr std::string_view OR_KEYWORD("or");
 constexpr std::string_view AND_OPERATOR("&&");
 constexpr std::string_view OR_OPERATOR("||");
 constexpr std::string_view SCOPE_OPERATOR("::");
+constexpr std::string_view USING_KEYWORD("using");
+constexpr std::string_view ATTRIBUTE_LIST_OPEN("[[");
+constexpr std::string_view ATTRIBUTE_LIST_CLOSE("]]");
+constexpr std::string_view DEPRECATED_ATTRIBUTE_NAME("deprecated");
+constexpr std::string_view GNU_ATTRIBUTE_NAMESPACE("gnu");
 constexpr std::array<std::string_view, 5> ENCODING_PREFIXES{"", "L", "u", "U", "u8"};
 constexpr std::array<std::string_view, 5> RAW_STRING_PREFIXES{"R", "LR", "uR", "UR", "u8R"};
 
@@ -52,6 +57,13 @@ bool isIdentChar(char c)
 std::size_t skipSpace(std::string_view decl, std::size_t pos)
 {
 	while (pos < decl.size() && Poco::Ascii::isSpace(decl[pos])) ++pos;
+	return std::min(pos, decl.size());
+}
+
+
+[[nodiscard]] std::size_t skipIdentifier(std::string_view decl, std::size_t pos)
+{
+	while (pos < decl.size() && isIdentChar(decl[pos])) ++pos;
 	return std::min(pos, decl.size());
 }
 
@@ -193,6 +205,51 @@ std::size_t skipRequiresClause(std::string_view decl, std::size_t pos)
 }
 
 
+[[nodiscard]] bool hasDeprecatedAttribute(std::string_view attrs)
+	/// Returns true if an attribute list in attrs names the attribute
+	/// deprecated or gnu::deprecated. Names in the arguments of an
+	/// attribute do not count.
+{
+	std::size_t i = attrs.find(ATTRIBUTE_LIST_OPEN);
+	while (i != std::string_view::npos)
+	{
+		i = skipSpace(attrs, i + ATTRIBUTE_LIST_OPEN.size());
+		std::string_view listNamespace;
+		if (isKeywordAt(attrs, i, USING_KEYWORD))
+		{
+			const std::size_t namespaceStart = skipSpace(attrs, i + USING_KEYWORD.size());
+			i = skipIdentifier(attrs, namespaceStart);
+			listNamespace = attrs.substr(namespaceStart, i - namespaceStart);
+			i = skipSpace(attrs, i);
+			if (i < attrs.size() && attrs[i] == ':') ++i;
+		}
+		while (i < attrs.size() && !attrs.substr(i).starts_with(ATTRIBUTE_LIST_CLOSE))
+		{
+			// an attribute is [namespace::]name[(arguments)]
+			std::size_t nameStart = skipSpace(attrs, i);
+			i = skipIdentifier(attrs, nameStart);
+			std::string_view attributeNamespace = listNamespace;
+			std::string_view name = attrs.substr(nameStart, i - nameStart);
+			const std::size_t next = skipSpace(attrs, i);
+			if (attrs.substr(next).starts_with(SCOPE_OPERATOR))
+			{
+				attributeNamespace = name;
+				nameStart = skipSpace(attrs, next + SCOPE_OPERATOR.size());
+				i = skipIdentifier(attrs, nameStart);
+				name = attrs.substr(nameStart, i - nameStart);
+			}
+			if (name == DEPRECATED_ATTRIBUTE_NAME && (attributeNamespace.empty() || attributeNamespace == GNU_ATTRIBUTE_NAMESPACE))
+				return true;
+			while (i < attrs.size() && attrs[i] != ',' && !attrs.substr(i).starts_with(ATTRIBUTE_LIST_CLOSE))
+				i = (attrs[i] == '(') ? skipBalanced(attrs, i, '(', ')') : i + 1;
+			if (i < attrs.size() && attrs[i] == ',') ++i;
+		}
+		i = attrs.find(ATTRIBUTE_LIST_OPEN, i);
+	}
+	return false;
+}
+
+
 } // namespace
 
 
@@ -236,6 +293,12 @@ void Symbol::setAccess(Access access)
 void Symbol::setAttributeList(const std::string& attrs)
 {
 	_attributeList = attrs;
+}
+
+
+bool Symbol::isDeprecated() const
+{
+	return _attrs.has("deprecated") || hasDeprecatedAttribute(_attributeList);
 }
 
 

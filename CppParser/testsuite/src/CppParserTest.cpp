@@ -19,6 +19,9 @@
 #include "Poco/CppParser/Struct.h"
 #include "Poco/CppParser/Function.h"
 #include "Poco/CppParser/Variable.h"
+#include "Poco/CppParser/TypeDef.h"
+#include "Poco/CppParser/Enum.h"
+#include "Poco/CppParser/EnumValue.h"
 #include "Poco/Exception.h"
 #include <sstream>
 #include <iostream>
@@ -1858,6 +1861,346 @@ void CppParserTest::testParseUnterminatedAttribute()
 {
 	parseExpectingSyntaxError("[[nodiscard int f();");
 	parseExpectingSyntaxError("namespace N { [[nodiscard");
+	parseExpectingSyntaxError("class [[deprecated C {};");
+	parseExpectingSyntaxError("class __declspec C {};");
+	parseExpectingSyntaxError("struct alignas S {};");
+	parseExpectingSyntaxError("using L [[deprecated = int;");
+	parseExpectingSyntaxError("enum class [[deprecated E { E1 };");
+	parseExpectingSyntaxError("enum E { E1 [[deprecated, E2 };");
+	parseExpectingSyntaxError("template <> struct H<int");
+}
+
+
+void CppParserTest::testParseClassHeadAttributes()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class [[deprecated("x")]] C
+{
+public:
+	int f() const;
+};
+
+struct [[nodiscard]] S final
+{
+};
+
+struct alignas(64) A
+{
+	int x;
+};
+
+class [[deprecated("x")]] F;
+
+class AfterForward
+{
+};
+
+template <typename T>
+struct H;
+
+template <>
+struct [[deprecated("x")]] H<int>
+{
+};
+
+template <>
+struct [[deprecated("x")]] H<long>;
+
+class AfterSpecialization
+{
+};
+
+class __attribute__((visibility("default"))) G
+{
+};
+
+class __declspec(dllexport) D
+{
+};
+
+class [[deprecated("x")]] __declspec(dllexport) DD
+{
+};
+
+union [[deprecated("u")]] U
+{
+	int i;
+	float r;
+};
+)", st);
+
+	const auto findStruct = [this, &st](const std::string& name) -> const Struct*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pStruct = dynamic_cast<const Struct*>(it->second);
+		assertTrue (pStruct != nullptr);
+		return pStruct;
+	};
+
+	const auto* pC = findStruct("C");
+	assertTrue (pC->name() == "C");
+	assertTrue (pC->declaration() == "class C");
+	assertTrue (pC->getAttributeList() == R"([[deprecated ("x")]])");
+	const auto itF = st.find("f");
+	assertTrue (itF != st.end());
+	const auto* pF = dynamic_cast<const Function*>(itF->second);
+	assertTrue (pF != nullptr);
+	assertTrue (pF->fullName() == "C::f");
+
+	const auto* pS = findStruct("S");
+	assertTrue (pS->name() == "S");
+	assertTrue (pS->getAttributeList() == "[[nodiscard]]");
+	assertTrue (pS->isFinal());
+
+	const auto* pA = findStruct("A");
+	assertTrue (pA->name() == "A");
+	assertTrue (pA->getAttributeList().empty());
+	const auto itX = st.find("x");
+	assertTrue (itX != st.end());
+	const auto* pX = dynamic_cast<const Variable*>(itX->second);
+	assertTrue (pX != nullptr);
+	assertTrue (pX->fullName() == "A::x");
+
+	assertTrue (st.find("F") == st.end());
+	findStruct("AfterForward");
+	findStruct("AfterSpecialization");
+
+	const auto* pG = findStruct("G");
+	assertTrue (pG->name() == "G");
+	assertTrue (pG->getAttributeList().empty());
+
+	const auto* pD = findStruct("D");
+	assertTrue (pD->name() == "D");
+	assertTrue (pD->getAttributeList().empty());
+
+	const auto* pDD = findStruct("DD");
+	assertTrue (pDD->declaration() == "class DD");
+	assertTrue (pDD->getAttributeList() == R"([[deprecated ("x")]])");
+
+	const auto* pU = findStruct("U");
+	assertTrue (!pU->isClass());
+	assertTrue (pU->getAttributeList() == R"([[deprecated ("u")]])");
+}
+
+
+void CppParserTest::testParseAliasAttributes()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+using L [[deprecated("x")]] = int;
+
+namespace N {
+using NL [[deprecated]] [[maybe_unused]] = long;
+}
+
+class WithAlias
+{
+public:
+	using M [[deprecated("x")]] = unsigned;
+};
+
+using Plain = char;
+)", st);
+
+	const auto findAlias = [this, &st](const std::string& name) -> const TypeAlias*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pAlias = dynamic_cast<const TypeAlias*>(it->second);
+		assertTrue (pAlias != nullptr);
+		return pAlias;
+	};
+
+	const auto* pL = findAlias("L");
+	assertTrue (pL->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pL->declaration() == "using L = int");
+
+	const auto* pNL = findAlias("NL");
+	assertTrue (pNL->fullName() == "N::NL");
+	assertTrue (pNL->getAttributeList() == "[[deprecated]] [[maybe_unused]]");
+	assertTrue (pNL->declaration() == "using NL = long");
+
+	const auto* pM = findAlias("M");
+	assertTrue (pM->fullName() == "WithAlias::M");
+	assertTrue (pM->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pM->declaration() == "using M = unsigned");
+
+	const auto* pPlain = findAlias("Plain");
+	assertTrue (pPlain->getAttributeList().empty());
+	assertTrue (pPlain->declaration() == "using Plain = char");
+}
+
+
+void CppParserTest::testParseEnumAttributes()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+enum class [[deprecated("x")]] E
+{
+	E1,
+	E2
+};
+
+enum [[deprecated("x")]] PE
+{
+	PE1
+};
+
+enum class [[deprecated("x")]] TE: int
+{
+	TE1
+};
+
+enum V
+{
+	V1 [[deprecated("x")]] = 1,
+	V2 = 2
+};
+
+enum W
+{
+	W1 [[deprecated]],
+	W2
+};
+)", st);
+
+	const auto findEnum = [this, &st](const std::string& name) -> const Enum*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pEnum = dynamic_cast<const Enum*>(it->second);
+		assertTrue (pEnum != nullptr);
+		return pEnum;
+	};
+	const auto findValue = [this, &st](const std::string& name) -> const EnumValue*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pValue = dynamic_cast<const EnumValue*>(it->second);
+		assertTrue (pValue != nullptr);
+		return pValue;
+	};
+
+	const auto* pE = findEnum("E");
+	assertTrue (pE->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue ((pE->flags() & Enum::ENUM_IS_CLASS) != 0);
+	findValue("E1");
+	findValue("E2");
+
+	const auto* pPE = findEnum("PE");
+	assertTrue (pPE->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue ((pPE->flags() & Enum::ENUM_IS_CLASS) == 0);
+	findValue("PE1");
+
+	const auto* pTE = findEnum("TE");
+	assertTrue (pTE->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pTE->baseType() == "int");
+	findValue("TE1");
+
+	assertTrue (findEnum("V")->getAttributeList().empty());
+	const auto* pV1 = findValue("V1");
+	assertTrue (pV1->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pV1->value() == "1");
+	const auto* pV2 = findValue("V2");
+	assertTrue (pV2->getAttributeList().empty());
+	assertTrue (pV2->value() == "2");
+
+	const auto* pW1 = findValue("W1");
+	assertTrue (pW1->getAttributeList() == "[[deprecated]]");
+	assertTrue (pW1->value().empty());
+	const auto* pW2 = findValue("W2");
+	assertTrue (pW2->getAttributeList().empty());
+	assertTrue (pW2->value().empty());
+}
+
+
+void CppParserTest::testSymbolIsDeprecated()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class [[deprecated]] DeprecatedClass
+{
+};
+
+class [[nodiscard]] KeptClass
+{
+};
+
+//@ deprecated
+class DocDeprecatedClass
+{
+};
+
+using DeprecatedAlias [[deprecated("x")]] = int;
+using SoonAlias [[deprecated_soon]] = int;
+using PlainAlias = int;
+
+enum Level
+{
+	LEVEL_OLD [[deprecated("x")]],
+	LEVEL_KEPT [[nodiscard]],
+	//@ deprecated
+	LEVEL_DOC,
+	LEVEL_PLAIN
+};
+
+[[nodiscard]] [[deprecated("x")]] int deprecatedFunc(int x);
+[[nodiscard, deprecated]] int listedFunc(int x);
+[[nodiscard]] int keptFunc(int x);
+//@ deprecated
+int docDeprecatedFunc(int x);
+int plainFunc(int x);
+[[gnu::deprecated]] int gnuFunc(int x);
+[[nodiscard("check the result, deprecated callers ignore it")]] int checkedFunc(int x);
+[[using gnu: deprecated]] int usingGnuFunc(int x);
+[[using vendor: other, deprecated]] int usingVendorFunc(int x);
+[[clang::annotate("tag", deprecated)]] int annotatedFunc(int x);
+
+[[deprecated("x")]] inline constexpr int deprecatedVar = 1;
+[[deprecated_soon]] inline constexpr int soonVar = 2;
+//@ deprecated
+inline constexpr int docDeprecatedVar = 3;
+inline constexpr int plainVar = 4;
+)", st);
+
+	const auto isDeprecated = [this, &st](const std::string& name) -> bool
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		return it->second->isDeprecated();
+	};
+
+	assertTrue (isDeprecated("DeprecatedClass"));
+	assertTrue (!isDeprecated("KeptClass"));
+	assertTrue (isDeprecated("DocDeprecatedClass"));
+
+	assertTrue (isDeprecated("DeprecatedAlias"));
+	assertTrue (!isDeprecated("SoonAlias"));
+	assertTrue (!isDeprecated("PlainAlias"));
+
+	assertTrue (!isDeprecated("Level"));
+	assertTrue (isDeprecated("LEVEL_OLD"));
+	assertTrue (!isDeprecated("LEVEL_KEPT"));
+	assertTrue (isDeprecated("LEVEL_DOC"));
+	assertTrue (!isDeprecated("LEVEL_PLAIN"));
+
+	assertTrue (isDeprecated("deprecatedFunc"));
+	assertTrue (isDeprecated("listedFunc"));
+	assertTrue (!isDeprecated("keptFunc"));
+	assertTrue (isDeprecated("docDeprecatedFunc"));
+	assertTrue (!isDeprecated("plainFunc"));
+	assertTrue (isDeprecated("gnuFunc"));
+	assertTrue (!isDeprecated("checkedFunc"));
+	assertTrue (isDeprecated("usingGnuFunc"));
+	assertTrue (!isDeprecated("usingVendorFunc"));
+	assertTrue (!isDeprecated("annotatedFunc"));
+
+	assertTrue (isDeprecated("deprecatedVar"));
+	assertTrue (!isDeprecated("soonVar"));
+	assertTrue (isDeprecated("docDeprecatedVar"));
+	assertTrue (!isDeprecated("plainVar"));
 }
 
 
@@ -2028,6 +2371,10 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseFreeFunctionAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFunctionTemplateAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseUnterminatedAttribute);
+	CppUnit_addTest(pSuite, CppParserTest, testParseClassHeadAttributes);
+	CppUnit_addTest(pSuite, CppParserTest, testParseAliasAttributes);
+	CppUnit_addTest(pSuite, CppParserTest, testParseEnumAttributes);
+	CppUnit_addTest(pSuite, CppParserTest, testSymbolIsDeprecated);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesAreNotParsed);
 	CppUnit_addTest(pSuite, CppParserTest, testLineMarkerForms);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesWithCarriageReturns);

@@ -59,6 +59,23 @@ static const std::string ID_OVERRIDE("override");
 static const std::string ID_FINAL("final");
 
 
+namespace {
+
+
+// Compiler-specific attributes with a parenthesized argument
+constexpr std::string_view ID_DECLSPEC("__declspec");
+constexpr std::string_view ID_ATTRIBUTE("__attribute__");
+
+
+[[nodiscard]] bool isVendorAttribute(const Token* pToken)
+{
+	return pToken->is(Token::IDENTIFIER_TOKEN) && (pToken->asString() == ID_DECLSPEC || pToken->asString() == ID_ATTRIBUTE);
+}
+
+
+} // namespace
+
+
 Parser::Parser(NameSpace::SymbolTable& gst, const std::string& file, std::istream& istr):
 	_gst(gst),
 	_input(istr),
@@ -381,6 +398,21 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 	else
 		access = Symbol::ACC_PUBLIC;
 	pNext = next();
+	std::string attrs;
+	while (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET) || isKeyword(pNext, IdentifierToken::KW_ALIGNAS) || isVendorAttribute(pNext))
+	{
+		if (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
+		{
+			pNext = parseAttributes(pNext, attrs);
+		}
+		else
+		{
+			// alignment and compiler-specific attributes are not documented
+			pNext = next();
+			expectOperator(pNext, OperatorToken::OP_OPENPARENT, "(");
+			pNext = parseBalanced(pNext, nullptr);
+		}
+	}
 	if (pNext->is(Token::IDENTIFIER_TOKEN))
 		append(decl, pNext);
 	else
@@ -399,10 +431,12 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 		if (isOperator(pNext, OperatorToken::OP_LT))
 		{
 			// skip all template specializations
-			// skip until at { bracket, then parseBlock to ignore it
-			while (!isOperator(pNext, OperatorToken::OP_OPENBRACE))
+			// skip until at { bracket, then parseBlock to ignore it;
+			// a declaration without a body ends at ;
+			while (!isOperator(pNext, OperatorToken::OP_OPENBRACE) && !isOperator(pNext, OperatorToken::OP_SEMICOLON) && !isEOF(pNext))
 				pNext = next();
-			pNext = parseBlock(pNext); // skip after }
+			if (isOperator(pNext, OperatorToken::OP_OPENBRACE))
+				pNext = parseBlock(pNext); // skip after }
 
 			expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
 			pNext = next();
@@ -413,6 +447,7 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 		if (isOperator(pNext, OperatorToken::OP_COLON) || isOperator(pNext, OperatorToken::OP_OPENBRACE))
 		{
 			Struct* pClass = new Struct(decl, isClass, currentNameSpace());
+			pClass->setAttributeList(attrs);
 			if (isFinal) pClass->makeFinal();
 			pushNameSpace(pClass, line);
 			_access = access;
@@ -703,6 +738,8 @@ const Token* Parser::parseUsing(const Token* pNext)
 		{
 			std::string id;
 			pNext = parseIdentifier(pNext, id);
+			std::string attrs;
+			pNext = parseAttributes(pNext, attrs);
 			if (isOperator(pNext, OperatorToken::OP_ASSIGN))
 			{
 				pNext = next();
@@ -715,6 +752,7 @@ const Token* Parser::parseUsing(const Token* pNext)
 					pNext = next();
 				}
 				TypeAlias* pTypeAlias = new TypeAlias(decl, currentNameSpace());
+				pTypeAlias->setAttributeList(attrs);
 				addSymbol(pTypeAlias, line);
 			}
 			else
@@ -765,12 +803,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 {
 	_pCurrentSymbol = nullptr;
 	std::string attrs;
-	while (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
-	{
-		if (!attrs.empty())
-			attrs.append(" ");
-		pNext = parseAttributes(pNext, attrs);
-	}
+	pNext = parseAttributes(pNext, attrs);
 	if (isKeyword(pNext, IdentifierToken::KW_EXTERN))
 	{
 		pNext = parseExtern(pNext);
@@ -1078,6 +1111,9 @@ const Token* Parser::parseEnum(const Token* pNext)
 		pNext = next();
 	}
 
+	std::string attrs;
+	pNext = parseAttributes(pNext, attrs);
+
 	std::string name;
 	if (pNext->is(Token::IDENTIFIER_TOKEN))
 	{
@@ -1105,6 +1141,7 @@ const Token* Parser::parseEnum(const Token* pNext)
 
 	expectOperator(pNext, OperatorToken::OP_OPENBRACE, "{");
 	Enum* pEnum = new Enum(name, currentNameSpace(), baseType, flags);
+	pEnum->setAttributeList(attrs);
 	addSymbol(pEnum, line);
 	pNext = next();
 	while (pNext->is(Token::IDENTIFIER_TOKEN))
@@ -1128,6 +1165,8 @@ const Token* Parser::parseEnumValue(const Token* pNext, Enum* pEnum)
 	std::string name = pNext->tokenString();
 	std::string value;
 	pNext = next();
+	std::string attrs;
+	pNext = parseAttributes(pNext, attrs);
 	if (isOperator(pNext, OperatorToken::OP_ASSIGN))
 	{
 		pNext = next();
@@ -1138,6 +1177,7 @@ const Token* Parser::parseEnumValue(const Token* pNext, Enum* pEnum)
 		}
 	}
 	EnumValue* pValue = new EnumValue(name, value, pEnum);
+	pValue->setAttributeList(attrs);
 	addSymbol(pValue, line, true);
 	if (isOperator(pNext, OperatorToken::OP_COMMA))
 		pNext = next();
@@ -1215,17 +1255,22 @@ const Token* Parser::parseQualifiedId(const Token* pNext, std::string& id)
 
 const Poco::Token* Parser::parseAttributes(const Poco::Token* pNext, std::string& attrs)
 {
-	poco_assert (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET));
-	append(attrs, pNext);
-	pNext = next();
-	while (!isOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET) && !isEOF(pNext))
+	while (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
 	{
+		if (!attrs.empty())
+			attrs.append(" ");
+		append(attrs, pNext);
+		pNext = next();
+		while (!isOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET) && !isEOF(pNext))
+		{
+			append(attrs, pNext);
+			pNext = next();
+		}
+		expectOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET, "]]");
 		append(attrs, pNext);
 		pNext = next();
 	}
-	expectOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET, "]]");
-	append(attrs, pNext);
-	return next();
+	return pNext;
 }
 
 
