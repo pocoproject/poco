@@ -25,6 +25,7 @@
 #include "FIFOBufferStreamTest.h"
 #include "DataURIStreamTest.h"
 #include "BufferedStreamBufTest.h"
+#include "UnbufferedStreamBufTest.h"
 
 
 CppUnit::Test* StreamsTestSuite::suite()
@@ -47,6 +48,7 @@ CppUnit::Test* StreamsTestSuite::suite()
 	pSuite->addTest(FIFOBufferStreamTest::suite());
 	pSuite->addTest(DataURIStreamTest::suite());
 	pSuite->addTest(BufferedStreamBufTest::suite());
+	pSuite->addTest(UnbufferedStreamBufTest::suite());
 
 	return pSuite;
 }

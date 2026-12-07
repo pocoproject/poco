@@ -29,7 +29,7 @@ objects = ActiveMethodTest ActivityTest ActiveDispatcherTest \
 	SimpleFileChannelTest StopwatchTest \
 	StreamConverterTest StreamCopierTest StreamTokenizerTest \
 	StreamsTestSuite StringTest StringTokenizerTest TaskTestSuite TaskTest \
-	TaskManagerTest TestChannel TeeStreamTest UTF8StringTest \
+	TaskManagerTest TestChannel TeeStreamTest UnbufferedStreamBufTest UTF8StringTest \
 	TextConverterTest TextIteratorTest TextBufferIteratorTest TextTestSuite TextEncodingTest \
 	ThreadLocalTest ThreadPoolTest ActiveThreadPoolTest ThreadTest ThreadingTestSuite TimerTest SpinlockMutexTest MutexTest \
 	TimespanTest TimestampTest TimezoneTest URIStreamOpenerTest URITest \
