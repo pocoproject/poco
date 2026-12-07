@@ -104,19 +104,13 @@ public:
 		}
 	}
 
-	[[nodiscard]] int_type pbackfail(int_type c) override
-	{
-		if (_ispb)
-		{
-			return char_traits::eof();
-		}
-		else
-		{
-			_ispb = true;
-			_pb   = c;
-			return c;
-		}
-	}
+	[[nodiscard]] int_type pbackfail(int_type c) override;
+		/// Makes c the next character to read. Without a character
+		/// (c is eof, as from unget()), makes the character read
+		/// last the next one again.
+		///
+		/// Fails if a character is pending already, or without a
+		/// character if none has been read yet.
 
 	[[nodiscard]] std::streamsize xsgetn(char_type* p, std::streamsize count) override
 		/// Some platforms (for example, Compaq C++) have buggy implementations of
@@ -156,6 +150,27 @@ private:
 	int_type _pb;
 	bool     _ispb;
 };
+
+
+//
+// inlines
+//
+
+
+template <typename ch, typename tr>
+typename BasicUnbufferedStreamBuf<ch, tr>::int_type BasicUnbufferedStreamBuf<ch, tr>::pbackfail(int_type c)
+{
+	if (_ispb) return char_traits::eof();
+
+	if (char_traits::eq_int_type(c, char_traits::eof()))
+	{
+		if (char_traits::eq_int_type(_pb, char_traits::eof())) return char_traits::eof();
+		c = _pb;
+	}
+	_ispb = true;
+	_pb   = c;
+	return c;
+}
 
 
 //
