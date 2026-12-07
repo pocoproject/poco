@@ -177,11 +177,11 @@ public:
 		///
 		/// The Credentials object should contain a username
 		/// (Credentials::ATTR_USERNAME, "n") and a password
-		/// (Credentials::ATTR_PASSWORD, "p") attribute.
+		/// (Credentials::ATTR_PASSWORD, "p") attribute. A missing
+		/// attribute counts as an empty string.
 
-	[[nodiscard]] Credentials getCredentials() const;
-		/// Returns the credentials, containing username and password
-		/// attributes.
+	[[nodiscard]] const Credentials& getCredentials() const;
+		/// Returns the credentials set with setCredentials().
 
 	[[nodiscard]] const std::string& getUserAgent() const;
 		/// Returns the value of the User-Agent header sent with SOAP HTTP
@@ -263,7 +263,8 @@ protected:
 	static const std::string PROP_ACTION;
 
 private:
-	Poco::Net::HTTPCredentials _creds;
+	Credentials _creds;
+	Poco::Net::HTTPCredentials _httpCreds;
 	Poco::Net::ProxyConfig _proxyConfig;
 	Poco::SharedPtr<Poco::Net::HTTPClientSession> _pSession;
 	Serializer _serializer;
@@ -292,6 +293,12 @@ private:
 //
 // inlines
 //
+inline const Credentials& Transport::getCredentials() const
+{
+	return _creds;
+}
+
+
 inline Poco::Net::HTTPSessionFactory& Transport::httpSessionFactory()
 {
 	return _httpSessionFactory;

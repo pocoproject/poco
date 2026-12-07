@@ -46,6 +46,8 @@ public:
 	void testCookie();
 	void testAuthenticatedGoodCredentials();
 	void testAuthenticatedNoCredentials();
+	void testCredentialsKeepAttributes();
+	void testCredentialsWithoutUsernameAndPassword();
 	void testAuthenticatedBadCredentials();
 	void testPermission();
 	void testNoPermission();

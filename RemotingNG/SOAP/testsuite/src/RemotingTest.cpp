@@ -568,6 +568,45 @@ void RemotingTest::testAuthenticatedNoCredentials()
 }
 
 
+void RemotingTest::testCredentialsKeepAttributes()
+{
+	ITester::Ptr pTester = createProxy(_objectURI);
+
+	Poco::AutoPtr<TesterProxy> pProxy = pTester.cast<TesterProxy>();
+	Poco::RemotingNG::SOAP::Transport& trans = static_cast<Poco::RemotingNG::SOAP::Transport&>(pProxy->remoting__transport());
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, "user");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "secret");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN, "token");
+	trans.setCredentials(creds);
+
+	const Poco::RemotingNG::Credentials& result = trans.getCredentials();
+	assertEqual ("user", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME));
+	assertEqual ("secret", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD));
+	assertTrue (result.hasAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN));
+	assertEqual ("token", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN));
+}
+
+
+void RemotingTest::testCredentialsWithoutUsernameAndPassword()
+{
+	ITester::Ptr pTester = createProxy(_objectURI);
+
+	Poco::AutoPtr<TesterProxy> pProxy = pTester.cast<TesterProxy>();
+	Poco::RemotingNG::SOAP::Transport& trans = static_cast<Poco::RemotingNG::SOAP::Transport&>(pProxy->remoting__transport());
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN, "token");
+	trans.setCredentials(creds);
+
+	const Poco::RemotingNG::Credentials& result = trans.getCredentials();
+	assertEqual ("token", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN));
+	assertTrue (!result.hasAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME));
+	assertTrue (!result.hasAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD));
+}
+
+
 void RemotingTest::testPermission()
 {
 	ITester::Ptr pTester = createProxy(_objectURI);
@@ -1181,6 +1220,8 @@ CppUnit::Test* RemotingTestSOAP11::suite()
 	CppUnit_addTest(pSuite, RemotingTestSOAP11, testAuthenticatedGoodCredentials);
 	CppUnit_addTest(pSuite, RemotingTestSOAP11, testAuthenticatedBadCredentials);
 	CppUnit_addTest(pSuite, RemotingTestSOAP11, testAuthenticatedNoCredentials);
+	CppUnit_addTest(pSuite, RemotingTestSOAP11, testCredentialsKeepAttributes);
+	CppUnit_addTest(pSuite, RemotingTestSOAP11, testCredentialsWithoutUsernameAndPassword);
 	CppUnit_addTest(pSuite, RemotingTestSOAP11, testPermission);
 	CppUnit_addTest(pSuite, RemotingTestSOAP11, testNoPermission);
 	CppUnit_addTest(pSuite, RemotingTestSOAP11, testWSSEInterceptor);

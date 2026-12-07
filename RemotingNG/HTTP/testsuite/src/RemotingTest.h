@@ -45,6 +45,8 @@ public:
 	void testFault();
 	void testAuthenticatedGoodCredentials();
 	void testAuthenticatedNoCredentials();
+	void testCredentialsKeepAttributes();
+	void testCredentialsWithoutUsernameAndPassword();
 	void testAuthenticatedBadCredentials();
 	void testPermission();
 	void testNoPermission();
