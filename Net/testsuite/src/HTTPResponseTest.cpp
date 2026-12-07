@@ -15,6 +15,7 @@
 #include "Poco/Net/HTTPCookie.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
 #include <optional>
 #include <sstream>
 #include <string>
@@ -27,6 +28,7 @@ using Poco::Net::HTTPResponse;
 using Poco::Net::HTTPMessage;
 using Poco::Net::HTTPCookie;
 using Poco::Net::MessageException;
+using Poco::Timestamp;
 
 
 HTTPResponseTest::HTTPResponseTest(const std::string& name): CppUnit::TestCase(name)
@@ -292,35 +294,33 @@ void HTTPResponseTest::testCookies()
 	std::vector<HTTPCookie> cookies;
 	response.getCookies(cookies);
 	assertTrue (cookies.size() == 1);
-	assertTrue (cookie1.getVersion() == cookies[0].getVersion());
 	assertTrue (cookie1.getName() == cookies[0].getName());
 	assertTrue (cookie1.getValue() == cookies[0].getValue());
-	assertTrue (cookie1.getComment() == cookies[0].getComment());
 	assertTrue (cookie1.getDomain() == cookies[0].getDomain());
 	assertTrue (cookie1.getPath() == cookies[0].getPath());
 	assertTrue (cookie1.getSecure() == cookies[0].getSecure());
 	assertTrue (cookie1.getMaxAge() == cookies[0].getMaxAge());
 
 	HTTPCookie cookie2("cookie2", "value2");
-	cookie2.setVersion(1);
 	cookie2.setMaxAge(42);
 	cookie2.setSecure(true);
+	Timestamp added;
 	response.addCookie(cookie2);
 	response.getCookies(cookies);
+	const int elapsed = static_cast<int>(added.elapsed() / Timestamp::resolution());
 	assertTrue (cookies.size() == 2);
 	HTTPCookie cookie2a;
 	if (cookies[0].getName() == cookie2.getName())
 		cookie2a = cookies[0];
 	else
 		cookie2a = cookies[1];
-	assertTrue (cookie2.getVersion() == cookie2a.getVersion());
 	assertTrue (cookie2.getName() == cookie2a.getName());
 	assertTrue (cookie2.getValue() == cookie2a.getValue());
-	assertTrue (cookie2.getComment() == cookie2a.getComment());
 	assertTrue (cookie2.getDomain() == cookie2a.getDomain());
 	assertTrue (cookie2.getPath() == cookie2a.getPath());
 	assertTrue (cookie2.getSecure() == cookie2a.getSecure());
-	assertTrue (cookie2.getMaxAge() == cookie2a.getMaxAge());
+	// Expires has a resolution of one second, and the age counts down from addCookie().
+	assertTrue (cookie2a.getMaxAge() >= 40 - elapsed && cookie2a.getMaxAge() < 43);
 
 	HTTPResponse response2;
 	response2.add("Set-Cookie", "name1=value1");

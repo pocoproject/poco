@@ -8,16 +8,10 @@
 //
 
 
-#ifndef POCO_SILENCE_DEPRECATED
-#define POCO_SILENCE_DEPRECATED
-#endif
-
-
 #include "HTTPCookieTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/HTTPCookie.h"
-#include "Poco/Net/HTTPResponse.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
 #include "Poco/DateTime.h"
@@ -26,8 +20,6 @@
 #include "Poco/DateTimeFormat.h"
 #include "Poco/Net/NameValueCollection.h"
 #include <cstdlib>
-#include <sstream>
-#include <vector>
 
 
 using Poco::Timestamp;
@@ -58,8 +50,6 @@ void HTTPCookieTest::testCookie()
 	assertTrue (cookie.toString() == "name=value");
 	cookie.setPath("/");
 	assertTrue (cookie.toString() == "name=value; Path=/");
-	cookie.setComment("comment");
-	assertTrue (cookie.toString() == "name=value; Path=/");
 	cookie.setDomain("appinf.com");
 	assertTrue (cookie.toString() == "name=value; Domain=appinf.com; Path=/");
 	cookie.setSecure(true);
@@ -75,59 +65,14 @@ void HTTPCookieTest::testCookie()
 	cookie.setPriority("");
 	cookie.setHttpOnly(false);
 
-	cookie.setVersion(1);
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Secure; Version=\"1\"");
-
-	cookie.setSecure(false);
-	cookie.setMaxAge(100);
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; Version=\"1\"");
-
-	cookie.setHttpOnly(true);
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; HttpOnly; Version=\"1\"");
-
-	cookie.setPriority("Low");
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Priority=\"Low\"; Max-Age=\"100\"; HttpOnly; Version=\"1\"");
-	cookie.setPriority("Medium");
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Priority=\"Medium\"; Max-Age=\"100\"; HttpOnly; Version=\"1\"");
-	cookie.setPriority("High");
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Priority=\"High\"; Max-Age=\"100\"; HttpOnly; Version=\"1\"");
-
-	cookie.setPriority("");
 	cookie.setSameSite(HTTPCookie::SAME_SITE_NONE);
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; SameSite=None; HttpOnly; Version=\"1\"");
+	assertTrue (cookie.toString() == "name=value; Domain=appinf.com; Path=/; SameSite=None; Secure");
 	cookie.setSameSite(HTTPCookie::SAME_SITE_LAX);
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; SameSite=Lax; HttpOnly; Version=\"1\"");
+	assertTrue (cookie.toString() == "name=value; Domain=appinf.com; Path=/; SameSite=Lax; Secure");
 	cookie.setSameSite(HTTPCookie::SAME_SITE_STRICT);
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; SameSite=Strict; HttpOnly; Version=\"1\"");
+	assertTrue (cookie.toString() == "name=value; Domain=appinf.com; Path=/; SameSite=Strict; Secure");
 	cookie.setSameSite(HTTPCookie::SAME_SITE_NOT_SPECIFIED);
-	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; HttpOnly; Version=\"1\"");
-}
-
-
-void HTTPCookieTest::testQuotedAttributes()
-{
-	HTTPCookie cookie("name", "v\"a\\l");
-	cookie.setVersion(1);
-	cookie.setComment("c\"o\\m");
-	cookie.setDomain("d\"o\\m.example");
-	cookie.setPath("/p\"a\\th");
-	cookie.setPriority("H\"i\\gh");
-
-	assertEqual (
-		"name=\"v\\\"a\\\\l\"; Comment=\"c\\\"o\\\\m\"; Domain=\"d\\\"o\\\\m.example\"; Path=\"/p\\\"a\\\\th\"; Priority=\"H\\\"i\\\\gh\"; Version=\"1\"",
-		cookie.toString());
-
-	Poco::Net::HTTPResponse response;
-	response.addCookie(cookie);
-	std::vector<HTTPCookie> cookies;
-	response.getCookies(cookies);
-	assertEqual (1, cookies.size());
-	assertEqual ("name", cookies[0].getName());
-	assertEqual ("v\"a\\l", cookies[0].getValue());
-	assertEqual ("c\"o\\m", cookies[0].getComment());
-	assertEqual ("d\"o\\m.example", cookies[0].getDomain());
-	assertEqual ("/p\"a\\th", cookies[0].getPath());
-	assertEqual ("H\"i\\gh", cookies[0].getPriority());
+	assertTrue (cookie.toString() == "name=value; Domain=appinf.com; Path=/; Secure");
 }
 
 
@@ -192,9 +137,7 @@ void HTTPCookieTest::testCookieExpiry(DateTime expiryTime)
 
 	Timestamp before; //start of cookie lifetime
 	HTTPCookie cookie(nvc); //cookie created
-	std::string cookieStringV0 = cookie.toString();
-	cookie.setVersion(1);
-	std::string cookieStringV1 = cookie.toString();
+	std::string cookieString = cookie.toString();
 	Timestamp now;
 	//expected number of seconds until expiryTime - should be close to cookie._maxAge
 	int expectedMaxAge = (int) ((expiryTime.timestamp() - now) / Timestamp::resolution()); //expected number of seconds until expiryTime
@@ -204,17 +147,13 @@ void HTTPCookieTest::testCookieExpiry(DateTime expiryTime)
 	Timespan delta = after - before;
 
 	//pull out cookie expire time string
-	size_t startPos = cookieStringV0.find("Expires=") + 8;
-	std::string cookieExpireTimeStr = cookieStringV0.substr(startPos, cookieStringV0.find(";", startPos));
+	size_t startPos = cookieString.find("Expires=") + 8;
+	std::string cookieExpireTimeStr = cookieString.substr(startPos, cookieString.find(";", startPos));
 	//convert to a DateTime
 	int tzd;
 	DateTime cookieExpireTime = DateTimeParser::parse(cookieExpireTimeStr, tzd);
 	//pull out cookie max age
-	int cookieMaxAge;
-	startPos = cookieStringV1.find("Max-Age=\"") + 9;
-	std::string cookieMaxAgeStr = cookieStringV1.substr(startPos, cookieStringV1.find("\"", startPos));
-	//convert to integer
-	std::istringstream(cookieMaxAgeStr) >> cookieMaxAge;
+	int cookieMaxAge = cookie.getMaxAge();
 
 	//assert that the cookie's expiry time reflects the time passed to
 	//its constructor, within a delta of the lifetime of the cookie
@@ -242,6 +181,30 @@ void HTTPCookieTest::testIgnoreExtraAttributes()
 }
 
 
+void HTTPCookieTest::testRFC2109AttributesIgnored()
+{
+	NameValueCollection nvc;
+	nvc.add("Version", "1");
+	nvc.add("name", "value");
+	nvc.add("Comment", "comment");
+	nvc.add("Path", "/");
+
+	HTTPCookie cookie(nvc);
+	assertTrue (cookie.getName() == "name");
+	assertTrue (cookie.getValue() == "value");
+	assertTrue (cookie.toString() == "name=value; Path=/");
+
+	NameValueCollection nvcComment;
+	nvcComment.add("Comment", "comment");
+	nvcComment.add("name", "value");
+
+	HTTPCookie cookieComment(nvcComment);
+	assertTrue (cookieComment.getName() == "name");
+	assertTrue (cookieComment.getValue() == "value");
+	assertTrue (cookieComment.toString() == "name=value");
+}
+
+
 void HTTPCookieTest::setUp()
 {
 }
@@ -257,12 +220,12 @@ CppUnit::Test* HTTPCookieTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTTPCookieTest");
 
 	CppUnit_addTest(pSuite, HTTPCookieTest, testCookie);
-	CppUnit_addTest(pSuite, HTTPCookieTest, testQuotedAttributes);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testEscape);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testUnescape);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testExpiryFuture);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testExpiryPast);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testIgnoreExtraAttributes);
+	CppUnit_addTest(pSuite, HTTPCookieTest, testRFC2109AttributesIgnored);
 
 	return pSuite;
 }
