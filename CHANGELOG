@@ -207,6 +207,24 @@ Breaking Changes:
   for Windows CE and for Windows versions before Windows 10 is removed.
 - GH #5365 Solaris support is deprecated and will be removed in a future release. Poco/Platform.h
   prints a message on Solaris unless POCO_SILENCE_DEPRECATED is defined.
+- GH #5446 Poco::Observer and the NotificationCenter::addObserver() and removeObserver() templates
+  that take a handler with a plain Notification pointer are removed; use NObserver with
+  addNObserver() and removeNObserver(), whose handlers receive a const AutoPtr<N>&. The deprecated
+  accepts(Notification*, const char*) is removed from AbstractObserver, NObserver and
+  Poco::Net::HTTPObserver; an observer implements accepts(const Notification::Ptr&).
+- GH #5446 Poco::HashTable, SimpleHashTable, HashFunction and HashStatistic are removed; use
+  LinearHashTable, HashMap or HashSet with Poco::Hash, or the standard unordered containers.
+- GH #5446 Poco::FIFOEvent and FIFOStrategy are removed; use BasicEvent, which calls the delegates
+  in the order of registration. RemoteGen no longer treats a FIFOEvent member as a remote event.
+- GH #5446 The NumberFormatter::formatHex() overloads with a bool prefix argument are removed; use
+  NumberFormatter::Options::HEX_PREFIX. A deleted template formatHex(value, bool) makes a call
+  such as formatHex(value, true) fail to compile: without it, the call would select
+  formatHex(value, width) with a width of 1 and format the value without the prefix. The
+  uIntToStr() templates of Poco/NumericString.h (use intToStr()), the constructor
+  Event(bool autoReset) (use Event(Event::EventType)) and the postfix operator ++ of
+  DirectoryIterator (use the prefix operator) are removed.
+- GH #5446 The logger macros poco_<level>_f1 to poco_<level>_f4 are removed; use poco_<level>_f,
+  which takes any number of arguments.
 - PR #5767 Poco::Net::MultipartReader ends a part at the boundary and ignores a Content-Length
   header field of the part (RFC 2046, section 5.1.1; RFC 7578, section 4.8). The constructors of
   MultipartStreamBuf, MultipartIOS and MultipartInputStream that take a content length are
