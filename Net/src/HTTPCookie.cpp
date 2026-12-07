@@ -62,15 +62,15 @@ HTTPCookie::HTTPCookie(const NameValueCollection& nvc):
 	_httpOnly(false),
 	_sameSite(SAME_SITE_NOT_SPECIFIED)
 {
-	for (const auto& p: nvc)
+	auto it = nvc.begin();
+	if (it == nvc.end()) return;
+
+	setName(it->first);
+	setValue(it->second);
+	for (++it; it != nvc.end(); ++it)
 	{
-		const std::string& name  = p.first;
-		const std::string& value = p.second;
-		if (icompare(name, "Comment"s) == 0 || icompare(name, "Version"s) == 0)
-		{
-			// RFC 2109 attributes are ignored.
-		}
-		else if (icompare(name, "Domain"s) == 0)
+		const auto& [name, value] = *it;
+		if (icompare(name, "Domain"s) == 0)
 		{
 			setDomain(value);
 		}
@@ -109,11 +109,6 @@ HTTPCookie::HTTPCookie(const NameValueCollection& nvc):
 		else if (icompare(name, "HttpOnly"s) == 0)
 		{
 			setHttpOnly(true);
-		}
-		else if (_name.empty())
-		{
-			setName(name);
-			setValue(value);
 		}
 	}
 }

@@ -33,6 +33,7 @@ public:
 	void testCookieExpiry(Poco::DateTime expiryTime);
 	void testIgnoreExtraAttributes();
 	void testRFC2109AttributesIgnored();
+	void testAttributeNameAsCookieName();
 
 	void setUp();
 	void tearDown();

@@ -189,7 +189,8 @@ public:
 
 	void getCookies(std::vector<HTTPCookie>& cookies) const;
 		/// Returns a vector with all the cookies
-		/// set in the response header.
+		/// set in the response header. A Set-Cookie header
+		/// without a cookie name is ignored.
 		///
 		/// May throw an exception in case of a malformed
 		/// Set-Cookie header.

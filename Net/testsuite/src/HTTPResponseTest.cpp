@@ -374,6 +374,21 @@ void HTTPResponseTest::testRemoveCookie()
 }
 
 
+void HTTPResponseTest::testCookieWithoutName()
+{
+	HTTPResponse response;
+	response.add("Set-Cookie", "=value; Path=/");
+	response.add("Set-Cookie", " ; Domain=example.com");
+	response.add("Set-Cookie", "");
+	response.add("Set-Cookie", "name=value; Path=/");
+	std::vector<HTTPCookie> cookies;
+	response.getCookies(cookies);
+	assertTrue (cookies.size() == 1);
+	assertTrue (cookies[0].getName() == "name");
+	assertTrue (cookies[0].getValue() == "value");
+}
+
+
 void HTTPResponseTest::testWriteInvalid()
 {
 	HTTPResponse invalidVersion("HTTP/1.1\r\nSet-Cookie: injected=1\r\n", HTTPResponse::HTTP_OK);
@@ -459,6 +474,7 @@ CppUnit::Test* HTTPResponseTest::suite()
 	CppUnit_addTest(pSuite, HTTPResponseTest, testCookies);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testReplaceCookie);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testRemoveCookie);
+	CppUnit_addTest(pSuite, HTTPResponseTest, testCookieWithoutName);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testWriteInvalid);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testKeepAliveTimeout);
 

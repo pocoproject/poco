@@ -59,6 +59,9 @@ public:
 
 	explicit HTTPCookie(const NameValueCollection& nvc);
 		/// Creates a cookie from the given NameValueCollection.
+		/// The first entry gives the name and the value of the cookie,
+		/// the following entries its attributes. Unknown attributes are
+		/// ignored.
 
 	HTTPCookie(const std::string& name, const std::string& value);
 		/// Creates a cookie with the given name and value.

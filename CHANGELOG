@@ -635,6 +635,10 @@ Bug Fixes and Improvements:
 - Poco::NObserver and Poco::AsyncObserver with a matcher pass only notifications of their
   notification type to the handler. A notification of another type whose name the matcher
   accepted reached the handler as the wrong type.
+- Poco::Net::HTTPCookie created from a NameValueCollection, as HTTPResponse::getCookies() does,
+  takes the first pair as the name and value of the cookie, as RFC 6265 specifies. A cookie whose
+  name equals an attribute name, such as Domain or Max-Age, was read as that attribute.
+  HTTPResponse::getCookies() ignores a Set-Cookie header without a cookie name.
 
 
 Release 1.15.4 (2026-09-22)

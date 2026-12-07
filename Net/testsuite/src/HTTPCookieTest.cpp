@@ -184,8 +184,8 @@ void HTTPCookieTest::testIgnoreExtraAttributes()
 void HTTPCookieTest::testRFC2109AttributesIgnored()
 {
 	NameValueCollection nvc;
-	nvc.add("Version", "1");
 	nvc.add("name", "value");
+	nvc.add("Version", "1");
 	nvc.add("Comment", "comment");
 	nvc.add("Path", "/");
 
@@ -193,15 +193,39 @@ void HTTPCookieTest::testRFC2109AttributesIgnored()
 	assertTrue (cookie.getName() == "name");
 	assertTrue (cookie.getValue() == "value");
 	assertTrue (cookie.toString() == "name=value; Path=/");
+}
 
-	NameValueCollection nvcComment;
-	nvcComment.add("Comment", "comment");
-	nvcComment.add("name", "value");
 
-	HTTPCookie cookieComment(nvcComment);
-	assertTrue (cookieComment.getName() == "name");
-	assertTrue (cookieComment.getValue() == "value");
-	assertTrue (cookieComment.toString() == "name=value");
+void HTTPCookieTest::testAttributeNameAsCookieName()
+{
+	NameValueCollection nvcMaxAge;
+	nvcMaxAge.add("Max-Age", "session");
+	nvcMaxAge.add("Path", "/");
+
+	HTTPCookie cookieMaxAge(nvcMaxAge);
+	assertTrue (cookieMaxAge.getName() == "Max-Age");
+	assertTrue (cookieMaxAge.getValue() == "session");
+	assertTrue (cookieMaxAge.getMaxAge() == -1);
+	assertTrue (cookieMaxAge.getPath() == "/");
+
+	NameValueCollection nvcDomain;
+	nvcDomain.add("Domain", "value");
+	nvcDomain.add("Secure", "");
+
+	HTTPCookie cookieDomain(nvcDomain);
+	assertTrue (cookieDomain.getName() == "Domain");
+	assertTrue (cookieDomain.getValue() == "value");
+	assertTrue (cookieDomain.getDomain().empty());
+	assertTrue (cookieDomain.getSecure());
+
+	NameValueCollection nvcPath;
+	nvcPath.add("path", "value");
+	nvcPath.add("Path", "/app");
+
+	HTTPCookie cookiePath(nvcPath);
+	assertTrue (cookiePath.getName() == "path");
+	assertTrue (cookiePath.getValue() == "value");
+	assertTrue (cookiePath.getPath() == "/app");
 }
 
 
@@ -226,6 +250,7 @@ CppUnit::Test* HTTPCookieTest::suite()
 	CppUnit_addTest(pSuite, HTTPCookieTest, testExpiryPast);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testIgnoreExtraAttributes);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testRFC2109AttributesIgnored);
+	CppUnit_addTest(pSuite, HTTPCookieTest, testAttributeNameAsCookieName);
 
 	return pSuite;
 }
