@@ -102,6 +102,11 @@
 #endif
 
 
+#if (POCO_OS == POCO_OS_SOLARIS) && !defined(POCO_SILENCE_DEPRECATED)
+	#pragma message("Solaris support is deprecated and will be removed in a future POCO release; define POCO_SILENCE_DEPRECATED to hide this message")
+#endif
+
+
 //
 // Hardware Architecture and Byte Order
 //
