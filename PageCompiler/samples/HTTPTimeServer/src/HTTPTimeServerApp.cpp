@@ -48,7 +48,7 @@ public:
 		if (request.getURI() == "/")
 			return new TimeHandler;
 		else
-			return 0;
+			return nullptr;
 	}
 };
 

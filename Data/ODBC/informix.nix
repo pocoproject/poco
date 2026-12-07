@@ -9,8 +9,9 @@
 # (--pure is recommended to avoid interference from host environment)
 #
 # This sets up IBM Informix Developer Edition via Podman with the Informix
-# ODBC driver (extracted from the container), and configures the Poco build
-# environment. The database starts automatically and stops when the shell exits.
+# ODBC driver (extracted from the container), and provides build_and_test,
+# which builds and runs the ODBC tests with CMake in cmake-build-nix-informix. The database
+# starts automatically and stops when the shell exits.
 #
 # Test database: poco_test (user: informix, password: poco)
 #
@@ -66,10 +67,7 @@ pkgs.mkShell {
     inetutils  # netstat, etc.
   ];
 
-  # ODBC configuration for Poco build
-  POCO_ODBC_INCLUDE = "${pkgs.unixODBC}/include";
-  POCO_ODBC_LIB = "${pkgs.unixODBC}/lib";
-
+  # ODBC configuration for the tests
   ODBCSYSINI = "${dataDir}/odbc";
   ODBCINSTINI = "odbcinst.ini";
   ODBCINI = "${dataDir}/odbc/odbc.ini";
@@ -128,12 +126,11 @@ pkgs.mkShell {
 POLICYJSON
     fi
 
-    # Configure Poco and source environment
+    # Source tree for build_and_test
     POCO_BASE="$(cd "$DATA_DIR/../../.." && pwd)"
-    (cd "$POCO_BASE" && ./configure)
-    source "$POCO_BASE/poco_env.bash"
+    export POCO_BASE
 
-    # Add ODBC dependencies to library path (after poco_env.bash which sets LD_LIBRARY_PATH)
+    # Add ODBC dependencies to library path
     export LD_LIBRARY_PATH="$INFORMIX_CLIENT_DIR/lib:$INFORMIX_CLIENT_DIR/lib/esql:$INFORMIX_CLIENT_DIR/lib/cli:${pkgs.openssl.out}/lib:${pkgs.stdenv.cc.cc.lib}/lib:${pkgs.unixODBC}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
     # Find the ODBC driver library.
@@ -213,13 +210,14 @@ EOF
             echo "NOTE: Informix image is amd64-only; running under x86 emulation."
           fi
 
+          # --privileged: Informix needs shared memory (IPC) setup
           if ! podman run -d --replace \
             --name "$CONTAINER_NAME" \
             --platform=linux/amd64 \
             -e "LICENSE=accept" \
             -e "INFORMIX_PASSWORD=$INFORMIX_PASSWORD" \
             -p "$INFORMIX_PORT:9088" \
-            --privileged \ # Required: Informix needs shared memory (IPC) setup
+            --privileged \
             "$INFORMIX_IMAGE"; then
             echo "ERROR: Failed to create Informix container"
             echo "Container logs:"
@@ -302,15 +300,12 @@ EOF
       fi
 
       echo "Building Poco ODBC components..."
-      make -s -j$(nproc) -C "$POCO_BASE/CppUnit"
-      make -s -j$(nproc) -C "$POCO_BASE/Foundation"
-      make -s -j$(nproc) -C "$POCO_BASE/Data"
-      make -s -j$(nproc) -C "$POCO_BASE/Data/DataTest"
-      make -s -j$(nproc) -C "$POCO_BASE/Data/ODBC"
-      make -s -j$(nproc) -C "$POCO_BASE/Data/ODBC/testsuite"
+      cmake -S "$POCO_BASE" -B "$POCO_BASE/cmake-build-nix-informix" -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+        -DPOCO_MINIMAL_BUILD=ON -DENABLE_TESTS=ON -DENABLE_DATA_ODBC=ON || return 1
+      cmake --build "$POCO_BASE/cmake-build-nix-informix" --target DataODBC-testrunner --parallel "$(nproc)" || return 1
 
       echo "Running ODBC tests..."
-      "$POCO_BASE/Data/ODBC/testsuite/bin/$OSNAME/$OSARCH/testrunner" -all
+      (cd "$POCO_BASE/cmake-build-nix-informix/bin" && ./DataODBC-testrunner -all)
     }
 
     trap stop_informix EXIT
