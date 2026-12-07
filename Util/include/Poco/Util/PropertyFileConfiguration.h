@@ -102,19 +102,6 @@ public:
 		/// The parent configuration is not owned by this object;
 		/// the caller must ensure it outlives this configuration.
 
-	POCO_DEPRECATED("Pass a raw AbstractConfiguration*; PropertyFileConfiguration does not take ownership of the parent")
-	explicit PropertyFileConfiguration(AbstractConfiguration::Ptr pParentConfig);
-		/// Deprecated. Use the AbstractConfiguration* overload instead.
-		/// Forwards to the raw-pointer constructor.
-
-	POCO_DEPRECATED("Pass a raw AbstractConfiguration*; PropertyFileConfiguration does not take ownership of the parent")
-	PropertyFileConfiguration(std::istream& istr, AbstractConfiguration::Ptr pParentConfig);
-		/// Deprecated. Use the AbstractConfiguration* overload instead.
-
-	POCO_DEPRECATED("Pass a raw AbstractConfiguration*; PropertyFileConfiguration does not take ownership of the parent")
-	PropertyFileConfiguration(const std::string& path, AbstractConfiguration::Ptr pParentConfig);
-		/// Deprecated. Use the AbstractConfiguration* overload instead.
-
 	void load(std::istream& istr);
 		/// Loads the configuration data from the given stream, which
 		/// must be in properties file format.
