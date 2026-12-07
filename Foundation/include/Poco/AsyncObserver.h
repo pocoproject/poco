@@ -36,7 +36,7 @@ namespace Poco {
 template <class C, class N>
 class AsyncObserver: public NObserver<C, N>
 	/// AsyncObserver notifies subscribers in a dedicated thread (as opposed
-	/// to (N)Observer classes, which notify subscribers synchronously).
+	/// to NObserver, which notifies subscribers synchronously).
 	/// In order to become active and process notifications, the start()
 	/// method must be called.
 	///

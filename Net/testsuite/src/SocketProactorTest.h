@@ -16,7 +16,6 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Thread.h"
-#include "Poco/Observer.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/SocketProactor.h"
 #include "Poco/Net/SocketNotification.h"

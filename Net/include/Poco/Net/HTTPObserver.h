@@ -34,10 +34,6 @@ class HTTPObserver: public AbstractObserver
 	/// See the NotificationCenter class for information on how
 	/// to use this template class.
 	///
-	/// Note: Despite the similar naming, HTTPObserver is NOT related to the
-	/// deprecated Poco::Observer class. HTTPObserver derives directly from
-	/// AbstractObserver (like NObserver) and does not trigger deprecation warnings.
-	///
 	/// HTTPObserver vs NObserver:
 	///
 	///   - Both use AutoPtr<N> for automatic notification memory management
@@ -61,9 +57,6 @@ class HTTPObserver: public AbstractObserver
 	///     nc.addObserver(
 	///         HTTPObserver<MyClass, MyNotification>(
 	///             sharedPtr, &MyClass::handleNotification));
-	///
-	/// The addObserver(const AbstractObserver&) overload accepts any
-	/// AbstractObserver subclass and does not trigger deprecation warnings.
 {
 public:
 	using Type = HTTPObserver<C, N>;
@@ -114,12 +107,6 @@ public:
 	{
 		const HTTPObserver* pObs = dynamic_cast<const HTTPObserver*>(&abstractObserver);
 		return pObs && pObs->_pObject == _pObject && pObs->_handler == _handler && pObs->_matcher == _matcher;
-	}
-
-	POCO_DEPRECATED("use `bool accepts(const Notification::Ptr&)` instead")
-	[[nodiscard]] virtual bool accepts(Notification* pNf, const char* pName) const
-	{
-		return (!pName || pNf->name() == pName) && dynamic_cast<N*>(pNf) != nullptr;
 	}
 
 	[[nodiscard]] virtual bool accepts(const Notification::Ptr& pNf) const
