@@ -40,6 +40,12 @@ int NullStreamBuf::writeToDevice(char c)
 }
 
 
+std::streamsize NullStreamBuf::xsputn(const char*, std::streamsize length)
+{
+	return (length > 0) ? length : 0;
+}
+
+
 NullIOS::NullIOS()
 {
 	poco_ios_init(&_buf);

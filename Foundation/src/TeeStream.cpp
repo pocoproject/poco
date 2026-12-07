@@ -52,11 +52,36 @@ int TeeStreamBuf::readFromDevice()
 {
 	if (_pIstr)
 	{
-		int c = _pIstr->get();
+		int c = readCharacter(*_pIstr);
 		if (c != -1) writeToDevice((char) c);
 		return c;
 	}
 	return -1;
+}
+
+
+std::streamsize TeeStreamBuf::readBlockFromDevice(char* buffer, std::streamsize length)
+{
+	if (_pIstr == nullptr) return 0;
+
+	std::streamsize n = 0;
+	while (n < length)
+	{
+		const std::streamsize k = readAvailable(*_pIstr, buffer + n, length - n);
+		if (k > 0)
+		{
+			// Teed at once, so that an exception from the source later in the
+			// block leaves the output streams as the per-character path does.
+			n += xsputn(buffer + n, k);
+		}
+		else
+		{
+			const int c = readFromDevice();
+			if (c == char_traits::eof()) break;
+			buffer[n++] = char_traits::to_char_type(c);
+		}
+	}
+	return n;
 }
 
 
@@ -67,6 +92,18 @@ int TeeStreamBuf::writeToDevice(char c)
 		pStream->put(c);
 	}
 	return charToInt(c);
+}
+
+
+std::streamsize TeeStreamBuf::xsputn(const char* buffer, std::streamsize length)
+{
+	if (length <= 0) return 0;
+
+	for (auto& pStream: _streams)
+	{
+		pStream->write(buffer, length);
+	}
+	return length;
 }
 
 

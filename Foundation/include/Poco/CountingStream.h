@@ -77,10 +77,14 @@ public:
 		/// Add to the number of characters on the current line.
 
 protected:
-	int readFromDevice() override;
-	int writeToDevice(char c) override;
+	int readFromDevice() override final;
+	[[nodiscard]] std::streamsize readBlockFromDevice(char* buffer, std::streamsize length) override final;
+	int writeToDevice(char c) override final;
+	[[nodiscard]] std::streamsize xsputn(const char* buffer, std::streamsize length) override final;
 
 private:
+	void countBlock(const char* buffer, std::streamsize length);
+
 	std::istream* _pIstr;
 	std::ostream* _pOstr;
 	std::streamsize _chars;

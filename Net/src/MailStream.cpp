@@ -58,7 +58,7 @@ int MailStreamBuf::readFromDevice()
 	int c = std::char_traits<char>::eof();
 	if (!_buffer.empty())
 	{
-		c = _buffer[0];
+		c = charToInt(_buffer[0]);
 		_buffer.erase(0, 1);
 	}
 	else
@@ -68,11 +68,32 @@ int MailStreamBuf::readFromDevice()
 			c = readOne();
 		if (!_buffer.empty())
 		{
-			c = _buffer[0];
+			c = charToInt(_buffer[0]);
 			_buffer.erase(0, 1);
 		}
 	}
 	return c;
+}
+
+
+std::streamsize MailStreamBuf::readBlockFromDevice(char* buffer, std::streamsize length)
+{
+	std::streamsize n = 0;
+	while (n < length)
+	{
+		// In ST_DATA with nothing buffered, every character except CR keeps ST_DATA and is
+		// delivered unchanged. readToLineBreak() also stops before an LF, which readFromDevice()
+		// then delivers unchanged.
+		if (_state == ST_DATA && _buffer.empty())
+		{
+			n += readToLineBreak(*_pIstr, buffer + n, length - n);
+			if (n == length) break;
+		}
+		const int c = readFromDevice();
+		if (c == std::char_traits<char>::eof()) break;
+		buffer[n++] = std::char_traits<char>::to_char_type(c);
+	}
+	return n;
 }
 
 
@@ -81,7 +102,7 @@ int MailStreamBuf::readOne()
 	int c = std::char_traits<char>::eof();
 	if (_state != ST_CR_LF_DOT_CR_LF)
 	{
-		c = _pIstr->get();
+		c = readCharacter(*_pIstr);
 		switch (c)
 		{
 		case '\r':
@@ -166,6 +187,27 @@ int MailStreamBuf::writeToDevice(char c)
 	}
 	else _buffer += c;
 	return charToInt(c);
+}
+
+
+std::streamsize MailStreamBuf::xsputn(const char* buffer, std::streamsize length)
+{
+	if (length <= 0) return 0;
+
+	std::streamsize pos = 0;
+	while (pos < length)
+	{
+		// In ST_DATA with nothing buffered (the buffer keeps its characters if writing
+		// them threw), a character other than CR and LF keeps ST_DATA and is written as it is.
+		const std::streamsize run = (_state == ST_DATA && _buffer.empty()) ? findFirstOf<'\n', '\r'>(buffer + pos, length - pos) : 0;
+		if (run > 0)
+		{
+			_pOstr->write(buffer + pos, run);
+			pos += run;
+		}
+		if (pos < length) writeToDevice(buffer[pos++]);
+	}
+	return length;
 }
 
 

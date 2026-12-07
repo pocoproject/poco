@@ -10,6 +10,7 @@
 
 #include "HTMLTestSuite.h"
 #include "HTMLFormTest.h"
+#include "EscapeHTMLStreamTest.h"
 
 
 CppUnit::Test* HTMLTestSuite::suite()
@@ -17,6 +18,7 @@ CppUnit::Test* HTMLTestSuite::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTMLTestSuite");
 
 	pSuite->addTest(HTMLFormTest::suite());
+	pSuite->addTest(EscapeHTMLStreamTest::suite());
 
 	return pSuite;
 }

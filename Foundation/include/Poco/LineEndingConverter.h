@@ -75,8 +75,10 @@ public:
 		/// Returns the line ending currently in use.
 
 protected:
-	int readFromDevice() override;
-	int writeToDevice(char c) override;
+	int readFromDevice() override final;
+	[[nodiscard]] std::streamsize readBlockFromDevice(char* buffer, std::streamsize length) override final;
+	int writeToDevice(char c) override final;
+	[[nodiscard]] std::streamsize xsputn(const char* buffer, std::streamsize length) override final;
 
 private:
 	std::istream*               _pIstr;

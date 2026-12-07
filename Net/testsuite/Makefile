@@ -17,13 +17,13 @@ objects = \
 	HTTPServerTest MulticastEchoServer SocketAddressTest \
 	HTTPReactorServerSessionTest HTTPReactorServerTest HTTPReactorServerTestSuite \
 	TCPReactorServerTest \
-	HTTPCookieTest HTTPCredentialsTest HTTPChunkedStreamTest HTMLFormTest HTMLTestSuite \
+	HTTPCookieTest HTTPCredentialsTest HTTPChunkedStreamTest HTMLFormTest HTMLTestSuite EscapeHTMLStreamTest \
 	MediaTypeTest QuotedPrintableTest DialogSocketTest \
 	HTTPClientTestSuite FTPClientTestSuite FTPClientSessionTest \
 	FTPStreamFactoryTest DialogServer \
 	SocketReactorTest SocketConnectorTest ReactorTestSuite \
 	SocketProactorTest \
-	MailTestSuite MailMessageTest MailRecipientTest MailStreamTest \
+	MailTestSuite MailMessageTest MailRecipientTest MailStreamTest RandomStreamReader \
 	SMTPClientSessionTest POP3ClientSessionTest \
 	RawSocketTest ICMPClientTest ICMPSocketTest ICMPClientTestSuite \
 	NTPClientTest NTPClientTestSuite \

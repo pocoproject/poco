@@ -47,7 +47,7 @@ public:
 		/// Creates the MailStreamBuf and connects it
 		/// to the given output stream.
 
-	~MailStreamBuf();
+	~MailStreamBuf() override;
 		/// Destroys the MailStreamBuf.
 
 	void close();
@@ -55,8 +55,10 @@ public:
 		/// CR-LF.
 
 protected:
-	int readFromDevice();
-	int writeToDevice(char c);
+	int readFromDevice() override final;
+	[[nodiscard]] std::streamsize readBlockFromDevice(char* buffer, std::streamsize length) override final;
+	int writeToDevice(char c) override final;
+	[[nodiscard]] std::streamsize xsputn(const char* buffer, std::streamsize length) override final;
 	[[nodiscard]] int readOne();
 
 private:

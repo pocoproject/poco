@@ -59,6 +59,25 @@ int EscapeHTMLStreamBuf::writeToDevice(char c)
 }
 
 
+std::streamsize EscapeHTMLStreamBuf::xsputn(const char* buffer, std::streamsize length)
+{
+	if (length <= 0) return 0;
+
+	std::streamsize pos = 0;
+	while (pos < length)
+	{
+		const std::streamsize run = findFirstOf<'<', '>', '"', '&'>(buffer + pos, length - pos);
+		if (run > 0)
+		{
+			_pOstr->write(buffer + pos, run);
+			pos += run;
+		}
+		if (pos < length) writeToDevice(buffer[pos++]);
+	}
+	return length;
+}
+
+
 EscapeHTMLIOS::EscapeHTMLIOS(std::ostream& ostr): _buf(ostr)
 {
 	poco_ios_init(&_buf);

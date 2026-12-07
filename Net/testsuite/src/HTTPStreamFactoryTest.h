@@ -16,6 +16,8 @@
 
 #include "Poco/Net/Net.h"
 #include "CppUnit/TestCase.h"
+#include "RandomStreamReader.h"
+#include <istream>
 
 
 class HTTPStreamFactoryTest: public CppUnit::TestCase
@@ -30,6 +32,9 @@ public:
 	void testRedirectCredentials();
 	void testProxy();
 	void testError();
+	void testResponseStreamReadBlocksAsCharacters();
+	void testResponseStreamUngetAfterRead();
+	void testResponseStreamSourceException();
 
 	void setUp();
 	void tearDown();
@@ -37,6 +42,11 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+	RandomStreamReader::Result readBothWays(std::istream& blockSource, std::istream& charSource, Poco::UInt32 seed, std::ios::iostate exceptions = std::ios::goodbit);
+		/// Reads an HTTPResponseStream over each source with RandomStreamReader,
+		/// with unget(), with read() over blockSource and with get() over
+		/// charSource, checks that both give the same result and returns it. The
+		/// response streams throw on the states in exceptions.
 };
 
 

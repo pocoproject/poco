@@ -39,8 +39,9 @@ public:
 	/// Destroys the NullStreamBuf.
 
 protected:
-	int readFromDevice() override;
-	int writeToDevice(char c) override;
+	int readFromDevice() override final;
+	int writeToDevice(char c) override final;
+	[[nodiscard]] std::streamsize xsputn(const char*, std::streamsize length) override final;
 };
 
 

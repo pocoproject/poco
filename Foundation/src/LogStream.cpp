@@ -60,7 +60,23 @@ int LogStreamBuf::writeToDevice(char c)
 		}
 	}
 	else _message += c;
-	return c;
+	return charToInt(c);
+}
+
+
+std::streamsize LogStreamBuf::xsputn(const char* buffer, std::streamsize length)
+{
+	if (length <= 0) return 0;
+
+	std::streamsize pos = 0;
+	while (pos < length)
+	{
+		const std::streamsize run = findFirstOf<'\n', '\r'>(buffer + pos, length - pos);
+		_message.append(buffer + pos, static_cast<std::size_t>(run));
+		pos += run;
+		if (pos < length) writeToDevice(buffer[pos++]);
+	}
+	return length;
 }
 
 

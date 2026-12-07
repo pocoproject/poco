@@ -25,6 +25,7 @@ public:
 	~LogStreamTest();
 
 	void testLogStream();
+	void testByteFFKeepsStreamGood();
 
 	void setUp();
 	void tearDown();
