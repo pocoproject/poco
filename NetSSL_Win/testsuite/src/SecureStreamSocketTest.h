@@ -51,6 +51,7 @@ public:
 	void testAvailableAfterFailedHandshake();
 	void testCoalescedTicketAndData();
 	void testReconnectAfterCloseNotify();
+	void testAbortConnectionIdle();
 
 	void setUp();
 	void tearDown();

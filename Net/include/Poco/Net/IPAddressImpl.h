@@ -21,6 +21,7 @@
 #include "Poco/Net/Net.h"
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/RefCountedObject.h"
+#include <optional>
 #include <vector>
 
 
@@ -101,6 +102,9 @@ public:
 	[[nodiscard]] bool isOrgLocalMC() const;
 	[[nodiscard]] bool isGlobalMC() const;
 	[[nodiscard]] static IPv4AddressImpl parse(const std::string& addr);
+	[[nodiscard]] static std::optional<IPv4AddressImpl> tryParse(const std::string& addr);
+		/// Returns the address, or an empty optional if the system's parser
+		/// rejects the text. Unlike parse(), it tells 0.0.0.0 apart from an error.
 	void mask(const IPAddressImpl* pMask, const IPAddressImpl* pSet);
 	[[nodiscard]] IPAddressImpl* clone() const;
 	[[nodiscard]] IPv4AddressImpl operator & (const IPv4AddressImpl& addr) const;

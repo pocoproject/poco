@@ -180,6 +180,10 @@ public:
 		/// Aborts the connection by closing the underlying
 		/// TCP connection. No orderly SSL shutdown is performed.
 
+	void abortConnection() override;
+		/// See SocketImpl::abortConnection(); sends no close_notify
+		/// alert and leaves the TLS state as it is.
+
 	[[nodiscard]] bool secure() const override;
 		/// Returns true iff the socket's connection is secure
 		/// (using SSL or TLS).

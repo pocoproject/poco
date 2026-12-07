@@ -26,6 +26,7 @@
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/URI.h"
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <map>
@@ -57,7 +58,8 @@ class AIMCPHTTP_API OAuthClient
 	///     9728), from the URL the WWW-Authenticate header of the answer
 	///     names, or else from the well-known URLs of the endpoint. The
 	///     resource the metadata names must be the endpoint, or one it lies
-	///     under.
+	///     under. Metadata without a resource is taken as that of the
+	///     endpoint, although RFC 9728, section 3.3, has a client refuse it.
 	///   - It reads the metadata of the first authorization server the
 	///     resource names (RFC 8414, or OpenID Connect Discovery), whose
 	///     issuer must be the one the resource named, and which must support
@@ -82,11 +84,21 @@ class AIMCPHTTP_API OAuthClient
 	/// host: a token is not sent in the clear. The URLs the client reads and
 	/// posts to come from the server and from the authorization server: each
 	/// must be an https URL, or, for an endpoint on the local host, an http
-	/// URL of the local host. A URL of the local host, https or http, is
-	/// one the client goes to for an endpoint on the local host only, so
-	/// that no server elsewhere sends the client to the services of its own
-	/// machine. The client follows no redirects,
-	/// and every request it makes has its timeout as a whole.
+	/// URL of the local host.
+	///
+	/// The client checks the address a URL leads to, resolving a host name.
+	/// For an endpoint elsewhere it refuses a loopback or unspecified address
+	/// (127.0.0.0/8, 0.0.0.0/8, ::1, ::), and an address of a private network
+	/// unless the endpoint is an address there or Params::privateNetwork is
+	/// set. Through a proxy or a session factory of the application, the
+	/// proxy or the factory decides where a name leads. A request to the
+	/// local host goes without a proxy. The client follows no redirects, and
+	/// the timeout bounds each request as a whole.
+	///
+	/// NOTE: Resolving a host name for the check is not bounded by
+	/// Params::timeout, and the session resolves the name again when it
+	/// connects; for an https URL, the certificate check holds then. A name
+	/// that does not resolve is not refused, since a proxy may resolve it.
 	///
 	/// The tokens are kept in memory, and so is the client id the client got
 	/// by registering itself. An application that keeps them longer reads
@@ -104,13 +116,12 @@ public:
 	static constexpr std::size_t DEFAULT_MAX_RESPONSE_SIZE = 256*1024;
 		/// The default limit of an answer, in bytes.
 
-	static constexpr int DEFAULT_TIMEOUT_SECONDS = 30;
-		/// The default time a request may take, in seconds.
+	static constexpr std::chrono::seconds DEFAULT_TIMEOUT{30};
+		/// The default time a request may take.
 
-	static constexpr Poco::Int64 MAX_EXPIRES_SECONDS = 366*24*3600;
-		/// The longest time, in seconds, the client believes a token to be
-		/// good for: an authorization server that names a longer one is
-		/// taken to mean this.
+	static constexpr std::chrono::seconds MAX_EXPIRES{366*24*3600};
+		/// The longest lifetime the client accepts for a token; a longer one
+		/// is cut to this.
 
 	using AuthorizationHandler = std::function<std::string (const std::string& authorizationURL)>;
 		/// Takes the user to the authorization URL, in a browser, and returns
@@ -191,11 +202,23 @@ public:
 			/// Whether the client asks for the offline_access scope where
 			/// the authorization server lists it, to get a refresh token.
 
+		bool privateNetwork = false;
+			/// Whether the URLs the server and the authorization server name may
+			/// lead to a private network (10.0.0.0/8, 172.16.0.0/12,
+			/// 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, fc00::/7, fe80::/10,
+			/// fec0::/10) for an endpoint whose host is not an address there.
+			/// It never opens the local host to an endpoint elsewhere.
+
+		bool requireIssuer = false;
+			/// Whether the client refuses an authorization response without
+			/// the issuer (RFC 9207) also from an authorization server whose
+			/// metadata does not announce the issuer parameter.
+
 		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
 			/// The limit of an answer of the server or the authorization
 			/// server to the client, in bytes.
 
-		Poco::Timespan timeout = Poco::Timespan(DEFAULT_TIMEOUT_SECONDS, 0);
+		Poco::Timespan timeout = Poco::Timespan(DEFAULT_TIMEOUT);
 			/// How long a request of the client may take. The time the user
 			/// takes is the handler's.
 
@@ -204,6 +227,8 @@ public:
 			/// when empty.
 	};
 
+	OAuthClient() = delete;
+
 	OAuthClient(const Poco::URI& endpoint, const Params& params, AuthorizationHandler handler);
 		/// Creates a client for the MCP endpoint.
 		///
@@ -211,6 +236,11 @@ public:
 		/// redirect URI is neither an https URL nor an http URL of the local
 		/// host, the client metadata URL is given and is no https URL with a
 		/// path, or the handler is empty.
+
+	OAuthClient(const OAuthClient&) = delete;
+	OAuthClient(OAuthClient&&) = delete;
+	OAuthClient& operator = (const OAuthClient&) = delete;
+	OAuthClient& operator = (OAuthClient&&) = delete;
 
 	~OAuthClient();
 		/// Destroys the client.
@@ -226,6 +256,8 @@ public:
 		/// Gets tokens, for a request the MCP server answered with the
 		/// status, 401 or 403, and the WWW-Authenticate headers that are the
 		/// challenge, joined with commas; empty if the answer had none.
+		/// A 403 with error="insufficient_scope" asks for a token of a wider
+		/// scope; another 403 throws an OAuthException.
 		/// refusedToken is the access token the request was sent with, empty
 		/// for none: if the client has another one by now, which another
 		/// request got, a 401 needs no new authorization, and a token the
@@ -266,19 +298,23 @@ private:
 	struct Challenge;
 	struct Server;
 	struct Refusal;
+	struct Held;
+	struct Attempt;
 
 	[[nodiscard]] bool allowed(const Poco::URI& uri) const;
 	[[nodiscard]] Poco::URI locate(const std::string& url, const std::string& what) const;
+	[[nodiscard]] bool replaced(const Challenge& challenge, bool insufficient, const std::string& refusedToken) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Challenge& challenge) const;
 	[[nodiscard]] Server serverMetadata(const std::string& issuer) const;
+	[[nodiscard]] Held heldFor(const Server& server, const std::string& refusedToken);
 	[[nodiscard]] Registration registration(const Server& server);
 	[[nodiscard]] bool unregister(const Registration& client);
 	[[nodiscard]] bool refresh(const Server& server, const Registration& client, const std::string& resource, const Tokens& held, Refusal& refusal);
+	[[nodiscard]] std::string scopesFor(const std::vector<std::string>& requested, const Challenge& challenge, const Poco::JSON::Object::Ptr& pResource, const Server& server) const;
 	void authorizeUser(const Server& server, const Registration& client, const std::string& resource, const std::string& scope);
+	[[nodiscard]] Poco::URI authorizationURL(const Server& server, const Registration& client, const Attempt& attempt) const;
+	[[nodiscard]] std::string authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt) const;
 	[[nodiscard]] bool requestTokens(const Server& server, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal);
-
-	OAuthClient(const OAuthClient&) = delete;
-	OAuthClient& operator = (const OAuthClient&) = delete;
 
 	const Poco::URI _endpoint;
 	const Params _params;

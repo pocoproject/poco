@@ -189,14 +189,7 @@ void ProviderCall::keepSocket()
 void ProviderCall::shutdown()
 {
 	if (_pSocket.isNull()) return;
-	try
-	{
-		(void) _pSocket->shutdown();
-	}
-	catch (const Poco::Exception&)
-	{
-		// The socket has no connection yet, or has none any more.
-	}
+	_pSocket->abortConnection();
 }
 
 

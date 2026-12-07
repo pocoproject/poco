@@ -34,6 +34,7 @@
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
+#include "Poco/Clock.h"
 #include "Poco/Exception.h"
 #include "SchannelPeer.h"
 #include <functional>
@@ -330,6 +331,88 @@ namespace
 		Thread _thread;
 		bool _joined = false;
 		std::string _failure;
+	};
+
+	class StreamingServer: public Poco::Runnable
+		/// A TLS server for one connection, in its own thread, that sends chunks until
+		/// join() or the destructor stops it.
+	{
+	public:
+		StreamingServer():
+			_socket(SocketAddress("127.0.0.1", 0))
+		{
+			_thread.start(*this);
+		}
+
+		~StreamingServer() override
+		{
+			try
+			{
+				join();
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
+		}
+
+		[[nodiscard]] Poco::UInt16 port() const
+		{
+			return _socket.address().port();
+		}
+
+		void join()
+			/// Stops the server and waits until it has read the end of the connection.
+		{
+			_stop.set();
+			if (!_joined)
+			{
+				_thread.join();
+				_joined = true;
+			}
+		}
+
+		[[nodiscard]] bool closedByAlert() const
+			/// Returns true if the client ended the connection with a close_notify alert.
+			/// Valid after join().
+		{
+			return _closedByAlert;
+		}
+
+		void run() override
+		{
+			try
+			{
+				if (!_socket.poll(Poco::Timespan(10, 0), Socket::SELECT_READ))
+					return;
+				SecureStreamSocket socket(_socket.acceptConnection());
+				socket.setReceiveTimeout(Poco::Timespan(10, 0));
+				socket.completeHandshake();
+				while (!_stop.tryWait(50))
+				{
+					socket.sendBytes("chunk", 5);
+				}
+				char buffer[256];
+				int n = 0;
+				do
+				{
+					n = socket.receiveBytes(buffer, sizeof(buffer));
+				}
+				while (n > 0);
+				// a TCP close also reads as 0; only a close_notify of the client makes shutdown() return 1
+				_closedByAlert = (n == 0 && socket.shutdown() == 1);
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		}
+
+	private:
+		SecureServerSocket _socket;
+		Poco::Event _stop;
+		Thread _thread;
+		bool _joined = false;
+		bool _closedByAlert = false;
 	};
 
 	void expectReceived(SchannelPeer& peer, const std::string& expected)
@@ -1209,6 +1292,52 @@ void SecureStreamSocketTest::testReconnectAfterCloseNotify()
 }
 
 
+void SecureStreamSocketTest::testAbortConnectionIdle()
+{
+	StreamingServer server;
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(10, 0));
+
+	// the reader is outside a socket call, as in a callback, when the connection is aborted
+	Poco::Event received;
+	Poco::Event aborted;
+	Thread reader;
+	reader.startFunc([&ss, &received, &aborted]()
+	{
+		try
+		{
+			char buffer[256];
+			ss.receiveBytes(buffer, sizeof(buffer));
+			received.set();
+			aborted.tryWait(10000);
+			while (ss.receiveBytes(buffer, sizeof(buffer)) > 0)
+			{
+			}
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+	const bool chunkReceived = received.tryWait(10000);
+
+	const Poco::Clock start;
+	ss.impl()->abortConnection();
+	const Poco::Timespan elapsed(start.elapsed());
+	aborted.set();
+	const bool readerEnded = reader.tryJoin(1000);
+	// a reader that did not end receives the chunks until the server stops
+	server.join();
+	reader.join();
+
+	assertTrue (chunkReceived);
+	assertTrue (elapsed < Poco::Timespan(0, 100000));
+	assertTrue (readerEnded);
+	assertFalse (server.closedByAlert());
+}
+
+
 void SecureStreamSocketTest::setUp()
 {
 }
@@ -1251,6 +1380,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAvailableAfterFailedHandshake);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCoalescedTicketAndData);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReconnectAfterCloseNotify);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionIdle);
 
 	return pSuite;
 }

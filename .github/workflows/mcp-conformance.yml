@@ -24,14 +24,32 @@ on:
   pull_request:
     paths:
       - 'AI/MCP/**'
+      - 'Foundation/**'
+      - 'JSON/**'
+      - 'Net/**'
+      - 'Util/**'
+      - 'Crypto/**'
+      - 'NetSSL_OpenSSL/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
       - 'build/script/oss-fuzz-build.sh'
+      - '.github/actions/**'
       - '.github/workflows/mcp-conformance.yml'
   push:
     branches:
       - main
     paths:
       - 'AI/MCP/**'
+      - 'Foundation/**'
+      - 'JSON/**'
+      - 'Net/**'
+      - 'Util/**'
+      - 'Crypto/**'
+      - 'NetSSL_OpenSSL/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
       - 'build/script/oss-fuzz-build.sh'
+      - '.github/actions/**'
       - '.github/workflows/mcp-conformance.yml'
   schedule:
     - cron: '17 3 * * 1'
@@ -59,6 +77,8 @@ jobs:
       MCP_TLS_PORT: '3443'
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/ensure-apt-packages
         with:
           packages: libssl-dev
@@ -76,7 +96,7 @@ jobs:
           node --version
           mkdir conformance && cd conformance
           npm init -y > /dev/null
-          npm install "@modelcontextprotocol/conformance@$VERSION"
+          npm install --ignore-scripts "@modelcontextprotocol/conformance@$VERSION"
           npx conformance --version
       - name: Server scenarios
         run: |
@@ -125,6 +145,20 @@ jobs:
             echo "::error::MCPConformanceClient took a certificate it has no reason to trust"
             exit 1
           fi
+          # The suite checks the origin rule over http only: over TLS the
+          # server's own origin is served, that of another site refused.
+          status() {
+            curl -s -o /dev/null -w '%{http_code}' --cacert tls-cert.pem "https://localhost:$MCP_TLS_PORT/mcp" \
+              -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+              -H "MCP-Protocol-Version: $MCP_REVISION" -H 'Mcp-Method: tools/list' -H "Origin: $1" \
+              --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"$MCP_REVISION\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+          }
+          OWN=$(status "https://localhost:$MCP_TLS_PORT")
+          OTHER=$(status "https://evil.example.com")
+          if [ "$OWN" != 200 ] || [ "$OTHER" != 403 ]; then
+            echo "::error::Origin rule over https: own origin $OWN (expected 200), another site $OTHER (expected 403)"
+            exit 1
+          fi
           cd conformance
           NODE_EXTRA_CA_CERTS="$GITHUB_WORKSPACE/tls-cert.pem" npx conformance server --url "https://127.0.0.1:$MCP_TLS_PORT/mcp" --requirements "$MCP_REVISION" \
             --expected-failures "$GITHUB_WORKSPACE/AI/MCP/Server/conformance-https-baseline.yml" -o "$GITHUB_WORKSPACE/results/server-https"
@@ -153,10 +187,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: poco
+          persist-credentials: false
       - uses: actions/checkout@v5
         with:
           repository: google/oss-fuzz
           path: oss-fuzz
+          persist-credentials: false
       - name: Build the image
         working-directory: oss-fuzz
         run: python3 infra/helper.py build_image --pull poco
@@ -169,10 +205,18 @@ jobs:
       - name: Run the MCP targets
         working-directory: oss-fuzz
         run: |
+          # Every target runs; the step fails afterwards if one failed.
+          FAILED=""
           for target in mcp_server_fuzzer mcp_client_fuzzer mcp_event_stream_fuzzer; do
             mkdir -p "$GITHUB_WORKSPACE/corpus/$target"
-            python3 infra/helper.py run_fuzzer --sanitizer ${{ matrix.sanitizer }} --corpus-dir "$GITHUB_WORKSPACE/corpus/$target" poco "$target" -- "-max_total_time=$FUZZ_SECONDS"
+            if ! python3 infra/helper.py run_fuzzer --sanitizer ${{ matrix.sanitizer }} --corpus-dir "$GITHUB_WORKSPACE/corpus/$target" poco "$target" -- "-max_total_time=$FUZZ_SECONDS"; then
+              FAILED="$FAILED $target"
+            fi
           done
+          if [ -n "$FAILED" ]; then
+            echo "::error::Fuzz targets that failed:$FAILED"
+            exit 1
+          fi
       - name: Upload what the fuzzers found
         if: failure()
         uses: actions/upload-artifact@v7

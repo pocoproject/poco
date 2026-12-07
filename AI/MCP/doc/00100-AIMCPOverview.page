@@ -43,7 +43,9 @@ are rendered by a renderer that returns their messages.
 
 A <[ResourceTemplate]> describes a family of resources by a URI template, such as
 <*file:///logs/{date}/{+path}*>: the server reads every URI that matches it with the reader of
-the template, which gets the values of the variables. A <[Completer]> suggests values for the
+the template, which gets the values of the variables. A value ends where the text that follows
+its expression comes first: a <*{+name}*> that another expression follows, as in
+<*file:///logs/{+path}/{date}*>, holds no slash either. A <[Completer]> suggests values for the
 arguments of a prompt or the variables of a resource template while a user fills them in.
 
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
@@ -68,16 +70,23 @@ the handler runs anew and finds them in <[RequestContext::inputResponses]>:
             requests.elicit("name", "What is your name?", pSchema);
             throw InputRequiredException(requests);
         }
-        const Poco::JSON::Object::Ptr pForm = pAnswer->getObject("content");
         ToolResult result;
-        result.addText("Hello, " + pForm->getValue<std::string>("name"));
+        // The user may decline or cancel the form.
+        if (pAnswer->optValue<std::string>("action", "") == "accept" && pAnswer->isObject("content"))
+        {
+            result.addText("Hello, " + pAnswer->getObject("content")->getValue<std::string>("name"));
+        }
+        else
+        {
+            result.addText("Hello, stranger");
+        }
         return result;
     };
 
 The server keeps nothing between the two requests. What a handler has to remember goes into
 the request state of the exception, a string the client sends back as it got it. The state
 passes through the client, which may have changed it, kept it for too long or taken it from
-another request: a handler whose decisions depend on it signs it with a
+another caller: a handler whose decisions depend on it signs it with a
 <[RequestStateSigner]>, which ties the state to its purpose, to the caller and to the time it
 is good for, and refuses a state that fails the check, with a <[RequestRefusedException]>
 with the code <*INVALID_PARAMS*>:
@@ -85,6 +94,9 @@ with the code <*INVALID_PARAMS*>:
     const std::string state = signer.sign(pState, "greet", context);
     ...
     const Poco::JSON::Object::Ptr pState = signer.verify(context.requestState, "greet", context);
+
+A state is good until it expires and may come back more than once; a handler that must act on
+a state only once keeps track of the states it took.
 
 A client fulfills only the kinds of requests it declared a capability for. The server answers
 a handler that asks for another kind with the error <*MISSING_REQUIRED_CLIENT_CAPABILITY*>,
@@ -206,8 +218,10 @@ tokens, renews them with a refresh token where it has one, and asks for a token 
 scope when the server asks for one.
 
 Every URL the OAuth client is sent to by the MCP server or the authorization server must be an
-https URL, or an http URL of the local host; a URL of the local host is good for an MCP server on
-the local host only. For https the application registers a session
+https URL, or an http URL of the local host; by the address it leads to, a URL of the local
+host is good for an MCP server on the local host only, and one of a private network for an MCP
+server whose host is an address there, or when <[OAuthClient::Params::privateNetwork]> is set.
+For https the application registers a session
 instantiator of NetSSL, as for the HTTP client itself. The tokens are kept in memory, and so
 is the client id of a client that registered itself: an application that keeps them longer
 reads them with <[OAuthClient::tokens()]> and <[OAuthClient::registeredClient()]>, and gives
@@ -224,6 +238,11 @@ The CMake options <*ENABLE_AI_MCP*> and <*ENABLE_AI_MCP_HTTP*> are off by defaul
 
     cmake -B build -DENABLE_AI_MCP_HTTP=ON
     cmake --build build
+
+<*ENABLE_AI_MCP_CONFORMANCE*> builds the two programs that the MCP conformance test suite runs
+against, a server and a client (<*AI/MCP/Server*> and <*AI/MCP/Client*>, each with a README),
+and turns on <*ENABLE_AI_MCP_HTTP*> and <*ENABLE_UTIL*> for them. A build with
+<*ENABLE_TESTS*>, <*ENABLE_AI_MCP_HTTP*> and Util builds them as well.
 
 !!GNU Make
 

@@ -67,8 +67,13 @@ namespace
 	const std::string REDIRECT_URI("http://localhost:3000/callback");
 	const std::string CLIENT_METADATA_URL("https://conformance-test.local/client-metadata.json");
 
+#if defined(POCO_MCP_CONFORMANCE_NETSSL)
+	// The verification depth that a Context has by default.
+	constexpr int VERIFICATION_DEPTH = 9;
+#endif
 
-	Object::Ptr parse(const std::string& json)
+
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
@@ -84,7 +89,7 @@ namespace
 	}
 
 
-	std::string authorizeWithoutUser(const std::string& authorizationURL)
+	[[nodiscard]] std::string authorizeWithoutUser(const std::string& authorizationURL)
 		/// Stands in for the user and the browser: the authorization servers
 		/// of the suite ask nobody and answer the authorization request with
 		/// the redirect at once, whose target is what a browser would bring
@@ -105,7 +110,7 @@ namespace
 	}
 
 
-	std::shared_ptr<OAuthClient> authorization(const Poco::URI& endpoint, const std::string& scenario)
+	[[nodiscard]] std::shared_ptr<OAuthClient> authorization(const Poco::URI& endpoint, const std::string& scenario)
 		/// The OAuth client of the authorization scenarios.
 	{
 		OAuthClient::Params params;
@@ -238,108 +243,124 @@ namespace
 
 
 class MCPConformanceClient: public Application
+	/// An MCP client that does what a client scenario of the MCP conformance
+	/// test suite asks of a client, against the server whose URL it is given.
 {
 public:
 	MCPConformanceClient() = default;
+	~MCPConformanceClient() override = default;
 
 protected:
-	void initialize(Application& self) override
-	{
-		// The program reads no configuration file: the suite gives it all
-		// it needs.
-		Application::initialize(self);
+	void initialize(Application& self) override;
+	void uninitialize() override;
+	void defineOptions(OptionSet& options) override;
+	void handleHelp(const std::string&, const std::string&);
 #if defined(POCO_MCP_CONFORMANCE_NETSSL)
-		Poco::Net::initializeSSL();
+	void handleCAFile(const std::string&, const std::string& value);
 #endif
-	}
-
-	void uninitialize() override
-	{
-#if defined(POCO_MCP_CONFORMANCE_NETSSL)
-		if (_registered)
-		{
-			Poco::Net::HTTPSSessionInstantiator::unregisterInstantiator();
-		}
-		Poco::Net::uninitializeSSL();
-#endif
-		Application::uninitialize();
-	}
-
-	void defineOptions(OptionSet& options) override
-	{
-		using Callback = Poco::Util::OptionCallback<MCPConformanceClient>;
-
-		Application::defineOptions(options);
-
-		options.addOption(Option("help", "h", "Display help and exit.")
-			.required(false).repeatable(false)
-			.callback(Callback(this, &MCPConformanceClient::handleHelp)));
-#if defined(POCO_MCP_CONFORMANCE_NETSSL)
-		options.addOption(Option("ca-file", "", "The certificates the client trusts the server of an https URL with, in PEM format, besides those the system trusts.")
-			.required(false).repeatable(false).argument("file")
-			.callback(Callback(this, &MCPConformanceClient::handleCAFile)));
-#endif
-	}
-
-	void handleHelp(const std::string&, const std::string&)
-	{
-		_helpRequested = true;
-		HelpFormatter formatter(options());
-		formatter.setCommand(commandName());
-		formatter.setUsage("[options] <server-url>");
-		formatter.setHeader("An MCP client for the client scenarios of the MCP conformance test suite.");
-		formatter.format(std::cout);
-		std::cout << "\n"
-			"The suite runs the program, with the scenario in " << SCENARIO_VARIABLE << ".\n"
-			"See the README next to this program for how to run the suite with it.\n";
-		stopOptionsProcessing();
-	}
-
-#if defined(POCO_MCP_CONFORMANCE_NETSSL)
-	void handleCAFile(const std::string&, const std::string& value)
-	{
-		_caFile = value;
-	}
-#endif
-
-	int main(const std::vector<std::string>& args) override
-	{
-		if (_helpRequested)
-		{
-			return Application::EXIT_OK;
-		}
-		if (args.size() != 1)
-		{
-			std::cerr << "Usage: " << commandName() << " [options] <server-url>" << std::endl;
-			return Application::EXIT_USAGE;
-		}
-		const std::string scenario = Poco::Environment::get(SCENARIO_VARIABLE, "");
-		try
-		{
-#if defined(POCO_MCP_CONFORMANCE_NETSSL)
-			// The library asks the session factory of Net for the sessions
-			// of an https URL: the program gives it those of NetSSL. The
-			// name in the certificate of a server is checked for every host.
-			Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, _caFile, Poco::Net::Context::VERIFY_STRICT, 9, true);
-			pContext->requireMinimumProtocol(Poco::Net::Context::PROTO_TLSV1_2);
-			Poco::Net::HTTPSSessionInstantiator::registerInstantiator(pContext);
-			_registered = true;
-#endif
-			runScenario(Poco::URI(args.front()), scenario);
-		}
-		catch (const Poco::Exception& exc)
-		{
-			std::cerr << (scenario.empty() ? commandName() : scenario) << ": " << exc.displayText() << std::endl;
-			return Application::EXIT_SOFTWARE;
-		}
-		return Application::EXIT_OK;
-	}
+	int main(const std::vector<std::string>& args) override;
 
 private:
 	std::string _caFile;
 	bool _registered = false;
 	bool _helpRequested = false;
 };
+
+
+void MCPConformanceClient::initialize(Application& self)
+{
+	// The program reads no configuration file.
+	Application::initialize(self);
+#if defined(POCO_MCP_CONFORMANCE_NETSSL)
+	Poco::Net::initializeSSL();
+#endif
+}
+
+
+void MCPConformanceClient::uninitialize()
+{
+#if defined(POCO_MCP_CONFORMANCE_NETSSL)
+	if (_registered)
+	{
+		Poco::Net::HTTPSSessionInstantiator::unregisterInstantiator();
+	}
+	Poco::Net::uninitializeSSL();
+#endif
+	Application::uninitialize();
+}
+
+
+void MCPConformanceClient::defineOptions(OptionSet& options)
+{
+	using Callback = Poco::Util::OptionCallback<MCPConformanceClient>;
+
+	Application::defineOptions(options);
+
+	options.addOption(Option("help", "h", "Display help and exit.")
+		.required(false).repeatable(false)
+		.callback(Callback(this, &MCPConformanceClient::handleHelp)));
+#if defined(POCO_MCP_CONFORMANCE_NETSSL)
+	options.addOption(Option("ca-file", "", "The certificates the client trusts the server of an https URL with, in PEM format, besides those the system trusts.")
+		.required(false).repeatable(false).argument("file")
+		.callback(Callback(this, &MCPConformanceClient::handleCAFile)));
+#endif
+}
+
+
+void MCPConformanceClient::handleHelp(const std::string&, const std::string&)
+{
+	_helpRequested = true;
+	HelpFormatter formatter(options());
+	formatter.setCommand(commandName());
+	formatter.setUsage("[options] <server-url>");
+	formatter.setHeader("An MCP client for the client scenarios of the MCP conformance test suite.");
+	formatter.format(std::cout);
+	std::cout << "\n"
+		"The suite runs the program, with the scenario in " << SCENARIO_VARIABLE << ".\n"
+		"See the README next to this program for how to run the suite with it.\n";
+	stopOptionsProcessing();
+}
+
+
+#if defined(POCO_MCP_CONFORMANCE_NETSSL)
+void MCPConformanceClient::handleCAFile(const std::string&, const std::string& value)
+{
+	_caFile = value;
+}
+#endif
+
+
+int MCPConformanceClient::main(const std::vector<std::string>& args)
+{
+	if (_helpRequested)
+	{
+		return Application::EXIT_OK;
+	}
+	if (args.size() != 1)
+	{
+		std::cerr << "Usage: " << commandName() << " [options] <server-url>" << std::endl;
+		return Application::EXIT_USAGE;
+	}
+	const std::string scenario = Poco::Environment::get(SCENARIO_VARIABLE, "");
+	try
+	{
+#if defined(POCO_MCP_CONFORMANCE_NETSSL)
+		// The library takes https sessions from the session factory of Net; register NetSSL's.
+		// The certificate name is checked for every host.
+		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, _caFile, Poco::Net::Context::VERIFY_STRICT, VERIFICATION_DEPTH, true);
+		pContext->requireMinimumProtocol(Poco::Net::Context::PROTO_TLSV1_2);
+		Poco::Net::HTTPSSessionInstantiator::registerInstantiator(pContext);
+		_registered = true;
+#endif
+		runScenario(Poco::URI(args.front()), scenario);
+	}
+	catch (const Poco::Exception& exc)
+	{
+		std::cerr << (scenario.empty() ? commandName() : scenario) << ": " << exc.displayText() << std::endl;
+		return Application::EXIT_SOFTWARE;
+	}
+	return Application::EXIT_OK;
+}
 
 
 POCO_APP_MAIN(MCPConformanceClient)

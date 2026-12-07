@@ -29,12 +29,15 @@ public:
 	void testInvalidAnnotationsDropped();
 	void testErrorReplies();
 	void testHttpStatus();
+	void testForbiddenWithErrorBody();
+	void testLocalHostWithoutProxy();
 	void testEventStream();
 	void testCutEventStream();
 	void testResponseLimit();
 	void testEventAtResponseLimit();
 	void testTimeout();
 	void testEventStreamDeadline();
+	void testDeadlineOverTLS();
 	void testStaleKeepAlive();
 	void testLostAnswerNotRepeated();
 	void testAnswersRefused();

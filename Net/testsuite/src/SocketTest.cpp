@@ -37,6 +37,8 @@
 #include <iostream>
 #include <functional>
 #include <algorithm>
+#include <array>
+#include <utility>
 #include <vector>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include "InterruptingSignal.h"
@@ -240,6 +242,75 @@ namespace
 	protected:
 		~SocketErrorReporter() override = default;
 	};
+
+	[[nodiscard]] bool echoes(StreamSocket& client, StreamSocket& peer)
+		/// Returns true if a byte sent on each end arrives at the other end.
+	{
+		try
+		{
+			char c = 0;
+			return client.sendBytes("a", 1) == 1 && peer.receiveBytes(&c, 1) == 1 && c == 'a' &&
+				peer.sendBytes("b", 1) == 1 && client.receiveBytes(&c, 1) == 1 && c == 'b';
+		}
+		catch (Poco::Exception&)
+		{
+			return false;
+		}
+	}
+
+	[[nodiscard]] bool openConnection(ServerSocket& listener, StreamSocket& client, StreamSocket& peer)
+		/// Returns false if a step fails; each has a timeout, so that a socket shut down
+		/// by mistake fails the test instead of blocking it.
+	{
+		const Timespan timeout(5, 0);
+		try
+		{
+			client.connect(listener.address(), timeout);
+			if (!listener.poll(timeout, Socket::SELECT_READ)) return false;
+			peer = listener.acceptConnection();
+			client.setReceiveTimeout(timeout);
+			peer.setReceiveTimeout(timeout);
+			// a close that resets the connection leaves no port in TIME_WAIT
+			client.setLinger(true, 0);
+			peer.setLinger(true, 0);
+			return true;
+		}
+		catch (Poco::Exception&)
+		{
+			return false;
+		}
+	}
+
+	[[nodiscard]] bool raceShutdownAndClose(std::vector<StreamSocket>& published, Poco::FastMutex& mutex, std::size_t index, int connections)
+		/// Shuts down the connection another thread published while closing its own, so
+		/// that a shutdown meets a close; returns false if a connection carries no data.
+	{
+		ServerSocket listener(SocketAddress("127.0.0.1", 0));
+		for (int i = 0; i < connections; ++i)
+		{
+			StreamSocket client;
+			StreamSocket peer;
+			if (!openConnection(listener, client, peer) || !echoes(client, peer)) return false;
+
+			StreamSocket other;
+			{
+				Poco::FastMutex::ScopedLock lock(mutex);
+				published[index] = client;
+				other = published[(index + 1) % published.size()];
+			}
+			try
+			{
+				other.shutdown();
+			}
+			catch (Poco::Exception&)
+			{
+				// closed by the other thread already
+			}
+			client.close();
+			peer.close();
+		}
+		return true;
+	}
 }
 
 
@@ -1534,7 +1605,15 @@ void SocketTest::testShutdownDuringClose()
 	{
 	}
 	ss.setBlocking(true);
+#if defined(SO_LINGER_SEC)
+	// SO_LINGER counts in clock ticks where SO_LINGER_SEC exists
+	struct linger lingerSeconds;
+	lingerSeconds.l_onoff = 1;
+	lingerSeconds.l_linger = 5;
+	ss.impl()->setRawOption(SOL_SOCKET, SO_LINGER_SEC, &lingerSeconds, sizeof(lingerSeconds));
+#else
 	ss.setLinger(true, 5);
+#endif
 
 	Poco::Event closing;
 	Poco::Thread closer;
@@ -1587,6 +1666,105 @@ void SocketTest::testShutdownDuringClose()
 	assertEqual (std::string(), error);
 	assertTrue (refused);
 	assertTrue (alive);
+}
+
+
+void SocketTest::testShutdownCloseStress()
+{
+	// Connections opened meanwhile reuse the released descriptors; a shutdown that meets a close
+	// must not reach them.
+	constexpr std::size_t RACERS = 8;
+	constexpr int CONNECTIONS_PER_RACER = 250;
+	constexpr int KEPT_CONNECTIONS = 64;
+
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), KEPT_CONNECTIONS);
+	std::vector<StreamSocket> published(RACERS);
+	Poco::FastMutex mutex;
+	std::array<bool, RACERS> carried{};
+	std::array<Poco::Thread, RACERS> racers;
+	for (std::size_t i = 0; i < RACERS; ++i)
+	{
+		racers[i].startFunc([&published, &mutex, &carried, i]()
+		{
+			carried[i] = raceShutdownAndClose(published, mutex, i, CONNECTIONS_PER_RACER);
+		});
+	}
+
+	bool keptOpened = true;
+	std::vector<std::pair<StreamSocket, StreamSocket>> kept;
+	for (int i = 0; i < KEPT_CONNECTIONS && keptOpened; ++i)
+	{
+		StreamSocket client;
+		StreamSocket peer;
+		keptOpened = openConnection(listener, client, peer);
+		if (keptOpened) kept.emplace_back(client, peer);
+	}
+	for (auto& racer: racers)
+	{
+		racer.join();
+	}
+
+	const bool keptCarry = std::ranges::all_of(kept, [](auto& connection)
+	{
+		return echoes(connection.first, connection.second);
+	});
+
+	assertTrue (keptOpened);
+	assertTrue (std::ranges::all_of(carried, std::identity()));
+	assertTrue (keptCarry);
+}
+
+
+void SocketTest::testAbortConnectionDuringReceive()
+{
+	EchoServer echoServer;
+	StreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", echoServer.port()));
+	ss.setReceiveTimeout(Timespan(5, 0));
+
+	// the echo server sends nothing before it receives, so the receive waits
+	Poco::Event receiving;
+	Poco::Thread reader;
+	reader.startFunc([&ss, &receiving]()
+	{
+		receiving.set();
+		try
+		{
+			char c = 0;
+			ss.receiveBytes(&c, 1);
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+	receiving.wait();
+
+	const Poco::Clock start;
+	ss.impl()->abortConnection();
+	const Timespan elapsed(start.elapsed());
+	const bool readerEnded = reader.tryJoin(1000);
+	reader.join();
+
+	assertTrue (elapsed < Timespan(0, 100000));
+	assertTrue (readerEnded);
+}
+
+
+void SocketTest::testAbortConnectionClosed()
+{
+	StreamSocket withoutNativeSocket;
+	withoutNativeSocket.impl()->abortConnection();
+
+	StreamSocket notConnected(SocketAddress::IPv4);
+	notConnected.impl()->abortConnection();
+
+	EchoServer echoServer;
+	StreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", echoServer.port()));
+	ss.impl()->abortConnection();
+	ss.impl()->abortConnection();
+	ss.close();
+	ss.impl()->abortConnection();
 }
 
 
@@ -2124,6 +2302,9 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testSelectTimeoutBeyondIntMilliseconds);
 	CppUnit_addTest(pSuite, SocketTest, testSelectClosedSocket);
 	CppUnit_addTest(pSuite, SocketTest, testShutdownDuringClose);
+	CppUnit_addTest(pSuite, SocketTest, testShutdownCloseStress);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringReceive);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveWaitAllInterruptedKeepsTimeout);

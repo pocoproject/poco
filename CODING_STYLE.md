@@ -2020,6 +2020,10 @@ Always derive exception classes from `Poco::Exception` or one of its subclasses.
 class hierarchy. Declare and define exception classes with the `POCO_DECLARE_EXCEPTION` and `POCO_IMPLEMENT_EXCEPTION`
 macros (`Poco/Exception.h`).
 
+Exception: an exception class that carries data of its own, which the macros cannot declare, is written by hand and
+overrides `name()`, `className()`, `clone()` and `rethrow()` as the macros do: `Poco::AI::MCP::InputRequiredException`
+and `Poco::AI::MCP::MissingCapabilityException`.
+
 #### Rule 80
 
 Destructors, deallocation and swap never fail (throw exceptions).
@@ -2431,3 +2435,6 @@ dedicated changes (Rule 106).
 | `enum` used to name integer constants | Rule 96 |
 | Casts to `void` to silence unused-variable warnings | Rule 93 |
 | Nested namespaces opened one per line and closed with `} } // namespace` | Recommendation 61 |
+| Functions in anonymous namespaces that return a result without `[[nodiscard]]` | Rule 94 |
+| Copy operations declared `= delete` in the private section | Rule 88 |
+| Type aliases at namespace scope, e.g. `ResourceReader` and `PromptRenderer` in AI/MCP | Rule 35 |

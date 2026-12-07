@@ -26,6 +26,7 @@ public:
 	void testInputRequests();
 	void testInputRequestsRefused();
 	void testInputRequestsCopy();
+	void testInputRequestsMoved();
 	void testMissingCapabilities();
 	void testToolAsksForInput();
 	void testStateWithoutRequests();
@@ -36,6 +37,8 @@ public:
 	void testOtherMethodsDoNotAsk();
 	void testRequestStateSigner();
 	void testRequestStateRefused();
+	void testSignerKeyTooShort();
+	void testStatePresentedAgain();
 
 	void setUp() override;
 	void tearDown() override;

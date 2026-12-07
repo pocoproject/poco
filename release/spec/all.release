@@ -19,3 +19,5 @@ Serial
 AI
 AI/MCP
 AI/MCP/HTTP
+AI/MCP/Server
+AI/MCP/Client

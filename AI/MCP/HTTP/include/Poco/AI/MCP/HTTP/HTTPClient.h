@@ -20,7 +20,6 @@
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
 #include "Poco/AI/MCP/HTTP/SessionFactory.h"
-#include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/Client.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
@@ -35,6 +34,9 @@
 
 
 namespace Poco::AI::MCP::HTTP {
+
+
+class OAuthClient;
 
 
 class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
@@ -68,11 +70,14 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// its headers that way.
 	///
 	/// A client that is given an OAuthClient sends its access token with
-	/// every request. When the server answers 401, or 403 for a token whose
-	/// scope does not suffice, the client has the OAuthClient get a token,
-	/// which may take the user through an authorization, and sends the
-	/// request once more, as a new one; a request the server still refuses
-	/// after a few authorizations ends with an OAuthException.
+	/// every request. On a 401, or a 403 whose challenge asks for a wider
+	/// scope (insufficient_scope), the OAuthClient gets a token, which may
+	/// take the user through an authorization, and the request goes out
+	/// again as a new one. A request still refused after a few authorizations
+	/// ends with an OAuthException that names the error of the last
+	/// challenge. Any other 403 is handled as without an OAuthClient.
+	///
+	/// A request to the local host goes without a proxy.
 	///
 	/// The client keeps its session for later requests, and opens a new one
 	/// when the server has closed the kept connection. A request that fails
@@ -141,7 +146,6 @@ private:
 	Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Timestamp& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
 	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request);
 	Poco::Net::HTTPClientSession& session(bool& reused);
-	std::string redactedEndpoint() const;
 
 	HTTPClient(const HTTPClient&) = delete;
 	HTTPClient& operator = (const HTTPClient&) = delete;

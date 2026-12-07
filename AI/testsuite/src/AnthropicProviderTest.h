@@ -44,6 +44,8 @@ public:
 	void testCancelBeforeConnection();
 	void testCancelAfterSocketChange();
 	void testCancelDuringHandshake();
+	void testCancelInCallbackOverTLS();
+	void testCancelBlockedReadOverTLS();
 	void testCutToolCall();
 	void testThinkingSignatures();
 	void testBlocksAsTheyCame();

@@ -15,6 +15,8 @@
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
+#include "Poco/AI/MCP/HTTP/OAuthClient.h"
+#include "Authorization.h"
 #include "Headers.h"
 #include "Watchdog.h"
 #include "Poco/AI/MCP/Message.h"
@@ -22,10 +24,10 @@
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Array.h"
-#include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
 #include "Poco/Logger.h"
 #include "Poco/Format.h"
@@ -49,31 +51,6 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	constexpr std::size_t MAX_LOGGED_NAME = 128;
-
-
-	std::string loggable(const std::string& text)
-		/// Text from the server as a log line may carry it: control bytes
-		/// escaped, at most MAX_LOGGED_NAME bytes.
-	{
-		static const char HEX[] = "0123456789abcdef";
-		std::string result;
-		for (const char c: text)
-		{
-			const unsigned char u = static_cast<unsigned char>(c);
-			if (u < 0x20 || u == 0x7F)
-			{
-				result += "\\x";
-				result += HEX[u >> 4];
-				result += HEX[u & 0x0F];
-			}
-			else result += c;
-			if (result.size() > MAX_LOGGED_NAME) break;
-		}
-		return Impl::excerpt(result, MAX_LOGGED_NAME);
-	}
-
-
 	bool readsOnly(const std::string& method)
 		/// The requests that change nothing on the server, which may be sent
 		/// again after an answer was lost.
@@ -114,7 +91,7 @@ void HTTPClient::setOAuthClient(std::shared_ptr<OAuthClient> pOAuthClient)
 {
 	if (pOAuthClient != nullptr && pOAuthClient->endpoint() != _uri)
 	{
-		throw Poco::InvalidArgumentException("The OAuth client is for another MCP endpoint", pOAuthClient->endpoint().toString());
+		throw Poco::InvalidArgumentException("The OAuth client is for another MCP endpoint", redacted(pOAuthClient->endpoint()));
 	}
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	_pOAuthClient = std::move(pOAuthClient);
@@ -158,7 +135,7 @@ void HTTPClient::toolsListed(std::vector<Tool>& tools)
 			Poco::Logger& logger = Poco::Logger::get("AI.MCP.HTTPClient");
 			if (logger.warning())
 			{
-				logger.warning("Tool %s of %s left out: %s", loggable(tool.name), redactedEndpoint(), exc.displayText());
+				logger.warning("Tool %s of %s left out: %s", loggable(tool.name), redacted(_uri), exc.displayText());
 			}
 			continue;
 		}
@@ -217,15 +194,6 @@ void HTTPClient::addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSO
 }
 
 
-std::string HTTPClient::redactedEndpoint() const
-{
-	// Without user info, query or fragment, which may carry credentials.
-	std::string text = _uri.getScheme() + "://" + _uri.getHost();
-	if (_uri.getSpecifiedPort() != 0) text += ":" + Poco::NumberFormatter::format(_uri.getSpecifiedPort());
-	return text + _uri.getPath();
-}
-
-
 Poco::Net::HTTPClientSession& HTTPClient::session(bool& reused)
 {
 	// A session without a host cannot reconnect by itself, e.g. one attached
@@ -256,8 +224,11 @@ Poco::Net::HTTPClientSession& HTTPClient::session(bool& reused)
 		_pSession = _sessionFactory ? _sessionFactory(_uri) : createClientSession(_uri);
 		if (_pSession == nullptr)
 		{
-			throw Poco::NullPointerException("The session factory returned no session", redactedEndpoint());
+			throw Poco::NullPointerException("The session factory returned no session", redacted(_uri));
 		}
+		// A proxy would take the local host for itself; a connected session
+		// keeps its connection.
+		if (!_pSession->connected() && isLocalHost(_uri.getHost())) _pSession->setProxyConfig(Poco::Net::ProxyConfig());
 		_pSession->setKeepAlive(true);
 		_sessionUsed = false;
 	}
@@ -296,7 +267,10 @@ Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& requ
 		// not serve the request, which goes out again as a new one.
 		if (authorizations >= MAX_AUTHORIZATIONS)
 		{
-			throw OAuthException(Poco::format("The MCP endpoint still answers HTTP %d after %d authorizations", refusal.status, authorizations));
+			const std::map<std::string, std::string> parameters = bearerChallenge(refusal.challenge);
+			const std::string error = challengeParameter(parameters, "error");
+			throw OAuthException(Poco::format("The MCP endpoint still answers HTTP %d after %d authorizations", refusal.status, authorizations),
+				error.empty() ? std::string() : errorText(error, challengeParameter(parameters, "error_description")));
 		}
 		pOAuthClient->authorize(refusal.status, refusal.challenge, refusal.token);
 		Poco::JSON::Object::Ptr pAgain = new Poco::JSON::Object(*pRequest);
@@ -451,17 +425,21 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		}
 		if (pOAuthClient != nullptr && (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED || status == Poco::Net::HTTPResponse::HTTP_FORBIDDEN))
 		{
-			// The server asks for authorization: the OAuth client reads what
-			// it asks for from the header.
-			refusal.status = status;
-			refusal.token = token;
+			std::string challenge;
 			for (const auto& header: response)
 			{
 				if (Poco::icompare(header.first, "WWW-Authenticate") != 0) continue;
-				if (!refusal.challenge.empty()) refusal.challenge += ", ";
-				refusal.challenge += header.second;
+				if (!challenge.empty()) challenge += ", ";
+				challenge += header.second;
 			}
-			return Poco::JSON::Object::Ptr();
+			// Another token would not change any other 403.
+			if (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED || challengeParameter(bearerChallenge(challenge), "error") == "insufficient_scope")
+			{
+				refusal.status = status;
+				refusal.challenge = challenge;
+				refusal.token = token;
+				return Poco::JSON::Object::Ptr();
+			}
 		}
 		const Poco::JSON::Object::Ptr pMessage = Impl::parseObject(text);
 		if (success)

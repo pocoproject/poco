@@ -191,6 +191,11 @@ public:
 		/// underlying TCP connection. No orderly SSL shutdown
 		/// is performed.
 
+	void abortConnection();
+		/// Calls SocketImpl::abortConnection() of the underlying
+		/// socket: sends no close_notify alert and leaves the TLS
+		/// state as it is.
+
 	int sendBytes(const void* buffer, int length, int flags = 0);
 		/// Sends the contents of the given buffer through
 		/// the socket. Any specified flags are ignored.

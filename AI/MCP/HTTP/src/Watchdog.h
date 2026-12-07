@@ -35,8 +35,8 @@ class Watchdog
 	/// destroyed. The session bounds each read and write by itself only:
 	/// a server that sends the head of its answer a byte at a time, or one
 	/// 100 Continue after another, would hold a request past its deadline.
-	/// The watchdog holds the socket of the connection, as the session
-	/// does, and shuts the connection down through it.
+	/// It aborts the connection of the socket it shares with the session
+	/// (SocketImpl::abortConnection()).
 {
 public:
 	Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp& deadline);
@@ -48,8 +48,8 @@ public:
 		/// Stops watching.
 
 	[[nodiscard]] bool fired() const;
-		/// Returns true if the deadline passed, and the connection was shut
-		/// down.
+		/// Returns true if the deadline passed, and the connection was
+		/// aborted.
 
 	Watchdog(const Watchdog&) = delete;
 	Watchdog& operator = (const Watchdog&) = delete;

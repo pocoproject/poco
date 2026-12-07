@@ -451,6 +451,8 @@ int SecureSocketImpl::shutdown()
 			return 0;
 		}
 		UnLockT l(_mutex, std::adopt_lock);
+		// a failed handshake frees the SSL object under the lock
+		if (_pSSL == nullptr) return 0;
 		if (_fatalError)
 		{
 			// OpenSSL does not allow SSL_shutdown() after a fatal error.
@@ -1155,6 +1157,12 @@ void SecureSocketImpl::abort()
 {
 	// the TCP connection, also under an underlying secure socket
 	_pSocket->SocketImpl::shutdown();
+}
+
+
+void SecureSocketImpl::abortConnection()
+{
+	_pSocket->abortConnection();
 }
 
 

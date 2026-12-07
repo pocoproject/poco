@@ -221,18 +221,30 @@ protected:
 		/// that has neither a result nor an error.
 
 private:
+	struct Input
+	{
+		Poco::JSON::Object::Ptr declaration;
+		InputHandler handler;
+	};
+
 	std::vector<Poco::JSON::Object::Ptr> listAll(const std::string& method, const std::string& key);
+
+	[[nodiscard]] Poco::JSON::Object::Ptr requestParams(const std::string& method, const Poco::JSON::Object::Ptr& params, const std::map<std::string, Input>& inputs) const;
+		/// A copy of params whose _meta object gets the protocol revision,
+		/// the capabilities of the inputs and the client info.
+
+	[[nodiscard]] Poco::JSON::Object::Ptr sendRequest(const std::string& method, const Poco::JSON::Object::Ptr& params);
+		/// Sends the request with a new id and returns its reply.
+
+	[[nodiscard]] static Poco::JSON::Object::Ptr answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs);
+		/// The answers of the input handlers to the input requests of a
+		/// reply to method.
 
 	Client(const Client&) = delete;
 	Client& operator = (const Client&) = delete;
 
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _callMutex;
-	struct Input
-	{
-		Poco::JSON::Object::Ptr declaration;
-		InputHandler handler;
-	};
 
 	Implementation _clientInfo;
 	std::map<std::string, Input> _inputs;
