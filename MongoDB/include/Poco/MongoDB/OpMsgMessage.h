@@ -57,8 +57,6 @@ public:
 		/// Legacy command; outside Stable API v1 since MongoDB 5.0.
 		/// Prefer aggregation $count (see Database::count).
 	static const std::string CMD_DISTINCT;
-	POCO_DEPRECATED("Deprecated since MongoDB 5.0; use the aggregation pipeline with $accumulator / $function / $out / $merge instead.")
-	static const std::string CMD_MAP_REDUCE;
 
 	// Replication and administration 
 	static const std::string CMD_HELLO;
@@ -81,8 +79,6 @@ public:
 
 	// Diagnostic
 	static const std::string CMD_BUILD_INFO;
-	POCO_DEPRECATED("Deprecated since MongoDB 6.2; use the $collStats aggregation stage instead.")
-	static const std::string CMD_COLL_STATS;
 	static const std::string CMD_DB_STATS;
 	static const std::string CMD_HOST_INFO;
 	static const std::string CMD_PING;

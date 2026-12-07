@@ -439,9 +439,6 @@ Poco::MongoDB::Document::Ptr Database::createIndex(
 	if (options & INDEX_HIDDEN) {
 		index->add("hidden"s, true);
 	}
-	// INDEX_BACKGROUND is deprecated (MongoDB 4.2 made all index builds online);
-	// the option is left in the enum for source compatibility but is not
-	// forwarded to the server.
 	if (expirationSeconds > 0) {
 		index->add("expireAfterSeconds"s, static_cast<Poco::Int32>(expirationSeconds));
 	}

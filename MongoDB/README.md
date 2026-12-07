@@ -138,13 +138,10 @@ Capabilities expected of any modern MongoDB driver.
 ### F. Features obsolete in recent MongoDB
 
 These work against current servers but the listed replacement is preferred.
-Nothing has been removed.
 
 | Surface | Status | Replacement |
 |---|---|---|
-| `OpMsgMessage::CMD_MAP_REDUCE` | `POCO_DEPRECATED` (server-deprecated since 5.0). | Aggregation pipeline with `$accumulator`, `$function`, `$out`, `$merge`. |
 | `OpMsgMessage::CMD_COUNT` | Outside Stable API v1; `Database::count()` no longer issues it directly. | Aggregation `$count` (used internally by `Database::count()`). |
-| `Database::INDEX_BACKGROUND` | `POCO_DEPRECATED` (server no-op since 4.2). | Drop the flag; index builds are online by default. |
 | `Database::INDEX_SPARSE` | Superseded by `partialFilterExpression` since 3.2. | Pass `partialFilterExpression` in `createIndex(extraOptions)`. |
 | `Database::createIndex(..., int version)` | Explicit `v=1` is incompatible with several modern index types. | Leave at 0; server picks v=2 (default since 3.4). |
 | Connection URI option `ssl=true` | Replaced by `tls=true` (canonical since 4.2). | Either accepted. |
