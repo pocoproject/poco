@@ -225,7 +225,6 @@ module;
 #include "Poco/SharedLibrary.h"
 #include "Poco/SharedMemory.h"
 #include "Poco/SharedPtr.h"
-#include "Poco/SignalHandler.h"
 #include "Poco/SimpleFileChannel.h"
 #include "Poco/SingletonHolder.h"
 #include "Poco/SortedDirectoryIterator.h"
@@ -683,10 +682,6 @@ export namespace Poco {
 	using Poco::SharedMemory;
 	using Poco::SharedPtr;
 	using Poco::SiblingsFirstTraverse;
-	using Poco::SignalException;
-	#if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
-	using Poco::SignalHandler;
-	#endif
 	using Poco::SimpleFileChannel;
 	using Poco::SingletonHolder;
 	using Poco::SortedDirectoryIterator;

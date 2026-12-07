@@ -23,6 +23,7 @@
 #include "Poco/TemporaryFile.h"
 #include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <fstream>
 #include <string>
 #include <thread>
@@ -91,6 +92,17 @@ namespace
 		}
 		return lines;
 	}
+
+
+	[[nodiscard]] std::string daemonTestAppCommand()
+		/// Returns the name of the DaemonTestApp program for the build configuration.
+	{
+		std::string cmd("DaemonTestApp");
+#if defined(_DEBUG)
+		cmd += "d";
+#endif
+		return cmd;
+	}
 }
 #endif
 
@@ -124,21 +136,29 @@ void ServerApplicationTest::testDaemonFlushesWideOutput()
 }
 
 
+void ServerApplicationTest::testSignalTakesDefaultAction()
+{
+	Poco::TemporaryFile marker;
+	Poco::Process::Args args{"--raise-sigsys"s, Poco::Path(marker.path()).absolute().toString()};
+	// Keeps the output of the helper out of the test output.
+	Poco::Pipe outPipe;
+	Poco::ProcessHandle ph = Poco::Process::launch(daemonTestAppCommand(), args, nullptr, &outPipe, nullptr);
+	// ProcessHandle::wait() returns 256 plus the number of the signal that ended the process.
+	assertEqual (256 + SIGSYS, ph.wait());
+}
+
+
 std::string ServerApplicationTest::runDaemonTestApp(const std::vector<std::string>& options)
 {
 	static constexpr auto DAEMON_EXIT_TIMEOUT = std::chrono::seconds(10);
 	static constexpr auto POLL_INTERVAL = std::chrono::milliseconds(10);
 
-	std::string cmd("DaemonTestApp");
-#if defined(_DEBUG)
-	cmd += "d";
-#endif
 	Poco::TemporaryFile marker;
 	const std::string markerPath = Poco::Path(marker.path()).absolute().toString();
 	Poco::Process::Args args(options);
 	args.push_back(markerPath);
 	Poco::Pipe outPipe;
-	Poco::ProcessHandle ph = Poco::Process::launch(cmd, args, nullptr, &outPipe, nullptr);
+	Poco::ProcessHandle ph = Poco::Process::launch(daemonTestAppCommand(), args, nullptr, &outPipe, nullptr);
 	Poco::PipeInputStream istr(outPipe);
 	std::string output;
 	Poco::StreamCopier::copyToString(istr, output);
@@ -187,6 +207,7 @@ CppUnit::Test* ServerApplicationTest::suite()
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_FORK_EXEC) && POCO_OS != POCO_OS_ANDROID
 	CppUnit_addTest(pSuite, ServerApplicationTest, testDaemonParentSkipsExitHandlers);
 	CppUnit_addTest(pSuite, ServerApplicationTest, testDaemonFlushesWideOutput);
+	CppUnit_addTest(pSuite, ServerApplicationTest, testSignalTakesDefaultAction);
 #endif
 
 	return pSuite;

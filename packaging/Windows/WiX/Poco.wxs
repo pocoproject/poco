@@ -1140,7 +1140,6 @@
                                 <File Id="SHAREDMEMORY.H" Name="SharedMemory.h" Source="$(var.POCO)\Foundation\include\Poco\SharedMemory.h" />
                                 <File Id="SHAREDMEMORY_WIN32.H" Name="SharedMemory_WIN32.h" Source="$(var.POCO)\Foundation\include\Poco\SharedMemory_WIN32.h" />
                                 <File Id="SHAREDPTR.H" Name="SharedPtr.h" Source="$(var.POCO)\Foundation\include\Poco\SharedPtr.h" />
-                                <File Id="SIGNALHANDLER.H" Name="SignalHandler.h" Source="$(var.POCO)\Foundation\include\Poco\SignalHandler.h" />
                                 <File Id="SIMPLEFILECHANNEL.H" Name="SimpleFileChannel.h" Source="$(var.POCO)\Foundation\include\Poco\SimpleFileChannel.h" />
                                 <File Id="SINGLETONHOLDER.H" Name="SingletonHolder.h" Source="$(var.POCO)\Foundation\include\Poco\SingletonHolder.h" />
                                 <File Id="SORTEDDIRECTORYITERATOR.H" Name="SortedDirectoryIterator.h" Source="$(var.POCO)\Foundation\include\Poco\SortedDirectoryIterator.h" />
@@ -2937,11 +2936,6 @@
                             <File Id="POCO.SHAREDMEMORY.HTML" Name="Poco.SharedMemory.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SharedMemory.html" />
                             <File Id="POCO.SHAREDPTR.HTML" Name="Poco.SharedPtr.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SharedPtr.html" />
                             <File Id="POCO.SIBLINGSFIRSTTRAVERSE.HTML" Name="Poco.SiblingsFirstTraverse.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SiblingsFirstTraverse.html" />
-                            <File Id="POCO.SIGNALEXCEPTION.HTML" Name="Poco.SignalException.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SignalException.html" />
-                            <!--
-                        <File Id="POCO.SIGNALHANDLER.HTML" Name="Poco.SignalHandler.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SignalHandler.html" />
-                        <File Id="POCO.SIGNALHANDLER.JUMPBUFFER.HTML" Name="Poco.SignalHandler.JumpBuffer.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SignalHandler.JumpBuffer.html" />
--->
                             <File Id="POCO.SIMPLEFILECHANNEL.HTML" Name="Poco.SimpleFileChannel.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SimpleFileChannel.html" />
                             <File Id="POCO.SINGLETONHOLDER.HTML" Name="Poco.SingletonHolder.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SingletonHolder.html" />
                             <File Id="POCO.SORTEDDIRECTORYITERATOR.HTML" Name="Poco.SortedDirectoryIterator.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.SortedDirectoryIterator.html" />
