@@ -496,10 +496,6 @@ void SSLManager::initDefaultContext(bool server)
 		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_1);
 	else if (requireTLSv1)
 		pContext->requireMinimumProtocol(Context::PROTO_TLSV1);
-	if (server)
-		_ptrDefaultServerContext = pContext;
-	else
-		_ptrDefaultClientContext = pContext;
 
 	std::string disabledProtocolsList = config.getString(prefix + CFG_DISABLE_PROTOCOLS, "");
 	Poco::StringTokenizer dpTok(disabledProtocolsList, ";,", Poco::StringTokenizer::TOK_TRIM | Poco::StringTokenizer::TOK_IGNORE_EMPTY);
@@ -519,49 +515,43 @@ void SSLManager::initDefaultContext(bool server)
 		else if (*it == "tlsv1_3")
 			disabledProtocols |= Context::PROTO_TLSV1_3;
 	}
-	if (server)
-		_ptrDefaultServerContext->disableProtocols(disabledProtocols);
-	else
-		_ptrDefaultClientContext->disableProtocols(disabledProtocols);
+	pContext->disableProtocols(disabledProtocols);
 
 	bool cacheSessions = config.getBool(prefix + CFG_CACHE_SESSIONS, false);
 	if (server)
 	{
 		std::string sessionIdContext = config.getString(prefix + CFG_SESSION_ID_CONTEXT, config.getString("application.name", ""));
-		_ptrDefaultServerContext->enableSessionCache(cacheSessions, sessionIdContext);
+		pContext->enableSessionCache(cacheSessions, sessionIdContext);
 		if (config.hasProperty(prefix + CFG_SESSION_CACHE_SIZE))
 		{
 			int cacheSize = config.getInt(prefix + CFG_SESSION_CACHE_SIZE);
-			_ptrDefaultServerContext->setSessionCacheSize(cacheSize);
+			pContext->setSessionCacheSize(cacheSize);
 		}
 		if (config.hasProperty(prefix + CFG_SESSION_TIMEOUT))
 		{
 			int timeout = config.getInt(prefix + CFG_SESSION_TIMEOUT);
-			_ptrDefaultServerContext->setSessionTimeout(timeout);
+			pContext->setSessionTimeout(timeout);
 		}
 	}
 	else
 	{
-		_ptrDefaultClientContext->enableSessionCache(cacheSessions);
+		pContext->enableSessionCache(cacheSessions);
 	}
 	// Extended verification matches the peer certificate against a host name.
 	// A server has no host name for its peer, so enabling it there would match
 	// the client certificate against the client's address and break mutual TLS.
 	const bool defaultExtendedVerification = server ? false : VAL_EXTENDED_VERIFICATION;
 	bool extendedVerification = config.getBool(prefix + CFG_EXTENDED_VERIFICATION, defaultExtendedVerification);
-	if (server)
-		_ptrDefaultServerContext->enableExtendedCertificateVerification(extendedVerification);
-	else
-		_ptrDefaultClientContext->enableExtendedCertificateVerification(extendedVerification);
+	pContext->enableExtendedCertificateVerification(extendedVerification);
 
 	bool preferServerCiphers = config.getBool(prefix + CFG_PREFER_SERVER_CIPHERS, false);
 	if (preferServerCiphers)
-	{
-		if (server)
-			_ptrDefaultServerContext->preferServerCiphers();
-		else
-			_ptrDefaultClientContext->preferServerCiphers();
-	}
+		pContext->preferServerCiphers();
+
+	if (server)
+		_ptrDefaultServerContext = pContext;
+	else
+		_ptrDefaultClientContext = pContext;
 }
 
 
