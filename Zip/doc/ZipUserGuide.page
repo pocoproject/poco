@@ -93,7 +93,7 @@ Note that <*makeDirectory*> does not create a directory, it simply assures that 
 Also using NORMAL compression instead of MAXIMUM (which is the default) has the benefit of improved performance.
 To get notified about the entries that are added during <*addRecursive*> register to the <!EDone!> event of the Compress object:
 
-    Poco::FIFOEvent<const ZipLocalFileHeader> EDone;
+    Poco::BasicEvent<const ZipLocalFileHeader> EDone;
 ----
   * Closing the Zip file: It is mandatory to manually close Compress objects. This guarantees that the Zip directory is written, thus creating a valid Zip file. It is safe to call <*close*> multiple times, only the first call takes effect.
 

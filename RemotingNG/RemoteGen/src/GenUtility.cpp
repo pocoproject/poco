@@ -53,7 +53,7 @@ bool GenUtility::isRemoteEvent(const Poco::CppParser::Variable* pVar, const Poco
 	if (pVar->isPublic() && !pVar->isStatic())
 	{
 		const std::string& varType = pVar->declType();
-		if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
+		if (varType.find("Poco::BasicEvent") == 0)
 		{
 			bool remote = false;
 			return (Poco::CodeGeneration::GeneratorEngine::getBoolProperty(properties, Poco::CodeGeneration::Utility::REMOTE, remote) && remote);

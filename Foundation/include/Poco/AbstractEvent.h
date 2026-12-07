@@ -47,10 +47,6 @@ class AbstractEvent
 	///     #include "Poco/BasicEvent.h"
 	///     #include "Poco/Delegate.h"
 	///
-	/// Note that as of release 1.4.2, the behavior of BasicEvent equals that of FIFOEvent,
-	/// so the FIFOEvent class is no longer necessary and provided for backwards compatibility
-	/// only.
-	///
 	/// BasicEvent works with a standard delegate. They allow one object to register
 	/// one or more delegates with an event. In contrast, a PriorityDelegate comes with an attached priority value
 	/// and allows one object to register for one priority value one or more delegates. Note that PriorityDelegates

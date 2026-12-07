@@ -1027,8 +1027,6 @@
                                 <File Id="EXPIRESTRATEGY.H" Name="ExpireStrategy.h" Source="$(var.POCO)\Foundation\include\Poco\ExpireStrategy.h" />
                                 <File Id="FIFOBUFFER.H" Name="FIFOBuffer.h" Source="$(var.POCO)\Foundation\include\Poco\FIFOBuffer.h" />
                                 <File Id="FIFOBUFFERSTREAM.H" Name="FIFOBufferStream.h" Source="$(var.POCO)\Foundation\include\Poco\FIFOBufferStream.h" />
-                                <File Id="FIFOEVENT.H" Name="FIFOEvent.h" Source="$(var.POCO)\Foundation\include\Poco\FIFOEvent.h" />
-                                <File Id="FIFOSTRATEGY.H" Name="FIFOStrategy.h" Source="$(var.POCO)\Foundation\include\Poco\FIFOStrategy.h" />
                                 <File Id="FILE.H" Name="File.h" Source="$(var.POCO)\Foundation\include\Poco\File.h" />
                                 <File Id="FILECHANNEL.H" Name="FileChannel.h" Source="$(var.POCO)\Foundation\include\Poco\FileChannel.h" />
                                 <File Id="FILESTREAM.H" Name="FileStream.h" Source="$(var.POCO)\Foundation\include\Poco\FileStream.h" />
@@ -2753,9 +2751,7 @@
                             <File Id="POCO.FASTMUTEX.HTML" Name="Poco.FastMutex.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FastMutex.html" />
                             <File Id="POCO.FIFOBUFFERSTREAM.HTML" Name="Poco.FIFOBufferStream.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FIFOBufferStream.html" />
                             <File Id="POCO.FIFOBUFFERSTREAMBUF.HTML" Name="Poco.FIFOBufferStreamBuf.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FIFOBufferStreamBuf.html" />
-                            <File Id="POCO.FIFOEVENT.HTML" Name="Poco.FIFOEvent.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FIFOEvent.html" />
                             <File Id="POCO.FIFOIOS.HTML" Name="Poco.FIFOIOS.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FIFOIOS.html" />
-                            <File Id="POCO.FIFOSTRATEGY.HTML" Name="Poco.FIFOStrategy.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FIFOStrategy.html" />
                             <File Id="POCO.FILE.HTML" Name="Poco.File.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.File.html" />
                             <File Id="POCO.FILEACCESSDENIEDEXCEPTION.HTML" Name="Poco.FileAccessDeniedException.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FileAccessDeniedException.html" />
                             <File Id="POCO.FILECHANNEL.HTML" Name="Poco.FileChannel.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.FileChannel.html" />
