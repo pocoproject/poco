@@ -68,7 +68,7 @@ int LineEndingConverterStreamBuf::readFromDevice()
 
 	while (_it == _newLine.end())
 	{
-		int c = _pIstr->get();
+		int c = readCharacter(*_pIstr);
 		if (c == '\r')
 		{
 			if (_pIstr->peek() == '\n') _pIstr->get();
@@ -80,7 +80,28 @@ int LineEndingConverterStreamBuf::readFromDevice()
 		}
 		else return c;
 	}
-	return *_it++;
+	return charToInt(*_it++);
+}
+
+
+std::streamsize LineEndingConverterStreamBuf::readBlockFromDevice(char* buffer, std::streamsize length)
+{
+	poco_assert_dbg (_pIstr != nullptr);
+
+	std::streamsize n = 0;
+	while (n < length)
+	{
+		if (_it == _newLine.end())
+		{
+			n += readToLineBreak(*_pIstr, buffer + n, length - n);
+			if (n == length) break;
+		}
+		// readFromDevice() handles pending newline characters, CR, LF and the end of the input.
+		const int c = readFromDevice();
+		if (c == char_traits::eof()) break;
+		buffer[n++] = char_traits::to_char_type(c);
+	}
+	return n;
 }
 
 
@@ -94,6 +115,28 @@ int LineEndingConverterStreamBuf::writeToDevice(char c)
 		_pOstr->put(c);
 	_lastChar = c;
 	return charToInt(c);
+}
+
+
+std::streamsize LineEndingConverterStreamBuf::xsputn(const char* buffer, std::streamsize length)
+{
+	if (length <= 0) return 0;
+
+	poco_assert_dbg (_pOstr != nullptr);
+
+	std::streamsize pos = 0;
+	while (pos < length)
+	{
+		const std::streamsize run = findFirstOf<'\n', '\r'>(buffer + pos, length - pos);
+		if (run > 0)
+		{
+			_pOstr->write(buffer + pos, run);
+			pos += run;
+			_lastChar = buffer[pos - 1];
+		}
+		if (pos < length) writeToDevice(buffer[pos++]);
+	}
+	return length;
 }
 
 

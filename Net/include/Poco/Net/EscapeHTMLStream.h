@@ -36,12 +36,13 @@ public:
 		/// Creates the EscapeHTMLStreamBuf and connects it
 		/// to the given output stream.
 
-	~EscapeHTMLStreamBuf();
+	~EscapeHTMLStreamBuf() override;
 		/// Destroys the EscapeHTMLStreamBuf.
 
 protected:
-	int readFromDevice();
-	int writeToDevice(char c);
+	int readFromDevice() override final;
+	int writeToDevice(char c) override final;
+	[[nodiscard]] std::streamsize xsputn(const char* buffer, std::streamsize length) override final;
 
 private:
 	std::ostream* _pOstr;

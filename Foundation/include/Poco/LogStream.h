@@ -59,7 +59,8 @@ public:
 		/// Sets the capacity of the internal message buffer to the given size.
 
 private:
-	int writeToDevice(char c) override;
+	int writeToDevice(char c) override final;
+	[[nodiscard]] std::streamsize xsputn(const char* buffer, std::streamsize length) override final;
 
 private:
 	Logger&           _logger;

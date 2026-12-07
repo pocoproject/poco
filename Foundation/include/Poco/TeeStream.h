@@ -31,6 +31,10 @@ namespace Poco {
 class Foundation_API TeeStreamBuf: public UnbufferedStreamBuf
 	/// This stream buffer copies all data written to or
 	/// read from it to one or multiple output streams.
+	///
+	/// NOTE: A block of characters is written to each output stream
+	/// in turn; if one of them throws, the streams before it already
+	/// have the whole block.
 {
 public:
 	TeeStreamBuf();
@@ -52,8 +56,10 @@ public:
 		/// Adds the given output stream.
 
 protected:
-	int readFromDevice() override;
-	int writeToDevice(char c) override;
+	int readFromDevice() override final;
+	[[nodiscard]] std::streamsize readBlockFromDevice(char* buffer, std::streamsize length) override final;
+	int writeToDevice(char c) override final;
+	[[nodiscard]] std::streamsize xsputn(const char* buffer, std::streamsize length) override final;
 
 private:
 	using StreamVec = std::vector<std::ostream *>;

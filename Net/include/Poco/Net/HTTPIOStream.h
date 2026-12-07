@@ -34,10 +34,11 @@ class Net_API HTTPResponseStreamBuf: public Poco::UnbufferedStreamBuf
 public:
 	HTTPResponseStreamBuf(std::istream& istr);
 
-	~HTTPResponseStreamBuf();
+	~HTTPResponseStreamBuf() override;
 
 private:
-	int readFromDevice();
+	int readFromDevice() override final;
+	[[nodiscard]] std::streamsize readBlockFromDevice(char* buffer, std::streamsize length) override final;
 
 	std::istream& _istr;
 };
@@ -46,6 +47,13 @@ private:
 inline int HTTPResponseStreamBuf::readFromDevice()
 {
 	return _istr.get();
+}
+
+
+inline std::streamsize HTTPResponseStreamBuf::readBlockFromDevice(char* buffer, std::streamsize length)
+{
+	// The constructor sets exceptions(badbit) on _istr, so an exception propagates as from get().
+	return _istr.read(buffer, length).gcount();
 }
 
 
