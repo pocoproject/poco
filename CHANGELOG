@@ -594,6 +594,9 @@ Bug Fixes and Improvements:
   Poco::CppParser::Symbol::isDeprecated(). PocoDoc marks deprecated classes, functions,
   variables, types, enumerations and enumerators, and its configurations no longer define
   POCO_SILENCE_DEPRECATED, so that the documentation shows which API is deprecated.
+- Poco::NObserver and Poco::AsyncObserver with a matcher pass only notifications of their
+  notification type to the handler. A notification of another type whose name the matcher
+  accepted reached the handler as the wrong type.
 
 
 Release 1.15.4 (2026-09-22)

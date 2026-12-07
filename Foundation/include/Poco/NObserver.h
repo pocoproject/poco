@@ -158,10 +158,9 @@ public:
 
 	[[nodiscard]] bool accepts(const Notification::Ptr& pNf) const override
 	{
-		if (hasMatcher())
-			return match(pNf);
-		else
-			return pNf.template cast<N>() != nullptr;
+		if (pNf.template cast<N>() == nullptr)
+			return false;
+		return !hasMatcher() || match(pNf);
 	}
 
 	[[nodiscard]] bool acceptsSync() const override

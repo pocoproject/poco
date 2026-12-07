@@ -40,6 +40,7 @@ public:
 	void testNotificationCenter4();
 	void testNotificationCenter5();
 	void testNotificationCenterAuto();
+	void testMatcherChecksType();
 	void testDefaultNotificationCenter();
 	void testDeadlock();
 

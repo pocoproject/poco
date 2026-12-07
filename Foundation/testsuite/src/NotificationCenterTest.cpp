@@ -281,6 +281,23 @@ void NotificationCenterTest::testNotificationCenterAuto()
 }
 
 
+void NotificationCenterTest::testMatcherChecksType()
+{
+	NotificationCenter nc;
+	NObserver<NotificationCenterTest, TestNotification> o(*this, &NotificationCenterTest::handleTest,
+		[](const std::string& name) { return name == "match"; });
+	nc.addObserver(o);
+	nc.postNotification(new TestNotification("other"));
+	assertTrue (_set.empty());
+	nc.postNotification(new Notification("match"));
+	assertTrue (_set.empty());
+	nc.postNotification(new TestNotification("match"));
+	assertTrue (_set.size() == 1);
+	assertTrue (_set.contains("handleTest"));
+	nc.removeObserver(o);
+}
+
+
 void NotificationCenterTest::testDefaultNotificationCenter()
 {
 	NotificationCenter& nc = NotificationCenter::defaultCenter();
@@ -520,6 +537,7 @@ CppUnit::Test* NotificationCenterTest::suite()
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenter4);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenter5);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenterAuto);
+	CppUnit_addTest(pSuite, NotificationCenterTest, testMatcherChecksType);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDefaultNotificationCenter);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDeadlock);
 
