@@ -217,6 +217,12 @@ runtime, and a chat service an application serves its users with.
     <*setPassword()*> and <*getPassword()*> are removed; use <*setCredentials()*> and
     <*getCredentials()*> with the <*Credentials::ATTR_USERNAME*> and
     <*Credentials::ATTR_PASSWORD*> attributes. (GH #5446)
+  - <*Poco::SignalHandler*>, the <*poco_throw_on_signal*> macro, the <*POCO_NO_SIGNAL_HANDLER*>
+    macro and <*Poco::SignalException*> are removed. <*Util::Application*> no longer installs a
+    handler for SIGILL, SIGBUS, SIGSEGV and SIGSYS in builds without <*_DEBUG*>: these signals take
+    their default action, so the process ends by the signal itself instead of SIGABRT from
+    <*std::abort()*>, and handlers installed before the <*Application*> is created stay in place.
+    (GH #4778)
 
 !!Bug Fixes and Improvements
 
