@@ -30,9 +30,8 @@ class PrivateKeyPassphraseHandler;
 class NetSSL_API PrivateKeyFactory
 	/// A PrivateKeyFactory is responsible for creating PrivateKeyPassphraseHandlers.
 	///
-	/// You don't need to access this class directly. Use the macro
-	///     POCO_REGISTER_KEYFACTORY(namespace, PrivateKeyPassphraseHandlerName)
-	/// instead (see the documentation of PrivateKeyPassphraseHandler for an example).
+	/// A factory is registered at the PrivateKeyFactoryMgr of the SSLManager
+	/// (see the documentation of PrivateKeyPassphraseHandler for an example).
 {
 public:
 	PrivateKeyFactory();
@@ -47,11 +46,8 @@ public:
 
 
 class NetSSL_API PrivateKeyFactoryRegistrar
-	/// Registrar class which automatically registers PrivateKeyFactories at the PrivateKeyFactoryMgr.
-	///
-	/// You don't need to access this class directly. Use the macro
-	///     POCO_REGISTER_KEYFACTORY(namespace, PrivateKeyPassphraseHandlerName)
-	/// instead (see the documentation of PrivateKeyPassphraseHandler for an example).
+	/// Registers a PrivateKeyFactory at the PrivateKeyFactoryMgr of the SSLManager
+	/// when it is constructed.
 
 {
 public:
@@ -83,12 +79,6 @@ public:
 
 
 } // namespace Poco::Net
-
-
-// DEPRECATED: register the factory directly at the FactoryMgr:
-// Poco::Net::SSLManager::instance().privateKeyFactoryMgr().setFactory(name, new Poco::Net::PrivateKeyFactoryImpl<MyKeyHandler>());
-#define POCO_REGISTER_KEYFACTORY(API, PKCLS)	\
-	static Poco::Net::PrivateKeyFactoryRegistrar aRegistrar(std::string(#PKCLS), new Poco::Net::PrivateKeyFactoryImpl<PKCLS>());
 
 
 #endif // NetSSL_PrivateKeyFactory_INCLUDED
