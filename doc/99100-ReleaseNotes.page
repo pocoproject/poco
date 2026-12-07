@@ -198,6 +198,25 @@ runtime, and a chat service an application serves its users with.
     <*POCO_REGISTER_KEYFACTORY*> are removed; register a factory with
     <*SSLManager::instance().certificateHandlerFactoryMgr().setFactory()*> or
     <*privateKeyFactoryMgr().setFactory()*>. (GH #5446)
+  - <*Poco::Data::RecordSet::totalRowCount()*> is removed; use <*getTotalRowCount()*>. (GH #5446)
+  - <*Poco::Data::SQLChannel*>: the property <*async*> and <*SQLChannel::PROP_ASYNC*> are removed;
+    setting <*async*> throws <*PropertyNotSupportedException*>. Logging is always asynchronous.
+    (GH #5446)
+  - <*Poco::Data::ODBC::SessionImpl*>: the constructor with the arguments <*maxFieldSize*> as
+    <*Poco::Any*> and <*enforceCapability*> is removed; use the constructor that takes the login
+    timeout. (GH #5446)
+  - <*Poco::MongoDB*>: <*Database::INDEX_BACKGROUND*>, <*OpMsgMessage::CMD_MAP_REDUCE*> and
+    <*OpMsgMessage::CMD_COLL_STATS*> are removed. <*createIndex()*> did not send
+    <*INDEX_BACKGROUND*> to the server; for a background index build on a server older than 4.2,
+    pass <*background*> in <*extraOptions*>. Use the aggregation pipeline instead of
+    <*mapReduce*> and the <*$collStats*> stage instead of <*collStats*>. (GH #5446)
+  - <*Poco::Util::PropertyFileConfiguration*>: the constructors that take
+    <*AbstractConfiguration::Ptr*> are removed; pass the parent as <*AbstractConfiguration**> (for
+    example <*ptr.get()*>). The parent is not owned. (GH #5446)
+  - RemotingNG JSON-RPC, REST and SOAP: <*Transport::setUsername()*>, <*getUsername()*>,
+    <*setPassword()*> and <*getPassword()*> are removed; use <*setCredentials()*> and
+    <*getCredentials()*> with the <*Credentials::ATTR_USERNAME*> and
+    <*Credentials::ATTR_PASSWORD*> attributes. (GH #5446)
 
 !!Bug Fixes and Improvements
 
