@@ -46,6 +46,13 @@ cmake --build <build-dir> --parallel --target <Component>-testrunner
 | `POCO_SOO` | ON | Small object optimization in Foundation |
 | `POCO_ENABLE_STD_MUTEX` | OFF | `Poco::Mutex` and `Poco::FastMutex` on `std::recursive_mutex` and `std::mutex` |
 | `POCO_NO_FORK_EXEC` | OFF | `Poco::Process` without `fork()` and `exec*()` (Apple mobile platforms) |
+| `POCO_NO_FILECHANNEL` | OFF | `LoggingFactory` does not register `FileChannel` and `SimpleFileChannel` |
+| `POCO_NO_SPLITTERCHANNEL` | OFF | `LoggingFactory` does not register `SplitterChannel` |
+| `POCO_NO_SYSLOGCHANNEL` | ON on QNX, else OFF | `LoggingFactory` does not register `SyslogChannel` |
+| `POCO_NO_WSTRING` | ON on Cygwin and Android, else OFF | `Poco::UTF16String` and `Poco::UTF32String` without `wchar_t` and `std::wstring`, `Poco::cstrlen()` without its `wchar_t` overload; a configure error on Windows |
+| `POCO_NO_FPENVIRONMENT` | ON on Cygwin, iOS and Android, else OFF | `Poco::FPEnvironment` without access to the rounding mode and the floating-point exception flags |
+| `POCO_NO_SHAREDMEMORY` | ON on Android, else OFF | `Poco::SharedMemory` is a dummy that maps no memory |
+| `POCO_UTIL_NO_INIFILECONFIGURATION` | OFF | Util without `IniFileConfiguration`; `Application` does not load `.ini` files |
 | `ENABLE_FASTLOGGER` | ON | Quill-based FastLogger; switched off on unsupported platforms |
 | `POCO_UNBUNDLED` | OFF | Use system libraries instead of the bundled ones (see [dependencies.md](dependencies.md)) |
 | `POCO_SQLITE_UNBUNDLED` | OFF | Use the system SQLite only |

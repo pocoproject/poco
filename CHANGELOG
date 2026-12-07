@@ -280,6 +280,13 @@ Features:
   from another thread without sending anything above TCP: no TLS alert, no WebSocket close
   frame. SecureStreamSocketImpl (NetSSL_OpenSSL and NetSSL_Win) and WebSocketImpl forward it to
   the TCP socket.
+- GH #5689 CMake options POCO_NO_FILECHANNEL, POCO_NO_SPLITTERCHANNEL, POCO_NO_SYSLOGCHANNEL,
+  POCO_NO_WSTRING, POCO_NO_FPENVIRONMENT, POCO_NO_SHAREDMEMORY and
+  POCO_UTIL_NO_INIFILECONFIGURATION define the feature macros of the same name, which leave
+  features out of Foundation and Util. They are OFF by default, except POCO_NO_WSTRING on Cygwin
+  and Android, POCO_NO_FPENVIRONMENT on Cygwin, iOS and Android, POCO_NO_SHAREDMEMORY on Android
+  and POCO_NO_SYSLOGCHANNEL on QNX, the platforms that lack these features. POCO_NO_WSTRING is a
+  configuration error on Windows. The feature summary of the configuration shows their state.
 
 New Components:
 

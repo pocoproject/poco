@@ -35,7 +35,7 @@
 //
 // No syslog.h on QNX/BB10
 //
-#if defined(__QNXNTO__)
+#if defined(__QNXNTO__) && !defined(POCO_NO_SYSLOGCHANNEL)
 	#define POCO_NO_SYSLOGCHANNEL
 #endif
 

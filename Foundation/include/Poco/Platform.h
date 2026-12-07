@@ -244,7 +244,7 @@
 #endif
 
 
-#ifdef __SOFTFP__
+#if defined(__SOFTFP__) && !defined(POCO_NO_FPENVIRONMENT)
 #define POCO_NO_FPENVIRONMENT
 #endif
 

@@ -70,7 +70,9 @@ export namespace Poco::Util {
 	using Poco::Util::FilesystemConfiguration;
 	using Poco::Util::HelpFormatter;
 	using Poco::Util::IncompatibleOptionsException;
+	#ifndef POCO_UTIL_NO_INIFILECONFIGURATION
 	using Poco::Util::IniFileConfiguration;
+	#endif
 	using Poco::Util::IntValidator;
 	using Poco::Util::InvalidArgumentException;
 	#ifndef POCO_UTIL_NO_JSONCONFIGURATION

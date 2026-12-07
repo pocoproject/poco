@@ -117,6 +117,15 @@ if (POCO_ENABLE_STD_MUTEX)
 	target_compile_definitions(Foundation PUBLIC POCO_ENABLE_STD_MUTEX)
 endif()
 
+# PUBLIC: the headers and the test suites also test these macros.
+foreach(_poco_feature_macro
+		POCO_NO_FILECHANNEL POCO_NO_SPLITTERCHANNEL POCO_NO_SYSLOGCHANNEL
+		POCO_NO_WSTRING POCO_NO_FPENVIRONMENT POCO_NO_SHAREDMEMORY)
+	if (${_poco_feature_macro})
+		target_compile_definitions(Foundation PUBLIC ${_poco_feature_macro})
+	endif()
+endforeach()
+
 target_compile_definitions(Foundation PUBLIC POCO_CMAKE)
 
 target_include_directories(Foundation
@@ -151,7 +160,7 @@ if(WIN32)
 endif()
 
 if(CYGWIN)
-	target_compile_definitions(Foundation PUBLIC POCO_NO_FPENVIRONMENT POCO_NO_WSTRING _XOPEN_SOURCE=500 __BSD_VISIBLE)
+	target_compile_definitions(Foundation PUBLIC _XOPEN_SOURCE=500 __BSD_VISIBLE)
 else()
 	if(UNIX AND NOT ANDROID)
 		target_compile_definitions(Foundation PUBLIC POCO_OS_FAMILY_UNIX)
@@ -240,21 +249,13 @@ if(IOS)
 	target_compile_definitions(Foundation
 		PUBLIC
 			POCO_HAVE_IPv6
-			POCO_NO_FPENVIRONMENT
 			POCO_NO_STAT64
-			POCO_NO_SHAREDLIBS
 			POCO_NO_NET_IFTYPES
 	)
 endif()
 
 #Android
 if(ANDROID)
-	target_compile_definitions(Foundation
-		PUBLIC
-			POCO_NO_FPENVIRONMENT
-			POCO_NO_WSTRING
-			POCO_NO_SHAREDMEMORY
-	)
 	target_link_libraries(Foundation PUBLIC -llog)
 endif()
 

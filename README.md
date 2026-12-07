@@ -153,6 +153,27 @@ $ cmake .. -DPOCO_MINIMAL_BUILD=ON -DENABLE_FOUNDATION=ON -DENABLE_NET=ON \
 ```
 
 
+#### Leaving Out Features
+
+The following options leave single features out of Foundation and Util:
+
+  - `-DPOCO_NO_FILECHANNEL=ON`, `-DPOCO_NO_SPLITTERCHANNEL=ON`,
+    `-DPOCO_NO_SYSLOGCHANNEL=ON`: `LoggingFactory` does not register
+    the file, splitter and syslog channels, so a logging configuration
+    cannot create them by name.
+
+  - `-DPOCO_NO_WSTRING=ON`: `Poco::UTF16String` and `Poco::UTF32String`
+    without `wchar_t` and `std::wstring` (not supported on Windows).
+
+  - `-DPOCO_NO_FPENVIRONMENT=ON`: `Poco::FPEnvironment` does not
+    access the rounding mode and the floating-point exception flags.
+
+  - `-DPOCO_NO_SHAREDMEMORY=ON`: `Poco::SharedMemory` maps no memory.
+
+  - `-DPOCO_UTIL_NO_INIFILECONFIGURATION=ON`: Util without
+    `IniFileConfiguration`.
+
+
 #### Cross-Compiling
 
 With a proper CMake toolchain file (specified via the `CMAKE_TOOLCHAIN_FILE` CMake variable),
