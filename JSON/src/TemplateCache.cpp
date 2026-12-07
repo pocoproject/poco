@@ -45,7 +45,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 {
 	if (_pLogger)
 	{
-		poco_trace_f1(*_pLogger, "Trying to load %s", path.toString());
+		poco_trace_f(*_pLogger, "Trying to load %s", path.toString());
 	}
 
 	Path templatePath = resolvePath(path);
@@ -53,7 +53,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 
 	if (_pLogger)
 	{
-		poco_trace_f1(*_pLogger, "Path resolved to %s", templatePathname);
+		poco_trace_f(*_pLogger, "Path resolved to %s", templatePathname);
 	}
 
 	File templateFile(templatePathname);
@@ -67,7 +67,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 		{
 			if (_pLogger)
 			{
-				poco_information_f1(*_pLogger, "Loading template %s", templatePath.toString());
+				poco_information_f(*_pLogger, "Loading template %s", templatePath.toString());
 			}
 
 			tpl = new Template(templatePath);
@@ -81,7 +81,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 			{
 				if (_pLogger)
 				{
-					poco_error_f2(*_pLogger, "Template %s contains an error: %s", templatePath.toString(), jte.message());
+					poco_error_f(*_pLogger, "Template %s contains an error: %s", templatePath.toString(), jte.message());
 				}
 			}
 		}
@@ -89,7 +89,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 		{
 			if (_pLogger)
 			{
-				poco_error_f1(*_pLogger, "Template file %s doesn't exist", templatePath.toString());
+				poco_error_f(*_pLogger, "Template file %s doesn't exist", templatePath.toString());
 			}
 			throw FileNotFoundException(templatePathname);
 		}
@@ -101,7 +101,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 		{
 			if (_pLogger)
 			{
-				poco_information_f1(*_pLogger, "Reloading template %s", templatePath.toString());
+				poco_information_f(*_pLogger, "Reloading template %s", templatePath.toString());
 			}
 
 			tpl = new Template(templatePath);
@@ -115,7 +115,7 @@ Template::Ptr TemplateCache::getTemplate(const Path& path)
 			{
 				if (_pLogger)
 				{
-					poco_error_f2(*_pLogger, "Template %s contains an error: %s", templatePath.toString(), jte.message());
+					poco_error_f(*_pLogger, "Template %s contains an error: %s", templatePath.toString(), jte.message());
 				}
 			}
 		}
@@ -139,13 +139,13 @@ Path TemplateCache::resolvePath(const Path& path) const
 		{
 			if (_pLogger)
 			{
-				poco_trace_f2(*_pLogger, "%s template file resolved to %s", path.toString(), templatePath.toString());
+				poco_trace_f(*_pLogger, "%s template file resolved to %s", path.toString(), templatePath.toString());
 			}
 			return templatePath;
 		}
 		if (_pLogger)
 		{
-			poco_trace_f1(*_pLogger, "%s doesn't exist", templatePath.toString());
+			poco_trace_f(*_pLogger, "%s doesn't exist", templatePath.toString());
 		}
 	}
 
