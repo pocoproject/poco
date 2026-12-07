@@ -109,11 +109,6 @@ public:
 	[[nodiscard]] std::size_t size() const;
 		/// Returns the number of sockets monitored.
 
-	POCO_DEPRECATED("Use size() instead")
-	[[nodiscard]] int count() const;
-		/// Returns the number of sockets monitored.
-		/// This method is deprecated. Use size() instead.
-
 	void clear();
 		/// Removes all sockets from the PollSet.
 

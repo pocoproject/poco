@@ -155,8 +155,7 @@ public:
 		///
 		/// The default timeout is 250 milliseconds;
 		///
-		/// The timeout is passed to the Socket::select()
-		/// method.
+		/// The timeout is passed to PollSet::poll().
 
 	[[nodiscard]] Poco::Timespan getTimeout() const;
 		/// Returns the timeout.
