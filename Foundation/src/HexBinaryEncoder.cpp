@@ -14,10 +14,97 @@
 
 #include "Poco/HexBinaryEncoder.h"
 #include "HexBinaryCodec.h"
+#include <algorithm>
+#include <limits>
 #include <stdexcept>
 
 
 namespace Poco {
+
+
+namespace
+{
+	constexpr std::streamsize INPUT_CHUNK_SIZE = 1024;
+		/// xsputn() writes the output of a chunk of this many input bytes
+		/// with one sputn() call.
+
+	constexpr std::size_t MAX_BYTE_OUTPUT = 3;
+		/// Two digits and a line break.
+
+	constexpr std::size_t OUTPUT_BUFFER_SIZE = INPUT_CHUNK_SIZE * MAX_BYTE_OUTPUT;
+
+	constexpr int FAILED = -1;
+		/// Value of _uppercase in the failed state. It is set before output to
+		/// the stream buffer starts and replaced only when the output completed,
+		/// so it stays when the output fails or throws.
+
+
+	[[nodiscard]] int advanceLinePos(int linePos, int count)
+		/// Returns linePos + count, limited to the largest int to avoid an overflow
+		/// when no line length is set. A limited position is at or past every
+		/// positive line length, so line breaks follow as with an unlimited one.
+	{
+		if (linePos > std::numeric_limits<int>::max() - count) return std::numeric_limits<int>::max();
+		return linePos + count;
+	}
+
+
+	[[nodiscard]] std::size_t bytesToLineEnd(int linePos, int lineLength)
+		/// Returns the number of bytes up to and including the byte that
+		/// makes linePos reach or pass the positive lineLength.
+	{
+		if (linePos >= lineLength) return 1;
+		return static_cast<std::size_t>((lineLength - linePos - 1) / 2 + 1);
+	}
+
+
+	[[nodiscard]] std::size_t encodeLines(const char* pIn, std::size_t count, bool uppercase, int lineLength, int& linePos, char* pOut)
+		/// Encodes count bytes from pIn into pOut and, if lineLength is
+		/// positive, appends a line break after each byte that makes linePos
+		/// reach or pass lineLength, as HexBinaryEncoderBuf::writeToDevice()
+		/// does. Returns the number of characters stored.
+	{
+		std::size_t length = 0;
+		while (count > 0)
+		{
+			const std::size_t run = lineLength > 0 ? std::min(count, bytesToLineEnd(linePos, lineLength)) : count;
+			HexBinaryCodec::encodeBytes(pIn, run, uppercase, pOut + length);
+			pIn += run;
+			count -= run;
+			length += 2 * run;
+			linePos = advanceLinePos(linePos, static_cast<int>(2 * run));
+			if (lineLength > 0 && linePos >= lineLength)
+			{
+				pOut[length++] = '\n';
+				linePos = 0;
+			}
+		}
+		return length;
+	}
+
+
+	[[nodiscard]] std::size_t acceptedBytes(std::size_t count, int lineLength, int linePos, std::streamsize accepted)
+		/// Returns the number of bytes whose digits, and the line break that
+		/// follows them, are within the first accepted characters that
+		/// encodeLines() stored for count bytes, starting at linePos.
+	{
+		std::size_t bytes = 0;
+		std::streamsize end = 0;
+		while (bytes < count)
+		{
+			end += 2;
+			linePos = advanceLinePos(linePos, 2);
+			if (lineLength > 0 && linePos >= lineLength)
+			{
+				end += 1;
+				linePos = 0;
+			}
+			if (end > accepted) break;
+			++bytes;
+		}
+		return bytes;
+	}
+}
 
 
 HexBinaryEncoderBuf::HexBinaryEncoderBuf(std::ostream& ostr):
@@ -62,112 +149,51 @@ void HexBinaryEncoderBuf::setUppercase(bool flag)
 
 int HexBinaryEncoderBuf::writeToDevice(char c)
 {
-        static constexpr int eof = std::char_traits<char>::eof();
+	static constexpr int eof = std::char_traits<char>::eof();
 
-        if (_uppercase < 0) return eof;
+	if (_uppercase < 0) return eof;
 
-        char encoded[2];
-        HexBinaryCodec::encodeByte(
-                static_cast<unsigned char>(c), _uppercase != 0, encoded);
+	char encoded[2];
+	HexBinaryCodec::encodeByte(static_cast<unsigned char>(c), _uppercase != 0, encoded);
 
-        if (_buf.sputc(encoded[0]) == eof)
-        {
-                _uppercase = -1;
-                return eof;
-        }
-        ++_pos;
+	const int uppercase = _uppercase;
+	_uppercase = FAILED;
+	if (_buf.sputc(encoded[0]) == eof || _buf.sputc(encoded[1]) == eof) return eof;
 
-        if (_buf.sputc(encoded[1]) == eof)
-        {
-                _uppercase = -1;
-                return eof;
-        }
+	_pos = advanceLinePos(_pos, 2);
+	if (_lineLength > 0 && _pos >= _lineLength)
+	{
+		if (_buf.sputc('\n') == eof) return eof;
+		_pos = 0;
+	}
 
-        if (++_pos >= _lineLength && _lineLength > 0)
-        {
-                if (_buf.sputc('\n') == eof)
-                {
-                        _uppercase = -1;
-                        return eof;
-                }
-                _pos = 0;
-        }
-        return charToInt(c);
+	_uppercase = uppercase;
+	return charToInt(c);
 }
 
 
-std::streamsize HexBinaryEncoderBuf::xsputn(
-        const char* s, std::streamsize n)
+std::streamsize HexBinaryEncoderBuf::xsputn(const char* s, std::streamsize n)
 {
-        if (n <= 0 || _uppercase < 0) return 0;
+	if (n <= 0 || _uppercase < 0) return 0;
 
-        static constexpr std::streamsize CHUNK_SIZE = 1024;
-        char encoded[CHUNK_SIZE * 3];
-        std::streamsize outputEnds[CHUNK_SIZE];
-
-        std::streamsize copied = 0;
-
-        while (copied < n)
-        {
-                const std::streamsize chunk =
-                        (n - copied < CHUNK_SIZE) ? n - copied : CHUNK_SIZE;
-
-                std::streamsize outputPos = 0;
-                int linePos = _pos;
-
-                for (std::streamsize i = 0; i < chunk; ++i)
-                {
-                        const unsigned char c =
-                                static_cast<unsigned char>(s[copied + i]);
-
-                        HexBinaryCodec::encodeByte(
-                                c, _uppercase != 0, encoded + outputPos);
-                        outputPos += 2;
-                        linePos += 2;
-
-                        if (_lineLength > 0 && linePos >= _lineLength)
-                        {
-                                encoded[outputPos++] = '\n';
-                                linePos = 0;
-                        }
-
-                        outputEnds[i] = outputPos;
-                }
-
-                const std::streamsize written = _buf.sputn(encoded, outputPos);
-
-                if (written == outputPos)
-                {
-                        _pos = linePos;
-                        copied += chunk;
-                        continue;
-                }
-
-                const std::streamsize accepted =
-                        written < 0 ? 0 :
-                        (written > outputPos ? outputPos : written);
-
-                for (std::streamsize i = 0; i < accepted; ++i)
-                {
-                        if (encoded[i] == '\n')
-                                _pos = 0;
-                        else
-                                ++_pos;
-                }
-
-                std::streamsize completed = 0;
-                while (completed < chunk &&
-                        outputEnds[completed] <= accepted)
-                {
-                        ++completed;
-                }
-
-                // A partially emitted hexadecimal byte cannot be resumed safely.
-                _uppercase = -1;
-                return copied + completed;
-        }
-
-        return copied;
+	const int uppercase = _uppercase;
+	for (std::streamsize chunkStart = 0; chunkStart < n; chunkStart += INPUT_CHUNK_SIZE)
+	{
+		const auto count = static_cast<std::size_t>(std::min(n - chunkStart, INPUT_CHUNK_SIZE));
+		char buffer[OUTPUT_BUFFER_SIZE];
+		int linePos = _pos;
+		const auto length = static_cast<std::streamsize>(encodeLines(s + chunkStart, count, uppercase != 0, _lineLength, linePos, buffer));
+		_uppercase = FAILED;
+		const std::streamsize written = _buf.sputn(buffer, length);
+		if (written != length)
+		{
+			// A partially written byte cannot be resumed.
+			return chunkStart + static_cast<std::streamsize>(acceptedBytes(count, _lineLength, _pos, written));
+		}
+		_uppercase = uppercase;
+		_pos = linePos;
+	}
+	return n;
 }
 
 
@@ -179,14 +205,7 @@ std::string HexBinaryEncoder::encode(std::string_view data, bool uppercase)
                 throw std::length_error("HexBinary encoded data is too large");
 
         result.resize(data.size() * 2);
-
-        for (std::size_t i = 0; i < data.size(); ++i)
-        {
-                HexBinaryCodec::encodeByte(
-                        static_cast<unsigned char>(data[i]),
-                        uppercase,
-                        &result[i * 2]);
-        }
+	HexBinaryCodec::encodeBytes(data.data(), data.size(), uppercase, result.data());
 
         return result;
 }
@@ -200,14 +219,14 @@ int HexBinaryEncoderBuf::close()
 
         if (sync() == eof)
         {
-                _uppercase = -1;
+                _uppercase = FAILED;
                 return eof;
         }
 
         const int result = _buf.pubsync();
 
         if (result == eof)
-                _uppercase = -1;
+                _uppercase = FAILED;
 
         return result;
 }

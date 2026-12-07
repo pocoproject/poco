@@ -14,10 +14,101 @@
 
 #include "Poco/Base64Encoder.h"
 #include "Base64Codec.h"
+#include <algorithm>
+#include <limits>
 #include <stdexcept>
 
 
 namespace Poco {
+
+
+namespace
+{
+	constexpr std::streamsize INPUT_CHUNK_SIZE = 1024;
+		/// xsputn() writes the output of the groups that end in a chunk
+		/// of this many input bytes with one sputn() call.
+
+	constexpr std::size_t MAX_CHUNK_GROUPS = (INPUT_CHUNK_SIZE + 2) / 3;
+		/// A chunk also ends the group that starts in the chunk before it.
+
+	constexpr std::size_t MAX_GROUP_OUTPUT = 6;
+		/// Four characters and a line break.
+
+	constexpr std::size_t OUTPUT_BUFFER_SIZE = MAX_CHUNK_GROUPS * MAX_GROUP_OUTPUT;
+
+	constexpr int FAILED = -1;
+		/// Value of _groupLength in the failed state. It is set before output to
+		/// the stream buffer starts and replaced only when the output completed,
+		/// so it stays when the output fails or throws.
+
+
+	[[nodiscard]] int advanceLinePos(int linePos, int count)
+		/// Returns linePos + count, limited to the largest int to avoid an overflow
+		/// when no line length is set. A limited position is at or past every
+		/// positive line length, so line breaks follow as with an unlimited one.
+	{
+		if (linePos > std::numeric_limits<int>::max() - count) return std::numeric_limits<int>::max();
+		return linePos + count;
+	}
+
+
+	[[nodiscard]] std::size_t groupsToLineEnd(int linePos, int lineLength)
+		/// Returns the number of groups up to and including the group that
+		/// makes linePos reach or pass the positive lineLength.
+	{
+		if (linePos >= lineLength) return 1;
+		return static_cast<std::size_t>((lineLength - linePos - 1) / 4 + 1);
+	}
+
+
+	[[nodiscard]] std::size_t encodeLines(const char* pIn, std::size_t groups, const unsigned char* pAlphabet, int lineLength, int& linePos, char* pOut)
+		/// Encodes groups * 3 bytes from pIn into pOut and, if lineLength is
+		/// positive, appends a line break after each group that makes linePos
+		/// reach or pass lineLength, as Base64EncoderBuf::writeToDevice() does.
+		/// Returns the number of characters stored.
+	{
+		std::size_t length = 0;
+		while (groups > 0)
+		{
+			const std::size_t run = lineLength > 0 ? std::min(groups, groupsToLineEnd(linePos, lineLength)) : groups;
+			Base64Codec::encodeGroups(pIn, run, pAlphabet, pOut + length);
+			pIn += 3 * run;
+			groups -= run;
+			length += 4 * run;
+			linePos = advanceLinePos(linePos, static_cast<int>(4 * run));
+			if (lineLength > 0 && linePos >= lineLength)
+			{
+				pOut[length++] = '\r';
+				pOut[length++] = '\n';
+				linePos = 0;
+			}
+		}
+		return length;
+	}
+
+
+	[[nodiscard]] std::size_t acceptedGroups(std::size_t groups, int lineLength, int linePos, std::streamsize accepted)
+		/// Returns the number of groups whose characters, and the line break
+		/// that follows them, are within the first accepted characters that
+		/// encodeLines() stored for groups, starting at linePos.
+	{
+		std::size_t count = 0;
+		std::streamsize end = 0;
+		while (count < groups)
+		{
+			end += 4;
+			linePos = advanceLinePos(linePos, 4);
+			if (lineLength > 0 && linePos >= lineLength)
+			{
+				end += 2;
+				linePos = 0;
+			}
+			if (end > accepted) break;
+			++count;
+		}
+		return count;
+	}
+}
 
 
 const unsigned char Base64EncoderBuf::OUT_ENCODING[64] =
@@ -84,158 +175,78 @@ int Base64EncoderBuf::getLineLength() const
 
 int Base64EncoderBuf::writeToDevice(char c)
 {
-        static constexpr int eof = std::char_traits<char>::eof();
+	static constexpr int eof = std::char_traits<char>::eof();
 
-        if (_groupLength < 0) return eof;
+	if (_groupLength < 0) return eof;
 
-        _group[_groupLength++] = static_cast<unsigned char>(c);
+	_group[_groupLength++] = static_cast<unsigned char>(c);
 
-        if (_groupLength == 3)
-        {
-                unsigned char idx = _group[0] >> 2;
-                if (_buf.sputc(_pOutEncoding[idx]) == eof)
-                {
-                        _groupLength = -1;
-                        return eof;
-                }
+	if (_groupLength == 3)
+	{
+		_groupLength = FAILED;
+		char encoded[4];
+		Base64Codec::encodeGroup(_group[0], _group[1], _group[2], _pOutEncoding, encoded);
+		for (const char ch: encoded)
+		{
+			if (_buf.sputc(ch) == eof) return eof;
+		}
 
-                idx = ((_group[0] & 0x03) << 4) | (_group[1] >> 4);
-                if (_buf.sputc(_pOutEncoding[idx]) == eof)
-                {
-                        _groupLength = -1;
-                        return eof;
-                }
+		_pos = advanceLinePos(_pos, 4);
+		if (_lineLength > 0 && _pos >= _lineLength)
+		{
+			if (_buf.sputc('\r') == eof || _buf.sputc('\n') == eof) return eof;
+			_pos = 0;
+		}
 
-                idx = ((_group[1] & 0x0F) << 2) | (_group[2] >> 6);
-                if (_buf.sputc(_pOutEncoding[idx]) == eof)
-                {
-                        _groupLength = -1;
-                        return eof;
-                }
+		_groupLength = 0;
+	}
 
-                idx = _group[2] & 0x3F;
-                if (_buf.sputc(_pOutEncoding[idx]) == eof)
-                {
-                        _groupLength = -1;
-                        return eof;
-                }
-
-                _pos += 4;
-
-                if (_lineLength > 0 && _pos >= _lineLength)
-                {
-                        if (_buf.sputc('\r') == eof ||
-                                _buf.sputc('\n') == eof)
-                        {
-                                _groupLength = -1;
-                                return eof;
-                        }
-
-                        _pos = 0;
-                }
-
-                _groupLength = 0;
-        }
-
-        return charToInt(c);
+	return charToInt(c);
 }
 
 
-std::streamsize Base64EncoderBuf::xsputn(
-        const char* s, std::streamsize n)
+std::streamsize Base64EncoderBuf::xsputn(const char* s, std::streamsize n)
 {
-        if (n <= 0 || _groupLength < 0) return 0;
+	static constexpr int eof = std::char_traits<char>::eof();
 
-        static constexpr std::streamsize CHUNK_SIZE = 1024;
+	if (n <= 0 || _groupLength < 0) return 0;
 
-        char encoded[CHUNK_SIZE * 2 + 8];
-        std::streamsize outputEnds[CHUNK_SIZE];
+	std::streamsize next = 0;
+	while (_groupLength > 0)
+	{
+		if (next == n) return n;
+		if (writeToDevice(s[next++]) == eof) return 0;
+	}
 
-        std::streamsize copied = 0;
+	for (std::streamsize chunkStart = 0; chunkStart < n; chunkStart += INPUT_CHUNK_SIZE)
+	{
+		const std::streamsize chunkEnd = std::min(n, chunkStart + INPUT_CHUNK_SIZE);
+		const auto groups = static_cast<std::size_t>((chunkEnd - next) / 3);
+		if (groups == 0) continue;
 
-        while (copied < n)
-        {
-                const std::streamsize chunk =
-                        (n - copied < CHUNK_SIZE)
-                        ? n - copied
-                        : CHUNK_SIZE;
+		char buffer[OUTPUT_BUFFER_SIZE];
+		int linePos = _pos;
+		const auto length = static_cast<std::streamsize>(encodeLines(s + next, groups, _pOutEncoding, _lineLength, linePos, buffer));
+		_groupLength = FAILED;
+		const std::streamsize written = _buf.sputn(buffer, length);
+		if (written != length)
+		{
+			// A partially written group cannot be resumed. All bytes before the
+			// chunk count as written, also the first bytes of a group that ends
+			// in the chunk.
+			const auto completed = static_cast<std::streamsize>(3 * acceptedGroups(groups, _lineLength, _pos, written));
+			return std::max(chunkStart, next + completed);
+		}
+		_groupLength = 0;
+		_pos = linePos;
+		next += static_cast<std::streamsize>(3 * groups);
+	}
 
-                unsigned char group[3];
-                int groupLength = _groupLength;
-
-                for (int i = 0; i < groupLength; ++i)
-                        group[i] = _group[i];
-
-                int linePos = _pos;
-                std::streamsize outputPos = 0;
-
-                for (std::streamsize i = 0; i < chunk; ++i)
-                {
-                        group[groupLength++] =
-                                static_cast<unsigned char>(s[copied + i]);
-
-                        if (groupLength == 3)
-                        {
-                                Base64Codec::encodeGroup(
-                                        group[0], group[1], group[2],
-                                        _pOutEncoding, encoded + outputPos);
-
-                                outputPos += 4;
-                                linePos += 4;
-
-                                if (_lineLength > 0 && linePos >= _lineLength)
-                                {
-                                        encoded[outputPos++] = '\r';
-                                        encoded[outputPos++] = '\n';
-                                        linePos = 0;
-                                }
-
-                                // Record the end of this complete encoded group.
-                                outputEnds[i] = outputPos;
-                                groupLength = 0;
-                        }
-                        else
-                        {
-                                outputEnds[i] = 0;
-                        }
-                }
-
-                const std::streamsize written = outputPos > 0
-                        ? _buf.sputn(encoded, outputPos)
-                        : 0;
-
-                if (outputPos > 0 && written != outputPos)
-                {
-                        const std::streamsize accepted =
-                                written < 0 ? 0 :
-                                (written > outputPos ? outputPos : written);
-
-                        std::streamsize completed = 0;
-
-                        for (std::streamsize i = 0; i < chunk; ++i)
-                        {
-                                if (outputEnds[i] > 0 &&
-                                        outputEnds[i] <= accepted)
-                                {
-                                        completed = i + 1;
-                                }
-                        }
-
-                        // A partially emitted encoded group cannot be resumed safely.
-                        _groupLength = -1;
-                        return copied + completed;
-                }
-
-                for (int i = 0; i < groupLength; ++i)
-                        _group[i] = group[i];
-
-                _groupLength = groupLength;
-                _pos = linePos;
-
-                copied += chunk;
-        }
-
-        return copied;
+	while (next < n)
+	{
+		_group[_groupLength++] = static_cast<unsigned char>(s[next++]);
+	}
+	return n;
 }
 
 
@@ -248,7 +259,7 @@ int Base64EncoderBuf::close()
 
         if (sync() == eof)
         {
-                _groupLength = -1;
+                _groupLength = FAILED;
                 return eof;
         }
 
@@ -282,21 +293,18 @@ int Base64EncoderBuf::close()
                         tail[tailLength++] = '=';
         }
 
-        for (int i = 0; i < tailLength; ++i)
-        {
-                if (_buf.sputc(tail[i]) == eof)
-                {
-                        _groupLength = -1;
-                        return eof;
-                }
-        }
+	_groupLength = FAILED;
+	for (int i = 0; i < tailLength; ++i)
+	{
+		if (_buf.sputc(tail[i]) == eof) return eof;
+	}
 
-        _groupLength = 0;
+	_groupLength = 0;
 
         const int result = _buf.pubsync();
 
         if (result == eof)
-                _groupLength = -1;
+                _groupLength = FAILED;
 
         return result;
 }
@@ -330,21 +338,9 @@ std::string Base64Encoder::encode(std::string_view data, int options)
         outputSize += tailSize;
         result.resize(outputSize);
 
-        std::size_t inputPos = 0;
-        std::size_t outputPos = 0;
-
-        for (std::size_t i = 0; i < fullGroups; ++i)
-        {
-                Base64Codec::encodeGroup(
-                        static_cast<unsigned char>(data[inputPos]),
-                        static_cast<unsigned char>(data[inputPos + 1]),
-                        static_cast<unsigned char>(data[inputPos + 2]),
-                        alphabet,
-                        &result[outputPos]);
-
-                inputPos += 3;
-                outputPos += 4;
-        }
+	Base64Codec::encodeGroups(data.data(), fullGroups, alphabet, result.data());
+	const std::size_t inputPos = 3 * fullGroups;
+	std::size_t outputPos = 4 * fullGroups;
 
         if (remainder > 0)
         {

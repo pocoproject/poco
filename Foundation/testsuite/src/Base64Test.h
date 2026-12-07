@@ -32,6 +32,10 @@ public:
 	void testDecoderNoPadding();
 	void testEncodeDecode();
 	void testDecoderMalformed();
+	void testEncoderSinkThrows();
+	void testDecoderSourceConsumption();
+	void testDecoderLargeInput();
+	void testEncoderLinePositionLimit();
 
 	void setUp();
 	void tearDown();

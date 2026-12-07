@@ -15,9 +15,12 @@
 #include "Poco/Base64Decoder.h"
 #include "Poco/Exception.h"
 #include "Poco/StreamCopier.h"
+#include <algorithm>
+#include <iterator>
 #include <sstream>
 #include <streambuf>
 #include <random>
+#include <vector>
 
 
 using Poco::Base64Encoder;
@@ -31,6 +34,10 @@ namespace
         constexpr int MAX_RANDOM_BYTE_VALUE = 0xFF;
         constexpr std::mt19937::result_type BASE64_RANDOM_SEED = 0x4815587;
         constexpr std::mt19937::result_type BASE64_DECODE_RANDOM_SEED = 0x4815588;
+	constexpr std::mt19937::result_type BASE64_LARGE_INPUT_SEED = 0x4815589;
+
+	constexpr std::size_t DECODER_BLOCK_SIZE = 4096;
+		/// Maximum number of characters that the stream decoder reads as one block.
 
 	std::string decode(const std::string& encoded, int options = 0)
 		/// Returns the decoded data, or the message of the DataFormatException thrown.
@@ -51,6 +58,237 @@ namespace
 		}
 		return result;
 	}
+
+
+	class ThrowingSink: public std::streambuf
+		/// A sink that throws from overflow() and xsputn() while it is armed,
+		/// and stores the characters it gets otherwise.
+	{
+	public:
+		void arm(bool armed)
+		{
+			_armed = armed;
+		}
+
+		[[nodiscard]] const std::string& str() const
+		{
+			return _output;
+		}
+
+	protected:
+		int_type overflow(int_type c) override
+		{
+			if (_armed) throw Poco::IOException("sink failed");
+			if (!traits_type::eq_int_type(c, traits_type::eof())) _output.push_back(traits_type::to_char_type(c));
+			return traits_type::not_eof(c);
+		}
+
+		std::streamsize xsputn(const char* data, std::streamsize count) override
+		{
+			if (_armed) throw Poco::IOException("sink failed");
+			_output.append(data, static_cast<std::size_t>(count));
+			return count;
+		}
+
+	private:
+		bool _armed = true;
+		std::string _output;
+	};
+
+
+	class PieceSource: public std::streambuf
+		/// A source that delivers its input in pieces of PIECE_SIZE characters
+		/// and counts the underflow() calls that ask for the next piece.
+	{
+	public:
+		explicit PieceSource(const std::string& input): _input(input)
+		{
+			setg(_piece, _piece, _piece);
+		}
+
+		[[nodiscard]] int underflows() const
+		{
+			return _underflows;
+		}
+
+	protected:
+		int_type underflow() override
+		{
+			++_underflows;
+			if (_next == _input.size()) return traits_type::eof();
+			const std::size_t size = std::min(PIECE_SIZE, _input.size() - _next);
+			_input.copy(_piece, size, _next);
+			_next += size;
+			setg(_piece, _piece, _piece + size);
+			return traits_type::to_int_type(_piece[0]);
+		}
+
+	private:
+		static constexpr std::size_t PIECE_SIZE = 16;
+
+		std::string _input;
+		std::size_t _next = 0;
+		char _piece[PIECE_SIZE] = {};
+		int _underflows = 0;
+	};
+
+
+	std::string encode(const std::string& data, int lineLength, int options = 0)
+		/// Returns data encoded with options and lines of lineLength characters.
+	{
+		std::ostringstream ostr;
+		Base64Encoder encoder(ostr, options);
+		encoder.rdbuf()->setLineLength(lineLength);
+		encoder.write(data.data(), static_cast<std::streamsize>(data.size()));
+		encoder.close();
+		return ostr.str();
+	}
+
+
+	std::string testData(std::size_t size)
+		/// Returns size bytes of varying values.
+	{
+		std::string data;
+		for (std::size_t i = 0; i < size; ++i)
+		{
+			data += static_cast<char>(i * 37 + 11);
+		}
+		return data;
+	}
+
+
+	std::string unread(std::istream& source)
+		/// Returns the characters that the decoder has left in source.
+	{
+		return std::string(std::istreambuf_iterator<char>(source), std::istreambuf_iterator<char>());
+	}
+
+
+	std::string messageOf(const DataFormatException& exc)
+		/// Returns the message of exc without the stack trace that a build
+		/// with ENABLE_TRACE appends after a line break.
+	{
+		return exc.message().substr(0, exc.message().find('\n'));
+	}
+
+
+	std::string readWithGet(std::istream& decoder)
+		/// Reads decoder to the end with get(), and returns the message of the
+		/// DataFormatException thrown.
+	{
+		try
+		{
+			while (decoder.get() != std::char_traits<char>::eof())
+			{
+			}
+		}
+		catch (DataFormatException& exc)
+		{
+			return messageOf(exc);
+		}
+		return "no exception";
+	}
+
+
+	std::string readWithRead(std::istream& decoder, std::streamsize count)
+		/// Reads count bytes from decoder with one read(), and returns the
+		/// message of the DataFormatException thrown.
+	{
+		std::string buffer(static_cast<std::size_t>(count), '\0');
+		try
+		{
+			decoder.read(buffer.data(), count);
+		}
+		catch (DataFormatException& exc)
+		{
+			return messageOf(exc);
+		}
+		return "no exception";
+	}
+
+
+	std::string withSpaces(std::string encoded)
+		/// Returns encoded with spaces at the positions around the end of the
+		/// first block of the stream decoder and at the end of the second block.
+	{
+		const std::size_t positions[] = {DECODER_BLOCK_SIZE - 1, DECODER_BLOCK_SIZE, DECODER_BLOCK_SIZE + 1, 2 * DECODER_BLOCK_SIZE};
+		for (const std::size_t pos: positions)
+		{
+			encoded.insert(pos, 1, ' ');
+		}
+		return encoded;
+	}
+
+
+	std::string decodeWithRead(std::streambuf& source, int options, std::streamsize count)
+		/// Decodes source with read() calls of count bytes until a read()
+		/// returns fewer bytes, and returns the bytes read.
+	{
+		std::istream istr(&source);
+		Base64Decoder decoder(istr, options);
+		std::string result;
+		std::string buffer(static_cast<std::size_t>(count), '\0');
+		do
+		{
+			decoder.read(buffer.data(), count);
+			result.append(buffer, 0, static_cast<std::size_t>(decoder.gcount()));
+		}
+		while (decoder.gcount() == count);
+		return result;
+	}
+
+
+	std::string decodeWithGet(std::streambuf& source, int options)
+		/// Decodes source with get() until the end, and returns the bytes read.
+	{
+		std::istream istr(&source);
+		Base64Decoder decoder(istr, options);
+		std::string result;
+		for (int c = decoder.get(); c != std::char_traits<char>::eof(); c = decoder.get())
+		{
+			result += static_cast<char>(c);
+		}
+		return result;
+	}
+
+
+	class CountingSink: public std::streambuf
+		/// A sink that accepts every character and counts the characters
+		/// and the line feeds it gets.
+	{
+	public:
+		[[nodiscard]] Poco::UInt64 characters() const
+		{
+			return _characters;
+		}
+
+		[[nodiscard]] Poco::UInt64 lineFeeds() const
+		{
+			return _lineFeeds;
+		}
+
+	protected:
+		int_type overflow(int_type c) override
+		{
+			if (!traits_type::eq_int_type(c, traits_type::eof()))
+			{
+				++_characters;
+				if (traits_type::to_char_type(c) == '\n') ++_lineFeeds;
+			}
+			return traits_type::not_eof(c);
+		}
+
+		std::streamsize xsputn(const char* data, std::streamsize count) override
+		{
+			_characters += static_cast<Poco::UInt64>(count);
+			_lineFeeds += static_cast<Poco::UInt64>(std::count(data, data + count, '\n'));
+			return count;
+		}
+
+	private:
+		Poco::UInt64 _characters = 0;
+		Poco::UInt64 _lineFeeds = 0;
+	};
 }
 
 
@@ -958,6 +1196,248 @@ void Base64Test::testDecoderMalformed()
 }
 
 
+void Base64Test::testEncoderSinkThrows()
+{
+	static constexpr int eof = std::char_traits<char>::eof();
+	const std::string data(100, 'x');
+	const auto size = static_cast<std::streamsize>(data.size());
+
+	{
+		// The sink throws while the group that put() completes is written.
+		ThrowingSink output;
+		std::ostream sink(&output);
+		Base64Encoder encoder(sink);
+		encoder.put('a');
+		encoder.put('b');
+		assertTrue(encoder.good());
+		encoder.put('c');
+		assertTrue(encoder.bad());
+
+		output.arm(false);
+		encoder.clear();
+		encoder.write(data.data(), size);
+		assertTrue(encoder.bad());
+		assertTrue(encoder.close() == eof);
+		assertTrue(output.str().empty());
+	}
+
+	{
+		// The same, with the stream buffer written directly.
+		ThrowingSink output;
+		std::ostream sink(&output);
+		Base64Encoder encoder(sink);
+		encoder.put('a');
+		encoder.put('b');
+		encoder.put('c');
+		assertTrue(encoder.bad());
+
+		output.arm(false);
+		assertEqual(static_cast<std::streamsize>(0), encoder.rdbuf()->sputn(data.data(), size));
+		assertTrue(encoder.close() == eof);
+		assertTrue(output.str().empty());
+	}
+
+	{
+		// The sink throws while write() completes the group that put() started.
+		ThrowingSink output;
+		output.arm(false);
+		std::ostream sink(&output);
+		Base64Encoder encoder(sink);
+		encoder.put('a');
+		output.arm(true);
+		encoder.write(data.data(), size);
+		assertTrue(encoder.bad());
+
+		output.arm(false);
+		encoder.clear();
+		assertTrue(encoder.close() == eof);
+		assertTrue(output.str().empty());
+	}
+
+	{
+		// The sink throws from the block output of write().
+		ThrowingSink output;
+		std::ostream sink(&output);
+		Base64Encoder encoder(sink);
+		encoder.write(data.data(), size);
+		assertTrue(encoder.bad());
+
+		output.arm(false);
+		encoder.clear();
+		assertTrue(encoder.close() == eof);
+		assertTrue(output.str().empty());
+	}
+}
+
+
+void Base64Test::testDecoderSourceConsumption()
+{
+	static constexpr std::streamsize MAX_READ = 1000;
+	const std::string encoded = encode(testData(100), 16);
+
+	// read() consumes the same characters as get() for the same bytes.
+	const std::streamsize counts[] = {1, 2, 3, 4, 5, 30, 31};
+	for (const std::streamsize count: counts)
+	{
+		std::istringstream sourceGet(encoded);
+		Base64Decoder decoderGet(sourceGet);
+		std::string bytesGet;
+		for (std::streamsize i = 0; i < count; ++i)
+		{
+			bytesGet += static_cast<char>(decoderGet.get());
+		}
+
+		std::istringstream sourceRead(encoded);
+		Base64Decoder decoderRead(sourceRead);
+		std::string bytesRead(static_cast<std::size_t>(count), '\0');
+		decoderRead.read(bytesRead.data(), count);
+		assertEqual(count, decoderRead.gcount());
+		assertEqual(bytesGet, bytesRead);
+		assertEqual(unread(sourceGet), unread(sourceRead));
+	}
+
+	{
+		// After an invalid character, read() leaves the same characters in the source as get().
+		std::string invalid = encoded;
+		invalid.insert(40, 1, '!');
+		std::istringstream sourceGet(invalid);
+		Base64Decoder decoderGet(sourceGet);
+		decoderGet.exceptions(std::ios::badbit);
+		std::istringstream sourceRead(invalid);
+		Base64Decoder decoderRead(sourceRead);
+		decoderRead.exceptions(std::ios::badbit);
+
+		const std::string message = readWithGet(decoderGet);
+		assertEqual(std::string("invalid Base64 character '!' at position 40"), message);
+		assertEqual(message, readWithRead(decoderRead, MAX_READ));
+		assertEqual(invalid.substr(41), unread(sourceGet));
+		assertEqual(invalid.substr(41), unread(sourceRead));
+	}
+
+	{
+		// read() does not ask the source for more input once the invalid character is buffered.
+		const std::string valid = encode(testData(200), 0);
+		const std::string input = valid.substr(0, 10) + '!' + valid.substr(10, 200);
+		PieceSource sourceGet(input);
+		std::istream istrGet(&sourceGet);
+		Base64Decoder decoderGet(istrGet);
+		decoderGet.exceptions(std::ios::badbit);
+		PieceSource sourceRead(input);
+		std::istream istrRead(&sourceRead);
+		Base64Decoder decoderRead(istrRead);
+		decoderRead.exceptions(std::ios::badbit);
+
+		const std::string message = readWithGet(decoderGet);
+		assertEqual(std::string("invalid Base64 character '!' at position 10"), message);
+		assertEqual(message, readWithRead(decoderRead, MAX_READ));
+		assertEqual(sourceGet.underflows(), sourceRead.underflows());
+	}
+
+	{
+		// After data following the final group, a retry reports data after padding again.
+		std::istringstream source("YWJjYQ==   XQUJD");
+		Base64Decoder decoder(source);
+		decoder.exceptions(std::ios::badbit);
+		assertEqual(std::string("Base64 data after padding: 'X' at position 11"), readWithRead(decoder, 9));
+		decoder.clear();
+		assertEqual(std::string("Base64 data after padding: 'Q' at position 12"), readWithRead(decoder, 9));
+	}
+}
+
+
+void Base64Test::testDecoderLargeInput()
+{
+	static constexpr std::size_t DATA_SIZE = 10000;
+	static constexpr std::streamsize READ_SIZE = 1000;
+	static constexpr int MIME_LINE_LENGTH = 76;
+	static constexpr int SHORT_LINE_LENGTH = 5;
+
+	struct Encoding
+	{
+		int lineLength;
+		int options;
+	};
+	const Encoding encodings[] = {
+		{0, 0},
+		{MIME_LINE_LENGTH, 0},
+		{SHORT_LINE_LENGTH, 0},
+		{0, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING}
+	};
+
+	std::mt19937 rng(BASE64_LARGE_INPUT_SEED);
+	std::uniform_int_distribution<int> byteDistribution(0, MAX_RANDOM_BYTE_VALUE);
+	// With one byte more, the final group has two bytes instead of one.
+	for (const std::size_t size: {DATA_SIZE, DATA_SIZE + 1})
+	{
+		std::string data(size, '\0');
+		for (char& byte: data)
+		{
+			byte = static_cast<char>(byteDistribution(rng));
+		}
+		const auto dataSize = static_cast<std::streamsize>(size);
+
+		for (const Encoding& encoding: encodings)
+		{
+			const std::string encoded = encode(data, encoding.lineLength, encoding.options);
+			std::vector<std::string> inputs = {encoded};
+			if ((encoding.options & Poco::BASE64_URL_ENCODING) == 0) inputs.push_back(withSpaces(encoded));
+
+			for (const std::string& input: inputs)
+			{
+				// One read() of more bytes than the data returns the data, so gcount() is the data size.
+				std::stringbuf sourceOnce(input);
+				assertTrue(decodeWithRead(sourceOnce, encoding.options, dataSize + 1) == data);
+				std::stringbuf sourceChunks(input);
+				assertTrue(decodeWithRead(sourceChunks, encoding.options, READ_SIZE) == data);
+				std::stringbuf sourceGet(input);
+				assertTrue(decodeWithGet(sourceGet, encoding.options) == data);
+				PieceSource sourcePieces(input);
+				assertTrue(decodeWithRead(sourcePieces, encoding.options, dataSize + 1) == data);
+			}
+		}
+	}
+}
+
+
+void Base64Test::testEncoderLinePositionLimit()
+{
+	static constexpr Poco::UInt64 OUTPUT_BEFORE_LIMIT = (Poco::UInt64{1} << 31) + (Poco::UInt64{1} << 20);
+	static constexpr Poco::UInt64 GROUP_SIZE = 3;
+	static constexpr Poco::UInt64 GROUP_CHARACTERS = 4;
+	static constexpr Poco::UInt64 CHUNK_SIZE = Poco::UInt64{1} << 20;
+	static constexpr int LINE_LENGTH = 8;
+	static constexpr Poco::UInt64 TAIL_SIZE = 24;
+
+	CountingSink output;
+	std::ostream sink(&output);
+	Base64Encoder encoder(sink);
+	encoder.rdbuf()->setLineLength(0);
+
+	// Without a line length, the output goes past the largest int line position.
+	const std::string chunk(static_cast<std::size_t>(CHUNK_SIZE), '\0');
+	Poco::UInt64 left = OUTPUT_BEFORE_LIMIT / GROUP_CHARACTERS * GROUP_SIZE;
+	while (left > 0)
+	{
+		const Poco::UInt64 size = std::min(left, CHUNK_SIZE);
+		encoder.write(chunk.data(), static_cast<std::streamsize>(size));
+		left -= size;
+	}
+	assertEqual(OUTPUT_BEFORE_LIMIT, output.characters());
+	assertEqual(Poco::UInt64{0}, output.lineFeeds());
+
+	encoder.rdbuf()->setLineLength(LINE_LENGTH);
+	encoder.write(chunk.data(), static_cast<std::streamsize>(TAIL_SIZE));
+	encoder.close();
+	assertTrue(encoder.good());
+
+	// The line position is past every line length, so the first group ends
+	// a line; after it, a line ends after every LINE_LENGTH characters.
+	const Poco::UInt64 tailCharacters = TAIL_SIZE / GROUP_SIZE * GROUP_CHARACTERS;
+	const Poco::UInt64 expectedLineFeeds = 1 + (tailCharacters - GROUP_CHARACTERS) / LINE_LENGTH;
+	assertEqual(expectedLineFeeds, output.lineFeeds());
+}
+
+
 void Base64Test::setUp()
 {
 }
@@ -980,6 +1460,10 @@ CppUnit::Test* Base64Test::suite()
 	CppUnit_addTest(pSuite, Base64Test, testDecoderNoPadding);
 	CppUnit_addTest(pSuite, Base64Test, testEncodeDecode);
 	CppUnit_addTest(pSuite, Base64Test, testDecoderMalformed);
+	CppUnit_addTest(pSuite, Base64Test, testEncoderSinkThrows);
+	CppUnit_addTest(pSuite, Base64Test, testDecoderSourceConsumption);
+	CppUnit_addTest(pSuite, Base64Test, testDecoderLargeInput);
+	CppUnit_addLongTest(pSuite, Base64Test, testEncoderLinePositionLimit);
 
 	return pSuite;
 }
