@@ -50,12 +50,6 @@ cmake --install build --config Release
 
 ## Building
 
-**Using Make (Linux/macOS):**
-```bash
-cd poco
-make -C Benchmark
-```
-
 **Using CMake (Linux/macOS):**
 ```bash
 cmake -B build -DENABLE_BENCHMARK=ON
@@ -156,7 +150,7 @@ static void BM_MyOperationSized(benchmark::State& state)
 BENCHMARK(BM_MyOperationSized)->Range(8, 8<<10);
 ```
 
-Then add the file to `CMakeLists.txt` and `Makefile`:
+Then add the file to `CMakeLists.txt`:
 
 **CMakeLists.txt:**
 ```cmake
@@ -165,11 +159,6 @@ set(SRCS
     src/PatternFormatterBench.cpp
     src/MyComponentBench.cpp  # Add this
 )
-```
-
-**Makefile:**
-```make
-objects = BenchmarkApp PatternFormatterBench MyComponentBench
 ```
 
 ## Tips

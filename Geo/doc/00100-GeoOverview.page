@@ -54,10 +54,6 @@ must be enabled explicitly.
     cmake -B build -DPOCO_MINIMAL_BUILD=ON -DENABLE_GEO=ON
     cmake --build build
 
-!!GNU Make
-
-The component <*Geo*> is part of the default build.
-
 
 !!!Examples
 

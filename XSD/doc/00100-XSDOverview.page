@@ -83,18 +83,6 @@ and is turned off automatically when libxml2 is not found.
 libxml2 comes from the system: the package <[libxml2-dev]> on Debian and Ubuntu, the SDK on
 macOS, and the vcpkg port <[libxml2]> on Windows.
 
-!!GNU Make
-
-The components <[XSD/Types]>, <[XSD/Parser]> and <[XSD/CodeGen]> are part of the default
-build. The Validator and its test suite are built separately; <[make install]> does not copy
-the Validator headers.
-
-    make -C XSD/Validator
-    make -C XSD/Validator/testsuite
-
-With <[POCO_XSD_ENABLE_HTTPS=1]> in the environment, <*XSDGen*> is built with HTTPS support
-against NetSSL_OpenSSL.
-
 
 !!!Parsing a Schema
 

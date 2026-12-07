@@ -427,11 +427,5 @@ When dealing with certain XML Schema and WSDL constructs, the code generator has
 either OpenSSL or Schannel (on Windows). When building with CMake, HTTPS support will be automatically
 enabled if either the `ENABLE_NETSSL` or `ENABLE_NETSSL_WIN` option has been enabled.
 
-When building with GNU Make, the `POCO_XSD_ENABLE_HTTPS` environment or Make variable must be defined to enable HTTPS support.
-
-When building with the included Visual Studio project files, HTTPS support must be enabled by modifying the
-project settings. The `POCO_XSD_ENABLE_HTTPS` macro must be defined in the <*C/C++ > Preprocessor > Preprocessor Defines*> settings and the
-include search path for either the NetSSL_OpenSSL or NetSSL_Win library must be added (<*C/C++ > General > Additional Include Directories*>).
-
 When run without command-line options, or with the `--help` (or `/help`) command-line option, <*XSDGen*> will print a notice about
 HTTPS support if it has been enabled.

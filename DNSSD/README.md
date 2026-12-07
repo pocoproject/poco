@@ -13,31 +13,12 @@ The [Apple Bonjour SDK](https://developer.apple.com/bonjour/) is needed on Windo
 Getting Started
 ---------------
 
-Clone into the root of an existing POCO source tree.
+DNSSD is built with CMake when `ENABLE_DNSSD` is ON. `ENABLE_DNSSD_AVAHI` or
+`ENABLE_DNSSD_BONJOUR` selects the implementation; `ENABLE_DNSSD_DEFAULT`
+selects Bonjour on Apple platforms and Avahi elsewhere.
 
-
-    $ git clone https://github.com/pocoproject/poco-dnssd.git DNSSD
-
-On Linux, build with cmake like below.
-
-    $ git apply DNSSD/CMakeLists.diff
-    $ sudo ./build_cmake.sh
-
-On Windows or OS X, build with cmake like below.
-
-    $ git apply DNSSD/CMakeLists.diff
-    $ mkdir build
-    $ cd build
-    $ cmake ..
-    $ make -j8
-    
-For build without using cmake on Windows, build the included Visual C++ solution. On Linux/OS X, build with POCO_BASE environment variable set to the root of
-the POCO source tree.
-
-    $ export POCO_BASE=`pwd`
-    $ cd DNSSD
-    $ make -s -j8
-    $ make -s -j8 -C Default
+    $ cmake -S . -B cmake-build -DENABLE_DNSSD=ON -DENABLE_DNSSD_DEFAULT=ON
+    $ cmake --build cmake-build --parallel
 
 See the [doc](https://github.com/pocoproject/poco-dnssd/tree/master/doc) directory for documentation and the samples directory for sample 
 applications.

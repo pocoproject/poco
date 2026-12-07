@@ -244,12 +244,6 @@ against, a server and a client (<*AI/MCP/Server*> and <*AI/MCP/Client*>, each wi
 and turns on <*ENABLE_AI_MCP_HTTP*> and <*ENABLE_UTIL*> for them. A build with
 <*ENABLE_TESTS*>, <*ENABLE_AI_MCP_HTTP*> and Util builds them as well.
 
-!!GNU Make
-
-The components <*AI/MCP*> and <*AI/MCP/HTTP*> are omitted from the typical configuration,
-together with <*AI*>. Configure with <*--everything*>, or with an <*--omit*> list that does
-not name <*AI*>.
-
 
 !!!Examples
 
