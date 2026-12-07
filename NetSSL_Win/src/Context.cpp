@@ -490,7 +490,6 @@ DWORD Context::proto() const
 	switch (_usage)
 	{
 	case Context::TLS_CLIENT_USE:
-	case Context::CLIENT_USE:
 		result = SP_PROT_SSL3_CLIENT
 			| SP_PROT_TLS1_CLIENT
 #if defined(SP_PROT_TLS1_1)
@@ -506,7 +505,6 @@ DWORD Context::proto() const
 			break;
 
 	case Context::TLS_SERVER_USE:
-	case Context::SERVER_USE:
 		result = SP_PROT_SSL3_SERVER
 			| SP_PROT_TLS1_SERVER
 #if defined(SP_PROT_TLS1_1)
@@ -520,86 +518,6 @@ DWORD Context::proto() const
 #endif
 			;
 			break;
-
-	case Context::TLSV1_CLIENT_USE:
-		result = SP_PROT_TLS1_CLIENT
-#if defined(SP_PROT_TLS1_1)
-			| SP_PROT_TLS1_1_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_CLIENT
-#endif
-			;
-			break;
-
-	case Context::TLSV1_SERVER_USE:
-		result = SP_PROT_TLS1_SERVER
-#if defined(SP_PROT_TLS1_1)
-			| SP_PROT_TLS1_1_SERVER
-#endif
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_SERVER
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_SERVER
-#endif
-			;
-			break;
-
-#if defined(SP_PROT_TLS1_1)
-	case Context::TLSV1_1_CLIENT_USE:
-		result = SP_PROT_TLS1_1_CLIENT
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_CLIENT
-#endif
-			;
-			break;
-
-	case Context::TLSV1_1_SERVER_USE:
-		result = SP_PROT_TLS1_1_SERVER
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_SERVER
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_SERVER
-#endif
-			;
-			break;
-#endif
-
-#if defined(SP_PROT_TLS1_2)
-	case Context::TLSV1_2_CLIENT_USE:
-		result = SP_PROT_TLS1_2_CLIENT
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_CLIENT
-#endif
-			;
-			break;
-
-	case Context::TLSV1_2_SERVER_USE:
-		result = SP_PROT_TLS1_2_SERVER
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_SERVER
-#endif
-			;
-			break;
-#endif
-
-#if defined(SP_PROT_TLS1_3)
-	case Context::TLSV1_3_CLIENT_USE:
-		result = SP_PROT_TLS1_3_CLIENT;
-		break;
-
-	case Context::TLSV1_3_SERVER_USE:
-		result = SP_PROT_TLS1_3_SERVER;
-		break;
-#endif
 
 	default:
 		throw Poco::InvalidArgumentException("Unsupported SSL/TLS protocol version");

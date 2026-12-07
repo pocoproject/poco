@@ -609,7 +609,7 @@ void HTTPSClientSessionTest::testCachedSession()
 	Context::Ptr pDefaultClientContext = SSLManager::instance().defaultClientContext();
 
 	Context::Ptr pServerContext = new Context(
-		Context::SERVER_USE,
+		Context::TLS_SERVER_USE,
 		"");
 	//pServerContext->enableSessionCache(true, "TestSuite");
 	//pServerContext->setSessionTimeout(10);
@@ -619,7 +619,7 @@ void HTTPSClientSessionTest::testCachedSession()
 	HTTPSTestServer srv(pServerContext);
 
 	Context::Ptr pClientContext = new Context(
-		Context::CLIENT_USE,
+		Context::TLS_CLIENT_USE,
 		"");
 	//pClientContext->enableSessionCache(true);
 

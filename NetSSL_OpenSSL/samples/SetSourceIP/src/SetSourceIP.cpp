@@ -126,7 +126,8 @@ int main(int argc, char **argv)
 			params.verificationDepth = 9;
 			params.loadDefaultCAs = true;
 
-			Poco::Net::Context::Ptr context = new Poco::Net::Context(Poco::Net::Context::TLSV1_2_CLIENT_USE, params);
+			Poco::Net::Context::Ptr context = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, params);
+			context->requireMinimumProtocol(Poco::Net::Context::PROTO_TLSV1_2);
 
 			Poco::SharedPtr<Poco::Net::InvalidCertificateHandler> ptrCert = new Poco::Net::ConsoleCertificateHandler(false); // ask the user via console
 

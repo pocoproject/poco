@@ -123,7 +123,7 @@ Context::Ptr SSLManager::defaultClientContext()
 		catch (Poco::IllegalStateException&)
 		{
 			_ptrClientCertificateHandler = new RejectCertificateHandler(false);
-			_ptrDefaultClientContext = new Context(Context::CLIENT_USE, "");
+			_ptrDefaultClientContext = new Context(Context::TLS_CLIENT_USE, "");
 		}
 	}
 
@@ -223,35 +223,19 @@ void SSLManager::initDefaultContext(bool server)
 		certInfo = certHash;
 	}
 
-	Context::Usage usage;
+	Context::Ptr pContext = new Context(server ? Context::TLS_SERVER_USE : Context::TLS_CLIENT_USE, certInfo, verMode, options, certStore);
+	if (requireTLSv1_3)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_3);
+	else if (requireTLSv1_2)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_2);
+	else if (requireTLSv1_1)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_1);
+	else if (requireTLSv1)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1);
 	if (server)
-	{
-		if (requireTLSv1_3)
-			usage = Context::TLSV1_3_SERVER_USE;
-		else if (requireTLSv1_2)
-			usage = Context::TLSV1_2_SERVER_USE;
-		else if (requireTLSv1_1)
-			usage = Context::TLSV1_1_SERVER_USE;
-		else if (requireTLSv1)
-			usage = Context::TLSV1_SERVER_USE;
-		else
-			usage = Context::SERVER_USE;
-		_ptrDefaultServerContext = new Context(usage, certInfo, verMode, options, certStore);
-	}
+		_ptrDefaultServerContext = pContext;
 	else
-	{
-		if (requireTLSv1_3)
-			usage = Context::TLSV1_3_CLIENT_USE;
-		else if (requireTLSv1_2)
-			usage = Context::TLSV1_2_CLIENT_USE;
-		else if (requireTLSv1_1)
-			usage = Context::TLSV1_1_CLIENT_USE;
-		else if (requireTLSv1)
-			usage = Context::TLSV1_CLIENT_USE;
-		else
-			usage = Context::CLIENT_USE;
-		_ptrDefaultClientContext = new Context(usage, certInfo, verMode, options, certStore);
-	}
+		_ptrDefaultClientContext = pContext;
 }
 
 

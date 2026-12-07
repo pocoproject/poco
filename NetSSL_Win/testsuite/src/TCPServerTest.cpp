@@ -301,7 +301,7 @@ void TCPServerTest::testReuseSession()
 	Context::Ptr pDefaultClientContext = SSLManager::instance().defaultClientContext();
 
 	Context::Ptr pServerContext = new Context(
-		Context::SERVER_USE,
+		Context::TLS_SERVER_USE,
 		"test.appinf.com");
 	//pServerContext->enableSessionCache(true, "TestSuite");
 	//pServerContext->setSessionTimeout(10);
@@ -317,7 +317,7 @@ void TCPServerTest::testReuseSession()
 	assertTrue (srv.totalConnections() == 0);
 
 	Context::Ptr pClientContext = new Context(
-		Context::CLIENT_USE,
+		Context::TLS_CLIENT_USE,
 		"");
 	//pClientContext->enableSessionCache(true);
 

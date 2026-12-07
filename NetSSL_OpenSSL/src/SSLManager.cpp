@@ -157,7 +157,7 @@ Context::Ptr SSLManager::defaultClientContext()
 		catch (Poco::IllegalStateException&)
 		{
 			_ptrClientCertificateHandler = new RejectCertificateHandler(false);
-			_ptrDefaultClientContext = new Context(Context::CLIENT_USE, "", Context::VERIFY_RELAXED, 9, true);
+			_ptrDefaultClientContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_RELAXED, 9, true);
 			_ptrDefaultClientContext->disableProtocols(Context::PROTO_SSLV2 | Context::PROTO_SSLV3);
 		}
 	}
@@ -487,36 +487,19 @@ void SSLManager::initDefaultContext(bool server)
 	params.dhParamsFile = config.getString(prefix + CFG_DH_PARAMS_FILE, "");
 	params.ecdhCurve    = config.getString(prefix + CFG_ECDH_CURVE, "");
 
-	Context::Usage usage;
-
+	Context::Ptr pContext = new Context(server ? Context::TLS_SERVER_USE : Context::TLS_CLIENT_USE, params);
+	if (requireTLSv1_3)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_3);
+	else if (requireTLSv1_2)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_2);
+	else if (requireTLSv1_1)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_1);
+	else if (requireTLSv1)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1);
 	if (server)
-	{
-		if (requireTLSv1_3)
-			usage = Context::TLSV1_3_SERVER_USE;
-		else if (requireTLSv1_2)
-			usage = Context::TLSV1_2_SERVER_USE;
-		else if (requireTLSv1_1)
-			usage = Context::TLSV1_1_SERVER_USE;
-		else if (requireTLSv1)
-			usage = Context::TLSV1_SERVER_USE;
-		else
-			usage = Context::SERVER_USE;
-		_ptrDefaultServerContext = new Context(usage, params);
-	}
+		_ptrDefaultServerContext = pContext;
 	else
-	{
-		if (requireTLSv1_3)
-			usage = Context::TLSV1_3_CLIENT_USE;
-		else if (requireTLSv1_2)
-			usage = Context::TLSV1_2_CLIENT_USE;
-		else if (requireTLSv1_1)
-			usage = Context::TLSV1_1_CLIENT_USE;
-		else if (requireTLSv1)
-			usage = Context::TLSV1_CLIENT_USE;
-		else
-			usage = Context::CLIENT_USE;
-		_ptrDefaultClientContext = new Context(usage, params);
-	}
+		_ptrDefaultClientContext = pContext;
 
 	std::string disabledProtocolsList = config.getString(prefix + CFG_DISABLE_PROTOCOLS, "");
 	Poco::StringTokenizer dpTok(disabledProtocolsList, ";,", Poco::StringTokenizer::TOK_TRIM | Poco::StringTokenizer::TOK_IGNORE_EMPTY);

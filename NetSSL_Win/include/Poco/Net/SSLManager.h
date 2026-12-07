@@ -160,7 +160,7 @@ public:
 		///
 		/// Valid initialization code would be:
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(true);
-		///     Context::Ptr pContext = new Context(Context::SERVER_USE, "mycert");
+		///     Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, "mycert");
 		///     SSLManager::instance().initializeServer(pInvalidCertHandler, pContext);
 
 	void initializeClient(PrivateKeyPassphraseHandlerPtr ptrPassphraseHandler, InvalidCertificateHandlerPtr pCertificateHandler, Context::Ptr ptrContext);
@@ -175,7 +175,7 @@ public:
 		///
 		/// Valid initialization code would be:
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(false);
-		///     Context::Ptr pContext = new Context(Context::CLIENT_USE, "");
+		///     Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "");
 		///     SSLManager::instance().initializeClient(pInvalidCertHandler, pContext);
 
 	[[nodiscard]] Context::Ptr defaultServerContext();

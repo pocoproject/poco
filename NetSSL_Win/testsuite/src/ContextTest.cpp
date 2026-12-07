@@ -54,7 +54,7 @@ void ContextTest::testImportPKCS12FileWithChain()
 	// The handler of the server configuration supplies the password of the file.
 	const SSLManager::PrivateKeyPassphraseHandlerPtr pPassphraseHandler = SSLManager::instance().serverPassphraseHandler();
 	assertFalse (pPassphraseHandler.isNull());
-	Context::Ptr pContext = new Context(Context::SERVER_USE, path, Context::VERIFY_NONE, Context::OPT_LOAD_CERT_FROM_FILE);
+	Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, path, Context::VERIFY_NONE, Context::OPT_LOAD_CERT_FROM_FILE);
 
 	const Poco::Net::X509Certificate cert = pContext->certificate();
 	assertEqual ("localhost", cert.commonName());
@@ -71,7 +71,7 @@ void ContextTest::testImportPKCS12FileWithNonASCIIPassword()
 	Context::Ptr pContext;
 	try
 	{
-		pContext = new Context(Context::SERVER_USE, path, Context::VERIFY_NONE, Context::OPT_LOAD_CERT_FROM_FILE);
+		pContext = new Context(Context::TLS_SERVER_USE, path, Context::VERIFY_NONE, Context::OPT_LOAD_CERT_FROM_FILE);
 		const Poco::Net::X509Certificate cert = pContext->certificate();
 		assertEqual ("localhost", cert.commonName());
 	}

@@ -752,7 +752,7 @@ public:
         if (secure)
         {
             // Create SSL/TLS socket using the supplied connect timeout
-            Context::Ptr context = new Context(Context::CLIENT_USE, "", "", "",
+            Context::Ptr context = new Context(Context::TLS_CLIENT_USE, "", "", "",
                                               Context::VERIFY_RELAXED);
             SecureStreamSocket socket(context);
             if (connectTimeout > 0)
