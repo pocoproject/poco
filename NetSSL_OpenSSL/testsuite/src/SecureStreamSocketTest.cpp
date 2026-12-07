@@ -19,6 +19,7 @@
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/Context.h"
 #include "Poco/Net/RejectCertificateHandler.h"
@@ -707,6 +708,21 @@ namespace
 		struct sigaction _previous;
 	};
 #endif
+
+
+	class SocketStreamBufProbe: public Poco::Net::SocketStreamBuf
+		/// A SocketStreamBuf that makes getDirectTransfer() public.
+	{
+	public:
+		SocketStreamBufProbe() = delete;
+
+		using Poco::Net::SocketStreamBuf::SocketStreamBuf;
+
+		~SocketStreamBufProbe() override = default;
+			/// Destroys the streambuf.
+
+		using Poco::Net::SocketStreamBuf::getDirectTransfer;
+	};
 }
 
 
@@ -757,6 +773,31 @@ void SecureStreamSocketTest::testSendReceive()
 	}
 
 	ss1.close();
+}
+
+
+void SecureStreamSocketTest::testSocketStreamDirectReadsOnly()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss(SocketAddress("127.0.0.1", svs.address().port()));
+	Poco::Net::SocketStream str(ss);
+	assertTrue (SocketStreamBufProbe(ss).getDirectTransfer() == std::ios::in);
+
+	// Several times the 1024 byte buffer of the stream.
+	constexpr std::size_t BLOCK_SIZE = 7883;
+	const std::string data(BLOCK_SIZE, 'X');
+	str.write(data.data(), static_cast<std::streamsize>(data.size()));
+	str.flush();
+	assertTrue (str.good());
+	std::string received(data.size(), '\0');
+	str.read(received.data(), static_cast<std::streamsize>(received.size()));
+	assertEqual (data.size(), str.gcount());
+	assertEqual (data, received);
+
+	ss.close();
 }
 
 
@@ -2550,6 +2591,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("SecureStreamSocketTest");
 
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSocketStreamDirectReadsOnly);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeek);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBufVecAndBufferOverloadsRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseSocketRefused);

@@ -26,6 +26,7 @@ public:
 	~SecureStreamSocketTest();
 
 	void testSendReceive();
+	void testSocketStreamDirectReadsOnly();
 	void testPeek();
 	void testBufVecAndBufferOverloadsRefused();
 	void testReleaseSocketRefused();

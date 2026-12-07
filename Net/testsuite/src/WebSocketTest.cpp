@@ -557,6 +557,45 @@ void WebSocketTest::testWebSocketLarge()
 }
 
 
+void WebSocketTest::testSocketStreamWritesBufferSizedFrames()
+{
+	constexpr int BLOCK_SIZE = 4096;
+
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new WebSocketRequestHandlerFactory, ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	HTTPClientSession cs("127.0.0.1", ss.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	WebSocket ws(cs, request, response);
+	ws.setReceiveTimeout(Poco::Timespan(10, 0));
+	SocketStream sstr(ws);
+
+	// The server rejects frames larger than its 1024 byte buffer, the
+	// buffer size of the stream.
+	const std::string payload(BLOCK_SIZE, 'x');
+	sstr.write(payload.data(), BLOCK_SIZE);
+	sstr.flush();
+	assertTrue (sstr.good());
+
+	char buffer[BLOCK_SIZE];
+	std::string received;
+	int flags = 0;
+	int n = 0;
+	do
+	{
+		n = ws.receiveFrame(buffer, sizeof(buffer), flags);
+		if (n > 0) received.append(buffer, n);
+	}
+	while (n > 0 && received.size() < payload.size());
+	assertEqual (payload, received);
+
+	ws.close();
+	server.stop();
+}
+
+
 void WebSocketTest::testOneLargeFrame(int msgSize)
 {
 	Poco::Net::ServerSocket ss(0);
@@ -1255,6 +1294,7 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit_addTest(pSuite, WebSocketTest, testAbortConnection);
 #endif
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLarge);
+	CppUnit_addTest(pSuite, WebSocketTest, testSocketStreamWritesBufferSizedFrames);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLargeInOneFrame);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketNB);
 	CppUnit_addTest(pSuite, WebSocketTest, testBlockingThenNonBlockingReceive);

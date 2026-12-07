@@ -109,6 +109,8 @@ public:
 		if (putback > 4) putback = 4;
 
 		char_traits::move(_pBuffer + (4 - putback), this->gptr() - putback, putback);
+		// Only the putback characters stay readable if the device fails or throws.
+		this->setg(_pBuffer + (4 - putback), _pBuffer + 4, _pBuffer + 4);
 
 		std::streamsize n = readFromDevice(_pBuffer + 4, _bufsize - 4);
 		if (n <= 0) return char_traits::eof();

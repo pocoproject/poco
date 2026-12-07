@@ -14,6 +14,7 @@
 
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocketImpl.h"
+#include "Poco/Net/WebSocketImpl.h"
 #include "Poco/Exception.h"
 
 
@@ -37,6 +38,11 @@ SocketStreamBuf::SocketStreamBuf(const Socket& socket):
 		_pImpl->duplicate();
 	else
 		throw InvalidArgumentException("Invalid or null SocketImpl passed to SocketStreamBuf");
+
+	// A WebSocket sends and receives one frame per call; a secure socket may need a
+	// failed write repeated with the same arguments.
+	if (dynamic_cast<WebSocketImpl*>(_pImpl) == nullptr)
+		setDirectTransfer(_pImpl->secure() ? std::ios::in : (std::ios::in | std::ios::out));
 }
 
 

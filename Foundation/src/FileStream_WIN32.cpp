@@ -25,6 +25,7 @@ FileStreamBuf::FileStreamBuf():
 	_handle(INVALID_HANDLE_VALUE),
 	_pos(0)
 {
+	setDirectTransfer(std::ios::in | std::ios::out);
 }
 
 
