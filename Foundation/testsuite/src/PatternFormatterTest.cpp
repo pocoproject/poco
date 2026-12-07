@@ -214,6 +214,18 @@ void PatternFormatterTest::testMissingParameter()
 }
 
 
+void PatternFormatterTest::testWeekdayOfFirstDate()
+{
+	// -4713-01-01, the first day DateTime accepts, is a Wednesday
+	Message msg;
+	msg.setTime(DateTime(-4713, 1, 1).timestamp());
+	PatternFormatter fmt("%w %W");
+	std::string result;
+	fmt.format(msg, result);
+	assertEqual ("Wed Wednesday", result);
+}
+
+
 void PatternFormatterTest::setUp()
 {
 }
@@ -231,6 +243,7 @@ CppUnit::Test* PatternFormatterTest::suite()
 	CppUnit_addTest(pSuite, PatternFormatterTest, testPatternFormatter);
 	CppUnit_addTest(pSuite, PatternFormatterTest, testExtractBasename);
 	CppUnit_addTest(pSuite, PatternFormatterTest, testMissingParameter);
+	CppUnit_addTest(pSuite, PatternFormatterTest, testWeekdayOfFirstDate);
 
 	return pSuite;
 }

@@ -127,6 +127,9 @@ void DateTimeFormatterTest::testHTTP()
 
 	str = DateTimeFormatter::format(dt, DateTimeFormat::HTTP_FORMAT, -3600);
 	assertTrue (str == "Sat, 08 Jan 2005 12:30:00 -0100");
+
+	str = DateTimeFormatter::format(DateTime(-4713, 1, 1), DateTimeFormat::HTTP_FORMAT);
+	assertEqual ("Wed, 01 Jan -4713 00:00:00 GMT", str);
 }
 
 

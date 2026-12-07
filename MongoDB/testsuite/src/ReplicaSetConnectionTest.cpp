@@ -10,7 +10,8 @@
 //
 // This suite verifies the re-send rules of ReplicaSetConnection, the cursor
 // release of OpMsgCursor::kill(), ReplicaSet socket factory dispatch and
-// timeouts, and the TCP_NODELAY option of Connection sockets. It needs no real
+// timeouts, the TCP_NODELAY option of Connection sockets, and the checks of the
+// first SCRAM message of the server in Database::authenticate(). It needs no real
 // MongoDB server: the transport tests
 // run against one or two instances of the in-process MongoDBTestServer, whose
 // replies are scripted per command (an error reply, no reply at all, a raw byte
@@ -34,7 +35,9 @@
 #include "Poco/BinaryWriter.h"
 #include "Poco/Exception.h"
 #include "Poco/MongoDB/Array.h"
+#include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Connection.h"
+#include "Poco/MongoDB/Database.h"
 #include "Poco/MongoDB/MessageHeader.h"
 #include "Poco/MongoDB/OpMsgCursor.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
@@ -287,6 +290,17 @@ namespace
 		killed.reply->addNewArray("cursorsKilled"s).add(CURSOR_ID);
 		killed.reply->add("ok"s, 1.0);
 		server.setDefaultBehaviour("killCursors"s, killed);
+	}
+
+	void scriptSaslStart(MongoDBTestServer& server, const std::string& serverFirstMessage)
+		/// saslStart answers with serverFirstMessage as the first SCRAM message of the server.
+	{
+		Document::Ptr reply = new Document();
+		reply->add("conversationId"s, Poco::Int32(1));
+		reply->add("done"s, false);
+		reply->add<Binary::Ptr>("payload"s, new Binary(serverFirstMessage));
+		reply->add("ok"s, 1.0);
+		scriptReply(server, OpMsgMessage::CMD_SASL_START, reply);
 	}
 
 	void writeHeader(Poco::BinaryWriter& writer, Poco::Int32 messageLength)
@@ -1544,6 +1558,42 @@ void ReplicaSetConnectionTest::testUnixSocketConnection()
 }
 
 
+void ReplicaSetConnectionTest::testScramRejectsLowIterationCount()
+{
+	MongoDBTestServer server;
+	scriptSaslStart(server, "r=nonce,s=c2FsdA==,i=1"s);
+
+	Connection connection;
+	connection.connect(server.address(), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
+	Database db("admin"s);
+	try
+	{
+		db.authenticate(connection, "alice"s, "secret"s, Database::AUTH_SCRAM_SHA256);
+		fail("authenticate must reject the iteration count"s);
+	}
+	catch (const Poco::ProtocolException& e)
+	{
+		assertTrue(e.message().find("iteration count"s) != std::string::npos);
+	}
+	assertEqual(0, server.commandCount(OpMsgMessage::CMD_SASL_CONTINUE));
+}
+
+
+void ReplicaSetConnectionTest::testScramRejectsForeignNonce()
+{
+	MongoDBTestServer server;
+	scriptSaslStart(server, "r=nonce,s=c2FsdA==,i=4096"s);
+
+	Connection connection;
+	connection.connect(server.address(), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
+	Database db("admin"s);
+	expectThrows<Poco::ProtocolException>(
+		[&]() { db.authenticate(connection, "alice"s, "secret"s, Database::AUTH_SCRAM_SHA256); },
+		"authenticate must reject a nonce that does not extend the client nonce"s);
+	assertEqual(0, server.commandCount(OpMsgMessage::CMD_SASL_CONTINUE));
+}
+
+
 CppUnit::Test* ReplicaSetConnectionTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ReplicaSetConnectionTest"s);
@@ -1604,6 +1654,8 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCreatedSocketsSetNoDelay);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCallerAndFactorySocketsUnchanged);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testUnixSocketConnection);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testScramRejectsLowIterationCount);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testScramRejectsForeignNonce);
 
 	return pSuite;
 }

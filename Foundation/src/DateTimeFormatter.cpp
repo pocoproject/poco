@@ -16,6 +16,7 @@
 #include "Poco/DateTimeFormat.h"
 #include "Poco/Timestamp.h"
 #include "Poco/NumberFormatter.h"
+#include "WeekdayName.h"
 
 
 namespace Poco {
@@ -39,8 +40,8 @@ void DateTimeFormatter::append(std::string& str, const DateTime& dateTime, const
 			{
 				switch (*it)
 				{
-				case 'w': str.append(DateTimeFormat::WEEKDAY_NAMES[dateTime.dayOfWeek()], 0, 3); break;
-				case 'W': str.append(DateTimeFormat::WEEKDAY_NAMES[dateTime.dayOfWeek()]); break;
+				case 'w': str.append(weekdayName(dateTime), 0, 3); break;
+				case 'W': str.append(weekdayName(dateTime)); break;
 				case 'b': str.append(DateTimeFormat::MONTH_NAMES[dateTime.month() - 1], 0, 3); break;
 				case 'B': str.append(DateTimeFormat::MONTH_NAMES[dateTime.month() - 1]); break;
 				case 'd': NumberFormatter::append0(str, dateTime.day(), 2); break;
