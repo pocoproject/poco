@@ -105,11 +105,8 @@
 //
 // Hardware Architecture and Byte Order
 //
-#define POCO_ARCH_ALPHA       0x01
 #define POCO_ARCH_IA32        0x02
-#define POCO_ARCH_IA64        0x03
 #define POCO_ARCH_MIPS        0x04
-#define POCO_ARCH_HPPA        0x05
 #define POCO_ARCH_PPC         0x06
 #define POCO_ARCH_POWER       0x07
 #define POCO_ARCH_SPARC       0x08
@@ -117,8 +114,6 @@
 #define POCO_ARCH_ARM         0x0a
 #define POCO_ARCH_M68K        0x0b
 #define POCO_ARCH_S390        0x0c
-#define POCO_ARCH_SH          0x0d
-#define POCO_ARCH_NIOS2       0x0e
 #define POCO_ARCH_AARCH64     0x0f
 #define POCO_ARCH_ARM64       0x0f // same as POCO_ARCH_AARCH64
 #define POCO_ARCH_RISCV64     0x10
@@ -126,19 +121,9 @@
 #define POCO_ARCH_LOONGARCH64 0x12
 
 
-#if defined(__ALPHA) || defined(__alpha) || defined(__alpha__) || defined(_M_ALPHA)
-	#define POCO_ARCH POCO_ARCH_ALPHA
-	#define POCO_ARCH_LITTLE_ENDIAN 1
-#elif defined(i386) || defined(__i386) || defined(__i386__) || defined(_M_IX86) || defined(POCO_EMSCRIPTEN)
+#if defined(i386) || defined(__i386) || defined(__i386__) || defined(_M_IX86) || defined(POCO_EMSCRIPTEN)
 	#define POCO_ARCH POCO_ARCH_IA32
 	#define POCO_ARCH_LITTLE_ENDIAN 1
-#elif defined(_IA64) || defined(__IA64__) || defined(__ia64__) || defined(__ia64) || defined(_M_IA64)
-	#define POCO_ARCH POCO_ARCH_IA64
-	#if defined(hpux) || defined(_hpux)
-		#define POCO_ARCH_BIG_ENDIAN 1
-	#else
-		#define POCO_ARCH_LITTLE_ENDIAN 1
-	#endif
 #elif defined(__x86_64__) || defined(_M_X64)
 	#define POCO_ARCH POCO_ARCH_AMD64
 	#define POCO_ARCH_LITTLE_ENDIAN 1
@@ -154,9 +139,6 @@
 	#else
 		#error "MIPS but neither MIPSEL nor MIPSEB?"
 	#endif
-#elif defined(__hppa) || defined(__hppa__)
-	#define POCO_ARCH POCO_ARCH_HPPA
-	#define POCO_ARCH_BIG_ENDIAN 1
 #elif defined(__PPC) || defined(__POWERPC__) || defined(__powerpc) || defined(__PPC__) || \
 	  defined(__powerpc__) || defined(__ppc__) || defined(__ppc) || defined(_ARCH_PPC) || defined(_M_PPC)
 	#define POCO_ARCH POCO_ARCH_PPC
@@ -194,20 +176,6 @@
 #elif defined(__s390__)
 	#define POCO_ARCH POCO_ARCH_S390
 	#define POCO_ARCH_BIG_ENDIAN 1
-#elif defined(__sh__) || defined(__sh) || defined(SHx) || defined(_SHX_)
-	#define POCO_ARCH POCO_ARCH_SH
-	#if defined(__LITTLE_ENDIAN__)
-		#define POCO_ARCH_LITTLE_ENDIAN 1
-	#else
-		#define POCO_ARCH_BIG_ENDIAN 1
-	#endif
-#elif defined (nios2) || defined(__nios2) || defined(__nios2__)
-	#define POCO_ARCH POCO_ARCH_NIOS2
-	#if defined(__nios2_little_endian) || defined(nios2_little_endian) || defined(__nios2_little_endian__)
-		#define POCO_ARCH_LITTLE_ENDIAN 1
-	#else
-		#define POCO_ARCH_BIG_ENDIAN 1
-	#endif
 #elif defined(__AARCH64EL__)
 	#define POCO_ARCH POCO_ARCH_AARCH64
 	#define POCO_ARCH_LITTLE_ENDIAN 1
@@ -253,22 +221,6 @@
 	#endif
 #elif defined (__MINGW32__) || defined (__MINGW64__)
 	#define POCO_COMPILER_MINGW
-#elif defined (__INTEL_COMPILER) || defined(__ICC) || defined(__ECC) || defined(__ICL)
-	#define POCO_COMPILER_INTEL
-#elif defined (__SUNPRO_CC)
-	#define POCO_COMPILER_SUN
-#elif defined (__MWERKS__) || defined(__CWCC__)
-	#define POCO_COMPILER_CODEWARRIOR
-#elif defined (__sgi) || defined(sgi)
-	#define POCO_COMPILER_SGI
-#elif defined (__HP_aCC)
-	#define POCO_COMPILER_HP_ACC
-#elif defined (__BORLANDC__) || defined(__CODEGEARC__)
-	#define POCO_COMPILER_CBUILDER
-#elif defined (__DMC__)
-	#define POCO_COMPILER_DMARS
-#elif defined (__DECCXX)
-	#define POCO_COMPILER_COMPAC
 #elif (defined (__xlc__) || defined (__xlC__)) && defined(__IBMCPP__)
 	#define POCO_COMPILER_IBM_XLC // IBM XL C++
 #elif defined (__IBMCPP__) && defined(__COMPILER_VER__)

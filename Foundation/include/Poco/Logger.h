@@ -568,15 +568,10 @@ private:
 //	 if (gate)
 //		 poco_log(loglevel, msg);
 //
-#ifdef __INTEL_COMPILER
-#define POCO_AMBIGUOUS_ELSE_BLOCKER_BEG
-#define POCO_AMBIGUOUS_ELSE_BLOCKER_END
-#else
 #define POCO_AMBIGUOUS_ELSE_BLOCKER_BEG do {
 
 #define POCO_AMBIGUOUS_ELSE_BLOCKER_END \
 	} while(false)
-#endif
 
 #define poco_fatal(logger, msg) \
 	POCO_AMBIGUOUS_ELSE_BLOCKER_BEG \
