@@ -37,6 +37,7 @@
 #include "Poco/Exception.h"
 #include "Poco/Checksum.h"
 #include "Poco/DateTime.h"
+#include "Poco/Buffer.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
@@ -44,6 +45,7 @@
 #endif
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
@@ -86,6 +88,8 @@ namespace
 
 	constexpr Poco::UInt64 OUT_OF_RANGE = static_cast<Poco::UInt64>(1) << 62; // above the limit for sizes and offsets
 
+	constexpr Poco::UInt16 OTHER_EXTRA_ID = 0x6666; // an extra field that Zip does not interpret
+
 
 	std::string zip64ExtraField(std::initializer_list<Poco::UInt64> values)
 		/// Returns a ZIP64 extra field that holds the given values.
@@ -97,6 +101,17 @@ namespace
 		{
 			writer << value;
 		}
+		return ostr.str();
+	}
+
+
+	std::string otherExtraField(std::string_view data)
+		/// Returns an extra field with the ID OTHER_EXTRA_ID that holds data.
+	{
+		std::ostringstream ostr;
+		Poco::BinaryWriter writer(ostr, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+		writer << OTHER_EXTRA_ID << static_cast<Poco::UInt16>(data.size());
+		writer.writeRaw(data.data(), static_cast<std::streamsize>(data.size()));
 		return ostr.str();
 	}
 
@@ -197,6 +212,61 @@ namespace
 		data += centralDirectoryEntry({.method = method});
 		data += endOfCentralDirectory(directoryOffset);
 		return data;
+	}
+
+
+	void createDataFile(const std::string& path, Poco::UInt64 size)
+		/// Creates the file at path with size bytes, which have the value n (modulo 256) in the n-th MB.
+		/// Throws a FileException if the file cannot be created or written.
+	{
+		Poco::FileOutputStream out(path, std::ios::trunc);
+		Poco::Buffer<char> buffer(ZipTest::MB);
+		for (int i = 0; size != 0; ++i)
+		{
+			std::memset(buffer.begin(), i, buffer.size());
+			const Poco::UInt64 bytesToWrite = std::min(size, static_cast<Poco::UInt64>(buffer.size()));
+			out.write(buffer.begin(), static_cast<std::streamsize>(bytesToWrite));
+			size -= bytesToWrite;
+		}
+		out.close();
+		if (!out)
+			throw Poco::WriteFileException(path);
+	}
+
+
+	struct DataFile
+		/// A file that createZip64Archive() stores.
+	{
+		const char* name = nullptr;
+		Poco::UInt64 size = 0;
+	};
+
+
+	constexpr DataFile ZIP64_DATA_FILES[] =
+	{
+		{"data1.bin", 4096*ZipTest::KB + 1},
+		{"data2.bin", 16*ZipTest::KB},
+		{"data3.bin", 4096*ZipTest::KB - 1}
+	};
+		/// The files of the archive that createZip64Archive() writes.
+
+
+	ZipArchive createZip64Archive(const std::string& archivePath, const std::string& dataDir)
+		/// Creates the directory dataDir with a file for each entry of ZIP64_DATA_FILES, filled as
+		/// ZipTest::verifyDataFile() expects, and stores the files under their names in the new archive
+		/// archivePath, with ZIP64 extra fields. Returns the archive.
+	{
+		const Poco::Path dataPath(Poco::Path::forDirectory(dataDir));
+		Poco::File(dataPath).createDirectories();
+		Poco::FileOutputStream out(archivePath, std::ios::trunc);
+		Compress c(out, true, true);
+		for (const auto& [name, size]: ZIP64_DATA_FILES)
+		{
+			const Poco::Path file(dataPath, name);
+			createDataFile(file.toString(), size);
+			c.addFile(file, name, ZipCommon::CM_STORE);
+		}
+		return c.close();
 	}
 
 
@@ -477,7 +547,8 @@ void ZipTest::testCrcAndSizeAfterData()
 	std::string testFile = getTestFile("data", "data.zip");
 	Poco::FileInputStream inp(testFile);
 	assertTrue (inp.good());
-	Decompress dec(inp, Poco::Path::temp());
+	Poco::TemporaryFile outputDir;
+	Decompress dec(inp, outputDir.path());
 	dec.EError += Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
 	dec.decompressAllFiles();
 	dec.EError -= Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
@@ -494,6 +565,7 @@ void ZipTest::testCrcAndSizeAfterDataWithArchive()
 	Poco::Zip::ZipArchive zip(inp);
 	inp.clear();
 	inp.seekg(0);
+	Poco::TemporaryFile outputFile;
 	Poco::Zip::ZipArchive::FileHeaders::const_iterator it = zip.headerBegin();
 	for ( ; it!=zip.headerEnd(); ++it)
 	{
@@ -501,7 +573,7 @@ void ZipTest::testCrcAndSizeAfterDataWithArchive()
 		Poco::Path path(it->second.getFileName());
 		if (path.isFile())
 		{
-			Poco::FileOutputStream os(Poco::Path::temp() + "test.dat");
+			Poco::FileOutputStream os(outputFile.path());
 			Poco::StreamCopier::copyStream(zipis,os);
 		}
 	}
@@ -562,7 +634,8 @@ void ZipTest::testDecompress()
 	std::string testFile = getTestFile("data", "test.zip");
 	Poco::FileInputStream inp(testFile);
 	assertTrue (inp.good());
-	Decompress dec(inp, Poco::Path::temp());
+	Poco::TemporaryFile outputDir;
+	Decompress dec(inp, outputDir.path());
 	dec.EError += Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
 	dec.decompressAllFiles();
 	dec.EError -= Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
@@ -576,7 +649,8 @@ void ZipTest::testDecompressFlat()
 	std::string testFile = getTestFile("data", "test.zip");
 	Poco::FileInputStream inp(testFile);
 	assertTrue (inp.good());
-	Decompress dec(inp, Poco::Path::temp(), true);
+	Poco::TemporaryFile outputDir;
+	Decompress dec(inp, outputDir.path(), true);
 	dec.EError += Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
 	dec.decompressAllFiles();
 	dec.EError -= Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
@@ -590,7 +664,8 @@ void ZipTest::testDecompressVuln()
 	std::string testFile = getTestFile("data", "vuln.zip");
 	Poco::FileInputStream inp(testFile);
 	assertTrue (inp.good());
-	Decompress dec(inp, Poco::Path::temp());
+	Poco::TemporaryFile outputDir;
+	Decompress dec(inp, outputDir.path());
 	dec.EError += Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
 	dec.decompressAllFiles();
 	dec.EError -= Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
@@ -604,7 +679,8 @@ void ZipTest::testDecompressFlatVuln()
 	std::string testFile = getTestFile("data", "vuln.zip");
 	Poco::FileInputStream inp(testFile);
 	assertTrue (inp.good());
-	Decompress dec(inp, Poco::Path::temp(), true);
+	Poco::TemporaryFile outputDir;
+	Decompress dec(inp, outputDir.path(), true);
 	dec.EError += Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
 	dec.decompressAllFiles();
 	dec.EError -= Poco::Delegate<ZipTest, std::pair<const Poco::Zip::ZipLocalFileHeader, const std::string>>(this, &ZipTest::onDecompressError);
@@ -637,23 +713,20 @@ void ZipTest::verifyDataFile(const std::string& path, Poco::UInt64 size)
 
 void ZipTest::testDecompressZip64()
 {
-	std::map<std::string, Poco::UInt64> files;
-	files[Poco::Path::temp() + "data1.bin"] = static_cast<Poco::UInt64>(KB)*4096+1;
-	files[Poco::Path::temp() + "data2.bin"] = static_cast<Poco::UInt64>(KB)*16;
-	files[Poco::Path::temp() + "data3.bin"] = static_cast<Poco::UInt64>(KB)*4096-1;
-
-	for(std::map<std::string, Poco::UInt64>::const_iterator it = files.begin(); it != files.end(); it++)
-	{
-		Poco::File file(it->first);
-		if(file.exists())
-			file.remove();
-	}
-	Poco::FileInputStream in(Poco::Path::temp() + "zip64.zip");
-	Decompress c(in, Poco::Path::temp());
+	Poco::TemporaryFile dataDir;
+	Poco::TemporaryFile zipFile;
+	const ZipArchive archive = createZip64Archive(zipFile.path(), dataDir.path());
+	Poco::TemporaryFile outputDir;
+	Poco::FileInputStream in(zipFile.path());
+	Decompress c(in, outputDir.path());
 	c.decompressAllFiles();
-	for(std::map<std::string, Poco::UInt64>::const_iterator it = files.begin(); it != files.end(); it++)
+	for (const auto& [name, size]: ZIP64_DATA_FILES)
 	{
-		verifyDataFile(it->first, it->second);
+		const auto it = archive.findHeader(name);
+		assertTrue (it != archive.headerEnd());
+		assertEqual (size, it->second.getUncompressedSize());
+		assertEqual (size, it->second.getCompressedSize());
+		verifyDataFile(Poco::Path(Poco::Path::forDirectory(outputDir.path()), name).toString(), size);
 	}
 }
 
@@ -677,7 +750,8 @@ void ZipTest::testDecompressConsistency()
 			Poco::FileInputStream inputStream(getTestFile("data", archive));
 			assertTrue (inputStream.good());
 
-			Decompress dec(inputStream, Poco::Path::temp());
+			Poco::TemporaryFile outputDir;
+			Decompress dec(inputStream, outputDir.path());
 
 			try {
 				dec.decompressAllFiles();
@@ -696,7 +770,8 @@ void ZipTest::testDecompressConsistency()
 			Poco::FileInputStream inputStream(getTestFile("data", archive));
 			assertTrue (inputStream.good());
 
-			Decompress dec(inputStream, Poco::Path::temp());
+			Poco::TemporaryFile outputDir;
+			Decompress dec(inputStream, outputDir.path());
 
 			// should not throw since consistency checks are ignored
 			try {
@@ -1132,8 +1207,6 @@ void ZipTest::testReplaceUnsupportedMethod()
 		Poco::FileOutputStream out(replacementFile.path());
 		out << "replacement";
 	}
-	// commit() writes the new archive to this file and leaves it behind when it fails.
-	Poco::TemporaryFile::registerForDeletion(zipFile.path() + ".tmp");
 
 	ZipManipulator zm(zipFile.path(), false);
 	zm.replaceFile(std::string(ENTRY_NAME), replacementFile.path());
@@ -1145,6 +1218,7 @@ void ZipTest::testReplaceUnsupportedMethod()
 	catch (const ZipException&)
 	{
 	}
+	assertTrue (!Poco::File(zipFile.path() + ".tmp").exists());
 }
 
 
@@ -1292,8 +1366,6 @@ void ZipTest::testKeepEntryBeyondEndOfArchive()
 		Poco::FileOutputStream out(zipFile.path());
 		out << localFile({.compressedSize = ENTRY_SIZE + 1});
 	}
-	// commit() writes the new archive to this file and leaves it behind when it fails.
-	Poco::TemporaryFile::registerForDeletion(zipFile.path() + ".tmp");
 
 	ZipManipulator zm(zipFile.path(), false);
 	try
@@ -1304,6 +1376,152 @@ void ZipTest::testKeepEntryBeyondEndOfArchive()
 	catch (const Poco::IOException&)
 	{
 	}
+	assertTrue (!Poco::File(zipFile.path() + ".tmp").exists());
+}
+
+
+void ZipTest::testKeepEntryWithoutRoomForZip64Field()
+{
+	// The copy replaces the empty ZIP64 extra field with one that holds both sizes, which makes the extra field
+	// one byte longer than its maximum length.
+	const std::size_t otherSize = std::numeric_limits<Poco::UInt16>::max() + 1 - zip64ExtraField({ENTRY_SIZE, ENTRY_SIZE}).size() - ZipCommon::EXTRA_FIELD_HEADER_SIZE;
+	Poco::TemporaryFile zipFile;
+	{
+		Poco::FileOutputStream out(zipFile.path());
+		out << localFile({.extraField = zip64ExtraField({}) + otherExtraField(std::string(otherSize, '\0'))});
+	}
+
+	ZipManipulator zm(zipFile.path(), false);
+	try
+	{
+		zm.commit();
+		fail("an entry must not be copied when its extra field has no room for the ZIP64 extra field");
+	}
+	catch (const ZipException& exc)
+	{
+		assertMessageEqual ("Extra field too long to add the ZIP64 extra field: a.txt", exc.message());
+	}
+	assertTrue (!Poco::File(zipFile.path() + ".tmp").exists());
+}
+
+
+void ZipTest::testKeepEntryKeepsOtherExtraFields()
+{
+	const std::string zip64Field = zip64ExtraField({ENTRY_SIZE, ENTRY_SIZE});
+	const std::string otherField = otherExtraField(std::string_view("\xab\xcd", 2));
+	// The last field declares more data than the extra field holds.
+	const std::string truncatedField = otherExtraField(std::string(16, '\0')).substr(0, ZipCommon::EXTRA_FIELD_HEADER_SIZE + 2);
+	const std::string partialHeader("\x66", 1); // fewer bytes than an extra field header
+	// Fills the extra field of the copy to its maximum length.
+	const std::string fillingField = otherExtraField(std::string(std::numeric_limits<Poco::UInt16>::max() - zip64Field.size() - ZipCommon::EXTRA_FIELD_HEADER_SIZE, '\0'));
+	struct Case
+	{
+		std::string extraField;       // in the local file header of the source archive
+		std::string copiedExtraField; // in the local file header of the copy
+	};
+	// The first ZIP64 extra field is replaced in place and a later one is removed; the other fields and the bytes
+	// after the last complete field are kept.
+	const Case cases[] =
+	{
+		{zip64ExtraField({}) + otherField + zip64ExtraField({}) + truncatedField, zip64Field + otherField + truncatedField},
+		{zip64ExtraField({}) + partialHeader, zip64Field + partialHeader},
+		{zip64ExtraField({}) + fillingField, zip64Field + fillingField}
+	};
+	for (const Case& c: cases)
+	{
+		Poco::TemporaryFile zipFile;
+		{
+			std::string data = localFile({.extraField = c.extraField});
+			const auto directoryOffset = static_cast<Poco::UInt32>(data.size());
+			data += centralDirectoryEntry({});
+			data += endOfCentralDirectory(directoryOffset);
+			Poco::FileOutputStream out(zipFile.path());
+			out << data;
+		}
+		{
+			ZipManipulator zm(zipFile.path(), false);
+			zm.commit();
+		}
+		Poco::FileInputStream in(zipFile.path());
+		const ZipArchive archive(in);
+		const auto it = archive.findHeader(std::string(ENTRY_NAME));
+		assertTrue (it != archive.headerEnd());
+		const ZipLocalFileHeader& header = it->second;
+		assertEqual (c.copiedExtraField, header.getExtraField());
+		assertEqual (ENTRY_SIZE, header.getCompressedSize());
+		assertEqual (ENTRY_SIZE, header.getUncompressedSize());
+		// The entry starts the archive; its header holds the sizes in the ZIP64 extra field only.
+		assertTrue (fileContent(zipFile.path()).starts_with(localFile({.versionNeeded = VERSION_45, .compressedSize = ZipCommon::ZIP64_MAGIC, .uncompressedSize = ZipCommon::ZIP64_MAGIC, .extraField = c.copiedExtraField})));
+		ZipInputStream zipIn(in, header);
+		std::string data;
+		Poco::StreamCopier::copyToString(zipIn, data);
+		assertEqual (std::string(ENTRY_DATA), data);
+	}
+}
+
+
+void ZipTest::testSetZip64DataAddsZip64ExtraField()
+{
+	const std::string otherField = otherExtraField(std::string_view("\xab\xcd", 2));
+	const std::string partialHeader("\x66", 1); // fewer bytes than an extra field header
+	std::istringstream istr(localFile({.extraField = otherField + partialHeader}));
+	SkipCallback callback;
+	ZipLocalFileHeader header(istr, false, callback);
+	header.setZip64Data();
+	const std::string extraField = otherField + zip64ExtraField({ENTRY_SIZE, ENTRY_SIZE}) + partialHeader;
+	assertEqual (localFile({.versionNeeded = VERSION_45, .data = {}, .compressedSize = ZipCommon::ZIP64_MAGIC, .uncompressedSize = ZipCommon::ZIP64_MAGIC, .extraField = extraField}), header.createHeader());
+}
+
+
+void ZipTest::testSetZip64DataWithoutRoomLeavesHeaderUnchanged()
+{
+	const std::string otherField = otherExtraField(std::string(std::numeric_limits<Poco::UInt16>::max() - ZipCommon::EXTRA_FIELD_HEADER_SIZE, '\0'));
+	std::istringstream istr(localFile({.extraField = otherField}));
+	SkipCallback callback;
+	ZipLocalFileHeader header(istr, false, callback);
+	const std::string rawHeader = header.createHeader();
+	const std::string extraField = header.getExtraField();
+	try
+	{
+		header.setZip64Data();
+		fail("the ZIP64 extra field must not be added to an extra field of the maximum length");
+	}
+	catch (const ZipException&)
+	{
+	}
+	assertEqual (rawHeader, header.createHeader());
+	assertEqual (extraField, header.getExtraField());
+}
+
+
+void ZipTest::testCommitKeepsTemporaryFileItDidNotOpen()
+{
+	// A temporary file that commit() did not open may be the only copy of an archive whose earlier commit failed.
+	Poco::TemporaryFile dir; // for the archive and its temporary file
+	dir.createDirectories();
+	const std::string zipFile(Poco::Path(Poco::Path::forDirectory(dir.path()), "test.zip").toString());
+	const std::string tmpFile(zipFile + ".tmp");
+	{
+		Poco::FileOutputStream out(zipFile);
+		out << localFile({});
+	}
+	{
+		Poco::FileOutputStream out(tmpFile);
+		out << ENTRY_DATA;
+	}
+
+	ZipManipulator zm(zipFile, false);
+	Poco::File(zipFile).remove();
+	try
+	{
+		zm.commit();
+		fail("commit() must fail when the archive does not exist");
+	}
+	catch (const Poco::FileNotFoundException& exc)
+	{
+		assertMessageEqual (zipFile, exc.message());
+	}
+	assertEqual (std::string(ENTRY_DATA), fileContent(tmpFile));
 }
 
 
@@ -1591,8 +1809,6 @@ void ZipTest::testNulCharacterInName()
 			Poco::FileOutputStream out(zipFile.path());
 			out << data;
 		}
-		// commit() writes the new archive to this file and leaves it behind when it fails.
-		Poco::TemporaryFile::registerForDeletion(zipFile.path() + ".tmp");
 
 		ZipManipulator zm(zipFile.path(), false);
 		try
@@ -1603,6 +1819,7 @@ void ZipTest::testNulCharacterInName()
 		catch (const ZipException&)
 		{
 		}
+		assertTrue (!Poco::File(zipFile.path() + ".tmp").exists());
 	}
 }
 
@@ -1620,8 +1837,6 @@ void ZipTest::testNulCharacterInNewName()
 		Poco::FileOutputStream out(localFile.path());
 		out << "data";
 	}
-	// commit() writes the new archive to this file and leaves it behind when it fails.
-	Poco::TemporaryFile::registerForDeletion(zipFile.path() + ".tmp");
 
 	ZipManipulator zm(zipFile.path(), false);
 	try
@@ -1641,6 +1856,7 @@ void ZipTest::testNulCharacterInNewName()
 	catch (const ZipException&)
 	{
 	}
+	assertTrue (!Poco::File(zipFile.path() + ".tmp").exists());
 }
 
 
@@ -2440,6 +2656,11 @@ CppUnit::Test* ZipTest::suite()
 	CppUnit_addTest(pSuite, ZipTest, testDecompressFailedEntryWithDataDescriptor);
 	CppUnit_addTest(pSuite, ZipTest, testSizeOrOffsetOutOfRange);
 	CppUnit_addTest(pSuite, ZipTest, testKeepEntryBeyondEndOfArchive);
+	CppUnit_addTest(pSuite, ZipTest, testKeepEntryWithoutRoomForZip64Field);
+	CppUnit_addTest(pSuite, ZipTest, testKeepEntryKeepsOtherExtraFields);
+	CppUnit_addTest(pSuite, ZipTest, testSetZip64DataAddsZip64ExtraField);
+	CppUnit_addTest(pSuite, ZipTest, testSetZip64DataWithoutRoomLeavesHeaderUnchanged);
+	CppUnit_addTest(pSuite, ZipTest, testCommitKeepsTemporaryFileItDidNotOpen);
 	CppUnit_addTest(pSuite, ZipTest, testDataDescriptorEntryAbove4GiB);
 	CppUnit_addTest(pSuite, ZipTest, testEmptyFileName);
 	CppUnit_addTest(pSuite, ZipTest, testDuplicateFileNames);

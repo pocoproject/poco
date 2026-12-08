@@ -25,6 +25,8 @@
 #include "Poco/BasicEvent.h"
 #include "Poco/SharedPtr.h"
 #include <map>
+#include <istream>
+#include <ostream>
 
 
 namespace Poco::Zip {
@@ -66,6 +68,8 @@ public:
 		/// Changes will be first written to a temporary file,
 		/// then the originalfile will be either deleted or renamed to .bak,
 		/// then, the temp file will be renamed to the original zip file name.
+		/// If writing the temporary file fails, the original file is not changed
+		/// and the partly written temporary file is removed.
 
 	[[nodiscard]] const ZipArchive& originalArchive() const;
 		/// Returns the original archive information
@@ -84,7 +88,10 @@ private:
 		/// Forwards the event to the EDone event
 
 	ZipArchive compress(const std::string& outFile);
-		/// Compresses the new file to outFile
+		/// Compresses the new file to outFile. Removes outFile if that fails.
+
+	ZipArchive compress(std::istream& in, std::ostream& out);
+		/// Compresses the entries of the original archive, read from in, with the changes applied, to out.
 
 private:
 	using Changes = std::map<std::string, ZipOperation::Ptr>;

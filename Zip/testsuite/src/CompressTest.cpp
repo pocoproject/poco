@@ -10,23 +10,24 @@
 
 #include "CompressTest.h"
 #include "ZipTest.h"
-#include "Poco/Buffer.h"
 #include "Poco/Zip/Compress.h"
 #include "Poco/Zip/Decompress.h"
 #include "Poco/Zip/ZipException.h"
 #include "Poco/Zip/ZipManipulator.h"
 #include "Poco/Zip/ZipStream.h"
 #include "Poco/Zip/ZipUtil.h"
+#include "Poco/DateTime.h"
 #include "Poco/Exception.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/TemporaryFile.h"
+#include "Poco/MemoryStream.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
-#include <iostream>
-#include <algorithm>
+#include <cstddef>
 #include <cstring>
+#include <initializer_list>
 #include <sstream>
 
 
@@ -91,7 +92,8 @@ CompressTest::~CompressTest()
 
 void CompressTest::testSingleFile()
 {
-	Poco::FileOutputStream out(Poco::Path::temp() + "appinf.zip");
+	Poco::TemporaryFile zipFile;
+	Poco::FileOutputStream out(zipFile.path());
 	Poco::Path theFile(ZipTest::getTestFile("data", "test.zip"));
 	Compress c(out, true);
 	c.addFile(theFile, theFile.getFileName());
@@ -101,7 +103,8 @@ void CompressTest::testSingleFile()
 
 void CompressTest::testDirectory()
 {
-	Poco::FileOutputStream out(Poco::Path::temp() + "pocobin.zip");
+	Poco::TemporaryFile zipFile;
+	Poco::FileOutputStream out(zipFile.path());
 	Poco::File aFile("some/");
 	if (aFile.exists()) aFile.remove(true);
 	Poco::File aDir("some/recursive/dir/");
@@ -125,14 +128,17 @@ void CompressTest::testDirectory()
 
 void CompressTest::testManipulator()
 {
+	Poco::TemporaryFile dir; // for the archive and its backup
+	dir.createDirectories();
+	const std::string zipFile(Poco::Path(Poco::Path::forDirectory(dir.path()), "appinf.zip").toString());
 	{
-		Poco::FileOutputStream out(Poco::Path::temp() + "appinf.zip");
+		Poco::FileOutputStream out(zipFile);
 		Poco::Path theFile(ZipTest::getTestFile("data", "test.zip"));
 		Compress c(out, true);
 		c.addFile(theFile, theFile.getFileName());
 		ZipArchive a(c.close());
 	}
-	ZipManipulator zm(Poco::Path::temp() + "appinf.zip", true);
+	ZipManipulator zm(zipFile, true);
 	zm.renameFile("test.zip", "renamedtest.zip");
 	zm.addFile("doc/othertest.zip", ZipTest::getTestFile("data", "test.zip"));
 	ZipArchive archive=zm.commit();
@@ -142,14 +148,17 @@ void CompressTest::testManipulator()
 
 void CompressTest::testManipulatorDel()
 {
+	Poco::TemporaryFile dir; // for the archive and its backup
+	dir.createDirectories();
+	const std::string zipFile(Poco::Path(Poco::Path::forDirectory(dir.path()), "appinf.zip").toString());
 	{
-		Poco::FileOutputStream out(Poco::Path::temp() + "appinf.zip");
+		Poco::FileOutputStream out(zipFile);
 		Poco::Path theFile(ZipTest::getTestFile("data", "test.zip"));
 		Compress c(out, true);
 		c.addFile(theFile, theFile.getFileName());
 		ZipArchive a(c.close());
 	}
-	ZipManipulator zm(Poco::Path::temp() + "appinf.zip", true);
+	ZipManipulator zm(zipFile, true);
 	zm.deleteFile("test.zip");
 	zm.addFile("doc/data.zip", ZipTest::getTestFile("data", "data.zip"));
 	ZipArchive archive=zm.commit();
@@ -160,14 +169,17 @@ void CompressTest::testManipulatorDel()
 
 void CompressTest::testManipulatorReplace()
 {
+	Poco::TemporaryFile dir; // for the archive and its backup
+	dir.createDirectories();
+	const std::string zipFile(Poco::Path(Poco::Path::forDirectory(dir.path()), "appinf.zip").toString());
 	{
-		Poco::FileOutputStream out(Poco::Path::temp() + "appinf.zip");
+		Poco::FileOutputStream out(zipFile);
 		Poco::Path theFile(ZipTest::getTestFile("data", "test.zip"));
 		Compress c(out, true);
 		c.addFile(theFile, theFile.getFileName());
 		ZipArchive a(c.close());
 	}
-	ZipManipulator zm(Poco::Path::temp() + "appinf.zip", true);
+	ZipManipulator zm(zipFile, true);
 	zm.replaceFile("test.zip", ZipTest::getTestFile("data", "doc.zip"));
 
 	ZipArchive archive=zm.commit();
@@ -213,7 +225,8 @@ void CompressTest::testManipulatorZip64DataDescriptor()
 
 void CompressTest::testManipulatorCopiesEntriesWithExtraField()
 {
-	// Info-ZIP writes the extra fields UT and ux for every entry of extra-field.zip.
+	// Info-ZIP writes the extra fields UT and ux for every entry of both archives, and in extra-field-zip64.zip a ZIP64
+	// extra field after them.
 	struct Entry
 	{
 		std::string sourceName;
@@ -225,16 +238,18 @@ void CompressTest::testManipulatorCopiesEntriesWithExtraField()
 		{"kept.txt", "kept.txt", "kept kept kept kept kept kept kept kept kept kept kept kept\n"},
 		{"renamed.txt", "new.txt", "renamed renamed renamed renamed renamed renamed renamed renamed\n"}
 	};
-	const std::string sourceFile(ZipTest::getTestFile("data", "extra-field.zip"));
-	Poco::TemporaryFile zipFile;
-	Poco::File(sourceFile).copyTo(zipFile.path());
+	const std::string archiveNames[] = {"extra-field.zip", "extra-field-zip64.zip"};
+	for (const auto& archiveName: archiveNames)
 	{
-		ZipManipulator zm(zipFile.path(), false);
-		zm.renameFile("renamed.txt", "new.txt");
-		zm.deleteFile("deleted.txt");
-		zm.commit();
-	}
-	{
+		const std::string sourceFile(ZipTest::getTestFile("data", archiveName));
+		Poco::TemporaryFile zipFile;
+		Poco::File(sourceFile).copyTo(zipFile.path());
+		{
+			ZipManipulator zm(zipFile.path(), false);
+			zm.renameFile("renamed.txt", "new.txt");
+			zm.deleteFile("deleted.txt");
+			zm.commit();
+		}
 		Poco::FileInputStream sourceIn(sourceFile);
 		ZipArchive source(sourceIn);
 		Poco::FileInputStream in(zipFile.path());
@@ -246,6 +261,7 @@ void CompressTest::testManipulatorCopiesEntriesWithExtraField()
 			auto itSource = source.findHeader(entry.sourceName);
 			assertTrue (itSource != source.headerEnd());
 			assertTrue (itSource->second.hasExtraField());
+			assertEqual (archiveName == "extra-field-zip64.zip", itSource->second.needsZip64());
 			auto it = archive.findHeader(entry.name);
 			assertTrue (it != archive.headerEnd());
 			ZipInputStream zipIn(in, it->second);
@@ -363,7 +379,8 @@ void CompressTest::testManipulatorCopiesEntriesWithZip64DataDescriptor()
 void CompressTest::testSetZipComment()
 {
 	std::string comment("Testing...123...");
-	Poco::FileOutputStream out(Poco::Path::temp() + "comment.zip");
+	Poco::TemporaryFile zipFile;
+	Poco::FileOutputStream out(zipFile.path());
 	Poco::Path theFile(ZipTest::getTestFile("data", "test.zip"));
 	Compress c(out, true);
 	c.addFile(theFile, theFile.getFileName());
@@ -373,62 +390,38 @@ void CompressTest::testSetZipComment()
 }
 
 
-void CompressTest::createDataFile(const std::string& path, Poco::UInt64 size)
+void CompressTest::testCloseReportsFailedWrite()
 {
-	Poco::FileOutputStream out(path.c_str(), std::ios::trunc);
-	assertTrue ( ! out.fail() );
-	Poco::Buffer<char> buffer(MB);
-	for(int i = 0; size != 0; i++) {
-		std::memset(buffer.begin(), i, buffer.size());
-		Poco::UInt64 bytesToWrite = std::min(size, static_cast<Poco::UInt64>(buffer.size()));
-		out.write(buffer.begin(), bytesToWrite);
-		assertTrue ( ! out.fail() );
-		size -= bytesToWrite;
-	}
-	out.flush();
-	assertTrue ( ! out.fail() );
-	out.close();
-	assertTrue ( ! out.fail() );
-}
-
-
-void CompressTest::testZip64()
-{
-	using FileMap = std::map<std::string, Poco::UInt64>;
-
-	std::cout << std::endl;
-	FileMap files;
-	files["data1.bin"] = static_cast<Poco::UInt64>(KB)*4096+1;
-	files["data2.bin"] = static_cast<Poco::UInt64>(KB)*16;
-	files["data3.bin"] = static_cast<Poco::UInt64>(KB)*4096-1;
-
-	for(FileMap::const_iterator it = files.begin(); it != files.end(); it++)
+	const Poco::DateTime lastModifiedAt(2024, 1, 1);
+	for (const bool forceZip64: {false, true})
 	{
-		std::cout << '\t' << "createDataFile(" << it->first << ", " << it->second << ");" << std::endl;
-		createDataFile(it->first, it->second);
-	}
-	Poco::FileOutputStream out(Poco::Path::temp() + "zip64.zip", std::ios::trunc);
-	Compress c(out, true, true);
-	for(FileMap::const_iterator it = files.begin(); it != files.end(); it++)
-	{
-		const std::string& path = it->first;
-		std::cout << '\t' << "addFile(" << path <<  ");" << std::endl;
-		c.addFile(path, path, ZipCommon::CM_STORE);
-	}
-	ZipArchive a(c.close());
-	for(FileMap::const_iterator it = files.begin(); it != files.end(); it++)
-	{
-		const std::string& path = it->first;
-		Poco::UInt64 size = it->second;
-		ZipArchive::FileHeaders::const_iterator it2 = a.findHeader(path);
-		assertTrue (it2 != a.headerEnd());
-		const Poco::Zip::ZipLocalFileHeader& file = it2->second;
-		assertTrue (file.getUncompressedSize() == size);
-		assertTrue (file.getCompressedSize() == size);
-	}
-	for (FileMap::const_iterator it = files.begin(); it != files.end(); it++)
-	{
-		Poco::File(it->first).remove();
+		std::size_t archiveSize = 0;
+		{
+			std::istringstream in("data");
+			std::ostringstream out;
+			Compress c(out, false, forceZip64);
+			c.addFile(in, lastModifiedAt, "a.txt", ZipCommon::CM_STORE);
+			c.close();
+			archiveSize = out.str().size();
+		}
+
+		// The last byte of the end of central directory record cannot be written; a repeated close() reports it too.
+		std::istringstream in("data");
+		std::string buffer(archiveSize - 1, '\0');
+		Poco::MemoryOutputStream out(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+		Compress c(out, false, forceZip64);
+		c.addFile(in, lastModifiedAt, "a.txt", ZipCommon::CM_STORE);
+		for (int call = 0; call < 2; ++call)
+		{
+			try
+			{
+				c.close();
+				fail("close() must report that the archive could not be written completely");
+			}
+			catch (const Poco::IOException&)
+			{
+			}
+		}
 	}
 }
 
@@ -656,7 +649,7 @@ CppUnit::Test* CompressTest::suite()
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorKeepsAttributesOfCopiedEntries);
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorCopiesEntriesWithZip64DataDescriptor);
 	CppUnit_addTest(pSuite, CompressTest, testSetZipComment);
-	CppUnit_addTest(pSuite, CompressTest, testZip64);
+	CppUnit_addTest(pSuite, CompressTest, testCloseReportsFailedWrite);
 	CppUnit_addTest(pSuite, CompressTest, testAddSymbolicLink);
 	CppUnit_addTest(pSuite, CompressTest, testAddSymbolicLinkRejectsIllegalTargets);
 	CppUnit_addTest(pSuite, CompressTest, testAddRecursivePreservesSymbolicLinks);
