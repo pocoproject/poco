@@ -45,25 +45,25 @@ public:
 	MySQLException(const std::string& msg, int code);
 		/// Creates MySQLException.
 
-	~MySQLException() noexcept;
+	~MySQLException() noexcept override;
 		/// Destroys MySQLexception.
 
 	MySQLException& operator=(const MySQLException& exc);
 		/// Assignment operator.
 
-	[[nodiscard]] const char* name() const noexcept;
+	[[nodiscard]] const char* name() const noexcept override;
 		/// Returns exception name.
 
-	[[nodiscard]] const char* className() const noexcept;
+	[[nodiscard]] const char* className() const noexcept override;
 		/// Returns the name of the exception class.
 
-	[[nodiscard]] Poco::Exception* clone() const;
+	[[nodiscard]] Poco::Exception* clone() const override;
 		/// Creates an exact copy of the exception.
 		///
 		/// The copy can later be thrown again by
 		/// invoking rethrow() on it.
 
-	[[noreturn]] void rethrow() const;
+	[[noreturn]] void rethrow() const override;
 		/// (Re)Throws the exception.
 		///
 		/// This is useful for temporarily storing a
