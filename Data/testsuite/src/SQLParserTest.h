@@ -40,6 +40,7 @@ public:
 	void testSetOperationPrecedence();
 	void testIntervalTypes();
 	void testDatetimeLiterals();
+	void testDatetimeKeywordsAsNames();
 	void testCarriageReturn();
 	void testODBCCallParameters();
 	void testResetClearsParameters();

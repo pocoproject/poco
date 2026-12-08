@@ -151,6 +151,15 @@ void UtilityTest::testBoundSQLQuestion()
 }
 
 
+void UtilityTest::testBoundSQLDatetimeKeywordNames()
+{
+	const std::string s = Utility::boundSQL(
+		"INSERT INTO t(current_date, current_time) VALUES(?, CURRENT_TIME)",
+		std::string("2026-12-08"));
+	assertTrue(s == "INSERT INTO t(current_date, current_time) VALUES('2026-12-08', CURRENT_TIME)");
+}
+
+
 void UtilityTest::testBoundSQLQuoteDoubling()
 {
 	const std::string s = Utility::boundSQL("SELECT ? AS name", std::string("O'Brien"));
@@ -700,6 +709,7 @@ CppUnit::Test* UtilityTest::suite()
 
 	CppUnit_addTest(pSuite, UtilityTest, testRenderValue);
 	CppUnit_addTest(pSuite, UtilityTest, testBoundSQLQuestion);
+	CppUnit_addTest(pSuite, UtilityTest, testBoundSQLDatetimeKeywordNames);
 	CppUnit_addTest(pSuite, UtilityTest, testBoundSQLQuoteDoubling);
 	CppUnit_addTest(pSuite, UtilityTest, testBoundSQLPlaceholderInLiteral);
 	CppUnit_addTest(pSuite, UtilityTest, testBoundSQLQuestionTooFew);
