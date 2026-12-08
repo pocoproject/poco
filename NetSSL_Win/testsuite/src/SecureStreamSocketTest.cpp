@@ -975,6 +975,33 @@ void SecureStreamSocketTest::testLocalhostNameOnOtherAddressIsVerified()
 }
 
 
+void SecureStreamSocketTest::testPeerHostNameKeptOnClose()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.setPeerHostName("localhost");
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	ss.close();
+	assertTrue (ss.getPeerHostName() == "localhost");
+}
+
+
+void SecureStreamSocketTest::testPeerHostNameNotTakenFromAddress()
+{
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	// the handshake uses the peer address, which a reconnect to another address must not inherit
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", svs.address().port()), Poco::Timespan(10, 0));
+	assertTrue (ss.getPeerHostName().empty());
+}
+
+
 void SecureStreamSocketTest::testDataWithCloseNotify()
 {
 	SchannelServer server([](SchannelPeer& peer, StreamSocket& socket)
@@ -1370,6 +1397,8 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testTunneledLoopbackPeerIsVerified);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testResolvedLoopbackNameIsVerified);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLocalhostNameOnOtherAddressIsVerified);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameKeptOnClose);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameNotTakenFromAddress);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testDataWithCloseNotify);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCloseNotifyAlone);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterShutdown);

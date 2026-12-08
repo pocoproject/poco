@@ -161,6 +161,8 @@ private:
 
 	Context::Ptr _pContext;
 	Session::Ptr _pSession;
+	std::string _peerHostName;
+		/// The peer host name this session last set on its socket.
 };
 
 

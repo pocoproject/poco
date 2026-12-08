@@ -21,6 +21,12 @@
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/SecureStreamSocket.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/Socket.h"
+#include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/SocketStream.h"
+#include "Poco/Net/StreamSocket.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Net/Context.h"
 #include "Poco/Net/Session.h"
 #include "Poco/Net/SSLManager.h"
@@ -30,12 +36,19 @@
 #include "Poco/Exception.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
+#include "Poco/BinaryReader.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Runnable.h"
+#include "Poco/Types.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
 #include "HTTPSTestServer.h"
+#include <cstddef>
 #include <istream>
 #include <ostream>
 #include <sstream>
+#include <string>
+#include <vector>
 
 
 using namespace Poco::Net;
@@ -119,6 +132,131 @@ public:
 		return new KeepAliveRequestHandler;
 	}
 };
+
+
+namespace {
+	class ClientHelloRecorder final: public Poco::Runnable
+		/// Accepts connections on 127.0.0.1, one after the other, in a thread of its
+		/// own. Keeps the first TLS record of each, the ClientHello, and closes the
+		/// connection, which ends the handshake.
+	{
+	public:
+		explicit ClientHelloRecorder(std::size_t connections):
+			_socket(SocketAddress("127.0.0.1", 0)),
+			_connections(connections)
+		{
+			_thread.start(*this);
+		}
+
+		~ClientHelloRecorder() override
+		{
+			try
+			{
+				join();
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
+		}
+
+		[[nodiscard]] Poco::UInt16 port() const
+		{
+			return _socket.address().port();
+		}
+
+		const std::vector<std::string>& join()
+			/// Waits for the connections and returns their ClientHello records.
+		{
+			if (!_joined)
+			{
+				_thread.join();
+				_joined = true;
+			}
+			return _clientHellos;
+		}
+
+		[[nodiscard]] const std::string& failure() const
+			/// Returns the text of the error that ended the recording,
+			/// or an empty string. Valid after join().
+		{
+			return _failure;
+		}
+
+		void run() override
+		{
+			try
+			{
+				while (_clientHellos.size() < _connections)
+				{
+					if (!_socket.poll(Poco::Timespan(10, 0), Socket::SELECT_READ))
+					{
+						_failure = "no connection within 10 s";
+						return;
+					}
+					StreamSocket socket = _socket.acceptConnection();
+					socket.setReceiveTimeout(Poco::Timespan(10, 0));
+					SocketInputStream istr(socket);
+					Poco::BinaryReader reader(istr, Poco::BinaryReader::NETWORK_BYTE_ORDER);
+					Poco::UInt8 type = 0;
+					Poco::UInt16 version = 0;
+					Poco::UInt16 length = 0;
+					std::string record;
+					reader >> type >> version >> length;
+					reader.readRaw(length, record);
+					if (!reader.good())
+					{
+						_failure = "incomplete TLS record";
+						return;
+					}
+					_clientHellos.push_back(record);
+					socket.close();
+				}
+			}
+			catch (Poco::Exception& exc)
+			{
+				_failure = exc.displayText();
+			}
+		}
+
+	private:
+		ServerSocket _socket;
+		std::size_t _connections;
+		Thread _thread;
+		bool _joined = false;
+		std::vector<std::string> _clientHellos;
+		std::string _failure;
+	};
+
+	class LoopbackHTTPSClientSession final: public HTTPSClientSession
+		/// Connects to 127.0.0.1 on the port of the address that the host name resolves to.
+	{
+	public:
+		LoopbackHTTPSClientSession(const std::string& host, Poco::UInt16 port):
+			HTTPSClientSession(host, port)
+		{
+		}
+
+	protected:
+		void connect(const SocketAddress& address) override
+		{
+			HTTPSClientSession::connect(SocketAddress("127.0.0.1", address.port()));
+		}
+	};
+
+	void sendClientHello(HTTPSClientSession& session)
+		/// Sends a request to a ClientHelloRecorder, which ends the handshake.
+	{
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/");
+		try
+		{
+			session.sendRequest(request);
+		}
+		catch (NetException&)
+		{
+		}
+	}
+} // namespace
 
 
 HTTPSClientSessionTest::HTTPSClientSessionTest(const std::string& name): CppUnit::TestCase(name)
@@ -426,6 +564,44 @@ void HTTPSClientSessionTest::testProxy()
 }
 
 
+void HTTPSClientSessionTest::testServerNameFollowsHost()
+{
+	// The first host is an IP address, which is not sent as server name.
+	ClientHelloRecorder recorder(3);
+	LoopbackHTTPSClientSession s("127.0.0.1", recorder.port());
+	s.setTimeout(Poco::Timespan(10, 0));
+	sendClientHello(s);
+	s.setHost("localhost");
+	sendClientHello(s);
+	sendClientHello(s);
+	const std::vector<std::string>& clientHellos = recorder.join();
+	assertEqual (std::string(), recorder.failure());
+	assertTrue (clientHellos.size() == 3);
+	assertTrue (clientHellos[0].find("localhost") == std::string::npos);
+	assertTrue (clientHellos[1].find("localhost") != std::string::npos);
+	assertTrue (clientHellos[2].find("localhost") != std::string::npos);
+}
+
+
+void HTTPSClientSessionTest::testReconnectKeepsSocketPeerHostName()
+{
+	ClientHelloRecorder recorder(2);
+	SecureStreamSocket socket;
+	socket.setPeerHostName("www.example.com");
+	HTTPSClientSession s(socket);
+	s.setHost("127.0.0.1");
+	s.setPort(recorder.port());
+	s.setTimeout(Poco::Timespan(10, 0));
+	sendClientHello(s);
+	sendClientHello(s);
+	const std::vector<std::string>& clientHellos = recorder.join();
+	assertEqual (std::string(), recorder.failure());
+	assertTrue (clientHellos.size() == 2);
+	assertTrue (clientHellos[0].find("www.example.com") != std::string::npos);
+	assertTrue (clientHellos[1].find("www.example.com") != std::string::npos);
+}
+
+
 void HTTPSClientSessionTest::testCachedSession()
 {
 	// ensure OpenSSL machinery is fully setup
@@ -531,6 +707,8 @@ CppUnit::Test* HTTPSClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testKeepAlive);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testInterop);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testProxy);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testServerNameFollowsHost);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testReconnectKeepsSocketPeerHostName);
 	//CppUnit_addTest(pSuite, HTTPSClientSessionTest, testCachedSession);
 
 	return pSuite;
