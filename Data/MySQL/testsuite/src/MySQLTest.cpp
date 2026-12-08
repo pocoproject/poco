@@ -19,6 +19,7 @@
 #include "Poco/Data/LOB.h"
 #include "Poco/Data/StatementImpl.h"
 #include "Poco/Data/Transaction.h"
+#include "Poco/Data/SessionPool.h"
 #include "Poco/Data/MySQL/Connector.h"
 #include "Poco/Data/MySQL/Utility.h"
 #include "Poco/Data/MySQL/MySQLException.h"
@@ -946,6 +947,24 @@ void MySQLTest::testSessionPoolAndUnicode()
 }
 
 
+void MySQLTest::testSessionPoolResetCharacterSet()
+{
+	if (_pSession == nullptr) fail ("Test not available.");
+
+	// one session, so that the second get() returns the session the pool has reset
+	SessionPool pool(MySQL::Connector::KEY, _dbConnString + ";character-set=latin2;reset=true", 1, 1);
+	for (int x = 0; x < 2; ++x)
+	{
+		Session session = pool.get();
+		std::string client;
+		std::string results;
+		session << "SELECT @@character_set_client, @@character_set_results", into(client), into(results), now;
+		assertEqual (std::string("latin2"), client);
+		assertEqual (std::string("latin2"), results);
+	}
+}
+
+
 void MySQLTest::dropTable(const std::string& tableName)
 {
 	try { *_pSession << format("DROP TABLE IF EXISTS %s", tableName), now; }
@@ -1219,5 +1238,6 @@ CppUnit::Test* MySQLTest::suite()
 	CppUnit_addTest(pSuite, MySQLTest, testLostConnection);
 	CppUnit_addTest(pSuite, MySQLTest, testExceptionCode);
 	CppUnit_addTest(pSuite, MySQLTest, testSessionPoolAndUnicode);
+	CppUnit_addTest(pSuite, MySQLTest, testSessionPoolResetCharacterSet);
 	return pSuite;
 }

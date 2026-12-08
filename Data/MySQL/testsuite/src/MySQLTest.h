@@ -114,6 +114,7 @@ public:
 	void testLostConnection();
 	void testExceptionCode();
 	void testSessionPoolAndUnicode();
+	void testSessionPoolResetCharacterSet();
 
 	void setUp();
 	void tearDown();

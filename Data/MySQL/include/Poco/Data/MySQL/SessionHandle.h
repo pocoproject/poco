@@ -88,8 +88,10 @@ public:
 		/// Throws NullPointerException if the handle is closed.
 
 	void reset();
-		/// Reset connection with dababase and clears session state, but without disconnecting
+		/// Reset connection with database and clears session state, but without disconnecting.
+		/// The character set of the connection applies again after the reset.
 		/// Throws NullPointerException if the handle is closed.
+		/// Throws TransactionException if the reset or setting the character set fails.
 
 	[[nodiscard]] bool ping();
 		/// Checks if the connection is alive.

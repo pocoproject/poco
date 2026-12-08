@@ -204,6 +204,11 @@ void SessionHandle::reset()
 	if (mysql_refresh(_pHandle, REFRESH_TABLES | REFRESH_STATUS | REFRESH_THREADS | REFRESH_READ_LOCK) != 0)
 #endif
 		throw TransactionException("Reset connection failed.", _pHandle);
+
+	// mysql_reset_connection() sets the character set of the session to the
+	// server's default, while the client library keeps the one of the connection.
+	if (mysql_set_character_set(_pHandle, mysql_character_set_name(_pHandle)) != 0)
+		throw TransactionException("Setting the character set after the reset failed.", _pHandle);
 }
 
 
