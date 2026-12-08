@@ -23,7 +23,7 @@ class MemoryDBInspectorTest: public CppUnit::TestCase
 {
 public:
 	MemoryDBInspectorTest(const std::string& name);
-	~MemoryDBInspectorTest();
+	~MemoryDBInspectorTest() override;
 
 	// status
 	void testStatusFresh();
@@ -69,8 +69,8 @@ public:
 	// concurrency
 	void testConcurrentOwnerWritesWhileInspectorReads();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

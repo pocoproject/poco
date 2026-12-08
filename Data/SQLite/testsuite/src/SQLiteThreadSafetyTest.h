@@ -47,7 +47,7 @@ class SQLiteThreadSafetyTest: public CppUnit::TestCase
 {
 public:
 	SQLiteThreadSafetyTest(const std::string& name);
-	~SQLiteThreadSafetyTest();
+	~SQLiteThreadSafetyTest() override;
 
 	void testRaceHasNextVsAttach();
 		/// Reader thread runs SELECT statements in a tight loop (each
@@ -78,8 +78,8 @@ public:
 		/// reads before it closes the connection (ASan: no use after free; TSan:
 		/// no data race).
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
