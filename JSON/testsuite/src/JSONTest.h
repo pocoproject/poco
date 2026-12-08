@@ -31,7 +31,7 @@ class JSONTest: public CppUnit::TestCase
 {
 public:
 	JSONTest(const std::string& name);
-	~JSONTest();
+	~JSONTest() override;
 
 	void testNullProperty();
 	void testTrueProperty();
@@ -100,8 +100,8 @@ public:
 	void testVarMoveKeepsContent();
 	void testVarExtractByTypeId();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
