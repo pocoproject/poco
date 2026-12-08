@@ -119,28 +119,28 @@ public:
 		std::setlocale(LC_ALL, "");
 	}
 
-	~PocoDocApp()
+	~PocoDocApp() override
 	{
 	}
 
 protected:
-	void initialize(Application& self)
+	void initialize(Application& self) override
 	{
 		loadConfiguration(); // load default configuration files, if present
 		Application::initialize(self);
 	}
 
-	void uninitialize()
+	void uninitialize() override
 	{
 		Application::uninitialize();
 	}
 
-	void reinitialize(Application& self)
+	void reinitialize(Application& self) override
 	{
 		Application::reinitialize(self);
 	}
 
-	void defineOptions(OptionSet& options)
+	void defineOptions(OptionSet& options) override
 	{
 		Application::defineOptions(options);
 
@@ -488,7 +488,7 @@ protected:
 		}
 	}
 
-	int main(const std::vector<std::string>& args)
+	int main(const std::vector<std::string>& args) override
 	{
 		if (!_helpRequested)
 		{
