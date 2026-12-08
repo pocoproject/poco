@@ -22,7 +22,7 @@ class PartialStreamTest: public CppUnit::TestCase
 {
 public:
 	PartialStreamTest(const std::string& name);
-	~PartialStreamTest();
+	~PartialStreamTest() override;
 
 	void testReading();
 	void testWriting();
@@ -30,8 +30,8 @@ public:
 	void testWritingOne();
 	void testAutoDetect();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

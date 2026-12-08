@@ -40,7 +40,7 @@ public:
 		/// Creates the Keep object. The copied entry gets the
 		/// attributes of the directory entry info.
 
-	void execute(Compress& c, std::istream& input);
+	void execute(Compress& c, std::istream& input) override;
 		///Adds a copy of the compressed input file to the ZipArchive
 
 private:
