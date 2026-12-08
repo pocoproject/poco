@@ -18,13 +18,9 @@ CppUnit::TestCaller<TimerTest>.testScheduleIntervalClock
 CppUnit::TestCaller<TimerTest>.testScheduleIntervalTimestamp
 CppUnit::TestCaller<TimestampTest>.testTimestamp
 CppUnit::TestCaller<SocketAddressTest>.testSocketAddress
-CppUnit::TestCaller<RawSocketTest>.testEchoIPv4
-CppUnit::TestCaller<RawSocketTest>.testSendToReceiveFromIPv4
-CppUnit::TestCaller<RawSocketTest>.testEchoIPv4Move
 CppUnit::TestCaller<ICMPClientTest>.testPing
 CppUnit::TestCaller<ICMPClientTest>.testBigPing
 CppUnit::TestCaller<ICMPSocketTest>.testSendToReceiveFrom
-CppUnit::TestCaller<ICMPSocketTest>.testAssign
 CppUnit::TestCaller<ICMPSocketTest>.testMTU
 CppUnit::TestCaller<NTPClientTest>.testTimeSync
 CppUnit::TestCaller<MulticastSocketTest>.testMulticast

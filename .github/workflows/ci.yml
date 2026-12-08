@@ -223,9 +223,12 @@ jobs:
       - run: sysctl kernel.randomize_va_space
       - run: sudo sysctl vm.mmap_rnd_bits
       - run: sudo sysctl -w vm.mmap_rnd_bits=28
-      - run: >-
-          sudo apt -y update && sudo apt -y install libssl-dev libssh-dev libltdl-dev apache2-dev libapr1-dev libaprutil1-dev libavahi-client-dev
-          libsqlite3-dev libxml2-dev redis-server
+      - uses: ./.github/actions/ensure-apt-packages
+        with:
+          commands: redis-server:redis-server capsh:libcap2-bin
+          packages: >-
+            libssl-dev libssh-dev libltdl-dev apache2-dev libapr1-dev libaprutil1-dev libavahi-client-dev
+            libsqlite3-dev libxml2-dev
       - run: >-
           cmake -S. -Bcmake-build -GNinja
           ${{ matrix.visibility == 'hidden' && '-DCMAKE_CXX_VISIBILITY_PRESET=hidden' || '' }}
@@ -240,10 +243,18 @@ jobs:
           timeout_minutes: 90
           max_attempts: 3
           retry_on: any
+          # The ICMP and raw socket tests need CAP_NET_RAW. The tests run as the runner account with
+          # the capability in the ambient set: with a file capability (setcap) the sanitizer runtimes
+          # cannot read their options from /proc/self/environ and the leak check fails. sudo resets
+          # the environment, so env passes the variables the tests use. A probe of RawSocketTest fails
+          # the step when raw sockets are not available.
           command: >-
             cd cmake-build &&
-            PWD=`pwd`
-            ctest ${{ env.POCO_CTEST_COMMON }} ${{ env.POCO_CTEST_SANITIZER_EXTRA }} --parallel $(nproc)
+            sudo env PATH="$PATH" HOME="$HOME"
+            ASAN_OPTIONS="$ASAN_OPTIONS" TSAN_OPTIONS="$TSAN_OPTIONS" UBSAN_OPTIONS="$UBSAN_OPTIONS"
+            capsh --keep=1 --user="$(id -un)" --inh=cap_net_raw --addamb=cap_net_raw --
+            -c "if bin/Net-testrunner RawSocketTest | grep 'not available'; then exit 1; fi;
+            ctest ${{ env.POCO_CTEST_COMMON }} ${{ env.POCO_CTEST_SANITIZER_EXTRA }} --parallel $(nproc)"
       - uses: ./.github/actions/upload-test-report
         with:
           suffix: ${{ matrix.name }}

@@ -111,7 +111,7 @@ void ICMPSocketTest::testSendToReceiveFrom()
 }
 
 
-void ICMPSocketTest::testMTU()
+void ICMPSocketTest::testMTULoopback()
 {
 	if (!icmpAvailable()) return;
 
@@ -126,9 +126,23 @@ void ICMPSocketTest::testMTU()
 		mtu = ICMPSocket::mtu(addr, sz);
 		std::cout << addr.toString() << " : MTU=" << mtu << std::endl;
 		assertTrue (mtu != 0);
-		sz = 1500;
-		addr = SocketAddress("github.com:0");
-		mtu = ICMPSocket::mtu(addr, sz);
+	}
+	catch (Poco::NotImplementedException& ex)
+	{
+		std::cerr << ex.displayText() << std::endl;
+	}
+}
+
+
+void ICMPSocketTest::testMTU()
+{
+	if (!icmpAvailable()) return;
+
+	try
+	{
+		Poco::UInt16 sz = 1500;
+		SocketAddress addr("github.com:0");
+		Poco::UInt16 mtu = ICMPSocket::mtu(addr, sz);
 		std::cout << addr.toString() << " : MTU=" << mtu << std::endl;
 		// A remote host may drop large echo requests, so 0 (not measured) is not a failure.
 		if (mtu == 0)
@@ -159,6 +173,7 @@ CppUnit::Test* ICMPSocketTest::suite()
 
 	CppUnit_addTest(pSuite, ICMPSocketTest, testSendToReceiveFrom);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testAssign);
+	CppUnit_addTest(pSuite, ICMPSocketTest, testMTULoopback);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testMTU);
 
 	return pSuite;

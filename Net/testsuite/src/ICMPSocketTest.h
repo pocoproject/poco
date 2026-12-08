@@ -26,6 +26,7 @@ public:
 
 	void testSendToReceiveFrom();
 	void testAssign();
+	void testMTULoopback();
 	void testMTU();
 
 	void setUp();

@@ -73,7 +73,7 @@ ICMPClientTest::~ICMPClientTest()
 }
 
 
-void ICMPClientTest::testPing()
+void ICMPClientTest::testPingLoopback()
 {
 	if (!icmpAvailable()) return;
 
@@ -84,6 +84,21 @@ void ICMPClientTest::testPing()
 	registerDelegates(icmpClient);
 
 	assertTrue (icmpClient.ping("127.0.0.1") > 0);
+
+	unregisterDelegates(icmpClient);
+	// wait for delegates to finish printing
+	Poco::FastMutex::ScopedLock l(_mutex);
+}
+
+
+void ICMPClientTest::testPing()
+{
+	if (!icmpAvailable()) return;
+
+	Poco::Net::ICMPClient icmpClient(IPAddress::IPv4);
+
+	registerDelegates(icmpClient);
+
 #if POCO_OS == POCO_OS_ANDROID
 	assertTrue (icmpClient.ping("10.0.2.15", 4) > 0);
 	assertTrue (icmpClient.ping("10.0.2.2", 4) > 0);
@@ -102,7 +117,7 @@ void ICMPClientTest::testPing()
 }
 
 
-void ICMPClientTest::testBigPing()
+void ICMPClientTest::testBigPingLoopback()
 {
 	if (!icmpAvailable()) return;
 
@@ -113,6 +128,21 @@ void ICMPClientTest::testBigPing()
 	registerDelegates(icmpClient);
 
 	assertTrue (icmpClient.ping("127.0.0.1", 1) > 0);
+
+	unregisterDelegates(icmpClient);
+	// wait for delegates to finish printing
+	Poco::FastMutex::ScopedLock l(_mutex);
+}
+
+
+void ICMPClientTest::testBigPing()
+{
+	if (!icmpAvailable()) return;
+
+	Poco::Net::ICMPClient icmpClient(IPAddress::IPv4, 96);
+
+	registerDelegates(icmpClient);
+
 #if POCO_OS == POCO_OS_ANDROID
 	assertTrue (icmpClient.ping("10.0.2.15", 4) > 0);
 	assertTrue (icmpClient.ping("10.0.2.2", 4) > 0);
@@ -267,7 +297,9 @@ CppUnit::Test* ICMPClientTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ICMPClientTest");
 
+	CppUnit_addTest(pSuite, ICMPClientTest, testPingLoopback);
 	CppUnit_addTest(pSuite, ICMPClientTest, testPing);
+	CppUnit_addTest(pSuite, ICMPClientTest, testBigPingLoopback);
 	CppUnit_addTest(pSuite, ICMPClientTest, testBigPing);
 	CppUnit_addTest(pSuite, ICMPClientTest, testPingConstAddress);
 	CppUnit_addTest(pSuite, ICMPClientTest, testPacketTime);
