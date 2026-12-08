@@ -31,7 +31,7 @@ class CppParser_API CppToken: public Poco::Token
 {
 public:
 	CppToken();
-	~CppToken();
+	~CppToken() override;
 
 protected:
 	[[noreturn]] void syntaxError(const std::string& expected, const std::string& actual);
@@ -96,11 +96,11 @@ public:
 	};
 
 	OperatorToken();
-	~OperatorToken();
-	[[nodiscard]] Poco::Token::Class tokenClass() const;
-	bool start(char c, std::istream& istr);
-	void finish(std::istream& istr);
-	[[nodiscard]] int asInteger() const;
+	~OperatorToken() override;
+	[[nodiscard]] Poco::Token::Class tokenClass() const override;
+	bool start(char c, std::istream& istr) override;
+	void finish(std::istream& istr) override;
+	[[nodiscard]] int asInteger() const override;
 
 private:
 	using OpMap = std::map<std::string, int>;
@@ -203,11 +203,11 @@ public:
 	};
 
 	IdentifierToken();
-	~IdentifierToken();
-	[[nodiscard]] Poco::Token::Class tokenClass() const;
-	bool start(char c, std::istream& istr);
-	void finish(std::istream& istr);
-	[[nodiscard]] int asInteger() const;
+	~IdentifierToken() override;
+	[[nodiscard]] Poco::Token::Class tokenClass() const override;
+	bool start(char c, std::istream& istr) override;
+	void finish(std::istream& istr) override;
+	[[nodiscard]] int asInteger() const override;
 
 private:
 	void finishRawString(std::istream& istr);
@@ -222,11 +222,11 @@ class CppParser_API StringLiteralToken: public CppToken
 {
 public:
 	StringLiteralToken();
-	~StringLiteralToken();
-	[[nodiscard]] Poco::Token::Class tokenClass() const;
-	bool start(char c, std::istream& istr);
-	void finish(std::istream& istr);
-	[[nodiscard]] std::string asString() const;
+	~StringLiteralToken() override;
+	[[nodiscard]] Poco::Token::Class tokenClass() const override;
+	bool start(char c, std::istream& istr) override;
+	void finish(std::istream& istr) override;
+	[[nodiscard]] std::string asString() const override;
 };
 
 
@@ -234,11 +234,11 @@ class CppParser_API CharLiteralToken: public CppToken
 {
 public:
 	CharLiteralToken();
-	~CharLiteralToken();
-	[[nodiscard]] Poco::Token::Class tokenClass() const;
-	bool start(char c, std::istream& istr);
-	void finish(std::istream& istr);
-	[[nodiscard]] char asChar() const;
+	~CharLiteralToken() override;
+	[[nodiscard]] Poco::Token::Class tokenClass() const override;
+	bool start(char c, std::istream& istr) override;
+	void finish(std::istream& istr) override;
+	[[nodiscard]] char asChar() const override;
 };
 
 
@@ -246,12 +246,12 @@ class CppParser_API NumberLiteralToken: public CppToken
 {
 public:
 	NumberLiteralToken();
-	~NumberLiteralToken();
-	[[nodiscard]] Poco::Token::Class tokenClass() const;
-	bool start(char c, std::istream& istr);
-	void finish(std::istream& istr);
-	[[nodiscard]] int asInteger() const;
-	[[nodiscard]] double asFloat() const;
+	~NumberLiteralToken() override;
+	[[nodiscard]] Poco::Token::Class tokenClass() const override;
+	bool start(char c, std::istream& istr) override;
+	void finish(std::istream& istr) override;
+	[[nodiscard]] int asInteger() const override;
+	[[nodiscard]] double asFloat() const override;
 
 protected:
 	void finishHex(std::istream& istr, int next);
@@ -268,11 +268,11 @@ class CppParser_API CommentToken: public CppToken
 {
 public:
 	CommentToken();
-	~CommentToken();
-	[[nodiscard]] Poco::Token::Class tokenClass() const;
-	bool start(char c, std::istream& istr);
-	void finish(std::istream& istr);
-	[[nodiscard]] std::string asString() const;
+	~CommentToken() override;
+	[[nodiscard]] Poco::Token::Class tokenClass() const override;
+	bool start(char c, std::istream& istr) override;
+	void finish(std::istream& istr) override;
+	[[nodiscard]] std::string asString() const override;
 };
 
 
@@ -280,10 +280,10 @@ class CppParser_API PreprocessorToken: public CppToken
 {
 public:
 	PreprocessorToken();
-	~PreprocessorToken();
-	[[nodiscard]] Poco::Token::Class tokenClass() const;
-	bool start(char c, std::istream& istr);
-	void finish(std::istream& istr);
+	~PreprocessorToken() override;
+	[[nodiscard]] Poco::Token::Class tokenClass() const override;
+	bool start(char c, std::istream& istr) override;
+	void finish(std::istream& istr) override;
 };
 
 

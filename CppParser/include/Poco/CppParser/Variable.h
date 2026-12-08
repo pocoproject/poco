@@ -44,7 +44,7 @@ public:
 		/// Creates the Variable. The name and the type are extracted from the first
 		/// declaratorLength characters of decl, which leave out an initializer.
 
-	~Variable();
+	~Variable() override;
 		/// Destroys the Variable.
 
 	[[nodiscard]] int flags() const;
@@ -53,7 +53,7 @@ public:
 	[[nodiscard]] bool isPointer() const;
 		/// Returns true iff the variable holds a pointer.
 
-	[[nodiscard]] Symbol::Kind kind() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
 
 	[[nodiscard]] const std::string& declType() const;
 		/// Returns the type of the parameter without const and & if present.

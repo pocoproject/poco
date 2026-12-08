@@ -23,7 +23,7 @@ class CppParserTest: public CppUnit::TestCase
 {
 public:
 	CppParserTest(const std::string& name);
-	~CppParserTest();
+	~CppParserTest() override;
 
 	void testParseDir();
 	void testExtractName();
@@ -93,8 +93,8 @@ public:
 	void testLineMarkerForms();
 	void testOtherFilesWithCarriageReturns();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
