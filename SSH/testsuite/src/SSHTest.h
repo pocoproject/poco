@@ -22,7 +22,7 @@ class SSHTest: public CppUnit::TestCase
 {
 public:
 	SSHTest(const std::string& name);
-	~SSHTest();
+	~SSHTest() override;
 
 	void testHostKeyGeneration();
 	void testHostKeyReuse();
@@ -74,8 +74,8 @@ public:
 	void testLoginGraceTimeZeroSetsNoLimit();
 	void testLoginGraceTimeEndsWithChannelOpening();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
