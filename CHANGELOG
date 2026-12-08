@@ -196,6 +196,8 @@ Breaking Changes:
   The billion laughs attack protection counts more expansion paths, so a document with parameter
   entities can reach the amplification limit (SAXParser::PROPERTY_BLA_MAXIMUM_AMPLIFICATION)
   sooner and is then rejected.
+- PR #5855 Poco::XML::SAXParser and Poco::XML::DOMParser are not copyable; a copy deleted the
+  parser engine twice.
 
 Security Fixes:
 
