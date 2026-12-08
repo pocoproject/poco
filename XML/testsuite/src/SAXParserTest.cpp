@@ -168,6 +168,56 @@ private:
 };
 
 
+class ReleaseThrowingResolver final: public EntityResolver
+	/// Resolves an external entity to the content given to the constructor,
+	/// for a single entity reference. The first call of releaseInputSource()
+	/// throws a std::runtime_error.
+{
+public:
+	ReleaseThrowingResolver() = delete;
+	explicit ReleaseThrowingResolver(const std::string& content);
+	~ReleaseThrowingResolver() override = default;
+	ReleaseThrowingResolver(const ReleaseThrowingResolver&) = delete;
+	ReleaseThrowingResolver& operator = (const ReleaseThrowingResolver&) = delete;
+
+	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId) override;
+	void releaseInputSource(InputSource* pSource) override;
+	[[nodiscard]] int releaseCount() const;
+		/// Returns the number of calls of releaseInputSource().
+
+private:
+	std::istringstream _istr;
+	InputSource _source;
+	int _releaseCount = 0;
+};
+
+
+ReleaseThrowingResolver::ReleaseThrowingResolver(const std::string& content):
+	_istr(content),
+	_source(_istr)
+{
+}
+
+
+InputSource* ReleaseThrowingResolver::resolveEntity(const XMLString*, const XMLString& systemId)
+{
+	_source.setSystemId(systemId);
+	return &_source;
+}
+
+
+void ReleaseThrowingResolver::releaseInputSource(InputSource*)
+{
+	if (++_releaseCount == 1) throw std::runtime_error("release failure");
+}
+
+
+int ReleaseThrowingResolver::releaseCount() const
+{
+	return _releaseCount;
+}
+
+
 SAXParserTest::SAXParserTest(const std::string& name): CppUnit::TestCase(name)
 {
 }
@@ -594,6 +644,43 @@ void SAXParserTest::testFifthEditionNameCharacters()
 #endif // POCO_UNBUNDLED
 
 
+void SAXParserTest::testExternalEntityReleaseThrows()
+{
+	ReleaseThrowingResolver resolver("<elem/>");
+	SAXParser parser;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	try
+	{
+		parser.parseString("<!DOCTYPE test [<!ENTITY ext SYSTEM \"ext.xml\">]><sample>&ext;</sample>");
+		fail("must throw");
+	}
+	catch (const std::runtime_error& exc)
+	{
+		assertTrue (std::string(exc.what()) == "release failure");
+	}
+	assertTrue (resolver.releaseCount() == 1);
+}
+
+
+void SAXParserTest::testExternalEntityReleaseThrowsAfterError()
+{
+	ReleaseThrowingResolver resolver("<elem>");
+	SAXParser parser;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	try
+	{
+		parser.parseString("<!DOCTYPE test [<!ENTITY ext SYSTEM \"ext.xml\">]><sample>&ext;</sample>");
+		fail("must throw");
+	}
+	catch (const SAXParseException&)
+	{
+	}
+	assertTrue (resolver.releaseCount() == 1);
+}
+
+
 void SAXParserTest::setUp()
 {
 }
@@ -666,6 +753,8 @@ CppUnit::Test* SAXParserTest::suite()
 #ifndef POCO_UNBUNDLED
 	CppUnit_addTest(pSuite, SAXParserTest, testFifthEditionNameCharacters);
 #endif
+	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrows);
+	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrowsAfterError);
 
 	return pSuite;
 }

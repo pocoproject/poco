@@ -30,6 +30,7 @@
 #include "Poco/URI.h"
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 
 using Poco::URI;
@@ -890,7 +891,7 @@ int ParserEngine::handleExternalEntityRef(XML_Parser parser, const XML_Char* con
 
 			pThis->parseExternal(extParser, pInputSource);
 
-			pEntityResolver->releaseInputSource(pInputSource);
+			pEntityResolver->releaseInputSource(std::exchange(pInputSource, nullptr));
 			XML_ParserFree(extParser);
 			return XML_STATUS_OK;
 		}
@@ -901,7 +902,17 @@ int ParserEngine::handleExternalEntityRef(XML_Parser parser, const XML_Char* con
 		// Do NOT let the exception unwind through Expat's C call stack (see
 		// abortParse()); release resources here and stop the *outer* parser
 		// (the one currently invoking this handler) gracefully instead.
-		if (pInputSource && pEntityResolver) pEntityResolver->releaseInputSource(pInputSource);
+		if (pInputSource != nullptr && pEntityResolver != nullptr)
+		{
+			try
+			{
+				pEntityResolver->releaseInputSource(pInputSource);
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
+		}
 		if (extParser) XML_ParserFree(extParser);
 		pThis->abortParse(parser, std::current_exception());
 		return XML_STATUS_ERROR;

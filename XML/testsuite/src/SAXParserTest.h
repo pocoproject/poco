@@ -55,6 +55,8 @@ public:
 #ifndef POCO_UNBUNDLED
 	void testFifthEditionNameCharacters();
 #endif
+	void testExternalEntityReleaseThrows();
+	void testExternalEntityReleaseThrowsAfterError();
 
 	void setUp();
 	void tearDown();
