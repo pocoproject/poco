@@ -36,6 +36,7 @@ public:
 	void testParseNoexceptExpr();
 	void testParseDeleteDefault();
 	void testParseExplicitConstructor();
+	void testParseOverrideIsVirtual();
 	void testParseAnonymousNamespace();
 	void testParseFriendInline();
 	void testParseNestedNamespace();

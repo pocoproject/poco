@@ -209,7 +209,7 @@ std::string Function::signature() const
 
 bool Function::isVirtual() const
 {
-	if (_flags & FN_VIRTUAL)
+	if (_flags & (FN_VIRTUAL | FN_OVERRIDE | FN_FINAL))
 	{
 		return true;
 	}
