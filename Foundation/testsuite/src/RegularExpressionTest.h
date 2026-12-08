@@ -41,6 +41,7 @@ public:
 	void testSubst4();
 	void testSubst5();
 	void testDefaultNewline();
+	void testStaticMatchOptions();
 	void testError();
 	void testGroup();
 	void testMatchCaptureGroupCount();

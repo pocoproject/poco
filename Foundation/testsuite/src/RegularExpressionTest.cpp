@@ -296,6 +296,15 @@ void RegularExpressionTest::testDefaultNewline()
 }
 
 
+void RegularExpressionTest::testStaticMatchOptions()
+{
+	assertTrue (RegularExpression::match("a\rb", "a.b"));
+	assertTrue (!RegularExpression::match("a\rb", "a.b", RegularExpression::RE_NEWLINE_CR));
+	assertTrue (RegularExpression::match("a\nb", "a.b", RegularExpression::RE_NEWLINE_CR));
+	assertTrue (RegularExpression::match("b", "(?<n>a)|(?<n>b)", RegularExpression::RE_DUPNAMES));
+}
+
+
 void RegularExpressionTest::testError()
 {
 	try
@@ -386,6 +395,7 @@ CppUnit::Test* RegularExpressionTest::suite()
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubst4);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubst5);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testDefaultNewline);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testStaticMatchOptions);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testError);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testGroup);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testMatchCaptureGroupCount);

@@ -59,7 +59,7 @@ public:
 		RE_UNGREEDY        = 0x00000200, /// make quantifiers ungreedy [ctor]
 		RE_NOTEMPTY        = 0x00000400, /// empty string never matches [match]
 		RE_UTF8            = 0x00000800, /// assume pattern and subject is UTF-8 encoded [ctor]
-		RE_NO_AUTO_CAPTURE = 0x00001000, /// disable numbered capturing parentheses [ctor, match]
+		RE_NO_AUTO_CAPTURE = 0x00001000, /// disable numbered capturing parentheses [ctor]
 		RE_NO_UTF8_CHECK   = 0x00002000, /// do not check validity of UTF-8 code sequences [match]
 		RE_FIRSTLINE       = 0x00040000, /// an  unanchored  pattern  is  required  to  match
 										 /// before  or  at  the  first  newline  in  the subject string,
