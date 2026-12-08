@@ -23,8 +23,7 @@
 #include "W3/Addressing/ReferenceParametersSerializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -57,8 +56,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeSerializer_W3_Addressing_EndpointReference_INCLUDED

@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/ProxyFactory.h"
 
 
-namespace ONVIF {
-namespace DeviceIO {
+namespace ONVIF::DeviceIO {
 
 
 class DeviceIOBindingProxyFactory: public Poco::RemotingNG::ProxyFactory
@@ -36,8 +35,7 @@ public:
 };
 
 
-} // namespace DeviceIO
-} // namespace ONVIF
+} // namespace ONVIF::DeviceIO
 
 
 #endif // DeviceIOBindingProxyFactory_INCLUDED

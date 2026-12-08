@@ -49,7 +49,7 @@ public:
 
 	virtual void order(const Pizzeria::DeliveryAddress& deliverTo, const Pizzeria::Pizza& pizza, Poco::DateTime& return_) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

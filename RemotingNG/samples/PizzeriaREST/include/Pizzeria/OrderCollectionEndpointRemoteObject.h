@@ -42,7 +42,7 @@ public:
 	Pizzeria::Order post(const Pizzeria::Order& order) override;
 		/// Creates a new Order.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::OrderCollectionEndpoint> _pServiceObject;

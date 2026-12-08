@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeSerializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -60,7 +59,7 @@ public:
 		TypeSerializer<Poco::Optional<float>>::serialize(REMOTING__NAMES[2], value.getZ(), ser);
 	}
 
-	static void serializeImpl(const ONVIF::LocalLocation& value, Serializer& ser)
+	static void serializeImpl(const ONVIF::LocalLocation&, Serializer&)
 	{
 		using namespace std::string_literals;
 		
@@ -69,8 +68,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeSerializer_ONVIF_LocalLocation_INCLUDED

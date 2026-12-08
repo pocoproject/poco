@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -42,7 +41,7 @@ public:
 		return ret;
 	}
 
-	static void deserializeImpl(Deserializer& deser, OASIS::WSN::T1::Documentation& value)
+	static void deserializeImpl(Deserializer&, OASIS::WSN::T1::Documentation&)
 	{
 		using namespace std::string_literals;
 		
@@ -51,8 +50,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_OASIS_WSN_T1_Documentation_INCLUDED

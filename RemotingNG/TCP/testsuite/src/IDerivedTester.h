@@ -30,7 +30,7 @@ public:
 	~IDerivedTester() override = default;
 		/// Destroys the IDerivedTester.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 	virtual int testInt1(int i) = 0;

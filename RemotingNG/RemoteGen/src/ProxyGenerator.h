@@ -130,9 +130,6 @@ private:
 
 	static void writeDeserializeReturnParam(const Poco::CppParser::Function* pFunc, bool useCache, CodeGenerator& gen);
 
-	void checkForEventMembers(const Poco::CppParser::Struct* pStruct);
-		/// collects the remote events of the class
-
 	void checkForParentEventMembers(const Poco::CppParser::Struct* pStruct);
 	void checkForParentEventMembersImpl(const Poco::CppParser::Struct* pStruct);
 
@@ -140,7 +137,6 @@ private:
 	
 	bool _cacheVariableSet = false;
 	std::vector<std::string> _boolsToInit;
-	std::vector<std::string> _events;
 	std::vector<std::string> _outerEventFunctions;
 	std::set<std::string> _functions;
 	bool _hasEvents = false;

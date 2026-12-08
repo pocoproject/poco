@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeSerializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -56,7 +55,7 @@ public:
 		TypeSerializer<Poco::URI>::serialize(REMOTING__NAMES[0], value.getDialect(), ser);
 	}
 
-	static void serializeImpl(const OASIS::WSN::B2::TopicExpression& value, Serializer& ser)
+	static void serializeImpl(const OASIS::WSN::B2::TopicExpression&, Serializer&)
 	{
 		using namespace std::string_literals;
 		
@@ -65,8 +64,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeSerializer_OASIS_WSN_B2_TopicExpression_INCLUDED

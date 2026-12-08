@@ -38,9 +38,9 @@ public:
 
 	void fireTestVoidEvent() override;
 
-	std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true)) override;
+	std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = true) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 	void testArgNamespace(const Struct3& s31, Struct3& s32) override;
 

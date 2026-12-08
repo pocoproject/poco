@@ -26,7 +26,7 @@ public:
 	~TesterSkeleton() override = default;
 		/// Destroys a TesterSkeleton.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 	static const std::string DEFAULT_NS;
 };

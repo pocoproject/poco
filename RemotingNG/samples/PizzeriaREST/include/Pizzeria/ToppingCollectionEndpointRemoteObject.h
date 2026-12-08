@@ -38,7 +38,7 @@ public:
 	std::vector<Pizzeria::ExtTopping> get() const override;
 		/// Returns a vector containing the available toppings.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::ToppingCollectionEndpoint> _pServiceObject;

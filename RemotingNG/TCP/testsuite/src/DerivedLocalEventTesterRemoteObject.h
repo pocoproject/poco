@@ -36,13 +36,13 @@ public:
 	int echo(int i) override;
 		/// Returns i.
 
-	std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable = bool(true)) override;
+	std::string remoting__enableEvents(Poco::RemotingNG::Listener::Ptr, bool = true) override;
 
 	void remoting__enableRemoteEvents(const std::string& protocol) override;
 
-	bool remoting__hasEvents() const override;
+	[[nodiscard]] bool remoting__hasEvents() const override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 protected:
 	void event__derivedEvent(std::string& data);

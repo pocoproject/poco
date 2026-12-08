@@ -38,7 +38,7 @@ public:
 	virtual std::vector<Pizzeria::Pizza> get() const = 0;
 		/// Returns a vector containing the available pizzas.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

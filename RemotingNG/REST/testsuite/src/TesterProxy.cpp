@@ -27,11 +27,6 @@ TesterProxy::TesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 }
 
 
-TesterProxy::~TesterProxy()
-{
-}
-
-
 void TesterProxy::delete_(int id)
 {
 	using namespace std::string_literals;

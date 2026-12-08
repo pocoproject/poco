@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeSerializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -72,7 +71,7 @@ public:
 		TypeSerializer<Poco::Optional<std::string>>::serialize(REMOTING__NAMES[0], value.getIdleState(), ser);
 	}
 
-	static void serializeImpl(const ONVIF::DigitalInput& value, Serializer& ser)
+	static void serializeImpl(const ONVIF::DigitalInput&, Serializer&)
 	{
 		using namespace std::string_literals;
 		
@@ -85,8 +84,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeSerializer_ONVIF_DigitalInput_INCLUDED

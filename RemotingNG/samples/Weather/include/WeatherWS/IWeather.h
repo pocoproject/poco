@@ -39,7 +39,7 @@ public:
 
 	virtual void getWeatherInformation(Poco::Optional<WeatherWS::ArrayOfWeatherDescription>& getWeatherInformationResult) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

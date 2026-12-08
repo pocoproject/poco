@@ -146,7 +146,7 @@ void ServerHelperGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	Poco::CppParser::Function* pShutdown = new Poco::CppParser::Function("static void shutdown", _pStruct);
 	pShutdown->addDocumentation(" Removes the Skeleton for " + pStruct->fullName() + " from the ORB.");
 
-	bool events = GenUtility::hasRemoteEvents(pStruct);
+	bool events = GenUtility::hasEvents(pStruct);
 	if (events)
 	{
 		Poco::CppParser::Function* pEnableEvents = new Poco::CppParser::Function("static void enableEvents", _pStruct);
@@ -174,6 +174,7 @@ void ServerHelperGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	_cppGen.addIncludeFile("Poco/RemotingNG/ServerHelper.h");
 	Poco::CppParser::Variable* pVar = new Poco::CppParser::Variable("Poco::RemotingNG::ORB* _pORB", _pStruct);
 	pVar->setAccess(Poco::CppParser::Symbol::ACC_PRIVATE);
+	_cppGen.registerConstructorHint(pVar, "&Poco::RemotingNG::ORB::instance()");
 
 	// the src file will need most includes: for generated RemoteObject+ ProxyFactory, + "Net/DNS.h"
 	Poco::CppParser::NameSpace* pRoot = Poco::CppParser::NameSpace::root();
@@ -275,7 +276,6 @@ void ServerHelperGenerator::helperSpecialization(const Poco::CppParser::Function
 
 void ServerHelperGenerator::constructorCodeGen(const Poco::CppParser::Function* /*pFunc*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* /*addParam*/)
 {
-	gen.writeMethodImplementation("_pORB = &Poco::RemotingNG::ORB::instance();");
 	gen.writeMethodImplementation("registerSkeleton();");
 }
 

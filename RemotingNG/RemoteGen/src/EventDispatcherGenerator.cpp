@@ -119,6 +119,7 @@ void EventDispatcherGenerator::structStart(const Poco::CppParser::Struct* pStruc
 	// add a method virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const
 	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->setAttributeList("[[nodiscard]]");
 	pTypeId->makeInline();
 
 	// add a member: static const std::string DEFAULT_NS;

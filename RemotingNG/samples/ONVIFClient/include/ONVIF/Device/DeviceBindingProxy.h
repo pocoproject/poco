@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/Proxy.h"
 
 
-namespace ONVIF {
-namespace Device {
+namespace ONVIF::Device {
 
 
 class DeviceBindingProxy: public ONVIF::Device::IDeviceBinding, public Poco::RemotingNG::Proxy
@@ -29,7 +28,7 @@ public:
 	explicit DeviceBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a DeviceBindingProxy.
 
-	~DeviceBindingProxy() override;
+	~DeviceBindingProxy() override = default;
 		/// Destroys the DeviceBindingProxy.
 
 	void addIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter) override;
@@ -152,7 +151,7 @@ public:
 
 	void loadCertificates(const std::vector<ONVIF::Certificate>& nVTCertificate) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 	void removeIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter) override;
 
@@ -243,8 +242,7 @@ inline const Poco::RemotingNG::Identifiable::TypeId& DeviceBindingProxy::remotin
 }
 
 
-} // namespace Device
-} // namespace ONVIF
+} // namespace ONVIF::Device
 
 
 #endif // DeviceBindingProxy_INCLUDED

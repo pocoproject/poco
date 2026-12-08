@@ -30,7 +30,7 @@ public:
 	explicit PizzaDeliveryServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a PizzaDeliveryServiceProxy.
 
-	~PizzaDeliveryServiceProxy() override;
+	~PizzaDeliveryServiceProxy() override = default;
 		/// Destroys the PizzaDeliveryServiceProxy.
 
 	void getAnyPizza(Pizzeria::Pizza& return_) override;
@@ -47,7 +47,7 @@ public:
 
 	void order(const Pizzeria::DeliveryAddress& deliverTo, const Pizzeria::Pizza& pizza, Poco::DateTime& return_) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

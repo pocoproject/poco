@@ -21,9 +21,8 @@ namespace
 
 
 DerivedTesterClientHelper::DerivedTesterClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("DerivedTester", new DerivedTesterProxyFactory);
 }
 

@@ -12,8 +12,7 @@
 #include "ONVIF/Media/MediaBindingProxyFactory.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 MediaBindingProxyFactory::MediaBindingProxyFactory():
@@ -29,6 +28,5 @@ Poco::RemotingNG::Proxy* MediaBindingProxyFactory::createProxy(const Poco::Remot
 }
 
 
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 

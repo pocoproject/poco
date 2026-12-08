@@ -38,7 +38,7 @@ public:
 
 	void event__testVoidEvent(const void* pSender);
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
 	void event__testEnumEventImpl(const std::string& subscriberURI, Enum1& data);

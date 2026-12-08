@@ -107,6 +107,7 @@ void ClientHelperGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	_cppGen.addIncludeFile("Poco/RemotingNG/ORB.h");
 	Poco::CppParser::Variable* pVar = new Poco::CppParser::Variable("Poco::RemotingNG::ORB* _pORB", _pStruct);
 	pVar->setAccess(Poco::CppParser::Symbol::ACC_PRIVATE);
+	_cppGen.registerConstructorHint(pVar, "&Poco::RemotingNG::ORB::instance()");
 
 	// the src file will need most includes: for generated RemoteObject+ ProxyFactory, + "Net/DNS.h"
 	std::string proxyFactName = ProxyFactoryGenerator::generateQualifiedClassName(nameSpace(), pStruct);
@@ -181,7 +182,6 @@ void ClientHelperGenerator::constructorCodeGen(const Poco::CppParser::Function* 
 	std::string ns;
 	Poco::CodeGeneration::GeneratorEngine::getStringProperty(props, Poco::CodeGeneration::Utility::NAMESPACE, ns);
 
-	gen.writeMethodImplementation("_pORB = &Poco::RemotingNG::ORB::instance();");
 	// simply call ORB::instance().registerProxyFactory(className, new ProxyFactory);
 	std::string codeLine("_pORB->registerProxyFactory(\"");
 	codeLine.append(Poco::replace(pStructIn->fullName(), "::", "."));

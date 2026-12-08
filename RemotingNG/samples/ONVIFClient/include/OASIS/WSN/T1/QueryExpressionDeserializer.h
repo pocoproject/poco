@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -55,7 +54,7 @@ public:
 		if (ret) value.setDialect(gen_dialect);
 	}
 
-	static void deserializeImpl(Deserializer& deser, OASIS::WSN::T1::QueryExpression& value)
+	static void deserializeImpl(Deserializer&, OASIS::WSN::T1::QueryExpression&)
 	{
 		using namespace std::string_literals;
 		
@@ -72,8 +71,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_OASIS_WSN_T1_QueryExpression_INCLUDED

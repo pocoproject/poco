@@ -29,10 +29,10 @@ public:
 	~DerivedLocalEventTesterEventSubscriber() override = default;
 		/// Destroys the DerivedLocalEventTesterEventSubscriber.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
-	void event__derivedEvent(std::string& data);
+	void event__derivedEvent(std::string&);
 
 public:
 	static const std::string DEFAULT_NS;

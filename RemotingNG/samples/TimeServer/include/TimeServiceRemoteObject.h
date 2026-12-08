@@ -38,7 +38,7 @@ public:
 	Poco::DateTime currentTime() const override;
 		/// Returns the current date and time.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Services::TimeService> _pServiceObject;

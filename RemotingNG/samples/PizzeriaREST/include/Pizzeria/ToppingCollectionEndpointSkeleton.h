@@ -31,7 +31,7 @@ public:
 	~ToppingCollectionEndpointSkeleton() override = default;
 		/// Destroys a ToppingCollectionEndpointSkeleton.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 	static const std::string DEFAULT_NS;
 };

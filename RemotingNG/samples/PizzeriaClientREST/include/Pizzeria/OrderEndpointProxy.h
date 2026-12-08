@@ -30,7 +30,7 @@ public:
 	explicit OrderEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a OrderEndpointProxy.
 
-	~OrderEndpointProxy() override;
+	~OrderEndpointProxy() override = default;
 		/// Destroys the OrderEndpointProxy.
 
 	void delete_(int orderNumber) override;
@@ -42,7 +42,7 @@ public:
 	Pizzeria::Order patch(int orderNumber, const Pizzeria::Order& order) override;
 		/// Changes the given order.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

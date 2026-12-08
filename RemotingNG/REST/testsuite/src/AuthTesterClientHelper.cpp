@@ -21,9 +21,8 @@ namespace
 
 
 AuthTesterClientHelper::AuthTesterClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("AuthTester", new AuthTesterProxyFactory);
 }
 

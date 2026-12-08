@@ -30,7 +30,7 @@ public:
 	~TesterRemoteObject() override;
 		/// Destroys the TesterRemoteObject.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 	void setCookie() override;
 

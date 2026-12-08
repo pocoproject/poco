@@ -53,7 +53,7 @@ public:
 		/// Order a pizza, send it to the given deliveryAddress.
 		/// Returns the expected time when the Pizza will arrive.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

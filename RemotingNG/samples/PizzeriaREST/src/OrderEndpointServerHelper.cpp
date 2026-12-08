@@ -27,9 +27,8 @@ namespace
 
 
 OrderEndpointServerHelper::OrderEndpointServerHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	registerSkeleton();
 }
 

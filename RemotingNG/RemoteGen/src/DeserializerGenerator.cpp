@@ -99,6 +99,11 @@ void DeserializerGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	addParameters(pFuncRef, pStruct->fullName());
 	Poco::CppParser::Function* pFuncRef2 = new Poco::CppParser::Function("static void deserializeImpl", _pStruct);
 	addImplParameters(pFuncRef2, pStruct->fullName());
+	if (!SerializerGenerator::hasElements(pStruct, &DeserializerGenerator::matchVarsWithFunctions))
+	{
+		for (const Poco::CppParser::Parameter* pParam: *pFuncRef2)
+			_cppGen.omitParameterName(pParam);
+	}
 
 	// if we have attributes, we must add two additional methods
 	if (hasAttributes(pStruct))

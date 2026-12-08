@@ -30,7 +30,7 @@ public:
 	explicit OrderCollectionEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a OrderCollectionEndpointProxy.
 
-	~OrderCollectionEndpointProxy() override;
+	~OrderCollectionEndpointProxy() override = default;
 		/// Destroys the OrderCollectionEndpointProxy.
 
 	std::vector < Pizzeria::Order > get(int maxOrders = int(10)) const override;
@@ -40,7 +40,7 @@ public:
 	Pizzeria::Order post(const Pizzeria::Order& order) override;
 		/// Creates a new Order.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

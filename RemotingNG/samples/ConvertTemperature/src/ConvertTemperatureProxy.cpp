@@ -28,11 +28,6 @@ ConvertTemperatureProxy::ConvertTemperatureProxy(const Poco::RemotingNG::Identif
 }
 
 
-ConvertTemperatureProxy::~ConvertTemperatureProxy()
-{
-}
-
-
 void ConvertTemperatureProxy::convertTemp(double temperature, const std::string& fromUnit, const std::string& toUnit, double& convertTempResult)
 {
 	using namespace std::string_literals;

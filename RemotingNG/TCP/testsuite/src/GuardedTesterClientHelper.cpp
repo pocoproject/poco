@@ -21,9 +21,8 @@ namespace
 
 
 GuardedTesterClientHelper::GuardedTesterClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("GuardedTester", new GuardedTesterProxyFactory);
 }
 

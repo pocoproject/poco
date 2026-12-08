@@ -30,13 +30,13 @@ public:
 	explicit TimeServiceProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TimeServiceProxy.
 
-	~TimeServiceProxy() override;
+	~TimeServiceProxy() override = default;
 		/// Destroys the TimeServiceProxy.
 
 	Poco::DateTime currentTime() const override;
 		/// Returns the current date and time.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

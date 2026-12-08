@@ -38,7 +38,7 @@ public:
 	virtual Poco::DateTime currentTime() const = 0;
 		/// Returns the current date and time.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

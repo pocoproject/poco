@@ -17,8 +17,7 @@
 #include "W3/Addressing/ReferenceParameters.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -42,7 +41,7 @@ public:
 		return ret;
 	}
 
-	static void deserializeImpl(Deserializer& deser, W3::Addressing::ReferenceParameters& value)
+	static void deserializeImpl(Deserializer&, W3::Addressing::ReferenceParameters&)
 	{
 		using namespace std::string_literals;
 		
@@ -51,8 +50,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_W3_Addressing_ReferenceParameters_INCLUDED

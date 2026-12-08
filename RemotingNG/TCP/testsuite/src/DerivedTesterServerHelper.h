@@ -37,6 +37,12 @@ public:
 	static Poco::AutoPtr<DerivedTesterRemoteObject> createRemoteObject(Poco::SharedPtr<DerivedTester> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates and returns a RemoteObject wrapper for the given DerivedTester instance.
 
+	static void enableEvents(const std::string& uri, const std::string& protocol);
+		/// Enables remote events for the RemoteObject identified by the given URI.
+		///
+		/// Events will be delivered using the Transport for the given protocol.
+		/// Can be called multiple times for the same URI with different protocols.
+
 	static std::string registerObject(Poco::SharedPtr<DerivedTester> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid, const std::string& listenerId);
 		/// Creates a RemoteObject wrapper for the given DerivedTester instance
 		/// and registers it with the ORB and the Listener instance
@@ -59,6 +65,8 @@ public:
 private:
 	static Poco::AutoPtr<DerivedTesterRemoteObject> createRemoteObjectImpl(Poco::SharedPtr<DerivedTester> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid);
 
+	void enableEventsImpl(const std::string& uri, const std::string& protocol);
+
 	static DerivedTesterServerHelper& instance();
 		/// Returns a static instance of the helper class.
 
@@ -77,6 +85,12 @@ private:
 inline Poco::AutoPtr<DerivedTesterRemoteObject> DerivedTesterServerHelper::createRemoteObject(Poco::SharedPtr<DerivedTester> pServiceObject, const Poco::RemotingNG::Identifiable::ObjectId& oid)
 {
 	return DerivedTesterServerHelper::instance().createRemoteObjectImpl(pServiceObject, oid);
+}
+
+
+inline void DerivedTesterServerHelper::enableEvents(const std::string& uri, const std::string& protocol)
+{
+	DerivedTesterServerHelper::instance().enableEventsImpl(uri, protocol);
 }
 
 
