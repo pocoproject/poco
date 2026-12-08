@@ -379,6 +379,7 @@ ZipArchive Compress::close()
 
 	Poco::UInt64 numEntries64 = _infos.size();
 	needZip64 = needZip64 || _offset >= ZipCommon::ZIP64_MAGIC;
+	std::optional<ZipArchiveInfo64> central64;
 	if (needZip64)
 	{
 		ZipArchiveInfo64 central;
@@ -392,7 +393,7 @@ ZipArchive Compress::close()
 		_out.write(centr.c_str(), static_cast<std::streamsize>(centr.size()));
 		_out.flush();
 		_offset += centr.size();
-		_dirs64.insert(std::make_pair(0, central));
+		central64 = central;
 	}
 
 	Poco::UInt16 numEntries = numEntries64 >= ZipCommon::ZIP64_MAGIC_SHORT ? ZipCommon::ZIP64_MAGIC_SHORT : static_cast<Poco::UInt16>(numEntries64);
@@ -412,7 +413,10 @@ ZipArchive Compress::close()
 	std::string centr(central.createHeader());
 	_out.write(centr.c_str(), static_cast<std::streamsize>(centr.size()));
 	_out.flush();
+	if (!_out) throw Poco::IOException("Bad output stream");
 	_offset += centr.size();
+	// A repeated close() returns the stored records, so they are stored only after the last record is written.
+	if (central64.has_value()) _dirs64.insert(std::make_pair(0, *central64));
 	_dirs.insert(std::make_pair(static_cast<Poco::UInt16>(0), central));
 	return ZipArchive(_files, _infos, _dirs, _dirs64);
 }

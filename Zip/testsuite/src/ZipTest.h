@@ -63,6 +63,11 @@ public:
 	void testDecompressFailedEntryWithDataDescriptor();
 	void testSizeOrOffsetOutOfRange();
 	void testKeepEntryBeyondEndOfArchive();
+	void testKeepEntryWithoutRoomForZip64Field();
+	void testKeepEntryKeepsOtherExtraFields();
+	void testSetZip64DataAddsZip64ExtraField();
+	void testSetZip64DataWithoutRoomLeavesHeaderUnchanged();
+	void testCommitKeepsTemporaryFileItDidNotOpen();
 	void testDataDescriptorEntryAbove4GiB();
 	void testEmptyFileName();
 	void testDuplicateFileNames();

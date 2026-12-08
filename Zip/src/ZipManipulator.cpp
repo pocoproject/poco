@@ -22,6 +22,7 @@
 #include "Poco/Zip/Replace.h"
 #include "Poco/Zip/Compress.h"
 #include "Poco/Delegate.h"
+#include "Poco/Exception.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
 
@@ -139,6 +140,28 @@ ZipArchive ZipManipulator::compress(const std::string& outFile)
 	// write to a tmp file
 	Poco::FileInputStream in(_zipFile);
 	Poco::FileOutputStream out(outFile);
+	try
+	{
+		return compress(in, out);
+	}
+	catch (...)
+	{
+		out.close(); // Windows cannot remove an open file
+		try
+		{
+			Poco::File(outFile).remove();
+		}
+		catch (const Poco::Exception&)
+		{
+			// The error of compress() is reported, not the failure to remove the partly written archive.
+		}
+		throw;
+	}
+}
+
+
+ZipArchive ZipManipulator::compress(std::istream& in, std::ostream& out)
+{
 	Compress c(out, true);
 	c.EDone += Poco::Delegate<ZipManipulator, const ZipLocalFileHeader>(this, &ZipManipulator::onEDone);
 
@@ -170,7 +193,6 @@ ZipArchive ZipManipulator::compress(const std::string& outFile)
 	}
 	_changes.clear();
 	c.EDone -= Poco::Delegate<ZipManipulator, const ZipLocalFileHeader>(this, &ZipManipulator::onEDone);
-	in.close();
 	return c.close();
 }
 

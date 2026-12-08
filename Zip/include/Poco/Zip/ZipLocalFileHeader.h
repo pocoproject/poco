@@ -125,6 +125,9 @@ public:
 		/// case if the local file header has a ZIP64 extra field.
 
 	void setZip64Data();
+		/// Sets the version needed to extract to 4.5 and stores the sizes in a ZIP64 extra field,
+		/// which replaces an existing one. The other extra fields are kept. Throws a ZipException,
+		/// and leaves the header unchanged, if the extra field would exceed 65535 bytes.
 
 	[[nodiscard]] std::string createHeader() const;
 		/// Creates a header
@@ -265,22 +268,6 @@ inline bool ZipLocalFileHeader::needsZip64() const
 inline bool ZipLocalFileHeader::hasZip64DataDescriptor() const
 {
 	return _forceZip64;
-}
-
-
-inline void ZipLocalFileHeader::setZip64Data()
-{
-	setRequiredVersion(4, 5);
-	char data[FULLEXTRA_DATA_SIZE];
-	ZipUtil::set16BitValue(ZipCommon::ZIP64_EXTRA_ID, data, EXTRA_DATA_TAG_POS);
-	Poco::UInt16 pos = EXTRA_DATA_POS;
-	ZipUtil::set64BitValue(_uncompressedSize, data, pos); pos += 8;
-	ZipUtil::set32BitValue(ZipCommon::ZIP64_MAGIC, _rawHeader, UNCOMPRESSED_SIZE_POS);
-	ZipUtil::set64BitValue(_compressedSize, data, pos); pos += 8;
-	ZipUtil::set32BitValue(ZipCommon::ZIP64_MAGIC, _rawHeader, COMPRESSED_SIZE_POS);
-	ZipUtil::set16BitValue(pos - EXTRA_DATA_POS, data, EXTRA_DATA_SIZE_POS);
-	_extraField = std::string(data, pos);
-	ZipUtil::set16BitValue(pos, _rawHeader, EXTRA_FIELD_POS);
 }
 
 
