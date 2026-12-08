@@ -15,11 +15,13 @@
 #include "Poco/DOM/DOMWriter.h"
 #include "Poco/DOM/Document.h"
 #include "Poco/DOM/Element.h"
+#include "Poco/DOM/Attr.h"
 #include "Poco/DOM/Comment.h"
 #include "Poco/DOM/ProcessingInstruction.h"
 #include "Poco/DOM/NodeList.h"
 #include "Poco/DOM/Text.h"
 #include "Poco/DOM/AutoPtr.h"
+#include "Poco/SAX/EntityResolver.h"
 #include "Poco/SAX/InputSource.h"
 #include "Poco/XML/XMLWriter.h"
 #include "Poco/XML/XMLException.h"
@@ -33,11 +35,53 @@ using Poco::XML::XMLWriter;
 using Poco::XML::Document;
 using Poco::XML::NodeList;
 using Poco::XML::Element;
+using Poco::XML::Attr;
 using Poco::XML::Text;
 using Poco::XML::Comment;
 using Poco::XML::ProcessingInstruction;
 using Poco::XML::AutoPtr;
+using Poco::XML::EntityResolver;
 using Poco::XML::InputSource;
+using Poco::XML::XMLString;
+
+
+class StringEntityResolver final: public EntityResolver
+	/// Resolves an external entity to the content given to the constructor.
+	/// Serves a single entity reference.
+{
+public:
+	StringEntityResolver() = delete;
+	explicit StringEntityResolver(const std::string& content);
+	~StringEntityResolver() override = default;
+	StringEntityResolver(const StringEntityResolver&) = delete;
+	StringEntityResolver& operator = (const StringEntityResolver&) = delete;
+
+	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId) override;
+	void releaseInputSource(InputSource* pSource) override;
+
+private:
+	std::istringstream _istr;
+	InputSource _source;
+};
+
+
+StringEntityResolver::StringEntityResolver(const std::string& content):
+	_istr(content),
+	_source(_istr)
+{
+}
+
+
+InputSource* StringEntityResolver::resolveEntity(const XMLString*, const XMLString& systemId)
+{
+	_source.setSystemId(systemId);
+	return &_source;
+}
+
+
+void StringEntityResolver::releaseInputSource(InputSource*)
+{
+}
 
 
 ParserWriterTest::ParserWriterTest(const std::string& name): CppUnit::TestCase(name)
@@ -203,6 +247,21 @@ void ParserWriterTest::testWriteParseTextCR()
 }
 
 
+void ParserWriterTest::testExternalEntityAttributeSpecified()
+{
+	StringEntityResolver resolver("<elem attr=\"value\"/>");
+	DOMParser parser;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	AutoPtr<Document> pDoc = parser.parseString("<!DOCTYPE test [<!ENTITY ext SYSTEM \"ext.xml\">]><sample>&ext;</sample>");
+	Element* pElem = pDoc->documentElement()->getChildElement("elem");
+	assertTrue (pElem != nullptr);
+	Attr* pAttr = pElem->getAttributeNode("attr");
+	assertTrue (pAttr != nullptr);
+	assertTrue (pAttr->specified());
+}
+
+
 void ParserWriterTest::setUp()
 {
 }
@@ -224,6 +283,7 @@ CppUnit::Test* ParserWriterTest::suite()
 	CppUnit_addTest(pSuite, ParserWriterTest, testWriteCommentPITerminator);
 	CppUnit_addTest(pSuite, ParserWriterTest, testMaxElementDepth);
 	CppUnit_addTest(pSuite, ParserWriterTest, testWriteParseTextCR);
+	CppUnit_addTest(pSuite, ParserWriterTest, testExternalEntityAttributeSpecified);
 
 	return pSuite;
 }

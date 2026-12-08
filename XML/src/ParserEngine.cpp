@@ -726,7 +726,7 @@ void ParserEngine::handleStartElement(void* userData, const XML_Char* name, cons
 	{
 		try
 		{
-			pThis->_pNamespaceStrategy->startElement(name, atts, XML_GetSpecifiedAttributeCount(pThis->_parser)/2, pThis->_pContentHandler);
+			pThis->_pNamespaceStrategy->startElement(name, atts, XML_GetSpecifiedAttributeCount(pThis->currentParser())/2, pThis->_pContentHandler);
 		}
 		catch (XMLException& exc)
 		{

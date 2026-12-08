@@ -31,6 +31,7 @@ public:
 	void testWriteCommentPITerminator();
 	void testMaxElementDepth();
 	void testWriteParseTextCR();
+	void testExternalEntityAttributeSpecified();
 
 	void setUp();
 	void tearDown();
