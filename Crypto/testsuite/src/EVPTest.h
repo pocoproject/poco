@@ -22,7 +22,7 @@ class EVPTest: public CppUnit::TestCase
 {
 public:
 	EVPTest(const std::string& name);
-	~EVPTest();
+	~EVPTest() override;
 
 	void testRSAEVPPKey();
 	void testRSAEVPSaveLoadStream();
@@ -55,8 +55,8 @@ public:
 	void testKeyAssignment();
 	void testMovePrivateKeyOfOtherType();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

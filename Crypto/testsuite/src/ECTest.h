@@ -23,7 +23,7 @@ class ECTest: public CppUnit::TestCase
 {
 public:
 	ECTest(const std::string& name);
-	~ECTest();
+	~ECTest() override;
 
 #if defined(POCO_TEST_DEPRECATED)
 
@@ -43,8 +43,8 @@ public:
 	void testSM2Key();
 #endif
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

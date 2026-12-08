@@ -75,7 +75,7 @@ public:
 		/// Throws a Poco::Crypto::OpenSSLException if OpenSSL cannot
 		/// generate the random bytes.
 
-	virtual ~CipherKeyImpl();
+	~CipherKeyImpl() override;
 		/// Destroys the CipherKeyImpl.
 
 	[[nodiscard]] const std::string& name() const;

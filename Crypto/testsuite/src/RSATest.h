@@ -22,7 +22,7 @@ class RSATest: public CppUnit::TestCase
 {
 public:
 	RSATest(const std::string& name);
-	~RSATest();
+	~RSATest() override;
 
 	void testNewKeys();
 	void testNewKeysNoPassphrase();
@@ -41,8 +41,8 @@ public:
 	void testSaveFlushFailure();
 	void testLoadInvalidKey();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

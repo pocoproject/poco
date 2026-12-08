@@ -42,16 +42,16 @@ public:
 		/// Creates a new RSACipherImpl object for the given RSAKey
 		/// and using the given padding mode.
 
-	virtual ~RSACipherImpl();
+	~RSACipherImpl() override;
 		/// Destroys the RSACipherImpl.
 
-	[[nodiscard]] const std::string& name() const;
+	[[nodiscard]] const std::string& name() const override;
 		/// Returns the name of the Cipher.
 
-	[[nodiscard]] CryptoTransform::Ptr createEncryptor();
+	[[nodiscard]] CryptoTransform::Ptr createEncryptor() override;
 		/// Creates an encryptor object.
 
-	[[nodiscard]] CryptoTransform::Ptr createDecryptor();
+	[[nodiscard]] CryptoTransform::Ptr createDecryptor() override;
 		/// Creates a decryptor object.
 
 private:

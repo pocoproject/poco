@@ -35,16 +35,16 @@ public:
 	CipherImpl(const CipherKey& key);
 		/// Creates a new CipherImpl object for the given CipherKey.
 
-	virtual ~CipherImpl();
+	~CipherImpl() override;
 		/// Destroys the CipherImpl.
 
-	[[nodiscard]] const std::string& name() const;
+	[[nodiscard]] const std::string& name() const override;
 		/// Returns the name of the cipher.
 
-	[[nodiscard]] CryptoTransform::Ptr createEncryptor();
+	[[nodiscard]] CryptoTransform::Ptr createEncryptor() override;
 		/// Creates an encryptor object.
 
-	[[nodiscard]] CryptoTransform::Ptr createDecryptor();
+	[[nodiscard]] CryptoTransform::Ptr createDecryptor() override;
 		/// Creates a decryptor object.
 
 private:

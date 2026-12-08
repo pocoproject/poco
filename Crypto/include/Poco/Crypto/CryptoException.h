@@ -41,12 +41,12 @@ public:
 	OpenSSLException(const std::string& msg, const std::string& arg, int code = 0);
 	OpenSSLException(const std::string& msg, const Poco::Exception& exc, int code = 0);
 	OpenSSLException(const OpenSSLException& exc);
-	~OpenSSLException() noexcept;
+	~OpenSSLException() noexcept override;
 	OpenSSLException& operator = (const OpenSSLException& exc);
-	[[nodiscard]] const char* name() const noexcept;
-	[[nodiscard]] const char* className() const noexcept;
-	[[nodiscard]] Poco::Exception* clone() const;
-	[[noreturn]] void rethrow() const;
+	[[nodiscard]] const char* name() const noexcept override;
+	[[nodiscard]] const char* className() const noexcept override;
+	[[nodiscard]] Poco::Exception* clone() const override;
+	[[noreturn]] void rethrow() const override;
 
 private:
 	void setExtMessage();

@@ -27,7 +27,7 @@ public:
 	};
 
 	CryptoTest(const std::string& name);
-	~CryptoTest();
+	~CryptoTest() override;
 
 	void testEncryptDecrypt();
 	void testEncryptDecryptWithSalt();
@@ -53,8 +53,8 @@ public:
 	void testOpenSSLException();
 	void testRandomKey();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
