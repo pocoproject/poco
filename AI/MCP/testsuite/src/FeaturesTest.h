@@ -19,7 +19,7 @@ class FeaturesTest: public CppUnit::TestCase
 {
 public:
 	FeaturesTest(const std::string& name);
-	~FeaturesTest();
+	~FeaturesTest() override;
 
 	void testResourcesList();
 	void testResourceReadText();
@@ -41,8 +41,8 @@ public:
 	void testCursorRefused();
 	void testRegistrationRefused();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

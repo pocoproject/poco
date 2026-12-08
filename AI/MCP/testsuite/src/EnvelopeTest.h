@@ -19,7 +19,7 @@ class EnvelopeTest: public CppUnit::TestCase
 {
 public:
 	EnvelopeTest(const std::string& name);
-	~EnvelopeTest();
+	~EnvelopeTest() override;
 
 	void testRequestBuild();
 	void testNotificationBuild();
@@ -36,8 +36,8 @@ public:
 	void testParseMessage();
 	void testWriteMessageFailure();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

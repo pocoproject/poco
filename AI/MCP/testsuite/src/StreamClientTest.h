@@ -19,7 +19,7 @@ class StreamClientTest: public CppUnit::TestCase
 {
 public:
 	StreamClientTest(const std::string& name);
-	~StreamClientTest();
+	~StreamClientTest() override;
 
 	void testRoundTrip();
 	void testRequestCarriesMeta();
@@ -43,8 +43,8 @@ public:
 	void testDiscoverChecksVersion();
 	void testRefusedRevisionIsSentAgain();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };
