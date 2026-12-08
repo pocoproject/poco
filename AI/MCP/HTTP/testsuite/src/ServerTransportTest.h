@@ -21,7 +21,7 @@ class ServerTransportTest: public CppUnit::TestCase
 {
 public:
 	ServerTransportTest(const std::string& name);
-	~ServerTransportTest();
+	~ServerTransportTest() override;
 
 	void testMethods();
 	void testOrigin();
@@ -63,8 +63,8 @@ public:
 	void testClientRoundTrip();
 	void testConcurrentRequests();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };
