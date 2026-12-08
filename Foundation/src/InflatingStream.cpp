@@ -175,7 +175,7 @@ void InflatingStreamBuf::rewindUnusedInput()
 {
 	if (_pZstr->avail_in == 0 || _pIstr->bad()) return;
 
-	// A pipe may reject the seek or throw (FileStreamBuf on Windows).
+	// A non-seekable source may reject the seek or throw.
 	// A separate stream keeps either failure out of the source's state.
 	std::istream source(_pIstr->rdbuf());
 	if (source.seekg(-static_cast<off_type>(_pZstr->avail_in), std::ios::cur))

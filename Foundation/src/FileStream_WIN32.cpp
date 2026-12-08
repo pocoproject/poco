@@ -157,6 +157,7 @@ bool FileStreamBuf::close()
 		}
 		::CloseHandle(_handle);
 		_handle = INVALID_HANDLE_VALUE;
+		_fileType = FILE_TYPE_UNKNOWN;
 	}
 	return success;
 }
@@ -177,6 +178,12 @@ bool FileStreamBuf::resizeBuffer(std::streamsize bufferSize)
 std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir, std::ios::openmode mode)
 {
 	if (INVALID_HANDLE_VALUE == _handle || !(getMode() & mode))
+		return -1;
+
+	// SetFilePointer can report success on pipes even though they cannot seek.
+	if (_fileType == FILE_TYPE_UNKNOWN)
+		_fileType = ::GetFileType(_handle);
+	if (_fileType == FILE_TYPE_PIPE)
 		return -1;
 
 	if (getMode() & std::ios::out)

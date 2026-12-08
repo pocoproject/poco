@@ -81,6 +81,7 @@ private:
 	std::string _path;
 	NativeHandle _handle;
 	UInt64 _pos {0};
+	DWORD _fileType {FILE_TYPE_UNKNOWN};
 };
 
 
