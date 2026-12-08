@@ -41,7 +41,7 @@ public:
 	BonjourBrowserImpl(EventLoop& eventLoop);
 		/// Creates the BonjourBrowserImpl.
 
-	~BonjourBrowserImpl();
+	~BonjourBrowserImpl() override;
 		/// Destroys the BonjourBrowserImpl.
 
 	// DNSSDBrowser

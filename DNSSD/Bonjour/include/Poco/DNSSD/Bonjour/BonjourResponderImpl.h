@@ -38,7 +38,7 @@ public:
 	BonjourResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
 		/// Creates the BonjourResponder, using the given owner.
 
-	~BonjourResponderImpl();
+	~BonjourResponderImpl() override;
 		/// Destroys the BonjourResponderImpl.
 
 	// DNSSDResponderImpl
@@ -73,7 +73,7 @@ class DNSSD_Bonjour_API BonjourResponderImplFactory: public Poco::DNSSD::DNSSDRe
 	/// A factory for BonjourResponderImplFactory objects.
 {
 public:
-	[[nodiscard]] DNSSDResponderImpl* createResponderImpl(Poco::DNSSD::DNSSDResponder& owner)
+	[[nodiscard]] DNSSDResponderImpl* createResponderImpl(Poco::DNSSD::DNSSDResponder& owner) override
 	{
 		return new BonjourResponderImpl(owner);
 	}
