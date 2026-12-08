@@ -22,7 +22,7 @@ class PollSetTest: public CppUnit::TestCase
 {
 public:
 	PollSetTest(const std::string& name);
-	~PollSetTest();
+	~PollSetTest() override;
 
 	void testAddUpdate();
 	void testTimeout();
@@ -49,8 +49,8 @@ public:
 	void testPollNegativeTimeoutBelowOneMillisecond();
 	void testPollTimeoutBeyondIntMilliseconds();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

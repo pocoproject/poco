@@ -26,7 +26,7 @@ class MailStreamTest: public CppUnit::TestCase
 {
 public:
 	MailStreamTest(const std::string& name);
-	~MailStreamTest();
+	~MailStreamTest() override;
 
 	void testMailInputStream();
 	void testMailOutputStream();
@@ -39,8 +39,8 @@ public:
 	void testUngetAfterRead();
 	void testReadSourceException();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

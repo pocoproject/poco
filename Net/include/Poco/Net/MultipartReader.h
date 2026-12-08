@@ -40,11 +40,11 @@ public:
 		/// Creates the MultipartStreamBuf and connects it
 		/// to the given input stream.
 
-	~MultipartStreamBuf();
+	~MultipartStreamBuf() override;
 	[[nodiscard]] bool lastPart() const;
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
 
 private:
 	std::streamsize readContent(char* buffer, std::streamsize length);
@@ -74,7 +74,7 @@ class Net_API MultipartIOS: public virtual std::ios
 {
 public:
 	MultipartIOS(std::istream& istr, const std::string& boundary);
-	~MultipartIOS();
+	~MultipartIOS() override;
 	[[nodiscard]] MultipartStreamBuf* rdbuf();
 	[[nodiscard]] bool lastPart() const;
 
@@ -88,7 +88,7 @@ class Net_API MultipartInputStream: public MultipartIOS, public std::istream
 {
 public:
 	MultipartInputStream(std::istream& istr, const std::string& boundary);
-	~MultipartInputStream();
+	~MultipartInputStream() override;
 };
 
 

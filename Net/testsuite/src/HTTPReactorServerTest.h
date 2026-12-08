@@ -7,7 +7,7 @@ class HTTPReactorServerTest: public CppUnit::TestCase
 {
 public:
 	HTTPReactorServerTest(const std::string& name);
-	~HTTPReactorServerTest();
+	~HTTPReactorServerTest() override;
 
 	void testBodyWithContentLength();
 	void testBodyWithChunkedTransferEncoding();
@@ -37,8 +37,8 @@ public:
 	void testNonBlockingRejected();
 	void testChunkedSendTimeoutNoLastChunk();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

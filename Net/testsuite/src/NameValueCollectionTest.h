@@ -22,13 +22,13 @@ class NameValueCollectionTest: public CppUnit::TestCase
 {
 public:
 	NameValueCollectionTest(const std::string& name);
-	~NameValueCollectionTest();
+	~NameValueCollectionTest() override;
 
 	void testNameValueCollection();
 	void testGetAll();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -34,14 +34,14 @@ public:
 	MulticastEchoServer();
 		/// Creates the MulticastEchoServer.
 
-	~MulticastEchoServer();
+	~MulticastEchoServer() override;
 		/// Destroys the MulticastEchoServer.
 
 	Poco::UInt16 port() const;
 		/// Returns the port the echo server is
 		/// listening on.
 
-	void run();
+	void run() override;
 		/// Does the work.
 
 	const Poco::Net::SocketAddress& group() const;

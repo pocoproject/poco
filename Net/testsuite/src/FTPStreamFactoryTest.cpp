@@ -37,7 +37,7 @@ namespace
 	class TestPasswordProvider: public FTPPasswordProvider
 	{
 	public:
-		std::string password(const std::string& username, const std::string& host)
+		std::string password(const std::string& username, const std::string& host) override
 		{
 			return "secret";
 		}

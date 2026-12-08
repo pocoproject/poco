@@ -87,7 +87,7 @@ public:
 	HTTPClientSession(const StreamSocket& socket, const ProxyConfig& proxyConfig);
 		/// Creates a HTTPClientSession using the given socket and proxy configuration.
 
-	virtual ~HTTPClientSession();
+	~HTTPClientSession() override;
 		/// Destroys the HTTPClientSession and closes
 		/// the underlying socket.
 
@@ -379,9 +379,9 @@ public:
 		/// Returns true if the proxy should be bypassed
 		/// for the current host.
 
-	[[nodiscard]] SocketAddress clientAddress() {return _sourceAddress;}
+	[[nodiscard]] SocketAddress clientAddress() override {return _sourceAddress;}
 
-	[[nodiscard]] SocketAddress serverAddress() {return SocketAddress(IPAddress(_host), _port);}
+	[[nodiscard]] SocketAddress serverAddress() override {return SocketAddress(IPAddress(_host), _port);}
 protected:
 	enum
 	{
@@ -391,7 +391,7 @@ protected:
 	void reconnect();
 		/// Connects the underlying socket to the HTTP server.
 
-	int write(const char* buffer, std::streamsize length);
+	int write(const char* buffer, std::streamsize length) override;
 		/// Tries to re-connect if keep-alive is on.
 
 	std::ostream& sendRequestImpl(const HTTPRequest& request);

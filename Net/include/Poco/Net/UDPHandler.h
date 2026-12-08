@@ -77,7 +77,7 @@ public:
 	{
 	}
 
-	~UDPHandlerImpl()
+	~UDPHandlerImpl() override
 		/// Destroys the UDPHandlerImpl.
 	{
 		stop();

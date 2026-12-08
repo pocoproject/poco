@@ -22,14 +22,14 @@ class MultipartWriterTest: public CppUnit::TestCase
 {
 public:
 	MultipartWriterTest(const std::string& name);
-	~MultipartWriterTest();
+	~MultipartWriterTest() override;
 
 	void testWriteOnePart();
 	void testWriteTwoParts();
 	void testBoundary();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

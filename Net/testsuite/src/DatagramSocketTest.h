@@ -23,7 +23,7 @@ class DatagramSocketTest: public CppUnit::TestCase
 {
 public:
 	DatagramSocketTest(const std::string& name);
-	~DatagramSocketTest();
+	~DatagramSocketTest() override;
 
 	void testEcho();
 	void testMoveDatagramSocket();
@@ -38,8 +38,8 @@ public:
 	void testGatherScatterVariable();
 	void testClosedPortError();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -127,25 +127,25 @@ public:
 	ICMPv4PacketImpl(int dataSize = 48);
 		/// Constructor. Creates an ICMPv4PacketImpl.
 
-	~ICMPv4PacketImpl();
+	~ICMPv4PacketImpl() override;
 		/// Destructor.
 
-	[[nodiscard]] int packetSize() const;
+	[[nodiscard]] int packetSize() const override;
 		/// Returns the total length of packet (header + data)
 
-	[[nodiscard]] struct timeval time(Poco::UInt8* buffer = nullptr, int length = 0) const;
+	[[nodiscard]] struct timeval time(Poco::UInt8* buffer = nullptr, int length = 0) const override;
 		/// Returns current epoch time if either buffer or length are equal to zero.
 		/// Otherwise, it extracts the time value from the supplied buffer.
 		///
 		/// Buffer includes IP header, ICMP header and data.
 
-	[[nodiscard]] bool validReplyID(Poco::UInt8* buffer, int length) const;
+	[[nodiscard]] bool validReplyID(Poco::UInt8* buffer, int length) const override;
 		/// Returns true if the buffer contains an echo reply whose id is recognized
 		/// (i.e. equals the process id).
 		///
 		/// Buffer includes IP header, ICMP header and data.
 
-	[[nodiscard]] virtual std::string errorDescription(Poco::UInt8* buffer, int length, int& type, int& code);
+	[[nodiscard]] std::string errorDescription(Poco::UInt8* buffer, int length, int& type, int& code) override;
 		/// Returns error description string.
 		/// If supplied buffer contains ICMPv4 echo reply or echo request packet, an
 		/// empty string is returned indicating the absence of error.
@@ -154,7 +154,7 @@ public:
 		///
 		/// Buffer includes IP header, ICMP header and data.
 
-	[[nodiscard]] virtual std::string typeDescription(int typeId);
+	[[nodiscard]] std::string typeDescription(int typeId) override;
 		/// Returns the description of the packet type.
 
 	static const std::string MESSAGE_TYPE[MESSAGE_TYPE_LENGTH];
@@ -165,7 +165,7 @@ public:
 	static constexpr Poco::UInt8 PARAMETER_PROBLEM_TYPE       = 12;
 
 private:
-	void initPacket();
+	void initPacket() override;
 	[[nodiscard]] Header* header(Poco::UInt8* buffer, int length) const;
 	[[nodiscard]] Poco::UInt8* data(Poco::UInt8* buffer, int length) const;
 

@@ -83,7 +83,7 @@ public:
 	{
 	}
 	
-	~HTTPObserver()
+	~HTTPObserver() override
 	{
 	}
 
@@ -98,28 +98,28 @@ public:
 		return *this;
 	}
 
-	virtual void notify(Notification* pNf) const
+	void notify(Notification* pNf) const override
 	{
 		handle(NotificationPtr(static_cast<N*>(pNf), true));
 	}
 
-	[[nodiscard]] virtual bool equals(const AbstractObserver& abstractObserver) const
+	[[nodiscard]] bool equals(const AbstractObserver& abstractObserver) const override
 	{
 		const HTTPObserver* pObs = dynamic_cast<const HTTPObserver*>(&abstractObserver);
 		return pObs && pObs->_pObject == _pObject && pObs->_handler == _handler && pObs->_matcher == _matcher;
 	}
 
-	[[nodiscard]] virtual bool accepts(const Notification::Ptr& pNf) const
+	[[nodiscard]] bool accepts(const Notification::Ptr& pNf) const override
 	{
 		return (match(pNf) && (pNf.template cast<N>() != nullptr));
 	}
 
-	[[nodiscard]] virtual AbstractObserver* clone() const
+	[[nodiscard]] AbstractObserver* clone() const override
 	{
 		return new HTTPObserver(*this);
 	}
 
-	virtual void disable()
+	void disable() override
 	{
 		// do nothing
 	}

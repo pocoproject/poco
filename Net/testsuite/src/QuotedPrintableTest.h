@@ -22,13 +22,13 @@ class QuotedPrintableTest: public CppUnit::TestCase
 {
 public:
 	QuotedPrintableTest(const std::string& name);
-	~QuotedPrintableTest();
+	~QuotedPrintableTest() override;
 
 	void testEncode();
 	void testDecode();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

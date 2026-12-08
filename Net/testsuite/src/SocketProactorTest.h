@@ -27,7 +27,7 @@ class SocketProactorTest: public CppUnit::TestCase
 {
 public:
 	SocketProactorTest(const std::string& name);
-	~SocketProactorTest();
+	~SocketProactorTest() override;
 
 	void testTCPSocketProactor();
 	void testUDPSocketProactor();
@@ -36,8 +36,8 @@ public:
 	void testWork();
 	void testTimedWork();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

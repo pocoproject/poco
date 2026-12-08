@@ -42,7 +42,7 @@ namespace
 	class EchoBodyRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			if (request.getChunkedTransferEncoding())
 				response.setChunkedTransferEncoding(true);
@@ -72,7 +72,7 @@ namespace
 	class ThrowPocoRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest&, HTTPServerResponse&)
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override
 		{
 			throw Poco::ApplicationException("intentional handler failure (poco)");
 		}
@@ -83,7 +83,7 @@ namespace
 	class ThrowStdRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest&, HTTPServerResponse&)
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override
 		{
 			throw std::runtime_error("intentional handler failure (std)");
 		}
@@ -164,7 +164,7 @@ namespace
 	class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	{
 	public:
-		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 		{
 			if (request.getURI() == "/unimpl")
 			{

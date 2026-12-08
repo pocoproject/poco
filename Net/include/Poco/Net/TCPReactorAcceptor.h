@@ -19,7 +19,7 @@ public:
 	TCPReactorAcceptor(
 		Poco::Net::ServerSocket& socket, Poco::Net::SocketReactor& reactor, TCPServerParams::Ptr pParams);
 
-	~TCPReactorAcceptor();
+	~TCPReactorAcceptor() override;
 	
 	[[nodiscard]] SocketReactor& reactor();
 	void stop();

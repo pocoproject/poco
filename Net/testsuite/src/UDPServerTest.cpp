@@ -50,7 +50,7 @@ namespace
 			start();
 		}
 
-		void processData(char *buf)
+		void processData(char *buf) override
 		{
 			if (!addr.empty() && addr != address(buf).toString()) ++errors;
 			addr = address(buf).toString();
@@ -68,7 +68,7 @@ namespace
 			}
 		}
 
-		void processError(char *buf)
+		void processError(char *buf) override
 		{
 			if (std::string(error(buf)) != "error") ++errors;
 			std::memset(buf, 0, blockSize());

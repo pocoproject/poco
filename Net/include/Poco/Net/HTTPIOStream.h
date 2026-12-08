@@ -62,7 +62,7 @@ class Net_API HTTPResponseIOS: public virtual std::ios
 public:
 	HTTPResponseIOS(std::istream& istr);
 
-	~HTTPResponseIOS();
+	~HTTPResponseIOS() override;
 
 	[[nodiscard]] HTTPResponseStreamBuf* rdbuf();
 
@@ -82,7 +82,7 @@ class Net_API HTTPResponseStream: public HTTPResponseIOS, public std::istream
 public:
 	HTTPResponseStream(std::istream& istr, HTTPClientSession* pSession);
 
-	~HTTPResponseStream();
+	~HTTPResponseStream() override;
 
 private:
 	HTTPClientSession* _pSession;

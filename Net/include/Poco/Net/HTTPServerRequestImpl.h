@@ -47,29 +47,29 @@ public:
 		/// Creates the HTTPServerRequestImpl, using the
 		/// given HTTPServerSession.
 
-	~HTTPServerRequestImpl();
+	~HTTPServerRequestImpl() override;
 		/// Destroys the HTTPServerRequestImpl.
 
-	[[nodiscard]] std::istream& stream();
+	[[nodiscard]] std::istream& stream() override;
 		/// Returns the input stream for reading
 		/// the request body.
 		///
 		/// The stream is valid until the HTTPServerRequestImpl
 		/// object is destroyed.
 
-	[[nodiscard]] const SocketAddress& clientAddress() const;
+	[[nodiscard]] const SocketAddress& clientAddress() const override;
 		/// Returns the client's address.
 
-	[[nodiscard]] const SocketAddress& serverAddress() const;
+	[[nodiscard]] const SocketAddress& serverAddress() const override;
 		/// Returns the server's address.
 
-	[[nodiscard]] const HTTPServerParams& serverParams() const;
+	[[nodiscard]] const HTTPServerParams& serverParams() const override;
 		/// Returns a reference to the server parameters.
 
-	[[nodiscard]] HTTPServerResponse& response() const;
+	[[nodiscard]] HTTPServerResponse& response() const override;
 		/// Returns a reference to the associated response.
 
-	[[nodiscard]] bool secure() const;
+	[[nodiscard]] bool secure() const override;
 		/// Returns true if the request is using a secure
 		/// connection. Returns false if no secure connection
 		/// is used, or if it is not known whether a secure

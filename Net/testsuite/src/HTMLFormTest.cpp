@@ -41,7 +41,7 @@ namespace
 		{
 		}
 
-		void handlePart(const MessageHeader& header, std::istream& stream)
+		void handlePart(const MessageHeader& header, std::istream& stream) override
 		{
 			_disp = header["Content-Disposition"];
 			_type = header["Content-Type"];

@@ -60,7 +60,7 @@ public:
 	{
 	}
 
-	void handlePart(const MessageHeader& header, std::istream& stream)
+	void handlePart(const MessageHeader& header, std::istream& stream) override
 	{
 		_type = header.get("Content-Type", "(unspecified)");
 		if (header.has("Content-Disposition"))
@@ -114,7 +114,7 @@ public:
 	{
 	}
 
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
 		Application& app = Application::instance();
 		app.logger().information("Request from " + request.clientAddress().toString());
@@ -194,7 +194,7 @@ public:
 	{
 	}
 
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
 		return new FormRequestHandler;
 	}
@@ -225,23 +225,23 @@ public:
 	{
 	}
 
-	~HTTPFormServer()
+	~HTTPFormServer() override
 	{
 	}
 
 protected:
-	void initialize(Application& self)
+	void initialize(Application& self) override
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
 	}
 
-	void uninitialize()
+	void uninitialize() override
 	{
 		ServerApplication::uninitialize();
 	}
 
-	void defineOptions(OptionSet& options)
+	void defineOptions(OptionSet& options) override
 	{
 		ServerApplication::defineOptions(options);
 
@@ -251,7 +251,7 @@ protected:
 				.repeatable(false));
 	}
 
-	void handleOption(const std::string& name, const std::string& value)
+	void handleOption(const std::string& name, const std::string& value) override
 	{
 		ServerApplication::handleOption(name, value);
 
@@ -268,7 +268,7 @@ protected:
 		helpFormatter.format(std::cout);
 	}
 
-	int main(const std::vector<std::string>& args)
+	int main(const std::vector<std::string>& args) override
 	{
 		if (_helpRequested)
 		{

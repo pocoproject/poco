@@ -22,7 +22,7 @@ class SocketAddressTest: public CppUnit::TestCase
 {
 public:
 	SocketAddressTest(const std::string& name);
-	~SocketAddressTest();
+	~SocketAddressTest() override;
 
 	void testSocketAddress();
 	void testSocketRelationals();
@@ -30,8 +30,8 @@ public:
 	void testSocketAddressUnixLocal();
 	void testMoveNoexcept();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -27,12 +27,12 @@ class MulticastSocketTest: public CppUnit::TestCase
 {
 public:
 	MulticastSocketTest(const std::string& name);
-	~MulticastSocketTest();
+	~MulticastSocketTest() override;
 
 	void testMulticast();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

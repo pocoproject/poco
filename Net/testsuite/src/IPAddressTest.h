@@ -22,7 +22,7 @@ class IPAddressTest: public CppUnit::TestCase
 {
 public:
 	IPAddressTest(const std::string& name);
-	~IPAddressTest();
+	~IPAddressTest() override;
 
 	void testStringConv();
 	void testStringConv6();
@@ -45,8 +45,8 @@ public:
 	void testMoveNoexcept();
 	void testMask();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

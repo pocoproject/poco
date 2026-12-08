@@ -25,7 +25,7 @@ class ICMPClientTest: public CppUnit::TestCase
 {
 public:
 	ICMPClientTest(const std::string& name);
-	~ICMPClientTest();
+	~ICMPClientTest() override;
 
 	void testPingLoopback();
 	void testPing();
@@ -34,8 +34,8 @@ public:
 	void testPingConstAddress();
 	void testPacketTime();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

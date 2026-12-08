@@ -108,7 +108,7 @@ public:
 		/// If reusePort is true, the underlying UDP socket will bind
 		/// with the reusePort flag set.
 
-	void setProperty(const std::string& name, const std::string& value);
+	void setProperty(const std::string& name, const std::string& value) override;
 		/// Sets the property with the given value.
 		///
 		/// The following properties are supported:
@@ -146,7 +146,7 @@ public:
 		/// These properties are read by open(): a change takes effect
 		/// when the listener is opened the next time.
 
-	[[nodiscard]] std::string getProperty(const std::string& name) const;
+	[[nodiscard]] std::string getProperty(const std::string& name) const override;
 		/// Returns the value of the property with the given name.
 
 	void addServerSocket(const ServerSocket& socket);
@@ -158,10 +158,10 @@ public:
 		/// Must be called before open(). close() lets go of the socket:
 		/// to listen on it after another open(), add it again.
 
-	void open();
+	void open() override;
 		/// Starts the listener. Does nothing if it is open already.
 
-	void close();
+	void close() override;
 		/// Stops the listener and closes the connections of its senders.
 
 	void processMessage(const std::string& messageText);
@@ -211,7 +211,7 @@ public:
 	static const std::string LOG_PROP_STRUCTURED_DATA;
 
 protected:
-	~RemoteSyslogListener();
+	~RemoteSyslogListener() override;
 		/// Destroys the RemoteSyslogListener, after stopping it.
 
 	[[nodiscard]] bool reusePort() const;

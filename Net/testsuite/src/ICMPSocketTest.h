@@ -22,7 +22,7 @@ class ICMPSocketTest: public CppUnit::TestCase
 {
 public:
 	ICMPSocketTest(const std::string& name);
-	~ICMPSocketTest();
+	~ICMPSocketTest() override;
 
 	void testValidReply();
 	void testReplyFromOtherAddress();
@@ -31,8 +31,8 @@ public:
 	void testMTULoopback();
 	void testMTU();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -291,7 +291,7 @@ namespace
 			reactor.addEventHandler(socket(), NObserver<FailConnector, ShutdownNotification>(*this, &FailConnector::onShutdown));
 		}
 
-		~FailConnector()
+		~FailConnector() override
 		{
 			reactor()->remove(socket());
 

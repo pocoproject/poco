@@ -34,14 +34,14 @@ public:
 	EchoServer(const Poco::Net::ServerSocket& sock);
 		/// Creates the EchoServer using the already created socket
 
-	~EchoServer();
+	~EchoServer() override;
 		/// Destroys the EchoServer.
 
 	Poco::UInt16 port() const;
 		/// Returns the port the echo server is
 		/// listening on.
 
-	void run();
+	void run() override;
 		/// Does the work.
 
 	void stop();

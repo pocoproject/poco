@@ -189,7 +189,7 @@ public:
 	WebSocket(const WebSocket& socket) noexcept;
 		/// Creates a WebSocket from another WebSocket.
 
-	virtual ~WebSocket();
+	~WebSocket() override;
 		/// Destroys the WebSocket.
 
 	WebSocket& operator = (const Socket& socket);

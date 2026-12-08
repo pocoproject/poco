@@ -8,7 +8,7 @@ class HTTPReactorServerSessionTest: public CppUnit::TestCase
 {
 public:
 	HTTPReactorServerSessionTest(const std::string& name);
-	~HTTPReactorServerSessionTest();
+	~HTTPReactorServerSessionTest() override;
 
 	void testCheckRequestComplete();
 	void testCheckRequestCompleteChunked();
@@ -26,8 +26,8 @@ public:
 	void testCheckRequestCompleteContentLengthWithStickyBody();
 
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

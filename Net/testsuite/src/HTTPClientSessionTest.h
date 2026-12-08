@@ -33,7 +33,7 @@ class HTTPClientSessionTest: public CppUnit::TestCase
 {
 public:
 	HTTPClientSessionTest(const std::string& name);
-	~HTTPClientSessionTest();
+	~HTTPClientSessionTest() override;
 
 	void testGetSmall();
 	void testGetSmallUnix();
@@ -106,8 +106,8 @@ public:
 	void testServerKeepAliveTimeoutCountedFromPeekedResponse();
 	void testServerKeepAliveTimeoutLessOneSecond();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

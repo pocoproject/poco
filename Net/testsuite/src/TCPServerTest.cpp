@@ -58,7 +58,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			StreamSocket& ss = socket();
 			try
@@ -83,7 +83,7 @@ namespace
 	class RejectFilter: public TCPServerConnectionFilter
 	{
 	public:
-		bool accept(const StreamSocket&)
+		bool accept(const StreamSocket&) override
 		{
 			return false;
 		}

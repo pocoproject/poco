@@ -22,7 +22,7 @@ class MailMessageTest: public CppUnit::TestCase
 {
 public:
 	MailMessageTest(const std::string& name);
-	~MailMessageTest();
+	~MailMessageTest() override;
 
 	void testWriteQP();
 	void testWrite8Bit();
@@ -78,8 +78,8 @@ public:
 	void testReadRecipientsQuotedLocalPart();
 	void testWriteKeepsQuotedLocalPart();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

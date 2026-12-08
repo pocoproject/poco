@@ -57,7 +57,7 @@ public:
 		/// Creates the MailIOS and connects it
 		/// to the given output stream.
 
-	~EscapeHTMLIOS();
+	~EscapeHTMLIOS() override;
 		/// Destroys the stream.
 
 	[[nodiscard]] EscapeHTMLStreamBuf* rdbuf();
@@ -78,7 +78,7 @@ public:
 		/// Creates the MailOutputStream and connects it
 		/// to the given input stream.
 
-	~EscapeHTMLOutputStream();
+	~EscapeHTMLOutputStream() override;
 		/// Destroys the MailOutputStream.
 };
 

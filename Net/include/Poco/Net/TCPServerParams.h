@@ -180,7 +180,7 @@ public:
 		/// Returns true if TCP_NODELAY is enabled on accepted TCP connections.
 
 protected:
-	virtual ~TCPServerParams();
+	~TCPServerParams() override;
 		/// Destroys the TCPServerParams.
 
 private:

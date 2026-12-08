@@ -30,14 +30,14 @@ public:
 	HTTPTestServer(const std::string& addr);
 	/// Creates the HTTPTestServer on the specified address.
 
-	~HTTPTestServer();
+	~HTTPTestServer() override;
 		/// Destroys the HTTPTestServer.
 
 	Poco::UInt16 port() const;
 		/// Returns the port the echo server is
 		/// listening on.
 
-	void run();
+	void run() override;
 		/// Does the work.
 
 	const std::string& lastRequest() const;

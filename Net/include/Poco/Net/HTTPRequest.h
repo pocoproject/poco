@@ -51,7 +51,7 @@ public:
 	HTTPRequest(const HTTPRequest& other);
 		/// Creates a HTTP request by copying another one.
 
-	virtual ~HTTPRequest();
+	~HTTPRequest() override;
 		/// Destroys the HTTPRequest.
 
 	HTTPRequest& operator = (const HTTPRequest&);

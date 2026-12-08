@@ -22,7 +22,7 @@ class SMTPClientSessionTest: public CppUnit::TestCase
 {
 public:
 	SMTPClientSessionTest(const std::string& name);
-	~SMTPClientSessionTest();
+	~SMTPClientSessionTest() override;
 
 	void testLoginEHLO();
 	void testLoginHELO();
@@ -36,8 +36,8 @@ public:
 	void testSendInvalidNestedPartHeader();
 	void testSendInvalidRecipient();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

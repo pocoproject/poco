@@ -23,7 +23,7 @@ class TCPReactorServerTest: public CppUnit::TestCase
 {
 public:
 	TCPReactorServerTest(const std::string& name);
-	~TCPReactorServerTest();
+	~TCPReactorServerTest() override;
 
 	void testSuppliedSocket();
 	void testNonBlockingRead();
@@ -34,8 +34,8 @@ public:
 	void testCallbackCloses();
 	void testNoDelay();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

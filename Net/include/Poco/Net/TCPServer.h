@@ -61,7 +61,7 @@ public:
 		/// a special way, outside the TCPServer framework.
 
 protected:
-	virtual ~TCPServerConnectionFilter();
+	~TCPServerConnectionFilter() override;
 };
 
 
@@ -145,7 +145,7 @@ public:
 		///
 		/// New threads are taken from the given thread pool.
 
-	virtual ~TCPServer();
+	~TCPServer() override;
 		/// Destroys the TCPServer and its TCPServerConnectionFactory.
 
 	[[nodiscard]] const TCPServerParams& params() const;

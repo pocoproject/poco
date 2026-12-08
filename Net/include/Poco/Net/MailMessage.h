@@ -104,7 +104,7 @@ public:
 		/// recipients, content, parts and part store factory of another
 		/// one, which is left without them.
 
-	virtual ~MailMessage();
+	~MailMessage() override;
 		/// Destroys the MailMessage.
 
 	void addRecipient(const MailRecipient& recipient);
@@ -247,13 +247,13 @@ public:
 		/// is not a multi-part message, the content is stored
 		/// in a string available by calling getContent().
 
-	void read(std::istream& istr);
+	void read(std::istream& istr) override;
 		/// Reads the MailMessage from the given input stream.
 		///
 		/// The raw message (including all MIME parts) is stored
 		/// in a string and available by calling getContent().
 
-	void write(std::ostream& ostr) const;
+	void write(std::ostream& ostr) const override;
 		/// Writes the mail message to the given output stream.
 		///
 		/// BCC recipients and Bcc header fields are never written.
@@ -356,7 +356,7 @@ public:
 		///
 		/// At least one part must be added with addPart().
 
-	~MultipartSource();
+	~MultipartSource() override;
 		/// Destroys the MultipartSource.
 
 	void addPart(const std::string& name,
@@ -374,7 +374,7 @@ public:
 		/// use RFC 2047 word encoding (see encodeWord()).
 
 	// PartSource
-	[[nodiscard]] std::istream& stream();
+	[[nodiscard]] std::istream& stream() override;
 
 protected:
 	static std::string contentTypeWithBoundary(const std::string& contentType);

@@ -65,7 +65,7 @@ public:
 		/// Creates the MessageHeader by moving
 		/// another one.
 
-	virtual ~MessageHeader();
+	~MessageHeader() override;
 		/// Destroys the MessageHeader.
 
 	MessageHeader& operator = (const MessageHeader& messageHeader);

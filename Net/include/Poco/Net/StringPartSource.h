@@ -43,16 +43,16 @@ public:
 		/// Creates the StringPartSource for the given
 		/// string, MIME type and filename.
 
-	~StringPartSource();
+	~StringPartSource() override;
 		/// Destroys the StringPartSource.
 
-	[[nodiscard]] std::istream& stream();
+	[[nodiscard]] std::istream& stream() override;
 		/// Returns a string input stream for the string.
 
-	[[nodiscard]] const std::string& filename() const;
+	[[nodiscard]] const std::string& filename() const override;
 		/// Returns the filename portion of the path.
 
-	[[nodiscard]] std::streamsize getContentLength() const;
+	[[nodiscard]] std::streamsize getContentLength() const override;
 		/// Returns the string size.
 
 private:

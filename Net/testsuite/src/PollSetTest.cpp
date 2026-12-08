@@ -60,7 +60,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		_running = true;
 		_pollSet.poll(_timeout);

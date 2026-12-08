@@ -22,15 +22,15 @@ class DialogSocketTest: public CppUnit::TestCase
 {
 public:
 	DialogSocketTest(const std::string& name);
-	~DialogSocketTest();
+	~DialogSocketTest() override;
 
 	void testDialogSocket();
 	void testReceiveStatusMessageAtEndOfConnection();
 	void testSendMessageRejectsCRLF();
 	void testSwap();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

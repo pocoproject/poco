@@ -22,7 +22,7 @@ class SyslogTest: public CppUnit::TestCase
 {
 public:
 	SyslogTest(const std::string& name);
-	~SyslogTest();
+	~SyslogTest() override;
 
 	void testListener();
 	void testChannelFacility();
@@ -64,8 +64,8 @@ public:
 	void testTCPChannelSwitchTransport();
 	void testTCPChannelProperties();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

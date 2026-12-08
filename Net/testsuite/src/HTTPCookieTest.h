@@ -23,7 +23,7 @@ class HTTPCookieTest: public CppUnit::TestCase
 {
 public:
 	HTTPCookieTest(const std::string& name);
-	~HTTPCookieTest();
+	~HTTPCookieTest() override;
 
 	void testCookie();
 	void testEscape();
@@ -35,8 +35,8 @@ public:
 	void testRFC2109AttributesIgnored();
 	void testAttributeNameAsCookieName();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

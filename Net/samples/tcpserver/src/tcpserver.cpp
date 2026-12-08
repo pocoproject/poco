@@ -46,7 +46,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			StreamSocket& ss = socket();
 			try

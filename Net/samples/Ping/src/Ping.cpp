@@ -57,7 +57,7 @@ public:
 	}
 
 protected:
-	void initialize(Application& self)
+	void initialize(Application& self) override
 	{
 		loadConfiguration(); // load default configuration files, if present
 		Application::initialize(self);
@@ -68,7 +68,7 @@ protected:
 		_icmpClient.pingEnd   += delegate(this, &Ping::onEnd);
 	}
 
-	void uninitialize()
+	void uninitialize() override
 	{
 		_icmpClient.pingBegin -= delegate(this, &Ping::onBegin);
 		_icmpClient.pingReply -= delegate(this, &Ping::onReply);
@@ -78,7 +78,7 @@ protected:
 		Application::uninitialize();
 	}
 
-	void defineOptions(OptionSet& options)
+	void defineOptions(OptionSet& options) override
 	{
 		Application::defineOptions(options);
 
@@ -100,7 +100,7 @@ protected:
 				.argument("target"));
 	}
 
-	void handleOption(const std::string& name, const std::string& value)
+	void handleOption(const std::string& name, const std::string& value) override
 	{
 		Application::handleOption(name, value);
 
@@ -124,7 +124,7 @@ protected:
 	}
 
 
-	int main(const std::vector<std::string>& args)
+	int main(const std::vector<std::string>& args) override
 	{
 		if (_helpRequested)
 			displayHelp();

@@ -24,12 +24,12 @@ class NTPClientTest: public CppUnit::TestCase
 {
 public:
 	NTPClientTest(const std::string& name);
-	~NTPClientTest();
+	~NTPClientTest() override;
 
 	void testTimeSync();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

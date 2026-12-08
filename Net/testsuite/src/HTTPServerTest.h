@@ -22,7 +22,7 @@ class HTTPServerTest: public CppUnit::TestCase
 {
 public:
 	HTTPServerTest(const std::string& name);
-	~HTTPServerTest();
+	~HTTPServerTest() override;
 
 	void testIdentityRequest();
 	void testFramingConflicts();
@@ -64,8 +64,8 @@ public:
 	void testDestroyRunningSubclass();
 	void testStopEndsIdleKeepAliveConnection();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,7 +22,7 @@ class MultipartReaderTest: public CppUnit::TestCase
 {
 public:
 	MultipartReaderTest(const std::string& name);
-	~MultipartReaderTest();
+	~MultipartReaderTest() override;
 
 	void testReadOnePart();
 	void testReadTwoParts();
@@ -41,8 +41,8 @@ public:
 	void testPartContentLengthZero();
 	void testPartContentLengthSmallerThanBody();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
