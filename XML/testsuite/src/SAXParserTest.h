@@ -23,7 +23,7 @@ class SAXParserTest: public CppUnit::TestCase
 {
 public:
 	SAXParserTest(const std::string& name);
-	~SAXParserTest();
+	~SAXParserTest() override;
 
 	void testSimple1();
 	void testSimple2();
@@ -60,8 +60,8 @@ public:
 	void testNestedExternalParameterEntityInEntityValue();
 	void testNotCopyable();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	std::string parse(Poco::XML::XMLReader& reader, int options, const std::string& data);
 	std::string parseMemory(Poco::XML::XMLReader& reader, int options, const std::string& data);

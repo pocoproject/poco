@@ -22,13 +22,13 @@ class NodeAppenderTest: public CppUnit::TestCase
 {
 public:
 	NodeAppenderTest(const std::string& name);
-	~NodeAppenderTest();
+	~NodeAppenderTest() override;
 
 	void testAppendNode();
 	void testAppendNodeList();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,12 +22,12 @@ class XMLStreamParserTest: public CppUnit::TestCase
 {
 public:
 	XMLStreamParserTest(const std::string& name);
-	~XMLStreamParserTest();
+	~XMLStreamParserTest() override;
 
 	void testParser();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

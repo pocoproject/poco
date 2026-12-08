@@ -52,18 +52,18 @@ public:
 		/// has no data.
 
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 	// Non-standard extensions
-	[[nodiscard]] XMLString innerText() const;
+	[[nodiscard]] XMLString innerText() const override;
 
 protected:
 	Text(Document* pOwnerDocument, const XMLString& data);
 	Text(Document* pOwnerDocument, const Text& text);
-	~Text();
+	~Text() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	static const XMLString NODE_NAME;

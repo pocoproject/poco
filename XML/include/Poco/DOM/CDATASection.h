@@ -60,15 +60,15 @@ public:
 	[[nodiscard]] Text* splitText(unsigned long offset);
 
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
 	CDATASection(Document* pOwnerDocument, const XMLString& data);
 	CDATASection(Document* pOwnerDocument, const CDATASection& sec);
-	~CDATASection();
+	~CDATASection() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	static const XMLString NODE_NAME;

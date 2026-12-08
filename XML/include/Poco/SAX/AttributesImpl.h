@@ -59,7 +59,7 @@ public:
 	AttributesImpl(AttributesImpl&& attributes) noexcept;
 		/// Creates the AttributesImpl by copying another one.
 
-	~AttributesImpl();
+	~AttributesImpl() override;
 		/// Destroys the AttributesImpl.
 
 	AttributesImpl& operator = (const AttributesImpl& attributes);
@@ -68,18 +68,18 @@ public:
 	AttributesImpl& operator = (AttributesImpl&& attributes) noexcept;
 		/// Assignment operator.
 
-	[[nodiscard]] int getIndex(const XMLString& name) const;
-	[[nodiscard]] int getIndex(const XMLString& namespaceURI, const XMLString& localName) const;
-	[[nodiscard]] int getLength() const;
-	[[nodiscard]] const XMLString& getLocalName(int i) const;
-	[[nodiscard]] const XMLString& getQName(int i) const;
-	[[nodiscard]] const XMLString& getType(int i) const;
-	[[nodiscard]] const XMLString& getType(const XMLString& qname) const;
-	[[nodiscard]] const XMLString& getType(const XMLString& namespaceURI, const XMLString& localName) const;
-	[[nodiscard]] const XMLString& getValue(int i) const;
-	[[nodiscard]] const XMLString& getValue(const XMLString& qname) const;
-	[[nodiscard]] const XMLString& getValue(const XMLString& namespaceURI, const XMLString& localName) const;
-	[[nodiscard]] const XMLString& getURI(int i) const;
+	[[nodiscard]] int getIndex(const XMLString& name) const override;
+	[[nodiscard]] int getIndex(const XMLString& namespaceURI, const XMLString& localName) const override;
+	[[nodiscard]] int getLength() const override;
+	[[nodiscard]] const XMLString& getLocalName(int i) const override;
+	[[nodiscard]] const XMLString& getQName(int i) const override;
+	[[nodiscard]] const XMLString& getType(int i) const override;
+	[[nodiscard]] const XMLString& getType(const XMLString& qname) const override;
+	[[nodiscard]] const XMLString& getType(const XMLString& namespaceURI, const XMLString& localName) const override;
+	[[nodiscard]] const XMLString& getValue(int i) const override;
+	[[nodiscard]] const XMLString& getValue(const XMLString& qname) const override;
+	[[nodiscard]] const XMLString& getValue(const XMLString& namespaceURI, const XMLString& localName) const override;
+	[[nodiscard]] const XMLString& getURI(int i) const override;
 
 	[[nodiscard]] bool isSpecified(int i) const;
 		/// Returns true unless the attribute value was provided by DTD defaulting.

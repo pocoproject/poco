@@ -22,12 +22,12 @@ class ChildNodesTest: public CppUnit::TestCase
 {
 public:
 	ChildNodesTest(const std::string& name);
-	~ChildNodesTest();
+	~ChildNodesTest() override;
 
 	void testChildNodes();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

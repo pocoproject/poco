@@ -22,15 +22,15 @@ class NodeIteratorTest: public CppUnit::TestCase
 {
 public:
 	NodeIteratorTest(const std::string& name);
-	~NodeIteratorTest();
+	~NodeIteratorTest() override;
 
 	void testShowAll();
 	void testShowElements();
 	void testFilter();
 	void testShowNothing();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

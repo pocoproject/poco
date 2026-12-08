@@ -22,7 +22,7 @@ class DocumentTest: public CppUnit::TestCase
 {
 public:
 	DocumentTest(const std::string& name);
-	~DocumentTest();
+	~DocumentTest() override;
 
 	void testDocumentElement();
 	void testImport();
@@ -32,8 +32,8 @@ public:
 	void testElementById();
 	void testElementByIdNS();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

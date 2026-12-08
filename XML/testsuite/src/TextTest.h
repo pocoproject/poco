@@ -22,7 +22,7 @@ class TextTest: public CppUnit::TestCase
 {
 public:
 	TextTest(const std::string& name);
-	~TextTest();
+	~TextTest() override;
 
 	void testLength();
 	void testSubstring();
@@ -33,8 +33,8 @@ public:
 	void testSplit();
 	void testSplitCDATA();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,12 +22,12 @@ class DocumentTypeTest: public CppUnit::TestCase
 {
 public:
 	DocumentTypeTest(const std::string& name);
-	~DocumentTypeTest();
+	~DocumentTypeTest() override;
 
 	void testDocumentType();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

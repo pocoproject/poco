@@ -33,25 +33,25 @@ class XML_API AbstractContainerNode: public AbstractNode
 {
 public:
 	// Node
-	[[nodiscard]] Node* firstChild() const;
-	[[nodiscard]] Node* lastChild() const;
-	Node* insertBefore(Node* newChild, Node* refChild);
-	Node* insertAfterNP(Node* newChild, Node* refChild);
-	Node* replaceChild(Node* newChild, Node* oldChild);
-	Node* removeChild(Node* oldChild);
-	Node* appendChild(Node* newChild);
-	[[nodiscard]] bool hasChildNodes() const;
-	[[nodiscard]] bool hasAttributes() const;
-	[[nodiscard]] Node* getNodeByPath(const XMLString& path) const;
-	[[nodiscard]] Node* getNodeByPathNS(const XMLString& path, const NSMap& nsMap) const;
+	[[nodiscard]] Node* firstChild() const override;
+	[[nodiscard]] Node* lastChild() const override;
+	Node* insertBefore(Node* newChild, Node* refChild) override;
+	Node* insertAfterNP(Node* newChild, Node* refChild) override;
+	Node* replaceChild(Node* newChild, Node* oldChild) override;
+	Node* removeChild(Node* oldChild) override;
+	Node* appendChild(Node* newChild) override;
+	[[nodiscard]] bool hasChildNodes() const override;
+	[[nodiscard]] bool hasAttributes() const override;
+	[[nodiscard]] Node* getNodeByPath(const XMLString& path) const override;
+	[[nodiscard]] Node* getNodeByPathNS(const XMLString& path, const NSMap& nsMap) const override;
 
 protected:
 	AbstractContainerNode(Document* pOwnerDocument);
 	AbstractContainerNode(Document* pOwnerDocument, const AbstractContainerNode& node);
-	~AbstractContainerNode();
+	~AbstractContainerNode() override;
 
-	void dispatchNodeRemovedFromDocument();
-	void dispatchNodeInsertedIntoDocument();
+	void dispatchNodeRemovedFromDocument() override;
+	void dispatchNodeInsertedIntoDocument() override;
 
 	[[nodiscard]] static const Node* findNode(XMLString::const_iterator& it, const XMLString::const_iterator& end, const Node* pNode, const NSMap* pNSMap, bool& indexBound);
 	[[nodiscard]] static const Node* findElement(const XMLString& name, const Node* pNode, const NSMap* pNSMap);

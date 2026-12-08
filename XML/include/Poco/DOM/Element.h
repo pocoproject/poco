@@ -98,7 +98,7 @@ public:
 		/// The returned NodeList must be released with a call
 		/// to release() when no longer needed.
 
-	void normalize();
+	void normalize() override;
 		/// Puts all Text nodes in the full depth of the sub-tree underneath this Element,
 		/// including attribute nodes, into a "normal" form where only markup (e.g.,
 		/// tags, comments, processing instructions, CDATA sections, and entity references)
@@ -148,11 +148,11 @@ public:
 		/// The returned NodeList must be released with a call
 		/// to release() when no longer needed.
 
-	[[nodiscard]] const XMLString& namespaceURI() const;
-	[[nodiscard]] XMLString prefix() const;
-	[[nodiscard]] const XMLString& localName() const;
-	[[nodiscard]] bool hasAttributes() const;
-	[[nodiscard]] XMLString innerText() const;
+	[[nodiscard]] const XMLString& namespaceURI() const override;
+	[[nodiscard]] XMLString prefix() const override;
+	[[nodiscard]] const XMLString& localName() const override;
+	[[nodiscard]] bool hasAttributes() const override;
+	[[nodiscard]] XMLString innerText() const override;
 
 	[[nodiscard]] Element* getChildElement(const XMLString& name) const;
 		/// Returns the first child element with the given name, or null
@@ -179,19 +179,19 @@ public:
 		/// This method is an extension to the W3C Document Object Model.
 
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] NamedNodeMap* attributes() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] NamedNodeMap* attributes() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
 	Element(Document* pOwnerDocument, const XMLString& namespaceURI, const XMLString& localName, const XMLString& qname);
 	Element(Document* pOwnerDocument, const Element& elem);
-	~Element();
+	~Element() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
-	void dispatchNodeRemovedFromDocument();
-	void dispatchNodeInsertedIntoDocument();
+	void dispatchNodeRemovedFromDocument() override;
+	void dispatchNodeInsertedIntoDocument() override;
 
 private:
 	const Name& _name;

@@ -52,15 +52,15 @@ public:
 		/// as in the DOM specification).
 
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
 	Notation(Document* pOwnerDocument, const XMLString& name, const XMLString& publicId, const XMLString& systemId);
 	Notation(Document* pOwnerDocument, const Notation& notation);
-	~Notation();
+	~Notation() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	XMLString _name;

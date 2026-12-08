@@ -47,7 +47,7 @@ using Poco::XML::Attributes;
 class TestEntityResolver: public EntityResolver
 {
 public:
-	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId)
+	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId) override
 	{
 		if (systemId == "include.xml")
 		{
@@ -66,7 +66,7 @@ public:
 		return nullptr;
 	}
 
-	void releaseInputSource(InputSource* pSource)
+	void releaseInputSource(InputSource* pSource) override
 	{
 		delete pSource->getByteStream();
 		delete pSource;
@@ -78,7 +78,7 @@ class RecordingEntityResolver: public EntityResolver
 	/// Resolves every entity to content that must never reach the document.
 {
 public:
-	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId)
+	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId) override
 	{
 		++calls;
 		std::istringstream* istr = new std::istringstream(systemId == "leak.ent" ? "<!ENTITY leak \"LEAKED\">" : "LEAKED");
@@ -87,7 +87,7 @@ public:
 		return pIS;
 	}
 
-	void releaseInputSource(InputSource* pSource)
+	void releaseInputSource(InputSource* pSource) override
 	{
 		delete pSource->getByteStream();
 		delete pSource;
@@ -147,7 +147,7 @@ public:
 	{
 	}
 
-	void startElement(const XMLString& uri, const XMLString& localName, const XMLString& qname, const Attributes& attrList)
+	void startElement(const XMLString& uri, const XMLString& localName, const XMLString& qname, const Attributes& attrList) override
 	{
 		if (_kind == THROW_STD)
 			throw std::runtime_error("handler failure");
@@ -155,12 +155,12 @@ public:
 			throw XMLException("handler failure");
 	}
 
-	void endElement(const XMLString& uri, const XMLString& localName, const XMLString& qname)
+	void endElement(const XMLString& uri, const XMLString& localName, const XMLString& qname) override
 	{
 		++endElementCalls;
 	}
 
-	void endPrefixMapping(const XMLString& prefix)
+	void endPrefixMapping(const XMLString& prefix) override
 	{
 		++endPrefixMappingCalls;
 	}

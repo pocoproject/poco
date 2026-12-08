@@ -76,15 +76,15 @@ public:
 		/// returns an empty string.
 
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
 	DocumentType(Document* pOwner, const XMLString& name, const XMLString& publicId, const XMLString& systemId);
 	DocumentType(Document* pOwner, const DocumentType& dt);
-	~DocumentType();
+	~DocumentType() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	XMLString _name;

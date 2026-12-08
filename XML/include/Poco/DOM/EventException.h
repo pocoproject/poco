@@ -43,22 +43,22 @@ public:
 	EventException(const EventException& exc);
 		/// Creates an EventException by copying another one.
 
-	~EventException() noexcept;
+	~EventException() noexcept override;
 		/// Destroys the EventException.
 
 	EventException& operator = (const EventException& exc);
 
-	[[nodiscard]] const char* name() const noexcept;
+	[[nodiscard]] const char* name() const noexcept override;
 		/// Returns a static string describing the exception.
 
-	[[nodiscard]] const char* className() const noexcept;
+	[[nodiscard]] const char* className() const noexcept override;
 		/// Returns the name of the exception class.
 
 	[[nodiscard]] unsigned short code() const;
 		/// Returns the Event exception code.
 
 protected:
-	[[nodiscard]] Exception* clone() const;
+	[[nodiscard]] Exception* clone() const override;
 
 private:
 	EventException();

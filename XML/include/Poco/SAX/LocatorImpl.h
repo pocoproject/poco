@@ -43,22 +43,22 @@ public:
 		/// locator changes, this copy will still keep the original values (and it can be
 		/// used outside the scope of DocumentHandler methods).
 
-	~LocatorImpl();
+	~LocatorImpl() override;
 		/// Destroys the Locator.
 
 	LocatorImpl& operator = (const Locator& loc);
 		/// Assignment operator.
 
-	[[nodiscard]] XMLString getPublicId() const;
+	[[nodiscard]] XMLString getPublicId() const override;
 		/// Return the saved public identifier.
 
-	[[nodiscard]] XMLString getSystemId() const;
+	[[nodiscard]] XMLString getSystemId() const override;
 		/// Return the saved system identifier.
 
-	[[nodiscard]] int getLineNumber() const;
+	[[nodiscard]] int getLineNumber() const override;
 		/// Return the saved line number (1-based).
 
-	[[nodiscard]] int getColumnNumber() const;
+	[[nodiscard]] int getColumnNumber() const override;
 		/// Return the saved column number (1-based).
 
 	void setPublicId(const XMLString& publicId);

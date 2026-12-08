@@ -22,7 +22,7 @@ class EventTest: public CppUnit::TestCase
 {
 public:
 	EventTest(const std::string& name);
-	~EventTest();
+	~EventTest() override;
 
 	void testInsert();
 	void testInsertSubtree();
@@ -34,8 +34,8 @@ public:
 	void testAddRemoveInEvent();
 	void testSuspended();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

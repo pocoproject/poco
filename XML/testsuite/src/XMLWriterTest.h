@@ -22,7 +22,7 @@ class XMLWriterTest: public CppUnit::TestCase
 {
 public:
 	XMLWriterTest(const std::string& name);
-	~XMLWriterTest();
+	~XMLWriterTest() override;
 
 	void testTrivial();
 	void testTrivialCanonical();
@@ -69,8 +69,8 @@ public:
 	void testWellformedNamespace();
 	void testEmpty();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

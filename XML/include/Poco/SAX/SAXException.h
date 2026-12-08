@@ -97,22 +97,22 @@ public:
 	SAXParseException(const SAXParseException& exc);
 		/// Creates a new SAXParseException from another one.
 
-	~SAXParseException() noexcept;
+	~SAXParseException() noexcept override;
 		/// Destroy the exception.
 
 	SAXParseException& operator = (const SAXParseException& exc);
 		/// Assignment operator.
 
-	[[nodiscard]] const char* name() const noexcept;
+	[[nodiscard]] const char* name() const noexcept override;
 		/// Returns a static string describing the exception.
 
-	[[nodiscard]] const char* className() const noexcept;
+	[[nodiscard]] const char* className() const noexcept override;
 		/// Returns the name of the exception class.
 
-	[[nodiscard]] Poco::Exception* clone() const;
+	[[nodiscard]] Poco::Exception* clone() const override;
 		/// Creates an exact copy of the exception.
 
-	[[noreturn]] void rethrow() const;
+	[[noreturn]] void rethrow() const override;
 		/// (Re)Throws the exception.
 
 	[[nodiscard]] const XMLString& getPublicId() const;

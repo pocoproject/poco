@@ -22,12 +22,12 @@ class NamePoolTest: public CppUnit::TestCase
 {
 public:
 	NamePoolTest(const std::string& name);
-	~NamePoolTest();
+	~NamePoolTest() override;
 
 	void testNamePool();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

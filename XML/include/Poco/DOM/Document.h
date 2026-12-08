@@ -94,10 +94,10 @@ public:
 	void resumeEvents();
 		/// Resumes all events suspended with suspendEvent()
 
-	[[nodiscard]] bool eventsSuspended() const;
+	[[nodiscard]] bool eventsSuspended() const override;
 		/// Returns true if events are suspended.
 
-	[[nodiscard]] bool events() const;
+	[[nodiscard]] bool events() const override;
 		/// Returns true if events are not suspended.
 
 	[[nodiscard]] const DocumentType* doctype() const;
@@ -199,14 +199,14 @@ public:
 		/// and getElementByIdNS().
 
 	// DocumentEvent
-	[[nodiscard]] Event* createEvent(const XMLString& eventType) const;
+	[[nodiscard]] Event* createEvent(const XMLString& eventType) const override;
 
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 	// EventTarget
-	bool dispatchEvent(Event* evt);
+	bool dispatchEvent(Event* evt) override;
 
 	// Extensions
 	[[nodiscard]] Entity* createEntity(const XMLString& name, const XMLString& publicId, const XMLString& systemId, const XMLString& notationName) const;
@@ -232,9 +232,9 @@ public:
 		/// This method is an extension to the W3C Document Object Model.
 
 protected:
-	~Document();
+	~Document() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 	[[nodiscard]] DocumentType* getDoctype();
 	void setDoctype(DocumentType* pDoctype);

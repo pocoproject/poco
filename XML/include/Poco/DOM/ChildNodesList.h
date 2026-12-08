@@ -30,14 +30,14 @@ class XML_API ChildNodesList: public NodeList
 	// by Node::getChildNodes().
 {
 public:
-	[[nodiscard]] Node* item(unsigned long index) const;
-	[[nodiscard]] unsigned long length() const;
+	[[nodiscard]] Node* item(unsigned long index) const override;
+	[[nodiscard]] unsigned long length() const override;
 
-	void autoRelease();
+	void autoRelease() override;
 
 protected:
 	ChildNodesList(const Node* pParent);
-	~ChildNodesList();
+	~ChildNodesList() override;
 
 private:
 	ChildNodesList();

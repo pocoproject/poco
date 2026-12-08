@@ -109,25 +109,25 @@ public:
 		/// if this attribute is not in use.
 
 	// Node
-	[[nodiscard]] Node* parentNode() const;
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] const XMLString& getNodeValue() const;
-	void setNodeValue(const XMLString& value);
-	[[nodiscard]] unsigned short nodeType() const;
-	[[nodiscard]] Node* previousSibling() const;
-	[[nodiscard]] const XMLString& namespaceURI() const;
-	[[nodiscard]] XMLString prefix() const;
-	[[nodiscard]] const XMLString& localName() const;
+	[[nodiscard]] Node* parentNode() const override;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] const XMLString& getNodeValue() const override;
+	void setNodeValue(const XMLString& value) override;
+	[[nodiscard]] unsigned short nodeType() const override;
+	[[nodiscard]] Node* previousSibling() const override;
+	[[nodiscard]] const XMLString& namespaceURI() const override;
+	[[nodiscard]] XMLString prefix() const override;
+	[[nodiscard]] const XMLString& localName() const override;
 
 	// Non-standard extensions
-	[[nodiscard]] XMLString innerText() const;
+	[[nodiscard]] XMLString innerText() const override;
 
 protected:
 	Attr(Document* pOwnerDocument, Element* pOwnerElement, const XMLString& namespaceURI, const XMLString& localName, const XMLString& qname, const XMLString& value, bool specified = true);
 	Attr(Document* pOwnerDocument, const Attr& attr);
-	~Attr();
+	~Attr() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	const Name& _name;

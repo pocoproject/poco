@@ -22,7 +22,7 @@ class NameTest: public CppUnit::TestCase
 {
 public:
 	NameTest(const std::string& name);
-	~NameTest();
+	~NameTest() override;
 
 	void testSplit();
 	void testLocalName();
@@ -31,8 +31,8 @@ public:
 	void testCompare();
 	void testSwap();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

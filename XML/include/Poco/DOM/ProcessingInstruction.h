@@ -51,17 +51,17 @@ public:
 		/// Sets the content of this processing instruction.
 
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] const XMLString& getNodeValue() const;
-	void setNodeValue(const XMLString& data);
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] const XMLString& getNodeValue() const override;
+	void setNodeValue(const XMLString& data) override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
 	ProcessingInstruction(Document* pOwnerDocument, const XMLString& target, const XMLString& data);
 	ProcessingInstruction(Document* pOwnerDocument, const ProcessingInstruction& processingInstruction);
-	~ProcessingInstruction();
+	~ProcessingInstruction() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	XMLString _target;
