@@ -21,10 +21,10 @@ class BSONTest: public CppUnit::TestCase
 {
 public:
 	BSONTest(const std::string& name);
-	virtual ~BSONTest();
+	~BSONTest() override;
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	// Document tests
 	void testDocumentAddGet();
