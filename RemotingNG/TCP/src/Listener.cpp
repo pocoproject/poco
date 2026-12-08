@@ -434,13 +434,16 @@ void Listener::EventSubscription::authenticate(Connection::Ptr pConnection)
 }
 
 
-void Listener::registerEventFrameHandler(Connection::Ptr pConnection)
+Poco::AutoPtr<FrameHandler> Listener::registerEventFrameHandler(Connection::Ptr pConnection)
 {
 	if (!pConnection->hasAttribute("EventFrameHandler"))
 	{
-		pConnection->pushFrameHandler(new EventFrameHandler(Listener::Ptr(this, true)));
+		FrameHandler::Ptr pHandler = new EventFrameHandler(Listener::Ptr(this, true));
+		pConnection->pushFrameHandler(pHandler);
 		pConnection->setAttribute("EventFrameHandler", "");
+		return pHandler;
 	}
+	return nullptr;
 }
 
 

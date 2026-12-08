@@ -33,6 +33,12 @@ public:
 	void testSubscriptionWithoutOwnerTaken();
 	void testChangeWithoutOwnerUnchecked();
 	void testSubscriptionOfGoneOwnerGetsNoTransport();
+	void testOwnerCreatesEventTransport();
+	void testTransportOfPreviousOwnerReplaced();
+	void testChangeWithoutOwnerKeepsOwnersTransport();
+	void testOwnerWithoutTransportGetsFactoryTransport();
+	void testOwnerTakesOverSubscriptionWithoutOwner();
+	void testSubscriberAttributes();
 
 	void setUp() override;
 	void tearDown() override;

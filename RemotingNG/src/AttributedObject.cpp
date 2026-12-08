@@ -24,9 +24,11 @@ namespace Poco::RemotingNG {
 AttributedObject::AttributedObject() = default;
 
 
-AttributedObject::AttributedObject(const AttributedObject& other):
-	_attributes(other._attributes)
+AttributedObject::AttributedObject(const AttributedObject& other)
 {
+	Poco::FastMutex::ScopedLock lock(other._mutex);
+
+	_attributes = other._attributes;
 }
 
 
@@ -40,7 +42,16 @@ AttributedObject& AttributedObject::operator = (const AttributedObject& other)
 {
 	if (&other != this)
 	{
-		_attributes = other._attributes;
+		// One mutex at a time: two objects that are assigned to each other at once must not deadlock.
+		NameValueMap attributes;
+		{
+			Poco::FastMutex::ScopedLock lock(other._mutex);
+
+			attributes = other._attributes;
+		}
+		Poco::FastMutex::ScopedLock lock(_mutex);
+
+		_attributes.swap(attributes);
 	}
 	return *this;
 }

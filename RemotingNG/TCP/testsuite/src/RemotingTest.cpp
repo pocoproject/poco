@@ -39,7 +39,6 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/URI.h"
 #include "Poco/UUID.h"
-#include "Poco/AtomicCounter.h"
 #include "Poco/MD5Engine.h"
 #include "Poco/SHA1Engine.h"
 #include "Poco/HMACEngine.h"
@@ -80,6 +79,8 @@
 #include "DerivedTesterServerHelper.h"
 #include "DerivedTesterRemoteObject.h"
 #include "DerivedTesterProxy.h"
+#include "EventServer.h"
+#include "EventCounter.h"
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -163,32 +164,6 @@ public:
 
 private:
 	Poco::Event _received;
-};
-
-
-class EventCounter
-	/// Tells when and how often an event arrives at its subscriber.
-{
-public:
-	void onEvent(const void* /*pSender*/, std::string& /*arg*/)
-	{
-		++_count;
-		_received.set();
-	}
-
-	[[nodiscard]] bool received(long milliseconds)
-	{
-		return _received.tryWait(milliseconds);
-	}
-
-	[[nodiscard]] int count() const
-	{
-		return _count;
-	}
-
-private:
-	Poco::Event _received;
-	Poco::AtomicCounter _count;
 };
 
 
@@ -354,7 +329,7 @@ void ClosingSubscriberChecker::onClosing(const void* /*pSender*/, Poco::Remoting
 {
 	try
 	{
-		static_cast<void>(_pDispatcher->attributes(_subscriberURI));
+		static_cast<void>(_pDispatcher->hasAttribute(_subscriberURI, std::string()));
 	}
 	catch (Poco::NotFoundException&)
 	{
@@ -572,90 +547,6 @@ namespace
 	const std::string& TesterRegistration::uri() const
 	{
 		return _uri;
-	}
-
-
-	class EventServer
-		/// A server Listener on a port of the loopback address, with a
-		/// ConnectionManager and a thread pool of its own, registered with
-		/// the ORB together with a Tester that has events enabled.
-		/// Everything is unregistered and shut down when it goes out of scope.
-	{
-	public:
-		EventServer();
-			/// Starts the Listener and registers it and the Tester.
-
-		~EventServer();
-			/// Unregisters the Tester and the Listener, shuts down the
-			/// ConnectionManager and joins the threads of its pool.
-
-		EventServer(const EventServer&) = delete;
-		EventServer& operator = (const EventServer&) = delete;
-
-		[[nodiscard]] const std::string& objectURI() const;
-			/// Returns the URI of the Tester.
-
-		void stop();
-			/// Stops the Listener and closes its socket, so that no
-			/// connection to it can be made any more.
-
-	private:
-		Poco::ThreadPool _pool;
-		Poco::RemotingNG::TCP::ConnectionManager _manager;
-		Poco::Net::ServerSocket _socket;
-		Poco::RemotingNG::TCP::Listener::Ptr _pListener;
-		std::string _listenerId;
-		std::string _objectURI;
-	};
-
-
-	EventServer::EventServer():
-		_pool("eventserver"),
-		_manager(_pool),
-		_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
-		_pListener(new Poco::RemotingNG::TCP::Listener(_socket.address().toString(), _socket, new Poco::Net::TCPServerParams, _manager))
-	{
-		_listenerId = Poco::RemotingNG::ORB::instance().registerListener(_pListener);
-		try
-		{
-			_objectURI = TesterServerHelper::registerObject(new Tester, "TheTester", _listenerId);
-			TesterServerHelper::enableEvents(_objectURI, "tcp");
-		}
-		catch (...)
-		{
-			// The ORB must not keep a Listener that refers to the members.
-			Poco::RemotingNG::ORB::instance().unregisterListener(_listenerId, true);
-			throw;
-		}
-	}
-
-
-	EventServer::~EventServer()
-	{
-		try
-		{
-			TesterServerHelper::unregisterObject(_objectURI);
-			Poco::RemotingNG::ORB::instance().unregisterListener(_listenerId);
-			_manager.shutdown();
-			_pool.joinAll();
-		}
-		catch (...)
-		{
-			poco_unexpected();
-		}
-	}
-
-
-	const std::string& EventServer::objectURI() const
-	{
-		return _objectURI;
-	}
-
-
-	void EventServer::stop()
-	{
-		_pListener->stop();
-		_socket.close();
 	}
 
 
@@ -2943,7 +2834,7 @@ void RemotingTest::testEventSubscriptionOfClosedConnectionGetsNoEvents()
 	{
 		try
 		{
-			static_cast<void>(pDispatcher->attributes(subscriberURI));
+			static_cast<void>(pDispatcher->hasAttribute(subscriberURI, std::string()));
 			std::this_thread::sleep_for(RETRY_INTERVAL);
 		}
 		catch (Poco::NotFoundException&)
@@ -2983,7 +2874,7 @@ void RemotingTest::testEventSubscriptionOfClosingConnectionGetsNoEvents()
 	{
 		try
 		{
-			static_cast<void>(pDispatcher->attributes(subscriberURI));
+			static_cast<void>(pDispatcher->hasAttribute(subscriberURI, std::string()));
 			subscribed = true;
 		}
 		catch (Poco::NotFoundException&)
@@ -3488,8 +3379,7 @@ Poco::SharedPtr<DerivedTester> RemotingTest::registerDerivedTester()
 	Poco::SharedPtr<DerivedTester> pDerivedTester = new DerivedTester;
 	Poco::AutoPtr<DerivedTesterRemoteObject> pRemoteObject = DerivedTesterServerHelper::createRemoteObject(pDerivedTester, "TheDerivedTester");
 	_derivedURI = DerivedTesterServerHelper::registerRemoteObject(pRemoteObject, _listener);
-	// The generated helper has no enableEvents() for a class whose events are all inherited.
-	pRemoteObject->remoting__enableRemoteEvents("tcp");
+	DerivedTesterServerHelper::enableEvents(_derivedURI, "tcp");
 	return pDerivedTester;
 }
 

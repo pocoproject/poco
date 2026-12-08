@@ -181,7 +181,9 @@ public:
 		/// subscribers are found.
 
 protected:
-	void registerEventFrameHandler(Connection::Ptr pConnection);
+	Poco::AutoPtr<FrameHandler> registerEventFrameHandler(Connection::Ptr pConnection);
+		/// Pushes a handler for the event messages that arrive on the connection, unless
+		/// the connection has one. Returns the handler it has pushed, or a null pointer.
 
 private:
 	static constexpr long DEFAULT_TIMEOUT = 30;
