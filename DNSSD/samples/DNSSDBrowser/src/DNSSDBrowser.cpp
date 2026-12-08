@@ -56,24 +56,24 @@ public:
 		Poco::DNSSD::initializeDNSSD();
 	}
 
-	~DNSSDBrowserApp()
+	~DNSSDBrowserApp() override
 	{
 		Poco::DNSSD::uninitializeDNSSD();
 	}
 
 protected:
-	void initialize(Application& self)
+	void initialize(Application& self) override
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
 	}
 
-	void uninitialize()
+	void uninitialize() override
 	{
 		ServerApplication::uninitialize();
 	}
 
-	void defineOptions(OptionSet& options)
+	void defineOptions(OptionSet& options) override
 	{
 		ServerApplication::defineOptions(options);
 
@@ -341,7 +341,7 @@ protected:
 			<< "  Default:   " << args.domain.isDefault() << "\n" << std::endl;
 	}
 
-	int main(const std::vector<std::string>& args)
+	int main(const std::vector<std::string>& args) override
 	{
 		if (_helpRequested || (_browseTypes.empty() && _registeredService.empty() && !_enumerateDomains))
 		{
