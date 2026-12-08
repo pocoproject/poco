@@ -16,6 +16,7 @@
 #include "Poco/SAX/EntityResolver.h"
 #include "Poco/SAX/DefaultHandler.h"
 #include "Poco/SAX/SAXException.h"
+#include "Poco/SAX/Locator.h"
 #include "Poco/SAX/WhitespaceFilter.h"
 #include "Poco/XML/XMLWriter.h"
 #include "Poco/Latin9Encoding.h"
@@ -32,6 +33,7 @@ using Poco::XML::EntityResolver;
 using Poco::XML::XMLString;
 using Poco::XML::XMLException;
 using Poco::XML::SAXParseException;
+using Poco::XML::Locator;
 using Poco::XML::WhitespaceFilter;
 using Poco::XML::DefaultHandler;
 using Poco::XML::Attributes;
@@ -88,6 +90,43 @@ public:
 
 	int calls = 0;
 };
+
+
+class ElemThrowingHandler final: public DefaultHandler
+	/// Keeps the document locator for checks after the parse and
+	/// throws a std::runtime_error at the start of an element named elem.
+{
+public:
+	ElemThrowingHandler() = default;
+	~ElemThrowingHandler() override = default;
+	ElemThrowingHandler(const ElemThrowingHandler&) = delete;
+	ElemThrowingHandler& operator = (const ElemThrowingHandler&) = delete;
+
+	void setDocumentLocator(const Locator* pLocator) override;
+	void startElement(const XMLString&, const XMLString& localName, const XMLString&, const Attributes&) override;
+	[[nodiscard]] const Locator* locator() const;
+
+private:
+	const Locator* _pLocator = nullptr;
+};
+
+
+void ElemThrowingHandler::setDocumentLocator(const Locator* pLocator)
+{
+	_pLocator = pLocator;
+}
+
+
+void ElemThrowingHandler::startElement(const XMLString&, const XMLString& localName, const XMLString&, const Attributes&)
+{
+	if (localName == "elem") throw std::runtime_error("handler failure");
+}
+
+
+const Locator* ElemThrowingHandler::locator() const
+{
+	return _pLocator;
+}
 
 
 class ThrowingHandler: public DefaultHandler
@@ -259,6 +298,37 @@ void SAXParserTest::testExternalParsed()
 	TestEntityResolver resolver;
 	parser.setEntityResolver(&resolver);
 	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	std::string xml = parse(parser, XMLWriter::CANONICAL, EXTERNAL_PARSED);
+	assertTrue (xml == "<!DOCTYPE test><sample>\n\t<elem>\n\tAn external entity.\n</elem>\n\n</sample>");
+}
+
+
+void SAXParserTest::testExternalParsedExceptionRestoresLocator()
+{
+	SAXParser parser;
+	TestEntityResolver resolver;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	ElemThrowingHandler handler;
+	parser.setContentHandler(&handler);
+	std::istringstream istr(EXTERNAL_PARSED);
+	InputSource source(istr);
+	source.setSystemId("sample.xml");
+	try
+	{
+		parser.parse(&source);
+		fail("must throw");
+	}
+	catch (const std::runtime_error& exc)
+	{
+		assertTrue (std::string(exc.what()) == "handler failure");
+	}
+	// The locator does not refer to the entity, whose Expat parser was released;
+	// it reports the document at the entity reference.
+	assertTrue (handler.locator() != nullptr);
+	assertTrue (handler.locator()->getSystemId() == "sample.xml");
+	assertTrue (handler.locator()->getLineNumber() == 6);
+
 	std::string xml = parse(parser, XMLWriter::CANONICAL, EXTERNAL_PARSED);
 	assertTrue (xml == "<!DOCTYPE test><sample>\n\t<elem>\n\tAn external entity.\n</elem>\n\n</sample>");
 }
@@ -578,6 +648,7 @@ CppUnit::Test* SAXParserTest::suite()
 	CppUnit_addTest(pSuite, SAXParserTest, testNotation);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalUnparsed);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalParsed);
+	CppUnit_addTest(pSuite, SAXParserTest, testExternalParsedExceptionRestoresLocator);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntitiesDisabledByDefault);
 	CppUnit_addTest(pSuite, SAXParserTest, testDefaultNamespace);
 	CppUnit_addTest(pSuite, SAXParserTest, testNamespaces);

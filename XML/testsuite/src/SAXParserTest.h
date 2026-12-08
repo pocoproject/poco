@@ -37,6 +37,7 @@ public:
 	void testNotation();
 	void testExternalUnparsed();
 	void testExternalParsed();
+	void testExternalParsedExceptionRestoresLocator();
 	void testExternalEntitiesDisabledByDefault();
 	void testDefaultNamespace();
 	void testNamespaces();

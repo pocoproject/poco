@@ -322,11 +322,19 @@ void ParserEngine::parseCharInputStream(XMLCharInputStream& istr)
 void ParserEngine::parseExternal(XML_Parser extParser, InputSource* pInputSource)
 {
 	pushContext(extParser, pInputSource);
-	if (pInputSource->getCharacterStream())
-		parseExternalCharInputStream(extParser, *pInputSource->getCharacterStream());
-	else if (pInputSource->getByteStream())
-		parseExternalByteInputStream(extParser, *pInputSource->getByteStream());
-	else throw XMLException("Input source has no stream");
+	try
+	{
+		if (pInputSource->getCharacterStream())
+			parseExternalCharInputStream(extParser, *pInputSource->getCharacterStream());
+		else if (pInputSource->getByteStream())
+			parseExternalByteInputStream(extParser, *pInputSource->getByteStream());
+		else throw XMLException("Input source has no stream");
+	}
+	catch (...)
+	{
+		popContext();
+		throw;
+	}
 	popContext();
 }
 
