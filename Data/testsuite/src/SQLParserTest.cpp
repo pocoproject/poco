@@ -27,6 +27,7 @@
 #include "sql/CreateStatement.h"
 #include "sql/InsertStatement.h"
 #include "sql/SelectStatement.h"
+#include "sql/UpdateStatement.h"
 
 
 namespace Poco::Data {
@@ -507,7 +508,7 @@ void SQLParserTest::testDatetimeLiterals()
 	// CURRENT_TIMESTAMP as literals of the same kinds, so they are accepted
 	// wherever only a literal is, such as INSERT ... VALUES; a precision given
 	// in parentheses, also 0, is kept apart from none. After a qualifier, the
-	// three name a column; on their own they are not names.
+	// three name a column; on their own in an expression they are the literals.
 	std::string query = "INSERT INTO Log VALUES (1, CURRENT_TIMESTAMP, CURRENT_DATE, CURRENT_TIME(3), "
 		"TIMESTAMP '2026-10-28 12:11:10', TIME '12:11:10', CURRENT_TIMESTAMP(0));"
 		"UPDATE Log SET Stamp = CURRENT_TIMESTAMP() WHERE Id = 1;"
@@ -576,10 +577,54 @@ void SQLParserTest::testDatetimeLiterals()
 	assertTrue (call->name != nullptr && call->schema != nullptr);
 	assertEqual(std::string("CURRENT_TIMESTAMP"), std::string(call->name));
 	assertEqual(std::string("dbo"), std::string(call->schema));
+}
 
-	SQLParserResult reserved;
-	SQLParser::parse("CREATE TABLE Test (current_date INT);", &reserved);
-	assertTrue (!reserved.isValid());
+
+void SQLParserTest::testDatetimeKeywordsAsNames()
+{
+	// Where no expression can stand, CURRENT_DATE, CURRENT_TIME and
+	// CURRENT_TIMESTAMP are names, as in SQLite; in an expression they stay literals.
+	std::string query = "CREATE TABLE current_date (current_date TEXT, current_time TEXT);"
+		"INSERT INTO current_date (current_timestamp) VALUES (1);"
+		"UPDATE Log SET current_date = CURRENT_DATE;"
+		"SELECT a AS current_time, b current_timestamp FROM Log;";
+	SQLParserResult result;
+	SQLParser::parse(query, &result);
+	assertTrue (result.isValid());
+	assertEqual(4, result.size());
+
+	assertTrue (result.getStatement(0)->type() == kStmtCreate);
+	const auto* create = static_cast<const CreateStatement*>(result.getStatement(0));
+	assertTrue (create->tableName != nullptr && create->columns != nullptr);
+	assertEqual(std::string("CURRENT_DATE"), std::string(create->tableName));
+	assertEqual(2, static_cast<int>(create->columns->size()));
+	assertTrue (create->columns->at(0)->name != nullptr && create->columns->at(1)->name != nullptr);
+	assertEqual(std::string("CURRENT_DATE"), std::string(create->columns->at(0)->name));
+	assertEqual(std::string("CURRENT_TIME"), std::string(create->columns->at(1)->name));
+
+	assertTrue (result.getStatement(1)->type() == kStmtInsert);
+	const auto* insert = static_cast<const InsertStatement*>(result.getStatement(1));
+	assertTrue (insert->tableName != nullptr && insert->columns != nullptr);
+	assertEqual(std::string("CURRENT_DATE"), std::string(insert->tableName));
+	assertTrue (insert->columns->at(0) != nullptr);
+	assertEqual(std::string("CURRENT_TIMESTAMP"), std::string(insert->columns->at(0)));
+
+	assertTrue (result.getStatement(2)->type() == kStmtUpdate);
+	const auto* update = static_cast<const UpdateStatement*>(result.getStatement(2));
+	assertTrue (update->updates != nullptr);
+	assertTrue (update->updates->at(0)->column != nullptr);
+	assertEqual(std::string("CURRENT_DATE"), std::string(update->updates->at(0)->column));
+	const Expr* value = update->updates->at(0)->value;
+	assertTrue (value != nullptr && value->type == kExprLiteralDate);
+	assertTrue (value->isCurrentDatetime);
+
+	assertTrue (result.getStatement(3)->type() == kStmtSelect);
+	const auto* select = static_cast<const SelectStatement*>(result.getStatement(3));
+	assertTrue (select->selectList != nullptr);
+	assertTrue (select->selectList->at(0)->alias != nullptr);
+	assertEqual(std::string("CURRENT_TIME"), std::string(select->selectList->at(0)->alias));
+	assertTrue (select->selectList->at(1)->alias != nullptr);
+	assertEqual(std::string("CURRENT_TIMESTAMP"), std::string(select->selectList->at(1)->alias));
 }
 
 
@@ -984,6 +1029,7 @@ CppUnit::Test* SQLParserTest::suite()
 	CppUnit_addTest(pSuite, SQLParserTest, testSetOperationPrecedence);
 	CppUnit_addTest(pSuite, SQLParserTest, testIntervalTypes);
 	CppUnit_addTest(pSuite, SQLParserTest, testDatetimeLiterals);
+	CppUnit_addTest(pSuite, SQLParserTest, testDatetimeKeywordsAsNames);
 	CppUnit_addTest(pSuite, SQLParserTest, testCarriageReturn);
 	CppUnit_addTest(pSuite, SQLParserTest, testODBCCallParameters);
 	CppUnit_addTest(pSuite, SQLParserTest, testResetClearsParameters);

@@ -26,6 +26,7 @@ public:
 
 	void testRenderValue();
 	void testBoundSQLQuestion();
+	void testBoundSQLDatetimeKeywordNames();
 	void testBoundSQLQuoteDoubling();
 	void testBoundSQLPlaceholderInLiteral();
 	void testBoundSQLQuestionTooFew();

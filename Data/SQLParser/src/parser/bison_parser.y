@@ -431,7 +431,7 @@ struct QueryBody {
 %type <table_name>             table_name
 %type <sval>                   opt_index_name
 %type <sval>                   file_path prepare_target_query nonreserved_keyword name_or_keyword name_after_qualifier
-%type <sval>                   qualified_name_or_keyword
+%type <sval>                   qualified_name_or_keyword datetime_keyword
 %type <frame_description>      opt_frame_clause
 %type <frame_bound>            frame_bound
 %type <frame_type>             frame_type
@@ -1635,15 +1635,16 @@ nonreserved_keyword : SECOND { $$ = strdup("SECOND"); }
 | TIMESTAMP { $$ = strdup("TIMESTAMP"); }
 | NEXT { $$ = strdup("NEXT"); };
 
-// A name after a qualifier: an identifier, or one of the datetime keywords. On
-// their own CURRENT_DATE, CURRENT_TIME and CURRENT_TIMESTAMP stand for the
-// current date, time or timestamp, so only a qualified one is a name, e.g.
-// t.current_date, dbo.current_date.a or dbo.current_timestamp(). As for
-// nonreserved_keyword, the canonical spelling is the name.
-name_after_qualifier : IDENTIFIER
-| CURRENT_DATE { $$ = strdup("CURRENT_DATE"); }
+// The datetime keywords as a name. In an expression CURRENT_DATE, CURRENT_TIME
+// and CURRENT_TIMESTAMP stand for the current date, time or timestamp, so there
+// only a qualified one is a name, e.g. t.current_date or dbo.current_timestamp().
+// As for nonreserved_keyword, the canonical spelling is the name.
+datetime_keyword : CURRENT_DATE { $$ = strdup("CURRENT_DATE"); }
 | CURRENT_TIME { $$ = strdup("CURRENT_TIME"); }
 | CURRENT_TIMESTAMP { $$ = strdup("CURRENT_TIMESTAMP"); };
+
+// A name after a qualifier, e.g. dbo.current_date.a.
+name_after_qualifier : IDENTIFIER | datetime_keyword;
 
 // The last part of a qualified name, which may also be a nonreserved_keyword.
 qualified_name_or_keyword : name_after_qualifier | nonreserved_keyword;
@@ -1651,7 +1652,7 @@ qualified_name_or_keyword : name_after_qualifier | nonreserved_keyword;
 // Any position that names a database object. Kept out of column_name, which
 // would have to choose between reducing an IDENTIFIER here and shifting the
 // '(' of a function call.
-name_or_keyword : IDENTIFIER | nonreserved_keyword;
+name_or_keyword : IDENTIFIER | nonreserved_keyword | datetime_keyword;
 
 literal : string_literal | bool_literal | num_literal | null_literal | date_literal | time_literal | timestamp_literal
 | interval_literal | param_expr;
@@ -1859,8 +1860,8 @@ table_ref_name_no_alias : table_name {
 
 // Only the last part may be a keyword. Allowing one in a leading part would
 // put '.' in its follow set, which collides with the qualified function call
-// in table_function_expr. The datetime keywords are names in every part after
-// the first, see name_after_qualifier.
+// in table_function_expr. The datetime keywords are names as a one-part name
+// and in every part after the first.
 table_name : name_or_keyword {
   $$.schema = nullptr;
   $$.name = $1;
@@ -1892,16 +1893,16 @@ table_alias : alias | AS name_or_keyword '(' ident_commalist ')' { $$ = new Alia
 
 opt_table_alias : table_alias | /* empty */ { $$ = nullptr; };
 
-alias : AS IDENTIFIER { $$ = new Alias($2); }
 // A keyword from nonreserved_keyword may also be the alias, e.g. SELECT a AS year.
 // Only accepted after AS: a bare one would be ambiguous with an interval
 // literal such as SELECT 1 YEAR.
-| AS nonreserved_keyword { $$ = new Alias($2); }
+alias : AS name_or_keyword { $$ = new Alias($2); }
 // T-SQL also accepts a string literal as the alias, e.g. SELECT a AS 'My Col'.
 // Only the AS form is accepted: without AS the string is indistinguishable from
 // a string literal in the select list.
 | AS STRING { $$ = new Alias($2); }
-| IDENTIFIER { $$ = new Alias($1); };
+| IDENTIFIER { $$ = new Alias($1); }
+| datetime_keyword { $$ = new Alias($1); };
 
 opt_alias : alias | /* empty */ { $$ = nullptr; };
 

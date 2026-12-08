@@ -36,6 +36,8 @@ INSERT INTO dbo.current_date VALUES (1);
 UPDATE dbo.current_time SET a = 1;
 SELECT NEXT VALUE FOR dbo.current_timestamp;
 SELECT t.current_date, dbo.t.current_time, mydb.dbo.t.current_timestamp FROM t WHERE t.current_date < CURRENT_DATE;
+CREATE TABLE t (current_date INT);
+SELECT a AS current_time FROM t;
 # JOIN
 SELECT t1.a, t1.b, t2.c FROM "table" AS t1 JOIN (SELECT * FROM foo JOIN bar ON foo.id = bar.id) t2 ON t1.a = t2.b WHERE (t1.b OR NOT t1.a) AND t2.c = 12.5
 SELECT * FROM t1 JOIN t2 ON c1 = c2;
