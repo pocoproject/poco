@@ -41,6 +41,8 @@ public:
 	void testTunneledLoopbackPeerIsVerified();
 	void testResolvedLoopbackNameIsVerified();
 	void testLocalhostNameOnOtherAddressIsVerified();
+	void testPeerHostNameKeptOnClose();
+	void testPeerHostNameNotTakenFromAddress();
 	void testDataWithCloseNotify();
 	void testCloseNotifyAlone();
 	void testReceiveAfterShutdown();

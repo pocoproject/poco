@@ -284,6 +284,9 @@ protected:
 
 	int sendRawBytes(const void* buffer, int length, int flags = 0);
 	int receiveRawBytes(void* buffer, int length, int flags = 0);
+	[[nodiscard]] std::string peerHostNameOrAddress();
+		/// Returns the peer host name, or the peer's IP address string
+		/// if no peer host name has been set.
 	void clientVerifyCertificate(const std::string& hostName);
 	void verifyCertificateChainClient(PCCERT_CONTEXT pServerCert);
 	void serverVerifyCertificate();

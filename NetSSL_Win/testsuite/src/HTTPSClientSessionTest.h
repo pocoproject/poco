@@ -37,6 +37,8 @@ public:
 	void testKeepAlive();
 	void testInterop();
 	void testProxy();
+	void testServerNameFollowsHost();
+	void testReconnectKeepsSocketPeerHostName();
 	void testCachedSession();
 
 	void setUp();
