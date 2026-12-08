@@ -45,7 +45,7 @@ public:
 		/// registry virtualization for example.
 
 protected:
-	~WinRegistryConfiguration() = default;
+	~WinRegistryConfiguration() override = default;
 		/// Destroys the WinRegistryConfiguration.
 
 	[[nodiscard]] bool getRaw(const std::string& key, std::string& value) const override;

@@ -18,17 +18,17 @@
 class LocalConfigurationViewTest : public AbstractConfigurationTest {
    public:
 	LocalConfigurationViewTest(const std::string& name);
-	virtual ~LocalConfigurationViewTest();
+	~LocalConfigurationViewTest() override;
 
 	void testLocalView();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
    private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 };
 
 #endif  // LocalConfigurationViewTest_INCLUDED

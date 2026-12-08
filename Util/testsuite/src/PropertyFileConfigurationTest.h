@@ -22,7 +22,7 @@ class PropertyFileConfigurationTest: public AbstractConfigurationTest
 {
 public:
 	PropertyFileConfigurationTest(const std::string& name);
-	virtual ~PropertyFileConfigurationTest();
+	~PropertyFileConfigurationTest() override;
 
 	void testLoad();
 	void testSave();
@@ -41,13 +41,13 @@ public:
 	void testIncludeManagement();
 	void testNoCircularReference();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
 private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 };
 
 

@@ -22,7 +22,7 @@ class LayeredConfigurationTest: public AbstractConfigurationTest
 {
 public:
 	LayeredConfigurationTest(const std::string& name);
-	virtual ~LayeredConfigurationTest();
+	~LayeredConfigurationTest() override;
 
 	void testEmpty();
 	void testOneLayer();
@@ -38,13 +38,13 @@ public:
 		/// Checks that readers never miss a property of the labeled configuration
 		/// while another thread replaces that configuration.
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
 private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 };
 
 

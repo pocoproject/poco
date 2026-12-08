@@ -22,15 +22,15 @@ class OptionProcessorTest: public CppUnit::TestCase
 {
 public:
 	OptionProcessorTest(const std::string& name);
-	~OptionProcessorTest();
+	~OptionProcessorTest() override;
 
 	void testUnix();
 	void testDefault();
 	void testRequired();
 	void testArgs();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

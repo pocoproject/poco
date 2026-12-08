@@ -74,7 +74,7 @@ protected:
 	void enumerate(const std::string& key, Keys& range) const override;
 	void removeRaw(const std::string& key) override;
 
-	~IniFileConfiguration();
+	~IniFileConfiguration() override;
 
 private:
 	void parseLine(std::istream& istr);

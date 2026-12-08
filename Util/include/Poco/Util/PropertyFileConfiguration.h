@@ -179,7 +179,7 @@ public:
 		/// Throws Poco::NotFoundException if no matching !include directive exists.
 
 protected:
-	~PropertyFileConfiguration();
+	~PropertyFileConfiguration() override;
 
 	void removeRaw(const std::string& key) override;
 

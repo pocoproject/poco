@@ -71,7 +71,7 @@ public:
 	{
 	}
 
-	~OptionCallback() = default;
+	~OptionCallback() override = default;
 		/// Destroys the OptionCallback.
 
 	OptionCallback& operator = (const OptionCallback& cb)
@@ -84,12 +84,12 @@ public:
 		return *this;
 	}
 
-	void invoke(const std::string& name, const std::string& value) const
+	void invoke(const std::string& name, const std::string& value) const override
 	{
 		(_pObject->*_method)(name, value);
 	}
 
-	[[nodiscard]] AbstractOptionCallback* clone() const
+	[[nodiscard]] AbstractOptionCallback* clone() const override
 	{
 		return new OptionCallback(_pObject, _method);
 	}

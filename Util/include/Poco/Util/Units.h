@@ -938,12 +938,12 @@ namespace Units
 			{
 			}
 
-			double get() const
+			double get() const override
 			{
 				return _val.get();
 			}
 
-			void appendUnit(std::ostream& os) const
+			void appendUnit(std::ostream& os) const override
 			{
 				OutputUnit<typename U::Unit>::fn(os);
 			}

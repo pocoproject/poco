@@ -33,7 +33,7 @@ public:
 	MapConfiguration();
 		/// Creates an empty MapConfiguration.
 
-	~MapConfiguration();
+	~MapConfiguration() override;
 		/// Destroyes the MapConfiguration.
 
 	void copyTo(AbstractConfiguration& config);

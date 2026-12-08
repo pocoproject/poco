@@ -35,7 +35,7 @@ public:
 	IntValidator(int min, int max);
 		/// Creates the IntValidator.
 
-	~IntValidator();
+	~IntValidator() override;
 		/// Destroys the IntValidator.
 
 	void validate(const Option& option, const std::string& value) override;

@@ -38,7 +38,7 @@ public:
 	{
 	}
 
-	void runTask()
+	void runTask() override
 	{
 		Application& app = Application::instance();
 		while (!sleep(5000))
@@ -56,25 +56,25 @@ public:
 	{
 	}
 
-	~SampleServer()
+	~SampleServer() override
 	{
 	}
 
 protected:
-	void initialize(Application& self)
+	void initialize(Application& self) override
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
 		logger().information("starting up");
 	}
 
-	void uninitialize()
+	void uninitialize() override
 	{
 		logger().information("shutting down");
 		ServerApplication::uninitialize();
 	}
 
-	void defineOptions(OptionSet& options)
+	void defineOptions(OptionSet& options) override
 	{
 		ServerApplication::defineOptions(options);
 
@@ -101,7 +101,7 @@ protected:
 		helpFormatter.format(std::cout);
 	}
 
-	int main(const ArgVec& args)
+	int main(const ArgVec& args) override
 	{
 		if (!_helpRequested)
 		{

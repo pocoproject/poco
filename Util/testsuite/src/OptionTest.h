@@ -22,7 +22,7 @@ class OptionTest: public CppUnit::TestCase
 {
 public:
 	OptionTest(const std::string& name);
-	~OptionTest();
+	~OptionTest() override;
 
 	void testOption();
 	void testMatches1();
@@ -30,8 +30,8 @@ public:
 	void testProcess1();
 	void testProcess2();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

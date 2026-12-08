@@ -22,12 +22,12 @@ class OptionSetTest: public CppUnit::TestCase
 {
 public:
 	OptionSetTest(const std::string& name);
-	~OptionSetTest();
+	~OptionSetTest() override;
 
 	void testOptionSet();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

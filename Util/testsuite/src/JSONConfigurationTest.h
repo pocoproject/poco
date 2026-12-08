@@ -22,20 +22,20 @@ class JSONConfigurationTest: public AbstractConfigurationTest
 {
 public:
 	JSONConfigurationTest(const std::string& name);
-	virtual ~JSONConfigurationTest();
+	~JSONConfigurationTest() override;
 
 	void testLoad();
 	void testSetArrayElement();
 	void testConfigurationView();
 	void testWrapperEvents();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
 private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 };
 
 

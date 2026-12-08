@@ -23,17 +23,17 @@ class FilesystemConfigurationTest: public AbstractConfigurationTest
 {
 public:
 	FilesystemConfigurationTest(const std::string& name);
-	virtual ~FilesystemConfigurationTest();
+	~FilesystemConfigurationTest() override;
 
 	void testFilesystemConfiguration();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
 private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 
 	Poco::Path const _path;
 };

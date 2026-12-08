@@ -22,12 +22,12 @@ class HelpFormatterTest: public CppUnit::TestCase
 {
 public:
 	HelpFormatterTest(const std::string& name);
-	~HelpFormatterTest();
+	~HelpFormatterTest() override;
 
 	void testHelpFormatter();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
