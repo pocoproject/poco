@@ -33,7 +33,7 @@ public:
 	RedisNotification();
 		/// Creates the RedisNotification.
 
-	virtual ~RedisNotification();
+	~RedisNotification() override;
 		/// Destroys the RedisNotification.
 };
 
@@ -45,7 +45,7 @@ public:
 	RedisConnectNotification();
 		/// Creates the RedisConnectNotification.
 
-	virtual ~RedisConnectNotification();
+	~RedisConnectNotification() override;
 		/// Destroys the RedisConnectNotification.
 };
 
@@ -57,7 +57,7 @@ public:
 	RedisDisconnectNotification();
 		/// Creates the RedisDisconnectNotification.
 
-	virtual ~RedisDisconnectNotification();
+	~RedisDisconnectNotification() override;
 		/// Destroys the RedisDisconnectNotification.
 };
 
@@ -72,7 +72,7 @@ public:
 	RedisErrorNotification(const std::string& message);
 		/// Creates the RedisErrorNotification with the given error message.
 
-	virtual ~RedisErrorNotification();
+	~RedisErrorNotification() override;
 		/// Destroys the RedisErrorNotification.
 
 	[[nodiscard]] const Exception& error() const;

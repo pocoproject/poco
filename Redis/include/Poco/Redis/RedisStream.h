@@ -37,12 +37,12 @@ public:
 	RedisStreamBuf(Net::StreamSocket& redis);
 		/// Constructor
 
-	~RedisStreamBuf();
+	~RedisStreamBuf() override;
 		/// Destructor
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
-	std::streamsize writeToDevice(const char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	static constexpr int STREAM_BUFFER_SIZE = 1024;
@@ -57,7 +57,7 @@ public:
 	RedisIOS(Net::StreamSocket& redis);
 		/// Creates the RedisIOS with the given socket.
 
-	~RedisIOS();
+	~RedisIOS() override;
 		/// Destroys the RedisIOS.
 		///
 		/// Flushes the buffer, but does not close the socket.
@@ -80,7 +80,7 @@ public:
 	RedisOutputStream(Net::StreamSocket& redis);
 		/// Creates the RedisOutputStream with the given socket.
 
-	~RedisOutputStream();
+	~RedisOutputStream() override;
 		/// Destroys the RedisOutputStream.
 		///
 		/// Flushes the buffer.
@@ -126,7 +126,7 @@ public:
 	RedisInputStream(Net::StreamSocket& redis);
 		/// Creates the RedisInputStream with the given socket.
 
-	~RedisInputStream();
+	~RedisInputStream() override;
 		/// Destroys the RedisInputStream.
 
 	[[nodiscard]] std::string getline();
