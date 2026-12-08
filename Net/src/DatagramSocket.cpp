@@ -49,9 +49,7 @@ DatagramSocket::DatagramSocket(const Socket& socket): Socket(socket)
 }
 
 
-DatagramSocket::DatagramSocket(const DatagramSocket& socket): Socket(socket)
-{
-}
+DatagramSocket::DatagramSocket(const DatagramSocket& socket) noexcept = default;
 
 
 DatagramSocket::DatagramSocket(SocketImpl* pImpl): Socket(pImpl)
@@ -75,43 +73,8 @@ DatagramSocket& DatagramSocket::operator = (const Socket& socket)
 	return *this;
 }
 
-#if POCO_NEW_STATE_ON_MOVE
 
-DatagramSocket::DatagramSocket(DatagramSocket&& socket): Socket(std::move(socket))
-{
-}
-
-
-DatagramSocket::DatagramSocket(Socket&& socket): Socket(std::move(socket))
-{
-	if (!dynamic_cast<DatagramSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-}
-
-
-DatagramSocket& DatagramSocket::operator = (Socket&& socket)
-{
-	if (dynamic_cast<DatagramSocketImpl*>(socket.impl()))
-		Socket::operator = (std::move(socket));
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-	return *this;
-}
-
-
-DatagramSocket& DatagramSocket::operator = (DatagramSocket&& socket)
-{
-	Socket::operator = (std::move(socket));
-	return *this;
-}
-
-#endif // POCO_NEW_STATE_ON_MOVE
-
-DatagramSocket& DatagramSocket::operator = (const DatagramSocket& socket)
-{
-	Socket::operator = (socket);
-	return *this;
-}
+DatagramSocket& DatagramSocket::operator = (const DatagramSocket& socket) noexcept = default;
 
 
 void DatagramSocket::connect(const SocketAddress& address)

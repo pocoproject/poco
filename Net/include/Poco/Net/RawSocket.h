@@ -52,7 +52,7 @@ public:
 		/// a RawSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	RawSocket(const RawSocket& socket);
+	RawSocket(const RawSocket& socket) noexcept;
 		/// Creates the RawSocket with the SocketImpl
 		/// from another socket.
 
@@ -66,42 +66,12 @@ public:
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
 
-	RawSocket& operator = (const RawSocket& socket);
+	RawSocket& operator = (const RawSocket& socket) noexcept;
 		/// Assignment operator.
 		///
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
-
-#if POCO_NEW_STATE_ON_MOVE
-
-	RawSocket(Socket&& socket);
-		/// Creates the RawSocket with the SocketImpl
-		/// from another socket and zeroes the other socket's
-		/// SocketImpl.The SocketImpl must be
-		/// a RawSocketImpl, otherwise an InvalidArgumentException
-		/// will be thrown.
-
-	RawSocket(RawSocket&& socket);
-		/// Creates the RawSocket with the SocketImpl
-		/// from another socket and zeroes the other socket's
-		/// SocketImpl.
-
-	RawSocket& operator = (Socket&& socket);
-		/// Assignment move operator.
-		///
-		/// Releases the socket's SocketImpl and
-		/// attaches the SocketImpl from the other socket and
-		/// zeroes the other socket's SocketImpl.
-
-	RawSocket& operator = (RawSocket&& socket);
-		/// Assignment move operator.
-		///
-		/// Releases the socket's SocketImpl and
-		/// attaches the SocketImpl from the other socket and
-		/// zeroes the other socket's SocketImpl.
-
-#endif //POCO_NEW_STATE_ON_MOVE
 
 	void connect(const SocketAddress& address);
 		/// Restricts incoming and outgoing

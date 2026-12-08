@@ -27,6 +27,7 @@ public:
 	void testDialogSocket();
 	void testReceiveStatusMessageAtEndOfConnection();
 	void testSendMessageRejectsCRLF();
+	void testSwap();
 
 	void setUp();
 	void tearDown();

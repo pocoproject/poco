@@ -20,6 +20,7 @@
 #include "Poco/Stopwatch.h"
 #include "Poco/Thread.h"
 #include <cstring>
+#include <type_traits>
 
 
 using Poco::Net::Socket;
@@ -65,16 +66,14 @@ void DatagramSocketTest::testEcho()
 
 void DatagramSocketTest::testMoveDatagramSocket()
 {
+	static_assert(std::is_nothrow_copy_constructible_v<DatagramSocket> && std::is_nothrow_copy_assignable_v<DatagramSocket>);
+
 	UDPEchoServer echoServer;
 	DatagramSocket ss0 = DatagramSocket();
 	char buffer[256];
 	ss0.connect(SocketAddress("127.0.0.1", echoServer.port()));
 	DatagramSocket ss(std::move(ss0));
-#if POCO_NEW_STATE_ON_MOVE
-	assertTrue (ss0.isNull());
-#else
-	assertFalse (ss0.isNull());
-#endif
+	assertTrue (ss0.impl() == ss.impl());
 	int n = ss.sendBytes("hello", 5);
 	assertTrue (n == 5);
 	n = ss.receiveBytes(buffer, sizeof(buffer));
@@ -82,24 +81,17 @@ void DatagramSocketTest::testMoveDatagramSocket()
 	assertTrue (std::string(buffer, n) == "hello");
 
 	std::memset(buffer, 0, sizeof(buffer));
-	ss0 = ss;
-	assertTrue (ss0.impl());
-	assertTrue (ss.impl());
-	assertTrue (ss0.impl() == ss.impl());
-	ss = std::move(ss0);
-#if POCO_NEW_STATE_ON_MOVE
-	assertTrue (ss0.isNull());
-#else
-	assertFalse (ss0.isNull());
-#endif
-	assertTrue (ss.impl());
+	DatagramSocket ss1;
+	assertTrue (ss1.impl() != ss.impl());
+	ss1 = std::move(ss);
+	assertTrue (ss1.impl() == ss.impl());
 	n = ss.sendBytes("hello", 5);
 	assertTrue (n == 5);
-	n = ss.receiveBytes(buffer, sizeof(buffer));
+	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n == 5);
 	assertTrue (std::string(buffer, n) == "hello");
 	ss.close();
-	ss0.close();
+	ss1.close();
 }
 
 

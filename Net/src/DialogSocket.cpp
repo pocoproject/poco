@@ -88,7 +88,7 @@ DialogSocket& DialogSocket::operator = (const Socket& socket)
 }
 
 
-DialogSocket& DialogSocket::operator = (const DialogSocket& socket)
+DialogSocket& DialogSocket::operator = (const DialogSocket& socket) noexcept
 {
 	StreamSocket::operator = (socket);
 	_pNext   = _pBuffer;

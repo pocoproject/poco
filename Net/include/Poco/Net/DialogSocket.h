@@ -21,6 +21,7 @@
 #include "Poco/Net/Net.h"
 #include "Poco/Net/StreamSocket.h"
 #include <cstdlib>
+#include <utility>
 
 
 namespace Poco::Net {
@@ -76,8 +77,12 @@ public:
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
 
-	DialogSocket& operator = (const DialogSocket& socket);
+	DialogSocket& operator = (const DialogSocket& socket) noexcept;
 		/// Assignment operator.
+
+	friend void swap(DialogSocket& s1, DialogSocket& s2) noexcept;
+		/// Exchanges the SocketImpl objects and the receive
+		/// buffers of both sockets.
 
 	void sendByte(unsigned char ch);
 		/// Sends a single byte over the socket connection.
@@ -212,6 +217,18 @@ private:
 	char* _pNext;
 	char* _pEnd;
 };
+
+
+//
+// inlines
+//
+inline void swap(DialogSocket& s1, DialogSocket& s2) noexcept
+{
+	swap(static_cast<Socket&>(s1), static_cast<Socket&>(s2));
+	std::swap(s1._pBuffer, s2._pBuffer);
+	std::swap(s1._pNext, s2._pNext);
+	std::swap(s1._pEnd, s2._pEnd);
+}
 
 
 } // namespace Poco::Net

@@ -198,6 +198,14 @@ Breaking Changes:
   sooner and is then rejected.
 - PR #5855 Poco::XML::SAXParser and Poco::XML::DOMParser are not copyable; a copy deleted the
   parser engine twice.
+- The build option POCO_NEW_STATE_ON_MOVE is removed. Poco::Net::Socket, StreamSocket,
+  DatagramSocket, RawSocket and WebSocket have no move constructor and no move assignment: a
+  socket passed to std::move() is copied, and the source remains a valid socket that shares the
+  SocketImpl, so close() on the source also closes the connection of the destination. Defining
+  the macro has no effect. Socket::isNull() is deprecated and always returns false. The copy
+  constructors and copy assignments of these classes and the copy assignment of DialogSocket are
+  noexcept. The free function swap() exchanges two sockets, and for a DialogSocket also the
+  receive buffer; a swap of sockets of two different classes does not compile.
 
 Security Fixes:
 

@@ -174,15 +174,6 @@
 // #define POCO_NET_NO_UNIX_SOCKET
 
 
-// Define to nonzero to enable move semantics
-// on classes where it introduces a new state.
-// For explanation, see:
-// https://github.com/pocoproject/poco/wiki/Move-Semantics-in-POCO
-#ifndef POCO_NEW_STATE_ON_MOVE
-// #define POCO_NEW_STATE_ON_MOVE 1
-#endif
-
-
 // Enable the poco_debug_* and poco_trace_* macros
 // even if the _DEBUG variable is not set.
 // This allows the use of these macros in a release version.

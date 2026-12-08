@@ -28,6 +28,7 @@ public:
 	void testEcho();
 	void testPeek();
 	void testMoveStreamSocket();
+	void testSwap();
 	void testPoll();
 	void testPollModes();
 	void testPollStress();

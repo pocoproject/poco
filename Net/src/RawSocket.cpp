@@ -49,17 +49,8 @@ RawSocket::RawSocket(const Socket& socket): Socket(socket)
 }
 
 
-RawSocket::RawSocket(const RawSocket& socket): Socket(socket)
-{
-}
+RawSocket::RawSocket(const RawSocket& socket) noexcept = default;
 
-#ifdef POCO_NEW_STATE_ON_MOVE
-
-RawSocket::RawSocket(RawSocket&& socket): Socket(std::move(socket))
-{
-}
-
-#endif // POCO_NEW_STATE_ON_MOVE
 
 RawSocket::RawSocket(SocketImpl* pImpl): Socket(pImpl)
 {
@@ -83,35 +74,8 @@ RawSocket& RawSocket::operator = (const Socket& socket)
 }
 
 
-#ifdef POCO_NEW_STATE_ON_MOVE
+RawSocket& RawSocket::operator = (const RawSocket& socket) noexcept = default;
 
-RawSocket& RawSocket::operator = (Socket&& socket)
-{
-	if (dynamic_cast<RawSocketImpl*>(socket.impl()))
-		Socket::operator = (std::move(socket));
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-	return *this;
-}
-
-#endif // POCO_NEW_STATE_ON_MOVE
-
-RawSocket& RawSocket::operator = (const RawSocket& socket)
-{
-	Socket::operator = (socket);
-	return *this;
-}
-
-
-#ifdef POCO_NEW_STATE_ON_MOVE
-
-RawSocket& RawSocket::operator = (RawSocket&& socket)
-{
-	Socket::operator = (std::move(socket));
-	return *this;
-}
-
-#endif // POCO_NEW_STATE_ON_MOVE
 
 void RawSocket::connect(const SocketAddress& address)
 {

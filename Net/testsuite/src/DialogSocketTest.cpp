@@ -23,6 +23,7 @@
 #include <future>
 #include <memory>
 #include <thread>
+#include <type_traits>
 #include <utility>
 
 
@@ -45,6 +46,8 @@ DialogSocketTest::~DialogSocketTest()
 
 void DialogSocketTest::testDialogSocket()
 {
+	static_assert(std::is_nothrow_copy_assignable_v<DialogSocket>);
+
 	EchoServer echoServer;
 	DialogSocket ds;
 	ds.connect(SocketAddress("127.0.0.1", echoServer.port()));
@@ -182,6 +185,33 @@ void DialogSocketTest::testSendMessageRejectsCRLF()
 }
 
 
+void DialogSocketTest::testSwap()
+{
+	static_assert(std::is_nothrow_swappable_v<DialogSocket>);
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	DialogSocket ds1(server.address());
+	StreamSocket peer1 = server.acceptConnection();
+	DialogSocket ds2(server.address());
+	StreamSocket peer2 = server.acceptConnection();
+	const std::string lines("first\r\nsecond\r\n");
+	peer1.sendBytes(lines.data(), static_cast<int>(lines.size()));
+	peer1.close();
+
+	std::string message;
+	assertTrue (ds1.receiveMessage(message));
+	assertEqual ("first", message);
+
+	swap(ds1, ds2);
+	const std::string line("0123456789abcdefghij\r\n");
+	peer2.sendBytes(line.data(), static_cast<int>(line.size()));
+	assertTrue (ds1.receiveMessage(message));
+	assertEqual ("0123456789abcdefghij", message);
+	assertTrue (ds2.receiveMessage(message));
+	assertEqual ("second", message);
+}
+
+
 void DialogSocketTest::setUp()
 {
 }
@@ -199,6 +229,7 @@ CppUnit::Test* DialogSocketTest::suite()
 	CppUnit_addTest(pSuite, DialogSocketTest, testDialogSocket);
 	CppUnit_addTest(pSuite, DialogSocketTest, testReceiveStatusMessageAtEndOfConnection);
 	CppUnit_addTest(pSuite, DialogSocketTest, testSendMessageRejectsCRLF);
+	CppUnit_addTest(pSuite, DialogSocketTest, testSwap);
 
 	return pSuite;
 }
