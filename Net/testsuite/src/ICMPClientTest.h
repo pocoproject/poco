@@ -27,7 +27,9 @@ public:
 	ICMPClientTest(const std::string& name);
 	~ICMPClientTest();
 
+	void testPingLoopback();
 	void testPing();
+	void testBigPingLoopback();
 	void testBigPing();
 	void testPingConstAddress();
 	void testPacketTime();
