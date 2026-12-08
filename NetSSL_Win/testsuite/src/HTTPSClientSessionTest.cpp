@@ -65,7 +65,7 @@ public:
 	{
 	}
 
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
 		response.setChunkedTransferEncoding(true);
 		response.setContentType(request.getContentType());
@@ -83,7 +83,7 @@ public:
 	{
 	}
 
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
 		return new TestRequestHandler();
 	}

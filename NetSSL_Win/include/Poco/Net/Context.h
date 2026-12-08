@@ -154,7 +154,7 @@ public:
 			///
 			///     openssl pkcs12 -export -inkey cert.key -in cert.crt -out cert.pfx
 
-	~Context();
+	~Context() override;
 		/// Destroys the Context.
 
 	[[nodiscard]] VerificationMode verificationMode() const;

@@ -22,7 +22,7 @@ class TCPServerTest: public CppUnit::TestCase
 {
 public:
 	TCPServerTest(const std::string& name);
-	~TCPServerTest();
+	~TCPServerTest() override;
 
 	void testOneConnection();
 	void testTwoConnections();
@@ -30,8 +30,8 @@ public:
 	void testReuseSocket();
 	void testReuseSession();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
