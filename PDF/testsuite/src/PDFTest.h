@@ -22,7 +22,7 @@ class PDFTest: public CppUnit::TestCase
 {
 public:
 	PDFTest(const std::string& name);
-	~PDFTest();
+	~PDFTest() override;
 
 	void testDocument();
 	void testInsertPage();
@@ -35,8 +35,8 @@ public:
 	void testDestination();
 	void testAnnotation();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };
