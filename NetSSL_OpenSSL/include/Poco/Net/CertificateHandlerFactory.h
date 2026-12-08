@@ -66,11 +66,11 @@ public:
 	{
 	}
 
-	~CertificateHandlerFactoryImpl()
+	~CertificateHandlerFactoryImpl() override
 	{
 	}
 
-	[[nodiscard]] InvalidCertificateHandler* create(bool server) const
+	[[nodiscard]] InvalidCertificateHandler* create(bool server) const override
 	{
 		return new T(server);
 	}

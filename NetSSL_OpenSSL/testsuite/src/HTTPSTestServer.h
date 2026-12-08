@@ -30,14 +30,14 @@ public:
 	explicit HTTPSTestServer(Poco::Net::Context::Ptr pContext);
 		/// Creates the HTTPSTestServer using the given Context.
 
-	~HTTPSTestServer();
+	~HTTPSTestServer() override;
 		/// Destroys the HTTPSTestServer.
 
 	Poco::UInt16 port() const;
 		/// Returns the port the echo server is
 		/// listening on.
 
-	void run();
+	void run() override;
 		/// Does the work.
 
 	const std::string& lastRequest() const;

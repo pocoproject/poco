@@ -22,7 +22,7 @@ class HTTPSStreamFactoryTest: public CppUnit::TestCase
 {
 public:
 	HTTPSStreamFactoryTest(const std::string& name);
-	~HTTPSStreamFactoryTest();
+	~HTTPSStreamFactoryTest() override;
 
 	void testNoRedirect();
 	void testEmptyPath();
@@ -31,8 +31,8 @@ public:
 	void testProxy();
 	void testError();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

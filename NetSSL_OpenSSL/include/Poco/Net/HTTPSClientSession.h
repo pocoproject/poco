@@ -128,11 +128,11 @@ public:
 		/// enabled for the Context, and is dropped when the peer host
 		/// name changes. It is reused if the server agrees.
 
-	~HTTPSClientSession();
+	~HTTPSClientSession() override;
 		/// Destroys the HTTPSClientSession and closes
 		/// the underlying socket.
 
-	[[nodiscard]] bool secure() const;
+	[[nodiscard]] bool secure() const override;
 		/// Return true iff the session uses SSL or TLS,
 		/// or false otherwise.
 
@@ -151,14 +151,14 @@ public:
 		/// been sent.
 
 	// HTTPSession
-	void abort();
+	void abort() override;
 
 protected:
-	void connect(const SocketAddress& address);
-	[[nodiscard]] std::string proxyRequestPrefix() const;
-	void proxyAuthenticate(HTTPRequest& request);
-	[[nodiscard]] int get();
-	int read(char* buffer, std::streamsize length);
+	void connect(const SocketAddress& address) override;
+	[[nodiscard]] std::string proxyRequestPrefix() const override;
+	void proxyAuthenticate(HTTPRequest& request) override;
+	[[nodiscard]] int get() override;
+	int read(char* buffer, std::streamsize length) override;
 		/// Returns 0 when the server closes the TLS connection without
 		/// close_notify, and networkException() holds the
 		/// SSLConnectionUnexpectedlyClosedException. A response body delimited

@@ -28,12 +28,12 @@ public:
 		Poco::Net::HTTPSStreamFactory::registerFactory();
 	}
 
-	~NetSSLApp()
+	~NetSSLApp() override
 	{
 		Poco::Net::uninitializeSSL();
 	}
 
-	int main(const std::vector<std::string>& args)
+	int main(const std::vector<std::string>& args) override
 	{
 		CppUnit::TestRunner runner;
 		runner.addTest("NetSSLTestSuite", NetSSLTestSuite::suite());
@@ -49,7 +49,7 @@ public:
 	}
 
 protected:
-	void initialize(Poco::Util::Application& self)
+	void initialize(Poco::Util::Application& self) override
 	{
 		loadConfiguration(); // load default configuration files, if present
 		Poco::Util::Application::initialize(self);

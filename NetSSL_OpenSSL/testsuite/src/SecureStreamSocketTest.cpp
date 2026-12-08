@@ -101,7 +101,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			StreamSocket& ss = socket();
 			try
@@ -129,7 +129,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			{
 				Poco::FastMutex::ScopedLock lock(_mutex);

@@ -44,7 +44,7 @@ namespace
 		{
 		}
 
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			try
 			{
