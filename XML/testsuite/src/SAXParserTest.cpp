@@ -25,6 +25,7 @@
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -740,6 +741,13 @@ void SAXParserTest::testNestedExternalParameterEntityInEntityValue()
 }
 
 
+void SAXParserTest::testNotCopyable()
+{
+	assertTrue (!std::is_copy_constructible_v<SAXParser>);
+	assertTrue (!std::is_copy_assignable_v<SAXParser>);
+}
+
+
 void SAXParserTest::setUp()
 {
 }
@@ -815,6 +823,7 @@ CppUnit::Test* SAXParserTest::suite()
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrows);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrowsAfterError);
 	CppUnit_addTest(pSuite, SAXParserTest, testNestedExternalParameterEntityInEntityValue);
+	CppUnit_addTest(pSuite, SAXParserTest, testNotCopyable);
 
 	return pSuite;
 }

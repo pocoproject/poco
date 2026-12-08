@@ -58,6 +58,7 @@ public:
 	void testExternalEntityReleaseThrows();
 	void testExternalEntityReleaseThrowsAfterError();
 	void testNestedExternalParameterEntityInEntityValue();
+	void testNotCopyable();
 
 	void setUp();
 	void tearDown();
