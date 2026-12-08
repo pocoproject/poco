@@ -268,6 +268,34 @@ void RegularExpressionTest::testSubst5()
 }
 
 
+void RegularExpressionTest::testDefaultNewline()
+{
+	RegularExpression::Match match;
+
+	RegularExpression line("^b$", RegularExpression::RE_MULTILINE);
+	assertTrue (line.match("a\nb\nc", 0, match) == 1);
+	assertTrue (match.offset == 2);
+	assertTrue (line.match("a\rb\rc", 0, match) == 0);
+
+	RegularExpression dot("a.b");
+	assertTrue (dot.match("a\rb", 0, match) == 1);
+	assertTrue (dot.match("a\nb", 0, match) == 0);
+
+	RegularExpression atEnd("b$");
+	assertTrue (atEnd.match("ab\n", 0, match) == 1);
+	assertTrue (match.offset == 1);
+	assertTrue (atEnd.match("ab\r", 0, match) == 0);
+
+	RegularExpression lineLF("^b$", RegularExpression::RE_MULTILINE | RegularExpression::RE_NEWLINE_LF);
+	assertTrue (lineLF.match("a\nb\nc", 0, match) == 1);
+
+	RegularExpression lineCR("^b$", RegularExpression::RE_MULTILINE | RegularExpression::RE_NEWLINE_CR);
+	assertTrue (lineCR.match("a\rb\rc", 0, match) == 1);
+	assertTrue (match.offset == 2);
+	assertTrue (lineCR.match("a\nb\nc", 0, match) == 0);
+}
+
+
 void RegularExpressionTest::testError()
 {
 	try
@@ -357,6 +385,7 @@ CppUnit::Test* RegularExpressionTest::suite()
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubst3);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubst4);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubst5);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testDefaultNewline);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testError);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testGroup);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testMatchCaptureGroupCount);
