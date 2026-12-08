@@ -25,10 +25,10 @@ public:
 	ApacheRequestHandlerFactory();
 		/// Constructs the ApacheRequestHandlerFactory
 
-	~ApacheRequestHandlerFactory();
+	~ApacheRequestHandlerFactory() override;
 		/// Destructor of the ApacheRequestHandlerFactory
 
-	[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request);
+	[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;
 		/// Creates a new request handler for the given HTTP request.
 
 	[[nodiscard]] bool mustHandle(const std::string& uri);
