@@ -815,6 +815,23 @@ void CryptoTest::testOpenSSLException()
 }
 
 
+void CryptoTest::testRandomKey()
+{
+	CipherKey first("aes-256-cbc");
+	CipherKey second("aes-256-cbc");
+	assertTrue (first.getKey().size() == 32);
+	assertTrue (first.getIV().size() == 16);
+	assertTrue (second.getKey().size() == 32);
+	assertTrue (second.getIV().size() == 16);
+	assertTrue (first.getKey() != second.getKey());
+	assertTrue (first.getIV() != second.getIV());
+
+	CipherKey withoutIV("aes-256-ecb");
+	assertTrue (withoutIV.getKey().size() == 32);
+	assertTrue (withoutIV.getIV().empty());
+}
+
+
 void CryptoTest::setUp()
 {
 }
@@ -851,6 +868,7 @@ CppUnit::Test* CryptoTest::suite()
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateInitFailure);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateVersionOverflow);
 	CppUnit_addTest(pSuite, CryptoTest, testOpenSSLException);
+	CppUnit_addTest(pSuite, CryptoTest, testRandomKey);
 
 	return pSuite;
 }

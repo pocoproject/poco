@@ -25,7 +25,6 @@
 #include "Poco/MemoryStream.h"
 #include "Poco/NumberParser.h"
 #include "Poco/PBKDF2Engine.h"
-#include "Poco/Random.h"
 #include "Poco/RandomStream.h"
 #include "Poco/SHA1Engine.h"
 #include "Poco/SHA2Engine.h"
@@ -123,15 +122,10 @@ namespace
 
 	std::string createNonce()
 	{
-		Poco::MD5Engine md5;
-		Poco::RandomInputStream randomStream;
-		Poco::Random random;
-		for (int i = 0; i < 4; i++)
-		{
-			md5.update(randomStream.get());
-			md5.update(random.nextChar());
-		}
-		return digestToHexString(md5);
+		constexpr std::size_t NONCE_SIZE = 16;
+		Poco::DigestEngine::Digest nonce(NONCE_SIZE);
+		Poco::RandomBuf::fillFromSystem(nonce.data(), nonce.size());
+		return Poco::DigestEngine::digestToHex(nonce);
 	}
 
 	bool isAsciiOnly(const std::string& s) noexcept

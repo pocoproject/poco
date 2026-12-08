@@ -71,6 +71,8 @@ public:
 
 	[[nodiscard]] UUID createRandom();
 		/// Creates a random UUID.
+		///
+		/// Throws a Poco::SystemException if the random source of the system fails.
 
 	[[nodiscard]] UUID createOne();
 		/// Tries to create and return a time-based UUID (see create()), and,
@@ -79,13 +81,19 @@ public:
 		///
 		/// The UUID::version() method can be used to determine the actual kind of
 		/// the UUID generated.
+		///
+		/// Throws a Poco::SystemException if the random source of the system fails.
 
 	[[nodiscard]] UUID createV6();
 		/// Creates a time-based version 6 UUID (according to RFC 9562) with a MAC address. 
 		/// If no MAC address is available, a random MAC address will be generated.
+		///
+		/// Throws a Poco::SystemException if the random source of the system fails.
 
 	[[nodiscard]] UUID createV7();
 		/// Creates a time-based version 7 UUID (according to RFC 9652).
+		///
+		/// Throws a Poco::SystemException if the random source of the system fails.
 
 	void seed(UInt32 n);
 		/// Seeds the internal pseudo random generator for time-based UUIDs with the given seed.

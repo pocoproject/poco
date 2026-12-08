@@ -51,6 +51,7 @@ public:
 	void testCertificateInitFailure();
 	void testCertificateVersionOverflow();
 	void testOpenSSLException();
+	void testRandomKey();
 
 	void setUp();
 	void tearDown();

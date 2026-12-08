@@ -43,6 +43,8 @@ public:
 		/// NOTE: In the very rare case that the random part of the ULID overflows due to too many
 		/// subsequent calls to create() in the same millisecond, create() will wait for the 
 		/// current millisecond to elapse before generating a new ULID.
+		///
+		/// Throws a Poco::SystemException if the random source of the system fails.
 
 	[[nodiscard]] ULID create(UInt64 time);
 		/// Creates a new ULID based on the given time (milliseconds
@@ -50,6 +52,8 @@ public:
 		///
 		/// NOTE: In the very rare case of an overflow of the random part due to too many subsequent
 		/// calls to create() with the same time, throws a RuntimeException.
+		///
+		/// Throws a Poco::SystemException if the random source of the system fails.
 
 	[[nodiscard]] static ULIDGenerator& defaultGenerator();
 		/// Returns a reference to the default ULIDGenerator.
