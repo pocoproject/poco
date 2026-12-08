@@ -42,10 +42,16 @@ public:
 		/// Returns the number of bytes sent.
 
 	int receiveFrom(void*, int, SocketAddress& address, int flags = 0);
-		/// Receives data from the socket.
-		/// Stores the address of the sender in address.
+		/// Waits for the echo reply from the given address to a request of this process.
+		/// Echo requests, echo replies to other processes and datagrams from other
+		/// addresses are skipped.
 		///
 		/// Returns the time elapsed since the originating request was sent.
+		///
+		/// Throws an ICMPException for any other ICMP message from the address or an
+		/// incomplete reply, an ICMPFragmentationException if the message is
+		/// "fragmentation needed", and a TimeoutException if no reply arrives within
+		/// the timeout.
 
 	[[nodiscard]] int dataSize() const;
 		/// Returns the data size in bytes.

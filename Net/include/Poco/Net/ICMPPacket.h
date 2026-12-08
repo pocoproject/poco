@@ -62,14 +62,14 @@ public:
 		/// Supplied buffer includes IP header, ICMP header and data.
 
 	[[nodiscard]] bool validReplyID(Poco::UInt8* buffer, int length) const;
-		/// Returns true if the extracted id is recognized
+		/// Returns true if the buffer contains an echo reply whose id is recognized
 		/// (equals the process id).
 		///
 		/// Supplied buffer includes IP header, ICMP header and data.
 
 	[[nodiscard]] std::string errorDescription(Poco::UInt8* buffer, int length, int& type, int& code);
 		/// Returns error description string.
-		/// If supplied buffer contains an ICMP echo reply packet, an
+		/// If supplied buffer contains an ICMP echo reply or echo request packet, an
 		/// empty string is returned indicating the absence of error.
 		/// If type and code of the error can be determined, they are
 		/// assigned to the type and code respectively.
