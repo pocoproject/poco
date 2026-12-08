@@ -96,7 +96,24 @@ public:
 	static void appendQuotedString(std::string_view value, std::string& result);
 		/// Appends value to result as an RFC 9110 quoted-string, enclosed in
 		/// double quotes with each '"' and '\' preceded by a backslash.
+
+private:
+	static void appendQuotedPairs(std::string_view value, std::string& result);
 };
+
+
+//
+// inlines
+//
+inline void HeaderField::appendQuotedString(std::string_view value, std::string& result)
+{
+	result += '"';
+	if (value.find('"') == std::string_view::npos && value.find('\\') == std::string_view::npos)
+		result.append(value);
+	else
+		appendQuotedPairs(value, result);
+	result += '"';
+}
 
 
 } // namespace Poco::Net

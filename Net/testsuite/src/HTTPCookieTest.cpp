@@ -27,6 +27,7 @@
 #include "Poco/Net/NameValueCollection.h"
 #include <cstdlib>
 #include <sstream>
+#include <vector>
 
 
 using Poco::Timestamp;

@@ -145,9 +145,9 @@ schema marks with <*x-mcp-header*>, which must match the message (400 with the e
 HEADER_MISMATCH).
 
 The <[Poco::Net::HTTPServer]> must pass the request headers on as they were sent, with
-<[Poco::Net::HTTPServerParams::setAutoDecodeHeaders()]> false. By default it decodes RFC 2047
-encoded words in every header, and the transport answers every request of such a server with
-500.
+<[Poco::Net::HTTPServerParams::setAutoDecodeHeaders()]> false (the default). If automatic
+decoding is turned on with <[setAutoDecodeHeaders(true)]>, the transport answers every request
+of such a server with 500.
 
 The application signs the caller in first: it passes the identity in the
 <[RequestContext]> to <[Poco::AI::MCP::HTTP::ServerTransport::handle()]>, and the handlers

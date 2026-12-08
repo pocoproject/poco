@@ -156,7 +156,7 @@ namespace
 	class QuotedAuthRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override
 		{
 			response.requireAuthentication("realm \"quoted\" \\ test");
 			response.send();
@@ -1239,6 +1239,7 @@ void HTTPServerTest::testEchoDecodedLineBreak()
 {
 	HTTPServerParams* pParams = new HTTPServerParams;
 	pParams->setKeepAlive(false);
+	pParams->setAutoDecodeHeaders(true);
 	const std::optional<std::string> response = exchangeUntilClosed(pParams,
 		"GET /echoField HTTP/1.1\r\nHost: test\r\nX-Echo: =?UTF-8?Q?x=0D=0ASet-Cookie:_injected=1?=\r\n\r\n", false);
 	assertTrue (response.has_value());

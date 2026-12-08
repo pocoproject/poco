@@ -67,11 +67,11 @@ class AIMCPHTTP_API ServerTransport
 	/// subscription. With answer() the server has no such method.
 	///
 	/// The host's HTTP server must pass the request headers on as they were
-	/// sent: Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false). By
-	/// default it decodes RFC 2047 encoded words in every header, which would
-	/// have the MCP headers checked in a rewritten form; the transport answers
-	/// every request of such a server with 500 and INTERNAL_ERROR, and logs
-	/// why at the error level.
+	/// sent, with Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false)
+	/// (the default). If setAutoDecodeHeaders(true) is enabled, RFC 2047
+	/// encoded words would be decoded before the MCP headers are checked;
+	/// the transport answers every request of such a server with 500 and
+	/// INTERNAL_ERROR, and logs why at the error level.
 	///
 	/// The host signs the caller in and passes the request context with the
 	/// identity. The transport checks what the protocol asks of a request, in
