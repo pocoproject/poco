@@ -74,9 +74,27 @@ where they concern changed code and agree with [CODING_STYLE.md](../CODING_STYLE
 
 ## cppcheck
 
+cppcheck does not define the platform macros that the compiler predefines, and `compile_commands.json` does not list
+them. Without them, `Foundation/include/Poco/Platform.h` stops every file with `#error "Unknown Platform."`. Pass the
+macros of the platform with `-D`:
+
+| Platform | `<defines>` |
+|---|---|
+| Linux, x86-64 | `-D__linux__ -D__x86_64__` |
+| Linux, ARM64 | `-D__linux__ -D__AARCH64EL__` |
+| macOS, x86-64 | `-D__APPLE__ -D__x86_64__` |
+| macOS, ARM64 | `-D__APPLE__ -D__AARCH64EL__` |
+
 ```bash
-cppcheck --project=<build-dir>/compile_commands.json --enable=warning,performance,portability --inline-suppr --file-filter='*/<Component>/src/*'
+cppcheck --project=<build-dir>/compile_commands.json --enable=warning,performance,portability --inline-suppr <defines> --file-filter='*/<Component>/src/*'
 ```
+
+ARM64 uses `__AARCH64EL__` because it is the only ARM64 macro that both `Platform.h` and the bundled double-conversion
+library accept. Crypto, NetSSL_OpenSSL and JWT also need `-DOPENSSL_VERSION_NUMBER=0x30000000L`. Without it the
+OpenSSL version check in `Crypto.h` fails, also when the OpenSSL include directory is passed with `-I`.
+
+NOTE: cppcheck exits with 0 and prints `Checking ...` for every file also when a `#error` stops the analysis. A
+`[preprocessorErrorDirective]` message in the output means that the files were not analysed.
 
 ## Installing missing tools
 
