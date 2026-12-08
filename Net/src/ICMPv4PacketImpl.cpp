@@ -182,10 +182,11 @@ Poco::UInt8* ICMPv4PacketImpl::data(Poco::UInt8* buffer, int length) const
 bool ICMPv4PacketImpl::validReplyID(Poco::UInt8* buffer, int length) const
 {
 	Header *icp = header(buffer, length);
+	if (icp == nullptr || icp->type != ECHO_REPLY) return false;
 #if defined(POCO_VXWORKS)
-	return icp && icp->id == 0;
+	return icp->id == 0;
 #else
-	return icp && (static_cast<Poco::UInt16>(Process::id()) == icp->id);
+	return static_cast<Poco::UInt16>(Process::id()) == icp->id;
 #endif
 }
 
@@ -195,7 +196,7 @@ std::string ICMPv4PacketImpl::errorDescription(unsigned char* buffer, int length
 	Header *icp = header(buffer, length);
 
 	if (!icp) return "Invalid header.";
-	if (ECHO_REPLY == icp->type) return std::string(); // not an error
+	if (ECHO_REPLY == icp->type || ECHO_REQUEST == icp->type) return std::string(); // not an error
 
 	UInt8 pointer = 0;
 	if (PARAMETER_PROBLEM == icp->type)

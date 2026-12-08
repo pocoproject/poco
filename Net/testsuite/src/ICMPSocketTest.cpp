@@ -13,17 +13,24 @@
 #include "CppUnit/TestSuite.h"
 #include "UDPEchoServer.h"
 #include "Poco/Net/ICMPSocket.h"
+#include "Poco/Net/ICMPPacket.h"
 #include "Poco/Net/ICMPPacketImpl.h"
+#include "Poco/Net/ICMPv4PacketImpl.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Timespan.h"
 #include "Poco/Stopwatch.h"
 #include <iostream>
+#include <vector>
+#include <cstddef>
+#include <cstring>
 
 
 using Poco::Net::Socket;
 using Poco::Net::ICMPSocket;
+using Poco::Net::ICMPPacket;
 using Poco::Net::ICMPPacketImpl;
+using Poco::Net::ICMPv4PacketImpl;
 using Poco::Net::SocketAddress;
 using Poco::Net::IPAddress;
 using Poco::Net::ICMPException;
@@ -66,6 +73,72 @@ ICMPSocketTest::ICMPSocketTest(const std::string& name): CppUnit::TestCase(name)
 
 ICMPSocketTest::~ICMPSocketTest()
 {
+}
+
+
+void ICMPSocketTest::testValidReply()
+{
+	ICMPPacket packet(IPAddress::IPv4);
+
+	// A raw socket receives the IPv4 header (20 bytes without options) before the ICMP header.
+	constexpr std::size_t ipHeaderSize = 20;
+	constexpr std::size_t typePos = ipHeaderSize + offsetof(ICMPv4PacketImpl::Header, type);
+	constexpr std::size_t codePos = ipHeaderSize + offsetof(ICMPv4PacketImpl::Header, code);
+	constexpr std::size_t idPos = ipHeaderSize + offsetof(ICMPv4PacketImpl::Header, id);
+	std::vector<Poco::UInt8> buffer(ipHeaderSize + packet.packetSize());
+	buffer[0] = 0x45; // version 4, header length 5 x 4 bytes
+	std::memcpy(buffer.data() + ipHeaderSize, packet.packet(), packet.packetSize());
+	const int length = static_cast<int>(buffer.size());
+	int type = -1;
+	int code = -1;
+
+	// This process's own echo request, which a raw socket also receives when it pings a local address.
+	assertEqual (static_cast<int>(ICMPv4PacketImpl::ECHO_REQUEST), buffer[typePos]);
+	assertFalse (packet.validReplyID(buffer.data(), length));
+	assertTrue (packet.errorDescription(buffer.data(), length, type, code).empty());
+
+	buffer[typePos] = static_cast<Poco::UInt8>(ICMPv4PacketImpl::ECHO_REPLY);
+	assertTrue (packet.validReplyID(buffer.data(), length));
+
+	// The reply to another process.
+	buffer[idPos] ^= 0xFF;
+	assertFalse (packet.validReplyID(buffer.data(), length));
+	assertTrue (packet.errorDescription(buffer.data(), length, type, code).empty());
+
+	// An error message with the process id where an echo message has its id.
+	buffer[typePos] = ICMPv4PacketImpl::DESTINATION_UNREACHABLE_TYPE;
+	buffer[codePos] = static_cast<Poco::UInt8>(ICMPv4PacketImpl::HOST_UNREACHABLE);
+	buffer[idPos] ^= 0xFF;
+	assertFalse (packet.validReplyID(buffer.data(), length));
+	assertFalse (packet.errorDescription(buffer.data(), length, type, code).empty());
+	assertEqual (ICMPv4PacketImpl::DESTINATION_UNREACHABLE_TYPE, type);
+	assertEqual (static_cast<int>(ICMPv4PacketImpl::HOST_UNREACHABLE), code);
+}
+
+
+void ICMPSocketTest::testReplyFromOtherAddress()
+{
+	if (!icmpAvailable()) return;
+
+	ICMPSocket first(IPAddress::IPv4);
+	// A short timeout keeps the skip quick where 127.0.0.2 does not answer (macOS).
+	ICMPSocket second(IPAddress::IPv4, first.dataSize(), first.ttl(), 1000000);
+	SocketAddress firstAddr("127.0.0.1:0");
+	SocketAddress secondAddr("127.0.0.2:0");
+
+	first.sendTo(firstAddr);
+	first.receiveFrom(firstAddr);
+
+	// The reply from 127.0.0.1, already queued on the second socket, must not end its wait.
+	try
+	{
+		second.sendTo(secondAddr);
+		second.receiveFrom(secondAddr);
+	}
+	catch (TimeoutException&)
+	{
+		std::cout << "No echo reply from " << secondAddr.toString() << ", test skipped." << std::endl;
+	}
 }
 
 
@@ -157,6 +230,8 @@ CppUnit::Test* ICMPSocketTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ICMPSocketTest");
 
+	CppUnit_addTest(pSuite, ICMPSocketTest, testValidReply);
+	CppUnit_addTest(pSuite, ICMPSocketTest, testReplyFromOtherAddress);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testSendToReceiveFrom);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testAssign);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testMTU);

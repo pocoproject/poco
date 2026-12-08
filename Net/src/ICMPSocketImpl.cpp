@@ -83,18 +83,20 @@ int ICMPSocketImpl::receiveFrom(void*, int, SocketAddress& address, int flags)
 			if (respAddr == address)
 			{
 				leftover -= rc;
+				if (_icmpPacket.validReplyID(buffer.begin(), maxPacketSize)) break;
 				if (leftover <= 0)
 				{
-					if (_icmpPacket.validReplyID(buffer.begin(), maxPacketSize)) break;
 					std::string err = _icmpPacket.errorDescription(buffer.begin(), maxPacketSize, type, code);
 					if (address.family() == IPAddress::IPv4) checkFragmentation(err, type, code);
 					if (!err.empty()) throw ICMPException(err);
-					throw ICMPException("Invalid ICMP reply");
+					// Neither an error nor the reply: a raw socket also receives the replies to other
+					// processes and, when it pings a local address, its own request.
+					leftover = _icmpPacket.packetSize();
 				}
 			}
 			else continue;
 		}
-		while (leftover > 0 && !_icmpPacket.validReplyID(buffer.begin(), maxPacketSize));
+		while (leftover > 0);
 	}
 	catch (ICMPException&)
 	{

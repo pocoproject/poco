@@ -64,7 +64,7 @@ public:
 		/// Must be overridden.
 
 	[[nodiscard]] virtual bool validReplyID(unsigned char* buffer, int length) const = 0;
-		/// Returns true if the extracted id is recognized
+		/// Returns true if the buffer contains an echo reply whose id is recognized
 		/// (i.e. equals the process id).
 		///
 		/// Supplied buffer includes IP header, ICMP header and data.
@@ -72,7 +72,7 @@ public:
 
 	[[nodiscard]] virtual std::string errorDescription(Poco::UInt8* buffer, int length, int& type, int& code) = 0;
 		/// Returns error description string.
-		/// If supplied buffer contains an ICMP echo reply packet, an
+		/// If supplied buffer contains an ICMP echo reply or echo request packet, an
 		/// empty string is returned indicating the absence of error.
 		/// If type and code of the error can be determined, they are
 		/// assigned to the type and code respectively.

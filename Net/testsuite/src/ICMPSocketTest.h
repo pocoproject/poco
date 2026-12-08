@@ -24,6 +24,8 @@ public:
 	ICMPSocketTest(const std::string& name);
 	~ICMPSocketTest();
 
+	void testValidReply();
+	void testReplyFromOtherAddress();
 	void testSendToReceiveFrom();
 	void testAssign();
 	void testMTU();
