@@ -13,6 +13,10 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Buffer.h"
 #include "Poco/MemoryStream.h"
+#if (POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID || POCO_OS == POCO_OS_MAC_OS_X) && defined(POCO_PTR_IS_64_BIT)
+#include <sys/mman.h>
+#endif
+#include <limits>
 #include <sstream>
 
 
@@ -480,6 +484,65 @@ void MemoryStreamTest::testOutputSeekVsStringStream()
 }
 
 
+void MemoryStreamTest::testSeekReturnsNewPosition()
+{
+	char data[] = "123456789";
+	Poco::MemoryStreamBuf buf(data, 9);
+
+	assertTrue (buf.pubseekoff(2, std::ios_base::beg, std::ios_base::in) == 2);
+	assertTrue (buf.sgetc() == '3');
+	assertTrue (buf.pubseekoff(3, std::ios_base::cur, std::ios_base::in) == 5);
+	assertTrue (buf.sgetc() == '6');
+	assertTrue (buf.pubseekoff(-1, std::ios_base::end, std::ios_base::in) == 8);
+	assertTrue (buf.sgetc() == '9');
+	assertTrue (buf.pubseekpos(4, std::ios_base::in) == 4);
+	assertTrue (buf.sgetc() == '5');
+	assertTrue (buf.pubseekoff(10, std::ios_base::beg, std::ios_base::in) == -1);
+
+	assertTrue (buf.pubseekoff(3, std::ios_base::beg, std::ios_base::out) == 3);
+	assertTrue (buf.pubseekoff(2, std::ios_base::cur, std::ios_base::out) == 5);
+	assertTrue (buf.pubseekoff(-2, std::ios_base::end, std::ios_base::out) == 7);
+	assertTrue (buf.pubseekpos(6, std::ios_base::out) == 6);
+	assertTrue (buf.sputc('x') == 'x');
+	assertTrue (data[6] == 'x');
+	assertTrue (buf.pubseekoff(-1, std::ios_base::beg, std::ios_base::out) == -1);
+
+	assertTrue (buf.pubseekoff(1, std::ios_base::beg) == 1);
+	assertTrue (buf.pubseekoff(-2, std::ios_base::end) == 7);
+	assertTrue (buf.pubseekoff(0, std::ios_base::cur) == -1);
+	assertTrue (buf.pubseekoff(1, std::ios_base::beg, std::ios_base::openmode()) == -1);
+
+	const std::streamoff maxOff = std::numeric_limits<std::streamoff>::max();
+	assertTrue (buf.pubseekoff(maxOff, std::ios_base::end, std::ios_base::in) == -1);
+	assertTrue (buf.pubseekoff(maxOff, std::ios_base::cur, std::ios_base::out) == -1);
+	assertTrue (buf.pubseekoff(std::numeric_limits<std::streamoff>::min(), std::ios_base::end) == -1);
+	assertTrue (buf.pubseekoff(0, std::ios_base::cur, std::ios_base::in) == 7);
+	assertTrue (buf.pubseekoff(0, std::ios_base::cur, std::ios_base::out) == 7);
+}
+
+
+void MemoryStreamTest::testSeekLargeBuffer()
+{
+#if (POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID || POCO_OS == POCO_OS_MAC_OS_X) && defined(POCO_PTR_IS_64_BIT)
+	// a position beyond the range of int; only the pages written to use memory
+	constexpr std::size_t mapSize = (static_cast<std::size_t>(1) << 31) + 16;
+	void* p = ::mmap(nullptr, mapSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	assertTrue (p != MAP_FAILED);
+
+	char* data = static_cast<char*>(p);
+	const std::streamoff pos = static_cast<std::streamoff>(mapSize) - 8;
+	Poco::MemoryStreamBuf buf(data, static_cast<std::streamsize>(mapSize));
+	const bool seekedOut = buf.pubseekoff(pos, std::ios_base::beg, std::ios_base::out) == pos && buf.charsWritten() == pos;
+	const bool wrote = seekedOut && buf.sputc('x') == 'x' && data[pos] == 'x';
+	const bool seekedIn = buf.pubseekoff(pos, std::ios_base::beg, std::ios_base::in) == pos && buf.sgetc() == 'x';
+	::munmap(p, mapSize);
+	assertTrue (seekedOut);
+	assertTrue (wrote);
+	assertTrue (seekedIn);
+#endif
+}
+
+
 void MemoryStreamTest::setUp()
 {
 }
@@ -501,6 +564,8 @@ CppUnit::Test* MemoryStreamTest::suite()
 	CppUnit_addTest(pSuite, MemoryStreamTest, testInputSeekVsStringStream);
 	CppUnit_addTest(pSuite, MemoryStreamTest, testOutputSeek);
 	CppUnit_addTest(pSuite, MemoryStreamTest, testOutputSeekVsStringStream);
+	CppUnit_addTest(pSuite, MemoryStreamTest, testSeekReturnsNewPosition);
+	CppUnit_addTest(pSuite, MemoryStreamTest, testSeekLargeBuffer);
 
 	return pSuite;
 }

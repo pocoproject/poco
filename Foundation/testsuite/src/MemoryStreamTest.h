@@ -31,6 +31,8 @@ public:
 	void testInputSeekVsStringStream();
 	void testOutputSeek();
 	void testOutputSeekVsStringStream();
+	void testSeekReturnsNewPosition();
+	void testSeekLargeBuffer();
 
 	void setUp();
 	void tearDown();

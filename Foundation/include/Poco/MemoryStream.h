@@ -26,6 +26,8 @@
 #include <ios>
 #include <istream>
 #include <ostream>
+#include <algorithm>
+#include <limits>
 
 
 namespace Poco {
@@ -78,69 +80,49 @@ public:
 	[[nodiscard]] pos_type seekoff(off_type off, std::ios_base::seekdir way, std::ios_base::openmode which = std::ios_base::in | std::ios_base::out) override
 	{
 		const pos_type fail = off_type(-1);
-		off_type newoff = off_type(-1);
+		const bool in = (which & std::ios_base::in) != 0;
+		const bool out = (which & std::ios_base::out) != 0;
 
-		if ((which & std::ios_base::in) != 0)
+		if ((!in && !out) || _pBuffer == nullptr)
+			return fail;
+
+		off_type base = 0;
+		switch (way)
 		{
-			if (this->gptr() == nullptr)
+		case std::ios_base::beg:
+			break;
+		case std::ios_base::cur:
+			// cur is not valid if both in and out are specified (Condition 3)
+			if (in && out)
 				return fail;
-
-			if (way == std::ios_base::beg)
-			{
-				newoff = 0;
-			}
-			else if (way == std::ios_base::cur)
-			{
-				// cur is not valid if both in and out are specified (Condition 3)
-				if ((which & std::ios_base::out) != 0)
-					return fail;
-				newoff = this->gptr() - this->eback();
-			}
-			else if (way == std::ios_base::end)
-			{
-				newoff = this->egptr() - this->eback();
-			}
-			else
-			{
-				poco_bugcheck();
-			}
-
-			if ((newoff + off) < 0 || (this->egptr() - this->eback()) < (newoff + off))
-				return fail;
-			this->setg(this->eback(), this->eback() + newoff + off, this->egptr());
+			base = in ? this->gptr() - this->eback() : this->pptr() - this->pbase();
+			break;
+		case std::ios_base::end:
+			base = _bufferSize;
+			break;
+		default:
+			poco_bugcheck();
 		}
 
-		if ((which & std::ios_base::out) != 0)
+		if (off < -base || off > _bufferSize - base)
+			return fail;
+
+		const off_type pos = base + off;
+		if (in)
+			this->setg(_pBuffer, _pBuffer + pos, _pBuffer + _bufferSize);
+		if (out)
 		{
-			if (this->pptr() == nullptr)
-				return fail;
-
-			if (way == std::ios_base::beg)
+			this->setp(_pBuffer, _pBuffer + _bufferSize);
+			// pbump() takes an int
+			off_type rest = pos;
+			while (rest > 0)
 			{
-				newoff = 0;
+				const int step = static_cast<int>(std::min<off_type>(rest, std::numeric_limits<int>::max()));
+				this->pbump(step);
+				rest -= step;
 			}
-			else if (way == std::ios_base::cur)
-			{
-				// cur is not valid if both in and out are specified (Condition 3)
-				if ((which & std::ios_base::in) != 0)
-					return fail;
-				newoff = this->pptr() - this->pbase();
-			}
-			else if (way == std::ios_base::end)
-			{
-				newoff = this->epptr() - this->pbase();
-			}
-			else
-			{
-				poco_bugcheck();
-			}
-
-			if (newoff + off < 0 || (this->epptr() - this->pbase()) < newoff + off)
-				return fail;
-			this->pbump((int)(newoff + off - (this->pptr() - this->pbase())));
 		}
-
-		return newoff;
+		return pos;
 	}
 
 	pos_type seekpos(pos_type pos, std::ios_base::openmode which = std::ios_base::in | std::ios_base::out) override
