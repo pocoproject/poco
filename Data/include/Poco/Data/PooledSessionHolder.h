@@ -42,7 +42,7 @@ public:
 		///
 		/// Throws NullPointerException if pSessionImpl is null.
 
-	~PooledSessionHolder();
+	~PooledSessionHolder() override;
 		/// Destroys the PooledSessionHolder.
 
 	[[nodiscard]] SessionImpl* session();

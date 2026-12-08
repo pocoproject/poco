@@ -39,7 +39,7 @@ public:
 	}
 
 
-	~LOBStreamBuf()
+	~LOBStreamBuf() override
 		/// Destroys LOBStreamBuf.
 	{
 	}
@@ -48,7 +48,7 @@ protected:
 	using TraitsType = std::char_traits<T>;
 	using BaseType = BasicUnbufferedStreamBuf<T, TraitsType>;
 
-	typename BaseType::int_type readFromDevice()
+	typename BaseType::int_type readFromDevice() override
 	{
 		if (_it != _lob.end())
 			return BaseType::charToInt(*_it++);
@@ -56,7 +56,7 @@ protected:
 			return -1;
 	}
 
-	typename BaseType::int_type writeToDevice(T c)
+	typename BaseType::int_type writeToDevice(T c) override
 	{
 		_lob.appendRaw(&c, 1);
 		return 1;
@@ -83,7 +83,7 @@ public:
 		poco_ios_init(&_buf);
 	}
 
-	~LOBIOS()
+	~LOBIOS() override
 		/// Destroys the LOBIOS.
 	{
 	}
@@ -111,7 +111,7 @@ public:
 	{
 	}
 
-	~LOBOutputStream()
+	~LOBOutputStream() override
 		/// Destroys the LOBOutputStream.
 	{
 	}
@@ -130,7 +130,7 @@ public:
 	{
 	}
 
-	~LOBInputStream()
+	~LOBInputStream() override
 		/// Destroys the LOBInputStream.
 	{
 	}

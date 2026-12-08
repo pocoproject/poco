@@ -25,7 +25,7 @@ class SQLParserTest: public CppUnit::TestCase
 {
 public:
 	SQLParserTest(const std::string& name);
-	~SQLParserTest();
+	~SQLParserTest() override;
 
 	void testSQLParser();
 	void testInvalidSQL();
@@ -55,8 +55,8 @@ public:
 	void testPerThreadStringBuffer();
 	void testUnreadableInput();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

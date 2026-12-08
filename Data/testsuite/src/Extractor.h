@@ -27,7 +27,7 @@ public:
 	Extractor(Poco::TextEncoding::Ptr pDBEncoding = nullptr);
 		/// Creates the Extractor.
 
-	~Extractor();
+	~Extractor() override;
 		/// Destroys the Extractor.
 
 	// Int8

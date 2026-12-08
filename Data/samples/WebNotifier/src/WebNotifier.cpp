@@ -71,7 +71,7 @@ class PageRequestHandler: public HTTPRequestHandler
 	/// a WebSocket connection.
 {
 public:
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
 		response.setChunkedTransferEncoding(true);
 		response.sendFile("WebNotifier.html", "text/html");
@@ -92,7 +92,7 @@ public:
 	{
 	}
 
-	~WebSocketRequestHandler()
+	~WebSocketRequestHandler() override
 	{
 		shutdown();
 	}
@@ -113,7 +113,7 @@ public:
 		_pWS->sendFrame(buffer.data(), (int) buffer.size(), _flags);
 	}
 
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		/// Creates WebSocket and accepts the connection request from web client.
 	{
 		try
@@ -169,7 +169,7 @@ public:
 	{
 	}
 
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
 		std::string uri = request.getURI();
 		if (uri == "/")
@@ -209,7 +209,7 @@ class CSVFormatter : public RowFormatter
 {
 public:
 
-	std::string& formatValues(const ValueVec& vals, std::string& formattedValues)
+	std::string& formatValues(const ValueVec& vals, std::string& formattedValues) override
 		/// Formats the result into comma separated list of values.
 	{
 		std::ostringstream str;

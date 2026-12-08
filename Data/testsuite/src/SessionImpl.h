@@ -33,61 +33,61 @@ public:
 		std::size_t timeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates the SessionImpl. Opens a connection to the database.
 
-	~SessionImpl();
+	~SessionImpl() override;
 		/// Destroys the SessionImpl.
 
-	StatementImpl::Ptr createStatementImpl();
+	StatementImpl::Ptr createStatementImpl() override;
 		/// Returns an test StatementImpl.
 
-	void open(const std::string& connectionString = "");
+	void open(const std::string& connectionString = "") override;
 		/// Opens the session.
 
-	void close();
+	void close() override;
 		/// Closes the session.
 
-	void reset();
+	void reset() override;
 		/// Reset connection with dababase and clears session state, but without disconnecting
 
-	bool isConnected() const;
+	bool isConnected() const override;
 		/// Returns true if session is connected to the database,
 		/// false otherwise.
 
-	void setConnectionTimeout(std::size_t timeout);
+	void setConnectionTimeout(std::size_t timeout) override;
 		/// Sets the session connection timeout value.
 
-	std::size_t getConnectionTimeout() const;
+	std::size_t getConnectionTimeout() const override;
 		/// Returns the session connection timeout value.
 
-	void begin();
+	void begin() override;
 		/// Starts a transaction.
 
-	void commit();
+	void commit() override;
 		/// Commits and ends a transaction.
 
-	void rollback();
+	void rollback() override;
 		/// Aborts a transaction.
 
-	bool canTransact() const;
+	bool canTransact() const override;
 		/// Returns true if session has transaction capabilities.
 
-	bool isTransaction() const;
+	bool isTransaction() const override;
 		/// Returns true iff a transaction is a transaction is in progress, false otherwise.
 
-	void setTransactionIsolation(Poco::UInt32);
+	void setTransactionIsolation(Poco::UInt32) override;
 		/// Sets the transaction isolation level.
 
-	Poco::UInt32 getTransactionIsolation() const;
+	Poco::UInt32 getTransactionIsolation() const override;
 		/// Returns the transaction isolation level.
 
-	bool hasTransactionIsolation(Poco::UInt32) const;
+	bool hasTransactionIsolation(Poco::UInt32) const override;
 		/// Returns true iff the transaction isolation level corresponding
 		/// to the supplied bitmask is supported.
 
-	bool isTransactionIsolation(Poco::UInt32) const;
+	bool isTransactionIsolation(Poco::UInt32) const override;
 		/// Returns true iff the transaction isolation level corresponds
 		/// to the supplied bitmask.
 
-	const std::string& connectorName() const;
+	const std::string& connectorName() const override;
 		/// Returns the name of the connector.
 
 	void setConnected(const std::string& name, bool value);

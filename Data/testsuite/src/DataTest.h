@@ -25,7 +25,7 @@ class DataTest: public CppUnit::TestCase
 {
 public:
 	DataTest(const std::string& name);
-	~DataTest();
+	~DataTest() override;
 
 	void testSession();
 	void testStatementFormatting();
@@ -87,8 +87,8 @@ public:
 	void testBulkBindingReset();
 	void testVarExtractByTypeId();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

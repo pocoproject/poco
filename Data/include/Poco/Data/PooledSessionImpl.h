@@ -42,39 +42,39 @@ public:
 		/// Creates the PooledSessionImpl.
 		/// Throws NullPointerException if pHolder is null.
 
-	~PooledSessionImpl();
+	~PooledSessionImpl() override;
 		/// Destroys the PooledSessionImpl.
 
-	StatementImpl::Ptr createStatementImpl();
-	void begin();
-	void commit();
-	void rollback();
-	void open(const std::string& connect = "");
-	void close();
+	StatementImpl::Ptr createStatementImpl() override;
+	void begin() override;
+	void commit() override;
+	void rollback() override;
+	void open(const std::string& connect = "") override;
+	void close() override;
 		/// Returns the session to its pool, or closes it if the pool has been shut down.
-	void reset();
-	[[nodiscard]] bool isConnected() const;
+	void reset() override;
+	[[nodiscard]] bool isConnected() const override;
 		/// Returns false once the session has been returned to its pool.
 		/// The other members, connectorName() among them, then throw
 		/// SessionUnavailableException, so creating a statement through the
 		/// Session, begin(), commit() and rollback() throw it too.
-	[[nodiscard]] bool isGood() const;
-	void setConnectionTimeout(std::size_t timeout);
-	[[nodiscard]] std::size_t getConnectionTimeout() const;
-	[[nodiscard]] bool canTransact() const;
-	[[nodiscard]] bool isTransaction() const;
+	[[nodiscard]] bool isGood() const override;
+	void setConnectionTimeout(std::size_t timeout) override;
+	[[nodiscard]] std::size_t getConnectionTimeout() const override;
+	[[nodiscard]] bool canTransact() const override;
+	[[nodiscard]] bool isTransaction() const override;
 		/// Returns false once the session has been returned to its pool.
-	void setTransactionIsolation(Poco::UInt32);
-	[[nodiscard]] Poco::UInt32 getTransactionIsolation() const;
-	[[nodiscard]] bool hasTransactionIsolation(Poco::UInt32) const;
-	[[nodiscard]] bool isTransactionIsolation(Poco::UInt32) const;
-	[[nodiscard]] const std::string& connectorName() const;
-	bool hasFeature(const std::string& name) const;
-	void setFeature(const std::string& name, bool state);
-	[[nodiscard]] bool getFeature(const std::string& name) const;
-	[[nodiscard]] bool hasProperty(const std::string& name) const;
-	void setProperty(const std::string& name, const Poco::Any& value);
-	[[nodiscard]] Poco::Any getProperty(const std::string& name) const;
+	void setTransactionIsolation(Poco::UInt32) override;
+	[[nodiscard]] Poco::UInt32 getTransactionIsolation() const override;
+	[[nodiscard]] bool hasTransactionIsolation(Poco::UInt32) const override;
+	[[nodiscard]] bool isTransactionIsolation(Poco::UInt32) const override;
+	[[nodiscard]] const std::string& connectorName() const override;
+	bool hasFeature(const std::string& name) const override;
+	void setFeature(const std::string& name, bool state) override;
+	[[nodiscard]] bool getFeature(const std::string& name) const override;
+	[[nodiscard]] bool hasProperty(const std::string& name) const override;
+	void setProperty(const std::string& name, const Poco::Any& value) override;
+	[[nodiscard]] Poco::Any getProperty(const std::string& name) const override;
 
 protected:
 	[[nodiscard]] SessionImpl::Ptr access() const;
