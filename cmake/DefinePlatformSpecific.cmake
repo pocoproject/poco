@@ -159,6 +159,8 @@ function(poco_enable_detailed_compiler_warnings)
 			$<$<COMPILE_LANGUAGE:CXX>:-Wpedantic>
 			$<$<COMPILE_LANGUAGE:CXX>:-Wno-unused-parameter>
 			$<$<COMPILE_LANGUAGE:CXX>:-Wzero-as-null-pointer-constant>
+			$<$<COMPILE_LANGUAGE:CXX>:-Wsuggest-override>
+			$<$<COMPILE_LANGUAGE:CXX>:-Wsuggest-destructor-override>
 		)
 	elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 		# GCC
@@ -168,6 +170,7 @@ function(poco_enable_detailed_compiler_warnings)
 			$<$<COMPILE_LANGUAGE:CXX>:-Wpedantic>
 			$<$<COMPILE_LANGUAGE:CXX>:-Wno-unused-parameter>
 			$<$<COMPILE_LANGUAGE:CXX>:-Wzero-as-null-pointer-constant>
+			$<$<COMPILE_LANGUAGE:CXX>:-Wsuggest-override>
 		)
 	elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 		# Visual Studio
