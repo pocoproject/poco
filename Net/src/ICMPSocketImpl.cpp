@@ -36,6 +36,11 @@ ICMPSocketImpl::ICMPSocketImpl(IPAddress::Family family, int dataSize, int ttl, 
 	setOption(IPPROTO_IP, IP_TTL, ttl);
 	setBlocking(true);
 	setReceiveTimeout(Timespan(timeout));
+	// The default raw socket buffers of macOS and the BSDs (8 or 9 KiB) are too small: the kernel
+	// refuses a larger request and drops a larger reply, which also needs room for its address.
+	const int bufferSize = _icmpPacket.maxPacketSize() + SocketAddress::MAX_ADDRESS_LENGTH;
+	if (getSendBufferSize() < bufferSize) setSendBufferSize(bufferSize);
+	if (getReceiveBufferSize() < bufferSize) setReceiveBufferSize(bufferSize);
 }
 
 
