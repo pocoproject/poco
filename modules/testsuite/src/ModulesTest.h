@@ -21,7 +21,7 @@ class ModulesTest: public CppUnit::TestCase
 {
 public:
 	ModulesTest(const std::string& name);
-	~ModulesTest();
+	~ModulesTest() override;
 
 	void testFoundation();
 	void testEncodings();
