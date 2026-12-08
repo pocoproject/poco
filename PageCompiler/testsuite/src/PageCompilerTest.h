@@ -21,7 +21,7 @@ class PageCompilerTest: public CppUnit::TestCase
 {
 public:
 	PageCompilerTest(const std::string& name);
-	~PageCompilerTest();
+	~PageCompilerTest() override;
 
 	void testHandler();
 	void testHandlerNoForm();
@@ -34,8 +34,8 @@ public:
 	void testHandleRequestBuffered();
 	void testHandleRequestCompressed();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };
