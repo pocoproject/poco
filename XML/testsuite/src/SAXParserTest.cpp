@@ -21,8 +21,12 @@
 #include "Poco/XML/XMLWriter.h"
 #include "Poco/Latin9Encoding.h"
 #include "Poco/FileStream.h"
+#include <map>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 
 using Poco::XML::SAXParser;
@@ -215,6 +219,50 @@ void ReleaseThrowingResolver::releaseInputSource(InputSource*)
 int ReleaseThrowingResolver::releaseCount() const
 {
 	return _releaseCount;
+}
+
+
+class MapEntityResolver final: public EntityResolver
+	/// Resolves an external entity to the content given for its system ID.
+	/// Keeps the streams and input sources it creates until it is destroyed.
+{
+public:
+	MapEntityResolver() = delete;
+	explicit MapEntityResolver(std::map<XMLString, std::string> entities);
+	~MapEntityResolver() override = default;
+	MapEntityResolver(const MapEntityResolver&) = delete;
+	MapEntityResolver& operator = (const MapEntityResolver&) = delete;
+
+	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId) override;
+	void releaseInputSource(InputSource* pSource) override;
+
+private:
+	std::map<XMLString, std::string> _entities;
+	std::vector<std::unique_ptr<std::istringstream>> _streams;
+	std::vector<std::unique_ptr<InputSource>> _sources;
+};
+
+
+MapEntityResolver::MapEntityResolver(std::map<XMLString, std::string> entities):
+	_entities(std::move(entities))
+{
+}
+
+
+InputSource* MapEntityResolver::resolveEntity(const XMLString*, const XMLString& systemId)
+{
+	const auto it = _entities.find(systemId);
+	if (it == _entities.end()) return nullptr;
+
+	_streams.push_back(std::make_unique<std::istringstream>(it->second));
+	_sources.push_back(std::make_unique<InputSource>(*_streams.back()));
+	_sources.back()->setSystemId(systemId);
+	return _sources.back().get();
+}
+
+
+void MapEntityResolver::releaseInputSource(InputSource*)
+{
 }
 
 
@@ -681,6 +729,17 @@ void SAXParserTest::testExternalEntityReleaseThrowsAfterError()
 }
 
 
+void SAXParserTest::testNestedExternalParameterEntityInEntityValue()
+{
+	MapEntityResolver resolver({{"ext.ent", "<!ENTITY % inner SYSTEM \"inner.ent\"><!ENTITY text \"%inner;\">"}, {"inner.ent", "nested"}});
+	SAXParser parser;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_PARAMETER_ENTITIES, true);
+	std::string xml = parse(parser, XMLWriter::CANONICAL, "<!DOCTYPE test [<!ENTITY % ext SYSTEM \"ext.ent\"> %ext;]><sample>&text;</sample>");
+	assertTrue (xml == "<!DOCTYPE test><sample>nested</sample>");
+}
+
+
 void SAXParserTest::setUp()
 {
 }
@@ -755,6 +814,7 @@ CppUnit::Test* SAXParserTest::suite()
 #endif
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrows);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrowsAfterError);
+	CppUnit_addTest(pSuite, SAXParserTest, testNestedExternalParameterEntityInEntityValue);
 
 	return pSuite;
 }

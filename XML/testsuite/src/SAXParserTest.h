@@ -57,6 +57,7 @@ public:
 #endif
 	void testExternalEntityReleaseThrows();
 	void testExternalEntityReleaseThrowsAfterError();
+	void testNestedExternalParameterEntityInEntityValue();
 
 	void setUp();
 	void tearDown();

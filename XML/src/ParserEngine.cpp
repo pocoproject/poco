@@ -863,7 +863,7 @@ int ParserEngine::handleExternalEntityRef(XML_Parser parser, const XML_Char* con
 
 		if (pInputSource)
 		{
-			extParser = XML_ExternalEntityParserCreate(pThis->_parser, context, nullptr);
+			extParser = XML_ExternalEntityParserCreate(parser, context, nullptr);
 			if (!extParser) throw XMLException("Cannot create external entity parser");
 
 			pThis->parseExternal(extParser, pInputSource);
