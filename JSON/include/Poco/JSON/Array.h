@@ -87,8 +87,11 @@ public:
 		/// stringified, all unicode characters will be escaped in the
 		/// resulting string.
 
-	Array(const Array& copy);
+	Array(const Array& other);
 		/// Creates an Array by copying another one.
+		///
+		/// The cached Dynamic::Array is not copied; it is generated
+		/// upon request.
 
 	Array(Array&& other) noexcept;
 		/// Move constructor
@@ -330,6 +333,7 @@ inline Array& Array::set(unsigned int index, const Dynamic::Var& value)
 inline void Array::remove(unsigned int index)
 {
 	_values.erase(_values.begin() + index);
+	_modified = true;
 }
 
 
