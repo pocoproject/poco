@@ -14,10 +14,6 @@
 
 #include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/DatagramSocketImpl.h"
-#include "Poco/Exception.h"
-
-
-using Poco::InvalidArgumentException;
 
 
 namespace Poco::Net {
@@ -44,8 +40,7 @@ DatagramSocket::DatagramSocket(const SocketAddress& address, bool reuseAddress, 
 
 DatagramSocket::DatagramSocket(const Socket& socket): Socket(socket)
 {
-	if (!dynamic_cast<DatagramSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<DatagramSocketImpl>(impl());
 }
 
 
@@ -54,8 +49,7 @@ DatagramSocket::DatagramSocket(const DatagramSocket& socket) noexcept = default;
 
 DatagramSocket::DatagramSocket(SocketImpl* pImpl): Socket(pImpl)
 {
-	if (!dynamic_cast<DatagramSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<DatagramSocketImpl>(impl());
 }
 
 
@@ -66,10 +60,8 @@ DatagramSocket::~DatagramSocket()
 
 DatagramSocket& DatagramSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<DatagramSocketImpl*>(socket.impl()))
-		Socket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<DatagramSocketImpl>(socket.impl());
+	Socket::operator = (socket);
 	return *this;
 }
 

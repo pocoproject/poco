@@ -14,10 +14,6 @@
 
 #include "Poco/Net/RawSocket.h"
 #include "Poco/Net/RawSocketImpl.h"
-#include "Poco/Exception.h"
-
-
-using Poco::InvalidArgumentException;
 
 
 namespace Poco::Net {
@@ -44,8 +40,7 @@ RawSocket::RawSocket(const SocketAddress& address, bool reuseAddress):
 
 RawSocket::RawSocket(const Socket& socket): Socket(socket)
 {
-	if (!dynamic_cast<RawSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<RawSocketImpl>(impl());
 }
 
 
@@ -54,8 +49,7 @@ RawSocket::RawSocket(const RawSocket& socket) noexcept = default;
 
 RawSocket::RawSocket(SocketImpl* pImpl): Socket(pImpl)
 {
-	if (!dynamic_cast<RawSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<RawSocketImpl>(impl());
 }
 
 
@@ -66,10 +60,8 @@ RawSocket::~RawSocket()
 
 RawSocket& RawSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<RawSocketImpl*>(socket.impl()))
-		Socket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<RawSocketImpl>(socket.impl());
+	Socket::operator = (socket);
 	return *this;
 }
 

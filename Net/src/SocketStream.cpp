@@ -34,10 +34,9 @@ SocketStreamBuf::SocketStreamBuf(const Socket& socket):
 	BufferedBidirectionalStreamBuf(STREAM_BUFFER_SIZE, std::ios::in | std::ios::out),
 	_pImpl(dynamic_cast<StreamSocketImpl*>(socket.impl()))
 {
-	if (_pImpl)
-		_pImpl->duplicate();
-	else
-		throw InvalidArgumentException("Invalid or null SocketImpl passed to SocketStreamBuf");
+	if (_pImpl == nullptr)
+		throw InvalidArgumentException("SocketStreamBuf requires a StreamSocket");
+	_pImpl->duplicate();
 
 	// A WebSocket sends and receives one frame per call; a secure socket may need a
 	// failed write repeated with the same arguments.

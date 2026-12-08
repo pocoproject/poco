@@ -206,6 +206,10 @@ protected:
 	int receiveStatusLine(std::string& line, std::size_t lineLengthLimit = 0);
 
 private:
+	void assign(const StreamSocket& socket) noexcept;
+		/// Attaches the SocketImpl of the socket and discards
+		/// the buffered data.
+
 	enum
 	{
 		RECEIVE_BUFFER_SIZE = 1024,

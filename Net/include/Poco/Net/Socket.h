@@ -20,7 +20,9 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Net/SocketImpl.h"
+#include "Poco/Exception.h"
 #include <concepts>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -435,6 +437,10 @@ protected:
 	[[nodiscard]] poco_socket_t sockfd() const;
 		/// Returns the socket descriptor for this socket.
 
+	template <typename Impl>
+	static void checkImpl(const SocketImpl* pImpl);
+		/// Throws an InvalidArgumentException if pImpl is not an Impl.
+
 private:
 
 #if defined(POCO_HAVE_FD_POLL)
@@ -471,6 +477,16 @@ void swap(S1& s1, S2& s2) = delete;
 inline void swap(Socket& s1, Socket& s2) noexcept
 {
 	std::swap(s1._pImpl, s2._pImpl);
+}
+
+
+template <typename Impl>
+void Socket::checkImpl(const SocketImpl* pImpl)
+{
+	static_assert(std::is_base_of_v<SocketImpl, Impl>, "checkImpl() requires a SocketImpl subclass");
+
+	if (dynamic_cast<const Impl*>(pImpl) == nullptr)
+		throw InvalidArgumentException("Cannot assign incompatible socket");
 }
 
 

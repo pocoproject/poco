@@ -18,9 +18,6 @@
 #include "Poco/Net/NetException.h"
 
 
-using Poco::InvalidArgumentException;
-
-
 namespace Poco::Net {
 
 
@@ -33,16 +30,14 @@ ICMPSocket::ICMPSocket(IPAddress::Family family, int dataSize, int ttl, int time
 ICMPSocket::ICMPSocket(const Socket& socket):
 	Socket(socket)
 {
-	if (!dynamic_cast<ICMPSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<ICMPSocketImpl>(impl());
 }
 
 
 ICMPSocket::ICMPSocket(SocketImpl* pImpl):
 	Socket(pImpl)
 {
-	if (!dynamic_cast<ICMPSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<ICMPSocketImpl>(impl());
 }
 
 
@@ -53,10 +48,8 @@ ICMPSocket::~ICMPSocket()
 
 ICMPSocket& ICMPSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<ICMPSocketImpl*>(socket.impl()))
-		Socket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<ICMPSocketImpl>(socket.impl());
+	Socket::operator = (socket);
 	return *this;
 }
 

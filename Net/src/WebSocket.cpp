@@ -62,8 +62,7 @@ WebSocket::WebSocket(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& 
 WebSocket::WebSocket(const Socket& socket):
 	StreamSocket(socket)
 {
-	if (!dynamic_cast<WebSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<WebSocketImpl>(impl());
 }
 
 
@@ -77,10 +76,8 @@ WebSocket::~WebSocket()
 
 WebSocket& WebSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<WebSocketImpl*>(socket.impl()))
-		Socket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<WebSocketImpl>(socket.impl());
+	Socket::operator = (socket);
 	return *this;
 }
 
