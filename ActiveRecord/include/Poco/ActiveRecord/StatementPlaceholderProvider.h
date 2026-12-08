@@ -40,18 +40,18 @@ public:
 class ActiveRecordLib_API DefaultStatementPlaceholderProvider: public StatementPlaceholderProvider
 {
 public:
-	void reset();
+	void reset() override;
 
-	[[nodiscard]] std::string next();
+	[[nodiscard]] std::string next() override;
 };
 
 
 class ActiveRecordLib_API PostgresStatementPlaceholderProvider: public StatementPlaceholderProvider
 {
 public:
-	void reset();
+	void reset() override;
 
-	[[nodiscard]] std::string next();
+	[[nodiscard]] std::string next() override;
 
 private:
 	int _n = 1;

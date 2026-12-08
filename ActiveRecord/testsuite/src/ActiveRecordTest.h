@@ -22,7 +22,7 @@ class ActiveRecordTest: public CppUnit::TestCase
 {
 public:
 	ActiveRecordTest(const std::string& name);
-	~ActiveRecordTest();
+	~ActiveRecordTest() override;
 
 	void testInsert();
 	void testFind();
@@ -36,8 +36,8 @@ public:
 	void testQueryFilter();
 	void testQueryPaging();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	void createRoles(Poco::ActiveRecord::Context::Ptr pContext);
 

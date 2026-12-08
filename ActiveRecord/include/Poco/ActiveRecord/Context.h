@@ -38,7 +38,7 @@ public:
 	Context(const std::string& connector, const std::string& connectionString);
 		/// Creates the Context from a connector name and connection string.
 
-	~Context();
+	~Context() override;
 		/// Destroys the Context.
 
 	[[nodiscard]] Poco::Data::Session& session();
