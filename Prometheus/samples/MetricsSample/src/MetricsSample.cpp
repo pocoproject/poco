@@ -18,13 +18,13 @@ using namespace Poco::Prometheus;
 class MetricsSampleApp: public ServerApplication
 {
 protected:
-	void initialize(Application& self)
+	void initialize(Application& self) override
 	{
 		loadConfiguration(); // load default configuration files, if present
 		ServerApplication::initialize(self);
 	}
 
-	int main(const ArgVec& args)
+	int main(const ArgVec& args) override
 	{
 		try
 		{

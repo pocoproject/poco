@@ -21,14 +21,14 @@ class ProcessCollectorTest: public CppUnit::TestCase
 {
 public:
 	ProcessCollectorTest(const std::string& name);
-	~ProcessCollectorTest() = default;
+	~ProcessCollectorTest() override = default;
 
 	void testExport();
 	void testExportThreadCPU();
 	void testCustomName();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

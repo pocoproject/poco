@@ -21,7 +21,7 @@ class CounterTest: public CppUnit::TestCase
 {
 public:
 	CounterTest(const std::string& name);
-	~CounterTest() = default;
+	~CounterTest() override = default;
 
 	void testBasicBehavior();
 	void testInvalidName();
@@ -29,8 +29,8 @@ public:
 	void testConcurrency();
 	void testExport();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

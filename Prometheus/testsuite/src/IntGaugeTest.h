@@ -21,13 +21,13 @@ class IntGaugeTest: public CppUnit::TestCase
 {
 public:
 	IntGaugeTest(const std::string& name);
-	~IntGaugeTest() = default;
+	~IntGaugeTest() override = default;
 
 	void testBasicBehavior();
 	void testExport();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

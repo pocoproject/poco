@@ -53,7 +53,7 @@ public:
 		/// Creates a custom ThreadPoolCollector with the given name
 		/// and registers it with the given Registry.
 
-	~ThreadPoolCollector();
+	~ThreadPoolCollector() override;
 		/// Destroys the ThreadPoolCollector.
 
 	// Collector

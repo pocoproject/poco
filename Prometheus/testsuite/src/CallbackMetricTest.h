@@ -21,12 +21,12 @@ class CallbackMetricTest: public CppUnit::TestCase
 {
 public:
 	CallbackMetricTest(const std::string& name);
-	~CallbackMetricTest() = default;
+	~CallbackMetricTest() override = default;
 
 	void testExport();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

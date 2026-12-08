@@ -48,7 +48,7 @@ public:
 	[[nodiscard]] const std::string& help() const;
 		/// Returns the metric's help text.
 
-	~Metric();
+	~Metric() override;
 		/// Destroys the Metric.
 
 protected:

@@ -102,7 +102,7 @@ public:
 		/// Creates a Counter with the given name and params, and
 		/// registers it with the given registry (if not nullptr).
 
-	~Counter();
+	~Counter() override;
 		/// Destroys the Counter.
 
 	using LabeledMetric::help;

@@ -21,13 +21,13 @@ class IntCounterTest: public CppUnit::TestCase
 {
 public:
 	IntCounterTest(const std::string& name);
-	~IntCounterTest() = default;
+	~IntCounterTest() override = default;
 
 	void testBasicBehavior();
 	void testExport();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };
