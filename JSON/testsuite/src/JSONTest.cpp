@@ -2608,6 +2608,8 @@ void JSONTest::testCopyArrayStruct()
 
 	Poco::JSON::Array assigned;
 	assigned.add(0);
+	const Poco::Dynamic::Array& previousArray = assigned;
+	assertTrue (previousArray.size() == 1);
 	assigned = source;
 	const Poco::Dynamic::Array& assignedArray = assigned;
 	assertTrue (&assignedArray != &sourceArray);
@@ -2740,6 +2742,18 @@ void JSONTest::testRemove()
 	std::ostringstream ostr;
 	obj2.stringify(ostr);
 	assertTrue(ostr.str() == R"({"foo":0,"baz":0,"bar":1})");
+
+	// a conversion after remove() reflects the removal
+	Poco::JSON::Array arr;
+	arr.add(1);
+	arr.add(2);
+	const Poco::Dynamic::Array& before = arr;
+	assertTrue(before.size() == 2);
+
+	arr.remove(0);
+	const Poco::Dynamic::Array& after = arr;
+	assertTrue(after.size() == 1);
+	assertTrue(after[0] == 2);
 }
 
 
