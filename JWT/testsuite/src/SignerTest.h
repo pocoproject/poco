@@ -22,10 +22,10 @@ class SignerTest: public CppUnit::TestCase
 {
 public:
 	SignerTest(const std::string& name);
-	~SignerTest();
+	~SignerTest() override;
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	void testSignHS256();
 	void testSignHS384();

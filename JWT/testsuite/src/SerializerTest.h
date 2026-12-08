@@ -22,10 +22,10 @@ class SerializerTest: public CppUnit::TestCase
 {
 public:
 	SerializerTest(const std::string& name);
-	~SerializerTest();
+	~SerializerTest() override;
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	void testSerializeEmpty();
 	void testSerializeAlgNone();

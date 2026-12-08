@@ -22,10 +22,10 @@ class TokenTest: public CppUnit::TestCase
 {
 public:
 	TokenTest(const std::string& name);
-	~TokenTest();
+	~TokenTest() override;
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	void testParse();
 	void testParseNoSig();
