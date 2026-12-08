@@ -19,7 +19,7 @@ class MCPHostTest: public CppUnit::TestCase
 {
 public:
 	MCPHostTest(const std::string& name);
-	~MCPHostTest();
+	~MCPHostTest() override;
 
 	void testRegisterIntoOverHTTP();
 	void testRegisterIntoOverStreams();
@@ -32,8 +32,8 @@ public:
 	void testPrefixedNames();
 	void testCancelledRunCallsNoTool();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

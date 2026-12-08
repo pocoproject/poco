@@ -19,7 +19,7 @@ class CancellationTest: public CppUnit::TestCase
 {
 public:
 	CancellationTest(const std::string& name);
-	~CancellationTest();
+	~CancellationTest() override;
 
 	void testCancelCallsEveryAbort();
 	void testAbortAfterCancel();
@@ -27,8 +27,8 @@ public:
 	void testThrowingAbort();
 	void testThrowingAbortInConstructor();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

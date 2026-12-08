@@ -211,7 +211,7 @@ namespace
 			if (!_stopped) _thread.start(*this);
 		}
 
-		~Heartbeat()
+		~Heartbeat() override
 		{
 			stop();
 		}

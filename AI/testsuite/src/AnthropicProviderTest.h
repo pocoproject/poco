@@ -19,7 +19,7 @@ class AnthropicProviderTest: public CppUnit::TestCase
 {
 public:
 	AnthropicProviderTest(const std::string& name);
-	~AnthropicProviderTest();
+	~AnthropicProviderTest() override;
 
 	void testRequestBody();
 	void testEmptySystemPrompt();
@@ -52,8 +52,8 @@ public:
 	void testRefusal();
 	void testUnreachable();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

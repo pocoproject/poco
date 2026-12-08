@@ -20,7 +20,7 @@ class ChatServiceTest: public CppUnit::TestCase
 {
 public:
 	ChatServiceTest(const std::string& name);
-	~ChatServiceTest();
+	~ChatServiceTest() override;
 
 	void testTurn();
 	void testToolCall();
@@ -55,8 +55,8 @@ public:
 	void testEndpointErrorDetail();
 	void testEndpointClientGone();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };
