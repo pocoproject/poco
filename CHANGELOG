@@ -293,6 +293,12 @@ Breaking Changes:
 - GH #5733 Poco::Net::HTTPMessage and Poco::Net::HTTPServerParams no longer decode RFC 2047
   encoded words in HTTP field values by default; setAutoDecode(true), setAutoDecodeHeaders(true)
   and getDecoded() remain.
+- GH #3917 Poco::RegularExpression uses LF as the newline character when the constructor gets
+  no RE_NEWLINE_* option, where it used CR. LF is the default of PCRE2 and of POCO up to 1.11.
+  The newline character decides where ^ and $ match in multi-line mode, before which final
+  character $ matches, which character . does not match without RE_DOTALL, and where a #
+  comment ends with RE_EXTENDED. Pass RE_NEWLINE_CR to the constructor to keep the previous
+  behavior.
 
 Security Fixes:
 

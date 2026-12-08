@@ -72,16 +72,25 @@ RegularExpression::RegularExpression(const std::string& pattern, int options, bo
 	if (!context) throw Poco::RegularExpressionException("cannot create compile context");
 
 	constexpr unsigned RE_NEWLINE_MASK = 0x00f00000;
-	if ((options & RE_NEWLINE_MASK) == RE_NEWLINE_LF)
-		pcre2_set_newline(context, PCRE2_NEWLINE_LF);
-	else if ((options & RE_NEWLINE_MASK) == RE_NEWLINE_CRLF)
-		pcre2_set_newline(context, PCRE2_NEWLINE_CRLF);
-	else if ((options & RE_NEWLINE_MASK) == RE_NEWLINE_ANY)
-		pcre2_set_newline(context, PCRE2_NEWLINE_ANY);
-	else if ((options & RE_NEWLINE_MASK) == RE_NEWLINE_ANYCRLF)
-		pcre2_set_newline(context, PCRE2_NEWLINE_ANYCRLF);
-	else // default RE_NEWLINE_CR
+	switch (options & RE_NEWLINE_MASK)
+	{
+	case RE_NEWLINE_CR:
 		pcre2_set_newline(context, PCRE2_NEWLINE_CR);
+		break;
+	case RE_NEWLINE_CRLF:
+		pcre2_set_newline(context, PCRE2_NEWLINE_CRLF);
+		break;
+	case RE_NEWLINE_ANY:
+		pcre2_set_newline(context, PCRE2_NEWLINE_ANY);
+		break;
+	case RE_NEWLINE_ANYCRLF:
+		pcre2_set_newline(context, PCRE2_NEWLINE_ANYCRLF);
+		break;
+	case RE_NEWLINE_LF:
+	default:
+		pcre2_set_newline(context, PCRE2_NEWLINE_LF);
+		break;
+	}
 
 	_pcre = pcre2_compile(reinterpret_cast<PCRE2_SPTR>(pattern.c_str()), pattern.length(), compileOptions(options), &errorCode, &errorOffset, context);
 	pcre2_compile_context_free(context);

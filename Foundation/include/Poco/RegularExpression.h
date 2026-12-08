@@ -65,8 +65,8 @@ public:
 										 /// before  or  at  the  first  newline  in  the subject string,
 										 /// though the matched text may continue over the newline [ctor]
 		RE_DUPNAMES        = 0x00080000, /// names used to identify capturing  subpatterns need not be unique [ctor]
-		RE_NEWLINE_CR      = 0x00100000, /// assume newline is CR ('\r'), the default [ctor]
-		RE_NEWLINE_LF      = 0x00200000, /// assume newline is LF ('\n') [ctor]
+		RE_NEWLINE_CR      = 0x00100000, /// assume newline is CR ('\r') [ctor]
+		RE_NEWLINE_LF      = 0x00200000, /// assume newline is LF ('\n'), the default [ctor]
 		RE_NEWLINE_CRLF    = 0x00300000, /// assume newline is CRLF ("\r\n") [ctor]
 		RE_NEWLINE_ANY     = 0x00400000, /// assume newline is any valid Unicode newline character [ctor]
 		RE_NEWLINE_ANYCRLF = 0x00500000, /// assume newline is any of CR, LF, CRLF [ctor]

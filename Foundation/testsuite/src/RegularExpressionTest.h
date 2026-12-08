@@ -40,6 +40,7 @@ public:
 	void testSubst3();
 	void testSubst4();
 	void testSubst5();
+	void testDefaultNewline();
 	void testError();
 	void testGroup();
 	void testMatchCaptureGroupCount();
