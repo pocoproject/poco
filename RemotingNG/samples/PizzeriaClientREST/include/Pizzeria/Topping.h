@@ -62,7 +62,7 @@ public:
 	ExtTopping(const std::string& name, Cents price);
 		/// Creates the ExtTopping.
 
-	virtual ~ExtTopping();
+	~ExtTopping() override;
 		/// Destroys the ExtTopping.
 
 	void setAddInfo(const std::string& addInfo);
