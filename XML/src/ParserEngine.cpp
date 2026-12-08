@@ -27,6 +27,7 @@
 #include "Poco/SAX/Locator.h"
 #include "Poco/SAX/LocatorImpl.h"
 #include "Poco/SAX/SAXException.h"
+#include "Poco/Buffer.h"
 #include "Poco/URI.h"
 #include <algorithm>
 #include <cstring>
@@ -342,55 +343,37 @@ void ParserEngine::parseExternal(XML_Parser extParser, InputSource* pInputSource
 
 void ParserEngine::parseExternalByteInputStream(XML_Parser extParser, XMLByteInputStream& istr)
 {
-	char *pBuffer = new char[PARSE_BUFFER_SIZE];
-	try
+	Poco::Buffer<char> buffer(PARSE_BUFFER_SIZE);
+	std::streamsize n = readBytes(istr, buffer.begin(), PARSE_BUFFER_SIZE);
+	while (n > 0)
 	{
-		std::streamsize n = readBytes(istr, pBuffer, PARSE_BUFFER_SIZE);
-		while (n > 0)
-		{
-			if (!XML_Parse(extParser, pBuffer, static_cast<int>(n), 0) || _exception)
-				checkError(extParser);
-			if (istr.good())
-				n = readBytes(istr, pBuffer, PARSE_BUFFER_SIZE);
-			else
-				n = 0;
-		}
-		if (!XML_Parse(extParser, pBuffer, 0, 1) || _exception)
+		if (!XML_Parse(extParser, buffer.begin(), static_cast<int>(n), 0) || _exception)
 			checkError(extParser);
+		if (istr.good())
+			n = readBytes(istr, buffer.begin(), PARSE_BUFFER_SIZE);
+		else
+			n = 0;
 	}
-	catch (...)
-	{
-		delete [] pBuffer;
-		throw;
-	}
-	delete [] pBuffer;
+	if (!XML_Parse(extParser, buffer.begin(), 0, 1) || _exception)
+		checkError(extParser);
 }
 
 
 void ParserEngine::parseExternalCharInputStream(XML_Parser extParser, XMLCharInputStream& istr)
 {
-	XMLChar *pBuffer = new XMLChar[PARSE_BUFFER_SIZE/sizeof(XMLChar)];
-	try
+	Poco::Buffer<XMLChar> buffer(PARSE_BUFFER_SIZE/sizeof(XMLChar));
+	std::streamsize n = readChars(istr, buffer.begin(), PARSE_BUFFER_SIZE/sizeof(XMLChar));
+	while (n > 0)
 	{
-		std::streamsize n = readChars(istr, pBuffer, PARSE_BUFFER_SIZE/sizeof(XMLChar));
-		while (n > 0)
-		{
-			if (!XML_Parse(extParser, reinterpret_cast<char*>(pBuffer), static_cast<int>(n*sizeof(XMLChar)), 0) || _exception)
-				checkError(extParser);
-			if (istr.good())
-				n = readChars(istr, pBuffer, static_cast<int>(PARSE_BUFFER_SIZE/sizeof(XMLChar)));
-			else
-				n = 0;
-		}
-		if (!XML_Parse(extParser, reinterpret_cast<char*>(pBuffer), 0, 1) || _exception)
+		if (!XML_Parse(extParser, reinterpret_cast<char*>(buffer.begin()), static_cast<int>(n*sizeof(XMLChar)), 0) || _exception)
 			checkError(extParser);
+		if (istr.good())
+			n = readChars(istr, buffer.begin(), static_cast<int>(PARSE_BUFFER_SIZE/sizeof(XMLChar)));
+		else
+			n = 0;
 	}
-	catch (...)
-	{
-		delete [] pBuffer;
-		throw;
-	}
-	delete [] pBuffer;
+	if (!XML_Parse(extParser, reinterpret_cast<char*>(buffer.begin()), 0, 1) || _exception)
+		checkError(extParser);
 }
 
 
@@ -692,25 +675,19 @@ void ParserEngine::abortParse(XML_Parser parser, std::exception_ptr ex)
 
 void ParserEngine::pushContext(XML_Parser parser, InputSource* pInputSource)
 {
-	ContextLocator* pLocator = new ContextLocator(parser, pInputSource->getPublicId(), pInputSource->getSystemId());
-	_context.push_back(pLocator);
+	_context.push_back(std::make_unique<ContextLocator>(parser, pInputSource->getPublicId(), pInputSource->getSystemId()));
 }
 
 
 void ParserEngine::popContext()
 {
 	poco_assert (!_context.empty());
-	delete _context.back();
 	_context.pop_back();
 }
 
 
 void ParserEngine::resetContext()
 {
-	for (auto p: _context)
-	{
-		delete p;
-	}
 	_context.clear();
 }
 

@@ -25,6 +25,7 @@
 #include <expat.h>
 #include <exception>
 #include <map>
+#include <memory>
 #include <vector>
 
 
@@ -60,6 +61,9 @@ public:
 
 	~ParserEngine();
 		/// Destroys the parser.
+
+	ParserEngine(const ParserEngine&) = delete;
+	ParserEngine& operator = (const ParserEngine&) = delete;
 
 	void setEncoding(const XMLString& encoding);
 		/// Sets the encoding used by expat. The encoding must be
@@ -297,7 +301,7 @@ protected:
 
 private:
 	typedef std::map<XMLString, Poco::TextEncoding*> EncodingMap;
-	typedef std::vector<ContextLocator*> ContextStack;
+	using ContextStack = std::vector<std::unique_ptr<ContextLocator>>;
 
 	XML_Parser _parser;
 	char*      _pBuffer;
