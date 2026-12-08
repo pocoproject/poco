@@ -57,7 +57,7 @@ public:
 	}
 
 protected:
-	void initialize(Application& self)
+	void initialize(Application& self) override
 	{
 		loadConfiguration();
 		Application::initialize(self);
@@ -66,7 +66,7 @@ protected:
 		FTPStreamFactory::registerFactory();
 	}
 
-	void defineOptions(OptionSet& options)
+	void defineOptions(OptionSet& options) override
 	{
 		Application::defineOptions(options);
 
@@ -243,7 +243,7 @@ protected:
 		defineEncodingTable(_reverseMapping, "REVERSE_MAPPING_TABLE", 0);
 	}
 
-	int main(const ArgVec& args)
+	int main(const ArgVec& args) override
 	{
 		if (!_helpRequested && args.size() > 0)
 		{
