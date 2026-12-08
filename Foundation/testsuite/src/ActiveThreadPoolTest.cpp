@@ -42,7 +42,7 @@ namespace
 			_result(result)
 		{}
 
-		virtual void run() override
+		void run() override
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			_result.push_back(_n);

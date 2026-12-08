@@ -22,14 +22,14 @@ class AutoPtrTest: public CppUnit::TestCase
 {
 public:
 	AutoPtrTest(const std::string& name);
-	~AutoPtrTest();
+	~AutoPtrTest() override;
 
 	void testAutoPtr();
 	void testOps();
 	void testMakeAuto();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

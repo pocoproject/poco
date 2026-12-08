@@ -47,7 +47,7 @@ public:
 	{
 	}
 
-	~AccessExpireCache() = default;
+	~AccessExpireCache() override = default;
 
 	AccessExpireCache(const AccessExpireCache& aCache) = delete;
 	AccessExpireCache& operator=(const AccessExpireCache& aCache) = delete;

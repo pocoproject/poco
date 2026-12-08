@@ -22,13 +22,13 @@ class NamedEventTest: public CppUnit::TestCase
 {
 public:
 	NamedEventTest(const std::string& name);
-	~NamedEventTest();
+	~NamedEventTest() override;
 
 	void testNamedEvent();
 	void testCreateManyNamedEvents();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

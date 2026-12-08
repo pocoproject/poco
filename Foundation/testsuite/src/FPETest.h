@@ -22,15 +22,15 @@ class FPETest: public CppUnit::TestCase
 {
 public:
 	FPETest(const std::string& name);
-	~FPETest();
+	~FPETest() override;
 
 	void testClassify();
 	void testFlags();
 	void testRound();
 	void testCopySign();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

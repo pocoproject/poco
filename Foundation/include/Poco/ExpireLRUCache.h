@@ -46,7 +46,7 @@ public:
 		this->_strategy.pushBack(new ExpireStrategy<TKey, TValue>(expire));
 	}
 
-	~ExpireLRUCache() = default;
+	~ExpireLRUCache() override = default;
 
 	ExpireLRUCache(const ExpireLRUCache& aCache) = delete;
 	ExpireLRUCache& operator=(const ExpireLRUCache& aCache) = delete;

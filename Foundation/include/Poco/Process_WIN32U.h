@@ -35,7 +35,7 @@ class Foundation_API ProcessHandleImpl: public RefCountedObject
 {
 public:
 	ProcessHandleImpl(HANDLE _hProcess, UInt32 pid);
-	~ProcessHandleImpl();
+	~ProcessHandleImpl() override;
 
 	[[nodiscard]] UInt32 id() const;
 	[[nodiscard]] HANDLE process() const;

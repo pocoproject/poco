@@ -22,7 +22,7 @@ class LRUCacheTest: public CppUnit::TestCase
 {
 public:
 	LRUCacheTest(const std::string& name);
-	~LRUCacheTest();
+	~LRUCacheTest() override;
 
 	void testClear();
 	void testCacheSize0();
@@ -33,8 +33,8 @@ public:
 	void testUpdate();
 	void testForEach();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 	static CppUnit::Test* suite();
 
 private:

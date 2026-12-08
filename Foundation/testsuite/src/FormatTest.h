@@ -19,7 +19,7 @@ class FormatTest: public CppUnit::TestCase
 {
 public:
 	FormatTest(const std::string& name);
-	~FormatTest();
+	~FormatTest() override;
 
 	void testChar();
 	void testInt();
@@ -34,8 +34,8 @@ public:
 	void testIndex();
 	void testAny();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

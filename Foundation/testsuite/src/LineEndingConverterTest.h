@@ -22,7 +22,7 @@ class LineEndingConverterTest: public CppUnit::TestCase
 {
 public:
 	LineEndingConverterTest(const std::string& name);
-	~LineEndingConverterTest();
+	~LineEndingConverterTest() override;
 
 	void testInputDosToUnix();
 	void testInputUnixToDos();
@@ -33,8 +33,8 @@ public:
 	void testOutputMacToUnix();
 	void testOutputRemove();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

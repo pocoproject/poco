@@ -22,15 +22,15 @@ class MD5EngineTest: public CppUnit::TestCase
 {
 public:
 	MD5EngineTest(const std::string& name);
-	~MD5EngineTest();
+	~MD5EngineTest() override;
 
 	void testEmptyUpdate();
 	void testMD5();
 	void testLargeInput();
 	void testConstantTimeEquals();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,7 +22,7 @@ class ULIDTest: public CppUnit::TestCase
 {
 public:
 	ULIDTest(const std::string& name);
-	~ULIDTest();
+	~ULIDTest() override;
 
 	void testParse();
 	void testBuffer();
@@ -30,8 +30,8 @@ public:
 	void testSwap();
 	void testTryParse();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

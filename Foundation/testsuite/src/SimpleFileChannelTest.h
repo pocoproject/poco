@@ -22,7 +22,7 @@ class SimpleFileChannelTest: public CppUnit::TestCase
 {
 public:
 	SimpleFileChannelTest(const std::string& name);
-	~SimpleFileChannelTest();
+	~SimpleFileChannelTest() override;
 
 	void testRotate();
 	void testRotateBySizeUnits();
@@ -30,8 +30,8 @@ public:
 	void testPathWhileSetPath();
 	void testSizeWhileClosing();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

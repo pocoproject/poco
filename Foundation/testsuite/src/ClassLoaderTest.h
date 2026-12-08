@@ -22,14 +22,14 @@ class ClassLoaderTest: public CppUnit::TestCase
 {
 public:
 	ClassLoaderTest(const std::string& name);
-	~ClassLoaderTest();
+	~ClassLoaderTest() override;
 
 	void testClassLoader1();
 	void testClassLoader2();
 	void testClassLoader3();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

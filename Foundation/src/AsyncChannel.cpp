@@ -47,7 +47,7 @@ public:
 	{
 	}
 
-	~MessageNotification()
+	~MessageNotification() override
 	{
 	}
 

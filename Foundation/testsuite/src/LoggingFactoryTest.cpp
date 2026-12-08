@@ -51,14 +51,14 @@ namespace
 	class CustomChannel: public Channel
 	{
 	public:
-		void log(const Message& msg)
+		void log(const Message& msg) override
 		{
 		}
 	};
 
 	class CustomFormatter: public Formatter
 	{
-		void format(const Message& msg, std::string& text)
+		void format(const Message& msg, std::string& text) override
 		{
 		}
 	};

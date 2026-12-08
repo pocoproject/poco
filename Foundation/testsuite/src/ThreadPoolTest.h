@@ -24,14 +24,14 @@ class ThreadPoolTest: public CppUnit::TestCase
 {
 public:
 	ThreadPoolTest(const std::string& name);
-	~ThreadPoolTest();
+	~ThreadPoolTest() override;
 
 	void testThreadPool();
 	void testThreadPoolImmediateShutdown();
 	void testStartWithPriorityFailure();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

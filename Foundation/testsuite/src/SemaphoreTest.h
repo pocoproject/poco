@@ -22,13 +22,13 @@ class SemaphoreTest: public CppUnit::TestCase
 {
 public:
 	SemaphoreTest(const std::string& name);
-	~SemaphoreTest();
+	~SemaphoreTest() override;
 
 	void testInitZero();
 	void testInitNonZero();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

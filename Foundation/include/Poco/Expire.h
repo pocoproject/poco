@@ -46,7 +46,7 @@ public:
 	{
 	}
 
-	~Expire()
+	~Expire() override
 	{
 		delete _pDelegate;
 	}
@@ -66,7 +66,7 @@ public:
 		return *this;
 	}
 
-	bool notify(const void* sender, TArgs& arguments)
+	bool notify(const void* sender, TArgs& arguments) override
 	{
 		if (!expired())
 			return this->_pDelegate->notify(sender, arguments);
@@ -74,22 +74,22 @@ public:
 			return false;
 	}
 
-	[[nodiscard]] bool equals(const AbstractDelegate<TArgs>& other) const
+	[[nodiscard]] bool equals(const AbstractDelegate<TArgs>& other) const override
 	{
 		return other.equals(*_pDelegate);
 	}
 
-	[[nodiscard]] AbstractDelegate<TArgs>* clone() const
+	[[nodiscard]] AbstractDelegate<TArgs>* clone() const override
 	{
 		return new Expire(*this);
 	}
 
-	void disable()
+	void disable() override
 	{
 		_pDelegate->disable();
 	}
 
-	[[nodiscard]] const AbstractDelegate<TArgs>* unwrap() const
+	[[nodiscard]] const AbstractDelegate<TArgs>* unwrap() const override
 	{
 		return this->_pDelegate;
 	}

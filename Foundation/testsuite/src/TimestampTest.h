@@ -22,12 +22,12 @@ class TimestampTest: public CppUnit::TestCase
 {
 public:
 	TimestampTest(const std::string& name);
-	~TimestampTest();
+	~TimestampTest() override;
 
 	void testTimestamp();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

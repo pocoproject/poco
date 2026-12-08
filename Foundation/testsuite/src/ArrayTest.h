@@ -22,7 +22,7 @@ class ArrayTest: public CppUnit::TestCase
 {
 public:
 	ArrayTest(const std::string& name);
-	~ArrayTest();
+	~ArrayTest() override;
 
 	void testConstruction();
 	void testOperations();
@@ -31,8 +31,8 @@ public:
 	void testAlgorithm();
 	void testMultiLevelArray();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

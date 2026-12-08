@@ -31,7 +31,7 @@ class DirectoryWatcherTest: public CppUnit::TestCase
 {
 public:
 	DirectoryWatcherTest(const std::string& name);
-	~DirectoryWatcherTest();
+	~DirectoryWatcherTest() override;
 
 	void testAdded();
 	void testRemoved();
@@ -44,8 +44,8 @@ public:
 	void testReportsAfterFilesDeletedDuringScan();
 	void testForceScan();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

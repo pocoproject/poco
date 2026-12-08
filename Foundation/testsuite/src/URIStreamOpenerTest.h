@@ -22,7 +22,7 @@ class URIStreamOpenerTest: public CppUnit::TestCase
 {
 public:
 	URIStreamOpenerTest(const std::string& name);
-	~URIStreamOpenerTest();
+	~URIStreamOpenerTest() override;
 
 	void testStreamOpenerFile();
 	void testStreamOpenerRelative();
@@ -34,8 +34,8 @@ public:
 	void testRedirectToFileSchemeRejected();
 	void testRedirectToWebSchemeAllowed();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

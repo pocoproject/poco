@@ -21,7 +21,7 @@ class ExpireLRUCacheTest: public CppUnit::TestCase
 {
 public:
 	ExpireLRUCacheTest(const std::string& name);
-	~ExpireLRUCacheTest();
+	~ExpireLRUCacheTest() override;
 
 	void testClear();
 	void testExpire0();
@@ -34,8 +34,8 @@ public:
 	void testDuplicateAdd();
 	void testAccessExpireGet();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 	static CppUnit::Test* suite();
 };
 

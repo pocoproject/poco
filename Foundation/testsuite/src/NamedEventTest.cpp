@@ -38,7 +38,7 @@ namespace
 	class TestEvent: public Runnable
 	{
 	public:
-		void run()
+		void run() override
 		{
 
 			testEvent.wait();

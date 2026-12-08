@@ -22,7 +22,7 @@ class CoreTest: public CppUnit::TestCase
 {
 public:
 	CoreTest(const std::string& name);
-	~CoreTest();
+	~CoreTest() override;
 
 	void testPlatform();
 	void testFixedLength();
@@ -45,8 +45,8 @@ public:
 	void testDemangleDot();
 	void testWarnMsg();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

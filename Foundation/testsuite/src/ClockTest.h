@@ -22,12 +22,12 @@ class ClockTest: public CppUnit::TestCase
 {
 public:
 	ClockTest(const std::string& name);
-	~ClockTest();
+	~ClockTest() override;
 
 	void testClock();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

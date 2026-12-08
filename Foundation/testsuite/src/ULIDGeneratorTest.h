@@ -22,13 +22,13 @@ class ULIDGeneratorTest: public CppUnit::TestCase
 {
 public:
 	ULIDGeneratorTest(const std::string& name);
-	~ULIDGeneratorTest();
+	~ULIDGeneratorTest() override;
 
 	void testCreate();
 	void testCreateTime();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

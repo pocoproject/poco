@@ -49,7 +49,7 @@ public:
 	{
 	}
 
-	~ExpireCache() = default;
+	~ExpireCache() override = default;
 
 	ExpireCache(const ExpireCache& aCache) = delete;
 	ExpireCache& operator=(const ExpireCache& aCache) = delete;

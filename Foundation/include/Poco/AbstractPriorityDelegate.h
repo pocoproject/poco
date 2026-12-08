@@ -43,7 +43,7 @@ public:
 	{
 	}
 
-	virtual ~AbstractPriorityDelegate() = default;
+	~AbstractPriorityDelegate() override = default;
 
 	[[nodiscard]] int priority() const
 	{

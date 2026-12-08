@@ -24,13 +24,13 @@ class TimerTest: public CppUnit::TestCase
 {
 public:
 	TimerTest(const std::string& name);
-	~TimerTest();
+	~TimerTest() override;
 
 	void testTimer();
 	void testDuplicateStop();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

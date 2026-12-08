@@ -22,14 +22,14 @@ class LoggingRegistryTest: public CppUnit::TestCase
 {
 public:
 	LoggingRegistryTest(const std::string& name);
-	~LoggingRegistryTest();
+	~LoggingRegistryTest() override;
 
 	void testRegister();
 	void testReregister();
 	void testUnregister();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

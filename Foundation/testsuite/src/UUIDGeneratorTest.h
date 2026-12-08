@@ -22,7 +22,7 @@ class UUIDGeneratorTest: public CppUnit::TestCase
 {
 public:
 	UUIDGeneratorTest(const std::string& name);
-	~UUIDGeneratorTest();
+	~UUIDGeneratorTest() override;
 
 	void testTimeBased();
 	void testRandom();
@@ -32,8 +32,8 @@ public:
 	void testV6Uniqueness();
 	void testV7Uniqueness();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

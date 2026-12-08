@@ -22,7 +22,7 @@ class DateTimeFormatterTest: public CppUnit::TestCase
 {
 public:
 	DateTimeFormatterTest(const std::string& name);
-	~DateTimeFormatterTest();
+	~DateTimeFormatterTest() override;
 
 	void testISO8601();
 	void testISO8601Frac();
@@ -38,8 +38,8 @@ public:
 	void testFractionalSpecifiers();
 	void testTimespan();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -25,7 +25,7 @@ class NotificationQueueTest: public CppUnit::TestCase
 {
 public:
 	NotificationQueueTest(const std::string& name);
-	~NotificationQueueTest();
+	~NotificationQueueTest() override;
 
 	void testQueueDequeue();
 	void testQueueDequeueUrgent();
@@ -38,8 +38,8 @@ public:
 	void testDequeueAllKeepsWaitingThread();
 	void testDequeueAllConcurrentProducers();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

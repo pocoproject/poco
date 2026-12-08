@@ -19,13 +19,13 @@ class StringTokenizerTest: public CppUnit::TestCase
 {
 public:
 	StringTokenizerTest(const std::string& name);
-	~StringTokenizerTest();
+	~StringTokenizerTest() override;
 
 	void testStringTokenizer();
 	void testFind();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

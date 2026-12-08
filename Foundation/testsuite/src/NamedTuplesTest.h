@@ -22,7 +22,7 @@ class NamedTuplesTest: public CppUnit::TestCase
 {
 public:
 	NamedTuplesTest(const std::string& name);
-	~NamedTuplesTest();
+	~NamedTuplesTest() override;
 
 	void testNamedTuple1();
 	void testNamedTuple2();
@@ -55,8 +55,8 @@ public:
 	void testNamedTuple29();
 	void testNamedTuple30();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

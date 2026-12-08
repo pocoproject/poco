@@ -42,7 +42,7 @@ class BasicEvent: public AbstractEvent <
 public:
 	BasicEvent() = default;
 
-	~BasicEvent() = default;
+	~BasicEvent() override = default;
 
 	BasicEvent(const BasicEvent& e) = delete;
 	BasicEvent& operator=(const BasicEvent& e) = delete;

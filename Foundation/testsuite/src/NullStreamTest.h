@@ -22,13 +22,13 @@ class NullStreamTest: public CppUnit::TestCase
 {
 public:
 	NullStreamTest(const std::string& name);
-	~NullStreamTest();
+	~NullStreamTest() override;
 
 	void testInput();
 	void testOutput();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

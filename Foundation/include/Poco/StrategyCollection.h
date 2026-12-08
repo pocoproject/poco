@@ -40,7 +40,7 @@ public:
 public:
 	StrategyCollection() = default;
 
-	~StrategyCollection() = default;
+	~StrategyCollection() override = default;
 
 	void pushBack(AbstractStrategy<TKey, TValue>* pStrat)
 		/// Adds an AbstractStrategy to the collection. Class takes ownership of pointer
@@ -54,7 +54,7 @@ public:
 		_strategies.pop_back();
 	}
 
-	void onAdd(const void* pSender, const KeyValueArgs <TKey, TValue>& key)
+	void onAdd(const void* pSender, const KeyValueArgs <TKey, TValue>& key) override
 		/// Adds the key to the strategy.
 		/// If for the key already an entry exists, it will be overwritten.
 	{
@@ -66,7 +66,7 @@ public:
 		}
 	}
 
-	void onRemove(const void* pSender, const TKey& key)
+	void onRemove(const void* pSender, const TKey& key) override
 		/// Removes an entry from the strategy. If the entry is not found
 		/// the remove is ignored.
 	{
@@ -78,7 +78,7 @@ public:
 		}
 	}
 
-	void onGet(const void* pSender, const TKey& key)
+	void onGet(const void* pSender, const TKey& key) override
 	{
 		Iterator it = _strategies.begin();
 		Iterator endIt = _strategies.end();
@@ -88,7 +88,7 @@ public:
 		}
 	}
 
-	void onClear(const void* pSender, const EventArgs& args)
+	void onClear(const void* pSender, const EventArgs& args) override
 	{
 		Iterator it = _strategies.begin();
 		Iterator endIt = _strategies.end();
@@ -98,7 +98,7 @@ public:
 		}
 	}
 
-	void onIsValid(const void* pSender, ValidArgs<TKey>& key)
+	void onIsValid(const void* pSender, ValidArgs<TKey>& key) override
 	{
 		Iterator it = _strategies.begin();
 		Iterator endIt = _strategies.end();
@@ -108,7 +108,7 @@ public:
 		}
 	}
 
-	void onReplace(const void* pSender, std::set<TKey>& elemsToRemove)
+	void onReplace(const void* pSender, std::set<TKey>& elemsToRemove) override
 	{
 		Iterator it = _strategies.begin();
 		Iterator endIt = _strategies.end();

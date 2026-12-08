@@ -190,12 +190,12 @@ public:
 			throw SystemException("cannot create event");
 	}
 
-	~WindowsDirectoryWatcherStrategy()
+	~WindowsDirectoryWatcherStrategy() override
 	{
 		CloseHandle(_hStopped);
 	}
 
-	void run()
+	void run() override
 	{
 		ItemInfoMap entries;
 		initialScan(entries);
@@ -259,12 +259,12 @@ public:
 		FindCloseChangeNotification(hChange);
 	}
 
-	void stop()
+	void stop() override
 	{
 		SetEvent(_hStopped);
 	}
 
-	bool supportsMoveEvents() const
+	bool supportsMoveEvents() const override
 	{
 		return false;
 	}
@@ -289,12 +289,12 @@ public:
 		if (_fd == -1) throw Poco::IOException("cannot initialize inotify", errno);
 	}
 
-	~LinuxDirectoryWatcherStrategy()
+	~LinuxDirectoryWatcherStrategy() override
 	{
 		close(_fd);
 	}
 
-	void run()
+	void run() override
 	{
 		int mask = 0;
 		if (owner().eventMask() & DirectoryWatcher::DW_ITEM_ADDED)
@@ -386,12 +386,12 @@ public:
 		}
 	}
 
-	void stop()
+	void stop() override
 	{
 		_stopped = true;
 	}
 
-	bool supportsMoveEvents() const
+	bool supportsMoveEvents() const override
 	{
 		return true;
 	}
@@ -424,13 +424,13 @@ public:
 		}
 	}
 
-	~BSDDirectoryWatcherStrategy()
+	~BSDDirectoryWatcherStrategy() override
 	{
 		close(_dirFD);
 		close(_queueFD);
 	}
 
-	void run()
+	void run() override
 	{
 		Poco::Timestamp lastScan;
 		ItemInfoMap entries;
@@ -475,12 +475,12 @@ public:
 		}
 	}
 
-	void stop()
+	void stop() override
 	{
 		_stopped = true;
 	}
 
-	bool supportsMoveEvents() const
+	bool supportsMoveEvents() const override
 	{
 		return false;
 	}
@@ -503,11 +503,11 @@ public:
 	{
 	}
 
-	~PollingDirectoryWatcherStrategy()
+	~PollingDirectoryWatcherStrategy() override
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		ItemInfoMap entries;
 		initialScan(entries);
@@ -527,12 +527,12 @@ public:
 		}
 	}
 
-	void stop()
+	void stop() override
 	{
 		_stopped.set();
 	}
 
-	bool supportsMoveEvents() const
+	bool supportsMoveEvents() const override
 	{
 		return false;
 	}

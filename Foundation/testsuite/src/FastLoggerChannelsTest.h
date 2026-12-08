@@ -23,7 +23,7 @@ class FastLoggerChannelsTest: public CppUnit::TestCase
 {
 public:
 	FastLoggerChannelsTest(const std::string& name);
-	~FastLoggerChannelsTest();
+	~FastLoggerChannelsTest() override;
 
 	void testNullChannel();
 	void testConsoleChannel();
@@ -60,8 +60,8 @@ public:
 	void testSyslogChannel();
 #endif
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

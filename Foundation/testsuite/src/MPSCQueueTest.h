@@ -23,7 +23,7 @@ class MPSCQueueTest: public CppUnit::TestCase
 {
 public:
 	MPSCQueueTest(const std::string& name);
-	~MPSCQueueTest();
+	~MPSCQueueTest() override;
 
 	void testBasicPushPop();
 	void testCapacity();
@@ -35,8 +35,8 @@ public:
 	void testMultipleProducers();
 	void testHighContention();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

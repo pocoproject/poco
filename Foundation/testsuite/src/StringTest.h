@@ -27,7 +27,7 @@ class StringTest: public CppUnit::TestCase
 {
 public:
 	StringTest(const std::string& name);
-	~StringTest();
+	~StringTest() override;
 
 	void testTrimLeft();
 	void testTrimLeftInPlace();
@@ -67,8 +67,8 @@ public:
 
 	void testJSONString();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

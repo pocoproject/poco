@@ -22,13 +22,13 @@ class FileStreamRWLockTest: public CppUnit::TestCase
 {
 public:
 	FileStreamRWLockTest(const std::string& name);
-	~FileStreamRWLockTest();
+	~FileStreamRWLockTest() override;
 
 	void testFSLock();
 	void testFSTryLock();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

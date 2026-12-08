@@ -22,7 +22,7 @@ class TextConverterTest: public CppUnit::TestCase
 {
 public:
 	TextConverterTest(const std::string& name);
-	~TextConverterTest();
+	~TextConverterTest() override;
 
 	void testIdentityASCII();
 	void testIdentityUTF8();
@@ -35,8 +35,8 @@ public:
 	void testCP1252toUTF8();
 	void testErrors();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

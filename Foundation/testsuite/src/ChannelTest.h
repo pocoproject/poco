@@ -22,7 +22,7 @@ class ChannelTest : public CppUnit::TestCase
 {
 public:
 	ChannelTest(const std::string& name);
-	~ChannelTest();
+	~ChannelTest() override;
 
 	void testSplitter();
 	void testSplitterAddSameChannelTwice();
@@ -47,8 +47,8 @@ public:
 	void testConsole();
 	void testStream();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

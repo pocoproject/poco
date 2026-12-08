@@ -39,7 +39,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		Thread* pThread = Thread::current();
 		if (pThread)
@@ -115,7 +115,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		_finished = true;
 	}
@@ -137,7 +137,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		_running = true;
 		while (!_stop)
@@ -168,7 +168,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		_sleepy = !Thread::trySleep(300000);
 		++_counter;
@@ -197,7 +197,7 @@ private:
 class InterruptionRunnable : public Runnable
 {
 public:
-	virtual void run() override
+	void run() override
 	{
 		_sleep = !Thread::trySleep(300000);
 		_interrupted = Thread::current()->isInterrupted();

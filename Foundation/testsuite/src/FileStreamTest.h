@@ -22,7 +22,7 @@ class FileStreamTest: public CppUnit::TestCase
 {
 public:
 	FileStreamTest(const std::string& name);
-	~FileStreamTest();
+	~FileStreamTest() override;
 
 	void testRead();
 	void testWriteReadNativeHandle();
@@ -42,8 +42,8 @@ public:
 	void testUngetAfterLargeRead();
 	void testReadWriteLargeBlocks();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,14 +22,14 @@ class SHA1EngineTest: public CppUnit::TestCase
 {
 public:
 	SHA1EngineTest(const std::string& name);
-	~SHA1EngineTest();
+	~SHA1EngineTest() override;
 
 	void testChunkedUpdate();
 	void testSHA1();
 	void testLargeInput();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

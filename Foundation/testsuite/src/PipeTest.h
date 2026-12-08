@@ -22,7 +22,7 @@ class PipeTest: public CppUnit::TestCase
 {
 public:
 	PipeTest(const std::string& name);
-	~PipeTest();
+	~PipeTest() override;
 
 	void testReadWrite();
 	void testClose();
@@ -33,8 +33,8 @@ public:
 	void testCloseBlockedWrite();
 	void testCloseBlockedRead();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

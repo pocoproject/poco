@@ -22,7 +22,7 @@ class Base64Test: public CppUnit::TestCase
 {
 public:
 	Base64Test(const std::string& name);
-	~Base64Test();
+	~Base64Test() override;
 
 	void testEncoder();
 	void testEncoderURL();
@@ -33,8 +33,8 @@ public:
 	void testEncodeDecode();
 	void testDecoderMalformed();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

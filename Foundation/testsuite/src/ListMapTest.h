@@ -22,7 +22,7 @@ class ListMapTest: public CppUnit::TestCase
 {
 public:
 	ListMapTest(const std::string& name);
-	~ListMapTest();
+	~ListMapTest() override;
 
 	void testInsert();
 	void testInsertOrder();
@@ -34,8 +34,8 @@ public:
 	void testIntIndex();
 	void testStringIndex();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

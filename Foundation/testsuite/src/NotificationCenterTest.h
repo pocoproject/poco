@@ -33,7 +33,7 @@ class NotificationCenterTest: public CppUnit::TestCase
 {
 public:
 	NotificationCenterTest(const std::string& name);
-	~NotificationCenterTest();
+	~NotificationCenterTest() override;
 
 	void testNotificationCenter1();
 	void testNotificationCenter3();
@@ -44,8 +44,8 @@ public:
 	void testDefaultNotificationCenter();
 	void testDeadlock();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -91,7 +91,7 @@ public:
 	{
 	}
 
-	~FunctionDelegate() = default;
+	~FunctionDelegate() override = default;
 
 	FunctionDelegate() = delete;
 
@@ -104,7 +104,7 @@ public:
 		return *this;
 	}
 
-	bool notify(const void* sender, TArgs& arguments)
+	bool notify(const void* sender, TArgs& arguments) override
 	{
 		Mutex::ScopedLock lock(_mutex);
 		if (_function)
@@ -129,18 +129,18 @@ public:
 		else return false;
 	}
 
-	[[nodiscard]] bool equals(const AbstractDelegate<TArgs>& other) const
+	[[nodiscard]] bool equals(const AbstractDelegate<TArgs>& other) const override
 	{
 		const FunctionDelegate* pOtherDelegate = dynamic_cast<const FunctionDelegate*>(other.unwrap());
 		return pOtherDelegate && _function == pOtherDelegate->_function;
 	}
 
-	[[nodiscard]] AbstractDelegate<TArgs>* clone() const
+	[[nodiscard]] AbstractDelegate<TArgs>* clone() const override
 	{
 		return new FunctionDelegate(*this);
 	}
 
-	void disable()
+	void disable() override
 	{
 		Mutex::ScopedLock lock(_mutex);
 		_function = nullptr;

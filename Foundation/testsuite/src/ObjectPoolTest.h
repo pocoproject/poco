@@ -22,13 +22,13 @@ class ObjectPoolTest: public CppUnit::TestCase
 {
 public:
 	ObjectPoolTest(const std::string& name);
-	~ObjectPoolTest();
+	~ObjectPoolTest() override;
 
 	void testObjectPool();
 	void testObjectPoolWaitOnBorrowObject();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

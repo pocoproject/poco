@@ -25,7 +25,7 @@ class ProcessRunnerTest: public CppUnit::TestCase
 {
 public:
 	ProcessRunnerTest(const std::string& name);
-	~ProcessRunnerTest();
+	~ProcessRunnerTest() override;
 
 	void testPIDFile();
 	void testProcessRunner();
@@ -35,8 +35,8 @@ public:
 	void testFailedStartJoinsMonitorThread();
 	void testStopNewGroup();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

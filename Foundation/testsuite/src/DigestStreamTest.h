@@ -22,15 +22,15 @@ class DigestStreamTest: public CppUnit::TestCase
 {
 public:
 	DigestStreamTest(const std::string& name);
-	~DigestStreamTest();
+	~DigestStreamTest() override;
 
 	void testInputStream();
 	void testOutputStream1();
 	void testOutputStream2();
 	void testToFromHex();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,15 +22,15 @@ class SharedLibraryTest: public CppUnit::TestCase
 {
 public:
 	SharedLibraryTest(const std::string& name);
-	~SharedLibraryTest();
+	~SharedLibraryTest() override;
 
 	void testSharedLibrary1();
 	void testSharedLibrary2();
 	void testSharedLibrary3();
 	void testMissingDependencies();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

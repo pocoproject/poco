@@ -846,7 +846,7 @@ class RotateByCustomStrategy : public Poco::RotateStrategy
 	/// written into the log file as the first entry.
 {
 public:
-	bool mustRotate(Poco::LogFile* pFile)
+	bool mustRotate(Poco::LogFile* pFile) override
 	{
 		return pFile->size() > 2000;
 	}
@@ -919,13 +919,13 @@ class ArchiveByCustomNumberStrategy : public Poco::ArchiveStrategy
 	/// always has the number zero.
 {
 public:
-	Poco::LogFile* open(Poco::LogFile* pFile)
+	Poco::LogFile* open(Poco::LogFile* pFile) override
 	{
 		return pFile;
 	}
 
 
-	Poco::LogFile* archive(Poco::LogFile* pFile)
+	Poco::LogFile* archive(Poco::LogFile* pFile) override
 	{
 		std::string basePath = pFile->path();
 		delete pFile;

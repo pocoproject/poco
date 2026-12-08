@@ -43,9 +43,9 @@ public:
 	PriorityStrategy() = default;
 	PriorityStrategy(const PriorityStrategy& s) = default;
 	PriorityStrategy(PriorityStrategy&& s) = default;
-	~PriorityStrategy() = default;
+	~PriorityStrategy() override = default;
 
-	void notify(const void* sender, TArgs& arguments)
+	void notify(const void* sender, TArgs& arguments) override
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
 		{
@@ -53,7 +53,7 @@ public:
 		}
 	}
 
-	DelegateHandle add(const TDelegate& delegate)
+	DelegateHandle add(const TDelegate& delegate) override
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
 		{
@@ -69,19 +69,19 @@ public:
 		return pDelegate.get();
 	}
 
-	void remove(const TDelegate& delegate)
+	void remove(const TDelegate& delegate) override
 	{
 		DelegatePtr p = detach(delegate);
 		if (p) p->disable();
 	}
 
-	void remove(DelegateHandle delegateHandle)
+	void remove(DelegateHandle delegateHandle) override
 	{
 		DelegatePtr p = detach(delegateHandle);
 		if (p) p->disable();
 	}
 
-	DelegatePtr detach(const TDelegate& delegate)
+	DelegatePtr detach(const TDelegate& delegate) override
 		/// Removes a matching delegate from the internal list without
 		/// disabling it. See DefaultStrategy::detach.
 	{
@@ -97,7 +97,7 @@ public:
 		return DelegatePtr();
 	}
 
-	DelegatePtr detach(DelegateHandle delegateHandle)
+	DelegatePtr detach(DelegateHandle delegateHandle) override
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
 		{
@@ -111,7 +111,7 @@ public:
 		return DelegatePtr();
 	}
 
-	Delegates detachAll()
+	Delegates detachAll() override
 	{
 		Delegates out;
 		out.swap(_delegates);
@@ -127,7 +127,7 @@ public:
 		return *this;
 	}
 
-	void clear()
+	void clear() override
 	{
 		Delegates detached = detachAll();
 		for (Iterator it = detached.begin(); it != detached.end(); ++it)
@@ -136,7 +136,7 @@ public:
 		}
 	}
 
-	[[nodiscard]] bool empty() const
+	[[nodiscard]] bool empty() const override
 	{
 		return _delegates.empty();
 	}

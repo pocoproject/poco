@@ -134,7 +134,7 @@ public:
 	void notifyRunnableReady();
 	void registerThreadInactive();
 
-	virtual void run() override;
+	void run() override;
 
 private:
 	ActiveThreadPoolPrivate& _pool;

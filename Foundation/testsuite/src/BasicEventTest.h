@@ -31,7 +31,7 @@ class BasicEventTest: public CppUnit::TestCase
 	Poco::BasicEvent<const Poco::EventArgs * const> Const2Complex;
 public:
 	BasicEventTest(const std::string& name);
-	~BasicEventTest();
+	~BasicEventTest() override;
 
 	void testNoDelegate();
 	void testSingleDelegate();
@@ -48,8 +48,8 @@ public:
 	void testNullMutex();
 	void testRemoveDelegateFromNotify();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 	static CppUnit::Test* suite();
 
 protected:

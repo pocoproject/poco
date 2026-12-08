@@ -57,7 +57,7 @@ public:
 	{
 	}
 
-	~UniqueAccessExpireCache() = default;
+	~UniqueAccessExpireCache() override = default;
 
 	UniqueAccessExpireCache(const UniqueAccessExpireCache& aCache) = delete;
 	UniqueAccessExpireCache& operator=(const UniqueAccessExpireCache& aCache) = delete;

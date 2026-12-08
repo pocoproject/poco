@@ -22,7 +22,7 @@ class RandomTest: public CppUnit::TestCase
 {
 public:
 	RandomTest(const std::string& name);
-	~RandomTest();
+	~RandomTest() override;
 
 	void testSequence1();
 	void testSequence2();
@@ -30,8 +30,8 @@ public:
 	void testDistribution2();
 	void testDistribution3();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

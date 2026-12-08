@@ -25,7 +25,7 @@ class PriorityNotificationQueueTest: public CppUnit::TestCase
 {
 public:
 	PriorityNotificationQueueTest(const std::string& name);
-	~PriorityNotificationQueueTest();
+	~PriorityNotificationQueueTest() override;
 
 	void testQueueDequeue();
 	void testWaitDequeue();
@@ -33,8 +33,8 @@ public:
 	void testDefaultQueue();
 	void testWakeUpAllBeforeWait();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -139,7 +139,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			char buffer[64];
 			while (!_stop.load(std::memory_order_acquire))

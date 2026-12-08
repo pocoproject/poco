@@ -69,7 +69,7 @@ public:
 		poco_assert(observer._nq.empty());
 	}
 
-	~AsyncObserver()
+	~AsyncObserver() override
 	{
 		disable();
 	}
@@ -88,17 +88,17 @@ public:
 		return *this;
 	}
 
-	virtual void notify(Notification* pNf) const
+	void notify(Notification* pNf) const override
 	{
 		_nq.enqueueNotification(NotificationPtr(static_cast<N*>(pNf), true));
 	}
 
-	[[nodiscard]] virtual AbstractObserver* clone() const
+	[[nodiscard]] AbstractObserver* clone() const override
 	{
 		return new AsyncObserver(*this);
 	}
 
-	virtual void start()
+	void start() override
 	{
 		bool expected = false;
 		if (!_started.compare_exchange_strong(expected, true))
@@ -121,7 +121,7 @@ public:
 		}
 	}
 
-	virtual void disable()
+	void disable() override
 	{
 		if (!_started.exchange(false)) return;
 		_nq.wakeUpAll();
@@ -130,7 +130,7 @@ public:
 		NObserver<C, N>::disable();
 	}
 
-	[[nodiscard]] virtual int backlog() const
+	[[nodiscard]] int backlog() const override
 	{
 		return _nq.size();
 	}

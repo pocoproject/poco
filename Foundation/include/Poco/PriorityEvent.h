@@ -43,7 +43,7 @@ class PriorityEvent: public AbstractEvent <
 public:
 	PriorityEvent() = default;
 
-	~PriorityEvent() = default;
+	~PriorityEvent() override = default;
 
 	PriorityEvent(const PriorityEvent&) = delete;
 	PriorityEvent& operator=(const PriorityEvent&) = delete;

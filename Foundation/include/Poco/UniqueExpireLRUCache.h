@@ -54,7 +54,7 @@ public:
 		this->_strategy.pushBack(new UniqueExpireStrategy<TKey, TValue>());
 	}
 
-	~UniqueExpireLRUCache() = default;
+	~UniqueExpireLRUCache() override = default;
 
 	UniqueExpireLRUCache(const UniqueExpireLRUCache& aCache) = delete;
 	UniqueExpireLRUCache& operator=(const UniqueExpireLRUCache& aCache) = delete;

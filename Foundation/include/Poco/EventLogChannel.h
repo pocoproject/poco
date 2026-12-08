@@ -49,21 +49,21 @@ public:
 		/// Creates an EventLogChannel with the given event source
 		/// name that routes messages to the given host.
 
-	void open();
+	void open() override;
 		/// Opens the EventLogChannel. If necessary, the
 		/// required registry entries to register a
 		/// message resource DLL are made.
 
-	void close();
+	void close() override;
 		/// Closes the EventLogChannel.
 
-	void log(const Message& msg);
+	void log(const Message& msg) override;
 		/// Logs the given message to the Windows Event Log.
 		///
 		/// The message type and priority are mapped to
 		/// appropriate values for Event Log type and category.
 
-	void setProperty(const std::string& name, const std::string& value);
+	void setProperty(const std::string& name, const std::string& value) override;
 		/// Sets or changes a configuration property.
 		///
 		/// The following properties are supported:
@@ -74,7 +74,7 @@ public:
 		///   * host:    same as host.
 		///   * logfile: The name of the log file. The default is "Application".
 
-	std::string getProperty(const std::string& name) const;
+	std::string getProperty(const std::string& name) const override;
 		/// Returns the value of the given property.
 
 	static const std::string PROP_NAME;
@@ -83,7 +83,7 @@ public:
 	static const std::string PROP_LOGFILE;
 
 protected:
-	~EventLogChannel();
+	~EventLogChannel() override;
 	static int getType(const Message& msg);
 	static int getCategory(const Message& msg);
 	void setUpRegistry() const;

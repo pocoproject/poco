@@ -62,7 +62,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			for (int i = 0; i < 100000; ++i)
 			{

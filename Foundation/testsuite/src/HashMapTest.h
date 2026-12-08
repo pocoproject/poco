@@ -22,7 +22,7 @@ class HashMapTest: public CppUnit::TestCase
 {
 public:
 	HashMapTest(const std::string& name);
-	~HashMapTest();
+	~HashMapTest() override;
 
 	void testInsert();
 	void testErase();
@@ -30,8 +30,8 @@ public:
 	void testConstIterator();
 	void testIndex();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

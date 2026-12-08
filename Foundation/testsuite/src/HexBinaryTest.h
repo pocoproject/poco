@@ -22,15 +22,15 @@ class HexBinaryTest: public CppUnit::TestCase
 {
 public:
 	HexBinaryTest(const std::string& name);
-	~HexBinaryTest();
+	~HexBinaryTest() override;
 
 	void testEncoder();
 	void testDecoder();
 	void testEncodeDecode();
 	void testDecoderMalformed();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

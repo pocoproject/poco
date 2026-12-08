@@ -22,12 +22,12 @@ class ManifestTest: public CppUnit::TestCase
 {
 public:
 	ManifestTest(const std::string& name);
-	~ManifestTest();
+	~ManifestTest() override;
 
 	void testManifest();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

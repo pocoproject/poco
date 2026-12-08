@@ -43,7 +43,7 @@ namespace
 		QTestNotification(const std::string& data): _data(data)
 		{
 		}
-		~QTestNotification()
+		~QTestNotification() override
 		{
 		}
 		const std::string& data() const

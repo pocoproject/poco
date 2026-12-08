@@ -22,7 +22,7 @@ class StreamCopierTest: public CppUnit::TestCase
 {
 public:
 	StreamCopierTest(const std::string& name);
-	~StreamCopierTest();
+	~StreamCopierTest() override;
 
 	void testBufferedCopy();
 	void testBufferedCopyN();
@@ -39,8 +39,8 @@ public:
 	void testUnbufferedCopyRange64();
 #endif
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,7 +22,7 @@ class ThreadTest: public CppUnit::TestCase
 {
 public:
 	ThreadTest(const std::string& name);
-	~ThreadTest();
+	~ThreadTest() override;
 
 	void testThread();
 	void testNamedThread();
@@ -46,8 +46,8 @@ public:
 	void testStartNullTarget();
 	void testSetPriorityFailureKeepsPriority();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

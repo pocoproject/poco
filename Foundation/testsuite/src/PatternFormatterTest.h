@@ -22,15 +22,15 @@ class PatternFormatterTest: public CppUnit::TestCase
 {
 public:
 	PatternFormatterTest(const std::string& name);
-	~PatternFormatterTest();
+	~PatternFormatterTest() override;
 
 	void testPatternFormatter();
 	void testExtractBasename();
 	void testMissingParameter();
 	void testWeekdayOfFirstDate();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

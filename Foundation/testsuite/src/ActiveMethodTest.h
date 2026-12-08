@@ -22,7 +22,7 @@ class ActiveMethodTest: public CppUnit::TestCase
 {
 public:
 	ActiveMethodTest(const std::string& name);
-	~ActiveMethodTest();
+	~ActiveMethodTest() override;
 
 	void testWait();
 	void testCopy();
@@ -33,8 +33,8 @@ public:
 	void testVoidInOut();
 	void testVoidIn();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,7 +22,7 @@ class FastLoggerTest: public CppUnit::TestCase
 {
 public:
 	FastLoggerTest(const std::string& name);
-	~FastLoggerTest();
+	~FastLoggerTest() override;
 
 	void testLogger();
 	void testFormat();
@@ -36,8 +36,8 @@ public:
 	void testRotateBySizeGigabytes();
 	void testRotationOverflow();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

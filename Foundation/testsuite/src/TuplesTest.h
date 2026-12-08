@@ -22,7 +22,7 @@ class TuplesTest: public CppUnit::TestCase
 {
 public:
 	TuplesTest(const std::string& name);
-	~TuplesTest();
+	~TuplesTest() override;
 
 	void testTuple1();
 	void testTuple2();
@@ -66,8 +66,8 @@ public:
 	void testTuple40();
 	void testTupleOrder();
 	void testMemOverhead();
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

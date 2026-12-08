@@ -22,13 +22,13 @@ class ActivityTest: public CppUnit::TestCase
 {
 public:
 	ActivityTest(const std::string& name);
-	~ActivityTest();
+	~ActivityTest() override;
 
 	void testActivity();
 	void testActivityFinishes();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

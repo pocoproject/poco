@@ -37,7 +37,7 @@ namespace
 		{
 		}
 
-		std::istream* open(const URI& uri)
+		std::istream* open(const URI& uri) override
 		{
 			return new std::istringstream(uri.toString());
 		}
@@ -51,7 +51,7 @@ namespace
 		{
 		}
 
-		std::istream* open(const URI& /*uri*/)
+		std::istream* open(const URI& /*uri*/) override
 		{
 			throw Poco::URIRedirection(_target);
 		}

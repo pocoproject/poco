@@ -56,9 +56,9 @@ public:
 	UniqueExpireStrategy() = default;
 		/// Create an unique expire strategy.
 
-	~UniqueExpireStrategy() = default;
+	~UniqueExpireStrategy() override = default;
 
-	void onAdd(const void*, const KeyValueArgs <TKey, TValue>& args)
+	void onAdd(const void*, const KeyValueArgs <TKey, TValue>& args) override
 	{
 		// note: we have to insert even if the expire timepoint is in the past (for StrategyCollection classes to avoid inconsistency with LRU)
 		// no problem: will be removed with next get
@@ -72,7 +72,7 @@ public:
 		}
 	}
 
-	void onRemove(const void*, const TKey& key)
+	void onRemove(const void*, const TKey& key) override
 	{
 		Iterator it = _keys.find(key);
 		if (it != _keys.end())
@@ -82,18 +82,18 @@ public:
 		}
 	}
 
-	void onGet(const void*, const TKey& key)
+	void onGet(const void*, const TKey& key) override
 	{
 		// get triggers no changes in an expire
 	}
 
-	void onClear(const void*, const EventArgs& args)
+	void onClear(const void*, const EventArgs& args) override
 	{
 		_keys.clear();
 		_keyIndex.clear();
 	}
 
-	void onIsValid(const void*, ValidArgs<TKey>& args)
+	void onIsValid(const void*, ValidArgs<TKey>& args) override
 	{
 		Iterator it = _keys.find(args.key());
 		if (it != _keys.end())
@@ -108,7 +108,7 @@ public:
 			args.invalidate();
 	}
 
-	void onReplace(const void*, std::set<TKey>& elemsToRemove)
+	void onReplace(const void*, std::set<TKey>& elemsToRemove) override
 	{
 		// Note: replace only informs the cache which elements
 		// it would like to remove!

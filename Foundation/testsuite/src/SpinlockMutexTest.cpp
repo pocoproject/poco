@@ -39,7 +39,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			for (int i = 0; i < _iterations; ++i)
 			{
@@ -65,7 +65,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			SpinlockMutex::ScopedLock lock(_mutex);
 			_holding = true;
@@ -139,7 +139,7 @@ void SpinlockMutexTest::testLockTimeout()
 	{
 	public:
 		TimeoutRunner(SpinlockMutex& m): _mutex(m), _timedOut(false) {}
-		void run()
+		void run() override
 		{
 			try
 			{
@@ -177,7 +177,7 @@ void SpinlockMutexTest::testTryLockTimeout()
 	{
 	public:
 		TryLockRunner(SpinlockMutex& m): _mutex(m), _acquired(false) {}
-		void run()
+		void run() override
 		{
 			_acquired = _mutex.tryLock(50);  // 50ms timeout
 			if (_acquired) _mutex.unlock();

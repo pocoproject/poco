@@ -22,7 +22,7 @@ class ProcessTest: public CppUnit::TestCase
 {
 public:
 	ProcessTest(const std::string& name);
-	~ProcessTest();
+	~ProcessTest() override;
 
 	void testEscapeArgs();
 	void testLaunch();
@@ -54,8 +54,8 @@ public:
 	void testInvalidPid();
 	void testRequestTerminationOfGroupZero();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

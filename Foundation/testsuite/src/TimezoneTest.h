@@ -22,13 +22,13 @@ class TimezoneTest: public CppUnit::TestCase
 {
 public:
 	TimezoneTest(const std::string& name);
-	~TimezoneTest();
+	~TimezoneTest() override;
 
 	void testTimezone();
 	void testUtcOffsetCaching();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

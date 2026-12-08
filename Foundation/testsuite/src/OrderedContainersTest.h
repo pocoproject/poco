@@ -29,7 +29,7 @@ class OrderedContainersTest: public CppUnit::TestCase
 {
 public:
 	OrderedContainersTest(const std::string& name);
-	~OrderedContainersTest();
+	~OrderedContainersTest() override;
 
 	void testMapInsert();
 	void testRangeInsert();
@@ -75,8 +75,8 @@ public:
 
 	void testCustomAllocator1();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,12 +22,12 @@ class TextEncodingTest: public CppUnit::TestCase
 {
 public:
 	TextEncodingTest(const std::string& name);
-	~TextEncodingTest();
+	~TextEncodingTest() override;
 
 	void testTextEncoding();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

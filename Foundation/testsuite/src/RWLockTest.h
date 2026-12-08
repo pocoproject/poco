@@ -22,13 +22,13 @@ class RWLockTest: public CppUnit::TestCase
 {
 public:
 	RWLockTest(const std::string& name);
-	~RWLockTest();
+	~RWLockTest() override;
 
 	void testLock();
 	void testTryLock();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

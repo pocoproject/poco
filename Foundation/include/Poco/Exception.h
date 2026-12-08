@@ -156,16 +156,16 @@ inline int Exception::code() const
 		CLS(const std::string& msg, const std::string& arg, int code = CODE);		\
 		CLS(const std::string& msg, const Poco::Exception& exc, int code = CODE);	\
 		CLS(const CLS& exc);														\
-		~CLS() noexcept;																\
+		~CLS() noexcept override;														\
 		CLS& operator = (const CLS& exc);											\
 		[[nodiscard]]                                                               \
-		const char* name() const noexcept;											\
+		const char* name() const noexcept override;									\
 		[[nodiscard]]                                                               \
-		const char* className() const noexcept;										\
+		const char* className() const noexcept override;							\
 		[[nodiscard]]                                                               \
-		Poco::Exception* clone() const;												\
+		Poco::Exception* clone() const override;									\
 		[[noreturn]]                                                                \
-		void rethrow() const;														\
+		void rethrow() const override;												\
 	};
 
 #define POCO_DECLARE_EXCEPTION(API, CLS, BASE) \

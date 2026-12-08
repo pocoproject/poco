@@ -22,14 +22,14 @@ class MD4EngineTest: public CppUnit::TestCase
 {
 public:
 	MD4EngineTest(const std::string& name);
-	~MD4EngineTest();
+	~MD4EngineTest() override;
 
 	void testEmptyUpdate();
 	void testMD4();
 	void testLargeInput();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

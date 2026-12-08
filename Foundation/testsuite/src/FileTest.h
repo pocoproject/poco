@@ -22,7 +22,7 @@ class FileTest: public CppUnit::TestCase
 {
 public:
 	FileTest(const std::string& name);
-	~FileTest();
+	~FileTest() override;
 
 	void testFileAttributes1();
 	void testCreateFile();
@@ -71,8 +71,8 @@ public:
 	void testGetExecutablePathThreadSafety();
 #endif
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
