@@ -41,25 +41,25 @@ public:
 	PostgreSQLException(const PostgreSQLException& exc);
 		/// Creates PostgreSQLException.
 
-	~PostgreSQLException() noexcept;
+	~PostgreSQLException() noexcept override;
 		/// Destroys PostgreSQLexception.
 
 	PostgreSQLException& operator = (const PostgreSQLException& exc);
 		/// Assignment operator.
 
-	[[nodiscard]] const char* name() const noexcept;
+	[[nodiscard]] const char* name() const noexcept override;
 		/// Returns exception name.
 
-	[[nodiscard]] const char* className() const noexcept;
+	[[nodiscard]] const char* className() const noexcept override;
 		/// Returns the name of the exception class.
 
-	[[nodiscard]] Poco::Exception* clone() const;
+	[[nodiscard]] Poco::Exception* clone() const override;
 		/// Creates an exact copy of the exception.
 		///
 		/// The copy can later be thrown again by
 		/// invoking rethrow() on it.
 
-	[[noreturn]] void rethrow() const;
+	[[noreturn]] void rethrow() const override;
 		/// (Re)Throws the exception.
 		///
 		/// This is useful for temporarily storing a
