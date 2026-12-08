@@ -225,8 +225,9 @@ Breaking Changes:
   no RE_NEWLINE_* option, where it used CR. LF is the default of PCRE2 and of POCO up to 1.11.
   The newline character decides where ^ and $ match in multi-line mode, before which final
   character $ matches, which character . does not match without RE_DOTALL, and where a #
-  comment ends with RE_EXTENDED. Pass RE_NEWLINE_CR to the constructor to keep the previous
-  behavior.
+  comment ends with RE_EXTENDED. Pass RE_NEWLINE_CR to keep the previous behavior. The static
+  RegularExpression::match() passes the RE_NEWLINE_*, RE_FIRSTLINE and RE_DUPNAMES options to
+  the constructor, where it used to ignore them.
 
 Security Fixes:
 

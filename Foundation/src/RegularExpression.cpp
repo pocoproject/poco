@@ -357,10 +357,8 @@ std::string::size_type RegularExpression::substOne(std::string& subject, std::st
 
 bool RegularExpression::match(const std::string& subject, const std::string& pattern, int options)
 {
-	int ctorOptions = options & (RE_CASELESS | RE_MULTILINE | RE_DOTALL | RE_EXTENDED | RE_ANCHORED | RE_DOLLAR_ENDONLY | RE_EXTRA | RE_UNGREEDY | RE_UTF8 | RE_NO_AUTO_CAPTURE);
-	int mtchOptions = options & (RE_ANCHORED | RE_NOTBOL | RE_NOTEOL | RE_NOTEMPTY | RE_NO_AUTO_CAPTURE | RE_NO_UTF8_CHECK);
-	RegularExpression re(pattern, ctorOptions, false);
-	return re.match(subject, 0, mtchOptions);
+	RegularExpression re(pattern, options);
+	return re.match(subject, 0, options);
 }
 
 
@@ -407,8 +405,6 @@ int RegularExpression::matchOptions(int options)
 		pcreOptions |= PCRE2_NOTEOL;
 	if (options & RE_NOTEMPTY)
 		pcreOptions |= PCRE2_NOTEMPTY;
-	if (options & RE_NO_AUTO_CAPTURE)
-		pcreOptions |= PCRE2_NO_AUTO_CAPTURE;
 	if (options & RE_NO_UTF8_CHECK)
 		pcreOptions |= PCRE2_NO_UTF_CHECK;
 
