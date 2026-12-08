@@ -70,15 +70,7 @@ IPAddress::IPAddress()
 }
 
 
-IPAddress::IPAddress(const IPAddress& addr)
-{
-	if (addr.family() == IPv4)
-		newIPv4(addr.addr());
-#if defined(POCO_HAVE_IPv6)
-	else
-		newIPv6(addr.addr(), addr.scope());
-#endif
-}
+IPAddress::IPAddress(const IPAddress& addr) noexcept = default;
 
 
 IPAddress::IPAddress(IPAddress&& addr) noexcept: _pImpl(std::move(addr._pImpl))
@@ -229,27 +221,20 @@ IPAddress::~IPAddress()
 }
 
 
-IPAddress& IPAddress::operator = (const IPAddress& addr)
-{
-	if (&addr != this)
-	{
-		if (addr.family() == IPAddress::IPv4)
-			newIPv4(addr.addr());
-#if defined(POCO_HAVE_IPv6)
-		else if (addr.family() == IPAddress::IPv6)
-			newIPv6(addr.addr(), addr.scope());
-#endif
-		else
-			throw Poco::InvalidArgumentException("Invalid or unsupported address family");
-	}
-	return *this;
-}
+IPAddress& IPAddress::operator = (const IPAddress& addr) noexcept = default;
 
 
 IPAddress& IPAddress::operator = (IPAddress&& addr) noexcept
 {
 	_pImpl = std::move(addr._pImpl);
 	return *this;
+}
+
+
+const IPAddress::Impl* IPAddress::wildcardImpl()
+{
+	static const Ptr pWildcard(new Poco::Net::Impl::IPv4AddressImpl);
+	return pWildcard.get();
 }
 
 
@@ -565,13 +550,16 @@ bool IPAddress::tryParse(const std::string& addr, IPAddress& result)
 void IPAddress::mask(const IPAddress& mask)
 {
 	IPAddress null;
-	pImpl()->mask(mask.pImpl(), null.pImpl());
+	this->mask(mask, null);
 }
 
 
 void IPAddress::mask(const IPAddress& mask, const IPAddress& set)
 {
-	pImpl()->mask(mask.pImpl(), set.pImpl());
+	// Copies share the implementation object: only an unshared one is changed.
+	if (_pImpl == nullptr || _pImpl->referenceCount() > 1)
+		_pImpl = pImpl()->clone();
+	_pImpl->mask(mask.pImpl(), set.pImpl());
 }
 
 

@@ -1103,8 +1103,9 @@ A move can leave an object in one of two kinds of states:
 2. a state that exists only after a move, for example a handle without an implementation object.
 
 A class does not introduce a state of the second kind. A handle class that shares a reference-counted implementation
-object, such as `Poco::Net::Socket`, has `noexcept` copy operations and no move operations: a move copies the handle,
-and the source remains valid.
+object has `noexcept` copy operations. Either it has no move operations, so that a move copies the handle, as in
+`Poco::Net::Socket`, or its move operations leave the source behaving as a value of the class, as in
+`Poco::Net::IPAddress`, where a moved-from address reads as the IPv4 wildcard address.
 
 ### 7.6 Assignment Operator
 
@@ -2439,4 +2440,3 @@ dedicated changes (Rule 106).
 | Functions in anonymous namespaces that return a result without `[[nodiscard]]` | Rule 94 |
 | Copy operations declared `= delete` in the private section | Rule 88 |
 | Type aliases at namespace scope, e.g. `ResourceReader` and `PromptRenderer` in AI/MCP | Rule 35 |
-| Handle classes whose move leaves a null implementation object: `Poco::Net::IPAddress`, `Poco::Net::SocketAddress` | Recommendation 69 |

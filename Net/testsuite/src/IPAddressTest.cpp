@@ -24,7 +24,6 @@
 using Poco::Net::IPAddress;
 using Poco::Net::NetworkInterface;
 using Poco::Net::InvalidAddressException;
-using Poco::NullPointerException;
 
 
 IPAddressTest::IPAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -892,30 +891,41 @@ void IPAddressTest::testMoveNoexcept()
 {
 	static_assert(std::is_nothrow_move_constructible_v<IPAddress>);
 	static_assert(std::is_nothrow_move_assignable_v<IPAddress>);
+	static_assert(std::is_nothrow_copy_constructible_v<IPAddress>);
+	static_assert(std::is_nothrow_copy_assignable_v<IPAddress>);
 
 	IPAddress ia1("192.168.1.120");
 	IPAddress ia2(std::move(ia1));
 	assertTrue (ia2.toString() == "192.168.1.120");
-	try
-	{
-		[[maybe_unused]] IPAddress::Family family = ia1.family(); // NOLINT(bugprone-use-after-move)
-		fail("moved-from IPAddress - must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+	assertTrue (ia1.toString() == "0.0.0.0"); // NOLINT(bugprone-use-after-move)
 
 	IPAddress ia3;
 	ia3 = std::move(ia2);
 	assertTrue (ia3.toString() == "192.168.1.120");
-	try
-	{
-		[[maybe_unused]] IPAddress::Family family = ia2.family(); // NOLINT(bugprone-use-after-move)
-		fail("moved-from IPAddress - must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+	assertTrue (ia2.toString() == "0.0.0.0"); // NOLINT(bugprone-use-after-move)
+}
+
+
+void IPAddressTest::testMask()
+{
+	const IPAddress addr("192.168.1.120");
+	IPAddress masked(addr);
+	masked.mask(IPAddress("255.255.255.0"));
+	assertTrue (masked.toString() == "192.168.1.0");
+	assertTrue (addr.toString() == "192.168.1.120");
+
+	masked = addr;
+	masked.mask(IPAddress("255.255.255.0"), IPAddress("10.0.0.1"));
+	assertTrue (masked.toString() == "192.168.1.1");
+	assertTrue (addr.toString() == "192.168.1.120");
+
+	IPAddress moved("192.168.1.120");
+	const IPAddress target(std::move(moved));
+	moved.mask(IPAddress("255.255.255.0"), IPAddress("10.0.0.1")); // NOLINT(bugprone-use-after-move)
+	assertTrue (moved.toString() == "0.0.0.1");
+	IPAddress other("192.168.1.121");
+	const IPAddress target2(std::move(other));
+	assertTrue (other.toString() == "0.0.0.0"); // NOLINT(bugprone-use-after-move)
 }
 
 
@@ -952,6 +962,7 @@ CppUnit::Test* IPAddressTest::suite()
 	CppUnit_addTest(pSuite, IPAddressTest, testByteOrderMacros);
 	CppUnit_addTest(pSuite, IPAddressTest, testScoped);
 	CppUnit_addTest(pSuite, IPAddressTest, testMoveNoexcept);
+	CppUnit_addTest(pSuite, IPAddressTest, testMask);
 
 	return pSuite;
 }

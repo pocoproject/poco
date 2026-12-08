@@ -206,6 +206,9 @@ Breaking Changes:
   constructors and copy assignments of these classes and the copy assignment of DialogSocket are
   noexcept. The free function swap() exchanges two sockets, and for a DialogSocket also the
   receive buffer; a swap of sockets of two different classes does not compile.
+- Poco::Net::IPAddress and SocketAddress copies share the implementation object, and the copy
+  operations are noexcept. A moved-from address reads as the IPv4 wildcard address 0.0.0.0
+  (0.0.0.0:0 for a SocketAddress); its accessors no longer throw a Poco::NullPointerException.
 
 Security Fixes:
 
