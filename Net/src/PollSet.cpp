@@ -15,6 +15,7 @@
 #include "Poco/Net/PollSet.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/IOLock.h"
 #include "Poco/Mutex.h"
 #include "Poco/Timestamp.h"
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <type_traits>
 #include <vector>
 
 
@@ -69,6 +71,54 @@ namespace {
 		return true;
 	}
 	return false;
+}
+
+
+template <typename Event, typename Wait>
+[[nodiscard]] std::size_t waitForEvents(const ScopedIOLock& pollLock, const Poco::Timespan& timeout, std::vector<Event>& events, const Wait& wait)
+	/// Calls wait() with the event list, its size and the remaining time until
+	/// it returns events, the timeout expires or the poll lock is closed. A wait
+	/// that a signal interrupts or that ends early is repeated while time remains;
+	/// a negative timeout waits without limit. wait() returns what epoll_wait()
+	/// and kevent() return. Doubles the event list after a wait that filled it.
+	/// Returns the number of events, or 0. Throws through Socket::error() if
+	/// a wait fails while the poll lock is not closed.
+{
+	static_assert(std::is_invocable_r_v<int, const Wait&, Event*, int, const Poco::Timespan&>,
+		"wait() must take the event list, its size and the remaining time, and return an int");
+
+	const bool infinite = timeout < 0;
+	Poco::Timespan remainingTime(timeout);
+	while (true)
+	{
+		Poco::Timestamp start;
+		const int rc = wait(events.data(), static_cast<int>(events.size()), remainingTime);
+		if (rc == 0)
+		{
+			if (!pollLock.isClosed() && keepWaiting(start, remainingTime)) continue;
+			return 0;
+		}
+		if (rc > 0)
+		{
+			// if we are hitting the events limit, resize it; even without resizing, the subsequent
+			// calls would round-robin through the remaining ready sockets, but it's better to give
+			// the call enough room once we start hitting the boundary
+			if (static_cast<std::size_t>(rc) >= events.size())
+			{
+				events.resize(events.size()*2);
+			}
+			return static_cast<std::size_t>(rc);
+		}
+		// if interrupted and there's still time left, keep waiting
+		if (Socket::lastError() == POCO_EINTR)
+		{
+			if (!pollLock.isClosed() && (infinite || keepWaiting(start, remainingTime))) continue;
+			return 0;
+		}
+		if (pollLock.isClosed()) return 0;
+		Socket::error();
+		return 0;
+	}
 }
 
 

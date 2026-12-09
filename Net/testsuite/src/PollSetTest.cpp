@@ -1041,6 +1041,32 @@ void PollSetTest::testPollTimeoutBeyondIntMilliseconds()
 }
 
 
+void PollSetTest::testPollTimeoutWithFractionOfMillisecond()
+{
+	// Only the epoll implementation waits for the rest of a timeout after a wait that
+	// ends early; on Windows, it measures the time in steps of the system timer.
+#if defined(POCO_HAVE_FD_EPOLL) && !defined(POCO_OS_FAMILY_WINDOWS)
+	// epoll_wait() takes whole milliseconds
+	static constexpr Timespan::TimeDiff TIMEOUT_US = 1500;
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss;
+	ss.connect(server.address());
+	StreamSocket peer = server.acceptConnection();
+	PollSet ps;
+	ps.add(ss, PollSet::POLL_READ);
+
+	Stopwatch sw;
+	sw.start();
+	const PollSet::SocketModeMap sm = ps.poll(Timespan(TIMEOUT_US));
+	sw.stop();
+
+	assertTrue (sm.empty());
+	assertTrue (sw.elapsed() >= TIMEOUT_US);
+#endif
+}
+
+
 void PollSetTest::testSocketAddedWhilePollingIsPolled()
 {
 #if defined(POCO_HAVE_FD_EPOLL) || defined (POCO_HAVE_FD_POLL)
@@ -1197,6 +1223,7 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testPollInterruptedNoTimeout);
 	CppUnit_addTest(pSuite, PollSetTest, testPollNegativeTimeoutBelowOneMillisecond);
 	CppUnit_addTest(pSuite, PollSetTest, testPollTimeoutBeyondIntMilliseconds);
+	CppUnit_addTest(pSuite, PollSetTest, testPollTimeoutWithFractionOfMillisecond);
 	CppUnit_addTest(pSuite, PollSetTest, testSocketAddedWhilePollingIsPolled);
 	CppUnit_addTest(pSuite, PollSetTest, testChangeWhilePollingDoesNotEndPoll);
 	CppUnit_addTest(pSuite, PollSetTest, testWakeUpAfterAddWhilePolling);

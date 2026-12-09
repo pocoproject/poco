@@ -147,52 +147,23 @@ public:
 	PollSet::SocketModeMap poll(const Poco::Timespan& timeout)
 	{
 		PollSet::SocketModeMap result;
-		const bool infinite = timeout < 0;
-		Poco::Timespan remainingTime(timeout);
-		int rc;
 
 		ScopedIOLock pollLock(_pollLock);
 		if (!pollLock)
 			return result;
 
 		PollSetSockets::WaitingScope waitingScope(_sockets);
-
-		while (true)
-		{
-			Poco::Timestamp start;
-			rc = epoll_wait(_epollfd, _events.data(), static_cast<int>(_events.size()), pollMilliseconds(remainingTime));
-			if (rc == 0)
+		const std::size_t count = waitForEvents(pollLock, timeout, _events,
+			[this](epoll_event* pEvents, int size, const Poco::Timespan& remainingTime)
 			{
-				if (!pollLock.isClosed() && keepWaiting(start, remainingTime)) continue;
-				return result;
-			}
-
-			// if we are hitting the events limit, resize it; even without resizing, the subseqent
-			// calls would round-robin through the remaining ready sockets, but it's better to give
-			// the call enough room once we start hitting the boundary
-			if (rc > 0 && static_cast<size_t>(rc) >= _events.size())
-			{
-				_events.resize(_events.size()*2);
-			}
-			else if (rc < 0)
-			{
-				// if interrupted and there's still time left, keep waiting
-				if (SocketImpl::lastError() == POCO_EINTR)
-				{
-					if (!pollLock.isClosed() && (infinite || keepWaiting(start, remainingTime))) continue;
-				}
-				else if (pollLock.isClosed())
-				{
-					return result;
-				}
-				else SocketImpl::error();
-			}
-			break;
-		}
+				return epoll_wait(_epollfd, pEvents, size, pollMilliseconds(remainingTime));
+			});
+		if (count == 0)
+			return result;
 
 		PollSetSockets::EventScope events(_sockets);
 
-		for (int i = 0; i < rc; i++)
+		for (std::size_t i = 0; i < count; i++)
 		{
 			// A copy: epoll_event is packed on x86_64, so a reference to its data member is misaligned.
 			const void* const pSocketImpl = _events[i].data.ptr;
