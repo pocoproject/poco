@@ -63,6 +63,7 @@ public:
 	void testParallelKeepAliveSessions();
 	void testDestroyRunningSubclass();
 	void testStopEndsIdleKeepAliveConnection();
+	void testHandlerKeepAliveDoesNotOverrideClose();
 
 	void setUp();
 	void tearDown();

@@ -114,7 +114,8 @@ void HTTPServerConnection::run()
 				Poco::Timestamp now;
 				response->setDate(now);
 				response->setVersion(request.getVersion());
-				response->setKeepAlive(_pParams->getKeepAlive() && request.getKeepAlive() && session.canKeepAlive());
+				const bool keepAliveAllowed = _pParams->getKeepAlive() && request.getKeepAlive() && session.canKeepAlive();
+				response->setKeepAlive(keepAliveAllowed);
 				if (!server.empty())
 					response->set("Server"s, server);
 				try
@@ -128,7 +129,7 @@ void HTTPServerConnection::run()
 							response->sendContinue();
 
 						pHandler->handleRequest(request, *response);
-						bool keepAlive = _pParams->getKeepAlive() && response->getKeepAlive() && session.canKeepAlive();
+						bool keepAlive = keepAliveAllowed && response->getKeepAlive();
 						// Destroying the response sends its buffered rest before the drain waits for the body.
 						response.reset();
 						if (keepAlive)
