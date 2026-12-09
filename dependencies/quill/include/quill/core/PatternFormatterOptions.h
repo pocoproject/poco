@@ -9,10 +9,13 @@
 #include "quill/core/Attributes.h"
 #include "quill/core/Common.h"
 
-#include <limits>
-#include <string>
+#ifndef QUILL_MODULE
+  #include <string>
+#endif
 
 QUILL_BEGIN_NAMESPACE
+
+QUILL_BEGIN_EXPORT
 
 /**
  * @brief Configuration options for the PatternFormatter.
@@ -22,20 +25,22 @@ QUILL_BEGIN_NAMESPACE
  */
 class PatternFormatterOptions
 {
+private:
+  static constexpr char const* default_format_pattern{
+    "%(time) [%(thread_id)] %(short_source_location:<28) LOG_%(log_level:<9) %(logger:<12) "
+    "%(message)%(mdc)"};
+
 public:
   /***/
-  explicit PatternFormatterOptions(std::string format_pattern =
-                                     "%(time) [%(thread_id)] %(short_source_location:<28) "
-                                     "LOG_%(log_level:<9) %(logger:<12) %(message)",
-                                   std::string timestamp_pattern = "%H:%M:%S.%Qns",
-                                   Timezone timestamp_timezone = Timezone::LocalTime,
-                                   bool add_metadata_to_multi_line_logs = true,
-                                   char pattern_suffix = '\n')
-    : format_pattern(static_cast<std::string&&>(format_pattern)),
-      timestamp_pattern(static_cast<std::string&&>(timestamp_pattern)),
-      timestamp_timezone(timestamp_timezone),
-      add_metadata_to_multi_line_logs(add_metadata_to_multi_line_logs),
-      pattern_suffix(pattern_suffix)
+  explicit PatternFormatterOptions(std::string format = default_format_pattern,
+                                   std::string timestamp_format = "%H:%M:%S.%Qns",
+                                   Timezone timestamp_tz = Timezone::LocalTime,
+                                   bool metadata_on_multi_line_logs = true, char suffix = '\n')
+    : format_pattern(static_cast<std::string&&>(format)),
+      timestamp_pattern(static_cast<std::string&&>(timestamp_format)),
+      timestamp_timezone(timestamp_tz),
+      add_metadata_to_multi_line_logs(metadata_on_multi_line_logs),
+      pattern_suffix(suffix)
   {
   }
 
@@ -60,14 +65,15 @@ public:
    * %(process_id)              - ID of the process in which the logging call was made.
    * %(source_location)         - Full source file path and line number as a single string.
    * %(short_source_location)   - Shortened source file name and line number as a single string.
-   * %(tags)                    - Additional custom tags appended to the message when _TAGS macros are used.
+   * %(tags)                    - Additional custom tags supplied by _TAGS macros, macro-free logging, or runtime metadata.
+   * %(mdc)                     - The backend-formatted MDC block for the calling thread. Empty when no MDC is set.
    * %(named_args)              - Key-value pairs appended to the message. Only applicable when the message has named args; remains empty otherwise.
    *
    * @warning The same attribute cannot be used twice in the same format pattern.
+   * @note Literal braces can be written directly. The traditional doubled forms `{{` and `}}`
+   *       are also accepted and produce one literal brace.
    */
-  std::string format_pattern{
-    "%(time) [%(thread_id)] %(short_source_location:<28) LOG_%(log_level:<9) %(logger:<12) "
-    "%(message)"};
+  std::string format_pattern{default_format_pattern};
 
   /**
    * @brief The format pattern for timestamps.
@@ -77,15 +83,19 @@ public:
    * - %Qms : Milliseconds
    * - %Qus : Microseconds
    * - %Qns : Nanoseconds
+   *
+   * A pattern can have one of these specifiers, once.
    */
   std::string timestamp_pattern{"%H:%M:%S.%Qns"};
 
   /**
    * @brief Sets a path prefix to be stripped from source location paths.
    *
-   * When set, any source location paths that start with this prefix will have the prefix removed:
+   * When set, the last occurrence of this prefix in the source location path is removed:
    * - For example, with prefix "/home/user/", a path like "/home/user/project/test.cpp:5"
    *   would be displayed as "project/test.cpp:5"
+   * - The same also works with a shorter marker such as "project", which would also produce
+   *   "test.cpp:5" or "subdir/test.cpp:5" depending on the remaining suffix
    * - If empty (default), the full path is shown
    *
    * This affects only the %(source_location) attribute.
@@ -110,6 +120,17 @@ public:
    * as provided by the compiler.
    */
   std::string_view (*process_function_name)(char const*){nullptr};
+
+  /**
+   * @brief Function pointer for custom backend processing of %(tags)
+   *
+   * The function receives the combined null-terminated tag string and returns the text to display
+   * for the %(tags) pattern attribute. It is invoked by the backend only when %(tags) is present
+   * in the format pattern and the log record contains tags.
+   *
+   * If set to nullptr (default), tags are displayed without additional processing.
+   */
+  std::string (*process_tags)(char const*){nullptr};
 
   /**
    * @brief The timezone to use for timestamps.
@@ -153,18 +174,21 @@ public:
   static constexpr char NO_SUFFIX = static_cast<char>(-1);
 
   /***/
-  bool operator==(PatternFormatterOptions const& other) const noexcept
+  bool operator==(PatternFormatterOptions const& other) const
   {
     return format_pattern == other.format_pattern && timestamp_pattern == other.timestamp_pattern &&
       source_location_path_strip_prefix == other.source_location_path_strip_prefix &&
-      timestamp_timezone == other.timestamp_timezone && process_function_name == other.process_function_name &&
+      timestamp_timezone == other.timestamp_timezone &&
+      process_function_name == other.process_function_name && process_tags == other.process_tags &&
       add_metadata_to_multi_line_logs == other.add_metadata_to_multi_line_logs &&
       source_location_remove_relative_paths == other.source_location_remove_relative_paths &&
       pattern_suffix == other.pattern_suffix;
   }
 
   /***/
-  bool operator!=(PatternFormatterOptions const& other) const noexcept { return !(*this == other); }
+  bool operator!=(PatternFormatterOptions const& other) const { return !(*this == other); }
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

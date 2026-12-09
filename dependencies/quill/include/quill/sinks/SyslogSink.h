@@ -20,6 +20,8 @@
 
 QUILL_BEGIN_NAMESPACE
 
+QUILL_BEGIN_EXPORT
+
 /**
  * @note IMPORTANT: Handling Macro Collisions between syslog.h and Quill
  *
@@ -92,9 +94,9 @@ public:
   /**
    * @brief Sets the mapping from quill log levels to syslog levels.
    * This mapping determines which syslog level is used for each quill log level.
-   * @param mapping An array of 12 integers representing syslog levels.
+   * @param mapping An array of LogLevelCount integers representing syslog levels, one per LogLevel value.
    */
-  QUILL_ATTRIBUTE_COLD void set_log_level_mapping(std::array<int, 12> mapping)
+  QUILL_ATTRIBUTE_COLD void set_log_level_mapping(std::array<int, LogLevelCount> mapping)
   {
     _log_level_mapping = mapping;
   }
@@ -117,14 +119,14 @@ private:
   std::string _identifier;
   int _options{0};
   int _facility{0};
-  std::array<int, 12> _log_level_mapping = {
+  std::array<int, LogLevelCount> _log_level_mapping = {
     // Mapping from quill log levels to syslog levels:
     /* "TRACE_L3" */ LOG_DEBUG,   /* "TRACE_L2" */ LOG_DEBUG,
     /* "TRACE_L1" */ LOG_DEBUG,   /* "DEBUG"    */ LOG_DEBUG,
     /* "INFO"     */ LOG_INFO,    /* "NOTICE"   */ LOG_NOTICE,
     /* "WARNING"  */ LOG_WARNING, /* "ERROR"    */ LOG_ERR,
     /* "CRITICAL" */ LOG_CRIT,    /* "BACKTRACE"*/ LOG_INFO,
-    /* "NONE"     */ LOG_INFO,    /* "DYNAMIC"  */ LOG_INFO};
+    /* "NONE"     */ LOG_INFO};
   bool _format_message{false};
 };
 
@@ -133,6 +135,10 @@ private:
  *
  * This sink leverages the syslog API to send log messages. It uses the configuration
  * provided via SyslogSinkConfig to determine how the messages are formatted and mapped.
+ *
+ * @note Syslog uses process-global state. Multiple SyslogSink instances are therefore not
+ *       independent if they use different identifiers, options, or facilities. Use a single
+ *       SyslogSink configuration per process.
  */
 class SyslogSink : public quill::Sink
 {
@@ -154,31 +160,29 @@ public:
   /**
    * @brief Writes a formatted log message to the stream
    */
-  void write_log(MacroMetadata const* /* log_metadata */, uint64_t /* log_timestamp */,
-                 std::string_view /* thread_id */, std::string_view /* thread_name */,
-                 std::string const& /* process_id */, std::string_view /* logger_name */, LogLevel log_level,
-                 std::string_view /* log_level_description */, std::string_view /* log_level_short_code */,
-                 std::vector<std::pair<std::string, std::string>> const* /* named_args */,
-                 std::string_view log_message, std::string_view log_statement) override
+  void write_log(LogRecord const& record) override
   {
     // Choose between formatted log statement or raw log message
-    std::string_view message = _config.should_format_message() ? log_statement : log_message;
+    std::string_view message = _config.should_format_message() ? record.log_statement : record.log_message;
     size_t message_length = message.size();
 
     // Ensure the length does not exceed the maximum int value
-    if (message_length > static_cast<size_t>(std::numeric_limits<int>::max()))
+    if (message_length > static_cast<size_t>((std::numeric_limits<int>::max)()))
     {
-      message_length = static_cast<size_t>(std::numeric_limits<int>::max());
+      message_length = static_cast<size_t>((std::numeric_limits<int>::max)());
     }
 
-    ::syslog(_config.get_syslog_level(log_level), "%.*s", static_cast<int>(message_length), message.data());
+    ::syslog(_config.get_syslog_level(record.log_level), "%.*s", static_cast<int>(message_length),
+             message.data());
   }
 
   /***/
-  void flush_sink() noexcept override {}
+  void flush_sink(SinkFlushReason) noexcept override {}
 
 private:
   SyslogSinkConfig _config;
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

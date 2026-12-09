@@ -10,41 +10,34 @@
 #include "quill/bundled/fmt/base.h"
 #include "quill/bundled/fmt/format.h"
 #include "quill/core/Attributes.h"
+#include "quill/core/BufferUtilities.h"
 #include "quill/core/Common.h"
 #include "quill/core/MacroMetadata.h"
 #include "quill/core/PatternFormatterOptions.h"
 #include "quill/core/QuillError.h"
+#include "quill/sinks/LogRecord.h"
 
-#include <array>
-#include <bitset>
-#include <chrono>
-#include <cstddef>
-#include <cstdint>
-#include <iterator>
-#include <string>
-#include <string_view>
-#include <tuple>
-#include <unordered_map>
-#include <utility>
-#include <vector>
+#ifndef QUILL_MODULE
+  #include <array>
+  #include <bitset>
+  #include <chrono>
+  #include <cstddef>
+  #include <cstdint>
+  #include <cstring>
+  #include <string>
+  #include <string_view>
+  #include <utility>
+  #include <vector>
+#endif
 
 QUILL_BEGIN_NAMESPACE
+
+QUILL_BEGIN_EXPORT
 
 class PatternFormatter
 {
   /** Public classes **/
 public:
-  /**
-   * Stores the precision of the timestamp
-   */
-  enum class TimestampPrecision : uint8_t
-  {
-    None,
-    MilliSeconds,
-    MicroSeconds,
-    NanoSeconds
-  };
-
   enum Attribute : uint8_t
   {
     Time = 0,
@@ -61,6 +54,7 @@ public:
     SourceLocation,
     ShortSourceLocation,
     Message,
+    Mdc,
     Tags,
     NamedArgs,
     ATTR_NR_ITEMS
@@ -74,9 +68,9 @@ public:
    * @param options The PatternFormatterOptions object containing the formatting configuration.
    *                @see PatternFormatterOptions for detailed information on available options.
    *
-   * @throws std::invalid_argument if the format string in options is invalid
+   * @throws QuillError if the format string in options is invalid
    */
-  explicit PatternFormatter(PatternFormatterOptions options)
+  QUILL_ATTRIBUTE_COLD QUILL_NOINLINE explicit PatternFormatter(PatternFormatterOptions options)
     : _options(std::move(options)),
       _timestamp_formatter(_options.timestamp_pattern, _options.timestamp_timezone)
   {
@@ -94,11 +88,11 @@ public:
   /***/
   ~PatternFormatter() = default;
 
-  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT std::string_view format(
-    uint64_t timestamp, std::string_view thread_id, std::string_view thread_name,
-    std::string_view process_id, std::string_view logger, std::string_view log_level_description,
-    std::string_view log_level_short_code, MacroMetadata const& log_statement_metadata,
-    std::vector<std::pair<std::string, std::string>> const* named_args, std::string_view log_msg)
+  /**
+   * Formats a log record with this pattern. The record's log_statement is not used.
+   * @return the formatted statement, valid until the next call
+   */
+  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT std::string_view format(LogRecord const& record)
   {
     if (_options.format_pattern.empty())
     {
@@ -111,17 +105,18 @@ public:
     // clear out the existing buffer
     _formatted_log_message_buffer.clear();
 
+    std::string_view const log_msg = record.log_message;
+
     if (QUILL_UNLIKELY(log_msg.empty()))
     {
       // Process an empty message
-      return _format(timestamp, thread_id, thread_name, process_id, logger, log_level_description,
-                     log_level_short_code, log_statement_metadata, named_args, log_msg);
+      return _format(record, log_msg);
     }
 
     std::string_view formatted_log_msg;
 
     // Check if we need to handle multi-line formatting
-    if (_options.add_metadata_to_multi_line_logs && (!named_args || named_args->empty()))
+    if (_options.add_metadata_to_multi_line_logs && (!record.named_args || record.named_args->empty()))
     {
       // multi line metadata only supported when named_args are not used
       size_t start = 0;
@@ -134,9 +129,7 @@ public:
         {
           // Handle the last line or a single line without a newline
           formatted_log_msg =
-            _format(timestamp, thread_id, thread_name, process_id, logger, log_level_description,
-                    log_level_short_code, log_statement_metadata, named_args,
-                    std::string_view(log_msg.data() + start, log_msg.size() - start));
+            _format(record, std::string_view(log_msg.data() + start, log_msg.size() - start));
           break;
         }
 
@@ -147,10 +140,8 @@ public:
           // When suffix is not '\n', include the newline character in the message
           line_length++;
         }
-        
-        formatted_log_msg = _format(timestamp, thread_id, thread_name, process_id, logger,
-                                    log_level_description, log_level_short_code, log_statement_metadata,
-                                    named_args, std::string_view(log_msg.data() + start, line_length));
+
+        formatted_log_msg = _format(record, std::string_view(log_msg.data() + start, line_length));
         start = end + 1;
       }
     }
@@ -168,16 +159,51 @@ public:
         log_message_size = log_msg.size() - 1;
       }
 
-      formatted_log_msg = _format(timestamp, thread_id, thread_name, process_id, logger,
-                                  log_level_description, log_level_short_code, log_statement_metadata,
-                                  named_args, std::string_view{log_msg.data(), log_message_size});
+      formatted_log_msg = _format(record, std::string_view{log_msg.data(), log_message_size});
     }
 
     return formatted_log_msg;
   }
 
+  /**
+   * Formats a log statement from its individual fields, see format(LogRecord const&).
+   * @return the formatted statement, valid until the next call
+   */
+  QUILL_NODISCARD std::string_view format(uint64_t timestamp, std::string_view thread_id,
+                                          std::string_view thread_name, std::string_view process_id,
+                                          std::string_view logger, std::string_view log_level_description,
+                                          std::string_view log_level_short_code,
+                                          MacroMetadata const& log_statement_metadata,
+                                          std::vector<std::pair<std::string, std::string>> const* named_args,
+                                          std::string_view log_msg, std::string_view mdc)
+  {
+    LogRecord record;
+    record.log_metadata = &log_statement_metadata;
+    record.log_timestamp = timestamp;
+    record.thread_id = thread_id;
+    record.thread_name = thread_name;
+    record.process_id = process_id;
+    record.logger_name = logger;
+    record.log_level = log_statement_metadata.log_level();
+    record.log_level_description = log_level_description;
+    record.log_level_short_code = log_level_short_code;
+    record.named_args = named_args;
+    record.log_message = log_msg;
+    record.mdc = mdc;
+    return format(record);
+  }
+
   /***/
   QUILL_NODISCARD PatternFormatterOptions const& get_options() const noexcept { return _options; }
+
+  /**
+   * @return empty, or a warning that the timestamp pattern is formatted with strftime() on every
+   * call because it contains a time-of-day specifier that cannot be cached, e.g. `%-H`
+   */
+  QUILL_NODISCARD std::string const& timestamp_pattern_warning() const noexcept
+  {
+    return _timestamp_formatter.warning();
+  }
 
 protected:
   /***/
@@ -192,15 +218,20 @@ protected:
     {
       // Remove any relative paths (e.g., relative paths can appear when using a mounted volume under docker)
 
-#if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
-      static constexpr std::string_view relative_path = "..\\";
-#else
-      static constexpr std::string_view relative_path = "../";
-#endif
+      size_t const forward_slash_pos = _find_last(result, "../");
+      size_t const backslash_pos = _find_last(result, "..\\");
+      size_t relative_path_pos{forward_slash_pos};
 
-      if (size_t n = result.rfind(relative_path); n != std::string_view::npos)
+      bool const use_backslash_pos = (backslash_pos != std::string_view::npos) &&
+        ((relative_path_pos == std::string_view::npos) || (backslash_pos > relative_path_pos));
+      if (use_backslash_pos)
       {
-        result = result.substr(n + relative_path.size());
+        relative_path_pos = backslash_pos;
+      }
+
+      if (relative_path_pos != std::string_view::npos)
+      {
+        result = result.substr(relative_path_pos + 3u);
       }
     }
 
@@ -208,7 +239,7 @@ protected:
     if (!strip_prefix.empty())
     {
       // Find the last occurrence of the prefix in the path
-      size_t prefix_pos = result.rfind(strip_prefix);
+      size_t prefix_pos = _find_last(result, strip_prefix);
 
       if (prefix_pos != std::string_view::npos)
       {
@@ -216,7 +247,8 @@ protected:
 
         // If the prefix doesn't end with a separator and there is a character after the prefix
         // and that character is a separator, skip it as well
-        if (after_prefix_pos < result.length() && result[after_prefix_pos] == detail::PATH_PREFERRED_SEPARATOR)
+        if (after_prefix_pos < result.length() &&
+            ((result[after_prefix_pos] == '/') || (result[after_prefix_pos] == '\\')))
         {
           after_prefix_pos++;
         }
@@ -231,250 +263,320 @@ protected:
   }
 
 private:
-  void _set_pattern()
+  /**
+   * @return the position of the last occurrence of `token` in `text`, or npos. Like rfind(), but
+   * the forward search skips to each occurrence of the first character of `token`, while rfind()
+   * compares the whole token at every position of a source path
+   */
+  QUILL_NODISCARD static size_t _find_last(std::string_view text, std::string_view token) noexcept
   {
-    // the order we pass the arguments here must match with the order of Attribute enum
-    using namespace fmtquill::literals;
-    std::tie(_fmt_format, _order_index) = _generate_fmt_format_string(
-      _is_set_in_pattern, _options.format_pattern, "time"_a = "", "file_name"_a = "",
-      "caller_function"_a = "", "log_level"_a = "", "log_level_short_code"_a = "",
-      "line_number"_a = "", "logger"_a = "", "full_path"_a = "", "thread_id"_a = "",
-      "thread_name"_a = "", "process_id"_a = "", "source_location"_a = "",
-      "short_source_location"_a = "", "message"_a = "", "tags"_a = "", "named_args"_a = "");
+    size_t last_pos{std::string_view::npos};
 
-    _set_arg<Attribute::Time>(std::string_view("time"));
-    _set_arg<Attribute::FileName>(std::string_view("file_name"));
-    _set_arg<Attribute::CallerFunction>(std::string_view("caller_function"));
-    _set_arg<Attribute::LogLevel>(std::string_view("log_level"));
-    _set_arg<Attribute::LogLevelShortCode>(std::string_view("log_level_short_code"));
-    _set_arg<Attribute::LineNumber>("line_number");
-    _set_arg<Attribute::Logger>(std::string_view("logger"));
-    _set_arg<Attribute::FullPath>(std::string_view("full_path"));
-    _set_arg<Attribute::ThreadId>(std::string_view("thread_id"));
-    _set_arg<Attribute::ThreadName>(std::string_view("thread_name"));
-    _set_arg<Attribute::ProcessId>(std::string_view("process_id"));
-    _set_arg<Attribute::SourceLocation>("source_location");
-    _set_arg<Attribute::ShortSourceLocation>("short_source_location");
-    _set_arg<Attribute::Message>(std::string_view("message"));
-    _set_arg<Attribute::Tags>(std::string_view("tags"));
-    _set_arg<Attribute::NamedArgs>(std::string_view("named_args"));
-  }
-
-  /***/
-  template <size_t I, typename T>
-  void _set_arg(T const& arg)
-  {
-    _args[_order_index[I]] = arg;
-  }
-
-  template <size_t I, typename T>
-  void _set_arg_val(T const& arg)
-  {
-    fmtquill::detail::value<fmtquill::format_context>& value_ =
-      *(reinterpret_cast<fmtquill::detail::value<fmtquill::format_context>*>(
-        std::addressof(_args[_order_index[I]])));
-
-    value_ = fmtquill::detail::value<fmtquill::format_context>(arg);
-  }
-
-  /***/
-  PatternFormatter::Attribute static _attribute_from_string(std::string const& attribute_name)
-  {
-    // don't make this static as it breaks on windows with atexit when backend worker stops
-    std::unordered_map<std::string, PatternFormatter::Attribute> const attr_map = {
-      {"time", PatternFormatter::Attribute::Time},
-      {"file_name", PatternFormatter::Attribute::FileName},
-      {"caller_function", PatternFormatter::Attribute::CallerFunction},
-      {"log_level", PatternFormatter::Attribute::LogLevel},
-      {"log_level_short_code", PatternFormatter::Attribute::LogLevelShortCode},
-      {"line_number", PatternFormatter::Attribute::LineNumber},
-      {"logger", PatternFormatter::Attribute::Logger},
-      {"full_path", PatternFormatter::Attribute::FullPath},
-      {"thread_id", PatternFormatter::Attribute::ThreadId},
-      {"thread_name", PatternFormatter::Attribute::ThreadName},
-      {"process_id", PatternFormatter::Attribute::ProcessId},
-      {"source_location", PatternFormatter::Attribute::SourceLocation},
-      {"short_source_location", PatternFormatter::Attribute::ShortSourceLocation},
-      {"message", PatternFormatter::Attribute::Message},
-      {"tags", PatternFormatter::Attribute::Tags},
-      {"named_args", PatternFormatter::Attribute::NamedArgs}};
-
-    auto const search = attr_map.find(attribute_name);
-
-    if (QUILL_UNLIKELY(search == attr_map.cend()))
+    for (size_t pos = text.find(token); pos != std::string_view::npos; pos = text.find(token, pos + 1))
     {
-      QUILL_THROW(QuillError{
-        std::string{"Attribute enum value does not exist for attribute with name " + attribute_name}});
+      last_pos = pos;
     }
 
-    return search->second;
+    return last_pos;
   }
 
-  /***/
-  template <size_t, size_t>
-  constexpr void _store_named_args(std::array<fmtquill::detail::named_arg_info<char>, PatternFormatter::Attribute::ATTR_NR_ITEMS>&)
+  /** A pre-parsed attribute and the literal text immediately preceding it. */
+  struct FormatPart
   {
-  }
+    size_t literal_pos{0};
+    size_t literal_size{0};
+    Attribute attribute{Attribute::ATTR_NR_ITEMS};
+    fmtquill::format_specs specs;
+    bool has_format_specs{false};
 
-  /***/
-  template <size_t Idx, size_t NamedIdx, typename Arg, typename... Args>
-  constexpr void _store_named_args(
-    std::array<fmtquill::detail::named_arg_info<char>, PatternFormatter::Attribute::ATTR_NR_ITEMS>& named_args_store,
-    Arg const& arg, Args const&... args)
-  {
-    named_args_store[NamedIdx] = {arg.name, Idx};
-    _store_named_args<Idx + 1, NamedIdx + 1>(named_args_store, args...);
-  }
+    /** The specs only pad the value to a width, which _format() does itself for ASCII values */
+    bool is_padding_only{false};
+  };
+
+  /** Attribute names, at the same index as the Attribute enum **/
+  static constexpr std::array<std::string_view, Attribute::ATTR_NR_ITEMS> _attribute_names{
+    "time",
+    "file_name",
+    "caller_function",
+    "log_level",
+    "log_level_short_code",
+    "line_number",
+    "logger",
+    "full_path",
+    "thread_id",
+    "thread_name",
+    "process_id",
+    "source_location",
+    "short_source_location",
+    "message",
+    "mdc",
+    "tags",
+    "named_args"};
 
   /**
-   * Convert the pattern to fmt format string and also populate the order index array
-   * e.g. given :
-   *   "%(time) [%(thread_id)] %(file_name):%(line_number) %(log_level:<12) %(logger) - "
-   *
-   * is changed to :
-   *  {} [{}] {}:{} {:<12} {} -
-   *
-   *  with a order index of :
-   *  i: 0 order idx[i] is: 0 - %(time)
-   *  i: 1 order idx[i] is: 2 - %(file_name)
-   *  i: 2 order idx[i] is: 10 - empty
-   *  i: 3 order idx[i] is: 4 - %(log_level)
-   *  i: 4 order idx[i] is: 10 - empty
-   *  i: 5 order idx[i] is: 3 - %(line_number)
-   *  i: 6 order idx[i] is: 5 - %(logger)
-   *  i: 7 order idx[i] is: 10 - empty
-   *  i: 8 order idx[i] is: 1 - %(thread_id)
-   *  i: 9 order idx[i] is: 10 - empty
-   *  i: 10 order idx[i] is: 10 - empty
-   * @tparam Args Args
-   * @param is_set_in_pattern is set in pattern
-   * @param pattern pattern
-   * @param args args
-   * @return process_id pattern
+   * Splits the pattern into literal text and %(attribute[:format_spec]) parts.
+   * e.g. "%(time) [%(thread_id)] %(log_level:<12) - " becomes
+   *   {"", Time}, {" [", ThreadId}, {"] ", LogLevel, "<12"} and the trailing literal " - "
    */
-  template <typename... Args>
-  QUILL_NODISCARD std::pair<std::string, std::array<size_t, PatternFormatter::Attribute::ATTR_NR_ITEMS>> _generate_fmt_format_string(
-    std::bitset<PatternFormatter::Attribute::ATTR_NR_ITEMS>& is_set_in_pattern, std::string pattern,
-    Args const&... args)
+  QUILL_ATTRIBUTE_COLD QUILL_NOINLINE void _set_pattern()
   {
-    // Attribute enum and the args we are passing here must be in sync
-    static_assert(PatternFormatter::Attribute::ATTR_NR_ITEMS == sizeof...(Args));
+    std::string pattern = _options.format_pattern;
 
     if (_options.pattern_suffix != PatternFormatterOptions::NO_SUFFIX)
     {
       pattern += _options.pattern_suffix;
     }
 
-    std::array<size_t, PatternFormatter::Attribute::ATTR_NR_ITEMS> order_index{};
-    order_index.fill(PatternFormatter::Attribute::ATTR_NR_ITEMS - 1);
+    size_t literal_begin = 0;
+    size_t pos = 0;
 
-    std::array<fmtquill::detail::named_arg_info<char>, PatternFormatter::Attribute::ATTR_NR_ITEMS> named_args{};
-    _store_named_args<0, 0>(named_args, args...);
-    uint8_t arg_idx = 0;
-
-    // we will replace all %(....) with {} to construct a string to pass to fmt library
-    size_t arg_identifier_pos = pattern.find_first_of('%');
-    while (arg_identifier_pos != std::string::npos)
+    while (pos < pattern.size())
     {
-      if (size_t const open_paren_pos = pattern.find_first_of('(', arg_identifier_pos);
-          open_paren_pos != std::string::npos && (open_paren_pos - arg_identifier_pos) == 1)
+      char const c = pattern[pos];
+      bool const has_next = (pos + 1u) < pattern.size();
+
+      if ((c == '{') || (c == '}'))
       {
-        // if we found '%(' we have a matching pattern and we now need to get the closed paren
-        size_t const closed_paren_pos = pattern.find_first_of(')', open_paren_pos);
-
-        if (closed_paren_pos == std::string::npos)
-        {
-          QUILL_THROW(QuillError{"Invalid format pattern"});
-        }
-
-        // We have everything, get the substring, this time including '%( )'
-        std::string attr = pattern.substr(arg_identifier_pos, (closed_paren_pos + 1) - arg_identifier_pos);
-
-        // find any user format specifiers
-        size_t const pos = attr.find(':');
-        std::string attr_name;
-
-        if (pos != std::string::npos)
-        {
-          // we found user format specifiers that we want to keep.
-          // e.g. %(short_source_location:<32)
-
-          // Get only the format specifier
-          // e.g. :<32
-          std::string custom_format_specifier = attr.substr(pos);
-          custom_format_specifier.pop_back(); // remove the ")"
-
-          // replace with the pattern with the correct value
-          std::string value;
-          value += "{";
-          value += custom_format_specifier;
-          value += "}";
-
-          // e.g. {:<32}
-          pattern.replace(arg_identifier_pos, attr.length(), value);
-
-          // Get the part that is the named argument
-          // e.g. short_source_location
-          attr_name = attr.substr(2, pos - 2);
-        }
-        else
-        {
-          // Make the replacement.
-          pattern.replace(arg_identifier_pos, attr.length(), "{}");
-
-          // Get the part that is the named argument
-          // e.g. short_source_location
-          attr.pop_back(); // remove the ")"
-
-          attr_name = attr.substr(2, attr.size());
-        }
-
-        // reorder
-        int id = -1;
-
-        for (size_t i = 0; i < PatternFormatter::Attribute::ATTR_NR_ITEMS; ++i)
-        {
-          if (named_args[i].name == attr_name)
-          {
-            id = named_args[i].id;
-            break;
-          }
-        }
-
-        if (id < 0)
-        {
-          QUILL_THROW(QuillError{"Invalid format pattern, attribute with name \"" + attr_name + "\" is invalid"});
-        }
-
-        order_index[static_cast<size_t>(id)] = arg_idx++;
-
-        // Also set the value as used in the pattern in our bitset for lazy evaluation
-        PatternFormatter::Attribute const attr_enum_value = _attribute_from_string(attr_name);
-        is_set_in_pattern.set(attr_enum_value);
-
-        // Look for the next pattern to replace
-        arg_identifier_pos = pattern.find_first_of('%');
+        // Literal braces can be written directly; the doubled fmt spelling yields one brace
+        _literal_buffer += c;
+        pos += (has_next && (pattern[pos + 1u] == c)) ? 2u : 1u;
+        continue;
       }
-      else
+
+      if ((c != '%') || !has_next || (pattern[pos + 1u] != '('))
       {
-        // search for the next '%'
-        arg_identifier_pos = pattern.find_first_of('%', arg_identifier_pos + 1);
+        _literal_buffer += c;
+        ++pos;
+        continue;
       }
+
+      size_t const closed_paren_pos = pattern.find(')', pos + 2u);
+
+      if (closed_paren_pos == std::string::npos)
+      {
+        QUILL_THROW(QuillError{"Invalid format pattern"});
+      }
+
+      std::string_view const attr{pattern.data() + pos + 2u, closed_paren_pos - (pos + 2u)};
+      size_t const colon_pos = attr.find(':');
+      std::string_view const attr_name = attr.substr(0, colon_pos);
+
+      size_t attr_index = 0;
+      while ((attr_index < _attribute_names.size()) && (_attribute_names[attr_index] != attr_name))
+      {
+        ++attr_index;
+      }
+
+      if (attr_index == _attribute_names.size())
+      {
+        QUILL_THROW(QuillError{"Invalid format pattern, attribute with name \"" +
+                               std::string{attr_name} + "\" is invalid"});
+      }
+
+      if (_is_set_in_pattern.test(attr_index))
+      {
+        QUILL_THROW(QuillError{"Invalid format pattern, attribute with name \"" +
+                               std::string{attr_name} + "\" is used more than once"});
+      }
+
+      _is_set_in_pattern.set(attr_index);
+
+      FormatPart part{
+        literal_begin, _literal_buffer.size() - literal_begin, static_cast<Attribute>(attr_index), {}, false};
+
+      if (colon_pos != std::string_view::npos)
+      {
+        part.specs = _parse_format_specs(attr.substr(colon_pos + 1u));
+        part.has_format_specs = true;
+        part.is_padding_only = _is_padding_only(part.specs);
+      }
+
+      _format_parts.push_back(part);
+      literal_begin = _literal_buffer.size();
+      pos = closed_paren_pos + 1u;
     }
 
-    return std::make_pair(pattern, order_index);
+    _trailing_literal_pos = literal_begin;
   }
 
   /***/
-  QUILL_ATTRIBUTE_HOT std::string_view _format(
-    uint64_t timestamp, std::string_view thread_id, std::string_view thread_name,
-    std::string_view process_id, std::string_view logger, std::string_view log_level_description,
-    std::string_view log_level_short_code, MacroMetadata const& log_statement_metadata,
-    std::vector<std::pair<std::string, std::string>> const* named_args, std::string_view log_msg)
+  QUILL_NODISCARD QUILL_ATTRIBUTE_COLD QUILL_NOINLINE static fmtquill::format_specs _parse_format_specs(std::string_view spec)
   {
+    fmtquill::detail::dynamic_format_specs<char> specs;
+
+    auto const parse = [&specs, spec]()
+    {
+      fmtquill::parse_context<char> parse_context{fmtquill::string_view{spec.data(), spec.size()}};
+      char const* const end = spec.data() + spec.size();
+      char const* const parsed_end = fmtquill::detail::parse_format_specs(
+        spec.data(), end, specs, parse_context, fmtquill::detail::type::string_type);
+
+      if (parsed_end != end)
+      {
+        fmtquill::report_error("invalid format specifier");
+      }
+
+      if (specs.dynamic())
+      {
+        fmtquill::report_error("width/precision is not integer");
+      }
+    };
+
+#if defined(QUILL_NO_EXCEPTIONS)
+    parse();
+#else
+    try
+    {
+      parse();
+    }
+    catch (fmtquill::format_error const& error)
+    {
+      QUILL_THROW(QuillError{"Invalid format pattern: " + std::string{error.what()}});
+    }
+#endif
+
+    return specs;
+  }
+
+  /**
+   * @return true if `specs` only set a width, with an optional single-byte fill and an alignment.
+   * fmt pads a string by its display width, which it measures by decoding every code point. The
+   * display width of ASCII text is its length, so _format() pads ASCII values itself.
+   */
+  QUILL_NODISCARD static bool _is_padding_only(fmtquill::format_specs const& specs) noexcept
+  {
+    return (specs.width > 0) && (specs.precision < 0) &&
+      (specs.dynamic_width() == fmtquill::arg_id_kind::none) &&
+      (specs.dynamic_precision() == fmtquill::arg_id_kind::none) &&
+      ((specs.type() == fmtquill::presentation_type::none) ||
+       (specs.type() == fmtquill::presentation_type::string)) &&
+      (specs.sign() == fmtquill::sign::none) && !specs.alt() && !specs.localized() &&
+      (specs.fill_size() == 1) && (specs.align() != fmtquill::align::numeric);
+  }
+
+  /** @return true if every byte of `text` is ASCII */
+  QUILL_NODISCARD static bool _is_ascii(std::string_view text) noexcept
+  {
+    uint64_t bits{0};
+    size_t pos{0};
+
+    for (; (pos + sizeof(uint64_t)) <= text.size(); pos += sizeof(uint64_t))
+    {
+      uint64_t block;
+      std::memcpy(&block, text.data() + pos, sizeof(block));
+      bits |= block;
+    }
+
+    for (; pos < text.size(); ++pos)
+    {
+      bits |= static_cast<unsigned char>(text[pos]);
+    }
+
+    return (bits & 0x8080808080808080ull) == 0;
+  }
+
+  /**
+   * Writes `value` formatted with `specs`. fmt truncates a string to the precision by its display
+   * width, which it measures by decoding every code point. ASCII text is one column per byte, so an
+   * ASCII value is truncated here and fmt only pads it. Out of line, like the fmt call it replaces,
+   * so that the common path of _format() is unchanged.
+   */
+  QUILL_NOINLINE static void _write_formatted(fmtquill::appender out, std::string_view value,
+                                              fmtquill::format_specs const& specs)
+  {
+    if ((specs.precision >= 0) && (specs.type() != fmtquill::presentation_type::debug))
+    {
+      std::string_view const truncated_value = value.substr(0, static_cast<size_t>(specs.precision));
+
+      if (_is_ascii(truncated_value))
+      {
+        (void)fmtquill::detail::write_bytes<char>(
+          out, fmtquill::string_view{truncated_value.data(), truncated_value.size()}, specs);
+        return;
+      }
+    }
+
+    (void)fmtquill::detail::write<char>(out, fmtquill::string_view{value.data(), value.size()}, specs);
+  }
+
+  /** Appends an ASCII `value` padded as fmt pads a string: aligned left unless specified */
+  void _append_padded(std::string_view value, fmtquill::format_specs const& specs)
+  {
+    auto const width = static_cast<size_t>(specs.width);
+    size_t const padding = (width > value.size()) ? (width - value.size()) : 0;
+    size_t const left_padding = (specs.align() == fmtquill::align::right) ? padding
+      : (specs.align() == fmtquill::align::center)                        ? padding / 2
+                                                                          : 0;
+
+    size_t const offset = _formatted_log_message_buffer.size();
+    _formatted_log_message_buffer.try_resize(offset + value.size() + padding);
+
+    char* const dest = _formatted_log_message_buffer.data() + offset;
+    size_t const right_padding = padding - left_padding;
+
+    if ((left_padding != 0) && (right_padding != 0))
+    {
+      // Centred: one fill across the field costs less than two, and the copy overwrites the middle
+      std::memset(dest, specs.fill_unit<char>(), value.size() + padding);
+    }
+    else if (left_padding != 0)
+    {
+      std::memset(dest, specs.fill_unit<char>(), left_padding);
+    }
+    else if (right_padding != 0)
+    {
+      std::memset(dest + value.size(), specs.fill_unit<char>(), right_padding);
+    }
+
+    if (!value.empty())
+    {
+      std::memcpy(dest + left_padding, value.data(), value.size());
+    }
+  }
+
+  /***/
+  template <size_t I, typename T>
+  void _set_arg_val(T const& arg)
+  {
+    _attribute_values[I] = arg;
+  }
+
+  /**
+   * Formats the named arguments as "name: value, name: value". Out of line so that its appends do
+   * not stop the compiler from inlining the ones in _format()
+   */
+  QUILL_NOINLINE std::string_view _format_named_args(std::vector<std::pair<std::string, std::string>> const* named_args)
+  {
+    _formatted_named_args_buffer.clear();
+
+    if (named_args)
+    {
+      for (size_t i = 0; i < named_args->size(); ++i)
+      {
+        detail::append_to_buffer(_formatted_named_args_buffer, (*named_args)[i].first);
+        detail::append_to_buffer(_formatted_named_args_buffer, std::string_view{": "});
+        detail::append_to_buffer(_formatted_named_args_buffer, (*named_args)[i].second);
+
+        if (i != named_args->size() - 1)
+        {
+          detail::append_to_buffer(_formatted_named_args_buffer, std::string_view{", "});
+        }
+      }
+    }
+
+    return std::string_view{_formatted_named_args_buffer.data(), _formatted_named_args_buffer.size()};
+  }
+
+  /***/
+  QUILL_ATTRIBUTE_HOT std::string_view _format(LogRecord const& record, std::string_view log_msg)
+  {
+    MacroMetadata const& log_statement_metadata = *record.log_metadata;
+    std::vector<std::pair<std::string, std::string>> const* named_args = record.named_args;
+
     if (_is_set_in_pattern[Attribute::Time])
     {
-      _set_arg_val<Attribute::Time>(_timestamp_formatter.format_timestamp(std::chrono::nanoseconds{timestamp}));
+      _set_arg_val<Attribute::Time>(
+        _timestamp_formatter.format_timestamp(std::chrono::nanoseconds{record.log_timestamp}));
     }
 
     if (_is_set_in_pattern[Attribute::FileName])
@@ -493,12 +595,12 @@ private:
 
     if (_is_set_in_pattern[Attribute::LogLevel])
     {
-      _set_arg_val<Attribute::LogLevel>(log_level_description);
+      _set_arg_val<Attribute::LogLevel>(record.log_level_description);
     }
 
     if (_is_set_in_pattern[Attribute::LogLevelShortCode])
     {
-      _set_arg_val<Attribute::LogLevelShortCode>(log_level_short_code);
+      _set_arg_val<Attribute::LogLevelShortCode>(record.log_level_short_code);
     }
 
     if (_is_set_in_pattern[Attribute::LineNumber])
@@ -508,7 +610,7 @@ private:
 
     if (_is_set_in_pattern[Attribute::Logger])
     {
-      _set_arg_val<Attribute::Logger>(logger);
+      _set_arg_val<Attribute::Logger>(record.logger_name);
     }
 
     if (_is_set_in_pattern[Attribute::FullPath])
@@ -518,17 +620,17 @@ private:
 
     if (_is_set_in_pattern[Attribute::ThreadId])
     {
-      _set_arg_val<Attribute::ThreadId>(thread_id);
+      _set_arg_val<Attribute::ThreadId>(record.thread_id);
     }
 
     if (_is_set_in_pattern[Attribute::ThreadName])
     {
-      _set_arg_val<Attribute::ThreadName>(thread_name);
+      _set_arg_val<Attribute::ThreadName>(record.thread_name);
     }
 
     if (_is_set_in_pattern[Attribute::ProcessId])
     {
-      _set_arg_val<Attribute::ProcessId>(process_id);
+      _set_arg_val<Attribute::ProcessId>(record.process_id);
     }
 
     if (_is_set_in_pattern[Attribute::SourceLocation])
@@ -536,7 +638,6 @@ private:
       _set_arg_val<Attribute::SourceLocation>(_process_source_location_path(
         log_statement_metadata.source_location(), _options.source_location_path_strip_prefix,
         _options.source_location_remove_relative_paths));
-      ;
     }
 
     if (_is_set_in_pattern[Attribute::ShortSourceLocation])
@@ -546,32 +647,27 @@ private:
 
     if (_is_set_in_pattern[Attribute::NamedArgs])
     {
-      _formatted_named_args_buffer.clear();
+      _set_arg_val<Attribute::NamedArgs>(_format_named_args(named_args));
+    }
 
-      if (named_args)
-      {
-        for (size_t i = 0; i < named_args->size(); ++i)
-        {
-          _formatted_named_args_buffer.append((*named_args)[i].first);
-          _formatted_named_args_buffer.append(std::string_view{": "});
-          _formatted_named_args_buffer.append((*named_args)[i].second);
-
-          if (i != named_args->size() - 1)
-          {
-            _formatted_named_args_buffer.append(std::string_view{", "});
-          }
-        }
-      }
-
-      _set_arg_val<Attribute::NamedArgs>(
-        std::string_view{_formatted_named_args_buffer.data(), _formatted_named_args_buffer.size()});
+    if (_is_set_in_pattern[Attribute::Mdc])
+    {
+      _set_arg_val<Attribute::Mdc>(record.mdc);
     }
 
     if (_is_set_in_pattern[Attribute::Tags])
     {
       if (log_statement_metadata.tags())
       {
-        _set_arg_val<Attribute::Tags>(std::string_view{log_statement_metadata.tags()});
+        if (_options.process_tags)
+        {
+          _processed_tags = _options.process_tags(log_statement_metadata.tags());
+          _set_arg_val<Attribute::Tags>(_processed_tags);
+        }
+        else
+        {
+          _set_arg_val<Attribute::Tags>(std::string_view{log_statement_metadata.tags()});
+        }
       }
       else
       {
@@ -581,19 +677,43 @@ private:
 
     _set_arg_val<Attribute::Message>(log_msg);
 
-    fmtquill::vformat_to(std::back_inserter(_formatted_log_message_buffer), _fmt_format,
-                         fmtquill::basic_format_args(_args.data(), static_cast<int>(_args.size())));
+    fmtquill::appender out{_formatted_log_message_buffer};
+
+    for (FormatPart const& part : _format_parts)
+    {
+      detail::append_to_buffer(_formatted_log_message_buffer,
+                               std::string_view{_literal_buffer.data() + part.literal_pos, part.literal_size});
+
+      std::string_view const value = _attribute_values[part.attribute];
+      if (!part.has_format_specs)
+      {
+        // All pattern attributes are string views, so the common case needs no fmt dispatch.
+        detail::append_to_buffer(_formatted_log_message_buffer, value);
+      }
+      else if (part.is_padding_only && _is_ascii(value))
+      {
+        _append_padded(value, part.specs);
+      }
+      else
+      {
+        _write_formatted(out, value, part.specs);
+      }
+    }
+
+    detail::append_to_buffer(_formatted_log_message_buffer,
+                             std::string_view{_literal_buffer.data() + _trailing_literal_pos,
+                                              _literal_buffer.size() - _trailing_literal_pos});
 
     return std::string_view{_formatted_log_message_buffer.data(), _formatted_log_message_buffer.size()};
   }
 
 private:
   PatternFormatterOptions _options;
-  std::string _fmt_format;
+  std::string _literal_buffer;
+  std::vector<FormatPart> _format_parts;
+  size_t _trailing_literal_pos{0};
 
-  /** Each named argument in the format_pattern is mapped in order to this array **/
-  std::array<size_t, Attribute::ATTR_NR_ITEMS> _order_index{};
-  std::array<fmtquill::basic_format_arg<fmtquill::format_context>, Attribute::ATTR_NR_ITEMS> _args{};
+  std::array<std::string_view, Attribute::ATTR_NR_ITEMS> _attribute_values{};
   std::bitset<Attribute::ATTR_NR_ITEMS> _is_set_in_pattern;
 
   /** class responsible for formatting the timestamp */
@@ -603,6 +723,9 @@ private:
    * re-allocations **/
   fmtquill::basic_memory_buffer<char, 512> _formatted_log_message_buffer;
   fmtquill::basic_memory_buffer<char, 512> _formatted_named_args_buffer;
+  std::string _processed_tags;
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

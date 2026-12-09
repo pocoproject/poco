@@ -12,15 +12,18 @@
 #include "quill/core/QuillError.h"
 #include "quill/core/TimeUtilities.h"
 
-#include <array>
-#include <chrono>
-#include <cstdint>
-#include <cstdlib>
-#include <ctime>
-#include <map>
-#include <string>
-#include <utility>
-#include <vector>
+#ifndef QUILL_MODULE
+  #include <array>
+  #include <cstdint>
+  #include <cstdlib>
+  #include <ctime>
+  #include <limits>
+  #include <map>
+  #include <string>
+  #include <string_view>
+  #include <utility>
+  #include <vector>
+#endif
 
 QUILL_BEGIN_NAMESPACE
 
@@ -49,24 +52,37 @@ namespace detail
 class StringFromTime
 {
 public:
-  /***/
-  QUILL_ATTRIBUTE_COLD void init(std::string timestamp_format, Timezone timezone)
+  /**
+   * @return empty, or the first time-of-day specifier that cannot be cached, e.g. `%-H` or `%X`.
+   * A format containing one is formatted with strftime() on every call instead.
+   */
+  QUILL_ATTRIBUTE_COLD std::string init(std::string timestamp_format, Timezone timezone)
   {
     _timestamp_format = std::move(timestamp_format);
     _time_zone = timezone;
 
-    if (_timestamp_format.find("%X") != std::string::npos)
-    {
-      QUILL_THROW(QuillError("`%X` as format modifier is not currently supported in format: " + _timestamp_format));
-    }
+#if defined(__MINGW32__) && !defined(_UCRT)
+    // msvcrt.dll, the C runtime before the Universal one, has no %r
+    _replace_unescaped_modifier(_timestamp_format, "%r", "%I:%M:%S %p");
+#endif
+
+    std::string uncached_specifier = _find_uncached_time_of_day_specifier(_timestamp_format);
 
     // We first look for some special format modifiers and replace them
-    _replace_all(_timestamp_format, "%r", "%I:%M:%S %p");
-    _replace_all(_timestamp_format, "%R", "%H:%M");
-    _replace_all(_timestamp_format, "%T", "%H:%M:%S");
+    _replace_unescaped_modifier(_timestamp_format, "%R", "%H:%M");
+    _replace_unescaped_modifier(_timestamp_format, "%T", "%H:%M:%S");
 
     // Populate the initial parts that we will use to generate a pre-formatted string
     _populate_initial_parts(_timestamp_format);
+
+    if (!uncached_specifier.empty())
+    {
+      // Every timestamp is now earlier than the cached one, so format_timestamp() always takes
+      // its strftime() path and the time of day cannot go stale
+      _cached_timestamp = (std::numeric_limits<time_t>::max)();
+    }
+
+    return uncached_specifier;
   }
 
   /***/
@@ -74,10 +90,25 @@ public:
   {
     // First we check for the edge case where the given timestamp is back in time. This is when
     // the timestamp provided is less than our cached_timestamp. We only expect to format timestamps
-    // that are incrementing not those back in time. In this case we just fall back to calling strfime
+    // that are incrementing not those back in time. In this case we just fall back to calling strfime.
+    // init() also routes every call here when the format has a specifier that cannot be cached
     if (timestamp < _cached_timestamp)
     {
-      _fallback_formatted = _safe_strftime(_timestamp_format.data(), timestamp, _time_zone).data();
+      // Format part by part so that %s can bypass strftime; strftime's %s round-trips through
+      // mktime() which interprets the broken-down time as local time and produces a
+      // utc-offset-shifted value in GmtTime mode
+      _fallback_formatted.clear();
+      for (auto const& format_part : _initial_parts)
+      {
+        if (format_part == "%s")
+        {
+          _fallback_formatted.append(std::to_string(timestamp));
+        }
+        else
+        {
+          _fallback_formatted.append(_safe_strftime(format_part.data(), timestamp, _time_zone));
+        }
+      }
       return _fallback_formatted;
     }
 
@@ -129,10 +160,31 @@ public:
     // cache this timestamp
     _cached_timestamp = timestamp;
 
+    if (QUILL_UNLIKELY(_cached_epoch_seconds_width != 0))
+    {
+      size_t const epoch_seconds_width = _decimal_width(_cached_timestamp);
+      if (epoch_seconds_width != _cached_epoch_seconds_width)
+      {
+        _next_recalculation_timestamp = 0;
+        return format_timestamp(timestamp);
+      }
+    }
+
     // Add the timestamp_diff to the cached seconds and calculate the new hours minutes seconds.
     // Note: cached_seconds could be in gmtime or localtime but we don't care as we are just
     // adding the difference.
     _cached_seconds += static_cast<uint32_t>(timestamp_diff);
+
+    if (QUILL_UNLIKELY(_cached_seconds >= 86400))
+    {
+      // This is purely defensive
+      // - GMT mode: recalc boundaries align exactly with midnight/noon, so _cached_seconds can never exceed 86399 in the incremental path
+      // - LocalTime mode: triggerable on machines in non-UTC-aligned timezones, or during DST transitions
+
+      // Force a full recalculation
+      _next_recalculation_timestamp = 0;
+      return format_timestamp(timestamp);
+    }
 
     uint32_t total_seconds = _cached_seconds;
     uint32_t const hours = total_seconds / 3600;
@@ -195,8 +247,7 @@ public:
         }
         break;
       case format_type::s:
-        // Timestamp in seconds always changes
-        fmtquill::format_to(&_pre_formatted_ts[index.first], "{:10}", _cached_timestamp);
+        fmtquill::format_to(&_pre_formatted_ts[index.first], "{}", _cached_timestamp);
         break;
       default:
         abort();
@@ -204,6 +255,104 @@ public:
     }
 
     return _pre_formatted_ts;
+  }
+
+  /**
+   * Only the exact %H, %M, %S, %I, %k, %l and %s specifiers are refreshed from the cached time.
+   * Composite specifiers that embed the time of day (%X, %c, BSD %+), and time-of-day specifiers
+   * with a strftime flag, width or E/O modifier (e.g. %-H, %_M, %10S, %OI, %Es), would be cached as
+   * static text and print a stale time until the next recalculation.
+   * @return the first such specifier, or empty if the format can be cached
+   */
+  QUILL_NODISCARD QUILL_ATTRIBUTE_COLD static std::string _find_uncached_time_of_day_specifier(std::string const& timestamp_format)
+  {
+    constexpr std::string_view time_of_day_conversions{"HIklMSsTRrXc+"};
+    constexpr std::string_view strftime_flags{"-_0^#"};
+
+    for (size_t pos = 0; pos < timestamp_format.size(); ++pos)
+    {
+      if (timestamp_format[pos] != '%')
+      {
+        continue;
+      }
+
+      size_t const spec_begin = pos++;
+
+      if ((pos < timestamp_format.size()) && (timestamp_format[pos] == '%'))
+      {
+        // escaped percent sign
+        continue;
+      }
+
+      bool has_modifier{false};
+      while ((pos < timestamp_format.size()) &&
+             (strftime_flags.find(timestamp_format[pos]) != std::string_view::npos))
+      {
+        has_modifier = true;
+        ++pos;
+      }
+
+      while ((pos < timestamp_format.size()) && (timestamp_format[pos] >= '0') && (timestamp_format[pos] <= '9'))
+      {
+        has_modifier = true;
+        ++pos;
+      }
+
+      if ((pos < timestamp_format.size()) && ((timestamp_format[pos] == 'E') || (timestamp_format[pos] == 'O')))
+      {
+        has_modifier = true;
+        ++pos;
+      }
+
+      if (pos >= timestamp_format.size())
+      {
+        break;
+      }
+
+      char const conversion = timestamp_format[pos];
+      // %r is among them: only in the C locale it is %I:%M:%S %p
+      bool const embeds_time_of_day =
+        (conversion == 'X') || (conversion == 'c') || (conversion == '+') || (conversion == 'r');
+
+      if (embeds_time_of_day ||
+          (has_modifier && (time_of_day_conversions.find(conversion) != std::string_view::npos)))
+      {
+        return timestamp_format.substr(spec_begin, pos - spec_begin + 1u);
+      }
+    }
+
+    return std::string{};
+  }
+
+  /***/
+  QUILL_NODISCARD static size_t _find_unescaped_modifier(std::string const& timestamp_format,
+                                                         std::string const& modifier) noexcept
+  {
+    size_t search_pos = 0;
+    while ((search_pos = timestamp_format.find(modifier, search_pos)) != std::string::npos)
+    {
+      if (!_is_escaped_percent(timestamp_format, search_pos))
+      {
+        return search_pos;
+      }
+
+      ++search_pos;
+    }
+
+    return std::string::npos;
+  }
+
+  /***/
+  QUILL_NODISCARD static bool _is_escaped_percent(std::string const& timestamp_format, size_t percent_pos) noexcept
+  {
+    size_t preceding_percent_count = 0;
+    while ((percent_pos > preceding_percent_count) &&
+           (timestamp_format[percent_pos - preceding_percent_count - 1] == '%'))
+    {
+      ++preceding_percent_count;
+    }
+
+    return (preceding_percent_count % 2u) != 0u;
   }
 
 protected:
@@ -252,7 +401,7 @@ protected:
   }
 
   /***/
-  void _populate_pre_formatted_string_and_cached_indexes(time_t timestamp)
+  QUILL_ATTRIBUTE_COLD QUILL_NOINLINE void _populate_pre_formatted_string_and_cached_indexes(time_t timestamp)
   {
     _cached_timestamp = timestamp;
 
@@ -281,8 +430,21 @@ protected:
     // Now run through all parts and call strftime
     for (auto const& format_part : _initial_parts)
     {
+      if (format_part == "%s")
+      {
+        // %s must not go through strftime: strftime converts the broken-down time back to an
+        // epoch value with mktime(), which interprets the fields as local time and produces a
+        // utc-offset-shifted value in GmtTime mode. The epoch value is timezone-independent,
+        // so we format the raw timestamp directly
+        std::string const formatted_epoch = std::to_string(_cached_timestamp);
+        _pre_formatted_ts.append(formatted_epoch);
+        _cached_indexes.emplace_back(_pre_formatted_ts.size() - formatted_epoch.size(), format_type::s);
+        _cached_epoch_seconds_width = formatted_epoch.size();
+        continue;
+      }
+
       // We call strftime on each part of the timestamp to format it.
-      _pre_formatted_ts += _safe_strftime(format_part.data(), _cached_timestamp, _time_zone).data();
+      _pre_formatted_ts.append(_safe_strftime(format_part.data(), _cached_timestamp, _time_zone));
 
       // If we formatted and appended to the string a time modifier also store the
       // current index in the string
@@ -310,15 +472,11 @@ protected:
       {
         _cached_indexes.emplace_back(_pre_formatted_ts.size() - 2, format_type::l);
       }
-      else if (format_part == "%s")
-      {
-        _cached_indexes.emplace_back(_pre_formatted_ts.size() - 10, format_type::s);
-      }
     }
   }
 
   /***/
-  std::pair<std::string, std::string> static _split_timestamp_format_once(std::string& timestamp_format) noexcept
+  QUILL_ATTRIBUTE_COLD static std::pair<std::string, std::string> _split_timestamp_format_once(std::string& timestamp_format)
   {
     // don't make this static as it breaks on windows with atexit when backend worker stops
     std::array<std::string, 7> const modifiers{"%H", "%M", "%S", "%I", "%k", "%l", "%s"};
@@ -331,7 +489,7 @@ protected:
 
     for (auto const& modifier : modifiers)
     {
-      if (auto const search = timestamp_format.find(modifier); search != std::string::npos)
+      if (auto const search = _find_unescaped_modifier(timestamp_format, modifier); search != std::string::npos)
       {
         // Add the index and the modifier string to our map
         found_format_modifiers.emplace(search, modifier);
@@ -365,13 +523,11 @@ protected:
   }
 
   /***/
-  QUILL_NODISCARD static std::vector<char> _safe_strftime(char const* format_string, time_t timestamp, Timezone timezone)
+  QUILL_NODISCARD static std::string _safe_strftime(char const* format_string, time_t timestamp, Timezone timezone)
   {
     if (format_string[0] == '\0')
     {
-      std::vector<char> res;
-      res.push_back('\0');
-      return res;
+      return std::string{};
     }
 
     // Convert timestamp to time_info
@@ -385,27 +541,21 @@ protected:
       gmtime_rs(reinterpret_cast<time_t const*>(std::addressof(timestamp)), std::addressof(time_info));
     }
 
-    // Create a buffer to call strftimex
-    std::vector<char> buffer;
-    buffer.resize(32);
-    size_t res = strftime(&buffer[0], buffer.size(), format_string, std::addressof(time_info));
-
-    while (res == 0)
-    {
-      // if strftime fails we will reserve more space
-      buffer.resize(buffer.size() * 2);
-      res = strftime(&buffer[0], buffer.size(), format_string, std::addressof(time_info));
-    }
-
-    return buffer;
+    return format_strftime(format_string, time_info, timezone);
   }
 
   /***/
-  static void _replace_all(std::string& str, std::string const& old_value, std::string const& new_value) noexcept
+  static void _replace_unescaped_modifier(std::string& str, std::string const& old_value, std::string const& new_value)
   {
     std::string::size_type pos = 0u;
     while ((pos = str.find(old_value, pos)) != std::string::npos)
     {
+      if (_is_escaped_percent(str, pos))
+      {
+        ++pos;
+        continue;
+      }
+
       str.replace(pos, old_value.length(), new_value);
       pos += new_value.length();
     }
@@ -425,34 +575,50 @@ protected:
     return next_quarter_hour_ts;
   }
 
-  /***/
+  /**
+   * In UTC noon and midnight are the multiples of 12 hours since epoch
+   * @return the greatest time_t in the last half day that it can hold, which has no next one
+   */
   QUILL_NODISCARD static time_t _next_noon_or_midnight_timestamp(time_t timestamp) noexcept
   {
-    // Get the current date and time now as time_info
-    tm time_info;
-    gmtime_rs(&timestamp, &time_info);
+    constexpr time_t half_day{12 * 60 * 60};
+    constexpr time_t max_timestamp{(std::numeric_limits<time_t>::max)()};
+    return ((timestamp / half_day) < (max_timestamp / half_day)) ? ((timestamp / half_day) + 1) * half_day
+                                                                 : max_timestamp;
+  }
 
-    if (time_info.tm_hour < 12)
+  /***/
+  QUILL_NODISCARD static size_t _decimal_width(time_t timestamp) noexcept
+  {
+    size_t width = 0;
+
+    using unsigned_time_t = std::make_unsigned_t<time_t>;
+    unsigned_time_t magnitude = 0;
+
+    if constexpr (std::is_signed_v<time_t>)
     {
-      // we are before noon, so calculate noon
-      time_info.tm_hour = 11;
-      time_info.tm_min = 59;
-      time_info.tm_sec = 59; // we add 1 second later
+      if (timestamp < 0)
+      {
+        width = 1; // '-'
+        magnitude = static_cast<unsigned_time_t>(-(timestamp + 1)) + 1;
+      }
+      else
+      {
+        magnitude = static_cast<unsigned_time_t>(timestamp);
+      }
     }
     else
     {
-      // we are after noon so we calculate midnight
-      time_info.tm_hour = 23;
-      time_info.tm_min = 59;
-      time_info.tm_sec = 59; // we add 1 second later
+      magnitude = static_cast<unsigned_time_t>(timestamp);
     }
 
-    // convert back to time since epoch
-    std::chrono::system_clock::time_point const next_midnight =
-      std::chrono::system_clock::from_time_t(detail::timegm(&time_info));
+    do
+    {
+      ++width;
+      magnitude /= 10;
+    } while (magnitude != 0);
 
-    // returns seconds since epoch of the next midnight.
-    return std::chrono::duration_cast<std::chrono::seconds>(next_midnight.time_since_epoch()).count() + 1;
+    return width;
   }
 
 private:
@@ -488,6 +654,7 @@ private:
 
   /** gmtime or localtime */
   Timezone _time_zone{Timezone::GmtTime};
+  size_t _cached_epoch_seconds_width{0};
 };
 } // namespace detail
 

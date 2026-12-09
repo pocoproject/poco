@@ -8,76 +8,18 @@
 
 #include "quill/core/Attributes.h"
 
-#include <cstddef>
-#include <cstdint>
+#ifndef QUILL_MODULE
+  #include <cstddef>
+  #include <cstdint>
+#endif
 
 #if defined(QUILL_ENABLE_ASSERTIONS) || !defined(NDEBUG)
 
-  #include <cstdio>
-  #include <cstdlib>
-
-#endif
-
-/**
- * Convert number to string
- */
-#define QUILL_AS_STR(x) #x
-#define QUILL_STRINGIFY(x) QUILL_AS_STR(x)
-
-#if !defined(QUILL_THREAD_LOCAL)
-  #if defined(__GNUC__) && defined(__linux__)
-    #define QUILL_THREAD_LOCAL __thread
-  #else
-    #define QUILL_THREAD_LOCAL thread_local
-  #endif
-#endif
-
-#if !defined(QUILL_MAGIC_SEPARATOR)
-  #define QUILL_MAGIC_SEPARATOR "\x01\x02\x03"
-#endif
-
-#if !defined(QUILL_FUNCTION_NAME)
-  #if defined(QUILL_DISABLE_FUNCTION_NAME) && defined(QUILL_DETAILED_FUNCTION_NAME)
-    #error "QUILL_DISABLE_FUNCTION_NAME and QUILL_DETAILED_FUNCTION_NAME are mutually exclusive"
+  #ifndef QUILL_MODULE
+    #include <cstdio>
+    #include <cstdlib>
   #endif
 
-  #if defined(QUILL_DISABLE_FUNCTION_NAME)
-    #define QUILL_FUNCTION_NAME ""
-  #elif defined(QUILL_DETAILED_FUNCTION_NAME)
-    #if defined(_MSC_VER)
-      #define QUILL_FUNCTION_NAME __FUNCSIG__
-    #elif defined(__clang__) || defined(__GNUC__) || defined(__INTEL_COMPILER)
-      #define QUILL_FUNCTION_NAME __PRETTY_FUNCTION__
-    #else
-      #define QUILL_FUNCTION_NAME __FUNCTION__
-    #endif
-  #else
-    #define QUILL_FUNCTION_NAME __FUNCTION__
-  #endif
-#endif
-
-#if !defined(QUILL_FILE_NAME)
-  #if defined(QUILL_DISABLE_FILE_INFO)
-    #define QUILL_FILE_NAME ""
-  #else
-    #define QUILL_FILE_NAME __FILE__
-  #endif
-#endif
-
-#if !defined(QUILL_LINE_NO)
-  #if defined(QUILL_DISABLE_FILE_INFO)
-    #define QUILL_LINE_NO 0
-  #else
-    #define QUILL_LINE_NO __LINE__
-  #endif
-#endif
-
-#if !defined(QUILL_FILE_INFO)
-  #if defined(QUILL_DISABLE_FILE_INFO)
-    #define QUILL_FILE_INFO ""
-  #else
-    #define QUILL_FILE_INFO QUILL_FILE_NAME ":" QUILL_STRINGIFY(QUILL_LINE_NO)
-  #endif
 #endif
 
 #if !defined(QUILL_ASSERT)
@@ -126,23 +68,16 @@ namespace detail
  * Note: On FreeBSD, CACHE_LINE_SIZE is defined in a system header,
  * so we use a prefix to avoid naming conflicts.
  */
-static constexpr size_t QUILL_CACHE_LINE_SIZE{64u};
-static constexpr size_t QUILL_CACHE_LINE_ALIGNED{2 * QUILL_CACHE_LINE_SIZE};
-
-// define our own PATH_PREFERRED_SEPARATOR to not include <filesystem>
-#if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
-// Regular Windows (MSVC, MinGW): use backslashes
-static constexpr wchar_t PATH_PREFERRED_SEPARATOR = L'\\';
-#else
-// Non-Windows OR Clang on Windows: use forward slashes
-static constexpr char PATH_PREFERRED_SEPARATOR = '/';
-#endif
+inline constexpr size_t QUILL_CACHE_LINE_SIZE{64u};
+inline constexpr size_t QUILL_CACHE_LINE_ALIGNED{2 * QUILL_CACHE_LINE_SIZE};
 } // namespace detail
+
+QUILL_BEGIN_EXPORT
 
 /**
  * Enum to select a queue type
  */
-enum class QueueType
+enum class QueueType : uint8_t
 {
   UnboundedBlocking,
   UnboundedDropping,
@@ -160,8 +95,16 @@ enum class Timezone : uint8_t
 };
 
 /**
- * Enum for the used clock type
+ * Enum to indicate why a sink flush was requested
  */
+enum class SinkFlushReason : uint8_t
+{
+  Periodic, /**< Backend idle/maintenance flush. */
+  Explicit, /**< Explicit flush requested through logger->flush_log(). */
+  Final     /**< Final flush requested during backend shutdown. */
+};
+
+/** Runtime clock selection for a logger. */
 enum class ClockSourceType : uint8_t
 {
   Tsc,
@@ -169,14 +112,32 @@ enum class ClockSourceType : uint8_t
   User
 };
 
+/** Representation returned by a clock's now() function. */
+enum class TimestampType : uint8_t
+{
+  /** Raw TSC ticks. The backend converts them and orders the records like ClockSource::tsc() */
+  TscTicks,
+
+  /** Nanoseconds since the Unix epoch on the clock's own timeline, for simulated or replayed time */
+  EpochNanoseconds,
+
+  /**
+   * Nanoseconds since the Unix epoch from a clock that follows real time and agrees with the system
+   * clock, such as a PTP clock on UTC. The backend orders the records like ClockSource::system()
+   */
+  WallClockNanoseconds
+};
+
 /**
  * Enum for huge pages
  */
-enum class HugePagesPolicy
+enum class HugePagesPolicy : uint8_t
 {
   Never,  // Do not use huge pages
-  Always, // Use huge pages, fail if unavailable
-  Try     // Try huge pages, but fall back to normal pages if unavailable
+  Always, // Use 2 MiB huge pages, fail if unavailable
+  Try     // Try 2 MiB huge pages, but fall back to normal pages if unavailable
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

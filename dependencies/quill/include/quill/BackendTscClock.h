@@ -10,10 +10,14 @@
 #include "quill/core/Attributes.h"
 #include "quill/core/Rdtsc.h"
 
-#include <chrono>
-#include <cstdint>
+#ifndef QUILL_MODULE
+  #include <chrono>
+  #include <cstdint>
+#endif
 
 QUILL_BEGIN_NAMESPACE
+
+QUILL_BEGIN_EXPORT
 
 /**
  * @brief A utility class for accessing the Time Stamp Counter (TSC) clock used by the backend logging thread.
@@ -24,8 +28,8 @@ QUILL_BEGIN_NAMESPACE
  * Other threads can obtain timestamps synchronized with the TSC clock of the backend logging
  * thread, ensuring synchronization with log statement timestamps.
  *
- * If `ClockSourceType::Tsc` is not used by any Logger, this class reverts to using the system clock
- * for providing a timestamp.
+ * now() falls back to the system clock until the backend TSC clock is initialized by a log
+ * using ClockSource::tsc() or a user clock that returns TimestampType::TscTicks.
  *
  * @note For more accurate timestamps, consider reducing `rdtsc_resync_interval` in `BackendOptions`.
  * @note All methods of the class are thread-safe.
@@ -60,8 +64,9 @@ public:
   /**
    * Provides the current synchronized timestamp obtained using the TSC clock maintained by the backend logging thread.
    * @return A wall clock timestamp in nanoseconds since epoch, synchronized with the backend logging thread's TSC clock.
+   * @throws QuillError if the backend TSC configuration is invalid.
    */
-  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT static time_point now() noexcept
+  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT static time_point now()
   {
     uint64_t const ts = detail::BackendManager::instance().convert_rdtsc_to_epoch_time(detail::rdtsc());
 
@@ -89,12 +94,15 @@ public:
    * statements, the function may return zero.
    *
    * @return The time since the Unix epoch, in nanoseconds, corresponding to the given TSC counter value.
+   * @throws QuillError if the backend TSC configuration is invalid.
    */
-  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT static time_point to_time_point(RdtscVal rdtsc) noexcept
+  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT static time_point to_time_point(RdtscVal rdtsc)
   {
     return time_point{std::chrono::nanoseconds{
       detail::BackendManager::instance().convert_rdtsc_to_epoch_time(rdtsc.value())}};
   }
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

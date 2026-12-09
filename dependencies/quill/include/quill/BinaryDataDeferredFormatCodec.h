@@ -11,13 +11,17 @@
 #include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/InlinedVector.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
-#include <limits>
-#include <type_traits>
+#ifndef QUILL_MODULE
+  #include <cstddef>
+  #include <cstdint>
+  #include <cstring>
+  #include <limits>
+  #include <type_traits>
+#endif
 
 QUILL_BEGIN_NAMESPACE
+
+QUILL_BEGIN_EXPORT
 
 /**
  * @brief A non-owning view over binary data with type tagging support
@@ -43,8 +47,10 @@ public:
   template <typename U>
   BinaryData(U const* data, size_t size)
     : _data{reinterpret_cast<std::byte const*>(data)},
-      _size{size > std::numeric_limits<uint32_t>::max() ? std::numeric_limits<uint32_t>::max()
-                                                        : static_cast<uint32_t>(size)}
+      _size{_data == nullptr
+              ? 0u
+              : (size > (std::numeric_limits<uint32_t>::max)() ? (std::numeric_limits<uint32_t>::max)()
+                                                               : static_cast<uint32_t>(size))}
   {
     static_assert(sizeof(U) == 1, "BinaryData only accepts byte-sized element types");
   }
@@ -69,6 +75,8 @@ private:
   uint32_t _size{0};
 };
 
+QUILL_END_EXPORT
+
 /**
  * @brief Codec for efficient binary data logging with deferred formatting
  *
@@ -76,8 +84,8 @@ private:
  * 1. Copying the raw binary data to the log queue on the hot path (critical section)
  * 2. Deferring the actual formatting to the backend thread (non-critical section)
  *
- * Since the library always writes to human-readable log files, binary data must be formatted
- * appropriately in the formatter implementation :
+ * This codec writes the binary data as text, so the formatter must format it. To write the bytes
+ * themselves, use LOG_BINARY, BinaryWriter or PcapWriter instead. The formatter can:
  *
  * 1. Parse the binary data into a meaningful text representation
  *    (e.g., decode a protocol message into its fields)
@@ -118,18 +126,20 @@ private:
  * ```
  */
 
+QUILL_BEGIN_EXPORT
+
 template <typename T>
 struct BinaryDataDeferredFormatCodec
 {
   static_assert(std::is_same_v<BinaryData<typename T::ValueType>, T>,
                 "BinaryDataDeferredFormatCodec can only be used with BinaryData");
 
-  static size_t compute_encoded_size(detail::SizeCacheVector&, T const& arg)
+  static size_t compute_encoded_size(SizeCacheVector&, T const& arg)
   {
     return sizeof(uint32_t) + arg._size;
   }
 
-  static void encode(std::byte*& buffer, detail::SizeCacheVector const&, uint32_t, T const& arg)
+  static void encode(std::byte*& buffer, SizeCacheVector const&, uint32_t&, T const& arg)
   {
     std::byte* buf_ptr = buffer;
 
@@ -161,5 +171,7 @@ struct BinaryDataDeferredFormatCodec
     args_store->push_back(decode_arg(buffer));
   }
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

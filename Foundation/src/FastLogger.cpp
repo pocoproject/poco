@@ -60,11 +60,14 @@
 #include "quill/Logger.h"
 #include "quill/sinks/ConsoleSink.h"
 #include "quill/sinks/FileSink.h"
+#include "quill/sinks/LogRecord.h"
 #include "quill/sinks/RotatingFileSink.h"
 #include "quill/sinks/Sink.h"
 #include "quill/sinks/StreamSink.h"
+#include "quill/core/Common.h"
 #include "quill/core/FrontendOptions.h"
 #include "quill/core/PatternFormatterOptions.h"
+#include "quill/core/QuillError.h"
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 #include "quill/sinks/SyslogSink.h"
 #endif
@@ -87,7 +90,7 @@ namespace Poco {
 // Custom frontend options for Poco::FastLogger
 // Uses an unbounded blocking queue with a reasonable max capacity to prevent
 // extreme memory growth while ensuring no messages are dropped
-struct PocoFrontendOptions
+struct PocoFrontendOptions: public quill::FrontendOptions
 {
 	// Use UnboundedBlocking - blocks when queue is full (no message loss)
 	// This is fairer for benchmarking as it matches AsyncChannel's blocking behavior
@@ -122,6 +125,10 @@ Mutex FastLogger::_backendMtx;
 namespace {
 	std::map<std::string, std::string> _pendingBackendOptions;
 	Mutex _backendOptionsMtx;
+
+	// Time the backend sleeps once all queues are drained (FastLogger.h documents it
+	// as the default of the "sleepDuration" backend option)
+	constexpr std::chrono::microseconds BACKEND_SLEEP_DURATION{100};
 }
 
 
@@ -135,23 +142,12 @@ class NullSink : public quill::Sink
 public:
 	NullSink() = default;
 
-	void write_log(quill::MacroMetadata const* /* log_metadata */,
-	               uint64_t /* log_timestamp */,
-	               std::string_view /* thread_id */,
-	               std::string_view /* thread_name */,
-	               std::string const& /* process_id */,
-	               std::string_view /* logger_name */,
-	               quill::LogLevel /* log_level */,
-	               std::string_view /* log_level_description */,
-	               std::string_view /* log_level_short_code */,
-	               std::vector<std::pair<std::string, std::string>> const* /* named_args */,
-	               std::string_view /* log_message */,
-	               std::string_view /* log_statement */) override
+	void write_log(quill::LogRecord const& /* record */) override
 	{
 		// Discard all output
 	}
 
-	void flush_sink() override
+	void flush_sink(quill::SinkFlushReason /* flush_reason */) override
 	{
 		// Nothing to flush
 	}
@@ -1024,10 +1020,19 @@ FastLogger::FastLogger(const std::string& name, int level):
 	ensureBackendStarted();
 
 	// Create the underlying Quill logger with the default sink
-	PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger(
-		name.empty() ? "root" : name,
-		getDefaultSink()
-	);
+	PocoQuillLogger* logger = nullptr;
+	try
+	{
+		logger = PocoQuillFrontend::create_or_get_logger(
+			name.empty() ? "root" : name,
+			getDefaultSink()
+		);
+	}
+	catch (const quill::QuillError& exc)
+	{
+		// For example, an invalid QUILL_LOG_LEVEL environment variable.
+		throw RuntimeException("Cannot create FastLogger", exc.what());
+	}
 	_pQuillLogger = static_cast<void*>(logger);
 
 	// Quill stays permissive; the Poco logger's per-logger level is authoritative
@@ -1076,7 +1081,16 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 	// Also extracts PatternFormatter patterns if present.
 	SinkInfo info;
 	std::unordered_set<const Channel*> visited;
-	collectSinksFromChannel(pChannel, info, visited);
+	try
+	{
+		collectSinksFromChannel(pChannel, info, visited);
+	}
+	catch (const quill::QuillError& exc)
+	{
+		// For example, a file that a FastLogger channel already writes without
+		// rotation cannot be opened with rotation.
+		throw InvalidArgumentException("FastLogger channel", exc.what());
+	}
 
 	// Some sinks are process-wide singletons (e.g. the shared console sink), so a
 	// channel tree can surface the same sink more than once; de-duplicate so Quill
@@ -1947,11 +1961,12 @@ void FastLogger::ensureBackendStarted()
 	Mutex::ScopedLock lock(_backendMtx);
 	if (!_backendStarted)
 	{
-		// sleep_duration and enable_yield_when_idle keep Quill's defaults: once
-		// all queues are drained, the backend sleeps for 100 microseconds before
-		// it polls again, so the first message after a quiet period may wait up
-		// to that long.
+		// Once all queues are drained, the backend sleeps for BACKEND_SLEEP_DURATION
+		// before it polls again, so the first message after a quiet period may
+		// wait up to that long. sleep_duration is set because Quill's default is
+		// longer; enable_yield_when_idle keeps Quill's default (false).
 		quill::BackendOptions options;
+		options.sleep_duration = BACKEND_SLEEP_DURATION;
 
 		// Disable timestamp ordering grace period for minimum latency
 		options.log_timestamp_ordering_grace_period = std::chrono::microseconds{0};
@@ -1959,7 +1974,8 @@ void FastLogger::ensureBackendStarted()
 		// Minimize flush interval for faster throughput (default is 200ms)
 		options.sink_min_flush_interval = std::chrono::milliseconds{0};
 
-		// Use a no-op error notifier to suppress queue reallocation messages
+		// Use a no-op error notifier: Quill reports queue reallocations and errors of
+		// the backend thread, such as a failed write or rotation, through it.
 		options.error_notifier = [](std::string const&) { /* suppress */ };
 
 #if defined(__linux__) || defined(_WIN32)
@@ -1984,7 +2000,7 @@ void FastLogger::ensureBackendStarted()
 			long num_cpus = sysconf(_SC_NPROCESSORS_ONLN);
 			if (num_cpus > 1)
 			{
-				options.cpu_affinity = static_cast<uint16_t>(num_cpus - 1);
+				options.cpu_affinity = { static_cast<uint16_t>(num_cpus - 1) };
 			}
 		}
 #elif defined(_WIN32)
@@ -1996,7 +2012,7 @@ void FastLogger::ensureBackendStarted()
 			DWORD num_cpus = sysInfo.dwNumberOfProcessors;
 			if (num_cpus > 1)
 			{
-				options.cpu_affinity = static_cast<uint16_t>(num_cpus - 1);
+				options.cpu_affinity = { static_cast<uint16_t>(num_cpus - 1) };
 			}
 		}
 #endif
@@ -2039,7 +2055,7 @@ void FastLogger::ensureBackendStarted()
 				else if (name == "cpuAffinity")
 				{
 					if (parseU64(name, value, num))
-						options.cpu_affinity = static_cast<uint16_t>(num);
+						options.cpu_affinity = { static_cast<uint16_t>(num) };
 				}
 				else if (name == "transitEventBufferInitialCapacity")
 				{
@@ -2078,7 +2094,14 @@ void FastLogger::ensureBackendStarted()
 			}
 		}
 
-		quill::Backend::start(options);
+		try
+		{
+			quill::Backend::start(options);
+		}
+		catch (const quill::QuillError& exc)
+		{
+			throw RuntimeException("Cannot start the FastLogger backend", exc.what());
+		}
 		_backendStarted = true;
 	}
 }

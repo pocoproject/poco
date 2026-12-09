@@ -9,11 +9,16 @@
 #include "quill/core/Attributes.h"
 #include "quill/core/BoundedSPSCQueue.h"
 #include "quill/core/Common.h"
+#include "quill/core/MathUtilities.h"
 #include "quill/core/QuillError.h"
 
-#include <atomic>
-#include <cstddef>
-#include <string>
+#ifndef QUILL_MODULE
+  #include <atomic>
+  #include <cstddef>
+  #include <cstdint>
+  #include <new>
+  #include <string>
+#endif
 
 QUILL_BEGIN_NAMESPACE
 
@@ -21,8 +26,8 @@ namespace detail
 {
 
 #if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
-#pragma warning(push)
-#pragma warning(disable : 4324)
+  #pragma warning(push)
+  #pragma warning(disable : 4324)
 #endif
 
 /**
@@ -35,7 +40,7 @@ namespace detail
  * When the internal circular buffer becomes full a new one will be created and the production
  * will continue in the new buffer.
  *
- * Consumption is wait free. If not data is available a special value is returned. If a new
+ * Consumption is wait free. If no data is available a special value is returned. If a new
  * buffer is created from the producer the consumer first consumes everything in the old
  * buffer and then moves to the new buffer.
  */
@@ -57,12 +62,25 @@ private:
     {
     }
 
+    /** Constructs without throwing; check bounded_queue.has_storage() before using the node */
+    Node(std::nothrow_t, size_t bounded_queue_capacity, HugePagesPolicy huge_pages_policy) noexcept
+      : bounded_queue(std::nothrow, bounded_queue_capacity, huge_pages_policy)
+    {
+    }
+
     /** members */
     std::atomic<Node*> next{nullptr};
     BoundedSPSCQueue bounded_queue;
   };
 
 public:
+  struct WriteReservation
+  {
+    std::byte* write_buffer{nullptr};
+    size_t writer_pos{0};
+    BoundedSPSCQueue* bounded_queue{nullptr};
+  };
+
   struct ReadResult
   {
     explicit ReadResult(std::byte* read_position) : read_pos(read_position) {}
@@ -78,7 +96,7 @@ public:
    */
   UnboundedSPSCQueue(size_t initial_bounded_queue_capacity, size_t max_capacity,
                      HugePagesPolicy huge_pages_policy = quill::HugePagesPolicy::Never)
-    : _max_capacity(max_capacity),
+    : _max_capacity(next_power_of_two(max_capacity)),
       _producer(new Node(initial_bounded_queue_capacity, huge_pages_policy)),
       _consumer(_producer)
   {
@@ -125,6 +143,13 @@ public:
     return _handle_full_queue(nbytes);
   }
 
+  QUILL_NODISCARD QUILL_ATTRIBUTE_HOT WriteReservation prepare_write_reserve_cached(size_t nbytes) noexcept
+  {
+    BoundedSPSCQueue* const bounded_queue = &_producer->bounded_queue;
+    auto const reservation = bounded_queue->prepare_write_reserve_cached(nbytes);
+    return WriteReservation{reservation.write_buffer, reservation.writer_pos, bounded_queue};
+  }
+
   /**
    * Complement to reserve producer space that makes nbytes starting
    * from the return of reserve producer space visible to the consumer.
@@ -146,6 +171,11 @@ public:
   {
     finish_write(nbytes);
     commit_write();
+  }
+
+  QUILL_ATTRIBUTE_HOT void finish_and_commit_write_reservation(size_t new_writer_pos) noexcept
+  {
+    _producer->bounded_queue.finish_and_commit_write_reservation(new_writer_pos);
   }
 
   /**
@@ -184,8 +214,8 @@ public:
 
   /**
    * Prepare to read from the buffer
-   * @error_notifier a callback used for notifications to the user
-   * @return first: pointer to buffer or nullptr, second: a pair of new_capacity, previous_capacity if an allocation
+   * @return the read position or nullptr, and the previous and new capacity when the reader moved
+   * to a newly allocated node
    */
   QUILL_NODISCARD QUILL_ATTRIBUTE_HOT ReadResult prepare_read()
   {
@@ -230,6 +260,31 @@ public:
   QUILL_NODISCARD size_t capacity() const noexcept { return _consumer->bounded_queue.capacity(); }
 
   /**
+   * @note consumer only
+   * @return how many bytes were read from the queue, a count that wraps around
+   */
+  QUILL_NODISCARD size_t bytes_read() const noexcept
+  {
+    return _bytes_read_from_previous_nodes + _consumer->bounded_queue.bytes_read();
+  }
+
+  /**
+   * @note consumer only
+   * @return how many bytes were written to the queue, a count that wraps around
+   */
+  QUILL_NODISCARD size_t bytes_written() const noexcept
+  {
+    size_t bytes{_bytes_read_from_previous_nodes};
+
+    for (Node const* node = _consumer; node != nullptr; node = node->next.load(std::memory_order_acquire))
+    {
+      bytes += node->bounded_queue.bytes_written();
+    }
+
+    return bytes;
+  }
+
+  /**
    * checks if the queue is empty
    * @note consumer only
    * @return true if empty, false otherwise
@@ -244,10 +299,19 @@ private:
   QUILL_NODISCARD std::byte* _handle_full_queue(size_t nbytes)
   {
     // Then it means the queue doesn't have enough size
-    size_t capacity = _producer->bounded_queue.capacity() * 2ull;
+    size_t capacity = _producer->bounded_queue.capacity();
+
+    capacity = (capacity > ((SIZE_MAX / 2ull))) ? _max_capacity : capacity * 2ull;
+
     while (capacity < nbytes)
     {
-      capacity = capacity * 2ull;
+      if (QUILL_UNLIKELY(capacity > ((SIZE_MAX / 2ull))))
+      {
+        capacity = _max_capacity;
+        break;
+      }
+
+      capacity *= 2ull;
     }
 
     if (QUILL_UNLIKELY(capacity > _max_capacity))
@@ -274,11 +338,21 @@ private:
       return nullptr;
     }
 
+    // We failed to reserve because the queue was full, create a new node with a new queue.
+    // Growing must not throw from the log call: on failure (out of memory, huge pages
+    // unavailable) keep using the current node and block or drop as at the maximum capacity.
+    // The std::nothrow node is also not pre-faulted, which would stall this log call.
+    Node* const next_node =
+      new (std::nothrow) Node{std::nothrow, capacity, _producer->bounded_queue.huge_pages_policy()};
+
+    if (QUILL_UNLIKELY(!next_node || !next_node->bounded_queue.has_storage()))
+    {
+      delete next_node;
+      return nullptr;
+    }
+
     // commit previous write to the old queue before switching
     _producer->bounded_queue.commit_write();
-
-    // We failed to reserve because the queue was full, create a new node with a new queue
-    auto const next_node = new Node{capacity, _producer->bounded_queue.huge_pages_policy()};
 
     // store the new node pointer as next in the current node
     _producer->next.store(next_node, std::memory_order_release);
@@ -286,7 +360,7 @@ private:
     // producer is now using the next node
     _producer = next_node;
 
-    // reserve again, this time we know we will always succeed, cast to void* to ignore
+    // reserve again, this time we know we will always succeed
     std::byte* const write_pos = _producer->bounded_queue.prepare_write(nbytes);
 
     QUILL_ASSERT(
@@ -315,6 +389,7 @@ private:
 
     // switch to the new buffer, existing one is deleted
     auto const previous_capacity = _consumer->bounded_queue.capacity();
+    _bytes_read_from_previous_nodes += _consumer->bounded_queue.bytes_read();
     delete _consumer;
 
     _consumer = next_node;
@@ -334,10 +409,11 @@ private:
   /** Modified by either the producer or consumer but never both */
   alignas(QUILL_CACHE_LINE_ALIGNED) Node* _producer{nullptr};
   alignas(QUILL_CACHE_LINE_ALIGNED) Node* _consumer{nullptr};
+  size_t _bytes_read_from_previous_nodes{0}; /**< consumer only */
 };
 
 #if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
-#pragma warning(pop)
+  #pragma warning(pop)
 #endif
 
 } // namespace detail

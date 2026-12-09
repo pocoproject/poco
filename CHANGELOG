@@ -250,6 +250,15 @@ Bundled Third-Party Library Upgrades:
 - libpng 1.6.58 -> 1.6.59 (CVE-2026-46675; see Security Fixes)
 - 7-Zip (LZMA SDK) 26.02 -> 26.06 (upstream lists bug and vulnerability fixes without
   CVE numbers)
+- quill 11.1.0 -> 14.0.0. The FastLogger API does not change. FastLogger::setChannel() and
+  FastLogger::create() throw InvalidArgumentException when a channel opens with rotation a file
+  that a FastLogger channel already writes without rotation, also an earlier channel of the same
+  FastLogger; quill 11.1 ignored the rotation. Backend options that quill rejects
+  (setBackendOption()) make the call that starts the backend throw RuntimeException; quill 11.1
+  terminated the process for some of them. Patterns with literal braces are written correctly.
+  Log files are created with mode 0666 minus the umask, as with FileChannel (quill 11.1 used 0644
+  minus the umask). On POSIX systems other than Android, the backend holds the lock file
+  /tmp/QuillBackendLock<pid> instead of a named semaphore.
 
 Features:
 
