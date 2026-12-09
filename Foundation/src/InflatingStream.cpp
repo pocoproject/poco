@@ -146,7 +146,7 @@ InflatingStreamBuf::~InflatingStreamBuf()
 {
 	try
 	{
-		close();
+		if (_pOstr != nullptr) close();
 	}
 	catch (...)
 	{
@@ -161,9 +161,29 @@ InflatingStreamBuf::~InflatingStreamBuf()
 int InflatingStreamBuf::close()
 {
 	sync();
+	if (_pIstr != nullptr)
+	{
+		if (_eof && _multipleMembers) rewindUnusedInput();
+		setg(eback(), eback(), eback());
+	}
 	_pIstr = nullptr;
 	_pOstr = nullptr;
 	return 0;
+}
+
+
+void InflatingStreamBuf::rewindUnusedInput()
+{
+	if (_pZstr->avail_in == 0 || _pIstr->bad()) return;
+
+	// A non-seekable source may reject the seek or throw.
+	// A separate stream keeps either failure out of the source's state.
+	std::istream source(_pIstr->rdbuf());
+	if (source.seekg(-static_cast<off_type>(_pZstr->avail_in), std::ios::cur))
+	{
+		_pZstr->avail_in = 0;
+		if (_pIstr->eof()) _pIstr->clear(); // undo the short read's eofbit and failbit
+	}
 }
 
 
@@ -178,6 +198,7 @@ void InflatingStreamBuf::reset()
 	}
 	else
 		throw IOException(zError(rc));
+	_multipleMembers = true;
 }
 
 
@@ -215,6 +236,7 @@ std::streamsize InflatingStreamBuf::readFromDevice(char* buffer, std::streamsize
 		if (rc == Z_STREAM_END)
 		{
 			_eof = true;
+			if (!_multipleMembers) rewindUnusedInput();
 			return length - _pZstr->avail_out;
 		}
 		if (rc != Z_OK)
@@ -392,6 +414,12 @@ InflatingInputStream::InflatingInputStream(std::istream& istr, int windowBits):
 
 InflatingInputStream::~InflatingInputStream()
 {
+}
+
+
+int InflatingInputStream::close()
+{
+	return _buf.close();
 }
 
 

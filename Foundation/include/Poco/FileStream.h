@@ -45,6 +45,9 @@ class Foundation_API FileIOS: public virtual std::ios
 	/// if you require CR-LF translation.
 	///
 	/// On Windows platforms, UTF-8 encoded Unicode paths are correctly handled.
+	///
+	/// FileStreamBuf::seekoff() and FileStreamBuf::seekpos() preserve buffered
+	/// input when a seek fails. Both return -1 for pipes on POSIX and Windows.
 {
 public:
 

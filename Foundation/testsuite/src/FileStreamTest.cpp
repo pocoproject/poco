@@ -312,6 +312,16 @@ void FileStreamTest::testSeek()
 	int c = str.get();
 	assertTrue (c == '0');
 
+	str.seekg(-2, std::ios::cur);
+	assertTrue (str.fail());
+	str.clear();
+	assertTrue (str.get() == '1');
+
+	str.seekg(std::streampos(-2));
+	assertTrue (str.fail());
+	str.clear();
+	assertTrue (str.get() == '2');
+
 	str.seekg(10);
 	assertTrue (str.tellg() == std::streampos(10));
 	c = str.get();

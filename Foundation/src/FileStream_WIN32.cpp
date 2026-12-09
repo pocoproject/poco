@@ -158,6 +158,7 @@ bool FileStreamBuf::close()
 		}
 		::CloseHandle(_handle);
 		_handle = INVALID_HANDLE_VALUE;
+		_fileType = FILE_TYPE_UNKNOWN;
 	}
 	return success;
 }
@@ -180,6 +181,12 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 	if (INVALID_HANDLE_VALUE == _handle || !(getMode() & mode))
 		return -1;
 
+	// SetFilePointer can report success on pipes even though they cannot seek.
+	if (_fileType == FILE_TYPE_UNKNOWN)
+		_fileType = ::GetFileType(_handle);
+	if (_fileType == FILE_TYPE_PIPE)
+		return -1;
+
 	if (getMode() & std::ios::out)
 		sync();
 
@@ -188,8 +195,6 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 		adj = static_cast<std::streamoff>(egptr() - gptr());
 	else
 		adj = 0;
-
-	resetBuffers();
 
 	DWORD offset = FILE_BEGIN;
 	if (dir == std::ios::cur)
@@ -208,6 +213,7 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 
 	if (li.LowPart == INVALID_SET_FILE_POINTER && ::GetLastError() != NO_ERROR)
 		File::handleLastError(_path);
+	resetBuffers();
 	_pos = li.QuadPart;
 	return std::streampos(static_cast<std::streamoff>(_pos));
 }
@@ -215,22 +221,7 @@ std::streampos FileStreamBuf::seekoff(std::streamoff off, std::ios::seekdir dir,
 
 std::streampos FileStreamBuf::seekpos(std::streampos pos, std::ios::openmode mode)
 {
-	if (INVALID_HANDLE_VALUE == _handle || !(getMode() & mode))
-		return -1;
-
-	if (getMode() & std::ios::out)
-		sync();
-
-	resetBuffers();
-
-	LARGE_INTEGER li;
-	li.QuadPart = pos;
-	li.LowPart  = ::SetFilePointer(_handle, li.LowPart, &li.HighPart, FILE_BEGIN);
-
-	if (li.LowPart == INVALID_SET_FILE_POINTER && ::GetLastError() != NO_ERROR)
-		File::handleLastError(_path);
-	_pos = li.QuadPart;
-	return std::streampos(static_cast<std::streamoff>(_pos));
+	return FileStreamBuf::seekoff(pos, std::ios::beg, mode);
 }
 
 
