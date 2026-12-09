@@ -419,6 +419,7 @@ void HTTPCredentialsTest::testVerifyAuthInfoQoPSHA256() {
 	assertTrue (!sha256SessCreds.verifyAuthInfo(sha256SessRequest));
 }
 
+
 void HTTPCredentialsTest::testVerifyAuthInfoUnsupportedQoP()
 {
 	HTTPDigestCredentials creds("user", "s3cr3t");
@@ -434,6 +435,7 @@ void HTTPCredentialsTest::testVerifyAuthInfoUnsupportedQoP()
 	request.set("Authorization", "Digest nonce=\"212573bb90170538efad012978ab811f\", realm=\"TestDigest\", response=\"\", uri=\"/digest/\", username=\"user\", qop=xyzzy");
 	assertTrue (!creds.verifyAuthInfo(request));
 }
+
 
 void HTTPCredentialsTest::testIsAlgorithmSupported() {
 	HTTPDigestCredentials sha256Creds("user", "s3cr3t");

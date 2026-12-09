@@ -199,6 +199,10 @@ Breaking Changes:
 
 Security Fixes:
 
+- PR #5837 Poco::Net::HTTPDigestCredentials::verifyAuthInfo() and verifyAuthParams() refuse a
+  quality of protection (qop) other than auth. A request with such a qop and an empty response
+  verified whatever the password was, so a server that checks Digest credentials with these
+  functions accepted it without a valid password.
 - PR #5800 Upgrade bundled expat to 2.11.0 (CVE-2026-77214, CVE-2026-102633, CVE-2026-113351,
   CVE-2026-115506, CVE-2026-117610, CVE-2026-118370, CVE-2026-124317, CVE-2026-134703;
   CVE-2026-128241 concerns the xmlwf tool only, which is not bundled)
