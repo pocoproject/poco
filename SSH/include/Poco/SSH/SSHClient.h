@@ -41,6 +41,7 @@ class SSH_API SSHClient
 {
 public:
 	enum class HostKeyStatus
+		/// Why connect() asks the host key verifier, see HostKey::status.
 	{
 		UNKNOWN,
 			/// The known hosts files have no key for the host.
@@ -86,16 +87,30 @@ public:
 		/// The default is the known hosts file of the user
 		/// (~/.ssh/known_hosts). The global known hosts file of the system
 		/// is read in any case.
+		///
+		/// Throws a SSHException for an empty path. A UserKnownHostsFile in
+		/// the configuration files of OpenSSH does not override the file set
+		/// here.
 
 	void setHostKeyVerifier(HostKeyVerifier verifier);
 		/// Sets the function connect() calls when the host key of the server
 		/// is not in the known hosts files (HostKeyStatus::UNKNOWN) or
 		/// differs from the key recorded there (HostKeyStatus::CHANGED).
 		/// The function returns true to accept the key; connect() then
-		/// continues and leaves the known hosts file unchanged.
+		/// continues and leaves the known hosts file unchanged, unless the
+		/// function calls addToKnownHosts().
 		///
 		/// Without a verifier, connect() accepts only a host key the known
 		/// hosts files have.
+
+	void addToKnownHosts();
+		/// Records the host key of the connected server in the known hosts
+		/// file, so that a later connection to the host accepts the key
+		/// without asking the verifier. A host key verifier calls this to
+		/// accept a key the way the ssh command does.
+		///
+		/// Throws a SSHConnectionException when the client is not connected,
+		/// and a SSHHostKeyException when the key cannot be written.
 
 	bool authenticatePassword(const std::string& user, const std::string& password);
 		/// Authenticates using username and password.
@@ -134,6 +149,7 @@ private:
 
 	ssh_session _session;
 	bool _connected;
+	std::string _knownHostsFile;
 	HostKeyVerifier _hostKeyVerifier;
 };
 

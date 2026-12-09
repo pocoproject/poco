@@ -30,6 +30,7 @@
 #include "Poco/String.h"
 #include "Poco/Types.h"
 #include <libssh/libssh.h>
+#include <libssh/libssh_version.h>
 #include <libssh/callbacks.h>
 #include <libssh/server.h>
 #include <algorithm>
@@ -893,16 +894,44 @@ namespace
 		return result;
 	}
 
-	std::string hostKeyPublicKey(const std::string& privateKeyFile)
+	std::string publicKeyBase64(ssh_key key)
 		/// Returns the public key in base64, as a known hosts file writes it.
 	{
-		const KeyPtr key = importPrivateKey(privateKeyFile);
 		char* base64 = nullptr;
-		if (ssh_pki_export_pubkey_base64(key.get(), &base64) != SSH_OK)
-			throw Poco::IOException("Cannot export the public key", privateKeyFile);
+		if (ssh_pki_export_pubkey_base64(key, &base64) != SSH_OK)
+			throw Poco::IOException("Cannot export the public key");
 		const std::string result(base64);
 		ssh_string_free_char(base64);
 		return result;
+	}
+
+	std::string keyTypeName(ssh_key key)
+		/// Returns the name of the key type as a known hosts file writes it, for example "ssh-ed25519".
+	{
+		const char* type = ssh_key_type_to_char(ssh_key_type(key));
+		if (type == nullptr)
+			throw Poco::IOException("Cannot name the key type");
+		return type;
+	}
+
+	KeyPtr generateKey(enum ssh_keytypes_e type)
+		/// Generates a key, such as a key of another type than the host key of the test server.
+	{
+		ssh_key key = nullptr;
+#if LIBSSH_VERSION_INT >= SSH_VERSION_INT(0, 12, 0)
+		const int rc = ssh_pki_generate_key(type, nullptr, &key);
+#else
+		const int rc = ssh_pki_generate(type, 256, &key);
+#endif
+		if (rc != SSH_OK || key == nullptr)
+			throw Poco::IOException("Cannot generate a key");
+		return KeyPtr(key, ssh_key_free);
+	}
+
+	std::string hostKeyPublicKey(const std::string& privateKeyFile)
+		/// Returns the public key of the private key file in base64.
+	{
+		return publicKeyBase64(importPrivateKey(privateKeyFile).get());
 	}
 
 	std::string knownHostsFile(const std::string& keyDir)
@@ -911,11 +940,40 @@ namespace
 		return Poco::Path(keyDir, "known_hosts").toString();
 	}
 
+	void writeKnownHostsEntry(const std::string& path, Poco::UInt16 port, const std::string& type,
+		const std::string& publicKey)
+		/// Writes a known hosts file that records the key as the key of the host and port of the test server.
+	{
+		Poco::FileOutputStream ostr(path);
+		ostr << "[127.0.0.1]:" << port << " " << type << " " << publicKey << "\n";
+	}
+
 	void writeKnownHosts(const std::string& path, Poco::UInt16 port, const std::string& privateKeyFile)
 		/// Writes a known hosts file that records the key as the key of the test server.
 	{
-		Poco::FileOutputStream ostr(path);
-		ostr << "[127.0.0.1]:" << port << " ssh-ed25519 " << hostKeyPublicKey(privateKeyFile) << "\n";
+		writeKnownHostsEntry(path, port, "ssh-ed25519", hostKeyPublicKey(privateKeyFile));
+	}
+
+	void writeSSHConfig(const std::string& sshDir, const std::string& content)
+		/// Writes the configuration file of OpenSSH that a client with this directory reads.
+	{
+		Poco::File(sshDir).createDirectories();
+		Poco::FileOutputStream ostr(Poco::Path(sshDir, "config").toString());
+		ostr << content;
+	}
+
+	void useSSHDir(SSHClient& client, const std::string& sshDir)
+		/// Lets the client read its configuration file and its default known hosts file from the directory,
+		/// instead of the ~/.ssh of the user who runs the test.
+	{
+		ssh_options_set(client.session(), SSH_OPTIONS_SSH_DIR, sshDir.c_str());
+	}
+
+	void setHostKeyAlgorithm(ssh_session session, const std::string& algorithm)
+		/// Restricts the client to one host key algorithm, so that the key exchange does not depend on how libssh
+		/// orders the algorithms by the entries of the known hosts file.
+	{
+		ssh_options_set(session, SSH_OPTIONS_HOSTKEYS, algorithm.c_str());
 	}
 
 	void trustHostKey(SSHClient& client, const std::string& keyDir)
@@ -1179,6 +1237,26 @@ void SSHTest::testHostKeyVerifier()
 		client.disconnect();
 	}
 
+	// An exception of the verifier reaches the caller of connect(), which leaves no connection behind
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHostsFile(_testDir));
+		client.setHostKeyVerifier([](const SSHClient::HostKey&) -> bool
+		{
+			throw Poco::IOException("The verifier failed");
+		});
+		try
+		{
+			client.connect("127.0.0.1", server.port());
+			failmsg("connect() swallowed the exception of the verifier");
+		}
+		catch (Poco::IOException&)
+		{
+		}
+		assertFalse(client.isConnected());
+	}
+
 	// Accepting a key does not record it
 	assertFalse(Poco::File(knownHostsFile(_testDir)).exists());
 
@@ -1243,6 +1321,166 @@ void SSHTest::testHostKeyFromKnownHostsFile()
 		assertTrue(client.isConnected());
 		assertTrue(status == SSHClient::HostKeyStatus::CHANGED);
 		client.disconnect();
+	}
+
+	server.stop();
+}
+
+
+void SSHTest::testHostKeyOfAnotherType()
+{
+	SSHServerConfig cfg = makeTestConfig(_testDir);
+
+	SSHServer server(cfg, [](ssh_session s, const SSHServerConfig& c, SSHServer& srv) -> SSHSession*
+	{
+		return new EchoSession(s, c, srv);
+	});
+	server.start();
+
+	// The known hosts file records a key of another type than the ed25519 host key of the server
+	const std::string knownHosts = knownHostsFile(_testDir);
+	const KeyPtr otherType = generateKey(SSH_KEYTYPE_ECDSA_P256);
+	writeKnownHostsEntry(knownHosts, server.port(), keyTypeName(otherType.get()), publicKeyBase64(otherType.get()));
+
+	SSHClient client;
+	setClassicalKex(client.session());
+	setHostKeyAlgorithm(client.session(), "ssh-ed25519");
+	client.setKnownHostsFile(knownHosts);
+	SSHClient::HostKey seen;
+	client.setHostKeyVerifier([&seen](const SSHClient::HostKey& hostKey)
+	{
+		seen = hostKey;
+		return false;
+	});
+	try
+	{
+		client.connect("127.0.0.1", server.port());
+		failmsg("connect() accepted a host key of another type than the recorded one");
+	}
+	catch (SSHHostKeyException& exc)
+	{
+		assertTrue(exc.message().find("differs from the known hosts entry") != std::string::npos);
+	}
+	assertFalse(client.isConnected());
+	assertTrue(seen.status == SSHClient::HostKeyStatus::CHANGED);
+	assertEqual(std::string("ssh-ed25519"), seen.type);
+
+	server.stop();
+}
+
+
+void SSHTest::testHostKeyAddedToKnownHosts()
+{
+	SSHServerConfig cfg = makeTestConfig(_testDir);
+
+	SSHServer server(cfg, [](ssh_session s, const SSHServerConfig& c, SSHServer& srv) -> SSHSession*
+	{
+		return new EchoSession(s, c, srv);
+	});
+	server.start();
+	const std::string knownHosts = knownHostsFile(_testDir);
+
+	// A verifier records the key it accepts
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHosts);
+		client.setHostKeyVerifier([&client](const SSHClient::HostKey&)
+		{
+			client.addToKnownHosts();
+			return true;
+		});
+		client.connect("127.0.0.1", server.port());
+		assertTrue(client.isConnected());
+		client.disconnect();
+	}
+	assertTrue(Poco::File(knownHosts).exists());
+
+	// The recorded key is accepted without a verifier, so the next run does not ask again
+	{
+		SSHClient client;
+		setClassicalKex(client.session());
+		client.setKnownHostsFile(knownHosts);
+		client.connect("127.0.0.1", server.port());
+		assertTrue(client.isConnected());
+		assertTrue(client.authenticatePassword("testuser", "testpass"));
+		client.disconnect();
+	}
+
+	// Without a connection there is no host key to record
+	{
+		SSHClient client;
+		try
+		{
+			client.addToKnownHosts();
+			failmsg("addToKnownHosts() without a connection");
+		}
+		catch (SSHConnectionException&)
+		{
+		}
+	}
+
+	server.stop();
+}
+
+
+void SSHTest::testHostKeyIgnoresSSHConfigFile()
+{
+	SSHServerConfig cfg = makeTestConfig(_testDir);
+
+	SSHServer server(cfg, [](ssh_session s, const SSHServerConfig& c, SSHServer& srv) -> SSHSession*
+	{
+		return new EchoSession(s, c, srv);
+	});
+	server.start();
+
+	// The known hosts file of the configuration file records the host key, the file of the client does not
+	const std::string sshDir = Poco::Path(_testDir, "dot_ssh").toString();
+	const std::string configHosts = Poco::Path(_testDir, "config_known_hosts").toString();
+	writeKnownHosts(configHosts, server.port(), cfg.hostKeyPath);
+
+	// UserKnownHostsFile does not override setKnownHostsFile()
+	{
+		writeSSHConfig(sshDir, "Host *\n\tUserKnownHostsFile " + configHosts + "\n");
+		SSHClient client;
+		setClassicalKex(client.session());
+		useSSHDir(client, sshDir);
+		client.setKnownHostsFile(knownHostsFile(_testDir));
+		try
+		{
+			client.connect("127.0.0.1", server.port());
+			failmsg("connect() read the known hosts file of the configuration file");
+		}
+		catch (SSHHostKeyException& exc)
+		{
+			assertTrue(exc.message().find("not in the known hosts") != std::string::npos);
+		}
+		assertFalse(client.isConnected());
+	}
+
+	// StrictHostKeyChecking no does not skip the check
+	{
+		writeSSHConfig(sshDir, "Host *\n\tStrictHostKeyChecking no\n");
+		SSHClient client;
+		setClassicalKex(client.session());
+		useSSHDir(client, sshDir);
+		client.setKnownHostsFile(knownHostsFile(_testDir));
+		int calls = 0;
+		client.setHostKeyVerifier([&calls](const SSHClient::HostKey&)
+		{
+			++calls;
+			return false;
+		});
+		try
+		{
+			client.connect("127.0.0.1", server.port());
+			failmsg("connect() accepted an unknown host key without asking the verifier");
+		}
+		catch (SSHHostKeyException&)
+		{
+		}
+		assertEqual(1, calls);
+		assertFalse(client.isConnected());
 	}
 
 	server.stop();
@@ -2004,9 +2242,9 @@ void SSHTest::testLoginGraceTimeLimitsAuthentication()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	// The grace time of the server starts before the key exchange
 	const auto start = std::chrono::steady_clock::now();
-	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	// libssh 0.10 does not end the wait for a reply when the server closes the connection instead of replying,
 	// so each wait of the client is limited
@@ -2045,9 +2283,9 @@ void SSHTest::testLoginGraceTimeLimitsChannelOpening()
 
 	SSHClient client;
 	setClassicalKex(client.session());
+	trustHostKey(client, _testDir);
 	// The grace time of the server starts before the key exchange
 	const auto start = std::chrono::steady_clock::now();
-	trustHostKey(client, _testDir);
 	client.connect("127.0.0.1", server.port());
 	assertTrue(client.authenticatePassword("testuser", "testpass"));
 
@@ -2804,6 +3042,9 @@ CppUnit::Test* SSHTest::suite()
 	CppUnit_addTest(pSuite, SSHTest, testHostKeyNotKnownRejected);
 	CppUnit_addTest(pSuite, SSHTest, testHostKeyVerifier);
 	CppUnit_addTest(pSuite, SSHTest, testHostKeyFromKnownHostsFile);
+	CppUnit_addTest(pSuite, SSHTest, testHostKeyOfAnotherType);
+	CppUnit_addTest(pSuite, SSHTest, testHostKeyAddedToKnownHosts);
+	CppUnit_addTest(pSuite, SSHTest, testHostKeyIgnoresSSHConfigFile);
 	CppUnit_addTest(pSuite, SSHTest, testPasswordAuth);
 	CppUnit_addTest(pSuite, SSHTest, testPasswordAuthFail);
 	CppUnit_addTest(pSuite, SSHTest, testPublicKeyAuthUserNameMustEqualKeyFileName);

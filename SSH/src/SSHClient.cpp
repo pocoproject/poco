@@ -51,6 +51,16 @@ void SSHClient::connect(const std::string& host, Poco::UInt16 port)
 	int p = port;
 	ssh_options_set(_session, SSH_OPTIONS_HOST, host.c_str());
 	ssh_options_set(_session, SSH_OPTIONS_PORT, &p);
+	// ssh_connect() would read the configuration files of OpenSSH after the
+	// options set here; read them first, so that UserKnownHostsFile and
+	// StrictHostKeyChecking there cannot override the host key check.
+	if (ssh_options_parse_config(_session, nullptr) != SSH_OK)
+		throw SSHConnectionException("Cannot read the SSH configuration files", ssh_get_error(_session));
+	if (!_knownHostsFile.empty() && ssh_options_set(_session, SSH_OPTIONS_KNOWNHOSTS, _knownHostsFile.c_str()) != SSH_OK)
+		throw SSHConnectionException("Cannot set the known hosts file", _knownHostsFile);
+	const int strictHostKeyChecking = 1;
+	if (ssh_options_set(_session, SSH_OPTIONS_STRICTHOSTKEYCHECK, &strictHostKeyChecking) != SSH_OK)
+		throw SSHConnectionException("Cannot enable strict host key checking", ssh_get_error(_session));
 
 	int rc = ssh_connect(_session);
 	if (rc != SSH_OK)
@@ -66,14 +76,27 @@ void SSHClient::connect(const std::string& host, Poco::UInt16 port)
 
 void SSHClient::setKnownHostsFile(const std::string& path)
 {
-	if (ssh_options_set(_session, SSH_OPTIONS_KNOWNHOSTS, path.c_str()) != SSH_OK)
-		throw SSHException("Cannot set the known hosts file", path);
+	if (path.empty())
+		throw SSHException("The name of the known hosts file is empty");
+
+	// connect() sets the option after it has read the configuration files of OpenSSH
+	_knownHostsFile = path;
 }
 
 
 void SSHClient::setHostKeyVerifier(HostKeyVerifier verifier)
 {
 	_hostKeyVerifier = std::move(verifier);
+}
+
+
+void SSHClient::addToKnownHosts()
+{
+	if (!_connected)
+		throw SSHConnectionException("Not connected");
+
+	if (ssh_session_update_known_hosts(_session) != SSH_OK)
+		throw SSHHostKeyException("Cannot record the host key of the server", ssh_get_error(_session));
 }
 
 
@@ -141,12 +164,12 @@ void SSHClient::readServerHostKey(HostKey& hostKey) const
 	ssh_clean_pubkey_hash(&hash);
 
 	char* base64 = nullptr;
-	if (!fingerprint || ssh_pki_export_pubkey_base64(key, &base64) != SSH_OK)
+	if (fingerprint == nullptr || ssh_pki_export_pubkey_base64(key, &base64) != SSH_OK)
 		throw SSHHostKeyException("Cannot encode the host key of the server");
 	const std::unique_ptr<char, void (*)(char*)> publicKey(base64, ssh_string_free_char);
 
 	const char* type = ssh_key_type_to_char(ssh_key_type(key));
-	hostKey.type = type ? type : "";
+	hostKey.type = type != nullptr ? type : "";
 	hostKey.publicKey = publicKey.get();
 	hostKey.fingerprint = fingerprint.get();
 }
