@@ -327,6 +327,12 @@ void RegularExpressionTest::testSubstEmptyMatch()
 	assertEqual (4, some.subst(s, "-", RegularExpression::RE_GLOBAL));
 	assertEqual ("-a--c-", s);
 
+	// a match that is not empty at the position of an empty match
+	RegularExpression lazy("a??");
+	s = "ab";
+	assertEqual (4, lazy.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("---b-", s);
+
 	s = "axb";
 	assertEqual (1, none.subst(s, "-", RegularExpression::RE_GLOBAL | RegularExpression::RE_NOTEMPTY));
 	assertEqual ("a-b", s);
@@ -372,6 +378,12 @@ void RegularExpressionTest::testSubstEmptyMatch()
 	s = "a\r\nb";
 	assertEqual (5, lf.subst(s, "-", RegularExpression::RE_GLOBAL));
 	assertEqual ("-a-\r-\n-b-", s);
+
+	// but not if the pattern matches LF itself
+	RegularExpression crlfOrLf("x*|\\n", RegularExpression::RE_NEWLINE_CRLF);
+	s = "\r\n";
+	assertEqual (4, crlfOrLf.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-\r---", s);
 }
 
 
@@ -407,6 +419,21 @@ void RegularExpressionTest::testSubstSearchesUnchangedSubject()
 	{
 	}
 	assertEqual ("ab\xFF" "b", s);
+
+	// also if the error follows replacements
+	constexpr std::size_t LIMIT_EXCEEDING_LENGTH = 24;
+	RegularExpression limited("(*LIMIT_MATCH=1000)(?:a+)+b|x");
+	const std::string original = std::string("x x ") + std::string(LIMIT_EXCEEDING_LENGTH, 'a');
+	s = original;
+	try
+	{
+		limited.subst(s, "y", RegularExpression::RE_GLOBAL);
+		failmsg("match limit exceeded - must throw");
+	}
+	catch (RegularExpressionException&)
+	{
+	}
+	assertTrue (s == original);
 }
 
 
@@ -449,6 +476,12 @@ void RegularExpressionTest::testSubstOffset()
 	s = "abab";
 	assertEqual (2, after.subst(s, 1, "c", RegularExpression::RE_GLOBAL));
 	assertEqual ("acac", s);
+
+	// the subject before the offset is not valid UTF-8 and is not checked
+	RegularExpression utf8("b", RegularExpression::RE_UTF8);
+	s = "\x80" "abab";
+	assertEqual (2, utf8.subst(s, 1, "c", RegularExpression::RE_GLOBAL));
+	assertTrue (s == "\x80" "acac");
 
 	RegularExpression end("$");
 	s = "abc";
@@ -503,6 +536,16 @@ void RegularExpressionTest::testSubstSplitCharacter()
 	}
 	assertTrue (s == "a\xC3\xA4");
 
+	try
+	{
+		re.subst(s, "x", RegularExpression::RE_GLOBAL | RegularExpression::RE_NO_UTF8_CHECK);
+		failmsg("match ends inside a character - must throw");
+	}
+	catch (RegularExpressionException&)
+	{
+	}
+	assertTrue (s == "a\xC3\xA4");
+
 	assertEqual (1, re.subst(s, "x"));
 	assertTrue (s == "x\xC3\xA4");
 }
@@ -530,6 +573,39 @@ void RegularExpressionTest::testSubstOne()
 	pos = re.substOne(s, pos, "n", 0);
 	assertEqual ("ab <12> cd n", s);
 	assertTrue (pos == std::string::npos);
+
+	// RE_GLOBAL does not apply to substOne()
+	s = "1 2 3";
+	pos = re.substOne(s, 0, "n", RegularExpression::RE_GLOBAL);
+	assertEqual ("n 2 3", s);
+	assertTrue (pos == 1);
+
+	// the end of the subject is searched, too
+	Substitution end("$");
+	s = "abc";
+	pos = end.substOne(s, 3, "!", 0);
+	assertEqual ("abc!", s);
+	assertTrue (pos == 4);
+}
+
+
+void RegularExpressionTest::testSubstAnchored()
+{
+	// an anchored search does not go on after a match of the empty string
+	RegularExpression space("\\s*");
+	std::string s = "  a b";
+	assertEqual (2, space.subst(s, "", RegularExpression::RE_ANCHORED | RegularExpression::RE_GLOBAL));
+	assertEqual ("a b", s);
+
+	RegularExpression none("x*");
+	s = "ab";
+	assertEqual (1, none.subst(s, "-", RegularExpression::RE_ANCHORED | RegularExpression::RE_GLOBAL));
+	assertEqual ("-ab", s);
+
+	RegularExpression anchored("x*", RegularExpression::RE_ANCHORED);
+	s = "ab";
+	assertEqual (1, anchored.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-ab", s);
 }
 
 
@@ -631,6 +707,7 @@ CppUnit::Test* RegularExpressionTest::suite()
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstManyMatches);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstSplitCharacter);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstOne);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstAnchored);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testError);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testGroup);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testMatchCaptureGroupCount);

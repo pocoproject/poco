@@ -49,6 +49,7 @@ public:
 	void testSubstManyMatches();
 	void testSubstSplitCharacter();
 	void testSubstOne();
+	void testSubstAnchored();
 	void testError();
 	void testGroup();
 	void testMatchCaptureGroupCount();

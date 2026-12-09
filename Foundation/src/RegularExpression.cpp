@@ -14,7 +14,11 @@
 
 #include "Poco/RegularExpression.h"
 #include "Poco/Exception.h"
+#include <cstddef>
+#include <cstdint>
+#include <span>
 #include <sstream>
+#include <string_view>
 
 #define PCRE2_CODE_UNIT_WIDTH 8
 #include <pcre2.h>
@@ -55,6 +59,71 @@ namespace
 		pcre2_match_data* _match;
 	};
 
+	[[noreturn]] void throwMatchError(int rc)
+		/// Throws a RegularExpressionException for the result rc of pcre2_match(),
+		/// which is 0 or an error other than PCRE2_ERROR_NOMATCH.
+	{
+		if (rc == PCRE2_ERROR_BADOPTION)
+			throw Poco::RegularExpressionException("bad option");
+		if (rc == 0)
+			throw Poco::RegularExpressionException("too many captured substrings");
+		PCRE2_UCHAR buffer[256];
+		pcre2_get_error_message(rc, buffer, sizeof(buffer));
+		throw Poco::RegularExpressionException(std::string(reinterpret_cast<char*>(buffer)));
+	}
+
+	[[nodiscard]] bool isContinuationByte(char c)
+		/// Returns true if c is a continuation byte of a UTF-8 sequence.
+	{
+		constexpr unsigned char CONTINUATION_MASK = 0xC0;
+		constexpr unsigned char CONTINUATION_BITS = 0x80;
+		return (static_cast<unsigned char>(c) & CONTINUATION_MASK) == CONTINUATION_BITS;
+	}
+
+	[[nodiscard]] bool isUTF(const pcre2_code* code)
+		/// Returns true if the pattern is compiled in UTF mode, by an option or by (*UTF).
+	{
+		std::uint32_t options = 0;
+		pcre2_pattern_info(code, PCRE2_INFO_ALLOPTIONS, &options);
+		return (options & PCRE2_UTF) != 0;
+	}
+
+	void appendReplacement(std::string& result, std::string_view subject, std::string_view replacement, std::span<const PCRE2_SIZE> ovector, bool vars)
+		/// Appends the replacement for a match in subject to result.
+		///
+		/// ovector has the positions of the match and of its captured substrings,
+		/// as PCRE2 reports them. If vars is true, $<n> in replacement stands for
+		/// the captured substring n, which is empty for a subpattern that took no
+		/// part in the match.
+	{
+		std::string_view::const_iterator it  = replacement.begin();
+		std::string_view::const_iterator end = replacement.end();
+		while (it != end)
+		{
+			if (*it == '$' && vars)
+			{
+				++it;
+				if (it != end)
+				{
+					char d = *it;
+					if (d >= '0' && d <= '9')
+					{
+						const std::size_t c = static_cast<std::size_t>(d - '0');
+						if (c*2 + 1 < ovector.size() && ovector[c*2] != PCRE2_UNSET)
+							result.append(subject, ovector[c*2], ovector[c*2 + 1] - ovector[c*2]);
+					}
+					else
+					{
+						result += '$';
+						result += d;
+					}
+					++it;
+				}
+				else result += '$';
+			}
+			else result += *it++;
+		}
+	}
 }
 
 
@@ -136,20 +205,7 @@ int RegularExpression::match(const std::string& subject, std::string::size_type 
 		mtch.length = 0;
 		return 0;
 	}
-	else if (rc == PCRE2_ERROR_BADOPTION)
-	{
-		throw RegularExpressionException("bad option");
-	}
-	else if (rc == 0)
-	{
-		throw RegularExpressionException("too many captured substrings");
-	}
-	else if (rc < 0)
-	{
-		PCRE2_UCHAR buffer[256];
-		pcre2_get_error_message(rc, buffer, sizeof(buffer));
-		throw RegularExpressionException(std::string(reinterpret_cast<char*>(buffer)));
-	}
+	if (rc <= 0) throwMatchError(rc);
 	const PCRE2_SIZE* ovec = matchData.data();
 	mtch.offset = (ovec[0] == PCRE2_UNSET) ? std::string::npos : ovec[0];
 	mtch.length = ovec[1] - mtch.offset;
@@ -169,20 +225,7 @@ int RegularExpression::match(const std::string& subject, std::string::size_type 
 	{
 		return 0;
 	}
-	else if (rc == PCRE2_ERROR_BADOPTION)
-	{
-		throw RegularExpressionException("bad option");
-	}
-	else if (rc == 0)
-	{
-		throw RegularExpressionException("too many captured substrings");
-	}
-	else if (rc < 0)
-	{
-		PCRE2_UCHAR buffer[256];
-		pcre2_get_error_message(rc, buffer, sizeof(buffer));
-		throw RegularExpressionException(std::string(reinterpret_cast<char*>(buffer)));
-	}
+	if (rc <= 0) throwMatchError(rc);
 	matches.reserve(rc);
 	const PCRE2_SIZE* ovec = matchData.data();
 	for (int i = 0; i < rc; ++i)
@@ -264,141 +307,66 @@ int RegularExpression::split(const std::string& subject, std::string::size_type 
 
 int RegularExpression::subst(std::string& subject, std::string::size_type offset, const std::string& replacement, int options) const
 {
-	std::string::size_type end = std::string::npos;
-	return substitute(subject, offset, replacement, options, end);
+	return substitute(subject, offset, replacement, options).count;
 }
 
 
 std::string::size_type RegularExpression::substOne(std::string& subject, std::string::size_type offset, const std::string& replacement, int options) const
 {
-	std::string::size_type end = std::string::npos;
-	substitute(subject, offset, replacement, options & ~RE_GLOBAL, end);
-	return end;
+	return substitute(subject, offset, replacement, options & ~RE_GLOBAL).end;
 }
 
 
-int RegularExpression::substitute(std::string& subject, std::string::size_type offset, const std::string& replacement, int options, std::string::size_type& end) const
+RegularExpression::SubstitutionResult RegularExpression::substitute(std::string& subject, std::string::size_type offset, const std::string& replacement, int options) const
 {
+	SubstitutionResult substitution;
 	const std::string::size_type length = subject.length();
-	if (offset > length) return 0;
+	if (offset > length) return substitution;
 
 	pcre2_code* code = reinterpret_cast<pcre2_code*>(_pcre);
-	std::uint32_t patternOptions = 0;
-	std::uint32_t newline = 0;
-	pcre2_pattern_info(code, PCRE2_INFO_ALLOPTIONS, &patternOptions);
-	pcre2_pattern_info(code, PCRE2_INFO_NEWLINE, &newline);
-	const bool utf8 = (patternOptions & PCRE2_UTF) != 0;
-	const bool crlf = newline == PCRE2_NEWLINE_CRLF || newline == PCRE2_NEWLINE_ANY || newline == PCRE2_NEWLINE_ANYCRLF;
+	const auto* chars = reinterpret_cast<PCRE2_SPTR>(subject.c_str());
+	const std::uint32_t pcreOptions = matchOptions(options);
+	MatchData matchData(code);
+	std::string::size_type start = offset;
+	int rc = pcre2_match(code, chars, length, start, pcreOptions, matchData, nullptr);
+	if (rc == PCRE2_ERROR_NOMATCH) return substitution;
+
 	const bool global = (options & RE_GLOBAL) != 0;
 	const bool vars = (options & RE_NO_VARS) == 0;
-
-	MatchData matchData(code);
+	// With offset 0, the first search has checked that the whole subject is valid UTF-8.
+	// With an offset, the part before it is not checked, and every search checks again.
+	const std::uint32_t nextOptions = pcreOptions | (offset == 0 ? PCRE2_NO_UTF_CHECK : 0);
 	std::string result;
+	result.reserve(length);
 	std::string::size_type copied = 0; // the subject before this position is in result
-	std::string::size_type start = offset;
-	const std::uint32_t pcreOptions = matchOptions(options);
-	std::uint32_t emptyMatchOptions = 0; // set for the attempt that follows a match of the empty string
-	std::uint32_t checkedOptions = 0; // set when the subject is checked and the search starts at a character
-	int count = 0;
 	for (;;)
 	{
-		int rc = pcre2_match(code, reinterpret_cast<PCRE2_SPTR>(subject.c_str()), length, start, pcreOptions | emptyMatchOptions | checkedOptions, matchData, nullptr);
-		if (rc == PCRE2_ERROR_NOMATCH)
-		{
-			if (emptyMatchOptions == 0 || start >= length) break;
-			// Nothing but the empty string matches at start, and that match
-			// has been replaced: the search goes on after the next character.
-			emptyMatchOptions = 0;
-			start = nextCharacter(subject, start, utf8, crlf);
-			continue;
-		}
-		else if (rc == PCRE2_ERROR_BADOPTION)
-		{
-			throw RegularExpressionException("bad option");
-		}
-		else if (rc == 0)
-		{
-			throw RegularExpressionException("too many captured substrings");
-		}
-		else if (rc < 0)
-		{
-			PCRE2_UCHAR buffer[256];
-			pcre2_get_error_message(rc, buffer, sizeof(buffer));
-			throw RegularExpressionException(std::string(reinterpret_cast<char*>(buffer)));
-		}
-		const PCRE2_SIZE* ovec = matchData.data();
-		// \K in a lookaround assertion can report such a match; the search could not go on from it
+		if (rc <= 0) throwMatchError(rc);
+		const std::span<const PCRE2_SIZE> ovec(matchData.data(), 2*static_cast<std::size_t>(rc));
+		// \K in a lookaround assertion, which PCRE2 allows before 10.38, can report
+		// such a match; the search could not go on from it.
 		if (ovec[0] < start || ovec[1] < ovec[0])
 			throw RegularExpressionException("match outside of the searched part of the subject");
 
-		if (count == 0) result.reserve(length);
 		result.append(subject, copied, ovec[0] - copied);
-		appendReplacement(result, subject, replacement, ovec, rc, vars);
-		end = result.length();
+		appendReplacement(result, subject, replacement, ovec, vars);
+		substitution.end = result.length();
 		copied = ovec[1];
-		++count;
+		++substitution.count;
 		if (!global) break;
 
 		start = ovec[1];
-		// After a match of the empty string, a match at the same position must not be empty.
-		emptyMatchOptions = (ovec[0] == ovec[1]) ? (PCRE2_NOTEMPTY_ATSTART | PCRE2_ANCHORED) : 0;
-		// The first match has checked the subject from offset to its end. A match that
-		// ends inside a UTF-8 character (\C) keeps the check, which refuses such an offset.
-		const bool insideCharacter = utf8 && start < length && (static_cast<unsigned char>(subject[start]) & 0xC0) == 0x80;
-		checkedOptions = insideCharacter ? 0 : PCRE2_NO_UTF_CHECK;
+		if (start < length && isContinuationByte(subject[start]) && isUTF(code))
+			throw RegularExpressionException("match ends inside a UTF-8 character");
+		// After a match of the empty string, the next match must not be the empty string
+		// at the same position. PCRE2 then steps on over a character, as in Perl.
+		const std::uint32_t emptyMatchOptions = (ovec[0] == ovec[1]) ? PCRE2_NOTEMPTY_ATSTART : 0;
+		rc = pcre2_match(code, chars, length, start, nextOptions | emptyMatchOptions, matchData, nullptr);
+		if (rc == PCRE2_ERROR_NOMATCH) break;
 	}
-	if (count > 0)
-	{
-		result.append(subject, copied, length - copied);
-		subject.swap(result);
-	}
-	return count;
-}
-
-
-void RegularExpression::appendReplacement(std::string& result, const std::string& subject, const std::string& replacement, const std::size_t* ovector, int groups, bool vars)
-{
-	std::string::const_iterator it  = replacement.begin();
-	std::string::const_iterator end = replacement.end();
-	while (it != end)
-	{
-		if (*it == '$' && vars)
-		{
-			++it;
-			if (it != end)
-			{
-				char d = *it;
-				if (d >= '0' && d <= '9')
-				{
-					int c = d - '0';
-					if (c < groups && ovector[c*2] != PCRE2_UNSET)
-						result.append(subject, ovector[c*2], ovector[c*2 + 1] - ovector[c*2]);
-				}
-				else
-				{
-					result += '$';
-					result += d;
-				}
-				++it;
-			}
-			else result += '$';
-		}
-		else result += *it++;
-	}
-}
-
-
-std::string::size_type RegularExpression::nextCharacter(const std::string& subject, std::string::size_type pos, bool utf8, bool crlf)
-{
-	const std::string::size_type length = subject.length();
-	if (crlf && pos + 1 < length && subject[pos] == '\r' && subject[pos + 1] == '\n')
-		return pos + 2;
-	++pos;
-	if (utf8)
-	{
-		while (pos < length && (static_cast<unsigned char>(subject[pos]) & 0xC0) == 0x80) ++pos;
-	}
-	return pos;
+	result.append(subject, copied, length - copied);
+	subject.swap(result);
+	return substitution;
 }
 
 
