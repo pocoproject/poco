@@ -58,6 +58,12 @@ set_property(TARGET _BUNDLED_7ZIP PROPERTY POSITION_INDEPENDENT_CODE ON)
 
 target_compile_definitions(_BUNDLED_7ZIP PRIVATE Z7_PPMD_SUPPORT)
 
+# The SDK reads unaligned integers on CPUs that allow it (MY_CPU_LE_UNALIGN in
+# CpuArch.h), which the alignment check of UBSan reports.
+if(POCO_SANITIZEFLAGS MATCHES "undefined|alignment")
+	target_compile_options(_BUNDLED_7ZIP PRIVATE -fno-sanitize=alignment)
+endif()
+
 target_include_directories(_BUNDLED_7ZIP
 	PUBLIC
 		$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
