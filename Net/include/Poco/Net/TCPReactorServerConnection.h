@@ -35,6 +35,8 @@ public:
 		/// holds. A non-blocking socket is read as long as there is
 		/// something to read, up to 16 reads of 4 KB for one event; what a
 		/// TLS socket holds is read whatever the count.
+		///
+		/// After closeAfterResponse(), what is read is dropped.
 
 	void onError(const AutoPtr<ErrorNotification>& pNf);
 	void onShutdown(const AutoPtr<ShutdownNotification>& pNf);
@@ -42,6 +44,21 @@ public:
 	void handleClose();
 		/// Closes the connection: calls the close callback and removes the
 		/// connection from the reactor. Further calls do nothing.
+
+	void closeAfterResponse();
+		/// Called in the receive callback after a response that ends the
+		/// connection. Shuts down the sending side of the socket. What is
+		/// received afterwards is read and discarded, the receive callback is
+		/// not called again, and the connection is closed when the client
+		/// closes it, an error occurs or more than the maximum pending request
+		/// size has been discarded.
+		///
+		/// A sending side that is already shut down, and a connection that the
+		/// client has reset or aborted, are not an error: ENOTCONN, ECONNRESET,
+		/// ECONNABORTED and EINVAL from the shutdown are ignored, other exceptions of
+		/// the shutdown go to the caller. Not for a TLS socket, whose shutdown
+		/// sends close_notify and may wait for the peer's, which would hold the
+		/// reactor thread.
 
 	[[nodiscard]] const StreamSocket& socket();
 	[[nodiscard]] std::string& buffer();
@@ -53,10 +70,13 @@ public:
 		/// whether the peer closed it, an error did, handleClose() was
 		/// called or the reactor is stopping. buffer() still holds what was
 		/// received and not taken out of it.
+		///
+		/// What was discarded after closeAfterResponse() is not in buffer().
 
 	void setMaxPendingRequestSize(std::size_t size);
 		/// Sets the maximum number of bytes buffered while the request is
-		/// still incomplete. 0 disables the limit.
+		/// still incomplete, and discarded after closeAfterResponse().
+		/// 0 disables the limit.
 
 private:
 	enum ReadResult
@@ -80,6 +100,8 @@ private:
 	std::string               _buf;
 	std::size_t               _maxPendingRequestSize {0};
 	std::atomic<bool>         _closed {false};
+	bool                      _discarding {false};
+	std::size_t               _discarded {0};
 };
 
 } // namespace Poco::Net

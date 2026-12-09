@@ -40,6 +40,13 @@ public:
 		/// The receive callback of every connection. Handles every complete
 		/// request in the buffer of the connection, in order, up to a protocol
 		/// upgrade.
+		///
+		/// After a response that ends the connection, because the request,
+		/// the response or the server parameters do not keep it alive, no
+		/// further request is handled: the connection ends through
+		/// TCPReactorServerConnection::closeAfterResponse(). An exception
+		/// of the handler factory or the handler closes the connection at
+		/// once, after the error response if one is sent.
 
 	[[noreturn]] void onError(const Poco::Exception& ex);
 		/// Rethrows ex preserving its dynamic type, so callers up the stack can
@@ -52,7 +59,8 @@ private:
 	[[nodiscard]] bool handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
 		/// Creates the handler for the complete request of session, calls it and
 		/// sends the response. Returns true if the connection can take a further
-		/// request; false if it was closed, or taken over by a protocol upgrade.
+		/// request; false if it was closed, ends after the response, or was
+		/// taken over by a protocol upgrade.
 		///
 		/// Exceptions go to the caller. For a Poco::Exception of the handler
 		/// factory or the handler, an error response is sent first if nothing
