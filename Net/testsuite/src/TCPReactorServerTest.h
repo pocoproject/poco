@@ -33,6 +33,9 @@ public:
 	void testCloseCallbackOnce();
 	void testCallbackCloses();
 	void testNoDelay();
+	void testCloseAfterResponseDiscardsUntilClose();
+	void testCloseAfterResponseIgnoresNotConnected();
+	void testCloseAfterResponseDiscardLimit();
 
 	void setUp();
 	void tearDown();
@@ -42,6 +45,8 @@ public:
 private:
 	void dataBeforeErrorIsDelivered(bool blocking);
 	void callbackCloses(bool nonBlocking);
+	void closeAfterResponseDiscards(bool nonBlocking);
+	void closeAfterResponseNotConnected(bool reset);
 	[[nodiscard]] bool acceptedNoDelay(const Poco::Net::TCPServerParams::Ptr& pParams);
 		/// Returns whether TCP_NODELAY is set on a connection that a
 		/// server with the given parameters has accepted.

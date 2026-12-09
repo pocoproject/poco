@@ -39,6 +39,13 @@ public:
 	void testPipelinedRequestsAnsweredInOrder();
 	void testPipelinedRequestsSplitOverReads();
 	void testMalformedRequestBehindValidOneCloses();
+	void testNoRequestHandledAfterConnectionClose();
+	void testDataAfterConnectionCloseDiscarded();
+	void testKeepAliveDisabledEndsConnection();
+	void testResponseWithoutKeepAliveEndsConnection();
+	void testHTTP10RequestEndsConnection();
+	void testUpgradedSocketSendsAfterHandler();
+	void testHandlerKeepAliveDoesNotOverrideClose();
 
 	void setUp();
 	void tearDown();

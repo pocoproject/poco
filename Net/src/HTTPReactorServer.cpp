@@ -86,7 +86,8 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 		Poco::Timestamp now;
 		response.setDate(now);
 		response.setVersion(request.getVersion());
-		response.setKeepAlive(request.getKeepAlive());
+		const bool keepAliveAllowed = _pParams->getKeepAlive() && request.getKeepAlive();
+		response.setKeepAlive(keepAliveAllowed);
 		std::string server = _pParams->getSoftwareVersion();
 		if (!server.empty())
 		{
@@ -104,7 +105,7 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 					response.sendContinue();
 
 				pHandler->handleRequest(request, response);
-				session.setKeepAlive(_pParams->getKeepAlive() && response.getKeepAlive());
+				session.setKeepAlive(keepAliveAllowed && response.getKeepAlive());
 				session.popCompletedRequest();
 			}
 			else
@@ -139,6 +140,11 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 		return false;
 	}
 	if (upgraded) return false;
+	if (!session.getKeepAlive())
+	{
+		pConnection->closeAfterResponse();
+		return false;
+	}
 	return true;
 }
 

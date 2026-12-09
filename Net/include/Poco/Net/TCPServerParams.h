@@ -140,7 +140,9 @@ public:
 	void setMaxPendingRequestSize(std::size_t size);
 		/// Sets the maximum number of bytes buffered per connection while a
 		/// request is still incomplete; a connection exceeding it is closed.
-		/// Default 10 MB, 0 disables the limit. Reactor mode only.
+		/// A connection that keeps sending after the response that ends it is
+		/// closed at the same limit. Default 10 MB, 0 disables the limit.
+		/// Reactor mode only.
 		///
 		/// The same buffer holds the request body, so the limit must cover the
 		/// largest body the server is expected to accept.

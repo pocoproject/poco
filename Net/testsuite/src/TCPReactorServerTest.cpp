@@ -23,8 +23,10 @@
 #include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Exception.h"
+#include "Poco/Event.h"
 #include "Poco/Timespan.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
@@ -570,6 +572,152 @@ void TCPReactorServerTest::testCallbackCloses()
 }
 
 
+void TCPReactorServerTest::closeAfterResponseDiscards(bool nonBlocking)
+{
+	Recorder recorder;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(nonBlocking));
+	server.setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		pConnection->closeAfterResponse();
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "first");
+	// the server has shut down its sending side
+	bool shutDown = closedByPeer(client);
+	// read and discarded: no reset
+	sendAll(client, pattern(64*1024));
+	bool openAfterData = !recorder.waitForCloses(1, 200);
+	client.shutdownSend();
+	bool closed = recorder.waitForCloses(1);
+	server.stop();
+
+	assertTrue (shutDown);
+	assertTrue (openAfterData);
+	assertTrue (closed);
+	assertTrue (recorder.receives() == 1);
+	assertTrue (recorder.data() == "first");
+	// what was discarded is not in the buffer
+	assertTrue (recorder.leftAtClose().size() == 1);
+	assertTrue (recorder.leftAtClose()[0].empty());
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseDiscardsUntilClose()
+{
+	closeAfterResponseDiscards(false);
+	closeAfterResponseDiscards(true);
+}
+
+
+void TCPReactorServerTest::closeAfterResponseNotConnected(bool reset)
+{
+	Recorder recorder;
+	Poco::Event entered;
+	Poco::Event resetDone;
+	std::atomic<bool> thrown {false};
+	std::atomic<bool> resetSeen {false};
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(false));
+	// An assertion in the callback would throw on the reactor thread, so
+	// what it finds is asserted in the test thread.
+	server.setRecvMessageCallback([&recorder, &entered, &resetDone, &thrown, &resetSeen, reset](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		entered.set();
+		try
+		{
+			if (reset)
+			{
+				resetSeen = resetDone.tryWait(10000) && pConnection->socket().poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ);
+			}
+			else
+			{
+				// as the stream of a response without a length does
+				StreamSocket socket = pConnection->socket();
+				socket.shutdownSend();
+			}
+			pConnection->closeAfterResponse();
+		}
+		catch (const Poco::Exception&)
+		{
+			thrown = true;
+		}
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "x");
+	assertTrue (entered.tryWait(10000));
+	if (reset)
+	{
+		client.setLinger(true, 0);
+		client.close();
+		resetDone.set();
+	}
+	else
+	{
+		assertTrue (closedByPeer(client));
+		client.shutdownSend();
+	}
+	assertTrue (recorder.waitForCloses(1));
+	server.stop();
+	// otherwise the shutdown after a reset was not exercised
+	if (reset) assertTrue (resetSeen);
+	assertTrue (!thrown);
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseIgnoresNotConnected()
+{
+	closeAfterResponseNotConnected(true);
+	closeAfterResponseNotConnected(false);
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseDiscardLimit()
+{
+	Recorder recorder;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPServerParams::Ptr pParams = params(false);
+	pParams->setMaxPendingRequestSize(1024);
+	TCPReactorServer server(ss, pParams);
+	server.setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		pConnection->closeAfterResponse();
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "first");
+	bool shutDown = closedByPeer(client);
+	// The client does not close: the server closes once the limit is exceeded.
+	try
+	{
+		sendAll(client, pattern(64*1024));
+	}
+	catch (const Poco::IOException&)
+	{
+		// the server may close before all of it is sent
+	}
+	bool closed = recorder.waitForCloses(1);
+	server.stop();
+
+	assertTrue (shutDown);
+	assertTrue (closed);
+	assertTrue (recorder.everyCloseOnce());
+	assertTrue (recorder.receives() == 1);
+	assertTrue (recorder.data() == "first");
+}
+
+
 bool TCPReactorServerTest::acceptedNoDelay(const TCPServerParams::Ptr& pParams)
 {
 	std::promise<bool> noDelay;
@@ -623,6 +771,9 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseCallbackOnce);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCallbackCloses);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testNoDelay);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDiscardsUntilClose);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseIgnoresNotConnected);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDiscardLimit);
 
 	return pSuite;
 }
