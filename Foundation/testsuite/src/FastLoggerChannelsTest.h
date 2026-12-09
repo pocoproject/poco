@@ -47,6 +47,15 @@ public:
 	void testPatternRepeatedFieldThrows();
 	void testPatternDateSpecifiers();
 	void testPatternLiteralPercent();
+	void testSourceNameAfterSetChannel();
+	void testSourceNameDefaultPattern();
+	void testSourceNameBraces();
+	void testSourceNameRoot();
+	void testSourceNamePercentParenThrows();
+	void testBridgedSourceWithOwnName();
+	void testPatternLiteralBraces();
+	void testSourceNameRootBraces();
+	void testBridgedReservedSource();
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	void testSyslogChannel();
 #endif

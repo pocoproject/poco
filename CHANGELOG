@@ -414,6 +414,14 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- PR #5871 Poco::FastLogger: %s and %v of a PatternFormatter, and the logger field of Quill's
+  default pattern, show the FastLogger name, empty for the root logger as for Logger::root().
+  After setChannel() they showed an internal name such as app_v1. Messages of a Poco::Logger
+  whose channel is the FastLogger of the same name, as LoggingConfigurator sets up for
+  type = fast, reach that FastLogger's channel; they were discarded. Braces in a
+  PatternFormatter pattern are written as PatternFormatter writes them ({{ printed one brace).
+  Creating a FastLogger whose name contains a % followed by ( throws an
+  InvalidArgumentException.
 - PR #5871 Poco::FastLogger::setChannel() and FastLogger::create() throw an
   InvalidArgumentException for a PatternFormatter pattern that Quill cannot format: a field
   used twice, more than one of %i, %c and %F, date and time specifiers that do not form one

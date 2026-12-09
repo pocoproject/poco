@@ -68,6 +68,8 @@
 #include "quill/core/FrontendOptions.h"
 #include "quill/core/PatternFormatterOptions.h"
 #include "quill/core/QuillError.h"
+#include "quill/bundled/fmt/base.h"
+#include "quill/bundled/fmt/format.h"
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 #include "quill/sinks/SyslogSink.h"
 #endif
@@ -171,14 +173,6 @@ std::shared_ptr<quill::Sink> getNullSink()
 }
 
 
-std::shared_ptr<quill::Sink> getDefaultSink()
-{
-	// Default to null sink (silent), matching Logger's behavior.
-	// Messages are discarded until setChannel() is called.
-	return getNullSink();
-}
-
-
 // Cached hostname for %N pattern specifier
 std::string _cachedHostname;
 
@@ -247,7 +241,8 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 
 	// Append literal text to the format pattern. Quill reads a % followed by ( as
 	// the start of a field and has no escape for it, so literal text must not
-	// produce that sequence.
+	// produce that sequence. Quill reads a doubled brace as one brace, so every
+	// brace is doubled.
 	bool literalPercentLast = false;  // the format pattern ends with a literal %
 	auto appendLiteral = [&](std::string_view text)
 	{
@@ -256,6 +251,7 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 			if (c == '(' && literalPercentLast)
 				throw InvalidArgumentException("FastLogger pattern: a literal % followed by ( cannot be written", pocoPattern);
 			literalPercentLast = (c == '%');
+			if (c == '{' || c == '}') quillPattern += c;
 			quillPattern += c;
 		}
 	};
@@ -510,6 +506,68 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 	result.formatPattern = quillPattern;
 	result.timestampPattern = timestampPattern;
 	result.localTime = localTimeFlag;
+	return result;
+}
+
+
+// Message of the exception for a FastLogger name that Quill cannot show
+constexpr const char* NAME_NOT_WRITABLE = "FastLogger name: a % followed by ( cannot be written";
+
+
+// Return formatPattern with every %(logger) field, with or without format specs,
+// replaced by name as literal text. Quill reads every % followed by ( as a field
+// and has no escape for it, so a name that would form one with the text around
+// the field cannot be written.
+[[nodiscard]] std::string bindLoggerName(std::string_view formatPattern, std::string_view name)
+{
+	static constexpr std::string_view FIELD_START = "%(";
+	auto countFieldStarts = [](std::string_view text)
+	{
+		std::size_t count = 0;
+		std::string_view::size_type pos = text.find(FIELD_START);
+		while (pos != std::string_view::npos)
+		{
+			++count;
+			pos = text.find(FIELD_START, pos + FIELD_START.size());
+		}
+		return count;
+	};
+
+	std::string result;
+	result.reserve(formatPattern.size() + name.size());
+	std::size_t replacedFields = 0;
+	std::string_view rest = formatPattern;
+	while (!rest.empty())
+	{
+		const auto fieldBegin = rest.find(FIELD_START);
+		const auto fieldEnd = (fieldBegin == std::string_view::npos) ? std::string_view::npos : rest.find(')', fieldBegin);
+		if (fieldEnd == std::string_view::npos)
+		{
+			result += rest;
+			break;
+		}
+		result += rest.substr(0, fieldBegin);
+		const auto attrBegin = fieldBegin + FIELD_START.size();
+		const std::string_view attr = rest.substr(attrBegin, fieldEnd - attrBegin);
+		const auto colon = attr.find(':');
+		if (attr.substr(0, colon) == "logger")
+		{
+			const std::string text = (colon == std::string_view::npos) ? std::string(name) :
+				fmtquill::format(fmtquill::runtime("{:" + std::string(attr.substr(colon + 1)) + "}"), name);
+			for (const char c: text)
+			{
+				// Quill reads a doubled brace as one brace
+				if (c == '{' || c == '}') result += c;
+				result += c;
+			}
+			++replacedFields;
+		}
+		else result += rest.substr(fieldBegin, fieldEnd + 1 - fieldBegin);
+		rest.remove_prefix(fieldEnd + 1);
+	}
+
+	if (countFieldStarts(result) > countFieldStarts(formatPattern) - replacedFields)
+		throw InvalidArgumentException(NAME_NOT_WRITABLE, std::string(name));
 	return result;
 }
 
@@ -1082,6 +1140,54 @@ void releaseStaleSourceLoggers(std::unordered_map<std::string, PocoQuillLogger*>
 		PocoQuillFrontend::remove_logger_blocking(entry.second);
 	stale.clear();
 }
+
+
+// Prefix of the names of the Quill loggers that FastLoggers create for their
+// own messages. A message source that starts with it is not given a per-source
+// bridge logger, so a bridge logger never takes the name of such a logger.
+constexpr std::string_view INTERNAL_NAME_PREFIX = "\x01";
+
+
+// Create the Quill logger for the messages of the FastLogger with the given name.
+// Quill cannot change the sinks of a logger, keeps loggers across shutdown(), and
+// a removed logger must not be used again, so every such logger gets a name that
+// is unique for the process lifetime. The FastLogger name is written into the
+// format pattern instead. The name starts with INTERNAL_NAME_PREFIX, which no
+// per-source bridge logger name does (see FastLogger::resolveSourceLogger()), so
+// bridge loggers never share a Quill logger with a FastLogger.
+[[nodiscard]] PocoQuillLogger* createOwnQuillLogger(const std::string& name, std::vector<std::shared_ptr<quill::Sink>> sinks, quill::PatternFormatterOptions options)
+{
+	static std::atomic<Poco::UInt64> sLoggerVersion{0};
+	std::string quillName(INTERNAL_NAME_PREFIX);
+	quillName += name.empty() ? "root" : name;
+	quillName += "_v";
+	NumberFormatter::append(quillName, ++sLoggerVersion);
+
+	options.format_pattern = bindLoggerName(options.format_pattern, name);
+	PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger(quillName, std::move(sinks), options);
+
+	// Quill stays permissive; the Poco logger's per-logger level is authoritative
+	// (this channel does not re-gate). See FastLogger::log() and setLevel().
+	logger->set_log_level(quill::LogLevel::TraceL3);
+	return logger;
+}
+
+
+// Return the Quill logger that discards the messages of every FastLogger without
+// a channel. Its output is discarded, so its format pattern shows no name, and
+// one logger serves all of them instead of a new Quill logger for each FastLogger.
+// Its name does not end in _v and digits, so it differs from every name that
+// createOwnQuillLogger() gives.
+[[nodiscard]] PocoQuillLogger* sharedNullQuillLogger()
+{
+	static PocoQuillLogger* const pLogger = []()
+	{
+		PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger(std::string(INTERNAL_NAME_PREFIX) + "null", getNullSink());
+		logger->set_log_level(quill::LogLevel::TraceL3);  // permissive, as in createOwnQuillLogger()
+		return logger;
+	}();
+	return pLogger;
+}
 } // namespace
 
 
@@ -1091,16 +1197,18 @@ FastLogger::FastLogger(const std::string& name, int level):
 	_pQuillLogger(nullptr),
 	_pSourceState(nullptr)
 {
+	// Quill cannot show a name that contains a % followed by (; reject it here,
+	// so that no FastLogger with such a name exists.
+	if (name.find("%(") != std::string::npos)
+		throw InvalidArgumentException(NAME_NOT_WRITABLE, name);
+
 	ensureBackendStarted();
 
-	// Create the underlying Quill logger with the default sink
+	// Messages are discarded until setChannel() is called, matching Logger's behavior.
 	PocoQuillLogger* logger = nullptr;
 	try
 	{
-		logger = PocoQuillFrontend::create_or_get_logger(
-			name.empty() ? "root" : name,
-			getDefaultSink()
-		);
+		logger = sharedNullQuillLogger();
 	}
 	catch (const quill::QuillError& exc)
 	{
@@ -1108,10 +1216,6 @@ FastLogger::FastLogger(const std::string& name, int level):
 		throw RuntimeException("Cannot create FastLogger", exc.what());
 	}
 	_pQuillLogger = static_cast<void*>(logger);
-
-	// Quill stays permissive; the Poco logger's per-logger level is authoritative
-	// (this channel does not re-gate). See log() and setLevel().
-	logger->set_log_level(quill::LogLevel::TraceL3);
 }
 
 
@@ -1183,22 +1287,6 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 
 	if (!info.sinks.empty())
 	{
-		// Quill doesn't support changing sinks on an existing logger.
-		// We create a new logger with a versioned name each time setChannel is called.
-		// Always use a version suffix because the base name is already taken by the
-		// constructor (which creates a logger with the default sink).
-		// The version suffix must be unique for the process lifetime, not just this
-		// FastLogger instance. Quill's frontend keeps previously created loggers
-		// across shutdown(), so a per-instance counter would restart at 1 for a
-		// recreated logger and collide with a stale Quill logger of the same name;
-		// create_or_get_logger() would then return the old sinks and ignore the new
-		// channel's. A process-wide counter guarantees a fresh logger every time.
-		static std::atomic<Poco::UInt64> sLoggerVersion{0};
-		const Poco::UInt64 version = ++sLoggerVersion;
-		std::string loggerName = _name.empty() ? "root" : _name;
-		loggerName += "_v";
-		NumberFormatter::append(loggerName, version);
-
 		// Create PatternFormatterOptions if a custom pattern was extracted
 		quill::PatternFormatterOptions formatterOptions;
 		if (!info.formatPattern.empty())
@@ -1214,6 +1302,10 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 		// default changes; a configured PatternFormatter "times"/%L overrides it
 		// (see SinkInfo).
 		formatterOptions.timestamp_timezone = info.timestampTimezone;
+
+		// Created first, so that a name the pattern cannot show leaves the
+		// previous configuration in place.
+		PocoQuillLogger* newLogger = createOwnQuillLogger(_name, info.sinks, formatterOptions);
 
 		// Retain the sinks and format so that, when this FastLogger is used as a
 		// Poco::Logger channel (the bridge), each Message source routes to its own
@@ -1232,27 +1324,15 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 			releaseStaleSourceLoggers(stale);     // free them so the new sinks take effect
 		}
 
-		PocoQuillLogger* newLogger = PocoQuillFrontend::create_or_get_logger(
-			loggerName,
-			std::move(info.sinks),
-			formatterOptions
-		);
-		newLogger->set_log_level(quill::LogLevel::TraceL3);  // permissive; the Poco logger level is authoritative
 		_pQuillLogger = static_cast<void*>(newLogger);
 	}
 	else
 	{
 		// The channel tree yielded no Quill sink -- e.g. an EventChannel-only
 		// configuration, which collectSinksFromChannel skips (no Quill analogue).
-		// Leaving _pQuillLogger at the constructor's default console sink would emit
-		// to the console despite an event-only configuration. Route to a null sink
-		// instead, and mirror that into the per-source state.
-		static std::atomic<Poco::UInt64> sNullLoggerVersion{0};
-		const Poco::UInt64 version = ++sNullLoggerVersion;
-		std::string loggerName = _name.empty() ? "root" : _name;
-		loggerName += "_null_v";
-		NumberFormatter::append(loggerName, version);
-
+		// Keeping the previous Quill logger would still write to the sinks of the
+		// previous channel. Route to the shared null logger instead, and mirror
+		// that into the per-source state.
 		std::vector<std::shared_ptr<quill::Sink>> nullSinks{ getNullSink() };
 		if (_pSourceState == nullptr) _pSourceState = new PerSourceState();
 		{
@@ -1266,10 +1346,7 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 			}
 			releaseStaleSourceLoggers(stale);
 		}
-		PocoQuillLogger* nullLogger = PocoQuillFrontend::create_or_get_logger(
-			loggerName, std::move(nullSinks), quill::PatternFormatterOptions());
-		nullLogger->set_log_level(quill::LogLevel::TraceL3);
-		_pQuillLogger = static_cast<void*>(nullLogger);
+		_pQuillLogger = static_cast<void*>(sharedNullQuillLogger());
 	}
 }
 
@@ -1497,8 +1574,10 @@ void FastLogger::logImpl(const std::string& text, Priority prio)
 
 void* FastLogger::resolveSourceLogger(const std::string& source)
 {
+	// A source that starts with the internal prefix gets no bridge logger: its name
+	// could equal that of a FastLogger's own Quill logger (see createOwnQuillLogger()).
 	PerSourceState* state = static_cast<PerSourceState*>(_pSourceState.load());
-	if (state == nullptr || source.empty())
+	if (state == nullptr || source.empty() || source.starts_with(INTERNAL_NAME_PREFIX))
 		return _pQuillLogger;
 
 	Poco::FastMutex::ScopedLock lock(state->mutex);

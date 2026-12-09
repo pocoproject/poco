@@ -21,6 +21,7 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/FastLogger.h"
+#include "Poco/Logger.h"
 #include "Poco/Exception.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Message.h"
@@ -81,6 +82,17 @@ namespace
 		fis.close();
 		std::string::size_type sp = line.find(' ');
 		return (sp == std::string::npos) ? line : line.substr(0, sp);
+	}
+
+	// Returns the lines of a file, each terminated by a newline.
+	std::string fileContent(const std::string& path)
+	{
+		Poco::FileInputStream fis(path);
+		std::string content;
+		std::string line;
+		while (std::getline(fis, line)) content += line + "\n";
+		fis.close();
+		return content;
 	}
 }
 
@@ -785,6 +797,222 @@ void FastLoggerChannelsTest::testPatternLiteralPercent()
 }
 
 
+void FastLoggerChannelsTest::testSourceNameAfterSetChannel()
+{
+	// %s shows the FastLogger name, also after the channel has been replaced.
+	const std::string firstFile = TemporaryFile::tempName() + "_name1.log";
+	const std::string secondFile = TemporaryFile::tempName() + "_name2.log";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
+
+	AutoPtr<FileChannel> pFirst(new FileChannel(firstFile));
+	AutoPtr<FormattingChannel> pFirstFc(new FormattingChannel(pFmt, pFirst));
+	AutoPtr<FileChannel> pSecond(new FileChannel(secondFile));
+	AutoPtr<FormattingChannel> pSecondFc(new FormattingChannel(pFmt, pSecond));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.SourceName");
+	logger.setChannel(pFirstFc);
+	logger.information("first");
+	logger.flush();
+
+	logger.setChannel(pSecondFc);
+	logger.information("second");
+	logger.flush();
+
+	assertEqual("TestAdapters.SourceName|first\n", fileContent(firstFile));
+	assertEqual("TestAdapters.SourceName|second\n", fileContent(secondFile));
+
+	try { File(firstFile).remove(); } catch (...) {}
+	try { File(secondFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testSourceNameDefaultPattern()
+{
+	// Without a PatternFormatter, Quill's default pattern pads the logger name to
+	// 12 characters; it shows the FastLogger name.
+	const std::string tempFile = TemporaryFile::tempName() + "_defpattern.log";
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+
+	FastLogger& logger = FastLogger::get("TLshort");
+	logger.setChannel(pFile);
+	logger.information("default pattern");
+	logger.flush();
+
+	const std::string content = fileContent(tempFile);
+	assertTrue(content.find("TLshort" + std::string(5, ' ') + " default pattern\n") != std::string::npos);
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testSourceNameBraces()
+{
+	// Quill reads braces in the format pattern; a name with braces is shown as is.
+	const std::string tempFile = TemporaryFile::tempName() + "_braces.log";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.{x}");
+	logger.setChannel(pFc);
+	logger.information("braces");
+	logger.flush();
+
+	assertEqual("TestAdapters.{x}|braces\n", fileContent(tempFile));
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testSourceNameRoot()
+{
+	// %s shows the empty name of the root logger, as PatternFormatter does.
+	const std::string tempFile = TemporaryFile::tempName() + "_root.log";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& logger = FastLogger::root();
+	logger.setChannel(pFc);
+	logger.information("root");
+	logger.flush();
+
+	assertEqual("|root\n", fileContent(tempFile));
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testSourceNamePercentParenThrows()
+{
+	// Quill reads every % followed by ( as a field, so a name that contains one
+	// cannot be shown, and creating such a logger throws without registering it.
+	const std::string name = "TestAdapters.%(x";
+	try
+	{
+		[[maybe_unused]] FastLogger& logger = FastLogger::get(name);
+		failmsg("get must throw InvalidArgumentException");
+	}
+	catch (const Poco::InvalidArgumentException&) { }
+	assertTrue(FastLogger::has(name) == nullptr);
+
+	// A name that ends with % forms the sequence with a ( after %s; setChannel()
+	// throws and the logger keeps its previous channel.
+	const std::string tempFile = TemporaryFile::tempName() + "_percentname.log";
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+	AutoPtr<PatternFormatter> pParenFmt(new PatternFormatter("%s(%t"));
+	AutoPtr<FormattingChannel> pParenFc(new FormattingChannel(pParenFmt, pFile));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.x%");
+	logger.setChannel(pFc);
+	try
+	{
+		logger.setChannel(pParenFc);
+		failmsg("setChannel must throw InvalidArgumentException");
+	}
+	catch (const Poco::InvalidArgumentException&) { }
+	logger.information("kept");
+	logger.flush();
+
+	assertEqual("TestAdapters.x%|kept\n", fileContent(tempFile));
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testBridgedSourceWithOwnName()
+{
+	// A Poco::Logger whose channel is the FastLogger of the same name, as
+	// LoggingConfigurator sets up for type = fast, writes to the configured channel.
+	const std::string tempFile = TemporaryFile::tempName() + "_bridged.log";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& fastLogger = FastLogger::get("TestAdapters.Same");
+	fastLogger.setChannel(pFc);
+	Poco::Logger::get("TestAdapters.Same").setChannel(Channel::Ptr(&fastLogger, true));
+
+	Poco::Logger::get("TestAdapters.Same").information("through the Logger");
+	fastLogger.information("through the FastLogger");
+	fastLogger.flush();
+	// The Poco::Logger holds a reference to the FastLogger.
+	Poco::Logger::destroy("TestAdapters.Same");
+
+	const std::string content = fileContent(tempFile);
+	assertTrue(content.find("TestAdapters.Same|through the Logger\n") != std::string::npos);
+	assertTrue(content.find("TestAdapters.Same|through the FastLogger\n") != std::string::npos);
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testPatternLiteralBraces()
+{
+	// Literal braces of the pattern are written as they are, also next to %s.
+	const std::string tempFile = TemporaryFile::tempName() + "_literalbraces.log";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("{{%s}}|%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.LiteralBraces");
+	logger.setChannel(pFc);
+	logger.information("braces");
+	logger.flush();
+
+	assertEqual("{{TestAdapters.LiteralBraces}}|braces\n", fileContent(tempFile));
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testSourceNameRootBraces()
+{
+	// The empty name of the root logger between two literal braces leaves both.
+	const std::string tempFile = TemporaryFile::tempName() + "_rootbraces.log";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("{%s{%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& logger = FastLogger::root();
+	logger.setChannel(pFc);
+	logger.information("text");
+	logger.flush();
+
+	assertEqual("{{text\n", fileContent(tempFile));
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testBridgedReservedSource()
+{
+	// The prefix \x01 is reserved for the names of the Quill loggers of the
+	// FastLoggers' own messages; a bridged source with it is shown with the
+	// FastLogger's name.
+	const std::string tempFile = TemporaryFile::tempName() + "_reserved.log";
+	const std::string source = std::string("\x01") + "x";
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& fastLogger = FastLogger::get("TestAdapters.Reserved");
+	fastLogger.setChannel(pFc);
+	Poco::Logger::get(source).setChannel(Channel::Ptr(&fastLogger, true));
+
+	Poco::Logger::get(source).information("reserved source");
+	fastLogger.flush();
+	// The Poco::Logger holds a reference to the FastLogger.
+	Poco::Logger::destroy(source);
+
+	assertEqual("TestAdapters.Reserved|reserved source\n", fileContent(tempFile));
+
+	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 void FastLoggerChannelsTest::testSyslogChannel()
 {
@@ -847,6 +1075,15 @@ CppUnit::Test* FastLoggerChannelsTest::suite()
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternRepeatedFieldThrows);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternDateSpecifiers);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternLiteralPercent);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSourceNameAfterSetChannel);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSourceNameDefaultPattern);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSourceNameBraces);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSourceNameRoot);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSourceNamePercentParenThrows);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourceWithOwnName);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternLiteralBraces);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSourceNameRootBraces);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedReservedSource);
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSyslogChannel);
 #endif
@@ -1000,6 +1237,60 @@ void FastLoggerChannelsTest::testPatternDateSpecifiers()
 
 
 void FastLoggerChannelsTest::testPatternLiteralPercent()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testSourceNameAfterSetChannel()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testSourceNameDefaultPattern()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testSourceNameBraces()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testSourceNameRoot()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testSourceNamePercentParenThrows()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testBridgedSourceWithOwnName()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testPatternLiteralBraces()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testSourceNameRootBraces()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testBridgedReservedSource()
 {
 	// FastLogger not enabled
 }
