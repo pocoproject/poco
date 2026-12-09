@@ -34,6 +34,10 @@ public:
 	void testLatin1toUTF8Out();
 	void testErrorsIn();
 	void testErrorsOut();
+	void testTruncatedIn();
+	void testErrorRecoveryOut();
+	void testFaultyEncodingIn();
+	void testFaultyEncodingOut();
 
 	void setUp();
 	void tearDown();

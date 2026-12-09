@@ -28,6 +28,7 @@ using Poco::Latin1Encoding;
 using Poco::UTF8Encoding;
 using Poco::ASCIIEncoding;
 using Poco::StreamCopier;
+using Poco::TextEncoding;
 
 
 static_assert(std::is_constructible_v<InputStreamConverter, std::istream&, const UTF8Encoding&, const ASCIIEncoding&>);
@@ -60,6 +61,59 @@ static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, UTF8En
 static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, const UTF8Encoding&, ASCIIEncoding>);
 static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, UTF8Encoding, ASCIIEncoding>,
 	"stream converters must not accept temporary encodings, as they would dangle");
+
+
+namespace
+{
+	class FaultyEncoding: public Latin1Encoding
+		/// Always returns the given negative length, as a faulty
+		/// encoding could.
+	{
+	public:
+		explicit FaultyEncoding(int n): _n(n)
+		{
+		}
+
+		int queryConvert(const unsigned char*, int) const override
+		{
+			return _n;
+		}
+
+		int sequenceLength(const unsigned char*, int) const override
+		{
+			return _n;
+		}
+
+	private:
+		int _n;
+	};
+
+
+	class GrowingEncoding: public Latin1Encoding
+		/// Always asks for one byte more than it is given, as a faulty
+		/// encoding could.
+	{
+	public:
+		int queryConvert(const unsigned char*, int length) const override
+		{
+			return -length - 1;
+		}
+	};
+
+
+	class LongOutputEncoding: public Latin1Encoding
+		/// Returns a sequence length larger than the given buffer, as a faulty
+		/// encoding could.
+	{
+	public:
+		using Latin1Encoding::convert;
+
+		int convert(int, unsigned char*, int) const override
+		{
+			return TextEncoding::MAX_SEQUENCE_LENGTH + 1;
+		}
+	};
+}
 
 
 StreamConverterTest::StreamConverterTest(const std::string& name): CppUnit::TestCase(name)
@@ -319,6 +373,122 @@ void StreamConverterTest::testErrorsOut()
 }
 
 
+void StreamConverterTest::testTruncatedIn()
+{
+	UTF8Encoding utf8Encoding;
+
+	// A complete three-byte sequence, then the first two bytes of another one.
+	std::istringstream istr1("\xE2\x82\xAC\xE2\x82");
+	std::ostringstream ostr1;
+	InputStreamConverter converter1(istr1, utf8Encoding, utf8Encoding);
+	StreamCopier::copyStream(converter1, ostr1);
+	assertEqual (ostr1.str(), "\xE2\x82\xAC?");
+	assertEqual (converter1.errors(), 1);
+}
+
+
+void StreamConverterTest::testErrorRecoveryOut()
+{
+	UTF8Encoding utf8Encoding;
+	Latin1Encoding latin1Encoding;
+
+	std::ostringstream ostr1;
+	OutputStreamConverter converter1(ostr1, utf8Encoding, latin1Encoding);
+	converter1 << "a\xFF";
+	assertTrue (converter1.bad());
+	converter1.clear();
+	converter1 << "bc";
+	assertTrue (converter1.good());
+	assertEqual (ostr1.str(), "abc");
+	assertEqual (converter1.errors(), 1);
+
+	// Every invalid byte is an error of its own.
+	for (int i = 0; i < 10; ++i)
+	{
+		converter1 << "\xFF";
+		converter1.clear();
+	}
+	converter1 << "d";
+	assertEqual (ostr1.str(), "abcd");
+	assertEqual (converter1.errors(), 11);
+}
+
+
+void StreamConverterTest::testFaultyEncodingIn()
+{
+	FaultyEncoding faultyEncoding(-2);
+	Latin1Encoding latin1Encoding;
+
+	std::istringstream istr1("abcdef");
+	std::ostringstream ostr1;
+	InputStreamConverter converter1(istr1, faultyEncoding, latin1Encoding);
+	StreamCopier::copyStream(converter1, ostr1);
+	assertEqual (ostr1.str(), "???");
+	assertEqual (converter1.errors(), 3);
+
+	FaultyEncoding longEncoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
+	std::istringstream istr2(std::string(TextEncoding::MAX_SEQUENCE_LENGTH + 1, 'a'));
+	InputStreamConverter converter2(istr2, longEncoding, latin1Encoding);
+	assertEqual (converter2.get(), std::char_traits<char>::eof());
+	assertTrue (converter2.bad());
+
+	// The output encoding returns more bytes than the buffer holds, also
+	// when the caller clears the stream state and reads again.
+	LongOutputEncoding longOutputEncoding;
+	std::istringstream istr3("abcdefgh");
+	InputStreamConverter converter3(istr3, latin1Encoding, longOutputEncoding);
+	for (int i = 0; i < TextEncoding::MAX_SEQUENCE_LENGTH + 2; ++i)
+	{
+		assertEqual (converter3.get(), std::char_traits<char>::eof());
+		assertTrue (converter3.bad());
+		converter3.clear();
+	}
+}
+
+
+void StreamConverterTest::testFaultyEncodingOut()
+{
+	FaultyEncoding faultyEncoding(-2);
+	Latin1Encoding latin1Encoding;
+
+	std::ostringstream ostr1;
+	OutputStreamConverter converter1(ostr1, faultyEncoding, latin1Encoding);
+	converter1 << "ab";
+	assertTrue (converter1.bad());
+	assertEqual (converter1.errors(), 1);
+	converter1.clear();
+	converter1 << "cd";
+	assertEqual (converter1.errors(), 2);
+	assertEqual (ostr1.str(), "");
+
+	FaultyEncoding longEncoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
+	std::ostringstream ostr2;
+	OutputStreamConverter converter2(ostr2, longEncoding, latin1Encoding);
+	for (int i = 0; i < TextEncoding::MAX_SEQUENCE_LENGTH + 2; ++i)
+	{
+		converter2 << "a";
+		assertTrue (converter2.bad());
+		converter2.clear();
+	}
+	assertEqual (converter2.errors(), TextEncoding::MAX_SEQUENCE_LENGTH + 2);
+	assertEqual (ostr2.str(), "");
+
+	// The encoding asks for more bytes until the request no longer fits
+	// into the buffer; the sequence is then an error.
+	GrowingEncoding growingEncoding;
+	std::ostringstream ostr3;
+	OutputStreamConverter converter3(ostr3, growingEncoding, latin1Encoding);
+	for (int i = 0; i < 3; ++i)
+	{
+		converter3 << std::string(TextEncoding::MAX_SEQUENCE_LENGTH, 'a');
+		assertTrue (converter3.bad());
+		assertEqual (converter3.errors(), i + 1);
+		converter3.clear();
+	}
+	assertEqual (ostr3.str(), "");
+}
+
+
 void StreamConverterTest::setUp()
 {
 }
@@ -343,6 +513,10 @@ CppUnit::Test* StreamConverterTest::suite()
 	CppUnit_addTest(pSuite, StreamConverterTest, testLatin1toUTF8Out);
 	CppUnit_addTest(pSuite, StreamConverterTest, testErrorsIn);
 	CppUnit_addTest(pSuite, StreamConverterTest, testErrorsOut);
+	CppUnit_addTest(pSuite, StreamConverterTest, testTruncatedIn);
+	CppUnit_addTest(pSuite, StreamConverterTest, testErrorRecoveryOut);
+	CppUnit_addTest(pSuite, StreamConverterTest, testFaultyEncodingIn);
+	CppUnit_addTest(pSuite, StreamConverterTest, testFaultyEncodingOut);
 
 	return pSuite;
 }
