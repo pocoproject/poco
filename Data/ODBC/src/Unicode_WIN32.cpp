@@ -613,11 +613,7 @@ SQLRETURN SQLDriverConnect(SQLHDBC hdbc,
 	SQLUSMALLINT fDriverCompletion)
 {
 	std::wstring connStrIn;
-	int len = cbConnStrIn;
-	if (SQL_NTS == len)
-		len = (int) std::strlen((const char*) szConnStrIn);
-
-	Poco::UnicodeConverter::toUTF16((const char *) szConnStrIn, len, connStrIn);
+	makeUTF16(szConnStrIn, cbConnStrIn, connStrIn);
 
 	Buffer<wchar_t> bufOut(cbConnStrOutMax);
 	SQLRETURN rc = SQLDriverConnectW(hdbc,

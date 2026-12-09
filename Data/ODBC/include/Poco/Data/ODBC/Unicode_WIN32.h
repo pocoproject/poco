@@ -18,6 +18,7 @@
 #define Data_ODBC_Unicode_WIN32_INCLUDED
 
 #include "Poco/Buffer.h"
+#include "Poco/Exception.h"
 #include "Poco/UnicodeConverter.h"
 #include <sql.h>
 #include <sqltypes.h>
@@ -31,11 +32,15 @@ namespace Poco::Data::ODBC {
 inline void makeUTF16(SQLCHAR* pSQLChar, SQLINTEGER length, std::wstring& target)
 	/// Utility function for conversion from UTF-8 to UTF-16
 {
-	int len = length;
-	if (SQL_NTS == len)
-		len = (int) std::strlen((const char *) pSQLChar);
+	std::size_t len = 0;
+	if (SQL_NTS == length)
+		len = std::strlen(reinterpret_cast<const char*>(pSQLChar));
+	else if (length >= 0)
+		len = static_cast<std::size_t>(length);
+	else
+		throw InvalidArgumentException("Invalid string length");
 
-	UnicodeConverter::toUTF16((const char *) pSQLChar, len, target);
+	UnicodeConverter::toUTF16(reinterpret_cast<const char*>(pSQLChar), len, target);
 }
 
 
