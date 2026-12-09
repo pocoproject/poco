@@ -40,6 +40,7 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+	void dataBeforeErrorIsDelivered(bool blocking);
 	void callbackCloses(bool nonBlocking);
 	[[nodiscard]] bool acceptedNoDelay(const Poco::Net::TCPServerParams::Ptr& pParams);
 		/// Returns whether TCP_NODELAY is set on a connection that a
