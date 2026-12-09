@@ -11,6 +11,7 @@
 
 
 #include <benchmark/benchmark.h>
+#include "Poco/Random.h"
 #include "Poco/RegularExpression.h"
 #include <cstdint>
 #include <functional>
@@ -44,63 +45,28 @@ struct PocoEngine
 	using Regex = RegularExpression;
 	using Captures = RegularExpression::MatchVec;
 
-	[[nodiscard]] static int options(bool caseless)
+	[[nodiscard]] static int options(bool caseless);
 		/// Returns the options of a pattern that ignores case, or of one that does not.
-	{
-		return caseless ? RegularExpression::RE_CASELESS : 0;
-	}
 
-	[[nodiscard]] static bool matches(const Regex& re, const std::string& subject)
+	[[nodiscard]] static bool matches(const Regex& re, const std::string& subject);
 		/// Returns true if the complete subject matches.
-	{
-		return re.match(subject);
-	}
 
-	[[nodiscard]] static std::size_t capture(const Regex& re, const std::string& subject, Captures& captures)
+	[[nodiscard]] static std::size_t capture(const Regex& re, const std::string& subject, Captures& captures);
 		/// Stores the positions of the first match and of its groups in captures.
 		/// Returns their number.
-	{
-		return static_cast<std::size_t>(re.match(subject, 0, captures));
-	}
 
-	[[nodiscard]] static std::vector<std::string> groups(const Regex& re, const std::string& subject)
+	[[nodiscard]] static std::vector<std::string> groups(const Regex& re, const std::string& subject);
 		/// Returns the first match and its groups as strings.
-	{
-		std::vector<std::string> result;
-		re.split(subject, result);
-		return result;
-	}
 
-	[[nodiscard]] static std::size_t search(const Regex& re, const std::string& subject)
+	[[nodiscard]] static std::size_t search(const Regex& re, const std::string& subject);
 		/// Returns the position of the first match.
-	{
-		RegularExpression::Match match;
-		re.match(subject, match);
-		return match.offset;
-	}
 
-	[[nodiscard]] static std::size_t count(const Regex& re, const std::string& subject)
+	[[nodiscard]] static std::size_t count(const Regex& re, const std::string& subject);
 		/// Returns the number of matches.
-	{
-		std::size_t result = 0;
-		std::string::size_type offset = 0;
-		RegularExpression::Match match;
-		while (offset < subject.size() && re.match(subject, offset, match) > 0)
-		{
-			++result;
-			offset = match.offset + (match.length > 0 ? match.length : 1);
-		}
-		return result;
-	}
 
-	[[nodiscard]] static std::string replace(const Regex& re, const std::string& subject, const std::string& replacement)
+	[[nodiscard]] static std::string replace(const Regex& re, const std::string& subject, const std::string& replacement);
 		/// Returns the subject with all matches replaced.
 		/// subst() works in place, so the subject is copied first.
-	{
-		std::string result(subject);
-		re.subst(result, replacement, RegularExpression::RE_GLOBAL);
-		return result;
-	}
 };
 
 
@@ -112,50 +78,127 @@ struct StdEngine
 	using Regex = std::regex;
 	using Captures = std::smatch;
 
-	[[nodiscard]] static std::regex::flag_type options(bool caseless)
-	{
-		return caseless ? (std::regex::ECMAScript | std::regex::icase) : std::regex::ECMAScript;
-	}
+	[[nodiscard]] static std::regex::flag_type options(bool caseless);
 
-	[[nodiscard]] static bool matches(const Regex& re, const std::string& subject)
-	{
-		return std::regex_match(subject, re);
-	}
+	[[nodiscard]] static bool matches(const Regex& re, const std::string& subject);
 
-	[[nodiscard]] static std::size_t capture(const Regex& re, const std::string& subject, Captures& captures)
-	{
-		return std::regex_search(subject, captures, re) ? captures.size() : 0;
-	}
+	[[nodiscard]] static std::size_t capture(const Regex& re, const std::string& subject, Captures& captures);
 
-	[[nodiscard]] static std::vector<std::string> groups(const Regex& re, const std::string& subject)
+	[[nodiscard]] static std::vector<std::string> groups(const Regex& re, const std::string& subject);
 		/// Returns the first match and its groups as strings.
-	{
-		std::vector<std::string> result;
-		std::smatch match;
-		if (std::regex_search(subject, match, re))
-		{
-			for (const auto& group: match)
-				result.push_back(group.str());
-		}
-		return result;
-	}
 
-	[[nodiscard]] static std::size_t search(const Regex& re, const std::string& subject)
-	{
-		std::smatch match;
-		return std::regex_search(subject, match, re) ? static_cast<std::size_t>(match.position(0)) : std::string::npos;
-	}
+	[[nodiscard]] static std::size_t search(const Regex& re, const std::string& subject);
 
-	[[nodiscard]] static std::size_t count(const Regex& re, const std::string& subject)
-	{
-		return static_cast<std::size_t>(std::distance(std::sregex_iterator(subject.begin(), subject.end(), re), std::sregex_iterator()));
-	}
+	[[nodiscard]] static std::size_t count(const Regex& re, const std::string& subject);
 
-	[[nodiscard]] static std::string replace(const Regex& re, const std::string& subject, const std::string& replacement)
-	{
-		return std::regex_replace(subject, re, replacement);
-	}
+	[[nodiscard]] static std::string replace(const Regex& re, const std::string& subject, const std::string& replacement);
 };
+
+
+int PocoEngine::options(bool caseless)
+{
+	return caseless ? RegularExpression::RE_CASELESS : 0;
+}
+
+
+bool PocoEngine::matches(const Regex& re, const std::string& subject)
+{
+	return re.match(subject);
+}
+
+
+std::size_t PocoEngine::capture(const Regex& re, const std::string& subject, Captures& captures)
+{
+	return static_cast<std::size_t>(re.match(subject, 0, captures));
+}
+
+
+std::vector<std::string> PocoEngine::groups(const Regex& re, const std::string& subject)
+{
+	std::vector<std::string> result;
+	re.split(subject, result);
+	return result;
+}
+
+
+std::size_t PocoEngine::search(const Regex& re, const std::string& subject)
+{
+	RegularExpression::Match match;
+	re.match(subject, match);
+	return match.offset;
+}
+
+
+std::size_t PocoEngine::count(const Regex& re, const std::string& subject)
+{
+	std::size_t result = 0;
+	std::string::size_type offset = 0;
+	RegularExpression::Match match;
+	while (offset < subject.size() && re.match(subject, offset, match) > 0)
+	{
+		++result;
+		offset = match.offset + (match.length > 0 ? match.length : 1);
+	}
+	return result;
+}
+
+
+std::string PocoEngine::replace(const Regex& re, const std::string& subject, const std::string& replacement)
+{
+	std::string result(subject);
+	re.subst(result, replacement, RegularExpression::RE_GLOBAL);
+	return result;
+}
+
+
+std::regex::flag_type StdEngine::options(bool caseless)
+{
+	return caseless ? (std::regex::ECMAScript | std::regex::icase) : std::regex::ECMAScript;
+}
+
+
+bool StdEngine::matches(const Regex& re, const std::string& subject)
+{
+	return std::regex_match(subject, re);
+}
+
+
+std::size_t StdEngine::capture(const Regex& re, const std::string& subject, Captures& captures)
+{
+	return std::regex_search(subject, captures, re) ? captures.size() : 0;
+}
+
+
+std::vector<std::string> StdEngine::groups(const Regex& re, const std::string& subject)
+{
+	std::vector<std::string> result;
+	std::smatch match;
+	if (std::regex_search(subject, match, re))
+	{
+		for (const auto& group: match)
+			result.push_back(group.str());
+	}
+	return result;
+}
+
+
+std::size_t StdEngine::search(const Regex& re, const std::string& subject)
+{
+	std::smatch match;
+	return std::regex_search(subject, match, re) ? static_cast<std::size_t>(match.position(0)) : std::string::npos;
+}
+
+
+std::size_t StdEngine::count(const Regex& re, const std::string& subject)
+{
+	return static_cast<std::size_t>(std::distance(std::sregex_iterator(subject.begin(), subject.end(), re), std::sregex_iterator()));
+}
+
+
+std::string StdEngine::replace(const Regex& re, const std::string& subject, const std::string& replacement)
+{
+	return std::regex_replace(subject, re, replacement);
+}
 
 
 struct LineCase
@@ -221,10 +264,13 @@ constexpr TextCase SEARCH_CASES[] =
 };
 
 
+constexpr const char* NUMBER_PATTERN = R"(\d+)";
+
+
 // The matches are all over the text.
 constexpr TextCase SCAN_CASES[] =
 {
-	{"Number", R"(\d+)", false, "#"},
+	{"Number", NUMBER_PATTERN, false, "#"},
 	{"Email", R"(([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+)\.([a-zA-Z]{2,}))", false, "$2:$1"},
 	{"Keyword", "ERROR|WARN|FATAL", false, nullptr},
 	{"Caseless", "error", true, nullptr}
@@ -233,6 +279,14 @@ constexpr TextCase SCAN_CASES[] =
 
 // a few lines, a text that fits into the first-level cache, and a large text
 constexpr std::int64_t TEXT_SIZES[] = {1024, 8 * 1024, 64 * 1024};
+
+
+// the subject of Replace_None: a short line without a match of NUMBER_PATTERN
+constexpr const char* NO_NUMBER_LINE = "connection to the database refused, retrying later";
+
+
+// the same text in every run
+constexpr Poco::UInt32 TEXT_SEED = 12345;
 
 
 [[nodiscard]] const std::string& logText(std::size_t size)
@@ -256,12 +310,8 @@ constexpr std::int64_t TEXT_SIZES[] = {1024, 8 * 1024, 64 * 1024};
 		"cache holds 1024 entries"
 	};
 
-	std::uint32_t random = 12345;
-	auto next = [&random](std::uint32_t limit)
-	{
-		random = random * 1664525u + 1013904223u;
-		return (random >> 16) % limit;
-	};
+	Poco::Random random;
+	random.seed(TEXT_SEED);
 
 	unsigned line = 0;
 	while (text.size() + LAST_LINE.size() < size)
@@ -271,13 +321,13 @@ constexpr std::int64_t TEXT_SIZES[] = {1024, 8 * 1024, 64 * 1024};
 		text += ':';
 		text += std::to_string(10 + line % 50);
 		text += '.';
-		text += std::to_string(100 + next(900));
+		text += std::to_string(100 + random.next(900));
 		text += " [worker-";
-		text += std::to_string(next(16));
+		text += std::to_string(random.next(16));
 		text += "] ";
-		text += LEVELS[next(std::size(LEVELS))];
+		text += LEVELS[random.next(static_cast<Poco::UInt32>(std::size(LEVELS)))];
 		text += ' ';
-		text += SOURCES[next(std::size(SOURCES))];
+		text += SOURCES[random.next(static_cast<Poco::UInt32>(std::size(SOURCES)))];
 		text += ": ";
 		text += MESSAGES[line % std::size(MESSAGES)];
 		text += '\n';
@@ -464,6 +514,26 @@ void replaceAll(benchmark::State& state, const TextCase& test)
 
 
 template <typename Engine>
+void replaceNone(benchmark::State& state)
+	/// Replaces the matches in a short line that has none.
+{
+	const std::string subject(NO_NUMBER_LINE);
+	const std::string replacement("#");
+	const typename Engine::Regex re(NUMBER_PATTERN, Engine::options(false));
+	if (Engine::replace(re, subject, replacement) != subject)
+	{
+		state.SkipWithError("unexpected match");
+		return;
+	}
+	for (auto _ : state)
+	{
+		std::string result = Engine::replace(re, subject, replacement);
+		benchmark::DoNotOptimize(result);
+	}
+}
+
+
+template <typename Engine>
 void registerBenchmarks()
 	/// Registers the benchmarks of one engine.
 {
@@ -487,12 +557,13 @@ void registerBenchmarks()
 		const TextCase* pTest = &test;
 		benchmark::RegisterBenchmark(prefix + "FindAll_" + test.name, [pTest](benchmark::State& state) { findAll<Engine>(state, *pTest); })
 			->ArgsProduct({{std::begin(TEXT_SIZES), std::end(TEXT_SIZES)}});
-		if (test.replacement)
+		if (test.replacement != nullptr)
 		{
 			benchmark::RegisterBenchmark(prefix + "Replace_" + test.name, [pTest](benchmark::State& state) { replaceAll<Engine>(state, *pTest); })
 				->ArgsProduct({{std::begin(TEXT_SIZES), std::end(TEXT_SIZES)}});
 		}
 	}
+	benchmark::RegisterBenchmark(prefix + "Replace_None", replaceNone<Engine>);
 }
 
 
