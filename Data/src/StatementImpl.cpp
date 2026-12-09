@@ -174,14 +174,10 @@ std::size_t StatementImpl::executeWithLimit()
 	else
 		_state = ST_PAUSED;
 
-	int affectedRows = affectedRowCount();
-	if (count == 0)
-	{
-		if (affectedRows > 0)
-			return affectedRows;
-	}
+	if (count > 0) return count;
 
-	return count;
+	const int affectedRows = affectedRowCount();
+	return affectedRows > 0 ? static_cast<std::size_t>(affectedRows) : 0;
 }
 
 
@@ -196,14 +192,10 @@ std::size_t StatementImpl::executeWithoutLimit()
 		while (hasNext()) count += next();
 	} while (canBind());
 
-	int affectedRows = affectedRowCount();
-	if (count == 0)
-	{
-		if (affectedRows > 0)
-			return affectedRows;
-	}
+	if (count > 0) return count;
 
-	return count;
+	const int affectedRows = affectedRowCount();
+	return affectedRows > 0 ? static_cast<std::size_t>(affectedRows) : 0;
 }
 
 

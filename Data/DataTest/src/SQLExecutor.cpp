@@ -553,8 +553,33 @@ void SQLExecutor::sessionPool(const std::string& connector, const std::string& c
 
 void SQLExecutor::zeroRows()
 {
-	Statement stmt = (session() << "SELECT * FROM Person WHERE 0 = 1");
-	assertTrue (0 == stmt.execute());
+	assertEqual (0, (session() << "SELECT * FROM Person WHERE 0 = 1").execute());
+	session() << "INSERT INTO Person (FirstName, Age) VALUES ('Alice', 40)", now;
+	int expectedAge = 40;
+	for (const auto& rowLimit: {limit(1), limit(Limit::LIMIT_UNLIMITED)})
+	{
+		Statement update(session());
+		update << "UPDATE Person SET Age = Age + 1", rowLimit;
+		assertEqual (1, update.execute());
+		assertEqual (0, update.rowsExtracted());
+		assertEqual (1, update.affectedRowCount());
+		++expectedAge;
+
+		for (bool matches: {false, true})
+		{
+			const std::string name = matches ? "Alice" : "Bob";
+			int age = -1;
+			Statement select(session());
+			select << formatSQL("SELECT Age FROM Person WHERE FirstName = ?"), into(age), bind(name), rowLimit;
+			assertEqual (matches ? 1 : 0, select.execute());
+			assertEqual (matches ? 1 : 0, select.rowsExtracted());
+			assertEqual (matches ? expectedAge : -1, age);
+			const std::size_t affected = select.affectedRowCount();
+			// A driver may return -1 for an unknown SELECT row count.
+			if (!matches) assertTrue (affected == 0 || affected == static_cast<std::size_t>(-1));
+			assertEqual (affected, RecordSet(select).affectedRowCount());
+		}
+	}
 }
 
 

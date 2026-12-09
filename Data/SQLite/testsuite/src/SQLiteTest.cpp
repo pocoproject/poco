@@ -31,6 +31,7 @@
 #include "Poco/Data/Transaction.h"
 #include "Poco/Data/DataException.h"
 #include "Poco/Data/Test/AsyncWait.h"
+#include "Poco/Data/Test/SQLExecutor.h"
 #include "Poco/Data/SQLite/SQLiteException.h"
 #include "Poco/Tuple.h"
 #include "Poco/Any.h"
@@ -530,11 +531,10 @@ void SQLiteTest::testBinding()
 
 void SQLiteTest::testZeroRows()
 {
-	Session tmp (Poco::Data::SQLite::Connector::KEY, "dummy.db");
-	tmp << "DROP TABLE IF EXISTS ZeroTest", now;
-	tmp << "CREATE TABLE IF NOT EXISTS ZeroTest (zt INTEGER(3))", now;
-	Statement stmt = (tmp << "SELECT * FROM ZeroTest");
-	assertTrue (0 == stmt.execute());
+	Session db(Connector::KEY, ":memory:");
+	db << "CREATE TABLE Person (FirstName VARCHAR(30), Age INTEGER)", now;
+	Poco::Data::Test::SQLExecutor executor("testZeroRows", &db);
+	executor.zeroRows();
 }
 
 
