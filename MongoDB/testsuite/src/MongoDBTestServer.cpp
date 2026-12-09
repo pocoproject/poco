@@ -428,7 +428,9 @@ bool MongoDBTestServer::dispatch(Client& client, const OpMsgMessage& request)
 	case Action::Reply:
 		{
 			OpMsgMessage response;
-			if (behaviour.reply.isNull())
+			if (behaviour.replyFor)
+				response.body() = *behaviour.replyFor(request.body());
+			else if (behaviour.reply.isNull())
 				response.body().add("ok"s, 1.0);
 			else
 				response.body() = *behaviour.reply;

@@ -73,7 +73,9 @@ public:
 		/// is not implemented. Non-ASCII throws Poco::NotImplementedException.
 		///
 		/// Returns true on success, false on invalid credentials. Throws
-		/// Poco::ProtocolException on other failures.
+		/// Poco::ProtocolException on other failures, among them a server
+		/// nonce that does not extend the client nonce and an iteration
+		/// count below 4096 (RFC 5802, section 5.1).
 
 	[[nodiscard]] Document::Ptr queryBuildInfo(Connection& connection) const;
 		/// Queries server build info using OP_MSG protocol.
