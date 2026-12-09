@@ -16,12 +16,18 @@
 #include "Poco/SAX/EntityResolver.h"
 #include "Poco/SAX/DefaultHandler.h"
 #include "Poco/SAX/SAXException.h"
+#include "Poco/SAX/Locator.h"
 #include "Poco/SAX/WhitespaceFilter.h"
 #include "Poco/XML/XMLWriter.h"
 #include "Poco/Latin9Encoding.h"
 #include "Poco/FileStream.h"
+#include <map>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 
 using Poco::XML::SAXParser;
@@ -32,6 +38,7 @@ using Poco::XML::EntityResolver;
 using Poco::XML::XMLString;
 using Poco::XML::XMLException;
 using Poco::XML::SAXParseException;
+using Poco::XML::Locator;
 using Poco::XML::WhitespaceFilter;
 using Poco::XML::DefaultHandler;
 using Poco::XML::Attributes;
@@ -90,6 +97,43 @@ public:
 };
 
 
+class ElemThrowingHandler final: public DefaultHandler
+	/// Keeps the document locator for checks after the parse and
+	/// throws a std::runtime_error at the start of an element named elem.
+{
+public:
+	ElemThrowingHandler() = default;
+	~ElemThrowingHandler() override = default;
+	ElemThrowingHandler(const ElemThrowingHandler&) = delete;
+	ElemThrowingHandler& operator = (const ElemThrowingHandler&) = delete;
+
+	void setDocumentLocator(const Locator* pLocator) override;
+	void startElement(const XMLString&, const XMLString& localName, const XMLString&, const Attributes&) override;
+	[[nodiscard]] const Locator* locator() const;
+
+private:
+	const Locator* _pLocator = nullptr;
+};
+
+
+void ElemThrowingHandler::setDocumentLocator(const Locator* pLocator)
+{
+	_pLocator = pLocator;
+}
+
+
+void ElemThrowingHandler::startElement(const XMLString&, const XMLString& localName, const XMLString&, const Attributes&)
+{
+	if (localName == "elem") throw std::runtime_error("handler failure");
+}
+
+
+const Locator* ElemThrowingHandler::locator() const
+{
+	return _pLocator;
+}
+
+
 class ThrowingHandler: public DefaultHandler
 {
 public:
@@ -127,6 +171,100 @@ public:
 private:
 	Kind _kind;
 };
+
+
+class ReleaseThrowingResolver final: public EntityResolver
+	/// Resolves an external entity to the content given to the constructor,
+	/// for a single entity reference. The first call of releaseInputSource()
+	/// throws a std::runtime_error.
+{
+public:
+	ReleaseThrowingResolver() = delete;
+	explicit ReleaseThrowingResolver(const std::string& content);
+	~ReleaseThrowingResolver() override = default;
+	ReleaseThrowingResolver(const ReleaseThrowingResolver&) = delete;
+	ReleaseThrowingResolver& operator = (const ReleaseThrowingResolver&) = delete;
+
+	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId) override;
+	void releaseInputSource(InputSource* pSource) override;
+	[[nodiscard]] int releaseCount() const;
+		/// Returns the number of calls of releaseInputSource().
+
+private:
+	std::istringstream _istr;
+	InputSource _source;
+	int _releaseCount = 0;
+};
+
+
+ReleaseThrowingResolver::ReleaseThrowingResolver(const std::string& content):
+	_istr(content),
+	_source(_istr)
+{
+}
+
+
+InputSource* ReleaseThrowingResolver::resolveEntity(const XMLString*, const XMLString& systemId)
+{
+	_source.setSystemId(systemId);
+	return &_source;
+}
+
+
+void ReleaseThrowingResolver::releaseInputSource(InputSource*)
+{
+	if (++_releaseCount == 1) throw std::runtime_error("release failure");
+}
+
+
+int ReleaseThrowingResolver::releaseCount() const
+{
+	return _releaseCount;
+}
+
+
+class MapEntityResolver final: public EntityResolver
+	/// Resolves an external entity to the content given for its system ID.
+	/// Keeps the streams and input sources it creates until it is destroyed.
+{
+public:
+	MapEntityResolver() = delete;
+	explicit MapEntityResolver(std::map<XMLString, std::string> entities);
+	~MapEntityResolver() override = default;
+	MapEntityResolver(const MapEntityResolver&) = delete;
+	MapEntityResolver& operator = (const MapEntityResolver&) = delete;
+
+	InputSource* resolveEntity(const XMLString* publicId, const XMLString& systemId) override;
+	void releaseInputSource(InputSource* pSource) override;
+
+private:
+	std::map<XMLString, std::string> _entities;
+	std::vector<std::unique_ptr<std::istringstream>> _streams;
+	std::vector<std::unique_ptr<InputSource>> _sources;
+};
+
+
+MapEntityResolver::MapEntityResolver(std::map<XMLString, std::string> entities):
+	_entities(std::move(entities))
+{
+}
+
+
+InputSource* MapEntityResolver::resolveEntity(const XMLString*, const XMLString& systemId)
+{
+	const auto it = _entities.find(systemId);
+	if (it == _entities.end()) return nullptr;
+
+	_streams.push_back(std::make_unique<std::istringstream>(it->second));
+	_sources.push_back(std::make_unique<InputSource>(*_streams.back()));
+	_sources.back()->setSystemId(systemId);
+	return _sources.back().get();
+}
+
+
+void MapEntityResolver::releaseInputSource(InputSource*)
+{
+}
 
 
 SAXParserTest::SAXParserTest(const std::string& name): CppUnit::TestCase(name)
@@ -259,6 +397,37 @@ void SAXParserTest::testExternalParsed()
 	TestEntityResolver resolver;
 	parser.setEntityResolver(&resolver);
 	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	std::string xml = parse(parser, XMLWriter::CANONICAL, EXTERNAL_PARSED);
+	assertTrue (xml == "<!DOCTYPE test><sample>\n\t<elem>\n\tAn external entity.\n</elem>\n\n</sample>");
+}
+
+
+void SAXParserTest::testExternalParsedExceptionRestoresLocator()
+{
+	SAXParser parser;
+	TestEntityResolver resolver;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	ElemThrowingHandler handler;
+	parser.setContentHandler(&handler);
+	std::istringstream istr(EXTERNAL_PARSED);
+	InputSource source(istr);
+	source.setSystemId("sample.xml");
+	try
+	{
+		parser.parse(&source);
+		fail("must throw");
+	}
+	catch (const std::runtime_error& exc)
+	{
+		assertTrue (std::string(exc.what()) == "handler failure");
+	}
+	// The locator does not refer to the entity, whose Expat parser was released;
+	// it reports the document at the entity reference.
+	assertTrue (handler.locator() != nullptr);
+	assertTrue (handler.locator()->getSystemId() == "sample.xml");
+	assertTrue (handler.locator()->getLineNumber() == 6);
+
 	std::string xml = parse(parser, XMLWriter::CANONICAL, EXTERNAL_PARSED);
 	assertTrue (xml == "<!DOCTYPE test><sample>\n\t<elem>\n\tAn external entity.\n</elem>\n\n</sample>");
 }
@@ -524,6 +693,61 @@ void SAXParserTest::testFifthEditionNameCharacters()
 #endif // POCO_UNBUNDLED
 
 
+void SAXParserTest::testExternalEntityReleaseThrows()
+{
+	ReleaseThrowingResolver resolver("<elem/>");
+	SAXParser parser;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	try
+	{
+		parser.parseString("<!DOCTYPE test [<!ENTITY ext SYSTEM \"ext.xml\">]><sample>&ext;</sample>");
+		fail("must throw");
+	}
+	catch (const std::runtime_error& exc)
+	{
+		assertTrue (std::string(exc.what()) == "release failure");
+	}
+	assertTrue (resolver.releaseCount() == 1);
+}
+
+
+void SAXParserTest::testExternalEntityReleaseThrowsAfterError()
+{
+	ReleaseThrowingResolver resolver("<elem>");
+	SAXParser parser;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_GENERAL_ENTITIES, true);
+	try
+	{
+		parser.parseString("<!DOCTYPE test [<!ENTITY ext SYSTEM \"ext.xml\">]><sample>&ext;</sample>");
+		fail("must throw");
+	}
+	catch (const SAXParseException&)
+	{
+	}
+	assertTrue (resolver.releaseCount() == 1);
+}
+
+
+void SAXParserTest::testNestedExternalParameterEntityInEntityValue()
+{
+	MapEntityResolver resolver({{"ext.ent", "<!ENTITY % inner SYSTEM \"inner.ent\"><!ENTITY text \"%inner;\">"}, {"inner.ent", "nested"}});
+	SAXParser parser;
+	parser.setEntityResolver(&resolver);
+	parser.setFeature(XMLReader::FEATURE_EXTERNAL_PARAMETER_ENTITIES, true);
+	std::string xml = parse(parser, XMLWriter::CANONICAL, "<!DOCTYPE test [<!ENTITY % ext SYSTEM \"ext.ent\"> %ext;]><sample>&text;</sample>");
+	assertTrue (xml == "<!DOCTYPE test><sample>nested</sample>");
+}
+
+
+void SAXParserTest::testNotCopyable()
+{
+	assertTrue (!std::is_copy_constructible_v<SAXParser>);
+	assertTrue (!std::is_copy_assignable_v<SAXParser>);
+}
+
+
 void SAXParserTest::setUp()
 {
 }
@@ -578,6 +802,7 @@ CppUnit::Test* SAXParserTest::suite()
 	CppUnit_addTest(pSuite, SAXParserTest, testNotation);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalUnparsed);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalParsed);
+	CppUnit_addTest(pSuite, SAXParserTest, testExternalParsedExceptionRestoresLocator);
 	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntitiesDisabledByDefault);
 	CppUnit_addTest(pSuite, SAXParserTest, testDefaultNamespace);
 	CppUnit_addTest(pSuite, SAXParserTest, testNamespaces);
@@ -595,6 +820,10 @@ CppUnit::Test* SAXParserTest::suite()
 #ifndef POCO_UNBUNDLED
 	CppUnit_addTest(pSuite, SAXParserTest, testFifthEditionNameCharacters);
 #endif
+	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrows);
+	CppUnit_addTest(pSuite, SAXParserTest, testExternalEntityReleaseThrowsAfterError);
+	CppUnit_addTest(pSuite, SAXParserTest, testNestedExternalParameterEntityInEntityValue);
+	CppUnit_addTest(pSuite, SAXParserTest, testNotCopyable);
 
 	return pSuite;
 }

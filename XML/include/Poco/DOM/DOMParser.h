@@ -51,6 +51,9 @@ public:
 	~DOMParser();
 		/// Destroys the DOMParser.
 
+	DOMParser(const DOMParser&) = delete;
+	DOMParser& operator = (const DOMParser&) = delete;
+
 	void setEncoding(const XMLString& encoding);
 		/// Sets the encoding used by the parser if no
 		/// encoding is specified in the XML document.

@@ -37,6 +37,7 @@ public:
 	void testNotation();
 	void testExternalUnparsed();
 	void testExternalParsed();
+	void testExternalParsedExceptionRestoresLocator();
 	void testExternalEntitiesDisabledByDefault();
 	void testDefaultNamespace();
 	void testNamespaces();
@@ -54,6 +55,10 @@ public:
 #ifndef POCO_UNBUNDLED
 	void testFifthEditionNameCharacters();
 #endif
+	void testExternalEntityReleaseThrows();
+	void testExternalEntityReleaseThrowsAfterError();
+	void testNestedExternalParameterEntityInEntityValue();
+	void testNotCopyable();
 
 	void setUp();
 	void tearDown();

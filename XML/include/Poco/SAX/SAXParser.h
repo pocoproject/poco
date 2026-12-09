@@ -62,6 +62,9 @@ public:
 	~SAXParser();
 		/// Destroys the SAXParser.
 
+	SAXParser(const SAXParser&) = delete;
+	SAXParser& operator = (const SAXParser&) = delete;
+
 	void setEncoding(const XMLString& encoding);
 		/// Sets the encoding used by the parser if no
 		/// encoding is specified in the XML document.
