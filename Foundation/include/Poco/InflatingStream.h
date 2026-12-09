@@ -221,13 +221,14 @@ public:
 		/// of the windowBits parameter.
 
 	~InflatingInputStream() override;
-	/// Destroys the InflatingInputStream.
+		/// Destroys the inflater without accessing the underlying input stream.
 
 	int close();
-		/// Detaches the underlying input stream. After a member ends normally,
-		/// close() returns any unread input to a seekable source. Call it
-		/// while the source is still alive. An incomplete member or a
-		/// decompression error leaves the source at its current position.
+		/// Detaches the underlying input stream and returns 0.
+		/// After reset(), call close() while the source is still alive and
+		/// the last member has ended normally to return any bytes read ahead
+		/// to a seekable source. An incomplete member or a decompression
+		/// error leaves the source at its current position.
 
 	void reset();
 		/// Resets the zlib machinery so that another zlib stream can be read from

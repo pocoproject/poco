@@ -35,7 +35,8 @@ namespace
 		/// Lets zlib record in pHeader->done whether the current stream
 		/// has a gzip header (1) or not (-1).
 	{
-		inflateGetHeader(pZstr, pHeader);
+		pHeader->done = -1;
+		inflateGetHeader(pZstr, pHeader); // fails, leaving done at -1, if gzip is not accepted
 	}
 }
 
@@ -53,7 +54,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, StreamType type):
 	_failed(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
-	std::unique_ptr<gz_header> pHeader = type == STREAM_GZIP ? std::make_unique<gz_header>() : nullptr;
+	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = inflateInit2(pZstr.get(), 15 + (type == STREAM_GZIP ? 16 : 0));
@@ -65,7 +66,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, StreamType type):
 	_pZstr = pZstr.release();
 	_pHeader = pHeader.release();
 	_buffer = buffer.release();
-	if (_pHeader) watchHeader(_pZstr, _pHeader);
+	watchHeader(_pZstr, _pHeader);
 }
 
 
@@ -79,7 +80,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, int windowBits):
 	_failed(false)
 {
 	std::unique_ptr<char[]> buffer(new char[INFLATE_BUFFER_SIZE]);
-	std::unique_ptr<gz_header> pHeader = windowBits > MAX_WBITS ? std::make_unique<gz_header>() : nullptr;
+	std::unique_ptr<gz_header> pHeader = std::make_unique<gz_header>(gz_header{});
 
 	std::unique_ptr<z_stream> pZstr = std::make_unique<z_stream>(z_stream{});
 	int rc = inflateInit2(pZstr.get(), windowBits);
@@ -91,7 +92,7 @@ InflatingStreamBuf::InflatingStreamBuf(std::istream& istr, int windowBits):
 	_pZstr = pZstr.release();
 	_pHeader = pHeader.release();
 	_buffer = buffer.release();
-	if (_pHeader) watchHeader(_pZstr, _pHeader);
+	watchHeader(_pZstr, _pHeader);
 }
 
 
@@ -145,7 +146,7 @@ InflatingStreamBuf::~InflatingStreamBuf()
 {
 	try
 	{
-		if (_pOstr) close();
+		if (_pOstr != nullptr) close();
 	}
 	catch (...)
 	{
@@ -160,7 +161,7 @@ InflatingStreamBuf::~InflatingStreamBuf()
 int InflatingStreamBuf::close()
 {
 	sync();
-	if (_pIstr)
+	if (_pIstr != nullptr)
 	{
 		if (_eof && _multipleMembers) rewindUnusedInput();
 		setg(eback(), eback(), eback());

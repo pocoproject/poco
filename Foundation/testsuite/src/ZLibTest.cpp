@@ -20,15 +20,15 @@
 #include "Poco/TemporaryFile.h"
 #include "Poco/Buffer.h"
 #include "Poco/Exception.h"
-#include <sstream>
+#if defined(POCO_OS_FAMILY_UNIX)
+#include <unistd.h>
+#endif
 #include <array>
 #include <initializer_list>
 #include <ios>
 #include <istream>
+#include <sstream>
 #include <string>
-#if defined(POCO_OS_FAMILY_UNIX)
-#include <unistd.h>
-#endif
 
 using Poco::InflatingInputStream;
 using Poco::InflatingOutputStream;
@@ -42,26 +42,47 @@ using Poco::StreamCopier;
 namespace
 {
 	class ReadCountingBuffer: public std::stringbuf
+		/// A string buffer that counts the bytes read through xsgetn().
 	{
 	public:
-		using std::stringbuf::stringbuf;
+		ReadCountingBuffer() = delete;
 
-		[[nodiscard]] std::streamsize bytesRead() const
-		{
-			return _bytesRead;
-		}
+		explicit ReadCountingBuffer(const std::string& data);
+			/// Creates the buffer with the given data.
+
+		~ReadCountingBuffer() override = default;
+			/// Destroys the buffer.
+
+		[[nodiscard]] std::streamsize bytesRead() const;
+			/// Returns the number of bytes read through xsgetn().
 
 	protected:
-		std::streamsize xsgetn(char* buffer, std::streamsize size) override
-		{
-			const auto n = std::stringbuf::xsgetn(buffer, size);
-			_bytesRead += n;
-			return n;
-		}
+		std::streamsize xsgetn(char* buffer, std::streamsize size) override;
 
 	private:
 		std::streamsize _bytesRead = 0;
 	};
+
+
+	ReadCountingBuffer::ReadCountingBuffer(const std::string& data):
+		std::stringbuf(data)
+	{
+	}
+
+
+	std::streamsize ReadCountingBuffer::bytesRead() const
+	{
+		return _bytesRead;
+	}
+
+
+	std::streamsize ReadCountingBuffer::xsgetn(char* buffer, std::streamsize size)
+	{
+		const std::streamsize n = std::stringbuf::xsgetn(buffer, size);
+		_bytesRead += n;
+		return n;
+	}
+
 
 	std::string compress(const std::string& data, DeflatingStreamBuf::StreamType type)
 	{
