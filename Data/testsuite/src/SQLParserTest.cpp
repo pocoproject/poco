@@ -12,6 +12,7 @@
 
 #ifndef POCO_DATA_NO_SQL_PARSER
 
+#include "CppUnit/CppUnitException.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include <sstream>
@@ -402,12 +403,11 @@ void SQLParserTest::testIntervalTypes()
 	// INTERVAL as a column type: bare, with a single field and with a field
 	// range; the same in CAST. A range the standard does not define is rejected.
 	std::string query = "CREATE TABLE T (A INTERVAL, B INTERVAL YEAR, C INTERVAL DAY TO SECOND);"
-		"SELECT CAST('1-2' AS INTERVAL YEAR TO MONTH), CAST(X AS INTERVAL) FROM T;"
-		"SELECT * FROM T WHERE A > INTERVAL '2 04:30' DAY TO MINUTE AND B = INTERVAL '3' YEAR;";
+		"SELECT CAST('1-2' AS INTERVAL YEAR TO MONTH), CAST(X AS INTERVAL) FROM T;";
 	SQLParserResult result;
 	SQLParser::parse(query, &result);
 	assertTrue (result.isValid());
-	assertEqual(3, result.size());
+	assertEqual(2, result.size());
 
 	assertTrue (result.getStatement(0)->type() == kStmtCreate);
 	const auto* create = static_cast<const CreateStatement*>(result.getStatement(0));
@@ -425,21 +425,75 @@ void SQLParserTest::testIntervalTypes()
 	assertTrue (select->selectList->at(0)->columnType.datetime_field == kIntervalYearToMonth);
 	assertTrue (select->selectList->at(1)->columnType.datetime_field == kDatetimeNone);
 
-	// A range literal keeps its value as the string it is; a single field takes an integer.
-	assertTrue (result.getStatement(2)->type() == kStmtSelect);
-	const Expr* where = static_cast<const SelectStatement*>(result.getStatement(2))->whereClause;
-	assertTrue (where != nullptr && where->expr != nullptr && where->expr2 != nullptr);
-	const Expr* range = where->expr->expr2;
-	assertTrue (range != nullptr);
-	assertTrue (range->type == kExprLiteralInterval);
-	assertTrue (range->name != nullptr);
-	assertEqual(std::string("2 04:30"), std::string(range->name));
-	assertTrue (range->datetimeField == kIntervalDayToMinute);
-	const Expr* single = where->expr2->expr2;
-	assertTrue (single != nullptr);
-	assertTrue (single->type == kExprLiteralInterval);
-	assertEqual(3, static_cast<int>(single->ival));
-	assertTrue (single->datetimeField == kDatetimeYear);
+	struct IntervalCase
+	{
+		const char* literal;
+		DatetimeField field;
+		std::int64_t integer;
+		const char* text;
+	};
+	constexpr IntervalCase intervals[] =
+	{
+		{"'1' SECOND", kDatetimeSecond, 1, nullptr},
+		{"'4294967297' SECOND", kDatetimeSecond, 4294967297LL, nullptr},
+		{"'-9223372036854775808' SECOND", kDatetimeSecond, INT64_MIN, nullptr},
+		{"'9223372036854775808' SECOND", kDatetimeSecond, 0, "9223372036854775808"},
+		{"'-9223372036854775809' SECOND", kDatetimeSecond, 0, "-9223372036854775809"},
+		{"'+9223372036854775807 seconds'", kDatetimeSecond, INT64_MAX, nullptr},
+		{"'1.5' SECOND", kDatetimeSecond, 0, "1.5"},
+		{"'0.001' SECOND", kDatetimeSecond, 0, "0.001"},
+		{"'x' DAY", kDatetimeDay, 0, "x"},
+		{"'1 DAY' DAY", kDatetimeDay, 0, "1 DAY"},
+		{"'2 04:30' DAY TO MINUTE", kIntervalDayToMinute, 0, "2 04:30"},
+		{"'3' YEAR", kDatetimeYear, 3, nullptr}
+	};
+
+	const std::string prefix = "SELECT * FROM t WHERE d > CURRENT_TIMESTAMP - INTERVAL ";
+	auto checkInterval = [&](const IntervalCase& item)
+	{
+		SQLParserResult parsed;
+		SQLParser::parse(prefix + item.literal + ";", &parsed);
+		assertTrue (parsed.isValid());
+		assertEqual(1, parsed.size());
+		assertTrue (parsed.getStatement(0)->type() == kStmtSelect);
+		const Expr* where = static_cast<const SelectStatement*>(parsed.getStatement(0))->whereClause;
+		assertTrue (where != nullptr && where->expr2 != nullptr);
+		const Expr* interval = where->expr2->expr2;
+		assertTrue (interval != nullptr && interval->type == kExprLiteralInterval);
+		assertTrue (interval->datetimeField == item.field);
+		assertEqual(item.integer, interval->ival);
+		if (item.text != nullptr)
+		{
+			assertNotNullPtr(interval->name);
+			assertEqual(std::string(item.text), std::string(interval->name));
+		}
+		else
+		{
+			assertNullPtr(interval->name);
+		}
+	};
+
+	for (const auto& item: intervals)
+	{
+		try
+		{
+			checkInterval(item);
+		}
+		catch (const CppUnit::CppUnitException& exc)
+		{
+			failmsg(std::string("INTERVAL ") + item.literal + ": " + exc.what());
+		}
+	}
+
+	for (const char* literal: {"'9223372036854775808 seconds'", "'-9223372036854775809 seconds'"})
+	{
+		SQLParserResult parsed;
+		SQLParser::parse(prefix + literal + ";", &parsed);
+		if (parsed.isValid())
+		{
+			failmsg(std::string("Unexpectedly parsed INTERVAL ") + literal);
+		}
+	}
 
 	SQLParserResult rejected;
 	SQLParser::parse("CREATE TABLE T (A INTERVAL YEAR TO DAY);", &rejected);
