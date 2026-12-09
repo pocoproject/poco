@@ -213,8 +213,8 @@ void SocketReactor::addEventHandler(const Socket& socket, const Poco::AbstractOb
 	if (pNotifier->accepts(_pWritableNotification)) mode |= PollSet::POLL_WRITE;
 	if (pNotifier->accepts(_pErrorNotification))    mode |= PollSet::POLL_ERROR;
 	if (mode) _pollSet.add(socket, mode);
-	// Ends the idle sleep. Not for an error handler alone: the poll() and select()
-	// backends take a mode added while they poll only into their next poll.
+	// Ends the idle sleep. Not for an error handler alone: where PollSet uses
+	// select(), a readable or writable handler added next waits for the poll timeout.
 	if ((mode & (PollSet::POLL_READ | PollSet::POLL_WRITE)) != 0) _event.set();
 }
 

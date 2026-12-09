@@ -51,6 +51,7 @@ public:
 	void testAcceptAfterSocketMovedOut();
 	void testConnectorReleasesSocketAfterConnect();
 	void testSocketAddedToIdleReactorIsPolled();
+	void testSocketAddedToPollingReactorIsPolled();
 
 	void setUp() override;
 	void tearDown() override;
