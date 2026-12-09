@@ -230,6 +230,9 @@ Security Fixes:
 - PR #5871 Upgrade bundled zlib to 1.4 (CVE-2026-85091, CVE-2026-4738)
 - PR #5871 Upgrade bundled PCRE2 to 10.49 (CVE-2026-103111, GH #5515; it concerns the JIT API,
   which POCO does not use, and the bundled build has no JIT)
+- PR #5871 Upgrade bundled SQLite to 3.55.0 (CVE-2026-119371, CVE-2026-119372, CVE-2026-119373,
+  CVE-2026-119374, CVE-2026-119375, CVE-2026-119376, CVE-2026-119377, CVE-2026-119378,
+  CVE-2026-119379, CVE-2026-119591)
 
 Bundled Third-Party Library Upgrades:
 
@@ -244,6 +247,8 @@ Bundled Third-Party Library Upgrades:
   ("1.4", ZLIB_VERNUM 0x1400).
 - pcre2 10.48 -> 10.49 (CVE-2026-103111; see Security Fixes)
 - utf8proc 2.11.3 -> 2.12.0 (Unicode 18)
+- sqlite3 3.53.4 -> 3.55.0 (10 CVEs; see Security Fixes). SQLite 3.54.0 needs Windows Vista or
+  later; in 3.55.0 JSON integers that do not fit into 64 bits become floating-point values.
 
 Features:
 
