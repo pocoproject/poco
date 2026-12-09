@@ -9,6 +9,7 @@
 
 
 #include "TextConverterTest.h"
+#include "FaultyEncoding.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/TextConverter.h"
@@ -34,24 +35,6 @@ static_assert(!std::is_constructible_v<TextConverter, UTF8Encoding, const ASCIIE
 static_assert(!std::is_constructible_v<TextConverter, const UTF8Encoding&, ASCIIEncoding>);
 static_assert(!std::is_constructible_v<TextConverter, UTF8Encoding, ASCIIEncoding>,
 	"TextConverter must not accept temporary encodings, as they would dangle");
-
-
-namespace
-{
-	class FaultyEncoding: public ASCIIEncoding
-	{
-	public:
-		int queryConvert(const unsigned char*, int) const override
-		{
-			return -2;
-		}
-
-		int sequenceLength(const unsigned char*, int) const override
-		{
-			return -2;
-		}
-	};
-}
 
 
 TextConverterTest::TextConverterTest(const std::string& name): CppUnit::TestCase(name)
@@ -342,7 +325,7 @@ void TextConverterTest::testCP1252toUTF8()
 
 void TextConverterTest::testFaultyEncoding()
 {
-	FaultyEncoding faultyEncoding;
+	FaultyEncoding faultyEncoding(-2);
 	ASCIIEncoding asciiEncoding;
 	TextConverter converter(faultyEncoding, asciiEncoding);
 

@@ -9,6 +9,7 @@
 
 
 #include "TextIteratorTest.h"
+#include "FaultyEncoding.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/TextIterator.h"
@@ -37,33 +38,6 @@ static_assert(!std::is_constructible_v<TextIterator, const std::string&, UTF8Enc
 static_assert(!std::is_constructible_v<TextIterator, std::string, const UTF8Encoding&>);
 static_assert(!std::is_constructible_v<TextIterator, std::string, UTF8Encoding>,
 	"TextIterator must not accept temporary strings or encodings, as they would dangle");
-
-
-namespace
-{
-	class FaultyEncoding: public Latin1Encoding
-		/// Always returns the given negative length, as a faulty
-		/// encoding could.
-	{
-	public:
-		explicit FaultyEncoding(int n): _n(n)
-		{
-		}
-
-		int queryConvert(const unsigned char*, int) const override
-		{
-			return _n;
-		}
-
-		int sequenceLength(const unsigned char*, int) const override
-		{
-			return _n;
-		}
-
-	private:
-		int _n;
-	};
-}
 
 
 TextIteratorTest::TextIteratorTest(const std::string& name): CppUnit::TestCase(name)

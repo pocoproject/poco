@@ -9,6 +9,7 @@
 
 
 #include "StreamConverterTest.h"
+#include "FaultyEncoding.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/StreamConverter.h"
@@ -61,59 +62,6 @@ static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, UTF8En
 static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, const UTF8Encoding&, ASCIIEncoding>);
 static_assert(!std::is_constructible_v<StreamConverterIOS, std::ostream&, UTF8Encoding, ASCIIEncoding>,
 	"stream converters must not accept temporary encodings, as they would dangle");
-
-
-namespace
-{
-	class FaultyEncoding: public Latin1Encoding
-		/// Always returns the given negative length, as a faulty
-		/// encoding could.
-	{
-	public:
-		explicit FaultyEncoding(int n): _n(n)
-		{
-		}
-
-		int queryConvert(const unsigned char*, int) const override
-		{
-			return _n;
-		}
-
-		int sequenceLength(const unsigned char*, int) const override
-		{
-			return _n;
-		}
-
-	private:
-		int _n;
-	};
-
-
-	class GrowingEncoding: public Latin1Encoding
-		/// Always asks for one byte more than it is given, as a faulty
-		/// encoding could.
-	{
-	public:
-		int queryConvert(const unsigned char*, int length) const override
-		{
-			return -length - 1;
-		}
-	};
-
-
-	class LongOutputEncoding: public Latin1Encoding
-		/// Returns a sequence length larger than the given buffer, as a faulty
-		/// encoding could.
-	{
-	public:
-		using Latin1Encoding::convert;
-
-		int convert(int, unsigned char*, int) const override
-		{
-			return TextEncoding::MAX_SEQUENCE_LENGTH + 1;
-		}
-	};
-}
 
 
 StreamConverterTest::StreamConverterTest(const std::string& name): CppUnit::TestCase(name)
