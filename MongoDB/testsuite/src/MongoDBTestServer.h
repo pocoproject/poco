@@ -32,6 +32,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -64,6 +65,9 @@ public:
 		Action action = Action::Reply;
 		Poco::MongoDB::Document::Ptr reply;
 			/// Reply: the body to send; { ok: 1.0 } if null.
+		std::function<Poco::MongoDB::Document::Ptr(const Poco::MongoDB::Document& request)> replyFor;
+			/// Reply: if set, called on the server thread with the body of the request;
+			/// the returned document is sent instead of reply.
 		std::string raw;
 			/// RawReply: bytes sent as-is.
 	};

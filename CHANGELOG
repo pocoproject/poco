@@ -308,6 +308,12 @@ Breaking Changes:
   length of the subject is searched. $n for a subpattern that took no part in the match is empty
   instead of throwing std::out_of_range. With RE_GLOBAL, a match that ends inside a UTF-8
   character (\C) throws Poco::RegularExpressionException, also with RE_NO_UTF8_CHECK.
+- PR #5838 Poco::RemotingNG::TCP::SCRAMClientAuthenticator refuses a server that announces fewer
+  than 4096 PBKDF2 iterations (RFC 5802, section 5.1) with
+  Poco::RemotingNG::AuthenticationFailedException. A server whose stored password hashes were
+  computed with fewer iterations cannot simply raise the count, because the hashes depend on it:
+  either every user sets a new password, or the clients of that server pass a lower minimum to
+  the SCRAMClientAuthenticator constructor.
 
 Security Fixes:
 
