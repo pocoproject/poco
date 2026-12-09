@@ -11,12 +11,14 @@
 #include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/InlinedVector.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
-#include <new>
-#include <type_traits>
-#include <utility>
+#ifndef QUILL_MODULE
+  #include <cstddef>
+  #include <cstdint>
+  #include <cstring>
+  #include <new>
+  #include <type_traits>
+  #include <utility>
+#endif
 
 QUILL_BEGIN_NAMESPACE
 
@@ -34,7 +36,20 @@ QUILL_BEGIN_NAMESPACE
  *
  * This approach avoids expensive string formatting on the hot path.
  *
- * For a non trivially copyable types it requires valid copy constructor and move constructor.
+ * Non-trivially-copyable types require a publicly accessible copy or move constructor. A
+ * `friend struct quill::DeferredFormatCodec<T>` declaration can make a private default
+ * constructor available for the trivially-copyable memcpy recipe, but it does not make private
+ * copy or move constructors usable by the backend's format-argument store.
+ *
+ * @warning For non-trivially-copyable types, copy/move constructors used during encoding or
+ *          decoding, and the destructor, must not throw. A failed record remains uncommitted, but
+ *          Quill cannot destroy an earlier deferred argument from that record.
+ *
+ * The backend formats a non-trivially-copyable object that is an argument of the log statement
+ * where it is in the queue, and destroys it there once the record is formatted. An object inside
+ * another argument, e.g. an element of a std::vector or the value of a std::optional, is moved
+ * out of the queue and destroyed while the record is decoded. When the decoder of a later
+ * argument then throws, e.g. for lack of memory, the record is decoded again from that object.
  *
  * Thread-Safety for non trivially copyable types:
  * It is the user's responsibility to ensure that an non trivially copyable type remains
@@ -87,13 +102,26 @@ QUILL_BEGIN_NAMESPACE
  * \endcode
  */
 
+QUILL_BEGIN_EXPORT
+
 template <typename T>
 struct DeferredFormatCodec
 {
-  static constexpr bool use_memcpy =
-    std::conjunction_v<std::is_trivially_copyable<T>, std::is_default_constructible<T>>;
+private:
+  // This check takes a `friend struct quill::DeferredFormatCodec<T>` declaration into account,
+  // unlike std::is_default_constructible. It supports the documented trivially-copyable recipe
+  // whose default constructor is private.
+  template <typename U>
+  static auto is_default_constructible(int) -> decltype(U(), std::true_type{});
 
-  static size_t compute_encoded_size(detail::SizeCacheVector&, T const&) noexcept
+  template <typename>
+  static auto is_default_constructible(...) -> std::false_type;
+
+public:
+  static constexpr bool use_memcpy =
+    std::conjunction_v<std::is_trivially_copyable<T>, decltype(is_default_constructible<T>(0))>;
+
+  static size_t compute_encoded_size(SizeCacheVector&, T const&) noexcept
   {
     if constexpr (use_memcpy)
     {
@@ -107,7 +135,7 @@ struct DeferredFormatCodec
   }
 
   template <typename Arg>
-  static void encode(std::byte*& buffer, detail::SizeCacheVector const&, uint32_t&, Arg&& arg)
+  static void encode(std::byte*& buffer, SizeCacheVector const&, uint32_t&, Arg&& arg)
   {
     if constexpr (use_memcpy)
     {
@@ -118,13 +146,13 @@ struct DeferredFormatCodec
     {
       auto aligned_ptr = align_pointer(buffer, alignof(T));
 
-      if constexpr (std::is_rvalue_reference_v<Arg&&> && is_move_constructible<T>::value)
+      if constexpr (std::is_rvalue_reference_v<Arg&&> && std::is_move_constructible_v<T>)
       {
         new (static_cast<void*>(aligned_ptr)) T(std::move(arg));
       }
       else
       {
-        static_assert(is_copy_constructible<T>::value, "T is not copy-constructible!");
+        static_assert(std::is_copy_constructible_v<T>, "T is not publicly copy-constructible!");
         new (static_cast<void*>(aligned_ptr)) T(arg);
       }
 
@@ -147,73 +175,82 @@ struct DeferredFormatCodec
     else
     {
       static_assert(std::is_move_constructible_v<T> || std::is_copy_constructible_v<T>,
-                    "T must be move or copy constructible");
+                    "T must be publicly move or copy constructible");
 
-      auto aligned_ptr = align_pointer(buffer, alignof(T));
+      auto* aligned_ptr = align_pointer(buffer, alignof(T));
       auto* tmp = std::launder(reinterpret_cast<T*>(aligned_ptr));
       buffer += sizeof(T) + alignof(T) - 1;
 
+      // Guarantee *tmp is destroyed even if the move/copy below throws. The original object
+      // was placement-new'd into the queue buffer during encode().
+      struct DestroyGuard
+      {
+        T* ptr;
+        ~DestroyGuard()
+        {
+          if constexpr (!std::is_trivially_destructible_v<T>)
+          {
+            ptr->~T();
+          }
+        }
+      } destroy_guard{tmp};
+
+      // Use parentheses, not braces: list-initialisation would select a T(std::initializer_list<T>)
+      // constructor (e.g. nlohmann::json) and wrap the decoded value in a one-element list.
       if constexpr (std::is_move_constructible_v<T>)
       {
-        T arg{std::move(*tmp)};
-        if constexpr (!std::is_trivially_destructible_v<T>)
-        {
-          tmp->~T();
-        }
-        return arg;
+        // Move into the backend value; DestroyGuard still owns the queue-buffer object.
+        return T(std::move(*tmp));
       }
       else
       {
-        T arg{*tmp};
-        if constexpr (!std::is_trivially_destructible_v<T>)
-        {
-          tmp->~T();
-        }
-        return T{arg};
+        // Keep the return as an explicit copy. `return T(*tmp);` is preferred over `return *tmp;`
+        // since the latter can still prefer a deleted move constructor for copy-only types.
+        return T(*tmp);
       }
     }
   }
 
   static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
   {
-    args_store->push_back(std::move(decode_arg(buffer)));
+    if constexpr (use_memcpy)
+    {
+      QUILL_TRY { args_store->push_back(decode_arg(buffer)); }
+#if !defined(QUILL_NO_EXCEPTIONS)
+      QUILL_CATCH_ALL() { _store_decode_failure(args_store); }
+#endif
+    }
+    else
+    {
+      // The object is formatted from where it is, in the queue, and is destroyed when the backend
+      // has consumed the record. It is not moved out and destroyed here: the backend decodes a
+      // record again when the decoder of a later argument throws, and must find the object as
+      // it was logged
+      auto* queued_object = std::launder(reinterpret_cast<T*>(align_pointer(buffer, alignof(T))));
+      buffer += sizeof(T) + alignof(T) - 1;
+
+      if constexpr (!std::is_trivially_destructible_v<T>)
+      {
+        args_store->defer_destruction(queued_object);
+      }
+
+      QUILL_TRY { args_store->push_back_queued(*queued_object); }
+#if !defined(QUILL_NO_EXCEPTIONS)
+      QUILL_CATCH_ALL() { _store_decode_failure(args_store); }
+#endif
+    }
   }
 
 private:
-  // These trait implementations will take the friend declaration into account
-
-  // Default constructible check
-  template <typename U, typename = void>
-  struct is_default_constructible : std::false_type
+  /**
+   * Falls back to a placeholder so the surrounding log line is still produced. Without this, a
+   * throwing decode would propagate up and discard the whole transit event.
+   */
+  static void _store_decode_failure(DynamicFormatArgStore* args_store)
   {
-  };
-
-  template <typename U>
-  struct is_default_constructible<U, std::void_t<decltype(U())>> : std::true_type
-  {
-  };
-
-  // Copy constructible check: tests if we can call U(const U&)
-  template <typename U, typename = void>
-  struct is_copy_constructible : std::false_type
-  {
-  };
-
-  template <typename U>
-  struct is_copy_constructible<U, std::void_t<decltype(U(std::declval<U const&>()))>> : std::true_type
-  {
-  };
-
-  // Move constructible check: tests if we can call U(U&&)
-  template <typename U, typename = void>
-  struct is_move_constructible : std::false_type
-  {
-  };
-
-  template <typename U>
-  struct is_move_constructible<U, std::void_t<decltype(U(std::declval<U&&>()))>> : std::true_type
-  {
-  };
+    static constexpr char fallback[] = "[Quill deferred decode failed]";
+    args_store->push_back(fmtquill::string_view{fallback, sizeof(fallback) - 1u});
+  }
 
   static std::byte* align_pointer(void* pointer, size_t alignment) noexcept
   {
@@ -221,6 +258,8 @@ private:
                                         ~(alignment - 1ul));
   }
 };
+
+QUILL_END_EXPORT
 
 #if defined(_WIN32) && defined(_MSC_VER)
   #pragma warning(pop)

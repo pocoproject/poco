@@ -15,62 +15,58 @@
 #include "quill/bundled/fmt/format.h"
 #include "quill/bundled/fmt/std.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <string>
-#include <type_traits>
-
+#ifndef QUILL_MODULE
+  #include <cstddef>
+  #include <cstdint>
+  #include <string>
+  #include <string_view>
+#endif
 #if defined(_WIN32)
   #include "quill/std/WideString.h"
+
+  #ifndef QUILL_MODULE
+    #include <cstring>
+    #include <utility>
+  #endif
 #endif
 
 QUILL_BEGIN_NAMESPACE
 
+QUILL_BEGIN_EXPORT
+
 template <>
 struct Codec<fs::path>
 {
-  static size_t compute_encoded_size(detail::SizeCacheVector& conditional_arg_size_cache, fs::path const& arg) noexcept
+  // native() returns the internal string by const reference, avoiding a temporary string
+
+  static size_t compute_encoded_size(SizeCacheVector& conditional_arg_size_cache, fs::path const& arg)
   {
-    if constexpr (std::is_same_v<fs::path::string_type, std::string>)
-    {
-      return Codec<std::string>::compute_encoded_size(conditional_arg_size_cache, arg.string());
-    }
-#if defined(_WIN32)
-    else if constexpr (std::is_same_v<fs::path::string_type, std::wstring>)
-    {
-      return Codec<std::wstring>::compute_encoded_size(conditional_arg_size_cache, arg.wstring());
-    }
-#endif
+    return Codec<fs::path::string_type>::compute_encoded_size(conditional_arg_size_cache, arg.native());
   }
 
-  static void encode(std::byte*& buffer, detail::SizeCacheVector const& conditional_arg_size_cache,
-                     uint32_t& conditional_arg_size_cache_index, fs::path const& arg) noexcept
+  static void encode(std::byte*& buffer, SizeCacheVector const& conditional_arg_size_cache,
+                     uint32_t& conditional_arg_size_cache_index, fs::path const& arg)
   {
-    if constexpr (std::is_same_v<fs::path::string_type, std::string>)
-    {
-      Codec<std::string>::encode(buffer, conditional_arg_size_cache,
-                                 conditional_arg_size_cache_index, arg.string());
-    }
-#if defined(_WIN32)
-    else if constexpr (std::is_same_v<fs::path::string_type, std::wstring>)
-    {
-      Codec<std::wstring>::encode(buffer, conditional_arg_size_cache,
-                                  conditional_arg_size_cache_index, arg.wstring());
-    }
-#endif
+    Codec<fs::path::string_type>::encode(buffer, conditional_arg_size_cache,
+                                         conditional_arg_size_cache_index, arg.native());
   }
 
   static fs::path decode_arg(std::byte*& buffer)
   {
-    if constexpr (std::is_same_v<fs::path::string_type, std::string>)
-    {
-      return fs::path{Codec<std::string_view>::decode_arg(buffer)};
-    }
+    using NativeStringView = std::basic_string_view<fs::path::value_type>;
+    NativeStringView const native_path_view = Codec<NativeStringView>::decode_arg(buffer);
+
 #if defined(_WIN32)
-    else if constexpr (std::is_same_v<fs::path::string_type, std::wstring>)
+    // Encoded arguments are byte-packed and may not satisfy wchar_t alignment.
+    fs::path::string_type native_path(native_path_view.size(), fs::path::value_type{});
+    if (!native_path_view.empty())
     {
-      return fs::path{Codec<std::wstring_view>::decode_arg(buffer)};
+      std::memcpy(native_path.data(), native_path_view.data(),
+                  native_path_view.size() * sizeof(fs::path::value_type));
     }
+    return fs::path{std::move(native_path)};
+#else
+    return fs::path{native_path_view};
 #endif
   }
 
@@ -79,5 +75,7 @@ struct Codec<fs::path>
     args_store->push_back(decode_arg(buffer));
   }
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

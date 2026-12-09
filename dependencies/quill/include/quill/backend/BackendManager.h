@@ -11,18 +11,30 @@
 #include "quill/backend/ManualBackendWorker.h"
 #include "quill/core/Attributes.h"
 
-#include <atomic>
-#include <cstdint>
-#include <mutex>
+#ifndef QUILL_MODULE
+  #include <atomic>
+  #include <cstdint>
+  #include <mutex>
+#endif
 
 QUILL_BEGIN_NAMESPACE
+
+QUILL_BEGIN_EXPORT
 
 // Forward declarations
 class Backend;
 class BackendTscClock;
 
+QUILL_END_EXPORT
+
 namespace detail
 {
+
+#if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
+  #pragma warning(push)
+  #pragma warning(disable : 4324)
+#endif
+
 /**
  * Provides access to common collection class that are used by both the frontend and the backend
  * components of the logging system
@@ -33,7 +45,7 @@ class BackendManager
 {
 public:
   /***/
-  QUILL_EXPORT static BackendManager& instance() noexcept
+  QUILL_EXPORT static inline BackendManager& instance() noexcept
   {
     static BackendManager instance;
     return instance;
@@ -49,7 +61,7 @@ private:
 
   /***/
   BackendManager() = default;
-  ~BackendManager() { delete _start_once_flag.load(); }
+  ~BackendManager() = default;
 
   /***/
   QUILL_ATTRIBUTE_COLD void start_backend_thread(BackendOptions const& options)
@@ -58,10 +70,20 @@ private:
     _backend_worker.run(options);
   }
 
-  /***/
-  QUILL_ATTRIBUTE_COLD std::once_flag& get_start_once_flag() noexcept
+  /**
+   * Calls `start` unless the backend was started and has not been stopped since. The backend is
+   * not started when `start` throws, and callers that arrive meanwhile wait for it to return.
+   */
+  template <typename TStart>
+  QUILL_ATTRIBUTE_COLD void start_once(TStart&& start)
   {
-    return *_start_once_flag.load();
+    std::lock_guard<std::mutex> const start_lock{_start_mutex};
+
+    if (!_is_started)
+    {
+      start();
+      _is_started = true;
+    }
   }
 
   /***/
@@ -69,9 +91,8 @@ private:
   {
     _backend_worker.stop();
 
-    auto* new_flag = new std::once_flag();
-    std::once_flag* old_flag = _start_once_flag.exchange(new_flag);
-    delete old_flag;
+    std::lock_guard<std::mutex> const start_lock{_start_mutex};
+    _is_started = false;
   }
 
   /***/
@@ -102,10 +123,28 @@ private:
   }
 
 private:
+  /***/
+  QUILL_NODISCARD bool is_atexit_registered() const noexcept { return _atexit_registered.load(); }
+
+  /***/
+  void set_atexit_registered() noexcept { _atexit_registered.store(true); }
+
+private:
+  // A std::mutex rather than the Spinlock used elsewhere: stop() holds it while joining the backend
+  // thread, through the whole drain and final flush, so a concurrent caller should sleep instead of
+  // spinning. Spinlock exists so the frontend headers avoid <mutex>; the backend already uses it.
+  std::mutex _stop_mutex;
+  std::mutex _start_mutex;
   BackendWorker _backend_worker;
   ManualBackendWorker _manual_backend_worker{&_backend_worker};
-  std::atomic<std::once_flag*> _start_once_flag{new std::once_flag};
+  std::atomic<bool> _atexit_registered{false};
+  bool _is_started{false}; /**< Protected by _start_mutex */
 };
+
+#if defined(_WIN32) && defined(_MSC_VER) && !defined(__GNUC__)
+  #pragma warning(pop)
+#endif
+
 } // namespace detail
 
 QUILL_END_NAMESPACE

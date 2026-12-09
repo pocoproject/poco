@@ -6,32 +6,29 @@
 
 #pragma once
 
+/**
+ * Library version, e.g. `#if QUILL_VERSION >= 140000`. The inline namespace follows the major
+ * version so that different major versions linked into one program do not clash.
+ */
+#define QUILL_VERSION_MAJOR 14
+#define QUILL_VERSION_MINOR 0
+#define QUILL_VERSION_PATCH 0
+#define QUILL_VERSION                                                                              \
+  (QUILL_VERSION_MAJOR * 10000 + QUILL_VERSION_MINOR * 100 + QUILL_VERSION_PATCH)
+
+// `v` is pasted directly, so a macro named `v` in user code cannot rename the namespace
+#define QUILL_DETAIL_VERSION_NAMESPACE_IMPL(major) v##major
+#define QUILL_DETAIL_VERSION_NAMESPACE(major) QUILL_DETAIL_VERSION_NAMESPACE_IMPL(major)
+
 #ifndef QUILL_BEGIN_NAMESPACE
   #define QUILL_BEGIN_NAMESPACE                                                                    \
     namespace quill                                                                                \
     {                                                                                              \
-    inline namespace v11                                                                           \
+    inline namespace QUILL_DETAIL_VERSION_NAMESPACE(QUILL_VERSION_MAJOR)                           \
     {
   #define QUILL_END_NAMESPACE                                                                      \
     }                                                                                              \
     }
-#endif
-
-#ifdef _MSVC_LANG
-  #define QUILL_CPLUSPLUS _MSVC_LANG
-#else
-  #define QUILL_CPLUSPLUS __cplusplus
-#endif
-
-/**
- * __has_include
- */
-#ifndef QUILL_HAS_INCLUDE
-  #ifdef __has_include
-    #define QUILL_HAS_INCLUDE(x) __has_include(x)
-  #else
-    #define QUILL_HAS_INCLUDE(x) 0
-  #endif
 #endif
 
 /**
@@ -56,42 +53,37 @@
   #endif
 #endif
 
-/**
- * __has_cpp_attribute
- */
-#ifndef QUILL_HAS_CPP_ATTRIBUTE
-  #if defined(__cplusplus) && defined(__has_cpp_attribute)
-    #define QUILL_HAS_CPP_ATTRIBUTE(x) __has_cpp_attribute(x)
-  #else
-    #define QUILL_HAS_CPP_ATTRIBUTE(x) 0
-  #endif
-#endif
-
-/**
- * Portable no discard warnings
- */
+/** C++17 attributes, kept as macros for existing users */
 #ifndef QUILL_NODISCARD
-  #if QUILL_HAS_CPP_ATTRIBUTE(nodiscard)
-    #define QUILL_NODISCARD [[nodiscard]]
-  #elif QUILL_HAS_CPP_ATTRIBUTE(gnu::warn_unused_result)
-    #define QUILL_NODISCARD [[gnu::warn_unused_result]]
+  #define QUILL_NODISCARD [[nodiscard]]
+#endif
+
+#ifndef QUILL_MAYBE_UNUSED
+  #define QUILL_MAYBE_UNUSED [[maybe_unused]]
+#endif
+
+/**
+ * Prevents the compiler from inlining a function
+ */
+#ifndef QUILL_NOINLINE
+  #if QUILL_HAS_ATTRIBUTE(noinline)
+    #define QUILL_NOINLINE __attribute__((noinline))
+  #elif defined(_MSC_VER)
+    #define QUILL_NOINLINE __declspec(noinline)
   #else
-    #define QUILL_NODISCARD
+    #define QUILL_NOINLINE
   #endif
 #endif
 
 /**
- * Portable maybe_unused
+ * Prevents GCC from cloning a function, e.g. into a copy without its unused return value. A clone
+ * is local to its translation unit, so every translation unit that calls it would keep its own copy
  */
-#ifndef QUILL_MAYBE_UNUSED
-  #if QUILL_HAS_CPP_ATTRIBUTE(maybe_unused) && (__cplusplus >= 201703L)
-    #define QUILL_MAYBE_UNUSED [[maybe_unused]]
-  #elif QUILL_HAS_ATTRIBUTE(__unused__)
-    #define QUILL_MAYBE_UNUSED __attribute__((__unused__))
-  #elif defined(_MSC_VER)
-    #define QUILL_MAYBE_UNUSED __pragma(warning(suppress : 4100))
+#ifndef QUILL_NOCLONE
+  #if QUILL_HAS_ATTRIBUTE(noclone)
+    #define QUILL_NOCLONE __attribute__((noclone))
   #else
-    #define QUILL_MAYBE_UNUSED
+    #define QUILL_NOCLONE
   #endif
 #endif
 
@@ -129,8 +121,26 @@
 #endif
 
 /**
- * Likely
+ * Tells the compiler that a condition is always true, enabling optimisations
+ * that rely on that guarantee.  Behaviour is undefined if the condition is false.
  */
+#ifndef QUILL_ASSUME
+  #if defined(__clang__)
+    #define QUILL_ASSUME(x) __builtin_assume(x)
+  #elif defined(__GNUC__)
+    #define QUILL_ASSUME(x)                                                                        \
+      do                                                                                           \
+      {                                                                                            \
+        if (!(x))                                                                                  \
+          __builtin_unreachable();                                                                 \
+      } while (0)
+  #elif defined(_MSC_VER)
+    #define QUILL_ASSUME(x) __assume(x)
+  #else
+    #define QUILL_ASSUME(x) ((void)0)
+  #endif
+#endif
+
 #ifndef QUILL_LIKELY
   #if defined(__GNUC__)
     #define QUILL_LIKELY(x) (__builtin_expect((x), 1))
@@ -168,6 +178,21 @@
 #endif
 
 /**
+ * Module export helpers
+ */
+#ifndef QUILL_BEGIN_EXPORT
+  #if defined(QUILL_MODULE)
+    #define QUILL_BEGIN_EXPORT                                                                     \
+      export                                                                                       \
+      {
+    #define QUILL_END_EXPORT }
+  #else
+    #define QUILL_BEGIN_EXPORT
+    #define QUILL_END_EXPORT
+  #endif
+#endif
+
+/**
  * Check RTTI is available
  */
 #ifndef QUILL_USE_RTTI
@@ -177,5 +202,16 @@
     #define QUILL_USE_RTTI 1
   #else
     #define QUILL_USE_RTTI 0
+  #endif
+#endif
+
+/**
+ * Thread-local storage specifier
+ */
+#if !defined(QUILL_THREAD_LOCAL)
+  #if defined(__GNUC__) && defined(__linux__)
+    #define QUILL_THREAD_LOCAL __thread
+  #else
+    #define QUILL_THREAD_LOCAL thread_local
   #endif
 #endif

@@ -647,6 +647,31 @@ void FastLoggerChannelsTest::testUnsupportedSettersThrow()
 }
 
 
+void FastLoggerChannelsTest::testFileRotationConflictThrows()
+{
+	// A file that one FastLogger writes without rotation cannot be opened with
+	// rotation by another one. Quill rejects the second sink; setChannel() must
+	// report it as a POCO exception.
+	const std::string tempFile = TemporaryFile::tempName() + "_conflict.log";
+	AutoPtr<FileChannel> pPlain(new FileChannel(tempFile));
+	FastLogger& plain = FastLogger::get("TestAdapters.ConflictPlain");
+	plain.setChannel(pPlain);
+
+	AutoPtr<FileChannel> pRotating(new FileChannel(tempFile));
+	pRotating->setProperty(FileChannel::PROP_ROTATION, "10 K");
+	FastLogger& rotating = FastLogger::get("TestAdapters.ConflictRotating");
+	try
+	{
+		rotating.setChannel(pRotating);
+		failmsg("setChannel must throw InvalidArgumentException");
+	}
+	catch (const Poco::InvalidArgumentException&) { }
+
+	File f(tempFile);
+	try { f.remove(); } catch (...) {}
+}
+
+
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 void FastLoggerChannelsTest::testSyslogChannel()
 {
@@ -705,6 +730,7 @@ CppUnit::Test* FastLoggerChannelsTest::suite()
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSplitterConsoleFileWritesFile);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testDirectApiStillFiltersWithPermissiveQuill);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testUnsupportedSettersThrow);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testFileRotationConflictThrows);
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSyslogChannel);
 #endif
@@ -834,6 +860,12 @@ void FastLoggerChannelsTest::testDirectApiStillFiltersWithPermissiveQuill()
 
 
 void FastLoggerChannelsTest::testUnsupportedSettersThrow()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testFileRotationConflictThrows()
 {
 	// FastLogger not enabled
 }

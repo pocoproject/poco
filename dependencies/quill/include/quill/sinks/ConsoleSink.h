@@ -10,14 +10,17 @@
 #include "quill/core/LogLevel.h"
 #include "quill/sinks/StreamSink.h"
 
-#include <array>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <string>
-#include <string_view>
-#include <utility>
-#include <vector>
+#ifndef QUILL_MODULE
+  #include <array>
+  #include <cstdint>
+  #include <cstdio>
+  #include <cstdlib>
+  #include <cstring>
+  #include <string>
+  #include <string_view>
+  #include <utility>
+  #include <vector>
+#endif
 
 #if defined(_WIN32)
   #if !defined(WIN32_LEAN_AND_MEAN)
@@ -32,14 +35,12 @@
   #include <io.h>
   #include <windows.h>
 #else
-  #include <cstdlib>
   #include <unistd.h>
 #endif
 
 QUILL_BEGIN_NAMESPACE
 
-/** Forward Declaration **/
-class MacroMetadata;
+QUILL_BEGIN_EXPORT
 
 class ConsoleSinkConfig
 {
@@ -59,12 +60,10 @@ public:
   public:
     Colours() { apply_default_colours(); }
 
-    ~Colours() = default;
-
     /**
      * Sets some default colours for terminal
      */
-    void apply_default_colours() noexcept
+    void apply_default_colours()
     {
       assign_colour_to_log_level(LogLevel::TraceL3, white);
       assign_colour_to_log_level(LogLevel::TraceL2, white);
@@ -83,21 +82,10 @@ public:
      * @param log_level the log level
      * @param colour the colour
      */
-    void assign_colour_to_log_level(LogLevel log_level, std::string_view colour) noexcept
+    void assign_colour_to_log_level(LogLevel log_level, std::string_view colour)
     {
       auto const log_lvl = static_cast<uint32_t>(log_level);
       _log_level_colours[log_lvl] = colour;
-      _colours_enabled = true;
-    }
-
-    QUILL_ATTRIBUTE_COLD void set_colours_enabled(bool value) { _colours_enabled = value; }
-
-    /**
-     * @return true if we are in terminal and have also enabled colours
-     */
-    QUILL_NODISCARD bool colours_enabled() const noexcept
-    {
-      return _colour_output_supported && _colours_enabled;
     }
 
     /**
@@ -148,111 +136,12 @@ public:
     static constexpr std::string_view bold_on_red{"\033[1m\033[41m"};
 
   private:
-    friend class ConsoleSink;
+    static_assert(static_cast<size_t>(LogLevel::None) < LogLevelCount,
+                  "_log_level_colours must be large enough to be indexed by every LogLevel value");
 
-    /***/
-    QUILL_NODISCARD QUILL_ATTRIBUTE_COLD static bool _supports_colour_output() noexcept
-    {
-#ifdef _WIN32
-      // On Windows 10 and later, ANSI colors are supported
-      return true;
-#else
-      // Get term from env
-      auto* env_p = std::getenv("TERM");
-
-      if (env_p == nullptr)
-      {
-        return false;
-      }
-
-      static constexpr char const* terms[] = {
-        "ansi",          "color",     "console",        "cygwin",         "gnome",
-        "konsole",       "kterm",     "linux",          "msys",           "putty",
-        "rxvt",          "screen",    "vt100",          "xterm",          "tmux",
-        "terminator",    "alacritty", "gnome-terminal", "xfce4-terminal", "lxterminal",
-        "mate-terminal", "uxterm",    "eterm",          "tilix",          "rxvt-unicode",
-        "kde-konsole"};
-
-      // Loop through each term and check if it's found in env_p
-      for (char const* term : terms)
-      {
-        if (std::strstr(env_p, term) != nullptr)
-        {
-          // term found
-          return true;
-        }
-      }
-
-      // none of the terms are found
-      return false;
-#endif
-    }
-
-    /***/
-    QUILL_NODISCARD QUILL_ATTRIBUTE_COLD static bool _is_terminal_output(FILE* file) noexcept
-    {
-#ifdef _WIN32
-      return _isatty(_fileno(file)) != 0;
-#else
-      return ::isatty(fileno(file)) != 0;
-#endif
-    }
-
-#ifdef _WIN32
-    /***/
-    QUILL_ATTRIBUTE_COLD void _activate_ansi_support(FILE* file) const
-    {
-      if (!_colour_output_supported)
-      {
-        return;
-      }
-
-      // Try to enable ANSI support for Windows console
-      auto const out_handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file)));
-      if (out_handle == INVALID_HANDLE_VALUE)
-      {
-        return;
-      }
-
-      DWORD dw_mode = 0;
-      if (!GetConsoleMode(out_handle, &dw_mode))
-      {
-        return;
-      }
-
-      dw_mode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING;
-      dw_mode |= ENABLE_PROCESSED_OUTPUT;
-
-      SetConsoleMode(out_handle, dw_mode);
-    }
-#endif
-
-    /***/
-    void _configure_colour_support(FILE* file, ColourMode colour_mode) noexcept
-    {
-      if (colour_mode == ColourMode::Always)
-      {
-        _colour_output_supported = true;
-      }
-      else if (colour_mode == ColourMode::Automatic)
-      {
-        _colour_output_supported = _is_terminal_output(file) && _supports_colour_output();
-      }
-      else
-      {
-        _colour_output_supported = false;
-      }
-
-#ifdef _WIN32
-      // Enable ANSI color support on Windows
-      _activate_ansi_support(file);
-#endif
-    }
-
-  private:
-    std::array<std::string_view, 10> _log_level_colours; /**< Colours per log level */
-    bool _colours_enabled{true};
-    bool _colour_output_supported{false};
+    // Owned strings: assign_colour_to_log_level() accepts runtime-built colour codes and the
+    // backend reads them later, so storing views into caller-owned storage would dangle
+    std::array<std::string, LogLevelCount> _log_level_colours; /**< Colours per log level */
   };
 
   /**
@@ -263,7 +152,7 @@ public:
    *
    * @param colours The Colours instance to use.
    */
-  QUILL_ATTRIBUTE_COLD void set_colours(Colours colours) { _colours = colours; }
+  QUILL_ATTRIBUTE_COLD void set_colours(Colours colours) { _colours = std::move(colours); }
 
   /**
    * @brief Sets the colour mode for console output.
@@ -272,7 +161,8 @@ public:
    * Valid options for the colour mode are:
    *   - Always: Colours are always enabled.
    *   - Automatic: Colours are enabled automatically based on the environment
-   *     (e.g., terminal support).
+   *     (e.g., terminal support), and are disabled when the NO_COLOR environment variable has a
+   *     value, see https://no-color.org.
    *   - Never: Colours are never enabled.
    *
    * The default value is 'Automatic'.
@@ -310,7 +200,7 @@ public:
   }
 
   /** Getters **/
-  QUILL_NODISCARD Colours const& colours() noexcept { return _colours; }
+  QUILL_NODISCARD Colours const& colours() const noexcept { return _colours; }
   QUILL_NODISCARD ColourMode colour_mode() const noexcept { return _colour_mode; }
   QUILL_NODISCARD std::string const& stream() const noexcept { return _stream; }
   QUILL_NODISCARD std::optional<PatternFormatterOptions> const& override_pattern_formatter_options() const noexcept
@@ -319,8 +209,6 @@ public:
   }
 
 private:
-  friend class ConsoleSink;
-
   std::optional<PatternFormatterOptions> _override_pattern_formatter_options;
   std::string _stream = "stdout";
   Colours _colours;
@@ -335,78 +223,229 @@ public:
    * @brief Constructor with custom ConsoleColours
    * config
    */
-  explicit ConsoleSink(ConsoleSinkConfig const& config = ConsoleSinkConfig{},
-                       FileEventNotifier file_event_notifier = FileEventNotifier{})
-    : StreamSink{config.stream(), nullptr, config.override_pattern_formatter_options(),
-                 std::move(file_event_notifier)},
+  QUILL_ATTRIBUTE_COLD explicit ConsoleSink(ConsoleSinkConfig const& config = ConsoleSinkConfig{},
+                                            FileEventNotifier file_event_notifier = FileEventNotifier{})
+    : StreamSink{_validated_stream(config.stream()), nullptr,
+                 config.override_pattern_formatter_options(), std::move(file_event_notifier)},
       _config(config)
   {
-    QUILL_ASSERT(_config.stream() == "stdout" || config.stream() == "stderr",
-                 "Invalid stream name in ConsoleSink constructor, must be 'stdout' or 'stderr'");
-
-    if (_config.colour_mode() == ConsoleSinkConfig::ColourMode::Never)
-    {
-      _config._colours.set_colours_enabled(false);
-    }
-    else
-    {
-      _config._colours._configure_colour_support(_file, _config.colour_mode());
-      _config._colours.set_colours_enabled(true);
-    }
+    _colours_enabled = _use_colours(_file, _config.colour_mode());
   }
 
   ~ConsoleSink() override = default;
 
   /**
    * @brief Write a formatted log message to the stream
-   * @param log_metadata log metadata
-   * @param log_timestamp log timestamp
-   * @param thread_id thread id
-   * @param thread_name thread name
-   * @param process_id Process Id
-   * @param logger_name logger name
-   * @param log_level Log level of the message.
-   * @param log_level_description Description of the log level.
-   * @param log_level_short_code Short code representing the log level.
-   * @param named_args vector of key-value pairs of named args
-   * @param log_message log message
-   * @param log_statement log statement
+   * @param record the log record
    */
-  QUILL_ATTRIBUTE_HOT void write_log(MacroMetadata const* log_metadata, uint64_t log_timestamp,
-                                     std::string_view thread_id, std::string_view thread_name,
-                                     std::string const& process_id, std::string_view logger_name,
-                                     LogLevel log_level, std::string_view log_level_description,
-                                     std::string_view log_level_short_code,
-                                     std::vector<std::pair<std::string, std::string>> const* named_args,
-                                     std::string_view log_message, std::string_view log_statement) override
+  QUILL_ATTRIBUTE_HOT void write_log(LogRecord const& record) override
   {
-    if (_config.colours().colours_enabled())
+    if (QUILL_UNLIKELY(!_file))
     {
-      // Write colour code
-      std::string_view const colour_code = _config.colours().log_level_colour(log_level);
-      safe_fwrite(colour_code.data(), sizeof(char), colour_code.size(), _file);
+      return;
+    }
 
-      // Write record to file
-      StreamSink::write_log(log_metadata, log_timestamp, thread_id, thread_name, process_id,
-                            logger_name, log_level, log_level_description, log_level_short_code,
-                            named_args, log_message, log_statement);
+    if (_colours_enabled)
+    {
+      // Apply the user callback to the original statement exactly once and determine newline
+      // placement from the transformed result.
+      std::string transformed_statement;
+      std::string_view statement = record.log_statement;
+      if (_file_event_notifier.before_write)
+      {
+        transformed_statement = _file_event_notifier.before_write(record.log_statement);
+        statement = transformed_statement;
+      }
 
-      // Reset colour code
-      safe_fwrite(ConsoleSinkConfig::Colours::reset.data(), sizeof(char),
-                  ConsoleSinkConfig::Colours::reset.size(), _file);
+      // Reset the colour before the trailing newline, not after it. Terminals with background
+      // colour erase fill the remainder of the row with the active background colour when the
+      // newline is written, so background colours (e.g. the default Critical bold_on_red)
+      // would bleed to the end of the line
+      bool const has_trailing_newline = !statement.empty() && (statement.back() == '\n');
+
+      if (has_trailing_newline)
+      {
+        statement.remove_suffix(1);
+      }
+
+      // Build the coloured record and write it with one call: on unbuffered streams each write
+      // is a syscall, and separate writes let other output land between colour and reset.
+      std::string_view const colour_code = _config.colours().log_level_colour(record.log_level);
+      _coloured_statement.clear();
+      _coloured_statement.append(colour_code.data(), colour_code.size());
+      _coloured_statement.append(statement.data(), statement.size());
+      _coloured_statement.append(ConsoleSinkConfig::Colours::reset.data(),
+                                 ConsoleSinkConfig::Colours::reset.size());
+
+      if (has_trailing_newline)
+      {
+        _coloured_statement.push_back('\n');
+      }
+
+      // Write directly so before_write is not invoked a second time.
+      _write_statement(_coloured_statement);
     }
     else
     {
       // Write record to file
-      StreamSink::write_log(log_metadata, log_timestamp, thread_id, thread_name, process_id,
-                            logger_name, log_level, log_level_description, log_level_short_code,
-                            named_args, log_message, log_statement);
+      StreamSink::write_log(record);
     }
   }
+
+  /**
+   * @brief Ignores the record. The bytes of a binary record are not text for a terminal, so a
+   * logger can have a console sink for its log statements next to a file sink for its binary
+   * records. A StreamSink writes them to stdout or stderr.
+   */
+  QUILL_ATTRIBUTE_HOT void write_binary(BinaryRecord const& /* record */) override {}
 
 protected:
   // protected in case someone wants to derive from this class and create a custom one, e.g. for json logging to stdout
   ConsoleSinkConfig _config;
+
+private:
+  /**
+   * Checked before the StreamSink is constructed, which takes any other name for the path of a
+   * file and creates its directories
+   */
+  QUILL_NODISCARD static std::string const& _validated_stream(std::string const& stream)
+  {
+    if (QUILL_UNLIKELY(stream != "stdout" && stream != "stderr"))
+    {
+      QUILL_THROW(
+        QuillError{"Invalid stream name in ConsoleSink constructor, must be 'stdout' or 'stderr'"});
+    }
+
+    return stream;
+  }
+
+  /** Whether to write colour codes to the stream for the configured colour mode */
+  QUILL_NODISCARD QUILL_ATTRIBUTE_COLD static bool _use_colours(FILE* file, ConsoleSinkConfig::ColourMode colour_mode) noexcept
+  {
+    if (colour_mode == ConsoleSinkConfig::ColourMode::Never)
+    {
+      return false;
+    }
+
+#ifdef _WIN32
+    // Enable ANSI colour support on Windows. With ColourMode::Always colours are written even if
+    // the console cannot interpret them
+    bool const ansi_enabled = _activate_ansi_support(file);
+    if (colour_mode == ConsoleSinkConfig::ColourMode::Always)
+    {
+      return true;
+    }
+
+    return ansi_enabled && !_is_no_colour_requested() && _is_terminal_output(file) &&
+      _supports_colour_output();
+#else
+    if (colour_mode == ConsoleSinkConfig::ColourMode::Always)
+    {
+      return true;
+    }
+
+    return !_is_no_colour_requested() && _is_terminal_output(file) && _supports_colour_output();
+#endif
+  }
+
+  /** @return true if the NO_COLOR environment variable has a value, see https://no-color.org */
+  QUILL_NODISCARD QUILL_ATTRIBUTE_COLD static bool _is_no_colour_requested() noexcept
+  {
+#if defined(_MSC_VER)
+    // Without a buffer the call only reports the size that the value needs, with its terminator
+    size_t required_size{0};
+    (void)::getenv_s(&required_size, nullptr, 0, "NO_COLOR");
+    return required_size > 1;
+#else
+    char const* const no_colour = std::getenv("NO_COLOR");
+    return (no_colour != nullptr) && (no_colour[0] != '\0');
+#endif
+  }
+
+  /***/
+  QUILL_NODISCARD QUILL_ATTRIBUTE_COLD static bool _supports_colour_output() noexcept
+  {
+#ifdef _WIN32
+    // On Windows 10 and later, ANSI colors are supported
+    return true;
+#else
+    // Get term from env
+    auto* env_p = std::getenv("TERM");
+
+    if (env_p == nullptr)
+    {
+      return false;
+    }
+
+    static constexpr char const* terms[] = {
+      "ansi",           "color",      "console",       "cygwin",     "gnome",     "konsole",
+      "kterm",          "linux",      "msys",          "putty",      "rxvt",      "screen",
+      "vt100",          "xterm",      "tmux",          "terminator", "alacritty", "gnome-terminal",
+      "xfce4-terminal", "lxterminal", "mate-terminal", "uxterm",     "eterm",     "tilix",
+      "rxvt-unicode",   "kde-konsole"};
+
+    // Loop through each term and check if it's found in env_p
+    for (char const* term : terms)
+    {
+      if (std::strstr(env_p, term) != nullptr)
+      {
+        // term found
+        return true;
+      }
+    }
+
+    // none of the terms are found
+    return false;
+#endif
+  }
+
+  /***/
+  QUILL_NODISCARD QUILL_ATTRIBUTE_COLD static bool _is_terminal_output(FILE* file) noexcept
+  {
+#ifdef _WIN32
+    // The stream of a process without a console has no file descriptor
+    int const fd = _fileno(file);
+    return (fd >= 0) && (_isatty(fd) != 0);
+#else
+    return ::isatty(fileno(file)) != 0;
+#endif
+  }
+
+#ifdef _WIN32
+  /***/
+  QUILL_ATTRIBUTE_COLD static bool _activate_ansi_support(FILE* file) noexcept
+  {
+    // Try to enable ANSI support for Windows console. The stream of a process without a console
+    // has no handle
+    HANDLE const out_handle = _get_stream_handle(file);
+    if (out_handle == nullptr)
+    {
+      return false;
+    }
+
+    DWORD dw_mode = 0;
+    if (!GetConsoleMode(out_handle, &dw_mode))
+    {
+      return false;
+    }
+
+    dw_mode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+    dw_mode |= ENABLE_PROCESSED_OUTPUT;
+
+    return SetConsoleMode(out_handle, dw_mode) != 0;
+  }
+#endif
+
+  /**
+   * Reused to assemble a coloured record so it is written with one call. Do not replace it with
+   * separate writes for the colour code, record and reset: on unbuffered streams such as stderr
+   * each write is a syscall (four per line instead of one), and on Windows output from other
+   * writers could land between the colour and the reset.
+   */
+  std::string _coloured_statement;
+  bool _colours_enabled{false};
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

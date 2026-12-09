@@ -17,17 +17,25 @@
   #endif
 
   #include <windows.h>
+#elif defined(__ANDROID__)
+// No lock support on Android (no /tmp)
 #else
-  #include <cstring>
-  #include <fcntl.h> // For O_CREAT and O_EXCL
-  #include <semaphore.h>
+  #ifndef QUILL_MODULE
+    #include <cerrno>
+    #include <cstring>
+  #endif
+  #include <fcntl.h>
+  #include <sys/file.h>
+  #include <unistd.h>
 #endif
 
 #include "quill/core/Attributes.h"
 #include "quill/core/QuillError.h"
+#include "quill/core/ThreadPrimitives.h"
 
-#include <cstring>
-#include <string>
+#ifndef QUILL_MODULE
+  #include <string>
+#endif
 
 QUILL_BEGIN_NAMESPACE
 
@@ -41,7 +49,11 @@ namespace detail
  * (e.g., mixing static and shared libraries), potentially leading to duplicate backend
  * worker threads and unexpected behavior.
  *
- * On Windows, it utilizes a named mutex, while on POSIX systems, it uses a named semaphore.
+ * On Windows, it utilizes a named mutex. On POSIX systems (Linux, macOS), it uses
+ * flock() on a lock file in /tmp. The kernel automatically releases the lock when the
+ * process exits, even on kill -9, so no stale locks are left behind.
+ *
+ * Disabled on Android, which lacks /tmp.
  */
 class BackendWorkerLock
 {
@@ -50,19 +62,22 @@ public:
   explicit BackendWorkerLock(std::string const& pid)
   {
 #if defined(_WIN32)
-    std::string name = "Local\\QuillLock" + pid;
+    std::string name = "Local\\QuillBackendLock" + pid;
 
     // Create a named mutex. If it already exists in this process, the flag ERROR_ALREADY_EXISTS is set.
     _handle = CreateMutexA(nullptr, TRUE, name.data());
 
     if (_handle == nullptr)
     {
-      QUILL_THROW(QuillError{"Failed to create mutex"});
+      QUILL_THROW(QuillError{"Failed to create mutex '" + name + "'"});
     }
 
     if (GetLastError() == ERROR_ALREADY_EXISTS)
     {
       // Another instance in the same process already holds the lock.
+      CloseHandle(_handle);
+      _handle = nullptr;
+
       QUILL_THROW(QuillError{
         "Duplicate backend worker thread detected. This indicates that the logging library has "
         "been compiled into multiple binary modules (for instance, one module using a static build "
@@ -73,32 +88,87 @@ public:
 #elif defined(__ANDROID__)
     // disabled
 #else
-    std::string name = "/QuillLock" + pid;
+    std::string path = "/tmp/QuillBackendLock" + pid;
 
-    // Open or create the named semaphore.
-    // O_CREAT will create the semaphore if it doesn't exist, and if it does exist it will simply open the same semaphore.
-    _sem = sem_open(name.data(), O_CREAT, 0644, 1);
-    if (_sem == SEM_FAILED)
+    // Open or create the lock file. The file itself is just a vessel for the kernel lock.
+    // Retry only on EINTR. The lock is a diagnostic aid: if the file cannot be opened (read-only
+    // or missing /tmp, a file owned by another user, a planted symlink) skip the check instead of
+    // delaying startup with retries that cannot succeed.
+    int fd{-1};
+    do
     {
-      QUILL_THROW(QuillError{"Failed to create semaphore - errno: " + std::to_string(errno) +
-                             " error: " + std::strerror(errno)});
+      // O_CLOEXEC prevents the flock from leaking into fork/exec'd children, which would keep
+      // the lock alive after this process exits and falsely report a duplicate backend for an
+      // unrelated process that recycles the pid. O_NOFOLLOW refuses to open the predictable
+      // /tmp path through a symlink planted by another local user; the failure is then treated
+      // like any other open failure below and the check is skipped
+      fd = open(path.data(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0644);
+    } while (fd == -1 && errno == EINTR);
+
+    if (fd == -1)
+    {
+      return;
     }
 
-    // Immediately unlink it so that it leaves no traces.
-    // The semaphore will still exist until all descriptors are closed.
-    sem_unlink(name.data());
+    _fd = fd;
+    _path = path;
 
-    // Try to lock the semaphore.
-    // If it’s already locked (by another instance within the same process),
-    // sem_trywait will return -1 and set errno.
-    if (sem_trywait(_sem) != 0)
+    // Try to acquire an exclusive lock without blocking.
+    // Each open() creates a separate file description, so two BackendWorkerLock instances
+    // in the same process get independent locks. flock returns -1 with errno EWOULDBLOCK
+    // if the lock is already held.
+    // Retry on EINTR and transient errors, but EWOULDBLOCK means a genuine duplicate.
+    constexpr int max_retries{3};
+    constexpr uint64_t retry_delay_ns{100000000}; // 100 ms
+    int flock_err{0};
+    for (int attempt = 0; attempt < max_retries; ++attempt)
     {
-      QUILL_THROW(QuillError{
-        "Duplicate backend worker thread detected. This indicates that the logging library has "
-        "been compiled into multiple binary modules (for instance, one module using a static build "
-        "and another using a shared build), resulting in separate instances of the backend worker. "
-        "Please build and link the logging library uniformly as a shared library with exported "
-        "symbols to ensure a single backend instance."});
+      int ret{0};
+      do
+      {
+        ret = flock(_fd, LOCK_EX | LOCK_NB);
+      } while (ret != 0 && errno == EINTR);
+
+      if (ret == 0)
+      {
+        flock_err = 0;
+        break;
+      }
+
+      flock_err = errno;
+
+      if (flock_err == EWOULDBLOCK)
+      {
+        // The lock is genuinely held by another instance — no point retrying.
+        break;
+      }
+
+      if (attempt < max_retries - 1)
+      {
+        sleep_for_ns(retry_delay_ns);
+      }
+    }
+
+    if (flock_err != 0)
+    {
+      close(_fd);
+      _fd = -1;
+
+      if (flock_err == EWOULDBLOCK)
+      {
+        QUILL_THROW(QuillError{
+          "Duplicate backend worker thread detected. This indicates that the logging library has "
+          "been compiled into multiple binary modules (for instance, one module using a static "
+          "build "
+          "and another using a shared build), resulting in separate instances of the backend "
+          "worker. "
+          "Please build and link the logging library uniformly as a shared library with exported "
+          "symbols to ensure a single backend instance."});
+      }
+
+      // For any other flock() error (e.g. EIO, ENOMEM, ENOLCK) that persists after
+      // retries, the lock is only a diagnostic aid. Skip the check rather than
+      // crashing the application.
     }
 #endif
   }
@@ -113,12 +183,19 @@ public:
       CloseHandle(_handle);
       _handle = nullptr;
     }
+#elif defined(__ANDROID__)
+    // disabled
 #else
-    if (_sem != SEM_FAILED)
+    if (_fd != -1)
     {
-      sem_post(_sem);
-      sem_close(_sem);
-      _sem = SEM_FAILED;
+      // Unlink while the lock is still held so the file is removed before anyone else
+      // can acquire the same path. On kill -9 the kernel releases the flock but the
+      // file remains on disk — harmless, /tmp is cleaned on reboot.
+      unlink(_path.data());
+
+      // Closing the fd releases the flock automatically.
+      close(_fd);
+      _fd = -1;
     }
 #endif
   }
@@ -130,8 +207,11 @@ public:
 private:
 #if defined(_WIN32)
   HANDLE _handle{nullptr};
+#elif defined(__ANDROID__)
+  // disabled
 #else
-  sem_t* _sem{SEM_FAILED};
+  int _fd{-1};
+  std::string _path;
 #endif
 };
 } // namespace detail

@@ -6,16 +6,18 @@
 
 #pragma once
 
-#include "quill/bundled/fmt/base.h"
+#include "quill/bundled/fmt/format.h"
 #include "quill/core/Attributes.h"
 #include "quill/core/Codec.h"
 #include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/InlinedVector.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <cstring>
-#include <string_view>
+#ifndef QUILL_MODULE
+  #include <cstddef>
+  #include <cstdint>
+  #include <string_view>
+  #include <type_traits>
+#endif
 
 QUILL_BEGIN_NAMESPACE
 
@@ -83,24 +85,44 @@ QUILL_BEGIN_NAMESPACE
  * \endcode
  */
 
+QUILL_BEGIN_EXPORT
+
+/**
+ * Formats the argument once on the calling thread, while sizing the record, and copies the
+ * formatted bytes into the queue. The logged text is therefore one consistent snapshot even if the
+ * formatter reads state that changes concurrently, and a throwing formatter fails the log call
+ * before anything is queued. The thread-local size cache retains its capacity for later records
+ * until the thread context is destroyed.
+ *
+ * The formatter runs while the log statement writes its record. It must not log through Quill,
+ * even through a different logger: the loggers of a thread share its queue and that size cache.
+ */
 template <typename T>
 struct DirectFormatCodec
 {
-  static size_t compute_encoded_size(quill::detail::SizeCacheVector& conditional_arg_size_cache, T const& arg)
+  static size_t compute_encoded_size(quill::SizeCacheVector& conditional_arg_size_cache, T const& arg)
   {
-    // The computed size includes the size of the length field
-    return sizeof(uint32_t) +
-      conditional_arg_size_cache.push_back(static_cast<uint32_t>(fmtquill::formatted_size("{}", arg)));
+    fmtquill::memory_buffer formatted;
+
+    if constexpr (fmtquill::detail::is_view<T>::value)
+    {
+      // fmt disallows formatting view types as lvalues; formatting a temporary copy keeps
+      // DirectFormatCodec usable for cheap fmt views such as fmtquill::join_view.
+      fmtquill::format_to(fmtquill::appender{formatted}, "{}", T{arg});
+    }
+    else
+    {
+      fmtquill::format_to(fmtquill::appender{formatted}, "{}", arg);
+    }
+
+    return detail::cache_string(conditional_arg_size_cache,
+                                std::string_view{formatted.data(), formatted.size()});
   }
 
-  static void encode(std::byte*& buffer, quill::detail::SizeCacheVector const& conditional_arg_size_cache,
-                     uint32_t& conditional_arg_size_cache_index, T const& arg)
+  static void encode(std::byte*& buffer, quill::SizeCacheVector const& conditional_arg_size_cache,
+                     uint32_t& conditional_arg_size_cache_index, T const&) noexcept
   {
-    uint32_t const len = conditional_arg_size_cache[conditional_arg_size_cache_index++];
-    std::memcpy(buffer, &len, sizeof(len));
-    buffer += sizeof(len);
-    fmtquill::format_to_n(reinterpret_cast<char*>(buffer), len, "{}", arg);
-    buffer += len;
+    detail::encode_cached_string(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index);
   }
 
   static std::string_view decode_arg(std::byte*& buffer)
@@ -113,5 +135,14 @@ struct DirectFormatCodec
     args_store->push_back(decode_arg(buffer));
   }
 };
+
+// fmt views, e.g. fmtquill::join_view, are provided by optional fmt headers. Detect them
+// through fmt's view trait instead of naming each view type or including those headers here.
+template <typename T>
+struct Codec<T, std::enable_if_t<fmtquill::detail::is_view<T>::value>> : DirectFormatCodec<T>
+{
+};
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE

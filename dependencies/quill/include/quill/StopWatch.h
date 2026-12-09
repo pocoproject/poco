@@ -6,20 +6,27 @@
 
 #pragma once
 
-#include <chrono>
-#include <cstdint>
+#ifndef QUILL_MODULE
+  #include <chrono>
+  #include <cstddef>
+  #include <cstdint>
+  #include <cstring>
+#endif
 
-#include "quill/DeferredFormatCodec.h"
 #include "quill/backend/RdtscClock.h"
 #include "quill/core/Attributes.h"
 #include "quill/core/ChronoTimeUtils.h"
+#include "quill/core/Codec.h"
 #include "quill/core/Common.h"
+#include "quill/core/DynamicFormatArgStore.h"
 #include "quill/core/Rdtsc.h"
 
 #include "quill/bundled/fmt/format.h"
 #include "quill/std/Chrono.h"
 
 QUILL_BEGIN_NAMESPACE
+
+QUILL_BEGIN_EXPORT
 
 namespace detail
 {
@@ -60,7 +67,7 @@ public:
     }
     else
     {
-      _start_tp = detail::get_timestamp_ns<std::chrono::steady_clock>();
+      _start_tp = detail::get_steady_time_ns();
     }
   }
 
@@ -87,8 +94,7 @@ public:
     }
     else
     {
-      return std::chrono::duration_cast<T>(
-        std::chrono::nanoseconds{detail::get_timestamp_ns<std::chrono::steady_clock>() - _start_tp});
+      return std::chrono::duration_cast<T>(std::chrono::nanoseconds{detail::get_steady_time_ns() - _start_tp});
     }
   }
 
@@ -103,7 +109,7 @@ public:
     }
     else
     {
-      _start_tp = detail::get_timestamp_ns<std::chrono::steady_clock>();
+      _start_tp = detail::get_steady_time_ns();
     }
   }
 
@@ -115,6 +121,9 @@ private:
 
 /**
  * Stopwatch using TSC (Time Stamp Counter) for high-resolution timing.
+ * The first StopWatchTsc in a process calibrates the TSC on the constructing thread, which takes
+ * about 10 ms on x86; construct one early, e.g. at startup, if that matters for the first
+ * measurement. AArch64 reads the counter frequency instead.
  */
 using StopWatchTsc = detail::StopWatch<ClockSourceType::Tsc>;
 
@@ -123,21 +132,48 @@ using StopWatchTsc = detail::StopWatch<ClockSourceType::Tsc>;
  */
 using StopWatchChrono = detail::StopWatch<ClockSourceType::System>;
 
+QUILL_END_EXPORT
+
 QUILL_END_NAMESPACE
 
+QUILL_BEGIN_EXPORT
+
+/**
+ * The elapsed time is sampled on the frontend (hot path) at the log call site and only the
+ * resulting elapsed seconds (a double) are pushed to the queue. This is both cheaper than
+ * deferring the whole StopWatch object and, more importantly, makes the reported value reflect
+ * the moment the log statement was issued rather than the moment the backend happens to format
+ * it.
+ */
 template <quill::ClockSourceType ClockType>
 struct quill::Codec<quill::detail::StopWatch<ClockType>>
-  : quill::DeferredFormatCodec<quill::detail::StopWatch<ClockType>>
 {
-};
-
-template <quill::ClockSourceType ClockType>
-struct fmtquill::formatter<quill::detail::StopWatch<ClockType>> : fmtquill::formatter<double>
-{
-  template <typename FormatContext>
-  auto format(quill::detail::StopWatch<ClockType> const& sw, FormatContext& ctx) const
-    -> decltype(ctx.out())
+  static size_t compute_encoded_size(quill::SizeCacheVector&, quill::detail::StopWatch<ClockType> const&) noexcept
   {
-    return fmtquill::formatter<double>::format(sw.elapsed().count(), ctx);
+    return sizeof(double);
+  }
+
+  static void encode(std::byte*& buffer, quill::SizeCacheVector const&, uint32_t&,
+                     quill::detail::StopWatch<ClockType> const& sw) noexcept
+  {
+    // Sample the elapsed time on the frontend thread at the log call site.
+    double const elapsed_seconds = sw.elapsed().count();
+    std::memcpy(buffer, &elapsed_seconds, sizeof(elapsed_seconds));
+    buffer += sizeof(elapsed_seconds);
+  }
+
+  static double decode_arg(std::byte*& buffer)
+  {
+    double elapsed_seconds;
+    std::memcpy(&elapsed_seconds, buffer, sizeof(elapsed_seconds));
+    buffer += sizeof(elapsed_seconds);
+    return elapsed_seconds;
+  }
+
+  static void decode_and_store_arg(std::byte*& buffer, quill::DynamicFormatArgStore* args_store)
+  {
+    args_store->push_back(decode_arg(buffer));
   }
 };
+
+QUILL_END_EXPORT

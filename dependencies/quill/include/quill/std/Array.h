@@ -14,24 +14,40 @@
 #include "quill/bundled/fmt/format.h"
 #include "quill/bundled/fmt/ranges.h"
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <type_traits>
-#include <utility>
-#include <vector>
-
-#if defined(_WIN32)
-  #include <string>
+#ifndef QUILL_MODULE
+  #include <array>
+  #include <cstddef>
+  #include <cstdint>
+  #include <type_traits>
+  #include <utility>
 #endif
 
 QUILL_BEGIN_NAMESPACE
+
+QUILL_BEGIN_EXPORT
 
 /** Specialization for arrays of arithmetic types and enums, char arrays are handled in Codec.h **/
 template <typename T, std::size_t N>
 struct Codec<T[N], std::enable_if_t<std::negation_v<std::is_same<T, char>>>>
 {
-  static size_t compute_encoded_size(detail::SizeCacheVector& conditional_arg_size_cache, T const (&arg)[N]) noexcept
+private:
+  // When T can be constructed from the decoded element (e.g. std::string
+  // from std::string_view), we materialise the declared element type so that the
+  // decoded std::array matches T and can be assigned by decode_members().
+  using DecodedElement =
+    detail::remove_cvref_t<decltype(detail::decode_element<T>(std::declval<std::byte*&>()))>;
+  using ArrayElement = std::conditional_t<std::is_constructible_v<T, DecodedElement>, T, DecodedElement>;
+
+  template <size_t... Indices>
+  static auto decode_array_impl(std::byte*& buffer, std::index_sequence<Indices...>)
+  {
+    // The outer braced list preserves left-to-right evaluation of the decode calls. Construct each
+    // element with parentheses so an initializer_list constructor cannot wrap the decoded value.
+    return std::array<ArrayElement, N>{{((void)Indices, ArrayElement(detail::decode_element<T>(buffer)))...}};
+  }
+
+public:
+  static size_t compute_encoded_size(SizeCacheVector& conditional_arg_size_cache, T const (&arg)[N])
   {
     if constexpr (std::is_arithmetic_v<T>)
     {
@@ -56,8 +72,8 @@ struct Codec<T[N], std::enable_if_t<std::negation_v<std::is_same<T, char>>>>
   }
 
   template <typename Arg>
-  static void encode(std::byte*& buffer, detail::SizeCacheVector const& conditional_arg_size_cache,
-                     uint32_t& conditional_arg_size_cache_index, Arg&& arg) noexcept
+  static void encode(std::byte*& buffer, SizeCacheVector const& conditional_arg_size_cache,
+                     uint32_t& conditional_arg_size_cache_index, Arg&& arg)
   {
     if constexpr (std::is_arithmetic_v<T>)
     {
@@ -88,25 +104,19 @@ struct Codec<T[N], std::enable_if_t<std::negation_v<std::is_same<T, char>>>>
 
   static auto decode_arg(std::byte*& buffer)
   {
-    using ReturnType =
-      std::conditional_t<std::is_same_v<T, std::string>, std::string, decltype(Codec<T>::decode_arg(buffer))>;
-
-    std::array<ReturnType, N> arg;
-
-    for (size_t i = 0; i < N; ++i)
+    if constexpr (std::is_arithmetic_v<T>)
     {
-      auto elem = Codec<T>::decode_arg(buffer);
-      if constexpr (std::is_move_constructible_v<ReturnType>)
-      {
-        arg[i] = std::move(elem);
-      }
-      else
-      {
-        arg[i] = elem;
-      }
+      // Copy in one go: decoding element by element through a pack expansion makes compile time
+      // and memory grow steeply with N
+      std::array<T, N> arg;
+      std::memcpy(arg.data(), buffer, sizeof(T) * N);
+      buffer += sizeof(T) * N;
+      return arg;
     }
-
-    return arg;
+    else
+    {
+      return decode_array_impl(buffer, std::make_index_sequence<N>{});
+    }
   }
 
   static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
@@ -119,10 +129,30 @@ struct Codec<T[N], std::enable_if_t<std::negation_v<std::is_same<T, char>>>>
 template <typename T, size_t N>
 struct Codec<std::array<T, N>>
 {
-  static size_t compute_encoded_size(detail::SizeCacheVector& conditional_arg_size_cache,
-                                     std::array<T, N> const& arg) noexcept
+private:
+  // Strip cv qualifiers so const-qualified element types (e.g. std::array<int const, N>) are
+  // encoded and decoded through the underlying element codec
+  using UT = detail::remove_cvref_t<T>;
+
+  // When UT can be constructed from the decoded element (e.g. std::string
+  // from std::string_view), we materialise the declared element type so that the
+  // decoded std::array matches UT and can be assigned by decode_members().
+  using DecodedElement =
+    detail::remove_cvref_t<decltype(detail::decode_element<UT>(std::declval<std::byte*&>()))>;
+  using ArrayElement = std::conditional_t<std::is_constructible_v<UT, DecodedElement>, UT, DecodedElement>;
+
+  template <size_t... Indices>
+  static auto decode_array_impl(std::byte*& buffer, std::index_sequence<Indices...>)
   {
-    if constexpr (std::is_arithmetic_v<T>)
+    // The outer braced list preserves left-to-right evaluation of the decode calls. Construct each
+    // element with parentheses so an initializer_list constructor cannot wrap the decoded value.
+    return std::array<ArrayElement, N>{{((void)Indices, ArrayElement(detail::decode_element<UT>(buffer)))...}};
+  }
+
+public:
+  static size_t compute_encoded_size(SizeCacheVector& conditional_arg_size_cache, std::array<T, N> const& arg)
+  {
+    if constexpr (std::is_arithmetic_v<UT>)
     {
       // Built-in arithmetic types don't require iteration.
       // Note: Enums are excluded as they may have custom Codecs (e.g., DirectFormatCodec)
@@ -137,7 +167,7 @@ struct Codec<std::array<T, N>>
 
       for (auto const& elem : arg)
       {
-        total_size += Codec<T>::compute_encoded_size(conditional_arg_size_cache, elem);
+        total_size += Codec<UT>::compute_encoded_size(conditional_arg_size_cache, elem);
       }
 
       return total_size;
@@ -145,15 +175,20 @@ struct Codec<std::array<T, N>>
   }
 
   template <typename Arg>
-  static void encode(std::byte*& buffer, detail::SizeCacheVector const& conditional_arg_size_cache,
-                     uint32_t& conditional_arg_size_cache_index, Arg&& arg) noexcept
+  static void encode(std::byte*& buffer, SizeCacheVector const& conditional_arg_size_cache,
+                     uint32_t& conditional_arg_size_cache_index, Arg&& arg)
   {
-    if constexpr (std::is_arithmetic_v<T>)
+    if constexpr (std::is_arithmetic_v<UT>)
     {
       // Built-in arithmetic types don't require iteration.
       // Note: Enums are excluded as they may have custom Codecs (e.g., DirectFormatCodec)
-      std::memcpy(buffer, arg.data(), sizeof(T) * N);
-      buffer += sizeof(T) * N;
+      if constexpr (N > 0)
+      {
+        // std::array<T, 0>::data() can return nullptr and memcpy with a null pointer is
+        // undefined behaviour even for a zero length
+        std::memcpy(buffer, arg.data(), sizeof(T) * N);
+        buffer += sizeof(T) * N;
+      }
     }
     else
     {
@@ -161,15 +196,15 @@ struct Codec<std::array<T, N>>
       {
         for (auto&& elem : arg)
         {
-          Codec<T>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index,
-                           std::move(elem));
+          Codec<UT>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index,
+                            std::move(elem));
         }
       }
       else
       {
         for (auto const& elem : arg)
         {
-          Codec<T>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index, elem);
+          Codec<UT>::encode(buffer, conditional_arg_size_cache, conditional_arg_size_cache_index, elem);
         }
       }
     }
@@ -177,48 +212,25 @@ struct Codec<std::array<T, N>>
 
   static auto decode_arg(std::byte*& buffer)
   {
-#if defined(_WIN32)
-    // Wide string support
-    if constexpr (std::disjunction_v<std::is_same<T, wchar_t*>, std::is_same<T, wchar_t const*>,
-                                     std::is_same<T, std::wstring>, std::is_same<T, std::wstring_view>>)
+    if constexpr (std::is_arithmetic_v<UT>)
     {
-      std::vector<std::string> arg;
-      arg.reserve(N);
+      // Copy in one go: decoding element by element through a pack expansion makes compile time
+      // and memory grow steeply with N
+      std::array<UT, N> arg;
 
-      for (size_t i = 0; i < N; ++i)
+      if constexpr (N > 0)
       {
-        std::wstring_view v = Codec<T>::decode_arg(buffer);
-        arg.emplace_back(detail::utf8_encode(v));
+        // std::array<T, 0>::data() can return nullptr, see encode()
+        std::memcpy(arg.data(), buffer, sizeof(UT) * N);
+        buffer += sizeof(UT) * N;
       }
 
       return arg;
     }
     else
     {
-#endif
-      using ReturnType =
-        std::conditional_t<std::is_same_v<T, std::string>, std::string, decltype(Codec<T>::decode_arg(buffer))>;
-
-      std::array<ReturnType, N> arg;
-
-      for (size_t i = 0; i < N; ++i)
-      {
-        auto elem = Codec<T>::decode_arg(buffer);
-        if constexpr (std::is_move_constructible_v<ReturnType>)
-        {
-          arg[i] = std::move(elem);
-        }
-        else
-        {
-          arg[i] = elem;
-        }
-      }
-
-      return arg;
-
-#if defined(_WIN32)
+      return decode_array_impl(buffer, std::make_index_sequence<N>{});
     }
-#endif
   }
 
   static void decode_and_store_arg(std::byte*& buffer, DynamicFormatArgStore* args_store)
@@ -226,5 +238,7 @@ struct Codec<std::array<T, N>>
     args_store->push_back(decode_arg(buffer));
   }
 };
+
+QUILL_END_EXPORT
 
 QUILL_END_NAMESPACE
