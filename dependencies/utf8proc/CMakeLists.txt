@@ -1,6 +1,6 @@
 # utf8proc Unicode processing library
-# Version: 2.11.3
-# Source: https://github.com/JuliaStrings/utf8proc/releases/tag/v2.11.3
+# Version: 2.12.0
+# Source: https://github.com/JuliaStrings/utf8proc/releases/tag/v2.12.0
 
 if(POCO_UNBUNDLED)
 	find_package(Utf8Proc REQUIRED)

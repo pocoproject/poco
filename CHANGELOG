@@ -243,6 +243,7 @@ Bundled Third-Party Library Upgrades:
 - zlib 1.3.2 -> 1.4 (2 CVEs; see Security Fixes). The version has two components
   ("1.4", ZLIB_VERNUM 0x1400).
 - pcre2 10.48 -> 10.49 (CVE-2026-103111; see Security Fixes)
+- utf8proc 2.11.3 -> 2.12.0 (Unicode 18)
 
 Features:
 
