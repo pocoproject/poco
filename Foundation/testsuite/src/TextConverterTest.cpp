@@ -21,6 +21,8 @@
 #include "Poco/Windows1251Encoding.h"
 #include "Poco/Windows1252Encoding.h"
 #include "Poco/UTF8Encoding.h"
+#include "Poco/Unicode.h"
+#include <string_view>
 #include <type_traits>
 
 
@@ -392,6 +394,46 @@ void TextConverterTest::testEmptyBuffer()
 }
 
 
+void TextConverterTest::testStringView()
+{
+	UTF8Encoding utf8Encoding;
+	Latin1Encoding latin1Encoding;
+	TextConverter converter(utf8Encoding, latin1Encoding);
+	const std::string text = "abc\xc3\xa4" "def";
+
+	std::string result0;
+	std::size_t errors = converter.convert(std::string_view(text).substr(2, 3), result0);
+	assertEqual (result0, "c\xe4");
+	assertEqual (errors, 0);
+
+	// The bytes after the view would complete the sequence that the view cuts off.
+	std::string result1;
+	errors = converter.convert(std::string_view(text).substr(2, 2), result1);
+	assertEqual (result1, "c?");
+	assertEqual (errors, 1);
+
+	const std::string unchanged = "unchanged";
+	std::string result2 = unchanged;
+	errors = converter.convert(std::string_view(), result2);
+	assertEqual (result2, unchanged);
+	assertEqual (errors, 0);
+
+	std::string result3;
+	errors = converter.convert("abc", result3, Unicode::toUpper);
+	assertEqual (result3, "ABC");
+	assertEqual (errors, 0);
+
+	// The source is the destination, whose storage the first append
+	// reallocates.
+	std::string result4(32, 'a');
+	result4.append("\xc3\xa4");
+	result4.shrink_to_fit();
+	errors = converter.convert(result4, result4);
+	assertEqual (result4, std::string(32, 'a') + "\xc3\xa4" + std::string(32, 'a') + "\xe4");
+	assertEqual (errors, 0);
+}
+
+
 void TextConverterTest::testErrors()
 {
 	UTF8Encoding utf8Encoding;
@@ -433,6 +475,7 @@ CppUnit::Test* TextConverterTest::suite()
 	CppUnit_addTest(pSuite, TextConverterTest, testFaultyEncoding);
 	CppUnit_addTest(pSuite, TextConverterTest, testInvalidBuffer);
 	CppUnit_addTest(pSuite, TextConverterTest, testEmptyBuffer);
+	CppUnit_addTest(pSuite, TextConverterTest, testStringView);
 	CppUnit_addTest(pSuite, TextConverterTest, testErrors);
 
 	return pSuite;

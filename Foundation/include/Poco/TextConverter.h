@@ -19,6 +19,7 @@
 
 
 #include "Poco/Foundation.h"
+#include <string_view>
 
 
 namespace Poco {
@@ -54,7 +55,7 @@ public:
 	TextConverter(const TextConverter&) = delete;
 
 	std::size_t convert(
-		const std::string& source,
+		std::string_view source,
 		std::string& destination,
 		Transform trans = NO_TRANSFORM) const;
 		/// Converts the source string from inEncoding to outEncoding
@@ -65,6 +66,8 @@ public:
 		///
 		/// Returns the number of encoding errors (invalid byte sequences
 		/// in source).
+		///
+		/// The source may refer to the characters of destination.
 
 	std::size_t convert(
 		const void* source,
@@ -81,6 +84,8 @@ public:
 		/// in source).
 		///
 		/// Throws a NullPointerException if source is nullptr when length != 0.
+		///
+		/// The source must not point into the storage of destination.
 
 private:
 	const TextEncoding& _inEncoding;

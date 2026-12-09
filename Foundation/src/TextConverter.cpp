@@ -13,8 +13,8 @@
 
 
 #include "Poco/TextConverter.h"
-#include "Poco/TextIterator.h"
 #include "Poco/TextEncoding.h"
+#include <functional>
 
 
 namespace Poco {
@@ -29,27 +29,20 @@ TextConverter::TextConverter(const TextEncoding& inEncoding, const TextEncoding&
 
 
 std::size_t TextConverter::convert(
-	const std::string& source,
+	std::string_view source,
 	std::string& destination,
 	Transform trans) const
 {
-	std::size_t errors = 0;
-	TextIterator it(source, _inEncoding);
-	TextIterator end(source);
-	unsigned char buffer[TextEncoding::MAX_SEQUENCE_LENGTH];
-
-	while (it != end)
+	// An append can reallocate the storage of destination, so a source
+	// that lies in it is converted from a copy.
+	const std::less<> less;
+	const char* storage = destination.data();
+	if (!less(source.data(), storage) && less(source.data(), storage + destination.capacity()))
 	{
-		int c = *it;
-		if (c == -1) { ++errors; c = _defaultChar; }
-		if (trans) c = trans(c);
-		int n = _outEncoding.convert(c, buffer, sizeof(buffer));
-		if (n == 0) n = _outEncoding.convert(_defaultChar, buffer, sizeof(buffer));
-		poco_assert (static_cast<std::size_t>(n) <= sizeof(buffer));
-		destination.append((const char*) buffer, n);
-		++it;
+		const std::string copy(source);
+		return convert(copy.data(), copy.size(), destination, trans);
 	}
-	return errors;
+	return convert(source.data(), source.size(), destination, trans);
 }
 
 

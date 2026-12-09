@@ -36,6 +36,7 @@ public:
 	void testFaultyEncoding();
 	void testInvalidBuffer();
 	void testEmptyBuffer();
+	void testStringView();
 	void testErrors();
 
 	void setUp();
