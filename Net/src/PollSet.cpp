@@ -18,7 +18,9 @@
 #include "Poco/Mutex.h"
 #include "Poco/IOLock.h"
 #include <algorithm>
+#include <atomic>
 #include <limits>
+#include <ranges>
 #include <set>
 
 
@@ -35,6 +37,7 @@
 #elif defined(POCO_HAVE_FD_POLL)
 	#ifndef _WIN32
 		#include <poll.h>
+		#include "Poco/Clock.h"
 		#include "Poco/Pipe.h"
 	#endif
 #endif
@@ -479,7 +482,7 @@ public:
 
 	void add(const Socket& socket, int mode)
 	{
-		Poco::FastMutex::ScopedLock lock(_mutex);
+		Poco::FastMutex::ScopedLockWithUnlock lock(_mutex);
 		poco_socket_t fd = socket.impl()->sockfd();
 		auto it = _socketMap.find(fd);
 		const bool inSet = it != _socketMap.end() && it->second.impl() == socket.impl();
@@ -495,6 +498,10 @@ public:
 		// A pending removal is kept: it drops the pollfd of a removed or replaced
 		// socket, while the new mode is added from _addMap after it.
 		_socketMap[fd] = socket;
+		const bool wake = _changeWakesPoll;
+		_changeWakesPoll = false;
+		lock.unlock();
+		if (wake) writeWakeUpByte();
 	}
 
 	void remove(const Socket& socket)
@@ -523,7 +530,7 @@ public:
 
 	void update(const Socket& socket, int mode)
 	{
-		Poco::FastMutex::ScopedLock lock(_mutex);
+		Poco::FastMutex::ScopedLockWithUnlock lock(_mutex);
 		poco_socket_t fd = descriptorInSet(socket);
 		// As in the epoll implementation, where epoll_ctl() fails with ENOENT.
 		if (fd == POCO_INVALID_SOCKET) SocketImpl::error(ENOENT);
@@ -537,6 +544,10 @@ public:
 				setMode(_pollfd.events, mode);
 			}
 		}
+		const bool wake = _changeWakesPoll;
+		_changeWakesPoll = false;
+		lock.unlock();
+		if (wake) writeWakeUpByte();
 	}
 
 	void clear()
@@ -558,105 +569,101 @@ public:
 		if (!pollLock)
 			return result;
 
+		const bool infinite = timeout < 0;
+		const Poco::Clock start;
+
+		while (true)
 		{
+			{
+				Poco::FastMutex::ScopedLock lock(_mutex);
+
+				if (!_removeSet.empty())
+				{
+					std::erase_if(_pollfds, [this](const pollfd& pfd) { return _removeSet.contains(pfd.fd); });
+					_removeSet.clear();
+				}
+
+				_pollfds.reserve(_pollfds.size() + _addMap.size());
+				for (const auto& [fd, mode] : _addMap)
+				{
+					pollfd pfd {.fd = fd, .events = 0, .revents = 0};
+					setMode(pfd.events, mode);
+					_pollfds.push_back(pfd);
+				}
+				_addMap.clear();
+
+				// A socket closed while in the set is not polled: its descriptor number
+				// may already belong to a socket outside the set.
+				const auto closed = std::ranges::remove_if(_pollfds | std::views::drop(1),
+					[this](const pollfd& pfd) { return polledSocket(pfd.fd) == nullptr; });
+				_pollfds.erase(closed.begin(), closed.end());
+				_polledFds = _pollfds;
+				_addedSockets.clear();
+
+				if (_polledFds.empty()) return result;
+
+				_changeWakesPoll = true;
+			}
+
+			int rc;
+
+			do
+			{
+				Poco::Timespan remainingTime(timeout);
+				if (!infinite)
+				{
+					const Poco::Timespan waited(start.elapsed());
+					remainingTime = waited < timeout ? timeout - waited : Poco::Timespan(0);
+				}
+				rc = ::poll(_polledFds.data(), _polledFds.size(), pollMilliseconds(remainingTime));
+			}
+			while (rc < 0 && SocketImpl::lastError() == POCO_EINTR && !pollLock.isClosed());
+
+			if (pollLock.isClosed())
+				return result;
+
+			const int err = rc < 0 ? SocketImpl::lastError() : 0;
+			const bool woken = (_polledFds[0].revents & POLLIN) != 0;
+			if (woken)
+			{
+				char c;
+				(void) _pipe.readBytes(&c, 1);
+			}
+
 			Poco::FastMutex::ScopedLock lock(_mutex);
 
-			if (!_removeSet.empty())
+			_changeWakesPoll = false;
+			if (rc < 0) SocketImpl::error(err);
+
+			if (!_socketMap.empty())
 			{
-				for (auto it = _pollfds.begin(); it != _pollfds.end();)
+				for (const pollfd& pfd : _polledFds | std::views::drop(1))
 				{
-					if (_removeSet.find(it->fd) != _removeSet.end())
+					// A socket added since the copy may have the number of a polled socket
+					// that was removed or closed: the events are not its own.
+					if (const Socket* pSocket = polledSocket(pfd.fd);
+						pSocket != nullptr && !_addedSockets.contains(pSocket->impl()))
 					{
-						it = _pollfds.erase(it);
+						if (pfd.revents & POLLIN)
+							result[*pSocket] |= PollSet::POLL_READ;
+						if (pfd.revents & POLLOUT)
+							result[*pSocket] |= PollSet::POLL_WRITE;
+						if (pfd.revents & POLLERR || (pfd.revents & POLLHUP))
+							result[*pSocket] |= PollSet::POLL_ERROR;
 					}
-					else ++it;
-				}
-				_removeSet.clear();
-			}
-
-			_pollfds.reserve(_pollfds.size() + _addMap.size());
-			for (auto& it : _addMap)
-			{
-				pollfd pfd;
-				pfd.fd = it.first;
-				pfd.events = 0;
-				pfd.revents = 0;
-				setMode(pfd.events, it.second);
-				_pollfds.push_back(pfd);
-			}
-			_addMap.clear();
-
-			// A socket closed while in the set is not polled: its descriptor number
-			// may already belong to a socket outside the set.
-			_pollfds.erase(std::remove_if(_pollfds.begin() + 1, _pollfds.end(),
-				[this](const pollfd& pfd) { return polledSocket(pfd.fd) == nullptr; }), _pollfds.end());
-			_polledFds = _pollfds;
-			_addedSockets.clear();
-		}
-
-		if (_polledFds.empty()) return result;
-
-		const bool infinite = timeout < 0;
-		Poco::Timespan remainingTime(timeout);
-		int rc;
-
-		do
-		{
-			Poco::Timestamp start;
-			rc = ::poll(_polledFds.data(), _polledFds.size(), pollMilliseconds(remainingTime));
-			if (rc < 0 && SocketImpl::lastError() == POCO_EINTR && !infinite)
-			{
-				Poco::Timestamp end;
-				Poco::Timespan waited = end - start;
-				if (waited < remainingTime)
-					remainingTime -= waited;
-				else
-					remainingTime = 0;
-			}
-		}
-		while (rc < 0 && SocketImpl::lastError() == POCO_EINTR && !pollLock.isClosed());
-
-		if (pollLock.isClosed())
-			return result;
-
-		if (rc < 0) SocketImpl::error();
-
-		if (_polledFds[0].revents & POLLIN)
-		{
-			char c;
-			(void) _pipe.readBytes(&c, 1);
-		}
-
-		Poco::FastMutex::ScopedLock lock(_mutex);
-
-		if (!_socketMap.empty())
-		{
-			for (auto it = _polledFds.begin() + 1; it != _polledFds.end(); ++it)
-			{
-				// A socket added since the copy may have the number of a polled socket
-				// that was removed or closed: the events are not its own.
-				if (const Socket* pSocket = polledSocket(it->fd);
-					pSocket != nullptr && _addedSockets.find(pSocket->impl()) == _addedSockets.end())
-				{
-					if (it->revents & POLLIN)
-						result[*pSocket] |= PollSet::POLL_READ;
-					if (it->revents & POLLOUT)
-						result[*pSocket] |= PollSet::POLL_WRITE;
-					if (it->revents & POLLERR || (it->revents & POLLHUP))
-						result[*pSocket] |= PollSet::POLL_ERROR;
 				}
 			}
-		}
 
-		return result;
+			const bool wakeUpRequested = woken && _wakeUpRequested.exchange(false);
+			const bool expired = !infinite && start.isElapsed(timeout.totalMicroseconds());
+			// A wake-up by add() or update() alone waits again: the caller takes an empty result for a timeout.
+			if (!result.empty() || !woken || wakeUpRequested || expired) return result;
+		}
 	}
 
 	void wakeUp()
 	{
-		static constexpr char c = 1;
-		if (_pollLock.isClosed())
-			return;
-		(void) _pipe.writeBytes(&c, 1);
+		if (!_wakeUpRequested.exchange(true)) writeWakeUpByte();
 	}
 
 	std::size_t size() const
@@ -702,6 +709,14 @@ private:
 			target |= POLLOUT;
 	}
 
+	void writeWakeUpByte()
+	{
+		static constexpr char c = 1;
+		if (_pollLock.isClosed())
+			return;
+		(void) _pipe.writeBytes(&c, 1);
+	}
+
 	mutable Poco::FastMutex         _mutex;
 	std::map<poco_socket_t, Socket> _socketMap;
 	std::map<poco_socket_t, int>    _addMap;
@@ -713,6 +728,10 @@ private:
 	std::vector<pollfd>             _polledFds;
 	// The sockets added since poll() took the copy, so not polled by it
 	std::set<const SocketImpl*>     _addedSockets;
+	// Set while ::poll() waits on _polledFds and no add() or update() has woken it yet
+	bool                            _changeWakesPoll {false};
+	// Set by wakeUp() until poll() returns for it; further calls write no byte
+	std::atomic<bool>               _wakeUpRequested {false};
 	Poco::Pipe                      _pipe;
 	IOLock                         _pollLock;
 };

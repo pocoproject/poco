@@ -68,6 +68,10 @@ public:
 		///
 		/// ps.update(ss, PollSet::POLL_READ | PollSet::POLL_WRITE);
 		///
+		/// A socket added while poll() waits is polled by that wait,
+		/// except where PollSet uses select(), which polls it from the
+		/// next call of poll().
+		///
 		/// Throws an InvalidSocketException if the socket has no
 		/// descriptor, for example because it has been closed.
 
@@ -95,6 +99,10 @@ public:
 		/// ps.update(ss, PollSet::POLL_WRITE);
 		///
 		/// shall result in the socket being monitored for write only.
+		///
+		/// A mode updated while poll() waits is polled by that wait,
+		/// except where PollSet uses select(), which polls it from the
+		/// next call of poll().
 		///
 		/// Throws an InvalidSocketException if the socket has no
 		/// descriptor, for example because it has been closed, and

@@ -44,6 +44,7 @@ public:
 	void testSocketReactorClose();
 	void testConcurrentHandlerRemoval();
 	void testSocketAddedToIdleReactorIsPolled();
+	void testSocketAddedToPollingReactorIsPolled();
 
 	void setUp();
 	void tearDown();

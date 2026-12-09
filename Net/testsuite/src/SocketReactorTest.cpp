@@ -25,6 +25,7 @@
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
+#include <atomic>
 #include <sstream>
 #include <chrono>
 #include <memory>
@@ -572,6 +573,30 @@ namespace
 	private:
 		Poco::Event _readable;
 	};
+
+	class TimeoutCounter
+	{
+	public:
+		TimeoutCounter() = default;
+		~TimeoutCounter() = default;
+
+		void onReadable(const AutoPtr<ReadableNotification>&)
+		{
+		}
+
+		void onTimeout(const AutoPtr<TimeoutNotification>&)
+		{
+			++_timeouts;
+		}
+
+		[[nodiscard]] int timeouts() const
+		{
+			return _timeouts;
+		}
+
+	private:
+		std::atomic<int> _timeouts {0};
+	};
 }
 
 
@@ -1015,6 +1040,35 @@ void SocketReactorTest::testSocketAddedToIdleReactorIsPolled()
 }
 
 
+void SocketReactorTest::testSocketAddedToPollingReactorIsPolled()
+{
+	TimeoutCounter counter;
+	ReadableHandler handler;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket idle(ss.address());
+	StreamSocket idleAccepted = ss.acceptConnection();
+	SocketReactor reactor(Poco::Timespan(60, 0));
+	reactor.addEventHandler(idleAccepted, NObserver<TimeoutCounter, ReadableNotification>(counter, &TimeoutCounter::onReadable));
+	reactor.addEventHandler(idleAccepted, NObserver<TimeoutCounter, TimeoutNotification>(counter, &TimeoutCounter::onTimeout));
+	Thread thread;
+	thread.start(reactor);
+
+	// The reactor polls the idle socket for a minute. The test also passes
+	// when the reactor has not started its poll yet.
+	StreamSocket sock(ss.address());
+	StreamSocket accepted = ss.acceptConnection();
+	sock.sendBytes("x", 1);
+	reactor.addEventHandler(accepted, NObserver<ReadableHandler, ReadableNotification>(handler, &ReadableHandler::onReadable));
+	const bool readable = handler.waitReadable(Poco::Timespan(10, 0));
+	const int timeouts = counter.timeouts();
+
+	reactor.stop();
+	thread.join();
+	assertTrue (readable);
+	assertEqual (0, timeouts);
+}
+
+
 void SocketReactorTest::onReadable(const Poco::AutoPtr<Poco::Net::ReadableNotification>& pNf)
 {
 }
@@ -1052,6 +1106,10 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorClose);
 	CppUnit_addTest(pSuite, SocketReactorTest, testConcurrentHandlerRemoval);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketAddedToIdleReactorIsPolled);
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)
+	// The select() implementation of PollSet polls an added socket from its next poll.
+	CppUnit_addTest(pSuite, SocketReactorTest, testSocketAddedToPollingReactorIsPolled);
+#endif
 
 	return pSuite;
 }
