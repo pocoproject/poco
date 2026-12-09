@@ -411,6 +411,13 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- PR #5871 Poco::FastLogger::setChannel() and FastLogger::create() throw an
+  InvalidArgumentException for a PatternFormatter pattern that Quill cannot format: a field
+  used twice, more than one of %i, %c and %F, date and time specifiers that do not form one
+  run, or a literal % followed by (. Such a pattern made the logger write nothing. The
+  specifiers %w, %W, %h, %a, %A, %Z, %f and %o have the meaning PatternFormatter gives them
+  (%W printed the week number and %h the month), and %% between two date and time specifiers
+  prints a percent sign.
 - PR #5871 Poco::SevenZip::Archive extracts entries compressed with PPMd: the bundled LZMA SDK
   is built with Z7_PPMD_SUPPORT. The class documentation lists the supported compression
   methods and filters.

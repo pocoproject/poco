@@ -44,6 +44,9 @@ public:
 	void testDirectApiStillFiltersWithPermissiveQuill();
 	void testUnsupportedSettersThrow();
 	void testFileRotationConflictThrows();
+	void testPatternRepeatedFieldThrows();
+	void testPatternDateSpecifiers();
+	void testPatternLiteralPercent();
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	void testSyslogChannel();
 #endif

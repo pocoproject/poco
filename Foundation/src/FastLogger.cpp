@@ -78,6 +78,7 @@
 #include <atomic>
 #include <limits>
 #include <chrono>
+#include <string_view>
 
 #ifdef __linux__
 #include <unistd.h>  // for sysconf
@@ -221,6 +222,10 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 	// format pattern at the run's position; everything else goes to the format
 	// pattern. Literals inside a run are buffered until the next token decides
 	// whether they are intra-timestamp separators or a trailing literal.
+	//
+	// Quill accepts each attribute, including %(time), and one of %Qms, %Qus and
+	// %Qns only once. It rejects any other pattern on the backend thread, and the
+	// logger then writes nothing, so such a pattern is rejected here instead.
 
 	std::string quillPattern;
 	std::string timestampPattern;
@@ -228,23 +233,60 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 	bool inTimestamp = false;      // currently inside a date/time run
 	bool emittedTime = false;      // a %(time) has been emitted
 	bool localTimeFlag = false;
+	std::unordered_set<std::string_view> usedFields;  // attributes and fraction-of-second fields emitted
 
 	quillPattern.reserve(pocoPattern.size() * 2);
 	timestampPattern.reserve(32);
+
+	// Record a field that Quill accepts only once.
+	auto claimField = [&](char spec, std::string_view field)
+	{
+		if (!usedFields.insert(field).second)
+			throw InvalidArgumentException(std::string("FastLogger pattern: %") + spec + " repeats a field", pocoPattern);
+	};
+
+	// Append literal text to the format pattern. Quill reads a % followed by ( as
+	// the start of a field and has no escape for it, so literal text must not
+	// produce that sequence.
+	bool literalPercentLast = false;  // the format pattern ends with a literal %
+	auto appendLiteral = [&](std::string_view text)
+	{
+		for (const char c: text)
+		{
+			if (c == '(' && literalPercentLast)
+				throw InvalidArgumentException("FastLogger pattern: a literal % followed by ( cannot be written", pocoPattern);
+			literalPercentLast = (c == '%');
+			quillPattern += c;
+		}
+	};
+
+	// Begin the date/time run, emitting the single %(time) of the format pattern.
+	auto beginTimestampRun = [&]()
+	{
+		if (emittedTime)
+			throw InvalidArgumentException("FastLogger pattern: date and time specifiers must form one run", pocoPattern);
+		quillPattern += "%(time)";
+		literalPercentLast = false;
+		inTimestamp = true;
+		emittedTime = true;
+	};
 
 	// Begin or continue a date/time run, appending token to the timestamp pattern.
 	auto onDateField = [&](const char* token)
 	{
 		if (!inTimestamp)
 		{
-			quillPattern += "%(time)";
-			inTimestamp = true;
-			emittedTime = true;
+			beginTimestampRun();
 		}
 		else
 		{
-			// literals since the previous date field were intra-timestamp separators
-			timestampPattern += pendingLiterals;
+			// literals since the previous date field were intra-timestamp separators;
+			// strftime reads a % as the start of a specifier
+			for (const char c: pendingLiterals)
+			{
+				if (c == '%') timestampPattern += "%%";
+				else timestampPattern += c;
+			}
 			pendingLiterals.clear();
 		}
 		timestampPattern += token;
@@ -256,10 +298,33 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 	{
 		if (inTimestamp)
 		{
-			quillPattern += pendingLiterals;
+			appendLiteral(pendingLiterals);
 			pendingLiterals.clear();
 			inTimestamp = false;
 		}
+	};
+
+	// Literal text is buffered inside a date/time run and appended otherwise.
+	auto onLiteral = [&](char c)
+	{
+		if (inTimestamp) pendingLiterals += c;
+		else appendLiteral(std::string_view(&c, 1));
+	};
+
+	// %Qms, %Qus and %Qns are mutually exclusive, so they claim one shared field.
+	auto onFractionField = [&](char spec, const char* token)
+	{
+		claimField(spec, "%Q");
+		onDateField(token);
+	};
+
+	// End an active run and append a Quill attribute to the format pattern.
+	auto onAttribute = [&](char spec, const char* attribute)
+	{
+		endTimestampRun();
+		claimField(spec, attribute);
+		quillPattern += attribute;
+		literalPercentLast = false;
 	};
 
 	std::string::const_iterator it = pocoPattern.begin();
@@ -269,8 +334,7 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 	{
 		if (*it != '%')
 		{
-			if (inTimestamp) pendingLiterals += *it;
-			else quillPattern += *it;
+			onLiteral(*it);
 			++it;
 			continue;
 		}
@@ -278,7 +342,7 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 		++it;
 		if (it == end)
 		{
-			quillPattern += '%';
+			onLiteral('%');
 			break;
 		}
 
@@ -287,50 +351,62 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 
 		switch (spec)
 		{
-		// Date/time specifiers - part of the timestamp run.
-		case 'Y':  // year with century
-		case 'y':  // year without century
-		case 'm':  // month (01-12)
-		case 'n':  // month (1-12)
-		case 'd':  // day (01-31)
-		case 'e':  // day (1-31)
-		case 'H':  // hour (00-23)
-		case 'h':  // hour (01-12)
-		case 'M':  // minute
-		case 'S':  // second
-		case 'a':  // am/pm
-		case 'A':  // AM/PM
-		case 'w':  // weekday abbrev
-		case 'W':  // weekday full
-		case 'b':  // month abbrev
-		case 'B':  // month full
-		case 'z':  // timezone ISO
-		case 'Z':  // timezone RFC
+		// Date/time specifiers - part of the timestamp run. Quill formats them with
+		// strftime, whose specifiers of the same letter differ in meaning.
+		case 'Y':  // year with century (1970)
+		case 'y':  // year without century (70)
+		case 'm':  // zero-padded month (01 .. 12)
+		case 'd':  // zero-padded day of month (01 .. 31)
+		case 'H':  // hour (00 .. 23)
+		case 'M':  // minute (00 .. 59)
+		case 'S':  // second (00 .. 59)
+		case 'b':  // abbreviated month (Jan, Feb, ...)
+		case 'B':  // full month (January, February, ...)
 			{
-				char tok = spec;
-				if (spec == 'n') tok = 'm';        // Quill uses standard strftime
-				else if (spec == 'e') tok = 'd';
-				const char token[3] = { '%', tok, '\0' };
+				const char token[3] = { '%', spec, '\0' };
 				onDateField(token);
 			}
 			break;
+		case 'n':  // month (1 .. 12) - approximated by the zero-padded month
+		case 'o':  // space-padded month ( 1 .. 12) - approximated by the zero-padded month
+			onDateField("%m");
+			break;
+		case 'e':  // day of month (1 .. 31) - approximated by the zero-padded day
+			onDateField("%d");
+			break;
+		case 'f':  // space-padded day of month ( 1 .. 31)
+			onDateField("%e");
+			break;
+		case 'h':  // hour (01 .. 12)
+			onDateField("%I");
+			break;
+		case 'a':  // am/pm - approximated by AM/PM, which is what strftime prints
+		case 'A':  // AM/PM
+			onDateField("%p");
+			break;
+		case 'w':  // abbreviated weekday (Mon, Tue, ...)
+			onDateField("%a");
+			break;
+		case 'W':  // full weekday (Monday, Tuesday, ...)
+			onDateField("%A");
+			break;
+		case 'z':  // time zone differential in ISO 8601 format (Z or +NN:NN) - approximated by +NNNN
+		case 'Z':  // time zone differential in RFC format (GMT or +NNNN) - +0000 instead of GMT
+			onDateField("%z");
+			break;
 
-		case 'i':  // milliseconds
-			onDateField("%Qms");
+		case 'i':  // millisecond (000 .. 999)
+		case 'c':  // centisecond (00 .. 99) - approximated by the millisecond
+			onFractionField(spec, "%Qms");
 			break;
-		case 'c':  // centiseconds - approximate with milliseconds
-			onDateField("%Qms");
-			break;
-		case 'F':  // microseconds
-			onDateField("%Qus");
+		case 'F':  // microsecond (000000 .. 999999)
+			onFractionField(spec, "%Qus");
 			break;
 
 		case 'E':  // epoch time - not directly supported; emit %(time), no token
 			if (!inTimestamp)
 			{
-				quillPattern += "%(time)";
-				inTimestamp = true;
-				emittedTime = true;
+				beginTimestampRun();
 			}
 			break;
 
@@ -341,60 +417,57 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 
 		// Message content
 		case 't':  // message text
-			endTimestampRun(); quillPattern += "%(message)";
+			onAttribute(spec, "%(message)");
 			break;
 		case 's':  // message source (logger name)
-			endTimestampRun(); quillPattern += "%(logger)";
+			onAttribute(spec, "%(logger)");
 			break;
 
 		// Log level
 		case 'l':  // level number - Quill doesn't have this, use short code
-			endTimestampRun(); quillPattern += "%(log_level_short_code)";
+			onAttribute(spec, "%(log_level_short_code)");
 			break;
 		case 'p':  // priority name (Fatal, Critical, etc.)
-			endTimestampRun(); quillPattern += "%(log_level)";
+			onAttribute(spec, "%(log_level)");
 			break;
 		case 'q':  // abbreviated priority (F, C, E, W, N, I, D, T)
-			endTimestampRun(); quillPattern += "%(log_level_short_code)";
+			onAttribute(spec, "%(log_level_short_code)");
 			break;
 
 		// Process/Thread info
 		case 'P':  // process id
-			endTimestampRun(); quillPattern += "%(process_id)";
+			onAttribute(spec, "%(process_id)");
 			break;
 		case 'T':  // thread name
-			endTimestampRun(); quillPattern += "%(thread_name)";
+			onAttribute(spec, "%(thread_name)");
 			break;
 		case 'I':  // thread id
-			endTimestampRun(); quillPattern += "%(thread_id)";
-			break;
 		case 'J':  // OS thread id - use thread_id as fallback
-			endTimestampRun(); quillPattern += "%(thread_id)";
+			onAttribute(spec, "%(thread_id)");
 			break;
 		case 'N':  // hostname - hardcoded from cached value
-			endTimestampRun(); quillPattern += getCachedHostname();
+			endTimestampRun(); appendLiteral(getCachedHostname());
 			break;
 
 		// Source location
 		case 'U':  // source file path
-			endTimestampRun(); quillPattern += "%(full_path)";
+			onAttribute(spec, "%(full_path)");
 			break;
 		case 'O':  // source file basename
-			endTimestampRun(); quillPattern += "%(file_name)";
+			onAttribute(spec, "%(file_name)");
 			break;
 		case 'u':  // source line number
-			endTimestampRun(); quillPattern += "%(line_number)";
+			onAttribute(spec, "%(line_number)");
 			break;
 
 		case 'v':  // source with width - just use logger name
-			endTimestampRun();
 			// Skip optional width specifier [n]
 			if (it != end && *it == '[')
 			{
 				while (it != end && *it != ']') ++it;
 				if (it != end) ++it;
 			}
-			quillPattern += "%(logger)";
+			onAttribute(spec, "%(logger)");
 			break;
 
 		case '[':  // custom property %[name] - not supported in Quill
@@ -402,19 +475,20 @@ PatternTranslation translatePocoPatternToQuill(const std::string& pocoPattern)
 			// Skip until ]
 			while (it != end && *it != ']') ++it;
 			if (it != end) ++it;
-			quillPattern += "[prop]";
+			appendLiteral("[prop]");
 			break;
 
 		case '%':  // literal %
-			if (inTimestamp) pendingLiterals += '%';
-			else quillPattern += '%';
+			onLiteral('%');
 			break;
 
 		default:
 			// Unknown specifier, pass through to the format pattern.
-			endTimestampRun();
-			quillPattern += '%';
-			quillPattern += spec;
+			{
+				endTimestampRun();
+				const char unknown[3] = { '%', spec, '\0' };
+				appendLiteral(unknown);
+			}
 			break;
 		}
 	}

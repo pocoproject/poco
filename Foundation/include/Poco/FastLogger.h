@@ -75,8 +75,23 @@ public:
 		/// Returns the name of the logger.
 
 	void setChannel(Channel::Ptr pChannel);
-		/// Sets the Channel. For FastLogger this is a no-op as Quill
-		/// handles output internally, but provided for API compatibility.
+		/// Derives the Quill sinks and the output pattern of the logger from the
+		/// given Channel, for example a FormattingChannel with a PatternFormatter
+		/// over a FileChannel. FormattingChannel, AsyncChannel and SplitterChannel
+		/// are followed to the channels they lead to, which become Quill sinks; the
+		/// pattern of the first PatternFormatter found becomes the output pattern.
+		/// An EventChannel is skipped; any other channel without a Quill
+		/// equivalent, such as an application-defined Channel or the Windows
+		/// EventLogChannel, writes to the console. If no sink remains, the output
+		/// is discarded. A null pointer is ignored.
+		///
+		/// Throws an InvalidArgumentException if the pattern uses a field twice
+		/// (for example %t twice, %q together with %l, or two of %i, %c and %F),
+		/// if its date and time specifiers do not form one run (only literal
+		/// text, %L and %E may stand between them), if it contains a literal %
+		/// followed by (, which Quill reads as a field, or if the channel opens
+		/// with rotation a file that a FastLogger channel already writes without
+		/// rotation.
 
 	[[nodiscard]] Channel::Ptr getChannel() const;
 		/// Returns the Channel. For FastLogger this returns a null pointer
@@ -322,9 +337,10 @@ public:
 		/// the logger with the given name.
 
 	static void setChannel(const std::string& name, Channel::Ptr pChannel);
-		/// Sets the Channel on all loggers that are descendants of
-		/// the logger with the given name. For FastLogger this is a no-op
-		/// as Quill handles output internally, but provided for API compatibility.
+		/// Sets the Channel on all existing loggers that are descendants of
+		/// the logger with the given name, as setChannel(Channel::Ptr) does,
+		/// and throws the same exceptions. If it throws for one logger, the
+		/// loggers handled before it keep the new Channel.
 
 	static void setProperty(const std::string& loggerName, const std::string& propertyName, const std::string& value);
 		/// Sets a property on all loggers that are descendants of
