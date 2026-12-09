@@ -104,8 +104,10 @@ example `Timestamp`, `Clock`, `LocalDateTime`, `Debugger` and `DirectoryWatcher`
   and includes the system headers; add the platform's headers and differences there.
 - `SocketImpl`, `NetworkInterface`, `SocketAddress`, `HostEntry`, `DNS` and `IPAddressImpl` contain platform branches.
   `NetworkInterface` is compiled only where `Net/include/Poco/Net/Net.h` defines `POCO_NET_HAS_INTERFACE`.
-- `PollSet` uses epoll (`POCO_HAVE_FD_EPOLL`: Linux, Android, and Windows through the bundled `wepoll`) or `poll()`
-  (`POCO_HAVE_FD_POLL`: the BSD family and Emscripten in `Net.h`, other systems in `Foundation/CMakeLists.txt`).
+- `PollSet` uses epoll (`POCO_HAVE_FD_EPOLL`: Linux, Android, and Windows through the bundled `wepoll`), kqueue
+  (`POCO_HAVE_FD_KQUEUE`: macOS and FreeBSD, in `Net.h`) or `poll()` (`POCO_HAVE_FD_POLL`: NetBSD, OpenBSD and
+  Emscripten in `Net.h`, other systems in `Foundation/CMakeLists.txt`). `Socket::select()` and `SocketImpl::poll()` use
+  `poll()` on macOS and FreeBSD as well.
 
 ## Util
 

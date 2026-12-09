@@ -31,7 +31,7 @@ namespace Poco::Net {
 
 
 //
-// BSD/Windows implementation using poll/WSAPoll
+// Implementation using poll() (Emscripten)
 //
 class PollSetImpl
 {

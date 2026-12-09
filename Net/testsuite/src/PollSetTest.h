@@ -39,6 +39,7 @@ public:
 	void testReusedDescriptorGetsNewMode();
 	void testAddAfterRemove();
 	void testAddAfterClear();
+	void testAddReopenedSocket();
 	void testHas();
 	void testRemoveClosedSocket();
 	void testUpdateWhilePolling();
@@ -52,6 +53,12 @@ public:
 	void testSocketAddedWhilePollingIsPolled();
 	void testChangeWhilePollingDoesNotEndPoll();
 	void testWakeUpAfterAddWhilePolling();
+	void testResetIsReportedAsError();
+	void testReadableAndWritableIsOneEntry();
+	void testRemoveDeletesBothFilters();
+	void testErrorOnlyThenRead();
+	void testClearWhilePolling();
+	void testDestroyInChildProcess();
 
 	void setUp();
 	void tearDown();
