@@ -48,6 +48,12 @@ if(ENABLE_DATA_SQLITE_VEC AND ENABLE_DATA_SQLITE)
 			SQLITE_VEC_STATIC
 	)
 
+	# With SQLITE_CORE, checks such as "if (sqlite3_mutex_enter)" test the
+	# address of a function, which is always true; Clang warns about each.
+	if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+		target_compile_options(_BUNDLED_SQLITE_VEC PRIVATE -Wno-pointer-bool-conversion)
+	endif()
+
 	# sqlite-vec has no runtime CPU dispatch; SIMD is fixed at compile time.
 	# The NEON kernels compile only with Clang (GCC rejects their implicit
 	# int8x16_t/uint8x16_t conversions). AVX is enabled only when the
