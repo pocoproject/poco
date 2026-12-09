@@ -59,6 +59,12 @@ class Foundation_API FastLogger: public Channel
 	/// FastLogger instances are organized hierarchically by name, similar to
 	/// Logger. The name uses dot-separated components (e.g., "HTTP.Server.Request").
 	///
+	/// The %s and %v fields of a PatternFormatter, and the logger field of
+	/// Quill's default pattern, show the FastLogger name (empty for the root
+	/// logger), as PatternFormatter shows the name of a Logger. A name that
+	/// contains a % followed by ( cannot be shown by Quill, and creating such a
+	/// FastLogger throws an InvalidArgumentException.
+	///
 	/// Usage is identical to Logger:
 	///     FastLogger& logger = FastLogger::get("MyApp.Component");
 	///     logger.information("Processing request");
@@ -89,9 +95,10 @@ public:
 		/// (for example %t twice, %q together with %l, or two of %i, %c and %F),
 		/// if its date and time specifiers do not form one run (only literal
 		/// text, %L and %E may stand between them), if it contains a literal %
-		/// followed by (, which Quill reads as a field, or if the channel opens
-		/// with rotation a file that a FastLogger channel already writes without
-		/// rotation.
+		/// followed by (, which Quill reads as a field, if the logger name and
+		/// the text around %s or %v form a % followed by (, or if the channel
+		/// opens with rotation a file that a FastLogger channel already writes
+		/// without rotation.
 
 	[[nodiscard]] Channel::Ptr getChannel() const;
 		/// Returns the Channel. For FastLogger this returns a null pointer
@@ -304,8 +311,8 @@ public:
 
 	[[nodiscard]] static FastLogger& create(const std::string& name, Channel::Ptr pChannel, int level = Priority::PRIO_INFORMATION);
 		/// Creates and returns a reference to a FastLogger with the
-		/// given name, Channel and log level. The Channel is accepted for
-		/// API compatibility but ignored (Quill handles output internally).
+		/// given name, Channel and log level. The Channel is applied as
+		/// setChannel() applies it; if that throws, no logger is created.
 
 	[[nodiscard]] static FastLogger& root();
 		/// Returns a reference to the root logger.
@@ -427,7 +434,8 @@ protected:
 		/// each distinct source is routed to its own Quill logger (named after the
 		/// source, sharing the configured sinks and format) so the %s/%(logger)
 		/// field is preserved. Falls back to this FastLogger's own Quill logger when
-		/// the message has no source or no channel has been configured.
+		/// the message has no source or no channel has been configured. A source
+		/// that starts with the character \x01 is shown with the FastLogger's name.
 
 	[[nodiscard]] static std::string formatImpl(const std::string& fmt, int argc, std::string argv[]);
 	[[nodiscard]] static FastLogger& parent(const std::string& name);

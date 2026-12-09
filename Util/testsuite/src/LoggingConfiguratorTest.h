@@ -32,6 +32,7 @@ public:
 	void testFastLoggerPerLoggerTraceIndependence();
 	void testFastLoggerFlushDrainsPerSourceLoggers();
 	void testFastLoggerMultipleSourcesRouted();
+	void testFastLoggerNamedLoggerWritesChannel();
 	void testFastLoggerReconfigureRoutesToNewSinks();
 	void testFastLoggerConcurrentSourcesRouted();
 	void testFastLoggerPerLoggerLevelWithSplitter();

@@ -484,6 +484,51 @@ void LoggingConfiguratorTest::testFastLoggerMultipleSourcesRouted()
 }
 
 
+void LoggingConfiguratorTest::testFastLoggerNamedLoggerWritesChannel()
+{
+	// A type=fast logger installs the FastLogger as the channel of the Poco::Logger
+	// of the same name. Messages logged through that Poco::Logger must reach the
+	// configured channel, with %s showing the logger name.
+#ifdef POCO_ENABLE_FASTLOGGER
+	Poco::TemporaryFile tempFile;
+	std::string path = tempFile.path();
+	std::replace(path.begin(), path.end(), '\\', '/');
+
+	const std::string config =
+		"logging.loggers.l1.name = Bridge.Same\n"
+		"logging.loggers.l1.type = fast\n"
+		"logging.loggers.l1.channel = file\n"
+		"logging.formatters.fmt.class = PatternFormatter\n"
+		"logging.formatters.fmt.pattern = %s: %t\n"
+		"logging.channels.file.class = FileChannel\n"
+		"logging.channels.file.formatter = fmt\n"
+		"logging.channels.file.path = " + path + "\n";
+
+	std::istringstream istr(config);
+	AutoPtr<PropertyFileConfiguration> pConfig = new PropertyFileConfiguration(istr);
+	LoggingConfigurator configurator;
+	configurator.configure(pConfig);
+
+	Logger::get("Bridge.Same").information("NAMED_LOGGER_MESSAGE");
+
+	Poco::FastLogger::get("Bridge.Same").flush();
+	Poco::FastLogger::shutdown();
+
+	Poco::File f(path);
+	assertTrue (f.exists());
+	Poco::FileInputStream fis(path);
+	std::string content;
+	std::string line;
+	while (std::getline(fis, line)) content += line + "\n";
+	fis.close();
+
+	assertTrue (content.find("Bridge.Same: NAMED_LOGGER_MESSAGE\n") != std::string::npos);
+
+	try { f.remove(); } catch (...) {}
+#endif
+}
+
+
 void LoggingConfiguratorTest::testFastLoggerReconfigureRoutesToNewSinks()
 {
 	// After a reconfigure, a message from an already-seen source must reach the new
@@ -1364,6 +1409,7 @@ CppUnit::Test* LoggingConfiguratorTest::suite()
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerPerLoggerTraceIndependence);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerFlushDrainsPerSourceLoggers);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerMultipleSourcesRouted);
+	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerNamedLoggerWritesChannel);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerReconfigureRoutesToNewSinks);
 	CppUnit_addTest(pSuite, LoggingConfiguratorTest, testFastLoggerConcurrentSourcesRouted);
 #endif
