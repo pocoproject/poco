@@ -69,6 +69,7 @@ public:
 	void testSocketDetachedThrowsMessageException();
 	void testHandlerMessageExceptionOneResponse();
 	void testHandlerMessageExceptionAfterResponse();
+	void testHandlerKeepAliveDoesNotOverrideClose();
 
 	void setUp() override;
 	void tearDown() override;
