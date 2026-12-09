@@ -170,7 +170,7 @@ void CodeWriter::handlerClass(std::ostream& ostr, const std::string& base, const
 		ostr << "\t" << _class << "(" << ctorArg << ");\n";
 		ostr << "\n";
 	}
-	ostr << "\tvoid handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);\n";
+	ostr << "\tvoid handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;\n";
 
 	if (_page.getBool("page.stringify", false))
 	{
@@ -199,7 +199,7 @@ void CodeWriter::factoryClass(std::ostream& ostr, const std::string& base)
 	ostr << "class " << _class << "Factory: public " << base << "\n";
 	ostr << "{\n";
 	ostr << "public:\n";
-	ostr << "\tPoco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request);\n";
+	ostr << "\tPoco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;\n";
 	ostr << "};\n";
 }
 

@@ -24,6 +24,12 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/InflatingStream.h"
+#include "Poco/Environment.h"
+#include "Poco/FileStream.h"
+#include "Poco/Path.h"
+#include "Poco/Process.h"
+#include "Poco/String.h"
+#include "Poco/TemporaryFile.h"
 #include "TestHandler.h"
 #include "TestHandlerNoForm.h"
 #include "StringifyHandler.h"
@@ -173,6 +179,44 @@ void PageCompilerTest::testHandleRequestCompressed()
 }
 
 
+void PageCompilerTest::testOverrideDeclarations()
+{
+	// The page compiler is built next to the test runner.
+	std::string name("cpspc");
+#if defined(_DEBUG)
+	name += "d";
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	name += ".exe";
+#endif
+	Poco::Path compiler(Poco::Path::self());
+	compiler.setFileName(name);
+
+	Poco::TemporaryFile outputDir;
+	outputDir.createDirectories();
+
+	Poco::Process::Args args;
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	args.push_back("/apache");
+	args.push_back("/output-dir=" + outputDir.path());
+#else
+	args.push_back("--apache");
+	args.push_back("--output-dir=" + outputDir.path());
+#endif
+	args.push_back(Poco::Environment::get("POCO_BASE") + "/PageCompiler/testsuite/data/test.cpsp");
+	Poco::ProcessHandle handle = Poco::Process::launch(compiler.toString(), args);
+	assertEquals (0, handle.wait());
+
+	Poco::FileInputStream istr(outputDir.path() + "/TestHandler.h");
+	std::string header;
+	Poco::StreamCopier::copyToString(istr, header);
+	// cpspc writes CR LF line ends on Windows.
+	Poco::removeInPlace(header, '\r');
+	assertTrue (header.find("\tvoid handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;\n") != std::string::npos);
+	assertTrue (header.find("\tPoco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;\n") != std::string::npos);
+}
+
+
 void PageCompilerTest::setUp()
 {
 }
@@ -197,6 +241,7 @@ CppUnit::Test* PageCompilerTest::suite()
 	CppUnit_addTest(pSuite, PageCompilerTest, testHandleRequestEscape);
 	CppUnit_addTest(pSuite, PageCompilerTest, testHandleRequestBuffered);
 	CppUnit_addTest(pSuite, PageCompilerTest, testHandleRequestCompressed);
+	CppUnit_addTest(pSuite, PageCompilerTest, testOverrideDeclarations);
 
 	return pSuite;
 }

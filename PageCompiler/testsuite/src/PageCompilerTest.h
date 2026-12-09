@@ -33,6 +33,7 @@ public:
 	void testHandleRequestEscape();
 	void testHandleRequestBuffered();
 	void testHandleRequestCompressed();
+	void testOverrideDeclarations();
 
 	void setUp() override;
 	void tearDown() override;
