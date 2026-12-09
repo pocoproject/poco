@@ -36,6 +36,9 @@ public:
 	void testIncompleteRequestSizeLimit();
 	void testNonBlockingRejected();
 	void testChunkedSendTimeoutNoLastChunk();
+	void testPipelinedRequestsAnsweredInOrder();
+	void testPipelinedRequestsSplitOverReads();
+	void testMalformedRequestBehindValidOneCloses();
 
 	void setUp();
 	void tearDown();
