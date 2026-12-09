@@ -17,9 +17,6 @@
 #include "Poco/Exception.h"
 
 
-using Poco::InvalidArgumentException;
-
-
 namespace Poco::Net {
 
 
@@ -30,8 +27,7 @@ ServerSocket::ServerSocket(): Socket(new ServerSocketImpl)
 
 ServerSocket::ServerSocket(const Socket& socket): Socket(socket)
 {
-	if (!dynamic_cast<ServerSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<ServerSocketImpl>(impl());
 }
 
 
@@ -71,10 +67,8 @@ ServerSocket::~ServerSocket()
 
 ServerSocket& ServerSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<ServerSocketImpl*>(socket.impl()))
-		Socket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<ServerSocketImpl>(socket.impl());
+	Socket::operator = (socket);
 	return *this;
 }
 

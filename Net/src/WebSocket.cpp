@@ -62,33 +62,11 @@ WebSocket::WebSocket(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& 
 WebSocket::WebSocket(const Socket& socket):
 	StreamSocket(socket)
 {
-	if (!dynamic_cast<WebSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<WebSocketImpl>(impl());
 }
 
 
-#ifdef POCO_NEW_STATE_ON_MOVE
-
-WebSocket::WebSocket(Socket&& socket):
-	StreamSocket(std::move(socket))
-{
-	if (!dynamic_cast<WebSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-}
-
-
-WebSocket::WebSocket(WebSocket&& socket):
-	StreamSocket(std::move(socket))
-{
-}
-
-#endif // POCO_NEW_STATE_ON_MOVE
-
-
-WebSocket::WebSocket(const WebSocket& socket):
-	StreamSocket(socket)
-{
-}
+WebSocket::WebSocket(const WebSocket& socket) noexcept = default;
 
 
 WebSocket::~WebSocket()
@@ -98,40 +76,13 @@ WebSocket::~WebSocket()
 
 WebSocket& WebSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<WebSocketImpl*>(socket.impl()))
-		Socket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-	return *this;
-}
-
-
-#ifdef POCO_NEW_STATE_ON_MOVE
-
-WebSocket& WebSocket::operator = (Socket&& socket)
-{
-	if (dynamic_cast<WebSocketImpl*>(socket.impl()))
-		Socket::operator = (std::move(socket));
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-	return *this;
-}
-
-
-WebSocket& WebSocket::operator = (WebSocket&& socket)
-{
-	Socket::operator = (std::move(socket));
-	return *this;
-}
-
-#endif // POCO_NEW_STATE_ON_MOVE
-
-
-WebSocket& WebSocket::operator = (const WebSocket& socket)
-{
+	checkImpl<WebSocketImpl>(socket.impl());
 	Socket::operator = (socket);
 	return *this;
 }
+
+
+WebSocket& WebSocket::operator = (const WebSocket& socket) noexcept = default;
 
 
 int WebSocket::shutdown()

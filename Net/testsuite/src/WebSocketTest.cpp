@@ -34,6 +34,7 @@
 #include "Poco/AutoPtr.h"
 #include "Poco/RefCountedObject.h"
 #include <atomic>
+#include <type_traits>
 
 
 using Poco::Net::HTTPClientSession;
@@ -308,6 +309,8 @@ WebSocketTest::~WebSocketTest()
 
 void WebSocketTest::testWebSocket()
 {
+	static_assert(std::is_nothrow_copy_constructible_v<WebSocket> && std::is_nothrow_copy_assignable_v<WebSocket>);
+
 	Poco::Net::ServerSocket ss(0);
 	Poco::Net::HTTPServer server(new WebSocketRequestHandlerFactory, ss, new Poco::Net::HTTPServerParams);
 	server.start();
@@ -319,9 +322,7 @@ void WebSocketTest::testWebSocket()
 	HTTPResponse response;
 	WebSocket ws0 = WebSocket(cs, request, response);
 	WebSocket ws(std::move(ws0));
-#ifdef POCO_NEW_STATE_ON_MOVE
-	assertTrue(ws0.impl() == nullptr);
-#endif
+	assertTrue (ws0.impl() == ws.impl());
 
 	std::string payload("x");
 	ws.sendFrame(payload.data(), (int) payload.size());

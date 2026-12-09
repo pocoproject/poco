@@ -959,7 +959,8 @@ as `mutable`.
 Every class that has pointers as instance variables must declare a copy constructor (and an assignment operator). The
 copy constructor may be deleted (`= delete`), in which case no implementation is provided.
 
-A class that defines a copy constructor should also define a move constructor.
+A class that defines a copy constructor should also define a move constructor, except a handle class that shares a
+reference-counted implementation object (Recommendation 69).
 
 #### Rule 45
 
@@ -1099,11 +1100,12 @@ pointer member that is null after the move is checked before it is used (Rule 98
 A move can leave an object in one of two kinds of states:
 
 1. a state that the class has anyway, for example a `Poco::AutoPtr` that holds `nullptr`;
-2. a state that exists only after a move, for example a `Poco::Net::Socket` without an implementation object.
+2. a state that exists only after a move, for example a handle without an implementation object.
 
-Classes of the second kind provide `isNull()` so that a user can test for that state, and enable the move operations
-that create it only when `POCO_NEW_STATE_ON_MOVE` is defined to a non-zero value (`Poco/Config.h`). A new class that
-introduces such a state follows the same pattern.
+A class does not introduce a state of the second kind. A handle class that shares a reference-counted implementation
+object has `noexcept` copy operations. Either it has no move operations, so that a move copies the handle, as in
+`Poco::Net::Socket`, or its move operations leave the source behaving as a value of the class, as in
+`Poco::Net::IPAddress`, where a moved-from address reads as the IPv4 wildcard address.
 
 ### 7.6 Assignment Operator
 

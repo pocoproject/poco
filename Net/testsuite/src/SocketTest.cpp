@@ -38,6 +38,7 @@
 #include <functional>
 #include <algorithm>
 #include <array>
+#include <type_traits>
 #include <utility>
 #include <vector>
 #if defined(POCO_OS_FAMILY_UNIX)
@@ -362,36 +363,70 @@ void SocketTest::testPeek()
 
 void SocketTest::testMoveStreamSocket()
 {
+	static_assert(std::is_nothrow_copy_constructible_v<Socket> && std::is_nothrow_copy_assignable_v<Socket>);
+	static_assert(std::is_nothrow_copy_constructible_v<StreamSocket> && std::is_nothrow_copy_assignable_v<StreamSocket>);
+	static_assert(std::is_nothrow_copy_constructible_v<ServerSocket> && std::is_nothrow_copy_assignable_v<ServerSocket>);
+
 	EchoServer echoServer;
 	StreamSocket ss0 = StreamSocket();
 	ss0.connect(SocketAddress("127.0.0.1", echoServer.port()));
 	StreamSocket ss(std::move(ss0));
-#if POCO_NEW_STATE_ON_MOVE
-	assertTrue (ss0.isNull());
-#else
+	assertTrue (ss0.impl() == ss.impl());
+#ifdef POCO_TEST_DEPRECATED
 	assertFalse (ss0.isNull());
 #endif
 
 	char buffer[256];
 	std::memset(buffer, 0, sizeof(buffer));
 	ss0 = ss;
-	assertTrue (ss0.impl());
-	assertTrue (ss.impl());
 	assertTrue (ss0.impl() == ss.impl());
 	ss = std::move(ss0);
-#if POCO_NEW_STATE_ON_MOVE
-	assertTrue (ss0.isNull());
-#else
-	assertFalse (ss0.isNull());
-#endif
-	assertTrue (ss.impl());
-	int n = ss.sendBytes("hello", 5);
+	assertTrue (ss0.impl() == ss.impl());
+	int n = ss0.sendBytes("hello", 5);
 	assertTrue (n == 5);
 	n = ss.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n == 5);
 	assertTrue (std::string(buffer, n) == "hello");
 	ss.close();
 	ss0.close();
+
+	StreamSocket a;
+	StreamSocket b;
+	const StreamSocket keep(a);
+	a = std::move(b);
+	assertTrue (keep.impl()->referenceCount() == 1);
+	assertTrue (a.impl() == b.impl());
+	assertTrue (b.impl()->referenceCount() == 2);
+	const StreamSocket& self = a;
+	a = self;
+	assertTrue (a.impl()->referenceCount() == 2);
+}
+
+
+void SocketTest::testSwap()
+{
+	static_assert(std::is_nothrow_swappable_v<Socket>);
+	static_assert(noexcept(swap(std::declval<StreamSocket&>(), std::declval<StreamSocket&>())));
+	static_assert(!std::is_swappable_with_v<StreamSocket&, DatagramSocket&>);
+	static_assert(!std::is_swappable_with_v<Socket&, StreamSocket&>);
+
+	EchoServer echoServer;
+	StreamSocket ss1;
+	ss1.connect(SocketAddress("127.0.0.1", echoServer.port()));
+	StreamSocket ss2;
+	const SocketImpl* pImpl1 = ss1.impl();
+	const SocketImpl* pImpl2 = ss2.impl();
+	swap(ss1, ss2);
+	assertTrue (ss1.impl() == pImpl2);
+	assertTrue (ss2.impl() == pImpl1);
+
+	char buffer[256];
+	int n = ss2.sendBytes("hello", 5);
+	assertTrue (n == 5);
+	n = ss2.receiveBytes(buffer, sizeof(buffer));
+	assertTrue (n == 5);
+	assertTrue (std::string(buffer, n) == "hello");
+	ss2.close();
 }
 
 
@@ -2260,6 +2295,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testEcho);
 	CppUnit_addTest(pSuite, SocketTest, testPeek);
 	CppUnit_addTest(pSuite, SocketTest, testMoveStreamSocket);
+	CppUnit_addTest(pSuite, SocketTest, testSwap);
 	CppUnit_addTest(pSuite, SocketTest, testPoll);
 	CppUnit_addTest(pSuite, SocketTest, testPollModes);
 	CppUnit_addTest(pSuite, SocketTest, testPollStress);

@@ -186,7 +186,7 @@ public:
 		/// Creates a WebSocket from another Socket, which must be a WebSocket,
 		/// otherwise a Poco::InvalidArgumentException will be thrown.
 
-	WebSocket(const WebSocket& socket);
+	WebSocket(const WebSocket& socket) noexcept;
 		/// Creates a WebSocket from another WebSocket.
 
 	virtual ~WebSocket();
@@ -198,38 +198,8 @@ public:
 		/// The other socket must be a WebSocket, otherwise a Poco::InvalidArgumentException
 		/// will be thrown.
 
-	WebSocket& operator = (const WebSocket& socket);
+	WebSocket& operator = (const WebSocket& socket) noexcept;
 		/// Assignment operator.
-
-#if POCO_NEW_STATE_ON_MOVE
-
-	WebSocket(Socket&& socket);
-		/// Creates the WebSocket with the SocketImpl
-		/// from another socket and zeroes the other socket's
-		/// SocketImpl.The SocketImpl must be
-		/// a WebSocketImpl, otherwise an InvalidArgumentException
-		/// will be thrown.
-
-	WebSocket(WebSocket&& socket);
-		/// Creates the WebSocket with the SocketImpl
-		/// from another socket and zeroes the other socket's
-		/// SocketImpl.
-
-	WebSocket& operator = (Socket&& socket);
-		/// Assignment move operator.
-		///
-		/// Releases the socket's SocketImpl and
-		/// attaches the SocketImpl from the other socket and
-		/// zeroes the other socket's SocketImpl.
-
-	WebSocket& operator = (WebSocket&& socket);
-		/// Assignment move operator.
-		///
-		/// Releases the socket's SocketImpl and
-		/// attaches the SocketImpl from the other socket and
-		/// zeroes the other socket's SocketImpl.
-
-#endif //POCO_NEW_STATE_ON_MOVE
 
 	int shutdown();
 		/// Sends a Close control frame to the server end of

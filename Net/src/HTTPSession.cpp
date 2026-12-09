@@ -308,9 +308,8 @@ void HTTPSession::clearReadDeadline()
 
 StreamSocket HTTPSession::detachSocket()
 {
-	StreamSocket oldSocket(_socket);
-	StreamSocket newSocket;
-	_socket = newSocket;
+	StreamSocket oldSocket;
+	swap(oldSocket, _socket);
 	return oldSocket;
 }
 

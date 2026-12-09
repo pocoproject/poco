@@ -27,7 +27,6 @@ using Poco::Net::NoAddressFoundException;
 using Poco::Net::AddressFamilyMismatchException;
 using Poco::Path;
 using Poco::InvalidArgumentException;
-using Poco::NullPointerException;
 
 
 SocketAddressTest::SocketAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -233,30 +232,18 @@ void SocketAddressTest::testMoveNoexcept()
 {
 	static_assert(std::is_nothrow_move_constructible_v<SocketAddress>);
 	static_assert(std::is_nothrow_move_assignable_v<SocketAddress>);
+	static_assert(std::is_nothrow_copy_constructible_v<SocketAddress>);
+	static_assert(std::is_nothrow_copy_assignable_v<SocketAddress>);
 
 	SocketAddress sa1("192.168.1.100", 100);
 	SocketAddress sa2(std::move(sa1));
 	assertTrue (sa2.toString() == "192.168.1.100:100");
-	try
-	{
-		[[maybe_unused]] Poco::UInt16 port = sa1.port(); // NOLINT(bugprone-use-after-move)
-		fail("moved-from SocketAddress - must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+	assertTrue (sa1.toString() == "0.0.0.0:0"); // NOLINT(bugprone-use-after-move)
 
 	SocketAddress sa3;
 	sa3 = std::move(sa2);
 	assertTrue (sa3.toString() == "192.168.1.100:100");
-	try
-	{
-		[[maybe_unused]] Poco::UInt16 port = sa2.port(); // NOLINT(bugprone-use-after-move)
-		fail("moved-from SocketAddress - must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+	assertTrue (sa2.toString() == "0.0.0.0:0"); // NOLINT(bugprone-use-after-move)
 }
 
 

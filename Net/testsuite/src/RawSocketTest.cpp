@@ -18,6 +18,7 @@
 #include "Poco/Timespan.h"
 #include "Poco/Stopwatch.h"
 #include <iostream>
+#include <type_traits>
 
 
 using Poco::Net::Socket;
@@ -114,6 +115,8 @@ void RawSocketTest::testSendToReceiveFromIPv4()
 
 void RawSocketTest::testEchoIPv4Move()
 {
+	static_assert(std::is_nothrow_copy_constructible_v<RawSocket> && std::is_nothrow_copy_assignable_v<RawSocket>);
+
 	if (!rawSocketsAvailable()) return;
 
 	SocketAddress sa("127.0.0.1", 0);
@@ -121,9 +124,7 @@ void RawSocketTest::testEchoIPv4Move()
 	rs0.connect(sa);
 
 	RawSocket rs(std::move(rs0));
-#ifdef POCO_NEW_STATE_ON_MOVE
-	assertTrue (rs0.impl() == nullptr);
-#endif // POCO_NEW_STATE_ON_MOVE
+	assertTrue (rs0.impl() == rs.impl());
 
 	int n = rs.sendBytes("hello", 5);
 	assertTrue (5 == n);

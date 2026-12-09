@@ -16,10 +16,8 @@
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/FIFOBuffer.h"
 #include "Poco/Mutex.h"
-#include "Poco/Exception.h"
 
 
-using Poco::InvalidArgumentException;
 using Poco::Mutex;
 using Poco::ScopedLock;
 
@@ -45,20 +43,16 @@ StreamSocket::StreamSocket(SocketAddress::Family family): Socket(new StreamSocke
 
 StreamSocket::StreamSocket(const Socket& socket): Socket(socket)
 {
-	if (!dynamic_cast<StreamSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<StreamSocketImpl>(impl());
 }
 
 
-StreamSocket::StreamSocket(const StreamSocket& socket): Socket(socket)
-{
-}
+StreamSocket::StreamSocket(const StreamSocket& socket) noexcept = default;
 
 
 StreamSocket::StreamSocket(SocketImpl* pImpl): Socket(pImpl)
 {
-	if (!dynamic_cast<StreamSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<StreamSocketImpl>(impl());
 }
 
 
@@ -69,47 +63,13 @@ StreamSocket::~StreamSocket()
 
 StreamSocket& StreamSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<StreamSocketImpl*>(socket.impl()))
-		Socket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-	return *this;
-}
-
-
-StreamSocket& StreamSocket::operator = (const StreamSocket& socket)
-{
+	checkImpl<StreamSocketImpl>(socket.impl());
 	Socket::operator = (socket);
 	return *this;
 }
 
-#if POCO_NEW_STATE_ON_MOVE
 
-StreamSocket::StreamSocket(Socket&& socket): Socket(std::move(socket))
-{
-	if (!dynamic_cast<StreamSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
-}
-
-
-StreamSocket::StreamSocket(StreamSocket&& socket): Socket(std::move(socket))
-{
-}
-
-StreamSocket& StreamSocket::operator = (Socket&& socket)
-{
-	Socket::operator = (std::move(socket));
-	return *this;
-}
-
-
-StreamSocket& StreamSocket::operator = (StreamSocket&& socket)
-{
-	Socket::operator = (std::move(socket));
-	return *this;
-}
-
-#endif // POCO_NEW_STATE_ON_MOVE
+StreamSocket& StreamSocket::operator = (const StreamSocket& socket) noexcept = default;
 
 
 void StreamSocket::bind(const SocketAddress& address, bool reuseAddress, bool ipV6Only)

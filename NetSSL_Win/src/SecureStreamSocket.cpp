@@ -16,10 +16,6 @@
 #include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Net/SSLManager.h"
-#include "Poco/Exception.h"
-
-
-using Poco::InvalidArgumentException;
 
 
 namespace Poco::Net {
@@ -94,16 +90,14 @@ SecureStreamSocket::SecureStreamSocket(const SocketAddress& address, const std::
 SecureStreamSocket::SecureStreamSocket(const Socket& socket):
 	StreamSocket(socket)
 {
-	if (!dynamic_cast<SecureStreamSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<SecureStreamSocketImpl>(impl());
 }
 
 
 SecureStreamSocket::SecureStreamSocket(SocketImpl* pImpl):
 	StreamSocket(pImpl)
 {
-	if (!dynamic_cast<SecureStreamSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<SecureStreamSocketImpl>(impl());
 }
 
 
@@ -114,10 +108,8 @@ SecureStreamSocket::~SecureStreamSocket()
 
 SecureStreamSocket& SecureStreamSocket::operator = (const Socket& socket)
 {
-	if (dynamic_cast<SecureStreamSocketImpl*>(socket.impl()))
-		StreamSocket::operator = (socket);
-	else
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<SecureStreamSocketImpl>(socket.impl());
+	StreamSocket::operator = (socket);
 	return *this;
 }
 

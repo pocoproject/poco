@@ -81,18 +81,14 @@ DialogSocket::~DialogSocket()
 
 DialogSocket& DialogSocket::operator = (const Socket& socket)
 {
-	StreamSocket::operator = (socket);
-	_pNext   = _pBuffer;
-	_pEnd    = _pBuffer;
+	assign(StreamSocket(socket));
 	return *this;
 }
 
 
-DialogSocket& DialogSocket::operator = (const DialogSocket& socket)
+DialogSocket& DialogSocket::operator = (const DialogSocket& socket) noexcept
 {
-	StreamSocket::operator = (socket);
-	_pNext   = _pBuffer;
-	_pEnd    = _pBuffer;
+	assign(socket);
 	return *this;
 }
 
@@ -305,6 +301,14 @@ int DialogSocket::receiveStatusLine(std::string& line, std::size_t lineLengthLim
 	else status = 0;
 	if (ch != EOF_CHAR) receiveLine(line, lineLengthLimit);
 	return status;
+}
+
+
+void DialogSocket::assign(const StreamSocket& socket) noexcept
+{
+	StreamSocket::operator = (socket);
+	_pNext = _pBuffer;
+	_pEnd  = _pBuffer;
 }
 
 

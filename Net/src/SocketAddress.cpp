@@ -123,19 +123,7 @@ SocketAddress::SocketAddress(const std::string& hostAndPort)
 }
 
 
-SocketAddress::SocketAddress(const SocketAddress& socketAddress)
-{
-	if (socketAddress.family() == IPv4)
-		newIPv4(reinterpret_cast<const sockaddr_in*>(socketAddress.addr()));
-#if defined(POCO_HAVE_IPv6)
-	else if (socketAddress.family() == IPv6)
-		newIPv6(reinterpret_cast<const sockaddr_in6*>(socketAddress.addr()));
-#endif
-#if defined(POCO_HAS_UNIX_SOCKET)
-	else if (socketAddress.family() == UNIX_LOCAL)
-		newLocal(reinterpret_cast<const sockaddr_un*>(socketAddress.addr()));
-#endif
-}
+SocketAddress::SocketAddress(const SocketAddress& addr) noexcept = default;
 
 
 SocketAddress::SocketAddress(SocketAddress&& socketAddress) noexcept:
@@ -178,29 +166,20 @@ bool SocketAddress::operator < (const SocketAddress& socketAddress) const
 }
 
 
-SocketAddress& SocketAddress::operator = (const SocketAddress& socketAddress)
-{
-	if (&socketAddress != this)
-	{
-		if (socketAddress.family() == IPv4)
-			newIPv4(reinterpret_cast<const sockaddr_in*>(socketAddress.addr()));
-#if defined(POCO_HAVE_IPv6)
-		else if (socketAddress.family() == IPv6)
-			newIPv6(reinterpret_cast<const sockaddr_in6*>(socketAddress.addr()));
-#endif
-#if defined(POCO_HAS_UNIX_SOCKET)
-		else if (socketAddress.family() == UNIX_LOCAL)
-			newLocal(reinterpret_cast<const sockaddr_un*>(socketAddress.addr()));
-#endif
-	}
-	return *this;
-}
+SocketAddress& SocketAddress::operator = (const SocketAddress& socketAddress) noexcept = default;
 
 
 SocketAddress& SocketAddress::operator = (SocketAddress&& socketAddress) noexcept
 {
 	_pImpl = std::move(socketAddress._pImpl);
 	return *this;
+}
+
+
+const SocketAddress::Impl* SocketAddress::wildcardImpl()
+{
+	static const Ptr pWildcard(new Poco::Net::Impl::IPv4SocketAddressImpl);
+	return pWildcard.get();
 }
 
 

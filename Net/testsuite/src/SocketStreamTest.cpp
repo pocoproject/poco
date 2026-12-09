@@ -15,6 +15,7 @@
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Timespan.h"
@@ -29,6 +30,7 @@ using Poco::Net::SocketStream;
 using Poco::Net::SocketInputStream;
 using Poco::Net::StreamSocket;
 using Poco::Net::ServerSocket;
+using Poco::Net::DatagramSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::ConnectionRefusedException;
 using Poco::Timespan;
@@ -245,6 +247,22 @@ void SocketStreamTest::testSendFile()
 }
 #endif
 
+
+void SocketStreamTest::testIncompatibleSocket()
+{
+	DatagramSocket ds;
+	try
+	{
+		SocketStream str(ds);
+		fail("DatagramSocket - must throw");
+	}
+	catch (InvalidArgumentException& exc)
+	{
+		assertMessageEqual ("SocketStreamBuf requires a StreamSocket", exc.message());
+	}
+}
+
+
 void SocketStreamTest::setUp()
 {
 }
@@ -266,6 +284,7 @@ CppUnit::Test* SocketStreamTest::suite()
 #ifdef POCO_HAVE_SENDFILE
 	CppUnit_addTest(pSuite, SocketStreamTest, testSendFile);
 #endif
+	CppUnit_addTest(pSuite, SocketStreamTest, testIncompatibleSocket);
 
 	return pSuite;
 }

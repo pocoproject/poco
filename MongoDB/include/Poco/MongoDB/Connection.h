@@ -218,7 +218,7 @@ inline const Net::StreamSocket& Connection::socket() const noexcept
 
 inline bool Connection::isConnected() const noexcept
 {
-	return !_socket.isNull() && _socket.impl()->initialized();
+	return _socket.impl()->initialized();
 }
 
 

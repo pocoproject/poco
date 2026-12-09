@@ -76,12 +76,12 @@ public:
 	IPAddress();
 		/// Creates a wildcard (zero) IPv4 IPAddress.
 
-	IPAddress(const IPAddress& addr);
+	IPAddress(const IPAddress& addr) noexcept;
 		/// Creates an IPAddress by copying another one.
 
 	IPAddress(IPAddress&& addr) noexcept;
 		/// Creates an IPAddress by moving another one.
-		/// Afterwards addr holds no address and its accessors throw Poco::NullPointerException.
+		/// Afterwards addr is the wildcard IPv4 address.
 
 	explicit IPAddress(Family family);
 		/// Creates a wildcard (zero) IPAddress for the
@@ -131,12 +131,12 @@ public:
 	~IPAddress();
 		/// Destroys the IPAddress.
 
-	IPAddress& operator = (const IPAddress& addr);
+	IPAddress& operator = (const IPAddress& addr) noexcept;
 		/// Assigns an IPAddress.
 
 	IPAddress& operator = (IPAddress&& addr) noexcept;
 		/// Move-assigns an IPAddress.
-		/// Afterwards addr holds no address and its accessors throw Poco::NullPointerException.
+		/// Afterwards addr is the wildcard IPv4 address.
 
 	[[nodiscard]] bool isV4() const;
 	[[nodiscard]] bool isV6() const;
@@ -389,7 +389,10 @@ private:
 	typedef Poco::Net::Impl::IPAddressImpl Impl;
 	typedef Poco::AutoPtr<Impl> Ptr;
 
-	[[nodiscard]] Ptr pImpl() const;
+	[[nodiscard]] const Impl* pImpl() const;
+	[[nodiscard]] static const Impl* wildcardImpl();
+		/// Returns the implementation object of a moved-from IPAddress.
+
 	void newIPv4();
 	void newIPv4(const void* hostAddr);
 	void newIPv4(unsigned prefix);
@@ -419,10 +422,10 @@ inline bool IPAddress::isV6() const
 }
 
 
-inline IPAddress::Ptr IPAddress::pImpl() const
+inline const IPAddress::Impl* IPAddress::pImpl() const
 {
-	if (_pImpl) return _pImpl;
-	throw NullPointerException("IPaddress implementation pointer is NULL.");
+	if (_pImpl != nullptr) return _pImpl.get();
+	return wildcardImpl();
 }
 
 

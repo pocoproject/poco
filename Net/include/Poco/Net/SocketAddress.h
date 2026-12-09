@@ -152,12 +152,12 @@ public:
 		/// See `SocketAddress(const string&)` documentation
 		/// for more details.
 
-	SocketAddress(const SocketAddress& addr);
+	SocketAddress(const SocketAddress& addr) noexcept;
 		/// Creates a SocketAddress by copying another one.
 
 	SocketAddress(SocketAddress&& socketAddress) noexcept;
 		/// Creates a SocketAddress by moving another one.
-		/// Afterwards socketAddress holds no address and its accessors throw Poco::NullPointerException.
+		/// Afterwards socketAddress is the wildcard IPv4 address with port 0.
 
 	SocketAddress(const struct sockaddr* addr, poco_socklen_t length);
 		/// Creates a SocketAddress from a native socket address.
@@ -165,12 +165,12 @@ public:
 	~SocketAddress();
 		/// Destroys the SocketAddress.
 
-	SocketAddress& operator = (const SocketAddress& socketAddress);
+	SocketAddress& operator = (const SocketAddress& socketAddress) noexcept;
 		/// Assigns another SocketAddress.
 
 	SocketAddress& operator = (SocketAddress&& socketAddress) noexcept;
 		/// Move-assigns another SocketAddress.
-		/// Afterwards socketAddress holds no address and its accessors throw Poco::NullPointerException.
+		/// Afterwards socketAddress is the wildcard IPv4 address with port 0.
 
 	[[nodiscard]] IPAddress host() const;
 		/// Returns the host IP address.
@@ -225,7 +225,9 @@ private:
 	typedef Poco::Net::Impl::SocketAddressImpl Impl;
 	typedef Poco::AutoPtr<Impl> Ptr;
 
-	[[nodiscard]] Ptr pImpl() const;
+	[[nodiscard]] const Impl* pImpl() const;
+	[[nodiscard]] static const Impl* wildcardImpl();
+		/// Returns the implementation object of a moved-from SocketAddress.
 
 	void newIPv4();
 	void newIPv4(const sockaddr_in*);
@@ -248,10 +250,10 @@ private:
 //
 // inlines
 //
-inline SocketAddress::Ptr SocketAddress::pImpl() const
+inline const SocketAddress::Impl* SocketAddress::pImpl() const
 {
-	if (_pImpl) return _pImpl;
-	throw Poco::NullPointerException("Pointer to SocketAddress implementation is NULL.");
+	if (_pImpl != nullptr) return _pImpl.get();
+	return wildcardImpl();
 }
 
 

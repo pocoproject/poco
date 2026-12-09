@@ -47,10 +47,10 @@ Socket::Socket(SocketImpl* pImpl):
 }
 
 
-Socket::Socket(const Socket& socket):
+Socket::Socket(const Socket& socket) noexcept:
 	_pImpl(socket._pImpl)
 {
-	poco_check_ptr (_pImpl);
+	poco_assert_dbg (_pImpl != nullptr);
 
 	_pImpl->duplicate();
 }
@@ -64,45 +64,17 @@ Socket Socket::fromFileDescriptor(poco_socket_t fd)
 }
 
 
-#if POCO_NEW_STATE_ON_MOVE
-
-Socket::Socket(Socket&& socket):
-	_pImpl(socket._pImpl)
+Socket& Socket::operator = (const Socket& socket) noexcept
 {
-	poco_check_ptr (_pImpl);
-
-	socket._pImpl = nullptr;
-}
-
-
-Socket& Socket::operator = (Socket&& socket)
-{
-	if (&socket != this)
-	{
-		if (_pImpl) _pImpl->release();
-		_pImpl = socket._pImpl;
-		socket._pImpl = nullptr;
-	}
+	Socket tmp(socket);
+	swap(*this, tmp);
 	return *this;
 }
 
-#endif // POCO_NEW_STATE_ON_MOVE
-
-
-Socket& Socket::operator = (const Socket& socket)
-{
-	if (&socket != this)
-	{
-		if (_pImpl) _pImpl->release();
-		_pImpl = socket._pImpl;
-		if (_pImpl) _pImpl->duplicate();
-	}
-	return *this;
-}
 
 Socket::~Socket()
 {
-	if (_pImpl) _pImpl->release();
+	_pImpl->release();
 }
 
 

@@ -16,10 +16,6 @@
 #include "Poco/Net/SecureServerSocketImpl.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SSLManager.h"
-#include "Poco/Exception.h"
-
-
-using Poco::InvalidArgumentException;
 
 
 namespace Poco::Net {
@@ -40,8 +36,7 @@ SecureServerSocket::SecureServerSocket(Context::Ptr pContext):
 SecureServerSocket::SecureServerSocket(const Socket& socket):
 	ServerSocket(socket)
 {
-	if (!dynamic_cast<SecureServerSocketImpl*>(impl()))
-		throw InvalidArgumentException("Cannot assign incompatible socket");
+	checkImpl<SecureServerSocketImpl>(impl());
 }
 
 
@@ -89,10 +84,8 @@ SecureServerSocket& SecureServerSocket::operator = (const Socket& socket)
 {
 	if (&socket != this)
 	{
-		if (dynamic_cast<SecureServerSocketImpl*>(socket.impl()))
-			ServerSocket::operator = (socket);
-		else
-			throw InvalidArgumentException("Cannot assign incompatible socket");
+		checkImpl<SecureServerSocketImpl>(socket.impl());
+		ServerSocket::operator = (socket);
 	}
 	return *this;
 }

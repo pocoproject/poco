@@ -43,6 +43,7 @@ public:
 	void testByteOrderMacros();
 	void testScoped();
 	void testMoveNoexcept();
+	void testMask();
 
 	void setUp();
 	void tearDown();
