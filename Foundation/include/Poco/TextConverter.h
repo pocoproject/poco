@@ -34,7 +34,7 @@ class Foundation_API TextConverter
 {
 public:
 	using Transform = int (*)(int);
-		/// Transform function for convert characters.
+		/// Transform function for converting characters.
 
 	static constexpr Transform NO_TRANSFORM = nullptr;
 		/// No transform is applied to the characters.

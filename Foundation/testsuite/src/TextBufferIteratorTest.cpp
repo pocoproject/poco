@@ -45,7 +45,7 @@ namespace
 		/// encoding could.
 	{
 	public:
-		FaultyEncoding(int n): _n(n)
+		explicit FaultyEncoding(int n): _n(n)
 		{
 		}
 

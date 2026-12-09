@@ -91,7 +91,7 @@ std::size_t TextConverter::convert(
 			uc = n;
 		}
 
-		if (trans) uc = trans(uc);
+		if (trans != NO_TRANSFORM) uc = trans(uc);
 		n = _outEncoding.convert(uc, buffer, sizeof(buffer));
 		if (n == 0) n = _outEncoding.convert(_defaultChar, buffer, sizeof(buffer));
 		poco_assert (static_cast<std::size_t>(n) <= sizeof(buffer));
