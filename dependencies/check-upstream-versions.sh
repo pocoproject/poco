@@ -40,6 +40,8 @@ DEPS="$(cd "$(dirname "$0")" && pwd)"
 #  - pcre2:  has local modifications (pcre2_config.h instead of config.h,
 #    no C++ #error in pcre2_internal.h); pcre2.h, pcre2_chartables.c and
 #    pcre2_config.h come from upstream templates. Update them by hand.
+#  - png:    pnglibconf.h is upstream scripts/pnglibconf.h.prebuilt.
+#    Update it by hand.
 LIBS=(
 	"zlib                 gh     madler/zlib"
 	"pcre2                gh     PCRE2Project/pcre2"

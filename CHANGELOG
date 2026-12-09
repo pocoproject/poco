@@ -233,6 +233,7 @@ Security Fixes:
 - PR #5871 Upgrade bundled SQLite to 3.55.0 (CVE-2026-119371, CVE-2026-119372, CVE-2026-119373,
   CVE-2026-119374, CVE-2026-119375, CVE-2026-119376, CVE-2026-119377, CVE-2026-119378,
   CVE-2026-119379, CVE-2026-119591)
+- PR #5871 Upgrade bundled libpng to 1.6.59 (CVE-2026-46675, GH #5599)
 
 Bundled Third-Party Library Upgrades:
 
@@ -249,6 +250,7 @@ Bundled Third-Party Library Upgrades:
 - utf8proc 2.11.3 -> 2.12.0 (Unicode 18)
 - sqlite3 3.53.4 -> 3.55.0 (10 CVEs; see Security Fixes). SQLite 3.54.0 needs Windows Vista or
   later; in 3.55.0 JSON integers that do not fit into 64 bits become floating-point values.
+- libpng 1.6.58 -> 1.6.59 (CVE-2026-46675; see Security Fixes)
 
 Features:
 
