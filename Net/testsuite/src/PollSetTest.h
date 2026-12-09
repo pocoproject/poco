@@ -49,6 +49,7 @@ public:
 	void testPollInterruptedNoTimeout();
 	void testPollNegativeTimeoutBelowOneMillisecond();
 	void testPollTimeoutBeyondIntMilliseconds();
+	void testPollTimeoutWithFractionOfMillisecond();
 	void testSocketAddedWhilePollingIsPolled();
 	void testChangeWhilePollingDoesNotEndPoll();
 	void testWakeUpAfterAddWhilePolling();
