@@ -411,6 +411,9 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- PR #5871 Poco::SevenZip::Archive extracts entries compressed with PPMd: the bundled LZMA SDK
+  is built with Z7_PPMD_SUPPORT. The class documentation lists the supported compression
+  methods and filters.
 - GH #5804 Poco::RandomBuf::fillFromSystem() fills a buffer from the random source of the system or
   throws a SystemException. It uses getrandom() on Linux, arc4random_buf() on macOS and the BSD family
   and BCryptGenRandom() on Windows, none of which needs a file descriptor. The UUID and ULID
