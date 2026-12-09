@@ -24,7 +24,7 @@ public:
 	explicit Employee(ID id);
 	Employee() = default;
 	Employee(const Employee& other);
-	~Employee() = default;
+	~Employee() override = default;
 
 	const std::string& name() const;
 	Employee& name(const std::string& value);
@@ -44,9 +44,9 @@ public:
 
 	static Ptr find(Poco::ActiveRecord::Context::Ptr pContext, const ID& id);
 
-	void insert();
-	void update();
-	void remove();
+	void insert() override;
+	void update() override;
+	void remove() override;
 
 	static const std::vector<std::string>& columns();
 	static const std::string& table();

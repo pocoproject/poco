@@ -16,6 +16,14 @@
 #include "Poco/Data/SQLite/Connector.h"
 #include "Poco/Data/Statement.h"
 #include "Poco/UUIDGenerator.h"
+#include "Poco/Environment.h"
+#include "Poco/File.h"
+#include "Poco/FileStream.h"
+#include "Poco/Path.h"
+#include "Poco/Process.h"
+#include "Poco/StreamCopier.h"
+#include "Poco/String.h"
+#include "Poco/TemporaryFile.h"
 #include "ORM/Employee.h"
 #include "ORM/Role.h"
 
@@ -26,6 +34,22 @@ using Poco::ActiveRecord::Context;
 using Poco::ActiveRecord::Query;
 using ORM::Employee;
 using ORM::Role;
+
+
+namespace
+{
+	[[nodiscard]] std::string readText(const std::string& path)
+		/// Returns the content of the file without carriage returns,
+		/// so that a checkout with CR LF line ends compares equal
+		/// to the LF output of poco-arc.
+	{
+		Poco::FileInputStream istr(path);
+		std::string text;
+		Poco::StreamCopier::copyToString(istr, text);
+		Poco::removeInPlace(text, '\r');
+		return text;
+	}
+} // namespace
 
 
 const std::string ActiveRecordTest::CONNECTOR("SQLite");
@@ -264,6 +288,38 @@ void ActiveRecordTest::testQueryPaging()
 }
 
 
+void ActiveRecordTest::testCompilerOutput()
+{
+	// The compiler is built next to the test runner.
+	std::string name("poco-arc");
+#if defined(_DEBUG)
+	name += "d";
+#endif
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	name += ".exe";
+#endif
+	Poco::Path compiler(Poco::Path::self());
+	compiler.setFileName(name);
+	const std::string testsuiteDir = Poco::Environment::get("POCO_BASE") + "/ActiveRecord/testsuite/";
+
+	Poco::TemporaryFile outputDir;
+	outputDir.createDirectories();
+	Poco::File(testsuiteDir + "ORM.xml").copyTo(outputDir.path());
+
+	// The relative input path keeps the banner of the generated files
+	// ("generated from ORM.xml") independent of the directories.
+	Poco::Process::Args args;
+	args.push_back("ORM.xml");
+	Poco::ProcessHandle handle = Poco::Process::launch(compiler.toString(), args, outputDir.path());
+	assertEqual (0, handle.wait());
+
+	for (const auto& file: {"include/ORM/Employee.h"s, "include/ORM/Role.h"s, "src/Employee.cpp"s, "src/Role.cpp"s})
+	{
+		assertEqual (readText(testsuiteDir + file), readText(outputDir.path() + "/" + file));
+	}
+}
+
+
 void ActiveRecordTest::setUp()
 {
 	Poco::Data::SQLite::Connector::registerConnector();
@@ -328,6 +384,9 @@ CppUnit::Test* ActiveRecordTest::suite()
 	CppUnit_addTest(pSuite, ActiveRecordTest, testQueryOrderBy);
 	CppUnit_addTest(pSuite, ActiveRecordTest, testQueryFilter);
 	CppUnit_addTest(pSuite, ActiveRecordTest, testQueryPaging);
+#if defined(POCO_ACTIVERECORD_TEST_COMPILER)
+	CppUnit_addTest(pSuite, ActiveRecordTest, testCompilerOutput);
+#endif
 
 	return pSuite;
 }

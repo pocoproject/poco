@@ -35,6 +35,7 @@ public:
 	void testQueryOrderBy();
 	void testQueryFilter();
 	void testQueryPaging();
+	void testCompilerOutput();
 
 	void setUp() override;
 	void tearDown() override;
