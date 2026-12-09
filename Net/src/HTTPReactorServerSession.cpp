@@ -211,14 +211,7 @@ bool HTTPReactorServerSession::parseChunkSize(std::size_t& pos, std::size_t& chu
 
 void HTTPReactorServerSession::popCompletedRequest()
 {
-	if (static_cast<std::size_t>(_complete) >= _buf.length())
-	{
-		// All data has been processed
-		_buf.clear();
-	} else
-	{
-		_buf = _buf.substr(_complete);
-	}
+	_buf.erase(0, static_cast<std::size_t>(_complete));
 	_complete = 0;
 	_idx = 0;
 	_pcur = const_cast<char*>(_buf.c_str());
