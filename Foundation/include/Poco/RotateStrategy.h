@@ -58,7 +58,8 @@ public:
 
 template <class DT>
 class RotateAtTimeStrategy: public RotateStrategy
-	/// The file is rotated at specified [day,][hour]:minute
+	/// The file is rotated at specified [day,][hour]:minute.
+	/// If several rotation times have passed, the file is rotated once.
 	///
 	/// The hour must be in the range 0-23 and the minute in the range 0-59,
 	/// otherwise the constructor throws an InvalidArgumentException.
@@ -101,40 +102,42 @@ public:
 		default:
 			throw InvalidArgumentException("Invalid rotation time specified.");
 		}
-		getNextRollover();
+		_threshold = nextRollover(DT());
 	}
 
 	~RotateAtTimeStrategy() override = default;
 
 	[[nodiscard]] bool mustRotate([[maybe_unused]] LogFile* pFile) override
 	{
-		if (DT() >= _threshold)
+		DT now;
+		if (now >= _threshold)
 		{
-			getNextRollover();
+			_threshold = nextRollover(now);
 			return true;
 		}
 		return false;
 	}
 
 private:
-	void getNextRollover()
+	[[nodiscard]] DT nextRollover(DT time) const
+		/// Returns the first rotation time after the given time,
+		/// with the seconds set to zero.
 	{
-		// A change of the UTC offset, such as the start of daylight saving time, and the millisecond
-		// added per step can each skip one occurrence, so the rotation time is reached within three weeks.
+		// A change of the UTC offset can skip one occurrence of the rotation time.
 		constexpr int MAX_STEPS = 3*7*24*60;
-		Timespan tsp(0, 0, 1, 0, 1000); // 0,00:01:00.001
+		const Timespan step(Timespan::MINUTES);
 		int steps = 0;
 		do
 		{
 			if (++steps > MAX_STEPS)
 				poco_bugcheck_msg("Rotation time not reached within three weeks");
-			_threshold += tsp;
+			time += step;
 		}
-		while (!(_threshold.minute() == _minute &&
-				 (-1 == _hour || _threshold.hour() == _hour) &&
-				 (-1 == _day  || _threshold.dayOfWeek() == _day)));
-		// round to :00.0 seconds
-		_threshold.assign(_threshold.year(), _threshold.month(), _threshold.day(), _threshold.hour(), _threshold.minute());
+		while (!(time.minute() == _minute &&
+				 (-1 == _hour || time.hour() == _hour) &&
+				 (-1 == _day  || time.dayOfWeek() == _day)));
+		time.assign(time.year(), time.month(), time.day(), time.hour(), time.minute());
+		return time;
 	}
 
 	DT  _threshold;
