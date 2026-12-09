@@ -377,8 +377,11 @@ void StreamConverterTest::testFaultyEncodingIn()
 	FaultyEncoding longEncoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
 	std::istringstream istr2(std::string(TextEncoding::MAX_SEQUENCE_LENGTH + 1, 'a'));
 	InputStreamConverter converter2(istr2, longEncoding, latin1Encoding);
-	assertEqual (converter2.get(), std::char_traits<char>::eof());
+	// The stream buffer throws. get() then returns EOF with libstdc++ and
+	// libc++, and 0 with the Microsoft STL; only the state is portable.
+	converter2.get();
 	assertTrue (converter2.bad());
+	assertTrue (converter2.gcount() == 0);
 
 	// The output encoding returns more bytes than the buffer holds, also
 	// when the caller clears the stream state and reads again.
@@ -387,8 +390,9 @@ void StreamConverterTest::testFaultyEncodingIn()
 	InputStreamConverter converter3(istr3, latin1Encoding, longOutputEncoding);
 	for (int i = 0; i < TextEncoding::MAX_SEQUENCE_LENGTH + 2; ++i)
 	{
-		assertEqual (converter3.get(), std::char_traits<char>::eof());
+		converter3.get();
 		assertTrue (converter3.bad());
+		assertTrue (converter3.gcount() == 0);
 		converter3.clear();
 	}
 }
