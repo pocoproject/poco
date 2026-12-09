@@ -31,7 +31,7 @@
 namespace Poco::Net {
 
 
-#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)
+#if defined(POCO_HAVE_FD_EPOLL) || (defined(POCO_HAVE_FD_POLL) && !defined(POCO_HAVE_FD_KQUEUE))
 
 
 namespace {
@@ -53,7 +53,7 @@ int pollMilliseconds(const Poco::Timespan& remainingTime)
 #endif
 
 
-#if defined(POCO_HAVE_FD_EPOLL)
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_KQUEUE)
 
 
 namespace {
@@ -326,6 +326,8 @@ void PollSetSockets::EventScope::report(PollSet::SocketModeMap& result, const vo
 
 #if defined(POCO_HAVE_FD_EPOLL)
 #include "PollSet_EPOLL.cpp"
+#elif defined(POCO_HAVE_FD_KQUEUE)
+#include "PollSet_KQUEUE.cpp"
 #elif defined(POCO_HAVE_FD_POLL)
 #include "PollSet_POLL.cpp"
 #else
