@@ -9,6 +9,7 @@
 
 
 #include "TCPReactorServerTest.h"
+#include "SendAll.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/TCPReactorServer.h"
@@ -251,18 +252,6 @@ namespace
 		std::string data(size, '\0');
 		for (std::size_t i = 0; i < size; ++i) data[i] = static_cast<char>('!' + i % 89);
 		return data;
-	}
-
-
-	void sendAll(StreamSocket& socket, const std::string& data)
-	{
-		std::size_t sent = 0;
-		while (sent < data.size())
-		{
-			int n = socket.sendBytes(data.data() + sent, static_cast<int>(data.size() - sent));
-			if (n <= 0) throw Poco::IOException("connection closed while sending");
-			sent += n;
-		}
 	}
 
 

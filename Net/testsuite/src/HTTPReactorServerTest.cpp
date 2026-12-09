@@ -1,4 +1,5 @@
 #include "HTTPReactorServerTest.h"
+#include "SendAll.h"
 #include "Poco/Net/HTTPReactorServer.h"
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/HTTPRequestHandler.h"
@@ -20,9 +21,11 @@
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
 #include "Poco/Exception.h"
+#include "Poco/NumberFormatter.h"
 #include "CppUnit/TestSuite.h"
 #include "CppUnit/TestCaller.h"
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 
@@ -191,14 +194,22 @@ namespace
 		Poco::Event _stopped;
 	};
 
+
+	[[nodiscard]] Poco::Net::StreamSocket connectClient(int port)
+	{
+		Poco::Net::StreamSocket s;
+		s.connect(Poco::Net::SocketAddress("127.0.0.1", port));
+		s.setReceiveTimeout(Poco::Timespan(5, 0));
+		return s;
+	}
+
+
 	// Opens a raw keep-alive connection and completes the given number of
 	// request/response round trips, proving the connection is open and
 	// reusable when the caller proceeds (e.g. to stop the server).
 	Poco::Net::StreamSocket openKeepAliveConnection(int port, int roundTrips)
 	{
-		Poco::Net::StreamSocket s;
-		s.connect(Poco::Net::SocketAddress("127.0.0.1", port));
-		s.setReceiveTimeout(Poco::Timespan(5, 0));
+		Poco::Net::StreamSocket s = connectClient(port);
 		for (int i = 0; i < roundTrips; ++i)
 		{
 			std::string req("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\nping");
@@ -232,6 +243,70 @@ namespace
 		{
 			return true;
 		}
+	}
+
+
+	[[nodiscard]] std::string postRequest(const std::string& body, const std::string& headers = "")
+	{
+		return "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: " + Poco::NumberFormatter::format(body.size()) + "\r\n" + headers + "\r\n" + body;
+	}
+
+
+	// Appends what is received until the peer closes the connection. Returns
+	// false on a receive timeout; a reset propagates as NetException.
+	[[nodiscard]] bool readToEnd(Poco::Net::StreamSocket& s, std::string& data)
+	{
+		char buf[4096];
+		try
+		{
+			int n = s.receiveBytes(buf, sizeof(buf));
+			while (n > 0)
+			{
+				data.append(buf, n);
+				n = s.receiveBytes(buf, sizeof(buf));
+			}
+			return true;
+		}
+		catch (const Poco::TimeoutException&)
+		{
+			return false;
+		}
+	}
+
+
+	// Sends the requests on a new connection and appends what is received
+	// until the server closes it. Returns false on a receive timeout.
+	[[nodiscard]] bool exchange(int port, const std::string& requests, std::string& data)
+	{
+		Poco::Net::StreamSocket s = connectClient(port);
+		sendAll(s, requests);
+		return readToEnd(s, data);
+	}
+
+
+	// True if data contains the parts in the given order, without overlap.
+	[[nodiscard]] bool inOrder(const std::string& data, const std::vector<std::string>& parts)
+	{
+		std::size_t pos = 0;
+		for (const std::string& part: parts)
+		{
+			pos = data.find(part, pos);
+			if (pos == std::string::npos) return false;
+			pos += part.size();
+		}
+		return true;
+	}
+
+
+	// Number of non-overlapping occurrences of what in data.
+	[[nodiscard]] std::size_t countOf(const std::string& data, const std::string& what)
+	{
+		std::size_t count = 0;
+		for (std::size_t pos = data.find(what); pos != std::string::npos; pos = data.find(what, pos + what.size()))
+		{
+			++count;
+		}
+		return count;
 	}
 }
 
@@ -1157,6 +1232,123 @@ void HTTPReactorServerTest::testChunkedSendTimeoutNoLastChunk()
 }
 
 
+void HTTPReactorServerTest::testPipelinedRequestsAnsweredInOrder()
+{
+	HTTPServerParams::Ptr pParams = new HTTPServerParams;
+	pParams->setKeepAlive(true);
+	pParams->setMaxThreads(1);
+	pParams->setReactorMode(true);
+
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, postRequest("req-1") + postRequest("req-2") + postRequest("req-3"));
+	s.shutdownSend();
+	std::string data;
+	assertTrue (readToEnd(s, data));
+	assertTrue (countOf(data, "HTTP/1.1 200") == 3);
+	assertTrue (inOrder(data, {"req-1", "req-2", "req-3"}));
+
+	// More than one read of the server, with a request split between two reads.
+	constexpr std::size_t REQUEST_COUNT = 100;
+	std::vector<std::string> bodies;
+	std::string requests100;
+	for (std::size_t i = 0; i < REQUEST_COUNT; ++i)
+	{
+		bodies.push_back("req-" + Poco::NumberFormatter::format0(i + 1, 3));
+		requests100 += postRequest(bodies.back());
+	}
+	Poco::Net::StreamSocket s100 = connectClient(srv.port());
+	sendAll(s100, requests100);
+	s100.shutdownSend();
+	std::string data100;
+	assertTrue (readToEnd(s100, data100));
+	assertTrue (countOf(data100, "HTTP/1.1 200") == REQUEST_COUNT);
+	assertTrue (inOrder(data100, bodies));
+
+	const std::string largeBody(10000, 'b');
+	Poco::Net::StreamSocket sLarge = connectClient(srv.port());
+	sendAll(sLarge, postRequest(largeBody) + postRequest("req-2"));
+	sLarge.shutdownSend();
+	std::string dataLarge;
+	assertTrue (readToEnd(sLarge, dataLarge));
+	assertTrue (countOf(dataLarge, "HTTP/1.1 200") == 2);
+	assertTrue (inOrder(dataLarge, {largeBody, "req-2"}));
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testPipelinedRequestsSplitOverReads()
+{
+	HTTPServerParams::Ptr pParams = new HTTPServerParams;
+	pParams->setKeepAlive(true);
+	pParams->setMaxThreads(1);
+	pParams->setReactorMode(true);
+
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	// The end of the first request and the whole second request arrive in one read.
+	// The round trips on another connection, served by the same reactor thread,
+	// make sure that the head of the first request has been read before.
+	const std::string first = postRequest("req-1");
+	const std::string headEnd("\r\n\r\n");
+	const std::size_t headSize = first.find(headEnd) + headEnd.size();
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, first.substr(0, headSize));
+	Poco::Net::StreamSocket other = openKeepAliveConnection(srv.port(), 2);
+	sendAll(s, first.substr(headSize) + postRequest("req-2"));
+	s.shutdownSend();
+	std::string data;
+	assertTrue (readToEnd(s, data));
+	assertTrue (countOf(data, "HTTP/1.1 200") == 2);
+	assertTrue (inOrder(data, {"req-1", "req-2"}));
+
+	// The first request and the beginning of the second one arrive in one read.
+	const std::string second = postRequest("req-2");
+	constexpr std::size_t SECOND_PART_SIZE = 10;
+	Poco::Net::StreamSocket s2 = connectClient(srv.port());
+	sendAll(s2, first + second.substr(0, SECOND_PART_SIZE));
+	Poco::Net::StreamSocket other2 = openKeepAliveConnection(srv.port(), 2);
+	sendAll(s2, second.substr(SECOND_PART_SIZE));
+	s2.shutdownSend();
+	std::string data2;
+	assertTrue (readToEnd(s2, data2));
+	assertTrue (countOf(data2, "HTTP/1.1 200") == 2);
+	assertTrue (inOrder(data2, {"req-1", "req-2"}));
+
+	other.close();
+	other2.close();
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testMalformedRequestBehindValidOneCloses()
+{
+	HTTPServerParams::Ptr pParams = new HTTPServerParams;
+	pParams->setKeepAlive(true);
+	pParams->setMaxThreads(1);
+	pParams->setReactorMode(true);
+
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	// The client does not close: the server closes after the error. A reset fails the test.
+	std::string data;
+	assertTrue (exchange(srv.port(), postRequest("req-1") + "GARBAGE\r\n\r\n", data));
+	assertTrue (countOf(data, "HTTP/1.1 200") == 1);
+	assertTrue (data.find("req-1") != std::string::npos);
+
+	// The server still serves other connections.
+	Poco::Net::StreamSocket other = openKeepAliveConnection(srv.port(), 1);
+
+	other.close();
+	srv.stop();
+}
+
+
 void HTTPReactorServerTest::setUp()
 {
 }
@@ -1196,6 +1388,9 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testIncompleteRequestSizeLimit);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testNonBlockingRejected);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testChunkedSendTimeoutNoLastChunk);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testPipelinedRequestsAnsweredInOrder);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testPipelinedRequestsSplitOverReads);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testMalformedRequestBehindValidOneCloses);
 
 	return pSuite;
 }
