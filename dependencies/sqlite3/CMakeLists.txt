@@ -1,6 +1,6 @@
 # SQLite database engine
-# Version: 3.53.4
-# Source: https://www.sqlite.org/2026/sqlite-amalgamation-3530400.zip
+# Version: 3.55.0
+# Source: https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
 
 if(POCO_SQLITE_UNBUNDLED)
 	if (ENABLE_DATA_SQLITE)
