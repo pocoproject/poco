@@ -37,6 +37,15 @@ class SevenZip_API Archive
 	/// The Archive class can be used to enumerate entries in a
 	/// 7-Zip archive, and to extract files or directories from
 	/// an archive.
+	///
+	/// The decoder supports the compression methods Copy, LZMA,
+	/// LZMA2 and PPMd, and the filters BCJ, BCJ2, ARM, ARMT,
+	/// ARM64, IA64, PPC, SPARC, RISCV and Delta.
+	/// Encrypted archives are not supported: opening an archive
+	/// with encrypted headers throws a Poco::DataException, and so
+	/// does extracting an encrypted entry with extract(const ArchiveEntry&,
+	/// const std::string&); extract(const std::string&) reports such an
+	/// entry through the failed event.
 {
 public:
 	typedef std::vector<ArchiveEntry> EntryVec;
