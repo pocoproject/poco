@@ -26,7 +26,6 @@
 #include "Poco/StringTokenizer.h"
 #include "Poco/DateTimeParser.h"
 #include "Poco/NumberParser.h"
-#include <utility>
 
 
 namespace Poco {
@@ -103,26 +102,30 @@ public:
 		default:
 			throw InvalidArgumentException("Invalid rotation time specified.");
 		}
-		updateRollover(DT(), true);
+		_threshold = nextRollover(DT());
 	}
 
 	~RotateAtTimeStrategy() override = default;
 
 	[[nodiscard]] bool mustRotate([[maybe_unused]] LogFile* pFile) override
 	{
-		return updateRollover(DT(), false);
+		DT now;
+		if (now >= _threshold)
+		{
+			_threshold = nextRollover(now);
+			return true;
+		}
+		return false;
 	}
 
 private:
-	bool updateRollover(DT time, bool initialize)
-		/// Sets the initial deadline or advances an expired one. Returns true
-		/// if a deadline was set. The search uses its own clock sample.
+	[[nodiscard]] DT nextRollover(DT time) const
+		/// Returns the first rotation time after the given time,
+		/// with the seconds set to zero.
 	{
-		if (!initialize && !(std::move(time) >= _threshold)) return false;
-
 		// A change of the UTC offset can skip one occurrence of the rotation time.
 		constexpr int MAX_STEPS = 3*7*24*60;
-		Timespan step(Timespan::MINUTES);
+		const Timespan step(Timespan::MINUTES);
 		int steps = 0;
 		do
 		{
@@ -133,8 +136,8 @@ private:
 		while (!(time.minute() == _minute &&
 				 (-1 == _hour || time.hour() == _hour) &&
 				 (-1 == _day  || time.dayOfWeek() == _day)));
-		_threshold.assign(time.year(), time.month(), time.day(), time.hour(), time.minute());
-		return true;
+		time.assign(time.year(), time.month(), time.day(), time.hour(), time.minute());
+		return time;
 	}
 
 	DT  _threshold;
