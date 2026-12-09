@@ -15,8 +15,15 @@
 #include "Poco/Net/PollSet.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Mutex.h"
+#include "Poco/Timestamp.h"
 #include <algorithm>
+#include <iterator>
 #include <limits>
+#include <map>
+#include <optional>
+#include <set>
+#include <vector>
 
 
 namespace Poco::Net {
@@ -39,6 +46,226 @@ int pollMilliseconds(const Poco::Timespan& remainingTime)
 
 
 } // namespace
+
+
+#endif
+
+
+#if defined(POCO_HAVE_FD_EPOLL)
+
+
+namespace {
+
+
+[[nodiscard]] bool keepWaiting(const Poco::Timestamp& start, Poco::Timespan& remainingTime)
+	/// Deducts the time elapsed since start from remainingTime.
+	/// Returns false if no time remains.
+{
+	Poco::Timestamp end;
+	Poco::Timespan waited = end - start;
+	if (waited < remainingTime)
+	{
+		remainingTime -= waited;
+		return true;
+	}
+	return false;
+}
+
+
+} // namespace
+
+
+class PollSetSockets final
+	/// The sockets of a PollSet that is implemented on a kernel event queue,
+	/// keyed by their SocketImpl, with their modes. Records the sockets
+	/// removed while poll() waits, whose events poll() does not report.
+{
+public:
+	PollSetSockets() = default;
+	~PollSetSockets() = default;
+	PollSetSockets(const PollSetSockets&) = delete;
+	PollSetSockets(PollSetSockets&&) = delete;
+	PollSetSockets& operator = (const PollSetSockets&) = delete;
+	PollSetSockets& operator = (PollSetSockets&&) = delete;
+
+	[[nodiscard]] std::optional<int> mode(const SocketImpl* pImpl) const;
+		/// Returns the mode of the socket, or no value if it is not in the set.
+
+	void set(const Socket& socket, int mode);
+		/// Adds the socket with the given mode, or replaces its mode.
+
+	void erase(const SocketImpl* pImpl);
+		/// Removes the socket. While poll() waits, records it as removed.
+
+	[[nodiscard]] bool empty() const;
+		/// Returns true if the set has no sockets.
+
+	[[nodiscard]] std::size_t size() const;
+		/// Returns the number of sockets in the set.
+
+	[[nodiscard]] std::vector<Socket> clear();
+		/// Removes all sockets and returns them. While poll() waits, records
+		/// them as removed.
+
+	class WaitingScope;
+	class EventScope;
+
+private:
+	using SocketMap = std::map<const void*, std::pair<Socket, int>>;
+
+	mutable Poco::FastMutex _mutex;
+	SocketMap               _socketMap;
+	// The sockets removed since poll() started waiting, recorded only
+	// while _waiting is set, so that the set does not grow between polls
+	std::set<const void*>   _removedSockets;
+	bool                    _waiting = false;
+};
+
+
+class PollSetSockets::WaitingScope final
+	/// Sets the waiting state for the time poll() waits and takes the events,
+	/// and resets it on every exit, also when the wait fails and poll() throws.
+{
+public:
+	POCO_NODISCARD_CTOR explicit WaitingScope(PollSetSockets& sockets);
+		/// Forgets the sockets recorded as removed by the previous poll()
+		/// and sets the waiting state.
+
+	~WaitingScope();
+		/// Resets the waiting state.
+
+	WaitingScope() = delete;
+	WaitingScope(const WaitingScope&) = delete;
+	WaitingScope(WaitingScope&&) = delete;
+	WaitingScope& operator = (const WaitingScope&) = delete;
+	WaitingScope& operator = (WaitingScope&&) = delete;
+
+private:
+	PollSetSockets& _sockets;
+};
+
+
+class PollSetSockets::EventScope final
+	/// Holds the lock of the set while poll() maps the events of one wait.
+{
+public:
+	POCO_NODISCARD_CTOR explicit EventScope(const PollSetSockets& sockets);
+		/// Locks the set.
+
+	~EventScope() = default;
+
+	EventScope() = delete;
+	EventScope(const EventScope&) = delete;
+	EventScope(EventScope&&) = delete;
+	EventScope& operator = (const EventScope&) = delete;
+	EventScope& operator = (EventScope&&) = delete;
+
+	void report(PollSet::SocketModeMap& result, const void* pImpl, int mode) const;
+		/// Adds mode to the entry of the socket in result, unless mode is 0,
+		/// the socket is not in the set, or it was removed while poll() waited.
+
+private:
+	const PollSetSockets&       _sockets;
+	Poco::FastMutex::ScopedLock _lock;
+};
+
+
+std::optional<int> PollSetSockets::mode(const SocketImpl* pImpl) const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (const auto it = _socketMap.find(pImpl); it != _socketMap.end()) return it->second.second;
+	return std::nullopt;
+}
+
+
+void PollSetSockets::set(const Socket& socket, int mode)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_socketMap[socket.impl()] = {socket, mode};
+}
+
+
+void PollSetSockets::erase(const SocketImpl* pImpl)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (_socketMap.erase(pImpl) != 0 && _waiting) _removedSockets.insert(pImpl);
+}
+
+
+bool PollSetSockets::empty() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _socketMap.empty();
+}
+
+
+std::size_t PollSetSockets::size() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _socketMap.size();
+}
+
+
+std::vector<Socket> PollSetSockets::clear()
+{
+	SocketMap removed;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		if (_waiting)
+		{
+			for (const auto& entry: _socketMap)
+			{
+				_removedSockets.insert(entry.first);
+			}
+		}
+		removed.swap(_socketMap);
+	}
+	std::vector<Socket> sockets;
+	sockets.reserve(removed.size());
+	std::ranges::transform(removed, std::back_inserter(sockets), [](const auto& entry) { return entry.second.first; });
+	return sockets;
+}
+
+
+PollSetSockets::WaitingScope::WaitingScope(PollSetSockets& sockets):
+	_sockets(sockets)
+{
+	Poco::FastMutex::ScopedLock lock(_sockets._mutex);
+	_sockets._removedSockets.clear();
+	_sockets._waiting = true;
+}
+
+
+PollSetSockets::WaitingScope::~WaitingScope()
+{
+	try
+	{
+		Poco::FastMutex::ScopedLock lock(_sockets._mutex);
+		_sockets._waiting = false;
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
+}
+
+
+PollSetSockets::EventScope::EventScope(const PollSetSockets& sockets):
+	_sockets(sockets),
+	_lock(sockets._mutex)
+{
+}
+
+
+void PollSetSockets::EventScope::report(PollSet::SocketModeMap& result, const void* pImpl, int mode) const
+{
+	if (mode == 0) return;
+	// A socket removed while poll() waited may have been destroyed and its
+	// address given to a socket added since, which the event is not for.
+	const auto it = _sockets._socketMap.find(pImpl);
+	if (it != _sockets._socketMap.end() && !_sockets._removedSockets.contains(pImpl))
+		result[it->second.first] |= mode;
+}
 
 
 #endif
