@@ -227,6 +227,7 @@ Security Fixes:
 - PR #5800 Upgrade bundled expat to 2.11.0 (CVE-2026-77214, CVE-2026-102633, CVE-2026-113351,
   CVE-2026-115506, CVE-2026-117610, CVE-2026-118370, CVE-2026-124317, CVE-2026-134703;
   CVE-2026-128241 concerns the xmlwf tool only, which is not bundled)
+- PR #5871 Upgrade bundled zlib to 1.4 (CVE-2026-85091, CVE-2026-4738)
 
 Bundled Third-Party Library Upgrades:
 
@@ -237,6 +238,8 @@ Bundled Third-Party Library Upgrades:
 - sqlite-vec 0.1.9 -- new optional bundled dependency (MIT OR Apache-2.0): vector search
   extension for Data/SQLite, compiled as a separate translation unit next to SQLite with
   SQLITE_CORE and SQLITE_VEC_STATIC; disabled by default
+- zlib 1.3.2 -> 1.4 (2 CVEs; see Security Fixes). The version has two components
+  ("1.4", ZLIB_VERNUM 0x1400).
 
 Features:
 
