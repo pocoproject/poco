@@ -35,6 +35,8 @@ DEPS="$(cd "$(dirname "$0")" && pwd)"
 #  - quill:  only supports specific OS/CPU combinations; the
 #    ENABLE_FASTLOGGER platform whitelist in the top-level CMakeLists.txt
 #    must be re-assessed against the new version.
+#  - png:    pnglibconf.h is upstream scripts/pnglibconf.h.prebuilt.
+#    Update it by hand.
 LIBS=(
 	"zlib                 gh     madler/zlib"
 	"pcre2                gh     PCRE2Project/pcre2"
