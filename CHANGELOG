@@ -248,6 +248,8 @@ Bundled Third-Party Library Upgrades:
 - sqlite3 3.53.4 -> 3.55.0 (10 CVEs; see Security Fixes). SQLite 3.54.0 needs Windows Vista or
   later; in 3.55.0 JSON integers that do not fit into 64 bits become floating-point values.
 - libpng 1.6.58 -> 1.6.59 (CVE-2026-46675; see Security Fixes)
+- 7-Zip (LZMA SDK) 26.02 -> 26.06 (upstream lists bug and vulnerability fixes without
+  CVE numbers)
 
 Features:
 

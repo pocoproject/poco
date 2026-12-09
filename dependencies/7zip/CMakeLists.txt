@@ -1,6 +1,6 @@
 # LZMA SDK (7-Zip)
-# Version: 26.02
-# Source: https://github.com/ip7z/7zip/releases/tag/26.02
+# Version: 26.06
+# Source: https://github.com/ip7z/7zip/releases/tag/26.06
 
 # Sources
 #file(GLOB SRCS_G "src/*.c")
