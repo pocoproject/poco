@@ -22,6 +22,7 @@
 #include "Poco/NObserver.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Exception.h"
+#include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
 #include <sstream>
@@ -551,6 +552,26 @@ namespace
 		NObserver<ConcurrentRemovalHandler, WritableNotification> _ow;
 		int _removeCount;
 	};
+
+	class ReadableHandler
+	{
+	public:
+		ReadableHandler() = default;
+		~ReadableHandler() = default;
+
+		void onReadable(const AutoPtr<ReadableNotification>&)
+		{
+			_readable.set();
+		}
+
+		[[nodiscard]] bool waitReadable(const Poco::Timespan& timeout)
+		{
+			return _readable.tryWait(static_cast<long>(timeout.totalMilliseconds()));
+		}
+
+	private:
+		Poco::Event _readable;
+	};
 }
 
 
@@ -969,6 +990,31 @@ void SocketReactorTest::testConcurrentHandlerRemoval()
 }
 
 
+void SocketReactorTest::testSocketAddedToIdleReactorIsPolled()
+{
+	ReadableHandler handler;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	SocketReactor::Params params;
+	params.sleep = 60000;
+	params.sleepLimit = 60000;
+	SocketReactor reactor(params);
+	Thread thread;
+	thread.start(reactor);
+
+	// The reactor has no socket and sleeps for a minute. The test also passes
+	// when the reactor has not started its sleep yet.
+	StreamSocket sock(ss.address());
+	StreamSocket accepted = ss.acceptConnection();
+	sock.sendBytes("x", 1);
+	reactor.addEventHandler(accepted, NObserver<ReadableHandler, ReadableNotification>(handler, &ReadableHandler::onReadable));
+	const bool readable = handler.waitReadable(Poco::Timespan(10, 0));
+
+	reactor.stop();
+	thread.join();
+	assertTrue (readable);
+}
+
+
 void SocketReactorTest::onReadable(const Poco::AutoPtr<Poco::Net::ReadableNotification>& pNf)
 {
 }
@@ -1005,6 +1051,7 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorRemove);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorClose);
 	CppUnit_addTest(pSuite, SocketReactorTest, testConcurrentHandlerRemoval);
+	CppUnit_addTest(pSuite, SocketReactorTest, testSocketAddedToIdleReactorIsPolled);
 
 	return pSuite;
 }
