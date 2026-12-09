@@ -355,6 +355,12 @@ void TextConverterTest::testFaultyEncoding()
 	errors = converter.convert("ab", result1);
 	assertEqual (result1, "?");
 	assertEqual (errors, 1);
+
+	// Every sequence the encoding gives up on is an error of its own.
+	std::string result2;
+	errors = converter.convert("abcd", result2);
+	assertEqual (result2, "??");
+	assertEqual (errors, 2);
 }
 
 

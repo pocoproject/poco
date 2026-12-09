@@ -72,7 +72,7 @@ std::size_t TextConverter::convert(
 			n = _inEncoding.queryConvert(it, read);
 		}
 
-		if (-1 > n)
+		if (-1 > n && (end - it) < -n)
 		{
 			it = end;
 		}
