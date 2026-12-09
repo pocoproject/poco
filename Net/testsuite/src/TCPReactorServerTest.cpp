@@ -195,6 +195,7 @@ namespace
 			if (_pos == _data.size())
 			{
 				if (_end == END_RESET) throw Poco::Net::ConnectionResetException();
+				if (_end == END_NOTHING && _blocking) _waited = true;
 				return _end == END_CLOSED ? 0 : -1;
 			}
 			const std::size_t n = std::min(static_cast<std::size_t>(length), _data.size() - _pos);
@@ -218,12 +219,20 @@ namespace
 			return _blocking;
 		}
 
+		[[nodiscard]] bool waited() const
+			/// Returns true if a blocking read found nothing, where a real
+			/// blocking socket would have waited.
+		{
+			return _waited;
+		}
+
 	private:
 		std::string _data;
 		std::size_t _pos = 0;
 		bool _blocking;
 		bool _secure;
 		End _end;
+		bool _waited = false;
 	};
 
 
@@ -429,19 +438,20 @@ void TCPReactorServerTest::testReadsHeldData()
 }
 
 
-void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
+void TCPReactorServerTest::dataBeforeErrorIsDelivered(bool blocking)
 {
 	// A peer that closes or is lost may be reported as an error, together
 	// with its last data being readable. The data is more than is read for
 	// one event: the rest must reach the receive callback before the
-	// connection closes.
+	// connection closes. Such an error may also come while the peer is still
+	// there; a blocking socket is then read only for what it holds.
 	const std::string data = pattern(100*1024);
-	const HoldingSocketImpl::End ends[] = {HoldingSocketImpl::END_CLOSED, HoldingSocketImpl::END_RESET};
+	const HoldingSocketImpl::End ends[] = {HoldingSocketImpl::END_CLOSED, HoldingSocketImpl::END_RESET, HoldingSocketImpl::END_NOTHING};
 	for (HoldingSocketImpl::End end: ends)
 	{
 		Recorder recorder;
 		ManualReactor reactor;
-		StreamSocket socket(new HoldingSocketImpl(data, false, false, end));
+		StreamSocket socket(new HoldingSocketImpl(data, blocking, false, end));
 		auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
 		pConnection->setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.received(pConn); });
 		pConnection->setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.closed(pConn); });
@@ -453,6 +463,7 @@ void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
 		assertTrue (recorder.closedConnections() == 0);
 
 		reactor.onError(0, "simulated error");
+		assertTrue (!static_cast<HoldingSocketImpl*>(socket.impl())->waited());
 		assertTrue (recorder.data() == data);
 		assertTrue (recorder.closedConnections() == 1);
 		assertTrue (recorder.everyCloseOnce());
@@ -465,6 +476,13 @@ void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
 		assertTrue (recorder.closedConnections() == 1);
 		assertTrue (recorder.everyCloseOnce());
 	}
+}
+
+
+void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
+{
+	dataBeforeErrorIsDelivered(false);
+	dataBeforeErrorIsDelivered(true);
 }
 
 

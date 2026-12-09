@@ -165,11 +165,14 @@ void TCPReactorServerConnection::onError(const AutoPtr<ErrorNotification>& pNf)
 	{
 		// What the peer sent before it closed or was lost is still there to
 		// be read. Where the poll reports a hang-up as an error, it comes
-		// together with the last of the data.
-		if (!_closed && !_socket.getBlocking())
+		// together with the last of the data. A blocking socket is read
+		// only for what has arrived, so that no read waits.
+		if (!_closed)
 		{
+			const bool blocking = _socket.getBlocking();
 			for (int reads = 0; reads < MAX_READS_ON_ERROR; ++reads)
 			{
+				if (blocking && _socket.available() <= 0) break;
 				if (readSome() != READ_DATA) break;
 			}
 		}
