@@ -37,6 +37,9 @@ DEPS="$(cd "$(dirname "$0")" && pwd)"
 #  - quill:  only supports specific OS/CPU combinations; the
 #    ENABLE_FASTLOGGER platform whitelist in the top-level CMakeLists.txt
 #    must be re-assessed against the new version.
+#  - pcre2:  has local modifications (pcre2_config.h instead of config.h,
+#    no C++ #error in pcre2_internal.h); pcre2.h, pcre2_chartables.c and
+#    pcre2_config.h come from upstream templates. Update them by hand.
 LIBS=(
 	"zlib                 gh     madler/zlib"
 	"pcre2                gh     PCRE2Project/pcre2"
