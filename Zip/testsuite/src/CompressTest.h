@@ -42,6 +42,12 @@ public:
 	void testAddRecursiveFollowsSymbolicLinksByDefault();
 	void testAddFilePreservesSymbolicLink();
 
+	void testAddFilePreservesUnixMode();
+	void testAddRecursivePreservesUnixMode();
+	void testDefaultAttributes();
+	void testPreserveUnixModeSkipsEntriesWithoutFile();
+	void testPreserveUnixModeOfSymbolicLinks();
+
 	void setUp();
 	void tearDown();
 

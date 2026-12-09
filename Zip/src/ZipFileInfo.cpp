@@ -48,6 +48,8 @@ ZipFileInfo::ZipFileInfo(const ZipLocalFileHeader& header):
 
 	if (getHostSystem() == ZipCommon::HS_UNIX)
 		setUnixAttributes();
+	else if (getHostSystem() == ZipCommon::HS_FAT && isDirectory())
+		setExternalFileAttributes(MSDOS_DIRECTORY);
 
 	_rawInfo[GENERAL_PURPOSE_POS+1] |= 0x08; // Set "language encoding flag" to indicate that filenames and paths are in UTF-8.
 
@@ -188,9 +190,15 @@ void ZipFileInfo::copyAttributes(const ZipFileInfo& info)
 
 void ZipFileInfo::setUnixMode(Poco::UInt16 mode)
 {
+	poco_assert_dbg (((mode & UNIX_FILE_TYPE_MASK) == UNIX_DIRECTORY_TYPE) == isDirectory());
 	// setHostSystem() would also change the version needed to extract.
 	_rawInfo[VERSIONMADEBY_POS + 1] = static_cast<char>(ZipCommon::HS_UNIX);
-	setExternalFileAttributes((static_cast<Poco::UInt32>(mode) << UNIX_MODE_SHIFT) | (getExternalFileAttributes() & MSDOS_ATTRIBUTES_MASK));
+	Poco::UInt32 attributes = static_cast<Poco::UInt32>(mode) << UNIX_MODE_SHIFT;
+	if ((mode & UNIX_OWNER_WRITE) == 0)
+		attributes |= MSDOS_READ_ONLY;
+	if ((mode & UNIX_FILE_TYPE_MASK) == UNIX_DIRECTORY_TYPE)
+		attributes |= MSDOS_DIRECTORY;
+	setExternalFileAttributes(attributes);
 }
 
 

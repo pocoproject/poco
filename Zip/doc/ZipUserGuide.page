@@ -219,3 +219,35 @@ the output directory.
 Note: on Windows and VxWorks, <*setPreserveSymbolicLinks*> has no effect and every mode of Decompress
 acts as <*AS_FILE*>. <*addSymbolicLink*> works on every platform.
 
+!!Unix File Modes
+By default, Compress stores no Unix file mode, except the fixed mode of a symbolic link entry: the host
+system of the attributes of an entry is MS-DOS, a directory entry has the MS-DOS directory attribute and a
+file entry no attribute, and the program that extracts the archive chooses the permissions of the file. To
+store the mode of each file, directory and symbolic link, set the option before adding files:
+
+    std::ofstream out("test.zip", std::ios::binary);
+    Compress c(out, true);
+    c.setPreserveUnixMode(true);
+    Poco::Path data("data");
+    data.makeDirectory();
+    c.addRecursive(data);
+    c.close();
+----
+<*addFile*> with a path and <*addRecursive*> then store the file type and the permission bits of each file
+and directory, with the set-user-ID, set-group-ID and sticky bits, in the external file attributes of the
+entry, as <*zip*> stores them. A program such as <*unzip*> restores them; <*unzip*> restores the
+set-user-ID, set-group-ID and sticky bits only with its option <*-K*>. A symbolic link that Compress follows
+gets the mode of the file that it points to; a symbolic link that Compress stores as a link entry (see
+<*setPreserveSymbolicLinks*>) gets the mode of the link itself.
+
+Note: an entry without a file on disk gets no mode: an entry added from a stream or with <*addDirectory*>,
+and the directory entries that Compress adds for the parent directories of an entry name. An entry added
+with <*addSymbolicLink*> keeps its fixed mode. Compress ignores a directory entry whose name the archive
+already has, so a directory that was first added in one of these ways has no mode when <*addRecursive*>
+adds it later.
+
+Note: Decompress does not apply the mode to the files it extracts. <*ZipFileInfo::getUnixMode*> returns the
+mode of an entry.
+
+Note: on Windows, <*setPreserveUnixMode*> has no effect.
+

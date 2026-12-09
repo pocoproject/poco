@@ -34,11 +34,24 @@ class Zip_API ZipFileInfo
 public:
 	static constexpr char HEADER[ZipCommon::HEADER_SIZE] = {'\x50', '\x4b', '\x01', '\x02'};
 
-	static constexpr Poco::UInt16 UNIX_SYMBOLIC_LINK_MODE = 0120777;
+	static constexpr Poco::UInt16 UNIX_FILE_TYPE_MASK = 0170000;
+		/// The bits of a Unix mode that hold the file type.
+
+	static constexpr Poco::UInt16 UNIX_REGULAR_FILE_TYPE = 0100000;
+		/// The file type regular file of a Unix mode.
+
+	static constexpr Poco::UInt16 UNIX_DIRECTORY_TYPE = 0040000;
+		/// The file type directory of a Unix mode.
+
+	static constexpr Poco::UInt16 UNIX_SYMBOLIC_LINK_TYPE = 0120000;
+		/// The file type symbolic link of a Unix mode.
+
+	static constexpr Poco::UInt16 UNIX_SYMBOLIC_LINK_MODE = UNIX_SYMBOLIC_LINK_TYPE | 0777;
 		/// The Unix mode of a symbolic link entry: the file type symbolic link and all permission bits.
 
 	ZipFileInfo(const ZipLocalFileHeader& header);
-		/// Creates a ZipFileInfo from a ZipLocalFileHeader
+		/// Creates a ZipFileInfo from a ZipLocalFileHeader. A directory entry whose host system is
+		/// MS-DOS gets the MS-DOS directory attribute.
 
 	ZipFileInfo(std::istream& in, bool assumeHeaderRead);
 		/// Creates the ZipFileInfo by parsing the input stream.
@@ -114,8 +127,10 @@ public:
 
 	void setUnixMode(Poco::UInt16 mode);
 		/// Sets the host system of the version made by to Unix and stores mode in the upper 16 bits of
-		/// the external file attributes. The version needed to extract and the lower 16 bits of the
-		/// external file attributes do not change.
+		/// the external file attributes. The lower 16 bits get the MS-DOS attributes that correspond
+		/// to mode: read-only if mode has no owner write permission, directory if its file type is
+		/// directory. The file type of mode must match the entry: directory for a directory entry,
+		/// another type for a file entry. The version needed to extract does not change.
 
 private:
 
@@ -220,9 +235,10 @@ private:
 		DEFAULT_UNIX_DIR_MODE  = 0755
 	};
 
-	static constexpr Poco::UInt16 UNIX_FILE_TYPE_MASK = 0170000;
 	static constexpr int UNIX_MODE_SHIFT = 16;
-	static constexpr Poco::UInt32 MSDOS_ATTRIBUTES_MASK = 0xFFFF;
+	static constexpr Poco::UInt16 UNIX_OWNER_WRITE = 0200;
+	static constexpr Poco::UInt32 MSDOS_READ_ONLY = 0x01;
+	static constexpr Poco::UInt32 MSDOS_DIRECTORY = 0x10;
 
 	char           _rawInfo[FULLHEADER_SIZE];
 	Poco::UInt32   _crc32;
@@ -412,7 +428,7 @@ inline Poco::UInt16 ZipFileInfo::getUnixMode() const
 
 inline bool ZipFileInfo::isSymbolicLink() const
 {
-	return (getUnixMode() & UNIX_FILE_TYPE_MASK) == (UNIX_SYMBOLIC_LINK_MODE & UNIX_FILE_TYPE_MASK);
+	return (getUnixMode() & UNIX_FILE_TYPE_MASK) == UNIX_SYMBOLIC_LINK_TYPE;
 }
 
 

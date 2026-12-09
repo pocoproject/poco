@@ -104,6 +104,18 @@ public:
 		///
 		/// See setPreserveSymbolicLinks() for more information.
 
+	void setPreserveUnixMode(bool flag);
+		/// If flag is true, addFile(const Poco::Path&, ...) and addRecursive() store the Unix mode,
+		/// the file type and the permission bits, of each file, directory and symbolic link that
+		/// they add, as Info-ZIP zip does. An entry without a file on disk, such as an entry added
+		/// from a stream or the parent directory of an entry name, gets no Unix mode. The default
+		/// is false. The option has no effect on Windows.
+
+	[[nodiscard]] bool getPreserveUnixMode() const;
+		/// Returns true if the Unix mode of files, directories and symbolic links is stored.
+		///
+		/// See setPreserveUnixMode() for more information.
+
 private:
 	enum
 	{
@@ -113,9 +125,15 @@ private:
 	Compress(const Compress&);
 	Compress& operator=(const Compress&);
 
-	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM, bool symbolicLink = false);
-		/// Either adds a file or a single directory entry (excluding subchildren) to the Zip file. the compression level will be ignored
-		/// for directories. If symbolicLink is true, the central directory entry gets the Unix mode of a symbolic link.
+	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM, std::optional<Poco::UInt16> unixMode = std::nullopt);
+		/// Adds a file or symbolic link entry to the Zip file. If unixMode has a value, the central directory entry gets this Unix mode.
+
+	void addDirectoryEntry(const Poco::Path& entryName, const Poco::DateTime& lastModifiedAt, std::optional<Poco::UInt16> unixMode);
+		/// Adds a directory entry and the entries of its parent directories that the archive does not
+		/// have yet. If unixMode has a value, the central directory entry of entryName gets this Unix mode.
+
+	void addSymbolicLinkEntry(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, Poco::UInt16 unixMode);
+		/// Adds a symbolic link entry with the given Unix mode, as addSymbolicLink() does.
 
 	void addFileRaw(std::istream& in, const ZipLocalFileHeader& hdr, const Poco::Path& fileName, const std::optional<ZipFileInfo>& info);
 		/// Copies an already compressed ZipEntry from in. The directory entry of the copy
@@ -123,6 +141,12 @@ private:
 
 	[[nodiscard]] bool storesAsSymbolicLink(const Poco::Path& file) const;
 		/// Returns true if the option is set, the platform supports symbolic links and file is one.
+
+	[[nodiscard]] std::optional<Poco::UInt16> preservedUnixMode(const Poco::Path& file, Poco::UInt16 fileType) const;
+		/// Returns fileType with the permission bits of file, or nothing if the option is not set or
+		/// the platform has no Unix modes. The bits are those of the link itself if fileType is
+		/// ZipFileInfo::UNIX_SYMBOLIC_LINK_TYPE, and of the file that a link points to otherwise.
+		/// Throws an IOException if the status of file cannot be read.
 
 private:
 	std::set<std::string>        _storeExtensions;
@@ -136,6 +160,7 @@ private:
 	Poco::UInt64				 _offset;
     std::string                  _comment;
 	bool                         _preserveSymbolicLinks;
+	bool                         _preserveUnixMode;
 
 	friend class Keep;
 	friend class Rename;
@@ -174,6 +199,18 @@ inline void Compress::setPreserveSymbolicLinks(bool flag)
 inline bool Compress::getPreserveSymbolicLinks() const
 {
 	return _preserveSymbolicLinks;
+}
+
+
+inline void Compress::setPreserveUnixMode(bool flag)
+{
+	_preserveUnixMode = flag;
+}
+
+
+inline bool Compress::getPreserveUnixMode() const
+{
+	return _preserveUnixMode;
 }
 
 

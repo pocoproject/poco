@@ -13,6 +13,7 @@
 #include "Poco/Zip/Compress.h"
 #include "Poco/Zip/Decompress.h"
 #include "Poco/Zip/ZipException.h"
+#include "Poco/Zip/ZipFileInfo.h"
 #include "Poco/Zip/ZipManipulator.h"
 #include "Poco/Zip/ZipStream.h"
 #include "Poco/Zip/ZipUtil.h"
@@ -27,8 +28,12 @@
 #include "CppUnit/TestSuite.h"
 #include <cstddef>
 #include <cstring>
+#include <filesystem>
 #include <initializer_list>
+#include <iterator>
+#include <map>
 #include <sstream>
+#include <system_error>
 
 
 using namespace Poco::Zip;
@@ -51,6 +56,48 @@ namespace
 		Poco::StreamCopier::copyStream(zipIn, out);
 		return out.str();
 	}
+
+
+	void createFile(const Poco::Path& path, const std::string& content)
+		/// Creates the file at path with the given content.
+	{
+		Poco::FileOutputStream ostr(path.toString());
+		ostr << content;
+	}
+
+
+	// The MS-DOS directory attribute in the low byte of the external file attributes.
+	constexpr Poco::UInt32 MSDOS_DIRECTORY_ATTRIBUTE = 0x10;
+
+	// The MS-DOS read-only attribute in the low byte of the external file attributes.
+	constexpr Poco::UInt32 MSDOS_READ_ONLY_ATTRIBUTE = 0x01;
+
+	// The position of the Unix mode in the upper 16 bits of the external file attributes.
+	constexpr int UNIX_MODE_SHIFT = 16;
+
+
+	[[nodiscard]] Poco::UInt32 externalFileAttributes(const ZipFileInfo& info)
+		/// Returns the external file attributes from the central directory header of info.
+	{
+		constexpr Poco::UInt32 EXTERNAL_FILE_ATTRIBUTES_POS = 38;
+		return ZipUtil::get32BitValue(info.createHeader().data(), EXTERNAL_FILE_ATTRIBUTES_POS);
+	}
+
+
+#if defined(POCO_OS_FAMILY_UNIX)
+	// The set-user-ID, set-group-ID and sticky bits, which a file system may refuse to set.
+	constexpr Poco::UInt16 SPECIAL_PERMISSIONS = 07000;
+
+
+	[[nodiscard]] Poco::UInt16 setPermissions(const Poco::Path& path, Poco::UInt16 permissions)
+		/// Sets the permissions of the file at path and returns those that the file system reports
+		/// afterwards.
+	{
+		const std::filesystem::path fsPath(path.toString());
+		std::filesystem::permissions(fsPath, static_cast<std::filesystem::perms>(permissions));
+		return static_cast<Poco::UInt16>(std::filesystem::status(fsPath).permissions() & std::filesystem::perms::mask);
+	}
+#endif
 
 
 #if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
@@ -625,6 +672,319 @@ void CompressTest::testAddFilePreservesSymbolicLink()
 }
 
 
+void CompressTest::testAddFilePreservesUnixMode()
+{
+	Poco::TemporaryFile dir;
+	dir.createDirectories();
+	const Poco::Path dirPath = Poco::Path::forDirectory(dir.path());
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	c.setPreserveUnixMode(true);
+	assertTrue (c.getPreserveUnixMode());
+#if defined(POCO_OS_FAMILY_UNIX)
+	// Position of the host system of the version needed to extract in the central directory header.
+	constexpr Poco::UInt32 VERSION_NEEDED_HOST_POS = 7;
+
+	struct Entry
+	{
+		std::string name;
+		Poco::UInt16 permissions;
+		Poco::UInt32 msdosAttributes;
+	};
+	const Entry entries[] =
+	{
+		{"tool", 0755, 0},
+		{"data.txt", 0640, 0},
+		{"readonly.txt", 0444, MSDOS_READ_ONLY_ATTRIBUTE},
+		{"setuid", 04755, 0}
+	};
+	std::map<std::string, Poco::UInt16> modes;
+	for (const auto& entry: entries)
+	{
+		const Poco::Path file(dirPath, entry.name);
+		createFile(file, "content");
+		const Poco::UInt16 permissions = setPermissions(file, entry.permissions);
+		if ((entry.permissions & SPECIAL_PERMISSIONS) == 0)
+			assertEqual (entry.permissions, permissions);
+		modes[entry.name] = static_cast<Poco::UInt16>(ZipFileInfo::UNIX_REGULAR_FILE_TYPE | permissions);
+		c.addFile(file, entry.name);
+	}
+	c.close();
+
+	std::istringstream in(out.str());
+	const ZipArchive archive(in);
+	for (const auto& entry: entries)
+	{
+		const auto it = archive.findFileInfo(entry.name);
+		assertTrue (it != archive.fileInfoEnd());
+		const Poco::UInt16 mode = modes.at(entry.name);
+		assertEqual (mode, it->second.getUnixMode());
+		assertTrue (ZipCommon::HS_UNIX == it->second.getHostSystem());
+		assertEqual (0, static_cast<int>(it->second.createHeader()[VERSION_NEEDED_HOST_POS]));
+		assertEqual ((static_cast<Poco::UInt32>(mode) << UNIX_MODE_SHIFT) | entry.msdosAttributes, externalFileAttributes(it->second));
+		const auto itHeader = archive.findHeader(entry.name);
+		assertTrue (itHeader != archive.headerEnd());
+		assertTrue (ZipCommon::HS_FAT == itHeader->second.getHostSystem());
+	}
+#else
+	const Poco::Path file(dirPath, "file.txt");
+	createFile(file, "content");
+	c.addFile(file, "file.txt");
+	c.close();
+
+	std::istringstream in(out.str());
+	const ZipArchive archive(in);
+	const auto it = archive.findFileInfo("file.txt");
+	assertTrue (it != archive.fileInfoEnd());
+	assertTrue (ZipCommon::HS_FAT == it->second.getHostSystem());
+	assertEqual (0u, externalFileAttributes(it->second));
+#endif
+}
+
+
+void CompressTest::testAddRecursivePreservesUnixMode()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	struct Entry
+	{
+		std::string name;
+		Poco::UInt16 fileType;
+		Poco::UInt16 permissions;
+		Poco::UInt32 msdosAttributes;
+	};
+	const Entry entries[] =
+	{
+		{"", ZipFileInfo::UNIX_DIRECTORY_TYPE, 0700, MSDOS_DIRECTORY_ATTRIBUTE},
+		{"bin/", ZipFileInfo::UNIX_DIRECTORY_TYPE, 0750, MSDOS_DIRECTORY_ATTRIBUTE},
+		{"sticky/", ZipFileInfo::UNIX_DIRECTORY_TYPE, 01755, MSDOS_DIRECTORY_ATTRIBUTE},
+		{"readonly/", ZipFileInfo::UNIX_DIRECTORY_TYPE, 0555, MSDOS_DIRECTORY_ATTRIBUTE | MSDOS_READ_ONLY_ATTRIBUTE},
+		{"bin/tool", ZipFileInfo::UNIX_REGULAR_FILE_TYPE, 0755, 0},
+		{"data.txt", ZipFileInfo::UNIX_REGULAR_FILE_TYPE, 0640, 0}
+	};
+	Poco::TemporaryFile root;
+	root.createDirectories();
+	const Poco::Path rootPath = Poco::Path::forDirectory(root.path());
+	std::map<std::string, Poco::UInt16> modes;
+	for (const auto& entry: entries)
+	{
+		const Poco::Path path(rootPath, Poco::Path(entry.name));
+		if (entry.fileType == ZipFileInfo::UNIX_DIRECTORY_TYPE)
+			Poco::File(path).createDirectories();
+		else
+			createFile(path, "content");
+		const Poco::UInt16 permissions = setPermissions(path, entry.permissions);
+		if ((entry.permissions & SPECIAL_PERMISSIONS) == 0)
+			assertEqual (entry.permissions, permissions);
+		modes[entry.name] = static_cast<Poco::UInt16>(entry.fileType | permissions);
+	}
+
+	// Without the root, and with the root as a/b/ below a parent directory entry a/.
+	const std::pair<bool, std::string> archives[] = {{true, ""}, {false, "a/b/"}};
+	for (const auto& [excludeRoot, prefix]: archives)
+	{
+		std::ostringstream out(std::ios::binary);
+		Compress c(out, true);
+		c.setPreserveUnixMode(true);
+		c.addRecursive(rootPath, ZipCommon::CM_DEFLATE, ZipCommon::CL_MAXIMUM, excludeRoot, Poco::Path(prefix));
+		c.close();
+
+		std::istringstream in(out.str());
+		const ZipArchive archive(in);
+		const auto entryCount = std::distance(archive.fileInfoBegin(), archive.fileInfoEnd());
+		for (const auto& entry: entries)
+		{
+			if (excludeRoot && entry.name.empty())
+				continue;
+			const auto it = archive.findFileInfo(prefix + entry.name);
+			assertTrue (it != archive.fileInfoEnd());
+			const Poco::UInt16 mode = modes.at(entry.name);
+			assertEqual (mode, it->second.getUnixMode());
+			assertEqual ((static_cast<Poco::UInt32>(mode) << UNIX_MODE_SHIFT) | entry.msdosAttributes, externalFileAttributes(it->second));
+		}
+		if (excludeRoot)
+		{
+			assertEqual (5, entryCount);
+		}
+		else
+		{
+			assertEqual (7, entryCount);
+			const auto itParent = archive.findFileInfo("a/");
+			assertTrue (itParent != archive.fileInfoEnd());
+			assertTrue (ZipCommon::HS_FAT == itParent->second.getHostSystem());
+			assertEqual (MSDOS_DIRECTORY_ATTRIBUTE, externalFileAttributes(itParent->second));
+		}
+	}
+#endif
+}
+
+
+void CompressTest::testDefaultAttributes()
+{
+	Poco::TemporaryFile root;
+	root.createDirectories();
+	const Poco::Path rootPath = Poco::Path::forDirectory(root.path());
+	const Poco::Path file(rootPath, "file.txt");
+	Poco::File(Poco::Path(rootPath, Poco::Path("dir/"))).createDirectories();
+	createFile(file, "content");
+	createFile(Poco::Path(rootPath, Poco::Path("dir/inner.txt")), "inner content");
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	assertTrue (!c.getPreserveUnixMode());
+	c.addFile(file, "a/b/single.txt");
+	std::istringstream content("content");
+	c.addFile(content, Poco::DateTime(), "s/t/file");
+	c.addDirectory(Poco::Path("d/"), Poco::DateTime());
+	c.addRecursive(rootPath, ZipCommon::CM_DEFLATE, ZipCommon::CL_MAXIMUM, false, Poco::Path("tree/"));
+	c.close();
+
+	std::istringstream in(out.str());
+	const ZipArchive archive(in);
+	for (auto it = archive.fileInfoBegin(); it != archive.fileInfoEnd(); ++it)
+	{
+		assertTrue (ZipCommon::HS_FAT == it->second.getHostSystem());
+		const Poco::UInt32 attributes = it->second.isDirectory() ? MSDOS_DIRECTORY_ATTRIBUTE : 0;
+		assertEqual (attributes, externalFileAttributes(it->second));
+	}
+	// a/, a/b/, a/b/single.txt, s/, s/t/, s/t/file, d/, tree/, tree/file.txt, tree/dir/ and tree/dir/inner.txt
+	assertEqual (11, std::distance(archive.fileInfoBegin(), archive.fileInfoEnd()));
+}
+
+
+void CompressTest::testPreserveUnixModeSkipsEntriesWithoutFile()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	Poco::TemporaryFile root;
+	root.createDirectories();
+	const Poco::Path rootPath = Poco::Path::forDirectory(root.path());
+	const Poco::Path file(rootPath, "file.txt");
+	const Poco::Path treePath(rootPath, Poco::Path("tree/"));
+	const Poco::Path tool(treePath, "tool");
+	const Poco::Path subdir(treePath, Poco::Path("sub/"));
+	Poco::File(subdir).createDirectories();
+	createFile(file, "content");
+	createFile(tool, "content");
+	assertEqual (0640, setPermissions(file, 0640));
+	assertEqual (0755, setPermissions(tool, 0755));
+	assertEqual (0750, setPermissions(subdir, 0750));
+
+	std::ostringstream out(std::ios::binary);
+	Compress c(out, true);
+	c.setPreserveUnixMode(true);
+	std::istringstream content("content");
+	c.addFile(content, Poco::DateTime(), "stream.txt");
+	c.addDirectory(Poco::Path("dir/"), Poco::DateTime());
+	c.addFile(file, "a/b/file");
+	// The directory entry a/ exists already, so the root of the tree gets no entry of its own.
+	c.addRecursive(treePath, ZipCommon::CM_DEFLATE, ZipCommon::CL_MAXIMUM, false, Poco::Path("a/"));
+	c.close();
+
+	std::istringstream in(out.str());
+	const ZipArchive archive(in);
+	const std::pair<std::string, Poco::UInt32> entriesWithoutMode[] =
+	{
+		{"stream.txt", 0},
+		{"dir/", MSDOS_DIRECTORY_ATTRIBUTE},
+		{"a/", MSDOS_DIRECTORY_ATTRIBUTE},
+		{"a/b/", MSDOS_DIRECTORY_ATTRIBUTE}
+	};
+	for (const auto& [name, attributes]: entriesWithoutMode)
+	{
+		const auto it = archive.findFileInfo(name);
+		assertTrue (it != archive.fileInfoEnd());
+		assertTrue (ZipCommon::HS_FAT == it->second.getHostSystem());
+		assertEqual (attributes, externalFileAttributes(it->second));
+	}
+	const std::pair<std::string, Poco::UInt16> entriesWithMode[] =
+	{
+		{"a/b/file", 0100640},
+		{"a/tool", 0100755},
+		{"a/sub/", 040750}
+	};
+	for (const auto& [name, mode]: entriesWithMode)
+	{
+		const auto it = archive.findFileInfo(name);
+		assertTrue (it != archive.fileInfoEnd());
+		assertEqual (mode, it->second.getUnixMode());
+	}
+#endif
+}
+
+
+void CompressTest::testPreserveUnixModeOfSymbolicLinks()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
+	Poco::TemporaryFile root;
+	root.createDirectories();
+	const Poco::Path rootPath = Poco::Path::forDirectory(root.path());
+	const Poco::Path file(rootPath, "file");
+	const Poco::Path dir(rootPath, Poco::Path("dir/"));
+	Poco::File(dir).createDirectories();
+	createFile(file, "content");
+	assertEqual (0755, setPermissions(file, 0755));
+	assertEqual (0750, setPermissions(dir, 0750));
+	const Poco::Path linkToFile(rootPath, "link-file");
+	const Poco::Path linkToDir(rootPath, "link-dir");
+	Poco::File("file").linkTo(linkToFile.toString());
+	Poco::File("dir").linkTo(linkToDir.toString());
+	for (const auto& link: {linkToFile, linkToDir})
+	{
+		// macOS and the BSDs change the permissions of the link itself, so that its mode differs from
+		// 0120777; Linux does not support it, and the error is ignored.
+		std::error_code error;
+		std::filesystem::permissions(link.toString(), std::filesystem::perms::owner_all, std::filesystem::perm_options::replace | std::filesystem::perm_options::nofollow, error);
+	}
+	const auto linkMode = [](const Poco::Path& link)
+	{
+		const std::filesystem::perms permissions = std::filesystem::symlink_status(link.toString()).permissions() & std::filesystem::perms::mask;
+		return static_cast<Poco::UInt16>(ZipFileInfo::UNIX_SYMBOLIC_LINK_TYPE | static_cast<Poco::UInt16>(permissions));
+	};
+	const auto compress = [&rootPath](bool preserveUnixMode, bool preserveSymbolicLinks)
+	{
+		std::ostringstream out(std::ios::binary);
+		Compress c(out, true);
+		c.setPreserveUnixMode(preserveUnixMode);
+		c.setPreserveSymbolicLinks(preserveSymbolicLinks);
+		c.addRecursive(rootPath, ZipCommon::CM_DEFLATE);
+		c.addSymbolicLink("file", Poco::DateTime(), "added-link");
+		c.close();
+		return out.str();
+	};
+	const auto unixMode = [this](const ZipArchive& archive, const std::string& name)
+	{
+		const auto it = archive.findFileInfo(name);
+		assertTrue (it != archive.fileInfoEnd());
+		return it->second.getUnixMode();
+	};
+
+	{
+		// The links are followed.
+		std::istringstream in(compress(true, false));
+		const ZipArchive archive(in);
+		assertEqual (0100755, unixMode(archive, "link-file"));
+		assertEqual (040750, unixMode(archive, "link-dir/"));
+		assertEqual (0120777, unixMode(archive, "added-link"));
+	}
+	{
+		// The links are stored as links.
+		std::istringstream in(compress(true, true));
+		const ZipArchive archive(in);
+		assertEqual (linkMode(linkToFile), unixMode(archive, "link-file"));
+		assertEqual (linkMode(linkToDir), unixMode(archive, "link-dir"));
+		assertTrue (archive.findFileInfo("link-dir/") == archive.fileInfoEnd());
+		assertEqual (0120777, unixMode(archive, "added-link"));
+	}
+	{
+		// The links are stored as links, without the Unix mode option.
+		std::istringstream in(compress(false, true));
+		const ZipArchive archive(in);
+		assertEqual (0120777, unixMode(archive, "link-file"));
+		assertEqual (0120777, unixMode(archive, "link-dir"));
+		assertEqual (0120777, unixMode(archive, "added-link"));
+	}
+#endif
+}
+
+
 void CompressTest::setUp()
 {
 }
@@ -655,6 +1015,11 @@ CppUnit::Test* CompressTest::suite()
 	CppUnit_addTest(pSuite, CompressTest, testAddRecursivePreservesSymbolicLinks);
 	CppUnit_addTest(pSuite, CompressTest, testAddRecursiveFollowsSymbolicLinksByDefault);
 	CppUnit_addTest(pSuite, CompressTest, testAddFilePreservesSymbolicLink);
+	CppUnit_addTest(pSuite, CompressTest, testAddFilePreservesUnixMode);
+	CppUnit_addTest(pSuite, CompressTest, testAddRecursivePreservesUnixMode);
+	CppUnit_addTest(pSuite, CompressTest, testDefaultAttributes);
+	CppUnit_addTest(pSuite, CompressTest, testPreserveUnixModeSkipsEntriesWithoutFile);
+	CppUnit_addTest(pSuite, CompressTest, testPreserveUnixModeOfSymbolicLinks);
 
 	return pSuite;
 }

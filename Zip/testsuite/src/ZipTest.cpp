@@ -2067,7 +2067,42 @@ void ZipTest::testSetUnixMode()
 	assertEqual (VERSION_20 & 0xFF, static_cast<int>(static_cast<unsigned char>(header[VERSION_MADE_BY_POS])));
 	assertEqual (3, static_cast<int>(header[VERSION_MADE_BY_HOST_POS]));
 	assertEqual (static_cast<int>(VERSION_20), static_cast<int>(ZipUtil::get16BitValue(header.data(), VERSION_NEEDED_POS)));
-	assertEqual (0xA1FF0010u, ZipUtil::get32BitValue(header.data(), EXTERNAL_FILE_ATTRIBUTES_POS));
+	assertEqual (0xA1FF0000u, ZipUtil::get32BitValue(header.data(), EXTERNAL_FILE_ATTRIBUTES_POS));
+
+	const std::pair<Poco::UInt16, Poco::UInt32> fileModes[] =
+	{
+		{0100444, 0x81240001},
+		{0100644, 0x81A40000}
+	};
+	for (const auto& [mode, attributes]: fileModes)
+	{
+		info.setUnixMode(mode);
+		assertEqual (attributes, ZipUtil::get32BitValue(info.createHeader().data(), EXTERNAL_FILE_ATTRIBUTES_POS));
+	}
+
+	constexpr std::string_view DIRECTORY_NAME = "d/";
+	const Entry directory{.name = DIRECTORY_NAME, .data = {}, .crc = 0, .compressedSize = 0, .uncompressedSize = 0};
+	std::string directoryData = localFile(directory);
+	const auto directoryRecordOffset = static_cast<Poco::UInt32>(directoryData.size());
+	const std::string directoryRecord = centralDirectoryEntry(directory);
+	directoryData += directoryRecord;
+	directoryData += endOfCentralDirectory(directoryRecordOffset, {}, ENTRY_COUNT, static_cast<Poco::UInt32>(directoryRecord.size()));
+	std::istringstream directoryIn(directoryData);
+	const ZipArchive directoryArchive(directoryIn);
+	const auto itDirectory = directoryArchive.findFileInfo(std::string(DIRECTORY_NAME));
+	assertTrue (itDirectory != directoryArchive.fileInfoEnd());
+	ZipFileInfo directoryInfo(itDirectory->second);
+	assertTrue (directoryInfo.isDirectory());
+	const std::pair<Poco::UInt16, Poco::UInt32> directoryModes[] =
+	{
+		{0040755, 0x41ED0010},
+		{0040555, 0x416D0011}
+	};
+	for (const auto& [mode, attributes]: directoryModes)
+	{
+		directoryInfo.setUnixMode(mode);
+		assertEqual (attributes, ZipUtil::get32BitValue(directoryInfo.createHeader().data(), EXTERNAL_FILE_ATTRIBUTES_POS));
+	}
 }
 
 
