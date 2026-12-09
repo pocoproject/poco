@@ -42,6 +42,7 @@
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/Timezone.h"
 #include "Poco/NumberParser.h"
+#include "Poco/RegularExpression.h"
 #include <sstream>
 
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
@@ -672,6 +673,118 @@ void FastLoggerChannelsTest::testFileRotationConflictThrows()
 }
 
 
+void FastLoggerChannelsTest::testPatternRepeatedFieldThrows()
+{
+	// Quill accepts each format attribute, one fraction-of-second token and one
+	// timestamp only once, and reads every % followed by ( as a field; it
+	// rejects any other pattern on the backend thread, and the logger then
+	// writes nothing. setChannel() must reject such a pattern instead.
+	AutoPtr<NullChannel> pNull(new NullChannel);
+	FastLogger& logger = FastLogger::get("TestAdapters.PatternRepeatedField");
+
+	const std::string rejected[] = {
+		"%q %l %t",                     // both are the abbreviated priority
+		"%s %v %t",                     // both are the message source
+		"%I %J %t",                     // both are the thread identifier
+		"%t %t",
+		"%Y-%m-%d [%p] %H:%M:%S %t",    // two date/time runs
+		"%H:%M:%S.%i.%F %t",            // two fractions of a second
+		"%%(message) %t",               // a literal % followed by (
+		"%t %("                         // an unknown specifier %(
+	};
+	for (const auto& pattern: rejected)
+	{
+		AutoPtr<PatternFormatter> pFmt(new PatternFormatter(pattern));
+		AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pNull));
+		try
+		{
+			logger.setChannel(pFc);
+			failmsg("setChannel must throw InvalidArgumentException for the pattern \"" + pattern + "\"");
+		}
+		catch (const Poco::InvalidArgumentException&) { }
+	}
+
+	// Literal text, such as the host name, may repeat.
+	const std::string accepted[] = {
+		"%Y-%m-%d %H:%M:%S.%i [%p] %s: %t",
+		"%N %N %t",
+		"%[a] %[a] %t",
+		"%% %% %t"
+	};
+	for (const auto& pattern: accepted)
+	{
+		AutoPtr<PatternFormatter> pFmt(new PatternFormatter(pattern));
+		AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pNull));
+		logger.setChannel(pFc);
+	}
+}
+
+
+void FastLoggerChannelsTest::testPatternDateSpecifiers()
+{
+	// A Poco date/time specifier must render with its Poco meaning, not with the
+	// meaning of the strftime specifier of the same letter (%W is the full weekday
+	// name in Poco and the week number in strftime).
+	const std::string tempFile = TemporaryFile::tempName() + "_datespec.log";
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%W|%w|%h|%A|%a|%Z|%f %t"));
+	pFmt->setProperty(PatternFormatter::PROP_TIMES, "UTC");
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.PatternDateSpecifiers");
+	logger.setChannel(pFc);
+	logger.setLevel(Message::PRIO_TRACE);
+	logger.information("dates");
+	logger.flush();
+
+	File f(tempFile);
+	assertTrue(f.exists() && f.getSize() > 0);
+	Poco::FileInputStream fis(tempFile);
+	std::string line;
+	std::getline(fis, line);
+	fis.close();
+
+	// full weekday|abbreviated weekday|hour (01 .. 12)|AM/PM|am/pm, rendered as
+	// AM/PM|RFC time zone differential|space-padded day, then the message text
+	const Poco::RegularExpression expected(
+		"(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\\|(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\|"
+		"(0[1-9]|1[0-2])\\|(AM|PM)\\|(AM|PM)\\|[+-][0-9]{4}\\|( [1-9]|[12][0-9]|3[01]) dates");
+	assertTrue(expected.match(line));
+
+	try { f.remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testPatternLiteralPercent()
+{
+	// A literal % between two date/time specifiers is a separator of the
+	// timestamp, also where it precedes a letter that strftime would read as a
+	// specifier, and a % that ends the pattern follows the literal text before it.
+	const std::string tempFile = TemporaryFile::tempName() + "_percent.log";
+	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
+	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%t|%H%%H:%M abc%"));
+	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+	FastLogger& logger = FastLogger::get("TestAdapters.PatternLiteralPercent");
+	logger.setChannel(pFc);
+	logger.setLevel(Message::PRIO_TRACE);
+	logger.information("percent");
+	logger.flush();
+
+	File f(tempFile);
+	assertTrue(f.exists() && f.getSize() > 0);
+	Poco::FileInputStream fis(tempFile);
+	std::string line;
+	std::getline(fis, line);
+	fis.close();
+
+	const Poco::RegularExpression expected("^percent\\|[0-9]{2}%H:[0-9]{2} abc%$");
+	assertTrue(expected.match(line));
+
+	try { f.remove(); } catch (...) {}
+}
+
+
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 void FastLoggerChannelsTest::testSyslogChannel()
 {
@@ -731,6 +844,9 @@ CppUnit::Test* FastLoggerChannelsTest::suite()
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testDirectApiStillFiltersWithPermissiveQuill);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testUnsupportedSettersThrow);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testFileRotationConflictThrows);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternRepeatedFieldThrows);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternDateSpecifiers);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternLiteralPercent);
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSyslogChannel);
 #endif
@@ -866,6 +982,24 @@ void FastLoggerChannelsTest::testUnsupportedSettersThrow()
 
 
 void FastLoggerChannelsTest::testFileRotationConflictThrows()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testPatternRepeatedFieldThrows()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testPatternDateSpecifiers()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testPatternLiteralPercent()
 {
 	// FastLogger not enabled
 }
