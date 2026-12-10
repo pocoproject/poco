@@ -183,7 +183,8 @@ public:
 	Session(Session&&) noexcept;
 		/// Creates a session by moving another one.
 		/// The moved-from session has no implementation: impl() returns nullptr,
-		/// and calls that need the implementation throw NullPointerException.
+		/// close() does nothing, and calls that need the implementation throw
+		/// NullPointerException.
 
 	Session& operator = (const Session&);
 		/// Assignment operator.
@@ -389,7 +390,7 @@ inline void Session::open(const std::string& connect)
 
 inline void Session::close()
 {
-	_pImpl->close();
+	if (_pImpl != nullptr) _pImpl->close();
 }
 
 
