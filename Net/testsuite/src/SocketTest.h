@@ -37,6 +37,7 @@ public:
 	void testMoveSubclass();
 	void testSocketWithoutImpl();
 	void testSwap();
+	void testMovedFromAddress();
 	void testPoll();
 	void testPollModes();
 	void testPollStress();

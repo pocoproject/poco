@@ -21,7 +21,9 @@
 #include "Poco/String.h"
 #include "Poco/Format.h"
 #include "Poco/Types.h"
+#include "Poco/Exception.h"
 #include <optional>
+#include <utility>
 
 
 using Poco::RefCountedObject;
@@ -226,15 +228,14 @@ IPAddress& IPAddress::operator = (const IPAddress& addr) noexcept = default;
 
 IPAddress& IPAddress::operator = (IPAddress&& addr) noexcept
 {
-	_pImpl = std::move(addr._pImpl);
+	if (&addr != this) _pImpl = std::move(addr._pImpl);
 	return *this;
 }
 
 
-const IPAddress::Impl* IPAddress::wildcardImpl()
+void IPAddress::throwNoImpl()
 {
-	static const Ptr pWildcard(new Poco::Net::Impl::IPv4AddressImpl);
-	return pWildcard.get();
+	throw NullPointerException("IPAddress has no implementation");
 }
 
 
@@ -557,8 +558,8 @@ void IPAddress::mask(const IPAddress& mask)
 void IPAddress::mask(const IPAddress& mask, const IPAddress& set)
 {
 	// Copies share the implementation object: only an unshared one is changed.
-	if (_pImpl == nullptr || _pImpl->referenceCount() > 1)
-		_pImpl = pImpl()->clone();
+	if (pImpl()->referenceCount() > 1)
+		_pImpl = _pImpl->clone();
 	_pImpl->mask(mask.pImpl(), set.pImpl());
 }
 
