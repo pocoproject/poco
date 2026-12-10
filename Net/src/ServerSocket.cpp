@@ -15,6 +15,7 @@
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/ServerSocketImpl.h"
 #include "Poco/Exception.h"
+#include <utility>
 
 
 namespace Poco::Net {
@@ -29,6 +30,17 @@ ServerSocket::ServerSocket(const Socket& socket): Socket(socket)
 {
 	checkImpl<ServerSocketImpl>(*this);
 }
+
+
+ServerSocket::ServerSocket(Socket&& socket): Socket(moveChecked<ServerSocketImpl>(std::move(socket)))
+{
+}
+
+
+ServerSocket::ServerSocket(const ServerSocket& socket) noexcept = default;
+
+
+ServerSocket::ServerSocket(ServerSocket&& socket) noexcept = default;
 
 
 ServerSocket::ServerSocket(const SocketAddress& address, int backlog): Socket(new ServerSocketImpl)
@@ -71,6 +83,20 @@ ServerSocket& ServerSocket::operator = (const Socket& socket)
 	Socket::operator = (socket);
 	return *this;
 }
+
+
+ServerSocket& ServerSocket::operator = (Socket&& socket)
+{
+	checkImpl<ServerSocketImpl>(socket);
+	Socket::operator = (std::move(socket));
+	return *this;
+}
+
+
+ServerSocket& ServerSocket::operator = (const ServerSocket& socket) noexcept = default;
+
+
+ServerSocket& ServerSocket::operator = (ServerSocket&& socket) noexcept = default;
 
 
 void ServerSocket::bind(const SocketAddress& address, bool reuseAddress)

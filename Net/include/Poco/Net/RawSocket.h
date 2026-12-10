@@ -52,9 +52,20 @@ public:
 		/// a RawSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	RawSocket(Socket&& socket);
+		/// Creates the RawSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// a RawSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
 	RawSocket(const RawSocket& socket) noexcept;
 		/// Creates the RawSocket with the SocketImpl
 		/// from another socket.
+
+	RawSocket(RawSocket&& socket) noexcept;
+		/// Creates the RawSocket with the SocketImpl
+		/// taken from another socket.
 
 	~RawSocket() override;
 		/// Destroys the RawSocket.
@@ -66,12 +77,22 @@ public:
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
 
+	RawSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a RawSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
 	RawSocket& operator = (const RawSocket& socket) noexcept;
 		/// Assignment operator.
 		///
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	RawSocket& operator = (RawSocket&& socket) noexcept;
+		/// Move assignment.
 
 	void connect(const SocketAddress& address);
 		/// Restricts incoming and outgoing

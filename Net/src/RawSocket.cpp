@@ -14,6 +14,7 @@
 
 #include "Poco/Net/RawSocket.h"
 #include "Poco/Net/RawSocketImpl.h"
+#include <utility>
 
 
 namespace Poco::Net {
@@ -44,7 +45,15 @@ RawSocket::RawSocket(const Socket& socket): Socket(socket)
 }
 
 
+RawSocket::RawSocket(Socket&& socket): Socket(moveChecked<RawSocketImpl>(std::move(socket)))
+{
+}
+
+
 RawSocket::RawSocket(const RawSocket& socket) noexcept = default;
+
+
+RawSocket::RawSocket(RawSocket&& socket) noexcept = default;
 
 
 RawSocket::RawSocket(SocketImpl* pImpl): Socket(pImpl)
@@ -66,7 +75,18 @@ RawSocket& RawSocket::operator = (const Socket& socket)
 }
 
 
+RawSocket& RawSocket::operator = (Socket&& socket)
+{
+	checkImpl<RawSocketImpl>(socket);
+	Socket::operator = (std::move(socket));
+	return *this;
+}
+
+
 RawSocket& RawSocket::operator = (const RawSocket& socket) noexcept = default;
+
+
+RawSocket& RawSocket::operator = (RawSocket&& socket) noexcept = default;
 
 
 void RawSocket::connect(const SocketAddress& address)

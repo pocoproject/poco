@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "UDPEchoServer.h"
 #include "Poco/Net/DatagramSocket.h"
+#include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/NetworkInterface.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Timespan.h"
@@ -21,12 +22,15 @@
 #include "Poco/Thread.h"
 #include <cstring>
 #include <type_traits>
+#include <utility>
 
 
 using Poco::Net::Socket;
 using Poco::Net::DatagramSocket;
+using Poco::Net::StreamSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::IPAddress;
+using Poco::Net::InvalidSocketException;
 #ifdef POCO_NET_HAS_INTERFACE
 	using Poco::Net::NetworkInterface;
 #endif
@@ -67,13 +71,24 @@ void DatagramSocketTest::testEcho()
 void DatagramSocketTest::testMoveDatagramSocket()
 {
 	static_assert(std::is_nothrow_copy_constructible_v<DatagramSocket> && std::is_nothrow_copy_assignable_v<DatagramSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<DatagramSocket> && std::is_nothrow_move_assignable_v<DatagramSocket>);
 
 	UDPEchoServer echoServer;
 	DatagramSocket ss0 = DatagramSocket();
 	char buffer[256];
 	ss0.connect(SocketAddress("127.0.0.1", echoServer.port()));
+	const auto* pImpl = ss0.impl();
 	DatagramSocket ss(std::move(ss0));
-	assertTrue (ss0.impl() == ss.impl());
+	assertTrue (ss.impl() == pImpl);
+	assertTrue (ss0.isNull());
+	try
+	{
+		ss0.sendBytes("hello", 5); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
 	int n = ss.sendBytes("hello", 5);
 	assertTrue (n == 5);
 	n = ss.receiveBytes(buffer, sizeof(buffer));
@@ -82,16 +97,65 @@ void DatagramSocketTest::testMoveDatagramSocket()
 
 	std::memset(buffer, 0, sizeof(buffer));
 	DatagramSocket ss1;
-	assertTrue (ss1.impl() != ss.impl());
+	assertTrue (ss1.impl() != pImpl);
 	ss1 = std::move(ss);
-	assertTrue (ss1.impl() == ss.impl());
-	n = ss.sendBytes("hello", 5);
+	assertTrue (ss1.impl() == pImpl);
+	assertTrue (ss.isNull());
+	n = ss1.sendBytes("hello", 5);
 	assertTrue (n == 5);
 	n = ss1.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n == 5);
 	assertTrue (std::string(buffer, n) == "hello");
-	ss.close();
+	ss.close(); // NOLINT(bugprone-use-after-move)
 	ss1.close();
+
+	Socket socket = DatagramSocket(SocketAddress::IPv4);
+	const auto* pSocketImpl = socket.impl();
+	DatagramSocket converted(std::move(socket));
+	assertTrue (converted.impl() == pSocketImpl);
+	assertTrue (socket.isNull()); // NOLINT(bugprone-use-after-move)
+	StreamSocket stream(SocketAddress::IPv4);
+	try
+	{
+		const DatagramSocket incompatible(std::move(stream));
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	const DatagramSocket copiedWithoutImpl(socket);
+	assertTrue (copiedWithoutImpl.isNull());
+	const DatagramSocket withoutImpl(std::move(socket));
+	assertTrue (withoutImpl.isNull());
+
+	try
+	{
+		converted = std::move(stream);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	assertTrue (converted.impl() == pSocketImpl);
+	const Socket& streamRef = stream;
+	try
+	{
+		converted = streamRef;
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertTrue (converted.impl() == pSocketImpl);
+	converted = std::move(socket);
+	assertTrue (converted.isNull());
+	Socket other = DatagramSocket(SocketAddress::IPv4);
+	const auto* pOtherImpl = other.impl();
+	converted = std::move(other);
+	assertTrue (converted.impl() == pOtherImpl);
+	assertTrue (other.isNull()); // NOLINT(bugprone-use-after-move)
 }
 
 

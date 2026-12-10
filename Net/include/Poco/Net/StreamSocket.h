@@ -74,9 +74,20 @@ public:
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	StreamSocket(Socket&& socket);
+		/// Creates the StreamSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// a StreamSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
 	StreamSocket(const StreamSocket& socket) noexcept;
 		/// Creates the StreamSocket with the SocketImpl
 		/// from another socket.
+
+	StreamSocket(StreamSocket&& socket) noexcept;
+		/// Creates the StreamSocket with the SocketImpl
+		/// taken from another socket.
 
 	~StreamSocket() override;
 		/// Destroys the StreamSocket.
@@ -88,12 +99,22 @@ public:
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
 
+	StreamSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a StreamSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
 	StreamSocket& operator = (const StreamSocket& socket) noexcept;
 		/// Assignment operator.
 		///
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	StreamSocket& operator = (StreamSocket&& socket) noexcept;
+		/// Move assignment.
 
 	void connect(const SocketAddress& address);
 		/// Initializes the socket and establishes a connection to

@@ -18,16 +18,23 @@
 #include "CppUnit/TestSuite.h"
 #include "MulticastEchoServer.h"
 #include "Poco/Net/MulticastSocket.h"
+#include "Poco/Net/DatagramSocket.h"
+#include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Timespan.h"
 #include "Poco/Stopwatch.h"
+#include <type_traits>
+#include <utility>
 
 
 using Poco::Net::Socket;
 using Poco::Net::MulticastSocket;
+using Poco::Net::DatagramSocket;
+using Poco::Net::StreamSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::IPAddress;
+using Poco::Net::InvalidSocketException;
 using Poco::Timespan;
 using Poco::Stopwatch;
 using Poco::TimeoutException;
@@ -72,6 +79,68 @@ void MulticastSocketTest::testMulticast()
 }
 
 
+void MulticastSocketTest::testMove()
+{
+	static_assert(std::is_nothrow_copy_constructible_v<MulticastSocket> && std::is_nothrow_copy_assignable_v<MulticastSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<MulticastSocket> && std::is_nothrow_move_assignable_v<MulticastSocket>);
+
+	MulticastSocket source(SocketAddress::IPv4);
+	const auto* pImpl = source.impl();
+	MulticastSocket ms(std::move(source));
+	assertTrue (ms.impl() == pImpl);
+	assertTrue (source.isNull());
+	try
+	{
+		source.setLoopback(true); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+
+	MulticastSocket target(SocketAddress::IPv4);
+	target = std::move(ms);
+	assertTrue (target.impl() == pImpl);
+	assertTrue (ms.isNull()); // NOLINT(bugprone-use-after-move)
+
+	Socket socket = DatagramSocket(SocketAddress::IPv4);
+	const auto* pSocketImpl = socket.impl();
+	MulticastSocket converted(std::move(socket));
+	assertTrue (converted.impl() == pSocketImpl);
+	assertTrue (socket.isNull()); // NOLINT(bugprone-use-after-move)
+	StreamSocket stream(SocketAddress::IPv4);
+	try
+	{
+		const MulticastSocket incompatible(std::move(stream));
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	const MulticastSocket withoutImpl(std::move(socket));
+	assertTrue (withoutImpl.isNull());
+
+	try
+	{
+		converted = std::move(stream);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	assertTrue (converted.impl() == pSocketImpl);
+	converted = std::move(socket);
+	assertTrue (converted.isNull());
+	Socket other = DatagramSocket(SocketAddress::IPv4);
+	const auto* pOtherImpl = other.impl();
+	converted = std::move(other);
+	assertTrue (converted.impl() == pOtherImpl);
+	assertTrue (other.isNull()); // NOLINT(bugprone-use-after-move)
+}
+
+
 void MulticastSocketTest::setUp()
 {
 }
@@ -88,6 +157,7 @@ CppUnit::Test* MulticastSocketTest::suite()
 #if (POCO_OS != POCO_OS_FREE_BSD) // TODO
 	CppUnit_addTest(pSuite, MulticastSocketTest, testMulticast);
 #endif
+	CppUnit_addTest(pSuite, MulticastSocketTest, testMove);
 	return pSuite;
 }
 

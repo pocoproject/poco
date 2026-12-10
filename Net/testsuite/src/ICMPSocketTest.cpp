@@ -11,11 +11,14 @@
 #include "ICMPSocketTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "TestRawSocket.h"
 #include "UDPEchoServer.h"
 #include "Poco/Net/ICMPSocket.h"
 #include "Poco/Net/ICMPPacket.h"
 #include "Poco/Net/ICMPPacketImpl.h"
 #include "Poco/Net/ICMPv4PacketImpl.h"
+#include "Poco/Net/DatagramSocket.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Exception.h"
@@ -27,10 +30,13 @@
 #include <cstring>
 #include <initializer_list>
 #include <type_traits>
+#include <utility>
 
 
 using Poco::Net::Socket;
 using Poco::Net::ICMPSocket;
+using Poco::Net::DatagramSocket;
+using Poco::Net::InvalidSocketException;
 using Poco::Net::ICMPPacket;
 using Poco::Net::ICMPPacketImpl;
 using Poco::Net::ICMPv4PacketImpl;
@@ -233,6 +239,111 @@ void ICMPSocketTest::testAssign()
 	ICMPSocket s2(s1);
 }
 
+
+void ICMPSocketTest::testMove()
+{
+	static_assert(std::is_nothrow_copy_constructible_v<ICMPSocket> && std::is_nothrow_copy_assignable_v<ICMPSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<ICMPSocket> && std::is_nothrow_move_assignable_v<ICMPSocket>);
+
+	Socket movedFrom = DatagramSocket(SocketAddress::IPv4);
+	const Socket taken(std::move(movedFrom));
+	ICMPSocket withoutImpl(std::move(movedFrom)); // NOLINT(bugprone-use-after-move)
+	assertTrue (withoutImpl.isNull());
+	ICMPSocket moved(std::move(withoutImpl));
+	assertTrue (moved.isNull());
+	withoutImpl = std::move(moved);
+	assertTrue (withoutImpl.isNull());
+	moved = std::move(movedFrom); // NOLINT(bugprone-use-after-move)
+	assertTrue (moved.isNull());
+
+	DatagramSocket datagram(SocketAddress::IPv4);
+	try
+	{
+		const ICMPSocket incompatible(std::move(datagram));
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (datagram.isNull());
+	try
+	{
+		withoutImpl = std::move(datagram);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (datagram.isNull());
+	assertTrue (withoutImpl.isNull());
+
+	TestRawSocket raw;
+	try
+	{
+		const ICMPSocket incompatible(std::move(raw));
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (raw.isNull());
+	try
+	{
+		withoutImpl = std::move(raw);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (raw.isNull());
+	assertTrue (withoutImpl.isNull());
+
+	if (!icmpAvailable()) return;
+
+	ICMPSocket source(IPAddress::IPv4);
+	const auto* pImpl = source.impl();
+	ICMPSocket s(std::move(source));
+	assertTrue (s.impl() == pImpl);
+	assertTrue (source.isNull());
+	try
+	{
+		(void) source.dataSize(); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+
+	ICMPSocket target(IPAddress::IPv4);
+	target = std::move(s);
+	assertTrue (target.impl() == pImpl);
+	assertTrue (s.isNull()); // NOLINT(bugprone-use-after-move)
+
+	Socket socket = ICMPSocket(IPAddress::IPv4);
+	const auto* pSocketImpl = socket.impl();
+	ICMPSocket converted(std::move(socket));
+	assertTrue (converted.impl() == pSocketImpl);
+	assertTrue (socket.isNull()); // NOLINT(bugprone-use-after-move)
+	try
+	{
+		converted = std::move(datagram);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (datagram.isNull());
+	assertTrue (converted.impl() == pSocketImpl);
+	converted = std::move(socket);
+	assertTrue (converted.isNull());
+	Socket other = ICMPSocket(IPAddress::IPv4);
+	const auto* pOtherImpl = other.impl();
+	converted = std::move(other);
+	assertTrue (converted.impl() == pOtherImpl);
+	assertTrue (other.isNull()); // NOLINT(bugprone-use-after-move)
+}
+
+
 void ICMPSocketTest::testSendToReceiveFrom()
 {
 	if (!icmpAvailable()) return;
@@ -334,6 +445,7 @@ CppUnit::Test* ICMPSocketTest::suite()
 	CppUnit_addTest(pSuite, ICMPSocketTest, testReplyTimeSmallDataSize);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testSendToReceiveFrom);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testAssign);
+	CppUnit_addTest(pSuite, ICMPSocketTest, testMove);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testMTULoopback);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testMTU);
 

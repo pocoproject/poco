@@ -27,6 +27,7 @@ public:
 	void testEchoIPv4();
 	void testSendToReceiveFromIPv4();
 	void testEchoIPv4Move();
+	void testMove();
 
 	void setUp() override;
 	void tearDown() override;

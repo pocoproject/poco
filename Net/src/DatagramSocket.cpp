@@ -14,6 +14,7 @@
 
 #include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/DatagramSocketImpl.h"
+#include <utility>
 
 
 namespace Poco::Net {
@@ -44,7 +45,15 @@ DatagramSocket::DatagramSocket(const Socket& socket): Socket(socket)
 }
 
 
+DatagramSocket::DatagramSocket(Socket&& socket): Socket(moveChecked<DatagramSocketImpl>(std::move(socket)))
+{
+}
+
+
 DatagramSocket::DatagramSocket(const DatagramSocket& socket) noexcept = default;
+
+
+DatagramSocket::DatagramSocket(DatagramSocket&& socket) noexcept = default;
 
 
 DatagramSocket::DatagramSocket(SocketImpl* pImpl): Socket(pImpl)
@@ -66,7 +75,18 @@ DatagramSocket& DatagramSocket::operator = (const Socket& socket)
 }
 
 
+DatagramSocket& DatagramSocket::operator = (Socket&& socket)
+{
+	checkImpl<DatagramSocketImpl>(socket);
+	Socket::operator = (std::move(socket));
+	return *this;
+}
+
+
 DatagramSocket& DatagramSocket::operator = (const DatagramSocket& socket) noexcept = default;
+
+
+DatagramSocket& DatagramSocket::operator = (DatagramSocket&& socket) noexcept = default;
 
 
 void DatagramSocket::connect(const SocketAddress& address)
