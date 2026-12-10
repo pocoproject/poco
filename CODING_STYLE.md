@@ -1587,6 +1587,18 @@ for (const auto& [name, value]: headers)
 }
 ```
 
+#### Recommendation 87
+
+Declare a local variable `const` when its value does not change after initialization, including an array of test
+data or a lookup table. Where the value is known at compile time, the variable is `constexpr` (Rule 96). A scoped
+lock or another object that is used only for its constructor and destructor may be declared `const`, but need not be.
+
+Exceptions, which are not declared `const`:
+
+- a variable that is moved from or returned by the function, because a `const` object is copied where a non-const
+  one would be moved;
+- a pointer variable (`T* const`).
+
 
 ## 12 Pointers and References
 
