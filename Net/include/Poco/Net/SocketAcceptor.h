@@ -157,7 +157,6 @@ public:
 		/// registered handlers.
 	{
 		StreamSocket sock = _reactorSocket.acceptConnection();
-		_pReactor->wakeUp();
 		(void) createServiceHandler(sock);
 	}
 

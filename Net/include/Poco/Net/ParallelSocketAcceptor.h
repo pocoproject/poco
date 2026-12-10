@@ -140,7 +140,6 @@ public:
 		/// Accepts a connection on the registered socket and creates the event handler.
 	{
 		StreamSocket sock = _reactorSocket.acceptConnection();
-		_pReactor->wakeUp();
 		(void) createServiceHandler(sock);
 	}
 
