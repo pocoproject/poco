@@ -50,10 +50,6 @@ inline constexpr Poco::Int32 BSON_MIN_DOCUMENT_SIZE = 5;
 /// Minimum BSON string size (1 byte for the null terminator).
 inline constexpr Poco::Int32 BSON_MIN_STRING_SIZE = 1;
 
-/// No longer used; MAX_MESSAGE_SIZE_BYTES limits messages in both directions.
-POCO_DEPRECATED("use MAX_MESSAGE_SIZE_BYTES")
-inline constexpr Poco::Int32 OP_MSG_MAX_SIZE = 48 * 1024 * 1024;
-
 /// Maximum size of a message in either direction, header included
 /// (hello.maxMessageSizeBytes). The server closes the connection on a larger
 /// request. It also bounds every document and value that is read.
