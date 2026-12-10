@@ -116,6 +116,10 @@ public:
 	[[nodiscard]] bool canTransact() const override;
 		/// Returns true if session has transaction capabilities.
 
+	[[nodiscard]] bool canAutoBegin() const override;
+		/// Returns false. SQLite disables autocommit when a transaction is
+		/// already open, including one started with SQL BEGIN or SAVEPOINT.
+
 	[[nodiscard]] bool isTransaction() const override;
 		/// Returns true iff a transaction is a transaction is in progress, false otherwise.
 		/// Returns false once the session is closed.
@@ -225,6 +229,12 @@ private:
 inline bool SessionImpl::canTransact() const
 {
 	return true;
+}
+
+
+inline bool SessionImpl::canAutoBegin() const
+{
+	return false;
 }
 
 

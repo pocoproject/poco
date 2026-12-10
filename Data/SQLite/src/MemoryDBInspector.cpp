@@ -479,10 +479,8 @@ void MemoryDBInspector::checkSQLAllowed(const std::string& sql)
 	//
 	// Deliberately NOT Statement::isSelect(): that is gated on
 	// SessionImpl::shouldParse(), i.e. the session feature "sqlParse", which
-	// defaults to false - so it would report "unspecified" here. Turning the
-	// feature on is not ours to do: it is session-wide state the owner did not ask
-	// for, and Statement::checkBeginTransaction uses it to decide whether to open a
-	// transaction, so flipping it would change when the owner's transactions start.
+	// defaults to false - so it would report "unspecified" here. Only the
+	// owner should change this session-wide setting.
 	Parser::SQLParserResult result;
 	if (!Parser::SQLParser::parse(sql, &result) || !result.isValid())
 	{
