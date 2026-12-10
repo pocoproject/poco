@@ -26,6 +26,8 @@ public:
 	~SecureStreamSocketTest() override;
 
 	void testSendReceive();
+	void testMove();
+	void testMoveConversion();
 	void testPeek();
 	void testBufVecAndBufferOverloadsRefused();
 	void testReleaseSocketRefused();
