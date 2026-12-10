@@ -397,6 +397,13 @@ bool HTTPDigestCredentials::verifyAuthParams(const HTTPRequest& request, const H
 		const std::string ha2 = digest(engine, request.getMethod(), request.getURI());
 		response = digest(engine, ha1, nonce, nc, cnonce, qop, ha2);
 	}
+	else
+	{
+		// A quality of protection other than auth is not implemented, so no response is
+		// computed for it. Without this, the empty response would be compared with the
+		// response parameter, and an empty one would verify.
+		return false;
+	}
 	return DigestEngine::constantTimeEquals(response, params.get(RESPONSE_PARAM));
 }
 

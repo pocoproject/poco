@@ -419,6 +419,24 @@ void HTTPCredentialsTest::testVerifyAuthInfoQoPSHA256() {
 	assertTrue (!sha256SessCreds.verifyAuthInfo(sha256SessRequest));
 }
 
+
+void HTTPCredentialsTest::testVerifyAuthInfoUnsupportedQoP()
+{
+	HTTPDigestCredentials creds("user", "s3cr3t");
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/digest/");
+
+	// A qop the client asks for that the server does not implement must not verify.
+	request.set("Authorization", "Digest nonce=\"212573bb90170538efad012978ab811f\", realm=\"TestDigest\", response=\"\", uri=\"/digest/\", username=\"user\", qop=auth-int");
+	assertTrue (!creds.verifyAuthInfo(request));
+
+	request.set("Authorization", "Digest cnonce=\"f9c80ffd1c3bc4ee47ed92b704ba75a4\", nc=00000001, nonce=\"212573bb90170538efad012978ab811f\", realm=\"TestDigest\", response=\"\", uri=\"/digest/\", username=\"user\", qop=\"auth-int\"");
+	assertTrue (!creds.verifyAuthInfo(request));
+
+	request.set("Authorization", "Digest nonce=\"212573bb90170538efad012978ab811f\", realm=\"TestDigest\", response=\"\", uri=\"/digest/\", username=\"user\", qop=xyzzy");
+	assertTrue (!creds.verifyAuthInfo(request));
+}
+
+
 void HTTPCredentialsTest::testIsAlgorithmSupported() {
 	HTTPDigestCredentials sha256Creds("user", "s3cr3t");
 
@@ -468,6 +486,7 @@ CppUnit::Test* HTTPCredentialsTest::suite()
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfo);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfoQoP);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfoQoPSHA256);
+	CppUnit_addTest(pSuite, HTTPCredentialsTest, testVerifyAuthInfoUnsupportedQoP);
 	CppUnit_addTest(pSuite, HTTPCredentialsTest, testIsAlgorithmSupported);
 
 	return pSuite;
