@@ -237,8 +237,9 @@ public:
 
 			const bool wakeUpRequested = woken && _wakeUpRequested.exchange(false);
 			const bool expired = !infinite && start.isElapsed(timeout.totalMicroseconds());
-			// A wake-up by add() or update() alone waits again: the caller takes an empty result for a timeout.
-			if (!result.empty() || !woken || wakeUpRequested || expired) return result;
+			// A wait that ends early without events, or a wake-up by add() or update() alone,
+			// waits again: the caller takes an empty result for a timeout.
+			if (!result.empty() || (rc > 0 && !woken) || wakeUpRequested || expired) return result;
 		}
 	}
 

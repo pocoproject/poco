@@ -1070,10 +1070,9 @@ void PollSetTest::testPollTimeoutBeyondIntMilliseconds()
 
 void PollSetTest::testPollTimeoutWithFractionOfMillisecond()
 {
-	// Only the epoll and kqueue implementations wait for the rest of a timeout after a wait
-	// that ends early; on Windows, they measure the time in steps of the system timer.
-#if (defined(POCO_HAVE_FD_EPOLL) && !defined(POCO_OS_FAMILY_WINDOWS)) || defined(POCO_HAVE_FD_KQUEUE)
-	// epoll_wait() takes whole milliseconds
+	// On Windows, waits are measured in steps of the system timer.
+#if (defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)) && !defined(POCO_OS_FAMILY_WINDOWS)
+	// epoll_wait() and poll() take whole milliseconds
 	static constexpr Timespan::TimeDiff TIMEOUT_US = 1500;
 
 	ServerSocket server(SocketAddress("127.0.0.1", 0));

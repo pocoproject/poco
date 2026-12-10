@@ -17,7 +17,7 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/IOLock.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timestamp.h"
+#include "Poco/Clock.h"
 #include <algorithm>
 #include <iterator>
 #include <limits>
@@ -39,11 +39,13 @@ namespace {
 
 int pollMilliseconds(const Poco::Timespan& remainingTime)
 	/// Returns the remaining time in milliseconds for epoll_wait() and poll(),
-	/// limited to INT_MAX; a negative time is returned as -1, which they take
-	/// as no timeout.
+	/// rounded up and limited to INT_MAX; a negative time is returned as -1,
+	/// which they take as no timeout.
 {
 	if (remainingTime < 0) return -1;
-	return static_cast<int>(std::min<Poco::Int64>(remainingTime.totalMilliseconds(), std::numeric_limits<int>::max()));
+	// Rounded up: a rest of less than a millisecond would be a wait of 0, which returns at once.
+	const Poco::Int64 milliseconds = remainingTime.totalMilliseconds() + (remainingTime.totalMicroseconds() % 1000 != 0 ? 1 : 0);
+	return static_cast<int>(std::min<Poco::Int64>(milliseconds, std::numeric_limits<int>::max()));
 }
 
 
@@ -59,12 +61,11 @@ int pollMilliseconds(const Poco::Timespan& remainingTime)
 namespace {
 
 
-[[nodiscard]] bool keepWaiting(const Poco::Timestamp& start, Poco::Timespan& remainingTime)
+[[nodiscard]] bool keepWaiting(const Poco::Clock& start, Poco::Timespan& remainingTime)
 	/// Deducts the time elapsed since start from remainingTime.
 	/// Returns false if no time remains.
 {
-	Poco::Timestamp end;
-	Poco::Timespan waited = end - start;
+	const Poco::Timespan waited(start.elapsed());
 	if (waited < remainingTime)
 	{
 		remainingTime -= waited;
@@ -91,7 +92,7 @@ template <typename Event, typename Wait>
 	Poco::Timespan remainingTime(timeout);
 	while (true)
 	{
-		Poco::Timestamp start;
+		const Poco::Clock start;
 		const int rc = wait(events.data(), static_cast<int>(events.size()), remainingTime);
 		if (rc == 0)
 		{
