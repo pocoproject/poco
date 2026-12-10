@@ -20,6 +20,7 @@
 #include "Poco/Crypto/RSAKey.h"
 #include "Poco/NumberFormatter.h"
 #include <iostream>
+#include <memory>
 #include <utility>
 
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
@@ -532,8 +533,8 @@ EVP_PKEY* EVPPKey::duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey)
 		throw OpenSSLException(getError(msg));
 	}
 #else
-	*pToKey = EVP_PKEY_new();
-	if (!*pToKey)
+	std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pKey(EVP_PKEY_new(), &EVP_PKEY_free);
+	if (pKey == nullptr)
 	{
 		std::string msg = "EVPPKey::duplicate():EVP_PKEY_new()\n";
 		throw NullPointerException(getError(msg));
@@ -547,12 +548,10 @@ EVP_PKEY* EVPPKey::duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey)
 			RSA* pRSA = EVP_PKEY_get1_RSA(const_cast<EVP_PKEY*>(pFromKey));
 			if (pRSA)
 			{
-				int rc = EVP_PKEY_set1_RSA(*pToKey, pRSA);
+				int rc = EVP_PKEY_set1_RSA(pKey.get(), pRSA);
 				RSA_free(pRSA);
 				if (rc != 1)
 				{
-					EVP_PKEY_free(*pToKey);
-					*pToKey = nullptr;
 					throw OpenSSLException("EVPPKey::duplicate():EVP_PKEY_set1_RSA()");
 				}
 			}
@@ -568,9 +567,9 @@ EVP_PKEY* EVPPKey::duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey)
 			EC_KEY* pEC = EVP_PKEY_get1_EC_KEY(const_cast<EVP_PKEY*>(pFromKey));
 			if (pEC)
 			{
-				EVP_PKEY_set1_EC_KEY(*pToKey, pEC);
+				EVP_PKEY_set1_EC_KEY(pKey.get(), pEC);
 				EC_KEY_free(pEC);
-				int cmp = EVP_PKEY_cmp_parameters(*pToKey, pFromKey);
+				int cmp = EVP_PKEY_cmp_parameters(pKey.get(), pFromKey);
 				if (cmp < 0)
 				{
 					std::string msg = "EVPPKey::duplicate():EVP_PKEY_cmp_parameters()\n";
@@ -578,7 +577,7 @@ EVP_PKEY* EVPPKey::duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey)
 				}
 				if (0 == cmp)
 				{
-					if(!EVP_PKEY_copy_parameters(*pToKey, pFromKey))
+					if (!EVP_PKEY_copy_parameters(pKey.get(), pFromKey))
 					{
 						std::string msg = "EVPPKey::duplicate():EVP_PKEY_copy_parameters()\n";
 						throw OpenSSLException(getError(msg));
@@ -596,6 +595,7 @@ EVP_PKEY* EVPPKey::duplicate(const EVP_PKEY* pFromKey, EVP_PKEY** pToKey)
 			throw NotImplementedException("EVPPKey:duplicate(); Key type: " +
 				NumberFormatter::format(keyType));
 	}
+	*pToKey = pKey.release();
 #endif
 
 	return *pToKey;

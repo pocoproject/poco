@@ -1114,6 +1114,27 @@ void EVPTest::testMovePrivateKeyOfOtherType()
 	assertTrue (moved.type() == EVP_PKEY_ED25519);
 }
 
+#if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+
+void EVPTest::testDuplicateUnsupportedKeyType()
+{
+	ErrorQueueCleaner cleaner;
+
+	// Before OpenSSL 3, only RSA and EC keys can be duplicated.
+	std::istringstream keyStream(ED25519_PRIVATE_KEY_PEM);
+	const EVPPKey key(nullptr, &keyStream);
+	EVP_PKEY* pKey = nullptr;
+	try
+	{
+		EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &pKey);
+		fail("duplicating a key of an unsupported type must throw");
+	}
+	catch (const Poco::NotImplementedException&) {}
+	assertTrue (pKey == nullptr);
+}
+
+#endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+
 
 void EVPTest::setUp()
 {
@@ -1155,6 +1176,9 @@ CppUnit::Test* EVPTest::suite()
 	CppUnit_addTest(pSuite, EVPTest, testUnsupportedKeyType);
 	CppUnit_addTest(pSuite, EVPTest, testKeyAssignment);
 	CppUnit_addTest(pSuite, EVPTest, testMovePrivateKeyOfOtherType);
+#if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+	CppUnit_addTest(pSuite, EVPTest, testDuplicateUnsupportedKeyType);
+#endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 
 	return pSuite;
 }
