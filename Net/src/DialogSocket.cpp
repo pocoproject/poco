@@ -13,9 +13,11 @@
 
 
 #include "Poco/Net/DialogSocket.h"
+#include "Poco/Net/SocketImpl.h"
 #include "Poco/Exception.h"
 #include "Poco/Ascii.h"
 #include <cstring>
+#include <utility>
 
 
 namespace Poco::Net {
@@ -63,6 +65,15 @@ DialogSocket::DialogSocket(const Socket& socket):
 }
 
 
+DialogSocket::DialogSocket(Socket&& socket):
+	StreamSocket(std::move(socket)),
+	_pBuffer(nullptr),
+	_pNext(nullptr),
+	_pEnd(nullptr)
+{
+}
+
+
 DialogSocket::DialogSocket(const DialogSocket& socket):
 	StreamSocket(socket),
 	_pBuffer(nullptr),
@@ -70,6 +81,15 @@ DialogSocket::DialogSocket(const DialogSocket& socket):
 	_pEnd(nullptr)
 {
 	allocBuffer();
+}
+
+
+DialogSocket::DialogSocket(DialogSocket&& socket) noexcept:
+	StreamSocket(std::move(static_cast<StreamSocket&>(socket))),
+	_pBuffer(std::exchange(socket._pBuffer, nullptr)),
+	_pNext(std::exchange(socket._pNext, nullptr)),
+	_pEnd(std::exchange(socket._pEnd, nullptr))
+{
 }
 
 
@@ -81,14 +101,34 @@ DialogSocket::~DialogSocket()
 
 DialogSocket& DialogSocket::operator = (const Socket& socket)
 {
-	assign(StreamSocket(socket));
+	if (&socket != this) assign(StreamSocket(socket));
+	return *this;
+}
+
+
+DialogSocket& DialogSocket::operator = (Socket&& socket)
+{
+	if (&socket != this)
+	{
+		StreamSocket::operator = (std::move(socket));
+		_pNext = _pBuffer;
+		_pEnd  = _pBuffer;
+	}
 	return *this;
 }
 
 
 DialogSocket& DialogSocket::operator = (const DialogSocket& socket) noexcept
 {
-	assign(socket);
+	if (&socket != this) assign(socket);
+	return *this;
+}
+
+
+DialogSocket& DialogSocket::operator = (DialogSocket&& socket) noexcept
+{
+	DialogSocket tmp(std::move(socket));
+	swap(*this, tmp);
 	return *this;
 }
 
@@ -238,9 +278,12 @@ void DialogSocket::sendTelnetCommand(unsigned char command, unsigned char arg)
 
 void DialogSocket::refill()
 {
+	// Called before the buffer test, so that every read from a socket without a SocketImpl throws.
+	SocketImpl* pImpl = impl();
 	if (_pNext == _pEnd)
 	{
-		int n = receiveBytes(_pBuffer, RECEIVE_BUFFER_SIZE);
+		if (_pBuffer == nullptr) allocBuffer();
+		int n = pImpl->receiveBytes(_pBuffer, RECEIVE_BUFFER_SIZE);
 		if (n > 0)
 		{
 			_pNext = _pBuffer;
@@ -269,7 +312,8 @@ bool DialogSocket::receiveLine(std::string& line, std::size_t lineLengthLimit)
 			line += (char) ch;
 		else
 			throw Poco::IOException("Line too long");
-		ch = get();
+		// get() has checked the SocketImpl, which cannot change during the call.
+		ch = (_pNext != _pEnd) ? std::char_traits<char>::to_int_type(*_pNext++) : get();
 	}
 	if (ch == '\r' && peek() == '\n')
 		(void) get();
