@@ -23,6 +23,7 @@
 #include "Poco/FileStream.h"
 #include "Poco/TemporaryFile.h"
 #include <iostream>
+#include <memory>
 #include <thread>
 
 using Poco::Net::Socket;
@@ -263,6 +264,35 @@ void SocketStreamTest::testIncompatibleSocket()
 }
 
 
+void SocketStreamTest::testSocketReference()
+{
+	EchoServer echoServer;
+	std::unique_ptr<SocketStream> pStr;
+	{
+		StreamSocket ss;
+		ss.connect(SocketAddress("127.0.0.1", echoServer.port()));
+		pStr = std::make_unique<SocketStream>(ss);
+		const int refs = ss.impl()->referenceCount();
+		{
+			StreamSocket s = pStr->socket();
+			assertTrue (s.impl() == ss.impl());
+			assertTrue (ss.impl()->referenceCount() == refs + 1);
+		}
+		assertTrue (ss.impl()->referenceCount() == refs);
+	}
+
+	*pStr << "hello";
+	pStr->flush();
+	assertTrue (pStr->good());
+
+	char buffer[5];
+	pStr->read(buffer, sizeof(buffer));
+	assertTrue (pStr->good());
+	assertTrue (pStr->gcount() == 5);
+	assertTrue (std::string(buffer, 5) == "hello");
+}
+
+
 void SocketStreamTest::setUp()
 {
 }
@@ -285,6 +315,7 @@ CppUnit::Test* SocketStreamTest::suite()
 	CppUnit_addTest(pSuite, SocketStreamTest, testSendFile);
 #endif
 	CppUnit_addTest(pSuite, SocketStreamTest, testIncompatibleSocket);
+	CppUnit_addTest(pSuite, SocketStreamTest, testSocketReference);
 
 	return pSuite;
 }

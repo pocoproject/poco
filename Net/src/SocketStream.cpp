@@ -102,7 +102,10 @@ void SocketIOS::close()
 
 StreamSocket SocketIOS::socket() const
 {
-	return StreamSocket(_buf.socketImpl());
+	// The StreamSocket takes ownership of one reference; the stream buffer keeps its own.
+	StreamSocketImpl* pImpl = _buf.socketImpl();
+	pImpl->duplicate();
+	return StreamSocket(pImpl);
 }
 
 
