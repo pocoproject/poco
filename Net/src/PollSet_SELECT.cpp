@@ -16,6 +16,7 @@
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Mutex.h"
 #include "Poco/IOLock.h"
+#include "Poco/Clock.h"
 #include <set>
 
 
@@ -132,12 +133,11 @@ public:
 			struct timeval tv;
 			tv.tv_sec  = (long) remainingTime.totalSeconds();
 			tv.tv_usec = (long) remainingTime.useconds();
-			Poco::Timestamp start;
+			const Poco::Clock start;
 			rc = ::select(nfd + 1, &fdRead, &fdWrite, &fdExcept, infinite ? nullptr : &tv);
 			if (rc < 0 && SocketImpl::lastError() == POCO_EINTR && !infinite)
 			{
-				Poco::Timestamp end;
-				Poco::Timespan waited = end - start;
+				const Poco::Timespan waited(start.elapsed());
 				if (waited < remainingTime)
 					remainingTime -= waited;
 				else
