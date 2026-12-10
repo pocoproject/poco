@@ -139,20 +139,22 @@ public:
 
 	void clear()
 	{
-		(void) _sockets.clear();
-		close(_epollfd);
-#ifdef WEPOLL_H_
-		_epollfd = epoll_create(1);
-		if (!_epollfd) SocketImpl::error();
-#else
-		_epollfd = epoll_create1(EPOLL_CLOEXEC);
-		if (_epollfd < 0) SocketImpl::error();
-#endif
-#ifndef WEPOLL_H_
-		close(_eventfd.exchange(0));
-		_eventfd = eventfd(0, EFD_CLOEXEC);
-#endif
-		addFD(_eventfd, PollSet::POLL_READ, EPOLL_CTL_ADD);
+		// The descriptors stay: a wait in another thread polls the sockets added after clear().
+		// The removed sockets keep their descriptors open until their registrations are deleted.
+		const std::vector<Socket> removed = _sockets.clear();
+		int err = 0;
+		for (const Socket& socket: removed)
+		{
+			const poco_socket_t fd = socket.impl()->sockfd();
+			struct epoll_event ev{};
+			// ENOENT, EBADF: closing a socket has removed its descriptor from the epoll set.
+			if (fd != POCO_INVALID_SOCKET && epoll_ctl(_epollfd, EPOLL_CTL_DEL, fd, &ev) != 0
+				&& errno != ENOENT && errno != EBADF && err == 0)
+			{
+				err = SocketImpl::lastError();
+			}
+		}
+		if (err != 0) SocketImpl::error(err);
 	}
 
 	PollSet::SocketModeMap poll(const Poco::Timespan& timeout)

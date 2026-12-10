@@ -1347,9 +1347,7 @@ void PollSetTest::testErrorOnlyThenRead()
 
 void PollSetTest::testClearWhilePolling()
 {
-#if defined(POCO_HAVE_FD_KQUEUE)
-	// The epoll implementation recreates its descriptor in clear(): a running
-	// wait does not poll the sockets added after clear().
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
 	StreamSocket old(server.address());
 	StreamSocket oldPeer = server.acceptConnection();
@@ -1392,7 +1390,7 @@ void PollSetTest::testClearWhilePolling()
 	assertTrue (sw.elapsedSeconds() < 5);
 #else // TODO: other implementations
 	std::cout << "not implemented";
-#endif // POCO_HAVE_FD_KQUEUE
+#endif // POCO_HAVE_FD_EPOLL || POCO_HAVE_FD_POLL
 }
 
 
