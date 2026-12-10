@@ -30,6 +30,7 @@
 #include <fcntl.h>
 #if !defined(POCO_VXWORKS)
 #include <dirent.h>
+#include <sys/statvfs.h>
 #endif
 #if POCO_OS == POCO_OS_LINUX
 #include <sys/xattr.h>
@@ -571,6 +572,20 @@ void FileTest::testSize()
 	assertTrue (f.getSize() > 0);
 	f.setSize(0);
 	assertTrue (f.getSize() == 0);
+}
+
+
+void FileTest::testTotalSpace()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
+	const std::string path = Path::temp();
+	struct statvfs stats{};
+	assertTrue (::statvfs(path.c_str(), &stats) == 0);
+	const File::FileSize expected = static_cast<File::FileSize>(stats.f_blocks) * stats.f_frsize;
+	const File::FileSize total = File(path).totalSpace();
+	// The size of a ZFS data set changes while other data sets of the pool are written.
+	assertTrue (total >= expected - expected / 100 && total <= expected + expected / 100);
+#endif
 }
 
 
@@ -1581,6 +1596,7 @@ CppUnit::Test* FileTest::suite()
 	CppUnit_addTest(pSuite, FileTest, testCompare);
 	CppUnit_addTest(pSuite, FileTest, testSwap);
 	CppUnit_addTest(pSuite, FileTest, testSize);
+	CppUnit_addTest(pSuite, FileTest, testTotalSpace);
 	CppUnit_addTest(pSuite, FileTest, testDirectory);
 	CppUnit_addTest(pSuite, FileTest, testCreateDirectoryExisting);
 	CppUnit_addTest(pSuite, FileTest, testCreateDirectoryConcurrent);
