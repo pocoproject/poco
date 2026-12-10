@@ -20,7 +20,9 @@
 
 #include "Poco/Crypto/PKCS12Container.h"
 #include "Poco/StreamCopier.h"
+#include <memory>
 #include <sstream>
+#include <utility>
 #include <openssl/err.h>
 
 
@@ -67,12 +69,14 @@ PKCS12Container::PKCS12Container(const std::string& path, const std::string& pas
 
 
 PKCS12Container::PKCS12Container(const PKCS12Container& other):
-	_pKey(EVPPKey::duplicate(other._pKey, &_pKey)),
-	_pX509Cert(new X509Certificate(*other._pX509Cert)),
+	_pKey(nullptr),
+	_pX509Cert(other._pX509Cert != nullptr ? std::make_unique<X509Certificate>(*other._pX509Cert) : nullptr),
 	_caCertList(other._caCertList),
 	_caCertNames(other._caCertNames),
 	_pkcsFriendlyName(other._pkcsFriendlyName)
 {
+	// The key is duplicated last: a constructor that throws does not run the destructor, which frees it.
+	if (other._pKey != nullptr) EVPPKey::duplicate(other._pKey, &_pKey);
 }
 
 
@@ -89,29 +93,35 @@ PKCS12Container::PKCS12Container(PKCS12Container&& other) noexcept:
 
 PKCS12Container& PKCS12Container::operator = (const PKCS12Container& other)
 {
-	if (&other != this)
-	{
-		if (_pKey) EVP_PKEY_free(_pKey);
-		_pKey = EVPPKey::duplicate(other._pKey, &_pKey);
-		_pX509Cert.reset(new X509Certificate(*other._pX509Cert));
-		_caCertList = other._caCertList;
-		_caCertNames = other._caCertNames;
-		_pkcsFriendlyName = other._pkcsFriendlyName;
-	}
+	PKCS12Container tmp(other);
+	swap(tmp);
 	return *this;
 }
 
 
 PKCS12Container& PKCS12Container::operator = (PKCS12Container&& other) noexcept
 {
-	if (_pKey) EVP_PKEY_free(_pKey);
-	_pKey = other._pKey; other._pKey = nullptr;
-	_pX509Cert = std::move(other._pX509Cert);
-	_caCertList = std::move(other._caCertList);
-	_caCertNames = std::move(other._caCertNames);
-	_pkcsFriendlyName = std::move(other._pkcsFriendlyName);
-
+	if (&other != this)
+	{
+		if (_pKey != nullptr) EVP_PKEY_free(_pKey);
+		_pKey = other._pKey; other._pKey = nullptr;
+		_pX509Cert = std::move(other._pX509Cert);
+		_caCertList = std::move(other._caCertList);
+		_caCertNames = std::move(other._caCertNames);
+		_pkcsFriendlyName = std::move(other._pkcsFriendlyName);
+	}
 	return *this;
+}
+
+
+void PKCS12Container::swap(PKCS12Container& cont) noexcept
+{
+	using std::swap;
+	swap(_pKey, cont._pKey);
+	swap(_pX509Cert, cont._pX509Cert);
+	swap(_caCertList, cont._caCertList);
+	swap(_caCertNames, cont._caCertNames);
+	swap(_pkcsFriendlyName, cont._pkcsFriendlyName);
 }
 
 

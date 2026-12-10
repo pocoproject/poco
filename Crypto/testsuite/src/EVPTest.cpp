@@ -34,7 +34,6 @@
 #include <cstring>
 #include <openssl/err.h>
 #include <openssl/bio.h>
-#include <openssl/pkcs12.h>
 
 
 namespace {
@@ -1027,17 +1026,8 @@ void EVPTest::testRSAKeyFromECPKCS12()
 	std::istringstream certStream(ecCertPem);
 	X509Certificate ecCert(certStream);
 
-	std::unique_ptr<PKCS12, decltype(&PKCS12_free)> pPKCS12(PKCS12_create("pass", "ec", static_cast<EVP_PKEY*>(ecKey),
-		const_cast<X509*>(ecCert.certificate()), nullptr, 0, 0, 0, 0, 0), PKCS12_free);
-	assertTrue (pPKCS12 != nullptr);
-	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new(BIO_s_mem()), BIO_free);
-	assertTrue (pBIO != nullptr);
-	assertTrue (i2d_PKCS12_bio(pBIO.get(), pPKCS12.get()) == 1);
-	char* pData = nullptr;
-	const long size = BIO_get_mem_data(pBIO.get(), &pData);
-	assertTrue (size > 0);
-	std::istringstream p12Stream(std::string(pData, static_cast<std::size_t>(size)));
-	PKCS12Container cont(p12Stream, "pass");
+	const PKCS12Container cont = PKCS12ContainerTest::createContainer(static_cast<EVP_PKEY*>(ecKey),
+		const_cast<X509*>(ecCert.certificate()), "pass");
 	assertTrue (cont.hasKey());
 
 	ERR_clear_error();

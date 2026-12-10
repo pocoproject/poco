@@ -28,6 +28,10 @@ public:
 
 	void testFullPKCS12();
 	void testCertsOnlyPKCS12();
+	void testCopyWithoutKey();
+	void testCopyWithoutCertificate();
+	void testCopyMovedFrom();
+	void testSelfAssignment();
 	void testPEMReadWrite();
 	void testPEMReadCorrupt();
 	void testIssuedBy();
@@ -40,6 +44,10 @@ public:
 
 	static std::string getTestFilesPath(const std::string& name,
 		const std::string& ext = "p12");
+
+	static Poco::Crypto::PKCS12Container createContainer(EVP_PKEY* pKey, X509* pCert, const std::string& password);
+		/// Returns the container read from PKCS #12 data that holds the given key and certificate;
+		/// either can be null.
 
 private:
 	void certsOnly(const Poco::Crypto::PKCS12Container& pkcs12);

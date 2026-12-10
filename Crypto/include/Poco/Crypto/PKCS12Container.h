@@ -56,6 +56,9 @@ public:
 	PKCS12Container& operator = (PKCS12Container&& cont) noexcept;
 		/// Move assignment operator.
 
+	void swap(PKCS12Container& cont) noexcept;
+		/// Exchanges the container with another one.
+
 	~PKCS12Container();
 		/// Destroys the PKCS12Container.
 
