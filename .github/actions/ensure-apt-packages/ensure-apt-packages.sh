@@ -58,4 +58,24 @@ fi
 
 echo "Installing missing packages: ${install[*]}"
 sudo apt-get -y update
+
+# Some runner images configure no apt source for the Ubuntu archive.
+policy=$(apt-cache policy)
+if [[ "$policy" != *"o=Ubuntu,"* ]]; then
+    codename=$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)
+    case "$(dpkg --print-architecture)" in
+        amd64|i386) uri=http://archive.ubuntu.com/ubuntu ;;
+        *) uri=http://ports.ubuntu.com/ubuntu-ports ;;
+    esac
+    echo "No apt source for the Ubuntu archive; adding $uri $codename"
+    printf '%s\n' \
+        "Types: deb" \
+        "URIs: $uri" \
+        "Suites: $codename $codename-updates $codename-security" \
+        "Components: main restricted universe multiverse" \
+        "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" \
+        | sudo tee /etc/apt/sources.list.d/ensure-apt-ubuntu.sources > /dev/null
+    sudo apt-get -y update
+fi
+
 sudo apt-get -y install "${install[@]}"
