@@ -504,12 +504,6 @@ std::string Utility::resolveTypeImpl(const Poco::CppParser::NameSpace* pParent, 
 	{
 		return result + type + post;
 	}
-	// Handle the rare case of a recursive data structure. In this case we
-	// will find a constructor, but we need the class (which is the parent).
-	if (pSym->kind() == Poco::CppParser::Symbol::SYM_FUNCTION && pSym->name() == pParent->name())
-	{
-		pSym = pSym->nameSpace();
-	}
 	std::string fN = pSym->fullName();
 	if (pSym->kind() == Poco::CppParser::Symbol::SYM_TYPEDEF)
 	{
