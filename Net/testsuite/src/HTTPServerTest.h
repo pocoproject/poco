@@ -60,6 +60,7 @@ public:
 	void testFailedResponseWriteNotRepeated();
 	void testParallelKeepAliveSessions();
 	void testDestroyRunningSubclass();
+	void testStopEndsIdleKeepAliveConnection();
 
 	void setUp();
 	void tearDown();

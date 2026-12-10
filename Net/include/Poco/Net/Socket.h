@@ -177,8 +177,8 @@ public:
 
 	bool poll(const Poco::Timespan& timeout, int mode) const;
 		/// Determines the status of the socket, using poll() where the
-		/// platform provides it, epoll_wait() of wepoll on Windows, or
-		/// select() otherwise.
+		/// platform provides it, WSAPoll() on Windows, or select()
+		/// otherwise.
 		///
 		/// The mode argument is constructed by combining the values
 		/// of the SelectMode enumeration.
@@ -190,6 +190,10 @@ public:
 		/// mode will not block, false otherwise.
 		///
 		/// Throws an IOException if the socket descriptor is not open.
+		///
+		/// Note: on Windows before Windows 10 version 2004, WSAPoll()
+		/// does not report a failed connect of a non-blocking socket;
+		/// connect() with a timeout and PollSet report it.
 
 	[[nodiscard]] int available() const;
 		/// Returns the number of bytes available that can be read

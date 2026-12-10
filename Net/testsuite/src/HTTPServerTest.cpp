@@ -11,6 +11,8 @@
 #include "HTTPServerTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ErrorHandlerGuard.h"
+#include "CountingErrorHandler.h"
 #include "Poco/Net/HTTPServer.h"
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Net/AbstractHTTPRequestHandler.h"
@@ -31,6 +33,9 @@
 #include "Poco/FileStream.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Stopwatch.h"
+#include "Poco/Clock.h"
+#include "Poco/Thread.h"
+#include "Poco/Timespan.h"
 #include <chrono>
 #include <optional>
 #include <sstream>
@@ -1369,6 +1374,55 @@ void HTTPServerTest::testDestroyRunningSubclass()
 }
 
 
+void HTTPServerTest::testStopEndsIdleKeepAliveConnection()
+{
+	const Poco::Timespan KEEP_ALIVE_TIMEOUT(10, 0);
+	const Poco::Timespan IDLE_PAUSE(0, 200000);
+	const Poco::Timespan END_TIMEOUT(5, 0);
+	const Poco::Timespan CHECK_INTERVAL(0, 10000);
+
+	for (const bool abortCurrent: {true, false})
+	{
+		CountingErrorHandler handler;
+		ErrorHandlerGuard guard(handler);
+
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServerParams::Ptr pParams = new HTTPServerParams;
+		pParams->setKeepAlive(true);
+		pParams->setKeepAliveTimeout(KEEP_ALIVE_TIMEOUT);
+		HTTPServer srv(new RequestHandlerFactory, svs, pParams);
+		srv.start();
+
+		HTTPClientSession cs("127.0.0.1", svs.address().port());
+		cs.setTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		cs.setKeepAlive(true);
+		const std::string body("hello, world");
+		HTTPRequest request("POST", "/echoBody", HTTPMessage::HTTP_1_1);
+		request.setContentLength(static_cast<std::streamsize>(body.length()));
+		cs.sendRequest(request) << body;
+		HTTPResponse response;
+		std::string rbody;
+		StreamCopier::copyToString(cs.receiveResponse(response), rbody);
+		assertTrue (rbody == body);
+		assertTrue (response.getKeepAlive());
+
+		// nothing reports that the connection waits for the next request: the pause lets it get there
+		Poco::Thread::sleep(static_cast<long>(IDLE_PAUSE.totalMilliseconds()));
+
+		srv.stopAll(abortCurrent);
+		const Poco::Clock stopped;
+		while (srv.currentConnections() > 0 && stopped.elapsed() < END_TIMEOUT.totalMicroseconds())
+		{
+			Poco::Thread::sleep(static_cast<long>(CHECK_INTERVAL.totalMilliseconds()));
+		}
+
+		// the connection has ended long before its keep-alive timeout, and without an error report
+		assertEqual (0, srv.currentConnections());
+		assertEqual (0, handler.reports());
+	}
+}
+
+
 CppUnit::Test* HTTPServerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTTPServerTest");
@@ -1409,6 +1463,7 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testFailedResponseWriteNotRepeated);
 	CppUnit_addTest(pSuite, HTTPServerTest, testParallelKeepAliveSessions);
 	CppUnit_addTest(pSuite, HTTPServerTest, testDestroyRunningSubclass);
+	CppUnit_addTest(pSuite, HTTPServerTest, testStopEndsIdleKeepAliveConnection);
 
 	return pSuite;
 }
