@@ -24,6 +24,7 @@
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServer.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Exception.h"
 #include "Poco/Timespan.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Buffer.h"
@@ -70,6 +71,7 @@ using Poco::Timespan;
 using Poco::Stopwatch;
 using Poco::TimeoutException;
 using Poco::InvalidArgumentException;
+using Poco::NullPointerException;
 using Poco::Buffer;
 using Poco::FIFOBuffer;
 using Poco::Path;
@@ -959,6 +961,33 @@ void SocketTest::testSwap()
 	{
 		char c = 0;
 		assertTrue (peer.receiveBytes(&c, 1) == 1);
+	}
+}
+
+
+void SocketTest::testMovedFromAddress()
+{
+	SocketAddress movedFrom("127.0.0.1", 0);
+	const SocketAddress target(std::move(movedFrom));
+
+	StreamSocket ss;
+	try
+	{
+		ss.connect(movedFrom); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+
+	ServerSocket srv;
+	try
+	{
+		srv.bind(movedFrom);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
 	}
 }
 
@@ -2928,6 +2957,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testMoveSubclass);
 	CppUnit_addTest(pSuite, SocketTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketTest, testSwap);
+	CppUnit_addTest(pSuite, SocketTest, testMovedFromAddress);
 	CppUnit_addTest(pSuite, SocketTest, testPoll);
 	CppUnit_addTest(pSuite, SocketTest, testPollModes);
 	CppUnit_addTest(pSuite, SocketTest, testPollStress);
