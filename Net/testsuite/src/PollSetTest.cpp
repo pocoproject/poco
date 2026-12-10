@@ -1134,6 +1134,43 @@ void PollSetTest::testSocketAddedWhilePollingIsPolled()
 }
 
 
+void PollSetTest::testSocketAddedWhilePollingIsAlwaysReported()
+{
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_KQUEUE)
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket idle(server.address());
+	StreamSocket idlePeer = server.acceptConnection();
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+	ss.sendBytes("x", 1);
+
+	// The event of the added socket can be reported before add() returns;
+	// repeated, because that happens rarely.
+	int missed = 0;
+	for (int i = 0; i < 20000; ++i)
+	{
+		PollSet ps;
+		ps.add(idlePeer, PollSet::POLL_READ);
+		Poco::Event pollStarted;
+		PollSet::SocketModeMap sm;
+		Thread poller;
+		poller.startFunc([&ps, &pollStarted, &sm]
+			{
+				pollStarted.set();
+				sm = ps.poll(Timespan(10, 0));
+			});
+		pollStarted.wait();
+		ps.add(peer, PollSet::POLL_READ);
+		poller.join();
+		if (!sm.contains(peer)) ++missed;
+	}
+	assertEqual (0, missed);
+#else // TODO: other implementations
+	std::cout << "not implemented";
+#endif // POCO_HAVE_FD_EPOLL || POCO_HAVE_FD_KQUEUE
+}
+
+
 void PollSetTest::testChangeWhilePollingDoesNotEndPoll()
 {
 #if defined(POCO_HAVE_FD_EPOLL) || defined (POCO_HAVE_FD_POLL)
@@ -1434,6 +1471,7 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testPollTimeoutBeyondIntMilliseconds);
 	CppUnit_addTest(pSuite, PollSetTest, testPollTimeoutWithFractionOfMillisecond);
 	CppUnit_addTest(pSuite, PollSetTest, testSocketAddedWhilePollingIsPolled);
+	CppUnit_addTest(pSuite, PollSetTest, testSocketAddedWhilePollingIsAlwaysReported);
 	CppUnit_addTest(pSuite, PollSetTest, testChangeWhilePollingDoesNotEndPoll);
 	CppUnit_addTest(pSuite, PollSetTest, testWakeUpAfterAddWhilePolling);
 	CppUnit_addTest(pSuite, PollSetTest, testResetIsReportedAsError);

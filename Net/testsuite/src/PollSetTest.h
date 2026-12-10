@@ -51,6 +51,7 @@ public:
 	void testPollTimeoutBeyondIntMilliseconds();
 	void testPollTimeoutWithFractionOfMillisecond();
 	void testSocketAddedWhilePollingIsPolled();
+	void testSocketAddedWhilePollingIsAlwaysReported();
 	void testChangeWhilePollingDoesNotEndPoll();
 	void testWakeUpAfterAddWhilePolling();
 	void testResetIsReportedAsError();
