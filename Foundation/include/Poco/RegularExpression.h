@@ -188,6 +188,14 @@ public:
 		/// Unless RE_NO_VARS is specified, occurrences of $<n> (for example, $0, $1, $2, ... $9)
 		/// in replacement are replaced with the corresponding captured string.
 		/// $0 is the captured substring. $1 ... $n are the substrings matching the subpatterns.
+		/// A subpattern that took no part in the match has an empty substring.
+		///
+		/// All matches are searched in the subject as it is passed in, from left to
+		/// right and without overlap; a replacement is not searched again. A match of
+		/// the empty string is replaced as well, also at the end of the subject.
+		/// With RE_GLOBAL, a match that ends inside a UTF-8 character (\C) is an error.
+		/// Throws a RegularExpressionException in case of an error; subject is
+		/// unchanged then.
 		/// Returns the number of replaced occurrences.
 
 	[[nodiscard]] static bool match(const std::string& subject, const std::string& pattern, int options = 0);
@@ -196,10 +204,36 @@ public:
 
 protected:
 	std::string::size_type substOne(std::string& subject, std::string::size_type offset, const std::string& replacement, int options) const;
+		/// Substitutes the first match of the pattern at or after offset in subject
+		/// with replacement, like subst() without RE_GLOBAL.
+		/// Returns the position after the replacement in the changed subject,
+		/// or std::string::npos if there is no match.
+
 	static int compileOptions(int options);
 	static int matchOptions(int options);
 
 private:
+	struct SubstitutionResult
+		/// The result of substitute().
+	{
+		int count = 0;                                  /// number of replaced occurrences
+		std::string::size_type end = std::string::npos; /// position after the last replacement in the changed subject
+	};
+
+	SubstitutionResult substitute(std::string& subject, std::string::size_type offset, const std::string& replacement, int options) const;
+		/// Substitutes in subject the first match of the pattern at or after offset
+		/// with replacement, or every match if options has RE_GLOBAL.
+		///
+		/// All matches are searched in the unchanged subject, in one pass, and the
+		/// changed subject is built once. After a match of the empty string, the
+		/// next match must not be the empty string at the same position, as in Perl
+		/// and pcre2_substitute().
+		///
+		/// Returns the number of replaced occurrences and, if there is one, the
+		/// position after the last replacement in the changed subject.
+		/// Throws a RegularExpressionException in case of an error; subject is
+		/// unchanged then.
+
 	// Note: to avoid a dependency on the pcre2.h header the following are
 	// declared as void* and casted to the correct type in the implementation file.
 	void* _pcre;  // Actual type is pcre2_code_8*

@@ -305,6 +305,310 @@ void RegularExpressionTest::testStaticMatchOptions()
 }
 
 
+void RegularExpressionTest::testSubstEmptyMatch()
+{
+	// a pattern that matches the empty string only
+	RegularExpression none("x*");
+	std::string s = "abc";
+	assertEqual (4, none.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-a-b-c-", s);
+
+	s = "abc";
+	assertEqual (1, none.subst(s, "-"));
+	assertEqual ("-abc", s);
+
+	s = "";
+	assertEqual (1, none.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-", s);
+
+	// the empty string matches after a match that is not empty, and before one
+	RegularExpression some("b*");
+	s = "abc";
+	assertEqual (4, some.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-a--c-", s);
+
+	// a match that is not empty at the position of an empty match
+	RegularExpression lazy("a??");
+	s = "ab";
+	assertEqual (4, lazy.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("---b-", s);
+
+	s = "axb";
+	assertEqual (1, none.subst(s, "-", RegularExpression::RE_GLOBAL | RegularExpression::RE_NOTEMPTY));
+	assertEqual ("a-b", s);
+
+	// assertions match the empty string
+	RegularExpression begin("^");
+	s = "abc";
+	assertEqual (1, begin.subst(s, "> ", RegularExpression::RE_GLOBAL));
+	assertEqual ("> abc", s);
+
+	RegularExpression end("$");
+	s = "abc";
+	assertEqual (1, end.subst(s, "!"));
+	assertEqual ("abc!", s);
+
+	RegularExpression boundary("\\b");
+	s = "ab cd";
+	assertEqual (4, boundary.subst(s, "|", RegularExpression::RE_GLOBAL));
+	assertEqual ("|ab| |cd|", s);
+
+	RegularExpression tail(",?$");
+	s = "a,b";
+	assertEqual (1, tail.subst(s, ";", RegularExpression::RE_GLOBAL));
+	assertEqual ("a,b;", s);
+
+	s = "a,b,";
+	assertEqual (2, tail.subst(s, ";", RegularExpression::RE_GLOBAL));
+	assertEqual ("a,b;;", s);
+
+	// the search goes on after a complete UTF-8 sequence
+	RegularExpression utf8("x*", RegularExpression::RE_UTF8);
+	s = "a\xC3\xA4" "b";
+	assertEqual (4, utf8.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-a-\xC3\xA4-b-", s);
+
+	// and after a complete CR LF pair, if that is a newline
+	RegularExpression crlf("x*", RegularExpression::RE_NEWLINE_CRLF);
+	s = "a\r\nb";
+	assertEqual (4, crlf.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-a-\r\n-b-", s);
+
+	RegularExpression lf("x*", RegularExpression::RE_NEWLINE_LF);
+	s = "a\r\nb";
+	assertEqual (5, lf.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-a-\r-\n-b-", s);
+
+	// but not if the pattern matches LF itself
+	RegularExpression crlfOrLf("x*|\\n", RegularExpression::RE_NEWLINE_CRLF);
+	s = "\r\n";
+	assertEqual (4, crlfOrLf.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-\r---", s);
+}
+
+
+void RegularExpressionTest::testSubstSearchesUnchangedSubject()
+{
+	// the begin of the subject stays where it was
+	RegularExpression first("^a");
+	std::string s = "aaa";
+	assertEqual (1, first.subst(s, "", RegularExpression::RE_GLOBAL));
+	assertEqual ("aa", s);
+
+	// a lookbehind assertion does not see a replacement
+	RegularExpression after("(?<=a)b");
+	s = "abb";
+	assertEqual (1, after.subst(s, "a", RegularExpression::RE_GLOBAL));
+	assertEqual ("aab", s);
+
+	// a replacement that matches the pattern is not replaced again
+	RegularExpression a("a");
+	s = "aXa";
+	assertEqual (2, a.subst(s, "aa", RegularExpression::RE_GLOBAL));
+	assertEqual ("aaXaa", s);
+
+	// an error leaves the subject as it was
+	RegularExpression utf8("b", RegularExpression::RE_UTF8);
+	s = "ab\xFF" "b";
+	try
+	{
+		utf8.subst(s, "c", RegularExpression::RE_GLOBAL);
+		failmsg("invalid UTF-8 - must throw");
+	}
+	catch (RegularExpressionException&)
+	{
+	}
+	assertEqual ("ab\xFF" "b", s);
+
+	// also if the error follows replacements
+	constexpr std::size_t LIMIT_EXCEEDING_LENGTH = 24;
+	RegularExpression limited("(*LIMIT_MATCH=1000)(?:a+)+b|x");
+	const std::string original = std::string("x x ") + std::string(LIMIT_EXCEEDING_LENGTH, 'a');
+	s = original;
+	try
+	{
+		limited.subst(s, "y", RegularExpression::RE_GLOBAL);
+		failmsg("match limit exceeded - must throw");
+	}
+	catch (RegularExpressionException&)
+	{
+	}
+	assertTrue (s == original);
+}
+
+
+void RegularExpressionTest::testSubstUnsetGroup()
+{
+	RegularExpression either("(a)|(b)");
+	std::string s = "ab";
+	assertEqual (2, either.subst(s, "[$1$2]", RegularExpression::RE_GLOBAL));
+	assertEqual ("[a][b]", s);
+
+	s = "b";
+	assertEqual (1, either.subst(s, "[$1]"));
+	assertEqual ("[]", s);
+
+	RegularExpression optional("(a)?(b)(c)?");
+	s = "b";
+	assertEqual (1, optional.subst(s, "$3$2$1$0"));
+	assertEqual ("bb", s);
+}
+
+
+void RegularExpressionTest::testSubstOffset()
+{
+	RegularExpression re("a");
+	std::string s = "aaaa";
+	assertEqual (2, re.subst(s, 2, "b", RegularExpression::RE_GLOBAL));
+	assertEqual ("aabb", s);
+
+	s = "aaaa";
+	assertEqual (1, re.subst(s, 2, "b"));
+	assertEqual ("aaba", s);
+
+	s = "aaaa";
+	assertEqual (0, re.subst(s, 4, "b", RegularExpression::RE_GLOBAL));
+	assertEqual (0, re.subst(s, 5, "b", RegularExpression::RE_GLOBAL));
+	assertEqual ("aaaa", s);
+
+	// the subject before the offset is still there for the pattern
+	RegularExpression after("(?<=a)b");
+	s = "abab";
+	assertEqual (2, after.subst(s, 1, "c", RegularExpression::RE_GLOBAL));
+	assertEqual ("acac", s);
+
+	// the subject before the offset is not valid UTF-8 and is not checked
+	RegularExpression utf8("b", RegularExpression::RE_UTF8);
+	s = "\x80" "abab";
+	assertEqual (2, utf8.subst(s, 1, "c", RegularExpression::RE_GLOBAL));
+	assertTrue (s == "\x80" "acac");
+
+	RegularExpression end("$");
+	s = "abc";
+	assertEqual (1, end.subst(s, 3, "!", RegularExpression::RE_GLOBAL));
+	assertEqual ("abc!", s);
+}
+
+
+void RegularExpressionTest::testSubstManyMatches()
+{
+	const int count = 20000;
+	std::string s;
+	std::string shorter;
+	std::string longer;
+	for (int i = 0; i < count; ++i)
+	{
+		s += "ab12 ";
+		shorter += "ab# ";
+		longer += "ab<12> ";
+	}
+
+	RegularExpression re("[0-9]+");
+	std::string subject = s;
+	assertEqual (count, re.subst(subject, "#", RegularExpression::RE_GLOBAL));
+	assertTrue (subject == shorter);
+
+	subject = s;
+	assertEqual (count, re.subst(subject, "<$0>", RegularExpression::RE_GLOBAL));
+	assertTrue (subject == longer);
+
+	RegularExpression utf8("[0-9]+", RegularExpression::RE_UTF8);
+	subject = s;
+	assertEqual (count, utf8.subst(subject, "#", RegularExpression::RE_GLOBAL));
+	assertTrue (subject == shorter);
+}
+
+
+void RegularExpressionTest::testSubstSplitCharacter()
+{
+	// \C matches one byte of a UTF-8 character. The search for the
+	// next match cannot start inside the character, and the subject
+	// stays as it was.
+	RegularExpression re("\\C", RegularExpression::RE_UTF8);
+	std::string s = "a\xC3\xA4";
+	try
+	{
+		re.subst(s, "x", RegularExpression::RE_GLOBAL);
+		failmsg("match ends inside a character - must throw");
+	}
+	catch (RegularExpressionException&)
+	{
+	}
+	assertTrue (s == "a\xC3\xA4");
+
+	try
+	{
+		re.subst(s, "x", RegularExpression::RE_GLOBAL | RegularExpression::RE_NO_UTF8_CHECK);
+		failmsg("match ends inside a character - must throw");
+	}
+	catch (RegularExpressionException&)
+	{
+	}
+	assertTrue (s == "a\xC3\xA4");
+
+	assertEqual (1, re.subst(s, "x"));
+	assertTrue (s == "x\xC3\xA4");
+}
+
+
+void RegularExpressionTest::testSubstOne()
+{
+	class Substitution: public RegularExpression
+	{
+	public:
+		using RegularExpression::RegularExpression;
+		using RegularExpression::substOne;
+	};
+
+	Substitution re("[0-9]+");
+	std::string s = "ab 12 cd 345";
+	std::string::size_type pos = re.substOne(s, 0, "<$0>", 0);
+	assertEqual ("ab <12> cd 345", s);
+	assertTrue (pos == 7);
+
+	pos = re.substOne(s, pos, "n", 0);
+	assertEqual ("ab <12> cd n", s);
+	assertTrue (pos == 12);
+
+	pos = re.substOne(s, pos, "n", 0);
+	assertEqual ("ab <12> cd n", s);
+	assertTrue (pos == std::string::npos);
+
+	// RE_GLOBAL does not apply to substOne()
+	s = "1 2 3";
+	pos = re.substOne(s, 0, "n", RegularExpression::RE_GLOBAL);
+	assertEqual ("n 2 3", s);
+	assertTrue (pos == 1);
+
+	// the end of the subject is searched, too
+	Substitution end("$");
+	s = "abc";
+	pos = end.substOne(s, 3, "!", 0);
+	assertEqual ("abc!", s);
+	assertTrue (pos == 4);
+}
+
+
+void RegularExpressionTest::testSubstAnchored()
+{
+	// an anchored search does not go on after a match of the empty string
+	RegularExpression space("\\s*");
+	std::string s = "  a b";
+	assertEqual (2, space.subst(s, "", RegularExpression::RE_ANCHORED | RegularExpression::RE_GLOBAL));
+	assertEqual ("a b", s);
+
+	RegularExpression none("x*");
+	s = "ab";
+	assertEqual (1, none.subst(s, "-", RegularExpression::RE_ANCHORED | RegularExpression::RE_GLOBAL));
+	assertEqual ("-ab", s);
+
+	RegularExpression anchored("x*", RegularExpression::RE_ANCHORED);
+	s = "ab";
+	assertEqual (1, anchored.subst(s, "-", RegularExpression::RE_GLOBAL));
+	assertEqual ("-ab", s);
+}
+
+
 void RegularExpressionTest::testError()
 {
 	try
@@ -396,6 +700,14 @@ CppUnit::Test* RegularExpressionTest::suite()
 	CppUnit_addTest(pSuite, RegularExpressionTest, testSubst5);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testDefaultNewline);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testStaticMatchOptions);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstEmptyMatch);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstSearchesUnchangedSubject);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstUnsetGroup);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstOffset);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstManyMatches);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstSplitCharacter);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstOne);
+	CppUnit_addTest(pSuite, RegularExpressionTest, testSubstAnchored);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testError);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testGroup);
 	CppUnit_addTest(pSuite, RegularExpressionTest, testMatchCaptureGroupCount);

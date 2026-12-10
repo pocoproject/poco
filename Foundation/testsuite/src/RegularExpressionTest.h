@@ -42,6 +42,14 @@ public:
 	void testSubst5();
 	void testDefaultNewline();
 	void testStaticMatchOptions();
+	void testSubstEmptyMatch();
+	void testSubstSearchesUnchangedSubject();
+	void testSubstUnsetGroup();
+	void testSubstOffset();
+	void testSubstManyMatches();
+	void testSubstSplitCharacter();
+	void testSubstOne();
+	void testSubstAnchored();
 	void testError();
 	void testGroup();
 	void testMatchCaptureGroupCount();

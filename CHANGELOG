@@ -300,6 +300,14 @@ Breaking Changes:
   comment ends with RE_EXTENDED. Pass RE_NEWLINE_CR to keep the previous behavior. The static
   RegularExpression::match() passes the RE_NEWLINE_*, RE_FIRSTLINE and RE_DUPNAMES options to
   the constructor, where it used to ignore them.
+- GH #5807 Poco::RegularExpression::subst() searches every match in the subject as it is passed
+  in, from left to right and without overlap, and builds the result once; a replacement is not
+  searched again. With RE_GLOBAL, ^a on "aaa" replaces one a, not three. A match of the empty
+  string is replaced, also at the end of the subject and in an empty subject, and the search
+  goes on as in Perl; such a pattern no longer makes the call hang. An offset equal to the
+  length of the subject is searched. $n for a subpattern that took no part in the match is empty
+  instead of throwing std::out_of_range. With RE_GLOBAL, a match that ends inside a UTF-8
+  character (\C) throws Poco::RegularExpressionException, also with RE_NO_UTF8_CHECK.
 
 Security Fixes:
 
