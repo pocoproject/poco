@@ -68,9 +68,20 @@ public:
 		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	DatagramSocket(Socket&& socket);
+		/// Creates the DatagramSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
 	DatagramSocket(const DatagramSocket& socket) noexcept;
 		/// Creates the DatagramSocket with the SocketImpl
 		/// from another socket.
+
+	DatagramSocket(DatagramSocket&& socket) noexcept;
+		/// Creates the DatagramSocket with the SocketImpl
+		/// taken from another socket.
 
 	~DatagramSocket() override;
 		/// Destroys the DatagramSocket.
@@ -82,12 +93,22 @@ public:
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
 
+	DatagramSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a DatagramSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
 	DatagramSocket& operator = (const DatagramSocket& socket) noexcept;
 		/// Assignment operator.
 		///
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	DatagramSocket& operator = (DatagramSocket&& socket) noexcept;
+		/// Move assignment.
 
 	void connect(const SocketAddress& address);
 		/// Restricts incoming and outgoing

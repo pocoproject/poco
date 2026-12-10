@@ -29,7 +29,12 @@ public:
 	void testPeek();
 	void testMoveSocket();
 	void testMoveStreamSocket();
+	void testMoveServerSocket();
 	void testMovedFromSocketThrows();
+	void testCloseMovedFromSocket();
+	void testMoveHolderInVector();
+	void testMoveConversion();
+	void testMoveSubclass();
 	void testSocketWithoutImpl();
 	void testSwap();
 	void testPoll();

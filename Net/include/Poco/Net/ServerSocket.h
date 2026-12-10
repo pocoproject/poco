@@ -43,6 +43,21 @@ public:
 		/// a ServerSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	ServerSocket(Socket&& socket);
+		/// Creates the ServerSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// a ServerSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
+	ServerSocket(const ServerSocket& socket) noexcept;
+		/// Creates the ServerSocket with the SocketImpl
+		/// from another socket.
+
+	ServerSocket(ServerSocket&& socket) noexcept;
+		/// Creates the ServerSocket with the SocketImpl
+		/// taken from another socket.
+
 	ServerSocket(const SocketAddress& address, int backlog = 64);
 		/// Creates a server socket, binds it
 		/// to the given address and puts it in listening
@@ -72,6 +87,19 @@ public:
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	ServerSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a ServerSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
+	ServerSocket& operator = (const ServerSocket& socket) noexcept;
+		/// Assignment operator.
+
+	ServerSocket& operator = (ServerSocket&& socket) noexcept;
+		/// Move assignment.
 
 	virtual void bind(const SocketAddress& address, bool reuseAddress = false);
 		/// Binds a local address to the socket.

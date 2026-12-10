@@ -16,6 +16,7 @@
 #include "Poco/Net/ICMPSocketImpl.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
+#include <utility>
 
 
 namespace Poco::Net {
@@ -32,6 +33,18 @@ ICMPSocket::ICMPSocket(const Socket& socket):
 {
 	checkImpl<ICMPSocketImpl>(*this);
 }
+
+
+ICMPSocket::ICMPSocket(Socket&& socket):
+	Socket(moveChecked<ICMPSocketImpl>(std::move(socket)))
+{
+}
+
+
+ICMPSocket::ICMPSocket(const ICMPSocket& socket) noexcept = default;
+
+
+ICMPSocket::ICMPSocket(ICMPSocket&& socket) noexcept = default;
 
 
 ICMPSocket::ICMPSocket(SocketImpl* pImpl):
@@ -52,6 +65,20 @@ ICMPSocket& ICMPSocket::operator = (const Socket& socket)
 	Socket::operator = (socket);
 	return *this;
 }
+
+
+ICMPSocket& ICMPSocket::operator = (Socket&& socket)
+{
+	checkImpl<ICMPSocketImpl>(socket);
+	Socket::operator = (std::move(socket));
+	return *this;
+}
+
+
+ICMPSocket& ICMPSocket::operator = (const ICMPSocket& socket) noexcept = default;
+
+
+ICMPSocket& ICMPSocket::operator = (ICMPSocket&& socket) noexcept = default;
 
 
 int ICMPSocket::sendTo(const SocketAddress& address, int flags)

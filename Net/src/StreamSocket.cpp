@@ -16,6 +16,7 @@
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/FIFOBuffer.h"
 #include "Poco/Mutex.h"
+#include <utility>
 
 
 using Poco::Mutex;
@@ -47,7 +48,15 @@ StreamSocket::StreamSocket(const Socket& socket): Socket(socket)
 }
 
 
+StreamSocket::StreamSocket(Socket&& socket): Socket(moveChecked<StreamSocketImpl>(std::move(socket)))
+{
+}
+
+
 StreamSocket::StreamSocket(const StreamSocket& socket) noexcept = default;
+
+
+StreamSocket::StreamSocket(StreamSocket&& socket) noexcept = default;
 
 
 StreamSocket::StreamSocket(SocketImpl* pImpl): Socket(pImpl)
@@ -69,7 +78,18 @@ StreamSocket& StreamSocket::operator = (const Socket& socket)
 }
 
 
+StreamSocket& StreamSocket::operator = (Socket&& socket)
+{
+	checkImpl<StreamSocketImpl>(socket);
+	Socket::operator = (std::move(socket));
+	return *this;
+}
+
+
 StreamSocket& StreamSocket::operator = (const StreamSocket& socket) noexcept = default;
+
+
+StreamSocket& StreamSocket::operator = (StreamSocket&& socket) noexcept = default;
 
 
 void StreamSocket::bind(const SocketAddress& address, bool reuseAddress, bool ipV6Only)

@@ -349,6 +349,64 @@ namespace
 		StreamSocket(address)
 	{
 	}
+
+
+	class Conn
+		/// Holds a socket with defaulted move operations and closes it in its destructor.
+	{
+	public:
+		explicit Conn(const StreamSocket& s);
+		Conn() = delete;
+		Conn(const Conn&) = delete;
+		Conn(Conn&&) noexcept = default;
+		~Conn();
+		Conn& operator = (const Conn&) = delete;
+		Conn& operator = (Conn&&) noexcept = default;
+		[[nodiscard]] StreamSocket socket() const;
+
+	private:
+		StreamSocket _socket;
+	};
+
+
+	Conn::Conn(const StreamSocket& s):
+		_socket(s)
+	{
+	}
+
+
+	Conn::~Conn()
+	{
+		_socket.close();
+	}
+
+
+	StreamSocket Conn::socket() const
+	{
+		return _socket;
+	}
+
+
+	class PlainSocket: public StreamSocket
+		/// Declares a destructor and no move operations.
+	{
+	public:
+		PlainSocket() = default;
+		~PlainSocket() override = default;
+	};
+
+
+	class MovableSocket: public StreamSocket
+		/// Declares defaulted copy and move operations.
+	{
+	public:
+		MovableSocket() = default;
+		MovableSocket(const MovableSocket& socket) = default;
+		MovableSocket(MovableSocket&& socket) noexcept = default;
+		~MovableSocket() override = default;
+		MovableSocket& operator = (const MovableSocket& socket) = default;
+		MovableSocket& operator = (MovableSocket&& socket) noexcept = default;
+	};
 }
 
 
@@ -446,39 +504,111 @@ void SocketTest::testMoveStreamSocket()
 	static_assert(std::is_nothrow_copy_constructible_v<Socket> && std::is_nothrow_copy_assignable_v<Socket>);
 	static_assert(std::is_nothrow_move_constructible_v<Socket> && std::is_nothrow_move_assignable_v<Socket>);
 	static_assert(std::is_nothrow_copy_constructible_v<StreamSocket> && std::is_nothrow_copy_assignable_v<StreamSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<StreamSocket> && std::is_nothrow_move_assignable_v<StreamSocket>);
 	static_assert(std::is_nothrow_copy_constructible_v<ServerSocket> && std::is_nothrow_copy_assignable_v<ServerSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<ServerSocket> && std::is_nothrow_move_assignable_v<ServerSocket>);
 
 	EchoServer echoServer;
 	StreamSocket ss0 = StreamSocket();
 	ss0.connect(SocketAddress("127.0.0.1", echoServer.port()));
+	const SocketImpl* pImpl = ss0.impl();
 	StreamSocket ss(std::move(ss0));
-	assertTrue (ss0.impl() == ss.impl()); // NOLINT(bugprone-use-after-move)
-	assertFalse (ss0.isNull());
+	assertTrue (ss0.isNull());
+	assertTrue (ss.impl() == pImpl);
+	assertTrue (pImpl->referenceCount() == 1);
 
 	char buffer[256];
 	std::memset(buffer, 0, sizeof(buffer));
-	ss0 = ss;
-	assertTrue (ss0.impl() == ss.impl());
-	ss = std::move(ss0);
-	assertTrue (ss0.impl() == ss.impl());
-	int n = ss0.sendBytes("hello", 5); // NOLINT(bugprone-use-after-move)
+	int n = ss.sendBytes("hello", 5);
 	assertTrue (n == 5);
 	n = ss.receiveBytes(buffer, sizeof(buffer));
 	assertTrue (n == 5);
 	assertTrue (std::string(buffer, n) == "hello");
-	ss.close();
-	ss0.close();
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket target(server.address());
+	StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(Timespan(5, 0));
+	target = std::move(ss);
+	assertTrue (target.impl() == pImpl);
+	assertTrue (ss.isNull()); // NOLINT(bugprone-use-after-move)
+	assertTrue (pImpl->referenceCount() == 1);
+	char c = 0;
+	assertTrue (peer.receiveBytes(&c, 1) == 0);
+
+	StreamSocket& alias = target;
+	target = std::move(alias);
+	assertTrue (target.impl() == pImpl);
+	assertTrue (pImpl->referenceCount() == 1);
+
+	const StreamSocket copy(ss0); // NOLINT(bugprone-use-after-move)
+	assertTrue (copy.isNull());
+	ss0 = target;
+	assertTrue (ss0.impl() == pImpl);
+	assertTrue (pImpl->referenceCount() == 2);
 
 	StreamSocket a;
 	StreamSocket b;
 	const StreamSocket keep(a);
-	a = std::move(b);
+	a = b;
 	assertTrue (keep.impl()->referenceCount() == 1);
-	assertTrue (a.impl() == b.impl()); // NOLINT(bugprone-use-after-move)
+	assertTrue (a.impl() == b.impl());
 	assertTrue (b.impl()->referenceCount() == 2);
 	const StreamSocket& self = a;
 	a = self;
 	assertTrue (a.impl()->referenceCount() == 2);
+}
+
+
+void SocketTest::testMoveServerSocket()
+{
+	ServerSocket source(SocketAddress("127.0.0.1", 0));
+	const SocketImpl* pImpl = source.impl();
+	ServerSocket server(std::move(source));
+	assertTrue (server.impl() == pImpl);
+	assertTrue (source.isNull()); // NOLINT(bugprone-use-after-move)
+	assertTrue (throwsInvalidSocket([&]() { source.acceptConnection(); }));
+
+	ServerSocket target(SocketAddress("127.0.0.1", 0));
+	target = std::move(server);
+	assertTrue (target.impl() == pImpl);
+	assertTrue (server.isNull()); // NOLINT(bugprone-use-after-move)
+
+	Socket socket = ServerSocket(SocketAddress("127.0.0.1", 0));
+	const SocketImpl* pSocketImpl = socket.impl();
+	ServerSocket converted(std::move(socket));
+	assertTrue (converted.impl() == pSocketImpl);
+	assertTrue (socket.isNull()); // NOLINT(bugprone-use-after-move)
+	StreamSocket stream(SocketAddress::IPv4);
+	try
+	{
+		const ServerSocket incompatible(std::move(stream));
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	const ServerSocket withoutImpl(std::move(socket));
+	assertTrue (withoutImpl.isNull());
+
+	try
+	{
+		converted = std::move(stream);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	assertTrue (converted.impl() == pSocketImpl);
+	converted = std::move(socket);
+	assertTrue (converted.isNull());
+	Socket other = ServerSocket(SocketAddress("127.0.0.1", 0));
+	const SocketImpl* pOtherImpl = other.impl();
+	converted = std::move(other);
+	assertTrue (converted.impl() == pOtherImpl);
+	assertTrue (other.isNull()); // NOLINT(bugprone-use-after-move)
 }
 
 
@@ -566,6 +696,151 @@ void SocketTest::testMovedFromSocketThrows()
 	const Socket dsDestination(std::move(ds));
 	assertTrue (dsDestination.peerAddress() == dsPeer.address());
 	assertTrue (throwsInvalidSocket([&]() { (void) ds.sockfd(); })); // NOLINT(bugprone-use-after-move)
+
+	StreamSocket a(server.address());
+	StreamSocket aPeer = server.acceptConnection();
+	const StreamSocket b(std::move(a));
+	assertTrue (a.isNull()); // NOLINT(bugprone-use-after-move)
+	assertTrue (b.peerAddress() == aPeer.address());
+
+	const SocketAddress local("127.0.0.1", 0);
+	char buffer[16] = {};
+	Socket::BufVec bufVec = Socket::makeBufVec(1, sizeof(buffer));
+	Buffer<char> charBuffer(sizeof(buffer));
+	FIFOBuffer fifo(sizeof(buffer));
+	Poco::TemporaryFile file;
+	assertTrue (file.createFile());
+	Poco::FileInputStream istr(file.path());
+	assertTrue (throwsInvalidSocket([&]() { a.connect(local); }));
+	assertTrue (throwsInvalidSocket([&]() { a.connect(local, Timespan(1, 0)); }));
+	assertTrue (throwsInvalidSocket([&]() { a.connectNB(local); }));
+	assertTrue (throwsInvalidSocket([&]() { a.bind(local); }));
+	assertTrue (throwsInvalidSocket([&]() { a.shutdownReceive(); }));
+	assertTrue (throwsInvalidSocket([&]() { a.shutdownSend(); }));
+	assertTrue (throwsInvalidSocket([&]() { a.shutdown(); }));
+	assertTrue (throwsInvalidSocket([&]() { a.sendBytes(buffer, sizeof(buffer)); }));
+	assertTrue (throwsInvalidSocket([&]() { a.sendBytes(bufVec); }));
+	assertTrue (throwsInvalidSocket([&]() { a.sendBytes(fifo); }));
+	assertTrue (throwsInvalidSocket([&]() { a.receiveBytes(buffer, sizeof(buffer)); }));
+	assertTrue (throwsInvalidSocket([&]() { a.receiveBytes(bufVec); }));
+	assertTrue (throwsInvalidSocket([&]() { a.receiveBytes(charBuffer); }));
+	assertTrue (throwsInvalidSocket([&]() { a.receiveBytes(fifo); }));
+	assertTrue (throwsInvalidSocket([&]() { a.sendUrgent(1); }));
+	assertTrue (throwsInvalidSocket([&]() { a.sendFile(istr); }));
+	Socket::destroyBufVec(bufVec);
+}
+
+
+void SocketTest::testCloseMovedFromSocket()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket a(server.address());
+	StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(Timespan(5, 0));
+
+	StreamSocket b(std::move(a));
+	a.close(); // NOLINT(bugprone-use-after-move)
+	assertEqual (1, b.sendBytes("x", 1));
+	char c = 0;
+	assertEqual (1, peer.receiveBytes(&c, 1));
+	assertTrue (c == 'x');
+}
+
+
+void SocketTest::testMoveHolderInVector()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	std::vector<Conn> conns;
+	std::vector<StreamSocket> peers;
+	for (int i = 0; i < 4; ++i)
+	{
+		const StreamSocket s(server.address());
+		conns.emplace_back(s);
+		peers.push_back(server.acceptConnection());
+		peers.back().setReceiveTimeout(Timespan(5, 0));
+	}
+	for (std::size_t i = 0; i < conns.size(); ++i)
+	{
+		assertTrue (conns[i].socket().sendBytes("x", 1) == 1);
+		char c = 0;
+		assertTrue (peers[i].receiveBytes(&c, 1) == 1);
+	}
+}
+
+
+void SocketTest::testMoveConversion()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	const StreamSocket ss(server.address());
+	Socket s(ss);
+	const SocketImpl* pImpl = s.impl();
+	const StreamSocket b(std::move(s));
+	assertTrue (b.impl() == pImpl);
+	assertTrue (s.isNull()); // NOLINT(bugprone-use-after-move)
+
+	const StreamSocket ss2(server.address());
+	Socket s2(ss2);
+	const SocketImpl* pImpl2 = s2.impl();
+	const StreamSocket c = std::move(s2);
+	assertTrue (c.impl() == pImpl2);
+	assertTrue (s2.isNull()); // NOLINT(bugprone-use-after-move)
+
+	DatagramSocket ds;
+	Socket& ref = ds;
+	try
+	{
+		const StreamSocket bad(std::move(ref));
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (ds.isNull());
+	const StreamSocket withoutImpl(std::move(s));
+	assertTrue (withoutImpl.isNull());
+
+	StreamSocket target(server.address());
+	const SocketImpl* pTargetImpl = target.impl();
+	try
+	{
+		target = std::move(ref);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (ds.isNull());
+	assertTrue (target.impl() == pTargetImpl);
+	target = std::move(s2);
+	assertTrue (target.isNull());
+	Socket s3(ss);
+	target = std::move(s3);
+	assertTrue (target.impl() == pImpl);
+	assertTrue (s3.isNull()); // NOLINT(bugprone-use-after-move)
+
+	const StreamSocket copied(s);
+	assertTrue (copied.isNull());
+	target = s;
+	assertTrue (target.isNull());
+}
+
+
+void SocketTest::testMoveSubclass()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	PlainSocket p;
+	p.connect(server.address());
+	const SocketImpl* pImpl = p.impl();
+	const PlainSocket q(std::move(p));
+	assertTrue (q.impl() == pImpl);
+	assertFalse (p.isNull()); // NOLINT(bugprone-use-after-move)
+
+	MovableSocket m;
+	m.connect(server.address());
+	const SocketImpl* pMovableImpl = m.impl();
+	const MovableSocket n(std::move(m));
+	assertTrue (n.impl() == pMovableImpl);
+	assertTrue (m.isNull()); // NOLINT(bugprone-use-after-move)
 }
 
 
@@ -644,6 +919,47 @@ void SocketTest::testSwap()
 	assertTrue (n == 5);
 	assertTrue (std::string(buffer, n) == "hello");
 	ss2.close();
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket connected(server.address());
+	const SocketImpl* pConnectedImpl = connected.impl();
+	StreamSocket source(server.address());
+	const StreamSocket destination(std::move(source));
+	swap(connected, source);
+	assertTrue (source.impl() == pConnectedImpl);
+	assertTrue (connected.isNull());
+	swap(source, connected);
+	assertTrue (connected.impl() == pConnectedImpl);
+	assertTrue (source.isNull());
+
+	StreamSocket first(server.address());
+	StreamSocket second(server.address());
+	const SocketImpl* pFirstImpl = first.impl();
+	const SocketImpl* pSecondImpl = second.impl();
+	std::swap(first, second);
+	assertTrue (first.impl() == pSecondImpl);
+	assertTrue (second.impl() == pFirstImpl);
+
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	std::vector<StreamSocket> sockets;
+	std::vector<StreamSocket> peers;
+	for (int i = 0; i < 4; ++i)
+	{
+		sockets.emplace_back(listener.address());
+		peers.push_back(listener.acceptConnection());
+		peers.back().setReceiveTimeout(Timespan(5, 0));
+	}
+	std::reverse(sockets.begin(), sockets.end());
+	std::sort(sockets.begin(), sockets.end());
+	for (auto& socket: sockets)
+	{
+		assertTrue (socket.sendBytes("x", 1) == 1);
+	}
+	for (auto& peer: peers)
+	{
+		char c = 0;
+		assertTrue (peer.receiveBytes(&c, 1) == 1);
+	}
 }
 
 
@@ -2604,7 +2920,12 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testPeek);
 	CppUnit_addTest(pSuite, SocketTest, testMoveSocket);
 	CppUnit_addTest(pSuite, SocketTest, testMoveStreamSocket);
+	CppUnit_addTest(pSuite, SocketTest, testMoveServerSocket);
 	CppUnit_addTest(pSuite, SocketTest, testMovedFromSocketThrows);
+	CppUnit_addTest(pSuite, SocketTest, testCloseMovedFromSocket);
+	CppUnit_addTest(pSuite, SocketTest, testMoveHolderInVector);
+	CppUnit_addTest(pSuite, SocketTest, testMoveConversion);
+	CppUnit_addTest(pSuite, SocketTest, testMoveSubclass);
 	CppUnit_addTest(pSuite, SocketTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketTest, testSwap);
 	CppUnit_addTest(pSuite, SocketTest, testPoll);

@@ -20,6 +20,7 @@
 
 #include "Poco/Net/NetException.h"
 #include <cstring>
+#include <utility>
 
 
 // some Unix variants don't have IPV6_ADD_MEMBERSHIP/IPV6_DROP_MEMBERSHIP
@@ -56,6 +57,17 @@ MulticastSocket::MulticastSocket(const Socket& socket): DatagramSocket(socket)
 }
 
 
+MulticastSocket::MulticastSocket(Socket&& socket): DatagramSocket(std::move(socket))
+{
+}
+
+
+MulticastSocket::MulticastSocket(const MulticastSocket& socket) noexcept = default;
+
+
+MulticastSocket::MulticastSocket(MulticastSocket&& socket) noexcept = default;
+
+
 MulticastSocket::~MulticastSocket()
 {
 }
@@ -66,6 +78,19 @@ MulticastSocket& MulticastSocket::operator = (const Socket& socket)
 	DatagramSocket::operator = (socket);
 	return *this;
 }
+
+
+MulticastSocket& MulticastSocket::operator = (Socket&& socket)
+{
+	DatagramSocket::operator = (std::move(socket));
+	return *this;
+}
+
+
+MulticastSocket& MulticastSocket::operator = (const MulticastSocket& socket) noexcept = default;
+
+
+MulticastSocket& MulticastSocket::operator = (MulticastSocket&& socket) noexcept = default;
 
 
 void MulticastSocket::setInterface(const NetworkInterface& interfc)
