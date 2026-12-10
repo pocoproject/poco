@@ -148,11 +148,14 @@ X509Certificate& X509Certificate::operator = (const X509Certificate& cert)
 
 X509Certificate& X509Certificate::operator = (X509Certificate&& cert) noexcept
 {
-	_issuerName = std::move(cert._issuerName);
-	_subjectName = std::move(cert._subjectName);
-	_serialNumber = std::move(cert._serialNumber);
-	if (_pCert) X509_free(_pCert);
-	_pCert = cert._pCert; cert._pCert = nullptr;
+	if (&cert != this)
+	{
+		_issuerName = std::move(cert._issuerName);
+		_subjectName = std::move(cert._subjectName);
+		_serialNumber = std::move(cert._serialNumber);
+		if (_pCert != nullptr) X509_free(_pCert);
+		_pCert = cert._pCert; cert._pCert = nullptr;
+	}
 	return *this;
 }
 
