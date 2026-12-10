@@ -511,4 +511,14 @@ std::string HeaderField::encodeAddressList(std::string_view list)
 }
 
 
+void HeaderField::appendQuotedPairs(std::string_view value, std::string& result)
+{
+	for (const char c: value)
+	{
+		if (c == '"' || c == '\\') result += '\\';
+		result += c;
+	}
+}
+
+
 } // namespace Poco::Net

@@ -35,6 +35,8 @@ public:
 	void test100Continue();
 	void testRedirect();
 	void testAuth();
+	void testAuthQuotedRealm();
+	void testNoAutoDecode();
 	void testNotImpl();
 	void testBuffer();
 	void testFile();

@@ -17,6 +17,7 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/HTTPCookie.h"
+#include "Poco/Net/HTTPResponse.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
 #include "Poco/DateTime.h"
@@ -26,6 +27,7 @@
 #include "Poco/Net/NameValueCollection.h"
 #include <cstdlib>
 #include <sstream>
+#include <vector>
 
 
 using Poco::Timestamp;
@@ -99,6 +101,33 @@ void HTTPCookieTest::testCookie()
 	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; SameSite=Strict; HttpOnly; Version=\"1\"");
 	cookie.setSameSite(HTTPCookie::SAME_SITE_NOT_SPECIFIED);
 	assertTrue (cookie.toString() == "name=\"value\"; Comment=\"comment\"; Domain=\"appinf.com\"; Path=\"/\"; Max-Age=\"100\"; HttpOnly; Version=\"1\"");
+}
+
+
+void HTTPCookieTest::testQuotedAttributes()
+{
+	HTTPCookie cookie("name", "v\"a\\l");
+	cookie.setVersion(1);
+	cookie.setComment("c\"o\\m");
+	cookie.setDomain("d\"o\\m.example");
+	cookie.setPath("/p\"a\\th");
+	cookie.setPriority("H\"i\\gh");
+
+	assertEqual (
+		"name=\"v\\\"a\\\\l\"; Comment=\"c\\\"o\\\\m\"; Domain=\"d\\\"o\\\\m.example\"; Path=\"/p\\\"a\\\\th\"; Priority=\"H\\\"i\\\\gh\"; Version=\"1\"",
+		cookie.toString());
+
+	Poco::Net::HTTPResponse response;
+	response.addCookie(cookie);
+	std::vector<HTTPCookie> cookies;
+	response.getCookies(cookies);
+	assertEqual (1, cookies.size());
+	assertEqual ("name", cookies[0].getName());
+	assertEqual ("v\"a\\l", cookies[0].getValue());
+	assertEqual ("c\"o\\m", cookies[0].getComment());
+	assertEqual ("d\"o\\m.example", cookies[0].getDomain());
+	assertEqual ("/p\"a\\th", cookies[0].getPath());
+	assertEqual ("H\"i\\gh", cookies[0].getPriority());
 }
 
 
@@ -228,6 +257,7 @@ CppUnit::Test* HTTPCookieTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTTPCookieTest");
 
 	CppUnit_addTest(pSuite, HTTPCookieTest, testCookie);
+	CppUnit_addTest(pSuite, HTTPCookieTest, testQuotedAttributes);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testEscape);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testUnescape);
 	CppUnit_addTest(pSuite, HTTPCookieTest, testExpiryFuture);

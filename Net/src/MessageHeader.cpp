@@ -597,14 +597,10 @@ void MessageHeader::quote(const std::string& value, std::string& result, bool al
 		if (!Poco::Ascii::isAlphaNumeric(*it) && *it != '.' && *it != '_' && *it != '-' && !(Poco::Ascii::isSpace(*it) && allowSpace))
 			mustQuote = true;
 	}
-	if (mustQuote) result += '"';
-	for (const char c: value)
-	{
-		// A '"' or '\' always makes the value quoted, and is written as a quoted-pair (RFC 5322).
-		if (c == '"' || c == '\\') result += '\\';
-		result += c;
-	}
-	if (mustQuote) result += '"';
+	if (mustQuote)
+		HeaderField::appendQuotedString(value, result);
+	else
+		result.append(value);
 }
 
 

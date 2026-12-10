@@ -36,6 +36,10 @@ class Net_API HTTPMessage: public MessageHeader
 	/// Defines the common properties of all HTTP messages.
 	/// These are version, content length, content type
 	/// and transfer encoding.
+	///
+	/// Automatic RFC 2047 decoding of header values on read is
+	/// disabled by default; call getDecoded() if a decoded value
+	/// is needed.
 {
 public:
 	void setVersion(const std::string& version);

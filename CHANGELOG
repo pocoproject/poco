@@ -218,6 +218,9 @@ Breaking Changes:
 - Poco::Net::IPAddress and SocketAddress copies share the implementation object, and the copy
   operations are noexcept. A moved-from address reads as the IPv4 wildcard address 0.0.0.0
   (0.0.0.0:0 for a SocketAddress); its accessors no longer throw a Poco::NullPointerException.
+- GH #5733 Poco::Net::HTTPMessage and Poco::Net::HTTPServerParams no longer decode RFC 2047
+  encoded words in HTTP field values by default; setAutoDecode(true), setAutoDecodeHeaders(true)
+  and getDecoded() remain.
 
 Security Fixes:
 

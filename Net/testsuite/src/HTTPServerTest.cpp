@@ -24,6 +24,7 @@
 #include "Poco/Net/HTTPServerResponseImpl.h"
 #include "Poco/Net/HTTPFixedLengthStream.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/HTTPAuthenticationParams.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPServerSession.h"
 #include "Poco/Net/NetException.h"
@@ -157,6 +158,16 @@ namespace
 		}
 	};
 
+	class QuotedAuthRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override
+		{
+			response.requireAuthentication("realm \"quoted\" \\ test");
+			response.send();
+		}
+	};
+
 	class BufferRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -279,6 +290,8 @@ namespace
 				return new EchoFieldRequestHandler;
 			else if (request.getURI() == "/auth")
 				return new AuthRequestHandler;
+			else if (request.getURI() == "/authQuoted")
+				return new QuotedAuthRequestHandler;
 			else if (request.getURI() == "/buffer")
 				return new BufferRequestHandler;
 			else if (request.getURI() == "/trailer")
@@ -617,6 +630,29 @@ void HTTPServerTest::testAuth()
 	cs.receiveResponse(response) >> rbody;
 	assertTrue (response.getStatus() == HTTPResponse::HTTP_UNAUTHORIZED);
 	assertTrue (response.get("WWW-Authenticate") == "Basic realm=\"/auth\"");
+	assertTrue (rbody.empty());
+}
+
+
+void HTTPServerTest::testAuthQuotedRealm()
+{
+	ServerSocket svs(0);
+	HTTPServerParams* pParams = new HTTPServerParams;
+	pParams->setKeepAlive(false);
+	HTTPServer srv(new RequestHandlerFactory, svs, pParams);
+	srv.start();
+
+	HTTPClientSession cs("127.0.0.1", svs.address().port());
+	HTTPRequest request("GET", "/authQuoted");
+	cs.sendRequest(request);
+	HTTPResponse response;
+	std::string rbody;
+	cs.receiveResponse(response) >> rbody;
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_UNAUTHORIZED);
+	assertEqual ("Basic realm=\"realm \\\"quoted\\\" \\\\ test\"", response.get("WWW-Authenticate"));
+	Poco::Net::HTTPAuthenticationParams params;
+	params.fromResponse(response);
+	assertEqual ("realm \"quoted\" \\ test", params.getRealm());
 	assertTrue (rbody.empty());
 }
 
@@ -1208,12 +1244,26 @@ void HTTPServerTest::testEchoDecodedLineBreak()
 {
 	HTTPServerParams* pParams = new HTTPServerParams;
 	pParams->setKeepAlive(false);
+	pParams->setAutoDecodeHeaders(true);
 	const std::optional<std::string> response = exchangeUntilClosed(pParams,
 		"GET /echoField HTTP/1.1\r\nHost: test\r\nX-Echo: =?UTF-8?Q?x=0D=0ASet-Cookie:_injected=1?=\r\n\r\n", false);
 	assertTrue (response.has_value());
 	assertTrue (response->compare(0, 12, "HTTP/1.1 200") == 0);
 	assertTrue (response->find("\r\nX-Echo: =?UTF-8?Q?x=0D=0ASet-Cookie:_injected=1?=\r\n") != std::string::npos);
 	assertTrue (response->find("\r\nSet-Cookie") == std::string::npos);
+}
+
+
+void HTTPServerTest::testNoAutoDecode()
+{
+	HTTPServerParams* pParams = new HTTPServerParams;
+	assertTrue (!pParams->getAutoDecodeHeaders());
+	pParams->setKeepAlive(false);
+	const std::optional<std::string> response = exchangeUntilClosed(pParams,
+		"GET /echoField HTTP/1.1\r\nHost: test\r\nX-Echo: =?UTF-8?Q?abc?=\r\n\r\n", false);
+	assertTrue (response.has_value());
+	assertTrue (response->compare(0, 12, "HTTP/1.1 200") == 0);
+	assertTrue (response->find("\r\nX-Echo: =?UTF-8?Q?abc?=\r\n") != std::string::npos);
 }
 
 
@@ -1438,6 +1488,8 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, test100Continue);
 	CppUnit_addTest(pSuite, HTTPServerTest, testRedirect);
 	CppUnit_addTest(pSuite, HTTPServerTest, testAuth);
+	CppUnit_addTest(pSuite, HTTPServerTest, testAuthQuotedRealm);
+	CppUnit_addTest(pSuite, HTTPServerTest, testNoAutoDecode);
 	CppUnit_addTest(pSuite, HTTPServerTest, testNotImpl);
 	CppUnit_addTest(pSuite, HTTPServerTest, testBuffer);
 	CppUnit_addTest(pSuite, HTTPServerTest, testFile);

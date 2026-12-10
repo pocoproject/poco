@@ -14,6 +14,7 @@
 
 #include "Poco/Net/HTTPCookie.h"
 #include "Poco/Net/NameValueCollection.h"
+#include "HeaderField.h"
 #include "Poco/Timestamp.h"
 #include "Poco/DateTime.h"
 #include "Poco/DateTimeFormatter.h"
@@ -305,32 +306,26 @@ std::string HTTPCookie::toString() const
 	else
 	{
 		// RFC 2109 cookie
-		result.append("\"");
-		result.append(_value);
-		result.append("\"");
+		HeaderField::appendQuotedString(_value, result);
 		if (!_comment.empty())
 		{
-			result.append("; Comment=\"");
-			result.append(_comment);
-			result.append("\"");
+			result.append("; Comment=");
+			HeaderField::appendQuotedString(_comment, result);
 		}
 		if (!_domain.empty())
 		{
-			result.append("; Domain=\"");
-			result.append(_domain);
-			result.append("\"");
+			result.append("; Domain=");
+			HeaderField::appendQuotedString(_domain, result);
 		}
 		if (!_path.empty())
 		{
-			result.append("; Path=\"");
-			result.append(_path);
-			result.append("\"");
+			result.append("; Path=");
+			HeaderField::appendQuotedString(_path, result);
 		}
 		if (!_priority.empty())
 		{
-			result.append("; Priority=\"");
-			result.append(_priority);
-			result.append("\"");
+			result.append("; Priority=");
+			HeaderField::appendQuotedString(_priority, result);
 		}
 
 		if (_maxAge != -1)

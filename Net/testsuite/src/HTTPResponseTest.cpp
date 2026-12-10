@@ -106,6 +106,20 @@ void HTTPResponseTest::testRead3()
 }
 
 
+void HTTPResponseTest::testReadNoAutoDecode()
+{
+	std::istringstream istr(
+		"HTTP/1.1 200 OK\r\n"
+		"X-Token: =?UTF-8?Q?abc?=\r\n"
+		"\r\n");
+	HTTPResponse response;
+	assertTrue (!response.getAutoDecode());
+	response.read(istr);
+	assertEqual ("=?UTF-8?Q?abc?=", response.get("X-Token"));
+	assertEqual ("abc", response.getDecoded("X-Token"));
+}
+
+
 void HTTPResponseTest::testInvalid1()
 {
 	std::string s(256, 'x');
@@ -433,6 +447,7 @@ CppUnit::Test* HTTPResponseTest::suite()
 	CppUnit_addTest(pSuite, HTTPResponseTest, testRead1);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testRead2);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testRead3);
+	CppUnit_addTest(pSuite, HTTPResponseTest, testReadNoAutoDecode);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testInvalid1);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testInvalid2);
 	CppUnit_addTest(pSuite, HTTPResponseTest, testInvalid3);
