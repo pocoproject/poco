@@ -46,6 +46,12 @@ class Net_API DialogSocket: public StreamSocket
 	/// Due to internal buffering in DialogSocket, receiveBytes()
 	/// may return an unexpected result and interfere with
 	/// DialogSocket's buffering. Use receiveRawBytes() instead.
+	///
+	/// Moving a DialogSocket moves the bytes that were received
+	/// and not yet read; assigning another socket to it discards
+	/// them. A move or an assignment through a reference to
+	/// StreamSocket or Socket does neither: the bytes stay in the
+	/// DialogSocket.
 {
 public:
 	DialogSocket();
@@ -64,8 +70,19 @@ public:
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	DialogSocket(Socket&& socket);
+		/// Creates the DialogSocket with the SocketImpl taken
+		/// from another socket. The SocketImpl must be
+		/// a StreamSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
 	DialogSocket(const DialogSocket& socket);
 		/// Creates the DialogSocket as copy of another dialog socket.
+
+	DialogSocket(DialogSocket&& socket) noexcept;
+		/// Creates the DialogSocket with the SocketImpl and the
+		/// receive buffer taken from another dialog socket.
 
 	~DialogSocket() override;
 		/// Destroys the DialogSocket.
@@ -77,8 +94,18 @@ public:
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
 
+	DialogSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a StreamSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
 	DialogSocket& operator = (const DialogSocket& socket) noexcept;
 		/// Assignment operator.
+
+	DialogSocket& operator = (DialogSocket&& socket) noexcept;
+		/// Move assignment.
 
 	friend void swap(DialogSocket& s1, DialogSocket& s2) noexcept;
 		/// Exchanges the SocketImpl objects and the receive
