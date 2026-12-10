@@ -248,9 +248,6 @@ S& toLowerInPlace(S& str)
 }
 
 
-#if !defined(POCO_NO_TEMPLATE_ICOMPARE)
-
-
 template <class S, class It>
 [[nodiscard]] int icompare(
 	const S& str,
@@ -414,24 +411,6 @@ template <class S>
 }
 
 
-#else
-
-
-[[nodiscard]] int Foundation_API icompare(const std::string& str, std::string::size_type pos, std::string::size_type n, std::string::const_iterator it2, std::string::const_iterator end2);
-[[nodiscard]] int Foundation_API icompare(const std::string& str1, const std::string& str2);
-[[nodiscard]] int Foundation_API icompare(const std::string& str1, std::string::size_type n1, const std::string& str2, std::string::size_type n2);
-[[nodiscard]] int Foundation_API icompare(const std::string& str1, std::string::size_type n, const std::string& str2);
-[[nodiscard]] int Foundation_API icompare(const std::string& str1, std::string::size_type pos, std::string::size_type n, const std::string& str2);
-[[nodiscard]] int Foundation_API icompare(const std::string& str1, std::string::size_type pos1, std::string::size_type n1, const std::string& str2, std::string::size_type pos2, std::string::size_type n2);
-[[nodiscard]] int Foundation_API icompare(const std::string& str1, std::string::size_type pos1, std::string::size_type n, const std::string& str2, std::string::size_type pos2);
-[[nodiscard]] int Foundation_API icompare(const std::string& str, std::string::size_type pos, std::string::size_type n, const std::string::value_type* ptr);
-[[nodiscard]] int Foundation_API icompare(const std::string& str, std::string::size_type pos, const std::string::value_type* ptr);
-[[nodiscard]] int Foundation_API icompare(const std::string& str, const std::string::value_type* ptr);
-
-
-#endif
-
-
 template <class S>
 [[nodiscard]] S translate(const S& str, const S& from, const S& to)
 	/// Returns a copy of str with all characters in
@@ -489,17 +468,8 @@ S translateInPlace(S& str, const typename S::value_type* from, const typename S:
 	poco_check_ptr (from);
 	poco_check_ptr (to);
 	str = translate(str, S(from), S(to));
-#if defined(__SUNPRO_CC)
-// Fix around the RVO bug in SunStudio 12.4
-	S ret(str);
-	return ret;
-#else
 	return str;
-#endif
 }
-
-
-#if !defined(POCO_NO_TEMPLATE_ICOMPARE)
 
 
 template <class S>
@@ -616,22 +586,6 @@ template <class S>
 	replaceInPlace(result, ch, 0, start);
 	return result;
 }
-
-
-#else
-
-
-[[nodiscard]] Foundation_API std::string replace(const std::string& str, const std::string& from, const std::string& to, std::string::size_type start = 0);
-[[nodiscard]] Foundation_API std::string replace(const std::string& str, const std::string::value_type* from, const std::string::value_type* to, std::string::size_type start = 0);
-[[nodiscard]] Foundation_API std::string replace(const std::string& str, const std::string::value_type from, const std::string::value_type to = 0, std::string::size_type start = 0);
-[[nodiscard]] Foundation_API std::string remove(const std::string& str, const std::string::value_type ch, std::string::size_type start = 0);
-Foundation_API std::string& replaceInPlace(std::string& str, const std::string& from, const std::string& to, std::string::size_type start = 0);
-Foundation_API std::string& replaceInPlace(std::string& str, const std::string::value_type* from, const std::string::value_type* to, std::string::size_type start = 0);
-Foundation_API std::string& replaceInPlace(std::string& str, const std::string::value_type from, const std::string::value_type to = 0, std::string::size_type start = 0);
-Foundation_API std::string& removeInPlace(std::string& str, const std::string::value_type ch, std::string::size_type start = 0);
-
-
-#endif
 
 
 template <class S>

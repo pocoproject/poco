@@ -36,16 +36,12 @@ public:
 	~NotificationCenterTest();
 
 	void testNotificationCenter1();
-#ifdef POCO_TEST_DEPRECATED
-	void testNotificationCenter2();
 	void testNotificationCenter3();
 	void testNotificationCenter4();
 	void testNotificationCenter5();
-#endif
 	void testNotificationCenterAuto();
-#ifdef POCO_TEST_DEPRECATED
+	void testMatcherChecksType();
 	void testDefaultNotificationCenter();
-#endif
 	void testDeadlock();
 
 	void setUp();
@@ -57,12 +53,10 @@ public:
 	void handleDeadlock(const Poco::AutoPtr<Poco::Notification>& pNf);
 
 protected:
-#ifdef POCO_TEST_DEPRECATED
-	void handle1(Poco::Notification* pNf);
-	void handle2(Poco::Notification* pNf);
-	void handle3(Poco::Notification* pNf);
-	void handleTest(TestNotification* pNf);
-#endif
+	void handle1(const Poco::AutoPtr<Poco::Notification>& pNf);
+	void handle2(const Poco::AutoPtr<Poco::Notification>& pNf);
+	void handle3(const Poco::AutoPtr<Poco::Notification>& pNf);
+	void handleTest(const Poco::AutoPtr<TestNotification>& pNf);
 
 private:
 	std::set<std::string> _set;

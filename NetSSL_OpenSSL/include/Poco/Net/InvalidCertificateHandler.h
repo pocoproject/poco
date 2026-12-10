@@ -31,12 +31,14 @@ class NetSSL_API InvalidCertificateHandler
 	/// A InvalidCertificateHandler is invoked whenever an error occurs verifying the certificate. It allows the user
 	/// to inspect and accept/reject the certificate.
 	/// One can install one's own InvalidCertificateHandler by implementing this interface. Note that
-	/// in the implementation file of the subclass the following code must be present (assuming you use the namespace My_API
-	/// and the name of your handler class is MyGuiHandler):
+	/// before the handler is used, its factory must be registered at the SSLManager (assuming the name of your
+	/// handler class is MyGuiHandler):
 	///
 	///    #include "Poco/Net/CertificateHandlerFactory.h"
+	///    #include "Poco/Net/SSLManager.h"
 	///    ...
-	///    POCO_REGISTER_CHFACTORY(My_API, MyGuiHandler)
+	///    SSLManager::instance().certificateHandlerFactoryMgr().setFactory("MyGuiHandler",
+	///        new CertificateHandlerFactoryImpl<MyGuiHandler>());
 	///
 	/// One can either set the handler directly in the startup code of the main method of ones application by calling
 	///
@@ -52,7 +54,7 @@ class NetSSL_API InvalidCertificateHandler
 	///        </options>
 	///    </invalidCertificateHandler>
 	///
-	/// Note that the name of the InvalidCertificateHandler must be same as the one provided to the POCO_REGISTER_CHFACTORY macro.
+	/// Note that the name of the InvalidCertificateHandler must be the name given to setFactory().
 {
 public:
 	InvalidCertificateHandler(bool handleErrorsOnServerSide);

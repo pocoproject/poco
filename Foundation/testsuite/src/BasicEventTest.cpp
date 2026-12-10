@@ -276,6 +276,87 @@ void BasicEventTest::testDisabling()
 }
 
 
+void BasicEventTest::testFIFOOrder()
+{
+	DummyDelegate o1;
+	DummyDelegate o2;
+
+	assertTrue (_count == 0);
+
+	Simple += delegate(&o1, &DummyDelegate::onSimple);
+	Simple += delegate(&o2, &DummyDelegate::onSimple2);
+	int tmp = 0;
+	Simple.notify(this, tmp);
+	assertTrue (tmp == 2);
+
+	Simple -= delegate(&o1, &DummyDelegate::onSimple);
+	Simple -= delegate(&o2, &DummyDelegate::onSimple2);
+
+	// now try with the wrong order
+	Simple += delegate(&o2, &DummyDelegate::onSimple2);
+	Simple += delegate(&o1, &DummyDelegate::onSimple);
+
+	try
+	{
+		tmp = 0;
+		Simple.notify(this, tmp);
+		failmsg ("Notify should not work");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+}
+
+
+void BasicEventTest::testFIFOOrderExpire()
+{
+	// expire must not break order!
+	DummyDelegate o1;
+	DummyDelegate o2;
+
+	assertTrue (_count == 0);
+
+	Simple += delegate(&o1, &DummyDelegate::onSimple, 5000);
+	Simple += delegate(&o2, &DummyDelegate::onSimple2, 5000);
+	int tmp = 0;
+	Simple.notify(this, tmp);
+	assertTrue (tmp == 2);
+
+	// both ways of unregistering should work
+	Simple -= delegate(&o1, &DummyDelegate::onSimple, 6000);
+	Simple -= delegate(&o2, &DummyDelegate::onSimple2);
+	Simple.notify(this, tmp);
+	assertTrue (tmp == 2);
+
+	// now start mixing of expire and non expire
+	tmp = 0;
+	Simple += delegate(&o1, &DummyDelegate::onSimple);
+	Simple += delegate(&o2, &DummyDelegate::onSimple2, 5000);
+	Simple.notify(this, tmp);
+	assertTrue (tmp == 2);
+
+	Simple -= delegate(&o2, &DummyDelegate::onSimple2);
+	// it is not forbidden to unregister a non expiring event with an expire decorator (it is just stupid ;-))
+	Simple -= delegate(&o1, &DummyDelegate::onSimple, 6000);
+	Simple.notify(this, tmp);
+	assertTrue (tmp == 2);
+
+	// now try with the wrong order
+	Simple += delegate(&o2, &DummyDelegate::onSimple2, 5000);
+	Simple += delegate(&o1, &DummyDelegate::onSimple);
+
+	try
+	{
+		tmp = 0;
+		Simple.notify(this, tmp);
+		failmsg ("Notify should not work");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+}
+
+
 void BasicEventTest::testExpire()
 {
 	int tmp = 0;
@@ -547,6 +628,8 @@ CppUnit::Test* BasicEventTest::suite()
 	CppUnit_addTest(pSuite, BasicEventTest, testDuplicateRegister);
 	CppUnit_addTest(pSuite, BasicEventTest, testDuplicateUnregister);
 	CppUnit_addTest(pSuite, BasicEventTest, testDisabling);
+	CppUnit_addTest(pSuite, BasicEventTest, testFIFOOrder);
+	CppUnit_addTest(pSuite, BasicEventTest, testFIFOOrderExpire);
 	CppUnit_addTest(pSuite, BasicEventTest, testExpire);
 	CppUnit_addTest(pSuite, BasicEventTest, testExpireReRegister);
 	CppUnit_addTest(pSuite, BasicEventTest, testOverwriteDelegate);

@@ -19,7 +19,11 @@
 #include "Poco/CppParser/Struct.h"
 #include "Poco/CppParser/Function.h"
 #include "Poco/CppParser/Variable.h"
+#include "Poco/CppParser/TypeDef.h"
+#include "Poco/CppParser/Enum.h"
+#include "Poco/CppParser/EnumValue.h"
 #include "Poco/Exception.h"
+#include <algorithm>
 #include <sstream>
 #include <iostream>
 #include <vector>
@@ -1858,6 +1862,812 @@ void CppParserTest::testParseUnterminatedAttribute()
 {
 	parseExpectingSyntaxError("[[nodiscard int f();");
 	parseExpectingSyntaxError("namespace N { [[nodiscard");
+	parseExpectingSyntaxError("class [[deprecated C {};");
+	parseExpectingSyntaxError("class __declspec C {};");
+	parseExpectingSyntaxError("struct alignas S {};");
+	parseExpectingSyntaxError("using L [[deprecated = int;");
+	parseExpectingSyntaxError("enum class [[deprecated E { E1 };");
+	parseExpectingSyntaxError("enum E { E1 [[deprecated, E2 };");
+	parseExpectingSyntaxError("template <> struct H<int");
+}
+
+
+void CppParserTest::testParseClassHeadAttributes()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class [[deprecated("x")]] C
+{
+public:
+	int f() const;
+};
+
+struct [[nodiscard]] S final
+{
+};
+
+struct alignas(64) A
+{
+	int x;
+};
+
+class [[deprecated("x")]] F;
+
+class AfterForward
+{
+};
+
+template <typename T>
+struct H;
+
+template <>
+struct [[deprecated("x")]] H<int>
+{
+};
+
+template <>
+struct [[deprecated("x")]] H<long>;
+
+class AfterSpecialization
+{
+};
+
+class __attribute__((visibility("default"))) G
+{
+};
+
+class __declspec(dllexport) D
+{
+};
+
+class [[deprecated("x")]] __declspec(dllexport) DD
+{
+};
+
+union [[deprecated("u")]] U
+{
+	int i;
+	float r;
+};
+)", st);
+
+	const auto findStruct = [this, &st](const std::string& name) -> const Struct*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pStruct = dynamic_cast<const Struct*>(it->second);
+		assertTrue (pStruct != nullptr);
+		return pStruct;
+	};
+
+	const auto* pC = findStruct("C");
+	assertTrue (pC->name() == "C");
+	assertTrue (pC->declaration() == "class C");
+	assertTrue (pC->getAttributeList() == R"([[deprecated ("x")]])");
+	const auto itF = st.find("f");
+	assertTrue (itF != st.end());
+	const auto* pF = dynamic_cast<const Function*>(itF->second);
+	assertTrue (pF != nullptr);
+	assertTrue (pF->fullName() == "C::f");
+
+	const auto* pS = findStruct("S");
+	assertTrue (pS->name() == "S");
+	assertTrue (pS->getAttributeList() == "[[nodiscard]]");
+	assertTrue (pS->isFinal());
+
+	const auto* pA = findStruct("A");
+	assertTrue (pA->name() == "A");
+	assertTrue (pA->getAttributeList().empty());
+	const auto itX = st.find("x");
+	assertTrue (itX != st.end());
+	const auto* pX = dynamic_cast<const Variable*>(itX->second);
+	assertTrue (pX != nullptr);
+	assertTrue (pX->fullName() == "A::x");
+
+	assertTrue (st.find("F") == st.end());
+	findStruct("AfterForward");
+	findStruct("AfterSpecialization");
+
+	const auto* pG = findStruct("G");
+	assertTrue (pG->name() == "G");
+	assertTrue (pG->getAttributeList().empty());
+
+	const auto* pD = findStruct("D");
+	assertTrue (pD->name() == "D");
+	assertTrue (pD->getAttributeList().empty());
+
+	const auto* pDD = findStruct("DD");
+	assertTrue (pDD->declaration() == "class DD");
+	assertTrue (pDD->getAttributeList() == R"([[deprecated ("x")]])");
+
+	const auto* pU = findStruct("U");
+	assertTrue (!pU->isClass());
+	assertTrue (pU->getAttributeList() == R"([[deprecated ("u")]])");
+}
+
+
+void CppParserTest::testParseAliasAttributes()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+using L [[deprecated("x")]] = int;
+
+namespace N {
+using NL [[deprecated]] [[maybe_unused]] = long;
+}
+
+class WithAlias
+{
+public:
+	using M [[deprecated("x")]] = unsigned;
+};
+
+using Plain = char;
+)", st);
+
+	const auto findAlias = [this, &st](const std::string& name) -> const TypeAlias*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pAlias = dynamic_cast<const TypeAlias*>(it->second);
+		assertTrue (pAlias != nullptr);
+		return pAlias;
+	};
+
+	const auto* pL = findAlias("L");
+	assertTrue (pL->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pL->declaration() == "using L = int");
+
+	const auto* pNL = findAlias("NL");
+	assertTrue (pNL->fullName() == "N::NL");
+	assertTrue (pNL->getAttributeList() == "[[deprecated]] [[maybe_unused]]");
+	assertTrue (pNL->declaration() == "using NL = long");
+
+	const auto* pM = findAlias("M");
+	assertTrue (pM->fullName() == "WithAlias::M");
+	assertTrue (pM->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pM->declaration() == "using M = unsigned");
+
+	const auto* pPlain = findAlias("Plain");
+	assertTrue (pPlain->getAttributeList().empty());
+	assertTrue (pPlain->declaration() == "using Plain = char");
+}
+
+
+void CppParserTest::testParseEnumAttributes()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+enum class [[deprecated("x")]] E
+{
+	E1,
+	E2
+};
+
+enum [[deprecated("x")]] PE
+{
+	PE1
+};
+
+enum class [[deprecated("x")]] TE: int
+{
+	TE1
+};
+
+enum V
+{
+	V1 [[deprecated("x")]] = 1,
+	V2 = 2
+};
+
+enum W
+{
+	W1 [[deprecated]],
+	W2
+};
+)", st);
+
+	const auto findEnum = [this, &st](const std::string& name) -> const Enum*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pEnum = dynamic_cast<const Enum*>(it->second);
+		assertTrue (pEnum != nullptr);
+		return pEnum;
+	};
+	const auto findValue = [this, &st](const std::string& name) -> const EnumValue*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pValue = dynamic_cast<const EnumValue*>(it->second);
+		assertTrue (pValue != nullptr);
+		return pValue;
+	};
+
+	const auto* pE = findEnum("E");
+	assertTrue (pE->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue ((pE->flags() & Enum::ENUM_IS_CLASS) != 0);
+	findValue("E1");
+	findValue("E2");
+
+	const auto* pPE = findEnum("PE");
+	assertTrue (pPE->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue ((pPE->flags() & Enum::ENUM_IS_CLASS) == 0);
+	findValue("PE1");
+
+	const auto* pTE = findEnum("TE");
+	assertTrue (pTE->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pTE->baseType() == "int");
+	findValue("TE1");
+
+	assertTrue (findEnum("V")->getAttributeList().empty());
+	const auto* pV1 = findValue("V1");
+	assertTrue (pV1->getAttributeList() == R"([[deprecated ("x")]])");
+	assertTrue (pV1->value() == "1");
+	const auto* pV2 = findValue("V2");
+	assertTrue (pV2->getAttributeList().empty());
+	assertTrue (pV2->value() == "2");
+
+	const auto* pW1 = findValue("W1");
+	assertTrue (pW1->getAttributeList() == "[[deprecated]]");
+	assertTrue (pW1->value().empty());
+	const auto* pW2 = findValue("W2");
+	assertTrue (pW2->getAttributeList().empty());
+	assertTrue (pW2->value().empty());
+}
+
+
+void CppParserTest::testSymbolIsDeprecated()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class [[deprecated]] DeprecatedClass
+{
+};
+
+class [[nodiscard]] KeptClass
+{
+};
+
+//@ deprecated
+class DocDeprecatedClass
+{
+};
+
+using DeprecatedAlias [[deprecated("x")]] = int;
+using SoonAlias [[deprecated_soon]] = int;
+using PlainAlias = int;
+
+enum Level
+{
+	LEVEL_OLD [[deprecated("x")]],
+	LEVEL_KEPT [[nodiscard]],
+	//@ deprecated
+	LEVEL_DOC,
+	LEVEL_PLAIN
+};
+
+[[nodiscard]] [[deprecated("x")]] int deprecatedFunc(int x);
+[[nodiscard, deprecated]] int listedFunc(int x);
+[[nodiscard]] int keptFunc(int x);
+//@ deprecated
+int docDeprecatedFunc(int x);
+int plainFunc(int x);
+[[gnu::deprecated]] int gnuFunc(int x);
+[[nodiscard("check the result, deprecated callers ignore it")]] int checkedFunc(int x);
+[[using gnu: deprecated]] int usingGnuFunc(int x);
+[[using vendor: other, deprecated]] int usingVendorFunc(int x);
+[[clang::annotate("tag", deprecated)]] int annotatedFunc(int x);
+
+[[deprecated("x")]] inline constexpr int deprecatedVar = 1;
+[[deprecated_soon]] inline constexpr int soonVar = 2;
+//@ deprecated
+inline constexpr int docDeprecatedVar = 3;
+inline constexpr int plainVar = 4;
+
+int deprecatedAfterNameVar [[deprecated("x")]];
+void deprecatedAfterNameFunc [[deprecated]] ();
+AttrHolder<int [[maybe_unused]]> attrInTemplateArg;
+)", st);
+
+	const auto isDeprecated = [this, &st](const std::string& name) -> bool
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		return it->second->isDeprecated();
+	};
+
+	assertTrue (isDeprecated("DeprecatedClass"));
+	assertTrue (!isDeprecated("KeptClass"));
+	assertTrue (isDeprecated("DocDeprecatedClass"));
+
+	assertTrue (isDeprecated("DeprecatedAlias"));
+	assertTrue (!isDeprecated("SoonAlias"));
+	assertTrue (!isDeprecated("PlainAlias"));
+
+	assertTrue (!isDeprecated("Level"));
+	assertTrue (isDeprecated("LEVEL_OLD"));
+	assertTrue (!isDeprecated("LEVEL_KEPT"));
+	assertTrue (isDeprecated("LEVEL_DOC"));
+	assertTrue (!isDeprecated("LEVEL_PLAIN"));
+
+	assertTrue (isDeprecated("deprecatedFunc"));
+	assertTrue (isDeprecated("listedFunc"));
+	assertTrue (!isDeprecated("keptFunc"));
+	assertTrue (isDeprecated("docDeprecatedFunc"));
+	assertTrue (!isDeprecated("plainFunc"));
+	assertTrue (isDeprecated("gnuFunc"));
+	assertTrue (!isDeprecated("checkedFunc"));
+	assertTrue (isDeprecated("usingGnuFunc"));
+	assertTrue (!isDeprecated("usingVendorFunc"));
+	assertTrue (!isDeprecated("annotatedFunc"));
+
+	assertTrue (isDeprecated("deprecatedVar"));
+	assertTrue (!isDeprecated("soonVar"));
+	assertTrue (isDeprecated("docDeprecatedVar"));
+	assertTrue (!isDeprecated("plainVar"));
+
+	assertTrue (isDeprecated("deprecatedAfterNameVar"));
+	const auto* pAfterNameVar = dynamic_cast<const Variable*>(st.find("deprecatedAfterNameVar")->second);
+	assertTrue (pAfterNameVar != nullptr);
+	assertTrue (pAfterNameVar->declaration().find("[[") == std::string::npos);
+	assertTrue (isDeprecated("deprecatedAfterNameFunc"));
+
+	// an attribute in a template argument belongs to the type, not to the variable
+	const auto itInTemplateArg = st.find("attrInTemplateArg");
+	assertTrue (itInTemplateArg != st.end());
+	assertTrue (itInTemplateArg->second->getAttributeList().find("maybe_unused") == std::string::npos);
+}
+
+
+void CppParserTest::testParseBraceInitializers()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class S
+{
+public:
+	int _type{Unknown};
+	const std::size_t _workersCount { defaultWorkersCount() };
+	long _rtt{std::numeric_limits<long>::max()};
+	std::vector<int> _values{1, 2, 3};
+	std::array<int, 2> _pair{{1, 2}};
+	std::function<void()> _callback{[]() { return; }};
+
+	int member() const;
+};
+
+inline const int braced{compute(1)};
+)", st);
+
+	const auto findVar = [this, &st](const std::string& name) -> const Variable*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pVar = dynamic_cast<const Variable*>(it->second);
+		assertTrue (pVar != nullptr);
+		return pVar;
+	};
+
+	const auto* pType = findVar("_type");
+	assertTrue (pType->fullName() == "S::_type");
+	assertTrue (pType->declaration().find("Unknown") != std::string::npos);
+
+	const auto* pWorkers = findVar("_workersCount");
+	assertTrue (pWorkers->fullName() == "S::_workersCount");
+	assertTrue (pWorkers->declaration().find("defaultWorkersCount") != std::string::npos);
+
+	const auto* pRtt = findVar("_rtt");
+	assertTrue (pRtt->fullName() == "S::_rtt");
+	assertTrue (pRtt->declaration().find("numeric_limits") != std::string::npos);
+
+	const auto* pValues = findVar("_values");
+	assertTrue (pValues->fullName() == "S::_values");
+	assertTrue (pValues->declaration().find("1, 2, 3") != std::string::npos);
+
+	const auto* pPair = findVar("_pair");
+	assertTrue (pPair->fullName() == "S::_pair");
+	assertTrue (pPair->declaration().find("1, 2") != std::string::npos);
+
+	const auto* pCallback = findVar("_callback");
+	assertTrue (pCallback->fullName() == "S::_callback");
+	assertTrue (pCallback->declaration().find("return") != std::string::npos);
+
+	const auto* pBraced = findVar("braced");
+	assertTrue (pBraced->fullName() == "braced");
+	assertTrue (pBraced->declaration().find("compute") != std::string::npos);
+
+	assertTrue (!st.contains("defaultWorkersCount"));
+	assertTrue (!st.contains("compute"));
+	assertTrue (std::ranges::none_of(st, [](const auto& entry) { return entry.first.find('}') != std::string::npos; }));
+
+	const auto itMember = st.find("member");
+	assertTrue (itMember != st.end());
+	const auto* pMember = dynamic_cast<const Function*>(itMember->second);
+	assertTrue (pMember != nullptr);
+	assertTrue (pMember->fullName() == "S::member");
+}
+
+
+void CppParserTest::testParseQualifiedClassDefinition()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class Pool
+{
+public:
+	class Handle;
+	void reset();
+};
+
+class Pool::Handle : public Base
+{
+public:
+	Handle();
+	~Handle();
+	int get() const;
+};
+
+namespace Nest {
+class Outer
+{
+public:
+	class Inner;
+};
+}
+
+class Nest::Outer::Inner
+{
+public:
+	int x() const;
+};
+
+namespace M {
+class X;
+}
+
+class M::X
+{
+public:
+	int y() const;
+};
+
+class Unknown::Lost
+	/// lost class doc
+{
+public:
+	int lost() const;
+		/// lost doc
+};
+
+int afterLost();
+
+template <>
+class Special<int>
+	/// special doc
+{
+};
+
+int afterSpecial();
+
+struct ns::Thing* pThing;
+
+class Fwd::Declared;
+
+int notAScope();
+
+class notAScope::Bad
+{
+	int bad() const;
+};
+
+struct Pool pool{1};
+
+class Sealed
+{
+	class Secret;
+protected:
+	class Guarded;
+public:
+	class Open;
+};
+
+class Sealed::Secret
+{
+};
+
+class Sealed::Guarded
+{
+};
+
+class Sealed::Open
+{
+};
+)", st);
+
+	// The constructor of a class has the name of the class.
+	const auto findStruct = [this, &st](const std::string& name) -> const Struct*
+	{
+		const auto [it, itEnd] = st.equal_range(name);
+		const auto itStruct = std::find_if(it, itEnd, [](const auto& entry) { return dynamic_cast<const Struct*>(entry.second) != nullptr; });
+		assertTrue (itStruct != itEnd);
+		return dynamic_cast<const Struct*>(itStruct->second);
+	};
+	const auto findFunc = [this, &st](const std::string& name) -> const Function*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pFunc = dynamic_cast<const Function*>(it->second);
+		assertTrue (pFunc != nullptr);
+		return pFunc;
+	};
+
+	const auto* pHandle = findStruct("Handle");
+	assertTrue (pHandle->fullName() == "Pool::Handle");
+	assertTrue (pHandle->declaration() == "class Handle");
+	assertTrue (pHandle->baseEnd() - pHandle->baseBegin() == 1);
+	assertTrue (pHandle->baseBegin()->name == "Base");
+	assertTrue (findFunc("get")->fullName() == "Pool::Handle::get");
+	assertTrue (findFunc("reset")->fullName() == "Pool::reset");
+
+	assertTrue (findStruct("Inner")->fullName() == "Nest::Outer::Inner");
+	assertTrue (findFunc("x")->fullName() == "Nest::Outer::Inner::x");
+
+	assertTrue (findStruct("X")->fullName() == "M::X");
+	assertTrue (findFunc("y")->fullName() == "M::X::y");
+
+	assertTrue (!st.contains("Lost"));
+	assertTrue (!st.contains("lost"));
+	// The documentation of a skipped class does not go to the next symbol.
+	assertTrue (findFunc("afterLost")->getDocumentation().empty());
+	assertTrue (findFunc("afterSpecial")->getDocumentation().empty());
+
+	const auto itThing = st.find("pThing");
+	assertTrue (itThing != st.end());
+	const auto* pThing = dynamic_cast<const Variable*>(itThing->second);
+	assertTrue (pThing != nullptr);
+	assertTrue (pThing->declaration().find("ns::Thing") != std::string::npos);
+
+	assertTrue (!st.contains("Declared"));
+	assertTrue (!st.contains("Fwd::Declared"));
+	assertTrue (!st.contains("Bad"));
+	assertTrue (!st.contains("bad"));
+
+	const auto itPool = st.find("pool");
+	assertTrue (itPool != st.end());
+	const auto* pPool = dynamic_cast<const Variable*>(itPool->second);
+	assertTrue (pPool != nullptr);
+	assertTrue (pPool->declaration().find("struct Pool") != std::string::npos);
+
+	assertTrue (findStruct("Secret")->getAccess() == Symbol::ACC_PRIVATE);
+	assertTrue (findStruct("Guarded")->getAccess() == Symbol::ACC_PROTECTED);
+	assertTrue (findStruct("Open")->getAccess() == Symbol::ACC_PUBLIC);
+}
+
+
+void CppParserTest::testParseBitFields()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+struct BitFields
+{
+	int bitPlain : 3;
+	unsigned bitInit : 4 = 1;
+	int bitBraced : 2 {0};
+	int : 0;
+	unsigned int : 4;
+	std::uint8_t : 4;
+	int bitWidth : WIDTH;
+	int bitExpr : sizeof(int) * 2;
+	decltype(0) : 0;
+	decltype(0) bitDecltype : 3;
+	UInt8 : 4;
+	unsigned bitAttr [[maybe_unused]] : 3;
+	int : 0;
+		/// padding doc
+	//@ paddingAttr
+	int bitAfterPadding;
+	int bitAfter;
+};
+)", st);
+
+	const auto findVar = [this, &st](const std::string& name) -> const Variable*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		const auto* pVar = dynamic_cast<const Variable*>(it->second);
+		assertTrue (pVar != nullptr);
+		assertTrue (pVar->fullName() == "BitFields::" + name);
+		return pVar;
+	};
+
+	findVar("bitPlain");
+	assertTrue (findVar("bitInit")->declaration().find("= 1") != std::string::npos);
+	findVar("bitBraced");
+	findVar("bitWidth");
+	assertTrue (findVar("bitExpr")->declaration().find("sizeof") != std::string::npos);
+	// the name is not checked: Symbol::extractName() returns "decltype" for a variable of a decltype type
+	const auto isDecltypeVar = [](const auto& entry)
+	{
+		const auto* pVar = dynamic_cast<const Variable*>(entry.second);
+		return pVar != nullptr && pVar->declaration().find("decltype") != std::string::npos;
+	};
+	const auto itDecltype = std::ranges::find_if(st, isDecltypeVar);
+	assertTrue (itDecltype != st.end());
+	assertTrue (dynamic_cast<const Variable*>(itDecltype->second)->declaration().find("bitDecltype") != std::string::npos);
+	assertTrue (std::ranges::count_if(st, isDecltypeVar) == 1);
+	assertTrue (findVar("bitAttr")->getAttributeList().find("maybe_unused") != std::string::npos);
+	const auto* pAfterPadding = findVar("bitAfterPadding");
+	assertTrue (pAfterPadding->getDocumentation().empty());
+	assertTrue (pAfterPadding->getAttributes().has("paddingAttr"));
+	findVar("bitAfter");
+
+	// unnamed bit-fields are padding, not members
+	assertTrue (std::ranges::none_of(st, [](const auto& entry) { return entry.first.find(':') != std::string::npos; }));
+	assertTrue (!st.contains("int"));
+	assertTrue (!st.contains("uint8_t"));
+	assertTrue (!st.contains("UInt8"));
+}
+
+
+void CppParserTest::testParseSkippedDeclarationComments()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+namespace
+{
+	/// anonymous namespace doc
+	//@ anonAttr
+	int anonHidden();
+}
+
+int afterAnonNamespace();
+
+extern "C"
+{
+	/// extern block doc
+	int externCFunc();
+}
+	/// extern trailing doc
+//@ externAttr
+int afterExternBlock();
+
+class FriendBody
+	/// Compares values.
+{
+public:
+	friend bool operator == (const FriendBody&, const FriendBody&)
+	{
+		/// friend body doc
+		return true;
+	}
+	int afterFriendBody();
+};
+
+class FriendDecl
+	/// Grants access.
+{
+public:
+	friend class FriendOfDecl;
+		/// friend declaration doc
+	int afterFriendDecl();
+};
+
+class OutOfLine
+{
+public:
+	int outOfLineMember() const;
+		/// Returns the member.
+};
+
+inline int OutOfLine::outOfLineMember() const
+{
+	/// definition body doc
+	return 0;
+}
+
+int afterOutOfLine();
+
+static_assert(sizeof(int) >= 4);
+	/// static assertion doc
+
+int afterStaticAssert();
+
+namespace SkippedDocsOuter {
+namespace
+{
+	/// inner anonymous namespace doc
+	int innerAnonHidden();
+}
+	/// after anonymous namespace doc
+int afterInnerAnonNamespace();
+}
+
+class AssertFirst
+	/// Checks sizes.
+{
+public:
+	static_assert(sizeof(int) >= 4);
+		/// member static assertion doc
+	int afterAssertFirst();
+};
+
+//@ specAttr
+template <>
+class SpecNoBody<long>
+	/// specialization doc
+;
+
+int afterSpecNoBody();
+
+namespace UsedDocsNs {
+int usedDocsNsFunc();
+}
+
+namespace UsingDocsOuter {
+using namespace UsedDocsNs;
+	/// using-directive doc
+
+int afterUsingDirective();
+}
+
+class StaticDef
+{
+public:
+	static int staticDefMember;
+		/// The member.
+};
+
+int StaticDef::staticDefMember = 0;
+	/// definition doc
+
+int afterStaticDef();
+
+extern int externDeclVar;
+	/// extern declaration doc
+
+int afterExternDecl();
+)", st);
+
+	const auto findSymbol = [this, &st](const std::string& name) -> const Symbol*
+	{
+		const auto it = st.find(name);
+		assertTrue (it != st.end());
+		return it->second;
+	};
+
+	assertTrue (findSymbol("afterAnonNamespace")->getDocumentation().empty());
+	assertTrue (!findSymbol("afterAnonNamespace")->getAttributes().has("anonAttr"));
+	assertTrue (findSymbol("afterExternBlock")->getDocumentation().empty());
+	assertTrue (findSymbol("afterExternBlock")->getAttributes().has("externAttr"));
+	assertTrue (findSymbol("afterFriendBody")->getDocumentation().empty());
+	assertTrue (findSymbol("afterFriendDecl")->getDocumentation().empty());
+	assertTrue (findSymbol("afterOutOfLine")->getDocumentation().empty());
+	assertTrue (findSymbol("afterStaticAssert")->getDocumentation().empty());
+	assertTrue (findSymbol("SkippedDocsOuter")->getDocumentation().empty());
+	assertTrue (findSymbol("afterInnerAnonNamespace")->getDocumentation().empty());
+	assertTrue (findSymbol("afterSpecNoBody")->getDocumentation().empty());
+	assertTrue (!findSymbol("afterSpecNoBody")->getAttributes().has("specAttr"));
+	assertTrue (findSymbol("afterUsingDirective")->getDocumentation().empty());
+	assertTrue (findSymbol("afterStaticDef")->getDocumentation().empty());
+	assertTrue (findSymbol("afterExternDecl")->getDocumentation().empty());
+
+	const std::string friendBodyDoc = findSymbol("FriendBody")->getDocumentation();
+	assertTrue (friendBodyDoc.find("Compares values.") != std::string::npos);
+	assertTrue (friendBodyDoc.find("friend") == std::string::npos);
+	const std::string friendDeclDoc = findSymbol("FriendDecl")->getDocumentation();
+	assertTrue (friendDeclDoc.find("Grants access.") != std::string::npos);
+	assertTrue (friendDeclDoc.find("friend") == std::string::npos);
+	const std::string assertFirstDoc = findSymbol("AssertFirst")->getDocumentation();
+	assertTrue (assertFirstDoc.find("Checks sizes.") != std::string::npos);
+	assertTrue (assertFirstDoc.find("static assertion") == std::string::npos);
+
+	const std::string memberDoc = findSymbol("outOfLineMember")->getDocumentation();
+	assertTrue (memberDoc.find("Returns the member.") != std::string::npos);
+	assertTrue (memberDoc.find("body") == std::string::npos);
+	const std::string staticMemberDoc = findSymbol("staticDefMember")->getDocumentation();
+	assertTrue (staticMemberDoc.find("The member.") != std::string::npos);
+	assertTrue (staticMemberDoc.find("definition") == std::string::npos);
 }
 
 
@@ -2028,6 +2838,14 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseFreeFunctionAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFunctionTemplateAttributes);
 	CppUnit_addTest(pSuite, CppParserTest, testParseUnterminatedAttribute);
+	CppUnit_addTest(pSuite, CppParserTest, testParseClassHeadAttributes);
+	CppUnit_addTest(pSuite, CppParserTest, testParseAliasAttributes);
+	CppUnit_addTest(pSuite, CppParserTest, testParseEnumAttributes);
+	CppUnit_addTest(pSuite, CppParserTest, testSymbolIsDeprecated);
+	CppUnit_addTest(pSuite, CppParserTest, testParseBraceInitializers);
+	CppUnit_addTest(pSuite, CppParserTest, testParseQualifiedClassDefinition);
+	CppUnit_addTest(pSuite, CppParserTest, testParseBitFields);
+	CppUnit_addTest(pSuite, CppParserTest, testParseSkippedDeclarationComments);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesAreNotParsed);
 	CppUnit_addTest(pSuite, CppParserTest, testLineMarkerForms);
 	CppUnit_addTest(pSuite, CppParserTest, testOtherFilesWithCarriageReturns);

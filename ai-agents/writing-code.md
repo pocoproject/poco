@@ -60,8 +60,8 @@ Platform implementations live in separate files that the portable source include
 #endif
 ```
 
-The same pattern uses the suffixes `_POSIX`, `_UNIX`, `_WIN32`, `_WIN32U`, `_VX`, `_STD`, `_Android`, `_C99`, `_DEC`,
-`_HPUX`, `_QNX`, `_SUN` and `_DUMMY`, with matching headers in `include/` (`Timezone` has no implementation headers).
+The same pattern uses the suffixes `_POSIX`, `_UNIX`, `_WIN32`, `_WIN32U`, `_VX`, `_STD`, `_Android`, `_C99`,
+`_QNX`, `_SUN` and `_DUMMY`, with matching headers in `include/` (`Timezone` has no implementation headers).
 The classes that use it and the order in which to choose an implementation are in [porting.md](porting.md).
 
 Windows SDK headers are included as [Rule 107 of CODING_STYLE.md](../CODING_STYLE.md#rule-107) states: `<windows.h>`

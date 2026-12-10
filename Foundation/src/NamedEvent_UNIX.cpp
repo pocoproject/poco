@@ -40,13 +40,6 @@ namespace Poco {
 		unsigned short int* array;
 		struct seminfo*     __buf;
 	};
-#elif (POCO_OS == POCO_OS_HPUX)
-	union semun
-	{
-		int              val;
-		struct semid_ds* buf;
-		ushort*          array;
-	};
 #endif
 
 

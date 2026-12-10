@@ -26,8 +26,7 @@ namespace Poco {
 
 
 class Foundation_API AbstractObserver
-	/// The base class for all instantiations of
-	/// the Observer and NObserver template classes.
+	/// The base class for all instantiations of the NObserver and AsyncObserver template classes.
 {
 public:
 
@@ -46,9 +45,6 @@ public:
 		/// Default implementation throws NotImplementedException.
 
 	[[nodiscard]] virtual bool equals(const AbstractObserver& observer) const = 0;
-
-	[[nodiscard]] POCO_DEPRECATED("use `bool accepts(Notification::Ptr&)` instead")
-	virtual bool accepts(Notification* pNf, const char* pName) const = 0;
 
 	[[nodiscard]] virtual bool accepts(const Notification::Ptr& pNf) const = 0;
 

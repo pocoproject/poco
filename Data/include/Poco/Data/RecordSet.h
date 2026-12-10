@@ -138,7 +138,7 @@ public:
 		/// Due to the need for filter conditions checking,
 		/// this function may suffer significant performance penalty
 		/// for large recordsets, so it should be used judiciously.
-		/// Use totalRowCount() to obtain the total number of rows.
+		/// Use getTotalRowCount() to obtain the total number of rows.
 
 	[[nodiscard]] std::size_t affectedRowCount() const;
 		/// Returns the number of rows affected by the statement execution.
@@ -147,9 +147,6 @@ public:
 		/// Returns the number of rows extracted during the last statement
 		/// execution.
 		/// The number of rows reported is independent of filtering.
-
-	POCO_DEPRECATED("Replaced with subTotalRowCount() and getTotalRowCount()")
-	std::size_t totalRowCount() const;
 
 	[[nodiscard]] std::size_t getTotalRowCount() const;
 		/// Returns the total number of rows in the RecordSet.
@@ -441,12 +438,6 @@ inline std::size_t RecordSet::getTotalRowCount() const
 		return subTotalRowCount();
 	else
 		return _totalRowCount;
-}
-
-
-inline std::size_t RecordSet::totalRowCount() const
-{
-	return getTotalRowCount();
 }
 
 

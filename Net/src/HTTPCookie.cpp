@@ -14,13 +14,11 @@
 
 #include "Poco/Net/HTTPCookie.h"
 #include "Poco/Net/NameValueCollection.h"
-#include "HeaderField.h"
 #include "Poco/Timestamp.h"
 #include "Poco/DateTime.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
 #include "Poco/DateTimeParser.h"
-#include "Poco/NumberFormatter.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
 #include "Poco/URI.h"
@@ -31,7 +29,6 @@ using Poco::DateTime;
 using Poco::DateTimeFormatter;
 using Poco::DateTimeFormat;
 using Poco::DateTimeParser;
-using Poco::NumberFormatter;
 using Poco::NumberParser;
 using Poco::icompare;
 using namespace std::string_literals;
@@ -41,7 +38,6 @@ namespace Poco::Net {
 
 
 HTTPCookie::HTTPCookie():
-	_version(0),
 	_secure(false),
 	_maxAge(-1),
 	_httpOnly(false),
@@ -51,7 +47,6 @@ HTTPCookie::HTTPCookie():
 
 
 HTTPCookie::HTTPCookie(const std::string& name):
-	_version(0),
 	_name(name),
 	_secure(false),
 	_maxAge(-1),
@@ -62,21 +57,20 @@ HTTPCookie::HTTPCookie(const std::string& name):
 
 
 HTTPCookie::HTTPCookie(const NameValueCollection& nvc):
-	_version(0),
 	_secure(false),
 	_maxAge(-1),
 	_httpOnly(false),
 	_sameSite(SAME_SITE_NOT_SPECIFIED)
 {
-	for (const auto& p: nvc)
+	auto it = nvc.begin();
+	if (it == nvc.end()) return;
+
+	setName(it->first);
+	setValue(it->second);
+	for (++it; it != nvc.end(); ++it)
 	{
-		const std::string& name  = p.first;
-		const std::string& value = p.second;
-		if (icompare(name, "Comment"s) == 0)
-		{
-			_comment = value;
-		}
-		else if (icompare(name, "Domain"s) == 0)
+		const auto& [name, value] = *it;
+		if (icompare(name, "Domain"s) == 0)
 		{
 			setDomain(value);
 		}
@@ -112,25 +106,15 @@ HTTPCookie::HTTPCookie(const NameValueCollection& nvc):
 			else if (icompare(value, "Strict"s) == 0)
 				_sameSite = SAME_SITE_STRICT;
 		}
-		else if (icompare(name, "Version"s) == 0)
-		{
-			_version = NumberParser::parse(value);
-		}
 		else if (icompare(name, "HttpOnly"s) == 0)
 		{
 			setHttpOnly(true);
-		}
-		else if (_name.empty())
-		{
-			setName(name);
-			setValue(value);
 		}
 	}
 }
 
 
 HTTPCookie::HTTPCookie(const std::string& name, const std::string& value):
-	_version(0),
 	_name(name),
 	_value(value),
 	_secure(false),
@@ -138,53 +122,6 @@ HTTPCookie::HTTPCookie(const std::string& name, const std::string& value):
 	_httpOnly(false),
 	_sameSite(SAME_SITE_NOT_SPECIFIED)
 {
-}
-
-
-HTTPCookie::HTTPCookie(const HTTPCookie& cookie):
-	_version(cookie._version),
-	_name(cookie._name),
-	_value(cookie._value),
-	_comment(cookie._comment),
-	_domain(cookie._domain),
-	_path(cookie._path),
-	_priority(cookie._priority),
-	_secure(cookie._secure),
-	_maxAge(cookie._maxAge),
-	_httpOnly(cookie._httpOnly),
-	_sameSite(cookie._sameSite)
-{
-}
-
-
-HTTPCookie::~HTTPCookie()
-{
-}
-
-
-HTTPCookie& HTTPCookie::operator = (const HTTPCookie& cookie)
-{
-	if (&cookie != this)
-	{
-		_version  = cookie._version;
-		_name     = cookie._name;
-		_value    = cookie._value;
-		_comment  = cookie._comment;
-		_domain   = cookie._domain;
-		_path     = cookie._path;
-		_priority = cookie._priority;
-		_secure   = cookie._secure;
-		_maxAge   = cookie._maxAge;
-		_httpOnly = cookie._httpOnly;
-		_sameSite = cookie._sameSite;
-	}
-	return *this;
-}
-
-
-void HTTPCookie::setVersion(int version)
-{
-	_version = version;
 }
 
 
@@ -197,12 +134,6 @@ void HTTPCookie::setName(const std::string& name)
 void HTTPCookie::setValue(const std::string& value)
 {
 	_value = value;
-}
-
-
-void HTTPCookie::setComment(const std::string& comment)
-{
-	_comment = comment;
 }
 
 
@@ -254,109 +185,50 @@ std::string HTTPCookie::toString() const
 	result.reserve(256);
 	result.append(_name);
 	result.append("=");
-	if (_version == 0)
+	result.append(_value);
+	if (!_domain.empty())
 	{
-		// RFC 6265 (formerly Netscape) cookie
-		result.append(_value);
-		if (!_domain.empty())
-		{
-			result.append("; Domain=");
-			result.append(_domain);
-		}
-		if (!_path.empty())
-		{
-			result.append("; Path=");
-			result.append(_path);
-		}
-		if (!_priority.empty())
-		{
-			result.append("; Priority=");
-			result.append(_priority);
-		}
-		if (_maxAge != -1)
-		{
-			Timestamp ts;
-			ts += _maxAge * Timestamp::resolution();
-			result.append("; Expires=");
-			DateTimeFormatter::append(result, ts, DateTimeFormat::HTTP_FORMAT);
-		}
-		switch (_sameSite)
-		{
-		case SAME_SITE_NONE:
-			result.append("; SameSite=None");
-			break;
-		case SAME_SITE_LAX:
-			result.append("; SameSite=Lax");
-			break;
-		case SAME_SITE_STRICT:
-			result.append("; SameSite=Strict");
-			break;
-		case SAME_SITE_NOT_SPECIFIED:
-			break;
-		}
-		if (_secure)
-		{
-			result.append("; Secure");
-		}
-		if (_httpOnly)
-		{
-			result.append("; HttpOnly");
-		}
+		result.append("; Domain=");
+		result.append(_domain);
 	}
-	else
+	if (!_path.empty())
 	{
-		// RFC 2109 cookie
-		HeaderField::appendQuotedString(_value, result);
-		if (!_comment.empty())
-		{
-			result.append("; Comment=");
-			HeaderField::appendQuotedString(_comment, result);
-		}
-		if (!_domain.empty())
-		{
-			result.append("; Domain=");
-			HeaderField::appendQuotedString(_domain, result);
-		}
-		if (!_path.empty())
-		{
-			result.append("; Path=");
-			HeaderField::appendQuotedString(_path, result);
-		}
-		if (!_priority.empty())
-		{
-			result.append("; Priority=");
-			HeaderField::appendQuotedString(_priority, result);
-		}
-
-		if (_maxAge != -1)
-		{
-			result.append("; Max-Age=\"");
-			NumberFormatter::append(result, _maxAge);
-			result.append("\"");
-		}
-		switch (_sameSite)
-		{
-		case SAME_SITE_NONE:
-			result.append("; SameSite=None");
-			break;
-		case SAME_SITE_LAX:
-			result.append("; SameSite=Lax");
-			break;
-		case SAME_SITE_STRICT:
-			result.append("; SameSite=Strict");
-			break;
-		case SAME_SITE_NOT_SPECIFIED:
-			break;
-		}
-		if (_secure)
-		{
-			result.append("; Secure");
-		}
-		if (_httpOnly)
-		{
-			result.append("; HttpOnly");
-		}
-		result.append("; Version=\"1\"");
+		result.append("; Path=");
+		result.append(_path);
+	}
+	if (!_priority.empty())
+	{
+		result.append("; Priority=");
+		result.append(_priority);
+	}
+	if (_maxAge != -1)
+	{
+		Timestamp ts;
+		ts += _maxAge * Timestamp::resolution();
+		result.append("; Expires=");
+		DateTimeFormatter::append(result, ts, DateTimeFormat::HTTP_FORMAT);
+	}
+	switch (_sameSite)
+	{
+	case SAME_SITE_NONE:
+		result.append("; SameSite=None");
+		break;
+	case SAME_SITE_LAX:
+		result.append("; SameSite=Lax");
+		break;
+	case SAME_SITE_STRICT:
+		result.append("; SameSite=Strict");
+		break;
+	case SAME_SITE_NOT_SPECIFIED:
+		break;
+	}
+	if (_secure)
+	{
+		result.append("; Secure");
+	}
+	if (_httpOnly)
+	{
+		result.append("; HttpOnly");
 	}
 	return result;
 }

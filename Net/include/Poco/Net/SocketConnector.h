@@ -24,7 +24,7 @@
 #include "Poco/Net/ParallelSocketAcceptor.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
-#include "Poco/Observer.h"
+#include "Poco/NObserver.h"
 
 
 namespace Poco::Net {

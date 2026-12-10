@@ -55,7 +55,7 @@ int main(int argc, char** argv)
 	fileLogger.information("An information message");
 
 	poco_information(consoleLogger, "Another informational message");
-	poco_warning_f2(consoleLogger, "A warning message with arguments: %d, %d", 1, 2);
+	poco_warning_f(consoleLogger, "A warning message with arguments: %d, %d", 1, 2);
 
 	Logger::get("ConsoleLogger").error("Another error message");
 

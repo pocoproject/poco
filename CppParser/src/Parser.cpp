@@ -59,6 +59,23 @@ static const std::string ID_OVERRIDE("override");
 static const std::string ID_FINAL("final");
 
 
+namespace {
+
+
+// Compiler-specific attributes with a parenthesized argument
+constexpr std::string_view ID_DECLSPEC("__declspec");
+constexpr std::string_view ID_ATTRIBUTE("__attribute__");
+
+
+[[nodiscard]] bool isVendorAttribute(const Token* pToken)
+{
+	return pToken->is(Token::IDENTIFIER_TOKEN) && (pToken->asString() == ID_DECLSPEC || pToken->asString() == ID_ATTRIBUTE);
+}
+
+
+} // namespace
+
+
 Parser::Parser(NameSpace::SymbolTable& gst, const std::string& file, std::istream& istr):
 	_gst(gst),
 	_input(istr),
@@ -351,7 +368,10 @@ const Token* Parser::parseNameSpace(const Token* pNext)
 	{
 		// Anonymous namespace (namespace { ... }) contains implementation
 		// details not relevant for API documentation; skip the entire block.
+		_pCurrentSymbol = nullptr;
 		pNext = parseBlock(pNext);
+		// documentation after a declaration that is not a symbol describes that declaration
+		_doc.clear();
 		return pNext;
 	}
 	else syntaxError("namespace name");
@@ -381,11 +401,36 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 	else
 		access = Symbol::ACC_PUBLIC;
 	pNext = next();
-	if (pNext->is(Token::IDENTIFIER_TOKEN))
-		append(decl, pNext);
-	else
+	std::string attrs;
+	while (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET) || isKeyword(pNext, IdentifierToken::KW_ALIGNAS) || isVendorAttribute(pNext))
+	{
+		if (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
+		{
+			pNext = parseAttributes(pNext, attrs);
+		}
+		else
+		{
+			// alignment and compiler-specific attributes are not documented
+			pNext = next();
+			expectOperator(pNext, OperatorToken::OP_OPENPARENT, "(");
+			pNext = parseBalanced(pNext, nullptr);
+		}
+	}
+	if (!pNext->is(Token::IDENTIFIER_TOKEN))
 		syntaxError("class/struct name");
+	std::string name = pNext->tokenString();
+	std::string qualifier;
 	pNext = next();
+	while (isOperator(pNext, OperatorToken::OP_DBL_COLON))
+	{
+		if (!qualifier.empty()) qualifier.append("::");
+		qualifier.append(name);
+		pNext = next();
+		if (!pNext->is(Token::IDENTIFIER_TOKEN))
+			syntaxError("class/struct name");
+		name = pNext->tokenString();
+		pNext = next();
+	}
 
 	bool isFinal = false;
 	if (isIdentifier(pNext) && pNext->asString() == ID_FINAL)
@@ -395,14 +440,22 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 	}
 	if (!isOperator(pNext, OperatorToken::OP_SEMICOLON))
 	{
-		// if we have a template specialization the next token will be a <
-		if (isOperator(pNext, OperatorToken::OP_LT))
+		const bool isDefinition = isOperator(pNext, OperatorToken::OP_COLON) || isOperator(pNext, OperatorToken::OP_OPENBRACE);
+		NameSpace* pScope = currentNameSpace();
+		if (isDefinition && !qualifier.empty())
+			pScope = dynamic_cast<NameSpace*>(pScope->lookup(qualifier));
+		// skip a template specialization (the next token is <) and a class whose qualifier names no known class or namespace
+		if (isOperator(pNext, OperatorToken::OP_LT) || pScope == nullptr)
 		{
-			// skip all template specializations
 			// skip until at { bracket, then parseBlock to ignore it
-			while (!isOperator(pNext, OperatorToken::OP_OPENBRACE))
+			// (a declaration without a body ends at the semicolon)
+			while (!isOperator(pNext, OperatorToken::OP_OPENBRACE) && !isOperator(pNext, OperatorToken::OP_SEMICOLON) && !isEOF(pNext))
 				pNext = next();
-			pNext = parseBlock(pNext); // skip after }
+			if (isOperator(pNext, OperatorToken::OP_OPENBRACE))
+				pNext = parseBlock(pNext); // skip after }
+			// the documentation of the skipped class must not go to the next symbol
+			_doc.clear();
+			_attrs.clear();
 
 			expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
 			pNext = next();
@@ -410,10 +463,16 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 			_pCurrentSymbol = nullptr;
 			return pNext;
 		}
-		if (isOperator(pNext, OperatorToken::OP_COLON) || isOperator(pNext, OperatorToken::OP_OPENBRACE))
+		if (isDefinition)
 		{
-			Struct* pClass = new Struct(decl, isClass, currentNameSpace());
+			append(decl, name);
+			Struct* pClass = new Struct(decl, isClass, pScope);
+			pClass->setAttributeList(attrs);
 			if (isFinal) pClass->makeFinal();
+			// a member class defined outside its class has the access of its declaration in the class,
+			// if the declaration is in the parsed file
+			if (const auto itAccess = _memberClassAccess.find(pClass->fullName()); itAccess != _memberClassAccess.end())
+				_access = itAccess->second;
 			pushNameSpace(pClass, line);
 			_access = access;
 			if (isOperator(pNext, OperatorToken::OP_COLON))
@@ -425,7 +484,15 @@ const Token* Parser::parseClass(const Token* pNext, std::string& decl)
 			expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
 			popNameSpace();
 		}
-		else return parseVarFunc(pNext, decl);
+		else
+		{
+			append(decl, qualifier.empty() ? name : qualifier + "::" + name);
+			return parseVarFunc(pNext, decl);
+		}
+	}
+	else if (qualifier.empty() && currentNameSpace()->kind() == Symbol::SYM_STRUCT)
+	{
+		_memberClassAccess[currentNameSpace()->fullName() + "::" + name] = _access;
 	}
 	pNext = next();
 	_access = prevAccess;
@@ -703,6 +770,8 @@ const Token* Parser::parseUsing(const Token* pNext)
 		{
 			std::string id;
 			pNext = parseIdentifier(pNext, id);
+			std::string attrs;
+			pNext = parseAttributes(pNext, attrs);
 			if (isOperator(pNext, OperatorToken::OP_ASSIGN))
 			{
 				pNext = next();
@@ -715,6 +784,7 @@ const Token* Parser::parseUsing(const Token* pNext)
 					pNext = next();
 				}
 				TypeAlias* pTypeAlias = new TypeAlias(decl, currentNameSpace());
+				pTypeAlias->setAttributeList(attrs);
 				addSymbol(pTypeAlias, line);
 			}
 			else
@@ -727,6 +797,9 @@ const Token* Parser::parseUsing(const Token* pNext)
 	if (!isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		syntaxError("semicolon");
 	pNext = next();
+	// the documentation after a declaration that created no symbol describes that declaration
+	if (_pCurrentSymbol == nullptr)
+		_doc.clear();
 	_pCurrentSymbol = nullptr;
 	return pNext;
 }
@@ -736,6 +809,7 @@ const Token* Parser::parseFriend(const Token* pNext)
 {
 	poco_assert (isKeyword(pNext, IdentifierToken::KW_FRIEND));
 
+	_pCurrentSymbol = nullptr;
 	// Friend declarations come in two forms:
 	//   friend class Foo;                          - ends with ;
 	//   friend bool operator==(A a, B b) { ... }  - inline definition ends with }
@@ -750,6 +824,7 @@ const Token* Parser::parseFriend(const Token* pNext)
 		pNext = parseBlock(pNext);
 	else if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		pNext = next();
+	_doc.clear();
 	return pNext;
 }
 
@@ -765,12 +840,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 {
 	_pCurrentSymbol = nullptr;
 	std::string attrs;
-	while (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
-	{
-		if (!attrs.empty())
-			attrs.append(" ");
-		pNext = parseAttributes(pNext, attrs);
-	}
+	pNext = parseAttributes(pNext, attrs);
 	if (isKeyword(pNext, IdentifierToken::KW_EXTERN))
 	{
 		pNext = parseExtern(pNext);
@@ -789,17 +859,29 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 				pNext = parseBalanced(pNext, &decl);
 			}
 		}
-		append(decl, pNext);
-		pNext = next();
+		const auto isDeclaratorName = [&decl](const Token* pToken) { return pToken->is(Token::IDENTIFIER_TOKEN) && !decl.empty() && !decl.ends_with("::"); };
+		bool endsWithName = isDeclaratorName(pNext);
+		if (!isOperator(pNext, OperatorToken::OP_COLON))
+		{
+			append(decl, pNext);
+			pNext = next();
+		}
 		bool isOperatorKeyword = false;
+		bool isUnnamedBitField = false;
 		int tmplDepth = 0;
 		std::size_t declaratorLength = std::string::npos;
 		while (!isOperator(pNext, OperatorToken::OP_SEMICOLON) && !(tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_OPENPARENT)) && !isEOF(pNext))
 		{
-			if (!isOperatorKeyword && tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_ASSIGN))
+			if (tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
 			{
-				// The initializer of a variable can contain parentheses, which do not start
-				// a parameter list, and ';' in braces (a requires-expression, a lambda).
+				pNext = parseAttributes(pNext, attrs);
+				continue;
+			}
+			if (!isOperatorKeyword && tmplDepth == 0 && (isOperator(pNext, OperatorToken::OP_ASSIGN) || isOperator(pNext, OperatorToken::OP_OPENBRACE) || isOperator(pNext, OperatorToken::OP_COLON)))
+			{
+				// The initializer of a variable, after '=' or in braces, and a bit-field width after ':' can contain parentheses,
+				// which do not start a parameter list, and ';' in braces (a requires-expression, a lambda).
+				isUnnamedBitField = isOperator(pNext, OperatorToken::OP_COLON) && !endsWithName;
 				declaratorLength = decl.size();
 				while (!isOperator(pNext, OperatorToken::OP_SEMICOLON) && !isEOF(pNext))
 				{
@@ -828,6 +910,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 				tmplDepth--;
 			else if (!isOperatorKeyword && isOperator(pNext, OperatorToken::OP_SHR) && tmplDepth > 1)
 				tmplDepth -= 2;
+			endsWithName = isDeclaratorName(pNext);
 			append(decl, pNext);
 			isOperatorKeyword = isKeyword(pNext, IdentifierToken::KW_OPERATOR);
 			pNext = next();
@@ -835,7 +918,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 		if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		{
 			std::string name = Symbol::extractName(decl.substr(0, declaratorLength));
-			if (!currentNameSpace()->lookup(name))
+			if (!isUnnamedBitField && currentNameSpace()->lookup(name) == nullptr)
 			{
 				Variable* pVar = new Variable(decl, declaratorLength, currentNameSpace());
 				pVar->setAttributeList(attrs);
@@ -857,6 +940,9 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 			pNext = parseFunc(pNext, attrs, decl);
 		}
 	}
+	// the documentation after a declaration that created no symbol describes that declaration
+	if (_pCurrentSymbol == nullptr)
+		_doc.clear();
 	_pCurrentSymbol = nullptr;
 	return pNext;
 }
@@ -1058,7 +1144,18 @@ const Token* Parser::parseBlock(const Token* pNext)
 {
 	poco_assert (isOperator(pNext, OperatorToken::OP_OPENBRACE));
 
-	return parseBalanced(pNext, nullptr);
+	pNext = next();
+	while (!isOperator(pNext, OperatorToken::OP_CLOSBRACE) && !isEOF(pNext))
+	{
+		if (isOperator(pNext, OperatorToken::OP_OPENBRACE))
+			pNext = parseBalanced(pNext, nullptr);
+		else
+			pNext = next();
+	}
+	// The comments buffered in a skipped block belong to no symbol; those after it can belong to the next declaration.
+	_doc.clear();
+	_attrs.clear();
+	return isEOF(pNext) ? pNext : next();
 }
 
 
@@ -1077,6 +1174,9 @@ const Token* Parser::parseEnum(const Token* pNext)
 		flags = Enum::ENUM_IS_CLASS;
 		pNext = next();
 	}
+
+	std::string attrs;
+	pNext = parseAttributes(pNext, attrs);
 
 	std::string name;
 	if (pNext->is(Token::IDENTIFIER_TOKEN))
@@ -1105,6 +1205,7 @@ const Token* Parser::parseEnum(const Token* pNext)
 
 	expectOperator(pNext, OperatorToken::OP_OPENBRACE, "{");
 	Enum* pEnum = new Enum(name, currentNameSpace(), baseType, flags);
+	pEnum->setAttributeList(attrs);
 	addSymbol(pEnum, line);
 	pNext = next();
 	while (pNext->is(Token::IDENTIFIER_TOKEN))
@@ -1128,6 +1229,8 @@ const Token* Parser::parseEnumValue(const Token* pNext, Enum* pEnum)
 	std::string name = pNext->tokenString();
 	std::string value;
 	pNext = next();
+	std::string attrs;
+	pNext = parseAttributes(pNext, attrs);
 	if (isOperator(pNext, OperatorToken::OP_ASSIGN))
 	{
 		pNext = next();
@@ -1138,6 +1241,7 @@ const Token* Parser::parseEnumValue(const Token* pNext, Enum* pEnum)
 		}
 	}
 	EnumValue* pValue = new EnumValue(name, value, pEnum);
+	pValue->setAttributeList(attrs);
 	addSymbol(pValue, line, true);
 	if (isOperator(pNext, OperatorToken::OP_COMMA))
 		pNext = next();
@@ -1215,17 +1319,22 @@ const Token* Parser::parseQualifiedId(const Token* pNext, std::string& id)
 
 const Poco::Token* Parser::parseAttributes(const Poco::Token* pNext, std::string& attrs)
 {
-	poco_assert (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET));
-	append(attrs, pNext);
-	pNext = next();
-	while (!isOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET) && !isEOF(pNext))
+	while (isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
 	{
+		if (!attrs.empty())
+			attrs.append(" ");
+		append(attrs, pNext);
+		pNext = next();
+		while (!isOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET) && !isEOF(pNext))
+		{
+			append(attrs, pNext);
+			pNext = next();
+		}
+		expectOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET, "]]");
 		append(attrs, pNext);
 		pNext = next();
 	}
-	expectOperator(pNext, OperatorToken::OP_DBL_CLOSBRACKET, "]]");
-	append(attrs, pNext);
-	return next();
+	return pNext;
 }
 
 
@@ -1254,6 +1363,7 @@ const Token* Parser::parseStaticAssert(const Token* pNext)
 {
 	poco_assert (isKeyword(pNext, IdentifierToken::KW_STATIC_ASSERT));
 
+	_pCurrentSymbol = nullptr;
 	// skip static_assert(...); - not a declaration
 	pNext = next();
 	if (isOperator(pNext, OperatorToken::OP_OPENPARENT))
@@ -1265,6 +1375,7 @@ const Token* Parser::parseStaticAssert(const Token* pNext)
 		pNext = next();
 	if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		pNext = next();
+	_doc.clear();
 	return pNext;
 }
 

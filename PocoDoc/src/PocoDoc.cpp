@@ -513,9 +513,11 @@ protected:
 			catch (Exception& exc)
 			{
 				std::cerr << exc.displayText() << std::endl;
+				return Application::EXIT_SOFTWARE;
 			}
 			logger().information(NumberFormatter::format(errors) + " errors.");
 			logger().information(std::string("Time: ") + Poco::DateTimeFormatter::format(Poco::Timespan(sw.elapsed())));
+			if (errors > 0) return Application::EXIT_DATAERR;
 		}
 		return Application::EXIT_OK;
 	}

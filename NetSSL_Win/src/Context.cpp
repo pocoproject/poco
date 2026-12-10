@@ -50,6 +50,30 @@ struct CertStoreCloser
 using CertStorePtr = std::unique_ptr<void, CertStoreCloser>;
 
 
+struct SchannelProtocol
+{
+	Context::Protocols protocol;
+	DWORD clientFlag;
+	DWORD serverFlag;
+};
+
+
+constexpr SchannelProtocol SCHANNEL_PROTOCOLS[] =
+{
+	{Context::PROTO_SSLV3, SP_PROT_SSL3_CLIENT, SP_PROT_SSL3_SERVER},
+	{Context::PROTO_TLSV1, SP_PROT_TLS1_CLIENT, SP_PROT_TLS1_SERVER},
+#if defined(SP_PROT_TLS1_1_CLIENT)
+	{Context::PROTO_TLSV1_1, SP_PROT_TLS1_1_CLIENT, SP_PROT_TLS1_1_SERVER},
+#endif
+#if defined(SP_PROT_TLS1_2_CLIENT)
+	{Context::PROTO_TLSV1_2, SP_PROT_TLS1_2_CLIENT, SP_PROT_TLS1_2_SERVER},
+#endif
+#if defined(SP_PROT_TLS1_3_CLIENT)
+	{Context::PROTO_TLSV1_3, SP_PROT_TLS1_3_CLIENT, SP_PROT_TLS1_3_SERVER},
+#endif
+};
+
+
 } // namespace
 
 
@@ -69,6 +93,7 @@ Context::Context(Usage usage,
 	_mode(verMode),
 	_options(options),
 	_disabledProtocols(0),
+	_protocolsBelowMinimum(0),
 	_extendedCertificateVerification(true),
 	_certInfoOrPath(certificateInfoOrPath),
 	_certStoreName(certStore),
@@ -337,6 +362,10 @@ CredHandle& Context::credentials()
 
 	if (_hCreds.dwLower == 0 && _hCreds.dwUpper == 0)
 	{
+		// SCHANNEL_CRED takes an empty protocol set as the system default.
+		if (proto() == 0)
+			throw SSLContextException("No SSL/TLS protocol version is enabled");
+
 		SECURITY_STATUS status = acquireSchannelCredentials(_hCreds);
 		if (status == SEC_E_UNKNOWN_CREDENTIALS || status == SEC_E_UNSUPPORTED_FUNCTION)
 		{
@@ -487,189 +516,22 @@ SECURITY_STATUS Context::acquireSchannelCredentialsLegacy(CredHandle& credHandle
 DWORD Context::proto() const
 {
 	DWORD result = 0;
-	switch (_usage)
+	for (const auto& entry: SCHANNEL_PROTOCOLS)
 	{
-	case Context::TLS_CLIENT_USE:
-	case Context::CLIENT_USE:
-		result = SP_PROT_SSL3_CLIENT
-			| SP_PROT_TLS1_CLIENT
-#if defined(SP_PROT_TLS1_1)
-			| SP_PROT_TLS1_1_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_CLIENT
-#endif
-			;
-			break;
-
-	case Context::TLS_SERVER_USE:
-	case Context::SERVER_USE:
-		result = SP_PROT_SSL3_SERVER
-			| SP_PROT_TLS1_SERVER
-#if defined(SP_PROT_TLS1_1)
-			| SP_PROT_TLS1_1_SERVER
-#endif
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_SERVER
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_SERVER
-#endif
-			;
-			break;
-
-	case Context::TLSV1_CLIENT_USE:
-		result = SP_PROT_TLS1_CLIENT
-#if defined(SP_PROT_TLS1_1)
-			| SP_PROT_TLS1_1_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_CLIENT
-#endif
-			;
-			break;
-
-	case Context::TLSV1_SERVER_USE:
-		result = SP_PROT_TLS1_SERVER
-#if defined(SP_PROT_TLS1_1)
-			| SP_PROT_TLS1_1_SERVER
-#endif
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_SERVER
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_SERVER
-#endif
-			;
-			break;
-
-#if defined(SP_PROT_TLS1_1)
-	case Context::TLSV1_1_CLIENT_USE:
-		result = SP_PROT_TLS1_1_CLIENT
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_CLIENT
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_CLIENT
-#endif
-			;
-			break;
-
-	case Context::TLSV1_1_SERVER_USE:
-		result = SP_PROT_TLS1_1_SERVER
-#if defined(SP_PROT_TLS1_2)
-			| SP_PROT_TLS1_2_SERVER
-#endif
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_SERVER
-#endif
-			;
-			break;
-#endif
-
-#if defined(SP_PROT_TLS1_2)
-	case Context::TLSV1_2_CLIENT_USE:
-		result = SP_PROT_TLS1_2_CLIENT
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_CLIENT
-#endif
-			;
-			break;
-
-	case Context::TLSV1_2_SERVER_USE:
-		result = SP_PROT_TLS1_2_SERVER
-#if defined(SP_PROT_TLS1_3)
-			| SP_PROT_TLS1_3_SERVER
-#endif
-			;
-			break;
-#endif
-
-#if defined(SP_PROT_TLS1_3)
-	case Context::TLSV1_3_CLIENT_USE:
-		result = SP_PROT_TLS1_3_CLIENT;
-		break;
-
-	case Context::TLSV1_3_SERVER_USE:
-		result = SP_PROT_TLS1_3_SERVER;
-		break;
-#endif
-
-	default:
-		throw Poco::InvalidArgumentException("Unsupported SSL/TLS protocol version");
+		result |= isForServerUse() ? entry.serverFlag : entry.clientFlag;
 	}
-
-	return result & enabledProtocols();
-}
-
-
-DWORD Context::enabledProtocols() const
-{
-	DWORD result = 0;
-	if (!(_disabledProtocols & PROTO_SSLV3))
-	{
-		result |= SP_PROT_SSL3_CLIENT | SP_PROT_SSL3_SERVER;
-	}
-	if (!(_disabledProtocols & PROTO_TLSV1))
-	{
-		result |= SP_PROT_TLS1_CLIENT | SP_PROT_TLS1_SERVER;
-	}
-	if (!(_disabledProtocols & PROTO_TLSV1_1))
-	{
-#ifdef SP_PROT_TLS1_1_CLIENT
-		result |= SP_PROT_TLS1_1_CLIENT | SP_PROT_TLS1_1_SERVER;
-#endif
-	}
-	if (!(_disabledProtocols & PROTO_TLSV1_2))
-	{
-#ifdef SP_PROT_TLS1_2_CLIENT
-		result |= SP_PROT_TLS1_2_CLIENT | SP_PROT_TLS1_2_SERVER;
-#endif
-	}
-	if (!(_disabledProtocols & PROTO_TLSV1_3))
-	{
-#ifdef SP_PROT_TLS1_3_CLIENT
-		result |= SP_PROT_TLS1_3_CLIENT | SP_PROT_TLS1_3_SERVER;
-#endif
-	}
-	return result;
+	return result & ~disabledProtocols();
 }
 
 
 DWORD Context::disabledProtocols() const
 {
+	const int disabled = _disabledProtocols | _protocolsBelowMinimum;
 	DWORD result = 0;
-	if (_disabledProtocols & PROTO_SSLV3)
+	for (const auto& entry: SCHANNEL_PROTOCOLS)
 	{
-		result |= SP_PROT_SSL3_CLIENT | SP_PROT_SSL3_SERVER;
-	}
-	if (_disabledProtocols & PROTO_TLSV1)
-	{
-		result |= SP_PROT_TLS1_CLIENT | SP_PROT_TLS1_SERVER;
-	}
-	if (_disabledProtocols & PROTO_TLSV1_1)
-	{
-#ifdef SP_PROT_TLS1_1_CLIENT
-		result |= SP_PROT_TLS1_1_CLIENT | SP_PROT_TLS1_1_SERVER;
-#endif
-	}
-	if (_disabledProtocols & PROTO_TLSV1_2)
-	{
-#ifdef SP_PROT_TLS1_2_CLIENT
-		result |= SP_PROT_TLS1_2_CLIENT | SP_PROT_TLS1_2_SERVER;
-#endif
-	}
-	if (_disabledProtocols & PROTO_TLSV1_3)
-	{
-#ifdef SP_PROT_TLS1_3_CLIENT
-		result |= SP_PROT_TLS1_3_CLIENT | SP_PROT_TLS1_3_SERVER;
-#endif
+		if ((disabled & entry.protocol) != 0)
+			result |= entry.clientFlag | entry.serverFlag;
 	}
 	return result;
 }
@@ -677,29 +539,29 @@ DWORD Context::disabledProtocols() const
 
 void Context::disableProtocols(int protocols)
 {
-	_disabledProtocols = protocols;
+	_disabledProtocols |= protocols;
 }
 
 
 void Context::requireMinimumProtocol(Protocols protocol)
 {
-	_disabledProtocols = 0;
+	_protocolsBelowMinimum = 0;
 	switch (protocol)
 	{
 	case PROTO_SSLV3:
-		_disabledProtocols = PROTO_SSLV2;
+		_protocolsBelowMinimum = PROTO_SSLV2;
 		break;
 	case PROTO_TLSV1:
-		_disabledProtocols = PROTO_SSLV2 | PROTO_SSLV3;
+		_protocolsBelowMinimum = PROTO_SSLV2 | PROTO_SSLV3;
 		break;
 	case PROTO_TLSV1_1:
-		_disabledProtocols = PROTO_SSLV2 | PROTO_SSLV3 | PROTO_TLSV1;
+		_protocolsBelowMinimum = PROTO_SSLV2 | PROTO_SSLV3 | PROTO_TLSV1;
 		break;
 	case PROTO_TLSV1_2:
-		_disabledProtocols = PROTO_SSLV2 | PROTO_SSLV3 | PROTO_TLSV1 | PROTO_TLSV1_1;
+		_protocolsBelowMinimum = PROTO_SSLV2 | PROTO_SSLV3 | PROTO_TLSV1 | PROTO_TLSV1_1;
 		break;
 	case PROTO_TLSV1_3:
-		_disabledProtocols = PROTO_SSLV2 | PROTO_SSLV3 | PROTO_TLSV1 | PROTO_TLSV1_1 | PROTO_TLSV1_2;
+		_protocolsBelowMinimum = PROTO_SSLV2 | PROTO_SSLV3 | PROTO_TLSV1 | PROTO_TLSV1_1 | PROTO_TLSV1_2;
 		break;
 	}
 }

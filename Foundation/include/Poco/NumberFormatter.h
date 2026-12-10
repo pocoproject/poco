@@ -20,6 +20,7 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/NumericString.h"
+#include <concepts>
 
 
 namespace Poco {
@@ -513,133 +514,10 @@ public:
 		/// sixteen (64-bit architectures) characters wide
 		/// field in hexadecimal notation.
 
-//
-// Deprecated functions
-//
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(int value, bool prefix);
-		/// Formats an int value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-		/// The value is treated as unsigned.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(int value, int width, bool prefix);
-		/// Formats an int value in hexadecimal notation,
-		/// right justified and zero-padded in
-		/// a field having at least the specified width.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-		/// The value is treated as unsigned.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(unsigned value, bool prefix);
-		/// Formats an unsigned int value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(unsigned value, int width, bool prefix);
-		/// Formats an unsigned value in hexadecimal notation,
-		/// right justified and zero-padded in
-		/// a field having at least the specified width.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(long value, bool prefix);
-		/// Formats a long value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-		/// The value is treated as unsigned.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(long value, int width, bool prefix);
-		/// Formats a long value in hexadecimal notation,
-		/// right justified and zero-padded in a field having at least the
-		/// specified width.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-		/// The value is treated as unsigned.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(unsigned long value, bool prefix);
-		/// Formats an unsigned long value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(unsigned long value, int width, bool prefix);
-		/// Formats an unsigned long value in hexadecimal notation,
-		/// right justified and zero-padded in a field having at least the
-		/// specified width.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-
-#ifdef POCO_HAVE_INT64
-#ifdef POCO_INT64_IS_LONG
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(long long value, bool prefix);
-		/// Formats a 64-bit integer value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-		/// The value is treated as unsigned.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(long long value, int width, bool prefix);
-		/// Formats a 64-bit integer value in hexadecimal notation,
-		/// right justified and zero-padded in a field having at least
-		/// the specified width.
-		/// The value is treated as unsigned.
-		/// If prefix is true, "0x" prefix is prepended to the resulting string.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(unsigned long long value, bool prefix);
-		/// Formats an unsigned 64-bit integer value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(unsigned long long value, int width, bool prefix);
-		/// Formats an unsigned 64-bit integer value in hexadecimal notation,
-		/// right justified and zero-padded in a field having at least
-		/// the specified width. If prefix is true, "0x" prefix is
-		/// prepended to the resulting string.
-
-#else // ifndef POCO_INT64_IS_LONG
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(Int64 value, bool prefix);
-		/// Formats a 64-bit integer value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-		/// The value is treated as unsigned.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(Int64 value, int width, bool prefix);
-		/// Formats a 64-bit integer value in hexadecimal notation,
-		/// right justified and zero-padded in a field having at least
-		/// the specified width.
-		/// The value is treated as unsigned.
-		/// If prefix is true, "0x" prefix is prepended to the resulting string.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(UInt64 value, bool prefix);
-		/// Formats an unsigned 64-bit integer value in hexadecimal notation.
-		/// If prefix is true, "0x" prefix is prepended to the
-		/// resulting string.
-
-	[[nodiscard]] POCO_DEPRECATED("use formatHex with options instead")
-	static std::string formatHex(UInt64 value, int width, bool prefix);
-		/// Formats an unsigned 64-bit integer value in hexadecimal notation,
-		/// right justified and zero-padded in a field having at least
-		/// the specified width. If prefix is true, "0x" prefix is
-		/// prepended to the resulting string.
-
-#endif // ifdef POCO_INT64_IS_LONG
-#endif // ifdef POCO_HAVE_INT64
+	template <std::integral T, std::same_as<bool> B>
+	static std::string formatHex(T value, B prefix) = delete;
+		/// Not available: formatHex(value, true) would otherwise call
+		/// formatHex(value, width) with a width of 1. Use Options::HEX_PREFIX.
 
 private:
 

@@ -93,6 +93,10 @@ public:
 		/// Returns the C++11 attribute list, or an empty string
 		/// if the symbol does not have one.
 
+	[[nodiscard]] bool isDeprecated() const;
+		/// Returns true if the symbol has the C++ attribute deprecated
+		/// or gnu::deprecated, or the documentation attribute deprecated.
+
 	void setDocumentation(const std::string& text);
 		/// Sets the symbol's documentation.
 

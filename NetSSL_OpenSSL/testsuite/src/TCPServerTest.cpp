@@ -438,7 +438,7 @@ void TCPServerTest::testReuseSession()
 	Context::Ptr pDefaultClientContext = SSLManager::instance().defaultClientContext();
 
 	Context::Ptr pServerContext = new Context(
-		Context::SERVER_USE,
+		Context::TLS_SERVER_USE,
 		Application::instance().config().getString("openSSL.server.privateKeyFile"),
 		Application::instance().config().getString("openSSL.server.privateKeyFile"),
 		Application::instance().config().getString("openSSL.server.caConfig"),
@@ -461,7 +461,7 @@ void TCPServerTest::testReuseSession()
 	assertTrue (srv.totalConnections() == 0);
 
 	Context::Ptr pClientContext = new Context(
-		Context::CLIENT_USE,
+		Context::TLS_CLIENT_USE,
 		Application::instance().config().getString("openSSL.client.privateKeyFile"),
 		Application::instance().config().getString("openSSL.client.privateKeyFile"),
 		Application::instance().config().getString("openSSL.client.caConfig"),
@@ -772,7 +772,7 @@ void TCPServerTest::testContextInvalidCertificateHandler()
 	srv.start();
 
 	Context::Ptr pClientContext = new Context(
-		Context::CLIENT_USE,
+		Context::TLS_CLIENT_USE,
 		"",
 		"",
 		"",
@@ -812,7 +812,7 @@ void TCPServerTest::testContextInvalidCertificateHandler()
 void TCPServerTest::testAddCertificateAuthority()
 {
 	Context::Ptr pServerContext = new Context(
-		Context::SERVER_USE,
+		Context::TLS_SERVER_USE,
 		Application::instance().config().getString("openSSL.server.privateKeyFile"),
 		Application::instance().config().getString("openSSL.server.privateKeyFile"),
 		Application::instance().config().getString("openSSL.server.caConfig"),
@@ -827,7 +827,7 @@ void TCPServerTest::testAddCertificateAuthority()
 
 	// Client context with no CA location and no default CAs
 	Context::Ptr pClientContext = new Context(
-		Context::CLIENT_USE,
+		Context::TLS_CLIENT_USE,
 		"",
 		"",
 		"",

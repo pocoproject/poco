@@ -215,8 +215,6 @@ int ThreadImpl::getMinOSPriorityImpl(int policy)
 {
 #if defined(POCO_THREAD_PRIORITY_MIN)
 	return POCO_THREAD_PRIORITY_MIN;
-#elif defined(__digital__)
-	return PRI_OTHER_MIN;
 #elif defined(POCO_NO_THREAD_SCHEDULING)
 	return 0;
 #else
@@ -229,8 +227,6 @@ int ThreadImpl::getMaxOSPriorityImpl(int policy)
 {
 #if defined(POCO_THREAD_PRIORITY_MAX)
 	return POCO_THREAD_PRIORITY_MAX;
-#elif defined(__digital__)
-	return PRI_OTHER_MAX;
 #elif defined(POCO_NO_THREAD_SCHEDULING)
 	return 0;
 #else

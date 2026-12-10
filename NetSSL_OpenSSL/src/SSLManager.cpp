@@ -157,7 +157,7 @@ Context::Ptr SSLManager::defaultClientContext()
 		catch (Poco::IllegalStateException&)
 		{
 			_ptrClientCertificateHandler = new RejectCertificateHandler(false);
-			_ptrDefaultClientContext = new Context(Context::CLIENT_USE, "", Context::VERIFY_RELAXED, 9, true);
+			_ptrDefaultClientContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_RELAXED, 9, true);
 			_ptrDefaultClientContext->disableProtocols(Context::PROTO_SSLV2 | Context::PROTO_SSLV3);
 		}
 	}
@@ -487,36 +487,15 @@ void SSLManager::initDefaultContext(bool server)
 	params.dhParamsFile = config.getString(prefix + CFG_DH_PARAMS_FILE, "");
 	params.ecdhCurve    = config.getString(prefix + CFG_ECDH_CURVE, "");
 
-	Context::Usage usage;
-
-	if (server)
-	{
-		if (requireTLSv1_3)
-			usage = Context::TLSV1_3_SERVER_USE;
-		else if (requireTLSv1_2)
-			usage = Context::TLSV1_2_SERVER_USE;
-		else if (requireTLSv1_1)
-			usage = Context::TLSV1_1_SERVER_USE;
-		else if (requireTLSv1)
-			usage = Context::TLSV1_SERVER_USE;
-		else
-			usage = Context::SERVER_USE;
-		_ptrDefaultServerContext = new Context(usage, params);
-	}
-	else
-	{
-		if (requireTLSv1_3)
-			usage = Context::TLSV1_3_CLIENT_USE;
-		else if (requireTLSv1_2)
-			usage = Context::TLSV1_2_CLIENT_USE;
-		else if (requireTLSv1_1)
-			usage = Context::TLSV1_1_CLIENT_USE;
-		else if (requireTLSv1)
-			usage = Context::TLSV1_CLIENT_USE;
-		else
-			usage = Context::CLIENT_USE;
-		_ptrDefaultClientContext = new Context(usage, params);
-	}
+	Context::Ptr pContext = new Context(server ? Context::TLS_SERVER_USE : Context::TLS_CLIENT_USE, params);
+	if (requireTLSv1_3)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_3);
+	else if (requireTLSv1_2)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_2);
+	else if (requireTLSv1_1)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1_1);
+	else if (requireTLSv1)
+		pContext->requireMinimumProtocol(Context::PROTO_TLSV1);
 
 	std::string disabledProtocolsList = config.getString(prefix + CFG_DISABLE_PROTOCOLS, "");
 	Poco::StringTokenizer dpTok(disabledProtocolsList, ";,", Poco::StringTokenizer::TOK_TRIM | Poco::StringTokenizer::TOK_IGNORE_EMPTY);
@@ -536,49 +515,43 @@ void SSLManager::initDefaultContext(bool server)
 		else if (*it == "tlsv1_3")
 			disabledProtocols |= Context::PROTO_TLSV1_3;
 	}
-	if (server)
-		_ptrDefaultServerContext->disableProtocols(disabledProtocols);
-	else
-		_ptrDefaultClientContext->disableProtocols(disabledProtocols);
+	pContext->disableProtocols(disabledProtocols);
 
 	bool cacheSessions = config.getBool(prefix + CFG_CACHE_SESSIONS, false);
 	if (server)
 	{
 		std::string sessionIdContext = config.getString(prefix + CFG_SESSION_ID_CONTEXT, config.getString("application.name", ""));
-		_ptrDefaultServerContext->enableSessionCache(cacheSessions, sessionIdContext);
+		pContext->enableSessionCache(cacheSessions, sessionIdContext);
 		if (config.hasProperty(prefix + CFG_SESSION_CACHE_SIZE))
 		{
 			int cacheSize = config.getInt(prefix + CFG_SESSION_CACHE_SIZE);
-			_ptrDefaultServerContext->setSessionCacheSize(cacheSize);
+			pContext->setSessionCacheSize(cacheSize);
 		}
 		if (config.hasProperty(prefix + CFG_SESSION_TIMEOUT))
 		{
 			int timeout = config.getInt(prefix + CFG_SESSION_TIMEOUT);
-			_ptrDefaultServerContext->setSessionTimeout(timeout);
+			pContext->setSessionTimeout(timeout);
 		}
 	}
 	else
 	{
-		_ptrDefaultClientContext->enableSessionCache(cacheSessions);
+		pContext->enableSessionCache(cacheSessions);
 	}
 	// Extended verification matches the peer certificate against a host name.
 	// A server has no host name for its peer, so enabling it there would match
 	// the client certificate against the client's address and break mutual TLS.
 	const bool defaultExtendedVerification = server ? false : VAL_EXTENDED_VERIFICATION;
 	bool extendedVerification = config.getBool(prefix + CFG_EXTENDED_VERIFICATION, defaultExtendedVerification);
-	if (server)
-		_ptrDefaultServerContext->enableExtendedCertificateVerification(extendedVerification);
-	else
-		_ptrDefaultClientContext->enableExtendedCertificateVerification(extendedVerification);
+	pContext->enableExtendedCertificateVerification(extendedVerification);
 
 	bool preferServerCiphers = config.getBool(prefix + CFG_PREFER_SERVER_CIPHERS, false);
 	if (preferServerCiphers)
-	{
-		if (server)
-			_ptrDefaultServerContext->preferServerCiphers();
-		else
-			_ptrDefaultClientContext->preferServerCiphers();
-	}
+		pContext->preferServerCiphers();
+
+	if (server)
+		_ptrDefaultServerContext = pContext;
+	else
+		_ptrDefaultClientContext = pContext;
 }
 
 

@@ -969,12 +969,6 @@ PollSet::SocketModeMap PollSet::poll(const Poco::Timespan& timeout)
 }
 
 
-int PollSet::count() const
-{
-	return static_cast<int>(_pImpl->size());
-}
-
-
 std::size_t PollSet::size() const
 {
 	return _pImpl->size();

@@ -28,12 +28,14 @@ class NetSSL_API PrivateKeyPassphraseHandler
 	/// A passphrase handler is needed whenever the private key of a certificate is loaded and the certificate is protected
 	/// by a passphrase. The PrivateKeyPassphraseHandler's task is to provide that passphrase.
 	/// One can install one's own PrivateKeyPassphraseHandler by implementing this interface. Note that
-	/// in the implementation file of the subclass the following code must be present (assuming you use the namespace My_API
-	/// and the name of your handler class is MyGuiHandler):
+	/// before the handler is used, its factory must be registered at the SSLManager (assuming the name of your
+	/// handler class is MyGuiHandler):
 	///
 	///    #include "Poco/Net/PrivateKeyFactory.h"
+	///    #include "Poco/Net/SSLManager.h"
 	///    ...
-	///    POCO_REGISTER_KEYFACTORY(My_API, MyGuiHandler)
+	///    SSLManager::instance().privateKeyFactoryMgr().setFactory("MyGuiHandler",
+	///        new PrivateKeyFactoryImpl<MyGuiHandler>());
 	///
 	/// One can either set the handler directly in the startup code of the main method of ones application by calling
 	///
@@ -49,7 +51,7 @@ class NetSSL_API PrivateKeyPassphraseHandler
 	///        </options>
 	///    </privateKeyPassphraseHandler>
 	///
-	/// Note that the name of the passphrase handler must be same as the one provided to the POCO_REGISTER_KEYFACTORY macro.
+	/// Note that the name of the passphrase handler must be the name given to setFactory().
 {
 public:
 	PrivateKeyPassphraseHandler(bool onServerSide);

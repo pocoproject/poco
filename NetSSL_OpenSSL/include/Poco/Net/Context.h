@@ -65,17 +65,7 @@ public:
 	enum Usage
 	{
 		TLS_CLIENT_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
-		TLS_SERVER_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
-		CLIENT_USE, 	    /// DEPRECATED. Context is used by a client.
-		SERVER_USE,         /// DEPRECATED. Context is used by a server.
-		TLSV1_CLIENT_USE,   /// DEPRECATED. Context is used by a client requiring TLSv1.
-		TLSV1_SERVER_USE,   /// DEPRECATED. Context is used by a server requiring TLSv1.
-		TLSV1_1_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.1 (OpenSSL 1.0.0 or newer).
-		TLSV1_1_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.1 (OpenSSL 1.0.0 or newer).
-		TLSV1_2_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.2 (OpenSSL 1.0.1 or newer).
-		TLSV1_2_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.2 (OpenSSL 1.0.1 or newer).
-		TLSV1_3_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.3 (OpenSSL 1.1.1 or newer).
-		TLSV1_3_SERVER_USE  /// DEPRECATED. Context is used by a server requiring TLSv1.3 (OpenSSL 1.1.1 or newer).
+		TLS_SERVER_USE      /// Context is used by a server for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 	};
 
 	enum VerificationMode
@@ -386,8 +376,7 @@ public:
 		/// Returns the underlying OpenSSL SSL Context object.
 
 	[[nodiscard]] Usage usage() const;
-		/// Returns whether the context is for use by a client or by a server
-		/// and whether TLSv1 is required.
+		/// Returns whether the context is for use by a client or by a server.
 
 	[[nodiscard]] bool isForServerUse() const;
 		/// Returns true iff the context is for use by a server.
@@ -442,7 +431,7 @@ public:
 		/// instead. A client that closes the connection without reading
 		/// them makes the handshake fail on the server side.
 		///
-		/// This method may only be called on SERVER_USE Context objects.
+		/// This method may only be called on TLS_SERVER_USE Context objects.
 
 	[[nodiscard]] bool sessionCacheEnabled() const;
 		/// Returns true iff the session cache is enabled.
@@ -455,29 +444,29 @@ public:
 		///
 		/// Specifying a size of 0 will set an unlimited cache size.
 		///
-		/// This method may only be called on SERVER_USE Context objects.
+		/// This method may only be called on TLS_SERVER_USE Context objects.
 
 	[[nodiscard]] std::size_t getSessionCacheSize() const;
 		/// Returns the current maximum size of the server session cache.
 		///
-		/// This method may only be called on SERVER_USE Context objects.
+		/// This method may only be called on TLS_SERVER_USE Context objects.
 
 	void setSessionTimeout(long seconds);
 		/// Sets the timeout (in seconds) of cached sessions on the server.
 		/// A cached session will be removed from the cache if it has
 		/// not been used for the given number of seconds.
 		///
-		/// This method may only be called on SERVER_USE Context objects.
+		/// This method may only be called on TLS_SERVER_USE Context objects.
 
 	[[nodiscard]] long getSessionTimeout() const;
 		/// Returns the timeout (in seconds) of cached sessions on the server.
 		///
-		/// This method may only be called on SERVER_USE Context objects.
+		/// This method may only be called on TLS_SERVER_USE Context objects.
 
 	void flushSessionCache();
 		/// Flushes the SSL session cache on the server.
 		///
-		/// This method may only be called on SERVER_USE Context objects.
+		/// This method may only be called on TLS_SERVER_USE Context objects.
 
 	void enableExtendedCertificateVerification(bool flag = true);
 		/// Enable or disable the automatic post-connection
@@ -502,12 +491,17 @@ public:
 		/// values from the Protocols enumeration, e.g.:
 		///
 		///   context.disableProtocols(PROTO_SSLV2 | PROTO_SSLV3);
+		///
+		/// Protocols disabled by an earlier call stay disabled.
 
 	void requireMinimumProtocol(Protocols protocol);
 		/// Disables all protocol version lower than the given one.
 		/// To require at least TLS 1.2 or later:
 		///
 		///   context.requireMinimumProtocol(PROTO_TLSV1_2);
+		///
+		/// Replaces the minimum of an earlier call. Protocols disabled
+		/// with disableProtocols() stay disabled.
 
 	void preferServerCiphers();
 		/// When choosing a cipher, use the server's preferences instead of the client
@@ -585,12 +579,7 @@ inline Context::Usage Context::usage() const
 
 inline bool Context::isForServerUse() const
 {
-	return _usage == SERVER_USE
-		|| _usage == TLS_SERVER_USE
-		|| _usage == TLSV1_SERVER_USE
-		|| _usage == TLSV1_1_SERVER_USE
-		|| _usage == TLSV1_2_SERVER_USE
-		|| _usage == TLSV1_3_SERVER_USE;
+	return _usage == TLS_SERVER_USE;
 }
 
 

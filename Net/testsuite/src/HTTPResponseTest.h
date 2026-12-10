@@ -41,6 +41,7 @@ public:
 	void testCookies();
 	void testReplaceCookie();
 	void testRemoveCookie();
+	void testCookieWithoutName();
 	void testWriteInvalid();
 	void testKeepAliveTimeout();
 

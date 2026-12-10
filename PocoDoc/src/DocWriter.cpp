@@ -15,7 +15,6 @@
 #include "Poco/DateTime.h"
 #include "Poco/DateTimeFormat.h"
 #include "Poco/DateTimeFormatter.h"
-#include "Poco/RegularExpression.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
 #include "Poco/Util/Application.h"
@@ -46,7 +45,6 @@ using Poco::Path;
 using Poco::DateTime;
 using Poco::DateTimeFormat;
 using Poco::DateTimeFormatter;
-using Poco::RegularExpression;
 using Poco::format;
 using Poco::Util::Application;
 using namespace Poco::CppParser;
@@ -443,7 +441,7 @@ void DocWriter::writeClass(const Struct* pStruct)
 	beginContent(ostr);
 	writeFileInfo(ostr, pStruct);
 	const std::string& doc = pStruct->getDocumentation();
-	if (pStruct->attrs().has("deprecated"))
+	if (pStruct->isDeprecated())
 	{
 		writeDeprecated(ostr, pStruct->isClass() ? "class" : "struct");
 	}
@@ -1920,6 +1918,10 @@ void DocWriter::writeType(std::ostream& ostr, const Decl* pType, std::ostream* p
 	ostr << "<p class=\"decl\">";
 	writeDecl(ostr, pType->declaration());
 	ostr << ";</p>\n";
+	if (pType->isDeprecated())
+	{
+		writeDeprecated(ostr, "type");
+	}
 	writeDescription(ostr, pType->getDocumentation(), pSstr);
 }
 
@@ -1957,6 +1959,10 @@ void DocWriter::writeEnum(std::ostream& ostr, const Enum* pEnum, std::ostream* p
 	if (pEnum->getAccess() != Symbol::ACC_PUBLIC)
 		writeIcon(ostr, "protected");
 	ostr << "</h3>\n";
+	if (pEnum->isDeprecated())
+	{
+		writeDeprecated(ostr, "enumeration");
+	}
 	writeDescription(ostr, pEnum->getDocumentation(), pSstr);
 	for (Enum::Iterator it = pEnum->begin(); it != pEnum->end(); ++it)
 	{
@@ -1967,6 +1973,10 @@ void DocWriter::writeEnum(std::ostream& ostr, const Enum* pEnum, std::ostream* p
 		if (!value.empty())
 			ostr << " = " << htmlize(value);
 		ostr << "</p>\n";
+		if ((*it)->isDeprecated())
+		{
+			writeDeprecated(ostr, "enumerator");
+		}
 		writeDescription(ostr, (*it)->getDocumentation(), pSstr);
 	}
 }
@@ -2118,10 +2128,7 @@ void DocWriter::writeFunction(std::ostream& ostr, const Function* pFunc, std::os
 		ostr << " = 0";
 	ostr << ";</p>\n";
 
-	static const RegularExpression deprecatedAttribute(R"((?:\[\[|,)\s*deprecated\b)");
-	RegularExpression::Match deprecatedMatch;
-	deprecatedAttribute.match(pFunc->getAttributeList(), deprecatedMatch);
-	if (pFunc->attrs().has("deprecated") || deprecatedMatch.offset != std::string::npos)
+	if (pFunc->isDeprecated())
 	{
 		writeDeprecated(ostr, "function");
 	}
@@ -2181,6 +2188,10 @@ void DocWriter::writeVariable(std::ostream& ostr, const Variable* pVar, std::ost
 	ostr << "<p class=\"decl\">";
 	writeDecl(ostr, pVar->declaration());
 	ostr << ";</p>\n";
+	if (pVar->isDeprecated())
+	{
+		writeDeprecated(ostr, "variable");
+	}
 	writeDescription(ostr, pVar->getDocumentation(), pSstr);
 }
 

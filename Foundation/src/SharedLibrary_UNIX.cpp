@@ -131,12 +131,6 @@ std::string SharedLibraryImpl::suffixImpl()
 	#else
 		return ".dylib";
 	#endif
-#elif defined(hpux) || defined(_hpux)
-	#if defined(_DEBUG) && !defined(POCO_NO_SHARED_LIBRARY_DEBUG_SUFFIX)
-		return "d.sl";
-	#else
-		return ".sl";
-	#endif
 #elif defined(__CYGWIN__)
 	#if defined(_DEBUG) && !defined(POCO_NO_SHARED_LIBRARY_DEBUG_SUFFIX)
 		return "d.dll";

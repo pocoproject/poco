@@ -55,17 +55,7 @@ public:
 	enum Usage
 	{
 		TLS_CLIENT_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
-		TLS_SERVER_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
-		CLIENT_USE, 	    /// DEPRECATED. Context is used by a client.
-		SERVER_USE,         /// DEPRECATED. Context is used by a server.
-		TLSV1_CLIENT_USE,   /// DEPRECATED. Context is used by a client requiring TLSv1.
-		TLSV1_SERVER_USE,   /// DEPRECATED. Context is used by a server requiring TLSv1.
-		TLSV1_1_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.1. Not supported on Windows Embedded Compact.
-		TLSV1_1_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.1. Not supported on Windows Embedded Compact.
-		TLSV1_2_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.2. Not supported on Windows Embedded Compact.
-		TLSV1_2_SERVER_USE, /// DEPRECATED. Context is used by a server requiring TLSv1.2. Not supported on Windows Embedded Compact.
-		TLSV1_3_CLIENT_USE, /// DEPRECATED. Context is used by a client requiring TLSv1.3. Not supported on Windows Embedded Compact.
-		TLSV1_3_SERVER_USE  /// DEPRECATED. Context is used by a server requiring TLSv1.3. Not supported on Windows Embedded Compact.
+		TLS_SERVER_USE      /// Context is used by a server for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 	};
 
 	enum VerificationMode
@@ -123,7 +113,7 @@ public:
 	enum Options
 	{
 		OPT_PERFORM_REVOCATION_CHECK    = 0x01,
-			/// Check certificates against revocation list. Not supported (ignored) on Windows Embedded Compact.
+			/// Check certificates against revocation list.
 		OPT_TRUST_ROOTS_WIN_CERT_STORE  = 0x02,
 			/// Trust root certificates from Windows root certificate store.
 		OPT_USE_MACHINE_STORE           = 0x04,
@@ -147,8 +137,7 @@ public:
 		const std::string& certificateStoreName = CERT_STORE_MY);
 			/// Creates a Context.
 			///
-			///   * usage specifies whether the context is used by a client or server,
-			///     as well as which protocol to use.
+			///   * usage specifies whether the context is used by a client or server.
 			///   * certificateInfoOrPath specifies either the subject name or thumbprint of the certificate to use,
 			///     or the path of a PKCS #12 file containing the certificate and corresponding private key.
 			///     If a subject name is specified, the certificate must be located in the certificate
@@ -172,8 +161,7 @@ public:
 		/// Returns the certificate verification mode.
 
 	[[nodiscard]] Usage usage() const;
-		/// Returns whether the context is for use by a client or by a server
-		/// and whether TLSv1.x is required.
+		/// Returns whether the context is for use by a client or by a server.
 
 	[[nodiscard]] bool isForServerUse() const;
 		/// Returns true iff the context is for use by a server.
@@ -204,12 +192,17 @@ public:
 		/// values from the Protocols enumeration, e.g.:
 		///
 		///   context.disableProtocols(PROTO_SSLV2 | PROTO_SSLV3);
+		///
+		/// Protocols disabled by an earlier call stay disabled.
 
 	void requireMinimumProtocol(Protocols protocol);
 		/// Disables all protocol version lower than the given one.
 		/// To require at least TLS 1.2 or later:
 		///
 		///   context.requireMinimumProtocol(PROTO_TLSV1_2);
+		///
+		/// Replaces the minimum of an earlier call. Protocols disabled
+		/// with disableProtocols() stay disabled.
 
 	[[nodiscard]] Poco::Net::X509Certificate certificate();
 		/// Loads or imports and returns the certificate specified in the constructor.
@@ -225,6 +218,9 @@ public:
 
 	[[nodiscard]] CredHandle& credentials();
 		/// Returns a reference to the Schannel credentials for this Context.
+		///
+		/// Throws an SSLContextException if disableProtocols() and
+		/// requireMinimumProtocol() leave no protocol version enabled.
 
 	static const std::string CERT_STORE_MY;
 	static const std::string CERT_STORE_ROOT;
@@ -240,7 +236,6 @@ protected:
 	SECURITY_STATUS acquireSchannelCredentials(CredHandle& credHandle) const;
 	SECURITY_STATUS acquireSchannelCredentialsLegacy(CredHandle& credHandle) const;
 	[[nodiscard]] DWORD proto() const;
-	[[nodiscard]] DWORD enabledProtocols() const;
 	[[nodiscard]] DWORD disabledProtocols() const;
 
 private:
@@ -251,6 +246,7 @@ private:
 	Context::VerificationMode  _mode;
 	int                        _options;
 	int                        _disabledProtocols;
+	int                        _protocolsBelowMinimum;
 	bool                       _extendedCertificateVerification;
 	std::string                _certInfoOrPath;
 	std::string                _certStoreName;
@@ -288,12 +284,7 @@ inline int Context::options() const
 
 inline bool Context::isForServerUse() const
 {
-	return _usage == SERVER_USE
-		|| _usage == TLS_SERVER_USE
-		|| _usage == TLSV1_SERVER_USE
-		|| _usage == TLSV1_1_SERVER_USE
-		|| _usage == TLSV1_2_SERVER_USE
-		|| _usage == TLSV1_3_SERVER_USE;
+	return _usage == TLS_SERVER_USE;
 }
 
 

@@ -123,41 +123,9 @@ Transport::AuthMode Transport::getAuthentication() const
 
 void Transport::setCredentials(const Credentials& creds)
 {
-	_creds.setUsername(creds.getAttribute(Credentials::ATTR_USERNAME));
-	_creds.setPassword(creds.getAttribute(Credentials::ATTR_PASSWORD));
-}
-
-
-Credentials Transport::getCredentials() const
-{
-	Credentials creds;
-	creds.setAttribute(Credentials::ATTR_USERNAME, _creds.getUsername());
-	creds.setAttribute(Credentials::ATTR_PASSWORD, _creds.getPassword());
-	return creds;
-}
-
-
-void Transport::setUsername(const std::string& username)
-{
-	_creds.setUsername(username);
-}
-
-
-const std::string& Transport::getUsername() const
-{
-	return _creds.getUsername();
-}
-
-
-void Transport::setPassword( const std::string& password)
-{
-	_creds.setPassword(password);
-}
-
-
-const std::string& Transport::getPassword() const
-{
-	return _creds.getPassword();
+	_httpCreds.setUsername(creds.getAttribute(Credentials::ATTR_USERNAME, ""s));
+	_httpCreds.setPassword(creds.getAttribute(Credentials::ATTR_PASSWORD, ""s));
+	_creds = creds;
 }
 
 
@@ -341,7 +309,7 @@ Poco::RemotingNG::Deserializer& Transport::sendRequest(const Poco::RemotingNG::I
 			Poco::NullOutputStream nullStream;
 			Poco::StreamCopier::copyStream(*pResponseStream, nullStream);
 
-			_creds.authenticate(request, response);
+			_httpCreds.authenticate(request, response);
 			std::ostream& requestStream = _pSession->sendRequest(request);
 			_pStream->clear();
 			_pStream->seekg(0);
@@ -423,7 +391,7 @@ void Transport::prepareRequest(Poco::Net::HTTPRequest& request, const std::strin
 	}
 	if (_authMode == AUTH_BASIC)
 	{
-		Poco::Net::HTTPBasicCredentials creds(_creds.getUsername(), _creds.getPassword());
+		Poco::Net::HTTPBasicCredentials creds(_httpCreds.getUsername(), _httpCreds.getPassword());
 		creds.authenticate(request);
 	}
 	if (!_userAgent.empty())

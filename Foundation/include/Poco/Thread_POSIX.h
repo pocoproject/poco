@@ -21,7 +21,6 @@
 #include "Poco/Foundation.h"
 #include "Poco/Mutex.h"
 #include "Poco/Runnable.h"
-#include "Poco/SignalHandler.h"
 #include "Poco/Event.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/AutoPtr.h"
@@ -160,11 +159,6 @@ private:
 
 	AutoPtr<ThreadData> _pData;
 	static CurrentThreadHolder _currentThreadHolder;
-
-#if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
-	SignalHandler::JumpBufferVec _jumpBufferVec;
-	friend class SignalHandler;
-#endif
 };
 
 

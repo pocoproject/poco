@@ -62,9 +62,7 @@ void FPETest::testClassify()
 }
 
 
-#if defined(__HP_aCC)
-	#pragma OPTIMIZE OFF
-#elif defined(_MSC_VER)
+#if defined(_MSC_VER)
 	#pragma optimize("", off)
 #elif defined(__APPLE__) && defined(POCO_COMPILER_GCC)
 	#pragma GCC optimization_level 0
@@ -119,9 +117,7 @@ void FPETest::testFlags()
 }
 
 
-#if defined(__HP_aCC)
-	#pragma OPTIMIZE ON
-#elif defined(_MSC_VER)
+#if defined(_MSC_VER)
 	#pragma optimize("", on)
 #elif defined(__APPLE__) && defined(POCO_COMPILER_GCC)
 	#pragma GCC optimization_level reset
@@ -130,7 +126,7 @@ void FPETest::testFlags()
 
 void FPETest::testRound()
 {
-#if !defined(__osf__) && !defined(__VMS) && !defined(POCO_NO_FPENVIRONMENT)
+#if !defined(__VMS) && !defined(POCO_NO_FPENVIRONMENT)
 	FPE::setRoundingMode(FPE::FP_ROUND_TONEAREST);
 	assertTrue (FPE::getRoundingMode() == FPE::FP_ROUND_TONEAREST);
 	{

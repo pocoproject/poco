@@ -22,7 +22,6 @@
 #include "Poco/Notification.h"
 #include "Poco/RWLock.h"
 #include "Poco/SharedPtr.h"
-#include "Poco/Observer.h"
 #include "Poco/NObserver.h"
 #include <vector>
 #include <cstddef>
@@ -62,19 +61,9 @@ class Foundation_API NotificationCenter
 	/// or it can register or unregister other observers. Observers added during a dispatch cycle
 	/// will not receive the current notification.
 	///
-	/// The method receiving the notification must be implemented as
-	///     void handleNotification(MyNotification* pNf);
-	/// The handler method gets co-ownership of the Notification object
-	/// and must release it when done. This is best done with an AutoPtr:
-	///     void MyClass::handleNotification(MyNotification* pNf)
-	///     {
-	///         AutoPtr<MyNotification> nf(pNf);
-	///         ...
-	///     }
-	///
-	/// Alternatively, the NObserver class template can be used to register a callback
-	/// method. In this case, the callback method receives the Notification in an
-	/// AutoPtr and thus does not have to deal with object ownership issues:
+	/// The method receiving the notification is registered with addNObserver(), or with
+	/// addObserver() and an NObserver. It receives the Notification in an AutoPtr and
+	/// thus does not have to deal with object ownership issues:
 	///     void MyClass::handleNotification(const AutoPtr<MyNotification>& pNf)
 	///     {
 	///         ...
@@ -93,73 +82,9 @@ public:
 		/// Usage:
 		///     NObserver<MyClass, MyNotification> obs(*this, &MyClass::handleNotification);
 		///     notificationCenter.addObserver(obs);
-		///
-		/// Note: Observer<C, N> is deprecated; use NObserver<C, N> instead.
 
 	void removeObserver(const AbstractObserver& observer);
 		/// Unregisters an observer with the NotificationCenter.
-
-	template <class C, class N>
-	POCO_DEPRECATED("use addNObserver() instead")
-	void addObserver(C& object, void (C::*method)(N*))
-		/// @deprecated This convenience method instantiates the deprecated
-		/// Observer<C, N> class template, which triggers a compiler warning.
-		/// The Observer class requires manual memory management of notifications
-		/// (caller must call release()), while NObserver handles this automatically
-		/// via AutoPtr.
-		///
-		/// Use addNObserver() instead, which creates an NObserver that passes
-		/// notifications as `const AutoPtr<N>&`, providing automatic memory management.
-		///
-		/// Migration example:
-		///     // Old (deprecated):
-		///     nc.addObserver(*this, &MyClass::onEvent);
-		///     void MyClass::onEvent(MyNotification* pNf) { pNf->release(); }
-		///
-		///     // New (recommended):
-		///     nc.addNObserver(*this, &MyClass::onEvent);
-		///     void MyClass::onEvent(const AutoPtr<MyNotification>& pNf) { /* no release needed */ }
-	{
-		// Suppress deprecation warning for Observer<C, N> construction;
-		// this deprecated method necessarily references the deprecated class.
-#ifdef POCO_COMPILER_MSVC
-#pragma warning(push)
-#pragma warning(disable: 4996)
-#else
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-		addObserver(Observer<C, N>(object, method));
-#ifdef POCO_COMPILER_MSVC
-#pragma warning(pop)
-#else
-#pragma GCC diagnostic pop
-#endif
-	}
-
-	template <class C, class N>
-	POCO_DEPRECATED("use removeNObserver() instead")
-	void removeObserver(C& object, void (C::*method)(N*))
-		/// @deprecated This convenience method instantiates the deprecated
-		/// Observer<C, N> class template. See addObserver() deprecation note
-		/// for migration details.
-	{
-		// Suppress deprecation warning for Observer<C, N> construction;
-		// this deprecated method necessarily references the deprecated class.
-#ifdef POCO_COMPILER_MSVC
-#pragma warning(push)
-#pragma warning(disable: 4996)
-#else
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-		removeObserver(Observer<C, N>(object, method));
-#ifdef POCO_COMPILER_MSVC
-#pragma warning(pop)
-#else
-#pragma GCC diagnostic pop
-#endif
-	}
 
 	template <class C, class N>
 	void addNObserver(C& object, void (C::*method)(const AutoPtr<N>&), bool (C::*matcher)(const std::string&) const = nullptr)

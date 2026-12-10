@@ -572,63 +572,15 @@ void Context::setInvalidCertificateHandler(InvalidCertificateHandlerPtr pInvalid
 
 void Context::createSSLContext()
 {
-	int minTLSVersion = 0;
-
 	switch (_usage)
 	{
-	case CLIENT_USE:
 	case TLS_CLIENT_USE:
 		_pSSLContext = SSL_CTX_new(TLS_client_method());
-		minTLSVersion = TLS1_VERSION;
 		break;
 
-	case SERVER_USE:
 	case TLS_SERVER_USE:
 		_pSSLContext = SSL_CTX_new(TLS_server_method());
-		minTLSVersion = TLS1_VERSION;
 		break;
-
-	case TLSV1_CLIENT_USE:
-		_pSSLContext = SSL_CTX_new(TLS_client_method());
-		minTLSVersion = TLS1_VERSION;
-		break;
-
-	case TLSV1_SERVER_USE:
-		_pSSLContext = SSL_CTX_new(TLS_server_method());
-		minTLSVersion = TLS1_VERSION;
-		break;
-
-#if !defined(OPENSSL_NO_TLS1)
-	case TLSV1_1_CLIENT_USE:
-		_pSSLContext = SSL_CTX_new(TLS_client_method());
-		minTLSVersion = TLS1_1_VERSION;
-		break;
-
-	case TLSV1_1_SERVER_USE:
-		_pSSLContext = SSL_CTX_new(TLS_server_method());
-		minTLSVersion = TLS1_1_VERSION;
-		break;
-
-	case TLSV1_2_CLIENT_USE:
-		_pSSLContext = SSL_CTX_new(TLS_client_method());
-		minTLSVersion = TLS1_2_VERSION;
-		break;
-
-	case TLSV1_2_SERVER_USE:
-		_pSSLContext = SSL_CTX_new(TLS_server_method());
-		minTLSVersion = TLS1_2_VERSION;
-		break;
-
-	case TLSV1_3_CLIENT_USE:
-		_pSSLContext = SSL_CTX_new(TLS_client_method());
-		minTLSVersion = TLS1_3_VERSION;
-		break;
-
-	case TLSV1_3_SERVER_USE:
-		_pSSLContext = SSL_CTX_new(TLS_server_method());
-		minTLSVersion = TLS1_3_VERSION;
-		break;
-#endif
 
 	default:
 		throw Poco::InvalidArgumentException("Invalid or unsupported usage");
@@ -639,15 +591,12 @@ void Context::createSSLContext()
 		throw SSLException("Cannot create SSL_CTX object", ERR_error_string(err, nullptr));
 	}
 
-	if (minTLSVersion)
+	if (!SSL_CTX_set_min_proto_version(_pSSLContext, TLS1_VERSION))
 	{
-		if (!SSL_CTX_set_min_proto_version(_pSSLContext, minTLSVersion))
-		{
-			SSL_CTX_free(_pSSLContext);
-			_pSSLContext = nullptr;
-			unsigned long err = ERR_get_error();
-			throw SSLException("Cannot set minimum supported version on SSL_CTX object", ERR_error_string(err, nullptr));
-		}
+		SSL_CTX_free(_pSSLContext);
+		_pSSLContext = nullptr;
+		unsigned long err = ERR_get_error();
+		throw SSLException("Cannot set minimum supported version on SSL_CTX object", ERR_error_string(err, nullptr));
 	}
 
 	SSL_CTX_set_default_passwd_cb(_pSSLContext, &SSLManager::privateKeyPassphraseCallback);

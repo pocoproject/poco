@@ -26,13 +26,14 @@ public:
 	~HTTPCookieTest();
 
 	void testCookie();
-	void testQuotedAttributes();
 	void testEscape();
 	void testUnescape();
 	void testExpiryFuture();
 	void testExpiryPast();
 	void testCookieExpiry(Poco::DateTime expiryTime);
 	void testIgnoreExtraAttributes();
+	void testRFC2109AttributesIgnored();
+	void testAttributeNameAsCookieName();
 
 	void setUp();
 	void tearDown();

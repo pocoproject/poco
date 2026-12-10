@@ -257,9 +257,15 @@ void HTTPResponse::getCookies(std::vector<HTTPCookie>& cookies) const
 	NameValueCollection::ConstIterator it = find(SET_COOKIE);
 	while (it != end() && Poco::icompare(it->first, SET_COOKIE) == 0)
 	{
-		NameValueCollection nvc;
-		splitParameters(it->second.begin(), it->second.end(), nvc);
-		cookies.push_back(HTTPCookie(nvc));
+		// splitParameters() drops a pair without a name, so the first
+		// attribute would become the cookie. RFC 6265 ignores such a header.
+		const auto nameBegin = std::find_if_not(it->second.begin(), it->second.end(), Poco::Ascii::isSpace);
+		if (nameBegin != it->second.end() && *nameBegin != '=' && *nameBegin != ';')
+		{
+			NameValueCollection nvc;
+			splitParameters(it->second.begin(), it->second.end(), nvc);
+			cookies.push_back(HTTPCookie(nvc));
+		}
 		++it;
 	}
 }

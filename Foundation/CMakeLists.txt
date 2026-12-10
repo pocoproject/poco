@@ -220,12 +220,6 @@ if(MINGW)
 	)
 endif()
 
-# SunPro C++
-if(${CMAKE_CXX_COMPILER_ID} MATCHES "SunPro")
-	target_compile_definitions(Foundation PUBLIC _BSD_SOURCE)
-	target_compile_options(Foundation PUBLIC -library=stlport4)
-endif()
-
 # AIX
 if("${CMAKE_SYSTEM_NAME}" STREQUAL "AIX")
 	target_compile_definitions(Foundation PUBLIC POCO_NO_THREADNAME)

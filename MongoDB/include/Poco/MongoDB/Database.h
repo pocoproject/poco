@@ -41,8 +41,6 @@ public:
 			///< partialFilterExpression (see createIndex with extraOptions)
 			///< over INDEX_SPARSE.
 		INDEX_SPARSE        = 1 << 1,
-		INDEX_BACKGROUND POCO_DEPRECATED("Deprecated since MongoDB 4.2; index builds are online by default") = 1 << 2,
-			///< Hybrid online index builds since 4.2; no longer forwarded to the server.
 		INDEX_HIDDEN        = 1 << 3
 			///< Hide the index from the query planner (since MongoDB 4.4).
 	};

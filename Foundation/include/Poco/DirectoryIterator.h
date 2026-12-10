@@ -75,10 +75,6 @@ public:
 
 	virtual DirectoryIterator& operator ++ ();   // prefix
 
-	POCO_DEPRECATED("Please use the prefix increment operator instead")
-	DirectoryIterator operator ++ (int); // postfix
-		/// Please use the prefix increment operator instead.
-
 	const File& operator * () const;
 	File& operator * ();
 	const File* operator -> () const;

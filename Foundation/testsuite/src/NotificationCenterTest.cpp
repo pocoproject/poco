@@ -12,9 +12,6 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/NotificationCenter.h"
-#ifdef POCO_TEST_DEPRECATED
-#include "Poco/Observer.h"
-#endif
 #include "Poco/NObserver.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Thread.h"
@@ -23,9 +20,6 @@
 
 
 using Poco::NotificationCenter;
-#ifdef POCO_TEST_DEPRECATED
-using Poco::Observer;
-#endif
 using Poco::NObserver;
 using Poco::Notification;
 using Poco::AutoPtr;
@@ -203,32 +197,11 @@ void NotificationCenterTest::testNotificationCenter1()
 }
 
 
-#ifdef POCO_TEST_DEPRECATED
-void NotificationCenterTest::testNotificationCenter2()
-{
-	NotificationCenter nc;
-	Observer<NotificationCenterTest, Notification> o(*this, &NotificationCenterTest::handle1);
-	nc.addObserver(o);
-	assertTrue (nc.hasObserver(o));
-	assertTrue (nc.hasObservers());
-	assertTrue (nc.countObservers() == 1);
-	nc.postNotification(new Notification);
-	assertTrue (_set.size() == 1);
-	assertTrue (_set.find("handle1") != _set.end());
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
-	assertTrue (!nc.hasObserver(o));
-	assertTrue (!nc.hasObservers());
-	assertTrue (nc.countObservers() == 0);
-}
-#endif
-
-
-#ifdef POCO_TEST_DEPRECATED
 void NotificationCenterTest::testNotificationCenter3()
 {
 	NotificationCenter nc;
-	Observer<NotificationCenterTest, Notification> o1(*this, &NotificationCenterTest::handle1);
-	Observer<NotificationCenterTest, Notification> o2(*this, &NotificationCenterTest::handle2);
+	NObserver<NotificationCenterTest, Notification> o1(*this, &NotificationCenterTest::handle1);
+	NObserver<NotificationCenterTest, Notification> o2(*this, &NotificationCenterTest::handle2);
 	nc.addObserver(o1);
 	assertTrue (nc.hasObserver(o1));
 	nc.addObserver(o2);
@@ -239,22 +212,20 @@ void NotificationCenterTest::testNotificationCenter3()
 	assertTrue (_set.size() == 2);
 	assertTrue (_set.find("handle1") != _set.end());
 	assertTrue (_set.find("handle2") != _set.end());
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	assertTrue (!nc.hasObserver(o1));
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
+	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
 	assertTrue (!nc.hasObserver(o2));
 	assertTrue (!nc.hasObservers());
 	assertTrue (nc.countObservers() == 0);
 }
-#endif
 
 
-#ifdef POCO_TEST_DEPRECATED
 void NotificationCenterTest::testNotificationCenter4()
 {
 	NotificationCenter nc;
-	Observer<NotificationCenterTest, Notification> o1(*this, &NotificationCenterTest::handle1);
-	Observer<NotificationCenterTest, Notification> o2(*this, &NotificationCenterTest::handle2);
+	NObserver<NotificationCenterTest, Notification> o1(*this, &NotificationCenterTest::handle1);
+	NObserver<NotificationCenterTest, Notification> o2(*this, &NotificationCenterTest::handle2);
 	nc.addObserver(o1);
 	assertTrue (nc.hasObserver(o1));
 	nc.addObserver(o2);
@@ -263,31 +234,29 @@ void NotificationCenterTest::testNotificationCenter4()
 	assertTrue (_set.size() == 2);
 	assertTrue (_set.find("handle1") != _set.end());
 	assertTrue (_set.find("handle2") != _set.end());
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	assertTrue (!nc.hasObserver(o1));
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
+	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
 	assertTrue (!nc.hasObserver(o2));
 	_set.clear();
 	nc.postNotification(new Notification);
 	assertTrue (_set.empty());
-	Observer<NotificationCenterTest, Notification> o3(*this, &NotificationCenterTest::handle3);
+	NObserver<NotificationCenterTest, Notification> o3(*this, &NotificationCenterTest::handle3);
 	nc.addObserver(o3);
 	assertTrue (nc.hasObserver(o3));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
 	assertTrue (_set.find("handle3") != _set.end());
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle3));
+	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle3));
 	assertTrue (!nc.hasObserver(o3));
 }
-#endif
 
 
-#ifdef POCO_TEST_DEPRECATED
 void NotificationCenterTest::testNotificationCenter5()
 {
 	NotificationCenter nc;
-	nc.addObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
-	nc.addObserver(Observer<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
+	nc.addObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	nc.addObserver(NObserver<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
 	assertTrue (_set.find("handle1") != _set.end());
@@ -296,10 +265,9 @@ void NotificationCenterTest::testNotificationCenter5()
 	assertTrue (_set.size() == 2);
 	assertTrue (_set.find("handle1") != _set.end());
 	assertTrue (_set.find("handleTest") != _set.end());
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
-	nc.removeObserver(Observer<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
+	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	nc.removeObserver(NObserver<NotificationCenterTest, TestNotification>(*this, &NotificationCenterTest::handleTest));
 }
-#endif
 
 
 void NotificationCenterTest::testNotificationCenterAuto()
@@ -313,53 +281,58 @@ void NotificationCenterTest::testNotificationCenterAuto()
 }
 
 
-#ifdef POCO_TEST_DEPRECATED
+void NotificationCenterTest::testMatcherChecksType()
+{
+	NotificationCenter nc;
+	NObserver<NotificationCenterTest, TestNotification> o(*this, &NotificationCenterTest::handleTest,
+		[](const std::string& name) { return name == "match"; });
+	nc.addObserver(o);
+	nc.postNotification(new TestNotification("other"));
+	assertTrue (_set.empty());
+	nc.postNotification(new Notification("match"));
+	assertTrue (_set.empty());
+	nc.postNotification(new TestNotification("match"));
+	assertTrue (_set.size() == 1);
+	assertTrue (_set.contains("handleTest"));
+	nc.removeObserver(o);
+}
+
+
 void NotificationCenterTest::testDefaultNotificationCenter()
 {
 	NotificationCenter& nc = NotificationCenter::defaultCenter();
-	nc.addObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	nc.addObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 	nc.postNotification(new Notification);
 	assertTrue (_set.size() == 1);
 	assertTrue (_set.find("handle1") != _set.end());
-	nc.removeObserver(Observer<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
 }
-#endif
 
 
-#ifdef POCO_TEST_DEPRECATED
-void NotificationCenterTest::handle1(Poco::Notification* pNf)
+void NotificationCenterTest::handle1(const AutoPtr<Notification>& pNf)
 {
 	Poco::Mutex::ScopedLock l(_mutex);
-	poco_check_ptr (pNf);
-	AutoPtr<Notification> nf = pNf;
 	_set.insert("handle1");
 	_handle1Done = true;
 }
 
 
-void NotificationCenterTest::handle2(Poco::Notification* pNf)
+void NotificationCenterTest::handle2(const AutoPtr<Notification>& pNf)
 {
-	poco_check_ptr (pNf);
-	AutoPtr<Notification> nf = pNf;
 	_set.insert("handle2");
 }
 
 
-void NotificationCenterTest::handle3(Poco::Notification* pNf)
+void NotificationCenterTest::handle3(const AutoPtr<Notification>& pNf)
 {
-	poco_check_ptr (pNf);
-	AutoPtr<Notification> nf = pNf;
 	_set.insert("handle3");
 }
 
 
-void NotificationCenterTest::handleTest(TestNotification* pNf)
+void NotificationCenterTest::handleTest(const AutoPtr<TestNotification>& pNf)
 {
-	poco_check_ptr (pNf);
-	AutoPtr<TestNotification> nf = pNf;
 	_set.insert("handleTest");
 }
-#endif
 
 
 void NotificationCenterTest::handleAuto(const AutoPtr<Notification>& pNf)
@@ -560,16 +533,12 @@ CppUnit::Test* NotificationCenterTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("NotificationCenterTest");
 
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenter1);
-#ifdef POCO_TEST_DEPRECATED
-	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenter2);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenter3);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenter4);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenter5);
-#endif
 	CppUnit_addTest(pSuite, NotificationCenterTest, testNotificationCenterAuto);
-#ifdef POCO_TEST_DEPRECATED
+	CppUnit_addTest(pSuite, NotificationCenterTest, testMatcherChecksType);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDefaultNotificationCenter);
-#endif
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDeadlock);
 
 	return pSuite;

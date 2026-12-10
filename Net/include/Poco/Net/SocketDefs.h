@@ -150,26 +150,13 @@
 	#include <sys/un.h>
 	#include <sys/uio.h>
 	#include <fcntl.h>
-	#if POCO_OS != POCO_OS_HPUX
-		#include <sys/select.h>
-	#endif
+	#include <sys/select.h>
 	#include <sys/ioctl.h>
 	#include <arpa/inet.h>
 	#include <netinet/in.h>
 	#include <netinet/tcp.h>
 	#include <netdb.h>
-		#if (POCO_OS == POCO_OS_LINUX) || (POCO_OS == POCO_OS_ANDROID)
-			// Net/src/NetworkInterface.cpp changed #include <linux/if.h> to #include <net/if.h>
-			// no more conflict, can use #include <net/if.h> here
-			#include <net/if.h>
-		#elif (POCO_OS == POCO_OS_HPUX)
-			extern "C"
-			{
-				#include <net/if.h>
-			}
-		#else
-			#include <net/if.h>
-		#endif
+	#include <net/if.h>
 	#if (POCO_OS == POCO_OS_SOLARIS) || (POCO_OS == POCO_OS_MAC_OS_X)
 		#include <sys/sockio.h>
 		#include <sys/filio.h>
@@ -242,7 +229,7 @@
 #endif
 
 
-#if defined(POCO_OS_FAMILY_BSD) || (POCO_OS == POCO_OS_TRU64) || (POCO_OS == POCO_OS_AIX) || (POCO_OS == POCO_OS_IRIX) || (POCO_OS == POCO_OS_QNX) || (POCO_OS == POCO_OS_VXWORKS)
+#if defined(POCO_OS_FAMILY_BSD) || (POCO_OS == POCO_OS_AIX) || (POCO_OS == POCO_OS_QNX) || (POCO_OS == POCO_OS_VXWORKS)
 	#define POCO_HAVE_SALEN 1
 #endif
 
@@ -252,7 +239,7 @@
 #endif
 
 
-#if (POCO_OS == POCO_OS_HPUX) || (POCO_OS == POCO_OS_SOLARIS) || (POCO_OS == POCO_OS_CYGWIN)
+#if (POCO_OS == POCO_OS_SOLARIS) || (POCO_OS == POCO_OS_CYGWIN)
 	#define POCO_BROKEN_TIMEOUTS 1
 #endif
 

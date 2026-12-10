@@ -13,9 +13,7 @@
 				*_POSIX.h
 				*_STD.h
 				*_UNIX.h
-				*_DEC.h
 				*_SUN.h
-				*_HPUX.h
 				*_VX.h
 				*_Android.h
 				*_QNX.h
@@ -49,8 +47,7 @@
 				-E,
 				-C,
 				-DPOCO_NO_GCC_API_ATTRIBUTE,
-				-DPOCO_DOC,
-				-DPOCO_SILENCE_DEPRECATED
+				-DPOCO_DOC
 			</options>
 			<path></path>
 			<usePipe>true</usePipe>

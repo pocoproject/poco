@@ -30,9 +30,8 @@ class InvalidCertificateHandler;
 class NetSSL_Win_API CertificateHandlerFactory
 	/// A CertificateHandlerFactory is responsible for creating InvalidCertificateHandlers.
 	///
-	/// You don't need to access this class directly. Use the macro
-	///     POCO_REGISTER_CHFACTORY(namespace, InvalidCertificateHandlerName)
-	/// instead (see the documentation of InvalidCertificateHandler for an example).
+	/// A factory is registered at the CertificateHandlerFactoryMgr of the SSLManager
+	/// (see the documentation of InvalidCertificateHandler for an example).
 {
 public:
 	CertificateHandlerFactory();
@@ -47,10 +46,8 @@ public:
 
 
 class NetSSL_Win_API CertificateHandlerFactoryRegistrar
-	/// Registrar class which automatically registers CertificateHandlerFactory at the CertificateHandlerFactoryMgr.
-	/// You don't need to access this class directly. Use the macro
-	///     POCO_REGISTER_CHFACTORY(namespace, InvalidCertificateHandlerName)
-	/// instead (see the documentation of InvalidCertificateHandler for an example).
+	/// Registers a CertificateHandlerFactory at the CertificateHandlerFactoryMgr of the SSLManager
+	/// when it is constructed.
 {
 public:
 	CertificateHandlerFactoryRegistrar(const std::string& name, CertificateHandlerFactory* pFactory);
@@ -81,12 +78,6 @@ public:
 
 
 } // namespace Poco::Net
-
-
-// DEPRECATED: register the factory directly at the FactoryMgr:
-// Poco::Net::SSLManager::instance().certificateHandlerFactoryMgr().setFactory(name, new Poco::Net::CertificateHandlerFactoryImpl<MyConsoleHandler>());
-#define POCO_REGISTER_CHFACTORY(API, PKCLS)		\
-	static Poco::Net::CertificateHandlerFactoryRegistrar aRegistrar(std::string(#PKCLS), new Poco::Net::CertificateHandlerFactoryImpl<PKCLS>());
 
 
 #endif // NetSSL_CertificateHandlerFactory_INCLUDED

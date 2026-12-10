@@ -36,18 +36,10 @@ class Net_API HTTPCookie
 	/// cookies are commonly used for session management.
 	///
 	/// A cookie has a name, a single value, and optional attributes such
-	/// as a comment, path and domain qualifiers, a maximum age, and a
-	/// version number.
+	/// as path and domain qualifiers and a maximum age.
 	///
-	/// This class supports cookies according to RFC 6265.
-	/// Support for RFC 2109 ("Version 1") has been deprecated.
-	///
-	/// Note: "Version 0" cookies were formerly referred to as "Netscape"
-	/// cookies, but were supposed to be replaced with "Version 1" cookies
-	/// defined in RFC 2109 (and later obsoleted by RFC 2965). However,
-	/// However, as stated in RFC 6265, "none of these documents describe 
-	/// how the Cookie and Set-Cookie headers are actually
-	/// used on the Internet".
+	/// This class supports cookies according to RFC 6265. The Version
+	/// and Comment attributes of RFC 2109 cookies are ignored.
 {
 public:
 	enum SameSite
@@ -67,6 +59,9 @@ public:
 
 	explicit HTTPCookie(const NameValueCollection& nvc);
 		/// Creates a cookie from the given NameValueCollection.
+		/// The first entry gives the name and the value of the cookie,
+		/// the following entries its attributes. Unknown attributes are
+		/// ignored.
 
 	HTTPCookie(const std::string& name, const std::string& value);
 		/// Creates a cookie with the given name and value.
@@ -76,25 +71,20 @@ public:
 		/// characters, the value should be escaped by calling escape()
 		/// before passing it to the constructor.
 
-	HTTPCookie(const HTTPCookie& cookie);
+	HTTPCookie(const HTTPCookie& cookie) = default;
 		/// Creates the HTTPCookie by copying another one.
 
-	~HTTPCookie();
+	HTTPCookie(HTTPCookie&& cookie) noexcept = default;
+		/// Creates the HTTPCookie by moving another one.
+
+	~HTTPCookie() = default;
 		/// Destroys the HTTPCookie.
 
-	HTTPCookie& operator = (const HTTPCookie& cookie);
+	HTTPCookie& operator = (const HTTPCookie& cookie) = default;
 		/// Assigns a cookie.
 
-	POCO_DEPRECATED("Support for RFC 2109 cookies has been deprecated")
-	void setVersion(int version);
-		/// Sets the version of the cookie.
-		///
-		/// Version must be either 0 (denoting a RFC6265 cookie)
-		/// or 1 (denoting a RFC 2109 cookie).
-
-	[[nodiscard]] int getVersion() const;
-		/// Returns the version of the cookie, which is
-		/// either 0 or 1.
+	HTTPCookie& operator = (HTTPCookie&& cookie) noexcept = default;
+		/// Move-assigns a cookie.
 
 	void setName(const std::string& name);
 		/// Sets the name of the cookie.
@@ -116,20 +106,11 @@ public:
 		/// characters, the value should be escaped by calling escape()
 		/// prior to passing it to setName().
 		///
-		/// toString() writes a version 0 cookie value as it is, so an
+		/// toString() writes the value as it is, so an
 		/// unescaped semicolon adds attributes to the cookie.
 
 	[[nodiscard]] const std::string& getValue() const;
 		/// Returns the value of the cookie.
-
-	POCO_DEPRECATED("Support for RFC 2109 cookies has been deprecated")
-	void setComment(const std::string& comment);
-		/// Sets the comment for the cookie.
-		///
-		/// Comments are only supported for version 1 cookies.
-
-	[[nodiscard]] const std::string& getComment() const;
-		/// Returns the comment for the cookie.
 
 	void setDomain(const std::string& domain);
 		/// Sets the domain for the cookie.
@@ -220,10 +201,8 @@ public:
 		/// respective characters.
 
 private:
-	int         _version;
 	std::string _name;
 	std::string _value;
-	std::string _comment;
 	std::string _domain;
 	std::string _path;
 	std::string _priority;
@@ -237,12 +216,6 @@ private:
 //
 // inlines
 //
-inline int HTTPCookie::getVersion() const
-{
-	return _version;
-}
-
-
 inline const std::string& HTTPCookie::getName() const
 {
 	return _name;
@@ -252,12 +225,6 @@ inline const std::string& HTTPCookie::getName() const
 inline const std::string& HTTPCookie::getValue() const
 {
 	return _value;
-}
-
-
-inline const std::string& HTTPCookie::getComment() const
-{
-	return _comment;
 }
 
 

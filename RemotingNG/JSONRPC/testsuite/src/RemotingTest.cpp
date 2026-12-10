@@ -415,6 +415,45 @@ void RemotingTest::testAuthenticatedNoCredentials()
 }
 
 
+void RemotingTest::testCredentialsKeepAttributes()
+{
+	ITester::Ptr pTester = createProxy(_objectURI);
+
+	Poco::AutoPtr<TesterProxy> pProxy = pTester.cast<TesterProxy>();
+	Poco::RemotingNG::JSONRPC::Transport& trans = static_cast<Poco::RemotingNG::JSONRPC::Transport&>(pProxy->remoting__transport());
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, "user");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "secret");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN, "token");
+	trans.setCredentials(creds);
+
+	const Poco::RemotingNG::Credentials& result = trans.getCredentials();
+	assertEqual ("user", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME));
+	assertEqual ("secret", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD));
+	assertTrue (result.hasAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN));
+	assertEqual ("token", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN));
+}
+
+
+void RemotingTest::testCredentialsWithoutUsernameAndPassword()
+{
+	ITester::Ptr pTester = createProxy(_objectURI);
+
+	Poco::AutoPtr<TesterProxy> pProxy = pTester.cast<TesterProxy>();
+	Poco::RemotingNG::JSONRPC::Transport& trans = static_cast<Poco::RemotingNG::JSONRPC::Transport&>(pProxy->remoting__transport());
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN, "token");
+	trans.setCredentials(creds);
+
+	const Poco::RemotingNG::Credentials& result = trans.getCredentials();
+	assertEqual ("token", result.getAttribute(Poco::RemotingNG::Credentials::ATTR_TOKEN));
+	assertTrue (!result.hasAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME));
+	assertTrue (!result.hasAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD));
+}
+
+
 void RemotingTest::testPermission()
 {
 	ITester::Ptr pTester = createProxy(_objectURI);
@@ -809,6 +848,8 @@ CppUnit::Test* RemotingTestJSONRPC::suite()
 	CppUnit_addTest(pSuite, RemotingTestJSONRPC, testAuthenticatedGoodCredentials);
 	CppUnit_addTest(pSuite, RemotingTestJSONRPC, testAuthenticatedBadCredentials);
 	CppUnit_addTest(pSuite, RemotingTestJSONRPC, testAuthenticatedNoCredentials);
+	CppUnit_addTest(pSuite, RemotingTestJSONRPC, testCredentialsKeepAttributes);
+	CppUnit_addTest(pSuite, RemotingTestJSONRPC, testCredentialsWithoutUsernameAndPassword);
 	CppUnit_addTest(pSuite, RemotingTestJSONRPC, testPermission);
 	CppUnit_addTest(pSuite, RemotingTestJSONRPC, testNoPermission);
 

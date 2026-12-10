@@ -60,12 +60,6 @@ using UIntPtr = std::uintptr_t;
 		#endif
 	#endif
 	#define POCO_HAVE_INT64 1
-#elif defined(__SUNPRO_CC)
-	#if defined(__sparcv9)
-		#define POCO_PTR_IS_64_BIT 1
-		#define POCO_LONG_IS_64_BIT 1
-	#endif
-	#define POCO_HAVE_INT64 1
 #elif defined(__IBMCPP__)
 	#if defined(__64BIT__)
 		#define POCO_PTR_IS_64_BIT 1

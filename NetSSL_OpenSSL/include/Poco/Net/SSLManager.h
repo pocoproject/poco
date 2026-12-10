@@ -196,7 +196,7 @@ public:
 		/// Valid initialization code would be:
 		///     SharedPtr<PrivateKeyPassphraseHandler> pConsoleHandler = new KeyConsoleHandler;
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(true);
-		///     Context::Ptr pContext = new Context(Context::SERVER_USE, "any.pem", "any.pem", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
+		///     Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, "any.pem", "any.pem", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
 		///     SSLManager::instance().initializeServer(pConsoleHandler, pInvalidCertHandler, pContext);
 
 	void initializeClient(PrivateKeyPassphraseHandlerPtr ptrPassphraseHandler, InvalidCertificateHandlerPtr ptrHandler, Context::Ptr ptrContext);
@@ -212,7 +212,7 @@ public:
 		/// Valid initialization code would be:
 		///     SharedPtr<PrivateKeyPassphraseHandler> pConsoleHandler = new KeyConsoleHandler;
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(false);
-		///     Context::Ptr pContext = new Context(Context::CLIENT_USE, "", "", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
+		///     Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "", "", "rootcert.pem", Context::VERIFY_RELAXED, 9, false, "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH");
 		///     SSLManager::instance().initializeClient(pConsoleHandler, pInvalidCertHandler, pContext);
 
 	[[nodiscard]] Context::Ptr defaultServerContext();

@@ -1059,7 +1059,7 @@ void SkeletonGenerator::checkForEventMembers(const Poco::CppParser::Struct* pStr
 		const std::string& varType = pVar->declType();
 		if (pVar->getAccess() == Poco::CppParser::Variable::ACC_PUBLIC)
 		{
-			if (varType.find("Poco::BasicEvent") == 0 || varType.find("Poco::FIFOEvent") == 0)
+			if (varType.find("Poco::BasicEvent") == 0)
 			{
 				//_events.push_back(pVar->name());
 				_cppGen.addSrcIncludeFile("Poco/Delegate.h");

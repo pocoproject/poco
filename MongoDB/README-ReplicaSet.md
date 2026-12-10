@@ -585,7 +585,7 @@ The `TopologyChangeNotification` contains a `Poco::Dynamic::Struct<std::string>`
 
 **Important Notes:**
 
-- Use `NObserver` (not the obsolete `Observer`) for automatic memory management with `AutoPtr`
+- Use `NObserver` for automatic memory management with `AutoPtr`
 - The handler method signature must accept `const AutoPtr<TopologyChangeNotification>&`
 - Always unregister observers in the destructor to prevent dangling callbacks
 - Keep the observer object alive as long as you want to receive notifications
@@ -752,7 +752,7 @@ public:
         if (secure)
         {
             // Create SSL/TLS socket using the supplied connect timeout
-            Context::Ptr context = new Context(Context::CLIENT_USE, "", "", "",
+            Context::Ptr context = new Context(Context::TLS_CLIENT_USE, "", "", "",
                                               Context::VERIFY_RELAXED);
             SecureStreamSocket socket(context);
             if (connectTimeout > 0)

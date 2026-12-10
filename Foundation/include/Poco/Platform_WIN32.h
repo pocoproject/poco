@@ -51,11 +51,4 @@
 #endif
 
 
-#if defined(__INTEL_COMPILER)
-	#pragma warning(disable:1738) // base class dllexport/dllimport specification differs from that of the derived class
-	#pragma warning(disable:1478) // function ... was declared "deprecated"
-	#pragma warning(disable:1744) // field of class type without a DLL interface used in a class with a DLL interface
-#endif
-
-
 #endif // Foundation_Platform_WIN32_INCLUDED

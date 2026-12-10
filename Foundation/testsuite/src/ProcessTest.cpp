@@ -577,7 +577,6 @@ void ProcessTest::testLaunchClosedHandlesStayTaken()
 
 void ProcessTest::testIsRunningAllowsForTermination()
 {
-#if !defined(_WIN32_WCE)
 	std::string name("TestApp");
 	std::string cmd;
 #if defined(_DEBUG)
@@ -608,7 +607,6 @@ void ProcessTest::testIsRunningAllowsForTermination()
 	// Process should be reaped by now; wait must not hang
 	int rc = ph.wait();
 	assertTrue (rc == 10);
-#endif // !defined(_WIN32_WCE)
 }
 
 
@@ -644,7 +642,6 @@ void ProcessTest::testIsRunningByPidAllowsForTermination()
 
 void ProcessTest::testWaitAfterIsRunning()
 {
-#if !defined(_WIN32_WCE)
 	std::string name("TestApp");
 	std::string cmd;
 #if defined(_DEBUG)
@@ -674,7 +671,6 @@ void ProcessTest::testWaitAfterIsRunning()
 	}
 	int rc = ph.wait();
 	assertTrue (rc == 42);
-#endif // !defined(_WIN32_WCE)
 }
 
 

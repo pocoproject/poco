@@ -52,33 +52,6 @@ SessionImpl::SessionImpl(const std::string& connect,
 }
 
 
-SessionImpl::SessionImpl(const std::string& connect,
-	Poco::Any maxFieldSize,
-	bool enforceCapability,
-	bool autoBind,
-	bool autoExtract): Poco::Data::AbstractSessionImpl<SessionImpl>(connect),
-		_connector(Connector::KEY),
-		_maxFieldSize(maxFieldSize),
-		_autoBind(autoBind),
-		_autoExtract(autoExtract),
-		_canTransact(ODBC_TXN_CAPABILITY_UNKNOWN),
-		_inTransaction(false),
-		_queryTimeout(-1),
-		_dbEncoding("UTF-8")
-{
-	addFeatures();
-	setFeature("bulk", true);
-	setFeature("multiActiveResultset", true);
-
-	// this option is obsolete; here only to support older drivers, should be changed to ODBC_CURSOR_USE_NEVER
-	// https://github.com/MicrosoftDocs/sql-docs/blob/live/docs/odbc/reference/appendixes/using-the-odbc-cursor-library.md
-	setCursorUse("", ODBC_CURSOR_USE_IF_NEEDED);
-
-	_db.setLoginTimeout(getLoginTimeout());
-	open();
-}
-
-
 SessionImpl::~SessionImpl()
 {
 	try

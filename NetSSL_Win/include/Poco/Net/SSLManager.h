@@ -112,7 +112,7 @@ class NetSSL_Win_API SSLManager
 	///    - verificationMode (string): Specifies whether and how peer certificates are validated (see
 	///      the Context class for details). Valid values are "none", "relaxed", "strict". Defaults to "relaxed".
 	///    - revocationCheck (boolean): Enable or disable checking of certificates against revocation list.
-	///      Defaults to true. Not supported (ignored) on Windows Embedded Compact.
+	///      Defaults to true.
 	///    - trustRoots (boolean): Trust root certificates from Windows root certificate store. Defaults to true.
 	///    - useMachineStore (boolean): Use Windows machine certificate store instead of user store (server only).
 	///      Special user privileges may be required. Defaults to false.
@@ -128,8 +128,8 @@ class NetSSL_Win_API SSLManager
 	///      console and blocks the thread performing the handshake until it gets an answer;
 	///      AcceptCertificateHandler accepts every certificate and is for testing only.
 	///    - requireTLSv1 (boolean): Require a TLSv1 connection.
-	///    - requireTLSv1_1 (boolean): Require a TLSv1.1 connection. Not supported on Windows Embedded Compact.
-	///    - requireTLSv1_2 (boolean): Require a TLSv1.2 connection. Not supported on Windows Embedded Compact.
+	///    - requireTLSv1_1 (boolean): Require a TLSv1.1 connection.
+	///    - requireTLSv1_2 (boolean): Require a TLSv1.2 connection.
 {
 public:
 	using PrivateKeyPassphraseHandlerPtr = Poco::SharedPtr<PrivateKeyPassphraseHandler>;
@@ -160,7 +160,7 @@ public:
 		///
 		/// Valid initialization code would be:
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(true);
-		///     Context::Ptr pContext = new Context(Context::SERVER_USE, "mycert");
+		///     Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, "mycert");
 		///     SSLManager::instance().initializeServer(pInvalidCertHandler, pContext);
 
 	void initializeClient(PrivateKeyPassphraseHandlerPtr ptrPassphraseHandler, InvalidCertificateHandlerPtr pCertificateHandler, Context::Ptr ptrContext);
@@ -175,7 +175,7 @@ public:
 		///
 		/// Valid initialization code would be:
 		///     SharedPtr<InvalidCertificateHandler> pInvalidCertHandler = new RejectCertificateHandler(false);
-		///     Context::Ptr pContext = new Context(Context::CLIENT_USE, "");
+		///     Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "");
 		///     SSLManager::instance().initializeClient(pInvalidCertHandler, pContext);
 
 	[[nodiscard]] Context::Ptr defaultServerContext();

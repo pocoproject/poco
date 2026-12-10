@@ -14,7 +14,6 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/NotificationCenter.h"
 #include "Poco/AsyncNotificationCenter.h"
-#include "Poco/Observer.h"
 #include "Poco/NObserver.h"
 #include "Poco/AsyncObserver.h"
 #include "Poco/AbstractObserver.h"
@@ -32,7 +31,6 @@
 
 using Poco::NotificationCenter;
 using Poco::AsyncNotificationCenter;
-using Poco::Observer;
 using Poco::NObserver;
 using Poco::AsyncObserver;
 using Poco::Notification;
@@ -101,11 +99,6 @@ public:
 	{
 		const TestObserver* pObserver = dynamic_cast<const TestObserver*>(&observer);
 		return pObserver != nullptr && pObserver->_state == _state;
-	}
-
-	[[nodiscard]] bool accepts(Poco::Notification* /*pNotification*/, const char* /*pName*/) const override
-	{
-		return true;
 	}
 
 	[[nodiscard]] bool accepts(const Poco::Notification::Ptr& /*pNotification*/) const override
@@ -191,11 +184,6 @@ public:
 		return pObs && pObs->_pObject == _pObject && pObs->_callback == _callback;
 	}
 
-	bool accepts(Poco::Notification* pNf, const char* /*pName*/) const override
-	{
-		return dynamic_cast<N*>(pNf) != nullptr;
-	}
-
 	bool accepts(const Poco::Notification::Ptr& pNf) const override
 	{
 		return pNf.template cast<N>() != nullptr;
@@ -220,9 +208,6 @@ private:
 AsyncNotificationCenterTest::AsyncNotificationCenterTest(const std::string& name):
 	CppUnit::TestCase(name),
 	_handleNObsDone(false),
-#ifdef POCO_TEST_DEPRECATED
-	_handle1Done(false),
-#endif
 	_handleAuto1Done(false),
 	_handleAsync1Done(false),
 	_handleAsync2Done(false),
@@ -394,20 +379,6 @@ void AsyncNotificationCenterTest::testMixedNObserversAndAsyncObservers()
 	mixedNObserversAndAsyncObservers(AsyncMode::BOTH);
 #endif
 }
-
-
-#ifdef POCO_TEST_DEPRECATED
-void AsyncNotificationCenterTest::testMixedObservers()
-{
-#if (POCO_HAVE_JTHREAD)
-	mixedObservers(AsyncMode::ENQUEUE);
-	resetState();
-	mixedObservers(AsyncMode::NOTIFY);
-	resetState();
-	mixedObservers(AsyncMode::BOTH);
-#endif
-}
-#endif
 
 
 void AsyncNotificationCenterTest::testSynchronousDispatch()
@@ -821,33 +792,6 @@ void AsyncNotificationCenterTest::mixedNObserversAndAsyncObservers(AsyncMode mod
 }
 
 
-#ifdef POCO_TEST_DEPRECATED
-void AsyncNotificationCenterTest::mixedObservers(AsyncMode mode)
-{
-	AsyncNotificationCenter nc(mode);
-
-	nc.addObserver<AsyncNotificationCenterTest, Notification>(*this, &AsyncNotificationCenterTest::handle1);
-	nc.addNObserver<AsyncNotificationCenterTest, Notification>(*this, &AsyncNotificationCenterTest::handleAuto);
-	nc.addAsyncObserver<AsyncNotificationCenterTest, TestNotification>(*this, &AsyncNotificationCenterTest::handleAsync1, &AsyncNotificationCenterTest::matchAsync);
-
-	nc.postNotification(new Notification);
-	nc.postNotification(new TestNotification("asyncNotification"));
-
-	assertTrue(waitForCondition([&]{ return _handle1Done.load() && _handleAuto1Done.load() && _handleAsync1Done.load(); }, 5000));
-
-	nc.removeAsyncObserver<AsyncNotificationCenterTest, TestNotification>(*this, &AsyncNotificationCenterTest::handleAsync1, &AsyncNotificationCenterTest::matchAsync);
-	nc.removeNObserver<AsyncNotificationCenterTest, Notification>(*this, &AsyncNotificationCenterTest::handleAuto);
-	nc.removeObserver<AsyncNotificationCenterTest, Notification>(*this, &AsyncNotificationCenterTest::handle1);
-
-	Poco::Mutex::ScopedLock l(_mutex);
-	assertEqual(3u, _set.size());
-	assertTrue (_set.find("handle1") != _set.end());
-	assertTrue (_set.find("handleAuto") != _set.end());
-	assertTrue (_set.find("handleAsync1") != _set.end());
-}
-#endif
-
-
 void AsyncNotificationCenterTest::synchronousDispatch(AsyncMode mode)
 {
 	AsyncNotificationCenter nc(mode);
@@ -888,18 +832,6 @@ void AsyncNotificationCenterTest::handleNObs(const AutoPtr<Notification>& pNf)
 	_set.insert("handleNObs");
 	_handleNObsDone = true;
 }
-
-
-#ifdef POCO_TEST_DEPRECATED
-void AsyncNotificationCenterTest::handle1(Poco::Notification* pNf)
-{
-	Poco::Mutex::ScopedLock l(_mutex);
-	poco_check_ptr (pNf);
-	AutoPtr<Notification> nf = pNf;
-	_set.insert("handle1");
-	_handle1Done = true;
-}
-#endif
 
 
 void AsyncNotificationCenterTest::handleAuto(const AutoPtr<Notification>& pNf)
@@ -968,9 +900,6 @@ void AsyncNotificationCenterTest::resetState()
 	_threadSafeCount = 0;
 	_exceptionCount = 0;
 	_handleNObsDone = false;
-#ifdef POCO_TEST_DEPRECATED
-	_handle1Done = false;
-#endif
 	_handleAuto1Done = false;
 	_handleAsync1Done = false;
 	_handleAsync2Done = false;
@@ -1000,9 +929,6 @@ CppUnit::Test* AsyncNotificationCenterTest::suite()
 	CppUnit_addTest(pSuite, AsyncNotificationCenterTest, testAsyncNotificationCenterBacklog);
 	CppUnit_addTest(pSuite, AsyncNotificationCenterTest, testAsyncNotificationCenterParallelDispatch);
 	CppUnit_addTest(pSuite, AsyncNotificationCenterTest, testMixedNObserversAndAsyncObservers);
-#ifdef POCO_TEST_DEPRECATED
-	CppUnit_addTest(pSuite, AsyncNotificationCenterTest, testMixedObservers);
-#endif
 	CppUnit_addTest(pSuite, AsyncNotificationCenterTest, testSynchronousDispatch);
 	CppUnit_addTest(pSuite, AsyncNotificationCenterTest, testErrorHandling);
 	CppUnit_addTest(pSuite, AsyncNotificationCenterTest, testThreadSafety);

@@ -80,6 +80,14 @@ public:
 	void testParseFreeFunctionAttributes();
 	void testParseFunctionTemplateAttributes();
 	void testParseUnterminatedAttribute();
+	void testParseClassHeadAttributes();
+	void testParseAliasAttributes();
+	void testParseEnumAttributes();
+	void testSymbolIsDeprecated();
+	void testParseBraceInitializers();
+	void testParseQualifiedClassDefinition();
+	void testParseBitFields();
+	void testParseSkippedDeclarationComments();
 	void testOtherFilesAreNotParsed();
 	void testLineMarkerForms();
 	void testOtherFilesWithCarriageReturns();

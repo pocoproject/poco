@@ -22,7 +22,6 @@
 #include "Poco/Net/Socket.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/NotificationCenter.h"
-#include "Poco/Observer.h"
 #include <set>
 
 

@@ -143,6 +143,90 @@ runtime, and a chat service an application serves its users with.
     - <*poll()*>, <*available()*>, <*device()*>, <*baudRate()*>, <*parameters()*>,
       <*flowControl()*> and <*getRTS()*> are <*[[nodiscard]]*>, so discarding one of those
       results is a warning.
+  - Support for Tru64, IRIX, Native Client and HP-UX is removed: the macros <*POCO_OS_TRU64*>,
+    <*POCO_OS_IRIX*>, <*POCO_OS_NACL*> and <*POCO_OS_HPUX*>, their platform code,
+    <*FPEnvironment_DEC*> and <*SharedLibrary_HPUX*>. The architecture macros
+    <*POCO_ARCH_ALPHA*>, <*POCO_ARCH_IA64*>, <*POCO_ARCH_HPPA*>, <*POCO_ARCH_SH*> and
+    <*POCO_ARCH_NIOS2*> are removed; <*Poco/Platform.h*> stops with "Unknown Hardware
+    Architecture" on these processors. The compiler macros <*POCO_COMPILER_INTEL*>,
+    <*POCO_COMPILER_SUN*>, <*POCO_COMPILER_CODEWARRIOR*>, <*POCO_COMPILER_SGI*>,
+    <*POCO_COMPILER_HP_ACC*>, <*POCO_COMPILER_CBUILDER*>, <*POCO_COMPILER_DMARS*> and
+    <*POCO_COMPILER_COMPAC*> are removed with the code for those compilers, none of which is a
+    supported compiler of POCO 2.0 (Intel oneAPI icx and the Clang-based C++Builder are
+    detected as Clang); <*POCO_NO_TEMPLATE_ICOMPARE*> is no longer recognized. The code for
+    Windows CE and for Windows versions before Windows 10 is removed. (GH #5365)
+  - Solaris support is deprecated and will be removed in a future release. <*Poco/Platform.h*>
+    prints a message on Solaris unless <*POCO_SILENCE_DEPRECATED*> is defined. (GH #5365)
+  - <*Poco::Observer*> and the <*NotificationCenter::addObserver()*> and <*removeObserver()*>
+    templates that take a handler with a plain <*Notification*> pointer are removed; use
+    <*NObserver*> with <*addNObserver()*> and <*removeNObserver()*>, whose handlers receive a
+    <*const AutoPtr<N>&*>. The deprecated <*accepts(Notification*, const char*)*> is removed from
+    <*AbstractObserver*>, <*NObserver*> and <*Poco::Net::HTTPObserver*>; an observer implements
+    <*accepts(const Notification::Ptr&)*>. (GH #5446)
+  - <*Poco::HashTable*>, <*SimpleHashTable*>, <*HashFunction*> and <*HashStatistic*> are removed;
+    use <*LinearHashTable*>, <*HashMap*> or <*HashSet*> with <*Poco::Hash*>, or the standard
+    unordered containers. (GH #5446)
+  - <*Poco::FIFOEvent*> and <*FIFOStrategy*> are removed; use <*BasicEvent*>, which calls the
+    delegates in the order of registration. RemoteGen no longer treats a <*FIFOEvent*> member as
+    a remote event. (GH #5446)
+  - The <*NumberFormatter::formatHex()*> overloads with a <*bool prefix*> argument are removed;
+    use <*NumberFormatter::Options::HEX_PREFIX*>. A deleted template <*formatHex(value, bool)*>
+    makes a call such as <*formatHex(value, true)*> fail to compile: without it, the call would
+    select <*formatHex(value, width)*> with a width of 1 and format the value without the
+    prefix. The <*uIntToStr()*> templates of <*Poco/NumericString.h*> (use <*intToStr()*>), the
+    constructor <*Event(bool autoReset)*> (use <*Event(Event::EventType)*>) and the postfix
+    <*operator ++*> of <*DirectoryIterator*> (use the prefix operator) are removed. (GH #5446)
+  - The logger macros <*poco_<level>_f1*> to <*poco_<level>_f4*> are removed; use
+    <*poco_<level>_f*>, which takes any number of arguments. (GH #5446)
+  - <*Poco::Net::PollSet::count()*> is removed; use <*size()*>. The alias
+    <*NetworkInterface::NetworkInterfaceList*> is removed; use <*NetworkInterface::List*>. The
+    <*HTTPResponse::HTTPStatus*> enumerators <*HTTP_USEPROXY*>, <*HTTP_REQUESTENTITYTOOLARGE*>,
+    <*HTTP_REQUESTURITOOLONG*> and <*HTTP_UNSUPPORTEDMEDIATYPE*> are removed; use
+    <*HTTP_USE_PROXY*>, <*HTTP_REQUEST_ENTITY_TOO_LARGE*>, <*HTTP_REQUEST_URI_TOO_LONG*> and
+    <*HTTP_UNSUPPORTED_MEDIA_TYPE*>. (GH #5446)
+  - <*Poco::Net::HTTPCookie*> supports RFC 6265 cookies only: <*setVersion()*>, <*getVersion()*>,
+    <*setComment()*> and <*getComment()*> are removed, <*toString()*> writes the RFC 6265 form, and
+    the <*Version*> and <*Comment*> attributes of a received cookie are ignored. (GH #5446)
+  - NetSSL_OpenSSL and NetSSL_Win: the <*Context::Usage*> values <*CLIENT_USE*>, <*SERVER_USE*> and
+    <*TLSV1_CLIENT_USE*> to <*TLSV1_3_SERVER_USE*> are removed; use <*TLS_CLIENT_USE*> or
+    <*TLS_SERVER_USE*>, and <*requireMinimumProtocol()*> for a minimum protocol version. The
+    SSLManager configuration properties <*requireTLSv1*> to <*requireTLSv1_3*> keep their meaning.
+    (GH #5446)
+  - NetSSL_OpenSSL and NetSSL_Win: the macros <*POCO_REGISTER_CHFACTORY*> and
+    <*POCO_REGISTER_KEYFACTORY*> are removed; register a factory with
+    <*SSLManager::instance().certificateHandlerFactoryMgr().setFactory()*> or
+    <*privateKeyFactoryMgr().setFactory()*>. (GH #5446)
+  - <*Poco::Data::RecordSet::totalRowCount()*> is removed; use <*getTotalRowCount()*>. (GH #5446)
+  - <*Poco::Data::SQLChannel*>: the property <*async*> and <*SQLChannel::PROP_ASYNC*> are removed;
+    setting <*async*> throws <*PropertyNotSupportedException*>. Logging is always asynchronous.
+    (GH #5446)
+  - <*Poco::Data::ODBC::SessionImpl*>: the constructor with the arguments <*maxFieldSize*> as
+    <*Poco::Any*> and <*enforceCapability*> is removed; use the constructor that takes the login
+    timeout. (GH #5446)
+  - <*Poco::MongoDB*>: <*Database::INDEX_BACKGROUND*>, <*OpMsgMessage::CMD_MAP_REDUCE*> and
+    <*OpMsgMessage::CMD_COLL_STATS*> are removed. <*createIndex()*> did not send
+    <*INDEX_BACKGROUND*> to the server; for a background index build on a server older than 4.2,
+    pass <*background*> in <*extraOptions*>. Use the aggregation pipeline instead of
+    <*mapReduce*> and the <*$collStats*> stage instead of <*collStats*>. (GH #5446)
+  - <*Poco::MongoDB::OP_MSG_MAX_SIZE*> is removed; it was not used. <*MAX_MESSAGE_SIZE_BYTES*>
+    limits messages in both directions. (GH #5446)
+  - <*Poco::Util::PropertyFileConfiguration*>: the constructors that take
+    <*AbstractConfiguration::Ptr*> are removed; pass the parent as <*AbstractConfiguration**> (for
+    example <*ptr.get()*>). The parent is not owned. (GH #5446)
+  - RemotingNG JSON-RPC, REST and SOAP: <*Transport::setUsername()*>, <*getUsername()*>,
+    <*setPassword()*> and <*getPassword()*> are removed; use <*setCredentials()*> and
+    <*getCredentials()*> with the <*Credentials::ATTR_USERNAME*> and
+    <*Credentials::ATTR_PASSWORD*> attributes. In the HTTP, JSON-RPC and SOAP transports,
+    <*getCredentials()*> returns a reference to the <*Credentials*> object set with
+    <*setCredentials()*>, with all its attributes, as in the REST and TCP transports, and
+    <*setCredentials()*> takes a missing username or password attribute as an empty string.
+    (GH #5446)
+  - <*Poco::SignalHandler*>, the <*poco_throw_on_signal*> macro, the <*POCO_NO_SIGNAL_HANDLER*>
+    macro and <*Poco::SignalException*> are removed. <*Util::Application*> no longer installs a
+    handler for SIGILL, SIGBUS, SIGSEGV and SIGSYS in builds without <*_DEBUG*>: these signals take
+    their default action, so the process ends by the signal itself instead of SIGABRT from
+    <*std::abort()*>, and handlers installed before the <*Application*> is created stay in place.
+    (GH #4778)
 
 !!Bug Fixes and Improvements
 

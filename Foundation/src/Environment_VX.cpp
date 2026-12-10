@@ -103,8 +103,6 @@ std::string EnvironmentImpl::osArchitectureImpl()
 	return "ppc";
 #elif POCO_ARCH == POCO_ARCH_ARM
 	return "arm";
-#elif POCO_ARCH == POCO_ARCH_SH
-	return "sh";
 #else
 	return "unknown";
 #endif

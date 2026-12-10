@@ -23,8 +23,6 @@
 
 #if defined(POCO_NO_FPENVIRONMENT)
 #include "Poco/FPEnvironment_DUMMY.h"
-#elif defined(__osf__)
-#include "Poco/FPEnvironment_DEC.h"
 #elif defined(sun) || defined(__sun)
 #include "Poco/FPEnvironment_SUN.h"
 #elif defined(__QNX__)

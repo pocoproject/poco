@@ -229,7 +229,6 @@ POCO_DECLARE_EXCEPTION(Foundation_API, NotImplementedException, LogicException)
 POCO_DECLARE_EXCEPTION(Foundation_API, RangeException, LogicException)
 POCO_DECLARE_EXCEPTION(Foundation_API, IllegalStateException, LogicException)
 POCO_DECLARE_EXCEPTION(Foundation_API, InvalidAccessException, LogicException)
-POCO_DECLARE_EXCEPTION(Foundation_API, SignalException, LogicException)
 POCO_DECLARE_EXCEPTION(Foundation_API, UnhandledException, LogicException)
 
 POCO_DECLARE_EXCEPTION(Foundation_API, RuntimeException, Exception)

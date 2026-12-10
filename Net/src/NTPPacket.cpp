@@ -21,11 +21,7 @@
 namespace Poco::Net {
 
 
-#if !defined(POCO_COMPILER_SUN)
 #pragma pack(push, 1)
-#else
-#pragma pack(1)
-#endif
 struct NTPPacketData
 {
 	Poco::Int8 mode:3;
@@ -42,11 +38,7 @@ struct NTPPacketData
 	Poco::Int64 vts;
 	Poco::Int64 tts;
 };
-#if !defined(POCO_COMPILER_SUN)
 #pragma pack(pop)
-#else
-#pragma pack()
-#endif
 
 
 NTPPacket::NTPPacket() :

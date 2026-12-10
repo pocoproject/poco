@@ -39,18 +39,14 @@ class NObserver: public AbstractObserver
 	/// See the NotificationCenter class for information on how
 	/// to use this template class.
 	///
-	/// This class template is quite similar to the Observer class
-	/// template. The differences are:
+	/// NObserver expects the callback function to accept a const AutoPtr&
+	/// as argument, thus simplifying memory management.
 	///
-	///   - NObserver expects the callback function to accept a const AutoPtr&
-	///     instead of a plain pointer as argument, thus simplifying memory
-	///     management.
-	///
-	///   - In addition to dispatching notifications based on the Notification runtime
-	///     type, NObserver can also notify subscribers based on the Notification name.
-	///     To enable this functionality, a matcher function must be provided.
-	///     Null matcher means no matching is performed and all notifications
-	///     of the type subscribed to are dispatched.
+	/// In addition to dispatching notifications based on the Notification runtime
+	/// type, NObserver can also notify subscribers based on the Notification name.
+	/// To enable this functionality, a matcher function must be provided.
+	/// Null matcher means no matching is performed and all notifications
+	/// of the type subscribed to are dispatched.
 	///
 	/// Thread Safety:
 	///
@@ -160,18 +156,11 @@ public:
 		return pObs && pObs->_pObject == _pObject && pObs->_handler == _handler;
 	}
 
-	[[nodiscard]] POCO_DEPRECATED("use `bool accepts(const Notification::Ptr&)` instead with matcher function if needed")
-	bool accepts(Notification* pNf, const char* pName) const override
-	{
-		return (!pName || pNf->name() == pName) && dynamic_cast<N*>(pNf) != nullptr;
-	}
-
 	[[nodiscard]] bool accepts(const Notification::Ptr& pNf) const override
 	{
-		if (hasMatcher())
-			return match(pNf);
-		else
-			return pNf.template cast<N>() != nullptr;
+		if (pNf.template cast<N>() == nullptr)
+			return false;
+		return !hasMatcher() || match(pNf);
 	}
 
 	[[nodiscard]] bool acceptsSync() const override

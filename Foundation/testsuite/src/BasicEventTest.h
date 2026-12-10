@@ -38,6 +38,8 @@ public:
 	void testDuplicateRegister();
 	void testDuplicateUnregister();
 	void testDisabling();
+	void testFIFOOrder();
+	void testFIFOOrderExpire();
 	void testExpire();
 	void testExpireReRegister();
 	void testReturnParams();

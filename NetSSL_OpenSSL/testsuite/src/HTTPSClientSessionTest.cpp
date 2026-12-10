@@ -415,7 +415,7 @@ namespace
 		/// session cache only, without session tickets.
 	{
 		Context::Ptr pContext = new Context(
-			Context::SERVER_USE,
+			Context::TLS_SERVER_USE,
 			Application::instance().config().getString("openSSL.server.privateKeyFile"),
 			Application::instance().config().getString("openSSL.server.privateKeyFile"),
 			Application::instance().config().getString("openSSL.server.caConfig"),
@@ -692,7 +692,7 @@ void HTTPSClientSessionTest::testMultipleSSLInit()
 	{
 		initializeSSL();
 		Poco::SharedPtr<InvalidCertificateHandler> ptrCert = new AcceptCertificateHandler(false);
-		Context::Ptr context(new Context(Context::CLIENT_USE, "", "", "",
+		Context::Ptr context(new Context(Context::TLS_CLIENT_USE, "", "", "",
 				Context::VerificationMode::VERIFY_STRICT, 9, false, "ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH"
 			)
 		);
@@ -767,7 +767,7 @@ void HTTPSClientSessionTest::testCachedSession()
 	Context::Ptr pDefaultClientContext = SSLManager::instance().defaultClientContext();
 
 	Context::Ptr pServerContext = new Context(
-		Context::SERVER_USE,
+		Context::TLS_SERVER_USE,
 		Application::instance().config().getString("openSSL.server.privateKeyFile"),
 		Application::instance().config().getString("openSSL.server.privateKeyFile"),
 		Application::instance().config().getString("openSSL.server.caConfig"),
@@ -783,7 +783,7 @@ void HTTPSClientSessionTest::testCachedSession()
 	HTTPSTestServer srv(pServerContext);
 
 	Context::Ptr pClientContext = new Context(
-		Context::CLIENT_USE,
+		Context::TLS_CLIENT_USE,
 		Application::instance().config().getString("openSSL.client.privateKeyFile"),
 		Application::instance().config().getString("openSSL.client.privateKeyFile"),
 		Application::instance().config().getString("openSSL.client.caConfig"),
@@ -1368,7 +1368,7 @@ void HTTPSClientSessionTest::testReconnectResumesSessionOfSameHost()
 
 	// The certificate of the server is self-signed and trusted as its own CA.
 	Context::Ptr pClientContext = new Context(
-		Context::CLIENT_USE,
+		Context::TLS_CLIENT_USE,
 		Application::instance().config().getString("openSSL.server.privateKeyFile"),
 		Context::VERIFY_RELAXED);
 	pClientContext->enableSessionCache(true);
@@ -1388,11 +1388,11 @@ void HTTPSClientSessionTest::testReconnectOffersGivenSessionToSameHostOnly()
 	HTTPSTestServer srv(createSessionCachingServerContext());
 
 	// TLS 1.3 delivers the session after the handshake.
-	Context::Ptr pCachingContext = new Context(Context::CLIENT_USE, "", Context::VERIFY_NONE);
+	Context::Ptr pCachingContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_NONE);
 	pCachingContext->enableSessionCache(true);
 	pCachingContext->disableProtocols(Context::PROTO_TLSV1_3);
 	// The sessions under test use a context without session caching.
-	Context::Ptr pClientContext = new Context(Context::CLIENT_USE, "", Context::VERIFY_NONE);
+	Context::Ptr pClientContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_NONE);
 	pClientContext->disableProtocols(Context::PROTO_TLSV1_3);
 
 	HTTPSClientSession caching("127.0.0.1", srv.port(), pCachingContext);
@@ -1474,7 +1474,7 @@ void HTTPSClientSessionTest::testSessionPool()
 	srv.start();
 	try
 	{
-		Context::Ptr pContext = new Context(Context::CLIENT_USE, "", Context::VERIFY_NONE);
+		Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_NONE);
 		HTTPSessionFactory factory;
 		factory.registerProtocol("https", new HTTPSSessionInstantiator(pContext));
 		HTTPClientSessionPool pool(factory);
@@ -1510,7 +1510,7 @@ void HTTPSClientSessionTest::testDecryptedStrayDataPreventsReuse()
 	// read past the buffer of the session, so they stay in the TLS layer.
 	const std::string body(2*HTTPBufferAllocator::BUFFER_SIZE, 'x');
 	HeldBackHTTPSServer srv("HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body + "stray", "");
-	Context::Ptr pContext = new Context(Context::CLIENT_USE, "", Context::VERIFY_NONE);
+	Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_NONE);
 	HTTPSClientSession s("127.0.0.1", srv.port(), pContext);
 	s.setKeepAlive(true);
 	s.setTimeout(Poco::Timespan(5, 0));

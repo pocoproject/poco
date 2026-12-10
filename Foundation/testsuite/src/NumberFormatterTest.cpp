@@ -20,6 +20,10 @@ using Poco::Int64;
 using Poco::UInt64;
 
 
+template <typename T>
+concept FormatHexAcceptsBool = requires(T value) { Poco::NumberFormatter::formatHex(value, true); };
+
+
 NumberFormatterTest::NumberFormatterTest(const std::string& name): CppUnit::TestCase(name)
 {
 }
@@ -173,17 +177,11 @@ void NumberFormatterTest::testFormatHex()
 #endif
 #endif
 
-#if defined(POCO_TEST_DEPRECATED)
-	// Deprecated functions
-	assertTrue (NumberFormatter::formatHex(0x12, true) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned) 0x12, true) == "0x12");
-	assertTrue (NumberFormatter::formatHex((long) 0x12, true) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned long) 0x12, true) == "0x12");
-	assertTrue (NumberFormatter::formatHex((Int64) 0x12, true) == "0x12");
-	assertTrue (NumberFormatter::formatHex((UInt64) 0x12, true) == "0x12");
-	assertTrue (NumberFormatter::formatHex((long long) 0x12, true) == "0x12");
-	assertTrue (NumberFormatter::formatHex((unsigned long long) 0x12, true) == "0x12");
-#endif
+	// formatHex(value, true) must not compile: it would format with a width of 1 and no prefix.
+	static_assert(!FormatHexAcceptsBool<int>);
+	static_assert(!FormatHexAcceptsBool<unsigned>);
+	static_assert(!FormatHexAcceptsBool<Int64>);
+	static_assert(!FormatHexAcceptsBool<UInt64>);
 
 	assertTrue (NumberFormatter::formatHex(0x12, Opt::HEX_PREFIX) == "0x12");
 	assertTrue (NumberFormatter::formatHex(0xab, Opt::HEX_PREFIX) == "0xAB");

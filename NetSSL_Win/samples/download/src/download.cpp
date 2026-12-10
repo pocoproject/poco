@@ -73,7 +73,7 @@ int main(int argc, char** argv)
 	}
 
 	SharedPtr<InvalidCertificateHandler> pCertHandler = new ConsoleCertificateHandler(false); // ask the user via console
-	Context::Ptr pContext = new Context(Context::CLIENT_USE, "");
+	Context::Ptr pContext = new Context(Context::TLS_CLIENT_USE, "");
 	SSLManager::instance().initializeClient(0, pCertHandler, pContext);
 
 	try

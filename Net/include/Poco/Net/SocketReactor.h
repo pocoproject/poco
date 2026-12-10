@@ -25,7 +25,6 @@
 #include "Poco/Net/PollSet.h"
 #include "Poco/Runnable.h"
 #include "Poco/Timespan.h"
-#include "Poco/Observer.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"

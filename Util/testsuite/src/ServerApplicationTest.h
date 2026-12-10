@@ -45,6 +45,10 @@ public:
 	void testDaemonFlushesWideOutput();
 		/// Checks that the foreground process of a daemon writes output
 		/// buffered in std::wcout once.
+
+	void testSignalTakesDefaultAction();
+		/// Checks that SIGSYS raised in main() of a ServerApplication
+		/// ends the process by the signal.
 #endif
 
 	void setUp() override;

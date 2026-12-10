@@ -55,18 +55,14 @@ public:
 		/// the event is automatically reset after
 		/// a wait() successfully returns.
 
-	POCO_DEPRECATED("Please use Event::Event(EventType) instead")
-	explicit Event(bool autoReset);
-		/// Please use Event::Event(EventType) instead.
-
 	~Event();
 		/// Destroys the event.
 
 	void set();
-		/// Signals the event. If autoReset is true,
+		/// Signals the event. If the type is EVENT_AUTORESET,
 		/// only one thread waiting for the event
 		/// can resume execution.
-		/// If autoReset is false, all waiting threads
+		/// If the type is EVENT_MANUALRESET, all waiting threads
 		/// can resume execution.
 
 	void wait();
