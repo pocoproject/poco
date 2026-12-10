@@ -35,6 +35,7 @@ public:
 
 	void testWork();
 	void testTimedWork();
+	void testSocketWithoutImpl();
 
 	void setUp() override;
 	void tearDown() override;

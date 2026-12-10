@@ -161,10 +161,8 @@ public:
 
 	bool has(const Socket& socket) const
 	{
-		SocketImpl* sockImpl = socket.impl();
 		ScopedLock lock(_mutex);
-		return sockImpl &&
-			(_socketMap.find(sockImpl) != _socketMap.end());
+		return !socket.isNull() && _socketMap.contains(socket.impl());
 	}
 
 	bool empty() const
@@ -330,7 +328,6 @@ private:
 	int updateImpl(const Socket& socket, int mode)
 	{
 		SocketImpl* sockImpl = socket.impl();
-		poco_check_ptr(sockImpl);
 		int ret = addFD(static_cast<int>(sockImpl->sockfd()), mode, EPOLL_CTL_MOD, sockImpl);
 		if (ret == 0) socketMapUpdate(socket, mode);
 		return ret;
@@ -339,7 +336,6 @@ private:
 	int addImpl(const Socket& socket, int mode)
 	{
 		SocketImpl* sockImpl = socket.impl();
-		poco_check_ptr(sockImpl);
 		int newMode = getNewMode(sockImpl, mode);
 		int ret = addFD(static_cast<int>(sockImpl->sockfd()), newMode, EPOLL_CTL_ADD, sockImpl);
 		if (ret == 0) socketMapUpdate(socket, newMode);
@@ -511,8 +507,7 @@ public:
 	bool has(const Socket& socket) const
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		SocketImpl* sockImpl = socket.impl();
-		return sockImpl != nullptr && descriptorInSet(socket) != POCO_INVALID_SOCKET;
+		return !socket.isNull() && descriptorInSet(socket) != POCO_INVALID_SOCKET;
 	}
 
 	bool empty() const
@@ -672,14 +667,14 @@ private:
 		if (poco_socket_t fd = socket.impl()->sockfd(); fd != POCO_INVALID_SOCKET)
 		{
 			auto it = _socketMap.find(fd);
-			return (it != _socketMap.end() && it->second.impl() == socket.impl()) ? fd : POCO_INVALID_SOCKET;
+			return (it != _socketMap.end() && it->second == socket) ? fd : POCO_INVALID_SOCKET;
 		}
 
 		// A socket without a descriptor, closed while in the set or never added,
 		// is looked up by a scan of the set. Only the lookup of a closed socket
 		// pays its linear cost, as a socket is to be removed before it is closed.
 		auto it = std::find_if(_socketMap.begin(), _socketMap.end(),
-			[&socket](const auto& entry) { return entry.second.impl() == socket.impl(); });
+			[&socket](const auto& entry) { return entry.second == socket; });
 		return it != _socketMap.end() ? it->first : POCO_INVALID_SOCKET;
 	}
 
@@ -907,7 +902,6 @@ namespace
 		// The poll() and select() implementations ignore a socket without a
 		// descriptor, while epoll_ctl() fails; checking here makes all of them reject it.
 		const SocketImpl* pImpl = socket.impl();
-		poco_check_ptr (pImpl);
 		if (pImpl->sockfd() == POCO_INVALID_SOCKET) throw InvalidSocketException();
 	}
 }
@@ -934,6 +928,7 @@ void PollSet::add(const Socket& socket, int mode)
 
 void PollSet::remove(const Socket& socket)
 {
+	if (socket.isNull()) return;
 	_pImpl->remove(socket);
 }
 

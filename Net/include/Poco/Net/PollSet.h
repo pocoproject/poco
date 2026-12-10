@@ -78,6 +78,8 @@ public:
 		/// is closed while in the set stays in it until it is removed,
 		/// and poll() does not report it.
 		///
+		/// A socket without a SocketImpl removes nothing.
+		///
 		/// Note: On platforms where PollSet uses poll(), such as macOS
 		/// and the BSDs, a socket that is added with the descriptor number
 		/// of a closed socket in the set replaces the closed socket.

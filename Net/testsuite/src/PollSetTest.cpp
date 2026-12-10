@@ -569,6 +569,46 @@ void PollSetTest::testClosedSocketIsRejected()
 }
 
 
+void PollSetTest::testSocketWithoutImpl()
+{
+	PollSet ps;
+
+	StreamSocket ss(SocketAddress::IPv4);
+	const StreamSocket moved(std::move(ss));
+	try
+	{
+		ps.add(ss, PollSet::POLL_READ); // NOLINT(bugprone-use-after-move)
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	try
+	{
+		ps.update(ss, PollSet::POLL_READ);
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	ps.remove(ss);
+	assertTrue (!ps.has(ss));
+	assertTrue (ps.empty());
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket a(server.address());
+	ps.add(a, PollSet::POLL_READ);
+	StreamSocket b(std::move(a));
+	assertTrue (ps.has(b));
+	assertTrue (!ps.has(a));
+	ps.remove(a); // NOLINT(bugprone-use-after-move)
+	assertTrue (ps.has(b));
+	ps.remove(b);
+	assertTrue (!ps.has(b));
+	assertTrue (ps.empty());
+}
+
+
 void PollSetTest::testClosedSocketIsNotReported()
 {
 	// The peers are accepted before the close, so that no new descriptor
@@ -1065,6 +1105,7 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testClear);
 	CppUnit_addTest(pSuite, PollSetTest, testCloseOnExec);
 	CppUnit_addTest(pSuite, PollSetTest, testClosedSocketIsRejected);
+	CppUnit_addTest(pSuite, PollSetTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, PollSetTest, testClosedSocketIsNotReported);
 	CppUnit_addTest(pSuite, PollSetTest, testReusedDescriptorIsNotReported);
 	CppUnit_addTest(pSuite, PollSetTest, testReusedDescriptorGetsNewMode);

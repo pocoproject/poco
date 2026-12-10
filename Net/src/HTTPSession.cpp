@@ -241,7 +241,7 @@ void HTTPSession::refill()
 
 bool HTTPSession::connected() const
 {
-	return _socket.impl()->initialized();
+	return !_socket.isNull() && _socket.impl()->initialized();
 }
 
 
