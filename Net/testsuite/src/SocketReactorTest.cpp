@@ -587,6 +587,7 @@ namespace
 		void onTimeout(const AutoPtr<TimeoutNotification>&)
 		{
 			++_timeouts;
+			_timedOut.set();
 		}
 
 		[[nodiscard]] int timeouts() const
@@ -594,9 +595,38 @@ namespace
 			return _timeouts;
 		}
 
+		[[nodiscard]] bool waitTimeout(const Poco::Timespan& timeout)
+		{
+			return _timedOut.tryWait(static_cast<long>(timeout.totalMilliseconds()));
+		}
+
 	private:
 		std::atomic<int> _timeouts {0};
+		Poco::Event      _timedOut;
 	};
+
+	template <typename Acceptor>
+	[[nodiscard]] bool timeoutAfterAccept()
+		/// Returns true if the reactor of an Acceptor dispatches a timeout
+		/// notification soon after the acceptor has accepted a connection.
+	{
+		TimeoutCounter counter;
+		ServerSocket ss(SocketAddress("127.0.0.1", 0));
+		// With a poll timeout of a minute, a timeout notification soon after
+		// the accept comes from a poll that ended early.
+		SocketReactor reactor(Poco::Timespan(60, 0));
+		Acceptor acceptor(ss, reactor);
+		reactor.addEventHandler(ss, NObserver<TimeoutCounter, TimeoutNotification>(counter, &TimeoutCounter::onTimeout));
+		Thread thread;
+		thread.start(reactor);
+
+		StreamSocket sock(ss.address());
+		const bool timedOut = counter.waitTimeout(Poco::Timespan(0, 500000));
+
+		reactor.stop();
+		thread.join();
+		return timedOut;
+	}
 }
 
 
@@ -1069,6 +1099,15 @@ void SocketReactorTest::testSocketAddedToPollingReactorIsPolled()
 }
 
 
+void SocketReactorTest::testAcceptDispatchesNoTimeout()
+{
+	using ParallelAcceptor = ParallelSocketAcceptor<DummyServiceHandler, SocketReactor>;
+
+	assertFalse (timeoutAfterAccept<SocketAcceptor<DummyServiceHandler>>());
+	assertFalse (timeoutAfterAccept<ParallelAcceptor>());
+}
+
+
 void SocketReactorTest::onReadable(const Poco::AutoPtr<Poco::Net::ReadableNotification>& pNf)
 {
 }
@@ -1110,6 +1149,7 @@ CppUnit::Test* SocketReactorTest::suite()
 	// The select() implementation of PollSet polls an added socket from its next poll.
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketAddedToPollingReactorIsPolled);
 #endif
+	CppUnit_addTest(pSuite, SocketReactorTest, testAcceptDispatchesNoTimeout);
 
 	return pSuite;
 }
