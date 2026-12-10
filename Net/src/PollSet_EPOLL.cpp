@@ -88,12 +88,22 @@ public:
 
 	void add(const Socket& socket, int mode)
 	{
-		int newMode = _sockets.mode(socket.impl()).value_or(0) | mode;
-		int err = addImpl(socket, newMode);
-		if (err)
+		SocketImpl* sockImpl = socket.impl();
+		const std::optional<int> oldMode = _sockets.mode(sockImpl);
+		const int newMode = oldMode.value_or(0) | mode;
+		// Recorded before the descriptor is registered: a wait in another thread
+		// can return an event of the socket at once, and poll() reports only the
+		// events of the sockets in the set.
+		_sockets.set(socket, newMode);
+		const int fd = static_cast<int>(sockImpl->sockfd());
+		int err = addFD(fd, newMode, EPOLL_CTL_ADD, sockImpl);
+		if (err != 0 && errno == EEXIST) err = addFD(fd, newMode, EPOLL_CTL_MOD, sockImpl);
+		if (err != 0)
 		{
-			if (errno == EEXIST) update(socket, newMode);
-			else SocketImpl::error();
+			const int code = SocketImpl::lastError();
+			if (oldMode.has_value()) _sockets.set(socket, *oldMode);
+			else _sockets.erase(sockImpl);
+			SocketImpl::error(code);
 		}
 	}
 
@@ -224,15 +234,6 @@ private:
 		SocketImpl* sockImpl = socket.impl();
 		int ret = addFD(static_cast<int>(sockImpl->sockfd()), mode, EPOLL_CTL_MOD, sockImpl);
 		if (ret == 0) _sockets.set(socket, mode);
-		return ret;
-	}
-
-	int addImpl(const Socket& socket, int mode)
-	{
-		SocketImpl* sockImpl = socket.impl();
-		int newMode = _sockets.mode(sockImpl).value_or(0) | mode;
-		int ret = addFD(static_cast<int>(sockImpl->sockfd()), newMode, EPOLL_CTL_ADD, sockImpl);
-		if (ret == 0) _sockets.set(socket, newMode);
 		return ret;
 	}
 
