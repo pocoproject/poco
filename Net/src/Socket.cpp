@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <limits>
 #include <string.h> // FD_SET needs memset on some platforms, so we can't use <cstring>
+#include <utility>
 
 
 #if defined(POCO_HAVE_FD_POLL)
@@ -50,9 +51,14 @@ Socket::Socket(SocketImpl* pImpl):
 Socket::Socket(const Socket& socket) noexcept:
 	_pImpl(socket._pImpl)
 {
-	poco_assert_dbg (_pImpl != nullptr);
+	if (_pImpl != nullptr) _pImpl->duplicate();
+}
 
-	_pImpl->duplicate();
+
+Socket::Socket(Socket&& socket) noexcept:
+	_pImpl(socket._pImpl)
+{
+	socket._pImpl = nullptr;
 }
 
 
@@ -72,9 +78,23 @@ Socket& Socket::operator = (const Socket& socket) noexcept
 }
 
 
+Socket& Socket::operator = (Socket&& socket) noexcept
+{
+	Socket tmp(std::move(socket));
+	swap(*this, tmp);
+	return *this;
+}
+
+
 Socket::~Socket()
 {
-	_pImpl->release();
+	if (_pImpl != nullptr) _pImpl->release();
+}
+
+
+void Socket::throwNoImpl()
+{
+	throw InvalidSocketException("the socket has no SocketImpl");
 }
 
 

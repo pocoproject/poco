@@ -62,7 +62,7 @@ WebSocket::WebSocket(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& 
 WebSocket::WebSocket(const Socket& socket):
 	StreamSocket(socket)
 {
-	checkImpl<WebSocketImpl>(impl());
+	checkImpl<WebSocketImpl>(*this);
 }
 
 
@@ -76,7 +76,7 @@ WebSocket::~WebSocket()
 
 WebSocket& WebSocket::operator = (const Socket& socket)
 {
-	checkImpl<WebSocketImpl>(socket.impl());
+	checkImpl<WebSocketImpl>(socket);
 	Socket::operator = (socket);
 	return *this;
 }

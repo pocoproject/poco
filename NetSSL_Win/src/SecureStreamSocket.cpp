@@ -90,14 +90,14 @@ SecureStreamSocket::SecureStreamSocket(const SocketAddress& address, const std::
 SecureStreamSocket::SecureStreamSocket(const Socket& socket):
 	StreamSocket(socket)
 {
-	checkImpl<SecureStreamSocketImpl>(impl());
+	checkImpl<SecureStreamSocketImpl>(*this);
 }
 
 
 SecureStreamSocket::SecureStreamSocket(SocketImpl* pImpl):
 	StreamSocket(pImpl)
 {
-	checkImpl<SecureStreamSocketImpl>(impl());
+	checkImpl<SecureStreamSocketImpl>(*this);
 }
 
 
@@ -108,7 +108,7 @@ SecureStreamSocket::~SecureStreamSocket()
 
 SecureStreamSocket& SecureStreamSocket::operator = (const Socket& socket)
 {
-	checkImpl<SecureStreamSocketImpl>(socket.impl());
+	checkImpl<SecureStreamSocketImpl>(socket);
 	StreamSocket::operator = (socket);
 	return *this;
 }

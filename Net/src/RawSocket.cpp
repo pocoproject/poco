@@ -40,7 +40,7 @@ RawSocket::RawSocket(const SocketAddress& address, bool reuseAddress):
 
 RawSocket::RawSocket(const Socket& socket): Socket(socket)
 {
-	checkImpl<RawSocketImpl>(impl());
+	checkImpl<RawSocketImpl>(*this);
 }
 
 
@@ -49,7 +49,7 @@ RawSocket::RawSocket(const RawSocket& socket) noexcept = default;
 
 RawSocket::RawSocket(SocketImpl* pImpl): Socket(pImpl)
 {
-	checkImpl<RawSocketImpl>(impl());
+	checkImpl<RawSocketImpl>(*this);
 }
 
 
@@ -60,7 +60,7 @@ RawSocket::~RawSocket()
 
 RawSocket& RawSocket::operator = (const Socket& socket)
 {
-	checkImpl<RawSocketImpl>(socket.impl());
+	checkImpl<RawSocketImpl>(socket);
 	Socket::operator = (socket);
 	return *this;
 }

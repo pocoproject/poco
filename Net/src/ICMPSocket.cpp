@@ -30,14 +30,14 @@ ICMPSocket::ICMPSocket(IPAddress::Family family, int dataSize, int ttl, int time
 ICMPSocket::ICMPSocket(const Socket& socket):
 	Socket(socket)
 {
-	checkImpl<ICMPSocketImpl>(impl());
+	checkImpl<ICMPSocketImpl>(*this);
 }
 
 
 ICMPSocket::ICMPSocket(SocketImpl* pImpl):
 	Socket(pImpl)
 {
-	checkImpl<ICMPSocketImpl>(impl());
+	checkImpl<ICMPSocketImpl>(*this);
 }
 
 
@@ -48,7 +48,7 @@ ICMPSocket::~ICMPSocket()
 
 ICMPSocket& ICMPSocket::operator = (const Socket& socket)
 {
-	checkImpl<ICMPSocketImpl>(socket.impl());
+	checkImpl<ICMPSocketImpl>(socket);
 	Socket::operator = (socket);
 	return *this;
 }

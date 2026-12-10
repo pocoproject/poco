@@ -36,7 +36,7 @@ SecureServerSocket::SecureServerSocket(Context::Ptr pContext):
 SecureServerSocket::SecureServerSocket(const Socket& socket):
 	ServerSocket(socket)
 {
-	checkImpl<SecureServerSocketImpl>(impl());
+	checkImpl<SecureServerSocketImpl>(*this);
 }
 
 
@@ -84,7 +84,7 @@ SecureServerSocket& SecureServerSocket::operator = (const Socket& socket)
 {
 	if (&socket != this)
 	{
-		checkImpl<SecureServerSocketImpl>(socket.impl());
+		checkImpl<SecureServerSocketImpl>(socket);
 		ServerSocket::operator = (socket);
 	}
 	return *this;
