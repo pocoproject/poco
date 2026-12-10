@@ -16,6 +16,7 @@
 #include "Poco/Net/SecureServerSocketImpl.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SSLManager.h"
+#include <utility>
 
 
 namespace Poco::Net {
@@ -38,6 +39,18 @@ SecureServerSocket::SecureServerSocket(const Socket& socket):
 {
 	checkImpl<SecureServerSocketImpl>(*this);
 }
+
+
+SecureServerSocket::SecureServerSocket(Socket&& socket):
+	ServerSocket(moveChecked<SecureServerSocketImpl>(std::move(socket)))
+{
+}
+
+
+SecureServerSocket::SecureServerSocket(const SecureServerSocket& socket) noexcept = default;
+
+
+SecureServerSocket::SecureServerSocket(SecureServerSocket&& socket) noexcept = default;
 
 
 SecureServerSocket::SecureServerSocket(const SocketAddress& address, int backlog):
@@ -89,6 +102,20 @@ SecureServerSocket& SecureServerSocket::operator = (const Socket& socket)
 	}
 	return *this;
 }
+
+
+SecureServerSocket& SecureServerSocket::operator = (Socket&& socket)
+{
+	checkImpl<SecureServerSocketImpl>(socket);
+	ServerSocket::operator = (std::move(socket));
+	return *this;
+}
+
+
+SecureServerSocket& SecureServerSocket::operator = (const SecureServerSocket& socket) noexcept = default;
+
+
+SecureServerSocket& SecureServerSocket::operator = (SecureServerSocket&& socket) noexcept = default;
 
 
 StreamSocket SecureServerSocket::acceptConnection(SocketAddress& clientAddr)

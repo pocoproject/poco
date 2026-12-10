@@ -16,6 +16,7 @@
 #include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Net/SSLManager.h"
+#include <utility>
 
 
 namespace Poco::Net {
@@ -108,6 +109,18 @@ SecureStreamSocket::SecureStreamSocket(const Socket& socket):
 }
 
 
+SecureStreamSocket::SecureStreamSocket(Socket&& socket):
+	StreamSocket(moveChecked<SecureStreamSocketImpl>(std::move(socket)))
+{
+}
+
+
+SecureStreamSocket::SecureStreamSocket(const SecureStreamSocket& socket) noexcept = default;
+
+
+SecureStreamSocket::SecureStreamSocket(SecureStreamSocket&& socket) noexcept = default;
+
+
 SecureStreamSocket::SecureStreamSocket(SocketImpl* pImpl):
 	StreamSocket(pImpl)
 {
@@ -126,6 +139,20 @@ SecureStreamSocket& SecureStreamSocket::operator = (const Socket& socket)
 	StreamSocket::operator = (socket);
 	return *this;
 }
+
+
+SecureStreamSocket& SecureStreamSocket::operator = (Socket&& socket)
+{
+	checkImpl<SecureStreamSocketImpl>(socket);
+	StreamSocket::operator = (std::move(socket));
+	return *this;
+}
+
+
+SecureStreamSocket& SecureStreamSocket::operator = (const SecureStreamSocket& socket) noexcept = default;
+
+
+SecureStreamSocket& SecureStreamSocket::operator = (SecureStreamSocket&& socket) noexcept = default;
 
 
 bool SecureStreamSocket::havePeerCertificate() const
