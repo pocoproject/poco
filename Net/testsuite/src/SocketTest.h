@@ -27,7 +27,10 @@ public:
 
 	void testEcho();
 	void testPeek();
+	void testMoveSocket();
 	void testMoveStreamSocket();
+	void testMovedFromSocketThrows();
+	void testSocketWithoutImpl();
 	void testSwap();
 	void testPoll();
 	void testPollModes();

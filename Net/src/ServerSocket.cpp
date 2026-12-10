@@ -27,7 +27,7 @@ ServerSocket::ServerSocket(): Socket(new ServerSocketImpl)
 
 ServerSocket::ServerSocket(const Socket& socket): Socket(socket)
 {
-	checkImpl<ServerSocketImpl>(impl());
+	checkImpl<ServerSocketImpl>(*this);
 }
 
 
@@ -67,7 +67,7 @@ ServerSocket::~ServerSocket()
 
 ServerSocket& ServerSocket::operator = (const Socket& socket)
 {
-	checkImpl<ServerSocketImpl>(socket.impl());
+	checkImpl<ServerSocketImpl>(socket);
 	Socket::operator = (socket);
 	return *this;
 }

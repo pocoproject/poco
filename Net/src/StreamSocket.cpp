@@ -43,7 +43,7 @@ StreamSocket::StreamSocket(SocketAddress::Family family): Socket(new StreamSocke
 
 StreamSocket::StreamSocket(const Socket& socket): Socket(socket)
 {
-	checkImpl<StreamSocketImpl>(impl());
+	checkImpl<StreamSocketImpl>(*this);
 }
 
 
@@ -52,7 +52,7 @@ StreamSocket::StreamSocket(const StreamSocket& socket) noexcept = default;
 
 StreamSocket::StreamSocket(SocketImpl* pImpl): Socket(pImpl)
 {
-	checkImpl<StreamSocketImpl>(impl());
+	checkImpl<StreamSocketImpl>(*this);
 }
 
 
@@ -63,7 +63,7 @@ StreamSocket::~StreamSocket()
 
 StreamSocket& StreamSocket::operator = (const Socket& socket)
 {
-	checkImpl<StreamSocketImpl>(socket.impl());
+	checkImpl<StreamSocketImpl>(socket);
 	Socket::operator = (socket);
 	return *this;
 }

@@ -40,7 +40,7 @@ DatagramSocket::DatagramSocket(const SocketAddress& address, bool reuseAddress, 
 
 DatagramSocket::DatagramSocket(const Socket& socket): Socket(socket)
 {
-	checkImpl<DatagramSocketImpl>(impl());
+	checkImpl<DatagramSocketImpl>(*this);
 }
 
 
@@ -49,7 +49,7 @@ DatagramSocket::DatagramSocket(const DatagramSocket& socket) noexcept = default;
 
 DatagramSocket::DatagramSocket(SocketImpl* pImpl): Socket(pImpl)
 {
-	checkImpl<DatagramSocketImpl>(impl());
+	checkImpl<DatagramSocketImpl>(*this);
 }
 
 
@@ -60,7 +60,7 @@ DatagramSocket::~DatagramSocket()
 
 DatagramSocket& DatagramSocket::operator = (const Socket& socket)
 {
-	checkImpl<DatagramSocketImpl>(socket.impl());
+	checkImpl<DatagramSocketImpl>(socket);
 	Socket::operator = (socket);
 	return *this;
 }

@@ -45,8 +45,8 @@ class Net_API Socket
 	/// child process.
 	///
 	/// A Socket is a handle to a reference-counted SocketImpl.
-	/// Copying a socket, also with std::move(), shares the
-	/// SocketImpl; the source remains a valid socket.
+	/// Copying a socket shares the SocketImpl; moving a socket
+	/// transfers it (see isNull()).
 {
 public:
 	using BufVec = SocketBufVec;
@@ -70,12 +70,25 @@ public:
 		/// Attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
 
+	Socket(Socket&& socket) noexcept;
+		/// Move constructor.
+		///
+		/// Takes the SocketImpl of the other socket, which
+		/// is left without a SocketImpl (see isNull()).
+
 	Socket& operator = (const Socket& socket) noexcept;
 		/// Assignment operator.
 		///
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	Socket& operator = (Socket&& socket) noexcept;
+		/// Move assignment.
+		///
+		/// Releases the socket's SocketImpl and takes the SocketImpl
+		/// of the other socket, which is left without one (see the
+		/// move constructor). A self-move leaves the socket unchanged.
 
 	friend void swap(Socket& s1, Socket& s2) noexcept;
 		/// Exchanges the SocketImpl objects of both sockets.
@@ -112,9 +125,15 @@ public:
 	[[nodiscard]] bool operator >= (const Socket& socket) const;
 		/// Compares the SocketImpl pointers.
 
-	[[nodiscard]] POCO_DEPRECATED("a socket always has a SocketImpl")
-	bool isNull() const;
-		/// Returns false: a socket always has a SocketImpl.
+	[[nodiscard]] bool isNull() const;
+		/// Returns true if the socket has no SocketImpl,
+		/// which is the state of a moved-from socket.
+		///
+		/// Such a socket can be destroyed, closed, assigned to,
+		/// copied, moved, swapped, compared (two such sockets are
+		/// equal) and converted to another socket class. Apart
+		/// from these operations and isNull(), every non-static
+		/// member function throws an InvalidSocketException.
 
 	[[nodiscard]] Type type() const;
 		/// Returns the socket type.
@@ -442,10 +461,19 @@ protected:
 		/// Returns the socket descriptor for this socket.
 
 	template <typename Impl>
-	static void checkImpl(const SocketImpl* pImpl);
-		/// Throws an InvalidArgumentException if pImpl is not an Impl.
+	static void checkImpl(const Socket& socket);
+		/// Throws an InvalidArgumentException if the SocketImpl of
+		/// socket is not an Impl. A socket without a SocketImpl
+		/// passes the check.
+
+	template <typename Impl>
+	[[nodiscard]] static Socket&& moveChecked(Socket&& socket);
+		/// Checks socket with checkImpl<Impl>() and returns it.
+		/// A constructor from Socket&& passes the result to
+		/// its base class.
 
 private:
+	[[noreturn]] static void throwNoImpl();
 
 #if defined(POCO_HAVE_FD_POLL)
 class FDCompare
@@ -485,12 +513,20 @@ inline void swap(Socket& s1, Socket& s2) noexcept
 
 
 template <typename Impl>
-void Socket::checkImpl(const SocketImpl* pImpl)
+void Socket::checkImpl(const Socket& socket)
 {
 	static_assert(std::is_base_of_v<SocketImpl, Impl>, "checkImpl() requires a SocketImpl subclass");
 
-	if (dynamic_cast<const Impl*>(pImpl) == nullptr)
+	if (socket._pImpl != nullptr && dynamic_cast<const Impl*>(socket._pImpl) == nullptr)
 		throw InvalidArgumentException("Cannot assign incompatible socket");
+}
+
+
+template <typename Impl>
+Socket&& Socket::moveChecked(Socket&& socket)
+{
+	checkImpl<Impl>(socket);
+	return std::move(socket);
 }
 
 
@@ -532,7 +568,7 @@ inline bool Socket::operator >= (const Socket& socket) const
 
 inline Socket::Type Socket::type() const
 {
-	return _pImpl->type();
+	return impl()->type();
 }
 
 
@@ -562,247 +598,248 @@ inline bool Socket::isNull() const
 
 inline void Socket::close()
 {
-	_pImpl->close();
+	if (_pImpl != nullptr) _pImpl->close();
 }
 
 
 inline bool Socket::poll(const Poco::Timespan& timeout, int mode) const
 {
-	return _pImpl->poll(timeout, mode);
+	return impl()->poll(timeout, mode);
 }
 
 
 inline int Socket::available() const
 {
-	return _pImpl->available();
+	return impl()->available();
 }
 
 
 inline int Socket::getError() const
 {
-	return _pImpl->getError();
+	return impl()->getError();
 }
 
 
 inline void Socket::setSendBufferSize(int size)
 {
-	_pImpl->setSendBufferSize(size);
+	impl()->setSendBufferSize(size);
 }
 
 
 inline int Socket::getSendBufferSize() const
 {
-	return _pImpl->getSendBufferSize();
+	return impl()->getSendBufferSize();
 }
 
 
 inline void Socket::setReceiveBufferSize(int size)
 {
-	_pImpl->setReceiveBufferSize(size);
+	impl()->setReceiveBufferSize(size);
 }
 
 
 inline int Socket::getReceiveBufferSize() const
 {
-	return _pImpl->getReceiveBufferSize();
+	return impl()->getReceiveBufferSize();
 }
 
 
 inline void Socket::setSendTimeout(const Poco::Timespan& timeout)
 {
-	_pImpl->setSendTimeout(timeout);
+	impl()->setSendTimeout(timeout);
 }
 
 
 inline Poco::Timespan Socket::getSendTimeout() const
 {
-	return _pImpl->getSendTimeout();
+	return impl()->getSendTimeout();
 }
 
 
 inline void Socket::setReceiveTimeout(const Poco::Timespan& timeout)
 {
-	_pImpl->setReceiveTimeout(timeout);
+	impl()->setReceiveTimeout(timeout);
 }
 
 
 inline Poco::Timespan Socket::getReceiveTimeout() const
 {
-	return _pImpl->getReceiveTimeout();
+	return impl()->getReceiveTimeout();
 }
 
 
 inline void Socket::setOption(int level, int option, int value)
 {
-	_pImpl->setOption(level, option, value);
+	impl()->setOption(level, option, value);
 }
 
 
 inline void Socket::setOption(int level, int option, unsigned value)
 {
-	_pImpl->setOption(level, option, value);
+	impl()->setOption(level, option, value);
 }
 
 
 inline void Socket::setOption(int level, int option, unsigned char value)
 {
-	_pImpl->setOption(level, option, value);
+	impl()->setOption(level, option, value);
 }
 
 
 inline void Socket::setOption(int level, int option, const Poco::Timespan& value)
 {
-	_pImpl->setOption(level, option, value);
+	impl()->setOption(level, option, value);
 }
 
 
 inline void Socket::setOption(int level, int option, const IPAddress& value)
 {
-	_pImpl->setOption(level, option, value);
+	impl()->setOption(level, option, value);
 }
 
 
 inline void Socket::getOption(int level, int option, int& value) const
 {
-	_pImpl->getOption(level, option, value);
+	impl()->getOption(level, option, value);
 }
 
 
 inline void Socket::getOption(int level, int option, unsigned& value) const
 {
-	_pImpl->getOption(level, option, value);
+	impl()->getOption(level, option, value);
 }
 
 
 inline void Socket::getOption(int level, int option, unsigned char& value) const
 {
-	_pImpl->getOption(level, option, value);
+	impl()->getOption(level, option, value);
 }
 
 
 inline void Socket::getOption(int level, int option, Poco::Timespan& value) const
 {
-	_pImpl->getOption(level, option, value);
+	impl()->getOption(level, option, value);
 }
 
 
 inline void Socket::getOption(int level, int option, IPAddress& value) const
 {
-	_pImpl->getOption(level, option, value);
+	impl()->getOption(level, option, value);
 }
 
 
 inline void Socket::setLinger(bool on, int seconds)
 {
-	_pImpl->setLinger(on, seconds);
+	impl()->setLinger(on, seconds);
 }
 
 
 inline void Socket::getLinger(bool& on, int& seconds) const
 {
-	_pImpl->getLinger(on, seconds);
+	impl()->getLinger(on, seconds);
 }
 
 
 inline void Socket::setNoDelay(bool flag)
 {
-	_pImpl->setNoDelay(flag);
+	impl()->setNoDelay(flag);
 }
 
 
 inline bool Socket::getNoDelay() const
 {
-	return _pImpl->getNoDelay();
+	return impl()->getNoDelay();
 }
 
 
 inline void Socket::setKeepAlive(bool flag, int idleSeconds, int intervalSeconds, int probeCount)
 {
-	_pImpl->setKeepAlive(flag, idleSeconds, intervalSeconds, probeCount);
+	impl()->setKeepAlive(flag, idleSeconds, intervalSeconds, probeCount);
 }
 
 
 inline bool Socket::getKeepAlive() const
 {
-	return _pImpl->getKeepAlive();
+	return impl()->getKeepAlive();
 }
 
 
 inline void Socket::setReuseAddress(bool flag)
 {
-	_pImpl->setReuseAddress(flag);
+	impl()->setReuseAddress(flag);
 }
 
 
 inline bool Socket::getReuseAddress() const
 {
-	return _pImpl->getReuseAddress();
+	return impl()->getReuseAddress();
 }
 
 
 inline void Socket::setReusePort(bool flag)
 {
-	_pImpl->setReusePort(flag);
+	impl()->setReusePort(flag);
 }
 
 
 inline bool Socket::getReusePort() const
 {
-	return _pImpl->getReusePort();
+	return impl()->getReusePort();
 }
 
 
 inline void Socket::setOOBInline(bool flag)
 {
-	_pImpl->setOOBInline(flag);
+	impl()->setOOBInline(flag);
 }
 
 
 inline bool Socket::getOOBInline() const
 {
-	return _pImpl->getOOBInline();
+	return impl()->getOOBInline();
 }
 
 
 inline void Socket::setBlocking(bool flag)
 {
-	_pImpl->setBlocking(flag);
+	impl()->setBlocking(flag);
 }
 
 
 inline bool Socket::getBlocking() const
 {
-	return _pImpl->getBlocking();
+	return impl()->getBlocking();
 }
 
 
 inline SocketImpl* Socket::impl() const
 {
+	if (_pImpl == nullptr) throwNoImpl();
 	return _pImpl;
 }
 
 
 inline poco_socket_t Socket::sockfd() const
 {
-	return _pImpl->sockfd();
+	return impl()->sockfd();
 }
 
 
 inline SocketAddress Socket::address() const
 {
-	return _pImpl->address();
+	return impl()->address();
 }
 
 
 inline SocketAddress Socket::peerAddress() const
 {
-	return _pImpl->peerAddress();
+	return impl()->peerAddress();
 }
 
 
 inline bool Socket::secure() const
 {
-	return _pImpl->secure();
+	return impl()->secure();
 }
 
 
@@ -824,7 +861,7 @@ inline bool Socket::supportsIPv6()
 
 inline void Socket::init(int af)
 {
-	_pImpl->init(af);
+	impl()->init(af);
 }
 
 
