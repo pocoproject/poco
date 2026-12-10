@@ -23,10 +23,26 @@
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
 #include "Poco/String.h"
+#include <filesystem>
 #include <sstream>
+#include <system_error>
 
 
 namespace Poco::Zip {
+
+
+namespace {
+
+
+#if defined(POCO_OS_FAMILY_UNIX)
+constexpr bool HAVE_UNIX_MODE = true;
+#else
+// The permissions that the standard library reports there are derived from the read-only attribute.
+constexpr bool HAVE_UNIX_MODE = false;
+#endif
+
+
+} // namespace
 
 
 Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
@@ -37,7 +53,8 @@ Compress::Compress(std::ostream& out, bool seekableOut, bool forceZip64):
 	_infos(),
 	_dirs(),
 	_offset(0),
-	_preserveSymbolicLinks(false)
+	_preserveSymbolicLinks(false),
+	_preserveUnixMode(false)
 {
 	_storeExtensions.insert("gif");
 	_storeExtensions.insert("png");
@@ -51,7 +68,7 @@ Compress::~Compress()
 }
 
 
-void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl, bool symbolicLink)
+void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl, std::optional<Poco::UInt16> unixMode)
 {
 	if (cm == ZipCommon::CM_AUTO)
 	{
@@ -108,8 +125,8 @@ void Compress::addEntry(std::istream& in, const Poco::DateTime& lastModifiedAt, 
 	ZipFileInfo nfo(hdr);
 	nfo.setOffset(localHeaderOffset);
 	nfo.setZip64Data();
-	if (symbolicLink)
-		nfo.setUnixMode(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE);
+	if (unixMode.has_value())
+		nfo.setUnixMode(*unixMode);
 	_infos.insert(std::make_pair(fileName.toString(Poco::Path::PATH_UNIX), nfo));
 	EDone.notify(this, hdr);
 }
@@ -228,7 +245,7 @@ void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCo
 			Poco::File aParent(file.parent());
 			addDirectory(fileName.parent(), aParent.getLastModified());
 		}
-		addSymbolicLink(link.target, link.lastModifiedAt, fileName);
+		addSymbolicLinkEntry(link.target, link.lastModifiedAt, fileName, preservedUnixMode(file, ZipFileInfo::UNIX_SYMBOLIC_LINK_TYPE).value_or(ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE));
 		return;
 	}
 	Poco::File aFile(file);
@@ -238,11 +255,20 @@ void Compress::addFile(const Poco::Path& file, const Poco::Path& fileName, ZipCo
 		Poco::File aParent(file.parent());
 		addDirectory(fileName.parent(), aParent.getLastModified());
 	}
-	addFile(in, aFile.getLastModified(), fileName, cm, cl);
+	if (!fileName.isFile())
+		throw ZipException("Not a file: "+ fileName.toString());
+	const std::optional<Poco::UInt16> unixMode = preservedUnixMode(file, ZipFileInfo::UNIX_REGULAR_FILE_TYPE);
+	addEntry(in, aFile.getLastModified(), fileName, cm, cl, unixMode);
 }
 
 
 void Compress::addSymbolicLink(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName)
+{
+	addSymbolicLinkEntry(target, lastModifiedAt, fileName, ZipFileInfo::UNIX_SYMBOLIC_LINK_MODE);
+}
+
+
+void Compress::addSymbolicLinkEntry(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, Poco::UInt16 unixMode)
 {
 	if (!fileName.isFile())
 		throw ZipException("Not a file: "+ fileName.toString());
@@ -253,11 +279,17 @@ void Compress::addSymbolicLink(const std::string& target, const Poco::DateTime& 
 		addDirectory(fileName.parent(), lastModifiedAt);
 	}
 	std::istringstream in(target);
-	addEntry(in, lastModifiedAt, fileName, ZipCommon::CM_STORE, ZipCommon::CL_NORMAL, true);
+	addEntry(in, lastModifiedAt, fileName, ZipCommon::CM_STORE, ZipCommon::CL_NORMAL, unixMode);
 }
 
 
 void Compress::addDirectory(const Poco::Path& entryName, const Poco::DateTime& lastModifiedAt)
+{
+	addDirectoryEntry(entryName, lastModifiedAt, std::nullopt);
+}
+
+
+void Compress::addDirectoryEntry(const Poco::Path& entryName, const Poco::DateTime& lastModifiedAt, std::optional<Poco::UInt16> unixMode)
 {
 	if (!entryName.isDirectory())
 		throw ZipException("Not a directory: "+ entryName.toString());
@@ -294,6 +326,8 @@ void Compress::addDirectory(const Poco::Path& entryName, const Poco::DateTime& l
 	ZipFileInfo nfo(hdr);
 	nfo.setOffset(localHeaderOffset);
 	nfo.setZip64Data();
+	if (unixMode.has_value())
+		nfo.setUnixMode(*unixMode);
 	_infos.insert(std::make_pair(entryName.toString(Poco::Path::PATH_UNIX), nfo));
 	EDone.notify(this, hdr);
 }
@@ -322,7 +356,8 @@ void Compress::addRecursive(const Poco::Path& entry, ZipCommon::CompressionMetho
 			aName.makeDirectory();
 		}
 
-		addDirectory(aName, aFile.getLastModified());
+		const std::optional<Poco::UInt16> unixMode = preservedUnixMode(entry, ZipFileInfo::UNIX_DIRECTORY_TYPE);
+		addDirectoryEntry(aName, aFile.getLastModified(), unixMode);
 	}
 
 	// iterate over children
@@ -425,6 +460,29 @@ ZipArchive Compress::close()
 bool Compress::storesAsSymbolicLink(const Poco::Path& file) const
 {
 	return Impl::HAVE_SYMBOLIC_LINKS && _preserveSymbolicLinks && Poco::File(file).isLink();
+}
+
+
+std::optional<Poco::UInt16> Compress::preservedUnixMode(const Poco::Path& file, Poco::UInt16 fileType) const
+{
+	if constexpr (HAVE_UNIX_MODE)
+	{
+		if (_preserveUnixMode)
+		{
+			const std::string path = file.toString();
+			// Poco paths are UTF-8, which std::filesystem::path takes as char8_t.
+			const std::filesystem::path fsPath(std::u8string(path.begin(), path.end()));
+			std::error_code error;
+			const std::filesystem::file_status status = fileType == ZipFileInfo::UNIX_SYMBOLIC_LINK_TYPE
+				? std::filesystem::symlink_status(fsPath, error)
+				: std::filesystem::status(fsPath, error);
+			if (error)
+				throw Poco::IOException("Cannot get the status of " + path, error.message());
+			const std::filesystem::perms permissions = status.permissions() & std::filesystem::perms::mask;
+			return static_cast<Poco::UInt16>(fileType | static_cast<Poco::UInt16>(permissions));
+		}
+	}
+	return std::nullopt;
 }
 
 

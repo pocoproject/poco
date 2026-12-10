@@ -308,6 +308,10 @@ Features:
   and Android, POCO_NO_FPENVIRONMENT on Cygwin, iOS and Android, POCO_NO_SHAREDMEMORY on Android
   and POCO_NO_SYSLOGCHANNEL on QNX, the platforms that lack these features. POCO_NO_WSTRING is a
   configuration error on Windows. The feature summary of the configuration shows their state.
+- GH #5873 Poco::Zip::Compress::setPreserveUnixMode() stores the Unix mode (file type and
+  permission bits) of each file, directory and symbolic link that addFile() and addRecursive()
+  add, with host system Unix, as Info-ZIP zip does. Not on Windows. Every directory entry has the
+  MS-DOS directory attribute, also without the option (PR #5874).
 
 New Components:
 
