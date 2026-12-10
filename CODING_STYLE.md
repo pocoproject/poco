@@ -959,8 +959,7 @@ as `mutable`.
 Every class that has pointers as instance variables must declare a copy constructor (and an assignment operator). The
 copy constructor may be deleted (`= delete`), in which case no implementation is provided.
 
-A class that defines a copy constructor should also define a move constructor, except a handle class that shares a
-reference-counted implementation object (Recommendation 69).
+A class that defines a copy constructor should also define a move constructor.
 
 #### Rule 45
 
@@ -1102,10 +1101,19 @@ A move can leave an object in one of two kinds of states:
 1. a state that the class has anyway, for example a `Poco::AutoPtr` that holds `nullptr`;
 2. a state that exists only after a move, for example a handle without an implementation object.
 
-A class does not introduce a state of the second kind. A handle class that shares a reference-counted implementation
-object has `noexcept` copy operations. Either it has no move operations, so that a move copies the handle, as in
-`Poco::Net::Socket`, or its move operations leave the source behaving as a value of the class, as in
-`Poco::Net::IPAddress`, where a moved-from address reads as the IPv4 wildcard address.
+A class whose move operations leave a state of the second kind
+
+- lets an object in that state be destroyed, assigned to and moved without an error, and copied and swapped if the
+  class has these operations; a member function that only releases the resource does nothing, as
+  `Poco::Net::Socket::close()`;
+- throws a documented exception from every member function that needs the implementation object, as
+  `Poco::Net::Socket` throws `Poco::Net::InvalidSocketException` and `Poco::Data::Session` throws
+  `Poco::NullPointerException`; it neither dereferences the null pointer nor gives the object a new implementation
+  object, which would hide the mistake;
+- documents the state at its move operations, and has a member function to test for it where a caller needs one,
+  such as `Poco::Net::Socket::isNull()`.
+
+Move operations do not depend on a build option.
 
 ### 7.6 Assignment Operator
 
