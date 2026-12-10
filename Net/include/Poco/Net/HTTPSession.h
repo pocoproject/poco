@@ -149,6 +149,8 @@ public:
 
 	[[nodiscard]] StreamSocket& socket();
 		/// Returns a reference to the underlying socket.
+		///
+		/// To take the socket out of the session, use detachSocket().
 
 	void drainBuffer(Poco::Buffer<char>& buffer);
 		/// Copies all bytes remaining in the internal buffer to the

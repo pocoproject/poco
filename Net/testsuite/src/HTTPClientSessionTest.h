@@ -105,6 +105,7 @@ public:
 	void testServerKeepAliveTimeoutCountedFromResponse();
 	void testServerKeepAliveTimeoutCountedFromPeekedResponse();
 	void testServerKeepAliveTimeoutLessOneSecond();
+	void testSocketMovedOut();
 
 	void setUp() override;
 	void tearDown() override;

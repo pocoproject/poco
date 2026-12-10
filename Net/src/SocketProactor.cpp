@@ -15,6 +15,7 @@
 #include "Poco/Net/SocketProactor.h"
 #include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/DatagramSocketImpl.h"
+#include "Poco/Net/SocketDefs.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 
@@ -428,6 +429,20 @@ void SocketProactor::addSend(Socket sock, Buffer&& message, Callback&& onComplet
 
 void SocketProactor::addSend(Socket sock, Buffer* pMessage, SocketAddress* pAddr, Callback&& onCompletion, bool own)
 {
+	poco_socket_t fd = POCO_INVALID_SOCKET;
+	try
+	{
+		fd = sock.impl()->sockfd();
+	}
+	catch (...)
+	{
+		if (own)
+		{
+			delete pMessage;
+			delete pAddr;
+		}
+		throw;
+	}
 	std::unique_ptr<Handler> pHandler(new Handler);
 	pHandler->_pAddr = pAddr;
 	pHandler->_pBuf = pMessage;
@@ -435,7 +450,7 @@ void SocketProactor::addSend(Socket sock, Buffer* pMessage, SocketAddress* pAddr
 	pHandler->_owner = own;
 
 	Poco::Mutex::ScopedLock l(_writeMutex);
-	_writeHandlers[sock.impl()->sockfd()].push_back(std::move(pHandler));
+	_writeHandlers[fd].push_back(std::move(pHandler));
 	if (!has(sock)) addSocket(sock, PollSet::POLL_WRITE);
 }
 

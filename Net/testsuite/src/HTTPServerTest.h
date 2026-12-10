@@ -63,6 +63,9 @@ public:
 	void testParallelKeepAliveSessions();
 	void testDestroyRunningSubclass();
 	void testStopEndsIdleKeepAliveConnection();
+	void testSocketMovedOut();
+	void testSocketMovedOutThrows();
+	void testSocketDetachedThrows();
 
 	void setUp() override;
 	void tearDown() override;
@@ -70,6 +73,9 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+	void assertOnlyHandlerExceptionReported(const std::string& uri);
+		/// Requests uri with and without Connection: close and checks that the exception
+		/// of its handler is the only one reported.
 };
 
 

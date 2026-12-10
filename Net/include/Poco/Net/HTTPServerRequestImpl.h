@@ -77,6 +77,8 @@ public:
 
 	[[nodiscard]] StreamSocket& socket();
 		/// Returns a reference to the underlying socket.
+		///
+		/// To take the socket out of the session, use detachSocket().
 
 	StreamSocket detachSocket();
 		/// Returns the underlying socket after detaching

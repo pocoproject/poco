@@ -35,7 +35,7 @@ HTTPServerSession::~HTTPServerSession()
 
 bool HTTPServerSession::hasMoreRequests()
 {
-	if (!socket().impl()->initialized()) return false;
+	if (!connected()) return false;
 
 	if (_firstRequest)
 	{

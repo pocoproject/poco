@@ -15,15 +15,18 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Stopwatch.h"
 #include <iostream>
+#include <utility>
 
 using Poco::Net::SocketProactor;
 using Poco::Net::StreamSocket;
 using Poco::Net::DatagramSocket;
 using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
+using Poco::Net::InvalidSocketException;
 using Poco::Thread;
 using Poco::Timestamp;
 using Poco::Stopwatch;
@@ -331,6 +334,39 @@ void SocketProactorTest::testTimedWork()
 }
 
 
+void SocketProactorTest::testSocketWithoutImpl()
+{
+	SocketProactor proactor(false);
+	StreamSocket ss(SocketAddress::IPv4);
+	const StreamSocket moved(std::move(ss));
+	SocketProactor::Buffer buf(1, 0);
+	try
+	{
+		proactor.addReceive(ss, buf, nullptr); // NOLINT(bugprone-use-after-move)
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	try
+	{
+		proactor.addSend(ss, buf, nullptr);
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	try
+	{
+		proactor.addSend(ss, new SocketProactor::Buffer(1, 0), new SocketAddress("127.0.0.1", 0), nullptr, true);
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+}
+
+
 void SocketProactorTest::setUp()
 {
 }
@@ -350,6 +386,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketProactorStartStop);
 	CppUnit_addTest(pSuite, SocketProactorTest, testWork);
 	CppUnit_addTest(pSuite, SocketProactorTest, testTimedWork);
+	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 
 	return pSuite;
 }

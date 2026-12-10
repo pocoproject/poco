@@ -32,6 +32,7 @@ public:
 	void testSendFile();
 #endif
 	void testIncompatibleSocket();
+	void testSocketWithoutImpl();
 	void testSocketReference();
 
 	void setUp() override;
