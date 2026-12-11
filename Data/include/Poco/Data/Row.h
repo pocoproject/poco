@@ -191,7 +191,11 @@ public:
 		/// Inequality operator.
 
 	[[nodiscard]] bool operator < (const Row& other) const;
-		/// Less-than operator.
+		/// Less-than operator. Compares the sort fields in the order of two Vars
+		/// (see Poco::Dynamic::Var), in which NULL sorts first; with COMPARE_AS_STRING, a string
+		/// that is the text a Var gives for a number compares as that number.
+		/// COMPARE_AS_INTEGER and COMPARE_AS_FLOAT compare any string that NumberParser
+		/// parses as that number.
 
 	[[nodiscard]] const NameVecPtr names() const;
 		/// Returns the shared pointer to names vector.

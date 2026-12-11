@@ -769,6 +769,8 @@ Foundation_API bool strToFloat(const std::string&, float& result,
 	/// separators are accepted only in the integer part, between groups of three digits (see
 	/// isGroupedByThousands()). One 'f' suffix after a digit or the decimal point, as in
 	/// the C literal 1.5f, is accepted; an 'f' anywhere else makes the string invalid.
+	/// Text of white space only, or a thousand separator alone, is not a number. A number
+	/// below the range of float gives zero (with the sign); for one above it, false is returned.
 	///
 	/// Returns true if successful, false otherwise (also for NaN and infinity).
 
@@ -787,8 +789,8 @@ Foundation_API bool strToDouble(const std::string& str, double& result,
 	/// If decimal separator and/or thousand separator are different from defaults, they should be
 	/// supplied to ensure proper conversion.
 	///
-	/// Whitespace, thousand separators and the 'f' suffix are handled as in
-	/// strToFloat(const std::string&, float&, char, char, const char*, const char*).
+	/// Whitespace, thousand separators, the 'f' suffix and a number outside the range of
+	/// double are handled as in strToFloat(const std::string&, float&, char, char, const char*, const char*).
 	///
 	/// Returns true if successful, false otherwise (also for NaN and infinity).
 
