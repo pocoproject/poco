@@ -134,6 +134,7 @@ public:
 	void testSessionHandle();
 	void testRecordSetCopyFilter();
 	void testRecordSetFilterOwnRows();
+	void testRecordSetValueFiltered();
 	void testOpenConnected();
 	void testReconnectTimeout();
 	void testStatementAfterReconnect();
