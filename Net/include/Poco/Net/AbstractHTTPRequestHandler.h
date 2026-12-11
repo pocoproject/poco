@@ -88,6 +88,10 @@ public:
 		///            <P>message</P>
 		///         </BODY>
 		///     </HTML>
+		///
+		/// The characters < > " & of the message are replaced by their
+		/// character entities, so that a message which repeats what came
+		/// with the request stays text of the page.
 
 protected:
 	virtual void run() = 0;
