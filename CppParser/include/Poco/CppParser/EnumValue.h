@@ -36,14 +36,14 @@ public:
 	EnumValue(const std::string& name, const std::string& value, Enum* pEnum);
 		/// Creates the EnumValue, using the name and a value, which may be empty.
 
-	virtual ~EnumValue();
+	~EnumValue() override;
 		/// Destroys the EnumValue.
 
 	[[nodiscard]] const std::string& value() const;
 		/// Returns the value, which may be empty.
 
-	[[nodiscard]] Symbol::Kind kind() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
+	[[nodiscard]] std::string toString() const override;
 
 private:
 	std::string _value;

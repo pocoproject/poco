@@ -22,7 +22,7 @@ class POP3ClientSessionTest: public CppUnit::TestCase
 {
 public:
 	POP3ClientSessionTest(const std::string& name);
-	~POP3ClientSessionTest();
+	~POP3ClientSessionTest() override;
 
 	void testLogin();
 	void testLoginFail();
@@ -35,8 +35,8 @@ public:
 	void testDeleteMessage();
 	void testSendCommandLineBreak();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

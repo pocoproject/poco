@@ -34,21 +34,21 @@ class XML_API DTDMap: public NamedNodeMap
 	/// and DocumentType::notations().
 {
 public:
-	[[nodiscard]] Node* getNamedItem(const XMLString& name) const;
-	Node* setNamedItem(Node* arg);
-	Node* removeNamedItem(const XMLString& name);
-	[[nodiscard]] Node* item(unsigned long index) const;
-	[[nodiscard]] unsigned long length() const;
+	[[nodiscard]] Node* getNamedItem(const XMLString& name) const override;
+	Node* setNamedItem(Node* arg) override;
+	Node* removeNamedItem(const XMLString& name) override;
+	[[nodiscard]] Node* item(unsigned long index) const override;
+	[[nodiscard]] unsigned long length() const override;
 
-	[[nodiscard]] Node* getNamedItemNS(const XMLString& namespaceURI, const XMLString& localName) const;
-	Node* setNamedItemNS(Node* arg);
-	Node* removeNamedItemNS(const XMLString& namespaceURI, const XMLString& localName);
+	[[nodiscard]] Node* getNamedItemNS(const XMLString& namespaceURI, const XMLString& localName) const override;
+	Node* setNamedItemNS(Node* arg) override;
+	Node* removeNamedItemNS(const XMLString& namespaceURI, const XMLString& localName) override;
 
-	void autoRelease();
+	void autoRelease() override;
 
 protected:
 	DTDMap(const DocumentType* pDocumentType, unsigned short type);
-	~DTDMap();
+	~DTDMap() override;
 
 private:
 	DTDMap();

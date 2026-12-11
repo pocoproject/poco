@@ -59,7 +59,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			try
 			{
@@ -119,7 +119,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			try
 			{
@@ -173,7 +173,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			StreamSocket& ss = socket();
 			try
@@ -202,7 +202,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			SecureStreamSocket ss = socket();
 			try

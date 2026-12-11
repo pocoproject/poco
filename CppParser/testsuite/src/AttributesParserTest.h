@@ -22,7 +22,7 @@ class AttributesParserTest: public CppUnit::TestCase
 {
 public:
 	AttributesParserTest(const std::string& name);
-	~AttributesParserTest();
+	~AttributesParserTest() override;
 
 	void testParser1();
 	void testParser2();
@@ -32,8 +32,8 @@ public:
 	void testParser6();
 	void testParser7();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

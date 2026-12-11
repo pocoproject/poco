@@ -22,7 +22,7 @@ class ElementTest: public CppUnit::TestCase
 {
 public:
 	ElementTest(const std::string& name);
-	~ElementTest();
+	~ElementTest() override;
 
 	void testAttributes();
 	void testAttributesNS();
@@ -37,8 +37,8 @@ public:
 	void testNodeByPath();
 	void testNodeByPathNS();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

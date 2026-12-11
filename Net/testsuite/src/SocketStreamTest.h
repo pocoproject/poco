@@ -22,7 +22,7 @@ class SocketStreamTest: public CppUnit::TestCase
 {
 public:
 	SocketStreamTest(const std::string& name);
-	~SocketStreamTest();
+	~SocketStreamTest() override;
 
 	void testStreamEcho();
 	void testLargeStreamEcho();
@@ -34,8 +34,8 @@ public:
 	void testIncompatibleSocket();
 	void testSocketReference();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

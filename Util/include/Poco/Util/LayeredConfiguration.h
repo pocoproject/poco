@@ -128,7 +128,7 @@ protected:
 		/// Inserts item at the position for its priority.
 		/// The caller holds the lock.
 
-	~LayeredConfiguration();
+	~LayeredConfiguration() override;
 
 private:
 	using ConfigList = std::list<ConfigItem>;

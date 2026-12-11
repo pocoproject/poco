@@ -33,7 +33,7 @@ class ZipTest: public CppUnit::TestCase
 {
 public:
 	ZipTest(const std::string& name);
-	~ZipTest();
+	~ZipTest() override;
 
 	void testSkipSingleFile();
 	void testDecompressSingleFile();
@@ -107,8 +107,8 @@ public:
 	void testDecompressSymbolicLinksWithUnadjustedOffsets();
 	void testDecompressSymbolicLinkOnCaseInsensitiveFileSystem();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

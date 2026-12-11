@@ -22,7 +22,7 @@ class UUIDTest: public CppUnit::TestCase
 {
 public:
 	UUIDTest(const std::string& name);
-	~UUIDTest();
+	~UUIDTest() override;
 
 	void testParse();
 	void testBuffer();
@@ -34,8 +34,8 @@ public:
 	void testV6();
 	void testV7();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

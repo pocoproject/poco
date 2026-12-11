@@ -39,47 +39,47 @@ class XML_API AbstractNode: public Node
 {
 public:
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] const XMLString& getNodeValue() const;
-	void setNodeValue(const XMLString& value);
-	[[nodiscard]] Node* parentNode() const;
-	[[nodiscard]] NodeList* childNodes() const;
-	[[nodiscard]] Node* firstChild() const;
-	[[nodiscard]] Node* lastChild() const;
-	[[nodiscard]] Node* previousSibling() const;
-	[[nodiscard]] Node* nextSibling() const;
-	[[nodiscard]] NamedNodeMap* attributes() const;
-	[[nodiscard]] Document* ownerDocument() const;
-	Node* insertBefore(Node* newChild, Node* refChild);
-	Node* insertAfterNP(Node* newChild, Node* refChild);
-	Node* replaceChild(Node* newChild, Node* oldChild);
-	Node* removeChild(Node* oldChild);
-	Node* appendChild(Node* newChild);
-	[[nodiscard]] bool hasChildNodes() const;
-	[[nodiscard]] Node* cloneNode(bool deep) const;
-	void normalize();
-	[[nodiscard]] bool isSupported(const XMLString& feature, const XMLString& version) const;
-	const XMLString& namespaceURI() const;
-	[[nodiscard]] XMLString prefix() const;
-	[[nodiscard]] const XMLString& localName() const;
-	[[nodiscard]] bool hasAttributes() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] const XMLString& getNodeValue() const override;
+	void setNodeValue(const XMLString& value) override;
+	[[nodiscard]] Node* parentNode() const override;
+	[[nodiscard]] NodeList* childNodes() const override;
+	[[nodiscard]] Node* firstChild() const override;
+	[[nodiscard]] Node* lastChild() const override;
+	[[nodiscard]] Node* previousSibling() const override;
+	[[nodiscard]] Node* nextSibling() const override;
+	[[nodiscard]] NamedNodeMap* attributes() const override;
+	[[nodiscard]] Document* ownerDocument() const override;
+	Node* insertBefore(Node* newChild, Node* refChild) override;
+	Node* insertAfterNP(Node* newChild, Node* refChild) override;
+	Node* replaceChild(Node* newChild, Node* oldChild) override;
+	Node* removeChild(Node* oldChild) override;
+	Node* appendChild(Node* newChild) override;
+	[[nodiscard]] bool hasChildNodes() const override;
+	[[nodiscard]] Node* cloneNode(bool deep) const override;
+	void normalize() override;
+	[[nodiscard]] bool isSupported(const XMLString& feature, const XMLString& version) const override;
+	const XMLString& namespaceURI() const override;
+	[[nodiscard]] XMLString prefix() const override;
+	[[nodiscard]] const XMLString& localName() const override;
+	[[nodiscard]] bool hasAttributes() const override;
 
 	// EventTarget
-	void addEventListener(const XMLString& type, EventListener* listener, bool useCapture);
-	void removeEventListener(const XMLString& type, EventListener* listener, bool useCapture);
-	bool dispatchEvent(Event* evt);
+	void addEventListener(const XMLString& type, EventListener* listener, bool useCapture) override;
+	void removeEventListener(const XMLString& type, EventListener* listener, bool useCapture) override;
+	bool dispatchEvent(Event* evt) override;
 
 	// Extensions
-	[[nodiscard]] XMLString innerText() const;
-	[[nodiscard]] Node* getNodeByPath(const XMLString& path) const;
-	[[nodiscard]] Node* getNodeByPathNS(const XMLString& path, const NSMap& nsMap) const;
+	[[nodiscard]] XMLString innerText() const override;
+	[[nodiscard]] Node* getNodeByPath(const XMLString& path) const override;
+	[[nodiscard]] Node* getNodeByPathNS(const XMLString& path, const NSMap& nsMap) const override;
 
-	virtual void autoRelease();
+	void autoRelease() override;
 
 protected:
 	AbstractNode(Document* pOwnerDocument);
 	AbstractNode(Document* pOwnerDocument, const AbstractNode& node);
-	~AbstractNode();
+	~AbstractNode() override;
 
 	[[nodiscard]] virtual Node* copyNode(bool deep, Document* pOwnerDocument) const = 0;
 

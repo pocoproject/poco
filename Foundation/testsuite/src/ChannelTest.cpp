@@ -56,7 +56,7 @@ using Poco::Runnable;
 class SimpleFormatter : public Formatter
 {
 public:
-	void format(const Message& msg, std::string& text)
+	void format(const Message& msg, std::string& text) override
 	{
 		text = msg.getSource();
 		text.append(": ");
@@ -74,7 +74,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		Message msg;
 		while (!_stop) _pAsync->log(msg);

@@ -38,10 +38,10 @@ public:
 	HTTPSSessionInstantiator(Context::Ptr pContext);
 		/// Creates the HTTPSSessionInstantiator using the given SSL context.
 
-	~HTTPSSessionInstantiator();
+	~HTTPSSessionInstantiator() override;
 		/// Destroys the HTTPSSessionInstantiator.
 
-	[[nodiscard]] HTTPClientSession* createClientSession(const Poco::URI& uri);
+	[[nodiscard]] HTTPClientSession* createClientSession(const Poco::URI& uri) override;
 		/// Creates a HTTPSClientSession for the given URI.
 
 	static void registerInstantiator();

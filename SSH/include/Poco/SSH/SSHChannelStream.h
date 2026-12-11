@@ -60,7 +60,7 @@ public:
 		/// socket, such as the socket of a session that SSHServer accepted. On
 		/// a blocking socket, libssh waits in send() without a time limit.
 
-	~SSHChannelStreamBuf();
+	~SSHChannelStreamBuf() override;
 
 protected:
 	int overflow(int c) override;
@@ -80,7 +80,7 @@ public:
 		/// Creates the stream for the channel. The stop check is
 		/// described at SSHChannelStreamBuf.
 
-	~SSHChannelStream();
+	~SSHChannelStream() override;
 
 private:
 	SSHChannelStreamBuf _buf;

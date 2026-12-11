@@ -22,7 +22,7 @@ class HTMLFormTest: public CppUnit::TestCase
 {
 public:
 	HTMLFormTest(const std::string& name);
-	~HTMLFormTest();
+	~HTMLFormTest() override;
 
 	void testWriteUrl();
 	void testWriteMultipart();
@@ -44,8 +44,8 @@ public:
 	void testFieldLimitUrl();
 	void testFieldLimitMultipart();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

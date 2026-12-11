@@ -22,12 +22,12 @@ class SocketConnectorTest: public CppUnit::TestCase
 {
 public:
 	SocketConnectorTest(const std::string& name);
-	~SocketConnectorTest();
+	~SocketConnectorTest() override;
 
 	void testUnregisterConnector();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

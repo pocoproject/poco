@@ -22,13 +22,13 @@ class LogStreamTest: public CppUnit::TestCase
 {
 public:
 	LogStreamTest(const std::string& name);
-	~LogStreamTest();
+	~LogStreamTest() override;
 
 	void testLogStream();
 	void testByteFFKeepsStreamGood();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

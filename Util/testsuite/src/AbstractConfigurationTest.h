@@ -24,7 +24,7 @@ class AbstractConfigurationTest: public CppUnit::TestCase
 {
 public:
 	AbstractConfigurationTest(const std::string& name);
-	virtual ~AbstractConfigurationTest();
+	~AbstractConfigurationTest() override;
 
 	void testHasProperty();
 	void testGetString();
@@ -47,8 +47,8 @@ public:
 	void testChangeEvents();
 	void testRemoveEvents();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	void onPropertyChanging(const void*, Poco::Util::AbstractConfiguration::KeyValue& kv);
 	void onPropertyChanged(const void*, const Poco::Util::AbstractConfiguration::KeyValue& kv);

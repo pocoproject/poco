@@ -19,7 +19,7 @@ class ProcessClientTest: public CppUnit::TestCase
 {
 public:
 	ProcessClientTest(const std::string& name);
-	~ProcessClientTest();
+	~ProcessClientTest() override;
 
 	void testRoundTrip();
 	void testTimeout();
@@ -40,8 +40,8 @@ public:
 	void testProcessKeepsOutputOpen();
 	void testCommandThatCannotRun();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

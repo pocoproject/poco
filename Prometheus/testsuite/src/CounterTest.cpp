@@ -130,7 +130,7 @@ void CounterTest::testConcurrency()
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			for (int i = 0; i < _n; i++)
 			{

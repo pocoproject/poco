@@ -22,14 +22,14 @@ class MutexTest: public CppUnit::TestCase
 {
 public:
 	MutexTest(const std::string& name);
-	~MutexTest();
+	~MutexTest() override;
 
 	void testScopedLockWithUnlockTryLock();
 	void testFastMutexNotRecursive();
 	void testMutexRecursive();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

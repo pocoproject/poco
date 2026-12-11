@@ -22,12 +22,12 @@ class AutoReleasePoolTest: public CppUnit::TestCase
 {
 public:
 	AutoReleasePoolTest(const std::string& name);
-	~AutoReleasePoolTest();
+	~AutoReleasePoolTest() override;
 
 	void testAutoReleasePool();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

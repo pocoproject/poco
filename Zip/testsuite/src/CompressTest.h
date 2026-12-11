@@ -22,7 +22,7 @@ class CompressTest: public CppUnit::TestCase
 {
 public:
 	CompressTest(const std::string& name);
-	~CompressTest();
+	~CompressTest() override;
 
 	void testSingleFile();
 	void testDirectory();
@@ -48,8 +48,8 @@ public:
 	void testPreserveUnixModeSkipsEntriesWithoutFile();
 	void testPreserveUnixModeOfSymbolicLinks();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

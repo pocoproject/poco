@@ -22,15 +22,15 @@ class AttributesImplTest: public CppUnit::TestCase
 {
 public:
 	AttributesImplTest(const std::string& name);
-	~AttributesImplTest();
+	~AttributesImplTest() override;
 
 	void testNoNamespaces();
 	void testNamespaces();
 	void testAccessors();
 	void testCopy();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -38,7 +38,7 @@ public:
 	HTTPServerSession(const StreamSocket& socket, HTTPServerParams::Ptr pParams);
 		/// Creates the HTTPServerSession.
 
-	virtual ~HTTPServerSession();
+	~HTTPServerSession() override;
 		/// Destroys the HTTPServerSession.
 
 	[[nodiscard]] bool hasMoreRequests();
@@ -47,10 +47,10 @@ public:
 	[[nodiscard]] bool canKeepAlive() const;
 		/// Returns true if the session can be kept alive.
 
-	[[nodiscard]] SocketAddress clientAddress();
+	[[nodiscard]] SocketAddress clientAddress() override;
 		/// Returns the client's address.
 
-	[[nodiscard]] SocketAddress serverAddress();
+	[[nodiscard]] SocketAddress serverAddress() override;
 		/// Returns the server's address.
 
 private:

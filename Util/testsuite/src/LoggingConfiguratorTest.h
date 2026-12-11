@@ -22,7 +22,7 @@ class LoggingConfiguratorTest: public CppUnit::TestCase
 {
 public:
 	LoggingConfiguratorTest(const std::string& name);
-	~LoggingConfiguratorTest();
+	~LoggingConfiguratorTest() override;
 
 	void testConfigurator();
 	void testConfigureLeftOutChannel();
@@ -54,8 +54,8 @@ public:
 	void testConfigureLoggerNestedSplitter();
 	void testReconfigureLogger();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

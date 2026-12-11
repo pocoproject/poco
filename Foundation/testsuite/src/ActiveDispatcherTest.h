@@ -19,7 +19,7 @@ class ActiveDispatcherTest: public CppUnit::TestCase
 {
 public:
 	ActiveDispatcherTest(const std::string& name);
-	~ActiveDispatcherTest();
+	~ActiveDispatcherTest() override;
 
 	void testWait();
 	void testWaitInterval();
@@ -30,8 +30,8 @@ public:
 	void testVoidInOut();
 	void testConcurrentFirstCalls();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -59,7 +59,7 @@ public:
 		const SSHServerConfig& config,
 		SSHServer& server);
 
-	virtual ~SSHSession();
+	~SSHSession() override;
 
 	void run() override;
 

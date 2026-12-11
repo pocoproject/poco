@@ -48,9 +48,9 @@ public:
 	{
 	}
 
-	~DefaultStrategy() = default;
+	~DefaultStrategy() override = default;
 
-	void notify(const void* sender, TArgs& arguments)
+	void notify(const void* sender, TArgs& arguments) override
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
 		{
@@ -58,26 +58,26 @@ public:
 		}
 	}
 
-	DelegateHandle add(const TDelegate& delegate)
+	DelegateHandle add(const TDelegate& delegate) override
 	{
 		DelegatePtr pDelegate(static_cast<TDelegate*>(delegate.clone()));
 		_delegates.push_back(pDelegate);
 		return pDelegate.get();
 	}
 
-	void remove(const TDelegate& delegate)
+	void remove(const TDelegate& delegate) override
 	{
 		DelegatePtr p = detach(delegate);
 		if (p) p->disable();
 	}
 
-	void remove(DelegateHandle delegateHandle)
+	void remove(DelegateHandle delegateHandle) override
 	{
 		DelegatePtr p = detach(delegateHandle);
 		if (p) p->disable();
 	}
 
-	DelegatePtr detach(const TDelegate& delegate)
+	DelegatePtr detach(const TDelegate& delegate) override
 		/// Removes a matching delegate from the internal list without
 		/// disabling it, and returns the detached delegate (or an empty
 		/// DelegatePtr if no match). The caller is responsible for
@@ -97,7 +97,7 @@ public:
 		return DelegatePtr();
 	}
 
-	DelegatePtr detach(DelegateHandle delegateHandle)
+	DelegatePtr detach(DelegateHandle delegateHandle) override
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
 		{
@@ -111,7 +111,7 @@ public:
 		return DelegatePtr();
 	}
 
-	Delegates detachAll()
+	Delegates detachAll() override
 		/// Removes all delegates from the internal list without disabling
 		/// them, and returns them so the caller can call disable() outside
 		/// its mutex. See detach().
@@ -130,7 +130,7 @@ public:
 		return *this;
 	}
 
-	void clear()
+	void clear() override
 	{
 		Delegates detached = detachAll();
 		for (Iterator it = detached.begin(); it != detached.end(); ++it)
@@ -139,7 +139,7 @@ public:
 		}
 	}
 
-	[[nodiscard]] bool empty() const
+	[[nodiscard]] bool empty() const override
 	{
 		return _delegates.empty();
 	}
@@ -176,9 +176,9 @@ public:
 	{
 	}
 
-	~DefaultStrategy() = default;
+	~DefaultStrategy() override = default;
 
-	void notify(const void* sender)
+	void notify(const void* sender) override
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
 		{
@@ -186,26 +186,26 @@ public:
 		}
 	}
 
-	DelegateHandle add(const TDelegate& delegate)
+	DelegateHandle add(const TDelegate& delegate) override
 	{
 		DelegatePtr pDelegate(static_cast<TDelegate*>(delegate.clone()));
 		_delegates.push_back(pDelegate);
 		return pDelegate.get();
 	}
 
-	void remove(const TDelegate& delegate)
+	void remove(const TDelegate& delegate) override
 	{
 		DelegatePtr p = detach(delegate);
 		if (p) p->disable();
 	}
 
-	void remove(DelegateHandle delegateHandle)
+	void remove(DelegateHandle delegateHandle) override
 	{
 		DelegatePtr p = detach(delegateHandle);
 		if (p) p->disable();
 	}
 
-	DelegatePtr detach(const TDelegate& delegate)
+	DelegatePtr detach(const TDelegate& delegate) override
 		/// See the TArgs specialization above.
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
@@ -220,7 +220,7 @@ public:
 		return DelegatePtr();
 	}
 
-	DelegatePtr detach(DelegateHandle delegateHandle)
+	DelegatePtr detach(DelegateHandle delegateHandle) override
 	{
 		for (Iterator it = _delegates.begin(); it != _delegates.end(); ++it)
 		{
@@ -234,7 +234,7 @@ public:
 		return DelegatePtr();
 	}
 
-	Delegates detachAll()
+	Delegates detachAll() override
 	{
 		Delegates out;
 		out.swap(_delegates);
@@ -259,7 +259,7 @@ public:
 		return *this;
 	}
 
-	void clear()
+	void clear() override
 	{
 		Delegates detached = detachAll();
 		for (Iterator it = detached.begin(); it != detached.end(); ++it)
@@ -268,7 +268,7 @@ public:
 		}
 	}
 
-	[[nodiscard]] bool empty() const
+	[[nodiscard]] bool empty() const override
 	{
 		return _delegates.empty();
 	}

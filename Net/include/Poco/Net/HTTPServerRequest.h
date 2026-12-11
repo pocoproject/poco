@@ -43,7 +43,7 @@ public:
 	HTTPServerRequest();
 		/// Creates the HTTPServerRequest
 
-	~HTTPServerRequest();
+	~HTTPServerRequest() override;
 		/// Destroys the HTTPServerRequest.
 
 	[[nodiscard]] virtual std::istream& stream() = 0;

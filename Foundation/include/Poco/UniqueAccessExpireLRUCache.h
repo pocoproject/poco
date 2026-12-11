@@ -55,7 +55,7 @@ public:
 		this->_strategy.pushBack(new UniqueAccessExpireStrategy<TKey, TValue>());
 	}
 
-	~UniqueAccessExpireLRUCache() = default;
+	~UniqueAccessExpireLRUCache() override = default;
 
 	UniqueAccessExpireLRUCache(const UniqueAccessExpireLRUCache& aCache) = delete;
 	UniqueAccessExpireLRUCache& operator=(const UniqueAccessExpireLRUCache& aCache) = delete;

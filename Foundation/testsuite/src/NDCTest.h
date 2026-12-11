@@ -22,14 +22,14 @@ class NDCTest: public CppUnit::TestCase
 {
 public:
 	NDCTest(const std::string& name);
-	~NDCTest();
+	~NDCTest() override;
 
 	void testNDC();
 	void testNDCScope();
 	void testNDCMultiThread();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

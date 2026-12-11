@@ -25,7 +25,7 @@ class DirectoryIteratorsTest: public CppUnit::TestCase
 {
 public:
 	DirectoryIteratorsTest(const std::string& name);
-	~DirectoryIteratorsTest();
+	~DirectoryIteratorsTest() override;
 
 	void testDirectoryIterator();
 	void testSortedDirectoryIterator();
@@ -38,8 +38,8 @@ public:
 	void testSiblingsFirstRecursiveDirectoryIteratorOnError();
 #endif
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

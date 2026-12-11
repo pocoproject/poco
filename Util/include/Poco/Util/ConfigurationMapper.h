@@ -78,7 +78,7 @@ protected:
 
 	[[nodiscard]] std::string translateKey(const std::string& key) const;
 
-	~ConfigurationMapper();
+	~ConfigurationMapper() override;
 
 private:
 	std::string _fromPrefix;

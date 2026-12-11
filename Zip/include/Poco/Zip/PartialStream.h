@@ -47,7 +47,7 @@ public:
 		///     start = 3; end = 1
 		///     write("hello", 5) -> "l"
 
-	~PartialStreamBuf();
+	~PartialStreamBuf() override;
 		/// Destroys the PartialStream.
 
 	void close();
@@ -56,9 +56,9 @@ public:
 	[[nodiscard]] Poco::UInt64 bytesWritten() const;
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
 
-	std::streamsize writeToDevice(const char* buffer, std::streamsize length);
+	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	enum
@@ -110,7 +110,7 @@ public:
 		///     start = 3; end = 1
 		///     write("hello", 5) -> "l"
 
-	~PartialIOS();
+	~PartialIOS() override;
 		/// Destroys the stream.
 
 	PartialStreamBuf* rdbuf();
@@ -132,7 +132,7 @@ public:
 		/// If initStream is true the status of the stream will be cleared on the first access, and the stream will be repositioned
 		/// to position start
 
-	~PartialInputStream();
+	~PartialInputStream() override;
 		/// Destroys the PartialInputStream.
 };
 
@@ -156,7 +156,7 @@ public:
 		///     start = 3; end = 0
 		///     write("hello", 5) -> "lo"
 
-	~PartialOutputStream();
+	~PartialOutputStream() override;
 		/// Destroys the PartialOutputStream.
 
 	void close();

@@ -21,15 +21,15 @@ class GaugeTest: public CppUnit::TestCase
 {
 public:
 	GaugeTest(const std::string& name);
-	~GaugeTest() = default;
+	~GaugeTest() override = default;
 
 	void testBasicBehavior();
 	void testInvalidName();
 	void testLabels();
 	void testExport();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

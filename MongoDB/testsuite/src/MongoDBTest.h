@@ -23,10 +23,10 @@ class MongoDBTest: public CppUnit::TestCase
 public:
 	MongoDBTest(const std::string& name);
 
-	virtual ~MongoDBTest();
+	~MongoDBTest() override;
 	
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	void testObjectID();
 	void testBuildInfo();

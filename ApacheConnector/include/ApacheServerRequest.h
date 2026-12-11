@@ -32,10 +32,10 @@ public:
 		int clientPort);
 		/// Creates a new ApacheServerRequest.
 
-	~ApacheServerRequest();
+	~ApacheServerRequest() override;
 		/// Destroys the ApacheServerRequest.
 
-	[[nodiscard]] std::istream& stream();
+	[[nodiscard]] std::istream& stream() override;
 		/// Returns the input stream for reading
 		/// the request body.
 		///
@@ -46,19 +46,19 @@ public:
 		/// Returns true if the client expects a
 		/// 100 Continue response.
 
-	[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const;
+	[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const override;
 		/// Returns the client's address.
 
-	[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const;
+	[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const override;
 		/// Returns the server's address.
 
-	[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const;
+	[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const override;
 		/// Returns a reference to the server parameters.
 
-	[[nodiscard]] Poco::Net::HTTPServerResponse& response() const;
+	[[nodiscard]] Poco::Net::HTTPServerResponse& response() const override;
 		/// Returns a reference to the associated response
 
-	[[nodiscard]] bool secure() const;
+	[[nodiscard]] bool secure() const override;
 		/// Returns true if the request is using a secure
 		/// connection. Returns false if no secure connection
 		/// is used, or if it is not known whether a secure

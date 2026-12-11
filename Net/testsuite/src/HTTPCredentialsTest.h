@@ -22,7 +22,7 @@ class HTTPCredentialsTest: public CppUnit::TestCase
 {
 public:
 	HTTPCredentialsTest(const std::string& name);
-	~HTTPCredentialsTest();
+	~HTTPCredentialsTest() override;
 
 	void testBasicCredentials();
 	void testProxyBasicCredentials();
@@ -47,8 +47,8 @@ public:
 	void testIsAlgorithmSupported();
 	void testCreateNonce();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -58,7 +58,7 @@ public:
 		/// in the form #AnonEnum<n> (where <n> is a unique integer)
 		/// will be assigned.
 
-	~Enum();
+	~Enum() override;
 		/// Destroys the Enum.
 
 	void addValue(EnumValue* pValue);
@@ -76,8 +76,8 @@ public:
 	[[nodiscard]] int flags() const;
 		/// Returns the flags.
 
-	[[nodiscard]] Symbol::Kind kind() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
+	[[nodiscard]] std::string toString() const override;
 
 protected:
 	static std::string processName(const std::string& name);

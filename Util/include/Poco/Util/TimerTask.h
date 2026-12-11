@@ -96,7 +96,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		_fn();
 	}

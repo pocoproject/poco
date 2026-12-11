@@ -28,7 +28,7 @@ public:
 	};
 
 	TaskManagerTest(const std::string& name);
-	~TaskManagerTest();
+	~TaskManagerTest() override;
 
 	void testFinish();
 	void testCancel();
@@ -38,8 +38,8 @@ public:
 	void testMultiTasks();
 	void testCustomThreadPool();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

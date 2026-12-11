@@ -62,7 +62,7 @@ public:
 			_thread.setName(threadName);
 	}
 
-	~ParallelSocketReactor()
+	~ParallelSocketReactor() override
 	{
 		try
 		{

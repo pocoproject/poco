@@ -22,7 +22,7 @@ class MessageHeaderTest: public CppUnit::TestCase
 {
 public:
 	MessageHeaderTest(const std::string& name);
-	~MessageHeaderTest();
+	~MessageHeaderTest() override;
 
 	void testWrite();
 	void testRead1();
@@ -73,8 +73,8 @@ public:
 	void testSecureEraseIterator();
 	void testQuote();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

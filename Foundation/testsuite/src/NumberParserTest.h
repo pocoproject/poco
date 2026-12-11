@@ -27,15 +27,15 @@ class NumberParserTest: public CppUnit::TestCase
 {
 public:
 	NumberParserTest(const std::string& name);
-	~NumberParserTest();
+	~NumberParserTest() override;
 
 	void testParse();
 	void testLimits();
 	void testParseError();
 	void testParseErrorMessages();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

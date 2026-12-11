@@ -55,7 +55,7 @@ public:
 	Function(const std::string& decl, NameSpace* pNameSpace);
 		/// Creates the Function.
 
-	~Function();
+	~Function() override;
 		/// Destroys the Function.
 
 	void addParameter(Parameter* pParam);
@@ -144,8 +144,8 @@ public:
 		/// base class, the base class function is returned.
 		/// Otherwise, null is returned.
 
-	[[nodiscard]] Symbol::Kind kind() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
+	[[nodiscard]] std::string toString() const override;
 
 private:
 	Parameters  _params;

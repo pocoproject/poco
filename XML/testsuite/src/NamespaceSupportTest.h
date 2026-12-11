@@ -22,12 +22,12 @@ class NamespaceSupportTest: public CppUnit::TestCase
 {
 public:
 	NamespaceSupportTest(const std::string& name);
-	~NamespaceSupportTest();
+	~NamespaceSupportTest() override;
 
 	void testNamespaceSupport();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

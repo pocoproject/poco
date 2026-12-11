@@ -22,13 +22,13 @@ class SystemConfigurationTest: public CppUnit::TestCase
 {
 public:
 	SystemConfigurationTest(const std::string& name);
-	~SystemConfigurationTest();
+	~SystemConfigurationTest() override;
 
 	void testProperties();
 	void testKeys();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

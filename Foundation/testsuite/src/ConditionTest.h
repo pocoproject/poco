@@ -22,13 +22,13 @@ class ConditionTest: public CppUnit::TestCase
 {
 public:
 	ConditionTest(const std::string& name);
-	~ConditionTest();
+	~ConditionTest() override;
 
 	void testSignal();
 	void testBroadcast();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

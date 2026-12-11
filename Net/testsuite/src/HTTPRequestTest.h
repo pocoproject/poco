@@ -22,7 +22,7 @@ class HTTPRequestTest: public CppUnit::TestCase
 {
 public:
 	HTTPRequestTest(const std::string& name);
-	~HTTPRequestTest();
+	~HTTPRequestTest() override;
 
 	void testWrite1();
 	void testWrite2();
@@ -43,8 +43,8 @@ public:
 	void testWriteInvalid();
 	void testWhiteSpaceLimit();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

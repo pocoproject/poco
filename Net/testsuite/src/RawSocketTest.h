@@ -22,14 +22,14 @@ class RawSocketTest: public CppUnit::TestCase
 {
 public:
 	RawSocketTest(const std::string& name);
-	~RawSocketTest();
+	~RawSocketTest() override;
 
 	void testEchoIPv4();
 	void testSendToReceiveFromIPv4();
 	void testEchoIPv4Move();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

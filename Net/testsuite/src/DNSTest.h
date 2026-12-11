@@ -22,7 +22,7 @@ class DNSTest: public CppUnit::TestCase
 {
 public:
 	DNSTest(const std::string& name);
-	~DNSTest();
+	~DNSTest() override;
 
 	void testHostByName();
 	void testHostByAddress();
@@ -34,8 +34,8 @@ public:
 	void testAIError();
 	void testHostEntryMoveNoexcept();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

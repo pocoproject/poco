@@ -59,10 +59,10 @@ public:
 	Instantiator() = default;
 		/// Creates the Instantiator.
 
-	virtual ~Instantiator() = default;
+	~Instantiator() override = default;
 		/// Destroys the Instantiator.
 
-	[[nodiscard]] Base* createInstance() const
+	[[nodiscard]] Base* createInstance() const override
 	{
 		return new C;
 	}

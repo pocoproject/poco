@@ -22,7 +22,7 @@ class XMLConfigurationTest: public AbstractConfigurationTest
 {
 public:
 	XMLConfigurationTest(const std::string& name);
-	virtual ~XMLConfigurationTest();
+	~XMLConfigurationTest() override;
 
 	void testLoad();
 	void testSave();
@@ -38,13 +38,13 @@ public:
 		/// with such keys, and that a backslash before another character
 		/// is part of the name.
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
 private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 };
 
 

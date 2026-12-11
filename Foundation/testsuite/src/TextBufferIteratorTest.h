@@ -22,7 +22,7 @@ class TextBufferIteratorTest: public CppUnit::TestCase
 {
 public:
 	TextBufferIteratorTest(const std::string& name);
-	~TextBufferIteratorTest();
+	~TextBufferIteratorTest() override;
 
 	void testEmptyLatin1();
 	void testOneLatin1();
@@ -36,8 +36,8 @@ public:
 	void testFaultyEncoding2();
 	void testSwap();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

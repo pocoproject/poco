@@ -22,7 +22,7 @@ class HTTPSServerTest: public CppUnit::TestCase
 {
 public:
 	HTTPSServerTest(const std::string& name);
-	~HTTPSServerTest();
+	~HTTPSServerTest() override;
 
 	void testIdentityRequest();
 	void testChunkedRequest();
@@ -33,8 +33,8 @@ public:
 	void testAuth();
 	void testNotImpl();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

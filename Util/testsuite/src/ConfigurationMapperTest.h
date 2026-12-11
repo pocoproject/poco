@@ -22,20 +22,20 @@ class ConfigurationMapperTest: public AbstractConfigurationTest
 {
 public:
 	ConfigurationMapperTest(const std::string& name);
-	virtual ~ConfigurationMapperTest();
+	~ConfigurationMapperTest() override;
 
 	void testMapper1();
 	void testMapper2();
 	void testMapper3();
 	void testMapper4();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
 private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 };
 
 

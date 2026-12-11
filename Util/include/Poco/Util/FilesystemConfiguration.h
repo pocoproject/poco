@@ -81,7 +81,7 @@ protected:
 
 	[[nodiscard]] Poco::Path keyToPath(const std::string& key) const;
 
-	~FilesystemConfiguration();
+	~FilesystemConfiguration() override;
 
 private:
 	Poco::Path _path;

@@ -23,7 +23,7 @@ public:
 	explicit Role(ID id);
 	Role() = default;
 	Role(const Role& other);
-	~Role() = default;
+	~Role() override = default;
 
 	const std::string& name() const;
 	Role& name(const std::string& value);
@@ -33,9 +33,9 @@ public:
 
 	static Ptr find(Poco::ActiveRecord::Context::Ptr pContext, const ID& id);
 
-	void insert();
-	void update();
-	void remove();
+	void insert() override;
+	void update() override;
+	void remove() override;
 
 	static const std::vector<std::string>& columns();
 	static const std::string& table();

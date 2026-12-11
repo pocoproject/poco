@@ -21,15 +21,15 @@ class HistogramTest: public CppUnit::TestCase
 {
 public:
 	HistogramTest(const std::string& name);
-	~HistogramTest() = default;
+	~HistogramTest() override = default;
 
 	void testNoBuckets();
 	void testBuckets();
 	void testLabels();
 	void testExport();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

@@ -54,7 +54,7 @@ public:
 		/// Creates a custom ProcessCollector with the given name (prefix)
 		/// and registers it with the given Registry.
 
-	~ProcessCollector();
+	~ProcessCollector() override;
 		/// Destroys the ProcessCollector.
 
 	static Poco::Timestamp startTime();

@@ -31,7 +31,7 @@ class FTPClientSessionTest: public CppUnit::TestCase
 {
 public:
 	FTPClientSessionTest(const std::string& name);
-	~FTPClientSessionTest();
+	~FTPClientSessionTest() override;
 
 	void testLogin1();
 	void testLogin2();
@@ -52,8 +52,8 @@ public:
 	void testUpload();
 	void testList();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

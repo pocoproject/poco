@@ -69,7 +69,7 @@ public:
 	{
 	}
 
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
 		response.setChunkedTransferEncoding(true);
 		response.setContentType(request.getContentType());
@@ -87,7 +87,7 @@ public:
 	{
 	}
 
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
 		return new TestRequestHandler();
 	}
@@ -173,7 +173,7 @@ public:
 		_thread.start(*this);
 	}
 
-	~TLSConnectProxy()
+	~TLSConnectProxy() override
 	{
 		_stop = true;
 		_thread.join();
@@ -204,7 +204,7 @@ public:
 		return _tunnelData.tryWait(milliseconds);
 	}
 
-	void run()
+	void run() override
 	{
 		const Poco::Timespan span(50000);
 		try
@@ -314,7 +314,7 @@ namespace
 			_thread.start(*this);
 		}
 
-		~HeldBackHTTPSServer()
+		~HeldBackHTTPSServer() override
 		{
 			_stop = true;
 			_headerReleased.set();
@@ -338,7 +338,7 @@ namespace
 			_bodyReleased.set();
 		}
 
-		void run()
+		void run() override
 		{
 			const Poco::Timespan span(50000);
 			const Poco::Timespan releaseTimeout(5, 0);

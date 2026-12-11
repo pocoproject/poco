@@ -32,13 +32,13 @@ class XML_API ElementsByTagNameList: public NodeList
 	// Element::getElementsByTagName().
 {
 public:
-	[[nodiscard]] Node* item(unsigned long index) const;
-	[[nodiscard]] unsigned long length() const;
-	void autoRelease();
+	[[nodiscard]] Node* item(unsigned long index) const override;
+	[[nodiscard]] unsigned long length() const override;
+	void autoRelease() override;
 
 protected:
 	ElementsByTagNameList(const Node* pParent, const XMLString& name);
-	~ElementsByTagNameList();
+	~ElementsByTagNameList() override;
 
 	Node* find(const Node* pParent, unsigned long index) const;
 
@@ -58,13 +58,13 @@ class XML_API ElementsByTagNameListNS: public NodeList
 	// Element::getElementsByTagNameNS().
 {
 public:
-	[[nodiscard]] virtual Node* item(unsigned long index) const;
-	[[nodiscard]] virtual unsigned long length() const;
-	virtual void autoRelease();
+	[[nodiscard]] Node* item(unsigned long index) const override;
+	[[nodiscard]] unsigned long length() const override;
+	void autoRelease() override;
 
 protected:
 	ElementsByTagNameListNS(const Node* pParent, const XMLString& namespaceURI, const XMLString& localName);
-	~ElementsByTagNameListNS();
+	~ElementsByTagNameListNS() override;
 
 	Node* find(const Node* pParent, unsigned long index) const;
 

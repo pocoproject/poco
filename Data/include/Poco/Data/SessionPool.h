@@ -100,7 +100,7 @@ public:
 		/// If a session has been idle for more than idleTime seconds, and more than
 		/// minSessions sessions are in the pool, the session is automatically destroyed.
 
-	~SessionPool();
+	~SessionPool() override;
 		/// Destroys the SessionPool.
 		/// Closes the idle sessions; a session still in use is closed when it is released.
 

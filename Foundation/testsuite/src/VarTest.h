@@ -33,7 +33,7 @@ class VarTest: public CppUnit::TestCase
 {
 public:
 	VarTest(const std::string& name);
-	~VarTest();
+	~VarTest() override;
 
 	void testInt8();
 	void testInt16();
@@ -141,8 +141,8 @@ public:
 	void testContainerAssignmentWithForeignHolder();
 	void testSequenceAssignment();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 	static CppUnit::Test* suite();
 
 private:

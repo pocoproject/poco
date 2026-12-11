@@ -22,12 +22,12 @@ class WinRegistryTest: public CppUnit::TestCase
 {
 public:
 	WinRegistryTest(const std::string& name);
-	~WinRegistryTest();
+	~WinRegistryTest() override;
 
 	void testRegistry();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

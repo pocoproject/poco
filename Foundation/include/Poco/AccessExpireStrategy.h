@@ -37,9 +37,9 @@ public:
 	{
 	}
 
-	~AccessExpireStrategy() = default;
+	~AccessExpireStrategy() override = default;
 
-	void onGet(const void*, const TKey& key)
+	void onGet(const void*, const TKey& key) override
 	{
 		// get triggers an update to the expiration time
 		typename ExpireStrategy<TKey, TValue>::Iterator it = this->_keys.find(key);

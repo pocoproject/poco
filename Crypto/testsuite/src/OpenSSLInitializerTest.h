@@ -22,7 +22,7 @@ class OpenSSLInitializerTest: public CppUnit::TestCase
 {
 public:
 	OpenSSLInitializerTest(const std::string& name);
-	~OpenSSLInitializerTest();
+	~OpenSSLInitializerTest() override;
 
 	void testMultipleInitialize();
 	void testInitializeUninitialize();
@@ -34,8 +34,8 @@ public:
 	void testConcurrentInitialize();
 #endif
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

@@ -22,7 +22,7 @@ class OAuth20CredentialsTest: public CppUnit::TestCase
 {
 public:
 	OAuth20CredentialsTest(const std::string& name);
-	~OAuth20CredentialsTest();
+	~OAuth20CredentialsTest() override;
 
 	void testAuthorize();
 	void testAuthorizeCustomScheme();
@@ -30,8 +30,8 @@ public:
 	void testExtractCustomScheme();
 	void testExtractNoCreds();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -19,7 +19,7 @@ class AgentLoopTest: public CppUnit::TestCase
 {
 public:
 	AgentLoopTest(const std::string& name);
-	~AgentLoopTest();
+	~AgentLoopTest() override;
 
 	void testTextOnly();
 	void testToolRound();
@@ -48,8 +48,8 @@ public:
 	void testDoneCarriesTheOutcome();
 	void testToolSeesTheCancel();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

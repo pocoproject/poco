@@ -32,7 +32,7 @@ public:
 		/// Creates the UDPEchoServer and binds it to
 		/// the given address.
 
-	~UDPEchoServer();
+	~UDPEchoServer() override;
 		/// Destroys the UDPEchoServer.
 
 	Poco::UInt16 port() const;
@@ -42,7 +42,7 @@ public:
 	Poco::Net::SocketAddress address() const;
 		/// Returns the address of the server.
 
-	void run();
+	void run() override;
 		/// Does the work.
 
 private:

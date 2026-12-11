@@ -45,7 +45,7 @@ public:
 		setPostfix(os.str());
 	}
 
-	std::string& formatNames(const NameVecPtr pNames, std::string& formattedNames)
+	std::string& formatNames(const NameVecPtr pNames, std::string& formattedNames) override
 	{
 		std::ostringstream str;
 
@@ -58,7 +58,7 @@ public:
 		return formattedNames = str.str();
 	}
 
-	std::string& formatValues(const ValueVec& vals, std::string& formattedValues)
+	std::string& formatValues(const ValueVec& vals, std::string& formattedValues) override
 	{
 		std::ostringstream str;
 

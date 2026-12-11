@@ -21,7 +21,7 @@ class UniqueExpireLRUCacheTest: public CppUnit::TestCase
 {
 public:
 	UniqueExpireLRUCacheTest(const std::string& name);
-	~UniqueExpireLRUCacheTest();
+	~UniqueExpireLRUCacheTest() override;
 
 	void testClear();
 	void testAccessClear();
@@ -33,8 +33,8 @@ public:
 	void testCacheSizeN();
 	void testDuplicateAdd();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 	static CppUnit::Test* suite();
 };
 

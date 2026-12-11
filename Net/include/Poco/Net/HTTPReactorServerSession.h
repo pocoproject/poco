@@ -18,7 +18,7 @@ public:
 	HTTPReactorServerSession(const StreamSocket& socket, std::string& buf, HTTPServerParams::Ptr pParams);
 	/// Creates the HTTPReactorServerSession.
 
-	virtual ~HTTPReactorServerSession();
+	~HTTPReactorServerSession() override;
 	/// Destroys the HTTPReactorServerSession.
 
 	[[nodiscard]] SocketAddress clientAddress() override

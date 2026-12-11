@@ -132,7 +132,7 @@ public:
 		/// Creates a Histogram with the given name and params, and
 		/// registers it with the given registry (if not nullptr).
 
-	~Histogram();
+	~Histogram() override;
 		/// Destroys the Histogram.
 
 	using Metric::help;

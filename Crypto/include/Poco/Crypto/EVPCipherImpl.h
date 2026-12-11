@@ -41,16 +41,16 @@ public:
 		/// Creates a new EVPCipherImpl object for the given EVPPKey
 		/// and using the given padding mode.
 
-	virtual ~EVPCipherImpl();
+	~EVPCipherImpl() override;
 		/// Destroys the EVPCipherImpl.
 
-	[[nodiscard]] const std::string& name() const;
+	[[nodiscard]] const std::string& name() const override;
 		/// Returns the name of the Cipher.
 
-	[[nodiscard]] CryptoTransform::Ptr createEncryptor();
+	[[nodiscard]] CryptoTransform::Ptr createEncryptor() override;
 		/// Creates an encryptor object.
 
-	[[nodiscard]] CryptoTransform::Ptr createDecryptor();
+	[[nodiscard]] CryptoTransform::Ptr createDecryptor() override;
 		/// Creates a decryptor object.
 
 private:

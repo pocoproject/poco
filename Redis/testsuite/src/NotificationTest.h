@@ -28,7 +28,7 @@ class NotificationTest: public CppUnit::TestCase
 {
 public:
 	NotificationTest(const std::string& name);
-	~NotificationTest();
+	~NotificationTest() override;
 
 	void testRedisNotifications();
 	void testAsyncNotificationCenter();
@@ -39,8 +39,8 @@ public:
 	void onDisconnect(const Poco::AutoPtr<Poco::Redis::RedisDisconnectNotification>& pNotf);
 	void onError(const Poco::AutoPtr<Poco::Redis::RedisErrorNotification>& pNotf);
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

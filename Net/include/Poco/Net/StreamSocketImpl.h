@@ -48,7 +48,7 @@ public:
 		/// negative to denote some special condition.
 
 protected:
-	virtual ~StreamSocketImpl();
+	~StreamSocketImpl() override;
 };
 
 

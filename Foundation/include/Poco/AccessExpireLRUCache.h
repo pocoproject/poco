@@ -46,7 +46,7 @@ public:
 		this->_strategy.pushBack(new AccessExpireStrategy<TKey, TValue>(expire));
 	}
 
-	~AccessExpireLRUCache() = default;
+	~AccessExpireLRUCache() override = default;
 
 	AccessExpireLRUCache(const AccessExpireLRUCache& aCache) = delete;
 	AccessExpireLRUCache& operator=(const AccessExpireLRUCache& aCache) = delete;

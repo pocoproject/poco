@@ -23,7 +23,7 @@ public:
 	class Dummy{};
 
 	AnyTest(const std::string& name);
-	~AnyTest();
+	~AnyTest() override;
 
 	void testAnyConvertingCtor();
 	void testAnyDefaultCtor();
@@ -62,8 +62,8 @@ public:
 	void testAnyStorageSize();
 	void testAnyCastByTypeId();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 	static CppUnit::Test* suite();
 
 private:

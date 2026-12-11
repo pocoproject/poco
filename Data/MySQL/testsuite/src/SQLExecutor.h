@@ -35,7 +35,7 @@ public:
 	};
 
 	SQLExecutor(const std::string& name, Poco::Data::Session* _pSession);
-	~SQLExecutor();
+	~SQLExecutor() override;
 
 	void bareboneMySQLTest(const char* host, const char* user, const char* pwd, const char* db, int port, const char* tableCreateString);
 		/// This function uses "bare bone" MySQL API calls (i.e. calls are not

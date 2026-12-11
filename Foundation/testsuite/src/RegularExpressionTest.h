@@ -22,7 +22,7 @@ class RegularExpressionTest: public CppUnit::TestCase
 {
 public:
 	RegularExpressionTest(const std::string& name);
-	~RegularExpressionTest();
+	~RegularExpressionTest() override;
 
 	void testIndex();
 	void testMatch1();
@@ -54,8 +54,8 @@ public:
 	void testGroup();
 	void testMatchCaptureGroupCount();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

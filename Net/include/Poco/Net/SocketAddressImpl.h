@@ -32,7 +32,7 @@ class Net_API SocketAddressImpl : public Poco::RefCountedObject
 public:
 	using Family = AddressFamily::Family;
 
-	virtual ~SocketAddressImpl();
+	~SocketAddressImpl() override;
 
 	[[nodiscard]] virtual IPAddress host() const = 0;
 	[[nodiscard]] virtual UInt16 port() const = 0;
@@ -57,13 +57,13 @@ public:
 	IPv4SocketAddressImpl();
 	IPv4SocketAddressImpl(const struct sockaddr_in* addr);
 	IPv4SocketAddressImpl(const void* addr, UInt16 port);
-	[[nodiscard]] IPAddress host() const;
-	[[nodiscard]] UInt16 port() const;
-	[[nodiscard]] poco_socklen_t length() const;
-	[[nodiscard]] const struct sockaddr* addr() const;
-	[[nodiscard]] int af() const;
-	[[nodiscard]] Family family() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] IPAddress host() const override;
+	[[nodiscard]] UInt16 port() const override;
+	[[nodiscard]] poco_socklen_t length() const override;
+	[[nodiscard]] const struct sockaddr* addr() const override;
+	[[nodiscard]] int af() const override;
+	[[nodiscard]] Family family() const override;
+	[[nodiscard]] std::string toString() const override;
 
 private:
 	struct sockaddr_in _addr;
@@ -119,13 +119,13 @@ public:
 	IPv6SocketAddressImpl(const struct sockaddr_in6* addr);
 	IPv6SocketAddressImpl(const void* addr, UInt16 port);
 	IPv6SocketAddressImpl(const void* addr, UInt16 port, UInt32 scope);
-	[[nodiscard]] IPAddress host() const;
-	[[nodiscard]] UInt16 port() const;
-	[[nodiscard]] poco_socklen_t length() const;
-	[[nodiscard]] const struct sockaddr* addr() const;
-	[[nodiscard]] int af() const;
-	[[nodiscard]] Family family() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] IPAddress host() const override;
+	[[nodiscard]] UInt16 port() const override;
+	[[nodiscard]] poco_socklen_t length() const override;
+	[[nodiscard]] const struct sockaddr* addr() const override;
+	[[nodiscard]] int af() const override;
+	[[nodiscard]] Family family() const override;
+	[[nodiscard]] std::string toString() const override;
 
 private:
 	struct sockaddr_in6 _addr;
@@ -184,15 +184,15 @@ public:
 	LocalSocketAddressImpl(const struct sockaddr_un* addr);
 	LocalSocketAddressImpl(const char* path);
 	LocalSocketAddressImpl(const char* path, std::size_t length);
-	~LocalSocketAddressImpl();
-	[[nodiscard]] IPAddress host() const;
-	[[nodiscard]] UInt16 port() const;
-	[[nodiscard]] poco_socklen_t length() const;
-	[[nodiscard]] const struct sockaddr* addr() const;
-	[[nodiscard]] int af() const;
-	[[nodiscard]] Family family() const;
+	~LocalSocketAddressImpl() override;
+	[[nodiscard]] IPAddress host() const override;
+	[[nodiscard]] UInt16 port() const override;
+	[[nodiscard]] poco_socklen_t length() const override;
+	[[nodiscard]] const struct sockaddr* addr() const override;
+	[[nodiscard]] int af() const override;
+	[[nodiscard]] Family family() const override;
 	[[nodiscard]] const char* path() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] std::string toString() const override;
 
 private:
 	struct sockaddr_un* _pAddr;

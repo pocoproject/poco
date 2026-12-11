@@ -24,7 +24,7 @@ class WebSocketTest: public CppUnit::TestCase
 {
 public:
 	WebSocketTest(const std::string& name);
-	~WebSocketTest();
+	~WebSocketTest() override;
 
 	void testWebSocket();
 	void testBufVecOverloadsRefused();
@@ -59,8 +59,8 @@ public:
 	void testMalformedFrameControlPing127Rejected();
 	void testMalformedFrameClientRejectsMaskedServerFrame();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

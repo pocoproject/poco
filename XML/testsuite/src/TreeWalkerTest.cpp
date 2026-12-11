@@ -33,7 +33,7 @@ namespace
 {
 	class RejectNodeFilter: public NodeFilter
 	{
-		short acceptNode(Node* node)
+		short acceptNode(Node* node) override
 		{
 			if (node->nodeType() != Node::ELEMENT_NODE || node->innerText() == "text1" || node->nodeName() == "root")
 				return NodeFilter::FILTER_ACCEPT;
@@ -44,7 +44,7 @@ namespace
 
 	class SkipNodeFilter: public NodeFilter
 	{
-		short acceptNode(Node* node)
+		short acceptNode(Node* node) override
 		{
 			if (node->nodeType() != Node::ELEMENT_NODE || node->innerText() == "text1")
 				return NodeFilter::FILTER_ACCEPT;

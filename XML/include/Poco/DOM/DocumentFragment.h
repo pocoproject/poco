@@ -60,15 +60,15 @@ class XML_API DocumentFragment: public AbstractContainerNode
 {
 public:
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
 	DocumentFragment(Document* pOwnerDocument);
 	DocumentFragment(Document* pOwnerDocument, const DocumentFragment& fragment);
-	~DocumentFragment();
+	~DocumentFragment() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	static const XMLString NODE_NAME;

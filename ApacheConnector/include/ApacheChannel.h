@@ -21,9 +21,9 @@ class ApacheChannel: public Poco::Channel
 {
 public:
 	ApacheChannel();
-	~ApacheChannel();
+	~ApacheChannel() override;
 
-	void log(const Poco::Message& msg);
+	void log(const Poco::Message& msg) override;
 };
 
 

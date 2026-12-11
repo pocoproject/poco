@@ -23,7 +23,7 @@ class ContextTest: public CppUnit::TestCase
 {
 public:
 	ContextTest(const std::string& name);
-	~ContextTest();
+	~ContextTest() override;
 
 	void testValidCipherConfiguration();
 	void testInvalidCipherList();
@@ -43,8 +43,8 @@ public:
 	void testVerifyErrorWithoutCertificate();
 	void testDefaultCertificateHandler();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

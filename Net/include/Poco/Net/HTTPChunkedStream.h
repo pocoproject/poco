@@ -51,7 +51,7 @@ public:
 	using openmode = HTTPBasicStreamBuf::openmode;
 
 	HTTPChunkedStreamBuf(HTTPSession& session, openmode mode, MessageHeader* pTrailer = nullptr);
-	~HTTPChunkedStreamBuf();
+	~HTTPChunkedStreamBuf() override;
 	void close();
 		/// Writes the last chunk and the trailer once. Throws a MessageException
 		/// if the body or the last chunk could not be written or the trailer
@@ -72,8 +72,8 @@ public:
 		/// Returns isComplete().
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
-	std::streamsize writeToDevice(const char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	enum class ReadState
@@ -101,7 +101,7 @@ class Net_API HTTPChunkedIOS: public virtual std::ios
 {
 public:
 	HTTPChunkedIOS(HTTPSession& session, HTTPChunkedStreamBuf::openmode mode, MessageHeader* pTrailer = nullptr);
-	~HTTPChunkedIOS();
+	~HTTPChunkedIOS() override;
 	[[nodiscard]] HTTPChunkedStreamBuf* rdbuf();
 
 protected:
@@ -114,7 +114,7 @@ class Net_API HTTPChunkedInputStream: public HTTPChunkedIOS, public std::istream
 {
 public:
 	HTTPChunkedInputStream(HTTPSession& session, MessageHeader* pTrailer = nullptr);
-	~HTTPChunkedInputStream();
+	~HTTPChunkedInputStream() override;
 };
 
 
@@ -123,7 +123,7 @@ class Net_API HTTPChunkedOutputStream: public HTTPChunkedIOS, public std::ostrea
 {
 public:
 	HTTPChunkedOutputStream(HTTPSession& session, MessageHeader* pTrailer = nullptr);
-	~HTTPChunkedOutputStream();
+	~HTTPChunkedOutputStream() override;
 };
 
 

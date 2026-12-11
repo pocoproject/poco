@@ -134,19 +134,19 @@ public:
 	{
 	}
 
-	~MetaObject() = default;
+	~MetaObject() override = default;
 
-	[[nodiscard]] B* create() const
+	[[nodiscard]] B* create() const override
 	{
 		return new C;
 	}
 
-	[[nodiscard]] B& instance() const
+	[[nodiscard]] B& instance() const override
 	{
 		throw InvalidAccessException("Not a singleton. Use create() to create instances of", this->name());
 	}
 
-	[[nodiscard]] bool canCreate() const
+	[[nodiscard]] bool canCreate() const override
 	{
 		return true;
 	}
@@ -164,24 +164,24 @@ public:
 	{
 	}
 
-	~MetaSingleton() = default;
+	~MetaSingleton() override = default;
 
-	[[nodiscard]] B* create() const
+	[[nodiscard]] B* create() const override
 	{
 		throw InvalidAccessException("Cannot create instances of a singleton class. Use instance() to obtain a", this->name());
 	}
 
-	[[nodiscard]] bool canCreate() const
+	[[nodiscard]] bool canCreate() const override
 	{
 		return false;
 	}
 
-	[[nodiscard]] B& instance() const
+	[[nodiscard]] B& instance() const override
 	{
 		return *_object.get();
 	}
 
-	[[nodiscard]] bool isAutoDelete([[maybe_unused]] B* pObject) const
+	[[nodiscard]] bool isAutoDelete([[maybe_unused]] B* pObject) const override
 	{
 		return true;
 	}

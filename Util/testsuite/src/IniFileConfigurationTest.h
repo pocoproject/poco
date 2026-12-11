@@ -25,18 +25,18 @@ class IniFileConfigurationTest: public AbstractConfigurationTest
 {
 public:
 	IniFileConfigurationTest(const std::string& name);
-	virtual ~IniFileConfigurationTest();
+	~IniFileConfigurationTest() override;
 
 	void testLoad();
 	void testCaseInsensitiveRemove();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 
 private:
-	virtual Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const;
+	Poco::Util::AbstractConfiguration::Ptr allocConfiguration() const override;
 };
 
 

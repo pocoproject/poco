@@ -22,13 +22,13 @@ class TeeStreamTest: public CppUnit::TestCase
 {
 public:
 	TeeStreamTest(const std::string& name);
-	~TeeStreamTest();
+	~TeeStreamTest() override;
 
 	void testTeeInputStream();
 	void testTeeOutputStream();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

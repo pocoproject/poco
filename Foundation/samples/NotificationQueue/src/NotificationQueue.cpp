@@ -63,7 +63,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		Poco::Random rnd;
 		while (true)

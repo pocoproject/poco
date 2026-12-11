@@ -38,22 +38,22 @@ public:
 	}
 
 	// ContentHandler
-	void setDocumentLocator(const Locator* loc)
+	void setDocumentLocator(const Locator* loc) override
 	{
 		_pLocator = loc;
 	}
 
-	void startDocument()
+	void startDocument() override
 	{
 		where("startDocument");
 	}
 
-	void endDocument()
+	void endDocument() override
 	{
 		where("endDocument");
 	}
 
-	void startElement(const XMLString& uri, const XMLString& localName, const XMLString& qname, const Attributes& attributes)
+	void startElement(const XMLString& uri, const XMLString& localName, const XMLString& qname, const Attributes& attributes) override
 	{
 		where("startElement");
 		std::cout << "uri:       " << uri << std::endl
@@ -66,78 +66,78 @@ public:
 		}
 	}
 
-	void endElement(const XMLString& uri, const XMLString& localName, const XMLString& qname)
+	void endElement(const XMLString& uri, const XMLString& localName, const XMLString& qname) override
 	{
 		where("endElement");
 	}
 
-	void characters(const XMLChar ch[], int start, int length)
+	void characters(const XMLChar ch[], int start, int length) override
 	{
 		where("characters");
 		std::cout << std::string(ch + start, length) << std::endl;
 	}
 
-	void ignorableWhitespace(const XMLChar ch[], int start, int length)
+	void ignorableWhitespace(const XMLChar ch[], int start, int length) override
 	{
 		where("ignorableWhitespace");
 	}
 
-	void processingInstruction(const XMLString& target, const XMLString& data)
+	void processingInstruction(const XMLString& target, const XMLString& data) override
 	{
 		where("processingInstruction");
 		std::cout << "target=" << target << ", data=" << data << std::endl;
 	}
 
-	void startPrefixMapping(const XMLString& prefix, const XMLString& uri)
+	void startPrefixMapping(const XMLString& prefix, const XMLString& uri) override
 	{
 		where("startPrefixMapping");
 		std::cout << "prefix=" << prefix << " uri=" << uri << std::endl;
 	}
 
-	void endPrefixMapping(const XMLString& prefix)
+	void endPrefixMapping(const XMLString& prefix) override
 	{
 		where("endPrefixMapping");
 		std::cout << "prefix=" << prefix << std::endl;
 	}
 
-	void skippedEntity(const XMLString& name)
+	void skippedEntity(const XMLString& name) override
 	{
 		where("skippedEntity");
 		std::cout << "name=" << name << std::endl;
 	}
 
 	// LexicalHandler
-	void startDTD(const XMLString& name, const XMLString& publicId, const XMLString& systemId)
+	void startDTD(const XMLString& name, const XMLString& publicId, const XMLString& systemId) override
 	{
 		where("startDTD");
 	}
 
-	void endDTD()
+	void endDTD() override
 	{
 		where("endDTD");
 	}
 
-	void startEntity(const XMLString& name)
+	void startEntity(const XMLString& name) override
 	{
 		where("startEntity");
 	}
 
-	void endEntity(const XMLString& name)
+	void endEntity(const XMLString& name) override
 	{
 		where("endEntity");
 	}
 
-	void startCDATA()
+	void startCDATA() override
 	{
 		where("startCDATA");
 	}
 
-	void endCDATA()
+	void endCDATA() override
 	{
 		where("endCDATA");
 	}
 
-	void comment(const XMLChar ch[], int start, int length)
+	void comment(const XMLChar ch[], int start, int length) override
 	{
 		where("comment");
 	}

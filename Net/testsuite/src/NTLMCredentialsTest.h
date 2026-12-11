@@ -22,7 +22,7 @@ class NTLMCredentialsTest: public CppUnit::TestCase
 {
 public:
 	NTLMCredentialsTest(const std::string& name);
-	~NTLMCredentialsTest();
+	~NTLMCredentialsTest() override;
 
 	void testNonce();
 	void testPasswordHash();
@@ -34,8 +34,8 @@ public:
 	void testParseChallengeMessageWithTargetInfo();
 	void testFormatAuthenticateMessage();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

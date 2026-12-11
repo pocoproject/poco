@@ -22,7 +22,7 @@ class HTTPResponseTest: public CppUnit::TestCase
 {
 public:
 	HTTPResponseTest(const std::string& name);
-	~HTTPResponseTest();
+	~HTTPResponseTest() override;
 
 	void testWrite1();
 	void testWrite2();
@@ -45,8 +45,8 @@ public:
 	void testWriteInvalid();
 	void testKeepAliveTimeout();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

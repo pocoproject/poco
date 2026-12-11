@@ -509,6 +509,44 @@ public:
 }
 
 
+void CppParserTest::testParseOverrideIsVirtual()
+{
+	// The base class is not known to the parser, as std::streambuf is not when PocoDoc parses POCO headers.
+	NameSpace::SymbolTable st;
+	parseString(R"(
+class Derived: public Unknown
+{
+public:
+	~Derived() override;
+	void f() override;
+	void g() const noexcept override;
+	void h() final;
+	void i();
+};
+)", st);
+
+	assertTrue (st.find("Derived") != st.end());
+	const auto* pClass = dynamic_cast<const Struct*>(st.lower_bound("Derived")->second);
+	assertTrue (pClass != nullptr);
+	assertTrue (pClass->hasVirtualDestructor());
+
+	const auto* pDestructor = pClass->destructor();
+	assertTrue (pDestructor != nullptr);
+	assertTrue (pDestructor->isVirtual());
+
+	for (const std::string name: {"f", "g", "h"})
+	{
+		const auto* pFunc = dynamic_cast<const Function*>(pClass->lookupMember(name));
+		assertTrue (pFunc != nullptr);
+		assertTrue (pFunc->isVirtual());
+	}
+
+	const auto* pFunc = dynamic_cast<const Function*>(pClass->lookupMember("i"));
+	assertTrue (pFunc != nullptr);
+	assertFalse (pFunc->isVirtual());
+}
+
+
 void CppParserTest::testParseAnonymousNamespace()
 {
 	NameSpace::SymbolTable st;
@@ -2794,6 +2832,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseNoexceptExpr);
 	CppUnit_addTest(pSuite, CppParserTest, testParseDeleteDefault);
 	CppUnit_addTest(pSuite, CppParserTest, testParseExplicitConstructor);
+	CppUnit_addTest(pSuite, CppParserTest, testParseOverrideIsVirtual);
 	CppUnit_addTest(pSuite, CppParserTest, testParseAnonymousNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFriendInline);
 	CppUnit_addTest(pSuite, CppParserTest, testParseNestedNamespace);

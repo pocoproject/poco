@@ -59,9 +59,9 @@ public:
 	UniqueAccessExpireStrategy() = default;
 		/// Create an unique expire strategy.
 
-	~UniqueAccessExpireStrategy() = default;
+	~UniqueAccessExpireStrategy() override = default;
 
-	void onAdd(const void*, const KeyValueArgs <TKey, TValue>& args)
+	void onAdd(const void*, const KeyValueArgs <TKey, TValue>& args) override
 	{
 		// the expire value defines how many millisecs in the future the
 		// value will expire, even insert negative values!
@@ -77,7 +77,7 @@ public:
 		}
 	}
 
-	void onRemove(const void*, const TKey& key)
+	void onRemove(const void*, const TKey& key) override
 	{
 		Iterator it = _keys.find(key);
 		if (it != _keys.end())
@@ -87,7 +87,7 @@ public:
 		}
 	}
 
-	void onGet(const void*, const TKey& key)
+	void onGet(const void*, const TKey& key) override
 	{
 		// get updates the expiration time stamp
 		Iterator it = _keys.find(key);
@@ -105,13 +105,13 @@ public:
 		}
 	}
 
-	void onClear(const void*, const EventArgs& args)
+	void onClear(const void*, const EventArgs& args) override
 	{
 		_keys.clear();
 		_keyIndex.clear();
 	}
 
-	void onIsValid(const void*, ValidArgs<TKey>& args)
+	void onIsValid(const void*, ValidArgs<TKey>& args) override
 	{
 		Iterator it = _keys.find(args.key());
 		if (it != _keys.end())
@@ -126,7 +126,7 @@ public:
 			args.invalidate();
 	}
 
-	void onReplace(const void*, std::set<TKey>& elemsToRemove)
+	void onReplace(const void*, std::set<TKey>& elemsToRemove) override
 	{
 		// Note: replace only informs the cache which elements
 		// it would like to remove!

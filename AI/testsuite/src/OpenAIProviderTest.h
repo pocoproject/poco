@@ -19,7 +19,7 @@ class OpenAIProviderTest: public CppUnit::TestCase
 {
 public:
 	OpenAIProviderTest(const std::string& name);
-	~OpenAIProviderTest();
+	~OpenAIProviderTest() override;
 
 	void testRequestBody();
 	void testNoTools();
@@ -41,8 +41,8 @@ public:
 	void testCutByLength();
 	void testArgumentsAsTheyCame();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

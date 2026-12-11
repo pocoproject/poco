@@ -67,11 +67,11 @@ public:
 	{
 	}
 
-	~PrivateKeyFactoryImpl()
+	~PrivateKeyFactoryImpl() override
 	{
 	}
 
-	[[nodiscard]] PrivateKeyPassphraseHandler* create(bool server) const
+	[[nodiscard]] PrivateKeyPassphraseHandler* create(bool server) const override
 	{
 		return new T(server);
 	}

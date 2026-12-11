@@ -22,15 +22,15 @@ class ByteOrderTest: public CppUnit::TestCase
 {
 public:
 	ByteOrderTest(const std::string& name);
-	~ByteOrderTest();
+	~ByteOrderTest() override;
 
 	void testByteOrderFlip();
 	void testByteOrderBigEndian();
 	void testByteOrderLittleEndian();
 	void testByteOrderNetwork();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

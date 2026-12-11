@@ -22,7 +22,7 @@ class Base32Test: public CppUnit::TestCase
 {
 public:
 	Base32Test(const std::string& name);
-	~Base32Test();
+	~Base32Test() override;
 
 	void testEncoder();
 	void testEncoderHex();
@@ -35,8 +35,8 @@ public:
 	void testEncodeDecodeCrockford();
 	void testDecoderMalformed();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

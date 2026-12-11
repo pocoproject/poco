@@ -25,7 +25,7 @@ public:
 	RedisTest(const std::string& name);
 
 
-	virtual ~RedisTest();
+	~RedisTest() override;
 
 	void testAPPEND();
 	void testBLPOP();
@@ -84,8 +84,8 @@ public:
 	void testPool();
 	void testPooledConnectionExhaustedPool();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

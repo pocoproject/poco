@@ -31,7 +31,7 @@ class PriorityEventTest: public CppUnit::TestCase
 	Poco::PriorityEvent<const Poco::EventArgs * const> Const2Complex;
 public:
 	PriorityEventTest(const std::string& name);
-	~PriorityEventTest();
+	~PriorityEventTest() override;
 
 	void testNoDelegate();
 	void testSingleDelegate();
@@ -46,8 +46,8 @@ public:
 	void testOverwriteDelegate();
 	void testAsyncNotify();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 	static CppUnit::Test* suite();
 
 protected:

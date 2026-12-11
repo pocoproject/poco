@@ -50,7 +50,7 @@ public:
 	TestStatementImpl(SessionImpl& rSession, bool throwOnHasNext = false);
 		/// Creates the TestStatementImpl.
 
-	~TestStatementImpl();
+	~TestStatementImpl() override;
 		/// Destroys the TestStatementImpl.
 
 	[[nodiscard]] static int instances();
@@ -68,39 +68,39 @@ public:
 		/// Lets the held execution go on, and cancels a hold that no execution has reached yet.
 
 protected:
-	std::size_t columnsReturned() const;
+	std::size_t columnsReturned() const override;
 		/// Returns number of columns returned by query.
 
-	int affectedRowCount() const;
+	int affectedRowCount() const override;
 		/// Returns the number of affected rows.
 		/// Used to find out the number of rows affected by insert or update.
 
-	const MetaColumn& metaColumn(std::size_t pos) const;
+	const MetaColumn& metaColumn(std::size_t pos) const override;
 		/// Returns column meta data.
 
-	bool hasNext();
+	bool hasNext() override;
 		/// Returns true if a call to next() will return data.
 
-	std::size_t next();
+	std::size_t next() override;
 		/// Retrieves the next row or set of rows from the resultset.
 		/// Will throw, if the resultset is empty.
 
-	bool canBind() const;
+	bool canBind() const override;
 		/// Returns true if a valid statement is set and we can bind.
 
-	bool canCompile() const;
+	bool canCompile() const override;
 		/// Returns true if statement was not compiled.
 
-	void compileImpl();
+	void compileImpl() override;
 		/// Compiles the statement, doesn't bind yet
 
-	void bindImpl();
+	void bindImpl() override;
 		/// Binds parameters
 
-	AbstractExtraction::ExtractorPtr extractor();
+	AbstractExtraction::ExtractorPtr extractor() override;
 		/// Returns the concrete extractor used by the statement.
 
-	AbstractBinding::BinderPtr binder();
+	AbstractBinding::BinderPtr binder() override;
 		/// Returns the concrete binder used by the statement.
 
 private:

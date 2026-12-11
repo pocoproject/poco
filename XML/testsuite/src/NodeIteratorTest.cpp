@@ -33,7 +33,7 @@ namespace
 {
 	class TestNodeFilter: public NodeFilter
 	{
-		short acceptNode(Node* node)
+		short acceptNode(Node* node) override
 		{
 			if (node->innerText() == "text1")
 				return NodeFilter::FILTER_ACCEPT;

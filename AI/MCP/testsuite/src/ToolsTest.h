@@ -19,7 +19,7 @@ class ToolsTest: public CppUnit::TestCase
 {
 public:
 	ToolsTest(const std::string& name);
-	~ToolsTest();
+	~ToolsTest() override;
 
 	void testToolsList();
 	void testSchemasAreCopied();
@@ -35,8 +35,8 @@ public:
 	void testToolResultForms();
 	void testToolResultFromObject();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

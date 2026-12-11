@@ -22,7 +22,7 @@ class RandomStreamTest: public CppUnit::TestCase
 {
 public:
 	RandomStreamTest(const std::string& name);
-	~RandomStreamTest();
+	~RandomStreamTest() override;
 
 	void testStream();
 	void testFillFromSystem();
@@ -30,8 +30,8 @@ public:
 	void testSystemSourceFails();
 	void testDeviceFallback();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -69,7 +69,7 @@ namespace
 	class EchoBodyRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			if (request.getChunkedTransferEncoding())
 				response.setChunkedTransferEncoding(true);
@@ -87,7 +87,7 @@ namespace
 	class EchoUntilCloseRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			response.setContentType(request.getContentType());
 			StreamCopier::copyStream(request.stream(), response.send());
@@ -97,7 +97,7 @@ namespace
 	class EchoHeaderRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			std::ostringstream osstr;
 			request.write(osstr);
@@ -112,7 +112,7 @@ namespace
 	class RedirectRequestHandler: public AbstractHTTPRequestHandler
 	{
 	public:
-		void run()
+		void run() override
 		{
 			response().redirect("http://www.appinf.com/");
 		}
@@ -121,7 +121,7 @@ namespace
 	class LineBreakRedirectRequestHandler: public AbstractHTTPRequestHandler
 	{
 	public:
-		void run()
+		void run() override
 		{
 			response().redirect("/target\r\nSet-Cookie: injected=1");
 		}
@@ -130,7 +130,7 @@ namespace
 	class LineBreakSendRequestHandler: public AbstractHTTPRequestHandler
 	{
 	public:
-		void run()
+		void run() override
 		{
 			response().set("X-Field", "a\r\nSet-Cookie: injected=1");
 			response().send();
@@ -140,7 +140,7 @@ namespace
 	class EchoFieldRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			response.set("X-Echo", request.get("X-Echo", ""));
 			response.setContentLength(0);
@@ -151,7 +151,7 @@ namespace
 	class AuthRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			response.requireAuthentication("/auth");
 			response.send();
@@ -171,7 +171,7 @@ namespace
 	class BufferRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			std::string data("xxxxxxxxxx");
 			response.sendBuffer(data.data(), data.length());
@@ -181,7 +181,7 @@ namespace
 	class FileRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			std::string payload(sendFileSize, 'x');
 			Poco::TemporaryFile testFile;
@@ -196,7 +196,7 @@ namespace
 	class EmptyFileRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			Poco::TemporaryFile testFile;
 			const std::string fileName = testFile.path();
@@ -209,7 +209,7 @@ namespace
 	class TrailerRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			std::string data("xxxxxxxxxx");
 
@@ -248,7 +248,7 @@ namespace
 	class BodyStatusRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			std::string body;
 			StreamCopier::copyToString(request.stream(), body);
@@ -261,7 +261,7 @@ namespace
 	class SocketTimeoutRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			Poco::Net::StreamSocket& socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
 			const std::string timeouts(std::to_string(socket.getSendTimeout().totalSeconds()) + " " + std::to_string(socket.getReceiveTimeout().totalSeconds()));
@@ -272,7 +272,7 @@ namespace
 	class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	{
 	public:
-		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 		{
 			if (request.getURI() == "/echoBody")
 				return new EchoBodyRequestHandler;

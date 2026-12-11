@@ -31,7 +31,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		_sema.wait();
 		_ran = true;

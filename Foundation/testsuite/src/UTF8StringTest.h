@@ -22,7 +22,7 @@ class UTF8StringTest: public CppUnit::TestCase
 {
 public:
 	UTF8StringTest(const std::string& name);
-	~UTF8StringTest();
+	~UTF8StringTest() override;
 
 	void testCompare();
 	void testTransform();
@@ -34,8 +34,8 @@ public:
 
 	void testNormalize();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -46,7 +46,7 @@ public:
 #endif
 
 	HTTPFixedLengthStreamBuf(HTTPSession& session, ContentLength length, openmode mode);
-	~HTTPFixedLengthStreamBuf();
+	~HTTPFixedLengthStreamBuf() override;
 
 	[[nodiscard]] bool isComplete() const noexcept;
 		/// Returns true if all bytes of the body have been read or written.
@@ -58,8 +58,8 @@ public:
 		/// Returns isComplete().
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
-	std::streamsize writeToDevice(const char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	HTTPSession&    _session;
@@ -74,7 +74,7 @@ class Net_API HTTPFixedLengthIOS: public virtual std::ios
 {
 public:
 	HTTPFixedLengthIOS(HTTPSession& session, HTTPFixedLengthStreamBuf::ContentLength length, HTTPFixedLengthStreamBuf::openmode mode);
-	~HTTPFixedLengthIOS();
+	~HTTPFixedLengthIOS() override;
 	[[nodiscard]] HTTPFixedLengthStreamBuf* rdbuf();
 
 protected:
@@ -87,7 +87,7 @@ class Net_API HTTPFixedLengthInputStream: public HTTPFixedLengthIOS, public std:
 {
 public:
 	HTTPFixedLengthInputStream(HTTPSession& session, HTTPFixedLengthStreamBuf::ContentLength length);
-	~HTTPFixedLengthInputStream();
+	~HTTPFixedLengthInputStream() override;
 };
 
 
@@ -96,7 +96,7 @@ class Net_API HTTPFixedLengthOutputStream: public HTTPFixedLengthIOS, public std
 {
 public:
 	HTTPFixedLengthOutputStream(HTTPSession& session, HTTPFixedLengthStreamBuf::ContentLength length);
-	~HTTPFixedLengthOutputStream();
+	~HTTPFixedLengthOutputStream() override;
 };
 
 

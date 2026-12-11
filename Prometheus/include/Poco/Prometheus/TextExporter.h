@@ -40,7 +40,7 @@ public:
 	TextExporter(const TextExporter&) = delete;
 	TextExporter& operator = (const TextExporter&) = delete;
 
-	~TextExporter();
+	~TextExporter() override;
 
 	// Exporter
 	void writeHeader(const Metric& metric) override;

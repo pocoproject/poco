@@ -24,7 +24,7 @@ public:
 		/// Creates the ApacheApplication and sets the
 		/// ApacheChannel as the root logger channel.
 
-	~ApacheApplication();
+	~ApacheApplication() override;
 		/// Destroys the ApacheApplication.
 
 	void setup();

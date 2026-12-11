@@ -23,14 +23,14 @@ class SharedMemoryTest: public CppUnit::TestCase
 {
 public:
 	SharedMemoryTest(const std::string& name);
-	~SharedMemoryTest();
+	~SharedMemoryTest() override;
 
 	void testCreate();
 	void testCreateFromFile();
 	void testCreateLarge();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

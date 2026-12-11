@@ -45,7 +45,7 @@ namespace
 	class EchoBodyRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			if (request.getChunkedTransferEncoding())
 				response.setChunkedTransferEncoding(true);
@@ -63,7 +63,7 @@ namespace
 	class EchoHeaderRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			std::ostringstream osstr;
 			request.write(osstr);
@@ -78,7 +78,7 @@ namespace
 	class RedirectRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			response.redirect("http://www.appinf.com/");
 		}
@@ -87,7 +87,7 @@ namespace
 	class AuthRequestHandler: public HTTPRequestHandler
 	{
 	public:
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			response.requireAuthentication("/auth");
 			response.send();
@@ -97,7 +97,7 @@ namespace
 	class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	{
 	public:
-		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 		{
 			if (request.getURI() == "/echoBody")
 				return new EchoBodyRequestHandler;

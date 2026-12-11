@@ -22,11 +22,11 @@ class TypeListTest: public CppUnit::TestCase
 {
 public:
 	TypeListTest(const std::string& name);
-	~TypeListTest();
+	~TypeListTest() override;
 
 	void testTypeList();
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

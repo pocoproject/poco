@@ -44,7 +44,7 @@ public:
 		///
 		/// Throws a Poco::NotFoundException if no algorithm with the given name exists.
 
-	~DigestEngine();
+	~DigestEngine() override;
 		/// Destroys the DigestEngine.
 
 	[[nodiscard]] const std::string& algorithm() const;
@@ -54,12 +54,12 @@ public:
 		/// Returns the OpenSSL numeric identifier (NID) of the digest algorithm.
 
 	// DigestEngine
-	[[nodiscard]] std::size_t digestLength() const;
-	void reset();
-	[[nodiscard]] const Poco::DigestEngine::Digest& digest();
+	[[nodiscard]] std::size_t digestLength() const override;
+	void reset() override;
+	[[nodiscard]] const Poco::DigestEngine::Digest& digest() override;
 
 protected:
-	void updateImpl(const void* data, std::size_t length);
+	void updateImpl(const void* data, std::size_t length) override;
 
 private:
 	std::string _name;

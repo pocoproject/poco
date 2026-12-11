@@ -39,17 +39,17 @@ public:
 	AvahiBrowserImpl(AvahiResponderImpl& responder);
 		/// Creates the AvahiBrowserImpl.
 
-	~AvahiBrowserImpl();
+	~AvahiBrowserImpl() override;
 		/// Destroys the AvahiBrowserImpl.
 
 	// DNSSDBrowser
-	BrowseHandle browse(const std::string& regType, const std::string& domain, int options, Poco::Int32 networkInterface);
-	BrowseHandle resolve(const Service& service, int options);
-	BrowseHandle enumerateBrowseDomains(Poco::Int32 networkInterface);
-	BrowseHandle enumerateRegistrationDomains(Poco::Int32 networkInterface);
-	BrowseHandle queryRecord(const std::string& name, Poco::UInt16 type, Poco::UInt16 clazz, int options, Poco::Int32 networkInterface);
-	BrowseHandle resolveHost(const std::string& host, int options, Poco::Int32 networkInterface);
-	void cancel(BrowseHandle& browseHandle);
+	BrowseHandle browse(const std::string& regType, const std::string& domain, int options, Poco::Int32 networkInterface) override;
+	BrowseHandle resolve(const Service& service, int options) override;
+	BrowseHandle enumerateBrowseDomains(Poco::Int32 networkInterface) override;
+	BrowseHandle enumerateRegistrationDomains(Poco::Int32 networkInterface) override;
+	BrowseHandle queryRecord(const std::string& name, Poco::UInt16 type, Poco::UInt16 clazz, int options, Poco::Int32 networkInterface) override;
+	BrowseHandle resolveHost(const std::string& host, int options, Poco::Int32 networkInterface) override;
+	void cancel(BrowseHandle& browseHandle) override;
 
 	// Implementation
 	void onBrowseReply(AvahiServiceBrowser* browser, AvahiIfIndex interface, AvahiProtocol protocol, AvahiBrowserEvent event, const char* name, const char* type, const char* domain, AvahiLookupResultFlags flags);

@@ -142,17 +142,17 @@ public:
 		/// Creates a RemoteSyslogChannel with the given target address, name, and facility.
 		/// If bsdFormat is true, messages are formatted according to RFC 3164.
 
-	void open();
+	void open() override;
 		/// Opens the RemoteSyslogChannel. A channel that is not open is
 		/// opened by the first message.
 
-	void close();
+	void close() override;
 		/// Closes the RemoteSyslogChannel.
 
-	void log(const Message& msg);
+	void log(const Message& msg) override;
 		/// Sends the message's text to the syslog service.
 
-	void setProperty(const std::string& name, const std::string& value);
+	void setProperty(const std::string& name, const std::string& value) override;
 		/// Sets the property with the given value.
 		///
 		/// The following properties are supported:
@@ -180,7 +180,7 @@ public:
 		///     * retryInterval: The time in milliseconds after a failed attempt to connect during which no other is made
 		///                  and messages are dropped. Defaults to 5000.
 
-	[[nodiscard]] std::string getProperty(const std::string& name) const;
+	[[nodiscard]] std::string getProperty(const std::string& name) const override;
 		/// Returns the value of the property with the given name.
 
 	static void registerChannel();
@@ -202,7 +202,7 @@ public:
 	static const std::string STRUCTURED_DATA;
 
 protected:
-	~RemoteSyslogChannel();
+	~RemoteSyslogChannel() override;
 	[[nodiscard]] static int getPrio(const Message& msg);
 
 	virtual StreamSocket createSocket(const SocketAddress& address, const std::string& hostName, const Poco::Timespan& timeout);

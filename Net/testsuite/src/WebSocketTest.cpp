@@ -59,7 +59,7 @@ namespace
 		{
 		}
 
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			try
 			{
@@ -109,7 +109,7 @@ namespace
 		{
 		}
 
-		Poco::Net::HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+		Poco::Net::HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 		{
 			return new WebSocketRequestHandler(_bufSize);
 		}
@@ -169,7 +169,7 @@ namespace
 		{
 		}
 
-		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			Poco::SharedPtr<WebSocket> pWebSocket = new WebSocket(request, response);
 			pWebSocket->setAllowedRSVBits(_pState->allowedRSV);
@@ -225,7 +225,7 @@ namespace
 		{
 		}
 
-		Poco::Net::HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+		Poco::Net::HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 		{
 			return new SingleFrameRequestHandler(_pState);
 		}

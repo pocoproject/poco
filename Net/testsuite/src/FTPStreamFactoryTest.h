@@ -22,7 +22,7 @@ class FTPStreamFactoryTest: public CppUnit::TestCase
 {
 public:
 	FTPStreamFactoryTest(const std::string& name);
-	~FTPStreamFactoryTest();
+	~FTPStreamFactoryTest() override;
 
 	void testDownload();
 	void testList();
@@ -31,8 +31,8 @@ public:
 	void testMissingPasswordProvider();
 	void testLineBreakInPath();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

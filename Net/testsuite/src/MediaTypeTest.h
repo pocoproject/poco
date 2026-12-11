@@ -22,7 +22,7 @@ class MediaTypeTest: public CppUnit::TestCase
 {
 public:
 	MediaTypeTest(const std::string& name);
-	~MediaTypeTest();
+	~MediaTypeTest() override;
 
 	void testParse();
 	void testToString();
@@ -30,8 +30,8 @@ public:
 	void testMatch();
 	void testMatchRange();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

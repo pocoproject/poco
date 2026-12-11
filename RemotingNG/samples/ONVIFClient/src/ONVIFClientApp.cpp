@@ -64,13 +64,13 @@ public:
 		Poco::RemotingNG::SOAP::TransportFactory::registerFactory();
 	}
 
-	~ONVIFClientApp()
+	~ONVIFClientApp() override
 	{
 		Poco::RemotingNG::SOAP::TransportFactory::unregisterFactory();
 	}
 
 protected:
-	int main(const std::vector<std::string>& args)
+	int main(const std::vector<std::string>& args) override
 	{
 		if (_helpRequested || args.empty())
 		{
@@ -426,7 +426,7 @@ protected:
 		return pMedia;
 	}
 
-	void defineOptions(OptionSet& options)
+	void defineOptions(OptionSet& options) override
 	{
 		Application::defineOptions(options);
 

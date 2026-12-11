@@ -77,7 +77,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		Thread* pThread = Thread::current();
 		if (pThread)

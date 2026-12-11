@@ -187,7 +187,7 @@ protected:
 	HTTPMessage& operator = (const HTTPMessage& other);
 		/// Assignment operator.
 
-	virtual ~HTTPMessage();
+	~HTTPMessage() override;
 		/// Destroys the HTTPMessage.
 
 	[[nodiscard]] static bool isSpaceOrControl(char c);

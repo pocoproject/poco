@@ -42,7 +42,7 @@ public:
 protected:
 	void initialize(Application& self) override;
 	void uninitialize() override;
-	~LoggingSubsystem();
+	~LoggingSubsystem() override;
 };
 
 

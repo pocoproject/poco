@@ -24,7 +24,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		WakeUpEvent wakeUp;
 		wakeUp.message = _message;

@@ -32,7 +32,7 @@ public:
 	Tokenizer(std::istream& istr);
 		/// Creates the Tokenizer.
 
-	~Tokenizer();
+	~Tokenizer() override;
 		/// Destroys the Tokenizer.
 };
 

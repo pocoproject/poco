@@ -24,7 +24,7 @@ class TimerTest: public CppUnit::TestCase
 {
 public:
 	TimerTest(const std::string& name);
-	~TimerTest();
+	~TimerTest() override;
 
 	void testScheduleTimestamp();
 	void testScheduleClock();
@@ -42,8 +42,8 @@ public:
 	void testOSPriority();
 	void testOSPriorityFailure();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	void onTimer(Poco::Util::TimerTask& task);
 

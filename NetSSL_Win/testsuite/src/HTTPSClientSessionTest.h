@@ -22,7 +22,7 @@ class HTTPSClientSessionTest: public CppUnit::TestCase
 {
 public:
 	HTTPSClientSessionTest(const std::string& name);
-	~HTTPSClientSessionTest();
+	~HTTPSClientSessionTest() override;
 
 	void testGetSmall();
 	void testSourceAddress();
@@ -41,8 +41,8 @@ public:
 	void testReconnectKeepsSocketPeerHostName();
 	void testCachedSession();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

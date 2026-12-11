@@ -22,7 +22,7 @@ class URITest: public CppUnit::TestCase
 {
 public:
 	URITest(const std::string& name);
-	~URITest();
+	~URITest() override;
 
 	void testConstruction();
 	void testParse();
@@ -44,8 +44,8 @@ public:
 	void testNormalizeRawPath();
 	void testCompareRawPath();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

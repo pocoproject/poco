@@ -25,13 +25,13 @@ class UnicodeConverterTest: public CppUnit::TestCase
 {
 public:
 	UnicodeConverterTest(const std::string& name);
-	~UnicodeConverterTest();
+	~UnicodeConverterTest() override;
 
 	void testUTF16();
 	void testUTF32();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

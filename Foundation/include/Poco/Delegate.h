@@ -52,7 +52,7 @@ public:
 	{
 	}
 
-	~Delegate() = default;
+	~Delegate() override = default;
 
 	Delegate() = delete;
 
@@ -66,7 +66,7 @@ public:
 		return *this;
 	}
 
-	bool notify(const void* sender, TArgs& arguments)
+	bool notify(const void* sender, TArgs& arguments) override
 	{
 		Mutex::ScopedLock lock(_mutex);
 		if (_receiverObject)
@@ -84,18 +84,18 @@ public:
 		else return false;
 	}
 
-	[[nodiscard]] bool equals(const AbstractDelegate<TArgs>& other) const
+	[[nodiscard]] bool equals(const AbstractDelegate<TArgs>& other) const override
 	{
 		const Delegate* pOtherDelegate = dynamic_cast<const Delegate*>(other.unwrap());
 		return pOtherDelegate && _receiverObject == pOtherDelegate->_receiverObject && _receiverMethod == pOtherDelegate->_receiverMethod;
 	}
 
-	[[nodiscard]] AbstractDelegate<TArgs>* clone() const
+	[[nodiscard]] AbstractDelegate<TArgs>* clone() const override
 	{
 		return new Delegate(*this);
 	}
 
-	void disable()
+	void disable() override
 	{
 		Mutex::ScopedLock lock(_mutex);
 		_receiverObject = nullptr;

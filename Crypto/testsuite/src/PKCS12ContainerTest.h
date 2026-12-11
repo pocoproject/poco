@@ -24,7 +24,7 @@ class PKCS12ContainerTest: public CppUnit::TestCase
 {
 public:
 	PKCS12ContainerTest(const std::string& name);
-	~PKCS12ContainerTest();
+	~PKCS12ContainerTest() override;
 
 	void testFullPKCS12();
 	void testCertsOnlyPKCS12();
@@ -37,8 +37,8 @@ public:
 	void testIssuedBy();
 	void testPEMWriteDeviceFull();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

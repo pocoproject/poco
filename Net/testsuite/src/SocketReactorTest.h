@@ -30,7 +30,7 @@ class SocketReactorTest: public CppUnit::TestCase
 {
 public:
 	SocketReactorTest(const std::string& name);
-	~SocketReactorTest();
+	~SocketReactorTest() override;
 
 	void testSocketReactor();
 	void testSetSocketReactor();
@@ -44,8 +44,8 @@ public:
 	void testSocketReactorClose();
 	void testConcurrentHandlerRemoval();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

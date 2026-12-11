@@ -22,7 +22,7 @@ class TextIteratorTest: public CppUnit::TestCase
 {
 public:
 	TextIteratorTest(const std::string& name);
-	~TextIteratorTest();
+	~TextIteratorTest() override;
 
 	void testEmptyLatin1();
 	void testOneLatin1();
@@ -39,8 +39,8 @@ public:
 	void testUTF32Invalid2();
 	void testUTF16Invalid();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

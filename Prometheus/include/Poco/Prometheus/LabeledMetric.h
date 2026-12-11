@@ -54,7 +54,7 @@ protected:
 	void setLabelNames(const std::vector<std::string>& labelNames);
 		/// Sets the metric's label names.
 
-	virtual ~LabeledMetric();
+	~LabeledMetric() override;
 		/// Destroys the LabeledMetric.
 
 	[[nodiscard]] static const std::string& validateLabelName(const std::string& name);

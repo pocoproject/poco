@@ -51,16 +51,16 @@ public:
 	{
 	}
 
-	~ContextLocator()
+	~ContextLocator() override
 	{
 	}
 
-	XMLString getPublicId() const
+	XMLString getPublicId() const override
 	{
 		return _publicId;
 	}
 
-	XMLString getSystemId() const
+	XMLString getSystemId() const override
 	{
 		return _systemId;
 	}
@@ -70,12 +70,12 @@ public:
 		return _parser;
 	}
 
-	int getLineNumber() const
+	int getLineNumber() const override
 	{
 		return static_cast<int>(currentLineNumber(_parser));
 	}
 
-	int getColumnNumber() const
+	int getColumnNumber() const override
 	{
 		return static_cast<int>(currentColumnNumber(_parser));
 	}

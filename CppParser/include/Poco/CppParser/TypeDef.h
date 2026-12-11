@@ -32,10 +32,10 @@ public:
 	TypeDef(const std::string& decl, NameSpace* pNameSpace);
 		/// Creates the TypeDef.
 
-	~TypeDef();
+	~TypeDef() override;
 		/// Destroys the TypeDef.
 
-	[[nodiscard]] Symbol::Kind kind() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
 
 	[[nodiscard]] std::string baseType() const;
 		/// Returns the underlying base type.
@@ -49,10 +49,10 @@ public:
 	TypeAlias(const std::string& decl, NameSpace* pNameSpace);
 		/// Creates the TypeAlias.
 
-	~TypeAlias();
+	~TypeAlias() override;
 		/// Destroys the TypeAlias.
 
-	[[nodiscard]] Symbol::Kind kind() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
 
 	[[nodiscard]] std::string baseType() const;
 		/// Returns the underlying base type.

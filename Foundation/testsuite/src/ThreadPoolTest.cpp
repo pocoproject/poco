@@ -134,7 +134,7 @@ public:
 	Worker()
 	{
 	}
-	void run()
+	void run() override
 	{
 		while (!_shutDown)
 		{

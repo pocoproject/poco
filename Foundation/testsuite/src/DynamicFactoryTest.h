@@ -22,12 +22,12 @@ class DynamicFactoryTest: public CppUnit::TestCase
 {
 public:
 	DynamicFactoryTest(const std::string& name);
-	~DynamicFactoryTest();
+	~DynamicFactoryTest() override;
 
 	void testDynamicFactory();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

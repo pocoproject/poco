@@ -44,7 +44,7 @@ public:
 	{
 	}
 
-	void handleEvent(Event* evt)
+	void handleEvent(Event* evt) override
 	{
 		XMLString type = evt->type();
 		XMLString phase;

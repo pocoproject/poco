@@ -62,7 +62,7 @@ public:
 		/// Creates a IntCounter with the given name and help text (via params), and
 		/// registers it with the given registry (if not nullptr).
 
-	~IntCounter();
+	~IntCounter() override;
 		/// Destroys the IntCounter.
 
 	using Metric::help;

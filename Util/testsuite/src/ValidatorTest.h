@@ -22,13 +22,13 @@ class ValidatorTest: public CppUnit::TestCase
 {
 public:
 	ValidatorTest(const std::string& name);
-	~ValidatorTest();
+	~ValidatorTest() override;
 
 	void testRegExpValidator();
 	void testIntValidator();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

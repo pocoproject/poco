@@ -49,21 +49,21 @@ public:
 	AvahiResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
 		/// Creates the AvahiResponder, using the given owner.
 
-	~AvahiResponderImpl();
+	~AvahiResponderImpl() override;
 		/// Destroys the AvahiResponderImpl.
 
 	// DNSSDResponderImpl
-	[[nodiscard]] DNSSDBrowser& browser();
-	ServiceHandle registerService(const Service& service, int options);
-	void unregisterService(ServiceHandle& serviceHandle);
-	RecordHandle addRecord(ServiceHandle serviceHandle, const Record& record);
-	void updateRecord(ServiceHandle serviceHandle, RecordHandle recordHandle, const Record& record);
-	void removeRecord(ServiceHandle serviceHandle, RecordHandle& recordHandle);
-	void start();
-	void stop();
+	[[nodiscard]] DNSSDBrowser& browser() override;
+	ServiceHandle registerService(const Service& service, int options) override;
+	void unregisterService(ServiceHandle& serviceHandle) override;
+	RecordHandle addRecord(ServiceHandle serviceHandle, const Record& record) override;
+	void updateRecord(ServiceHandle serviceHandle, RecordHandle recordHandle, const Record& record) override;
+	void removeRecord(ServiceHandle serviceHandle, RecordHandle& recordHandle) override;
+	void start() override;
+	void stop() override;
 
 	// Runnable
-	void run();
+	void run() override;
 
 	// Implementation
 	[[nodiscard]] static const char* describeError(int code);
@@ -119,7 +119,7 @@ class DNSSD_Avahi_API AvahiResponderImplFactory: public Poco::DNSSD::DNSSDRespon
 	/// A factory for AvahiResponderImplFactory objects.
 {
 public:
-	DNSSDResponderImpl* createResponderImpl(Poco::DNSSD::DNSSDResponder& owner)
+	DNSSDResponderImpl* createResponderImpl(Poco::DNSSD::DNSSDResponder& owner) override
 	{
 		return new AvahiResponderImpl(owner);
 	}

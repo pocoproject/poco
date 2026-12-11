@@ -22,7 +22,7 @@ class SessionPoolTest: public CppUnit::TestCase
 {
 public:
 	SessionPoolTest(const std::string& name);
-	~SessionPoolTest();
+	~SessionPoolTest() override;
 
 	void testSessionPool();
 	void testSessionPoolContainer();
@@ -39,8 +39,8 @@ public:
 	void testPooledSessionNullHolder();
 	void testSessionPoolContainerWaitsForAdd();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,12 +22,12 @@ class JSONFormatterTest: public CppUnit::TestCase
 {
 public:
 	JSONFormatterTest(const std::string& name);
-	~JSONFormatterTest();
+	~JSONFormatterTest() override;
 
 	void testJSONFormatter();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

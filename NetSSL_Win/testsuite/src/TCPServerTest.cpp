@@ -55,7 +55,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			StreamSocket& ss = socket();
 			ss.setReceiveTimeout(Poco::Timespan(10, 0));

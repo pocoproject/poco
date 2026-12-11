@@ -19,7 +19,7 @@ class ToolRegistryTest: public CppUnit::TestCase
 {
 public:
 	ToolRegistryTest(const std::string& name);
-	~ToolRegistryTest();
+	~ToolRegistryTest() override;
 
 	void testRegisterAndExecute();
 	void testReplace();
@@ -31,8 +31,8 @@ public:
 	void testToolResultText();
 	void testContextReachesTheHandler();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

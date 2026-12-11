@@ -174,7 +174,7 @@ public:
 	{
 	}
 
-	~VarHolderImpl() = default;
+	~VarHolderImpl() override = default;
 
 	using DestroysOnlyValue = VarHolderImpl; /// The destructor destroys only the value.
 

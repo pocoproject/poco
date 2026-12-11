@@ -22,15 +22,15 @@ class SharedPtrTest: public CppUnit::TestCase
 {
 public:
 	SharedPtrTest(const std::string& name);
-	~SharedPtrTest();
+	~SharedPtrTest() override;
 
 	void testSharedPtr();
 
 	void testImplicitCast();
 	void testExplicitCast();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

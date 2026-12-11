@@ -35,7 +35,7 @@ namespace
 		{
 		}
 
-		void runTask()
+		void runTask() override
 		{
 			_started = true;
 			try

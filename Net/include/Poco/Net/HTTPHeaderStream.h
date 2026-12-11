@@ -38,11 +38,11 @@ public:
 	using openmode = HTTPBasicStreamBuf::openmode;
 
 	HTTPHeaderStreamBuf(HTTPSession& session, openmode mode);
-	~HTTPHeaderStreamBuf();
+	~HTTPHeaderStreamBuf() override;
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
-	std::streamsize writeToDevice(const char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	HTTPSession& _session;
@@ -55,7 +55,7 @@ class Net_API HTTPHeaderIOS: public virtual std::ios
 {
 public:
 	HTTPHeaderIOS(HTTPSession& session, HTTPHeaderStreamBuf::openmode mode);
-	~HTTPHeaderIOS();
+	~HTTPHeaderIOS() override;
 	[[nodiscard]] HTTPHeaderStreamBuf* rdbuf();
 
 protected:
@@ -68,7 +68,7 @@ class Net_API HTTPHeaderInputStream: public HTTPHeaderIOS, public std::istream
 {
 public:
 	HTTPHeaderInputStream(HTTPSession& session);
-	~HTTPHeaderInputStream();
+	~HTTPHeaderInputStream() override;
 };
 
 
@@ -77,7 +77,7 @@ class Net_API HTTPHeaderOutputStream: public HTTPHeaderIOS, public std::ostream
 {
 public:
 	HTTPHeaderOutputStream(HTTPSession& session);
-	~HTTPHeaderOutputStream();
+	~HTTPHeaderOutputStream() override;
 };
 
 

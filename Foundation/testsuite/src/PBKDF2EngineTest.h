@@ -22,7 +22,7 @@ class PBKDF2EngineTest: public CppUnit::TestCase
 {
 public:
 	PBKDF2EngineTest(const std::string& name);
-	~PBKDF2EngineTest();
+	~PBKDF2EngineTest() override;
 
 	void testPBKDF2a();
 	void testPBKDF2b();
@@ -31,8 +31,8 @@ public:
 	void testPBKDF2e();
 	void testPBKDF2f();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -22,7 +22,7 @@ class ParserWriterTest: public CppUnit::TestCase
 {
 public:
 	ParserWriterTest(const std::string& name);
-	~ParserWriterTest();
+	~ParserWriterTest() override;
 
 	void testParseWriteXHTML();
 	void testParseWriteXHTML2();
@@ -33,8 +33,8 @@ public:
 	void testWriteParseTextCR();
 	void testExternalEntityAttributeSpecified();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -73,7 +73,7 @@ public:
 	{
 	}
 
-	~HandleException() noexcept
+	~HandleException() noexcept override
 		/// Destroys HandleException
 	{
 	}
@@ -86,25 +86,25 @@ public:
 		return *this;
 	}
 
-	[[nodiscard]] const char* name() const noexcept
+	[[nodiscard]] const char* name() const noexcept override
 		/// Returns the name of the exception
 	{
 		return "ODBC handle exception";
 	}
 
-	[[nodiscard]] const char* className() const noexcept
+	[[nodiscard]] const char* className() const noexcept override
 		/// Returns the HandleException class name.
 	{
 		return typeid(*this).name();
 	}
 
-	[[nodiscard]] Poco::Exception* clone() const
+	[[nodiscard]] Poco::Exception* clone() const override
 		/// Clones the HandleException
 	{
 		return new HandleException(*this);
 	}
 
-	[[noreturn]] void rethrow() const
+	[[noreturn]] void rethrow() const override
 		/// Re-throws the HandleException.
 	{
 		throw *this;

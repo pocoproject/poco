@@ -22,7 +22,7 @@ class SecureSyslogTest: public CppUnit::TestCase
 {
 public:
 	SecureSyslogTest(const std::string& name);
-	~SecureSyslogTest();
+	~SecureSyslogTest() override;
 
 	void testRoundTrip();
 	void testSuppliedSocket();
@@ -38,8 +38,8 @@ public:
 	void testBlockingReactorConnection();
 	void testProperties();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

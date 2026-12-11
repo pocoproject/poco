@@ -32,13 +32,13 @@ class XML_API XMLStreamParserException: public Poco::XML::XMLException
 public:
 	XMLStreamParserException(const std::string& name, Poco::UInt64 line, Poco::UInt64 column, const std::string& description);
 	XMLStreamParserException(const XMLStreamParser&, const std::string& description);
-	virtual ~XMLStreamParserException() noexcept;
+	~XMLStreamParserException() noexcept override;
 
-	[[nodiscard]] const char* name() const noexcept;
+	[[nodiscard]] const char* name() const noexcept override;
 	[[nodiscard]] Poco::UInt64 line() const;
 	[[nodiscard]] Poco::UInt64 column() const;
 	[[nodiscard]] const std::string& description() const;
-	[[nodiscard]] virtual const char* what() const noexcept;
+	[[nodiscard]] const char* what() const noexcept override;
 
 private:
 	void init();

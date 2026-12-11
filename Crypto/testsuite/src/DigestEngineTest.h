@@ -22,7 +22,7 @@ class DigestEngineTest: public CppUnit::TestCase
 {
 public:
 	DigestEngineTest(const std::string& name);
-	~DigestEngineTest();
+	~DigestEngineTest() override;
 
 	void testMD5();
 	void testSHA1();
@@ -33,8 +33,8 @@ public:
 	void testFIPSRefusesMD5();
 #endif
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

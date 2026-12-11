@@ -61,7 +61,7 @@ public:
 	Struct(const std::string& decl, bool isClass, NameSpace* pNameSpace);
 		/// Creates the Struct.
 
-	~Struct();
+	~Struct() override;
 		/// Destroys the Struct.
 
 	void addBase(const std::string&, Symbol::Access access, bool isVirtual);
@@ -135,11 +135,11 @@ public:
 	[[nodiscard]] bool isDerived() const;
 		/// Returns true iff the struct or class is derived from another struct or class.
 
-	[[nodiscard]] Symbol::Kind kind() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
+	[[nodiscard]] std::string toString() const override;
 
 	// Namespace
-	[[nodiscard]] Symbol* lookup(const std::string& name) const;
+	[[nodiscard]] Symbol* lookup(const std::string& name) const override;
 	
 private:
 	std::string _decl;

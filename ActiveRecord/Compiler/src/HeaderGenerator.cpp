@@ -83,7 +83,7 @@ void HeaderGenerator::writeClass() const
 	stream()
 		<< "\t" << _class.name << "() = default;\n"
 		<< "\t" << _class.name << "(const " << _class.name << "& other);\n"
-		<< "\t~" << _class.name << "() = default;\n"
+		<< "\t~" << _class.name << "() override = default;\n"
 		<< "\n";
 
 	writeSimpleAccessors();
@@ -95,9 +95,9 @@ void HeaderGenerator::writeClass() const
 	}
 
 	stream()
-		<< "\tvoid insert();\n"
-		<< "\tvoid update();\n"
-		<< "\tvoid remove();\n"
+		<< "\tvoid insert() override;\n"
+		<< "\tvoid update() override;\n"
+		<< "\tvoid remove() override;\n"
 		<< "\n"
 		<< "\tstatic const std::vector<std::string>& columns();\n"
 		<< "\tstatic const std::string& table();\n";
@@ -115,8 +115,7 @@ void HeaderGenerator::writeClass() const
 void HeaderGenerator::writeTypeHandler() const
 {
 	stream()
-		<< "namespace Poco {\n"
-		<< "namespace Data {\n"
+		<< "namespace Poco::Data {\n"
 		<< "\n\n"
 		<< "template <>\n"
 		<< "class TypeHandler<" << fullClassName(_class) << ">\n"
@@ -170,7 +169,7 @@ void HeaderGenerator::writeTypeHandler() const
 		<< "\t}\n"
 		<< "};\n"
 		<< "\n\n"
-		<< "} } // namespace Poco::Data\n";
+		<< "} // namespace Poco::Data\n";
 }
 
 

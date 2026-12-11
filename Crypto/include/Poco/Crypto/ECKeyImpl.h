@@ -67,7 +67,7 @@ public:
 		/// is not null. If a private key file is specified, you don't need to
 		/// specify a public key file. OpenSSL will auto-create it from the private key.
 
-	~ECKeyImpl();
+	~ECKeyImpl() override;
 		/// Destroys the ECKeyImpl.
 
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
@@ -92,7 +92,7 @@ public:
 		/// Returns the OpenSSL EC key.
 #endif
 
-	[[nodiscard]] int size() const;
+	[[nodiscard]] int size() const override;
 		/// Returns the EC key length in bits.
 
 	[[nodiscard]] int groupId() const;
@@ -103,7 +103,7 @@ public:
 
 	void save(const std::string& publicKeyFile,
 		const std::string& privateKeyFile = "",
-		const std::string& privateKeyPassphrase = "") const;
+		const std::string& privateKeyPassphrase = "") const override;
 		/// Exports the public and private keys to the given files.
 		///
 		/// If an empty filename is specified, the corresponding key
@@ -111,7 +111,7 @@ public:
 
 	void save(std::ostream* pPublicKeyStream,
 		std::ostream* pPrivateKeyStream = nullptr,
-		const std::string& privateKeyPassphrase = "") const;
+		const std::string& privateKeyPassphrase = "") const override;
 		/// Exports the public and private key to the given streams.
 		///
 		/// If a null pointer is passed for a stream, the corresponding

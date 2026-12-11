@@ -50,9 +50,9 @@ public:
 		if (_size < 1) throw InvalidArgumentException("size must be > 0");
 	}
 
-	~LRUStrategy() = default;
+	~LRUStrategy() override = default;
 
-	void onAdd(const void*, const KeyValueArgs <TKey, TValue>& args)
+	void onAdd(const void*, const KeyValueArgs <TKey, TValue>& args) override
 	{
 		_keys.push_front(args.key());
 		std::pair<IndexIterator, bool> stat = _keyIndex.insert(std::make_pair(args.key(), _keys.begin()));
@@ -62,7 +62,7 @@ public:
 		}
 	}
 
-	void onRemove(const void*, const TKey& key)
+	void onRemove(const void*, const TKey& key) override
 	{
 		IndexIterator it = _keyIndex.find(key);
 
@@ -73,7 +73,7 @@ public:
 		}
 	}
 
-	void onGet(const void*, const TKey& key)
+	void onGet(const void*, const TKey& key) override
 	{
 		// LRU: in case of an hit, move to begin
 		IndexIterator it = _keyIndex.find(key);
@@ -85,13 +85,13 @@ public:
 		}
 	}
 
-	void onClear(const void*, const EventArgs& args)
+	void onClear(const void*, const EventArgs& args) override
 	{
 		_keys.clear();
 		_keyIndex.clear();
 	}
 
-	void onIsValid(const void*, ValidArgs<TKey>& args)
+	void onIsValid(const void*, ValidArgs<TKey>& args) override
 	{
 		if (_keyIndex.find(args.key()) == _keyIndex.end())
 		{
@@ -99,7 +99,7 @@ public:
 		}
 	}
 
-	void onReplace(const void*, std::set<TKey>& elemsToRemove)
+	void onReplace(const void*, std::set<TKey>& elemsToRemove) override
 	{
 		// Note: replace only informs the cache which elements
 		// it would like to remove!

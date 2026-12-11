@@ -22,13 +22,13 @@ class ThreadLocalTest: public CppUnit::TestCase
 {
 public:
 	ThreadLocalTest(const std::string& name);
-	~ThreadLocalTest();
+	~ThreadLocalTest() override;
 
 	void testLocality();
 	void testAccessors();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

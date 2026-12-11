@@ -22,14 +22,14 @@ class FIFOBufferStreamTest: public CppUnit::TestCase
 {
 public:
 	FIFOBufferStreamTest(const std::string& name);
-	~FIFOBufferStreamTest();
+	~FIFOBufferStreamTest() override;
 
 	void testInput();
 	void testOutput();
 	void testNotify();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

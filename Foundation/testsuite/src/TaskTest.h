@@ -22,15 +22,15 @@ class TaskTest: public CppUnit::TestCase
 {
 public:
 	TaskTest(const std::string& name);
-	~TaskTest();
+	~TaskTest() override;
 
 	void testFinish();
 	void testCancel1();
 	void testCancel2();
 	void testCancelNoStart();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

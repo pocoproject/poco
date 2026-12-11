@@ -64,21 +64,21 @@ public:
 	DOMException(const DOMException& exc);
 		/// Creates a DOMException by copying another one.
 
-	~DOMException() noexcept;
+	~DOMException() noexcept override;
 		/// Destroys the DOMException.
 
 	DOMException& operator = (const DOMException& exc);
 
-	[[nodiscard]] const char* name() const noexcept;
+	[[nodiscard]] const char* name() const noexcept override;
 		/// Returns a static string describing the exception.
 
-	[[nodiscard]] const char* className() const noexcept;
+	[[nodiscard]] const char* className() const noexcept override;
 		/// Returns the name of the exception class.
 
-	[[nodiscard]] Poco::Exception* clone() const;
+	[[nodiscard]] Poco::Exception* clone() const override;
 		/// Creates an exact copy of the exception.
 
-	[[noreturn]] void rethrow() const;
+	[[noreturn]] void rethrow() const override;
 		/// (Re)Throws the exception.
 
 	[[nodiscard]] unsigned short code() const;

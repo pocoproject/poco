@@ -68,7 +68,7 @@ protected:
 	void enumerate(const std::string& key, Keys& range) const override;
 	void removeRaw(const std::string& key) override;
 
-	~SystemConfiguration();
+	~SystemConfiguration() override;
 
 private:
 	[[nodiscard]] static bool getEnv(const std::string& name, std::string& value);

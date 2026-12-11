@@ -147,7 +147,7 @@ public:
 	{
 	}
 
-	~SyncNObserver()
+	~SyncNObserver() override
 	{
 	}
 

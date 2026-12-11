@@ -19,7 +19,7 @@ class StreamIngressTest: public CppUnit::TestCase
 {
 public:
 	StreamIngressTest(const std::string& name);
-	~StreamIngressTest();
+	~StreamIngressTest() override;
 
 	void testFraming();
 	void testParseError();
@@ -28,8 +28,8 @@ public:
 	void testOutputFailureStops();
 	void testNotificationsBeforeReply();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

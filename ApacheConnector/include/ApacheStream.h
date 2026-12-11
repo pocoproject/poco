@@ -25,12 +25,12 @@ public:
 	ApacheStreamBuf(ApacheRequestRec* pApacheRequest, bool haveData = false);
 		/// Creates a ApacheStreamBuf with the given socket.
 
-	~ApacheStreamBuf();
+	~ApacheStreamBuf() override;
 		/// Destroys the SocketStreamBuf.
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
-	std::streamsize writeToDevice(const char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	enum
@@ -54,7 +54,7 @@ public:
 	ApacheIOS(ApacheRequestRec* pApacheRequest, bool haveData = false);
 		/// Creates the ApacheIOS with the given socket.
 
-	~ApacheIOS();
+	~ApacheIOS() override;
 		/// Destroys the ApacheIOS.
 		///
 		/// Flushes the buffer, but does not close the socket.
@@ -77,7 +77,7 @@ public:
 	ApacheOutputStream(ApacheRequestRec* pApacheRequest);
 		/// Creates the ApacheOutputStream with the given socket.
 
-	~ApacheOutputStream();
+	~ApacheOutputStream() override;
 		/// Destroys the ApacheOutputStream.
 		///
 		/// Flushes the buffer.
@@ -95,7 +95,7 @@ public:
 	ApacheInputStream(ApacheRequestRec* pApacheRequest);
 		/// Creates the ApacheInputStream with the given socket.
 
-	~ApacheInputStream();
+	~ApacheInputStream() override;
 		/// Destroys the ApacheInputStream.
 };
 

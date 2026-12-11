@@ -22,7 +22,7 @@ class StreamConverterTest: public CppUnit::TestCase
 {
 public:
 	StreamConverterTest(const std::string& name);
-	~StreamConverterTest();
+	~StreamConverterTest() override;
 
 	void testIdentityASCIIIn();
 	void testIdentityASCIIOut();
@@ -39,8 +39,8 @@ public:
 	void testFaultyEncodingIn();
 	void testFaultyEncodingOut();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

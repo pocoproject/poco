@@ -40,7 +40,7 @@ public:
 	{
 	}
 
-	~LRUCache() = default;
+	~LRUCache() override = default;
 
 	LRUCache(const LRUCache& aCache) = delete;
 	LRUCache& operator=(const LRUCache& aCache) = delete;

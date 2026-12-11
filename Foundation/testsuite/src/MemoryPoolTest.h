@@ -22,7 +22,7 @@ class MemoryPoolTest: public CppUnit::TestCase
 {
 public:
 	MemoryPoolTest(const std::string& name);
-	~MemoryPoolTest();
+	~MemoryPoolTest() override;
 
 	void testMemoryPool();
 	void testFastMemoryPool();
@@ -30,8 +30,8 @@ public:
 	void testFastMemoryPoolObserversDuringGetAndRelease();
 	void memoryPoolBenchmark();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

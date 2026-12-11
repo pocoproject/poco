@@ -22,7 +22,7 @@ class DateTimeParserTest: public CppUnit::TestCase
 {
 public:
 	DateTimeParserTest(const std::string& name);
-	~DateTimeParserTest();
+	~DateTimeParserTest() override;
 
 	void testISO8601();
 	void testISO8601Frac();
@@ -41,8 +41,8 @@ public:
 	void testParseMonth();
 	void testParseDayOfWeek();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

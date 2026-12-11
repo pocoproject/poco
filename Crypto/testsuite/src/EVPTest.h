@@ -22,7 +22,7 @@ class EVPTest: public CppUnit::TestCase
 {
 public:
 	EVPTest(const std::string& name);
-	~EVPTest();
+	~EVPTest() override;
 
 	void testRSAEVPPKey();
 	void testRSAEVPSaveLoadStream();
@@ -58,8 +58,8 @@ public:
 	void testDuplicateUnsupportedKeyType();
 #endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

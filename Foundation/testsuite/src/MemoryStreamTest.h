@@ -22,7 +22,7 @@ class MemoryStreamTest: public CppUnit::TestCase
 {
 public:
 	MemoryStreamTest(const std::string& name);
-	~MemoryStreamTest();
+	~MemoryStreamTest() override;
 
 	void testInput();
 	void testOutput();
@@ -34,8 +34,8 @@ public:
 	void testSeekReturnsNewPosition();
 	void testSeekLargeBuffer();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

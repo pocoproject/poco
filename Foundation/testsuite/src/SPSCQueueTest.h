@@ -23,7 +23,7 @@ class SPSCQueueTest: public CppUnit::TestCase
 {
 public:
 	SPSCQueueTest(const std::string& name);
-	~SPSCQueueTest();
+	~SPSCQueueTest() override;
 
 	void testBasicPushPop();
 	void testCapacity();
@@ -34,8 +34,8 @@ public:
 	void testSPSCThreaded();
 	void testHighThroughput();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

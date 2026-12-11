@@ -22,7 +22,7 @@ class HMACEngineTest: public CppUnit::TestCase
 {
 public:
 	HMACEngineTest(const std::string& name);
-	~HMACEngineTest();
+	~HMACEngineTest() override;
 
 	void testHMAC_MD5();
 	void testHMAC_SHA2_224();
@@ -30,8 +30,8 @@ public:
 	void testHMAC_SHA2_384();
 	void testHMAC_SHA2_512();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

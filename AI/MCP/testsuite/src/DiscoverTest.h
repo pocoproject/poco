@@ -19,7 +19,7 @@ class DiscoverTest: public CppUnit::TestCase
 {
 public:
 	DiscoverTest(const std::string& name);
-	~DiscoverTest();
+	~DiscoverTest() override;
 
 	void testDiscover();
 	void testDiscoverCapabilities();
@@ -34,8 +34,8 @@ public:
 	void testUnadvertisedCapabilities();
 	void testContextFromMeta();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

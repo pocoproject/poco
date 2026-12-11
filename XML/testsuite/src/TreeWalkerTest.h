@@ -22,15 +22,15 @@ class TreeWalkerTest: public CppUnit::TestCase
 {
 public:
 	TreeWalkerTest(const std::string& name);
-	~TreeWalkerTest();
+	~TreeWalkerTest() override;
 
 	void testShowAll();
 	void testShowElements();
 	void testFilter();
 	void testShowNothing();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

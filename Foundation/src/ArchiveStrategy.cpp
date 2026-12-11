@@ -42,7 +42,7 @@ public:
 	{
 	}
 
-	~ArchiveCompressor()
+	~ArchiveCompressor() override
 	{
 	}
 

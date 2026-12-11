@@ -22,13 +22,13 @@ class CountingStreamTest: public CppUnit::TestCase
 {
 public:
 	CountingStreamTest(const std::string& name);
-	~CountingStreamTest();
+	~CountingStreamTest() override;
 
 	void testInput();
 	void testOutput();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

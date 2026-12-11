@@ -27,7 +27,7 @@ class NetworkInterfaceTest: public CppUnit::TestCase
 {
 public:
 	NetworkInterfaceTest(const std::string& name);
-	~NetworkInterfaceTest();
+	~NetworkInterfaceTest() override;
 
 	void testMap();
 	void testList();
@@ -38,8 +38,8 @@ public:
 	void testMapUpOnly();
 	void testListMapConformance();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

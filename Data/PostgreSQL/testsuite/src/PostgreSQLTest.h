@@ -33,7 +33,7 @@ class PostgreSQLTest: public CppUnit::TestCase
 {
 public:
 	PostgreSQLTest(const std::string& name);
-	~PostgreSQLTest();
+	~PostgreSQLTest() override;
 
 	void testConnectNoDB();
 	void testFailedConnectParams();
@@ -131,8 +131,8 @@ public:
     void testTransactionWithReconnect();
 	void testSqlState();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

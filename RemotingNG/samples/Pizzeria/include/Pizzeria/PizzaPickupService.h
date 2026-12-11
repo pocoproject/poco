@@ -31,7 +31,7 @@ public:
 	PizzaPickupService();
 		/// Creates the PizzaPickupService.
 
-	virtual ~PizzaPickupService();
+	~PizzaPickupService() override;
 		/// Destroys the PizzaPickupService.
 
 	//@ remote
@@ -46,7 +46,7 @@ public:
 	//@ synchronized = "true"
 	//@ $pizza = {order = 2}
 	//@ $deliverTo = {order = 1}
-	Poco::DateTime order(const Pizza& pizza, const DeliveryAddress& deliverTo);
+	Poco::DateTime order(const Pizza& pizza, const DeliveryAddress& deliverTo) override;
 		/// Order a pizza, send it to the given deliveryAddress.
 		/// Returns the expected time when the Pizza will arrive.
 		/// Note that when we override a method it must be equal even for all annotations

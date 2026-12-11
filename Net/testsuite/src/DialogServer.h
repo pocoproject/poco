@@ -30,14 +30,14 @@ public:
 	DialogServer(bool acceptCommands = true);
 		/// Creates the DialogServer.
 
-	~DialogServer();
+	~DialogServer() override;
 		/// Destroys the DialogServer.
 
 	Poco::UInt16 port() const;
 		/// Returns the port the echo server is
 		/// listening on.
 
-	void run();
+	void run() override;
 		/// Does the work.
 
 	const std::string& lastCommand() const;

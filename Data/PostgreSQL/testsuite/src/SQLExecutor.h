@@ -34,7 +34,7 @@ public:
 	};
 
 	SQLExecutor(const std::string& name, Poco::Data::Session* _pSession);
-	~SQLExecutor();
+	~SQLExecutor() override;
 
 	void oidPostgreSQLTest(std::string host, std::string user, std::string pwd, std::string db, std::string port, const char* tableCreateString, const Oid anOIDArray[]);
 		/// This function verifies the PostgreSQL Column type OIDs are consistent between releases

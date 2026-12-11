@@ -29,7 +29,7 @@ public:
 	};
 
 	FileChannelTest(const std::string& name);
-	~FileChannelTest();
+	~FileChannelTest() override;
 
 	void testRotateNever();
 	void testFlushing();
@@ -62,8 +62,8 @@ public:
 	void testWrongPurgeOption();
 	void testPurgeByStrategy();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

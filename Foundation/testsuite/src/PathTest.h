@@ -22,7 +22,7 @@ class PathTest: public CppUnit::TestCase
 {
 public:
 	PathTest(const std::string& name);
-	~PathTest();
+	~PathTest() override;
 
 	void testParseUnix1();
 	void testParseUnix2();
@@ -64,8 +64,8 @@ public:
 	void testSelf();
 	void testRejectEmbeddedNul();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

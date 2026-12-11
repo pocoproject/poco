@@ -22,7 +22,7 @@ class NodeTest: public CppUnit::TestCase
 {
 public:
 	NodeTest(const std::string& name);
-	~NodeTest();
+	~NodeTest() override;
 
 	void testInsert();
 	void testAppend();
@@ -38,8 +38,8 @@ public:
 	void testReplaceFragment2();
 	void testReplaceFragment3();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

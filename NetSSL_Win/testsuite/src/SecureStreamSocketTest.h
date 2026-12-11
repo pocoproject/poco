@@ -23,7 +23,7 @@ class SecureStreamSocketTest: public CppUnit::TestCase
 {
 public:
 	SecureStreamSocketTest(const std::string& name);
-	~SecureStreamSocketTest();
+	~SecureStreamSocketTest() override;
 
 	void testSendReceive();
 	void testPeek();
@@ -55,8 +55,8 @@ public:
 	void testReconnectAfterCloseNotify();
 	void testAbortConnectionIdle();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

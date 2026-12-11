@@ -22,12 +22,12 @@ class UDPServerTest: public CppUnit::TestCase
 {
 public:
 	UDPServerTest(const std::string& name);
-	~UDPServerTest();
+	~UDPServerTest() override;
 
 	void testServer();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

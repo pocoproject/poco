@@ -22,12 +22,12 @@ class WinConfigurationTest: public CppUnit::TestCase
 {
 public:
 	WinConfigurationTest(const std::string& name);
-	~WinConfigurationTest();
+	~WinConfigurationTest() override;
 
 	void testConfiguration();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

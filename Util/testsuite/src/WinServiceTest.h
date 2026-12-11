@@ -10,14 +10,14 @@
 class WinServiceTest : public CppUnit::TestCase {
 public:
 	WinServiceTest(const std::string& name);
-	~WinServiceTest();
+	~WinServiceTest() override;
 
 	void testServiceCouldCreatedWithExistingConnection();
 	void testServiceReturnsTrueIfStopped();
 	void testServiceReturnsFailureActionConfigured();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

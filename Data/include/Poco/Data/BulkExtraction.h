@@ -108,7 +108,7 @@ public:
 		return _rResult.size();
 	}
 
-	virtual void reset() override
+	void reset() override
 	{
 	}
 

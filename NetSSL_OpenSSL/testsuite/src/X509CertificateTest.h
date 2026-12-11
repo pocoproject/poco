@@ -22,7 +22,7 @@ class X509CertificateTest: public CppUnit::TestCase
 {
 public:
 	X509CertificateTest(const std::string& name);
-	~X509CertificateTest();
+	~X509CertificateTest() override;
 
 	void testVerifyWildcard();
 	void testVerifyPartialWildcard();
@@ -39,8 +39,8 @@ public:
 	void testVerifyIgnoresOtherCertificateErrors();
 	void testInvalidCertificateExceptionName();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

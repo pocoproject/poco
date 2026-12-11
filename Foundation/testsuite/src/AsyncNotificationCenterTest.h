@@ -31,7 +31,7 @@ class AsyncNotificationCenterTest: public CppUnit::TestCase
 {
 public:
 	AsyncNotificationCenterTest(const std::string& name);
-	~AsyncNotificationCenterTest();
+	~AsyncNotificationCenterTest() override;
 
 	void testAsyncObserver();
 		/// Tests AsyncObserver with NotificationCenter (async dispatch in observer's own thread)
@@ -87,8 +87,8 @@ public:
 	void testEdgeCases();
 		/// Tests edge cases: empty observer list, stress testing, dynamic observer registration
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

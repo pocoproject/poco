@@ -41,7 +41,7 @@ public:
 	{
 	}
 
-	void handlePart(const MessageHeader& header, std::istream& stream)
+	void handlePart(const MessageHeader& header, std::istream& stream) override
 	{
 		_type = header.get("Content-Type", "(unspecified)");
 		if (header.has("Content-Disposition"))
@@ -95,7 +95,7 @@ public:
 	{
 	}
 
-	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+	void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 	{
 		MyPartHandler partHandler;
 		HTMLForm form(request, request.stream(), partHandler);
@@ -172,7 +172,7 @@ public:
 	{
 	}
 
-	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request)
+	HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 	{
 		return new FormRequestHandler;
 	}

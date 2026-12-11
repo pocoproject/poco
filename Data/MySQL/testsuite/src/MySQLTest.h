@@ -37,7 +37,7 @@ class MySQLTest: public CppUnit::TestCase
 {
 public:
 	MySQLTest(const std::string& name);
-	~MySQLTest();
+	~MySQLTest() override;
 
 	void testBareboneMySQL();
 
@@ -116,8 +116,8 @@ public:
 	void testSessionPoolAndUnicode();
 	void testSessionPoolResetCharacterSet();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

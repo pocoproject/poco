@@ -28,7 +28,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		*_count = 0;
 		for (int i = 0; i < _n; ++i)

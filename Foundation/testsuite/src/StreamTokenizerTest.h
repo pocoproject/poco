@@ -22,7 +22,7 @@ class StreamTokenizerTest: public CppUnit::TestCase
 {
 public:
 	StreamTokenizerTest(const std::string& name);
-	~StreamTokenizerTest();
+	~StreamTokenizerTest() override;
 
 	void testTokenizer1();
 	void testTokenizer2();
@@ -32,8 +32,8 @@ public:
 	void testTokenizer6();
 	void testTokenizer7();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

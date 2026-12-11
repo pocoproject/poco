@@ -23,7 +23,7 @@ class SpinlockMutexTest: public CppUnit::TestCase
 {
 public:
 	SpinlockMutexTest(const std::string& name);
-	~SpinlockMutexTest();
+	~SpinlockMutexTest() override;
 
 	void testLock();
 	void testTryLock();
@@ -32,8 +32,8 @@ public:
 	void testAdaptiveSpinning();
 	void testContention();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

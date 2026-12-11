@@ -22,7 +22,7 @@ class NumberFormatterTest: public CppUnit::TestCase
 {
 public:
 	NumberFormatterTest(const std::string& name);
-	~NumberFormatterTest();
+	~NumberFormatterTest() override;
 
 	void testFormat();
 	void testFormat0();
@@ -31,8 +31,8 @@ public:
 	void testFormatFloat();
 	void testAppend();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

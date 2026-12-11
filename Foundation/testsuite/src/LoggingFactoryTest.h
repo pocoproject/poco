@@ -22,13 +22,13 @@ class LoggingFactoryTest: public CppUnit::TestCase
 {
 public:
 	LoggingFactoryTest(const std::string& name);
-	~LoggingFactoryTest();
+	~LoggingFactoryTest() override;
 
 	void testBuiltins();
 	void testCustom();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

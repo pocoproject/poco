@@ -34,15 +34,15 @@ class XML_API Comment: public CharacterData
 {
 public:
 	// Node
-	[[nodiscard]] const XMLString& nodeName() const;
-	[[nodiscard]] unsigned short nodeType() const;
+	[[nodiscard]] const XMLString& nodeName() const override;
+	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
 	Comment(Document* pOwnerDocument, const XMLString& data);
 	Comment(Document* pOwnerDocument, const Comment& comment);
-	~Comment();
+	~Comment() override;
 
-	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const;
+	[[nodiscard]] Node* copyNode(bool deep, Document* pOwnerDocument) const override;
 
 private:
 	static const XMLString NODE_NAME;

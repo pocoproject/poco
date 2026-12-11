@@ -29,7 +29,7 @@ class HTTPSClientSessionTest: public CppUnit::TestCase
 {
 public:
 	HTTPSClientSessionTest(const std::string& name);
-	~HTTPSClientSessionTest();
+	~HTTPSClientSessionTest() override;
 
 	void testFromSocket();
 	void testGetSmall();
@@ -72,8 +72,8 @@ public:
 	void testSessionPool();
 	void testDecryptedStrayDataPreventsReuse();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

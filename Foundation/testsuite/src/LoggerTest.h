@@ -22,7 +22,7 @@ class LoggerTest: public CppUnit::TestCase
 {
 public:
 	LoggerTest(const std::string& name);
-	~LoggerTest();
+	~LoggerTest() override;
 
 	void testLogger();
 	void testFormat();
@@ -45,8 +45,8 @@ public:
 	void testLogWhileThreadEnds();
 	void testChannelsReleasedAtExit();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

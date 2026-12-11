@@ -34,7 +34,7 @@ public:
 	FileStreamBuf();
 		/// Creates a FileStreamBuf.
 
-	~FileStreamBuf();
+	~FileStreamBuf() override;
 		/// Destroys the FileStream.
 
 	void open(const std::string& path, std::ios::openmode mode);

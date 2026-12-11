@@ -37,7 +37,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			_mutex.lock();
 			_cond.wait(_mutex);
@@ -66,7 +66,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			_mutex.lock();
 			if (_cond.tryWait(_mutex, 10000))

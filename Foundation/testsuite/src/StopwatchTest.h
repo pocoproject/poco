@@ -22,12 +22,12 @@ class StopwatchTest: public CppUnit::TestCase
 {
 public:
 	StopwatchTest(const std::string& name);
-	~StopwatchTest();
+	~StopwatchTest() override;
 
 	void testStopwatch();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

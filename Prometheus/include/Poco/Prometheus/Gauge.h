@@ -118,7 +118,7 @@ public:
 		/// Creates a Gauge with the given name and params, and
 		/// registers it with the given registry (if not nullptr).
 
-	~Gauge();
+	~Gauge() override;
 		/// Destroys the Gauge.
 
 	using LabeledMetric::help;

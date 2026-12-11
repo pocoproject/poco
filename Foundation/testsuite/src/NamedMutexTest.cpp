@@ -31,7 +31,7 @@ namespace
 	class TestLock: public Runnable
 	{
 	public:
-		void run()
+		void run() override
 		{
 
 			testMutex.lock();
@@ -55,7 +55,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			if (testMutex.tryLock())
 			{

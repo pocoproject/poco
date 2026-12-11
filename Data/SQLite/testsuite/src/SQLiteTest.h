@@ -29,7 +29,7 @@ class SQLiteTest: public CppUnit::TestCase
 {
 public:
 	SQLiteTest(const std::string& name);
-	~SQLiteTest();
+	~SQLiteTest() override;
 
 	void testBind();
 	void testBinding();
@@ -182,8 +182,8 @@ public:
 	void testTrailingComment();
 	void testSelectAffectedRowCount();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static void sqliteUpdateCallbackFn(void*, int, const char*, const char*, long long);
 	static int sqliteCommitCallbackFn(void*);

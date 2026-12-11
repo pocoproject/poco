@@ -23,7 +23,7 @@ class GlobTest: public CppUnit::TestCase
 {
 public:
 	GlobTest(const std::string& name);
-	~GlobTest();
+	~GlobTest() override;
 
 	void testMatchChars();
 	void testMatchQM();
@@ -38,8 +38,8 @@ public:
 	void testMatchManyAsterisksInBoundedTime();
 	void testMatchConst();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

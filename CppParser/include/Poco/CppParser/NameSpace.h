@@ -43,7 +43,7 @@ public:
 	NameSpace(const std::string& name, NameSpace* pNameSpace = nullptr, bool isInline = false);
 		/// Creates the NameSpace.
 
-	~NameSpace();
+	~NameSpace() override;
 		/// Destroys the NameSpace.
 
 	void addSymbol(Symbol* pSymbol);
@@ -120,8 +120,8 @@ public:
 	void setInline(bool isInline);
 		/// Sets the inline flag for this namespace.
 
-	[[nodiscard]] Symbol::Kind kind() const;
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
+	[[nodiscard]] std::string toString() const override;
 
 private:
 	[[nodiscard]] Symbol* lookup(const std::string& name, std::set<const NameSpace*>& alreadyVisited, bool qualified = false) const;

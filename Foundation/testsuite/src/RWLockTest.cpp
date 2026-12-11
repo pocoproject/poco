@@ -30,7 +30,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		int lastCount = 0;
 		for (int i = 0; i < 10000; ++i)
@@ -80,7 +80,7 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		int lastCount = 0;
 		for (int i = 0; i < 10000; ++i)

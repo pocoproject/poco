@@ -347,7 +347,7 @@ namespace
 		}
 
 	protected:
-		~NamedChannel()
+		~NamedChannel() override
 		{
 			// nothing is left waiting, whatever became of the test
 			answer();

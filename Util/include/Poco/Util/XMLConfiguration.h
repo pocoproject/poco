@@ -165,7 +165,7 @@ protected:
 	void enumerate(const std::string& key, Keys& range) const override;
 	void removeRaw(const std::string& key) override;
 
-	~XMLConfiguration();
+	~XMLConfiguration() override;
 
 private:
 	using Document = Poco::XML::Document;

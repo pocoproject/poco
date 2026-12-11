@@ -34,12 +34,12 @@ public:
 	AutoDetectStreamBuf(std::istream& in, const std::string& prefix, const std::string& postfix, bool reposition, std::streamoff start, bool needsZip64);
 		/// Creates the AutoDetectStream.
 
-	~AutoDetectStreamBuf();
+	~AutoDetectStreamBuf() override;
 		/// Destroys the AutoDetectStream.
 
 protected:
-	std::streamsize readFromDevice(char* buffer, std::streamsize length);
-	std::streamsize writeToDevice(const char* buffer, std::streamsize length);
+	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+	std::streamsize writeToDevice(const char* buffer, std::streamsize length) override;
 
 private:
 	enum
@@ -70,7 +70,7 @@ public:
 		/// Creates the basic stream and connects it
 		/// to the given input stream.
 
-	~AutoDetectIOS();
+	~AutoDetectIOS() override;
 		/// Destroys the stream.
 
 	AutoDetectStreamBuf* rdbuf();
@@ -89,7 +89,7 @@ public:
 	explicit AutoDetectInputStream(std::istream& istr, const std::string& prefix = std::string(), const std::string& postfix = std::string(), bool reposition = false, std::streamoff start = 0, bool needsZip64 = false);
 		/// Creates the AutoDetectInputStream and connects it to the underlying stream.
 
-	~AutoDetectInputStream();
+	~AutoDetectInputStream() override;
 		/// Destroys the AutoDetectInputStream.
 };
 

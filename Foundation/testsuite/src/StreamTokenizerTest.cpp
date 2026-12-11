@@ -32,16 +32,16 @@ public:
 	{
 	}
 
-	~IdentifierToken()
+	~IdentifierToken() override
 	{
 	}
 
-	Class tokenClass() const
+	Class tokenClass() const override
 	{
 		return Token::IDENTIFIER_TOKEN;
 	}
 
-	bool start(char c, std::istream& istr)
+	bool start(char c, std::istream& istr) override
 	{
 		if ((int)c != -1 && Ascii::isAlpha(c))
 		{
@@ -51,7 +51,7 @@ public:
 		else return false;
 	}
 
-	void finish(std::istream& istr)
+	void finish(std::istream& istr) override
 	{
 		int c = istr.peek();
 		while ((int)c != -1 && Ascii::isAlphaNumeric(c))
@@ -71,16 +71,16 @@ public:
 	{
 	}
 
-	~IntLiteralToken()
+	~IntLiteralToken() override
 	{
 	}
 
-	Class tokenClass() const
+	Class tokenClass() const override
 	{
 		return Token::INTEGER_LITERAL_TOKEN;
 	}
 
-	bool start(char c, std::istream& istr)
+	bool start(char c, std::istream& istr) override
 	{
 		if ((int)c != -1 && Ascii::isDigit(c))
 		{
@@ -90,7 +90,7 @@ public:
 		else return false;
 	}
 
-	void finish(std::istream& istr)
+	void finish(std::istream& istr) override
 	{
 		int c = istr.peek();
 		while ((int)c != -1 && Ascii::isDigit(c))

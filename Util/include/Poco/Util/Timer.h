@@ -72,7 +72,7 @@ public:
 
 	Timer& operator = (const Timer&) = delete;
 
-	~Timer();
+	~Timer() override;
 		/// Destroys the Timer, cancelling all pending tasks.
 
 	void cancel(bool wait = false);

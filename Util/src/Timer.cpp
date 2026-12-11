@@ -32,7 +32,7 @@ public:
 	{
 	}
 
-	~TimerNotification() = default;
+	~TimerNotification() override = default;
 
 	virtual bool execute() = 0;
 
@@ -54,7 +54,7 @@ public:
 	{
 	}
 
-	~StopNotification() = default;
+	~StopNotification() override = default;
 
 	bool execute() override
 	{
@@ -72,7 +72,7 @@ public:
 	{
 	}
 
-	~CancelNotification() = default;
+	~CancelNotification() override = default;
 
 	bool execute() override
 	{
@@ -122,7 +122,7 @@ public:
 	{
 	}
 
-	~TaskNotification() = default;
+	~TaskNotification() override = default;
 
 	TimerTask::Ptr task()
 	{
@@ -168,7 +168,7 @@ public:
 	{
 	}
 
-	~PeriodicTaskNotification() = default;
+	~PeriodicTaskNotification() override = default;
 
 	bool execute() override
 	{
@@ -201,7 +201,7 @@ public:
 	{
 	}
 
-	~FixedRateTaskNotification() = default;
+	~FixedRateTaskNotification() override = default;
 
 	bool execute() override
 	{

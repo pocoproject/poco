@@ -22,13 +22,13 @@ class NamedMutexTest: public CppUnit::TestCase
 {
 public:
 	NamedMutexTest(const std::string& name);
-	~NamedMutexTest();
+	~NamedMutexTest() override;
 
 	void testLock();
 	void testTryLock();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

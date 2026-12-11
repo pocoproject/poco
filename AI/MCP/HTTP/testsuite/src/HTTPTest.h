@@ -20,7 +20,7 @@ class HTTPTest: public CppUnit::TestCase
 {
 public:
 	HTTPTest(const std::string& name);
-	~HTTPTest();
+	~HTTPTest() override;
 
 	void testRoundTrip();
 	void testStandardHeaders();
@@ -55,8 +55,8 @@ public:
 	void testEventStreamReader();
 	void testReadAtMostStopsAtTheLimit();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

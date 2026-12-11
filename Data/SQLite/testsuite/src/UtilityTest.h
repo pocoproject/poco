@@ -22,7 +22,7 @@ class UtilityTest: public CppUnit::TestCase
 {
 public:
 	UtilityTest(const std::string& name);
-	~UtilityTest();
+	~UtilityTest() override;
 
 	void testRenderValue();
 	void testBoundSQLQuestion();
@@ -61,8 +61,8 @@ public:
 	void testBoundSQLHashComment();
 	void testBoundSQLUnreadableBulk();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 };

@@ -36,7 +36,7 @@ public:
 	{
 	}
 
-	~TCPConnectionNotification()
+	~TCPConnectionNotification() override
 	{
 	}
 

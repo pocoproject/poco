@@ -46,13 +46,13 @@ public:
 	};
 
 	// TextEncoding
-	[[nodiscard]] const char* canonicalName() const;
-	[[nodiscard]] bool isA(const std::string& encodingName) const;
-	[[nodiscard]] const CharacterMap& characterMap() const;
-	[[nodiscard]] int convert(const unsigned char* bytes) const;
-	[[nodiscard]] int convert(int ch, unsigned char* bytes, int length) const;
-	[[nodiscard]] int queryConvert(const unsigned char* bytes, int length) const;
-	[[nodiscard]] int sequenceLength(const unsigned char* bytes, int length) const;
+	[[nodiscard]] const char* canonicalName() const override;
+	[[nodiscard]] bool isA(const std::string& encodingName) const override;
+	[[nodiscard]] const CharacterMap& characterMap() const override;
+	[[nodiscard]] int convert(const unsigned char* bytes) const override;
+	[[nodiscard]] int convert(int ch, unsigned char* bytes, int length) const override;
+	[[nodiscard]] int queryConvert(const unsigned char* bytes, int length) const override;
+	[[nodiscard]] int sequenceLength(const unsigned char* bytes, int length) const override;
 
 protected:
 	DoubleByteEncoding(const char** names, const TextEncoding::CharacterMap& charMap, const Mapping mappingTable[], std::size_t mappingTableSize, const Mapping reverseMappingTable[], std::size_t reverseMappingTableSize);
@@ -88,7 +88,7 @@ protected:
 		///
 		/// Items in both tables must be sorted by from, in ascending order.
 
-	~DoubleByteEncoding();
+	~DoubleByteEncoding() override;
 		/// Destroys the DoubleByteEncoding.
 
 	[[nodiscard]] int map(Poco::UInt16 encoded) const;

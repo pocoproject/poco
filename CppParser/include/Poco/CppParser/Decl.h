@@ -33,13 +33,13 @@ public:
 	Decl(const std::string& decl, NameSpace* pNameSpace);
 		/// Creates the Decl.
 
-	~Decl();
+	~Decl() override;
 		/// Destroys the Decl.
 
 	[[nodiscard]] const std::string& declaration() const;
 		/// Returns the declaration.
 
-	[[nodiscard]] std::string toString() const;
+	[[nodiscard]] std::string toString() const override;
 
 protected:
 	Decl(const std::string& decl, std::size_t declaratorLength, NameSpace* pNameSpace);

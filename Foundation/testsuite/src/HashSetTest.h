@@ -22,15 +22,15 @@ class HashSetTest: public CppUnit::TestCase
 {
 public:
 	HashSetTest(const std::string& name);
-	~HashSetTest();
+	~HashSetTest() override;
 
 	void testInsert();
 	void testErase();
 	void testIterator();
 	void testConstIterator();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

@@ -24,7 +24,7 @@ class BinaryReaderWriterTest: public CppUnit::TestCase
 {
 public:
 	BinaryReaderWriterTest(const std::string& name);
-	~BinaryReaderWriterTest();
+	~BinaryReaderWriterTest() override;
 
 	void testNative();
 	void testBigEndian();
@@ -40,8 +40,8 @@ public:
 	void write(Poco::BinaryWriter& writer);
 	void read(Poco::BinaryReader& reader);
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

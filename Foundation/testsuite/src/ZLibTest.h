@@ -22,7 +22,7 @@ class ZLibTest: public CppUnit::TestCase
 {
 public:
 	ZLibTest(const std::string& name);
-	~ZLibTest();
+	~ZLibTest() override;
 
 	void testDeflate1();
 	void testDeflate2();
@@ -40,8 +40,8 @@ public:
 	void testInflateResetAfterError();
 	void testInflateResetAfterTrailerError();
 
-	void setUp();
-	void tearDown();
+	void setUp() override;
+	void tearDown() override;
 
 	static CppUnit::Test* suite();
 

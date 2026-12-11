@@ -177,7 +177,7 @@ namespace
 		{
 		}
 
-		void run()
+		void run() override
 		{
 			{
 				Poco::FastMutex::ScopedLock lock(_mutex);

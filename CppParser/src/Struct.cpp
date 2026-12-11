@@ -242,7 +242,7 @@ Function* Struct::findFunction(const std::string& signature) const
 bool Struct::hasVirtualDestructor() const
 {
 	const auto* pFunc = destructor();
-	if (pFunc && (pFunc->flags() & Function::FN_VIRTUAL))
+	if (pFunc != nullptr && (pFunc->flags() & (Function::FN_VIRTUAL | Function::FN_OVERRIDE | Function::FN_FINAL)))
 		return true;
 	for (const auto& base : _bases)
 	{

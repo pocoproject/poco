@@ -51,16 +51,16 @@ public:
 		///
 		/// Throws an OpenFileException if the file cannot be opened.
 
-	~FilePartSource();
+	~FilePartSource() override;
 		/// Destroys the FilePartSource.
 
-	[[nodiscard]] std::istream& stream();
+	[[nodiscard]] std::istream& stream() override;
 		/// Returns a file input stream for the given file.
 
-	[[nodiscard]] const std::string& filename() const;
+	[[nodiscard]] const std::string& filename() const override;
 		/// Returns the filename portion of the path.
 
-	[[nodiscard]] std::streamsize getContentLength() const;
+	[[nodiscard]] std::streamsize getContentLength() const override;
 		/// Returns the file size.
 
 private:

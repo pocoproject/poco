@@ -52,7 +52,7 @@ public:
 	HTTPAuthenticationParams(const HTTPAuthenticationParams& authParams);
 		/// Creates a HTTPAuthenticationParams by copying another one.
 
-	virtual ~HTTPAuthenticationParams();
+	~HTTPAuthenticationParams() override;
 		/// Destroys the HTTPAuthenticationParams.
 
 	HTTPAuthenticationParams& operator = (const HTTPAuthenticationParams& authParams);

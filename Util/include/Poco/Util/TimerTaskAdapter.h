@@ -45,13 +45,13 @@ public:
 	{
 	}
 
-	void run()
+	void run() override
 	{
 		(_pObject->*_method)(*this);
 	}
 
 protected:
-	~TimerTaskAdapter() = default;
+	~TimerTaskAdapter() override = default;
 		/// Destroys the TimerTaskAdapter.
 
 private:

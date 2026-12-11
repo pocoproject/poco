@@ -35,10 +35,10 @@ public:
 	Parameter(const std::string& decl, Function* pFunction);
 		/// Creates the Parameter.
 
-	~Parameter();
+	~Parameter() override;
 		/// Destroys the Parameter.
 
-	[[nodiscard]] Symbol::Kind kind() const;
+	[[nodiscard]] Symbol::Kind kind() const override;
 
 	[[nodiscard]] bool isReference() const;
 		/// Returns true iff the parameter is a reference.
