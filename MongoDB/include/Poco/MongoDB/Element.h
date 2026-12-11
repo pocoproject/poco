@@ -18,6 +18,8 @@
 #define MongoDB_Element_INCLUDED
 
 
+#include "Poco/BSON/BSONTimestamp.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/DateTime.h"
@@ -273,23 +275,14 @@ inline void BSONReader::read<Timestamp>(Timestamp& to)
 {
 	Poco::Int64 value = 0;
 	_reader >> value;
-	// Milliseconds, clamped to the range DateTime accepts, so that formatting a
-	// parsed document cannot fail.
-	static const Timestamp::TimeVal minTime = DateTime(-4713, 1, 1).timestamp().epochMicroseconds();
-	static const Timestamp::TimeVal maxTime = DateTime(9999, 12, 31, 23, 59, 59, 999, 999).timestamp().epochMicroseconds();
-	if (value > maxTime / 1000)
-		to = Timestamp(maxTime);
-	else if (value < minTime / 1000)
-		to = Timestamp(minTime);
-	else
-		to = Timestamp(value * 1000);
+	to = Poco::BSON::timestampFromMilliseconds(value);
 }
 
 
 template<>
 inline void BSONWriter::write<Timestamp>(const Timestamp& from)
 {
-	_writer << (from.epochMicroseconds() / 1000);
+	_writer << Poco::BSON::millisecondsFromTimestamp(from);
 }
 
 
@@ -322,11 +315,8 @@ inline void BSONWriter::write<NullValue>(const NullValue& from)
 }
 
 
-struct BSONTimestamp
-{
-	Poco::Timestamp ts;
-	Poco::Int32 inc;
-};
+using BSONTimestamp = Poco::BSON::BSONTimestamp;
+	/// Poco::BSON::BSONTimestamp under its MongoDB name.
 
 
 // BSON Timestamp
@@ -350,26 +340,19 @@ struct ElementTraits<BSONTimestamp>
 };
 
 
-// Not Timestamp::fromEpochTime()/epochTime(): the seconds are unsigned 32-bit,
-// which std::time_t cannot hold where it is a signed 32-bit type.
 template<>
 inline void BSONReader::read<BSONTimestamp>(BSONTimestamp& to)
 {
 	Poco::UInt64 value = 0;
 	_reader >> value;
-	to.inc = static_cast<Poco::Int32>(value & 0xFFFFFFFF);
-	to.ts = Timestamp(static_cast<Timestamp::TimeVal>(value >> 32) * Timestamp::resolution());
+	to = Poco::BSON::decodeTimestamp(value);
 }
 
 
 template<>
 inline void BSONWriter::write<BSONTimestamp>(const BSONTimestamp& from)
 {
-	const Timestamp::TimeVal time = from.ts.epochMicroseconds();
-	if (time < 0 || time / Timestamp::resolution() > std::numeric_limits<Poco::UInt32>::max())
-		throw Poco::RangeException("BSON timestamp must be between 1970-01-01T00:00:00Z and 2106-02-07T06:28:15Z");
-	const auto seconds = static_cast<Poco::UInt64>(time / Timestamp::resolution());
-	_writer << ((seconds << 32) | static_cast<Poco::UInt32>(from.inc));
+	_writer << Poco::BSON::encodeTimestamp(from);
 }
 
 

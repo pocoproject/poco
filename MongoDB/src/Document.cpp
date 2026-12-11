@@ -21,8 +21,11 @@
 #include "Poco/MongoDB/MinKey.h"
 #include "Poco/MongoDB/ObjectId.h"
 #include "Poco/MongoDB/RegularExpression.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/Exception.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -38,7 +41,7 @@ namespace {
 // recurse once per level. 512 levels fit the smallest default thread stack (512 KiB,
 // macOS) in a debug build as long as the recursive frames stay small: see readValue
 // and beginDocument/endDocument.
-constexpr int BSON_MAX_DEPTH = 512;
+constexpr int BSON_MAX_DEPTH = Poco::BSON::MAX_DEPTH;
 
 
 // Below this size a linear scan for a duplicate name is faster than the index;
@@ -150,7 +153,7 @@ Element::Ptr Document::readValue(unsigned char type, std::string&& name, BSONRea
 	case ElementTraits<Binary::Ptr>::TypeId:
 		return new ConcreteElement<Binary::Ptr>(std::move(name), reader.readBinary(available));
 	case ElementTraits<ObjectId::Ptr>::TypeId:
-		return fixedElement<ObjectId::Ptr>(reader, available, std::move(name), new ObjectId, 12);
+		return fixedElement<ObjectId::Ptr>(reader, available, std::move(name), ObjectId::Ptr(), 12);
 	case ElementTraits<bool>::TypeId:
 		return fixedElement<bool>(reader, available, std::move(name), false, 1);
 	case ElementTraits<Poco::Timestamp>::TypeId:
@@ -241,7 +244,12 @@ Int64 Document::getInteger(const std::string& name) const
 	{
 		// Type is already verified, static_cast is safe and ~10x faster than dynamic_cast
 		auto* concrete = static_cast<ConcreteElement<double>*>(element.get());
-		return static_cast<Int64>(concrete->value());
+		const double value = concrete->value();
+		// -2^63 is exact in a double; the negated comparison rejects NaN.
+		constexpr double LOWER = static_cast<double>(std::numeric_limits<Int64>::min());
+		if (!(value >= LOWER && value < -LOWER))
+			throw Poco::RangeException("BSON element " + name + " value " + Poco::NumberFormatter::format(value) + " is outside the range of Int64");
+		return static_cast<Int64>(value);
 	}
 	else if (ElementTraits<Int32>::TypeId == element->type())
 	{

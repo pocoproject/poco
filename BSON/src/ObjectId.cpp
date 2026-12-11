@@ -1,8 +1,8 @@
 //
 // ObjectId.cpp
 //
-// Library: MongoDB
-// Package: MongoDB
+// Library: BSON
+// Package: BSON
 // Module:  ObjectId
 //
 // Copyright (c) 2012-2025, Applied Informatics Software Engineering GmbH.
@@ -12,20 +12,14 @@
 //
 
 
-#include "Poco/MongoDB/ObjectId.h"
+#include "Poco/BSON/ObjectId.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
 #include <cctype>
 #include <cstring>
 
 
-namespace Poco::MongoDB {
-
-
-ObjectId::ObjectId()
-{
-	std::memset(_id, 0, sizeof(_id));
-}
+namespace Poco::BSON {
 
 
 ObjectId::ObjectId(const std::string& id)
@@ -34,7 +28,7 @@ ObjectId::ObjectId(const std::string& id)
 		throw Poco::InvalidArgumentException("ObjectId string must be exactly 24 hexadecimal characters");
 
     const char* p = id.c_str();
-    for (std::size_t i = 0; i < 12; ++i)
+    for (std::size_t i = 0; i < SIZE; ++i)
     {
 		// Validate that both characters are valid hex digits
 		if (!std::isxdigit(static_cast<unsigned char>(p[0])) ||
@@ -45,6 +39,12 @@ ObjectId::ObjectId(const std::string& id)
 		_id[i] = fromHex(p);
 		p += 2;
 	}
+}
+
+
+ObjectId::ObjectId(std::span<const unsigned char, SIZE> bytes) noexcept
+{
+	std::memcpy(_id, bytes.data(), sizeof(_id));
 }
 
 
@@ -90,7 +90,7 @@ std::string ObjectId::toString(const std::string& fmt) const
 	std::string s;
 	s.reserve(24);  // Pre-allocate for 12 bytes * 2 hex chars
 
-	for (std::size_t i = 0; i < 12; ++i)
+	for (std::size_t i = 0; i < SIZE; ++i)
 	{
 		s += format(fmt, static_cast<unsigned int>(_id[i]));
 	}
@@ -98,4 +98,4 @@ std::string ObjectId::toString(const std::string& fmt) const
 }
 
 
-} // namespace Poco::MongoDB
+} // namespace Poco::BSON

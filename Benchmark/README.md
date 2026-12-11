@@ -7,6 +7,7 @@ Performance benchmarks for Poco components using [Google Benchmark](https://gith
 - Poco Foundation
 - Poco Util
 - Google Benchmark library
+- Poco MongoDB and BSON for the BSON benchmarks, when MongoDB is enabled
 
 ### Installing Google Benchmark
 

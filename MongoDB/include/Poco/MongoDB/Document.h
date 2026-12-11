@@ -210,13 +210,14 @@ public:
 
 	[[nodiscard]] Element::Ptr get(const std::string& name) const;
 		/// Returns the element with the given name.
-		/// An empty element will be returned when the element is not found.
+		/// A null pointer will be returned when the element is not found.
 
 	[[nodiscard]] Int64 getInteger(const std::string& name) const;
 		/// Returns an integer. Useful when MongoDB returns Int32, Int64
 		/// or double for a number (count for example). This method will always
 		/// return an Int64. When the element is not found, a
-		/// Poco::NotFoundException will be thrown.
+		/// Poco::NotFoundException will be thrown; a double that is NaN or
+		/// outside the range of Int64 throws Poco::RangeException.
 
 	bool remove(const std::string& name);
 		/// Removes an element from the document.
