@@ -43,6 +43,9 @@ class Foundation_API NumberParser
 	///     point, as the C literal 1.5f; an 'f' anywhere else makes it invalid. An integer
 	///     takes no suffix.
 	///   - A number may have one '+' sign before its digits.
+	///   - Text of white space only, or a thousand separator alone, is not a number.
+	///   - A floating-point number below the range of double parses as zero; one above it is
+	///     invalid: parseFloat() throws a SyntaxException, tryParseFloat() returns false.
 	///   - The separators are the arguments, not those of the locale, and the result
 	///     does not depend on LC_NUMERIC.
 {

@@ -15,9 +15,9 @@ Breaking Changes:
   explicit; Var.h no longer includes OrderedMap.h and OrderedSet.h; the deprecated DynamicAny
   headers, Var::empty() and Poco::UnsafeAnyCast() are removed. The changes and the migration
   are in doc/99100-ReleaseNotes.page.
-- GH #5752 Poco::Dynamic::Var comparisons convert to the type the driving operand requires and are
-  unordered if the conversion fails; a char is a number, + concatenates if a string drives, and
-  values of different kinds sort with Poco::Dynamic::LessByKind (see doc/99100-ReleaseNotes.page).
+- GH #5752 Poco::Dynamic::Var: two Vars compare in one strict weak order, a Var and a C++ value by
+  converting the Var (unordered if that fails); arithmetic gives the C++ result type with the exact
+  value; Var::parse() throws DataFormatException. See doc/99100-ReleaseNotes.page.
 - GH #5752 Poco::URI and Poco::Net::SocketAddress accept a port of decimal digits only: a sign,
   white space or thousands separator ("+80", " 80", "8,0"), which gave port 80, makes URI throw
   Poco::URISyntaxException and SocketAddress look the text up as a service name. Remove them
@@ -69,9 +69,9 @@ Breaking Changes:
   with another Registry, and Registry::unregisterCollector(Collector*) removes only that object,
   not another collector with the same name. A class derived from Collector must call unregister()
   at the start of its destructor, before any member that exportTo() uses is destroyed.
-- GH #5510 Poco::Dynamic::Var::parse() throws Poco::SyntaxException for an array or object whose
-  elements are not separated by a comma, such as [1 2], which it used to accept, and for objects
-  and arrays nested deeper than 128 levels.
+- GH #5510 Poco::Dynamic::Var::parse() throws Poco::DataFormatException for an array or object
+  whose elements are not separated by a comma, such as [1 2], which it used to accept, and for
+  objects and arrays nested deeper than 128 levels.
 - GH #5510 Poco::BinaryReader::readCString() takes a maximum length, by default
   BinaryReader::DEFAULT_MAX_CSTR_LENGTH (1024, the same as BinaryWriter::writeCString()); a
   longer string sets failbit and the value holds the first maxLength characters.
@@ -374,8 +374,7 @@ Features:
 
 - GH #5752 Poco::Dynamic::Var and Struct: std::string_view construction and lookup, random-access
   iterators, the operators % and %=, noexcept clear(), isEmpty() and type(), Struct(Data&&),
-  Struct::at(), tryEmplace(), insertOrAssign() and eraseIf(); Poco::JSON::Object::find();
-  Var::compareByKind() and Poco::Dynamic::LessByKind for sorting values of all kinds. See
+  Struct::at(), tryEmplace(), insertOrAssign() and eraseIf(); Poco::JSON::Object::find(). See
   Foundation/doc/00100-DynamicValuesUserGuide.page.
 - GH #5516 Poco::Net::RemoteSyslogChannel and RemoteSyslogListener speak syslog over TCP as well
   (RFC 6587, in both framings), and Poco::Net::SecureRemoteSyslogChannel and
