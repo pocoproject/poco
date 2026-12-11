@@ -63,6 +63,7 @@ public:
 	void testResultHasTypeOfCpp();
 	void testIntegerResultHasExactValue();
 	void testOtherValueOperand();
+	void testClearedAndMovedFromVarAreEmpty();
 
 	void setUp() override;
 	void tearDown() override;

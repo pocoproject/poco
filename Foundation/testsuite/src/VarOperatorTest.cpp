@@ -863,6 +863,13 @@ void VarOperatorTest::testIntegerArithmeticIsChecked()
 	assertTrue (Var(MIN) + MAX == -1);
 	assertTrue (Var(MAX) - MAX == 0);
 	assertTrue (Var(MIN) / 1 == MIN);
+	assertTrue (Var(MIN + 1) + Var(-1) == MIN);
+	assertTrue (throws<RangeException>([] { return Var(MIN) + Var(-1); }));
+	assertTrue ((Var(MAX) - Var(-1)).type() == typeid(Poco::UInt64));
+	assertTrue (Var(0) - Var(MIN) == Poco::UInt64(1) << 63);
+	assertTrue ((Var(MIN / 2) * 2).type() == typeid(Poco::Int64));
+	assertTrue (Var(MIN / 2) * 2 == MIN);
+	assertTrue (throws<RangeException>([] { return Var(MIN) * 2; }));
 
 	assertTrue (throws<RangeException>([] { return Var(UMAX) + Var(Poco::UInt64(1)); }));
 	// A negative result of unsigned operands is an Int64.
@@ -1821,6 +1828,39 @@ void VarOperatorTest::testOtherValueOperand()
 }
 
 
+void VarOperatorTest::testClearedAndMovedFromVarAreEmpty()
+{
+	// The shortcuts read the value through the type id, which must be TYPE_ID_OTHER for an empty Var.
+	Var clearedNumber(5);
+	clearedNumber.clear();
+	Var source(5);
+	const Var target = std::move(source);
+	assertTrue (target == 5);
+	Var assignedFrom(5);
+	Var assignedTo(7);
+	assignedTo = std::move(assignedFrom);
+	assertTrue (assignedTo == 5);
+	Var clearedString(std::string("3"));
+	clearedString.clear();
+
+	for (Var* pEmpty: {&clearedNumber, &source, &assignedFrom, &clearedString}) // NOLINT(bugprone-use-after-move)
+	{
+		Var& empty = *pEmpty;
+		assertTrue (empty == Var());
+		assertTrue (Var() == empty);
+		assertTrue (empty < Var(false));
+		assertTrue (empty < Var(0));
+		assertTrue (empty < Var(0.5f));
+		assertTrue (empty < Var("a"));
+		assertFalse (empty == Var(std::string()));
+		assertTrue (throws<InvalidAccessException>([&empty] { return empty + 1; }));
+		assertTrue (throws<InvalidAccessException>([&empty] { return 1 + empty; }));
+		assertTrue (throws<InvalidAccessException>([&empty] { return empty + Var(2); }));
+		assertTrue (throws<InvalidAccessException>([&empty] { return empty += 1; }));
+	}
+}
+
+
 void VarOperatorTest::setUp()
 {
 }
@@ -1869,6 +1909,7 @@ CppUnit::Test* VarOperatorTest::suite()
 	CppUnit_addTest(pSuite, VarOperatorTest, testResultHasTypeOfCpp);
 	CppUnit_addTest(pSuite, VarOperatorTest, testIntegerResultHasExactValue);
 	CppUnit_addTest(pSuite, VarOperatorTest, testOtherValueOperand);
+	CppUnit_addTest(pSuite, VarOperatorTest, testClearedAndMovedFromVarAreEmpty);
 
 	return pSuite;
 }
