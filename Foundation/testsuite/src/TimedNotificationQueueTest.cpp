@@ -162,13 +162,13 @@ void TimedNotificationQueueTest::testWaitDequeue()
 {
 	TimedNotificationQueue queue;
 
-	Poco::Timestamp ts1;
+	Poco::Clock ts1;
 	ts1 += 100000;
-	Poco::Timestamp ts2;
+	Poco::Clock ts2;
 	ts2 += 200000;
-	Poco::Timestamp ts3;
+	Poco::Clock ts3;
 	ts3 += 300000;
-	Poco::Timestamp ts4;
+	Poco::Clock ts4;
 	ts4 += 400000;
 
 	queue.enqueueNotification(new QTestNotification("first"), ts1);
@@ -215,13 +215,13 @@ void TimedNotificationQueueTest::testWaitDequeueTimeout()
 {
 	TimedNotificationQueue queue;
 
-	Poco::Timestamp ts1;
+	Poco::Clock ts1;
 	ts1 += 200000;
-	Poco::Timestamp ts2;
+	Poco::Clock ts2;
 	ts2 += 400000;
-	Poco::Timestamp ts3;
+	Poco::Clock ts3;
 	ts3 += 600000;
-	Poco::Timestamp ts4;
+	Poco::Clock ts4;
 	ts4 += 800000;
 
 	queue.enqueueNotification(new QTestNotification("first"), ts1);
@@ -262,7 +262,7 @@ void TimedNotificationQueueTest::testWaitDequeueTimeout()
 	assertNotNullPtr(pTNf);
 	assertTrue (pTNf->data() == "fourth");
 	pTNf->release();
-	assertTrue (ts1.elapsed() >= 0);
+	assertTrue (ts4.elapsed() >= 0);
 	assertTrue (queue.empty());
 	assertTrue (queue.size() == 0);
 }

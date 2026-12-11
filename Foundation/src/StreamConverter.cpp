@@ -67,12 +67,13 @@ int StreamConverterBuf::readFromDevice()
 	int n = _inEncoding.queryConvert(_buffer, 1);
 	int read = 1;
 
-	while (-1 > n)
+	while (-1 > n && -n > read)
 	{
-		poco_assert_dbg(static_cast<std::size_t>(-n) <= sizeof(_buffer));
+		poco_assert (static_cast<std::size_t>(-n) <= sizeof(_buffer));
 		_pIstr->read((char*) _buffer + read, -n - read);
+		if (_pIstr->gcount() < -n - read) break;
 		read = -n;
-		n = _inEncoding.queryConvert(_buffer, -n);
+		n = _inEncoding.queryConvert(_buffer, read);
 	}
 
 	if (-1 >= n)
@@ -85,9 +86,11 @@ int StreamConverterBuf::readFromDevice()
 		uc = n;
 	}
 
-	_sequenceLength = _outEncoding.convert(uc, _buffer, sizeof(_buffer));
-	if (_sequenceLength == 0)
-		_sequenceLength = _outEncoding.convert(_defaultChar, _buffer, sizeof(_buffer));
+	int length = _outEncoding.convert(uc, _buffer, sizeof(_buffer));
+	if (length == 0)
+		length = _outEncoding.convert(_defaultChar, _buffer, sizeof(_buffer));
+	poco_assert (static_cast<std::size_t>(length) <= sizeof(_buffer));
+	_sequenceLength = length;
 	if (_sequenceLength == 0)
 		return -1;
 	else
@@ -103,25 +106,23 @@ int StreamConverterBuf::writeToDevice(char c)
 	if (_sequenceLength == 0 || _sequenceLength == _pos)
 	{
 		int n = _inEncoding.queryConvert(_buffer, _pos);
-		if (-1 <= n)
-		{
-			int uc = n;
-			if (-1 == n)
-			{
-				++_errors;
-				return -1;
-			}
-			int written = _outEncoding.convert(uc, _buffer, sizeof(_buffer));
-			if (written == 0) written = _outEncoding.convert(_defaultChar, _buffer, sizeof(_buffer));
-			poco_assert_dbg (static_cast<std::size_t>(written) <= sizeof(_buffer));
-			_pOstr->write((char*) _buffer, written);
-			_sequenceLength = 0;
-			_pos = 0;
-		}
-		else
+		if (-1 > n && -n > _pos && static_cast<std::size_t>(-n) <= sizeof(_buffer))
 		{
 			_sequenceLength = -n;
+			return charToInt(c);
 		}
+
+		_sequenceLength = 0;
+		_pos = 0;
+		if (-1 >= n)
+		{
+			++_errors;
+			return -1;
+		}
+		int written = _outEncoding.convert(n, _buffer, sizeof(_buffer));
+		if (written == 0) written = _outEncoding.convert(_defaultChar, _buffer, sizeof(_buffer));
+		poco_assert (static_cast<std::size_t>(written) <= sizeof(_buffer));
+		_pOstr->write(reinterpret_cast<const char*>(_buffer), written);
 	}
 
 	return charToInt(c);

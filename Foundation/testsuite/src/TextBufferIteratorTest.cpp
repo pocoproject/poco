@@ -9,18 +9,34 @@
 
 
 #include "TextBufferIteratorTest.h"
+#include "FaultyEncoding.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/TextBufferIterator.h"
 #include "Poco/Latin1Encoding.h"
 #include "Poco/UTF8Encoding.h"
+#include "Poco/Exception.h"
 #include "Poco/UTF16Encoding.h"
+#include <type_traits>
 
 
+using Poco::AssertionViolationException;
 using Poco::TextBufferIterator;
 using Poco::Latin1Encoding;
 using Poco::UTF8Encoding;
 using Poco::UTF16Encoding;
+using Poco::TextEncoding;
+
+
+static_assert(std::is_constructible_v<TextBufferIterator, const char*, const UTF8Encoding&>);
+static_assert(!std::is_constructible_v<TextBufferIterator, const char*, UTF8Encoding>);
+
+static_assert(std::is_constructible_v<TextBufferIterator, const char*, std::size_t, const UTF8Encoding&>);
+static_assert(!std::is_constructible_v<TextBufferIterator, const char*, std::size_t, UTF8Encoding>);
+
+static_assert(std::is_constructible_v<TextBufferIterator, const char*, const char*, const UTF8Encoding&>);
+static_assert(!std::is_constructible_v<TextBufferIterator, const char*, const char*, UTF8Encoding>,
+	"TextBufferIterator must not accept temporary encodings, as they would dangle");
 
 
 TextBufferIteratorTest::TextBufferIteratorTest(const std::string& name): CppUnit::TestCase(name)
@@ -220,6 +236,34 @@ void TextBufferIteratorTest::testUTF16Supplementary()
 }
 
 
+void TextBufferIteratorTest::testFaultyEncoding1()
+{
+	FaultyEncoding encoding(-2);
+	std::string text("ab");
+	TextBufferIterator it(text.data(), text.size(), encoding);
+	TextBufferIterator end(it.end());
+	assertTrue (*it == -1);
+	++it;
+	assertTrue (it == end);
+}
+
+
+void TextBufferIteratorTest::testFaultyEncoding2()
+{
+	FaultyEncoding encoding(-TextEncoding::MAX_SEQUENCE_LENGTH - 1);
+	std::string text(TextEncoding::MAX_SEQUENCE_LENGTH + 1, 'a');
+	TextBufferIterator it(text.data(), text.size(), encoding);
+	try
+	{
+		++it;
+		fail ("must fail");
+	}
+	catch (AssertionViolationException&)
+	{
+	}
+}
+
+
 void TextBufferIteratorTest::testSwap()
 {
 	Latin1Encoding encoding;
@@ -258,6 +302,8 @@ CppUnit::Test* TextBufferIteratorTest::suite()
 	CppUnit_addTest(pSuite, TextBufferIteratorTest, testUTF8);
 	CppUnit_addTest(pSuite, TextBufferIteratorTest, testUTF8Supplementary);
 	CppUnit_addTest(pSuite, TextBufferIteratorTest, testUTF16Supplementary);
+	CppUnit_addTest(pSuite, TextBufferIteratorTest, testFaultyEncoding1);
+	CppUnit_addTest(pSuite, TextBufferIteratorTest, testFaultyEncoding2);
 	CppUnit_addTest(pSuite, TextBufferIteratorTest, testSwap);
 
 	return pSuite;

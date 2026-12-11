@@ -20,6 +20,7 @@
 #include "Poco/Exception.h"
 #include "Poco/Data/LOB.h"
 #include "Poco/Data/StatementImpl.h"
+#include "Poco/Data/ODBC/ConnectionHandle.h"
 #include "Poco/Data/ODBC/Connector.h"
 #include "Poco/Data/ODBC/Utility.h"
 #include "Poco/Data/ODBC/Diagnostics.h"
@@ -262,6 +263,31 @@ void ODBCTest::testNonASCIIText()
 		nativeSql.data(), static_cast<SQLINTEGER>(nativeSql.size() - 1), &nativeLength)));
 	const std::string native(reinterpret_cast<const char*>(nativeSql.data()));
 	assertTrue (native.find("Person") != std::string::npos);
+
+#if defined(POCO_ODBC_UNICODE)
+	// A negative length other than SQL_NTS is not a length.
+	try
+	{
+		static_cast<void>(Poco::Data::ODBC::SQLNativeSql(pImpl->dbc().handle(),
+			sqlIn.data(), -5,
+			nativeSql.data(), static_cast<SQLINTEGER>(nativeSql.size() - 1), &nativeLength));
+		fail ("SQLNativeSql() accepted a negative length");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+
+	// A terminated connection string longer than an SQLSMALLINT can count.
+	{
+		std::string connect("DSN=");
+		connect.append(40000, 'x');
+		std::vector<SQLCHAR> connectIn(connect.begin(), connect.end());
+		connectIn.push_back(0);
+		const Poco::Data::ODBC::ConnectionHandle dbc;
+		assertTrue (Utility::isError(Poco::Data::ODBC::SQLDriverConnect(dbc.handle(), nullptr,
+			connectIn.data(), SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)));
+	}
+#endif
 
 	// the statement's own native SQL, which is also part of its error messages
 	auto pStmtImpl = std::make_shared<Poco::Data::ODBC::ODBCStatementImpl>(*pImpl);

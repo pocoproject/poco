@@ -39,9 +39,13 @@ namespace Poco::Data::ODBC {
 
 void makeUTF16(SQLCHAR* pSQLChar, SQLINTEGER length, std::string& target)
 {
-	int len = length;
-	if (SQL_NTS == len)
-		len = (int) std::strlen((const char *) pSQLChar);
+	std::size_t len = 0;
+	if (SQL_NTS == length)
+		len = std::strlen(reinterpret_cast<const char*>(pSQLChar));
+	else if (length >= 0)
+		len = static_cast<std::size_t>(length);
+	else
+		throw InvalidArgumentException("Invalid string length");
 
 	UTF8Encoding utf8Encoding;
 	UTF16Encoding utf16Encoding;
@@ -706,12 +710,8 @@ SQLRETURN SQLDriverConnect(SQLHDBC hdbc,
 	SQLSMALLINT cbConnStrOut = 0;
 	if (!pcbConnStrOut) pcbConnStrOut = &cbConnStrOut;
 
-	SQLSMALLINT len = cbConnStrIn;
-	if (SQL_NTS == len)
-		len = static_cast<SQLSMALLINT>(std::strlen(reinterpret_cast<const char*>(szConnStrIn)));
-
 	std::string connStrIn;
-	makeUTF16(szConnStrIn, len, connStrIn);
+	makeUTF16(szConnStrIn, cbConnStrIn, connStrIn);
 
 	Buffer<SQLWCHAR> out(cbConnStrOutMax);
 	SQLRETURN rc = SQLDriverConnectW(hdbc,
