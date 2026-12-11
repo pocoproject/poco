@@ -385,7 +385,7 @@ VarOperatorTest::~VarOperatorTest()
 void VarOperatorTest::testComparisonOperators()
 {
 	Var any1 = 1;
-	Var any2 = "1";
+	const Var any2 = "1";
 	assertTrue (any1 == any2);
 	assertTrue (any1 == 1);
 	assertTrue (1 == any1);
@@ -1173,7 +1173,7 @@ void VarOperatorTest::testCompareStringWithStringOperand()
 	assertTrue ("abd" > text);
 
 	char buffer[] = "abc";
-	char* pBuffer = buffer;
+	const char* pBuffer = buffer;
 	assertTrue (text == pBuffer);
 	assertTrue (text == buffer);
 

@@ -1295,7 +1295,7 @@ void URITest::testPortSyntax()
 	{
 		try
 		{
-			URI uri(text);
+			const URI uri(text);
 			fail("port not rejected: " + text);
 		}
 		catch (Poco::URISyntaxException&)

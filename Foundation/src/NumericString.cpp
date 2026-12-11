@@ -577,7 +577,7 @@ float strToFloat(const char* str, const char* inf, const char* nan)
 	int flags = StringToDoubleConverter::ALLOW_LEADING_SPACES |
 		StringToDoubleConverter::ALLOW_TRAILING_SPACES;
 	// Text that is empty after the whitespace is not a number, as with std::from_chars.
-	StringToDoubleConverter converter(flags, Single::NaN(), Single::NaN(), inf, nan);
+	const StringToDoubleConverter converter(flags, Single::NaN(), Single::NaN(), inf, nan);
 	float result = converter.StringToFloat(str, static_cast<int>(strlen(str)), &processed);
 	return result;
 }
@@ -590,7 +590,7 @@ double strToDouble(const char* str, const char* inf, const char* nan)
 	int flags = StringToDoubleConverter::ALLOW_LEADING_SPACES |
 		StringToDoubleConverter::ALLOW_TRAILING_SPACES;
 	// Text that is empty after the whitespace is not a number, as with std::from_chars.
-	StringToDoubleConverter converter(flags, Double::NaN(), Double::NaN(), inf, nan);
+	const StringToDoubleConverter converter(flags, Double::NaN(), Double::NaN(), inf, nan);
 	double result = converter.StringToDouble(str, static_cast<int>(strlen(str)), &processed);
 	return result;
 }
