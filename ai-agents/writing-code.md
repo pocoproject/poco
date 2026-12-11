@@ -125,6 +125,13 @@ while (!done())
   then `!!!` (level 1), `!!` (level 2) and `!` (level 3) headings, `<*italic*>`, `<!bold!>`, `<[code]>`, `[[url text]]`
   links and indented code blocks. `PocoDoc/pages/samplePage.page` shows every element.
 - A change in behavior updates the reference comment and, where one exists, the guide.
+- A `CHANGELOG` entry is two or three lines: it names the change and points to the release notes.
+- The release notes are as concise as possible: each change in one to three lines that say what changed, what code
+  must change, and which guide section or class documentation describes the rules.
+- Cases and examples go into the guide or the reference documentation, not into the release notes. If the topic has
+  neither and its cases and examples are long, ask the maintainer for a new guide page.
+- Guides state the rules concisely: a rule with one or two examples, a compact table where several cases follow one
+  rule, no list of every case.
 
 ## Before handing over
 
