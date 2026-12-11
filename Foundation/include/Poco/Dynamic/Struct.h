@@ -539,7 +539,7 @@ private:
 		for (; it != end; ++it) _data.insert(ValueType(it->first, Var(it->second)));
 	}
 
-	[[nodiscard]] static decltype(auto) keyOf(LookupKey name) noexcept
+	[[nodiscard]] static auto keyOf(LookupKey name) noexcept
 		/// Returns the key by which the container finds name.
 	{
 		if constexpr (std::is_same_v<LookupKey, Impl::MemberName>)
@@ -561,12 +561,6 @@ private:
 
 
 namespace Impl {
-
-
-// Not in VarTypeIds.h, which would then include the OrderedMap and OrderedSet headers for every user of Var.
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::ORDERED_DYNAMIC_STRUCT,
-	Struct<std::string, Poco::OrderedMap<std::string, Var, TransparentStringHash, std::equal_to<>>, Poco::OrderedSet<std::string>>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::ORDERED_INT_STRUCT, Struct<int, OrderedMap<int, Var>, OrderedSet<int>>);
 
 
 template <typename M>

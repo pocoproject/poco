@@ -743,7 +743,6 @@ export namespace Poco {
 	using Poco::TypeGetter;
 	using Poco::TypeList;
 	using Poco::TypeListType;
-	using Poco::TypeSizeLE;
 	using Poco::TypeWrapper;
 	using Poco::ULID;
 	using Poco::ULIDGenerator;

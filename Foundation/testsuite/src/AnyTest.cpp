@@ -28,9 +28,6 @@
 #include <cstdint>
 #include <string>
 #include <utility>
-#include <cstring>
-#include <cwchar>
-#include <tuple>
 #include <type_traits>
 
 
@@ -70,15 +67,6 @@ struct ThrowingMove
 
 	int value;
 };
-
-
-template <typename Tuple, std::size_t... I>
-constexpr bool hasTypeIdOneAboveIndex(std::index_sequence<I...>)
-	/// Returns true if the I-th type of Tuple has the type id I + 1,
-	/// which also shows that Tuple contains no type twice.
-{
-	return ((Poco::Impl::ANY_TYPE_ID<std::tuple_element_t<I, Tuple>> == I + 1) && ...);
-}
 
 
 }
@@ -848,16 +836,41 @@ void AnyTest::testAnyStringLiteral()
 	static_assert(std::is_assignable_v<Any&, const char16_t(&)[4]>);
 	static_assert(std::is_constructible_v<Any, const char32_t(&)[4]>);
 	static_assert(std::is_assignable_v<Any&, const char32_t(&)[4]>);
+	static_assert(std::is_constructible_v<Any, char(&)[4]>);
+	static_assert(std::is_assignable_v<Any&, char(&)[4]>);
 
 	Any text = "abc";
-	assertTrue (text.type() == typeid(const char*));
-	assertTrue (std::strcmp(AnyCast<const char*>(text), "abc") == 0);
+	assertTrue (text.type() == typeid(std::string));
+	assertTrue (AnyCast<std::string>(text) == "abc");
 	text = "defg";
-	assertTrue (std::strcmp(AnyCast<const char*>(text), "defg") == 0);
+	assertTrue (AnyCast<std::string>(text) == "defg");
+	try
+	{
+		const char* pText = AnyCast<const char*>(text);
+		fail (std::string("must throw, holds ") + pText);
+	}
+	catch (BadCastException&) { }
 
 	const Any wideText = L"abc";
-	assertTrue (wideText.type() == typeid(const wchar_t*));
-	assertTrue (std::wcscmp(AnyCast<const wchar_t*>(wideText), L"abc") == 0);
+	assertTrue (AnyCast<std::wstring>(wideText) == L"abc");
+	const Any utf32Text = U"abc";
+	assertTrue (AnyCast<std::u32string>(utf32Text) == U"abc");
+
+	char buffer[32] = "first";
+	const char (&bufferRef)[32] = buffer;
+	const Any constructed(bufferRef);
+	Any assigned;
+	assigned = bufferRef;
+	buffer[0] = 'F';
+	assertTrue (AnyCast<std::string>(constructed) == "first");
+	assertTrue (AnyCast<std::string>(assigned) == "first");
+
+	const char noTerminator[3] = {'a', 'b', 'c'};
+	assertTrue (AnyCast<std::string>(Any(noTerminator)) == "abc");
+
+	const char* pLiteral = "abc";
+	const Any pointer = pLiteral;
+	assertTrue (AnyCast<const char*>(pointer) == pLiteral);
 }
 
 
@@ -869,8 +882,6 @@ void AnyTest::testAnyRejectsArrayAndFunction()
 	static_assert(!std::is_assignable_v<Any&, const int(&)[3]>);
 	static_assert(!std::is_constructible_v<Any, int[3]>);
 	static_assert(!std::is_assignable_v<Any&, int[3]>);
-	static_assert(!std::is_constructible_v<Any, char(&)[4]>);
-	static_assert(!std::is_assignable_v<Any&, char(&)[4]>);
 	static_assert(!std::is_constructible_v<Any, void(&)()>);
 	static_assert(!std::is_assignable_v<Any&, void(&)()>);
 
@@ -1088,13 +1099,6 @@ void AnyTest::testAnyStorageSize()
 
 void AnyTest::testAnyCastByTypeId()
 {
-	using ValueTypes = std::tuple<bool, char, signed char, unsigned char, wchar_t, char8_t, char16_t, char32_t,
-		short, unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long,
-		float, double, long double, std::string, std::wstring, std::u8string, std::u16string, std::u32string,
-		DateTime, LocalDateTime, Timestamp, UUID>;
-	static_assert(hasTypeIdOneAboveIndex<ValueTypes>(std::make_index_sequence<std::tuple_size_v<ValueTypes>>()),
-		"the type ids of the value types of Any must keep their values");
-
 	Any intAny = 42;
 	const int* pInt = AnyCast<int>(&intAny);
 	assertTrue (pInt != nullptr);
@@ -1120,7 +1124,8 @@ void AnyTest::testAnyCastByTypeId()
 	assertTrue (pText != nullptr);
 	assertTrue (*pText == "abc");
 	assertTrue (AnyCast<const char*>(&textAny) == nullptr);
-	const Any pointerAny = "abc";
+	const char* pChars = "abc";
+	const Any pointerAny = pChars;
 	assertTrue (AnyCast<std::string>(&pointerAny) == nullptr);
 	assertTrue (AnyCast<const char*>(&pointerAny) != nullptr);
 

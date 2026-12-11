@@ -19,7 +19,6 @@
 
 
 #include "Poco/Data/Data.h"
-#include "Poco/Data/VarTypeIds.h"
 #include "Poco/Dynamic/VarHolder.h"
 
 

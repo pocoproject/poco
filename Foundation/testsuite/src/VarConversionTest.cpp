@@ -1947,11 +1947,12 @@ void VarConversionTest::testEnumType()
 	{
 	}
 
-	// A scoped enumeration converts to numbers, but has no arithmetic.
-	assertTrue (throws<InvalidArgumentException>([&a1] { return a1 + 1; }));
-	assertTrue (throws<InvalidArgumentException>([&a1] { return a1 - 1; }));
-	assertTrue (throws<InvalidArgumentException>([&a1] { return a1 / 2; }));
-	assertTrue (throws<InvalidArgumentException>([&a1] { return a1 * 2; }));
+	// A Var holding a scoped enumeration computes with its underlying integer.
+	assertTrue ((a1 + 1).type() == typeid(int));
+	assertTrue (a1 + 1 == 33);
+	assertTrue (a1 - 1 == 31);
+	assertTrue (a1 / 2 == 16);
+	assertTrue (a1 * 2 == 64);
 
 	enum class charSrc: char {
 		value = 'A'
@@ -2637,8 +2638,8 @@ void VarConversionTest::testRangeExceptionMessages()
 		messageOf([] { return Var(-1.5e10).convert<int>(); }));
 	assertEqual ("float value 3e+10 does not fit into int",
 		messageOf([] { return Var(3e10f).convert<int>(); }));
-	assertEqual ("9223372036854775807 + 1 does not fit into " + Poco::demangle<Poco::Int64>(),
-		messageOf([] { return Var(std::numeric_limits<Poco::Int64>::max()) + 1; }));
+	assertEqual ("-9223372036854775808 - 1 is outside the ranges of Int64 and UInt64",
+		messageOf([] { return Var(std::numeric_limits<Poco::Int64>::min()) - 1; }));
 }
 
 

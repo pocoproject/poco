@@ -3599,7 +3599,7 @@ void SQLiteTest::testRecordSetFilterComparandOfOtherKind()
 	session << "CREATE TABLE Ages (Name VARCHAR(30), Age INTEGER)", now;
 	session << "INSERT INTO Ages VALUES ('Lisa', 10), ('Marge', 40)", now;
 
-	// the column value drives the comparison: a string comparand converts to the integer
+	// the text of a number compares as the number
 	Statement stmt = (session << "SELECT Name, Age FROM Ages", now);
 	RecordSet rs(stmt);
 	RowFilter::Ptr pFilter = new RowFilter(&rs);
@@ -3611,7 +3611,7 @@ void SQLiteTest::testRecordSetFilterComparandOfOtherKind()
 	pFilter->add("Age", RowFilter::VALUE_LESS_THAN, "100");
 	assertTrue (2 == rs.rowCount());
 
-	// SQLite declares no type for an expression, so its values are strings and a number converts to a string
+	// SQLite declares no type for an expression, so its values are strings
 	Statement twice = (session << "SELECT Name, Age * 2 AS Twice FROM Ages", now);
 	RecordSet rsTwice(twice);
 	pFilter = new RowFilter(&rsTwice);
@@ -3620,9 +3620,8 @@ void SQLiteTest::testRecordSetFilterComparandOfOtherKind()
 	assertTrue (rsTwice.moveFirst());
 	assertTrue (rsTwice["Name"].convert<std::string>() == "Marge");
 	pFilter = new RowFilter(&rsTwice);
-	// "20" and "80" follow "100"
 	pFilter->add("Twice", RowFilter::VALUE_LESS_THAN, 100);
-	assertTrue (0 == rsTwice.rowCount());
+	assertTrue (2 == rsTwice.rowCount());
 }
 
 

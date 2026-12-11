@@ -90,8 +90,8 @@ concept StringOperand = !std::is_arithmetic_v<T> && !std::is_null_pointer_v<T> &
 
 
 template <typename T>
-concept HasVarTypeId = VAR_TYPE_ID<T> != Poco::Impl::TYPE_ID_OTHER;
-	/// A type that Var recognizes by a type id (see VAR_TYPE_ID). Unlike
+concept HasVarTypeId = VarHolder::holderTypeId<VarHolderImpl<T>, T>() != Poco::Impl::TYPE_ID_OTHER;
+	/// A type that Var recognizes by a type id (see VarHolder::holderTypeId()). Unlike
 	/// Placeholder::holderTypeId(), it does not depend on the small object optimization,
 	/// so that the operators of Var are the same in every build.
 
@@ -108,9 +108,20 @@ concept VarOperand = !std::is_same_v<std::remove_cv_t<T>, Var> &&
 
 
 template <typename T>
-concept VarLeftOperand = (std::is_arithmetic_v<T> || std::is_enum_v<T> || StringOperand<T>) && VarOperand<T>;
+concept ScopedEnum = std::is_enum_v<T> && !std::is_convertible_v<T, std::underlying_type_t<T>>;
+	/// A scoped enumeration, which is not an arithmetic operand, as in C++.
+
+
+template <typename T>
+concept ArithmeticOperand = VarOperand<T> && !ScopedEnum<T>;
+	/// The type of an operand of the arithmetic operators of Var that is not a Var.
+
+
+template <typename T>
+concept VarLeftOperand = (std::is_arithmetic_v<T> || std::is_enum_v<T> || StringOperand<T>) && VarOperand<T> &&
+	!ScopedEnum<T>;
 	/// The type of the left operand of an arithmetic operator with a Var right operand:
-	/// a number, an enumeration or a string. Other types are excluded, so that the operators of types
+	/// a number, an unscoped enumeration or a string. Other types are excluded, so that the operators of types
 	/// associated with Var, such as iterators of containers of Var, stay unambiguous.
 
 
@@ -204,70 +215,69 @@ class Foundation_API Var
 	/// '||' are the built-in operators, which evaluate the right operand only if it is needed.
 	///
 	/// The arithmetic operators ('+', '-', '*', '/', '%' and their compound assignments) and the
-	/// comparison operators follow one rule for every pair of operands. An operand that is not a Var
-	/// is treated as a Var holding it. A string operand, such as a std::string_view, is treated as a
-	/// Var holding a std::string. The driving operand is the operand that is not a Var, on whichever
-	/// side it is written, or the left one of two Vars.
+	/// comparison with a value that is not a Var follow one rule for every pair of operands. An
+	/// operand that is not a Var is treated as a Var holding it. A string operand, such as a
+	/// std::string_view, is treated as a Var holding a std::string. The driving operand is the operand
+	/// that is not a Var, on whichever side it is written, or the left one of two Vars.
 	///
 	/// Arithmetic:
 	///
-	/// 	- two numbers are computed in long double if either holds a long double, otherwise in double
-	/// 	  if either holds a floating-point value, otherwise in UInt64 if both are unsigned and in Int64
-	/// 	  otherwise; the result holds that type
+	/// 	- if the driving operand holds a number, a bool or an enumeration, a number, a bool (0 or 1)
+	/// 	  or an enumeration is taken as it is, a string is parsed with NumberParser as an Int64, a
+	/// 	  UInt64 or a double ("1,000" is 1000; otherwise a SyntaxException), and any other value
+	/// 	  converts to an Int64 (a time value to its microseconds since the epoch), or to a double for
+	/// 	  a floating-point driving operand; a value that does not convert throws the exception of the
+	/// 	  conversion
 	///
-	/// 	- integer arithmetic is checked: a result or an operand that does not fit into the type of the
-	/// 	  computation throws a RangeException, and division or modulo by zero throws an
-	/// 	  InvalidArgumentException; floating-point arithmetic follows IEEE 754, '%' is std::fmod()
+	/// 	- the result has the type that C++ gives the operation for the types of the operands, where a
+	/// 	  scoped enumeration has its underlying type and char is an unsigned byte (Var(5) + Var(3) is an int,
+	/// 	  Var(1.5f) + 1 a float); an integer result has the exact value: if that type does not hold
+	/// 	  it, the result is an Int64 or a UInt64, otherwise a RangeException is thrown
+	///
+	/// 	- integer division and modulo by zero throw an InvalidArgumentException; floating-point
+	/// 	  arithmetic follows IEEE 754, '%' is std::fmod()
 	///
 	/// 	- if the driving operand holds a string, '+' concatenates the string conversions of both
-	/// 	  operands into a std::string ("n=" + Var(5) is "n=5"); otherwise a string is not parsed
-	/// 	  as a number
+	/// 	  operands into a std::string ("n=" + Var(5) is "n=5"); any other operator, and any operator
+	/// 	  with a driving time value or other value, throws an InvalidArgumentException
 	///
-	/// 	- a compound assignment ('+=' and the others) stores the result in the type held, an
-	/// 	  enumeration through its underlying type, converted as convert() does (a floating-point value
-	/// 	  is truncated to an integer type), and throws a RangeException if it does not fit; a
-	/// 	  concatenation stores a std::string
+	/// 	- an empty operand throws an InvalidAccessException
 	///
-	/// 	- prefix and postfix increment (++) and decrement (--) add or subtract 1 in the integer type
-	/// 	  held and throw a RangeException at its limit, an InvalidArgumentException for any other
-	/// 	  value, an InvalidAccessException for an empty Var
+	/// 	- v op= x assigns v op x to v; ++v and --v are v += 1 and v -= 1 for a number, a bool or an
+	/// 	  enumeration, and throw an InvalidArgumentException for any other value
 	///
-	/// 	- any other pair of operands, a bool among them, throws an InvalidArgumentException,
-	/// 	  an empty Var an InvalidAccessException
+	/// 	- a scoped enumeration is not an operand of the arithmetic operators, as in C++, while a
+	/// 	  Var holding one computes with its value
 	///
-	/// Comparison converts: two strings compare lexicographically and two numbers by value across their
-	/// types (Var(2) == Var(2.0), while Var(2.5) == 2 is false), where a NaN follows all other numbers
-	/// and equals every NaN. Otherwise the other operand converts, as convert() does, to the type that
-	/// the driving operand requires: bool, char (compared as unsigned bytes), float, Int64 for a signed
-	/// integer, UInt64 for an unsigned one, double for a double or a long double, Timestamp for a date
-	/// and time, UUID, and std::string for a string and any other value. So Var("3") == 3 is true, and
-	/// Var("10") < Var(9) and Var(9) < Var("10") are both true. Two empty Vars are equivalent. If exactly
-	/// one operand is empty, or the conversion throws a BadCastException, a DataException or a
-	/// RangeException, the operands are unordered: ==, <, <=, > and >= are false and != is true. Any
-	/// other exception propagates.
+	/// Two Vars compare in a strict weak order, so that std::sort(), std::set and std::map need no
+	/// comparator. The key of a value is its kind, in the order empty, bool, number, string, date and
+	/// time, other, and its value within the kind. Numbers compare by value across their types, where a
+	/// NaN follows all other numbers and equals every NaN; a float compares as the double of its text
+	/// (Var(0.1f) == Var(0.1)). A string that is the text a Var gives for an integer, a float or a
+	/// double, or "true" or "false", has the key of that number or bool: Var("3") == Var(3) and
+	/// Var("10") > Var("9"), while "03", "3.0" and " 3" are strings. Strings compare by their bytes,
+	/// date and time values by their UTC time, ahead of date-only and time-only values, and values of
+	/// the other kind by their type (std::type_info::before(), stable within one process only), then by
+	/// their string conversion.
 	///
-	/// Sorting values of different kinds with the default comparison (std::sort(), std::ranges::sort())
-	/// or using them as keys of a std::map or std::set with the default comparator is undefined
-	/// behaviour, and std::sort() can read and write outside the sequence, for example for a JSON array
-	/// that mixes numbers and numeric strings; use LessByKind instead.
-	///
-	/// compareByKind() and LessByKind order the values of all kinds without a conversion: first by kind
-	/// (empty, bool, number, string, date and time, other). Numbers compare by value as above, so that
-	/// the order is a strict weak order also for NaN; bools compare as bools and strings
-	/// lexicographically. Date and time values compare by their UTC time, ahead of date-only and
-	/// time-only values. Values of another kind compare by their type (std::type_info::before(), which
-	/// is stable within one process only) and then by their string conversion. Equivalence in this
-	/// order is not ==: Var("3") == Var(3) is true, but they are different keys, while Var(2) and
-	/// Var(2.0) are one key.
+	/// Comparison with a value that is not a Var converts: two strings compare by their bytes and two
+	/// numbers by value across their types (Var(2) == 2.0, while Var(2.5) == 2 is false), where a NaN
+	/// follows all other numbers and equals every NaN. Otherwise the Var converts, as convert() does, to
+	/// the type that the other operand requires: bool, char (compared as unsigned bytes), float, Int64
+	/// for a signed integer, UInt64 for an unsigned one, double for a double or a long double, Timestamp
+	/// for a date and time, UUID, and std::string for a string and any other value. So Var("3") == 3 and
+	/// Var("10") < "9" are true. If the Var is empty, or the conversion throws a BadCastException, a
+	/// DataException or a RangeException, the operands are unordered: ==, <, <=, > and >= are false and
+	/// != is true. Any other exception propagates.
 	///
 	/// A Var can be created from and converted to a value of any type for which a specialization of
 	/// VarHolderImpl is available. For supported types, see VarHolder documentation.
 	///
 	/// Copy assignment leaves the Var unchanged if it throws, also when the source is part of the
-	/// Var (v = v["a"]). Where the Var holds a Struct, std::vector<Var>, std::list<Var> or
-	/// std::deque<Var> and the source is a value or a Var of the same type (from a Var, also a Pair),
-	/// and neither is part of the other, the elements of the held value are replaced in place instead
-	/// (not with POCO_NO_SOO), so that a Struct backed by std::map reuses its nodes and a vector keeps
+	/// Var (v = v["a"]). Where the Var holds a DynamicStruct, a Struct<int>, a std::vector<Var>,
+	/// std::list<Var> or std::deque<Var> and the source is a value or a Var of the same type (from a
+	/// Var, also a Pair), and neither is part of the other, the elements of the held value are replaced
+	/// in place instead (not with POCO_NO_SOO), so that a struct reuses its nodes and a vector keeps
 	/// its capacity: if copying an element throws, the Var holds a valid value that may be partly assigned.
 {
 public:
@@ -511,119 +521,154 @@ public:
 		/// Returns the sum of two numbers or, if this Var holds a string, the concatenation
 		/// of the string conversions (see the class documentation for the rules and the exceptions).
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	[[nodiscard]] Var operator + (const T& other) const
 		/// Returns *this + Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::ADD, Impl::operandOf(other), Driving::RIGHT);
 	}
 
+	template <Impl::ScopedEnum T>
+	Var operator + (const T& other) const = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
+
 	[[nodiscard]] Var operator - (const Var& other) const;
 		/// Returns the difference of two numbers.
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	[[nodiscard]] Var operator - (const T& other) const
-		/// Returns *this - Var(other).
+		/// Returns *this - Var(other), where other drives.
 	{
-		return *this - Impl::operandOf(other);
+		return calculate(*this, Impl::Operation::SUBTRACT, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ScopedEnum T>
+	Var operator - (const T& other) const = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	[[nodiscard]] Var operator * (const Var& other) const;
 		/// Returns the product of two numbers.
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	[[nodiscard]] Var operator * (const T& other) const
-		/// Returns *this * Var(other).
+		/// Returns *this * Var(other), where other drives.
 	{
-		return *this * Impl::operandOf(other);
+		return calculate(*this, Impl::Operation::MULTIPLY, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ScopedEnum T>
+	Var operator * (const T& other) const = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	[[nodiscard]] Var operator / (const Var& other) const;
 		/// Returns the quotient of two numbers.
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	[[nodiscard]] Var operator / (const T& other) const
-		/// Returns *this / Var(other).
+		/// Returns *this / Var(other), where other drives.
 	{
-		return *this / Impl::operandOf(other);
+		return calculate(*this, Impl::Operation::DIVIDE, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ScopedEnum T>
+	Var operator / (const T& other) const = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	[[nodiscard]] Var operator % (const Var& other) const;
 		/// Returns the remainder of the division of two numbers.
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	[[nodiscard]] Var operator % (const T& other) const
-		/// Returns *this % Var(other).
+		/// Returns *this % Var(other), where other drives.
 	{
-		return *this % Impl::operandOf(other);
+		return calculate(*this, Impl::Operation::MODULO, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	Var& operator += (const Var& other);
-		/// Assigns *this + other, in the type held (see the class documentation), to this Var.
-		/// If it throws, this Var is unchanged.
+	template <Impl::ScopedEnum T>
+	Var operator % (const T& other) const = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
-	template <Impl::VarOperand T>
+	Var& operator += (const Var& other);
+		/// Assigns *this + other to this Var. If it throws, this Var is unchanged.
+
+	template <Impl::ArithmeticOperand T>
 	Var& operator += (const T& other)
 		/// Assigns *this + Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::ADD, Impl::operandOf(other), Driving::RIGHT);
 	}
 
-	Var& operator -= (const Var& other);
-		/// Assigns *this - other, in the type held (see the class documentation), to this Var.
-		/// If it throws, this Var is unchanged.
+	template <Impl::ScopedEnum T>
+	Var& operator += (const T& other) = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
-	template <Impl::VarOperand T>
+	Var& operator -= (const Var& other);
+		/// Assigns *this - other to this Var. If it throws, this Var is unchanged.
+
+	template <Impl::ArithmeticOperand T>
 	Var& operator -= (const T& other)
-		/// Assigns *this - Var(other) to this Var.
+		/// Assigns *this - Var(other) to this Var, where other drives.
 	{
-		return *this -= Impl::operandOf(other);
+		return assignResult(Impl::Operation::SUBTRACT, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ScopedEnum T>
+	Var& operator -= (const T& other) = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator *= (const Var& other);
-		/// Assigns *this * other, in the type held (see the class documentation), to this Var.
-		/// If it throws, this Var is unchanged.
+		/// Assigns *this * other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	Var& operator *= (const T& other)
-		/// Assigns *this * Var(other) to this Var.
+		/// Assigns *this * Var(other) to this Var, where other drives.
 	{
-		return *this *= Impl::operandOf(other);
+		return assignResult(Impl::Operation::MULTIPLY, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ScopedEnum T>
+	Var& operator *= (const T& other) = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator /= (const Var& other);
-		/// Assigns *this / other, in the type held (see the class documentation), to this Var.
-		/// If it throws, this Var is unchanged.
+		/// Assigns *this / other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	Var& operator /= (const T& other)
-		/// Assigns *this / Var(other) to this Var.
+		/// Assigns *this / Var(other) to this Var, where other drives.
 	{
-		return *this /= Impl::operandOf(other);
+		return assignResult(Impl::Operation::DIVIDE, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ScopedEnum T>
+	Var& operator /= (const T& other) = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 	Var& operator %= (const Var& other);
-		/// Assigns *this % other, in the type held (see the class documentation), to this Var.
-		/// If it throws, this Var is unchanged.
+		/// Assigns *this % other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::VarOperand T>
+	template <Impl::ArithmeticOperand T>
 	Var& operator %= (const T& other)
-		/// Assigns *this % Var(other) to this Var.
+		/// Assigns *this % Var(other) to this Var, where other drives.
 	{
-		return *this %= Impl::operandOf(other);
+		return assignResult(Impl::Operation::MODULO, Impl::operandOf(other), Driving::RIGHT);
 	}
 
+	template <Impl::ScopedEnum T>
+	Var& operator %= (const T& other) = delete;
+		/// A scoped enumeration is not an arithmetic operand, as in C++.
+
 	Var& operator ++ ();
-		/// Adds 1 to the integer held, in its type. If it throws, this Var is unchanged.
+		/// Assigns *this + 1 to this Var (see the class documentation). If it throws, this Var is unchanged.
 
 	Var operator ++ (int);
-		/// Adds 1 to the integer held, in its type, and returns the previous value.
+		/// Assigns *this + 1 to this Var and returns the previous value.
 
 	Var& operator -- ();
-		/// Subtracts 1 from the integer held, in its type. If it throws, this Var is unchanged.
+		/// Assigns *this - 1 to this Var (see the class documentation). If it throws, this Var is unchanged.
 
 	Var operator -- (int);
-		/// Subtracts 1 from the integer held, in its type, and returns the previous value.
+		/// Assigns *this - 1 to this Var and returns the previous value.
 
 	[[nodiscard]] bool operator == (const Var& other) const;
 		/// Returns std::is_eq(*this <=> other). Operator != is rewritten from it.
@@ -652,10 +697,12 @@ public:
 		return equalsOperand(other);
 	}
 
-	[[nodiscard]] std::partial_ordering operator <=> (const Var& other) const;
-		/// Compares this value, which drives, with other (see the class documentation).
-		/// Operators <, <=, > and >= are rewritten from it. Between values of different
-		/// kinds this is not an order: sort them, and order the keys of containers, with LessByKind.
+	[[nodiscard]] std::weak_ordering operator <=> (const Var& other) const;
+		/// Compares this value with other in the strict weak order of two Vars (see the class
+		/// documentation). Operators <, <=, > and >= are rewritten from it.
+		///
+		/// Throws a BadCastException if two values of the same type that compare by their
+		/// string conversion do not convert to a string.
 
 	template <Impl::VarOperand T>
 	[[nodiscard]] std::partial_ordering operator <=> (const T& other) const
@@ -680,13 +727,6 @@ public:
 		}
 		return compareOperand(other);
 	}
-
-	[[nodiscard]] std::weak_ordering compareByKind(const Var& other) const;
-		/// Compares two values without a conversion, in a strict weak order over the values
-		/// of all kinds (see the class documentation).
-		///
-		/// Throws a BadCastException if two values that compare by their string
-		/// conversion do not convert to a string.
 
 	[[nodiscard]] bool isArray() const;
 		/// Returns true if Var is an array.
@@ -841,10 +881,10 @@ public:
 		/// are taken as they are, without a check that they are valid UTF-8. Of
 		/// members with the same name, the first one is kept.
 		///
-		/// Throws a SyntaxException if json is not a JSON text, if an escape sequence
-		/// is an unpaired surrogate or if objects and arrays are nested deeper than
-		/// 128 levels; a RangeException if an integer is outside the ranges of Int64
-		/// and UInt64 or a number is outside the range of double.
+		/// Throws a DataFormatException if json is not a JSON text, if an escape sequence
+		/// is an unpaired surrogate, if objects and arrays are nested deeper than
+		/// 128 levels, if an integer is outside the ranges of Int64 and UInt64 or if
+		/// a number is outside the range of double.
 
 	[[nodiscard]] static std::string toString(const Var& var);
 		/// Converts the Var to a string in JSON format, which differs from convert<std::string>()
@@ -873,7 +913,7 @@ private:
 		/// Implements the compound assignment operators.
 
 	[[nodiscard]] static std::partial_ordering compare(const Var& left, const Var& right, Driving driving);
-		/// Implements the comparison operators: returns the order of left relative to right.
+		/// Implements the comparison with a value that is not a Var: returns the order of left relative to right.
 
 	template <typename T>
 	[[nodiscard]] bool equalsOperand(const T& other) const
@@ -1047,14 +1087,6 @@ private:
 
 static_assert(std::is_nothrow_move_constructible_v<Var>, "the move constructor of Var must not throw");
 static_assert(std::is_nothrow_move_assignable_v<Var>, "the move assignment of Var must not throw");
-
-
-struct LessByKind
-	/// A comparator that orders Vars with Var::compareByKind():
-	/// std::ranges::sort(values, LessByKind()), std::map<Var, T, LessByKind>.
-{
-	[[nodiscard]] bool operator () (const Var& left, const Var& right) const;
-};
 
 
 ///
@@ -1246,12 +1278,6 @@ inline bool Var::operator == (const Var& other) const
 }
 
 
-inline std::partial_ordering Var::operator <=> (const Var& other) const
-{
-	return compare(*this, other, Driving::LEFT);
-}
-
-
 inline bool Var::operator ! () const
 {
 	return !convert<bool>();
@@ -1409,12 +1435,6 @@ inline void Var::appendJSON(std::string& json) const
 }
 
 
-inline bool LessByKind::operator () (const Var& left, const Var& right) const
-{
-	return std::is_lt(left.compareByKind(right));
-}
-
-
 ///
 /// VarHolder members that need the definition of Var
 ///
@@ -1456,12 +1476,22 @@ template <Impl::VarLeftOperand T>
 }
 
 
+template <Impl::ScopedEnum T>
+Var operator + (const T& left, const Var& right) = delete;
+	/// A scoped enumeration is not an arithmetic operand, as in C++.
+
+
 template <Impl::VarLeftOperand T>
 [[nodiscard]] inline Var operator - (const T& left, const Var& right)
 	/// Returns Var(left) - right.
 {
 	return Impl::operandOf(left) - right;
 }
+
+
+template <Impl::ScopedEnum T>
+Var operator - (const T& left, const Var& right) = delete;
+	/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 
 template <Impl::VarLeftOperand T>
@@ -1472,6 +1502,11 @@ template <Impl::VarLeftOperand T>
 }
 
 
+template <Impl::ScopedEnum T>
+Var operator * (const T& left, const Var& right) = delete;
+	/// A scoped enumeration is not an arithmetic operand, as in C++.
+
+
 template <Impl::VarLeftOperand T>
 [[nodiscard]] inline Var operator / (const T& left, const Var& right)
 	/// Returns Var(left) / right.
@@ -1480,12 +1515,22 @@ template <Impl::VarLeftOperand T>
 }
 
 
+template <Impl::ScopedEnum T>
+Var operator / (const T& left, const Var& right) = delete;
+	/// A scoped enumeration is not an arithmetic operand, as in C++.
+
+
 template <Impl::VarLeftOperand T>
 [[nodiscard]] inline Var operator % (const T& left, const Var& right)
 	/// Returns Var(left) % right.
 {
 	return Impl::operandOf(left) % right;
 }
+
+
+template <Impl::ScopedEnum T>
+Var operator % (const T& left, const Var& right) = delete;
+	/// A scoped enumeration is not an arithmetic operand, as in C++.
 
 
 template <Impl::VarAssignmentTarget T>

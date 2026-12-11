@@ -44,11 +44,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	{
 		value = Var::parse(std::string_view(reinterpret_cast<const char*>(data), size));
 	}
-	catch (const Poco::SyntaxException&)
-	{
-		return 0;
-	}
-	catch (const Poco::RangeException&)
+	catch (const Poco::DataFormatException&)
 	{
 		return 0;
 	}

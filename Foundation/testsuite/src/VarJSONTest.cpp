@@ -420,7 +420,7 @@ void VarJSONTest::testJSONDeserializeArrayWrongClose()
 			{
 				Var v = Var::parse(json);
 			}
-			catch (SyntaxException&)
+			catch (DataFormatException&)
 			{
 				*pThrown = true;
 			}
@@ -442,7 +442,7 @@ void VarJSONTest::testJSONDeserializeMalformed()
 			Var v = Var::parse(json);
 			failmsg("malformed JSON - must throw: " + json);
 		}
-		catch (SyntaxException&)
+		catch (DataFormatException&)
 		{
 		}
 	}
@@ -468,7 +468,7 @@ void VarJSONTest::testJSONDeserializeNestingLimit()
 		Var v = Var::parse(arrays129);
 		failmsg("nesting deeper than 128 levels - must throw");
 	}
-	catch (SyntaxException&)
+	catch (DataFormatException&)
 	{
 	}
 
@@ -478,7 +478,7 @@ void VarJSONTest::testJSONDeserializeNestingLimit()
 		Var v = Var::parse(objects129);
 		failmsg("nesting deeper than 128 levels - must throw");
 	}
-	catch (SyntaxException&)
+	catch (DataFormatException&)
 	{
 	}
 }
@@ -497,7 +497,7 @@ void VarJSONTest::testJSONParseDecodesUnicodeEscapes()
 		"\"\\u12\"", "\"\\u12g4\"", "\"\\u+123\"", "\"\\x41\"", "\"\\a\"", "\"\\" };
 	for (const std::string& json: invalid)
 	{
-		if (!throws<SyntaxException>([&json] { return Var::parse(json); }))
+		if (!throws<DataFormatException>([&json] { return Var::parse(json); }))
 			failmsg("invalid escape sequence - must throw: " + json);
 	}
 }
@@ -510,7 +510,7 @@ void VarJSONTest::testJSONParseRejectsMalformedText()
 		"\"a", "\"a\x01\"", "[\"a\tb\"]", "\v1", "1\f", "[", "{" };
 	for (const std::string& json: inputs)
 	{
-		if (!throws<SyntaxException>([&json] { return Var::parse(json); }))
+		if (!throws<DataFormatException>([&json] { return Var::parse(json); }))
 			failmsg("malformed JSON - must throw: " + json);
 	}
 
@@ -544,8 +544,8 @@ void VarJSONTest::testJSONParseNumbers()
 		"1e400", "-1e400", "1.8e308", "{\"a\":-2E+999}" };
 	for (const std::string& json: outOfRange)
 	{
-		if (!throws<RangeException>([&json] { return Var::parse(json); }))
-			failmsg("number out of range - must throw RangeException: " + json);
+		if (!throws<DataFormatException>([&json] { return Var::parse(json); }))
+			failmsg("number out of range - must throw DataFormatException: " + json);
 	}
 	const Var underflow = Var::parse("1e-400");
 	assertTrue (underflow.type() == typeid(double));
@@ -561,12 +561,12 @@ void VarJSONTest::testJSONParseQuotesPartOfLongNumber()
 		{
 			(void) Var::parse(json);
 		}
-		catch (RangeException& exc)
+		catch (DataFormatException& exc)
 		{
 			// Without the stack trace that a build with ENABLE_TRACE appends.
 			return exc.message().substr(0, exc.message().find('\n'));
 		}
-		return "no RangeException";
+		return "no DataFormatException";
 	};
 
 	const std::string digits(10000, '1');

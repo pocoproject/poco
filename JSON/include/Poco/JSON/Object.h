@@ -20,7 +20,6 @@
 
 #include "Poco/JSON/JSON.h"
 #include "Poco/JSON/Array.h"
-#include "Poco/JSON/VarTypeIds.h"
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/JSONString.h"
 #include "Poco/SharedPtr.h"
@@ -135,6 +134,9 @@ public:
 		/// Returns begin iterator for values.
 		/// A write through the iterator is not seen by an existing cached
 		/// conversion; write with mutableValue() or set() instead.
+		/// Neither is a write through a Dynamic::Var that holds the object
+		/// (v["a"] = 1, iteration), until set() or mutableValue() marks the
+		/// cached conversion as stale.
 
 	[[nodiscard]] ConstIterator begin() const;
 		/// Returns const begin iterator for values.
@@ -301,6 +303,9 @@ private:
 
 	void syncKeys(const KeyList& keys);
 
+	[[nodiscard]] Dynamic::Var& elementAt(ConstIterator it) noexcept;
+		/// Like mutableValue(), but keeps the cached conversions.
+
 	template <typename T>
 	void resetDynStruct(T& pStruct) const
 	{
@@ -408,6 +413,9 @@ private:
 	mutable OrdStructPtr _pOrdStruct;
 	mutable std::atomic<bool> _structModified;
 	mutable std::atomic<bool> _ordStructModified;
+
+	friend class Dynamic::VarHolderImpl<Ptr>;
+	friend class Dynamic::VarHolderImpl<Object>;
 };
 
 
@@ -486,6 +494,12 @@ inline Dynamic::Var& Object::mutableValue(ConstIterator it)
 {
 	_structModified.store(true, std::memory_order_relaxed);
 	_ordStructModified.store(true, std::memory_order_relaxed);
+	return elementAt(it);
+}
+
+
+inline Dynamic::Var& Object::elementAt(ConstIterator it) noexcept
+{
 	// Erasing the empty range at it returns it as an Iterator.
 	return _values.erase(it, it)->second;
 }
@@ -636,7 +650,7 @@ protected:
 	{
 		// Looked up first, so that a null pointer gives NotFoundException like the const overload.
 		const auto it = property(name);
-		return _val->mutableValue(it);
+		return _val->elementAt(it);
 	}
 
 	[[nodiscard]] const Var& at(std::string_view name) const override
@@ -661,7 +675,7 @@ protected:
 	[[nodiscard]] Var* element(const Impl::ElementCursor& cursor, std::size_t position) override
 	{
 		if (_val.isNull() || position >= _val->size()) return nullptr;
-		return &_val->mutableValue(memberAt(cursor, position));
+		return &_val->elementAt(memberAt(cursor, position));
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object::Ptr>) override
@@ -738,7 +752,7 @@ protected:
 
 	[[nodiscard]] Var& at(std::string_view name) override
 	{
-		return _val.mutableValue(property(name));
+		return _val.elementAt(property(name));
 	}
 
 	[[nodiscard]] const Var& at(std::string_view name) const override
@@ -761,7 +775,7 @@ protected:
 
 	[[nodiscard]] Var* element(const Impl::ElementCursor& cursor, std::size_t position) override
 	{
-		return (position < _val.size()) ? &_val.mutableValue(memberAt(cursor, position)) : nullptr;
+		return (position < _val.size()) ? &_val.elementAt(memberAt(cursor, position)) : nullptr;
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Object>) override

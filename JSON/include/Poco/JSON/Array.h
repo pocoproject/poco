@@ -19,7 +19,6 @@
 
 
 #include "Poco/JSON/JSON.h"
-#include "Poco/JSON/VarTypeIds.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/Var.h"
 #include <atomic>
@@ -76,6 +75,10 @@ class JSON_API Array
 	///    i = da[0]["test"];     // i == 0
 	///    i = da[1]["test1"][1]; // i == 2
 	///    i = da[1]["test2"];    // i == 4
+	///
+	/// A write through a Dynamic::Var that holds the array (v[0] = 1, iteration)
+	/// is not seen by the cached Poco::Dynamic::Array conversion until set()
+	/// or mutableValue() marks it as stale.
 	/// ----
 {
 public:
@@ -241,6 +244,9 @@ public:
 private:
 	void resetDynArray() const;
 
+	[[nodiscard]] Dynamic::Var& elementAt(std::size_t index);
+		/// Like mutableValue(), but keeps the cached conversion.
+
 	using ArrayPtr = SharedPtr<Poco::Dynamic::Array>;
 
 	ValueVec         _values;
@@ -251,6 +257,9 @@ private:
 	//  Dynamic::Var::toString(), which have no options argument.
 	bool             _escapeUnicode;
 	bool             _lowercaseHex;
+
+	friend class Dynamic::VarHolderImpl<Ptr>;
+	friend class Dynamic::VarHolderImpl<Array>;
 };
 
 
@@ -308,9 +317,16 @@ inline bool Array::empty() const
 
 inline Dynamic::Var& Array::mutableValue(std::size_t index)
 {
+	Dynamic::Var& value = elementAt(index);
+	_modified.store(true, std::memory_order_relaxed);
+	return value;
+}
+
+
+inline Dynamic::Var& Array::elementAt(std::size_t index)
+{
 	if (index >= _values.size()) throw RangeException("Array index out of range");
 
-	_modified.store(true, std::memory_order_relaxed);
 	return _values[index];
 }
 
@@ -411,7 +427,7 @@ protected:
 	{
 		if (_val.isNull()) throw RangeException("Array index out of range");
 
-		return _val->mutableValue(index);
+		return _val->elementAt(index);
 	}
 
 	[[nodiscard]] const Var& at(std::size_t index) const override
@@ -428,7 +444,7 @@ protected:
 
 	[[nodiscard]] Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) override
 	{
-		return (!_val.isNull() && position < _val->size()) ? &_val->mutableValue(position) : nullptr;
+		return (!_val.isNull() && position < _val->size()) ? &_val->elementAt(position) : nullptr;
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array::Ptr>) override
@@ -486,7 +502,7 @@ protected:
 
 	[[nodiscard]] Var& at(std::size_t index) override
 	{
-		return _val.mutableValue(index);
+		return _val.elementAt(index);
 	}
 
 	[[nodiscard]] const Var& at(std::size_t index) const override
@@ -503,7 +519,7 @@ protected:
 
 	[[nodiscard]] Var* element(const Impl::ElementCursor& /*cursor*/, std::size_t position) override
 	{
-		return (position < _val.size()) ? &_val.mutableValue(position) : nullptr;
+		return (position < _val.size()) ? &_val.elementAt(position) : nullptr;
 	}
 
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept(std::is_nothrow_move_constructible_v<JSON::Array>) override
