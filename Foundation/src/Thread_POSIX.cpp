@@ -28,6 +28,9 @@
 #    include <pthread_np.h>
 #    include <osreldate.h>
 #endif
+#if POCO_OS == POCO_OS_OPEN_BSD
+#    include <pthread_np.h>
+#endif
 
 
 #if defined(__sun) && defined(__SVR4)
@@ -416,6 +419,12 @@ void ThreadImpl::setCurrentNameImpl(const std::string& threadName)
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
 	#if (POCO_OS == POCO_OS_FREE_BSD || POCO_OS == POCO_OS_GNU_HURD)
 		pthread_setname_np(pthread_self(), truncateName(threadName).c_str());
+	#elif (POCO_OS == POCO_OS_NET_BSD)
+		// NetBSD takes a printf format and its argument.
+		std::string name = truncateName(threadName);
+		pthread_setname_np(pthread_self(), "%s", name.data());
+	#elif (POCO_OS == POCO_OS_OPEN_BSD)
+		pthread_set_name_np(pthread_self(), truncateName(threadName).c_str());
 	#elif (POCO_OS == POCO_OS_MAC_OS_X)
 		#ifdef __MAC_OS_X_VERSION_MIN_REQUIRED
 			#if __MAC_OS_X_VERSION_MIN_REQUIRED >= 1060
@@ -441,8 +450,10 @@ std::string ThreadImpl::getCurrentNameImpl()
 		POCO_MAX_THREAD_NAME_LEN;
 	#endif
 	char name[nameSize + 1]{'\0'};
-	#if (POCO_OS == POCO_OS_FREE_BSD || POCO_OS == POCO_OS_GNU_HURD)
+	#if (POCO_OS == POCO_OS_FREE_BSD || POCO_OS == POCO_OS_NET_BSD || POCO_OS == POCO_OS_GNU_HURD)
 		pthread_getname_np(pthread_self(), name, nameSize + 1);
+	#elif (POCO_OS == POCO_OS_OPEN_BSD)
+		pthread_get_name_np(pthread_self(), name, nameSize + 1);
 	#elif (POCO_OS == POCO_OS_MAC_OS_X)
 		#ifdef __MAC_OS_X_VERSION_MIN_REQUIRED
 			#if __MAC_OS_X_VERSION_MIN_REQUIRED >= 1060

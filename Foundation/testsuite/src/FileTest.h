@@ -32,6 +32,7 @@ public:
 	void testCompare();
 	void testSwap();
 	void testSize();
+	void testTotalSpace();
 	void testDirectory();
 	void testCreateDirectoryExisting();
 	void testCreateDirectoryConcurrent();

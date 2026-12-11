@@ -26,6 +26,9 @@
 #if defined(POCO_OS_FAMILY_BSD)
 #include <sys/param.h>
 #include <sys/mount.h>
+#if POCO_OS == POCO_OS_NET_BSD
+#include <sys/statvfs.h>
+#endif
 #elif (POCO_OS == POCO_OS_SOLARIS) || (POCO_OS == POCO_OS_QNX)
 #include <sys/statvfs.h>
 #else
@@ -42,12 +45,15 @@
 #include <membership.h>
 #endif
 
-#if (POCO_OS == POCO_OS_SOLARIS) || (POCO_OS == POCO_OS_QNX)
+// statvfs() counts blocks in units of f_frsize.
+#if (POCO_OS == POCO_OS_SOLARIS) || (POCO_OS == POCO_OS_QNX) || (POCO_OS == POCO_OS_NET_BSD)
 #define STATFSFN ::statvfs
 #define STATFSSTRUCT statvfs
+#define STATFSBLOCKSIZE f_frsize
 #else
 #define STATFSFN ::statfs
 #define STATFSSTRUCT statfs
+#define STATFSBLOCKSIZE f_bsize
 #endif
 
 
@@ -637,7 +643,7 @@ FileImpl::FileSizeImpl FileImpl::totalSpaceImpl() const
 	if (STATFSFN(const_cast<char*>(_path.c_str()), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_blocks * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_blocks) * static_cast<FileSizeImpl>(stats.STATFSBLOCKSIZE);
 }
 
 
@@ -649,7 +655,7 @@ FileImpl::FileSizeImpl FileImpl::usableSpaceImpl() const
 	if (STATFSFN(const_cast<char*>(_path.c_str()), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_bavail * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_bavail) * static_cast<FileSizeImpl>(stats.STATFSBLOCKSIZE);
 }
 
 
@@ -661,7 +667,7 @@ FileImpl::FileSizeImpl FileImpl::freeSpaceImpl() const
 	if (STATFSFN(const_cast<char*>(_path.c_str()), &stats) != 0)
 		handleLastErrorImpl(_path);
 
-	return (FileSizeImpl)stats.f_bfree * (FileSizeImpl)stats.f_bsize;
+	return static_cast<FileSizeImpl>(stats.f_bfree) * static_cast<FileSizeImpl>(stats.STATFSBLOCKSIZE);
 }
 
 

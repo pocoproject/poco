@@ -1834,7 +1834,7 @@ void PathTest::testSelf()
 	assertTrue(p.isFile());
 	assertTrue(self.find("testrunner") != std::string::npos || self.find("TestSuite") != std::string::npos);
 #else
-	std::cout << "Path::self() not implemented for this platform."
+	std::cout << "Path::self() not implemented for this platform.";
 #endif
 }
 
