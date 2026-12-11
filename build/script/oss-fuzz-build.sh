@@ -5,7 +5,7 @@ cd cmake-build
 
 cmake -DBUILD_SHARED_LIBS=OFF -DENABLE_TESTS=ON -DENABLE_FUZZING=ON \
       -DENABLE_ACTIVERECORD=OFF -DENABLE_PAGECOMPILER=OFF \
-      -DENABLE_PAGECOMPILER_FILE2PAGE=OFF -DENABLE_DATA_SQLITE=OFF \
+      -DENABLE_PAGECOMPILER_FILE2PAGE=OFF \
       -DENABLE_REDIS=OFF -DENABLE_MONGODB=OFF -DENABLE_PROMETHEUS=OFF \
       -DENABLE_ACTIVERECORD_COMPILER=OFF \
       -DENABLE_AI_MCP=ON -DENABLE_AI_MCP_HTTP=ON \
@@ -36,6 +36,7 @@ cp bin/Encodings-decode-fuzzer $OUT/encodings_decode_fuzzer
 cp bin/Encodings-encode-fuzzer $OUT/encodings_encode_fuzzer
 cp bin/Crypto-x509-fuzzer $OUT/crypto_x509_fuzzer
 cp bin/Crypto-key-fuzzer $OUT/crypto_key_fuzzer
+cp bin/DataSQLite-sql-fuzzer $OUT/datasqlite_sql_fuzzer
 
 # Seed corpus
 zip -q -r -j $OUT/mail_message_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Mail
@@ -57,6 +58,7 @@ zip -q -r -j $OUT/encodings_decode_fuzzer_seed_corpus.zip $SRC/poco/Encodings/fu
 zip -q -r -j $OUT/encodings_encode_fuzzer_seed_corpus.zip $SRC/poco/Encodings/fuzzing/seed/Encode
 zip -q -r -j $OUT/crypto_x509_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/seed/X509
 zip -q -r -j $OUT/crypto_key_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/seed/Key
+zip -q -r -j $OUT/datasqlite_sql_fuzzer_seed_corpus.zip $SRC/poco/Data/SQLite/fuzzing/seed/SQL
 
 # Dictionaries
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/xml_parser_fuzzer.dict
@@ -75,3 +77,4 @@ cp $SRC/poco/Net/fuzzing/address.dict $OUT/net_address_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/cookie.dict $OUT/net_cookie_fuzzer.dict
 cp $SRC/poco/Crypto/fuzzing/x509.dict $OUT/crypto_x509_fuzzer.dict
 cp $SRC/poco/Crypto/fuzzing/pem.dict $OUT/crypto_key_fuzzer.dict
+cp $SRC/poco/Data/SQLite/fuzzing/sql.dict $OUT/datasqlite_sql_fuzzer.dict
