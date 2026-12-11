@@ -909,6 +909,10 @@ private:
 		Driving driving = Driving::LEFT);
 		/// Implements the arithmetic operators; '+' concatenates if the driving operand holds a string.
 
+	[[nodiscard]] static Var calculateWithConversion(const Var& left, Impl::Operation operation, const Var& right,
+		Driving driving);
+		/// Implements calculate() for operands that are not both numbers or bools with a type id.
+
 	Var& assignResult(Impl::Operation operation, const Var& other, Driving driving = Driving::LEFT);
 		/// Implements the compound assignment operators.
 
