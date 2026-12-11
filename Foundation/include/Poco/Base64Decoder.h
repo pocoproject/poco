@@ -21,6 +21,8 @@
 #include "Poco/Foundation.h"
 #include "Poco/UnbufferedStreamBuf.h"
 #include <istream>
+#include <string>
+#include <string_view>
 
 
 namespace Poco {
@@ -42,6 +44,7 @@ public:
 
 private:
 	int readFromDevice() override;
+	std::streamsize xsgetn(char* s, std::streamsize n) override;
 	int readOne();
 
 	int             _options;
@@ -92,6 +95,7 @@ class Foundation_API Base64Decoder: public Base64DecoderIOS, public std::istream
 {
 public:
 	Base64Decoder(std::istream& istr, int options = 0);
+	[[nodiscard]] static std::string decode(std::string_view data, int options = 0);
 	~Base64Decoder() override;
 
 private:
