@@ -20,7 +20,9 @@
 
 #include "Poco/Crypto/PKCS12Container.h"
 #include "Poco/StreamCopier.h"
+#include <memory>
 #include <sstream>
+#include <utility>
 #include <openssl/err.h>
 
 
@@ -67,12 +69,14 @@ PKCS12Container::PKCS12Container(const std::string& path, const std::string& pas
 
 
 PKCS12Container::PKCS12Container(const PKCS12Container& other):
-	_pKey(EVPPKey::duplicate(other._pKey, &_pKey)),
-	_pX509Cert(new X509Certificate(*other._pX509Cert)),
+	_pKey(nullptr),
+	_pX509Cert(other._pX509Cert != nullptr ? std::make_unique<X509Certificate>(*other._pX509Cert) : nullptr),
 	_caCertList(other._caCertList),
 	_caCertNames(other._caCertNames),
 	_pkcsFriendlyName(other._pkcsFriendlyName)
 {
+	// The key is duplicated last: a constructor that throws does not run the destructor, which frees it.
+	if (other._pKey != nullptr) EVPPKey::duplicate(other._pKey, &_pKey);
 }
 
 
@@ -89,29 +93,35 @@ PKCS12Container::PKCS12Container(PKCS12Container&& other) noexcept:
 
 PKCS12Container& PKCS12Container::operator = (const PKCS12Container& other)
 {
-	if (&other != this)
-	{
-		if (_pKey) EVP_PKEY_free(_pKey);
-		_pKey = EVPPKey::duplicate(other._pKey, &_pKey);
-		_pX509Cert.reset(new X509Certificate(*other._pX509Cert));
-		_caCertList = other._caCertList;
-		_caCertNames = other._caCertNames;
-		_pkcsFriendlyName = other._pkcsFriendlyName;
-	}
+	PKCS12Container tmp(other);
+	swap(tmp);
 	return *this;
 }
 
 
 PKCS12Container& PKCS12Container::operator = (PKCS12Container&& other) noexcept
 {
-	if (_pKey) EVP_PKEY_free(_pKey);
-	_pKey = other._pKey; other._pKey = nullptr;
-	_pX509Cert = std::move(other._pX509Cert);
-	_caCertList = std::move(other._caCertList);
-	_caCertNames = std::move(other._caCertNames);
-	_pkcsFriendlyName = std::move(other._pkcsFriendlyName);
-
+	if (&other != this)
+	{
+		if (_pKey != nullptr) EVP_PKEY_free(_pKey);
+		_pKey = other._pKey; other._pKey = nullptr;
+		_pX509Cert = std::move(other._pX509Cert);
+		_caCertList = std::move(other._caCertList);
+		_caCertNames = std::move(other._caCertNames);
+		_pkcsFriendlyName = std::move(other._pkcsFriendlyName);
+	}
 	return *this;
+}
+
+
+void PKCS12Container::swap(PKCS12Container& cont) noexcept
+{
+	using std::swap;
+	swap(_pKey, cont._pKey);
+	swap(_pX509Cert, cont._pX509Cert);
+	swap(_caCertList, cont._caCertList);
+	swap(_caCertNames, cont._caCertNames);
+	swap(_pkcsFriendlyName, cont._pkcsFriendlyName);
 }
 
 
@@ -143,15 +153,21 @@ void PKCS12Container::load(PKCS12* pPKCS12, const std::string& password)
 {
 	if (pPKCS12)
 	{
+		const std::unique_ptr<PKCS12, decltype(&PKCS12_free)> pPKCS12Owner(pPKCS12, &PKCS12_free);
+		EVP_PKEY* pKey = nullptr;
 		X509* pCert = nullptr;
 		STACK_OF(X509)* pCA = nullptr;
-		if (PKCS12_parse(pPKCS12, password.c_str(), &_pKey, &pCert, &pCA))
+		if (PKCS12_parse(pPKCS12, password.c_str(), &pKey, &pCert, &pCA))
 		{
+			// Taken last: the constructors that call load() do not run the destructor when they throw.
+			std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pKeyOwner(pKey, &EVP_PKEY_free);
+			const std::unique_ptr<X509, decltype(&X509_free)> pCertOwner(pCert, &X509_free);
+			auto freeCAStack = [](STACK_OF(X509)* pStack) { sk_X509_pop_free(pStack, X509_free); };
+			const std::unique_ptr<STACK_OF(X509), decltype(freeCAStack)> pCAOwner(pCA, freeCAStack);
 			if (pCert)
 			{
 				_pX509Cert.reset(new X509Certificate(pCert, true));
 				_pkcsFriendlyName = extractFriendlyName(pCert);
-				X509_free(pCert);
 			}
 			else _pX509Cert.reset();
 
@@ -178,20 +194,16 @@ void PKCS12Container::load(PKCS12* pPKCS12, const std::string& password)
 					}
 					else
 					{
-						sk_X509_pop_free(pCA, X509_free);
-						PKCS12_free(pPKCS12);
 						throw OpenSSLException("PKCS12Container::load()");
 					}
 				}
-				sk_X509_pop_free(pCA, X509_free);
 			}
+			_pKey = pKeyOwner.release();
 		}
 		else
 		{
-			PKCS12_free(pPKCS12);
 			throw OpenSSLException();
 		}
-		PKCS12_free(pPKCS12);
 		poco_assert_dbg (_caCertList.size() == _caCertNames.size());
 	}
 	else

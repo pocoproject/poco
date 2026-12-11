@@ -23,7 +23,12 @@
 #include <iostream>
 #include <sstream>
 #include <fstream>
+#include <memory>
+#include <utility>
+#include <cstddef>
 #include <openssl/err.h>
+#include <openssl/bio.h>
+#include <openssl/pkcs12.h>
 
 
 
@@ -278,6 +283,70 @@ void PKCS12ContainerTest::certsOnlyList(const PKCS12Container::CAList& caList,
 }
 
 
+void PKCS12ContainerTest::testCopyWithoutKey()
+{
+	const PKCS12Container source(getTestFilesPath("certs-only"), "crypto");
+
+	PKCS12Container target(getTestFilesPath("full"), "crypto");
+	target = source;
+	certsOnly(target);
+
+	PKCS12Container copy(source);
+	certsOnly(copy);
+}
+
+
+void PKCS12ContainerTest::testCopyWithoutCertificate()
+{
+	const PKCS12Container fullContainer(getTestFilesPath("full"), "crypto");
+	EVPPKey key = fullContainer.getKey();
+	const PKCS12Container source = createContainer(static_cast<EVP_PKEY*>(key), nullptr, "crypto");
+	assertTrue (source.hasKey());
+	assertFalse (source.hasX509Certificate());
+
+	PKCS12Container target(fullContainer);
+	target = source;
+	assertTrue (target.getKey() == key);
+	assertFalse (target.hasX509Certificate());
+	assertTrue (target.getCACerts().empty());
+
+	PKCS12Container copy(source);
+	assertTrue (copy.getKey() == key);
+	assertFalse (copy.hasX509Certificate());
+	assertTrue (copy.getCACerts().empty());
+}
+
+
+void PKCS12ContainerTest::testCopyMovedFrom()
+{
+	PKCS12Container source(getTestFilesPath("full"), "crypto");
+	const PKCS12Container moved(std::move(source));
+
+	PKCS12Container target(moved);
+	target = source; // NOLINT(bugprone-use-after-move)
+	assertFalse (target.hasKey());
+	assertFalse (target.hasX509Certificate());
+
+	PKCS12Container copy(source); // NOLINT(bugprone-use-after-move)
+	assertFalse (copy.hasKey());
+	assertFalse (copy.hasX509Certificate());
+
+	source = moved;
+	full(source);
+}
+
+
+void PKCS12ContainerTest::testSelfAssignment()
+{
+	PKCS12Container pkcs(getTestFilesPath("full"), "crypto");
+	PKCS12Container& self = pkcs;
+	pkcs = self;
+	full(pkcs);
+	pkcs = std::move(self);
+	full(pkcs);
+}
+
+
 void PKCS12ContainerTest::testPEMReadWrite()
 {
 	try
@@ -443,12 +512,30 @@ std::string PKCS12ContainerTest::getTestFilesPath(const std::string& name, const
 }
 
 
+PKCS12Container PKCS12ContainerTest::createContainer(EVP_PKEY* pKey, X509* pCert, const std::string& password)
+{
+	std::unique_ptr<PKCS12, decltype(&PKCS12_free)> pPKCS12(PKCS12_create(password.c_str(), nullptr, pKey, pCert,
+		nullptr, 0, 0, 0, 0, 0), PKCS12_free);
+	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new(BIO_s_mem()), BIO_free);
+	if (pPKCS12 == nullptr || pBIO == nullptr || i2d_PKCS12_bio(pBIO.get(), pPKCS12.get()) != 1)
+		throw OpenSSLException("cannot create PKCS #12 test data");
+	char* pData = nullptr;
+	const long size = BIO_get_mem_data(pBIO.get(), &pData);
+	std::istringstream istr(std::string(pData, static_cast<std::size_t>(size)));
+	return PKCS12Container(istr, password);
+}
+
+
 CppUnit::Test* PKCS12ContainerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("PKCS12ContainerTest");
 
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testFullPKCS12);
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testCertsOnlyPKCS12);
+	CppUnit_addTest(pSuite, PKCS12ContainerTest, testCopyWithoutKey);
+	CppUnit_addTest(pSuite, PKCS12ContainerTest, testCopyWithoutCertificate);
+	CppUnit_addTest(pSuite, PKCS12ContainerTest, testCopyMovedFrom);
+	CppUnit_addTest(pSuite, PKCS12ContainerTest, testSelfAssignment);
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testPEMReadWrite);
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testPEMReadCorrupt);
 	CppUnit_addTest(pSuite, PKCS12ContainerTest, testIssuedBy);

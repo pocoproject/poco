@@ -43,6 +43,7 @@ public:
 	void testDecryptInterop();
 	void testCertificateSubjectAltName();
 	void testCertificateDuplicate();
+	void testCertificateSelfAssignment();
 	void testCertificateSaveCannotCreateFile();
 	void testCertificateLoadNotPEM();
 	void testCertificate();

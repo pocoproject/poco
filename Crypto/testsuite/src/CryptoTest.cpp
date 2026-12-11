@@ -564,6 +564,25 @@ void CryptoTest::testCertificateDuplicate()
 }
 
 
+void CryptoTest::testCertificateSelfAssignment()
+{
+	ErrorQueueCleaner cleaner;
+
+	std::istringstream certStream(APPINF_PEM);
+	X509Certificate cert(certStream);
+	const X509Certificate copy(cert);
+
+	X509Certificate& self = cert;
+	cert = self;
+	assertTrue (cert.certificate() != nullptr);
+	assertTrue (cert.equals(copy));
+	cert = std::move(self);
+	assertTrue (cert.certificate() != nullptr);
+	assertTrue (cert.equals(copy));
+	assertTrue (cert.subjectName() == copy.subjectName());
+}
+
+
 void CryptoTest::testCertificateSaveCannotCreateFile()
 {
 	ErrorQueueCleaner cleaner;
@@ -860,6 +879,7 @@ CppUnit::Test* CryptoTest::suite()
 	CppUnit_addTest(pSuite, CryptoTest, testStreams);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSubjectAltName);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateDuplicate);
+	CppUnit_addTest(pSuite, CryptoTest, testCertificateSelfAssignment);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSaveCannotCreateFile);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateLoadNotPEM);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificate);

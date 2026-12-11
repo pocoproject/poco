@@ -34,7 +34,6 @@
 #include <cstring>
 #include <openssl/err.h>
 #include <openssl/bio.h>
-#include <openssl/pkcs12.h>
 
 
 namespace {
@@ -1027,17 +1026,8 @@ void EVPTest::testRSAKeyFromECPKCS12()
 	std::istringstream certStream(ecCertPem);
 	X509Certificate ecCert(certStream);
 
-	std::unique_ptr<PKCS12, decltype(&PKCS12_free)> pPKCS12(PKCS12_create("pass", "ec", static_cast<EVP_PKEY*>(ecKey),
-		const_cast<X509*>(ecCert.certificate()), nullptr, 0, 0, 0, 0, 0), PKCS12_free);
-	assertTrue (pPKCS12 != nullptr);
-	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new(BIO_s_mem()), BIO_free);
-	assertTrue (pBIO != nullptr);
-	assertTrue (i2d_PKCS12_bio(pBIO.get(), pPKCS12.get()) == 1);
-	char* pData = nullptr;
-	const long size = BIO_get_mem_data(pBIO.get(), &pData);
-	assertTrue (size > 0);
-	std::istringstream p12Stream(std::string(pData, static_cast<std::size_t>(size)));
-	PKCS12Container cont(p12Stream, "pass");
+	const PKCS12Container cont = PKCS12ContainerTest::createContainer(static_cast<EVP_PKEY*>(ecKey),
+		const_cast<X509*>(ecCert.certificate()), "pass");
 	assertTrue (cont.hasKey());
 
 	ERR_clear_error();
@@ -1124,6 +1114,27 @@ void EVPTest::testMovePrivateKeyOfOtherType()
 	assertTrue (moved.type() == EVP_PKEY_ED25519);
 }
 
+#if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+
+void EVPTest::testDuplicateUnsupportedKeyType()
+{
+	ErrorQueueCleaner cleaner;
+
+	// Before OpenSSL 3, only RSA and EC keys can be duplicated.
+	std::istringstream keyStream(ED25519_PRIVATE_KEY_PEM);
+	const EVPPKey key(nullptr, &keyStream);
+	EVP_PKEY* pKey = nullptr;
+	try
+	{
+		EVPPKey::duplicate(static_cast<const EVP_PKEY*>(key), &pKey);
+		fail("duplicating a key of an unsupported type must throw");
+	}
+	catch (const Poco::NotImplementedException&) {}
+	assertTrue (pKey == nullptr);
+}
+
+#endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+
 
 void EVPTest::setUp()
 {
@@ -1165,6 +1176,9 @@ CppUnit::Test* EVPTest::suite()
 	CppUnit_addTest(pSuite, EVPTest, testUnsupportedKeyType);
 	CppUnit_addTest(pSuite, EVPTest, testKeyAssignment);
 	CppUnit_addTest(pSuite, EVPTest, testMovePrivateKeyOfOtherType);
+#if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
+	CppUnit_addTest(pSuite, EVPTest, testDuplicateUnsupportedKeyType);
+#endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 
 	return pSuite;
 }
