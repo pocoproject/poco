@@ -32,11 +32,6 @@ OrderCollectionEndpointProxy::OrderCollectionEndpointProxy(const Poco::RemotingN
 }
 
 
-OrderCollectionEndpointProxy::~OrderCollectionEndpointProxy()
-{
-}
-
-
 std::vector < Pizzeria::Order > OrderCollectionEndpointProxy::get(int maxOrders) const
 {
 	using namespace std::string_literals;

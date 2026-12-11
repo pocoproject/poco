@@ -26,11 +26,6 @@ LocalEventTesterProxy::LocalEventTesterProxy(const Poco::RemotingNG::Identifiabl
 }
 
 
-LocalEventTesterProxy::~LocalEventTesterProxy()
-{
-}
-
-
 int LocalEventTesterProxy::echo(int i)
 {
 	using namespace std::string_literals;

@@ -24,9 +24,8 @@ namespace
 
 
 WeatherClientHelper::WeatherClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("WeatherWS.Weather", new WeatherProxyFactory);
 }
 

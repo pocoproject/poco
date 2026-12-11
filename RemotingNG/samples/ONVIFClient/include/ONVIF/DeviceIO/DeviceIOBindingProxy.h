@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/Proxy.h"
 
 
-namespace ONVIF {
-namespace DeviceIO {
+namespace ONVIF::DeviceIO {
 
 
 class DeviceIOBindingProxy: public ONVIF::DeviceIO::IDeviceIOBinding, public Poco::RemotingNG::Proxy
@@ -29,7 +28,7 @@ public:
 	explicit DeviceIOBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a DeviceIOBindingProxy.
 
-	~DeviceIOBindingProxy() override;
+	~DeviceIOBindingProxy() override = default;
 		/// Destroys the DeviceIOBindingProxy.
 
 	void getAudioOutputConfiguration(const std::string& audioOutputToken, ONVIF::AudioOutputConfiguration& audioOutputConfiguration) override;
@@ -72,7 +71,7 @@ public:
 
 	void getVideoSources(std::vector<std::string>& token) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 	void sendReceiveSerialCommand(const Poco::Optional<std::string>& token, const Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData, const Poco::Optional<std::string>& timeOut, Poco::Optional<int> dataLength, const Poco::Optional<std::string>& delimiter, Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData2) override;
 
@@ -103,8 +102,7 @@ inline const Poco::RemotingNG::Identifiable::TypeId& DeviceIOBindingProxy::remot
 }
 
 
-} // namespace DeviceIO
-} // namespace ONVIF
+} // namespace ONVIF::DeviceIO
 
 
 #endif // DeviceIOBindingProxy_INCLUDED

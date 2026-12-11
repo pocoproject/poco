@@ -17,8 +17,7 @@
 #include "W3/Addressing/ReferenceParameters.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -38,7 +37,7 @@ public:
 		ser.serializeStructEnd(name);
 	}
 
-	static void serializeImpl(const W3::Addressing::ReferenceParameters& value, Serializer& ser)
+	static void serializeImpl(const W3::Addressing::ReferenceParameters&, Serializer&)
 	{
 		using namespace std::string_literals;
 		
@@ -47,8 +46,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeSerializer_W3_Addressing_ReferenceParameters_INCLUDED

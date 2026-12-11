@@ -124,6 +124,7 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 	// add a method const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override
 	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->setAttributeList("[[nodiscard]]");
 	pTypeId->makeOverride();
 	pTypeId->makeInline();
 
@@ -137,10 +138,18 @@ void ProxyGenerator::structStart(const Poco::CppParser::Struct* pStruct, const C
 	handleParentFunctions(pStruct);
 	// checks if the class or any remote parent contains remote events
 	checkForParentEventMembers(pStruct);
-	checkForEventMembers(pStruct);
+	if (!_hasEvents)
+		pDestr->makeDefault();
 
 	if (_hasEvents)
 	{
+		Poco::Path file (Poco::CodeGeneration::Utility::createInclude(_pStruct, true));
+
+		std::string newFileName = EventSubscriberGenerator::generateClassName(_pStructIn);
+		file.setBaseName(newFileName);
+		std::string inclFile = file.toString(Poco::Path::PATH_UNIX);
+		_cppGen.addSrcIncludeFile(inclFile);
+
 		Poco::CppParser::Function* pEvents = new Poco::CppParser::Function("std::string remoting__enableEvents", _pStruct);
 		pEvents->makeOverride();
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter("Poco::RemotingNG::Listener::Ptr pListener", nullptr);
@@ -368,7 +377,7 @@ void ProxyGenerator::destructorCodeGen(const Poco::CppParser::Function* /*pFunc*
 	ProxyGenerator* pProxy = dynamic_cast<ProxyGenerator*>(pAGen);
 	poco_check_ptr (pProxy);
 
-	if (!pProxy->_events.empty())
+	if (pProxy->_hasEvents)
 	{
 		gen.writeMethodImplementation("if (_pEventListener)");
 		gen.writeMethodImplementation("{");
@@ -1391,36 +1400,6 @@ void ProxyGenerator::doElemAttrSplit(const Poco::CppParser::Function* pFunc, Ord
 		{
 			elems.insert(std::make_pair(order, ExtParam((*it)->name(), aName, aNS, *it, mandatory, direction)));
 		}
-	}
-}
-
-
-void ProxyGenerator::checkForEventMembers(const Poco::CppParser::Struct* pStruct)
-{
-	CodeGenerator::Properties classProperties;
-	Poco::CodeGeneration::GeneratorEngine::parseProperties(pStruct, classProperties);
-	Poco::CppParser::NameSpace::SymbolTable tbl;
-	pStruct->variables(tbl);
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator it = tbl.begin();
-	Poco::CppParser::NameSpace::SymbolTable::const_iterator itEnd = tbl.end();
-	for (; it != itEnd; ++it)
-	{
-		Poco::CppParser::Variable* pVar = static_cast<Poco::CppParser::Variable*>(it->second);
-		if (GenUtility::isRemoteEventMember(pVar, classProperties))
-		{
-			_events.push_back(pVar->name());
-		}
-
-	}
-
-	if (_hasEvents)
-	{
-		Poco::Path file (Poco::CodeGeneration::Utility::createInclude(_pStruct, true));
-
-		std::string newFileName = EventSubscriberGenerator::generateClassName(_pStructIn);
-		file.setBaseName(newFileName);
-		std::string inclFile = file.toString(Poco::Path::PATH_UNIX);
-		_cppGen.addSrcIncludeFile(inclFile);
 	}
 }
 

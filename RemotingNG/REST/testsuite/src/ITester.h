@@ -38,7 +38,7 @@ public:
 
 	virtual Object put(int id, const Object& object) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

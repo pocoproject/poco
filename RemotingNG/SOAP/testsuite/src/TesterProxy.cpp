@@ -37,11 +37,6 @@ TesterProxy::TesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 }
 
 
-TesterProxy::~TesterProxy()
-{
-}
-
-
 void TesterProxy::setCookie()
 {
 	using namespace std::string_literals;

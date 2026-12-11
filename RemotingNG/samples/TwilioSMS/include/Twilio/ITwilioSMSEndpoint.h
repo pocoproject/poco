@@ -35,7 +35,7 @@ public:
 
 	virtual Twilio::TwilioSMSResponse post(const std::string& accountSID, const std::string& from, const std::string& to, const std::string& body) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

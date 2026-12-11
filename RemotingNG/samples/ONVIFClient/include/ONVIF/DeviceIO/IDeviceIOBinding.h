@@ -19,8 +19,7 @@
 #include "Poco/RemotingNG/Identifiable.h"
 
 
-namespace ONVIF {
-namespace DeviceIO {
+namespace ONVIF::DeviceIO {
 
 
 class IDeviceIOBinding: public virtual Poco::RefCountedObject
@@ -74,7 +73,7 @@ public:
 
 	virtual void getVideoSources(std::vector<std::string>& token) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 	virtual void sendReceiveSerialCommand(const Poco::Optional<std::string>& token, const Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData, const Poco::Optional<std::string>& timeOut, Poco::Optional<int> dataLength, const Poco::Optional<std::string>& delimiter, Poco::SharedPtr<ONVIF::DeviceIO::SerialData>& serialData2) = 0;
@@ -98,8 +97,7 @@ public:
 };
 
 
-} // namespace DeviceIO
-} // namespace ONVIF
+} // namespace ONVIF::DeviceIO
 
 
 #endif // IDeviceIOBinding_INCLUDED

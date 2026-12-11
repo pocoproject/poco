@@ -30,13 +30,13 @@ public:
 	explicit ToppingCollectionEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a ToppingCollectionEndpointProxy.
 
-	~ToppingCollectionEndpointProxy() override;
+	~ToppingCollectionEndpointProxy() override = default;
 		/// Destroys the ToppingCollectionEndpointProxy.
 
 	std::vector < Pizzeria::ExtTopping > get() const override;
 		/// Returns a vector containing the available toppings.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

@@ -26,18 +26,18 @@ public:
 	~TesterEventSubscriber() override = default;
 		/// Destroys the TesterEventSubscriber.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
-	void event__testEnumEvent(Enum1& data);
+	void event__testEnumEvent(Enum1&);
 
-	void event__testEvent(std::string& data);
+	void event__testEvent(std::string&);
 
-	void event__testFilteredEvent(const int& data);
+	void event__testFilteredEvent(const int&);
 
-	void event__testOneWayEvent(std::string& data);
+	void event__testOneWayEvent(std::string&);
 
-	void event__testScopedEnumEvent(ScopedEnum& data);
+	void event__testScopedEnumEvent(ScopedEnum&);
 
 	void event__testVoidEvent();
 

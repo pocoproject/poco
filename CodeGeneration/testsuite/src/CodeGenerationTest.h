@@ -31,6 +31,11 @@ public:
 	void testDefaultedDestructor();
 	void testFinalClass();
 	void testExplicitConstructor();
+	void testNestedNameSpace();
+	void testAttributeList();
+	void testUnnamedParameter();
+	void testPlainDefaultValue();
+	void testInlineConstructorInitializer();
 	void testStdHeader();
 	void testCreateInclude();
 	void testIncludeOfUnknownParentClass();

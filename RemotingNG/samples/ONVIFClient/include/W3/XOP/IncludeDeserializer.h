@@ -17,8 +17,7 @@
 #include "W3/XOP/Include.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -55,7 +54,7 @@ public:
 		if (ret) value.setHref(gen_href);
 	}
 
-	static void deserializeImpl(Deserializer& deser, W3::XOP::Include& value)
+	static void deserializeImpl(Deserializer&, W3::XOP::Include&)
 	{
 		using namespace std::string_literals;
 		
@@ -72,8 +71,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_W3_XOP_Include_INCLUDED

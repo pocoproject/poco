@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -61,7 +60,7 @@ public:
 		if (ret) value.setSpace(gen_space);
 	}
 
-	static void deserializeImpl(Deserializer& deser, ONVIF::Vector2D& value)
+	static void deserializeImpl(Deserializer&, ONVIF::Vector2D&)
 	{
 		using namespace std::string_literals;
 		
@@ -80,8 +79,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_ONVIF_Vector2D_INCLUDED

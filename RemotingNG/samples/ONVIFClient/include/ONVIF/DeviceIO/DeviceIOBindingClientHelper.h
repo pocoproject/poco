@@ -18,8 +18,7 @@
 #include "Poco/RemotingNG/ORB.h"
 
 
-namespace ONVIF {
-namespace DeviceIO {
+namespace ONVIF::DeviceIO {
 
 
 class DeviceIOBindingClientHelper
@@ -70,8 +69,7 @@ inline IDeviceIOBinding::Ptr DeviceIOBindingClientHelper::find(const std::string
 }
 
 
-} // namespace DeviceIO
-} // namespace ONVIF
+} // namespace ONVIF::DeviceIO
 
 
 #endif // DeviceIOBindingClientHelper_INCLUDED

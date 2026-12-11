@@ -25,6 +25,7 @@
 #include "Poco/Path.h"
 #include "Poco/Util/Application.h"
 #include "Poco/Util/LayeredConfiguration.h"
+#include <algorithm>
 #include <cctype>
 
 
@@ -114,6 +115,11 @@ void SerializerGenerator::structStart(const Poco::CppParser::Struct* pStruct, co
 	addParameters(pFuncRef, pStruct->fullName());
 	Poco::CppParser::Function* pFuncRef2 = new Poco::CppParser::Function("static void serializeImpl", _pStruct);
 	addImplParameters(pFuncRef2, pStruct->fullName());
+	if (!hasElements(pStruct, &SerializerGenerator::matchVarsWithFunctions))
+	{
+		for (const Poco::CppParser::Parameter* pParam: *pFuncRef2)
+			_cppGen.omitParameterName(pParam);
+	}
 
 	// if we have attributes, we must add two additional methods
 	if (hasAttributes(pStruct))
@@ -822,6 +828,23 @@ bool SerializerGenerator::hasAttributes(const Poco::CppParser::Struct* pClass)
 		ret = !attrs.empty();
 	}
 	return ret;
+}
+
+
+bool SerializerGenerator::hasElements(const Poco::CppParser::Struct* pClass, void (*matchVars)(const Poco::CppParser::Struct*, VarGet&))
+{
+	VarGet matches;
+	matchVars(pClass, matches);
+	OrderedVars attrs;
+	OrderedVars elems;
+	doElemAttrSplit(matches, attrs, elems);
+	if (!elems.empty())
+		return true;
+
+	return std::any_of(pClass->baseBegin(), pClass->baseEnd(), [matchVars](const Poco::CppParser::Struct::Base& base)
+	{
+		return base.pClass != nullptr && hasElements(base.pClass, matchVars);
+	});
 }
 
 

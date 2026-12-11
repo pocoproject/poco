@@ -38,7 +38,7 @@ public:
 	std::vector<Pizzeria::Pizza> get() const override;
 		/// Returns a vector containing the available pizzas.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<Pizzeria::PizzaCollectionEndpoint> _pServiceObject;

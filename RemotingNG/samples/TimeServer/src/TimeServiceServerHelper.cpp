@@ -27,9 +27,8 @@ namespace
 
 
 TimeServiceServerHelper::TimeServiceServerHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	registerSkeleton();
 }
 

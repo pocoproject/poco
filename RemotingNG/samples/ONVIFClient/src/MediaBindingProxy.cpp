@@ -67,19 +67,13 @@
 #include "Poco/RemotingNG/URIUtility.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 MediaBindingProxy::MediaBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	ONVIF::Media::IMediaBinding(),
 	Poco::RemotingNG::Proxy(oid)
 
-{
-}
-
-
-MediaBindingProxy::~MediaBindingProxy()
 {
 }
 
@@ -2124,6 +2118,5 @@ void MediaBindingProxy::stopMulticastStreaming(const std::string& profileToken)
 
 
 const std::string MediaBindingProxy::DEFAULT_NS("http://www.onvif.org/ver10/media/wsdl");
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 

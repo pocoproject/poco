@@ -344,13 +344,19 @@ call a remote method through the proxy before it enables events, and again
 after every reconnect.
 
 An event subscription belongs to the connection it was made over, and its
-events are sent only while that connection is established. Another connection
+events are sent over that connection, only while it is established. The server
+opens no connection for them, whatever ConnectionManager its Listener uses. A
+client on a Unix domain socket is the exception: it receives its events at its
+event Listener (see "Receiving Events" below). Another connection
 can renew or end the subscription only when the server no longer considers
 that connection established, when the subscription has expired, or if the
 client has authenticated on both connections with the same credentials. The credentials of two
 connections are compared only if each of them has authenticated with at most
 16 different credentials. The subscriber URI, which identifies a subscription,
 contains a random identifier.
+
+For a client on TCP, a renewal of the subscription by another connection moves
+its events to that connection.
 
 Note: a client without credentials that reconnects while the server still
 considers its previous connection established receives no events until that

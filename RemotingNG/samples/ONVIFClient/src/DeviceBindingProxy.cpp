@@ -101,19 +101,13 @@
 #include "Poco/RemotingNG/URIUtility.h"
 
 
-namespace ONVIF {
-namespace Device {
+namespace ONVIF::Device {
 
 
 DeviceBindingProxy::DeviceBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	ONVIF::Device::IDeviceBinding(),
 	Poco::RemotingNG::Proxy(oid)
 
-{
-}
-
-
-DeviceBindingProxy::~DeviceBindingProxy()
 {
 }
 
@@ -2664,6 +2658,5 @@ void DeviceBindingProxy::upgradeSystemFirmware(const ONVIF::AttachmentData& firm
 
 
 const std::string DeviceBindingProxy::DEFAULT_NS("http://www.onvif.org/ver10/device/wsdl");
-} // namespace Device
-} // namespace ONVIF
+} // namespace ONVIF::Device
 

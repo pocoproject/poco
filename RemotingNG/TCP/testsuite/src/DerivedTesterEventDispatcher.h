@@ -30,7 +30,7 @@ public:
 
 	void event__baseEvent(const void* pSender, std::string& data);
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
 	void event__baseEventImpl(const std::string& subscriberURI, std::string& data);

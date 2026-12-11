@@ -27,13 +27,13 @@ public:
 	explicit LocalEventTesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a LocalEventTesterProxy.
 
-	~LocalEventTesterProxy() override;
+	~LocalEventTesterProxy() override = default;
 		/// Destroys the LocalEventTesterProxy.
 
 	int echo(int i) override;
 		/// Returns i.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

@@ -28,12 +28,12 @@ public:
 	explicit ConvertTemperatureProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a ConvertTemperatureProxy.
 
-	~ConvertTemperatureProxy() override;
+	~ConvertTemperatureProxy() override = default;
 		/// Destroys the ConvertTemperatureProxy.
 
 	void convertTemp(double temperature, const std::string& fromUnit, const std::string& toUnit, double& convertTempResult) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

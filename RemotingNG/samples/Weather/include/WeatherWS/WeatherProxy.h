@@ -28,7 +28,7 @@ public:
 	explicit WeatherProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a WeatherProxy.
 
-	~WeatherProxy() override;
+	~WeatherProxy() override = default;
 		/// Destroys the WeatherProxy.
 
 	void getCityForecastByZIP(const Poco::Optional<std::string>& zIP, Poco::Optional<WeatherWS::ForecastReturn>& getCityForecastByZIPResult) override;
@@ -37,7 +37,7 @@ public:
 
 	void getWeatherInformation(Poco::Optional<WeatherWS::ArrayOfWeatherDescription>& getWeatherInformationResult) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

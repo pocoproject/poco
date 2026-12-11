@@ -81,6 +81,7 @@ void RemoteObjectGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 	// add a method const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override
 	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->setAttributeList("[[nodiscard]]");
 	pTypeId->makeOverride();
 	pTypeId->makeInline();
 
@@ -90,11 +91,14 @@ void RemoteObjectGenerator::structStart(const Poco::CppParser::Struct* pStruct, 
 		pEvents->makeOverride();
 		Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter("Poco::RemotingNG::Listener::Ptr pListener", nullptr);
 		pEvents->addParameter(pParam);
+		_cppGen.omitParameterName(pParam);
 		pParam = new Poco::CppParser::Parameter("bool enable = true", nullptr);
 		pEvents->addParameter(pParam);
+		_cppGen.omitParameterName(pParam);
 
 		Poco::CppParser::Function* pHasEvents = new Poco::CppParser::Function("bool remoting__hasEvents", _pStruct);
 		pHasEvents->makeConst();
+		pHasEvents->setAttributeList("[[nodiscard]]");
 		pHasEvents->makeOverride();
 
 		Poco::CppParser::Function* pRemoteEvents = new Poco::CppParser::Function("void remoting__enableRemoteEvents", _pStruct);

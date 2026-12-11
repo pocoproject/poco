@@ -41,12 +41,13 @@
 class TesterEvent__testEnumEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testEnumEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testEnumEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -66,7 +67,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterEventSubscriber::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testEnumEventReply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], (int)data, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], static_cast<int>(data), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
 		}
 		catch (...)
@@ -86,12 +87,13 @@ private:
 class TesterEvent__testEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -129,12 +131,13 @@ private:
 class TesterEvent__testFilteredEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testFilteredEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testFilteredEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -160,12 +163,13 @@ private:
 class TesterEvent__testOneWayEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testOneWayEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testOneWayEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -191,12 +195,13 @@ private:
 class TesterEvent__testScopedEnumEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testScopedEnumEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testScopedEnumEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -216,7 +221,7 @@ public:
 			remoting__ser.pushProperty(Poco::RemotingNG::SerializerBase::PROP_NAMESPACE, TesterEventSubscriber::DEFAULT_NS);
 			static const std::string REMOTING__REPLY_NAME("testScopedEnumEventReply");
 			remoting__ser.serializeMessageBegin(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
-			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], (int)data, remoting__ser);
+			Poco::RemotingNG::TypeSerializer<int>::serialize(REMOTING__NAMES[1], static_cast<int>(data), remoting__ser);
 			remoting__ser.serializeMessageEnd(REMOTING__REPLY_NAME, Poco::RemotingNG::SerializerBase::MESSAGE_EVENT_REPLY);
 		}
 		catch (...)
@@ -236,12 +241,13 @@ private:
 class TesterEvent__testVoidEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TesterEvent__testVoidEventMethodHandler(TesterProxy* pProxy)
+	explicit TesterEvent__testVoidEventMethodHandler(TesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -277,27 +283,27 @@ TesterEventSubscriber::TesterEventSubscriber(const std::string& uri, TesterProxy
 }
 
 
-void TesterEventSubscriber::event__testEnumEvent(Enum1& data)
+void TesterEventSubscriber::event__testEnumEvent(Enum1&)
 {
 }
 
 
-void TesterEventSubscriber::event__testEvent(std::string& data)
+void TesterEventSubscriber::event__testEvent(std::string&)
 {
 }
 
 
-void TesterEventSubscriber::event__testFilteredEvent(const int& data)
+void TesterEventSubscriber::event__testFilteredEvent(const int&)
 {
 }
 
 
-void TesterEventSubscriber::event__testOneWayEvent(std::string& data)
+void TesterEventSubscriber::event__testOneWayEvent(std::string&)
 {
 }
 
 
-void TesterEventSubscriber::event__testScopedEnumEvent(ScopedEnum& data)
+void TesterEventSubscriber::event__testScopedEnumEvent(ScopedEnum&)
 {
 }
 

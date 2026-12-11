@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -70,7 +69,7 @@ public:
 		if (ret) value.setDateAndTime(gen_dateAndTime);
 	}
 
-	static void deserializeImpl(Deserializer& deser, ONVIF::MaximumNumberOfOSDs& value)
+	static void deserializeImpl(Deserializer&, ONVIF::MaximumNumberOfOSDs&)
 	{
 		using namespace std::string_literals;
 		
@@ -92,8 +91,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_ONVIF_MaximumNumberOfOSDs_INCLUDED

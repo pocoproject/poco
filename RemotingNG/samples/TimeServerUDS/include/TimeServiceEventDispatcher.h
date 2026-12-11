@@ -33,7 +33,7 @@ public:
 
 	void event__wakeUp(const void* pSender, const Services::WakeUpEvent& data);
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
 	void event__wakeUpImpl(const std::string& subscriberURI, const Services::WakeUpEvent& data);

@@ -51,10 +51,18 @@ public:
 	explicit Transport(ConnectionManager& connectionManager);
 		/// Creates a Transport using the given ConnectionManager.
 
+	explicit Transport(Connection::Ptr pConnection);
+		/// Creates a Transport that sends its requests over the given connection only.
+		/// It never opens a connection: a request fails with a
+		/// Poco::RemotingNG::TransportException once the connection is no longer
+		/// established.
+
 	~Transport() override;
 		/// Destroys the Transport.
 
 	Transport() = delete;
+	Transport(const Transport&) = delete;
+	Transport& operator = (const Transport&) = delete;
 
 	[[nodiscard]] Poco::Timespan getTimeout() const;
 		/// Returns the response timeout.
@@ -111,6 +119,15 @@ protected:
 	[[nodiscard]] static bool verifyCredentials(const Credentials& credentials);
 
 private:
+	Transport(ConnectionManager* pConnectionManager, Connection::Ptr pConnection);
+		/// Creates a Transport; exactly one of the two is set.
+
+	[[nodiscard]] Connection::Ptr connection();
+		/// Returns the connection for the next request.
+		///
+		/// Throws a TransportException if the Transport is bound to a connection
+		/// that is no longer established.
+
 	[[nodiscard]] Poco::UInt64 exchangeCredentials(Connection::Ptr pConnection, Poco::UInt32 channel);
 		/// Authenticates the connection on the given channel and returns the
 		/// authentication token. The caller has locked _authMutex.
@@ -120,7 +137,8 @@ private:
 
 	static constexpr long DEFAULT_TIMEOUT = 30; // Seconds
 	
-	ConnectionManager& _connectionManager;
+	ConnectionManager* const _pConnectionManager; // null for a Transport bound to a connection
+	const Connection::Ptr _pBoundConnection; // null for a Transport with a ConnectionManager
 	BinarySerializer _serializer;
 	BinaryDeserializer _deserializer;
 	std::string _endPoint;

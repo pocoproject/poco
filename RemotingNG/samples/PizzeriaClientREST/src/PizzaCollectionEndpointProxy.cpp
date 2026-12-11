@@ -32,11 +32,6 @@ PizzaCollectionEndpointProxy::PizzaCollectionEndpointProxy(const Poco::RemotingN
 }
 
 
-PizzaCollectionEndpointProxy::~PizzaCollectionEndpointProxy()
-{
-}
-
-
 std::vector < Pizzeria::Pizza > PizzaCollectionEndpointProxy::get() const
 {
 	using namespace std::string_literals;

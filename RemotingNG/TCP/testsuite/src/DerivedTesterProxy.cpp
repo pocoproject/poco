@@ -30,6 +30,18 @@ DerivedTesterProxy::DerivedTesterProxy(const Poco::RemotingNG::Identifiable::Obj
 
 DerivedTesterProxy::~DerivedTesterProxy()
 {
+	if (_pEventListener)
+	{
+		try
+		{
+			_pEventListener->unsubscribeFromEvents(_pEventSubscriber);
+		}
+		catch (...)
+		{
+		}
+		_pEventSubscriber.reset();
+		_pEventListener.reset();
+	}
 }
 
 

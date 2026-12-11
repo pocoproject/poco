@@ -35,7 +35,7 @@ public:
 
 	virtual void convertTemp(double temperature, const std::string& fromUnit, const std::string& toUnit, double& convertTempResult) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

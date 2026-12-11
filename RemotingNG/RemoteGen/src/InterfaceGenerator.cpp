@@ -87,6 +87,7 @@ void InterfaceGenerator::structStart(const Poco::CppParser::Struct* pStruct, con
 	pDestr->addDocumentation(	" Destroys the " + _pStruct->name() + ".");
 
 	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function(std::string("static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId()"), _pStruct);
+	pTypeId->setAttributeList("[[nodiscard]]");
 	pTypeId->addDocumentation(	" Returns the TypeId of the class.");
 
 	[[maybe_unused]] Poco::CppParser::TypeAlias* pTypeAlias = new Poco::CppParser::TypeAlias("using Ptr = Poco::AutoPtr<" + generateClassName(pStruct) + ">", _pStruct); // registers itself with _pStruct
