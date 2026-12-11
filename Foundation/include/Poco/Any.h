@@ -22,6 +22,7 @@
 #include "Poco/Placeholder.h"
 #include "Poco/ValueTypeId.h"
 #include "Poco/AnyTypeIds.h"
+#include <cstddef>
 #include <typeinfo>
 #include <string>
 #include <type_traits>
@@ -44,13 +45,36 @@ template <class T> class VarHolderImpl;
 namespace Impl {
 
 
+template <typename C>
+concept Character = std::is_same_v<C, char> || std::is_same_v<C, wchar_t> ||
+#ifdef __cpp_char8_t
+	std::is_same_v<C, char8_t> ||
+#endif
+	std::is_same_v<C, char16_t> || std::is_same_v<C, char32_t>;
+	/// A character type of std::basic_string.
+
+
+template <typename T>
+concept CharacterArray = std::is_bounded_array_v<std::remove_cvref_t<T>> &&
+	Character<std::remove_const_t<std::remove_extent_t<std::remove_cvref_t<T>>>>;
+	/// An array of characters, const or not.
+
+
 template <typename T>
 concept AnyValue = !std::is_same_v<std::decay_t<T>, Any> && !std::is_function_v<std::remove_reference_t<T>> &&
-	(!std::is_array_v<std::remove_reference_t<T>> || std::is_same_v<std::decay_t<T>, const char*> ||
-		std::is_same_v<std::decay_t<T>, const wchar_t*> || std::is_same_v<std::decay_t<T>, const char8_t*> ||
-		std::is_same_v<std::decay_t<T>, const char16_t*> || std::is_same_v<std::decay_t<T>, const char32_t*>);
-	/// The type of a value that Any stores: not an Any, a function or an array. A string literal is stored as
-	/// a pointer to its first character.
+	(!std::is_array_v<std::remove_reference_t<T>> || CharacterArray<T>);
+	/// The type of a value that Any stores: not an Any, a function or an array other than a character array.
+	/// A character array is stored as the std::basic_string of its characters up to the first NUL, or of all
+	/// of them if it has none; a character pointer stays a pointer.
+
+
+template <typename C, std::size_t N>
+[[nodiscard]] std::basic_string<C> stringOfArray(const C (&characters)[N])
+	/// Returns the characters up to the first NUL, or all N if there is none.
+{
+	const C* pEnd = std::char_traits<C>::find(characters, N, C());
+	return std::basic_string<C>(characters, (pEnd != nullptr) ? pEnd : characters + N);
+}
 
 
 [[noreturn]] void Foundation_API throwAnyCastError(const char* function, const std::type_info* pHeld, const std::type_info& requested);
@@ -206,16 +230,13 @@ private:
 		template <typename T, typename V>
 		[[nodiscard]] static constexpr unsigned char holderTypeId() noexcept
 			/// Returns the type id of the holder T for a value of type V (see
-			/// Placeholder::holderTypeId()): Impl::ANY_TYPE_ID<V> if T is
+			/// Placeholder::holderTypeId()): the id of V in Impl::AnyTypeIds if T is
 			/// Holder<V>, otherwise Impl::TYPE_ID_OTHER.
 		{
-			if constexpr (std::is_same_v<T, Holder<V>> && Impl::ANY_TYPE_ID<V> != Impl::TYPE_ID_OTHER)
-			{
-				static_assert(std::is_same_v<typename Impl::AnyTypeOfId<Impl::ANY_TYPE_ID<V>>::Type, V>,
-					"a type id belongs to one value type, and only POCO assigns type ids");
-				return Impl::ANY_TYPE_ID<V>;
-			}
-			else return Impl::TYPE_ID_OTHER;
+			if constexpr (std::is_same_v<T, Holder<V>>)
+				return Impl::AnyTypeIds::List::idOf<V>();
+			else
+				return Impl::TYPE_ID_OTHER;
 		}
 
 		virtual ~ValueHolder() = default;
@@ -321,6 +342,13 @@ private:
 		}
 	}
 
+	template <Impl::CharacterArray ValueType>
+	Any& assignValue(ValueType&& rhs)
+		/// Assigns the string of the character array rhs.
+	{
+		return assignValue(Impl::stringOfArray(rhs));
+	}
+
 	template <typename ValueType>
 	Any& assignValue(ValueType&& rhs)
 		/// Assigns rhs, which is not an Any; if it throws, this Any is unchanged.
@@ -341,6 +369,13 @@ private:
 			_valueHolder.moveFrom(tmp._valueHolder);
 		}
 		return *this;
+	}
+
+	template <Impl::CharacterArray ValueType>
+	void construct(ValueType&& value)
+		/// Stores the string of the character array value.
+	{
+		construct(Impl::stringOfArray(value));
 	}
 
 	template <typename ValueType>

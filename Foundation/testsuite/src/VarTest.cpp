@@ -215,7 +215,7 @@ template <typename... V>
 constexpr bool haveDistinctTypeIds()
 	/// Returns true if each of the types V has a type id of its own.
 {
-	std::array<unsigned char, sizeof...(V)> ids{Poco::Dynamic::Impl::VAR_TYPE_ID<V>...};
+	std::array<unsigned char, sizeof...(V)> ids{VarHolder::holderTypeId<VarHolderImpl<V>, V>()...};
 	std::ranges::sort(ids);
 	return ids.front() != Poco::Impl::TYPE_ID_OTHER && std::ranges::adjacent_find(ids) == ids.end();
 }
@@ -2017,13 +2017,10 @@ void VarTest::testDerivedHolderHasNoTypeId()
 
 void VarTest::testPlaceholderTypeId()
 {
-	using OrderedIntStruct = Struct<int, OrderedMap<int, Var>, OrderedSet<int>>;
 	constexpr unsigned char otherId = Poco::Impl::TYPE_ID_OTHER;
 	constexpr unsigned char intId = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<int>, int>();
 	constexpr unsigned char stringId = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<std::string>, std::string>();
 	constexpr unsigned char uuidId = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<Poco::UUID>, Poco::UUID>();
-	constexpr unsigned char orderedStructId = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<OrderedDynamicStruct>, OrderedDynamicStruct>();
-	constexpr unsigned char orderedIntStructId = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<OrderedIntStruct>, OrderedIntStruct>();
 
 	Placeholder<VarHolder> placeholder;
 	assertTrue (placeholder.typeId() == otherId);
@@ -2043,16 +2040,15 @@ void VarTest::testPlaceholderTypeId()
 
 	Placeholder<VarHolder> heapStruct;
 	heapStruct.emplace<VarHolderImpl<OrderedDynamicStruct>, OrderedDynamicStruct>(OrderedDynamicStruct());
-	Placeholder<VarHolder> heapIntStruct;
-	heapIntStruct.emplace<VarHolderImpl<OrderedIntStruct>, OrderedIntStruct>(OrderedIntStruct());
+	Placeholder<VarHolder> intPlaceholder;
+	intPlaceholder.emplace<VarHolderImpl<int>, int>(2);
 	assertFalse (heapStruct.isLocal());
-	assertFalse (heapIntStruct.isLocal());
-	heapStruct.swap(heapIntStruct);
-	assertTrue (heapStruct.typeId() == orderedIntStructId);
-	assertTrue (heapIntStruct.typeId() == orderedStructId);
+	heapStruct.swap(intPlaceholder);
+	assertTrue (heapStruct.typeId() == intId);
+	assertTrue (intPlaceholder.typeId() == otherId);
 
 	moved.moveFrom(heapStruct);
-	assertTrue (moved.typeId() == orderedIntStructId);
+	assertTrue (moved.typeId() == intId);
 	assertTrue (heapStruct.typeId() == otherId);
 
 	moved.erase();
@@ -2065,8 +2061,7 @@ void VarTest::testTypeIdsAreDistinct()
 	static_assert(haveDistinctTypeIds<bool, char, signed char, unsigned char, short, unsigned short, int, unsigned,
 		long, unsigned long, long long, unsigned long long, float, double, long double,
 		std::string, UTF16String, DateTime, LocalDateTime, Timestamp, Poco::UUID,
-		std::vector<Var>, std::list<Var>, std::deque<Var>, DynamicStruct, Struct<int>, Pair<std::string>, Pair<int>,
-		OrderedDynamicStruct, Struct<int, OrderedMap<int, Var>, OrderedSet<int>>>(),
+		std::vector<Var>, std::list<Var>, std::deque<Var>, DynamicStruct, Struct<int>, Pair<std::string>, Pair<int>>(),
 		"each value type of Var must have a type id of its own");
 
 	using Int64Fundamental = std::conditional_t<std::is_same_v<Poco::Int64, long>, long, long long>;
@@ -2122,16 +2117,43 @@ void VarTest::testTypeIdValues()
 	assertEqual (36, static_cast<int>(ValueTypeId::ORDERED_INT_STRUCT));
 	assertEqual (37, static_cast<int>(ValueTypeId::STRING_PAIR));
 	assertEqual (38, static_cast<int>(ValueTypeId::INT_PAIR));
+	assertEqual (128, static_cast<int>(ValueTypeId::JSON_ARRAY_PTR));
+	assertEqual (129, static_cast<int>(ValueTypeId::JSON_ARRAY));
+	assertEqual (130, static_cast<int>(ValueTypeId::JSON_OBJECT_PTR));
+	assertEqual (131, static_cast<int>(ValueTypeId::JSON_OBJECT));
+	assertEqual (160, static_cast<int>(ValueTypeId::DATA_DATE));
+	assertEqual (161, static_cast<int>(ValueTypeId::DATA_TIME));
+	assertEqual (162, static_cast<int>(ValueTypeId::DATA_BLOB));
+	assertEqual (163, static_cast<int>(ValueTypeId::DATA_CLOB));
 
 	assertEqual (0, static_cast<int>(Poco::Impl::TYPE_ID_OTHER));
-	assertEqual (1, static_cast<int>(Poco::Impl::FOUNDATION_FIRST_TYPE_ID));
-	assertEqual (127, static_cast<int>(Poco::Impl::FOUNDATION_LAST_TYPE_ID));
-	assertEqual (128, static_cast<int>(Poco::Impl::JSON_FIRST_TYPE_ID));
-	assertEqual (159, static_cast<int>(Poco::Impl::JSON_LAST_TYPE_ID));
-	assertEqual (160, static_cast<int>(Poco::Impl::DATA_FIRST_TYPE_ID));
-	assertEqual (191, static_cast<int>(Poco::Impl::DATA_LAST_TYPE_ID));
-	assertEqual (192, static_cast<int>(Poco::Impl::RESERVED_FIRST_TYPE_ID));
-	assertEqual (255, static_cast<int>(Poco::Impl::RESERVED_LAST_TYPE_ID));
+}
+
+
+void VarTest::testTypeIdsAreAssignedByPoco()
+{
+	// The JSON and Data types are only declared here.
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<SharedPtr<JSON::Object>>, SharedPtr<JSON::Object>>() == 130);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<Data::Date>, Data::Date>() == 160);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<ForeignNumber>, ForeignNumber>() == Poco::Impl::TYPE_ID_OTHER);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<ExtendedStruct>, ExtendedStruct>() == Poco::Impl::TYPE_ID_OTHER);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<OrderedDynamicStruct>, OrderedDynamicStruct>() ==
+		Poco::Impl::TYPE_ID_OTHER);
+#if defined(POCO_VAR_TYPE_ID) || defined(POCO_ANY_TYPE_ID)
+	fail ("an application can assign a type id with a macro");
+#endif
+
+	using Poco::Impl::TypeIdEntry;
+	using Poco::Impl::TypeIdList;
+	using Poco::Impl::ValueTypeId;
+	static_assert(TypeIdList<TypeIdEntry<ValueTypeId::INT, int>, TypeIdEntry<ValueTypeId::LONG, long>>::isValid());
+	static_assert(!TypeIdList<TypeIdEntry<ValueTypeId::INT, int>, TypeIdEntry<ValueTypeId::INT, long>>::isValid(),
+		"two types with the same id");
+	static_assert(!TypeIdList<TypeIdEntry<ValueTypeId::INT, int>, TypeIdEntry<ValueTypeId::LONG, int>>::isValid(),
+		"one type with two ids");
+	static_assert(!TypeIdList<TypeIdEntry<static_cast<ValueTypeId>(Poco::Impl::TYPE_ID_OTHER), int>>::isValid(),
+		"the id of the holders without a type id");
+	static_assert(TypeIdList<TypeIdEntry<ValueTypeId::INT, int>>::idOf<long>() == Poco::Impl::TYPE_ID_OTHER);
 }
 
 
@@ -2210,15 +2232,14 @@ void VarTest::testDerivedHolderDoesNotInheritTypeId()
 
 void VarTest::testNumberWithoutTypeId()
 {
-	static_assert(Poco::Dynamic::Impl::VAR_TYPE_ID<ForeignNumber> == Poco::Impl::TYPE_ID_OTHER,
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<ForeignNumber>, ForeignNumber>() == Poco::Impl::TYPE_ID_OTHER,
 		"the holder must have no type id");
 	const Var number = ForeignNumber{5};
 	assertTrue (number == Var(5));
 	assertTrue (Var(5.0) == number);
 	assertTrue (number < Var(5.5));
 	assertTrue (number == Var(std::string("5")));
-	assertFalse (number < Var(std::string()));
-	assertTrue (std::is_lt(number.compareByKind(Var(std::string()))));
+	assertTrue (number < Var(std::string()));
 	const Var sum = number + 1;
 	assertTrue (sum.type() == typeid(Poco::Int64));
 	assertTrue (sum == 6);
@@ -2227,8 +2248,9 @@ void VarTest::testNumberWithoutTypeId()
 
 void VarTest::testDeclaredTypeIdIsIgnored()
 {
-	using First = ValueWithTypeId<Poco::Impl::RESERVED_FIRST_TYPE_ID, 'a'>;
-	using Second = ValueWithTypeId<Poco::Impl::RESERVED_FIRST_TYPE_ID, 'b'>;
+	constexpr unsigned char unassignedTypeId = 255;
+	using First = ValueWithTypeId<unassignedTypeId, 'a'>;
+	using Second = ValueWithTypeId<unassignedTypeId, 'b'>;
 	const Var first = First{1};
 	const Var second = Second{2};
 	assertTrue (first.extract<First>().value == 1);
@@ -2667,6 +2689,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testPlaceholderTypeId);
 	CppUnit_addTest(pSuite, VarTest, testTypeIdsAreDistinct);
 	CppUnit_addTest(pSuite, VarTest, testTypeIdValues);
+	CppUnit_addTest(pSuite, VarTest, testTypeIdsAreAssignedByPoco);
 	CppUnit_addTest(pSuite, VarTest, testHoldersWithTypeIdAreLocal);
 	CppUnit_addTest(pSuite, VarTest, testHolderStorageByMoveTo);
 	CppUnit_addTest(pSuite, VarTest, testDerivedHolderDoesNotInheritTypeId);

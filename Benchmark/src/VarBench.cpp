@@ -1175,7 +1175,7 @@ void BM_Var_VarSortMixed(benchmark::State& state)
 	for (auto _ : state)
 	{
 		std::vector<Var> values(unsorted);
-		std::ranges::sort(values, Poco::Dynamic::LessByKind());
+		std::ranges::sort(values);
 		benchmark::DoNotOptimize(values);
 	}
 	setItemsProcessed(state, SORT_SIZE);

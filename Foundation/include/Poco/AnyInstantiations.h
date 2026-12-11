@@ -35,13 +35,21 @@ namespace Poco {
 // POCO_ANY_VALUE_TYPES(F) applies F to each. The declarations need the complete
 // value types, hence the includes of DateTime, LocalDateTime, Timestamp and UUID.
 //
+#ifdef __cpp_char8_t
+#define POCO_ANY_CHAR8_TYPES(F) \
+	F(char8_t) \
+	F(std::u8string)
+#else
+#define POCO_ANY_CHAR8_TYPES(F)
+#endif
+
 #define POCO_ANY_VALUE_TYPES(F) \
 	F(bool) \
 	F(char) \
 	F(signed char) \
 	F(unsigned char) \
 	F(wchar_t) \
-	F(char8_t) \
+	POCO_ANY_CHAR8_TYPES(F) \
 	F(char16_t) \
 	F(char32_t) \
 	F(short) \
@@ -57,7 +65,6 @@ namespace Poco {
 	F(long double) \
 	F(std::string) \
 	F(std::wstring) \
-	F(std::u8string) \
 	F(std::u16string) \
 	F(std::u32string) \
 	F(DateTime) \
@@ -67,13 +74,9 @@ namespace Poco {
 
 
 //
-// Declares the explicit instantiation of the holder of Any for the given value type,
-// which must have a type id.
+// Declares the explicit instantiation of the holder of Any for the given value type.
 //
-#define POCO_DECLARE_ANY_HOLDER(...) \
-	static_assert(Impl::ANY_TYPE_ID<__VA_ARGS__> != Impl::TYPE_ID_OTHER, \
-		"the value type of an explicitly instantiated holder must have a type id"); \
-	Foundation_DECLARE_INSTANTIATION(Any::Holder<__VA_ARGS__>)
+#define POCO_DECLARE_ANY_HOLDER(...) Foundation_DECLARE_INSTANTIATION(Any::Holder<__VA_ARGS__>)
 
 
 POCO_ANY_VALUE_TYPES(POCO_DECLARE_ANY_HOLDER)

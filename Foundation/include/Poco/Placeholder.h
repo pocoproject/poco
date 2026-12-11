@@ -32,13 +32,6 @@
 namespace Poco {
 
 
-#ifndef POCO_DOC
-template <class T, std::size_t S>
-struct TypeSizeLE:
-	std::integral_constant<bool, (sizeof(T) <= S)>{};
-#endif
-
-
 namespace Impl {
 
 
@@ -339,7 +332,7 @@ public:
 		/// it from a const V& cannot throw and, unless it declares moveTo(), moving it
 		/// cannot throw. A T derived from a PlaceholderT without moveTo() is stored on the heap.
 	{
-		if constexpr (!TypeSizeLE<T, SizeV>::value || alignof(T) > alignof(AlignerType))
+		if constexpr (sizeof(T) > SizeV || alignof(T) > alignof(AlignerType))
 			return false;
 		else if constexpr (!std::is_base_of_v<PlaceholderT, T> || std::is_same_v<T, PlaceholderT>)
 			return constructsWithoutException<T, V, const V&>() &&

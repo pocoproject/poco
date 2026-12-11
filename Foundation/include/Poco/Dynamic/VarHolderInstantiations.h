@@ -55,7 +55,7 @@ namespace Poco::Dynamic {
 // which must have a type id.
 //
 #define POCO_DECLARE_VAR_HOLDER(...) \
-	static_assert(Impl::VAR_TYPE_ID<__VA_ARGS__> != Poco::Impl::TYPE_ID_OTHER, \
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<__VA_ARGS__>, __VA_ARGS__>() != Poco::Impl::TYPE_ID_OTHER, \
 		"the value type of an explicitly instantiated holder must have a type id"); \
 	Foundation_DECLARE_INSTANTIATION(VarHolderImpl<__VA_ARGS__>)
 

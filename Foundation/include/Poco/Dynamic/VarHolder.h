@@ -138,8 +138,11 @@ void appendJSONMember(std::string& val, const K& name, const Var& value, bool wr
 
 template <typename T>
 concept NumericValue = std::is_arithmetic_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char> &&
-	!std::is_same_v<T, wchar_t> && !std::is_same_v<T, char8_t> && !std::is_same_v<T, char16_t> &&
-	!std::is_same_v<T, char32_t>;
+	!std::is_same_v<T, wchar_t> &&
+#ifdef __cpp_char8_t
+	!std::is_same_v<T, char8_t> &&
+#endif
+	!std::is_same_v<T, char16_t> && !std::is_same_v<T, char32_t>;
 	/// The arithmetic types that the generic VarHolderImpl holds as numbers: all but bool
 	/// and the character types. char has its own VarHolderImpl, which holds it as a number.
 
@@ -158,6 +161,14 @@ concept SequenceValue = std::is_same_v<T, std::vector<typename T::value_type>> |
 template <typename T>
 concept TimeValue = std::is_same_v<T, DateTime> || std::is_same_v<T, LocalDateTime> || std::is_same_v<T, Timestamp>;
 	/// The date and time values, which VarHolderImpl converts through their UTC time.
+
+
+template <typename T>
+struct Promoted
+	/// The type of +T, which a C++ arithmetic expression computes with.
+{
+	using Type = decltype(+std::declval<T>());
+};
 
 
 template <typename T>
@@ -529,9 +540,9 @@ class Foundation_API VarHolder
 	///   - A holder of a container of Var overrides size(), at() and element(), and
 	///     moveCursor() if element() takes linear time.
 	///   - The protected functions moveTo(), assignFrom(), holdsAddress(),
-	///     assignContainerFrom(), assignNumber(), cloneUnderlying(), at(), moveCursor()
+	///     assignContainerFrom(), cloneUnderlying(), at(), moveCursor()
 	///     and element() are called only by Var and its iterators; a holder may override them.
-	///   - Type ids (Impl::VAR_TYPE_ID) are internal to POCO and fixed: Var recognizes
+	///   - Type ids (Impl::VarTypeIds) are internal to POCO and fixed: Var recognizes
 	///     every other holder, also one derived from a POCO holder, by type().
 	///
 	/// The convert() functions of this class throw BadCastException, except the
@@ -542,16 +553,13 @@ public:
 	template <typename T, typename V>
 	[[nodiscard]] static constexpr unsigned char holderTypeId() noexcept
 		/// Returns the type id of the holder T for a value of type V (see
-		/// Placeholder::holderTypeId()): Impl::VAR_TYPE_ID<V> if T is
+		/// Placeholder::holderTypeId()): the id of V in Impl::VarTypeIds if T is
 		/// VarHolderImpl<V>, otherwise Poco::Impl::TYPE_ID_OTHER.
 	{
-		if constexpr (std::is_same_v<T, VarHolderImpl<V>> && Impl::VAR_TYPE_ID<V> != Poco::Impl::TYPE_ID_OTHER)
-		{
-			static_assert(std::is_same_v<typename Impl::VarTypeOfId<Impl::VAR_TYPE_ID<V>>::Type, V>,
-				"a type id belongs to one value type, and only POCO assigns type ids (see POCO_VAR_TYPE_ID)");
-			return Impl::VAR_TYPE_ID<V>;
-		}
-		else return Poco::Impl::TYPE_ID_OTHER;
+		if constexpr (std::is_same_v<T, VarHolderImpl<V>>)
+			return Impl::VarTypeIds::List::idOf<V>();
+		else
+			return Poco::Impl::TYPE_ID_OTHER;
 	}
 
 	virtual ~VarHolder() = default;
@@ -764,24 +772,11 @@ protected:
 		/// neither value is part of the other (see holdsAddress()). If copying an
 		/// element throws, the held value is valid but may be partly assigned.
 
-	virtual bool assignNumber(const VarHolder& number);
-		/// Replaces the held number with the number held by number, converted
-		/// to the type held as convert() converts it, and returns true. Returns
-		/// false without a change if this VarHolder holds no number or cannot
-		/// convert to its type. The default implementation returns false.
-		/// Requires that number holds an Int64, a UInt64, a double or a long double.
-		///
-		/// Throws a RangeException if the number does not fit; the held
-		/// number is unchanged then.
-
 	virtual VarHolder* cloneUnderlying(Placeholder<VarHolder>* pVarHolder) const;
-		/// For an unscoped enumeration, stores a VarHolder of the value as its
-		/// underlying integer type in pVarHolder and returns it; the arithmetic
-		/// operators of Var compute with that integer. Returns nullptr
-		/// for other values. The default implementation returns nullptr.
-		///
-		/// Throws an InvalidArgumentException for a scoped enumeration, which
-		/// has no arithmetic.
+		/// For an enumeration, stores a VarHolder of the value in pVarHolder, as its
+		/// underlying type promoted as in C++ arithmetic, and returns it; the arithmetic
+		/// operators of Var compute with that integer. Returns nullptr for other values.
+		/// The default implementation returns nullptr.
 
 	[[nodiscard]] virtual Var& at(std::size_t index);
 		/// Returns the element at index of an array, or the member with the key
@@ -928,12 +923,6 @@ inline bool VarHolder::holdsAddress(const void* /*pAddress*/) const
 
 
 inline bool VarHolder::assignContainerFrom(const VarHolder& /*source*/)
-{
-	return false;
-}
-
-
-inline bool VarHolder::assignNumber(const VarHolder& /*number*/)
 {
 	return false;
 }
@@ -1234,22 +1223,6 @@ protected:
 		return moveHolder(pVarHolder, _val);
 	}
 
-	bool assignNumber(const VarHolder& number) override
-	{
-		// There is no convert(long double&); arithmetic with a long double gives a long double anyway.
-		if constexpr (Impl::ConversionTarget<T>)
-		{
-			T value = 0;
-			number.convert(value);
-			_val = value;
-			return true;
-		}
-		else
-		{
-			return false;
-		}
-	}
-
 private:
 	static constexpr bool HOLDS_EPOCH_MICROSECONDS = std::is_integral_v<T>;
 
@@ -1397,10 +1370,7 @@ protected:
 
 	VarHolder* cloneUnderlying(Placeholder<VarHolder>* pVarHolder) const override
 	{
-		if constexpr (std::is_convertible_v<T, std::underlying_type_t<T>>)
-			return cloneHolder(pVarHolder, static_cast<IntegerType>(underlyingValue()));
-		else
-			throw InvalidArgumentException("Arithmetic is not defined for a scoped enumeration");
+		return cloneHolder(pVarHolder, Impl::convertNumber<IntegerType>(underlyingValue()));
 	}
 
 private:
@@ -1408,9 +1378,11 @@ private:
 		/// The type in which the value is formatted as its number; an underlying char
 		/// is an unsigned byte, as in convertNumber().
 
-	using IntegerType = std::conditional_t<std::is_same_v<std::underlying_type_t<T>, char>, unsigned char, std::underlying_type_t<T>>;
-		/// The integer type of arithmetic with an unscoped enumeration; an underlying
-		/// char is an unsigned byte, as in convertNumber().
+	using IntegerType = typename std::conditional_t<std::is_convertible_v<T, std::underlying_type_t<T>>,
+		Impl::Promoted<T>, Impl::Promoted<std::underlying_type_t<T>>>::Type;
+		/// The integer type of arithmetic with the enumeration: that of C++ for an unscoped
+		/// one, the promoted underlying type for a scoped one. An underlying char is an
+		/// unsigned byte, as in convertNumber().
 
 	[[nodiscard]] std::underlying_type_t<T> underlyingValue() const
 	{
@@ -1667,14 +1639,6 @@ protected:
 	VarHolder* moveTo(Placeholder<VarHolder>* pVarHolder) noexcept override
 	{
 		return moveHolder(pVarHolder, _val);
-	}
-
-	bool assignNumber(const VarHolder& number) override
-	{
-		char value = 0;
-		number.convert(value);
-		_val = value;
-		return true;
 	}
 
 private:

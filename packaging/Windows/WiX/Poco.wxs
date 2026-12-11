@@ -1296,7 +1296,6 @@
                                     <File Id="TIME.H" Name="Time.h" Source="$(var.POCO)\Data\include\Poco\Data\Time.h" />
                                     <File Id="TRANSACTION.H" Name="Transaction.h" Source="$(var.POCO)\Data\include\Poco\Data\Transaction.h" />
                                     <File Id="TYPEHANDLER.H" Name="TypeHandler.h" Source="$(var.POCO)\Data\include\Poco\Data\TypeHandler.h" />
-                                    <File Id="VARTYPEIDS.H" Name="VarTypeIds.h" Source="$(var.POCO)\Data\include\Poco\Data\VarTypeIds.h" />
                                 </Component>
                                 <Directory Id="MYSQL" Name="MySQL">
                                     <Component Win64="$(var.Win64)" Id="Poco.Data.MySQL.inc" DiskId="1" Guid="F46CC846-0846-4DAE-9ADD-1B450A8F061C">
@@ -1379,7 +1378,6 @@
                                     <File Id="TEMPLATE.H" Name="Template.h" Source="$(var.POCO)\JSON\include\Poco\JSON\Template.h" />
                                     <File Id="TEMPLATECACHE.H" Name="TemplateCache.h" Source="$(var.POCO)\JSON\include\Poco\JSON\TemplateCache.h" />
                                     <File Id="STRINGIFIER.H" Name="Stringifier.h" Source="$(var.POCO)\JSON\include\Poco\JSON\Stringifier.h" />
-                                    <File Id="VARTYPEIDS.H_2" Name="VarTypeIds.h" Source="$(var.POCO)\JSON\include\Poco\JSON\VarTypeIds.h" />
                                 </Component>
                             </Directory>
                             <Directory Id="MONGODB" Name="MongoDB">

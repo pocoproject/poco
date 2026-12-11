@@ -70,6 +70,7 @@ public:
 	void testPlaceholderTypeId();
 	void testTypeIdsAreDistinct();
 	void testTypeIdValues();
+	void testTypeIdsAreAssignedByPoco();
 	void testHoldersWithTypeIdAreLocal();
 	void testHolderStorageByMoveTo();
 	void testDerivedHolderDoesNotInheritTypeId();

@@ -105,10 +105,12 @@ public:
 	void testArrayVarElementAccess();
 	void testObjectVarElementAccess();
 	void testObjectFind();
-	void testArrayVarWriteUpdatesConversion();
-	void testObjectVarWriteUpdatesConversion();
+	void testArrayVarWriteNotSeenByConversion();
+	void testObjectVarWriteNotSeenByConversion();
 	void testObjectIteratorWriteNotSeenByConversion();
 	void testObjectIterationKeepsConversion();
+	void testObjectVarReadKeepsConversion();
+	void testArrayVarReadKeepsConversion();
 	void testArrayCopiesDoNotShareConversion();
 	void testObjectCopiesDoNotShareConversion();
 	void testArrayRemoveUpdatesConversion();

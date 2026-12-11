@@ -16,10 +16,34 @@
 #include "Poco/Data/SimpleRowFormatter.h"
 #include "Poco/String.h"
 #include "Poco/Exception.h"
+#include "Poco/NumberParser.h"
 #include <compare>
+#include <string>
 
 
 namespace Poco::Data {
+
+
+namespace {
+
+
+[[nodiscard]] Poco::Dynamic::Var numericKeyOf(const Poco::Dynamic::Var& value)
+	/// Returns the number that a string value of a numeric column holds, parsed leniently
+	/// because a connector may return such values as strings, or the value itself.
+{
+	if (!value.isString()) return value;
+	const std::string text = value.convert<std::string>();
+	Poco::Int64 signedValue = 0;
+	if (NumberParser::tryParse64(text, signedValue)) return signedValue;
+	Poco::UInt64 unsignedValue = 0;
+	if (NumberParser::tryParseUnsigned64(text, unsignedValue)) return unsignedValue;
+	double floatingPointValue = 0;
+	if (NumberParser::tryParseFloat(text, floatingPointValue)) return floatingPointValue;
+	return value;
+}
+
+
+} // namespace
 
 
 std::ostream& operator << (std::ostream &os, const Row& row)
@@ -296,37 +320,17 @@ bool Row::operator < (const Row& other) const
 
 		case COMPARE_AS_INTEGER:
 		case COMPARE_AS_FLOAT:
+		case COMPARE_AS_STRING:
 			{
 				const Poco::Dynamic::Var& value = _values[it->get<0>()];
 				const Poco::Dynamic::Var& otherValue = other._values[it->get<0>()];
-				std::partial_ordering order = std::partial_ordering::equivalent;
-				// The criterion declares the column numeric, but a connector may return its values as strings.
-				if (!value.isEmpty() && !otherValue.isEmpty() && (value.isString() || otherValue.isString()))
-				{
-					if (it->get<1>() == COMPARE_AS_INTEGER)
-						order = value.convert<Poco::Int64>() <=> otherValue.convert<Poco::Int64>();
-					else
-						order = value.convert<double>() <=> otherValue.convert<double>();
-				}
-				else
-				{
-					// Numbers of different types by value, NULL first; converting both to Int64 or double can throw.
-					order = value.compareByKind(otherValue);
-				}
+				const std::weak_ordering order = (it->get<1>() == COMPARE_AS_STRING) ?
+					(value <=> otherValue) : (numericKeyOf(value) <=> numericKeyOf(otherValue));
 				if (std::is_lt(order))
 					return true;
 				else if (std::is_neq(order))
 					return false;
 			}
-			break;
-
-		case COMPARE_AS_STRING:
-			if (_values[it->get<0>()].convert<std::string>() <
-				other._values[it->get<0>()].convert<std::string>())
-				return true;
-			else if (_values[it->get<0>()].convert<std::string>() !=
-				other._values[it->get<0>()].convert<std::string>())
-				return false;
 			break;
 
 		default:

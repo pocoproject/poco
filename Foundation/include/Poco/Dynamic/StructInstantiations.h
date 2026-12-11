@@ -42,7 +42,11 @@ namespace Poco::Dynamic {
 
 
 POCO_VAR_STRUCT_TYPES(Foundation_DECLARE_INSTANTIATION)
-POCO_VAR_STRUCT_TYPES(POCO_DECLARE_VAR_HOLDER)
+POCO_DECLARE_VAR_HOLDER(Struct<std::string>)
+POCO_DECLARE_VAR_HOLDER(Struct<int>)
+// The holders of the ordered structs have no type id: Var recognizes them by type().
+Foundation_DECLARE_INSTANTIATION(VarHolderImpl<Poco::OrderedDynamicStruct>)
+Foundation_DECLARE_INSTANTIATION(VarHolderImpl<Struct<int, OrderedMap<int, Var>, OrderedSet<int>>>)
 
 
 } // namespace Poco::Dynamic

@@ -1350,6 +1350,42 @@ void DataTest::testRowSortNumericStrings()
 	tenAndQuarter.append("0", 0.0);
 	tenAndQuarter.set(0, std::string("10.25"));
 	testRowStrictWeak(oneAndHalf, two, tenAndQuarter);
+
+	// The strings of an integer column parse leniently, NULL sorts first, and a fraction is not truncated.
+	Row null;
+	null.append("0", Poco::Int64{0});
+	null.set(0, Var());
+	Row twoText;
+	twoText.append("0", Poco::Int64{0});
+	twoText.set(0, std::string("2"));
+	Row twoAndHalf;
+	twoAndHalf.append("0", Poco::Int64{0});
+	twoAndHalf.set(0, 2.5);
+	Row fiveText;
+	fiveText.append("0", Poco::Int64{0});
+	fiveText.set(0, std::string(" 5"));
+	Row tenAndHalfText;
+	tenAndHalfText.append("0", Poco::Int64{0});
+	tenAndHalfText.set(0, std::string("10.50"));
+	testRowStrictWeak(null, twoText, twoAndHalf);
+	testRowStrictWeak(twoAndHalf, fiveText, tenAndHalfText);
+}
+
+
+void DataTest::testRowSortStringColumn()
+{
+	// NULL sorts first, the text of a number by its value, before any other string.
+	Row null;
+	null.append("0", std::string());
+	null.set(0, Var());
+	Row nine;
+	nine.append("0", std::string("9"));
+	Row ten;
+	ten.append("0", std::string("10"));
+	Row word;
+	word.append("0", std::string("abc"));
+	testRowStrictWeak(null, nine, ten);
+	testRowStrictWeak(nine, ten, word);
 }
 
 
@@ -3386,6 +3422,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testRowSort);
 	CppUnit_addTest(pSuite, DataTest, testRowSortNumbersByValue);
 	CppUnit_addTest(pSuite, DataTest, testRowSortNumericStrings);
+	CppUnit_addTest(pSuite, DataTest, testRowSortStringColumn);
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatter);
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatterSwap);
 	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatter);

@@ -5,8 +5,8 @@
 // Package: Dynamic
 // Module:  VarTypeIds
 //
-// Definition of the type ids of the value types of Foundation,
-// which Var recognizes by a type id.
+// Definition of the type ids of the value types that Var
+// recognizes by a type id.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -21,6 +21,7 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/ValueTypeId.h"
+#include "Poco/SharedPtr.h"
 #include "Poco/UTFString.h"
 #include <deque>
 #include <functional>
@@ -43,10 +44,34 @@ class UUID;
 } // namespace Poco
 
 
+namespace Poco::JSON {
+
+
+class Array;
+class Object;
+
+
+} // namespace Poco::JSON
+
+
+namespace Poco::Data {
+
+
+class Date;
+class Time;
+
+template <typename T>
+class LOB;
+
+
+} // namespace Poco::Data
+
+
 namespace Poco::Dynamic {
 
 
 class Var;
+class VarHolder;
 
 template <typename K, typename M, typename S>
 class Struct;
@@ -58,63 +83,58 @@ class Pair;
 namespace Impl {
 
 
-template <typename V>
-inline constexpr unsigned char VAR_TYPE_ID = Poco::Impl::TYPE_ID_OTHER;
-	/// The type id of VarHolderImpl<V>, specialized with POCO_VAR_TYPE_ID next to the
-	/// holders of POCO's own value types (see Poco::Impl::ValueTypeId and
-	/// VarHolder::holderTypeId()). It is internal to POCO: applications do not
-	/// specialize it, Var recognizes their holders by type().
+class VarTypeIds
+	/// The type ids of the value types whose holders Var recognizes by a type id
+	/// (see VarHolder::holderTypeId()). Only POCO assigns them.
+{
+public:
+	VarTypeIds() = delete;
 
+private:
+	using List = Poco::Impl::TypeIdList<
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::BOOLEAN, bool>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::CHAR, char>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::SIGNED_CHAR, signed char>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::UNSIGNED_CHAR, unsigned char>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::SHORT, short>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::UNSIGNED_SHORT, unsigned short>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::INT, int>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::UNSIGNED_INT, unsigned>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::LONG, long>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::UNSIGNED_LONG, unsigned long>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::LONG_LONG, long long>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::UNSIGNED_LONG_LONG, unsigned long long>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::FLOAT, float>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DOUBLE, double>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::LONG_DOUBLE, long double>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::STRING, std::string>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::UTF16_STRING, UTF16String>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATE_TIME, DateTime>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::LOCAL_DATE_TIME, LocalDateTime>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::TIMESTAMP, Timestamp>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::UUID, UUID>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::VECTOR, std::vector<Var>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::LIST, std::list<Var>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DEQUE, std::deque<Var>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DYNAMIC_STRUCT,
+			Struct<std::string, std::map<std::string, Var, std::less<>>, std::set<std::string, std::less<>>>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::INT_STRUCT,
+			Struct<int, std::map<int, Var, std::less<>>, std::set<int, std::less<>>>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::STRING_PAIR, Pair<std::string>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::INT_PAIR, Pair<int>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::JSON_ARRAY_PTR, SharedPtr<Poco::JSON::Array>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::JSON_ARRAY, Poco::JSON::Array>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::JSON_OBJECT_PTR, SharedPtr<Poco::JSON::Object>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::JSON_OBJECT, Poco::JSON::Object>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_DATE, Poco::Data::Date>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_TIME, Poco::Data::Time>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_BLOB, Poco::Data::LOB<unsigned char>>,
+		Poco::Impl::TypeIdEntry<Poco::Impl::ValueTypeId::DATA_CLOB, Poco::Data::LOB<char>>>;
 
-template <unsigned char TypeIdV>
-struct VarTypeOfId;
-	/// Provides as Type the value type that has the type id TypeIdV in Var, so that
-	/// a second value type with the same type id does not compile.
+	static_assert(List::isValid(), "every type id belongs to one value type");
 
-
-//
-// Specializes VAR_TYPE_ID for the value type given after the type id, and
-// VarTypeOfId for the type id, in the namespace Poco::Dynamic::Impl.
-// Only for the value types of POCO.
-//
-#define POCO_VAR_TYPE_ID(id, ...) \
-	template <> \
-	inline constexpr unsigned char VAR_TYPE_ID<__VA_ARGS__> = static_cast<unsigned char>(id); \
-	template <> \
-	struct VarTypeOfId<static_cast<unsigned char>(id)> \
-	{ \
-		using Type = __VA_ARGS__; \
-	}
-
-
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::BOOLEAN, bool);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::CHAR, char);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::SIGNED_CHAR, signed char);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UNSIGNED_CHAR, unsigned char);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::SHORT, short);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UNSIGNED_SHORT, unsigned short);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::INT, int);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UNSIGNED_INT, unsigned);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LONG, long);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UNSIGNED_LONG, unsigned long);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LONG_LONG, long long);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UNSIGNED_LONG_LONG, unsigned long long);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::FLOAT, float);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DOUBLE, double);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LONG_DOUBLE, long double);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::STRING, std::string);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UTF16_STRING, UTF16String);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DATE_TIME, DateTime);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LOCAL_DATE_TIME, LocalDateTime);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::TIMESTAMP, Timestamp);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::UUID, UUID);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::VECTOR, std::vector<Var>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::LIST, std::list<Var>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DEQUE, std::deque<Var>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::DYNAMIC_STRUCT, Struct<std::string, std::map<std::string, Var, std::less<>>, std::set<std::string, std::less<>>>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::INT_STRUCT, Struct<int, std::map<int, Var, std::less<>>, std::set<int, std::less<>>>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::STRING_PAIR, Pair<std::string>);
-POCO_VAR_TYPE_ID(Poco::Impl::ValueTypeId::INT_PAIR, Pair<int>);
+	friend class Poco::Dynamic::VarHolder;
+};
 
 
 } // namespace Impl

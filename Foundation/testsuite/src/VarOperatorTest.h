@@ -34,6 +34,7 @@ public:
 	void testOperatorReturnTypes();
 	void testArithmeticTable();
 	void testComparisonTable();
+	void testComparisonWithValueTable();
 	void testOperatorsWithBuiltinOperand();
 	void testArithmeticOfMixedVars();
 	void testIntegerArithmeticIsChecked();
@@ -51,10 +52,17 @@ public:
 	void testArithmeticWithUnscopedEnumeration();
 	void testArithmeticWithScopedEnumeration();
 	void testCharIsANumberInOperators();
-	void testCompoundAssignmentKeepsType();
+	void testCompoundAssignmentAssignsResult();
 	void testComparisonConvertsOtherOperand();
-	void testLessByKindAsMapKey();
+	void testOrderOfNumericStrings();
+	void testOrderOfKinds();
+	void testOrderAsSetAndMapKey();
+	void testOrderIsStrictWeakForRandomValues();
 	void testStringOperandConcatenates();
+	void testNumberParsesStringOperand();
+	void testResultHasTypeOfCpp();
+	void testIntegerResultHasExactValue();
+	void testOtherValueOperand();
 
 	void setUp() override;
 	void tearDown() override;
