@@ -1438,7 +1438,7 @@ void JSONTest::testStringify()
 	assertTrue (os.str() == "\"abcdef\"");
 
 	os.str("");
-	DateTime dt(2024, 1, 2, 3, 4, 5, 678);
+	const DateTime dt(2024, 1, 2, 3, 4, 5, 678);
 	Var d = dt;
 	Stringifier::stringify(d, os);
 	assertTrue (os.str() == "\"2024-01-02T03:04:05.678000Z\"");
@@ -3463,7 +3463,7 @@ void JSONTest::testObjectVarReadKeepsConversion()
 	const std::string copy = v["a"];
 	const int b = v["b"];
 	std::vector<std::string> values;
-	for (Var& x: v) values.push_back(x.toString());
+	for (const Var& x: v) values.push_back(x.toString());
 	assertEqual ("some text", copy);
 	assertEqual (2, b);
 	assertTrue (values == std::vector<std::string>({"some text", "2"}));
@@ -3489,7 +3489,7 @@ void JSONTest::testArrayVarReadKeepsConversion()
 	const int first = v[0];
 	const std::string second = v[1];
 	std::vector<std::string> values;
-	for (Var& x: v) values.push_back(x.toString());
+	for (const Var& x: v) values.push_back(x.toString());
 	assertEqual (1, first);
 	assertEqual ("x", second);
 	assertTrue (values == std::vector<std::string>({"1", "x", "[3]"}));

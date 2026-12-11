@@ -1490,7 +1490,7 @@ std::weak_ordering Var::operator <=> (const Var& other) const
 
 std::string Var::typeName(bool demangle) const
 {
-	VarHolder* pHolder = content();
+	const VarHolder* pHolder = content();
 	return (pHolder != nullptr) ? demangle ? Poco::demangle(pHolder->type().name()) : pHolder->type().name() : std::string();
 }
 

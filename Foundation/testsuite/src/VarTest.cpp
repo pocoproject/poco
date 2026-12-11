@@ -792,14 +792,14 @@ VarTest::~VarTest()
 
 void VarTest::testUDT()
 {
-	Dummy d0;
+	const Dummy d0;
 	assertTrue (d0 == 0);
 
-	Dummy d(1);
+	const Dummy d(1);
 	Var da = d;
 	assertTrue (da.extract<Dummy>() == 1);
 
-	Dummy d1 = d;
+	const Dummy d1 = d;
 	Var da1 = d1;
 	assertTrue (da1.extract<Dummy>() == 1);
 
@@ -817,8 +817,8 @@ void VarTest::testCtor()
 	// this is mainly to test a reported compiler error with assignment on HP aCC.
 	// (SF# 1733964)
 
-	Var a1(42);
-	Var a2(a1);
+	const Var a1(42);
+	const Var a2(a1);
 	Var a3;
 
 	a3 = a1;
@@ -2335,7 +2335,7 @@ void VarTest::testHolderDerivedFromStringHolderIsCopyAssigned()
 void VarTest::testCharPointerIsStoredAsString()
 {
 	char text[] = "abc";
-	char* pText = text;
+	const char* pText = text;
 	const char* pConstText = text;
 	const Var fromPointer(pText);
 	const Var fromConstPointer(pConstText);

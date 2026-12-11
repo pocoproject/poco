@@ -51,28 +51,28 @@ VarJSONTest::~VarJSONTest()
 
 void VarJSONTest::testArrayToString()
 {
-	std::string s1("string");
-	Poco::Int8 s2(23);
+	const std::string s1("string");
+	constexpr Poco::Int8 s2(23);
 	std::vector<Var> s16;
 	s16.push_back(s1);
 	s16.push_back(s2);
-	Var a1(s16);
-	std::string res = a1.convert<std::string>();
-	std::string expected("[ \"string\", 23 ]");
+	const Var a1(s16);
+	const std::string res = a1.convert<std::string>();
+	const std::string expected("[ \"string\", 23 ]");
 	assertTrue (res == expected);
 }
 
 
 void VarJSONTest::testArrayToStringEscape()
 {
-	std::string s1("\"quoted string\"");
-	Poco::Int8 s2(23);
+	const std::string s1("\"quoted string\"");
+	constexpr Poco::Int8 s2(23);
 	std::vector<Var> s16;
 	s16.push_back(s1);
 	s16.push_back(s2);
-	Var a1(s16);
-	std::string res = a1.convert<std::string>();
-	std::string expected("[ \"\\\"quoted string\\\"\", 23 ]");
+	const Var a1(s16);
+	const std::string res = a1.convert<std::string>();
+	const std::string expected("[ \"\\\"quoted string\\\"\", 23 ]");
 	assertTrue (res == expected);
 }
 
@@ -83,9 +83,9 @@ void VarJSONTest::testStructToString()
 	aStruct["First Name"] = "Junior";
 	aStruct["Last Name"] = "POCO";
 	aStruct["Age"] = 1;
-	Var a1(aStruct);
-	std::string res = a1.convert<std::string>();
-	std::string expected = "{ \"Age\": 1, \"First Name\": \"Junior\", \"Last Name\": \"POCO\" }";
+	const Var a1(aStruct);
+	const std::string res = a1.convert<std::string>();
+	const std::string expected = "{ \"Age\": 1, \"First Name\": \"Junior\", \"Last Name\": \"POCO\" }";
 	assertTrue (res == expected);
 	assertTrue (aStruct.toString() == res);
 }
@@ -97,9 +97,9 @@ void VarJSONTest::testOrderedStructToString()
 	aStruct["First Name"] = "Junior";
 	aStruct["Last Name"] = "POCO";
 	aStruct["Age"] = 1;
-	Var a1(aStruct);
-	std::string res = a1.convert<std::string>();
-	std::string expected = "{ \"First Name\": \"Junior\", \"Last Name\": \"POCO\", \"Age\": 1 }";
+	const Var a1(aStruct);
+	const std::string res = a1.convert<std::string>();
+	const std::string expected = "{ \"First Name\": \"Junior\", \"Last Name\": \"POCO\", \"Age\": 1 }";
 	assertTrue(res == expected);
 	assertTrue(aStruct.toString() == res);
 }
@@ -109,9 +109,9 @@ void VarJSONTest::testStructToStringEscape()
 {
 	DynamicStruct aStruct;
 	aStruct["Value"] = "Value with \" and \n";
-	Var a1(aStruct);
-	std::string res = a1.convert<std::string>();
-	std::string expected = "{ \"Value\": \"Value with \\\" and \\n\" }";
+	const Var a1(aStruct);
+	const std::string res = a1.convert<std::string>();
+	const std::string expected = "{ \"Value\": \"Value with \\\" and \\n\" }";
 	assertTrue (res == expected);
 	assertTrue (aStruct.toString() == res);
 }
@@ -133,9 +133,9 @@ void VarJSONTest::testArrayOfStructsToString()
 	// recursive arrays!
 	s16Cpy.push_back(s16);
 	s16.push_back(s16Cpy);
-	Var a1(s16);
-	std::string res = a1.convert<std::string>();
-	std::string expected = "[ "
+	const Var a1(s16);
+	const std::string res = a1.convert<std::string>();
+	const std::string expected = "[ "
 						"{ \"Age\": 1, \"First Name\": \"Junior\", \"Last Name\": \"POCO\" }, "
 						"{ \"Age\": 100, \"First Name\": \"Senior\", \"Last Name\": \"POCO\" }, "
 							"[ "
@@ -153,12 +153,12 @@ void VarJSONTest::testArrayOfStructsToString()
 
 void VarJSONTest::testStructWithArraysToString()
 {
-	std::string s1("string");
-	Poco::Int8 s2(23);
+	const std::string s1("string");
+	constexpr Poco::Int8 s2(23);
 	std::vector<Var> s16;
 	s16.push_back(s1);
 	s16.push_back(s2);
-	Var a1(s16);
+	const Var a1(s16);
 	DynamicStruct addr;
 	addr["Number"] = 4;
 	addr["Street"] = "Unknown";
@@ -168,9 +168,9 @@ void VarJSONTest::testStructWithArraysToString()
 	aStruct["Last Name"] = a1;
 	aStruct["Age"] = 1;
 	aStruct["Address"] = addr;
-	Var a2(aStruct);
-	std::string res = a2.convert<std::string>();
-	std::string expected = "{ \"Address\": { \"Country\": \"Carinthia\", \"Number\": 4, \"Street\": \"Unknown\" }, "
+	const Var a2(aStruct);
+	const std::string res = a2.convert<std::string>();
+	const std::string expected = "{ \"Address\": { \"Country\": \"Carinthia\", \"Number\": 4, \"Street\": \"Unknown\" }, "
 								"\"Age\": 1, \"First Name\": \"Junior\", \"Last Name\": [ \"string\", 23 ] }";
 
 	assertTrue (res == expected);
@@ -182,13 +182,13 @@ void VarJSONTest::testJSONDeserializeString()
 {
 	Var a("test");
 	std::string tst = Var::toString(a);
-	Var b = Var::parse(tst);
+	const Var b = Var::parse(tst);
 	assertTrue (b.convert<std::string>() == "test");
 
-	Var c('c');
+	const Var c('c');
 	tst = Var::toString(c);
-	Var b2 = Var::parse(tst);
-	char cc = b2.convert<char>();
+	const Var b2 = Var::parse(tst);
+	const char cc = b2.convert<char>();
 	assertTrue (cc == 'c');
 
 	tst = "{ \"a\": \"1\", \"b\": \"2\" \n}";
@@ -207,29 +207,29 @@ void VarJSONTest::testJSONDeserializeString()
 
 void VarJSONTest::testJSONDeserializePrimitives()
 {
-	Poco::Int8 i8(-12);
-	Poco::UInt16 u16(2345);
-	Poco::Int32 i32(-24343);
+	constexpr Poco::Int8 i8(-12);
+	constexpr Poco::UInt16 u16(2345);
+	constexpr Poco::Int32 i32(-24343);
 	Poco::UInt64 u64(1234567890);
 	u64 *= u64;
-	bool b = false;
-	float f = 3.1415f;
-	double d = 3.1415;
+	constexpr bool b = false;
+	constexpr float f = 3.1415f;
+	constexpr double d = 3.1415;
 
-	std::string s8 = Var::toString(i8);
-	std::string s16 = Var::toString(u16);
-	std::string s32 = Var::toString(i32);
-	std::string s64 = Var::toString(u64);
-	std::string sb = Var::toString(b);
-	std::string sf = Var::toString(f);
-	std::string sd = Var::toString(d);
-	Var a8 = Var::parse(s8);
-	Var a16 = Var::parse(s16);
-	Var a32 = Var::parse(s32);
-	Var a64 = Var::parse(s64);
-	Var ab = Var::parse(sb);
-	Var af = Var::parse(sf);
-	Var ad = Var::parse(sd);
+	const std::string s8 = Var::toString(i8);
+	const std::string s16 = Var::toString(u16);
+	const std::string s32 = Var::toString(i32);
+	const std::string s64 = Var::toString(u64);
+	const std::string sb = Var::toString(b);
+	const std::string sf = Var::toString(f);
+	const std::string sd = Var::toString(d);
+	const Var a8 = Var::parse(s8);
+	const Var a16 = Var::parse(s16);
+	const Var a32 = Var::parse(s32);
+	const Var a64 = Var::parse(s64);
+	const Var ab = Var::parse(sb);
+	const Var af = Var::parse(sf);
+	const Var ad = Var::parse(sd);
 	assertTrue (a8 == i8);
 	assertTrue (a16 == u16);
 	assertTrue (a32 == i32);
@@ -242,16 +242,16 @@ void VarJSONTest::testJSONDeserializePrimitives()
 
 void VarJSONTest::testJSONDeserializeArray()
 {
-	Poco::Int8 i8(-12);
-	Poco::UInt16 u16(2345);
-	Poco::Int32 i32(-24343);
+	constexpr Poco::Int8 i8(-12);
+	constexpr Poco::UInt16 u16(2345);
+	constexpr Poco::Int32 i32(-24343);
 	Poco::UInt64 u64(1234567890);
 	u64 *= u64;
-	bool b = false;
-	float f = 3.1415f;
-	double d = 3.1415;
-	std::string s("test string");
-	char c('x');
+	constexpr bool b = false;
+	constexpr float f = 3.1415f;
+	constexpr double d = 3.1415;
+	const std::string s("test string");
+	constexpr char c('x');
 	std::vector<Var> aVec;
 	aVec.push_back(i8);
 	aVec.push_back(u16);
@@ -263,7 +263,7 @@ void VarJSONTest::testJSONDeserializeArray()
 	aVec.push_back(s);
 	aVec.push_back(c);
 
-	std::string sVec = Var::toString(aVec);
+	const std::string sVec = Var::toString(aVec);
 	Var a = Var::parse(sVec);
 	assertTrue (a[0] == i8);
 	assertTrue (a[1] == u16);
@@ -279,16 +279,16 @@ void VarJSONTest::testJSONDeserializeArray()
 
 void VarJSONTest::testJSONDeserializeComplex()
 {
-	Poco::Int8 i8(-12);
-	Poco::UInt16 u16(2345);
-	Poco::Int32 i32(-24343);
+	constexpr Poco::Int8 i8(-12);
+	constexpr Poco::UInt16 u16(2345);
+	constexpr Poco::Int32 i32(-24343);
 	Poco::UInt64 u64(1234567890);
 	u64 *= u64;
-	bool b = false;
-	float f = 3.1415f;
-	double d = 3.1415;
-	std::string s("test string");
-	char c('x');
+	constexpr bool b = false;
+	constexpr float f = 3.1415f;
+	constexpr double d = 3.1415;
+	const std::string s("test string");
+	constexpr char c('x');
 	DynamicStruct aStr;
 	aStr["i8"] = i8;
 	aStr["u16"] = u16;
@@ -312,7 +312,7 @@ void VarJSONTest::testJSONDeserializeComplex()
 	aVec.push_back(aStr);
 	aStr["vec"] = aVec;
 
-	std::string sStr = Var::toString(aStr);
+	const std::string sStr = Var::toString(aStr);
 	Var a = Var::parse(sStr);
 	assertTrue (a.isStruct());
 	assertTrue (aStr["i8"] == i8);
@@ -335,23 +335,23 @@ void VarJSONTest::testJSONDeserializeComplex()
 	assertTrue (vecRet[6] == d);
 	assertTrue (vecRet[7] == s);
 	assertTrue (vecRet[8].convert<char>() == c);
-	Var strRet = vecRet[9];
+	const Var strRet = vecRet[9];
 	assertTrue (strRet.isStruct());
 }
 
 
 void VarJSONTest::testJSONDeserializeStruct()
 {
-	Poco::Int8 i8(-12);
-	Poco::UInt16 u16(2345);
-	Poco::Int32 i32(-24343);
+	constexpr Poco::Int8 i8(-12);
+	constexpr Poco::UInt16 u16(2345);
+	constexpr Poco::Int32 i32(-24343);
 	Poco::UInt64 u64(1234567890);
 	u64 *= u64;
-	bool b = false;
-	float f = 3.1415f;
-	double d = 3.1415;
-	std::string s("test string");
-	char c('x');
+	constexpr bool b = false;
+	constexpr float f = 3.1415f;
+	constexpr double d = 3.1415;
+	const std::string s("test string");
+	constexpr char c('x');
 	DynamicStruct aStr;
 	aStr["i8"] = i8;
 	aStr["u16"] = u16;
@@ -363,7 +363,7 @@ void VarJSONTest::testJSONDeserializeStruct()
 	aStr["s"] = s;
 	aStr["c"] = c;
 
-	std::string sStr = Var::toString(aStr);
+	const std::string sStr = Var::toString(aStr);
 	Var a = Var::parse(sStr);
 	assertTrue (a["i8"] == i8);
 	assertTrue (a["u16"] == u16);
@@ -379,12 +379,12 @@ void VarJSONTest::testJSONDeserializeStruct()
 
 void VarJSONTest::testJSONRoundtripStruct()
 {
-	Poco::Int64 i64(-1234567890);
+	constexpr Poco::Int64 i64(-1234567890);
 	Poco::UInt64 u64(1234567890);
 	u64 *= u64;
-	bool b = false;
-	double d = 3.1415;
-	std::string s("test string");
+	constexpr bool b = false;
+	constexpr double d = 3.1415;
+	const std::string s("test string");
 	DynamicStruct aStr;
 	aStr["i64"] = i64;
 	aStr["u64"] = u64;
@@ -392,7 +392,7 @@ void VarJSONTest::testJSONRoundtripStruct()
 	aStr["d"] = d;
 	aStr["s"] = s;
 
-	std::string sStr = Var::toString(aStr);
+	const std::string sStr = Var::toString(aStr);
 	Var a = Var::parse(sStr);
 	assertTrue (a["i64"].isInteger());
 	assertTrue (a["u64"].type() == typeid(Poco::Int64));
@@ -400,7 +400,7 @@ void VarJSONTest::testJSONRoundtripStruct()
 	assertTrue (a["d"].isNumeric());
 	assertTrue (a["s"].isString());
 
-	std::string serialized = Var::toString(a);
+	const std::string serialized = Var::toString(a);
 	assertTrue (sStr == serialized);
 }
 
@@ -418,7 +418,7 @@ void VarJSONTest::testJSONDeserializeArrayWrongClose()
 		{
 			try
 			{
-				Var v = Var::parse(json);
+				const Var v = Var::parse(json);
 			}
 			catch (DataFormatException&)
 			{
@@ -439,7 +439,7 @@ void VarJSONTest::testJSONDeserializeMalformed()
 	{
 		try
 		{
-			Var v = Var::parse(json);
+			const Var v = Var::parse(json);
 			failmsg("malformed JSON - must throw: " + json);
 		}
 		catch (DataFormatException&)
@@ -452,20 +452,20 @@ void VarJSONTest::testJSONDeserializeMalformed()
 void VarJSONTest::testJSONDeserializeNestingLimit()
 {
 	const std::string arrays128 = std::string(128, '[') + std::string(128, ']');
-	Var a = Var::parse(arrays128);
+	const Var a = Var::parse(arrays128);
 	assertTrue (a.isArray());
 
 	std::string objects128;
 	for (int i = 0; i < 128; ++i)
 		objects128 += "{\"a\":";
 	objects128 += "1" + std::string(128, '}');
-	Var s = Var::parse(objects128);
+	const Var s = Var::parse(objects128);
 	assertTrue (s.isStruct());
 
 	const std::string arrays129 = std::string(129, '[') + std::string(129, ']');
 	try
 	{
-		Var v = Var::parse(arrays129);
+		const Var v = Var::parse(arrays129);
 		failmsg("nesting deeper than 128 levels - must throw");
 	}
 	catch (DataFormatException&)
@@ -475,7 +475,7 @@ void VarJSONTest::testJSONDeserializeNestingLimit()
 	const std::string objects129 = "{\"a\":" + objects128 + "}";
 	try
 	{
-		Var v = Var::parse(objects129);
+		const Var v = Var::parse(objects129);
 		failmsg("nesting deeper than 128 levels - must throw");
 	}
 	catch (DataFormatException&)

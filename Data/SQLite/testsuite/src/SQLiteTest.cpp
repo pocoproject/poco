@@ -3560,7 +3560,7 @@ void SQLiteTest::testRecordSetFilterNull()
 	session << "CREATE TABLE Ages (Name VARCHAR(30), Age INTEGER)", now;
 	session << "INSERT INTO Ages VALUES ('Lisa', 10), ('Marge', 40), ('Bart', NULL)", now;
 
-	Statement stmt = (session << "SELECT Name, Age FROM Ages", now);
+	const Statement stmt = (session << "SELECT Name, Age FROM Ages", now);
 	RecordSet rs(stmt);
 	assertTrue (3 == rs.rowCount());
 
@@ -3600,7 +3600,7 @@ void SQLiteTest::testRecordSetFilterComparandOfOtherKind()
 	session << "INSERT INTO Ages VALUES ('Lisa', 10), ('Marge', 40)", now;
 
 	// the text of a number compares as the number
-	Statement stmt = (session << "SELECT Name, Age FROM Ages", now);
+	const Statement stmt = (session << "SELECT Name, Age FROM Ages", now);
 	RecordSet rs(stmt);
 	RowFilter::Ptr pFilter = new RowFilter(&rs);
 	pFilter->add("Age", RowFilter::VALUE_EQUAL, "40");
@@ -3612,7 +3612,7 @@ void SQLiteTest::testRecordSetFilterComparandOfOtherKind()
 	assertTrue (2 == rs.rowCount());
 
 	// SQLite declares no type for an expression, so its values are strings
-	Statement twice = (session << "SELECT Name, Age * 2 AS Twice FROM Ages", now);
+	const Statement twice = (session << "SELECT Name, Age * 2 AS Twice FROM Ages", now);
 	RecordSet rsTwice(twice);
 	pFilter = new RowFilter(&rsTwice);
 	pFilter->add("Twice", RowFilter::VALUE_EQUAL, 80);
@@ -3633,7 +3633,7 @@ void SQLiteTest::testRecordSetValueComparisonConverts()
 	session << "INSERT INTO Flags VALUES ('Lisa', 1, 1), ('Marge', 0, 0)", now;
 
 	// SQLite declares no type for COUNT(*), so its value is a string
-	Statement count = (session << "SELECT COUNT(*) AS n FROM Flags", now);
+	const Statement count = (session << "SELECT COUNT(*) AS n FROM Flags", now);
 	RecordSet rsCount(count);
 	assertTrue (rsCount.moveFirst());
 	assertTrue (rsCount["n"].isString());
@@ -3645,7 +3645,7 @@ void SQLiteTest::testRecordSetValueComparisonConverts()
 	assertTrue (rsCount["n"] < 10);
 	assertTrue (!(rsCount["n"] > 5));
 
-	Statement flags = (session << "SELECT Active, Flag FROM Flags ORDER BY Name", now);
+	const Statement flags = (session << "SELECT Active, Flag FROM Flags ORDER BY Name", now);
 	RecordSet rsFlags(flags);
 	assertTrue (rsFlags.moveFirst());
 	assertTrue (rsFlags["Active"] == 1);

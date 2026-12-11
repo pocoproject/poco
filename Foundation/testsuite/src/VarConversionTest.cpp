@@ -296,7 +296,7 @@ VarConversionTest::~VarConversionTest()
 
 void VarConversionTest::testInt8()
 {
-	Poco::Int8 src = 32;
+	constexpr Poco::Int8 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::Int8));
@@ -352,12 +352,12 @@ void VarConversionTest::testInt8()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	Int8 value = a1.extract<Int8>();
+	const Int8 value = a1.extract<Int8>();
 	assertTrue (value == 32);
 
 	try
@@ -390,7 +390,7 @@ void VarConversionTest::testInt8()
 
 void VarConversionTest::testInt16()
 {
-	Poco::Int16 src = 32;
+	constexpr Poco::Int16 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::Int16));
@@ -446,12 +446,12 @@ void VarConversionTest::testInt16()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	Int16 value = a1.extract<Int16>();
+	const Int16 value = a1.extract<Int16>();
 	assertTrue (value == 32);
 
 	try
@@ -484,7 +484,7 @@ void VarConversionTest::testInt16()
 
 void VarConversionTest::testInt32()
 {
-	Poco::Int32 src = 32;
+	constexpr Poco::Int32 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::Int32));
@@ -540,12 +540,12 @@ void VarConversionTest::testInt32()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	Int32 value = a1.extract<Int32>();
+	const Int32 value = a1.extract<Int32>();
 	assertTrue (value == 32);
 
 	try
@@ -578,7 +578,7 @@ void VarConversionTest::testInt32()
 
 void VarConversionTest::testInt64()
 {
-	Poco::Int64 src = 32;
+	constexpr Poco::Int64 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::Int64));
@@ -634,12 +634,12 @@ void VarConversionTest::testInt64()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	Int64 value = a1.extract<Int64>();
+	const Int64 value = a1.extract<Int64>();
 	assertTrue (value == 32);
 
 	try
@@ -680,7 +680,7 @@ void VarConversionTest::testInt64()
 
 void VarConversionTest::testUInt8()
 {
-	Poco::UInt8 src = 32;
+	constexpr Poco::UInt8 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::UInt8));
@@ -736,12 +736,12 @@ void VarConversionTest::testUInt8()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	UInt8 value = a1.extract<UInt8>();
+	const UInt8 value = a1.extract<UInt8>();
 	assertTrue (value == 32);
 
 	try
@@ -774,7 +774,7 @@ void VarConversionTest::testUInt8()
 
 void VarConversionTest::testUInt16()
 {
-	Poco::UInt16 src = 32;
+	constexpr Poco::UInt16 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::UInt16));
@@ -830,12 +830,12 @@ void VarConversionTest::testUInt16()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	UInt16 value = a1.extract<UInt16>();
+	const UInt16 value = a1.extract<UInt16>();
 	assertTrue (value == 32);
 
 	try
@@ -868,7 +868,7 @@ void VarConversionTest::testUInt16()
 
 void VarConversionTest::testUInt32()
 {
-	Poco::UInt32 src = 32;
+	constexpr Poco::UInt32 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::UInt32));
@@ -924,12 +924,12 @@ void VarConversionTest::testUInt32()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	UInt32 value = a1.extract<UInt32>();
+	const UInt32 value = a1.extract<UInt32>();
 	assertTrue (value == 32);
 
 	try
@@ -962,7 +962,7 @@ void VarConversionTest::testUInt32()
 
 void VarConversionTest::testUInt64()
 {
-	Poco::UInt64 src = 32;
+	constexpr Poco::UInt64 src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(Poco::UInt64));
@@ -1018,12 +1018,12 @@ void VarConversionTest::testUInt64()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	UInt64 value = a1.extract<UInt64>();
+	const UInt64 value = a1.extract<UInt64>();
 	assertTrue (value == 32);
 
 	try
@@ -1056,7 +1056,7 @@ void VarConversionTest::testUInt64()
 
 void VarConversionTest::testBool()
 {
-	bool src = true;
+	constexpr bool src = true;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(bool));
@@ -1112,12 +1112,12 @@ void VarConversionTest::testBool()
 	assertTrue (s11 == 1.0);
 	assertTrue (s12);
 	assertTrue (s13 == '\x1');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	bool value = a1.extract<bool>();
+	const bool value = a1.extract<bool>();
 	assertTrue (value);
 
 	try
@@ -1133,7 +1133,7 @@ void VarConversionTest::testBool()
 
 void VarConversionTest::testChar()
 {
-	char src = ' ';
+	constexpr char src = ' ';
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(char));
@@ -1189,12 +1189,12 @@ void VarConversionTest::testChar()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	char value = a1.extract<char>();
+	const char value = a1.extract<char>();
 	assertTrue (value == ' ');
 
 	try
@@ -1210,10 +1210,10 @@ void VarConversionTest::testChar()
 
 void VarConversionTest::testFloat()
 {
-	Var any("0");
+	const Var any("0");
 	(void) static_cast<float>(any);
 
-	float src = 32.0F;
+	constexpr float src = 32.0F;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(float));
@@ -1269,12 +1269,12 @@ void VarConversionTest::testFloat()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	float value = a1.extract<float>();
+	const float value = a1.extract<float>();
 	assertTrue (value == 32.0F);
 
 	try
@@ -1307,11 +1307,11 @@ void VarConversionTest::testFloat()
 
 void VarConversionTest::testDouble()
 {
-	double d = 0;
-	Var v(d);
+	constexpr double d = 0;
+	const Var v(d);
 	(void) static_cast<float>(v);
 
-	double src = 32.0;
+	constexpr double src = 32.0;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(double));
@@ -1367,12 +1367,12 @@ void VarConversionTest::testDouble()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	double value = a1.extract<double>();
+	const double value = a1.extract<double>();
 	assertTrue (value == 32.0);
 
 	try
@@ -1475,12 +1475,12 @@ void VarConversionTest::testString()
 	}
 
 	Var a4(123);
-	std::string s("456");
-	Var a5 = a4 + s;
+	const std::string s("456");
+	const Var a5 = a4 + s;
 	assertTrue (a5 == "123456");
 	a4 += s;
 	assertTrue (a4 == "123456");
-	Var a6 = a4 + "789";
+	const Var a6 = a4 + "789";
 	assertTrue (a6 == "123456789");
 	a4 += "789";
 	assertTrue (a4 == "123456789");
@@ -1496,7 +1496,7 @@ void VarConversionTest::testString()
 
 void VarConversionTest::testLong()
 {
-	long src = 32;
+	constexpr long src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(long));
@@ -1552,12 +1552,12 @@ void VarConversionTest::testLong()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	long value = a1.extract<long>();
+	const long value = a1.extract<long>();
 	assertTrue (value == 32);
 
 	try
@@ -1590,7 +1590,7 @@ void VarConversionTest::testLong()
 
 void VarConversionTest::testULong()
 {
-	unsigned long src = 32;
+	constexpr unsigned long src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(unsigned long));
@@ -1646,12 +1646,12 @@ void VarConversionTest::testULong()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	unsigned long value = a1.extract<unsigned long>();
+	const unsigned long value = a1.extract<unsigned long>();
 	assertTrue (value == 32);
 
 	try
@@ -1683,7 +1683,7 @@ void VarConversionTest::testULong()
 
 void VarConversionTest::testLongLong()
 {
-	long long src = 32;
+	constexpr long long src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(long long));
@@ -1739,12 +1739,12 @@ void VarConversionTest::testLongLong()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	long long value = a1.extract<long long>();
+	const long long value = a1.extract<long long>();
 	assertTrue (value == 32);
 
 	try
@@ -1777,7 +1777,7 @@ void VarConversionTest::testLongLong()
 
 void VarConversionTest::testULongLong()
 {
-	unsigned long long src = 32;
+	constexpr unsigned long long src = 32;
 	Var a1 = src;
 
 	assertTrue (a1.type() == typeid(unsigned long long));
@@ -1833,12 +1833,12 @@ void VarConversionTest::testULongLong()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	unsigned long long value = a1.extract<unsigned long long>();
+	const unsigned long long value = a1.extract<unsigned long long>();
 	assertTrue (value == 32);
 
 	try
@@ -1930,12 +1930,12 @@ void VarConversionTest::testEnumType()
 	assertTrue (s11 == 32.0);
 	assertTrue (s12);
 	assertTrue (s13 == ' ');
-	Var a2(a1);
+	const Var a2(a1);
 	std::string t2;
 	a2.convert(t2);
 	assertTrue (s1 == t2);
 
-	src value = a1.extract<src>();
+	const src value = a1.extract<src>();
 	assertTrue (value == src::value);
 
 	try
@@ -1958,7 +1958,7 @@ void VarConversionTest::testEnumType()
 		value = 'A'
 	};
 
-	Var c1 = charSrc::value;
+	const Var c1 = charSrc::value;
 	assertTrue (c1.convert<Int8>() == 65);
 	assertTrue (c1.convert<UInt8>() == 65);
 	assertTrue (c1.convert<Int64>() == 65);
@@ -1969,7 +1969,7 @@ void VarConversionTest::testEnumType()
 void VarConversionTest::testConversionOperator()
 {
 	Var any("42");
-	int i = any;
+	const int i = any;
 	assertTrue (i == 42);
 	assertTrue (any == i);
 
@@ -1989,14 +1989,14 @@ void VarConversionTest::testConversionOperator()
 	assertTrue ("456" == any);
 
 	any = 789;
-	std::string s2 = any.convert<std::string>();
+	const std::string s2 = any.convert<std::string>();
 	assertTrue (s2 == "789");
 	assertTrue (s2 == any);
 	assertTrue (any == s2);
 	assertTrue ("789" == any);
 
-	Var any2 = "1.5";
-	double d = any2;
+	const Var any2 = "1.5";
+	const double d = any2;
 	assertTrue (d == 1.5);
 	assertTrue (any2 == d);
 }

@@ -90,47 +90,47 @@ VarContainerTest::~VarContainerTest()
 
 void VarContainerTest::testIsStruct()
 {
-	std::string s1("string");
-	Poco::Int8 s2(-23);
-	Poco::Int16 s3(-33);
-	Poco::Int32 s4(-388);
-	Poco::Int64 s5(-23823838);
-	Poco::UInt8 s6(32u);
-	Poco::UInt16 s7(16000u);
-	Poco::UInt32 s8(334234u);
-	Poco::UInt64 s9(2328328382u);
-	float s10(13.333f);
-	double s11(13.555);
-	bool s12(true);
-	char s13('c');
-	long s14(232323);
-	unsigned long s15(21233232u);
-	long long s16(-23823838);
-	unsigned long s17(2328328382u);
-	std::vector<Var> s18;
-	Struct<std::string> s19;
-	Struct<int> s20;
+	const std::string s1("string");
+	constexpr Poco::Int8 s2(-23);
+	constexpr Poco::Int16 s3(-33);
+	constexpr Poco::Int32 s4(-388);
+	constexpr Poco::Int64 s5(-23823838);
+	constexpr Poco::UInt8 s6(32u);
+	constexpr Poco::UInt16 s7(16000u);
+	constexpr Poco::UInt32 s8(334234u);
+	constexpr Poco::UInt64 s9(2328328382u);
+	constexpr float s10(13.333f);
+	constexpr double s11(13.555);
+	constexpr bool s12(true);
+	constexpr char s13('c');
+	constexpr long s14(232323);
+	constexpr unsigned long s15(21233232u);
+	constexpr long long s16(-23823838);
+	constexpr unsigned long s17(2328328382u);
+	const std::vector<Var> s18;
+	const Struct<std::string> s19;
+	const Struct<int> s20;
 
-	Var d1(s1);
-	Var d2(s2);
-	Var d3(s3);
-	Var d4(s4);
-	Var d5(s5);
-	Var d6(s6);
-	Var d7(s7);
-	Var d8(s8);
-	Var d9(s9);
-	Var d10(s10);
-	Var d11(s11);
-	Var d12(s12);
-	Var d13(s13);
-	Var d14(s14);
-	Var d15(s15);
-	Var d16(s16);
-	Var d17(s17);
-	Var d18(s18);
-	Var d19(s19);
-	Var d20(s20);
+	const Var d1(s1);
+	const Var d2(s2);
+	const Var d3(s3);
+	const Var d4(s4);
+	const Var d5(s5);
+	const Var d6(s6);
+	const Var d7(s7);
+	const Var d8(s8);
+	const Var d9(s9);
+	const Var d10(s10);
+	const Var d11(s11);
+	const Var d12(s12);
+	const Var d13(s13);
+	const Var d14(s14);
+	const Var d15(s15);
+	const Var d16(s16);
+	const Var d17(s17);
+	const Var d18(s18);
+	const Var d19(s19);
+	const Var d20(s20);
 
 	assertTrue (!d1.isStruct());
 	assertTrue (!d2.isStruct());
@@ -157,46 +157,46 @@ void VarContainerTest::testIsStruct()
 
 void VarContainerTest::testIsArray()
 {
-	std::string s1("string");
-	Poco::Int8 s2(-23);
-	Poco::Int16 s3(-33);
-	Poco::Int32 s4(-388);
-	Poco::Int64 s5(-23823838);
-	Poco::UInt8 s6(32u);
-	Poco::UInt16 s7(16000u);
-	Poco::UInt32 s8(334234u);
-	Poco::UInt64 s9(2328328382u);
-	float s10(13.333f);
-	double s11(13.555);
-	bool s12(true);
-	char s13('c');
-	long s14(232323);
-	unsigned long s15(21233232u);
-	long long s16(-23823838);
-	unsigned long long s17(2328328382u);
-	std::vector<Var> s18;
-	DynamicStruct s19;
+	const std::string s1("string");
+	constexpr Poco::Int8 s2(-23);
+	constexpr Poco::Int16 s3(-33);
+	constexpr Poco::Int32 s4(-388);
+	constexpr Poco::Int64 s5(-23823838);
+	constexpr Poco::UInt8 s6(32u);
+	constexpr Poco::UInt16 s7(16000u);
+	constexpr Poco::UInt32 s8(334234u);
+	constexpr Poco::UInt64 s9(2328328382u);
+	constexpr float s10(13.333f);
+	constexpr double s11(13.555);
+	constexpr bool s12(true);
+	constexpr char s13('c');
+	constexpr long s14(232323);
+	constexpr unsigned long s15(21233232u);
+	constexpr long long s16(-23823838);
+	constexpr unsigned long long s17(2328328382u);
+	const std::vector<Var> s18;
+	const DynamicStruct s19;
 
-	Var d0;
-	Var d1(s1);
-	Var d2(s2);
-	Var d3(s3);
-	Var d4(s4);
-	Var d5(s5);
-	Var d6(s6);
-	Var d7(s7);
-	Var d8(s8);
-	Var d9(s9);
-	Var d10(s10);
-	Var d11(s11);
-	Var d12(s12);
-	Var d13(s13);
-	Var d14(s14);
-	Var d15(s15);
-	Var d16(s16);
-	Var d17(s17);
-	Var d18(s18);
-	Var d19(s19);
+	const Var d0;
+	const Var d1(s1);
+	const Var d2(s2);
+	const Var d3(s3);
+	const Var d4(s4);
+	const Var d5(s5);
+	const Var d6(s6);
+	const Var d7(s7);
+	const Var d8(s8);
+	const Var d9(s9);
+	const Var d10(s10);
+	const Var d11(s11);
+	const Var d12(s12);
+	const Var d13(s13);
+	const Var d14(s14);
+	const Var d15(s15);
+	const Var d16(s16);
+	const Var d17(s17);
+	const Var d18(s18);
+	const Var d19(s19);
 
 	assertTrue (!d0.isArray());
 	assertTrue (!d1.isArray());
@@ -223,27 +223,27 @@ void VarContainerTest::testIsArray()
 
 void VarContainerTest::testArrayIdxOperator()
 {
-	std::string s1("string");
-	Poco::Int8 s2(-23);
-	Poco::Int16 s3(-33);
-	Poco::Int32 s4(-388);
-	Poco::Int64 s5(-23823838);
-	Poco::UInt8 s6(32u);
-	Poco::UInt16 s7(16000u);
-	Poco::UInt32 s8(334234u);
-	Poco::UInt64 s9(2328328382u);
-	float s10(13.333f);
-	double s11(13.555);
-	bool s12(true);
-	char s13('c');
-	long s14(232323);
-	unsigned long s15(21233232u);
-	long long s16(-23823838);
-	unsigned long long s17(2328328382u);
+	const std::string s1("string");
+	constexpr Poco::Int8 s2(-23);
+	constexpr Poco::Int16 s3(-33);
+	constexpr Poco::Int32 s4(-388);
+	constexpr Poco::Int64 s5(-23823838);
+	constexpr Poco::UInt8 s6(32u);
+	constexpr Poco::UInt16 s7(16000u);
+	constexpr Poco::UInt32 s8(334234u);
+	constexpr Poco::UInt64 s9(2328328382u);
+	constexpr float s10(13.333f);
+	constexpr double s11(13.555);
+	constexpr bool s12(true);
+	constexpr char s13('c');
+	constexpr long s14(232323);
+	constexpr unsigned long s15(21233232u);
+	constexpr long long s16(-23823838);
+	constexpr unsigned long long s17(2328328382u);
 	std::vector<Var> s18;
 	s18.push_back(s1);
 	s18.push_back(s2);
-	DynamicStruct s19;
+	const DynamicStruct s19;
 
 	Var d1(s1);
 	Var d2(s2);
@@ -262,7 +262,7 @@ void VarContainerTest::testArrayIdxOperator()
 	Var d15(s15);
 	Var d16(s16);
 	Var d17(s17);
-	Var d18(s18);
+	const Var d18(s18);
 	Var d19(s19);
 
 	testGetIdxMustThrow(d1, 0);
@@ -522,7 +522,7 @@ void VarContainerTest::testDynamicPair()
 	assertTrue (0 == aPair.first());
 	try
 	{
-		std::string s = aPair.second().convert<std::string>();
+		const std::string s = aPair.second().convert<std::string>();
 		fail ("must fail");
 	}
 	catch (InvalidAccessException&) { }
@@ -538,26 +538,26 @@ void VarContainerTest::testDynamicPair()
 	assertTrue ("{ \"4\": \"123\" }" == va.convert<std::string>());
 	assertTrue (aPair.toString() == va.convert<std::string>());
 
-	int i = 1;
-	std::string s = "2";
-	Pair<int> iPair(i, s);
+	constexpr int i = 1;
+	const std::string s = "2";
+	const Pair<int> iPair(i, s);
 	assertTrue (1 == iPair.first());
 	assertTrue ("2" == iPair.second());
 
-	Pair<std::string> sPair(s, i);
+	const Pair<std::string> sPair(s, i);
 	assertTrue ("2" == sPair.first());
 	assertTrue (1 == sPair.second());
 
-	std::pair<int, std::string> p = std::make_pair(i, s);
-	Pair<int> pPair(p);
+	const std::pair<int, std::string> p = std::make_pair(i, s);
+	const Pair<int> pPair(p);
 	assertTrue (1 == pPair.first());
 	assertTrue ("2" == pPair.second());
 
-	Var vp(pPair);
+	const Var vp(pPair);
 	assertTrue ("{ \"1\": \"2\" }" == vp.convert<std::string>());
 	assertTrue (pPair.toString() == vp.convert<std::string>());
 
-	Var vs(sPair);
+	const Var vs(sPair);
 	assertTrue ("{ \"2\": 1 }" == vs.convert<std::string>());
 	assertTrue (sPair.toString() == vs.convert<std::string>());
 }
@@ -626,7 +626,7 @@ void VarContainerTest::testIterator()
 	assertTrue (da.end() > da.begin());
 
 	Var::Iterator it = da.begin();
-	Var::Iterator end = da.end();
+	const Var::Iterator end = da.end();
 	assertTrue (it != end);
 	assertTrue (++it == end);
 	assertTrue (--it == da.begin());
@@ -668,7 +668,7 @@ void VarContainerTest::testIteratorSwap()
 {
 	static_assert(std::is_nothrow_swappable_v<Poco::Dynamic::VarIterator>);
 
-	Poco::Dynamic::Array arr{1, 2, 3};
+	const Poco::Dynamic::Array arr{1, 2, 3};
 	Var v = arr;
 	Var::Iterator it1 = v.begin();
 	Var::Iterator it2 = v.end();
@@ -787,9 +787,9 @@ void VarContainerTest::testStructIterationYieldsMembersInKeyOrder()
 	ordered["b"] = 2;
 	ordered["a"] = 1;
 	ordered["c"] = 3;
-	Var orderedVar(ordered);
+	const Var orderedVar(ordered);
 	numbers.clear();
-	for (Var& member: orderedVar) numbers.push_back(member.convert<int>());
+	for (const Var& member: orderedVar) numbers.push_back(member.convert<int>());
 	assertTrue (numbers == std::vector<int>({2, 1, 3}));
 	assertEqual (3, orderedVar.size());
 
@@ -862,14 +862,14 @@ void VarContainerTest::testIteratorIsRandomAccessRange()
 	assertEqual (2, std::ranges::count(array, Var(2)));
 
 	const Var& constArray = array;
-	Var::ConstIterator constIt = array.begin();
+	const Var::ConstIterator constIt = array.begin();
 	assertTrue (constIt == constArray.begin());
 	assertTrue (constIt[3] == 2);
 	assertTrue (*(1 + constIt) == 2);
 
 	assertEqual (4, array.end() - array.begin());
 	Var::Iterator it = array.begin();
-	Var::Iterator previous = it++;
+	const Var::Iterator previous = it++;
 	assertTrue (previous == array.begin());
 	assertTrue (it - previous == 1);
 	it += 2;
