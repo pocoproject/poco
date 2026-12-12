@@ -6,7 +6,7 @@
 // Module:  ValueTypeId
 //
 // Definition of the type ids by which Poco::Any and Poco::Dynamic::Var
-// recognize the holders of POCO's own value types, and of their ranges.
+// recognize the holders of POCO's own value types.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -20,6 +20,7 @@
 
 
 #include "Poco/Foundation.h"
+#include <type_traits>
 
 
 namespace Poco::Impl {
@@ -31,45 +32,12 @@ inline constexpr unsigned char TYPE_ID_OTHER = 0;
 	/// Any recognize such a holder by its type() (see Placeholder::holderTypeId()).
 
 
-inline constexpr unsigned char FOUNDATION_FIRST_TYPE_ID = 1;
-	/// The first type id of Foundation's holders.
-
-
-inline constexpr unsigned char FOUNDATION_LAST_TYPE_ID = 127;
-	/// The last type id of Foundation's holders.
-
-
-inline constexpr unsigned char JSON_FIRST_TYPE_ID = 128;
-	/// The first type id of the Var holders of the JSON library.
-
-
-inline constexpr unsigned char JSON_LAST_TYPE_ID = 159;
-	/// The last type id of the Var holders of the JSON library.
-
-
-inline constexpr unsigned char DATA_FIRST_TYPE_ID = 160;
-	/// The first type id of the Var holders of the Data library.
-
-
-inline constexpr unsigned char DATA_LAST_TYPE_ID = 191;
-	/// The last type id of the Var holders of the Data library.
-
-
-inline constexpr unsigned char RESERVED_FIRST_TYPE_ID = 192;
-	/// The first of the reserved type ids.
-
-
-inline constexpr unsigned char RESERVED_LAST_TYPE_ID = 255;
-	/// The last of the reserved type ids.
-
-
 enum class ValueTypeId: unsigned char
-	/// The type ids of the value types of Foundation that Any or Var recognize
-	/// by a type id (see ANY_TYPE_ID and Dynamic::Impl::VAR_TYPE_ID).
+	/// The type ids of the value types that Any or Var recognize by a type id
+	/// (see AnyTypeIds and Dynamic::Impl::VarTypeIds).
 	///
 	/// Type ids are compiled into applications. They are appended only, never
-	/// reused or renumbered, and the ranges of the libraries do not change.
-	/// The same rule applies to the type ids of the JSON and Data libraries.
+	/// reused or renumbered.
 {
 	BOOLEAN = 1,
 	CHAR = 2,
@@ -105,16 +73,72 @@ enum class ValueTypeId: unsigned char
 	DEQUE = 32,
 	DYNAMIC_STRUCT = 33,
 	INT_STRUCT = 34,
-	ORDERED_DYNAMIC_STRUCT = 35,
-	ORDERED_INT_STRUCT = 36,
+	ORDERED_DYNAMIC_STRUCT = 35, /// unused, never reused
+	ORDERED_INT_STRUCT = 36,     /// unused, never reused
 	STRING_PAIR = 37,
-	INT_PAIR = 38
+	INT_PAIR = 38,
+	JSON_ARRAY_PTR = 128,
+	JSON_ARRAY = 129,
+	JSON_OBJECT_PTR = 130,
+	JSON_OBJECT = 131,
+	DATA_DATE = 160,
+	DATA_TIME = 161,
+	DATA_BLOB = 162,
+	DATA_CLOB = 163
 };
 
 
-static_assert(static_cast<unsigned char>(ValueTypeId::BOOLEAN) >= FOUNDATION_FIRST_TYPE_ID &&
-	static_cast<unsigned char>(ValueTypeId::INT_PAIR) <= FOUNDATION_LAST_TYPE_ID,
-	"the value types of Foundation must fit into its type id range");
+template <ValueTypeId IdV, typename V>
+struct TypeIdEntry
+	/// An entry of a TypeIdList: the type id IdV of the value type V.
+{
+	static constexpr unsigned char ID = static_cast<unsigned char>(IdV);
+		/// The type id.
+
+	using Type = V;
+		/// The value type.
+};
+
+
+template <typename... Entries>
+struct TypeIdList
+	/// A list of TypeIdEntry, which gives the type id of a value type.
+{
+	TypeIdList() = delete;
+
+	template <typename V>
+	[[nodiscard]] static constexpr unsigned char idOf() noexcept;
+		/// Returns the id of the entry for V, or TYPE_ID_OTHER if there is none.
+
+	[[nodiscard]] static constexpr bool isValid() noexcept;
+		/// Returns true if no id is TYPE_ID_OTHER and both the ids and the types
+		/// are pairwise distinct.
+};
+
+
+//
+// inlines
+//
+template <typename... Entries>
+template <typename V>
+constexpr unsigned char TypeIdList<Entries...>::idOf() noexcept
+{
+	unsigned char id = TYPE_ID_OTHER;
+	((id = std::is_same_v<V, typename Entries::Type> ? Entries::ID : id), ...);
+	return id;
+}
+
+
+template <typename... Entries>
+constexpr bool TypeIdList<Entries...>::isValid() noexcept
+{
+	// The number of entries with the id or the type of Entry, Entry included.
+	constexpr auto sharing = []<typename Entry>()
+		{
+			return (static_cast<int>(Entries::ID == Entry::ID || std::is_same_v<typename Entries::Type, typename Entry::Type>) + ...);
+		};
+	return ((Entries::ID != TYPE_ID_OTHER && sharing.template operator()<Entries>() == 1) && ...);
+}
 
 
 } // namespace Poco::Impl

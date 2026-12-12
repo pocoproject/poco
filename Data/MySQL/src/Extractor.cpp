@@ -15,6 +15,8 @@
 #include "Poco/Data/MySQL/Extractor.h"
 #include "Poco/Data/Date.h"
 #include "Poco/Data/Time.h"
+#include "Poco/Any.h"
+#include "Poco/Debugger.h"
 
 
 namespace Poco::Data::MySQL {

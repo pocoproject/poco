@@ -38,6 +38,7 @@
 #include "Poco/Stopwatch.h"
 #include "Poco/Types.h"
 #include "Poco/Dynamic/Var.h"
+#include "Poco/Dynamic/Struct.h"
 #include "Poco/Data/DynamicLOB.h"
 #include "Poco/Data/DynamicDateTime.h"
 #include "Poco/Latin1Encoding.h"
@@ -63,6 +64,7 @@
 #include <utility>
 #include <array>
 #include <exception>
+#include <limits>
 
 
 using namespace Poco;
@@ -1291,6 +1293,102 @@ void DataTest::testRowSort()
 }
 
 
+void DataTest::testRowSortNumbersByValue()
+{
+	Row small;
+	small.append("0", Poco::UInt64{1});
+	Row middle;
+	middle.append("0", static_cast<Poco::UInt64>(std::numeric_limits<Poco::Int64>::max()) + 1);
+	Row large;
+	large.append("0", std::numeric_limits<Poco::UInt64>::max());
+	testRowStrictWeak(small, middle, large);
+
+	// NULL in the sort column of an integer column sorts first.
+	Row null;
+	null.append("0", Poco::UInt64{0});
+	null.set(0, Var());
+	testRowStrictWeak(null, small, large);
+
+	// The sort map of a floating-point column, with an integer that double does not hold exactly.
+	Row floating;
+	floating.append("0", 9007199254740992.0);
+	Row integer;
+	integer.append("0", 0.0);
+	integer.set(0, Poco::Int64{9007199254740993});
+	Row infinite;
+	infinite.append("0", std::numeric_limits<double>::infinity());
+	testRowStrictWeak(floating, integer, infinite);
+}
+
+
+void DataTest::testRowSortNumericStrings()
+{
+	// The sort map of an integer column whose values are strings.
+	Row nine;
+	nine.append("0", Poco::Int64{0});
+	nine.set(0, std::string("9"));
+	Row ten;
+	ten.append("0", Poco::Int64{0});
+	ten.set(0, std::string("10"));
+	Row hundred;
+	hundred.append("0", Poco::Int64{0});
+	hundred.set(0, std::string("100"));
+	testRowStrictWeak(nine, ten, hundred);
+
+	Row tenNumber;
+	tenNumber.append("0", Poco::Int64{10});
+	testRowStrictWeak(nine, tenNumber, hundred);
+
+	// The sort map of a floating-point column whose values are strings.
+	Row oneAndHalf;
+	oneAndHalf.append("0", 0.0);
+	oneAndHalf.set(0, std::string("1.5"));
+	Row two;
+	two.append("0", 0.0);
+	two.set(0, std::string("2"));
+	Row tenAndQuarter;
+	tenAndQuarter.append("0", 0.0);
+	tenAndQuarter.set(0, std::string("10.25"));
+	testRowStrictWeak(oneAndHalf, two, tenAndQuarter);
+
+	// The strings of an integer column parse leniently, NULL sorts first, and a fraction is not truncated.
+	Row null;
+	null.append("0", Poco::Int64{0});
+	null.set(0, Var());
+	Row twoText;
+	twoText.append("0", Poco::Int64{0});
+	twoText.set(0, std::string("2"));
+	Row twoAndHalf;
+	twoAndHalf.append("0", Poco::Int64{0});
+	twoAndHalf.set(0, 2.5);
+	Row fiveText;
+	fiveText.append("0", Poco::Int64{0});
+	fiveText.set(0, std::string(" 5"));
+	Row tenAndHalfText;
+	tenAndHalfText.append("0", Poco::Int64{0});
+	tenAndHalfText.set(0, std::string("10.50"));
+	testRowStrictWeak(null, twoText, twoAndHalf);
+	testRowStrictWeak(twoAndHalf, fiveText, tenAndHalfText);
+}
+
+
+void DataTest::testRowSortStringColumn()
+{
+	// NULL sorts first, the text of a number by its value, before any other string.
+	Row null;
+	null.append("0", std::string());
+	null.set(0, Var());
+	Row nine;
+	nine.append("0", std::string("9"));
+	Row ten;
+	ten.append("0", std::string("10"));
+	Row word;
+	word.append("0", std::string("abc"));
+	testRowStrictWeak(null, nine, ten);
+	testRowStrictWeak(nine, ten, word);
+}
+
+
 void DataTest::testRowStrictWeak(const Row& row1, const Row& row2, const Row& row3)
 {
 	assertTrue (row1 < row2 && !(row2 < row1)); // antisymmetric
@@ -1340,6 +1438,16 @@ void DataTest::testSimpleRowFormatter()
 		<< spacer
 		<< std::setw(sz) << "4" << std::endl;
 	assertTrue (row1.valuesToString() == os.str());
+
+	// A boolean is aligned like a number, a string to the left.
+	Row row2;
+	row2.append("flag", true);
+	row2.append("name", std::string("x"));
+	os.str("");
+	os << std::right << std::setw(sz) << "true"
+		<< spacer
+		<< std::left << std::setw(sz) << "x" << std::endl;
+	assertTrue (row2.valuesToString() == os.str());
 }
 
 
@@ -3202,6 +3310,20 @@ void DataTest::testBulkBindingReset()
 }
 
 
+void DataTest::testDateAndTimeAsJSON()
+{
+	assertEqual ("\"2026/11/26\"", Var::toString(Var(Date(2026, 11, 26))));
+	assertEqual ("\"12:30:15\"", Var::toString(Var(Poco::Data::Time(12, 30, 15))));
+
+	Poco::DynamicStruct members;
+	members["date"] = Date(2026, 11, 26);
+	members["time"] = Poco::Data::Time(12, 30, 15);
+	const Var parsed = Var::parse(Var::toString(members));
+	assertEqual ("2026/11/26", parsed["date"].extract<std::string>());
+	assertEqual ("12:30:15", parsed["time"].extract<std::string>());
+}
+
+
 void DataTest::testVarExtractByTypeId()
 {
 #ifndef POCO_NO_SOO
@@ -3298,6 +3420,9 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testColumnList);
 	CppUnit_addTest(pSuite, DataTest, testRow);
 	CppUnit_addTest(pSuite, DataTest, testRowSort);
+	CppUnit_addTest(pSuite, DataTest, testRowSortNumbersByValue);
+	CppUnit_addTest(pSuite, DataTest, testRowSortNumericStrings);
+	CppUnit_addTest(pSuite, DataTest, testRowSortStringColumn);
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatter);
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatterSwap);
 	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatter);
@@ -3341,6 +3466,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testBulkModeMixing);
 	CppUnit_addTest(pSuite, DataTest, testBulkBindingReset);
 	CppUnit_addTest(pSuite, DataTest, testVarExtractByTypeId);
+	CppUnit_addTest(pSuite, DataTest, testDateAndTimeAsJSON);
 
 	return pSuite;
 }

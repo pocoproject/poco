@@ -20,6 +20,7 @@
 #include "Poco/Data/LOB.h"
 #include "Poco/Buffer.h"
 #include "Poco/Exception.h"
+#include "Poco/UnicodeConverter.h"
 #include <algorithm>
 #include <typeinfo>
 

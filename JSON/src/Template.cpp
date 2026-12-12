@@ -15,6 +15,7 @@
 #include "Poco/JSON/Template.h"
 #include "Poco/JSON/TemplateCache.h"
 #include "Poco/JSON/Query.h"
+#include "Poco/Ascii.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
 

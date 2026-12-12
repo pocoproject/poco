@@ -16,12 +16,13 @@
 #define Foundation_Any_INCLUDED
 
 
-#include "Poco/Exception.h"
+#include "Poco/Foundation.h"
 #include "Poco/MetaProgramming.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Placeholder.h"
 #include "Poco/ValueTypeId.h"
 #include "Poco/AnyTypeIds.h"
+#include <cstddef>
 #include <typeinfo>
 #include <string>
 #include <type_traits>
@@ -31,8 +32,6 @@
 namespace Poco {
 
 class Any;
-
-using namespace std::string_literals;
 
 namespace Dynamic {
 
@@ -46,13 +45,41 @@ template <class T> class VarHolderImpl;
 namespace Impl {
 
 
+template <typename C>
+concept Character = std::is_same_v<C, char> || std::is_same_v<C, wchar_t> ||
+#ifdef __cpp_char8_t
+	std::is_same_v<C, char8_t> ||
+#endif
+	std::is_same_v<C, char16_t> || std::is_same_v<C, char32_t>;
+	/// A character type of std::basic_string.
+
+
+template <typename T>
+concept CharacterArray = std::is_bounded_array_v<std::remove_cvref_t<T>> &&
+	Character<std::remove_const_t<std::remove_extent_t<std::remove_cvref_t<T>>>>;
+	/// An array of characters, const or not.
+
+
 template <typename T>
 concept AnyValue = !std::is_same_v<std::decay_t<T>, Any> && !std::is_function_v<std::remove_reference_t<T>> &&
-	(!std::is_array_v<std::remove_reference_t<T>> || std::is_same_v<std::decay_t<T>, const char*> ||
-		std::is_same_v<std::decay_t<T>, const wchar_t*> || std::is_same_v<std::decay_t<T>, const char8_t*> ||
-		std::is_same_v<std::decay_t<T>, const char16_t*> || std::is_same_v<std::decay_t<T>, const char32_t*>);
-	/// The type of a value that Any stores: not an Any, a function or an array. A string literal is stored as
-	/// a pointer to its first character.
+	(!std::is_array_v<std::remove_reference_t<T>> || CharacterArray<T>);
+	/// The type of a value that Any stores: not an Any, a function or an array other than a character array.
+	/// A character array is stored as the std::basic_string of its characters up to the first NUL, or of all
+	/// of them if it has none; a character pointer stays a pointer.
+
+
+template <typename C, std::size_t N>
+[[nodiscard]] std::basic_string<C> stringOfArray(const C (&characters)[N])
+	/// Returns the characters up to the first NUL, or all N if there is none.
+{
+	const C* pEnd = std::char_traits<C>::find(characters, N, C());
+	return std::basic_string<C>(characters, (pEnd != nullptr) ? pEnd : characters + N);
+}
+
+
+[[noreturn]] void Foundation_API throwAnyCastError(const char* function, const std::type_info* pHeld, const std::type_info& requested);
+	/// Throws the BadCastException of the cast function for an Any that holds a value of
+	/// type *pHeld, or is empty if pHeld is null, instead of the requested type.
 
 
 } // namespace Impl
@@ -109,14 +136,11 @@ public:
 	}
 
 	~Any() = default;
-		/// Destructor.
-		/// Small Object Optimization mode behavior:
-		/// Invokes the Placeholder destructor, which calls the
-		/// ValueHolder destructor explicitly (locally held Any), or
-		/// deletes the ValueHolder heap memory (heap-allocated Any).
+		/// Destroys the held value.
 
 	Any& swap(Any& other) noexcept
 		/// Swaps the content of the two Anys.
+		/// Neither Any may contain the other, as a value that holds an Any does.
 	{
 		_valueHolder.swap(other._valueHolder);
 		return *this;
@@ -194,9 +218,7 @@ public:
 	}
 
 	[[nodiscard]] bool local() const
-		/// Returns true if data is held locally (ie. not allocated on the heap).
-		/// If POCO_NO_SOO is defined, it always return false.
-		/// The main purpose of this function is use for testing.
+		/// Returns true if the content is stored locally. Always false with POCO_NO_SOO.
 	{
 		return _valueHolder.isLocal();
 	}
@@ -208,16 +230,13 @@ private:
 		template <typename T, typename V>
 		[[nodiscard]] static constexpr unsigned char holderTypeId() noexcept
 			/// Returns the type id of the holder T for a value of type V (see
-			/// Placeholder::holderTypeId()): Impl::ANY_TYPE_ID<V> if T is
+			/// Placeholder::holderTypeId()): the id of V in Impl::AnyTypeIds if T is
 			/// Holder<V>, otherwise Impl::TYPE_ID_OTHER.
 		{
-			if constexpr (std::is_same_v<T, Holder<V>> && Impl::ANY_TYPE_ID<V> != Impl::TYPE_ID_OTHER)
-			{
-				static_assert(std::is_same_v<typename Impl::AnyTypeOfId<Impl::ANY_TYPE_ID<V>>::Type, V>,
-					"a type id belongs to one value type, and only POCO assigns type ids");
-				return Impl::ANY_TYPE_ID<V>;
-			}
-			else return Impl::TYPE_ID_OTHER;
+			if constexpr (std::is_same_v<T, Holder<V>>)
+				return Impl::AnyTypeIds::List::idOf<V>();
+			else
+				return Impl::TYPE_ID_OTHER;
 		}
 
 		virtual ~ValueHolder() = default;
@@ -323,16 +342,26 @@ private:
 		}
 	}
 
+	template <Impl::CharacterArray ValueType>
+	Any& assignValue(ValueType&& rhs)
+		/// Assigns the string of the character array rhs.
+	{
+		return assignValue(Impl::stringOfArray(rhs));
+	}
+
 	template <typename ValueType>
 	Any& assignValue(ValueType&& rhs)
-		/// Assigns rhs, which is not an Any.
+		/// Assigns rhs, which is not an Any; if it throws, this Any is unchanged.
 	{
 		using HeldType = std::decay_t<ValueType>;
-		if constexpr (std::is_arithmetic_v<HeldType>)
+		// Nothing can throw after the old content is destroyed: the value is already taken out,
+		// and a locally stored holder is built from it without an exception.
+		if constexpr (std::is_nothrow_constructible_v<HeldType, ValueType&&> && std::is_nothrow_move_constructible_v<HeldType> &&
+			Placeholder<ValueHolder>::storesLocally<Holder<HeldType>, HeldType>())
 		{
 			// rhs may refer to the current content
-			const HeldType value = rhs;
-			construct(value);
+			HeldType value(std::forward<ValueType>(rhs));
+			construct(std::move(value));
 		}
 		else
 		{
@@ -340,6 +369,13 @@ private:
 			_valueHolder.moveFrom(tmp._valueHolder);
 		}
 		return *this;
+	}
+
+	template <Impl::CharacterArray ValueType>
+	void construct(ValueType&& value)
+		/// Stores the string of the character array value.
+	{
+		construct(Impl::stringOfArray(value));
 	}
 
 	template <typename ValueType>
@@ -368,9 +404,6 @@ private:
 
 	template <typename ValueType>
 	friend const ValueType* AnyCast(const Any*);
-
-	template <typename ValueType>
-	friend ValueType* UnsafeAnyCast(Any*);
 
 	template <typename ValueType>
 	friend const ValueType& RefAnyCast(const Any&);
@@ -430,19 +463,7 @@ template <typename ValueType>
 
 	NonRef* result = AnyCast<NonRef>(&operand);
 	if (!result)
-	{
-		std::string s(__func__);
-		s.append(": Failed to convert between Any types "s);
-		if (operand.content())
-		{
-			s.append(1, '(');
-			s.append(Poco::demangle(operand.content()->type().name()));
-			s.append(" => ");
-			s.append(Poco::demangle<ValueType>());
-			s.append(1, ')');
-		}
-		throw BadCastException(s);
-	}
+		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
 
@@ -473,19 +494,7 @@ template <typename ValueType>
 {
 	ValueType* result = AnyCast<ValueType>(const_cast<Any*>(&operand));
 	if (!result)
-	{
-		std::string s(__func__);
-		s.append(": Failed to convert between Any types "s);
-		if (operand.content())
-		{
-			s.append(1, '(');
-			s.append(Poco::demangle(operand.content()->type().name()));
-			s.append(" => ");
-			s.append(Poco::demangle<ValueType>());
-			s.append(1, ')');
-		}
-		throw BadCastException(s);
-	}
+		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
 }
 
@@ -499,44 +508,8 @@ template <typename ValueType>
 {
 	ValueType* result = AnyCast<ValueType>(&operand);
 	if (!result)
-	{
-		std::string s(__func__);
-		s.append(": Failed to convert between Any types "s);
-		if (operand.content())
-		{
-			s.append(1, '(');
-			s.append(Poco::demangle(operand.content()->type().name()));
-			s.append(" => ");
-			s.append(Poco::demangle<ValueType>());
-			s.append(1, ')');
-		}
-		throw BadCastException(s);
-	}
+		Impl::throwAnyCastError(__func__, operand.empty() ? nullptr : &operand.type(), typeid(ValueType));
 	return *result;
-}
-
-
-template <typename ValueType>
-[[nodiscard]] ValueType* UnsafeAnyCast(Any* operand)
-	/// The "unsafe" versions of AnyCast are not part of the
-	/// public interface and may be removed at any time. They are
-	/// required where we know what type is stored in the any and can't
-	/// use typeid() comparison, e.g., when our types may travel across
-	/// different shared libraries.
-{
-	return &static_cast<Any::Holder<ValueType>*>(operand->content())->_held;
-}
-
-
-template <typename ValueType>
-[[nodiscard]] const ValueType* UnsafeAnyCast(const Any* operand)
-	/// The "unsafe" versions of AnyCast are not part of the
-	/// public interface and may be removed at any time. They are
-	/// required where we know what type is stored in the any and can't
-	/// use typeid() comparison, e.g., when our types may travel across
-	/// different shared libraries.
-{
-	return AnyCast<ValueType>(const_cast<Any*>(operand));
 }
 
 
@@ -561,6 +534,9 @@ template <typename ValueType>
 
 
 } // namespace Poco
+
+
+#include "Poco/AnyInstantiations.h"
 
 
 #endif

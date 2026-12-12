@@ -32,13 +32,6 @@
 namespace Poco {
 
 
-#ifndef POCO_DOC
-template <class T, std::size_t S>
-struct TypeSizeLE:
-	std::integral_constant<bool, (sizeof(T) <= S)>{};
-#endif
-
-
 namespace Impl {
 
 
@@ -324,7 +317,6 @@ public:
 		return isLocal() ? *reinterpret_cast<PlaceholderT*>(holder) : *pHolder;
 	}
 
-private:
 	template <typename T, typename V>
 	[[nodiscard]] static constexpr bool storesLocally()
 		/// Returns true if a holder of type T for a value of type V is stored
@@ -340,7 +332,7 @@ private:
 		/// it from a const V& cannot throw and, unless it declares moveTo(), moving it
 		/// cannot throw. A T derived from a PlaceholderT without moveTo() is stored on the heap.
 	{
-		if constexpr (!TypeSizeLE<T, SizeV>::value || alignof(T) > alignof(AlignerType))
+		if constexpr (sizeof(T) > SizeV || alignof(T) > alignof(AlignerType))
 			return false;
 		else if constexpr (!std::is_base_of_v<PlaceholderT, T> || std::is_same_v<T, PlaceholderT>)
 			return constructsWithoutException<T, V, const V&>() &&
@@ -358,6 +350,7 @@ private:
 		}
 	}
 
+private:
 	using AlignerType = std::max_align_t;
 #ifndef POCO_DOC
 	static_assert(
@@ -552,6 +545,12 @@ private:
 	[[nodiscard]] static constexpr unsigned char holderTypeId() noexcept
 	{
 		return Impl::TYPE_ID_OTHER;
+	}
+
+	template <typename T, typename V>
+	[[nodiscard]] static constexpr bool storesLocally()
+	{
+		return false;
 	}
 
 	template <typename T, typename V>

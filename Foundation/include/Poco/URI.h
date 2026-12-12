@@ -65,6 +65,9 @@ class Foundation_API URI
 	/// (0x00 to 0x1F or 0x7F) is rejected with a URISyntaxException. Such characters
 	/// in the path are accepted by the parser and by setPath(), as the path is
 	/// percent-encoded on output; setRawPath() rejects them.
+	///
+	/// A port in the authority is decimal digits with a value from 1 to 65535; any other
+	/// text after the colon is rejected with a URISyntaxException. An empty port is no port.
 {
 public:
 	using QueryParameters = std::vector<std::pair<std::string, std::string>>;

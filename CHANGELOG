@@ -6,6 +6,22 @@ Release 2.0.0 (unreleased)
 
 Breaking Changes:
 
+- GH #5752 Poco::Dynamic::Var, Struct and Poco::Any: one set of rules for conversions,
+  arithmetic, comparisons, element access, iteration and JSON; Poco::NumberParser and Var accept
+  an f suffix only at the end of a floating-point number and thousands separators only between
+  groups of three digits ("1,5" was 15), and a + sign before a floating-point number on every
+  platform; Var::operator [] rejects floating-point, bool and character indexes and integer keys
+  outside the key type; begin() and end() of a string Var throw; the VarHolderImpl constructors are
+  explicit; Var.h no longer includes OrderedMap.h and OrderedSet.h; the deprecated DynamicAny
+  headers, Var::empty() and Poco::UnsafeAnyCast() are removed. The changes and the migration
+  are in doc/99100-ReleaseNotes.page.
+- GH #5752 Poco::Dynamic::Var: two Vars compare in one strict weak order, a Var and a C++ value by
+  converting the Var (unordered if that fails); arithmetic gives the C++ result type with the exact
+  value; Var::parse() throws DataFormatException. See doc/99100-ReleaseNotes.page.
+- GH #5752 Poco::URI and Poco::Net::SocketAddress accept a port of decimal digits only: a sign,
+  white space or thousands separator ("+80", " 80", "8,0"), which gave port 80, makes URI throw
+  Poco::URISyntaxException and SocketAddress look the text up as a service name. Remove them
+  before passing the port.
 - PR #5453 chore: constexpr-ify static constants -- in-class `static const` members with
   constant initialisers are now `static constexpr`. Their out-of-class definitions are gone,
   which removes 37+ exported symbols from the shipped libraries (Foundation, Net, Util, Data,
@@ -356,6 +372,10 @@ Bundled Third-Party Library Upgrades:
 
 Features:
 
+- GH #5752 Poco::Dynamic::Var and Struct: std::string_view construction and lookup, random-access
+  iterators, the operators % and %=, noexcept clear(), isEmpty() and type(), Struct(Data&&),
+  Struct::at(), tryEmplace(), insertOrAssign() and eraseIf(); Poco::JSON::Object::find(). See
+  Foundation/doc/00100-DynamicValuesUserGuide.page.
 - GH #5516 Poco::Net::RemoteSyslogChannel and RemoteSyslogListener speak syslog over TCP as well
   (RFC 6587, in both framings), and Poco::Net::SecureRemoteSyslogChannel and
   SecureRemoteSyslogListener (NetSSL_OpenSSL and NetSSL_Win) speak it over TLS (RFC 5425). The
@@ -543,6 +563,10 @@ Bug Fixes and Improvements:
   assigned in place, with the basic guarantee), values are stored aligned, swap() is fixed, moves
   and emplace<T>() are added (a moved-from value is empty); Struct and Pair are moved instead of
   copied. Details for holders written outside POCO are in the release notes.
+- GH #5752 Poco::Dynamic::Var: conversions of UTF16String, UUID, containers and pairs are fixed;
+  copies of Poco::JSON::Array no longer share their cached conversion; a number outside
+  the range of Int64 and UInt64 is written in scientific notation, so that Var::parse() reads it
+  back.
 - GH #5782 RemoteGenNG stops with an error that names a ${<name>} reference left undefined in its
   configuration, for example without -DPOCO_BASE, instead of preprocessing with other POCO headers
   installed on the system.

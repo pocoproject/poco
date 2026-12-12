@@ -15,6 +15,7 @@
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Object.h"
+#include "Poco/String.h"
 
 
 using Poco::Dynamic::Var;

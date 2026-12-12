@@ -19,6 +19,7 @@
 #include "Poco/Data/RowFilter.h"
 #include "Poco/Data/RowIterator.h"
 #include "Poco/Data/SQLChannel.h"
+#include "Poco/Data/ArchiveStrategy.h"
 #include "Poco/Data/SessionFactory.h"
 #include "Poco/Data/SessionPool.h"
 #include "Poco/Data/SQLite/Connector.h"
@@ -53,6 +54,7 @@
 #include <limits>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 
 using namespace std::string_literals;
@@ -65,6 +67,7 @@ using Poco::Data::RowFilter;
 using Poco::Data::Column;
 using Poco::Data::Row;
 using Poco::Data::SQLChannel;
+using Poco::Data::ArchiveByAgeStrategy;
 using Poco::Data::LimitException;
 using Poco::Data::ConnectionFailedException;
 using Poco::Data::CLOB;
@@ -3118,6 +3121,33 @@ void SQLiteTest::testSQLLogger()
 }
 
 
+void SQLiteTest::testArchiveByAgeNothingToArchive()
+{
+	Session tmp (Poco::Data::SQLite::Connector::KEY, "dummy.db");
+	tmp << "DROP TABLE IF EXISTS T_POCO_LOG", now;
+	tmp << "CREATE TABLE T_POCO_LOG (Source VARCHAR,"
+		"Name VARCHAR,"
+		"ProcessId INTEGER,"
+		"Thread VARCHAR, "
+		"ThreadId INTEGER,"
+		"Priority INTEGER,"
+		"Text VARCHAR,"
+		"DateTime DATETIME)", now;
+	DateTime logged;
+	tmp << "INSERT INTO T_POCO_LOG (Text, DateTime) VALUES ('fresh message', ?)", use(logged), now;
+
+	// Without the destination table, running the copy statement would throw.
+	tmp << "DROP TABLE IF EXISTS T_POCO_LOG_ARCHIVE", now;
+
+	ArchiveByAgeStrategy strategy(Poco::Data::SQLite::Connector::KEY, "dummy.db", "T_POCO_LOG", "T_POCO_LOG_ARCHIVE", "1 days");
+	strategy.archive();
+
+	int count = 0;
+	tmp << "SELECT COUNT(*) FROM T_POCO_LOG", into(count), now;
+	assertTrue (1 == count);
+}
+
+
 void SQLiteTest::testExternalBindingAndExtraction()
 {
 	AbstractExtractionVecVec extractionVec;
@@ -3520,6 +3550,111 @@ void SQLiteTest::testRecordSetFilterOwnRows()
 	assertTrue (1 == rs.rowCount());
 	assertTrue (rs.moveFirst());
 	assertTrue (rs["Name"].convert<std::string>() == "Lisa");
+}
+
+
+void SQLiteTest::testRecordSetFilterNull()
+{
+	Session session (Poco::Data::SQLite::Connector::KEY, "dummy.db");
+	session << "DROP TABLE IF EXISTS Ages", now;
+	session << "CREATE TABLE Ages (Name VARCHAR(30), Age INTEGER)", now;
+	session << "INSERT INTO Ages VALUES ('Lisa', 10), ('Marge', 40), ('Bart', NULL)", now;
+
+	const Statement stmt = (session << "SELECT Name, Age FROM Ages", now);
+	RecordSet rs(stmt);
+	assertTrue (3 == rs.rowCount());
+
+	// an ordering comparison with NULL is false; NULL differs from every value
+	const std::vector<std::pair<RowFilter::Comparison, std::size_t>> expected = {
+		{RowFilter::VALUE_LESS_THAN, 1},
+		{RowFilter::VALUE_LESS_THAN_OR_EQUAL, 1},
+		{RowFilter::VALUE_GREATER_THAN, 1},
+		{RowFilter::VALUE_GREATER_THAN_OR_EQUAL, 1},
+		{RowFilter::VALUE_EQUAL, 0},
+		{RowFilter::VALUE_NOT_EQUAL, 3},
+		{RowFilter::VALUE_IS_NULL, 1}
+	};
+	for (const auto& [comparison, rows]: expected)
+	{
+		RowFilter::Ptr pFilter = new RowFilter(&rs);
+		pFilter->add("Age", comparison, 30);
+		assertEqual (rows, rs.rowCount());
+	}
+
+	// two empty Vars are equivalent, but an ordering comparison with NULL stays false
+	for (const auto comparison: {RowFilter::VALUE_LESS_THAN, RowFilter::VALUE_LESS_THAN_OR_EQUAL,
+		RowFilter::VALUE_GREATER_THAN, RowFilter::VALUE_GREATER_THAN_OR_EQUAL})
+	{
+		RowFilter::Ptr pFilter = new RowFilter(&rs);
+		pFilter->add("Age", comparison, Poco::Dynamic::Var());
+		assertTrue (0 == rs.rowCount());
+	}
+}
+
+
+void SQLiteTest::testRecordSetFilterComparandOfOtherKind()
+{
+	Session session (Poco::Data::SQLite::Connector::KEY, "dummy.db");
+	session << "DROP TABLE IF EXISTS Ages", now;
+	session << "CREATE TABLE Ages (Name VARCHAR(30), Age INTEGER)", now;
+	session << "INSERT INTO Ages VALUES ('Lisa', 10), ('Marge', 40)", now;
+
+	// the text of a number compares as the number
+	const Statement stmt = (session << "SELECT Name, Age FROM Ages", now);
+	RecordSet rs(stmt);
+	RowFilter::Ptr pFilter = new RowFilter(&rs);
+	pFilter->add("Age", RowFilter::VALUE_EQUAL, "40");
+	assertTrue (1 == rs.rowCount());
+	assertTrue (rs.moveFirst());
+	assertTrue (rs["Name"].convert<std::string>() == "Marge");
+	pFilter = new RowFilter(&rs);
+	pFilter->add("Age", RowFilter::VALUE_LESS_THAN, "100");
+	assertTrue (2 == rs.rowCount());
+
+	// SQLite declares no type for an expression, so its values are strings
+	const Statement twice = (session << "SELECT Name, Age * 2 AS Twice FROM Ages", now);
+	RecordSet rsTwice(twice);
+	pFilter = new RowFilter(&rsTwice);
+	pFilter->add("Twice", RowFilter::VALUE_EQUAL, 80);
+	assertTrue (1 == rsTwice.rowCount());
+	assertTrue (rsTwice.moveFirst());
+	assertTrue (rsTwice["Name"].convert<std::string>() == "Marge");
+	pFilter = new RowFilter(&rsTwice);
+	pFilter->add("Twice", RowFilter::VALUE_LESS_THAN, 100);
+	assertTrue (2 == rsTwice.rowCount());
+}
+
+
+void SQLiteTest::testRecordSetValueComparisonConverts()
+{
+	Session session (Poco::Data::SQLite::Connector::KEY, "dummy.db");
+	session << "DROP TABLE IF EXISTS Flags", now;
+	session << "CREATE TABLE Flags (Name VARCHAR(30), Active BOOLEAN, Flag INTEGER)", now;
+	session << "INSERT INTO Flags VALUES ('Lisa', 1, 1), ('Marge', 0, 0)", now;
+
+	// SQLite declares no type for COUNT(*), so its value is a string
+	const Statement count = (session << "SELECT COUNT(*) AS n FROM Flags", now);
+	RecordSet rsCount(count);
+	assertTrue (rsCount.moveFirst());
+	assertTrue (rsCount["n"].isString());
+	assertTrue (rsCount["n"] == 2);
+	assertTrue (2 == rsCount["n"]);
+	assertTrue (rsCount["n"] != 1);
+	assertTrue (rsCount["n"] > 0);
+	assertTrue (rsCount["n"] < 5);
+	assertTrue (rsCount["n"] < 10);
+	assertTrue (!(rsCount["n"] > 5));
+
+	const Statement flags = (session << "SELECT Active, Flag FROM Flags ORDER BY Name", now);
+	RecordSet rsFlags(flags);
+	assertTrue (rsFlags.moveFirst());
+	assertTrue (rsFlags["Active"] == 1);
+	assertTrue (rsFlags["Flag"] == true);
+	assertTrue (rsFlags.moveNext());
+	assertTrue (rsFlags["Active"] == 0);
+	assertTrue (rsFlags["Active"] != 1);
+	assertTrue (rsFlags["Flag"] == false);
+	assertTrue (rsFlags["Flag"] != true);
 }
 
 
@@ -5396,6 +5531,7 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testDynamicAny);
 	CppUnit_addTest(pSuite, SQLiteTest, testSQLChannel);
 	CppUnit_addTest(pSuite, SQLiteTest, testSQLLogger);
+	CppUnit_addTest(pSuite, SQLiteTest, testArchiveByAgeNothingToArchive);
 	CppUnit_addTest(pSuite, SQLiteTest, testExternalBindingAndExtraction);
 	CppUnit_addTest(pSuite, SQLiteTest, testBindingCount);
 	CppUnit_addTest(pSuite, SQLiteTest, testMultipleResults);
@@ -5405,6 +5541,9 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testSessionHandle);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetCopyFilter);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterOwnRows);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterNull);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterComparandOfOtherKind);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetValueComparisonConverts);
 	CppUnit_addTest(pSuite, SQLiteTest, testOpenConnected);
 	CppUnit_addTest(pSuite, SQLiteTest, testReconnectTimeout);
 	CppUnit_addTest(pSuite, SQLiteTest, testStatementAfterReconnect);

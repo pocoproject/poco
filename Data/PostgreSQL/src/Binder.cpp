@@ -15,6 +15,7 @@
 #include "Poco/Data/PostgreSQL/Binder.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/DateTimeFormat.h"
+#include "Poco/DateTimeFormatter.h"
 
 
 namespace Poco::Data::PostgreSQL {

@@ -962,6 +962,7 @@
                                 <File Id="ACTIVITY.H" Name="Activity.h" Source="$(var.POCO)\Foundation\include\Poco\Activity.h" />
                                 <File Id="ALIGNMENT.H" Name="Alignment.h" Source="$(var.POCO)\Foundation\include\Poco\Alignment.h" />
                                 <File Id="ANY.H" Name="Any.h" Source="$(var.POCO)\Foundation\include\Poco\Any.h" />
+                                <File Id="ANYINSTANTIATIONS.H" Name="AnyInstantiations.h" Source="$(var.POCO)\Foundation\include\Poco\AnyInstantiations.h" />
                                 <File Id="ANYTYPEIDS.H" Name="AnyTypeIds.h" Source="$(var.POCO)\Foundation\include\Poco\AnyTypeIds.h" />
                                 <File Id="ARCHIVESTRATEGY.H" Name="ArchiveStrategy.h" Source="$(var.POCO)\Foundation\include\Poco\ArchiveStrategy.h" />
                                 <File Id="ARRAY.H" Name="Array.h" Source="$(var.POCO)\Foundation\include\Poco\Array.h" />
@@ -1008,10 +1009,7 @@
                                 <File Id="DIRECTORYITERATORSTRATEGY.H" Name="DirectoryIteratorStrategy.h" Source="$(var.POCO)\Foundation\include\Poco\DirectoryIteratorStrategy.h" />
                                 <File Id="DIRECTORYITERATOR_WIN32.H" Name="DirectoryIterator_WIN32.h" Source="$(var.POCO)\Foundation\include\Poco\DirectoryIterator_WIN32.h" />
                                 <File Id="DIRECTORYWATCHER.H" Name="DirectoryWatcher.h" Source="$(var.POCO)\Foundation\include\Poco\DirectoryWatcher.h" />
-                                <File Id="DYNAMICANY.H" Name="DynamicAny.h" Source="$(var.POCO)\Foundation\include\Poco\DynamicAny.h" />
-                                <File Id="DYNAMICANYHOLDER.H" Name="DynamicAnyHolder.h" Source="$(var.POCO)\Foundation\include\Poco\DynamicAnyHolder.h" />
                                 <File Id="DYNAMICFACTORY.H" Name="DynamicFactory.h" Source="$(var.POCO)\Foundation\include\Poco\DynamicFactory.h" />
-                                <File Id="DYNAMICSTRUCT.H" Name="DynamicStruct.h" Source="$(var.POCO)\Foundation\include\Poco\DynamicStruct.h" />
                                 <File Id="ENVIRONMENT.H" Name="Environment.h" Source="$(var.POCO)\Foundation\include\Poco\Environment.h" />
                                 <File Id="ENVIRONMENT_WIN32.H" Name="Environment_WIN32.h" Source="$(var.POCO)\Foundation\include\Poco\Environment_WIN32.h" />
                                 <File Id="ERROR.H" Name="Error.h" Source="$(var.POCO)\Foundation\include\Poco\Error.h" />
@@ -1214,10 +1212,15 @@
                             <Directory Id="DYNAMIC" Name="Dynamic">
                                 <Component Win64="$(var.Win64)" Id="Poco.Dynamic.inc" DiskId="1" Guid="96B9A353-16C3-4EAB-9DC3-EAFC839DA199">
                                     <File Id="PAIR.H" Name="Pair.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\Pair.h" />
+                                    <File Id="PAIRINSTANTIATIONS.H" Name="PairInstantiations.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\PairInstantiations.h" />
                                     <File Id="STRUCT.H" Name="Struct.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\Struct.h" />
+                                    <File Id="STRUCTINSTANTIATIONS.H" Name="StructInstantiations.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\StructInstantiations.h" />
                                     <File Id="VAR.H" Name="Var.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\Var.h" />
                                     <File Id="VARHOLDER.H" Name="VarHolder.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarHolder.h" />
+                                    <File Id="VARHOLDERINSTANTIATIONS.H" Name="VarHolderInstantiations.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarHolderInstantiations.h" />
+                                    <File Id="VARINSTANTIATIONS.H" Name="VarInstantiations.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarInstantiations.h" />
                                     <File Id="VARITERATOR.H" Name="VarIterator.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarIterator.h" />
+                                    <File Id="VARITERATORINSTANTIATIONS.H" Name="VarIteratorInstantiations.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarIteratorInstantiations.h" />
                                     <File Id="VARTYPEIDS.H_1" Name="VarTypeIds.h" Source="$(var.POCO)\Foundation\include\Poco\Dynamic\VarTypeIds.h" />
                                 </Component>
                             </Directory>
@@ -1293,7 +1296,6 @@
                                     <File Id="TIME.H" Name="Time.h" Source="$(var.POCO)\Data\include\Poco\Data\Time.h" />
                                     <File Id="TRANSACTION.H" Name="Transaction.h" Source="$(var.POCO)\Data\include\Poco\Data\Transaction.h" />
                                     <File Id="TYPEHANDLER.H" Name="TypeHandler.h" Source="$(var.POCO)\Data\include\Poco\Data\TypeHandler.h" />
-                                    <File Id="VARTYPEIDS.H" Name="VarTypeIds.h" Source="$(var.POCO)\Data\include\Poco\Data\VarTypeIds.h" />
                                 </Component>
                                 <Directory Id="MYSQL" Name="MySQL">
                                     <Component Win64="$(var.Win64)" Id="Poco.Data.MySQL.inc" DiskId="1" Guid="F46CC846-0846-4DAE-9ADD-1B450A8F061C">
@@ -1376,7 +1378,6 @@
                                     <File Id="TEMPLATE.H" Name="Template.h" Source="$(var.POCO)\JSON\include\Poco\JSON\Template.h" />
                                     <File Id="TEMPLATECACHE.H" Name="TemplateCache.h" Source="$(var.POCO)\JSON\include\Poco\JSON\TemplateCache.h" />
                                     <File Id="STRINGIFIER.H" Name="Stringifier.h" Source="$(var.POCO)\JSON\include\Poco\JSON\Stringifier.h" />
-                                    <File Id="VARTYPEIDS.H_2" Name="VarTypeIds.h" Source="$(var.POCO)\JSON\include\Poco\JSON\VarTypeIds.h" />
                                 </Component>
                             </Directory>
                             <Directory Id="MONGODB" Name="MongoDB">

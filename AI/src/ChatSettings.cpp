@@ -37,7 +37,7 @@ namespace
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return 0;
-		if (!value.isInteger() || value.isBoolean()) throw Poco::DataFormatException("Not an integer", name);
+		if (!value.isInteger()) throw Poco::DataFormatException("Not an integer", name);
 		try
 		{
 			return value.convert<int>();

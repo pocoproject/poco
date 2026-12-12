@@ -152,6 +152,7 @@ private:
 
 	[[nodiscard]] static bool equal(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
 	[[nodiscard]] static bool notEqual(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
+	// An ordering comparison with NULL (an empty Var) is false, although two empty Vars are equivalent.
 	[[nodiscard]] static bool less(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
 	[[nodiscard]] static bool greater(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
 	[[nodiscard]] static bool lessOrEqual(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2);
@@ -239,25 +240,25 @@ inline bool RowFilter::notEqual(const Poco::Dynamic::Var& p1, const Poco::Dynami
 
 inline bool RowFilter::less(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2)
 {
-	return p1 < p2;
+	return !p1.isEmpty() && !p2.isEmpty() && p1 < p2;
 }
 
 
 inline bool RowFilter::greater(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2)
 {
-	return p1 > p2;
+	return !p1.isEmpty() && !p2.isEmpty() && p1 > p2;
 }
 
 
 inline bool RowFilter::lessOrEqual(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2)
 {
-	return p1 <= p2;
+	return !p1.isEmpty() && !p2.isEmpty() && p1 <= p2;
 }
 
 
 inline bool RowFilter::greaterOrEqual(const Poco::Dynamic::Var& p1, const Poco::Dynamic::Var& p2)
 {
-	return p1 >= p2;
+	return !p1.isEmpty() && !p2.isEmpty() && p1 >= p2;
 }
 
 

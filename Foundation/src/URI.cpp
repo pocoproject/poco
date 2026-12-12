@@ -20,6 +20,8 @@
 #include "Poco/NumericString.h"
 #include "Poco/Path.h"
 #include "Poco/Ascii.h"
+#include <charconv>
+#include <system_error>
 
 
 namespace Poco {
@@ -1020,8 +1022,11 @@ void URI::parseHostAndPort(std::string::const_iterator& it, const std::string::c
 		while (it != end) port += *it++;
 		if (!port.empty())
 		{
+			// RFC 3986 allows decimal digits only: no sign, white space or thousands separator.
 			int nport = 0;
-			if (NumberParser::tryParse(port, nport) && nport > 0 && nport < 65536)
+			const char* const portEnd = port.data() + port.size();
+			const auto [pEnd, error] = std::from_chars(port.data(), portEnd, nport);
+			if (error == std::errc() && pEnd == portEnd && nport > 0 && nport < 65536)
 				_port = (unsigned short) nport;
 			else
 				throw URISyntaxException("bad or invalid port number", port);

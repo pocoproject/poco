@@ -67,7 +67,7 @@ public:
 		ValueVec::const_iterator end = vals.end();
 		for (; it != end; ++it)
 		{
-			if (it->isNumeric())
+			if (it->isNumeric() || it->isBoolean())
 				str << "\t\t<TD align=\"right\">";
 			else
 				str << "\t\t<TD align=\"left\">";

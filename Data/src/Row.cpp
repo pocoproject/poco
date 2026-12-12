@@ -16,9 +16,34 @@
 #include "Poco/Data/SimpleRowFormatter.h"
 #include "Poco/String.h"
 #include "Poco/Exception.h"
+#include "Poco/NumberParser.h"
+#include <compare>
+#include <string>
 
 
 namespace Poco::Data {
+
+
+namespace {
+
+
+[[nodiscard]] Poco::Dynamic::Var numericKeyOf(const Poco::Dynamic::Var& value)
+	/// Returns the number that a string value of a numeric column holds, parsed leniently
+	/// because a connector may return such values as strings, or the value itself.
+{
+	if (!value.isString()) return value;
+	const std::string text = value.convert<std::string>();
+	Poco::Int64 signedValue = 0;
+	if (NumberParser::tryParse64(text, signedValue)) return signedValue;
+	Poco::UInt64 unsignedValue = 0;
+	if (NumberParser::tryParseUnsigned64(text, unsignedValue)) return unsignedValue;
+	double floatingPointValue = 0;
+	if (NumberParser::tryParseFloat(text, floatingPointValue)) return floatingPointValue;
+	return value;
+}
+
+
+} // namespace
 
 
 std::ostream& operator << (std::ostream &os, const Row& row)
@@ -294,31 +319,18 @@ bool Row::operator < (const Row& other) const
 			return false;
 
 		case COMPARE_AS_INTEGER:
-			if (_values[it->get<0>()].convert<Poco::Int64>() <
-				other._values[it->get<0>()].convert<Poco::Int64>())
-				return true;
-			else if (_values[it->get<0>()].convert<Poco::Int64>() !=
-				other._values[it->get<0>()].convert<Poco::Int64>())
-				return false;
-			break;
-
 		case COMPARE_AS_FLOAT:
-			if (_values[it->get<0>()].convert<double>() <
-				other._values[it->get<0>()].convert<double>())
-				return true;
-			// CodeQL [cpp/float-equality]: intentional exact comparison in dynamic type system
-			else if (_values[it->get<0>()].convert<double>() !=
-				other._values[it->get<0>()].convert<double>())
-				return false;
-			break;
-
 		case COMPARE_AS_STRING:
-			if (_values[it->get<0>()].convert<std::string>() <
-				other._values[it->get<0>()].convert<std::string>())
-				return true;
-			else if (_values[it->get<0>()].convert<std::string>() !=
-				other._values[it->get<0>()].convert<std::string>())
-				return false;
+			{
+				const Poco::Dynamic::Var& value = _values[it->get<0>()];
+				const Poco::Dynamic::Var& otherValue = other._values[it->get<0>()];
+				const std::weak_ordering order = (it->get<1>() == COMPARE_AS_STRING) ?
+					(value <=> otherValue) : (numericKeyOf(value) <=> numericKeyOf(otherValue));
+				if (std::is_lt(order))
+					return true;
+				else if (std::is_neq(order))
+					return false;
+			}
 			break;
 
 		default:

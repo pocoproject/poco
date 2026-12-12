@@ -85,6 +85,8 @@ public:
 	void testEscapeUnicode();
 	void testStringifyKeepsFlags();
 	void testConcurrentStringify();
+	void testConcurrentIteration();
+	void testDoubleBeyondIntegerRangeRoundTrip();
 
 	void testCopy();
 	void testCopyAssign();
@@ -99,6 +101,22 @@ public:
 	void testCommentsInStrings();
 	void testVarMoveKeepsContent();
 	void testVarExtractByTypeId();
+	void testArrayVarIsArray();
+	void testArrayVarElementAccess();
+	void testObjectVarElementAccess();
+	void testObjectFind();
+	void testArrayVarWriteNotSeenByConversion();
+	void testObjectVarWriteNotSeenByConversion();
+	void testObjectIteratorWriteNotSeenByConversion();
+	void testObjectIterationKeepsConversion();
+	void testObjectVarReadKeepsConversion();
+	void testArrayVarReadKeepsConversion();
+	void testArrayCopiesDoNotShareConversion();
+	void testObjectCopiesDoNotShareConversion();
+	void testArrayRemoveUpdatesConversion();
+	void testVarConversionMessages();
+	void testOrderedObjectVarIteration();
+	void testEmptyContainerConversion();
 
 	void setUp() override;
 	void tearDown() override;

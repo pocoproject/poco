@@ -153,8 +153,7 @@ bool isValidId(const Poco::Dynamic::Var& id)
 {
 	if (id.isEmpty()) return false;
 	if (id.isString()) return true;
-	// A boolean counts as an integer type to Dynamic::Var.
-	return id.isInteger() && !id.isBoolean();
+	return id.isInteger();
 }
 
 

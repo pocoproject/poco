@@ -1,0 +1,1086 @@
+POCO Dynamic Values User Guide
+POCO Foundation Library
+
+!!!Introduction
+
+The Foundation library has two classes that hold a value whose type is decided at run time:
+
+  * Poco::Any (header <[Poco/Any.h]>) holds a copy of a value of any copyable type and gives it back
+    only as that exact type.
+  * Poco::Dynamic::Var (header <[Poco/Dynamic/Var.h]>) holds a value and converts it to other types,
+    computes and compares with it, gives access to the elements of arrays and structs, and reads and
+    writes JSON.
+
+Poco::Dynamic::Struct (header <[Poco/Dynamic/Struct.h]>) is a collection of named Var values; its
+instantiations Poco::DynamicStruct and Poco::OrderedDynamicStruct are the objects of JSON documents,
+configuration data and database rows.
+
+The examples are complete programs or parts of a <[main()]> function. They are written with
+<[using Poco::Dynamic::Var;]>.
+
+
+!!!Concepts
+
+!!Poco::Any
+
+An Any holds a copy of a value. The value is read back with one of the cast functions, which
+require the exact type of the value; they do not convert:
+
+  * <[Poco::AnyCast<T>(any)]> returns a copy and throws Poco::BadCastException for another type
+    or an empty Any.
+  * <[Poco::RefAnyCast<T>(any)]> returns a reference, through which the value can be changed.
+  * <[Poco::AnyCast<T>(&any)]> returns a pointer to the value, or <[nullptr]> for another type
+    or an empty Any.
+
+<[type()]> returns the <[std::type_info]> of the value, <[typeid(void)]> for an empty Any.
+An rvalue is moved into the Any. A character array, such as a string literal, is stored as the
+<[std::basic_string]> of its characters up to the first NUL, so <[Poco::AnyCast<std::string>()]>
+reads <[Poco::Any("text")]>; a <[const char*]> is stored as a pointer.
+
+    #include "Poco/Any.h"
+    #include "Poco/Exception.h"
+    #include <iostream>
+    #include <string>
+
+    int main()
+    {
+        Poco::Any a(42);
+        int i = Poco::AnyCast<int>(a);                         // a copy of the value
+        int& r = Poco::RefAnyCast<int>(a);                     // a reference to the value
+        r = 43;
+        const std::string* p = Poco::AnyCast<std::string>(&a); // nullptr: a holds an int
+        std::cout << i << " " << Poco::AnyCast<int>(a) << " " << (p == nullptr) << std::endl;
+        try
+        {
+            std::cout << Poco::AnyCast<long>(a) << std::endl;  // no conversion: long is not int
+        }
+        catch (const Poco::BadCastException& exc)
+        {
+            std::cout << exc.displayText() << std::endl;
+        }
+        return 0;
+    }
+----
+
+Output:
+
+    42 43 1
+    Bad cast exception: AnyCast: Failed to convert between Any types (int => long)
+----
+
+!!Poco::Dynamic::Var
+
+A Var holds a value and converts it on request. <[convert<T>()]>, <[convert(T&)]> and the
+implicit conversion <[operator T()]> convert the value to T; <[extract<T>()]> returns a
+reference to the value itself and, like AnyCast, requires its exact type.
+
+    #include "Poco/Dynamic/Var.h"
+    #include <iostream>
+    #include <string>
+
+    using Poco::Dynamic::Var;
+
+    int main()
+    {
+        Var v = 42;                              // holds an int
+        std::string s = v;                       // converts: "42"
+        double d = v.convert<double>();          // converts: 42.0
+        const int& i = v.extract<int>();         // the int itself, without a conversion
+        std::cout << s << " " << d << " " << i << std::endl;
+
+        v = "forty-two";                         // holds a std::string
+        std::cout << v.isString() << " " << v.size() << std::endl;
+        v.clear();
+        std::cout << v.isEmpty() << std::endl;
+        return 0;
+    }
+----
+
+Output:
+
+    42 42 42
+    1 9
+    1
+----
+
+!!Any or Var
+
+Use Any to pass a value through code that does not need to know its type, for example the
+user data of a notification or a callback, when the receiver knows the type. Any adds nothing
+to the value but its storage and the type check.
+
+Use Var for values whose type comes from outside the program and that are converted,
+compared or combined: JSON documents, configuration values, database columns
+(Poco::Data::RecordSet returns its values as Var), protocol messages. Var also holds arrays
+and structs of Var, so it represents a whole document.
+
+!!Storage
+
+Any and Var store a value locally, that is in the object itself and without allocating memory, if
+its holder (the value and a pointer to the virtual function table) fits into
+<[POCO_SMALL_OBJECT_SIZE]> bytes (64 by default, see <[Poco/Config.h]>), needs no stronger
+alignment than <[std::max_align_t]> and can be moved without an exception. Other values are stored
+on the heap. The numbers, strings, time values and UUIDs are stored locally, and so are the arrays
+and structs whose container is small enough and has a move constructor that does not throw. For a
+string or a container, only the object is stored locally; its characters or elements are allocated
+as usual.
+<[Var::isLocal()]> and <[Any::local()]> tell where a value is stored; they are meant for
+diagnostics and tests. Their result for the same value can differ between standard libraries,
+whose containers differ in size and in whether their move constructor throws, for example for a
+<[std::deque<Var>]> or a Poco::JSON::Object. Defining <[POCO_NO_SOO]> when POCO is built stores
+every value on the heap.
+
+Moving a Var or an Any (move constructor and move assignment) does not throw and leaves the
+source empty. A value stored on the heap is taken over without a copy. An rvalue given to a
+constructor or an assignment is moved into the object.
+
+A default-constructed Var is empty, as is a Var after <[clear()]> or after it was moved from.
+<[isEmpty()]> tests for it. An empty Var is JSON <[null]>, equals another empty Var, sorts
+before every other Var and is unordered against a value that is not a Var; converting it,
+extracting from it, computing with it or accessing its elements throws
+Poco::InvalidAccessException.
+
+    Var number = 42;
+    Var text = std::string(1000, 'x');       // stored locally: the std::string object
+    Var block = std::array<char, 200>();      // too large: on the heap
+    std::cout << number.isLocal() << text.isLocal() << block.isLocal() << std::endl;
+
+    Var moved = std::move(text);
+    std::cout << text.isEmpty() << " " << moved.size() << std::endl;
+----
+
+    Var empty;
+    try
+    {
+        int n = empty;
+        std::cout << n << std::endl;
+    }
+    catch (const Poco::InvalidAccessException& exc)
+    {
+        std::cout << exc.displayText() << std::endl;
+    }
+----
+
+Output of both parts:
+
+    110
+    1 1000
+    Invalid access: Can not convert empty value.
+----
+
+!!Type Identification
+
+<[type()]> returns the <[std::type_info]> of the value and <[typeName()]> its name, demangled
+where the compiler supports it. Inside Var and Any, most predefined value types (see Predefined
+Types) also have a number, the type id, which is stored with the value. <[extract<T>()]>, a
+conversion to the type held, the type tests such as <[isString()]> and the operators recognize
+these types by comparing the type id. Values of other types, enumerations and the structs other
+than Poco::DynamicStruct and <[Poco::Dynamic::Struct<int>]> among them, are recognized by
+comparing their <[std::type_info]>. POCO assigns the type ids, those of the JSON and Data value
+types among them, in one table in Foundation; an application type has none and needs none.
+
+!!Values Across Shared Libraries
+
+Foundation instantiates and exports the holders of the predefined value types of Any and Var; the
+JSON and Data libraries do the same for theirs. A value of these types created in one shared
+library is therefore recognized in another, also with hidden visibility. With MinGW, each library
+instantiates the holders itself.
+
+An application type that crosses a shared library boundary in an Any or a Var is compared by
+<[std::type_info]>: export the type.
+
+
+!!!Values in a Var
+
+!!Predefined Types
+
+The value types for which Foundation has holders with conversions are:
+
+  * <[bool]> and <[char]>,
+  * the integer types (<[signed char]>, <[unsigned char]>, <[short]>, <[int]>, <[long]>,
+    <[long long]> and their unsigned types, also as Poco::Int8 to Poco::UInt64) and the
+    enumerations, which convert as their underlying type,
+  * <[float]>, <[double]> and <[long double]>; a <[long double]> converts to the other types but
+    is no conversion target: read it with <[extract<long double>()]>,
+  * <[std::string]> and Poco::UTF16String,
+  * Poco::DateTime, Poco::LocalDateTime, Poco::Timestamp and Poco::UUID,
+  * <[std::vector<Var>]> (also named Poco::Dynamic::Array), <[std::list<Var>]> and
+    <[std::deque<Var>]>,
+  * Poco::DynamicStruct, Poco::OrderedDynamicStruct and the other instantiations of
+    Poco::Dynamic::Struct, Poco::Dynamic::Pair.
+
+The JSON library adds Poco::JSON::Object and Poco::JSON::Array and their pointers; the Data
+library adds Poco::Data::Date, Poco::Data::Time, Poco::Data::BLOB and Poco::Data::CLOB.
+
+A <[const char*]>, a <[char*]>, a character array and a <[std::string_view]> are stored as a
+<[std::string]> copy, so a Var never refers to characters it does not own; a null
+<[const char*]> or <[char*]> throws Poco::InvalidArgumentException, also as an operand of a
+comparison, an arithmetic operator or a compound assignment. Constructing a Var from <[nullptr]>,
+assigning <[nullptr]> to it and
+comparing it with <[nullptr]> do not compile: <[Var()]> is empty, <[v = {}]> and <[clear()]>
+empty a Var, and <[isEmpty()]> tests for it. A Var can hold a value of any other copyable
+type as well; without a holder for the type (see Extending Var) it can only be extracted with
+<[extract<T>()]>, and conversions throw Poco::BadCastException.
+
+!!Characters and Booleans
+
+A <[char]> is an unsigned integer: <[isInteger()]> and <[isNumeric()]> are true and
+<[isSigned()]> is false for it. Its value as a number is the unsigned byte (0 to 255) on every
+platform: <[Var(char(200)) == 200]> is true and <[Var('a') + 1]> holds the <[int]> 98. It
+converts to <[std::string]> as a one-character string and is written to JSON as a string.
+
+A <[bool]> is not a number: <[isInteger()]>, <[isSigned()]> and <[isNumeric()]> are false for
+it, and in the order of two Vars it is a kind of its own. In arithmetic it computes as 0 or 1:
+<[Var(true) + 1]> holds the <[int]> 2. A <[bool]> converts to 0 and 1, and a number converts to
+<[bool]> as <[value != 0]>, so NaN converts to true. A string converts to false if it is empty,
+"0" or "false" in any case, and to true otherwise.
+
+!!Conversions
+
+Every conversion is checked. It throws
+
+  * Poco::RangeException if the value does not fit into the target type,
+  * Poco::SyntaxException if a string is not a number of the target type,
+  * Poco::BadCastException if the holder has no conversion to the target type
+    (Poco::NotImplementedException for a Poco::JSON::Object to a time value),
+  * Poco::InvalidAccessException if the Var is empty.
+
+The rules for numbers:
+
+  * An integer converts to another integer type only if the target holds the value; a negative
+    value never converts to an unsigned type.
+  * An integer converts to a floating-point type only if the result is exact: 9007199254740993
+    (2 to the power of 53, plus 1) does not convert to <[double]>.
+  * A floating-point value converts to an integer type by truncation, and the truncated value is
+    checked: 2.9 converts to 2, -0.5 to 0. NaN and infinity do not convert to an integer.
+  * A finite floating-point value converts to a smaller floating-point type only within its range;
+    infinity and NaN convert.
+
+A string converts to a number with Poco::NumberParser and follows its rules: white space before
+the number is skipped, and after a floating-point number as well, but not after an integer, so
+"7 " converts to <[double]> and throws Poco::SyntaxException for <[int]>; decimal integers and
+the integer part of floating-point numbers may contain the thousand separator <[,]> between groups
+of three digits, so "1,000" converts to 1000 and "1,5" throws Poco::SyntaxException; a number may
+have a <[+]> sign, and a floating-point number may end with one <[f]> after a digit or the decimal
+point. An integer is parsed at 64 bits and then checked against the target type, so "300" to
+Poco::Int8 and "5000000000" to Poco::Int32 throw Poco::RangeException. A <[float]> is parsed as a
+<[float]>: the text of <[FLT_MAX]> and a value that rounds to it convert to <[FLT_MAX]>, a larger
+finite value throws Poco::RangeException. Text that is not a number, empty or blank text among
+it, and a floating-point number outside the range of <[double]>, throw Poco::SyntaxException.
+
+The message of a Poco::RangeException names the value, formatted by Poco::NumberFormatter in its
+shortest form and independent of the locale, its type and the target type, for example
+"double value 1e+40 does not fit into float". The message of a Poco::BadCastException names the
+type held and the target type, for example "Can not convert Poco::DateTime to Int8".
+
+Time values convert to and from strings in the ISO 8601 format, with fractional seconds (six
+digits, written only if the fraction is not zero) and a time zone offset. A string with an offset
+converts to its UTC time; a Poco::LocalDateTime keeps the offset of the string. An integer converts
+to a time value as microseconds since the epoch (1970-01-01T00:00:00Z), to Poco::DateTime and
+Poco::LocalDateTime only within the years 0 to 9999, and throws Poco::RangeException outside
+them. A conversion to Poco::LocalDateTime, also from a Poco::DateTime or a Poco::Timestamp,
+throws Poco::RangeException if the local time is outside these years. A Poco::Timestamp outside
+them throws Poco::RangeException when it is converted to Poco::DateTime, Poco::LocalDateTime or
+<[std::string]>, or written as JSON. A time value converts to the 64-bit integer types in the
+same way; a conversion to another number type throws Poco::BadCastException. A
+Poco::LocalDateTime converts to the other time values and to these integers as its UTC time. A
+string whose time zone offset moves its UTC time outside the years 0 to 9999 throws
+Poco::RangeException.
+
+    template <typename T>
+    void tryConvert(const Var& v)
+    {
+        try
+        {
+            std::cout << v.convert<T>() << std::endl;
+        }
+        catch (const Poco::Exception& exc)
+        {
+            std::cout << exc.displayText() << std::endl;
+        }
+    }
+----
+
+    tryConvert<int>(Var(2.9));                       // 2: truncated
+    tryConvert<int>(Var(-0.5));                      // 0: truncated, then checked
+    tryConvert<Poco::Int8>(Var(300));                // Poco::RangeException
+    tryConvert<unsigned>(Var(-1));                   // Poco::RangeException
+    tryConvert<double>(Var(Poco::Int64(9007199254740993))); // Poco::RangeException: not exact
+    tryConvert<int>(Var(" 1234"));                   // 1234
+    tryConvert<int>(Var("1234 "));                   // Poco::SyntaxException
+    tryConvert<double>(Var("1234 "));                // 1234
+    tryConvert<int>(Var("12a"));                     // Poco::SyntaxException
+    tryConvert<Poco::Int32>(Var("5000000000"));      // Poco::RangeException
+    tryConvert<int>(Var());                          // Poco::InvalidAccessException
+----
+
+    Var text = "2026-01-01T10:00:00.25+02:00";
+    Poco::DateTime utc = text;                       // 08:00:00.25 UTC
+    Var time = utc;
+    std::cout << time.convert<std::string>() << std::endl;
+    Poco::DateTime start = Var(Poco::Int64(1500000)); // microseconds since the epoch
+    std::cout << Var(start).toString() << std::endl;
+----
+
+The output of the last two lines is <[2026-01-01T08:00:00.250000Z]> and
+<[1970-01-01T00:00:01.500000Z]>.
+
+    Var c = 'a';
+    std::cout << c.isInteger() << " " << c.convert<int>()
+        << " " << (c == "a") << " " << (c == 97) << std::endl;
+    Var b = true;
+    std::cout << b.isNumeric() << " " << b.convert<int>()
+        << " " << Var(0.0).convert<bool>() << std::endl;
+    Var sum = b + 1;                                 // int 2
+    std::cout << sum.toString() << std::endl;
+----
+
+!!Arithmetic
+
+The operators <[+]>, <[-]>, <[*]>, <[/]> and <[%]> follow one rule for every pair of operands.
+An operand that is not a Var, on either side, is treated as a Var holding it, so <[1 + v]> is a
+Var. The driving operand is the operand that is not a Var, on whichever side it is written,
+otherwise the left Var.
+
+  * If the driving operand holds a number, a <[bool]> or an enumeration, the other operand takes
+    part as it is if it holds one of these as well. A string is parsed with Poco::NumberParser as
+    a Poco::Int64, a Poco::UInt64 or a <[double]> ("1,000" is 1000; text that is not a number
+    throws Poco::SyntaxException). Any other value converts to Poco::Int64, or to <[double]> for
+    a floating-point driving operand: a time value gives its microseconds since the epoch, and a
+    value without the conversion throws Poco::BadCastException.
+  * The result has the type that C++ gives the operation for the types of the operands:
+    <[Var(5) + Var(3)]> is an <[int]>, <[Var(1.5f) + 1]> a <[float]>. A <[bool]> computes as 0
+    or 1, a <[char]> as its unsigned byte, an enumeration as its integer.
+  * An integer result has the exact value: if the type of C++ does not hold it, the result is a
+    Poco::Int64 or a Poco::UInt64, and if neither holds it, Poco::RangeException is thrown.
+    Integer division and modulo by zero throw Poco::InvalidArgumentException.
+  * Floating-point arithmetic follows IEEE 754: each operand converts to the type of the result
+    as in C++, and <[%]> is <[std::fmod()]>.
+  * If the driving operand holds a string, <[+]> concatenates the string conversions of the left
+    and the right operand, in this order, into a <[std::string]>: <[Var(5) + "s"]> is "5s".
+    Every other operator with a driving string, and every operator with a driving time value or
+    another value, throws Poco::InvalidArgumentException.
+  * A scoped enumeration (<[enum class]>) is not an operand of the arithmetic operators, as in
+    C++: <[v + Shade::Blue]> does not compile. A Var holding one computes with its value.
+  * An empty Var throws Poco::InvalidAccessException.
+
+A compound assignment <[v op= x]> assigns <[v op x]> to the Var, so the type held can change:
+after <[Var v = 5; v *= 1.5;]> it holds the <[double]> 7.5, and after <[Var v(5); v += "3";]> the
+string "53". The Var is unchanged if the operation throws. <[++v]> and <[--v]> are <[v += 1]>
+and <[v -= 1]> for a number, a <[bool]> or an enumeration, and throw
+Poco::InvalidArgumentException for any other value. A compound assignment to a built-in variable
+(<[n *= v]>) computes with the variable as the driving operand and converts the result back to
+the type of the variable, with the range check of a conversion. Ignoring the result of a binary
+operator is a compiler warning.
+
+    Var sum = Var(1) + Var(2.5);                    // double 3.5
+    Var difference = Var(5u) - Var(7u);             // Int64 -2: unsigned int does not hold it
+    Var quotient = Var(7) / 2;                      // int 3
+    Var remainder = Var(7.5) % 2;                   // double 1.5
+    Var product = Var("3") * 2;                     // Int64 6: the string is parsed
+    Var text = Var("abc") + "def";                  // std::string "abcdef"
+    std::cout << sum.toString() << " " << difference.toString() << " " << quotient.toString() << " "
+        << remainder.toString() << " " << product.toString() << " " << text.toString() << std::endl;
+
+    Var counter = Poco::UInt8(255);
+    ++counter;                                      // int 256: UInt8 + int is an int
+    Var large = Var(Poco::Int64(9223372036854775807)) + 1;  // UInt64 9223372036854775808
+    int total = 10;
+    total *= Var(2.5);                              // computed as 10 * 2.5, converted back: 25
+    std::cout << counter.toString() << " " << large.toString() << " " << total << std::endl;
+----
+
+    try
+    {
+        Var overflow = Var(Poco::UInt64(18446744073709551615u)) + 1;
+    }
+    catch (const Poco::RangeException& exc)
+    {
+        std::cout << exc.displayText() << std::endl;
+    }
+    try
+    {
+        Var mixed = Var("abc") + 1;                 // not a number
+    }
+    catch (const Poco::SyntaxException& exc)
+    {
+        std::cout << exc.displayText() << std::endl;
+    }
+----
+
+Output of both parts:
+
+    3.5 -2 3 1.5 6 abcdef
+    256 9223372036854775808 25
+    Out of range: 18446744073709551615 + 1 is outside the ranges of Int64 and UInt64
+    Syntax error: Not a valid floating-point number: 'abc'
+----
+
+!!Comparisons and Ordering
+
+Two Vars compare in a strict weak order, so <[std::sort()]>, <[std::set]> and <[std::map]> need
+no comparator. A value has a kind, in the order empty, bool, number, string, date and time,
+other, and a value within its kind:
+
+  * Numbers compare by value across their types (<[Var(2) == Var(2.0)]>; a NaN follows every
+    other number and equals every NaN, unlike IEEE 754). A <[float]> compares as the <[double]>
+    of its text (<[Var(0.1f) == Var(0.1)]>), a <[char]> as its unsigned byte
+    (<[Var('a') == Var(97)]>).
+  * A string that is the text a Var gives for an integer, a <[float]> or a <[double]> is that
+    number, and "true" and "false" are bools: <[Var("3") == Var(3)]> and
+    <[Var("10") > Var("9")]> are true. "03", "3.0", " 3" and "1,000" are strings.
+  * Other strings compare by their bytes, date and time values by their UTC time, ahead of
+    date-only and time-only values, and values of the other kind by their type, with
+    <[std::type_info::before()]>, which is stable within one process only, then by their string
+    conversion.
+
+A comparison of a Var with a value that is not a Var (<[v == 3]>, <[3 == v]>) converts. Two
+strings compare by their bytes, two numbers by value across their types (<[Var(2.5) == 2]> is
+false). Otherwise the Var converts with <[convert<T>()]> to the type that the other operand
+requires:
+
+  * <[bool]>: to <[bool]>; <[Var(2) == true]> is true.
+  * <[char]>: to <[char]>, compared as unsigned bytes; <[Var("abc") == 'a']> is true.
+  * <[float]>: to <[float]>; <[Var("0.1") == 0.1f]> is true.
+  * another integer: to Poco::Int64 if it is signed, to Poco::UInt64 if not.
+  * <[double]> or <[long double]>: to <[double]>.
+  * a string: to <[std::string]>; <[Var(3) == "3"]> and <[Var("10") < "9"]> are true.
+  * Poco::DateTime, Poco::LocalDateTime or Poco::Timestamp: both operands to Poco::Timestamp.
+  * Poco::UUID: both operands to Poco::UUID; a string in upper case equals the UUID.
+  * another type: both operands to <[std::string]>.
+
+An enumeration operand compares as a Var holding it. If the Var is empty, or the conversion
+throws Poco::BadCastException, Poco::DataException (Poco::SyntaxException among them) or
+Poco::RangeException, the operands are unordered: <[!=]> is true, the others are false
+(<[Var("abc") == 3]>, <[Var() < 1]>); other exceptions propagate.
+
+    std::cout << (Var("3") == 3) << (Var(2.5) == 2) << (Var("abc") != 3) << std::endl;
+    std::vector<Var> values = {Var("b"), Var(10), Var(), Var("9"), Var(2.5), Var(true), Var("a"),
+        Var(2)};
+    std::ranges::sort(values);
+    for (const Var& v : values) std::cout << (v.isEmpty() ? "empty" : v.toString()) << " ";
+    std::cout << std::endl;
+----
+
+!!Logical Operators
+
+In a condition and as an operand of <[!]>, <[&&]> and <[||]>, a Var converts to <[bool]> as
+<[convert<bool>()]> does; an empty Var throws Poco::InvalidAccessException. <[&&]> and <[||]>
+are the built-in operators, which evaluate the right operand only if it is needed.
+
+    Var flag = "false";
+    if (!flag) std::cout << "flag is false" << std::endl;
+    try
+    {
+        Var unset;
+        if (unset || flag) std::cout << "not reached" << std::endl;
+    }
+    catch (const Poco::InvalidAccessException& exc)
+    {
+        std::cout << exc.displayText() << std::endl;
+    }
+----
+
+Output of both parts:
+
+    101
+    empty true 2 2.5 9 10 a b
+    flag is false
+    Invalid access: Can not convert empty value.
+----
+
+
+!!!Arrays and Structs
+
+!!Arrays
+
+A Var holding a <[std::vector<Var>]>, a <[std::list<Var>]> or a <[std::deque<Var>]> is an array:
+<[isArray()]> is true, <[size()]> is the number of elements and <[v[i]]> is the element at index
+<[i]>, which throws Poco::RangeException for an index out of range. <[isVector()]>,
+<[isList()]> and <[isDeque()]> tell which container it is. Var::parse() creates a
+<[std::vector<Var>]> for a JSON array.
+
+!!Structs
+
+Poco::Dynamic::Struct holds named Var values, its members. It is declared in
+<[Poco/Dynamic/Struct.h]>, which <[Poco/Dynamic/Var.h]> does not include. The predefined
+instantiations are:
+
+  * Poco::DynamicStruct: members sorted by name (a <[std::map]>);
+  * Poco::OrderedDynamicStruct: members in the order of insertion (Poco::OrderedMap);
+  * <[Poco::Dynamic::Struct<int>]>: members with integer keys.
+
+A Struct is constructed empty, from its container or from a braced list of name/value pairs, of
+which the first one with a name is kept:
+<[Poco::DynamicStruct s = {{"name", "api"}, {"port", 8080}};]>
+
+The member functions:
+
+  * <[s["name"]]> returns the member and inserts an empty one if it is missing, also for a
+    <[std::string_view]> name. On a const struct it does not insert and throws
+    Poco::NotFoundException.
+  * <[at(name)]> returns the member and throws Poco::NotFoundException, which names the member,
+    if it is missing; it never inserts.
+  * <[contains(name)]> and <[find(name)]> look a member up.
+  * <[insert(name, value)]> inserts a member and keeps an existing member with the same name;
+    <[tryEmplace(name, args...)]> constructs the value from <[args]> only if the member is
+    missing; <[insertOrAssign(name, value)]> inserts or assigns. They return the iterator to the
+    member and whether it was inserted.
+  * <[erase(name)]> and <[erase(iterator)]>, which returns the iterator to the next member, and
+    <[eraseIf(predicate)]>, which erases every member for which the predicate returns true and
+    returns their number.
+  * <[members()]> returns a copy of the names (<[NameSet]>); <[getVar(name, defaultValue)]>
+    returns a copy of the member or the default value.
+
+The lookup functions (<[at()]>, <[contains()]>, <[find()]> and the const <[operator []]>) of a
+struct with <[std::string]> names take a <[std::string_view]>, so a lookup with a
+<[std::string_view]> or a C string builds no <[std::string]>.
+
+Inserting into or erasing from a Poco::OrderedDynamicStruct invalidates all references and
+iterators to its members; in a Poco::DynamicStruct only those to an erased member become invalid.
+The iterators of a Poco::OrderedDynamicStruct yield const pairs; a value is changed through
+<[it.value()]>.
+
+    Poco::DynamicStruct server;
+    server.insert("name", "api");                          // inserts, or keeps an existing member
+    server["port"] = 8080;                                  // inserts or assigns
+    server.insertOrAssign("port", 8443);                    // assigns: the member exists
+    auto [it, inserted] = server.tryEmplace("timeout", 30); // inserts: the member is missing
+    std::cout << it->first << " " << inserted << std::endl;
+
+    std::string_view key = "port";
+    std::cout << server.contains(key) << " " << server.at(key).toString() << std::endl;
+    try
+    {
+        std::cout << server.at("host").toString() << std::endl;
+    }
+    catch (const Poco::NotFoundException& exc)
+    {
+        std::cout << exc.displayText() << std::endl;
+    }
+    std::cout << server.toString() << std::endl;
+----
+
+    Poco::OrderedDynamicStruct ordered;
+    ordered.insert("zeta", 1);
+    ordered.insert("alpha", 2);
+    ordered.insert("mid", 3);
+    std::cout << ordered.toString() << std::endl;
+----
+
+    for (auto pos = ordered.begin(); pos != ordered.end();)
+    {
+        if (pos->second == 2)
+            pos = ordered.erase(pos);                       // returns the next member
+        else
+            ++pos;
+    }
+    auto erased = server.eraseIf([](const auto& member) { return member.first.starts_with("t"); });
+    std::cout << ordered.size() << " " << erased << " " << server.size() << std::endl;
+----
+
+Output of the three parts:
+
+    timeout 1
+    1 8443
+    Not found: host
+    { "name": "api", "port": 8443, "timeout": 30 }
+    { "zeta": 1, "alpha": 2, "mid": 3 }
+    2 1 2
+----
+
+!!Element Access Through Var
+
+<[v[i]]> with an integer returns the element of an array or the member with that key of a
+<[Struct<int>]>; <[v["name"]]> with a string returns the member of a struct. An index that does
+not fit into the key type of a <[Struct<int>]> throws Poco::RangeException. A floating-point
+number, a <[bool]> or a character is not an index: <[v[1.5]]>, <[v[true]]> and <[v['a']]> do not
+compile. Through a non-const
+Var, a missing struct member is inserted; through a const Var, element access never inserts and a
+missing member throws Poco::NotFoundException. Element access on an empty Var, or on a Var that
+holds no container, throws Poco::InvalidAccessException.
+
+A Var holding a <[Poco::Dynamic::Pair<std::string>]> returns its value for its name. A Var
+holding a Poco::JSON::Object or a Poco::JSON::Array gives access to their elements in the same
+way (see JSON).
+
+    Var doc = Var::parse(R"({"items": [10, 20, 30], "name": "list"})");
+    int second = doc["items"][1];                   // 20
+    doc["count"] = 3;                               // a non-const Var inserts a missing member
+    const Var& view = doc;
+    try
+    {
+        std::cout << view["missing"].toString() << std::endl;
+    }
+    catch (const Poco::NotFoundException& exc)
+    {
+        std::cout << exc.displayText() << std::endl;
+    }
+    try
+    {
+        std::cout << Var(1)[0].toString() << std::endl;
+    }
+    catch (const Poco::InvalidAccessException& exc)
+    {
+        std::cout << exc.displayText() << std::endl;
+    }
+    std::cout << second << " " << doc.size() << std::endl;
+----
+
+    Var pair = Poco::Dynamic::Pair<std::string>("unit", "ms");
+    std::cout << pair["unit"].toString() << " " << pair.toString() << std::endl;
+----
+
+!!Iteration
+
+<[Var::begin()]> and <[Var::end()]> return random-access iterators over the elements of an array
+or the member values of a struct, in the order of the struct (sorted by name, or in the order of
+insertion). Iterating a Var that holds a single value yields the Var itself once. A string has no
+elements: <[begin()]> and <[end()]> throw Poco::InvalidAccessException, while <[size()]> is the length of the
+string. To iterate the characters, iterate the string that <[extract<std::string>()]> returns. A Var is a
+<[std::ranges::random_access_range]>, so the algorithms of <[std::ranges]> work on its elements.
+The iterators of a const Var yield <[const Var&]>. Moving an iterator before the first element or
+after the end throws Poco::RangeException. A change of the Var, or of the number of elements of
+its container, invalidates its iterators, as for the standard containers.
+
+The member names are read from the struct itself: iterate it with structured bindings, or use
+<[std::views::keys()]> and <[std::views::values()]>, which work on every Struct.
+
+    Var numbers = std::vector<Var>{3, 1, 2};
+    std::ranges::sort(numbers);
+    for (const Var& n : numbers) std::cout << n.toString() << " ";
+    std::cout << std::endl;
+    auto found = std::ranges::find(numbers, Var(2));
+    std::cout << (found - numbers.begin()) << std::endl;
+
+    for (const Var& value : doc) std::cout << value.toString() << "; ";  // the member values
+    std::cout << std::endl;
+
+    const Poco::DynamicStruct& members = doc.extract<Poco::DynamicStruct>();
+    for (const std::string& name : std::views::keys(members)) std::cout << name << " ";
+    std::cout << std::endl;
+    for (const auto& [name, value] : members) std::cout << name << "=" << value.toString() << " ";
+    std::cout << std::endl;
+----
+
+Output of the three parts:
+
+    Not found: missing
+    Invalid access: Not a container.
+    20 3
+    ms { "unit": "ms" }
+    1 2 3
+    1
+    3; [ 10, 20, 30 ]; list;
+    count items name
+    count=3 items=[ 10, 20, 30 ] name=list
+----
+
+
+!!!JSON
+
+!!Parsing
+
+<[Var::parse()]> parses a JSON text (RFC 8259) given as a <[std::string_view]> and returns its
+value:
+
+  * an object as a Poco::DynamicStruct, an array as a <[std::vector<Var>]>, a string as a
+    <[std::string]>, <[true]> and <[false]> as <[bool]>, <[null]> as an empty Var;
+  * an integer as a Poco::Int64, or as a Poco::UInt64 if it is above the range of Poco::Int64; a
+    number with a fraction or an exponent as a <[double]>, 0 if it is too small for a <[double]>.
+
+The parser is strict. It throws Poco::DataFormatException for text that is not a JSON text, such
+as a trailing comma or text after the value, an unpaired surrogate in an escape sequence and
+nesting deeper than 128 levels, and for an integer outside the ranges of Poco::Int64 and
+Poco::UInt64 and a number outside the range of <[double]>, whose message quotes at most 40
+characters of the number, followed by "...". Escape sequences are decoded to UTF-8;
+the other bytes of a string are taken as they are, without a check that they are valid UTF-8. Of
+members with the same name, the first one is kept.
+
+Read numbers with <[convert<T>()]> rather than <[extract<T>()]>: a non-negative integer is a
+Poco::Int64, not a Poco::UInt64.
+
+!!Writing
+
+<[Var::toString(const Var& v)]> returns the JSON text of a value; <[v.appendJSON(json)]> appends
+it to a string. Struct members are written in the order of the struct. NaN and infinity are
+written as <[null]>, a negative zero as <[0]>. Parsing the text that <[toString()]> writes and
+writing the result again gives the same text.
+
+<[v.toString()]> and <[v.convert<std::string>()]> are conversions, not JSON: for a string they
+return the string itself, without quotes and escapes.
+
+    Var value = Var::parse(R"({"values": [1, -2, 0.25, true, null], "note": "line 1\nline 2"})");
+    std::cout << value["values"][1].isSigned() << " " << value["values"][2].toString() << std::endl;
+    std::string json = Var::toString(value);
+    std::cout << json << std::endl;
+    std::cout << (Var::toString(Var::parse(json)) == json) << std::endl;
+----
+
+    void tryParse(std::string_view json)
+    {
+        try
+        {
+            std::cout << Var::toString(Var::parse(json)) << std::endl;
+        }
+        catch (const Poco::Exception& exc)
+        {
+            std::cout << exc.displayText() << std::endl;
+        }
+    }
+----
+
+    tryParse("[1, 2,]");                            // Poco::DataFormatException
+    tryParse("{\"a\": 1} trailing");                // Poco::DataFormatException
+    tryParse("18446744073709551616");               // Poco::DataFormatException: above UInt64
+    tryParse("1e400");                              // Poco::DataFormatException: above double
+----
+
+    std::vector<Var> row = {Var(1), Var("two"), Var(std::nan("")), Var()};
+    std::cout << Var::toString(row) << " " << Var(row).convert<std::string>() << std::endl;
+    std::string buffer;
+    for (int i = 0; i < 3; ++i)
+    {
+        Var(i).appendJSON(buffer);
+        buffer += '\n';
+    }
+    std::cout << buffer;
+----
+
+Output of the three parts:
+
+    1 0.25
+    { "note": "line 1\nline 2", "values": [ 1, -2, 0.25, true, null ] }
+    1
+    Bad data format: Not a JSON text: a value is not valid at position 6
+    Bad data format: Not a JSON text: text follows the value at position 9
+    Bad data format: JSON number 18446744073709551616 at position 0 is outside the range of Int64 and UInt64
+    Bad data format: JSON number 1e400 at position 0 is outside the range of double
+    [ 1, "two", null, null ] [ 1, "two", null, null ]
+    0
+    1
+    2
+----
+
+!!Poco::JSON Values in a Var
+
+Poco::JSON::Parser returns a Var that holds a <[Poco::JSON::Object::Ptr]> or a
+<[Poco::JSON::Array::Ptr]>. Such a Var gives access to the elements as described above: its
+<[size()]> is the number of elements, <[v[i]]> and <[v["name"]]> return them and iteration
+yields them, the values of an object in the order of insertion if the object was created with
+Poco::JSON_PRESERVE_KEY_ORDER, otherwise in the order of their names. A write through the Var
+changes the JSON object or array, but its cached conversion to a struct or an array shows the
+write only after <[set()]> or <[mutableValue()]> of the object or array has marked it as stale.
+A missing member of a JSON object throws Poco::NotFoundException also through a
+non-const Var.
+
+Poco::JSON::Parser differs from Var::parse(): it keeps the last of several members with the same
+name, rejects strings that are not valid UTF-8, throws Poco::JSON::JSONException for text that is
+not JSON, and Poco::SyntaxException for a number that it cannot hold.
+
+    Poco::JSON::Parser parser;
+    Var result = parser.parse(R"({"limits": [5, 10], "mode": "fast"})");
+    Poco::JSON::Object::Ptr object = result.extract<Poco::JSON::Object::Ptr>();
+    int upper = result["limits"][1];                // element access through the Var
+    result["limits"][0] = 6;                        // writes into the JSON::Array
+    std::cout << upper << " " << result.size()
+        << " " << object->getArray("limits")->getElement<int>(0) << std::endl;
+----
+
+Output:
+
+    10 2 6
+----
+
+
+!!!Extending Var
+
+A Var holds a value of type T in a <[Poco::Dynamic::VarHolderImpl<T>]>, which is derived from
+Poco::Dynamic::VarHolder. To give an application type conversions, specialize VarHolderImpl for
+it in the namespace <[Poco::Dynamic]>. The specialization must be declared before a Var is
+created from the type, in every translation unit that does so.
+
+A specialization
+
+  * has a constructor that takes a <[const T&]> and one that takes a <[T&&]> (without it, an
+    rvalue and a moved Var copy the value), implements <[type()]> and <[clone()]> (with
+    <[cloneHolder()]>), and has a public <[const T& value() const]>, which <[extract<T>()]> uses;
+  * overrides <[moveTo()]> as <[noexcept]> with <[moveHolder()]> if the value can be moved without
+    an exception; otherwise the holder is stored locally only if its constructor from a
+    <[const T&]> is declared <[noexcept]>, whether or not the value can be copied without an
+    exception, and on the heap if not;
+  * overrides the <[convert()]> overloads of the conversions it supports; the others throw
+    Poco::BadCastException, except the conversion to Poco::UTF16String, which converts the result
+    of the conversion to <[std::string]>; a conversion that fails throws Poco::BadCastException,
+    Poco::DataException or Poco::RangeException, which make a comparison unordered, while any
+    other exception propagates out of the comparison;
+  * overrides <[appendJSON()]> if the conversion to <[std::string]> is not the JSON form of the
+    value (by default, the JSON output is the string conversion);
+  * overrides <[isNumeric()]>, <[isInteger()]> and <[isSigned()]> for a number, and
+    <[isArray()]>, <[size()]>, <[at()]> and <[element()]> for a container of Var.
+
+Without a specialization, a Var holds the value and returns it with <[extract<T>()]>, but has no
+conversions.
+
+    #include "Poco/Dynamic/Var.h"
+    #include "Poco/NumberFormatter.h"
+    #include <iostream>
+    #include <string>
+    #include <utility>
+
+    struct Temperature
+    {
+        double celsius = 0;
+    };
+
+    namespace Poco::Dynamic {
+
+    template <>
+    class VarHolderImpl<Temperature>: public VarHolder
+    {
+    public:
+        explicit VarHolderImpl(const Temperature& value): _value(value)
+        {
+        }
+
+        explicit VarHolderImpl(Temperature&& value): _value(std::move(value))
+        {
+        }
+
+        const std::type_info& type() const override
+        {
+            return typeid(Temperature);
+        }
+
+        VarHolder* clone(Placeholder<VarHolder>* pHolder) const override
+        {
+            return cloneHolder(pHolder, _value);
+        }
+
+        VarHolder* moveTo(Placeholder<VarHolder>* pHolder) noexcept override
+        {
+            return moveHolder(pHolder, _value);
+        }
+
+        void convert(double& value) const override
+        {
+            value = _value.celsius;
+        }
+
+        void convert(std::string& value) const override
+        {
+            value = Poco::NumberFormatter::format(_value.celsius);
+        }
+
+        const Temperature& value() const
+        {
+            return _value;
+        }
+
+    private:
+        Temperature _value;
+    };
+
+    } // namespace Poco::Dynamic
+
+    int main()
+    {
+        Poco::Dynamic::Var v = Temperature{21.5};
+        double celsius = v;
+        v.extract<Temperature>().celsius += 1;
+        std::cout << celsius << " " << v.toString() << " " << v.isLocal() << std::endl;
+        return 0;
+    }
+----
+
+Output:
+
+    21.5 22.5 1
+----
+
+
+!!!Thread Safety
+
+A Var, an Any and a Struct are not synchronized. Several threads may read the same object at the
+same time if no thread changes it; reading through a const Var (const element access,
+conversions, iteration, JSON output) does not change the value, also for a Var holding a
+Poco::JSON::Object or a Poco::JSON::Array. The conversion operators of these JSON classes, from a
+Poco::JSON::Object to Poco::DynamicStruct or Poco::OrderedDynamicStruct and from a
+Poco::JSON::Array to Poco::Dynamic::Array, are the exception: they build and cache the result on
+first use, also through a const object, so two threads must not convert the same JSON object or
+array at the same time.
+
+Copies of a Var that holds a <[Poco::JSON::Object::Ptr]> or a <[Poco::JSON::Array::Ptr]>, which
+Poco::JSON::Parser returns, share the object, so copying such a Var does not separate the threads.
+Give each thread that changes the value its own copy of the object; a copy of a JSON object or
+array shares the nested objects and arrays, which it holds through pointers as well.
+<[Poco::JSON::Object::makeStruct()]> and <[Poco::JSON::Array::makeArray()]> return a
+Poco::DynamicStruct and a Poco::Dynamic::Array that share nothing with the JSON value. Otherwise,
+synchronize the access.
+
+
+!!!Recommendations
+
+The speed-ups below were measured on Linux x86-64 with GCC. They compare the recommended code
+with the equivalent code with POCO 1.15.4: the same code where POCO 1.15 has the function, otherwise
+the code that is needed without it, shown as "instead of".
+
+!!Change Values in Place
+
+<[extract<T>()]> of a non-const Var returns a reference to the value. Change an array or a
+struct through it instead of extracting a copy, changing it and assigning it back.
+
+Instead of
+
+    Poco::DynamicStruct copy = v.extract<Poco::DynamicStruct>();
+    copy["count"] = 1;
+    v = copy;
+----
+
+write
+
+    v.extract<Poco::DynamicStruct>()["count"] = 1;
+----
+
+and for an array
+
+    list.extract<std::vector<Var>>()[5] = 42;
+----
+
+The copy grows with the size of the value: for a struct of 20 members holding strings of 100
+characters, the change in place is more than 200x faster than the copy with POCO 1.15; for an array
+of 100 numbers, more than 1000x faster.
+
+!!Read Member Names Without a Copy
+
+<[members()]> copies every name into a set. Iterate the struct, or use <[std::views::keys()]>.
+
+Instead of
+
+    for (const std::string& name : s.members()) names += name;
+----
+
+write
+
+    for (const std::string& name : std::views::keys(s)) names += name;
+----
+
+For 20 members, this is about 16x faster than <[members()]> with POCO 1.15.
+
+!!Write JSON Into One Buffer
+
+<[appendJSON()]> writes into a string that the caller keeps; <[toString()]> returns a new string
+for every value. Clear and reuse the buffer, which keeps its capacity.
+
+Instead of
+
+    json.clear();
+    for (const Var& row : rows) json += Var::toString(row);
+----
+
+write
+
+    json.clear();                                   // keeps the capacity for the next batch
+    for (const Var& row : rows) row.appendJSON(json);
+----
+
+For 100 small structs, this is about 3.5x faster than <[toString()]> with POCO 1.15.
+
+!!Pass Text as std::string_view
+
+<[Var::parse()]> and the struct lookups take a <[std::string_view]>: pass a view of text the
+program already has, such as a part of a received message, instead of building a <[std::string]>.
+A lookup with a name of 28 characters in a struct of 20 members is about 1.6x faster with the view
+than with a <[std::string]> built for it, both measured with POCO 2.0.0.
+
+<[Var(std::string_view)]> stores a <[std::string]> copy of the characters and costs the same as
+<[Var(std::string(view))]> with POCO 2.0.0, and is about 1.9x faster than
+<[Var(std::string(view))]> with POCO 1.15, where <[Var(std::string_view)]> kept the view itself.
+
+A Var that holds a string compares with a <[std::string]>, a <[std::string_view]> or a C string
+without a copy of the operand; compare with the text directly instead of building a Var for it.
+
+    std::string_view payload = std::string_view(message).substr(offset);
+    Var doc = Var::parse(payload);                  // no std::string copy of the text
+----
+
+    bool known = s.contains(key);                   // std::string_view, const char* or std::string
+    const Var& timeout = s.at(name);
+----
+
+    Var prefix = std::string_view(message).substr(0, offset - 1);  // holds a std::string copy
+----
+
+!!Insert With tryEmplace() and insertOrAssign()
+
+<[tryEmplace()]> replaces a <[contains()]> test followed by <[insert()]>: it looks the name up
+once. <[insertOrAssign()]> replaces <[operator []]> followed by an assignment and constructs no
+empty member first. Both copy or move the name only into a new member. <[at()]> reads a member of a
+non-const struct without inserting it.
+
+Instead of
+
+    if (!s.contains(key)) s.insert(key, 3);
+    s[key] = 5;
+----
+
+write
+
+    s.tryEmplace(key, 3);                           // the name is not copied if the member exists
+    s.insertOrAssign(key, 5);
+----
+
+!!Move Instead of Copy
+
+Var and Any have move operations that do not throw; Struct and Pair move their container. Move a
+value that is no longer needed into a Var, a container or another Var, instead of copying it.
+
+    out.push_back(Var(std::move(big)));             // moves the members, does not copy them
+    Var next = std::move(out.back());               // out.back() is empty afterwards
+    any = std::move(text);                          // moves the string into the Any
+----
+
+Moving a Var that holds a struct of 20 members is about 2.1x faster than the copy that POCO 1.15
+makes, and moving a string of 100 characters into an Any about 1.7x faster.
+
+!!Construct Values With emplace()
+
+<[emplace<T>(args...)]> replaces the value with a T constructed from <[args]>, without a temporary
+Var, and returns a reference to it.
+
+    std::string& text = v.emplace<std::string>(100, 'x');  // constructed from the arguments
+    text += '!';
+----
+
+For a string of 100 characters, this is about 2.4x faster than assigning a temporary string
+with POCO 1.15.
+
+!!Reserve and Reuse
+
+Reserve the capacity of an array that is filled in a loop. A Var that holds a string and is
+assigned a Var that holds a string copies the characters into its own string, which keeps its
+capacity; this is about 2.9x faster than in POCO 1.15 for a string of 100 characters.
+
+    std::vector<Var> row;
+    row.reserve(names.size());
+    for (const std::string& name : names) row.emplace_back(name);
+----
+
+    cell = next;                                    // copied into the std::string that cell holds
+----
+
+!!Convert Outside of Loops
+
+A conversion parses, formats or checks a value every time it runs. Convert a value once, outside
+the loop, and use <[extract<T>()]> where the type of the value is known: it returns a reference
+without a conversion and throws Poco::BadCastException if the type differs.
+
+    const double f = factor.convert<double>();      // converted once, outside the loop
+    for (const Var& value : values) sum += value.extract<int>() * f;
+----
+
+
+!!!Migration from POCO 1.x
+
+The rules of this guide differ from POCO 1.x. The release notes of POCO 2.0.0 list every change,
+with the code to write instead.

@@ -98,8 +98,9 @@ public:
 		/// The IP address must either be a domain name, or it must
 		/// be in dotted decimal (IPv4) or hex string (IPv6) format.
 		///
-		/// The given port must either be a decimal port number, or
-		/// a service name.
+		/// A port of decimal digits only, from 0 to 65535, is a port number; any other
+		/// text is looked up as a service name, and an unknown one throws a
+		/// ServiceNotFoundException.
 
 	SocketAddress(Family family, const std::string& hostAddress, const std::string& portNumber);
 		/// Creates a SocketAddress from an IP address and the
@@ -108,8 +109,9 @@ public:
 		/// The IP address must either be a domain name, or it must
 		/// be in dotted decimal (IPv4) or hex string (IPv6) format.
 		///
-		/// The given port must either be a decimal port number, or
-		/// a service name.
+		/// A port of decimal digits only, from 0 to 65535, is a port number; any other
+		/// text is looked up as a service name, and an unknown one throws a
+		/// ServiceNotFoundException.
 		///
 		/// If a domain name is given in hostAddress, it is resolved and the address
 		/// matching the given family is used. If no address matching the given family
@@ -121,6 +123,7 @@ public:
 		/// port number/service name. Host name/address and port number must
 		/// be separated by a colon. In case of an IPv6 address,
 		/// the address part must be enclosed in brackets.
+		/// The port is resolved as by SocketAddress(const std::string&, const std::string&).
 		///
 		/// Examples:
 		///     192.168.1.10:80

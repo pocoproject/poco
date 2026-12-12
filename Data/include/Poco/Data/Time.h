@@ -19,9 +19,7 @@
 
 
 #include "Poco/Data/Data.h"
-#include "Poco/Data/VarTypeIds.h"
 #include "Poco/Dynamic/VarHolder.h"
-#include "Poco/Exception.h"
 
 
 namespace Poco {
@@ -168,10 +166,10 @@ namespace Dynamic {
 
 
 template <>
-class VarHolderImpl<Poco::Data::Time>: public VarHolder
+class Data_API VarHolderImpl<Poco::Data::Time>: public VarHolder
 {
 public:
-	VarHolderImpl(const Poco::Data::Time& val) noexcept(std::is_nothrow_copy_constructible_v<Poco::Data::Time>): _val(val)
+	explicit VarHolderImpl(const Poco::Data::Time& val) noexcept(std::is_nothrow_copy_constructible_v<Poco::Data::Time>): _val(val)
 	{
 	}
 
@@ -181,39 +179,22 @@ public:
 
 	VarHolderImpl() = delete;
 
-	const std::type_info& type() const override
+	[[nodiscard]] const std::type_info& type() const override;
+
+	void convert(Poco::Timestamp& val) const override;
+
+	void convert(Poco::DateTime& val) const override;
+
+	void convert(Poco::LocalDateTime& val) const override;
+
+	void convert(std::string& val) const override;
+
+	void appendJSON(std::string& json) const override
 	{
-		return typeid(Poco::Data::Time);
+		appendStringAsJSON(json);
 	}
 
-	void convert(Poco::Timestamp& val) const override
-	{
-		Poco::DateTime dt;
-		dt.assign(dt.year(), dt.month(), dt.day(), _val.hour(), _val.minute(), _val.second());
-		val = dt.timestamp();
-	}
-
-	void convert(Poco::DateTime& val) const override
-	{
-		Poco::DateTime dt;
-		dt.assign(dt.year(), dt.month(), dt.day(), _val.hour(), _val.minute(), _val.second());
-		val = dt;
-	}
-
-	void convert(Poco::LocalDateTime& val) const override
-	{
-		Poco::LocalDateTime ldt;
-		ldt.assign(ldt.year(), ldt.month(), ldt.day(), _val.hour(), _val.minute(), _val.second());
-		val = ldt;
-	}
-
-	void convert(std::string& val) const override
-	{
-		const DateTime dt(0, 1, 1, _val.hour(), _val.minute(), _val.second());
-		val = DateTimeFormatter::format(dt, "%H:%M:%S");
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}

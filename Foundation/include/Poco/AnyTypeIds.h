@@ -27,6 +27,7 @@
 namespace Poco {
 
 
+class Any;
 class DateTime;
 class LocalDateTime;
 class Timestamp;
@@ -39,64 +40,52 @@ class UUID;
 namespace Poco::Impl {
 
 
-template <typename V>
-inline constexpr unsigned char ANY_TYPE_ID = TYPE_ID_OTHER;
-	/// The type id of the holder of Any for a value of type V (see ValueTypeId).
-	/// It is internal to POCO: applications do not specialize it, Any recognizes
-	/// the holders of other value types by type().
+class AnyTypeIds
+	/// The type ids of the value types whose holders Any recognizes by a type id.
+	/// Only POCO assigns them.
+{
+public:
+	AnyTypeIds() = delete;
 
+private:
+	using List = TypeIdList<
+		TypeIdEntry<ValueTypeId::BOOLEAN, bool>,
+		TypeIdEntry<ValueTypeId::CHAR, char>,
+		TypeIdEntry<ValueTypeId::SIGNED_CHAR, signed char>,
+		TypeIdEntry<ValueTypeId::UNSIGNED_CHAR, unsigned char>,
+		TypeIdEntry<ValueTypeId::WCHAR, wchar_t>,
+#ifdef __cpp_char8_t
+		TypeIdEntry<ValueTypeId::CHAR8, char8_t>,
+#endif
+		TypeIdEntry<ValueTypeId::CHAR16, char16_t>,
+		TypeIdEntry<ValueTypeId::CHAR32, char32_t>,
+		TypeIdEntry<ValueTypeId::SHORT, short>,
+		TypeIdEntry<ValueTypeId::UNSIGNED_SHORT, unsigned short>,
+		TypeIdEntry<ValueTypeId::INT, int>,
+		TypeIdEntry<ValueTypeId::UNSIGNED_INT, unsigned>,
+		TypeIdEntry<ValueTypeId::LONG, long>,
+		TypeIdEntry<ValueTypeId::UNSIGNED_LONG, unsigned long>,
+		TypeIdEntry<ValueTypeId::LONG_LONG, long long>,
+		TypeIdEntry<ValueTypeId::UNSIGNED_LONG_LONG, unsigned long long>,
+		TypeIdEntry<ValueTypeId::FLOAT, float>,
+		TypeIdEntry<ValueTypeId::DOUBLE, double>,
+		TypeIdEntry<ValueTypeId::LONG_DOUBLE, long double>,
+		TypeIdEntry<ValueTypeId::STRING, std::string>,
+		TypeIdEntry<ValueTypeId::WSTRING, std::wstring>,
+#ifdef __cpp_char8_t
+		TypeIdEntry<ValueTypeId::U8STRING, std::u8string>,
+#endif
+		TypeIdEntry<ValueTypeId::U16STRING, std::u16string>,
+		TypeIdEntry<ValueTypeId::U32STRING, std::u32string>,
+		TypeIdEntry<ValueTypeId::DATE_TIME, DateTime>,
+		TypeIdEntry<ValueTypeId::LOCAL_DATE_TIME, LocalDateTime>,
+		TypeIdEntry<ValueTypeId::TIMESTAMP, Timestamp>,
+		TypeIdEntry<ValueTypeId::UUID, UUID>>;
 
-template <unsigned char TypeIdV>
-struct AnyTypeOfId;
-	/// Provides as Type the value type that has the type id TypeIdV in Any, so that
-	/// a second value type with the same type id does not compile.
+	static_assert(List::isValid(), "every type id belongs to one value type");
 
-
-//
-// Specializes ANY_TYPE_ID for the value type given after the type id, and
-// AnyTypeOfId for the type id.
-//
-#define POCO_ANY_TYPE_ID(id, ...) \
-	template <> \
-	inline constexpr unsigned char ANY_TYPE_ID<__VA_ARGS__> = static_cast<unsigned char>(id); \
-	template <> \
-	struct AnyTypeOfId<static_cast<unsigned char>(id)> \
-	{ \
-		using Type = __VA_ARGS__; \
-	}
-
-
-POCO_ANY_TYPE_ID(ValueTypeId::BOOLEAN, bool);
-POCO_ANY_TYPE_ID(ValueTypeId::CHAR, char);
-POCO_ANY_TYPE_ID(ValueTypeId::SIGNED_CHAR, signed char);
-POCO_ANY_TYPE_ID(ValueTypeId::UNSIGNED_CHAR, unsigned char);
-POCO_ANY_TYPE_ID(ValueTypeId::WCHAR, wchar_t);
-POCO_ANY_TYPE_ID(ValueTypeId::CHAR8, char8_t);
-POCO_ANY_TYPE_ID(ValueTypeId::CHAR16, char16_t);
-POCO_ANY_TYPE_ID(ValueTypeId::CHAR32, char32_t);
-POCO_ANY_TYPE_ID(ValueTypeId::SHORT, short);
-POCO_ANY_TYPE_ID(ValueTypeId::UNSIGNED_SHORT, unsigned short);
-POCO_ANY_TYPE_ID(ValueTypeId::INT, int);
-POCO_ANY_TYPE_ID(ValueTypeId::UNSIGNED_INT, unsigned);
-POCO_ANY_TYPE_ID(ValueTypeId::LONG, long);
-POCO_ANY_TYPE_ID(ValueTypeId::UNSIGNED_LONG, unsigned long);
-POCO_ANY_TYPE_ID(ValueTypeId::LONG_LONG, long long);
-POCO_ANY_TYPE_ID(ValueTypeId::UNSIGNED_LONG_LONG, unsigned long long);
-POCO_ANY_TYPE_ID(ValueTypeId::FLOAT, float);
-POCO_ANY_TYPE_ID(ValueTypeId::DOUBLE, double);
-POCO_ANY_TYPE_ID(ValueTypeId::LONG_DOUBLE, long double);
-POCO_ANY_TYPE_ID(ValueTypeId::STRING, std::string);
-POCO_ANY_TYPE_ID(ValueTypeId::WSTRING, std::wstring);
-POCO_ANY_TYPE_ID(ValueTypeId::U8STRING, std::u8string);
-POCO_ANY_TYPE_ID(ValueTypeId::U16STRING, std::u16string);
-POCO_ANY_TYPE_ID(ValueTypeId::U32STRING, std::u32string);
-POCO_ANY_TYPE_ID(ValueTypeId::DATE_TIME, DateTime);
-POCO_ANY_TYPE_ID(ValueTypeId::LOCAL_DATE_TIME, LocalDateTime);
-POCO_ANY_TYPE_ID(ValueTypeId::TIMESTAMP, Timestamp);
-POCO_ANY_TYPE_ID(ValueTypeId::UUID, UUID);
-
-
-#undef POCO_ANY_TYPE_ID
+	friend class Poco::Any;
+};
 
 
 } // namespace Poco::Impl

@@ -124,6 +124,7 @@ public:
 
 	void testSQLChannel();
 	void testSQLLogger();
+	void testArchiveByAgeNothingToArchive();
 
 	void testExternalBindingAndExtraction();
 	void testBindingCount();
@@ -134,6 +135,9 @@ public:
 	void testSessionHandle();
 	void testRecordSetCopyFilter();
 	void testRecordSetFilterOwnRows();
+	void testRecordSetFilterNull();
+	void testRecordSetFilterComparandOfOtherKind();
+	void testRecordSetValueComparisonConverts();
 	void testOpenConnected();
 	void testReconnectTimeout();
 	void testStatementAfterReconnect();
