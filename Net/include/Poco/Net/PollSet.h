@@ -31,9 +31,16 @@ class PollSetImpl;
 class Net_API PollSet
 	/// A set of sockets that can be efficiently polled as a whole.
 	///
-	/// If supported, PollSet is implemented using epoll (Linux) or
-	/// poll (BSD) APIs. A fallback implementation using select()
-	/// is also provided.
+	/// PollSet uses epoll on Linux, Android and Windows (wepoll), kqueue
+	/// on macOS and FreeBSD, poll() on NetBSD, OpenBSD and Emscripten, and
+	/// select() elsewhere.
+	///
+	/// Note: Where PollSet uses kqueue, a socket polled for POLL_ERROR
+	/// alone is not reported, and errors are reported with POLL_READ or
+	/// POLL_WRITE.
+	///
+	/// Note: Where PollSet uses kqueue, a PollSet created before fork()
+	/// can only be destroyed in the child process.
 {
 public:
 	enum Mode
@@ -68,6 +75,10 @@ public:
 		///
 		/// ps.update(ss, PollSet::POLL_READ | PollSet::POLL_WRITE);
 		///
+		/// A socket added while poll() waits is polled by that wait,
+		/// except where PollSet uses select(), which polls it from the
+		/// next call of poll().
+		///
 		/// Throws an InvalidSocketException if the socket has no
 		/// descriptor, for example because it has been closed.
 
@@ -78,9 +89,9 @@ public:
 		/// is closed while in the set stays in it until it is removed,
 		/// and poll() does not report it.
 		///
-		/// Note: On platforms where PollSet uses poll(), such as macOS
-		/// and the BSDs, a socket that is added with the descriptor number
-		/// of a closed socket in the set replaces the closed socket.
+		/// Note: On platforms where PollSet uses poll(), such as Emscripten,
+		/// a socket that is added with the descriptor number of a closed
+		/// socket in the set replaces the closed socket.
 
 	void update(const Poco::Net::Socket& socket, int mode);
 		/// Updates the mode of the given socket. Any prior mode
@@ -95,6 +106,10 @@ public:
 		/// ps.update(ss, PollSet::POLL_WRITE);
 		///
 		/// shall result in the socket being monitored for write only.
+		///
+		/// A mode updated while poll() waits is polled by that wait,
+		/// except where PollSet uses select(), which polls it from the
+		/// next call of poll().
 		///
 		/// Throws an InvalidSocketException if the socket has no
 		/// descriptor, for example because it has been closed, and

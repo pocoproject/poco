@@ -43,6 +43,9 @@ public:
 	void testSocketReactorRemove();
 	void testSocketReactorClose();
 	void testConcurrentHandlerRemoval();
+	void testSocketAddedToIdleReactorIsPolled();
+	void testSocketAddedToPollingReactorIsPolled();
+	void testAcceptDispatchesNoTimeout();
 
 	void setUp() override;
 	void tearDown() override;

@@ -3,6 +3,8 @@
 #include "Poco/ErrorHandler.h"
 #include "Poco/Format.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/SocketDefs.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include "Poco/Logger.h"
 
@@ -165,11 +167,14 @@ void TCPReactorServerConnection::onError(const AutoPtr<ErrorNotification>& pNf)
 	{
 		// What the peer sent before it closed or was lost is still there to
 		// be read. Where the poll reports a hang-up as an error, it comes
-		// together with the last of the data.
-		if (!_closed && !_socket.getBlocking())
+		// together with the last of the data. A blocking socket is read
+		// only for what has arrived, so that no read waits.
+		if (!_closed)
 		{
+			const bool blocking = _socket.getBlocking();
 			for (int reads = 0; reads < MAX_READS_ON_ERROR; ++reads)
 			{
+				if (blocking && _socket.available() <= 0) break;
 				if (readSome() != READ_DATA) break;
 			}
 		}
@@ -220,12 +225,24 @@ TCPReactorServerConnection::ReadResult TCPReactorServerConnection::readSome()
 		handleClose();
 		return READ_CLOSED;
 	}
+	if (_discarding) _discarded += static_cast<std::size_t>(n);
+	const std::size_t pending = _discarding ? _discarded : _buf.size() + static_cast<std::size_t>(n);
 	// The buffer is only reclaimed once a request is complete, so a peer
 	// that never completes one could otherwise grow it without bound.
-	if (_maxPendingRequestSize > 0 && _buf.size() + static_cast<std::size_t>(n) > _maxPendingRequestSize)
+	// A peer that keeps sending after closeAfterResponse() would otherwise
+	// keep the connection open.
+	if (_maxPendingRequestSize > 0 && pending > _maxPendingRequestSize)
 	{
-		Poco::ErrorHandler::handle(MessageException(
-			Poco::format("incomplete request exceeds %z bytes", _maxPendingRequestSize)));
+		if (_discarding)
+		{
+			Poco::ErrorHandler::handle(NetException(Poco::format(
+				"connection closed: more than %z bytes received after the last response", _maxPendingRequestSize)));
+		}
+		else
+		{
+			Poco::ErrorHandler::handle(MessageException(
+				Poco::format("incomplete request exceeds %z bytes", _maxPendingRequestSize)));
+		}
 		// Deregistering only removes the handlers; the socket is closed here
 		// rather than left to the reactor, which holds a copy of it until
 		// its round is over. The local copy outlives handleClose(), which
@@ -235,6 +252,7 @@ TCPReactorServerConnection::ReadResult TCPReactorServerConnection::readSome()
 		socket.close();
 		return READ_CLOSED;
 	}
+	if (_discarding) return READ_DATA;
 	_buf.append(tmp, n);
 	// Held here, so that a callback that closes the connection does not end
 	// its lifetime before _closed is read.
@@ -292,6 +310,29 @@ void TCPReactorServerConnection::handleClose()
 		HTTPObserver<TCPReactorServerConnection, ReadableNotification>(
 			shared_from_this(), &TCPReactorServerConnection::onRead));
 }
+
+
+void TCPReactorServerConnection::closeAfterResponse()
+{
+	poco_assert (!_socket.secure());
+
+	_discarding = true;
+	try
+	{
+		_socket.shutdownSend();
+	}
+	catch (const NetException& exc)
+	{
+		// The sending side is already shut down, as the stream of a response
+		// without a length does: a repeated shutdown reports ENOTCONN on macOS,
+		// other systems return 0. Or the client has reset or aborted the
+		// connection, which NetBSD reports as EINVAL; the next read reports the
+		// reset and closes the connection.
+		const int code = exc.code();
+		if (code != POCO_ENOTCONN && code != POCO_ECONNRESET && code != POCO_ECONNABORTED && code != POCO_EINVAL) throw;
+	}
+}
+
 
 const StreamSocket& TCPReactorServerConnection::socket()
 {

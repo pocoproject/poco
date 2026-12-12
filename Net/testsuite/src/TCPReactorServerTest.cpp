@@ -9,6 +9,7 @@
 
 
 #include "TCPReactorServerTest.h"
+#include "SendAll.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/TCPReactorServer.h"
@@ -22,8 +23,10 @@
 #include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Exception.h"
+#include "Poco/Event.h"
 #include "Poco/Timespan.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
@@ -195,6 +198,7 @@ namespace
 			if (_pos == _data.size())
 			{
 				if (_end == END_RESET) throw Poco::Net::ConnectionResetException();
+				if (_end == END_NOTHING && _blocking) _waited = true;
 				return _end == END_CLOSED ? 0 : -1;
 			}
 			const std::size_t n = std::min(static_cast<std::size_t>(length), _data.size() - _pos);
@@ -218,12 +222,20 @@ namespace
 			return _blocking;
 		}
 
+		[[nodiscard]] bool waited() const
+			/// Returns true if a blocking read found nothing, where a real
+			/// blocking socket would have waited.
+		{
+			return _waited;
+		}
+
 	private:
 		std::string _data;
 		std::size_t _pos = 0;
 		bool _blocking;
 		bool _secure;
 		End _end;
+		bool _waited = false;
 	};
 
 
@@ -242,18 +254,6 @@ namespace
 		std::string data(size, '\0');
 		for (std::size_t i = 0; i < size; ++i) data[i] = static_cast<char>('!' + i % 89);
 		return data;
-	}
-
-
-	void sendAll(StreamSocket& socket, const std::string& data)
-	{
-		std::size_t sent = 0;
-		while (sent < data.size())
-		{
-			int n = socket.sendBytes(data.data() + sent, static_cast<int>(data.size() - sent));
-			if (n <= 0) throw Poco::IOException("connection closed while sending");
-			sent += n;
-		}
 	}
 
 
@@ -429,19 +429,20 @@ void TCPReactorServerTest::testReadsHeldData()
 }
 
 
-void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
+void TCPReactorServerTest::dataBeforeErrorIsDelivered(bool blocking)
 {
 	// A peer that closes or is lost may be reported as an error, together
 	// with its last data being readable. The data is more than is read for
 	// one event: the rest must reach the receive callback before the
-	// connection closes.
+	// connection closes. Such an error may also come while the peer is still
+	// there; a blocking socket is then read only for what it holds.
 	const std::string data = pattern(100*1024);
-	const HoldingSocketImpl::End ends[] = {HoldingSocketImpl::END_CLOSED, HoldingSocketImpl::END_RESET};
+	const HoldingSocketImpl::End ends[] = {HoldingSocketImpl::END_CLOSED, HoldingSocketImpl::END_RESET, HoldingSocketImpl::END_NOTHING};
 	for (HoldingSocketImpl::End end: ends)
 	{
 		Recorder recorder;
 		ManualReactor reactor;
-		StreamSocket socket(new HoldingSocketImpl(data, false, false, end));
+		StreamSocket socket(new HoldingSocketImpl(data, blocking, false, end));
 		auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
 		pConnection->setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.received(pConn); });
 		pConnection->setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.closed(pConn); });
@@ -453,6 +454,7 @@ void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
 		assertTrue (recorder.closedConnections() == 0);
 
 		reactor.onError(0, "simulated error");
+		assertTrue (!static_cast<HoldingSocketImpl*>(socket.impl())->waited());
 		assertTrue (recorder.data() == data);
 		assertTrue (recorder.closedConnections() == 1);
 		assertTrue (recorder.everyCloseOnce());
@@ -465,6 +467,13 @@ void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
 		assertTrue (recorder.closedConnections() == 1);
 		assertTrue (recorder.everyCloseOnce());
 	}
+}
+
+
+void TCPReactorServerTest::testDataBeforeErrorIsDelivered()
+{
+	dataBeforeErrorIsDelivered(false);
+	dataBeforeErrorIsDelivered(true);
 }
 
 
@@ -563,6 +572,152 @@ void TCPReactorServerTest::testCallbackCloses()
 }
 
 
+void TCPReactorServerTest::closeAfterResponseDiscards(bool nonBlocking)
+{
+	Recorder recorder;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(nonBlocking));
+	server.setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		pConnection->closeAfterResponse();
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "first");
+	// the server has shut down its sending side
+	bool shutDown = closedByPeer(client);
+	// read and discarded: no reset
+	sendAll(client, pattern(64*1024));
+	bool openAfterData = !recorder.waitForCloses(1, 200);
+	client.shutdownSend();
+	bool closed = recorder.waitForCloses(1);
+	server.stop();
+
+	assertTrue (shutDown);
+	assertTrue (openAfterData);
+	assertTrue (closed);
+	assertTrue (recorder.receives() == 1);
+	assertTrue (recorder.data() == "first");
+	// what was discarded is not in the buffer
+	assertTrue (recorder.leftAtClose().size() == 1);
+	assertTrue (recorder.leftAtClose()[0].empty());
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseDiscardsUntilClose()
+{
+	closeAfterResponseDiscards(false);
+	closeAfterResponseDiscards(true);
+}
+
+
+void TCPReactorServerTest::closeAfterResponseNotConnected(bool reset)
+{
+	Recorder recorder;
+	Poco::Event entered;
+	Poco::Event resetDone;
+	std::atomic<bool> thrown {false};
+	std::atomic<bool> resetSeen {false};
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(false));
+	// An assertion in the callback would throw on the reactor thread, so
+	// what it finds is asserted in the test thread.
+	server.setRecvMessageCallback([&recorder, &entered, &resetDone, &thrown, &resetSeen, reset](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		entered.set();
+		try
+		{
+			if (reset)
+			{
+				resetSeen = resetDone.tryWait(10000) && pConnection->socket().poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ);
+			}
+			else
+			{
+				// as the stream of a response without a length does
+				StreamSocket socket = pConnection->socket();
+				socket.shutdownSend();
+			}
+			pConnection->closeAfterResponse();
+		}
+		catch (const Poco::Exception&)
+		{
+			thrown = true;
+		}
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "x");
+	assertTrue (entered.tryWait(10000));
+	if (reset)
+	{
+		client.setLinger(true, 0);
+		client.close();
+		resetDone.set();
+	}
+	else
+	{
+		assertTrue (closedByPeer(client));
+		client.shutdownSend();
+	}
+	assertTrue (recorder.waitForCloses(1));
+	server.stop();
+	// otherwise the shutdown after a reset was not exercised
+	if (reset) assertTrue (resetSeen);
+	assertTrue (!thrown);
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseIgnoresNotConnected()
+{
+	closeAfterResponseNotConnected(true);
+	closeAfterResponseNotConnected(false);
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseDiscardLimit()
+{
+	Recorder recorder;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPServerParams::Ptr pParams = params(false);
+	pParams->setMaxPendingRequestSize(1024);
+	TCPReactorServer server(ss, pParams);
+	server.setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		pConnection->closeAfterResponse();
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "first");
+	bool shutDown = closedByPeer(client);
+	// The client does not close: the server closes once the limit is exceeded.
+	try
+	{
+		sendAll(client, pattern(64*1024));
+	}
+	catch (const Poco::IOException&)
+	{
+		// the server may close before all of it is sent
+	}
+	bool closed = recorder.waitForCloses(1);
+	server.stop();
+
+	assertTrue (shutDown);
+	assertTrue (closed);
+	assertTrue (recorder.everyCloseOnce());
+	assertTrue (recorder.receives() == 1);
+	assertTrue (recorder.data() == "first");
+}
+
+
 bool TCPReactorServerTest::acceptedNoDelay(const TCPServerParams::Ptr& pParams)
 {
 	std::promise<bool> noDelay;
@@ -616,6 +771,9 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseCallbackOnce);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCallbackCloses);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testNoDelay);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDiscardsUntilClose);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseIgnoresNotConnected);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDiscardLimit);
 
 	return pSuite;
 }

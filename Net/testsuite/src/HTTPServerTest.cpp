@@ -269,6 +269,20 @@ namespace
 		}
 	};
 
+	class KeepAliveRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		KeepAliveRequestHandler() = default;
+		~KeepAliveRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override
+		{
+			const std::string body("keep-alive");
+			response.setKeepAlive(true);
+			response.sendBuffer(body.data(), body.size());
+		}
+	};
+
 	class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	{
 	public:
@@ -308,6 +322,8 @@ namespace
 				return new BodyStatusRequestHandler;
 			else if (request.getURI() == "/socketTimeouts")
 				return new SocketTimeoutRequestHandler;
+			else if (request.getURI() == "/keepAlive")
+				return new KeepAliveRequestHandler;
 			else
 				return nullptr;
 		}
@@ -1473,6 +1489,18 @@ void HTTPServerTest::testStopEndsIdleKeepAliveConnection()
 }
 
 
+void HTTPServerTest::testHandlerKeepAliveDoesNotOverrideClose()
+{
+	// The client does not shut down its sending side: the server ends the connection.
+	const std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams,
+		"GET /keepAlive HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n"
+		"GET /echoHeader HTTP/1.1\r\nHost: test\r\n\r\n", false);
+	assertTrue (response.has_value());
+	assertTrue (response->find("keep-alive") != std::string::npos);
+	assertTrue (response->find("GET /echoHeader") == std::string::npos);
+}
+
+
 CppUnit::Test* HTTPServerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTTPServerTest");
@@ -1516,6 +1544,7 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testParallelKeepAliveSessions);
 	CppUnit_addTest(pSuite, HTTPServerTest, testDestroyRunningSubclass);
 	CppUnit_addTest(pSuite, HTTPServerTest, testStopEndsIdleKeepAliveConnection);
+	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerKeepAliveDoesNotOverrideClose);
 
 	return pSuite;
 }

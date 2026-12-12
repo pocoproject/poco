@@ -36,6 +36,16 @@ public:
 	void testIncompleteRequestSizeLimit();
 	void testNonBlockingRejected();
 	void testChunkedSendTimeoutNoLastChunk();
+	void testPipelinedRequestsAnsweredInOrder();
+	void testPipelinedRequestsSplitOverReads();
+	void testMalformedRequestBehindValidOneCloses();
+	void testNoRequestHandledAfterConnectionClose();
+	void testDataAfterConnectionCloseDiscarded();
+	void testKeepAliveDisabledEndsConnection();
+	void testResponseWithoutKeepAliveEndsConnection();
+	void testHTTP10RequestEndsConnection();
+	void testUpgradedSocketSendsAfterHandler();
+	void testHandlerKeepAliveDoesNotOverrideClose();
 
 	void setUp() override;
 	void tearDown() override;
