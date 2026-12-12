@@ -157,7 +157,9 @@ public:
 
 	SocketAddress(SocketAddress&& socketAddress) noexcept;
 		/// Creates a SocketAddress by moving another one.
-		/// Afterwards socketAddress is the wildcard IPv4 address with port 0.
+		/// Afterwards socketAddress holds no address: it can be destroyed,
+		/// assigned to, copied and moved, and every other non-static
+		/// member function throws a NullPointerException.
 
 	SocketAddress(const struct sockaddr* addr, poco_socklen_t length);
 		/// Creates a SocketAddress from a native socket address.
@@ -170,7 +172,7 @@ public:
 
 	SocketAddress& operator = (SocketAddress&& socketAddress) noexcept;
 		/// Move-assigns another SocketAddress.
-		/// Afterwards socketAddress is the wildcard IPv4 address with port 0.
+		/// Afterwards socketAddress holds no address (see the move constructor).
 
 	[[nodiscard]] IPAddress host() const;
 		/// Returns the host IP address.
@@ -226,8 +228,7 @@ private:
 	typedef Poco::AutoPtr<Impl> Ptr;
 
 	[[nodiscard]] const Impl* pImpl() const;
-	[[nodiscard]] static const Impl* wildcardImpl();
-		/// Returns the implementation object of a moved-from SocketAddress.
+	[[noreturn]] static void throwNoImpl();
 
 	void newIPv4();
 	void newIPv4(const sockaddr_in*);
@@ -252,8 +253,8 @@ private:
 //
 inline const SocketAddress::Impl* SocketAddress::pImpl() const
 {
-	if (_pImpl != nullptr) return _pImpl.get();
-	return wildcardImpl();
+	if (_pImpl == nullptr) throwNoImpl();
+	return _pImpl.get();
 }
 
 

@@ -39,8 +39,23 @@ public:
 	ICMPSocket(const Socket& socket);
 		/// Creates the ICMPSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
-		/// a ICMPSocketImpl, otherwise an InvalidArgumentException
+		/// an ICMPSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
+
+	ICMPSocket(Socket&& socket);
+		/// Creates the ICMPSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// an ICMPSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
+	ICMPSocket(const ICMPSocket& socket) noexcept;
+		/// Creates the ICMPSocket with the SocketImpl
+		/// from another socket.
+
+	ICMPSocket(ICMPSocket&& socket) noexcept;
+		/// Creates the ICMPSocket with the SocketImpl
+		/// taken from another socket.
 
 	~ICMPSocket() override;
 		/// Destroys the ICMPSocket.
@@ -51,6 +66,19 @@ public:
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	ICMPSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be an ICMPSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
+	ICMPSocket& operator = (const ICMPSocket& socket) noexcept;
+		/// Assignment operator.
+
+	ICMPSocket& operator = (ICMPSocket&& socket) noexcept;
+		/// Move assignment.
 
 	int sendTo(const SocketAddress& address, int flags = 0);
 		/// Sends an ICMP request through
@@ -94,7 +122,7 @@ protected:
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 		///
-		/// The SocketImpl must be a ICMPSocketImpl, otherwise
+		/// The SocketImpl must be an ICMPSocketImpl, otherwise
 		/// an InvalidArgumentException will be thrown.
 };
 

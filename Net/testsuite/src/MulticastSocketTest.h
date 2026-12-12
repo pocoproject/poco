@@ -30,6 +30,7 @@ public:
 	~MulticastSocketTest() override;
 
 	void testMulticast();
+	void testMove();
 
 	void setUp() override;
 	void tearDown() override;

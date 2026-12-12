@@ -28,6 +28,7 @@
 #include "Poco/Random.h"
 #include "Poco/StreamCopier.h"
 #include <sstream>
+#include <utility>
 
 
 using namespace std::string_literals;
@@ -62,11 +63,20 @@ WebSocket::WebSocket(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& 
 WebSocket::WebSocket(const Socket& socket):
 	StreamSocket(socket)
 {
-	checkImpl<WebSocketImpl>(impl());
+	checkImpl<WebSocketImpl>(*this);
+}
+
+
+WebSocket::WebSocket(Socket&& socket):
+	StreamSocket(moveChecked<WebSocketImpl>(std::move(socket)))
+{
 }
 
 
 WebSocket::WebSocket(const WebSocket& socket) noexcept = default;
+
+
+WebSocket::WebSocket(WebSocket&& socket) noexcept = default;
 
 
 WebSocket::~WebSocket()
@@ -76,13 +86,24 @@ WebSocket::~WebSocket()
 
 WebSocket& WebSocket::operator = (const Socket& socket)
 {
-	checkImpl<WebSocketImpl>(socket.impl());
+	checkImpl<WebSocketImpl>(socket);
 	Socket::operator = (socket);
 	return *this;
 }
 
 
+WebSocket& WebSocket::operator = (Socket&& socket)
+{
+	checkImpl<WebSocketImpl>(socket);
+	Socket::operator = (std::move(socket));
+	return *this;
+}
+
+
 WebSocket& WebSocket::operator = (const WebSocket& socket) noexcept = default;
+
+
+WebSocket& WebSocket::operator = (WebSocket&& socket) noexcept = default;
 
 
 int WebSocket::shutdown()

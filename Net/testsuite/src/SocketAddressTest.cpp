@@ -14,8 +14,10 @@
 #include "Poco/Path.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Exception.h"
 #include <iostream>
 #include <type_traits>
+#include <utility>
 
 
 using Poco::Net::SocketAddress;
@@ -27,6 +29,7 @@ using Poco::Net::NoAddressFoundException;
 using Poco::Net::AddressFamilyMismatchException;
 using Poco::Path;
 using Poco::InvalidArgumentException;
+using Poco::NullPointerException;
 
 
 SocketAddressTest::SocketAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -238,12 +241,99 @@ void SocketAddressTest::testMoveNoexcept()
 	SocketAddress sa1("192.168.1.100", 100);
 	SocketAddress sa2(std::move(sa1));
 	assertTrue (sa2.toString() == "192.168.1.100:100");
-	assertTrue (sa1.toString() == "0.0.0.0:0"); // NOLINT(bugprone-use-after-move)
+	try
+	{
+		(void) sa1.toString(); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) sa1.port();
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) sa1.family();
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (sa1 == sa2);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (sa2 == sa1);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (sa1 < sa2);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (sa2 < sa1);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+
+	const SocketAddress copy(sa1);
+	try
+	{
+		(void) copy.toString();
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	const SocketAddress movedTwice(std::move(sa1));
+	try
+	{
+		(void) movedTwice.toString();
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
 
 	SocketAddress sa3;
 	sa3 = std::move(sa2);
 	assertTrue (sa3.toString() == "192.168.1.100:100");
-	assertTrue (sa2.toString() == "0.0.0.0:0"); // NOLINT(bugprone-use-after-move)
+	try
+	{
+		(void) sa2.toString(); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	sa2 = sa3;
+	assertTrue (sa2.toString() == "192.168.1.100:100");
+
+	SocketAddress& self = sa3;
+	sa3 = std::move(self);
+	assertTrue (sa3.toString() == "192.168.1.100:100");
 }
 
 

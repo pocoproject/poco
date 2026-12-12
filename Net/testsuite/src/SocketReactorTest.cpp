@@ -19,6 +19,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/NObserver.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Exception.h"
@@ -27,6 +28,7 @@
 #include <sstream>
 #include <chrono>
 #include <memory>
+#include <utility>
 
 
 using Poco::Net::SocketReactor;
@@ -43,6 +45,7 @@ using Poco::Net::WritableNotification;
 using Poco::Net::TimeoutNotification;
 using Poco::Net::ErrorNotification;
 using Poco::Net::ShutdownNotification;
+using Poco::Net::InvalidSocketException;
 using Poco::NObserver;
 using Poco::Stopwatch;
 using Poco::IllegalStateException;
@@ -835,6 +838,39 @@ void SocketReactorTest::testSocketReactorRemove()
 }
 
 
+void SocketReactorTest::testSocketWithoutImpl()
+{
+	SocketReactor reactor;
+	NObserver<SocketReactorTest, ReadableNotification> obsRead(*this, &SocketReactorTest::onReadable);
+
+	StreamSocket ss(SocketAddress::IPv4);
+	const StreamSocket moved(std::move(ss));
+	try
+	{
+		reactor.addEventHandler(ss, obsRead); // NOLINT(bugprone-use-after-move)
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	assertTrue (!reactor.hasEventHandler(ss, obsRead));
+	assertTrue (!reactor.has(ss));
+	reactor.removeEventHandler(ss, obsRead);
+	reactor.remove(ss);
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket a(server.address());
+	reactor.addEventHandler(a, obsRead);
+	StreamSocket b(std::move(a));
+	assertTrue (reactor.hasEventHandler(b, obsRead));
+	assertTrue (!reactor.hasEventHandler(a, obsRead));
+	reactor.removeEventHandler(a, obsRead); // NOLINT(bugprone-use-after-move)
+	assertTrue (reactor.hasEventHandler(b, obsRead));
+	reactor.removeEventHandler(b, obsRead);
+	assertTrue (!reactor.hasEventHandler(b, obsRead));
+}
+
+
 void SocketReactorTest::testSocketReactorClose()
 {
 	// A reactor with a socket to watch and nothing to do: it polls again
@@ -1003,6 +1039,7 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketConnectorDeadlock);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorWakeup);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorRemove);
+	CppUnit_addTest(pSuite, SocketReactorTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorClose);
 	CppUnit_addTest(pSuite, SocketReactorTest, testConcurrentHandlerRemoval);
 

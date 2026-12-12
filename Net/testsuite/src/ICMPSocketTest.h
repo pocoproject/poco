@@ -28,6 +28,7 @@ public:
 	void testReplyFromOtherAddress();
 	void testSendToReceiveFrom();
 	void testAssign();
+	void testMove();
 	void testMTULoopback();
 	void testMTU();
 

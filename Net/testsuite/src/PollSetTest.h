@@ -34,6 +34,7 @@ public:
 	void testClear();
 	void testCloseOnExec();
 	void testClosedSocketIsRejected();
+	void testSocketWithoutImpl();
 	void testClosedSocketIsNotReported();
 	void testReusedDescriptorIsNotReported();
 	void testReusedDescriptorGetsNewMode();

@@ -189,6 +189,8 @@ protected:
 
 	[[nodiscard]] StreamSocket& socket()
 		/// Returns a reference to the SocketConnector's socket.
+		/// The socket must not be moved from while the connector
+		/// is registered with a reactor.
 	{
 		return _socket;
 	}

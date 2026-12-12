@@ -212,6 +212,8 @@ public:
 	void addEventHandler(const Socket& socket, const Poco::AbstractObserver& observer);
 		/// Registers an event handler with the SocketReactor.
 		///
+		/// Throws an InvalidSocketException if the socket has no SocketImpl.
+		///
 		/// Usage:
 		///     Poco::NObserver<MyEventHandler, SocketNotification> obs(*this, &MyEventHandler::handleMyEvent);
 		///     reactor.addEventHandler(socket, obs);
@@ -221,6 +223,8 @@ public:
 
 	void removeEventHandler(const Socket& socket, const Poco::AbstractObserver& observer);
 		/// Unregisters an event handler with the SocketReactor.
+		///
+		/// A socket without a SocketImpl removes nothing: remove the handlers before the socket is moved from.
 		///
 		/// Usage:
 		///     Poco::NObserver<MyEventHandler, SocketNotification> obs(*this, &MyEventHandler::handleMyEvent);
@@ -241,6 +245,8 @@ public:
 		///
 		/// This removes the socket from the poll set and
 		/// removes all registered event handlers for the socket.
+		///
+		/// A socket without a SocketImpl removes nothing: remove the handlers before the socket is moved from.
 		///
 		/// This is the preferred method for removing sockets during
 		/// cleanup/destruction, as it atomically removes the socket

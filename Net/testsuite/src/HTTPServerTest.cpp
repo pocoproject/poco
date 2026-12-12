@@ -37,6 +37,8 @@
 #include "Poco/Clock.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
+#include "Poco/Exception.h"
+#include "Poco/Mutex.h"
 #include <chrono>
 #include <optional>
 #include <sstream>
@@ -269,6 +271,61 @@ namespace
 		}
 	};
 
+	class SocketMovedOutRequestHandler: public HTTPRequestHandler
+		/// Moves the socket out of the session and sends a complete response through it.
+	{
+	public:
+		SocketMovedOutRequestHandler() = default;
+		~SocketMovedOutRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse&) override;
+	};
+
+
+	void SocketMovedOutRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse&)
+	{
+		Poco::Net::StreamSocket socket(std::move(static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket()));
+		const std::string reply("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+		socket.sendBytes(reply.data(), static_cast<int>(reply.size()));
+	}
+
+
+	class SocketMovedOutThrowingRequestHandler: public HTTPRequestHandler
+		/// Moves the socket out of the session, sends nothing and throws.
+	{
+	public:
+		SocketMovedOutThrowingRequestHandler() = default;
+		~SocketMovedOutThrowingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse&) override;
+	};
+
+
+	void SocketMovedOutThrowingRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse&)
+	{
+		const Poco::Net::StreamSocket socket(std::move(static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket()));
+		throw Poco::RuntimeException("the handler failed");
+	}
+
+
+	class SocketDetachedThrowingRequestHandler: public HTTPRequestHandler
+		/// Takes the socket of the session with detachSocket(), sends nothing and throws.
+	{
+	public:
+		SocketDetachedThrowingRequestHandler() = default;
+		~SocketDetachedThrowingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse&) override;
+	};
+
+
+	void SocketDetachedThrowingRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse&)
+	{
+		const Poco::Net::StreamSocket socket(static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket());
+		throw Poco::RuntimeException("the handler failed");
+	}
+
+
 	class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	{
 	public:
@@ -308,10 +365,54 @@ namespace
 				return new BodyStatusRequestHandler;
 			else if (request.getURI() == "/socketTimeouts")
 				return new SocketTimeoutRequestHandler;
+			else if (request.getURI() == "/socketMovedOut")
+				return new SocketMovedOutRequestHandler;
+			else if (request.getURI() == "/socketMovedOutThrows")
+				return new SocketMovedOutThrowingRequestHandler;
+			else if (request.getURI() == "/socketDetachedThrows")
+				return new SocketDetachedThrowingRequestHandler;
 			else
 				return nullptr;
 		}
 	};
+
+	class TextErrorHandler: public CountingErrorHandler
+		/// Also stores the first line of the display text of the last Poco::Exception reported to it;
+		/// with ENABLE_TRACE, the stack trace follows on the next lines.
+	{
+	public:
+		using CountingErrorHandler::exception;
+
+		TextErrorHandler() = default;
+		~TextErrorHandler() override = default;
+
+		void exception(const Poco::Exception& exc) override;
+
+		[[nodiscard]] std::string text() const;
+
+	private:
+		mutable Poco::FastMutex _mutex;
+		std::string _text;
+	};
+
+
+	void TextErrorHandler::exception(const Poco::Exception& exc)
+	{
+		{
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			const std::string text = exc.displayText();
+			_text = text.substr(0, text.find('\n'));
+		}
+		CountingErrorHandler::exception(exc);
+	}
+
+
+	std::string TextErrorHandler::text() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _text;
+	}
+
 
 	class DerivedHTTPServer: public HTTPServer
 		/// Its destructor runs while the server thread is still running.
@@ -1473,6 +1574,77 @@ void HTTPServerTest::testStopEndsIdleKeepAliveConnection()
 }
 
 
+void HTTPServerTest::testSocketMovedOut()
+{
+	for (const bool keepAlive: {false, true})
+	{
+		CountingErrorHandler handler;
+		ErrorHandlerGuard guard(handler);
+
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+		srv.start();
+
+		HTTPClientSession cs("127.0.0.1", svs.address().port());
+		cs.setTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		cs.setKeepAlive(keepAlive);
+		HTTPRequest request("GET", "/socketMovedOut", HTTPMessage::HTTP_1_1);
+		cs.sendRequest(request);
+		HTTPResponse response;
+		std::string rbody;
+		StreamCopier::copyToString(cs.receiveResponse(response), rbody);
+		assertTrue (response.getStatus() == HTTPResponse::HTTP_OK);
+		assertTrue (rbody.empty());
+
+		// The connection releases its socket only after it has reported its exceptions.
+		char c = 0;
+		assertEqual (0, cs.socket().receiveBytes(&c, 1));
+		assertEqual (0, handler.reports());
+	}
+}
+
+
+void HTTPServerTest::testSocketMovedOutThrows()
+{
+	assertOnlyHandlerExceptionReported("/socketMovedOutThrows");
+}
+
+
+void HTTPServerTest::testSocketDetachedThrows()
+{
+	assertOnlyHandlerExceptionReported("/socketDetachedThrows");
+}
+
+
+void HTTPServerTest::assertOnlyHandlerExceptionReported(const std::string& uri)
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(5, 0);
+
+	for (const bool keepAlive: {false, true})
+	{
+		TextErrorHandler handler;
+		ErrorHandlerGuard guard(handler);
+
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+		srv.start();
+
+		Poco::Net::StreamSocket cs(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+		cs.setReceiveTimeout(RECEIVE_TIMEOUT);
+		std::string request("GET " + uri + " HTTP/1.1\r\nHost: localhost\r\n");
+		if (!keepAlive) request += "Connection: close\r\n";
+		request += "\r\n";
+		cs.sendBytes(request.data(), static_cast<int>(request.size()));
+
+		// The connection releases its socket only after it has reported its exceptions.
+		char c = 0;
+		assertEqual (0, cs.receiveBytes(&c, 1));
+		assertEqual (1, handler.reports());
+		assertEqual ("Runtime exception: the handler failed", handler.text());
+	}
+}
+
+
 CppUnit::Test* HTTPServerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTTPServerTest");
@@ -1516,6 +1688,9 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testParallelKeepAliveSessions);
 	CppUnit_addTest(pSuite, HTTPServerTest, testDestroyRunningSubclass);
 	CppUnit_addTest(pSuite, HTTPServerTest, testStopEndsIdleKeepAliveConnection);
+	CppUnit_addTest(pSuite, HTTPServerTest, testSocketMovedOut);
+	CppUnit_addTest(pSuite, HTTPServerTest, testSocketMovedOutThrows);
+	CppUnit_addTest(pSuite, HTTPServerTest, testSocketDetachedThrows);
 
 	return pSuite;
 }

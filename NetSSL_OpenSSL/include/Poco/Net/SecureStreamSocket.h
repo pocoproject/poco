@@ -147,6 +147,21 @@ public:
 		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	SecureStreamSocket(Socket&& socket);
+		/// Creates the SecureStreamSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
+	SecureStreamSocket(const SecureStreamSocket& socket) noexcept;
+		/// Creates the SecureStreamSocket with the SocketImpl
+		/// from another socket.
+
+	SecureStreamSocket(SecureStreamSocket&& socket) noexcept;
+		/// Creates the SecureStreamSocket with the SocketImpl
+		/// taken from another socket.
+
 	~SecureStreamSocket() override;
 		/// Destroys the StreamSocket.
 
@@ -156,6 +171,19 @@ public:
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	SecureStreamSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a SecureStreamSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
+	SecureStreamSocket& operator = (const SecureStreamSocket& socket) noexcept;
+		/// Assignment operator.
+
+	SecureStreamSocket& operator = (SecureStreamSocket&& socket) noexcept;
+		/// Move assignment.
 
 	[[nodiscard]] bool havePeerCertificate() const;
 		/// Returns true iff the peer has presented a

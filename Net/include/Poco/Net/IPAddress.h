@@ -81,7 +81,9 @@ public:
 
 	IPAddress(IPAddress&& addr) noexcept;
 		/// Creates an IPAddress by moving another one.
-		/// Afterwards addr is the wildcard IPv4 address.
+		/// Afterwards addr holds no address: it can be destroyed,
+		/// assigned to, copied and moved, and every other non-static
+		/// member function throws a NullPointerException.
 
 	explicit IPAddress(Family family);
 		/// Creates a wildcard (zero) IPAddress for the
@@ -136,7 +138,7 @@ public:
 
 	IPAddress& operator = (IPAddress&& addr) noexcept;
 		/// Move-assigns an IPAddress.
-		/// Afterwards addr is the wildcard IPv4 address.
+		/// Afterwards addr holds no address (see the move constructor).
 
 	[[nodiscard]] bool isV4() const;
 	[[nodiscard]] bool isV6() const;
@@ -390,8 +392,7 @@ private:
 	typedef Poco::AutoPtr<Impl> Ptr;
 
 	[[nodiscard]] const Impl* pImpl() const;
-	[[nodiscard]] static const Impl* wildcardImpl();
-		/// Returns the implementation object of a moved-from IPAddress.
+	[[noreturn]] static void throwNoImpl();
 
 	void newIPv4();
 	void newIPv4(const void* hostAddr);
@@ -424,8 +425,8 @@ inline bool IPAddress::isV6() const
 
 inline const IPAddress::Impl* IPAddress::pImpl() const
 {
-	if (_pImpl != nullptr) return _pImpl.get();
-	return wildcardImpl();
+	if (_pImpl == nullptr) throwNoImpl();
+	return _pImpl.get();
 }
 
 

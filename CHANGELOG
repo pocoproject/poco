@@ -279,17 +279,21 @@ Breaking Changes:
   sooner and is then rejected.
 - PR #5855 Poco::XML::SAXParser and Poco::XML::DOMParser are not copyable; a copy deleted the
   parser engine twice.
-- The build option POCO_NEW_STATE_ON_MOVE is removed. Poco::Net::Socket, StreamSocket,
-  DatagramSocket, RawSocket and WebSocket have no move constructor and no move assignment: a
-  socket passed to std::move() is copied, and the source remains a valid socket that shares the
-  SocketImpl, so close() on the source also closes the connection of the destination. Defining
-  the macro has no effect. Socket::isNull() is deprecated and always returns false. The copy
-  constructors and copy assignments of these classes and the copy assignment of DialogSocket are
-  noexcept. The free function swap() exchanges two sockets, and for a DialogSocket also the
-  receive buffer; a swap of sockets of two different classes does not compile.
-- Poco::Net::IPAddress and SocketAddress copies share the implementation object, and the copy
-  operations are noexcept. A moved-from address reads as the IPv4 wildcard address 0.0.0.0
-  (0.0.0.0:0 for a SocketAddress); its accessors no longer throw a Poco::NullPointerException.
+- PR #5890 The build option POCO_NEW_STATE_ON_MOVE is removed; defining the macro has no effect.
+  All socket classes (Poco::Net::Socket and its subclasses, also in NetSSL) have noexcept move
+  constructors and move assignments in every build. A moved-from socket has no SocketImpl: isNull()
+  returns true, close() and the destructor do nothing, it can be assigned to, copied, moved,
+  swapped, compared and converted, and every other non-static member function throws an
+  InvalidSocketException. impl() throws too and never returns a null pointer. Code that used a
+  socket after std::move() must copy it instead; moving a socket into an object of a base class or
+  into a by-value parameter also leaves the source without a SocketImpl. A class that holds a
+  socket and has move operations may only call close() on it in its destructor, or must test
+  isNull() first. A subclass that declares a destructor or copy operations must declare move
+  operations to be moved. The copy operations of the socket classes are noexcept, except the copy
+  constructor of DialogSocket, which allocates its receive buffer. swap(Socket&, Socket&) and
+  swap(DialogSocket&, DialogSocket&) exchange two sockets, and a swap of sockets of two different
+  classes does not compile; std::swap() of two objects of another socket class uses the move
+  operations.
 - GH #5733 Poco::Net::HTTPMessage and Poco::Net::HTTPServerParams no longer decode RFC 2047
   encoded words in HTTP field values by default; setAutoDecode(true), setAutoDecodeHeaders(true)
   and getDecoded() remain.
@@ -717,6 +721,17 @@ Bug Fixes and Improvements:
   has no protocol version left enabled throws SSLContextException when its credentials are
   acquired, instead of using the system default protocols on Windows versions that need the
   legacy SCHANNEL_CRED structure.
+- PR #5890 Poco::Net::IPAddress and SocketAddress copies share the implementation object, and the
+  copy operations are noexcept. A moved-from address throws a Poco::NullPointerException on use; a
+  copy of it is another address without an implementation object, and a self-move leaves an
+  address unchanged.
+- PR #5890 Poco::Data::Session::close() does nothing on a moved-from session; it threw a
+  Poco::NullPointerException.
+- PR #5890 Poco::Net::HTTPServerConnection sends no error response when the request handler took
+  the socket of the session, with detachSocket() or by a move, and then threw an exception that is
+  not a Poco::Net::MessageException; the ErrorHandler receives that exception instead of the failure
+  of the error response.
+- PR #5890 Poco::Net::DialogSocket keeps its unread bytes when it is assigned to itself.
 
 
 Release 1.15.4 (2026-09-22)
