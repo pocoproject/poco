@@ -230,7 +230,7 @@ protected:
 	void buildFileList(std::set<std::string>& files)
 	{
 		std::set<std::string> temp;
-		std::string includes = config().getString("PocoDoc.files.include");
+		std::string includes = config().getString("PocoDoc.files.include", "");
 		std::string excludes = config().getString("PocoDoc.files.exclude", "");
 		StringTokenizer incTokenizer(includes, ",\n", StringTokenizer::TOK_IGNORE_EMPTY | StringTokenizer::TOK_TRIM);
 		for (StringTokenizer::Iterator it = incTokenizer.begin(); it != incTokenizer.end(); ++it)

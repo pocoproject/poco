@@ -1,0 +1,58 @@
+<AppConfig>
+	<!--
+		A small run of PocoDoc for CI: two headers of Foundation, a page and the
+		resources. POCO_BASE is the source tree, POCODOC_OUTPUT the output
+		directory. Run with: PocoDoc -f PocoDoc/cfg/ci-pocodoc.xml
+	-->
+	<PocoBase>${system.env.POCO_BASE}</PocoBase>
+	<PocoDoc>
+		<files>
+			<include>
+				${PocoBase}/Foundation/include/Poco/Ascii.h
+				${PocoBase}/Foundation/include/Poco/Path.h
+			</include>
+			<exclude>
+			</exclude>
+		</files>
+		<pages>
+			${PocoBase}/PocoDoc/pages/*.page
+		</pages>
+		<resources>
+			${PocoBase}/PocoDoc/resources/css,
+			${PocoBase}/PocoDoc/resources/js,
+			${PocoBase}/PocoDoc/resources/images,
+			${PocoBase}/PocoDoc/resources/index.thtml
+		</resources>
+		<compiler>
+			<unix>
+				<exec>g++</exec>
+				<options>
+					-I${PocoBase}/Foundation/include,
+					-E,
+					-C,
+					-DPOCO_NO_GCC_API_ATTRIBUTE,
+					-DPOCO_DOC,
+					-xc++
+				</options>
+				<usePipe>true</usePipe>
+			</unix>
+			<windows>
+				<exec>cl</exec>
+				<options>
+					/nologo,
+					/I${PocoBase}/Foundation/include,
+					/E,
+					/C,
+					/DPOCO_NO_WINDOWS_H,
+					/DPOCO_DOC,
+					/TP
+				</options>
+				<usePipe>true</usePipe>
+			</windows>
+		</compiler>
+		<output>${system.env.POCODOC_OUTPUT}</output>
+		<language>EN</language>
+		<charset>utf-8</charset>
+		<software>POCO C++ Libraries</software>
+	</PocoDoc>
+</AppConfig>

@@ -1,0 +1,29 @@
+<AppConfig>
+	<!--
+		PocoDoc for pages only, with an empty list of headers: a user manual
+		with no reference pages. POCO_BASE is the source tree, POCODOC_OUTPUT
+		the output directory. Run with: PocoDoc -f PocoDoc/cfg/ci-pocodoc-pages.xml
+	-->
+	<PocoBase>${system.env.POCO_BASE}</PocoBase>
+	<PocoDoc>
+		<files>
+			<include>
+			</include>
+			<exclude>
+			</exclude>
+		</files>
+		<pages>
+			${PocoBase}/PocoDoc/pages/*.page
+		</pages>
+		<resources>
+			${PocoBase}/PocoDoc/resources/css,
+			${PocoBase}/PocoDoc/resources/js,
+			${PocoBase}/PocoDoc/resources/images,
+			${PocoBase}/PocoDoc/resources/index.thtml
+		</resources>
+		<output>${system.env.POCODOC_OUTPUT}</output>
+		<language>EN</language>
+		<charset>utf-8</charset>
+		<software>POCO C++ Libraries</software>
+	</PocoDoc>
+</AppConfig>
