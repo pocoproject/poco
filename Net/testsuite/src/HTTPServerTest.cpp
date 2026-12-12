@@ -27,9 +27,11 @@
 #include "Poco/Net/HTTPAuthenticationParams.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPServerSession.h"
+#include "Poco/Net/HTMLForm.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/NumberFormatter.h"
+#include "Poco/NumberParser.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/FileStream.h"
 #include "Poco/TemporaryFile.h"
@@ -134,6 +136,17 @@ namespace
 		{
 			response().set("X-Field", "a\r\nSet-Cookie: injected=1");
 			response().send();
+		}
+	};
+
+	class ErrorMessageRequestHandler: public AbstractHTTPRequestHandler
+		/// Its run() fails with the text of a Poco::Exception which repeats a
+		/// value of the request, as the parsers of Poco do.
+	{
+	public:
+		void run() override
+		{
+			(void) Poco::NumberParser::parse(form().get("n", ""));
 		}
 	};
 
@@ -286,6 +299,8 @@ namespace
 				return new LineBreakRedirectRequestHandler;
 			else if (request.getURI() == "/lineBreakSend")
 				return new LineBreakSendRequestHandler;
+			else if (request.getURI().starts_with("/errorMessage?"))
+				return new ErrorMessageRequestHandler;
 			else if (request.getURI() == "/echoField")
 				return new EchoFieldRequestHandler;
 			else if (request.getURI() == "/auth")
@@ -1216,6 +1231,19 @@ void HTTPServerTest::testFieldNameWhitespace()
 }
 
 
+void HTTPServerTest::testErrorResponseMarkup()
+{
+	HTTPServerParams* pParams = new HTTPServerParams;
+	pParams->setKeepAlive(false);
+	const std::optional<std::string> response = exchangeUntilClosed(pParams,
+		"GET /errorMessage?n=%3Cscript%3Ealert(1)%3C%2Fscript%3E HTTP/1.1\r\nHost: test\r\n\r\n", false);
+	assertTrue (response.has_value());
+	assertTrue (response->compare(0, 12, "HTTP/1.1 500") == 0);
+	assertTrue (response->find("<script>") == std::string::npos);
+	assertTrue (response->find("&lt;script&gt;alert(1)&lt;/script&gt;") != std::string::npos);
+}
+
+
 void HTTPServerTest::testRedirectLineBreak()
 {
 	HTTPServerParams* pParams = new HTTPServerParams;
@@ -1506,6 +1534,7 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testIncompleteFixedLengthRequest);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketTimeouts);
 	CppUnit_addTest(pSuite, HTTPServerTest, testFieldNameWhitespace);
+	CppUnit_addTest(pSuite, HTTPServerTest, testErrorResponseMarkup);
 	CppUnit_addTest(pSuite, HTTPServerTest, testRedirectLineBreak);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSendLineBreak);
 	CppUnit_addTest(pSuite, HTTPServerTest, testEchoDecodedLineBreak);

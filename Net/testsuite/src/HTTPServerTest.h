@@ -53,6 +53,7 @@ public:
 	void testIncompleteFixedLengthRequest();
 	void testSocketTimeouts();
 	void testFieldNameWhitespace();
+	void testErrorResponseMarkup();
 	void testRedirectLineBreak();
 	void testSendLineBreak();
 	void testEchoDecodedLineBreak();

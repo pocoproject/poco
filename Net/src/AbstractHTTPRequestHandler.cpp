@@ -16,14 +16,29 @@
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTMLForm.h"
+#include "Poco/Net/EscapeHTMLStream.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Exception.h"
+#include <sstream>
 
 
 using Poco::NumberFormatter;
 
 
 namespace Poco::Net {
+
+
+namespace
+{
+	std::string escapeHTML(const std::string& text)
+	{
+		std::ostringstream ostr;
+		EscapeHTMLOutputStream escaped(ostr);
+		escaped << text;
+		escaped.flush();
+		return ostr.str();
+	}
+}
 
 
 AbstractHTTPRequestHandler::AbstractHTTPRequestHandler():
@@ -99,7 +114,9 @@ void AbstractHTTPRequestHandler::sendErrorResponse(HTTPResponse::HTTPStatus stat
 	page += statusAndReason;
 	page += "</H1>";
 	page += "<P>";
-	page += message;
+	// The message repeats what came with the request wherever it is the text of
+	// an exception of a parser, such as Poco::SyntaxException of NumberParser.
+	page += escapeHTML(message);
 	page += "</P></BODY></HTML>";
 	response().sendBuffer(page.data(), page.size());
 }
