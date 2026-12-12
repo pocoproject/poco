@@ -26,6 +26,12 @@ else()
 
 	set_property(TARGET _BUNDLED_ZLIB PROPERTY POSITION_INDEPENDENT_CODE ON)
 
+	# Each library that links the bundled zlib keeps it to itself, as a DLL does
+	# on Windows: a shared library exports no zlib symbols. Otherwise a process
+	# that also loads another zlib (libnode, a system libz) gets one of the two
+	# for both, chosen by load order.
+	set_property(TARGET _BUNDLED_ZLIB PROPERTY C_VISIBILITY_PRESET hidden)
+
 	target_include_directories(_BUNDLED_ZLIB
 		PUBLIC
 			$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
