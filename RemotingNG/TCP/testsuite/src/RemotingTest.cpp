@@ -787,7 +787,7 @@ public:
 		if (username == "user" || username == "admin")
 		{
 			_lastUsername = username;
-			iterations = 1000;
+			iterations = Poco::RemotingNG::TCP::SCRAMClientAuthenticator::MIN_ITERATIONS;
 			return "salt";
 		}
 		else return "";
@@ -821,6 +821,20 @@ public:
 
 private:
 	std::string _lastUsername;
+};
+
+
+class LowIterationSCRAMAuthenticator: public MockSCRAMAuthenticator
+	/// Announces one PBKDF2 iteration less than the default minimum of the client.
+{
+public:
+	// SCRAMAuthenticator
+	std::string saltForUser(const std::string& username, int& iterations) override
+	{
+		const std::string salt = MockSCRAMAuthenticator::saltForUser(username, iterations);
+		iterations = Poco::RemotingNG::TCP::SCRAMClientAuthenticator::MIN_ITERATIONS - 1;
+		return salt;
+	}
 };
 
 
@@ -1746,6 +1760,59 @@ void RemotingTest::testSCRAMConversationOtherConnection()
 	}
 	assert (result.done());
 	assert (result.credentials().getAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME) == "admin");
+}
+
+
+void RemotingTest::testSCRAMClientRefusesLowIterationCount()
+{
+	ITester::Ptr pTester = createProxy(_objectURI);
+
+	Poco::AutoPtr<TesterProxy> pProxy = pTester.cast<TesterProxy>();
+	Poco::RemotingNG::TCP::Transport& trans = static_cast<Poco::RemotingNG::TCP::Transport&>(pProxy->remoting__transport());
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, "user");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "pass");
+	trans.setCredentials(creds);
+	trans.setAuthenticator(new Poco::RemotingNG::TCP::SCRAMClientAuthenticator);
+
+	_pListener->setAuthenticator(new LowIterationSCRAMAuthenticator);
+
+	try
+	{
+		pTester->testAuthenticated();
+		fail("too few iterations - must throw");
+	}
+	catch (Poco::RemotingNG::AuthenticationFailedException& exc)
+	{
+		assertMessageEqual ("The server announced 4095 PBKDF2 iterations, fewer than the minimum of 4096", exc.message());
+	}
+
+	// The refusal leaves no state behind: the same Transport authenticates once the
+	// server announces enough iterations.
+	_pListener->setAuthenticator(new MockSCRAMAuthenticator);
+
+	pTester->testAuthenticated();
+}
+
+
+void RemotingTest::testSCRAMClientLowerMinimumIterationCount()
+{
+	ITester::Ptr pTester = createProxy(_objectURI);
+
+	Poco::AutoPtr<TesterProxy> pProxy = pTester.cast<TesterProxy>();
+	Poco::RemotingNG::TCP::Transport& trans = static_cast<Poco::RemotingNG::TCP::Transport&>(pProxy->remoting__transport());
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, "user");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "pass");
+	trans.setCredentials(creds);
+	trans.setAuthenticator(new Poco::RemotingNG::TCP::SCRAMClientAuthenticator(
+		Poco::RemotingNG::TCP::SCRAMClientAuthenticator::MIN_ITERATIONS - 1));
+
+	_pListener->setAuthenticator(new LowIterationSCRAMAuthenticator);
+
+	pTester->testAuthenticated();
 }
 
 
@@ -3838,6 +3905,8 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedUpdatedSCRAMCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testAuthenticatedMultipleSCRAMCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testSCRAMConversationOtherConnection);
+	CppUnit_addTest(pSuite, RemotingTest, testSCRAMClientRefusesLowIterationCount);
+	CppUnit_addTest(pSuite, RemotingTest, testSCRAMClientLowerMinimumIterationCount);
 	CppUnit_addTest(pSuite, RemotingTest, testPermission);
 	CppUnit_addTest(pSuite, RemotingTest, testNoPermission);
 	CppUnit_addTest(pSuite, RemotingTest, testTimeout);

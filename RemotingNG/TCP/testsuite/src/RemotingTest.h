@@ -58,6 +58,8 @@ public:
 	void testAuthenticatedUpdatedSCRAMCredentials();
 	void testAuthenticatedMultipleSCRAMCredentials();
 	void testSCRAMConversationOtherConnection();
+	void testSCRAMClientRefusesLowIterationCount();
+	void testSCRAMClientLowerMinimumIterationCount();
 	void testPermission();
 	void testNoPermission();
 	void testTimeout();
