@@ -67,7 +67,7 @@ do
 done
 
 if [ -z "$docConfig" ] ; then
-	docConfig=$POCO_BASE/PocoDoc/cfg/mkdocumentation.xml
+	docConfig="--config=$POCO_BASE/PocoDoc/cfg/mkdocumentation.xml"
 fi
 
 if [ "$specfile" != "" ] ; then

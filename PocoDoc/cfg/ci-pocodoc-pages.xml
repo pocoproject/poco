@@ -3,6 +3,7 @@
 		PocoDoc for pages only, with an empty list of headers: a user manual
 		with no reference pages. POCO_BASE is the source tree, POCODOC_OUTPUT
 		the output directory. Run with: PocoDoc -f PocoDoc/cfg/ci-pocodoc-pages.xml
+		(on Windows: PocoDoc /config=PocoDoc\cfg\ci-pocodoc-pages.xml)
 	-->
 	<PocoBase>${system.env.POCO_BASE}</PocoBase>
 	<PocoDoc>

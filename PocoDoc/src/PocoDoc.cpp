@@ -492,6 +492,15 @@ protected:
 	{
 		if (!_helpRequested)
 		{
+			if (!args.empty())
+			{
+				// PocoDoc takes options only. An argument left over is most often an option in the style
+				// of another platform: on Windows options start with a slash (/config=file), --config=file
+				// is no option there. Going on would write a documentation without the configuration.
+				std::cerr << "Unexpected argument: " << args[0] << std::endl;
+				displayHelp();
+				return Application::EXIT_USAGE;
+			}
 			Poco::DateTime now;
 			config().setString("PocoDoc.date", Poco::DateTimeFormatter::format(now, "%Y-%m-%d"));
 			config().setString("PocoDoc.year", Poco::DateTimeFormatter::format(now, "%Y"));

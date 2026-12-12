@@ -1100,6 +1100,9 @@ jobs:
         # mkdoc runs PocoDoc on Linux only. Here it runs on Windows: two headers
         # of Foundation preprocessed by cl, and a run with pages only (an empty
         # list of headers). Each must succeed and write its pages.
+        # On Windows the options of PocoDoc start with a slash: --config=file is no
+        # option there. PocoDoc must refuse it; it used to go on without the
+        # configuration and to write an empty documentation to .\doc.
         shell: pwsh
         run: |
           $env:POCO_BASE = "$pwd"
@@ -1107,9 +1110,12 @@ jobs:
             @{ cfg = 'ci-pocodoc'; files = @('index.html', 'samplePage.html', 'Poco.Ascii.html', 'Poco.Path.html') },
             @{ cfg = 'ci-pocodoc-pages'; files = @('index.html', 'samplePage.html') }
           )
+          $env:POCODOC_OUTPUT = "$pwd\pocodoc-unix-option"
+          & cmake-build\bin\PocoDoc.exe "--config=$pwd\PocoDoc\cfg\ci-pocodoc-pages.xml"
+          if ($LASTEXITCODE -ne 64) { Write-Error "PocoDoc --config=: exit $LASTEXITCODE, expected 64 (usage)"; exit 1 }
           foreach ($run in $runs) {
             $env:POCODOC_OUTPUT = "$pwd\pocodoc-$($run.cfg)"
-            & cmake-build\bin\PocoDoc.exe "--config=$pwd\PocoDoc\cfg\$($run.cfg).xml"
+            & cmake-build\bin\PocoDoc.exe "/config=$pwd\PocoDoc\cfg\$($run.cfg).xml"
             if ($LASTEXITCODE -ne 0) { Write-Error "PocoDoc $($run.cfg): exit $LASTEXITCODE"; exit 1 }
             foreach ($f in $run.files) {
               if (-not (Test-Path "$env:POCODOC_OUTPUT\$f")) { Write-Error "PocoDoc $($run.cfg): $f was not written"; exit 1 }
