@@ -28,6 +28,12 @@ public:
 	void testHostKeyReuse();
 	void testServerStartStop();
 	void testClientConnect();
+	void testHostKeyNotKnownRejected();
+	void testHostKeyVerifier();
+	void testHostKeyFromKnownHostsFile();
+	void testHostKeyOfAnotherType();
+	void testHostKeyAddedToKnownHosts();
+	void testHostKeyIgnoresSSHConfigFile();
 	void testPasswordAuth();
 	void testPasswordAuthFail();
 	void testPublicKeyAuthUserNameMustEqualKeyFileName();
