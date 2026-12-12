@@ -449,6 +449,15 @@ public:
 		/// After a logger has been destroyed, all references to it
 		/// become invalid.
 
+	static bool destroy(const std::string& name, const Logger& logger);
+		/// Destroys the logger with the specified name only if it is the
+		/// given logger, and returns whether it was destroyed. The check
+		/// and the removal are one step, so a logger of the same name that
+		/// another thread created in the meantime is never destroyed.
+		///
+		/// After a logger has been destroyed, all references to it
+		/// become invalid.
+
 	static void shutdown();
 		/// Shuts down the logging framework: detaches and releases the
 		/// channels of all existing Loggers, so that channel resources

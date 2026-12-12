@@ -856,6 +856,27 @@ void LoggerTest::testGetDuringDestroy()
 }
 
 
+void LoggerTest::testDestroyOnlySameLogger()
+{
+	const std::string name("TestLogger.DestroyOnlySame");
+	const Logger::Ptr pOld(&Logger::get(name), true);
+	Logger::destroy(name);
+	Logger& now = Logger::get(name);
+	assertTrue (&now != pOld.get());
+
+	// The logger registered under the name is another one: nothing happens.
+	assertFalse (Logger::destroy(name, *pOld));
+	assertTrue (Logger::has(name).get() == &now);
+
+	// A name nobody uses: nothing happens.
+	assertFalse (Logger::destroy("TestLogger.DestroyOnlySame.None", now));
+
+	// The very logger: destroyed.
+	assertTrue (Logger::destroy(name, now));
+	assertTrue (Logger::has(name).isNull());
+}
+
+
 void LoggerTest::testConcurrentSetLevel()
 {
 	Logger& logger = Logger::get("TestLogger.ConcurrentLevel");
@@ -1183,6 +1204,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testLogDuringDestructionOfReplaced);
 	CppUnit_addTest(pSuite, LoggerTest, testGetDuringDestructionOfDetached);
 	CppUnit_addTest(pSuite, LoggerTest, testGetDuringDestroy);
+	CppUnit_addTest(pSuite, LoggerTest, testDestroyOnlySameLogger);
 	CppUnit_addTest(pSuite, LoggerTest, testConcurrentSetLevel);
 	CppUnit_addTest(pSuite, LoggerTest, testReplacedChannelReleased);
 	CppUnit_addTest(pSuite, LoggerTest, testReplaceChannelWithMessageOnItsWay);

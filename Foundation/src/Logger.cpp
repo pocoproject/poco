@@ -464,6 +464,23 @@ void Logger::destroy(const std::string& name)
 }
 
 
+bool Logger::destroy(const std::string& name, const Logger& logger)
+{
+	// As in destroy(name), the logger is let go of after the mutex.
+	Ptr pLogger;
+	{
+		Mutex::ScopedLock lock(mapMutex());
+
+		LoggerMap& map = loggerMap();
+		const LoggerMap::iterator it = map.find(name);
+		if (it == map.end() || it->second.get() != &logger) return false;
+		pLogger = std::move(it->second);
+		map.erase(it);
+	}
+	return true;
+}
+
+
 void Logger::names(std::vector<std::string>& names)
 {
 	Mutex::ScopedLock lock(mapMutex());
