@@ -207,7 +207,8 @@ WebSocketImpl* WebSocket::connect(HTTPClientSession& cs, HTTPRequest& request, H
 	{
 		cs.proxyTunnel();
 	}
-	std::string key = createKey();
+	std::string key = request.get("Sec-WebSocket-Key"s, ""s);
+	if (key.empty()) key = createKey();
 	request.set("Connection"s, "Upgrade"s);
 	request.set("Upgrade"s, "websocket"s);
 	request.set("Sec-WebSocket-Version"s, WEBSOCKET_VERSION);
