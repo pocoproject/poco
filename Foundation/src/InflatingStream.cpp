@@ -368,15 +368,17 @@ std::streamsize InflatingStreamBuf::writeToDevice(const char* buffer, std::strea
 			if (!_pOstr->good()) throw IOException("Failed writing inflated data to output stream");
 			break;
 		}
+		if (rc == Z_BUF_ERROR && _pZstr->avail_in == 0) break; // all input is used, and no output is pending
 		if (rc != Z_OK) throw IOException(zError(rc));
 		if (_pZstr->avail_out == 0)
 		{
+			// inflate() may hold more output, also when all input is used
 			_pOstr->write(_buffer, INFLATE_BUFFER_SIZE);
 			if (!_pOstr->good()) throw IOException("Failed writing inflated data to output stream");
 			_pZstr->next_out  = (unsigned char*) _buffer;
 			_pZstr->avail_out = INFLATE_BUFFER_SIZE;
 		}
-		if (_pZstr->avail_in == 0)
+		else if (_pZstr->avail_in == 0)
 		{
 			_pOstr->write(_buffer, INFLATE_BUFFER_SIZE - _pZstr->avail_out);
 			if (!_pOstr->good()) throw IOException("Failed writing inflated data to output stream");

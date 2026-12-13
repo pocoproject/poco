@@ -147,6 +147,43 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string fixedHuffmanMatches(std::size_t literals, std::size_t matches, bool last)
+	{
+		// a deflate block with fixed Huffman codes (RFC 1951, section 3.2.6): literals 'a',
+		// then matches of length 258 at distance 1, then the end of the block
+		std::string stream;
+		unsigned bits = 0;
+		int count = 0;
+		const auto put = [&](unsigned value, int length)
+		{
+			bits |= value << count;
+			count += length;
+			while (count >= 8)
+			{
+				stream += static_cast<char>(bits & 0xFF);
+				bits >>= 8;
+				count -= 8;
+			}
+		};
+		const auto putCode = [&](unsigned code, int length)
+		{
+			// Huffman codes are packed starting with their most significant bit
+			for (int i = length - 1; i >= 0; --i) put((code >> i) & 1, 1);
+		};
+		put(last ? 1 : 0, 1); // last block
+		put(1, 2); // fixed Huffman codes
+		for (std::size_t i = 0; i < literals; ++i) putCode(0x91, 8); // 'a'
+		for (std::size_t i = 0; i < matches; ++i)
+		{
+			putCode(0xC5, 8); // length 258
+			putCode(0, 5);    // distance 1
+		}
+		putCode(0, 7); // end of block
+		if (count > 0) stream += static_cast<char>(bits);
+		return stream;
+	}
+
+
 	bool readFails(std::istream& istr)
 	{
 		std::string data;
@@ -557,7 +594,7 @@ void ZLibTest::testInflateResetAfterTrailerError()
 void ZLibTest::testInflateResetAfterPartialRead()
 {
 	const std::string random = incompressible(50000); // larger than the input buffer
-	struct
+	const struct
 	{
 		InflatingStreamBuf::StreamType inflateType;
 		DeflatingStreamBuf::StreamType deflateType;
@@ -566,7 +603,7 @@ void ZLibTest::testInflateResetAfterPartialRead()
 		{InflatingStreamBuf::STREAM_ZLIB, DeflatingStreamBuf::STREAM_ZLIB},
 		{InflatingStreamBuf::STREAM_GZIP, DeflatingStreamBuf::STREAM_GZIP}
 	};
-	struct
+	const struct
 	{
 		std::string first;
 		std::size_t read;
@@ -839,7 +876,7 @@ void ZLibTest::testInflateOutputReset()
 	const std::string second = "abcdefabcdefabcdefabcdefabcdefabcdef\n";
 	for (const auto& first: {std::string("short first text\n"), random})
 	{
-		for (bool flush: {false, true})
+		for (const bool flush: {false, true})
 		{
 			std::stringstream buffer;
 			InflatingOutputStream inflater(buffer);
@@ -992,6 +1029,35 @@ void ZLibTest::testInflateOutputWriteAfterError()
 }
 
 
+void ZLibTest::testInflateOutputPendingOutput()
+{
+	// The input ends when the output buffer of 32768 bytes is full and two bytes of the last match are
+	// pending: 262 + 126 * 258 = 32770 bytes. The stream ends with the byte that holds the last match.
+	const std::string stream = fixedHuffmanMatches(262, 126, true);
+	std::stringstream buffer;
+	InflatingOutputStream inflater(buffer, -15);
+	inflater.write(stream.data(), static_cast<std::streamsize>(stream.size()));
+	assertEqual (0, inflater.close());
+	assertTrue (buffer.str() == std::string(32770, 'a'));
+
+	std::stringstream source(stream);
+	InflatingInputStream inflater2(source, -15);
+	std::string data;
+	StreamCopier::copyToString(inflater2, data);
+	assertTrue (data == std::string(32770, 'a'));
+
+	// the input written before flush() ends with a block that fills the output buffer: 260 + 126 * 258 = 32768
+	std::stringstream buffer2;
+	InflatingOutputStream inflater3(buffer2, -15);
+	inflater3 << fixedHuffmanMatches(260, 126, false);
+	inflater3.flush();
+	assertTrue (inflater3.good());
+	inflater3 << storedBlock("", true);
+	assertEqual (0, inflater3.close());
+	assertTrue (buffer2.str() == std::string(32768, 'a'));
+}
+
+
 void ZLibTest::setUp()
 {
 }
@@ -1036,6 +1102,7 @@ CppUnit::Test* ZLibTest::suite()
 	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputIncomplete);
 	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputFlushFailure);
 	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputWriteAfterError);
+	CppUnit_addTest(pSuite, ZLibTest, testInflateOutputPendingOutput);
 
 	return pSuite;
 }

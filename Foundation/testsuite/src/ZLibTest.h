@@ -52,6 +52,7 @@ public:
 	void testInflateOutputIncomplete();
 	void testInflateOutputFlushFailure();
 	void testInflateOutputWriteAfterError();
+	void testInflateOutputPendingOutput();
 
 	void setUp() override;
 	void tearDown() override;
