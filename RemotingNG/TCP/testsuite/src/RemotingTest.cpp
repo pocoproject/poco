@@ -1816,6 +1816,38 @@ void RemotingTest::testSCRAMClientLowerMinimumIterationCount()
 }
 
 
+void RemotingTest::testSCRAMClientAuthenticatesAgainAfterBadCredentials()
+{
+	ITester::Ptr pTester = createProxy(_objectURI);
+
+	Poco::AutoPtr<TesterProxy> pProxy = pTester.cast<TesterProxy>();
+	Poco::RemotingNG::TCP::Transport& trans = static_cast<Poco::RemotingNG::TCP::Transport&>(pProxy->remoting__transport());
+
+	Poco::RemotingNG::Credentials creds;
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_USERNAME, "user");
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "bad");
+	trans.setCredentials(creds);
+	trans.setAuthenticator(new Poco::RemotingNG::TCP::SCRAMClientAuthenticator);
+
+	_pListener->setAuthenticator(new MockSCRAMAuthenticator);
+
+	try
+	{
+		pTester->testAuthenticated();
+		fail("bad credentials - must throw");
+	}
+	catch (Poco::RemotingNG::AuthenticationFailedException& exc)
+	{
+		assertMessageEqual ("The server refused the provided credentials", exc.message());
+	}
+
+	creds.setAttribute(Poco::RemotingNG::Credentials::ATTR_PASSWORD, "pass");
+	trans.setCredentials(creds);
+
+	pTester->testAuthenticated();
+}
+
+
 void RemotingTest::testPermission()
 {
 	ITester::Ptr pTester = createProxy(_objectURI);
@@ -3907,6 +3939,7 @@ CppUnit::Test* RemotingTest::suite()
 	CppUnit_addTest(pSuite, RemotingTest, testSCRAMConversationOtherConnection);
 	CppUnit_addTest(pSuite, RemotingTest, testSCRAMClientRefusesLowIterationCount);
 	CppUnit_addTest(pSuite, RemotingTest, testSCRAMClientLowerMinimumIterationCount);
+	CppUnit_addTest(pSuite, RemotingTest, testSCRAMClientAuthenticatesAgainAfterBadCredentials);
 	CppUnit_addTest(pSuite, RemotingTest, testPermission);
 	CppUnit_addTest(pSuite, RemotingTest, testNoPermission);
 	CppUnit_addTest(pSuite, RemotingTest, testTimeout);

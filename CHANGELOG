@@ -318,11 +318,8 @@ Breaking Changes:
   changed key, and SSHClient::addToKnownHosts() records the key of the connected server. New:
   SSHClient::HostKey, SSHClient::HostKeyStatus and SSHClient::HostKeyVerifier.
 - PR #5838 Poco::RemotingNG::TCP::SCRAMClientAuthenticator refuses a server that announces fewer
-  than 4096 PBKDF2 iterations (RFC 5802, section 5.1) with
-  Poco::RemotingNG::AuthenticationFailedException. A server whose stored password hashes were
-  computed with fewer iterations cannot simply raise the count, because the hashes depend on it:
-  either every user sets a new password, or the clients of that server pass a lower minimum to
-  the SCRAMClientAuthenticator constructor.
+  than 4096 PBKDF2 iterations; the constructor takes a lower minimum. See the Remoting NG TCP
+  Transport User Guide.
 
 Security Fixes:
 
