@@ -102,7 +102,9 @@ members are removed. The breaking changes below say what to write instead.
     <*ENABLE_MONGODB*>). See the BSON Overview.
   - GH #5752 <*Foundation*>, <*JSON*>: <*Poco::Dynamic::Var*> has <*Var(std::string_view)*>,
     <*emplace<T>()*>, <*extract<T>()*> for writing, <*isLocal()*>, <*appendJSON()*>, the
-    operators <*%*> and <*%=*>, a <*long double*> holder and C++20 random-access iterators.
+    operators <*%*>, <*%=*> and <*<=>*>, comparison and arithmetic with an enumeration, a
+    <*std::string*> or a <*const char**> on the left of a comparison and of <*+*>, a
+    <*long double*> holder and C++20 random-access iterators.
     <*Poco::Dynamic::Struct*> has move operations, <*at()*>, <*tryEmplace()*>,
     <*insertOrAssign()*>, <*eraseIf()*> and lookups by <*std::string_view*>
     (<*Poco::TransparentStringHash*>). <*Poco::JSON::Object*> has <*find()*>, and it and
@@ -268,30 +270,46 @@ members are removed. The breaking changes below say what to write instead.
     - <*isNumeric()*> and <*isInteger()*> are false for a <*bool*>: test <*isBoolean()*>. A nonzero
       number or NaN converts to true. A <*char*> is an unsigned byte. (Characters and Booleans)
     - Number conversions throw <*Poco::RangeException*> where the value does not fit or an integer
-      is not exact as a floating-point value (to round, convert to <*Int64*> and cast), also to
-      <*Poco::LocalDateTime*>, which threw <*Poco::InvalidArgumentException*>. An unsupported
-      conversion of a <*Pair*>, a <*Struct*> or a JSON container throws <*Poco::BadCastException*>,
-      except <*Poco::JSON::Object*> to a time value. (Conversions)
+      is not exact as a floating-point value (to round, convert to <*Int64*> and cast). A negative
+      integer does not convert to <*char*>, and NaN does not convert to an integer, where it gave
+      0. <*INT64_MIN*> and <*INT32_MIN*> convert to a floating-point type and a <*double*>
+      infinity to <*float*>, where they threw <*Poco::RangeException*>. An integer of any width
+      converts to a time value as microseconds since the epoch, where only a 64-bit integer did;
+      a time out of the range of <*Poco::DateTime*> or <*Poco::LocalDateTime*> throws
+      <*Poco::RangeException*>. (Conversions)
     - A string converts with the rules of <*Poco::NumberParser*>, where misplaced thousands
       separators were removed; an integer out of range throws <*Poco::RangeException*>, not
-      <*Poco::SyntaxException*>. Time values convert with fractional seconds, and a string with an
-      offset and a <*LocalDateTime*> as UTC time: convert to <*Poco::LocalDateTime*> to keep the
-      clock time, format with <*ISO8601_FORMAT*> to omit the fraction. (Conversions)
-    - An arithmetic result has the C++ type of the operation and the exact value, where it had the
-      type of an operand and wrapped. With a number driving, a string operand is parsed as an
-      <*Int64*>, a <*UInt64*> or a <*double*>, where a fraction threw <*Poco::SyntaxException*>, and
-      another value converts to <*Int64*>, where it threw <*Poco::BadCastException*>. An empty
-      <*Var*> throws <*Poco::InvalidAccessException*>, not <*Poco::InvalidArgumentException*>.
+      <*Poco::SyntaxException*>. The strings "nan", "inf" and "-inf" convert to a floating-point
+      type, where they threw <*Poco::SyntaxException*>. Time values convert with fractional
+      seconds, and a string with an offset and a <*LocalDateTime*> as UTC time: convert to
+      <*Poco::LocalDateTime*> to keep the clock time, format with <*ISO8601_FORMAT*> to omit the
+      fraction. (Conversions)
+    - An arithmetic result has the C++ type of the operation and the exact value, where two
+      <*Var*>s gave an <*Int64*>, a <*UInt64*> or a <*double*>, a <*Var*> and a C++ value the type
+      of that value, and an integer result wrapped. A result outside <*Int64*> and <*UInt64*>
+      throws <*Poco::RangeException*>; an integer division or modulo by zero throws
+      <*Poco::InvalidArgumentException*>, where the behaviour was undefined. With an integer
+      driving, a string operand is parsed as an <*Int64*>, a <*UInt64*> or a <*double*>, where a
+      fraction threw <*Poco::SyntaxException*>, and a time value converts to <*Int64*>, where it
+      threw <*Poco::BadCastException*>. An empty operand of two <*Var*>s, of <*++*> and of <*--*>
+      throws <*Poco::InvalidAccessException*>, not <*Poco::InvalidArgumentException*>.
       (Arithmetic)
     - <*v op= x*> stores <*v op x*> with its type, or leaves <*v*> unchanged if it throws; <*++*>
-      and <*--*> accept a floating-point value; <*n op= v*> on a built-in <*n*> computes with <*n*>
-      driving and converts back, where it converted <*v*> first. A scoped enumeration is not an
-      arithmetic operand: hold it in a <*Var*>. <*1 + v*> is a <*Var*>: convert first for another
-      type (<*v.convert<int>() + 1*>). (Arithmetic)
-    - Comparing a <*Var*> with a C++ value compares two numbers by value, converts to <*bool*> for a
-      <*bool*> in every operator, compares an integer with a time value and a string with a
-      <*Poco::UUID*>, and is unordered instead of throwing where the conversion fails. Two <*Var*>s
-      compare by kind and value in a strict weak order, not as strings. (Comparisons and Ordering)
+      and <*--*> accept a floating-point value and keep or widen the type held, where they stored
+      an <*int*>; <*n op= v*> on a built-in <*n*> computes with <*n*> driving and converts back,
+      where it converted <*v*> first. <*1 + v*> is a <*Var*>: convert first for another type
+      (<*v.convert<int>() + 1*>). (Arithmetic)
+    - Comparing a <*Var*> with a C++ value compares two numbers by value, a <*float*> as the
+      number of its shortest text (<*Var(0.1f) == 0.1*> is true), with NaN after every number and
+      equal to NaN. It converts to <*bool*> for a <*bool*> in every operator, compares an integer
+      with a time value and a string with a <*Poco::UUID*>, and is unordered instead of throwing
+      where the conversion fails. (Comparisons and Ordering)
+    - Two <*Var*>s compare by kind and value in a strict weak order, where they compared their
+      string conversions: a <*Poco::UUID*> or a time value does not equal the string of its text.
+      A string that is the text a <*Var*> gives for a number compares as that number, also with
+      another string, so two string <*Var*>s do not compare like two <*std::string*> values:
+      <*Var("10") > Var("9")*> is true, while "1.0", "007" and "+5" are strings. To compare the
+      texts, compare <*extract<std::string>()*>. (Comparisons and Ordering)
     - <*Poco::Data::Row*> sorts in the order of two <*Var*>s, with NULL first; NULL and a <*UInt64*>
       above <*Int64*> do not throw. <*COMPARE_AS_INTEGER*> and <*COMPARE_AS_FLOAT*> parse strings
       with <*Poco::NumberParser*> without truncating; <*COMPARE_AS_STRING*>, <*RowFilter*> and
@@ -300,11 +318,20 @@ members are removed. The breaking changes below say what to write instead.
     - <*operator []*> of a const <*Var*> does not insert and throws <*Poco::NotFoundException*> for
       a missing member: test with <*contains()*>. It takes no floating-point, <*bool*> or character
       index; a key out of the range of a <*Struct<int>*> throws <*RangeException*>; the message of
-      an index out of range names the container. (Element Access Through Var)
+      an index out of range names the container. On a <*Var*> that holds no container it throws
+      <*Poco::InvalidAccessException*>, where <*[0]*> returned the <*Var*> itself; a <*Var*>
+      holding a <*Pair*> throws <*Poco::NotFoundException*> for another name.
+      (Element Access Through Var)
     - <*VarIterator*> is an alias: include <*Poco/Dynamic/VarIterator.h*> instead of declaring it.
       <*VarIterator::POSITION_END*> is removed, <*Var::ConstIterator*> yields <*const Var&*>, and
-      <*begin()*> and <*end()*> of a string throw <*Poco::InvalidAccessException*>, not
-      <*Poco::RangeException*>. (Iteration)
+      <*begin()*> and <*end()*> of a string throw <*Poco::InvalidAccessException*>, where they
+      threw <*Poco::RangeException*> for a string that is not empty. Iterating a <*Var*> that
+      holds a struct yields the member values, where it threw <*Poco::InvalidAccessException*>.
+      (Iteration)
+    - A <*Var*> holding a <*Poco::JSON::Object::Ptr*> or a <*Poco::JSON::Array::Ptr*> gives the
+      elements: <*size()*> is their number, <*operator []*> and iteration return them, and a
+      missing member throws <*Poco::NotFoundException*>; <*size()*> was 1 and <*[0]*> the <*Var*>
+      itself. (Poco::JSON Values in a Var)
     - <*Struct*> keys compare and hash transparently, which changes the full types of
       <*DynamicStruct*>, <*OrderedDynamicStruct*> and <*members()*>: use the aliases, <*NameSet*> or
       <*auto*>. <*at()*> never inserts. Inserting into or erasing from an <*OrderedDynamicStruct*>
@@ -313,9 +340,11 @@ members are removed. The breaking changes below say what to write instead.
       null pointer throws <*Poco::InvalidArgumentException*>. <*nullptr*> is no value (use
       <*Var()*>, <*clear()*>). A moved-from <*Var*> or <*Any*> is empty. (Predefined Types, Storage)
     - <*Var::parse()*> throws <*Poco::DataFormatException*> for every input it rejects, where it
-      gave a string or threw <*Poco::SyntaxException*>: catch <*Poco::DataException*>. A number with
-      an exponent is a <*double*>, where it was a string, and <*\u*> escapes are decoded. An integer
-      is an <*Int64*> if it fits: read a <*UInt64*> with <*convert<UInt64>()*>, not
+      threw <*Poco::SyntaxException*>: catch <*Poco::DataException*>. It rejects a trailing comma,
+      text after the value, a bare word, empty text and nesting deeper than 128 levels, which it
+      accepted. A number with an exponent is a <*double*>, where it was a string, and <*\u*>
+      escapes are decoded. An integer is an <*Int64*> if it fits, where an integer without a
+      minus sign was a <*UInt64*>: read a <*UInt64*> with <*convert<UInt64>()*>, not
       <*extract<UInt64>()*>. <*Var::toString(const Var&)*> writes NaN and infinity as <*null*>, a
       <*Poco::Data::Date*> or <*Time*> as a JSON string. (Parsing, Writing)
     - <*Poco::Dynamic::Visitor::addHandler()*> takes any invocable; an overloaded function needs a

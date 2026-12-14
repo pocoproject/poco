@@ -74,6 +74,11 @@ A Var holds a value and converts it on request. <[convert<T>()]>, <[convert(T&)]
 implicit conversion <[operator T()]> convert the value to T; <[extract<T>()]> returns a
 reference to the value itself and, like AnyCast, requires its exact type.
 
+The implicit conversion has no <[std::string_view]>, pointer or <[std::nullptr_t]> target. A Var
+holds no view, so a Var used as a name selects the <[std::string]> lookups of a struct;
+<[std::less<>]> and <[std::ranges::less]> compare two Vars with <[operator <=>]> and not through
+pointers; and a comparison of a Var with <[nullptr]> does not compile.
+
     #include "Poco/Dynamic/Var.h"
     #include <iostream>
     #include <string>
@@ -265,8 +270,10 @@ have a <[+]> sign, and a floating-point number may end with one <[f]> after a di
 point. An integer is parsed at 64 bits and then checked against the target type, so "300" to
 Poco::Int8 and "5000000000" to Poco::Int32 throw Poco::RangeException. A <[float]> is parsed as a
 <[float]>: the text of <[FLT_MAX]> and a value that rounds to it convert to <[FLT_MAX]>, a larger
-finite value throws Poco::RangeException. Text that is not a number, empty or blank text among
-it, and a floating-point number outside the range of <[double]>, throw Poco::SyntaxException.
+finite value throws Poco::RangeException. The texts "nan", "inf" and "-inf", which a Var gives
+for the values that are not finite, convert to a floating-point type and to no integer type. Text
+that is not a number, empty or blank text among it, and a floating-point number outside the range
+of <[double]>, throw Poco::SyntaxException.
 
 The message of a Poco::RangeException names the value, formatted by Poco::NumberFormatter in its
 shortest form and independent of the locale, its type and the target type, for example
@@ -338,16 +345,21 @@ The output of the last two lines is <[2026-01-01T08:00:00.250000Z]> and
 !!Arithmetic
 
 The operators <[+]>, <[-]>, <[*]>, <[/]> and <[%]> follow one rule for every pair of operands.
-An operand that is not a Var, on either side, is treated as a Var holding it, so <[1 + v]> is a
-Var. The driving operand is the operand that is not a Var, on whichever side it is written,
-otherwise the left Var.
+An operand that is a number, a <[bool]>, an enumeration or a string, on either side, is treated
+as a Var holding it, so <[1 + v]> is a Var. The driving operand is the operand that is not a Var,
+on whichever side it is written, otherwise the left Var. A right operand <[x]> of another type
+<[T]>, such as a Poco::Timestamp or a Poco::DateTime, computes as in C++: <[v op x]> is
+<[v.convert<T>() op x]>, so <[Var(timestamp) - timestamp]> is a Poco::Int64 of microseconds, and
+does not compile if a Var does not convert to <[T]>, as for a Poco::Timespan, or C++ does not
+define the operation for <[T]>.
 
   * If the driving operand holds a number, a <[bool]> or an enumeration, the other operand takes
     part as it is if it holds one of these as well. A string is parsed with Poco::NumberParser as
-    a Poco::Int64, a Poco::UInt64 or a <[double]> ("1,000" is 1000; text that is not a number
-    throws Poco::SyntaxException). Any other value converts to Poco::Int64, or to <[double]> for
-    a floating-point driving operand: a time value gives its microseconds since the epoch, and a
-    value without the conversion throws Poco::BadCastException.
+    a Poco::Int64, a Poco::UInt64 or a <[double]> ("1,000" is 1000, "inf" an infinity; text
+    that is not a number throws Poco::SyntaxException). Any other value converts to Poco::Int64
+    for an integer driving operand, where a time value gives its microseconds since the epoch, and
+    to <[double]> for a floating-point one; a value without the conversion, such as a time value
+    to <[double]>, throws Poco::BadCastException.
   * The result has the type that C++ gives the operation for the types of the operands:
     <[Var(5) + Var(3)]> is an <[int]>, <[Var(1.5f) + 1]> a <[float]>. A <[bool]> computes as 0
     or 1, a <[char]> as its unsigned byte, an enumeration as its integer.
@@ -434,10 +446,15 @@ other, and a value within its kind:
     <[std::type_info::before()]>, which is stable within one process only, then by their string
     conversion.
 
-A comparison of a Var with a value that is not a Var (<[v == 3]>, <[3 == v]>) converts. Two
-strings compare by their bytes, two numbers by value across their types (<[Var(2.5) == 2]> is
-false). Otherwise the Var converts with <[convert<T>()]> to the type that the other operand
-requires:
+Two string Vars do not compare like two <[std::string]> values: <[Var("10") > Var("9")]> is true,
+because both are the texts of numbers, while <[std::string("10") < std::string("9")]>. To compare
+the texts, compare <[extract<std::string>()]> of the two Vars.
+
+A comparison of a Var with a value that is not a Var (<[v == 3]>, <[3 == v]>) converts. Two strings
+compare by their bytes, two numbers by value across their types (<[Var(2.5) == 2]> is false), a
+<[float]> as the <[double]> of its text (<[Var(0.1) == 0.1f]> is true) and a NaN as between two
+Vars: after all other numbers and equal to every NaN. Otherwise the Var converts with
+<[convert<T>()]> to the type that the other operand requires:
 
   * <[bool]>: to <[bool]>; <[Var(2) == true]> is true.
   * <[char]>: to <[char]>, compared as unsigned bytes; <[Var("abc") == 'a']> is true.
@@ -689,13 +706,17 @@ value:
   * an integer as a Poco::Int64, or as a Poco::UInt64 if it is above the range of Poco::Int64; a
     number with a fraction or an exponent as a <[double]>, 0 if it is too small for a <[double]>.
 
-The parser is strict. It throws Poco::DataFormatException for text that is not a JSON text, such
-as a trailing comma or text after the value, an unpaired surrogate in an escape sequence and
-nesting deeper than 128 levels, and for an integer outside the ranges of Poco::Int64 and
+A number may have forms that RFC 8259 excludes: a <[+]> sign, leading zeros, and no digit before
+or after the decimal point ("+5", "03", ".5", "5."). "0x10", "1,5", "NaN" and "Infinity" are not
+numbers. To keep the text of a number as a string, write it as a JSON string ("\"1e3\"").
+
+Otherwise the parser is strict. It throws Poco::DataFormatException for text that is not a JSON
+text, such as a trailing comma or text after the value, an unpaired surrogate in an escape sequence
+and nesting deeper than 128 levels, and for an integer outside the ranges of Poco::Int64 and
 Poco::UInt64 and a number outside the range of <[double]>, whose message quotes at most 40
-characters of the number, followed by "...". Escape sequences are decoded to UTF-8;
-the other bytes of a string are taken as they are, without a check that they are valid UTF-8. Of
-members with the same name, the first one is kept.
+characters of the number, followed by "...". Escape sequences, <[\uXXXX]> with surrogate pairs
+among them, are decoded to UTF-8; the other bytes of a string are taken as they are, without a
+check that they are valid UTF-8. Of members with the same name, the first one is kept.
 
 Read numbers with <[convert<T>()]> rather than <[extract<T>()]>: a non-negative integer is a
 Poco::Int64, not a Poco::UInt64.
@@ -803,8 +824,9 @@ created from the type, in every translation unit that does so.
 A specialization
 
   * has a constructor that takes a <[const T&]> and one that takes a <[T&&]> (without it, an
-    rvalue and a moved Var copy the value), implements <[type()]> and <[clone()]> (with
-    <[cloneHolder()]>), and has a public <[const T& value() const]>, which <[extract<T>()]> uses;
+    rvalue and a moved Var copy the value), implements <[type()]>, which returns <[typeid(T)]>,
+    and <[clone()]> (with <[cloneHolder()]>), and has a public <[const T& value() const]>, which
+    <[extract<T>()]> uses;
   * overrides <[moveTo()]> as <[noexcept]> with <[moveHolder()]> if the value can be moved without
     an exception; otherwise the holder is stored locally only if its constructor from a
     <[const T&]> is declared <[noexcept]>, whether or not the value can be copied without an
@@ -817,7 +839,26 @@ A specialization
   * overrides <[appendJSON()]> if the conversion to <[std::string]> is not the JSON form of the
     value (by default, the JSON output is the string conversion);
   * overrides <[isNumeric()]>, <[isInteger()]> and <[isSigned()]> for a number, and
-    <[isArray()]>, <[size()]>, <[at()]> and <[element()]> for a container of Var.
+    <[isArray()]>, <[size()]>, <[at()]> and <[element()]> for a container of Var, with
+    <[moveCursor()]> if <[element()]> takes linear time.
+
+The functions <[clone()]> and <[moveTo()]> get an empty Placeholder. A private or overloaded
+<[moveTo()]> puts the holder on the heap. Two declarations in the holder tell Var more about it:
+
+  * <[using ConstructsOnlyValue = VarHolderImpl;]> states that the constructors do nothing but
+    construct the value, in place of <[noexcept]> constructors;
+  * <[using DestroysOnlyValue = VarHolderImpl;]> states that the destructor does nothing but
+    destroy the value. Var then reuses the storage of a trivially destructible value without
+    calling the destructor, and treats a holder of a trivially copyable value or a string as
+    holding no Var.
+
+A holder derived from another holder overrides <[clone()]>, otherwise a copy of the Var is a
+holder of the base class, and <[moveTo()]>, otherwise it is stored on the heap. The protected
+functions of VarHolder (<[moveTo()]>, <[assignFrom()]>, <[holdsAddress()]>,
+<[assignContainerFrom()]>, <[cloneUnderlying()]>, <[at()]>, <[moveCursor()]> and
+<[element()]>) are called only by Var and its iterators; a holder may override them. The type ids
+are internal to POCO and fixed: Var recognizes every other holder, also one derived from a POCO
+holder, by <[type()]>.
 
 Without a specialization, a Var holds the value and returns it with <[extract<T>()]>, but has no
 conversions.

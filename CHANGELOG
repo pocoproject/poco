@@ -11,13 +11,17 @@ Breaking Changes:
   an f suffix only at the end of a floating-point number and thousands separators only between
   groups of three digits ("1,5" was 15), and a + sign before a floating-point number on every
   platform; Var::operator [] rejects floating-point, bool and character indexes and integer keys
-  outside the key type; begin() and end() of a string Var throw; the VarHolderImpl constructors are
-  explicit; Var.h no longer includes OrderedMap.h and OrderedSet.h; the deprecated DynamicAny
+  outside the key type, and throws InvalidAccessException on a value that is not a container;
+  begin() and end() of a string Var throw InvalidAccessException; the VarHolderImpl constructors
+  are explicit; Var.h no longer includes OrderedMap.h and OrderedSet.h; the deprecated DynamicAny
   headers, Var::empty() and Poco::UnsafeAnyCast() are removed. The changes and the migration
   are in doc/99100-ReleaseNotes.page.
-- GH #5752 Poco::Dynamic::Var: two Vars compare in one strict weak order, a Var and a C++ value by
-  converting the Var (unordered if that fails); arithmetic gives the C++ result type with the exact
-  value; Var::parse() throws DataFormatException. See doc/99100-ReleaseNotes.page.
+- GH #5752 Poco::Dynamic::Var: two Vars compare in one strict weak order, in which a string that
+  is the text a Var gives for a number compares as that number (Var("10") > Var("9"), while "1.0"
+  and "007" are strings), a Var and a C++ value by converting the Var (unordered if that fails);
+  arithmetic gives the C++ result type with the exact value, and an integer division by zero throws
+  InvalidArgumentException; the strings "nan", "inf" and "-inf" convert to floating-point values;
+  Var::parse() throws DataFormatException. See doc/99100-ReleaseNotes.page.
 - GH #5752 Poco::URI and Poco::Net::SocketAddress accept a port of decimal digits only: a sign,
   white space or thousands separator ("+80", " 80", "8,0"), which gave port 80, makes URI throw
   Poco::URISyntaxException and SocketAddress look the text up as a service name. Remove them
@@ -386,7 +390,8 @@ Bundled Third-Party Library Upgrades:
 Features:
 
 - GH #5752 Poco::Dynamic::Var and Struct: std::string_view construction and lookup, random-access
-  iterators, the operators % and %=, noexcept clear(), isEmpty() and type(), Struct(Data&&),
+  iterators, the operators %, %= and <=>, a long double holder, comparison and arithmetic with an
+  enumeration, noexcept clear(), isEmpty() and type(), Struct(Data&&),
   Struct::at(), tryEmplace(), insertOrAssign() and eraseIf(); Poco::JSON::Object::find(). See
   Foundation/doc/00100-DynamicValuesUserGuide.page.
 - GH #5516 Poco::Net::RemoteSyslogChannel and RemoteSyslogListener speak syslog over TCP as well
