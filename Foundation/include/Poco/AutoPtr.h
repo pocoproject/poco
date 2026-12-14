@@ -171,9 +171,8 @@ public:
 
 	AutoPtr& operator = (AutoPtr&& ptr) noexcept
 	{
-		if (_ptr) _ptr->release();
-		_ptr = ptr._ptr;
-		ptr._ptr = nullptr;
+		AutoPtr tmp(std::move(ptr));
+		swap(tmp);
 		return *this;
 	}
 

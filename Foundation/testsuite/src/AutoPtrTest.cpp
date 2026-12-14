@@ -12,8 +12,10 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/RefCountedObject.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <utility>
 
 
 using Poco::AutoPtr;
@@ -72,6 +74,66 @@ namespace
 	};
 
 	int TestObj::_count = 0;
+
+	class Node: public Poco::RefCountedObject
+		/// Owns the next node and counts the live nodes.
+	{
+	public:
+		Node();
+
+		void setNext(const AutoPtr<Node>& pNext);
+		[[nodiscard]] const Node* next() const;
+
+		static void moveToNext(AutoPtr<Node>& pHead);
+			/// Move-assigns the next node of pHead to pHead.
+
+		static int count();
+
+	protected:
+		~Node() override;
+
+	private:
+		AutoPtr<Node> _pNext;
+		static int _count;
+	};
+
+	int Node::_count = 0;
+
+
+	Node::Node()
+	{
+		++_count;
+	}
+
+
+	Node::~Node()
+	{
+		--_count;
+	}
+
+
+	void Node::setNext(const AutoPtr<Node>& pNext)
+	{
+		_pNext = pNext;
+	}
+
+
+	const Node* Node::next() const
+	{
+		return _pNext.get();
+	}
+
+
+	void Node::moveToNext(AutoPtr<Node>& pHead)
+	{
+		pHead = std::move(pHead->_pNext);
+	}
+
+
+	int Node::count()
+	{
+		return _count;
+	}
 }
 
 
@@ -199,6 +261,37 @@ void AutoPtrTest::testMakeAuto()
 }
 
 
+void AutoPtrTest::testSelfMoveAssign()
+{
+	const int count = TestObj::count();
+	{
+		AutoPtr<TestObj> ptr = new TestObj;
+		TestObj* pObj = ptr.get();
+		AutoPtr<TestObj>& self = ptr;
+		ptr = std::move(self);
+		assertTrue (ptr.get() == pObj);
+		assertTrue (ptr->rc() == 1);
+		assertTrue (TestObj::count() == count + 1);
+	}
+	assertTrue (TestObj::count() == count);
+}
+
+
+void AutoPtrTest::testMoveAssignFromOwnedPointer()
+{
+	{
+		AutoPtr<Node> head = new Node;
+		head->setNext(new Node);
+		const Node* pSecond = head->next();
+		Node::moveToNext(head);
+		assertTrue (head.get() == pSecond);
+		assertTrue (Node::count() == 1);
+		assertTrue (head->next() == nullptr);
+	}
+	assertTrue (Node::count() == 0);
+}
+
+
 void AutoPtrTest::setUp()
 {
 }
@@ -216,6 +309,8 @@ CppUnit::Test* AutoPtrTest::suite()
 	CppUnit_addTest(pSuite, AutoPtrTest, testAutoPtr);
 	CppUnit_addTest(pSuite, AutoPtrTest, testOps);
 	CppUnit_addTest(pSuite, AutoPtrTest, testMakeAuto);
+	CppUnit_addTest(pSuite, AutoPtrTest, testSelfMoveAssign);
+	CppUnit_addTest(pSuite, AutoPtrTest, testMoveAssignFromOwnedPointer);
 
 	return pSuite;
 }

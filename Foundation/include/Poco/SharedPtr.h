@@ -225,11 +225,8 @@ public:
 
 	SharedPtr& operator = (SharedPtr&& ptr) noexcept
 	{
-		release();
-		_ptr = ptr._ptr;
-		ptr._ptr = nullptr;
-		_pCounter = ptr._pCounter;
-		ptr._pCounter = nullptr;
+		SharedPtr tmp(std::move(ptr));
+		swap(tmp);
 		return *this;
 	}
 
