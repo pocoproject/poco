@@ -75,6 +75,7 @@ public:
 	void testParseFunctionTemplateReturnType();
 	void testParseTrailingRequiresOverloads();
 	void testParseRequiresDecltype();
+	void testParseDecltypeType();
 	void testParseRequiresExpressionInTemplateArgument();
 	void testParseNestedGroupsInTemplateArguments();
 	void testParseQualifiedBaseClass();

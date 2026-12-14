@@ -159,6 +159,30 @@ void CppParserTest::testExtractName()
 	decl = "template <> class Class<int, MyTemplate<int> >";
 	name = Symbol::extractName(decl);
 	assertTrue (name == "Class");
+
+	decl = "static decltype (auto) keyOf";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "keyOf");
+
+	decl = "decltype(std::declval<T>().f()) call(T t)";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "call");
+
+	decl = "decltype (0) value";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "value");
+
+	decl = "decltype (a != b) differs";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "differs");
+
+	decl = "decltype (x = y) assigned = x";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "assigned");
+
+	decl = "mydecltype (int a) func";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "mydecltype");
 }
 
 
@@ -1685,6 +1709,75 @@ void dt(T v);
 }
 
 
+void CppParserTest::testParseDecltypeType()
+{
+	NameSpace::SymbolTable st;
+	parseFollowedByPlainDeclarations(R"(
+class Keys
+{
+public:
+	[[nodiscard]] static decltype(auto) keyOf(int name) noexcept { return name; }
+	decltype(auto) first() const;
+	static decltype(sizeof(int)) size(int a, int b);
+	static constexpr decltype(0) decltypeLimit = 4;
+	operator decltype(0)() const;
+};
+
+decltype(auto) forward(int& v);
+inline decltype(0 + 1) sum(int a, int b) { return a + b; }
+decltype(0 != 1) differs(int a);
+std::vector<decltype(0)> list();
+inline constexpr decltype(0) decltypeCount = 2;
+)", st);
+
+	const auto findFunc = [this, &st](const std::string& fullName) -> const Function*
+	{
+		const auto [it, end] = st.equal_range(fullName.substr(fullName.rfind(':') + 1));
+		const auto itFunc = std::ranges::find_if(it, end, [&fullName](const auto& entry) { return entry.second->fullName() == fullName; });
+		assertTrue (itFunc != end);
+		const auto* pFunc = dynamic_cast<const Function*>(itFunc->second);
+		assertTrue (pFunc != nullptr);
+		return pFunc;
+	};
+
+	const auto* pKeyOf = findFunc("Keys::keyOf");
+	assertTrue (pKeyOf->getReturnParameter() == "decltype (auto)");
+	assertTrue (pKeyOf->countParameters() == 1);
+	assertTrue (pKeyOf->isStatic());
+	assertTrue ((pKeyOf->flags() & Function::FN_INLINE) != 0);
+	assertTrue ((pKeyOf->flags() & Function::FN_NOEXCEPT) != 0);
+	assertTrue (pKeyOf->getAttributeList().find("nodiscard") != std::string::npos);
+	assertTrue (pKeyOf->declaration().find("decltype (auto) keyOf") != std::string::npos);
+
+	const auto* pFirst = findFunc("Keys::first");
+	assertTrue (pFirst->getReturnParameter() == "decltype (auto)");
+	assertTrue (pFirst->isConst());
+
+	const auto* pSize = findFunc("Keys::size");
+	assertTrue (pSize->getReturnParameter() == "decltype (sizeof (int))");
+	assertTrue (pSize->countParameters() == 2);
+
+	assertTrue (findFunc("forward")->getReturnParameter() == "decltype (auto)");
+	const auto* pSum = findFunc("sum");
+	assertTrue (pSum->getReturnParameter() == "decltype (0 + 1)");
+	assertTrue (pSum->countParameters() == 2);
+	assertTrue (findFunc("differs")->getReturnParameter() == "decltype (0 != 1)");
+	assertTrue (findFunc("list")->getReturnParameter().find("decltype (0)") != std::string::npos);
+	assertTrue (findFunc("Keys::operator decltype (0)")->isConst());
+
+	for (const std::string fullName: {"Keys::decltypeLimit", "decltypeCount"})
+	{
+		const auto it = st.find(fullName.substr(fullName.rfind(':') + 1));
+		assertTrue (it != st.end());
+		const auto* pVar = dynamic_cast<const Variable*>(it->second);
+		assertTrue (pVar != nullptr);
+		assertTrue (pVar->fullName() == fullName);
+		assertTrue (pVar->declaration().find("decltype (0) decltype") != std::string::npos);
+	}
+	assertTrue (!st.contains("decltype"));
+}
+
+
 void CppParserTest::testParseRequiresExpressionInTemplateArgument()
 {
 	NameSpace::SymbolTable st;
@@ -2524,15 +2617,12 @@ struct BitFields
 	findVar("bitBraced");
 	findVar("bitWidth");
 	assertTrue (findVar("bitExpr")->declaration().find("sizeof") != std::string::npos);
-	// the name is not checked: Symbol::extractName() returns "decltype" for a variable of a decltype type
+	assertTrue (findVar("bitDecltype")->declaration().find("decltype") != std::string::npos);
 	const auto isDecltypeVar = [](const auto& entry)
 	{
 		const auto* pVar = dynamic_cast<const Variable*>(entry.second);
 		return pVar != nullptr && pVar->declaration().find("decltype") != std::string::npos;
 	};
-	const auto itDecltype = std::ranges::find_if(st, isDecltypeVar);
-	assertTrue (itDecltype != st.end());
-	assertTrue (dynamic_cast<const Variable*>(itDecltype->second)->declaration().find("bitDecltype") != std::string::npos);
 	assertTrue (std::ranges::count_if(st, isDecltypeVar) == 1);
 	assertTrue (findVar("bitAttr")->getAttributeList().find("maybe_unused") != std::string::npos);
 	const auto* pAfterPadding = findVar("bitAfterPadding");
@@ -2871,6 +2961,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseFunctionTemplateReturnType);
 	CppUnit_addTest(pSuite, CppParserTest, testParseTrailingRequiresOverloads);
 	CppUnit_addTest(pSuite, CppParserTest, testParseRequiresDecltype);
+	CppUnit_addTest(pSuite, CppParserTest, testParseDecltypeType);
 	CppUnit_addTest(pSuite, CppParserTest, testParseRequiresExpressionInTemplateArgument);
 	CppUnit_addTest(pSuite, CppParserTest, testParseNestedGroupsInTemplateArguments);
 	CppUnit_addTest(pSuite, CppParserTest, testParseQualifiedBaseClass);
