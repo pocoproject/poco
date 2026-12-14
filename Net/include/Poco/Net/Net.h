@@ -160,10 +160,11 @@ POCO_NET_FORCE_SYMBOL(pocoNetworkInitializer)
 
 
 //
-// PollSet uses kqueue on macOS and FreeBSD; NetBSD and OpenBSD have EVFILT_USER, which it needs,
-// only in recent versions. poll() stays in use for Socket::select() and SocketImpl::poll().
+// PollSet uses kqueue on macOS and FreeBSD, and poll() there if POCO_NO_FD_KQUEUE is defined.
+// NetBSD and OpenBSD have EVFILT_USER, which kqueue needs, only in recent versions. poll() stays
+// in use for Socket::select() and SocketImpl::poll().
 //
-#if (POCO_OS == POCO_OS_MAC_OS_X) || (POCO_OS == POCO_OS_FREE_BSD)
+#if ((POCO_OS == POCO_OS_MAC_OS_X) || (POCO_OS == POCO_OS_FREE_BSD)) && !defined(POCO_NO_FD_KQUEUE)
 	#define POCO_HAVE_FD_KQUEUE 1
 #endif
 

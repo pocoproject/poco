@@ -107,7 +107,8 @@ example `Timestamp`, `Clock`, `LocalDateTime`, `Debugger` and `DirectoryWatcher`
 - `PollSet` uses epoll (`POCO_HAVE_FD_EPOLL`: Linux, Android, and Windows through the bundled `wepoll`), kqueue
   (`POCO_HAVE_FD_KQUEUE`: macOS and FreeBSD, in `Net.h`) or `poll()` (`POCO_HAVE_FD_POLL`: NetBSD, OpenBSD and
   Emscripten in `Net.h`, other systems in `Foundation/CMakeLists.txt`). `Socket::select()` and `SocketImpl::poll()` use
-  `poll()` on macOS and FreeBSD as well.
+  `poll()` on macOS and FreeBSD as well. Defining `POCO_NO_FD_KQUEUE` makes `PollSet` use `poll()` there too; the CI
+  job `macos-clang-cmake-pollset-poll` tests it.
 
 ## Util
 
