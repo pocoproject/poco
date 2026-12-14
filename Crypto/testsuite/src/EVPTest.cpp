@@ -25,6 +25,7 @@
 #include "Poco/Base64Encoder.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/Exception.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include <memory>
@@ -1114,6 +1115,63 @@ void EVPTest::testMovePrivateKeyOfOtherType()
 	assertTrue (moved.type() == EVP_PKEY_ED25519);
 }
 
+
+void EVPTest::testKeyMovedFrom()
+{
+	ErrorQueueCleaner cleaner;
+
+	EVPPKey key(EVP_PKEY_EC, NID_X9_62_prime256v1);
+	const EVPPKey moved(std::move(key));
+	const EVPPKey& movedFrom = key; // NOLINT(bugprone-use-after-move)
+	assertTrue (static_cast<const EVP_PKEY*>(movedFrom) == nullptr);
+	assertTrue (movedFrom.type() == NID_undef);
+
+	EVPPKey copy(movedFrom);
+	assertTrue (static_cast<EVP_PKEY*>(copy) == nullptr);
+
+	EVPPKey assigned(moved);
+	assigned = movedFrom;
+	assertTrue (static_cast<EVP_PKEY*>(assigned) == nullptr);
+
+	TemporaryFile publicKeyFile;
+	std::ostringstream publicKeyStream;
+
+	try
+	{
+		(void) movedFrom.name();
+		fail("must throw");
+	}
+	catch (const Poco::NullPointerException&) {}
+
+	try
+	{
+		movedFrom.save(publicKeyFile.path());
+		fail("must throw");
+	}
+	catch (const Poco::NullPointerException&) {}
+
+	try
+	{
+		movedFrom.save(&publicKeyStream);
+		fail("must throw");
+	}
+	catch (const Poco::NullPointerException&) {}
+
+	try
+	{
+		(void) (movedFrom == moved);
+		fail("must throw");
+	}
+	catch (const Poco::NullPointerException&) {}
+
+	try
+	{
+		(void) (moved == movedFrom);
+		fail("must throw");
+	}
+	catch (const Poco::NullPointerException&) {}
+}
+
 #if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 
 void EVPTest::testDuplicateUnsupportedKeyType()
@@ -1176,6 +1234,7 @@ CppUnit::Test* EVPTest::suite()
 	CppUnit_addTest(pSuite, EVPTest, testUnsupportedKeyType);
 	CppUnit_addTest(pSuite, EVPTest, testKeyAssignment);
 	CppUnit_addTest(pSuite, EVPTest, testMovePrivateKeyOfOtherType);
+	CppUnit_addTest(pSuite, EVPTest, testKeyMovedFrom);
 #if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	CppUnit_addTest(pSuite, EVPTest, testDuplicateUnsupportedKeyType);
 #endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)

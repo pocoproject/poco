@@ -35,6 +35,8 @@ class Crypto_API KeyPair
 	/// If a private key is available, the KeyPair can be
 	/// used for decrypting data (encrypted with the public key)
 	/// or computing secure digital signatures.
+	///
+	/// Copies share the key. A move copies, so a moved-from KeyPair keeps its key.
 {
 public:
 	enum Type
@@ -46,17 +48,11 @@ public:
 	explicit KeyPair(KeyPairImpl::Ptr pKeyPairImpl = nullptr);
 		/// Extracts the RSA public key from the given certificate.
 
-	KeyPair(const KeyPair& other);
+	KeyPair(const KeyPair& other) noexcept;
 		/// Copy constructor.
 
-	KeyPair(KeyPair&& other) noexcept;
-		/// Move constructor.
-
-	KeyPair& operator = (const KeyPair& other);
+	KeyPair& operator = (const KeyPair& other) noexcept;
 		/// Assignment.
-
-	KeyPair& operator = (KeyPair&& other) noexcept;
-		/// Move assignment.
 
 	virtual ~KeyPair();
 		/// Destroys the KeyPair.

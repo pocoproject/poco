@@ -62,6 +62,9 @@ public:
 
 	Token(Token&& token) noexcept;
 		/// Creates a JSON Web Token by moving another one.
+		/// The moved-from token has no header and payload: it can be copied and
+		/// assigned, and calls that need the header or the payload throw
+		/// NullPointerException.
 
 	~Token();
 		/// Destroys the Token.
@@ -71,6 +74,8 @@ public:
 
 	Token& operator = (Token&& token) noexcept;
 		/// Move assignment operator.
+		/// The moved-from token has no header and payload (see the move constructor);
+		/// a self-move leaves the token unchanged.
 
 	Token& operator = (const std::string& token);
 		/// Parses and assigns serialized JWT.

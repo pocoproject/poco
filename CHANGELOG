@@ -755,6 +755,12 @@ Bug Fixes and Improvements:
 - GH #5889 Poco::Net::SocketAcceptor, ParallelSocketAcceptor and SocketConnector use the socket they
   registered with the reactor to accept and to unregister, also when a subclass moved the socket out
   of socket(); a SocketConnector releases it when the connection attempt completes.
+- GH #5887 A moved-from Poco::Data::Statement, RecordSet, Poco::Crypto::EVPPKey,
+  X509Certificate, Poco::Net::X509Certificate and Poco::JWT::Token can be copied and keep their
+  state on a self-move; their member functions that need the implementation throw a
+  Poco::NullPointerException. X509Certificate crashed.
+- GH #5887 Poco::Crypto::KeyPair, RSAKey and ECKey have no move operations: a move copies the
+  key, and a moved-from key keeps it.
 
 
 Release 1.15.4 (2026-09-22)

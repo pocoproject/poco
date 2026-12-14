@@ -583,6 +583,181 @@ void CryptoTest::testCertificateSelfAssignment()
 }
 
 
+void CryptoTest::testCertificateMovedFrom()
+{
+	ErrorQueueCleaner cleaner;
+
+	std::istringstream certStream(APPINF_PEM);
+	X509Certificate cert(certStream);
+	const X509Certificate moved(std::move(cert));
+	const X509Certificate& movedFrom = cert; // NOLINT(bugprone-use-after-move)
+	assertTrue (movedFrom.certificate() == nullptr);
+
+	X509Certificate assigned(moved);
+	assigned = movedFrom;
+	assertTrue (assigned.certificate() == nullptr);
+
+	std::string commonName;
+	std::set<std::string> domainNames;
+	std::ostringstream ostr;
+	Poco::TemporaryFile certFile;
+
+	try
+	{
+		(void) movedFrom.version();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.issuerName(X509Certificate::NID_COMMON_NAME);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.subjectName(X509Certificate::NID_COMMON_NAME);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.commonName();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		movedFrom.extractNames(commonName, domainNames);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.validFrom();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.expiresOn();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.fingerprint();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.issuedBy(moved);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) moved.issuedBy(movedFrom);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.equals(moved);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) moved.equals(movedFrom);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.equals(assigned);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.signatureAlgorithm();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		movedFrom.print(ostr);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+	assertTrue (ostr.str().empty());
+
+	try
+	{
+		movedFrom.save(ostr);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		movedFrom.save(certFile.path());
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+}
+
+
 void CryptoTest::testCertificateSaveCannotCreateFile()
 {
 	ErrorQueueCleaner cleaner;
@@ -880,6 +1055,7 @@ CppUnit::Test* CryptoTest::suite()
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSubjectAltName);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateDuplicate);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSelfAssignment);
+	CppUnit_addTest(pSuite, CryptoTest, testCertificateMovedFrom);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSaveCannotCreateFile);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateLoadNotPEM);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificate);

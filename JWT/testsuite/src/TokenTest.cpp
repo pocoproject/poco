@@ -12,6 +12,8 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/JWT/Token.h"
+#include "Poco/Exception.h"
+#include <utility>
 
 
 using namespace Poco::JWT;
@@ -113,6 +115,52 @@ void TokenTest::testAudience()
 }
 
 
+void TokenTest::testMovedFrom()
+{
+	const std::string jwt("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c");
+
+	Token token(jwt);
+	const std::string serialized = token.toString();
+	Token moved(std::move(token));
+	const Token& movedFrom = token; // NOLINT(bugprone-use-after-move)
+
+	try
+	{
+		(void) movedFrom.toString();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	Token copy(movedFrom);
+	try
+	{
+		(void) copy.header();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	Token assigned(moved);
+	assigned = movedFrom;
+	try
+	{
+		(void) assigned.payload();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	// a self-move leaves the token as it was
+	Token& self = moved;
+	moved = std::move(self);
+	assertTrue(moved.toString() == serialized);
+}
+
+
 CppUnit::Test* TokenTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("TokenTest");
@@ -122,6 +170,7 @@ CppUnit::Test* TokenTest::suite()
 	CppUnit_addTest(pSuite, TokenTest, testSerialize);
 	CppUnit_addTest(pSuite, TokenTest, testAssign);
 	CppUnit_addTest(pSuite, TokenTest, testAudience);
+	CppUnit_addTest(pSuite, TokenTest, testMovedFrom);
 
 	return pSuite;
 }

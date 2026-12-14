@@ -13,8 +13,10 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/SSLException.h"
 #include "Poco/Net/X509Certificate.h"
+#include "Poco/Exception.h"
 #include <sstream>
 #include <string>
+#include <utility>
 
 
 using Poco::Net::X509Certificate;
@@ -282,6 +284,32 @@ void X509CertificateTest::testVerifyIgnoresOtherCertificateErrors()
 }
 
 
+void X509CertificateTest::testVerifyMovedFrom()
+{
+	std::istringstream istr(WILDCARD_CERT);
+	X509Certificate cert(istr);
+	const X509Certificate moved(std::move(cert));
+	const X509Certificate& movedFrom = cert; // NOLINT(bugprone-use-after-move)
+	try
+	{
+		movedFrom.verify("foo.example.com");
+		fail("verify() of a moved-from certificate - must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+	try
+	{
+		X509Certificate::verify(movedFrom, "foo.example.com");
+		fail("verify() of a moved-from certificate - must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+	assertTrue (moved.verify("foo.example.com"));
+}
+
+
 void X509CertificateTest::testInvalidCertificateExceptionName()
 {
 	assertEqual (std::string("Invalid certificate"), std::string(Poco::Net::InvalidCertificateException().name()));
@@ -315,6 +343,7 @@ CppUnit::Test* X509CertificateTest::suite()
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyExpired);
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyIssuedCertificate);
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyIgnoresOtherCertificateErrors);
+	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyMovedFrom);
 	CppUnit_addTest(pSuite, X509CertificateTest, testInvalidCertificateExceptionName);
 
 	return pSuite;

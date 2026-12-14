@@ -55,14 +55,8 @@ RSAKey::RSAKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream, 
 }
 
 
-RSAKey::RSAKey(const RSAKey& other):
+RSAKey::RSAKey(const RSAKey& other) noexcept:
 	KeyPair(other)
-{
-}
-
-
-RSAKey::RSAKey(RSAKey&& other) noexcept:
-	KeyPair(std::move(other))
 {
 }
 
@@ -72,16 +66,9 @@ RSAKey::~RSAKey()
 }
 
 
-RSAKey& RSAKey::operator = (const RSAKey& other)
+RSAKey& RSAKey::operator = (const RSAKey& other) noexcept
 {
 	KeyPair::operator = (other);
-	return *this;
-}
-
-
-RSAKey& RSAKey::operator = (RSAKey&& other) noexcept
-{
-	KeyPair::operator = (std::move(other));
 	return *this;
 }
 

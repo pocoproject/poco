@@ -31,6 +31,7 @@ public:
 	void testStatementFormatting();
 	void testStatementMoveAssignment();
 	void testStatementSwap();
+	void testStatementMovedFrom();
 	void testFeatures();
 	void testProperties();
 	void testLOB();
@@ -62,6 +63,7 @@ public:
 	void testSessionNullImpl();
 	void testSessionMoveClose();
 	void testRecordSetMovedFrom();
+	void testRecordSetCopyMovedFrom();
 	void testRecordSetMoveFilter();
 	void testNotConnectedMessage();
 	void testTransactionNotConnected();

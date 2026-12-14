@@ -17,11 +17,14 @@
 #include "Poco/Crypto/Cipher.h"
 #include "Poco/Crypto/X509Certificate.h"
 #include "Poco/Crypto/EVPPKey.h"
+#include "Poco/Crypto/KeyPair.h"
 #include "Poco/Path.h"
 #include "Poco/File.h"
 #include "Poco/TemporaryFile.h"
 #include <sstream>
 #include <fstream>
+#include <type_traits>
+#include <utility>
 #include <openssl/err.h>
 
 
@@ -464,6 +467,41 @@ void RSATest::testLoadInvalidKey()
 }
 
 
+void RSATest::testMoveKeepsKey()
+{
+	static_assert(std::is_nothrow_copy_constructible_v<KeyPair> && std::is_nothrow_move_constructible_v<KeyPair>,
+		"a KeyPair is copied without an exception, also when it is moved");
+	static_assert(std::is_nothrow_copy_constructible_v<RSAKey> && std::is_nothrow_move_constructible_v<RSAKey>,
+		"an RSAKey is copied without an exception, also when it is moved");
+
+	ErrorQueueCleaner cleaner;
+
+	RSAKey key(RSAKey::KL_1024, RSAKey::EXP_SMALL);
+	const RSAKeyImpl::Ptr pImpl = key.impl();
+	const int size = key.size();
+	const RSAKeyImpl::ByteVec modulus = key.modulus();
+	RSAKey moved(std::move(key)); // NOLINT(performance-move-const-arg)
+	const RSAKey& movedFrom = key; // NOLINT(bugprone-use-after-move)
+	assertTrue (movedFrom.impl() == pImpl);
+	assertEqual (size, movedFrom.size());
+	assertTrue (movedFrom.modulus() == modulus);
+	assertTrue (moved.impl() == pImpl);
+
+	RSAKey assigned(RSAKey::KL_1024, RSAKey::EXP_SMALL);
+	assigned = std::move(moved); // NOLINT(performance-move-const-arg)
+	const RSAKey& assignedFrom = moved; // NOLINT(bugprone-use-after-move)
+	assertTrue (assignedFrom.impl() == pImpl);
+	assertTrue (assigned.impl() == pImpl);
+
+	// a self-move keeps the key
+	RSAKey& self = assigned;
+	assigned = std::move(self); // NOLINT(performance-move-const-arg)
+	assertTrue (assigned.impl() == pImpl);
+	assertEqual (size, assigned.size());
+	assertTrue (assigned.modulus() == modulus);
+}
+
+
 void RSATest::setUp()
 {
 }
@@ -493,6 +531,7 @@ CppUnit::Test* RSATest::suite()
 	CppUnit_addTest(pSuite, RSATest, testSaveCannotCreateFile);
 	CppUnit_addTest(pSuite, RSATest, testSaveFlushFailure);
 	CppUnit_addTest(pSuite, RSATest, testLoadInvalidKey);
+	CppUnit_addTest(pSuite, RSATest, testMoveKeepsKey);
 
 	return pSuite;
 }

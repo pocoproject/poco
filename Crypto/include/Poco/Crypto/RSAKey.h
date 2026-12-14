@@ -90,20 +90,14 @@ public:
 		/// If a private key is specified, you don't need to specify a public key file.
 		/// OpenSSL will auto-create the public key from the private key.
 
-	RSAKey(const RSAKey& other);
+	RSAKey(const RSAKey& other) noexcept;
 		/// Copy constructor.
-
-	RSAKey(RSAKey&& other) noexcept;
-		/// Move constructor.
 
 	~RSAKey() override;
 		/// Destroys the RSAKey.
 
-	RSAKey& operator = (const RSAKey& other);
+	RSAKey& operator = (const RSAKey& other) noexcept;
 		/// Assignment.
-
-	RSAKey& operator = (RSAKey&& other) noexcept;
-		/// Move assignment.
 
 	[[nodiscard]] RSAKeyImpl::ByteVec modulus() const;
 		/// Returns the RSA modulus.

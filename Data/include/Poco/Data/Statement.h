@@ -142,12 +142,17 @@ public:
 
 	Statement(Statement&& other) noexcept;
 		/// Move constructor.
+		/// The moved-from statement has no implementation: it can be copied,
+		/// assigned and destroyed, and calls that need the implementation throw
+		/// NullPointerException.
 
 	Statement& operator = (const Statement& stmt);
 		/// Assignment operator.
 
 	Statement& operator = (Statement&& stmt) noexcept;
 		/// Move assignment.
+		/// The moved-from statement has no implementation (see the move constructor);
+		/// a self-move leaves the statement unchanged.
 
 	void swap(Statement& other) noexcept;
 		/// Swaps the statement with another one.

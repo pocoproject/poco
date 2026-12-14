@@ -110,6 +110,7 @@ bool X509Certificate::verify(const std::string& hostName) const
 
 bool X509Certificate::verify(const Poco::Crypto::X509Certificate& certificate, const std::string& hostName)
 {
+	poco_check_ptr(certificate.certificate());
 	// OpenSSL ignores a trailing NUL and reads a leading '.' as any subdomain; a host to connect to is never a wildcard.
 	if (hostName.empty() || hostName.front() == '.' || hostName.find("..") != std::string::npos ||
 		hostName.find('\0') != std::string::npos || hostName.find('*') != std::string::npos)

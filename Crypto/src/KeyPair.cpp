@@ -25,14 +25,8 @@ KeyPair::KeyPair(KeyPairImpl::Ptr pKeyPairImpl):
 }
 
 
-KeyPair::KeyPair(const KeyPair& other):
+KeyPair::KeyPair(const KeyPair& other) noexcept:
 	_pImpl(other._pImpl)
-{
-}
-
-
-KeyPair::KeyPair(KeyPair&& other) noexcept:
-	_pImpl(std::move(other._pImpl))
 {
 }
 
@@ -42,19 +36,12 @@ KeyPair::~KeyPair()
 }
 
 
-KeyPair& KeyPair::operator = (const KeyPair& other)
+KeyPair& KeyPair::operator = (const KeyPair& other) noexcept
 {
 	if (&other != this)
 	{
 		_pImpl = other._pImpl;
 	}
-	return *this;
-}
-
-
-KeyPair& KeyPair::operator = (KeyPair&& other) noexcept
-{
-	_pImpl = std::move(other._pImpl);
 	return *this;
 }
 

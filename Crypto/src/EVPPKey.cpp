@@ -302,9 +302,12 @@ EVPPKey::EVPPKey(std::istream* pPublicKeyStream, std::istream* pPrivateKeyStream
 
 EVPPKey::EVPPKey(const EVPPKey& other)
 {
-	duplicate(other._pEVPPKey, &_pEVPPKey);
-	poco_check_ptr(_pEVPPKey);
-	checkType();
+	if (other._pEVPPKey != nullptr)
+	{
+		duplicate(other._pEVPPKey, &_pEVPPKey);
+		poco_check_ptr(_pEVPPKey);
+		checkType();
+	}
 }
 
 
@@ -346,6 +349,7 @@ EVPPKey::~EVPPKey()
 
 const std::string& EVPPKey::name() const
 {
+	poco_check_ptr(_pEVPPKey);
 	int t = type(_pEVPPKey);
 	auto it = KNOWN_TYPES.find(t);
 	if (it == KNOWN_TYPES.end())
@@ -372,6 +376,7 @@ void EVPPKey::checkType()
 
 void EVPPKey::save(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase) const
 {
+	poco_check_ptr(_pEVPPKey);
 	if (!publicKeyFile.empty() && (publicKeyFile != privateKeyFile))
 	{
 		BIO* bio = BIO_new(BIO_s_file());
@@ -467,6 +472,7 @@ void EVPPKey::save(const std::string& publicKeyFile, const std::string& privateK
 
 void EVPPKey::save(std::ostream* pPublicKeyStream, std::ostream* pPrivateKeyStream, const std::string& privateKeyPassphrase) const
 {
+	poco_check_ptr(_pEVPPKey);
 	if (pPublicKeyStream && (pPublicKeyStream != pPrivateKeyStream))
 	{
 		BIO* bio = BIO_new(BIO_s_mem());

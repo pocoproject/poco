@@ -113,6 +113,9 @@ public:
 
 	RecordSet(RecordSet&& other) noexcept;
 		/// Move-creates the recordset. The RowFilter of other, if any, moves with it.
+		/// The moved-from recordset has no implementation, as a moved-from Statement:
+		/// it can be copied, assigned and destroyed, and calls that need the
+		/// implementation throw NullPointerException.
 
 	RecordSet() = delete;
 
@@ -131,6 +134,7 @@ public:
 	RecordSet& operator = (RecordSet&& other) noexcept;
 		/// Move assignment. The RowFilter of other, if any, replaces the one of
 		/// this recordset; a self-move leaves the recordset unchanged.
+		/// The moved-from recordset has no implementation (see the move constructor).
 
 	[[nodiscard]] std::size_t rowCount() const;
 		/// Returns the number of rows in the RecordSet.
@@ -409,6 +413,10 @@ private:
 	[[nodiscard]] const Poco::AutoPtr<RowFilter>& getFilter() const;
 		/// Returns the filter associated with the RecordSet.
 
+	void assignStatement(const Statement& stmt, bool empty);
+		/// Replaces the statement, rebuilds the iterators and clears the row map; the filter is kept.
+		/// empty tells whether the statement extracted no rows.
+
 	std::size_t  _currentRow;
 	RowIterator* _pBegin;
 	RowIterator* _pEnd;
@@ -468,7 +476,7 @@ inline RecordSet& RecordSet::operator = (const Statement& stmt)
 
 inline RecordSet& RecordSet::operator = (const RecordSet& other)
 {
-	reset(other);
+	assignStatement(other, other.impl() == nullptr || 0 == other.rowsExtracted());
 	return *this;
 }
 

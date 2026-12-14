@@ -37,6 +37,8 @@ public:
 	void testVerifyExpired();
 	void testVerifyIssuedCertificate();
 	void testVerifyIgnoresOtherCertificateErrors();
+	void testMovedFrom();
+	void testMoveAssign();
 	void testInvalidCertificateExceptionName();
 
 	void setUp() override;

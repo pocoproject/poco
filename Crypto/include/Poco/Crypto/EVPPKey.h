@@ -113,12 +113,17 @@ public:
 
 	EVPPKey(EVPPKey&& other) noexcept;
 		/// Move constructor.
+		/// The moved-from EVPPKey holds no key: it can be copied and assigned,
+		/// the conversion operators return a null pointer, type() returns NID_undef,
+		/// and calls that need the key throw NullPointerException.
 
 	EVPPKey& operator = (const EVPPKey& other);
 		/// Assignment operator.
 
 	EVPPKey& operator = (EVPPKey&& other) noexcept;
 		/// Assignment move operator.
+		/// The moved-from EVPPKey holds no key (see the move constructor);
+		/// a self-move leaves the EVPPKey unchanged.
 
 	~EVPPKey();
 		/// Destroys the EVPPKey.
