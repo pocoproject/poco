@@ -752,6 +752,9 @@ Bug Fixes and Improvements:
 - GH #5888 Poco::Net::HTTPServerConnection sends 400 Bad Request only for a request it cannot
   read. A Poco::Net::MessageException from the request handler is handled like any other
   exception from it: at most one error response, and the ErrorHandler receives it.
+- GH #5889 Poco::Net::SocketAcceptor, ParallelSocketAcceptor and SocketConnector use the socket they
+  registered with the reactor to accept and to unregister, also when a subclass moved the socket out
+  of socket(); a SocketConnector releases it when the connection attempt completes.
 
 
 Release 1.15.4 (2026-09-22)

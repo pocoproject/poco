@@ -23,8 +23,10 @@
 #include "Poco/Net/SocketReactor.h"
 #include "Poco/Net/ParallelSocketAcceptor.h"
 #include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/NObserver.h"
+#include <utility>
 
 
 namespace Poco::Net {
@@ -115,9 +117,13 @@ public:
 	{
 		// CodeQL [cpp/local-address-stored]: reactor lifetime managed by caller; outlives connector by design
 		_pReactor = &reactor;
-		_pReactor->addEventHandler(_socket, Poco::NObserver<SocketConnector, ReadableNotification>(*this, &SocketConnector::onReadable));
-		_pReactor->addEventHandler(_socket, Poco::NObserver<SocketConnector, WritableNotification>(*this, &SocketConnector::onWritable));
-		_pReactor->addEventHandler(_socket, Poco::NObserver<SocketConnector, ErrorNotification>(*this, &SocketConnector::onError));
+		if (!_pReactor->hasEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, ReadableNotification>(*this, &SocketConnector::onReadable)))
+		{
+			_reactorSocket = _socket;
+		}
+		_pReactor->addEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, ReadableNotification>(*this, &SocketConnector::onReadable));
+		_pReactor->addEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, WritableNotification>(*this, &SocketConnector::onWritable));
+		_pReactor->addEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, ErrorNotification>(*this, &SocketConnector::onError));
 	}
 
 	virtual void unregisterConnector()
@@ -130,30 +136,31 @@ public:
 	{
 		if (_pReactor)
 		{
-			_pReactor->removeEventHandler(_socket, Poco::NObserver<SocketConnector, ReadableNotification>(*this, &SocketConnector::onReadable));
-			_pReactor->removeEventHandler(_socket, Poco::NObserver<SocketConnector, WritableNotification>(*this, &SocketConnector::onWritable));
-			_pReactor->removeEventHandler(_socket, Poco::NObserver<SocketConnector, ErrorNotification>(*this, &SocketConnector::onError));
+			_pReactor->removeEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, ReadableNotification>(*this, &SocketConnector::onReadable));
+			_pReactor->removeEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, WritableNotification>(*this, &SocketConnector::onWritable));
+			_pReactor->removeEventHandler(_reactorSocket, Poco::NObserver<SocketConnector, ErrorNotification>(*this, &SocketConnector::onError));
 		}
 	}
 
 	void onReadable(const AutoPtr<ReadableNotification>& pNotification)
 	{
-		unregisterConnector();
-		int err = _socket.impl()->socketError(); 
+		const int err = _reactorSocket.impl()->socketError();
+		unregisterAndReleaseSocket();
 		if (err) onError(err);
 		else onConnect();
 	}
 
 	void onWritable(const AutoPtr<WritableNotification>& pNotification)
 	{
-		unregisterConnector();
+		unregisterAndReleaseSocket();
 		onConnect();
 	}
 
 	void onError(const AutoPtr<ErrorNotification>& pNotification)
 	{
-		unregisterConnector();
-		onError(_socket.impl()->socketError());
+		const int err = _reactorSocket.impl()->socketError();
+		unregisterAndReleaseSocket();
+		onError(err);
 	}
 
 	void onConnect()
@@ -189,15 +196,21 @@ protected:
 
 	[[nodiscard]] StreamSocket& socket()
 		/// Returns a reference to the SocketConnector's socket.
-		/// The socket must not be moved from while the connector
-		/// is registered with a reactor.
 	{
 		return _socket;
 	}
 
 private:
+	void unregisterAndReleaseSocket()
+		/// Unregisters the connector and releases the registered socket after the connection attempt.
+	{
+		unregisterConnector();
+		const Socket released(std::move(_reactorSocket));
+	}
 
 	StreamSocket   _socket;
+	Socket         _reactorSocket;
+		/// The socket registered with the reactor; registerConnector() sets it, and the connector releases it when the connection attempt completes.
 	SocketReactor* _pReactor;
 };
 
