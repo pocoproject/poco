@@ -31,6 +31,7 @@
 #include <limits>
 #include <string>
 #include <typeinfo>
+#include <utility>
 #include <vector>
 
 
@@ -505,8 +506,8 @@ void VarJSONTest::testJSONParseDecodesUnicodeEscapes()
 
 void VarJSONTest::testJSONParseRejectsMalformedText()
 {
-	const std::string inputs[] = { "", " ", "[1,,2]", "{\"a\":}", "[1] x", "[1,]", "{\"a\":1,}", "[01]", "-",
-		"+1", ".5", "1.", "1e", "1e+", "--1", "abc", "'a'", "tru", "nulls", "{1:2}", "{\"a\" 1}", "[1 2]",
+	const std::string inputs[] = { "", " ", "[1,,2]", "{\"a\":}", "[1] x", "[1,]", "{\"a\":1,}", "-",
+		"1e", "1e+", "--1", "abc", "'a'", "tru", "nulls", "{1:2}", "{\"a\" 1}", "[1 2]",
 		"\"a", "\"a\x01\"", "[\"a\tb\"]", "\v1", "1\f", "[", "{" };
 	for (const std::string& json: inputs)
 	{
@@ -550,6 +551,48 @@ void VarJSONTest::testJSONParseNumbers()
 	const Var underflow = Var::parse("1e-400");
 	assertTrue (underflow.type() == typeid(double));
 	assertTrue (underflow == 0.0);
+}
+
+
+void VarJSONTest::testParseNumberForms()
+{
+	// A sign, leading zeros and a decimal point without digits on one side are accepted.
+	const std::vector<std::pair<std::string, Poco::Int64>> integers{ {"03", 3}, {"+5", 5}, {"-03", -3}, {"007", 7},
+		{"00", 0}, {"-0", 0} };
+	for (const auto& [json, expected]: integers)
+	{
+		const Var value = Var::parse(json);
+		if (value.type() != typeid(Poco::Int64) || value.extract<Poco::Int64>() != expected)
+			failmsg("not the Int64 " + std::to_string(expected) + ": " + json);
+	}
+	const std::vector<std::pair<std::string, double>> doubles{ {".5", 0.5}, {"5.", 5.0}, {"+.5", 0.5}, {"-.5", -0.5},
+		{"1.e3", 1000.0}, {".5e1", 5.0}, {"01.50", 1.5}, {"1e3", 1000.0} };
+	for (const auto& [json, expected]: doubles)
+	{
+		const Var value = Var::parse(json);
+		if (value.type() != typeid(double) || value.extract<double>() != expected)
+			failmsg("not the double " + std::to_string(expected) + ": " + json);
+	}
+	const Var maxUnsigned = Var::parse("18446744073709551615");
+	assertTrue (maxUnsigned.type() == typeid(Poco::UInt64));
+	assertTrue (maxUnsigned.extract<Poco::UInt64>() == std::numeric_limits<Poco::UInt64>::max());
+
+	const Var array = Var::parse("[01, +2, .5]");
+	assertEqual (3, array.size());
+	assertTrue (array[0].type() == typeid(Poco::Int64));
+	assertTrue (array[0].extract<Poco::Int64>() == 1);
+	assertTrue (array[1].type() == typeid(Poco::Int64));
+	assertTrue (array[1].extract<Poco::Int64>() == 2);
+	assertTrue (array[2].type() == typeid(double));
+	assertTrue (array[2].extract<double>() == 0.5);
+
+	const std::string invalid[] = { "+", "-", ".", "+.", "-.", "e5", ".e5", "1e", "1e+", "--1", "+-1", "0x10",
+		"1.2.3", "1,5", "NaN", "Infinity", "nan", "inf" };
+	for (const std::string& json: invalid)
+	{
+		if (!throws<DataFormatException>([&json] { return Var::parse(json); }))
+			failmsg("not a number - must throw: " + json);
+	}
 }
 
 
@@ -717,6 +760,7 @@ CppUnit::Test* VarJSONTest::suite()
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONParseDecodesUnicodeEscapes);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONParseRejectsMalformedText);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONParseNumbers);
+	CppUnit_addTest(pSuite, VarJSONTest, testParseNumberForms);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONParseQuotesPartOfLongNumber);
 	CppUnit_addTest(pSuite, VarJSONTest, testContainerToStringAssigns);
 	CppUnit_addTest(pSuite, VarJSONTest, testJSONOutputOfUTF16String);

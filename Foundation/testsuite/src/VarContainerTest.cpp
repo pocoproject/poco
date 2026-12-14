@@ -793,6 +793,16 @@ void VarContainerTest::testStructIterationYieldsMembersInKeyOrder()
 	assertTrue (numbers == std::vector<int>({2, 1, 3}));
 	assertEqual (3, orderedVar.size());
 
+	Var mutableOrderedVar(ordered);
+	numbers.clear();
+	for (Var& member: mutableOrderedVar)
+	{
+		numbers.push_back(member.convert<int>());
+		if (member == 1) member = 10;
+	}
+	assertTrue (numbers == std::vector<int>({2, 1, 3}));
+	assertTrue (mutableOrderedVar["a"] == 10);
+
 	Var sortedVar(sorted);
 	for (Var& member: sortedVar) member = member.convert<int>() * 10;
 	assertTrue (sortedVar["a"] == 10);

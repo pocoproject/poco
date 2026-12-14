@@ -91,6 +91,7 @@ public:
 	void testSequenceAssignment();
 	void testHolderWithForeignTypeIsNotExtracted();
 	void testQueriesDoNotThrow();
+	void testIsString();
 	void testHolderConstructorsAreExplicit();
 
 	void setUp() override;

@@ -539,9 +539,10 @@ private:
 		for (; it != end; ++it) _data.insert(ValueType(it->first, Var(it->second)));
 	}
 
-	[[nodiscard]] static auto keyOf(LookupKey name) noexcept
+	[[nodiscard]] static decltype(auto) keyOf(LookupKey name) noexcept
 		/// Returns the key by which the container finds name.
 	{
+		// decltype(auto) returns a key reference as a reference, so that a lookup does not copy the key.
 		if constexpr (std::is_same_v<LookupKey, Impl::MemberName>)
 			return name.view();
 		else

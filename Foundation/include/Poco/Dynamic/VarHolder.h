@@ -46,6 +46,7 @@
 #include <cstddef>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -304,8 +305,20 @@ template <typename To, typename From>
 	/// The message names the type to.
 
 
+[[nodiscard]] std::optional<double> Foundation_API nonFiniteOf(std::string_view text) noexcept;
+	/// Returns the infinity or NaN whose text, as a Var gives it, is text (POCO_FLT_INF,
+	/// "-" POCO_FLT_INF, POCO_FLT_NAN), otherwise no value.
+
+
+[[nodiscard]] double Foundation_API parseDouble(const std::string& str);
+	/// Returns the value of nonFiniteOf(str) if it has one, otherwise
+	/// NumberParser::parseFloat(str).
+	///
+	/// Throws a SyntaxException if str is not a number.
+
+
 [[nodiscard]] float Foundation_API parseFloat(const std::string& str);
-	/// Parses str with the rules of NumberParser::parseFloat() and returns the nearest float.
+	/// Parses str as parseDouble() does and returns the nearest float.
 	///
 	/// Throws a SyntaxException if str is not a number, and a RangeException
 	/// if the number is outside the range of float.
@@ -316,7 +329,7 @@ template <typename To>
 	/// Parses str with NumberParser and converts the result to To with convertNumber():
 	/// an integer at 64 bits of the signedness of To (a negative number for an unsigned
 	/// To as Int64, so that -0 converts to 0), a floating-point number as double,
-	/// for a float with parseFloat().
+	/// for a float with parseFloat(), and the text of an infinity or a NaN as parseDouble().
 	///
 	/// Throws a SyntaxException if str is not a number, and a RangeException
 	/// if the number does not fit into To.
@@ -329,7 +342,7 @@ template <typename To>
 	}
 	else if constexpr (std::is_floating_point_v<To>)
 	{
-		return convertNumber<To>(NumberParser::parseFloat(str));
+		return convertNumber<To>(parseDouble(str));
 	}
 	else
 	{
@@ -518,36 +531,15 @@ class Foundation_API VarHolder
 	/// POCO provides the holders, specializations of VarHolderImpl, for the C++
 	/// arithmetic types, std::string, UTF16String, DateTime, LocalDateTime, Timestamp,
 	/// UUID, the sequences of Var, Struct and Pair; the JSON and Data libraries
-	/// provide the holders of their value types. A holder written outside POCO,
-	/// usually a specialization VarHolderImpl<V> for a value type V, follows this contract:
-	///   - It implements type(), which returns typeid(V), clone(), which creates a copy
-	///     in the given Placeholder, which is empty (see cloneHolder()), and
-	///     "const V& value() const", which Var::extract() returns.
-	///   - A holder derived from another holder overrides clone(), otherwise a copy
-	///     of the Var is a holder of the base class, and moveTo(), otherwise it is
-	///     stored on the heap.
-	///   - moveTo() moves the value into the given Placeholder, which is empty
-	///     (see moveHolder()), and is noexcept if moving the value cannot throw.
-	///   - A holder is stored in the local buffer of the Placeholder if it fits and
-	///     either declares moveTo() itself as noexcept, or keeps the default moveTo()
-	///     and its constructor from the value is noexcept; a private or overloaded
-	///     moveTo() puts it on the heap. "using ConstructsOnlyValue = VarHolderImpl;"
-	///     states that the constructors do nothing but construct the value, instead
-	///     of noexcept constructors; "using DestroysOnlyValue = VarHolderImpl;" states
-	///     that the destructor does nothing but destroy the value, so that Var reuses
-	///     the storage of a trivially destructible value without calling it, and
-	///     treats a holder of a trivially copyable value or a string as holding no Var.
-	///   - A holder of a container of Var overrides size(), at() and element(), and
-	///     moveCursor() if element() takes linear time.
-	///   - The protected functions moveTo(), assignFrom(), holdsAddress(),
-	///     assignContainerFrom(), cloneUnderlying(), at(), moveCursor()
-	///     and element() are called only by Var and its iterators; a holder may override them.
-	///   - Type ids (Impl::VarTypeIds) are internal to POCO and fixed: Var recognizes
-	///     every other holder, also one derived from a POCO holder, by type().
+	/// provide the holders of their value types. A holder written outside POCO is
+	/// usually a specialization VarHolderImpl<V> for a value type V. It implements type(),
+	/// clone() and "const V& value() const", which Var::extract() returns, and overrides
+	/// moveTo() and the convert() functions of the conversions it supports. The POCO
+	/// Dynamic Values User Guide (Extending Var) describes what a holder provides and
+	/// when it is stored in the local buffer of the Placeholder.
 	///
 	/// The convert() functions of this class throw BadCastException, except the
-	/// conversion to Poco::UTF16String, which converts the conversion to std::string;
-	/// a holder overrides those of the conversions it supports.
+	/// conversion to Poco::UTF16String, which converts the conversion to std::string.
 {
 public:
 	template <typename T, typename V>

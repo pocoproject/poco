@@ -40,6 +40,7 @@ poco_static_assert(POCO_MAX_FLT_STRING_LEN == double_conversion::kMaxSignificant
 #include "Poco/String.h"
 #include <cctype>
 #include <cmath>
+#include <string_view>
 
 
 namespace {
@@ -181,6 +182,36 @@ T uniqueZero(T value)
 }
 
 
+/// Writes a NaN or an infinity as double-conversion does: POCO_FLT_NAN for a NaN of either
+/// sign, POCO_FLT_INF with the sign of an infinity.
+template <typename T>
+void nonFiniteToStr(char* buffer, int bufferSize, T value)
+{
+	const bool isNaN = std::isnan(value);
+	const std::string_view sign = (!isNaN && value < 0) ? "-" : "";
+	const std::string_view name = isNaN ? POCO_FLT_NAN : POCO_FLT_INF;
+	if (static_cast<std::size_t>(bufferSize) <= sign.size() + name.size()) { buffer[0] = '\0'; return; }
+	std::memcpy(buffer, sign.data(), sign.size());
+	std::memcpy(buffer + sign.size(), name.data(), name.size());
+	buffer[sign.size() + name.size()] = '\0';
+}
+
+
+/// Removes the leading zeros of the exponent that std::to_chars writes in scientific notation
+/// ("1e+07"), as double-conversion writes it ("1e+7"), and returns the new end of the text.
+[[nodiscard]] char* trimExponent(char* buffer, char* end)
+{
+	char* pDigits = static_cast<char*>(std::memchr(buffer, 'e', end - buffer));
+	if (pDigits == nullptr) return end;
+	++pDigits;
+	if (pDigits != end && (*pDigits == '+' || *pDigits == '-')) ++pDigits;
+	char* pFirst = pDigits;
+	while (pFirst + 1 < end && *pFirst == '0') ++pFirst;
+	std::memmove(pDigits, pFirst, end - pFirst);
+	return end - (pFirst - pDigits);
+}
+
+
 /// Format a floating-point value using std::to_chars with shortest representation.
 /// Writes fixed notation when the value's decimal exponent is within [lowDec, highDec];
 /// otherwise the shorter notation that std::to_chars chooses, and scientific notation
@@ -189,7 +220,12 @@ template <typename T>
 void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDec)
 {
 	// Handle NaN, infinity, and -0 directly -- log10 is undefined for these.
-	if (!std::isfinite(value) || value == T(0))
+	if (!std::isfinite(value))
+	{
+		nonFiniteToStr(buffer, bufferSize, value);
+		return;
+	}
+	if (value == T(0))
 	{
 		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value));
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
@@ -239,7 +275,7 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 			std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::scientific) :
 			std::to_chars(buffer, buffer + bufferSize, value);
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
-		*ptr = '\0';
+		*trimExponent(buffer, ptr) = '\0';
 	}
 }
 
@@ -335,6 +371,11 @@ void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highD
 // precision with round-half-up rounding, matching double-conversion's behavior.
 void floatToFixedStr(char* buffer, int bufferSize, float value, int precision)
 {
+	if (!std::isfinite(value))
+	{
+		nonFiniteToStr(buffer, bufferSize, value);
+		return;
+	}
 	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';
@@ -431,6 +472,11 @@ void doubleToStr(char* buffer, int bufferSize, double value, int lowDec, int hig
 
 void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
 {
+	if (!std::isfinite(value))
+	{
+		nonFiniteToStr(buffer, bufferSize, value);
+		return;
+	}
 	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';

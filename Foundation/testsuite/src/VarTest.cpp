@@ -2614,6 +2614,47 @@ void VarTest::testQueriesDoNotThrow()
 }
 
 
+void VarTest::testIsString()
+{
+	assertTrue (Var(std::string("text")).isString());
+	assertTrue (Var("text").isString());
+	assertTrue (Var(std::string_view("text")).isString());
+	assertTrue (Var(UTF16String(3, u'x')).isString());
+	// Holders without a type id that are derived from the std::string holder.
+	assertTrue (Var(Name{"text"}).isString());
+	assertTrue (Var(Tagged{"text", 1}).isString());
+
+	assertFalse (Var().isString());
+	assertFalse (Var(true).isString());
+	assertFalse (Var('a').isString());
+	assertFalse (Var(static_cast<signed char>(1)).isString());
+	assertFalse (Var(static_cast<unsigned char>(1)).isString());
+	assertFalse (Var(static_cast<short>(1)).isString());
+	assertFalse (Var(static_cast<unsigned short>(1)).isString());
+	assertFalse (Var(1).isString());
+	assertFalse (Var(1U).isString());
+	assertFalse (Var(1L).isString());
+	assertFalse (Var(1UL).isString());
+	assertFalse (Var(1LL).isString());
+	assertFalse (Var(1ULL).isString());
+	assertFalse (Var(1.5F).isString());
+	assertFalse (Var(1.5).isString());
+	assertFalse (Var(1.5L).isString());
+	assertFalse (Var(Timestamp()).isString());
+	assertFalse (Var(DateTime()).isString());
+	assertFalse (Var(LocalDateTime()).isString());
+	assertFalse (Var(Poco::UUID()).isString());
+	assertFalse (Var(std::vector<Var>{Var("text")}).isString());
+	assertFalse (Var(std::list<Var>{Var("text")}).isString());
+	assertFalse (Var(std::deque<Var>{Var("text")}).isString());
+	assertFalse (Var(Pair<std::string>("key", "text")).isString());
+	assertFalse (Var(DynamicStruct()).isString());
+	// Holders without a type id that hold no string.
+	assertFalse (Var(Meters{5}).isString());
+	assertFalse (Var(Number::SMALL).isString());
+}
+
+
 void VarTest::testHolderConstructorsAreExplicit()
 {
 	static_assert(!std::is_convertible_v<const int&, VarHolderImpl<int>>);
@@ -2710,6 +2751,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testSequenceAssignment);
 	CppUnit_addTest(pSuite, VarTest, testHolderWithForeignTypeIsNotExtracted);
 	CppUnit_addTest(pSuite, VarTest, testQueriesDoNotThrow);
+	CppUnit_addTest(pSuite, VarTest, testIsString);
 	CppUnit_addTest(pSuite, VarTest, testHolderConstructorsAreExplicit);
 
 	return pSuite;

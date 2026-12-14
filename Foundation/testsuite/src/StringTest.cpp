@@ -34,6 +34,8 @@
 #include <vector>
 #include <cstdio>
 #include <climits>
+#include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -67,6 +69,8 @@ using Poco::intToStr;
 using Poco::intToStr;
 using Poco::floatToStr;
 using Poco::doubleToStr;
+using Poco::floatToFixedStr;
+using Poco::doubleToFixedStr;
 using Poco::thousandSeparator;
 using Poco::decimalSeparator;
 using Poco::format;
@@ -1110,6 +1114,38 @@ void StringTest::testFloatToString()
 }
 
 
+void StringTest::testFloatToStringNonFiniteAndExponent()
+{
+	// With and without std::to_chars, a NaN of either sign is "nan" and an exponent has no leading zero.
+	constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
+	constexpr double INF = std::numeric_limits<double>::infinity();
+	std::string str;
+	for (const double value: {NAN_VALUE, std::copysign(NAN_VALUE, -1.0)})
+	{
+		assertEqual ("nan", doubleToStr(str, value));
+		assertEqual ("nan", doubleToFixedStr(str, value, 2));
+		assertEqual ("nan", floatToStr(str, static_cast<float>(value)));
+		assertEqual ("nan", floatToFixedStr(str, static_cast<float>(value), 2));
+	}
+	assertEqual ("inf", doubleToStr(str, INF));
+	assertEqual ("-inf", doubleToStr(str, -INF));
+	assertEqual ("inf", doubleToFixedStr(str, INF, 2));
+	assertEqual ("-inf", doubleToFixedStr(str, -INF, 2));
+	assertEqual ("inf", floatToStr(str, static_cast<float>(INF)));
+	assertEqual ("-inf", floatToFixedStr(str, static_cast<float>(-INF), 2));
+
+	assertEqual ("1e+7", floatToStr(str, 1e7f));
+	assertEqual ("1e-7", floatToStr(str, 1e-7f));
+	assertEqual ("-1.5e-7", floatToStr(str, -1.5e-7f));
+	assertEqual ("1.5e+20", doubleToStr(str, 1.5e20));
+	char buffer[POCO_MAX_FLT_STRING_LEN];
+	doubleToStr(buffer, POCO_MAX_FLT_STRING_LEN, 1e7, -6, 6);
+	assertEqual ("1e+7", std::string(buffer));
+	doubleToStr(buffer, POCO_MAX_FLT_STRING_LEN, -2.5e-8, -6, 6);
+	assertEqual ("-2.5e-8", std::string(buffer));
+}
+
+
 void StringTest::testNumericStringLimit()
 {
 	char c = 0, t = -1;
@@ -1736,6 +1772,7 @@ CppUnit::Test* StringTest::suite()
 	CppUnit_addTest(pSuite, StringTest, testNumericLocale);
 	CppUnit_addTest(pSuite, StringTest, testIntToString);
 	CppUnit_addTest(pSuite, StringTest, testFloatToString);
+	CppUnit_addTest(pSuite, StringTest, testFloatToStringNonFiniteAndExponent);
 	CppUnit_addTest(pSuite, StringTest, testJSONString);
 	CppUnit_addLongTest(pSuite, StringTest, conversionBenchmarks);
 

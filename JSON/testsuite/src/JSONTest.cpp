@@ -26,6 +26,7 @@
 #include "Poco/DateTime.h"
 #include "Poco/Exception.h"
 #include "Poco/Types.h"
+#include <algorithm>
 #include <set>
 #include <iostream>
 #include <exception>
@@ -3758,6 +3759,26 @@ void JSONTest::testVarConversionMessages()
 }
 
 
+void JSONTest::testVarOrderWithObject()
+{
+	// A date and time and a JSON object or array compare without converting one to the other.
+	const DateTime dt(2026, 12, 14);
+	Object::Ptr pObj = new Object;
+	pObj->set("a", 1);
+	Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
+	pArray->add(1);
+	for (const Var& container: {Var(pObj), Var(pArray)})
+	{
+		assertFalse (Var(dt) == container);
+		std::vector<Var> values{container, Var(dt), Var(1)};
+		std::sort(values.begin(), values.end());
+		assertTrue (values[0].type() == typeid(int));
+		assertTrue (values[1].type() == typeid(DateTime));
+		assertTrue (values[2].type() == container.type());
+	}
+}
+
+
 CppUnit::Test* JSONTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("JSONTest");
@@ -3846,6 +3867,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testVarConversionMessages);
 	CppUnit_addTest(pSuite, JSONTest, testOrderedObjectVarIteration);
 	CppUnit_addTest(pSuite, JSONTest, testEmptyContainerConversion);
+	CppUnit_addTest(pSuite, JSONTest, testVarOrderWithObject);
 
 	return pSuite;
 }

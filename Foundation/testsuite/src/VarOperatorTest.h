@@ -55,6 +55,7 @@ public:
 	void testCompoundAssignmentAssignsResult();
 	void testComparisonConvertsOtherOperand();
 	void testOrderOfNumericStrings();
+	void testOrderOfDecimalTexts();
 	void testOrderOfKinds();
 	void testOrderAsSetAndMapKey();
 	void testOrderIsStrictWeakForRandomValues();
@@ -63,6 +64,12 @@ public:
 	void testResultHasTypeOfCpp();
 	void testIntegerResultHasExactValue();
 	void testOtherValueOperand();
+	void testArithmeticWithValueOperand();
+	void testValueOperandNeedsConversionAndOperation();
+	void testFloatComparesAsDoubleOfItsTextWithValue();
+	void testOrderOfFloats();
+	void testOrderOfTextsThatStartLikeNumbers();
+	void testEqualityAgreesWithOrder();
 	void testClearedAndMovedFromVarAreEmpty();
 
 	void setUp() override;

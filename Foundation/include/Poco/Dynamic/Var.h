@@ -103,8 +103,9 @@ concept VarOperand = !std::is_same_v<std::remove_cv_t<T>, Var> &&
 	/// that is not a Var: a number, an enumeration, a string or a type that Var
 	/// recognizes by a type id.
 	/// The operators treat it as a Var holding it, a string as a Var holding a std::string
-	/// (see operandOf()). An operand of another type that converts to Var, for example
-	/// through a conversion operator, uses the operators that take a Var.
+	/// (see operandOf()). A comparison with an operand of another type that converts to Var,
+	/// for example through a conversion operator, uses the operators that take a Var; for
+	/// arithmetic with another type, see ValueOperand.
 
 
 template <typename T>
@@ -113,16 +114,50 @@ concept ScopedEnum = std::is_enum_v<T> && !std::is_convertible_v<T, std::underly
 
 
 template <typename T>
-concept ArithmeticOperand = VarOperand<T> && !ScopedEnum<T>;
-	/// The type of an operand of the arithmetic operators of Var that is not a Var.
-
-
-template <typename T>
 concept VarLeftOperand = (std::is_arithmetic_v<T> || std::is_enum_v<T> || StringOperand<T>) && VarOperand<T> &&
 	!ScopedEnum<T>;
 	/// The type of the left operand of an arithmetic operator with a Var right operand:
 	/// a number, an unscoped enumeration or a string. Other types are excluded, so that the operators of types
 	/// associated with Var, such as iterators of containers of Var, stay unambiguous.
+
+
+template <typename T>
+concept ValueOperand = !std::is_same_v<std::remove_cv_t<T>, Var> && !std::is_arithmetic_v<T> && !std::is_enum_v<T> &&
+	!StringOperand<T>;
+	/// The type of an operand of the arithmetic operators of Var that is not a Var, a number, an
+	/// enumeration or a string, such as a Timestamp. Arithmetic with it is the operation of its type
+	/// in C++ on the value that the Var converts to; without that conversion or operation, it is not
+	/// an operand.
+
+
+template <typename T>
+concept ConvertsFromVar = requires (const VarHolder& holder, T& value) { holder.convert(value); };
+	/// A type to which convert<T>() converts a Var through its holder.
+
+
+template <typename T>
+concept HasAddition = requires (const T& left, const T& right) { Var(left + right); };
+	/// A type for which C++ defines left + right with a result that a Var holds.
+
+
+template <typename T>
+concept HasSubtraction = requires (const T& left, const T& right) { Var(left - right); };
+	/// A type for which C++ defines left - right with a result that a Var holds.
+
+
+template <typename T>
+concept HasMultiplication = requires (const T& left, const T& right) { Var(left * right); };
+	/// A type for which C++ defines left * right with a result that a Var holds.
+
+
+template <typename T>
+concept HasDivision = requires (const T& left, const T& right) { Var(left / right); };
+	/// A type for which C++ defines left / right with a result that a Var holds.
+
+
+template <typename T>
+concept HasModulo = requires (const T& left, const T& right) { Var(left % right); };
+	/// A type for which C++ defines left % right with a result that a Var holds.
 
 
 template <typename T>
@@ -211,64 +246,29 @@ class Foundation_API Var
 	/// Numbers equal to 0 are false, everything else is true.
 	///
 	/// In a condition and as an operand of the logical operators '!', '&&' and '||', a Var converts
-	/// to bool as convert<bool>() does, and an empty Var throws an InvalidAccessException. '&&' and
-	/// '||' are the built-in operators, which evaluate the right operand only if it is needed.
+	/// to bool as convert<bool>() does.
 	///
-	/// The arithmetic operators ('+', '-', '*', '/', '%' and their compound assignments) and the
-	/// comparison with a value that is not a Var follow one rule for every pair of operands. An
-	/// operand that is not a Var is treated as a Var holding it. A string operand, such as a
-	/// std::string_view, is treated as a Var holding a std::string. The driving operand is the operand
-	/// that is not a Var, on whichever side it is written, or the left one of two Vars.
-	///
-	/// Arithmetic:
-	///
-	/// 	- if the driving operand holds a number, a bool or an enumeration, a number, a bool (0 or 1)
-	/// 	  or an enumeration is taken as it is, a string is parsed with NumberParser as an Int64, a
-	/// 	  UInt64 or a double ("1,000" is 1000; otherwise a SyntaxException), and any other value
-	/// 	  converts to an Int64 (a time value to its microseconds since the epoch), or to a double for
-	/// 	  a floating-point driving operand; a value that does not convert throws the exception of the
-	/// 	  conversion
-	///
-	/// 	- the result has the type that C++ gives the operation for the types of the operands, where a
-	/// 	  scoped enumeration has its underlying type and char is an unsigned byte (Var(5) + Var(3) is an int,
-	/// 	  Var(1.5f) + 1 a float); an integer result has the exact value: if that type does not hold
-	/// 	  it, the result is an Int64 or a UInt64, otherwise a RangeException is thrown
-	///
-	/// 	- integer division and modulo by zero throw an InvalidArgumentException; floating-point
-	/// 	  arithmetic follows IEEE 754, '%' is std::fmod()
-	///
-	/// 	- if the driving operand holds a string, '+' concatenates the string conversions of both
-	/// 	  operands into a std::string ("n=" + Var(5) is "n=5"); any other operator, and any operator
-	/// 	  with a driving time value or other value, throws an InvalidArgumentException
-	///
-	/// 	- an empty operand throws an InvalidAccessException
-	///
-	/// 	- v op= x assigns v op x to v; ++v and --v are v += 1 and v -= 1 for a number, a bool or an
-	/// 	  enumeration, and throw an InvalidArgumentException for any other value
-	///
-	/// 	- a scoped enumeration is not an operand of the arithmetic operators, as in C++, while a
-	/// 	  Var holding one computes with its value
+	/// The arithmetic operators ('+', '-', '*', '/', '%' and their compound assignments) compute with
+	/// numbers, bools and enumerations as C++ does: the result has the type that C++ gives the
+	/// operation, and an integer result has the exact value, as an Int64 or a UInt64 if that type
+	/// does not hold it; otherwise a RangeException is thrown. Integer division and modulo by zero
+	/// throw an InvalidArgumentException. Of a number and a string, the operand that is not a Var,
+	/// or the left one of two Vars, decides: a number computes with the string parsed as a number
+	/// (Var("3") * 2 is 6), a string concatenates with '+' (Var(5) + "3" is "53"). An empty operand
+	/// throws an InvalidAccessException.
 	///
 	/// Two Vars compare in a strict weak order, so that std::sort(), std::set and std::map need no
-	/// comparator. The key of a value is its kind, in the order empty, bool, number, string, date and
-	/// time, other, and its value within the kind. Numbers compare by value across their types, where a
-	/// NaN follows all other numbers and equals every NaN; a float compares as the double of its text
-	/// (Var(0.1f) == Var(0.1)). A string that is the text a Var gives for an integer, a float or a
-	/// double, or "true" or "false", has the key of that number or bool: Var("3") == Var(3) and
-	/// Var("10") > Var("9"), while "03", "3.0" and " 3" are strings. Strings compare by their bytes,
-	/// date and time values by their UTC time, ahead of date-only and time-only values, and values of
-	/// the other kind by their type (std::type_info::before(), stable within one process only), then by
-	/// their string conversion.
+	/// comparator: by kind (empty, bool, number, string, date and time, other), then by value. A
+	/// string that is the text a Var gives for a number or a bool compares as that number or bool:
+	/// Var("3") == Var(3) and Var("10") > Var("9"), unlike two std::string values.
 	///
-	/// Comparison with a value that is not a Var converts: two strings compare by their bytes and two
-	/// numbers by value across their types (Var(2) == 2.0, while Var(2.5) == 2 is false), where a NaN
-	/// follows all other numbers and equals every NaN. Otherwise the Var converts, as convert() does, to
-	/// the type that the other operand requires: bool, char (compared as unsigned bytes), float, Int64
-	/// for a signed integer, UInt64 for an unsigned one, double for a double or a long double, Timestamp
-	/// for a date and time, UUID, and std::string for a string and any other value. So Var("3") == 3 and
-	/// Var("10") < "9" are true. If the Var is empty, or the conversion throws a BadCastException, a
-	/// DataException or a RangeException, the operands are unordered: ==, <, <=, > and >= are false and
-	/// != is true. Any other exception propagates.
+	/// In a comparison with a value that is not a Var, two numbers compare by value (Var(2.5) == 2
+	/// is false); otherwise the Var converts to the type of the value (Var("3") == 3,
+	/// Var("10") < "9"). If the Var is empty or does not convert, the operands are unordered: ==, <,
+	/// <=, > and >= are false and != is true.
+	///
+	/// The POCO Dynamic Values User Guide describes the conversions, the operators and the order of
+	/// two Vars in detail.
 	///
 	/// A Var can be created from and converted to a value of any type for which a specialization of
 	/// VarHolderImpl is available. For supported types, see VarHolder documentation.
@@ -404,10 +404,8 @@ public:
 		/// extraction, otherwise it is the conversion of the value
 		/// from type currently held to the one requested.
 		///
-		/// A Var does not convert implicitly to std::string_view (it holds no view),
-		/// so that a Var name selects the std::string lookups of Struct, nor to a
-		/// pointer, so that std::less<> and std::ranges::less compare by operator <=>,
-		/// nor to std::nullptr_t, so that a comparison with nullptr does not compile.
+		/// A Var does not convert implicitly to std::string_view, to a pointer or to
+		/// std::nullptr_t.
 		///
 		/// Throws a RangeException if the value does not fit
 		/// into the result variable.
@@ -521,12 +519,24 @@ public:
 		/// Returns the sum of two numbers or, if this Var holds a string, the concatenation
 		/// of the string conversions (see the class documentation for the rules and the exceptions).
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	[[nodiscard]] Var operator + (const T& other) const
 		/// Returns *this + Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::ADD, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasAddition<T>
+	[[nodiscard]] Var operator + (const T& other) const
+		/// Returns convert<T>() + other, the operation of T.
+	{
+		return convert<T>() + other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var operator + (const T& other) const = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var operator + (const T& other) const = delete;
@@ -535,12 +545,24 @@ public:
 	[[nodiscard]] Var operator - (const Var& other) const;
 		/// Returns the difference of two numbers.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	[[nodiscard]] Var operator - (const T& other) const
 		/// Returns *this - Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::SUBTRACT, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasSubtraction<T>
+	[[nodiscard]] Var operator - (const T& other) const
+		/// Returns convert<T>() - other, the operation of T.
+	{
+		return convert<T>() - other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var operator - (const T& other) const = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var operator - (const T& other) const = delete;
@@ -549,12 +571,24 @@ public:
 	[[nodiscard]] Var operator * (const Var& other) const;
 		/// Returns the product of two numbers.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	[[nodiscard]] Var operator * (const T& other) const
 		/// Returns *this * Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::MULTIPLY, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasMultiplication<T>
+	[[nodiscard]] Var operator * (const T& other) const
+		/// Returns convert<T>() * other, the operation of T.
+	{
+		return convert<T>() * other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var operator * (const T& other) const = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var operator * (const T& other) const = delete;
@@ -563,12 +597,24 @@ public:
 	[[nodiscard]] Var operator / (const Var& other) const;
 		/// Returns the quotient of two numbers.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	[[nodiscard]] Var operator / (const T& other) const
 		/// Returns *this / Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::DIVIDE, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasDivision<T>
+	[[nodiscard]] Var operator / (const T& other) const
+		/// Returns convert<T>() / other, the operation of T.
+	{
+		return convert<T>() / other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var operator / (const T& other) const = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var operator / (const T& other) const = delete;
@@ -577,12 +623,24 @@ public:
 	[[nodiscard]] Var operator % (const Var& other) const;
 		/// Returns the remainder of the division of two numbers.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	[[nodiscard]] Var operator % (const T& other) const
 		/// Returns *this % Var(other), where other drives.
 	{
 		return calculate(*this, Impl::Operation::MODULO, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasModulo<T>
+	[[nodiscard]] Var operator % (const T& other) const
+		/// Returns convert<T>() % other, the operation of T.
+	{
+		return convert<T>() % other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var operator % (const T& other) const = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var operator % (const T& other) const = delete;
@@ -591,12 +649,24 @@ public:
 	Var& operator += (const Var& other);
 		/// Assigns *this + other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	Var& operator += (const T& other)
 		/// Assigns *this + Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::ADD, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasAddition<T>
+	Var& operator += (const T& other)
+		/// Assigns convert<T>() + other, the operation of T, to this Var.
+	{
+		return *this = convert<T>() + other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var& operator += (const T& other) = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var& operator += (const T& other) = delete;
@@ -605,12 +675,24 @@ public:
 	Var& operator -= (const Var& other);
 		/// Assigns *this - other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	Var& operator -= (const T& other)
 		/// Assigns *this - Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::SUBTRACT, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasSubtraction<T>
+	Var& operator -= (const T& other)
+		/// Assigns convert<T>() - other, the operation of T, to this Var.
+	{
+		return *this = convert<T>() - other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var& operator -= (const T& other) = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var& operator -= (const T& other) = delete;
@@ -619,12 +701,24 @@ public:
 	Var& operator *= (const Var& other);
 		/// Assigns *this * other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	Var& operator *= (const T& other)
 		/// Assigns *this * Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::MULTIPLY, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasMultiplication<T>
+	Var& operator *= (const T& other)
+		/// Assigns convert<T>() * other, the operation of T, to this Var.
+	{
+		return *this = convert<T>() * other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var& operator *= (const T& other) = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var& operator *= (const T& other) = delete;
@@ -633,12 +727,24 @@ public:
 	Var& operator /= (const Var& other);
 		/// Assigns *this / other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	Var& operator /= (const T& other)
 		/// Assigns *this / Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::DIVIDE, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasDivision<T>
+	Var& operator /= (const T& other)
+		/// Assigns convert<T>() / other, the operation of T, to this Var.
+	{
+		return *this = convert<T>() / other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var& operator /= (const T& other) = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var& operator /= (const T& other) = delete;
@@ -647,12 +753,24 @@ public:
 	Var& operator %= (const Var& other);
 		/// Assigns *this % other to this Var. If it throws, this Var is unchanged.
 
-	template <Impl::ArithmeticOperand T>
+	template <Impl::VarLeftOperand T>
 	Var& operator %= (const T& other)
 		/// Assigns *this % Var(other) to this Var, where other drives.
 	{
 		return assignResult(Impl::Operation::MODULO, Impl::operandOf(other), Driving::RIGHT);
 	}
+
+	template <Impl::ValueOperand T> requires Impl::ConvertsFromVar<T> && Impl::HasModulo<T>
+	Var& operator %= (const T& other)
+		/// Assigns convert<T>() % other, the operation of T, to this Var.
+	{
+		return *this = convert<T>() % other;
+	}
+
+	template <Impl::ValueOperand T>
+	Var& operator %= (const T& other) = delete;
+		/// A value of a type that a Var does not convert to, or without this operation in C++, is
+		/// not an operand.
 
 	template <Impl::ScopedEnum T>
 	Var& operator %= (const T& other) = delete;
@@ -876,15 +994,12 @@ public:
 		/// DynamicStruct, an array as a std::vector<Var>, a string as a std::string,
 		/// true and false as bool and null as an empty Var. An integer is an Int64,
 		/// outside the range of Int64 a UInt64; a number with a fraction or an exponent
-		/// is a double, 0 if it is too small for a double. Escape sequences, \uXXXX with
-		/// surrogate pairs among them, are decoded to UTF-8. The bytes of a string
-		/// are taken as they are, without a check that they are valid UTF-8. Of
-		/// members with the same name, the first one is kept.
+		/// is a double. Beyond RFC 8259, a number may have a + sign, leading zeros and no
+		/// digit before or after the decimal point ("+5", "03", ".5", "5.").
 		///
-		/// Throws a DataFormatException if json is not a JSON text, if an escape sequence
-		/// is an unpaired surrogate, if objects and arrays are nested deeper than
-		/// 128 levels, if an integer is outside the ranges of Int64 and UInt64 or if
-		/// a number is outside the range of double.
+		/// Throws a DataFormatException if json is not a JSON text, if objects and arrays
+		/// are nested deeper than 128 levels, for an integer outside the ranges of Int64
+		/// and UInt64, and for a number outside the range of double.
 
 	[[nodiscard]] static std::string toString(const Var& var);
 		/// Converts the Var to a string in JSON format, which differs from convert<std::string>()
@@ -915,6 +1030,12 @@ private:
 
 	Var& assignResult(Impl::Operation operation, const Var& other, Driving driving = Driving::LEFT);
 		/// Implements the compound assignment operators.
+
+	[[nodiscard]] bool equalsWithKeys(const Var& other) const;
+		/// Implements operator == for operands other than two numbers of the same type.
+
+	[[nodiscard]] std::weak_ordering orderWithKeys(const Var& other) const;
+		/// Implements operator <=> for operands other than two numbers of the same type.
 
 	[[nodiscard]] static std::partial_ordering compare(const Var& left, const Var& right, Driving driving);
 		/// Implements the comparison with a value that is not a Var: returns the order of left relative to right.
@@ -1276,12 +1397,6 @@ inline Var& Var::operator %= (const Var& other)
 }
 
 
-inline bool Var::operator == (const Var& other) const
-{
-	return std::is_eq(*this <=> other);
-}
-
-
 inline bool Var::operator ! () const
 {
 	return !convert<bool>();
@@ -1389,6 +1504,13 @@ inline bool Var::isBoolean() const
 
 inline bool Var::isString() const
 {
+	// The type id identifies the POCO holders without a virtual call; the others are asked.
+	const unsigned char typeId = _placeholder.typeId();
+	if (typeId != Poco::Impl::TYPE_ID_OTHER)
+	{
+		return typeId == VarHolder::holderTypeId<VarHolderImpl<std::string>, std::string>() ||
+			typeId == VarHolder::holderTypeId<VarHolderImpl<UTF16String>, UTF16String>();
+	}
 	VarHolder* pHolder = content();
 	return (pHolder != nullptr) ? pHolder->isString() : false;
 }

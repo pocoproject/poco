@@ -14,14 +14,9 @@
 
 #include "Poco/Dynamic/VarHolder.h"
 #include "Poco/Dynamic/Var.h"
-#include "Poco/Dynamic/Struct.h"
-#include "Poco/Dynamic/Pair.h"
-#include "Poco/Dynamic/VarIterator.h"
 #include "Poco/JSONString.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
-#include "Poco/OrderedMap.h"
-#include "Poco/OrderedSet.h"
 #include "Poco/Types.h"
 #include "Poco/UTFString.h"
 #include "Poco/DateTime.h"
@@ -45,12 +40,10 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
-#include <deque>
 #include <limits>
-#include <list>
+#include <optional>
 #include <string_view>
 #include <system_error>
-#include <vector>
 
 
 namespace Poco::Dynamic {
@@ -240,8 +233,27 @@ void throwIntegerParseError(const std::string& str, bool isSigned, const std::ty
 }
 
 
+std::optional<double> nonFiniteOf(std::string_view text) noexcept
+{
+	const bool negative = text.starts_with('-');
+	const std::string_view symbol = negative ? text.substr(1) : text;
+	if (symbol == POCO_FLT_INF)
+		return negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+	if (!negative && symbol == POCO_FLT_NAN) return std::numeric_limits<double>::quiet_NaN();
+	return std::nullopt;
+}
+
+
+double parseDouble(const std::string& str)
+{
+	if (const std::optional<double> value = nonFiniteOf(str); value.has_value()) return *value;
+	return NumberParser::parseFloat(str);
+}
+
+
 float parseFloat(const std::string& str)
 {
+	if (const std::optional<double> value = nonFiniteOf(str); value.has_value()) return static_cast<float>(*value);
 	// The double nearest to the text of FLT_MAX is above FLT_MAX.
 	float value = 0;
 	if (strToFloat(str, value)) return value;
@@ -1060,27 +1072,19 @@ void VarHolderImpl<UUID>::convert(UUID& val) const
 
 
 //
-// Explicit instantiations
+// Explicit instantiations of the time holders
 //
 // They follow the out-of-line members of the time holders, which an explicit
 // instantiation definition instantiates only if they are defined before it.
+// The other instantiations are in VarHolderInstantiations.cpp.
 
 
-#define POCO_DEFINE_VAR_HOLDER(...) Foundation_DEFINE_INSTANTIATION(VarHolderImpl<__VA_ARGS__>)
 #define POCO_DEFINE_TIME_HOLDER(...) Foundation_DEFINE_INSTANTIATION(Impl::TimeVarHolder<__VA_ARGS__>)
 
 
-POCO_VAR_NUMBER_TYPES(POCO_DEFINE_VAR_HOLDER)
 POCO_VAR_TIME_TYPES(POCO_DEFINE_TIME_HOLDER)
-POCO_VAR_SEQUENCE_TYPES(POCO_DEFINE_VAR_HOLDER)
-POCO_VAR_ITERATOR_TYPES(Foundation_DEFINE_INSTANTIATION)
-POCO_VAR_STRUCT_TYPES(Foundation_DEFINE_INSTANTIATION)
-POCO_VAR_STRUCT_TYPES(POCO_DEFINE_VAR_HOLDER)
-POCO_VAR_PAIR_TYPES(Foundation_DEFINE_INSTANTIATION)
-POCO_VAR_PAIR_TYPES(POCO_DEFINE_VAR_HOLDER)
 
 
-#undef POCO_DEFINE_VAR_HOLDER
 #undef POCO_DEFINE_TIME_HOLDER
 
 

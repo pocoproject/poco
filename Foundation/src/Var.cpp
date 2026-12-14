@@ -98,16 +98,27 @@ template <typename T>
 
 
 template <typename T>
+[[nodiscard]] std::conditional_t<Impl::isSignedType<T>(), Int64, UInt64> integerOf(T value)
+	/// Returns value as Int64 if a Var holding a T is signed, otherwise as UInt64: a char as its
+	/// unsigned byte, a bool as 0 or 1.
+{
+	static_assert(std::is_integral_v<T>, "integerOf() requires an integral type");
+	if constexpr (Impl::isSignedType<T>())
+		return static_cast<Int64>(value);
+	else
+		return Impl::convertNumber<UInt64>(value);
+}
+
+
+template <typename T>
 [[nodiscard]] Number toNumber(T value)
 {
 	if constexpr (std::is_same_v<T, long double>)
 		return value;
 	else if constexpr (std::is_floating_point_v<T>)
 		return static_cast<double>(value);
-	else if constexpr (Impl::isSignedType<T>())
-		return static_cast<Int64>(value);
 	else
-		return Impl::convertNumber<UInt64>(value);
+		return integerOf(value);
 }
 
 
@@ -244,31 +255,29 @@ template <typename T, typename... Ts>
 }
 
 
-[[nodiscard]] std::optional<Int64> checkedInt64Result(const Number& left, Impl::Operation operation, const Number& right)
-	/// Returns the result of an addition, a subtraction or a multiplication of two Int64 values if Int64
-	/// holds it, otherwise no value; calculateIntegers() computes the other cases.
+[[nodiscard]] bool calculateInt64(Int64& result, Int64 left, Impl::Operation operation, Int64 right)
+	/// Sets result to the result of an addition, a subtraction or a multiplication of left and right
+	/// and returns true if Int64 holds it, otherwise returns false.
 {
+	// The result is an output parameter rather than a std::optional, so that on the path of Var + Var
+	// it stays in a register: an optional returned through memory makes the addition of two ints slower.
 	constexpr Int64 MIN = std::numeric_limits<Int64>::min();
 	constexpr Int64 MAX = std::numeric_limits<Int64>::max();
 
-	const Int64* pLeft = std::get_if<Int64>(&left);
-	const Int64* pRight = std::get_if<Int64>(&right);
-	if (pLeft == nullptr || pRight == nullptr) return std::nullopt;
-	const Int64 a = *pLeft;
-	const Int64 b = *pRight;
 	switch (operation)
 	{
 	case Impl::Operation::ADD:
-		if ((b >= 0) ? a <= MAX - b : a >= MIN - b) return a + b;
-		return std::nullopt;
+		if ((right >= 0) ? left > MAX - right : left < MIN - right) return false;
+		result = left + right;
+		return true;
 	case Impl::Operation::SUBTRACT:
-		if ((b >= 0) ? a >= MIN + b : a <= MAX + b) return a - b;
-		return std::nullopt;
+		if ((right >= 0) ? left < MIN + right : left > MAX + right) return false;
+		result = left - right;
+		return true;
 	case Impl::Operation::MULTIPLY:
-		if (Int64 product = 0; Poco::safeMultiply(product, a, b)) return product;
-		return std::nullopt;
+		return Poco::safeMultiply(result, left, right);
 	default:
-		return std::nullopt;
+		return false;
 	}
 }
 
@@ -296,6 +305,16 @@ template <typename R>
 }
 
 
+template <typename R>
+[[nodiscard]] Var calculateInt64s(Int64 left, Impl::Operation operation, Int64 right)
+	/// Returns the result of the operation on two integers as calculateIn<R>() does.
+{
+	if (Int64 result = 0; calculateInt64(result, left, operation, right)) return integerResultOf<R>(result);
+	const auto [negative, magnitude] = calculateIntegers(Number(left), operation, Number(right));
+	return integerResult<R>(negative, magnitude);
+}
+
+
 template <typename T>
 [[nodiscard]] T calculateFloatingPoint(T left, Impl::Operation operation, T right)
 {
@@ -314,6 +333,17 @@ template <typename T>
 	default:
 		poco_bugcheck();
 	}
+}
+
+
+template <typename R>
+[[nodiscard]] R floatingPointResult(R left, Impl::Operation operation, R right)
+	/// Returns the result of the operation in the floating-point type R.
+{
+	// A float operation computed in double and rounded once is the float operation.
+	using Computation = std::conditional_t<std::is_same_v<R, float>, double, R>;
+	return static_cast<R>(calculateFloatingPoint(static_cast<Computation>(left), operation,
+		static_cast<Computation>(right)));
 }
 
 
@@ -337,21 +367,50 @@ template <typename R>
 		"calculateIn() computes in a floating-point type or in an integral type other than bool");
 	if constexpr (std::is_floating_point_v<R>)
 	{
-		// The operands convert to R as in C++. A float operation computed in double and rounded
-		// once is the float operation.
-		using Computation = std::conditional_t<std::is_same_v<R, float>, double, R>;
-		const auto operandOf = [](const Number& number)
-			{
-				return static_cast<Computation>(floatingPointOf<R>(number));
-			};
-		return static_cast<R>(calculateFloatingPoint(operandOf(left), operation, operandOf(right)));
+		return floatingPointResult(floatingPointOf<R>(left), operation, floatingPointOf<R>(right));
 	}
 	else
 	{
-		if (const std::optional<Int64> result = checkedInt64Result(left, operation, right); result.has_value())
-			return integerResultOf<R>(*result);
+		const Int64* pLeft = std::get_if<Int64>(&left);
+		const Int64* pRight = std::get_if<Int64>(&right);
+		if (pLeft != nullptr && pRight != nullptr) return calculateInt64s<R>(*pLeft, operation, *pRight);
 		const auto [negative, magnitude] = calculateIntegers(left, operation, right);
 		return integerResult<R>(negative, magnitude);
+	}
+}
+
+
+template <typename L, typename R>
+[[nodiscard]] Var calculateValues(const VarHolder* pLeft, Impl::Operation operation, const VarHolder* pRight)
+	/// Returns the result of the operation on the values of the holders of L and R, as calculateIn()
+	/// computes it from their numbers.
+{
+	using Result = decltype(std::declval<L>() + std::declval<R>());
+	const L& left = valueOf<L>(pLeft);
+	const R& right = valueOf<R>(pRight);
+	if constexpr (std::is_floating_point_v<Result>)
+	{
+		const auto operandOf = [](auto value)
+			{
+				if constexpr (std::is_integral_v<decltype(value)>)
+					return static_cast<Result>(integerOf(value));
+				else
+					return static_cast<Result>(value);
+			};
+		return floatingPointResult(operandOf(left), operation, operandOf(right));
+	}
+	else
+	{
+		const auto leftInteger = integerOf(left);
+		const auto rightInteger = integerOf(right);
+		// Operands in the range of Int64, the common case, take the overflow check on Int64 instead of
+		// the sign and magnitude of calculateIntegers(), which is several times slower.
+		if (std::in_range<Int64>(leftInteger) && std::in_range<Int64>(rightInteger))
+		{
+			return calculateInt64s<Result>(static_cast<Int64>(leftInteger), operation,
+				static_cast<Int64>(rightInteger));
+		}
+		return calculateIn<Result>(Number(leftInteger), operation, Number(rightInteger));
 	}
 }
 
@@ -447,7 +506,11 @@ template <typename... Ts>
 
 // Only the arithmetic types can hold a number, and bool is not one.
 static_assert(Numbers::haveDistinctTypeIds() &&
-	listsEveryTypeWithTypeId<char, signed char, unsigned char, wchar_t, char8_t, char16_t, char32_t, short, unsigned short,
+	listsEveryTypeWithTypeId<char, signed char, unsigned char, wchar_t,
+#ifdef __cpp_char8_t
+		char8_t,
+#endif
+		char16_t, char32_t, short, unsigned short,
 		int, unsigned, long, unsigned long, long long, unsigned long long, float, double, long double>(),
 	"Numbers must list the type of each type id of a number once");
 
@@ -473,7 +536,7 @@ constexpr Categories CATEGORIES = []
 
 [[nodiscard]] inline Number numberOfCategory(const VarHolder* pHolder, unsigned char typeId)
 	/// Returns the number held; CATEGORIES[typeId] must not be Category::NONE.
-	/// Inline, so that the number shortcuts of calculate() and operator <=> make no call.
+	/// Inline, so that the number shortcuts of operator == and operator <=> make no call.
 {
 	if (CATEGORIES[typeId] == Category::FLOATING_POINT) return FloatingPoints::numberOf(pHolder, typeId).value();
 	return IntegerOperands::numberOf(pHolder, typeId).value();
@@ -512,6 +575,36 @@ template <typename... Ts>
 constexpr Calculators CALCULATORS = calculatorsOf(OperandTypes());
 	/// The usual arithmetic conversions of C++ as a table of the functions that compute in the
 	/// result type, so that the dispatch is one load.
+
+
+using ValueCalculator = Var (*)(const VarHolder*, Impl::Operation, const VarHolder*);
+	/// A function that computes arithmetic on the values of two holders with type ids.
+
+
+using ValueCalculators = std::array<std::array<ValueCalculator, CALCULATORS_SIZE>, CALCULATORS_SIZE>;
+	/// The value calculator of arithmetic by the type ids of the left and the right operand.
+
+
+template <typename L, typename... Rs>
+constexpr void assignValueCalculators(ValueCalculators& calculators, NumberTypes<Rs...> /*rights*/)
+	/// Assigns the value calculator of arithmetic with L and each of Rs to calculators.
+{
+	((calculators[TYPE_ID<L>][TYPE_ID<Rs>] = &calculateValues<L, Rs>), ...);
+}
+
+
+template <typename... Ts>
+[[nodiscard]] constexpr ValueCalculators valueCalculatorsOf(NumberTypes<Ts...> types)
+	/// Returns the value calculators of arithmetic with any two of Ts.
+{
+	ValueCalculators calculators{};
+	(assignValueCalculators<Ts>(calculators, types), ...);
+	return calculators;
+}
+
+
+constexpr ValueCalculators VALUE_CALCULATORS = valueCalculatorsOf(OperandTypes());
+	/// The arithmetic of two values with type ids as a table, so that the dispatch is one load.
 
 
 [[nodiscard]] std::optional<Number> numberOf(const VarHolder* pHolder, unsigned char typeId)
@@ -568,6 +661,15 @@ template <typename I, typename F>
 {
 	if (std::is_lt(order)) return std::partial_ordering::greater;
 	if (std::is_gt(order)) return std::partial_ordering::less;
+	return order;
+}
+
+
+[[nodiscard]] std::weak_ordering reversed(std::weak_ordering order)
+	/// Returns the order of the right operand relative to the left one.
+{
+	if (std::is_lt(order)) return std::weak_ordering::greater;
+	if (std::is_gt(order)) return std::weak_ordering::less;
 	return order;
 }
 
@@ -647,6 +749,41 @@ template <typename F, typename I>
 }
 
 
+template <typename T>
+[[nodiscard]] std::weak_ordering compareValues(const VarHolder* pLeft, const VarHolder* pRight)
+	/// Returns the order of the values of two holders of the number type T in the order of two Vars.
+{
+	const T& left = valueOf<T>(pLeft);
+	const T& right = valueOf<T>(pRight);
+	if constexpr (std::is_floating_point_v<T>)
+		return weakOrderingOf(Impl::compareFloatingPoint(left, right));
+	else
+		return integerOf(left) <=> integerOf(right);
+}
+
+
+using SameTypeComparator = std::weak_ordering (*)(const VarHolder*, const VarHolder*);
+	/// A function that orders the values of two holders of the same number type.
+
+
+using SameTypeComparators = std::array<SameTypeComparator, Numbers::maxTypeId() + 1>;
+	/// The comparator of two numbers of the same type by their type id.
+
+
+template <typename... Ts>
+[[nodiscard]] constexpr SameTypeComparators sameTypeComparatorsOf(NumberTypes<Ts...> /*types*/)
+	/// Returns the comparators of two values of each of Ts.
+{
+	SameTypeComparators comparators{};
+	((comparators[TYPE_ID<Ts>] = &compareValues<Ts>), ...);
+	return comparators;
+}
+
+
+constexpr SameTypeComparators SAME_TYPE_COMPARATORS = sameTypeComparatorsOf(Numbers());
+	/// The order of two numbers of the same type as a table, so that the dispatch is one load.
+
+
 [[nodiscard]] double keyOfFloat(float value)
 	/// Returns the double of the text of value, so that a float equals the double of the same text.
 {
@@ -665,27 +802,135 @@ template <typename F, typename I>
 }
 
 
-[[nodiscard]] bool mayBeNumberText(const std::string& text)
-	/// Returns false if text cannot be the text of a number as a Var gives it, without parsing it.
+[[nodiscard]] std::optional<Number> orderNumberOf(const VarHolder* pHolder, unsigned char typeId)
+	/// Returns the key of the number held in the order of two Vars, a float as keyOfFloat() gives it,
+	/// or no value if the holder is null or holds no number.
 {
-	if (text.empty()) return false;
-	const char first = text.front();
-	return Ascii::isDigit(first) || first == '-' || text == POCO_FLT_INF || text == POCO_FLT_NAN;
+	if (holdsNumber(typeId)) return numberKeyOf(pHolder, typeId);
+	std::optional<Number> number = numberOf(pHolder, typeId);
+	// numberOf() holds a float exactly as a double.
+	if (number.has_value() && std::holds_alternative<double>(*number) && pHolder->type() == typeid(float))
+		number = keyOfFloat(static_cast<float>(std::get<double>(*number)));
+	return number;
 }
 
 
-[[nodiscard]] std::optional<Number> numberOfText(const std::string& text)
-	/// Returns the number whose text, as a Var gives it, is text, or no value. The number
-	/// of the text of a float is the double of the text, as keyOfFloat() returns it.
+enum class NumberForm: unsigned char
+	/// The number form of a text, as textFormOf() finds it.
 {
-	if (!mayBeNumberText(text)) return std::nullopt;
+	NONE,
+	INTEGER,
+	OTHER
+};
+
+
+struct TextForm
+	/// The form of a text, as textFormOf() finds it. A decimal text is the text a Var gives for its
+	/// number, and two different decimal texts are different numbers in the order of the decimals
+	/// they write.
+{
+	NumberForm number = NumberForm::NONE;
+	std::size_t decimalIntegerDigits = 0;
+		/// The number of digits before the decimal point of a decimal text, otherwise 0.
+
+	[[nodiscard]] bool isDecimal() const;
+		/// Returns true if the text is a decimal text: the text of an integer of at most 18 digits
+		/// or of a decimal of at most 15 digits, without an exponent, a leading zero or a trailing
+		/// zero in the fraction, and not "-0".
+};
+
+
+inline bool TextForm::isDecimal() const
+{
+	return decimalIntegerDigits != 0;
+}
+
+
+constexpr std::size_t MAX_DECIMAL_DIGITS_WITHOUT_FRACTION = std::numeric_limits<Int64>::digits10;
+	/// The most digits of a decimal text without a fraction, so that its integer is an Int64.
+
+
+constexpr std::size_t MAX_DECIMAL_DIGITS_WITH_FRACTION = std::numeric_limits<double>::digits10;
+	/// The most digits of a decimal text with a fraction, so that it is the shortest text of its double.
+
+
+constexpr std::size_t CHARACTER_COUNT = 256;
+static_assert(std::numeric_limits<unsigned char>::max() < CHARACTER_COUNT,
+	"the table must have an entry for every character");
+
+
+constexpr std::array<bool, CHARACTER_COUNT> STARTS_NUMBER_OR_BOOL_TEXT = []
+	{
+		std::array<bool, CHARACTER_COUNT> starts{};
+		for (const char ch: std::string_view("0123456789-")) starts[static_cast<unsigned char>(ch)] = true;
+		for (const char* text: {POCO_FLT_NAN, POCO_FLT_INF, "true", "false"})
+			starts[static_cast<unsigned char>(text[0])] = true;
+		return starts;
+	}();
+	/// The first characters of the texts of numbers and bools, so that most other texts are
+	/// recognized with one load.
+
+
+[[nodiscard]] TextForm textFormOf(std::string_view text)
+	/// Returns the form of text: number is INTEGER or OTHER if text has the form of the text of an
+	/// integer or of another number as a Var gives it (a decimal number with an optional exponent,
+	/// POCO_FLT_NAN, POCO_FLT_INF or "-" POCO_FLT_INF), otherwise NONE. It parses nothing.
+{
+	if (text.empty() || !STARTS_NUMBER_OR_BOOL_TEXT[static_cast<unsigned char>(text.front())]) return {};
+	const std::string_view magnitude = text.starts_with('-') ? text.substr(1) : text;
+
+	auto it = magnitude.begin();
+	const auto end = magnitude.end();
+	const auto skipDigits = [&it, end]
+		{
+			const auto begin = it;
+			while (it != end && Ascii::isDigit(*it)) ++it;
+			return static_cast<std::size_t>(it - begin);
+		};
+	const std::size_t integerDigits = skipDigits();
+	if (integerDigits == 0) return {Impl::nonFiniteOf(text).has_value() ? NumberForm::OTHER : NumberForm::NONE, 0};
+	const bool hasLeadingZero = magnitude.front() == '0' && integerDigits > 1;
+	if (it == end)
+	{
+		const bool isDecimal = !hasLeadingZero && integerDigits <= MAX_DECIMAL_DIGITS_WITHOUT_FRACTION && text != "-0";
+		return {NumberForm::INTEGER, isDecimal ? integerDigits : 0};
+	}
+	std::size_t fractionDigits = 0;
+	if (*it == '.')
+	{
+		++it;
+		fractionDigits = skipDigits();
+		if (fractionDigits == 0) return {};
+	}
+	bool hasExponent = false;
+	if (it != end && *it == POCO_FLT_EXP)
+	{
+		++it;
+		if (it == end || (*it != '+' && *it != '-')) return {};
+		++it;
+		if (skipDigits() == 0) return {};
+		hasExponent = true;
+	}
+	if (it != end) return {};
+	const bool isDecimal = !hasExponent && !hasLeadingZero && magnitude.back() != '0' &&
+		integerDigits + fractionDigits <= MAX_DECIMAL_DIGITS_WITH_FRACTION;
+	return {NumberForm::OTHER, isDecimal ? integerDigits : 0};
+}
+
+
+[[nodiscard]] std::optional<Number> numberOfText(const std::string& text, TextForm form)
+	/// Returns the number whose text, as a Var gives it, is text, or no value; form must be
+	/// textFormOf(text). The number of the text of a float is the double of the text, as
+	/// keyOfFloat() returns it.
+{
+	if (form.number == NumberForm::NONE) return std::nullopt;
 
 	const char first = text.front();
 	const char* const pBegin = text.data();
 	const char* const pEnd = pBegin + text.size();
 	const char* const pDigits = (first == '-') ? pBegin + 1 : pBegin;
 	// The text of a double beyond the ranges of Int64 and UInt64 has an exponent.
-	if (pDigits != pEnd && std::all_of(pDigits, pEnd, Ascii::isDigit))
+	if (form.number == NumberForm::INTEGER)
 	{
 		// An integer has no leading zeros.
 		if (*pDigits == '0' && text != "0") return std::nullopt;
@@ -704,6 +949,7 @@ template <typename F, typename I>
 
 	// A text that is not a number parses as NaN, whose text is "nan".
 	const double value = strToDouble(text.c_str());
+	if (form.isDecimal()) return value;
 	std::string canonical;
 	Impl::appendNumber(canonical, value);
 	if (canonical == text) return value;
@@ -714,11 +960,59 @@ template <typename F, typename I>
 }
 
 
-[[nodiscard]] bool isPlainText(const std::string& text)
-	/// Returns true if text has the key of a string in the order of two Vars: numberOfText() rejects it
-	/// by mayBeNumberText(), and it is neither "true" nor "false".
+[[nodiscard]] bool isPlainText(const std::string& text, TextForm form)
+	/// Returns true if text, whose form is form, has the key of a string in the order of two Vars:
+	/// numberOfText() rejects it by its form, and it is neither "true" nor "false".
 {
-	return !mayBeNumberText(text) && text != "true" && text != "false";
+	return form.number == NumberForm::NONE && text != "true" && text != "false";
+}
+
+
+[[nodiscard]] Kind kindOfNonNumberText(const std::string& text)
+	/// Returns the kind of a text that is no number in the order of two Vars: BOOLEAN for "true" and
+	/// "false", otherwise STRING.
+{
+	return (text == "true" || text == "false") ? Kind::BOOLEAN : Kind::STRING;
+}
+
+
+[[nodiscard]] std::weak_ordering compareNumberWithText(const VarHolder* pHolder, unsigned char typeId,
+	const std::string& text)
+	/// Returns the order of the number of the holder, whose type id is that of a number, relative to
+	/// the std::string text, as their OrderKeys compare.
+{
+	if (const std::optional<Number> number = numberOfText(text, textFormOf(text)); number.has_value())
+		return weakOrderingOf(compareNumbers(numberKeyOf(pHolder, typeId), *number));
+	return Kind::NUMBER <=> kindOfNonNumberText(text);
+}
+
+
+[[nodiscard]] std::weak_ordering compareDecimalTexts(std::string_view text, TextForm form,
+	std::string_view otherText, TextForm otherForm)
+	/// Returns the order of the numbers of two different decimal texts, without parsing them.
+{
+	const bool isNegative = text.starts_with('-');
+	if (isNegative != otherText.starts_with('-'))
+		return isNegative ? std::weak_ordering::less : std::weak_ordering::greater;
+	if (isNegative)
+	{
+		// The negative number with the larger magnitude is the smaller one.
+		std::swap(text, otherText);
+		std::swap(form, otherForm);
+	}
+	if (form.decimalIntegerDigits != otherForm.decimalIntegerDigits)
+		return form.decimalIntegerDigits <=> otherForm.decimalIntegerDigits;
+	// With as many integer digits, the decimal points are at the same position, so the bytes order
+	// the digits by their place value, and a text orders before its extension.
+	return text <=> otherText;
+}
+
+
+[[nodiscard]] bool comparesAsNumbers(unsigned char typeId, unsigned char otherTypeId)
+	/// Returns true if both type ids are those of numbers other than a float, which compare by their
+	/// values in the order of two Vars; a float compares with another type through its key.
+{
+	return holdsNumber(typeId) && holdsNumber(otherTypeId) && typeId != TYPE_ID<float> && otherTypeId != TYPE_ID<float>;
 }
 
 
@@ -729,6 +1023,9 @@ class OrderKey
 public:
 	OrderKey() = delete;
 	OrderKey(const VarHolder* pHolder, unsigned char typeId);
+	OrderKey(const std::string& text, TextForm form);
+		/// Creates the key of a std::string holder whose text is text, of the form form. The text
+		/// must outlive the key.
 	OrderKey(const OrderKey&) = delete;
 	OrderKey(OrderKey&&) = delete;
 	~OrderKey() = default;
@@ -740,8 +1037,8 @@ public:
 		/// Returns the order of this key relative to other.
 
 private:
-	void setText(const std::string& text);
-		/// Sets the kind and the value of a text, which must outlive the key.
+	void setText(const std::string& text, TextForm form);
+		/// Sets the kind and the value of a text of the form form, which must outlive the key.
 
 	const VarHolder* _pHolder;
 	Kind _kind = Kind::EMPTY;
@@ -758,22 +1055,14 @@ OrderKey::OrderKey(const VarHolder* pHolder, unsigned char typeId):
 	if (pHolder == nullptr) return;
 	if (holdsString(typeId))
 	{
-		setText(valueOf<std::string>(pHolder));
+		const std::string& text = valueOf<std::string>(pHolder);
+		setText(text, textFormOf(text));
 		return;
 	}
-	if (holdsNumber(typeId))
-	{
-		_kind = Kind::NUMBER;
-		_number = numberKeyOf(pHolder, typeId);
-		return;
-	}
-	if (const std::optional<Number> number = numberOf(pHolder, typeId); number.has_value())
+	if (const std::optional<Number> number = orderNumberOf(pHolder, typeId); number.has_value())
 	{
 		_kind = Kind::NUMBER;
 		_number = *number;
-		// numberOf() holds a float exactly as a double.
-		if (std::holds_alternative<double>(_number) && pHolder->type() == typeid(float))
-			_number = keyOfFloat(static_cast<float>(std::get<double>(_number)));
 		return;
 	}
 	_kind = kindOf(pHolder);
@@ -784,8 +1073,15 @@ OrderKey::OrderKey(const VarHolder* pHolder, unsigned char typeId):
 	else if (_kind == Kind::STRING)
 	{
 		_convertedText = stringOf(pHolder);
-		setText(_convertedText);
+		setText(_convertedText, textFormOf(_convertedText));
 	}
+}
+
+
+OrderKey::OrderKey(const std::string& text, TextForm form):
+	_pHolder(nullptr)
+{
+	setText(text, form);
 }
 
 
@@ -810,23 +1106,19 @@ std::weak_ordering OrderKey::compare(const OrderKey& other) const
 }
 
 
-void OrderKey::setText(const std::string& text)
+void OrderKey::setText(const std::string& text, TextForm form)
 {
-	if (const std::optional<Number> number = numberOfText(text); number.has_value())
+	if (const std::optional<Number> number = numberOfText(text, form); number.has_value())
 	{
 		_kind = Kind::NUMBER;
 		_number = *number;
+		return;
 	}
-	else if (text == "true" || text == "false")
-	{
-		_kind = Kind::BOOLEAN;
+	_kind = kindOfNonNumberText(text);
+	if (_kind == Kind::BOOLEAN)
 		_boolean = (text == "true");
-	}
 	else
-	{
-		_kind = Kind::STRING;
 		_pText = &text;
-	}
 }
 
 
@@ -841,13 +1133,15 @@ template <typename T>
 [[nodiscard]] std::partial_ordering compareWithConversion(const VarHolder* pDriving,
 	const std::optional<Number>& drivingNumber, const VarHolder* pConverted)
 	/// Compares the driving value with the converted one, which converts to the type that the
-	/// driving value requires; drivingNumber is the number that pDriving holds, if any.
+	/// driving value requires; drivingNumber is the key of the number that pDriving holds, if any
+	/// (see orderNumberOf()).
 {
 	if (drivingNumber.has_value())
 	{
 		const std::type_info& type = pDriving->type();
 		if (type == typeid(char)) return compareNumberWith<char>(*drivingNumber, pConverted);
-		if (type == typeid(float)) return compareNumberWith<float>(*drivingNumber, pConverted);
+		if (type == typeid(float))
+			return compareNumbers(*drivingNumber, keyOfFloat(convertedValueOf<float>(pConverted)));
 		// The 64-bit types, so that the result does not depend on type ids; there is no conversion to long double.
 		if (std::holds_alternative<Int64>(*drivingNumber))
 			return compareNumberWith<Int64>(*drivingNumber, pConverted);
@@ -908,7 +1202,7 @@ struct Operand
 		if (NumberParser::tryParse64(text, signedValue)) return Operand{TYPE_ID<Int64>, signedValue};
 		UInt64 unsignedValue = 0;
 		if (NumberParser::tryParseUnsigned64(text, unsignedValue)) return Operand{TYPE_ID<UInt64>, unsignedValue};
-		return Operand{TYPE_ID<double>, NumberParser::parseFloat(text)};
+		return Operand{TYPE_ID<double>, Impl::parseDouble(text)};
 	}
 	if (drivingCategory == Category::FLOATING_POINT)
 		return Operand{TYPE_ID<double>, convertedValueOf<double>(pHolder)};
@@ -927,8 +1221,8 @@ void checkIncrementOperand(const Var& value)
 
 
 class JSONParser
-	/// The parser of Var::parse(): a recursive-descent parser of
-	/// JSON texts (RFC 8259) that builds the value while it reads.
+	/// The parser of Var::parse(): a recursive-descent parser of JSON texts (RFC 8259), with
+	/// the number forms that Var::parse() adds, that builds the value while it reads.
 {
 public:
 	JSONParser() = delete;
@@ -1159,14 +1453,16 @@ UTF16Char JSONParser::parseCodeUnit()
 Var JSONParser::parseNumber()
 {
 	const std::size_t start = _pos;
-	consume('-');
-	if (!consume('0') && !skipDigits()) fail("a value is not valid");
+	if (!consume('+')) consume('-');
+	const bool hasIntegerDigits = skipDigits();
 	bool isInteger = true;
+	bool hasFractionDigits = false;
 	if (consume('.'))
 	{
 		isInteger = false;
-		if (!skipDigits()) fail("a digit is missing after the decimal point");
+		hasFractionDigits = skipDigits();
 	}
+	if (!hasIntegerDigits && !hasFractionDigits) fail("a value is not valid");
 	if (consume('e') || consume('E'))
 	{
 		isInteger = false;
@@ -1310,8 +1606,7 @@ Var Var::calculate(const Var& left, Impl::Operation operation, const Var& right,
 	// Numbers and bools with a type id need no conversion, whichever operand drives.
 	if (CATEGORIES[leftTypeId] != Category::NONE && CATEGORIES[rightTypeId] != Category::NONE)
 	{
-		return CALCULATORS[leftTypeId][rightTypeId](numberOfCategory(left.content(), leftTypeId), operation,
-			numberOfCategory(right.content(), rightTypeId));
+		return VALUE_CALCULATORS[leftTypeId][rightTypeId](left.content(), operation, right.content());
 	}
 	return calculateWithConversion(left, operation, right, driving);
 }
@@ -1442,8 +1737,8 @@ std::partial_ordering Var::compare(const Var& left, const Var& right, Driving dr
 	// Only a failed conversion gives unordered; any other exception propagates.
 	try
 	{
-		const std::optional<Number> leftNumber = numberOf(pLeft, leftTypeId);
-		const std::optional<Number> rightNumber = numberOf(pRight, rightTypeId);
+		const std::optional<Number> leftNumber = orderNumberOf(pLeft, leftTypeId);
+		const std::optional<Number> rightNumber = orderNumberOf(pRight, rightTypeId);
 		if (leftNumber.has_value() && rightNumber.has_value())
 			return compareNumbers(*leftNumber, *rightNumber);
 		return compareWithConversion(pLeft, leftNumber, pRight);
@@ -1463,24 +1758,86 @@ std::partial_ordering Var::compare(const Var& left, const Var& right, Driving dr
 }
 
 
-std::weak_ordering Var::operator <=> (const Var& other) const
+bool Var::operator == (const Var& other) const
+{
+	// Only the most common case is here, so that it runs without the stack frame of equalsWithKeys().
+	const unsigned char typeId = _placeholder.typeId();
+	if (typeId == other._placeholder.typeId() && holdsNumber(typeId))
+		return std::is_eq(SAME_TYPE_COMPARATORS[typeId](content(), other.content()));
+	return equalsWithKeys(other);
+}
+
+
+bool Var::equalsWithKeys(const Var& other) const
 {
 	const unsigned char typeId = _placeholder.typeId();
 	const unsigned char otherTypeId = other._placeholder.typeId();
-	// Shortcuts that give the order of OrderKey without building the keys. A float takes OrderKey,
-	// so that keyOfFloat() stays out of the shortcut and the shortcut stays small.
-	if (holdsNumber(typeId) && holdsNumber(otherTypeId) && typeId != TYPE_ID<float> && otherTypeId != TYPE_ID<float>)
-	{
-		return weakOrderingOf(compareNumbers(numberOfCategory(content(), typeId),
-			numberOfCategory(other.content(), otherTypeId)));
-	}
+	// Shortcuts that give std::is_eq(orderWithKeys(other)) without ordering.
 	if (holdsString(typeId) && holdsString(otherTypeId))
 	{
 		const std::string& text = valueOf<std::string>(content());
 		const std::string& otherText = valueOf<std::string>(other.content());
-		if (text == otherText) return std::weak_ordering::equivalent;
-		if (isPlainText(text) && isPlainText(otherText)) return text <=> otherText;
+		if (text == otherText) return true;
+		// A plain text has the key of a string, which equals no other text.
+		const TextForm form = textFormOf(text);
+		if (isPlainText(text, form)) return false;
+		const TextForm otherForm = textFormOf(otherText);
+		if (isPlainText(otherText, otherForm)) return false;
+		if (form.isDecimal() && otherForm.isDecimal()) return false;
+		return std::is_eq(OrderKey(text, form).compare(OrderKey(otherText, otherForm)));
 	}
+	if (comparesAsNumbers(typeId, otherTypeId))
+	{
+		return std::is_eq(compareNumbers(numberOfCategory(content(), typeId),
+			numberOfCategory(other.content(), otherTypeId)));
+	}
+	if (holdsNumber(typeId) && holdsString(otherTypeId))
+		return std::is_eq(compareNumberWithText(content(), typeId, valueOf<std::string>(other.content())));
+	if (holdsString(typeId) && holdsNumber(otherTypeId))
+		return std::is_eq(compareNumberWithText(other.content(), otherTypeId, valueOf<std::string>(content())));
+	// The shortcuts of orderWithKeys() are covered above.
+	return std::is_eq(OrderKey(content(), typeId).compare(OrderKey(other.content(), otherTypeId)));
+}
+
+
+std::weak_ordering Var::operator <=> (const Var& other) const
+{
+	// Only the most common case is here, so that sorting numbers runs without the stack frame of
+	// orderWithKeys().
+	const unsigned char typeId = _placeholder.typeId();
+	if (typeId == other._placeholder.typeId() && holdsNumber(typeId))
+		return SAME_TYPE_COMPARATORS[typeId](content(), other.content());
+	return orderWithKeys(other);
+}
+
+
+std::weak_ordering Var::orderWithKeys(const Var& other) const
+{
+	const unsigned char typeId = _placeholder.typeId();
+	const unsigned char otherTypeId = other._placeholder.typeId();
+	// Shortcuts that give the order of OrderKey without building the keys.
+	if (holdsString(typeId) && holdsString(otherTypeId))
+	{
+		const std::string& text = valueOf<std::string>(content());
+		const std::string& otherText = valueOf<std::string>(other.content());
+		const int order = text.compare(otherText);
+		if (order == 0) return std::weak_ordering::equivalent;
+		const TextForm form = textFormOf(text);
+		const TextForm otherForm = textFormOf(otherText);
+		if (isPlainText(text, form) && isPlainText(otherText, otherForm)) return order <=> 0;
+		if (form.isDecimal() && otherForm.isDecimal()) return compareDecimalTexts(text, form, otherText, otherForm);
+		return OrderKey(text, form).compare(OrderKey(otherText, otherForm));
+	}
+	// A float with another number type takes OrderKey, so that keyOfFloat() stays out of this shortcut.
+	if (comparesAsNumbers(typeId, otherTypeId))
+	{
+		return weakOrderingOf(compareNumbers(numberOfCategory(content(), typeId),
+			numberOfCategory(other.content(), otherTypeId)));
+	}
+	if (holdsNumber(typeId) && holdsString(otherTypeId))
+		return compareNumberWithText(content(), typeId, valueOf<std::string>(other.content()));
+	if (holdsString(typeId) && holdsNumber(otherTypeId))
+		return reversed(compareNumberWithText(other.content(), otherTypeId, valueOf<std::string>(content())));
 
 	const OrderKey key(content(), typeId);
 	const OrderKey otherKey(other.content(), otherTypeId);

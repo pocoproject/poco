@@ -43,6 +43,16 @@ namespace {
 }
 
 
+[[nodiscard]] std::weak_ordering compareNumeric(const Poco::Dynamic::Var& value, const Poco::Dynamic::Var& other)
+	/// Returns the order of value and other, comparing a string value as the
+	/// number that numericKeyOf() returns for it.
+{
+	// Values that are not strings compare directly, without the copies that numericKeyOf() returns.
+	if (!value.isString() && !other.isString()) return value <=> other;
+	return numericKeyOf(value) <=> numericKeyOf(other);
+}
+
+
 } // namespace
 
 
@@ -325,7 +335,7 @@ bool Row::operator < (const Row& other) const
 				const Poco::Dynamic::Var& value = _values[it->get<0>()];
 				const Poco::Dynamic::Var& otherValue = other._values[it->get<0>()];
 				const std::weak_ordering order = (it->get<1>() == COMPARE_AS_STRING) ?
-					(value <=> otherValue) : (numericKeyOf(value) <=> numericKeyOf(otherValue));
+					(value <=> otherValue) : compareNumeric(value, otherValue);
 				if (std::is_lt(order))
 					return true;
 				else if (std::is_neq(order))

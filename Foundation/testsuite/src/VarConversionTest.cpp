@@ -2735,6 +2735,29 @@ void VarConversionTest::testBlankStringIsNotANumber()
 }
 
 
+void VarConversionTest::testNonFiniteTextConverts()
+{
+	// The texts that a Var gives an infinity and a NaN convert back to floating-point numbers.
+	constexpr double INF = std::numeric_limits<double>::infinity();
+	assertTrue (std::isnan(Var("nan").convert<double>()));
+	assertTrue (std::isnan(Var("nan").convert<float>()));
+	assertTrue (Var("inf").convert<double>() == INF);
+	assertTrue (Var("-inf").convert<double>() == -INF);
+	assertTrue (Var("inf").convert<float>() == std::numeric_limits<float>::infinity());
+	assertTrue (Var("-inf").convert<float>() == -std::numeric_limits<float>::infinity());
+	assertTrue (Var(UnicodeConverter::to<UTF16String>("-inf")).convert<double>() == -INF);
+
+	// Only these texts: no other spelling, and no integer.
+	for (const std::string text: {"-nan", "+inf", "infinity", "Inf", "NaN", " inf", "inf "})
+	{
+		if (!throws<SyntaxException>([&text] { return Var(text).convert<double>(); }))
+			failmsg("must throw SyntaxException: '" + text + "'");
+	}
+	assertTrue (throws<SyntaxException>([] { return Var("inf").convert<int>(); }));
+	assertTrue (throws<SyntaxException>([] { return Var("nan").convert<Poco::Int64>(); }));
+}
+
+
 void VarConversionTest::setUp()
 {
 }
@@ -2799,6 +2822,7 @@ CppUnit::Test* VarConversionTest::suite()
 	CppUnit_addTest(pSuite, VarConversionTest, testFloatMaxConvertsBackFromString);
 	CppUnit_addTest(pSuite, VarConversionTest, testOtherValuesConvertToUTF16String);
 	CppUnit_addTest(pSuite, VarConversionTest, testBlankStringIsNotANumber);
+	CppUnit_addTest(pSuite, VarConversionTest, testNonFiniteTextConverts);
 
 	return pSuite;
 }

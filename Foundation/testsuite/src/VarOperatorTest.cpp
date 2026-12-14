@@ -22,7 +22,11 @@
 #include "Poco/UUID.h"
 #include "Poco/DateTime.h"
 #include "Poco/LocalDateTime.h"
+#include "Poco/NumberParser.h"
+#include "Poco/NumericString.h"
+#include "Poco/SharedPtr.h"
 #include "Poco/Timestamp.h"
+#include "Poco/Timespan.h"
 #include "Poco/Types.h"
 #include "Poco/UTFString.h"
 #include <cstddef>
@@ -357,6 +361,26 @@ concept HasArithmeticWithVar =
 	requires (Var var, const T& value) { var *= value; } || requires (Var var, const T& value) { var /= value; } ||
 	requires (Var var, const T& value) { var %= value; };
 	/// True if any arithmetic operator takes a Var and a T, in either order.
+
+
+template <typename T>
+concept AddableToVar = requires (Var var, const T& value) { var + value; };
+	/// True if a T is a right operand of + with a Var left operand.
+
+
+template <typename T>
+concept SubtractableFromVar = requires (Var var, const T& value) { var - value; };
+	/// True if a T is a right operand of - with a Var left operand.
+
+
+template <typename T>
+concept MultipliableWithVar = requires (Var var, const T& value) { var * value; };
+	/// True if a T is a right operand of * with a Var left operand.
+
+
+template <typename T>
+concept AddAssignableToVar = requires (Var var, const T& value) { var += value; };
+	/// True if a T is a right operand of += with a Var left operand.
 
 
 template <typename T>
@@ -855,6 +879,7 @@ void VarOperatorTest::testIntegerArithmeticIsChecked()
 	const Var aboveMax = Var(MAX) + 1;
 	assertTrue (aboveMax.type() == typeid(Poco::UInt64));
 	assertTrue (aboveMax == Poco::UInt64(1) << 63);
+	assertTrue ((Var(MAX) + Var(Poco::Int64(1))).type() == typeid(Poco::UInt64));
 	assertTrue (throws<RangeException>([] { return Var(MIN) - 1; }));
 	assertTrue (Var(MAX) * 2 == UMAX - 1);
 	assertTrue ((Var(MIN) * -1).type() == typeid(Poco::UInt64));
@@ -872,6 +897,7 @@ void VarOperatorTest::testIntegerArithmeticIsChecked()
 	assertTrue (throws<RangeException>([] { return Var(MIN) * 2; }));
 
 	assertTrue (throws<RangeException>([] { return Var(UMAX) + Var(Poco::UInt64(1)); }));
+	assertTrue (throws<RangeException>([] { return Var(UMAX) + Var(1); }));
 	// A negative result of unsigned operands is an Int64.
 	const Var belowZero = Var(Poco::UInt64(3)) - Var(Poco::UInt64(5));
 	assertTrue (belowZero.type() == typeid(Poco::Int64));
@@ -1029,6 +1055,7 @@ void VarOperatorTest::testComparisonOrder()
 	assertTrue (nan > Var(1));
 	assertTrue (nan > std::numeric_limits<double>::infinity());
 	assertTrue (Var(1.0) < NAN_VALUE);
+	assertTrue (Var(1.0) < nan);
 	assertTrue (nan < Var(std::string()));
 	assertTrue ((nan <=> Var(1)) == std::weak_ordering::greater);
 	assertTrue ((nan <=> NAN_VALUE) == std::partial_ordering::equivalent);
@@ -1345,6 +1372,7 @@ void VarOperatorTest::testCharIsANumberInOperators()
 	const Var letters = Var('a') + Var('b');
 	assertTrue (letters.type() == typeid(int));
 	assertTrue (letters == 195);
+	assertTrue (Var(char(200)) + Var(1) == 201);
 	const Var difference = Var('a') - 'b';
 	assertTrue (difference.type() == typeid(int));
 	assertTrue (difference == -1);
@@ -1497,7 +1525,7 @@ void VarOperatorTest::testComparisonConvertsOtherOperand()
 	assertTrue (Var(true) == "true");
 
 	assertTrue (Var("0.1") == 0.1f);
-	assertFalse (Var(0.1) == 0.1f);
+	assertTrue (Var(0.1) == 0.1f);
 
 	assertTrue (comparesAs(Var("300"), Poco::Int8(44), GREATER));
 	assertTrue (Var("7") == Poco::UInt8(7));
@@ -1556,8 +1584,7 @@ void VarOperatorTest::testOrderOfNumericStrings()
 	if constexpr (std::numeric_limits<long double>::digits > std::numeric_limits<double>::digits)
 		assertTrue (Var(0.1L) != Var("0.1"));
 
-	// A float is the double of its text. An exponent has one or two digits, depending on whether
-	// NumberFormatter uses std::to_chars, so the texts come from Var.
+	// A float is the double of its text, as a Var gives it.
 	assertTrue (Var(0.1f) == Var(0.1));
 	assertTrue (Var(1.5e-7f) == Var(1.5e-7));
 	assertTrue (Var(2.5e-9f) == Var(2.5e-9));
@@ -1579,6 +1606,103 @@ void VarOperatorTest::testOrderOfNumericStrings()
 	assertTrue (Var("03") != Var(3));
 	assertTrue (Var(3) != Var("03"));
 	assertTrue (Var(3.0) != Var("3.0"));
+}
+
+
+void VarOperatorTest::testOrderOfDecimalTexts()
+{
+	constexpr double INF = std::numeric_limits<double>::infinity();
+	const Var nan(std::numeric_limits<double>::quiet_NaN());
+	const auto numberOf = [](const std::string& text)
+		{
+			if (text.find('.') == std::string::npos) return Var(Poco::NumberParser::parse64(text));
+			return Var(strToDouble(text.c_str()));
+		};
+	const auto quoted = [](const std::string& text) { return "\"" + text + "\""; };
+	std::vector<std::string> errors;
+
+	// Texts of integers and decimals compare as their numbers, and two different texts are different numbers.
+	const std::vector<std::string> decimals{"0", "5", "-5", "10", "9", "-10", "-9", "0.5", "-0.5", "0.25", "0.05",
+		"1.5", "1.25", "1.52", "12.5", "12", "123", "-1.5", "-1.25", "-12.5", "999999999999999999",
+		"-999999999999999999", "100000000000000000", "123456789.012345", "0.00000000000001", "99999999999999.9"};
+	for (const std::string& left: decimals)
+	{
+		const Var leftNumber = numberOf(left);
+		if (!comparesAs(Var(left), leftNumber, std::partial_ordering::equivalent))
+			errors.push_back(quoted(left) + " differs from its number");
+		for (const std::string& right: decimals)
+		{
+			const Var rightNumber = numberOf(right);
+			const std::weak_ordering order = leftNumber <=> rightNumber;
+			if ((left == right) != std::is_eq(order) || !comparesAs(Var(left), Var(right), order) ||
+				!comparesAs(Var(left), rightNumber, order))
+			{
+				errors.push_back(quoted(left) + " compared with " + quoted(right));
+			}
+		}
+	}
+
+	// Texts of numbers with more digits or an exponent, and of non-finite numbers, compare as their numbers.
+	struct NumberText
+	{
+		std::string text;
+		Var number;
+		std::string lessText;
+		std::string greaterText;
+	};
+	const std::vector<NumberText> numberTexts{
+		{"1000000000000000000", Var(Poco::Int64(1000000000000000000)), "999999999999999999", ""},
+		{"9223372036854775807", Var(std::numeric_limits<Poco::Int64>::max()), "999999999999999999", ""},
+		{"18446744073709551615", Var(std::numeric_limits<Poco::UInt64>::max()), "999999999999999999", ""},
+		{"0.000000000000001", Var(1e-15), "0", "0.00000000000001"},
+		{"1234567890.123456", Var(1234567890.123456), "1234567890.12345", "1234567890.12346"},
+		{"1e+20", Var(1e20), "999999999999999999", ""},
+		{"1.5e-20", Var(1.5e-20), "0", "0.00000000000001"},
+		{"nan", nan, "999999999999999999", ""},
+		{"inf", Var(INF), "999999999999999999", ""},
+		{"-inf", Var(-INF), "", "-999999999999999999"}};
+	for (const NumberText& numberText: numberTexts)
+	{
+		const Var text(numberText.text);
+		if (!comparesAs(text, numberText.number, std::partial_ordering::equivalent) ||
+			!comparesAs(numberText.number, text, std::partial_ordering::equivalent))
+		{
+			errors.push_back(quoted(numberText.text) + " differs from its number");
+		}
+		if (!numberText.lessText.empty() &&
+			(!comparesAs(text, Var(numberText.lessText), std::partial_ordering::greater) ||
+			!comparesAs(Var(numberText.lessText), text, std::partial_ordering::less)))
+		{
+			errors.push_back(quoted(numberText.text) + " compared with " + quoted(numberText.lessText));
+		}
+		if (!numberText.greaterText.empty() &&
+			(!comparesAs(text, Var(numberText.greaterText), std::partial_ordering::less) ||
+			!comparesAs(Var(numberText.greaterText), text, std::partial_ordering::greater)))
+		{
+			errors.push_back(quoted(numberText.text) + " compared with " + quoted(numberText.greaterText));
+		}
+	}
+
+	// Texts that have the form of a number but are not the text of one are strings: they follow every number and
+	// equal only themselves.
+	for (const std::string text: {"-0", "007", "1.50", "1.0", "01.5", "1.", ".5", "+5"})
+	{
+		if (!comparesAs(Var(text), nan, std::partial_ordering::greater) ||
+			!comparesAs(Var(text), Var(text), std::partial_ordering::equivalent))
+		{
+			errors.push_back(quoted(text) + " is not a string");
+		}
+		for (const std::string& decimal: decimals)
+		{
+			if (!comparesAs(Var(text), Var(decimal), std::partial_ordering::greater) ||
+				!comparesAs(Var(decimal), Var(text), std::partial_ordering::less))
+			{
+				errors.push_back(quoted(text) + " compared with " + quoted(decimal));
+			}
+		}
+	}
+	if (!errors.empty())
+		failmsg(std::to_string(errors.size()) + " comparisons differ, the first: " + errors.front());
 }
 
 
@@ -1749,7 +1873,10 @@ void VarOperatorTest::testNumberParsesStringOperand()
 		{Var(5) + Var("3"), Poco::Int64(8)}, {Var("3") + 5, Poco::Int64(8)}, {5 + Var("3"), Poco::Int64(8)},
 		{Var("3") * 2, Poco::Int64(6)}, {Var("3") - 1, Poco::Int64(2)}, {Var(5) + Var(utf16), Poco::Int64(8)},
 		{Var(Poco::UInt64(1)) + Var("18446744073709551614"), std::numeric_limits<Poco::UInt64>::max()},
-		{Var(5) + Var("3.5"), 8.5}, {Var(1) + Var("1,000"), Poco::Int64(1001)}, {Var(true) + Var("2"), Poco::Int64(3)}
+		{Var(5) + Var("3.5"), 8.5}, {Var(1) + Var("1,000"), Poco::Int64(1001)}, {Var(true) + Var("2"), Poco::Int64(3)},
+		{Var("inf") + 1, std::numeric_limits<double>::infinity()},
+		{1.0 + Var("inf"), std::numeric_limits<double>::infinity()},
+		{Var(1) - Var("-inf"), std::numeric_limits<double>::infinity()}
 	};
 	for (const auto& [result, expected]: results)
 	{
@@ -1760,6 +1887,9 @@ void VarOperatorTest::testNumberParsesStringOperand()
 	assertTrue (throws<SyntaxException>([] { return Var("abc") + 5; }));
 	assertTrue (throws<SyntaxException>([] { return Var(5) + Var("abc"); }));
 	assertTrue (throws<SyntaxException>([] { return Var("a") + true; }));
+	assertTrue (std::isnan((Var("nan") * 2).extract<double>()));
+	assertTrue (Var("nan") == std::nan(""));
+	assertTrue (throws<SyntaxException>([] { return Var("-nan") + 1; }));
 }
 
 
@@ -1770,7 +1900,8 @@ void VarOperatorTest::testResultHasTypeOfCpp()
 		{Var(Poco::UInt32(3)) + Var(Poco::UInt32(2)), 5u}, {Var(true) + Var(true), 2}, {Var(true) + 1, 2},
 		{Var(false) - Var(true), -1}, {Var('a') + 1, 98}, {Var(1) + 2.5, 3.5}, {Var(7) / Var(2), 3},
 		{Var(Poco::Int16(7)) * Var(Poco::UInt16(3)), 21}, {Var(Poco::UInt64(7)) / 2, Poco::UInt64(3)},
-		{Var(16777217) + 1.0f, 16777216.0f}, {Var(1.5f) * Var(2.0), 3.0}
+		{Var(16777217) + 1.0f, 16777216.0f}, {Var(1.5f) * Var(2.0), 3.0}, {Var(1.5f) + Var(1), 2.5f},
+		{Var(1) + Var(1.5L), 2.5L}
 	};
 	for (const auto& [result, expected]: results)
 	{
@@ -1792,6 +1923,7 @@ void VarOperatorTest::testIntegerResultHasExactValue()
 		{Var(Poco::Int64(-7)) / Var(Poco::UInt64(2)), Poco::Int64(-3)},
 		{Var(Poco::Int64(-7)) % Var(Poco::UInt64(2)), Poco::Int64(-1)},
 		{Var(UMAX) % Var(-3), Poco::UInt64(0)}, {Var(65536) * Var(65536), Poco::Int64(1) << 32},
+		{Var(std::numeric_limits<int>::max()) + Var(1), Poco::Int64(1) << 31},
 		{Var(Poco::UInt32(65536)) * Var(Poco::UInt32(65536)), Poco::UInt64(1) << 32}
 	};
 	for (const auto& [result, expected]: results)
@@ -1825,6 +1957,196 @@ void VarOperatorTest::testOtherValueOperand()
 	assertTrue (throws<InvalidArgumentException>([] { return Var(DateTime(2026, 12, 11)) + Var(1); }));
 	assertTrue (throws<InvalidAccessException>([] { return Var() + 1; }));
 	assertTrue (throws<InvalidAccessException>([] { return Var(1) + Var(); }));
+}
+
+
+void VarOperatorTest::testArithmeticWithValueOperand()
+{
+	// A value other than a number, an enumeration or a string computes with the operation of its
+	// type in C++ on the converted Var, and is not an operand where C++ does not define it.
+	static_assert(SubtractableFromVar<Timestamp>);
+	static_assert(SubtractableFromVar<DateTime>);
+	static_assert(!SubtractableFromVar<std::vector<Var>>);
+	static_assert(!AddableToVar<Timestamp>);
+	static_assert(!MultipliableWithVar<UUID>);
+	static_assert(!AddAssignableToVar<Timestamp>);
+
+	const Var difference = Var(Timestamp(2000000)) - Timestamp(500000);
+	assertTrue (difference.type() == typeid(Poco::Int64));
+	assertTrue (difference == Poco::Int64(1500000));
+
+	const Var span = Var(DateTime(2026, 1, 2)) - DateTime(2026, 1, 1);
+	assertTrue (span.extract<Timespan>() == Timespan(1, 0, 0, 0, 0));
+	const Var parsedSpan = Var("2026-01-02T00:00:00Z") - DateTime(2026, 1, 1);
+	assertTrue (parsedSpan.extract<Timespan>() == Timespan(1, 0, 0, 0, 0));
+
+	Var time = Timestamp(2000000);
+	time -= Timestamp(500000);
+	assertTrue (time.type() == typeid(Poco::Int64));
+	assertTrue (time == Poco::Int64(1500000));
+}
+
+
+void VarOperatorTest::testValueOperandNeedsConversionAndOperation()
+{
+	// A value other than a number, an enumeration or a string is an operand only if the Var
+	// converts to its type and C++ defines the operation for its type.
+	static_assert(!AddableToVar<Timespan>);
+	static_assert(!SubtractableFromVar<Timespan>);
+	static_assert(!MultipliableWithVar<Timespan>);
+	static_assert(!AddAssignableToVar<Timespan>);
+	static_assert(SubtractableFromVar<LocalDateTime>);
+	static_assert(!AddableToVar<UUID>);
+	static_assert(!AddableToVar<std::vector<Var>>);
+	static_assert(!AddableToVar<DynamicStruct>);
+	static_assert(!AddableToVar<SharedPtr<int>>);
+	static_assert(AddableToVar<UTF16String>);
+	static_assert(!SubtractableFromVar<UTF16String>);
+	static_assert(AddableToVar<std::string>);
+	static_assert(AddableToVar<char[2]>);
+
+	const Var localSpan = Var(LocalDateTime(2026, 1, 2)) - LocalDateTime(2026, 1, 1);
+	assertTrue (localSpan.extract<Timespan>() == Timespan(1, 0, 0, 0, 0));
+
+	const Var utf16 = Var(5) + UTF16String(1, u'3');
+	assertTrue (utf16.type() == typeid(UTF16String));
+	assertEqual ("53", utf16.convert<std::string>());
+
+	const Var text = Var(5) + std::string("3");
+	assertTrue (text.type() == typeid(std::string));
+	assertEqual ("53", text.extract<std::string>());
+	const Var literal = Var(5) + "3";
+	assertTrue (literal.type() == typeid(std::string));
+	assertEqual ("53", literal.extract<std::string>());
+}
+
+
+void VarOperatorTest::testFloatComparesAsDoubleOfItsTextWithValue()
+{
+	// Comparison with a number that is not a Var gives what comparison with a Var holding it gives.
+	assertTrue (Var(0.1) == 0.1f);
+	assertTrue (0.1f == Var(0.1));
+	assertTrue (Var(0.1f) == 0.1);
+	assertTrue (0.1 == Var(0.1f));
+	assertTrue (Var(0.3f) == 0.3);
+	assertTrue (Var(0.1f) == 0.1f);
+	assertTrue (Var("0.1") == 0.1f);
+	assertFalse (Var(0.1) < 0.1f);
+	assertFalse (0.1f < Var(0.1));
+	assertFalse (Var(0.1f) > 0.1);
+	assertFalse (Var(16777217) == 16777216.0f);
+	assertTrue (Var(16777217) > 16777216.0f);
+
+	const std::vector<Var> vars{Var(0.1), Var(0.1f), Var(0.3), Var(16777217), Var(16777216.0f), Var("0.1")};
+	const std::vector<float> floats{0.1f, 0.3f, 16777216.0f};
+	std::vector<std::string> errors;
+	for (const Var& var: vars)
+	{
+		for (const float value: floats)
+		{
+			if ((var == value) != (var == Var(value)) || (var <=> value) != (var <=> Var(value)))
+				errors.push_back(describe(var, "compared with", Var(value)));
+		}
+	}
+	if (!errors.empty())
+		failmsg(std::to_string(errors.size()) + " comparisons differ, the first: " + errors.front());
+}
+
+
+void VarOperatorTest::testOrderOfFloats()
+{
+	// Two floats compare by their values, in the order of the doubles of their texts.
+	constexpr float INF = std::numeric_limits<float>::infinity();
+	constexpr float NAN_VALUE = std::numeric_limits<float>::quiet_NaN();
+	const std::vector<float> ascending{-INF, -3.4e38f, -1.5e7f, -0.1f, 0.0f, 1e-7f, 0.1f, 0.3f, 16777216.0f, 3.4e38f,
+		INF, NAN_VALUE};
+	for (const float left: ascending)
+	{
+		for (const float right: ascending)
+		{
+			const Var leftText(Var(left).toString());
+			const Var rightText(Var(right).toString());
+			if ((Var(left) <=> Var(right)) != (leftText <=> rightText) ||
+				(Var(left) == Var(right)) != (leftText == rightText))
+				failmsg(describe(Var(left), "compared with", Var(right)) + " differs from their texts");
+		}
+	}
+
+	std::vector<Var> values(ascending.rbegin(), ascending.rend());
+	std::ranges::sort(values);
+	for (std::size_t i = 0; i < ascending.size(); ++i)
+	{
+		if (values[i] != Var(ascending[i]))
+			failmsg("position " + std::to_string(i) + " holds " + values[i].toString());
+	}
+	assertTrue (Var(-0.0f) == Var(0.0f));
+}
+
+
+void VarOperatorTest::testOrderOfTextsThatStartLikeNumbers()
+{
+	const Var nan(std::numeric_limits<double>::quiet_NaN());
+	const auto isString = [&nan](const char* text) { return Var(text) > nan; };
+
+	// Texts that start like numbers but are none are strings, in the order of their bytes.
+	for (const char* text: {"2026-12-13", "192.168.1.10", "123e4567-e89b-12d3-a456-426614174000", "1e", "1.", "-",
+		"1-2", "00", "01", "1.50", "1e+", "1.5e", "-.5", "1e+7x", "nan1", "-nanx", "infinity", "-in"})
+	{
+		if (!isString(text)) failmsg(std::string("\"") + text + "\" is not a string");
+	}
+	assertTrue (Var("2026-12-13") < Var("2026-12-14"));
+	assertTrue (Var("192.168.1.10") < Var("192.168.1.9"));
+	assertTrue (Var("123e4567-e89b-12d3-a456-426614174000") < Var("123e4567-e89b-12d3-a456-426614174001"));
+	assertTrue (Var("01") != Var("1"));
+	assertTrue (Var("01") > Var("1"));
+	assertTrue (Var("1") < Var("01"));
+	assertTrue (Var("1.50") != Var(1.5));
+	assertTrue (Var("1.50") > Var(1.5));
+
+	// Texts of integers compare as their numbers.
+	assertTrue (Var("10") > Var("9"));
+	assertTrue (Var("9") < Var("10"));
+	assertTrue (Var("10") != Var("9"));
+	assertTrue (Var("123") == Var(123));
+	assertTrue (Var("0") < Var("1"));
+	assertTrue (Var("9999999999999999999") < Var("10000000000000000000"));
+	assertTrue (Var("10000000000000000000") == Var(Poco::UInt64(10000000000000000000ULL)));
+	assertTrue (Var("9999999999999999999") == Var(Poco::UInt64(9999999999999999999ULL)));
+	assertTrue (Var("-5") < Var("-3"));
+	assertTrue (Var("-3") < Var("0"));
+	assertTrue (Var("-3") != Var("3"));
+	// Beyond UInt64, a text of digits is a string.
+	assertTrue (isString("18446744073709551616"));
+	assertTrue (Var("18446744073709551616") > Var("18446744073709551615"));
+	assertTrue (Var("9999999999999999999") < Var("18446744073709551616"));
+}
+
+
+void VarOperatorTest::testEqualityAgreesWithOrder()
+{
+	// operator == gives std::is_eq(operator <=>) for every pair, also where it takes a shortcut.
+	constexpr double INF = std::numeric_limits<double>::infinity();
+	constexpr double NAN_VALUE = std::numeric_limits<double>::quiet_NaN();
+	const std::vector<Var> values{Var(std::string("b")), Var(NAN_VALUE), Var(3), Var(), Var(true),
+		Var(UUID("f81d4fae-7dec-11d0-a765-00a0c91e6bf6")), Var(2.5), Var(DateTime(2026, 1, 2)), Var(false), Var(INF),
+		Var(Poco::Int8(-1)), Var(Poco::UInt64(9007199254740992)), Var(9007199254740992.0),
+		Var(std::numeric_limits<float>::quiet_NaN()), Var(Poco::Int64(9007199254740993)), Var(Timestamp(0)), Var('a'),
+		Var(-INF), Var(std::string()), Var(-0.0), Var(0), Var(0.0), Var(1.5L), Var(0.1), Var(0.1f), Var(0.5f),
+		Var(3.0f), Var("0.1"), Var("0.5"), Var("3"), Var("03"), Var("10"), Var("9"), Var("-3"), Var("123"),
+		Var("true"), Var("false"), Var("nan"), Var("-nan"), Var("inf"), Var("-inf"), Var("1e+7"), Var("1e7"),
+		Var("2026-12-13"), Var("192.168.1.9"),
+		Var("9999999999999999999"), Var("10000000000000000000"), Var("18446744073709551616"), Var("abc")};
+	std::vector<std::string> errors;
+	for (const Var& left: values)
+	{
+		for (const Var& right: values)
+		{
+			if ((left == right) != std::is_eq(left <=> right))
+				errors.push_back(describe(left, "differs in == and <=> from", right));
+		}
+	}
+	if (!errors.empty())
+		failmsg(std::to_string(errors.size()) + " comparisons differ, the first: " + errors.front());
 }
 
 
@@ -1901,6 +2223,7 @@ CppUnit::Test* VarOperatorTest::suite()
 	CppUnit_addTest(pSuite, VarOperatorTest, testCompoundAssignmentAssignsResult);
 	CppUnit_addTest(pSuite, VarOperatorTest, testComparisonConvertsOtherOperand);
 	CppUnit_addTest(pSuite, VarOperatorTest, testOrderOfNumericStrings);
+	CppUnit_addTest(pSuite, VarOperatorTest, testOrderOfDecimalTexts);
 	CppUnit_addTest(pSuite, VarOperatorTest, testOrderOfKinds);
 	CppUnit_addTest(pSuite, VarOperatorTest, testOrderAsSetAndMapKey);
 	CppUnit_addTest(pSuite, VarOperatorTest, testOrderIsStrictWeakForRandomValues);
@@ -1909,6 +2232,12 @@ CppUnit::Test* VarOperatorTest::suite()
 	CppUnit_addTest(pSuite, VarOperatorTest, testResultHasTypeOfCpp);
 	CppUnit_addTest(pSuite, VarOperatorTest, testIntegerResultHasExactValue);
 	CppUnit_addTest(pSuite, VarOperatorTest, testOtherValueOperand);
+	CppUnit_addTest(pSuite, VarOperatorTest, testArithmeticWithValueOperand);
+	CppUnit_addTest(pSuite, VarOperatorTest, testValueOperandNeedsConversionAndOperation);
+	CppUnit_addTest(pSuite, VarOperatorTest, testFloatComparesAsDoubleOfItsTextWithValue);
+	CppUnit_addTest(pSuite, VarOperatorTest, testOrderOfFloats);
+	CppUnit_addTest(pSuite, VarOperatorTest, testOrderOfTextsThatStartLikeNumbers);
+	CppUnit_addTest(pSuite, VarOperatorTest, testEqualityAgreesWithOrder);
 	CppUnit_addTest(pSuite, VarOperatorTest, testClearedAndMovedFromVarAreEmpty);
 
 	return pSuite;

@@ -86,6 +86,7 @@ public:
 	void testFloatMaxConvertsBackFromString();
 	void testOtherValuesConvertToUTF16String();
 	void testBlankStringIsNotANumber();
+	void testNonFiniteTextConverts();
 
 	void setUp() override;
 	void tearDown() override;

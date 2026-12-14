@@ -48,6 +48,7 @@ public:
 	void testJSONParseDecodesUnicodeEscapes();
 	void testJSONParseRejectsMalformedText();
 	void testJSONParseNumbers();
+	void testParseNumberForms();
 	void testJSONParseQuotesPartOfLongNumber();
 	void testContainerToStringAssigns();
 	void testJSONOutputOfUTF16String();

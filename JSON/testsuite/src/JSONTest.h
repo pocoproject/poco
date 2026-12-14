@@ -121,6 +121,7 @@ public:
 	void testVarConversionMessages();
 	void testOrderedObjectVarIteration();
 	void testEmptyContainerConversion();
+	void testVarOrderWithObject();
 
 	void setUp() override;
 	void tearDown() override;
