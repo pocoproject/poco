@@ -2,6 +2,8 @@
 #include "Poco/Net/HTTPReactorServerSession.h"
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPSession.h"
+#include "Poco/Net/StreamSocket.h"
+#include "Poco/Net/TCPReactorServerConnection.h"
 #include "Poco/Exception.h"
 #include <cstring>
 
@@ -29,6 +31,7 @@ HTTPReactorServer::HTTPReactorServer(int port, HTTPServerParams::Ptr pParams, HT
 		{
 			this->onMessage(conn);
 		});
+	setDefaultSendTimeout();
 }
 
 HTTPReactorServer::HTTPReactorServer(const SocketAddress& address, HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory)
@@ -41,6 +44,7 @@ HTTPReactorServer::HTTPReactorServer(const SocketAddress& address, HTTPServerPar
 		{
 			this->onMessage(conn);
 		});
+	setDefaultSendTimeout();
 }
 
 HTTPReactorServer::~HTTPReactorServer()
@@ -65,8 +69,17 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn)
 		// as readable again for data that was already read.
 		while (!conn->buffer().empty())
 		{
-			HTTPReactorServerSession session(conn->socket(), conn->buffer(), _pParams);
-			if (!session.checkRequestComplete() || !handleRequest(conn, session)) break;
+			HTTPReactorServerSession session(*conn, _pParams);
+			if (!session.checkRequestComplete()) break;
+			// The response is written with a blocking send: a request is handled only
+			// while the socket can take more output, which canSend() checks after some output.
+			if (!conn->canSend())
+			{
+				session.keepCompletedRequest();
+				conn->suspendUntilWritable();
+				break;
+			}
+			if (!handleRequest(conn, session)) break;
 		}
 	}
 	catch (const Poco::Exception& ex)
@@ -149,6 +162,21 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 }
 
 
+void HTTPReactorServer::setDefaultSendTimeout()
+{
+	_tcpReactorServer.setAcceptCallback(
+		[this](const TcpReactorConnectionPtr& conn)
+		{
+			if (_pParams->getSendTimeout().totalMicroseconds() == 0 && _pParams->getTimeout().totalMicroseconds() > 0)
+			{
+				StreamSocket socket = conn->socket();
+				socket.setSendTimeout(_pParams->getTimeout());
+			}
+			return true;
+		});
+}
+
+
 void HTTPReactorServer::sendErrorResponse(HTTPSession& session, HTTPResponse::HTTPStatus status)
 {
 	HTTPServerResponseImpl response(session);
@@ -166,7 +194,7 @@ void HTTPReactorServer::onError(const Poco::Exception& ex)
 	// rethrow(), not `throw ex`. The parameter is a Poco::Exception reference, so
 	// `throw ex` copy-constructs a plain Poco::Exception and SLICES the dynamic
 	// type away. Everything downstream that classifies the failure by type then
-	// fails to recognize it: TCPReactorServerConnection::onRead dynamic_casts for
+	// fails to recognize it: TCPReactorServerConnection dynamic_casts for
 	// ConnectionReset/ConnectionAborted/Timeout to log routine client churn at
 	// debug, and a sliced exception falls through to the error branch instead.
 	// rethrow() is virtual and each POCO_DECLARE_EXCEPTION class implements it as

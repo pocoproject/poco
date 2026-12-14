@@ -2,9 +2,13 @@
 #define Net_TCPReactorServerConnection_INCLUDED
 
 #include "Poco/Net/Net.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/SocketReactor.h"
 #include "Poco/Net/StreamSocket.h"
 #include <atomic>
+#include <deque>
+#include <exception>
+#include <optional>
 #include <string>
 #include <functional>
 
@@ -38,6 +42,9 @@ public:
 		///
 		/// After closeAfterResponse(), what is read is dropped.
 
+	void onWritable(const AutoPtr<WritableNotification>& pNf);
+		/// Ends a suspension; see suspendUntilWritable().
+
 	void onError(const AutoPtr<ErrorNotification>& pNf);
 	void onShutdown(const AutoPtr<ShutdownNotification>& pNf);
 
@@ -60,6 +67,37 @@ public:
 		/// sends close_notify and may wait for the peer's, which would hold the
 		/// reactor thread.
 
+	void suspendUntilWritable();
+		/// Called in the receive callback when the socket cannot take a
+		/// further response now. Until the socket is writable, what is received
+		/// is kept apart and the receive callback is not called. Then the receive
+		/// callback is called for buffer() if it holds something, and once for
+		/// each read made meanwhile, whose data is appended to buffer() first.
+		/// Does nothing if the connection is closed, ends after the response
+		/// (closeAfterResponse()) or is suspended already. Not for a TLS socket.
+		///
+		/// What is received while suspended counts against the maximum pending
+		/// request size. A connection that the client closes or resets while
+		/// suspended is closed without a further call of the receive callback.
+
+	void addSent(std::size_t bytes);
+		/// Counts bytes sent on the socket, for canSend().
+
+	[[nodiscard]] bool canSend();
+		/// Returns false if the socket cannot take more output now. The socket
+		/// is polled only when at least 1 KB has been counted with addSent()
+		/// since it was last found writable; until then canSend() returns true.
+
+	[[nodiscard]] SocketAddress peerAddress() const;
+		/// Returns the address of the peer. Read from the socket on the first
+		/// call; later calls return the same address. Called on the thread that
+		/// runs the receive callback.
+
+	[[nodiscard]] SocketAddress address() const;
+		/// Returns the address of the socket. Read from the socket on the first
+		/// call; later calls return the same address. Called on the thread that
+		/// runs the receive callback.
+
 	[[nodiscard]] const StreamSocket& socket();
 	[[nodiscard]] std::string& buffer();
 
@@ -81,7 +119,7 @@ public:
 private:
 	enum ReadResult
 	{
-		READ_DATA,    /// data was read and passed to the receive callback
+		READ_DATA,    /// data was read; while suspended it is kept apart
 		READ_NOTHING, /// nothing to read at the moment
 		READ_CLOSED   /// the connection is closed
 	};
@@ -93,6 +131,9 @@ private:
 		/// Returns true if the socket holds data that it has already taken
 		/// from the network, which is therefore not signalled as readable.
 
+	void handleException(std::exception_ptr pException);
+		/// Closes the connection, then logs the exception.
+
 	Poco::Net::SocketReactor& _reactor;
 	Poco::Net::StreamSocket   _socket;
 	RecvMessageCallback       _rcvCallback;
@@ -102,6 +143,12 @@ private:
 	std::atomic<bool>         _closed {false};
 	bool                      _discarding {false};
 	std::size_t               _discarded {0};
+	bool                      _suspended {false};
+	std::deque<std::string>   _received;
+	std::size_t               _receivedSize {0};
+	std::size_t               _sentSinceWritable {0};
+	mutable std::optional<SocketAddress> _peerAddress;
+	mutable std::optional<SocketAddress> _address;
 };
 
 } // namespace Poco::Net

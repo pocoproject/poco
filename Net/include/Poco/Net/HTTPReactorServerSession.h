@@ -9,6 +9,9 @@
 namespace Poco::Net {
 
 
+class TCPReactorServerConnection;
+
+
 class Net_API HTTPReactorServerSession : public HTTPSession
 /// This class handles the server side of a
 /// HTTP session. It is used internally by
@@ -18,24 +21,26 @@ public:
 	HTTPReactorServerSession(const StreamSocket& socket, std::string& buf, HTTPServerParams::Ptr pParams);
 	/// Creates the HTTPReactorServerSession.
 
+	HTTPReactorServerSession(TCPReactorServerConnection& connection, HTTPServerParams::Ptr pParams);
+		/// Creates the HTTPReactorServerSession for the socket and the buffer
+		/// of the connection. The addresses are taken from the connection.
+
 	~HTTPReactorServerSession() override;
 	/// Destroys the HTTPReactorServerSession.
 
-	[[nodiscard]] SocketAddress clientAddress() override
-	{
-		return _realsocket.peerAddress();
-	}
-	/// Returns the client's address.
+	[[nodiscard]] SocketAddress clientAddress() override;
+		/// Returns the client's address.
 
-	[[nodiscard]] SocketAddress serverAddress() override
-	{
-		return _realsocket.address();
-	}
-	/// Returns the server's address.
+	[[nodiscard]] SocketAddress serverAddress() override;
+		/// Returns the server's address.
 
 	[[nodiscard]] bool checkRequestComplete();
 
 	void popCompletedRequest();
+
+	void keepCompletedRequest();
+		/// Leaves the complete request in the buffer when the session is
+		/// destroyed, for a later session.
 
 private:
 	[[nodiscard]] int get() override;
@@ -57,6 +62,7 @@ private:
 	int            _idx{0};
 	int            _complete{0};
 	StreamSocket   _realsocket;
+	TCPReactorServerConnection* _pConnection{nullptr};
 };
 
 } // namespace Poco::Net

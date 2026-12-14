@@ -132,6 +132,7 @@ public:
 		/// TimeoutException that closes the stuck connection instead.
 		///
 		/// Zero (the default) preserves the historical no-timeout behavior.
+		/// HTTPReactorServer then uses HTTPServerParams::getTimeout().
 
 	[[nodiscard]] std::size_t getMaxPendingRequestSize() const;
 		/// Returns the maximum size of a not yet completely received request,

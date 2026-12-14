@@ -36,6 +36,12 @@ public:
 	void testCloseAfterResponseDiscardsUntilClose();
 	void testCloseAfterResponseIgnoresNotConnected();
 	void testCloseAfterResponseDiscardLimit();
+	void testSuspendCallsAgainWhenWritable();
+	void testSuspendKeepsReceivedData();
+	void testSuspendedConnectionReset();
+	void testSuspendedConnectionResetInReactor();
+	void testSuspendedConnectionPendingLimit();
+	void testCanSendPollsAfterBudget();
 
 	void setUp() override;
 	void tearDown() override;

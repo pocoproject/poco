@@ -2,6 +2,7 @@
 #define HTTPReactorServerTest_INCLUDED
 
 #include "CppUnit/TestCase.h"
+#include <cstddef>
 
 class HTTPReactorServerTest: public CppUnit::TestCase
 {
@@ -46,6 +47,11 @@ public:
 	void testHTTP10RequestEndsConnection();
 	void testUpgradedSocketSendsAfterHandler();
 	void testHandlerKeepAliveDoesNotOverrideClose();
+	void testUnreadResponsesDoNotHoldReactor();
+	void testUnreadSmallResponsesDoNotHoldReactor();
+	void testStopWithUnreadResponses();
+	void testDefaultSendTimeoutFreesReactor();
+	void testAddressesOfPipelinedRequests();
 
 	void setUp() override;
 	void tearDown() override;
@@ -53,6 +59,11 @@ public:
 	static CppUnit::Test* suite();
 
 private:
+	void unreadResponsesDoNotHoldReactor(int requestCount, std::size_t bodySize);
+		/// Sends requestCount pipelined requests, whose responses have bodies
+		/// of bodySize bytes, on a connection that does not read them until
+		/// the server no longer handles any. Then a second connection must be
+		/// answered, and the first one must receive every response in order.
 };
 
 #endif // HTTPReactorServerTest_INCLUDED
