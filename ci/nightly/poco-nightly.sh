@@ -92,7 +92,7 @@ export PATH="$PATH:$build/bin"
 export LD_LIBRARY_PATH="$build/lib:$build/bin:/opt/oracle/instantclient_23_26"
 status=0
 : > "$logs/coverage-gaps.txt"
-required="Foundation Encodings XML JSON Util Net MongoDB Redis SSH Prometheus AIMCPHTTP AIMCP AI PDF JWT NetSSL
+required="Foundation Encodings XML JSON BSON Util Net MongoDB Redis SSH Prometheus AIMCPHTTP AIMCP AI PDF JWT NetSSL
     Crypto Crypto-legacy-provider-unavailable Data DataSQLite DataMySQL DataPostgreSQL DataODBC ActiveRecord Zip
     CppParser CodeGeneration RemotingNGTCP RemotingNGHTTP RemotingNGJSONRPC RemotingNGREST RemotingNGSOAP RemotingNG
     XSDTypes XSDParser XSDGen-ElementNameInjection XSDGen-SoapActionInjection XSDValidator Geo Serial PageCompiler

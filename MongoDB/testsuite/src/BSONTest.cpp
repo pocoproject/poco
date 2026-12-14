@@ -25,6 +25,7 @@
 #include "Poco/MongoDB/PoolableConnectionFactory.h"
 #include "Poco/MongoDB/RegularExpression.h"
 #include "Poco/MongoDB/JavaScriptCode.h"
+#include "Poco/BSON/Writer.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/BinaryReader.h"
@@ -35,6 +36,7 @@
 #include "Poco/UTF8Encoding.h"
 #include "Poco/UUID.h"
 #include "Poco/UUIDGenerator.h"
+#include <array>
 #include <limits>
 #include <sstream>
 #include <iostream>
@@ -617,6 +619,45 @@ void BSONTest::testInt64()
 }
 
 
+void BSONTest::testGetIntegerDoubleRange()
+{
+	Document doc;
+	doc.add("truncated", 2.9);
+	doc.add("lowest", -9223372036854775808.0);
+	doc.add("huge", 1e300);
+	doc.add("twoTo63", 9223372036854775808.0);
+	doc.add("infinity", std::numeric_limits<double>::infinity());
+	doc.add("nan", std::numeric_limits<double>::quiet_NaN());
+
+	assertEqual(2, doc.getInteger("truncated"));
+	assertEqual(std::numeric_limits<Poco::Int64>::min(), doc.getInteger("lowest"));
+	for (const std::string& name: {"huge"s, "twoTo63"s, "infinity"s, "nan"s})
+	{
+		try
+		{
+			(void) doc.getInteger(name);
+			fail("getInteger() must reject the double " + name);
+		}
+		catch (Poco::RangeException&)
+		{
+		}
+	}
+
+	OpMsgMessage doubleReply;
+	doubleReply.body().add("ok", 1.0);
+	assertTrue(doubleReply.responseOk());
+	OpMsgMessage failedReply;
+	failedReply.body().add("ok", 0.0);
+	assertFalse(failedReply.responseOk());
+	OpMsgMessage int32Reply;
+	int32Reply.body().add("ok", Poco::Int32{1});
+	assertTrue(int32Reply.responseOk());
+	OpMsgMessage int64Reply;
+	int64Reply.body().add("ok", Poco::Int64{1});
+	assertTrue(int64Reply.responseOk());
+}
+
+
 void BSONTest::testTimestamp()
 {
 	Document::Ptr doc = new Document();
@@ -687,12 +728,12 @@ void BSONTest::testBSONTimestampSerializeDocument()
 	const struct
 	{
 		Poco::UInt32 seconds;
-		Poco::Int32 increment;
+		Poco::UInt32 increment;
 	} values[] = {
 		{0, 0},
 		{1700000000, 42},
 		// Above INT32_MAX seconds; the increment must not change the seconds.
-		{4000000000u, -1},
+		{4000000000u, 0xFFFFFFFFu},
 	};
 	for (const auto& value: values)
 	{
@@ -1432,6 +1473,71 @@ void BSONTest::testComplexDocumentSerialization()
 	ObjectId::Ptr restoredOid = restored->get<ObjectId::Ptr>("_id");
 	assertFalse(restoredOid.isNull());
 	assertEqual(restoredOid->toString(), "507f1f77bcf86cd799439011");
+}
+
+
+void BSONTest::testDocumentSameBytesAsBSONWriter()
+{
+	static constexpr std::array<unsigned char, 3> DATA = {1, 2, 3};
+	const Poco::UUID uuid("550e8400-e29b-41d4-a716-446655440000");
+	const ObjectId objectId("507f1f77bcf86cd799439011");
+	const Poco::Timestamp dateTime(1700000000123456);
+	const BSONTimestamp timestamp{Poco::Timestamp::fromEpochTime(1700000000), 7};
+	const Decimal128 decimal = Decimal128::fromString("1.5");
+
+	Document document;
+	document.add("double"s, 1.5);
+	document.add("string"s, "abc"s);
+	document.addNewDocument("doc"s).add("i"s, Poco::Int32{1});
+	Array::Ptr array = new Array();
+	array->add("x"s);
+	array->add(true);
+	document.add("arr"s, array);
+	document.add("bin"s, Binary::Ptr(new Binary(DATA.data(), static_cast<Poco::Int32>(DATA.size()), Binary::SUBTYPE_GENERIC)));
+	document.add("uuid"s, Binary::Ptr(new Binary(uuid)));
+	document.add("oid"s, ObjectId::Ptr(new ObjectId(objectId)));
+	document.add("bool"s, true);
+	document.add("date"s, dateTime);
+	document.add("null"s, NullValue());
+	document.add("regex"s, RegularExpression::Ptr(new RegularExpression("^a.*"s, "i"s)));
+	JavaScriptCode::Ptr code = new JavaScriptCode();
+	code->setCode("x = 1"s);
+	document.add("js"s, code);
+	document.add("int32"s, Poco::Int32{-7});
+	document.add("ts"s, timestamp);
+	document.add("int64"s, Poco::Int64{1} << 40);
+	document.add("dec"s, Decimal128::Ptr(new Decimal128(decimal)));
+	document.add("max"s, MaxKey{});
+	document.add("min"s, MinKey{});
+
+	Poco::BSON::Writer writer;
+	const std::size_t start = writer.beginDocument();
+	writer.appendDouble("double", 1.5);
+	writer.appendString("string", "abc");
+	const std::size_t inner = writer.beginDocument("doc");
+	writer.appendInt32("i", 1);
+	writer.endDocument(inner);
+	const std::size_t arrayStart = writer.beginArray("arr");
+	writer.appendString("0", "x");
+	writer.appendBool("1", true);
+	writer.endDocument(arrayStart);
+	writer.appendBinary("bin", DATA, Binary::SUBTYPE_GENERIC);
+	writer.appendUUID("uuid", uuid);
+	writer.appendObjectId("oid", objectId);
+	writer.appendBool("bool", true);
+	writer.appendDateTime("date", dateTime);
+	writer.appendNull("null");
+	writer.appendRegularExpression("regex", "^a.*", "i");
+	writer.appendJavaScriptCode("js", "x = 1");
+	writer.appendInt32("int32", -7);
+	writer.appendTimestamp("ts", timestamp);
+	writer.appendInt64("int64", Poco::Int64{1} << 40);
+	writer.appendDecimal128("dec", decimal);
+	writer.appendMaxKey("max");
+	writer.appendMinKey("min");
+	writer.endDocument(start);
+
+	assertEqual(serialize(document), std::string(writer.bytes().data(), writer.bytes().size()));
 }
 
 
@@ -2702,6 +2808,7 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testBool);
 	CppUnit_addTest(pSuite, BSONTest, testInt32);
 	CppUnit_addTest(pSuite, BSONTest, testInt64);
+	CppUnit_addTest(pSuite, BSONTest, testGetIntegerDoubleRange);
 	CppUnit_addTest(pSuite, BSONTest, testTimestamp);
 	CppUnit_addTest(pSuite, BSONTest, testNull);
 	CppUnit_addTest(pSuite, BSONTest, testBSONTimestamp);
@@ -2741,6 +2848,7 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentDeserialization);
 	CppUnit_addTest(pSuite, BSONTest, testArraySerialization);
 	CppUnit_addTest(pSuite, BSONTest, testComplexDocumentSerialization);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentSameBytesAsBSONWriter);
 
 	// toString tests
 	CppUnit_addTest(pSuite, BSONTest, testSimpleDocumentToString);

@@ -20,18 +20,14 @@
 
 #include "Poco/MongoDB/Element.h"
 #include "Poco/MongoDB/MongoDB.h"
+#include "Poco/BSON/MaxKey.h"
 
 
 namespace Poco::MongoDB {
 
 
-struct MaxKey
-	/// Sentinel BSON value (TypeId 0x7F) that compares higher than any other
-	/// BSON value. Used by the server for shard-key chunk upper bounds, for
-	/// open-ended index range queries, and in the output of administrative
-	/// commands such as $indexStats. Has no payload.
-{
-};
+using MaxKey = Poco::BSON::MaxKey;
+	/// Poco::BSON::MaxKey under its MongoDB name.
 
 
 template<>

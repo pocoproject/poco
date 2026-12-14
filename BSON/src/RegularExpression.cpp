@@ -1,8 +1,8 @@
 //
 // RegularExpression.cpp
 //
-// Library: MongoDB
-// Package: MongoDB
+// Library: BSON
+// Package: BSON
 // Module:  RegularExpression
 //
 // Copyright (c) 2012-2025, Applied Informatics Software Engineering GmbH.
@@ -12,10 +12,10 @@
 //
 
 
-#include "Poco/MongoDB/RegularExpression.h"
+#include "Poco/BSON/RegularExpression.h"
 
 
-namespace Poco::MongoDB {
+namespace Poco::BSON {
 
 
 RegularExpression::RegularExpression()
@@ -85,4 +85,4 @@ SharedPtr<Poco::RegularExpression> RegularExpression::createRE() const
 }
 
 
-} // namespace Poco::MongoDB
+} // namespace Poco::BSON

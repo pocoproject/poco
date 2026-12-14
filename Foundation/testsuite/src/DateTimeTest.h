@@ -25,6 +25,7 @@ public:
 	~DateTimeTest() override;
 
 	void testTimestamp();
+	void testTimestampTimeOfDay();
 	void testJulian();
 	void testGregorian();
 	void testConversions();

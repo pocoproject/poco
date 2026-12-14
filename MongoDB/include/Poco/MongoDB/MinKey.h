@@ -20,18 +20,14 @@
 
 #include "Poco/MongoDB/Element.h"
 #include "Poco/MongoDB/MongoDB.h"
+#include "Poco/BSON/MinKey.h"
 
 
 namespace Poco::MongoDB {
 
 
-struct MinKey
-	/// Sentinel BSON value (TypeId 0xFF) that compares lower than any other
-	/// BSON value. Used by the server for shard-key chunk lower bounds, for
-	/// open-ended index range queries, and in the output of administrative
-	/// commands such as $indexStats. Has no payload.
-{
-};
+using MinKey = Poco::BSON::MinKey;
+	/// Poco::BSON::MinKey under its MongoDB name.
 
 
 template<>

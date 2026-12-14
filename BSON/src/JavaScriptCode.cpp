@@ -1,8 +1,8 @@
 //
 // JavaScriptCode.cpp
 //
-// Library: MongoDB
-// Package: MongoDB
+// Library: BSON
+// Package: BSON
 // Module:  JavaScriptCode
 //
 // Copyright (c) 2012-2025, Applied Informatics Software Engineering GmbH.
@@ -12,10 +12,10 @@
 //
 
 
-#include "Poco/MongoDB/JavaScriptCode.h"
+#include "Poco/BSON/JavaScriptCode.h"
 
 
-namespace Poco::MongoDB {
+namespace Poco::BSON {
 
 
 JavaScriptCode::JavaScriptCode()
@@ -29,4 +29,4 @@ JavaScriptCode::~JavaScriptCode()
 }
 
 
-} // namespace Poco::MongoDB
+} // namespace Poco::BSON
