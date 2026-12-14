@@ -26,7 +26,7 @@ namespace Poco {
 
 
 class Foundation_API UTF8Encoding: public TextEncoding
-	/// UTF-8 text encoding, as defined in RFC 2279.
+	/// UTF-8 text encoding, as defined in RFC 3629.
 {
 public:
 	UTF8Encoding();
