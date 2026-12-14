@@ -34,6 +34,7 @@
 #include "Poco/Data/SQLite/SQLiteException.h"
 #include "Poco/Tuple.h"
 #include "Poco/Any.h"
+#include "Poco/UUID.h"
 #include "Poco/UUIDGenerator.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/Var.h"
@@ -3531,7 +3532,7 @@ void SQLiteTest::testRecordSetValueFiltered()
 	session << "INSERT INTO Events VALUES (1, '2026-01-02 03:04:05', '6ba7b810-9dad-11d1-80b4-00c04fd430c8', '{}'), "
 		"(2, '2026-02-03 04:05:06', '6ba7b811-9dad-11d1-80b4-00c04fd430c8', '[]')", now;
 
-	Statement stmt = (session << "SELECT Id, Created, Tag, Data FROM Events ORDER BY Id", now);
+	const Statement stmt = (session << "SELECT Id, Created, Tag, Data FROM Events ORDER BY Id", now);
 	RecordSet rs(stmt);
 	RowFilter::Ptr pFilter = new RowFilter(&rs);
 	pFilter->add("Id", RowFilter::VALUE_EQUAL, 1);
@@ -3539,7 +3540,7 @@ void SQLiteTest::testRecordSetValueFiltered()
 	// the second row is filtered out and is returned only without filtering
 	for (std::size_t col = 0; col < rs.columnCount(); ++col)
 	{
-		const std::string name = rs.columnName(col);
+		const std::string& name = rs.columnName(col);
 		assertTrue (!rs.value(col, 1, false).isEmpty());
 		assertTrue (!rs.value(name, 1, false).isEmpty());
 
@@ -3557,6 +3558,19 @@ void SQLiteTest::testRecordSetValueFiltered()
 		}
 		catch (Poco::InvalidAccessException&) { }
 	}
+
+	// a filter on a TIMESTAMP or a UUID column reads the values of all rows
+	RowFilter::Ptr pCreated = new RowFilter(&rs);
+	pCreated->add("Created", RowFilter::VALUE_GREATER_THAN, Poco::DateTime(2026, 1, 15));
+	assertTrue (1 == rs.rowCount());
+	assertTrue (rs.moveFirst());
+	assertTrue (2 == rs["Id"].convert<int>());
+
+	RowFilter::Ptr pTag = new RowFilter(&rs);
+	pTag->add("Tag", RowFilter::VALUE_EQUAL, Poco::UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8"));
+	assertTrue (1 == rs.rowCount());
+	assertTrue (rs.moveFirst());
+	assertTrue (1 == rs["Id"].convert<int>());
 }
 
 
