@@ -27,7 +27,8 @@ namespace Poco::Net {
 HTTPHeaderStreamBuf::HTTPHeaderStreamBuf(HTTPSession& session, openmode mode):
 	HTTPBasicStreamBuf(HTTPBufferAllocator::BUFFER_SIZE, mode),
 	_session(session),
-	_end(false)
+	_end(false),
+	_atLineStart(true)
 {
 }
 
@@ -42,8 +43,10 @@ std::streamsize HTTPHeaderStreamBuf::readFromDevice(char* buffer, std::streamsiz
 	// read line-by-line; an empty line denotes the end of the headers.
 	static constexpr int eof = std::char_traits<char>::eof();
 
-	if (_end) return 0;
+	if (_end || length <= 0) return 0;
 
+	const bool atLineStart = _atLineStart;
+	const char* start = buffer;
 	std::streamsize n = 0;
 	int ch = _session.get();
 	while (ch != eof && ch != '\n' && n < length - 1)
@@ -54,7 +57,15 @@ std::streamsize HTTPHeaderStreamBuf::readFromDevice(char* buffer, std::streamsiz
 	if (ch != eof)
 	{
 		*buffer++ = (char) ch; ++n;
-		if (n == 2) _end = true;
+		_atLineStart = (ch == '\n');
+		// Only a CRLF starting at a line boundary ends the headers;
+		// a trailing CRLF after a line that filled the buffer continues to the next header.
+		if (atLineStart && ch == '\n' && n == 2 && start[0] == '\r')
+			_end = true;
+	}
+	else if (n > 0)
+	{
+		_atLineStart = false;
 	}
 	return n;
 }

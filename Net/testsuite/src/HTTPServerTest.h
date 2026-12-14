@@ -66,6 +66,10 @@ public:
 	void testSocketMovedOut();
 	void testSocketMovedOutThrows();
 	void testSocketDetachedThrows();
+	void testHeaderLineBufferBoundary();
+	void testRequestLineBufferBoundary();
+	void testResponseHeaderLineBufferBoundary();
+	void testLeadingBareLFBeforeRequestLine();
 
 	void setUp() override;
 	void tearDown() override;
