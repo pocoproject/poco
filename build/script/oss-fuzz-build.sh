@@ -36,6 +36,9 @@ cp bin/Encodings-decode-fuzzer $OUT/encodings_decode_fuzzer
 cp bin/Encodings-encode-fuzzer $OUT/encodings_encode_fuzzer
 cp bin/Crypto-x509-fuzzer $OUT/crypto_x509_fuzzer
 cp bin/Crypto-key-fuzzer $OUT/crypto_key_fuzzer
+cp bin/Util-properties-fuzzer $OUT/util_properties_fuzzer
+cp bin/Util-ini-fuzzer $OUT/util_ini_fuzzer
+cp bin/Util-xml-config-fuzzer $OUT/util_xml_config_fuzzer
 
 # Seed corpus
 zip -q -r -j $OUT/mail_message_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Mail
@@ -57,6 +60,9 @@ zip -q -r -j $OUT/encodings_decode_fuzzer_seed_corpus.zip $SRC/poco/Encodings/fu
 zip -q -r -j $OUT/encodings_encode_fuzzer_seed_corpus.zip $SRC/poco/Encodings/fuzzing/seed/Encode
 zip -q -r -j $OUT/crypto_x509_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/seed/X509
 zip -q -r -j $OUT/crypto_key_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/seed/Key
+zip -q -r -j $OUT/util_properties_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/Properties
+zip -q -r -j $OUT/util_ini_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/Ini
+zip -q -r -j $OUT/util_xml_config_fuzzer_seed_corpus.zip $SRC/poco/Util/fuzzing/seed/XMLConfig
 
 # Dictionaries
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/xml_parser_fuzzer.dict
@@ -75,3 +81,6 @@ cp $SRC/poco/Net/fuzzing/address.dict $OUT/net_address_fuzzer.dict
 cp $SRC/poco/Net/fuzzing/cookie.dict $OUT/net_cookie_fuzzer.dict
 cp $SRC/poco/Crypto/fuzzing/x509.dict $OUT/crypto_x509_fuzzer.dict
 cp $SRC/poco/Crypto/fuzzing/pem.dict $OUT/crypto_key_fuzzer.dict
+cp $SRC/poco/Util/fuzzing/properties.dict $OUT/util_properties_fuzzer.dict
+cp $SRC/poco/Util/fuzzing/ini.dict $OUT/util_ini_fuzzer.dict
+cp $SRC/poco/XML/fuzzing/xml.dict $OUT/util_xml_config_fuzzer.dict
