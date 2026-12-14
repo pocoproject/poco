@@ -746,6 +746,9 @@ Bug Fixes and Improvements:
   the socket of the session (detachSocket() or a move) and then threw an exception other than a
   Poco::Net::MessageException; the ErrorHandler receives that exception.
 - PR #5890 Poco::Net::DialogSocket keeps its unread bytes when it is assigned to itself.
+- GH #5886 Poco::AutoPtr and Poco::SharedPtr keep their object on a self-move assignment; they
+  released it and were null afterwards. A move assignment from a pointer that the replaced object
+  owns, such as head = std::move(head->next), no longer reads freed memory.
 
 
 Release 1.15.4 (2026-09-22)

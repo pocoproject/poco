@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Exception.h"
+#include <utility>
 
 
 using Poco::SharedPtr;
@@ -66,6 +67,69 @@ namespace
 	private:
 		int _number;
 	};
+
+	class Node
+		/// Owns the next node and counts the live nodes.
+	{
+	public:
+		Node();
+		Node(const Node&) = delete;
+		Node(Node&&) = delete;
+		~Node();
+
+		Node& operator = (const Node&) = delete;
+		Node& operator = (Node&&) = delete;
+
+		void setNext(const SharedPtr<Node>& pNext);
+		[[nodiscard]] const Node* next() const;
+
+		static void moveToNext(SharedPtr<Node>& pHead);
+			/// Move-assigns the next node of pHead to pHead.
+
+		static int count();
+
+	private:
+		SharedPtr<Node> _pNext;
+		static int _count;
+	};
+
+	int Node::_count = 0;
+
+
+	Node::Node()
+	{
+		++_count;
+	}
+
+
+	Node::~Node()
+	{
+		--_count;
+	}
+
+
+	void Node::setNext(const SharedPtr<Node>& pNext)
+	{
+		_pNext = pNext;
+	}
+
+
+	const Node* Node::next() const
+	{
+		return _pNext.get();
+	}
+
+
+	void Node::moveToNext(SharedPtr<Node>& pHead)
+	{
+		pHead = std::move(pHead->_pNext);
+	}
+
+
+	int Node::count()
+	{
+		return _count;
+	}
 }
 
 
@@ -200,6 +264,36 @@ void SharedPtrTest::testExplicitCast()
 }
 
 
+void SharedPtrTest::testSelfMoveAssign()
+{
+	{
+		SharedPtr<TestObject> ptr = new TestObject("self");
+		TestObject* pObj = ptr.get();
+		SharedPtr<TestObject>& self = ptr;
+		ptr = std::move(self);
+		assertTrue (ptr.get() == pObj);
+		assertTrue (ptr.referenceCount() == 1);
+		assertTrue (TestObject::count() == 1);
+	}
+	assertTrue (TestObject::count() == 0);
+}
+
+
+void SharedPtrTest::testMoveAssignFromOwnedPointer()
+{
+	{
+		SharedPtr<Node> head = new Node;
+		head->setNext(new Node);
+		const Node* pSecond = head->next();
+		Node::moveToNext(head);
+		assertTrue (head.get() == pSecond);
+		assertTrue (Node::count() == 1);
+		assertTrue (head->next() == nullptr);
+	}
+	assertTrue (Node::count() == 0);
+}
+
+
 void SharedPtrTest::setUp()
 {
 }
@@ -217,6 +311,8 @@ CppUnit::Test* SharedPtrTest::suite()
 	CppUnit_addTest(pSuite, SharedPtrTest, testSharedPtr);
 	CppUnit_addTest(pSuite, SharedPtrTest, testImplicitCast);
 	CppUnit_addTest(pSuite, SharedPtrTest, testExplicitCast);
+	CppUnit_addTest(pSuite, SharedPtrTest, testSelfMoveAssign);
+	CppUnit_addTest(pSuite, SharedPtrTest, testMoveAssignFromOwnedPointer);
 
 	return pSuite;
 }

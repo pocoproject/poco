@@ -28,6 +28,8 @@ public:
 
 	void testImplicitCast();
 	void testExplicitCast();
+	void testSelfMoveAssign();
+	void testMoveAssignFromOwnedPointer();
 
 	void setUp() override;
 	void tearDown() override;

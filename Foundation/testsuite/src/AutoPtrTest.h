@@ -27,6 +27,8 @@ public:
 	void testAutoPtr();
 	void testOps();
 	void testMakeAuto();
+	void testSelfMoveAssign();
+	void testMoveAssignFromOwnedPointer();
 
 	void setUp() override;
 	void tearDown() override;
