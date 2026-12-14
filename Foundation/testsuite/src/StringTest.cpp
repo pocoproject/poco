@@ -333,6 +333,12 @@ void StringTest::testIcompare()
 
 	assertTrue (icompare(ss1, 2, ss1.size() - 2, "aaa") > 0);
 
+	const std::string ss4 = "YaaaZ";
+	assertTrue (icompare(ss1, 2, std::string::npos, "aaazz") == 0);
+	assertTrue (icompare(ss1, 2, std::string::npos, std::string("AAAZZ")) == 0);
+	assertTrue (icompare(ss2, 1, 4, ss2, 1, std::string::npos) == 0);
+	assertTrue (icompare(ss1, 2, std::string::npos, ss4, 1) == 0);
+
 	static_assert(ICompareAccepts<std::string, std::string::size_type, std::string::size_type, const char*>);
 	static_assert(!ICompareAccepts<std::string, std::string::size_type, const char*>);
 }

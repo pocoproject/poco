@@ -14,6 +14,7 @@
 
 #include "Poco/UTF8String.h"
 #include "Poco/UTFString.h"
+#include "Poco/String.h"
 #include "Poco/Unicode.h"
 #include "Poco/TextIterator.h"
 #include "Poco/TextConverter.h"
@@ -50,9 +51,7 @@ namespace
 
 int UTF8::icompare(const std::string& str, std::string::size_type pos, std::string::size_type n, std::string::const_iterator it2, std::string::const_iterator end2)
 {
-	std::string::size_type sz = str.size();
-	if (pos > sz) pos = sz;
-	if (pos + n > sz) n = sz - pos;
+	Impl::limitRange(str.size(), pos, n);
 	TextIterator uit1(str.begin() + pos, str.begin() + pos + n, utf8);
 	TextIterator uend1(str.begin() + pos + n);
 	TextIterator uit2(it2, end2, utf8);
@@ -103,18 +102,14 @@ int UTF8::icompare(const std::string& str1, std::string::size_type pos, std::str
 
 int UTF8::icompare(const std::string& str1, std::string::size_type pos1, std::string::size_type n1, const std::string& str2, std::string::size_type pos2, std::string::size_type n2)
 {
-	std::string::size_type sz2 = str2.size();
-	if (pos2 > sz2) pos2 = sz2;
-	if (pos2 + n2 > sz2) n2 = sz2 - pos2;
+	Impl::limitRange(str2.size(), pos2, n2);
 	return icompare(str1, pos1, n1, str2.begin() + pos2, str2.begin() + pos2 + n2);
 }
 
 
 int UTF8::icompare(const std::string& str1, std::string::size_type pos1, std::string::size_type n, const std::string& str2, std::string::size_type pos2)
 {
-	std::string::size_type sz2 = str2.size();
-	if (pos2 > sz2) pos2 = sz2;
-	if (pos2 + n > sz2) n = sz2 - pos2;
+	Impl::limitRange(str2.size(), pos2, n);
 	return icompare(str1, pos1, n, str2.begin() + pos2, str2.begin() + pos2 + n);
 }
 

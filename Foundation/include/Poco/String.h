@@ -248,6 +248,21 @@ S& toLowerInPlace(S& str)
 }
 
 
+namespace Impl {
+
+
+template <typename SizeT>
+void limitRange(SizeT size, SizeT& pos, SizeT& n)
+	/// Limits pos to size, and n to the number of characters from pos to size.
+{
+	pos = std::min(pos, size);
+	n = std::min(n, size - pos);
+}
+
+
+} // namespace Impl
+
+
 template <class S, class It>
 [[nodiscard]] int icompare(
 	const S& str,
@@ -257,9 +272,7 @@ template <class S, class It>
 	It end2)
 	/// Case-insensitive string comparison
 {
-	typename S::size_type sz = str.size();
-	if (pos > sz) pos = sz;
-	if (pos + n > sz) n = sz - pos;
+	Impl::limitRange(str.size(), pos, n);
 	It it1  = str.begin() + pos;
 	It end1 = str.begin() + pos + n;
 	while (it1 != end1 && it2 != end2)
@@ -338,9 +351,7 @@ template <class S>
 	typename S::size_type pos2,
 	typename S::size_type n2)
 {
-	typename S::size_type sz2 = str2.size();
-	if (pos2 > sz2) pos2 = sz2;
-	if (pos2 + n2 > sz2) n2 = sz2 - pos2;
+	Impl::limitRange(str2.size(), pos2, n2);
 	return icompare(str1, pos1, n1, str2.begin() + pos2, str2.begin() + pos2 + n2);
 }
 
@@ -353,9 +364,7 @@ template <class S>
 	const S& str2,
 	typename S::size_type pos2)
 {
-	typename S::size_type sz2 = str2.size();
-	if (pos2 > sz2) pos2 = sz2;
-	if (pos2 + n > sz2) n = sz2 - pos2;
+	Impl::limitRange(str2.size(), pos2, n);
 	return icompare(str1, pos1, n, str2.begin() + pos2, str2.begin() + pos2 + n);
 }
 
@@ -368,9 +377,7 @@ template <class S>
 	const typename S::value_type* ptr)
 {
 	poco_check_ptr (ptr);
-	typename S::size_type sz = str.size();
-	if (pos > sz) pos = sz;
-	if (pos + n > sz) n = sz - pos;
+	Impl::limitRange(str.size(), pos, n);
 	typename S::const_iterator it  = str.begin() + pos;
 	typename S::const_iterator end = str.begin() + pos + n;
 	while (it != end && *ptr)

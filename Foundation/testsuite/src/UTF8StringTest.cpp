@@ -66,6 +66,13 @@ void UTF8StringTest::testCompare()
 
 	assertTrue (UTF8::icompare(a6, b6) == 0);
 
+	const std::string a7("xxAAAzz");
+	const std::string b7("YaaaX");
+	const std::string c7("YaaaZ");
+	assertTrue (UTF8::icompare(a7, 2, std::string::npos, "aaazz") == 0);
+	assertTrue (UTF8::icompare(b7, 1, 4, b7, 1, std::string::npos) == 0);
+	assertTrue (UTF8::icompare(a7, 2, std::string::npos, c7, 1) == 0);
+
 	static_assert(UTF8ICompareAccepts<std::string, std::string::size_type, std::string::size_type, const char*>);
 	static_assert(!UTF8ICompareAccepts<std::string, std::string::size_type, const char*>);
 }
