@@ -18,6 +18,7 @@
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
 #include "Poco/NumberFormatter.h"
+#include <memory>
 #include <sstream>
 
 
@@ -34,10 +35,10 @@ using Poco::Int32;
 namespace Poco::Net {
 
 
-ICMPPacket::ICMPPacket(IPAddress::Family family, int dataSize):_pImpl(nullptr)
+ICMPPacket::ICMPPacket(IPAddress::Family family, int dataSize)
 {
 	if (family == IPAddress::IPv4)
-		_pImpl = new ICMPv4PacketImpl(dataSize);
+		_pImpl = std::make_unique<ICMPv4PacketImpl>(dataSize);
 #if defined(POCO_HAVE_IPv6)
 	else if (family == IPAddress::IPv6)
 		throw NotImplementedException("ICMPv6 packets not implemented.");
@@ -46,10 +47,7 @@ ICMPPacket::ICMPPacket(IPAddress::Family family, int dataSize):_pImpl(nullptr)
 }
 
 
-ICMPPacket::~ICMPPacket()
-{
-	delete _pImpl;
-}
+ICMPPacket::~ICMPPacket() = default;
 
 
 void ICMPPacket::setDataSize(int dataSize)

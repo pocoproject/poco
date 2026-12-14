@@ -20,6 +20,7 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/Net/Socket.h"
+#include <memory>
 
 
 namespace Poco::Net {
@@ -31,9 +32,15 @@ class Net_API ICMPPacketImpl
 public:
 	ICMPPacketImpl(int dataSize = 48);
 		/// Constructor. Creates an ICMPPacketImpl.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than MAX_PAYLOAD_SIZE.
 
 	virtual ~ICMPPacketImpl();
 		/// Destructor.
+
+	ICMPPacketImpl(const ICMPPacketImpl&) = delete;
+	ICMPPacketImpl& operator = (const ICMPPacketImpl&) = delete;
 
 	[[nodiscard]] const Poco::UInt8* packet(bool init = true);
 		/// Returns raw ICMP packet.
@@ -52,6 +59,9 @@ public:
 
 	void setDataSize(int dataSize);
 		/// Sets data size.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than MAX_PAYLOAD_SIZE.
 
 	[[nodiscard]] int getDataSize() const;
 		/// Returns data size.
@@ -86,6 +96,8 @@ public:
 
 	static constexpr Poco::UInt16 MAX_PACKET_SIZE  = 65535;
 	static constexpr Poco::UInt16 MAX_PAYLOAD_SIZE = 65507;
+		/// The largest data size: 65535 bytes less the IPv4 header (20 bytes)
+		/// and the ICMP header (8 bytes).
 	static constexpr Poco::UInt16 MAX_SEQ_VALUE    = 65535;
 
 protected:
@@ -104,7 +116,7 @@ protected:
 
 private:
 	Poco::UInt16 _seq;
-	Poco::UInt8* _pPacket;
+	std::unique_ptr<Poco::UInt8[]> _pPacket;
 	int _dataSize;
 
 };

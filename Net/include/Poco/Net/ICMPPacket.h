@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/Net/ICMPPacketImpl.h"
+#include <memory>
 
 
 namespace Poco::Net {
@@ -32,9 +33,15 @@ class Net_API ICMPPacket
 public:
 	ICMPPacket(SocketAddress::Family family, int dataSize = 48);
 		/// Creates an ICMPPacket of specified family.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
 	~ICMPPacket();
 		/// Destroys the ICMPPacket.
+
+	ICMPPacket(const ICMPPacket&) = delete;
+	ICMPPacket& operator = (const ICMPPacket&) = delete;
 
 	[[nodiscard]] const Poco::UInt8* packet();
 		/// Returns raw ICMP packet. ICMP header and data are included in the returned packet.
@@ -47,6 +54,9 @@ public:
 
 	void setDataSize(int dataSize);
 		/// Sets data size.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
 	[[nodiscard]] int getDataSize() const;
 		/// Returns data size.
@@ -80,7 +90,7 @@ public:
 		/// Returns the description of the packet type.
 
 private:
-	ICMPPacketImpl* _pImpl;
+	std::unique_ptr<ICMPPacketImpl> _pImpl;
 };
 
 

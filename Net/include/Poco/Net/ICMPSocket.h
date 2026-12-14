@@ -35,6 +35,9 @@ public:
 		///
 		/// The socket will be created for the
 		/// given address family.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
 	ICMPSocket(const Socket& socket);
 		/// Creates the ICMPSocket with the SocketImpl

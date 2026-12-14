@@ -126,6 +126,9 @@ public:
 
 	ICMPv4PacketImpl(int dataSize = 48);
 		/// Constructor. Creates an ICMPv4PacketImpl.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than MAX_PAYLOAD_SIZE.
 
 	~ICMPv4PacketImpl() override;
 		/// Destructor.

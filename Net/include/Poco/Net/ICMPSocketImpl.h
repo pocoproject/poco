@@ -74,6 +74,7 @@ private:
 	ICMPPacket _icmpPacket;
 	int _ttl;
 	int _timeout;
+	Poco::Timestamp _sendTime;
 };
 
 

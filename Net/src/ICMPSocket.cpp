@@ -14,8 +14,10 @@
 
 #include "Poco/Net/ICMPSocket.h"
 #include "Poco/Net/ICMPSocketImpl.h"
+#include "Poco/Net/ICMPPacketImpl.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
+#include <algorithm>
 
 
 namespace Poco::Net {
@@ -94,6 +96,8 @@ Poco::UInt16 ICMPSocket::mtu(const SocketAddress& address, Poco::UInt16 sz)
 {
 	if (address.family() != IPAddress::IPv4) return 0;
 
+	// A larger data size does not fit into an IPv4 datagram.
+	sz = std::min(sz, ICMPPacketImpl::MAX_PAYLOAD_SIZE);
 	SocketAddress returnAddress(address);
 	for (; sz >= 68 /*RFC791*/; --sz)
 	{

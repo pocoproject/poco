@@ -17,11 +17,11 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Format.h"
 #include "Poco/Buffer.h"
+#include "Poco/Timespan.h"
 
 
 using Poco::TimeoutException;
 using Poco::Timespan;
-using Poco::Exception;
 
 
 namespace Poco::Net {
@@ -51,6 +51,7 @@ ICMPSocketImpl::~ICMPSocketImpl()
 
 int ICMPSocketImpl::sendTo(const void*, int, const SocketAddress& address, int flags)
 {
+	_sendTime.update();
 	int n = SocketImpl::sendTo(_icmpPacket.packet(), _icmpPacket.packetSize(), address, flags);
 	return n;
 }
@@ -73,51 +74,32 @@ int ICMPSocketImpl::receiveFrom(void*, int, SocketAddress& address, int flags)
 	int leftover = _icmpPacket.packetSize();
 	int type = 0, code = 0;
 
-	try
+	Poco::Timestamp ts;
+	do
 	{
-		Poco::Timestamp ts;
-		int rc;
-		do
+		// guard against a DoS attack
+		if (ts.isElapsed(_timeout)) throw TimeoutException();
+		buffer.clear();
+		SocketAddress respAddr;
+		const int rc = SocketImpl::receiveFrom(buffer.begin(), maxPacketSize, respAddr, flags);
+		if (rc == 0) break;
+		if (respAddr == address)
 		{
-			// guard against a DoS attack
-			if (ts.isElapsed(_timeout)) throw TimeoutException();
-			buffer.clear();
-			SocketAddress respAddr;
-			rc = SocketImpl::receiveFrom(buffer.begin(), maxPacketSize, respAddr, flags);
-			if (rc == 0) break;
-			if (respAddr == address)
+			leftover -= rc;
+			if (_icmpPacket.validReplyID(buffer.begin(), rc)) break;
+			if (leftover <= 0)
 			{
-				leftover -= rc;
-				if (_icmpPacket.validReplyID(buffer.begin(), maxPacketSize)) break;
-				if (leftover <= 0)
-				{
-					std::string err = _icmpPacket.errorDescription(buffer.begin(), maxPacketSize, type, code);
-					if (address.family() == IPAddress::IPv4) checkFragmentation(err, type, code);
-					if (!err.empty()) throw ICMPException(err);
-					// Neither an error nor the reply: a raw socket also receives the replies to other
-					// processes and, when it pings a local address, its own request.
-					leftover = _icmpPacket.packetSize();
-				}
+				std::string err = _icmpPacket.errorDescription(buffer.begin(), rc, type, code);
+				if (address.family() == IPAddress::IPv4) checkFragmentation(err, type, code);
+				if (!err.empty()) throw ICMPException(err);
+				// Neither an error nor the reply: a raw socket also receives the replies to other
+				// processes and, when it pings a local address, its own request.
+				leftover = _icmpPacket.packetSize();
 			}
-			else continue;
 		}
-		while (leftover > 0);
+		else continue;
 	}
-	catch (ICMPException&)
-	{
-		throw;
-	}
-	catch (TimeoutException&)
-	{
-		throw;
-	}
-	catch (Exception&)
-	{
-		std::string err = _icmpPacket.errorDescription(buffer.begin(), maxPacketSize, type, code);
-		if (address.family() == IPAddress::IPv4) checkFragmentation(err, type, code);
-		if (!err.empty()) throw ICMPException(err);
-		else throw;
-	}
+	while (leftover > 0);
 
 	if (leftover > 0)
 	{
@@ -126,12 +108,7 @@ int ICMPSocketImpl::receiveFrom(void*, int, SocketAddress& address, int flags)
 				_icmpPacket.packetSize() - leftover));
 	}
 
-	struct timeval then = _icmpPacket.time(buffer.begin(), maxPacketSize);
-	struct timeval now  = _icmpPacket.time();
-
-	int elapsed	= (((now.tv_sec * 1000000) + now.tv_usec) - ((then.tv_sec * 1000000) + then.tv_usec))/1000;
-
-	return elapsed;
+	return static_cast<int>(_sendTime.elapsed() / Timespan::MILLISECONDS);
 }
 
 

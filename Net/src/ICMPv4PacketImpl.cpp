@@ -111,6 +111,7 @@ ICMPv4PacketImpl::~ICMPv4PacketImpl()
 
 int ICMPv4PacketImpl::packetSize() const
 {
+	static_assert(MAX_PAYLOAD_SIZE + sizeof(Header) <= MAX_PACKET_SIZE, "the packet buffer must hold the largest packet");
 	return getDataSize() + sizeof(Header);
 }
 
