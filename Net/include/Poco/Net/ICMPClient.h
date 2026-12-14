@@ -54,6 +54,9 @@ public:
 		/// Notifications are posted for events.
 		///
 		/// Returns the number of valid replies.
+		///
+		/// Throws an InvalidArgumentException if the data size given to the
+		/// constructor is negative or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
 	[[nodiscard]] int ping(const std::string& address, int repeat = 1) const;
 		/// Calls ICMPClient::ping(const SocketAddress&, int) and
@@ -71,6 +74,9 @@ public:
 		/// Notifications are not posted for events.
 		///
 		/// Returns the number of valid replies.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
 	[[nodiscard]] static int pingIPv4(const std::string& address,
 		int repeat = 1,

@@ -32,6 +32,9 @@ class Net_API ICMPPacket
 public:
 	ICMPPacket(SocketAddress::Family family, int dataSize = 48);
 		/// Creates an ICMPPacket of specified family.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
 	~ICMPPacket();
 		/// Destroys the ICMPPacket.
@@ -47,6 +50,9 @@ public:
 
 	void setDataSize(int dataSize);
 		/// Sets data size.
+		///
+		/// Throws an InvalidArgumentException if dataSize is negative
+		/// or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
 	[[nodiscard]] int getDataSize() const;
 		/// Returns data size.

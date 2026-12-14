@@ -25,6 +25,8 @@ public:
 	~ICMPSocketTest() override;
 
 	void testValidReply();
+	void testPacketDataSizeLimit();
+	void testPacketSetDataSizeLimit();
 	void testReplyFromOtherAddress();
 	void testSendToReceiveFrom();
 	void testAssign();

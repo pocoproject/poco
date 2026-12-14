@@ -17,6 +17,7 @@
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
 #include "Poco/NumberFormatter.h"
+#include <memory>
 #include <sstream>
 
 
@@ -32,24 +33,38 @@ using Poco::Int32;
 namespace Poco::Net {
 
 
+namespace {
+
+
+void checkDataSize(int dataSize)
+{
+	if (dataSize < 0 || dataSize > ICMPPacketImpl::MAX_PAYLOAD_SIZE)
+	{
+		throw InvalidArgumentException(
+			"ICMP data size must be between 0 and " + NumberFormatter::format(ICMPPacketImpl::MAX_PAYLOAD_SIZE),
+			NumberFormatter::format(dataSize));
+	}
+}
+
+
+} // namespace
+
+
 ICMPPacketImpl::ICMPPacketImpl(int dataSize):
 	_seq(0),
-	_pPacket(new UInt8[MAX_PACKET_SIZE]),
+	_pPacket(std::make_unique<UInt8[]>(MAX_PACKET_SIZE)),
 	_dataSize(dataSize)
 {
-	if (_dataSize > MAX_PACKET_SIZE)
-		throw InvalidArgumentException("Packet size must be <= " + NumberFormatter::format(MAX_PACKET_SIZE));
+	checkDataSize(dataSize);
 }
 
 
-ICMPPacketImpl::~ICMPPacketImpl()
-{
-	delete [] _pPacket;
-}
+ICMPPacketImpl::~ICMPPacketImpl() = default;
 
 
 void ICMPPacketImpl::setDataSize(int dataSize)
 {
+	checkDataSize(dataSize);
 	_dataSize = dataSize;
 	initPacket();
 }
@@ -64,7 +79,7 @@ int ICMPPacketImpl::getDataSize() const
 const Poco::UInt8* ICMPPacketImpl::packet(bool init)
 {
 	if (init) initPacket();
-	return _pPacket;
+	return _pPacket.get();
 }
 
 

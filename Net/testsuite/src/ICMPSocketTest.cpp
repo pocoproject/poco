@@ -18,12 +18,14 @@
 #include "Poco/Net/ICMPv4PacketImpl.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Exception.h"
 #include "Poco/Timespan.h"
 #include "Poco/Stopwatch.h"
 #include <iostream>
 #include <vector>
 #include <cstddef>
 #include <cstring>
+#include <initializer_list>
 
 
 using Poco::Net::Socket;
@@ -40,6 +42,7 @@ using Poco::TimeoutException;
 using Poco::Net::NetException;
 using Poco::Net::ICMPException;
 using Poco::Exception;
+using Poco::InvalidArgumentException;
 using Poco::TimeoutException;
 
 
@@ -113,6 +116,61 @@ void ICMPSocketTest::testValidReply()
 	assertFalse (packet.errorDescription(buffer.data(), length, type, code).empty());
 	assertEqual (ICMPv4PacketImpl::DESTINATION_UNREACHABLE_TYPE, type);
 	assertEqual (static_cast<int>(ICMPv4PacketImpl::HOST_UNREACHABLE), code);
+}
+
+
+void ICMPSocketTest::testPacketDataSizeLimit()
+{
+	constexpr int maxDataSize = ICMPPacketImpl::MAX_PAYLOAD_SIZE;
+
+	const ICMPPacket largest(IPAddress::IPv4, maxDataSize);
+	assertEqual (maxDataSize, largest.getDataSize());
+	assertEqual (maxDataSize + static_cast<int>(sizeof(ICMPv4PacketImpl::Header)), largest.packetSize());
+
+	const ICMPPacket smallest(IPAddress::IPv4, 0);
+	assertEqual (0, smallest.getDataSize());
+	assertEqual (static_cast<int>(sizeof(ICMPv4PacketImpl::Header)), smallest.packetSize());
+
+	for (const int dataSize: {maxDataSize + 1, static_cast<int>(ICMPPacketImpl::MAX_PACKET_SIZE), -1})
+	{
+		try
+		{
+			ICMPPacket packet(IPAddress::IPv4, dataSize);
+			failmsg ("must throw InvalidArgumentException");
+		}
+		catch (InvalidArgumentException&)
+		{
+		}
+	}
+}
+
+
+void ICMPSocketTest::testPacketSetDataSizeLimit()
+{
+	constexpr int maxDataSize = ICMPPacketImpl::MAX_PAYLOAD_SIZE;
+
+	ICMPPacket packet(IPAddress::IPv4);
+	const int dataSize = packet.getDataSize();
+	for (const int invalidSize: {maxDataSize + 1, static_cast<int>(ICMPPacketImpl::MAX_PACKET_SIZE), -1})
+	{
+		try
+		{
+			packet.setDataSize(invalidSize);
+			failmsg ("must throw InvalidArgumentException");
+		}
+		catch (InvalidArgumentException&)
+		{
+		}
+		assertEqual (dataSize, packet.getDataSize());
+	}
+
+	packet.setDataSize(maxDataSize);
+	assertEqual (maxDataSize, packet.getDataSize());
+	assertEqual (maxDataSize + static_cast<int>(sizeof(ICMPv4PacketImpl::Header)), packet.packetSize());
+
+	packet.setDataSize(0);
+	assertEqual (0, packet.getDataSize());
+	assertEqual (static_cast<int>(sizeof(ICMPv4PacketImpl::Header)), packet.packetSize());
 }
 
 
@@ -245,6 +303,8 @@ CppUnit::Test* ICMPSocketTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ICMPSocketTest");
 
 	CppUnit_addTest(pSuite, ICMPSocketTest, testValidReply);
+	CppUnit_addTest(pSuite, ICMPSocketTest, testPacketDataSizeLimit);
+	CppUnit_addTest(pSuite, ICMPSocketTest, testPacketSetDataSizeLimit);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testReplyFromOtherAddress);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testSendToReceiveFrom);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testAssign);
