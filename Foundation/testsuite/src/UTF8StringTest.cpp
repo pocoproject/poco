@@ -20,6 +20,10 @@ using Poco::UTF8;
 using Poco::Unicode;
 
 
+template <typename... Args>
+concept UTF8ICompareAccepts = requires(const Args&... args) { UTF8::icompare(args...); };
+
+
 UTF8StringTest::UTF8StringTest(const std::string& name): CppUnit::TestCase(name)
 {
 }
@@ -61,6 +65,9 @@ void UTF8StringTest::testCompare()
 	std::string b6("\303\234\303\226\303\204"); // "U"O"A
 
 	assertTrue (UTF8::icompare(a6, b6) == 0);
+
+	static_assert(UTF8ICompareAccepts<std::string, std::string::size_type, std::string::size_type, const char*>);
+	static_assert(!UTF8ICompareAccepts<std::string, std::string::size_type, const char*>);
 }
 
 

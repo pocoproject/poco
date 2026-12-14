@@ -127,12 +127,6 @@ int UTF8::icompare(const std::string& str, std::string::size_type pos, std::stri
 }
 
 
-int UTF8::icompare(const std::string& str, std::string::size_type pos, const std::string::value_type* ptr)
-{
-	return icompare(str, pos, str.size() - pos, ptr);
-}
-
-
 int UTF8::icompare(const std::string& str, const std::string::value_type* ptr)
 {
 	return icompare(str, 0, str.size(), ptr);

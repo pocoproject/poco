@@ -227,6 +227,9 @@ runtime, and a chat service an application serves its users with.
     their default action, so the process ends by the signal itself instead of SIGABRT from
     <*std::abort()*>, and handlers installed before the <*Application*> is created stay in place.
     (GH #4778)
+  - <*Poco::icompare(str, pos, ptr)*> and <*Poco::UTF8::icompare(str, pos, ptr)*> are deleted:
+    <*icompare(str1, n, str2)*> takes a length where they take a position. Call
+    <*icompare(str, pos, n, ptr)*> with the length of the part to compare. (GH #4558)
 
 !!Bug Fixes and Improvements
 

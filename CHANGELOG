@@ -320,6 +320,8 @@ Breaking Changes:
 - PR #5838 Poco::RemotingNG::TCP::SCRAMClientAuthenticator refuses a server that announces fewer
   than 4096 PBKDF2 iterations; the constructor takes a lower minimum. See the Remoting NG TCP
   Transport User Guide.
+- GH #4558 Poco::icompare(str, pos, ptr) and Poco::UTF8::icompare(str, pos, ptr) are deleted; use
+  icompare(str, pos, n, ptr). See the release notes.
 
 Security Fixes:
 

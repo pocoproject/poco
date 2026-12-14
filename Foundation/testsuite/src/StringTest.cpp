@@ -80,6 +80,10 @@ using Poco::safeIntCast;
 using Poco::FPEnvironment;
 
 
+template <typename... Args>
+concept ICompareAccepts = requires(const Args&... args) { Poco::icompare(args...); };
+
+
 StringTest::StringTest(const std::string& rName): CppUnit::TestCase(rName)
 {
 }
@@ -327,7 +331,10 @@ void StringTest::testIcompare()
 	assertTrue (icompare(ss1, 2, 3, "AAA") == 0);
 	assertTrue (icompare(ss1, 2, 2, "bb") < 0);
 
-	assertTrue (icompare(ss1, 2, "aaa") > 0);
+	assertTrue (icompare(ss1, 2, ss1.size() - 2, "aaa") > 0);
+
+	static_assert(ICompareAccepts<std::string, std::string::size_type, std::string::size_type, const char*>);
+	static_assert(!ICompareAccepts<std::string, std::string::size_type, const char*>);
 }
 
 

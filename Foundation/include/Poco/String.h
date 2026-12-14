@@ -392,14 +392,12 @@ template <class S>
 
 
 template <class S>
-[[nodiscard]] int icompare(
+int icompare(
 	const S& str,
 	typename S::size_type pos,
-	const typename S::value_type* ptr)
-{
-	int n = static_cast<int>(pos < str.size() ? str.size() - pos : 0);
-	return icompare(str, pos, n, ptr);
-}
+	const typename S::value_type* ptr) = delete;
+	/// Not available: icompare(str1, n, str2) takes a length where this overload
+	/// takes a position. Use icompare(str, pos, n, ptr).
 
 
 template <class S>
