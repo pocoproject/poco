@@ -428,8 +428,8 @@ Poco::Dynamic::Var RecordSet::value(std::size_t col, std::size_t row, bool useFi
 	case MetaColumn::FDT_CLOB:      return value<CLOB>(col, row, useFilter);
 	case MetaColumn::FDT_DATE:      return value<Date>(col, row, useFilter);
 	case MetaColumn::FDT_TIME:      return value<Time>(col, row, useFilter);
-	case MetaColumn::FDT_TIMESTAMP: return value<DateTime>(col, row);
-	case MetaColumn::FDT_UUID:      return value<UUID>(col, row);
+	case MetaColumn::FDT_TIMESTAMP: return value<DateTime>(col, row, useFilter);
+	case MetaColumn::FDT_UUID:      return value<UUID>(col, row, useFilter);
 	case MetaColumn::FDT_JSON:      return value<std::string>(col, row, useFilter);
 	default:
 		throw UnknownTypeException("Data type not supported.");
@@ -465,6 +465,7 @@ Poco::Dynamic::Var RecordSet::value(const std::string& name, std::size_t row, bo
 	case MetaColumn::FDT_TIME:      return value<Time>(name, row, useFilter);
 	case MetaColumn::FDT_TIMESTAMP: return value<DateTime>(name, row, useFilter);
 	case MetaColumn::FDT_UUID:      return value<UUID>(name, row, useFilter);
+	case MetaColumn::FDT_JSON:      return value<std::string>(name, row, useFilter);
 	default:
 		throw UnknownTypeException("Data type not supported.");
 	}
