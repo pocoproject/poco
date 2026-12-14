@@ -311,6 +311,11 @@ Breaking Changes:
 
 Security Fixes:
 
+- PR #5885 Poco::Net::AbstractHTTPRequestHandler::sendErrorResponse() escapes the message of its
+  HTML error page with Poco::Net::htmlize(). handleRequest() passes it the text of any exception
+  a handler lets through, and the text of an exception of a POCO parser repeats the value it was
+  given, so a request could place markup in the page, which a browser ran in the origin of the
+  server (CWE-79).
 - PR #5837 Poco::Net::HTTPDigestCredentials::verifyAuthInfo() and verifyAuthParams() refuse a
   quality of protection (qop) other than auth. A request with such a qop and an empty response
   verified whatever the password was, so a server that checks Digest credentials with these
