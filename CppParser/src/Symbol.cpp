@@ -130,6 +130,17 @@ std::size_t skipBalanced(std::string_view decl, std::size_t pos, char open, char
 }
 
 
+[[nodiscard]] bool isDecltypeOperand(std::string_view decl, std::size_t pos)
+	/// Returns true if the parenthesis at pos opens the operand of decltype.
+{
+	std::size_t end = pos;
+	while (end > 0 && Poco::Ascii::isSpace(decl[end - 1])) --end;
+	if (end < DECLTYPE_KEYWORD.size()) return false;
+	const std::size_t start = end - DECLTYPE_KEYWORD.size();
+	return isKeywordAt(decl, start, DECLTYPE_KEYWORD) && (start == 0 || !isIdentChar(decl[start - 1]));
+}
+
+
 std::size_t skipQualifiedName(std::string_view decl, std::size_t pos)
 	/// Returns the position after the qualified name that begins at pos.
 	/// Every part may have template arguments, a part after :: the template
@@ -384,7 +395,13 @@ std::string Symbol::extractName(const std::string& decl)
 	else if (decl.find("operator[]", clauseEnd) != std::string::npos)
 		return "operator []";
 
+	std::string::size_type operandEnd = clauseEnd;
 	std::string::size_type pos = decl.find('(', clauseEnd);
+	while (pos != std::string::npos && isDecltypeOperand(decl, pos))
+	{
+		operandEnd = skipBalanced(decl, pos, '(', ')');
+		pos = decl.find('(', operandEnd);
+	}
 	if (pos != std::string::npos)
 	{
 		// special case std::function<void(int)> a
@@ -430,8 +447,8 @@ std::string Symbol::extractName(const std::string& decl)
 	if (pos == std::string::npos || (pos > 0 && decl[pos - 1] == '('))
 		pos = decl.size();
 	if (pos > 0) --pos;
-	// check for constant; start searching after template and requires clause
-	std::string::size_type eqPos = decl.find('=', clauseEnd);
+	// check for constant; start searching after template, requires clause and decltype operands
+	std::string::size_type eqPos = decl.find('=', operandEnd);
 	if (eqPos != std::string::npos)
 	{
 		// special case: default template parameter

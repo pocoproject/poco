@@ -847,11 +847,10 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 	}
 	else
 	{
-		while (isKeyword(pNext, IdentifierToken::KW_ALIGNAS) ||
-		       isKeyword(pNext, IdentifierToken::KW_DECLTYPE))
+		while (isKeyword(pNext, IdentifierToken::KW_ALIGNAS))
 		{
-			// These keywords take parenthesized arguments and are part
-			// of the declaration, not function names
+			// alignas takes a parenthesized argument and is part
+			// of the declaration, not a function name
 			append(decl, pNext);
 			pNext = next();
 			if (isOperator(pNext, OperatorToken::OP_OPENPARENT))
@@ -861,7 +860,7 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 		}
 		const auto isDeclaratorName = [&decl](const Token* pToken) { return pToken->is(Token::IDENTIFIER_TOKEN) && !decl.empty() && !decl.ends_with("::"); };
 		bool endsWithName = isDeclaratorName(pNext);
-		if (!isOperator(pNext, OperatorToken::OP_COLON))
+		if (!isOperator(pNext, OperatorToken::OP_COLON) && !isKeyword(pNext, IdentifierToken::KW_DECLTYPE))
 		{
 			append(decl, pNext);
 			pNext = next();
@@ -875,6 +874,20 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 			if (tmplDepth == 0 && isOperator(pNext, OperatorToken::OP_DBL_OPENBRACKET))
 			{
 				pNext = parseAttributes(pNext, attrs);
+				continue;
+			}
+			if (isKeyword(pNext, IdentifierToken::KW_DECLTYPE))
+			{
+				// the parentheses of decltype belong to the type, they do not start a parameter list
+				append(decl, pNext);
+				pNext = next();
+				if (isOperator(pNext, OperatorToken::OP_OPENPARENT))
+					pNext = parseBalanced(pNext, &decl);
+				// append() writes no space after ')'
+				if (pNext->is(Token::IDENTIFIER_TOKEN) || pNext->is(Token::KEYWORD_TOKEN))
+					decl.append(" ");
+				endsWithName = false;
+				isOperatorKeyword = false;
 				continue;
 			}
 			if (!isOperatorKeyword && tmplDepth == 0 && (isOperator(pNext, OperatorToken::OP_ASSIGN) || isOperator(pNext, OperatorToken::OP_OPENBRACE) || isOperator(pNext, OperatorToken::OP_COLON)))
