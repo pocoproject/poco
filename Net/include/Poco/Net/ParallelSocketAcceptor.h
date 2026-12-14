@@ -19,6 +19,7 @@
 
 
 #include "Poco/Net/ParallelSocketReactor.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Environment.h"
@@ -65,6 +66,7 @@ public:
 		unsigned threads = Poco::Environment::processorCount(), const std::string& threadName = ""):
 		_threadName(threadName),
 		_socket(socket),
+		_reactorSocket(_socket),
 		_pReactor(&reactor),
 		_threads(threads),
 		_next(0)
@@ -73,7 +75,7 @@ public:
 		/// with the given SocketReactor.
 	{
 		init();
-		_pReactor->addEventHandler(_socket, Observer(*this, &ParallelSocketAcceptor::onAccept));
+		_pReactor->addEventHandler(_reactorSocket, Observer(*this, &ParallelSocketAcceptor::onAccept));
 	}
 
 	virtual ~ParallelSocketAcceptor()
@@ -83,7 +85,7 @@ public:
 		{
 			if (_pReactor)
 			{
-				_pReactor->removeEventHandler(_socket, Observer(*this, &ParallelSocketAcceptor::onAccept));
+				_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &ParallelSocketAcceptor::onAccept));
 			}
 		}
 		catch (...)
@@ -112,9 +114,10 @@ public:
 		/// implementation or register the accept handler on its own.
 	{
 		_pReactor = &reactor;
-		if (!_pReactor->hasEventHandler(_socket, Observer(*this, &ParallelSocketAcceptor::onAccept)))
+		if (!_pReactor->hasEventHandler(_reactorSocket, Observer(*this, &ParallelSocketAcceptor::onAccept)))
 		{
-			_pReactor->addEventHandler(_socket, Observer(*this, &ParallelSocketAcceptor::onAccept));
+			_reactorSocket = _socket;
+			_pReactor->addEventHandler(_reactorSocket, Observer(*this, &ParallelSocketAcceptor::onAccept));
 		}
 	}
 
@@ -129,14 +132,14 @@ public:
 	{
 		if (_pReactor)
 		{
-			_pReactor->removeEventHandler(_socket, Observer(*this, &ParallelSocketAcceptor::onAccept));
+			_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &ParallelSocketAcceptor::onAccept));
 		}
 	}
 
 	void onAccept(const AutoPtr<ReadableNotification>& pNotification)
-		/// Accepts connection and creates event handler.
+		/// Accepts a connection on the registered socket and creates the event handler.
 	{
-		StreamSocket sock = _socket.acceptConnection();
+		StreamSocket sock = _reactorSocket.acceptConnection();
 		_pReactor->wakeUp();
 		(void) createServiceHandler(sock);
 	}
@@ -188,8 +191,6 @@ protected:
 
 	[[nodiscard]] Socket& socket()
 		/// Returns a reference to the SocketAcceptor's socket.
-		/// The socket must not be moved from while the acceptor
-		/// is registered with a reactor.
 	{
 		return _socket;
 	}
@@ -226,6 +227,8 @@ private:
 	std::string _threadName;
 		/// Name prefix of sub SocketReactor threads
 	ServerSocket   _socket;
+	ServerSocket   _reactorSocket;
+		/// The socket registered with the reactor; registerAcceptor() sets it.
 	SocketReactor* _pReactor;
 	unsigned       _threads;
 	ReactorVec     _reactors;

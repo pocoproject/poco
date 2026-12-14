@@ -44,6 +44,12 @@ public:
 	void testSocketWithoutImpl();
 	void testSocketReactorClose();
 	void testConcurrentHandlerRemoval();
+	void testUnregisterAfterSocketMovedOut();
+	void testRegisterAgainAfterSocketMovedOut();
+	void testAcceptNotificationAfterUnregister();
+	void testConnectorErrorAfterSocketMovedOut();
+	void testAcceptAfterSocketMovedOut();
+	void testConnectorReleasesSocketAfterConnect();
 
 	void setUp() override;
 	void tearDown() override;

@@ -21,6 +21,7 @@
 #include "Poco/Net/Net.h"
 #include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/SocketReactor.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/NObserver.h"
@@ -78,11 +79,12 @@ public:
 
 	SocketAcceptor(ServerSocket& socket, SocketReactor& reactor):
 		_socket(socket),
+		_reactorSocket(_socket),
 		_pReactor(&reactor)
 		/// Creates a SocketAcceptor, using the given ServerSocket.
 		/// The SocketAcceptor registers itself with the given SocketReactor.
 	{
-		_pReactor->addEventHandler(_socket, Observer(*this, &SocketAcceptor::onAccept));
+		_pReactor->addEventHandler(_reactorSocket, Observer(*this, &SocketAcceptor::onAccept));
 	}
 
 	virtual ~SocketAcceptor()
@@ -92,7 +94,7 @@ public:
 		{
 			if (_pReactor)
 			{
-				_pReactor->removeEventHandler(_socket, Observer(*this, &SocketAcceptor::onAccept));
+				_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &SocketAcceptor::onAccept));
 			}
 		}
 		catch (...)
@@ -123,9 +125,10 @@ public:
 		/// the reactor.
 	{
 		_pReactor = &reactor;
-		if (!_pReactor->hasEventHandler(_socket, Observer(*this, &SocketAcceptor::onAccept)))
+		if (!_pReactor->hasEventHandler(_reactorSocket, Observer(*this, &SocketAcceptor::onAccept)))
 		{
-			_pReactor->addEventHandler(_socket, Observer(*this, &SocketAcceptor::onAccept));
+			_reactorSocket = _socket;
+			_pReactor->addEventHandler(_reactorSocket, Observer(*this, &SocketAcceptor::onAccept));
 		}
 	}
 
@@ -141,19 +144,19 @@ public:
 	{
 		if (_pReactor)
 		{
-			_pReactor->removeEventHandler(_socket, Observer(*this, &SocketAcceptor::onAccept));
+			_pReactor->removeEventHandler(_reactorSocket, Observer(*this, &SocketAcceptor::onAccept));
 		}
 	}
 
 	virtual void onAccept(const AutoPtr<ReadableNotification>& pNotification)
-		/// Accepts connection and creates event handler.
+		/// Accepts a connection on the registered socket and creates the event handler.
 		///
 		/// Subclasses can override this method, e.g. to contain exceptions
 		/// thrown by the accept path; an escaping exception is re-dispatched
 		/// by the SocketReactor as an ErrorNotification broadcast to all
 		/// registered handlers.
 	{
-		StreamSocket sock = _socket.acceptConnection();
+		StreamSocket sock = _reactorSocket.acceptConnection();
 		_pReactor->wakeUp();
 		(void) createServiceHandler(sock);
 	}
@@ -178,8 +181,6 @@ protected:
 
 	[[nodiscard]] Socket& socket()
 		/// Returns a reference to the SocketAcceptor's socket.
-		/// The socket must not be moved from while the acceptor
-		/// is registered with a reactor.
 	{
 		return _socket;
 	}
@@ -187,6 +188,8 @@ protected:
 private:
 
 	ServerSocket   _socket;
+	ServerSocket   _reactorSocket;
+		/// The socket registered with the reactor; registerAcceptor() sets it.
 	SocketReactor* _pReactor;
 };
 

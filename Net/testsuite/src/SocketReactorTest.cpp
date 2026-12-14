@@ -21,6 +21,7 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/NObserver.h"
+#include "Poco/Event.h"
 #include "Poco/Stopwatch.h"
 #include "Poco/Exception.h"
 #include "Poco/Thread.h"
@@ -29,6 +30,7 @@
 #include <chrono>
 #include <memory>
 #include <utility>
+#include <atomic>
 
 
 using Poco::Net::SocketReactor;
@@ -36,6 +38,7 @@ using Poco::Net::ScopedSocketReactor;
 using Poco::Net::SocketConnector;
 using Poco::Net::SocketAcceptor;
 using Poco::Net::ParallelSocketAcceptor;
+using Poco::Net::Socket;
 using Poco::Net::StreamSocket;
 using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
@@ -49,6 +52,7 @@ using Poco::Net::InvalidSocketException;
 using Poco::NObserver;
 using Poco::Stopwatch;
 using Poco::IllegalStateException;
+using Poco::TimeoutException;
 using Poco::Thread;
 
 
@@ -554,6 +558,175 @@ namespace
 		NObserver<ConcurrentRemovalHandler, WritableNotification> _ow;
 		int _removeCount;
 	};
+
+	template <class Base>
+	class SocketMovingSubclass: public Base
+		/// An acceptor or connector that moves the socket out of socket().
+	{
+	public:
+		using Base::Base;
+
+		SocketMovingSubclass() = delete;
+		~SocketMovingSubclass() override = default;
+
+		[[nodiscard]] Socket takeSocket()
+		{
+			return std::move(Base::socket());
+		}
+	};
+
+	class MovedSocketErrorConnector: public SocketConnector<ClientServiceHandler>
+		/// Moves the socket out of socket() while registered and records the error code passed to onError().
+	{
+	public:
+		MovedSocketErrorConnector(const SocketAddress& address, SocketReactor& reactor);
+		MovedSocketErrorConnector() = delete;
+		~MovedSocketErrorConnector() override = default;
+
+		[[nodiscard]] bool waitForError(const Poco::Timespan& timeout);
+		[[nodiscard]] int errorCode() const;
+
+	protected:
+		void onError(int errorCode) override;
+
+	private:
+		Socket _moved;
+		std::atomic<int> _errorCode{0};
+		Poco::Event _errorReported;
+	};
+
+
+	MovedSocketErrorConnector::MovedSocketErrorConnector(const SocketAddress& address, SocketReactor& reactor):
+		SocketConnector<ClientServiceHandler>(address, reactor),
+		_moved(std::move(socket()))
+	{
+	}
+
+
+	bool MovedSocketErrorConnector::waitForError(const Poco::Timespan& timeout)
+	{
+		return _errorReported.tryWait(static_cast<long>(timeout.totalMilliseconds()));
+	}
+
+
+	int MovedSocketErrorConnector::errorCode() const
+	{
+		return _errorCode;
+	}
+
+
+	void MovedSocketErrorConnector::onError(int errorCode)
+	{
+		_errorCode = errorCode;
+		_errorReported.set();
+	}
+
+	class SocketReleasingConnector: public SocketConnector<ClientServiceHandler>
+		/// Moves the connected socket out of socket() and destroys it instead of creating a service handler.
+	{
+	public:
+		SocketReleasingConnector(const SocketAddress& address, SocketReactor& reactor);
+		SocketReleasingConnector() = delete;
+		~SocketReleasingConnector() override = default;
+
+		[[nodiscard]] bool waitForConnect(const Poco::Timespan& timeout);
+
+	protected:
+		ClientServiceHandler* createServiceHandler() override;
+
+	private:
+		Poco::Event _connected;
+	};
+
+
+	SocketReleasingConnector::SocketReleasingConnector(const SocketAddress& address, SocketReactor& reactor):
+		SocketConnector<ClientServiceHandler>(address, reactor)
+	{
+	}
+
+
+	bool SocketReleasingConnector::waitForConnect(const Poco::Timespan& timeout)
+	{
+		return _connected.tryWait(static_cast<long>(timeout.totalMilliseconds()));
+	}
+
+
+	ClientServiceHandler* SocketReleasingConnector::createServiceHandler()
+	{
+		{
+			const StreamSocket released(std::move(socket()));
+		}
+		_connected.set();
+		return nullptr;
+	}
+
+	class EchoOnceServiceHandler
+		/// Echoes the first data it receives, then unregisters and deletes itself.
+	{
+	public:
+		EchoOnceServiceHandler(const StreamSocket& socket, SocketReactor& reactor);
+		EchoOnceServiceHandler() = delete;
+		EchoOnceServiceHandler(const EchoOnceServiceHandler&) = delete;
+		EchoOnceServiceHandler(EchoOnceServiceHandler&&) = delete;
+		~EchoOnceServiceHandler() = default;
+
+		EchoOnceServiceHandler& operator = (const EchoOnceServiceHandler&) = delete;
+		EchoOnceServiceHandler& operator = (EchoOnceServiceHandler&&) = delete;
+
+		void onReadable(const AutoPtr<ReadableNotification>& pNf);
+
+	private:
+		StreamSocket   _socket;
+		SocketReactor& _reactor;
+	};
+
+
+	EchoOnceServiceHandler::EchoOnceServiceHandler(const StreamSocket& socket, SocketReactor& reactor):
+		_socket(socket),
+		_reactor(reactor)
+	{
+		_reactor.addEventHandler(_socket, NObserver<EchoOnceServiceHandler, ReadableNotification>(*this, &EchoOnceServiceHandler::onReadable));
+	}
+
+
+	void EchoOnceServiceHandler::onReadable(const AutoPtr<ReadableNotification>& pNf)
+	{
+		char buffer[8];
+		const int n = _socket.receiveBytes(buffer, sizeof(buffer));
+		if (n > 0)
+		{
+			_socket.sendBytes(buffer, n);
+		}
+		_reactor.removeEventHandler(_socket, NObserver<EchoOnceServiceHandler, ReadableNotification>(*this, &EchoOnceServiceHandler::onReadable));
+		delete this;
+	}
+
+
+	std::string exchangeEcho(StreamSocket& client, const std::string& message, const Poco::Timespan& timeout)
+		/// Sends the message over the connected client socket and returns the reply, or an empty string if none arrives within the timeout.
+	{
+		client.setReceiveTimeout(timeout);
+		client.sendBytes(message.data(), static_cast<int>(message.size()));
+		std::string reply(message.size(), '\0');
+		try
+		{
+			const int n = client.receiveBytes(reply.data(), static_cast<int>(reply.size()));
+			reply.resize(static_cast<std::size_t>(n));
+		}
+		catch (const TimeoutException&)
+		{
+			reply.clear();
+		}
+		return reply;
+	}
+
+
+	std::string receiveEcho(const SocketAddress& address, const std::string& message, const Poco::Timespan& timeout)
+		/// Sends the message to the address and returns the reply, or an empty string if none arrives within the timeout.
+	{
+		StreamSocket client(address);
+		return exchangeEcho(client, message, timeout);
+	}
 }
 
 
@@ -1005,6 +1178,182 @@ void SocketReactorTest::testConcurrentHandlerRemoval()
 }
 
 
+void SocketReactorTest::testUnregisterAfterSocketMovedOut()
+{
+	SocketReactor reactor;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	{
+		auto pAcceptor = std::make_unique<SocketMovingSubclass<SocketAcceptor<EchoServiceHandler>>>(ss, reactor);
+		const Socket moved = pAcceptor->takeSocket();
+		assertTrue (reactor.has(moved));
+		pAcceptor.reset();
+		assertTrue (!reactor.has(moved));
+	}
+	{
+		auto pAcceptor = std::make_unique<SocketMovingSubclass<ParallelSocketAcceptor<EchoServiceHandler, SocketReactor>>>(ss, reactor, 1);
+		const Socket moved = pAcceptor->takeSocket();
+		assertTrue (reactor.has(moved));
+		pAcceptor.reset();
+		assertTrue (!reactor.has(moved));
+	}
+	{
+		auto pConnector = std::make_unique<SocketMovingSubclass<SocketConnector<ClientServiceHandler>>>(ss.address(), reactor);
+		const Socket moved = pConnector->takeSocket();
+		assertTrue (reactor.has(moved));
+		pConnector.reset();
+		assertTrue (!reactor.has(moved));
+	}
+}
+
+
+void SocketReactorTest::testRegisterAgainAfterSocketMovedOut()
+{
+	SocketReactor reactor;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	{
+		auto pAcceptor = std::make_unique<SocketMovingSubclass<SocketAcceptor<EchoServiceHandler>>>(ss, reactor);
+		const Socket moved = pAcceptor->takeSocket();
+		pAcceptor->registerAcceptor(reactor);
+		assertTrue (reactor.has(moved));
+		pAcceptor.reset();
+		assertTrue (!reactor.has(moved));
+	}
+	{
+		auto pAcceptor = std::make_unique<SocketMovingSubclass<ParallelSocketAcceptor<EchoServiceHandler, SocketReactor>>>(ss, reactor, 1);
+		const Socket moved = pAcceptor->takeSocket();
+		pAcceptor->registerAcceptor(reactor);
+		assertTrue (reactor.has(moved));
+		pAcceptor.reset();
+		assertTrue (!reactor.has(moved));
+	}
+	{
+		auto pConnector = std::make_unique<SocketMovingSubclass<SocketConnector<ClientServiceHandler>>>(ss.address(), reactor);
+		const Socket moved = pConnector->takeSocket();
+		pConnector->registerConnector(reactor);
+		assertTrue (reactor.has(moved));
+		pConnector.reset();
+		assertTrue (!reactor.has(moved));
+	}
+}
+
+
+void SocketReactorTest::testAcceptNotificationAfterUnregister()
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(5, 0);
+	const std::string message("hello");
+	{
+		ServerSocket ss(SocketAddress("127.0.0.1", 0));
+		SocketReactor reactor;
+		SocketAcceptor<EchoOnceServiceHandler> acceptor(ss, reactor);
+		StreamSocket client(ss.address());
+		acceptor.unregisterAcceptor();
+		acceptor.onAccept(new ReadableNotification(&reactor));
+		Thread thread;
+		thread.start(reactor);
+		const std::string reply = exchangeEcho(client, message, RECEIVE_TIMEOUT);
+		reactor.stop();
+		thread.join();
+		assertEqual (message, reply);
+	}
+	{
+		// The handler runs on the acceptor's own reactor thread.
+		ServerSocket ss(SocketAddress("127.0.0.1", 0));
+		SocketReactor reactor;
+		ParallelSocketAcceptor<EchoOnceServiceHandler, SocketReactor> acceptor(ss, reactor, 1);
+		StreamSocket client(ss.address());
+		acceptor.unregisterAcceptor();
+		acceptor.onAccept(new ReadableNotification(&reactor));
+		const std::string reply = exchangeEcho(client, message, RECEIVE_TIMEOUT);
+		assertEqual (message, reply);
+	}
+}
+
+
+void SocketReactorTest::testConnectorErrorAfterSocketMovedOut()
+{
+	const Poco::Timespan CONNECT_ERROR_TIMEOUT(10, 0);
+
+	// A closed port refuses the connection.
+	SocketAddress closedAddress;
+	{
+		const ServerSocket closed(SocketAddress("127.0.0.1", 0));
+		closedAddress = closed.address();
+	}
+	SocketReactor reactor;
+	MovedSocketErrorConnector connector(closedAddress, reactor);
+	Thread thread;
+	thread.start(reactor);
+	const bool reported = connector.waitForError(CONNECT_ERROR_TIMEOUT);
+	reactor.stop();
+	thread.join();
+	assertTrue (reported);
+	assertEqual (POCO_ECONNREFUSED, connector.errorCode());
+}
+
+
+void SocketReactorTest::testAcceptAfterSocketMovedOut()
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(5, 0);
+	const std::string message("hello");
+	{
+		ServerSocket ss(SocketAddress("127.0.0.1", 0));
+		SocketReactor reactor;
+		SocketMovingSubclass<SocketAcceptor<EchoOnceServiceHandler>> acceptor(ss, reactor);
+		const Socket moved = acceptor.takeSocket();
+		Thread thread;
+		thread.start(reactor);
+		const std::string reply = receiveEcho(ss.address(), message, RECEIVE_TIMEOUT);
+		reactor.stop();
+		thread.join();
+		assertEqual (message, reply);
+	}
+	{
+		ServerSocket ss(SocketAddress("127.0.0.1", 0));
+		SocketReactor reactor;
+		SocketMovingSubclass<ParallelSocketAcceptor<EchoOnceServiceHandler, SocketReactor>> acceptor(ss, reactor, 1);
+		const Socket moved = acceptor.takeSocket();
+		Thread thread;
+		thread.start(reactor);
+		const std::string reply = receiveEcho(ss.address(), message, RECEIVE_TIMEOUT);
+		reactor.stop();
+		thread.join();
+		assertEqual (message, reply);
+	}
+}
+
+
+void SocketReactorTest::testConnectorReleasesSocketAfterConnect()
+{
+	const Poco::Timespan CONNECT_TIMEOUT(10, 0);
+	const Poco::Timespan RECEIVE_TIMEOUT(5, 0);
+
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	SocketReactor reactor;
+	SocketReleasingConnector connector(ss.address(), reactor);
+	Thread thread;
+	thread.start(reactor);
+	StreamSocket accepted = ss.acceptConnection();
+	accepted.setReceiveTimeout(RECEIVE_TIMEOUT);
+	const bool connected = connector.waitForConnect(CONNECT_TIMEOUT);
+	int received = -1;
+	if (connected)
+	{
+		char byte = 0;
+		try
+		{
+			received = accepted.receiveBytes(&byte, 1);
+		}
+		catch (const TimeoutException&)
+		{
+		}
+	}
+	reactor.stop();
+	thread.join();
+	assertTrue (connected);
+	assertEqual (0, received);
+}
+
+
 void SocketReactorTest::onReadable(const Poco::AutoPtr<Poco::Net::ReadableNotification>& pNf)
 {
 }
@@ -1042,6 +1391,12 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorClose);
 	CppUnit_addTest(pSuite, SocketReactorTest, testConcurrentHandlerRemoval);
+	CppUnit_addTest(pSuite, SocketReactorTest, testUnregisterAfterSocketMovedOut);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRegisterAgainAfterSocketMovedOut);
+	CppUnit_addTest(pSuite, SocketReactorTest, testAcceptNotificationAfterUnregister);
+	CppUnit_addTest(pSuite, SocketReactorTest, testConnectorErrorAfterSocketMovedOut);
+	CppUnit_addTest(pSuite, SocketReactorTest, testAcceptAfterSocketMovedOut);
+	CppUnit_addTest(pSuite, SocketReactorTest, testConnectorReleasesSocketAfterConnect);
 
 	return pSuite;
 }
