@@ -26,7 +26,8 @@
 using Poco::Net::IPAddress;
 using Poco::Net::NetworkInterface;
 using Poco::Net::InvalidAddressException;
-using Poco::NullPointerException;
+using Poco::NotImplementedException;
+using Poco::AssertionViolationException;
 
 
 IPAddressTest::IPAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -42,12 +43,12 @@ IPAddressTest::~IPAddressTest()
 void IPAddressTest::testStringConv()
 {
 	IPAddress ia01 = IPAddress("127.0.0.1");
-	IPAddress ia1(std::move(ia01));
+	IPAddress ia1(std::move(ia01)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia1.family() == IPAddress::IPv4);
 	assertTrue (ia1.toString() == "127.0.0.1");
 
 	IPAddress ia02 = IPAddress("192.168.1.120");
-	IPAddress ia2(std::move(ia02));
+	IPAddress ia2(std::move(ia02)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia2.family() == IPAddress::IPv4);
 	assertTrue (ia2.toString() == "192.168.1.120");
 
@@ -69,17 +70,17 @@ void IPAddressTest::testStringConv6()
 {
 #ifdef POCO_HAVE_IPv6
 	IPAddress ia00 = IPAddress("::1");
-	IPAddress ia0(std::move(ia00));
+	IPAddress ia0(std::move(ia00)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia0.family() == IPAddress::IPv6);
 	assertTrue (ia0.toString() == "::1");
 
 	IPAddress ia01 = IPAddress("1080:0:0:0:8:600:200a:425c");
-	IPAddress ia1(std::move(ia01));
+	IPAddress ia1(std::move(ia01)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia1.family() == IPAddress::IPv6);
 	assertTrue (ia1.toString() == "1080::8:600:200a:425c");
 
 	IPAddress ia02 = IPAddress("1080::8:600:200A:425C");
-	IPAddress ia2(std::move(ia02));
+	IPAddress ia2(std::move(ia02)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia2.family() == IPAddress::IPv6);
 	assertTrue (ia2.toString() == "1080::8:600:200a:425c");
 
@@ -896,105 +897,56 @@ void IPAddressTest::testMoveNoexcept()
 	static_assert(std::is_nothrow_move_assignable_v<IPAddress>);
 	static_assert(std::is_nothrow_copy_constructible_v<IPAddress>);
 	static_assert(std::is_nothrow_copy_assignable_v<IPAddress>);
+	static_assert(std::is_trivially_copyable_v<IPAddress>);
 
 	IPAddress ia1("192.168.1.120");
-	IPAddress ia2(std::move(ia1));
+	IPAddress ia2(std::move(ia1)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia2.toString() == "192.168.1.120");
-	try
-	{
-		(void) ia1.toString(); // NOLINT(bugprone-use-after-move)
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) ia1.family();
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		ia1.mask(IPAddress("255.255.255.0"));
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (ia1 == ia2);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (ia2 == ia1);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (ia1 < ia2);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (ia2 < ia1);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-
-	const IPAddress copy(ia1);
-	try
-	{
-		(void) copy.toString();
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	const IPAddress movedTwice(std::move(ia1));
-	try
-	{
-		(void) movedTwice.toString();
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+	assertTrue (ia1.toString() == "192.168.1.120"); // NOLINT(bugprone-use-after-move)
+	assertTrue (ia1 == ia2);
 
 	IPAddress ia3;
-	ia3 = std::move(ia2);
+	ia3 = std::move(ia2); // NOLINT(performance-move-const-arg)
 	assertTrue (ia3.toString() == "192.168.1.120");
-	try
-	{
-		(void) ia2.toString(); // NOLINT(bugprone-use-after-move)
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	ia2 = ia3;
+	assertTrue (ia2.toString() == "192.168.1.120"); // NOLINT(bugprone-use-after-move)
+
+	ia1.mask(IPAddress("255.255.255.0")); // NOLINT(bugprone-use-after-move)
+	assertTrue (ia1.toString() == "192.168.1.0");
 	assertTrue (ia2.toString() == "192.168.1.120");
-	assertTrue (IPAddress::tryParse("127.0.0.1", ia1));
-	assertTrue (ia1.toString() == "127.0.0.1");
 
 	IPAddress& self = ia3;
-	ia3 = std::move(self);
+	ia3 = std::move(self); // NOLINT(performance-move-const-arg)
 	assertTrue (ia3.toString() == "192.168.1.120");
+
+#ifdef POCO_HAVE_IPv6
+	IPAddress ia6("fe80::e6ce:8fff:fe4a:edd0");
+	IPAddress ia7(std::move(ia6)); // NOLINT(performance-move-const-arg)
+	assertTrue (ia7.toString() == "fe80::e6ce:8fff:fe4a:edd0");
+	assertTrue (ia6.toString() == "fe80::e6ce:8fff:fe4a:edd0"); // NOLINT(bugprone-use-after-move)
+	assertTrue (ia6.family() == IPAddress::IPv6);
+
+	IPAddress ia8;
+	ia8 = std::move(ia7); // NOLINT(performance-move-const-arg)
+	assertTrue (ia8.toString() == "fe80::e6ce:8fff:fe4a:edd0");
+	assertTrue (ia7.toString() == "fe80::e6ce:8fff:fe4a:edd0"); // NOLINT(bugprone-use-after-move)
+#endif
+}
+
+
+void IPAddressTest::testTryParseIntoScopedAddress()
+{
+#ifdef POCO_HAVE_IPv6
+	const IPAddress scoped6("fe80::e6ce:8fff:fe4a:edd0");
+	IPAddress ip(scoped6.addr(), scoped6.length(), 3);
+	assertTrue (ip.scope() == 3);
+
+	assertTrue (IPAddress::tryParse("192.168.1.120", ip));
+	assertTrue (ip == IPAddress("192.168.1.120"));
+	assertTrue (ip.scope() == 0);
+	assertTrue (ip.family() == IPAddress::IPv4);
+#else
+	std::cout << "[IPv6 DISABLED]" << std::endl;
+#endif
 }
 
 
@@ -1010,6 +962,38 @@ void IPAddressTest::testMask()
 	masked.mask(IPAddress("255.255.255.0"), IPAddress("10.0.0.1"));
 	assertTrue (masked.toString() == "192.168.1.1");
 	assertTrue (addr.toString() == "192.168.1.120");
+
+#ifdef POCO_HAVE_IPv6
+	IPAddress addr6("fe80::e6ce:8fff:fe4a:edd0");
+	try
+	{
+		addr6.mask(IPAddress("255.255.255.0"));
+		fail("IPv6 address - must throw");
+	}
+	catch (NotImplementedException&)
+	{
+	}
+	assertTrue (addr6.toString() == "fe80::e6ce:8fff:fe4a:edd0");
+
+	const IPAddress mask6("ffff:ffff::");
+	try
+	{
+		masked.mask(mask6);
+		fail("IPv6 mask - must throw");
+	}
+	catch (AssertionViolationException&)
+	{
+	}
+	try
+	{
+		masked.mask(IPAddress("255.255.255.0"), mask6);
+		fail("IPv6 set - must throw");
+	}
+	catch (AssertionViolationException&)
+	{
+	}
+	assertTrue (masked.toString() == "192.168.1.1");
+#endif
 }
 
 
@@ -1046,6 +1030,7 @@ CppUnit::Test* IPAddressTest::suite()
 	CppUnit_addTest(pSuite, IPAddressTest, testByteOrderMacros);
 	CppUnit_addTest(pSuite, IPAddressTest, testScoped);
 	CppUnit_addTest(pSuite, IPAddressTest, testMoveNoexcept);
+	CppUnit_addTest(pSuite, IPAddressTest, testTryParseIntoScopedAddress);
 	CppUnit_addTest(pSuite, IPAddressTest, testMask);
 
 	return pSuite;

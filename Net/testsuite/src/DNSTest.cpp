@@ -18,6 +18,7 @@
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <netdb.h>
 #endif
+#include <algorithm>
 #include <cerrno>
 #include <type_traits>
 

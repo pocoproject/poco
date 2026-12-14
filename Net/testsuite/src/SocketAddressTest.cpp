@@ -15,9 +15,13 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Exception.h"
+#include <cstddef>
+#include <cstring>
 #include <iostream>
+#include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 
 using Poco::Net::SocketAddress;
@@ -29,7 +33,38 @@ using Poco::Net::NoAddressFoundException;
 using Poco::Net::AddressFamilyMismatchException;
 using Poco::Path;
 using Poco::InvalidArgumentException;
-using Poco::NullPointerException;
+
+
+namespace {
+
+
+class InitSocketAddress: public SocketAddress
+	/// Makes the protected init() functions callable.
+{
+public:
+	using SocketAddress::SocketAddress;
+	using SocketAddress::init;
+
+	InitSocketAddress() = delete;
+};
+
+
+[[nodiscard]] std::vector<SocketAddress> testAddresses()
+	/// Returns one address of each family the platform supports.
+{
+	std::vector<SocketAddress> addresses;
+	addresses.emplace_back("192.168.1.100", 100);
+#ifdef POCO_HAVE_IPv6
+	addresses.emplace_back("[fe80::e6ce:8fff:fe4a:edd0]:100");
+#endif
+#ifdef POCO_HAS_UNIX_SOCKET
+	addresses.emplace_back(SocketAddress::UNIX_LOCAL, Path::tempHome() + "sock1");
+#endif
+	return addresses;
+}
+
+
+} // namespace
 
 
 SocketAddressTest::SocketAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -49,7 +84,7 @@ void SocketAddressTest::testSocketAddress()
 	assertTrue (wild.port() == 0);
 
 	SocketAddress sa01 = SocketAddress("192.168.1.100", 100);
-	SocketAddress sa1(std::move(sa01));
+	SocketAddress sa1(std::move(sa01)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa1.af() == AF_INET);
 	assertTrue (sa1.family() == SocketAddress::IPv4);
 	assertTrue (sa1.host().toString() == "192.168.1.100");
@@ -57,12 +92,12 @@ void SocketAddressTest::testSocketAddress()
 	assertTrue (sa1.toString() == "192.168.1.100:100");
 
 	SocketAddress sa02 = SocketAddress("192.168.1.100", "100");
-	SocketAddress sa2(std::move(sa02));
+	SocketAddress sa2(std::move(sa02)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa2.host().toString() == "192.168.1.100");
 	assertTrue (sa2.port() == 100);
 
 	SocketAddress sa03 = SocketAddress("192.168.1.100", "ftp");
-	SocketAddress sa3(std::move(sa03));
+	SocketAddress sa3(std::move(sa03)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa3.host().toString() == "192.168.1.100");
 	assertTrue (sa3.port() == 21);
 
@@ -85,7 +120,7 @@ void SocketAddressTest::testSocketAddress()
 	}
 
 	SocketAddress sa04 = SocketAddress("pocoproject.org", 80);
-	SocketAddress sa4(std::move(sa04));
+	SocketAddress sa4(std::move(sa04)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa4.host().toString() == "157.90.17.168");
 	assertTrue (sa4.port() == 80);
 
@@ -111,12 +146,12 @@ void SocketAddressTest::testSocketAddress()
 	}
 
 	SocketAddress sa07 = SocketAddress("192.168.2.120:88");
-	SocketAddress sa7(std::move(sa07));
+	SocketAddress sa7(std::move(sa07)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa7.host().toString() == "192.168.2.120");
 	assertTrue (sa7.port() == 88);
 
 	SocketAddress sa08 = SocketAddress("[192.168.2.120]:88");
-	SocketAddress sa8(std::move(sa08));
+	SocketAddress sa8(std::move(sa08)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa8.host().toString() == "192.168.2.120");
 	assertTrue (sa8.port() == 88);
 
@@ -142,7 +177,7 @@ void SocketAddressTest::testSocketAddress()
 	assertTrue (sa10.host().toString() == "54.93.62.90" || sa10.host().toString() == "2001:4801:7828:101:be76:4eff:fe10:1455");
 
 	SocketAddress sa011 = SocketAddress(SocketAddress::IPv4, "www6.pocoproject.org", 80);
-	SocketAddress sa11(std::move(sa011));
+	SocketAddress sa11(std::move(sa011)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa11.host().toString() == "54.93.62.90");
 
 #ifdef POCO_HAVE_IPv6
@@ -238,102 +273,142 @@ void SocketAddressTest::testMoveNoexcept()
 	static_assert(std::is_nothrow_copy_constructible_v<SocketAddress>);
 	static_assert(std::is_nothrow_copy_assignable_v<SocketAddress>);
 
-	SocketAddress sa1("192.168.1.100", 100);
-	SocketAddress sa2(std::move(sa1));
-	assertTrue (sa2.toString() == "192.168.1.100:100");
-	try
+	for (const SocketAddress& addr: testAddresses())
 	{
-		(void) sa1.toString(); // NOLINT(bugprone-use-after-move)
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) sa1.port();
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) sa1.family();
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (sa1 == sa2);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (sa2 == sa1);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (sa1 < sa2);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	try
-	{
-		(void) (sa2 < sa1);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+		SocketAddress sa1(addr);
+		SocketAddress sa2(std::move(sa1)); // NOLINT(performance-move-const-arg)
+		assertTrue (sa2 == addr);
+		assertTrue (sa1 == addr); // NOLINT(bugprone-use-after-move)
+		assertTrue (sa1.toString() == addr.toString());
 
-	const SocketAddress copy(sa1);
-	try
-	{
-		(void) copy.toString();
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
-	const SocketAddress movedTwice(std::move(sa1));
-	try
-	{
-		(void) movedTwice.toString();
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+		SocketAddress sa3;
+		sa3 = std::move(sa2); // NOLINT(performance-move-const-arg)
+		assertTrue (sa3 == addr);
+		assertTrue (sa2 == addr); // NOLINT(bugprone-use-after-move)
+		assertTrue (sa2.toString() == addr.toString());
 
-	SocketAddress sa3;
-	sa3 = std::move(sa2);
-	assertTrue (sa3.toString() == "192.168.1.100:100");
-	try
-	{
-		(void) sa2.toString(); // NOLINT(bugprone-use-after-move)
-		fail("must throw");
+		SocketAddress& self = sa3;
+		sa3 = std::move(self); // NOLINT(performance-move-const-arg)
+		assertTrue (sa3 == addr);
 	}
-	catch (NullPointerException&)
-	{
-	}
-	sa2 = sa3;
-	assertTrue (sa2.toString() == "192.168.1.100:100");
+}
 
-	SocketAddress& self = sa3;
-	sa3 = std::move(self);
-	assertTrue (sa3.toString() == "192.168.1.100:100");
+
+void SocketAddressTest::testCopyMoveAcrossFamilies()
+{
+	const std::vector<SocketAddress> addresses = testAddresses();
+	for (const SocketAddress& from: addresses)
+	{
+		for (const SocketAddress& to: addresses)
+		{
+			SocketAddress copied(to);
+			copied = from;
+			assertTrue (copied == from);
+			assertTrue (copied.toString() == from.toString());
+			assertTrue (copied.length() == from.length());
+
+			SocketAddress moved(to);
+			SocketAddress source(from);
+			moved = std::move(source); // NOLINT(performance-move-const-arg)
+			assertTrue (moved == from);
+			assertTrue (moved.af() == from.af());
+
+			SocketAddress constructed(std::move(moved)); // NOLINT(performance-move-const-arg)
+			assertTrue (constructed == from);
+
+			const SocketAddress& self = copied;
+			copied = self;
+			assertTrue (copied == from);
+		}
+	}
+}
+
+
+void SocketAddressTest::testDefaultConstructed()
+{
+	const SocketAddress sa;
+	assertTrue (sa.family() == SocketAddress::IPv4);
+	assertTrue (sa.af() == AF_INET);
+	assertTrue (sa.addr()->sa_family == AF_INET);
+	assertTrue (sa.port() == 0);
+	assertTrue (sa.host().isWildcard());
+	assertTrue (sa.length() == sizeof(struct sockaddr_in));
+}
+
+
+void SocketAddressTest::testInitChangesFamily()
+{
+#ifdef POCO_HAS_UNIX_SOCKET
+	const std::string name = Path::tempHome() + "sock1";
+	InitSocketAddress sa(SocketAddress::UNIX_LOCAL, name);
+	assertTrue (sa.family() == SocketAddress::UNIX_LOCAL);
+
+	sa.init(IPAddress("192.168.1.100"), 100);
+	assertTrue (sa.family() == SocketAddress::IPv4);
+	assertTrue (sa.toString() == "192.168.1.100:100");
+	assertTrue (sa.length() == sizeof(struct sockaddr_in));
+
+	sa.init(SocketAddress::UNIX_LOCAL, name);
+	assertTrue (sa.family() == SocketAddress::UNIX_LOCAL);
+	assertTrue (sa.toString() == name);
+	assertTrue (sa.length() == sizeof(struct sockaddr_un));
+#else
+	std::cout << "[UNIX LOCAL SOCKET DISABLED]" << std::endl;
+#endif
+}
+
+
+void SocketAddressTest::testEqualityAcrossFamilies()
+{
+	const std::vector<SocketAddress> addresses = testAddresses();
+	for (std::size_t i = 0; i < addresses.size(); ++i)
+	{
+		for (std::size_t j = 0; j < addresses.size(); ++j)
+		{
+			assertTrue ((addresses[i] == addresses[j]) == (i == j));
+			assertTrue ((addresses[i] != addresses[j]) == (i != j));
+		}
+	}
+}
+
+
+void SocketAddressTest::testUnixLocalFromNative()
+{
+#ifdef POCO_HAS_UNIX_SOCKET
+	const std::string name = Path::tempHome() + "sock1";
+	struct sockaddr_un native{};
+	native.sun_family = AF_UNIX;
+	assertTrue (name.size() < sizeof(native.sun_path));
+	std::memcpy(native.sun_path, name.data(), name.size());
+	const std::size_t length = offsetof(struct sockaddr_un, sun_path) + name.size() + 1;
+	std::vector<char> buffer(length);
+	std::memcpy(buffer.data(), &native, length);
+
+	const SocketAddress sa(reinterpret_cast<const struct sockaddr*>(buffer.data()), static_cast<poco_socklen_t>(length));
+	assertTrue (sa.family() == SocketAddress::UNIX_LOCAL);
+	assertTrue (sa.toString() == name);
+	assertTrue (sa == SocketAddress(SocketAddress::UNIX_LOCAL, name));
+#else
+	std::cout << "[UNIX LOCAL SOCKET DISABLED]" << std::endl;
+#endif
+}
+
+
+void SocketAddressTest::testAddressLengthField()
+{
+#ifdef POCO_HAVE_SALEN
+	std::vector<SocketAddress> addresses;
+	addresses.emplace_back("192.168.1.100:100");
+	addresses.emplace_back(IPAddress("192.168.1.100"), 100);
+#ifdef POCO_HAVE_IPv6
+	addresses.emplace_back("[fe80::e6ce:8fff:fe4a:edd0]:100");
+	addresses.emplace_back(IPAddress("fe80::e6ce:8fff:fe4a:edd0"), 100);
+#endif
+	for (const auto& sa: addresses)
+	{
+		assertTrue (sa.addr()->sa_len == sa.length());
+	}
+#endif
 }
 
 
@@ -356,6 +431,12 @@ CppUnit::Test* SocketAddressTest::suite()
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddress6);
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddressUnixLocal);
 	CppUnit_addTest(pSuite, SocketAddressTest, testMoveNoexcept);
+	CppUnit_addTest(pSuite, SocketAddressTest, testCopyMoveAcrossFamilies);
+	CppUnit_addTest(pSuite, SocketAddressTest, testDefaultConstructed);
+	CppUnit_addTest(pSuite, SocketAddressTest, testInitChangesFamily);
+	CppUnit_addTest(pSuite, SocketAddressTest, testEqualityAcrossFamilies);
+	CppUnit_addTest(pSuite, SocketAddressTest, testUnixLocalFromNative);
+	CppUnit_addTest(pSuite, SocketAddressTest, testAddressLengthField);
 
 	return pSuite;
 }

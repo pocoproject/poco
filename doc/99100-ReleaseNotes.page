@@ -243,6 +243,12 @@ runtime, and a chat service an application serves its users with.
     header, and link lines that name POCO libraries add <*PocoBSON*>.
   - GH #5751 <*Poco::BSON::ObjectId*> has no default constructor; <*BSONTimestamp::inc*> is
     <*Poco::UInt32*>.
+  - GH #5884 <*Poco::Net::IPAddress*> and <*Poco::Net::SocketAddress*> hold the address in the object.
+    The classes <*Poco::Net::Impl::IPAddressImpl*>, <*SocketAddressImpl*>, <*IPv4SocketAddressImpl*>
+    and <*IPv6SocketAddressImpl*> are removed, and the remaining classes of <*Poco::Net::Impl*> are
+    internal. Code that used <*Poco::AutoPtr*> through <*IPAddress.h*> includes <*Poco/AutoPtr.h*>.
+    <*addr()*> points into the object, so a pointer taken from a temporary address is invalid after
+    the expression.
 
 !!Bug Fixes and Improvements
 

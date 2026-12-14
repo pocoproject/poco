@@ -16,7 +16,8 @@
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/DNS.h"
-#include "Poco/RefCountedObject.h"
+#include "SocketAddressImpl.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/NumberParser.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
@@ -27,16 +28,11 @@
 #include <utility>
 
 
-using Poco::RefCountedObject;
+using Poco::NumberFormatter;
 using Poco::NumberParser;
 using Poco::RegularExpression;
 using Poco::UInt16;
 using Poco::InvalidArgumentException;
-using Poco::Net::Impl::SocketAddressImpl;
-using Poco::Net::Impl::IPv4SocketAddressImpl;
-#ifdef POCO_HAVE_IPv6
-using Poco::Net::Impl::IPv6SocketAddressImpl;
-#endif
 #ifdef POCO_HAS_UNIX_SOCKET
 using Poco::Net::Impl::LocalSocketAddressImpl;
 #endif
@@ -61,7 +57,7 @@ struct AFLT
 
 SocketAddress::SocketAddress()
 {
-	newIPv4();
+	init(IPAddress(), 0);
 }
 
 
@@ -128,31 +124,31 @@ SocketAddress::SocketAddress(const std::string& hostAndPort)
 SocketAddress::SocketAddress(const SocketAddress& addr) noexcept = default;
 
 
-SocketAddress::SocketAddress(SocketAddress&& socketAddress) noexcept:
-	_pImpl(std::move(socketAddress._pImpl))
-{
-}
-
-
 SocketAddress::SocketAddress(const struct sockaddr* sockAddr, poco_socklen_t length)
 {
 	if (length == sizeof(struct sockaddr_in) && sockAddr->sa_family == AF_INET)
-		newIPv4(reinterpret_cast<const struct sockaddr_in*>(sockAddr));
+	{
+		struct sockaddr_in sa{};
+		std::memcpy(&sa, sockAddr, sizeof(sa));
+		setIPv4(sa);
+	}
 #if defined(POCO_HAVE_IPv6)
 	else if (length == sizeof(struct sockaddr_in6) && sockAddr->sa_family == AF_INET6)
-		newIPv6(reinterpret_cast<const struct sockaddr_in6*>(sockAddr));
+	{
+		struct sockaddr_in6 sa{};
+		std::memcpy(&sa, sockAddr, sizeof(sa));
+		setIPv6(sa);
+	}
 #endif
 #if defined(POCO_HAS_UNIX_SOCKET)
 	else if (length > 0 && length <= sizeof(struct sockaddr_un) && sockAddr->sa_family == AF_UNIX)
-		newLocal(reinterpret_cast<const sockaddr_un*>(sockAddr));
+		setLocal(Poco::makeAuto<LocalSocketAddressImpl>(sockAddr, length));
 #endif
 	else throw Poco::InvalidArgumentException("Invalid address length or family passed to SocketAddress()");
 }
 
 
-SocketAddress::~SocketAddress()
-{
-}
+SocketAddress::~SocketAddress() = default;
 
 
 bool SocketAddress::operator < (const SocketAddress& socketAddress) const
@@ -171,68 +167,92 @@ bool SocketAddress::operator < (const SocketAddress& socketAddress) const
 SocketAddress& SocketAddress::operator = (const SocketAddress& socketAddress) noexcept = default;
 
 
-SocketAddress& SocketAddress::operator = (SocketAddress&& socketAddress) noexcept
-{
-	if (&socketAddress != this) _pImpl = std::move(socketAddress._pImpl);
-	return *this;
-}
-
-
-void SocketAddress::throwNoImpl()
-{
-	throw NullPointerException("SocketAddress has no implementation");
-}
-
-
 IPAddress SocketAddress::host() const
 {
-	return pImpl()->host();
+	if (_family == IPv4)
+		return IPAddress(&_addr.v4.sin_addr, sizeof(_addr.v4.sin_addr));
+#if defined(POCO_HAVE_IPv6)
+	else if (_family == IPv6)
+		return IPAddress(&_addr.v6.sin6_addr, sizeof(_addr.v6.sin6_addr), _addr.v6.sin6_scope_id);
+#endif
+	else throw Poco::InvalidAccessException("local socket address does not have host IP address");
 }
 
 
 Poco::UInt16 SocketAddress::port() const
 {
-	return ntohs(pImpl()->port());
+	if (_family == IPv4)
+		return ntohs(_addr.v4.sin_port);
+#if defined(POCO_HAVE_IPv6)
+	else if (_family == IPv6)
+		return ntohs(_addr.v6.sin6_port);
+#endif
+	else throw Poco::InvalidAccessException("local socket address does not have port number");
 }
 
 
 poco_socklen_t SocketAddress::length() const
 {
-	return pImpl()->length();
+#if defined(POCO_HAS_UNIX_SOCKET)
+	if (_family == UNIX_LOCAL) return _pLocal->length();
+#endif
+	return static_cast<poco_socklen_t>(_family == IPv4 ? sizeof(_addr.v4) : sizeof(_addr.v6));
 }
 
 
 const struct sockaddr* SocketAddress::addr() const
 {
-	return pImpl()->addr();
-}
-
-
-int SocketAddress::af() const
-{
-	return pImpl()->af();
-}
-
-
-SocketAddress::Family SocketAddress::family() const
-{
-	return static_cast<Family>(pImpl()->family());
+#if defined(POCO_HAS_UNIX_SOCKET)
+	if (_family == UNIX_LOCAL) return _pLocal->addr();
+#endif
+	return reinterpret_cast<const struct sockaddr*>(&_addr);
 }
 
 
 std::string SocketAddress::toString() const
 {
-	return pImpl()->toString();
+#if defined(POCO_HAS_UNIX_SOCKET)
+	if (_family == UNIX_LOCAL) return _pLocal->toString();
+#endif
+	std::string result;
+	if (_family == IPv4)
+	{
+		result.append(host().toString());
+	}
+	else
+	{
+		result.append("[");
+		result.append(host().toString());
+		result.append("]");
+	}
+	result.append(":");
+	NumberFormatter::append(result, port());
+	return result;
 }
 
 
 void SocketAddress::init(const IPAddress& hostAddress, Poco::UInt16 portNumber)
 {
 	if (hostAddress.family() == IPAddress::IPv4)
-		newIPv4(hostAddress, portNumber);
+	{
+		struct sockaddr_in sa{};
+		sa.sin_family = AF_INET;
+		poco_set_sin_len(&sa);
+		std::memcpy(&sa.sin_addr, hostAddress.addr(), sizeof(sa.sin_addr));
+		sa.sin_port = htons(portNumber);
+		setIPv4(sa);
+	}
 #if defined(POCO_HAVE_IPv6)
 	else if (hostAddress.family() == IPAddress::IPv6)
-		newIPv6(hostAddress, portNumber);
+	{
+		struct sockaddr_in6 sa{};
+		sa.sin6_family = AF_INET6;
+		poco_set_sin6_len(&sa);
+		std::memcpy(&sa.sin6_addr, hostAddress.addr(), sizeof(sa.sin6_addr));
+		sa.sin6_port = htons(portNumber);
+		sa.sin6_scope_id = hostAddress.scope();
+		setIPv6(sa);
+	}
 #endif
 	else throw Poco::NotImplementedException("unsupported IP address family");
 }
@@ -296,7 +316,7 @@ void SocketAddress::init(Family fam, const std::string& address)
 #if defined(POCO_HAS_UNIX_SOCKET)
 	if (fam == UNIX_LOCAL)
 	{
-		newLocal(address);
+		setLocal(Poco::makeAuto<LocalSocketAddressImpl>(address.c_str(), address.size()));
 	}
 	else
 #endif
@@ -349,7 +369,7 @@ void SocketAddress::init(const std::string& hostAndPort)
 #if defined(POCO_HAS_UNIX_SOCKET)
 	if (isUnixLocal(hostAndPort))
 	{
-		newLocal(hostAndPort);
+		setLocal(Poco::makeAuto<LocalSocketAddressImpl>(hostAndPort.c_str(), hostAndPort.size()));
 		return;
 	}
 #endif
@@ -401,18 +421,34 @@ Poco::UInt16 SocketAddress::resolveService(const std::string& service)
 }
 
 
-void SocketAddress::newIPv4(const IPAddress& hostAddress, Poco::UInt16 portNumber)
+void SocketAddress::setIPv4(const struct sockaddr_in& addr) noexcept
 {
-	_pImpl = new Poco::Net::Impl::IPv4SocketAddressImpl(hostAddress.addr(), htons(portNumber));
+	_pLocal.reset();
+	_addr = Storage{};
+	_addr.v4 = addr;
+	_family = IPv4;
 }
 
 
 #if defined(POCO_HAVE_IPv6)
-void SocketAddress::newIPv6(const IPAddress& hostAddress, Poco::UInt16 portNumber)
+void SocketAddress::setIPv6(const struct sockaddr_in6& addr) noexcept
 {
-	_pImpl = new Poco::Net::Impl::IPv6SocketAddressImpl(hostAddress.addr(), htons(portNumber), hostAddress.scope());
+	_pLocal.reset();
+	_addr = Storage{};
+	_addr.v6 = addr;
+	_family = IPv6;
 }
 #endif // POCO_HAVE_IPv6
+
+
+#if defined(POCO_HAS_UNIX_SOCKET)
+void SocketAddress::setLocal(Poco::AutoPtr<Impl::LocalSocketAddressImpl> pLocal) noexcept
+{
+	_pLocal = std::move(pLocal);
+	_addr = Storage{};
+	_family = UNIX_LOCAL;
+}
+#endif // POCO_HAS_UNIX_SOCKET
 
 
 Poco::BinaryWriter& operator << (Poco::BinaryWriter& writer, const Poco::Net::SocketAddress& value)

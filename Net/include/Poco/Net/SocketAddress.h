@@ -19,7 +19,9 @@
 
 
 #include "Poco/Net/Net.h"
-#include "Poco/Net/SocketAddressImpl.h"
+#include "Poco/Net/SocketDefs.h"
+#include "Poco/Net/IPAddress.h"
+#include "Poco/AutoPtr.h"
 #include <ostream>
 
 
@@ -31,7 +33,9 @@ class BinaryWriter;
 namespace Net {
 
 
-class IPAddress;
+namespace Impl {
+	class LocalSocketAddressImpl;
+} // namespace Impl
 
 
 class Net_API SocketAddress
@@ -42,6 +46,8 @@ class Net_API SocketAddress
 	/// An Unix local socket address consists of a path to socket file.
 	/// Abstract local sockets, which operate without the need for
 	/// interaction with the filesystem, are supported on Linux only.
+	///
+	/// A copy or a move copies the address; a moved-from SocketAddress keeps its value.
 {
 public:
 	// The following declarations keep the Family type
@@ -155,12 +161,6 @@ public:
 	SocketAddress(const SocketAddress& addr) noexcept;
 		/// Creates a SocketAddress by copying another one.
 
-	SocketAddress(SocketAddress&& socketAddress) noexcept;
-		/// Creates a SocketAddress by moving another one.
-		/// Afterwards socketAddress holds no address: it can be destroyed,
-		/// assigned to, copied and moved, and every other non-static
-		/// member function throws a NullPointerException.
-
 	SocketAddress(const struct sockaddr* addr, poco_socklen_t length);
 		/// Creates a SocketAddress from a native socket address.
 
@@ -169,10 +169,6 @@ public:
 
 	SocketAddress& operator = (const SocketAddress& socketAddress) noexcept;
 		/// Assigns another SocketAddress.
-
-	SocketAddress& operator = (SocketAddress&& socketAddress) noexcept;
-		/// Move-assigns another SocketAddress.
-		/// Afterwards socketAddress holds no address (see the move constructor).
 
 	[[nodiscard]] IPAddress host() const;
 		/// Returns the host IP address.
@@ -184,10 +180,11 @@ public:
 		/// Returns the length of the internal native socket address.
 
 	[[nodiscard]] const struct sockaddr* addr() const;
-		/// Returns a pointer to the internal native socket address.
+		/// Returns a pointer to the internal native socket address, which is valid until
+		/// the SocketAddress is destroyed or changed.
 
 	[[nodiscard]] int af() const;
-		/// Returns the address family (AF_INET or AF_INET6) of the address.
+		/// Returns the address family (AF_INET, AF_INET6 or AF_UNIX) of the address.
 
 	[[nodiscard]] std::string toString() const;
 		/// Returns a string representation of the address.
@@ -224,76 +221,45 @@ protected:
 	Poco::UInt16 resolveService(const std::string& service);
 
 private:
-	typedef Poco::Net::Impl::SocketAddressImpl Impl;
-	typedef Poco::AutoPtr<Impl> Ptr;
+	union Storage
+	{
+		struct sockaddr_in6 v6;
+		struct sockaddr_in v4;
+	};
 
-	[[nodiscard]] const Impl* pImpl() const;
-	[[noreturn]] static void throwNoImpl();
-
-	void newIPv4();
-	void newIPv4(const sockaddr_in*);
-	void newIPv4(const IPAddress& hostAddress, Poco::UInt16 portNumber);
-
+	void setIPv4(const struct sockaddr_in& addr) noexcept;
 #if defined(POCO_HAVE_IPv6)
-	void newIPv6(const sockaddr_in6*);
-	void newIPv6(const IPAddress& hostAddress, Poco::UInt16 portNumber);
+	void setIPv6(const struct sockaddr_in6& addr) noexcept;
 #endif
-
 #if defined(POCO_HAS_UNIX_SOCKET)
-	void newLocal(const sockaddr_un* sockAddr);
-	void newLocal(const std::string& path);
+	void setLocal(Poco::AutoPtr<Impl::LocalSocketAddressImpl> pLocal) noexcept;
 #endif
 
-	Ptr _pImpl;
+	// Keep first: copies are slower on Apple CPUs otherwise.
+	Poco::AutoPtr<Impl::LocalSocketAddressImpl> _pLocal;
+	Storage _addr{};
+	Family _family = IPv4;
 };
 
 
 //
 // inlines
 //
-inline const SocketAddress::Impl* SocketAddress::pImpl() const
+inline int SocketAddress::af() const
 {
-	if (_pImpl == nullptr) throwNoImpl();
-	return _pImpl.get();
+	return _family;
 }
 
 
-inline void SocketAddress::newIPv4()
+inline SocketAddress::Family SocketAddress::family() const
 {
-	_pImpl = new Poco::Net::Impl::IPv4SocketAddressImpl;
+	return _family;
 }
-
-
-inline void SocketAddress::newIPv4(const sockaddr_in* sockAddr)
-{
-	_pImpl = new Poco::Net::Impl::IPv4SocketAddressImpl(sockAddr);
-}
-
-
-#if defined(POCO_HAVE_IPv6)
-inline void SocketAddress::newIPv6(const sockaddr_in6* sockAddr)
-{
-	_pImpl = new Poco::Net::Impl::IPv6SocketAddressImpl(sockAddr);
-}
-#endif // POCO_HAVE_IPv6
-
-
-#if defined(POCO_HAS_UNIX_SOCKET)
-inline void SocketAddress::newLocal(const sockaddr_un* sockAddr)
-{
-	_pImpl = new Poco::Net::Impl::LocalSocketAddressImpl(sockAddr);
-}
-
-
-inline void SocketAddress::newLocal(const std::string& path)
-{
-	_pImpl = new Poco::Net::Impl::LocalSocketAddressImpl(path.c_str(), path.size());
-}
-#endif // POCO_HAS_UNIX_SOCKET
 
 
 inline 	bool SocketAddress::operator == (const SocketAddress& socketAddress) const
 {
+	if (family() != socketAddress.family()) return false;
 #if defined(POCO_HAS_UNIX_SOCKET)
 	if (family() == UNIX_LOCAL)
 		return toString() == socketAddress.toString();

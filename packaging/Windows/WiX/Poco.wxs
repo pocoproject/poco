@@ -1527,7 +1527,6 @@
                                     <File Id="ICMPSOCKETIMPL.H" Name="ICMPSocketImpl.h" Source="$(var.POCO)\Net\include\Poco\Net\ICMPSocketImpl.h" />
                                     <File Id="ICMPV4PACKETIMPL.H" Name="ICMPv4PacketImpl.h" Source="$(var.POCO)\Net\include\Poco\Net\ICMPv4PacketImpl.h" />
                                     <File Id="IPADDRESS.H" Name="IPAddress.h" Source="$(var.POCO)\Net\include\Poco\Net\IPAddress.h" />
-                                    <File Id="IPADDRESSIMPL.H" Name="IPAddressImpl.h" Source="$(var.POCO)\Net\include\Poco\Net\IPAddressImpl.h" />
                                     <File Id="MAILMESSAGE.H" Name="MailMessage.h" Source="$(var.POCO)\Net\include\Poco\Net\MailMessage.h" />
                                     <File Id="MAILRECIPIENT.H" Name="MailRecipient.h" Source="$(var.POCO)\Net\include\Poco\Net\MailRecipient.h" />
                                     <File Id="MAILSTREAM.H" Name="MailStream.h" Source="$(var.POCO)\Net\include\Poco\Net\MailStream.h" />
@@ -1564,7 +1563,6 @@
                                     <File Id="SOCKET.H" Name="Socket.h" Source="$(var.POCO)\Net\include\Poco\Net\Socket.h" />
                                     <File Id="SOCKETACCEPTOR.H" Name="SocketAcceptor.h" Source="$(var.POCO)\Net\include\Poco\Net\SocketAcceptor.h" />
                                     <File Id="SOCKETADDRESS.H" Name="SocketAddress.h" Source="$(var.POCO)\Net\include\Poco\Net\SocketAddress.h" />
-                                    <File Id="SOCKETADDRESSIMPL.H" Name="SocketAddressImpl.h" Source="$(var.POCO)\Net\include\Poco\Net\SocketAddressImpl.h" />
                                     <File Id="SOCKETCONNECTOR.H" Name="SocketConnector.h" Source="$(var.POCO)\Net\include\Poco\Net\SocketConnector.h" />
                                     <File Id="SOCKETDEFS.H" Name="SocketDefs.h" Source="$(var.POCO)\Net\include\Poco\Net\SocketDefs.h" />
                                     <File Id="SOCKETIMPL.H" Name="SocketImpl.h" Source="$(var.POCO)\Net\include\Poco\Net\SocketImpl.h" />

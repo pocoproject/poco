@@ -96,7 +96,6 @@ module;
 #include "Poco/Net/InvalidCertificateHandler.h"
 #endif
 #include "Poco/Net/IPAddress.h"
-#include "Poco/Net/IPAddressImpl.h"
 #if defined(ENABLE_NETSSL_OPENSSL) || defined(ENABLE_NETSSL_WIN)
 #include "Poco/Net/KeyConsoleHandler.h"
 #include "Poco/Net/KeyFileHandler.h"
@@ -165,7 +164,6 @@ module;
 #include "Poco/Net/SMTPClientSession.h"
 #include "Poco/Net/SocketAcceptor.h"
 #include "Poco/Net/SocketAddress.h"
-#include "Poco/Net/SocketAddressImpl.h"
 #include "Poco/Net/SocketConnector.h"
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Net/Socket.h"
@@ -513,20 +511,6 @@ export namespace Poco::Net {
 	#if defined(ENABLE_NETSSL_OPENSSL) || defined(ENABLE_NETSSL_WIN)
 	using Poco::Net::uninitializeSSL;
 	#endif
-
-	namespace Impl {
-		using Poco::Net::Impl::IPAddressImpl;
-		using Poco::Net::Impl::IPv4AddressImpl;
-		using Poco::Net::Impl::IPv4SocketAddressImpl;
-		#ifdef POCO_HAVE_IPv6
-		using Poco::Net::Impl::IPv6AddressImpl;
-		using Poco::Net::Impl::IPv6SocketAddressImpl;
-		#endif
-		#ifdef POCO_HAS_UNIX_SOCKET
-		using Poco::Net::Impl::LocalSocketAddressImpl;
-		#endif
-		using Poco::Net::Impl::SocketAddressImpl;
-	}
 	#endif
 }
 

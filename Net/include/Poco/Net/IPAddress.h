@@ -20,8 +20,6 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Net/SocketDefs.h"
-#include "Poco/Net/IPAddressImpl.h"
-#include "Poco/AutoPtr.h"
 #include "Poco/Exception.h"
 #include <vector>
 #include <array>
@@ -53,6 +51,8 @@ class Net_API IPAddress
 	///
 	/// IPv6 addresses are supported only if the target platform
 	/// supports IPv6.
+	///
+	/// A copy or a move copies the address; a moved-from IPAddress keeps its value.
 {
 public:
 	using List = std::vector<IPAddress>;
@@ -75,15 +75,6 @@ public:
 
 	IPAddress();
 		/// Creates a wildcard (zero) IPv4 IPAddress.
-
-	IPAddress(const IPAddress& addr) noexcept;
-		/// Creates an IPAddress by copying another one.
-
-	IPAddress(IPAddress&& addr) noexcept;
-		/// Creates an IPAddress by moving another one.
-		/// Afterwards addr holds no address: it can be destroyed,
-		/// assigned to, copied and moved, and every other non-static
-		/// member function throws a NullPointerException.
 
 	explicit IPAddress(Family family);
 		/// Creates a wildcard (zero) IPAddress for the
@@ -128,17 +119,6 @@ public:
 
 	IPAddress(const struct sockaddr& sockaddr);
 		/// Same for struct sock_addr on POSIX.
-
-
-	~IPAddress();
-		/// Destroys the IPAddress.
-
-	IPAddress& operator = (const IPAddress& addr) noexcept;
-		/// Assigns an IPAddress.
-
-	IPAddress& operator = (IPAddress&& addr) noexcept;
-		/// Move-assigns an IPAddress.
-		/// Afterwards addr holds no address (see the move constructor).
 
 	[[nodiscard]] bool isV4() const;
 	[[nodiscard]] bool isV6() const;
@@ -328,7 +308,7 @@ public:
 		/// Returns the length in bytes of the internal socket address structure.
 
 	[[nodiscard]] const void* addr() const;
-		/// Returns the internal address structure.
+		/// Returns the internal address structure, which is valid until the IPAddress is destroyed or changed.
 
 	[[nodiscard]] int af() const;
 		/// Returns the address family (AF_INET or AF_INET6) of the address.
@@ -388,22 +368,20 @@ public:
 	};
 
 private:
-	typedef Poco::Net::Impl::IPAddressImpl Impl;
-	typedef Poco::AutoPtr<Impl> Ptr;
+	union Storage
+	{
+		struct in6_addr v6;
+		struct in_addr v4;
+	};
 
-	[[nodiscard]] const Impl* pImpl() const;
-	[[noreturn]] static void throwNoImpl();
-
-	void newIPv4();
-	void newIPv4(const void* hostAddr);
-	void newIPv4(unsigned prefix);
+	void setIPv4(const void* addr) noexcept;
 #if defined(POCO_HAVE_IPv6)
-	void newIPv6();
-	void newIPv6(const void* hostAddr);
-	void newIPv6(const void* hostAddr, Poco::UInt32 scope);
-	void newIPv6(unsigned prefix);
+	void setIPv6(const void* addr, Poco::UInt32 scope) noexcept;
 #endif
-	Ptr _pImpl;
+
+	Storage _addr{};
+	Poco::UInt32 _scope = 0;
+	Family _family = IPv4;
 };
 
 
@@ -423,59 +401,34 @@ inline bool IPAddress::isV6() const
 }
 
 
-inline const IPAddress::Impl* IPAddress::pImpl() const
+inline IPAddress::Family IPAddress::family() const
 {
-	if (_pImpl == nullptr) throwNoImpl();
-	return _pImpl.get();
+	return _family;
 }
 
 
-inline void IPAddress::newIPv4()
+inline Poco::UInt32 IPAddress::scope() const
 {
-	_pImpl = new Poco::Net::Impl::IPv4AddressImpl;
+	return _scope;
 }
 
 
-inline void IPAddress::newIPv4(const void* hostAddr)
+inline poco_socklen_t IPAddress::length() const
 {
-	_pImpl = new Poco::Net::Impl::IPv4AddressImpl(hostAddr);
+	return static_cast<poco_socklen_t>(_family == IPv4 ? sizeof(_addr.v4) : sizeof(_addr.v6));
 }
 
 
-inline void IPAddress::newIPv4(unsigned prefix)
+inline const void* IPAddress::addr() const
 {
-	_pImpl = new Poco::Net::Impl::IPv4AddressImpl(prefix);
+	return &_addr;
 }
 
 
-#if defined(POCO_HAVE_IPv6)
-
-
-inline void IPAddress::newIPv6()
+inline int IPAddress::af() const
 {
-	_pImpl = new Poco::Net::Impl::IPv6AddressImpl;
+	return _family;
 }
-
-
-inline void IPAddress::newIPv6(const void* hostAddr)
-{
-	_pImpl = new Poco::Net::Impl::IPv6AddressImpl(hostAddr);
-}
-
-
-inline void IPAddress::newIPv6(const void* hostAddr, Poco::UInt32 scope)
-{
-	_pImpl = new Poco::Net::Impl::IPv6AddressImpl(hostAddr, scope);
-}
-
-
-inline void IPAddress::newIPv6(unsigned prefix)
-{
-	_pImpl = new Poco::Net::Impl::IPv6AddressImpl(prefix);
-}
-
-
-#endif // POCO_HAVE_IPv6
 
 
 Net_API Poco::BinaryWriter& operator << (Poco::BinaryWriter& writer, const Poco::Net::IPAddress& value);
