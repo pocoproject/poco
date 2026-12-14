@@ -79,7 +79,9 @@ public:
 protected:
 	[[nodiscard]] virtual std::string saltForUser(const std::string& username, int& iterations) = 0;
 		/// Returns the salt for hashing the given user's password, as well as the
-		/// number of iterations for the PBKDF2 algorithm.
+		/// number of iterations for the PBKDF2 algorithm. By default a
+		/// SCRAMClientAuthenticator refuses fewer than
+		/// SCRAMClientAuthenticator::MIN_ITERATIONS (4096) iterations.
 		///
 		/// Returns an empty string if the user does not exist.
 

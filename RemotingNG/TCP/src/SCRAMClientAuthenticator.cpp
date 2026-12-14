@@ -14,6 +14,7 @@
 
 #include "Poco/RemotingNG/TCP/SCRAMClientAuthenticator.h"
 #include "Poco/RemotingNG/TCP/SCRAMAuthenticator.h"
+#include "Poco/RemotingNG/RemotingException.h"
 #include "Poco/SHA1Engine.h"
 #include "Poco/MD5Engine.h"
 #include "Poco/PBKDF2Engine.h"
@@ -29,7 +30,10 @@ const std::string SCRAMClientAuthenticator::SCRAM_SHA1("SCRAM-SHA-1");
 const std::string SCRAMClientAuthenticator::DEFAULT_CRED_MD5_SALT("poco");
 
 
-SCRAMClientAuthenticator::SCRAMClientAuthenticator() = default;
+SCRAMClientAuthenticator::SCRAMClientAuthenticator(int minIterations):
+	_minIterations(minIterations)
+{
+}
 
 	
 SCRAMClientAuthenticator::~SCRAMClientAuthenticator() = default;
@@ -37,7 +41,10 @@ SCRAMClientAuthenticator::~SCRAMClientAuthenticator() = default;
 
 std::string SCRAMClientAuthenticator::startAuthentication(Credentials& creds)
 {
-	poco_assert (_state == STATE_INIT);
+	// A conversation that the server refused, or that the client gave up on, leaves
+	// the state of the previous attempt behind; the Transport holds its mutex over
+	// the whole exchange, so there is never a second conversation to protect here.
+	reset();
 
 	_creds = creds;
 	_nonce = SCRAMAuthenticator::createNonce();
@@ -60,6 +67,13 @@ bool SCRAMClientAuthenticator::continueAuthentication(const Credentials& serverC
 		const std::string serverNonce = serverCreds.getAttribute(Credentials::ATTR_NONCE);
 		const std::string salt = serverCreds.getAttribute(Credentials::ATTR_SALT);
 		const int iterations = Poco::NumberParser::parse(serverCreds.getAttribute(Credentials::ATTR_ITERATIONS));
+		// A server, or whoever answers in its place, that lowers the iteration count gets a
+		// client proof that is cheap to crack offline (RFC 5802, section 5.1 asks for at least 4096).
+		if (iterations < _minIterations)
+		{
+			reset();
+			throw AuthenticationFailedException(Poco::format("The server announced %d PBKDF2 iterations, fewer than the minimum of %d", iterations, _minIterations));
+		}
 		const Poco::UInt32 dkLen = 20;
 		
 		const std::string username = _creds.getAttribute(Credentials::ATTR_USERNAME);
@@ -82,17 +96,22 @@ bool SCRAMClientAuthenticator::continueAuthentication(const Credentials& serverC
 	{
 		const std::string serverSignatureReceived = serverCreds.getAttribute(Credentials::ATTR_SIGNATURE);
 		const std::string serverSignatureComputed = SCRAMAuthenticator::computeServerSignature(_saltedPassword, _authMessage);
-		
-		_creds.clearAttributes();
-		_nonce.clear();
-		_saltedPassword.clear();
-		_authMessage.clear();
 
-		_state = STATE_INIT;
-		
+		reset();
+
 		return serverSignatureComputed == serverSignatureReceived;
 	}	
 	return false;
+}
+
+
+void SCRAMClientAuthenticator::reset()
+{
+	_creds.clearAttributes();
+	_nonce.clear();
+	_saltedPassword.clear();
+	_authMessage.clear();
+	_state = STATE_INIT;
 }
 
 

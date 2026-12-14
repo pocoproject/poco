@@ -300,6 +300,13 @@ In the second step, the MD5 hash is again hashed with the PBKDF2 algorithm.
     return SCRAMAuthenticator::digestToBinaryString(pbkdf2);
 ----
 
+The iteration count must be at least 4096 (RFC 5802, section 5.1); a
+Poco::RemotingNG::TCP::SCRAMClientAuthenticator refuses a server that announces fewer and
+throws a Poco::RemotingNG::AuthenticationFailedException. Since the stored hash is computed
+with that count, raising it for an existing server means that every user has to set a new
+password; until then, the clients of that server can be given a lower minimum through the
+Poco::RemotingNG::TCP::SCRAMClientAuthenticator constructor.
+
 
 !!Event Subscriptions
 

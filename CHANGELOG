@@ -317,6 +317,9 @@ Breaking Changes:
   file, SSHClient::setHostKeyVerifier() takes a function that accepts or rejects an unknown or
   changed key, and SSHClient::addToKnownHosts() records the key of the connected server. New:
   SSHClient::HostKey, SSHClient::HostKeyStatus and SSHClient::HostKeyVerifier.
+- PR #5838 Poco::RemotingNG::TCP::SCRAMClientAuthenticator refuses a server that announces fewer
+  than 4096 PBKDF2 iterations; the constructor takes a lower minimum. See the Remoting NG TCP
+  Transport User Guide.
 
 Security Fixes:
 

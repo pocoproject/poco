@@ -47,8 +47,18 @@ public:
 	static const std::string SCRAM_SHA1;
 		/// The name of the mechanism is "SCRAM-SHA-1".
 
-	SCRAMClientAuthenticator();
-		/// Creates the SCRAMClientAuthenticator.
+	static constexpr int MIN_ITERATIONS = 4096;
+		/// The default smallest PBKDF2 iteration count accepted from the server
+		/// (RFC 5802, section 5.1). continueAuthentication() throws
+		/// Poco::RemotingNG::AuthenticationFailedException for a smaller one.
+
+	explicit SCRAMClientAuthenticator(int minIterations = MIN_ITERATIONS);
+		/// Creates the SCRAMClientAuthenticator, which refuses a server that
+		/// announces fewer than minIterations PBKDF2 iterations.
+		///
+		/// A smaller minIterations is meant only for an existing server whose
+		/// stored password hashes use fewer iterations, until its users have set
+		/// new passwords.
 
 	~SCRAMClientAuthenticator() override;
 		/// Destroys the SCRAMClientAuthenticator.
@@ -70,6 +80,11 @@ protected:
 	};
 
 private:
+	void reset();
+		/// Forgets the credentials and the state of the conversation, so that
+		/// the next startAuthentication() begins a new one.
+
+	const int _minIterations;
 	State _state = STATE_INIT;
 	Credentials _creds;
 	std::string _nonce;
