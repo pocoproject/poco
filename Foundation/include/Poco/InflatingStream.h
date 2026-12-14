@@ -73,15 +73,33 @@ public:
 	int close();
 		/// Finishes up the stream.
 		///
-		/// Must be called when inflating to an output stream.
+		/// Must be called when inflating to an output stream; see
+		/// InflatingOutputStream::close().
 		/// For input streams, see InflatingInputStream::close().
 
 	void reset();
 		/// Resets the stream buffer so that another stream can be read
 		/// from the same underlying input stream.
 		///
-		/// After a stream ended normally, buffered input that follows
-		/// the stream is kept and read as the start of the next stream.
+		/// Decompressed data that has not been read yet is discarded.
+		/// If the stream has been read in part, the rest of it is
+		/// decompressed and discarded. If nothing of the stream has been
+		/// read yet, it is not skipped. If skipping the rest fails, the
+		/// exception is passed on and the stream buffer is not reset;
+		/// reads fail until reset() is called again, which does not skip
+		/// and continues as after a decompression error (see below).
+		///
+		/// If a read has reached the end of the underlying input stream
+		/// before the end of the stream, nothing is skipped, and the next
+		/// stream is read from the current position of the underlying
+		/// input stream.
+		///
+		/// In all other cases without an error, the next stream starts
+		/// with the data that follows the current stream. Buffered input
+		/// that has not been returned to the underlying stream is kept,
+		/// so the underlying stream must not be repositioned. See
+		/// InflatingInputStream::close() for returning trailing bytes
+		/// read ahead after the last stream.
 		///
 		/// After a decompression error, reads keep failing without
 		/// consuming more input until reset() is called. If the error was
@@ -90,9 +108,17 @@ public:
 		/// is kept, as after a normal end. For any other error, the end of
 		/// the failed stream cannot be determined, so buffered input is
 		/// discarded and the next stream is read from the current position
-		/// of the underlying input stream. Before calling reset(), the
-		/// caller may need to position the underlying stream at the start
-		/// of the next stream and call clear() on it.
+		/// of the underlying input stream. Only in this case and after an
+		/// early end of the underlying input stream, the caller may need
+		/// to position the underlying stream at the start of the next
+		/// stream and call clear() on it.
+		///
+		/// When inflating to an output stream, written data that has not
+		/// been inflated yet is inflated and written to the output stream,
+		/// and the output stream is flushed. If the stream is incomplete
+		/// or this fails, an IOException is thrown or the exception of the
+		/// output stream is passed on; the stream buffer is not reset, and
+		/// the next reset() discards the pending data.
 
 protected:
 	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
@@ -101,6 +127,7 @@ protected:
 
 private:
 	void rewindUnusedInput();
+	void finishOutput();
 
 	enum
 	{
@@ -117,6 +144,7 @@ private:
 	bool			_eof;
 	bool			_check;
 	bool			_failed;
+	bool			_inputEnded; // the underlying input stream ended before the end of the current stream
 };
 
 
@@ -186,7 +214,11 @@ public:
 		/// Finishes up the stream.
 		///
 		/// Must be called to ensure all data is properly written to
-		/// the target output stream.
+		/// the target output stream. If the compressed stream is
+		/// incomplete or writing to the target output stream fails,
+		/// throws an IOException or passes on the exception of the
+		/// target output stream. The target output stream is not used
+		/// after close(), also if close() throws.
 };
 
 
@@ -234,8 +266,8 @@ public:
 		/// Resets the zlib machinery so that another zlib stream can be read from
 		/// the same underlying input stream, and clears the stream state.
 		///
-		/// See InflatingStreamBuf::reset() for how buffered input is
-		/// handled after a decompression error.
+		/// See InflatingStreamBuf::reset() for what happens to unread
+		/// and buffered data.
 };
 
 
