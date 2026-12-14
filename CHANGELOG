@@ -320,6 +320,8 @@ Breaking Changes:
 - PR #5838 Poco::RemotingNG::TCP::SCRAMClientAuthenticator refuses a server that announces fewer
   than 4096 PBKDF2 iterations; the constructor takes a lower minimum. See the Remoting NG TCP
   Transport User Guide.
+- GH #4558 Poco::icompare(str, pos, ptr) and Poco::UTF8::icompare(str, pos, ptr) are deleted; use
+  icompare(str, pos, n, ptr). See the release notes.
 
 Security Fixes:
 
@@ -517,6 +519,8 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- PR #5900 Poco::icompare() and Poco::UTF8::icompare() limit a length such as std::string::npos to
+  the end of the string also when the position is above 0. See the release notes.
 - PR #5871 Poco::FastLogger: %s and %v of a PatternFormatter, and the logger field of Quill's
   default pattern, show the FastLogger name, empty for the root logger as for Logger::root().
   After setChannel() they showed an internal name such as app_v1. Messages of a Poco::Logger

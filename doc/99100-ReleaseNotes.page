@@ -227,9 +227,15 @@ runtime, and a chat service an application serves its users with.
     their default action, so the process ends by the signal itself instead of SIGABRT from
     <*std::abort()*>, and handlers installed before the <*Application*> is created stay in place.
     (GH #4778)
+  - <*Poco::icompare(str, pos, ptr)*> and <*Poco::UTF8::icompare(str, pos, ptr)*> are deleted:
+    <*icompare(str1, n, str2)*> takes a length where they take a position. Call
+    <*icompare(str, pos, n, ptr)*> with the length of the part to compare. (GH #4558)
 
 !!Bug Fixes and Improvements
 
+  - PR #5900 <*Poco::icompare()*> and <*Poco::UTF8::icompare()*> limit a length to the end of the
+    string also when the position is above 0, so that <*std::string::npos*> compares up to the
+    end, as in <*std::string::compare()*>.
   - GH #5450 <*Poco::XML::SAXParser*>, <*DOMParser*>: when a content handler throws, the events
     Expat still delivers for the current token (the end tag of an empty element and its namespace
     undeclarations) are no longer forwarded to the handlers. Since 1.15.4 the exception is stored

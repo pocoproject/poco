@@ -54,7 +54,9 @@ struct Foundation_API UTF8
 	[[nodiscard]] static int icompare(const std::string& str1, std::string::size_type pos1, std::string::size_type n1, const std::string& str2, std::string::size_type pos2, std::string::size_type n2);
 	[[nodiscard]] static int icompare(const std::string& str1, std::string::size_type pos1, std::string::size_type n, const std::string& str2, std::string::size_type pos2);
 	[[nodiscard]] static int icompare(const std::string& str, std::string::size_type pos, std::string::size_type n, const std::string::value_type* ptr);
-	[[nodiscard]] static int icompare(const std::string& str, std::string::size_type pos, const std::string::value_type* ptr);
+	static int icompare(const std::string& str, std::string::size_type pos, const std::string::value_type* ptr) = delete;
+		/// Not available: a call with a character pointer would otherwise select icompare(str1, n, str2),
+		/// which takes a length where this overload takes a position. Use icompare(str, pos, n, ptr).
 	[[nodiscard]] static int icompare(const std::string& str, const std::string::value_type* ptr);
 
 	[[nodiscard]] static std::string toUpper(const std::string& str);
