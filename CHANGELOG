@@ -308,6 +308,15 @@ Breaking Changes:
   length of the subject is searched. $n for a subpattern that took no part in the match is empty
   instead of throwing std::out_of_range. With RE_GLOBAL, a match that ends inside a UTF-8
   character (\C) throws Poco::RegularExpressionException, also with RE_NO_UTF8_CHECK.
+- PR #5833 Poco::SSH::SSHClient::connect() checks the host key of the server against the known
+  hosts files (~/.ssh/known_hosts and the global file of the system) and throws
+  Poco::SSH::SSHHostKeyException, after disconnecting, for a key that is not recorded there or
+  differs from the recorded key, where it used to accept any key and then send the credentials to
+  whoever answered. A UserKnownHostsFile or StrictHostKeyChecking in the configuration files of
+  OpenSSH does not override the check. SSHClient::setKnownHostsFile() names another known hosts
+  file, SSHClient::setHostKeyVerifier() takes a function that accepts or rejects an unknown or
+  changed key, and SSHClient::addToKnownHosts() records the key of the connected server. New:
+  SSHClient::HostKey, SSHClient::HostKeyStatus and SSHClient::HostKeyVerifier.
 
 Security Fixes:
 
