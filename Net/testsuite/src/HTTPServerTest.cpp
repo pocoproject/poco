@@ -326,6 +326,59 @@ namespace
 	}
 
 
+	class SocketDetachedMessageExceptionRequestHandler: public HTTPRequestHandler
+		/// Takes the socket of the session with detachSocket(), sends nothing and throws a Poco::Net::MessageException.
+	{
+	public:
+		SocketDetachedMessageExceptionRequestHandler() = default;
+		~SocketDetachedMessageExceptionRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse&) override;
+	};
+
+
+	void SocketDetachedMessageExceptionRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse&)
+	{
+		const Poco::Net::StreamSocket socket(static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket());
+		throw Poco::Net::MessageException("the handler failed");
+	}
+
+
+	class MultipartThrowingRequestHandler: public HTTPRequestHandler
+		/// Sends nothing and throws a Poco::Net::MultipartException.
+	{
+	public:
+		MultipartThrowingRequestHandler() = default;
+		~MultipartThrowingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override;
+	};
+
+
+	void MultipartThrowingRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse&)
+	{
+		throw Poco::Net::MultipartException("the handler failed");
+	}
+
+
+	class RespondingMessageExceptionRequestHandler: public HTTPRequestHandler
+		/// Sends a complete response and then throws a Poco::Net::MessageException.
+	{
+	public:
+		RespondingMessageExceptionRequestHandler() = default;
+		~RespondingMessageExceptionRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override;
+	};
+
+
+	void RespondingMessageExceptionRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse& response)
+	{
+		response.sendBuffer("ok", 2);
+		throw Poco::Net::MessageException("the handler failed");
+	}
+
+
 	class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	{
 	public:
@@ -371,6 +424,12 @@ namespace
 				return new SocketMovedOutThrowingRequestHandler;
 			else if (request.getURI() == "/socketDetachedThrows")
 				return new SocketDetachedThrowingRequestHandler;
+			else if (request.getURI() == "/socketDetachedThrowsMessage")
+				return new SocketDetachedMessageExceptionRequestHandler;
+			else if (request.getURI() == "/multipartThrows")
+				return new MultipartThrowingRequestHandler;
+			else if (request.getURI() == "/respondsThenThrowsMessage")
+				return new RespondingMessageExceptionRequestHandler;
 			else
 				return nullptr;
 		}
@@ -1606,17 +1665,69 @@ void HTTPServerTest::testSocketMovedOut()
 
 void HTTPServerTest::testSocketMovedOutThrows()
 {
-	assertOnlyHandlerExceptionReported("/socketMovedOutThrows");
+	assertOnlyHandlerExceptionReported("/socketMovedOutThrows", "Runtime exception: the handler failed");
 }
 
 
 void HTTPServerTest::testSocketDetachedThrows()
 {
-	assertOnlyHandlerExceptionReported("/socketDetachedThrows");
+	assertOnlyHandlerExceptionReported("/socketDetachedThrows", "Runtime exception: the handler failed");
 }
 
 
-void HTTPServerTest::assertOnlyHandlerExceptionReported(const std::string& uri)
+void HTTPServerTest::testSocketDetachedThrowsMessageException()
+{
+	assertOnlyHandlerExceptionReported("/socketDetachedThrowsMessage", "Malformed message: the handler failed");
+}
+
+
+void HTTPServerTest::testHandlerMessageExceptionOneResponse()
+{
+	assertOneResponseThenHandlerException("/multipartThrows", "HTTP/1.1 500", "Malformed multipart message: the handler failed");
+}
+
+
+void HTTPServerTest::testHandlerMessageExceptionAfterResponse()
+{
+	assertOneResponseThenHandlerException("/respondsThenThrowsMessage", "HTTP/1.1 200", "Malformed message: the handler failed");
+}
+
+
+void HTTPServerTest::assertOneResponseThenHandlerException(const std::string& uri, const std::string& statusLine, const std::string& exceptionText)
+{
+	const Poco::Timespan END_TIMEOUT(5, 0);
+	const Poco::Timespan CHECK_INTERVAL(0, 10000);
+
+	TextErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+
+	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+	HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+	srv.start();
+
+	Poco::Net::StreamSocket cs(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+	cs.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+	const std::string request("GET " + uri + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+	cs.sendBytes(request.data(), static_cast<int>(request.size()));
+
+	const std::optional<std::string> response = receiveUntilClosed(cs);
+	assertTrue (response.has_value());
+	assertTrue (response->compare(0, statusLine.size(), statusLine) == 0);
+	assertTrue (response->find("HTTP/1.1", statusLine.size()) == std::string::npos);
+
+	// The session closes the connection before the exception reaches the ErrorHandler.
+	const Poco::Clock closed;
+	while (srv.currentConnections() > 0 && closed.elapsed() < END_TIMEOUT.totalMicroseconds())
+	{
+		Poco::Thread::sleep(static_cast<long>(CHECK_INTERVAL.totalMilliseconds()));
+	}
+	assertEqual (0, srv.currentConnections());
+	assertEqual (1, handler.reports());
+	assertEqual (exceptionText, handler.text());
+}
+
+
+void HTTPServerTest::assertOnlyHandlerExceptionReported(const std::string& uri, const std::string& exceptionText)
 {
 	const Poco::Timespan RECEIVE_TIMEOUT(5, 0);
 
@@ -1640,7 +1751,7 @@ void HTTPServerTest::assertOnlyHandlerExceptionReported(const std::string& uri)
 		char c = 0;
 		assertEqual (0, cs.receiveBytes(&c, 1));
 		assertEqual (1, handler.reports());
-		assertEqual ("Runtime exception: the handler failed", handler.text());
+		assertEqual (exceptionText, handler.text());
 	}
 }
 
@@ -1691,6 +1802,9 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketMovedOut);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketMovedOutThrows);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketDetachedThrows);
+	CppUnit_addTest(pSuite, HTTPServerTest, testSocketDetachedThrowsMessageException);
+	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerMessageExceptionOneResponse);
+	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerMessageExceptionAfterResponse);
 
 	return pSuite;
 }

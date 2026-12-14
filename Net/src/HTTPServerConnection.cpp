@@ -59,6 +59,16 @@ namespace
 			return false;
 		}
 	}
+
+	// Rethrows the network exception of the session if there is one, else the exception being handled.
+	[[noreturn]] void rethrowException(const HTTPServerSession& session)
+	{
+		if (session.networkException() != nullptr)
+		{
+			session.networkException()->rethrow();
+		}
+		throw;
+	}
 }
 
 
@@ -103,6 +113,7 @@ void HTTPServerConnection::run()
 			if (_stopped) break;
 			throw;
 		}
+		bool requestRead = false;
 		try
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
@@ -110,6 +121,7 @@ void HTTPServerConnection::run()
 			{
 				std::optional<HTTPServerResponseImpl> response(std::in_place, session);
 				HTTPServerRequestImpl request(*response, session, _pParams);
+				requestRead = true;
 
 				Poco::Timestamp now;
 				response->setDate(now);
@@ -168,15 +180,13 @@ void HTTPServerConnection::run()
 		}
 		catch (MessageException&)
 		{
-			sendErrorResponse(session, HTTPResponse::HTTP_BAD_REQUEST);
+			// Only a request that cannot be read gets 400; the inner catch responds to one that was read.
+			if (requestRead) rethrowException(session);
+			else sendErrorResponse(session, HTTPResponse::HTTP_BAD_REQUEST);
 		}
 		catch (Poco::Exception&)
 		{
-			if (session.networkException())
-			{
-				session.networkException()->rethrow();
-			}
-			else throw;
+			rethrowException(session);
 		}
 	}
 }
