@@ -43,6 +43,7 @@ public:
 	void testByteOrderMacros();
 	void testScoped();
 	void testMoveNoexcept();
+	void testTryParseIntoScopedAddress();
 	void testMask();
 
 	void setUp() override;

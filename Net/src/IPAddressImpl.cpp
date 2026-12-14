@@ -17,9 +17,8 @@
 #endif
 
 
-#include "Poco/Net/IPAddressImpl.h"
+#include "IPAddressImpl.h"
 #include "Poco/Net/NetException.h"
-#include "Poco/RefCountedObject.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/ByteOrder.h"
 #include "Poco/String.h"
@@ -27,7 +26,6 @@
 #include <optional>
 
 
-using Poco::RefCountedObject;
 using Poco::NumberFormatter;
 using Poco::toLower;
 using Poco::UInt8;
@@ -63,21 +61,6 @@ namespace Poco::Net::Impl {
 
 
 //
-// IPAddressImpl
-//
-
-
-IPAddressImpl::IPAddressImpl()
-{
-}
-
-
-IPAddressImpl::~IPAddressImpl()
-{
-}
-
-
-//
 // IPv4AddressImpl
 //
 
@@ -101,23 +84,6 @@ IPv4AddressImpl::IPv4AddressImpl(unsigned prefix)
 }
 
 
-IPv4AddressImpl::IPv4AddressImpl(const IPv4AddressImpl& addr):
-	IPAddressImpl()
-{
-	std::memcpy(&_addr, &addr._addr, sizeof(_addr));
-}
-
-
-IPv4AddressImpl& IPv4AddressImpl::operator = (const IPv4AddressImpl& addr)
-{
-	if (this == &addr)
-		return *this;
-
-	std::memcpy(&_addr, &addr._addr, sizeof(_addr));
-	return *this;
-}
-
-
 std::string IPv4AddressImpl::toString() const
 {
 	const UInt8* bytes = reinterpret_cast<const UInt8*>(&_addr);
@@ -134,39 +100,15 @@ std::string IPv4AddressImpl::toString() const
 }
 
 
-poco_socklen_t IPv4AddressImpl::length() const
-{
-	return sizeof(_addr);
-}
-
-
 const void* IPv4AddressImpl::addr() const
 {
 	return &_addr;
 }
 
 
-IPAddressImpl::Family IPv4AddressImpl::family() const
-{
-	return AddressFamily::IPv4;
-}
-
-
-int IPv4AddressImpl::af() const
-{
-	return AF_INET;
-}
-
-
 unsigned IPv4AddressImpl::prefixLength() const
 {
 	return maskBits(ntohl(_addr.s_addr), 32);
-}
-
-
-Poco::UInt32 IPv4AddressImpl::scope() const
-{
-	return 0;
 }
 
 
@@ -282,21 +224,6 @@ std::optional<IPv4AddressImpl> IPv4AddressImpl::tryParse(const std::string& addr
 }
 
 
-void IPv4AddressImpl::mask(const IPAddressImpl* pMask, const IPAddressImpl* pSet)
-{
-	poco_assert (pMask->af() == AF_INET && pSet->af() == AF_INET);
-
-	_addr.s_addr &= static_cast<const IPv4AddressImpl*>(pMask)->_addr.s_addr;
-	_addr.s_addr |= static_cast<const IPv4AddressImpl*>(pSet)->_addr.s_addr & ~static_cast<const IPv4AddressImpl*>(pMask)->_addr.s_addr;
-}
-
-
-IPAddressImpl* IPv4AddressImpl::clone() const
-{
-	return new IPv4AddressImpl(&_addr);
-}
-
-
 IPv4AddressImpl IPv4AddressImpl::operator & (const IPv4AddressImpl& addr) const
 {
 	IPv4AddressImpl result(&_addr);
@@ -329,18 +256,6 @@ IPv4AddressImpl result(&_addr);
 }
 
 
-bool IPv4AddressImpl::operator == (const IPv4AddressImpl& addr) const
-{
-	return 0 == std::memcmp(&addr._addr, &_addr, sizeof(_addr));
-}
-
-
-bool IPv4AddressImpl::operator != (const IPv4AddressImpl& addr) const
-{
-	return !(*this == addr);
-}
-
-
 #if defined(POCO_HAVE_IPv6)
 
 
@@ -364,25 +279,6 @@ IPv6AddressImpl::IPv6AddressImpl(const void* addr): _scope(0)
 IPv6AddressImpl::IPv6AddressImpl(const void* addr, Poco::UInt32 scope): _scope(scope)
 {
 	std::memcpy(&_addr, addr, sizeof(_addr));
-}
-
-
-IPv6AddressImpl::IPv6AddressImpl(const IPv6AddressImpl& addr):
-	IPAddressImpl(),
-	_scope(addr._scope)
-{
-	std::memcpy((void*) &_addr, (void*) &addr._addr, sizeof(_addr));
-}
-
-
-IPv6AddressImpl& IPv6AddressImpl::operator = (const IPv6AddressImpl& addr)
-{
-	if (this == &addr)
-		return *this;
-
-	_scope = addr._scope;
-	std::memcpy(&_addr, &addr._addr, sizeof(_addr));
-	return *this;
 }
 
 
@@ -488,27 +384,9 @@ std::string IPv6AddressImpl::toString() const
 }
 
 
-poco_socklen_t IPv6AddressImpl::length() const
-{
-	return sizeof(_addr);
-}
-
-
 const void* IPv6AddressImpl::addr() const
 {
 	return &_addr;
-}
-
-
-IPAddressImpl::Family IPv6AddressImpl::family() const
-{
-	return AddressFamily::IPv6;
-}
-
-
-int IPv6AddressImpl::af() const
-{
-	return AF_INET6;
 }
 
 
@@ -703,18 +581,6 @@ IPv6AddressImpl IPv6AddressImpl::parse(const std::string& addr)
 			return IPv6AddressImpl();
 	}
 #endif
-}
-
-
-void IPv6AddressImpl::mask(const IPAddressImpl* pMask, const IPAddressImpl* pSet)
-{
-	throw Poco::NotImplementedException("mask() is only supported for IPv4 addresses");
-}
-
-
-IPAddressImpl* IPv6AddressImpl::clone() const
-{
-	return new IPv6AddressImpl(*this);
 }
 
 

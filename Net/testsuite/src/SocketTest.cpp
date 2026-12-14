@@ -71,7 +71,6 @@ using Poco::Timespan;
 using Poco::Stopwatch;
 using Poco::TimeoutException;
 using Poco::InvalidArgumentException;
-using Poco::NullPointerException;
 using Poco::Buffer;
 using Poco::FIFOBuffer;
 using Poco::Path;
@@ -968,27 +967,18 @@ void SocketTest::testSwap()
 void SocketTest::testMovedFromAddress()
 {
 	SocketAddress movedFrom("127.0.0.1", 0);
-	const SocketAddress target(std::move(movedFrom));
-
-	StreamSocket ss;
-	try
-	{
-		ss.connect(movedFrom); // NOLINT(bugprone-use-after-move)
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+	const SocketAddress target(std::move(movedFrom)); // NOLINT(performance-move-const-arg)
+	const SocketAddress& moved = movedFrom; // NOLINT(bugprone-use-after-move)
+	assertTrue (moved == target);
 
 	ServerSocket srv;
-	try
-	{
-		srv.bind(movedFrom);
-		fail("must throw");
-	}
-	catch (NullPointerException&)
-	{
-	}
+	srv.bind(moved);
+	srv.listen();
+	assertTrue (srv.address().host() == target.host());
+
+	StreamSocket ss;
+	ss.connect(srv.address());
+	assertTrue (ss.peerAddress() == srv.address());
 }
 
 

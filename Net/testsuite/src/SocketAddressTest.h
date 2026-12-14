@@ -29,6 +29,12 @@ public:
 	void testSocketAddress6();
 	void testSocketAddressUnixLocal();
 	void testMoveNoexcept();
+	void testCopyMoveAcrossFamilies();
+	void testDefaultConstructed();
+	void testInitChangesFamily();
+	void testEqualityAcrossFamilies();
+	void testUnixLocalFromNative();
+	void testAddressLengthField();
 
 	void setUp() override;
 	void tearDown() override;
