@@ -207,6 +207,24 @@ void ICMPSocketTest::testReplyFromOtherAddress()
 }
 
 
+void ICMPSocketTest::testReplyTimeSmallDataSize()
+{
+	if (!icmpAvailable()) return;
+
+	// The data of the request has no room for a send time.
+	ICMPSocket socket(IPAddress::IPv4, 0);
+	SocketAddress addr("127.0.0.1:0");
+
+	Stopwatch sw;
+	sw.start();
+	socket.sendTo(addr);
+	const int elapsed = socket.receiveFrom(addr);
+	sw.stop();
+	// One millisecond for the rounding of two different clocks.
+	assertTrue (elapsed >= 0 && elapsed <= sw.elapsed() / Timespan::MILLISECONDS + 1);
+}
+
+
 void ICMPSocketTest::testAssign()
 {
 	if (!icmpAvailable()) return;
@@ -313,6 +331,7 @@ CppUnit::Test* ICMPSocketTest::suite()
 	CppUnit_addTest(pSuite, ICMPSocketTest, testPacketDataSizeLimit);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testPacketSetDataSizeLimit);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testReplyFromOtherAddress);
+	CppUnit_addTest(pSuite, ICMPSocketTest, testReplyTimeSmallDataSize);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testSendToReceiveFrom);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testAssign);
 	CppUnit_addTest(pSuite, ICMPSocketTest, testMTULoopback);
