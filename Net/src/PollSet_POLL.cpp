@@ -75,7 +75,24 @@ public:
 			_removeSet.insert(fd);
 			_addMap[fd] = mode;
 		}
-		else _addMap[fd] |= mode;
+		else
+		{
+			// The mode of a socket that has a pollfd is added there, as update() sets
+			// it; a second pollfd would stay until the socket is removed.
+			bool polled = false;
+			if (inSet && !_removeSet.contains(fd))
+			{
+				for (auto& pfd : _pollfds | std::views::drop(1))
+				{
+					if (pfd.fd == fd)
+					{
+						setMode(pfd.events, mode);
+						polled = true;
+					}
+				}
+			}
+			if (!polled) _addMap[fd] |= mode;
+		}
 		// A pending removal is kept: it drops the pollfd of a removed or replaced
 		// socket, while the new mode is added from _addMap after it.
 		_socketMap[fd] = socket;
