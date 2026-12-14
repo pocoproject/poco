@@ -13,8 +13,11 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/SSLException.h"
 #include "Poco/Net/X509Certificate.h"
+#include "Poco/Exception.h"
+#include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 
 
 using Poco::Net::X509Certificate;
@@ -282,6 +285,146 @@ void X509CertificateTest::testVerifyIgnoresOtherCertificateErrors()
 }
 
 
+void X509CertificateTest::testMovedFrom()
+{
+	std::istringstream istr(ISSUED_CERT);
+	X509Certificate cert(istr);
+	const X509Certificate moved(std::move(cert));
+	const X509Certificate& movedFrom = cert; // NOLINT(bugprone-use-after-move)
+	assertTrue (movedFrom.system() == nullptr);
+	assertTrue (movedFrom.issuerName().empty());
+	assertTrue (movedFrom.subjectName().empty());
+
+	X509Certificate copy(movedFrom);
+	assertTrue (copy.system() == nullptr);
+	X509Certificate assigned(moved);
+	assigned = movedFrom;
+	assertTrue (assigned.system() == nullptr);
+	assigned = std::move(copy);
+	assertTrue (assigned.system() == nullptr);
+
+	std::string commonName;
+	std::set<std::string> domainNames;
+
+	try
+	{
+		(void) movedFrom.issuerName(X509Certificate::NID_COMMON_NAME);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.subjectName(X509Certificate::NID_COMMON_NAME);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.commonName();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		movedFrom.extractNames(commonName, domainNames);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.validFrom();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.expiresOn();
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.issuedBy(moved);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) moved.issuedBy(movedFrom);
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) movedFrom.verify("www.example.com");
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	try
+	{
+		(void) X509Certificate::verify(movedFrom, "www.example.com");
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+
+	assertEqual (std::string("server.example.com"), moved.commonName());
+	assertTrue (moved.verify("www.example.com"));
+}
+
+
+void X509CertificateTest::testMoveAssign()
+{
+	std::istringstream issuedStream(ISSUED_CERT);
+	X509Certificate cert(issuedStream);
+	const std::string subjectName = cert.subjectName();
+	X509Certificate& self = cert;
+	cert = std::move(self);
+	assertTrue (cert.system() != nullptr);
+	assertEqual (subjectName, cert.subjectName());
+	assertEqual (std::string("server.example.com"), cert.commonName());
+	assertTrue (cert.verify("www.example.com"));
+
+	std::istringstream wildcardStream(WILDCARD_CERT);
+	X509Certificate target(wildcardStream);
+	target = std::move(cert);
+	const X509Certificate& movedFrom = cert; // NOLINT(bugprone-use-after-move)
+	assertTrue (movedFrom.system() == nullptr);
+	assertEqual (subjectName, target.subjectName());
+	assertEqual (std::string("server.example.com"), target.commonName());
+	assertTrue (target.verify("www.example.com"));
+	assertFalse (target.verify("foo.example.com"));
+}
+
+
 void X509CertificateTest::testInvalidCertificateExceptionName()
 {
 	assertEqual (std::string("Invalid certificate"), std::string(Poco::Net::InvalidCertificateException().name()));
@@ -315,6 +458,8 @@ CppUnit::Test* X509CertificateTest::suite()
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyExpired);
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyIssuedCertificate);
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyIgnoresOtherCertificateErrors);
+	CppUnit_addTest(pSuite, X509CertificateTest, testMovedFrom);
+	CppUnit_addTest(pSuite, X509CertificateTest, testMoveAssign);
 	CppUnit_addTest(pSuite, X509CertificateTest, testInvalidCertificateExceptionName);
 
 	return pSuite;

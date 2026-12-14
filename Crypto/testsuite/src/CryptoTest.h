@@ -44,6 +44,7 @@ public:
 	void testCertificateSubjectAltName();
 	void testCertificateDuplicate();
 	void testCertificateSelfAssignment();
+	void testCertificateMovedFrom();
 	void testCertificateSaveCannotCreateFile();
 	void testCertificateLoadNotPEM();
 	void testCertificate();

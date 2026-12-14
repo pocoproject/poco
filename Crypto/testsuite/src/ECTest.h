@@ -39,6 +39,7 @@ public:
 	void testCurveNIDDefaultName();
 	void testUnknownCurveName();
 	void testNotECKey();
+	void testMoveKeepsKey();
 #ifndef OPENSSL_NO_SM2
 	void testSM2Key();
 #endif

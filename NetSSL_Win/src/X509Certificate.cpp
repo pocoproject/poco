@@ -201,6 +201,9 @@ X509Certificate& X509Certificate::operator = (const X509Certificate& cert)
 
 X509Certificate& X509Certificate::operator = (X509Certificate&& cert) noexcept
 {
+	if (&cert == this) return *this;
+
+	if (_pCert != nullptr) CertFreeCertificateContext(_pCert);
 	_issuerName = std::move(cert._issuerName);
 	_subjectName = std::move(cert._subjectName);
 	_pCert = cert._pCert; cert._pCert = nullptr;
@@ -310,9 +313,10 @@ std::string X509Certificate::commonName() const
 std::string X509Certificate::issuerName(NID nid) const
 {
 	std::string result;
-	DWORD size = CertGetNameStringW(_pCert, CERT_NAME_ATTR_TYPE, CERT_NAME_ISSUER_FLAG, nid2oid(nid), nullptr, 0);
+	PCCERT_CONTEXT pCert = checkedCertificate();
+	DWORD size = CertGetNameStringW(pCert, CERT_NAME_ATTR_TYPE, CERT_NAME_ISSUER_FLAG, nid2oid(nid), nullptr, 0);
 	Poco::Buffer<wchar_t> data(size);
-	CertGetNameStringW(_pCert, CERT_NAME_ATTR_TYPE, CERT_NAME_ISSUER_FLAG, nid2oid(nid), data.begin(), size);
+	CertGetNameStringW(pCert, CERT_NAME_ATTR_TYPE, CERT_NAME_ISSUER_FLAG, nid2oid(nid), data.begin(), size);
 	Poco::UnicodeConverter::convert(data.begin(), result);
 	return result;
 }
@@ -321,9 +325,10 @@ std::string X509Certificate::issuerName(NID nid) const
 std::string X509Certificate::subjectName(NID nid) const
 {
 	std::string result;
-	DWORD size = CertGetNameStringW(_pCert, CERT_NAME_ATTR_TYPE, 0, nid2oid(nid), nullptr, 0);
+	PCCERT_CONTEXT pCert = checkedCertificate();
+	DWORD size = CertGetNameStringW(pCert, CERT_NAME_ATTR_TYPE, 0, nid2oid(nid), nullptr, 0);
 	Poco::Buffer<wchar_t> data(size);
-	CertGetNameStringW(_pCert, CERT_NAME_ATTR_TYPE, 0, nid2oid(nid), data.begin(), size);
+	CertGetNameStringW(pCert, CERT_NAME_ATTR_TYPE, 0, nid2oid(nid), data.begin(), size);
 	Poco::UnicodeConverter::convert(data.begin(), result);
 	return result;
 }
@@ -332,7 +337,7 @@ std::string X509Certificate::subjectName(NID nid) const
 void X509Certificate::extractNames(std::string& cmnName, std::set<std::string>& domainNames) const
 {
 	cmnName = commonName();
-	domainNames = subjectAltNameDNSNames(_pCert);
+	domainNames = subjectAltNameDNSNames(checkedCertificate());
 	if (!cmnName.empty() && domainNames.empty())
 	{
 		domainNames.insert(cmnName);
@@ -342,20 +347,24 @@ void X509Certificate::extractNames(std::string& cmnName, std::set<std::string>& 
 
 Poco::DateTime X509Certificate::validFrom() const
 {
-	Poco::Timestamp ts = Poco::Timestamp::fromFileTimeNP(_pCert->pCertInfo->NotBefore.dwLowDateTime, _pCert->pCertInfo->NotBefore.dwHighDateTime);
+	const CERT_INFO* pInfo = checkedCertificate()->pCertInfo;
+	Poco::Timestamp ts = Poco::Timestamp::fromFileTimeNP(pInfo->NotBefore.dwLowDateTime, pInfo->NotBefore.dwHighDateTime);
 	return Poco::DateTime(ts);
 }
 
 
 Poco::DateTime X509Certificate::expiresOn() const
 {
-	Poco::Timestamp ts = Poco::Timestamp::fromFileTimeNP(_pCert->pCertInfo->NotAfter.dwLowDateTime, _pCert->pCertInfo->NotAfter.dwHighDateTime);
+	const CERT_INFO* pInfo = checkedCertificate()->pCertInfo;
+	Poco::Timestamp ts = Poco::Timestamp::fromFileTimeNP(pInfo->NotAfter.dwLowDateTime, pInfo->NotAfter.dwHighDateTime);
 	return Poco::DateTime(ts);
 }
 
 
 bool X509Certificate::issuedBy(const X509Certificate& issuerCertificate) const
 {
+	PCCERT_CONTEXT pCert = checkedCertificate();
+	PCCERT_CONTEXT pIssuerCert = issuerCertificate.checkedCertificate();
 	CERT_CHAIN_PARA chainPara;
 	PCCERT_CHAIN_CONTEXT pChainContext = nullptr;
 	std::memset(&chainPara, 0, sizeof(chainPara));
@@ -363,7 +372,7 @@ bool X509Certificate::issuedBy(const X509Certificate& issuerCertificate) const
 
 	if (!CertGetCertificateChain(
 							nullptr,
-							_pCert,
+							pCert,
 							nullptr,
 							nullptr,
 							&chainPara,
@@ -380,9 +389,9 @@ bool X509Certificate::issuedBy(const X509Certificate& issuerCertificate) const
 		for (DWORD k = 0; k < pChainContext->rgpChain[i]->cElement && !result; k++)
 		{
 			PCCERT_CONTEXT pChainCert = pChainContext->rgpChain[i]->rgpElement[k]->pCertContext;
-			if (CertCompareCertificate(X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, issuerCertificate.system()->pCertInfo, pChainCert->pCertInfo))
+			if (CertCompareCertificate(X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, pIssuerCert->pCertInfo, pChainCert->pCertInfo))
 			{
-				if (CertComparePublicKeyInfo(X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, &issuerCertificate.system()->pCertInfo->SubjectPublicKeyInfo, &pChainCert->pCertInfo->SubjectPublicKeyInfo))
+				if (CertComparePublicKeyInfo(X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, &pIssuerCert->pCertInfo->SubjectPublicKeyInfo, &pChainCert->pCertInfo->SubjectPublicKeyInfo))
 				{
 					result = true;
 				}
@@ -539,6 +548,7 @@ bool X509Certificate::verify(const std::string& hostName) const
 
 bool X509Certificate::verify(const Poco::Net::X509Certificate& certificate, const std::string& hostName)
 {
+	PCCERT_CONTEXT pCert = certificate.checkedCertificate();
 	// matchWildcard() does not look at the leftmost label, so a NUL there would pass; a host to connect to is never a wildcard or a pattern.
 	if (hostName.empty() || hostName.front() == '.' || hostName.find("..") != std::string::npos ||
 		hostName.find('\0') != std::string::npos || hostName.find('*') != std::string::npos)
@@ -547,10 +557,10 @@ bool X509Certificate::verify(const Poco::Net::X509Certificate& certificate, cons
 	IPAddress ip;
 	if (IPAddress::tryParse(hostName, ip))
 	{
-		return subjectAltNameHasAddress(certificate.system(), ip);
+		return subjectAltNameHasAddress(pCert, ip);
 	}
 
-	const std::set<std::string> domainNames = subjectAltNameDNSNames(certificate.system());
+	const std::set<std::string> domainNames = subjectAltNameDNSNames(pCert);
 	return std::any_of(domainNames.begin(), domainNames.end(), [&hostName](const std::string& name)
 	{
 		if (containsWildcards(name))

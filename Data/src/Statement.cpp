@@ -278,6 +278,8 @@ Statement& Statement::operator = (const Statement& stmt)
 
 Statement& Statement::operator = (Statement&& stmt) noexcept
 {
+	if (&stmt == this) return *this;
+
 	_pParseResult = std::move(stmt._pParseResult);
 	_parseError = std::move(stmt._parseError);
 	_pImpl = std::move(stmt._pImpl);

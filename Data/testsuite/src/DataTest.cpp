@@ -233,6 +233,29 @@ void DataTest::testStatementSwap()
 }
 
 
+void DataTest::testStatementMovedFrom()
+{
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	Statement stmt = (sess << "SELECT * FROM Strings");
+	Statement moved(std::move(stmt));
+	const Statement& movedFrom = stmt; // NOLINT(bugprone-use-after-move)
+
+	Statement copy(movedFrom);
+	try { (void) copy.execute(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+
+	Statement assigned(sess);
+	assigned = movedFrom;
+	try { (void) assigned.toString(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+
+	// a self-move leaves the statement as it was
+	Statement& self = moved;
+	moved = std::move(self);
+	assertEqual ("SELECT * FROM Strings"s, moved.toString());
+}
+
+
 void DataTest::testFeatures()
 {
 	Session sess(SessionFactory::instance().create("test", "cs"));
@@ -2217,6 +2240,36 @@ void DataTest::testRecordSetMovedFrom()
 }
 
 
+void DataTest::testRecordSetCopyMovedFrom()
+{
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	RecordSet rs(sess, "SELECT * FROM Strings");
+	RecordSet moved(std::move(rs));
+	const RecordSet& movedFrom = rs; // NOLINT(bugprone-use-after-move)
+
+	RecordSet copy(movedFrom);
+	assertTrue (copy.begin() == copy.end());
+	try { (void) copy.columnCount(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+
+	RecordSet assigned(sess, "SELECT * FROM Strings");
+	assigned = movedFrom;
+	assertTrue (assigned.begin() == assigned.end());
+	try { (void) assigned.columnCount(); fail ("must fail"); }
+	catch (NullPointerException&) { }
+
+	// the assigned recordset keeps its RowFilter
+	RecordSet filtered(sess, "SELECT * FROM Strings");
+	RowFilter::Ptr pFilter = new RowFilter(&filtered);
+	pFilter->add("str0", RowFilter::VALUE_EQUAL, std::string("1"));
+	filtered = movedFrom;
+	assertTrue (filtered.isFiltered());
+
+	assigned = moved;
+	assertEqual (moved.columnCount(), assigned.columnCount());
+}
+
+
 void DataTest::testRecordSetMoveFilter()
 {
 	Session sess(SessionFactory::instance().create("test", "cs"));
@@ -3345,6 +3398,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testStatementFormatting);
 	CppUnit_addTest(pSuite, DataTest, testStatementMoveAssignment);
 	CppUnit_addTest(pSuite, DataTest, testStatementSwap);
+	CppUnit_addTest(pSuite, DataTest, testStatementMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testFeatures);
 	CppUnit_addTest(pSuite, DataTest, testProperties);
 	CppUnit_addTest(pSuite, DataTest, testLOB);
@@ -3376,6 +3430,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSessionNullImpl);
 	CppUnit_addTest(pSuite, DataTest, testSessionMoveClose);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMovedFrom);
+	CppUnit_addTest(pSuite, DataTest, testRecordSetCopyMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);
 	CppUnit_addTest(pSuite, DataTest, testTransactionNotConnected);

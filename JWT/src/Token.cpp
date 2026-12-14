@@ -33,6 +33,17 @@ const std::string Token::CLAIM_CONTENT_TYPE("cty");
 const std::string Token::EMPTY;
 
 
+namespace {
+
+[[nodiscard]] Poco::JSON::Object::Ptr copyObject(const Poco::JSON::Object::Ptr& pObject)
+{
+	if (pObject == nullptr) return nullptr;
+	return new Poco::JSON::Object(*pObject);
+}
+
+} // namespace
+
+
 Token::Token():
 	_pHeader(new Poco::JSON::Object),
 	_pPayload(new Poco::JSON::Object)
@@ -51,8 +62,8 @@ Token::Token(const std::string& token)
 
 
 Token::Token(const Token& token):
-	_pHeader(new Poco::JSON::Object(*token._pHeader)),
-	_pPayload(new Poco::JSON::Object(*token._pPayload)),
+	_pHeader(copyObject(token._pHeader)),
+	_pPayload(copyObject(token._pPayload)),
 	_signature(token._signature)
 {
 }
@@ -81,8 +92,8 @@ Token& Token::operator = (const Token& token)
 {
 	if (&token != this)
 	{
-		Poco::JSON::Object::Ptr pHeader  = new Poco::JSON::Object(*token._pHeader);
-		Poco::JSON::Object::Ptr pPayload = new Poco::JSON::Object(*token._pPayload);
+		Poco::JSON::Object::Ptr pHeader  = copyObject(token._pHeader);
+		Poco::JSON::Object::Ptr pPayload = copyObject(token._pPayload);
 		std::string signature = token._signature;
 
 		std::swap(_pHeader, pHeader);
@@ -95,6 +106,8 @@ Token& Token::operator = (const Token& token)
 
 Token& Token::operator = (Token&& token) noexcept
 {
+	if (&token == this) return *this;
+
 	_pHeader = std::move(token._pHeader);
 	_pPayload = std::move(token._pPayload);
 	_signature = std::move(token._signature);

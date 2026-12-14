@@ -32,6 +32,7 @@ public:
 	void testSerialize();
 	void testAssign();
 	void testAudience();
+	void testMovedFrom();
 
 	static CppUnit::Test* suite();
 };

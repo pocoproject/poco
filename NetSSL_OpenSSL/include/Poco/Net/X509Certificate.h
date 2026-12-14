@@ -64,6 +64,7 @@ public:
 
 	X509Certificate(X509Certificate&& cert) noexcept;
 		/// Creates the certificate by moving another one.
+		/// The moved-from certificate holds no OpenSSL certificate, as a moved-from Poco::Crypto::X509Certificate.
 
 	X509Certificate& operator = (const Poco::Crypto::X509Certificate& cert);
 		/// Assigns a certificate.
@@ -73,6 +74,7 @@ public:
 
 	X509Certificate& operator = (X509Certificate&& cert) noexcept;
 		/// Moves a certificate.
+		/// The moved-from certificate holds no OpenSSL certificate, as a moved-from Poco::Crypto::X509Certificate.
 
 	~X509Certificate();
 		/// Destroys the X509Certificate.

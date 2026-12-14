@@ -218,11 +218,12 @@ void X509Certificate::load(const std::string& path)
 
 void X509Certificate::save(std::ostream& stream) const
 {
+	X509* pCert = checkedCertificate();
 	BIO *pBIO = BIO_new(BIO_s_mem());
 	if (!pBIO) throw Poco::IOException("Cannot create BIO for writing certificate");
 	try
 	{
-		if (!PEM_write_bio_X509(pBIO, _pCert))
+		if (!PEM_write_bio_X509(pBIO, pCert))
 			throw Poco::IOException("Failed to write certificate to stream");
 
 		char *pData;
@@ -241,6 +242,7 @@ void X509Certificate::save(std::ostream& stream) const
 
 void X509Certificate::save(const std::string& path) const
 {
+	X509* pCert = checkedCertificate();
 	BIO *pBIO = BIO_new(BIO_s_file());
 	if (!pBIO) throw Poco::IOException("Cannot create BIO for reading certificate file", path);
 	if (!BIO_write_filename(pBIO, const_cast<char*>(path.c_str())))
@@ -252,7 +254,7 @@ void X509Certificate::save(const std::string& path) const
 	try
 	{
 		// The file BIO buffers, so a write error may be reported only by the flush.
-		if (!PEM_write_bio_X509(pBIO, _pCert) || BIO_flush(pBIO) <= 0)
+		if (!PEM_write_bio_X509(pBIO, pCert) || BIO_flush(pBIO) <= 0)
 		{
 			std::string msg("Failed to write certificate to file");
 			throw Poco::WriteFileException(getError(msg), path);
@@ -318,7 +320,7 @@ std::string X509Certificate::commonName() const
 
 std::string X509Certificate::issuerName(NID nid) const
 {
-	if (auto issuer = X509_get_issuer_name(_pCert))
+	if (auto issuer = X509_get_issuer_name(checkedCertificate()))
 		return nameEntryText(issuer, nid);
 	return std::string();
 }
@@ -326,7 +328,7 @@ std::string X509Certificate::issuerName(NID nid) const
 
 std::string X509Certificate::subjectName(NID nid) const
 {
-	if (auto subj = X509_get_subject_name(_pCert))
+	if (auto subj = X509_get_subject_name(checkedCertificate()))
 		return nameEntryText(subj, nid);
 	return std::string();
 }
@@ -336,7 +338,7 @@ void X509Certificate::extractNames(std::string& cmnName, std::set<std::string>& 
 {
 	domainNames.clear();
 	int critical = -1;
-	if (STACK_OF(GENERAL_NAME) *names = static_cast<STACK_OF(GENERAL_NAME) *>( X509_get_ext_d2i(_pCert, NID_subject_alt_name, &critical, nullptr))) {
+	if (STACK_OF(GENERAL_NAME) *names = static_cast<STACK_OF(GENERAL_NAME) *>( X509_get_ext_d2i(checkedCertificate(), NID_subject_alt_name, &critical, nullptr))) {
 		for (int i = 0; i < sk_GENERAL_NAME_num(names); ++i)
 		{
 			const GENERAL_NAME* name = sk_GENERAL_NAME_value(names, i);
@@ -365,7 +367,7 @@ void X509Certificate::extractNames(std::string& cmnName, std::set<std::string>& 
 
 Poco::DateTime X509Certificate::validFrom() const
 {
-	const ASN1_TIME* certTime = X509_get0_notBefore(_pCert);
+	const ASN1_TIME* certTime = X509_get0_notBefore(checkedCertificate());
 	auto certTimeType = ASN1_STRING_type(certTime);
 	std::string dateTime(reinterpret_cast<const char*>(ASN1_STRING_get0_data(certTime)), ASN1_STRING_length(certTime));
 	int tzd;
@@ -386,7 +388,7 @@ Poco::DateTime X509Certificate::validFrom() const
 
 Poco::DateTime X509Certificate::expiresOn() const
 {
-	const ASN1_TIME* certTime = X509_get0_notAfter(_pCert);
+	const ASN1_TIME* certTime = X509_get0_notAfter(checkedCertificate());
 	auto certTimeType = ASN1_STRING_type(certTime);
 	std::string dateTime(reinterpret_cast<const char*>(ASN1_STRING_get0_data(certTime)), ASN1_STRING_length(certTime));
 	int tzd;
@@ -412,7 +414,7 @@ Poco::DigestEngine::Digest X509Certificate::fingerprint(const std::string& algor
 	const EVP_MD* md = EVP_get_digestbyname(algorithm.c_str());
 	if (!md) throw Poco::InvalidArgumentException(algorithm);
 
-	if (X509_digest(_pCert, md, buffer, &length))
+	if (X509_digest(checkedCertificate(), md, buffer, &length))
 	{
 		return Poco::DigestEngine::Digest(buffer, buffer + length);
 	}
@@ -425,8 +427,8 @@ Poco::DigestEngine::Digest X509Certificate::fingerprint(const std::string& algor
 
 bool X509Certificate::issuedBy(const X509Certificate& issuerCertificate) const
 {
-	X509* pCert = const_cast<X509*>(_pCert);
-	X509* pIssuerCert = const_cast<X509*>(issuerCertificate.certificate());
+	X509* pCert = checkedCertificate();
+	X509* pIssuerCert = issuerCertificate.checkedCertificate();
 	EVP_PKEY* pIssuerPublicKey = X509_get_pubkey(pIssuerCert);
 	if (pIssuerPublicKey == nullptr)
 	{
@@ -444,8 +446,8 @@ bool X509Certificate::issuedBy(const X509Certificate& issuerCertificate) const
 
 bool X509Certificate::equals(const X509Certificate& otherCertificate) const
 {
-	X509* pCert = const_cast<X509*>(_pCert);
-	X509* pOtherCert = const_cast<X509*>(otherCertificate.certificate());
+	X509* pCert = checkedCertificate();
+	X509* pOtherCert = otherCertificate.checkedCertificate();
 	return X509_cmp(pCert, pOtherCert) == 0;
 }
 
@@ -462,7 +464,7 @@ X509* X509Certificate::dup() const
 
 std::string X509Certificate::signatureAlgorithm() const
 {
-	int sigNID = X509_get_signature_nid(_pCert);
+	int sigNID = X509_get_signature_nid(checkedCertificate());
 
 	if (sigNID != NID_undef)
 	{
@@ -538,6 +540,7 @@ void X509Certificate::writePEM(const std::string& pemFileName, const List& list)
 
 void X509Certificate::print(std::ostream& out) const
 {
+	poco_check_ptr(_pCert);
 	out << "subjectName: " << subjectName() << std::endl;
 	out << "issuerName: " << issuerName() << std::endl;
 	out << "commonName: " << commonName() << std::endl;

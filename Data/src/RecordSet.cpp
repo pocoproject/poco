@@ -59,7 +59,7 @@ RecordSet::RecordSet(Session& rSession,
 RecordSet::RecordSet(const RecordSet& other):
 	Statement(other),
 	_currentRow(other._currentRow),
-	_pBegin(new RowIterator(this, 0 == rowsExtracted())),
+	_pBegin(new RowIterator(this, impl() == nullptr || 0 == rowsExtracted())),
 	_pEnd(new RowIterator(this, true)),
 	_rowMap(other._rowMap),
 	_pFilter(other._pFilter),
@@ -134,7 +134,12 @@ RecordSet& RecordSet::operator = (RecordSet&& other) noexcept
 
 void RecordSet::reset(const Statement& stmt)
 {
-	bool empty = (0 == stmt.rowsExtracted());
+	assignStatement(stmt, 0 == stmt.rowsExtracted());
+}
+
+
+void RecordSet::assignStatement(const Statement& stmt, bool empty)
+{
 	auto pBegin = std::make_unique<RowIterator>(this, empty);
 	auto pEnd = std::make_unique<RowIterator>(this, true);
 	Statement::operator = (stmt);

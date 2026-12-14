@@ -956,10 +956,20 @@ as `mutable`.
 
 #### Rule 44
 
-Every class that has pointers as instance variables must declare a copy constructor (and an assignment operator). The
-copy constructor may be deleted (`= delete`), in which case no implementation is provided.
+A class declares none or all five of the special member functions that copy, move and destroy its objects: the copy
+constructor, the copy assignment operator, the move constructor, the move assignment operator and the destructor.
+Those with the compiler-generated behavior are declared `= default`, those that the class does not support `= delete`
+(Rule 88).
 
-A class that defines a copy constructor should also define a move constructor.
+- A class that manages a resource itself, such as a handle from a C library, declares all five (the rule of five).
+- A class whose members release their own resources (`std::string`, containers, smart pointers, see Rule 75) declares
+  none of them where the compiler-generated inline functions are wanted, as in a small value type such as
+  `Poco::Net::IPAddress` (the rule of zero); a class that defines them outside the header (Recommendation 22)
+  declares all five.
+- A class may declare a virtual or overriding destructor alone (Rules 45, 46 and 91); its objects are then copied but
+  not moved, so a class whose objects are moved declares all five.
+- Exception: a class whose copies share an implementation object that no member function changes declares the copy
+  operations and the destructor but no move operations, so that a move copies (Recommendation 69).
 
 #### Rule 45
 
@@ -971,9 +981,9 @@ If a class has at least one virtual function, it must also have a virtual destru
 
 #### Rule 47
 
-Every class must have a destructor and a deliberate decision about its default (no-argument) constructor: the
-default constructor is either provided or declared `= delete`. An empty implementation of a constructor or destructor
-is written as `= default` rather than as an empty function body.
+Every class has a deliberate decision about its default (no-argument) constructor: the default constructor is either
+provided or declared `= delete`. A class declares its destructor where Rule 44 requires it. An empty implementation of
+a constructor or destructor is written as `= default` rather than as an empty function body.
 
 #### Rule 48
 
@@ -1036,12 +1046,10 @@ Avoid the use of global objects in constructors and destructors.
 Use `explicit` for single argument non-copy constructors. This helps to avoid ambiguities caused by implicit type
 conversions.
 
-A copy constructor is recommended to avoid surprises when an object is initialized using an object of the same type.
-If an object manages the allocation and deallocation of an object on the heap (the managing object has a pointer to
-the object to be created by the class' constructor), only the value of the pointer will be copied. This can lead to
-two invocations of the destructor for the same object (on the heap), probably resulting in a run-time error.
-
-The corresponding problem exists for the assignment operator (`=`).
+The copy operations that the compiler generates copy each member. A raw pointer that owns an object is copied as a
+pointer value, and the destructors of both copies then delete the same object. A smart pointer member (Rule 75) makes
+the generated operations correct; a class that manages a resource itself declares all five special member functions
+(Rule 44).
 
 If a class, having virtual functions but without virtual destructors, is used as a base class, there may be a nasty
 surprise if pointers to the class are used. If such a pointer is assigned to an instance of a derived class and if
@@ -1113,14 +1121,17 @@ A class whose move operations leave a state of the second kind
 - documents the state at its move operations, and has a member function to test for it where a caller needs one,
   such as `Poco::Net::Socket::isNull()`.
 
+A class whose copies share an implementation object that no member function changes, such as `Poco::Crypto::KeyPair`,
+declares no move operations: a move copies, and the moved-from object keeps its value.
+
 Move operations do not depend on a build option.
 
 ### 7.6 Assignment Operator
 
 #### Rule 49
 
-Every class that has pointers as instance variables must declare an assignment operator along with a copy
-constructor. The assignment operator may be deleted (`= delete`), in which case no implementation is provided.
+A class declares or deletes its copy assignment operator together with its copy constructor, and its move assignment
+operator together with its move constructor (Rule 44).
 
 #### Rule 50
 
@@ -2453,6 +2464,7 @@ dedicated changes (Rule 106).
 | Iterator loops (`std::string::const_iterator it = ...`) where a range-based `for` would do | Recommendation 49 |
 | Empty constructor and destructor bodies instead of `= default` | Rule 47 |
 | Copy constructors, assignment operators and default constructors declared private without a definition instead of `= delete` | Rules 44, 49, 88 |
+| Classes that declare some, but not all five, of the copy, move and destroy functions, other than a virtual or overriding destructor alone | Rule 44 |
 | Move operations without `noexcept` | Rule 89 |
 | `enum` used to name integer constants | Rule 96 |
 | Casts to `void` to silence unused-variable warnings | Rule 93 |

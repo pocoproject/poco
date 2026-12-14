@@ -40,6 +40,7 @@ public:
 	void testSaveCannotCreateFile();
 	void testSaveFlushFailure();
 	void testLoadInvalidKey();
+	void testMoveKeepsKey();
 
 	void setUp() override;
 	void tearDown() override;

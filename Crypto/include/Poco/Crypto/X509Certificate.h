@@ -85,12 +85,17 @@ public:
 
 	X509Certificate(X509Certificate&& cert) noexcept;
 		/// Creates the certificate by moving another one.
+		/// The moved-from certificate holds no OpenSSL certificate: certificate()
+		/// and dup() return a null pointer, and calls that need the OpenSSL
+		/// certificate throw NullPointerException.
 
 	X509Certificate& operator = (const X509Certificate& cert);
 		/// Assigns a certificate.
 
 	X509Certificate& operator = (X509Certificate&& cert) noexcept;
 		/// Move assignment.
+		/// The moved-from certificate holds no OpenSSL certificate (see the move
+		/// constructor); a self-move leaves the certificate unchanged.
 
 	void swap(X509Certificate& cert) noexcept;
 		/// Exchanges the certificate with another one.
@@ -215,6 +220,10 @@ protected:
 		/// Extracts issuer and subject name from the certificate.
 
 private:
+	[[nodiscard]] X509* checkedCertificate() const;
+		/// Returns the OpenSSL certificate.
+		/// Throws NullPointerException if the certificate has been moved from.
+
 	std::string _issuerName;
 	std::string _subjectName;
 	std::string _serialNumber;
@@ -235,7 +244,7 @@ inline long X509Certificate::version() const
 	// So, eg. the field of a version 3 certificate holds 2.
 	// X509_get_version() returns -1 for a field that does not fit into a long,
 	// and the largest long cannot be incremented, so both give 0.
-	const long field = X509_get_version(_pCert);
+	const long field = X509_get_version(checkedCertificate());
 	if (field == std::numeric_limits<long>::max()) return 0;
 	return field + 1;
 }
@@ -261,6 +270,13 @@ inline const std::string& X509Certificate::subjectName() const
 
 inline const X509* X509Certificate::certificate() const
 {
+	return _pCert;
+}
+
+
+inline X509* X509Certificate::checkedCertificate() const
+{
+	poco_check_ptr(_pCert);
 	return _pCert;
 }
 

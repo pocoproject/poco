@@ -77,12 +77,14 @@ public:
 
 	X509Certificate(X509Certificate&& cert) noexcept;
 		/// Creates the certificate by moving another one.
+		/// The moved-from certificate holds no certificate context; calls that need it throw NullPointerException.
 
 	X509Certificate& operator = (const X509Certificate& cert);
 		/// Assigns a certificate.
 
 	X509Certificate& operator = (X509Certificate&& cert) noexcept;
 		/// Move-assigns a certificate.
+		/// The moved-from certificate holds no certificate context; calls that need it throw NullPointerException.
 
 	void swap(X509Certificate& cert) noexcept;
 		/// Exchanges the certificate with another one.
@@ -190,6 +192,10 @@ protected:
 		/// place of the wildcard. Names are compared case-insensitively.
 
 private:
+	[[nodiscard]] PCCERT_CONTEXT checkedCertificate() const;
+		/// Returns the certificate context.
+		/// Throws NullPointerException if the certificate has been moved from.
+
 	std::string _issuerName;
 	std::string _subjectName;
 	PCCERT_CONTEXT _pCert;
@@ -213,6 +219,13 @@ inline const std::string& X509Certificate::subjectName() const
 
 inline const PCCERT_CONTEXT X509Certificate::system() const
 {
+	return _pCert;
+}
+
+
+inline PCCERT_CONTEXT X509Certificate::checkedCertificate() const
+{
+	poco_check_ptr(_pCert);
 	return _pCert;
 }
 

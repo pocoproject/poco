@@ -73,20 +73,14 @@ public:
 		/// If a private key is specified, you don't need to specify a public key file.
 		/// OpenSSL will auto-create the public key from the private key.
 
-	ECKey(const ECKey& key);
+	ECKey(const ECKey& key) noexcept;
 		/// Creates the ECKey by copying another one.
-
-	ECKey(ECKey&& key) noexcept;
-		/// Creates the ECKey by moving another one.
 
 	~ECKey() override;
 		/// Destroys the ECKey.
 
-	ECKey& operator = (const ECKey& other);
+	ECKey& operator = (const ECKey& other) noexcept;
 		/// Assignment.
-
-	ECKey& operator = (ECKey&& other) noexcept;
-		/// Move assignment.
 
 	[[nodiscard]] ECKeyImpl::Ptr impl() const;
 		/// Returns the impl object.

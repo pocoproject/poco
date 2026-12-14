@@ -54,6 +54,7 @@ public:
 	void testUnsupportedKeyType();
 	void testKeyAssignment();
 	void testMovePrivateKeyOfOtherType();
+	void testKeyMovedFrom();
 #if !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	void testDuplicateUnsupportedKeyType();
 #endif // !POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)

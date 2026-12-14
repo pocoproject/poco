@@ -22,6 +22,8 @@
 #include <iostream>
 #include <sstream>
 #include <cstring>
+#include <type_traits>
+#include <utility>
 
 
 using namespace Poco::Crypto;
@@ -339,6 +341,36 @@ void ECTest::testNotECKey()
 }
 
 
+void ECTest::testMoveKeepsKey()
+{
+	static_assert(std::is_nothrow_copy_constructible_v<ECKey> && std::is_nothrow_move_constructible_v<ECKey>,
+		"an ECKey is copied without an exception, also when it is moved");
+
+	ErrorQueueCleaner cleaner;
+
+	ECKey key("prime256v1");
+	const ECKeyImpl::Ptr pImpl = key.impl();
+	const int size = key.size();
+	ECKey moved(std::move(key)); // NOLINT(performance-move-const-arg)
+	const ECKey& movedFrom = key; // NOLINT(bugprone-use-after-move)
+	assertTrue (movedFrom.impl() == pImpl);
+	assertEqual (size, movedFrom.size());
+	assertTrue (moved.impl() == pImpl);
+
+	ECKey assigned("prime256v1");
+	assigned = std::move(moved); // NOLINT(performance-move-const-arg)
+	const ECKey& assignedFrom = moved; // NOLINT(bugprone-use-after-move)
+	assertTrue (assignedFrom.impl() == pImpl);
+	assertTrue (assigned.impl() == pImpl);
+
+	// a self-move keeps the key
+	ECKey& self = assigned;
+	assigned = std::move(self); // NOLINT(performance-move-const-arg)
+	assertTrue (assigned.impl() == pImpl);
+	assertEqual (size, assigned.size());
+}
+
+
 #ifndef OPENSSL_NO_SM2
 
 void ECTest::testSM2Key()
@@ -390,6 +422,7 @@ CppUnit::Test* ECTest::suite()
 	CppUnit_addTest(pSuite, ECTest, testCurveNIDDefaultName);
 	CppUnit_addTest(pSuite, ECTest, testUnknownCurveName);
 	CppUnit_addTest(pSuite, ECTest, testNotECKey);
+	CppUnit_addTest(pSuite, ECTest, testMoveKeepsKey);
 #ifndef OPENSSL_NO_SM2
 	CppUnit_addTest(pSuite, ECTest, testSM2Key);
 #endif
