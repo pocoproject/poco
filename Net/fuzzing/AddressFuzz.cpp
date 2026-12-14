@@ -13,16 +13,16 @@
 
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/SocketAddress.h"
-#include "Poco/NumberParser.h"
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <system_error>
 
 
-using Poco::NumberParser;
 using Poco::Net::IPAddress;
 using Poco::Net::SocketAddress;
 
@@ -122,10 +122,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	std::string port;
 	if (splitHostPort(input, host, port))
 	{
+		// A numeric port is decimal digits only, as SocketAddress parses it.
 		IPAddress hostAddr;
 		unsigned portNumber = 0;
+		const char* const portEnd = port.data() + port.size();
+		const auto [pEnd, error] = std::from_chars(port.data(), portEnd, portNumber);
 		if (IPAddress::tryParse(host, hostAddr)
-			&& NumberParser::tryParseUnsigned(port, portNumber)
+			&& error == std::errc() && pEnd == portEnd
 			&& portNumber <= MAX_PORT)
 		{
 			SocketAddress sa(input);

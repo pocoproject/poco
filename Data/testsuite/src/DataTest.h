@@ -44,6 +44,9 @@ public:
 	void testColumnList();
 	void testRow();
 	void testRowSort();
+	void testRowSortNumbersByValue();
+	void testRowSortNumericStrings();
+	void testRowSortStringColumn();
 	void testSimpleRowFormatter();
 	void testSimpleRowFormatterSwap();
 	void testJSONRowFormatter();
@@ -89,6 +92,7 @@ public:
 	void testBulkModeMixing();
 	void testBulkBindingReset();
 	void testVarExtractByTypeId();
+	void testDateAndTimeAsJSON();
 
 	void setUp() override;
 	void tearDown() override;

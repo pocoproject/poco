@@ -15,29 +15,32 @@
 #include "Poco/Bugcheck.h"
 #include "Poco/NumericString.h"
 
-#ifndef POCO_HAS_FLOAT_CHARCONV
 // +++ double conversion +++
 // Unity-build: .cc files are #included directly, not compiled separately.
 // The namespace rename avoids symbol collisions if the application also
 // links a standalone double-conversion library.
+// The string-to-double part is also needed with std::from_chars, which
+// gives no value for a number outside the range of the type.
 #define double_conversion poco_double_conversion
 #define UNIMPLEMENTED poco_bugcheck
 #include "double-conversion.h"
 #include "cached-powers.cc"
-#include "bignum-dtoa.cc"
 #include "bignum.cc"
+#include "strtod.cc"
+#include "string-to-double.cc"
+#ifndef POCO_HAS_FLOAT_CHARCONV
+#include "bignum-dtoa.cc"
 #include "fast-dtoa.cc"
 #include "fixed-dtoa.cc"
-#include "strtod.cc"
 #include "double-to-string.cc"
-#include "string-to-double.cc"
+#endif // !POCO_HAS_FLOAT_CHARCONV
 // --- double conversion ---
 poco_static_assert(POCO_MAX_FLT_STRING_LEN == double_conversion::kMaxSignificantDecimalDigits);
-#endif // !POCO_HAS_FLOAT_CHARCONV
 
 #include "Poco/String.h"
 #include <cctype>
 #include <cmath>
+#include <string_view>
 
 
 namespace {
@@ -179,6 +182,36 @@ T uniqueZero(T value)
 }
 
 
+/// Writes a NaN or an infinity as double-conversion does: POCO_FLT_NAN for a NaN of either
+/// sign, POCO_FLT_INF with the sign of an infinity.
+template <typename T>
+void nonFiniteToStr(char* buffer, int bufferSize, T value)
+{
+	const bool isNaN = std::isnan(value);
+	const std::string_view sign = (!isNaN && value < 0) ? "-" : "";
+	const std::string_view name = isNaN ? POCO_FLT_NAN : POCO_FLT_INF;
+	if (static_cast<std::size_t>(bufferSize) <= sign.size() + name.size()) { buffer[0] = '\0'; return; }
+	std::memcpy(buffer, sign.data(), sign.size());
+	std::memcpy(buffer + sign.size(), name.data(), name.size());
+	buffer[sign.size() + name.size()] = '\0';
+}
+
+
+/// Removes the leading zeros of the exponent that std::to_chars writes in scientific notation
+/// ("1e+07"), as double-conversion writes it ("1e+7"), and returns the new end of the text.
+[[nodiscard]] char* trimExponent(char* buffer, char* end)
+{
+	char* pDigits = static_cast<char*>(std::memchr(buffer, 'e', end - buffer));
+	if (pDigits == nullptr) return end;
+	++pDigits;
+	if (pDigits != end && (*pDigits == '+' || *pDigits == '-')) ++pDigits;
+	char* pFirst = pDigits;
+	while (pFirst + 1 < end && *pFirst == '0') ++pFirst;
+	std::memmove(pDigits, pFirst, end - pFirst);
+	return end - (pFirst - pDigits);
+}
+
+
 /// Format a floating-point value using std::to_chars with shortest representation.
 /// Writes fixed notation when the value's decimal exponent is within [lowDec, highDec];
 /// otherwise the shorter notation that std::to_chars chooses, and scientific notation
@@ -187,7 +220,12 @@ template <typename T>
 void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDec)
 {
 	// Handle NaN, infinity, and -0 directly -- log10 is undefined for these.
-	if (!std::isfinite(value) || value == T(0))
+	if (!std::isfinite(value))
+	{
+		nonFiniteToStr(buffer, bufferSize, value);
+		return;
+	}
+	if (value == T(0))
 	{
 		auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value));
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
@@ -237,7 +275,7 @@ void toShortestStr(char* buffer, int bufferSize, T value, int lowDec, int highDe
 			std::to_chars(buffer, buffer + bufferSize, value, std::chars_format::scientific) :
 			std::to_chars(buffer, buffer + bufferSize, value);
 		if (ec != std::errc()) { buffer[0] = '\0'; return; }
-		*ptr = '\0';
+		*trimExponent(buffer, ptr) = '\0';
 	}
 }
 
@@ -333,6 +371,11 @@ void floatToStr(char* buffer, int bufferSize, float value, int lowDec, int highD
 // precision with round-half-up rounding, matching double-conversion's behavior.
 void floatToFixedStr(char* buffer, int bufferSize, float value, int precision)
 {
+	if (!std::isfinite(value))
+	{
+		nonFiniteToStr(buffer, bufferSize, value);
+		return;
+	}
 	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';
@@ -429,11 +472,26 @@ void doubleToStr(char* buffer, int bufferSize, double value, int lowDec, int hig
 
 void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
 {
+	if (!std::isfinite(value))
+	{
+		nonFiniteToStr(buffer, bufferSize, value);
+		return;
+	}
 	auto [ptr, ec] = std::to_chars(buffer, buffer + bufferSize, uniqueZero(value), std::chars_format::fixed);
 	if (ec != std::errc()) { buffer[0] = '\0'; return; }
 	*ptr = '\0';
 	adjustPrecision(buffer, ptr, precision);
 }
+
+
+#ifdef POCO_HAVE_LONG_DOUBLE_CHARCONV
+
+void longDoubleToStr(char* buffer, int bufferSize, long double value, int lowDec, int highDec)
+{
+	toShortestStr(buffer, bufferSize, value, lowDec, highDec);
+}
+
+#endif // POCO_HAVE_LONG_DOUBLE_CHARCONV
 
 #else // !POCO_HAS_FLOAT_CHARCONV
 
@@ -496,6 +554,13 @@ T strToFloatImpl(const char* str, const char* inf, const char* nan)
 
 	if (str == end) return std::numeric_limits<T>::quiet_NaN();
 
+	// As strToInt(), one '+' sign is skipped (std::from_chars doesn't accept it); a sign must not follow it.
+	if (*str == '+')
+	{
+		++str;
+		if (str == end || *str == '+' || *str == '-') return std::numeric_limits<T>::quiet_NaN();
+	}
+
 	const bool negative = (*str == '-');
 	const char* const p = negative ? str + 1 : str;
 	const std::size_t plen = static_cast<std::size_t>(end - p);
@@ -520,11 +585,18 @@ T strToFloatImpl(const char* str, const char* inf, const char* nan)
 		return std::numeric_limits<T>::quiet_NaN();
 	if (ec == std::errc())
 		return result;
-	// errc::result_out_of_range means underflow or overflow.
-	// from_chars may leave result unmodified on range error (GCC behavior),
-	// so fall back to strtod which correctly returns 0 or +/-HUGE_VAL.
+	// from_chars leaves result unmodified for underflow or overflow. double-conversion
+	// returns zero or infinity with the sign; std::strtod would depend on LC_NUMERIC.
 	if (ec == std::errc::result_out_of_range)
-		return static_cast<T>(std::strtod(str, nullptr));
+	{
+		const double_conversion::StringToDoubleConverter converter(
+			double_conversion::StringToDoubleConverter::NO_FLAGS, 0.0, std::numeric_limits<double>::quiet_NaN(), inf, nan);
+		int processed = 0;
+		if constexpr (std::is_same_v<T, float>)
+			return converter.StringToFloat(str, static_cast<int>(end - str), &processed);
+		else
+			return converter.StringToDouble(str, static_cast<int>(end - str), &processed);
+	}
 	return std::numeric_limits<T>::quiet_NaN();
 }
 
@@ -550,7 +622,8 @@ float strToFloat(const char* str, const char* inf, const char* nan)
 	int processed;
 	int flags = StringToDoubleConverter::ALLOW_LEADING_SPACES |
 		StringToDoubleConverter::ALLOW_TRAILING_SPACES;
-	StringToDoubleConverter converter(flags, 0.0, Single::NaN(), inf, nan);
+	// Text that is empty after the whitespace is not a number, as with std::from_chars.
+	const StringToDoubleConverter converter(flags, Single::NaN(), Single::NaN(), inf, nan);
 	float result = converter.StringToFloat(str, static_cast<int>(strlen(str)), &processed);
 	return result;
 }
@@ -562,7 +635,8 @@ double strToDouble(const char* str, const char* inf, const char* nan)
 	int processed;
 	int flags = StringToDoubleConverter::ALLOW_LEADING_SPACES |
 		StringToDoubleConverter::ALLOW_TRAILING_SPACES;
-	StringToDoubleConverter converter(flags, 0.0, Double::NaN(), inf, nan);
+	// Text that is empty after the whitespace is not a number, as with std::from_chars.
+	const StringToDoubleConverter converter(flags, Double::NaN(), Double::NaN(), inf, nan);
 	double result = converter.StringToDouble(str, static_cast<int>(strlen(str)), &processed);
 	return result;
 }
@@ -572,11 +646,21 @@ double strToDouble(const char* str, const char* inf, const char* nan)
 
 namespace {
 
+[[nodiscard]] bool hasGroupedIntegerPart(const std::string& number, char thSep)
+	/// Returns true if the thousand separators of number are all in its integer part,
+	/// between groups of three digits (see isGroupedByThousands()).
+{
+	const std::size_t begin = (!number.empty() && (number[0] == '-' || number[0] == '+')) ? 1 : 0;
+	std::size_t end = begin;
+	while (end < number.size() && (std::isdigit(static_cast<unsigned char>(number[end])) != 0 || number[end] == thSep)) ++end;
+	return number.find(thSep, end) == std::string::npos && isGroupedByThousands(number.data() + begin, number.data() + end, thSep);
+}
+
+
 /// Common implementation for string-to-float/double overloads.
-/// Strips whitespace, thousand separators, and the 'f' suffix, replaces
-/// the decimal separator, then delegates to the char* parsing overload.
-/// The 'f' suffix stripping allows C/C++ float literals ("1.23f") to be
-/// parsed. It is also applied for double parsing for backward compatibility.
+/// Strips whitespace and thousand separators, replaces the decimal separator,
+/// removes the 'f' suffix of a C/C++ float literal ("1.23f"), then delegates
+/// to the char* parsing overload.
 template <typename T, typename ParseFn>
 bool strToFloatImpl(const std::string& str, T& result, char decSep, char thSep,
 	const char* inf, const char* nan, ParseFn parseFn)
@@ -585,9 +669,15 @@ bool strToFloatImpl(const std::string& str, T& result, char decSep, char thSep,
 
 	std::string tmp(str);
 	trimInPlace(tmp);
+	if (thSep != 0 && tmp.find(thSep) != std::string::npos && !hasGroupedIntegerPart(tmp, thSep)) return false;
 	removeInPlace(tmp, thSep);
-	removeInPlace(tmp, 'f');
 	replaceInPlace(tmp, decSep, '.');
+	// As in a C literal, the suffix follows a digit or the decimal point, so "inf" keeps its 'f'.
+	if (tmp.size() > 1 && tmp.back() == 'f' &&
+		(std::isdigit(static_cast<unsigned char>(tmp[tmp.size() - 2])) || tmp[tmp.size() - 2] == '.'))
+	{
+		tmp.pop_back();
+	}
 	result = parseFn(tmp.c_str(), inf, nan);
 	return !FPEnvironment::isInfinite(result) &&
 		!FPEnvironment::isNaN(result);

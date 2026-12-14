@@ -245,6 +245,12 @@
 	#define POCO_HAS_FLOAT_CHARCONV 1
 #endif
 
+// libc++ converts a long double through double, which loses digits and makes
+// a long double outside the range of double infinite.
+#if defined(POCO_HAS_FLOAT_CHARCONV) && !defined(_LIBCPP_VERSION)
+	#define POCO_HAVE_LONG_DOUBLE_CHARCONV 1
+#endif
+
 // Option to silence deprecation warnings.
 #ifndef POCO_SILENCE_DEPRECATED
 	#define POCO_DEPRECATED(reason) [[deprecated(reason)]]

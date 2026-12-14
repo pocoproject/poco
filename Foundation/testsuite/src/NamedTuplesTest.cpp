@@ -222,7 +222,7 @@ void NamedTuplesTest::testNamedTuple5()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
 	catch (NotFoundException&) { }
@@ -250,7 +250,7 @@ void NamedTuplesTest::testNamedTuple5()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3.length == 5);
 
 	assertTrue (aTuple.getName(0) == "string1");
@@ -276,7 +276,7 @@ void NamedTuplesTest::testNamedTuple6()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
@@ -307,7 +307,7 @@ void NamedTuplesTest::testNamedTuple6()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3.length == 6);
 
@@ -335,7 +335,7 @@ void NamedTuplesTest::testNamedTuple7()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
@@ -368,7 +368,7 @@ void NamedTuplesTest::testNamedTuple7()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3.length == 7);
 
@@ -397,7 +397,7 @@ void NamedTuplesTest::testNamedTuple8()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 
@@ -433,7 +433,7 @@ void NamedTuplesTest::testNamedTuple8()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3.length == 8);
@@ -465,7 +465,7 @@ void NamedTuplesTest::testNamedTuple9()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -504,7 +504,7 @@ void NamedTuplesTest::testNamedTuple9()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -537,7 +537,7 @@ void NamedTuplesTest::testNamedTuple10()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -579,7 +579,7 @@ void NamedTuplesTest::testNamedTuple10()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -614,7 +614,7 @@ void NamedTuplesTest::testNamedTuple11()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -659,7 +659,7 @@ void NamedTuplesTest::testNamedTuple11()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -696,7 +696,7 @@ void NamedTuplesTest::testNamedTuple12()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -744,7 +744,7 @@ void NamedTuplesTest::testNamedTuple12()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -782,7 +782,7 @@ void NamedTuplesTest::testNamedTuple13()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -833,7 +833,7 @@ void NamedTuplesTest::testNamedTuple13()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -872,7 +872,7 @@ void NamedTuplesTest::testNamedTuple14()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -925,7 +925,7 @@ void NamedTuplesTest::testNamedTuple14()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -966,7 +966,7 @@ void NamedTuplesTest::testNamedTuple15()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1021,7 +1021,7 @@ void NamedTuplesTest::testNamedTuple15()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1064,7 +1064,7 @@ void NamedTuplesTest::testNamedTuple16()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1072,7 +1072,7 @@ void NamedTuplesTest::testNamedTuple16()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
 	catch (NotFoundException&) { }
@@ -1123,7 +1123,7 @@ void NamedTuplesTest::testNamedTuple16()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1131,7 +1131,7 @@ void NamedTuplesTest::testNamedTuple16()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3.length == 16);
 
 	assertTrue (aTuple.getName(0) == "string1");
@@ -1168,7 +1168,7 @@ void NamedTuplesTest::testNamedTuple17()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1176,7 +1176,7 @@ void NamedTuplesTest::testNamedTuple17()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
@@ -1230,7 +1230,7 @@ void NamedTuplesTest::testNamedTuple17()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1238,7 +1238,7 @@ void NamedTuplesTest::testNamedTuple17()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3.length == 17);
 
@@ -1277,7 +1277,7 @@ void NamedTuplesTest::testNamedTuple18()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1285,7 +1285,7 @@ void NamedTuplesTest::testNamedTuple18()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 
@@ -1342,7 +1342,7 @@ void NamedTuplesTest::testNamedTuple18()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1350,7 +1350,7 @@ void NamedTuplesTest::testNamedTuple18()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3.length == 18);
@@ -1391,7 +1391,7 @@ void NamedTuplesTest::testNamedTuple19()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1399,7 +1399,7 @@ void NamedTuplesTest::testNamedTuple19()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -1459,7 +1459,7 @@ void NamedTuplesTest::testNamedTuple19()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1467,7 +1467,7 @@ void NamedTuplesTest::testNamedTuple19()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -1510,7 +1510,7 @@ void NamedTuplesTest::testNamedTuple20()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1518,7 +1518,7 @@ void NamedTuplesTest::testNamedTuple20()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -1580,7 +1580,7 @@ void NamedTuplesTest::testNamedTuple20()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1588,7 +1588,7 @@ void NamedTuplesTest::testNamedTuple20()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -1633,7 +1633,7 @@ void NamedTuplesTest::testNamedTuple21()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1641,7 +1641,7 @@ void NamedTuplesTest::testNamedTuple21()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -1706,7 +1706,7 @@ void NamedTuplesTest::testNamedTuple21()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1714,7 +1714,7 @@ void NamedTuplesTest::testNamedTuple21()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -1762,7 +1762,7 @@ void NamedTuplesTest::testNamedTuple22()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1770,7 +1770,7 @@ void NamedTuplesTest::testNamedTuple22()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -1839,7 +1839,7 @@ void NamedTuplesTest::testNamedTuple22()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1847,7 +1847,7 @@ void NamedTuplesTest::testNamedTuple22()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -1896,7 +1896,7 @@ void NamedTuplesTest::testNamedTuple23()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -1904,7 +1904,7 @@ void NamedTuplesTest::testNamedTuple23()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -1976,7 +1976,7 @@ void NamedTuplesTest::testNamedTuple23()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -1984,7 +1984,7 @@ void NamedTuplesTest::testNamedTuple23()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -2035,7 +2035,7 @@ void NamedTuplesTest::testNamedTuple24()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -2043,7 +2043,7 @@ void NamedTuplesTest::testNamedTuple24()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -2118,7 +2118,7 @@ void NamedTuplesTest::testNamedTuple24()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -2126,7 +2126,7 @@ void NamedTuplesTest::testNamedTuple24()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -2178,7 +2178,7 @@ void NamedTuplesTest::testNamedTuple25()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -2186,7 +2186,7 @@ void NamedTuplesTest::testNamedTuple25()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -2194,7 +2194,7 @@ void NamedTuplesTest::testNamedTuple25()
 	assertTrue (aTuple["U"] == "");
 	assertTrue (aTuple["V"] == 0);
 	assertTrue (aTuple["W"] == false);
-	assertTrue (aTuple["Y"] == 0);
+	assertTrue (aTuple["Y"] == '\0');
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
 	catch (NotFoundException&) { }
@@ -2263,7 +2263,7 @@ void NamedTuplesTest::testNamedTuple25()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -2271,7 +2271,7 @@ void NamedTuplesTest::testNamedTuple25()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -2324,7 +2324,7 @@ void NamedTuplesTest::testNamedTuple26()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -2332,7 +2332,7 @@ void NamedTuplesTest::testNamedTuple26()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -2340,7 +2340,7 @@ void NamedTuplesTest::testNamedTuple26()
 	assertTrue (aTuple["U"] == "");
 	assertTrue (aTuple["V"] == 0);
 	assertTrue (aTuple["W"] == false);
-	assertTrue (aTuple["Y"] == 0);
+	assertTrue (aTuple["Y"] == '\0');
 	assertTrue (aTuple["Z"] == 0);
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
@@ -2410,7 +2410,7 @@ void NamedTuplesTest::testNamedTuple26()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -2418,7 +2418,7 @@ void NamedTuplesTest::testNamedTuple26()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -2472,7 +2472,7 @@ void NamedTuplesTest::testNamedTuple27()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -2480,7 +2480,7 @@ void NamedTuplesTest::testNamedTuple27()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -2489,7 +2489,7 @@ void NamedTuplesTest::testNamedTuple27()
 	assertTrue (aTuple["V"] == 0);
 	assertTrue (aTuple["W"] == false);
 	assertTrue (aTuple["X"] == 0);
-	assertTrue (aTuple["Y"] == 0);
+	assertTrue (aTuple["Y"] == '\0');
 	assertTrue (aTuple["Z"] == 0);
 
 	try { (void) aTuple["XYZ"]; fail ("must fail"); }
@@ -2563,7 +2563,7 @@ void NamedTuplesTest::testNamedTuple27()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -2571,7 +2571,7 @@ void NamedTuplesTest::testNamedTuple27()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -2626,7 +2626,7 @@ void NamedTuplesTest::testNamedTuple28()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -2634,7 +2634,7 @@ void NamedTuplesTest::testNamedTuple28()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -2643,7 +2643,7 @@ void NamedTuplesTest::testNamedTuple28()
 	assertTrue (aTuple["V"] == 0);
 	assertTrue (aTuple["W"] == false);
 	assertTrue (aTuple["X"] == 0);
-	assertTrue (aTuple["Y"] == 0);
+	assertTrue (aTuple["Y"] == '\0');
 	assertTrue (aTuple["Z"] == 0);
 	assertTrue (aTuple["B1"] == 0);
 
@@ -2720,7 +2720,7 @@ void NamedTuplesTest::testNamedTuple28()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -2728,7 +2728,7 @@ void NamedTuplesTest::testNamedTuple28()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -2784,7 +2784,7 @@ void NamedTuplesTest::testNamedTuple29()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -2792,7 +2792,7 @@ void NamedTuplesTest::testNamedTuple29()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -2801,7 +2801,7 @@ void NamedTuplesTest::testNamedTuple29()
 	assertTrue (aTuple["V"] == 0);
 	assertTrue (aTuple["W"] == false);
 	assertTrue (aTuple["X"] == 0);
-	assertTrue (aTuple["Y"] == 0);
+	assertTrue (aTuple["Y"] == '\0');
 	assertTrue (aTuple["Z"] == 0);
 	assertTrue (aTuple["B1"] == 0);
 	assertTrue (aTuple["C1"] == "");
@@ -2882,7 +2882,7 @@ void NamedTuplesTest::testNamedTuple29()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -2890,7 +2890,7 @@ void NamedTuplesTest::testNamedTuple29()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");
@@ -2948,7 +2948,7 @@ void NamedTuplesTest::testNamedTuple30()
 	assertTrue (aTuple["A"] == "");
 	assertTrue (aTuple["B"] == 0);
 	assertTrue (aTuple["C"] == false);
-	assertTrue (aTuple["E"] == 0);
+	assertTrue (aTuple["E"] == '\0');
 	assertTrue (aTuple["F"] == 0);
 	assertTrue (aTuple["H"] == 0);
 	assertTrue (aTuple["I"] == "");
@@ -2956,7 +2956,7 @@ void NamedTuplesTest::testNamedTuple30()
 	assertTrue (aTuple["K"] == "");
 	assertTrue (aTuple["L"] == 0);
 	assertTrue (aTuple["M"] == false);
-	assertTrue (aTuple["O"] == 0);
+	assertTrue (aTuple["O"] == '\0');
 	assertTrue (aTuple["P"] == 0);
 	assertTrue (aTuple["R"] == 0);
 	assertTrue (aTuple["S"] == "");
@@ -2965,7 +2965,7 @@ void NamedTuplesTest::testNamedTuple30()
 	assertTrue (aTuple["V"] == 0);
 	assertTrue (aTuple["W"] == false);
 	assertTrue (aTuple["X"] == 0);
-	assertTrue (aTuple["Y"] == 0);
+	assertTrue (aTuple["Y"] == '\0');
 	assertTrue (aTuple["Z"] == 0);
 	assertTrue (aTuple["B1"] == 0);
 	assertTrue (aTuple["C1"] == "");
@@ -3049,7 +3049,7 @@ void NamedTuplesTest::testNamedTuple30()
 	assertTrue (aTuple3["string1"] == "");
 	assertTrue (aTuple3["int1"] == 0);
 	assertTrue (aTuple3["bool1"] == false);
-	assertTrue (aTuple3["char1"] == 0);
+	assertTrue (aTuple3["char1"] == '\0');
 	assertTrue (aTuple3["long1"] == 0);
 	assertTrue (aTuple3["short1"] == 0);
 	assertTrue (aTuple3["string2"] == "");
@@ -3057,7 +3057,7 @@ void NamedTuplesTest::testNamedTuple30()
 	assertTrue (aTuple3["string3"] == "");
 	assertTrue (aTuple3["int3"] == 0);
 	assertTrue (aTuple3["bool2"] == false);
-	assertTrue (aTuple3["char2"] == 0);
+	assertTrue (aTuple3["char2"] == '\0');
 	assertTrue (aTuple3["long2"] == 0);
 	assertTrue (aTuple3["short2"] == 0);
 	assertTrue (aTuple3["string4"] == "");

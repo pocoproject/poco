@@ -58,6 +58,7 @@ public:
 
 	void testIntToString();
 	void testFloatToString();
+	void testFloatToStringNonFiniteAndExponent();
 
 	void conversionBenchmarks();
 	void benchmarkFloatToStr();

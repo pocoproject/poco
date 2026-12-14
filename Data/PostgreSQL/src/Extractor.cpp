@@ -19,6 +19,7 @@
 #include "Poco/DateTimeParser.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/HexBinaryDecoder.h"
+#include "Poco/Debugger.h"
 #include <limits>
 
 

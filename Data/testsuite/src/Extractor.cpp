@@ -11,6 +11,7 @@
 #include "Extractor.h"
 #include "Poco/Data/LOB.h"
 #include "Poco/Exception.h"
+#include "Poco/UnicodeConverter.h"
 
 
 namespace Poco::Data::Test {

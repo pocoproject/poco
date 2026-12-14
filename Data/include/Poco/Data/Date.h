@@ -19,9 +19,7 @@
 
 
 #include "Poco/Data/Data.h"
-#include "Poco/Data/VarTypeIds.h"
 #include "Poco/Dynamic/VarHolder.h"
-#include "Poco/Exception.h"
 
 
 namespace Poco {
@@ -167,10 +165,10 @@ namespace Poco::Dynamic {
 
 
 template <>
-class VarHolderImpl<Poco::Data::Date>: public VarHolder
+class Data_API VarHolderImpl<Poco::Data::Date>: public VarHolder
 {
 public:
-	VarHolderImpl(const Poco::Data::Date& val) noexcept(std::is_nothrow_copy_constructible_v<Poco::Data::Date>): _val(val)
+	explicit VarHolderImpl(const Poco::Data::Date& val) noexcept(std::is_nothrow_copy_constructible_v<Poco::Data::Date>): _val(val)
 	{
 	}
 
@@ -180,35 +178,22 @@ public:
 
 	VarHolderImpl() = delete;
 
-	const std::type_info& type() const override
+	[[nodiscard]] const std::type_info& type() const override;
+
+	void convert(Poco::Timestamp& val) const override;
+
+	void convert(Poco::DateTime& val) const override;
+
+	void convert(Poco::LocalDateTime& val) const override;
+
+	void convert(std::string& val) const override;
+
+	void appendJSON(std::string& json) const override
 	{
-		return typeid(Poco::Data::Date);
+		appendStringAsJSON(json);
 	}
 
-	void convert(Poco::Timestamp& val) const override
-	{
-		DateTime dt;
-		dt.assign(_val.year(), _val.month(), _val.day());
-		val = dt.timestamp();
-	}
-
-	void convert(Poco::DateTime& val) const override
-	{
-		val.assign(_val.year(), _val.month(), _val.day());
-	}
-
-	void convert(Poco::LocalDateTime& val) const override
-	{
-		val.assign(_val.year(), _val.month(), _val.day());
-	}
-
-	void convert(std::string& val) const override
-	{
-		const DateTime dt(_val.year(), _val.month(), _val.day());
-		val = DateTimeFormatter::format(dt, "%Y/%m/%d");
-	}
-
-	VarHolder* clone(Placeholder<VarHolder>* pVarHolder = nullptr) const override
+	[[nodiscard]] VarHolder* clone(Placeholder<VarHolder>* pVarHolder) const override
 	{
 		return cloneHolder(pVarHolder, _val);
 	}

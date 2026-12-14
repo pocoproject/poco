@@ -743,7 +743,6 @@ export namespace Poco {
 	using Poco::TypeGetter;
 	using Poco::TypeList;
 	using Poco::TypeListType;
-	using Poco::TypeSizeLE;
 	using Poco::TypeWrapper;
 	using Poco::ULID;
 	using Poco::ULIDGenerator;
@@ -809,6 +808,7 @@ export namespace Poco {
 	using Poco::OrderedSet;
 	using Poco::SiblingsFirstRecursiveDirectoryIterator;
 	using Poco::SimpleRecursiveDirectoryIterator;
+	using Poco::TransparentStringHash;
 	using Poco::UTF16Char;
 	using Poco::UTF16String;
 	using Poco::UTF32Char;
@@ -854,7 +854,6 @@ export namespace Poco {
 	using Poco::AnyCast;
 	using Poco::AnyHoldsNullPtr;
 	using Poco::RefAnyCast;
-	using Poco::UnsafeAnyCast;
 	using Poco::cat;
 	using Poco::cstrlen;
 	using Poco::decimalSeparator;
@@ -873,10 +872,14 @@ export namespace Poco {
 	using Poco::hashRange;
 	using Poco::icompare;
 	using Poco::intToStr;
+	using Poco::isGroupedByThousands;
 	using Poco::isIntOverflow;
 	using Poco::isNegative;
 	using Poco::isSafeIntCast;
 	using Poco::isubstr;
+	#ifdef POCO_HAVE_LONG_DOUBLE_CHARCONV
+	using Poco::longDoubleToStr;
+	#endif
 	using Poco::makeAuto;
 	using Poco::makeShared;
 	using Poco::makeSharedArray;
@@ -928,6 +931,8 @@ export namespace Poco {
 	}
 
 	namespace Dynamic {
+		using Poco::Dynamic::BasicVarIterator;
+		using Poco::Dynamic::ConstVarIterator;
 		using Poco::Dynamic::Pair;
 		using Poco::Dynamic::Struct;
 		using Poco::Dynamic::Var;
@@ -941,7 +946,8 @@ export namespace Poco {
 		using Poco::Dynamic::List;
 		using Poco::Dynamic::Vector;
 
-		using Poco::Dynamic::operator!=;
+		using Poco::Dynamic::operator%;
+		using Poco::Dynamic::operator%=;
 		using Poco::Dynamic::operator*;
 		using Poco::Dynamic::operator*=;
 		using Poco::Dynamic::operator+;
@@ -950,20 +956,21 @@ export namespace Poco {
 		using Poco::Dynamic::operator-=;
 		using Poco::Dynamic::operator/;
 		using Poco::Dynamic::operator/=;
-		using Poco::Dynamic::operator<;
-		using Poco::Dynamic::operator<=;
-		using Poco::Dynamic::operator==;
-		using Poco::Dynamic::operator>;
-		using Poco::Dynamic::operator>=;
 		using Poco::Dynamic::structToString;
 		using Poco::Dynamic::swap;
 
 		namespace Impl {
+			using Poco::Dynamic::Impl::ElementCursor;
 			using Poco::Dynamic::Impl::appendJSONKey;
+			using Poco::Dynamic::Impl::appendJSONMember;
 			using Poco::Dynamic::Impl::appendJSONString;
 			using Poco::Dynamic::Impl::appendJSONValue;
 			using Poco::Dynamic::Impl::containerToJSON;
+			using Poco::Dynamic::Impl::convertNumber;
+			using Poco::Dynamic::Impl::cursorIterator;
 			using Poco::Dynamic::Impl::isJSONString;
+			using Poco::Dynamic::Impl::moveCursor;
+			using Poco::Dynamic::Impl::structToJSON;
 		}
 	}
 }

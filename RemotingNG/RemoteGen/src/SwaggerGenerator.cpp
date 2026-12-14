@@ -15,6 +15,7 @@
 #include "Poco/CppParser/Struct.h"
 #include "Poco/CppParser/Function.h"
 #include "Poco/Exception.h"
+#include "Poco/Format.h"
 #include "Poco/String.h"
 
 

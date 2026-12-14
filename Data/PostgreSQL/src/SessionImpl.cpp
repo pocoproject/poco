@@ -17,6 +17,7 @@
 #include "Poco/Data/PostgreSQL/PostgreSQLStatementImpl.h"
 #include "Poco/Data/PostgreSQL/PostgreSQLTypes.h"
 #include "Poco/Data/Session.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
 #include "libpq-fe.h"

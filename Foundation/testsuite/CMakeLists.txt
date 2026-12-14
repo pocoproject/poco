@@ -25,9 +25,23 @@ POCO_SOURCES_AUTO(TEST_SRCS ${SRCS_G})
 file(GLOB_RECURSE HDRS_G "src/*.h")
 POCO_HEADERS_AUTO(TEST_SRCS ${HDRS_G})
 
+set(VAR_TEST_SRCS
+	src/VarTest.cpp
+	src/VarConversionTest.cpp
+	src/VarOperatorTest.cpp
+	src/VarContainerTest.cpp
+	src/VarJSONTest.cpp
+)
+if(MSVC)
+	set_source_files_properties(${VAR_TEST_SRCS}
+		PROPERTIES COMPILE_FLAGS "/bigobj")
+elseif(MINGW)
+	set_source_files_properties(${VAR_TEST_SRCS}
+		PROPERTIES COMPILE_FLAGS "-Wa,-mbig-obj")
+endif()
 # Code that includes the Any and Var headers is built with this warning as an error.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-	set_source_files_properties(src/AnyTest.cpp src/VarTest.cpp
+	set_source_files_properties(src/AnyTest.cpp ${VAR_TEST_SRCS}
 		PROPERTIES COMPILE_OPTIONS "-Wnull-dereference;-Werror=null-dereference")
 endif()
 
@@ -88,6 +102,10 @@ if(BUILD_SHARED_LIBS)
 		DEBUG_POSTFIX "d"
 		# The test requires the library named TestLibrary. By default it is prefixed with lib.
 		PREFIX ""
+		# Hidden visibility, as many applications build their libraries, so that values created
+		# in the library must use the instantiations that Foundation exports.
+		CXX_VISIBILITY_PRESET hidden
+		VISIBILITY_INLINES_HIDDEN ON
 	)
 
 	# The test is run in the runtime directory. So the TestLibrary is built there too because it is used by the tests
