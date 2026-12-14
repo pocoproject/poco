@@ -28,6 +28,7 @@ public:
 
 	void testWebSocket();
 	void testClientKey();
+	void testClientKeyFailure();
 	void testBufVecOverloadsRefused();
 	void testReleaseSocketRefused();
 	void testAbortConnection();
