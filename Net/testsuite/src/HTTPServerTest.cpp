@@ -1236,11 +1236,11 @@ void HTTPServerTest::testErrorResponseMarkup()
 	HTTPServerParams* pParams = new HTTPServerParams;
 	pParams->setKeepAlive(false);
 	const std::optional<std::string> response = exchangeUntilClosed(pParams,
-		"GET /errorMessage?n=%3Cscript%3Ealert(1)%3C%2Fscript%3E HTTP/1.1\r\nHost: test\r\n\r\n", false);
+		"GET /errorMessage?n=%3Cscript%3Ealert(%22%26%22)%3C%2Fscript%3E HTTP/1.1\r\nHost: test\r\n\r\n", false);
 	assertTrue (response.has_value());
 	assertTrue (response->compare(0, 12, "HTTP/1.1 500") == 0);
 	assertTrue (response->find("<script>") == std::string::npos);
-	assertTrue (response->find("&lt;script&gt;alert(1)&lt;/script&gt;") != std::string::npos);
+	assertTrue (response->find("&lt;script&gt;alert(&quot;&amp;&quot;)&lt;/script&gt;") != std::string::npos);
 }
 
 
