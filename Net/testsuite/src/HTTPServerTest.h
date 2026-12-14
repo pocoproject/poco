@@ -66,6 +66,9 @@ public:
 	void testSocketMovedOut();
 	void testSocketMovedOutThrows();
 	void testSocketDetachedThrows();
+	void testSocketDetachedThrowsMessageException();
+	void testHandlerMessageExceptionOneResponse();
+	void testHandlerMessageExceptionAfterResponse();
 
 	void setUp() override;
 	void tearDown() override;
@@ -73,9 +76,14 @@ public:
 	static CppUnit::Test* suite();
 
 private:
-	void assertOnlyHandlerExceptionReported(const std::string& uri);
+	void assertOnlyHandlerExceptionReported(const std::string& uri, const std::string& exceptionText);
 		/// Requests uri with and without Connection: close and checks that the exception
-		/// of its handler is the only one reported.
+		/// of its handler, with the given display text, is the only one reported.
+
+	void assertOneResponseThenHandlerException(const std::string& uri, const std::string& statusLine, const std::string& exceptionText);
+		/// Requests uri and checks that the client receives one response, which starts with statusLine,
+		/// before the connection ends, and that the exception of its handler, with the given display text,
+		/// is the only one reported.
 };
 
 
