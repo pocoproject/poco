@@ -384,6 +384,9 @@ public:
 
 	[[nodiscard]] SocketImpl* impl() const;
 		/// Returns the SocketImpl for this socket.
+		///
+		/// Throws an InvalidSocketException if the socket has no
+		/// SocketImpl.
 
 	[[nodiscard]] bool secure() const;
 		/// Returns true iff the socket's connection is secure
