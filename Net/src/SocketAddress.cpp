@@ -21,8 +21,10 @@
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/RegularExpression.h"
+#include "Poco/Exception.h"
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 
 using Poco::RefCountedObject;
@@ -171,15 +173,14 @@ SocketAddress& SocketAddress::operator = (const SocketAddress& socketAddress) no
 
 SocketAddress& SocketAddress::operator = (SocketAddress&& socketAddress) noexcept
 {
-	_pImpl = std::move(socketAddress._pImpl);
+	if (&socketAddress != this) _pImpl = std::move(socketAddress._pImpl);
 	return *this;
 }
 
 
-const SocketAddress::Impl* SocketAddress::wildcardImpl()
+void SocketAddress::throwNoImpl()
 {
-	static const Ptr pWildcard(new Poco::Net::Impl::IPv4SocketAddressImpl);
-	return pWildcard.get();
+	throw NullPointerException("SocketAddress has no implementation");
 }
 
 

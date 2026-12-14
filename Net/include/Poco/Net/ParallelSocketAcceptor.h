@@ -188,6 +188,8 @@ protected:
 
 	[[nodiscard]] Socket& socket()
 		/// Returns a reference to the SocketAcceptor's socket.
+		/// The socket must not be moved from while the acceptor
+		/// is registered with a reactor.
 	{
 		return _socket;
 	}

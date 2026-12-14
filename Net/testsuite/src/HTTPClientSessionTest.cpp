@@ -38,6 +38,7 @@
 #include <istream>
 #include <ostream>
 #include <sstream>
+#include <utility>
 
 
 using Poco::Net::HTTPBufferAllocator;
@@ -55,6 +56,7 @@ using Poco::Net::HTTPServerRequest;
 using Poco::Net::HTTPServerResponse;
 using Poco::Net::HTTPMessage;
 using Poco::Net::IPAddress;
+using Poco::Net::InvalidSocketException;
 using Poco::Net::MessageException;
 using Poco::Net::ServerSocket;
 using Poco::Net::Socket;
@@ -2011,6 +2013,50 @@ void HTTPClientSessionTest::testServerKeepAliveTimeoutLessOneSecond()
 }
 
 
+void HTTPClientSessionTest::testSocketMovedOut()
+{
+	HTTPTestServer srv;
+	HTTPClientSession session("127.0.0.1", srv.port());
+	session.setKeepAlive(true);
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/small", HTTPMessage::HTTP_1_1);
+	session.sendRequest(request);
+	HTTPResponse response;
+	std::istream& rs = session.receiveResponse(response);
+	std::ostringstream ostr;
+	StreamCopier::copyStream(rs, ostr);
+	assertTrue (ostr.str() == HTTPTestServer::SMALL_BODY);
+	assertTrue (session.connected());
+
+	const StreamSocket socket(std::move(session.socket()));
+	assertTrue (!session.connected());
+	try
+	{
+		session.sendRequest(request);
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	session.reset();
+	try
+	{
+		session.sendRequest(request);
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	try
+	{
+		session.abort();
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+}
+
+
 StreamSocket HTTPClientSessionTest::sendBodyUntilFailure(HTTPClientSession& session, ServerSocket& server)
 {
 	const Poco::Int64 contentLength = 64 * 1024 * 1024;
@@ -2197,6 +2243,7 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutCountedFromResponse);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutCountedFromPeekedResponse);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutLessOneSecond);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testSocketMovedOut);
 
 	return pSuite;
 }

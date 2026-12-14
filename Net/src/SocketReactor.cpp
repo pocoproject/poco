@@ -227,8 +227,8 @@ bool SocketReactor::hasEventHandler(const Socket& socket, const Poco::AbstractOb
 
 SocketReactor::NotifierPtr SocketReactor::getNotifier(const Socket& socket, bool makeNew)
 {
+	if (!makeNew && socket.isNull()) return nullptr;
 	const SocketImpl* pImpl = socket.impl();
-	if (pImpl == nullptr) return nullptr;
 	poco_socket_t sockfd = pImpl->sockfd();
 	ScopedLock lock(_mutex);
 
@@ -242,8 +242,8 @@ SocketReactor::NotifierPtr SocketReactor::getNotifier(const Socket& socket, bool
 
 void SocketReactor::removeEventHandler(const Socket& socket, const Poco::AbstractObserver& observer)
 {
+	if (socket.isNull()) return;
 	const SocketImpl* pImpl = socket.impl();
-	if (pImpl == nullptr) return;
 	NotifierPtr pNotifier = getNotifier(socket);
 	if (pNotifier && pNotifier->hasObserver(observer))
 	{
@@ -271,8 +271,8 @@ void SocketReactor::removeEventHandler(const Socket& socket, const Poco::Abstrac
 
 void SocketReactor::remove(const Socket& socket)
 {
+	if (socket.isNull()) return;
 	const SocketImpl* pImpl = socket.impl();
-	if (pImpl == nullptr) return;
 
 	// Remove from pollset first - prevents new events
 	// epoll_ctl may fail if socket FD is already in bad state, but we must

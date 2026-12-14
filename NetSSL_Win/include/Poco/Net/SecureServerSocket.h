@@ -50,6 +50,21 @@ public:
 		/// a SecureServerSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	SecureServerSocket(Socket&& socket);
+		/// Creates the SecureServerSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// a SecureServerSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
+	SecureServerSocket(const SecureServerSocket& socket) noexcept;
+		/// Creates the SecureServerSocket with the SocketImpl
+		/// from another socket.
+
+	SecureServerSocket(SecureServerSocket&& socket) noexcept;
+		/// Creates the SecureServerSocket with the SocketImpl
+		/// taken from another socket.
+
 	SecureServerSocket(const SocketAddress& address, int backlog = 64);
 		/// Creates a server socket using the default server SSL context,
 		/// binds it to the given address and puts it in listening
@@ -91,6 +106,19 @@ public:
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	SecureServerSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a SecureServerSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
+	SecureServerSocket& operator = (const SecureServerSocket& socket) noexcept;
+		/// Assignment operator.
+
+	SecureServerSocket& operator = (SecureServerSocket&& socket) noexcept;
+		/// Move assignment.
 
 	StreamSocket acceptConnection(SocketAddress& clientAddr) override;
 		/// Get the next completed connection from the

@@ -59,6 +59,7 @@
 #include <sstream>
 #include <iomanip>
 #include <set>
+#include <vector>
 #include <type_traits>
 #include <utility>
 #include <array>
@@ -2082,6 +2083,64 @@ void DataTest::testSessionNullImpl()
 }
 
 
+namespace
+{
+	class SessionHolder
+		/// Holds a session with defaulted move operations and closes it in its destructor.
+	{
+	public:
+		explicit SessionHolder(const Session& s);
+		SessionHolder() = delete;
+		SessionHolder(const SessionHolder&) = delete;
+		SessionHolder(SessionHolder&&) noexcept = default;
+		~SessionHolder();
+		SessionHolder& operator = (const SessionHolder&) = delete;
+		SessionHolder& operator = (SessionHolder&&) noexcept = default;
+		[[nodiscard]] const Session& session() const;
+
+	private:
+		Session _session;
+	};
+
+
+	SessionHolder::SessionHolder(const Session& s):
+		_session(s)
+	{
+	}
+
+
+	SessionHolder::~SessionHolder()
+	{
+		_session.close();
+	}
+
+
+	const Session& SessionHolder::session() const
+	{
+		return _session;
+	}
+}
+
+
+void DataTest::testSessionMoveClose()
+{
+	Session sess(SessionFactory::instance().create("test", "cs"));
+	Session sess2(std::move(sess));
+	sess.close(); // NOLINT(bugprone-use-after-move)
+	assertTrue (sess2.isConnected());
+
+	std::vector<SessionHolder> holders;
+	for (int i = 0; i < 4; ++i)
+	{
+		holders.emplace_back(SessionFactory::instance().create("test", "cs"));
+	}
+	for (const auto& holder: holders)
+	{
+		assertTrue (holder.session().isConnected());
+	}
+}
+
+
 void DataTest::testRecordSetMovedFrom()
 {
 	Session sess(SessionFactory::instance().create("test", "cs"));
@@ -3315,6 +3374,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testExecuteDirectTransaction);
 	CppUnit_addTest(pSuite, DataTest, testSessionNotConnected);
 	CppUnit_addTest(pSuite, DataTest, testSessionNullImpl);
+	CppUnit_addTest(pSuite, DataTest, testSessionMoveClose);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMovedFrom);
 	CppUnit_addTest(pSuite, DataTest, testRecordSetMoveFilter);
 	CppUnit_addTest(pSuite, DataTest, testNotConnectedMessage);

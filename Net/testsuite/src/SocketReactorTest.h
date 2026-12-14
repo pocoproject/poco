@@ -41,6 +41,7 @@ public:
 	void testSocketConnectorDeadlock();
 	void testSocketReactorWakeup();
 	void testSocketReactorRemove();
+	void testSocketWithoutImpl();
 	void testSocketReactorClose();
 	void testConcurrentHandlerRemoval();
 

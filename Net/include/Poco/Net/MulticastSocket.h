@@ -66,6 +66,21 @@ public:
 		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
+	MulticastSocket(Socket&& socket);
+		/// Creates the MulticastSocket with the SocketImpl
+		/// taken from another socket. The SocketImpl must be
+		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
+	MulticastSocket(const MulticastSocket& socket) noexcept;
+		/// Creates the MulticastSocket with the SocketImpl
+		/// from another socket.
+
+	MulticastSocket(MulticastSocket&& socket) noexcept;
+		/// Creates the MulticastSocket with the SocketImpl
+		/// taken from another socket.
+
 	~MulticastSocket() override;
 		/// Destroys the DatagramSocket.
 
@@ -75,6 +90,19 @@ public:
 		/// Releases the socket's SocketImpl and
 		/// attaches the SocketImpl from the other socket and
 		/// increments the reference count of the SocketImpl.
+
+	MulticastSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The SocketImpl must be a DatagramSocketImpl, otherwise
+		/// an InvalidArgumentException will be thrown and neither
+		/// socket changes.
+
+	MulticastSocket& operator = (const MulticastSocket& socket) noexcept;
+		/// Assignment operator.
+
+	MulticastSocket& operator = (MulticastSocket&& socket) noexcept;
+		/// Move assignment.
 
 	void setInterface(const NetworkInterface& interfc);
 		/// Sets the interface used for sending multicast packets.

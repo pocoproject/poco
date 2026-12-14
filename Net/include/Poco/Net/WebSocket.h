@@ -186,8 +186,17 @@ public:
 		/// Creates a WebSocket from another Socket, which must be a WebSocket,
 		/// otherwise a Poco::InvalidArgumentException will be thrown.
 
+	WebSocket(Socket&& socket);
+		/// Creates a WebSocket with the SocketImpl taken from another Socket,
+		/// which must be a WebSocket, otherwise a Poco::InvalidArgumentException
+		/// will be thrown and socket keeps its SocketImpl.
+		/// The conversion is implicit.
+
 	WebSocket(const WebSocket& socket) noexcept;
 		/// Creates a WebSocket from another WebSocket.
+
+	WebSocket(WebSocket&& socket) noexcept;
+		/// Creates a WebSocket with the SocketImpl taken from another WebSocket.
 
 	~WebSocket() override;
 		/// Destroys the WebSocket.
@@ -198,8 +207,17 @@ public:
 		/// The other socket must be a WebSocket, otherwise a Poco::InvalidArgumentException
 		/// will be thrown.
 
+	WebSocket& operator = (Socket&& socket);
+		/// Move assignment from another socket.
+		///
+		/// The other socket must be a WebSocket, otherwise a Poco::InvalidArgumentException
+		/// will be thrown and neither socket changes.
+
 	WebSocket& operator = (const WebSocket& socket) noexcept;
 		/// Assignment operator.
+
+	WebSocket& operator = (WebSocket&& socket) noexcept;
+		/// Move assignment.
 
 	int shutdown();
 		/// Sends a Close control frame to the server end of

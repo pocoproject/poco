@@ -28,6 +28,12 @@ public:
 	void testReceiveStatusMessageAtEndOfConnection();
 	void testSendMessageRejectsCRLF();
 	void testSwap();
+	void testMoveFromSocket();
+	void testMovedFromThrows();
+	void testMoveKeepsUnreadBytes();
+	void testBaseMovedOut();
+	void testMoveAssignment();
+	void testSelfAssignment();
 
 	void setUp() override;
 	void tearDown() override;

@@ -182,6 +182,8 @@ public:
 		/// Adds the socket and the completion handler to the I/O send queue.
 		/// For stream socket, pAddr can be nullptr.
 		/// If `own` is true, message and address are deleted after the I/O completion.
+		/// Throws an InvalidSocketException if the socket has no SocketImpl; if `own`
+		/// is true, message and address are deleted.
 
 	void addReceive(Socket sock, Buffer& buf, Callback&& onCompletion);
 		/// Adds the stream socket and the completion handler to the I/O receive queue.

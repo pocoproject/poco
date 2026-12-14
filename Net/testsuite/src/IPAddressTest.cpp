@@ -15,15 +15,18 @@
 #include "Poco/Net/NetworkInterface.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Format.h"
+#include "Poco/Exception.h"
 #include <iostream>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 
 using Poco::Net::IPAddress;
 using Poco::Net::NetworkInterface;
 using Poco::Net::InvalidAddressException;
+using Poco::NullPointerException;
 
 
 IPAddressTest::IPAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -897,12 +900,101 @@ void IPAddressTest::testMoveNoexcept()
 	IPAddress ia1("192.168.1.120");
 	IPAddress ia2(std::move(ia1));
 	assertTrue (ia2.toString() == "192.168.1.120");
-	assertTrue (ia1.toString() == "0.0.0.0"); // NOLINT(bugprone-use-after-move)
+	try
+	{
+		(void) ia1.toString(); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) ia1.family();
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		ia1.mask(IPAddress("255.255.255.0"));
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (ia1 == ia2);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (ia2 == ia1);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (ia1 < ia2);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) (ia2 < ia1);
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+
+	const IPAddress copy(ia1);
+	try
+	{
+		(void) copy.toString();
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	const IPAddress movedTwice(std::move(ia1));
+	try
+	{
+		(void) movedTwice.toString();
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
 
 	IPAddress ia3;
 	ia3 = std::move(ia2);
 	assertTrue (ia3.toString() == "192.168.1.120");
-	assertTrue (ia2.toString() == "0.0.0.0"); // NOLINT(bugprone-use-after-move)
+	try
+	{
+		(void) ia2.toString(); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (NullPointerException&)
+	{
+	}
+	ia2 = ia3;
+	assertTrue (ia2.toString() == "192.168.1.120");
+	assertTrue (IPAddress::tryParse("127.0.0.1", ia1));
+	assertTrue (ia1.toString() == "127.0.0.1");
+
+	IPAddress& self = ia3;
+	ia3 = std::move(self);
+	assertTrue (ia3.toString() == "192.168.1.120");
 }
 
 
@@ -918,14 +1010,6 @@ void IPAddressTest::testMask()
 	masked.mask(IPAddress("255.255.255.0"), IPAddress("10.0.0.1"));
 	assertTrue (masked.toString() == "192.168.1.1");
 	assertTrue (addr.toString() == "192.168.1.120");
-
-	IPAddress moved("192.168.1.120");
-	const IPAddress target(std::move(moved));
-	moved.mask(IPAddress("255.255.255.0"), IPAddress("10.0.0.1")); // NOLINT(bugprone-use-after-move)
-	assertTrue (moved.toString() == "0.0.0.1");
-	IPAddress other("192.168.1.121");
-	const IPAddress target2(std::move(other));
-	assertTrue (other.toString() == "0.0.0.0"); // NOLINT(bugprone-use-after-move)
 }
 
 

@@ -60,6 +60,7 @@ public:
 	void testExecuteDirectTransaction();
 	void testSessionNotConnected();
 	void testSessionNullImpl();
+	void testSessionMoveClose();
 	void testRecordSetMovedFrom();
 	void testRecordSetMoveFilter();
 	void testNotConnectedMessage();

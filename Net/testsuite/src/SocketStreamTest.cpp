@@ -25,6 +25,7 @@
 #include <iostream>
 #include <memory>
 #include <thread>
+#include <utility>
 
 using Poco::Net::Socket;
 using Poco::Net::SocketStream;
@@ -34,6 +35,7 @@ using Poco::Net::ServerSocket;
 using Poco::Net::DatagramSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::ConnectionRefusedException;
+using Poco::Net::InvalidSocketException;
 using Poco::Timespan;
 using Poco::Stopwatch;
 using Poco::TimeoutException;
@@ -264,6 +266,21 @@ void SocketStreamTest::testIncompatibleSocket()
 }
 
 
+void SocketStreamTest::testSocketWithoutImpl()
+{
+	StreamSocket ss(SocketAddress::IPv4);
+	const StreamSocket moved(std::move(ss));
+	try
+	{
+		SocketStream str(ss); // NOLINT(bugprone-use-after-move)
+		fail("socket without SocketImpl - must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+}
+
+
 void SocketStreamTest::testSocketReference()
 {
 	EchoServer echoServer;
@@ -315,6 +332,7 @@ CppUnit::Test* SocketStreamTest::suite()
 	CppUnit_addTest(pSuite, SocketStreamTest, testSendFile);
 #endif
 	CppUnit_addTest(pSuite, SocketStreamTest, testIncompatibleSocket);
+	CppUnit_addTest(pSuite, SocketStreamTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketStreamTest, testSocketReference);
 
 	return pSuite;

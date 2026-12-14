@@ -128,7 +128,8 @@ void HTTPServerConnection::run()
 							response->sendContinue();
 
 						pHandler->handleRequest(request, *response);
-						bool keepAlive = _pParams->getKeepAlive() && response->getKeepAlive() && session.canKeepAlive();
+						// A handler may have taken or closed the socket of the session.
+						bool keepAlive = _pParams->getKeepAlive() && response->getKeepAlive() && session.canKeepAlive() && session.connected();
 						// Destroying the response sends its buffered rest before the drain waits for the body.
 						response.reset();
 						if (keepAlive)
@@ -147,7 +148,7 @@ void HTTPServerConnection::run()
 				}
 				catch (Poco::Exception&)
 				{
-					if (response.has_value() && !response->sent())
+					if (response.has_value() && !response->sent() && session.connected())
 					{
 						try
 						{

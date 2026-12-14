@@ -12,6 +12,7 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/WebSocket.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPServer.h"
@@ -23,7 +24,9 @@
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Exception.h"
 #include "Poco/Thread.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Timespan.h"
@@ -35,6 +38,7 @@
 #include "Poco/RefCountedObject.h"
 #include <atomic>
 #include <type_traits>
+#include <utility>
 
 
 using Poco::Net::HTTPClientSession;
@@ -43,11 +47,16 @@ using Poco::Net::HTTPResponse;
 using Poco::Net::HTTPServerRequest;
 using Poco::Net::HTTPServerResponse;
 using Poco::Net::HTTPServerRequestImpl;
+using Poco::Net::Socket;
+using Poco::Net::SocketAddress;
 using Poco::Net::SocketStream;
+using Poco::Net::StreamSocket;
 using Poco::Net::WebSocket;
 using Poco::Net::WebSocketException;
 using Poco::Net::ConnectionAbortedException;
+using Poco::Net::InvalidSocketException;
 using Poco::IOException;
+using Poco::InvalidArgumentException;
 
 
 namespace
@@ -310,6 +319,7 @@ WebSocketTest::~WebSocketTest()
 void WebSocketTest::testWebSocket()
 {
 	static_assert(std::is_nothrow_copy_constructible_v<WebSocket> && std::is_nothrow_copy_assignable_v<WebSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<WebSocket> && std::is_nothrow_move_assignable_v<WebSocket>);
 
 	Poco::Net::ServerSocket ss(0);
 	Poco::Net::HTTPServer server(new WebSocketRequestHandlerFactory, ss, new Poco::Net::HTTPServerParams);
@@ -321,8 +331,56 @@ void WebSocketTest::testWebSocket()
 	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
 	HTTPResponse response;
 	WebSocket ws0 = WebSocket(cs, request, response);
+	const auto* pImpl = ws0.impl();
 	WebSocket ws(std::move(ws0));
-	assertTrue (ws0.impl() == ws.impl());
+	assertTrue (ws.impl() == pImpl);
+	assertTrue (ws0.isNull());
+	try
+	{
+		ws0.sendFrame("x", 1); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (InvalidSocketException&)
+	{
+	}
+	ws0 = std::move(ws);
+	assertTrue (ws0.impl() == pImpl);
+	assertTrue (ws.isNull()); // NOLINT(bugprone-use-after-move)
+	ws = std::move(ws0);
+
+	Socket socket(ws);
+	WebSocket converted(std::move(socket));
+	assertTrue (converted.impl() == pImpl);
+	assertTrue (socket.isNull()); // NOLINT(bugprone-use-after-move)
+	StreamSocket stream(SocketAddress::IPv4);
+	try
+	{
+		const WebSocket incompatible(std::move(stream));
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	const WebSocket withoutImpl(std::move(socket));
+	assertTrue (withoutImpl.isNull());
+
+	try
+	{
+		converted = std::move(stream);
+		fail("must throw");
+	}
+	catch (InvalidArgumentException&)
+	{
+	}
+	assertFalse (stream.isNull());
+	assertTrue (converted.impl() == pImpl);
+	converted = std::move(socket);
+	assertTrue (converted.isNull());
+	Socket other(ws);
+	converted = std::move(other);
+	assertTrue (converted.impl() == pImpl);
+	assertTrue (other.isNull()); // NOLINT(bugprone-use-after-move)
 
 	std::string payload("x");
 	ws.sendFrame(payload.data(), (int) payload.size());

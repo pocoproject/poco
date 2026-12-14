@@ -230,6 +230,9 @@ runtime, and a chat service an application serves its users with.
   - <*Poco::icompare(str, pos, ptr)*> and <*Poco::UTF8::icompare(str, pos, ptr)*> are deleted:
     <*icompare(str1, n, str2)*> takes a length where they take a position. Call
     <*icompare(str, pos, n, ptr)*> with the length of the part to compare. (GH #4558)
+  - PR #5890 All socket classes have noexcept move operations in every build; the build option
+    <*POCO_NEW_STATE_ON_MOVE*> is removed. A moved-from socket throws <*InvalidSocketException*>
+    on use: copy a socket that is used after <*std::move()*>. See <*Poco::Net::Socket::isNull()*>.
 
 !!Bug Fixes and Improvements
 

@@ -25,6 +25,7 @@
 #include "Poco/Net/SSLManager.h"
 #include "Poco/Net/SSLException.h"
 #include "Poco/Net/NetworkInterface.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Util/Application.h"
 #include "Poco/Util/AbstractConfiguration.h"
 #include "Poco/Util/LayeredConfiguration.h"
@@ -39,6 +40,8 @@
 #include "SchannelPeer.h"
 #include <functional>
 #include <iostream>
+#include <type_traits>
+#include <utility>
 
 
 using Poco::Net::TCPServer;
@@ -484,6 +487,161 @@ void SecureStreamSocketTest::testSendReceive()
 	}
 
 	ss1.close();
+}
+
+
+void SecureStreamSocketTest::testMove()
+{
+	static_assert(std::is_nothrow_copy_constructible_v<SecureStreamSocket> && std::is_nothrow_copy_assignable_v<SecureStreamSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<SecureStreamSocket> && std::is_nothrow_move_assignable_v<SecureStreamSocket>);
+	static_assert(std::is_nothrow_copy_constructible_v<SecureServerSocket> && std::is_nothrow_copy_assignable_v<SecureServerSocket>);
+	static_assert(std::is_nothrow_move_constructible_v<SecureServerSocket> && std::is_nothrow_move_assignable_v<SecureServerSocket>);
+
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket source(SocketAddress("127.0.0.1", svs.address().port()));
+	source.setReceiveTimeout(Poco::Timespan(5, 0));
+	const auto* pImpl = source.impl();
+	SecureStreamSocket ss(std::move(source));
+	assertTrue (ss.impl() == pImpl);
+	assertTrue (source.isNull());
+	try
+	{
+		source.sendBytes("x", 1); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (Poco::Net::InvalidSocketException&)
+	{
+	}
+	const std::string data("hello, world");
+	char buffer[256];
+	ss.sendBytes(data.data(), static_cast<int>(data.size()));
+	int rc = ss.receiveBytes(buffer, sizeof(buffer));
+	assertTrue (rc > 0);
+	assertTrue (std::string(buffer, rc) == data);
+
+	SecureStreamSocket target;
+	target = std::move(ss);
+	assertTrue (target.impl() == pImpl);
+	assertTrue (ss.isNull()); // NOLINT(bugprone-use-after-move)
+	target.sendBytes(data.data(), static_cast<int>(data.size()));
+	rc = target.receiveBytes(buffer, sizeof(buffer));
+	assertTrue (rc > 0);
+	assertTrue (std::string(buffer, rc) == data);
+
+	SecureServerSocket serverSource(0);
+	const auto* pServerImpl = serverSource.impl();
+	SecureServerSocket server(std::move(serverSource));
+	assertTrue (server.impl() == pServerImpl);
+	assertTrue (serverSource.isNull());
+	try
+	{
+		serverSource.acceptConnection(); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (Poco::Net::InvalidSocketException&)
+	{
+	}
+
+	SecureServerSocket serverTarget(0);
+	serverTarget = std::move(server);
+	assertTrue (serverTarget.impl() == pServerImpl);
+	assertTrue (server.isNull()); // NOLINT(bugprone-use-after-move)
+}
+
+
+void SecureStreamSocketTest::testMoveConversion()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<EchoConnection>(), svs);
+	srv.start();
+
+	const SecureStreamSocket ss(SocketAddress("127.0.0.1", svs.address().port()));
+	Socket socket(ss);
+	const auto* pImpl = socket.impl();
+	SecureStreamSocket converted(std::move(socket));
+	assertTrue (converted.impl() == pImpl);
+	assertTrue (socket.isNull()); // NOLINT(bugprone-use-after-move)
+	StreamSocket plain;
+	Socket& plainRef = plain;
+	try
+	{
+		const SecureStreamSocket incompatible(std::move(plainRef));
+		fail("must throw");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+	assertFalse (plain.isNull());
+	const SecureStreamSocket withoutImpl(std::move(socket));
+	assertTrue (withoutImpl.isNull());
+
+	try
+	{
+		converted = std::move(plainRef);
+		fail("must throw");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+	assertFalse (plain.isNull());
+	assertTrue (converted.impl() == pImpl);
+	converted = std::move(socket);
+	assertTrue (converted.isNull());
+	Socket other(ss);
+	converted = std::move(other);
+	assertTrue (converted.impl() == pImpl);
+	assertTrue (other.isNull()); // NOLINT(bugprone-use-after-move)
+
+	const SecureServerSocket listener(0);
+	Socket serverSocket(listener);
+	const auto* pServerImpl = serverSocket.impl();
+	SecureServerSocket convertedServer(std::move(serverSocket));
+	assertTrue (convertedServer.impl() == pServerImpl);
+	assertTrue (serverSocket.isNull()); // NOLINT(bugprone-use-after-move)
+	ServerSocket plainServer;
+	Socket& plainServerRef = plainServer;
+	try
+	{
+		const SecureServerSocket incompatible(std::move(plainServerRef));
+		fail("must throw");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+	assertFalse (plainServer.isNull());
+	const SecureServerSocket serverWithoutImpl(std::move(serverSocket));
+	assertTrue (serverWithoutImpl.isNull());
+
+	try
+	{
+		convertedServer = std::move(plainServerRef);
+		fail("must throw");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+	assertFalse (plainServer.isNull());
+	assertTrue (convertedServer.impl() == pServerImpl);
+	convertedServer = std::move(serverSocket);
+	assertTrue (convertedServer.isNull());
+	Socket otherServer(listener);
+	convertedServer = std::move(otherServer);
+	assertTrue (convertedServer.impl() == pServerImpl);
+	assertTrue (otherServer.isNull()); // NOLINT(bugprone-use-after-move)
+
+	StreamSocket stream(SocketAddress::IPv4);
+	const StreamSocket taken(std::move(stream));
+	try
+	{
+		SecureStreamSocket::attach(stream); // NOLINT(bugprone-use-after-move)
+		fail("must throw");
+	}
+	catch (Poco::Net::InvalidSocketException&)
+	{
+	}
 }
 
 
@@ -1380,6 +1538,8 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("SecureStreamSocketTest");
 
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendReceive);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMove);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMoveConversion);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeek);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBufVecAndBufferOverloadsRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseSocketRefused);
