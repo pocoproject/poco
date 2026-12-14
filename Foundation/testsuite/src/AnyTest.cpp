@@ -796,7 +796,9 @@ void AnyTest::testAnyValuesWithTypeIdAreLocal()
 	assertTrue (Any(3.5L).local() == smallIsLocal);
 	assertTrue (Any(std::string(100, 'x')).local() == smallIsLocal);
 	assertTrue (Any(std::wstring(100, L'x')).local() == smallIsLocal);
+#ifdef __cpp_char8_t
 	assertTrue (Any(std::u8string(100, u8'x')).local() == smallIsLocal);
+#endif
 	assertTrue (Any(std::u16string(100, u'x')).local() == smallIsLocal);
 	assertTrue (Any(std::u32string(100, U'x')).local() == smallIsLocal);
 	assertTrue (Any(DateTime()).local() == smallIsLocal);
@@ -830,8 +832,10 @@ void AnyTest::testAnyStringLiteral()
 	static_assert(std::is_assignable_v<Any&, const char(&)[4]>);
 	static_assert(std::is_constructible_v<Any, const wchar_t(&)[4]>);
 	static_assert(std::is_assignable_v<Any&, const wchar_t(&)[4]>);
+#ifdef __cpp_char8_t
 	static_assert(std::is_constructible_v<Any, const char8_t(&)[4]>);
 	static_assert(std::is_assignable_v<Any&, const char8_t(&)[4]>);
+#endif
 	static_assert(std::is_constructible_v<Any, const char16_t(&)[4]>);
 	static_assert(std::is_assignable_v<Any&, const char16_t(&)[4]>);
 	static_assert(std::is_constructible_v<Any, const char32_t(&)[4]>);
