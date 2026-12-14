@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/Net/ICMPPacketImpl.h"
+#include <memory>
 
 
 namespace Poco::Net {
@@ -38,6 +39,9 @@ public:
 
 	~ICMPPacket();
 		/// Destroys the ICMPPacket.
+
+	ICMPPacket(const ICMPPacket&) = delete;
+	ICMPPacket& operator = (const ICMPPacket&) = delete;
 
 	[[nodiscard]] const Poco::UInt8* packet();
 		/// Returns raw ICMP packet. ICMP header and data are included in the returned packet.
@@ -86,7 +90,7 @@ public:
 		/// Returns the description of the packet type.
 
 private:
-	ICMPPacketImpl* _pImpl;
+	std::unique_ptr<ICMPPacketImpl> _pImpl;
 };
 
 

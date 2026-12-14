@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <cstring>
 #include <initializer_list>
+#include <type_traits>
 
 
 using Poco::Net::Socket;
@@ -44,6 +45,12 @@ using Poco::Net::ICMPException;
 using Poco::Exception;
 using Poco::InvalidArgumentException;
 using Poco::TimeoutException;
+
+
+static_assert(!std::is_copy_constructible_v<ICMPPacket>,
+	"ICMPPacket owns its implementation and must not be copy constructible");
+static_assert(!std::is_copy_assignable_v<ICMPPacket>,
+	"ICMPPacket owns its implementation and must not be copy assignable");
 
 
 bool ICMPSocketTest::_probed = false;
