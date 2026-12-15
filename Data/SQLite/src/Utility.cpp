@@ -16,6 +16,7 @@
 
 #include "Poco/Data/SQLite/Utility.h"
 #include "Poco/Data/SQLite/SQLiteException.h"
+#include "Poco/Data/Session.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
 #include "Poco/Any.h"
@@ -151,6 +152,18 @@ std::string Utility::lastError(sqlite3* pDB)
 	const char* pErr = sqlite3_errmsg(pDB);
 	if (pErr) errStr = pErr;
 	return errStr;
+}
+
+
+void Utility::interrupt(sqlite3* pDB) noexcept
+{
+	if (pDB) sqlite3_interrupt(pDB);
+}
+
+
+void Utility::interrupt(const Session& session)
+{
+	interrupt(dbHandle(session));
 }
 
 

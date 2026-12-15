@@ -71,6 +71,10 @@ public:
 		/// the handle and the "autoCommit" feature can still be read, also by the
 		/// handler: reading them does not wait for close().
 
+	void testInterrupt();
+		/// Interrupts an active statement through the session and from a
+		/// second thread through the handle, then reuses the connection.
+
 	void testRaceReadSessionVsReopen();
 		/// Threads read the "autoCommit" feature and the handle of a session while
 		/// another thread closes and opens it again and again. Reading the feature

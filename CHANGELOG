@@ -402,6 +402,8 @@ Features:
   drop. Poco::Net::TCPReactorServer takes a listening
   socket that is given to it, serves non-blocking connections, asks before it takes a connection,
   tells when a connection is closed and when it has nothing to do.
+- Poco::Data::SQLite::Utility::interrupt() requests cancellation of running statements
+  on a connection. See the Data/SQLite entry in the release notes.
 - GH #5440 Data/SQLite: integrate the sqlite-vec vector search extension (PR #5459) -- vec0
   virtual tables, vec_distance_* functions and KNN MATCH ... ORDER BY distance queries in every
   SQLite session, including MemoryDB (virtual tables are persisted whole in the always-in-memory

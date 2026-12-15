@@ -10,10 +10,15 @@
 
 #include "SQLiteThreadSafetyTest.h"
 #include "CppUnit/TestCaller.h"
+#include "CppUnit/TestCase.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/Data/Extraction.h"
+#include "Poco/Data/Range.h"
 #include "Poco/Data/Session.h"
+#include "Poco/Data/Statement.h"
 #include "Poco/Data/SQLite/Connector.h"
 #include "Poco/Data/SQLite/Notifier.h"
+#include "Poco/Data/SQLite/SQLiteException.h"
 #include "Poco/Data/SQLite/Utility.h"
 #include "Poco/Delegate.h"
 #include "Poco/File.h"
@@ -21,6 +26,7 @@
 #include "Poco/NumberFormatter.h"
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <string>
 #include <thread>
 #include <vector>
@@ -296,6 +302,44 @@ void SQLiteThreadSafetyTest::testCloseWhileCallbackReadsSession()
 }
 
 
+void SQLiteThreadSafetyTest::testInterrupt()
+{
+	Session session(Connector::KEY, ":memory:");
+	Utility::interrupt(nullptr);
+	Utility::interrupt(session); // An idle connection stays usable.
+
+	// Fetch one row to keep a statement active without relying on timing.
+	for (bool fromWorker: {false, true})
+	{
+		Poco::Data::Statement query(session);
+		query << "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL "
+			"SELECT n+1 FROM seq WHERE n<100) SELECT n FROM seq", limit(1);
+		assertEqual (std::size_t(1), query.execute());
+		assertTrue (!query.done());
+		if (fromWorker)
+		{
+			std::thread cancel([pDB = Utility::dbHandle(session)] { Utility::interrupt(pDB); });
+			cancel.join();
+		}
+		else Utility::interrupt(session);
+		bool interrupted = false;
+		try
+		{
+			while (!query.done()) query.execute();
+		}
+		catch (const Poco::Data::SQLite::InterruptException&)
+		{
+			interrupted = true;
+		}
+		assertTrue (interrupted);
+	}
+
+	int result = 0;
+	session << "SELECT 42", into(result), now;
+	assertEqual (42, result);
+}
+
+
 void SQLiteThreadSafetyTest::testRaceReadSessionVsReopen()
 {
 	constexpr int READER_COUNT = 4;
@@ -342,6 +386,7 @@ CppUnit::Test* SQLiteThreadSafetyTest::suite()
 	CppUnit_addTest(pSuite, SQLiteThreadSafetyTest, testRaceHasNextVsAttach);
 	CppUnit_addTest(pSuite, SQLiteThreadSafetyTest, testRaceHookRegistration);
 	CppUnit_addTest(pSuite, SQLiteThreadSafetyTest, testCloseWhileCallbackReadsSession);
+	CppUnit_addTest(pSuite, SQLiteThreadSafetyTest, testInterrupt);
 	CppUnit_addTest(pSuite, SQLiteThreadSafetyTest, testRaceReadSessionVsReopen);
 
 	return pSuite;

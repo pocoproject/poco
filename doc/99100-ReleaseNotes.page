@@ -37,6 +37,8 @@ members are removed. The breaking changes below say what to write instead.
 
 !!Features
 
+  - <*Poco::Data::SQLite::Utility::interrupt()*> accepts a session or a connection handle.
+    See <*Utility*> for connection lifetime and transaction rollback on interruption.
   - GH #5440 <*Data/SQLite*>: sqlite-vec vector search extension -- optional bundled
     <*sqlite-vec*> 0.1.9 with <*vec0*> virtual tables, KNN queries and distance functions,
     available in every SQLite session including <*MemoryDB*>. Disabled by default; enable

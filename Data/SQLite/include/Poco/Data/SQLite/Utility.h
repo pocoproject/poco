@@ -75,6 +75,23 @@ public:
 		/// closed, opened or reconnected.
 		/// Throws NullPointerException if the session was moved from.
 
+	static void interrupt(sqlite3* pDB) noexcept;
+		/// Requests cancellation of running statements on this connection.
+		/// May be called from another thread. The caller must keep the
+		/// connection open until this call returns. A null handle is ignored.
+		///
+		/// An interrupted statement throws InterruptException on the executing
+		/// thread. A statement near completion may finish normally. Interrupting
+		/// an INSERT, UPDATE or DELETE in an explicit transaction rolls back
+		/// the entire transaction.
+
+	static void interrupt(const Session& session);
+		/// Requests cancellation on the session's current connection.
+		/// The session must remain open throughout the call. To interrupt
+		/// a query from a worker thread, capture dbHandle(session) before
+		/// starting the query and pass that handle to interrupt().
+		/// Throws NullPointerException if the session was moved from.
+
 	static int setAttachedLimit(Session& session, int newVal);
 		/// Sets the per-connection limit on the number of databases that can
 		/// be attached simultaneously (SQLite's SQLITE_LIMIT_ATTACHED). Thin
