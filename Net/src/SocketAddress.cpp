@@ -156,7 +156,16 @@ bool SocketAddress::operator < (const SocketAddress& socketAddress) const
 	if (family() < socketAddress.family()) return true;
 	if (family() > socketAddress.family()) return false;
 #if defined(POCO_HAS_UNIX_SOCKET)
-	if (family() == UNIX_LOCAL) return toString() < socketAddress.toString();
+	if (family() == UNIX_LOCAL)
+	{
+		// The names are compared as bytes, because the name of an abstract
+		// address holds null bytes. Refer to operator == ().
+		const poco_socklen_t len = length();
+		const poco_socklen_t otherLen = socketAddress.length();
+		const int result = std::memcmp(addr(), socketAddress.addr(), std::min(len, otherLen));
+		if (result != 0) return result < 0;
+		return len < otherLen;
+	}
 #endif
 	if (host() < socketAddress.host()) return true;
 	if (host() > socketAddress.host()) return false;

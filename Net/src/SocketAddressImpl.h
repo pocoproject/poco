@@ -43,6 +43,9 @@ public:
 		/// Creates the address of the socket file path, which has the given length.
 
 	[[nodiscard]] poco_socklen_t length() const;
+		/// Returns the length of the address: the path with its terminating
+		/// null byte for a socket file, and the family with the name for an
+		/// abstract address.
 	[[nodiscard]] const struct sockaddr* addr() const;
 	[[nodiscard]] std::string toString() const;
 #endif
@@ -53,6 +56,9 @@ protected:
 #if defined(POCO_HAS_UNIX_SOCKET)
 private:
 	struct sockaddr_un _addr{};
+	poco_socklen_t _length{};
+		/// The length of the part of _addr that holds the address. For an
+		/// abstract address, the length is part of the name.
 #endif
 };
 
@@ -66,7 +72,7 @@ private:
 
 inline poco_socklen_t LocalSocketAddressImpl::length() const
 {
-	return sizeof(struct sockaddr_un);
+	return _length;
 }
 
 

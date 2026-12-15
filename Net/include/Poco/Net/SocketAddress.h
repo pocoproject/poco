@@ -22,6 +22,7 @@
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Net/IPAddress.h"
 #include "Poco/AutoPtr.h"
+#include <cstring>
 #include <ostream>
 
 
@@ -265,7 +266,14 @@ inline 	bool SocketAddress::operator == (const SocketAddress& socketAddress) con
 	if (family() != socketAddress.family()) return false;
 #if defined(POCO_HAS_UNIX_SOCKET)
 	if (family() == UNIX_LOCAL)
-		return toString() == socketAddress.toString();
+	{
+		// The name of an abstract address holds null bytes, and toString()
+		// gives the path up to the first one, which is empty for every
+		// abstract address. Thus the names are compared as bytes.
+		const poco_socklen_t len = length();
+		return len == socketAddress.length() &&
+			std::memcmp(addr(), socketAddress.addr(), len) == 0;
+	}
 	else
 #endif
 		return host() == socketAddress.host() && port() == socketAddress.port();

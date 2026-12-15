@@ -35,6 +35,7 @@ public:
 	void testInitChangesFamily();
 	void testEqualityAcrossFamilies();
 	void testUnixLocalFromNative();
+	void testUnixLocalAbstract();
 	void testAddressLengthField();
 
 	void setUp() override;

@@ -371,7 +371,9 @@ void SocketAddressTest::testInitChangesFamily()
 	sa.init(SocketAddress::UNIX_LOCAL, name);
 	assertTrue (sa.family() == SocketAddress::UNIX_LOCAL);
 	assertTrue (sa.toString() == name);
-	assertTrue (sa.length() == sizeof(struct sockaddr_un));
+	// The length is the path and its terminating null byte, not the whole
+	// structure, so that an abstract address is not padded with null bytes.
+	assertTrue (sa.length() == offsetof(struct sockaddr_un, sun_path) + name.size() + 1);
 #else
 	std::cout << "[UNIX LOCAL SOCKET DISABLED]" << std::endl;
 #endif
@@ -408,8 +410,49 @@ void SocketAddressTest::testUnixLocalFromNative()
 	assertTrue (sa.family() == SocketAddress::UNIX_LOCAL);
 	assertTrue (sa.toString() == name);
 	assertTrue (sa == SocketAddress(SocketAddress::UNIX_LOCAL, name));
+	assertTrue (sa.length() == length);
+
+	// The length of the whole structure, as some platforms report it, gives
+	// the same address as the length of the name.
+	const SocketAddress padded(reinterpret_cast<const struct sockaddr*>(&native), sizeof(native));
+	assertTrue (padded == sa);
+	assertTrue (padded.length() == sa.length());
 #else
 	std::cout << "[UNIX LOCAL SOCKET DISABLED]" << std::endl;
+#endif
+}
+
+
+void SocketAddressTest::testUnixLocalAbstract()
+{
+#if defined(POCO_HAS_UNIX_SOCKET) && POCO_OS == POCO_OS_LINUX
+	const std::string name1(1, '\0');
+	const std::string name2 = name1 + "sock1";
+	const std::string name3 = name1 + "sock2";
+
+	const SocketAddress sa1(SocketAddress::UNIX_LOCAL, name2);
+	const SocketAddress sa2(SocketAddress::UNIX_LOCAL, name3);
+	const SocketAddress sa3(SocketAddress::UNIX_LOCAL, name2);
+
+	// The length of an abstract address is its name, without a terminating
+	// null byte, so bind() and connect() do not pad the name.
+	assertTrue (sa1.length() == offsetof(struct sockaddr_un, sun_path) + name2.size());
+	assertTrue (sa1.length() < sizeof(struct sockaddr_un));
+
+	// Every abstract address has an empty path up to its first null byte, so
+	// the addresses are compared by their name bytes.
+	assertTrue (sa1 == sa3);
+	assertTrue (sa1 != sa2);
+	assertTrue (sa1 < sa2);
+	assertTrue (!(sa1 < sa3));
+
+	// A socket file keeps its terminating null byte in the length.
+	const std::string path = Path::tempHome() + "sock1";
+	const SocketAddress sa4(SocketAddress::UNIX_LOCAL, path);
+	assertTrue (sa4.length() == offsetof(struct sockaddr_un, sun_path) + path.size() + 1);
+	assertTrue (sa4 != sa1);
+#else
+	std::cout << "[ABSTRACT UNIX LOCAL SOCKET DISABLED]" << std::endl;
 #endif
 }
 
@@ -457,6 +500,7 @@ CppUnit::Test* SocketAddressTest::suite()
 	CppUnit_addTest(pSuite, SocketAddressTest, testInitChangesFamily);
 	CppUnit_addTest(pSuite, SocketAddressTest, testEqualityAcrossFamilies);
 	CppUnit_addTest(pSuite, SocketAddressTest, testUnixLocalFromNative);
+	CppUnit_addTest(pSuite, SocketAddressTest, testUnixLocalAbstract);
 	CppUnit_addTest(pSuite, SocketAddressTest, testAddressLengthField);
 
 	return pSuite;

@@ -545,6 +545,10 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5907 Poco::Net::SocketAddress of the family UNIX_LOCAL keeps the length of its name, so
+  length() reports the name instead of the whole sockaddr_un, and operator == () and operator < ()
+  compare the name as bytes. Abstract addresses on Linux, whose name starts with a null byte, all
+  compared equal, and bind() and connect() used the name padded with null bytes.
 - PR #5900 Poco::icompare() and Poco::UTF8::icompare() limit a length such as std::string::npos to
   the end of the string also when the position is above 0. See the release notes.
 - PR #5871 Poco::FastLogger: %s and %v of a PatternFormatter, and the logger field of Quill's
