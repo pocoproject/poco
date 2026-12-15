@@ -73,7 +73,6 @@ void IPAddressTest::testStringConv()
 
 void IPAddressTest::testStringConv6()
 {
-#ifdef POCO_HAVE_IPv6
 	IPAddress ia00 = IPAddress("::1");
 	IPAddress ia0(std::move(ia00)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia0.family() == IPAddress::IPv6);
@@ -116,13 +115,11 @@ void IPAddressTest::testStringConv6()
 	IPAddress ia7("::");
 	assertTrue (ia7.family() == IPAddress::IPv6);
 	assertTrue (ia7.toString() == "::");
-#endif
 }
 
 
 void IPAddressTest::testStringConv6IPv4()
 {
-#ifdef POCO_HAVE_IPv6
 	// IPv4-compatible and IPv4-mapped addresses are written with their IPv4
 	// part, zero octets in any position included, and read back as the same
 	// address: every combination of 0, 1 and 255 in the four octets.
@@ -149,7 +146,6 @@ void IPAddressTest::testStringConv6IPv4()
 			assertTrue (IPAddress(expected) == ia);
 		}
 	}
-#endif
 }
 
 
@@ -180,7 +176,6 @@ void IPAddressTest::testParse()
 	{
 	}
 
-#ifdef POCO_HAVE_IPv6
 	assertTrue (IPAddress::tryParse("::", ip));
 	assertFalse (IPAddress::tryParse(":::", ip));
 	assertTrue (IPAddress::tryParse("0::", ip));
@@ -234,7 +229,6 @@ void IPAddressTest::testParse()
 	assertTrue (IPAddress::tryParse("::ffff:192.168.1.120", ip));
 	assertTrue (IPAddress::tryParse("ffff:ffff:ffff:ffff::", ip));
 	assertTrue (IPAddress::tryParse("ffff:ffff::", ip));
-#endif
 }
 
 
@@ -242,9 +236,7 @@ void IPAddressTest::testParseEmbeddedNul()
 {
 	IPAddress ip;
 	std::vector<std::string> addrs{std::string("1.2.3.4\0junk", 12)};
-#ifdef POCO_HAVE_IPv6
 	addrs.emplace_back("::1\0junk", 8);
-#endif
 	for (const auto& addr: addrs)
 	{
 		assertFalse (IPAddress::tryParse(addr, ip));
@@ -465,7 +457,6 @@ void IPAddressTest::testMCClassification()
 
 void IPAddressTest::testClassification6()
 {
-#ifdef POCO_HAVE_IPv6
 	IPAddress ip1("::"); // wildcard
 	assertTrue (ip1.isWildcard());
 	assertTrue (!ip1.isBroadcast());
@@ -658,13 +649,11 @@ void IPAddressTest::testClassification6()
 	assertTrue (!ip13.isLoopback());
 	assertTrue (!ip13.isMulticast());
 	assertTrue (ip13.isUnicast());
-#endif
 }
 
 
 void IPAddressTest::testMCClassification6()
 {
-#ifdef POCO_HAVE_IPv6
 	IPAddress ip1("ff02:0:0:0:0:0:0:c"); // well-known link-local multicast
 	assertTrue (!ip1.isWildcard());
 	assertTrue (!ip1.isBroadcast());
@@ -739,7 +728,6 @@ void IPAddressTest::testMCClassification6()
 	assertTrue (!ip5.isSiteLocalMC());
 	assertTrue (!ip5.isOrgLocalMC());
 	assertTrue (ip5.isGlobalMC());
-#endif
 }
 
 
@@ -792,10 +780,8 @@ void IPAddressTest::testPrefixCons()
 	IPAddress ia1(15, IPAddress::IPv4);
 	assertTrue (ia1.toString() == "255.254.0.0");
 
-#ifdef POCO_HAVE_IPv6
 	IPAddress ia2(62, IPAddress::IPv6);
 	assertTrue (ia2.toString() == "ffff:ffff:ffff:fffc::");
-#endif
 }
 
 
@@ -816,7 +802,6 @@ void IPAddressTest::testPrefixLen()
 	IPAddress ia5(25, IPAddress::IPv4);
 	assertTrue (ia5.prefixLength() == 25);
 
-#ifdef POCO_HAVE_IPv6
 	IPAddress ia6(62, IPAddress::IPv6);
 	assertTrue (ia6.prefixLength() == 62);
 
@@ -828,7 +813,6 @@ void IPAddressTest::testPrefixLen()
 
 	IPAddress ia9(65, IPAddress::IPv6);
 	assertTrue (ia9.prefixLength() == 65);
-#endif
 }
 
 
@@ -849,8 +833,6 @@ void IPAddressTest::testOperators()
 
 void IPAddressTest::testRelationals6()
 {
-#ifdef POCO_HAVE_IPv6
-#endif
 }
 
 
@@ -867,7 +849,6 @@ void IPAddressTest::testByteOrderMacros()
 
 void IPAddressTest::testScoped()
 {
-#ifdef POCO_HAVE_IPv6
 	NetworkInterface::Map m = NetworkInterface::map(false, false);
 	if (m.size() == 0)
 	{
@@ -892,7 +873,6 @@ void IPAddressTest::testScoped()
 		assertTrue (IPAddress::tryParse(Poco::format("fe80::1592:96a0:88bf:d2d7%%%s", scope), ip));
 #endif
 	}
-#endif
 }
 
 
@@ -923,7 +903,6 @@ void IPAddressTest::testMoveNoexcept()
 	ia3 = std::move(self); // NOLINT(performance-move-const-arg)
 	assertTrue (ia3.toString() == "192.168.1.120");
 
-#ifdef POCO_HAVE_IPv6
 	IPAddress ia6("fe80::e6ce:8fff:fe4a:edd0");
 	IPAddress ia7(std::move(ia6)); // NOLINT(performance-move-const-arg)
 	assertTrue (ia7.toString() == "fe80::e6ce:8fff:fe4a:edd0");
@@ -934,13 +913,11 @@ void IPAddressTest::testMoveNoexcept()
 	ia8 = std::move(ia7); // NOLINT(performance-move-const-arg)
 	assertTrue (ia8.toString() == "fe80::e6ce:8fff:fe4a:edd0");
 	assertTrue (ia7.toString() == "fe80::e6ce:8fff:fe4a:edd0"); // NOLINT(bugprone-use-after-move)
-#endif
 }
 
 
 void IPAddressTest::testTryParseIntoScopedAddress()
 {
-#ifdef POCO_HAVE_IPv6
 	const IPAddress scoped6("fe80::e6ce:8fff:fe4a:edd0");
 	IPAddress ip(scoped6.addr(), scoped6.length(), 3);
 	assertTrue (ip.scope() == 3);
@@ -949,9 +926,6 @@ void IPAddressTest::testTryParseIntoScopedAddress()
 	assertTrue (ip == IPAddress("192.168.1.120"));
 	assertTrue (ip.scope() == 0);
 	assertTrue (ip.family() == IPAddress::IPv4);
-#else
-	std::cout << "[IPv6 DISABLED]" << std::endl;
-#endif
 }
 
 
@@ -968,7 +942,6 @@ void IPAddressTest::testMask()
 	assertTrue (masked.toString() == "192.168.1.1");
 	assertTrue (addr.toString() == "192.168.1.120");
 
-#ifdef POCO_HAVE_IPv6
 	IPAddress addr6("fe80::e6ce:8fff:fe4a:edd0");
 	try
 	{
@@ -998,7 +971,6 @@ void IPAddressTest::testMask()
 	{
 	}
 	assertTrue (masked.toString() == "192.168.1.1");
-#endif
 }
 
 

@@ -1441,7 +1441,6 @@ void ReplicaSetConnectionTest::testCustomSocketFactoryFailure()
 
 void ReplicaSetConnectionTest::testCustomSocketFactoryIPv6()
 {
-#ifdef POCO_HAVE_IPv6
 	RecordingSocketFactory factory;
 	factory.fail = true;
 	ReplicaSet::Config config;
@@ -1459,7 +1458,6 @@ void ReplicaSetConnectionTest::testCustomSocketFactoryIPv6()
 	assertEqual(Poco::Timespan().totalMicroseconds(), factory.lastConnectTimeout.totalMicroseconds());
 	assertFalse(replicaSet.hasPrimary());
 	assertTrue(replicaSet.topology().servers().front().error().find(Poco::IOException().what()) != std::string::npos);
-#endif
 }
 
 

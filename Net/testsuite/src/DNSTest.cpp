@@ -252,7 +252,6 @@ void DNSTest::testHostByNameEmbeddedNul()
 
 void DNSTest::testAIError()
 {
-#if defined(POCO_HAVE_IPv6) || defined(POCO_HAVE_ADDRINFO)
 	const std::string host("host.example");
 	bool thrown = false;
 	try
@@ -273,7 +272,6 @@ void DNSTest::testAIError()
 #endif
 	}
 	assertTrue (thrown);
-#endif
 
 #if POCO_OS == POCO_OS_LINUX
 	constexpr unsigned UNKNOWN_HINT_FLAG = 0x40000000;

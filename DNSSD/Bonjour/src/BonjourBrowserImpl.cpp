@@ -442,11 +442,9 @@ void BonjourBrowserImpl::onResolveHostReply(DNSServiceRef sdRef, DNSServiceFlags
 		case AF_INET:
 			addr = Poco::Net::IPAddress(&reinterpret_cast<const struct sockaddr_in*>(address)->sin_addr, sizeof(in_addr));
 			break;
-#if defined(POCO_HAVE_IPv6)
 		case AF_INET6:
 			addr = Poco::Net::IPAddress(&reinterpret_cast<const struct sockaddr_in6*>(address)->sin6_addr, sizeof(in6_addr));
 			break;
-#endif
 		}
 		int eventFlags((flags & kDNSServiceFlagsMoreComing) ? BROWSE_MORE_COMING : 0);
 		std::string host(hostname);

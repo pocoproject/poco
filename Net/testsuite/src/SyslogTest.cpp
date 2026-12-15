@@ -1499,11 +1499,9 @@ void SyslogTest::testTCPChannelTarget()
 	const char* targets[][2] =
 	{
 		{"127.0.0.1", "127.0.0.1:514 127.0.0.1"},
-#if defined(POCO_HAVE_IPv6)
 		{"[::1]", "[::1]:514 ::1"},
 		{"[::1]:1514", "[::1]:1514 ::1"},
 		{"::1", "[::1]:514 ::1"},
-#endif
 		{"127.0.0.1:1514", "127.0.0.1:1514 127.0.0.1"}
 	};
 	for (const auto& target: targets)

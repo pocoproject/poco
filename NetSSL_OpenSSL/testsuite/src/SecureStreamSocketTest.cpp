@@ -1150,9 +1150,7 @@ void SecureStreamSocketTest::testBindClient()
 
 void SecureStreamSocketTest::testBindClientIPv6()
 {
-#if defined(POCO_HAVE_IPv6)
 	bindAndConnect(SocketAddress("::1", 0), true);
-#endif
 }
 
 
@@ -2757,9 +2755,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNB);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLazyHandshake);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClient);
-#if defined(POCO_HAVE_IPv6)
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClientIPv6);
-#endif
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFile);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileLarge);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileRange);
