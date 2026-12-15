@@ -270,10 +270,8 @@ void X509CertificateTest::testVerifyIssuedCertificate()
 	assertFalse (verify(ISSUED_CERT, "other.example.com"));
 	assertFalse (verify(ISSUED_CERT, "10.0.0.2"));
 	assertFalse (verify(ISSUED_CERT, "server.example.com"));
-#if defined(POCO_HAVE_IPv6)
 	assertTrue (verify(ISSUED_CERT, "::1"));
 	assertFalse (verify(ISSUED_CERT, "::2"));
-#endif
 }
 
 

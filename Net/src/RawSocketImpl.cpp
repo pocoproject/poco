@@ -32,10 +32,8 @@ RawSocketImpl::RawSocketImpl(SocketAddress::Family family, int proto)
 {
 	if (family == SocketAddress::IPv4)
 		init2(AF_INET, proto);
-#if defined(POCO_HAVE_IPv6)
 	else if (family == SocketAddress::IPv6)
 		init2(AF_INET6, proto);
-#endif
 	else throw InvalidArgumentException("Invalid or unsupported address family passed to RawSocketImpl");
 
 }

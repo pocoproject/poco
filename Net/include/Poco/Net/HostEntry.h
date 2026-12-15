@@ -42,10 +42,8 @@ public:
 	HostEntry(struct hostent* entry);
 		/// Creates the HostEntry from the data in a hostent structure.
 
-#if defined(POCO_HAVE_IPv6) || defined(POCO_HAVE_ADDRINFO)
 	HostEntry(struct addrinfo* info);
 		/// Creates the HostEntry from the data in an addrinfo structure.
-#endif
 
 #if defined(POCO_VXWORKS)
 	HostEntry(const std::string& name, const IPAddress& addr);

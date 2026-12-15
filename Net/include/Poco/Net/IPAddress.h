@@ -69,9 +69,7 @@ public:
 	// enum declaration.
 	using Family = AddressFamily::Family;
 	static constexpr Family IPv4 = AddressFamily::IPv4;
-#if defined(POCO_HAVE_IPv6)
 	static constexpr Family IPv6 = AddressFamily::IPv6;
-#endif
 
 	IPAddress();
 		/// Creates a wildcard (zero) IPv4 IPAddress.
@@ -359,11 +357,7 @@ public:
 	enum
 	{
 		MAX_ADDRESS_LENGTH =
-#if defined(POCO_HAVE_IPv6)
 			sizeof(struct in6_addr)
-#else
-			sizeof(struct in_addr)
-#endif
 			/// Maximum length in bytes of a socket address.
 	};
 
@@ -375,9 +369,7 @@ private:
 	};
 
 	void setIPv4(const void* addr) noexcept;
-#if defined(POCO_HAVE_IPv6)
 	void setIPv6(const void* addr, Poco::UInt32 scope) noexcept;
-#endif
 
 	Storage _addr{};
 	Poco::UInt32 _scope = 0;

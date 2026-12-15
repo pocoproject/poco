@@ -444,7 +444,6 @@ void SocketImpl::bind6(const SocketAddress& address, bool reuseAddress, bool ipV
 
 void SocketImpl::bind6(const SocketAddress& address, bool reuseAddress, bool reusePort, bool ipV6Only)
 {
-#if defined(POCO_HAVE_IPv6)
 	if (address.family() != SocketAddress::IPv6)
 		throw Poco::InvalidArgumentException("SocketAddress must be an IPv6 address");
 
@@ -461,9 +460,6 @@ void SocketImpl::bind6(const SocketAddress& address, bool reuseAddress, bool reu
 	setReusePort(reusePort);
 	int rc = ::bind(_sockfd, address.addr(), address.length());
 	if (rc != 0) error(address.toString());
-#else
-	throw Poco::NotImplementedException("No IPv6 support available");
-#endif
 }
 
 

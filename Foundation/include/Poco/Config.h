@@ -161,9 +161,12 @@
 // #define POCO_UTIL_NO_XMLCONFIGURATION
 
 
-// No IPv6 support
-// Define to disable IPv6
-// #define POCO_NET_NO_IPv6
+// Net requires IPv6 support from the platform, so POCO_HAVE_IPv6 is always 1;
+// kept for code that also builds with POCO 1.x.
+#if defined(POCO_NET_NO_IPv6)
+	#error "POCO_NET_NO_IPv6 is not supported: Net requires IPv6 support from the platform."
+#endif
+#define POCO_HAVE_IPv6 1
 
 
 // No UNIX socket support

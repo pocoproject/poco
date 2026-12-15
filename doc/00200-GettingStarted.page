@@ -642,7 +642,7 @@ special build parameters".
 <tr><td><tt>--no-fpenvironment</tt></td><td><tt>-DPOCO_NO_FPENVIRONMENT=ON</tt></td></tr>
 <tr><td><tt>--no-sharedmemory</tt></td><td><tt>-DPOCO_NO_SHAREDMEMORY=ON</tt></td></tr>
 <tr><td><tt>--no-sharedlibs</tt></td><td>no CMake option (no source file uses <tt>POCO_NO_SHAREDLIBS</tt>)</td></tr>
-<tr><td><tt>--no-ipv6</tt></td><td>no CMake option</td></tr>
+<tr><td><tt>--no-ipv6</tt></td><td>removed; Net requires IPv6 support from the platform</td></tr>
 <tr><td><tt>--no-soo</tt></td><td><tt>-DPOCO_SOO=OFF</tt></td></tr>
 <tr><td><tt>--std-mutex</tt></td><td><tt>-DPOCO_ENABLE_STD_MUTEX=ON</tt></td></tr>
 <tr><td><tt>--no-sqlparser</tt></td><td><tt>-DPOCO_DATA_NO_SQL_PARSER=ON</tt></td></tr>
