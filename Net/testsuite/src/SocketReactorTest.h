@@ -50,6 +50,9 @@ public:
 	void testConnectorErrorAfterSocketMovedOut();
 	void testAcceptAfterSocketMovedOut();
 	void testConnectorReleasesSocketAfterConnect();
+	void testSocketAddedToIdleReactorIsPolled();
+	void testSocketAddedToPollingReactorIsPolled();
+	void testAcceptDispatchesNoTimeout();
 
 	void setUp() override;
 	void tearDown() override;

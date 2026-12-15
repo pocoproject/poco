@@ -43,6 +43,9 @@ crypto_netssl:
   - 'NetSSL_OpenSSL/**'
   - 'JWT/**'
 
+net:
+  - 'Net/**'
+
 modules:
   - 'modules/**'
   - '*/include/**'

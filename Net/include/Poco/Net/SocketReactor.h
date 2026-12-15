@@ -97,7 +97,8 @@ class Net_API SocketReactor: public Poco::Runnable
 	///
 	/// When there are no registered handlers, the SocketRactor sleeps
 	/// an incremental amount of milliseconds, up to the sleep limit.
-	/// Increment step value and sleep limit are configurable.
+	/// Increment step value and sleep limit are configurable. Adding a
+	/// handler for readable or writable notifications ends the sleep.
 	///
 	/// Finally, when the SocketReactor is about to shut down (as a result
 	/// of stop() being called), it dispatches a ShutdownNotification

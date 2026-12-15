@@ -2,12 +2,16 @@
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/MessageHeader.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/TCPReactorServerConnection.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/String.h"
 #include "Poco/NumberParser.h"
 #include "Poco/Ascii.h"
 #include <algorithm>
 #include <cstddef>
 #include <sstream>
+#include <utility>
 
 namespace Poco::Net {
 
@@ -27,6 +31,12 @@ HTTPReactorServerSession::HTTPReactorServerSession(
 }
 /// Creates the HTTPReactorServerSession.
 
+HTTPReactorServerSession::HTTPReactorServerSession(TCPReactorServerConnection& connection, HTTPServerParams::Ptr pParams)
+	: HTTPReactorServerSession(connection.socket(), connection.buffer(), std::move(pParams))
+{
+	_pConnection = &connection;
+}
+
 HTTPReactorServerSession::~HTTPReactorServerSession()
 {
 	if (_complete > 0)
@@ -39,6 +49,18 @@ HTTPReactorServerSession::~HTTPReactorServerSession()
 	(void)detachSocket();
 };
 /// Destroys the HTTPReactorServerSession.
+
+SocketAddress HTTPReactorServerSession::clientAddress()
+{
+	if (_pConnection != nullptr) return _pConnection->peerAddress();
+	return _realsocket.peerAddress();
+}
+
+SocketAddress HTTPReactorServerSession::serverAddress()
+{
+	if (_pConnection != nullptr) return _pConnection->address();
+	return _realsocket.address();
+}
 
 bool HTTPReactorServerSession::checkRequestComplete()
 {
@@ -211,18 +233,18 @@ bool HTTPReactorServerSession::parseChunkSize(std::size_t& pos, std::size_t& chu
 
 void HTTPReactorServerSession::popCompletedRequest()
 {
-	if (static_cast<std::size_t>(_complete) >= _buf.length())
-	{
-		// All data has been processed
-		_buf.clear();
-	} else
-	{
-		_buf = _buf.substr(_complete);
-	}
+	_buf.erase(0, static_cast<std::size_t>(_complete));
 	_complete = 0;
 	_idx = 0;
 	_pcur = const_cast<char*>(_buf.c_str());
 	_pend = _pcur + _buf.length();
+}
+
+void HTTPReactorServerSession::keepCompletedRequest()
+{
+	poco_assert (_idx == 0);
+
+	_complete = 0;
 }
 
 int HTTPReactorServerSession::get()
@@ -266,7 +288,9 @@ int HTTPReactorServerSession::write(const char* buffer, std::streamsize length)
 {
 	try
 	{
-		return _realsocket.sendBytes(buffer, (int)length);
+		const int n = _realsocket.sendBytes(buffer, (int)length);
+		if (_pConnection != nullptr) _pConnection->addSent(static_cast<std::size_t>(n));
+		return n;
 	} catch (Poco::Exception& exc)
 	{
 		setException(exc);
