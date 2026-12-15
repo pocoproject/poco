@@ -50,6 +50,11 @@ public:
 	void testLookupInjectedClassName();
 	void testLookupQualifiedName();
 	void testLookupQualifiedNameShadowing();
+	void testParseOutOfClassDefinition();
+	void testInheritedMethods();
+	void testParameterSignatureType();
+	void testParseUnnamedParameters();
+	void testOverriddenDeclaratorParameters();
 	void testParseConcept();
 	void testParseConceptRequiresExpression();
 	void testParseConceptConjunction();

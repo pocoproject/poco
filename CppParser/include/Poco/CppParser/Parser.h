@@ -78,7 +78,8 @@ protected:
 	const Poco::Token* parseTypeDef(const Poco::Token* pNext);
 	const Poco::Token* parseUsing(const Poco::Token* pNext);
 	const Poco::Token* parseFunc(const Poco::Token* pNext, const std::string& attrs, std::string& decl);
-	const Poco::Token* parseParameters(const Poco::Token* pNext, Function* pFunc);
+	const Poco::Token* parseParameters(const Poco::Token* pNext, std::vector<std::string>& params);
+		/// Appends the parameter declarations to params, except a lone void.
 	const Poco::Token* parseBlock(const Poco::Token* pNext);
 	const Poco::Token* parseEnum(const Poco::Token* pNext);
 	const Poco::Token* parseEnumValue(const Poco::Token* pNext, Enum* pEnum);

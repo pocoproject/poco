@@ -20,6 +20,8 @@
 
 #include "Poco/CppParser/CppParser.h"
 #include "Poco/CppParser/Decl.h"
+#include <string_view>
+#include <vector>
 
 
 namespace Poco::CppParser {
@@ -74,9 +76,25 @@ public:
 
 	static bool vectorType(const std::string& type, NameSpace* pNS);
 
+	[[nodiscard]] static std::string signatureType(std::string_view decl, bool unqualified = false);
+		/// Returns the type that the parameter declaration decl contributes to the signature of a
+		/// function: without attributes, default argument, parameter name and top-level const, with
+		/// single spaces between the words. If unqualified is true, the qualifiers of names are
+		/// removed as well.
+
 private:
 	std::string handleDecl(const std::string& decl);
 	/// Removes initialization values, adds param Names if they are missing
+
+	[[nodiscard]] static bool endsWithDeclarator(const std::vector<std::string>& words);
+		/// Returns true iff a parameter declaration ends with the declarator of a function pointer, an array
+		/// or a parenthesized type, which contains the parameter name if there is one.
+
+	[[nodiscard]] static bool endsWithName(const std::vector<std::string>& words);
+		/// Returns true iff the last of the words of a parameter declaration is the parameter name.
+
+	static void eraseDeclaratorName(std::string& type);
+		/// Removes the parameter name from the declarator at the end of type.
 
 private:
 	std::string _type;

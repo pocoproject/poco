@@ -33,10 +33,13 @@
 #include <algorithm>
 #include <ios>
 #include <istream>
+#include <iterator>
 #include <limits>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 #include <cctype>
 
 
@@ -70,6 +73,49 @@ constexpr std::string_view ID_ATTRIBUTE("__attribute__");
 [[nodiscard]] bool isVendorAttribute(const Token* pToken)
 {
 	return pToken->is(Token::IDENTIFIER_TOKEN) && (pToken->asString() == ID_DECLSPEC || pToken->asString() == ID_ATTRIBUTE);
+}
+
+
+// Returns the declaration that a definition outside its class or namespace defines, or null.
+[[nodiscard]] Function* findDeclaration(const NameSpace& current, const std::string& name,
+	const std::vector<std::string>& params, bool isConst)
+{
+	const Symbol* pFirst = current.lookup(name);
+	if (pFirst == nullptr || pFirst->nameSpace() == nullptr)
+		return nullptr;
+
+	std::vector<Function*> candidates;
+	for (const auto& [memberName, pSymbol]: *pFirst->nameSpace())
+	{
+		if (memberName == pFirst->name() && pSymbol->kind() == Symbol::SYM_FUNCTION)
+			candidates.push_back(static_cast<Function*>(pSymbol));
+	}
+	const auto single = [](const std::vector<Function*>& functions)
+	{
+		return functions.size() == 1 ? functions.front() : nullptr;
+	};
+	if (candidates.size() <= 1) return single(candidates);
+
+	std::erase_if(candidates, [&](const Function* pFunc)
+	{
+		return static_cast<std::size_t>(pFunc->countParameters()) != params.size() || pFunc->isConst() != isConst;
+	});
+	if (candidates.size() <= 1) return single(candidates);
+
+	const auto withParameterTypes = [&](bool unqualified)
+	{
+		std::vector<Function*> matches;
+		std::ranges::copy_if(candidates, std::back_inserter(matches), [&](const Function* pFunc)
+		{
+			return std::ranges::equal(params, *pFunc, {},
+				[&](const std::string& param) { return Parameter::signatureType(param, unqualified); },
+				[&](const Parameter* pParam) { return Parameter::signatureType(pParam->declaration(), unqualified); });
+		});
+		return matches;
+	};
+	auto matches = withParameterTypes(false);
+	if (matches.empty()) matches = withParameterTypes(true);
+	return single(matches);
 }
 
 
@@ -996,13 +1042,21 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		pFunc->setAttributeList(attrs);
 		addSymbol(pFunc, line);
 	}
-	pNext = parseParameters(pNext, pFunc);
+	std::vector<std::string> params;
+	pNext = parseParameters(pNext, params);
+	if (pFunc != nullptr)
+	{
+		for (const auto& param: params)
+			pFunc->addParameter(new Parameter(param, pFunc));
+	}
 	expectOperator(pNext, OperatorToken::OP_CLOSPARENT, ")");
 	pNext = next();
+	bool isConst = false;
 	while (pNext->is(Poco::Token::IDENTIFIER_TOKEN) || pNext->is(Poco::Token::KEYWORD_TOKEN))
 	{
 		if (isKeyword(pNext, IdentifierToken::KW_CONST))
 		{
+			isConst = true;
 			if (pFunc) pFunc->makeConst();
 			pNext = next();
 			continue;
@@ -1044,6 +1098,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		}
 		else break;
 	}
+	bool isDefinition = false;
 	if (isOperator(pNext, OperatorToken::OP_ASSIGN))
 	{
 		pNext = next();
@@ -1052,6 +1107,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 		if (isKeyword(pNext, IdentifierToken::KW_DEFAULT))
 		{
 			if (pFunc) pFunc->makeDefault();
+			else isDefinition = true;
 		}
 		else if (isKeyword(pNext, IdentifierToken::KW_DELETE))
 		{
@@ -1070,14 +1126,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 			pNext = next();
 
 		pNext = parseBlock(pNext);
-		if (!pFunc)
-		{
-			auto* pSym = currentNameSpace()->lookup(name);
-			if (pSym && pSym->kind() == Symbol::SYM_FUNCTION)
-				pFunc = static_cast<Function*>(pSym);
-		}
-		if (pFunc)
-			pFunc->makeInline();
+		isDefinition = true;
 	}
 	else if (isKeyword(pNext, IdentifierToken::KW_TRY))
 	{
@@ -1097,15 +1146,7 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 				pNext = parseBlock(pNext);
 			}
 			else syntaxError("expected catch block");
-
-			if (!pFunc)
-			{
-				auto* pSym = currentNameSpace()->lookup(name);
-				if (pSym && pSym->kind() == Symbol::SYM_FUNCTION)
-					pFunc = static_cast<Function*>(pSym);
-			}
-			if (pFunc)
-				pFunc->makeInline();
+			isDefinition = true;
 		}
 		else syntaxError("expected member initialization or block");
 	}
@@ -1113,13 +1154,20 @@ const Token* Parser::parseFunc(const Token* pNext, const std::string& attrs, std
 	{
 		expectOperator(pNext, OperatorToken::OP_SEMICOLON, ";");
 	}
+	if (isDefinition)
+	{
+		if (pFunc == nullptr)
+			pFunc = findDeclaration(*currentNameSpace(), name, params, isConst);
+		if (pFunc != nullptr)
+			pFunc->makeInline();
+	}
 	if (isOperator(pNext, OperatorToken::OP_SEMICOLON))
 		pNext = next();
 	return pNext;
 }
 
 
-const Token* Parser::parseParameters(const Token* pNext, Function* pFunc)
+const Token* Parser::parseParameters(const Token* pNext, std::vector<std::string>& params)
 {
 	poco_assert (isOperator(pNext, OperatorToken::OP_OPENPARENT));
 
@@ -1146,8 +1194,8 @@ const Token* Parser::parseParameters(const Token* pNext, Function* pFunc)
 		}
 		if (isOperator(pNext, OperatorToken::OP_COMMA))
 			pNext = next();
-		if (pFunc && decl != "void") // don't add the void parameter, I simply check here to avoid throwing away void*
-			pFunc->addParameter(new Parameter(decl, pFunc));
+		if (decl != "void") // don't add the void parameter, I simply check here to avoid throwing away void*
+			params.push_back(std::move(decl));
 	}
 	return pNext;
 }

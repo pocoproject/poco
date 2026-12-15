@@ -547,6 +547,19 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5701 Poco::CppParser::NameSpace::lookup() resolves the name of a class inside the class to
+  the class, not to a constructor, and considers only classes and namespaces for a name before
+  ::. A function definition outside its class or namespace, also of a class template member or
+  of operator (), marks the overload it defines as inline, found by the number of parameters,
+  const and the parameter types; it marked the overload declared first, or created a function
+  operator () or a variable named >::NAME in the enclosing namespace. A member definition of a
+  class template specialization marks no member of the primary template. An unnamed parameter
+  such as int or const Foo gets a generated name, so Function::signature() lists its type;
+  Function::signature() leaves out attributes, a top-level const and the names of array and
+  function pointer parameters, so Function::getOverridden() finds such overrides.
+  Struct::inheritedMethods() fills a Struct::Functions, nearest base classes first, so PocoDoc
+  links an inherited function to its nearest declaration; PocoDoc lists known derived classes by
+  name. See the release notes.
 - GH #5914 Poco::BSON::Decimal128::fromString() follows the BSON Decimal128 specification: it accepts
   exponents from -6176 to 6111, clamps an exponent outside that range where the value stays
   exact, and removes trailing zeros beyond 34 digits; values above 6111 were stored wrongly.

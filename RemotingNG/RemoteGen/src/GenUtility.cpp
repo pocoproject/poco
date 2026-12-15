@@ -585,12 +585,10 @@ bool GenUtility::isOverride(const std::string& funcName, const Poco::CppParser::
 	}
 	if (!isDefinedHere) return false;
 
-	Poco::CppParser::Struct::FunctionSet inherited;
+	Poco::CppParser::Struct::Functions inherited;
 	pStruct->inheritedMethods(inherited);
-	for (Poco::CppParser::Struct::FunctionSet::const_iterator it = inherited.begin(); it != inherited.end(); ++it)
+	return std::ranges::any_of(inherited, [&funcName](const Poco::CppParser::Function* pFunc)
 	{
-		if ((*it)->name() == funcName)
-			return true;
-	}
-	return false;
+		return pFunc->name() == funcName;
+	});
 }

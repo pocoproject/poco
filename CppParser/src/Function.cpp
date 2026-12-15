@@ -20,7 +20,6 @@
 #include "Poco/String.h"
 #include <algorithm>
 #include <sstream>
-#include <cctype>
 #include <cstddef>
 
 
@@ -194,11 +193,7 @@ std::string Function::signature() const
 			isFirst = false;
 		else
 			sig += ", ";
-		const auto arg = pParam->declaration();
-		auto pos = arg.size() - 1;
-		while (pos > 0 && !std::isspace(arg[pos])) --pos;
-		while (pos > 0 && std::isspace(arg[pos])) --pos;
-		sig.append(arg, 0, pos + 1);
+		sig += Parameter::signatureType(pParam->declaration());
 	}
 	sig += ")";
 	if (_flags & FN_CONST)
