@@ -38,6 +38,9 @@ public:
 	void testDecimal128FromString();
 	void testDecimal128SpecialValues();
 	void testDecimal128InvalidString();
+	void testDecimal128ErrorMessages();
+	void testDecimal128ExponentRange();
+	void testDecimal128RoundTrip();
 	void testRegularExpression();
 	void testJavaScriptCode();
 	void testSentinelsAndTimestamp();

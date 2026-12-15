@@ -1,3 +1,7 @@
 poco_add_executable(BSON-document-fuzzer DocumentFuzz.cpp)
 target_link_libraries(BSON-document-fuzzer PUBLIC Poco::BSON)
 set_target_properties(BSON-document-fuzzer PROPERTIES LINK_FLAGS $ENV{LIB_FUZZING_ENGINE})
+
+poco_add_executable(BSON-decimal128-fuzzer Decimal128Fuzz.cpp)
+target_link_libraries(BSON-decimal128-fuzzer PUBLIC Poco::BSON)
+set_target_properties(BSON-decimal128-fuzzer PROPERTIES LINK_FLAGS $ENV{LIB_FUZZING_ENGINE})

@@ -547,6 +547,9 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5914 Poco::BSON::Decimal128::fromString() follows the BSON Decimal128 specification: it accepts
+  exponents from -6176 to 6111, clamps an exponent outside that range where the value stays
+  exact, and removes trailing zeros beyond 34 digits; values above 6111 were stored wrongly.
 - PR #5900 Poco::icompare() and Poco::UTF8::icompare() limit a length such as std::string::npos to
   the end of the string also when the position is above 0. See the release notes.
 - PR #5871 Poco::FastLogger: %s and %v of a PatternFormatter, and the logger field of Quill's
