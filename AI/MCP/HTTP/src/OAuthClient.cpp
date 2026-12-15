@@ -173,11 +173,9 @@ namespace
 			network("192.168.0.0", 16),
 			network("100.64.0.0", 10),
 			network("169.254.0.0", 16),
-#if defined(POCO_HAVE_IPv6)
 			network("fc00::", 7),
 			network("fe80::", 10),
 			network("fec0::", 10)
-#endif
 		};
 		return networks;
 	}

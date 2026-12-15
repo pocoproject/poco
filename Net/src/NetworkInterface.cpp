@@ -280,7 +280,6 @@ bool NetworkInterfaceImpl::supportsIPv4() const
 
 bool NetworkInterfaceImpl::supportsIPv6() const
 {
-#ifdef POCO_HAVE_IPv6
 	AddressList::const_iterator it = _addressList.begin();
 	AddressList::const_iterator end = _addressList.end();
 	for (; it != end; ++it)
@@ -288,7 +287,6 @@ bool NetworkInterfaceImpl::supportsIPv6() const
 		if (IPAddress::IPv6 == it->get<NetworkInterface::IP_ADDRESS>().family())
 			return true;
 	}
-#endif
 	return false;
 }
 
@@ -1050,11 +1048,7 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 #ifdef GAA_FLAG_INCLUDE_ALL_INTERFACES
 	flags |= GAA_FLAG_INCLUDE_ALL_INTERFACES;
 #endif
-#if defined(POCO_HAVE_IPv6)
 	const unsigned family = AF_UNSPEC; //IPv4 and IPv6
-#else
-	const unsigned family = AF_INET; //IPv4 only
-#endif
 	DWORD dwRetVal = 0;
 	ULONG iterations = 0;
 	PIP_ADAPTER_ADDRESSES pAddress = nullptr;
@@ -1081,36 +1075,34 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 		IPAddress broadcastAddress;
 		unsigned ifIndex = 0;
 
-#if defined(POCO_HAVE_IPv6)
-	#if defined (IP_ADAPTER_IPV6_ENABLED) // Vista
-			if(osvi.dwMajorVersion>=6)//vista
+#if defined (IP_ADAPTER_IPV6_ENABLED) // Vista
+		if(osvi.dwMajorVersion>=6)//vista
+		{
+			if ((pAddress->Flags & IP_ADAPTER_IPV6_ENABLED) &&
+				(osvi.dwMajorVersion >= 5) &&
+				(osvi.dwMinorVersion >= 1) &&
+				(osvi.dwBuildNumber >=1))
 			{
-				if ((pAddress->Flags & IP_ADAPTER_IPV6_ENABLED) &&
-					(osvi.dwMajorVersion >= 5) &&
-					(osvi.dwMinorVersion >= 1) &&
-					(osvi.dwBuildNumber >=1))
-				{
-					ifIndex = pAddress->Ipv6IfIndex;
-				}
+				ifIndex = pAddress->Ipv6IfIndex;
 			}
-			else
-			{
-				if ((osvi.dwMajorVersion >= 5) &&
-					(osvi.dwMinorVersion >= 1) &&
-					(osvi.dwBuildNumber >= 1))
-				{
-					ifIndex = pAddress->Ipv6IfIndex;
-				}
-			}
-	#else // !defined(IP_ADAPTER_IPV6_ENABLED)
+		}
+		else
+		{
 			if ((osvi.dwMajorVersion >= 5) &&
 				(osvi.dwMinorVersion >= 1) &&
 				(osvi.dwBuildNumber >= 1))
 			{
 				ifIndex = pAddress->Ipv6IfIndex;
 			}
-	#endif // defined(IP_ADAPTER_IPV6_ENABLED)
-#endif // POCO_HAVE_IPv6
+		}
+#else // !defined(IP_ADAPTER_IPV6_ENABLED)
+		if ((osvi.dwMajorVersion >= 5) &&
+			(osvi.dwMinorVersion >= 1) &&
+			(osvi.dwBuildNumber >= 1))
+		{
+			ifIndex = pAddress->Ipv6IfIndex;
+		}
+#endif // defined(IP_ADAPTER_IPV6_ENABLED)
 
 #if defined (IP_ADAPTER_IPV4_ENABLED)
 		if(osvi.dwMajorVersion>=6)
@@ -1217,11 +1209,9 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 					}
 				}
 				break;
-#if defined(POCO_HAVE_IPv6)
 				case AF_INET6:
 					ifIt->second.addAddress(address);
 					break;
-#endif
 				} // switch family
 			} // for addresses
 		} // if ipOnly/upOnly
@@ -1356,7 +1346,6 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 				else
 					broadcastAddress = IPAddress();
 				break;
-#if defined(POCO_HAVE_IPv6)
 			case AF_INET6:
 				ifIndex = if_nametoindex(currIface->ifa_name);
 				ifIt = result.find(ifIndex);
@@ -1370,16 +1359,11 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 				subnetMask = IPAddress(*(currIface->ifa_netmask));
 				broadcastAddress = IPAddress();
 				break;
-#endif
 			default:
 				continue;
 			}
 
-			if (family == AF_INET
-#ifdef POCO_HAVE_IPv6
-			|| family == AF_INET6
-#endif
-			)
+			if (family == AF_INET || family == AF_INET6)
 			{
 				if ((upOnly && intf.isUp()) || !upOnly)
 				{
@@ -1575,7 +1559,6 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 					broadcastAddress = IPAddress();
 
 				break;
-#if defined(POCO_HAVE_IPv6)
 			case AF_INET6:
 				ifIndex = if_nametoindex(iface->ifa_name);
 				ifIt = result.find(ifIndex);
@@ -1590,16 +1573,11 @@ NetworkInterface::Map NetworkInterface::map(bool ipOnly, bool upOnly)
 				broadcastAddress = IPAddress();
 
 				break;
-#endif
 			default:
 				continue;
 			}
 
-			if (family == AF_INET
-#ifdef POCO_HAVE_IPv6
-			|| family == AF_INET6
-#endif
-			)
+			if (family == AF_INET || family == AF_INET6)
 			{
 				intf = NetworkInterface(std::string(iface->ifa_name), address, subnetMask, broadcastAddress, ifIndex);
 				if ((upOnly && intf.isUp()) || !upOnly)

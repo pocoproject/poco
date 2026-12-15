@@ -345,6 +345,10 @@ Breaking Changes:
   icompare(str, pos, n, ptr). See the release notes.
 - GH #5751 The BSON value classes of Poco::MongoDB (Binary, ObjectId, BSONTimestamp and others) are
   aliases of classes of the new BSON component, and PocoMongoDB links PocoBSON. See the release notes.
+- GH #5540 The build option POCO_NET_NO_IPv6 is removed; Net did not compile with it, and defining
+  it is a compile error. Net requires IPv6 support from the platform: POCO_HAVE_IPv6 is 1 on all
+  platforms, defined in Poco/Config.h and exported by the CMake target Poco::Foundation, and
+  Poco::Net::Socket::supportsIPv6() returns true.
 
 Security Fixes:
 

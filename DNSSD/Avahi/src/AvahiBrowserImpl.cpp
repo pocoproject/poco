@@ -408,11 +408,9 @@ void AvahiBrowserImpl::onResolveReply(
 		case AVAHI_PROTO_INET:
 			addr = Poco::Net::IPAddress(&a->data.ipv4.address, sizeof(a->data.ipv4.address));
 			break;
-#if defined(POCO_HAVE_IPv6)
 		case AVAHI_PROTO_INET6:
 			addr = Poco::Net::IPAddress(&a->data.ipv6.address, sizeof(a->data.ipv6.address));
 			break;
-#endif
 		}
 		int eventFlags(0);
 		std::string fullName;

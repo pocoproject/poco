@@ -256,9 +256,6 @@ IPv4AddressImpl result(&_addr);
 }
 
 
-#if defined(POCO_HAVE_IPv6)
-
-
 //
 // IPv6AddressImpl
 //
@@ -692,9 +689,6 @@ bool IPv6AddressImpl::operator != (const IPv6AddressImpl& addr) const
 {
 	return !(*this == addr);
 }
-
-
-#endif // POCO_HAVE_IPv6
 
 
 } // namespace Poco::Net::Impl

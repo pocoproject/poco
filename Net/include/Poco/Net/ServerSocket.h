@@ -158,9 +158,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	virtual void bind6(const SocketAddress& address, bool reuseAddress, bool reusePort,  bool ipV6Only);
 		/// Binds a local IPv6 address to the socket.
@@ -178,9 +175,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	virtual void bind6(Poco::UInt16 port, bool reuseAddress = false, bool ipV6Only = false);
 		/// Binds a local IPv6 port to the socket.
@@ -194,9 +188,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	virtual void bind6(Poco::UInt16 port, bool reuseAddress, bool reusePort, bool ipV6Only);
 		/// Binds a local IPv6 port to the socket.
@@ -212,9 +203,6 @@ public:
 		/// The given address must be an IPv6 address. The
 		/// IPPROTO_IPV6/IPV6_V6ONLY option is set on the socket
 		/// according to the ipV6Only parameter.
-		///
-		/// If the library has not been built with IPv6 support,
-		/// a Poco::NotImplementedException will be thrown.
 
 	virtual void listen(int backlog = 64);
 		/// Puts the socket into listening state.

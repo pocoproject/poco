@@ -54,9 +54,7 @@ public:
 {
 	std::vector<SocketAddress> addresses;
 	addresses.emplace_back("192.168.1.100", 100);
-#ifdef POCO_HAVE_IPv6
 	addresses.emplace_back("[fe80::e6ce:8fff:fe4a:edd0]:100");
-#endif
 #ifdef POCO_HAS_UNIX_SOCKET
 	addresses.emplace_back(SocketAddress::UNIX_LOCAL, Path::tempHome() + "sock1");
 #endif
@@ -180,7 +178,6 @@ void SocketAddressTest::testSocketAddress()
 	SocketAddress sa11(std::move(sa011)); // NOLINT(performance-move-const-arg)
 	assertTrue (sa11.host().toString() == "54.93.62.90");
 
-#ifdef POCO_HAVE_IPv6
 	try
 	{
 		SocketAddress sa12(SocketAddress::IPv6, "www6.pocoproject.org", 80);
@@ -190,7 +187,6 @@ void SocketAddressTest::testSocketAddress()
 	{
 		// may happen if no IPv6 address is configured on the system
 	}
-#endif
 }
 
 
@@ -230,7 +226,6 @@ void SocketAddressTest::testPortNumberDigitsOnly()
 
 void SocketAddressTest::testSocketAddress6()
 {
-#ifdef POCO_HAVE_IPv6
 	SocketAddress sa1("FE80::E6CE:8FFF:FE4A:EDD0", 100);
 	assertTrue (sa1.af() == AF_INET6);
 	assertTrue (sa1.family() == SocketAddress::IPv6);
@@ -253,9 +248,6 @@ void SocketAddressTest::testSocketAddress6()
 		assertEqual (std::string(str), sa.toString());
 		assertTrue (SocketAddress(sa.toString()) == sa);
 	}
-#else
-	std::cout << "[IPv6 DISABLED]" << std::endl;
-#endif
 }
 
 
@@ -420,10 +412,8 @@ void SocketAddressTest::testAddressLengthField()
 	std::vector<SocketAddress> addresses;
 	addresses.emplace_back("192.168.1.100:100");
 	addresses.emplace_back(IPAddress("192.168.1.100"), 100);
-#ifdef POCO_HAVE_IPv6
 	addresses.emplace_back("[fe80::e6ce:8fff:fe4a:edd0]:100");
 	addresses.emplace_back(IPAddress("fe80::e6ce:8fff:fe4a:edd0"), 100);
-#endif
 	for (const auto& sa: addresses)
 	{
 		assertTrue (sa.addr()->sa_len == sa.length());

@@ -55,9 +55,7 @@ public:
 	// enum declaration.
 	using Family = AddressFamily::Family;
 	static constexpr Family IPv4 = AddressFamily::IPv4;
-#if defined(POCO_HAVE_IPv6)
 	static constexpr Family IPv6 = AddressFamily::IPv6;
-#endif
 #if defined(POCO_HAS_UNIX_SOCKET)
 	static constexpr Family UNIX_LOCAL = AddressFamily::UNIX_LOCAL;
 #endif
@@ -204,10 +202,8 @@ public:
 		MAX_ADDRESS_LENGTH =
 #if defined(POCO_HAS_UNIX_SOCKET)
 			sizeof(struct sockaddr_un)
-#elif defined(POCO_HAVE_IPv6)
-			sizeof(struct sockaddr_in6)
 #else
-			sizeof(struct sockaddr_in)
+			sizeof(struct sockaddr_in6)
 #endif
 			/// Maximum length in bytes of a socket address.
 	};
@@ -231,9 +227,7 @@ private:
 	};
 
 	void setIPv4(const struct sockaddr_in& addr) noexcept;
-#if defined(POCO_HAVE_IPv6)
 	void setIPv6(const struct sockaddr_in6& addr) noexcept;
-#endif
 #if defined(POCO_HAS_UNIX_SOCKET)
 	void setLocal(Poco::AutoPtr<Impl::LocalSocketAddressImpl> pLocal) noexcept;
 #endif
