@@ -25,8 +25,10 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Mutex.h"
 #include "Poco/Condition.h"
+#include "Poco/Timestamp.h"
 #include <atomic>
 #include <functional>
+#include <optional>
 
 
 namespace Poco {
@@ -69,6 +71,12 @@ protected:
 	void moveFile(const std::string& oldName, const std::string& newName);
 	[[nodiscard]] bool exists(const std::string& name);
 
+	void limitModificationTimes(const std::string& path);
+		/// If the clock has gone back, moves the modification times of all
+		/// archives of path back by the same amount, so that none is later
+		/// than the log file. Skips symbolic links and ignores errors.
+		/// The caller holds _rotateMutex.
+
 	Poco::FastMutex _rotateMutex;
 
 	// Log rotation must wait until all of the compression tasks complete
@@ -86,6 +94,7 @@ private:
 
 	std::atomic<bool> _compress;
 	std::atomic<ArchiveCompressor*> _pCompressor;
+	std::optional<Timestamp> _lastLogTime;
 
 protected:
 	PurgeCallback _purgeCallback;
@@ -96,6 +105,9 @@ class Foundation_API ArchiveByNumberStrategy: public ArchiveStrategy
 	/// A monotonic increasing number is appended to the
 	/// log file name. The most recent archived file
 	/// always has the number zero.
+	///
+	/// After the clock goes back, the modification times of the
+	/// archives are moved back to keep the order of archiving.
 {
 public:
 	ArchiveByNumberStrategy();
@@ -110,6 +122,9 @@ template <class DT>
 class ArchiveByTimestampStrategy: public ArchiveStrategy
 	/// A timestamp (YYYYMMDDhhmmssiii) is appended to archived
 	/// log files.
+	///
+	/// After the clock goes back, the modification times of the
+	/// archives are moved back to keep the order of archiving.
 {
 public:
 	ArchiveByTimestampStrategy() = default;
@@ -133,6 +148,7 @@ public:
 
 		std::string path = pFile->path();
 		delete pFile;
+		limitModificationTimes(path);
 		std::string archPath = path;
 		archPath.append(".");
 		DateTimeFormatter::append(archPath, DT().timestamp(), "%Y%m%d%H%M%S%i");

@@ -16,7 +16,11 @@
 #include "Poco/Path.h"
 #include "Poco/DirectoryIterator.h"
 #include "Poco/Timestamp.h"
+#include "Poco/Exception.h"
+#include "ArchivedFiles.h"
 #include <algorithm>
+#include <string_view>
+#include <utility>
 
 
 namespace Poco {
@@ -37,7 +41,7 @@ PurgeStrategy::~PurgeStrategy()
 }
 
 
-void PurgeStrategy::list(const std::string& path, std::vector<File>& files)
+void listArchivedFiles(const std::string& path, std::vector<File>& files)
 {
 	Path p(path);
 	p.makeAbsolute();
@@ -55,6 +59,12 @@ void PurgeStrategy::list(const std::string& path, std::vector<File>& files)
 		}
 		++it;
 	}
+}
+
+
+void PurgeStrategy::list(const std::string& path, std::vector<File>& files)
+{
+	listArchivedFiles(path, files);
 }
 
 
@@ -97,11 +107,24 @@ void PurgeByAgeStrategy::purge(const std::string& path)
 {
 	std::vector<File> files;
 	list(path, files);
+	const Timestamp now;
 	for (auto& f: files)
 	{
-		if (f.getLastModified().isElapsed(_age.totalMicroseconds()))
+		const Timestamp modified = f.getLastModified();
+		if (_age <= now - modified)
 		{
 			f.remove();
+		}
+		else if (now < modified && !f.isLink())
+		{
+			try
+			{
+				f.setLastModified(now);
+			}
+			catch (const Exception&)
+			{
+				// Kept until the clock passes its time.
+			}
 		}
 	}
 }
@@ -128,12 +151,8 @@ void PurgeByCountStrategy::purge(const std::string& path)
 	std::vector<File> files;
 	list(path, files);
 
-	// Order files in ascending name order. Files with largest
-	// sequence number will be deleted in case that multiple files
-	// have the same modification time.
-	std::sort (files.begin(), files.end(),
-		[](const Poco::File& a, const Poco::File& b) { return a.path() < b.path(); }
-	);
+	// Numeric order of archive numbers; of equal times, the last is deleted.
+	std::ranges::sort(files, {}, [](const File& f) { return std::pair(f.path().size(), std::string_view(f.path())); });
 
 	while (files.size() > _count)
 	{
