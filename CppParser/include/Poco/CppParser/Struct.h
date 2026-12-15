@@ -113,8 +113,9 @@ public:
 	void methods(Symbol::Access access, Functions& functions) const;
 		/// Returns all functions with the given access.
 
-	void inheritedMethods(FunctionSet& functions) const;
-		/// Returns all inherited methods.
+	void inheritedMethods(Functions& functions) const;
+		/// Appends the public and protected methods of all base classes to functions, nearest base classes first.
+		/// A base class that is reached through several paths contributes its methods once.
 
 	void bases(std::set<std::string>& bases) const;
 		/// Returns all base classes.

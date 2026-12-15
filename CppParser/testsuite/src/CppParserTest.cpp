@@ -18,12 +18,14 @@
 #include "Poco/CppParser/Parser.h"
 #include "Poco/CppParser/Struct.h"
 #include "Poco/CppParser/Function.h"
+#include "Poco/CppParser/Parameter.h"
 #include "Poco/CppParser/Variable.h"
 #include "Poco/CppParser/TypeDef.h"
 #include "Poco/CppParser/Enum.h"
 #include "Poco/CppParser/EnumValue.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <iterator>
 #include <sstream>
 #include <iostream>
 #include <vector>
@@ -183,6 +185,74 @@ void CppParserTest::testExtractName()
 	decl = "mydecltype (int a) func";
 	name = Symbol::extractName(decl);
 	assertTrue (name == "mydecltype");
+
+	decl = "template < typename T > inline void Holder < T >::set";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Holder::set");
+
+	decl = "template < typename T > const int Holder < T >::VALUE = 1";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Holder::VALUE");
+
+	decl = "inline void NS::Outer < A < B > >::Inner < C >::f";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "NS::Outer < A < B > >::Inner < C >::f");
+
+	decl = "template < > void Holder < int >::clear";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Holder < int >::clear");
+
+	decl = "template < typename T > void Box < T * >::put";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Box < T * >::put");
+
+	decl = "template < typename K > void Map < K , Foo >::f";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Map < K , Foo >::f");
+
+	decl = "template < typename T > template < typename U > void Outer < T >::Inner < U >::f";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Outer::Inner::f");
+
+	decl = "template < typename ... Ts > void Tuple < Ts ... >::f";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Tuple::f");
+
+	decl = "template < typename T > void Pair < T , T >::f";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Pair < T , T >::f");
+
+	decl = "template < typename T , typename U > void Pair < U , T >::f";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Pair < U , T >::f");
+
+	decl = "template < > void Holder < >::clear";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Holder < >::clear");
+
+	decl = "template < template < class = int > class C , int N = 1 > void Holder < C , N >::f";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Holder::f");
+
+	decl = "inline int Hash::operator ()";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Hash::operator ()");
+
+	decl = "int Vec::operator[]";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Vec::operator []");
+
+	decl = "template < typename T > int Box < T >::operator ()";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Box::operator ()");
+
+	decl = "int operator ()";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "operator ()");
+
+	decl = "template < typename T > decltype (& T::operator ()) callOp";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "callOp");
 }
 
 
@@ -994,6 +1064,310 @@ namespace ClassFirst {
 }
 
 
+void CppParserTest::testParseOutOfClassDefinition()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace OutOfClassByCount {
+	class Widget { public: void set(); void set(int a); void set(int a, int b); };
+	inline void Widget::set(int a, int b) {}
+}
+namespace OutOfClassByType {
+	class Widget { public: void put(int i); void put(const std::string& s); };
+	inline void Widget::put(const std::string& s) {}
+}
+namespace OutOfClassConst {
+	class Widget { public: int get(); int get() const; };
+	inline int Widget::get() const { return 0; }
+}
+namespace OutOfClassConstructor {
+	class Node { public: Node(); Node(int value); };
+	inline Node::Node(int value) {}
+}
+namespace OutOfClassDefaultArgument {
+	class Widget { public: void scale(double, int = 1); void scale(int, int = 1); };
+	inline void Widget::scale(double factor, int steps) {}
+}
+namespace OutOfClassQualifiedType {
+	class Widget { public: using Ptr = int*; void take(Ptr p); void take(const std::string& s); };
+	inline void Widget::take(Widget::Ptr p) {}
+}
+namespace OutOfClassNoMatch {
+	class Widget { public: void set(); void set(int a); void set(long a); };
+	inline void Widget::set(double d) {}
+	inline void Widget::set(int a, int b, int c) {}
+}
+namespace OutOfClassTryBlock {
+	class Node { public: Node(); Node(int value); private: int _v; };
+	inline Node::Node(int value) try : _v(value) {} catch (...) {}
+}
+namespace OutOfClassByValueConst {
+	class Widget { public: void put(int i); void put(long l); };
+	inline void Widget::put(const long v) {}
+}
+namespace OutOfClassConstPointer {
+	class Widget { public: void put(char* p); void put(long l); };
+	inline void Widget::put(char* const p) {}
+}
+namespace OutOfClassUnnamedClassType {
+	struct Payload {};
+	class Widget { public: void take(const Payload value); void take(long value); };
+	inline void Widget::take(const Payload) {}
+}
+namespace OutOfClassAmbiguousUnqualified {
+	namespace A { struct string {}; }
+	namespace B { struct string {}; }
+	class Widget { public: void take(A::string s); void take(B::string s); };
+	inline void Widget::take(C::string s) {}
+}
+namespace OutOfClassOperator {
+	class Widget { public: bool operator == (int i) const; bool operator == (const std::string& s) const; };
+	inline bool Widget::operator == (const std::string& s) const { return true; }
+}
+namespace OutOfClassDefaulted {
+	class Node { public: Node(); Node(int value); Node(const Node& other) = default; };
+	inline Node::Node() = default;
+}
+namespace OutOfClassFreeFunction { void f(); void f(int); }
+inline void OutOfClassFreeFunction::f(int x) {}
+namespace OutOfClassTemplateMember {
+	template <typename T> class Holder { public: void set(); void set(const T& value); static const int VALUE; };
+	template <typename T> inline void Holder<T>::set(const T& value) {}
+	template <typename T> const int Holder<T>::VALUE = 1;
+}
+namespace OutOfClassQualifiedTemplateMember {
+	template <typename T> class Holder { public: void set(); void set(int value); };
+}
+template <typename T> inline void OutOfClassQualifiedTemplateMember::Holder<T>::set(int value) {}
+namespace OutOfClassCallOperator {
+	class Hash { public: int operator () (int key) const; int operator () (long key) const; };
+	inline int Hash::operator () (long key) const { return 0; }
+}
+namespace OutOfClassSpecialization {
+	template <typename T> class Holder { public: void clear(); void set(const T& v); };
+	template <> inline void Holder<int>::clear() {}
+	template <typename T> class Box { public: void put(T v); };
+	template <typename T> class Box<T*> { public: void put(T* v); };
+	template <typename T> inline void Box<T*>::put(T* v) {}
+}
+namespace OutOfClassAttribute {
+	class Widget { public: void put(long a); void put(int a); };
+	inline void Widget::put([[maybe_unused]] long a) {}
+}
+namespace OutOfClassTemplateArgumentPointer {
+	class Widget { public: void put(std::vector<int*> v); void put(int a); };
+	inline void Widget::put(const std::vector<int*> v) {}
+}
+)", st);
+
+	// Checks that exactly the overloads selected by isDefined are inline.
+	const auto checkInline = [this](const std::string& scope, const std::string& name, std::size_t overloadCount,
+		const auto& isDefined)
+	{
+		const auto* pScope = dynamic_cast<const NameSpace*>(NameSpace::root()->lookup(scope));
+		assertTrue (pScope != nullptr);
+		std::size_t count = 0;
+		for (const auto& [symbolName, pSymbol]: *pScope)
+		{
+			if (symbolName != name || pSymbol->kind() != Symbol::SYM_FUNCTION) continue;
+			const auto& func = static_cast<const Function&>(*pSymbol);
+			if (((func.flags() & Function::FN_INLINE) != 0) != isDefined(func))
+				failmsg("unexpected inline flag of " + scope + "::" + func.signature());
+			++count;
+		}
+		assertEqual (overloadCount, count);
+	};
+	const auto parameterCount = [](int n)
+	{
+		return [n](const Function& func) { return func.countParameters() == n; };
+	};
+	const auto firstParameterType = [](const std::string& type)
+	{
+		return [type](const Function& func)
+		{
+			return func.countParameters() > 0 && (*func.begin())->declType() == type;
+		};
+	};
+
+	checkInline("OutOfClassByCount::Widget", "set", 3, parameterCount(2));
+	checkInline("OutOfClassByType::Widget", "put", 2, firstParameterType("std::string"));
+	checkInline("OutOfClassConst::Widget", "get", 2, [](const Function& func) { return func.isConst(); });
+	checkInline("OutOfClassConstructor::Node", "Node", 2, parameterCount(1));
+	checkInline("OutOfClassDefaultArgument::Widget", "scale", 2, firstParameterType("double"));
+	checkInline("OutOfClassQualifiedType::Widget", "take", 2, firstParameterType("Ptr"));
+	checkInline("OutOfClassNoMatch::Widget", "set", 3, [](const Function&) { return false; });
+	checkInline("OutOfClassTryBlock::Node", "Node", 2, parameterCount(1));
+	checkInline("OutOfClassByValueConst::Widget", "put", 2, firstParameterType("long"));
+	checkInline("OutOfClassConstPointer::Widget", "put", 2,
+		[](const Function& func) { return (*func.begin())->isPointer(); });
+	checkInline("OutOfClassUnnamedClassType::Widget", "take", 2, firstParameterType("Payload"));
+	checkInline("OutOfClassAmbiguousUnqualified::Widget", "take", 2, [](const Function&) { return false; });
+	checkInline("OutOfClassOperator::Widget", "operator ==", 2, firstParameterType("std::string"));
+	checkInline("OutOfClassDefaulted::Node", "Node", 3, parameterCount(0));
+	checkInline("OutOfClassFreeFunction", "f", 2, parameterCount(1));
+	checkInline("OutOfClassTemplateMember::Holder", "set", 2, parameterCount(1));
+	const auto* pTemplateScope = dynamic_cast<const NameSpace*>(NameSpace::root()->lookup("OutOfClassTemplateMember"));
+	assertTrue (pTemplateScope != nullptr);
+	assertEqual (1, std::ranges::distance(*pTemplateScope));
+	checkInline("OutOfClassQualifiedTemplateMember::Holder", "set", 2, parameterCount(1));
+	checkInline("OutOfClassCallOperator::Hash", "operator ()", 2, firstParameterType("long"));
+	checkInline("OutOfClassCallOperator", "operator ()", 0, [](const Function&) { return false; });
+	checkInline("OutOfClassSpecialization::Holder", "clear", 1, [](const Function&) { return false; });
+	checkInline("OutOfClassSpecialization::Box", "put", 1, [](const Function&) { return false; });
+	checkInline("OutOfClassAttribute::Widget", "put", 2, firstParameterType("long"));
+	checkInline("OutOfClassTemplateArgumentPointer::Widget", "put", 2,
+		[](const Function& func) { return (*func.begin())->declType() != "int"; });
+}
+
+
+void CppParserTest::testInheritedMethods()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace InheritedOrder {
+class Base { public: void get(); void base(); private: void hidden(); };
+class Mid: public Base { public: void get(); };
+class Other { public: void other(); };
+class Leaf: public Mid, public Other { };
+class Left: public Base { };
+class Right: public Base { };
+class Bottom: public Left, public Right { };
+class Second { public: void get(); };
+class Wide: public Left, public Second { };
+}
+)", st);
+	Utility::fixup(st);
+
+	const auto inheritedMethods = [this](const std::string& className)
+	{
+		const auto* pClass = dynamic_cast<const Struct*>(NameSpace::root()->lookup("InheritedOrder::" + className));
+		assertTrue (pClass != nullptr);
+		Struct::Functions functions;
+		pClass->inheritedMethods(functions);
+		return functions;
+	};
+	const auto named = [](const std::string& name)
+	{
+		return [name](const Function* pFunc) { return pFunc->name() == name; };
+	};
+
+	const auto leafMethods = inheritedMethods("Leaf");
+	const auto itGet = std::ranges::find_if(leafMethods, named("get"));
+	assertTrue (itGet != leafMethods.end());
+	assertTrue ((*itGet)->nameSpace()->name() == "Mid");
+	assertTrue (std::ranges::any_of(leafMethods, named("other")));
+	assertTrue (std::ranges::any_of(leafMethods, named("base")));
+	assertTrue (std::ranges::none_of(leafMethods, named("hidden")));
+
+	const auto bottomMethods = inheritedMethods("Bottom");
+	assertEqual (1, std::ranges::count_if(bottomMethods, named("get")));
+	assertEqual (1, std::ranges::count_if(bottomMethods, named("base")));
+
+	// a direct base class comes before the bases of another direct base class
+	const auto wideMethods = inheritedMethods("Wide");
+	const auto itWideGet = std::ranges::find_if(wideMethods, named("get"));
+	assertTrue (itWideGet != wideMethods.end());
+	assertTrue ((*itWideGet)->nameSpace()->name() == "Second");
+}
+
+
+void CppParserTest::testParameterSignatureType()
+{
+	assertTrue (Parameter::signatureType("int a") == "int");
+	assertTrue (Parameter::signatureType("int") == "int");
+	assertTrue (Parameter::signatureType("unsigned int") == "unsigned int");
+	assertTrue (Parameter::signatureType("const Foo") == "Foo");
+	assertTrue (Parameter::signatureType("int steps = 1") == "int");
+	assertTrue (Parameter::signatureType("const long v") == "long");
+	assertTrue (Parameter::signatureType("const std::string & s") == "const std::string &");
+	assertTrue (Parameter::signatureType("char * const p") == "char *");
+	assertTrue (Parameter::signatureType("const std::vector < int * > v") == "std::vector < int * >");
+	assertTrue (Parameter::signatureType("[[maybe_unused]]long a") == "long");
+	assertTrue (Parameter::signatureType("[[maybe_unused]] const Foo & f") == "const Foo &");
+	assertTrue (Parameter::signatureType("const Poco::Net::Socket & s", true) == "const Socket &");
+	assertTrue (Parameter::signatureType("Widget::Ptr p", true) == "Ptr");
+	assertTrue (Parameter::signatureType("int a[4]") == "int[4]");
+	assertTrue (Parameter::signatureType("int[4]") == "int[4]");
+	assertTrue (Parameter::signatureType("const unsigned char block[64]") == "const unsigned char[64]");
+	assertTrue (Parameter::signatureType("const char * const names[]") == "const char * const[]");
+	assertTrue (Parameter::signatureType("void (* cb)(int)") == "void (*)(int)");
+	assertTrue (Parameter::signatureType("void (*)(int)") == "void (*)(int)");
+	assertTrue (Parameter::signatureType("void (Base::* method)(const int &)") == "void (Base::*)(const int &)");
+	assertTrue (Parameter::signatureType("int (& arr)[3]") == "int (&)[3]");
+	assertTrue (Parameter::signatureType("bool (C::* matcher)(const int &)const") == "bool (C::*)(const int &)const");
+	assertTrue (Parameter::signatureType("void (C::* m)()const &") == "void (C::*)()const &");
+	assertTrue (Parameter::signatureType("decltype (sizeof (int))size_2") == "decltype (sizeof (int))");
+}
+
+
+void CppParserTest::testParseUnnamedParameters()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace UnnamedParameters {
+void f(int, const Foo, unsigned int, std::string);
+void g(const char* format, ...);
+template <typename... Args> void h(Args...);
+void k(bool (Foo::* matcher)(int) const);
+}
+)", st);
+
+	const auto signature = [this](const std::string& name)
+	{
+		const auto* pFunc = dynamic_cast<const Function*>(NameSpace::root()->lookup("UnnamedParameters::" + name));
+		assertTrue (pFunc != nullptr);
+		return pFunc->signature();
+	};
+	assertEqual ("void f(int, Foo, unsigned int, std::string)", signature("f"));
+	assertEqual ("void g(const char *, ...)", signature("g"));
+	assertEqual ("template < typename ... Args > void h(Args ...)", signature("h"));
+
+	const auto* pVariadic = dynamic_cast<const Function*>(NameSpace::root()->lookup("UnnamedParameters::g"));
+	assertTrue (pVariadic != nullptr);
+	assertEqual ("...", (*(pVariadic->begin() + 1))->declaration());
+
+	const auto* pMemberPointer = dynamic_cast<const Function*>(NameSpace::root()->lookup("UnnamedParameters::k"));
+	assertTrue (pMemberPointer != nullptr);
+	assertEqual ("bool (Foo::* matcher)(int)const", (*pMemberPointer->begin())->declaration());
+	assertEqual ("void k(bool (Foo::*)(int)const)", signature("k"));
+}
+
+
+void CppParserTest::testOverriddenDeclaratorParameters()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace Declarators {
+class Base
+{
+public:
+	virtual void array(int a[4]);
+	virtual void callback(void (*cb)(int));
+	virtual void block(const unsigned char block[64]);
+};
+class Derived: public Base
+{
+public:
+	void array(int values[4]) override;
+	void callback(void (*fn)(int)) override;
+	void block(unsigned char block[64]);
+};
+}
+)", st);
+	Utility::fixup(st);
+
+	const auto overridden = [this](const std::string& name)
+	{
+		const auto* pFunc = dynamic_cast<const Function*>(NameSpace::root()->lookup("Declarators::Derived::" + name));
+		assertTrue (pFunc != nullptr);
+		return pFunc->getOverridden();
+	};
+	assertTrue (overridden("array") != nullptr);
+	assertTrue (overridden("callback") != nullptr);
+	assertTrue (overridden("block") == nullptr);
+}
+
+
 void CppParserTest::testParseConcept()
 {
 	NameSpace::SymbolTable st;
@@ -1728,6 +2102,11 @@ inline decltype(0 + 1) sum(int a, int b) { return a + b; }
 decltype(0 != 1) differs(int a);
 std::vector<decltype(0)> list();
 inline constexpr decltype(0) decltypeCount = 2;
+
+struct Fwd
+{
+	template <typename T> decltype(&T::operator ()) callOp();
+};
 )", st);
 
 	const auto findFunc = [this, &st](const std::string& fullName) -> const Function*
@@ -1775,6 +2154,8 @@ inline constexpr decltype(0) decltypeCount = 2;
 		assertTrue (pVar->declaration().find("decltype (0) decltype") != std::string::npos);
 	}
 	assertTrue (!st.contains("decltype"));
+	assertTrue (findFunc("Fwd::callOp")->countParameters() == 0);
+	assertTrue (!st.contains("operator ()"));
 }
 
 
@@ -2936,6 +3317,11 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testLookupInjectedClassName);
 	CppUnit_addTest(pSuite, CppParserTest, testLookupQualifiedName);
 	CppUnit_addTest(pSuite, CppParserTest, testLookupQualifiedNameShadowing);
+	CppUnit_addTest(pSuite, CppParserTest, testParseOutOfClassDefinition);
+	CppUnit_addTest(pSuite, CppParserTest, testInheritedMethods);
+	CppUnit_addTest(pSuite, CppParserTest, testParameterSignatureType);
+	CppUnit_addTest(pSuite, CppParserTest, testParseUnnamedParameters);
+	CppUnit_addTest(pSuite, CppParserTest, testOverriddenDeclaratorParameters);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConcept);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptRequiresExpression);
 	CppUnit_addTest(pSuite, CppParserTest, testParseConceptConjunction);

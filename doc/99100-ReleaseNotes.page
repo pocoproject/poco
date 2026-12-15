@@ -380,6 +380,9 @@ members are removed. The breaking changes below say what to write instead.
     only: with a sign, white space or a separator, <*URI*> throws
     <*Poco::URISyntaxException*>, and <*SocketAddress*> looks the text up as a service name and
     throws <*Poco::Net::ServiceNotFoundException*>. Remove them before passing the port.
+  - GH #5701 <*Poco::CppParser::Struct::inheritedMethods()*> takes a <*Struct::Functions*> and
+    appends the methods of the nearest base classes first. Pass a <*Struct::Functions*> where a
+    <*Struct::FunctionSet*> was passed.
 
 !!Bug Fixes and Improvements
 

@@ -1698,14 +1698,16 @@ void DocWriter::writeInheritance(std::ostream& ostr, const Struct* pStruct)
 		{
 			ostr << "<p><b>" << tr("Known_Derived_Classes") << ": </b>";
 			bool first = true;
-			for (Struct::StructSet::const_iterator it = derived.begin(); it != derived.end(); ++it)
+			std::vector<const Struct*> derivedClasses(derived.begin(), derived.end());
+			std::ranges::sort(derivedClasses, {}, &Struct::fullName);
+			for (const auto* pDerived: derivedClasses)
 			{
 				std::string derived;
-				if ((*it)->nameSpace() == pStruct->nameSpace())
-					derived = (*it)->name();
+				if (pDerived->nameSpace() == pStruct->nameSpace())
+					derived = pDerived->name();
 				else
-					derived = (*it)->fullName();
-				writeNameListItem(ostr, derived, *it, pStruct->nameSpace(), first);
+					derived = pDerived->fullName();
+				writeNameListItem(ostr, derived, pDerived, pStruct->nameSpace(), first);
 			}
 			ostr << "</p>\n";
 		}
@@ -1743,12 +1745,11 @@ void DocWriter::writeMethodSummary(std::ostream& ostr, const Struct* pStruct)
 		ostr << "</p>\n";
 	}
 	methods.clear();
-	Struct::FunctionSet inhFunctions;
+	Struct::Functions inhFunctions;
 	pStruct->inheritedMethods(inhFunctions);
-	for (Struct::FunctionSet::const_iterator it = inhFunctions.begin(); it != inhFunctions.end(); ++it)
+	for (auto* pFunc: inhFunctions)
 	{
-		if (methods.find((*it)->name()) == methods.end())
-			methods[(*it)->name()] = *it;
+		methods.try_emplace(pFunc->name(), pFunc);
 	}
 	if (!methods.empty())
 	{

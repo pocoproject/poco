@@ -16,6 +16,8 @@
 #include "Poco/CppParser/Function.h"
 #include "Poco/String.h"
 #include <algorithm>
+#include <queue>
+#include <set>
 #include <sstream>
 #include <cstddef>
 
@@ -178,23 +180,29 @@ void Struct::methods(Symbol::Access access, Functions& functions) const
 }
 
 
-void Struct::inheritedMethods(FunctionSet& functions) const
+void Struct::inheritedMethods(Functions& functions) const
 {
-	for (const auto& base : _bases)
+	std::set<const Struct*> visited{this};
+	std::queue<const Struct*> pending;
+	pending.push(this);
+	while (!pending.empty())
 	{
-		const auto* pBase = base.pClass;
-		if (pBase)
+		const Struct* pClass = pending.front();
+		pending.pop();
+		for (const auto& base : pClass->_bases)
 		{
+			const auto* pBase = base.pClass;
+			if (pBase == nullptr || !visited.insert(pBase).second) continue;
 			for (const auto& [name, pSym] : *pBase)
 			{
 				if (pSym->kind() == Symbol::SYM_FUNCTION)
 				{
 					auto* pFunc = static_cast<Function*>(pSym);
 					if (pFunc->getAccess() != Symbol::ACC_PRIVATE && pFunc->isMethod())
-						functions.insert(pFunc);
+						functions.push_back(pFunc);
 				}
 			}
-			pBase->inheritedMethods(functions);
+			pending.push(pBase);
 		}
 	}
 }
