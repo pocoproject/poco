@@ -26,6 +26,7 @@
 #include "Poco/UUID.h"
 #include <algorithm>
 #include <ctime>
+#include <string>
 #include <type_traits>
 
 
@@ -38,6 +39,30 @@ using Poco::BSON::MinKey;
 using Poco::BSON::ObjectId;
 using Poco::BSON::RegularExpression;
 using namespace std::string_literals;
+
+
+namespace {
+
+
+template <typename E>
+[[nodiscard]] std::string rejection(const std::string& text)
+	// The message of the E that Decimal128::fromString() throws for text, or an
+	// empty string if it accepts text.
+{
+	try
+	{
+		[[maybe_unused]] const Decimal128 value = Decimal128::fromString(text);
+	}
+	catch (const E& exc)
+	{
+		// POCO_ENABLE_TRACE appends a stack trace on a new line.
+		return exc.message().substr(0, exc.message().find('\n'));
+	}
+	return {};
+}
+
+
+} // namespace
 
 
 ValueTest::ValueTest(const std::string& name): CppUnit::TestCase(name)
@@ -225,6 +250,51 @@ void ValueTest::testDecimal128InvalidString()
 }
 
 
+void ValueTest::testDecimal128ErrorMessages()
+{
+	assertEqual("Decimal128::fromString: empty string"s, rejection<Poco::SyntaxException>(""));
+	assertEqual("Decimal128::fromString: missing digits in '-'"s, rejection<Poco::SyntaxException>("-"));
+	assertEqual("Decimal128::fromString: trailing junk after NaN in 'NaNx'"s, rejection<Poco::SyntaxException>("NaNx"));
+	assertEqual("Decimal128::fromString: trailing junk after Infinity in 'Infx'"s, rejection<Poco::SyntaxException>("Infx"));
+	assertEqual("Decimal128::fromString: multiple decimal points in '1.2.3'"s, rejection<Poco::SyntaxException>("1.2.3"));
+	assertEqual("Decimal128::fromString: invalid character in '1x'"s, rejection<Poco::SyntaxException>("1x"));
+	assertEqual("Decimal128::fromString: no digits in '.'"s, rejection<Poco::SyntaxException>("."));
+	assertEqual("Decimal128::fromString: missing exponent digits in '1E'"s, rejection<Poco::SyntaxException>("1E"));
+	assertEqual("Decimal128::fromString: invalid exponent in '1E+x'"s, rejection<Poco::SyntaxException>("1E+x"));
+	assertEqual("Decimal128::fromString: more than 34 significant digits in '12345678901234567890123456789012345'"s,
+		rejection<Poco::RangeException>("12345678901234567890123456789012345"));
+	assertEqual("Decimal128::fromString: exponent out of range in '1E-6177'"s, rejection<Poco::RangeException>("1E-6177"));
+	assertEqual("Decimal128::fromString: exponent out of range in '1E+6145'"s, rejection<Poco::RangeException>("1E+6145"));
+}
+
+
+void ValueTest::testDecimal128ExponentRange()
+{
+	assertEqual("1.0E+6112"s, Decimal128::fromString("1E+6112").toString());
+	assertEqual("1E-6176"s, Decimal128::fromString("1E-6176").toString());
+	assertEqual("0E+6111"s, Decimal128::fromString("0E+8000").toString());
+}
+
+
+void ValueTest::testDecimal128RoundTrip()
+{
+	const Decimal128 values[] = {
+		Decimal128::fromString("1.5"),
+		Decimal128::fromString("-0"),
+		Decimal128::fromString("0.000001"),
+		Decimal128::fromString("1.23E-10"),
+		Decimal128::fromString("-0E-6176"),
+		Decimal128::fromString("-1E+6111"),
+		Decimal128::fromString("9999999999999999999999999999999999E+6111"),
+		Decimal128::fromString("0E+6111"),
+		Decimal128::positiveInfinity(),
+		Decimal128::negativeInfinity(),
+	};
+	for (const Decimal128& value: values)
+		assertTrue(Decimal128::fromString(value.toString()) == value);
+}
+
+
 void ValueTest::testRegularExpression()
 {
 	RegularExpression regex("^ab+c$", "i");
@@ -287,6 +357,9 @@ CppUnit::Test* ValueTest::suite()
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128FromString);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128SpecialValues);
 	CppUnit_addTest(pSuite, ValueTest, testDecimal128InvalidString);
+	CppUnit_addTest(pSuite, ValueTest, testDecimal128ErrorMessages);
+	CppUnit_addTest(pSuite, ValueTest, testDecimal128ExponentRange);
+	CppUnit_addTest(pSuite, ValueTest, testDecimal128RoundTrip);
 	CppUnit_addTest(pSuite, ValueTest, testRegularExpression);
 	CppUnit_addTest(pSuite, ValueTest, testJavaScriptCode);
 	CppUnit_addTest(pSuite, ValueTest, testSentinelsAndTimestamp);

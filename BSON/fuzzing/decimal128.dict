@@ -1,0 +1,8 @@
+# Dictionary of the Decimal128 string fuzz target: special values, exponent indicators and the decimal point.
+
+"NaN"
+"Infinity"
+"Inf"
+"E+"
+"E-"
+"."

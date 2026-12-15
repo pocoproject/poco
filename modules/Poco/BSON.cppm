@@ -17,6 +17,7 @@ module;
 #include "Poco/BSON/BSONTimestamp.h"
 #include "Poco/BSON/Binary.h"
 #include "Poco/BSON/Decimal128.h"
+#include "Poco/BSON/DecimalParser.h"
 #include "Poco/BSON/DocumentView.h"
 #include "Poco/BSON/Format.h"
 #include "Poco/BSON/JavaScriptCode.h"

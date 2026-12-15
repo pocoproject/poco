@@ -89,19 +89,43 @@ public:
 	bool operator != (const Decimal128& other) const noexcept;
 
 	static Decimal128 fromString(const std::string& s);
-		/// Parses a decimal string into a Decimal128. Accepts the canonical
-		/// forms produced by toString(): "NaN" (case insensitive), "Infinity"
-		/// / "-Infinity" / "Inf" / "-Inf", and finite decimal literals with
-		/// optional sign, optional fractional part, and optional exponent
-		/// ("E"/"e" prefix). Throws Poco::SyntaxException on malformed input
-		/// or Poco::RangeException when the coefficient exceeds 34 decimal
-		/// digits or the exponent is out of the decimal128 range.
+		/// Parses a decimal string into a Decimal128, as the BSON Decimal128
+		/// specification requires. Accepts the forms produced by toString():
+		/// "NaN", "Infinity" and "Inf" in any case and with an optional sign,
+		/// and finite decimal literals with optional sign, optional fractional
+		/// part, and optional exponent ("E"/"e" prefix).
+		///
+		/// An exponent outside the decimal128 range is clamped where the value
+		/// stays exact: zeros are appended to the coefficient or trailing zeros
+		/// removed from it, and a zero takes the nearest exponent in range.
+		/// Trailing zeros beyond 34 significant digits are removed as well.
+		///
+		/// Throws Poco::SyntaxException on malformed input, and
+		/// Poco::RangeException when the value cannot be stored without
+		/// rounding or is too large.
 
 	static Decimal128 positiveZero();
 	static Decimal128 negativeZero();
 	static Decimal128 positiveInfinity();
 	static Decimal128 negativeInfinity();
 	static Decimal128 nan();
+
+	static constexpr int EXPONENT_BIAS        = 6176;
+	static constexpr int EXPONENT_MIN         = -EXPONENT_BIAS;
+	static constexpr int EXPONENT_MAX         = 6111;
+	static constexpr int MAX_DIGITS           = 34;
+	static constexpr int EXPONENT_SHIFT       = 49; /// The position of the biased exponent in the high half.
+	static constexpr int LARGE_EXPONENT_SHIFT = 47; /// The same in the large-coefficient form.
+
+	static constexpr Poco::UInt64 EXPONENT_MASK          = 0x3FFF; /// The biased exponent after the shift.
+	static constexpr Poco::UInt64 COEFFICIENT_HIGH_MASK  = (static_cast<Poco::UInt64>(1) << EXPONENT_SHIFT) - 1;
+	static constexpr Poco::UInt64 LARGE_COEFFICIENT_MASK = 0x6000000000000000; /// Both bits set: the large-coefficient form.
+	static constexpr Poco::UInt64 SPECIAL_MASK           = 0x7C00000000000000; /// The bits that tell Infinity and NaN.
+	static constexpr Poco::UInt64 SIGN_MASK              = 0x8000000000000000;
+	static constexpr Poco::UInt64 ZERO_HIGH              = static_cast<Poco::UInt64>(EXPONENT_BIAS) << EXPONENT_SHIFT;
+		/// The high half of 0E0.
+	static constexpr Poco::UInt64 INFINITY_HIGH          = 0x7800000000000000;
+	static constexpr Poco::UInt64 NAN_HIGH               = 0x7C00000000000000;
 
 private:
 	Poco::UInt64 _low;

@@ -1168,7 +1168,7 @@ void BSONTest::testDecimal128FromString()
 
 	const char* rangeErrors[] = {
 		"12345678901234567890123456789012345",  // 35 digits, > 34 max
-		"1E10000"                                // exponent above EXPONENT_MAX (6144)
+		"1E10000"                                // above the largest finite value
 	};
 	for (const char* bad: rangeErrors)
 	{
