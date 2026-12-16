@@ -555,6 +555,7 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
 - GH #5701 Poco::CppParser::NameSpace::lookup() resolves the name of a class inside the class to
   the class, not to a constructor, and considers only classes and namespaces for a name before
   ::. A function definition outside its class or namespace, also of a class template member or

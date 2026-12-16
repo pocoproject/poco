@@ -31,7 +31,10 @@
 
 
 // https://en.wikipedia.org/wiki/Microsoft_Visual_C++
-#if (_MSC_VER >= 1930) // Visual Studio 2022, MSVC++ 14.3
+#if (_MSC_VER >= 1950) // Visual Studio 2026, MSVC++ 14.5
+	#define POCO_MSVS_VERSION 2026
+	#define POCO_MSVC_VERSION 145
+#elif (_MSC_VER >= 1930) // Visual Studio 2022, MSVC++ 14.3
 	#define POCO_MSVS_VERSION 2022
 	#define POCO_MSVC_VERSION 143
 #endif
