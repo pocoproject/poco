@@ -243,6 +243,11 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5760 <*Foundation*>: <*AsyncNotificationCenter*> has observer names, the
     <*slowHandler*> event and <*observerStatus()*>; see its class documentation.
   - GH #5760 <*Foundation*>: <*ErrorHandler::handle()*> takes a <*std::exception_ptr*>.
+  - GH #5378 <*Net*>: <*HTTPReactorServer*> runs the request handlers in a pool of threads with
+    <*HTTPServerParams::setHandlerThreads()*>, except where <*PollSet*> uses select(); see its
+    class documentation.
+  - GH #5378 <*Net*>: <*TCPReactorServerConnection*> lends its buffer to another thread with
+    <*holdBuffer()*> and <*appendReceivedOrRelease()*>.
 
 !!Breaking Changes
 

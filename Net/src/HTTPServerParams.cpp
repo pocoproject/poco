@@ -24,7 +24,8 @@ HTTPServerParams::HTTPServerParams():
 	_maxKeepAliveRequests(0),
 	_keepAliveTimeout(15000000),
 	_requestHeaderTimeout(30000000),
-	_autoDecodeHeaders(false)
+	_autoDecodeHeaders(false),
+	_handlerThreads(0)
 {
 }
 
@@ -80,6 +81,13 @@ void HTTPServerParams::setMaxKeepAliveRequests(int maxKeepAliveRequests)
 void HTTPServerParams::setAutoDecodeHeaders(bool autoDecode)
 {
 	_autoDecodeHeaders = autoDecode;
+}
+
+
+void HTTPServerParams::setHandlerThreads(int count)
+{
+	poco_assert (count >= 0);
+	_handlerThreads = count;
 }
 
 

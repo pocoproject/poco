@@ -27,6 +27,7 @@
 #include "Poco/String.h"
 #include "Poco/Random.h"
 #include "Poco/StreamCopier.h"
+#include "WebSocketHandshake.h"
 #include <sstream>
 #include <utility>
 
@@ -178,7 +179,7 @@ int WebSocket::getAllowedRSVBits() const
 
 WebSocketImpl* WebSocket::accept(HTTPServerRequest& request, HTTPServerResponse& response)
 {
-	if (request.hasToken("Connection"s, "upgrade"s) && icompare(request.get("Upgrade"s, ""s), "websocket"s) == 0)
+	if (isWebSocketHandshake(request))
 	{
 		std::string version = request.get("Sec-WebSocket-Version"s, ""s);
 		if (version.empty()) throw WebSocketException("Missing Sec-WebSocket-Version in handshake request", WS_ERR_HANDSHAKE_NO_VERSION);

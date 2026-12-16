@@ -38,10 +38,19 @@ public:
 	void testCloseAfterResponseDiscardLimit();
 	void testSuspendCallsAgainWhenWritable();
 	void testSuspendKeepsReceivedData();
+	void testSuspendJoinsSmallReads();
+	void testCloseAfterResponseDropsReceivedParts();
 	void testSuspendedConnectionReset();
 	void testSuspendedConnectionResetInReactor();
 	void testSuspendedConnectionPendingLimit();
 	void testCanSendPollsAfterBudget();
+	void testHoldAndGiveBackBuffer();
+	void testDiscardLimitAfterResponseFromHolderThread();
+	void testHeldBufferLimitOnAppend();
+	void testHeldBufferLimitReportedOnce();
+	void testHeldBufferAppendWithinLimit();
+	void testHeldBufferAppendsInParts();
+	void testHeldBufferJoinsSmallReads();
 
 	void setUp() override;
 	void tearDown() override;
@@ -53,6 +62,12 @@ private:
 	void callbackCloses(bool nonBlocking);
 	void closeAfterResponseDiscards(bool nonBlocking);
 	void closeAfterResponseNotConnected(bool reset);
+	void holdAndGiveBackBuffer(bool takeFirst);
+	void appendKeptApartInParts(std::size_t limit, std::size_t heldSize, std::size_t sentSize);
+		/// Checks that a held buffer takes what was sent one read at a time.
+	void smallReadsJoined(bool holdBuffer);
+		/// Checks that small reads made while suspended, or while the buffer is
+		/// held, are passed on together, in parts of at most 4 KB.
 	[[nodiscard]] bool acceptedNoDelay(const Poco::Net::TCPServerParams::Ptr& pParams);
 		/// Returns whether TCP_NODELAY is set on a connection that a
 		/// server with the given parameters has accepted.

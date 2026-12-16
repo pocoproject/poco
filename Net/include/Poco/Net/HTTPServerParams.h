@@ -43,6 +43,7 @@ public:
 		///   - maxKeepAliveRequests: 0
 		///   - keepAliveTimeout:     15 seconds
 		///   - requestHeaderTimeout: 30 seconds
+		///   - handlerThreads:       0
 
 	void setServerName(const std::string& serverName);
 		/// Sets the name and port (name:port) that the server uses to identify itself.
@@ -116,6 +117,14 @@ public:
 		/// Returns true if automatic conversion of HTTP header values
 		/// when reading HTTP header.
 
+	void setHandlerThreads(int count);
+		/// Sets the number of threads in which an HTTPReactorServer runs the request
+		/// handlers. With 0 (the default) they run in the reactor threads.
+		/// Not supported where PollSet uses select(), see HTTPReactorServer.
+
+	[[nodiscard]] int getHandlerThreads() const;
+		/// Returns the number of handler threads of an HTTPReactorServer.
+
 protected:
 	~HTTPServerParams() override;
 		/// Destroys the HTTPServerParams.
@@ -129,6 +138,7 @@ private:
 	Poco::Timespan _keepAliveTimeout;
 	Poco::Timespan _requestHeaderTimeout;
 	bool           _autoDecodeHeaders;
+	int            _handlerThreads;
 };
 
 
@@ -180,6 +190,12 @@ inline const Poco::Timespan& HTTPServerParams::getRequestHeaderTimeout() const
 inline bool HTTPServerParams::getAutoDecodeHeaders() const
 {
 	return _autoDecodeHeaders;
+}
+
+
+inline int HTTPServerParams::getHandlerThreads() const
+{
+	return _handlerThreads;
 }
 
 

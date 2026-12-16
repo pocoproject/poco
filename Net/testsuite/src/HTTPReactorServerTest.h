@@ -7,7 +7,8 @@
 class HTTPReactorServerTest: public CppUnit::TestCase
 {
 public:
-	HTTPReactorServerTest(const std::string& name);
+	HTTPReactorServerTest() = delete;
+	explicit HTTPReactorServerTest(const std::string& name, int handlerThreads = 0);
 	~HTTPReactorServerTest() override;
 
 	void testBodyWithContentLength();
@@ -46,12 +47,38 @@ public:
 	void testResponseWithoutKeepAliveEndsConnection();
 	void testHTTP10RequestEndsConnection();
 	void testUpgradedSocketSendsAfterHandler();
+	void testUpgradedSocketSendsAfterHandlerWithHandlerThreads();
 	void testHandlerKeepAliveDoesNotOverrideClose();
 	void testUnreadResponsesDoNotHoldReactor();
+	void testUnreadResponsesDoNotHoldReactorWithHandlerThreads();
 	void testUnreadSmallResponsesDoNotHoldReactor();
 	void testStopWithUnreadResponses();
+	void testStopWithUnreadResponsesWithHandlerThreads();
+	void testStopWithUnreadResponsesAfterSendingSideClosed();
+	void testStopWithUnreadResponsesWithTwoHandlerThreads();
+	void testStopWithUnreadFileResponse();
+	void testResetWhileFileSent();
+	void testResetWhileFileSentWithHandlerThreads();
 	void testDefaultSendTimeoutFreesReactor();
+	void testDefaultSendTimeoutFreesReactorWithHandlerThreads();
 	void testAddressesOfPipelinedRequests();
+	void testHandlersRunConcurrently();
+	void testOneHandlerThreadServesEveryConnection();
+	void testPipelinedRequestsWithHandlerThreads();
+	void testRequestReceivedWhileHandled();
+	void testRequestsThenSendingSideClosed();
+	void testClientLeavesDuringHandler();
+	void testConnectionReleasedAfterHandler();
+	void testDataLimitWhileRequestHandled();
+	void testWebSocketWithHandlerThreads();
+	void testRefusedUpgradeEndsConnection();
+	void testReceiveTimeoutOfUpgradedSocketWithHandlerThreads();
+	void testStopWithWebSocketOpen();
+	void testStopWithRequestsInProgress();
+	void testStopWithRequestsInProgressOnWorkerReactor();
+	void testDestructorWithoutStop();
+	void testHandlerThreadsParameter();
+	void testHandlerThrowsAfterPartialResponse();
 
 	void setUp() override;
 	void tearDown() override;
@@ -59,11 +86,31 @@ public:
 	static CppUnit::Test* suite();
 
 private:
-	void unreadResponsesDoNotHoldReactor(int requestCount, std::size_t bodySize);
+	void unreadResponsesDoNotHoldReactor(int requestCount, std::size_t bodySize, int handlerThreads);
 		/// Sends requestCount pipelined requests, whose responses have bodies
 		/// of bodySize bytes, on a connection that does not read them until
 		/// the server no longer handles any. Then a second connection must be
 		/// answered, and the first one must receive every response in order.
+	void stopWithUnreadResponses(int handlerThreads, bool closeSendingSide);
+		/// Stops the server while a client does not read its responses.
+	void resetWhileFileSent(int handlerThreads);
+	void defaultSendTimeoutFreesReactor(int handlerThreads);
+	void dataLimitWhileRequestHandled(std::size_t excess);
+	void stopWithRequestsInProgress(bool workerReactor);
+	void upgradedSocketSendsAfterHandler(int handlerThreads);
+
+	const int _handlerThreads;
+};
+
+
+class HTTPReactorServerHandlerThreadsTest: public HTTPReactorServerTest
+	/// Runs tests of HTTPReactorServerTest with handler threads.
+{
+public:
+	HTTPReactorServerHandlerThreadsTest() = delete;
+	explicit HTTPReactorServerHandlerThreadsTest(const std::string& name);
+
+	static CppUnit::Test* suite();
 };
 
 #endif // HTTPReactorServerTest_INCLUDED

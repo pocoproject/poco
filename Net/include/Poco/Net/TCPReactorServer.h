@@ -56,9 +56,8 @@ public:
 
 	void setCloseCallback(const CloseCallback& cb);
 		/// Sets the callback that every connection calls once when it
-		/// closes, on the thread of the reactor that serves it. The buffer
-		/// of the connection still holds what was received and not taken
-		/// out of it. Must be called before start().
+		/// closes (see TCPReactorServerConnection::setCloseCallback()).
+		/// Must be called before start().
 
 	void setAcceptCallback(const AcceptCallback& cb);
 		/// Sets the callback that is asked, on the thread of the reactor

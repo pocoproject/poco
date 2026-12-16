@@ -24,6 +24,7 @@
 #include "Poco/Timestamp.h"
 #include "Poco/Clock.h"
 #include "Poco/Delegate.h"
+#include "SocketWait.h"
 #include <istream>
 #include <memory>
 #include <optional>
@@ -217,36 +218,12 @@ void HTTPServerConnection::onServerStopped(const bool& abortCurrent)
 	_stopped = true;
 	if (abortCurrent)
 	{
-		try
-		{
-			// On Windows, a shutdown of the socket does not end a poll() that waits on it,
-			// and abortConnection() does not end one that begins later; a close ends both.
-			// On other platforms, we do the more graceful thing.
-#if defined(_WIN32)
-			socket().close();
-#else
-			socket().shutdown();
-#endif
-		}
-		catch (...)
-		{
-		}
+		endSocketWait(socket());
 	}
 	else
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-
-		try
-		{
-#if defined(_WIN32)
-			socket().close();
-#else
-			socket().shutdown();
-#endif
-		}
-		catch (...)
-		{
-		}
+		endSocketWait(socket());
 	}
 }
 
