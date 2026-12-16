@@ -40,6 +40,7 @@ public:
 	void testParseAnonymousNamespace();
 	void testParseFriendInline();
 	void testParseNestedNamespace();
+	void testParseInlineNamespace();
 	void testParseInlineNestedNamespace();
 	void testParseRepeatedNestedNamespace();
 	void testParseNamespaceShadowingOuterNamespace();

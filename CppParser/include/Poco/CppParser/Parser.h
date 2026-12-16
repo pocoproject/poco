@@ -64,7 +64,7 @@ public:
 
 protected:
 	const Poco::Token* parseFile(const Poco::Token* pNext);
-	const Poco::Token* parseNameSpace(const Poco::Token* pNext);
+	const Poco::Token* parseNameSpace(const Poco::Token* pNext, bool isInline = false);
 	const Poco::Token* parseClass(const Poco::Token* pNext);
 	const Poco::Token* parseClass(const Poco::Token* pNext, std::string& decl);
 	const Poco::Token* parseTemplate(const Poco::Token* pNext);

@@ -313,6 +313,10 @@ void CppParserTest::testExtractNameTemplateHead()
 	decl = "template <class T> requires T :: template Pred < int >::value && (true) int answer";
 	name = Symbol::extractName(decl);
 	assertTrue (name == "answer");
+
+	decl = "template < typename T > template < typename U > requires (sizeof (U)> 1)inline Holder < T >::Holder";
+	name = Symbol::extractName(decl);
+	assertTrue (name == "Holder::Holder");
 }
 
 
@@ -723,6 +727,47 @@ namespace A::B::C
 	
 	// Check the full name
 	assertTrue (pFoo->fullName() == "A::B::C::Foo");
+}
+
+
+void CppParserTest::testParseInlineNamespace()
+{
+	NameSpace::SymbolTable st;
+	parseString(R"(
+namespace InlineNamespaceOuter
+{
+	inline namespace Literals
+	{
+		int operator ""_n(unsigned long long value);
+	}
+	void after();
+	inline void inlineFunction() {}
+	inline extern int inlineExtern();
+	inline namespace Literals
+	{
+		void more();
+	}
+}
+inline namespace InlineNamespaceTop
+{
+	void top();
+}
+)", st);
+
+	const auto* pLiterals = dynamic_cast<const NameSpace*>(NameSpace::root()->lookup("InlineNamespaceOuter::Literals"));
+	assertTrue (pLiterals != nullptr);
+	assertTrue (pLiterals->isInline());
+	assertTrue (pLiterals->lookup("operator \"\"_n") != nullptr);
+	assertTrue (pLiterals->lookup("more") != nullptr);
+	assertTrue (NameSpace::root()->lookup("InlineNamespaceOuter::after") != nullptr);
+	const auto* pInlineFunction = dynamic_cast<const Function*>(NameSpace::root()->lookup("InlineNamespaceOuter::inlineFunction"));
+	assertTrue (pInlineFunction != nullptr);
+	assertTrue ((pInlineFunction->flags() & Function::FN_INLINE) != 0);
+	assertTrue (NameSpace::root()->lookup("InlineNamespaceOuter::inlineExtern") != nullptr);
+	const auto* pTop = dynamic_cast<const NameSpace*>(NameSpace::root()->lookup("InlineNamespaceTop"));
+	assertTrue (pTop != nullptr);
+	assertTrue (pTop->isInline());
+	assertTrue (pTop->lookup("top") != nullptr);
 }
 
 
@@ -1158,6 +1203,10 @@ namespace OutOfClassTemplateArgumentPointer {
 	class Widget { public: void put(std::vector<int*> v); void put(int a); };
 	inline void Widget::put(const std::vector<int*> v) {}
 }
+namespace OutOfClassConstrainedMemberTemplate {
+	template <typename T> class Holder { public: Holder(); template <typename U> requires (sizeof(U) > 1) Holder(const U& value); };
+	template <typename T> template <typename U> requires (sizeof(U) > 1) inline Holder<T>::Holder(const U& value) {}
+}
 )", st);
 
 	// Checks that exactly the overloads selected by isDefined are inline.
@@ -1217,6 +1266,7 @@ namespace OutOfClassTemplateArgumentPointer {
 	checkInline("OutOfClassAttribute::Widget", "put", 2, firstParameterType("long"));
 	checkInline("OutOfClassTemplateArgumentPointer::Widget", "put", 2,
 		[](const Function& func) { return (*func.begin())->declType() != "int"; });
+	checkInline("OutOfClassConstrainedMemberTemplate::Holder", "Holder", 2, parameterCount(1));
 }
 
 
@@ -3307,6 +3357,7 @@ CppUnit::Test* CppParserTest::suite()
 	CppUnit_addTest(pSuite, CppParserTest, testParseAnonymousNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseFriendInline);
 	CppUnit_addTest(pSuite, CppParserTest, testParseNestedNamespace);
+	CppUnit_addTest(pSuite, CppParserTest, testParseInlineNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseInlineNestedNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseRepeatedNestedNamespace);
 	CppUnit_addTest(pSuite, CppParserTest, testParseNamespaceShadowingOuterNamespace);
