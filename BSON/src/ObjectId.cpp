@@ -13,9 +13,9 @@
 
 
 #include "Poco/BSON/ObjectId.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
-#include <cctype>
 #include <cstring>
 
 
@@ -27,16 +27,14 @@ ObjectId::ObjectId(const std::string& id)
 	if (id.size() != 24)
 		throw Poco::InvalidArgumentException("ObjectId string must be exactly 24 hexadecimal characters");
 
-    const char* p = id.c_str();
-    for (std::size_t i = 0; i < SIZE; ++i)
-    {
-		// Validate that both characters are valid hex digits
-		if (!std::isxdigit(static_cast<unsigned char>(p[0])) ||
-		    !std::isxdigit(static_cast<unsigned char>(p[1])))
-		{
+	const char* p = id.c_str();
+	for (std::size_t i = 0; i < SIZE; ++i)
+	{
+		const int high = Impl::hexDigitValue(p[0]);
+		const int low = Impl::hexDigitValue(p[1]);
+		if (high < 0 || low < 0)
 			throw Poco::InvalidArgumentException("ObjectId string contains invalid hexadecimal characters");
-		}
-		_id[i] = fromHex(p);
+		_id[i] = static_cast<unsigned char>((high << 4) | low);
 		p += 2;
 	}
 }

@@ -9,8 +9,11 @@
 
 
 #include "BSONTestSuite.h"
+#include "BuilderTest.h"
 #include "DecimalParserTest.h"
 #include "DocumentViewTest.h"
+#include "LiteralParserTest.h"
+#include "LiteralTest.h"
 #include "ValidatorTest.h"
 #include "ValueTest.h"
 #include "WriterTest.h"
@@ -25,6 +28,9 @@ CppUnit::Test* BSONTestSuite::suite()
 	pSuite->addTest(WriterTest::suite());
 	pSuite->addTest(DocumentViewTest::suite());
 	pSuite->addTest(ValidatorTest::suite());
+	pSuite->addTest(BuilderTest::suite());
+	pSuite->addTest(LiteralParserTest::suite());
+	pSuite->addTest(LiteralTest::suite());
 
 	return pSuite;
 }

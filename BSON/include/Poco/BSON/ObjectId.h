@@ -90,9 +90,6 @@ public:
 		/// Returns true if both ids have the same bytes.
 
 private:
-	static constexpr int fromHex(char c) noexcept;
-	static constexpr char fromHex(const char* c) noexcept;
-
 	unsigned char _id[SIZE];
 };
 
@@ -116,24 +113,6 @@ inline Timestamp ObjectId::timestamp() const noexcept
 inline std::span<const unsigned char, ObjectId::SIZE> ObjectId::bytes() const noexcept
 {
 	return std::span<const unsigned char, SIZE>(_id);
-}
-
-
-constexpr inline int ObjectId::fromHex(char c) noexcept
-{
-	if ( '0' <= c && c <= '9' )
-		return c - '0';
-	if ( 'a' <= c && c <= 'f' )
-		return c - 'a' + 10;
-	if ( 'A' <= c && c <= 'F' )
-		return c - 'A' + 10;
-	return 0xff;
-}
-
-
-constexpr inline char ObjectId::fromHex(const char* c) noexcept
-{
-	return static_cast<char>((fromHex(c[0]) << 4) | fromHex(c[1]));
 }
 
 

@@ -1,0 +1,1 @@
+{"find": "Object", "filter": {"a": {"$gt": 1}}, "limit": 10, "skip": -1, "ratio": 0.25, "flag": true, "none": null}

@@ -62,8 +62,8 @@ enum class ElementType: unsigned char
 
 
 inline constexpr int MAX_DEPTH = 512;
-	/// The deepest nesting level that DocumentView::parse() and validate() accept; the
-	/// outermost document is level 0. The other functions of this library do not recurse.
+	/// The deepest nesting level that DocumentView::parse(), validate() and writeDocument()
+	/// accept; the outermost document is level 0.
 
 inline constexpr std::size_t MAX_SIZE = 0x7FFFFFFF;
 	/// The largest size that a BSON length field states.
@@ -152,6 +152,18 @@ char* storeBytes(char* target, const void* source, std::size_t size) noexcept;
 char* encodeElementHeader(char* target, ElementType type, std::string_view name) noexcept;
 	/// Writes the type and the name of an element; returns where the value goes.
 
+[[nodiscard]] constexpr int hexDigitValue(char c) noexcept;
+	/// Returns the value of a hexadecimal digit in either case, or -1.
+	/// Hand-written: Poco::NumberParser is not constexpr, nor is std::from_chars before C++23.
+
+[[nodiscard]] constexpr bool isDecimalDigit(char c) noexcept;
+	/// Returns true for 0 to 9. Hand-written: Poco::Ascii is not constexpr.
+
+template <typename F>
+constexpr void forEachLittleEndianByte(Poco::UInt64 value, std::size_t size, F store);
+	/// Calls store(char) with the size low-order bytes of value, the least significant first.
+	/// constexpr, unlike storeLittleEndian().
+
 
 //
 // inlines
@@ -223,6 +235,29 @@ inline char* encodeElementHeader(char* target, ElementType type, std::string_vie
 	target = storeBytes(target, name.data(), name.size());
 	*target++ = '\0';
 	return target;
+}
+
+
+constexpr int hexDigitValue(char c) noexcept
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
+
+constexpr bool isDecimalDigit(char c) noexcept
+{
+	return c >= '0' && c <= '9';
+}
+
+
+template <typename F>
+constexpr void forEachLittleEndianByte(Poco::UInt64 value, std::size_t size, F store)
+{
+	for (std::size_t i = 0; i < size; ++i)
+		store(static_cast<char>((value >> (8 * i)) & 0xFF));
 }
 
 
