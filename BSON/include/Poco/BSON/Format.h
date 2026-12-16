@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <string_view>
 
 
 namespace Poco::BSON {
@@ -117,6 +118,12 @@ inline constexpr Poco::Timestamp::TimeVal MAX_DATE_TIME = 253402300799999999;
 [[noreturn]] PocoBSON_API void throwTimestampOutOfRange();
 	/// Throws the Poco::RangeException of encodeTimestamp().
 
+[[noreturn]] PocoBSON_API void throwTooLarge(std::size_t size);
+	/// Throws the Poco::RangeException of a value or document of size bytes, larger than MAX_SIZE.
+
+[[noreturn]] PocoBSON_API void throwNullCharacterInRegex();
+	/// Throws the Poco::InvalidArgumentException of a regular expression that contains a null character.
+
 [[nodiscard]] Poco::Int32 loadInt32(const char* data) noexcept;
 	/// Returns the little-endian Int32 at data, which needs no alignment.
 
@@ -128,6 +135,22 @@ inline constexpr Poco::Timestamp::TimeVal MAX_DATE_TIME = 253402300799999999;
 
 [[nodiscard]] double loadDouble(const char* data) noexcept;
 	/// Returns the little-endian IEEE 754 double at data, which needs no alignment.
+
+template <typename T>
+char* storeLittleEndian(char* target, T value) noexcept;
+	/// Writes the integer value little-endian at target, which needs no alignment; returns the end.
+
+char* storeDouble(char* target, double value) noexcept;
+	/// Writes the IEEE 754 double value little-endian at target, which needs no alignment; returns the end.
+
+char* storeBytes(char* target, const void* source, std::size_t size) noexcept;
+	/// Copies size bytes from source to target; source may be null if size is 0. Returns the end.
+
+[[nodiscard]] std::size_t elementSize(std::string_view name, std::size_t valueSize) noexcept;
+	/// Returns the size of an element with the given name and a value of valueSize bytes.
+
+char* encodeElementHeader(char* target, ElementType type, std::string_view name) noexcept;
+	/// Writes the type and the name of an element; returns where the value goes.
 
 
 //
@@ -160,6 +183,46 @@ inline Poco::UInt64 loadUInt64(const char* data) noexcept
 inline double loadDouble(const char* data) noexcept
 {
 	return std::bit_cast<double>(loadUInt64(data));
+}
+
+
+template <typename T>
+inline char* storeLittleEndian(char* target, T value) noexcept
+{
+	const T littleEndian = Poco::ByteOrder::toLittleEndian(value);
+	std::memcpy(target, &littleEndian, sizeof(littleEndian));
+	return target + sizeof(littleEndian);
+}
+
+
+inline char* storeDouble(char* target, double value) noexcept
+{
+	return storeLittleEndian(target, std::bit_cast<Poco::UInt64>(value));
+}
+
+
+inline char* storeBytes(char* target, const void* source, std::size_t size) noexcept
+{
+	// memcpy() must not receive a null source, which an empty view may have.
+	if (size != 0)
+		std::memcpy(target, source, size);
+	return target + size;
+}
+
+
+inline std::size_t elementSize(std::string_view name, std::size_t valueSize) noexcept
+{
+	// The type, the name and its terminator, the value.
+	return 1 + name.size() + 1 + valueSize;
+}
+
+
+inline char* encodeElementHeader(char* target, ElementType type, std::string_view name) noexcept
+{
+	*target++ = static_cast<char>(type);
+	target = storeBytes(target, name.data(), name.size());
+	*target++ = '\0';
+	return target;
 }
 
 

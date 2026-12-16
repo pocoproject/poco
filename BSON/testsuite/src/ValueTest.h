@@ -32,6 +32,7 @@ public:
 	void testObjectIdInvalidString();
 	void testObjectIdFromBytes();
 	void testObjectIdTimestamp();
+	void testObjectIdEquality();
 	void testBinaryFromString();
 	void testBinaryFromUUID();
 	void testBinaryNotUUID();
