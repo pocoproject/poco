@@ -508,21 +508,6 @@ std::string Symbol::extractName(const std::string& decl)
 {
 	poco_assert (!decl.empty());
 
-	// The template parameter list and a requires clause after it can contain
-	// '(', '=' and operator names, which do not belong to the declarator.
-	const std::string::size_type clauseEnd = templateHeadEnd(decl);
-
-	// A concept definition is any constant expression, so its name is not
-	// found by the rules for variables and functions below.
-	const std::string::size_type conceptPos = skipSpace(decl, clauseEnd);
-	if (clauseEnd > 0 && isKeywordAt(decl, conceptPos, CONCEPT_KEYWORD))
-	{
-		const std::string::size_type nameStart = skipSpace(decl, conceptPos + CONCEPT_KEYWORD.size());
-		std::string::size_type nameEnd = nameStart;
-		while (nameEnd < decl.size() && isIdentChar(decl[nameEnd])) ++nameEnd;
-		return decl.substr(nameStart, nameEnd - nameStart);
-	}
-
 	// the template arguments of a qualifier part name the template's own parameters
 	// in a member definition of a class template, but not of a specialization
 	std::vector<std::vector<std::string_view>> templateHeads;
@@ -533,6 +518,21 @@ std::string Symbol::extractName(const std::string& decl)
 		templateHeads.push_back(templateParameterNames(heads));
 		heads.remove_prefix(skipSpace(heads, headEnd));
 		headEnd = templateHeadEnd(heads);
+	}
+
+	// The template parameter lists and the requires clauses after them can contain
+	// '(', '=' and operator names, which do not belong to the declarator.
+	const std::string::size_type clauseEnd = decl.size() - heads.size();
+
+	// A concept definition is any constant expression, so its name is not
+	// found by the rules for variables and functions below.
+	const std::string::size_type conceptPos = skipSpace(decl, clauseEnd);
+	if (clauseEnd > 0 && isKeywordAt(decl, conceptPos, CONCEPT_KEYWORD))
+	{
+		const std::string::size_type nameStart = skipSpace(decl, conceptPos + CONCEPT_KEYWORD.size());
+		std::string::size_type nameEnd = nameStart;
+		while (nameEnd < decl.size() && isIdentChar(decl[nameEnd])) ++nameEnd;
+		return decl.substr(nameStart, nameEnd - nameStart);
 	}
 
 	// special cases: operator () and operator []

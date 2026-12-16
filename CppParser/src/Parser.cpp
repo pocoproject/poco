@@ -294,7 +294,7 @@ const Token* Parser::parseFile(const Token* pNext)
 }
 
 
-const Token* Parser::parseNameSpace(const Token* pNext)
+const Token* Parser::parseNameSpace(const Token* pNext, bool isInline)
 {
 	poco_assert (isKeyword(pNext, IdentifierToken::KW_NAMESPACE));
 
@@ -306,10 +306,10 @@ const Token* Parser::parseNameSpace(const Token* pNext)
 		std::vector<std::string> namespaceNames;
 		std::vector<bool> inlineFlags;
 		
-		// First namespace name cannot be inline
+		// The first name is inline after the keyword: inline namespace A
 		std::string name = pNext->tokenString();
 		namespaceNames.push_back(name);
-		inlineFlags.push_back(false);
+		inlineFlags.push_back(isInline);
 		pNext = next();
 		
 		while (isOperator(pNext, OperatorToken::OP_DBL_COLON))
@@ -655,12 +655,18 @@ const Token* Parser::parseTemplate(const Token* pNext)
 	poco_assert (isKeyword(pNext, IdentifierToken::KW_TEMPLATE));
 
 	std::string decl;
-	append(decl, pNext);
-	pNext = next();
-	expectOperator(pNext, OperatorToken::OP_LT, "<");
-	pNext = parseTemplateArgs(pNext, decl);
-	if (isKeyword(pNext, IdentifierToken::KW_REQUIRES))
-		pNext = parseRequiresClause(pNext, decl);
+	// A member template defined outside its class template has a template head for each
+	// enclosing class template and one for itself; each head can have a requires clause.
+	do
+	{
+		append(decl, pNext);
+		pNext = next();
+		expectOperator(pNext, OperatorToken::OP_LT, "<");
+		pNext = parseTemplateArgs(pNext, decl);
+		if (isKeyword(pNext, IdentifierToken::KW_REQUIRES))
+			pNext = parseRequiresClause(pNext, decl);
+	}
+	while (isKeyword(pNext, IdentifierToken::KW_TEMPLATE));
 	if (isKeyword(pNext, IdentifierToken::KW_CONCEPT))
 		return parseConcept(pNext, decl);
 	else if (isKeyword(pNext, IdentifierToken::KW_CLASS) || isKeyword(pNext, IdentifierToken::KW_STRUCT) || isKeyword(pNext, IdentifierToken::KW_UNION))
@@ -908,8 +914,12 @@ const Token* Parser::parseVarFunc(const Token* pNext, std::string& decl)
 		bool endsWithName = isDeclaratorName(pNext);
 		if (!isOperator(pNext, OperatorToken::OP_COLON) && !isKeyword(pNext, IdentifierToken::KW_DECLTYPE))
 		{
+			// an inline namespace begins like an inline variable or function
+			const bool startsWithInline = isKeyword(pNext, IdentifierToken::KW_INLINE);
 			append(decl, pNext);
 			pNext = next();
+			if (startsWithInline && isKeyword(pNext, IdentifierToken::KW_NAMESPACE))
+				return parseNameSpace(pNext, true);
 		}
 		bool isOperatorKeyword = false;
 		bool isUnnamedBitField = false;
