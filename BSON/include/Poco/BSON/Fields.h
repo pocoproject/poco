@@ -41,7 +41,8 @@ struct Fields
 	/// The field table of an application type:
 	///     static constexpr auto value = fields(field("name", &T::member), ...);
 	/// T is then written as a document of its fields, in table order. An empty std::optional
-	/// member is omitted. The primary template has no table.
+	/// member is omitted. extract() reads T from a document by the same names. The primary
+	/// template has no table.
 {
 };
 
