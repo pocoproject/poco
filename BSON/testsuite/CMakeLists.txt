@@ -224,6 +224,36 @@ bson_check_single_error("a range of document literals in a member placeholder" E
 	"${LITERAL_START}const int value = 1;\n\tconst std::array members{R\"({\"a\": ?})\"_bson(value)};\n\treturn Poco::BSON::writeDocument(writer, R\"({?})\"_bson(members));"
 	"range of pairs")
 
+# Read patterns. PATTERN_START makes the literal operator, a view and targets usable in STATEMENTS.
+set(PATTERN_START "using namespace Poco::BSON::Literals;\n\tconst Poco::BSON::DocumentView view{std::span<const char>()};\n\tint value = 0;\n\tint other = 0;\n\t")
+bson_check_compiles("a read pattern with a nested pattern and member()" Decode.h
+	"${PATTERN_START}std::optional<int> optional;\n\tPoco::BSON::extract(view, R\"({\"a\": ?, \"g\": {\"b\": ?, \"e\": {}}, ?})\"_bson(value, optional, Poco::BSON::member(\"c\", other)));\n\treturn 0;" TRUE)
+# Each text has two placeholders.
+foreach(NOT_A_PATTERN
+		"a constant|{\"a\": ?, \"b\": 1, \"c\": ?}"
+		"an array|{\"a\": ?, \"b\": [?]}"
+		"a type wrapper|{\"a\": ?, \"b\": {\"$oid\": \"0123456789abcdef01234567\"}, \"c\": ?}")
+	string(REPLACE "|" ";" PARTS "${NOT_A_PATTERN}")
+	list(GET PARTS 0 PART)
+	list(GET PARTS 1 TEXT)
+	bson_check_single_error("${PART} in a read pattern" Decode.h
+		"${PATTERN_START}Poco::BSON::extract(view, R\"(${TEXT})\"_bson(value, other));\n\treturn 0;" "NOT_A_READ_PATTERN")
+endforeach()
+bson_check_single_error("a duplicate name in a read pattern" Decode.h
+	"${PATTERN_START}Poco::BSON::extract(view, R\"({\"a\": ?, \"a\": ?})\"_bson(value, other));\n\treturn 0;" "DUPLICATE_NAME")
+bson_check_single_error("an rvalue target in a read pattern" Decode.h
+	"${PATTERN_START}Poco::BSON::extract(view, R\"({\"a\": ?})\"_bson(1));\n\treturn 0;" "non-const lvalue")
+bson_check_single_error("a malformed literal in extract()" Decode.h
+	"${PATTERN_START}Poco::BSON::extract(view, R\"({\"a\": ?)\"_bson(value));\n\treturn 0;" "malformed BSON literal")
+bson_check_single_error("a const target in a read pattern" Decode.h
+	"${PATTERN_START}const int constant = 0;\n\tPoco::BSON::extract(view, R\"({\"a\": ?})\"_bson(constant));\n\treturn 0;" "non-const lvalue")
+bson_check_single_error("a read pattern with more targets than placeholders" Decode.h
+	"${PATTERN_START}Poco::BSON::extract(view, R\"({\"a\": ?})\"_bson(value, other));\n\treturn 0;" "number of ARGUMENTS")
+bson_check_single_error("member() in a value placeholder of a read pattern" Decode.h
+	"${PATTERN_START}Poco::BSON::extract(view, R\"({\"a\": ?})\"_bson(Poco::BSON::member(\"a\", value)));\n\treturn 0;" "value placeholder")
+bson_check_single_error("a target in a member placeholder of a read pattern" Decode.h
+	"${PATTERN_START}Poco::BSON::extract(view, R\"({?})\"_bson(value));\n\treturn 0;" "member placeholder")
+
 # NOMINMAX: Foundation rejects the min() and max() macros.
 if(WIN32)
 	bson_check_compiles("Encode.h after windows.h with its macros" Encode.h

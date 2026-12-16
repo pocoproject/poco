@@ -19,9 +19,11 @@ module;
 #include "Poco/BSON/Builder.h"
 #include "Poco/BSON/Decimal128.h"
 #include "Poco/BSON/DecimalParser.h"
+#include "Poco/BSON/Decode.h"
 #include "Poco/BSON/DocumentView.h"
 #include "Poco/BSON/ElementName.h"
 #include "Poco/BSON/Encode.h"
+#include "Poco/BSON/Extract.h"
 #include "Poco/BSON/Fields.h"
 #include "Poco/BSON/Format.h"
 #include "Poco/BSON/JavaScriptCode.h"
@@ -56,6 +58,7 @@ export namespace Poco::BSON {
 	using Poco::BSON::ElementName;
 	using Poco::BSON::ElementType;
 	using Poco::BSON::ElementView;
+	using Poco::BSON::ExtractTarget;
 	using Poco::BSON::Field;
 	using Poco::BSON::Fields;
 	using Poco::BSON::IsField;
@@ -83,9 +86,11 @@ export namespace Poco::BSON {
 	using Poco::BSON::decodeTimestamp;
 	using Poco::BSON::encodeTimestamp;
 	using Poco::BSON::except;
+	using Poco::BSON::extract;
 	using Poco::BSON::field;
 	using Poco::BSON::fields;
 	using Poco::BSON::filtered;
+	using Poco::BSON::member;
 	using Poco::BSON::millisecondsFromTimestamp;
 	using Poco::BSON::only;
 	using Poco::BSON::timestampFromMilliseconds;

@@ -156,10 +156,6 @@ private:
 		// Returns the value of a number element, of type F, converted to the arithmetic type T.
 
 	void checkType(ElementType expected, const char* description) const;
-	[[noreturn]] void throwBadCast(const char* description) const;
-	[[noreturn]] void throwOutOfRange(Poco::Int64 value) const;
-	[[noreturn]] void throwOutOfRange(double value) const;
-	[[noreturn]] void throwPrecisionLost(Poco::Int64 value) const;
 
 	ElementType _type;
 	std::string_view _name;
@@ -424,8 +420,6 @@ private:
 	[[noreturn]] static void throwInvalidLength(std::string_view name, Poco::Int32 length);
 	[[noreturn]] static void throwValueNotTerminated(std::string_view name);
 	[[noreturn]] static void throwUnsupportedType(std::string_view name, ElementType type);
-	[[noreturn]] static void throwTooDeep();
-	[[noreturn]] static void throwNotFound(std::string_view name);
 
 	const char* _data;
 	std::size_t _size;
@@ -514,6 +508,29 @@ private:
 
 
 namespace Impl {
+
+
+[[noreturn]] PocoBSON_API void throwBadCast(const ElementView& element, const char* description);
+	/// Throws the Poco::BadCastException of an element that is not of the type description names.
+
+[[noreturn]] PocoBSON_API void throwOutOfRange(const ElementView& element, Poco::Int64 value);
+	/// Throws the Poco::RangeException of an element whose value the requested type cannot hold.
+
+[[noreturn]] PocoBSON_API void throwOutOfRange(const ElementView& element, double value);
+	/// Throws the Poco::RangeException of an element whose value the requested type cannot hold.
+
+[[noreturn]] PocoBSON_API void throwPrecisionLost(const ElementView& element, Poco::Int64 value);
+	/// Throws the Poco::RangeException of an element whose value the requested floating-point type cannot hold exactly.
+
+[[noreturn]] PocoBSON_API void throwTooDeep();
+	/// Throws the Poco::DataFormatException of documents nested deeper than MAX_DEPTH.
+
+[[nodiscard]] int nestedDepth(int depth);
+	/// Returns the nesting level of a document or array that is an element of a document at depth.
+	/// Calls throwTooDeep() above MAX_DEPTH.
+
+[[noreturn]] PocoBSON_API void throwNotFound(std::string_view name);
+	/// Throws the Poco::NotFoundException of a document without an element name.
 
 
 template <typename T>
@@ -951,7 +968,7 @@ T ElementView::extract() const
 	static_assert(Impl::HAS_VALUE_TRAITS<T>, "extract<T>() requires a type T that ElementView::extract<T>() supports");
 	using Traits = Impl::ValueTraits<T>;
 	if (!Traits::matches(*this))
-		throwBadCast(Traits::DESCRIPTION);
+		Impl::throwBadCast(*this, Traits::DESCRIPTION);
 	return Traits::load(*this);
 }
 
@@ -981,7 +998,7 @@ T ElementView::convert() const
 		case ElementType::DOUBLE:
 			return convertNumber<T>(Impl::loadDouble(_value.data()));
 		default:
-			throwBadCast("a number");
+			Impl::throwBadCast(*this, "a number");
 		}
 	}
 }
@@ -998,21 +1015,21 @@ T ElementView::convertNumber(F value) const
 		constexpr F MAX = static_cast<F>(std::numeric_limits<T>::max());
 		constexpr F UPPER = static_cast<F>(std::uintmax_t{1} << (std::numeric_limits<T>::digits - 1)) * 2;
 		if (!(value >= LOWER && value <= MAX && value < UPPER))
-			throwOutOfRange(value);
+			Impl::throwOutOfRange(*this, value);
 	}
 	else if constexpr (std::is_floating_point_v<F>)
 	{
 		if constexpr (std::numeric_limits<T>::max() < std::numeric_limits<F>::max())
 		{
 			if (value < std::numeric_limits<T>::lowest() || value > std::numeric_limits<T>::max())
-				throwOutOfRange(value);
+				Impl::throwOutOfRange(*this, value);
 		}
 	}
 	else if constexpr (std::is_integral_v<T>)
 	{
 		// Unary plus promotes character types, which std::cmp_less() does not accept.
 		if (std::cmp_less(value, +std::numeric_limits<T>::lowest()) || std::cmp_greater(value, +std::numeric_limits<T>::max()))
-			throwOutOfRange(Poco::Int64{value});
+			Impl::throwOutOfRange(*this, Poco::Int64{value});
 	}
 	else if constexpr (std::numeric_limits<F>::digits > std::numeric_limits<T>::digits)
 	{
@@ -1020,7 +1037,7 @@ T ElementView::convertNumber(F value) const
 		// Unsigned arithmetic, so that the magnitude of the lowest value does not overflow.
 		const Magnitude magnitude = value < 0 ? Magnitude{0} - static_cast<Magnitude>(value) : static_cast<Magnitude>(value);
 		if (static_cast<int>(std::bit_width(magnitude)) - std::countr_zero(magnitude) > std::numeric_limits<T>::digits)
-			throwPrecisionLost(Poco::Int64{value});
+			Impl::throwPrecisionLost(*this, Poco::Int64{value});
 	}
 	return static_cast<T>(value);
 }
@@ -1050,7 +1067,7 @@ inline std::string_view ElementView::regexOptions() const
 inline void ElementView::checkType(ElementType expected, const char* description) const
 {
 	if (_type != expected)
-		throwBadCast(description);
+		Impl::throwBadCast(*this, description);
 }
 
 
@@ -1195,7 +1212,7 @@ T DocumentView::get(std::string_view name) const
 {
 	const std::optional<ElementView> element = find(name);
 	if (!element.has_value())
-		throwNotFound(name);
+		Impl::throwNotFound(name);
 	return element->extract<T>();
 }
 
@@ -1410,21 +1427,19 @@ void DocumentView::dispatch(H& handler, const ElementView& element, int depth)
 		break;
 	case ElementType::DOCUMENT:
 		{
-			if (depth >= MAX_DEPTH)
-				throwTooDeep();
+			const int level = Impl::nestedDepth(depth);
 			const DocumentView document = element.extract<DocumentView>();
 			auto&& child = handler.beginDocument(name, document);
-			document.parseLevel(child, depth + 1);
+			document.parseLevel(child, level);
 			handler.endDocument(name, child);
 		}
 		break;
 	case ElementType::ARRAY:
 		{
-			if (depth >= MAX_DEPTH)
-				throwTooDeep();
+			const int level = Impl::nestedDepth(depth);
 			const ArrayView array = element.extract<ArrayView>();
 			auto&& child = handler.beginArray(name, array);
-			array.document().parseLevel(child, depth + 1);
+			array.document().parseLevel(child, level);
 			handler.endArray(name, child);
 		}
 		break;
@@ -1561,6 +1576,14 @@ static_assert(std::ranges::forward_range<ArrayView>, "ArrayView must be a forwar
 
 
 namespace Impl {
+
+
+inline int nestedDepth(int depth)
+{
+	if (depth >= MAX_DEPTH)
+		throwTooDeep();
+	return depth + 1;
+}
 
 
 inline bool ValueTraits<double>::matches(const ElementView& element) noexcept
