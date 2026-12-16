@@ -20,22 +20,20 @@
 
 #include "Poco/BSON/BSON.h"
 #include "Poco/BSON/BSONTimestamp.h"
-#include "Poco/BSON/Binary.h"
 #include "Poco/BSON/Decimal128.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/ElementName.h"
 #include "Poco/BSON/Format.h"
+#include "Poco/BSON/MaxKey.h"
+#include "Poco/BSON/MinKey.h"
 #include "Poco/BSON/ObjectId.h"
 #include "Poco/Bugcheck.h"
-#include "Poco/ByteOrder.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Types.h"
 #include "Poco/UUID.h"
-#include <algorithm>
 #include <array>
-#include <bit>
 #include <concepts>
 #include <cstddef>
-#include <cstring>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -43,6 +41,15 @@
 
 
 namespace Poco::BSON {
+
+
+namespace Impl {
+
+
+struct Access;
+
+
+} // namespace Impl
 
 
 class PocoBSON_API Writer
@@ -59,8 +66,9 @@ class PocoBSON_API Writer
 	/// below size().
 	///
 	/// An append that throws writes nothing: Poco::InvalidArgumentException for a
-	/// name, regular expression pattern or options that contain a null character,
+	/// regular expression pattern or options that contain a null character,
 	/// Poco::RangeException for a value larger than a BSON length field states.
+	/// Names are checked where their ElementName is made.
 	///
 	/// This class is not thread safe.
 {
@@ -91,6 +99,10 @@ public:
 	void clear() noexcept;
 		/// Sets the size to 0 and keeps the capacity.
 
+	void truncate(std::size_t size);
+		/// Removes the bytes from size on; keeps the capacity. size must not be larger
+		/// than size() (poco_assert).
+
 	[[nodiscard]] std::span<const char> bytes() const noexcept;
 		/// Returns the bytes written. The view is valid until the writer grows, is cleared,
 		/// is moved or is destroyed.
@@ -105,10 +117,10 @@ public:
 		/// Writes the size field of a document that is not an element, such as the
 		/// outermost one, and returns its offset for endDocument().
 
-	[[nodiscard]] std::size_t beginDocument(std::string_view name);
+	[[nodiscard]] std::size_t beginDocument(ElementName name);
 		/// Writes a document element and its size field; returns the offset of the size field.
 
-	[[nodiscard]] std::size_t beginArray(std::string_view name);
+	[[nodiscard]] std::size_t beginArray(ElementName name);
 		/// Writes an array element and its size field; returns the offset of the size field.
 		/// The names of the elements in the array are those of an ArrayIndex.
 
@@ -116,66 +128,66 @@ public:
 		/// Writes the terminator of the document or array whose size field is at start,
 		/// then its size. Throws Poco::RangeException if the document would be larger than MAX_SIZE.
 
-	void appendDouble(std::string_view name, double value);
+	void appendDouble(ElementName name, double value);
 		/// Appends a DOUBLE element.
 
-	void appendString(std::string_view name, std::string_view value);
+	void appendString(ElementName name, std::string_view value);
 		/// Appends a STRING element. The value may contain null characters.
 
-	void appendBool(std::string_view name, bool value);
+	void appendBool(ElementName name, bool value);
 		/// Appends a BOOLEAN element.
 
-	void appendNull(std::string_view name);
+	void appendNull(ElementName name);
 		/// Appends a NULL_VALUE element.
 
-	void appendInt32(std::string_view name, Poco::Int32 value);
+	void appendInt32(ElementName name, Poco::Int32 value);
 		/// Appends an INT32 element.
 
-	void appendInt64(std::string_view name, Poco::Int64 value);
+	void appendInt64(ElementName name, Poco::Int64 value);
 		/// Appends an INT64 element.
 
-	void appendDateTime(std::string_view name, const Poco::Timestamp& value);
+	void appendDateTime(ElementName name, const Poco::Timestamp& value);
 		/// Appends a DATE_TIME element with the value that millisecondsFromTimestamp() returns.
 
 	template <std::integral I>
-	void appendDateTime(std::string_view name, I value) = delete;
+	void appendDateTime(ElementName name, I value) = delete;
 		/// Deleted: an integer would convert implicitly to the microseconds of a Poco::Timestamp.
 
-	void appendUUID(std::string_view name, const Poco::UUID& value);
+	void appendUUID(ElementName name, const Poco::UUID& value);
 		/// Appends a BINARY element of the subtype Binary::SUBTYPE_UUID.
 
-	void appendBinary(std::string_view name, std::span<const unsigned char> data, unsigned char subtype);
+	void appendBinary(ElementName name, std::span<const unsigned char> data, unsigned char subtype);
 		/// Appends a BINARY element; subtype is one of the Binary::Subtype values or a user-defined one.
 		/// For Binary::SUBTYPE_BINARY_OLD, the inner length field is written before the data.
 
-	void appendObjectId(std::string_view name, const ObjectId& value);
+	void appendObjectId(ElementName name, const ObjectId& value);
 		/// Appends an OBJECT_ID element.
 
-	void appendDecimal128(std::string_view name, const Decimal128& value);
+	void appendDecimal128(ElementName name, const Decimal128& value);
 		/// Appends a DECIMAL128 element.
 
-	void appendRegularExpression(std::string_view name, std::string_view pattern, std::string_view options);
+	void appendRegularExpression(ElementName name, std::string_view pattern, std::string_view options);
 		/// Appends a REGEX element. The options are written in alphabetical order, as BSON requires.
 
-	void appendJavaScriptCode(std::string_view name, std::string_view code);
+	void appendJavaScriptCode(ElementName name, std::string_view code);
 		/// Appends a JAVASCRIPT element.
 
-	void appendTimestamp(std::string_view name, const BSONTimestamp& value);
+	void appendTimestamp(ElementName name, const BSONTimestamp& value);
 		/// Appends a TIMESTAMP element, encoded as encodeTimestamp() does, which may throw.
 
-	void appendMinKey(std::string_view name);
+	void appendMinKey(ElementName name);
 		/// Appends a MIN_KEY element.
 
-	void appendMaxKey(std::string_view name);
+	void appendMaxKey(ElementName name);
 		/// Appends a MAX_KEY element.
 
-	void appendDocument(std::string_view name, const DocumentView& document);
+	void appendDocument(ElementName name, const DocumentView& document);
 		/// Appends a DOCUMENT element with a copy of the bytes of document.
 
-	void appendArray(std::string_view name, const ArrayView& array);
+	void appendArray(ElementName name, const ArrayView& array);
 		/// Appends an ARRAY element with a copy of the bytes of array.
 
-	void appendElement(std::string_view name, const ElementView& element);
+	void appendElement(ElementName name, const ElementView& element);
 		/// Appends an element of the type and with a copy of the value of element, under name.
 
 	void appendRaw(std::span<const char> data);
@@ -198,36 +210,33 @@ private:
 		// Makes room for bytes with one capacity check and returns where they go.
 
 	template <typename W>
-	void appendElementValue(ElementType type, std::string_view name, std::size_t valueSize, W&& writeValue);
-		// Checks the name, makes room for the element with one capacity check, writes its type and name,
-		// then calls writeValue(char* target) for the valueSize bytes of the value. A source in the
-		// buffer that a growth replaces stays readable during the call.
+	void appendValue(std::size_t bytes, W&& writeValue);
+		// Makes room for bytes with one capacity check, then calls writeValue(char* target) for them.
+		// A source in the buffer that a growth replaces stays readable during the call.
 
-	char* startElement(ElementType type, std::string_view name, std::size_t bytes) noexcept;
-		// Writes the type and the name of an element of bytes that fit in the capacity; returns where
-		// the value goes.
+	template <typename W>
+	void appendValueGrowing(std::size_t bytes, W& writeValue);
+		// appendValue() for bytes that do not fit.
+
+	template <typename W>
+	void appendElementValue(ElementType type, std::string_view name, std::size_t valueSize, W&& writeValue);
+		// Makes room for the element with one capacity check, writes its type and name,
+		// then calls writeValue(char* target) for the valueSize bytes of the value, as appendValue().
+
+	template <typename T>
+	void appendTraitsValue(std::string_view name, const T& value);
+		// Appends an element with the value written by the traits of T, with one capacity check
+		// after the checks of their size().
 
 	std::unique_ptr<char[]> reallocate(std::size_t bytes);
-		// Moves the bytes into a heap buffer with room for bytes more, at least twice the capacity;
-		// returns the heap buffer it replaces, empty for the inline one.
-
-	[[nodiscard]] static std::size_t elementSize(std::string_view name, std::size_t valueSize) noexcept;
-
-	void appendStringValue(ElementType type, std::string_view name, std::string_view value);
-		// Appends an element whose value is a length, the bytes of value and a terminator.
+		// Moves the bytes into a heap buffer of at least twice the capacity, with room for bytes more and a terminator;
+		// returns the heap buffer it replaces, empty for the inline one. During an operation, the
+		// heap buffer that was current at its start goes to _pKept instead.
 
 	void appendBytes(ElementType type, std::string_view name, std::span<const char> value);
 		// Appends an element whose value is a copy of the bytes of value.
 
-	static void checkCString(std::string_view value);
-
-	static char* store(char* target, const void* source, std::size_t size) noexcept;
-
-	template <typename T>
-	static char* storeLittleEndian(char* target, T value) noexcept;
-
-	[[noreturn]] static void throwNullCharacter();
-	[[noreturn]] static void throwTooLarge(std::size_t size);
+	[[noreturn]] static void throwOperationRunning();
 
 	std::array<char, INLINE_CAPACITY> _inlineBuffer;
 		// Not initialized: only the bytes below _size are read.
@@ -236,6 +245,15 @@ private:
 		// The first byte of _inlineBuffer or of _heap.
 	std::size_t _size = 0;
 	std::size_t _capacity = INLINE_CAPACITY;
+	const char* _pOperationStart = nullptr;
+		// The buffer that was current at the start of the running operation; null if none runs.
+	std::size_t _operationStartSize = 0;
+		// The size at the start of the running operation, the lower bound of truncate().
+	std::unique_ptr<char[]> _pKept;
+		// The buffer of _pOperationStart once a growth replaced it, so that views into the bytes
+		// written before the operation stay readable until it ends.
+
+	friend struct Impl::Access;
 };
 
 
@@ -251,7 +269,16 @@ inline void Writer::reserve(std::size_t capacity)
 
 inline void Writer::clear() noexcept
 {
+	poco_assert (_pOperationStart == nullptr);
 	_size = 0;
+}
+
+
+inline void Writer::truncate(std::size_t size)
+{
+	poco_assert (size <= _size);
+	poco_assert (_pOperationStart == nullptr || size >= _operationStartSize);
+	_size = size;
 }
 
 
@@ -276,21 +303,21 @@ inline std::size_t Writer::capacity() const noexcept
 inline std::size_t Writer::beginDocument()
 {
 	const std::size_t start = _size;
-	storeLittleEndian(claim(Impl::INT32_SIZE), Poco::Int32{0});
+	Impl::storeLittleEndian(claim(Impl::INT32_SIZE), Poco::Int32{0});
 	return start;
 }
 
 
-inline std::size_t Writer::beginDocument(std::string_view name)
+inline std::size_t Writer::beginDocument(ElementName name)
 {
-	appendElementValue(ElementType::DOCUMENT, name, Impl::INT32_SIZE, [](char* target) { storeLittleEndian(target, Poco::Int32{0}); });
+	appendElementValue(ElementType::DOCUMENT, name.view(), Impl::INT32_SIZE, [](char* target) { Impl::storeLittleEndian(target, Poco::Int32{0}); });
 	return _size - Impl::INT32_SIZE;
 }
 
 
-inline std::size_t Writer::beginArray(std::string_view name)
+inline std::size_t Writer::beginArray(ElementName name)
 {
-	appendElementValue(ElementType::ARRAY, name, Impl::INT32_SIZE, [](char* target) { storeLittleEndian(target, Poco::Int32{0}); });
+	appendElementValue(ElementType::ARRAY, name.view(), Impl::INT32_SIZE, [](char* target) { Impl::storeLittleEndian(target, Poco::Int32{0}); });
 	return _size - Impl::INT32_SIZE;
 }
 
@@ -300,159 +327,123 @@ inline void Writer::endDocument(std::size_t start)
 	poco_assert (start <= _size && _size - start >= Impl::INT32_SIZE);
 	const std::size_t size = _size - start + 1;
 	if (size > MAX_SIZE)
-		throwTooLarge(size);
+		Impl::throwTooLarge(size);
 	appendByte('\0');
 	patchInt32(start, static_cast<Poco::Int32>(size));
 }
 
 
-inline void Writer::appendDouble(std::string_view name, double value)
+inline void Writer::appendDouble(ElementName name, double value)
 {
-	appendElementValue(ElementType::DOUBLE, name, Impl::INT64_SIZE,
-		[value](char* target) { storeLittleEndian(target, std::bit_cast<Poco::UInt64>(value)); });
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendString(std::string_view name, std::string_view value)
+inline void Writer::appendString(ElementName name, std::string_view value)
 {
-	appendStringValue(ElementType::STRING, name, value);
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendBool(std::string_view name, bool value)
+inline void Writer::appendBool(ElementName name, bool value)
 {
-	appendElementValue(ElementType::BOOLEAN, name, Impl::BOOLEAN_SIZE, [value](char* target) { *target = value ? '\1' : '\0'; });
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendNull(std::string_view name)
+inline void Writer::appendNull(ElementName name)
 {
-	appendElementValue(ElementType::NULL_VALUE, name, 0, [](char*) {});
+	appendTraitsValue(name.view(), nullptr);
 }
 
 
-inline void Writer::appendInt32(std::string_view name, Poco::Int32 value)
+inline void Writer::appendInt32(ElementName name, Poco::Int32 value)
 {
-	appendElementValue(ElementType::INT32, name, Impl::INT32_SIZE, [value](char* target) { storeLittleEndian(target, value); });
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendInt64(std::string_view name, Poco::Int64 value)
+inline void Writer::appendInt64(ElementName name, Poco::Int64 value)
 {
-	appendElementValue(ElementType::INT64, name, Impl::INT64_SIZE, [value](char* target) { storeLittleEndian(target, value); });
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendDateTime(std::string_view name, const Poco::Timestamp& value)
+inline void Writer::appendDateTime(ElementName name, const Poco::Timestamp& value)
 {
-	appendElementValue(ElementType::DATE_TIME, name, Impl::INT64_SIZE,
-		[&value](char* target) { storeLittleEndian(target, millisecondsFromTimestamp(value)); });
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendUUID(std::string_view name, const Poco::UUID& value)
+inline void Writer::appendUUID(ElementName name, const Poco::UUID& value)
 {
-	appendElementValue(ElementType::BINARY, name, Impl::BINARY_OVERHEAD + Impl::UUID_SIZE, [&value](char* target)
-	{
-		target = storeLittleEndian(target, static_cast<Poco::Int32>(Impl::UUID_SIZE));
-		*target++ = static_cast<char>(Binary::SUBTYPE_UUID);
-		value.copyTo(target);
-	});
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendBinary(std::string_view name, std::span<const unsigned char> data, unsigned char subtype)
+inline void Writer::appendBinary(ElementName name, std::span<const unsigned char> data, unsigned char subtype)
 {
-	const std::size_t innerLengthSize = subtype == Binary::SUBTYPE_BINARY_OLD ? Impl::INT32_SIZE : 0;
-	const std::size_t length = innerLengthSize + data.size();
-	if (length > MAX_SIZE)
-		throwTooLarge(length);
-	appendElementValue(ElementType::BINARY, name, Impl::BINARY_OVERHEAD + length, [data, subtype, innerLengthSize, length](char* target)
-	{
-		target = storeLittleEndian(target, static_cast<Poco::Int32>(length));
-		*target++ = static_cast<char>(subtype);
-		if (innerLengthSize != 0)
-			target = storeLittleEndian(target, static_cast<Poco::Int32>(data.size()));
-		store(target, data.data(), data.size());
-	});
+	appendTraitsValue(name.view(), Impl::BinaryValue{data, subtype});
 }
 
 
-inline void Writer::appendObjectId(std::string_view name, const ObjectId& value)
+inline void Writer::appendObjectId(ElementName name, const ObjectId& value)
 {
-	appendElementValue(ElementType::OBJECT_ID, name, ObjectId::SIZE,
-		[&value](char* target) { store(target, value.bytes().data(), ObjectId::SIZE); });
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendDecimal128(std::string_view name, const Decimal128& value)
+inline void Writer::appendDecimal128(ElementName name, const Decimal128& value)
 {
-	appendElementValue(ElementType::DECIMAL128, name, Impl::DECIMAL128_SIZE, [&value](char* target)
-	{
-		target = storeLittleEndian(target, value.low());
-		storeLittleEndian(target, value.high());
-	});
+	appendTraitsValue(name.view(), value);
 }
 
 
-inline void Writer::appendRegularExpression(std::string_view name, std::string_view pattern, std::string_view options)
+inline void Writer::appendRegularExpression(ElementName name, std::string_view pattern, std::string_view options)
 {
-	checkCString(pattern);
-	checkCString(options);
-	const std::size_t valueSize = pattern.size() + 1 + options.size() + 1;
-	appendElementValue(ElementType::REGEX, name, valueSize, [pattern, options](char* target)
-	{
-		target = store(target, pattern.data(), pattern.size());
-		*target++ = '\0';
-		char* const pOptions = target;
-		target = store(target, options.data(), options.size());
-		// Sorted as unsigned bytes, so that the order does not depend on the signedness of char.
-		std::ranges::sort(pOptions, target, {}, [](char option) { return static_cast<unsigned char>(option); });
-		*target = '\0';
-	});
+	appendTraitsValue(name.view(), Impl::RegularExpressionValue{pattern, options});
 }
 
 
-inline void Writer::appendJavaScriptCode(std::string_view name, std::string_view code)
+inline void Writer::appendJavaScriptCode(ElementName name, std::string_view code)
 {
-	appendStringValue(ElementType::JAVASCRIPT, name, code);
+	appendTraitsValue(name.view(), Impl::JavaScriptCodeValue{code});
 }
 
 
-inline void Writer::appendTimestamp(std::string_view name, const BSONTimestamp& value)
+inline void Writer::appendTimestamp(ElementName name, const BSONTimestamp& value)
 {
-	const Poco::UInt64 encoded = encodeTimestamp(value);
-	appendElementValue(ElementType::TIMESTAMP, name, Impl::INT64_SIZE, [encoded](char* target) { storeLittleEndian(target, encoded); });
+	appendTraitsValue(name.view(), Impl::EncodedTimestamp{encodeTimestamp(value)});
 }
 
 
-inline void Writer::appendMinKey(std::string_view name)
+inline void Writer::appendMinKey(ElementName name)
 {
-	appendElementValue(ElementType::MIN_KEY, name, 0, [](char*) {});
+	appendTraitsValue(name.view(), MinKey{});
 }
 
 
-inline void Writer::appendMaxKey(std::string_view name)
+inline void Writer::appendMaxKey(ElementName name)
 {
-	appendElementValue(ElementType::MAX_KEY, name, 0, [](char*) {});
+	appendTraitsValue(name.view(), MaxKey{});
 }
 
 
-inline void Writer::appendDocument(std::string_view name, const DocumentView& document)
+inline void Writer::appendDocument(ElementName name, const DocumentView& document)
 {
-	appendBytes(ElementType::DOCUMENT, name, document.bytes());
+	appendTraitsValue(name.view(), document);
 }
 
 
-inline void Writer::appendArray(std::string_view name, const ArrayView& array)
+inline void Writer::appendArray(ElementName name, const ArrayView& array)
 {
-	appendBytes(ElementType::ARRAY, name, array.document().bytes());
+	appendTraitsValue(name.view(), array);
 }
 
 
-inline void Writer::appendElement(std::string_view name, const ElementView& element)
+inline void Writer::appendElement(ElementName name, const ElementView& element)
 {
-	appendBytes(element.type(), name, element.value());
+	appendBytes(element.type(), name.view(), element.value());
 }
 
 
@@ -462,11 +453,11 @@ inline void Writer::appendRaw(std::span<const char> data)
 	{
 		// data may be a view into the buffer that the growth replaces.
 		const std::unique_ptr<char[]> pPrevious = reallocate(data.size());
-		store(_data + _size, data.data(), data.size());
+		Impl::storeBytes(_data + _size, data.data(), data.size());
 		_size += data.size();
 		return;
 	}
-	store(_data + _size, data.data(), data.size());
+	Impl::storeBytes(_data + _size, data.data(), data.size());
 	_size += data.size();
 }
 
@@ -480,7 +471,7 @@ inline void Writer::appendByte(char value)
 inline void Writer::patchInt32(std::size_t offset, Poco::Int32 value)
 {
 	poco_assert (offset <= _size && _size - offset >= Impl::INT32_SIZE);
-	storeLittleEndian(_data + offset, value);
+	Impl::storeLittleEndian(_data + offset, value);
 }
 
 
@@ -495,83 +486,52 @@ inline char* Writer::claim(std::size_t bytes)
 
 
 template <typename W>
+inline void Writer::appendValue(std::size_t bytes, W&& writeValue)
+{
+	if (bytes > _capacity - _size)
+	{
+		// A separate function keeps this inline function small enough to be inlined into loops.
+		appendValueGrowing(bytes, writeValue);
+		return;
+	}
+	char* target = _data + _size;
+	_size += bytes;
+	writeValue(target);
+}
+
+
+template <typename W>
+void Writer::appendValueGrowing(std::size_t bytes, W& writeValue)
+{
+	// The sources of writeValue may be views into the previous buffer. Kept on
+	// this path only, so that the values that fit pay nothing for it.
+	const std::unique_ptr<char[]> pPrevious = reallocate(bytes);
+	char* target = _data + _size;
+	_size += bytes;
+	writeValue(target);
+}
+
+
+template <typename W>
 inline void Writer::appendElementValue(ElementType type, std::string_view name, std::size_t valueSize, W&& writeValue)
 {
 	static_assert(std::is_invocable_v<W&, char*>, "appendElementValue() requires a function that takes the char* target of the value");
-	checkCString(name);
-	const std::size_t bytes = elementSize(name, valueSize);
-	if (bytes > _capacity - _size)
-	{
-		// The name and the sources of writeValue may be views into the previous buffer. Kept on
-		// this path only, so that the elements that fit pay nothing for it.
-		const std::unique_ptr<char[]> pPrevious = reallocate(bytes);
-		writeValue(startElement(type, name, bytes));
-		return;
-	}
-	writeValue(startElement(type, name, bytes));
+	appendValue(Impl::elementSize(name, valueSize), [type, name, &writeValue](char* target) { writeValue(Impl::encodeElementHeader(target, type, name)); });
 }
 
 
-inline char* Writer::startElement(ElementType type, std::string_view name, std::size_t bytes) noexcept
+template <typename T>
+inline void Writer::appendTraitsValue(std::string_view name, const T& value)
 {
-	char* target = _data + _size;
-	_size += bytes;
-	*target++ = static_cast<char>(type);
-	target = store(target, name.data(), name.size());
-	*target++ = '\0';
-	return target;
-}
-
-
-inline void Writer::appendStringValue(ElementType type, std::string_view name, std::string_view value)
-{
-	// The length field counts the terminator.
-	if (value.size() >= MAX_SIZE)
-		throwTooLarge(value.size());
-	appendElementValue(type, name, Impl::STRING_OVERHEAD + value.size(), [value](char* target)
-	{
-		target = storeLittleEndian(target, static_cast<Poco::Int32>(value.size() + 1));
-		target = store(target, value.data(), value.size());
-		*target = '\0';
-	});
+	static_assert(Impl::HAS_WRITE_TRAITS<T>, "appendTraitsValue() requires a type T whose value traits have the write half");
+	using Traits = Impl::ValueTraits<T>;
+	appendElementValue(Traits::TYPE, name, Traits::size(value), [&value](char* target) { Traits::store(target, value); });
 }
 
 
 inline void Writer::appendBytes(ElementType type, std::string_view name, std::span<const char> value)
 {
-	appendElementValue(type, name, value.size(), [value](char* target) { store(target, value.data(), value.size()); });
-}
-
-
-inline std::size_t Writer::elementSize(std::string_view name, std::size_t valueSize) noexcept
-{
-	// The type, the name and its terminator, the value.
-	return 1 + name.size() + 1 + valueSize;
-}
-
-
-inline void Writer::checkCString(std::string_view value)
-{
-	if (value.find('\0') != std::string_view::npos)
-		throwNullCharacter();
-}
-
-
-inline char* Writer::store(char* target, const void* source, std::size_t size) noexcept
-{
-	// memcpy() must not receive a null source, which an empty view may have.
-	if (size != 0)
-		std::memcpy(target, source, size);
-	return target + size;
-}
-
-
-template <typename T>
-inline char* Writer::storeLittleEndian(char* target, T value) noexcept
-{
-	const T littleEndian = Poco::ByteOrder::toLittleEndian(value);
-	std::memcpy(target, &littleEndian, sizeof(littleEndian));
-	return target + sizeof(littleEndian);
+	appendElementValue(type, name, value.size(), [value](char* target) { Impl::storeBytes(target, value.data(), value.size()); });
 }
 
 

@@ -19,6 +19,7 @@ module;
 #include "Poco/BSON/Decimal128.h"
 #include "Poco/BSON/DecimalParser.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/ElementName.h"
 #include "Poco/BSON/Format.h"
 #include "Poco/BSON/JavaScriptCode.h"
 #include "Poco/BSON/MaxKey.h"
@@ -41,6 +42,7 @@ export namespace Poco::BSON {
 	using Poco::BSON::DocumentHandler;
 	using Poco::BSON::DocumentView;
 	using Poco::BSON::ElementIterator;
+	using Poco::BSON::ElementName;
 	using Poco::BSON::ElementType;
 	using Poco::BSON::ElementView;
 	using Poco::BSON::JavaScriptCode;

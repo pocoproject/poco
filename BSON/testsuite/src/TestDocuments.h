@@ -1,7 +1,7 @@
 //
 // TestDocuments.h
 //
-// Documents that several test classes of the BSON test suite use.
+// Documents and helpers that several test classes of the BSON test suite use.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -15,8 +15,10 @@
 
 
 #include "Poco/BSON/ArrayIndex.h"
+#include "Poco/BSON/DocumentView.h"
 #include "Poco/BSON/Format.h"
 #include "Poco/BSON/Writer.h"
+#include <span>
 #include <string>
 
 
@@ -28,6 +30,54 @@ void appendEveryType(Poco::BSON::Writer& writer, Poco::BSON::ArrayIndex* pIndex)
 std::string nested(int levels, Poco::BSON::ElementType type);
 	/// Returns a document with levels documents or arrays, as type states, nested in
 	/// each other. Each is named "a" in a document and "0" in an array.
+
+[[nodiscard]] std::string written(std::span<const char> bytes);
+	/// Returns a copy of bytes.
+
+[[nodiscard]] Poco::BSON::DocumentView viewOf(const std::string& bytes);
+	/// Returns the document in bytes.
+
+template <typename E, typename F>
+[[nodiscard]] bool throws(const F& function);
+	/// Returns true if function() throws E.
+
+template <typename E, typename F>
+[[nodiscard]] std::string thrownMessage(const F& function);
+	/// Returns the first line of the message of the E that function() throws, or "nothing thrown".
+
+
+//
+// inlines
+//
+template <typename E, typename F>
+bool throws(const F& function)
+{
+	try
+	{
+		function();
+	}
+	catch (E&)
+	{
+		return true;
+	}
+	return false;
+}
+
+
+template <typename E, typename F>
+std::string thrownMessage(const F& function)
+{
+	try
+	{
+		function();
+	}
+	catch (E& exception)
+	{
+		// POCO_ENABLE_TRACE appends a stack trace on a new line.
+		return exception.message().substr(0, exception.message().find('\n'));
+	}
+	return "nothing thrown";
+}
 
 
 #endif // TestDocuments_INCLUDED

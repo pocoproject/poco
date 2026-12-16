@@ -25,6 +25,7 @@ using Poco::BSON::ArrayIndex;
 using Poco::BSON::Binary;
 using Poco::BSON::BSONTimestamp;
 using Poco::BSON::Decimal128;
+using Poco::BSON::DocumentView;
 using Poco::BSON::ElementType;
 using Poco::BSON::ObjectId;
 using Poco::BSON::Writer;
@@ -75,5 +76,17 @@ std::string nested(int levels, ElementType type)
 	}
 	for (auto it = starts.rbegin(); it != starts.rend(); ++it)
 		writer.endDocument(*it);
-	return {writer.bytes().data(), writer.bytes().size()};
+	return written(writer.bytes());
+}
+
+
+std::string written(std::span<const char> bytes)
+{
+	return {bytes.data(), bytes.size()};
+}
+
+
+DocumentView viewOf(const std::string& bytes)
+{
+	return {bytes.data(), bytes.size()};
 }

@@ -41,7 +41,7 @@ public:
 	void setCode(const std::string& code);
 		/// Sets the JavaScript code.
 
-	[[nodiscard]] std::string getCode() const;
+	[[nodiscard]] const std::string& getCode() const noexcept;
 		/// Returns the JavaScript code.
 
 private:
@@ -58,7 +58,7 @@ inline void JavaScriptCode::setCode(const std::string& code)
 }
 
 
-inline std::string JavaScriptCode::getCode() const
+inline const std::string& JavaScriptCode::getCode() const noexcept
 {
 	return _code;
 }

@@ -147,6 +147,16 @@ void ValueTest::testObjectIdTimestamp()
 }
 
 
+void ValueTest::testObjectIdEquality()
+{
+	const ObjectId id("507f1f77bcf86cd799439011");
+	assertTrue(id == ObjectId("507F1F77BCF86CD799439011"));
+	assertTrue(id == ObjectId(id.bytes()));
+	assertTrue(id != ObjectId("507f1f77bcf86cd799439012"));
+	assertTrue(id != ObjectId("407f1f77bcf86cd799439011"));
+}
+
+
 void ValueTest::testBinaryFromString()
 {
 	const Binary empty;
@@ -351,6 +361,7 @@ CppUnit::Test* ValueTest::suite()
 	CppUnit_addTest(pSuite, ValueTest, testObjectIdInvalidString);
 	CppUnit_addTest(pSuite, ValueTest, testObjectIdFromBytes);
 	CppUnit_addTest(pSuite, ValueTest, testObjectIdTimestamp);
+	CppUnit_addTest(pSuite, ValueTest, testObjectIdEquality);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryFromString);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryFromUUID);
 	CppUnit_addTest(pSuite, ValueTest, testBinaryNotUUID);

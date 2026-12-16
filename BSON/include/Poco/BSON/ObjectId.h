@@ -86,6 +86,9 @@ public:
 	[[nodiscard]] std::span<const unsigned char, SIZE> bytes() const noexcept;
 		/// Returns the 12 bytes of the id, in the order of the BSON wire format.
 
+	[[nodiscard]] bool operator == (const ObjectId& other) const noexcept = default;
+		/// Returns true if both ids have the same bytes.
+
 private:
 	static constexpr int fromHex(char c) noexcept;
 	static constexpr char fromHex(const char* c) noexcept;
