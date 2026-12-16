@@ -48,6 +48,9 @@ public:
 	void testAsyncNotificationCenterDefaultWorkers();
 		/// Tests that default worker count scales with CPU cores (2-6 workers)
 
+	void testNoWorkers();
+		/// Tests that NOTIFY and BOTH mode refuse 0 workers and that ENQUEUE mode needs none
+
 	void testAsyncNotificationCenterBacklog();
 		/// Tests backlog() method returns queued notification count
 
@@ -81,11 +84,77 @@ public:
 	void testRemovedObserverReleased();
 		/// Tests that removing an observer with no pending notifications releases its clone
 
+	void testRemoveReleasesNotificationsOutsideLock();
+		/// Tests that the notifications of a removed observer are released outside the lock of the center
+
 	void testRemoveAndReaddCycles();
 		/// Tests that repeated observer removal and re-addition releases every clone
 
 	void testEdgeCases();
 		/// Tests edge cases: empty observer list, stress testing, dynamic observer registration
+
+	void testFreeWorkerServesAnotherObserver();
+		/// Tests that a worker serves another observer while one observer blocks a worker
+
+	void testNoLostWakeUp();
+		/// Tests that a notification for two observers wakes a second worker
+
+	void testObserversServedInTurn();
+		/// Tests that one worker serves the observers with pending notifications in turn
+
+	void testNotificationsInOrderPerObserver();
+		/// Tests that serial dispatch calls an observer in posting order, from one worker at a time
+
+	void testParallelDispatchCallsObserverConcurrently();
+		/// Tests that parallel dispatch calls one observer from several workers at the same time
+
+	void testHandlerExceptionsReachErrorHandler();
+		/// Tests that exceptions from handlers called by a worker go to the ErrorHandler
+
+	void testHandlerExceptionEnqueueNotifiesOtherObservers();
+		/// Tests that in ENQUEUE mode the observers after a throwing one get the notification
+
+	void testNotificationReleasedBeforeWait();
+		/// Tests that a delivered notification is released before the thread waits for the next one
+
+	void testBacklogDrained();
+		/// Tests that stop() discards nothing after backlog() has returned 0
+
+	void testBacklogCountsAsyncObserverQueue();
+		/// Tests that backlog() counts the queue of an AsyncObserver
+
+	void testObserverRemovedWhileHandled();
+		/// Tests that an observer removed during its handler gets no further call and is released
+
+	void testWorkersArePocoThreads();
+		/// Tests that the workers are Poco::Thread objects with their own ThreadLocal storage
+
+	void testPostAfterStopIgnored();
+		/// Tests that a notification posted after stop() is ignored
+
+	void testStopDiscardsQueue();
+		/// Tests that stop() discards the notifications in the queue
+
+	void testStopDiscardsBatch();
+		/// Tests that stop() discards the notifications that the queue thread has taken
+
+	void testStopReleasesNotificationsOutsideLock();
+		/// Tests that stop() releases the pending notifications outside the lock of the center
+
+	void testHandlerRemovesOwnObserver();
+		/// Tests that a handler can remove its own observer
+
+	void testHandlerPostsToOwnCenter();
+		/// Tests that a handler can post to its own center and is not called twice at the same time
+
+	void testObserverName();
+		/// Tests that copies and assignments of an observer keep its name and that equals() ignores it
+
+	void testSlowHandlerEvent();
+		/// Tests that a handler call above the slow handler threshold fires slowHandler
+
+	void testObserverStatus();
+		/// Tests that observerStatus() reports the pending and running notifications of each observer
 
 	void setUp() override;
 	void tearDown() override;
@@ -106,13 +175,18 @@ protected:
 	void resetState();
 		/// Resets test state between sub-tests. Not to be confused with setUp() which is called by the framework.
 
-#if (POCO_HAVE_JTHREAD)
 	void workerCount(Poco::AsyncNotificationCenter::AsyncMode mode);
 	void backlog(Poco::AsyncNotificationCenter::AsyncMode mode);
 	void parallelDispatch(Poco::AsyncNotificationCenter::AsyncMode mode);
+	void parallelDispatchCallsObserverConcurrently(Poco::AsyncNotificationCenter::AsyncMode mode);
 	void mixedNObserversAndAsyncObservers(Poco::AsyncNotificationCenter::AsyncMode mode);
 	void synchronousDispatch(Poco::AsyncNotificationCenter::AsyncMode mode);
-#endif
+	void notificationsInOrderPerObserver(Poco::AsyncNotificationCenter::AsyncMode mode);
+	void notificationReleasedBeforeWait(Poco::AsyncNotificationCenter::AsyncMode mode);
+	void postAfterStopIgnored(Poco::AsyncNotificationCenter::AsyncMode mode);
+	void handlerRemovesOwnObserver(Poco::AsyncNotificationCenter::AsyncMode mode);
+	void handlerPostsToOwnCenter(Poco::AsyncNotificationCenter::AsyncMode mode);
+	void slowHandlerEvent(Poco::AsyncNotificationCenter::AsyncMode mode);
 
 private:
 	std::set<std::string> _set;

@@ -53,6 +53,8 @@ public:
 	void testSocketAddedToIdleReactorIsPolled();
 	void testSocketAddedToPollingReactorIsPolled();
 	void testAcceptDispatchesNoTimeout();
+	void testHTTPObserverAssignmentKeepsName();
+	void testHTTPObserverConcurrentCalls();
 
 	void setUp() override;
 	void tearDown() override;

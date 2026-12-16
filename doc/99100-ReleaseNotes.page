@@ -240,6 +240,9 @@ members are removed. The breaking changes below say what to write instead.
     (<*Poco::TransparentStringHash*>). <*Poco::JSON::Object*> has <*find()*>, and it and
     <*Poco::JSON::Array*> have <*mutableValue()*>. The POCO Dynamic Values User Guide
     (Foundation library) describes them; its section Recommendations gives measured advice.
+  - GH #5760 <*Foundation*>: <*AsyncNotificationCenter*> has observer names, the
+    <*slowHandler*> event and <*observerStatus()*>; see its class documentation.
+  - GH #5760 <*Foundation*>: <*ErrorHandler::handle()*> takes a <*std::exception_ptr*>.
 
 !!Breaking Changes
 
@@ -673,6 +676,20 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5939 <*Poco::JSON::PrintHandler*> writes floating-point numbers as <*Stringifier*> does:
     with the fewest digits that read back as the same value, and NaN and infinity as null. The
     precision, flags and locale of the output stream have no effect on them.
+  - GH #5760 <*Poco::AsyncNotificationCenter*> in NOTIFY and BOTH mode notifies an observer in
+    the order of posting, from one worker at a time. Pass <*DispatchMode::PARALLEL*> to the
+    constructor for calls from several workers at once, as before.
+  - GH #5760 <*Poco::AsyncNotificationCenter*> passes an exception of a handler to
+    <*Poco::ErrorHandler*>. In ENQUEUE mode the observers after it missed the notification; in
+    NOTIFY and BOTH mode the exception ended the process.
+  - GH #5760 <*Poco::AsyncNotificationCenter::backlog()*> also counts the notifications pending
+    for the observers; it returned the size of the notification queue only.
+  - GH #5760 <*Poco::AsyncNotificationCenter*> ignores a notification posted after <*stop()*>.
+  - GH #5760 <*Poco::AsyncNotificationCenter*> with 0 workers in NOTIFY or BOTH mode is refused
+    by an assertion; it never delivered a notification.
+  - GH #5760 <*Poco::Net::HTTPObserver*> has no mutex: a center that calls an observer from several
+    threads, with <*DispatchMode::PARALLEL*> or from several posting threads, calls its handler and
+    matcher concurrently. The protected function <*mutex()*> is removed.
 
 !!Bug Fixes and Improvements
 
@@ -721,9 +738,36 @@ members are removed. The breaking changes below say what to write instead.
     <*InvalidArgumentException*>.
   - GH #5751 <*Poco::MongoDB::Document::getInteger()*> throws <*RangeException*> for a double that
     is NaN or outside the range of <*Int64*>.
+  - GH #5760 NOTIFY and BOTH mode of <*Poco::AsyncNotificationCenter*> do not need
+    <*std::jthread*>: the workers are <*Poco::Thread*> objects.
+  - GH #5760 The constructor of <*Poco::AsyncNotificationCenter*> in ENQUEUE and BOTH mode does
+    not wait 20 ms for its thread.
   - GH #5760 <*clear()*> of <*Poco::NotificationQueue*>, <*PriorityNotificationQueue*> and
     <*TimedNotificationQueue*> releases the notifications after it unlocks the queue; a destructor
-    of a notification that used the queue deadlocked.
+    of a notification that used the queue deadlocked. <*removeObserver()*> and <*stop()*> of
+    <*Poco::AsyncNotificationCenter*> release the pending notifications after they unlock the
+    center, for the same reason.
+  - GH #5378 <*Poco::Net::SocketImpl::peerAddress()*> on macOS throws <*NetException*>, as on
+    Linux, not <*InvalidArgumentException*>, for a socket that has been shut down.
+  - GH #5378 <*Poco::Net::SocketImpl::shutdown()*> on macOS ends a send of another thread also
+    after the peer has shut down its sending side.
+  - GH #5378 <*Poco::Net::TCPReactorServerConnection*> logs a connection that the peer has left
+    (<*ENOTCONN*>, <*EPIPE*>) at debug level, not as an error. An error of a request or response
+    that closes the connection is logged too, and the text at error level is
+    <*connection closed: ...*>, without <*on error*>, or <*receive callback failed, ...*> when the
+    kept output is still sent.
+  - GH #5378 <*Poco::Net::SocketImpl::sendFile()*> on a blocking socket throws
+    <*TimeoutException*> when the send timeout ends, as <*sendBytes()*> does, not
+    <*IOException*>. On Windows the send timeout ends it only for a secure socket.
+  - GH #5378 <*Poco::Net::PollSet*> on Windows reports a connection reset by the peer as
+    <*POLL_ERROR*>, as on Linux: <*SocketReactor*> sends an <*ErrorNotification*>,
+    <*SocketProactor*> completes the pending operations with <*ECONNRESET*>, and
+    <*Socket::select()*> returns the socket in the except list.
+  - GH #5378 <*Poco::Net::SocketProactor*> passes the error of a connection to a pending receive
+    and a pending send; the second one completed without an error code.
+  - GH #5378 <*Poco::Net::PollSet*> with <*poll()*> on macOS no longer reports a connection as
+    <*POLL_ERROR*> when only one direction has been shut down.
+  - GH #5903 <*Poco::Net::HTTPReactorServer*> keeps its position in a request between two reads.
   - GH #5450 <*Poco::XML::SAXParser*>, <*DOMParser*>: when a content handler throws, the events
     Expat still delivers for the current token (the end tag of an empty element and its namespace
     undeclarations) are no longer forwarded to the handlers. Since 1.15.4 the exception is stored

@@ -79,9 +79,7 @@ public:
 		if (&observer != this)
 		{
 			poco_assert(observer._nq.empty());
-			setObject(observer._pObject);
-			setHandler(observer._handler);
-			setMatcher(observer._matcher);
+			NObserver<C, N>::operator = (observer);
 			_started = false;
 			_done = true;
 		}
@@ -146,17 +144,9 @@ private:
 			{
 				this->handle(pNf.unsafeCast<N>());
 			}
-			catch (Poco::Exception& ex)
-			{
-				Poco::ErrorHandler::handle(ex);
-			}
-			catch (std::exception& ex)
-			{
-				Poco::ErrorHandler::handle(ex);
-			}
 			catch (...)
 			{
-				Poco::ErrorHandler::handle();
+				Poco::ErrorHandler::handle(std::current_exception());
 			}
 		}
 		_done = true;

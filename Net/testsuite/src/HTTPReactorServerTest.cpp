@@ -439,10 +439,9 @@ namespace
 		}
 
 		[[nodiscard]] bool sent()
-			/// Waits until send() has ended; returns true if every request was sent.
+			/// Waits, at most 10 s, until send() has ended; returns true if every request was sent.
 		{
-			_sender.join();
-			return _sent;
+			return _sender.tryJoin(10000) && _sent;
 		}
 
 		[[nodiscard]] Poco::Net::StreamSocket& socket()
@@ -528,6 +527,18 @@ namespace
 		s.connect(Poco::Net::SocketAddress("127.0.0.1", port));
 		s.setReceiveTimeout(Poco::Timespan(5, 0));
 		return s;
+	}
+
+
+	// Completes the WebSocket handshake for /ws.
+	[[nodiscard]] Poco::Net::WebSocket openWebSocket(int port, const Poco::Timespan& receiveTimeout = Poco::Timespan(5, 0))
+	{
+		HTTPClientSession cs("127.0.0.1", static_cast<Poco::UInt16>(port));
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPMessage::HTTP_1_1);
+		HTTPResponse response;
+		Poco::Net::WebSocket ws(cs, request, response);
+		ws.setReceiveTimeout(receiveTimeout);
+		return ws;
 	}
 
 
@@ -1856,11 +1867,7 @@ void HTTPReactorServerTest::testUpgradedSocketSendsAfterHandler()
 	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
 	srv.start();
 
-	HTTPClientSession cs("127.0.0.1", srv.port());
-	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPMessage::HTTP_1_1);
-	HTTPResponse response;
-	Poco::Net::WebSocket client(cs, request, response);
-	client.setReceiveTimeout(Poco::Timespan(5, 0));
+	Poco::Net::WebSocket client = openWebSocket(srv.port());
 	const std::string first("first");
 	client.sendFrame(first.data(), static_cast<int>(first.size()));
 	assertTrue (receivedText(client) == first);

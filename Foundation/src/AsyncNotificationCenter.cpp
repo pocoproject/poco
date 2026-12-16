@@ -16,57 +16,46 @@
 #include "Poco/AsyncNotificationCenter.h"
 
 #include "Poco/AbstractObserver.h"
-#include "Poco/RWLock.h"
-#include "Poco/Stopwatch.h"
-#include "Poco/Debugger.h"
 #include "Poco/ErrorHandler.h"
-#include "Poco/Format.h"
+#include <algorithm>
+#include <exception>
+#include <limits>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace Poco {
 
-#if (POCO_HAVE_JTHREAD)
 
-AsyncNotificationCenter::AsyncNotificationCenter(AsyncMode mode) :
+AsyncNotificationCenter::AsyncNotificationCenter(AsyncMode mode):
+	AsyncNotificationCenter(mode, defaultWorkersCount())
+{
+}
+
+
+AsyncNotificationCenter::AsyncNotificationCenter(AsyncMode mode, std::size_t workersCount, DispatchMode dispatch):
 	_mode(mode),
-	_ra(*this, &AsyncNotificationCenter::dequeue),
-	_enqueueThreadStarted(false),
-	_enqueueThreadDone(false),
-	_workersCount(defaultWorkersCount())
+	_workersCount(workersCount),
+	_dispatch(dispatch)
 {
+	poco_assert (mode == AsyncMode::ENQUEUE || workersCount > 0);
+
 	start();
 }
 
-
-AsyncNotificationCenter::AsyncNotificationCenter(AsyncMode mode, std::size_t workersCount) :
-	_mode(mode),
-	_ra(*this, &AsyncNotificationCenter::dequeue),
-	_enqueueThreadStarted(false),
-	_enqueueThreadDone(false),
-	_workersCount(workersCount)
-{
-	start();
-}
-
-#else
-
-AsyncNotificationCenter::AsyncNotificationCenter() :
-	_ra(*this, &AsyncNotificationCenter::dequeue),
-	_enqueueThreadStarted(false),
-	_enqueueThreadDone(false)
-{
-	start();
-}
-
-#endif // POCO_HAVE_JTHREAD
 
 AsyncNotificationCenter::~AsyncNotificationCenter()
 {
-	stop();
+	try
+	{
+		stop();
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
 }
 
-
-#if (POCO_HAVE_JTHREAD)
 
 std::size_t AsyncNotificationCenter::defaultWorkersCount()
 {
@@ -77,30 +66,36 @@ std::size_t AsyncNotificationCenter::defaultWorkersCount()
 	else                  return 6;
 }
 
-#endif // POCO_HAVE_JTHREAD
-
 
 void AsyncNotificationCenter::postNotification(Notification::Ptr pNotification)
 {
-#if (POCO_HAVE_JTHREAD)
 	if (_mode == AsyncMode::ENQUEUE || _mode == AsyncMode::BOTH)
 	{
-		_nq.enqueueNotification(pNotification);
+		if (_queueStopped.load(std::memory_order_relaxed)) return;
+		_nq.enqueueNotification(std::move(pNotification));
+		// stop() can have emptied the queue since the first test.
+		if (_queueStopped.load(std::memory_order_relaxed)) _nq.clear();
 	}
 	else
 	{
 		// Notification enqueue is synchronous
 		notifyObservers(pNotification);
 	}
-#else
-	_nq.enqueueNotification(pNotification);
-#endif
 }
 
 
 int AsyncNotificationCenter::backlog() const
 {
-	return _nq.size();
+	// In the order in which a notification moves: one that moves on meanwhile is still counted.
+	std::size_t count = static_cast<std::size_t>(_nq.size());
+	count += _batchRemaining.load(std::memory_order_relaxed);
+	{
+		std::lock_guard<std::mutex> lock(_listsMutex);
+		for (const auto& [pObserver, queue]: _lists)
+			count += queue.pending.size();
+	}
+	count += static_cast<std::size_t>(NotificationCenter::backlog());
+	return static_cast<int>(std::min<std::size_t>(count, std::numeric_limits<int>::max()));
 }
 
 
@@ -130,207 +125,276 @@ void AsyncNotificationCenter::notifyObservers(Notification::Ptr& pNotification)
 {
 	poco_check_ptr (pNotification);
 
-#if (POCO_HAVE_JTHREAD)
-
 	if (_mode == AsyncMode::NOTIFY || _mode == AsyncMode::BOTH)
 	{
-		std::unique_lock<std::mutex> lock(_listsMutex);
-		// Called under _listsMutex, so that a concurrent post can not create the list
-		// of an observer again after observerRemoved() erased it.
-		auto observers = observersToNotify(pNotification);
-		if (observers.empty())
-			return;
-		for (auto& o : observers)
+		ObserverList observers;
+		bool anyReady {false};
 		{
-			auto& list = _lists[o];
-			list.push_back(pNotification);
+			std::lock_guard<std::mutex> lock(_listsMutex);
+			if (_stopping)
+				return;
+			// Under _listsMutex: observerRemoved() cannot erase an entry in between.
+			observers = observersToNotify(pNotification);
+			for (const auto& pObserver: observers)
+			{
+				ObserverQueue& queue = _lists[pObserver];
+				queue.pending.push_back(pNotification);
+				if (!queue.scheduled)
+				{
+					_ready.push_back(pObserver);
+					queue.scheduled = true;
+					anyReady = true;
+				}
+			}
 		}
-		_listsEmpty = false;
-		_listsEmptyCondition.notify_all();
+		// A worker that takes an observer wakes the next one.
+		if (anyReady) _readyCondition.notify_one();
 		return;
 	}
 
-#endif // POCO_HAVE_JTHREAD
+	for (const auto& pObserver: observersToNotify(pNotification))
+		notifyObserver(*pObserver, pNotification);
+}
 
-	NotificationCenter::notifyObservers(pNotification);
+
+void AsyncNotificationCenter::notifyObserver(const AbstractObserver& observer, Notification::Ptr& pNotification)
+{
+	const auto threshold = _slowHandlerThreshold.load(std::memory_order_relaxed);
+	std::chrono::steady_clock::time_point startTime;
+	if (threshold != NO_THRESHOLD)
+		startTime = std::chrono::steady_clock::now();
+
+	std::exception_ptr pException;
+	try
+	{
+		observer.notify(pNotification);
+	}
+	catch (...)
+	{
+		pException = std::current_exception();
+	}
+	std::chrono::steady_clock::duration elapsed {};
+	if (threshold != NO_THRESHOLD)
+		elapsed = std::chrono::steady_clock::now() - startTime;
+
+	if (pException != nullptr)
+		Poco::ErrorHandler::handle(pException);
+
+	if (threshold == NO_THRESHOLD || elapsed <= threshold)
+		return;
+	try
+	{
+		const HandlerEvent event {.observerName = observer.getName(), .pNotification = pNotification, .elapsed = elapsed, .failed = pException != nullptr};
+		slowHandler.notify(this, event);
+	}
+	catch (...)
+	{
+		Poco::ErrorHandler::handle(std::current_exception());
+	}
+}
+
+
+void AsyncNotificationCenter::setSlowHandlerThreshold(std::optional<std::chrono::steady_clock::duration> threshold)
+{
+	poco_assert (!threshold.has_value() || threshold->count() >= 0);
+	_slowHandlerThreshold.store(threshold.value_or(NO_THRESHOLD), std::memory_order_relaxed);
+}
+
+
+std::optional<std::chrono::steady_clock::duration> AsyncNotificationCenter::getSlowHandlerThreshold() const
+{
+	const auto threshold = _slowHandlerThreshold.load(std::memory_order_relaxed);
+	if (threshold == NO_THRESHOLD)
+		return std::nullopt;
+	return threshold;
+}
+
+
+std::vector<AsyncNotificationCenter::ObserverStatus> AsyncNotificationCenter::observerStatus() const
+{
+	std::vector<ObserverStatus> status;
+	std::lock_guard<std::mutex> lock(_listsMutex);
+	status.reserve(_lists.size());
+	for (const auto& [pObserver, queue]: _lists)
+		status.push_back({.name = pObserver->getName(), .pending = queue.pending.size(), .running = queue.running});
+	return status;
 }
 
 
 void AsyncNotificationCenter::start()
 {
-	RWLock::ScopedLock l(mutex());
-
-	if (_mode == AsyncMode::ENQUEUE || _mode == AsyncMode::BOTH)
+	try
 	{
-		if (_enqueueThreadStarted)
+		if (_mode == AsyncMode::ENQUEUE || _mode == AsyncMode::BOTH)
+			_enqueueThread.startFunc([this] { dequeue(); });
+
+		if (_mode == AsyncMode::NOTIFY || _mode == AsyncMode::BOTH)
 		{
-			throw Poco::InvalidAccessException(
-				Poco::format("thread already started %s", poco_src_loc));
-		}
-		_enqueueThread.start(_ra);
-		Poco::Stopwatch sw;
-		sw.start();
-		while (!_enqueueThreadStarted)
-		{
-			if (sw.elapsedSeconds() > 5)
-				throw Poco::TimeoutException(poco_src_loc);
-			Thread::sleep(20);
+			// Not std::jthread: a Poco::Thread has ThreadLocal storage and is Thread::current().
+			for (std::size_t i {0}; i < _workersCount; ++i)
+				_workers.emplace_back().startFunc([this] { dispatchNotifications(); });
 		}
 	}
-
-#if (POCO_HAVE_JTHREAD)
-	_workerIterator = _lists.begin();
-
-	if (_mode == AsyncMode::NOTIFY || _mode == AsyncMode::BOTH)
+	catch (...)
 	{
-		auto dispatch = [this](std::stop_token stopToken, std::size_t workerId) {
-			this->dispatchNotifications(stopToken, workerId);
-		};
-
-		for (std::size_t i {0}; i < _workersCount; ++i)
-		{
-			auto worker = std::jthread(dispatch, i);
-			_workers.push_back(std::move(worker));
-		}
+		// Ends the threads that already run.
+		stop();
+		throw;
 	}
-#endif
 }
 
 
 void AsyncNotificationCenter::stop()
 {
+	{
+		std::lock_guard<std::mutex> lock(_listsMutex);
+		_stopping = true;
+	}
+	_readyCondition.notify_all();
+
 	if (_mode == AsyncMode::ENQUEUE || _mode == AsyncMode::BOTH)
 	{
-		if (_enqueueThreadStarted.exchange(false))
-		{
-			_nq.enqueueUrgentNotification(new ShutdownNotification);
-			_nq.wakeUpAll();
-		}
-		// Wait and join unconditionally: dequeue() sets _enqueueThreadStarted
-		// to false on exit, so a second call to stop() (or a call after the
-		// thread has already finished) would skip the shutdown signal above.
-		// Joining outside the guard ensures the thread is fully stopped
-		// before the object is destroyed in all cases.
+		_nq.enqueueUrgentNotification(new ShutdownNotification);
 		// Poco::Thread::join() is safe to call on a never-started or
 		// already-joined thread.
-		while (!_enqueueThreadDone) Thread::sleep(100);
 		_enqueueThread.join();
+		_queueStopped.store(true, std::memory_order_relaxed);
+		_nq.clear();
 	}
 
-#if (POCO_HAVE_JTHREAD)
-	for (auto& t: _workers)
+	for (Thread& worker: _workers)
 	{
-		t.request_stop();
+		worker.join();
 	}
-	for (auto& t: _workers)
+
+	// Released after the unlock.
+	ObserversMap lists;
+	std::deque<AbstractObserverPtr> ready;
 	{
-		if (t.joinable()) t.join();
+		std::lock_guard<std::mutex> lock(_listsMutex);
+		lists.swap(_lists);
+		ready.swap(_ready);
 	}
-#endif
 }
 
 
 void AsyncNotificationCenter::observerRemoved(const AbstractObserverPtr& pObserver)
 {
-#if (POCO_HAVE_JTHREAD)
 	if (_mode == AsyncMode::NOTIFY || _mode == AsyncMode::BOTH)
 	{
-		std::unique_lock<std::mutex> lock(_listsMutex);
-		auto it = _lists.find(pObserver);
-		if (it != _lists.end())
-		{
-			if (_workerIterator == it)
-				_workerIterator = _lists.erase(it);
-			else
-				_lists.erase(it);
-		}
+		// Released after the unlock.
+		ObserversMap::node_type node;
+		std::lock_guard<std::mutex> lock(_listsMutex);
+		node = _lists.extract(pObserver);
+		if (!node.empty() && node.mapped().scheduled)
+			std::erase(_ready, pObserver);
 	}
-#endif
 }
 
 
 void AsyncNotificationCenter::dequeue()
 {
-	Notification::Ptr pNf;
-	_enqueueThreadStarted = true;
-	_enqueueThreadDone = false;
+	std::deque<Notification::Ptr> batch;
 	while (true)
 	{
-		pNf = _nq.waitDequeueNotification();
-		if (!pNf) break;
-		if (pNf.cast<ShutdownNotification>()) break;
+		// Released before the thread waits.
+		Notification::Ptr pNf;
+		if (batch.empty())
+		{
+			pNf = _nq.waitDequeueNotification();
+			if (pNf.cast<ShutdownNotification>() != nullptr) break;
+			// One lock per batch, so that posting threads do not wait for this one.
+			// dequeueAll() allocates: not called for an empty queue.
+			if (const int queued = _nq.size(); queued > 0)
+			{
+				// First, so that backlog() does not miss them.
+				_batchRemaining.store(static_cast<std::size_t>(queued), std::memory_order_relaxed);
+				batch = _nq.dequeueAll();
+			}
+		}
+		else
+		{
+			// Before the next one is taken: stop() discards only what backlog() counts.
+			if (_stopping.load(std::memory_order_relaxed)) break;
+			pNf = std::move(batch.front());
+			batch.pop_front();
+		}
+		_batchRemaining.store(batch.size(), std::memory_order_relaxed);
 		try
 		{
 			notifyObservers(pNf);
 		}
-		catch (Poco::Exception& ex)
-		{
-			Poco::ErrorHandler::handle(ex);
-		}
-		catch (std::exception& ex)
-		{
-			Poco::ErrorHandler::handle(ex);
-		}
 		catch (...)
 		{
-			Poco::ErrorHandler::handle();
+			Poco::ErrorHandler::handle(std::current_exception());
 		}
 	}
-	_enqueueThreadDone = true;
-	_enqueueThreadStarted = false;
+	_batchRemaining.store(0, std::memory_order_relaxed);
 }
 
-#if (POCO_HAVE_JTHREAD)
 
-std::optional<AsyncNotificationCenter::NotificationTuple> AsyncNotificationCenter::nextNotification()
+void AsyncNotificationCenter::reschedule(const AbstractObserverPtr& pObserver, ObserverQueue& queue)
+{
+	if (queue.pending.empty()) queue.scheduled = false;
+	else _ready.push_back(pObserver);
+}
+
+
+Notification::Ptr AsyncNotificationCenter::nextNotification(AbstractObserverPtr& pObserver)
 {
 	std::unique_lock<std::mutex> lock(_listsMutex);
-
-	std::size_t listsToCheck = _lists.size();
-	while (listsToCheck > 0)
+	if (pObserver != nullptr)
 	{
-		if (_lists.empty())
-			break;
-
-		if (_workerIterator == _lists.end())
-			_workerIterator = _lists.begin();
-
-		--listsToCheck;
-		auto& o = _workerIterator->first;
-		auto& l = _workerIterator->second;
-		if (l.empty())
+		auto it = _lists.find(pObserver);
+		if (it == _lists.end())
 		{
-			++_workerIterator;
-			continue;
+			// This can be the last reference.
+			lock.unlock();
+			pObserver.reset();
+			lock.lock();
 		}
-		auto n = l.front();
-		l.pop_front();
-		return { {o, n} };
+		else
+		{
+			ObserverQueue& queue = it->second;
+			--queue.running;
+			if (_dispatch == DispatchMode::SERIAL) reschedule(pObserver, queue);
+			pObserver.reset(); // _lists holds the observer: no destructor runs here
+		}
 	}
-	_listsEmpty = true;
-	return {};
+
+	_readyCondition.wait(lock, [this] { return _stopping || !_ready.empty(); });
+	if (_stopping) return nullptr;
+
+	pObserver = std::move(_ready.front());
+	_ready.pop_front();
+	auto it = _lists.find(pObserver);
+	poco_assert_dbg (it != _lists.end());
+	ObserverQueue& queue = it->second;
+	Notification::Ptr pNotification = std::move(queue.pending.front());
+	queue.pending.pop_front();
+	++queue.running;
+	// Another worker can take the observer during the call.
+	if (_dispatch == DispatchMode::PARALLEL) reschedule(pObserver, queue);
+	if (!_ready.empty())
+	{
+		lock.unlock();
+		_readyCondition.notify_one();
+	}
+	return pNotification;
 }
 
-void AsyncNotificationCenter::dispatchNotifications(std::stop_token& stopToken, std::size_t workerId)
+
+void AsyncNotificationCenter::dispatchNotifications()
 {
-	while (!stopToken.stop_requested())
+	AbstractObserverPtr pObserver;
+	while (true)
 	{
-		// get next observer and notification
-		auto no = nextNotification();
-		if (no.has_value())
-		{
-			auto [o, n] = *no;
-			o->notify(n);
-			continue;
-		}
-		// Wait until a notification arrives or stop is requested.
-		std::unique_lock<std::mutex> lock(_listsMutex);
-		_listsEmptyCondition.wait(lock, stopToken, [this] { return !_listsEmpty; });
-		if (stopToken.stop_requested())
-			break;
+		// Released before the worker waits.
+		Notification::Ptr pNotification = nextNotification(pObserver);
+		if (pNotification == nullptr) break;
+		notifyObserver(*pObserver, pNotification);
 	}
 }
 
-#endif
 
 } // namespace Poco

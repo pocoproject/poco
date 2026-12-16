@@ -20,6 +20,8 @@
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/HTTPObserver.h"
+#include "Poco/AsyncNotificationCenter.h"
 #include "Poco/NObserver.h"
 #include "Poco/Event.h"
 #include "Poco/Stopwatch.h"
@@ -1493,6 +1495,46 @@ void SocketReactorTest::testAcceptDispatchesNoTimeout()
 }
 
 
+void SocketReactorTest::testHTTPObserverAssignmentKeepsName()
+{
+	using TestHTTPObserver = Poco::Net::HTTPObserver<ReadableHandler, ReadableNotification>;
+
+	auto pHandler = std::make_shared<ReadableHandler>();
+	TestHTTPObserver named(pHandler, &ReadableHandler::onReadable);
+	named.setName("named observer");
+	TestHTTPObserver copyAssigned(pHandler, &ReadableHandler::onReadable);
+	copyAssigned = named;
+	assertEqual ("named observer", copyAssigned.getName());
+	assertTrue (copyAssigned.equals(named));
+}
+
+
+void SocketReactorTest::testHTTPObserverConcurrentCalls()
+{
+	using Poco::AsyncNotificationCenter;
+
+	struct Handler
+		/// Counts its calls, and the calls during which another call runs.
+	{
+		void onNotification(const Poco::AutoPtr<Poco::Notification>&)
+		{
+			++calls;
+			if (CppUnit::waitForCondition([this] { return calls == 2; }, 5000)) ++concurrentCalls;
+		}
+
+		std::atomic<int> calls {0};
+		std::atomic<int> concurrentCalls {0};
+	};
+
+	auto pHandler = std::make_shared<Handler>();
+	AsyncNotificationCenter nc(AsyncNotificationCenter::AsyncMode::NOTIFY, 2, AsyncNotificationCenter::DispatchMode::PARALLEL);
+	nc.addObserver(Poco::Net::HTTPObserver<Handler, Poco::Notification>(pHandler, &Handler::onNotification));
+	nc.postNotification(new Poco::Notification);
+	nc.postNotification(new Poco::Notification);
+	assertTrue (CppUnit::waitForCondition([&] { return pHandler->concurrentCalls == 2; }, 10000));
+}
+
+
 void SocketReactorTest::onReadable(const Poco::AutoPtr<Poco::Net::ReadableNotification>& pNf)
 {
 }
@@ -1542,6 +1584,8 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketAddedToPollingReactorIsPolled);
 #endif
 	CppUnit_addTest(pSuite, SocketReactorTest, testAcceptDispatchesNoTimeout);
+	CppUnit_addTest(pSuite, SocketReactorTest, testHTTPObserverAssignmentKeepsName);
+	CppUnit_addTest(pSuite, SocketReactorTest, testHTTPObserverConcurrentCalls);
 
 	return pSuite;
 }
