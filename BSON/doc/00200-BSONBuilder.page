@@ -1,0 +1,831 @@
+BSON Literals
+BSON
+
+!!!Introduction
+
+A BSON literal is the JSON text of a document, such as a MongoDB command or a query, in a
+string literal with the suffix <*_bson*>. The compiler parses and checks the text; at run time
+the constant bytes of the document are copied and the values of its <*?*> placeholders are
+written. In-place callables write documents whose shape the program decides while it runs,
+and <[extract()]> reads members of a document into variables in one pass, with a literal as the
+pattern. They are part of the [[00100-BSONOverview.html BSON]] library and work on bytes,
+without a tree of element objects.
+
+<*Poco/BSON/Encode.h*> declares the writing part:
+
+  - the literal operator <*_bson*> (namespace <[Poco::BSON::Literals]>, inline in
+    <[Poco::BSON]>), <[Literal]> and <[BoundLiteral]>,
+  - <[writeDocument()]>, which appends the document of a literal or of an in-place callable to a
+    <[Writer]>,
+  - <[when()]>, <[arrayOf()]> and <[filtered()]>: values that are omitted, projected or
+    selected,
+  - <[SubDocument]> and <[SubArray]>: the document or array that an in-place callable writes
+    with <[add()]> and <[extend()]>,
+  - <[Converter]> and <[Fields]>, which make application types usable as values,
+  - <[Writer]>.
+
+<*Poco/BSON/Decode.h*> declares the reading part: <[DocumentView]>, <[ElementView]>,
+<[validate()]>, <[extract()]>, <[member()]> and <[Fields]>.
+
+The examples include these two headers and assume <*using namespace Poco::BSON;*>. A file
+that needs only the literal operator writes <*using namespace Poco::BSON::Literals;*>. The
+MongoDB library sends <[Document]> objects; the overview shows how the bytes of a literal
+become one.
+
+
+!!!Literals
+
+A literal is a document, <*{...}*>, or an array, <*[...]*>, in JSON (RFC 8259), with
+<*?*> as a placeholder. A raw string literal needs no escapes for the quotes:
+
+    Writer writer;
+    writeDocument(writer, R"({"ping": 1, "$db": "admin"})"_bson);
+
+<[writeDocument()]> appends the document at the top level of the writer, which may already hold
+other bytes, such as a message header, and returns the size of the document. A literal
+without placeholders is used as it is.
+
+The text follows the JSON rules, with these details:
+
+  - Comments, trailing commas, single quotes, names without quotes, <*NaN*>, <*Infinity*>, a
+    leading <*+*>, leading zeros and hexadecimal numbers are errors.
+  - Strings and names are UTF-8. A <*\u*> escape becomes UTF-8, a surrogate pair one code
+    point; a lone surrogate is an error. A character below U+0020 must be escaped, and a name
+    must not contain <*\u0000*>.
+  - The constant names of one document are unique.
+  - An integer is an INT32 in the range of <[Poco::Int32]>, an INT64 in the range of
+    <[Poco::Int64]>, and an error beyond it. <*-0*> is the INT32 zero.
+  - A number with a fraction or an exponent, such as <*1.0*> or <*1e3*>, is a DOUBLE: the
+    double nearest to the decimal value, ties to even. More than 40 significant digits, a value
+    above the largest double and a value other than zero that rounds to zero are errors.
+  - <*true*>, <*false*> and <*null*> are BOOLEAN and NULL_VALUE values.
+
+Note: Without <*/utf-8*>, MSVC converts the text of <*R"(...)"*> to the code page of the
+system. <*u8R"(...)"_bson*> is UTF-8 on every compiler and is the same literal as
+<*R"(...)"_bson*> with the same text.
+
+
+!!Placeholders
+
+A <*?*> in the place of a value is a value placeholder; a <*?*> in the place of a member is a
+member placeholder (see Member Placeholders below). The call operator of the literal binds its
+arguments to the placeholders in the order of the text; their number must equal the number of
+placeholders.
+
+    std::string collection = "orders";
+    int minSize = 100;
+    std::vector<int> ids{1, 2, 3};
+
+    Writer writer;
+    writeDocument(writer, R"({
+        "find": ?,
+        "filter": {"size": {"$gt": ?}, "id": {"$in": ?}},
+        "limit": 10
+    })"_bson(collection, minSize, ids));
+
+The type of an argument decides the BSON type of its value, as Value Types below lists it; the
+vector writes an array. An argument that is not a value does not compile.
+
+A bound literal refers to the arguments that are lvalues and moves in those that are rvalues.
+Within one expression nothing dangles. A bound literal that is kept in a variable or returned
+must not outlive the variables it refers to, and it writes their values at the time it is
+written:
+
+    int limit = 5;
+    const auto query = R"({"find": "orders", "limit": ?})"_bson(limit);
+    limit = 10;
+    writeDocument(writer, query);     // writes "limit": 10
+
+A <[Converter<T>::convert()]> that binds a local variable returns a literal that refers to a
+destroyed object; it binds the members of its argument instead, or moves the local variable in.
+
+Note: Swapped arguments of the same type compile without an error. A document with many
+placeholders is easier to check when it is composed of smaller literals or written from a type
+with <[Fields]>.
+
+
+!!Value Types
+
+A value is the first of these that its type matches. Types are matched exactly; a type that
+converts to another does not count.
+
+  - <[bool]>: BOOLEAN.
+  - Integers: INT32 for the signed types up to 32 bits, <[unsigned char]> and unsigned 16 bits;
+    INT64 for signed 64 bits and unsigned 32 and 64 bits. An unsigned 64-bit value above the
+    largest <[Poco::Int64]> throws <[Poco::RangeException]>.
+  - <[double]>, <[float]>: DOUBLE.
+  - <[std::string]>, <[std::string_view]>, <[const char*]>, <[char*]> (a null pointer throws
+    <[Poco::InvalidArgumentException]>) and char arrays: STRING. A char array ends at its first
+    null character; pass a <[std::string_view]> for a string with an embedded one.
+  - <[Poco::Timestamp]>, <[Poco::DateTime]> and time points of <[std::chrono::system_clock]>
+    with an integral representation: DATE_TIME in milliseconds, truncated toward zero.
+  - <[Poco::UUID]>: BINARY of the subtype 4.
+  - <[std::nullptr_t]>, <[std::monostate]>: NULL_VALUE.
+  - <[ObjectId]>, <[Binary]>, <[Decimal128]>, <[RegularExpression]>, <[JavaScriptCode]>,
+    <[BSONTimestamp]>, <[MinKey]>, <[MaxKey]>: their types.
+  - <[DocumentView]>, <[ArrayView]>: a document, an array; <[ElementView]>: the element with its
+    own type.
+  - Literals of the document form: a document; of the array form: an array.
+  - <[std::optional]> and <[when()]> of a value: the value, or nothing (see Omitted Values).
+  - <[std::variant]> of values other than <[std::optional]> and <[when()]>: the alternative that
+    it holds. A valueless variant throws <[std::bad_variant_access]>.
+  - Types with a <[Converter]> or <[Fields]>: see Application Types.
+  - Contiguous sized ranges of <[unsigned char]> or <[std::byte]> (<[std::vector<unsigned char>]>,
+    <[std::span<const unsigned char>]>, <[Poco::Buffer<unsigned char>]>): BINARY of the
+    subtype 0.
+  - Callables with a <[SubDocument&]> or a <[SubArray&]> parameter: a document, an array (see
+    Documents Built in Steps). A <[mutable]> callable is accepted by <[writeDocument()]>,
+    <[add()]> and <[extend()]>, but not as a literal argument, because a literal reads its
+    arguments as const.
+  - Ranges of <[std::pair]> with a string as the first member (<[std::map<std::string, T>]>): a
+    document. The order of an <[std::unordered_map]> is its iteration order.
+  - <[arrayOf()]> and other input ranges of values: an array.
+
+A character, an enumeration, a pointer other than <[const char*]> and <[char*]>,
+<[long double]>, an integer wider than 64 bits and a range of characters are not values; they
+do not compile.
+
+    std::map<std::string, int> sizes{{"small", 1}, {"large", 3}};
+    std::vector<unsigned char> data{0xDE, 0xAD};
+
+    writeDocument(writer, R"({"flag": ?, "count": ?, "total": ?, "price": ?, "name": ?,
+        "created": ?, "expires": ?, "id": ?, "uuid": ?, "data": ?, "sizes": ?, "tags": ?})"_bson(
+        true, 42, 1LL << 40, 9.5, "bolt", Poco::Timestamp(), std::chrono::system_clock::now(),
+        ObjectId("507f1f77bcf86cd799439011"), Poco::UUID("550e8400-e29b-41d4-a716-446655440000"),
+        data,                                       // BINARY, subtype 0
+        sizes,                                      // a document
+        std::vector<std::string>{"a", "b"}));       // an array
+
+
+!!Omitted Values
+
+An empty <[std::optional]>, or a <[when()]> whose condition is false, in a value placeholder
+writes nothing: the member is omitted. <[when(condition, callable)]> with a callable without
+parameters calls it only if the condition is true.
+
+    std::optional<int> skip;
+    std::optional<std::string> comment = "nightly";
+    int limit = 0;
+    std::string hint;
+
+    writeDocument(writer, R"({"find": "orders", "skip": ?, "comment": ?, "limit": ?,
+        "hint": ?})"_bson(
+        skip,                                                 // empty: omitted
+        comment,                                              // written
+        when(limit > 0, limit),                               // false: omitted
+        when(!hint.empty(), [&] { return hint + "_1"; })));   // called only if true
+
+<*null*> is written by <[nullptr]> or <[std::monostate]>, and a value that may be null by a
+<[std::variant<std::nullptr_t, T>]>. <[std::nullopt]> is not a value: it does not compile, and
+the message names <[nullptr]> for null and an empty <[std::optional]> for omission. A
+<[std::optional]> or <[when()]> of another <[std::optional]> or <[when()]> is not a value.
+
+
+!!Documents and Arrays as Values
+
+A literal is a value too: a document literal writes a sub-document, an array literal an array.
+Each bound literal binds its own arguments.
+
+    std::string owner = "anna";
+    int level = 3;
+
+    writeDocument(writer, R"({"insert": "users", "documents": [?], "writeConcern": ?})"_bson(
+        R"({"name": ?, "level": ?})"_bson(owner, level),
+        R"({"w": "majority"})"_bson));
+
+<[arrayOf(range, projection)]> writes the array of <[std::invoke(projection, element)]> for the
+elements of a range; a projection that returns a bound literal writes an array of documents.
+The range and the projection are stored as forwarded: lvalues by reference, rvalues moved in.
+
+    struct Item
+    {
+        std::string name;
+        int quantity;
+    };
+
+    std::vector<Item> items{{"bolt", 10}, {"nut", 4}};
+
+    writeDocument(writer, R"({"insert": "orders", "names": ?, "documents": ?})"_bson(
+        arrayOf(items, &Item::name),
+        arrayOf(items, [](const Item& item)
+        {
+            return R"({"name": ?, "qty": ?})"_bson(item.name, item.quantity);
+        })));
+
+<[arrayOf()]> writes each projected literal while its element exists. A
+<[std::views::transform]> whose projection binds a member of an element that the range
+creates as a temporary, such as the result of another <[std::views::transform]>, returns a
+literal that refers to a destroyed object.
+
+
+!!Renumbered Arrays
+
+An element of an array literal may be omitted as well. Such an array is renumbered: the names
+of its elements are written at run time, so that they stay "0", "1", ... in order. An array
+without omittable elements has its names in the constant bytes.
+
+    std::optional<int> first;
+    std::optional<int> second = 5;
+    writeDocument(writer, R"({"a": [?, 1, ?]})"_bson(first, second));   // "a": [1, 5]
+
+Note: <[SubArray::add()]>, <[ValueWriter::write()]> and the elements of a range do not take a
+<[std::optional]> or a <[when()]>: an omitted element there does not compile. Only literal
+arrays omit elements.
+
+
+!!Member Placeholders
+
+A <*?*> in the place of a member takes a source of members and writes its members at that
+position, in the order of the source. Several sources take several placeholders.
+
+    std::string name = "report";
+    std::map<std::string, int> counters{{"reads", 3}, {"writes", 1}};
+    int limit = 0;
+
+    writeDocument(writer, R"({"update": "objects",
+        "u": {"$set": {?, "rev": 5}, "$inc": {?}}, ?})"_bson(
+        [&](SubDocument& set) { set.add("name", name); }, counters,
+        when(limit > 0, R"({"limit": ?})"_bson(limit))));
+
+A member source, the concept <[DocumentSource]>, is one of:
+
+  - a document literal: its members, not the document,
+  - a <[DocumentView]>,
+  - a range of <[std::pair]> of a name and a value, such as <[std::map<std::string, T>]>, or one
+    such <[std::pair]>,
+  - a type with <[Fields]>: its fields in the order of the table,
+  - an in-place callable with a <[SubDocument&]> parameter,
+  - a type whose <[Converter<T>::convert()]> returns one of these,
+  - <[filtered()]>,
+  - a <[std::optional]> or <[when()]> of one of these, which writes nothing when it is empty or
+    false.
+
+<[writeDocument()]> and <[SubDocument::extend()]> take the same sources. A range of literals is
+not a member source, since it would repeat their names, and does not compile in a member
+placeholder; members whose names are known at run time come from a range of pairs or an
+in-place callable.
+
+<[filtered(source, except(names...))]> and <[filtered(source, only(names...))]> select the
+members of a <[DocumentView]> by name. The view is checked completely first.
+
+    Writer options;
+    writeDocument(options, R"({"find": "orders", "limit": 5, "$db": "shop"})"_bson);
+
+    writeDocument(writer, R"({"find": "archive", ?})"_bson(
+        filtered(DocumentView(options.bytes()), except("find", "$db"))));
+
+
+!!Type Wrappers
+
+A nested document whose key is one of the type wrappers of MongoDB Extended JSON v2 writes a
+value of the BSON type, converted by the compiler:
+
+  - <*{"$oid": "<24 hexadecimal digits>"}*>: OBJECT_ID,
+  - <*{"$date": "<RFC 3339 date-time>"}*> with up to 3 digits of a fraction of a second, or
+    <*{"$date": {"$numberLong": "<milliseconds>"}}*>: DATE_TIME,
+  - <*{"$uuid": "<8-4-4-4-12 hexadecimal digits>"}*>: BINARY of the subtype 4,
+  - <*{"$binary": {"base64": "...", "subType": "<1 or 2 hexadecimal digits>"}}*>: BINARY, base64
+    with padding and without whitespace,
+  - <*{"$numberInt": "..."}*>, <*{"$numberLong": "..."}*>: INT32, INT64,
+  - <*{"$numberDouble": "..."}*>: DOUBLE, a JSON number or <*"Infinity"*>, <*"-Infinity"*>,
+    <*"NaN"*>,
+  - <*{"$numberDecimal": "..."}*>: DECIMAL128; a value that would need rounding is an error,
+  - <*{"$regularExpression": {"pattern": "...", "options": "..."}}*>: REGEX, with the options
+    sorted,
+  - <*{"$timestamp": {"t": <seconds>, "i": <increment>}}*>: TIMESTAMP,
+  - <*{"$minKey": 1}*>, <*{"$maxKey": 1}*>: MIN_KEY, MAX_KEY,
+  - <*{"$code": "..."}*>: JAVASCRIPT_CODE.
+
+    writeDocument(writer, R"({
+        "_id": {"$oid": "507f1f77bcf86cd799439011"},
+        "created": {"$date": "2026-12-16T08:30:00.250Z"},
+        "price": {"$numberDecimal": "19.90"},
+        "filter": {"name": {"$regex": "^a", "$options": "i"}, "tags": {"$in": ["x", "y"]}}
+    })"_bson);
+
+Other keys that start with <*$*>, such as the query operators, <*$regex*> with <*$options*> and
+the members of a DBRef, are ordinary members. The outermost document of a literal is never a
+type wrapper, and neither is a literal that is written as a value. A member named like a
+wrapper key is written so, through a member placeholder or a <[std::pair]>:
+
+    writeDocument(writer, R"({"x": ?, ?})"_bson(
+        R"({"$oid": "507f1f77bcf86cd799439011"})"_bson,   // "x": a document with a string member
+        R"({"$date": "not a date"})"_bson));              // a member named "$date"
+
+The literal differs from the specifications in these points:
+
+  - <*$symbol*>, <*$dbPointer*>, <*$undefined*>, <*$code*> with <*$scope*> and the Extended
+    JSON v1 form <*{"$binary": "...", "$type": "..."}*> are errors; a placeholder in a type
+    wrapper is an error.
+  - <*$uuid*> requires the hyphens; <*$numberInt*> and <*$numberLong*> reject leading zeros;
+    <*$numberDouble*> uses the JSON number syntax.
+  - <*$numberDecimal*> accepts what the BSON Decimal128 specification allows, such as a leading
+    <*+*>, <*.5*>, <*5.*>, and <*inf*>, <*Infinity*> and <*NaN*> in any case.
+  - A <*$date*> string accepts years from 0000 and a fraction of 0 to 3 digits; a leap second is
+    an error.
+  - An integer beyond <[Poco::Int64]> is an error, where Extended JSON makes it a double.
+
+
+!!Literal Types
+
+The type of a literal is <[Literal<S>]>, an empty class whose template argument is the text,
+so every text is a type of its own. Its call operator returns a <[BoundLiteral]>, which holds
+the arguments; a bound literal is copied, not assigned. The concepts <[DocumentLiteral]> and
+<[ArrayLiteral]> accept the literals and bound literals of the document and of the array
+form, for function templates that take them:
+
+    template <typename L>
+        requires DocumentLiteral<L>
+    std::size_t appendCommand(Writer& writer, const L& command)
+    {
+        writer.appendRaw(std::string_view("HEAD"));
+        return writeDocument(writer, command);
+    }
+
+An array literal is a value only: <[SubArray::add()]> writes it as one element that is an
+array; <[SubArray::extend()]>, <[writeDocument()]> and <[extract()]> do not take it.
+
+
+!!Compile Errors
+
+A malformed literal stops the compilation with one error. The template arguments of
+<*Impl::reportLiteralError*> in the message name the error, the line and the column; line 1
+is the line of <*R"(*>, and the column counts bytes from 1. Clang, for a comma before the
+closing brace on the third line of a literal:
+
+    error: static assertion failed ...: malformed BSON literal: see the error,
+        line and column in the template arguments
+    note: in instantiation of function template specialization 'Poco::BSON::Impl::
+        reportLiteralError<Poco::BSON::Impl::LiteralError::TRAILING_COMMA, 3UL, 13UL>'
+        requested here
+
+The errors of the arguments name the argument, counted from 1, and the line and column of its
+placeholder in the same way: <*checkValueArgument<2UL, 1UL, 41UL, false>*> for a second
+argument that is not a value, <*checkPlaceholderCount<1UL, 2UL>*> for two arguments to one
+placeholder.
+
+GCC prints the text of the literal in each "required from" note, so a long literal appears
+several times. MSVC prints the literal in the instantiation note as the decimal values of its
+bytes, about 3.5 characters per byte of the literal.
+
+
+!!!Documents Built in Steps
+
+A document whose shape the program decides while it runs is written by an in-place callable,
+a callable with a <[SubDocument&]> parameter: <[writeDocument()]> calls it to write the members of
+the document. <[SubDocument::add()]> appends a member and <[SubDocument::extend()]> the members
+of a member source. A callable with a <[SubDocument&]> or a <[SubArray&]> parameter is also a
+value, which writes a sub-document or an array while the enclosing document is written, so
+callables nest. The parameter type is written out; a generic lambda (<[auto&]>) is not a value.
+
+    int minSize = 100;
+    bool onlyOpen = true;
+    std::vector<int> values{1, 2, 3};
+
+    writeDocument(writer, [&](SubDocument& query)
+    {
+        query.add("find", "orders");
+        query.add("filter", [&](SubDocument& filter)
+        {
+            filter.add("size", R"({"$gt": ?})"_bson(minSize));
+            if (onlyOpen)
+                filter.add("status", "open");
+        });
+        query.add("ids", R"({"$in": ?})"_bson([&](SubArray& in)
+        {
+            for (int value: values)
+            {
+                if (value > 1)
+                    in.add(value);
+            }
+        }));
+        query.extend(R"({"limit": 5, "$db": "shop"})"_bson);
+    });
+
+<[SubArray::add()]> appends elements and <[SubArray::extend()]> the elements of a range, an
+<[arrayOf()]> or an <[ArrayView]>; the elements are named "0", "1", ... in order, across the
+calls. Names are not checked for duplicates. <[SubDocument]> and <[SubArray]> exist only during
+the call. Only they write into the document: direct calls on the writer inside a callable, such
+as <[writer.appendString()]>, are not checked and corrupt the document.
+
+A document that is used several times is written once into its own <[Writer]> and passed as
+<[DocumentView(writer.bytes())]>. With several documents in one writer, the view of one is
+<[DocumentView(writer.bytes().subspan(start, size))]>, with the size that <[writeDocument()]>
+returns. An array that is used several times is written as a member of a document and taken
+with <[get<ArrayView>()]>. A view suits documents written by callables; it is checked completely
+each time it is written, and the writer behind it must not grow while the view is used. A bound
+literal kept in a variable is reused as it is, which is cheaper than a view.
+
+    Writer common;
+    writeDocument(common, R"({"limit": 5, "$db": "shop"})"_bson);
+
+    Writer lists;
+    writeDocument(lists, R"({"tags": ["new", "sale"]})"_bson);
+    const std::size_t start = lists.size();
+    const std::size_t size = writeDocument(lists, R"({"ids": [1, 2, 3]})"_bson);
+    const ArrayView ids = DocumentView(lists.bytes().subspan(start, size)).get<ArrayView>("ids");
+
+    for (const char* collection: {"orders", "archive"})
+    {
+        writeDocument(writer, R"({"find": ?, "filter": {"id": {"$in": ?}}, ?})"_bson(
+            collection, ids, DocumentView(common.bytes())));
+    }
+
+A function that writes a part of a document takes a <[SubDocument&]>:
+
+    void addPaging(SubDocument& command, int limit, int skip)
+    {
+        command.add("limit", limit);
+        if (skip > 0)
+            command.add("skip", skip);
+    }
+
+    writeDocument(writer, [](SubDocument& command)
+    {
+        command.add("find", "orders");
+        addPaging(command, 10, 20);
+    });
+
+
+!!Pieces Composed at Run Time
+
+A query that a function puts together from its parameters is written from pieces. A function
+can return a literal as a piece: a stage that is present only on a condition is a <[when()]>
+element of an array literal, and the caller places the piece with a placeholder. In the
+examples, <[project]> is the view of a document written before:
+
+    Writer projectWriter;
+    writeDocument(projectWriter, R"({"batch": 1, "locations": 1})"_bson);
+    const DocumentView project(projectWriter.bytes());
+
+    template <typename P>
+    auto batchPipeline(P project, bool byTimestamp)
+    {
+        return R"([
+            {"$group": {"_id": null, "batch": {"$min": "$_id.batch"}}},
+            {"$lookup": {"from": "Locations", "localField": "batch",
+                "foreignField": "_id.batch", "as": "locations"}},
+            {"$unwind": {"path": "$locations"}},
+            ?,
+            {"$project": ?}
+        ])"_bson(
+            when(byTimestamp, R"({"$sort": {"locations.timestamp": 1}})"_bson),
+            std::move(project));
+    }
+
+    writeDocument(writer, R"({"aggregate": "Batches", "pipeline": ?, "cursor": {}})"_bson(
+        batchPipeline(project, byTimestamp)));
+
+Note: A function that returns a literal must not bind its own local variables or reference
+parameters: the literal refers to them, and they are destroyed at the return. It binds moved
+values, such as <[std::move()]> of a parameter taken by value, or objects that outlive the
+write. A view still refers to its bytes, which must outlive the write.
+
+    return R"({"$project": ?})"_bson(project);    // wrong: refers to the destroyed parameter
+
+A piece whose stages are decided by statements is a lambda with a <[SubArray&]> parameter. It
+is written inline, or returned by a function, which captures by value what the lambda uses:
+
+    auto batchStages(DocumentView project, bool byTimestamp)
+    {
+        return [project, byTimestamp](SubArray& pipeline)
+        {
+            pipeline.add(
+                R"({"$group": {"_id": null, "batch": {"$min": "$_id.batch"}}})"_bson,
+                R"({"$lookup": {"from": "Locations", "localField": "batch",
+                    "foreignField": "_id.batch", "as": "locations"}})"_bson,
+                R"({"$unwind": {"path": "$locations"}})"_bson);
+            if (byTimestamp)
+                pipeline.add(R"({"$sort": {"locations.timestamp": 1}})"_bson);
+            pipeline.add(R"({"$project": ?})"_bson(project));
+        };
+    }
+
+    writeDocument(writer, R"({"aggregate": "Batches", "pipeline": ?, "cursor": {}})"_bson(
+        batchStages(project, byTimestamp)));
+
+    writeDocument(writer, R"({"aggregate": "Batches", "pipeline": ?, "cursor": {}})"_bson(
+        [&](SubArray& pipeline)
+        {
+            pipeline.add(R"({"$match": {"open": true}})"_bson);
+            if (byTimestamp)
+                pipeline.add(R"({"$sort": {"timestamp": 1}})"_bson);
+        }));
+
+A function defined in a .cpp file takes a <[SubArray&]>, as <[addPaging()]> takes a
+<[SubDocument&]>, and an in-place callable calls it:
+
+    void addBatchStages(SubArray& pipeline, const DocumentView& project, bool byTimestamp)
+    {
+        pipeline.add(
+            R"({"$group": {"_id": null, "batch": {"$min": "$_id.batch"}}})"_bson,
+            R"({"$lookup": {"from": "Locations", "localField": "batch",
+                "foreignField": "_id.batch", "as": "locations"}})"_bson,
+            R"({"$unwind": {"path": "$locations"}})"_bson);
+        if (byTimestamp)
+            pipeline.add(R"({"$sort": {"locations.timestamp": 1}})"_bson);
+        pipeline.add(R"({"$project": ?})"_bson(project));
+    }
+
+    writeDocument(writer, R"({"aggregate": "Batches", "pipeline": ?, "cursor": {}})"_bson(
+        [&](SubArray& pipeline) { addBatchStages(pipeline, project, byTimestamp); }));
+
+<[batchPipeline()]>, <[batchStages()]> and <[addBatchStages()]> write the same bytes for the
+same parameters. A piece is written when the enclosing document is written, into the same
+buffer.
+
+
+!!Element Names
+
+The name of an element is an <[ElementName]>, which the name arguments of <[Writer]> and of
+<[SubDocument::add()]> take. A string literal is checked at compile time: a name that contains
+a null character does not compile. A <[std::string]>, a <[std::string_view]> and a <[const char*]>
+are checked when the function is called and throw <[Poco::InvalidArgumentException]> for a
+null character or a null pointer. An <[ElementName]> refers to the characters it was made
+from.
+
+    std::string field = "size";
+
+    writeDocument(writer, [&](SubDocument& d)
+    {
+        d.add("count", 3);                   // a literal: checked while compiling
+        d.add(field, 100);                   // a string: checked when called
+    });
+
+Note: A string literal that is forwarded through a template (a wrapper function,
+<[std::invoke]>) arrives as a reference parameter, not as a constant, and does not compile as
+a name. The same holds for a char array that is not <[constexpr]> and for a conditional
+expression of two string literals of equal length, such as <[cond ? "ab" : "cd"]>; string
+literals of different lengths decay to <[const char*]> and are checked when the function is
+called. Such names are passed as <[std::string_view]>. A type that only converts to
+<[std::string_view]>, such as <[std::pmr::string]>, needs an explicit <[std::string_view]>.
+
+    static const char NAME[] = "extra";
+    writeDocument(writer, [](SubDocument& d)
+    {
+        d.add(std::string_view(NAME), 1);    // a constant that is not constexpr: pass a std::string_view
+    });
+
+
+!!!Application Types
+
+A type of the application becomes a value through a specialization of <[Converter]> or
+<[Fields]> in namespace <[Poco::BSON]>, declared before the first use of the type. A type has
+only one of them, and none of them for a type that the library writes itself.
+
+<[Converter<T>::convert()]> returns a value of another type, usually a literal bound to the
+members of its argument.
+
+    struct Point
+    {
+        int x;
+        int y;
+    };
+
+    template <>
+    struct Poco::BSON::Converter<Point>
+    {
+        static auto convert(const Point& point)
+        {
+            return R"({"x": ?, "y": ?})"_bson(point.x, point.y);
+        }
+    };
+
+<[Converter<T>::write()]> writes exactly one value through a <[ValueWriter]>, which the
+function chooses at run time. Calling <[write()]> twice, or not at all, throws
+<[Poco::IllegalStateException]>.
+
+    struct Reading
+    {
+        double value;
+        bool valid;
+    };
+
+    template <>
+    struct Poco::BSON::Converter<Reading>
+    {
+        static void write(ValueWriter& writer, const Reading& reading)
+        {
+            if (reading.valid)
+                writer.write(reading.value);
+            else
+                writer.write(nullptr);
+        }
+    };
+
+A <[Fields<T>]> table names the data members. The type is then written as a document of its
+members, in the order of the table, and <[extract()]> reads it by the same names. An empty
+<[std::optional]> member is omitted when writing and may be absent when reading.
+
+    struct Order
+    {
+        std::string customer;
+        int quantity = 0;
+        std::optional<std::string> note;
+    };
+
+    template <>
+    struct Poco::BSON::Fields<Order>
+    {
+        static constexpr auto value = fields(
+            field("customer", &Order::customer),
+            field("quantity", &Order::quantity),
+            field("note", &Order::note));
+    };
+
+The three types are values, and a type with <[Fields]> is a member source:
+
+    std::vector<Reading> readings{{20.5, true}, {0.0, false}};
+    Order order{"Anna", 3, std::nullopt};
+
+    writeDocument(writer, R"({"origin": ?, "readings": ?, "order": ?})"_bson(
+        Point{1, 2}, readings, order));                           // "note" is omitted
+    writeDocument(writer, R"({"_id": 1, ?})"_bson(order));        // the fields as members
+
+
+!!!Reading with extract()
+
+<[extract(view, pattern)]> reads members of a document into variables, its targets. The
+pattern is a document literal whose member values are <*?*> or nested patterns; its
+arguments are the targets, in the order of the placeholders. In the examples, <[view]> is the
+<[DocumentView]> of a reply.
+
+    double ok = 0;
+    Poco::Int64 cursorId = 0;
+    std::string ns;
+    std::vector<int> batch;
+    std::optional<std::string> comment;
+
+    extract(view, R"({
+        "ok": ?,
+        "cursor": {"id": ?, "ns": ?, "firstBatch": ?},
+        "comment": ?
+    })"_bson(ok, cursorId, ns, batch, comment));
+
+Each target is filled from the first member of the document with its name. A nested pattern,
+a group, reads the members of a sub-document. The members of each document are found in one
+pass, which ends when every name of the group is found; members without a target are ignored.
+Then the targets are filled in order; targets filled before an exception keep their values.
+
+A <*?*> in the place of a member takes <[member(name, target)]>, for a name that is known at
+run time. A name of <[member()]> that equals another name of the group reads the same member.
+
+    std::string field = "size";
+    Poco::Int64 size = 0;
+    extract(view, R"({"cursor": {"id": ?, ?}})"_bson(cursorId, member(field, size)));
+
+A read pattern contains no constants, arrays or type wrappers; they do not compile
+(<*NOT_A_READ_PATTERN*>). The constant names of a group are unique (<*DUPLICATE_NAME*>), so
+one member is read into a second target through <[member()]>.
+
+The targets, which are non-const lvalues, and the members they accept:
+
+  - <[bool]>: BOOLEAN.
+  - Integers other than characters: INT32 and INT64 whose value the integer holds.
+  - <[double]>, <[float]>: DOUBLE, and INT32 and INT64 that the floating-point type holds
+    exactly.
+  - <[std::string]> and <[std::string_view]>: STRING; the other types that
+    <[ElementView::extract<T>()]> returns, such as <[ObjectId]>, <[Binary]>, <[Poco::UUID]>,
+    <[DocumentView]> and <[ArrayView]>; <[Poco::DateTime]> and time points of the system clock:
+    DATE_TIME.
+  - A resizable contiguous range of <[unsigned char]> or <[std::byte]>: BINARY of the subtype 0.
+  - <[ElementView]>: any member.
+  - <[std::vector]> of the targets above or of types with <[Fields]>: ARRAY.
+  - Types with <[Fields]>: DOCUMENT.
+  - <[std::optional]> of the targets above: also a missing or null member, which resets it.
+
+A type with <[Fields]> is a target, and <[extract(view, object)]> fills an object of such a
+type from the members of the view.
+
+    std::vector<Order> orders;
+    extract(view, R"({"orders": ?})"_bson(orders));
+
+    Order first;
+    extract(view.get<ArrayView>("orders").get<DocumentView>(0), first);
+
+Note: Integers are never read from a DOUBLE, even one that holds a whole number: the call
+throws <[Poco::BadCastException]>. A double is read from an integer only if it holds it
+exactly, and an integer must fit the variable, or the call throws <[Poco::RangeException]>.
+The server answers <*ok*> as a DOUBLE or an INT32, which a <[double]> target reads either way.
+
+Note: A <[std::string_view]>, <[DocumentView]>, <[ArrayView]> or <[ElementView]> target refers
+to the bytes of the document, which must outlive it.
+
+A pattern kept in a variable refers to its targets and to the names of <[member()]>. A name
+that is a temporary, such as <*member(std::string("size"), size)*>, is destroyed at the end of
+the declaration, and the stored pattern then refers to a destroyed string; the name of a
+stored pattern is a variable that outlives the pattern.
+
+    const auto pattern = R"({"id": ?, ?})"_bson(cursorId, member(field, size));   // field outlives pattern
+    extract(view, pattern);
+
+
+!!Optional Sub-Documents
+
+A group is required: a missing sub-document throws <[Poco::NotFoundException]>, and a member
+that is not a document, null included, <[Poco::BadCastException]>. A group whose targets are
+all <[std::optional]>, at every level of the group, is optional: a missing or null
+sub-document resets its targets. A group without targets, such as <*{"stats": {}}*>, only
+requires a document.
+
+    std::optional<int> n;
+    std::optional<double> average;
+    extract(view, R"({"stats": {"n": ?, "average": ?}})"_bson(n, average));   // "stats" may be absent
+
+A sub-document that may be absent, with required members, is read into a
+<[std::optional<DocumentView>]> and passed to <[extract()]> again. A required sub-document
+whose members are all optional is read with <[get<DocumentView>()]> in the same way.
+
+    std::optional<DocumentView> limits;
+    extract(view, R"({"limits": ?})"_bson(limits));
+    if (limits.has_value())
+    {
+        int maximum = 0;
+        extract(*limits, R"({"maximum": ?})"_bson(maximum));
+    }
+
+A missing member throws <[Poco::NotFoundException]> unless its target is a <[std::optional]>.
+
+    try
+    {
+        int quantity = 0;
+        extract(view, R"({"missing": ?})"_bson(quantity));
+    }
+    catch (const Poco::NotFoundException& exception)
+    {
+        std::cout << exception.displayText() << '\n';
+    }
+
+
+!!What extract() Does Not Read
+
+The pass over a document ends at the last member that the group needs: malformed bytes after
+it are not detected. <[validate()]> checks a whole document from an untrusted source first.
+Duplicate names in the document are not reported; the first member counts.
+
+
+!!!Errors
+
+  - <[Poco::InvalidArgumentException]>: a name with a null character or a null pointer, a
+    <[const char*]> value that is null, a regular expression pattern or options with a null
+    character, nesting deeper than <[MAX_DEPTH]> (512), and a view that refers to the document
+    being written.
+  - <[Poco::RangeException]>: an unsigned 64-bit value above the largest <[Poco::Int64]>, a
+    time point out of range, a <[BSONTimestamp]> before 1970 or after 2106-02-07T06:28:15Z, and
+    a document, string or binary value larger than <[MAX_SIZE]>.
+  - <[Poco::IllegalStateException]>: a <[SubDocument]> or <[SubArray]> that is used while it or
+    a value nested in it is being written, for example from one of its own callables; a
+    <[ValueWriter]> that wrote two values or none; <[writeDocument()]> into a writer that is being
+    written by <[writeDocument()]>.
+  - <[Poco::DataFormatException]>, <[Poco::NotImplementedException]>: a view value or an
+    <[extend()]> source that is malformed; the view is checked completely before it is copied.
+  - <[extract()]>: <[Poco::NotFoundException]> for a missing member or group,
+    <[Poco::BadCastException]> for a member of another type, <[Poco::RangeException]> for a
+    number or a datetime that the variable does not hold, <[Poco::DataFormatException]> for
+    malformed bytes and for nesting deeper than <[MAX_DEPTH]>, and
+    <[Poco::NotImplementedException]> for an element type that the library does not read.
+  - Exceptions of callables, iterators, projections and converters are passed on.
+
+A literal adds no error at run time; its values throw as above. Direct calls on the writer
+inside a callable of <[writeDocument()]> are not checked and corrupt the document.
+
+    try
+    {
+        writeDocument(writer, [&](SubDocument& d)
+        {
+            d.add("x", [&](SubDocument&) { d.add("y", 1); });    // d is being written
+        });
+    }
+    catch (const Poco::IllegalStateException& exception)
+    {
+        std::cout << exception.displayText() << '\n';
+    }
+
+<[writeDocument()]>, <[add()]> and <[extend()]> leave the writer or the document as they were if
+they throw. The classes of this page are not thread safe. A literal does not change when it is
+written: one bound literal may be written into several writers at once if its arguments may
+be read concurrently. <[writeDocument()]> and <[extract()]> keep no shared state.
+
+
+!!!Limits
+
+  - <[MAX_DEPTH]> (512) limits the nesting at run time: the levels of a literal, of its
+    placeholder values and of the document that it is written into count together.
+  - Nesting inside one literal is limited to 64 levels.
+  - The compiler parses a literal by constant evaluation, which it limits. With the default
+    settings, an array literal of short elements, such as <*[1, 1, ...]*>, compiles up to about
+    1000 elements with Clang 16, 1100 with Apple Clang 21 and LLVM Clang 23, 1450 with MSVC
+    19.52 and 6000 with GCC 12 and GCC 15, renumbered or not; about 1000 compile with every
+    compiler. A <*$binary*> of 8 KB and an array of 1000 elements with 200 placeholders compile
+    within the default of Clang 16, 1048576 steps. About 90 doubles that need the exact
+    conversion, such as <*2.2250738585072011e-308*> or other numbers of 17 significant digits,
+    fit in one literal with Clang 16.
+  - Clang 16 accepts up to 256 placeholders in one literal or read pattern: more exceed its
+    nesting limit of fold expressions, which <*-fbracket-depth*> raises.
+  - <*-fconstexpr-steps*> (Clang), <*-fconstexpr-ops-limit*> (GCC) and <*/constexpr:steps*>
+    (MSVC) raise the limits of constant evaluation. A larger document is composed of several
+    literals or written with an in-place callable.
+
+Note: MSVC limits one string literal to 16380 characters. A longer text is split into
+adjacent string literals, which are joined before the suffix applies:
+<*R"({"a": 1, )" R"("b": 2})"_bson*>.
