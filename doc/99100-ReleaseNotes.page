@@ -690,6 +690,9 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5760 <*Poco::Net::HTTPObserver*> has no mutex: a center that calls an observer from several
     threads, with <*DispatchMode::PARALLEL*> or from several posting threads, calls its handler and
     matcher concurrently. The protected function <*mutex()*> is removed.
+  - GH #5378 <*Poco::Net::HTTPServer::stopAll()*> stops only the connections of its own server,
+    also when servers share an <*HTTPRequestHandlerFactory*>: call it for each server. The
+    connections of an <*HTTPServer*> ignore a <*serverStopped*> event from another sender.
 
 !!Bug Fixes and Improvements
 

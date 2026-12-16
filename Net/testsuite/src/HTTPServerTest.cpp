@@ -29,8 +29,10 @@
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPServerSession.h"
 #include "Poco/Net/HTTPBufferAllocator.h"
+#include "Poco/Net/HTTPServerConnectionFactory.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/TCPServer.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/FileStream.h"
@@ -38,6 +40,8 @@
 #include "Poco/Stopwatch.h"
 #include "Poco/Clock.h"
 #include "Poco/Thread.h"
+#include "Poco/Event.h"
+#include "Poco/SharedPtr.h"
 #include "Poco/Timespan.h"
 #include "Poco/Exception.h"
 #include <chrono>
@@ -467,6 +471,92 @@ namespace
 	};
 
 	DerivedHTTPServer::~DerivedHTTPServer() = default;
+
+
+	class WaitingRequestHandler: public HTTPRequestHandler
+		/// Reports the start of the request and waits for the release before it responds.
+	{
+	public:
+		WaitingRequestHandler() = delete;
+		WaitingRequestHandler(Poco::Event& started, Poco::Event& released);
+		~WaitingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override;
+
+	private:
+		static constexpr std::chrono::milliseconds RELEASE_TIMEOUT{5000};
+
+		Poco::Event& _started;
+		Poco::Event& _released;
+	};
+
+
+	WaitingRequestHandler::WaitingRequestHandler(Poco::Event& started, Poco::Event& released):
+		_started(started),
+		_released(released)
+	{
+	}
+
+
+	void WaitingRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse& response)
+	{
+		_started.set();
+		const std::string body(_released.tryWait(static_cast<long>(RELEASE_TIMEOUT.count())) ? "released" : "not released");
+		response.sendBuffer(body.data(), body.size());
+	}
+
+
+	class WaitingRequestHandlerFactory: public HTTPRequestHandlerFactory
+		/// Owns the events of its handlers, because a connection can outlive the test but not the factory.
+	{
+	public:
+		WaitingRequestHandlerFactory() = default;
+		~WaitingRequestHandlerFactory() override = default;
+
+		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest&) override;
+
+		[[nodiscard]] bool waitStarted(std::chrono::milliseconds timeout);
+		void release();
+
+	private:
+		Poco::Event _started;
+		Poco::Event _released{Poco::Event::EVENT_MANUALRESET};
+	};
+
+
+	HTTPRequestHandler* WaitingRequestHandlerFactory::createRequestHandler(const HTTPServerRequest&)
+	{
+		return new WaitingRequestHandler(_started, _released);
+	}
+
+
+	bool WaitingRequestHandlerFactory::waitStarted(std::chrono::milliseconds timeout)
+	{
+		return _started.tryWait(static_cast<long>(timeout.count()));
+	}
+
+
+	void WaitingRequestHandlerFactory::release()
+	{
+		_released.set();
+	}
+
+
+	class StoppingRequestHandlerFactory: public RequestHandlerFactory
+		/// Fires the stop event itself, as a factory of connections that belong to no HTTPServer does.
+	{
+	public:
+		StoppingRequestHandlerFactory() = default;
+		~StoppingRequestHandlerFactory() override = default;
+
+		void stopConnections(bool abortCurrent);
+	};
+
+
+	void StoppingRequestHandlerFactory::stopConnections(bool abortCurrent)
+	{
+		serverStopped(this, abortCurrent);
+	}
 }
 
 
@@ -1617,6 +1707,93 @@ void HTTPServerTest::testStopEndsIdleKeepAliveConnection()
 }
 
 
+void HTTPServerTest::testStopKeepsIdleConnectionOfOtherServer()
+{
+	const std::string request("GET /keepAlive HTTP/1.1\r\nHost: localhost\r\n\r\n");
+	const std::string body("\r\n\r\nkeep-alive");
+
+	for (const bool abortCurrent: {true, false})
+	{
+		HTTPRequestHandlerFactory::Ptr pFactory = new RequestHandlerFactory;
+		ServerSocket stoppedSocket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer stoppedServer(pFactory, stoppedSocket, new HTTPServerParams);
+		stoppedServer.start();
+		ServerSocket runningSocket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer runningServer(pFactory, runningSocket, new HTTPServerParams);
+		runningServer.start();
+
+		Poco::Net::StreamSocket stoppedClient(Poco::Net::SocketAddress("127.0.0.1", stoppedSocket.address().port()));
+		stoppedClient.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		stoppedClient.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (receiveUntil(stoppedClient, body).has_value());
+		Poco::Net::StreamSocket runningClient(Poco::Net::SocketAddress("127.0.0.1", runningSocket.address().port()));
+		runningClient.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		runningClient.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (receiveUntil(runningClient, body).has_value());
+
+		stoppedServer.stopAll(abortCurrent);
+
+		assertTrue (receiveUntilClosed(stoppedClient).has_value());
+		runningClient.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (receiveUntil(runningClient, body).has_value());
+	}
+}
+
+
+void HTTPServerTest::testStopKeepsRequestOfOtherServer()
+{
+	const std::string request("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+	const std::string body("\r\n\r\nreleased");
+
+	for (const bool abortCurrent: {true, false})
+	{
+		Poco::SharedPtr<WaitingRequestHandlerFactory> pFactory = new WaitingRequestHandlerFactory;
+		ServerSocket stoppedSocket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer stoppedServer(pFactory, stoppedSocket, new HTTPServerParams);
+		stoppedServer.start();
+		ServerSocket runningSocket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer runningServer(pFactory, runningSocket, new HTTPServerParams);
+		runningServer.start();
+
+		Poco::Net::StreamSocket client(Poco::Net::SocketAddress("127.0.0.1", runningSocket.address().port()));
+		client.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		client.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (pFactory->waitStarted(ROUND_TRIP_TIMEOUT));
+
+		stoppedServer.stopAll(abortCurrent);
+		pFactory->release();
+
+		assertTrue (receiveUntil(client, body).has_value());
+		client.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (receiveUntil(client, body).has_value());
+	}
+}
+
+
+void HTTPServerTest::testFactoryStopsConnectionWithoutServer()
+{
+	const std::string request("GET /keepAlive HTTP/1.1\r\nHost: localhost\r\n\r\n");
+
+	for (const bool abortCurrent: {true, false})
+	{
+		Poco::SharedPtr<StoppingRequestHandlerFactory> pFactory = new StoppingRequestHandlerFactory;
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServerParams::Ptr pParams = new HTTPServerParams;
+		Poco::Net::TCPServer srv(new Poco::Net::HTTPServerConnectionFactory(pParams, pFactory), svs, pParams);
+		srv.start();
+
+		Poco::Net::StreamSocket client(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+		client.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		client.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (receiveUntil(client, "\r\n\r\nkeep-alive").has_value());
+
+		pFactory->stopConnections(abortCurrent);
+
+		assertTrue (receiveUntilClosed(client).has_value());
+	}
+}
+
+
 void HTTPServerTest::testSocketMovedOut()
 {
 	for (const bool keepAlive: {false, true})
@@ -1901,6 +2078,9 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testParallelKeepAliveSessions);
 	CppUnit_addTest(pSuite, HTTPServerTest, testDestroyRunningSubclass);
 	CppUnit_addTest(pSuite, HTTPServerTest, testStopEndsIdleKeepAliveConnection);
+	CppUnit_addTest(pSuite, HTTPServerTest, testStopKeepsIdleConnectionOfOtherServer);
+	CppUnit_addTest(pSuite, HTTPServerTest, testStopKeepsRequestOfOtherServer);
+	CppUnit_addTest(pSuite, HTTPServerTest, testFactoryStopsConnectionWithoutServer);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketMovedOut);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketMovedOutThrows);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketDetachedThrows);

@@ -27,13 +27,18 @@
 namespace Poco::Net {
 
 
+class HTTPServer;
+
+
 class Net_API HTTPServerConnectionFactory: public TCPServerConnectionFactory
 	/// This implementation of a TCPServerConnectionFactory
 	/// is used by HTTPServer to create HTTPServerConnection objects.
 {
 public:
-	HTTPServerConnectionFactory(HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory);
+	HTTPServerConnectionFactory(HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory, const HTTPServer* pServer = nullptr);
 		/// Creates the HTTPServerConnectionFactory.
+		///
+		/// The connections belong to pServer (see HTTPServerConnection).
 
 	~HTTPServerConnectionFactory() override;
 		/// Destroys the HTTPServerConnectionFactory.
@@ -45,6 +50,7 @@ public:
 private:
 	HTTPServerParams::Ptr          _pParams;
 	HTTPRequestHandlerFactory::Ptr _pFactory;
+	const HTTPServer*              _pServer;
 };
 
 
