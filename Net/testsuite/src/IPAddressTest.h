@@ -45,6 +45,7 @@ public:
 	void testMoveNoexcept();
 	void testTryParseIntoScopedAddress();
 	void testMask();
+	void testBinarySerialization();
 
 	void setUp() override;
 	void tearDown() override;

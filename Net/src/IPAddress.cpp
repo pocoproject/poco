@@ -609,6 +609,8 @@ Poco::BinaryReader& operator >> (Poco::BinaryReader& reader, Poco::Net::IPAddres
 	char buf[Poco::Net::IPAddress::MAX_ADDRESS_LENGTH];
 	Poco::UInt8 length;
 	reader >> length;
+	if (length != sizeof(struct in_addr) && length != Poco::Net::IPAddress::MAX_ADDRESS_LENGTH)
+		throw Poco::InvalidArgumentException("Invalid IP address length", Poco::NumberFormatter::format(length));
 	reader.readRaw(buf, length);
 	value = Poco::Net::IPAddress(buf, length);
 	return reader;
