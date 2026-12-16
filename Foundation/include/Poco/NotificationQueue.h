@@ -127,7 +127,8 @@ public:
 		/// Returns the number of notifications in the queue.
 
 	void clear();
-		/// Removes all notifications from the queue.
+		/// Removes all notifications from the queue. Their destructors
+		/// can use the queue.
 
 	bool remove(Notification::Ptr pNotification);
 		/// Removes a notification from the queue.

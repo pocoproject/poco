@@ -32,6 +32,7 @@ public:
 	void testThreads();
 	void testDefaultQueue();
 	void testWakeUpAllBeforeWait();
+	void testClearReleasesOutsideLock();
 
 	void setUp() override;
 	void tearDown() override;

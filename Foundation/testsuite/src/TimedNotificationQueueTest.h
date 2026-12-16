@@ -31,6 +31,7 @@ public:
 	void testDequeueNext();
 	void testWaitDequeue();
 	void testWaitDequeueTimeout();
+	void testClearReleasesOutsideLock();
 
 	void setUp() override;
 	void tearDown() override;

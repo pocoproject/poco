@@ -1077,3 +1077,5 @@ Bug Fixes and Improvements:
   that follow a request line or field line whose length without CR LF is a multiple of 4092
   characters; they took the CR LF of that line for the end of the header, and the fields were
   lost.
+- GH #5760 clear() of Poco::NotificationQueue, PriorityNotificationQueue and TimedNotificationQueue
+  releases the notifications after it unlocks the queue.

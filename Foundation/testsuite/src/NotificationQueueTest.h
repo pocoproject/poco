@@ -37,6 +37,7 @@ public:
 	void testDequeueAllOrder();
 	void testDequeueAllKeepsWaitingThread();
 	void testDequeueAllConcurrentProducers();
+	void testClearReleasesOutsideLock();
 
 	void setUp() override;
 	void tearDown() override;

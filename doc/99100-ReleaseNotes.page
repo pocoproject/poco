@@ -721,6 +721,9 @@ members are removed. The breaking changes below say what to write instead.
     <*InvalidArgumentException*>.
   - GH #5751 <*Poco::MongoDB::Document::getInteger()*> throws <*RangeException*> for a double that
     is NaN or outside the range of <*Int64*>.
+  - GH #5760 <*clear()*> of <*Poco::NotificationQueue*>, <*PriorityNotificationQueue*> and
+    <*TimedNotificationQueue*> releases the notifications after it unlocks the queue; a destructor
+    of a notification that used the queue deadlocked.
   - GH #5450 <*Poco::XML::SAXParser*>, <*DOMParser*>: when a content handler throws, the events
     Expat still delivers for the current token (the end tag of an empty element and its namespace
     undeclarations) are no longer forwarded to the handlers. Since 1.15.4 the exception is stored
