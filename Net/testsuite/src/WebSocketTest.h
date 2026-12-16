@@ -58,6 +58,7 @@ public:
 	void testMalformedFrameControlPing126Rejected();
 	void testMalformedFrameControlPing127Rejected();
 	void testMalformedFrameClientRejectsMaskedServerFrame();
+	void testMaskingKeyDiffersPerConnection();
 
 	void setUp() override;
 	void tearDown() override;

@@ -20,8 +20,6 @@
 
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Buffer.h"
-#include "Poco/Random.h"
-#include "Poco/Buffer.h"
 
 
 namespace Poco::Net {
@@ -193,7 +191,6 @@ private:
 		/// of the connection.
 	ReceiveState _receiveState;
 	SendState _sendState;
-	Poco::Random _rnd;
 };
 
 
