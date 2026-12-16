@@ -65,8 +65,12 @@ public:
 	void testKeepEntryBeyondEndOfArchive();
 	void testKeepEntryWithoutRoomForZip64Field();
 	void testKeepEntryKeepsOtherExtraFields();
+	void testKeepEntryKeepsCentralExtraFields();
 	void testSetZip64DataAddsZip64ExtraField();
 	void testSetZip64DataWithoutRoomLeavesHeaderUnchanged();
+	void testFileInfoSetZip64DataKeepsOtherExtraFields();
+	void testReplaceNestedFileBeforeDirectoryKeepsDirectoryMetadata();
+	void testManipulatorDifferingLocalAndCentralOrder();
 	void testCommitKeepsTemporaryFileItDidNotOpen();
 	void testDataDescriptorEntryAbove4GiB();
 	void testEmptyFileName();
@@ -114,8 +118,18 @@ public:
 
 	static std::string getTestFile(const std::string& directory, const std::string& type);
 
+	struct EntryOrder
+		/// Entry names read from the local file headers and the central directory, in file order.
+	{
+		std::vector<std::string> local;
+		std::vector<std::string> central;
+	};
+
 	static std::string fileContent(const std::string& path);
 		/// Returns the content of the file at path.
+
+	[[nodiscard]] static EntryOrder entryOrder(const std::string& path);
+		/// Parses the archive at path sequentially and returns its entry names in local header and central directory order.
 
 #if defined(POCO_ZIP_TEST_SYMBOLIC_LINKS)
 	static std::string linkTarget(const std::string& path);

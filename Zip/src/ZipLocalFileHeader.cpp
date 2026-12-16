@@ -16,6 +16,7 @@
 #include "Poco/Zip/ZipDataInfo.h"
 #include "Poco/Zip/ParseCallback.h"
 #include "Poco/Zip/ZipException.h"
+#include "ExtraField.h"
 #include "Poco/Buffer.h"
 #include "Poco/Exception.h"
 #include "Poco/File.h"
@@ -23,6 +24,7 @@
 #include <cstring>
 #include <ios>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 
@@ -304,30 +306,8 @@ void ZipLocalFileHeader::setZip64Data()
 	ZipUtil::set64BitValue(_uncompressedSize, data, pos); pos += EXTRA_DATA_UNCOMPRESSED_SIZE_SIZE;
 	ZipUtil::set64BitValue(_compressedSize, data, pos); pos += EXTRA_DATA_COMPRESSED_SIZE_SIZE;
 	ZipUtil::set16BitValue(pos - EXTRA_DATA_POS, data, EXTRA_DATA_SIZE_POS);
-	const std::string zip64Field(data, pos);
 
-	// Bytes after the last complete field are kept as they are.
-	std::string extraField;
-	bool hasZip64Field = false;
-	std::string::size_type fieldPos = 0;
-	while (_extraField.size() - fieldPos >= ZipCommon::EXTRA_FIELD_HEADER_SIZE)
-	{
-		const char* pField = _extraField.data() + fieldPos;
-		const std::string::size_type fieldSize = ZipCommon::EXTRA_FIELD_HEADER_SIZE + ZipUtil::get16BitValue(pField, EXTRA_DATA_SIZE_POS);
-		if (fieldSize > _extraField.size() - fieldPos) break;
-		if (ZipUtil::get16BitValue(pField, EXTRA_DATA_TAG_POS) != ZipCommon::ZIP64_EXTRA_ID)
-		{
-			extraField.append(pField, fieldSize);
-		}
-		else if (!hasZip64Field)
-		{
-			extraField.append(zip64Field);
-			hasZip64Field = true;
-		}
-		fieldPos += fieldSize;
-	}
-	if (!hasZip64Field) extraField.append(zip64Field);
-	extraField.append(_extraField, fieldPos);
+	std::string extraField = Impl::replaceZip64ExtraField(_extraField, std::string_view(data, pos));
 	if (extraField.size() > std::numeric_limits<Poco::UInt16>::max())
 		throw ZipException("Extra field too long to add the ZIP64 extra field", _fileName);
 

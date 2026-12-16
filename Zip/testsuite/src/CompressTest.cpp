@@ -14,10 +14,12 @@
 #include "Poco/Zip/Decompress.h"
 #include "Poco/Zip/ZipException.h"
 #include "Poco/Zip/ZipFileInfo.h"
+#include "Poco/Zip/ZipLocalFileHeader.h"
 #include "Poco/Zip/ZipManipulator.h"
 #include "Poco/Zip/ZipStream.h"
 #include "Poco/Zip/ZipUtil.h"
 #include "Poco/DateTime.h"
+#include "Poco/Delegate.h"
 #include "Poco/Exception.h"
 #include "Poco/File.h"
 #include "Poco/FileStream.h"
@@ -33,7 +35,9 @@
 #include <iterator>
 #include <map>
 #include <sstream>
+#include <string>
 #include <system_error>
+#include <vector>
 
 
 using namespace Poco::Zip;
@@ -63,6 +67,52 @@ namespace
 	{
 		Poco::FileOutputStream ostr(path.toString());
 		ostr << content;
+	}
+
+
+	class AddOnDoneCallback
+		/// Appends entries to a ZipManipulator when EDone fires for a trigger entry.
+	{
+	public:
+		AddOnDoneCallback() = delete;
+
+		AddOnDoneCallback(ZipManipulator& manipulator, const std::string& filePath, const std::string& triggerName, int count);
+			/// Creates the callback that adds count entries from filePath to manipulator
+			/// when EDone fires for triggerName.
+
+		void onDone(const void*, const ZipLocalFileHeader& hdr);
+			/// Handles the EDone event and appends entries on the first notification for the trigger entry.
+
+	private:
+		ZipManipulator& _manipulator;
+		std::string     _filePath;
+		std::string     _triggerName;
+		int             _count;
+		bool            _added;
+	};
+
+
+	AddOnDoneCallback::AddOnDoneCallback(ZipManipulator& manipulator, const std::string& filePath, const std::string& triggerName, int count):
+		_manipulator(manipulator),
+		_filePath(filePath),
+		_triggerName(triggerName),
+		_count(count),
+		_added(false)
+	{
+	}
+
+
+	void AddOnDoneCallback::onDone(const void*, const ZipLocalFileHeader& hdr)
+	{
+		if (!_added && hdr.getFileName() == _triggerName)
+		{
+			_added = true;
+			// Append enough entries to force _changeOrder reallocation while it is traversed.
+			for (int i = 0; i < _count; ++i)
+			{
+				_manipulator.addFile("cb-" + std::to_string(i) + ".txt", _filePath);
+			}
+		}
 	}
 
 
@@ -316,6 +366,22 @@ void CompressTest::testManipulatorCopiesEntriesWithExtraField()
 			Poco::StreamCopier::copyStream(zipIn, out);
 			assertEqual (entry.content, out.str());
 			assertEqual (itSource->second.getExtraField(), it->second.getExtraField());
+			const auto itSourceInfo = source.findFileInfo(entry.sourceName);
+			assertTrue (itSourceInfo != source.fileInfoEnd());
+			assertTrue (itSourceInfo->second.hasExtraField());
+			const auto itInfo = archive.findFileInfo(entry.name);
+			assertTrue (itInfo != archive.fileInfoEnd());
+			const std::string& sourceCentralExtra = itSourceInfo->second.getExtraField();
+			if (archiveName == "extra-field-zip64.zip")
+			{
+				constexpr std::size_t ZIP64_UNCOMPRESSED_SIZE_FIELD = ZipCommon::EXTRA_FIELD_HEADER_SIZE + ZipCommon::ZIP64_VALUE_SIZE;
+				assertTrue (sourceCentralExtra.size() > ZIP64_UNCOMPRESSED_SIZE_FIELD);
+				assertEqual (sourceCentralExtra.substr(0, sourceCentralExtra.size() - ZIP64_UNCOMPRESSED_SIZE_FIELD), itInfo->second.getExtraField());
+			}
+			else
+			{
+				assertEqual (sourceCentralExtra, itInfo->second.getExtraField());
+			}
 		}
 	}
 }
@@ -420,6 +486,134 @@ void CompressTest::testManipulatorCopiesEntriesWithZip64DataDescriptor()
 		Poco::StreamCopier::copyStream(zipIn, out);
 		assertEqual (entry.content, out.str());
 	}
+}
+
+
+void CompressTest::testManipulatorPreservesEntryOrder()
+{
+	Poco::TemporaryFile dir;
+	dir.createDirectories();
+	const Poco::Path dirPath = Poco::Path::forDirectory(dir.path());
+	const std::string zipFile = Poco::Path(dirPath, "ordered.zip").toString();
+	const Poco::Path replacementFile(dirPath, "replacement.txt");
+	const Poco::Path addedFirstFile(dirPath, "added-first.txt");
+	const Poco::Path addedSecondFile(dirPath, "added-second.txt");
+	createFile(replacementFile, "replaced m");
+	createFile(addedFirstFile, "added first");
+	createFile(addedSecondFile, "added second");
+
+	const std::pair<std::string, std::string> sourceEntries[] =
+	{
+		{"z/manifest.mf", "manifest"},
+		{"m.txt", "original m"},
+		{"deleted.txt", "deleted"},
+		{"renamed.txt", "renamed"},
+		{"a.txt", "first alphabetically"}
+	};
+	{
+		Poco::FileOutputStream out(zipFile);
+		Compress c(out, true);
+		for (const auto& [name, content]: sourceEntries)
+		{
+			std::istringstream in(content);
+			c.addFile(in, Poco::DateTime(), Poco::Path(name));
+		}
+		c.close();
+	}
+
+	const ZipTest::EntryOrder sourceOrder = ZipTest::entryOrder(zipFile);
+	const std::vector<std::string> expectedSourceOrder =
+	{
+		"z/manifest.mf",
+		"m.txt",
+		"deleted.txt",
+		"renamed.txt",
+		"a.txt"
+	};
+	assertTrue (expectedSourceOrder == sourceOrder.local);
+	assertTrue (expectedSourceOrder == sourceOrder.central);
+
+	{
+		ZipManipulator zm(zipFile, false);
+		zm.deleteFile("deleted.txt");
+		zm.replaceFile("m.txt", replacementFile.toString());
+		zm.renameFile("renamed.txt", "b.txt");
+		zm.addFile("z-added.txt", addedFirstFile.toString());
+		zm.addFile("0-added.txt", addedSecondFile.toString());
+		zm.commit();
+	}
+
+	const ZipTest::EntryOrder resultOrder = ZipTest::entryOrder(zipFile);
+	const std::vector<std::string> expectedResultOrder =
+	{
+		"z/manifest.mf",
+		"m.txt",
+		"b.txt",
+		"a.txt",
+		"z-added.txt",
+		"0-added.txt"
+	};
+	assertTrue (expectedResultOrder == resultOrder.local);
+	assertTrue (expectedResultOrder == resultOrder.central);
+
+	Poco::FileInputStream in(zipFile);
+	ZipArchive archive(in);
+	archive.checkConsistency();
+	const std::string archiveData = ZipTest::fileContent(zipFile);
+	assertEqual (std::string("manifest"), readEntry(archiveData, "z/manifest.mf"));
+	assertEqual (std::string("replaced m"), readEntry(archiveData, "m.txt"));
+	assertEqual (std::string("renamed"), readEntry(archiveData, "b.txt"));
+	assertEqual (std::string("first alphabetically"), readEntry(archiveData, "a.txt"));
+	assertEqual (std::string("added first"), readEntry(archiveData, "z-added.txt"));
+	assertEqual (std::string("added second"), readEntry(archiveData, "0-added.txt"));
+}
+
+
+void CompressTest::testManipulatorCallbackAddsEntries()
+{
+	Poco::TemporaryFile dir;
+	dir.createDirectories();
+	const Poco::Path dirPath = Poco::Path::forDirectory(dir.path());
+	const std::string zipFile = Poco::Path(dirPath, "callback.zip").toString();
+	const Poco::Path initialAddFile(dirPath, "initial.txt");
+	const Poco::Path callbackFile(dirPath, "callback.txt");
+	createFile(initialAddFile, "initial add");
+	createFile(callbackFile, "callback add");
+
+	{
+		Poco::FileOutputStream out(zipFile);
+		Compress c(out, true);
+		std::istringstream in("kept");
+		c.addFile(in, Poco::DateTime(), Poco::Path("kept.txt"));
+		c.close();
+	}
+
+	{
+		ZipManipulator zm(zipFile, false);
+		AddOnDoneCallback callback(zm, callbackFile.toString(), "initial.txt", 16);
+		auto listener = Poco::Delegate<AddOnDoneCallback, const ZipLocalFileHeader>(&callback, &AddOnDoneCallback::onDone);
+		zm.EDone += listener;
+		zm.addFile("initial.txt", initialAddFile.toString());
+		zm.commit();
+		zm.EDone -= listener;
+	}
+
+	const ZipTest::EntryOrder resultOrder = ZipTest::entryOrder(zipFile);
+	std::vector<std::string> expected = {"kept.txt", "initial.txt"};
+	for (int i = 0; i < 16; ++i)
+	{
+		expected.push_back("cb-" + std::to_string(i) + ".txt");
+	}
+	assertTrue (expected == resultOrder.local);
+	assertTrue (expected == resultOrder.central);
+
+	Poco::FileInputStream in(zipFile);
+	ZipArchive archive(in);
+	archive.checkConsistency();
+	const std::string archiveData = ZipTest::fileContent(zipFile);
+	assertEqual (std::string("kept"), readEntry(archiveData, "kept.txt"));
+	assertEqual (std::string("initial add"), readEntry(archiveData, "initial.txt"));
+	assertEqual (std::string("callback add"), readEntry(archiveData, "cb-15.txt"));
 }
 
 
@@ -1008,6 +1202,8 @@ CppUnit::Test* CompressTest::suite()
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorCopiesEntriesWithExtraField);
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorKeepsAttributesOfCopiedEntries);
 	CppUnit_addTest(pSuite, CompressTest, testManipulatorCopiesEntriesWithZip64DataDescriptor);
+	CppUnit_addTest(pSuite, CompressTest, testManipulatorPreservesEntryOrder);
+	CppUnit_addTest(pSuite, CompressTest, testManipulatorCallbackAddsEntries);
 	CppUnit_addTest(pSuite, CompressTest, testSetZipComment);
 	CppUnit_addTest(pSuite, CompressTest, testCloseReportsFailedWrite);
 	CppUnit_addTest(pSuite, CompressTest, testAddSymbolicLink);

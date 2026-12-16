@@ -125,6 +125,10 @@ private:
 	Compress(const Compress&);
 	Compress& operator=(const Compress&);
 
+	void addFileEntry(const Poco::Path& file, const Poco::Path& fileName, ZipCommon::CompressionMethod cm, ZipCommon::CompressionLevel cl, bool addParentDirs);
+		/// Adds a single file to the Zip file. If addParentDirs is true, missing parent directory
+		/// entries are added first.
+
 	void addEntry(std::istream& input, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, ZipCommon::CompressionMethod cm = ZipCommon::CM_DEFLATE, ZipCommon::CompressionLevel cl = ZipCommon::CL_MAXIMUM, std::optional<Poco::UInt16> unixMode = std::nullopt);
 		/// Adds a file or symbolic link entry to the Zip file. If unixMode has a value, the central directory entry gets this Unix mode.
 
@@ -132,12 +136,14 @@ private:
 		/// Adds a directory entry and the entries of its parent directories that the archive does not
 		/// have yet. If unixMode has a value, the central directory entry of entryName gets this Unix mode.
 
-	void addSymbolicLinkEntry(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, Poco::UInt16 unixMode);
+	void addSymbolicLinkEntry(const std::string& target, const Poco::DateTime& lastModifiedAt, const Poco::Path& fileName, Poco::UInt16 unixMode, bool addParentDirs = true);
 		/// Adds a symbolic link entry with the given Unix mode, as addSymbolicLink() does.
+		/// If addParentDirs is true, missing parent directory entries are added first.
 
 	void addFileRaw(std::istream& in, const ZipLocalFileHeader& hdr, const Poco::Path& fileName, const std::optional<ZipFileInfo>& info);
 		/// Copies an already compressed ZipEntry from in. The directory entry of the copy
-		/// gets the attributes of info, or the default attributes if info is empty.
+		/// gets the attributes and extra fields (other than any ZIP64 extra field) of info,
+		/// or the default attributes and no extra fields if info is empty.
 
 	[[nodiscard]] bool storesAsSymbolicLink(const Poco::Path& file) const;
 		/// Returns true if the option is set, the platform supports symbolic links and file is one.
@@ -164,6 +170,7 @@ private:
 
 	friend class Keep;
 	friend class Rename;
+	friend class Replace;
 };
 
 
