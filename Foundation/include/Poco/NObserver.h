@@ -103,7 +103,7 @@ public:
 	}
 
 	NObserver(NObserver&& observer):
-		AbstractObserver(observer),
+		AbstractObserver(std::move(observer)),
 		_pObject(observer._pObject.exchange(nullptr)),
 		_handler(std::move(observer._handler)),
 		_syncHandler(std::move(observer._syncHandler)),
@@ -118,7 +118,8 @@ public:
 	{
 		if (&observer != this)
 		{
-			_pObject = observer._pObject;
+			AbstractObserver::operator = (observer);
+			_pObject = observer._pObject.load();
 			_handler = observer._handler;
 			_syncHandler = observer._syncHandler;
 			_matcher = observer._matcher;
@@ -131,6 +132,7 @@ public:
 	{
 		if (&observer != this)
 		{
+			AbstractObserver::operator = (std::move(observer));
 			_pObject = observer._pObject.exchange(nullptr);
 			_handler = std::move(observer._handler);
 			_syncHandler = std::move(observer._syncHandler);

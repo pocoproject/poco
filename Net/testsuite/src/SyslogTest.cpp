@@ -14,6 +14,7 @@
 #include "CppUnit/TestSuite.h"
 #include "ErrorHandlerGuard.h"
 #include "CountingErrorHandler.h"
+#include "CollectingChannel.h"
 #include "Poco/Net/RemoteSyslogChannel.h"
 #include "Poco/Net/RemoteSyslogListener.h"
 #include "Poco/Net/ServerSocket.h"
@@ -35,7 +36,6 @@
 #include "Poco/Timespan.h"
 #include "Poco/Random.h"
 #include <algorithm>
-#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -54,61 +54,6 @@ using namespace Poco::Net;
 
 namespace
 {
-	class CollectingChannel: public Poco::Channel
-		/// Keeps the messages logged to it in the order of their arrival
-		/// and lets a test wait for them.
-	{
-	public:
-		void log(const Poco::Message& msg) override
-		{
-			{
-				std::lock_guard<std::mutex> lock(_mutex);
-				_messages.push_back(msg);
-			}
-			_arrived.notify_all();
-		}
-
-		bool waitFor(std::size_t count, int milliseconds = 10000)
-			/// Waits until count messages have arrived.
-			/// Returns false if they have not within the given time.
-		{
-			std::unique_lock<std::mutex> lock(_mutex);
-			return _arrived.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, count] { return _messages.size() >= count; });
-		}
-
-		bool waitForText(const std::string& text, std::size_t count, int milliseconds = 10000)
-			/// Waits until count messages with the given text have arrived.
-		{
-			std::unique_lock<std::mutex> lock(_mutex);
-			return _arrived.wait_for(lock, std::chrono::milliseconds(milliseconds), [this, &text, count]
-			{
-				return static_cast<std::size_t>(std::count_if(_messages.begin(), _messages.end(),
-					[&text](const Poco::Message& msg) { return msg.getText() == text; })) >= count;
-			});
-		}
-
-		std::vector<Poco::Message> messages() const
-		{
-			std::lock_guard<std::mutex> lock(_mutex);
-			return _messages;
-		}
-
-		std::vector<std::string> texts() const
-			/// Returns the texts of the messages in the order of their arrival.
-		{
-			std::lock_guard<std::mutex> lock(_mutex);
-			std::vector<std::string> result;
-			for (const auto& msg: _messages) result.push_back(msg.getText());
-			return result;
-		}
-
-	private:
-		std::vector<Poco::Message> _messages;
-		mutable std::mutex _mutex;
-		std::condition_variable _arrived;
-	};
-
-
 	struct TCPListener
 		/// A listener that takes messages from connections to a port
 		/// that the system chooses for it.
@@ -441,7 +386,6 @@ namespace
 	protected:
 		void reported() override
 		{
-			CountingErrorHandler::reported();
 			_pChannel->log(Poco::Message("handler", "reported", Poco::Message::PRIO_ERROR));
 		}
 

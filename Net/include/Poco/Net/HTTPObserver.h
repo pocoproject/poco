@@ -17,7 +17,6 @@
 
 
 #include "Poco/AbstractObserver.h"
-#include "Poco/Mutex.h"
 #include <memory>
 
 
@@ -91,6 +90,7 @@ public:
 	{
 		if (&observer != this)
 		{
+			AbstractObserver::operator = (observer);
 			_pObject = observer._pObject;
 			_handler  = observer._handler;
 			_matcher  = observer._matcher;
@@ -128,29 +128,19 @@ protected:
 
 	void handle(const NotificationPtr& ptr) const
 	{
-		Mutex::ScopedLock lock(_mutex);
-
 		if (_pObject)
 			(_pObject.get()->*_handler)(ptr);
 	}
 
 	[[nodiscard]] bool match(const Notification::Ptr& ptr) const
 	{
-		Mutex::ScopedLock l(_mutex);
-
 		return _pObject && (!_matcher || (_pObject.get()->*_matcher)(ptr->name()));
-	}
-
-	[[nodiscard]] Mutex& mutex() const
-	{
-		return _mutex;
 	}
 
 private:
 	SharedPtrC _pObject;
 	Callback _handler;
 	Matcher _matcher;
-	mutable Poco::Mutex _mutex;
 };
 
 } // namespace Poco::Net

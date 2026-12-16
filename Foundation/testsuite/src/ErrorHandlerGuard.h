@@ -15,6 +15,7 @@
 
 
 #include "Poco/ErrorHandler.h"
+#include "Poco/Bugcheck.h"
 
 
 class ErrorHandlerGuard
@@ -29,7 +30,9 @@ public:
 
 	ErrorHandlerGuard() = delete;
 	ErrorHandlerGuard(const ErrorHandlerGuard&) = delete;
+	ErrorHandlerGuard(ErrorHandlerGuard&&) = delete;
 	ErrorHandlerGuard& operator = (const ErrorHandlerGuard&) = delete;
+	ErrorHandlerGuard& operator = (ErrorHandlerGuard&&) = delete;
 
 private:
 	Poco::ErrorHandler* _pPrevious;
@@ -47,7 +50,14 @@ inline ErrorHandlerGuard::ErrorHandlerGuard(Poco::ErrorHandler& handler):
 
 inline ErrorHandlerGuard::~ErrorHandlerGuard()
 {
-	Poco::ErrorHandler::set(_pPrevious);
+	try
+	{
+		Poco::ErrorHandler::set(_pPrevious);
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
 }
 
 

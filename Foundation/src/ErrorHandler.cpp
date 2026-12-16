@@ -89,6 +89,28 @@ void ErrorHandler::handle()
 }
 
 
+void ErrorHandler::handle(const std::exception_ptr& pException)
+{
+	poco_assert (pException != nullptr);
+	try
+	{
+		std::rethrow_exception(pException);
+	}
+	catch (const Exception& exc)
+	{
+		handle(exc);
+	}
+	catch (const std::exception& exc)
+	{
+		handle(exc);
+	}
+	catch (...)
+	{
+		handle();
+	}
+}
+
+
 ErrorHandler* ErrorHandler::set(ErrorHandler* pHandler)
 {
 	poco_check_ptr(pHandler);

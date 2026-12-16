@@ -438,6 +438,11 @@ Breaking Changes:
   a positive number, -1 or empty, and for tags or a positive maxStalenessSeconds without a
   readPreference other than primary. toString() throws InvalidArgumentException for tags that a URI
   cannot express.
+- GH #5760 Poco::AsyncNotificationCenter in NOTIFY and BOTH mode notifies an observer in the order
+  of posting, from one worker at a time (DispatchMode::PARALLEL for parallel calls), passes an
+  exception of a handler to the ErrorHandler and ignores notifications posted after stop().
+  Poco::Net::HTTPObserver has no mutex, and its protected function mutex() is removed. See the
+  release notes.
 
 Security Fixes:
 
@@ -595,6 +600,8 @@ Features:
 - Poco::MongoDB::ReplicaSet::Config has the members username, password, authSource and
   authMechanism, with which a ReplicaSet authenticates the connections that it returns. A URI sets
   them.
+- GH #5760 Poco::AsyncNotificationCenter has observer names, the slowHandler event and
+  observerStatus(); Poco::ErrorHandler::handle() takes a std::exception_ptr.
 
 New Components:
 
@@ -1078,4 +1085,12 @@ Bug Fixes and Improvements:
   characters; they took the CR LF of that line for the end of the header, and the fields were
   lost.
 - GH #5760 clear() of Poco::NotificationQueue, PriorityNotificationQueue and TimedNotificationQueue
-  releases the notifications after it unlocks the queue.
+  releases the notifications after it unlocks the queue; removeObserver() and stop() of
+  Poco::AsyncNotificationCenter release the pending ones after they unlock the center.
+- GH #5378 Poco::Net::PollSet on Windows reports a connection reset by the peer as POLL_ERROR, and
+  with poll() on macOS no longer reports a half-closed one so; SocketProactor passes the error of a
+  connection to both pending operations; SocketImpl::sendFile() on a blocking socket throws a
+  TimeoutException when the send timeout ends (not on Windows); on macOS, SocketImpl::shutdown()
+  ends a send of another thread also after the peer has shut down its sending side, and
+  peerAddress() of a socket that has been shut down throws a NetException. See the release notes.
+- GH #5903 Poco::Net::HTTPReactorServer keeps its position in a request between two reads.

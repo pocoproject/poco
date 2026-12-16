@@ -280,9 +280,6 @@ private:
 		/// is kept for a report through the ErrorHandler after log() has let
 		/// go of the mutex, if the server was not away before.
 
-	static void report(std::exception_ptr pException);
-		/// Hands the exception to the ErrorHandler.
-
 	void disconnect();
 		/// Closes the connection without waiting for the server.
 

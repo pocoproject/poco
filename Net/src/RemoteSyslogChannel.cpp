@@ -266,7 +266,7 @@ void RemoteSyslogChannel::log(const Message& msg)
 		sendMessage(msg);
 		std::swap(pReport, _pendingReport);
 	}
-	if (pReport) report(pReport);
+	if (pReport != nullptr) Poco::ErrorHandler::handle(pReport);
 }
 
 
@@ -419,27 +419,6 @@ void RemoteSyslogChannel::serverAway(std::exception_ptr pException)
 	if (!_failed) _pendingReport = pException;
 	_failed = true;
 	_failedAt.update();
-}
-
-
-void RemoteSyslogChannel::report(std::exception_ptr pException)
-{
-	try
-	{
-		std::rethrow_exception(pException);
-	}
-	catch (Poco::Exception& exc)
-	{
-		Poco::ErrorHandler::handle(exc);
-	}
-	catch (std::exception& exc)
-	{
-		Poco::ErrorHandler::handle(exc);
-	}
-	catch (...)
-	{
-		Poco::ErrorHandler::handle();
-	}
 }
 
 
