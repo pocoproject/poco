@@ -11,6 +11,9 @@ elements of an array are named "0", "1", and so on. Besides the JSON types, BSON
 and 64-bit integers, UTC datetimes in milliseconds, binary data with a subtype, ObjectIds,
 Decimal128 values, regular expressions, JavaScript code, timestamps, MinKey and MaxKey.
 
+MongoDB stores documents, and sends commands and replies, in this format. The same format is
+suitable for documents that an application keeps in files or sends in its own messages.
+
 The <*BSON*> library (<*PocoBSON*>, namespace <[Poco::BSON]>) writes, reads and checks BSON
 documents in contiguous byte buffers:
 
@@ -24,10 +27,18 @@ documents in contiguous byte buffers:
     both views are forward ranges of elements (<[Poco::BSON::ElementIterator]>),
   - <[Poco::BSON::validate()]>: checks a whole document at once, for example one received from
     a client: its structure at every level, boolean values, array indexes and, as
-    <[Poco::BSON::ValidateOptions]> sets, the element names.
+    <[Poco::BSON::ValidateOptions]> sets, the element names,
+  - BSON literals (<*R"({"find": ?})"_bson(collection)*>), <[Poco::BSON::writeDocument()]> and
+    in-place callables with <[Poco::BSON::SubDocument]> and <[Poco::BSON::SubArray]>: write a
+    document given as JSON text in the code, checked by the compiler, or built in steps;
+    <[Poco::BSON::extract()]> reads several members of a document into variables in one pass;
+    see the [[00200-BSONBuilder.html BSON Literals]] page.
 
 <[Poco::BSON::ElementType]> lists the element types that the library reads and writes;
 <[Poco::BSON::MAX_DEPTH]> and <[Poco::BSON::MAX_SIZE]> are the limits it applies.
+
+Note: With Visual C++, the library needs version 19.51 (Visual Studio 2026 18.6) or newer;
+CMake disables BSON and MongoDB with an older version.
 
 The library also provides the value types of the BSON format that have no direct C++
 equivalent:
@@ -45,6 +56,270 @@ The <*MongoDB*> library builds on this library and uses these types under the sa
 namespace <[Poco::MongoDB]>.
 
 Dependencies: Foundation.
+
+<*Poco/BSON/Encode.h*> includes the headers for writing: the literals, <[writeDocument()]> and
+<[Writer]>. <*Poco/BSON/Decode.h*> includes those for reading: the views, <[validate()]> and
+<[extract()]>. The examples on this page and on the
+[[00200-BSONBuilder.html BSON Literals]] page include these two headers and
+assume <*using namespace Poco::BSON;*>.
+
+
+!!!Writing Documents
+
+<[Writer]> appends to one buffer that it owns; it does not allocate for documents up to 256
+bytes. The caller opens a document with <[beginDocument()]> or <[beginArray()]>, which return
+the offset of the size field, appends elements, and closes it with <[endDocument()]> and that
+offset. The writer does not track the nesting; every <[beginDocument()]> and <[beginArray()]>
+needs its <[endDocument()]>. A nested document or array is an element, so it is opened with
+a name. The elements of an array are named by an <[ArrayIndex]>.
+
+    Writer writer;
+    std::size_t document = writer.beginDocument();
+    writer.appendString("name", "Anna");
+    writer.appendInt32("age", 31);
+
+    std::size_t address = writer.beginDocument("address");
+    writer.appendString("city", "Graz");
+    writer.endDocument(address);
+
+    std::size_t tags = writer.beginArray("tags");
+    ArrayIndex index;
+    writer.appendString(index.name(), "admin");
+    index.next();
+    writer.appendString(index.name(), "dev");
+    writer.endDocument(tags);
+
+    writer.endDocument(document);
+
+    std::span<const char> bytes = writer.bytes();
+
+There is one append function for each element type: <[appendDouble()]>, <[appendString()]>,
+<[appendBool()]>, <[appendNull()]>, <[appendInt32()]>, <[appendInt64()]>,
+<[appendDateTime()]>, <[appendUUID()]>, <[appendBinary()]>, <[appendObjectId()]>,
+<[appendDecimal128()]>, <[appendRegularExpression()]>, <[appendJavaScriptCode()]>,
+<[appendTimestamp()]>, <[appendMinKey()]> and <[appendMaxKey()]>.
+<[appendDocument()]>, <[appendArray()]> and <[appendElement()]> copy a document, an array
+or an element that a view refers to. <[appendRaw()]>, <[appendByte()]> and
+<[patchInt32()]> check nothing; they write the framing around documents, such as the header
+of a message.
+
+<[bytes()]> returns the bytes written, valid until the writer grows, is cleared, is moved or
+is destroyed. <[truncate()]> removes the bytes from a size on and <[clear()]> removes all of
+them; both keep the buffer.
+
+    Writer writer;
+    std::size_t start = writer.beginDocument();
+    writer.appendInt32("ok", 1);
+    std::size_t mark = writer.size();
+    writer.appendInt32("n", 5);
+    writer.truncate(mark);          // removes the member "n"
+    writer.endDocument(start);
+
+    writer.clear();                 // empties the writer and keeps its buffer
+
+The name of an element is an <[ElementName]>. A string literal is checked at compile time,
+a <[std::string]>, <[std::string_view]> or <[const char*]> when the function is called; a
+name that contains a null character throws <[Poco::InvalidArgumentException]>. An append that
+throws writes nothing.
+
+    Writer writer;
+    std::size_t start = writer.beginDocument();
+    writer.appendInt32("count", 3);      // a literal: checked while compiling
+
+    std::string field = "size";
+    writer.appendInt32(field, 100);      // a string: checked when called
+
+    writer.endDocument(start);
+
+A document, string or binary value larger than <[MAX_SIZE]> throws
+<[Poco::RangeException]>. <[Writer]> is not thread safe.
+
+
+!!!Reading Documents
+
+<[DocumentView]> reads a document in place: it copies nothing, so the bytes must stay
+allocated and unchanged while the view and everything obtained from it are used. The constructor
+checks the size field and the terminator. Every element is checked when it is reached; a
+malformed element throws <[Poco::DataFormatException]> with a message that names it, and an
+element of a deprecated or unknown type throws <[Poco::NotImplementedException]>.
+<[ArrayView]> reads an array and gives access to its elements by position.
+
+    DocumentView view(bytes);                                // checks the size and the terminator
+
+    std::string_view name = view.get<std::string_view>("name");   // refers to the bytes
+    Poco::Int32 age = view.get<Poco::Int32>("age");
+    bool hasCity = view.exists("city");
+    Poco::Int32 limit = view.get("limit", Poco::Int32(10));        // a default for a missing member
+
+    for (const ElementView& element: view)
+        std::cout << element.name() << ": type " << static_cast<int>(element.type()) << '\n';
+
+    ArrayView tags(view.get<DocumentView>("tags"));
+    for (std::size_t i = 0; i < tags.count(); ++i)
+        std::cout << tags.get<std::string_view>(i) << '\n';
+
+<[get<T>()]> returns the value of the first element with a name, as
+<[ElementView::extract<T>()]> returns it: <[double]>, <[Poco::Int32]>, <[Poco::Int64]>,
+<[bool]>, <[std::string]> and <[std::string_view]>, <[Poco::Timestamp]>, <[ObjectId]>,
+<[Decimal128]>, <[BSONTimestamp]>, <[Poco::UUID]>, <[Binary]>, <[RegularExpression]>,
+<[JavaScriptCode]>, <[MinKey]>, <[MaxKey]>, <[DocumentView]>, <[ArrayView]> and a
+<[std::span<const unsigned char>]> of binary data. The type must be the type of the element:
+<[get<Poco::Int64>()]> of an INT32 element throws <[Poco::BadCastException]>, and
+<[get()]> of a missing name throws <[Poco::NotFoundException]>; <[get(name, default)]> returns
+the default in both cases. Use the <[Poco::IntNN]> types for integers, not <[long]> or
+<[long long]>.
+
+<[find()]> returns the element, so that its type can be tested first. <[ElementView::convert<T>()]>
+converts the number types between each other and throws <[Poco::RangeException]> where the
+value does not fit; a double is truncated toward zero.
+
+    std::optional<ElementView> score = view.find("score");
+    if (score.has_value() && score->type() == ElementType::DOUBLE)
+        std::cout << score->extract<double>() << '\n';
+
+    double asDouble = view.find("age")->convert<double>();   // INT32 converted to double
+
+    try
+    {
+        std::cout << view.get<Poco::Int64>("age") << '\n';   // "age" is INT32
+    }
+    catch (const Poco::BadCastException& exception)
+    {
+        std::cout << exception.displayText() << '\n';
+    }
+
+A <[std::string_view]>, a <[std::span]> and a view returned by <[get()]> refer to the bytes
+of the document. <[forEach()]> calls a function for every element; a function that returns
+<[bool]> ends the traversal when it returns <[false]>. <[DocumentView::parse()]> calls a handler
+(<[DocumentHandler]>) for every element, nested documents and arrays included, with the calls
+resolved at compile time.
+Concurrent const use of a view is safe; it reads the bytes only.
+
+
+!!!Checking Documents
+
+A view checks an element when it reaches it, and the elements of a nested document only when
+the nested document is read. A document from an untrusted source, such as a client or a file,
+is checked completely once with <[validate()]>, before the application relies on its
+contents. It checks the structure of every element at every level, nesting up to <[MAX_DEPTH]>
+(512) levels, boolean values of 0 or 1, array elements named "0", "1", ... in order, and the
+element names as <[ValidateOptions]> allows: empty names, names that start with '$' and names
+that contain '.'. Malformed bytes throw <[Poco::DataFormatException]>, a deprecated or
+unknown element type <[Poco::NotImplementedException]>; the message names the element by
+its path.
+
+    try
+    {
+        DocumentView view(received);
+        ValidateOptions options;
+        options.allowDollarNames = false;
+        validate(view, options);
+    }
+    catch (const Poco::DataFormatException& exception)
+    {
+        std::cout << exception.displayText() << '\n';
+    }
+
+The size of the document comes from the size field in the bytes.
+<[DocumentView(data, available)]> refuses a document whose size field is larger than the bytes
+available, so that a reader never goes beyond the buffer; limiting the size that an application
+accepts before it reads a message from the network is the application's decision.
+<[validate()]> keeps no state and may be called from several threads.
+
+Note: <[ElementView::extract<bool>()]> returns true for every byte but 0; only
+<[validate()]> rejects a boolean that is neither 0 nor 1.
+
+
+!!!Value Types
+
+The value types of the format that C++ lacks are classes of this library:
+
+  - <[ObjectId]> has 12 bytes. It is made from its 24-character hexadecimal form or its bytes,
+    and returns its <[timestamp()]>, <[toString()]> and <[bytes()]>.
+  - <[Binary]> holds the data in a <[Poco::Buffer<unsigned char>]> and a subtype
+    (<[Binary::Subtype]>). It is made from a <[Poco::UUID]>, optionally in one of the legacy
+    byte orders (<[Binary::UUIDRepresentation]>), or from a string or a buffer; <[uuid()]>
+    returns the UUID.
+  - <[Decimal128]> holds the 128 bits of the decimal128 format and converts from and to its
+    canonical string; it does not do arithmetic.
+  - <[RegularExpression]> holds a pattern and the options; <[createRE()]> makes a
+    <[Poco::RegularExpression]> of them.
+  - <[JavaScriptCode]> holds the code as a string.
+  - <[BSONTimestamp]> holds a <[Poco::Timestamp]> and an increment (<[Poco::UInt32]>).
+    <[appendTimestamp()]> writes the whole seconds since the Unix epoch and the increment;
+    the fraction of a second is dropped, and a time before 1970-01-01 or after
+    2106-02-07T06:28:15Z throws <[Poco::RangeException]>. A BSON datetime is not this type: it
+    is a <[Poco::Timestamp]>, with milliseconds as the resolution.
+  - <[MinKey]> and <[MaxKey]> have no value.
+
+<[Writer]> appends them with <[appendObjectId()]>, <[appendBinary()]> and <[appendUUID()]>,
+<[appendDecimal128()]>, <[appendRegularExpression()]>, <[appendJavaScriptCode()]>,
+<[appendTimestamp()]>, <[appendMinKey()]> and <[appendMaxKey()]>, and <[get<T>()]> returns them.
+
+    Writer writer;
+    std::size_t start = writer.beginDocument();
+
+    std::vector<unsigned char> data{1, 2, 3};
+    ObjectId id("507f1f77bcf86cd799439011");
+
+    writer.appendObjectId("_id", id);
+    writer.appendBinary("data", data, Binary::SUBTYPE_GENERIC);
+    writer.appendUUID("uuid", Poco::UUID("550e8400-e29b-41d4-a716-446655440000"));
+    writer.appendDateTime("created", Poco::Timestamp());
+    writer.appendRegularExpression("pattern", "^a.*", "i");
+    writer.endDocument(start);
+
+    DocumentView view(writer.bytes());
+    ObjectId copy = view.get<ObjectId>("_id");
+    Binary binary = view.get<Binary>("data");
+
+
+!!!Relation to MongoDB
+
+<[Poco::MongoDB::Document]> is a tree of element objects that is built in memory and written
+to a stream with <[Document::write()]>; the MongoDB library reads replies into such trees. The
+BSON library works on the bytes: <[Writer]>, the literals and the in-place callables produce them
+without a tree, and <[DocumentView]> reads them in place. The value classes of this page are
+the ones that the MongoDB library uses, as aliases in <[Poco::MongoDB]>, and <[PocoMongoDB]>
+links <[PocoBSON]>.
+
+The bytes that a literal and <[Writer]> write for the same members are those that
+<[MongoDB::Document]> writes, with two exceptions:
+
+  - for a <[Binary]> of the subtype 2 (old binary), <[Writer]> writes the inner length field
+    that the BSON specification requires, and <[MongoDB::Document]> writes the buffer as it is,
+  - <[Writer]> writes the options of a regular expression in alphabetical order, as the
+    specification requires, and <[MongoDB::Document]> writes them as they are given.
+
+The MongoDB library sends <[Document]> objects. The bytes that <[writeDocument()]> or a <[Writer]>
+writes become a <[Document]> with <[Document::read()]>, which takes a
+<[Poco::BinaryReader]>:
+
+    Writer writer;
+    writeDocument(writer, R"({"ping": 1, "$db": "admin"})"_bson);
+
+    std::span<const char> bytes = writer.bytes();
+    Poco::MemoryInputStream stream(bytes.data(), bytes.size());
+    Poco::BinaryReader reader(stream, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+
+    Poco::MongoDB::Document document;
+    document.read(reader);
+
+<[Document::read()]> limits the size of the document and the nesting depth, and does not
+check more than the bounds of the lengths; <[validate()]> of the bytes before they are read
+checks the rest.
+
+
+!!!Limits
+
+  - <[MAX_SIZE]> (2 GiB - 1) is the largest size that a BSON length field states; a larger
+    document, string or binary value throws <[Poco::RangeException]> where it is written.
+  - <[MAX_DEPTH]> (512) is the deepest nesting that <[DocumentView::parse()]>,
+    <[validate()]>, <[writeDocument()]> and <[extract()]> accept; <[extract()]>
+    recurses into nested read patterns, vectors and types with <[Fields]> and throws
+    <[Poco::DataFormatException]> above the limit.
+    <[get()]>, <[find()]>, <[forEach()]> and the iterators do not recurse.
+  - A <[DocumentView]> and the values obtained from it are valid as long as the bytes are.
 
 
 !!!Building BSON

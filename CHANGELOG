@@ -543,7 +543,15 @@ New Components:
   through its socket, below TLS, instead of through a duplicated descriptor. The header
   Poco/AI/MCP/HTTP/Connection.h is removed.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
-  Foundation only (CMake option ENABLE_BSON). See the release notes.
+  Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
+  text with placeholders and Extended JSON type wrappers that the compiler parses and checks;
+  writeDocument() writes them and documents built in steps by in-place callables, with Converter<T>
+  and Fields<T> for application types. extract() reads members of a document into
+  variables in one pass, with a literal as the read pattern. The names of elements are ElementName,
+  which checks string literals at compile time, and the append functions of Writer take it;
+  Writer::truncate() removes the bytes after a size. BSON and MongoDB need Visual C++ 19.51
+  (Visual Studio 2026 18.6) or newer; CMake disables them with an older Visual C++. See the
+  release notes.
 
 Bug Fixes and Improvements:
 

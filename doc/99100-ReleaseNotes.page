@@ -23,8 +23,8 @@ Geo (geographic coordinates and angles, great-circle and rhumb-line calculations
 conversions to and from local cartesian coordinates, and geofences), previously part of
 macchina.io, is a POCO component.
 Serial (serial port I/O), previously part of macchina.io, is a POCO component.
-BSON (writing, reading and validating BSON documents, and the BSON value types) is a
-POCO component that MongoDB builds on.
+BSON (writing, reading and validating BSON documents, literals for documents given in the
+code, and the BSON value types) is a POCO component that MongoDB builds on.
 AI/MCP and AI/MCP/HTTP implement the Model Context Protocol, revision 2026-07-28: a server
 any POCO application can expose tools, resources and prompts with, over a stream or at an
 endpoint of its HTTP server, and clients over a stream, a server process and Streamable HTTP.
@@ -101,7 +101,15 @@ members are removed. The breaking changes below say what to write instead.
     CRC-32 goes from 11 to 29 on AArch64. An unbundled build needs zlib 1.2.9 or later.
   - GH #5751 <*BSON*>: <*Poco::BSON::Writer*>, zero-copy <*DocumentView*> and <*ArrayView*>, and
     <*validate()*>; depends on Foundation only, CMake option <*ENABLE_BSON*> (turned on by
-    <*ENABLE_MONGODB*>). See the BSON Overview.
+    <*ENABLE_MONGODB*>). BSON literals, <*R"({"find": ?})"_bson(name)*>, are JSON text with
+    placeholders and Extended JSON type wrappers that the compiler parses and checks;
+    <*writeDocument()*> writes them and documents built in steps by in-place callables, with
+    <*Converter<T>*> and <*Fields<T>*> for application types. <*extract()*> reads
+    members of a document into variables in one pass, with a literal as the read pattern. The
+    names of elements are <*ElementName*>, which checks string literals at compile time, and the
+    append functions of <*Writer*> take it; <*Writer::truncate()*> removes the bytes after a size.
+    BSON and MongoDB need Visual C++ 19.51 (Visual Studio 2026 18.6) or newer; CMake disables
+    them with an older Visual C++. See the BSON Overview and the BSON Literals pages.
   - GH #5752 <*Foundation*>, <*JSON*>: <*Poco::Dynamic::Var*> has <*Var(std::string_view)*>,
     <*emplace<T>()*>, <*extract<T>()*> for writing, <*isLocal()*>, <*appendJSON()*>, the
     operators <*%*>, <*%=*> and <*<=>*>, comparison and arithmetic with an enumeration, a

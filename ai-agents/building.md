@@ -54,7 +54,8 @@ operating systems.
 
 ## Windows
 
-- Compiler: MSVC with the x64 developer environment; CI uses the GitHub `windows-2025` runner with Ninja
+- Compiler: MSVC with the x64 developer environment; BSON and MongoDB need MSVC 19.51 or newer, and CMake disables
+  them with an older MSVC. CI uses the GitHub `windows-2025` runner with Ninja
   (`-G Ninja -DCMAKE_BUILD_TYPE=Release`). A clang-cl job builds a reduced set of components. A native ARM64 job on
   the `windows-11-arm` runner builds and tests the same set as the x64 job.
 - Windows API level: Windows 10 (`_WIN32_WINNT` and `WINVER` 0x0A00 or higher). CMake stops with an error when the
