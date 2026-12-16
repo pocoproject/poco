@@ -67,15 +67,6 @@ namespace
 		return os.str();
 	}
 
-	std::string serialize(const Document& doc)
-	{
-		std::ostringstream os;
-		Poco::BinaryWriter writer(os, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-		doc.write(writer);
-		writer.flush();
-		return os.str();
-	}
-
 	[[nodiscard]] std::string hex(const Binary& binary)
 	{
 		std::ostringstream os;

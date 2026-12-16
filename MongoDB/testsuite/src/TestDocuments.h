@@ -1,7 +1,7 @@
 //
 // TestDocuments.h
 //
-// Documents of a given size for the MongoDB tests.
+// Documents and helpers for the MongoDB tests.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -16,7 +16,10 @@
 
 #include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Document.h"
+#include "Poco/BinaryWriter.h"
 #include "Poco/Bugcheck.h"
+#include <sstream>
+#include <string>
 
 
 inline Poco::MongoDB::Document::Ptr sizedDocument(Poco::Int32 id, Poco::Int32 size)
@@ -30,6 +33,17 @@ inline Poco::MongoDB::Document::Ptr sizedDocument(Poco::Int32 id, Poco::Int32 si
 	doc->add(std::string("_id"), id);
 	doc->add(std::string("p"), payload);
 	return doc;
+}
+
+
+[[nodiscard]] inline std::string serialize(const Poco::MongoDB::Document& document)
+	/// Returns the BSON bytes of document.
+{
+	std::ostringstream os;
+	Poco::BinaryWriter writer(os, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	document.write(writer);
+	writer.flush();
+	return os.str();
 }
 
 
