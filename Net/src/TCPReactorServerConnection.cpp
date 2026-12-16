@@ -35,43 +35,49 @@ constexpr int MAX_READS_ON_ERROR = 4096;
 
 namespace
 {
+	[[nodiscard]] bool peerHasLeft(const Poco::Exception& exc)
+	{
+		return dynamic_cast<const Poco::Net::ConnectionResetException*>(&exc) != nullptr
+			|| dynamic_cast<const Poco::Net::ConnectionAbortedException*>(&exc) != nullptr
+			|| (dynamic_cast<const Poco::Net::NetException*>(&exc) != nullptr && exc.code() == POCO_ENOTCONN)
+#if defined(POCO_OS_FAMILY_UNIX)
+			|| (dynamic_cast<const Poco::IOException*>(&exc) != nullptr && exc.code() == EPIPE)
+#endif
+			|| dynamic_cast<const Poco::TimeoutException*>(&exc) != nullptr;
+	}
+
+
 	// Why a connection is closed is logged without touching the connection,
-	// which may be gone by then. A peer that resets or aborts, or a timeout
-	// from a stalled peer, is routine on a busy server and logged at debug;
-	// anything else stays at error, so that alerting can rely on it.
-	void logClosed(const Poco::Exception& exc)
+	// which may be gone by then. A peer that resets, aborts or has left
+	// (ENOTCONN, EPIPE), or a timeout from a stalled peer, is routine on a busy
+	// server and logged at debug; anything else stays at error, so that alerting
+	// can rely on it.
+	void logClosed(std::exception_ptr pException)
 	{
 		try
 		{
 			Poco::Logger& log = Poco::Logger::get("Poco.Net.TCPReactorServer");
-			if (dynamic_cast<const Poco::Net::ConnectionResetException*>(&exc)
-				|| dynamic_cast<const Poco::Net::ConnectionAbortedException*>(&exc)
-				|| dynamic_cast<const Poco::TimeoutException*>(&exc))
+			try
 			{
-				if (log.debug()) log.debug("connection closed: %s", exc.displayText());
+				std::rethrow_exception(std::move(pException));
 			}
-			else
-				log.error("connection closed on error: %s", exc.displayText());
-		}
-		catch (...) {}
-	}
-
-	void logClosed(const std::exception& exc)
-	{
-		try
-		{
-			Poco::Logger::get("Poco.Net.TCPReactorServer").error(
-				"connection closed on error: %s", std::string(exc.what()));
-		}
-		catch (...) {}
-	}
-
-	void logClosedOnUnknownError()
-	{
-		try
-		{
-			Poco::Logger::get("Poco.Net.TCPReactorServer").error(
-				"connection closed on unknown error");
+			catch (const Poco::Exception& exc)
+			{
+				if (peerHasLeft(exc))
+				{
+					if (log.debug()) log.debug("connection closed: %s", exc.displayText());
+				}
+				else
+					log.error("connection closed on error: %s", exc.displayText());
+			}
+			catch (const std::exception& exc)
+			{
+				log.error("connection closed on error: %s", std::string(exc.what()));
+			}
+			catch (...)
+			{
+				log.error("connection closed on unknown error");
+			}
 		}
 		catch (...) {}
 	}
@@ -170,7 +176,7 @@ void TCPReactorServerConnection::onWritable(const AutoPtr<WritableNotification>&
 		if (!_buf.empty()) _rcvCallback(pThis);
 		// One part at a time: appending all of them would make the callback
 		// move the whole rest of the buffer with each request it takes out.
-		while (!_received.empty() && !_closed && !_suspended && !_discarding)
+		while (!_received.empty() && !_closed && !_suspended)
 		{
 			_buf += _received.front();
 			_receivedSize -= _received.front().size();
@@ -190,22 +196,7 @@ void TCPReactorServerConnection::handleException(std::exception_ptr pException)
 	// handleClose() may already have destroyed this, so what follows
 	// touches only the exception, never a member.
 	handleClose();
-	try
-	{
-		std::rethrow_exception(std::move(pException));
-	}
-	catch (const Poco::Exception& exc)
-	{
-		logClosed(exc);
-	}
-	catch (const std::exception& exc)
-	{
-		logClosed(exc);
-	}
-	catch (...)
-	{
-		logClosedOnUnknownError();
-	}
+	logClosed(std::move(pException));
 }
 
 void TCPReactorServerConnection::onError(const AutoPtr<ErrorNotification>& pNf)
@@ -231,17 +222,9 @@ void TCPReactorServerConnection::onError(const AutoPtr<ErrorNotification>& pNf)
 			}
 		}
 	}
-	catch (const Poco::Exception& exc)
-	{
-		logClosed(exc);
-	}
-	catch (const std::exception& exc)
-	{
-		logClosed(exc);
-	}
 	catch (...)
 	{
-		logClosedOnUnknownError();
+		logClosed(std::current_exception());
 	}
 	try
 	{
@@ -263,6 +246,11 @@ void TCPReactorServerConnection::onShutdown(const AutoPtr<ShutdownNotification>&
 
 TCPReactorServerConnection::ReadResult TCPReactorServerConnection::readSome()
 {
+	// Held during the read, so that a holder that closes the connection can read the socket afterwards.
+	std::unique_lock<std::mutex> lock(_bufferMutex, std::defer_lock);
+	if (_bufferState.load(std::memory_order_acquire) == BufferState::HELD) lock.lock();
+	// A protocol upgrade can have taken the socket over.
+	if (_closed) return READ_CLOSED;
 	char tmp[BUFFER_SIZE];
 	const int n = _socket.receiveBytes(tmp, sizeof(tmp));
 	if (n < 0 && !_socket.getBlocking())
@@ -274,58 +262,94 @@ TCPReactorServerConnection::ReadResult TCPReactorServerConnection::readSome()
 	if (n <= 0)
 	{
 		// 0 = orderly EOF; blocking receiveBytes does not return < 0.
+		if (lock.owns_lock()) lock.unlock();
 		handleClose();
 		return READ_CLOSED;
 	}
-	if (_discarding) _discarded += static_cast<std::size_t>(n);
+	const std::string_view data(tmp, static_cast<std::size_t>(n));
+	const BufferState state = _bufferState.load(std::memory_order_acquire);
+	if (state == BufferState::HELD) return keepApart(data, lock);
+	if (lock.owns_lock()) lock.unlock();
+	const bool discarding = (state == BufferState::DISCARD);
+	if (discarding) _discarded += data.size();
 	// While suspended, and until what was received then has been passed on,
 	// what is read is kept apart from the buffer.
-	const bool holding = _suspended || !_received.empty();
-	const std::size_t pending = _discarding ? _discarded : _buf.size() + _receivedSize + static_cast<std::size_t>(n);
+	const bool holding = !discarding && (_suspended || !_received.empty());
+	const std::size_t pending = discarding ? _discarded : _buf.size() + _receivedSize + data.size();
 	// The buffer is only reclaimed once a request is complete, so a peer
 	// that never completes one could otherwise grow it without bound.
 	// A peer that keeps sending after closeAfterResponse() would otherwise
 	// keep the connection open.
-	if (_maxPendingRequestSize > 0 && pending > _maxPendingRequestSize)
-	{
-		if (_discarding)
-		{
-			Poco::ErrorHandler::handle(NetException(Poco::format(
-				"connection closed: more than %z bytes received after the last response", _maxPendingRequestSize)));
-		}
-		else if (holding)
-		{
-			Poco::ErrorHandler::handle(NetException(Poco::format(
-				"connection closed: more than %z bytes of requests received while the responses are not read", _maxPendingRequestSize)));
-		}
-		else
-		{
-			Poco::ErrorHandler::handle(MessageException(
-				Poco::format("incomplete request exceeds %z bytes", _maxPendingRequestSize)));
-		}
-		// Deregistering only removes the handlers; the socket is closed here
-		// rather than left to the reactor, which holds a copy of it until
-		// its round is over. The local copy outlives handleClose(), which
-		// may destroy this, so nothing below touches a member.
-		StreamSocket socket = _socket;
-		handleClose();
-		socket.close();
-		return READ_CLOSED;
-	}
-	if (_discarding) return READ_DATA;
+	if (_maxPendingRequestSize > 0 && pending > _maxPendingRequestSize) return closeAtRequestLimit(discarding, holding);
+	if (discarding) return READ_DATA;
 	if (holding)
 	{
-		_received.emplace_back(tmp, n);
-		_receivedSize += static_cast<std::size_t>(n);
+		appendReceived(data);
 		return READ_DATA;
 	}
-	_buf.append(tmp, n);
+	_buf += data;
 	// Held here, so that a callback that closes the connection does not end
 	// its lifetime before _closed is read.
 	TcpReactorConnectionPtr pThis = shared_from_this();
 	_rcvCallback(pThis);
 	return _closed ? READ_CLOSED : READ_DATA;
 }
+
+
+TCPReactorServerConnection::ReadResult TCPReactorServerConnection::closeAtRequestLimit(bool discarding, bool holding)
+{
+	if (discarding)
+	{
+		Poco::ErrorHandler::handle(NetException(Poco::format(
+			"connection closed: more than %z bytes received after the last response", _maxPendingRequestSize)));
+	}
+	else if (holding)
+	{
+		Poco::ErrorHandler::handle(NetException(Poco::format(
+			"connection closed: more than %z bytes of requests received while the responses are not read", _maxPendingRequestSize)));
+	}
+	else
+	{
+		Poco::ErrorHandler::handle(MessageException(
+			Poco::format("incomplete request exceeds %z bytes", _maxPendingRequestSize)));
+	}
+	// Deregistering only removes the handlers; the socket is closed here
+	// rather than left to the reactor, which holds a copy of it until
+	// its round is over. The local copy outlives handleClose(), which
+	// may destroy this, so nothing below touches a member.
+	StreamSocket socket = _socket;
+	handleClose();
+	socket.close();
+	return READ_CLOSED;
+}
+
+
+TCPReactorServerConnection::ReadResult TCPReactorServerConnection::keepApart(std::string_view data, std::unique_lock<std::mutex>& lock)
+{
+	// The size of the held buffer is not known here.
+	if (_maxPendingRequestSize > 0 && _receivedSize + data.size() > _maxPendingRequestSize)
+	{
+		_received.clear();
+		_receivedSize = 0;
+		lock.unlock();
+		Poco::ErrorHandler::handle(MessageException(
+			Poco::format("data received while a request is handled exceeds %z bytes", _maxPendingRequestSize)));
+		// No shutdown: the holder may be writing.
+		handleClose();
+		return READ_CLOSED;
+	}
+	appendReceived(data);
+	return READ_DATA;
+}
+
+
+void TCPReactorServerConnection::appendReceived(std::string_view data)
+{
+	if (!_received.empty() && _received.back().size() + data.size() <= BUFFER_SIZE) _received.back() += data;
+	else _received.emplace_back(data);
+	_receivedSize += data.size();
+}
+
 
 bool TCPReactorServerConnection::socketHoldsData() const
 {
@@ -335,6 +359,10 @@ bool TCPReactorServerConnection::socketHoldsData() const
 void TCPReactorServerConnection::handleClose()
 {
 	if (_closed.exchange(true)) return;
+	{
+		// Waits for a read of the reactor thread.
+		std::lock_guard<std::mutex> lock(_bufferMutex);
+	}
 
 	if (_closeCallback)
 	{
@@ -342,31 +370,26 @@ void TCPReactorServerConnection::handleClose()
 		try
 		{
 			// For the close callback, buffer() holds what was received and not taken out of it.
-			for (const std::string& part: _received) _buf += part;
+			// A holder owns _buf; in DISCARD state _received is empty.
+			if (_bufferState.load(std::memory_order_acquire) == BufferState::REACTOR)
+			{
+				for (const std::string& part: _received) _buf += part;
+			}
 			_closeCallback(shared_from_this());
-		}
-		catch (Poco::Exception& exc)
-		{
-			Poco::ErrorHandler::handle(exc);
-		}
-		catch (std::exception& exc)
-		{
-			Poco::ErrorHandler::handle(exc);
 		}
 		catch (...)
 		{
-			Poco::ErrorHandler::handle();
+			Poco::ErrorHandler::handle(std::current_exception());
 		}
 	}
-	_received.clear();
-	_receivedSize = 0;
 	// keepSocket delays the socket close until the removals are done
 	StreamSocket keepSocket = _socket;
-	// The reactor's observers hold the only owning shared_ptrs; removing them
-	// ends this object's lifetime (the dispatching NotificationCenter keeps
-	// it alive until the current handler returns). Readable is removed last:
-	// until then POLL_READ stays in the mode, and the socket leaves the poll
-	// set with the last removal. Touch no member after the removals.
+	// The reactor's observers and a holder of the buffer own this object;
+	// removing the observers can end its lifetime (the dispatching
+	// NotificationCenter keeps it alive until the current handler returns).
+	// Readable is removed last: until then POLL_READ stays in the mode, and the
+	// socket leaves the poll set with the last removal. Touch no member after
+	// the removals.
 	if (_suspended)
 	{
 		_reactor.removeEventHandler(
@@ -392,10 +415,8 @@ void TCPReactorServerConnection::handleClose()
 void TCPReactorServerConnection::closeAfterResponse()
 {
 	poco_assert (!_socket.secure());
+	poco_assert (_bufferState.load(std::memory_order_relaxed) != BufferState::DISCARD);
 
-	_discarding = true;
-	_received.clear();
-	_receivedSize = 0;
 	try
 	{
 		_socket.shutdownSend();
@@ -414,6 +435,11 @@ void TCPReactorServerConnection::closeAfterResponse()
 		// NetBSD reports a shutdown after a reset as EINVAL.
 		if (exc.code() != POCO_EINVAL) throw;
 	}
+	// Last: in DISCARD state the reactor thread may close the socket.
+	std::lock_guard<std::mutex> lock(_bufferMutex);
+	_received.clear();
+	_receivedSize = 0;
+	_bufferState.store(BufferState::DISCARD, std::memory_order_release);
 }
 
 
@@ -421,7 +447,7 @@ void TCPReactorServerConnection::suspendUntilWritable()
 {
 	poco_assert (!_socket.secure());
 
-	if (_closed || _discarding || _suspended) return;
+	if (_closed || _bufferState.load(std::memory_order_acquire) != BufferState::REACTOR || _suspended) return;
 	_suspended = true;
 	_reactor.addEventHandler(
 		_socket,
@@ -454,6 +480,58 @@ SocketAddress TCPReactorServerConnection::address() const
 {
 	if (!_address.has_value()) _address = _socket.address();
 	return *_address;
+}
+
+
+void TCPReactorServerConnection::holdBuffer()
+{
+	poco_assert (!_socket.secure());
+	poco_assert (!_suspended);
+	std::lock_guard<std::mutex> lock(_bufferMutex);
+	poco_assert (_bufferState.load(std::memory_order_relaxed) == BufferState::REACTOR);
+	poco_assert (_received.empty());
+	_bufferState.store(BufferState::HELD, std::memory_order_release);
+}
+
+
+bool TCPReactorServerConnection::appendReceivedOrRelease()
+{
+	std::string part;
+	{
+		std::unique_lock<std::mutex> lock(_bufferMutex);
+		poco_assert (_bufferState.load(std::memory_order_relaxed) == BufferState::HELD);
+		if (_received.empty())
+		{
+			_bufferState.store(BufferState::REACTOR, std::memory_order_release);
+			return false;
+		}
+		// One part at a time, as in onWritable().
+		part = std::move(_received.front());
+		_received.pop_front();
+		_receivedSize -= part.size();
+		if (_maxPendingRequestSize > 0 && _buf.size() + part.size() > _maxPendingRequestSize)
+		{
+			_received.clear();
+			_receivedSize = 0;
+			lock.unlock();
+			Poco::ErrorHandler::handle(MessageException(
+				Poco::format("incomplete request exceeds %z bytes", _maxPendingRequestSize)));
+			// No close: the reactor thread may be reading.
+			try
+			{
+				_socket.shutdown();
+			}
+			catch (const Poco::Exception&)
+			{
+				// The peer has gone.
+			}
+			handleClose();
+			return false;
+		}
+	}
+	// Outside the lock, which the reactor thread takes.
+	_buf += part;
+	return true;
 }
 
 

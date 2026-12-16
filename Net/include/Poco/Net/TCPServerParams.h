@@ -125,9 +125,9 @@ public:
 		/// Sets a send timeout on accepted connections (reactor mode only).
 		///
 		/// In reactor mode HTTP handlers write the response on the reactor
-		/// thread over a blocking socket. Without a send timeout a client that
-		/// stops reading (suspended laptop, zero TCP window) blocks that thread
-		/// forever, permanently wedging the worker reactor and every connection
+		/// thread, or on a handler thread, over a blocking socket. Without a send
+		/// timeout a client that stops reading (suspended laptop, zero TCP window)
+		/// blocks that thread forever, and with a reactor thread every connection
 		/// multiplexed onto it. A non-zero send timeout turns that into a
 		/// TimeoutException that closes the stuck connection instead.
 		///
@@ -144,6 +144,10 @@ public:
 		/// A connection that keeps sending after the response that ends it is
 		/// closed at the same limit. Default 10 MB, 0 disables the limit.
 		/// Reactor mode only.
+		///
+		/// What is received while a handler thread handles a request is limited
+		/// on its own; a connection that exceeds it ends after the requests that
+		/// are already in its buffer.
 		///
 		/// The same buffer holds the request body, so the limit must cover the
 		/// largest body the server is expected to accept.

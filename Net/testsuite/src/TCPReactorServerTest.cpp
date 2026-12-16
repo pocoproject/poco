@@ -10,6 +10,9 @@
 
 #include "TCPReactorServerTest.h"
 #include "SendAll.h"
+#include "CountingErrorHandler.h"
+#include "ErrorHandlerGuard.h"
+#include "TextErrorHandler.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/TCPReactorServer.h"
@@ -266,26 +269,28 @@ namespace
 	class SuspendedConnection
 		/// A connection of a ManualReactor and its client. The receive
 		/// callback takes what the first call finds and suspends the
-		/// connection; the data of later calls goes to the recorder.
+		/// connection, or holds its buffer; the data of later calls goes
+		/// to the recorder.
 	{
 	public:
 		SuspendedConnection() = delete;
 		SuspendedConnection(const SuspendedConnection&) = delete;
 		SuspendedConnection& operator = (const SuspendedConnection&) = delete;
 
-		SuspendedConnection(Recorder& recorder, std::size_t maxPendingRequestSize):
+		SuspendedConnection(Recorder& recorder, std::size_t maxPendingRequestSize, bool holdBuffer = false):
 			_server(SocketAddress("127.0.0.1", 0)),
 			_client(_server.address()),
 			_socket(_server.acceptConnection())
 		{
 			_pConnection = std::make_shared<TCPReactorServerConnection>(_socket, _reactor);
-			_pConnection->setRecvMessageCallback([this, &recorder](const TcpReactorConnectionPtr& pConnection)
+			_pConnection->setRecvMessageCallback([this, &recorder, holdBuffer](const TcpReactorConnectionPtr& pConnection)
 			{
 				if (_first)
 				{
 					_first = false;
 					pConnection->buffer().clear();
-					pConnection->suspendUntilWritable();
+					if (holdBuffer) pConnection->holdBuffer();
+					else pConnection->suspendUntilWritable();
 				}
 				else recorder.received(pConnection);
 			});
@@ -333,6 +338,11 @@ namespace
 			return _client;
 		}
 
+		[[nodiscard]] TCPReactorServerConnection& connection()
+		{
+			return *_pConnection;
+		}
+
 	private:
 		ManualReactor _reactor;
 		ServerSocket _server;
@@ -340,6 +350,88 @@ namespace
 		StreamSocket _socket;
 		TcpReactorConnectionPtr _pConnection;
 		bool _first = true;
+	};
+
+
+	[[nodiscard]] std::vector<std::string> partsPassedOn(bool holdBuffer, const std::string& data, std::size_t sendSize)
+		/// Sends data in pieces of sendSize bytes, each read on its own while
+		/// the connection is suspended, or while its buffer is held. Returns the
+		/// parts passed on afterwards, or none if a piece was not received.
+	{
+		std::vector<std::string> parts;
+		Recorder recorder;
+		SuspendedConnection suspended(recorder, 0, holdBuffer);
+		if (!suspended.suspend()) return parts;
+
+		TCPReactorServerConnection& connection = suspended.connection();
+		connection.setRecvMessageCallback([&parts](const TcpReactorConnectionPtr& pConnection)
+		{
+			parts.push_back(pConnection->buffer());
+			pConnection->buffer().clear();
+		});
+		for (std::size_t pos = 0; pos < data.size(); pos += sendSize)
+		{
+			sendAll(suspended.client(), data.substr(pos, sendSize));
+			if (!suspended.deliverReadable()) return parts;
+		}
+		if (!holdBuffer)
+		{
+			suspended.deliverWritable();
+			return parts;
+		}
+		while (connection.appendReceivedOrRelease())
+		{
+			parts.push_back(connection.buffer());
+			connection.buffer().clear();
+		}
+		return parts;
+	}
+
+
+	class ReadingErrorHandler: public TextErrorHandler
+		/// While it handles its first report, lets the connection read
+		/// once on another thread.
+	{
+	public:
+		ReadingErrorHandler() = delete;
+
+		explicit ReadingErrorHandler(SuspendedConnection& connection):
+			_connection(connection)
+		{
+		}
+
+		~ReadingErrorHandler() override
+		{
+			try
+			{
+				_reader.join();
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
+		}
+
+		[[nodiscard]] bool joinReader()
+			/// Waits for the read and returns true if the socket was readable.
+		{
+			_reader.join();
+			return _read;
+		}
+
+	protected:
+		void reported() override
+		{
+			if (reports() != 1) return;
+			_reader.startFunc([this] { _read = _connection.deliverReadable(); });
+			// Bounded: a report of the read waits until this one is handled.
+			static_cast<void>(_reader.tryJoin(1000));
+		}
+
+	private:
+		SuspendedConnection& _connection;
+		Poco::Thread _reader;
+		bool _read = false;
 	};
 
 
@@ -823,6 +915,271 @@ void TCPReactorServerTest::testCloseAfterResponseDiscardLimit()
 }
 
 
+void TCPReactorServerTest::holdAndGiveBackBuffer(bool takeFirst)
+{
+	// What arrives while the buffer is held is kept apart and appended in order.
+	Poco::Event holding;
+	Poco::Event closed;
+	std::atomic<int> receives {0};
+	std::atomic<int> closes {0};
+	TcpReactorConnectionPtr pHeld;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(false));
+	server.setRecvMessageCallback([&receives, &holding, &pHeld, takeFirst](const TcpReactorConnectionPtr& pConnection)
+	{
+		++receives;
+		if (takeFirst) pConnection->buffer().clear();
+		pConnection->holdBuffer();
+		pHeld = pConnection;
+		holding.set();
+	});
+	server.setCloseCallback([&closes, &closed](const TcpReactorConnectionPtr&)
+	{
+		++closes;
+		closed.set();
+	});
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "first");
+	assertTrue (holding.tryWait(10000));
+	sendAll(client, "second");
+	sendAll(client, "third");
+	client.close();
+	bool closedByClient = closed.tryWait(10000);
+	server.stop();
+	assertTrue (closedByClient);
+
+	int appended = 0;
+	while (pHeld->appendReceivedOrRelease()) ++appended;
+	// The two sends can arrive in one read.
+	assertTrue (appended >= 1 && appended <= 2);
+	assertTrue (pHeld->buffer() == std::string(takeFirst ? "" : "first") + "secondthird");
+	assertTrue (receives == 1);
+	assertTrue (closes == 1);
+}
+
+
+void TCPReactorServerTest::testHoldAndGiveBackBuffer()
+{
+	holdAndGiveBackBuffer(false);
+	holdAndGiveBackBuffer(true);
+}
+
+
+void TCPReactorServerTest::testDiscardLimitAfterResponseFromHolderThread()
+{
+	// The holder of the buffer ends the connection after a response.
+	TextErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+	Poco::Event holding;
+	Poco::Event closed;
+	std::atomic<int> closes {0};
+	TcpReactorConnectionPtr pHeld;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPServerParams::Ptr pParams = params(false);
+	pParams->setMaxPendingRequestSize(1024);
+	TCPReactorServer server(ss, pParams);
+	server.setRecvMessageCallback([&holding, &pHeld](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->holdBuffer();
+		pHeld = pConnection;
+		holding.set();
+	});
+	server.setCloseCallback([&closes, &closed](const TcpReactorConnectionPtr&)
+	{
+		++closes;
+		closed.set();
+	});
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "first");
+	assertTrue (holding.tryWait(10000));
+	// dropped or discarded, depending on when it is read
+	sendAll(client, "second");
+	pHeld->closeAfterResponse();
+	bool shutDown = closedByPeer(client);
+	try
+	{
+		sendAll(client, pattern(64*1024));
+	}
+	catch (const Poco::IOException&)
+	{
+		// the server may close before all of it is sent
+	}
+	bool closedByServer = closed.tryWait(10000);
+	server.stop();
+
+	assertTrue (shutDown);
+	assertTrue (closedByServer);
+	assertTrue (closes == 1);
+	assertTrue (handler.reports() == 1);
+	assertTrue (handler.text().find("after the last response") != std::string::npos);
+}
+
+
+void TCPReactorServerTest::testHeldBufferLimitOnAppend()
+{
+	// Within the limit on its own, but not together with the held buffer.
+	static constexpr std::size_t LIMIT {1024};
+	TextErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+	Poco::Event holding;
+	Poco::Event barrierReceived;
+	TcpReactorConnectionPtr pHeld;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPServerParams::Ptr pParams = params(false);
+	pParams->setMaxPendingRequestSize(LIMIT);
+	TCPReactorServer server(ss, pParams);
+	// Later callbacks are for the barrier connection.
+	server.setRecvMessageCallback([&holding, &barrierReceived, &pHeld](const TcpReactorConnectionPtr& pConnection)
+	{
+		if (pHeld == nullptr)
+		{
+			pConnection->holdBuffer();
+			pHeld = pConnection;
+			holding.set();
+		}
+		else
+		{
+			pConnection->buffer().clear();
+			barrierReceived.set();
+		}
+	});
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, pattern(LIMIT/2 + 1));
+	assertTrue (holding.tryWait(10000));
+	sendAll(client, pattern(LIMIT/2));
+	// One reactor thread: after the second round trip the client data is read.
+	StreamSocket barrier(ss.address());
+	for (int i = 0; i < 2; ++i)
+	{
+		sendAll(barrier, "b");
+		assertTrue (barrierReceived.tryWait(10000));
+	}
+	const bool appended = pHeld->appendReceivedOrRelease();
+	const bool closedByServer = closedByPeer(client);
+	server.stop();
+
+	assertTrue (!appended);
+	assertTrue (closedByServer);
+	assertTrue (handler.reports() == 1);
+	assertTrue (handler.text().find("incomplete request exceeds") != std::string::npos);
+}
+
+
+void TCPReactorServerTest::testHeldBufferLimitReportedOnce()
+{
+	// The reactor thread reads while the holder reports the limit.
+	static constexpr std::size_t LIMIT {8192};
+	static constexpr std::size_t KEPT_APART[] {1000, 4096, 3000};
+	Recorder recorder;
+	SuspendedConnection held(recorder, LIMIT, true);
+	ReadingErrorHandler handler(held);
+	ErrorHandlerGuard guard(handler);
+	if (!held.suspend()) fail("buffer not held");
+
+	held.connection().buffer().assign(LIMIT - 500, '-');
+	for (const std::size_t size: KEPT_APART)
+	{
+		sendAll(held.client(), pattern(size));
+		if (!held.deliverReadable()) fail("data not received");
+	}
+	// Read while the limit is reported.
+	sendAll(held.client(), pattern(4096));
+	const bool appended = held.connection().appendReceivedOrRelease();
+	const bool read = handler.joinReader();
+
+	assertTrue (!appended);
+	assertTrue (read);
+	assertTrue (handler.reports() == 1);
+	assertTrue (handler.text().find("incomplete request exceeds 8192 bytes") != std::string::npos);
+	assertTrue (recorder.closedConnections() == 1);
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::appendKeptApartInParts(std::size_t limit, std::size_t heldSize, std::size_t sentSize)
+{
+	// A holder that empties the buffer takes more than the limit in parts.
+	static constexpr std::size_t READ_SIZE {4096};
+	CountingErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+	Recorder recorder;
+	SuspendedConnection held(recorder, limit, true);
+	if (!held.suspend()) fail("buffer not held");
+
+	std::string& buffer = held.connection().buffer();
+	buffer.assign(heldSize, '-');
+	const std::string sent = pattern(sentSize);
+	sendAll(held.client(), sent);
+	while (recorder.closedConnections() == 0 && held.deliverReadable())
+	{
+	}
+	std::string appended;
+	std::size_t appends = 0;
+	std::size_t before = heldSize;
+	while (held.connection().appendReceivedOrRelease())
+	{
+		const std::size_t grown = buffer.size() - before;
+		assertTrue (grown > 0 && grown <= READ_SIZE);
+		appended.append(buffer, before);
+		// a handler that consumed a request
+		buffer.clear();
+		before = 0;
+		++appends;
+	}
+
+	// A read can return less than READ_SIZE.
+	assertTrue (appends >= (sentSize + READ_SIZE - 1)/READ_SIZE);
+	assertTrue (appended == sent);
+	assertTrue (recorder.closedConnections() == 0);
+	assertTrue (handler.reports() == 0);
+}
+
+
+void TCPReactorServerTest::testHeldBufferAppendWithinLimit()
+{
+	appendKeptApartInParts(10000, 5000, 6000);
+}
+
+
+void TCPReactorServerTest::testHeldBufferAppendsInParts()
+{
+	appendKeptApartInParts(64*1024, 0, 10*4096 + 123);
+}
+
+
+void TCPReactorServerTest::smallReadsJoined(bool holdBuffer)
+{
+	static constexpr std::size_t PART_SIZE {4096};
+	const std::string few = pattern(100);
+	assertTrue (partsPassedOn(holdBuffer, few, 1) == std::vector<std::string>{few});
+
+	// not a divisor of PART_SIZE
+	static constexpr std::size_t SEND_SIZE {1000};
+	const std::string many = pattern(10*SEND_SIZE);
+	const std::vector<std::string> parts = partsPassedOn(holdBuffer, many, SEND_SIZE);
+	assertTrue (parts.size() > 1 && parts.size() < many.size()/SEND_SIZE);
+	std::string joined;
+	for (const std::string& part: parts)
+	{
+		assertTrue (part.size() <= PART_SIZE);
+		joined += part;
+	}
+	assertTrue (joined == many);
+}
+
+
+void TCPReactorServerTest::testHeldBufferJoinsSmallReads()
+{
+	smallReadsJoined(true);
+}
+
+
 bool TCPReactorServerTest::acceptedNoDelay(const TCPServerParams::Ptr& pParams)
 {
 	std::promise<bool> noDelay;
@@ -902,8 +1259,15 @@ void TCPReactorServerTest::testSuspendKeepsReceivedData()
 
 	connection.deliverWritable();
 	assertTrue (recorder.data() == data);
-	assertTrue (recorder.receives() == reads);
+	// small reads are passed on together
+	assertTrue (recorder.receives() > 1 && recorder.receives() <= reads);
 	assertTrue (recorder.closedConnections() == 0);
+}
+
+
+void TCPReactorServerTest::testSuspendJoinsSmallReads()
+{
+	smallReadsJoined(false);
 }
 
 
@@ -1076,10 +1440,19 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDiscardLimit);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendCallsAgainWhenWritable);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendKeepsReceivedData);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendJoinsSmallReads);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDropsReceivedParts);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionReset);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionResetInReactor);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionPendingLimit);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCanSendPollsAfterBudget);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHoldAndGiveBackBuffer);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDiscardLimitAfterResponseFromHolderThread);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferLimitOnAppend);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferLimitReportedOnce);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferAppendWithinLimit);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferAppendsInParts);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferJoinsSmallReads);
 
 	return pSuite;
 }
