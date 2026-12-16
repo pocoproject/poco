@@ -72,15 +72,16 @@ namespace
 }
 
 
-HTTPServerConnection::HTTPServerConnection(const StreamSocket& socket, HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory):
+HTTPServerConnection::HTTPServerConnection(const StreamSocket& socket, HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory, const HTTPServer* pServer):
 	TCPServerConnection(socket),
 	_pParams(pParams),
 	_pFactory(pFactory),
+	_pServer(pServer),
 	_stopped(false)
 {
 	poco_check_ptr (pFactory);
 
-	_pFactory->serverStopped += Poco::delegate(this, &HTTPServerConnection::onServerStopped);
+	_pFactory->serverStopped += Poco::delegate(this, &HTTPServerConnection::onFactoryServerStopped);
 }
 
 
@@ -88,7 +89,7 @@ HTTPServerConnection::~HTTPServerConnection()
 {
 	try
 	{
-		_pFactory->serverStopped -= Poco::delegate(this, &HTTPServerConnection::onServerStopped);
+		_pFactory->serverStopped -= Poco::delegate(this, &HTTPServerConnection::onFactoryServerStopped);
 	}
 	catch (...)
 	{
@@ -201,6 +202,13 @@ void HTTPServerConnection::sendErrorResponse(HTTPServerSession& session, HTTPRes
 	response.setKeepAlive(false);
 	response.send();
 	session.setKeepAlive(false);
+}
+
+
+void HTTPServerConnection::onFactoryServerStopped(const void* pSender, const bool& abortCurrent)
+{
+	// The pointer only identifies the server, which the connection can outlive.
+	if (_pServer == nullptr || pSender == _pServer) onServerStopped(abortCurrent);
 }
 
 

@@ -90,6 +90,9 @@ public:
 		/// complete. If abortCurrent is true, the underlying sockets of
 		/// all client connections are shut down, causing all requests
 		/// to abort.
+		///
+		/// Connections of other servers that share the
+		/// HTTPRequestHandlerFactory are not affected.
 
 private:
 	HTTPRequestHandlerFactory::Ptr _pFactory;

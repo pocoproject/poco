@@ -30,6 +30,7 @@
 namespace Poco::Net {
 
 
+class HTTPServer;
 class HTTPServerSession;
 
 
@@ -38,8 +39,11 @@ class Net_API HTTPServerConnection: public TCPServerConnection
 	/// connections.
 {
 public:
-	HTTPServerConnection(const StreamSocket& socket, HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory);
+	HTTPServerConnection(const StreamSocket& socket, HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory, const HTTPServer* pServer = nullptr);
 		/// Creates the HTTPServerConnection.
+		///
+		/// Only HTTPServer::stopAll() of pServer stops the connection; without a
+		/// server, every serverStopped event of the factory does.
 
 	~HTTPServerConnection() override;
 		/// Destroys the HTTPServerConnection.
@@ -52,8 +56,11 @@ protected:
 	void onServerStopped(const bool& abortCurrent);
 
 private:
+	void onFactoryServerStopped(const void* pSender, const bool& abortCurrent);
+
 	HTTPServerParams::Ptr          _pParams;
 	HTTPRequestHandlerFactory::Ptr _pFactory;
+	const HTTPServer*              _pServer;
 	std::atomic<bool> _stopped;
 	Poco::FastMutex _mutex;
 };

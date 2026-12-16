@@ -61,6 +61,8 @@ public:
 
 protected:
 	Poco::BasicEvent<const bool> serverStopped;
+		/// Fired by HTTPServer::stopAll(), with the server as sender and abortCurrent
+		/// as argument. The connections of an HTTPServer ignore every other sender.
 
 private:
 	HTTPRequestHandlerFactory(const HTTPRequestHandlerFactory&);

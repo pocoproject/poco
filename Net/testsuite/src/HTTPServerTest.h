@@ -63,6 +63,9 @@ public:
 	void testParallelKeepAliveSessions();
 	void testDestroyRunningSubclass();
 	void testStopEndsIdleKeepAliveConnection();
+	void testStopKeepsIdleConnectionOfOtherServer();
+	void testStopKeepsRequestOfOtherServer();
+	void testFactoryStopsConnectionWithoutServer();
 	void testSocketMovedOut();
 	void testSocketMovedOutThrows();
 	void testSocketDetachedThrows();
