@@ -50,8 +50,10 @@
 #include "Poco/Delegate.h"
 #include "Poco/ErrorHandler.h"
 #include "Poco/Bugcheck.h"
+#include <concepts>
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -3658,6 +3660,214 @@ void SQLiteTest::testRecordSetValueComparisonConverts()
 }
 
 
+void SQLiteTest::testRecordSetSwap()
+{
+	static_assert(std::is_nothrow_swappable_v<RecordSet>);
+
+	Session session(Poco::Data::SQLite::Connector::KEY, "dummy.db");
+	session << "DROP TABLE IF EXISTS SwapPeople", now;
+	session << "DROP TABLE IF EXISTS SwapCities", now;
+	session << "CREATE TABLE SwapPeople (Name VARCHAR(30), Age INTEGER)", now;
+	session << "CREATE TABLE SwapCities (City VARCHAR(30), Code VARCHAR(10), Pop INTEGER)", now;
+	session << "INSERT INTO SwapPeople VALUES ('Lisa', 10), ('Bart', 12), ('Marge', 40)", now;
+	session << "INSERT INTO SwapCities VALUES ('Shelbyville', 'SH', 25000), ('Springfield', 'SP', 30000)", now;
+
+	Statement peopleStmt = (session << "SELECT Name, Age FROM SwapPeople ORDER BY Age", now);
+	Statement citiesStmt = (session << "SELECT City, Code, Pop FROM SwapCities ORDER BY City", now);
+
+	RecordSet rs1(peopleStmt);
+	RowFilter::Ptr pFilter1 = new RowFilter(&rs1);
+	pFilter1->add("Age", RowFilter::VALUE_LESS_THAN, 30);
+	rs1.setTotalRowCount(300);
+	// populate cached rows and move cursor to row 1 ("Bart")
+	const Row* pPeopleRow0 = &rs1.row(0);
+	assertEqual ("Lisa"s, rs1.row(0)[0].convert<std::string>());
+	assertEqual ("Bart"s, rs1.row(1)[0].convert<std::string>());
+	assertTrue (rs1.moveFirst());
+	assertTrue (rs1.moveNext());
+	assertEqual ("Bart"s, rs1["Name"].convert<std::string>());
+
+	RecordSet rs2(citiesStmt);
+	rs2.setTotalRowCount(200);
+	// populate cached row and move cursor to row 1 ("Springfield")
+	const Row* pCitiesRow0 = &rs2.row(0);
+	assertEqual ("Shelbyville"s, rs2.row(0)[0].convert<std::string>());
+	assertTrue (rs2.moveLast());
+	assertEqual ("Springfield"s, rs2["City"].convert<std::string>());
+
+	auto assertHasPeople = [&](RecordSet& rs)
+	{
+		assertEqual (2u, rs.columnCount());
+		assertEqual ("Name"s, rs.columnName(0));
+		assertEqual (3u, rs.extractedRowCount());
+		assertEqual (2u, rs.rowCount());
+		assertEqual (300u, rs.getTotalRowCount());
+		assertTrue (rs.isFiltered());
+		assertEqual ("Bart"s, rs["Name"].convert<std::string>());
+		assertEqual (12, rs["Age"].convert<int>());
+		assertTrue (pPeopleRow0 == &rs.row(0));
+		assertEqual ("Lisa"s, rs.row(0)[0].convert<std::string>());
+		assertEqual ("Bart"s, rs.row(1)[0].convert<std::string>());
+
+		const RecordSet& crs = rs;
+		assertTrue (crs.begin() != crs.end());
+		std::vector<std::string> names;
+		for (auto& row: rs)
+		{
+			names.push_back(row[0].convert<std::string>());
+		}
+		assertEqual (2u, names.size());
+		assertEqual ("Lisa"s, names[0]);
+		assertEqual ("Bart"s, names[1]);
+	};
+
+	auto assertHasCities = [&](RecordSet& rs)
+	{
+		assertEqual (3u, rs.columnCount());
+		assertEqual ("City"s, rs.columnName(0));
+		assertEqual (2u, rs.extractedRowCount());
+		assertEqual (2u, rs.rowCount());
+		assertEqual (200u, rs.getTotalRowCount());
+		assertFalse (rs.isFiltered());
+		assertEqual ("Springfield"s, rs["City"].convert<std::string>());
+		assertEqual ("SP"s, rs["Code"].convert<std::string>());
+		assertTrue (pCitiesRow0 == &rs.row(0));
+		assertEqual ("Shelbyville"s, rs.row(0)[0].convert<std::string>());
+		assertEqual ("Springfield"s, rs.row(1)[0].convert<std::string>());
+
+		const RecordSet& crs = rs;
+		assertTrue (crs.begin() != crs.end());
+		std::vector<std::string> cities;
+		for (auto& row: rs)
+		{
+			cities.push_back(row[0].convert<std::string>());
+		}
+		assertEqual (2u, cities.size());
+		assertEqual ("Shelbyville"s, cities[0]);
+		assertEqual ("Springfield"s, cities[1]);
+	};
+
+	// retain const begin()/end() references across swap to verify identity preservation
+	const RecordSet& crs1 = rs1;
+	const RecordSet& crs2 = rs2;
+	RecordSet::ConstIterator& rs1BeginRef = crs1.begin();
+	RecordSet::ConstIterator& rs1EndRef = crs1.end();
+	RecordSet::ConstIterator& rs2BeginRef = crs2.begin();
+	RecordSet::ConstIterator& rs2EndRef = crs2.end();
+
+	// 1. member swap
+	rs1.swap(rs2);
+	assertHasCities(rs1);
+	assertHasPeople(rs2);
+	assertTrue (&rs1BeginRef == &crs1.begin());
+	assertTrue (&rs1EndRef == &crs1.end());
+	assertTrue (&rs2BeginRef == &crs2.begin());
+	assertTrue (&rs2EndRef == &crs2.end());
+	assertTrue (rs1BeginRef != rs1EndRef);
+	assertEqual ("Shelbyville"s, (*rs1BeginRef)[0].convert<std::string>());
+	assertTrue (rs2BeginRef != rs2EndRef);
+	assertEqual ("Lisa"s, (*rs2BeginRef)[0].convert<std::string>());
+
+	// 2. qualified free swap
+	Poco::Data::swap(rs1, rs2);
+	assertHasPeople(rs1);
+	assertHasCities(rs2);
+
+	// 3. unqualified ADL swap (no using namespace Poco::Data here)
+	swap(rs1, rs2);
+	assertHasCities(rs1);
+	assertHasPeople(rs2);
+
+	// 4. using std::swap + unqualified swap
+	using std::swap;
+	swap(rs1, rs2);
+	assertHasPeople(rs1);
+	assertHasCities(rs2);
+
+	// 5. std::ranges::swap
+	std::ranges::swap(rs1, rs2);
+	assertHasCities(rs1);
+	assertHasPeople(rs2);
+
+	// 6. swap populated with empty recordset, preserving retained const iterator references
+	Statement emptyStmt = (session << "SELECT Name, Age FROM SwapPeople WHERE Age > 100", now);
+	RecordSet emptyRs(emptyStmt);
+	const RecordSet& cEmptyRs = emptyRs;
+	RecordSet::ConstIterator& emptyBeginRef = cEmptyRs.begin();
+	RecordSet::ConstIterator& emptyEndRef = cEmptyRs.end();
+	assertTrue (emptyBeginRef == emptyEndRef);
+	assertEqual (0u, emptyRs.rowCount());
+
+	emptyRs.swap(rs2);
+	assertHasPeople(emptyRs);
+	assertTrue (&emptyBeginRef == &cEmptyRs.begin());
+	assertTrue (&emptyEndRef == &cEmptyRs.end());
+	assertTrue (emptyBeginRef != emptyEndRef);
+	assertEqual ("Lisa"s, (*emptyBeginRef)[0].convert<std::string>());
+	assertTrue (&rs2BeginRef == &crs2.begin());
+	assertTrue (&rs2EndRef == &crs2.end());
+	assertTrue (rs2BeginRef == rs2EndRef);
+	assertTrue (rs2.begin() == rs2.end());
+	assertEqual (0u, rs2.rowCount());
+	assertFalse (rs2.isFiltered());
+
+	// 7. retained const iterator references and filter stay bound to survivor after temp is destroyed
+	Statement byNameStmt = (session << "SELECT Name, Age FROM SwapPeople ORDER BY Name", now);
+	RecordSet survivor(emptyStmt);
+	const RecordSet& cSurvivor = survivor;
+	RecordSet::ConstIterator& survBeginRef = cSurvivor.begin();
+	RecordSet::ConstIterator& survEndRef = cSurvivor.end();
+	assertTrue (survBeginRef == survEndRef);
+	RowFilter::Ptr pSurvFilter;
+	RowFilter::Ptr pSurvChild;
+	{
+		RecordSet temp(byNameStmt);
+		pSurvFilter = new RowFilter(&temp);
+		pSurvFilter->add("Age", RowFilter::VALUE_LESS_THAN, 30);
+		pSurvChild = new RowFilter(pSurvFilter, RowFilter::OP_AND);
+		pSurvChild->add("Age", RowFilter::VALUE_GREATER_THAN, 10);
+		assertEqual (1u, temp.rowCount());
+		assertEqual ("Bart"s, temp.row(0)[0].convert<std::string>());
+		assertTrue (temp.moveFirst());
+		assertEqual ("Bart"s, temp["Name"].convert<std::string>());
+		survivor.swap(temp);
+	}
+
+	assertEqual (1u, survivor.rowCount());
+	assertTrue (survivor.isFiltered());
+	assertEqual ("Bart"s, survivor["Name"].convert<std::string>());
+	assertTrue (&survBeginRef == &cSurvivor.begin());
+	assertTrue (&survEndRef == &cSurvivor.end());
+	assertTrue (survBeginRef != survEndRef);
+	assertEqual ("Bart"s, (*survBeginRef)[0].convert<std::string>());
+	std::vector<std::string> survivorNames;
+	for (RecordSet::Iterator it = survBeginRef; it != survEndRef; ++it)
+	{
+		survivorNames.push_back((*it)[0].convert<std::string>());
+	}
+	assertEqual (1u, survivorNames.size());
+	assertEqual ("Bart"s, survivorNames[0]);
+	assertTrue (survivor.begin() != survivor.end());
+	assertTrue (pSurvFilter->isAllowed(0));
+	assertFalse (pSurvFilter->isAllowed(1));
+	assertFalse (pSurvFilter->isAllowed(2));
+	std::ostringstream os;
+	os << survivor;
+	assertTrue (os.str().find("Bart") != std::string::npos);
+	assertTrue (os.str().find("Lisa") == std::string::npos);
+	assertTrue (os.str().find("Marge") == std::string::npos);
+
+	// mutating the filter rewinds the surviving recordset without touching destroyed temp
+	pSurvFilter->removeFilter(pSurvChild);
+	assertEqual (2u, survivor.rowCount());
+	assertEqual ("Bart"s, survivor["Name"].convert<std::string>());
+	assertTrue (survivor.moveNext());
+	assertEqual ("Lisa"s, survivor["Name"].convert<std::string>());
+	assertFalse (survivor.moveNext());
+	assertTrue (1 == pSurvChild->referenceCount());
+}
+
+
 void SQLiteTest::testOpenConnected()
 {
 	Session session (Poco::Data::SQLite::Connector::KEY, "dummy.db");
@@ -5605,6 +5815,7 @@ CppUnit::Test* SQLiteTest::suite()
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterNull);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetFilterComparandOfOtherKind);
 	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetValueComparisonConverts);
+	CppUnit_addTest(pSuite, SQLiteTest, testRecordSetSwap);
 	CppUnit_addTest(pSuite, SQLiteTest, testOpenConnected);
 	CppUnit_addTest(pSuite, SQLiteTest, testReconnectTimeout);
 	CppUnit_addTest(pSuite, SQLiteTest, testStatementAfterReconnect);
