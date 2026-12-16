@@ -39,6 +39,7 @@ cp bin/Crypto-x509-fuzzer $OUT/crypto_x509_fuzzer
 cp bin/Crypto-key-fuzzer $OUT/crypto_key_fuzzer
 cp bin/BSON-document-fuzzer $OUT/bson_document_fuzzer
 cp bin/BSON-decimal128-fuzzer $OUT/bson_decimal128_fuzzer
+cp bin/BSON-literal-parser-fuzzer $OUT/bson_literal_parser_fuzzer
 
 # Seed corpus
 zip -q -r -j $OUT/mail_message_fuzzer_seed_corpus.zip $SRC/poco/Net/fuzzing/seed/Mail
@@ -63,6 +64,7 @@ zip -q -r -j $OUT/crypto_x509_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/se
 zip -q -r -j $OUT/crypto_key_fuzzer_seed_corpus.zip $SRC/poco/Crypto/fuzzing/seed/Key
 zip -q -r -j $OUT/bson_document_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/Document
 zip -q -r -j $OUT/bson_decimal128_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/Decimal128
+zip -q -r -j $OUT/bson_literal_parser_fuzzer_seed_corpus.zip $SRC/poco/BSON/fuzzing/seed/LiteralParser
 
 # Dictionaries
 cp $SRC/poco/XML/fuzzing/xml.dict $OUT/xml_parser_fuzzer.dict
@@ -84,3 +86,4 @@ cp $SRC/poco/Crypto/fuzzing/x509.dict $OUT/crypto_x509_fuzzer.dict
 cp $SRC/poco/Crypto/fuzzing/pem.dict $OUT/crypto_key_fuzzer.dict
 cp $SRC/poco/BSON/fuzzing/bson.dict $OUT/bson_document_fuzzer.dict
 cp $SRC/poco/BSON/fuzzing/decimal128.dict $OUT/bson_decimal128_fuzzer.dict
+cp $SRC/poco/BSON/fuzzing/literal.dict $OUT/bson_literal_parser_fuzzer.dict

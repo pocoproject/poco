@@ -5,8 +5,8 @@
 // Package: BSON
 // Module:  WriteContext
 //
-// The operation that runs on a writer, and the access of the inline functions of the BSON
-// headers to the private members of Writer.
+// The context of a write operation of writeDocument() and the BSON literals, and their access
+// to the private members of Writer.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -30,8 +30,20 @@ namespace Poco::BSON::Impl {
 	// Used by the inline functions of the BSON headers: no part of the public interface.
 
 
+struct WriteContext
+	/// The state of one operation, shared by every nested write of it.
+{
+	Writer& writer;
+	const char* pGuardBegin; /// views that reach into [pGuardBegin, pGuardEnd) are refused as values
+	const char* pGuardEnd;
+	int level;               /// the level of the document or array that is open for writing
+};
+
+
 struct Access
-	/// Gives the inline functions of the BSON headers access to the private members of Writer.
+	/// Gives the inline functions of the BSON headers access to the private members of Writer and
+	/// of the classes of Builder.h and Literal.h; the member templates are defined in
+	/// Builder.h and Literal.h.
 {
 	Access() = delete;
 
@@ -52,14 +64,26 @@ struct Access
 	template <typename T>
 	static void appendTraitsValue(Writer& writer, ElementName name, const T& value);
 		/// Appends an element with the value that the traits of T write, as the public appends do.
+
+	template <typename B>
+	[[nodiscard]] static decltype(auto) literalArguments(const B& literal) noexcept;
+		/// Returns the arguments of literal: std::tuple<> for a Literal, the tuple of a BoundLiteral.
+
+	template <typename T, typename... A>
+	[[nodiscard]] static T make(A&&... arguments);
+		/// Constructs T, a SubDocument, a SubArray or a ValueWriter, with its private constructor.
+
+	template <typename V>
+	[[nodiscard]] static bool valueWritten(const V& valueWriter) noexcept;
+		/// Returns true if valueWriter, a ValueWriter, has written its value.
 };
 
 
 class Operation
-	/// Runs an operation on a writer from its construction to its destruction. While it runs, a
-	/// growth keeps the buffer that was current at its start until the operation ends, truncate()
-	/// does not go below the size at its start, and clear() and the moves are programming errors
-	/// (poco_assert).
+	/// Runs an operation on a writer, such as writeDocument(), from its construction
+	/// to its destruction. While it runs, a growth keeps the buffer that was current at its start
+	/// until the operation ends, truncate() does not go below the size at its start, and clear()
+	/// and the moves are programming errors (poco_assert).
 {
 public:
 	Operation() = delete;
@@ -77,6 +101,11 @@ public:
 private:
 	Writer& _writer;
 };
+
+
+[[nodiscard]] WriteContext startContext(Writer& writer) noexcept;
+	/// Returns the context of an operation that starts on writer: the level 0, and the free
+	/// capacity of the buffer as the guard.
 
 
 //
@@ -130,6 +159,16 @@ inline Operation::Operation(Writer& writer):
 inline Operation::~Operation()
 {
 	Access::endOperation(_writer);
+}
+
+
+inline WriteContext startContext(Writer& writer) noexcept
+{
+	return {
+		.writer = writer,
+		.pGuardBegin = writer.bytes().data() + writer.size(),
+		.pGuardEnd = writer.bytes().data() + writer.capacity(),
+		.level = 0};
 }
 
 

@@ -50,6 +50,30 @@ inline constexpr std::size_t DECIMAL_BASE = 10;
 }
 
 
+[[nodiscard]] constexpr std::size_t indexDigitsBelow(std::size_t end) noexcept
+	/// Returns the number of decimal digits of the indexes 0 to end - 1 together.
+{
+	// Every index has one digit, and one more for each power of ten from 10 on that it reaches.
+	std::size_t digits = end;
+	std::size_t power = DECIMAL_BASE;
+	while (power < end)
+	{
+		digits += end - power;
+		if (power > end / DECIMAL_BASE)
+			break;
+		power *= DECIMAL_BASE;
+	}
+	return digits;
+}
+
+
+[[nodiscard]] constexpr std::size_t indexNamesSize(std::size_t first, std::size_t count) noexcept
+	/// Returns the size of the names of the indexes first to first + count - 1 with their terminators.
+{
+	return count + indexDigitsBelow(first + count) - indexDigitsBelow(first);
+}
+
+
 inline constexpr std::size_t ARRAY_INDEX_TABLE_SIZE = 1000;
 inline constexpr std::size_t ARRAY_INDEX_TABLE_DIGITS = 3;
 	/// The number of digits of the largest index in the table.

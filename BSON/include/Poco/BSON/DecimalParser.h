@@ -29,6 +29,15 @@
 namespace Poco::BSON::Impl {
 
 
+inline constexpr Poco::Int64 EXPONENT_SATURATION = 100000000000000000;
+	/// Above this, the exponent in the text of a number is no longer computed: no coefficient
+	/// that a text can hold brings it into range, and every sum stays within Int64.
+
+[[nodiscard]] constexpr Poco::Int64 saturatedExponent(std::string_view text) noexcept;
+	/// Returns the exponent text, an optional sign and decimal digits, as a number whose
+	/// magnitude saturates above EXPONENT_SATURATION.
+
+
 class DecimalParser
 	/// Parses the string form of a Decimal128 value at compile time or run time.
 	/// Used by Decimal128::fromString(): no part of the public interface.
@@ -74,10 +83,6 @@ public:
 		/// Decimal128 VALUE_TOO_LARGE. The other errors are syntax errors.
 
 private:
-	static constexpr Poco::Int64 EXPONENT_SATURATION = 100000000000000000;
-		/// Above this, the exponent in the text is no longer computed: no coefficient
-		/// that a text can hold brings it into range, and every sum stays within Int64.
-
 	[[nodiscard]] static constexpr bool startsWithKeyword(std::string_view text, std::string_view keyword) noexcept;
 		/// Returns true if text starts with keyword, which is in lower case, in any case.
 
@@ -116,6 +121,20 @@ private:
 //
 // inlines
 //
+constexpr Poco::Int64 saturatedExponent(std::string_view text) noexcept
+{
+	const bool negative = text.starts_with('-');
+	if (negative || text.starts_with('+')) text.remove_prefix(1);
+	Poco::Int64 magnitude = 0;
+	for (const char c: text)
+	{
+		if (magnitude <= EXPONENT_SATURATION)
+			magnitude = magnitude * 10 + (c - '0');
+	}
+	return negative ? -magnitude : magnitude;
+}
+
+
 constexpr DecimalParser::Result DecimalParser::parse(std::string_view text) noexcept
 {
 	using enum Error;
@@ -185,18 +204,12 @@ constexpr void DecimalParser::multiplyAdd(Poco::UInt64& high, Poco::UInt64& low,
 constexpr DecimalParser::Error DecimalParser::parseExponent(std::string_view text, Poco::Int64& exponent) noexcept
 {
 	using enum Error;
-	const bool negative = text.starts_with('-');
-	if (negative || text.starts_with('+')) text.remove_prefix(1);
-	if (text.empty()) return MISSING_EXPONENT_DIGITS;
-	if (text.find_first_not_of("0123456789") != std::string_view::npos) return INVALID_EXPONENT;
+	std::string_view digits = text;
+	if (digits.starts_with('-') || digits.starts_with('+')) digits.remove_prefix(1);
+	if (digits.empty()) return MISSING_EXPONENT_DIGITS;
+	if (digits.find_first_not_of("0123456789") != std::string_view::npos) return INVALID_EXPONENT;
 
-	Poco::Int64 magnitude = 0;
-	for (const char c: text)
-	{
-		if (magnitude <= EXPONENT_SATURATION)
-			magnitude = magnitude * 10 + (c - '0');
-	}
-	exponent = negative ? -magnitude : magnitude;
+	exponent = saturatedExponent(text);
 	return NONE;
 }
 

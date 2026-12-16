@@ -1,0 +1,1 @@
+{"i": {"$numberInt": "-2147483648"}, "l": {"$numberLong": "9223372036854775807"}, "d": {"$numberDouble": "-Infinity"}, "n": {"$numberDecimal": "1.5E+3"}, "e": 2.2250738585072011e-308}

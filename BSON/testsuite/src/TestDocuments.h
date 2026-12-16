@@ -15,11 +15,15 @@
 
 
 #include "Poco/BSON/ArrayIndex.h"
+#include "Poco/BSON/Builder.h"
 #include "Poco/BSON/DocumentView.h"
 #include "Poco/BSON/Format.h"
 #include "Poco/BSON/Writer.h"
+#include <concepts>
+#include <cstddef>
 #include <span>
 #include <string>
+#include <utility>
 
 
 void appendEveryType(Poco::BSON::Writer& writer, Poco::BSON::ArrayIndex* pIndex);
@@ -37,6 +41,15 @@ std::string nested(int levels, Poco::BSON::ElementType type);
 [[nodiscard]] Poco::BSON::DocumentView viewOf(const std::string& bytes);
 	/// Returns the document in bytes.
 
+template <typename F>
+	requires std::invocable<F&, Poco::BSON::Writer&>
+[[nodiscard]] std::string document(F&& writeMembers);
+	/// Returns the bytes of the document whose members writeMembers(Writer&) appends.
+
+template <typename D>
+[[nodiscard]] std::string documentOf(D&& source);
+	/// Returns the bytes of the document that writeDocument() writes for source.
+
 template <typename E, typename F>
 [[nodiscard]] bool throws(const F& function);
 	/// Returns true if function() throws E.
@@ -49,6 +62,27 @@ template <typename E, typename F>
 //
 // inlines
 //
+template <typename F>
+	requires std::invocable<F&, Poco::BSON::Writer&>
+std::string document(F&& writeMembers)
+{
+	Poco::BSON::Writer writer;
+	const std::size_t start = writer.beginDocument();
+	writeMembers(writer);
+	writer.endDocument(start);
+	return written(writer.bytes());
+}
+
+
+template <typename D>
+std::string documentOf(D&& source)
+{
+	Poco::BSON::Writer writer;
+	Poco::BSON::writeDocument(writer, std::forward<D>(source));
+	return written(writer.bytes());
+}
+
+
 template <typename E, typename F>
 bool throws(const F& function)
 {
