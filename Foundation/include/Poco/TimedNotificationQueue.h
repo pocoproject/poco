@@ -129,7 +129,8 @@ public:
 		/// Returns the number of notifications in the queue.
 
 	void clear();
-		/// Removes all notifications from the queue.
+		/// Removes all notifications from the queue. Their destructors
+		/// can use the queue.
 		///
 		/// Calling clear() while another thread executes one of
 		/// the dequeue member functions will result in undefined

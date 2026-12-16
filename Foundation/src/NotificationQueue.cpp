@@ -187,8 +187,7 @@ int NotificationQueue::size() const
 
 void NotificationQueue::clear()
 {
-	FastMutex::ScopedLock lock(_mutex);
-	_nfQueue.clear();
+	const auto discarded = dequeueAll();
 }
 
 

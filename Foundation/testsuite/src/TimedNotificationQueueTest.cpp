@@ -11,8 +11,10 @@
 #include "TimedNotificationQueueTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ReleaseProbe.h"
 #include "Poco/TimedNotificationQueue.h"
 #include "Poco/Notification.h"
+#include "Poco/Thread.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Clock.h"
 
@@ -268,6 +270,18 @@ void TimedNotificationQueueTest::testWaitDequeueTimeout()
 }
 
 
+void TimedNotificationQueueTest::testClearReleasesOutsideLock()
+{
+	TimedNotificationQueue queue;
+	Poco::Thread thread;
+	bool used = false;
+	queue.enqueueNotification(new ReleaseProbe([&queue] { static_cast<void>(queue.size()); }, thread, used), Timestamp());
+	queue.clear();
+	thread.join();
+	assertTrue (used);
+}
+
+
 void TimedNotificationQueueTest::setUp()
 {
 }
@@ -286,6 +300,7 @@ CppUnit::Test* TimedNotificationQueueTest::suite()
 	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testDequeueNext);
 	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testWaitDequeue);
 	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testWaitDequeueTimeout);
+	CppUnit_addTest(pSuite, TimedNotificationQueueTest, testClearReleasesOutsideLock);
 
 	return pSuite;
 }

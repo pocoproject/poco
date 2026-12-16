@@ -156,8 +156,9 @@ int PriorityNotificationQueue::size() const
 
 void PriorityNotificationQueue::clear()
 {
+	NfQueue discarded;
 	FastMutex::ScopedLock lock(_mutex);
-	_nfQueue.clear();
+	discarded.swap(_nfQueue);
 }
 
 

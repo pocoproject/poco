@@ -198,8 +198,9 @@ int TimedNotificationQueue::size() const
 
 void TimedNotificationQueue::clear()
 {
+	NfQueue discarded;
 	FastMutex::ScopedLock lock(_mutex);
-	_nfQueue.clear();
+	discarded.swap(_nfQueue);
 }
 
 

@@ -11,6 +11,7 @@
 #include "PriorityNotificationQueueTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ReleaseProbe.h"
 #include "Poco/PriorityNotificationQueue.h"
 #include "Poco/Notification.h"
 #include "Poco/Thread.h"
@@ -232,6 +233,18 @@ void PriorityNotificationQueueTest::testWakeUpAllBeforeWait()
 }
 
 
+void PriorityNotificationQueueTest::testClearReleasesOutsideLock()
+{
+	PriorityNotificationQueue queue;
+	Poco::Thread thread;
+	bool used = false;
+	queue.enqueueNotification(new ReleaseProbe([&queue] { static_cast<void>(queue.size()); }, thread, used), 1);
+	queue.clear();
+	thread.join();
+	assertTrue (used);
+}
+
+
 void PriorityNotificationQueueTest::setUp()
 {
 	_handled.clear();
@@ -269,6 +282,7 @@ CppUnit::Test* PriorityNotificationQueueTest::suite()
 	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testThreads);
 	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testDefaultQueue);
 	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testWakeUpAllBeforeWait);
+	CppUnit_addTest(pSuite, PriorityNotificationQueueTest, testClearReleasesOutsideLock);
 
 	return pSuite;
 }

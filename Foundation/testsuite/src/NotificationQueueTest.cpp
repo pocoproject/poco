@@ -11,6 +11,7 @@
 #include "NotificationQueueTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "ReleaseProbe.h"
 #include "Poco/NotificationQueue.h"
 #include "Poco/Notification.h"
 #include "Poco/Thread.h"
@@ -456,6 +457,18 @@ void NotificationQueueTest::testDequeueAllConcurrentProducers()
 }
 
 
+void NotificationQueueTest::testClearReleasesOutsideLock()
+{
+	NotificationQueue queue;
+	Poco::Thread thread;
+	bool used = false;
+	queue.enqueueNotification(new ReleaseProbe([&queue] { static_cast<void>(queue.size()); }, thread, used));
+	queue.clear();
+	thread.join();
+	assertTrue (used);
+}
+
+
 CppUnit::Test* NotificationQueueTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("NotificationQueueTest");
@@ -470,6 +483,7 @@ CppUnit::Test* NotificationQueueTest::suite()
 	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllOrder);
 	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllKeepsWaitingThread);
 	CppUnit_addTest(pSuite, NotificationQueueTest, testDequeueAllConcurrentProducers);
+	CppUnit_addTest(pSuite, NotificationQueueTest, testClearReleasesOutsideLock);
 
 	return pSuite;
 }

@@ -124,7 +124,8 @@ public:
 		/// Returns the number of notifications in the queue.
 
 	void clear();
-		/// Removes all notifications from the queue.
+		/// Removes all notifications from the queue. Their destructors
+		/// can use the queue.
 
 	[[nodiscard]] bool hasIdleThreads() const;
 		/// Returns true if the queue has at least one thread waiting
