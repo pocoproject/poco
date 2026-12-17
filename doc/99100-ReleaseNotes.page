@@ -273,6 +273,10 @@ members are removed. The breaking changes below say what to write instead.
     internal. Code that used <*Poco::AutoPtr*> through <*IPAddress.h*> includes <*Poco/AutoPtr.h*>.
     <*addr()*> points into the object, so a pointer taken from a temporary address is invalid after
     the expression.
+  - GH #5540 The build option <*POCO_NET_NO_IPv6*> is removed; Net did not compile with it, and
+    defining it is a compile error. Net requires IPv6 support from the platform.
+    <*POCO_HAVE_IPv6*> is 1 on all platforms, defined in <*Poco/Config.h*> and exported by the
+    CMake target <*Poco::Foundation*>, so application code that tests it compiles its IPv6 branch.
   - GH #5752 <*Poco::Dynamic::VarHolderImpl*>: the constructors of POCO's specializations from a
     value are <*explicit*>; write <*VarHolderImpl<T>(value)*> instead of copy initialization.
   - GH #5752 <*Poco::Dynamic::Var*>, <*Struct*> and <*Poco::Any*> behave differently as follows; the

@@ -396,7 +396,7 @@ public:
 		/// Returns true if the system supports IPv4.
 
 	[[nodiscard]] static bool supportsIPv6();
-		/// Returns true if the system supports IPv6.
+		/// Returns true: Net requires IPv6 support from the platform.
 
 	void init(int af);
 		/// Creates the underlying system socket for the given
@@ -854,11 +854,7 @@ inline bool Socket::supportsIPv4()
 
 inline bool Socket::supportsIPv6()
 {
-#if defined(POCO_HAVE_IPv6)
 	return true;
-#else
-	return false;
-#endif
 }
 
 

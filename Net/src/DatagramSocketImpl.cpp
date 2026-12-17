@@ -31,10 +31,8 @@ DatagramSocketImpl::DatagramSocketImpl(SocketAddress::Family family)
 {
 	if (family == SocketAddress::IPv4)
 		init(AF_INET);
-#if defined(POCO_HAVE_IPv6)
 	else if (family == SocketAddress::IPv6)
 		init(AF_INET6);
-#endif
 // on windows, UDP is not supported for local sockets
 #if defined(POCO_OS_FAMILY_UNIX) && defined(POCO_HAS_UNIX_SOCKET)
 	else if (family == SocketAddress::UNIX_LOCAL)

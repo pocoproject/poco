@@ -132,14 +132,12 @@ SocketAddress::SocketAddress(const struct sockaddr* sockAddr, poco_socklen_t len
 		std::memcpy(&sa, sockAddr, sizeof(sa));
 		setIPv4(sa);
 	}
-#if defined(POCO_HAVE_IPv6)
 	else if (length == sizeof(struct sockaddr_in6) && sockAddr->sa_family == AF_INET6)
 	{
 		struct sockaddr_in6 sa{};
 		std::memcpy(&sa, sockAddr, sizeof(sa));
 		setIPv6(sa);
 	}
-#endif
 #if defined(POCO_HAS_UNIX_SOCKET)
 	else if (length > 0 && length <= sizeof(struct sockaddr_un) && sockAddr->sa_family == AF_UNIX)
 		setLocal(Poco::makeAuto<LocalSocketAddressImpl>(sockAddr, length));
@@ -171,10 +169,8 @@ IPAddress SocketAddress::host() const
 {
 	if (_family == IPv4)
 		return IPAddress(&_addr.v4.sin_addr, sizeof(_addr.v4.sin_addr));
-#if defined(POCO_HAVE_IPv6)
 	else if (_family == IPv6)
 		return IPAddress(&_addr.v6.sin6_addr, sizeof(_addr.v6.sin6_addr), _addr.v6.sin6_scope_id);
-#endif
 	else throw Poco::InvalidAccessException("local socket address does not have host IP address");
 }
 
@@ -183,10 +179,8 @@ Poco::UInt16 SocketAddress::port() const
 {
 	if (_family == IPv4)
 		return ntohs(_addr.v4.sin_port);
-#if defined(POCO_HAVE_IPv6)
 	else if (_family == IPv6)
 		return ntohs(_addr.v6.sin6_port);
-#endif
 	else throw Poco::InvalidAccessException("local socket address does not have port number");
 }
 
@@ -242,7 +236,6 @@ void SocketAddress::init(const IPAddress& hostAddress, Poco::UInt16 portNumber)
 		sa.sin_port = htons(portNumber);
 		setIPv4(sa);
 	}
-#if defined(POCO_HAVE_IPv6)
 	else if (hostAddress.family() == IPAddress::IPv6)
 	{
 		struct sockaddr_in6 sa{};
@@ -253,7 +246,6 @@ void SocketAddress::init(const IPAddress& hostAddress, Poco::UInt16 portNumber)
 		sa.sin6_scope_id = hostAddress.scope();
 		setIPv6(sa);
 	}
-#endif
 	else throw Poco::NotImplementedException("unsupported IP address family");
 }
 
@@ -271,7 +263,7 @@ void SocketAddress::init(const std::string& hostAddress, Poco::UInt16 portNumber
 		HostEntry::AddressList addresses = he.addresses();
 		if (addresses.size() > 0)
 		{
-#if defined(POCO_HAVE_IPv6) && defined(POCO_SOCKETADDRESS_PREFER_IPv4)
+#if defined(POCO_SOCKETADDRESS_PREFER_IPv4)
 			// if we get both IPv4 and IPv6 addresses, prefer IPv4
 			std::stable_sort(addresses.begin(), addresses.end(), AFLT());
 #endif
@@ -433,7 +425,6 @@ void SocketAddress::setIPv4(const struct sockaddr_in& addr) noexcept
 }
 
 
-#if defined(POCO_HAVE_IPv6)
 void SocketAddress::setIPv6(const struct sockaddr_in6& addr) noexcept
 {
 	_pLocal.reset();
@@ -441,7 +432,6 @@ void SocketAddress::setIPv6(const struct sockaddr_in6& addr) noexcept
 	_addr.v6 = addr;
 	_family = IPv6;
 }
-#endif // POCO_HAVE_IPv6
 
 
 #if defined(POCO_HAS_UNIX_SOCKET)

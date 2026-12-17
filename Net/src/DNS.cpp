@@ -372,7 +372,6 @@ void DNS::error(int code, const std::string& arg)
 
 void DNS::aierror(int code, const std::string& arg)
 {
-#if defined(POCO_HAVE_IPv6) || defined(POCO_HAVE_ADDRINFO)
 	switch (code)
 	{
 	case EAI_AGAIN:
@@ -407,9 +406,6 @@ void DNS::aierror(int code, const std::string& arg)
 		throw DNSException("EAI " + NumberFormatter::format(code) + ": " + gai_strerror(code), arg, code);
 #endif
 	}
-#else
-	throw DNSException("EAI " + NumberFormatter::format(code), arg, code);
-#endif // POCO_HAVE_IPv6 || defined(POCO_HAVE_ADDRINFO)
 }
 
 
