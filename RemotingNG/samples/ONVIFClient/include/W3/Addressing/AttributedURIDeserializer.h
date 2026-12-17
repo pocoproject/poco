@@ -17,8 +17,7 @@
 #include "W3/Addressing/AttributedURI.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -56,8 +55,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_W3_Addressing_AttributedURI_INCLUDED

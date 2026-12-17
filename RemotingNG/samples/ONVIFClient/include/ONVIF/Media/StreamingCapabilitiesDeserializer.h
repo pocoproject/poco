@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -67,7 +66,7 @@ public:
 		if (ret) value.setNoRTSPStreaming(gen_noRTSPStreaming);
 	}
 
-	static void deserializeImpl(Deserializer& deser, ONVIF::Media::StreamingCapabilities& value)
+	static void deserializeImpl(Deserializer&, ONVIF::Media::StreamingCapabilities&)
 	{
 		using namespace std::string_literals;
 		
@@ -88,8 +87,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_ONVIF_Media_StreamingCapabilities_INCLUDED

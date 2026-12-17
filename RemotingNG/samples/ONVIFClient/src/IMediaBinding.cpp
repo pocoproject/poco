@@ -12,8 +12,7 @@
 #include "ONVIF/Media/IMediaBinding.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 IMediaBinding::IMediaBinding():
@@ -30,6 +29,5 @@ const Poco::RemotingNG::Identifiable::TypeId& IMediaBinding::remoting__typeId()
 }
 
 
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 

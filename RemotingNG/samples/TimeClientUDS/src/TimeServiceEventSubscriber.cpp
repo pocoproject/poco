@@ -30,12 +30,13 @@ namespace Services {
 class TimeServiceEvent__wakeUpMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit TimeServiceEvent__wakeUpMethodHandler(TimeServiceProxy* pProxy)
+	explicit TimeServiceEvent__wakeUpMethodHandler(TimeServiceProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -68,7 +69,7 @@ TimeServiceEventSubscriber::TimeServiceEventSubscriber(const std::string& uri, T
 }
 
 
-void TimeServiceEventSubscriber::event__wakeUp(const Services::WakeUpEvent& data)
+void TimeServiceEventSubscriber::event__wakeUp(const Services::WakeUpEvent&)
 {
 }
 

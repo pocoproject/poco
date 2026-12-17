@@ -28,12 +28,12 @@ public:
 	explicit TwilioSMSEndpointProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TwilioSMSEndpointProxy.
 
-	~TwilioSMSEndpointProxy() override;
+	~TwilioSMSEndpointProxy() override = default;
 		/// Destroys the TwilioSMSEndpointProxy.
 
 	Twilio::TwilioSMSResponse post(const std::string& accountSID, const std::string& from, const std::string& to, const std::string& body) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

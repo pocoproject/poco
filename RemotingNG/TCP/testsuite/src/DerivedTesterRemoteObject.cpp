@@ -37,7 +37,7 @@ DerivedTesterRemoteObject::~DerivedTesterRemoteObject()
 }
 
 
-std::string DerivedTesterRemoteObject::remoting__enableEvents(Poco::RemotingNG::Listener::Ptr pListener, bool enable)
+std::string DerivedTesterRemoteObject::remoting__enableEvents(Poco::RemotingNG::Listener::Ptr, bool)
 {
 	return std::string();
 }

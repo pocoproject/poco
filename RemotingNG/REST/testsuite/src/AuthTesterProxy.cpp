@@ -27,11 +27,6 @@ AuthTesterProxy::AuthTesterProxy(const Poco::RemotingNG::Identifiable::ObjectId&
 }
 
 
-AuthTesterProxy::~AuthTesterProxy()
-{
-}
-
-
 Object AuthTesterProxy::get(int id, const std::string& options)
 {
 	using namespace std::string_literals;

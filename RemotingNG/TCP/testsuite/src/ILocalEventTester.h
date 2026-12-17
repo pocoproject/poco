@@ -35,7 +35,7 @@ public:
 	virtual int echo(int i) = 0;
 		/// Returns i.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -59,7 +58,7 @@ public:
 		
 	}
 
-	static void deserializeImpl(Deserializer& deser, ONVIF::AudioOutput& value)
+	static void deserializeImpl(Deserializer&, ONVIF::AudioOutput&)
 	{
 		using namespace std::string_literals;
 		
@@ -84,8 +83,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_ONVIF_AudioOutput_INCLUDED

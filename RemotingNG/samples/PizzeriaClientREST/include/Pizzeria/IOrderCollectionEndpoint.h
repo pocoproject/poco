@@ -42,7 +42,7 @@ public:
 	virtual Pizzeria::Order post(const Pizzeria::Order& order) = 0;
 		/// Creates a new Order.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

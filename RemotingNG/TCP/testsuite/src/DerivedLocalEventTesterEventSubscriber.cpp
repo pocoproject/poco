@@ -24,12 +24,13 @@
 class DerivedLocalEventTesterEvent__derivedEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit DerivedLocalEventTesterEvent__derivedEventMethodHandler(DerivedLocalEventTesterProxy* pProxy)
+	explicit DerivedLocalEventTesterEvent__derivedEventMethodHandler(DerivedLocalEventTesterProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -73,7 +74,7 @@ DerivedLocalEventTesterEventSubscriber::DerivedLocalEventTesterEventSubscriber(c
 }
 
 
-void DerivedLocalEventTesterEventSubscriber::event__derivedEvent(std::string& data)
+void DerivedLocalEventTesterEventSubscriber::event__derivedEvent(std::string&)
 {
 }
 

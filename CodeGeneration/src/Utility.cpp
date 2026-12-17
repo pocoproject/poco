@@ -32,6 +32,18 @@
 namespace Poco::CodeGeneration {
 
 
+namespace
+{
+	[[nodiscard]] std::string nestedNameSpace(const std::string& nameSpace)
+		/// Returns the names of the ':'-separated nameSpace joined with "::",
+		/// as written in a nested namespace definition.
+	{
+		Poco::StringTokenizer tok(nameSpace, ":", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
+		return Poco::cat(std::string("::"), tok.begin(), tok.end());
+	}
+}
+
+
 const std::string Utility::HFILEEXTENSION(".h");
 const std::string Utility::CPPFILEEXTENSION(".cpp");
 const std::string Utility::REMOTE("remote");
@@ -542,30 +554,20 @@ std::string Utility::resolveParamDecl(const Poco::CppParser::NameSpace* pParent,
 
 void Utility::writeNameSpaceBegin(std::ostream& out, const std::string& nameSpace)
 {
-	if (!nameSpace.empty())
+	const std::string nestedName = nestedNameSpace(nameSpace);
+	if (!nestedName.empty())
 	{
-		Poco::StringTokenizer aTok(nameSpace, ":", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-		int nsCnt = static_cast<int>(aTok.count());
-
-		for (int i = 0; i < nsCnt; ++i)
-		{
-			out << "namespace " << aTok[i] << " {" << std::endl;
-		}
+		out << "namespace " << nestedName << " {\n";
 	}
 }
 
 
 void Utility::writeNameSpaceEnd(std::ostream& out, const std::string& nameSpace)
 {
-	if (!nameSpace.empty())
+	const std::string nestedName = nestedNameSpace(nameSpace);
+	if (!nestedName.empty())
 	{
-		Poco::StringTokenizer aTok(nameSpace, ":", Poco::StringTokenizer::TOK_IGNORE_EMPTY | Poco::StringTokenizer::TOK_TRIM);
-		int nsCnt = static_cast<int>(aTok.count());
-
-		for (int i = 0; i < nsCnt; ++i)
-		{
-			out << "}" << std::endl;
-		}
+		out << "} // namespace " << nestedName << "\n";
 	}
 }
 

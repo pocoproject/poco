@@ -25,7 +25,7 @@ public:
 	explicit TesterProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a TesterProxy.
 
-	~TesterProxy() override;
+	~TesterProxy() override = default;
 		/// Destroys the TesterProxy.
 
 	void delete_(int id) override;
@@ -36,7 +36,7 @@ public:
 
 	Object put(int id, const Object& object) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	static const std::string DEFAULT_NS;

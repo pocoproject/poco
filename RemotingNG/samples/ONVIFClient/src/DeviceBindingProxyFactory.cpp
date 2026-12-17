@@ -12,8 +12,7 @@
 #include "ONVIF/Device/DeviceBindingProxyFactory.h"
 
 
-namespace ONVIF {
-namespace Device {
+namespace ONVIF::Device {
 
 
 DeviceBindingProxyFactory::DeviceBindingProxyFactory():
@@ -29,6 +28,5 @@ Poco::RemotingNG::Proxy* DeviceBindingProxyFactory::createProxy(const Poco::Remo
 }
 
 
-} // namespace Device
-} // namespace ONVIF
+} // namespace ONVIF::Device
 

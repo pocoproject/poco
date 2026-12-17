@@ -26,9 +26,8 @@ namespace
 
 
 OrderEndpointClientHelper::OrderEndpointClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("Pizzeria.OrderEndpoint", new OrderEndpointProxyFactory);
 }
 

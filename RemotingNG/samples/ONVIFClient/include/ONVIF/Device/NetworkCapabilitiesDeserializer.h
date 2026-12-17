@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/TypeDeserializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -79,7 +78,7 @@ public:
 		if (ret) value.setDHCPv6(gen_dHCPv6);
 	}
 
-	static void deserializeImpl(Deserializer& deser, ONVIF::Device::NetworkCapabilities& value)
+	static void deserializeImpl(Deserializer&, ONVIF::Device::NetworkCapabilities&)
 	{
 		using namespace std::string_literals;
 		
@@ -104,8 +103,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_ONVIF_Device_NetworkCapabilities_INCLUDED

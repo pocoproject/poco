@@ -14,8 +14,7 @@
 #include "Poco/SingletonHolder.h"
 
 
-namespace ONVIF {
-namespace DeviceIO {
+namespace ONVIF::DeviceIO {
 
 
 namespace
@@ -25,9 +24,8 @@ namespace
 
 
 DeviceIOBindingClientHelper::DeviceIOBindingClientHelper():
-	_pORB(nullptr)
+	_pORB(&Poco::RemotingNG::ORB::instance())
 {
-	_pORB = &Poco::RemotingNG::ORB::instance();
 	_pORB->registerProxyFactory("ONVIF.DeviceIO.DeviceIOBinding", new DeviceIOBindingProxyFactory);
 }
 
@@ -52,6 +50,5 @@ DeviceIOBindingClientHelper& DeviceIOBindingClientHelper::instance()
 }
 
 
-} // namespace DeviceIO
-} // namespace ONVIF
+} // namespace ONVIF::DeviceIO
 

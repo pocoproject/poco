@@ -12,8 +12,7 @@
 #include "ONVIF/Device/IDeviceBinding.h"
 
 
-namespace ONVIF {
-namespace Device {
+namespace ONVIF::Device {
 
 
 IDeviceBinding::IDeviceBinding():
@@ -30,6 +29,5 @@ const Poco::RemotingNG::Identifiable::TypeId& IDeviceBinding::remoting__typeId()
 }
 
 
-} // namespace Device
-} // namespace ONVIF
+} // namespace ONVIF::Device
 

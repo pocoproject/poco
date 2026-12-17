@@ -76,6 +76,7 @@ void EventSubscriberGenerator::structStart(const Poco::CppParser::Struct* pStruc
 	// add a method virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const
 	Poco::CppParser::Function* pTypeId = new Poco::CppParser::Function("virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId", _pStruct);
 	pTypeId->makeConst();
+	pTypeId->setAttributeList("[[nodiscard]]");
 	pTypeId->makeInline();
 
 	// add a member: static const std::string DEFAULT_NS;
@@ -191,6 +192,9 @@ void EventSubscriberGenerator::generateEventFunction(const Poco::CppParser::Func
 	pInvoke->addParameter(pParam1);
 	pInvoke->addParameter(pParam2);
 	pInvoke->addParameter(pParam3);
+	if (isOneWayMethod(pFuncOld, _currentFctOneWayProperty))
+		_cppGen.omitParameterName(pParam1);
+	_cppGen.omitParameterName(pParam3);
 
 	// don't append the real method name. Use the renamed version!
 	CodeGenerator::Properties funcProps;
@@ -200,7 +204,6 @@ void EventSubscriberGenerator::generateEventFunction(const Poco::CppParser::Func
 	_methodHandlers.insert(std::make_pair(aName, pStruct));
 	Poco::CodeGeneration::GeneratorEngine e;
 	e.registerCallback("invoke", &EventSubscriberGenerator::invokeCodeGen);
-	e.registerCallback(className, &EventSubscriberGenerator::mhctorCodeGen);
 	AbstractGenerator* pGen = this;
 	e.generate(pStruct, _cppGen, reinterpret_cast<void*>(pGen), false, false);
 }
@@ -272,7 +275,7 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 
 	Poco::CppParser::Parameter retParam(pFunc->getReturnParameter() + " dummy", nullptr);
 	bool hasReturnParam = pFunc->getReturnParameter() != Poco::CodeGeneration::Utility::TYPE_VOID && !pFunc->getReturnParameter().empty();
-	bool isOneWay = (outParams.empty() && !hasReturnParam) || pGen->currentFctHasOneWayProperty();
+	bool isOneWay = isOneWayMethod(pFunc, pGen->currentFctHasOneWayProperty());
 	std::string indentation;
 	if (!isOneWay)
 	{
@@ -508,13 +511,9 @@ void EventSubscriberGenerator::invokeCodeGen(const Poco::CppParser::Function* /*
 }
 
 
-void EventSubscriberGenerator::mhctorCodeGen(const Poco::CppParser::Function* /*pFuncNew*/, const Poco::CppParser::Struct* /*pStruct*/, CodeGenerator& gen, void* /*addParam*/)
+bool EventSubscriberGenerator::isOneWayMethod(const Poco::CppParser::Function* pFunc, bool hasOneWayProperty)
 {
-	// FIXME: the following should actually be done using
-	// constructor member variable initialization syntax.
-	// Due to a bug in the code generator, this does not work,
-	// so we do it in the constructor body.
-	gen.writeMethodImplementation("_pProxy = pProxy;");
+	return hasOneWayProperty || !ProxyGenerator::hasAnyOutParams(pFunc);
 }
 
 
@@ -697,8 +696,9 @@ void EventSubscriberGenerator::writeTypeSerializer(const Poco::CppParser::Functi
 			serLine.append("], ");
 			if (enumMode)
 			{
-				serLine.append("(int)");
+				serLine.append("static_cast<int>(");
 				serLine.append(itOP->second.varName);
+				serLine.append(")");
 			}
 			else
 			{
@@ -786,6 +786,7 @@ void EventSubscriberGenerator::checkForEventMembersImpl(const Poco::CppParser::S
 				{
 					Poco::CppParser::Parameter* pParam = new Poco::CppParser::Parameter(paramDecl, nullptr);
 					pFunc->addParameter(pParam);
+					_cppGen.omitParameterName(pParam);
 				}
 				Poco::CppParser::Attributes funcAttr;
 				const Poco::CppParser::Attributes& varAttr = pVar->getAttributes();

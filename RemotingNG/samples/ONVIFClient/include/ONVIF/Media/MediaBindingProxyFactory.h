@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/ProxyFactory.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 class MediaBindingProxyFactory: public Poco::RemotingNG::ProxyFactory
@@ -36,8 +35,7 @@ public:
 };
 
 
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 
 
 #endif // MediaBindingProxyFactory_INCLUDED

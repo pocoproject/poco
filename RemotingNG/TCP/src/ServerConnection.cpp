@@ -85,6 +85,20 @@ namespace
 		}
 		return result;
 	}
+
+
+	[[nodiscard]] bool eventsOverConnection([[maybe_unused]] const Connection& connection)
+		/// Returns true if the events of a subscription made over the connection go over
+		/// that connection. A UNIX domain socket has no address to go back to: such a
+		/// client, which is on the same machine, gets its events at the socket file of
+		/// its event Listener.
+	{
+#if defined(POCO_OS_FAMILY_UNIX)
+		return connection.remoteAddress().family() != Poco::Net::AddressFamily::UNIX_LOCAL;
+#else
+		return true;
+#endif
+	}
 }
 
 
@@ -225,6 +239,10 @@ public:
 	[[nodiscard]] bool gone() const override;
 		/// Returns true once the connection is no longer established.
 
+	[[nodiscard]] Poco::AutoPtr<Poco::RemotingNG::Transport> createEventTransport(const std::string& endpointURI) const override;
+		/// Returns a Transport bound to the connection, or a null pointer for a client
+		/// on a UNIX domain socket.
+
 private:
 	[[nodiscard]] CredentialsStore::Ptr credentialsStore() const;
 		/// Returns the CredentialsStore of the connection, or a null pointer
@@ -232,6 +250,7 @@ private:
 
 	CredentialsStore::Ptr _pCredentialsStore;
 	Connection::Ptr _pConnection;
+	const bool _eventsOverConnection; // known after closed() too
 	std::atomic<bool> _closed{false};
 	mutable Poco::FastMutex _mutex;
 };
@@ -239,7 +258,8 @@ private:
 
 ConnectionSubscriptionOwner::ConnectionSubscriptionOwner(CredentialsStore::Ptr pCredentialsStore, Connection::Ptr pConnection):
 	_pCredentialsStore(pCredentialsStore),
-	_pConnection(pConnection)
+	_pConnection(pConnection),
+	_eventsOverConnection(eventsOverConnection(*pConnection))
 {
 }
 
@@ -248,7 +268,8 @@ void ConnectionSubscriptionOwner::closed()
 {
 	_closed = true;
 
-	// The subscriptions can outlive the connection, and must not keep it or its credentials alive.
+	// The subscriptions can outlive the connection: the owner lets go of the connection and its credentials,
+	// and a Transport of a subscription keeps only the closed Connection object.
 	// They are let go after the lock: this may be the last reference.
 	Connection::Ptr pConnection;
 	CredentialsStore::Ptr pCredentialsStore;
@@ -286,6 +307,25 @@ bool ConnectionSubscriptionOwner::gone() const
 
 	// A connection that is closing can wait for its peer for a while before it is gone.
 	return _pConnection == nullptr || _pConnection->state() != Connection::STATE_ESTABLISHED;
+}
+
+
+Poco::AutoPtr<Poco::RemotingNG::Transport> ConnectionSubscriptionOwner::createEventTransport(const std::string& endpointURI) const
+{
+	if (!_eventsOverConnection) return nullptr;
+
+	Connection::Ptr pConnection;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+
+		pConnection = _pConnection;
+	}
+	// closed() may have come after the EventDispatcher found the owner not gone.
+	if (pConnection == nullptr) throw Poco::NotFoundException("event subscriber", endpointURI);
+
+	Poco::AutoPtr<Poco::RemotingNG::Transport> pTransport = new Transport(pConnection);
+	pTransport->connect(endpointURI);
+	return pTransport;
 }
 
 
@@ -789,17 +829,13 @@ public:
 
 private:
 	[[nodiscard]] static std::string eventEndpoint(Connection::Ptr pConnection, const std::string& subscriberURI)
-		/// Returns the endpoint for the events of a subscriber. The server
-		/// connects to the endpoint if it has no connection to it, and the
+		/// Returns the endpoint for the events of a subscriber. The
 		/// subscriber URI is what the peer sent: a client on TCP gets its
-		/// events over the connection it subscribed on. A UNIX domain socket
-		/// has no address to go back to: such a client, which is on the same
-		/// machine, names the socket file of its event Listener.
+		/// events over the connection it subscribed on. A client on a UNIX
+		/// domain socket names the socket file of its event Listener.
 	{
+		if (!eventsOverConnection(*pConnection)) return subscriberURI;
 		const Poco::Net::SocketAddress peerAddress = pConnection->remoteAddress();
-#if defined(POCO_OS_FAMILY_UNIX)
-		if (peerAddress.family() == Poco::Net::AddressFamily::UNIX_LOCAL) return subscriberURI;
-#endif
 		Poco::URI endpointURI(subscriberURI);
 		// ConnectionManager decodes the authority: the scope of an IPv6
 		// address is percent-encoded, like the path of a socket file.
@@ -838,7 +874,7 @@ void ServerConnection::run()
 	pConnection->pushFrameHandler(pEventSubFrameHandler);
 	pConnection->pushFrameHandler(pRequestFrameHandler);
 	_pListener->connectionManager().registerConnection(pConnection);
-	_pListener->registerEventFrameHandler(pConnection);
+	FrameHandler::Ptr pEventFrameHandler = _pListener->registerEventFrameHandler(pConnection);
 	try
 	{
 		_pListener->connectionAccepted(pConnection);
@@ -862,6 +898,8 @@ void ServerConnection::run()
 	// Nobody waits for pending changes any more, and the subscriptions let go of the connection.
 	pSubscriptionChanges->closed();
 	_pListener->connectionManager().unregisterConnection(pConnection);
+	// The handler holds the Listener, and a Transport of an event subscription can hold the connection.
+	if (pEventFrameHandler != nullptr) pConnection->popFrameHandler(pEventFrameHandler);
 	pConnection->popFrameHandler(pRequestFrameHandler);
 	pConnection->popFrameHandler(pEventSubFrameHandler);
 	pConnection->popFrameHandler(pAuthFrameHandler);

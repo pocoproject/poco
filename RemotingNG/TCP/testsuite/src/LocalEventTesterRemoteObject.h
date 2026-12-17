@@ -35,7 +35,7 @@ public:
 	int echo(int i) override;
 		/// Returns i.
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<LocalEventTester> _pServiceObject;

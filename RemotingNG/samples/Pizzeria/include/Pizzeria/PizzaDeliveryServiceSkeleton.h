@@ -31,7 +31,7 @@ public:
 	~PizzaDeliveryServiceSkeleton() override = default;
 		/// Destroys a PizzaDeliveryServiceSkeleton.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 	static const std::string DEFAULT_NS;
 };

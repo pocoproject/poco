@@ -25,8 +25,7 @@
 #include "W3/Addressing/EndpointReferenceSerializer.h"
 
 
-namespace Poco {
-namespace RemotingNG {
+namespace Poco::RemotingNG {
 
 
 template <>
@@ -78,8 +77,7 @@ public:
 };
 
 
-} // namespace RemotingNG
-} // namespace Poco
+} // namespace Poco::RemotingNG
 
 
 #endif // TypeDeserializer_OASIS_WSRF_BF2_BaseFault_INCLUDED

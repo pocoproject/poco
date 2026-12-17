@@ -17,8 +17,7 @@
 #include "Poco/RemotingNG/Proxy.h"
 
 
-namespace ONVIF {
-namespace Media {
+namespace ONVIF::Media {
 
 
 class MediaBindingProxy: public ONVIF::Media::IMediaBinding, public Poco::RemotingNG::Proxy
@@ -29,7 +28,7 @@ public:
 	explicit MediaBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid);
 		/// Creates a MediaBindingProxy.
 
-	~MediaBindingProxy() override;
+	~MediaBindingProxy() override = default;
 		/// Destroys the MediaBindingProxy.
 
 	void addAudioDecoderConfiguration(const std::string& profileToken, const std::string& configurationToken) override;
@@ -146,7 +145,7 @@ public:
 
 	void getVideoSources(std::vector<ONVIF::VideoSource>& videoSources) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 	void removeAudioDecoderConfiguration(const std::string& profileToken) override;
 
@@ -203,8 +202,7 @@ inline const Poco::RemotingNG::Identifiable::TypeId& MediaBindingProxy::remoting
 }
 
 
-} // namespace Media
-} // namespace ONVIF
+} // namespace ONVIF::Media
 
 
 #endif // MediaBindingProxy_INCLUDED

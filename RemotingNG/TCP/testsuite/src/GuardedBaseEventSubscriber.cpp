@@ -23,12 +23,13 @@
 class GuardedBaseEvent__baseEventMethodHandler final: public Poco::RemotingNG::MethodHandler
 {
 public:
-	explicit GuardedBaseEvent__baseEventMethodHandler(GuardedBaseProxy* pProxy)
+	explicit GuardedBaseEvent__baseEventMethodHandler(GuardedBaseProxy* pProxy):
+		Poco::RemotingNG::MethodHandler(),
+		_pProxy(pProxy)
 	{
-		_pProxy = pProxy;
 	}
 
-	void invoke(Poco::RemotingNG::ServerTransport& remoting__trans, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr remoting__pRemoteObject) override
+	void invoke(Poco::RemotingNG::ServerTransport&, Poco::RemotingNG::Deserializer& remoting__deser, Poco::RemotingNG::RemoteObject::Ptr) override
 	{
 		using namespace std::string_literals;
 		
@@ -61,7 +62,7 @@ GuardedBaseEventSubscriber::GuardedBaseEventSubscriber(const std::string& uri, G
 }
 
 
-void GuardedBaseEventSubscriber::event__baseEvent(std::string& data)
+void GuardedBaseEventSubscriber::event__baseEvent(std::string&)
 {
 }
 

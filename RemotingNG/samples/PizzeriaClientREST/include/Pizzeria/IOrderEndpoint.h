@@ -44,7 +44,7 @@ public:
 	virtual Pizzeria::Order patch(int orderNumber, const Pizzeria::Order& order) = 0;
 		/// Changes the given order.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

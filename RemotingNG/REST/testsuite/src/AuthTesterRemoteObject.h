@@ -34,7 +34,7 @@ public:
 
 	Object post(int id, const Object& object) override;
 
-	const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
+	[[nodiscard]] const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const override;
 
 private:
 	Poco::SharedPtr<AuthTester> _pServiceObject;

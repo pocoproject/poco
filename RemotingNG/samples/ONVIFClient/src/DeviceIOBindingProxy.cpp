@@ -53,19 +53,13 @@
 #include "Poco/RemotingNG/URIUtility.h"
 
 
-namespace ONVIF {
-namespace DeviceIO {
+namespace ONVIF::DeviceIO {
 
 
 DeviceIOBindingProxy::DeviceIOBindingProxy(const Poco::RemotingNG::Identifiable::ObjectId& oid):
 	ONVIF::DeviceIO::IDeviceIOBinding(),
 	Poco::RemotingNG::Proxy(oid)
 
-{
-}
-
-
-DeviceIOBindingProxy::~DeviceIOBindingProxy()
 {
 }
 
@@ -819,6 +813,5 @@ void DeviceIOBindingProxy::setVideoSourceConfiguration(const ONVIF::VideoSourceC
 
 
 const std::string DeviceIOBindingProxy::DEFAULT_NS("http://www.onvif.org/ver10/deviceIO/wsdl");
-} // namespace DeviceIO
-} // namespace ONVIF
+} // namespace ONVIF::DeviceIO
 

@@ -27,10 +27,10 @@ public:
 	~GuardedTesterEventSubscriber() override = default;
 		/// Destroys the GuardedTesterEventSubscriber.
 
-	virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
+	[[nodiscard]] virtual const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId() const;
 
 private:
-	void event__testOneWayEvent(std::string& data);
+	void event__testOneWayEvent(std::string&);
 
 public:
 	static const std::string DEFAULT_NS;

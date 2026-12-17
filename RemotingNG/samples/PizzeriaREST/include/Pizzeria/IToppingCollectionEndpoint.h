@@ -38,7 +38,7 @@ public:
 	virtual std::vector<Pizzeria::ExtTopping> get() const = 0;
 		/// Returns a vector containing the available toppings.
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 };

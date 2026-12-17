@@ -32,11 +32,6 @@ OrderEndpointProxy::OrderEndpointProxy(const Poco::RemotingNG::Identifiable::Obj
 }
 
 
-OrderEndpointProxy::~OrderEndpointProxy()
-{
-}
-
-
 void OrderEndpointProxy::delete_(int orderNumber)
 {
 	using namespace std::string_literals;

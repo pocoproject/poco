@@ -19,8 +19,7 @@
 #include "Poco/RemotingNG/Identifiable.h"
 
 
-namespace ONVIF {
-namespace Device {
+namespace ONVIF::Device {
 
 
 class IDeviceBinding: public virtual Poco::RefCountedObject
@@ -154,7 +153,7 @@ public:
 
 	virtual void loadCertificates(const std::vector<ONVIF::Certificate>& nVTCertificate) = 0;
 
-	static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
+	[[nodiscard]] static const Poco::RemotingNG::Identifiable::TypeId& remoting__typeId();
 		/// Returns the TypeId of the class.
 
 	virtual void removeIPAddressFilter(const ONVIF::IPAddressFilter& iPAddressFilter) = 0;
@@ -238,8 +237,7 @@ public:
 };
 
 
-} // namespace Device
-} // namespace ONVIF
+} // namespace ONVIF::Device
 
 
 #endif // IDeviceBinding_INCLUDED

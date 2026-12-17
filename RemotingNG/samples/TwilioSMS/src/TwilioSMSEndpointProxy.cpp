@@ -30,11 +30,6 @@ TwilioSMSEndpointProxy::TwilioSMSEndpointProxy(const Poco::RemotingNG::Identifia
 }
 
 
-TwilioSMSEndpointProxy::~TwilioSMSEndpointProxy()
-{
-}
-
-
 Twilio::TwilioSMSResponse TwilioSMSEndpointProxy::post(const std::string& accountSID, const std::string& from, const std::string& to, const std::string& body)
 {
 	using namespace std::string_literals;
