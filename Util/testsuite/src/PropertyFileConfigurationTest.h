@@ -39,6 +39,7 @@ public:
 	void testClearResetsProvenance();
 	void testGetSourceFilesCoversAllKeys();
 	void testIncludeManagement();
+	void testIncludeManagementContinuationLines();
 	void testNoCircularReference();
 
 	void setUp() override;

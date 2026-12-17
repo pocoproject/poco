@@ -45,6 +45,20 @@ bool isContinued(const std::string& line)
 }
 
 
+[[nodiscard]] bool continuesValue(const std::string& line)
+	/// Returns true if the line is a key-value line whose value continues
+	/// on the next line, as parseLine() reads it. Comment lines and lines
+	/// without a separator do not continue. The caller checks for include
+	/// directives first.
+{
+	std::string::size_type pos = 0;
+	while (pos < line.size() && Poco::Ascii::isSpace(line[pos])) ++pos;
+	if (pos == line.size() || line[pos] == '#' || line[pos] == '!')
+		return false;
+	return line.find_first_of("=:", pos) != std::string::npos && isContinued(line);
+}
+
+
 } // namespace
 
 
@@ -433,14 +447,24 @@ std::vector<std::string> PropertyFileConfiguration::scanIncludeFiles(const std::
 		return {};
 
 	std::string line;
+	bool continuation = false;
 	while (std::getline(istr, line))
 	{
 		if (!line.empty() && line.back() == '\r')
 			line.pop_back();
 
+		// A continuation line belongs to the value of the line before it.
+		if (continuation)
+		{
+			continuation = isContinued(line);
+			continue;
+		}
+
 		std::string rawPath = extractIncludePath(line);
 		if (!rawPath.empty())
 			result.push_back(resolveIncludePath(rawPath, basePath));
+		else
+			continuation = continuesValue(line);
 	}
 
 	return result;
@@ -553,18 +577,30 @@ void PropertyFileConfiguration::removeIncludeFile(const std::string& path, bool 
 			if (!istr.good())
 				throw Poco::OpenFileException(_rootFile);
 			std::string line;
+			bool continuation = false;
 			while (std::getline(istr, line))
 			{
 				if (!line.empty() && line.back() == '\r')
 					line.pop_back();
 
 				bool skip = false;
-				std::string rawPath = extractIncludePath(line);
-				if (!rawPath.empty())
+				if (continuation)
 				{
-					std::string resolved = resolveIncludePath(rawPath, basePath);
-					if (resolved == absPath)
-						skip = true;
+					// A continuation line belongs to the value of the line
+					// before it and is kept as it is.
+					continuation = isContinued(line);
+				}
+				else
+				{
+					const std::string rawPath = extractIncludePath(line);
+					if (!rawPath.empty())
+					{
+						const std::string resolved = resolveIncludePath(rawPath, basePath);
+						if (resolved == absPath)
+							skip = true;
+					}
+					else
+						continuation = continuesValue(line);
 				}
 
 				if (!skip)
