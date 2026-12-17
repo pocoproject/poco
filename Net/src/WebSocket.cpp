@@ -203,11 +203,28 @@ WebSocketImpl* WebSocket::accept(HTTPServerRequest& request, HTTPServerResponse&
 
 WebSocketImpl* WebSocket::connect(HTTPClientSession& cs, HTTPRequest& request, HTTPResponse& response, HTTPCredentials& credentials)
 {
+	const bool hasKey = request.has("Sec-WebSocket-Key"s);
+	const std::string key = hasKey ? request.get("Sec-WebSocket-Key"s) : createKey();
+	if (hasKey && !isValidKey(key))
+		throw WebSocketException("Invalid Sec-WebSocket-Key in handshake request", WS_ERR_NO_HANDSHAKE);
+
+	// A generated key is removed again, so that each connection made with
+	// the same request gets a new one (RFC 6455, section 4.1).
+	struct KeyGuard
+	{
+		HTTPRequest& request;
+		const bool remove;
+
+		~KeyGuard()
+		{
+			if (remove) request.erase("Sec-WebSocket-Key"s);
+		}
+	} keyGuard{request, !hasKey};
+
 	if (!cs.getProxyHost().empty() && !cs.secure())
 	{
 		cs.proxyTunnel();
 	}
-	std::string key = createKey();
 	request.set("Connection"s, "Upgrade"s);
 	request.set("Upgrade"s, "websocket"s);
 	request.set("Sec-WebSocket-Version"s, WEBSOCKET_VERSION);
@@ -268,6 +285,14 @@ WebSocketImpl* WebSocket::completeHandshake(HTTPClientSession& cs, HTTPResponse&
 	if (accept != computeAccept(key))
 		throw WebSocketException("Invalid or missing Sec-WebSocket-Accept header in handshake response", WS_ERR_HANDSHAKE_ACCEPT);
 	return new WebSocketImpl(static_cast<StreamSocketImpl*>(cs.detachSocket().impl()), cs, true);
+}
+
+
+bool WebSocket::isValidKey(const std::string& key)
+{
+	// the Base64 encoding of 16 bytes: 22 characters followed by "=="
+	static const std::string ALPHABET("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/");
+	return key.size() == 24 && key.find_first_not_of(ALPHABET) == 22 && key.compare(22, 2, "==") == 0;
 }
 
 

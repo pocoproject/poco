@@ -127,6 +127,51 @@ namespace
 		std::size_t _bufSize;
 	};
 
+	class KeyRecordingHandler: public Poco::Net::HTTPRequestHandler
+	{
+	public:
+		KeyRecordingHandler(std::string& key, Poco::FastMutex& mutex): _key(key), _mutex(mutex)
+		{
+		}
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
+		{
+			{
+				Poco::FastMutex::ScopedLock lock(_mutex);
+				_key = request.get("Sec-WebSocket-Key", "");
+			}
+			try
+			{
+				WebSocket ws(request, response);
+			}
+			catch (WebSocketException&)
+			{
+			}
+		}
+
+	private:
+		std::string& _key;
+		Poco::FastMutex& _mutex;
+	};
+
+
+	class KeyRecordingHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
+	{
+	public:
+		KeyRecordingHandlerFactory(std::string& key, Poco::FastMutex& mutex): _key(key), _mutex(mutex)
+		{
+		}
+
+		Poco::Net::HTTPRequestHandler* createRequestHandler(const HTTPServerRequest&) override
+		{
+			return new KeyRecordingHandler(_key, _mutex);
+		}
+
+	private:
+		std::string& _key;
+		Poco::FastMutex& _mutex;
+	};
+
 	template <typename Receive>
 	int receiveFrameNB(WebSocket& ws, Receive receive)
 		/// Calls receive(), which receives a frame from the non-blocking
@@ -448,6 +493,102 @@ void WebSocketTest::testWebSocket()
 
 	ws.close();
 	server.stop();
+}
+
+
+void WebSocketTest::testClientKey()
+{
+	std::string received;
+	Poco::FastMutex mutex;
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new KeyRecordingHandlerFactory(received, mutex), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	// a key set by the caller is sent as it is
+	const std::string key("dGhlIHNhbXBsZSBub25jZQ==");
+	{
+		HTTPClientSession cs("127.0.0.1", ss.address().port());
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+		request.set("Sec-WebSocket-Key", key);
+		HTTPResponse response;
+		WebSocket ws(cs, request, response);
+		Poco::FastMutex::ScopedLock lock(mutex);
+		assertTrue (received == key);
+		assertTrue (request.get("Sec-WebSocket-Key") == key);
+	}
+
+	// without a key, one is generated for each connection
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	std::string first;
+	{
+		HTTPClientSession cs("127.0.0.1", ss.address().port());
+		HTTPResponse response;
+		WebSocket ws(cs, request, response);
+		Poco::FastMutex::ScopedLock lock(mutex);
+		assertTrue (received.size() == 24);
+		assertTrue (received != key);
+		assertTrue (!request.has("Sec-WebSocket-Key"));
+		first = received;
+	}
+	{
+		HTTPClientSession cs("127.0.0.1", ss.address().port());
+		HTTPResponse response;
+		WebSocket ws(cs, request, response);
+		Poco::FastMutex::ScopedLock lock(mutex);
+		assertTrue (received.size() == 24);
+		assertTrue (received != first);
+		assertTrue (!request.has("Sec-WebSocket-Key"));
+	}
+
+	server.stop();
+}
+
+
+void WebSocketTest::testClientKeyFailure()
+{
+	Poco::UInt16 port = 0;
+	{
+		Poco::Net::ServerSocket ss(0);
+		port = ss.address().port();
+	}
+
+	// a generated key is removed also if the connection fails
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	try
+	{
+		HTTPClientSession cs("127.0.0.1", port);
+		WebSocket ws(cs, request, response);
+		fail ("must fail to connect");
+	}
+	catch (Poco::Exception&)
+	{
+	}
+	assertTrue (!request.has("Sec-WebSocket-Key"));
+
+	// a key that is not the Base64 encoding of 16 bytes is rejected
+	const std::string invalid[] =
+	{
+		"",
+		"c2hvcnQ=",
+		"AAAAAAAAAAAAAAAAAAAAAAAA",
+		"dGhlIHNhbXBsZSBub25jZ*==",
+		"dGhlIHNhbXBsZSBub25jZQ=A"
+	};
+	for (const auto& key: invalid)
+	{
+		request.set("Sec-WebSocket-Key", key);
+		try
+		{
+			HTTPClientSession cs("127.0.0.1", port);
+			WebSocket ws(cs, request, response);
+			fail ("must reject the key");
+		}
+		catch (WebSocketException&)
+		{
+		}
+		assertTrue (request.get("Sec-WebSocket-Key") == key);
+	}
 }
 
 
@@ -1347,6 +1488,8 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("WebSocketTest");
 
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocket);
+	CppUnit_addTest(pSuite, WebSocketTest, testClientKey);
+	CppUnit_addTest(pSuite, WebSocketTest, testClientKeyFailure);
 	CppUnit_addTest(pSuite, WebSocketTest, testBufVecOverloadsRefused);
 	CppUnit_addTest(pSuite, WebSocketTest, testReleaseSocketRefused);
 #if !defined(POCO_OS_FAMILY_WINDOWS)

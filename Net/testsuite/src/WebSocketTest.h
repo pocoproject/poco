@@ -27,6 +27,8 @@ public:
 	~WebSocketTest() override;
 
 	void testWebSocket();
+	void testClientKey();
+	void testClientKeyFailure();
 	void testBufVecOverloadsRefused();
 	void testReleaseSocketRefused();
 	void testAbortConnection();
