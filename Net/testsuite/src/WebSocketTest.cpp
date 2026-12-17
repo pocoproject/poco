@@ -37,6 +37,8 @@
 #include "Poco/AutoPtr.h"
 #include "Poco/RefCountedObject.h"
 #include <atomic>
+#include <cstring>
+#include <set>
 #include <type_traits>
 #include <utility>
 
@@ -1332,6 +1334,118 @@ void WebSocketTest::testMalformedFrameClientRejectsMaskedServerFrame()
 }
 
 
+void WebSocketTest::testMaskingKeyDiffersPerConnection()
+{
+	class TestWebSocket: public WebSocket
+	{
+	public:
+		using WebSocket::computeAccept;
+	};
+
+	struct Captured
+		/// The masking keys of the frames the clients sent.
+	{
+		Poco::Event done;
+		Poco::FastMutex mutex;
+		std::set<Poco::UInt32> masks;
+		int frames = 0;
+	};
+
+	class MaskCaptureRequestHandler: public Poco::Net::HTTPRequestHandler
+		/// Answers the handshake by hand and leaves the socket raw, so that the
+		/// masking key of the frame the client sends stays visible.
+	{
+	public:
+		explicit MaskCaptureRequestHandler(Captured& captured): _captured(captured)
+		{
+		}
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
+		{
+			try
+			{
+				std::string key = request.get("Sec-WebSocket-Key", "");
+				response.setStatusAndReason(HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
+				response.set("Upgrade", "websocket");
+				response.set("Connection", "Upgrade");
+				response.set("Sec-WebSocket-Accept", TestWebSocket::computeAccept(key));
+				response.setContentLength(HTTPResponse::UNKNOWN_CONTENT_LENGTH);
+				response.send().flush();
+
+				HTTPServerRequestImpl& requestImpl = static_cast<HTTPServerRequestImpl&>(request);
+				Poco::Net::StreamSocket sock = requestImpl.detachSocket();
+
+				// A text frame carrying one byte: two header bytes, the four mask
+				// bytes and the masked payload.
+				char frame[7] = {};
+				int n = 0;
+				while (n < static_cast<int>(sizeof(frame)))
+				{
+					const int received = sock.receiveBytes(frame + n, static_cast<int>(sizeof(frame)) - n);
+					if (received <= 0) break;
+					n += received;
+				}
+				if (n == static_cast<int>(sizeof(frame)))
+				{
+					Poco::UInt32 mask = 0;
+					std::memcpy(&mask, frame + 2, sizeof(mask));
+					Poco::FastMutex::ScopedLock lock(_captured.mutex);
+					_captured.masks.insert(mask);
+					++_captured.frames;
+				}
+				sock.close();
+			}
+			catch (Poco::Exception&)
+			{
+			}
+			_captured.done.set();
+		}
+
+	private:
+		Captured& _captured;
+	};
+
+	class MaskCaptureRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
+	{
+	public:
+		explicit MaskCaptureRequestHandlerFactory(Captured& captured): _captured(captured)
+		{
+		}
+
+		Poco::Net::HTTPRequestHandler* createRequestHandler(const HTTPServerRequest&) override
+		{
+			return new MaskCaptureRequestHandler(_captured);
+		}
+
+	private:
+		Captured& _captured;
+	};
+
+	// RFC 6455, section 5.3: the masking key comes from a strong source of
+	// entropy, and the key of one frame does not let the peer predict the key
+	// of the next. The connections follow one another closely, so that they
+	// fall into the same second of the clock.
+	constexpr int CONNECTIONS = 4;
+	Captured captured;
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new MaskCaptureRequestHandlerFactory(captured), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+	for (int i = 0; i < CONNECTIONS; i++)
+	{
+		HTTPClientSession cs("127.0.0.1", ss.address().port());
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+		HTTPResponse response;
+		WebSocket ws(cs, request, response);
+		ws.sendFrame("A", 1, WebSocket::FRAME_TEXT);
+		assertTrue (captured.done.tryWait(10000));
+		ws.close();
+	}
+	server.stop();
+	assertEqual (CONNECTIONS, captured.frames);
+	assertEqual (CONNECTIONS, static_cast<int>(captured.masks.size()));
+}
+
+
 void WebSocketTest::setUp()
 {
 }
@@ -1380,6 +1494,7 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit_addTest(pSuite, WebSocketTest, testMalformedFrameControlPing126Rejected);
 	CppUnit_addTest(pSuite, WebSocketTest, testMalformedFrameControlPing127Rejected);
 	CppUnit_addTest(pSuite, WebSocketTest, testMalformedFrameClientRejectsMaskedServerFrame);
+	CppUnit_addTest(pSuite, WebSocketTest, testMaskingKeyDiffersPerConnection);
 
 	return pSuite;
 }
