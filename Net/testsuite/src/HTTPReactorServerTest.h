@@ -59,6 +59,7 @@ public:
 	void testStopWithUnreadFileResponse();
 	void testResetWhileFileSent();
 	void testResetWhileFileSentWithHandlerThreads();
+	void testFileSendTimeoutLogsNoErrorWithHandlerThreads();
 	void testDefaultSendTimeoutFreesReactor();
 	void testDefaultSendTimeoutFreesReactorWithHandlerThreads();
 	void testAddressesOfPipelinedRequests();

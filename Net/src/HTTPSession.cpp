@@ -15,6 +15,7 @@
 #include "Poco/Net/HTTPSession.h"
 #include "Poco/Net/HTTPBufferAllocator.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/FileStream.h"
 #include <cstring>
 
 
@@ -193,6 +194,30 @@ int HTTPSession::write(const char* buffer, std::streamsize length)
 		setException(exc);
 		throw;
 	}
+}
+
+
+std::streamsize HTTPSession::sendFile(std::unique_ptr<Poco::FileInputStream> pFile, const std::string&, std::streamsize count)
+{
+	poco_assert (pFile != nullptr);
+	poco_assert (count > 0);
+
+	try
+	{
+		if (!_socket.getBlocking()) throw NetException("sendFile() not supported for non-blocking sockets");
+		return _socket.sendFile(*pFile, 0, count);
+	}
+	catch (Poco::Exception& exc)
+	{
+		setException(exc);
+		throw;
+	}
+}
+
+
+void HTTPSession::shutdownSend()
+{
+	_socket.shutdownSend();
 }
 
 

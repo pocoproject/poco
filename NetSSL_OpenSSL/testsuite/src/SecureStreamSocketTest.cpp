@@ -1456,6 +1456,46 @@ void SecureStreamSocketTest::testSendFileRange()
 }
 
 
+void SecureStreamSocketTest::testSendFileNonBlockingRefused()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<CopyToStringConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", srv.port()));
+
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << "file";
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	ss.setBlocking(false);
+	bool refused = false;
+	try
+	{
+		ss.sendFile(istr);
+	}
+	catch (const Poco::Net::NetException&)
+	{
+		refused = true;
+	}
+	ss.setBlocking(true);
+
+	// The peer receives this alone.
+	const std::string data("after");
+	ss.sendBytes(data.data(), static_cast<int>(data.size()));
+	ss.close();
+
+	const bool received = CppUnit::waitForCondition([&data] { return CopyToStringConnection::data() == data; }, 10000);
+	srv.stop();
+
+	assertTrue (refused);
+	assertTrue (received);
+}
+
+
 void SecureStreamSocketTest::testShutdownBidirectional()
 {
 	// Test that bidirectional shutdown ensures all data is received
@@ -3174,6 +3214,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFile);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileLarge);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileRange);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileNonBlockingRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownBidirectional);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameTooLong);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testStaleErrorQueue);

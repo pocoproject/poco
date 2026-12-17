@@ -270,8 +270,7 @@ public:
 
 	std::streamsize sendFile(Poco::FileInputStream& FileInputStream, std::streamoff offset = 0, std::streamsize count = 0);
 		/// Sends the contents of a file over the socket, using operating
-		/// system-specific APIs, if available. The socket must not have
-		/// been set to non-blocking.
+		/// system-specific APIs, if available.
 		///
 		/// If count is != 0, sends the given number of bytes, otherwise
 		/// sends all bytes, starting from the given offset.
@@ -287,9 +286,15 @@ public:
 		/// Returns the number of bytes sent, which is less than count
 		/// if the file ends before count bytes have been sent.
 		///
-		/// Throws NetException (or a subclass) in case of any errors.
-		/// Also throws a NetException if the socket has been set to 
-		/// non-blocking.
+		/// On a non-blocking socket, sends what the socket takes without
+		/// waiting and returns the number of bytes sent, -1 if the socket
+		/// took nothing, or 0 if the file ends at offset. Windows then sends
+		/// the file block by block. A non-blocking secure socket throws a
+		/// NetException.
+		///
+		/// On a blocking socket, throws a TimeoutException if the send timeout ends
+		/// before the socket takes something; on Windows, only for a secure socket.
+		/// Throws NetException (or a subclass) in case of any other errors.
 
 	StreamSocket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.

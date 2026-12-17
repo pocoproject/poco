@@ -103,6 +103,10 @@ namespace
 	constexpr int SHUTDOWN_BOTH = SHUT_RDWR;
 #endif
 
+	constexpr std::size_t SEND_FILE_BLOCK_SIZE = 8192;
+	// with 8 KB blocks, the cost of each read and send call dominates a non-blocking send
+	constexpr std::size_t NON_BLOCKING_SEND_FILE_BLOCK_SIZE = 65536;
+
 	[[nodiscard]] bool dontWait(int flags)
 		/// Returns true if the flags ask for a call that does not wait,
 		/// whatever the blocking mode of the socket is.
@@ -1098,7 +1102,16 @@ void SocketImpl::sendUrgent(unsigned char data)
 
 std::streamsize SocketImpl::sendFile(FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
 {
-	if (!getBlocking()) throw NetException("sendFile() not supported for non-blocking sockets");
+	if (!getBlocking())
+	{
+		if (secure()) throw NetException("sendFile() not supported for non-blocking secure sockets");
+		// Windows sends block by block: TransmitFile() waits until the whole range is sent.
+#if defined(POCO_HAVE_SENDFILE) && !defined(POCO_OS_FAMILY_WINDOWS)
+		return sendFileNative(fileInputStream, offset, count);
+#else
+		return sendFileBlockwise(fileInputStream, offset, count);
+#endif
+	}
 
 #ifdef POCO_HAVE_SENDFILE
 	if (secure())
@@ -1916,7 +1929,10 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 
 namespace
 {
-	std::streamoff sendFileUnix(poco_socket_t sd, FileIOS::NativeHandle fd, std::streamoff offset, std::streamsize count)
+	[[nodiscard]] std::streamoff sendFileUnix(poco_socket_t sd, FileIOS::NativeHandle fd, std::streamoff offset, std::streamsize count, [[maybe_unused]] bool blocking)
+		/// Returns the number of bytes sent, or -1 with errno set.
+		/// On a non-blocking socket, a call that fails with EAGAIN after
+		/// sending a part returns that part.
 	{
 		std::streamoff sent = 0;
 		#ifdef __USE_LARGEFILE64
@@ -1931,18 +1947,20 @@ namespace
 				int result = sendfile(fd, sd, offset, &len, nullptr, 0);
 				if (result < 0)
 				{
-					sent = -1;
+					const bool partial = !blocking && len > 0 && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK);
+					sent = partial ? len : -1;
 				} 
 				else 
 				{
 					sent = len;
 				}
 			#elif POCO_OS == POCO_OS_FREE_BSD
-				off_t sbytes;
+				off_t sbytes = 0;
 				int result = sendfile(fd, sd, offset, count, nullptr, &sbytes, 0);
 				if (result < 0)
 				{
-					sent = -1;
+					const bool partial = !blocking && sbytes > 0 && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK);
+					sent = partial ? sbytes : -1;
 				} 
 				else 
 				{
@@ -1961,20 +1979,32 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 {
 	FileIOS::NativeHandle fd = fileInputStream.nativeHandle();
 	if (count == 0) count = fileInputStream.size() - offset;
+	const bool blocking = getBlocking();
 	std::streamsize sent = 0;
 	while (count > 0)
 	{
-		std::streamoff rc = sendFileUnix(_sockfd, fd, offset, count);
+		const std::streamoff rc = sendFileUnix(_sockfd, fd, offset, count, blocking);
 		if (rc > 0)
 		{
 			sent += rc;
 			offset += rc;
 			count -= rc;
+			// on a non-blocking socket a short count ends the call: the socket is full or the file ended
+			if (!blocking && count > 0) break;
 		}
 		else if (rc == 0)
 		{
 			// the file is shorter than requested or was truncated
 			break;
+		}
+		else if (!blocking && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK))
+		{
+			// only the first call gets here: a short count ends the loop
+			return -1;
+		}
+		else if (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK)
+		{
+			throw TimeoutException(errno);
 		}
 		else
 		{
@@ -1991,8 +2021,11 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 
 std::streamsize SocketImpl::sendFileBlockwise(FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
 {
+	const bool blocking = getBlocking();
+	// a previous call on a non-blocking socket can have left the stream at its end
+	if (!blocking) fileInputStream.clear();
 	fileInputStream.seekg(offset, std::ios_base::beg);
-	Poco::Buffer<char> buffer(8192);
+	Poco::Buffer<char> buffer(blocking ? SEND_FILE_BLOCK_SIZE : NON_BLOCKING_SEND_FILE_BLOCK_SIZE);
 	std::size_t bufferSize = buffer.size();
 	if (count > 0 && static_cast<std::streamsize>(bufferSize) > count) bufferSize = static_cast<std::size_t>(count);
 
@@ -2001,14 +2034,20 @@ std::streamsize SocketImpl::sendFileBlockwise(FileInputStream& fileInputStream, 
 	std::streamsize n = fileInputStream.gcount();
 	while (n > 0 && (count == 0 || len < count))
 	{
+		const int sent = sendBytes(buffer.begin(), static_cast<int>(n));
+		if (!blocking && sent < n)
+		{
+			// the caller sends the rest of the block again, from its offset
+			if (sent > 0) len += sent;
+			return len > 0 ? len : -1;
+		}
 		len += n;
-		sendBytes(buffer.begin(), static_cast<int>(n));
 		if (count > 0 && len < count)
 		{
 			const std::size_t remaining = count - len;
 			if (bufferSize > remaining) bufferSize = remaining;
 		}
-		if (fileInputStream)
+		if (fileInputStream && (count == 0 || len < count))
 		{
 			fileInputStream.read(buffer.begin(), bufferSize);
 			n = fileInputStream.gcount();
