@@ -37,7 +37,7 @@ public:
 
 	Rename(const ZipLocalFileHeader& hdr, const ZipFileInfo& info, const std::string& newZipEntryName);
 		/// Creates the Rename. The renamed entry gets the
-		/// attributes of the directory entry info.
+		/// attributes and extra fields of the directory entry info.
 
 	void execute(Compress& c, std::istream& input) override;
 		/// Performs the rename operation
