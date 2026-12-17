@@ -21,6 +21,8 @@
 #include "Poco/Foundation.h"
 #include "Poco/UnbufferedStreamBuf.h"
 #include <ostream>
+#include <string>
+#include <string_view>
 
 
 namespace Poco {
@@ -69,6 +71,7 @@ public:
 
 private:
 	int writeToDevice(char c) override;
+	std::streamsize xsputn(const char* s, std::streamsize n) override;
 
 	int             _options;
 	unsigned char   _group[3];
@@ -126,6 +129,7 @@ class Foundation_API Base64Encoder: public Base64EncoderIOS, public std::ostream
 {
 public:
 	Base64Encoder(std::ostream& ostr, int options = 0);
+	[[nodiscard]] static std::string encode(std::string_view data, int options = 0);
 	~Base64Encoder() override;
 
 private:

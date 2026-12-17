@@ -16,6 +16,8 @@
 #include "Poco/Exception.h"
 #include "Poco/StreamCopier.h"
 #include <sstream>
+#include <streambuf>
+#include <random>
 
 
 using Poco::Base64Encoder;
@@ -25,6 +27,11 @@ using Poco::DataFormatException;
 
 namespace
 {
+        constexpr std::size_t MAX_RANDOM_DATA_SIZE = 300;
+        constexpr int MAX_RANDOM_BYTE_VALUE = 0xFF;
+        constexpr std::mt19937::result_type BASE64_RANDOM_SEED = 0x4815587;
+        constexpr std::mt19937::result_type BASE64_DECODE_RANDOM_SEED = 0x4815588;
+
 	std::string decode(const std::string& encoded, int options = 0)
 		/// Returns the decoded data, or the message of the DataFormatException thrown.
 	{
@@ -57,8 +64,95 @@ Base64Test::~Base64Test()
 }
 
 
+
+class LimitedWriteBuffer: public std::streambuf
+{
+public:
+        explicit LimitedWriteBuffer(std::size_t limit): _limit(limit) {}
+
+        [[nodiscard]] const std::string& str() const { return _output; }
+
+protected:
+        std::streamsize xsputn(const char* data, std::streamsize count) override
+        {
+                if (count <= 0 || _output.size() >= _limit) return 0;
+
+                const std::size_t remaining = _limit - _output.size();
+                const std::size_t accepted =
+                        static_cast<std::size_t>(count) < remaining
+                        ? static_cast<std::size_t>(count) : remaining;
+
+                _output.append(data, accepted);
+                return static_cast<std::streamsize>(accepted);
+        }
+
+        int_type overflow(int_type c = traits_type::eof()) override
+        {
+                if (traits_type::eq_int_type(c, traits_type::eof()))
+                        return traits_type::not_eof(c);
+
+                if (_output.size() >= _limit) return traits_type::eof();
+
+                _output.push_back(traits_type::to_char_type(c));
+                return c;
+        }
+
+        int sync() override { return 0; }
+
+private:
+        std::size_t _limit;
+        std::string _output;
+};
+
 void Base64Test::testEncoder()
 {
+
+        {
+                // A partial Base64 group must not be retried by close()
+                // or by the encoder destructor.
+                LimitedWriteBuffer output(2);
+                std::ostream sink(&output);
+
+                {
+                        Base64Encoder encoder(sink);
+                        encoder.rdbuf()->setLineLength(0);
+                        encoder.write("abc", 3);
+
+                        assertTrue(encoder.bad());
+                        assertEqual(std::string("YW"), output.str());
+                        assertTrue(encoder.close() ==
+                                std::char_traits<char>::eof());
+                }
+
+                assertEqual(std::string("YW"), output.str());
+        }
+
+        {
+                // Report completed groups before a later partial group.
+                LimitedWriteBuffer output(5);
+                std::ostream sink(&output);
+
+                {
+                        Base64Encoder encoder(sink);
+                        encoder.rdbuf()->setLineLength(0);
+
+                        assertEqual(
+                                std::streamsize(3),
+                                encoder.rdbuf()->sputn("abcdef", 6)
+                        );
+
+                        assertEqual(std::string("YWJjZ"), output.str());
+                        assertEqual(
+                                std::streamsize(0),
+                                encoder.rdbuf()->sputn("ghi", 3)
+                        );
+                        assertTrue(encoder.close() ==
+                                std::char_traits<char>::eof());
+                }
+
+                assertEqual(std::string("YWJjZ"), output.str());
+        }
+
 	{
 		std::ostringstream str;
 		Base64Encoder encoder(str);
@@ -87,6 +181,212 @@ void Base64Test::testEncoder()
 		encoder.close();
 		assertTrue (str.str() == "IUAjJCVeJiooKV9+PD4=");
 	}
+
+        {
+                // Compare bulk and single-character Base64 encoding.
+                const int optionSets[] = {
+                        0,
+                        Poco::BASE64_URL_ENCODING,
+                        Poco::BASE64_NO_PADDING,
+                        Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING
+                };
+
+                for (int options: optionSets)
+                {
+                        for (std::size_t size = 0; size <= MAX_RANDOM_DATA_SIZE; ++size)
+                        {
+                                std::string data(size, '\0');
+                                static std::mt19937 rng(BASE64_RANDOM_SEED);
+                                std::uniform_int_distribution<int> byteDistribution(0, MAX_RANDOM_BYTE_VALUE);
+
+                                for (std::size_t i = 0; i < size; ++i)
+                                        data[i] = static_cast<char>(byteDistribution(rng));
+
+                                // Bulk encoding using several differently sized writes.
+                                std::ostringstream bulkOutput;
+                                Base64Encoder bulkEncoder(bulkOutput, options);
+
+                                std::size_t offset = 0;
+                                while (offset < size)
+                                {
+                                        std::size_t chunk = offset % 5 + 1;
+                                        if (chunk > size - offset)
+                                                chunk = size - offset;
+
+                                        bulkEncoder.write(
+                                                data.data() + offset,
+                                                static_cast<std::streamsize>(chunk)
+                                        );
+
+                                        offset += chunk;
+                                }
+
+                                bulkEncoder.close();
+
+                                // Reference encoding using individual character writes.
+                                std::ostringstream singleOutput;
+                                Base64Encoder singleEncoder(singleOutput, options);
+
+                                for (char c: data)
+                                        singleEncoder.put(c);
+
+                                singleEncoder.close();
+
+                                assertTrue(bulkOutput.str() == singleOutput.str());
+
+                                // Verify that the bulk output decodes to the original input.
+                                std::istringstream encodedInput(bulkOutput.str());
+                                Base64Decoder decoder(encodedInput, options);
+
+                                std::string decoded;
+                                Poco::StreamCopier::copyToString(decoder, decoded);
+
+                                assertTrue(decoded == data);
+                        }
+                }
+        }
+
+
+        {
+                // Exercise Base64 encoding across multiple internal chunks.
+                std::string data(4097, '\0');
+
+                for (std::size_t i = 0; i < data.size(); ++i)
+                        data[i] = static_cast<char>((i * 37 + 19) & 0xFF);
+
+                const int options[] = {
+                        0,
+                        Poco::BASE64_URL_ENCODING,
+                        Poco::BASE64_NO_PADDING,
+                        Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING
+                };
+
+                for (int option: options)
+                {
+                        std::ostringstream bulkOutput;
+                        Base64Encoder bulkEncoder(bulkOutput, option);
+                        bulkEncoder.write(data.data(), data.size());
+                        bulkEncoder.close();
+
+                        std::ostringstream singleOutput;
+                        Base64Encoder singleEncoder(singleOutput, option);
+
+                        for (char c: data)
+                                singleEncoder.put(c);
+
+                        singleEncoder.close();
+
+                        assertTrue(bulkOutput.str() == singleOutput.str());
+
+                        std::istringstream input(bulkOutput.str());
+                        Base64Decoder decoder(input, option);
+
+                        std::string decoded;
+                        Poco::StreamCopier::copyToString(decoder, decoded);
+
+                        assertTrue(decoded == data);
+                }
+        }
+
+
+        {
+                // Test the in-memory Base64 encoder.
+                assertTrue(Base64Encoder::encode(std::string_view()).empty());
+
+                assertTrue(Base64Encoder::encode("f") == "Zg==");
+                assertTrue(Base64Encoder::encode("fo") == "Zm8=");
+                assertTrue(Base64Encoder::encode("foo") == "Zm9v");
+                assertTrue(Base64Encoder::encode("foob") == "Zm9vYg==");
+                assertTrue(Base64Encoder::encode("fooba") == "Zm9vYmE=");
+                assertTrue(Base64Encoder::encode("foobar") == "Zm9vYmFy");
+
+                const std::string special("\xFB\xFF", 2);
+
+                assertTrue(Base64Encoder::encode(special) == "+/8=");
+                assertTrue(
+                        Base64Encoder::encode(special, Poco::BASE64_URL_ENCODING)
+                        == "-_8="
+                );
+
+                assertTrue(
+                        Base64Encoder::encode("f", Poco::BASE64_NO_PADDING) == "Zg"
+                );
+
+                assertTrue(
+                        Base64Encoder::encode(
+                                "fo",
+                                Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING
+                        ) == "Zm8"
+                );
+
+                // Compare in-memory encoding with stream encoding for
+                // randomized binary data of sizes 0 through 300.
+                const int optionSets[] = {
+                        0,
+                        Poco::BASE64_URL_ENCODING,
+                        Poco::BASE64_NO_PADDING,
+                        Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING
+                };
+
+                for (int options: optionSets)
+                {
+                        for (std::size_t size = 0; size <= MAX_RANDOM_DATA_SIZE; ++size)
+                        {
+                                std::string data(size, '\0');
+                                static std::mt19937 rng(BASE64_RANDOM_SEED);
+                                std::uniform_int_distribution<int> byteDistribution(0, MAX_RANDOM_BYTE_VALUE);
+
+                                for (std::size_t i = 0; i < size; ++i)
+                                        data[i] = static_cast<char>(byteDistribution(rng));
+
+                                const std::string memoryEncoded =
+                                        Base64Encoder::encode(data, options);
+
+                                std::ostringstream streamOutput;
+                                Base64Encoder streamEncoder(streamOutput, options);
+                                streamEncoder.rdbuf()->setLineLength(0);
+                                streamEncoder.write(
+                                        data.data(),
+                                        static_cast<std::streamsize>(data.size())
+                                );
+                                streamEncoder.close();
+
+                                assertTrue(memoryEncoded == streamOutput.str());
+                        }
+                }
+        }
+
+
+        {
+                // Non-multiple-of-four line lengths must behave identically
+                // for bulk and single-character writes.
+                const std::string data = "abcdefghijklmno";
+
+                std::ostringstream bulkOutput;
+                Base64Encoder bulkEncoder(bulkOutput);
+                bulkEncoder.rdbuf()->setLineLength(5);
+                bulkEncoder.write(
+                        data.data(),
+                        static_cast<std::streamsize>(data.size())
+                );
+                bulkEncoder.close();
+
+                std::ostringstream singleOutput;
+                Base64Encoder singleEncoder(singleOutput);
+                singleEncoder.rdbuf()->setLineLength(5);
+
+                for (char c: data)
+                        singleEncoder.put(c);
+
+                singleEncoder.close();
+
+                assertTrue(bulkOutput.str() == singleOutput.str());
+                assertTrue(
+                        bulkOutput.str() ==
+                        "YWJjZGVm\r\nZ2hpamts\r\nbW5v"
+                );
+        }
+
 }
 
 
@@ -254,6 +554,148 @@ void Base64Test::testDecoder()
 		}
 		assertTrue (threw);
 	}
+
+        {
+                // Test the in-memory Base64 decoder.
+                assertTrue(Base64Decoder::decode(std::string_view()).empty());
+
+                const char* encoded[] = {
+                        "", "Zg==", "Zm8=", "Zm9v",
+                        "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"
+                };
+
+                const char* decoded[] = {
+                        "", "f", "fo", "foo", "foob", "fooba", "foobar"
+                };
+
+                for (std::size_t i = 0; i < 7; ++i)
+                        assertTrue(Base64Decoder::decode(encoded[i]) == decoded[i]);
+
+                assertTrue(Base64Decoder::decode(" Zm9v\r\nYmFy\t") == "foobar");
+
+                assertTrue(
+                        Base64Decoder::decode("-_8=", Poco::BASE64_URL_ENCODING)
+                        == std::string("\xFB\xFF", 2)
+                );
+
+                assertTrue(
+                        Base64Decoder::decode("Zg", Poco::BASE64_NO_PADDING) == "f"
+                );
+
+                assertTrue(
+                        Base64Decoder::decode(
+                                "Zm8",
+                                Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING
+                        ) == "fo"
+                );
+
+                // Compare in-memory decoding across every input size
+                // and supported option combination.
+                const int optionSets[] = {
+                        0,
+                        Poco::BASE64_URL_ENCODING,
+                        Poco::BASE64_NO_PADDING,
+                        Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING
+                };
+
+                for (int options: optionSets)
+                {
+                        for (std::size_t size = 0; size <= MAX_RANDOM_DATA_SIZE; ++size)
+                        {
+                                std::string data(size, '\0');
+                                static std::mt19937 rng(BASE64_RANDOM_SEED);
+                                std::uniform_int_distribution<int> byteDistribution(0, MAX_RANDOM_BYTE_VALUE);
+
+                                for (std::size_t i = 0; i < size; ++i)
+                                        data[i] = static_cast<char>(byteDistribution(rng));
+
+                                const std::string encodedData =
+                                        Base64Encoder::encode(data, options);
+
+                                assertTrue(
+                                        Base64Decoder::decode(encodedData, options) == data
+                                );
+                        }
+                }
+
+                // Malformed data must throw DataFormatException.
+                const std::string malformed[] = {
+                        "A",
+                        "A===",
+                        "Zm$=",
+                        "Zg==x"
+                };
+
+                for (const std::string& value: malformed)
+                {
+                        bool threw = false;
+
+                        try
+                        {
+                                (void) Base64Decoder::decode(value);
+                        }
+                        catch (const DataFormatException&)
+                        {
+                                threw = true;
+                        }
+
+                        assertTrue(threw);
+                }
+        }
+
+
+        {
+                // Verify that stream and in-memory decoding report
+                // identical errors and character positions.
+                struct DecodeCase
+                {
+                        const char* input;
+                        int options;
+                };
+
+                const DecodeCase cases[] = {
+                        {"A", 0},
+                        {"A===", 0},
+                        {"Zm$=", 0},
+                        {"Zg==x", 0},
+                        {"YWJj====", 0},
+                        {"YW=j", 0},
+                        {"YQ==YQ==", 0},
+                        {"YQ=", 0},
+                        {"YQ===", 0},
+                        {"YWJjY", 0},
+                        {"YW\r\n*j", 0},
+                        {"YW\x01j", 0},
+                        {"QUJ\r\nDREVG", Poco::BASE64_URL_ENCODING},
+                        {"Y", Poco::BASE64_NO_PADDING}
+                };
+
+                for (const DecodeCase& test: cases)
+                {
+                        const std::string streamResult =
+                                decode(test.input, test.options);
+
+                        std::string memoryResult;
+
+                        try
+                        {
+                                memoryResult =
+                                        Base64Decoder::decode(
+                                                test.input, test.options
+                                        );
+                        }
+                        catch (const DataFormatException& exc)
+                        {
+                                const std::string message = exc.message();
+
+                                memoryResult = "exception: " +
+                                        message.substr(0, message.find('\n'));
+                        }
+
+                        assertTrue(streamResult == memoryResult);
+                }
+        }
+
 }
 
 
@@ -399,6 +841,99 @@ void Base64Test::testEncodeDecode()
 		while (c != -1) { s += char(c); c = decoder.get(); }
 		assertTrue (s == src);
 	}
+        {
+                // Compare bulk and single-character decoding, including
+                // peek() followed by read(), for every input size 0-300.
+                const int optionSets[] = {
+                        0,
+                        Poco::BASE64_URL_ENCODING,
+                        Poco::BASE64_NO_PADDING,
+                        Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING
+                };
+
+                for (int options: optionSets)
+                {
+                        for (std::size_t size = 0; size <= MAX_RANDOM_DATA_SIZE; ++size)
+                        {
+                                std::string src(size, '\0');
+                                static std::mt19937 rng(BASE64_DECODE_RANDOM_SEED);
+                                std::uniform_int_distribution<int> byteDistribution(0, MAX_RANDOM_BYTE_VALUE);
+
+                                for (std::size_t i = 0; i < size; ++i)
+                                        src[i] = static_cast<char>(byteDistribution(rng));
+
+                                // Encode the input using the bulk encoder.
+                                std::ostringstream encodedOutput;
+                                Base64Encoder encoder(encodedOutput, options);
+
+                                if (size > 0)
+                                        encoder.write(
+                                                src.data(),
+                                                static_cast<std::streamsize>(size)
+                                        );
+
+                                encoder.close();
+                                const std::string encoded = encodedOutput.str();
+
+                                // Decode using bulk read().
+                                std::istringstream bulkInput(encoded);
+                                Base64Decoder bulkDecoder(bulkInput, options);
+                                std::string bulkDecoded(size, '\0');
+
+                                if (size > 0)
+                                        bulkDecoder.read(
+                                                &bulkDecoded[0],
+                                                static_cast<std::streamsize>(size)
+                                        );
+
+                                assertTrue(
+                                        bulkDecoder.gcount() ==
+                                        static_cast<std::streamsize>(size)
+                                );
+                                assertTrue(bulkDecoded == src);
+
+                                // Decode using individual get() calls.
+                                std::istringstream singleInput(encoded);
+                                Base64Decoder singleDecoder(singleInput, options);
+                                std::string singleDecoded;
+
+                                for (int c = singleDecoder.get();
+                                        c != std::char_traits<char>::eof();
+                                        c = singleDecoder.get())
+                                {
+                                        singleDecoded += static_cast<char>(c);
+                                }
+
+                                assertTrue(singleDecoded == src);
+
+                                // Verify that peek() followed by read()
+                                // correctly consumes the pending character.
+                                if (size > 0)
+                                {
+                                        std::istringstream mixedInput(encoded);
+                                        Base64Decoder mixedDecoder(mixedInput, options);
+
+                                        assertTrue(
+                                                mixedDecoder.peek() ==
+                                                static_cast<unsigned char>(src[0])
+                                        );
+
+                                        std::string mixedDecoded(size, '\0');
+                                        mixedDecoder.read(
+                                                &mixedDecoded[0],
+                                                static_cast<std::streamsize>(size)
+                                        );
+
+                                        assertTrue(
+                                                mixedDecoder.gcount() ==
+                                                static_cast<std::streamsize>(size)
+                                        );
+                                        assertTrue(mixedDecoded == src);
+                                }
+                        }
+                }
+        }
+
 }
 
 
