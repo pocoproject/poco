@@ -3,13 +3,23 @@
 #include "Poco/Net/HTTPChunkedStream.h"
 #include "Poco/Net/HTTPHeaderStream.h"
 #include "Poco/Net/HTTPRequest.h"
+#include "Poco/Net/HTTPServerParams.h"
+#include "Poco/Net/HTTPServerRequestImpl.h"
+#include "Poco/Net/HTTPServerResponseImpl.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/StreamSocket.h"
+#include "Poco/FileStream.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/TemporaryFile.h"
 #include "CppUnit/TestSuite.h"
 #include "CppUnit/TestCaller.h"
 #include <chrono>
+#include <functional>
 #include <future>
 #include <memory>
+#include <string>
 #include <thread>
 
 
@@ -73,6 +83,38 @@ ParseResult checkComplete(const std::string& request)
 
 
 const std::string chunkedHead("GET / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n");
+
+
+// Answers a GET request with respond, on a session over a plain socket, and
+// returns what the client receives until the sending side of the server is
+// shut down: by the response, or afterwards if shutDown is set.
+[[nodiscard]] std::string responseOnPlainSocket(const std::function<void(Poco::Net::HTTPServerResponseImpl&)>& respond, bool shutDown)
+{
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1", 0));
+	Poco::Net::StreamSocket client(Poco::Net::SocketAddress("127.0.0.1", server.address().port()));
+	client.setReceiveTimeout(Poco::Timespan(5, 0));
+	Poco::Net::StreamSocket accepted = server.acceptConnection();
+	Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
+	{
+		std::string buf("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+		Poco::Net::HTTPReactorServerSession session(accepted, buf, pParams);
+		if (!session.checkRequestComplete()) return std::string();
+		Poco::Net::HTTPServerResponseImpl response(session);
+		Poco::Net::HTTPServerRequestImpl request(response, session, pParams.get());
+		response.setVersion(request.getVersion());
+		respond(response);
+	}
+	if (shutDown) accepted.shutdownSend();
+	std::string data;
+	char buffer[1024];
+	int n = client.receiveBytes(buffer, sizeof(buffer));
+	while (n > 0)
+	{
+		data.append(buffer, n);
+		n = client.receiveBytes(buffer, sizeof(buffer));
+	}
+	return data;
+}
 
 
 } // namespace
@@ -298,6 +340,26 @@ void HTTPReactorServerSessionTest::testCheckRequestCompleteBareLF()
 }
 
 
+void HTTPReactorServerSessionTest::testResponseOnPlainSocket()
+{
+	// The end of the data ends a body without a length.
+	const std::string body("no length");
+	const std::string data = responseOnPlainSocket([&](Poco::Net::HTTPServerResponseImpl& response) { response.send() << body; }, false);
+	assertTrue(data.starts_with("HTTP/1.1 200"));
+	assertTrue(data.ends_with("\r\n\r\n" + body));
+
+	const std::string content("file content");
+	Poco::TemporaryFile file;
+	{
+		Poco::FileOutputStream ostr(file.path());
+		ostr << content;
+	}
+	const std::string fileData = responseOnPlainSocket([&](Poco::Net::HTTPServerResponseImpl& response) { response.sendFile(file.path(), "text/plain"); }, true);
+	assertTrue(fileData.starts_with("HTTP/1.1 200"));
+	assertTrue(fileData.ends_with("\r\n\r\n" + content));
+}
+
+
 CppUnit::Test* HTTPReactorServerSessionTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTTPReactorServerSessionTest");
@@ -316,6 +378,7 @@ CppUnit::Test* HTTPReactorServerSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testCheckRequestCompleteChunkedMissingCRLF);
 	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testChunkExtensionHighByte);
 	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testCheckRequestCompleteBareLF);
+	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testResponseOnPlainSocket);
 
 	return pSuite;
 }

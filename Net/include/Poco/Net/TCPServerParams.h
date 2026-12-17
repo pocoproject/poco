@@ -124,12 +124,14 @@ public:
 	void setSendTimeout(const Poco::Timespan& timeout);
 		/// Sets a send timeout on accepted connections (reactor mode only).
 		///
-		/// In reactor mode HTTP handlers write the response on the reactor
-		/// thread, or on a handler thread, over a blocking socket. Without a send
-		/// timeout a client that stops reading (suspended laptop, zero TCP window)
-		/// blocks that thread forever, and with a reactor thread every connection
-		/// multiplexed onto it. A non-zero send timeout turns that into a
-		/// TimeoutException that closes the stuck connection instead.
+		/// In reactor mode HTTP handlers on a handler thread write the response
+		/// over a blocking socket, and a handler on the reactor thread waits when
+		/// its response would keep more than the maximum pending output size.
+		/// Without a send timeout a client that stops reading (suspended laptop,
+		/// zero TCP window) blocks that thread forever, and with a reactor thread
+		/// every connection multiplexed onto it. A non-zero send timeout turns
+		/// that into a TimeoutException that closes the stuck connection instead.
+		/// See HTTPReactorServer for the sends that it does not end.
 		///
 		/// On a non-blocking connection, a non-zero send timeout also closes the
 		/// connection when its kept output makes no progress for that time.
@@ -162,8 +164,10 @@ public:
 		/// Sets the maximum number of bytes of output that a non-blocking connection
 		/// of a TCPReactorServer keeps while its socket does not take them.
 		/// While output is kept, TCPReactorServerConnection::send() refuses data that
-		/// would exceed it; while nothing is kept, it takes data of any size. Files
-		/// sent with sendFile() do not count. Default 1 MB, 0 disables the limit.
+		/// would exceed it; while nothing is kept, it takes data of any size. A
+		/// response of an HTTPReactorServer waits for the socket instead, at most the
+		/// send timeout each time the client takes nothing. Files sent with
+		/// sendFile() do not count. Default 1 MB, 0 disables the limit.
 
 	[[nodiscard]] bool getNonBlocking() const;
 		/// Returns true if the sockets of accepted connections are made
@@ -184,9 +188,11 @@ public:
 		/// that cannot be completed returns to the reactor at once.
 		///
 		/// A read callback that writes to the connection must then be
-		/// prepared for sendBytes() to take less than it was given. The
-		/// request handlers of HTTPReactorServer are not, so HTTPReactorServer
-		/// rejects this mode with an InvalidArgumentException.
+		/// prepared for sendBytes() to take less than it was given, or use
+		/// TCPReactorServerConnection::send(), which keeps the rest but is
+		/// not for a TLS connection.
+		/// HTTPReactorServer chooses the mode itself and refuses this setting
+		/// with an InvalidArgumentException.
 		///
 		/// Default false.
 

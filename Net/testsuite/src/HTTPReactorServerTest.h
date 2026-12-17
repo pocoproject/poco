@@ -80,6 +80,33 @@ public:
 	void testDestructorWithoutStop();
 	void testHandlerThreadsParameter();
 	void testHandlerThrowsAfterPartialResponse();
+	void testSlowClientDoesNotBlockOthers();
+	void testPipelinedResponsesToSlowClient();
+	void testNextRequestWaitsForKeptOutput();
+	void testSendFileToSlowClient();
+	void testResetBeforeFileResponseLogsNoError();
+	void testResponseWithoutLengthToSlowClient();
+	void testKeepAliveAfterResponseWithoutLength();
+	void testKeepAliveAfterLastResponseWithoutLength();
+	void testHandlerThrowsAfterKeptResponse();
+	void testRequestErrorAfterKeptResponse();
+	void testHandlerThrowsAfterResponseWithoutLength();
+	void testNoLimitKeepsWholeResponse();
+	void testLimitWaitsForSlowClient();
+	void testFailedWaitEndsConnection();
+	void testFailedWaitResetsConnection();
+	void testHalfCloseWithKeptOutput();
+	void testMalformedRequestAfterKeptResponse();
+	void testStopResetsKeptOutput();
+	void testStopClosesFramedResponseGracefully();
+	void testUpgradeInSynchronousMode();
+	void testRefusedUpgradeInSynchronousMode();
+	void testUpgradeHeadersOnOrdinaryRequest();
+	void testExceptionAfterDetachedSocket();
+	void testSwitchToOtherProtocol();
+	void testConnectionStaysNonBlocking();
+	void testStalledClientClosed();
+	void testSmallWritesToSlowClient();
 
 	void setUp() override;
 	void tearDown() override;
@@ -99,6 +126,17 @@ private:
 	void dataLimitWhileRequestHandled(std::size_t excess);
 	void stopWithRequestsInProgress(bool workerReactor);
 	void upgradedSocketSendsAfterHandler(int handlerThreads);
+	void keepAliveAfterResponseWithoutLength(bool secondRequest);
+		/// A handler sends a body without a length and sets keep-alive again;
+		/// with secondRequest, a further request follows on the connection.
+	void slowClientReceivesResponse(const std::string& request, std::size_t bodySize);
+		/// Sends the request on a connection that is read slowly after the
+		/// response is written; the client must receive the whole response,
+		/// then the end of the data.
+	void upgradeHeadersOnOrdinaryRequest(const std::string& uri);
+		/// Requests uri with the headers of a WebSocket handshake on a connection
+		/// that does not read at first; the response must not hold the reactor,
+		/// and a further request on the connection must be answered.
 
 	const int _handlerThreads;
 };

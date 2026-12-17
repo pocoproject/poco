@@ -73,8 +73,9 @@ public:
 		///
 		/// A blocking socket is read once, and again for what a TLS socket
 		/// holds. A non-blocking socket is read as long as there is
-		/// something to read, up to 16 reads of 4 KB for one event; what a
-		/// TLS socket holds is read whatever the count.
+		/// something to read, up to the reads of 4 KB set with
+		/// setMaxReadsPerEvent() for one event; what a TLS socket holds is
+		/// read whatever the count.
 		///
 		/// After closeAfterResponse(), what is read is dropped.
 
@@ -137,14 +138,6 @@ public:
 		///
 		/// After the client has closed its sending side, closes the connection
 		/// if no output is kept; the close callback runs before it returns.
-
-	void addSent(std::size_t bytes);
-		/// Counts bytes sent on the socket, for canSend().
-
-	[[nodiscard]] bool canSend();
-		/// Returns false if the socket cannot take more output now. The socket
-		/// is polled only when at least 1 KB has been counted with addSent()
-		/// since it was last found writable; until then canSend() returns true.
 
 	[[nodiscard]] SocketAddress peerAddress() const;
 		/// Returns the address of the peer. Read from the socket on the first
@@ -254,6 +247,11 @@ public:
 	void setMaxPendingOutputSize(std::size_t size);
 		/// Sets the maximum number of bytes that send() keeps on a non-blocking
 		/// socket, see there. 0 disables the limit.
+
+	void setMaxReadsPerEvent(int reads);
+		/// Sets the number of reads of a non-blocking socket per readable event,
+		/// 16 by default. Data left on the network is reported again. reads must be
+		/// greater than 0.
 
 private:
 	class OutputWatch
@@ -422,13 +420,13 @@ private:
 		/// Not written while buffer() is held.
 	std::deque<std::string>   _received;
 	std::size_t               _receivedSize {0};
-	std::size_t               _sentSinceWritable {0};
 	mutable std::optional<SocketAddress> _peerAddress;
 	mutable std::optional<SocketAddress> _address;
 	std::list<OutputPart>     _output;
 		/// Allocates nothing while empty (MSVC: one sentinel node).
 	std::size_t               _pendingOutputSize {0};
 	std::size_t               _maxPendingOutputSize {0};
+	int                       _maxReadsPerEvent;
 	bool                      _writableObserved {false};
 	bool                      _timeoutObserved {false};
 	bool                      _shutdownAfterOutput {false};

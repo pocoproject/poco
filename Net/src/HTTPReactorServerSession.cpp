@@ -4,13 +4,15 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/TCPReactorServerConnection.h"
-#include "Poco/Bugcheck.h"
+#include "Poco/FileStream.h"
 #include "Poco/String.h"
 #include "Poco/NumberParser.h"
 #include "Poco/Ascii.h"
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 #include <sstream>
+#include <string_view>
 #include <utility>
 
 namespace Poco::Net {
@@ -18,7 +20,7 @@ namespace Poco::Net {
 
 HTTPReactorServerSession::HTTPReactorServerSession(
 	const StreamSocket& socket, std::string& buf, HTTPServerParams::Ptr pParams)
-	: HTTPSession(socket), _buf(buf), _realsocket(socket)
+	: HTTPSession(socket), _buf(buf), _realsocket(socket), _pParams(std::move(pParams))
 	// Deliver the socket to HTTPSession's base too, so callers that
 	// reach for HTTPSession::socket() / detachSocket() (notably the
 	// WebSocket(req, rsp) upgrade constructor, which extracts the
@@ -46,7 +48,7 @@ HTTPReactorServerSession::~HTTPReactorServerSession()
 	// Clear HTTPSession::_socket before the base destructor's close()
 	// would otherwise tear down the per-keep-alive-connection fd. The
 	// fd stays alive because _realsocket still holds a ref to the impl.
-	(void)detachSocket();
+	static_cast<void>(HTTPSession::detachSocket());
 };
 /// Destroys the HTTPReactorServerSession.
 
@@ -60,6 +62,17 @@ SocketAddress HTTPReactorServerSession::serverAddress()
 {
 	if (_pConnection != nullptr) return _pConnection->address();
 	return _realsocket.address();
+}
+
+StreamSocket HTTPReactorServerSession::detachSocket()
+{
+	// After an earlier call the socket belongs to that caller.
+	if (_pConnection != nullptr && connected())
+	{
+		_pConnection->detach();
+		_realsocket.setReceiveTimeout(_pParams->getTimeout());
+	}
+	return HTTPSession::detachSocket();
 }
 
 bool HTTPReactorServerSession::checkRequestComplete()
@@ -240,13 +253,6 @@ void HTTPReactorServerSession::popCompletedRequest()
 	_pend = _pcur + _buf.length();
 }
 
-void HTTPReactorServerSession::keepCompletedRequest()
-{
-	poco_assert (_idx == 0);
-
-	_complete = 0;
-}
-
 int HTTPReactorServerSession::get()
 {
 	if (_idx < _complete)
@@ -288,13 +294,67 @@ int HTTPReactorServerSession::write(const char* buffer, std::streamsize length)
 {
 	try
 	{
-		const int n = _realsocket.sendBytes(buffer, (int)length);
-		if (_pConnection != nullptr) _pConnection->addSent(static_cast<std::size_t>(n));
-		return n;
-	} catch (Poco::Exception& exc)
+		if (_pConnection == nullptr) return _realsocket.sendBytes(buffer, static_cast<int>(length));
+		const std::string_view data(buffer, static_cast<std::size_t>(length));
+		_pConnection->waitForOutputSpace(data.size());
+		_pConnection->send(data);
+		return static_cast<int>(length);
+	}
+	catch (...)
+	{
+		recordFailure();
+		throw;
+	}
+}
+
+
+std::streamsize HTTPReactorServerSession::sendFile(std::unique_ptr<Poco::FileInputStream> pFile, const std::string& path, std::streamsize count)
+{
+	if (_pConnection == nullptr) return HTTPSession::sendFile(std::move(pFile), path, count);
+	try
+	{
+		return _pConnection->sendFile(std::move(pFile), path, count);
+	}
+	catch (...)
+	{
+		recordFailure();
+		throw;
+	}
+}
+
+
+void HTTPReactorServerSession::recordFailure()
+{
+	// A failure already recorded is the cause; a later send only reports that one failed.
+	if (networkException() != nullptr) return;
+	try
+	{
+		throw;
+	}
+	catch (const Poco::Exception& exc)
 	{
 		setException(exc);
-		throw;
+	}
+	catch (...)
+	{
+		// for example std::bad_alloc while output is kept
+		setException(NetException("send failed"));
+	}
+}
+
+
+void HTTPReactorServerSession::shutdownSend()
+{
+	// Not connected: an upgrade has taken the socket from the connection, or the handler has closed it.
+	if (_pConnection != nullptr && connected())
+	{
+		// read by the server after the response, also if a handler set keep-alive again
+		setKeepAlive(false);
+		_pConnection->closeAfterResponse();
+	}
+	else
+	{
+		HTTPSession::shutdownSend();
 	}
 }
 

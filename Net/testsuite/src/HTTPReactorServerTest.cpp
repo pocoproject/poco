@@ -34,6 +34,8 @@
 #include "Poco/Timespan.h"
 #include "Poco/Exception.h"
 #include "Poco/NumberFormatter.h"
+#include "Poco/NumberParser.h"
+#include "Poco/Clock.h"
 #include "Poco/SharedPtr.h"
 #include "CppUnit/TestSuite.h"
 #include "CppUnit/TestCaller.h"
@@ -112,9 +114,9 @@ namespace
 		}
 	};
 
-	// Sends a large fixed-length body. Used to exercise the send timeout: a
-	// client that stops reading makes the server block in send until the
-	// timeout fires.
+	// Sends a large fixed-length body. A client that stops reading makes the
+	// send wait, on a blocking socket or above the maximum pending output size,
+	// until the send timeout fires.
 	class BigBodyRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -233,16 +235,17 @@ namespace
 		}
 	};
 
-	// Accepts a WebSocket, echoes one frame and hands the WebSocket over to
-	// the test, which sends on it after the handler has returned.
+	// Accepts a WebSocket, echoes one frame if echo is set, and hands the
+	// WebSocket over to the test, which uses it after the handler has returned.
 	class WebSocketHandoffRequestHandler: public HTTPRequestHandler
 	{
 	public:
 		WebSocketHandoffRequestHandler() = delete;
 
-		WebSocketHandoffRequestHandler(std::unique_ptr<Poco::Net::WebSocket>& pWebSocket, Poco::Event& handed):
+		WebSocketHandoffRequestHandler(std::unique_ptr<Poco::Net::WebSocket>& pWebSocket, Poco::Event& handed, bool echo):
 			_pWebSocket(pWebSocket),
-			_handed(handed)
+			_handed(handed),
+			_echo(echo)
 		{
 		}
 
@@ -254,16 +257,20 @@ namespace
 		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
 		{
 			Poco::Net::WebSocket ws(request, response);
-			char buffer[256];
-			int flags = 0;
-			const int n = ws.receiveFrame(buffer, sizeof(buffer), flags);
-			ws.sendFrame(buffer, n, flags);
+			if (_echo)
+			{
+				char buffer[256];
+				int flags = 0;
+				const int n = ws.receiveFrame(buffer, sizeof(buffer), flags);
+				ws.sendFrame(buffer, n, flags);
+			}
 			_pWebSocket = std::make_unique<Poco::Net::WebSocket>(std::move(ws));
 		}
 
 	private:
 		std::unique_ptr<Poco::Net::WebSocket>& _pWebSocket;
 		Poco::Event& _handed;
+		bool _echo;
 	};
 
 	class WebSocketHandoffFactory: public HTTPRequestHandlerFactory
@@ -281,7 +288,8 @@ namespace
 
 		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 		{
-			if (request.getURI() == "/ws") return new WebSocketHandoffRequestHandler(_pWebSocket, _handed);
+			if (request.getURI() == "/ws") return new WebSocketHandoffRequestHandler(_pWebSocket, _handed, true);
+			if (request.getURI() == "/ws-takeover") return new WebSocketHandoffRequestHandler(_pWebSocket, _handed, false);
 			return new EchoBodyRequestHandler;
 		}
 
@@ -324,6 +332,36 @@ namespace
 		}
 	};
 
+	// Takes the socket of the request, sends nothing and throws.
+	class SocketDetachedThrowingRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		SocketDetachedThrowingRequestHandler() = default;
+		~SocketDetachedThrowingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse&) override
+		{
+			const Poco::Net::StreamSocket socket(static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket());
+			throw Poco::Exception("handler failure after the socket is taken");
+		}
+	};
+
+	// Answers with 101 for a protocol other than WebSocket and leaves the socket to the server.
+	class SwitchingRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		SwitchingRequestHandler() = default;
+		~SwitchingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override
+		{
+			response.setStatusAndReason(HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
+			response.set("Connection", "Upgrade");
+			response.set("Upgrade", "other");
+			response.send();
+		}
+	};
+
 	class RequestHandlerFactory: public HTTPRequestHandlerFactory
 	{
 	public:
@@ -341,6 +379,8 @@ namespace
 			if (request.getURI() == "/keepalive")  return new KeepAliveRequestHandler;
 			if (request.getURI() == "/address")    return new AddressRequestHandler;
 			if (request.getURI() == "/partial")    return new PartialResponseRequestHandler;
+			if (request.getURI() == "/detached")   return new SocketDetachedThrowingRequestHandler;
+			if (request.getURI() == "/switch")     return new SwitchingRequestHandler;
 			return new EchoBodyRequestHandler;
 		}
 
@@ -705,17 +745,29 @@ namespace
 	}
 
 
+	constexpr std::size_t SLOW_READ_PART = 64 * 1024;
+	const Poco::Timespan SLOW_READ_PAUSE(0, 10000);
+
+
 	// Appends what is received until the peer closes the connection. Returns
-	// false on a receive timeout; a reset propagates as NetException.
-	[[nodiscard]] bool readToEnd(Poco::Net::StreamSocket& s, std::string& data)
+	// false on a receive timeout; a reset propagates as NetException. With
+	// pauseAfter, reads as a slow client: pauses for SLOW_READ_PAUSE after each pauseAfter bytes.
+	[[nodiscard]] bool readToEnd(Poco::Net::StreamSocket& s, std::string& data, std::size_t pauseAfter = 0)
 	{
 		char buf[4096];
 		try
 		{
+			std::size_t sincePause = 0;
 			int n = s.receiveBytes(buf, sizeof(buf));
 			while (n > 0)
 			{
 				data.append(buf, n);
+				sincePause += static_cast<std::size_t>(n);
+				if (pauseAfter != 0 && sincePause >= pauseAfter)
+				{
+					sincePause = 0;
+					Poco::Thread::sleep(static_cast<long>(SLOW_READ_PAUSE.totalMilliseconds()));
+				}
 				n = s.receiveBytes(buf, sizeof(buf));
 			}
 			return true;
@@ -932,13 +984,263 @@ namespace
 	};
 
 
+	constexpr std::string_view OK_STATUS("HTTP/1.1 200");
+	constexpr std::string_view HEAD_END("\r\n\r\n");
+	constexpr std::size_t PATTERN_BODY_SIZE = 4 * 1024 * 1024;
+	constexpr std::size_t PATTERN_WRITE_SIZE = 64 * 1024;
+	// More than macOS buffers for a client that does not read.
+	constexpr std::size_t BYTE_WRITES_BODY_SIZE = 1024 * 1024;
+	constexpr std::size_t PATTERN_PERIOD = 251;
+
+
+	// The body of response index of a connection: the byte at offset o is
+	// (o + index) % PATTERN_PERIOD, so that consecutive writes and responses differ.
+	[[nodiscard]] std::string patternBody(std::size_t size, int index)
+	{
+		std::string body(size, '\0');
+		for (std::size_t o = 0; o < size; ++o)
+		{
+			body[o] = static_cast<char>((o + static_cast<std::size_t>(index)) % PATTERN_PERIOD);
+		}
+		return body;
+	}
+
+
+	// Returns the position after the response at pos in data if it is a 200
+	// response with a body of patternBody(size, index) and, where it has one,
+	// a Content-Length of size; otherwise npos.
+	[[nodiscard]] std::size_t patternResponseEnd(const std::string& data, std::size_t pos, std::size_t size, int index)
+	{
+		if (pos >= data.size() || !std::string_view(data).substr(pos).starts_with(OK_STATUS)) return std::string::npos;
+		const std::size_t headEnd = data.find(HEAD_END, pos);
+		if (headEnd == std::string::npos) return std::string::npos;
+		constexpr std::string_view LENGTH_FIELD("\r\nContent-Length: ");
+		const std::string_view head = std::string_view(data).substr(pos, headEnd - pos);
+		const std::size_t field = head.find(LENGTH_FIELD);
+		if (field != std::string_view::npos)
+		{
+			const std::string_view value = head.substr(field + LENGTH_FIELD.size());
+			if (value.substr(0, value.find("\r\n")) != std::to_string(size)) return std::string::npos;
+		}
+		const std::size_t bodyStart = headEnd + HEAD_END.size();
+		if (data.size() - bodyStart < size || data.compare(bodyStart, size, patternBody(size, index)) != 0) return std::string::npos;
+		return bodyStart + size;
+	}
+
+
+	// Writes the body that patternResponseEnd() expects for index 0.
+	void writePatternFile(const std::string& path)
+	{
+		const std::string body = patternBody(PATTERN_BODY_SIZE, 0);
+		Poco::FileOutputStream ostr(path);
+		ostr.write(body.data(), static_cast<std::streamsize>(body.size()));
+	}
+
+
+	// What the handlers of a slow client test record.
+	struct ResponseProbe
+	{
+		Poco::Event entered;
+		Poco::Event written;
+			/// Set after the last write and flush, before the handler returns or throws.
+		std::atomic<bool> good {false};
+			/// The response stream was good after the last write.
+		std::atomic<int> calls {0};
+		std::atomic<bool> blocking {false};
+			/// The socket was blocking in a call.
+	};
+
+
+	// Answers /<kind>/<index> with patternBody() of index: length and
+	// nolength send 4 MB in writes of 64 KB, with and without a length;
+	// throw and nolength-throw then throw; nolength-keepalive then sets
+	// keep-alive again; bytes sends 1 MB with a length, one byte per write
+	// and flush; file sends the file of the factory; small sends a few bytes.
+	// readbody reads the request body, then answers as length; wait-file waits
+	// until the client has reset the connection, then answers as file.
+	class PatternRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		PatternRequestHandler() = delete;
+
+		PatternRequestHandler(ResponseProbe& probe, const std::string& path):
+			_probe(probe),
+			_path(path)
+		{
+		}
+
+		~PatternRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
+		{
+			Poco::Net::StreamSocket& socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
+			if (socket.getBlocking()) _probe.blocking = true;
+			++_probe.calls;
+			socket.setSendBufferSize(8192);
+			const std::string& uri = request.getURI();
+			const std::size_t slash = uri.rfind('/');
+			const std::string kind = uri.substr(1, slash - 1);
+			if (kind == "small")
+			{
+				response.sendBuffer(kind.data(), kind.size());
+				return;
+			}
+			if (kind == "file" || kind == "wait-file")
+			{
+				_probe.entered.set();
+				// poll() leaves the error to the send that follows
+				if (kind == "wait-file" && !socket.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ))
+				{
+					throw Poco::TimeoutException("the client did not reset the connection");
+				}
+				response.sendFile(_path, "application/octet-stream");
+				_probe.good = true;
+				_probe.written.set();
+				return;
+			}
+			if (kind == "readbody")
+			{
+				std::string requestBody;
+				StreamCopier::copyToString(request.stream(), requestBody);
+			}
+			const bool byteWrites = (kind == "bytes");
+			// generated before the start that the probe counts from
+			const std::string body = patternBody(byteWrites ? BYTE_WRITES_BODY_SIZE : PATTERN_BODY_SIZE, Poco::NumberParser::parse(uri.substr(slash + 1)));
+			_probe.entered.set();
+			if (byteWrites || kind == "length" || kind == "throw" || kind == "readbody") response.setContentLength(static_cast<std::streamsize>(body.size()));
+			std::ostream& ostr = response.send();
+			if (byteWrites)
+			{
+				for (const char c: body)
+				{
+					ostr.put(c);
+					ostr.flush();
+				}
+			}
+			else
+			{
+				for (std::size_t offset = 0; offset < body.size(); offset += PATTERN_WRITE_SIZE)
+				{
+					ostr.write(body.data() + offset, static_cast<std::streamsize>(PATTERN_WRITE_SIZE));
+				}
+			}
+			ostr.flush();
+			_probe.good = !ostr.bad();
+			_probe.written.set();
+			if (kind == "throw" || kind == "nolength-throw") throw Poco::Exception("handler failure after the response");
+			if (kind == "nolength-keepalive") response.setKeepAlive(true);
+		}
+
+	private:
+		ResponseProbe& _probe;
+		std::string _path;
+	};
+
+
+	// / is echoed, for a further client; other URIs go to PatternRequestHandler.
+	class PatternHandlerFactory: public HTTPRequestHandlerFactory
+	{
+	public:
+		explicit PatternHandlerFactory(ResponseProbe& probe, const std::string& path = std::string()):
+			_probe(probe),
+			_path(path)
+		{
+		}
+
+		~PatternHandlerFactory() override = default;
+
+		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
+		{
+			if (request.getURI() == "/") return new EchoBodyRequestHandler;
+			return new PatternRequestHandler(_probe, _path);
+		}
+
+	private:
+		ResponseProbe& _probe;
+		std::string _path;
+	};
+
+
+	// One reactor, the given maximum pending output size and send timeout.
+	[[nodiscard]] HTTPServerParams::Ptr slowClientParams(int handlerThreads, std::size_t maxPendingOutputSize, const Poco::Timespan& sendTimeout = Poco::Timespan(10, 0))
+	{
+		HTTPServerParams::Ptr pParams = oneReactorParams(handlerThreads);
+		pParams->setMaxPendingOutputSize(maxPendingOutputSize);
+		pParams->setSendTimeout(sendTimeout);
+		return pParams;
+	}
+
+
+	[[nodiscard]] std::string getRequest(const std::string& uri, bool close = false)
+	{
+		return "GET " + uri + " HTTP/1.1\r\nHost: x\r\n" + (close ? "Connection: close\r\n" : "") + "\r\n";
+	}
+
+
 	[[nodiscard]] std::string upgradeRequest(const std::string& uri, const std::string& protocol = "websocket")
 	{
 		return "GET " + uri + " HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: " + protocol + "\r\n\r\n";
 	}
 
 
-	constexpr std::string_view HEAD_END("\r\n\r\n");
+	// Reads what the client has not read yet. True if a reset ends the connection.
+	[[nodiscard]] bool endsWithReset(UnreadClient& client)
+	{
+		client.socket().setReceiveTimeout(Poco::Timespan(1, 0));
+		try
+		{
+			std::string data;
+			if (readToEnd(client.socket(), data)) return false;
+			// macOS drops a reset that arrives while the client's window is closed;
+			// a segment of the client gets it again.
+			sendAll(client.socket(), "x");
+			client.socket().setReceiveTimeout(Poco::Timespan(10, 0));
+			static_cast<void>(readToEnd(client.socket(), data));
+			return false;
+		}
+		catch (const Poco::Net::ConnectionResetException&)
+		{
+			return true;
+		}
+	}
+
+
+	const Poco::Timespan HANDLER_ENTERED_WITHIN(10, 0);
+
+
+	// True if the handler has started and, without handler threads, has written
+	// its response within 5 s of its start, with its stream good, while the
+	// client does not read. Handler threads write blocking: only the start is checked.
+	[[nodiscard]] bool writtenWithoutReading(ResponseProbe& probe, int handlerThreads)
+	{
+		if (!probe.entered.tryWait(static_cast<long>(HANDLER_ENTERED_WITHIN.totalMilliseconds()))) return false;
+		if (handlerThreads > 0) return true;
+		return probe.written.tryWait(5000) && probe.good;
+	}
+
+
+	// True if a further client is answered within 5 s: less than the send timeout
+	// of slowClientParams(), for which a blocking send would hold the reactor.
+	[[nodiscard]] bool otherClientAnswered(int port)
+	{
+		const Poco::Timespan limit(5, 0);
+		const Poco::Clock clock;
+		std::string answer;
+		return exchangeWithin(port, getRequest("/", true), limit, answer) &&
+			answer.starts_with(OK_STATUS) && !clock.isElapsed(limit.totalMicroseconds());
+	}
+
+
+	// Sleeps until duration has elapsed since start; a sleep can end early on Windows.
+	void sleepUntilElapsed(const Poco::Clock& start, const Poco::Timespan& duration)
+	{
+		Poco::Clock::ClockDiff left = duration.totalMicroseconds() - start.elapsed();
+		while (left > 0)
+		{
+			Poco::Thread::sleep(static_cast<long>(left / Poco::Timespan::MILLISECONDS) + 1);
+			left = duration.totalMicroseconds() - start.elapsed();
+		}
+	}
 }
 
 HTTPReactorServerTest::HTTPReactorServerTest(const std::string& name, int handlerThreads):
@@ -1416,7 +1718,7 @@ void HTTPReactorServerTest::testClientAbortKeepsServerAlive()
 
 	// Liveness guard for the new error-close path: abusively abort many
 	// connections (connect, send a partial request, close with linger 0 so the
-	// OS sends a RST). On a blocking accepted socket the reset makes
+	// OS sends a RST). On an accepted socket the reset makes
 	// receiveBytes throw out of onRead, which must run handleClose and leave the
 	// server serving. This is a crash/hang/deadlock smoke test - it does not by
 	// itself prove the fd-leak/hot-spin is gone (the reactor thread survives a
@@ -1561,6 +1863,7 @@ void HTTPReactorServerTest::testSendTimeoutClosesStalledClient()
 	pParams->setReactorMode(true);
 	pParams->setHandlerThreads(_handlerThreads);
 	pParams->setSendTimeout(Poco::Timespan(1, 0));   // 1 s
+	pParams->setMaxPendingOutputSize(64 * 1024);
 
 	RequestHandlerFactory* factory = new RequestHandlerFactory;
 	Poco::Net::HTTPReactorServer srv(0, pParams, factory);
@@ -1568,7 +1871,8 @@ void HTTPReactorServerTest::testSendTimeoutClosesStalledClient()
 	int port = srv.port();
 
 	// Request a 32 MiB body, then STOP reading. The server fills the socket
-	// buffers and blocks in send; the send timeout turns that into a bounded
+	// buffers, keeps output up to the limit without handler threads, and waits
+	// in send; the send timeout turns that into a bounded
 	// wait instead of wedging the worker reactor forever. After the timeout
 	// fires the response is abandoned, so when we finally drain we hit EOF
 	// quickly having received far less than the full body. Without the timeout
@@ -1827,6 +2131,7 @@ void HTTPReactorServerTest::testChunkedSendTimeoutNoLastChunk()
 	HTTPServerParams* pParams = new HTTPServerParams;
 	pParams->setReactorMode(true);
 	pParams->setSendTimeout(Poco::Timespan(0, 200000));
+	pParams->setMaxPendingOutputSize(64 * 1024);
 	auto* pFactory = new StalledChunkedHandlerFactory;
 
 	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
@@ -2143,7 +2448,6 @@ void HTTPReactorServerTest::upgradedSocketSendsAfterHandler(int handlerThreads)
 	assertTrue (pWebSocket->sendFrame(second.data(), secondSize) == secondSize);
 	assertTrue (receivedText(client) == second);
 
-	// No close frame: without handler threads the reactor would read it as a request.
 	client.close();
 	other.close();
 	pWebSocket.reset();
@@ -2222,7 +2526,7 @@ void HTTPReactorServerTest::testUnreadResponsesDoNotHoldReactorWithHandlerThread
 
 void HTTPReactorServerTest::testUnreadSmallResponsesDoNotHoldReactor()
 {
-	// most requests are handled without a poll of the socket
+	// many responses fit in the socket buffers before output is kept
 	unreadResponsesDoNotHoldReactor(20000, 100, 0);
 }
 
@@ -2881,6 +3185,542 @@ void HTTPReactorServerTest::testHandlerThrowsAfterPartialResponse()
 }
 
 
+void HTTPReactorServerTest::testSlowClientDoesNotBlockOthers()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0", true));
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+	if (!otherClientAnswered(srv.port())) fail("second client not answered while the first one does not read");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	assertTrue (patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testPipelinedResponsesToSlowClient()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	constexpr int RESPONSE_COUNT = 3;
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0") + getRequest("/length/1") + getRequest("/length/2", true));
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	std::size_t pos = 0;
+	for (int i = 0; i < RESPONSE_COUNT; ++i)
+	{
+		pos = patternResponseEnd(data, pos, PATTERN_BODY_SIZE, i);
+		if (pos == std::string::npos) fail("response " + std::to_string(i) + " incomplete, corrupt or out of order");
+	}
+	assertTrue (pos == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testNextRequestWaitsForKeptOutput()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(0, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0") + getRequest("/length/1", true));
+	if (!writtenWithoutReading(probe, 0)) fail("response not written while the client does not read");
+	// The second request waits while the first response is kept.
+	assertTrue (!waitForCondition([&] { return probe.calls != 1; }, 1000, 10));
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	assertTrue (probe.calls == 2);
+	const std::size_t first = patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0);
+	assertTrue (first != std::string::npos);
+	assertTrue (patternResponseEnd(data, first, PATTERN_BODY_SIZE, 1) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testSendFileToSlowClient()
+{
+	ResponseProbe probe;
+	Poco::TemporaryFile file;
+	writePatternFile(file.path());
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe, file.path());
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/file/0", true));
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("file not sent while the client does not read");
+	if (!otherClientAnswered(srv.port())) fail("second client not answered while the first one does not read");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	assertTrue (patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testResetBeforeFileResponseLogsNoError()
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	ResponseProbe probe;
+	Poco::TemporaryFile file;
+	writePatternFile(file.path());
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe, file.path());
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads > 0 ? 1 : 0, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/wait-file/0"));
+	if (!probe.entered.tryWait(10000)) fail("request not handled");
+	client.socket().setLinger(true, 0);
+	client.socket().close();
+	// Answered after the failed response has been logged: one thread runs the handlers.
+	std::string data;
+	assertTrue (exchange(srv.port(), getRequest("/", true), data));
+	assertTrue (data.starts_with(OK_STATUS));
+
+	srv.stop();
+	// The reset is the cause and is logged at debug level.
+	assertTrue (!pChannel->containsErrors());
+}
+
+
+void HTTPReactorServerTest::testResponseWithoutLengthToSlowClient()
+{
+	slowClientReceivesResponse(getRequest("/nolength/0"), PATTERN_BODY_SIZE);
+}
+
+
+void HTTPReactorServerTest::keepAliveAfterResponseWithoutLength(bool secondRequest)
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	// The handler sets keep-alive again after the body.
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/nolength-keepalive/0") + (secondRequest ? getRequest("/nolength-keepalive/1") : std::string()));
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data));
+	assertTrue (countOf(data, std::string(OK_STATUS)) == 1);
+	assertTrue (patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0) == data.size());
+
+	srv.stop();
+	assertTrue (probe.calls == 1);
+	assertTrue (!pChannel->containsErrors());
+}
+
+
+void HTTPReactorServerTest::testKeepAliveAfterResponseWithoutLength()
+{
+	keepAliveAfterResponseWithoutLength(true);
+}
+
+
+void HTTPReactorServerTest::testKeepAliveAfterLastResponseWithoutLength()
+{
+	keepAliveAfterResponseWithoutLength(false);
+}
+
+
+void HTTPReactorServerTest::slowClientReceivesResponse(const std::string& request, std::size_t bodySize)
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), request);
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	assertTrue (patternResponseEnd(data, 0, bodySize, 0) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testHandlerThrowsAfterKeptResponse()
+{
+	slowClientReceivesResponse(getRequest("/throw/0"), PATTERN_BODY_SIZE);
+}
+
+
+void HTTPReactorServerTest::testRequestErrorAfterKeptResponse()
+{
+	// Only the body stream of the handler rejects the trailer: it has a bare LF.
+	slowClientReceivesResponse("POST /readbody/0 HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX: a\nb\r\n\r\n", PATTERN_BODY_SIZE);
+}
+
+
+void HTTPReactorServerTest::testHandlerThrowsAfterResponseWithoutLength()
+{
+	slowClientReceivesResponse(getRequest("/nolength-throw/0"), PATTERN_BODY_SIZE);
+}
+
+
+void HTTPReactorServerTest::testNoLimitKeepsWholeResponse()
+{
+	Poco::SharedPtr<RequestHandlerFactory> pFactory = new RequestHandlerFactory;
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(0, 0), pFactory);
+	srv.start();
+
+	// The response of 32 MB is kept while the client does not read.
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/big", true));
+	if (!pFactory->entered().tryWait(10000)) fail("request not handled");
+	if (!pFactory->stopped().tryWait(5000) || pFactory->failed()) fail("response not written while the client does not read");
+	if (!otherClientAnswered(srv.port())) fail("second client not answered while the first one does not read");
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testLimitWaitsForSlowClient()
+{
+	constexpr std::size_t LIMIT = 64 * 1024;
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, LIMIT), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0", true));
+	if (!probe.entered.tryWait(10000)) fail("request not handled");
+	assertTrue (!probe.written.tryWait(200));
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	assertTrue (patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0) == data.size());
+	assertTrue (probe.good);
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testFailedWaitEndsConnection()
+{
+	constexpr std::size_t LIMIT = 64 * 1024;
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, LIMIT, Poco::Timespan(1, 0)), pFactory);
+	srv.start();
+
+	// The handler ignores that its stream has failed; both requests keep the connection alive.
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0") + getRequest("/small/1"));
+	if (!probe.written.tryWait(10000)) fail("the write does not end while the client does not read");
+	assertTrue (!probe.good);
+
+	std::string data;
+	try
+	{
+		if (!readToEnd(client.socket(), data)) fail("connection not closed after the failed write");
+	}
+	catch (const Poco::Net::NetException&)
+	{
+		// A reset also ends the connection.
+	}
+	assertTrue (data.size() < PATTERN_BODY_SIZE);
+	assertEqual (1, probe.calls.load());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testFailedWaitResetsConnection()
+{
+	constexpr std::size_t LIMIT = 64 * 1024;
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(0, LIMIT, Poco::Timespan(1, 0)), pFactory);
+	srv.start();
+
+	// The end of the data would end the body: the client must see that it is incomplete.
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/nolength/0"));
+	if (!probe.written.tryWait(10000)) fail("the write does not end while the client does not read");
+	assertTrue (!probe.good);
+	if (!endsWithReset(client)) fail("connection not reset after the failed write");
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testHalfCloseWithKeptOutput()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0") + getRequest("/length/1"));
+	client.socket().shutdownSend();
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	const std::size_t first = patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0);
+	assertTrue (first != std::string::npos);
+	assertTrue (patternResponseEnd(data, first, PATTERN_BODY_SIZE, 1) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testMalformedRequestAfterKeptResponse()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0"));
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+	sendAll(client.socket(), "GARBAGE\r\n\r\n");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	assertTrue (patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testStopResetsKeptOutput()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(0, 0), pFactory);
+	srv.start();
+
+	// The end of the data would end the body: the client must see that it is incomplete.
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/nolength/0"));
+	if (!writtenWithoutReading(probe, 0)) fail("response not written while the client does not read");
+	srv.stop();
+
+	if (!endsWithReset(client)) fail("connection with kept output not reset by stop()");
+}
+
+
+void HTTPReactorServerTest::testStopClosesFramedResponseGracefully()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(0, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0"));
+	if (!writtenWithoutReading(probe, 0)) fail("response not written while the client does not read");
+	srv.stop();
+
+	// A reset fails the test.
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data));
+	assertTrue (data.starts_with(OK_STATUS));
+	assertTrue (data.size() < PATTERN_BODY_SIZE);
+}
+
+
+void HTTPReactorServerTest::testUpgradeInSynchronousMode()
+{
+	std::unique_ptr<Poco::Net::WebSocket> pWebSocket;
+	Poco::Event handed;
+	Poco::SharedPtr<WebSocketHandoffFactory> pFactory = new WebSocketHandoffFactory(pWebSocket, handed);
+	const HTTPServerParams::Ptr pParams = slowClientParams(0, 0);
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	srv.start();
+
+	HTTPClientSession cs("127.0.0.1", srv.port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws-takeover", HTTPMessage::HTTP_1_1);
+	// Longer than one read of the reactor.
+	request.set("X-Padding", std::string(8000, 'x'));
+	HTTPResponse response;
+	Poco::Net::WebSocket client(cs, request, response);
+	assertTrue (handed.tryWait(5000));
+	assertTrue (pWebSocket != nullptr);
+	assertTrue (pWebSocket->getBlocking());
+	assertTrue (pWebSocket->getReceiveTimeout() == pParams->getTimeout());
+
+	// The upgraded socket is silent for 2 s: a reactor that read it would hold the others.
+	const Poco::Clock silentSince;
+	sleepUntilElapsed(silentSince, Poco::Timespan(2, 0));
+	if (!otherClientAnswered(srv.port())) fail("second client not answered while an upgraded connection is silent");
+
+	const std::string payload("frame");
+	client.sendFrame(payload.data(), static_cast<int>(payload.size()));
+	// After these round trips a reactor that read the upgraded socket has read the frame.
+	Poco::Net::StreamSocket other = openKeepAliveConnection(srv.port(), 2);
+	pWebSocket->setReceiveTimeout(Poco::Timespan(5, 0));
+	assertTrue (receivedText(*pWebSocket) == payload);
+
+	client.close();
+	other.close();
+	pWebSocket.reset();
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testRefusedUpgradeInSynchronousMode()
+{
+	Poco::SharedPtr<WebSocketEchoFactory> pFactory = new WebSocketEchoFactory;
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(0), pFactory);
+	srv.start();
+
+	// The handler has not taken the socket: the connection serves the next request.
+	std::string data;
+	assertTrue (exchange(srv.port(), upgradeRequest("/refuse") + getRequest("/", true), data));
+	assertTrue (countOf(data, "HTTP/1.1 400") == 1);
+	assertTrue (countOf(data, "HTTP/1.1 200") == 1);
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::upgradeHeadersOnOrdinaryRequest(const std::string& uri)
+{
+	ResponseProbe probe;
+	Poco::TemporaryFile file;
+	writePatternFile(file.path());
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe, file.path());
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(0, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), upgradeRequest(uri) + getRequest("/small/1", true));
+	if (!writtenWithoutReading(probe, 0)) fail("response not written while the client does not read");
+	assertTrue (!probe.blocking);
+	if (!otherClientAnswered(srv.port())) fail("second client not answered while the first one does not read");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	const std::size_t first = patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0);
+	assertTrue (first != std::string::npos);
+	assertTrue (std::string_view(data).substr(first).starts_with(OK_STATUS));
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testUpgradeHeadersOnOrdinaryRequest()
+{
+	upgradeHeadersOnOrdinaryRequest("/length/0");
+	upgradeHeadersOnOrdinaryRequest("/file/0");
+}
+
+
+void HTTPReactorServerTest::testExceptionAfterDetachedSocket()
+{
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	// No error response goes into a socket that the handler has taken.
+	std::string data;
+	assertTrue (exchange(srv.port(), getRequest("/detached"), data));
+	assertTrue (data.empty());
+	if (!otherClientAnswered(srv.port())) fail("second client not answered after the exception");
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testSwitchToOtherProtocol()
+{
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	std::string data;
+	assertTrue (exchange(srv.port(), upgradeRequest("/switch", "other") + getRequest("/", true), data));
+	assertTrue (countOf(data, "HTTP/1.1 101") == 1);
+	assertTrue (countOf(data, "HTTP/1.1 200") == 1);
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testConnectionStaysNonBlocking()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(0, 0), pFactory);
+	srv.start();
+
+	std::string data;
+	assertTrue (exchange(srv.port(), getRequest("/small/0") + getRequest("/small/1", true), data));
+	assertTrue (countOf(data, std::string(OK_STATUS)) == 2);
+	assertTrue (probe.calls == 2);
+	assertTrue (!probe.blocking);
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testStalledClientClosed()
+{
+	constexpr std::size_t LIMIT = 8 * 1024 * 1024;
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, LIMIT, Poco::Timespan(1, 0)), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0", true));
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+	if (!otherClientAnswered(srv.port())) fail("second client not answered while the first one does not read");
+
+	const auto timeoutLogged = [&pChannel] { return pChannel->count(Poco::Message::PRIO_DEBUG, "connection closed: Timeout") == 1; };
+	if (!waitForCondition(timeoutLogged, 10000)) fail("stalled client not closed by the server");
+	std::string data;
+	try
+	{
+		if (!readToEnd(client.socket(), data)) fail("stalled client not closed");
+	}
+	catch (const Poco::Net::NetException&)
+	{
+		// A reset also ends the connection.
+	}
+	assertTrue (data.size() < PATTERN_BODY_SIZE);
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testSmallWritesToSlowClient()
+{
+	slowClientReceivesResponse(getRequest("/bytes/0", true), BYTE_WRITES_BODY_SIZE);
+}
+
+
 void HTTPReactorServerTest::setUp()
 {
 }
@@ -2939,6 +3779,33 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRequestsThenSendingSideClosed);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerThreadsParameter);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerThrowsAfterPartialResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSlowClientDoesNotBlockOthers);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testPipelinedResponsesToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testNextRequestWaitsForKeptOutput);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSendFileToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testResetBeforeFileResponseLogsNoError);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testResponseWithoutLengthToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testKeepAliveAfterResponseWithoutLength);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testKeepAliveAfterLastResponseWithoutLength);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerThrowsAfterKeptResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRequestErrorAfterKeptResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerThrowsAfterResponseWithoutLength);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testNoLimitKeepsWholeResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testLimitWaitsForSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testFailedWaitEndsConnection);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testFailedWaitResetsConnection);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHalfCloseWithKeptOutput);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testMalformedRequestAfterKeptResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopResetsKeptOutput);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopClosesFramedResponseGracefully);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testUpgradeInSynchronousMode);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRefusedUpgradeInSynchronousMode);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testUpgradeHeadersOnOrdinaryRequest);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionAfterDetachedSocket);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSwitchToOtherProtocol);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testConnectionStaysNonBlocking);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStalledClientClosed);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSmallWritesToSlowClient);
 
 #if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_KQUEUE) || defined(POCO_HAVE_FD_POLL)
 	// Handler threads are not supported where PollSet uses select().
@@ -3001,6 +3868,24 @@ CppUnit::Test* HTTPReactorServerHandlerThreadsTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testAddressesOfPipelinedRequests);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testRequestsThenSendingSideClosed);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerThrowsAfterPartialResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSlowClientDoesNotBlockOthers);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testPipelinedResponsesToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSendFileToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testResetBeforeFileResponseLogsNoError);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testResponseWithoutLengthToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testKeepAliveAfterResponseWithoutLength);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testKeepAliveAfterLastResponseWithoutLength);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerThrowsAfterKeptResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testRequestErrorAfterKeptResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerThrowsAfterResponseWithoutLength);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testLimitWaitsForSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testFailedWaitEndsConnection);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHalfCloseWithKeptOutput);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testMalformedRequestAfterKeptResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionAfterDetachedSocket);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSwitchToOtherProtocol);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testStalledClientClosed);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSmallWritesToSlowClient);
 #endif
 
 	return pSuite;
