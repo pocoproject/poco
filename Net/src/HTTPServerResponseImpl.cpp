@@ -33,6 +33,7 @@
 #include "Poco/Net/NetException.h"
 #include "HeaderField.h"
 #include <memory>
+#include <utility>
 
 
 using Poco::File;
@@ -122,12 +123,12 @@ void HTTPServerResponseImpl::sendFile(const std::string& path, const std::string
 	setContentType(mediaType);
 	setChunkedTransferEncoding(false);
 
-	Poco::FileInputStream istr(path);
-	if (istr.good())
+	auto pFile = std::make_unique<Poco::FileInputStream>(path);
+	if (pFile->good())
 	{
 		// Content-Length is the size of the open file, and exactly that many bytes are sent,
 		// so the body matches it even if the file changes meanwhile.
-		const auto length = static_cast<std::streamsize>(istr.size());
+		const auto length = static_cast<std::streamsize>(pFile->size());
 #if defined(POCO_HAVE_INT64)
 		setContentLength64(length);
 #else
@@ -141,7 +142,7 @@ void HTTPServerResponseImpl::sendFile(const std::string& path, const std::string
 		if (_pRequest != nullptr && _pRequest->getMethod() != HTTPRequest::HTTP_HEAD && length > 0)
 		{
 			_pStream->flush(); // flush the HTTP headers to the socket, required by HTTP 1.0 and above
-			if (_session.socket().sendFile(istr, 0, length) < length)
+			if (_session.sendFile(std::move(pFile), path, length) < length)
 			{
 				setKeepAlive(false);
 				throw Poco::IOException("file truncated while sending", path);

@@ -45,6 +45,7 @@
 #include "Poco/Timespan.h"
 #include "Poco/Exception.h"
 #include <chrono>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <thread>
@@ -242,6 +243,19 @@ namespace
 		}
 	};
 
+	class NonBlockingFileRequestHandler: public FileRequestHandler
+	{
+	public:
+		NonBlockingFileRequestHandler() = default;
+		~NonBlockingFileRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
+		{
+			static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().setBlocking(false);
+			FileRequestHandler::handleRequest(request, response);
+		}
+	};
+
 	class ToggleBlockingRequestHandler: public BufferRequestHandler
 	{
 	public:
@@ -435,6 +449,8 @@ namespace
 				return new EmptyFileRequestHandler;
 			else if (request.getURI() == "/nonBlocking")
 				return new NonBlockingRequestHandler;
+			else if (request.getURI() == "/nonBlockingFile")
+				return new NonBlockingFileRequestHandler;
 			else if (request.getURI() == "/toggleBlocking")
 				return new ToggleBlockingRequestHandler;
 			else if (request.getURI() == "/bodyStatus")
@@ -1195,6 +1211,14 @@ namespace
 		bool _failed = false;
 	};
 
+	class SendFileSession: public Poco::Net::HTTPServerSession
+		/// Gives access to sendFile().
+	{
+	public:
+		using HTTPServerSession::HTTPServerSession;
+		using HTTPServerSession::sendFile;
+	};
+
 	std::string runKeepAliveSession(Poco::UInt16 port, char fill, int requests)
 		/// Sends requests whose responses have fixed-length, chunked and
 		/// until-close bodies over one keep-alive client session. Returns
@@ -1359,6 +1383,41 @@ void HTTPServerTest::testNonBlockingHandlerClosesConnection()
 		assertTrue (response.has_value());
 		assertTrue (response->find("HTTP/1.1 200 OK") != std::string::npos);
 	}
+}
+
+
+void HTTPServerTest::testSendFileOnNonBlockingSocket()
+{
+	// The header is sent before the file.
+	assertOneResponseThenHandlerException("/nonBlockingFile", "HTTP/1.1 200", "Net Exception: sendFile() not supported for non-blocking sockets");
+}
+
+
+void HTTPServerTest::testFailedSendFileIsNetworkException()
+{
+	Poco::TemporaryFile file;
+	{
+		FileOutputStream ostr(file.path());
+		ostr << std::string(sendFileSize, 'x');
+	}
+	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+	Poco::Net::StreamSocket client(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+	SendFileSession session(svs.acceptConnection(), new HTTPServerParams);
+	client.setLinger(true, 0);
+	client.close();
+	if (!session.socket().poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_READ)) failmsg("the reset did not arrive");
+
+	bool failed = false;
+	try
+	{
+		static_cast<void>(session.sendFile(std::make_unique<Poco::FileInputStream>(file.path()), file.path(), sendFileSize));
+	}
+	catch (const Poco::Exception&)
+	{
+		failed = true;
+	}
+	assertTrue (failed);
+	assertTrue (session.networkException() != nullptr);
 }
 
 
@@ -2064,6 +2123,8 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testLargeUnreadRequestBody);
 	CppUnit_addTest(pSuite, HTTPServerTest, testResponseBeforeUnreadRequestBody);
 	CppUnit_addTest(pSuite, HTTPServerTest, testNonBlockingHandlerClosesConnection);
+	CppUnit_addTest(pSuite, HTTPServerTest, testSendFileOnNonBlockingSocket);
+	CppUnit_addTest(pSuite, HTTPServerTest, testFailedSendFileIsNetworkException);
 	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerNonBlockingReadThenBlocking);
 	CppUnit_addTest(pSuite, HTTPServerTest, testIncompleteFixedLengthRequest);
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketTimeouts);

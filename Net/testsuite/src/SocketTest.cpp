@@ -12,6 +12,8 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "EchoServer.h"
+#include "JoinGuard.h"
+#include "Throws.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Net/StreamSocket.h"
@@ -2158,6 +2160,121 @@ void SocketTest::testSendFileTruncated()
 }
 
 
+void SocketTest::testSendFileNonBlocking()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	// the accepted peer inherits the receive buffer
+	server.setReceiveBufferSize(8192);
+	StreamSocket ss(IPAddress::IPv4);
+	ss.setSendBufferSize(8192);
+	ss.connect(server.address());
+	assertTrue (server.poll(Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(Timespan(5, 0));
+
+	constexpr std::size_t FILE_SIZE = 4*1024*1024;
+	std::string content(FILE_SIZE, '\0');
+	for (std::size_t i = 0; i < content.size(); ++i)
+	{
+		content[i] = static_cast<char>(i % 251);
+	}
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr.write(content.data(), static_cast<std::streamsize>(content.size()));
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	const auto size = static_cast<std::streamsize>(content.size());
+	// a send that waits by mistake ends with a TimeoutException
+	ss.setSendTimeout(Timespan(5, 0));
+	ss.setBlocking(false);
+	std::streamsize n = ss.sendFile(istr, 0, size);
+	assertTrue (n > 0 && n < size);
+	std::streamoff offset = n;
+
+	// The peer does not read, so one of the next calls is refused;
+	// acknowledgements in flight can free a little space before.
+	bool refused = false;
+	for (int i = 0; i < 100 && !refused; ++i)
+	{
+		n = ss.sendFile(istr, offset, size - offset);
+		assertTrue (n != 0);
+		if (n < 0) refused = true;
+		else offset += n;
+	}
+	assertTrue (refused);
+
+	std::string received;
+	{
+		Poco::Thread reader;
+		reader.startFunc([&peer, &received]
+		{
+			try
+			{
+				char buffer[8192];
+				int r = peer.receiveBytes(buffer, sizeof(buffer));
+				while (r > 0)
+				{
+					received.append(buffer, r);
+					r = peer.receiveBytes(buffer, sizeof(buffer));
+				}
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		});
+		const JoinGuard joinReader(reader);
+
+		Poco::Clock lastProgress;
+		while (offset < size)
+		{
+			assertTrue (ss.poll(Timespan(5, 0), Socket::SELECT_WRITE));
+			n = ss.sendFile(istr, offset, size - offset);
+			// 0 would mean that the file ends before its size
+			assertTrue (n != 0);
+			if (n > 0)
+			{
+				offset += n;
+				lastProgress.update();
+			}
+			else
+			{
+				// a socket that is writable but refuses every send must not hang the test
+				assertTrue (!lastProgress.isElapsed(5*Timespan::SECONDS));
+			}
+		}
+		assertTrue (ss.sendFile(istr, size, 0) == 0);
+		ss.shutdownSend();
+	}
+	assertTrue (received == content);
+}
+
+
+void SocketTest::testSendFileTimeout()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	// the accepted peer inherits the receive buffer
+	server.setReceiveBufferSize(8192);
+	StreamSocket ss(IPAddress::IPv4);
+	ss.setSendBufferSize(8192);
+	ss.connect(server.address());
+	assertTrue (server.poll(Timespan(5, 0), Socket::SELECT_READ));
+	const StreamSocket peer = server.acceptConnection();
+
+	constexpr std::size_t FILE_SIZE = 4*1024*1024;
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << std::string(FILE_SIZE, 'x');
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	ss.setSendTimeout(Timespan(0, 200000));
+	const Poco::Clock start;
+	assertTrue (throws<TimeoutException>([&ss, &istr] { ss.sendFile(istr); }));
+	assertTrue (!start.isElapsed(10*Timespan::SECONDS));
+}
+
+
 void SocketTest::testCloseOnExec()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -3461,6 +3578,11 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testSendFileLarge);
 	CppUnit_addTest(pSuite, SocketTest, testSendFileRange);
 	CppUnit_addTest(pSuite, SocketTest, testSendFileTruncated);
+	CppUnit_addTest(pSuite, SocketTest, testSendFileNonBlocking);
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	// TransmitFile() has no timeout.
+	CppUnit_addTest(pSuite, SocketTest, testSendFileTimeout);
+#endif
 	CppUnit_addTest(pSuite, SocketTest, testCloseOnExec);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveNonBlockingIgnoresTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testPollNegativeTimeoutBelowOneMillisecond);

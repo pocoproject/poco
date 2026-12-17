@@ -49,6 +49,8 @@ public:
 	void testLargeUnreadRequestBody();
 	void testResponseBeforeUnreadRequestBody();
 	void testNonBlockingHandlerClosesConnection();
+	void testSendFileOnNonBlockingSocket();
+	void testFailedSendFileIsNetworkException();
 	void testHandlerNonBlockingReadThenBlocking();
 	void testIncompleteFixedLengthRequest();
 	void testSocketTimeouts();

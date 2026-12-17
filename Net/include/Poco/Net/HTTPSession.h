@@ -32,6 +32,13 @@
 #include <optional>
 
 
+namespace Poco {
+
+class FileInputStream;
+
+} // namespace Poco
+
+
 namespace Poco::Net {
 
 
@@ -223,6 +230,17 @@ protected:
 	virtual int write(const char* buffer, std::streamsize length);
 		/// Writes data to the socket.
 
+	[[nodiscard]] virtual std::streamsize sendFile(std::unique_ptr<Poco::FileInputStream> pFile, const std::string& path, std::streamsize count);
+		/// Sends count bytes of the file from its start; pFile must not be null, and
+		/// count must be greater than 0.
+		/// Returns the number of bytes sent or taken for sending, which is less than
+		/// count if the file is shorter. path is for the error messages of an override;
+		/// this implementation does not use it.
+		/// This implementation throws a NetException on a non-blocking socket.
+
+	virtual void shutdownSend();
+		/// Shuts down the sending side of the socket at the end of a message without a length.
+
 	int receive(char* buffer, int length);
 		/// Reads up to length bytes.
 
@@ -302,6 +320,7 @@ private:
 	friend class HTTPFixedLengthStreamBuf;
 	friend class HTTPChunkedStreamBuf;
 	friend class HTTPServerRequestImpl;
+	friend class HTTPServerResponseImpl;
 	friend class HTTPServerConnection;
 };
 

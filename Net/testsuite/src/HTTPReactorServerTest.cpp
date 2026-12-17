@@ -2369,6 +2369,28 @@ void HTTPReactorServerTest::testResetWhileFileSentWithHandlerThreads()
 }
 
 
+void HTTPReactorServerTest::testFileSendTimeoutLogsNoErrorWithHandlerThreads()
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	HTTPServerParams::Ptr pParams = oneReactorParams(1);
+	pParams->setSendTimeout(Poco::Timespan(0, 200000));
+	Poco::SharedPtr<FileHandlerFactory> pFactory = new FileHandlerFactory;
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), "GET /file HTTP/1.1\r\nHost: x\r\n\r\n");
+	const bool logged = pChannel->waitFor(1);
+	client.release();
+	srv.stop();
+
+	if (!logged) fail("closed connection not logged");
+	assertTrue (pChannel->count(Poco::Message::PRIO_DEBUG, "connection closed: Timeout") == 1);
+	assertTrue (!pChannel->containsErrors());
+}
+
+
 void HTTPReactorServerTest::defaultSendTimeoutFreesReactor(int handlerThreads)
 {
 	HTTPServerParams::Ptr pParams = oneReactorParams(handlerThreads);
@@ -2981,6 +3003,10 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopWithUnreadResponsesWithTwoHandlerThreads);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopWithUnreadFileResponse);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testResetWhileFileSentWithHandlerThreads);
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	// TransmitFile() has no timeout.
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testFileSendTimeoutLogsNoErrorWithHandlerThreads);
+#endif
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testDefaultSendTimeoutFreesReactorWithHandlerThreads);
 #endif
 

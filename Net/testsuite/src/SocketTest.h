@@ -75,6 +75,8 @@ public:
 	void testSendFileLarge();
 	void testSendFileRange();
 	void testSendFileTruncated();
+	void testSendFileNonBlocking();
+	void testSendFileTimeout();
 	void testCloseOnExec();
 	void testReceiveNonBlockingIgnoresTimeout();
 	void testPollNegativeTimeoutBelowOneMillisecond();
