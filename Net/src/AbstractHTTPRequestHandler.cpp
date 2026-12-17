@@ -99,7 +99,9 @@ void AbstractHTTPRequestHandler::sendErrorResponse(HTTPResponse::HTTPStatus stat
 	page += statusAndReason;
 	page += "</H1>";
 	page += "<P>";
-	page += message;
+	// The message repeats what came with the request wherever it is the text of
+	// an exception of a parser, such as Poco::SyntaxException of NumberParser.
+	page += htmlize(message);
 	page += "</P></BODY></HTML>";
 	response().sendBuffer(page.data(), page.size());
 }
