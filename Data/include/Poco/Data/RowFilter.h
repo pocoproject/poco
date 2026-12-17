@@ -175,10 +175,10 @@ private:
 
 	void rewindRecordSet();
 
-	void setRecordSet(RecordSet* pRecordSet);
+	void setRecordSet(RecordSet* pRecordSet) noexcept;
 		/// Associates this filter and its child filters with the given
-		/// recordset (or with none); used when a RecordSet is moved or destroyed,
-		/// or when its filter is replaced.
+		/// recordset (or with none); used when a RecordSet is moved, swapped
+		/// or destroyed, or when its filter is replaced.
 
 	Comparisons        _comparisons;
 	ComparisonMap      _comparisonMap;

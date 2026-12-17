@@ -115,7 +115,7 @@ public:
 	RecordSet(RecordSet&& other) noexcept;
 		/// Move-creates the recordset. The RowFilter of other, if any, moves with it.
 		/// The moved-from recordset has no implementation, as a moved-from Statement:
-		/// it can be copied, assigned and destroyed, and calls that need the
+		/// it can be copied, assigned, swapped and destroyed, and calls that need the
 		/// implementation throw NullPointerException.
 
 	RecordSet() = delete;
@@ -136,6 +136,14 @@ public:
 		/// Move assignment. The RowFilter of other, if any, replaces the one of
 		/// this recordset; a self-move leaves the recordset unchanged.
 		/// The moved-from recordset has no implementation (see the move constructor).
+
+	void swap(RecordSet& other) noexcept;
+		/// Swaps the RecordSet with another one.
+		/// When neither RecordSet has been moved from, references previously
+		/// returned by const begin() and end() remain valid and associated
+		/// with their respective RecordSet with the swapped positions; when
+		/// swapping with a moved-from RecordSet, its iterators transfer with
+		/// the state. Any RowFilter owned by either RecordSet moves with it.
 
 	[[nodiscard]] std::size_t rowCount() const;
 		/// Returns the number of rows in the RecordSet.
@@ -592,6 +600,13 @@ inline void RecordSet::formatNames() const
 {
 	poco_check_ptr (_pBegin);
 	(*_pBegin)->formatNames();
+}
+
+
+inline void swap(RecordSet& rs1, RecordSet& rs2) noexcept
+	/// Swaps rs1 with rs2.
+{
+	rs1.swap(rs2);
 }
 
 

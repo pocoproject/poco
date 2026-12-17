@@ -24,6 +24,7 @@
 #include <iterator>
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 
 POCO_CHECK_MINMAX_MACROS
@@ -119,8 +120,18 @@ private:
 		/// Sets the iterator position.
 		/// Throws RangeException if position is out of range.
 
+	void setRecordSet(RecordSet* pRecordSet) noexcept;
+		/// Associates this iterator with the given recordset;
+		/// used when swapping with a moved-from RecordSet.
+
+	void swapPosition(RowIterator& other) noexcept;
+		/// Exchanges only the iterator position with other, keeping
+		/// each iterator associated with its own RecordSet.
+
 	RecordSet*          _pRecordSet;
 	mutable std::size_t _position;
+
+	friend class RecordSet;
 };
 
 
@@ -138,6 +149,18 @@ inline bool RowIterator::operator == (const RowIterator& other) const
 inline bool RowIterator::operator != (const RowIterator& other) const
 {
 	return _pRecordSet != other._pRecordSet || _position != other._position;
+}
+
+
+inline void RowIterator::setRecordSet(RecordSet* pRecordSet) noexcept
+{
+	_pRecordSet = pRecordSet;
+}
+
+
+inline void RowIterator::swapPosition(RowIterator& other) noexcept
+{
+	std::swap(_position, other._position);
 }
 
 
