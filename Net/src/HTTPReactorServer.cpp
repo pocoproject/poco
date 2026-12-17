@@ -22,7 +22,7 @@ namespace {
 HTTPServerParams::Ptr checkedParams(const HTTPServerParams::Ptr& pParams)
 {
 	if (pParams == nullptr) throw InvalidArgumentException("HTTPReactorServer requires server parameters");
-	// The request handlers do not expect sendBytes() to send less than it was given.
+	// The server chooses the mode of its connections.
 	if (pParams->getNonBlocking()) throw InvalidArgumentException("HTTPReactorServer does not support non-blocking connections");
 #if !defined(POCO_HAVE_FD_EPOLL) && !defined(POCO_HAVE_FD_KQUEUE) && !defined(POCO_HAVE_FD_POLL)
 	// A handler thread can close a socket that select() waits on.
@@ -148,7 +148,7 @@ HTTPReactorServer::HTTPReactorServer(const SocketAddress& address, HTTPServerPar
 			static_cast<std::size_t>(handlerThreads), AsyncNotificationCenter::DispatchMode::PARALLEL);
 		_pCenter->addNObserver(*this, &HTTPReactorServer::onRequest);
 	}
-	setDefaultSendTimeout();
+	setUpAcceptedConnections();
 }
 
 HTTPReactorServer::~HTTPReactorServer()
@@ -201,16 +201,15 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn)
 		// as readable again for data that was already read.
 		while (!conn->buffer().empty())
 		{
+			// One response at a time keeps the order and bounds the kept output;
+			// nothing of the next request is parsed meanwhile.
+			if (conn->hasPendingOutput())
+			{
+				conn->suspendUntilWritable();
+				return;
+			}
 			HTTPReactorServerSession session(*conn, _pParams);
 			if (!session.checkRequestComplete()) break;
-			// The response is written with a blocking send: a request is handled only
-			// while the socket can take more output, which canSend() checks after some output.
-			if (!conn->canSend())
-			{
-				session.keepCompletedRequest();
-				conn->suspendUntilWritable();
-				break;
-			}
 			if (!handleRequest(conn, session)) break;
 		}
 	}
@@ -262,7 +261,6 @@ void HTTPReactorServer::onRequest(const AutoPtr<RequestNotification>& pNf)
 
 bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session)
 {
-	bool upgraded = false;
 	{
 		HTTPServerResponseImpl response(session);
 		HTTPServerRequestImpl request(response, session, _pParams);
@@ -278,13 +276,8 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 		{
 			response.set("Server", server);
 		}
-		// The upgrade takes the socket over from the reactor thread.
-		if (upgradeRequested)
-		{
-			pConnection->handleClose();
-			StreamSocket socket(pConnection->socket());
-			socket.setReceiveTimeout(_pParams->getTimeout());
-		}
+		// With handler threads, the reactor thread could take the first frames of the WebSocket.
+		if (upgradeRequested) pConnection->handleClose();
 
 		try
 		{
@@ -308,7 +301,9 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 		}
 		catch (Poco::Exception& e)
 		{
-			if (!response.sent())
+			// The first failed send or read is the cause, not what a later call reported.
+			const bool networkFailed = (session.networkException() != nullptr);
+			if (!response.sent() && session.connected())
 			{
 				try
 				{
@@ -320,18 +315,21 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 				{
 				}
 			}
+			if (networkFailed) session.networkException()->rethrow();
 			throw;
 		}
-		upgraded = (response.getStatus() == HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
 	}
 	// The block above ends before this check: the response stream writes the
-	// rest of the body in its destructor, and that write can fail too.
-	if (session.networkException() != nullptr)
+	// rest of the body in its destructor, and that write can fail too. As for
+	// an exception of the handler, kept output is sent before the connection
+	// ends, unless a send failed.
+	if (session.networkException() != nullptr) session.networkException()->rethrow();
+	// The handler has taken the socket, as a WebSocket does.
+	if (!session.connected())
 	{
 		pConnection->handleClose();
 		return false;
 	}
-	if (upgraded) return false;
 	if (!session.getKeepAlive())
 	{
 		pConnection->closeAfterResponse();
@@ -341,15 +339,21 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 }
 
 
-void HTTPReactorServer::setDefaultSendTimeout()
+void HTTPReactorServer::setUpAcceptedConnections()
 {
 	_tcpReactorServer.setAcceptCallback(
 		[this](const TcpReactorConnectionPtr& conn)
 		{
+			StreamSocket socket = conn->socket();
 			if (_pParams->getSendTimeout().totalMicroseconds() == 0 && _pParams->getTimeout().totalMicroseconds() > 0)
 			{
-				StreamSocket socket = conn->socket();
 				socket.setSendTimeout(_pParams->getTimeout());
+			}
+			if (_pCenter == nullptr)
+			{
+				socket.setBlocking(false);
+				// one read per event, as for a blocking socket
+				conn->setMaxReadsPerEvent(1);
 			}
 			return true;
 		});

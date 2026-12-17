@@ -144,7 +144,7 @@ TCPReactorServerConnection* TCPReactorAcceptor::createServiceHandler(Poco::Net::
 	{
 		socket.setNoDelay(_pParams->getNoDelay());
 	}
-	// Bound blocking response writes: without this a client that stops
+	// Bound response writes: without this a client that stops
 	// reading wedges the worker reactor (and every connection multiplexed
 	// onto it) or a handler thread forever. Zero = disabled (default).
 	const Poco::Timespan sendTimeout = _pParams->getSendTimeout();

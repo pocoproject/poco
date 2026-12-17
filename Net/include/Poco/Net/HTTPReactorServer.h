@@ -33,27 +33,47 @@ class Net_API HTTPReactorServer
 	/// in the thread of the reactor that serves the connection, and every
 	/// connection of that reactor waits while a handler runs.
 	///
-	/// In this mode a request is handled only while the socket of its connection
-	/// can take more output. Otherwise the connection keeps reading, and its
-	/// requests are handled in order once the socket is writable again.
-	/// What a client sends meanwhile is buffered up to the maximum pending
-	/// request size (TCPServerParams::setMaxPendingRequestSize()). A client
-	/// that closes or resets the connection meanwhile gets no responses to
-	/// the requests not yet handled.
+	/// In this mode the sockets of the connections are non-blocking: what a
+	/// socket does not take of a response is kept and sent when the socket is
+	/// writable. The next request of a connection is handled once that output
+	/// is sent; the connection keeps reading meanwhile. What a client sends
+	/// meanwhile is buffered up to the maximum pending request size
+	/// (TCPServerParams::setMaxPendingRequestSize()). A client that resets the
+	/// connection meanwhile gets no responses to the requests not yet handled;
+	/// after a client has closed its sending side, they are answered.
 	///
-	/// Each send waits at most for the send timeout of the parameters
-	/// (TCPServerParams::setSendTimeout()) or, if that is 0, for
-	/// HTTPServerParams::getTimeout(); a send that times out closes the
-	/// connection. A connection taken over by a protocol upgrade keeps this
-	/// send timeout, as with HTTPServer.
+	/// A response holds the reactor thread only while it would keep more than
+	/// the maximum pending output size (TCPServerParams::setMaxPendingOutputSize());
+	/// handlers that generate larger responses belong on handler threads. So do
+	/// handlers that stream output over time: while output is kept, what they
+	/// write may be sent only after 64 KB more or when the handler returns.
+	/// Files are read on the reactor thread, which waits when a read misses the
+	/// page cache. HTTPServerResponse::sendFile() can return before the file is
+	/// sent: the file stays open until then, must not be changed, and cannot be
+	/// removed on Windows. request.socket() is non-blocking: a direct write can
+	/// send less than it was given and overtakes kept output.
 	///
-	/// A response larger than the free space of the send buffer still holds
-	/// the reactor thread until the client has read enough of it. The send
-	/// timeout ends only a send that makes no progress: a client that reads
-	/// a little within every timeout holds the reactor thread for as long as
-	/// the response lasts, as can a chunked or streamed response. Where
-	/// POCO_BROKEN_TIMEOUTS is defined, the send timeout does not end a
-	/// blocking send.
+	/// A handler must not close request.socket(): the connection could not leave the
+	/// reactor. HTTPServerResponse::setKeepAlive(false) closes it after the response.
+	///
+	/// A WebSocket, or HTTPServerRequestImpl::detachSocket(), takes the socket out
+	/// of the reactor: kept output is sent first, and the socket becomes blocking,
+	/// keeps the send timeout and gets HTTPServerParams::getTimeout() as its receive
+	/// timeout, as with HTTPServer. A WebSocket holds the reactor thread while its
+	/// handler runs.
+	///
+	/// A connection is closed when a send, or its kept output, makes no progress
+	/// for the send timeout (TCPServerParams::setSendTimeout() or, if that is 0,
+	/// HTTPServerParams::getTimeout()). A client that reads a little within every
+	/// timeout holds a waiting send for as long as the response lasts, as can a
+	/// chunked or streamed response. The send timeout does not end a blocking send
+	/// where POCO_BROKEN_TIMEOUTS is defined, nor a blocking
+	/// HTTPServerResponse::sendFile() on Windows.
+	///
+	/// The keep-alive timeout, the request header timeout, the maximum number of
+	/// keep-alive requests, the maximum number of queued connections, the thread
+	/// idle time and the thread priority of the parameters have no effect: an idle
+	/// connection stays open until the client closes it or the server stops.
 	///
 	/// With handler threads (HTTPServerParams::setHandlerThreads()) the request
 	/// handlers run in a pool of threads instead. The requests of a connection
@@ -69,7 +89,10 @@ class Net_API HTTPReactorServer
 	///   - What a client sends while its request is handled is buffered up to
 	///     the maximum pending request size.
 	///   - A handler can take over the socket only through a WebSocket upgrade. A
-	///     refused upgrade ends the connection.
+	///     refused upgrade ends the connection; a client that has sent more behind
+	///     its request can lose the end of a large response.
+	///   - Whether request.socket() is blocking is not specified: write through
+	///     the response.
 {
 public:
 	HTTPReactorServer(int port, HTTPServerParams::Ptr pParams, HTTPRequestHandlerFactory::Ptr pFactory);
@@ -95,6 +118,9 @@ public:
 	void stop();
 		/// Ends the connections and waits for the request handlers. The requests in
 		/// handler threads lose their connection, and the waiting ones are dropped.
+		/// Without handler threads, kept output is discarded, as
+		/// TCPReactorServer::stop() describes, and a handler that waits in a send
+		/// is waited for.
 		/// Must not be called from a request handler.
 
 	int port() const { return _tcpReactorServer.port(); }
@@ -104,18 +130,18 @@ public:
 
 	void onMessage(const TcpReactorConnectionPtr& conn);
 		/// The receive callback of every connection. Handles every complete
-		/// request in the buffer of the connection, in order, up to a protocol
-		/// upgrade. It stops at a request when the socket cannot take more
-		/// output now; that request is handled once the socket is writable.
-		/// With handler threads, it passes the first request and the buffer
-		/// to one of them instead.
+		/// request in the buffer of the connection, in order, up to a WebSocket
+		/// upgrade. While output of a response is kept, the next request
+		/// waits until that output is sent. With handler threads, it passes
+		/// the first request and the buffer to one of them instead.
 		///
 		/// After a response that ends the connection, because the request,
 		/// the response or the server parameters do not keep it alive, no
 		/// further request is handled: the connection ends through
 		/// TCPReactorServerConnection::closeAfterResponse(). An exception
 		/// of the handler factory or the handler closes the connection at
-		/// once, after the error response if one is sent.
+		/// once, after the error response if one is sent, or, without
+		/// handler threads and with output kept, after that output.
 
 	[[noreturn]] void onError(const Poco::Exception& ex);
 		/// Rethrows ex preserving its dynamic type, so callers up the stack can
@@ -125,20 +151,23 @@ public:
 	void sendErrorResponse(HTTPSession& session, HTTPResponse::HTTPStatus status);
 
 private:
-	void setDefaultSendTimeout();
+	void setUpAcceptedConnections();
 		/// Sets the accept callback, which gives an accepted connection
 		/// HTTPServerParams::getTimeout() as send timeout if the parameters
-		/// set no send timeout.
+		/// set no send timeout, and without handler threads makes its socket
+		/// non-blocking, with one read per readable event.
 
 	[[nodiscard]] bool handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
 		/// Creates the handler for the complete request of session, calls it and
 		/// sends the response. Returns true if the connection can take a further
-		/// request; false if it was closed, ends after the response, or was
-		/// taken over by a protocol upgrade.
+		/// request; false if it was closed, ends after the response, or the
+		/// handler has taken the socket, as a WebSocket upgrade does.
 		///
 		/// Exceptions go to the caller. For a Poco::Exception of the handler
 		/// factory or the handler, an error response is sent first if nothing
-		/// was sent yet.
+		/// was sent yet. An error that the session recorded while the request
+		/// was read or the response written is thrown in its place, and also
+		/// after a response without an exception.
 
 	class RequestNotification;
 		/// A request that waits for a handler thread.

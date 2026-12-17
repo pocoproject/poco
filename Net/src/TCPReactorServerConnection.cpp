@@ -23,13 +23,8 @@ namespace Poco::Net {
 
 constexpr int BUFFER_SIZE = 4096;
 
-// Output after which canSend() polls the socket. A positive poll leaves at
-// least SO_SNDLOWAT (2048 bytes) free on macOS and BSD, so that less than this
-// still leaves room for a further small response.
-constexpr std::size_t SEND_BUDGET = 1024;
-
-// A non-blocking connection is read up to this many times for one readable
-// event, so that one that keeps sending does not keep the others waiting.
+// By default, a non-blocking connection is read up to this many times for one
+// readable event, so that one that keeps sending does not keep the others waiting.
 constexpr int MAX_READS_PER_EVENT = 16;
 
 // Kept output is held in blocks of at most this size; while output is kept,
@@ -142,7 +137,7 @@ void TCPReactorServerConnection::OutputWatch::check()
 
 
 TCPReactorServerConnection::TCPReactorServerConnection(StreamSocket socket, SocketReactor& reactor)
-	: _reactor(reactor), _socket(socket)
+	: _reactor(reactor), _socket(socket), _maxReadsPerEvent(MAX_READS_PER_EVENT)
 {
 	_buf.reserve(BUFFER_SIZE);
 }
@@ -214,7 +209,7 @@ void TCPReactorServerConnection::onRead(const AutoPtr<ReadableNotification>& pNf
 				// What is left on the network after the last read allowed is
 				// signalled again. What a TLS socket holds is not, so that
 				// has to be read now.
-				if (++reads >= MAX_READS_PER_EVENT && !socketHoldsData()) break;
+				if (++reads >= _maxReadsPerEvent && !socketHoldsData()) break;
 			}
 		}
 	}
@@ -564,7 +559,7 @@ void TCPReactorServerConnection::closeAfterResponse()
 {
 	poco_assert (!_socket.secure());
 
-	// The receive callback may have ended the connection before it throws.
+	// A response without a length and its handler may both end the connection.
 	if (_bufferState.load(std::memory_order_acquire) == BufferState::DISCARD) return;
 	// False while buffer() is held, so that a holder does not write it.
 	if (_suspended) _suspended = false;
@@ -586,8 +581,8 @@ void TCPReactorServerConnection::shutdownSending()
 	}
 	catch (const NetException& exc)
 	{
-		// The sending side is already shut down, as the stream of a response
-		// without a length does: a repeated shutdown reports ENOTCONN on macOS,
+		// The sending side is already shut down, for example by a callback that
+		// used the socket directly: a repeated shutdown reports ENOTCONN on macOS,
 		// other systems return 0. Or the client has reset or aborted the
 		// connection; the next read reports the reset and closes the connection.
 		const int code = exc.code();
@@ -614,20 +609,6 @@ void TCPReactorServerConnection::suspendUntilWritable()
 	}
 	_suspended = true;
 	addWritableObserver();
-}
-
-
-void TCPReactorServerConnection::addSent(std::size_t bytes)
-{
-	_sentSinceWritable += bytes;
-}
-
-bool TCPReactorServerConnection::canSend()
-{
-	if (_sentSinceWritable < SEND_BUDGET) return true;
-	if (!_socket.poll(Poco::Timespan(0), Socket::SELECT_WRITE)) return false;
-	_sentSinceWritable = 0;
-	return true;
 }
 
 
@@ -833,6 +814,14 @@ bool TCPReactorServerConnection::hasPendingOutput() const
 void TCPReactorServerConnection::setMaxPendingOutputSize(std::size_t size)
 {
 	_maxPendingOutputSize = size;
+}
+
+
+void TCPReactorServerConnection::setMaxReadsPerEvent(int reads)
+{
+	poco_assert (reads > 0);
+
+	_maxReadsPerEvent = reads;
 }
 
 

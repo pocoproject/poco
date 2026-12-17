@@ -49,6 +49,12 @@ public:
 		/// on the given port.
 
 	void stop();
+		/// Stops the reactors and ends the connections. Kept output is
+		/// discarded: such a connection is reset if closeAfterResponse() was
+		/// called for it or a send failed, otherwise closed gracefully. A thread
+		/// that holds the buffer of a connection
+		/// (TCPReactorServerConnection::holdBuffer()) must have finished before
+		/// the server is destroyed.
 
 	int port() const { return _port; }
 

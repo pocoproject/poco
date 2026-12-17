@@ -248,6 +248,12 @@ members are removed. The breaking changes below say what to write instead.
     class documentation.
   - GH #5378 <*Net*>: <*TCPReactorServerConnection*> lends its buffer to another thread with
     <*holdBuffer()*> and <*appendReceivedOrRelease()*>.
+  - GH #5378 <*Net*>: In the synchronous mode, <*HTTPReactorServer*> sends responses without
+    blocking the reactor thread. <*TCPReactorServerConnection*> keeps what the socket does not
+    take, up to <*TCPServerParams::setMaxPendingOutputSize()*> (1 MB by default). A response that
+    would keep more waits on the reactor thread, at most the send timeout each time the client
+    takes nothing. A file sent with <*HTTPServerResponse::sendFile()*> does not count and does
+    not wait. A connection whose kept output makes no progress for the send timeout is closed.
   - GH #5378 <*Net*>: <*TCPReactorServerConnection*> has <*send()*> and <*sendFile()*>. On a
     non-blocking socket neither waits. While output is kept, <*send()*> refuses data that would
     exceed the maximum pending output size; <*waitForOutputSpace()*> waits until it fits. While
@@ -703,6 +709,25 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5760 <*Poco::Net::HTTPObserver*> has no mutex: a center that calls an observer from several
     threads, with <*DispatchMode::PARALLEL*> or from several posting threads, calls its handler and
     matcher concurrently. The protected function <*mutex()*> is removed.
+  - GH #5378 <*Poco::Net::HTTPReactorServer*> in the synchronous mode makes the socket of a
+    request non-blocking. Write the response through the response object: a direct write to
+    <*request.socket()*> can send less than it was given, and overtakes output that is kept.
+  - GH #5378 <*HTTPServerResponse::sendFile()*> of a <*Poco::Net::HTTPReactorServer*> in the
+    synchronous mode can return before the file is sent. The file stays open until then: do not
+    change it, and on Windows it cannot be removed. With handler threads the call returns after
+    the file is sent.
+  - GH #5378 <*Poco::Net::HTTPReactorServer*> takes the socket of a WebSocket, or in the
+    synchronous mode one that a handler detaches, out of the reactor and sets
+    <*HTTPServerParams::getTimeout()*> as its receive timeout, as with <*HTTPServer*>. In the
+    synchronous mode, a handler that switches to another protocol takes the socket with
+    <*detachSocket()*>. After status 101 alone the connection stays an HTTP connection of the
+    server, which reads the next request from it or closes it as keep-alive says.
+  - GH #5378 <*Poco::Net::HTTPSession*> has the virtual functions <*detachSocket()*>,
+    <*sendFile()*> and <*shutdownSend()*>, which functions with the same signature in a derived
+    class override. <*detachSocket()*> of <*HTTPSession*> and <*HTTPServerRequestImpl*> is
+    <*[[nodiscard]]*>.
+  - GH #5378 <*Poco::Net::HTTPReactorServer::stop()*> in the synchronous mode discards the output
+    that is kept; it waited until the running response was sent.
   - GH #5378 <*Poco::Net::TCPReactorServerConnection::handleClose()*> resets a connection that
     ends after its response or a failed send when it discards kept output.
   - GH #5378 <*Poco::Net::HTTPServer::stopAll()*> stops only the connections of its own server,

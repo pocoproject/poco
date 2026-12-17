@@ -5,6 +5,7 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
 #include <cstring>
+#include <memory>
 #include <string>
 namespace Poco::Net {
 
@@ -34,13 +35,14 @@ public:
 	[[nodiscard]] SocketAddress serverAddress() override;
 		/// Returns the server's address.
 
+	[[nodiscard]] StreamSocket detachSocket() override;
+		/// Detaches the socket from the session and from the connection
+		/// (TCPReactorServerConnection::detach()), and sets HTTPServerParams::getTimeout()
+		/// as its receive timeout.
+
 	[[nodiscard]] bool checkRequestComplete();
 
 	void popCompletedRequest();
-
-	void keepCompletedRequest();
-		/// Leaves the complete request in the buffer when the session is
-		/// destroyed, for a later session.
 
 private:
 	[[nodiscard]] int get() override;
@@ -51,9 +53,20 @@ private:
 
 	int write(const char* buffer, std::streamsize length) override;
 
+	[[nodiscard]] std::streamsize sendFile(std::unique_ptr<Poco::FileInputStream> pFile, const std::string& path, std::streamsize count) override;
+
+	void shutdownSend() override;
+		/// With a connection, and while the session still has its socket, ends
+		/// the connection after the response and its kept output, and no further
+		/// request of the connection is handled.
+
 	[[nodiscard]] bool parseHeaders(std::size_t pos, std::size_t& bodyStart, std::size_t& contentLength, bool& isChunked);
 
 	[[nodiscard]] bool parseChunkSize(std::size_t& pos, std::size_t& chunkSize, int&);
+
+	void recordFailure();
+		/// Records the exception being handled as the network exception,
+		/// unless one is recorded already. Call it in a catch block only.
 
 private:
 	std::string&   _buf;
@@ -63,6 +76,7 @@ private:
 	int            _complete{0};
 	StreamSocket   _realsocket;
 	TCPReactorServerConnection* _pConnection{nullptr};
+	HTTPServerParams::Ptr _pParams;
 };
 
 } // namespace Poco::Net

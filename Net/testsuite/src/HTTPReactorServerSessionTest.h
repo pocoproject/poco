@@ -24,6 +24,7 @@ public:
 	void testCheckRequestCompleteContentLength();
 	void testCheckRequestCompleteContentLengthIncomplete();
 	void testCheckRequestCompleteContentLengthWithStickyBody();
+	void testResponseOnPlainSocket();
 
 
 	void setUp() override;

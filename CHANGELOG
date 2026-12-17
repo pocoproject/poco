@@ -443,6 +443,11 @@ Breaking Changes:
   exception of a handler to the ErrorHandler and ignores notifications posted after stop().
   Poco::Net::HTTPObserver has no mutex, and its protected function mutex() is removed. See the
   release notes.
+- GH #5378 Poco::Net::HTTPReactorServer without handler threads: request.socket() is non-blocking,
+  HTTPServerResponse::sendFile() can return before the file is sent, and stop() discards the output
+  that is kept. HTTPServer::stopAll() stops only the
+  connections of its own server, also when servers share a request handler factory. See the
+  release notes.
 
 Security Fixes:
 
@@ -602,6 +607,11 @@ Features:
   them.
 - GH #5760 Poco::AsyncNotificationCenter has observer names, the slowHandler event and
   observerStatus(); Poco::ErrorHandler::handle() takes a std::exception_ptr.
+- GH #5378 Poco::Net::HTTPReactorServer sends responses without blocking the reactor thread, or
+  runs the request handlers in a pool of threads (HTTPServerParams::setHandlerThreads()).
+  TCPReactorServerConnection has send() and sendFile(), which keep what a non-blocking socket does
+  not take, and SocketImpl::sendFile() works on a non-blocking socket that is not secure. See
+  the release notes.
 
 New Components:
 

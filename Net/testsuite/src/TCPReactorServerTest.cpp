@@ -1550,7 +1550,7 @@ void TCPReactorServerTest::closeAfterResponseNotConnected(bool reset)
 			}
 			else
 			{
-				// as the stream of a response without a length does
+				// as a callback that uses the socket directly can do
 				StreamSocket socket = pConnection->socket();
 				socket.shutdownSend();
 			}
@@ -2118,41 +2118,6 @@ void TCPReactorServerTest::testSuspendedConnectionPendingLimit()
 }
 
 
-void TCPReactorServerTest::testCanSendPollsAfterBudget()
-{
-	static constexpr std::size_t SEND_BUDGET = 1024;
-	static constexpr std::size_t MAX_WRITTEN = 64*1024*1024;
-	ManualReactor reactor;
-	ServerSocket ss(SocketAddress("127.0.0.1", 0));
-	StreamSocket client(ss.address());
-	StreamSocket socket = ss.acceptConnection();
-	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
-
-	// the client does not read
-	const std::size_t written = fillUnread(socket, MAX_WRITTEN);
-	if (written >= MAX_WRITTEN) fail("socket took more than 64 MB without a reader");
-
-	// without counted output the socket is not polled
-	assertTrue (pConnection->canSend());
-	pConnection->addSent(SEND_BUDGET);
-	assertTrue (!pConnection->canSend());
-
-	client.setReceiveTimeout(Poco::Timespan(10, 0));
-	char buffer[16384];
-	std::size_t received = 0;
-	while (received < written)
-	{
-		const int n = client.receiveBytes(buffer, sizeof(buffer));
-		if (n <= 0) fail("connection closed before everything written was received");
-		received += static_cast<std::size_t>(n);
-	}
-
-	if (!socket.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_WRITE)) fail("socket not writable after the client read everything");
-	assertTrue (pConnection->canSend());
-	assertTrue (pConnection->canSend());
-}
-
-
 void TCPReactorServerTest::testSendKeepsOutput()
 {
 	const std::string data = allBytes(256*1024);
@@ -2645,6 +2610,29 @@ void TCPReactorServerTest::testDetachAfterFailedSend()
 	assertTrue (!c.readableObserved());
 	assertTrue (recorder.closedConnections() == 1);
 	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testMaxReadsPerEvent()
+{
+	const std::string data = pattern(32*1024);
+	Recorder recorder;
+	ManualReactor reactor;
+	StreamSocket socket(new HoldingSocketImpl(data, false));
+	auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	record(*pConnection, recorder);
+	pConnection->setMaxPendingOutputSize(0);
+	pConnection->setMaxReadsPerEvent(1);
+	pConnection->initialize();
+
+	reactor.readable(socket);
+	assertTrue (recorder.receives() == 1);
+	const std::string first = recorder.data();
+	assertTrue (!first.empty());
+	assertTrue (first.size() < data.size());
+	assertTrue (data.starts_with(first));
+
+	pConnection->handleClose();
 }
 
 
@@ -3693,7 +3681,6 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionReset);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionResetInReactor);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionPendingLimit);
-	CppUnit_addTest(pSuite, TCPReactorServerTest, testCanSendPollsAfterBudget);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHoldAndGiveBackBuffer);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testDiscardLimitAfterResponseFromHolderThread);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferLimitOnAppend);
@@ -3722,6 +3709,7 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachTimesOut);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachTimesOutWithFile);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachAfterFailedSend);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testMaxReadsPerEvent);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHoldBufferWithKeptOutput);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSmallSendsWhileKept);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testLargeSendWhileKept);

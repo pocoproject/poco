@@ -80,7 +80,7 @@ public:
 		///
 		/// To take the socket out of the session, use detachSocket().
 
-	StreamSocket detachSocket();
+	[[nodiscard]] StreamSocket detachSocket();
 		/// Returns the underlying socket after detaching
 		/// it from the server session.
 
