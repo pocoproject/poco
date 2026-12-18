@@ -1469,11 +1469,13 @@ void ReplicaSetConnectionTest::testCustomSocketFactoryMonitoringTimeout()
 	RecordingSocketFactory factory;
 	auto config = makeConfig({&server});
 	config.socketFactory = &factory;
+	// The monitor checks one heartbeat after the constructor's discovery.
+	config.heartbeatFrequencySeconds = 1;
 	auto replicaSet = std::make_unique<ReplicaSet>(config);
 	scriptAction(server, "hello"s, Action::NoReply);
 	replicaSet->startMonitoring();
 
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
 	while (server.commandCount("hello"s) < 2 && std::chrono::steady_clock::now() < deadline)
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	const bool monitorRequestedHello = server.commandCount("hello"s) >= 2;

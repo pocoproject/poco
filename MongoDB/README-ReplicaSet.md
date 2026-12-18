@@ -627,11 +627,20 @@ config.enableMonitoring = true;
 
 // Optional: Custom socket factory (for SSL/TLS)
 config.socketFactory = &myCustomSocketFactory;
+
+// Optional: Defer discovery and monitoring to the first server selection
+config.lazyDiscovery = false;
 ```
 
 **Timeouts**
 
 `Config::connectTimeoutSeconds` and `Config::socketTimeoutSeconds` apply to every connection the ReplicaSet creates, including the ones used for `hello` topology refreshes. A connect timeout of 0 means no timeout. Positive socket timeouts are applied as both the send and receive timeout after connection; 0 leaves the socket's timeouts unchanged (no timeout on a new default socket). Explicit timeouts passed to `ReplicaSetConnection` or `ReplicaSetPoolableConnectionFactory` replace them for that instance's own connections, except that a socket timeout of 0 there means the configured one. A custom `SocketFactory` receives the applicable connect timeout as an argument and must honor it; ReplicaSet applies positive socket timeouts to the socket returned by the factory.
+
+**Lazy discovery**
+
+By default the constructor discovers the topology and starts the monitoring thread, so it waits up to `connectTimeoutSeconds` for a seed that does not answer. With `Config::lazyDiscovery` (URI option `lazyDiscovery=true`) the constructor contacts no server; the URI constructors still resolve the seed host names. The first `getConnection()`, `getPrimaryConnection()`, `getSecondaryConnection()` or `waitForServerAvailability()` discovers the topology, unless `refreshTopology()` has completed before, and then starts monitoring if it is enabled, unless `startMonitoring()` or `stopMonitoring()` was called before. `topology()`, `hasPrimary()` and `setName()` never trigger discovery.
+
+The monitor refreshes the topology one heartbeat after the last completed refresh, whoever made it, so it does not repeat the discovery of the constructor. `stopMonitoring()` and the destructor cancel a monitor check that waits for the connection or for the reply within about 100 ms; a check through a custom `SocketFactory` ends at its timeouts.
 
 ### ReplicaSetURI - URI Parsing and Generation
 
@@ -672,6 +681,7 @@ unsigned int defaultHeartbeat = ReplicaSetURI::DEFAULT_HEARTBEAT_FREQUENCY_MS;  
 - `heartbeatFrequencyMS=ms` - Heartbeat frequency in milliseconds (default: 10000, min: 500)
 - `reconnectRetries=n` - Reconnection attempts when no servers available (default: 10)
 - `reconnectDelay=seconds` - Delay between reconnection attempts (default: 1)
+- `lazyDiscovery=true|false` - Defer discovery and monitoring to the first server selection (default: false)
 
 **URI Validation:**
 ```cpp
@@ -959,9 +969,10 @@ The ReplicaSetURI class provides a robust URI parsing and generation layer:
 The implementation follows the MongoDB SDAM specification:
 
 1. **Initial Discovery**
-   - Connect to seed servers
+   - Connect to the seed servers, all in parallel
    - Send `hello` command to each seed
    - Parse response to discover all replica set members
+   - Query the servers listed in the replies in the same refresh, also in parallel
    - Identify primary and secondaries
 
 2. **Background Monitoring**

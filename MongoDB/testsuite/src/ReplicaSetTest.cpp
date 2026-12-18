@@ -9,6 +9,7 @@
 
 
 #include "ReplicaSetTest.h"
+#include "MongoDBTestServer.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/MongoDB/ServerDescription.h"
@@ -18,15 +19,26 @@
 #include "Poco/MongoDB/ReplicaSetURI.h"
 #include "Poco/MongoDB/Document.h"
 #include "Poco/MongoDB/Array.h"
+#include "Poco/MongoDB/TopologyChangeNotification.h"
+#include <atomic>
 #include <chrono>
+#include <functional>
+#include <future>
+#include <iostream>
 #include <limits>
+#include <memory>
+#include <thread>
+#include <vector>
 #include "Poco/Exception.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/MongoDB/PoolableConnectionFactory.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
 #include "Poco/MongoDB/ReplicaSetPoolableConnectionFactory.h"
+#include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/StreamSocket.h"
+#include "Poco/NotificationCenter.h"
 #include "Poco/ObjectPool.h"
 #include "Poco/Timespan.h"
 
@@ -1644,6 +1656,216 @@ void ReplicaSetTest::testReplicaSetWithURIObject()
 }
 
 
+void ReplicaSetTest::testReplicaSetURILazyDiscovery()
+{
+	assertFalse(ReplicaSetURI("mongodb://localhost:27017"s).lazyDiscovery());
+	assertTrue(ReplicaSetURI("mongodb://localhost:27017/?lazyDiscovery=true"s).lazyDiscovery());
+	assertFalse(ReplicaSetURI("mongodb://localhost:27017/?lazyDiscovery=false"s).lazyDiscovery());
+
+	try
+	{
+		ReplicaSetURI invalid("mongodb://localhost:27017/?lazyDiscovery=yes"s);
+		fail("lazyDiscovery=yes must throw Poco::SyntaxException"s);
+	}
+	catch (const Poco::SyntaxException&)
+	{
+	}
+
+	ReplicaSetURI uri("mongodb://localhost:27017"s);
+	assertTrue(uri.toString().find("lazyDiscovery"s) == std::string::npos);
+	uri.setLazyDiscovery(true);
+	assertTrue(ReplicaSetURI(uri.toString()).lazyDiscovery());
+
+	// Both URI constructors of ReplicaSet take the option over, so neither sends a hello.
+	MongoDBTestServer server;
+	ReplicaSet fromString("mongodb://"s + server.hostAndPort() + "/?lazyDiscovery=true"s);
+	assertTrue(fromString.configuration().lazyDiscovery);
+
+	ReplicaSetURI serverURI;
+	serverURI.addServer(server.hostAndPort());
+	serverURI.setLazyDiscovery(true);
+	ReplicaSet fromURI(serverURI);
+	assertTrue(fromURI.configuration().lazyDiscovery);
+
+	assertEqual(0, server.commandCount("hello"s));
+}
+
+
+namespace
+{
+	constexpr const char* SILENT_HOST = "192.0.2.1:27017";
+		/// TEST-NET-1 (RFC 5737): a connect gets no answer at all, unless the host has no route to it.
+
+	constexpr std::chrono::milliseconds POLL_INTERVAL{20};
+
+
+	[[nodiscard]] bool silentHostAvailable()
+		/// Returns true if a connect to SILENT_HOST times out; otherwise prints a
+		/// warning, so that the calling test can skip.
+	{
+		try
+		{
+			StreamSocket socket;
+			socket.connect(SocketAddress(SILENT_HOST), Poco::Timespan(1, 0));
+		}
+		catch (const Poco::TimeoutException&)
+		{
+			return true;
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+		std::cerr << "warning: a connect to " << SILENT_HOST << " does not time out on this host; test skipped" << std::endl;
+		return false;
+	}
+
+
+	[[nodiscard]] ReplicaSet::Config silentSeedConfig(unsigned int timeoutSeconds)
+		/// Monitoring is enabled with a heartbeat that does not elapse during a test.
+	{
+		ReplicaSet::Config config;
+		config.seeds = { SocketAddress(SILENT_HOST) };
+		config.setName = "rs0"s;
+		config.connectTimeoutSeconds = timeoutSeconds;
+		config.socketTimeoutSeconds = timeoutSeconds;
+		config.heartbeatFrequencySeconds = 60;
+		return config;
+	}
+
+
+	[[nodiscard]] ReplicaSet::Config fakeServerConfig(const MongoDBTestServer& server)
+		/// Monitoring is enabled with a heartbeat that does not elapse during a test.
+	{
+		ReplicaSet::Config config;
+		config.seeds = { server.address() };
+		config.setName = "rs0"s;
+		config.connectTimeoutSeconds = 3;
+		config.socketTimeoutSeconds = 3;
+		config.heartbeatFrequencySeconds = 60;
+		return config;
+	}
+
+
+	[[nodiscard]] bool waitUntil(const std::function<bool()>& condition, std::chrono::milliseconds timeout)
+		/// Polls condition until it holds or timeout passes; returns whether it holds.
+	{
+		const auto deadline = std::chrono::steady_clock::now() + timeout;
+		while (!condition())
+		{
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				return false;
+			}
+			std::this_thread::sleep_for(POLL_INTERVAL);
+		}
+		return true;
+	}
+
+
+	[[nodiscard]] bool holdsFor(const std::function<bool()>& condition, std::chrono::milliseconds duration)
+		/// Polls condition for duration; returns false as soon as it does not hold.
+	{
+		const auto deadline = std::chrono::steady_clock::now() + duration;
+		while (std::chrono::steady_clock::now() < deadline)
+		{
+			if (!condition())
+			{
+				return false;
+			}
+			std::this_thread::sleep_for(POLL_INTERVAL);
+		}
+		return condition();
+	}
+
+
+	[[nodiscard]] bool serverErrorContains(const ReplicaSet& rs, const SocketAddress& address, const std::string& text)
+		/// Returns true if the error of the server at address contains text.
+	{
+		return rs.topology().getServer(address).error().find(text) != std::string::npos;
+	}
+
+
+	class TopologyObserver
+		/// Calls the handler for every TopologyChangeNotification posted to the
+		/// default NotificationCenter while the observer exists.
+	{
+	public:
+		using Handler = std::function<void()>;
+
+		TopologyObserver() = delete;
+		POCO_NODISCARD_CTOR explicit TopologyObserver(Handler handler);
+		~TopologyObserver();
+
+		TopologyObserver(const TopologyObserver&) = delete;
+		TopologyObserver& operator = (const TopologyObserver&) = delete;
+		TopologyObserver(TopologyObserver&&) = delete;
+		TopologyObserver& operator = (TopologyObserver&&) = delete;
+
+		void handle(const Poco::AutoPtr<TopologyChangeNotification>&);
+
+		[[nodiscard]] int count() const;
+
+	private:
+		Handler _handler;
+		std::atomic<int> _count{0};
+	};
+
+
+	TopologyObserver::TopologyObserver(Handler handler):
+		_handler(std::move(handler))
+	{
+		Poco::NotificationCenter::defaultCenter().addNObserver(*this, &TopologyObserver::handle);
+	}
+
+
+	TopologyObserver::~TopologyObserver()
+	{
+		Poco::NotificationCenter::defaultCenter().removeNObserver(*this, &TopologyObserver::handle);
+	}
+
+
+	void TopologyObserver::handle(const Poco::AutoPtr<TopologyChangeNotification>&)
+	{
+		++_count;
+		_handler();
+	}
+
+
+	int TopologyObserver::count() const
+	{
+		return _count.load();
+	}
+
+
+	class CountingSocketFactory: public Connection::SocketFactory
+		/// Connects a plain socket and counts the calls.
+	{
+	public:
+		StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool) override;
+
+		[[nodiscard]] int calls() const;
+
+	private:
+		std::atomic<int> _calls{0};
+	};
+
+
+	StreamSocket CountingSocketFactory::createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool)
+	{
+		++_calls;
+		StreamSocket socket;
+		socket.connect(SocketAddress(host, port), connectTimeout);
+		return socket;
+	}
+
+
+	int CountingSocketFactory::calls() const
+	{
+		return _calls.load();
+	}
+}
+
+
 // ============================================================================
 // Timeout and Non-Hang Tests
 // ============================================================================
@@ -1729,39 +1951,25 @@ void ReplicaSetTest::testReplicaSetConstructionTimeout()
 
 void ReplicaSetTest::testReplicaSetMonitoringStopWithUnreachableServers()
 {
-	// Verify that stopping a ReplicaSet with monitoring enabled and unreachable servers
-	// does not hang — the destructor must return promptly.
-	// Non-zero retries verify that the monitor thread's heartbeat cycle (which may
-	// internally retry connections) does not prevent a clean shutdown.
-	ReplicaSet::Config config;
-	config.seeds = {
-		SocketAddress("192.0.2.1:27017")
-	};
-	config.setName = "rs0";
-	config.connectTimeoutSeconds = 1;
-	config.socketTimeoutSeconds = 1;
-	config.heartbeatFrequencySeconds = 60;  // Long heartbeat so monitor is likely sleeping
+	// The monitor does not repeat the refresh of the constructor, so the destructor
+	// does not wait for a connect to the silent seed, also with reconnect retries set.
+	if (!silentHostAvailable())
+	{
+		return;
+	}
+
+	ReplicaSet::Config config = silentSeedConfig(4);
 	config.serverReconnectRetries = 3;
 	config.serverReconnectDelaySeconds = 1;
-	config.enableMonitoring = true;  // Enable monitoring thread
 
-	auto start = std::chrono::steady_clock::now();
+	auto rs = std::make_unique<ReplicaSet>(config);
+	// Held briefly, as by a short-lived program, so that a monitor that refreshed
+	// at once would be inside its connect at destruction.
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	const auto start = std::chrono::steady_clock::now();
+	rs.reset();
 
-	{
-		ReplicaSet rs(config);
-		// At this point, the monitor thread is running.
-		// The destructor (~ReplicaSet) must stop the monitor thread promptly,
-		// even though serverReconnectRetries > 0.
-	}
-	// ReplicaSet is destroyed here
-
-	auto elapsed = std::chrono::steady_clock::now() - start;
-	auto elapsedSeconds = std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
-
-	// Construction (1 seed × 1s timeout = ~1s) + destruction (monitor stop)
-	// should complete well within 10 seconds. If stopMonitoring() or the
-	// destructor hangs (e.g. stuck in a reconnect-retry loop), this will fail.
-	assertTrue(elapsedSeconds < 10);
+	assertTrue(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
 }
 
 
@@ -1878,6 +2086,296 @@ void ReplicaSetTest::testPlainConnectionPoolTimeoutWithUnreachableServer()
 }
 
 
+// ============================================================================
+// Discovery and Monitoring Tests
+// ============================================================================
+
+
+void ReplicaSetTest::testMonitorWaitsHeartbeatAfterConstruction()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.heartbeatFrequencySeconds = 10;
+	ReplicaSet rs(config);
+	assertEqual(1, server.commandCount("hello"s));
+
+	// The monitor waits one heartbeat after the refresh of the constructor.
+	assertTrue(holdsFor([&server]() { return server.commandCount("hello"s) == 1; }, std::chrono::seconds(1)));
+}
+
+
+void ReplicaSetTest::testDiscoveryQueriesAddedMembers()
+{
+	MongoDBTestServer seed;
+	MongoDBTestServer member;
+	const std::vector<std::string> hosts = { seed.hostAndPort(), member.hostAndPort() };
+	seed.setHosts(hosts);
+	member.setHosts(hosts);
+	member.setPrimary(false);
+
+	ReplicaSet::Config config = fakeServerConfig(seed);
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+
+	// The member that the reply of the seed lists is queried in the same discovery.
+	assertEqual(1, seed.commandCount("hello"s));
+	assertEqual(1, member.commandCount("hello"s));
+	assertEqual(2, static_cast<int>(rs.topology().serverCount()));
+}
+
+
+void ReplicaSetTest::testRefreshTopologyAfterStopMonitoring()
+{
+	MongoDBTestServer server;
+	ReplicaSet rs(fakeServerConfig(server));
+	assertEqual(1, server.commandCount("hello"s));
+
+	rs.stopMonitoring();
+	rs.refreshTopology();
+
+	assertEqual(2, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testLazyDiscoveryWithSilentSeed()
+{
+	if (!silentHostAvailable())
+	{
+		return;
+	}
+
+	ReplicaSet::Config config = silentSeedConfig(4);
+	config.lazyDiscovery = true;
+
+	const auto start = std::chrono::steady_clock::now();
+	{
+		ReplicaSet rs(config);
+		assertFalse(rs.hasPrimary());
+	}
+
+	assertTrue(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
+}
+
+
+void ReplicaSetTest::testLazyDiscoveryOnFirstUse()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.heartbeatFrequencySeconds = 1;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	// Neither a discovery nor a monitoring thread before the first server selection.
+	assertTrue(holdsFor([&server]() { return server.commandCount("hello"s) == 0; }, std::chrono::milliseconds(500)));
+	assertFalse(rs.hasPrimary());
+
+	Connection::Ptr connection = rs.getPrimaryConnection();
+	assertTrue(connection != nullptr);
+	assertEqual(1, server.commandCount("hello"s));
+
+	assertTrue(waitUntil([&server]() { return server.commandCount("hello"s) >= 2; }, std::chrono::seconds(3)));
+}
+
+
+void ReplicaSetTest::testLazyDiscoveryConcurrentFirstUse()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	constexpr int THREAD_COUNT = 4;
+	std::promise<void> go;
+	const std::shared_future<void> started = go.get_future().share();
+	std::atomic<int> connections{0};
+	std::vector<std::thread> threads;
+	threads.reserve(THREAD_COUNT);
+	for (int i = 0; i < THREAD_COUNT; ++i)
+	{
+		threads.emplace_back([&rs, &connections, started]() {
+			started.wait();
+			try
+			{
+				if (rs.getPrimaryConnection() != nullptr)
+				{
+					++connections;
+				}
+			}
+			catch (...)
+			{
+			}
+		});
+	}
+	go.set_value();
+	for (auto& thread: threads)
+	{
+		thread.join();
+	}
+
+	// The callers that came later waited for the discovery of the first one.
+	assertEqual(THREAD_COUNT, connections.load());
+	assertEqual(1, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testLazyDiscoveryObserverSelectsServer()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	Connection::Ptr fromObserver;
+	TopologyObserver observer([&rs, &fromObserver]() {
+		fromObserver = rs.getConnection(ReadPreference(ReadPreference::Primary));
+	});
+
+	Connection::Ptr connection = rs.getPrimaryConnection();
+
+	assertTrue(connection != nullptr);
+	assertEqual(1, observer.count());
+	assertTrue(fromObserver != nullptr);
+	assertEqual(1, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testLazyDiscoveryObserverThrows()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	bool thrown = false;
+	TopologyObserver observer([&thrown]() {
+		if (!thrown)
+		{
+			thrown = true;
+			throw Poco::RuntimeException("Test observer failure"s);
+		}
+	});
+
+	try
+	{
+		rs.getPrimaryConnection();
+		fail("the exception of the observer must propagate"s);
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+
+	// The discovery has completed, so the second selection does not repeat it.
+	Connection::Ptr connection = rs.getPrimaryConnection();
+	assertTrue(connection != nullptr);
+	assertEqual(1, observer.count());
+	assertEqual(1, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testLazyDiscoveryAfterStopMonitoring()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.heartbeatFrequencySeconds = 1;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	rs.startMonitoring();
+	assertTrue(waitUntil([&rs]() { return rs.hasPrimary(); }, std::chrono::seconds(3)));
+	rs.stopMonitoring();
+	const int helloCount = server.commandCount("hello"s);
+
+	// The first selection neither discovers again nor restarts the stopped monitor.
+	Connection::Ptr connection = rs.getPrimaryConnection();
+	assertTrue(connection != nullptr);
+	assertTrue(holdsFor([&server, helloCount]() { return server.commandCount("hello"s) == helloCount; }, std::chrono::milliseconds(1500)));
+}
+
+
+void ReplicaSetTest::testLazyDiscoveryWithSocketFactory()
+{
+	MongoDBTestServer server;
+	CountingSocketFactory factory;
+	ReplicaSet rs("mongodb://"s + server.hostAndPort() + "/?replicaSet=rs0&connectTimeoutMS=3000&socketTimeoutMS=3000&lazyDiscovery=true"s);
+	rs.setSocketFactory(&factory);
+
+	Connection::Ptr connection = rs.getPrimaryConnection();
+
+	// One socket for the hello of the discovery, one for the connection.
+	assertTrue(connection != nullptr);
+	assertEqual(2, factory.calls());
+	assertEqual(1, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testStopMonitoringCancelsConnect()
+{
+	if (!silentHostAvailable())
+	{
+		return;
+	}
+
+	ReplicaSet::Config config = silentSeedConfig(5);
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	rs.startMonitoring();
+	// Nothing marks the start of the connect; the wait lets the monitor thread reach it.
+	std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+	const auto start = std::chrono::steady_clock::now();
+	rs.stopMonitoring();
+
+	assertTrue(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+}
+
+
+void ReplicaSetTest::testStopMonitoringCancelsHelloWait()
+{
+	MongoDBTestServer server;
+	MongoDBTestServer::Behaviour silent;
+	silent.action = MongoDBTestServer::Action::NoReply;
+	server.setDefaultBehaviour("hello"s, silent);
+
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.socketTimeoutSeconds = 5;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	rs.startMonitoring();
+	assertTrue(waitUntil([&server]() { return server.commandCount("hello"s) == 1; }, std::chrono::seconds(3)));
+
+	const auto start = std::chrono::steady_clock::now();
+	rs.stopMonitoring();
+
+	assertTrue(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+
+	// The cancelled refresh did not discover, so the first selection does.
+	server.setDefaultBehaviour("hello"s, MongoDBTestServer::Behaviour());
+	assertTrue(rs.getPrimaryConnection() != nullptr);
+	assertEqual(2, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testMonitorCheckUpdatesTopology()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+	assertFalse(rs.hasPrimary());
+
+	// Without a refresh before, the first one is the monitor's own cancellable check.
+	rs.startMonitoring();
+
+	assertTrue(waitUntil([&rs]() { return rs.hasPrimary(); }, std::chrono::seconds(3)));
+	assertEqual(1, server.commandCount("hello"s));
+}
+
+
 CppUnit::Test* ReplicaSetTest::suite()
 {
 	auto* pSuite = new CppUnit::TestSuite("ReplicaSetTest");
@@ -1935,6 +2433,7 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIToString);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIModification);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetWithURIObject);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURILazyDiscovery);
 
 	// Timeout and non-hang tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testConnectionTimeoutWithUnreachableServer);
@@ -1942,6 +2441,21 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetMonitoringStopWithUnreachableServers);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testConnectionPoolTimeoutWithUnreachableServers);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testPlainConnectionPoolTimeoutWithUnreachableServer);
+
+	// Discovery and monitoring tests
+	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorWaitsHeartbeatAfterConstruction);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testDiscoveryQueriesAddedMembers);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testRefreshTopologyAfterStopMonitoring);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryWithSilentSeed);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryOnFirstUse);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryConcurrentFirstUse);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryObserverSelectsServer);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryObserverThrows);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryAfterStopMonitoring);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryWithSocketFactory);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testStopMonitoringCancelsConnect);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testStopMonitoringCancelsHelloWait);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorCheckUpdatesTopology);
 
 	return pSuite;
 }
