@@ -71,12 +71,27 @@ public:
 	void testReplicaSetURIToString();
 	void testReplicaSetURIModification();
 	void testReplicaSetWithURIObject();
+	void testReplicaSetURILazyDiscovery();
 
 	void testConnectionTimeoutWithUnreachableServer();
 	void testReplicaSetConstructionTimeout();
 	void testReplicaSetMonitoringStopWithUnreachableServers();
 	void testConnectionPoolTimeoutWithUnreachableServers();
 	void testPlainConnectionPoolTimeoutWithUnreachableServer();
+
+	void testMonitorWaitsHeartbeatAfterConstruction();
+	void testDiscoveryQueriesAddedMembers();
+	void testRefreshTopologyAfterStopMonitoring();
+	void testLazyDiscoveryWithSilentSeed();
+	void testLazyDiscoveryOnFirstUse();
+	void testLazyDiscoveryConcurrentFirstUse();
+	void testLazyDiscoveryObserverSelectsServer();
+	void testLazyDiscoveryObserverThrows();
+	void testLazyDiscoveryAfterStopMonitoring();
+	void testLazyDiscoveryWithSocketFactory();
+	void testStopMonitoringCancelsConnect();
+	void testStopMonitoringCancelsHelloWait();
+	void testMonitorCheckUpdatesTopology();
 
 	void setUp() override;
 	void tearDown() override;

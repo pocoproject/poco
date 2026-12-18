@@ -147,6 +147,14 @@ public:
 	void setReconnectDelay(unsigned int seconds);
 		/// Sets the reconnection delay in seconds.
 
+	[[nodiscard]] bool lazyDiscovery() const;
+		/// Returns true if the ReplicaSet defers topology discovery to its first
+		/// use (option lazyDiscovery, see ReplicaSet::Config::lazyDiscovery).
+
+	void setLazyDiscovery(bool lazy);
+		/// Sets whether the ReplicaSet defers topology discovery to its first use.
+		/// toString() writes the option only if it is true.
+
 	[[nodiscard]] std::string database() const;
 		/// Returns the database name from the URI path, or empty string if not set.
 
@@ -174,7 +182,8 @@ public:
 	void parse(const std::string& uri);
 		/// Parses a MongoDB connection string and updates the configuration.
 		///
-		/// Throws Poco::SyntaxException if the URI format is invalid.
+		/// Throws Poco::SyntaxException if the URI format is invalid or
+		/// lazyDiscovery is neither "true" nor "false".
 		/// Throws Poco::UnknownURISchemeException if the scheme is not "mongodb".
 
 private:
@@ -195,6 +204,7 @@ private:
 	unsigned int _heartbeatFrequencyMS{DEFAULT_HEARTBEAT_FREQUENCY_MS};
 	unsigned int _reconnectRetries{DEFAULT_RECONNECT_RETRIES};
 	unsigned int _reconnectDelay{DEFAULT_RECONNECT_DELAY};
+	bool _lazyDiscovery{false};
 	std::string _database;
 	std::string _username;
 	std::string _password;

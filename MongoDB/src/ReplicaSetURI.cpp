@@ -186,6 +186,18 @@ void ReplicaSetURI::setReconnectDelay(unsigned int seconds)
 }
 
 
+bool ReplicaSetURI::lazyDiscovery() const
+{
+	return _lazyDiscovery;
+}
+
+
+void ReplicaSetURI::setLazyDiscovery(bool lazy)
+{
+	_lazyDiscovery = lazy;
+}
+
+
 std::string ReplicaSetURI::database() const
 {
 	return _database;
@@ -427,6 +439,21 @@ void ReplicaSetURI::parseOptions(const Poco::URI::QueryParameters& params)
 		{
 			setReconnectDelay(Poco::NumberParser::parseUnsigned(param.second));
 		}
+		else if (param.first == "lazyDiscovery"s)
+		{
+			if (param.second == "true"s)
+			{
+				setLazyDiscovery(true);
+			}
+			else if (param.second == "false"s)
+			{
+				setLazyDiscovery(false);
+			}
+			else
+			{
+				throw Poco::SyntaxException("Invalid lazyDiscovery value (expected true or false)"s, param.second);
+			}
+		}
 		// Add other options as needed
 	}
 }
@@ -469,6 +496,11 @@ std::string ReplicaSetURI::buildQueryString() const
 	if (_reconnectDelay != DEFAULT_RECONNECT_DELAY)  // Only add if non-default
 	{
 		params.push_back("reconnectDelay=" + std::to_string(_reconnectDelay));
+	}
+
+	if (_lazyDiscovery)  // Only add if non-default
+	{
+		params.push_back("lazyDiscovery=true"s);
 	}
 
 	if (params.empty())

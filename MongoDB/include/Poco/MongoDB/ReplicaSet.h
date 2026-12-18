@@ -21,6 +21,7 @@
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/ReadPreference.h"
+#include "Poco/MongoDB/TopologyChangeNotification.h"
 #include "Poco/MongoDB/TopologyDescription.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Random.h"
@@ -112,6 +113,10 @@ public:
 
 		unsigned int heartbeatFrequencySeconds{10};
 			/// Topology monitoring interval in seconds (default: 10)
+			///
+			/// The monitor refreshes the topology one interval after the last
+			/// completed refresh, whoever made it. An interval below
+			/// ReplicaSetURI::MIN_HEARTBEAT_FREQUENCY_MS is raised to that minimum.
 
 		std::size_t serverReconnectRetries{10};
 			/// Number of connection retries to a server/replica set if no server is available temporarily
@@ -129,17 +134,30 @@ public:
 			/// Can be set via config or later using setSocketFactory().
 			/// ReplicaSet applies positive socket timeouts to the returned socket.
 			/// The factory must be thread-safe and must outlive the ReplicaSet.
+
+		bool lazyDiscovery{false};
+			/// If true, the constructor contacts no server: it neither discovers the
+			/// topology nor starts the monitoring thread. The URI constructors still
+			/// resolve the seed host names. The first getConnection(),
+			/// getPrimaryConnection(), getSecondaryConnection() or
+			/// waitForServerAvailability() discovers the topology, unless refreshTopology()
+			/// has completed before, and then starts monitoring if enableMonitoring is set,
+			/// unless startMonitoring() or stopMonitoring() was called before.
 	};
 
 	explicit ReplicaSet(const Config& config);
 		/// Creates a ReplicaSet with the given configuration.
-		/// Performs initial topology discovery.
-		/// Throws Poco::IOException if initial discovery fails.
+		/// Discovers the topology and starts monitoring, unless Config::lazyDiscovery
+		/// is set. Seeds that cannot be reached are left Unknown.
+		/// Throws Poco::InvalidArgumentException if there are no seeds. An exception
+		/// thrown by a TopologyChangeNotification observer propagates.
 
 	explicit ReplicaSet(const std::vector<Net::SocketAddress>& seeds);
 		/// Creates a ReplicaSet with default configuration and the given seed addresses.
-		/// Performs initial topology discovery.
-		/// Throws Poco::IOException if initial discovery fails.
+		/// Discovers the topology and starts monitoring. Seeds that cannot be reached
+		/// are left Unknown.
+		/// Throws Poco::InvalidArgumentException if there are no seeds. An exception
+		/// thrown by a TopologyChangeNotification observer propagates.
 
 	explicit ReplicaSet(const std::string& uri);
 		/// Creates a ReplicaSet from a MongoDB URI string.
@@ -153,11 +171,16 @@ public:
 		///   - heartbeatFrequencyMS=ms  - Heartbeat frequency in milliseconds (default: 10000)
 		///   - reconnectRetries=n       - Number of reconnection retries (default: 10)
 		///   - reconnectDelay=seconds   - Delay between reconnection attempts in seconds (default: 1)
+		///   - lazyDiscovery=true|false - Defer discovery to the first use, see Config::lazyDiscovery (default: false)
 		///
 		/// Example: mongodb://mongo1:27017,mongo2:27017,mongo3:27017/?replicaSet=rs0&readPreference=primaryPreferred
 		///
+		/// Discovery and monitoring start as with ReplicaSet(const Config&). The seed
+		/// host names are resolved here, also with lazyDiscovery=true.
+		///
 		/// Throws Poco::SyntaxException if URI is invalid.
 		/// Throws Poco::UnknownURISchemeException if scheme is not "mongodb".
+		/// Throws Poco::InvalidArgumentException if no host can be resolved.
 
 	explicit ReplicaSet(const ReplicaSetURI& uri);
 		/// Creates a ReplicaSet from a ReplicaSetURI object.
@@ -177,9 +200,11 @@ public:
 		///   uri.setReadPreference("primaryPreferred");
 		///   ReplicaSet rs(uri);
 		///
+		/// Discovery and monitoring start as with ReplicaSet(const Config&). The seed
+		/// host names are resolved here, also with lazyDiscovery=true.
+		///
 		/// Throws Poco::InvalidArgumentException if the URI contains no servers
 		///        or if no servers can be resolved.
-		/// Throws Poco::IOException if initial discovery fails.
 
 	virtual ~ReplicaSet();
 		/// Destroys the ReplicaSet and stops background monitoring.
@@ -226,15 +251,24 @@ public:
 
 	[[nodiscard]] TopologyDescription topology() const;
 		/// Returns a copy of the current topology description.
+		/// Does not trigger discovery.
 
 	void refreshTopology();
-		/// Forces an immediate topology refresh by querying all known servers.
+		/// Forces an immediate topology refresh by querying all known servers,
+		/// also after stopMonitoring(). Servers added by the replies are queried
+		/// in the same refresh.
 
 	void startMonitoring();
 		/// Starts the background monitoring thread if not already running.
+		/// Called on the monitoring thread, by an observer, it returns at once.
 
 	void stopMonitoring();
-		/// Stops the background monitoring thread.
+		/// Stops the background monitoring thread and waits for it to end.
+		/// A monitor check that waits for the connection or for the reply is
+		/// cancelled within about 100 ms; a check through a socket factory ends
+		/// at its timeouts.
+		/// Called on the monitoring thread, by an observer, it requests the stop and
+		/// returns without waiting; a later stopMonitoring() or ~ReplicaSet() waits.
 
 	void setSocketFactory(Connection::SocketFactory* factory);
 		/// Sets the socket factory for creating SSL/TLS connections (secure=true).
@@ -252,11 +286,27 @@ public:
 
 	[[nodiscard]] std::string setName() const;
 		/// Returns the replica set name, or empty if not discovered.
+		/// Does not trigger discovery.
 
 	[[nodiscard]] bool hasPrimary() const;
 		/// Returns true if a primary server is known.
+		/// Does not trigger discovery.
 
 private:
+	void start();
+		/// Discovers the topology unless a refresh has completed, then starts
+		/// monitoring if enabled, unless an earlier call, startMonitoring() or
+		/// stopMonitoring() has decided about monitoring.
+
+	void startMonitorThread();
+		/// Starts the monitoring thread unless it runs. Requires _lifecycleMutex.
+
+	void requestMonitorStop();
+		/// Sets the stop flag of the monitoring thread and wakes it.
+
+	[[nodiscard]] bool isMonitorThread() const;
+		/// Returns true if called on the monitoring thread.
+
 	void monitor() noexcept;
 		/// Background monitoring thread function.
 
@@ -275,11 +325,17 @@ private:
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Creates a new connection to the specified address using the given timeouts.
 
-	void updateTopologyFromHello(const Net::SocketAddress& address);
+	[[nodiscard]] bool updateTopologyFromHello(const Net::SocketAddress& address, const std::atomic<bool>* cancel);
 		/// Queries a server with 'hello' command and updates topology.
+		/// With cancel and without a socket factory, the check ends as soon as
+		/// *cancel is set. Returns false if it was cancelled; the server
+		/// description is then unchanged.
 
-	void updateTopologyFromAllServers();
-		/// Queries all known servers and updates topology.
+	[[nodiscard]] TopologyChangeNotification::Ptr updateTopologyFromAllServers(const std::atomic<bool>* cancel);
+		/// Queries all known servers and updates topology. Servers added by the
+		/// replies are queried in up to two further rounds.
+		/// Returns the notification to post, or null if the topology did not
+		/// change or the refresh was cancelled through cancel.
 
 	void parseURI(const std::string& uri);
 		/// Parses a MongoDB URI into configuration.
@@ -290,7 +346,14 @@ private:
 	Config _config;
 	TopologyDescription _topology;
 
+	std::mutex _lifecycleMutex;
+		/// Serialises start(), startMonitoring() and stopMonitoring(); protects
+		/// _monitorThread and _monitoringActive. Taken only off the monitoring thread.
+	std::atomic<bool> _discovered{false};
+	std::atomic<bool> _started{false};
+
 	std::thread _monitorThread;
+	std::atomic<std::thread::id> _monitorThreadId{std::thread::id()};
 	std::atomic<bool> _stopMonitoring{false};
 	std::atomic<bool> _monitoringActive{false};
 	std::mutex _monitorMutex;
@@ -299,7 +362,7 @@ private:
 	Poco::Random _random;
 
 	std::mutex _serverAvailabilityRetryMutex;
-	std::atomic<std::chrono::steady_clock::time_point> _topologyRefreshTime;
+	std::atomic<std::chrono::steady_clock::time_point> _topologyRefreshTime{std::chrono::steady_clock::time_point::min()};
 };
 
 
