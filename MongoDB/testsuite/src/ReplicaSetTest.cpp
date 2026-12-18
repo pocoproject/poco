@@ -2376,6 +2376,159 @@ void ReplicaSetTest::testMonitorCheckUpdatesTopology()
 }
 
 
+void ReplicaSetTest::testDiscoveryQueriesSilentSeedsInParallel()
+{
+	if (!silentHostAvailable())
+	{
+		return;
+	}
+
+	ReplicaSet::Config config = silentSeedConfig(3);
+	config.seeds = {
+		SocketAddress("192.0.2.1:27017"),
+		SocketAddress("192.0.2.2:27017"),
+		SocketAddress("192.0.2.3:27017")
+	};
+	config.enableMonitoring = false;
+
+	// The connects overlap: one timeout in all, not one per seed.
+	const auto start = std::chrono::steady_clock::now();
+	ReplicaSet rs(config);
+
+	assertTrue(std::chrono::steady_clock::now() - start < std::chrono::seconds(6));
+	assertFalse(rs.hasPrimary());
+}
+
+
+void ReplicaSetTest::testDiscoveryQueriesSilentServersInParallel()
+{
+	MongoDBTestServer silentA;
+	MongoDBTestServer silentB;
+	MongoDBTestServer primary;
+	MongoDBTestServer::Behaviour noReply;
+	noReply.action = MongoDBTestServer::Action::NoReply;
+	silentA.setDefaultBehaviour("hello"s, noReply);
+	silentB.setDefaultBehaviour("hello"s, noReply);
+
+	ReplicaSet::Config config = fakeServerConfig(primary);
+	config.seeds = { silentA.address(), silentB.address(), primary.address() };
+	config.socketTimeoutSeconds = 3;
+	config.enableMonitoring = false;
+
+	// The waits for the two replies that never come overlap.
+	const auto start = std::chrono::steady_clock::now();
+	ReplicaSet rs(config);
+
+	assertTrue(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(4500));
+	assertTrue(rs.hasPrimary());
+	assertEqual(1, silentA.commandCount("hello"s));
+	assertEqual(1, silentB.commandCount("hello"s));
+	assertEqual(1, primary.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testMonitorCheckReportsConnectionRefused()
+{
+	SocketAddress closed;
+	{
+		ServerSocket listener(SocketAddress("127.0.0.1"s, 0));
+		closed = listener.address();
+	}
+
+	ReplicaSet::Config config;
+	config.seeds = { closed };
+	config.setName = "rs0"s;
+	config.connectTimeoutSeconds = 5;
+	config.heartbeatFrequencySeconds = 60;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+	rs.startMonitoring();
+
+	// Well before the connect timeout; Windows retries a refused connect for about 2 s.
+	assertTrue(waitUntil([&rs, &closed]() { return serverErrorContains(rs, closed, "Connection refused"s); }, std::chrono::seconds(4)));
+}
+
+
+void ReplicaSetTest::testMonitorCheckReportsReplyTimeout()
+{
+	MongoDBTestServer server;
+	MongoDBTestServer::Behaviour silent;
+	silent.action = MongoDBTestServer::Action::NoReply;
+	server.setDefaultBehaviour("hello"s, silent);
+
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.socketTimeoutSeconds = 1;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+	rs.startMonitoring();
+
+	assertTrue(waitUntil([&rs, &server]() { return serverErrorContains(rs, server.address(), "Timeout"s); }, std::chrono::seconds(3)));
+}
+
+
+void ReplicaSetTest::testLazyWaitForServerAvailabilityUsesDiscovery()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.lazyDiscovery = true;
+	config.serverReconnectRetries = 0;
+	ReplicaSet rs(config);
+
+	Connection::Ptr connection = rs.waitForServerAvailability(ReadPreference(ReadPreference::Primary));
+
+	assertTrue(connection != nullptr);
+	assertEqual(1, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testObserverStopsMonitoringDuringStop()
+{
+	// Everything the threads use is on the heap, so that a blocked stopMonitoring()
+	// fails the test and its thread can be detached.
+	struct State
+	{
+		MongoDBTestServer server;
+		std::unique_ptr<ReplicaSet> rs;
+		std::atomic<bool> entered{false};
+		std::promise<void> stopped;
+		std::unique_ptr<TopologyObserver> observer;
+	};
+	const auto state = std::make_shared<State>();
+
+	ReplicaSet::Config config = fakeServerConfig(state->server);
+	config.lazyDiscovery = true;
+	state->rs = std::make_unique<ReplicaSet>(config);
+	State* const raw = state.get();
+	state->observer = std::make_unique<TopologyObserver>([raw]() {
+		if (raw->entered.exchange(true))
+		{
+			return;
+		}
+		// Gives the test thread the time to enter stopMonitoring().
+		std::this_thread::sleep_for(std::chrono::milliseconds(300));
+		raw->rs->startMonitoring();
+		raw->rs->stopMonitoring();
+	});
+
+	// The first refresh of the monitor posts the change on the monitoring thread.
+	state->rs->startMonitoring();
+	assertTrue(waitUntil([&state]() { return state->entered.load(); }, std::chrono::seconds(3)));
+
+	std::future<void> stopped = state->stopped.get_future();
+	std::thread stopper([state]() {
+		state->rs->stopMonitoring();
+		state->stopped.set_value();
+	});
+	if (stopped.wait_for(std::chrono::seconds(2)) != std::future_status::ready)
+	{
+		stopper.detach();
+		fail("stopMonitoring() blocks while an observer on the monitoring thread stops monitoring"s);
+	}
+	stopper.join();
+}
+
+
 CppUnit::Test* ReplicaSetTest::suite()
 {
 	auto* pSuite = new CppUnit::TestSuite("ReplicaSetTest");
@@ -2456,6 +2609,12 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testStopMonitoringCancelsConnect);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testStopMonitoringCancelsHelloWait);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorCheckUpdatesTopology);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testDiscoveryQueriesSilentSeedsInParallel);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testDiscoveryQueriesSilentServersInParallel);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorCheckReportsConnectionRefused);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorCheckReportsReplyTimeout);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyWaitForServerAvailabilityUsesDiscovery);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testObserverStopsMonitoringDuringStop);
 
 	return pSuite;
 }

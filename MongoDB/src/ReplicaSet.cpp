@@ -17,6 +17,7 @@
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/MongoDB/ReplicaSetURI.h"
 #include "Poco/MongoDB/TopologyChangeNotification.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Dynamic/Struct.h"
 #include "Poco/Error.h"
 #include "Poco/Exception.h"
@@ -43,6 +44,42 @@ namespace
 
 	constexpr int MAX_FURTHER_ROUNDS = 2;
 		/// Rounds of a refresh that query the servers added by the replies.
+
+	class ThreadJoiner
+		/// Joins the threads of a refresh round on every path out of its scope.
+	{
+	public:
+		ThreadJoiner() = delete;
+		POCO_NODISCARD_CTOR explicit ThreadJoiner(std::vector<std::thread>& threads);
+		~ThreadJoiner();
+
+		ThreadJoiner(const ThreadJoiner&) = delete;
+		ThreadJoiner& operator = (const ThreadJoiner&) = delete;
+		ThreadJoiner(ThreadJoiner&&) = delete;
+		ThreadJoiner& operator = (ThreadJoiner&&) = delete;
+
+	private:
+		std::vector<std::thread>& _threads;
+	};
+
+
+	ThreadJoiner::ThreadJoiner(std::vector<std::thread>& threads):
+		_threads(threads)
+	{
+	}
+
+
+	ThreadJoiner::~ThreadJoiner()
+	{
+		for (auto& thread: _threads)
+		{
+			if (thread.joinable())
+			{
+				thread.join();
+			}
+		}
+	}
+
 
 	void postChange(const TopologyChangeNotification::Ptr& change)
 	{
@@ -873,31 +910,25 @@ TopologyChangeNotification::Ptr ReplicaSet::updateTopologyFromAllServers(const s
 		servers = _topology.servers();
 	}
 
-	// Update each server (sequentially for now, could be parallelized), then the
-	// servers that the replies added.
+	// Query the known servers in parallel, then the servers that the replies added.
 	std::set<Net::SocketAddress> queried;
 	bool cancelled = false;
 	for (int round = 0; !servers.empty(); ++round)
 	{
+		if (cancel != nullptr && cancel->load())
+		{
+			cancelled = true;
+			break;
+		}
+
 		for (const auto& server : servers)
 		{
-			if (cancel != nullptr && cancel->load())
-			{
-				return nullptr;
-			}
-
 			queried.insert(server.address());
-			try
-			{
-				if (!updateTopologyFromHello(server.address(), cancel))
-				{
-					return nullptr;
-				}
-			}
-			catch (...)
-			{
-				// Continue to next server
-			}
+		}
+		if (!updateTopologyFromServers(servers, cancel))
+		{
+			cancelled = true;
+			break;
 		}
 
 		if (round == MAX_FURTHER_ROUNDS)
@@ -987,6 +1018,49 @@ TopologyChangeNotification::Ptr ReplicaSet::updateTopologyFromAllServers(const s
 	notificationData["changeDescription"s] = changeDescription;
 
 	return new TopologyChangeNotification(notificationData);
+}
+
+
+bool ReplicaSet::updateTopologyFromServers(const std::vector<ServerDescription>& servers, const std::atomic<bool>* cancel)
+{
+	poco_assert (!servers.empty());
+
+	// With Config::setName empty, the set name comes from the first server that replies.
+	std::atomic<bool> cancelled{false};
+	const auto check = [this, cancel, &cancelled](const Net::SocketAddress& address) noexcept
+	{
+		try
+		{
+			if ((cancel != nullptr && cancel->load()) || !updateTopologyFromHello(address, cancel))
+			{
+				cancelled.store(true);
+			}
+		}
+		catch (...)
+		{
+			// The other checks of the round go on.
+		}
+	};
+
+	std::vector<std::thread> threads;
+	threads.reserve(servers.size() - 1);
+	{
+		const ThreadJoiner joiner(threads);
+		for (std::size_t i = 1; i < servers.size(); ++i)
+		{
+			try
+			{
+				threads.emplace_back(check, servers[i].address());
+			}
+			catch (...)
+			{
+				// No thread could be created (std::system_error, std::bad_alloc).
+				check(servers[i].address());
+			}
+		}
+		check(servers.front().address());
+	}
+	return !cancelled.load();
 }
 
 
