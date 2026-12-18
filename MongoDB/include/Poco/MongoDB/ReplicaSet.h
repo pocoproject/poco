@@ -254,9 +254,9 @@ public:
 		/// Does not trigger discovery.
 
 	void refreshTopology();
-		/// Forces an immediate topology refresh by querying all known servers,
-		/// also after stopMonitoring(). Servers added by the replies are queried
-		/// in the same refresh.
+		/// Forces an immediate topology refresh by querying all known servers in
+		/// parallel, also after stopMonitoring(). Servers added by the replies are
+		/// queried in the same refresh.
 
 	void startMonitoring();
 		/// Starts the background monitoring thread if not already running.
@@ -332,10 +332,16 @@ private:
 		/// description is then unchanged.
 
 	[[nodiscard]] TopologyChangeNotification::Ptr updateTopologyFromAllServers(const std::atomic<bool>* cancel);
-		/// Queries all known servers and updates topology. Servers added by the
-		/// replies are queried in up to two further rounds.
-		/// Returns the notification to post, or null if the topology did not
-		/// change or the refresh was cancelled through cancel.
+		/// Queries all known servers in parallel and updates topology. Servers
+		/// added by the replies are queried in up to two further rounds.
+		/// Returns the notification to post, or null if the topology did not change.
+		/// A refresh cancelled through cancel returns the changes made so far and
+		/// does not count as a completed refresh.
+
+	[[nodiscard]] bool updateTopologyFromServers(const std::vector<ServerDescription>& servers, const std::atomic<bool>* cancel);
+		/// Queries the given servers, which must not be empty, in parallel: the
+		/// calling thread queries the first, one thread each the others. Returns
+		/// when all checks have ended; false if one of them was cancelled.
 
 	void parseURI(const std::string& uri);
 		/// Parses a MongoDB URI into configuration.

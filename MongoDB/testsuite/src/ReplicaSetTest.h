@@ -92,6 +92,12 @@ public:
 	void testStopMonitoringCancelsConnect();
 	void testStopMonitoringCancelsHelloWait();
 	void testMonitorCheckUpdatesTopology();
+	void testDiscoveryQueriesSilentSeedsInParallel();
+	void testDiscoveryQueriesSilentServersInParallel();
+	void testMonitorCheckReportsConnectionRefused();
+	void testMonitorCheckReportsReplyTimeout();
+	void testLazyWaitForServerAvailabilityUsesDiscovery();
+	void testObserverStopsMonitoringDuringStop();
 
 	void setUp() override;
 	void tearDown() override;

@@ -1271,7 +1271,7 @@ See the "MongoDB SDAM Specification Compliance" section for the complete list of
 2. **Cached RTT Measurements** - Updated during monitoring, not per-request
 3. **Lock-Free Read Path** - Atomic operations where possible
 4. **Connection Reuse** - Pool connections to avoid reconnection overhead
-5. **Parallel Monitoring** - Could monitor all servers in parallel (currently sequential)
+5. **Parallel Monitoring** - Each topology refresh queries all servers in parallel
 6. **Efficient Pool Validation** - Read preference validation uses cached topology state, minimal overhead per borrow
 
 ## Best Practices
