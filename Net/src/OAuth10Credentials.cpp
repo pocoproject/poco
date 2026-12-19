@@ -27,8 +27,10 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Format.h"
 #include "Poco/String.h"
-#include <map>
+#include <algorithm>
 #include <sstream>
+#include <utility>
+#include <vector>
 
 
 namespace Poco::Net {
@@ -303,29 +305,34 @@ std::string OAuth10Credentials::createNonce() const
 
 std::string OAuth10Credentials::createSignature(const Poco::Net::HTTPRequest& request, const std::string& uri, const Poco::Net::HTMLForm& params, const std::string& nonce, const std::string& timestamp) const
 {
-	std::map<std::string, std::string> paramsMap;
-	paramsMap["oauth_version"]          = "1.0";
-	paramsMap["oauth_consumer_key"]     = percentEncode(_consumerKey);
-	paramsMap["oauth_nonce"]            = percentEncode(nonce);
-	paramsMap["oauth_signature_method"] = "HMAC-SHA1";
-	paramsMap["oauth_timestamp"]        = timestamp;
+	// RFC 5849, section 3.4.1.3.2: every parameter of the request goes into the
+	// signature base string, sorted by name and, for a repeated name, by value.
+	// One entry per name would sign one value of a repeated parameter and leave
+	// the others out of the signature.
+	std::vector<std::pair<std::string, std::string>> oauthParams;
+	oauthParams.emplace_back("oauth_version", "1.0");
+	oauthParams.emplace_back("oauth_consumer_key", percentEncode(_consumerKey));
+	oauthParams.emplace_back("oauth_nonce", percentEncode(nonce));
+	oauthParams.emplace_back("oauth_signature_method", "HMAC-SHA1");
+	oauthParams.emplace_back("oauth_timestamp", timestamp);
 	if (!_token.empty())
 	{
-		paramsMap["oauth_token"] = percentEncode(_token);
+		oauthParams.emplace_back("oauth_token", percentEncode(_token));
 	}
 	if (!_callback.empty())
 	{
-		paramsMap["oauth_callback"] = percentEncode(_callback);
+		oauthParams.emplace_back("oauth_callback", percentEncode(_callback));
 	}
 	for (const auto& p: params)
 	{
-		paramsMap[percentEncode(p.first)] = percentEncode(p.second);
+		oauthParams.emplace_back(percentEncode(p.first), percentEncode(p.second));
 	}
+	std::sort(oauthParams.begin(), oauthParams.end());
 
 	std::string paramsString;
-	for (auto it = paramsMap.begin(); it != paramsMap.end(); ++it)
+	for (auto it = oauthParams.begin(); it != oauthParams.end(); ++it)
 	{
-		if (it != paramsMap.begin()) paramsString += '&';
+		if (it != oauthParams.begin()) paramsString += '&';
 		paramsString += it->first;
 		paramsString += "=";
 		paramsString += it->second;

@@ -211,6 +211,9 @@ protected:
 	[[nodiscard]] std::string createSignature(const Poco::Net::HTTPRequest& request, const std::string& uri, const Poco::Net::HTMLForm& params, const std::string& nonce, const std::string& timestamp) const;
 		/// Creates a OAuth signature for the given request and its parameters, according
 		/// to <https://dev.twitter.com/docs/auth/creating-signature>.
+		///
+		/// The signature covers every parameter in params, sorted by name and then by
+		/// value, as required by RFC 5849, section 3.4.1.3.2.
 
 	[[nodiscard]] static std::string percentEncode(const std::string& str);
 		/// Percent-encodes the given string according to Twitter API's rules,
