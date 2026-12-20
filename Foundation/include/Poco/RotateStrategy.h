@@ -242,8 +242,8 @@ class Foundation_API RotateByIntervalStrategy: public RotateStrategy
 	/// creation date of a file), the creation date of the file is
 	/// written into the log file as the first entry.
 	///
-	/// If the creation date is in the future, as the clock going back
-	/// leaves it, the age counts from when this is detected.
+	/// A file with a creation date in the future, as the clock going
+	/// back leaves it, is rotated at once.
 {
 public:
 	RotateByIntervalStrategy(const Timespan& span);

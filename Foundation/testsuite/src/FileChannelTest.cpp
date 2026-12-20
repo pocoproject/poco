@@ -904,14 +904,19 @@ void FileChannelTest::testRotateByAgeAfterClockJumpBack()
 	const std::string name = filename();
 	try
 	{
-		Poco::LogFile logFile(name);
-		logFile.write("# Log file created/rotated " + DateTimeFormatter::format(DateTime(2060, 1, 1), DateTimeFormat::RFC1036_FORMAT));
-		const Poco::Timespan interval(Poco::Timespan::MILLISECONDS);
-		Poco::RotateByIntervalStrategy strategy(interval);
-		assertFalse (strategy.mustRotate(&logFile));
-		const Poco::Clock start;
-		while (!strategy.mustRotate(&logFile))
-			assertFalse (start.isElapsed(Poco::Timespan::SECONDS));
+		{
+			Poco::LogFile logFile(name);
+			logFile.write("# Log file created/rotated " + DateTimeFormatter::format(DateTime(2060, 1, 1), DateTimeFormat::RFC1036_FORMAT));
+		}
+		// The second channel reads the creation date of the new file.
+		for (int i = 0; i < 2; ++i)
+		{
+			AutoPtr<FileChannel> pChannel = new FileChannel(name);
+			pChannel->setProperty(FileChannel::PROP_ROTATION, "daily");
+			pChannel->log(Message("source", "message", Message::PRIO_INFORMATION));
+			assertTrue (File(name + ".0").exists());
+			assertFalse (File(name + ".1").exists());
+		}
 	}
 	catch (...)
 	{
@@ -985,8 +990,7 @@ void FileChannelTest::testRotateByAgeCreationDate()
 		const Poco::Timespan age = DateTime() - Poco::DateTimeParser::parse(DateTimeFormat::ISO8601_FORMAT, line.substr(note.size()), tzd);
 		assertTrue (age >= 0 && age < Poco::Timespan::MINUTES);
 
-		// Dates from 2069 on keep their century.
-		assertFalse (rotates(name + ".1", DateTimeFormatter::format(DateTime(2070, 1, 1), DateTimeFormat::ISO8601_FORMAT)));
+		assertFalse (rotates(name + ".1", DateTimeFormatter::format(DateTime(), DateTimeFormat::ISO8601_FORMAT)));
 		// A date with a two-digit year is read as before.
 		assertTrue (rotates(name + ".2", DateTimeFormatter::format(DateTime(2020, 1, 1), DateTimeFormat::RFC1036_FORMAT)));
 	}

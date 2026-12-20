@@ -56,7 +56,7 @@ public:
 	void testRotateAtTimeAcrossOffsetChange();
 		/// Checks local rotation times across a change of the UTC offset.
 	void testRotateByAgeAfterClockJumpBack();
-		/// Checks that a future creation date does not stop the rotation.
+		/// Checks that a file with a future creation date is rotated at once.
 	void testPurgeByAgeAfterClockJumpBack();
 		/// Checks that a future modification time does not stop the purge.
 	void testRotateByAgeCreationDate();

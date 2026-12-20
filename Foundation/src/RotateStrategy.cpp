@@ -97,9 +97,7 @@ bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 		}
 	}
 	Timestamp now;
-	if (now < _lastRotate)
-		_lastRotate = now;
-	return _span <= now - _lastRotate;
+	return now < _lastRotate || _span <= now - _lastRotate;
 }
 
 
