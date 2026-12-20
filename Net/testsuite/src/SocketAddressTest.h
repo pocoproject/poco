@@ -27,6 +27,7 @@ public:
 	void testSocketAddress();
 	void testSocketRelationals();
 	void testPortNumberDigitsOnly();
+	void testEmptyAddressWithFamily();
 	void testSocketAddress6();
 	void testSocketAddressUnixLocal();
 	void testMoveNoexcept();
