@@ -200,6 +200,12 @@ members are removed. The breaking changes below say what to write instead.
   - <*Poco::FIFOEvent*> and <*FIFOStrategy*> are removed; use <*BasicEvent*>, which calls the
     delegates in the order of registration. RemoteGen no longer treats a <*FIFOEvent*> member as
     a remote event. (GH #5446)
+  - <*Poco::RotateAtTimeStrategy*> has an explicit constructor and a second template parameter, the
+    clock. Construct it directly instead of converting a string, and include
+    <*Poco/RotateStrategy.h*> instead of declaring it forward. (GH #3963)
+  - <*Poco::RotateByIntervalStrategy*> writes the creation date into the first line of the log file
+    as ISO 8601. POCO 1.x throws <*Poco::SyntaxException*> for each message logged to such a file;
+    move these files away before a downgrade. (GH #3963)
   - The <*NumberFormatter::formatHex()*> overloads with a <*bool prefix*> argument are removed;
     use <*NumberFormatter::Options::HEX_PREFIX*>. A deleted template <*formatHex(value, bool)*>
     makes a call such as <*formatHex(value, true)*> fail to compile: without it, the call would

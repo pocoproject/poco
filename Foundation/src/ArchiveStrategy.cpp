@@ -23,8 +23,13 @@
 #include "Poco/ActiveMethod.h"
 #include "Poco/Void.h"
 #include "Poco/FileStream.h"
+#include "Poco/Ascii.h"
+#include "ArchivedFiles.h"
 
+#include <algorithm>
+#include <ranges>
 #include <string_view>
+#include <utility>
 
 namespace Poco {
 
@@ -168,6 +173,53 @@ bool ArchiveStrategy::exists(const std::string& name)
 }
 
 
+void ArchiveStrategy::limitModificationTimes(const std::string& path)
+{
+	try
+	{
+		const Timestamp logTime = File(path).getLastModified();
+		const std::optional<Timestamp> lastLogTime = std::exchange(_lastLogTime, logTime);
+		if (lastLogTime.has_value() && *lastLogTime <= logTime)
+			return;
+
+		const std::size_t suffixPos = Path(path).getFileName().size() + 1;
+		std::vector<File> files;
+		listArchivedFiles(path, files);
+		std::vector<std::pair<File, Timestamp>> archives;
+		for (const auto& f: files)
+		{
+			const std::string name = Path(f.path()).getFileName();
+			if (name.size() > suffixPos && Ascii::isDigit(name[suffixPos]) && !f.isLink())
+				archives.emplace_back(f, f.getLastModified());
+		}
+		if (archives.empty())
+			return;
+
+		// On the first call, only a future time shows that the clock went back.
+		const Timestamp bound = lastLogTime.has_value() ? logTime : std::max(logTime, Timestamp());
+		const Timestamp latest = std::ranges::max(archives | std::views::values);
+		if (latest <= bound)
+			return;
+
+		// Moving all archives by the same amount keeps their order.
+		const Timespan shift(latest - logTime);
+		for (auto& [archive, modified]: archives)
+		{
+			try
+			{
+				archive.setLastModified(modified - shift);
+			}
+			catch (const Exception&)
+			{
+			}
+		}
+	}
+	catch (const Exception&)
+	{
+	}
+}
+
+
 void ArchiveStrategy::compressFile(const std::string& path)
 {
 	FastMutex::ScopedLock l(_rotateMutex);
@@ -258,6 +310,7 @@ LogFile* ArchiveByNumberStrategy::archive(LogFile* pFile)
 
 	std::string basePath = pFile->path();
 	delete pFile;
+	limitModificationTimes(basePath);
 	int n = -1;
 	std::string path;
 	do

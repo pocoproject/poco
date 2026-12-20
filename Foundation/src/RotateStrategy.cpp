@@ -84,7 +84,7 @@ bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 			{
 				std::string timestamp(tag, ROTATE_TEXT.size());
 				int tzd;
-				_lastRotate = DateTimeParser::parse(DateTimeFormat::RFC1036_FORMAT, timestamp, tzd).timestamp();
+				_lastRotate = DateTimeParser::parse(timestamp, tzd).timestamp();
 			}
 			else _lastRotate = pFile->creationDate();
 		}
@@ -92,12 +92,12 @@ bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 		{
 			_lastRotate.update();
 			std::string tag(ROTATE_TEXT);
-			DateTimeFormatter::append(tag, _lastRotate, DateTimeFormat::RFC1036_FORMAT);
+			DateTimeFormatter::append(tag, _lastRotate, DateTimeFormat::ISO8601_FORMAT);
 			pFile->write(tag);
 		}
 	}
 	Timestamp now;
-	return _span <= now - _lastRotate;
+	return now < _lastRotate || _span <= now - _lastRotate;
 }
 
 

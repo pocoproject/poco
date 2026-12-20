@@ -119,6 +119,9 @@ Breaking Changes:
 - GH #5510 Poco::FormattingChannel overrides log(Message&&) and formats the message in place
   instead of copying it; a subclass that overrides log(const Message&) must also override
   log(Message&&). New: Poco::Message::setText(std::string&&).
+- GH #3963 Poco::RotateAtTimeStrategy has an explicit constructor and a second template parameter,
+  the clock. Poco::RotateByIntervalStrategy writes the creation date into the log file as ISO 8601,
+  which POCO 1.x cannot read after a downgrade. See the release notes.
 - GH #5520 Poco::FileChannel::path(), Poco::SimpleFileChannel::path() and secondaryPath() return
   the path by value, read under the mutex of the channel. Callers that keep a reference, a
   string_view or the c_str() of the result must copy it. Poco::SimpleFileChannel::size() and

@@ -73,6 +73,10 @@ public:
 class Foundation_API PurgeByAgeStrategy: public PurgeStrategy
 	/// This purge strategy purges all files that have
 	/// exceeded a given age (given in seconds).
+	///
+	/// A file dated in the future, as the clock going back leaves it,
+	/// gets the current time, so that its age counts from then.
+	/// Symbolic links are not changed.
 {
 public:
 	PurgeByAgeStrategy(const Timespan& age);
@@ -89,6 +93,8 @@ class Foundation_API PurgeByCountStrategy: public PurgeStrategy
 	/// This purge strategy ensures that a maximum number
 	/// of archived files is not exceeded. Files are deleted
 	/// based on their age, with oldest files deleted first.
+	/// Of files with the same time, the higher archive number
+	/// (longer, then greater name) is deleted first.
 {
 public:
 	PurgeByCountStrategy(std::size_t count);

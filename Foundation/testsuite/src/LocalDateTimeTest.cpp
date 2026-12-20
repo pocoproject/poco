@@ -14,6 +14,7 @@
 
 
 #include "LocalDateTimeTest.h"
+#include "TimezoneGuard.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/LocalDateTime.h"
@@ -588,28 +589,7 @@ void LocalDateTimeTest::testInvalidAssignLocalTime()
 #if defined(POCO_OS_FAMILY_UNIX)
 	// a valid UTC time that the local time zone moves out of range;
 	// a failed assignment keeps the value and the time zone differential
-	struct TZGuard
-	{
-		explicit TZGuard(const char* tz)
-		{
-			const char* old = std::getenv("TZ");
-			_hadTZ = old != nullptr;
-			if (_hadTZ) _oldTZ = old;
-			setenv("TZ", tz, 1); // POSIX-specific
-		}
-
-		~TZGuard()
-		{
-			if (_hadTZ)
-				setenv("TZ", _oldTZ.c_str(), 1);
-			else
-				unsetenv("TZ");
-		}
-
-		bool _hadTZ = false;
-		std::string _oldTZ;
-	};
-	TZGuard guard("XXX-2"); // UTC+2, no daylight saving time
+	TimezoneGuard guard("XXX-2"); // UTC+2, no daylight saving time
 
 	const LocalDateTime orig(3600, 2024, 5, 17, 10, 20, 30, 400, 500);
 	const DateTime lastUTC(9999, 12, 31, 23, 0, 0);
