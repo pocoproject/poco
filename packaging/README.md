@@ -4,7 +4,7 @@ POCO C++ Distribution
 This repository contains packaged Poco releases for various platforms and
 successive versions of Poco starting from release Poco-1.6.1.
 
-CHANGELOG contains all changes for the following releases
+CHANGELOG-v1 contains all changes for the following releases
 
 - Release 1.7.8p4 (2017-08-11)
 - Release 1.7.8p3 (2017-06-22)

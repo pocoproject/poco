@@ -9,7 +9,7 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'doc/**'
-      - 'CHANGELOG'
+      - 'CHANGELOG*'
       - 'CONTRIBUTORS'
       - 'LICENSE'
       - 'NEWS'
@@ -21,7 +21,7 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'doc/**'
-      - 'CHANGELOG'
+      - 'CHANGELOG*'
       - 'CONTRIBUTORS'
       - 'LICENSE'
       - 'NEWS'
