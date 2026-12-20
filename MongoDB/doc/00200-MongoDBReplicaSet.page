@@ -1,0 +1,480 @@
+MongoDB Replica Sets
+MongoDB
+
+!!!Introduction
+
+The library connects to a
+[[https://www.mongodb.com/docs/manual/replication/ replica set]] with these classes:
+
+  - <[Poco::MongoDB::ReplicaSet]> finds the members, monitors them in a background thread and
+    opens connections to them,
+  - <[Poco::MongoDB::ReadPreference]> selects the members that a request may be sent to,
+  - <[Poco::MongoDB::ReplicaSetConnection]> selects a member, sends requests to it, and selects a
+    member again after a failure,
+  - <[Poco::MongoDB::ReplicaSetURI]> reads, changes and writes connection strings with several
+    hosts,
+  - <[Poco::MongoDB::TopologyDescription]> and <[Poco::MongoDB::ServerDescription]> describe the
+    known members and their state, the topology,
+  - <[Poco::MongoDB::TopologyChangeNotification]> reports changes of the topology.
+
+Replica sets need MongoDB 5.1 or later. The [[00100-MongoDBOverview.html MongoDB Overview]] page
+describes documents, commands, replies and cursors. The examples on this page assume
+<*using namespace Poco::MongoDB;*>, a <[ReplicaSet]> named <[replicaSet]> and messages named
+<[request]> and <[response]>.
+
+
+!!!First Steps
+
+    ReplicaSet replicaSet(std::string(
+        "mongodb://mongo1:27017,mongo2:27017,mongo3:27017/?replicaSet=rs0"));
+    ReplicaSetConnection connection(replicaSet, ReadPreference(ReadPreference::Primary));
+
+    OpMsgMessage request("shop", "orders");
+    request.setCommandName(OpMsgMessage::CMD_FIND);
+    request.body().add("limit", 10);
+
+    OpMsgMessage response;
+    connection.sendRequest(request, response);
+
+The hosts are seeds: one reachable seed is enough to find all members. The members are known by
+the host names in the
+[[https://www.mongodb.com/docs/manual/reference/replica-configuration/ replica set configuration]],
+so the program must be able to resolve and reach these names.
+
+
+!!!Configuration
+
+A <[ReplicaSet]> is made from a <[ReplicaSet::Config]>, a URI, a <[ReplicaSetURI]> or a list of
+seeds.
+
+    ReplicaSet::Config config;
+    config.seeds = {
+        Poco::Net::SocketAddress("mongo1:27017"),
+        Poco::Net::SocketAddress("mongo2:27017")
+    };
+    config.setName = "rs0";
+    config.connectTimeoutSeconds = 5;
+    ReplicaSet replicaSet(config);
+
+<%
+<table>
+<tr><th>Member of <tt>Config</tt></th><th>URI option</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><tt>seeds</tt></td><td>the hosts</td><td>required</td><td>servers that are asked for the members</td></tr>
+<tr><td><tt>setName</tt></td><td><tt>replicaSet</tt></td><td>name of the first set found</td><td>name of the replica set; servers that report another name are not used</td></tr>
+<tr><td><tt>readPreference</tt></td><td><tt>readPreference</tt></td><td><tt>primary</tt></td><td>stored for the program, see the note below</td></tr>
+<tr><td><tt>connectTimeoutSeconds</tt></td><td><tt>connectTimeoutMS</tt></td><td>10 s</td><td>connect timeout; 0: none</td></tr>
+<tr><td><tt>socketTimeoutSeconds</tt></td><td><tt>socketTimeoutMS</tt></td><td>30 s</td><td>send and receive timeout; 0: the timeouts of the socket are not changed</td></tr>
+<tr><td><tt>heartbeatFrequencySeconds</tt></td><td><tt>heartbeatFrequencyMS</tt></td><td>10 s</td><td>interval of the monitoring; at least 500 ms in a URI</td></tr>
+<tr><td><tt>serverReconnectRetries</tt></td><td><tt>reconnectRetries</tt></td><td>10</td><td>how often <tt>ReplicaSetConnection</tt> waits for an eligible member</td></tr>
+<tr><td><tt>serverReconnectDelaySeconds</tt></td><td><tt>reconnectDelay</tt>, in seconds</td><td>1 s</td><td>duration of one such wait</td></tr>
+<tr><td><tt>enableMonitoring</tt></td><td>-</td><td><tt>true</tt></td><td>monitors the members in a background thread</td></tr>
+<tr><td><tt>lazyDiscovery</tt></td><td><tt>lazyDiscovery</tt></td><td><tt>false</tt></td><td>the constructor contacts no server, see "Discovery and Monitoring"</td></tr>
+<tr><td><tt>tls</tt></td><td><tt>tls</tt>, <tt>ssl</tt></td><td><tt>false</tt></td><td>connections must use TLS, see "TLS and Authentication"</td></tr>
+<tr><td><tt>socketFactory</tt></td><td>-</td><td>none</td><td>creates the sockets; required for TLS</td></tr>
+</table>
+%>
+
+The timeouts apply to the connections of the monitoring as well.
+
+Note: <[readPreference]> does not select a member by itself. The read preference is an argument of
+<[getConnection()]> and <[ReplicaSetConnection]>, for which the program can pass
+<[replicaSet.readPreference()]>.
+
+
+!!Connection URI
+
+The URI has the form
+<*mongodb://user:password@host1:port1,host2:port2/database?options*>, with these rules:
+
+  - Every host needs its port. A host without one, or one that cannot be resolved, is left out; if
+    no host is left, <[ReplicaSet]> throws <[Poco::InvalidArgumentException]>.
+  - <[ReplicaSet]> rounds the times up to whole seconds.
+  - <[ReplicaSet]> does not use the user name, the password and the database.
+  - <*lazyDiscovery*>, <*tls*> and <*ssl*> take <*true*> or <*false*>. Another value, or <*tls*>
+    and <*ssl*> with different values, throws <[Poco::SyntaxException]>.
+  - Options that are not in the table are ignored without an error, among them <*authSource*>,
+    <*readPreferenceTags*> and <*maxStalenessSeconds*>.
+  - <*mongodb+srv*> throws <[Poco::UnknownURISchemeException]>.
+
+<[ReplicaSetURI]> gives access to the parts of a URI and writes the changed URI:
+
+    ReplicaSetURI uri("mongodb://mongo1:27017,mongo2:27017/?replicaSet=rs0");
+    std::vector<std::string> servers = uri.servers();   // "mongo1:27017", "mongo2:27017"
+    std::string setName = uri.replicaSet();             // "rs0"
+
+    uri.addServer("mongo3:27017");
+    uri.setReadPreference("secondaryPreferred");
+    uri.setHeartbeatFrequencyMS(5000);
+
+    std::string text = uri.toString();
+    // mongodb://mongo1:27017,mongo2:27017,mongo3:27017/
+    //     ?replicaSet=rs0&readPreference=secondaryPreferred&heartbeatFrequencyMS=5000
+
+    ReplicaSet replicaSet(uri);
+
+<[toString()]> leaves out options with their default values. For a read preference other than
+<[Primary]> that has tags or a maximum staleness, it writes a value of <*readPreference*> that
+<[ReplicaSetURI]> does not accept. An unknown read preference, a heartbeat interval below 500 ms
+and <[toString()]> of a URI without servers throw <[Poco::InvalidArgumentException]>. User names
+and passwords are read and written without percent-encoding.
+
+
+!!!Read Preferences
+
+The modes of <[ReadPreference]> are those of the
+[[https://www.mongodb.com/docs/manual/core/read-preference/ read preferences]] of MongoDB:
+<[Primary]>, <[PrimaryPreferred]>, <[Secondary]>, <[SecondaryPreferred]> and <[Nearest]>. Among
+several eligible members, one is selected at random. For <[Nearest]>, the eligible members are
+those with a round-trip time of at most 15 ms above the lowest one.
+
+A standalone server counts as a primary, so the same program works with a single server.
+
+
+!!Reading from a Secondary
+
+A secondary rejects a request that does not allow it, with the error code 13435. The library does
+not change the request: the program adds
+[[https://github.com/mongodb/specifications/blob/master/source/message/OP_MSG.md $readPreference]]
+to every request that may reach a secondary.
+
+    ReplicaSetConnection connection(replicaSet,
+        ReadPreference(ReadPreference::SecondaryPreferred));
+
+    OpMsgMessage request("shop", "orders");
+    request.setCommandName(OpMsgMessage::CMD_FIND);
+    request.body().addNewDocument("$readPreference").add("mode", "secondaryPreferred");
+
+    OpMsgMessage response;
+    connection.sendRequest(request, response);
+
+The modes are <*primaryPreferred*>, <*secondary*>, <*secondaryPreferred*> and <*nearest*>. For a
+cursor, <*$readPreference*> is added to <[query().body()]>.
+
+Note: <[Database::count()]> does not add it and returns -1 on a secondary.
+
+
+!!Tags and Maximum Staleness
+
+A read preference can have a
+[[https://www.mongodb.com/docs/manual/core/read-preference-tags/ tag set]] and a
+[[https://www.mongodb.com/docs/manual/core/read-preference-staleness/ maximum staleness]] in
+seconds:
+
+    Document tags;
+    tags.add("dc", "east");
+    ReadPreference preference(ReadPreference::Nearest, tags, 120);
+
+An empty document stands for no tags. Neither limit applies to the mode <[Primary]> or to a
+primary that <[PrimaryPreferred]> and <[SecondaryPreferred]> select.
+
+Note: The library does not check the minimum that MongoDB requires for the maximum staleness.
+
+
+!!!Connections
+
+<[ReplicaSetConnection]> is the usual way to send requests. It connects with the first request,
+uses the connection as long as it is open, and selects a member again after a failure. It does not
+authenticate; see "TLS and Authentication". Further arguments of its constructor and of
+<[getConnection()]> set the timeouts of the connection in place of the configured ones; a socket
+timeout of 0 stands for the configured one in the constructor, and leaves the timeouts of the
+socket unchanged in <[getConnection()]>.
+
+<[ReplicaSet]> also returns plain connections, for example to authenticate them:
+
+    Connection::Ptr primary = replicaSet.getPrimaryConnection();
+    Connection::Ptr other = replicaSet.getConnection(
+        ReadPreference(ReadPreference::SecondaryPreferred));
+    if (primary.isNull() || other.isNull())
+        throw Poco::IOException("No suitable MongoDB server");
+
+Every call opens a connection. The result is null if no member is eligible, and a failure to
+connect throws. <[waitForServerAvailability()]> is called after <[getConnection()]> has returned
+null: it waits for <[serverReconnectDelaySeconds]>, refreshes the topology and tries again, up to
+<[serverReconnectRetries]> times, and then returns null.
+
+A plain connection does not refresh the topology: after a failed request, the program calls
+<[refreshTopology()]> before it selects a member again. The functions of <[Database]> take a
+<[Connection]>: a plain one, or <[connection()]> of a <[ReplicaSetConnection]>, which throws
+<[Poco::NullPointerException]> while there is no connection: before the first request or
+<[reconnect()]>, and after a request that failed. A request that is sent through it is not sent
+again after a failure.
+
+Note: The constructor of <[ReplicaSet]> asks the seeds and the members that they report, so a
+primary that answers is known when the constructor returns. The constructor does not throw if no
+seed answers; <[getPrimaryConnection()]> then returns null until a later refresh finds the primary,
+and <[ReplicaSetConnection]> and <[waitForServerAvailability()]> wait for it.
+
+
+!!Sending Requests Again
+
+After a failure while sending or receiving, or after one of the error replies below,
+<[ReplicaSetConnection::sendRequest()]> with a request and a response closes the connection,
+refreshes the topology, and sends the request again if it was not executed or if executing it twice
+does no harm. Requests are of three kinds:
+
+  - Reads: <*find*>, <*count*>, <*distinct*>, <*listCollections*>, <*listIndexes*>,
+    <*listDatabases*>, <*explain*>, <*hello*>, <*isMaster*>, <*ping*>, <*buildInfo*>, and
+    <*aggregate*> without a <*$out*> or <*$merge*> stage.
+  - Cursor commands: <*getMore*> and <*killCursors*>, which only the member that has the cursor can
+    execute.
+  - Other commands: all others, writes included.
+
+<%
+<table>
+<tr><th>Failure</th><th>Reads</th><th>Cursor commands</th><th>Other commands</th></tr>
+<tr><td>Cannot connect</td><td>next attempt</td><td>next attempt</td><td>next attempt</td></tr>
+<tr><td>Network error or timeout while sending or receiving</td><td>sent again</td><td>throws</td><td>throws</td></tr>
+<tr><td>Reply that the member is not the primary; the command was not executed (codes 10107, 13435, 13436, 10058)</td><td>sent again</td><td>throws</td><td>sent again</td></tr>
+<tr><td>Reply that the command was interrupted, or that the server shuts down or has a network error; the command may have been executed (codes 11600, 11602, 189, 91, 6, 7, 89, 9001)</td><td>sent again</td><td>throws</td><td>throws</td></tr>
+<tr><td>Any other error reply</td><td>returned</td><td>returned</td><td>returned</td></tr>
+</table>
+%>
+
+A request is attempted at most 5 times, or as many times as there are known servers if that is
+more. There is no increasing delay between the attempts. The exceptions are:
+
+  - <[Poco::IOException]>: a network error, or a timeout while sending or receiving, that was not
+    followed by another attempt.
+  - <[Poco::TimeoutException]>: a timeout while connecting in the last attempt.
+  - <[Poco::IOException]> with the text <*"MongoDB server error: ..."*>: one of the error replies in
+    the table; <[response]> contains the reply.
+  - <[Poco::IOException]> with the text <*"No suitable server found in replica set"*>: no member was
+    eligible until the end of the waits. The failure of the previous attempt is the
+    <[nested()]> exception.
+  - <[Poco::DataFormatException]> and <[Poco::NotImplementedException]>: a malformed reply or an
+    element of a deprecated type; the request is not sent again.
+
+Note: After a network error, a write may have been executed. The program decides whether it can be
+sent again; the library does not use the
+[[https://www.mongodb.com/docs/manual/core/retryable-writes/ retryable writes]] of MongoDB.
+
+A request can wait for a long time if no member is available: each attempt waits up to
+<[serverReconnectRetries]> times for <[serverReconnectDelaySeconds]> and a refresh of the
+topology, in addition to its timeouts. Several threads wait one after the other. A one-way request
+is sent once and does not wait for a member.
+
+
+!!Connection Pools
+
+Threads share replica set connections through a <[Poco::ObjectPool]> with the factory of
+<*Poco/MongoDB/ReplicaSetPoolableConnectionFactory.h*>:
+
+    Poco::PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(
+        replicaSet, ReadPreference(ReadPreference::PrimaryPreferred));
+    Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 10, 20);
+
+    {
+        PooledReplicaSetConnection connection(pool);
+        ReplicaSetConnection::Ptr lent = connection;
+        if (lent.isNull())
+            throw Poco::IOException("All MongoDB connections are in use");
+        connection->sendRequest(request, response);
+    }
+
+The pool works as for a [[00100-MongoDBOverview.html single server]]. It also discards a returned
+connection whose member is not eligible, for example a former primary.
+The <[ReplicaSet]> must exist as long as the factory and the pool.
+
+
+!!Cursors
+
+<[OpMsgCursor]> takes a <[ReplicaSetConnection]> in place of a <[Connection]>; the loop is the one
+on the [[00100-MongoDBOverview.html MongoDB Overview]] page. All calls for one cursor use the same
+connection.
+
+Only the first request, <*find*> or <*aggregate*>, is sent again after a failure. If a later
+<[next()]> throws, the rest of the result is lost: the program calls <[kill()]> and starts the
+query again with another cursor. Because the connection was closed, <[kill()]> may reach another
+member, and the cursor stays open on its own member until the server closes it.
+
+
+!!!Discovery and Monitoring
+
+<[ReplicaSet]> sends the
+[[https://www.mongodb.com/docs/manual/reference/command/hello/ hello]] command to all known servers
+in parallel: in the constructor, in the background thread one heartbeat interval after the last
+refresh, after a failed request of a <[ReplicaSetConnection]>, and in <[refreshTopology()]>. The
+replies contain the role and the tags of the member and the hosts of the other members, which are
+asked in the same refresh. A server that does not answer is kept with the type <[Unknown]> and
+asked again at the next refresh. A refresh ends when every server has answered or timed out, so a
+server that does not answer delays the constructor by up to the connect timeout, or the socket
+timeout if it accepts the connection and does not reply.
+
+With <[lazyDiscovery]>, the constructor contacts no server; the URI constructors still resolve the
+host names. The first call of <[getConnection()]>, <[getPrimaryConnection()]>,
+<[getSecondaryConnection()]> or <[waitForServerAvailability()]>, or of a <[ReplicaSetConnection]>,
+discovers the topology and starts the monitoring. <[topology()]>, <[hasPrimary()]> and
+<[setName()]> do not.
+
+    const TopologyDescription topology = replicaSet.topology();
+    std::cout << topology.setName() << ": "
+        << TopologyDescription::typeToString(topology.type()) << '\n';
+
+    for (const ServerDescription& server: topology.servers())
+    {
+        std::cout << server.address().toString() << ' '
+            << ServerDescription::typeToString(server.type());
+        if (server.hasError())
+            std::cout << ": " << server.error();
+        else if (server.type() != ServerDescription::Unknown)
+            std::cout << ", " << server.roundTripTime()/1000.0 << " ms";
+        std::cout << '\n';
+    }
+
+The addresses are IP addresses, not the host names of the configuration. The round-trip time is
+that of the last <*hello*> command and includes the time to connect.
+
+The type of the topology follows from the types of the servers:
+
+<%
+<table>
+<tr><th>Topology type</th><th>Servers</th></tr>
+<tr><td><tt>ReplicaSetWithPrimary</tt></td><td>members of a replica set, one of them the primary</td></tr>
+<tr><td><tt>ReplicaSetNoPrimary</tt></td><td>members without a primary; also no answer yet if the name of the set is configured</td></tr>
+<tr><td><tt>Single</tt></td><td>one standalone server and no other</td></tr>
+<tr><td><tt>Sharded</tt></td><td><tt>mongos</tt> routers</td></tr>
+<tr><td><tt>Unknown</tt></td><td>no server has answered, or the types do not belong together, such as two standalone servers</td></tr>
+</table>
+%>
+
+Note: A <*mongos*> router is not eligible for any read preference. A program that works with a
+[[https://www.mongodb.com/docs/manual/sharding/ sharded cluster]] uses a <[Connection]> to a
+router.
+
+A short heartbeat interval finds a new primary sooner and sends more requests. To refresh the
+topology without the background thread, set <[enableMonitoring]> to false and call
+<[refreshTopology()]>. <[stopMonitoring()]> ends the background thread and <[startMonitoring()]>
+starts it again.
+
+
+!!Notifications
+
+<[ReplicaSet]> posts a <[TopologyChangeNotification]> to the default
+<[Poco::NotificationCenter]> when a refresh finds a change of the topology type, or of the
+servers, their types or their errors.
+
+    class TopologyObserver
+    {
+    public:
+        TopologyObserver()
+        {
+            Poco::NotificationCenter::defaultCenter().addNObserver(*this, &TopologyObserver::changed);
+        }
+
+        ~TopologyObserver()
+        {
+            Poco::NotificationCenter::defaultCenter().removeNObserver(*this, &TopologyObserver::changed);
+        }
+
+        void changed(const Poco::AutoPtr<TopologyChangeNotification>& notification)
+        {
+            const auto& data = notification->data();
+            std::cout << data["replicaSet"].toString() << ", "
+                << data["topologyType"].toString() << ": "
+                << data["changeDescription"].toString() << '\n';
+        }
+    };
+
+<%
+<table>
+<tr><th>Member</th><th>Content</th></tr>
+<tr><td><tt>replicaSet</tt></td><td>name of the replica set</td></tr>
+<tr><td><tt>timestamp</tt></td><td>time of the notification, seconds since the Unix epoch (<tt>Poco::Int64</tt>)</td></tr>
+<tr><td><tt>topologyType</tt></td><td><tt>Unknown</tt>, <tt>Single Server</tt>, <tt>Replica Set (with Primary)</tt>, <tt>Replica Set (no Primary)</tt> or <tt>Sharded Cluster</tt></td></tr>
+<tr><td><tt>changeDescription</tt></td><td>the changes, separated by semicolons: <tt>Type: ... -&gt; ...</tt>, <tt>Primary elected: ...</tt>, <tt>Primary lost: ...</tt>, <tt>Primary: ... -&gt; ...</tt>, <tt>Servers: 2 -&gt; 3</tt>; <tt>Topology updated</tt> for any other change</td></tr>
+</table>
+%>
+
+The observer is called by the thread that refreshes the topology: the background thread, or the
+thread that calls the constructor, <[refreshTopology()]>, <[waitForServerAvailability()]>, the
+first <[getConnection()]> of a lazy set, or a function that sends a request. A slow observer delays
+that thread.
+
+Note: An observer may read the state with <[topology()]>, open a connection with
+<[getConnection()]> and call <[stopMonitoring()]>. It must not send requests through a
+<[ReplicaSetConnection]> or call <[waitForServerAvailability()]>: the thread that calls the
+observer can hold the lock that these functions wait for. <[refreshTopology()]> in an observer can
+call the observer again.
+
+If a connection to the primary fails before the refresh, the notification can have the description
+<*Topology updated*> instead of <*Primary lost*>.
+
+
+!!!TLS and Authentication
+
+The URI option <*tls=true*>, or <[Config::tls]>, states that the connections must use TLS. The
+program passes a socket factory to the constructor, which uses it for the discovery as well:
+
+    SecureSocketFactory factory(context);
+    ReplicaSet replicaSet(std::string(
+        "mongodb://mongo1:27017,mongo2:27017/?replicaSet=rs0&tls=true"), factory);
+
+With a <[ReplicaSet::Config]>, <[tls]> is set to true and <[socketFactory]> to the address of the
+factory.
+
+Without a socket factory, <*tls=true*> makes the constructor throw
+<[Poco::InvalidArgumentException]>. With <[lazyDiscovery]> the constructor does not throw, but no
+connection is opened until <[setSocketFactory()]> sets a factory: the servers stay <[Unknown]> and
+<[getConnection()]> returns null. If a connection was requested before the factory is set, call
+<[refreshTopology()]> after it.
+
+<[SecureSocketFactory]> is the class on the [[00100-MongoDBOverview.html MongoDB Overview]] page,
+with one difference: the factory receives the IP address of the member, not its host name. If the
+certificates do not contain the IP addresses, the factory passes a host name that the certificate
+contains to the constructor of <[SecureStreamSocket]>. The factory applies the connect timeout
+that it receives; the <[ReplicaSet]> sets the send and receive timeouts. The factory is always
+asked for a secure socket, also without <*tls=true*>, is called by several threads, and must exist
+as long as the <[ReplicaSet]>.
+
+A <[ReplicaSet]> does not authenticate. The monitoring does not need it, because servers answer
+<*hello*> without authentication. The program authenticates the connections that it takes from the
+<[ReplicaSet]>:
+
+    Connection::Ptr connection = replicaSet.getPrimaryConnection();
+    if (connection.isNull())
+        throw Poco::IOException("No primary");
+    if (!Database("admin").authenticate(*connection, "app", "secret"))
+        throw Poco::NoPermissionException("MongoDB access denied");
+
+Note: <[ReplicaSetConnection]> opens connections by itself, and these are not authenticated. With
+access control, use connections from <[getConnection()]>, and select a member and authenticate
+again after a failure.
+
+
+!!!Differences from the MongoDB Specifications
+
+The library follows the
+[[https://github.com/mongodb/specifications/blob/master/source/server-discovery-and-monitoring/server-discovery-and-monitoring.md Server Discovery and Monitoring]]
+and [[https://github.com/mongodb/specifications/blob/master/source/server-selection/server-selection.md Server Selection]]
+specifications, with these differences:
+
+  - The read preference is not added to requests; see "Reading from a Secondary" above.
+  - A server is never removed from the topology, also when the primary does not list it.
+  - A server that reports no set name counts as a standalone server and as a primary, also when
+    <[setName]> is configured.
+  - <*setVersion*> and <*electionId*> are not compared, so after a network partition a former
+    primary can be selected until it reports its changed role.
+  - The address that a member reports for itself (<*me*>) is not compared with the address that it
+    was reached at.
+  - The round-trip time is the last value, not a moving average, and limits the selection only for
+    <[Nearest]>.
+  - A read preference has one tag set, not a list of them.
+  - <*logicalSessionTimeoutMinutes*> is not read.
+
+Note: Because a server is trusted for the hosts that it reports, use TLS with verified
+certificates in a network that is not trusted.
+
+
+!!!Troubleshooting
+
+<%
+<table>
+<tr><th>Symptom</th><th>Check</th></tr>
+<tr><td><tt>No suitable server found in replica set</tt></td><td>Print the topology as above. <tt>error()</tt> of each server names the reason: a connection that was refused, a certificate, or another name of the replica set. Without an error, no member is eligible for the read preference.</td></tr>
+<tr><td>The seeds answer, but other members stay <tt>UNKNOWN</tt> or are missing</td><td>The program must be able to resolve and reach the host names in the replica set configuration. This is often not the case with containers.</td></tr>
+<tr><td>Error code 13435 from a secondary</td><td>Add <tt>$readPreference</tt> to the request, see "Reading from a Secondary".</td></tr>
+<tr><td>Error code 13, <tt>requires authentication</tt></td><td>Authenticate the connection, see "TLS and Authentication".</td></tr>
+<tr><td><tt>Replica set with tls=true requires a SocketFactory</tt></td><td>Pass the socket factory to the constructor, see "TLS and Authentication".</td></tr>
+<tr><td><tt>Replica set URI must contain at least one host</tt></td><td>No host in the URI has a port and can be resolved.</td></tr>
+</table>
+%>

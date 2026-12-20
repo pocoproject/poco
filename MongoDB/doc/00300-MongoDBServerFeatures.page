@@ -1,0 +1,82 @@
+MongoDB Server Features
+MongoDB
+
+!!!Introduction
+
+The tables on this page list features of MongoDB servers and how a program uses them with the
+library:
+
+  - Function: the library has a function or a class for the feature.
+  - Command: the program builds the
+    [[https://www.mongodb.com/docs/manual/reference/command/ command]] as an <[OpMsgMessage]>; see
+    the [[00100-MongoDBOverview.html MongoDB Overview]] page.
+  - No: the library does not have the feature, and a command is not sufficient.
+
+A command that is not listed is used in the same way as the ones with the support "Command".
+
+
+!!!Connections and Protocol
+
+<%
+<table>
+<tr><th>Feature</th><th>Support</th><th>Notes</th></tr>
+<tr><td>OP_MSG messages</td><td>Function</td><td>the only message format that is used</td></tr>
+<tr><td>Connection string <tt>mongodb://</tt></td><td>Function</td><td>a part of the options</td></tr>
+<tr><td>Connection string <tt>mongodb+srv://</tt></td><td>No</td><td>the program looks up the hosts</td></tr>
+<tr><td>TLS</td><td>Function</td><td>with a <tt>SocketFactory</tt> of the program</td></tr>
+<tr><td>SCRAM-SHA-256 and SCRAM-SHA-1 authentication</td><td>Function</td><td><tt>Database::authenticate()</tt></td></tr>
+<tr><td>X.509 authentication</td><td>Command</td><td><tt>authenticate</tt> with the mechanism <tt>MONGODB-X509</tt> on the database <tt>$external</tt>; the client certificate is in the TLS context of the <tt>SocketFactory</tt></td></tr>
+<tr><td>LDAP, Kerberos, OIDC and AWS authentication</td><td>No</td><td></td></tr>
+<tr><td>Network compression</td><td>No</td><td></td></tr>
+<tr><td>Message checksums</td><td>No</td><td>not sent, and not verified in a reply</td></tr>
+<tr><td>Replica sets, read preferences</td><td>Function</td><td><tt>ReplicaSet</tt>, <tt>ReplicaSetConnection</tt></td></tr>
+<tr><td>Sharded clusters</td><td>Function</td><td>a <tt>Connection</tt> to a <tt>mongos</tt> router; no selection among several routers</td></tr>
+</table>
+%>
+
+
+!!!Reading and Writing
+
+<%
+<table>
+<tr><th>Feature</th><th>Support</th><th>Notes</th></tr>
+<tr><td>Insert, update, delete, find, aggregate</td><td>Command</td><td>command names in <tt>OpMsgMessage</tt>; several documents in one request</td></tr>
+<tr><td>Aggregation stages and operators</td><td>Command</td><td>all that the server has; the program builds the pipeline</td></tr>
+<tr><td>Cursors</td><td>Function</td><td><tt>OpMsgCursor</tt>; the program cannot add members such as <tt>maxTimeMS</tt> to its <tt>getMore</tt> commands</td></tr>
+<tr><td>Write concern, read concern</td><td>Command</td><td>members of the command</td></tr>
+<tr><td><tt>bulkWrite</tt> for several collections</td><td>Command</td><td>database <tt>admin</tt>, no collection name; <tt>ops</tt> and <tt>nsInfo</tt> are arrays in the body</td></tr>
+<tr><td>Sending reads again after a failure</td><td>Function</td><td><tt>ReplicaSetConnection</tt></td></tr>
+<tr><td>Retryable writes</td><td>No</td><td><tt>ReplicaSetConnection</tt> sends a write again only if it was not executed</td></tr>
+<tr><td>Change streams</td><td>Command</td><td><tt>aggregate</tt> with an <tt>OpMsgCursor</tt>; the program stores the resume token and starts the stream again after a failure</td></tr>
+<tr><td>Sessions and transactions</td><td>Command</td><td>the program adds <tt>lsid</tt>, <tt>txnNumber</tt> and <tt>autocommit</tt> to each command of a transaction and <tt>startTransaction</tt> to the first one; <tt>OpMsgCursor</tt> does not send them with its <tt>getMore</tt> commands</td></tr>
+<tr><td>Stable API</td><td>Command</td><td>the program adds <tt>apiVersion</tt> to each command; <tt>OpMsgCursor</tt> does not send it with its <tt>getMore</tt> commands</td></tr>
+<tr><td>GridFS</td><td>Command</td><td>the program reads and writes the documents of <tt>fs.files</tt> and <tt>fs.chunks</tt></td></tr>
+<tr><td>Client-side field level encryption, Queryable Encryption</td><td>No</td><td></td></tr>
+</table>
+%>
+
+See the MongoDB manual for
+[[https://www.mongodb.com/docs/manual/reference/command/bulkwrite/ bulkWrite]],
+[[https://www.mongodb.com/docs/manual/changestreams/ change streams]],
+[[https://www.mongodb.com/docs/manual/core/gridfs/ GridFS]],
+[[https://www.mongodb.com/docs/manual/core/transactions/ transactions]] and the
+[[https://www.mongodb.com/docs/manual/reference/stable-api/ Stable API]].
+
+
+!!!Collections and Indexes
+
+<%
+<table>
+<tr><th>Feature</th><th>Support</th><th>Notes</th></tr>
+<tr><td>Single field, compound, wildcard, unique, sparse, hidden and TTL indexes</td><td>Function</td><td><tt>Database::createIndex()</tt></td></tr>
+<tr><td>Partial, text, geospatial and hashed indexes, collation</td><td>Function</td><td><tt>Database::createIndex()</tt> with a document of further options</td></tr>
+<tr><td>Time series, clustered and capped collections, views</td><td>Command</td><td>options of <tt>create</tt></td></tr>
+<tr><td>Administration, such as <tt>moveCollection</tt>, <tt>setQuerySettings</tt> or <tt>analyzeShardKey</tt></td><td>Command</td><td>database <tt>admin</tt></td></tr>
+</table>
+%>
+
+
+!!!Data Types
+
+The library reads and writes all BSON types except the deprecated ones; see the
+[[00100-BSONOverview.html BSON]] page.

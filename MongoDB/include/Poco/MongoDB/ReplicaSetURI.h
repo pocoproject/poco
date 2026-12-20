@@ -39,17 +39,7 @@ class MongoDB_API ReplicaSetURI
 	/// - Access and modify configuration options
 	/// - Generate a URI string from the current state
 	///
-	/// Usage example:
-	///   ReplicaSetURI uri("mongodb://host1:27017,host2:27017/?replicaSet=rs0");
-	///
-	///   // Access parsed data
-	///   std::vector<Net::SocketAddress> servers = uri.servers();
-	///   std::string setName = uri.replicaSet();
-	///
-	///   // Modify and regenerate
-	///   uri.addServer(Net::SocketAddress("host3:27017"));
-	///   uri.setReadPreference("secondaryPreferred");
-	///   std::string newUri = uri.toString();
+	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 {
 public:
 	// Configuration constants (MongoDB specification compliance)

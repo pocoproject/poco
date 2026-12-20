@@ -28,15 +28,15 @@ without a tree of element objects.
 <[validate()]>, <[extract()]>, <[member()]> and <[Fields]>.
 
 The examples include these two headers and assume <*using namespace Poco::BSON;*>. A file
-that needs only the literal operator writes <*using namespace Poco::BSON::Literals;*>. The
-MongoDB library sends <[Document]> objects; the overview shows how the bytes of a literal
-become one.
+that needs only the literal operator writes <*using namespace Poco::BSON::Literals;*>. "Relation to
+MongoDB" in the overview shows how the bytes of a literal become a <[Poco::MongoDB::Document]>.
 
 
 !!!Literals
 
-A literal is a document, <*{...}*>, or an array, <*[...]*>, in JSON (RFC 8259), with
-<*?*> as a placeholder. A raw string literal needs no escapes for the quotes:
+A literal is a document, <*{...}*>, or an array, <*[...]*>, in JSON
+([[https://www.rfc-editor.org/info/rfc8259/ RFC 8259]]), with <*?*> as a placeholder. A raw string
+literal needs no escapes for the quotes:
 
     Writer writer;
     writeDocument(writer, R"({"ping": 1, "$db": "admin"})"_bson);
@@ -277,8 +277,9 @@ members of a <[DocumentView]> by name. The view is checked completely first.
 
 !!Type Wrappers
 
-A nested document whose key is one of the type wrappers of MongoDB Extended JSON v2 writes a
-value of the BSON type, converted by the compiler:
+A nested document whose key is one of the type wrappers of
+[[https://www.mongodb.com/docs/manual/reference/mongodb-extended-json/ MongoDB Extended JSON v2]]
+writes a value of the BSON type, converted by the compiler:
 
   - <*{"$oid": "<24 hexadecimal digits>"}*>: OBJECT_ID,
   - <*{"$date": "<RFC 3339 date-time>"}*> with up to 3 digits of a fraction of a second, or
@@ -294,7 +295,7 @@ value of the BSON type, converted by the compiler:
     sorted,
   - <*{"$timestamp": {"t": <seconds>, "i": <increment>}}*>: TIMESTAMP,
   - <*{"$minKey": 1}*>, <*{"$maxKey": 1}*>: MIN_KEY, MAX_KEY,
-  - <*{"$code": "..."}*>: JAVASCRIPT_CODE.
+  - <*{"$code": "..."}*>: JAVASCRIPT.
 
     writeDocument(writer, R"({
         "_id": {"$oid": "507f1f77bcf86cd799439011"},
@@ -319,8 +320,10 @@ The literal differs from the specifications in these points:
     wrapper is an error.
   - <*$uuid*> requires the hyphens; <*$numberInt*> and <*$numberLong*> reject leading zeros;
     <*$numberDouble*> uses the JSON number syntax.
-  - <*$numberDecimal*> accepts what the BSON Decimal128 specification allows, such as a leading
-    <*+*>, <*.5*>, <*5.*>, and <*inf*>, <*Infinity*> and <*NaN*> in any case.
+  - <*$numberDecimal*> accepts what the
+    [[https://github.com/mongodb/specifications/blob/master/source/bson-decimal128/decimal128.md BSON Decimal128]]
+    specification allows, such as a leading <*+*>, <*.5*>, <*5.*>, and <*inf*>, <*Infinity*> and
+    <*NaN*> in any case.
   - A <*$date*> string accepts years from 0000 and a fraction of 0 to 3 digits; a leap second is
     an error.
   - An integer beyond <[Poco::Int64]> is an error, where Extended JSON makes it a double.

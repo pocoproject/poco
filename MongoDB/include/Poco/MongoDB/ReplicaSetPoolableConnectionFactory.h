@@ -40,15 +40,7 @@ class PoolableObjectFactory<MongoDB::ReplicaSetConnection, MongoDB::ReplicaSetCo
 	/// The timeout-aware constructor creates connections with per-connection
 	/// timeouts that override the ReplicaSet's configured values.
 	///
-	/// Usage example:
-	///   Poco::SharedPtr<ReplicaSet> rs(new ReplicaSet(config));
-	///   PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference::PrimaryPreferred);
-	///   Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 10, 20);
-	///
-	///   {
-	///       PooledReplicaSetConnection conn(pool);
-	///       conn->sendRequest(request, response);
-	///   }  // Automatically returned to pool
+	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 	///
 	/// IMPORTANT:
 	/// The ReplicaSet instance must outlive the PoolableObjectFactory and the ObjectPool.
@@ -129,12 +121,6 @@ class PooledReplicaSetConnection
 	///
 	/// This class uses RAII to automatically return the connection to the
 	/// pool when it goes out of scope.
-	///
-	/// Usage:
-	///   {
-	///       PooledReplicaSetConnection conn(pool);
-	///       conn->sendRequest(request, response);
-	///   }  // Connection automatically returned to pool
 	///
 	/// Note: The connection pool must outlive the PooledReplicaSetConnection instance.
 {

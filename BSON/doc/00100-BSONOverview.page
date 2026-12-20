@@ -3,13 +3,14 @@ BSON
 
 !!!Introduction
 
-BSON is the binary format of JSON-like documents that the BSON specification (bsonspec.org)
-defines. A document starts with its size as a little-endian 32-bit integer, holds a sequence
-of elements and ends with a zero byte. Each element is a type byte, a null-terminated name and
-a value. A nested document or array is an element whose value is again a document; the
-elements of an array are named "0", "1", and so on. Besides the JSON types, BSON has 32-bit
-and 64-bit integers, UTC datetimes in milliseconds, binary data with a subtype, ObjectIds,
-Decimal128 values, regular expressions, JavaScript code, timestamps, MinKey and MaxKey.
+BSON is the binary format of JSON-like documents that the
+[[https://bsonspec.org/spec.html BSON specification]] defines. A document starts with its size as
+a little-endian 32-bit integer, holds a sequence of elements and ends with a zero byte. Each
+element is a type byte, a null-terminated name and a value. A nested document or array is an
+element whose value is again a document; the elements of an array are named "0", "1", and so on.
+Besides the JSON types, BSON has 32-bit and 64-bit integers, UTC datetimes in milliseconds, binary
+data with a subtype, ObjectIds, Decimal128 values, regular expressions, JavaScript code,
+timestamps, MinKey and MaxKey.
 
 MongoDB stores documents, and sends commands and replies, in this format. The same format is
 suitable for documents that an application keeps in files or sends in its own messages.
@@ -34,8 +35,8 @@ documents in contiguous byte buffers:
     <[Poco::BSON::extract()]> reads several members of a document into variables in one pass;
     see the [[00200-BSONBuilder.html BSON Literals]] page.
 
-<[Poco::BSON::ElementType]> lists the element types that the library reads and writes;
-<[Poco::BSON::MAX_DEPTH]> and <[Poco::BSON::MAX_SIZE]> are the limits it applies.
+"Element Types" below lists the types that the library reads and writes, and "Limits" the limits
+that it applies.
 
 Note: With Visual C++, the library needs version 19.51 (Visual Studio 2026 18.6) or newer;
 CMake disables BSON and MongoDB with an older version.
@@ -52,8 +53,8 @@ equivalent:
   - <[Poco::BSON::MinKey]> and <[Poco::BSON::MaxKey]>: the values that compare lower and higher
     than any other value.
 
-The <*MongoDB*> library builds on this library and uses these types under the same names in
-namespace <[Poco::MongoDB]>.
+The [[00100-MongoDBOverview.html MongoDB]] library builds on this library and uses these types
+under the same names in namespace <[Poco::MongoDB]>.
 
 Dependencies: Foundation.
 
@@ -62,6 +63,43 @@ Dependencies: Foundation.
 <[extract()]>. The examples on this page and on the
 [[00200-BSONBuilder.html BSON Literals]] page include these two headers and
 assume <*using namespace Poco::BSON;*>.
+
+
+!!!Element Types
+
+The types have the names of <[Poco::BSON::ElementType]>. <[get<T>()]> reads a value as the C++ type
+in the third column, and the function of <[Writer]> in the last column writes it.
+
+<%
+<table>
+<tr><th>Type</th><th>Number</th><th>C++ type</th><th>Function of <tt>Writer</tt></th></tr>
+<tr><td><tt>DOUBLE</tt></td><td>0x01</td><td><tt>double</tt></td><td><tt>appendDouble()</tt></td></tr>
+<tr><td><tt>STRING</tt></td><td>0x02</td><td><tt>std::string</tt>, <tt>std::string_view</tt></td><td><tt>appendString()</tt></td></tr>
+<tr><td><tt>DOCUMENT</tt></td><td>0x03</td><td><tt>DocumentView</tt></td><td><tt>beginDocument()</tt>, <tt>appendDocument()</tt></td></tr>
+<tr><td><tt>ARRAY</tt></td><td>0x04</td><td><tt>ArrayView</tt></td><td><tt>beginArray()</tt>, <tt>appendArray()</tt></td></tr>
+<tr><td><tt>BINARY</tt></td><td>0x05</td><td><tt>Binary</tt>, <tt>std::span&lt;const unsigned char&gt;</tt>; <tt>Poco::UUID</tt> for the subtype 4</td><td><tt>appendBinary()</tt>, <tt>appendUUID()</tt></td></tr>
+<tr><td><tt>OBJECT_ID</tt></td><td>0x07</td><td><tt>ObjectId</tt></td><td><tt>appendObjectId()</tt></td></tr>
+<tr><td><tt>BOOLEAN</tt></td><td>0x08</td><td><tt>bool</tt></td><td><tt>appendBool()</tt></td></tr>
+<tr><td><tt>DATE_TIME</tt></td><td>0x09</td><td><tt>Poco::Timestamp</tt></td><td><tt>appendDateTime()</tt></td></tr>
+<tr><td><tt>NULL_VALUE</tt></td><td>0x0A</td><td>none; test <tt>type()</tt></td><td><tt>appendNull()</tt></td></tr>
+<tr><td><tt>REGEX</tt></td><td>0x0B</td><td><tt>RegularExpression</tt></td><td><tt>appendRegularExpression()</tt></td></tr>
+<tr><td><tt>JAVASCRIPT</tt></td><td>0x0D</td><td><tt>JavaScriptCode</tt></td><td><tt>appendJavaScriptCode()</tt></td></tr>
+<tr><td><tt>INT32</tt></td><td>0x10</td><td><tt>Poco::Int32</tt></td><td><tt>appendInt32()</tt></td></tr>
+<tr><td><tt>TIMESTAMP</tt></td><td>0x11</td><td><tt>BSONTimestamp</tt></td><td><tt>appendTimestamp()</tt></td></tr>
+<tr><td><tt>INT64</tt></td><td>0x12</td><td><tt>Poco::Int64</tt></td><td><tt>appendInt64()</tt></td></tr>
+<tr><td><tt>DECIMAL128</tt></td><td>0x13</td><td><tt>Decimal128</tt></td><td><tt>appendDecimal128()</tt></td></tr>
+<tr><td><tt>MAX_KEY</tt></td><td>0x7F</td><td><tt>MaxKey</tt></td><td><tt>appendMaxKey()</tt></td></tr>
+<tr><td><tt>MIN_KEY</tt></td><td>0xFF</td><td><tt>MinKey</tt></td><td><tt>appendMinKey()</tt></td></tr>
+</table>
+%>
+
+A UUID of the subtype 3 is read as a <[Binary]>; its function <[uuid()]> takes the byte order of
+the UUID (<[Binary::UUIDRepresentation]>).
+
+The deprecated types undefined (0x06), DBPointer (0x0C), symbol (0x0E) and JavaScript code with
+scope (0x0F) are not supported; reading them throws <[Poco::NotImplementedException]>. See
+[[https://www.mongodb.com/docs/manual/reference/bson-types/ BSON Types]] in the MongoDB manual for
+the meaning of the types and their order in comparisons.
 
 
 !!!Writing Documents
@@ -93,11 +131,6 @@ a name. The elements of an array are named by an <[ArrayIndex]>.
 
     std::span<const char> bytes = writer.bytes();
 
-There is one append function for each element type: <[appendDouble()]>, <[appendString()]>,
-<[appendBool()]>, <[appendNull()]>, <[appendInt32()]>, <[appendInt64()]>,
-<[appendDateTime()]>, <[appendUUID()]>, <[appendBinary()]>, <[appendObjectId()]>,
-<[appendDecimal128()]>, <[appendRegularExpression()]>, <[appendJavaScriptCode()]>,
-<[appendTimestamp()]>, <[appendMinKey()]> and <[appendMaxKey()]>.
 <[appendDocument()]>, <[appendArray()]> and <[appendElement()]> copy a document, an array
 or an element that a view refers to. <[appendRaw()]>, <[appendByte()]> and
 <[patchInt32()]> check nothing; they write the framing around documents, such as the header
@@ -154,16 +187,12 @@ element of a deprecated or unknown type throws <[Poco::NotImplementedException]>
     for (const ElementView& element: view)
         std::cout << element.name() << ": type " << static_cast<int>(element.type()) << '\n';
 
-    ArrayView tags(view.get<DocumentView>("tags"));
+    ArrayView tags = view.get<ArrayView>("tags");
     for (std::size_t i = 0; i < tags.count(); ++i)
         std::cout << tags.get<std::string_view>(i) << '\n';
 
 <[get<T>()]> returns the value of the first element with a name, as
-<[ElementView::extract<T>()]> returns it: <[double]>, <[Poco::Int32]>, <[Poco::Int64]>,
-<[bool]>, <[std::string]> and <[std::string_view]>, <[Poco::Timestamp]>, <[ObjectId]>,
-<[Decimal128]>, <[BSONTimestamp]>, <[Poco::UUID]>, <[Binary]>, <[RegularExpression]>,
-<[JavaScriptCode]>, <[MinKey]>, <[MaxKey]>, <[DocumentView]>, <[ArrayView]> and a
-<[std::span<const unsigned char>]> of binary data. The type must be the type of the element:
+<[ElementView::extract<T>()]> returns it. The type must be the type of the element:
 <[get<Poco::Int64>()]> of an INT32 element throws <[Poco::BadCastException]>, and
 <[get()]> of a missing name throws <[Poco::NotFoundException]>; <[get(name, default)]> returns
 the default in both cases. Use the <[Poco::IntNN]> types for integers, not <[long]> or
@@ -235,7 +264,8 @@ Note: <[ElementView::extract<bool>()]> returns true for every byte but 0; only
 The value types of the format that C++ lacks are classes of this library:
 
   - <[ObjectId]> has 12 bytes. It is made from its 24-character hexadecimal form or its bytes,
-    and returns its <[timestamp()]>, <[toString()]> and <[bytes()]>.
+    and returns its <[timestamp()]>, <[toString()]> and <[bytes()]>. The library does not
+    generate ObjectIds.
   - <[Binary]> holds the data in a <[Poco::Buffer<unsigned char>]> and a subtype
     (<[Binary::Subtype]>). It is made from a <[Poco::UUID]>, optionally in one of the legacy
     byte orders (<[Binary::UUIDRepresentation]>), or from a string or a buffer; <[uuid()]>
@@ -251,10 +281,6 @@ The value types of the format that C++ lacks are classes of this library:
     2106-02-07T06:28:15Z throws <[Poco::RangeException]>. A BSON datetime is not this type: it
     is a <[Poco::Timestamp]>, with milliseconds as the resolution.
   - <[MinKey]> and <[MaxKey]> have no value.
-
-<[Writer]> appends them with <[appendObjectId()]>, <[appendBinary()]> and <[appendUUID()]>,
-<[appendDecimal128()]>, <[appendRegularExpression()]>, <[appendJavaScriptCode()]>,
-<[appendTimestamp()]>, <[appendMinKey()]> and <[appendMaxKey()]>, and <[get<T>()]> returns them.
 
     Writer writer;
     std::size_t start = writer.beginDocument();
@@ -276,12 +302,9 @@ The value types of the format that C++ lacks are classes of this library:
 
 !!!Relation to MongoDB
 
-<[Poco::MongoDB::Document]> is a tree of element objects that is built in memory and written
-to a stream with <[Document::write()]>; the MongoDB library reads replies into such trees. The
-BSON library works on the bytes: <[Writer]>, the literals and the in-place callables produce them
-without a tree, and <[DocumentView]> reads them in place. The value classes of this page are
-the ones that the MongoDB library uses, as aliases in <[Poco::MongoDB]>, and <[PocoMongoDB]>
-links <[PocoBSON]>.
+The [[00100-MongoDBOverview.html MongoDB]] library sends and receives
+<[Poco::MongoDB::Document]> objects, trees of elements in memory. The BSON library works on the
+bytes, without a tree.
 
 The bytes that a literal and <[Writer]> write for the same members are those that
 <[MongoDB::Document]> writes, with two exceptions:
@@ -291,9 +314,8 @@ The bytes that a literal and <[Writer]> write for the same members are those tha
   - <[Writer]> writes the options of a regular expression in alphabetical order, as the
     specification requires, and <[MongoDB::Document]> writes them as they are given.
 
-The MongoDB library sends <[Document]> objects. The bytes that <[writeDocument()]> or a <[Writer]>
-writes become a <[Document]> with <[Document::read()]>, which takes a
-<[Poco::BinaryReader]>:
+The bytes that <[writeDocument()]> or a <[Writer]> writes become a <[Document]> with
+<[Document::read()]>, which takes a <[Poco::BinaryReader]>:
 
     Writer writer;
     writeDocument(writer, R"({"ping": 1, "$db": "admin"})"_bson);
@@ -320,6 +342,10 @@ checks the rest.
     <[Poco::DataFormatException]> above the limit.
     <[get()]>, <[find()]>, <[forEach()]> and the iterators do not recurse.
   - A <[DocumentView]> and the values obtained from it are valid as long as the bytes are.
+
+
+MongoDB servers accept smaller documents and less nesting; see
+[[https://www.mongodb.com/docs/manual/reference/limits/ MongoDB Limits and Thresholds]].
 
 
 !!!Building BSON

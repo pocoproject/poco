@@ -40,27 +40,19 @@ class MongoDB_API ReadPreference
 	/// - PrimaryPreferred: Read from primary, fallback to secondary
 	/// - Secondary: Read from secondary only (distributes load)
 	/// - SecondaryPreferred: Read from secondary, fallback to primary
-	/// - Nearest: Read from any available member (primary or secondary)
+	/// - Nearest: Read from a member (primary or secondary) with a low round-trip time
+	///
+	/// The read preference selects a server; it is not added to requests. A
+	/// secondary accepts a read only with the member $readPreference in its body.
 	///
 	/// Additional constraints:
 	/// - Tag sets: Target specific replica set members by tags
 	/// - Max staleness: Limit how stale secondary data can be
 	///
-	/// LIMITATIONS:
-	/// The Nearest mode does NOT measure actual network round-trip time (RTT).
-	/// It simply allows selection of any available member. True latency-based
-	/// server selection is not implemented.
+	/// Nearest selects among the members whose round-trip time is at most 15 ms
+	/// above the lowest one. The time is that of the last hello command.
 	///
-	/// Examples:
-	///   ReadPreference primary(ReadPreference::Primary);
-	///   ReadPreference secondary(ReadPreference::Secondary);
-	///   ReadPreference nearest(ReadPreference::Nearest);
-	///
-	///   // With tag set (e.g., datacenter-aware routing)
-	///   Document tags;
-	///   tags.add("dc", "east");
-	///   tags.add("rack", "1");
-	///   ReadPreference geoPreference(ReadPreference::Nearest, tags);
+	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 	///
 	/// THREAD SAFETY:
 	/// This class is immutable after construction and therefore thread-safe.
@@ -73,7 +65,7 @@ public:
 		PrimaryPreferred,     /// Read from primary, fallback to secondary
 		Secondary,            /// Read from secondary only
 		SecondaryPreferred,   /// Read from secondary, fallback to primary
-		Nearest               /// Read from any available member (no RTT measurement)
+		Nearest               /// Read from a member with a low round-trip time
 	};
 
 	static constexpr Poco::Int64 NO_MAX_STALENESS = -1;

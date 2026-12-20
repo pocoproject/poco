@@ -41,40 +41,7 @@ class MongoDB_API TopologyChangeNotification : public Notification
 	/// - changeDescription (std::string): Brief description of what changed
 	///   (e.g., "Primary elected: mongo1:27017", "Servers: 2 -> 3")
 	///
-	/// Example usage:
-	///     class MyClass
-	///     {
-	///     public:
-	///         MyClass()
-	///         {
-	///             // Register observer
-	///             NotificationCenter::defaultCenter().addNObserver(
-	///                 *this,
-	///                 &MyClass::handleTopologyChange
-	///             );
-	///         }
-	///
-	///         ~MyClass()
-	///         {
-	///             // Unregister observer
-	///             NotificationCenter::defaultCenter().removeNObserver(
-	///                 *this,
-	///                 &MyClass::handleTopologyChange
-	///             );
-	///         }
-	///
-	///         void handleTopologyChange(const AutoPtr<TopologyChangeNotification>& pNf)
-	///         {
-	///             const auto& data = pNf->data();
-	///
-	///             std::string rsName = data["replicaSet"];
-	///             Poco::Int64 timestamp = data["timestamp"];
-	///             std::string topologyType = data["topologyType"];
-	///             std::string changeDesc = data["changeDescription"];
-	///
-	///             // Handle topology change...
-	///         }
-	///     };
+	/// See the page "MongoDB Replica Sets" of the user guide for an observer.
 {
 public:
 	using Ptr = AutoPtr<TopologyChangeNotification>;
