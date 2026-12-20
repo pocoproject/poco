@@ -1,0 +1,585 @@
+MongoDB with BSON Literals
+MongoDB
+
+!!!Introduction
+
+A command can be written as JSON text with the members that the MongoDB manual describes, and a
+placeholder for each value of the program. The [[00200-BSONBuilder.html BSON literals]] write the
+bytes of the command without <[Document]> objects, and a reply is read in place from the received
+bytes:
+
+  - <[OpMsgMessage::appendBody()]> adds members to a command, such as <*filter*> and <*sort*>.
+  - <[OpMsgMessage::bodyWriter()]> writes single members of a command.
+  - <[OpMsgMessage::addDocument()]> adds a document to <*insert*>, or a statement to <*update*> or
+    <*delete*>.
+  - <[OpMsgMessage::bodyView()]> is the body of the reply, and <[documentViews()]> are the documents
+    of a <*find*> or <*aggregate*> reply.
+  - <[extract()]> reads members of a view into variables.
+
+Names and strings in a literal are in double quotes. A value that the manual writes as
+<*ObjectId(...)*> or <*ISODate(...)*> is a placeholder or a type wrapper, such as
+<*{"$oid": "507f1f77bcf86cd799439011"}*>.
+
+The examples include the headers of the first one and assume <*using namespace Poco::BSON;*> and
+<*using namespace Poco::MongoDB;*>. <[connection]> is a <[Connection]>; a <[ReplicaSetConnection]>
+is used in the same way. The [[00100-MongoDBOverview.html MongoDB Overview]] describes connections,
+commands and cursors.
+
+
+!!!First Steps
+
+This program inserts an order and prints the open orders:
+
+    #include "Poco/BSON/Decode.h"
+    #include "Poco/BSON/Encode.h"
+    #include "Poco/Exception.h"
+    #include "Poco/MongoDB/Connection.h"
+    #include "Poco/MongoDB/OpMsgCursor.h"
+    #include "Poco/MongoDB/OpMsgMessage.h"
+    #include "Poco/Timestamp.h"
+    #include <iostream>
+    #include <string>
+
+    using namespace Poco::BSON;
+    using namespace Poco::MongoDB;
+
+    void checkReply(const OpMsgMessage& response)
+    {
+        const DocumentView body = response.bodyView();
+        if (!response.responseOk() || body.exists("writeErrors") || body.exists("writeConcernError"))
+            throw Poco::RuntimeException("MongoDB command failed", response.body().toString());
+    }
+
+    int main()
+    {
+        Connection connection("localhost", 27017);
+
+        std::string customer = "Anna";
+        int quantity = 3;
+
+        Writer writer;
+        writeDocument(writer, R"({
+            "customer": ?,
+            "status": "open",
+            "items": [{"name": "bolt", "quantity": ?, "price": 0.25}],
+            "created": ?
+        })"_bson(customer, quantity, Poco::Timestamp()));
+
+        OpMsgMessage insert("shop", "orders");
+        insert.setCommandName(OpMsgMessage::CMD_INSERT);
+        insert.addDocument(DocumentView(writer.bytes()));
+
+        OpMsgMessage response;
+        connection.sendRequest(insert, response);
+        checkReply(response);
+
+        writer.clear();
+        writeDocument(writer, R"({"filter": {"status": ?}, "sort": {"created": 1}})"_bson("open"));
+
+        OpMsgCursor cursor("shop", "orders");
+        cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+        cursor.query().appendBody(DocumentView(writer.bytes()));
+        do
+        {
+            const OpMsgMessage& batch = cursor.next(connection);
+            checkReply(batch);
+
+            for (const DocumentView& document: batch.documentViews())
+            {
+                std::string name;
+                Poco::Timestamp created;
+                extract(document, R"({"customer": ?, "created": ?})"_bson(name, created));
+                std::cout << name << ' ' << created.epochTime() << '\n';
+            }
+        }
+        while (cursor.cursorID() != 0);
+        return 0;
+    }
+
+<[setCommandName()]> is called first, because it clears the body. It writes the name of the command,
+the collection and the member <*$db*>; the literal holds the other members. <[appendBody()]> and
+<[addDocument()]> copy the bytes, so the writer can be cleared and used again. They do not check the
+elements: bytes from an untrusted source are checked with <[validate()]> first. The message keeps
+the documents of <[addDocument()]>; it is cleared with <[clear()]> before it is used for another
+request.
+
+<[checkReply()]> is used in the other examples as well: the server reports an error in the reply, and
+<[sendRequest()]> does not throw for it.
+
+Note: <[writeDocument()]> appends to the writer. Without <[clear()]>,
+<[DocumentView(writer.bytes())]> is still the first document.
+
+
+!!!Inserting Documents
+
+A value is passed as an argument of the literal. Its C++ type decides the BSON type, as "Value Types"
+on the [[00200-BSONBuilder.html BSON Literals]] page lists it. Standard containers become arrays and
+documents, a <[std::vector<unsigned char>]> becomes binary data, and an empty <[std::optional]> is
+omitted:
+
+    ObjectId id("507f1f77bcf86cd799439011");
+    std::vector<std::string> tags{"new", "sale"};
+    std::map<std::string, int> stock{{"Graz", 12}, {"Wien", 4}};
+    std::optional<std::string> comment;
+
+    Writer writer;
+    writeDocument(writer, R"({"_id": ?, "name": ?, "price": ?, "tags": ?, "stock": ?,
+        "comment": ?, "discontinued": null})"_bson(
+        id, "bolt", 0.25, tags, stock, comment));        // "comment" is omitted
+
+    OpMsgMessage insert("shop", "products");
+    insert.setCommandName(OpMsgMessage::CMD_INSERT);
+    insert.addDocument(DocumentView(writer.bytes()));
+
+    OpMsgMessage response;
+    connection.sendRequest(insert, response);
+    checkReply(response);
+
+The reply does not contain the <*_id*> that the server adds to a document without one. A program that
+needs the value supplies its own.
+
+
+!!Application Types
+
+A type with a <[Fields]> table is written and read as a document. The other examples use these
+types:
+
+    struct Item
+    {
+        std::string name;
+        int quantity = 0;
+        double price = 0;
+    };
+
+    struct Order
+    {
+        std::string customer;
+        std::string status;
+        std::vector<Item> items;
+        Poco::Timestamp created;
+        std::optional<std::string> note;
+    };
+
+    template <>
+    struct Poco::BSON::Fields<Item>
+    {
+        static constexpr auto value = fields(
+            field("name", &Item::name),
+            field("quantity", &Item::quantity),
+            field("price", &Item::price));
+    };
+
+    template <>
+    struct Poco::BSON::Fields<Order>
+    {
+        static constexpr auto value = fields(
+            field("customer", &Order::customer),
+            field("status", &Order::status),
+            field("items", &Order::items),
+            field("created", &Order::created),
+            field("note", &Order::note));
+    };
+
+<[addDocument()]> is called once for each document of the command:
+
+    std::vector<Order> orders{
+        {"Anna", "open", {{"bolt", 10, 0.25}, {"nut", 10, 0.1}}, Poco::Timestamp(), std::nullopt},
+        {"Boris", "paid", {{"washer", 100, 0.02}}, Poco::Timestamp(), "deliver on Monday"}};
+
+    OpMsgMessage insert("shop", "orders");
+    insert.setCommandName(OpMsgMessage::CMD_INSERT);
+
+    Writer writer;
+    for (const Order& order: orders)
+    {
+        writer.clear();
+        writeDocument(writer, order);
+        insert.addDocument(DocumentView(writer.bytes()));
+    }
+
+    OpMsgMessage response;
+    connection.sendRequest(insert, response);
+    checkReply(response);
+
+A literal adds members to those of the type:
+
+    writer.clear();
+    writeDocument(writer, R"({"_id": ?, ?, "source": "web"})"_bson(id, order));
+
+The server limits the number of documents and the size of a message; see
+[[https://www.mongodb.com/docs/manual/reference/limits/ MongoDB Limits and Thresholds]].
+
+
+!!!Queries
+
+The members of [[https://www.mongodb.com/docs/manual/reference/command/find/ find]] are the members
+of the literal. A vector is the list of <*$in*>:
+
+    std::vector<std::string> customers{"Anna", "Boris"};
+    Poco::Timestamp since = Poco::Timestamp() - Poco::Timespan(7, 0, 0, 0, 0);
+    int limit = 20;
+
+    Writer writer;
+    writeDocument(writer, R"({
+        "filter": {
+            "customer": {"$in": ?},
+            "created": {"$gte": ?},
+            "items": {"$elemMatch": {"name": "bolt", "quantity": {"$gte": ?}}}
+        },
+        "projection": {"note": 0},
+        "sort": {"created": -1},
+        "limit": ?
+    })"_bson(customers, since, 5, limit));
+
+    OpMsgCursor cursor("shop", "orders");
+    cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+    cursor.query().appendBody(DocumentView(writer.bytes()));
+
+A string argument stays a string: JSON text or the name of an operator in it does not change a
+filter. In an aggregation expression, the server reads a string that starts with <*$*> as a field;
+[[https://www.mongodb.com/docs/manual/reference/operator/aggregation/literal/ $literal]] prevents
+this. The names in a map are written as they are and must not come from the input.
+
+Note: <[OpMsgCursor::setBatchSize()]> applies to all batches. It writes the member <*batchSize*> of
+<*find*> or <*cursor*> of <*aggregate*>, and the server rejects a command in which the literal has the
+same member again.
+
+
+!!Writing Single Members
+
+<[bodyWriter()]> returns the <[Writer]> to which <[appendBody()]> appends as well. It writes members
+directly into the message:
+
+    OpMsgMessage find("shop", "orders");
+    find.setCommandName(OpMsgMessage::CMD_FIND);
+
+    Writer& body = find.bodyWriter();
+    std::size_t filter = body.beginDocument("filter");
+    body.appendString("status", "open");
+    body.endDocument(filter);
+    body.appendInt32("limit", 10);
+
+    OpMsgMessage response;
+    connection.sendRequest(find, response);
+    checkReply(response);
+
+The members follow those of <[body()]>. A member that is written in both ways is sent twice, and the
+server rejects the command.
+
+Note: This writer holds members, not a document. Every function is called with a name;
+<[writeDocument()]> and <[beginDocument()]> without a name are not used with it.
+
+
+!!Finding One Document
+
+A query for one document needs no cursor. <[ObjectId]> is made from its text and throws
+<[Poco::InvalidArgumentException]> if the text is malformed:
+
+    std::string text = "507f1f77bcf86cd799439011";
+
+    Writer writer;
+    writeDocument(writer, R"({"filter": {"_id": ?}, "limit": 1})"_bson(ObjectId(text)));
+
+    OpMsgMessage find("shop", "products");
+    find.setCommandName(OpMsgMessage::CMD_FIND);
+    find.appendBody(DocumentView(writer.bytes()));
+
+    OpMsgMessage response;
+    connection.sendRequest(find, response);
+    checkReply(response);
+
+    if (!response.documentViews().empty())
+    {
+        std::string name;
+        std::map<std::string, int> stock;
+        DocumentView product = response.documentViews().front();
+        extract(product, R"({"name": ?})"_bson(name));
+        for (const ElementView& element: product.get<DocumentView>("stock"))
+            stock.emplace(element.name(), element.extract<Poco::Int32>());
+    }
+
+
+!!Optional Conditions
+
+A condition that depends on the input is a <[std::optional]> or a <[when()]>:
+
+    std::optional<std::string> status = "open";
+    int minQuantity = 0;
+
+    Writer writer;
+    writeDocument(writer, R"({"filter": {"status": ?, "items.quantity": ?}})"_bson(
+        status, when(minQuantity > 0, R"({"$gte": ?})"_bson(minQuantity))));
+    // {"filter": {"status": "open"}}
+
+Note: A filter without conditions selects every document. The filter of an <*update*> or <*delete*>
+takes plain values, or the program checks that at least one condition is present.
+
+A filter with more cases is written in steps, by a function with a <[SubDocument&]> parameter:
+
+    struct Search
+    {
+        std::string customer;
+        std::vector<std::string> products;
+        bool openOnly = false;
+    };
+
+    void addConditions(SubDocument& filter, const Search& search)
+    {
+        if (!search.customer.empty())
+            filter.add("customer", search.customer);
+        if (!search.products.empty())
+            filter.add("items.name", R"({"$in": ?})"_bson(search.products));
+        if (search.openOnly)
+            filter.add("status", "open");
+    }
+
+The function is called by a lambda in the place of the filter:
+
+    Search search{"Anna", {"bolt", "nut"}, true};
+
+    Writer writer;
+    writeDocument(writer, R"({"filter": ?, "limit": 10})"_bson(
+        [&](SubDocument& filter) { addConditions(filter, search); }));
+
+
+!!!Reading Results
+
+Each document of a batch is a <[DocumentView]>. <[extract()]> reads it into an object of a type
+with <[Fields]>. Members that the type does not name, such as <*_id*>, are ignored. A member of
+the type that is not a <[std::optional]> must be in the document, also after a projection:
+
+    std::vector<Order> orders;
+    do
+    {
+        const OpMsgMessage& batch = cursor.next(connection);
+        checkReply(batch);
+
+        for (const DocumentView& document: batch.documentViews())
+        {
+            Order order;
+            extract(document, order);
+            orders.push_back(std::move(order));
+        }
+    }
+    while (cursor.cursorID() != 0);
+
+Note: A loop that ends before the last batch, also because of an exception, leaves the cursor open on
+the server. The program calls <[cursor.kill(connection)]> then.
+
+Single members are read into variables with a literal as the pattern. In the following examples,
+<[document]> is one document of the result:
+
+    std::string customer;
+    std::vector<Item> items;
+    std::optional<std::string> note;             // may be missing or null
+    extract(document, R"({"customer": ?, "items": ?, "note": ?})"_bson(customer, items, note));
+
+<[get<T>()]> returns one member, and an <[ArrayView]> is read in a loop:
+
+    ObjectId id = document.get<ObjectId>("_id");
+    double total = 0;
+    for (const ElementView& element: document.get<ArrayView>("items"))
+    {
+        int quantity = 0;
+        double price = 0;
+        extract(element.extract<DocumentView>(), R"({"quantity": ?, "price": ?})"_bson(quantity, price));
+        total += quantity * price;
+    }
+
+A missing member throws <[Poco::NotFoundException]> and a member of another type
+<[Poco::BadCastException]>. "Reading with extract()" on the
+[[00200-BSONBuilder.html BSON Literals]] page lists the types that a variable accepts.
+
+Note: The type of a stored number depends on the program that wrote it. <[get<T>()]> accepts only the
+type <[T]>. <[extract()]> reads an INT32 or INT64 into an integer or a <[double]> that can hold the
+value, and a DOUBLE only into a <[double]> or <[float]>. <[ElementView::convert<T>()]> reads each of
+them as any number type.
+
+
+!!Lifetime of the Views
+
+The views of a reply, and each <[std::string_view]> or nested view read from them, refer to the
+received bytes. They are valid until the message is used for another request or reply, assigned,
+cleared or destroyed; for a cursor, until the next call of <[next()]> or <[kill()]>. Values such
+as <[std::string]> and <[Order]> are copies. <[bodyView()]> of a request is the body as it was last
+sent.
+
+<[receivedBytes()]> keeps the bytes for longer use, but not the span that <[documentViews()]>
+returns; the views are copied out of it:
+
+    std::shared_ptr<const Poco::Buffer<char>> bytes = response.receivedBytes();
+    std::vector<DocumentView> documents(response.documentViews().begin(),
+        response.documentViews().end());         // valid as long as bytes exists
+
+
+!!!Updates and Deletes
+
+The statements of [[https://www.mongodb.com/docs/manual/reference/command/update/ update]] and
+[[https://www.mongodb.com/docs/manual/reference/command/delete/ delete]] are added with
+<[addDocument()]>, as the documents of <*insert*> are:
+
+    std::string customer = "Anna";
+    Item item{"washer", 20, 0.02};
+
+    Writer writer;
+    writeDocument(writer, R"({
+        "q": {"customer": ?, "status": "open"},
+        "u": {"$set": {"note": ?}, "$push": {"items": ?}},
+        "multi": true
+    })"_bson(customer, "extended", item));
+
+    OpMsgMessage update("shop", "orders");
+    update.setCommandName(OpMsgMessage::CMD_UPDATE);
+    update.addDocument(DocumentView(writer.bytes()));
+
+    OpMsgMessage response;
+    connection.sendRequest(update, response);
+    checkReply(response);
+
+    int matched = 0;
+    int modified = 0;
+    extract(response.bodyView(), R"({"n": ?, "nModified": ?})"_bson(matched, modified));
+
+With <*"upsert": true*> beside <*q*> and <*u*>, the server inserts a document if none matches.
+
+Other members of the command, such as <*writeConcern*>, are added with <[appendBody()]>:
+
+    Writer writer;
+    writeDocument(writer, R"({"q": {"status": ?}, "limit": 0})"_bson("cancelled"));
+
+    OpMsgMessage remove("shop", "orders");
+    remove.setCommandName(OpMsgMessage::CMD_DELETE);
+    remove.addDocument(DocumentView(writer.bytes()));
+
+    writer.clear();
+    writeDocument(writer, R"({"writeConcern": {"w": "majority"}})"_bson);
+    remove.appendBody(DocumentView(writer.bytes()));
+
+    OpMsgMessage response;
+    connection.sendRequest(remove, response);
+    checkReply(response);
+
+[[https://www.mongodb.com/docs/manual/reference/command/findAndModify/ findAndModify]] changes one
+document and returns it in the member <*value*>, which is null if no document matches. The
+document is as it was before the change, or after it with <*"new": true*>:
+
+    Writer writer;
+    writeDocument(writer, R"({
+        "query": {"customer": ?, "status": "open"},
+        "update": {"$set": {"status": "paid"}},
+        "new": true
+    })"_bson("Anna"));
+
+    OpMsgMessage request("shop", "orders");
+    request.setCommandName(OpMsgMessage::CMD_FIND_AND_MODIFY);
+    request.appendBody(DocumentView(writer.bytes()));
+
+    OpMsgMessage response;
+    connection.sendRequest(request, response);
+    checkReply(response);
+
+    std::optional<Order> paid;
+    extract(response.bodyView(), R"({"value": ?})"_bson(paid));
+
+
+!!Write Errors
+
+A write command can fail for some of its documents, as "Replies and Errors" in the
+[[00100-MongoDBOverview.html MongoDB Overview]] explains. A program that handles these errors one by
+one reads them in place of <[checkReply()]>, as any other array of documents:
+
+    struct WriteError
+    {
+        int index = 0;
+        int code = 0;
+        std::string errmsg;
+    };
+
+    template <>
+    struct Poco::BSON::Fields<WriteError>
+    {
+        static constexpr auto value = fields(
+            field("index", &WriteError::index),
+            field("code", &WriteError::code),
+            field("errmsg", &WriteError::errmsg));
+    };
+
+<[index]> is the position of the document in the command:
+
+    if (!response.responseOk() || response.bodyView().exists("writeConcernError"))
+        throw Poco::RuntimeException("MongoDB command failed", response.body().toString());
+
+    std::optional<std::vector<WriteError>> errors;
+    extract(response.bodyView(), R"({"writeErrors": ?})"_bson(errors));
+    if (errors.has_value())
+    {
+        for (const WriteError& error: *errors)
+            std::cerr << error.index << ": " << error.errmsg << '\n';
+    }
+
+
+!!!Aggregation
+
+The pipeline of [[https://www.mongodb.com/docs/manual/reference/command/aggregate/ aggregate]] is an
+array in the literal. A stage that is needed only in some cases is a <[when()]>:
+
+    bool openOnly = true;
+
+    Writer writer;
+    writeDocument(writer, R"({
+        "pipeline": [
+            ?,
+            {"$unwind": "$items"},
+            {"$group": {
+                "_id": "$customer",
+                "quantity": {"$sum": "$items.quantity"},
+                "total": {"$sum": {"$multiply": ["$items.quantity", "$items.price"]}}
+            }},
+            {"$sort": {"total": -1}}
+        ],
+        "cursor": {}
+    })"_bson(when(openOnly, R"({"$match": {"status": "open"}})"_bson)));
+
+    OpMsgCursor cursor("shop", "orders");
+    cursor.query().setCommandName(OpMsgMessage::CMD_AGGREGATE);
+    cursor.query().appendBody(DocumentView(writer.bytes()));
+    do
+    {
+        const OpMsgMessage& batch = cursor.next(connection);
+        checkReply(batch);
+
+        for (const DocumentView& document: batch.documentViews())
+        {
+            std::string customer;
+            Poco::Int64 quantity = 0;
+            double total = 0;
+            extract(document, R"({"_id": ?, "quantity": ?, "total": ?})"_bson(
+                customer, quantity, total));
+            std::cout << customer << ": " << quantity << " pieces, " << total << '\n';
+        }
+    }
+    while (cursor.cursorID() != 0);
+
+The number of documents that match a filter is the result of the stage <*$count*>. The reply has no
+document if none matches:
+
+    Writer writer;
+    writeDocument(writer, R"({
+        "pipeline": [{"$match": {"status": ?}}, {"$count": "orders"}],
+        "cursor": {}
+    })"_bson("paid"));
+
+    OpMsgMessage request("shop", "orders");
+    request.setCommandName(OpMsgMessage::CMD_AGGREGATE);
+    request.appendBody(DocumentView(writer.bytes()));
+
+    OpMsgMessage response;
+    connection.sendRequest(request, response);
+    checkReply(response);
+
+    Poco::Int64 count = 0;
+    if (!response.documentViews().empty())
+        extract(response.documentViews().front(), R"({"orders": ?})"_bson(count));
+
+"Pieces Composed at Run Time" on the [[00200-BSONBuilder.html BSON Literals]] page shows pipelines
+that several functions put together.

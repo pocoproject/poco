@@ -302,17 +302,28 @@ The value types of the format that C++ lacks are classes of this library:
 
 !!!Relation to MongoDB
 
-The [[00100-MongoDBOverview.html MongoDB]] library sends and receives
-<[Poco::MongoDB::Document]> objects, trees of elements in memory. The BSON library works on the
-bytes, without a tree.
+The [[00100-MongoDBOverview.html MongoDB]] library sends documents that are written with this
+library, and reads replies through its views; see
+[[00150-MongoDBLiterals.html MongoDB with BSON Literals]]. It also has <[Poco::MongoDB::Document]>, a
+document that a program changes element by element.
 
 The bytes that a literal and <[Writer]> write for the same members are those that
-<[MongoDB::Document]> writes, with two exceptions:
+<[MongoDB::Document]> writes.
 
-  - for a <[Binary]> of the subtype 2 (old binary), <[Writer]> writes the inner length field
-    that the BSON specification requires, and <[MongoDB::Document]> writes the buffer as it is,
-  - <[Writer]> writes the options of a regular expression in alphabetical order, as the
-    specification requires, and <[MongoDB::Document]> writes them as they are given.
+Note: In a <[MongoDB::Document]>, the buffer of a <[Binary]> of the subtype 2 (old binary) starts
+with the inner length field. If the field disagrees with the data, writing the document throws
+<[Poco::InvalidArgumentException]>, and reading it <[Poco::DataFormatException]>. <[Writer]> and
+the literals write the field themselves, and <[get<Binary>()]> of a view returns the data without
+it, so a <[Binary]> of this subtype is not passed between a <[Document]> and them unchanged.
+
+<[Document::write()]> appends a document to a <[Writer]>. The examples of this section also include
+<*Poco/MongoDB/Document.h*> and link the MongoDB library:
+
+    Poco::MongoDB::Document document;
+    document.add("ping", 1).add("$db", "admin");
+
+    Writer writer;
+    document.write(writer);
 
 The bytes that <[writeDocument()]> or a <[Writer]> writes become a <[Document]> with
 <[Document::read()]>, which takes a <[Poco::BinaryReader]>:
@@ -327,9 +338,10 @@ The bytes that <[writeDocument()]> or a <[Writer]> writes become a <[Document]> 
     Poco::MongoDB::Document document;
     document.read(reader);
 
-<[Document::read()]> limits the size of the document and the nesting depth, and does not
-check more than the bounds of the lengths; <[validate()]> of the bytes before they are read
-checks the rest.
+<[Document::read()]> accepts a document of at most 48,000,000 bytes
+(<[MongoDB::MAX_MESSAGE_SIZE_BYTES]>) and checks the bounds of the lengths. The elements of a nested
+document and the nesting depth are checked when the nested document is first read;
+<[validate()]> of the bytes before they are read checks everything at once.
 
 
 !!!Limits
