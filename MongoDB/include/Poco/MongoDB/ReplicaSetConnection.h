@@ -42,18 +42,12 @@ class MongoDB_API ReplicaSetConnection
 	/// Safe reads are re-sent after a network error, a timeout or a listed
 	/// error reply; getMore and killCursors are never re-sent; every other
 	/// command only after a not-primary reply, which means it was not
-	/// executed. MongoDB/README-ReplicaSet.md lists the commands and replies.
+	/// executed. The page "MongoDB Replica Sets" of the user guide lists the
+	/// commands and replies, with examples.
 	///
-	/// Usage example:
-	///   ReplicaSet rs(config);
-	///   ReplicaSetConnection::Ptr conn = new ReplicaSetConnection(rs, ReadPreference::Primary);
-	///
-	///   OpMsgMessage request("mydb", "mycollection");
-	///   request.setCommandName(OpMsgMessage::CMD_FIND);
-	///   request.body().add("filter", filterDoc);
-	///
-	///   OpMsgMessage response;
-	///   conn->sendRequest(request, response);  // find is re-sent after a network error
+	/// The read preference only selects the server. A request that may reach a
+	/// secondary needs the member $readPreference in its body; otherwise the
+	/// secondary rejects it.
 	///
 	/// THREAD SAFETY:
 	/// This class is NOT thread-safe, just like Connection. Each thread must
@@ -84,8 +78,8 @@ public:
 	void sendRequest(OpMsgMessage& request, OpMsgMessage& response);
 		/// Sends a request and reads the response, re-sending as described above.
 		/// Makes at most max(number of servers in the topology, 5) attempts; a
-		/// failed connect counts as one. An error reply not listed in
-		/// MongoDB/README-ReplicaSet.md is returned in response.
+		/// failed connect counts as one. An error reply that is not listed in
+		/// the user guide is returned in response.
 		/// Throws Poco::IOException or Poco::TimeoutException when a network
 		/// failure is not re-sent or the last attempt fails; IOException("MongoDB
 		/// server error: ...") for a listed reply that is not re-sent or ends the

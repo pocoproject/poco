@@ -52,19 +52,7 @@ class MongoDB_API ReplicaSet
 	/// - Background topology monitoring
 	/// - Server health checking
 	///
-	/// Usage example:
-	///   ReplicaSet::Config config;
-	///   config.seeds = {
-	///       Net::SocketAddress("mongo1:27017"),
-	///       Net::SocketAddress("mongo2:27017"),
-	///       Net::SocketAddress("mongo3:27017")
-	///   };
-	///   config.setName = "rs0";
-	///   config.readPreference = ReadPreference::primaryPreferred();
-	///
-	///   ReplicaSet rs(config);
-	///   Connection::Ptr conn = rs.getPrimaryConnection();
-	///   // Use connection...
+	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 	///
 	/// REQUIREMENTS:
 	/// Requires MongoDB 5.1 or later. Earlier versions using the legacy
@@ -211,16 +199,7 @@ public:
 		///
 		/// The ReplicaSetURI stores servers as strings without DNS resolution.
 		/// This constructor resolves the server strings to SocketAddress objects.
-		/// Servers that cannot be resolved are skipped and will be marked as
-		/// unavailable during topology discovery.
-		///
-		/// Example:
-		///   ReplicaSetURI uri;
-		///   uri.addServer("host1:27017");
-		///   uri.addServer("host2:27017");
-		///   uri.setReplicaSet("rs0");
-		///   uri.setReadPreference("primaryPreferred");
-		///   ReplicaSet rs(uri);
+		/// Servers that cannot be resolved are left out; they do not appear in topology().
 		///
 		/// Discovery and monitoring start as with ReplicaSet(const Config&). The seed
 		/// host names are resolved here, also with lazyDiscovery=true.
@@ -256,11 +235,8 @@ public:
 	Connection::Ptr waitForServerAvailability(const ReadPreference& readPref);
 		/// Waits for a server to become available for the given read preference.
 		/// Uses timeouts from Config.
-		/// This method coordinates waiting between multiple threads - only one thread
-		/// performs the actual sleep and topology refresh, while others benefit from
-		/// the refresh done by the first thread.
+		/// Threads that call this function at the same time wait one after the other.
 		/// Returns a connection if a server becomes available, or null if still unavailable.
-		/// Thread-safe: uses internal synchronization to prevent redundant refresh attempts.
 
 	Connection::Ptr waitForServerAvailability(const ReadPreference& readPref,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
@@ -268,7 +244,6 @@ public:
 		/// using the specified connect and socket timeouts instead of
 		/// the values from Config.
 		/// Returns a connection if a server becomes available, or null if still unavailable.
-		/// Thread-safe: uses internal synchronization to prevent redundant refresh attempts.
 
 	Connection::Ptr getPrimaryConnection();
 		/// Returns a connection to the primary server.
@@ -307,9 +282,6 @@ public:
 		/// The factory receives the connect timeout as an argument, and
 		/// ReplicaSet applies positive socket timeouts to the returned socket.
 		/// With Config::tls set, connection attempts without a factory fail.
-		///
-		/// Example:
-		///   rs.setSocketFactory(&myCustomFactory);
 
 	void setReadPreference(const ReadPreference& pref);
 		/// Sets the default read preference.
