@@ -22,8 +22,10 @@ members and the behaviour of the server are described in the MongoDB manual.
     of a replica set and select one of them; see the
     [[00200-MongoDBReplicaSet.html MongoDB Replica Sets]] page.
 
-The [[00300-MongoDBServerFeatures.html MongoDB Server Features]] page lists which features of
-the server the library supports.
+The [[00150-MongoDBLiterals.html MongoDB with BSON Literals]] page shows how commands are written as
+JSON text and how results are read into variables, without <[Document]> objects. The
+[[00300-MongoDBServerFeatures.html MongoDB Server Features]] page lists which features of the server
+the library supports.
 
 The library needs MongoDB 3.6 or later, the first version with the
 [[https://www.mongodb.com/docs/manual/reference/mongodb-wire-protocol/ OP_MSG]] message format,
@@ -204,7 +206,7 @@ The authentication belongs to the connection: a new connection is authenticated 
 
 !!Closed Connections
 
-<[Connection]> closes its socket if a request cannot be sent, or if a reply is incomplete, malformed
+<[Connection]> closes its socket if sending a request fails, or if a reply is incomplete, malformed
 or does not arrive in time. Otherwise the remaining bytes would be read as the next reply. The call
 throws, and <[isConnected()]> returns false until <[connect()]> is called again. A connection
 does not reconnect by itself and does not send a request again. <[isConnected()]> does not detect
@@ -258,10 +260,25 @@ or array and return a reference to it.
     Array::Ptr tagList = order.get<Array::Ptr>("tags");
     std::string firstTag = tagList->get<std::string>(0);
 
-<[get<T>()]> returns the value of an element whose type is exactly <[T]>. Another type throws
+<[get<T>()]> returns a copy of the value of an element whose type is exactly <[T]>; a <[Ptr]> type
+refers to the object in the document. Another type throws
 <[Poco::BadCastException]> and a missing element <[Poco::NotFoundException]>; with a default
 value as the second argument, both return the default. <[getInteger()]> returns an INT32, INT64 or
 DOUBLE value as <[Poco::Int64]>, which suits replies, where the server chooses the type.
+
+<[get<std::string_view>()]> reads a string without a copy. The view is valid until the document is
+changed, assigned or destroyed, or until <[ownBytes()]> is called for it, for a document that
+contains it or for a copy of such a document.
+
+<[exists()]> tests for an element and <[isType<T>()]> for its type. <[elementNames()]> appends the
+names, in their order, to a vector of strings, and <[size()]> returns the number of elements.
+<[remove()]> deletes one element and <[clear()]> all of them. In an <[Array]>, <[get<T>()]>,
+<[getInteger()]> and <[isType<T>()]> take the position in place of the name, and <[add()]> takes
+the value only.
+
+Note: A copy of a <[Document]> is not independent of the original: the two can share nested
+documents and arrays, and a change of one of these through the copy is then visible in the
+original.
 
 The types are those of the [[00100-BSONOverview.html BSON element types]], with these
 differences:
@@ -269,7 +286,7 @@ differences:
   - <[ObjectId]>, <[Binary]>, <[Decimal128]>, <[RegularExpression]>, <[JavaScriptCode]>,
     <[Document]> and <[Array]> are held by their <[Ptr]> types, as in
     <[get<ObjectId::Ptr>()]>.
-  - A string is a <[std::string]>.
+  - A string is added as a <[std::string]>.
   - Null is a <[NullValue]>.
   - A UUID is a <[Binary]> made from a <[Poco::UUID]>.
 
@@ -296,7 +313,9 @@ The constants <[OpMsgMessage::CMD_*]> name the common commands; any other
 
 The documents of <*insert*>, <*update*> and <*delete*> go into <[documents()]>. They are sent as
 the member <*documents*>, <*updates*> or <*deletes*> of the command, in a section of their own. The
-arrays of every other command are members of the body.
+arrays of every other command, such as <*indexes*> of <*createIndexes*>, are members of the body. If
+<[documents()]> is not empty for such a command, sending it throws
+<[Poco::InvalidArgumentException]>.
 
 For example, an [[https://www.mongodb.com/docs/manual/reference/command/update/ update]]:
 
@@ -324,9 +343,10 @@ A command that does not name a collection is made without one:
 <[queryServerHello()]> return the reply and throw <[Poco::ProtocolException]> for an error reply;
 <[count()]> returns the number of documents in a collection, or -1 for an error reply.
 
-Note: <[setCommandName()]> does not clear <[documents()]>. A message object that is used for
-several requests is cleared with <[clear()]> before each of them; the names of the database and
-the collection are kept.
+Note: <[setCommandName()]> keeps the documents for <*insert*>, <*update*> and <*delete*>. A message
+object that is used for several requests is cleared with <[clear()]> before each of them; the names of
+the database and the collection are kept. The object also keeps the memory of its largest message,
+until it is assigned or destroyed.
 
 
 !!!Replies and Errors
@@ -337,7 +357,13 @@ An exception of <[sendRequest()]> means that there is no usable reply:
   - <[Poco::DataFormatException]>: a malformed reply,
   - <[Poco::NotImplementedException]>: a reply with an element of a deprecated type.
 
-A timeout while connecting throws <[Poco::TimeoutException]>.
+After one of these exceptions, the server may have executed the command. A timeout while
+connecting throws <[Poco::TimeoutException]>, and a request that is rejected before it is sent,
+such as one that is too large, <[Poco::InvalidArgumentException]>.
+
+The elements of nested documents are checked when they are read, so <[body()]> and <[documents()]>
+of the reply, and the functions of the documents that they return, can throw
+<[Poco::DataFormatException]> and <[Poco::NotImplementedException]> as well.
 
 <[sendRequest()]> does not throw for an error that the server reports. <[responseOk()]> returns
 the member <*ok*> of the reply. It is also true for a write command that did not write every
@@ -366,8 +392,13 @@ server sends no reply. Errors of the command are not reported.
     request.documents().push_back(entry);
     connection.sendRequest(request);
 
-Note: Only <*insert*>, <*update*>, <*delete*> and <*createIndexes*> are sent in this way. The server
-replies to every other command, and that reply would be read as the reply to the next request.
+Note: Only <*insert*>, <*update*>, <*delete*> and <*createIndexes*> are sent in this way. Another
+command throws <[Poco::InvalidArgumentException]>, unless the message was made with the flag
+<[MSG_MORE_TO_COME]>. For the four commands, the function sets <*w*> of the member
+<*writeConcern*> in <[body()]> to 0. A <*writeConcern*> that is added with <[appendBody()]> or
+<[bodyWriter()]> throws <[Poco::InvalidArgumentException]>. The message stays a one-way request
+until <[clear()]> is called; for the four commands, <[setCommandName()]> ends it as well. Sent
+again with a response argument before that, the call waits for a reply that does not come.
 
 
 !!!Cursors
@@ -392,8 +423,29 @@ replies to every other command, and that reply would be read as the reply to the
     }
     while (cursor.cursorID() != 0);
 
-<[next()]> returns the reply, which is valid until the following call. The last batch has the cursor
-id 0 and can contain documents, so the id is tested after the batch is processed.
+<[next()]> returns the reply, which is valid until the next call of <[next()]> or <[kill()]>. The
+last batch has the cursor id 0 and can contain documents, so the id is tested after the batch is
+processed.
+
+<[isActive()]> is true from the time a command is set until <[kill()]>, or until <[next()]> is
+called after the batch with the cursor id 0. Unless a new command is set, that call sends nothing
+and returns an empty reply, so a loop on <[isActive()]> processes every batch once. The loop reads
+the reply that the cursor holds after each call of <[next()]>:
+
+    OpMsgMessage& response = cursor.next(connection);
+    while (cursor.isActive())
+    {
+        if (!response.responseOk())
+            throw Poco::RuntimeException("MongoDB query failed", response.body().toString());
+
+        for (const Document::Ptr& order: response.documents())
+            std::cout << order->toString() << '\n';
+
+        cursor.next(connection);
+    }
+
+Note: The <[Document]> objects of a reply share its received bytes, which stay in memory while one
+of them is kept. <[Document::ownBytes()]> gives a document that is kept its own copy.
 
 An [[https://www.mongodb.com/docs/manual/reference/command/aggregate/ aggregate]] command needs
 the member <*cursor*>. <[next()]> writes it if a batch size is set; otherwise the program adds it:
@@ -410,8 +462,13 @@ the destructor does not.
 After an exception from <[next()]>, <[kill()]> is called as well. It throws if the connection is
 closed or the server does not confirm the request, but it releases the cursor object in every case.
 
-Note: A <*find*> that is sent without a cursor object returns the first batch only, in
-<[documents()]>, and leaves the cursor open on the server if there are more documents.
+Note: To run another query with the same cursor object, call <[query().setCommandName()]> after
+the last batch or after <[kill()]>. A command that is set earlier is not sent: <[next()]> continues
+the open cursor.
+
+Note: A command that returns a cursor, such as <*find*> or <*listIndexes*>, and that is sent
+without a cursor object returns the first batch only, in <[documents()]>, and leaves the cursor open
+on the server if there are more documents.
 
 
 !!!Indexes
@@ -426,8 +483,8 @@ the names of the fields and their order, true for ascending:
         throw Poco::RuntimeException("Cannot create the index", reply->toString());
 
 The options are <[INDEX_UNIQUE]>, <[INDEX_SPARSE]> and <[INDEX_HIDDEN]>, combined with <*|*>. The
-argument after them is the value of <*expireAfterSeconds*>; 0 stands for none. Every other member of
-an index in
+argument after them is the value of <*expireAfterSeconds*>; 0 stands for none. The last argument is the
+version of the index, <*v*>; with 0 the server chooses it. Every other member of an index in
 [[https://www.mongodb.com/docs/manual/reference/command/createindexes/ createIndexes]], such as
 <*partialFilterExpression*> or <*collation*>, is passed in a document before the options:
 
@@ -450,7 +507,7 @@ error reply.
 
 !!!Limits
 
-  - A document in <[documents()]> of a request has at most 16 MiB + 16 KiB.
+  - A document that is sent with <[documents()]> or <[addDocument()]> has at most 16 MiB + 16 KiB.
   - A message has at most 48,000,000 bytes (<[MAX_MESSAGE_SIZE_BYTES]>) in either direction.
   - Documents and arrays are nested at most 512 levels deep.
 
@@ -465,6 +522,10 @@ documents divides them into several requests. The server has
 
 <[Connection]>, <[OpMsgMessage]>, <[OpMsgCursor]>, <[Document]> and <[ReplicaSetConnection]> are
 used by one thread at a time. Several threads can use a <[ReplicaSet]> or a pool at the same time.
+
+Note: This applies to reading as well: a const function of <[Document]> or <[OpMsgMessage]> can change
+the internal state of the object. The documents that <[documents()]> of a reply returns can be used by
+different threads, each document by one of them.
 
 
 !!!Building MongoDB

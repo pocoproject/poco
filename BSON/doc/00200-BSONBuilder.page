@@ -28,8 +28,9 @@ without a tree of element objects.
 <[validate()]>, <[extract()]>, <[member()]> and <[Fields]>.
 
 The examples include these two headers and assume <*using namespace Poco::BSON;*>. A file
-that needs only the literal operator writes <*using namespace Poco::BSON::Literals;*>. "Relation to
-MongoDB" in the overview shows how the bytes of a literal become a <[Poco::MongoDB::Document]>.
+that needs only the literal operator writes <*using namespace Poco::BSON::Literals;*>. The
+[[00150-MongoDBLiterals.html MongoDB with BSON Literals]] page has complete examples of inserts,
+queries, updates and aggregations that are sent to a server.
 
 
 !!!Literals

@@ -8,6 +8,8 @@ replica sets. It needs MongoDB 3.6 or later, and 5.1 or later for replica sets.
 
 - [MongoDB Overview](doc/00100-MongoDBOverview.page): connections, documents,
   commands, errors, cursors and indexes
+- [MongoDB with BSON Literals](doc/00150-MongoDBLiterals.page): inserts, queries,
+  updates and aggregations as JSON text, results read into variables
 - [MongoDB Replica Sets](doc/00200-MongoDBReplicaSet.page): configuration, read
   preferences, requests after a failure, monitoring
 - [MongoDB Server Features](doc/00300-MongoDBServerFeatures.page): which features of

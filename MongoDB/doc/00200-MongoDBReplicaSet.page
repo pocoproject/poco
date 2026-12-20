@@ -243,6 +243,7 @@ more. There is no increasing delay between the attempts. The exceptions are:
     <[nested()]> exception.
   - <[Poco::DataFormatException]> and <[Poco::NotImplementedException]>: a malformed reply or an
     element of a deprecated type; the request is not sent again.
+  - <[Poco::InvalidArgumentException]>: a request that cannot be sent, such as one that is too large.
 
 Note: After a network error, a write may have been executed. The program decides whether it can be
 sent again; the library does not use the
