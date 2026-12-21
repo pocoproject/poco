@@ -30,6 +30,8 @@ public:
 	void testPlaintext();
 	void testVerify();
 	void testVerifyPlaintext();
+	void testVerifyRepeatedParameter();
+	void testVerifyRepeatedParameterRoundTrip();
 	void testPercentEncodedPath();
 	void testNonce();
 

@@ -258,6 +258,70 @@ void OAuth10CredentialsTest::testVerifyPlaintext()
 }
 
 
+void OAuth10CredentialsTest::testVerifyRepeatedParameter()
+{
+	// The request of testVerify() with a second "status" that was never signed.
+	// HTMLForm::get() returns the first of the two, so a verifier that keeps one
+	// value per name signs the other one and accepts the request.
+	URI uri("https://api.twitter.com/1/statuses/update.json?include_entities=true");
+	HTTPRequest request(HTTPRequest::HTTP_POST, uri.getPathEtc());
+	request.set("Authorization", "OAuth"
+		" oauth_consumer_key=\"xvz1evFS4wEEPTGEFPHBog\","
+		" oauth_nonce=\"kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg\","
+		" oauth_signature=\"tnnArxj06cWHq44gCs1OSKk%2FjLY%3D\","
+		" oauth_signature_method=\"HMAC-SHA1\","
+		" oauth_timestamp=\"1318622958\","
+		" oauth_token=\"370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb\","
+		" oauth_version=\"1.0\"");
+
+	OAuth10Credentials creds(request);
+	creds.setConsumerSecret("kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw");
+	creds.setTokenSecret("LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE");
+
+	HTMLForm params;
+	params.read(uri.getRawQuery());
+	params.add("status", "Goodbye");
+	params.read("status=Hello%20Ladies%20%2b%20Gentlemen%2c%20a%20signed%20OAuth%20request%21");
+
+	assertTrue (params.get("status") == "Goodbye");
+	assertTrue (!creds.verify(request, uri, params));
+}
+
+
+void OAuth10CredentialsTest::testVerifyRepeatedParameterRoundTrip()
+{
+	// The client signs both values of "tag", so the server verifies the
+	// request with both values and refuses it with either value alone.
+	URI uri("https://api.twitter.com/1/statuses/update.json");
+	OAuth10Credentials client(
+		"xvz1evFS4wEEPTGEFPHBog",
+		"kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw",
+		"370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb",
+		"LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE"
+	);
+	HTTPRequest request(HTTPRequest::HTTP_POST, uri.getPathEtc());
+	HTMLForm params;
+	params.add("tag", "b");
+	params.add("tag", "a");
+	client.authenticate(request, uri, params);
+
+	OAuth10Credentials server(request);
+	server.setConsumerSecret("kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw");
+	server.setTokenSecret("LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE");
+
+	HTMLForm received;
+	received.read("tag=b&tag=a");
+	assertTrue (server.verify(request, uri, received));
+
+	for (const auto* body: {"tag=a", "tag=b"})
+	{
+		HTMLForm partial;
+		partial.read(body);
+		assertTrue (!server.verify(request, uri, partial));
+	}
+}
+
+
 void OAuth10CredentialsTest::testPercentEncodedPath()
 {
 	// The signature base string contains the path as written, so "%2F" is signed
@@ -341,6 +405,8 @@ CppUnit::Test* OAuth10CredentialsTest::suite()
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testPlaintext);
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testVerify);
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testVerifyPlaintext);
+	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testVerifyRepeatedParameter);
+	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testVerifyRepeatedParameterRoundTrip);
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testPercentEncodedPath);
 	CppUnit_addTest(pSuite, OAuth10CredentialsTest, testNonce);
 
