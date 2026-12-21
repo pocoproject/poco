@@ -111,6 +111,11 @@ int UTF8Encoding::convert(const unsigned char* bytes) const
 
 int UTF8Encoding::convert(int ch, unsigned char* bytes, int length) const
 {
+	// UTF-8 covers U+0000 to U+10FFFF without the surrogate code points
+	// (RFC 3629, section 3), and isLegal() refuses the bytes they would make:
+	// encoding one writes a sequence this class cannot read back.
+	if (ch < 0 || (ch >= 0xD800 && ch <= 0xDFFF)) return 0;
+
 	if (ch <= 0x7F)
 	{
 		if (bytes && length >= 1)

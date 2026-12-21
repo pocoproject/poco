@@ -25,6 +25,7 @@ public:
 	~TextEncodingTest() override;
 
 	void testTextEncoding();
+	void testUTF8EncodeInvalidCodePoints();
 
 	void setUp() override;
 	void tearDown() override;

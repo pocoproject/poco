@@ -19,6 +19,7 @@
 #include "Poco/Windows1251Encoding.h"
 #include "Poco/Windows1252Encoding.h"
 #include "Poco/UTF8Encoding.h"
+#include "Poco/UnicodeConverter.h"
 
 
 using namespace Poco;
@@ -91,6 +92,49 @@ void TextEncodingTest::testTextEncoding()
 }
 
 
+void TextEncodingTest::testUTF8EncodeInvalidCodePoints()
+{
+	UTF8Encoding utf8;
+	unsigned char bytes[4];
+
+	// The surrogate code points, which RFC 3629 section 3 excludes from UTF-8.
+	// UTF8Encoding::convert() used to write three bytes for each of them, which
+	// UTF8Encoding::isLegal() and UTF8Encoding::convert(const unsigned char*)
+	// then refuse: U+D800 became ED A0 80.
+	const int surrogates[] = { 0xD800, 0xDBFF, 0xDC00, 0xDFFF };
+	for (int ch: surrogates)
+	{
+		bytes[0] = 0xCC;
+		assertTrue (utf8.convert(ch, bytes, 4) == 0);
+		assertTrue (bytes[0] == 0xCC);
+		assertTrue (utf8.convert(ch, nullptr, 0) == 0);
+	}
+
+	// A code point with the sign bit set, as Poco::UTF8::unescape() passes one
+	// for an eight digit escape: the lowest byte used to be written on its own,
+	// so that the escape of 0x8000003C unescaped to the character '<'.
+	bytes[0] = 0xCC;
+	assertTrue (utf8.convert(-1, bytes, 4) == 0);
+	assertTrue (utf8.convert(static_cast<int>(0x8000003Cu), bytes, 4) == 0);
+	assertTrue (bytes[0] == 0xCC);
+
+	// The code points next to the excluded range keep their encoding.
+	assertTrue (utf8.convert(0xD7FF, bytes, 4) == 3);
+	assertTrue (bytes[0] == 0xED && bytes[1] == 0x9F && bytes[2] == 0xBF);
+	assertTrue (utf8.convert(0xE000, bytes, 4) == 3);
+	assertTrue (bytes[0] == 0xEE && bytes[1] == 0x80 && bytes[2] == 0x80);
+	assertTrue (utf8.convert(0x10FFFF, bytes, 4) == 4);
+	assertTrue (utf8.convert(0x110000, bytes, 4) == 0);
+
+	// A UTF-16 half that no pair completes reaches the UTF-8 encoder as a code
+	// point; it now becomes the default character instead of ED B0 80.
+	const Poco::UTF16String half(1, static_cast<Poco::UTF16Char>(0xDC00));
+	std::string converted;
+	UnicodeConverter::convert(half, converted);
+	assertTrue (converted == "?");
+}
+
+
 void TextEncodingTest::setUp()
 {
 }
@@ -106,6 +150,7 @@ CppUnit::Test* TextEncodingTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("TextEncodingTest");
 
 	CppUnit_addTest(pSuite, TextEncodingTest, testTextEncoding);
+	CppUnit_addTest(pSuite, TextEncodingTest, testUTF8EncodeInvalidCodePoints);
 
 	return pSuite;
 }
