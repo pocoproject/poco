@@ -22,6 +22,7 @@
 #include "Poco/BinaryReader.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/Format.h"
+#include "Poco/RandomStream.h"
 #include <limits>
 #include <cstring>
 
@@ -134,8 +135,11 @@ int WebSocketImpl::sendBytes(const void* buffer, int length, int flags)
 	}
 	if (_mustMaskPayload)
 	{
-		const Poco::UInt32 mask = _rnd.next();
-		const char* m = reinterpret_cast<const char*>(&mask);
+		// RFC 6455, section 5.3: the masking key comes from a strong source of
+		// entropy, and the key of a frame does not let the peer predict the key
+		// of a later one.
+		char m[MASK_LENGTH];
+		Poco::RandomBuf::fillFromSystem(m, sizeof(m));
 		const char* b = reinterpret_cast<const char*>(buffer);
 		writer.writeRaw(m, MASK_LENGTH);
 		char* p = frame.begin() + ostr.charsWritten();
