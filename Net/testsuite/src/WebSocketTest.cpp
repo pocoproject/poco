@@ -1430,7 +1430,7 @@ void WebSocketTest::testMaskingKeyDiffersPerConnection()
 	Poco::Net::ServerSocket ss(0);
 	Poco::Net::HTTPServer server(new MaskCaptureRequestHandlerFactory(captured), ss, new Poco::Net::HTTPServerParams);
 	server.start();
-	for (int i = 0; i < CONNECTIONS; i++)
+	for (int i = 0; i < CONNECTIONS; ++i)
 	{
 		HTTPClientSession cs("127.0.0.1", ss.address().port());
 		HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
