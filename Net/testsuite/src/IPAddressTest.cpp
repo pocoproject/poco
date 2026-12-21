@@ -14,12 +14,16 @@
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetworkInterface.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/BinaryReader.h"
+#include "Poco/BinaryWriter.h"
 #include "Poco/Format.h"
 #include "Poco/Exception.h"
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 #include <vector>
 
 
@@ -28,6 +32,7 @@ using Poco::Net::NetworkInterface;
 using Poco::Net::InvalidAddressException;
 using Poco::NotImplementedException;
 using Poco::AssertionViolationException;
+using Poco::InvalidArgumentException;
 
 
 IPAddressTest::IPAddressTest(const std::string& name): CppUnit::TestCase(name)
@@ -997,6 +1002,45 @@ void IPAddressTest::testMask()
 }
 
 
+void IPAddressTest::testBinarySerialization()
+{
+	std::vector<IPAddress> addrs{IPAddress("192.168.1.120")};
+#ifdef POCO_HAVE_IPv6
+	addrs.emplace_back("fe80::e6ce:8fff:fe4a:edd0");
+#endif
+	for (const auto& addr: addrs)
+	{
+		std::stringstream sstr;
+		Poco::BinaryWriter writer(sstr);
+		writer << addr;
+		writer.flush();
+		Poco::BinaryReader reader(sstr);
+		IPAddress ip;
+		reader >> ip;
+		assertTrue (ip == addr);
+	}
+
+	for (const Poco::UInt8 length: {Poco::UInt8(0), Poco::UInt8(5), Poco::UInt8(17), Poco::UInt8(255)})
+	{
+		std::stringstream sstr;
+		Poco::BinaryWriter writer(sstr);
+		writer << length;
+		writer.writeRaw(std::string(length, 'x'));
+		writer.flush();
+		Poco::BinaryReader reader(sstr);
+		IPAddress ip;
+		try
+		{
+			reader >> ip;
+			fail("invalid address length - must throw");
+		}
+		catch (InvalidArgumentException&)
+		{
+		}
+	}
+}
+
+
 void IPAddressTest::setUp()
 {
 }
@@ -1032,6 +1076,7 @@ CppUnit::Test* IPAddressTest::suite()
 	CppUnit_addTest(pSuite, IPAddressTest, testMoveNoexcept);
 	CppUnit_addTest(pSuite, IPAddressTest, testTryParseIntoScopedAddress);
 	CppUnit_addTest(pSuite, IPAddressTest, testMask);
+	CppUnit_addTest(pSuite, IPAddressTest, testBinarySerialization);
 
 	return pSuite;
 }
