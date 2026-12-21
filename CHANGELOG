@@ -320,9 +320,12 @@ Breaking Changes:
 
 Security Fixes:
 
-- Poco::UTF8Encoding::convert() refuses the surrogate code points and a code point outside
-  U+0000 to U+10FFFF instead of writing bytes that its own decoder and isLegal() refuse, so an
-  unpaired UTF-16 half, a JSON \u escape or an xn-- label cannot become invalid UTF-8.
+- PR #5901 Poco::UTF8Encoding::convert() refuses the surrogate code points and a code point
+  outside U+0000 to U+10FFFF instead of writing bytes that its own decoder and isLegal()
+  refuse, so an unpaired UTF-16 half, a JSON \u escape or an xn-- label cannot become invalid
+  UTF-8. The JSON parsers of the RemotingNG JSONRPC and REST transports combine the two \u
+  escapes of a surrogate pair into one code point and refuse an unpaired half, where they used
+  to encode each half on its own.
 - PR #5837 Poco::Net::HTTPDigestCredentials::verifyAuthInfo() and verifyAuthParams() refuse a
   quality of protection (qop) other than auth. A request with such a qop and an empty response
   verified whatever the password was, so a server that checks Digest credentials with these

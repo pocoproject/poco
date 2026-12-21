@@ -34,6 +34,8 @@ public:
 	void testDoubleWithWhitespace();
 	void testString();
 	void testStringWithWhitespace();
+	void testStringWithSurrogatePair();
+	void testStringWithUnpairedSurrogate();
 	void testEmptyObject();
 	void testEmptyObjectWithWhitespace();
 	void testObject1();

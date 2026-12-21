@@ -12,6 +12,7 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/RemotingNG/REST/JSONParser.h"
+#include "Poco/Exception.h"
 #include <sstream>
 
 
@@ -312,6 +313,41 @@ void JSONParserTest::testComplexObject()
 }
 
 
+void JSONParserTest::testStringWithSurrogatePair()
+{
+	std::string json("\"a\\uD83D\\uDE00b\"");
+	std::istringstream istr(json);
+	JSONParser jp(istr);
+	JSValue::Ptr pValue = jp.parse();
+	assert (pValue->stringValue() == "a\xF0\x9F\x98\x80" "b");
+}
+
+
+void JSONParserTest::testStringWithUnpairedSurrogate()
+{
+	const std::string strings[] =
+	{
+		"\"\\uD800\"",
+		"\"\\uDC00\"",
+		"\"\\uD800\\u0041\"",
+		"\"\\uD800A\""
+	};
+	for (const std::string& json: strings)
+	{
+		std::istringstream istr(json);
+		JSONParser jp(istr);
+		try
+		{
+			JSValue::Ptr pValue = jp.parse();
+			fail("unpaired surrogate - must throw");
+		}
+		catch (Poco::SyntaxException&)
+		{
+		}
+	}
+}
+
+
 void JSONParserTest::setUp()
 {
 }
@@ -336,6 +372,8 @@ CppUnit::Test* JSONParserTest::suite()
 	CppUnit_addTest(pSuite, JSONParserTest, testDoubleWithWhitespace);
 	CppUnit_addTest(pSuite, JSONParserTest, testString);
 	CppUnit_addTest(pSuite, JSONParserTest, testStringWithWhitespace);
+	CppUnit_addTest(pSuite, JSONParserTest, testStringWithSurrogatePair);
+	CppUnit_addTest(pSuite, JSONParserTest, testStringWithUnpairedSurrogate);
 	CppUnit_addTest(pSuite, JSONParserTest, testEmptyObject);
 	CppUnit_addTest(pSuite, JSONParserTest, testEmptyObjectWithWhitespace);
 	CppUnit_addTest(pSuite, JSONParserTest, testObject1);

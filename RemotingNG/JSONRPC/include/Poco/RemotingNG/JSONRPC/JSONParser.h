@@ -58,6 +58,7 @@ protected:
 	[[nodiscard]] int parseScalar(int ch, JSValue::Ptr& pScalar);
 	[[nodiscard]] int parseString(int ch, std::string& str);
 	[[nodiscard]] int parseUnicode(int ch, std::string& str);
+	[[nodiscard]] int parseCodeUnit(int& codeUnit);
 	[[nodiscard]] int skipWhitespace(int ch);
 	[[nodiscard]] static bool isWhitespace(int ch);
 	[[nodiscard]] static bool isEOF(int ch);

@@ -207,22 +207,43 @@ int JSONParser::parseUnicode(int ch, std::string& str)
 {
 	poco_assert (ch == 'u');
 
+	int code = 0;
+	ch = parseCodeUnit(code);
+	if (code >= 0xD800 && code <= 0xDBFF)
+	{
+		// A character outside the basic multilingual plane is escaped as a pair of
+		// UTF-16 surrogates (RFC 8259, section 7). Only the code point they stand
+		// for has a UTF-8 encoding, so the second escape has to be read here.
+		if (ch != '\\') throw Poco::SyntaxException("unpaired surrogate in string");
+		ch = _streambuf.sbumpc();
+		if (ch != 'u') throw Poco::SyntaxException("unpaired surrogate in string");
+		int low = 0;
+		ch = parseCodeUnit(low);
+		if (low < 0xDC00 || low > 0xDFFF) throw Poco::SyntaxException("unpaired surrogate in string");
+		code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+	}
+	else if (code >= 0xDC00 && code <= 0xDFFF) throw Poco::SyntaxException("unpaired surrogate in string");
+
+	unsigned char buffer[8];
+	Poco::UTF8Encoding utf8;
+	int n = utf8.convert(code, buffer, sizeof(buffer));
+	str.append(reinterpret_cast<char*>(&buffer[0]), n);
+
+	return ch;
+}
+
+
+int JSONParser::parseCodeUnit(int& codeUnit)
+{
 	std::string hex;
-	ch = _streambuf.sbumpc();
+	int ch = _streambuf.sbumpc();
 	while (ch != -1 && hex.size() < 4)
 	{
 		hex += static_cast<char>(ch);
 		ch = _streambuf.sbumpc();
 	}
-	if (hex.size() == 4)
-	{
-		int code = Poco::NumberParser::parseHex(hex);
-		unsigned char buffer[8];
-		Poco::UTF8Encoding utf8;
-		int n = utf8.convert(code, buffer, sizeof(buffer));
-		str.append(reinterpret_cast<char*>(&buffer[0]), n);
-	}
-	else throw Poco::SyntaxException("bad unicode character reference in string");
+	if (hex.size() != 4) throw Poco::SyntaxException("bad unicode character reference in string");
+	codeUnit = Poco::NumberParser::parseHex(hex);
 
 	return ch;
 }
