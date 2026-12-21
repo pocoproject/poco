@@ -24,6 +24,7 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include <vector>
 
 
 using Poco::Net::IPAddress;
