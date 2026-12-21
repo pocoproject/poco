@@ -1165,6 +1165,89 @@ void PropertyFileConfigurationTest::testIncludeManagement()
 }
 
 
+void PropertyFileConfigurationTest::testIncludeManagementContinuationLines()
+{
+	// A continuation line of a value that starts with "!include " is part of
+	// the value, not an include directive, also after more than one
+	// continuation line and when it has no path. A line that ends in an
+	// escaped backslash, a comment line and a line without a separator are
+	// not continued, so the directive after them is an include.
+	const Poco::TemporaryFile rootFile;
+	const Poco::TemporaryFile otherFile;
+	const Poco::TemporaryFile realFile;
+	{
+		Poco::FileOutputStream ostr(otherFile.path());
+		ostr << "other.key = otherValue\n";
+	}
+	{
+		Poco::FileOutputStream ostr(realFile.path());
+		ostr << "real.key = realValue\n";
+	}
+	{
+		Poco::FileOutputStream ostr(rootFile.path());
+		ostr << "key = first part \\\n";
+		ostr << "  !include " << otherFile.path() << "\n";
+		ostr << "next = 1\n";
+		ostr << "multi = a \\\n";
+		ostr << "  b \\\n";
+		ostr << "  !include " << otherFile.path() << "\n";
+		ostr << "nopath = a \\\n";
+		ostr << "!include \n";
+		ostr << "even = x\\\\\n";
+		ostr << "# comment: ends in a backslash \\\n";
+		ostr << "! comment: ends in a backslash \\\n";
+		ostr << "word \\\n";
+		ostr << "!include " << realFile.path() << "\n";
+	}
+
+	AutoPtr<PropertyFileConfiguration> pConf = new PropertyFileConfiguration(rootFile.path());
+	const std::string value = pConf->getString("key");
+	const std::string multiValue = pConf->getString("multi");
+	const std::string noPathValue = pConf->getString("nopath");
+	assertTrue (value.find("!include") != std::string::npos);
+	assertTrue (multiValue.find("!include") != std::string::npos);
+	assertTrue (noPathValue.find("!include") != std::string::npos);
+	assertEqual ("1", pConf->getString("next"));
+	assertEqual ("realValue", pConf->getString("real.key"));
+	assertTrue (!pConf->has("other.key"));
+
+	const std::string otherAbs = Poco::Path(otherFile.path()).makeAbsolute().toString();
+	const std::string realAbs = Poco::Path(realFile.path()).makeAbsolute().toString();
+
+	std::vector<std::string> includes = pConf->getIncludeFiles();
+	assertTrue (includes.size() == 1);
+	assertEqual (realAbs, includes[0]);
+
+	// The file is not included: it cannot be removed, and it can be added.
+	try
+	{
+		pConf->removeIncludeFile(otherFile.path());
+		fail("Expected NotFoundException");
+	}
+	catch (Poco::NotFoundException&) {}
+
+	pConf->addIncludeFile(otherFile.path());
+	includes = pConf->getIncludeFiles();
+	assertTrue (includes.size() == 2);
+	assertEqual (otherAbs, includes[1]);
+	assertEqual ("otherValue", pConf->getString("other.key"));
+
+	// Removing the include keeps the continuation lines, so the values and
+	// the keys after them are unchanged on the next load.
+	pConf->removeIncludeFile(otherFile.path(), true);
+	AutoPtr<PropertyFileConfiguration> pConf2 = new PropertyFileConfiguration(rootFile.path());
+	assertEqual (value, pConf2->getString("key"));
+	assertEqual (multiValue, pConf2->getString("multi"));
+	assertEqual (noPathValue, pConf2->getString("nopath"));
+	assertEqual ("1", pConf2->getString("next"));
+	assertEqual ("x\\", pConf2->getString("even"));
+	assertTrue (!pConf2->has("other.key"));
+	includes = pConf2->getIncludeFiles();
+	assertTrue (includes.size() == 1);
+	assertEqual (realAbs, includes[0]);
+}
+
+
 void PropertyFileConfigurationTest::testNoCircularReference()
 {
 	using Poco::Util::MapConfiguration;
@@ -1218,6 +1301,7 @@ CppUnit::Test* PropertyFileConfigurationTest::suite()
 	CppUnit_addTest(pSuite, PropertyFileConfigurationTest, testClearResetsProvenance);
 	CppUnit_addTest(pSuite, PropertyFileConfigurationTest, testGetSourceFilesCoversAllKeys);
 	CppUnit_addTest(pSuite, PropertyFileConfigurationTest, testIncludeManagement);
+	CppUnit_addTest(pSuite, PropertyFileConfigurationTest, testIncludeManagementContinuationLines);
 	CppUnit_addTest(pSuite, PropertyFileConfigurationTest, testNoCircularReference);
 
 	return pSuite;
