@@ -200,6 +200,31 @@ namespace
 		}
 		return socket;
 	}
+
+
+	[[nodiscard]] Connection::SocketFactory* socketFactoryFor(Connection::SocketFactory* factory, bool tls)
+		/// Returns factory if set. Without one, returns the default SocketFactory
+		/// if tls is set, as it rejects secure sockets instead of opening a plain
+		/// one, and nullptr otherwise.
+	{
+		if (factory != nullptr || !tls)
+		{
+			return factory;
+		}
+		static Connection::SocketFactory defaultFactory;
+		return &defaultFactory;
+	}
+
+
+	void checkTLSFactory(const ReplicaSet::Config& config)
+		/// Throws Poco::InvalidArgumentException if config requires TLS without a
+		/// socket factory and discovery would start at once.
+	{
+		if (config.tls && config.socketFactory == nullptr && !config.lazyDiscovery)
+		{
+			throw Poco::InvalidArgumentException("Replica set with tls=true requires a SocketFactory");
+		}
+	}
 }
 
 
@@ -216,6 +241,8 @@ ReplicaSet::ReplicaSet(const Config& config):
 	{
 		throw Poco::InvalidArgumentException("Replica set configuration must have at least one seed server");
 	}
+
+	checkTLSFactory(_config);
 
 	// Add seed servers to topology
 	for (const auto& seed : _config.seeds)
@@ -251,60 +278,31 @@ ReplicaSet::ReplicaSet(const std::vector<Net::SocketAddress>& seeds):
 }
 
 
-ReplicaSet::ReplicaSet(const std::string& uri)
+ReplicaSet::ReplicaSet(const std::string& uri):
+	ReplicaSet(ReplicaSetURI(uri))
 {
-	// Parse URI using ReplicaSetURI
-	ReplicaSetURI parsedURI(uri);
+}
 
-	// Extract configuration from parsed URI
-	// Resolve server strings to SocketAddress objects here
-	_config.seeds.clear();
-	for (const auto& serverStr : parsedURI.servers())
-	{
-		try
-		{
-			_config.seeds.emplace_back(serverStr);
-		}
-		catch (const std::exception& e)
-		{
-			// Skip servers that cannot be resolved via DNS
-			// Note: URI parsing already succeeded - ReplicaSetURI stores servers as strings.
-			// Servers that fail DNS resolution are not added to the seed list.
-			// Only resolvable servers will be used for topology discovery.
-		}
-	}
 
-	_config.setName = parsedURI.replicaSet();
-	_config.readPreference = parsedURI.readPreference();
-	_config.connectTimeoutSeconds = static_cast<unsigned int>((static_cast<Poco::UInt64>(parsedURI.connectTimeoutMS()) + 999) / 1000);
-	_config.socketTimeoutSeconds = static_cast<unsigned int>((static_cast<Poco::UInt64>(parsedURI.socketTimeoutMS()) + 999) / 1000);
-	_config.heartbeatFrequencySeconds = static_cast<unsigned int>((static_cast<Poco::UInt64>(parsedURI.heartbeatFrequencyMS()) + 999) / 1000);
-	_config.serverReconnectRetries = parsedURI.reconnectRetries();
-	_config.serverReconnectDelaySeconds = parsedURI.reconnectDelay();
-	_config.lazyDiscovery = parsedURI.lazyDiscovery();
-
-	if (_config.seeds.empty())
-	{
-		throw Poco::InvalidArgumentException("Replica set URI must contain at least one host");
-	}
-
-	// Update topology with set name from config
-	_topology.setName(_config.setName);
-
-	// Add seed servers to topology
-	for (const auto& seed : _config.seeds)
-	{
-		_topology.addServer(seed);
-	}
-
-	if (!_config.lazyDiscovery)
-	{
-		start();
-	}
+ReplicaSet::ReplicaSet(const std::string& uri, Connection::SocketFactory& socketFactory):
+	ReplicaSet(ReplicaSetURI(uri), socketFactory)
+{
 }
 
 
 ReplicaSet::ReplicaSet(const ReplicaSetURI& uri)
+{
+	initFromURI(uri, nullptr);
+}
+
+
+ReplicaSet::ReplicaSet(const ReplicaSetURI& uri, Connection::SocketFactory& socketFactory)
+{
+	initFromURI(uri, &socketFactory);
+}
+
+
+void ReplicaSet::initFromURI(const ReplicaSetURI& uri, Connection::SocketFactory* socketFactory)
 {
 	// Extract configuration from ReplicaSetURI object
 	// Resolve server strings to SocketAddress objects here
@@ -332,11 +330,15 @@ ReplicaSet::ReplicaSet(const ReplicaSetURI& uri)
 	_config.serverReconnectRetries = uri.reconnectRetries();
 	_config.serverReconnectDelaySeconds = uri.reconnectDelay();
 	_config.lazyDiscovery = uri.lazyDiscovery();
+	_config.tls = uri.tls();
+	_config.socketFactory = socketFactory;
 
 	if (_config.seeds.empty())
 	{
 		throw Poco::InvalidArgumentException("Replica set URI must contain at least one host");
 	}
+
+	checkTLSFactory(_config);
 
 	// Update topology with set name from config
 	_topology.setName(_config.setName);
@@ -730,7 +732,7 @@ Connection::Ptr ReplicaSet::createConnection(const Net::SocketAddress& address)
 	unsigned int socketTimeoutSec = 0;
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
-		factory = _config.socketFactory;
+		factory = socketFactoryFor(_config.socketFactory, _config.tls);
 		connectTimeoutSec = _config.connectTimeoutSeconds;
 		socketTimeoutSec = _config.socketTimeoutSeconds;
 	}
@@ -778,7 +780,7 @@ Connection::Ptr ReplicaSet::createConnection(const Net::SocketAddress& address,
 	Connection::SocketFactory* factory = nullptr;
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
-		factory = _config.socketFactory;
+		factory = socketFactoryFor(_config.socketFactory, _config.tls);
 	}
 
 	Connection::Ptr conn = new Connection();
@@ -818,7 +820,7 @@ bool ReplicaSet::updateTopologyFromHello(const Net::SocketAddress& address, cons
 	unsigned int socketTimeoutSec = 0;
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
-		factory = _config.socketFactory;
+		factory = socketFactoryFor(_config.socketFactory, _config.tls);
 		connectTimeoutSec = _config.connectTimeoutSeconds;
 		socketTimeoutSec = _config.socketTimeoutSeconds;
 	}
