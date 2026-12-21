@@ -83,6 +83,10 @@ public:
 	void exportTo(Exporter& exporter) const;
 		/// Exports all registered collector's metrics through the given Exporter.
 		///
+		/// Samples of the same metric name are written together, after a
+		/// single header, even if several collectors export them (for
+		/// example, one ThreadPoolCollector for each thread pool).
+		///
 		/// The Registry's mutex is held during the export. A callback that
 		/// runs during the export, such as the callback of a CallbackMetric
 		/// or a function of the Exporter, must not create, destroy, register
