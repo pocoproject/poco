@@ -344,10 +344,11 @@ Breaking Changes:
 
 Security Fixes:
 
-- Poco::Net::OAuth10Credentials::createSignature() signs every request parameter, sorted by
-  name and then by value, as RFC 5849 section 3.4.1.3.2 requires. It kept one value per
-  parameter name, so verify() accepted a request with a repeated parameter whose first value
-  was never signed, and Poco::Net::HTMLForm::get() hands that first value to the application.
+- PR #5934 Poco::Net::OAuth10Credentials::createSignature() signs every request parameter,
+  sorted by name and then by value, as RFC 5849 section 3.4.1.3.2 requires. It kept one value
+  per parameter name, so verify() accepted a request with a repeated parameter whose first
+  value was never signed, and Poco::Net::HTMLForm::get() hands that first value to the
+  application.
 - PR #5837 Poco::Net::HTTPDigestCredentials::verifyAuthInfo() and verifyAuthParams() refuse a
   quality of protection (qop) other than auth. A request with such a qop and an empty response
   verified whatever the password was, so a server that checks Digest credentials with these

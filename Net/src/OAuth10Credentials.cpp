@@ -309,30 +309,30 @@ std::string OAuth10Credentials::createSignature(const Poco::Net::HTTPRequest& re
 	// signature base string, sorted by name and, for a repeated name, by value.
 	// One entry per name would sign one value of a repeated parameter and leave
 	// the others out of the signature.
-	std::vector<std::pair<std::string, std::string>> oauthParams;
-	oauthParams.emplace_back("oauth_version", "1.0");
-	oauthParams.emplace_back("oauth_consumer_key", percentEncode(_consumerKey));
-	oauthParams.emplace_back("oauth_nonce", percentEncode(nonce));
-	oauthParams.emplace_back("oauth_signature_method", "HMAC-SHA1");
-	oauthParams.emplace_back("oauth_timestamp", timestamp);
+	std::vector<std::pair<std::string, std::string>> signedParams;
+	signedParams.emplace_back("oauth_version", "1.0");
+	signedParams.emplace_back("oauth_consumer_key", percentEncode(_consumerKey));
+	signedParams.emplace_back("oauth_nonce", percentEncode(nonce));
+	signedParams.emplace_back("oauth_signature_method", "HMAC-SHA1");
+	signedParams.emplace_back("oauth_timestamp", timestamp);
 	if (!_token.empty())
 	{
-		oauthParams.emplace_back("oauth_token", percentEncode(_token));
+		signedParams.emplace_back("oauth_token", percentEncode(_token));
 	}
 	if (!_callback.empty())
 	{
-		oauthParams.emplace_back("oauth_callback", percentEncode(_callback));
+		signedParams.emplace_back("oauth_callback", percentEncode(_callback));
 	}
 	for (const auto& p: params)
 	{
-		oauthParams.emplace_back(percentEncode(p.first), percentEncode(p.second));
+		signedParams.emplace_back(percentEncode(p.first), percentEncode(p.second));
 	}
-	std::sort(oauthParams.begin(), oauthParams.end());
+	std::sort(signedParams.begin(), signedParams.end());
 
 	std::string paramsString;
-	for (auto it = oauthParams.begin(); it != oauthParams.end(); ++it)
+	for (auto it = signedParams.begin(); it != signedParams.end(); ++it)
 	{
-		if (it != oauthParams.begin()) paramsString += '&';
+		if (it != signedParams.begin()) paramsString += '&';
 		paramsString += it->first;
 		paramsString += "=";
 		paramsString += it->second;
