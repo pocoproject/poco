@@ -72,6 +72,7 @@ public:
 	void testReplicaSetURIModification();
 	void testReplicaSetWithURIObject();
 	void testReplicaSetURILazyDiscovery();
+	void testReplicaSetURITLS();
 
 	void testConnectionTimeoutWithUnreachableServer();
 	void testReplicaSetConstructionTimeout();
@@ -89,6 +90,10 @@ public:
 	void testLazyDiscoveryObserverThrows();
 	void testLazyDiscoveryAfterStopMonitoring();
 	void testLazyDiscoveryWithSocketFactory();
+	void testTLSWithoutSocketFactory();
+	void testTLSLazyDiscoveryWithoutSocketFactory();
+	void testTLSWithSocketFactory();
+	void testTLSSocketFactoryRemoved();
 	void testStopMonitoringCancelsConnect();
 	void testStopMonitoringCancelsHelloWait();
 	void testMonitorCheckUpdatesTopology();

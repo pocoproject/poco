@@ -155,6 +155,14 @@ public:
 		/// Sets whether the ReplicaSet defers topology discovery to its first use.
 		/// toString() writes the option only if it is true.
 
+	[[nodiscard]] bool tls() const;
+		/// Returns true if connections must use TLS (option tls, or its alias ssl,
+		/// see ReplicaSet::Config::tls).
+
+	void setTLS(bool tls);
+		/// Sets whether connections must use TLS.
+		/// toString() writes the option only if it is true.
+
 	[[nodiscard]] std::string database() const;
 		/// Returns the database name from the URI path, or empty string if not set.
 
@@ -182,8 +190,9 @@ public:
 	void parse(const std::string& uri);
 		/// Parses a MongoDB connection string and updates the configuration.
 		///
-		/// Throws Poco::SyntaxException if the URI format is invalid or
-		/// lazyDiscovery is neither "true" nor "false".
+		/// Throws Poco::SyntaxException if the URI format is invalid,
+		/// lazyDiscovery, tls or ssl is neither "true" nor "false", or tls and
+		/// ssl are given with different values.
 		/// Throws Poco::UnknownURISchemeException if the scheme is not "mongodb".
 
 private:
@@ -205,6 +214,7 @@ private:
 	unsigned int _reconnectRetries{DEFAULT_RECONNECT_RETRIES};
 	unsigned int _reconnectDelay{DEFAULT_RECONNECT_DELAY};
 	bool _lazyDiscovery{false};
+	bool _tls{false};
 	std::string _database;
 	std::string _username;
 	std::string _password;

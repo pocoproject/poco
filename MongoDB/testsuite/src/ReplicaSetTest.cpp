@@ -1691,6 +1691,53 @@ void ReplicaSetTest::testReplicaSetURILazyDiscovery()
 }
 
 
+void ReplicaSetTest::testReplicaSetURITLS()
+{
+	assertFalse(ReplicaSetURI("mongodb://localhost:27017"s).tls());
+	assertTrue(ReplicaSetURI("mongodb://localhost:27017/?tls=true"s).tls());
+	assertFalse(ReplicaSetURI("mongodb://localhost:27017/?tls=false"s).tls());
+	assertTrue(ReplicaSetURI("mongodb://localhost:27017/?ssl=true"s).tls());
+	assertFalse(ReplicaSetURI("mongodb://localhost:27017/?ssl=false"s).tls());
+	assertTrue(ReplicaSetURI("mongodb://localhost:27017/?tls=true&ssl=true"s).tls());
+
+	try
+	{
+		ReplicaSetURI invalid("mongodb://localhost:27017/?tls=yes"s);
+		fail("tls=yes must throw Poco::SyntaxException"s);
+	}
+	catch (const Poco::SyntaxException&)
+	{
+	}
+
+	try
+	{
+		ReplicaSetURI conflicting("mongodb://localhost:27017/?tls=true&ssl=false"s);
+		fail("tls=true&ssl=false must throw Poco::SyntaxException"s);
+	}
+	catch (const Poco::SyntaxException&)
+	{
+	}
+
+	try
+	{
+		ReplicaSetURI conflicting("mongodb://localhost:27017/?tls=false&tls=true"s);
+		fail("tls=false&tls=true must throw Poco::SyntaxException"s);
+	}
+	catch (const Poco::SyntaxException&)
+	{
+	}
+
+	ReplicaSetURI uri("mongodb://localhost:27017"s);
+	assertTrue(uri.toString().find("tls"s) == std::string::npos);
+	uri.setTLS(true);
+	assertTrue(uri.tls());
+	assertTrue(uri.toString().find("tls=true"s) != std::string::npos);
+	assertTrue(ReplicaSetURI(uri.toString()).tls());
+	uri.setTLS(false);
+	assertFalse(uri.tls());
+}
+
+
 namespace
 {
 	constexpr const char* SILENT_HOST = "192.0.2.1:27017";
@@ -1838,21 +1885,26 @@ namespace
 
 
 	class CountingSocketFactory: public Connection::SocketFactory
-		/// Connects a plain socket and counts the calls.
+		/// Connects a plain socket, counts the calls and records the last
+		/// secure argument.
 	{
 	public:
-		StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool) override;
+		StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure) override;
 
 		[[nodiscard]] int calls() const;
 
+		[[nodiscard]] bool lastSecure() const;
+
 	private:
 		std::atomic<int> _calls{0};
+		std::atomic<bool> _lastSecure{false};
 	};
 
 
-	StreamSocket CountingSocketFactory::createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool)
+	StreamSocket CountingSocketFactory::createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure)
 	{
 		++_calls;
+		_lastSecure.store(secure);
 		StreamSocket socket;
 		socket.connect(SocketAddress(host, port), connectTimeout);
 		return socket;
@@ -1862,6 +1914,12 @@ namespace
 	int CountingSocketFactory::calls() const
 	{
 		return _calls.load();
+	}
+
+
+	bool CountingSocketFactory::lastSecure() const
+	{
+		return _lastSecure.load();
 	}
 }
 
@@ -2311,6 +2369,93 @@ void ReplicaSetTest::testLazyDiscoveryWithSocketFactory()
 }
 
 
+void ReplicaSetTest::testTLSWithoutSocketFactory()
+{
+	MongoDBTestServer server;
+
+	try
+	{
+		ReplicaSet rs("mongodb://"s + server.hostAndPort() + "/?replicaSet=rs0&tls=true"s);
+		fail("tls=true without a socket factory must throw Poco::InvalidArgumentException"s);
+	}
+	catch (const Poco::InvalidArgumentException&)
+	{
+	}
+
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.tls = true;
+	try
+	{
+		ReplicaSet rs(config);
+		fail("Config::tls without a socket factory must throw Poco::InvalidArgumentException"s);
+	}
+	catch (const Poco::InvalidArgumentException&)
+	{
+	}
+
+	assertEqual(0, server.totalConnections());
+}
+
+
+void ReplicaSetTest::testTLSLazyDiscoveryWithoutSocketFactory()
+{
+	MongoDBTestServer server;
+	ReplicaSet rs("mongodb://"s + server.hostAndPort() +
+		"/?replicaSet=rs0&tls=true&lazyDiscovery=true&reconnectRetries=0&connectTimeoutMS=3000&socketTimeoutMS=3000"s);
+
+	// The default socket factory rejects secure sockets, so the discovery finds no primary.
+	Connection::Ptr connection = rs.getPrimaryConnection();
+	assertTrue(connection == nullptr);
+	assertTrue(serverErrorContains(rs, server.address(), "Not implemented"s));
+	assertEqual(0, server.totalConnections());
+}
+
+
+void ReplicaSetTest::testTLSWithSocketFactory()
+{
+	MongoDBTestServer server;
+	const std::string uri = "mongodb://"s + server.hostAndPort() + "/?replicaSet=rs0&tls=true&connectTimeoutMS=3000&socketTimeoutMS=3000"s;
+
+	CountingSocketFactory factory;
+	ReplicaSet fromString(uri, factory);
+	assertTrue(fromString.configuration().tls);
+	Connection::Ptr connection = fromString.getPrimaryConnection();
+	assertTrue(connection != nullptr);
+	assertTrue(factory.calls() >= 2);
+	assertTrue(factory.lastSecure());
+
+	CountingSocketFactory uriFactory;
+	const ReplicaSetURI parsedURI(uri);
+	ReplicaSet fromURI(parsedURI, uriFactory);
+	assertTrue(fromURI.configuration().tls);
+	connection = fromURI.getPrimaryConnection();
+	assertTrue(connection != nullptr);
+	assertTrue(uriFactory.calls() >= 2);
+	assertTrue(uriFactory.lastSecure());
+}
+
+
+void ReplicaSetTest::testTLSSocketFactoryRemoved()
+{
+	MongoDBTestServer server;
+	CountingSocketFactory factory;
+	ReplicaSet rs("mongodb://"s + server.hostAndPort() + "/?replicaSet=rs0&tls=true&connectTimeoutMS=3000&socketTimeoutMS=3000"s, factory);
+	rs.stopMonitoring();
+	const int connections = server.totalConnections();
+
+	rs.setSocketFactory(nullptr);
+	try
+	{
+		Connection::Ptr connection = rs.getPrimaryConnection();
+		fail("tls=true without a socket factory must throw Poco::NotImplementedException"s);
+	}
+	catch (const Poco::NotImplementedException&)
+	{
+	}
+	assertEqual(connections, server.totalConnections());
+}
+
+
 void ReplicaSetTest::testStopMonitoringCancelsConnect()
 {
 	if (!silentHostAvailable())
@@ -2587,6 +2732,7 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIModification);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetWithURIObject);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURILazyDiscovery);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURITLS);
 
 	// Timeout and non-hang tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testConnectionTimeoutWithUnreachableServer);
@@ -2606,6 +2752,10 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryObserverThrows);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryAfterStopMonitoring);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyDiscoveryWithSocketFactory);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTLSWithoutSocketFactory);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTLSLazyDiscoveryWithoutSocketFactory);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTLSWithSocketFactory);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTLSSocketFactoryRemoved);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testStopMonitoringCancelsConnect);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testStopMonitoringCancelsHelloWait);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorCheckUpdatesTopology);

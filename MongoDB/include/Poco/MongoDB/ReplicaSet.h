@@ -134,6 +134,15 @@ public:
 			/// Can be set via config or later using setSocketFactory().
 			/// ReplicaSet applies positive socket timeouts to the returned socket.
 			/// The factory must be thread-safe and must outlive the ReplicaSet.
+			/// Required if tls is set.
+
+		bool tls{false};
+			/// If true, connections must use TLS, which requires socketFactory.
+			/// Without a socket factory, the constructor throws
+			/// Poco::InvalidArgumentException unless lazyDiscovery is set. Later,
+			/// servers are marked Unknown and getConnection() returns null, or throws
+			/// Poco::NotImplementedException for a server that is already known.
+			/// No plain socket is opened.
 
 		bool lazyDiscovery{false};
 			/// If true, the constructor contacts no server: it neither discovers the
@@ -149,8 +158,10 @@ public:
 		/// Creates a ReplicaSet with the given configuration.
 		/// Discovers the topology and starts monitoring, unless Config::lazyDiscovery
 		/// is set. Seeds that cannot be reached are left Unknown.
-		/// Throws Poco::InvalidArgumentException if there are no seeds. An exception
-		/// thrown by a TopologyChangeNotification observer propagates.
+		/// Throws Poco::InvalidArgumentException if there are no seeds, or if
+		/// Config::tls is set without a socket factory and Config::lazyDiscovery
+		/// is not set. An exception thrown by a TopologyChangeNotification
+		/// observer propagates.
 
 	explicit ReplicaSet(const std::vector<Net::SocketAddress>& seeds);
 		/// Creates a ReplicaSet with default configuration and the given seed addresses.
@@ -172,6 +183,7 @@ public:
 		///   - reconnectRetries=n       - Number of reconnection retries (default: 10)
 		///   - reconnectDelay=seconds   - Delay between reconnection attempts in seconds (default: 1)
 		///   - lazyDiscovery=true|false - Defer discovery to the first use, see Config::lazyDiscovery (default: false)
+		///   - tls=true|false           - Connections must use TLS, see Config::tls (default: false); alias ssl
 		///
 		/// Example: mongodb://mongo1:27017,mongo2:27017,mongo3:27017/?replicaSet=rs0&readPreference=primaryPreferred
 		///
@@ -180,7 +192,17 @@ public:
 		///
 		/// Throws Poco::SyntaxException if URI is invalid.
 		/// Throws Poco::UnknownURISchemeException if scheme is not "mongodb".
-		/// Throws Poco::InvalidArgumentException if no host can be resolved.
+		/// Throws Poco::InvalidArgumentException if no host can be resolved, or if
+		/// tls=true is given without lazyDiscovery=true: TLS requires a socket factory.
+
+	ReplicaSet(const std::string& uri, Connection::SocketFactory& socketFactory);
+		/// Creates a ReplicaSet from a MongoDB URI string, as ReplicaSet(const std::string&),
+		/// with the socket factory set before discovery starts.
+		/// The factory must be thread-safe and must outlive the ReplicaSet,
+		/// see Config::socketFactory.
+		///
+		/// Throws the exceptions of ReplicaSet(const std::string&), except the one
+		/// for tls=true without a socket factory.
 
 	explicit ReplicaSet(const ReplicaSetURI& uri);
 		/// Creates a ReplicaSet from a ReplicaSetURI object.
@@ -204,7 +226,17 @@ public:
 		/// host names are resolved here, also with lazyDiscovery=true.
 		///
 		/// Throws Poco::InvalidArgumentException if the URI contains no servers
-		///        or if no servers can be resolved.
+		///        or if no servers can be resolved, or if tls() is set without
+		///        lazyDiscovery(): TLS requires a socket factory.
+
+	ReplicaSet(const ReplicaSetURI& uri, Connection::SocketFactory& socketFactory);
+		/// Creates a ReplicaSet from a ReplicaSetURI object, as ReplicaSet(const ReplicaSetURI&),
+		/// with the socket factory set before discovery starts.
+		/// The factory must be thread-safe and must outlive the ReplicaSet,
+		/// see Config::socketFactory.
+		///
+		/// Throws the exceptions of ReplicaSet(const ReplicaSetURI&), except the one
+		/// for tls() without a socket factory.
 
 	virtual ~ReplicaSet();
 		/// Destroys the ReplicaSet and stops background monitoring.
@@ -274,6 +306,7 @@ public:
 		/// Sets the socket factory for creating SSL/TLS connections (secure=true).
 		/// The factory receives the connect timeout as an argument, and
 		/// ReplicaSet applies positive socket timeouts to the returned socket.
+		/// With Config::tls set, connection attempts without a factory fail.
 		///
 		/// Example:
 		///   rs.setSocketFactory(&myCustomFactory);
@@ -293,6 +326,10 @@ public:
 		/// Does not trigger discovery.
 
 private:
+	void initFromURI(const ReplicaSetURI& uri, Connection::SocketFactory* socketFactory);
+		/// Takes the configuration over from uri, sets the socket factory and
+		/// starts unless lazyDiscovery is set.
+
 	void start();
 		/// Discovers the topology unless a refresh has completed, then starts
 		/// monitoring if enabled, unless an earlier call, startMonitoring() or

@@ -16,12 +16,32 @@
 #include "Poco/Exception.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
+#include <optional>
 #include <sstream>
 
 using namespace std::string_literals;
 
 
 namespace Poco::MongoDB {
+
+
+namespace
+{
+	[[nodiscard]] bool parseBoolOption(const std::string& name, const std::string& value)
+		/// Returns the value of a boolean option, which must be "true" or "false".
+		/// Throws Poco::SyntaxException otherwise.
+	{
+		if (value == "true"s)
+		{
+			return true;
+		}
+		if (value == "false"s)
+		{
+			return false;
+		}
+		throw Poco::SyntaxException("Invalid "s + name + " value (expected true or false)"s, value);
+	}
+}
 
 
 ReplicaSetURI::ReplicaSetURI()
@@ -195,6 +215,18 @@ bool ReplicaSetURI::lazyDiscovery() const
 void ReplicaSetURI::setLazyDiscovery(bool lazy)
 {
 	_lazyDiscovery = lazy;
+}
+
+
+bool ReplicaSetURI::tls() const
+{
+	return _tls;
+}
+
+
+void ReplicaSetURI::setTLS(bool tls)
+{
+	_tls = tls;
 }
 
 
@@ -409,6 +441,7 @@ void ReplicaSetURI::parse(const std::string& uri)
 
 void ReplicaSetURI::parseOptions(const Poco::URI::QueryParameters& params)
 {
+	std::optional<bool> tlsOption;
 	for (const auto& param : params)
 	{
 		if (param.first == "replicaSet"s)
@@ -441,18 +474,17 @@ void ReplicaSetURI::parseOptions(const Poco::URI::QueryParameters& params)
 		}
 		else if (param.first == "lazyDiscovery"s)
 		{
-			if (param.second == "true"s)
+			setLazyDiscovery(parseBoolOption(param.first, param.second));
+		}
+		else if (param.first == "tls"s || param.first == "ssl"s)
+		{
+			const bool tls = parseBoolOption(param.first, param.second);
+			if (tlsOption.has_value() && *tlsOption != tls)
 			{
-				setLazyDiscovery(true);
+				throw Poco::SyntaxException("Conflicting values of the tls/ssl option"s);
 			}
-			else if (param.second == "false"s)
-			{
-				setLazyDiscovery(false);
-			}
-			else
-			{
-				throw Poco::SyntaxException("Invalid lazyDiscovery value (expected true or false)"s, param.second);
-			}
+			tlsOption = tls;
+			setTLS(tls);
 		}
 		// Add other options as needed
 	}
@@ -501,6 +533,11 @@ std::string ReplicaSetURI::buildQueryString() const
 	if (_lazyDiscovery)  // Only add if non-default
 	{
 		params.push_back("lazyDiscovery=true"s);
+	}
+
+	if (_tls)  // Only add if non-default
+	{
+		params.push_back("tls=true"s);
 	}
 
 	if (params.empty())
