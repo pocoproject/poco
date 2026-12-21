@@ -1816,15 +1816,26 @@ void ChatServiceTest::testEndpointCrossSite()
 	assertEqual(200, host.send("POST", "models", "{\"model\":\"m2\"}", "root", true, header("Content-Type", "application/json; charset=utf-8")).status);
 	assertEqual(std::string("m2"), service.model());
 
-	// A page of another host gets 403, also on a route without a body; a page
-	// of the host the request goes to, and a client without an Origin header,
-	// do not.
+	// A page gets 403 where the host allows no origin, also on a route without
+	// a body, and whatever the Origin and the Host of the request say: a page
+	// of a name that resolves to the address of the endpoint sends its own
+	// name in both (DNS rebinding), so neither names the page as one of the
+	// host. A client without an Origin header, which is no browser, passes.
+	const auto headers = [](const std::string& origin, const std::string& hostHeader)
+	{
+		Poco::Net::NameValueCollection values;
+		values.set("Origin", origin);
+		values.set("Host", hostHeader);
+		return values;
+	};
 	const std::string self = "http://127.0.0.1:" + std::to_string(host.port());
 	assertEqual(403, host.send("POST", "chat/cancel?chat=c1", "", "alice", false, header("Origin", "https://site.example")).status);
 	assertEqual(403, host.send("POST", "models", "{\"model\":\"m1\"}", "root", true, header("Origin", "https://site.example")).status);
 	assertEqual(403, host.send("GET", "health", "", "alice", false, header("Origin", "null")).status);
+	assertEqual(403, host.send("POST", "chat/cancel?chat=c1", "", "alice", false, header("Origin", self)).status);
+	assertEqual(403, host.send("POST", "chat/cancel?chat=c1", "", "alice", false, headers("http://rebind.example", "rebind.example")).status);
+	assertEqual(403, host.send("GET", "health", "", "alice", false, headers("http://rebind.example:8080", "rebind.example:8080")).status);
 	assertEqual(std::string("m2"), service.model());
-	assertEqual(200, host.send("POST", "chat/cancel?chat=c1", "", "alice", false, header("Origin", self)).status);
 	assertEqual(200, host.send("POST", "chat/cancel?chat=c1").status);
 
 	// The pages of an origin the host allows.
@@ -1833,6 +1844,13 @@ void ChatServiceTest::testEndpointCrossSite()
 	Host allowing(service, params);
 	assertEqual(200, allowing.send("POST", "chat/cancel?chat=c1", "", "alice", false, header("Origin", "https://UI.example")).status);
 	assertEqual(403, allowing.send("POST", "chat/cancel?chat=c1", "", "alice", false, header("Origin", "https://site.example")).status);
+	// A page of the host itself needs its origin here too, and the scheme of
+	// the origin is part of it.
+	assertEqual(403, allowing.send("GET", "health", "", "alice", false, header("Origin", "http://ui.example")).status);
+	ChatEndpoint::Params every;
+	every.allowedOrigins = {"*"};
+	Host anyOrigin(service, every);
+	assertEqual(200, anyOrigin.send("GET", "health", "", "alice", false, headers("http://rebind.example", "rebind.example")).status);
 }
 
 

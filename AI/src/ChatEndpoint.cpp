@@ -146,13 +146,11 @@ namespace
 	}
 
 
-	bool allowsOrigin(const ChatEndpoint::Params& params, const std::string& origin, const std::string& host)
-		/// Returns true if a page of origin may call the endpoint that a request
-		/// reaches at host, its Host header: a page of that host, or one of an
-		/// allowed origin.
+	bool allowsOrigin(const ChatEndpoint::Params& params, const std::string& origin)
+		/// Returns true if a page of origin may call the endpoint: an origin the
+		/// host of the endpoint allows. The Host header of a request tells
+		/// nothing about the page that sent it.
 	{
-		const std::string::size_type scheme = origin.find("://");
-		if (scheme != std::string::npos && !host.empty() && Poco::icompare(origin.substr(scheme + 3), host) == 0) return true;
 		for (const std::string& allowed: params.allowedOrigins)
 		{
 			if (allowed == "*" || Poco::icompare(allowed, origin) == 0) return true;
@@ -287,7 +285,7 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
 	try
 	{
-		if (request.has("Origin") && !allowsOrigin(_params, request.get("Origin"), request.get(Poco::Net::HTTPRequest::HOST, "")))
+		if (request.has("Origin") && !allowsOrigin(_params, request.get("Origin")))
 		{
 			throw Refusal("the origin of the page is not allowed", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
 		}

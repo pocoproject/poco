@@ -88,11 +88,10 @@ class AI_API ChatEndpoint
 	/// A page of another site cannot have the browser send what the endpoint
 	/// takes without a preflight request, which the endpoint does not answer:
 	/// a body that is not JSON (Content-Type application/json) gets 415, and a
-	/// request with an Origin header gets 403 unless it names the host the
-	/// request is sent to (its Host header) or one of Params::allowedOrigins.
-	/// A host that signs users in with cookies protects its routes against
-	/// requests of other sites as it does its other pages, e.g. with SameSite
-	/// cookies or a token header.
+	/// request with an Origin header gets 403 unless it names one of
+	/// Params::allowedOrigins. A host that signs users in with cookies
+	/// protects its routes against requests of other sites as it does its
+	/// other pages, e.g. with SameSite cookies or a token header.
 	///
 	/// The host signs the caller in before, and says who it is.
 {
@@ -128,11 +127,13 @@ public:
 			/// providers, and the base URL and servers of a provider with a
 			/// key; else they come from the host alone.
 		std::vector<std::string> allowedOrigins;
-			/// The origins of pages of other hosts that may call the endpoint,
-			/// as a browser names them: scheme://host, and :port unless it is
-			/// the default one. "*" allows every origin. A page of the host
-			/// the request is sent to needs none, and neither does a request
-			/// without an Origin header, from a client that is no browser.
+			/// The origins of the pages that may call the endpoint, as a
+			/// browser names them: scheme://host, and :port unless it is the
+			/// default one. "*" allows every origin. Every page needs its
+			/// origin here, the pages of the host of the endpoint among them,
+			/// because the Host header a request carries is the name the
+			/// client chose and names no origin. A request without an Origin
+			/// header, from a client that is no browser, needs none.
 		std::string loggerName = "AI.ChatEndpoint";
 			/// The logger of the endpoint.
 	};
