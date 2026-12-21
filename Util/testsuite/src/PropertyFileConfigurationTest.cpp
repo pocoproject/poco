@@ -1172,9 +1172,9 @@ void PropertyFileConfigurationTest::testIncludeManagementContinuationLines()
 	// continuation line and when it has no path. A line that ends in an
 	// escaped backslash, a comment line and a line without a separator are
 	// not continued, so the directive after them is an include.
-	Poco::TemporaryFile rootFile;
-	Poco::TemporaryFile otherFile;
-	Poco::TemporaryFile realFile;
+	const Poco::TemporaryFile rootFile;
+	const Poco::TemporaryFile otherFile;
+	const Poco::TemporaryFile realFile;
 	{
 		Poco::FileOutputStream ostr(otherFile.path());
 		ostr << "other.key = otherValue\n";
