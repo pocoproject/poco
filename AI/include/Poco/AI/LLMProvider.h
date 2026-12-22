@@ -193,8 +193,9 @@ public:
 	[[nodiscard]] virtual std::string getModel() const = 0;
 		/// Returns the model.
 
-	[[nodiscard]] virtual std::vector<std::string> listModels();
-		/// Returns the models the provider serves.
+	[[nodiscard]] virtual std::vector<std::string> listModels(Cancellation& cancellation);
+		/// Returns the models the provider serves. A cancel ends the listing,
+		/// which then throws.
 		///
 		/// Throws Poco::NotImplementedException when the provider has no model
 		/// listing, and the provider's exception when the listing fails.

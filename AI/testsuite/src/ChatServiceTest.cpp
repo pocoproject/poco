@@ -119,8 +119,8 @@ namespace
 		Poco::Event started{Poco::Event::EVENT_MANUALRESET};
 		std::atomic<int> cancelled{0};
 		bool holdListings = false;
-			/// A listing of the models waits for releaseListings, after it set
-			/// listingStarted.
+			/// A listing of the models waits for releaseListings or a cancel,
+			/// after it set listingStarted.
 		Poco::Event listingStarted{Poco::Event::EVENT_MANUALRESET};
 		Poco::Event releaseListings{Poco::Event::EVENT_MANUALRESET};
 
@@ -159,7 +159,7 @@ namespace
 			return _model;
 		}
 
-		std::vector<std::string> listModels() override
+		std::vector<std::string> listModels(Cancellation& cancellation) override
 		{
 			bool hold = false;
 			{
@@ -176,7 +176,11 @@ namespace
 			if (hold)
 			{
 				_pState->listingStarted.set();
-				(void) _pState->releaseListings.tryWait(20000);
+				const Poco::Clock waiting;
+				while (!_pState->releaseListings.tryWait(10) && !waiting.isElapsed(20*Poco::Clock::resolution()))
+				{
+					if (cancellation.cancelled()) throw Poco::IOException("The listing was cancelled");
+				}
 			}
 			Poco::FastMutex::ScopedLock lock(_pState->mutex);
 			return _pState->models;
@@ -1120,6 +1124,69 @@ void ChatServiceTest::testCancelOwnTurn()
 	service.cancelAll();
 	otherThread.join();
 	assertEqual(2, pState->cancelled.load());
+}
+
+
+void ChatServiceTest::testCancelSearch()
+{
+	// A turn that is cancelled while it looks for a model, or for the server
+	// of its provider, ends as cancelled, and says nothing of the provider.
+	ProviderSettings unlisted = entry("ollama", true);
+	ProviderSettings listed = entry("ollama", true, {"m1"});
+	listed.baseUrl = "http://[server]:11434/v1";
+	listed.servers = {"a", "b"};
+	for (const ProviderSettings& ollama: {unlisted, listed})
+	{
+		auto pState = std::make_shared<FakeState>();
+		pState->holdListings = true;
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+		Turn turn(service, "alice", "c1");
+		Poco::Thread thread;
+		thread.start(turn);
+		assertTrue(pState->listingStarted.tryWait(10000));
+		assertEqual(1, service.cancel("alice", "c1"));
+		thread.join();
+		assertEqual(std::string("done"), turn.events.types());
+		assertEqual(std::string("cancelled"), turn.events.last()->getValue<std::string>("stopReason"));
+		assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+		assertTrue(!service.providerStatus()[0].probed);
+
+		// The next turn, here of another user, looks anew at once.
+		pState->releaseListings.set();
+		Array conversation = conversationOf("hi");
+		Events events;
+		service.chat(conversation, who("bob"), "c2", events.sink());
+		assertEqual(std::string("text,done"), events.types());
+	}
+}
+
+
+void ChatServiceTest::testCancelListing()
+{
+	// The cancel of a turn ends the question of either provider class for its
+	// models, here to a server that does not answer.
+	for (const std::string& kind: {std::string("anthropic"), std::string("openai-compatible")})
+	{
+		CannedServer::Response silent;
+		silent.waitBeforeHeaders = true;
+		CannedServer server(silent);
+		ProviderSettings slow = entry("slow", true);
+		slow.kind = kind;
+		slow.baseUrl = server.baseUrl();
+		slow.probeTimeout = Poco::Timespan(20, 0);
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({slow}), ChatService::Params());
+		Turn turn(service, "alice", "c1");
+		Poco::Thread thread;
+		thread.start(turn);
+		assertTrue(server.waitForRequest(10000));
+		const Poco::Clock cancelled;
+		assertEqual(1, service.cancel("alice", "c1"));
+		thread.join();
+		assertTrue(cancelled.elapsed() < 5*Poco::Clock::resolution());
+		assertEqual(std::string("done"), turn.events.types());
+		assertEqual(std::string("cancelled"), turn.events.last()->getValue<std::string>("stopReason"));
+		assertTrue(!service.providerStatus()[0].probed);
+	}
 }
 
 
@@ -2373,6 +2440,8 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testOneProbeAtATime);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelOwnTurn);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelSearch);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSelect);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelWithoutProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testConfigure);

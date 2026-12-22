@@ -113,7 +113,7 @@ public:
 
 	[[nodiscard]] std::string getModel() const override;
 
-	[[nodiscard]] std::vector<std::string> listModels() override;
+	[[nodiscard]] std::vector<std::string> listModels(Cancellation& cancellation) override;
 		/// Asks the server what it serves (GET {baseURI}/models, the discovery
 		/// endpoint the compatible servers implement too) and returns the model
 		/// ids, sorted. Models whose id contains "embed" are left out: they

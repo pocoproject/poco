@@ -29,7 +29,7 @@ LLMProvider::~LLMProvider()
 }
 
 
-std::vector<std::string> LLMProvider::listModels()
+std::vector<std::string> LLMProvider::listModels(Cancellation&)
 {
 	throw Poco::NotImplementedException("The provider has no model listing");
 }

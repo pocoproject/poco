@@ -133,16 +133,21 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		}
 	} deregistration{*this, pCancellation};
 
-	const auto refuse = [&onEvent](const std::string& message)
+	const auto refuse = [&onEvent, &pCancellation](const std::string& message)
 	{
-		AgentEvent failure;
-		failure.type = AgentEvent::Type::FAILURE;
-		failure.content = message;
-		failure.code = FailureCode::PROVIDER_FAILED;
-		onEvent(toJSON(failure));
 		AgentEvent done;
 		done.type = AgentEvent::Type::DONE;
-		done.stopReason = StopReason::FAILURE;
+		done.stopReason = StopReason::CANCELLED;
+		// A cancelled search for a server or a model finds none: no failure.
+		if (!pCancellation->cancelled())
+		{
+			AgentEvent failure;
+			failure.type = AgentEvent::Type::FAILURE;
+			failure.content = message;
+			failure.code = FailureCode::PROVIDER_FAILED;
+			onEvent(toJSON(failure));
+			done.stopReason = StopReason::FAILURE;
+		}
 		onEvent(toJSON(done));
 	};
 
@@ -162,7 +167,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	}
 	if (model.empty())
 	{
-		const std::vector<std::string> offered = modelsOf(settings->name, false);
+		const std::vector<std::string> offered = modelsOf(settings->name, *pCancellation);
 		if (!offered.empty()) model = offered.front();
 	}
 	if (model.empty())
@@ -183,7 +188,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		if (server.empty())
 		{
 			std::vector<std::string> models;
-			const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models);
+			const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models, *pCancellation);
 			if (!status)
 			{
 				refuse("The servers of the provider " + settings->name + " are being asked which one answers; try again");
@@ -292,13 +297,14 @@ std::vector<std::string> ChatService::providers() const
 
 std::vector<std::string> ChatService::models()
 {
-	return modelsOf(provider(), false);
+	return models(provider());
 }
 
 
 std::vector<std::string> ChatService::models(const std::string& provider)
 {
-	return modelsOf(provider, false);
+	Cancellation cancellation;
+	return modelsOf(provider, cancellation);
 }
 
 
@@ -357,7 +363,8 @@ ProviderStatus ChatService::retry(const std::string& name)
 	if (!settings || !settings->enabled) throw Poco::NotFoundException("No enabled provider of that name", name);
 	std::string server;
 	std::vector<std::string> models;
-	const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models);
+	Cancellation cancellation;
+	const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models, cancellation);
 	if (status) return *status;
 	// Another caller asks the provider now.
 	Poco::FastMutex::ScopedLock lock(_mutex);
@@ -617,7 +624,7 @@ void ChatService::change(const ChatSettings& settings)
 }
 
 
-ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models) const
+ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models, Cancellation& cancellation) const
 {
 	ProviderStatus status;
 	status.name = settings.name;
@@ -650,7 +657,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 	{
 		try
 		{
-			models = createProvider(settings, candidate, std::string(), timeout)->listModels();
+			models = createProvider(settings, candidate, std::string(), timeout)->listModels(cancellation);
 			status.reachable = true;
 			status.modelCount = models.size();
 			if (candidates.size() > 1) status.detail = withoutUserInfo(candidate);
@@ -659,6 +666,8 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 		}
 		catch (const Poco::Exception& exc)
 		{
+			// A cancelled question tells nothing of the server.
+			if (cancellation.cancelled()) break;
 			if (logger.warning())
 			{
 				logger.warning("AI provider %s does not answer at %s: %s", settings.name, withoutUserInfo(candidate), exc.displayText());
@@ -739,7 +748,7 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 }
 
 
-std::vector<std::string> ChatService::modelsOf(const std::string& name, bool refresh)
+std::vector<std::string> ChatService::modelsOf(const std::string& name, Cancellation& cancellation)
 {
 	std::optional<ProviderSettings> settings;
 	Poco::UInt64 generation = 0;
@@ -749,7 +758,7 @@ std::vector<std::string> ChatService::modelsOf(const std::string& name, bool ref
 		if (!settings) return std::vector<std::string>();
 		if (!settings->models.empty()) return settings->models;
 		const auto it = _runtime.find(name);
-		if (!refresh && it != _runtime.end())
+		if (it != _runtime.end())
 		{
 			const Runtime& runtime = it->second;
 			if (runtime.hasModels && !runtime.listed.isElapsed(_params.modelsLifetime.totalMicroseconds())) return runtime.models;
@@ -762,7 +771,7 @@ std::vector<std::string> ChatService::modelsOf(const std::string& name, bool ref
 	}
 	std::string server;
 	std::vector<std::string> models;
-	if (!probeOnce(*settings, generation, server, models))
+	if (!probeOnce(*settings, generation, server, models, cancellation))
 	{
 		// Another caller asks the provider now: what is known meanwhile.
 		Poco::FastMutex::ScopedLock lock(_mutex);
@@ -773,9 +782,10 @@ std::vector<std::string> ChatService::modelsOf(const std::string& name, bool ref
 }
 
 
-std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models)
+std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation)
 	/// Asks the provider for its models and records the answer, unless
-	/// another caller asks it already: then it returns nothing at once.
+	/// another caller asks it already: then it returns nothing at once. A
+	/// cancel ends the question, which is then not recorded as a failure.
 {
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
@@ -792,8 +802,8 @@ std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& set
 			service._probing.erase(name);
 		}
 	} release{*this, settings.name};
-	const ProviderStatus status = probe(settings, server, models);
-	record(settings.name, generation, status, server, models);
+	const ProviderStatus status = probe(settings, server, models, cancellation);
+	if (status.reachable || !cancellation.cancelled()) record(settings.name, generation, status, server, models);
 	return status;
 }
 

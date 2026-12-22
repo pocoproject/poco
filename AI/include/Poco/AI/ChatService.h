@@ -168,9 +168,10 @@ public:
 		/// identity of the user in their request context, and decide with it
 		/// what the user may do. The turn can be cancelled by the principal of
 		/// the user and the id of the chat, and through pCancellation, which
-		/// stops this turn alone; without one the service makes its own. Every
-		/// turn ends with a done event, also one that could not start, e.g.
-		/// without a provider.
+		/// stops this turn alone; without one the service makes its own. A
+		/// cancel also ends the search for a server and a model. Every turn
+		/// ends with a done event, also one that could not start, e.g. without
+		/// a provider.
 
 	int cancel(const std::string& principal, const std::string& chatId = std::string());
 		/// Cancels the turns of the principal, the one of the identity they
@@ -307,12 +308,12 @@ private:
 	static bool sameConnection(const ProviderSettings& first, const ProviderSettings& second);
 	ChatSettings current() const;
 	void change(const ChatSettings& settings);
-	ProviderStatus probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models) const;
+	ProviderStatus probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models, Cancellation& cancellation) const;
 	void record(const std::string& name, Poco::UInt64 generation, const ProviderStatus& status, const std::string& server, const std::vector<std::string>& models);
 	std::string keyOf(const ProviderSettings& settings) const;
 	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
-	std::vector<std::string> modelsOf(const std::string& name, bool refresh);
-	std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models);
+	std::vector<std::string> modelsOf(const std::string& name, Cancellation& cancellation);
+	std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& detail);
 	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;
 

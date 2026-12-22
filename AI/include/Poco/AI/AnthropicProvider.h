@@ -106,7 +106,7 @@ public:
 
 	[[nodiscard]] std::string getModel() const override;
 
-	[[nodiscard]] std::vector<std::string> listModels() override;
+	[[nodiscard]] std::vector<std::string> listModels(Cancellation& cancellation) override;
 		/// Returns the ids of the models the API serves (GET {baseURI}/models).
 		///
 		/// Throws Poco::Net::HTTPException for an HTTP error status,

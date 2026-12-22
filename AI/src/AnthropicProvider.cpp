@@ -291,12 +291,11 @@ std::string AnthropicProvider::getModel() const
 }
 
 
-std::vector<std::string> AnthropicProvider::listModels()
+std::vector<std::string> AnthropicProvider::listModels(Cancellation& cancellation)
 {
 	const Params current = params();
 	Poco::URI uri = joinURI(current.baseURI, "models");
 	uri.addQueryParameter("limit", "1000");
-	Cancellation cancellation;
 	ProviderCall call(_sessionFactory, uri, Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
 	call.request().set("x-api-key", current.apiKey);
 	call.request().set("anthropic-version", current.apiVersion);

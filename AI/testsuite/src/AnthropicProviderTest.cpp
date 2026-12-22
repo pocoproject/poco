@@ -1037,7 +1037,8 @@ void AnthropicProviderTest::testListModels()
 {
 	CannedServer server("application/json", "{\"data\":[{\"id\":\"model-b\"},{\"id\":\"model-a\"},{\"type\":\"model\"}],\"has_more\":false}");
 	AnthropicProvider provider(params(server.baseUrl()));
-	std::vector<std::string> models = provider.listModels();
+	Cancellation cancellation;
+	std::vector<std::string> models = provider.listModels(cancellation);
 	assertEqual(2u, static_cast<unsigned>(models.size()));
 	assertEqual(std::string("model-b"), models[0]);
 	assertEqual(std::string("/v1/models?limit=1000"), server.path());
@@ -1046,7 +1047,7 @@ void AnthropicProviderTest::testListModels()
 	AnthropicProvider unauthorized(params(failing.baseUrl()));
 	try
 	{
-		(void) unauthorized.listModels();
+		(void) unauthorized.listModels(cancellation);
 		fail("a failed listing must throw");
 	}
 	catch (const Poco::Net::HTTPException& exc)

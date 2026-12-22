@@ -433,10 +433,9 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 }
 
 
-std::vector<std::string> OpenAIProvider::listModels()
+std::vector<std::string> OpenAIProvider::listModels(Cancellation& cancellation)
 {
 	const Params current = params();
-	Cancellation cancellation;
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "models"), Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
 	authorize(call.request(), current.apiKey);
 	std::vector<std::string> models = requestModelIds(call, "OpenAI", current.timeout, current.maxResponseSize, cancellation);

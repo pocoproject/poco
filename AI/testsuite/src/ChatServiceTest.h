@@ -31,6 +31,8 @@ public:
 	void testOneProbeAtATime();
 	void testCancel();
 	void testCancelOwnTurn();
+	void testCancelSearch();
+	void testCancelListing();
 	void testSelect();
 	void testModelWithoutProvider();
 	void testConfigure();

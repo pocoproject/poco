@@ -899,7 +899,8 @@ void OpenAIProviderTest::testListModels()
 {
 	CannedServer server("application/json", "{\"object\":\"list\",\"data\":[{\"id\":\"zeta\"},{\"id\":\"text-embedding-3\"},{\"id\":\"alpha\"},{\"id\":null}]}");
 	OpenAIProvider provider(params(server.baseUrl()));
-	std::vector<std::string> models = provider.listModels();
+	Cancellation cancellation;
+	std::vector<std::string> models = provider.listModels(cancellation);
 	assertEqual(2u, static_cast<unsigned>(models.size()));
 	assertEqual(std::string("alpha"), models[0]);
 	assertEqual(std::string("zeta"), models[1]);
@@ -909,7 +910,7 @@ void OpenAIProviderTest::testListModels()
 	OpenAIProvider down(params(failing.baseUrl()));
 	try
 	{
-		(void) down.listModels();
+		(void) down.listModels(cancellation);
 		fail("a failed listing must throw");
 	}
 	catch (const Poco::Net::HTTPException& exc)
@@ -921,7 +922,7 @@ void OpenAIProviderTest::testListModels()
 	OpenAIProvider broken(params(malformed.baseUrl()));
 	try
 	{
-		(void) broken.listModels();
+		(void) broken.listModels(cancellation);
 		fail("a malformed listing must throw");
 	}
 	catch (const Poco::DataFormatException&)
