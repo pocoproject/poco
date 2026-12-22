@@ -851,6 +851,41 @@ void OAuthTest::testServerMetadataDiscovery()
 }
 
 
+void OAuthTest::testIssuerEndingInSlash()
+{
+	// The slashes at the end of an issuer are left out of the URLs of its
+	// metadata, but not of its name.
+	const std::string endings[] = {"/", "//"};
+	for (const std::string& slashes: endings)
+	{
+		AuthorizationHost host;
+		host.set([&slashes](Settings& settings)
+		{
+			settings.issuerPath = "/tenant" + slashes;
+			settings.metadataPaths = {"/tenant/.well-known/openid-configuration"};
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		assertEqual(host.base() + "/tenant" + slashes, pOAuth->tokens().issuer);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(4), host.fetched.size());
+			assertEqual(std::string("/.well-known/oauth-authorization-server/tenant"), host.fetched[1]);
+			assertEqual(std::string("/.well-known/openid-configuration/tenant"), host.fetched[2]);
+			assertEqual(std::string("/tenant/.well-known/openid-configuration"), host.fetched[3]);
+		}
+
+		// Metadata of the issuer without the slash is that of another one.
+		host.set([&host](Settings& settings) { settings.issuerOfMetadata = host.base() + "/tenant"; });
+		assertTrue(refused(host));
+	}
+
+	AuthorizationHost root;
+	root.set([](Settings& settings) { settings.issuerPath = "/"; });
+	assertFalse(refused(root));
+}
+
+
 void OAuthTest::testEscapesInMetadataURLs()
 {
 	// The path of the endpoint, and that of the issuer, go into the
@@ -2777,6 +2812,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationCodeFlow);
 	CppUnit_addTest(pSuite, OAuthTest, testResourceMetadataDiscovery);
 	CppUnit_addTest(pSuite, OAuthTest, testServerMetadataDiscovery);
+	CppUnit_addTest(pSuite, OAuthTest, testIssuerEndingInSlash);
 	CppUnit_addTest(pSuite, OAuthTest, testEscapesInMetadataURLs);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testChallenges);

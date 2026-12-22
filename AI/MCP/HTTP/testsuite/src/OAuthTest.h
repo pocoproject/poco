@@ -26,6 +26,7 @@ public:
 	void testAuthorizationCodeFlow();
 	void testResourceMetadataDiscovery();
 	void testServerMetadataDiscovery();
+	void testIssuerEndingInSlash();
 	void testEscapesInMetadataURLs();
 	void testMetadataRefused();
 	void testChallenges();

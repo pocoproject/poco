@@ -953,8 +953,10 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Challenge& challenge
 OAuthClient::Server OAuthClient::serverMetadata(const std::string& issuer) const
 {
 	const Poco::URI base = locate(issuer, "The authorization server of the MCP server");
+	// RFC 8414, section 3.1, leaves a slash at the end of the issuer out of
+	// the well-known URLs. It stays part of the name of the issuer.
 	std::string path = base.getRawPath();
-	if (path == "/") path.clear();
+	while (!path.empty() && path.back() == '/') path.pop_back();
 
 	// OAuth 2.0 metadata first, then OpenID Connect Discovery; for an issuer
 	// with a path, with the path behind the well-known part, and then the
