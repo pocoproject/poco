@@ -59,6 +59,8 @@ public:
 	void testKeepAliveRefused();
 	void testOtherListenErrorIsNot503();
 	void testClientLeavesDuringProgress();
+	void testRepliesWhenLogChannelThrows();
+	void testProgressWhenLogChannelThrows();
 	void testContext();
 	void testBodyReadByHost();
 	void testUnavailable();

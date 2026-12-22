@@ -106,9 +106,22 @@ namespace
 	public:
 		void log(const Poco::Message&) override
 		{
+			++_refused;
 			throw Poco::WriteFileException("the log cannot be written");
 		}
+
+		[[nodiscard]] int refused() const;
+			/// Returns the number of messages it could not write.
+
+	private:
+		std::atomic<int> _refused{0};
 	};
+
+
+	int ThrowingChannel::refused() const
+	{
+		return _refused;
+	}
 
 
 	class Release
@@ -267,6 +280,17 @@ namespace
 		headers.set("Mcp-Method", method);
 		if (!name.empty()) headers.set("Mcp-Name", name);
 		return headers;
+	}
+
+
+	[[nodiscard]] std::string bytesOf(const std::string& body, const NameValueCollection& headers)
+		/// A POST of the body to the endpoint as it goes over the wire.
+	{
+		std::ostringstream text;
+		text << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+		for (const auto& header: headers) text << header.first << ": " << header.second << "\r\n";
+		text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
+		return text.str();
 	}
 
 
@@ -1941,6 +1965,82 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 }
 
 
+void ServerTransportTest::testRepliesWhenLogChannelThrows()
+{
+	// Each of these requests makes the transport log, and gets its reply.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxMessageSize = 300;
+	params.loggerName = "ServerTransportTest.RepliesWhenLogChannelThrows";
+	const Poco::AutoPtr<ThrowingChannel> pChannel = new ThrowingChannel;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pChannel, Poco::Message::PRIO_DEBUG);
+	Endpoint endpoint(server, params);
+	const std::string list = request(Id(1), "tools/list");
+	assertEqual(405, endpoint.send(HTTPRequest::HTTP_GET, NameValueCollection(), "").status);
+	Answer answer = endpoint.post(list, headersOf("tools/call"));
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+	assertEqual(413, endpoint.post(list + std::string(params.maxMessageSize, ' '), headersOf("tools/list")).status);
+
+	Endpoint decoding(server, params, true);
+	answer = decoding.post(list, headersOf("tools/list"));
+	assertEqual(500, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), answer.code());
+	assertEqual(4, pChannel->refused());
+}
+
+
+void ServerTransportTest::testProgressWhenLogChannelThrows()
+{
+	// The transport logs that it cannot write to a client that has gone: the
+	// handler that reports its progress meanwhile goes on.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.ProgressWhenLogChannelThrows";
+	const Poco::AutoPtr<ThrowingChannel> pChannel = new ThrowingChannel;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pChannel, Poco::Message::PRIO_DEBUG);
+	Poco::Event started;
+	Poco::Event ended;
+	std::atomic<bool> threw{false};
+	Tool steps;
+	steps.name = "steps";
+	steps.handler = [&pChannel, &started, &ended, &threw](const Object::Ptr&, const RequestContext& context)
+	{
+		started.set();
+		try
+		{
+			const Poco::Clock since;
+			double step = 0;
+			while (pChannel->refused() == 0 && !since.isElapsed(10 * Poco::Clock::resolution()))
+			{
+				context.progress(++step);
+				Poco::Thread::yield();
+			}
+		}
+		catch (...)
+		{
+			threw = true;
+		}
+		ended.set();
+		return ToolResult();
+	};
+	server.registerTool(steps);
+	Endpoint endpoint(server, params);
+	{
+		const std::string bytes = bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps"));
+		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		assertTrue(started.tryWait(10000));
+		socket.close();
+	}
+	assertTrue(ended.tryWait(15000));
+	assertTrue(!threw);
+	assertTrue(pChannel->refused() > 0);
+}
+
+
 void ServerTransportTest::testContext()
 {
 	Server server;
@@ -2189,6 +2289,8 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testKeepAliveRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testOtherListenErrorIsNot503);
 	CppUnit_addTest(pSuite, ServerTransportTest, testClientLeavesDuringProgress);
+	CppUnit_addTest(pSuite, ServerTransportTest, testRepliesWhenLogChannelThrows);
+	CppUnit_addTest(pSuite, ServerTransportTest, testProgressWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, ServerTransportTest, testContext);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyReadByHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testUnavailable);

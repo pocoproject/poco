@@ -24,7 +24,9 @@
 #include "Poco/Net/MessageHeader.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
+#include "Poco/Format.h"
 #include "Poco/Logger.h"
+#include "Poco/Message.h"
 #include "Poco/Exception.h"
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
@@ -51,6 +53,23 @@ namespace
 
 	constexpr long SUBSCRIPTION_POLL_MILLISECONDS = 100;
 		/// How often the transport looks whether a subscription has ended.
+
+
+	template <typename... Args>
+	void log(const std::string& loggerName, Poco::Message::Priority priority, const std::string& format, const Args&... args)
+		/// Logs a message. Never throws: a log that cannot be written costs
+		/// no client its reply.
+	{
+		try
+		{
+			Poco::Logger& logger = Poco::Logger::get(loggerName);
+			if (logger.is(priority)) logger.log(Poco::Message(logger.name(), Poco::format(format, args...), priority));
+		}
+		catch (...)
+		{
+			// There is no other place to report it.
+		}
+	}
 
 
 	ServerTransport::Reply refusal(Poco::Net::HTTPResponse::HTTPStatus status)
@@ -521,11 +540,7 @@ void ServerTransport::EventStream::open()
 void ServerTransport::EventStream::fail(const std::string& what)
 {
 	_failed = true;
-	Poco::Logger& logger = Poco::Logger::get(_loggerName);
-	if (logger.debug())
-	{
-		logger.debug("Cannot send an event of an MCP response stream: %s", what);
-	}
+	log(_loggerName, Poco::Message::PRIO_DEBUG, "Cannot send an event of an MCP response stream: %s", what);
 }
 
 
@@ -709,11 +724,7 @@ ServerTransport::Reply ServerTransport::answerRequest(Server& server, Poco::Net:
 		}
 		catch (const Poco::Exception& exc)
 		{
-			Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-			if (logger.debug())
-			{
-				logger.debug("Cannot read the body of an MCP request: %s", exc.displayText());
-			}
+			log(_params.loggerName, Poco::Message::PRIO_DEBUG, "Cannot read the body of an MCP request: %s", exc.displayText());
 			return closing(errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, Id(), ErrorCode::PARSE_ERROR, "Parse error: the body cannot be read"));
 		}
 		if (Impl::brokeOff(request, body.size()))
@@ -816,11 +827,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	catch (const Poco::Exception& exc)
 	{
 		// The client has gone away; the connection ends with the request.
-		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-		if (logger.debug())
-		{
-			logger.debug("Cannot send the reply to an MCP request: %s", exc.displayText());
-		}
+		log(_params.loggerName, Poco::Message::PRIO_DEBUG, "Cannot send the reply to an MCP request: %s", exc.displayText());
 	}
 }
 
@@ -879,21 +886,13 @@ void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPSer
 
 void ServerTransport::logEnd(const Listening& listening, const std::optional<std::string>& failure) const
 {
-	try
+	if (failure)
 	{
-		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-		if (failure)
-		{
-			logger.error("MCP subscription of request %s ended because its request failed: %s", loggable(listening.requestId().toString()), *failure);
-		}
-		else if (listening.overflow())
-		{
-			logger.warning("MCP subscription of request %s ended: more than %z messages waited for the client", loggable(listening.requestId().toString()), Listening::MAX_WAITING);
-		}
+		log(_params.loggerName, Poco::Message::PRIO_ERROR, "MCP subscription of request %s ended because its request failed: %s", loggable(listening.requestId().toString()), *failure);
 	}
-	catch (...)
+	else if (listening.overflow())
 	{
-		// The subscription ends also when the log fails.
+		log(_params.loggerName, Poco::Message::PRIO_WARNING, "MCP subscription of request %s ended: more than %z messages waited for the client", loggable(listening.requestId().toString()), Listening::MAX_WAITING);
 	}
 }
 
@@ -941,11 +940,7 @@ bool ServerTransport::refuse(const Poco::Net::HTTPServerRequest& request, Reply&
 	}
 	else return false;
 
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.debug())
-	{
-		logger.debug("MCP request refused with %d: %s", static_cast<int>(reply.status), reason);
-	}
+	log(_params.loggerName, Poco::Message::PRIO_DEBUG, "MCP request refused with %d: %s", static_cast<int>(reply.status), reason);
 	return true;
 }
 
@@ -967,11 +962,7 @@ ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco
 	const std::string mismatch = headerMismatch(server, request, pMessage);
 	if (!mismatch.empty())
 	{
-		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-		if (logger.debug())
-		{
-			logger.debug("MCP request refused: %s", loggable(mismatch));
-		}
+		log(_params.loggerName, Poco::Message::PRIO_DEBUG, "MCP request refused: %s", loggable(mismatch));
 		const Poco::Dynamic::Var id = pMessage->get("id");
 		return errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, isValidId(id) ? id : Id(), ErrorCode::HEADER_MISMATCH, "Header mismatch: " + mismatch);
 	}
@@ -1025,35 +1016,24 @@ ServerTransport::Reply ServerTransport::dispatchMessage(Server& server, const Po
 
 ServerTransport::Reply ServerTransport::tooLarge() const
 {
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.debug())
-	{
-		logger.debug("MCP request refused with 413: the body is larger than %z bytes", _params.maxMessageSize);
-	}
+	log(_params.loggerName, Poco::Message::PRIO_DEBUG, "MCP request refused with 413: the body is larger than %z bytes", _params.maxMessageSize);
 	return refusal(Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
 }
 
 
 ServerTransport::Reply ServerTransport::decodedHeaders() const
 {
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.error())
-	{
-		logger.error("MCP request refused: the HTTP server decodes RFC 2047 encoded words in request headers, "
-			"so the MCP headers cannot be checked as they were sent; turn it off with "
-			"Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false)");
-	}
+	const std::string reason("the HTTP server decodes RFC 2047 encoded words in request headers, "
+		"so the MCP headers cannot be checked as they were sent; turn it off with "
+		"Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false)");
+	log(_params.loggerName, Poco::Message::PRIO_ERROR, "MCP request refused: %s", reason);
 	return errorReply(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, Id(), ErrorCode::INTERNAL_ERROR, "Internal error");
 }
 
 
 ServerTransport::Reply ServerTransport::failed(const std::string& what) const
 {
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.error())
-	{
-		logger.error("MCP request failed: %s", what);
-	}
+	log(_params.loggerName, Poco::Message::PRIO_ERROR, "MCP request failed: %s", what);
 	return errorReply(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, Id(), ErrorCode::INTERNAL_ERROR, "Internal error");
 }
 
