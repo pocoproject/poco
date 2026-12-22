@@ -620,6 +620,8 @@ Bug Fixes and Improvements:
   compile.
 - Poco::Util::Timer::func() copies a functor passed as a non-const lvalue; such a call did not
   compile.
+- GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
+  twice.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
 - GH #5701 Poco::CppParser::NameSpace::lookup() resolves the name of a class inside the class to
   the class, not to a constructor, and considers only classes and namespaces for a name before

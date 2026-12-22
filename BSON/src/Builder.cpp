@@ -59,7 +59,7 @@ public:
 	void endDocument(std::string_view, const DepthHandler&) noexcept;
 	[[nodiscard]] DepthHandler beginArray(std::string_view, const ArrayView&) noexcept;
 	void endArray(std::string_view, const DepthHandler&) noexcept;
-		// The calls of DocumentHandler.
+		// The calls that IsDocumentHandler requires.
 
 private:
 	[[nodiscard]] DepthHandler nested() const noexcept;
