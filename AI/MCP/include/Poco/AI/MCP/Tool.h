@@ -39,6 +39,12 @@ using ContextToolHandler = std::function<ToolResult (const Poco::JSON::Object::P
 	/// model that reads the result, gets. A handler whose exceptions may tell
 	/// what a client must not know catches them itself.
 	///
+	/// The server does not check the arguments against the input schema of
+	/// the tool. They come from the client: a required one can be missing,
+	/// and any can have another type or value than the schema allows. The
+	/// handler checks those it uses, and answers wrong ones with
+	/// ToolResult::error().
+	///
 	/// Three exceptions are no failure of the tool. A
 	/// RequestRefusedException refuses the call itself: it becomes an error
 	/// reply with its code and message, e.g. INVALID_PARAMS for a request
@@ -64,6 +70,7 @@ struct AIMCP_API Tool
 	Poco::JSON::Object::Ptr inputSchema;
 		/// A JSON Schema object describing the arguments, with type object at
 		/// its root. A tool without one is listed with {"type": "object"}.
+		/// It tells a client what to send; the handler checks what it gets.
 	Poco::JSON::Object::Ptr outputSchema;
 		/// Optional JSON Schema of the tool's structured content.
 	Poco::JSON::Object::Ptr annotations;

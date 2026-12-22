@@ -86,8 +86,14 @@ void registerTools(Poco::AI::MCP::Server& server)
 	server.registerTool("echo", "Echo back the provided message.", echoSchema,
 		[](const Poco::JSON::Object::Ptr& pArgs)
 		{
+			// The server does not check the arguments against the schema.
+			const Poco::Dynamic::Var message = pArgs->get("message");
+			if (!message.isString())
+			{
+				return Poco::AI::MCP::ToolResult::error("The message must be a string.");
+			}
 			Poco::AI::MCP::ToolResult result;
-			result.addText(pArgs->optValue<std::string>("message", ""));
+			result.addText(message.extract<std::string>());
 			return result;
 		});
 
