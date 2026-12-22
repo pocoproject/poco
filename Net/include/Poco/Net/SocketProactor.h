@@ -378,13 +378,17 @@ private:
 	void deleteHandler(IOHandlerList& handlers, IOHandlerList::iterator& it);
 
 	template <typename T>
-	int errorImpl(Socket& sock, T& handlerMap, Poco::Mutex& mutex)
+	[[nodiscard]] int errorImpl(Socket& sock, int& err, T& handlerMap, Poco::Mutex& mutex)
+		/// err is read from the socket if it is 0, and passed on to the next call.
 	{
 		Poco::Mutex::ScopedLock l(mutex);
 		auto hIt = handlerMap.find(sock.impl()->sockfd());
 		if (hIt == handlerMap.end()) return 0;
-		unsigned err = 0;
-		sock.getOption(SOL_SOCKET, SO_ERROR, err);
+		if (err == 0) sock.getOption(SOL_SOCKET, SO_ERROR, err);
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		// Winsock leaves SO_ERROR at 0 when an established connection is reset.
+		if (err == 0) err = POCO_ECONNRESET;
+#endif
 		IOHandlerList& handlers = hIt->second;
 		int handled = static_cast<int>(handlers.size());
 		auto it = handlers.begin();

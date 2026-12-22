@@ -1304,11 +1304,79 @@ void PollSetTest::testResetIsReportedAsError()
 	const auto it = sm.find(ss);
 	assertTrue (it != sm.end());
 	assertTrue ((it->second & PollSet::POLL_READ) != 0);
-#if !defined(POCO_OS_FAMILY_WINDOWS) && (POCO_OS != POCO_OS_NET_BSD)
-	// wepoll reports a reset as EPOLLHUP alone, which is POLL_READ, and the
-	// poll() of NetBSD as POLLIN alone.
+#if POCO_OS != POCO_OS_NET_BSD
+	// the poll() of NetBSD reports a reset as POLLIN alone
 	assertTrue ((it->second & PollSet::POLL_ERROR) != 0);
 #endif
+#if defined(POCO_HAVE_FD_EPOLL)
+	Socket::SocketList readList{ss};
+	Socket::SocketList writeList;
+	Socket::SocketList exceptList;
+	assertTrue (Socket::select(readList, writeList, exceptList, Timespan(1, 0)) > 0);
+	assertEqual (1, exceptList.size());
+	assertTrue (exceptList.front() == ss);
+#endif
+#else // TODO: other implementations
+	std::cout << "not implemented";
+#endif // POCO_HAVE_FD_EPOLL || POCO_HAVE_FD_POLL
+}
+
+
+void PollSetTest::testHalfCloseIsNotReportedAsError()
+{
+#if defined(POCO_HAVE_FD_EPOLL) || defined (POCO_HAVE_FD_POLL)
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+
+	PollSet ps;
+	ps.add(ss, PollSet::POLL_READ | PollSet::POLL_ERROR);
+	peer.sendBytes("x", 1);
+	peer.shutdownSend();
+
+	// First with the data unread, then at the end of input.
+	char c = 0;
+	for (int expected = 1; expected >= 0; --expected)
+	{
+		PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
+		const auto it = sm.find(ss);
+		assertTrue (it != sm.end());
+		assertTrue (it->second == PollSet::POLL_READ);
+		assertTrue (ss.receiveBytes(&c, 1) == expected);
+	}
+
+	// The connection still takes output.
+	for (const int mode : {0, static_cast<int>(PollSet::POLL_READ)})
+	{
+		ps.update(ss, mode | PollSet::POLL_WRITE | PollSet::POLL_ERROR);
+		PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
+		const auto it = sm.find(ss);
+		assertTrue (it != sm.end());
+		assertTrue (it->second == (mode | PollSet::POLL_WRITE));
+	}
+	assertTrue (ss.sendBytes("y", 1) == 1);
+	assertTrue (peer.receiveBytes(&c, 1) == 1);
+#else // TODO: other implementations
+	std::cout << "not implemented";
+#endif // POCO_HAVE_FD_EPOLL || POCO_HAVE_FD_POLL
+}
+
+
+void PollSetTest::testShutdownSendIsNotReportedAsError()
+{
+#if defined(POCO_HAVE_FD_EPOLL) || defined (POCO_HAVE_FD_POLL)
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss(server.address());
+	StreamSocket peer = server.acceptConnection();
+
+	PollSet ps;
+	ps.add(ss, PollSet::POLL_READ | PollSet::POLL_WRITE | PollSet::POLL_ERROR);
+	ss.shutdownSend();
+
+	PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
+	const auto it = sm.find(ss);
+	assertTrue (it != sm.end());
+	assertTrue (it->second == PollSet::POLL_WRITE);
 #else // TODO: other implementations
 	std::cout << "not implemented";
 #endif // POCO_HAVE_FD_EPOLL || POCO_HAVE_FD_POLL
@@ -1513,6 +1581,8 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testChangeWhilePollingDoesNotEndPoll);
 	CppUnit_addTest(pSuite, PollSetTest, testWakeUpAfterAddWhilePolling);
 	CppUnit_addTest(pSuite, PollSetTest, testResetIsReportedAsError);
+	CppUnit_addTest(pSuite, PollSetTest, testHalfCloseIsNotReportedAsError);
+	CppUnit_addTest(pSuite, PollSetTest, testShutdownSendIsNotReportedAsError);
 	CppUnit_addTest(pSuite, PollSetTest, testReadableAndWritableIsOneEntry);
 	CppUnit_addTest(pSuite, PollSetTest, testRemoveDeletesBothFilters);
 	CppUnit_addTest(pSuite, PollSetTest, testErrorOnlyThenRead);

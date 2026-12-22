@@ -471,8 +471,10 @@ void SocketProactor::addSend(Socket sock, Buffer* pMessage, SocketAddress* pAddr
 
 int SocketProactor::error(Socket& sock)
 {
-	int cnt = errorImpl(sock, _readHandlers, _readMutex);
-	cnt += errorImpl(sock, _writeHandlers, _writeMutex);
+	// Reading SO_ERROR clears it: both calls use the value read first.
+	int err = 0;
+	int cnt = errorImpl(sock, err, _readHandlers, _readMutex);
+	cnt += errorImpl(sock, err, _writeHandlers, _writeMutex);
 	return cnt;
 }
 

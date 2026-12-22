@@ -58,6 +58,7 @@ public:
 	void testBufferSize();
 	void testOptions();
 	void testOptionsAfterShutdown();
+	void testPeerAddressAfterPeerReset();
 	void testKeepAliveParams();
 
 #if defined(POCO_TEST_DEPRECATED)
@@ -97,6 +98,7 @@ public:
 	void testAbortConnectionClosed();
 #if defined(POCO_OS_FAMILY_UNIX)
 	void testSendRaisesNoSignal();
+	void testShutdownEndsSendAfterPeerShutdownSend();
 	void testReceiveInterruptedWithTimeout();
 	void testReceiveWaitAllInterruptedKeepsTimeout();
 	void testSendInterruptedWithTimeout();
