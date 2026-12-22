@@ -36,6 +36,7 @@
 #include <ostream>
 #include <set>
 #include <typeinfo>
+#include <utility>
 
 
 namespace Poco::AI::MCP::HTTP {
@@ -693,7 +694,7 @@ ServerTransport::Reply ServerTransport::answerRequest(Server& server, Poco::Net:
 		if (request.getAutoDecode()) return closing(decodedHeaders());
 		Reply reply;
 		if (refuse(request, reply)) return closing(reply);
-		if (request.hasContentLength() && request.getContentLength64() > static_cast<Poco::Int64>(_params.maxMessageSize))
+		if (request.hasContentLength() && std::cmp_greater(request.getContentLength64(), _params.maxMessageSize))
 		{
 			return closing(tooLarge());
 		}

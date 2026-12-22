@@ -1185,6 +1185,10 @@ void HTTPTest::testReadAtMostStopsAtTheLimit()
 	assertEqual(std::string("0123456789"), Poco::AI::MCP::HTTP::Impl::readAtMost(longer, 10, guard));
 	assertEqual(0, guardCalls);
 
+	// The largest limit cuts nothing off.
+	std::istringstream whole("0123456789abcdef");
+	assertEqual(std::string("0123456789abcdef"), Poco::AI::MCP::HTTP::Impl::readAtMost(whole, std::numeric_limits<std::size_t>::max()));
+
 	// A body that is not complete yet still asks the guard before it waits.
 	std::istringstream shorter("01234");
 	try

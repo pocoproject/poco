@@ -52,6 +52,7 @@
 #include "Poco/Mutex.h"
 #include <atomic>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -755,6 +756,22 @@ void ServerTransportTest::testBodyLimit()
 	HTTPResponse response;
 	session.receiveResponse(response);
 	assertEqual(413, static_cast<int>(response.getStatus()));
+}
+
+
+void ServerTransportTest::testLargestBodyLimit()
+{
+	// The largest value the limit can have lets every body pass, whether its
+	// length is announced or it comes in chunks.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxMessageSize = std::numeric_limits<std::size_t>::max();
+	Endpoint endpoint(server, params);
+	const NameValueCollection headers = headersOf("tools/list");
+	const std::string body = request(Id(1), "tools/list");
+	assertEqual(200, endpoint.post(body, headers).status);
+	assertEqual(200, endpoint.send(HTTPRequest::HTTP_POST, headers, body, "/mcp", true).status);
 }
 
 
@@ -2142,6 +2159,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testAccept);
 	CppUnit_addTest(pSuite, ServerTransportTest, testAcceptOnSeveralLines);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyLimit);
+	CppUnit_addTest(pSuite, ServerTransportTest, testLargestBodyLimit);
 	CppUnit_addTest(pSuite, ServerTransportTest, testMalformedBodies);
 	CppUnit_addTest(pSuite, ServerTransportTest, testNotifications);
 	CppUnit_addTest(pSuite, ServerTransportTest, testStandardHeaders);

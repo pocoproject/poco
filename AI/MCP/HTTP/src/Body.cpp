@@ -44,7 +44,7 @@ namespace
 			std::streamsize wanted = std::max<std::streamsize>(1, std::min<std::streamsize>(sizeof(buffer), pBuf->in_avail()));
 			if (!refuseMore)
 			{
-				wanted = std::min<std::streamsize>(wanted, static_cast<std::streamsize>(maxSize - text.size()));
+				wanted = static_cast<std::streamsize>(std::min<std::size_t>(static_cast<std::size_t>(wanted), maxSize - text.size()));
 			}
 			const std::streamsize n = pBuf->sgetn(buffer, wanted);
 			if (n <= 0) break;
