@@ -4,12 +4,14 @@
 #include "Poco/Net/HTTPSession.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <string>
 namespace Poco::Net {
 
 
+class HTTPRequestFraming;
 class TCPReactorServerConnection;
 
 
@@ -22,9 +24,12 @@ public:
 	HTTPReactorServerSession(const StreamSocket& socket, std::string& buf, HTTPServerParams::Ptr pParams);
 	/// Creates the HTTPReactorServerSession.
 
-	HTTPReactorServerSession(TCPReactorServerConnection& connection, HTTPServerParams::Ptr pParams);
+	HTTPReactorServerSession(TCPReactorServerConnection& connection, std::shared_ptr<HTTPRequestFraming> pFraming, HTTPServerParams::Ptr pParams);
 		/// Creates the HTTPReactorServerSession for the socket and the buffer
 		/// of the connection. The addresses are taken from the connection.
+		///
+		/// pFraming must not be null. It keeps the position in the buffer of
+		/// the connection between the sessions of an incomplete request.
 
 	~HTTPReactorServerSession() override;
 	/// Destroys the HTTPReactorServerSession.
@@ -41,10 +46,20 @@ public:
 		/// as its receive timeout.
 
 	[[nodiscard]] bool checkRequestComplete();
+		/// Returns true if the buffer holds a complete request. Can be called
+		/// again after data was appended to the buffer, but not after an
+		/// exception. The data that was checked must not change until
+		/// popCompletedRequest().
+		///
+		/// Throws a MessageException if the framing of the request is malformed.
 
 	void popCompletedRequest();
+		/// Removes the complete request from the buffer. The next check starts
+		/// with the request behind it.
 
 private:
+	HTTPReactorServerSession(const StreamSocket& socket, std::string& buf, std::shared_ptr<HTTPRequestFraming> pFraming, HTTPServerParams::Ptr pParams);
+
 	[[nodiscard]] int get() override;
 
 	[[nodiscard]] int peek() override;
@@ -60,20 +75,15 @@ private:
 		/// the connection after the response and its kept output, and no further
 		/// request of the connection is handled.
 
-	[[nodiscard]] bool parseHeaders(std::size_t pos, std::size_t& bodyStart, std::size_t& contentLength, bool& isChunked);
-
-	[[nodiscard]] bool parseChunkSize(std::size_t& pos, std::size_t& chunkSize, int&);
-
 	void recordFailure();
 		/// Records the exception being handled as the network exception,
 		/// unless one is recorded already. Call it in a catch block only.
 
 private:
 	std::string&   _buf;
-	char*          _pcur{nullptr};
-	char*          _pend{nullptr};
-	int            _idx{0};
-	int            _complete{0};
+	std::shared_ptr<HTTPRequestFraming> _pFraming;
+	std::size_t    _idx{0};
+	std::size_t    _complete{0};
 	StreamSocket   _realsocket;
 	TCPReactorServerConnection* _pConnection{nullptr};
 	HTTPServerParams::Ptr _pParams;

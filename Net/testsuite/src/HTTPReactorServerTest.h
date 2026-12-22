@@ -41,6 +41,8 @@ public:
 	void testPipelinedRequestsAnsweredInOrder();
 	void testPipelinedRequestsSplitOverReads();
 	void testMalformedRequestBehindValidOneCloses();
+	void testMalformedFramingEndsConnection();
+	void testBodyInOneByteChunks();
 	void testNoRequestHandledAfterConnectionClose();
 	void testDataAfterConnectionCloseDiscarded();
 	void testKeepAliveDisabledEndsConnection();
@@ -67,6 +69,7 @@ public:
 	void testOneHandlerThreadServesEveryConnection();
 	void testPipelinedRequestsWithHandlerThreads();
 	void testRequestReceivedWhileHandled();
+	void testRequestReceivedInPartWhileHandled();
 	void testRequestsThenSendingSideClosed();
 	void testClientLeavesDuringHandler();
 	void testConnectionReleasedAfterHandler();
