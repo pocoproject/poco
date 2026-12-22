@@ -58,7 +58,9 @@
 #include "Poco/AutoPtr.h"
 #include "Poco/Bugcheck.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
+#include <future>
 #include <istream>
 #include <iterator>
 #include <limits>
@@ -361,6 +363,43 @@ namespace
 	void ThrowingChannel::log(const Poco::Message&)
 	{
 		throw 42;
+	}
+
+
+	class AskingChannel: public Poco::Channel
+		/// Asks a service for its provider at a message, on a thread of its
+		/// own, so that a service that does not answer fails the test only.
+	{
+	public:
+		void ask(const ChatService& service);
+		void log(const Poco::Message& msg) override;
+		[[nodiscard]] bool answered() const;
+			/// Whether the service answered before the message was logged.
+
+	private:
+		const ChatService* _pService = nullptr;
+		std::future<std::string> _provider;
+		bool _answered = false;
+	};
+
+
+	void AskingChannel::ask(const ChatService& service)
+	{
+		_pService = &service;
+	}
+
+
+	void AskingChannel::log(const Poco::Message&)
+	{
+		if (_pService == nullptr) return;
+		_provider = std::async(std::launch::async, [this]() { return _pService->provider(); });
+		_answered = _provider.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+	}
+
+
+	bool AskingChannel::answered() const
+	{
+		return _answered;
 	}
 
 
@@ -3355,6 +3394,26 @@ void ChatServiceTest::testEndpointUnknownException()
 }
 
 
+void ChatServiceTest::testAskingLogChannel()
+{
+	// The service holds no lock while it logs a change of its settings: the
+	// log channel of the host may be slow, or ask the service.
+	const std::string loggerName("ChatServiceTest.AskingLogChannel");
+	Poco::Logger& logger = Poco::Logger::get(loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<AskingChannel> pAsking = new AskingChannel;
+	ChatService::Params params = fakeParams(std::make_shared<FakeState>());
+	params.loggerName = loggerName;
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), params);
+	pAsking->ask(service);
+	logger.setChannel(pAsking);
+	logger.setLevel(Poco::Message::PRIO_INFORMATION);
+	service.selectModel("m2");
+	logger.setChannel(pChannel);
+	assertTrue(pAsking->answered());
+}
+
+
 void ChatServiceTest::testThrowingLogChannel()
 {
 	// A log that cannot be written costs the chat no turn, no change and no
@@ -3505,6 +3564,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointUnknownException);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingLogChannel);
+	CppUnit_addTest(pSuite, ChatServiceTest, testAskingLogChannel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointClientGone);
 
 	return pSuite;

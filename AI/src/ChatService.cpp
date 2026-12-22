@@ -739,22 +739,25 @@ void ChatService::change(const ChatSettings& settings)
 	normalize(next);
 	if (_params.store) _params.store(detached(next));
 
-	Poco::FastMutex::ScopedLock lock(_mutex);
-	// What was learnt of a provider whose connection changed no longer holds.
-	bool changed = false;
-	for (const ProviderSettings& entry: next.providers)
+	const std::string inUse = "AI chat uses the provider " + next.provider + ", model " + (next.model.empty() ? std::string("(the first offered)") : next.model);
 	{
-		const std::optional<ProviderSettings> old = find(_settings, entry.name);
-		if (!old || !sameConnection(*old, entry))
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		// What was learnt of a provider whose connection changed no longer holds.
+		bool changed = false;
+		for (const ProviderSettings& entry: next.providers)
 		{
-			_runtime.erase(entry.name);
-			changed = true;
+			const std::optional<ProviderSettings> old = find(_settings, entry.name);
+			if (!old || !sameConnection(*old, entry))
+			{
+				_runtime.erase(entry.name);
+				changed = true;
+			}
 		}
+		if (changed) ++_generation;
+		_settings = std::move(next);
 	}
-	if (changed) ++_generation;
-	_settings = std::move(next);
-	logChat(_params.loggerName, Poco::Message::PRIO_INFORMATION,
-		"AI chat uses the provider " + _settings.provider + ", model " + (_settings.model.empty() ? std::string("(the first offered)") : _settings.model));
+	// The log channel of the host may be slow, or ask the service.
+	logChat(_params.loggerName, Poco::Message::PRIO_INFORMATION, inUse);
 }
 
 
