@@ -22,6 +22,7 @@
 #include "Poco/Exception.h"
 #include <atomic>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <algorithm>
 #include <type_traits>
@@ -292,6 +293,19 @@ void ToolsTest::testHandlerThrowIsToolError()
 	assertTrue(!pResult.isNull());
 	assertTrue(pResult->getValue<bool>("isError"));
 	assertTrue(firstText(pResult).find("kaboom") != std::string::npos);
+
+	// An exception of another library is a failure of the tool as well, also
+	// one that is no std::exception and has no text.
+	server.registerTool("standard", "Throws a standard exception.", nullptr, [](const Object::Ptr&) -> ToolResult { throw std::runtime_error("no such table"); });
+	pResult = result(callTool(server, 2, std::string("standard")));
+	assertTrue(!pResult.isNull());
+	assertTrue(pResult->getValue<bool>("isError"));
+	assertEqual(std::string("no such table"), firstText(pResult));
+	server.registerTool("other", "Throws a number.", nullptr, [](const Object::Ptr&) -> ToolResult { throw 42; });
+	pResult = result(callTool(server, 3, std::string("other")));
+	assertTrue(!pResult.isNull());
+	assertTrue(pResult->getValue<bool>("isError"));
+	assertEqual(std::string("unknown exception"), firstText(pResult));
 }
 
 

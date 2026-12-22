@@ -272,6 +272,10 @@ void FeaturesTest::testHandlerExceptions()
 	{
 		throw std::runtime_error("no template in /srv/prompts");
 	});
+	server.registerPromptCompleter("failing", [](const std::string&, const std::string&, const Values&, const RequestContext&) -> std::vector<std::string>
+	{
+		throw 42;
+	});
 	Resource refused;
 	refused.uri = "test://refused";
 	refused.name = "refused";
@@ -302,11 +306,18 @@ void FeaturesTest::testHandlerExceptions()
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 	assertMessageEqual("The table is not shared", pReply->getObject("error")->getValue<std::string>("message"));
 
+	// An exception that is no std::exception has no text, and fails the
+	// request all the same.
+	pReply = server.handle(completeRequest(6, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"failing\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}"));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+	assertEqual(6, pReply->getValue<int>("id"));
+
 	const std::vector<std::string> texts = pCollector->texts();
 	logger.setChannel(pChannel);
-	assertEqual(std::size_t(2), texts.size());
+	assertEqual(std::size_t(3), texts.size());
 	assertTrue(texts[0].find("resources/read") != std::string::npos && texts[0].find("disk on fire") != std::string::npos);
 	assertTrue(texts[1].find("prompts/get") != std::string::npos && texts[1].find("no template in /srv/prompts") != std::string::npos);
+	assertTrue(texts[2].find("completion/complete") != std::string::npos && texts[2].find("unknown exception") != std::string::npos);
 }
 
 

@@ -58,6 +58,28 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string exceptionText()
+		/// The text of the exception that is being handled, of whatever type.
+	{
+		try
+		{
+			throw;
+		}
+		catch (const Poco::Exception& exc)
+		{
+			return exc.displayText();
+		}
+		catch (const std::exception& exc)
+		{
+			return exc.what();
+		}
+		catch (...)
+		{
+			return "unknown exception";
+		}
+	}
+
+
 	bool hasCursor(const Poco::JSON::Object::Ptr& pParams)
 	{
 		return pParams != nullptr && pParams->has("cursor");
@@ -801,17 +823,9 @@ Poco::JSON::Object::Ptr Server::exceptionReply(const Id& id, const std::string& 
 		// An error a handler meant for the client.
 		return Response::error(id, exc.code() != 0 ? static_cast<ErrorCode>(exc.code()) : ErrorCode::INTERNAL_ERROR, exc.message());
 	}
-	catch (const Poco::Exception& exc)
-	{
-		return failed(id, method, exc.displayText());
-	}
-	catch (const std::exception& exc)
-	{
-		return failed(id, method, exc.what());
-	}
 	catch (...)
 	{
-		return failed(id, method, "unknown exception");
+		return failed(id, method, exceptionText());
 	}
 }
 
@@ -1053,13 +1067,9 @@ Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Obje
 	{
 		throw;
 	}
-	catch (const Poco::Exception& exc)
+	catch (...)
 	{
-		result = ToolResult::error(exc.displayText());
-	}
-	catch (const std::exception& exc)
-	{
-		result = ToolResult::error(exc.what());
+		result = ToolResult::error(exceptionText());
 	}
 	return complete(id, result.toObject(), false);
 }
