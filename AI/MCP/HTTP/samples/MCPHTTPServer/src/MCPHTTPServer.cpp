@@ -28,8 +28,11 @@
 #include "Poco/Util/OptionException.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
+#include "Poco/Clock.h"
 #include "Poco/NumberParser.h"
+#include "Poco/Thread.h"
 #include "Poco/URI.h"
+#include <cstdlib>
 #include <iostream>
 #include <ostream>
 #include <string>
@@ -48,6 +51,12 @@ namespace
 
 
 const std::string ENDPOINT_PATH("/mcp");
+
+// At the stop: how long requests may take to end by themselves, and how long
+// those that are cut off then.
+constexpr long STOP_GRACE_MILLISECONDS = 1000;
+constexpr long STOP_ABORT_MILLISECONDS = 5000;
+constexpr long STOP_POLL_MILLISECONDS = 10;
 
 
 std::string firstText(const Poco::AI::MCP::ToolResult& result)
@@ -109,6 +118,37 @@ void registerTools(Poco::AI::MCP::Server& server)
 			result.addText("pong");
 			return result;
 		});
+}
+
+
+[[nodiscard]] bool requestsEnded(const Poco::Net::HTTPServer& httpServer, long milliseconds)
+	/// Waits for the request threads to end; returns false if they have not
+	/// ended in time.
+{
+	const Poco::Clock start;
+	while (httpServer.currentThreads() > 0)
+	{
+		if (start.isElapsed(milliseconds*Poco::Clock::resolution()/1000)) return false;
+		Poco::Thread::sleep(STOP_POLL_MILLISECONDS);
+	}
+	return true;
+}
+
+
+[[nodiscard]] bool stop(Poco::Net::HTTPServer& httpServer, Poco::AI::MCP::Server& server)
+	/// Stops the HTTP server and waits for its request threads, which use the
+	/// MCP server: stopAll(true) does not wait for them. Returns false if some
+	/// still run.
+{
+	httpServer.stop();
+	// Listening clients get the end of their subscriptions and a moment to
+	// read it; then the remaining connections are cut off.
+	server.closeSubscriptions();
+	if (requestsEnded(httpServer, STOP_GRACE_MILLISECONDS)) return true;
+	httpServer.stopAll(true);
+	// A client may have subscribed since, on a connection that was open.
+	server.closeSubscriptions();
+	return requestsEnded(httpServer, STOP_ABORT_MILLISECONDS);
 }
 
 
@@ -225,7 +265,12 @@ protected:
 			logger().information("MCP endpoint: " + endpoint.toString());
 			waitForTerminationRequest();
 		}
-		httpServer.stopAll(true);
+		if (!stop(httpServer, server))
+		{
+			// The MCP server must outlive the threads that use it.
+			logger().warning("Requests still run after their connections were cut off; the program ends without waiting for them");
+			std::_Exit(Application::EXIT_SOFTWARE);
+		}
 		return status;
 	}
 

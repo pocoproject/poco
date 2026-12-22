@@ -64,11 +64,18 @@ class AIMCPHTTP_API ServerRequestHandlerFactory: public Poco::Net::HTTPRequestHa
 	/// The HTTPServer must leave the request headers as they were sent, with
 	/// Poco::Net::HTTPServerParams::setAutoDecodeHeaders(false); see
 	/// ServerTransport.
+	///
+	/// The request threads of the HTTPServer use the server, which must
+	/// outlive them all. HTTPServer::stopAll(true) does not wait for them, and
+	/// stopAll(false) waits also for the request of a subscriber, which lasts
+	/// until its subscription ends. To stop, call HTTPServer::stop(),
+	/// Server::closeSubscriptions() and HTTPServer::stopAll(true), and destroy
+	/// the server only when HTTPServer::currentThreads() returns zero.
 {
 public:
 	ServerRequestHandlerFactory(Server& server, const std::string& path, const ServerTransport::Params& params = ServerTransport::Params());
 		/// Creates the factory of the endpoint at path, e.g. "/mcp". The
-		/// server must outlive the HTTPServer, which owns the factory.
+		/// server must outlive every request thread of the HTTPServer.
 
 	~ServerRequestHandlerFactory() override;
 		/// Destroys the factory.
