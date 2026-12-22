@@ -14,6 +14,7 @@
 
 #include "Headers.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
@@ -106,7 +107,7 @@ std::string headerValue(const std::string& value)
 	std::ostringstream encoded;
 	Poco::Base64Encoder encoder(encoded);
 	encoder.rdbuf()->setLineLength(0);
-	encoder << value;
+	encoder << MCP::Impl::wellFormed(value);
 	encoder.close();
 	return SENTINEL_PREFIX + encoded.str() + SENTINEL_SUFFIX;
 }

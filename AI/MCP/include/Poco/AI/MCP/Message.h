@@ -99,7 +99,9 @@ public:
 
 [[nodiscard]] AIMCP_API std::string serialize(const Poco::JSON::Object::Ptr& message);
 	/// Serializes a message to a single compact JSON line. Control characters
-	/// in strings are escaped, so the line holds no newline.
+	/// in strings are escaped, so the line holds no newline. Text that is not
+	/// well-formed UTF-8, e.g. a path in another encoding in the text of an
+	/// exception, goes out with U+FFFD in place of what is ill-formed.
 
 
 AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& message);
@@ -127,6 +129,20 @@ AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& me
 	/// an array), and MessageTooLargeException (an MCPException with code
 	/// INVALID_REQUEST) if it is longer than maxSize bytes. In each case the
 	/// rest of the line is skipped, so the stream stays usable.
+
+
+namespace Impl {
+	// Internal to the AI libraries, which share this helper: it is no part
+	// of the public interface and may change.
+
+
+[[nodiscard]] AIMCP_API std::string wellFormed(std::string text);
+	/// The text with U+FFFD in place of each byte that starts no UTF-8
+	/// character, together with the continuation bytes after it. No ASCII
+	/// character is lost, so JSON text stays JSON text.
+
+
+} // namespace Impl
 
 
 } // namespace Poco::AI::MCP

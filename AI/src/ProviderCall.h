@@ -23,6 +23,7 @@
 #include "Poco/AI/SessionFactory.h"
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
@@ -48,6 +49,7 @@ using Poco::AI::MCP::HTTP::Impl::readAtMost;
 using Poco::AI::MCP::HTTP::Impl::cutAtCharacter;
 using Poco::AI::MCP::HTTP::Impl::excerpt;
 using Poco::AI::MCP::HTTP::Impl::parseObject;
+using Poco::AI::MCP::Impl::wellFormed;
 
 
 class ProviderCall
@@ -141,7 +143,8 @@ void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const 
 
 
 [[nodiscard]] std::string serializeJSON(const Poco::Dynamic::Var& value);
-	/// Compact JSON text of a value.
+	/// Compact JSON text of a value, with U+FFFD in place of text that is not
+	/// well-formed UTF-8.
 
 
 [[nodiscard]] Poco::JSON::Object::Ptr parseOrderedObject(const std::string& text);

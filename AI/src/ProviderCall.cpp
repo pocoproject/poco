@@ -251,7 +251,7 @@ std::string serializeJSON(const Poco::Dynamic::Var& value)
 {
 	std::ostringstream os;
 	Poco::JSON::Stringifier::stringify(value, os);
-	return os.str();
+	return wellFormed(os.str());
 }
 
 

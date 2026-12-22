@@ -51,6 +51,7 @@ public:
 	void testProviderKind();
 	void testTokenLimit();
 	void testEndpointIdentity();
+	void testEndpointWellFormed();
 	void testEndpointErrorClientGone();
 	void testEndpointErrorDetail();
 	void testEndpointClientGone();

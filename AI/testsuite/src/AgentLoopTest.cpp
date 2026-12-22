@@ -417,6 +417,28 @@ void AgentLoopTest::testCancelDuringTools()
 }
 
 
+void AgentLoopTest::testToolResultWellFormed()
+{
+	// A byte of another encoding becomes a character of three bytes, so that
+	// the text reaches the limit of 20000 bytes at 6666 of them.
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"latin"}), text("ok")});
+	ToolRegistry registry;
+	registry.registerTool("latin", "", nullptr, [](const Object::Ptr&)
+	{
+		return std::string(10000, '\xE9');
+	});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	std::string expected;
+	for (int i = 0; i < 6666; ++i) expected += "\xEF\xBF\xBD";
+	assertEqual(expected + "\n...(truncated)", conversation.getObject(2)->getValue<std::string>("text"));
+	assertEqual(expected + "\n...(truncated)", recorder.first(AgentEvent::Type::TOOL_RESULT)->content);
+}
+
+
 void AgentLoopTest::testToolResultCutAtCharacter()
 {
 	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"long"}), text("ok")});
@@ -1082,6 +1104,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelled);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelDuringTools);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolResultCutAtCharacter);
+	CppUnit_addTest(pSuite, AgentLoopTest, testToolResultWellFormed);
 	CppUnit_addTest(pSuite, AgentLoopTest, testFinalRound);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolsUnchangedAcrossRounds);
 	CppUnit_addTest(pSuite, AgentLoopTest, testApprover);

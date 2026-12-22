@@ -29,6 +29,7 @@ public:
 	void testCancelled();
 	void testCancelDuringTools();
 	void testToolResultCutAtCharacter();
+	void testToolResultWellFormed();
 	void testFinalRound();
 	void testToolsUnchangedAcrossRounds();
 	void testApprover();

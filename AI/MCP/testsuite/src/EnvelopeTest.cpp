@@ -17,6 +17,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
+#include <map>
 #include <sstream>
 #include <streambuf>
 
@@ -174,6 +175,29 @@ void EnvelopeTest::testSerializeIsSingleLine()
 }
 
 
+void EnvelopeTest::testSerializeWellFormed()
+{
+	const std::string replacement("\xEF\xBF\xBD");
+	const std::map<std::string, std::string> texts =
+	{
+		{"caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x98\x80", "caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x98\x80"},
+		{"/tmp/caf\xE9", "/tmp/caf" + replacement},
+		{"\xE9\" is quoted", replacement + "\" is quoted"},
+		{"cut \xE2\x82", "cut " + replacement},
+		{"\x82\xACuro", replacement + "uro"},
+		{"overlong \xC0\xAF", "overlong " + replacement},
+		{"surrogate \xED\xA0\x80", "surrogate " + replacement},
+		{"too large \xF4\x90\x80\x80", "too large " + replacement},
+		{"\xE9t\xE9 \xC3\xA9t\xC3\xA9", replacement + "t" + replacement + " \xC3\xA9t\xC3\xA9"}
+	};
+	for (const auto& [text, expected]: texts)
+	{
+		const Object::Ptr pMessage = roundTrip(Response::result(Id(1), text));
+		assertEqual(expected, pMessage->getValue<std::string>("result"));
+	}
+}
+
+
 void EnvelopeTest::testValidIds()
 {
 	using Poco::AI::MCP::isValidId;
@@ -323,6 +347,7 @@ CppUnit::Test* EnvelopeTest::suite()
 	CppUnit_addTest(pSuite, EnvelopeTest, testUnknownId);
 	CppUnit_addTest(pSuite, EnvelopeTest, testIdTypeFidelity);
 	CppUnit_addTest(pSuite, EnvelopeTest, testSerializeIsSingleLine);
+	CppUnit_addTest(pSuite, EnvelopeTest, testSerializeWellFormed);
 	CppUnit_addTest(pSuite, EnvelopeTest, testValidIds);
 	CppUnit_addTest(pSuite, EnvelopeTest, testIsResponseTo);
 	CppUnit_addTest(pSuite, EnvelopeTest, testReadMessage);

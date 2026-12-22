@@ -79,6 +79,7 @@ namespace
 		std::size_t structuredLeftOut = 0;
 		const auto addText = [&](std::string text)
 		{
+			text = wellFormed(std::move(text));
 			if (text.size() > left)
 			{
 				cutAtCharacter(text, left);

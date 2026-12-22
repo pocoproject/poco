@@ -432,6 +432,13 @@ void HTTPTest::testUnsafeValuesEncoded()
 	(void) client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"=?base64?literal?=\"}"));
 	assertEqual(std::string("=?base64?literal?="), decoded(host.lastHeaders().get("Mcp-Param-Text")));
 
+	// A value that is not well-formed UTF-8 is repaired in the header as in the
+	// body, so that the two agree.
+	Object::Ptr pIllFormed = args("{\"message\":\"ok\"}");
+	pIllFormed->set("text", std::string("caf\xE9"));
+	assertEqual(std::string("ok"), firstText(client.callTool("m\xC3\xA9t\xC3\xA9o", pIllFormed)));
+	assertEqual(std::string("caf\xEF\xBF\xBD"), decoded(host.lastHeaders().get("Mcp-Param-Text")));
+
 	// The shortest value that starts and ends like the base64 form, where the
 	// two overlap, is encoded too.
 	(void) client.callTool("m\xC3\xA9t\xC3\xA9o", args("{\"text\":\"=?base64?=\"}"));

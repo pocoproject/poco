@@ -22,6 +22,7 @@ public:
 	~OpenAIProviderTest() override;
 
 	void testRequestBody();
+	void testRequestIsWellFormed();
 	void testNoTools();
 	void testStreamedText();
 	void testStreamedToolCalls();

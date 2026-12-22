@@ -1553,6 +1553,21 @@ void ChatServiceTest::testEndpointIdentity()
 }
 
 
+void ChatServiceTest::testEndpointWellFormed()
+{
+	ChatService::Params params;
+	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<Poco::AI::LLMProvider>
+	{
+		throw Poco::OpenFileException("/tmp/caf\xE9");
+	};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), params);
+	Host host(service);
+	const std::vector<Object::Ptr> events = streamEvents(host.send("POST", "chat/stream", HELLO).body);
+	assertEqual(2u, static_cast<unsigned>(events.size()));
+	assertEqual(std::string("Cannot open file: /tmp/caf\xEF\xBF\xBD"), events[0]->getValue<std::string>("content"));
+}
+
+
 void ChatServiceTest::testEndpointHealth()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -2138,6 +2153,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderKind);
 	CppUnit_addTest(pSuite, ChatServiceTest, testTokenLimit);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointIdentity);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointWellFormed);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorClientGone);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointClientGone);

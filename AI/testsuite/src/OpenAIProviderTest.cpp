@@ -275,6 +275,18 @@ void OpenAIProviderTest::testRequestMembersAndHeaders()
 }
 
 
+void OpenAIProviderTest::testRequestIsWellFormed()
+{
+	CannedServer server(SSE, textStream());
+	OpenAIProvider provider(params(server.baseUrl()));
+	Events events;
+	Cancellation cancellation;
+	(void) provider.chat(userRequest("cannot open /tmp/caf\xE9"), events.callback(), cancellation);
+	const Object::Ptr pMessage = parse(server.request())->getArray("messages")->getObject(0);
+	assertEqual(std::string("cannot open /tmp/caf\xEF\xBF\xBD"), pMessage->getValue<std::string>("content"));
+}
+
+
 void OpenAIProviderTest::testNoTools()
 {
 	CannedServer server(SSE, textStream());
@@ -715,6 +727,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("OpenAIProviderTest");
 
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestBody);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestIsWellFormed);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testNoTools);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedToolCalls);

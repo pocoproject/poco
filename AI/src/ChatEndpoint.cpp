@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/ChatEndpoint.h"
+#include "ProviderCall.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/Net/HTTPRequest.h"
@@ -69,9 +70,7 @@ namespace
 
 	void sendJSON(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const Poco::JSON::Object::Ptr& pBody)
 	{
-		std::ostringstream body;
-		pBody->stringify(body);
-		const std::string text = body.str();
+		const std::string text = serializeJSON(pBody);
 		response.setStatusAndReason(status);
 		response.setContentType("application/json");
 		response.set("Cache-Control", "no-store");
@@ -408,11 +407,10 @@ void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 	Heartbeat heartbeat(out, mutex, _params.heartbeat, leave);
 	_service.chat(conversation, caller.identity, chatId, [&](const Poco::JSON::Object::Ptr& pEvent)
 		{
-			std::ostringstream text;
-			pEvent->stringify(text);
+			const std::string text = serializeJSON(pEvent);
 			Poco::FastMutex::ScopedLock lock(mutex);
 			if (gone) return;
-			out << "data: " << text.str() << "\n\n";
+			out << "data: " << text << "\n\n";
 			out.flush();
 			if (!out.good())
 			{

@@ -18,6 +18,7 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/Exception.h"
+#include "Poco/UTF8Encoding.h"
 #include <istream>
 #include <ostream>
 #include <sstream>
@@ -87,6 +88,18 @@ namespace
 		{
 			return false;
 		}
+	}
+
+
+	[[nodiscard]] std::size_t characterLength(const unsigned char* pByte, std::size_t available)
+		/// The length of the UTF-8 character that starts at pByte, or 0 if
+		/// the available bytes start with none.
+	{
+		std::size_t length = 1;
+		if (*pByte >= 0xF0) length = 4;
+		else if (*pByte >= 0xE0) length = 3;
+		else if (*pByte >= 0xC0) length = 2;
+		return length <= available && Poco::UTF8Encoding::isLegal(pByte, static_cast<int>(length)) ? length : 0;
 	}
 }
 
@@ -184,7 +197,7 @@ std::string serialize(const Poco::JSON::Object::Ptr& message)
 	std::ostringstream os;
 	// Default indent 0 produces a single compact line with no embedded newlines.
 	Poco::JSON::Stringifier::stringify(message, os);
-	return os.str();
+	return Impl::wellFormed(os.str());
 }
 
 
@@ -244,6 +257,40 @@ Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize)
 		return parseMessage(line);
 	}
 }
+
+
+namespace Impl {
+
+
+std::string wellFormed(std::string text)
+{
+	const std::string replacement("\xEF\xBF\xBD");
+	const auto* pBytes = reinterpret_cast<const unsigned char*>(text.data());
+	std::string result;
+	std::size_t copied = 0;
+	std::size_t pos = 0;
+	while (pos < text.size())
+	{
+		const std::size_t length = characterLength(pBytes + pos, text.size() - pos);
+		if (length > 0)
+		{
+			pos += length;
+			continue;
+		}
+		result.append(text, copied, pos - copied).append(replacement);
+		do
+		{
+			++pos;
+		}
+		while (pos < text.size() && (pBytes[pos] & 0xC0) == 0x80);
+		copied = pos;
+	}
+	if (copied == 0) return text;
+	return result.append(text, copied, std::string::npos);
+}
+
+
+} // namespace Impl
 
 
 } // namespace Poco::AI::MCP

@@ -28,6 +28,7 @@ public:
 	void testUnknownId();
 	void testIdTypeFidelity();
 	void testSerializeIsSingleLine();
+	void testSerializeWellFormed();
 	void testValidIds();
 	void testIsResponseTo();
 	void testReadMessage();
