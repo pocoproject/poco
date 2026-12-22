@@ -834,17 +834,18 @@ void ChatService::record(const std::string& name, Poco::UInt64 generation, const
 	if (generation != _generation || !find(_settings, name)) return;
 	Runtime& runtime = _runtime[name];
 	runtime.status = status;
-	runtime.server = status.reachable ? server : std::string();
 	runtime.asked.update();
 	if (status.reachable)
 	{
+		runtime.server = server;
 		runtime.models = models;
 		runtime.hasModels = true;
 		runtime.failure.reset();
 	}
 	else
 	{
-		// What the provider listed before is the best that is known.
+		// What the provider listed before is the best that is known. Its server
+		// may only be busy: it is kept until a call fails to connect.
 		runtime.status.modelCount = runtime.models.size();
 		runtime.failure = status.detail;
 	}

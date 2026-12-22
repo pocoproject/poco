@@ -29,6 +29,7 @@ public:
 	void testModelsKept();
 	void testNoModel();
 	void testFailover();
+	void testServerKept();
 	void testProviderWithoutListing();
 	void testAnswerClearsFailure();
 	void testErrorAnswerClearsFailure();

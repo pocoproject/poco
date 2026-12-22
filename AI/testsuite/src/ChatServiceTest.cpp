@@ -1217,6 +1217,26 @@ void ChatServiceTest::testFailover()
 }
 
 
+void ChatServiceTest::testServerKept()
+{
+	// A server that was found still serves the turns when it does not list its
+	// models any more, as one that is busy.
+	auto pState = std::make_shared<FakeState>();
+	ProviderSettings ollama = entry("ollama", true);
+	ollama.baseUrl = "http://[server]:11434/v1";
+	ollama.servers = {"a", "b"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+	assertTrue(service.retry("ollama").reachable);
+	pState->unreachable = {"http://a:11434/v1", "http://b:11434/v1"};
+	assertTrue(!service.retry("ollama").reachable);
+	Array conversation = conversationOf("hi");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	assertEqual(std::string("text,done"), events.types());
+	assertEqual(std::string("http://a:11434/v1|m1"), pState->called().back());
+}
+
+
 void ChatServiceTest::testProviderWithoutListing()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -3434,6 +3454,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelsKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoModel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
+	CppUnit_addTest(pSuite, ChatServiceTest, testServerKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testAnswerClearsFailure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testErrorAnswerClearsFailure);
