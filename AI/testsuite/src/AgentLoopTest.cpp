@@ -43,6 +43,9 @@ namespace
 		std::string text;
 		std::string moreText;
 			/// A second piece of the text, in an event of its own.
+		bool malformedCall = false;
+			/// The model also calls a tool with malformed input: the provider
+			/// reports the call and leaves it out of the answer.
 		std::vector<std::string> toolNames;
 		StopReason stopReason = StopReason::END_TURN;
 		bool throwException = false;
@@ -134,6 +137,14 @@ namespace
 				event.text = step.moreText;
 				onEvent(event);
 				result.text += step.moreText;
+			}
+			if (step.malformedCall)
+			{
+				ContentEvent event;
+				event.type = ContentEvent::Type::FAILURE;
+				event.code = FailureCode::MALFORMED_TOOL_INPUT;
+				event.text = "malformed input";
+				onEvent(event);
 			}
 			Array::Ptr pCalls = new Array;
 			for (const std::string& name: step.toolNames)
@@ -746,6 +757,33 @@ void AgentLoopTest::testOtherStopReasonWithTools()
 }
 
 
+void AgentLoopTest::testMalformedToolCalls()
+{
+	// A tool call with malformed input is a failure event. The call beside it
+	// runs; an answer that has no other call ends the run.
+	Step mixed = tools({"one"});
+	mixed.malformedCall = true;
+	Step malformed = tools({});
+	malformed.malformedCall = true;
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{mixed, malformed, text("not asked for")});
+	int runs = 0;
+	ToolRegistry registry;
+	registerEcho(registry, "one", &runs);
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertEqual(1, runs);
+	assertEqual(std::size_t(2), pProvider->requests.size());
+	assertEqual(2, recorder.count(AgentEvent::Type::FAILURE));
+	assertTrue(recorder.first(AgentEvent::Type::FAILURE)->code == FailureCode::MALFORMED_TOOL_INPUT);
+	assertEqual(0, recorder.count(AgentEvent::Type::TEXT));
+	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+	assertTrue(recorder.events.back().stopReason == StopReason::TOOL_USE);
+}
+
+
 void AgentLoopTest::testToolAddedDuringRun()
 {
 	// A tool registered while the run is on is not one of the run's tools:
@@ -1321,6 +1359,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testCutByTokenLimit);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCutByFilterOrStopSequence);
 	CppUnit_addTest(pSuite, AgentLoopTest, testOtherStopReasonWithTools);
+	CppUnit_addTest(pSuite, AgentLoopTest, testMalformedToolCalls);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolAddedDuringRun);
 	CppUnit_addTest(pSuite, AgentLoopTest, testApproverThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelWhileApproving);

@@ -62,9 +62,11 @@ struct AI_API AgentEvent
 		/// The API's id of the failed request (FAILURE).
 	StopReason stopReason = StopReason::UNKNOWN;
 		/// Why the last call of the run stopped (DONE): END_TURN for a
-		/// complete answer, MAX_TOKENS, REFUSAL, CONTENT_FILTER or PAUSED for
-		/// one that is not, CANCELLED or FAILURE for a run that got none.
-		/// UNKNOWN when the run made no call.
+		/// complete answer, MAX_TOKENS, STOP_SEQUENCE, REFUSAL, CONTENT_FILTER
+		/// or PAUSED for one that is not, TOOL_USE for one whose tool calls did
+		/// not run, as their input is malformed or the round limit is reached,
+		/// CANCELLED or FAILURE for a run that got none. UNKNOWN when the
+		/// provider did not say why.
 	std::string stopDetail;
 		/// The provider's own stop value of that call (DONE).
 	std::string explanation;
@@ -93,12 +95,14 @@ class AI_API AgentLoop
 	/// answer is cut by the token limit, a stop sequence or a content filter,
 	/// or when the round limit is reached; in the last case one final call,
 	/// with the same tools and tool choice none, asks the model for a text
-	/// answer. A call that throws is a
-	/// FAILURE event: PROVIDER_FAILED for a Poco::Net::NetException, as the
-	/// provider could not be reached, NO_ANSWER for another exception (see
-	/// LLMProvider::chat()). Every step is reported through
-	/// the event callback, and DONE, with the stop reason of the last call and
-	/// the usage of all, ends every run.
+	/// answer. A tool call with malformed input does not run, and is a FAILURE
+	/// event, MALFORMED_TOOL_INPUT; an answer that has no other tool calls
+	/// ends the loop as well. A call of the model that throws is a FAILURE
+	/// event: PROVIDER_FAILED for a Poco::Net::NetException, as the provider
+	/// could not be reached, NO_ANSWER for another exception (see
+	/// LLMProvider::chat()). Every step is reported through the event
+	/// callback, and DONE, with the stop reason of the last call and the usage
+	/// of all, ends every run.
 	///
 	/// The tools are taken once per run, definitions and handlers, and sent
 	/// unchanged in every call: some models invalidate their replayed

@@ -39,6 +39,7 @@ public:
 	void testCutByTokenLimit();
 	void testCutByFilterOrStopSequence();
 	void testOtherStopReasonWithTools();
+	void testMalformedToolCalls();
 	void testToolAddedDuringRun();
 	void testApproverThrows();
 	void testCancelWhileApproving();
