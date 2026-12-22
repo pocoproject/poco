@@ -72,6 +72,7 @@ public:
 	void testShutdownAfterSendError();
 	void testShutdownOnResetConnection();
 	void testShutdownAfterReceiveTimeout();
+	void testReceiveAfterFatalErrorStaleError();
 	void testReceiveAfterCloseNotifyStaleError();
 	void testSendAfterShutdownStaleError();
 	void testAbortConnectionIdle();

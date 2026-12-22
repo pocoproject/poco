@@ -604,6 +604,9 @@ Bug Fixes and Improvements:
   throws, for example for a null Context.
 - GH #5391 Net: loading the library on Windows does not call WSAStartup(), which can deadlock under
   the loader lock.
+- GH #5654 NetSSL_OpenSSL: a blocking receive after a fatal TLS error throws every time. It could
+  report ERR_SSL_WOULD_BLOCK because of a stale error code, and Poco::Net::WebSocket then repeated
+  it without end.
 - GH #5655 Poco::Net::X509Certificate::verify() accepts an internationalized host name in UTF-8, and
   in NetSSL_Win also its encoded form (xn--...).
 - GH #5870 Poco::FastLogger as the channel of a Poco::Logger writes each message to its own channel,
