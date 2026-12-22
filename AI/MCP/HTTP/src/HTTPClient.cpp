@@ -20,6 +20,7 @@
 #include "Authorization.h"
 #include "Headers.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/MediaType.h"
@@ -37,6 +38,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <istream>
+#include <memory>
 #include <mutex>
 #include <ostream>
 #include <sstream>
@@ -80,6 +82,70 @@ namespace
 		const Poco::Timespan remaining(deadline - Poco::Clock());
 		if (remaining.totalMilliseconds() <= 0) throw noReply(method);
 		return std::max(remaining, Poco::Timespan(0, 1000));
+	}
+
+
+	class EarlyAnswerSession: public Poco::Net::HTTPClientSession
+		/// Reads the answer to a request that another session could not send
+		/// to its end, on the connection of that session. It sends nothing
+		/// itself and has no host, so HTTPClient::session() replaces it for
+		/// the next request.
+	{
+	public:
+		explicit EarlyAnswerSession(const Poco::Net::StreamSocket& socket);
+
+		[[nodiscard]] std::istream& receiveAnswer(const Poco::Net::HTTPRequest& request, Poco::Net::HTTPResponse& response);
+			/// Does what receiveResponse() does, for the answer to request.
+
+	protected:
+		int write(const char* buffer, std::streamsize length) override;
+			/// Drops what sending the request would write.
+	};
+
+
+	EarlyAnswerSession::EarlyAnswerSession(const Poco::Net::StreamSocket& socket):
+		Poco::Net::HTTPClientSession(socket)
+	{
+	}
+
+
+	std::istream& EarlyAnswerSession::receiveAnswer(const Poco::Net::HTTPRequest& request, Poco::Net::HTTPResponse& response)
+	{
+		// A session reads the body of an answer only after a request.
+		sendRequestImpl(request);
+		return receiveResponse(response);
+	}
+
+
+	int EarlyAnswerSession::write(const char*, std::streamsize length)
+	{
+		return static_cast<int>(length);
+	}
+
+
+	[[nodiscard]] std::istream* receiveEarlyAnswer(std::unique_ptr<Poco::Net::HTTPClientSession>& pSession, const Poco::Net::HTTPRequest& request, Poco::Net::HTTPResponse& response)
+		/// Looks for an answer the server has sent before it closed the
+		/// connection on which pSession has failed to send the request. The
+		/// session itself reads nothing after a failed write: one that does
+		/// takes its place. Returns null, and leaves pSession, if there is
+		/// no answer.
+	{
+		if (!pSession->connected()) return nullptr;
+		try
+		{
+			// What the server sent has arrived before the reset that made the
+			// write fail: no answer is worth waiting for.
+			if (!pSession->socket().poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ)) return nullptr;
+			auto pAnswer = std::make_unique<EarlyAnswerSession>(pSession->socket());
+			std::istream& stream = pAnswer->receiveAnswer(request, response);
+			(void) pSession->detachSocket();
+			pSession = std::move(pAnswer);
+			return &stream;
+		}
+		catch (const Poco::Exception&)
+		{
+			return nullptr;
+		}
 	}
 }
 
@@ -319,21 +385,20 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	}
 	if (hook) hook(httpRequest);
 
-	bool reused = false;
-	Poco::Net::HTTPClientSession& httpSession = session(reused);
 	// Every step that waits gets the time that is left: the connection, the
 	// request, the head of the answer and each read of its body.
 	const Poco::Timespan sendTime = left(deadline, method);
-	httpSession.setTimeout(sendTime);
-	const auto bound = [&httpSession, &deadline, &method]()
+	bool reused = false;
+	session(reused).setTimeout(sendTime);
+	const auto bound = [this, &deadline, &method]()
 	{
 		const Poco::Timespan remaining = left(deadline, method);
-		if (httpSession.connected()) httpSession.socket().setReceiveTimeout(remaining);
+		if (_pSession->connected()) _pSession->socket().setReceiveTimeout(remaining);
 	};
-	if (httpSession.connected())
+	if (_pSession->connected())
 	{
-		httpSession.socket().setSendTimeout(sendTime);
-		httpSession.socket().setReceiveTimeout(sendTime);
+		_pSession->socket().setSendTimeout(sendTime);
+		_pSession->socket().setReceiveTimeout(sendTime);
 	}
 	Poco::Net::HTTPResponse response;
 	std::istream* pStream = nullptr;
@@ -343,18 +408,28 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	std::unique_ptr<Impl::Watchdog> pWatchdog;
 	try
 	{
-		std::ostream& os = httpSession.sendRequest(httpRequest);
-		pWatchdog = std::make_unique<Impl::Watchdog>(httpSession.socket(), deadline);
+		std::ostream& os = _pSession->sendRequest(httpRequest);
+		pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), deadline);
 		os << body;
 		os.flush();
 		if (os.bad())
 		{
-			if (httpSession.networkException() != nullptr) httpSession.networkException()->rethrow();
-			throw Poco::IOException("Cannot send the request to the MCP endpoint");
+			// The server may have answered without reading the whole request,
+			// and closed the connection, see RFC 9112, section 9.5. A 408 on a
+			// kept connection only says that its time was over.
+			pStream = receiveEarlyAnswer(_pSession, httpRequest, response);
+			if (pStream == nullptr || (reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT))
+			{
+				if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
+				throw Poco::IOException("Cannot send the request to the MCP endpoint");
+			}
 		}
-		sent = true;
-		bound();
-		pStream = &httpSession.receiveResponse(response);
+		else
+		{
+			sent = true;
+			bound();
+			pStream = &_pSession->receiveResponse(response);
+		}
 	}
 	catch (const Poco::IOException&)
 	{
@@ -412,17 +487,27 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			}
 			// A chunked stream that broke off ends as if it were complete; the
 			// session knows better.
-			if (httpSession.networkException() != nullptr) httpSession.networkException()->rethrow();
+			if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
 			throw Poco::IOException("The MCP event stream ended before the reply to " + method);
 		}
 
-		const std::string text = Impl::readBody(*pStream, maxSize, bound);
+		std::string text;
+		try
+		{
+			text = Impl::readBody(*pStream, maxSize, bound);
+		}
+		catch (const Poco::IOException&)
+		{
+			// The status of a refusal says enough. A server that has not read
+			// the whole request ends its answer with a reset.
+			if (success) throw;
+		}
 		// A body that broke off reads as a shorter one: the watchdog, the
 		// session or the length the answer promised tells.
 		if (pWatchdog->fired()) throw noReply(method);
-		if (Impl::brokeOff(httpSession, response, text.size()))
+		if (success && Impl::brokeOff(*_pSession, response, text.size()))
 		{
-			if (httpSession.networkException() != nullptr) httpSession.networkException()->rethrow();
+			if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
 			throw Poco::IOException("The answer of the MCP endpoint to " + method + " broke off");
 		}
 		pWatchdog.reset();

@@ -20,7 +20,12 @@
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/HTTP/ServerTransport.h"
+#include "Poco/Net/HTMLForm.h"
 #include "Poco/Net/HTTPClientSession.h"
+#include "Poco/Net/HTTPServerRequest.h"
+#include "Poco/Net/HTTPServerRequestImpl.h"
+#include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
@@ -49,6 +54,7 @@
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
 #include "Poco/Timestamp.h"
+#include <atomic>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -64,7 +70,9 @@ using Poco::AI::MCP::MCPException;
 using Poco::AI::MCP::ErrorCode;
 using Poco::AI::MCP::RequestContext;
 using Poco::AI::MCP::HTTP::HTTPClient;
+using Poco::AI::MCP::HTTP::OAuthClient;
 using Poco::AI::MCP::HTTP::EventStreamReader;
+using Poco::AI::MCP::HTTP::ServerTransport;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 
@@ -209,6 +217,112 @@ namespace
 		cut = reader.cut();
 		return result;
 	}
+
+
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	void sendObject(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& json)
+	{
+		response.setStatusAndReason(status);
+		response.setContentType("application/json");
+		response.sendBuffer(json.data(), json.size());
+	}
+
+
+	void answerAndReset(Poco::Net::HTTPServerRequest& request, const std::string& answer)
+		/// Closes the connection after the answer, with a part of the request
+		/// unread: what ends the answer is a reset.
+	{
+		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
+		(void) socket.poll(Poco::Timespan(1, 0), Poco::Net::Socket::SELECT_READ);
+		socket.close();
+	}
+
+
+	[[nodiscard]] bool refuseExpiredToken(const std::string& base, bool withLength, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		/// Stands in for an endpoint that takes the token "good" only, and
+		/// refuses a request with another one before it has read the body, and
+		/// for its authorization server, which issues that token for the
+		/// refresh token "r1". Returns false for a request with the token.
+	{
+		const std::string path = request.getURI();
+		if (path == "/mcp")
+		{
+			if (request.get("Authorization", "") == "Bearer good") return false;
+			if (withLength)
+			{
+				response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED);
+				response.set("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+				response.setContentLength(0);
+				response.send();
+			}
+			else answerAndReset(request, "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer error=\"invalid_token\"\r\n\r\nThe token has expired");
+		}
+		else if (path == "/.well-known/oauth-protected-resource/mcp")
+		{
+			sendObject(response, Poco::Net::HTTPResponse::HTTP_OK, "{\"resource\":\"" + base + "/mcp\",\"authorization_servers\":[\"" + base + "\"]}");
+		}
+		else if (path == "/.well-known/oauth-authorization-server")
+		{
+			sendObject(response, Poco::Net::HTTPResponse::HTTP_OK, "{\"issuer\":\"" + base + "\",\"authorization_endpoint\":\"" + base + "/authorize\","
+				"\"token_endpoint\":\"" + base + "/token\",\"response_types_supported\":[\"code\"],\"code_challenge_methods_supported\":[\"S256\"],"
+				"\"token_endpoint_auth_methods_supported\":[\"none\"]}");
+		}
+		else if (path == "/token")
+		{
+			const Poco::Net::HTMLForm form(request, request.stream());
+			if (form.get("grant_type", "") == "refresh_token" && form.get("refresh_token", "") == "r1" && form.get("client_id", "") == "client")
+			{
+				sendObject(response, Poco::Net::HTTPResponse::HTTP_OK, "{\"access_token\":\"good\",\"token_type\":\"Bearer\",\"expires_in\":3600}");
+			}
+			else sendObject(response, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, "{\"error\":\"invalid_grant\"}");
+		}
+		else
+		{
+			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_NOT_FOUND);
+			response.setContentLength(0);
+			response.send();
+		}
+		return true;
+	}
+
+
+	[[nodiscard]] std::shared_ptr<OAuthClient> withExpiredToken(const std::string& base)
+		/// An OAuth client that has an expired token and a refresh token, and
+		/// no user to ask.
+	{
+		OAuthClient::Params params;
+		params.redirectURI = "http://127.0.0.1:9/callback";
+		params.registrations.push_back({base, "client", "", ""});
+		auto pOAuth = std::make_shared<OAuthClient>(Poco::URI(base + "/mcp"), params, [](const std::string&) -> std::string
+		{
+			throw Poco::IllegalStateException("nobody is there");
+		});
+		OAuthClient::Tokens tokens;
+		tokens.accessToken = "expired";
+		tokens.refreshToken = "r1";
+		tokens.issuer = base;
+		pOAuth->setTokens(tokens);
+		return pOAuth;
+	}
+
+
+	[[nodiscard]] std::string refusalOf(HTTPClient& client, std::size_t size)
+		/// The text of the HTTPException for a call with an argument of that size.
+	{
+		Object::Ptr pArgs = new Object;
+		pArgs->set("message", std::string(size, 'x'));
+		try
+		{
+			(void) client.callTool("echo", pArgs);
+		}
+		catch (const Poco::Net::HTTPException& exc)
+		{
+			return exc.displayText();
+		}
+		return std::string();
+	}
+#endif
 
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
@@ -877,6 +991,130 @@ void HTTPTest::testLostAnswerNotRepeated()
 }
 
 
+void HTTPTest::testEarlyUnauthorized()
+{
+	// The host refuses an expired token before it has read the request, and
+	// closes the connection. The client finds the 401 whether it has sent the
+	// whole request or not, also one without a length, which ends with a
+	// reset: it renews the token and sends the request again.
+	// Not on Windows: there a reset discards what has not been read.
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	for (const std::size_t size: {std::size_t(100000), std::size_t(1000000)})
+	{
+		for (const bool withLength: {true, false})
+		{
+			Server server;
+			buildServer(server);
+			TestHTTPHost host(server);
+			host.setInterceptor([&host, withLength](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+			{
+				return refuseExpiredToken("http://127.0.0.1:" + std::to_string(host.port()), withLength, request, response);
+			});
+			host.start();
+			const std::string text(size, 'x');
+			Object::Ptr pArgs = new Object;
+			pArgs->set("message", text);
+			for (int i = 0; i < 5; ++i)
+			{
+				HTTPClient client{Poco::URI(host.url())};
+				client.setOAuthClient(withExpiredToken("http://127.0.0.1:" + std::to_string(host.port())));
+				assertTrue(firstText(client.callTool("echo", pArgs)) == text);
+			}
+			assertEqual(5u, static_cast<unsigned>(host.bodies().size()));
+		}
+	}
+#endif
+}
+
+
+void HTTPTest::testEarlyTooLarge()
+{
+	// The server transport refuses a body over its limit without reading it,
+	// and the connection is closed while the rest is on its way: the caller
+	// sees the 413, not the write that failed.
+	// Not on Windows: there a reset discards what has not been read.
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	Server server;
+	buildServer(server);
+	const ServerTransport transport;
+	const std::size_t size = 4 * ServerTransport::Params().maxMessageSize;
+	const TestHTTPHost::Interceptor handle = [&server, &transport](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		transport.handle(server, request, response);
+		return true;
+	};
+	TestHTTPHost host(server);
+	host.setInterceptor(handle);
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	for (int i = 0; i < 5; ++i)
+	{
+		assertTrue(refusalOf(client, size).find("HTTP 413") != std::string::npos);
+	}
+
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	TestHTTPHost secureHost(server);
+	secureHost.setInterceptor(handle);
+	secureHost.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+	Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+	HTTPClient secureClient(Poco::URI("https://127.0.0.1:" + std::to_string(secureHost.port()) + "/mcp"), [pContext](const Poco::URI& uri)
+	{
+		return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
+	});
+	for (int i = 0; i < 5; ++i)
+	{
+		assertTrue(refusalOf(secureClient, size).find("HTTP 413") != std::string::npos);
+	}
+#endif
+#endif
+}
+
+
+void HTTPTest::testEarlyTimeout()
+{
+	// The host gives up on the second request, on the kept connection: it
+	// answers 408 and closes the connection. The request is too large for the
+	// buffers of the connection, so the client knows that the host has not
+	// got it, and sends it again on another one.
+	Server server;
+	buildServer(server);
+	const std::size_t size = 8 * ServerTransport::Params().maxMessageSize;
+	ServerTransport::Params params;
+	params.maxMessageSize = 2 * size;
+	const ServerTransport transport(params);
+	std::atomic<int> timedOut{2};
+	TestHTTPHost host(server);
+	host.setInterceptor([&host, &server, &transport, &timedOut](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		if (host.requests() == timedOut.load())
+		{
+			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT);
+			response.setContentLength(0);
+			response.setKeepAlive(false);
+			response.send();
+		}
+		else transport.handle(server, request, response);
+		return true;
+	});
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	assertEqual(std::string("one"), firstText(client.callTool("echo", args("{\"message\":\"one\"}"))));
+	Object::Ptr pArgs = args("{\"message\":\"two\"}");
+	pArgs->set("padding", std::string(size, 'x'));
+	assertEqual(std::string("two"), firstText(client.callTool("echo", pArgs)));
+	assertEqual(3, host.requests());
+
+	// To the first request of a connection a 408 is the answer.
+	// Not on Windows: there a reset discards what has not been read.
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	timedOut = 4;
+	HTTPClient newClient{Poco::URI(host.url())};
+	assertTrue(refusalOf(newClient, size).find("HTTP 408") != std::string::npos);
+	assertEqual(4, host.requests());
+#endif
+}
+
+
 void HTTPTest::testAnswersRefused()
 {
 	// A 202 to a request, the reply to another id, a body that is not JSON,
@@ -1414,6 +1652,9 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testDeadlineOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testStaleKeepAlive);
 	CppUnit_addTest(pSuite, HTTPTest, testLostAnswerNotRepeated);
+	CppUnit_addTest(pSuite, HTTPTest, testEarlyUnauthorized);
+	CppUnit_addTest(pSuite, HTTPTest, testEarlyTooLarge);
+	CppUnit_addTest(pSuite, HTTPTest, testEarlyTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testAnswersRefused);
 	CppUnit_addTest(pSuite, HTTPTest, testBodyBreaksOff);
 	CppUnit_addTest(pSuite, HTTPTest, testHeaderMismatch);

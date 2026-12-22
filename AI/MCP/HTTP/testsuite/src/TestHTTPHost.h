@@ -38,10 +38,12 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Thread.h"
+#include "Poco/ThreadPool.h"
 #include "Poco/Event.h"
 #include "Poco/Condition.h"
 #include "Poco/Mutex.h"
 #include <atomic>
+#include <functional>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -88,6 +90,10 @@ public:
 		FAULT_FORBIDDEN         /// Answers 403 with an error for the request, and no challenge
 	};
 
+	using Interceptor = std::function<bool (Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse&)>;
+		/// Gets a request before its body is read. Returns true if it has
+		/// answered the request.
+
 	explicit TestHTTPHost(Poco::AI::MCP::Server& server, ReplyMode replyMode = REPLY_JSON):
 		_state(server, replyMode)
 	{
@@ -98,15 +104,16 @@ public:
 		stop();
 	}
 
-	void start()
+	void start(const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)))
+		/// Starts the host, on a listening socket of its own if the caller
+		/// brings none, e.g. one for TLS.
 	{
 		if (!_pHttpServer.isNull()) return;
 		Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
 		pParams->setAutoDecodeHeaders(false);
 		if (_state.fault == FAULT_STALE_KEEP_ALIVE) pParams->setKeepAlive(false);
-		Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
 		_port = socket.address().port();
-		_pHttpServer = new Poco::Net::HTTPServer(new Factory(_state), socket, pParams);
+		_pHttpServer = new Poco::Net::HTTPServer(new Factory(_state), _threadPool, socket, pParams);
 		_pHttpServer->start();
 	}
 
@@ -132,6 +139,10 @@ public:
 	{
 		_state.fault = fault;
 	}
+
+	void setInterceptor(const Interceptor& interceptor);
+		/// Sets a function that gets each request before the host does; call
+		/// before start().
 
 	Poco::UInt16 port() const
 	{
@@ -191,6 +202,7 @@ private:
 		Poco::AI::MCP::HTTP::ServerTransport transport;
 		ReplyMode replyMode;
 		Fault fault = FAULT_NONE;
+		Interceptor interceptor;
 		std::atomic<int> requests{0};
 		mutable Poco::FastMutex mutex;
 		Poco::Net::NameValueCollection lastHeaders;
@@ -242,6 +254,7 @@ private:
 				_state.lastHeaders.clear();
 				for (const auto& header: request) _state.lastHeaders.add(header.first, header.second);
 			}
+			if (_state.interceptor && _state.interceptor(request, response)) return;
 
 			std::string body;
 			Poco::StreamCopier::copyToString(request.stream(), body);
@@ -573,6 +586,9 @@ private:
 
 	State _state;
 	Poco::UInt16 _port = 0;
+	Poco::ThreadPool _threadPool;
+		/// Its threads end with the host: OpenSSL frees what it keeps for a
+		/// thread when the thread ends.
 	Poco::SharedPtr<Poco::Net::HTTPServer> _pHttpServer;
 };
 
@@ -580,6 +596,12 @@ private:
 //
 // inlines
 //
+inline void TestHTTPHost::setInterceptor(const Interceptor& interceptor)
+{
+	_state.interceptor = interceptor;
+}
+
+
 inline void TestHTTPHost::Handler::trickleAfter(Poco::Net::HTTPServerRequest& request, const std::string& start, Poco::Event& stopping)
 {
 	Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();

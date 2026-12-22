@@ -57,7 +57,11 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// the request with a Poco::ProtocolException. A JSON-RPC error in a 400
 	/// or 404 answer becomes an MCPException with the error's code; any other
 	/// status that is not 200 becomes a Poco::Net::HTTPException with the
-	/// status and the start of the body. Replies are limited in size.
+	/// status and the start of the body. This holds also for a server that
+	/// answers before it has read the whole request and then closes the
+	/// connection, e.g. with a 413; on Windows, though, a reset of the
+	/// connection discards an answer that has not been read, and the request
+	/// fails with a Poco::Net::NetException. Replies are limited in size.
 	/// The whole request, from sending it to the end of its reply, must take
 	/// no longer than the client's timeout: a reply that trickles in times
 	/// out too. The client shuts the connection down at the deadline, from a

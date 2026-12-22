@@ -41,6 +41,9 @@ public:
 	void testDeadlineOverTLS();
 	void testStaleKeepAlive();
 	void testLostAnswerNotRepeated();
+	void testEarlyUnauthorized();
+	void testEarlyTooLarge();
+	void testEarlyTimeout();
 	void testAnswersRefused();
 	void testBodyBreaksOff();
 	void testHeaderMismatch();
