@@ -59,6 +59,7 @@
 #include <functional>
 #include <istream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <algorithm>
 #include <set>
@@ -2811,6 +2812,13 @@ void ChatServiceTest::testEndpointRefusals()
 		assertEqual(405, refused.status);
 		assertEqual(allowed, refused.headers.get("Allow", ""));
 	}
+
+	// The largest limit there is refuses no body.
+	params.maxBodySize = std::numeric_limits<std::size_t>::max();
+	params.maxChatBodySize = std::numeric_limits<std::size_t>::max();
+	Host unlimited(service, params);
+	assertEqual(200, unlimited.send("POST", "models", "{\"model\":\"m1\"}", "root", true).status);
+	assertEqual(200, unlimited.send("POST", "chat/stream", HELLO).status);
 }
 
 

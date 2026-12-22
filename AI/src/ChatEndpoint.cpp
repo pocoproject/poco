@@ -216,7 +216,7 @@ namespace
 		{
 			throw Refusal("the body is not JSON", Poco::Net::HTTPResponse::HTTP_UNSUPPORTED_MEDIA_TYPE);
 		}
-		if (request.hasContentLength() && request.getContentLength64() > static_cast<Poco::Int64>(maxSize))
+		if (request.hasContentLength() && static_cast<Poco::UInt64>(request.getContentLength64()) > maxSize)
 		{
 			throw Refusal("the body is larger than the limit", Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
 		}
