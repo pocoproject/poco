@@ -444,6 +444,12 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 					if (block.pCitations.isNull()) block.pCitations = new Array;
 					block.pCitations->add(pDelta->get("citation"));
 				}
+				else if (deltaType == "compaction_delta" && !block.pStart.isNull())
+				{
+					// The members the start event left null. The type of the
+					// delta does not stay: blockObject() sets that of the block.
+					mergeMembers(*block.pStart, pDelta);
+				}
 			}
 			else if (type == "message_delta")
 			{

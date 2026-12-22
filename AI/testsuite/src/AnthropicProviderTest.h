@@ -52,6 +52,7 @@ public:
 	void testCutToolCall();
 	void testThinkingSignatures();
 	void testBlocksAsTheyCame();
+	void testCompaction();
 	void testRefusal();
 	void testStopReasons();
 	void testUnknownStopReason();

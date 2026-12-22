@@ -38,12 +38,13 @@ class AI_API AnthropicProvider: public LLMProvider
 	///
 	/// The assistant turn a call returns carries every block the model
 	/// produced, in its order and with its members as they came: thinking and
-	/// redacted thinking with their signatures, citations, and blocks of types
-	/// this provider does not know. The API requires the turns back as they
-	/// came. Send the whole conversation back unchanged, with the same system
-	/// prompt and tools: a change makes replayed thinking invalid. Left out
-	/// is only what the API would refuse back: a thinking block without its
-	/// signature, and a text block with nothing but whitespace.
+	/// redacted thinking with their signatures, citations, the summary of a
+	/// compaction, and blocks of types this provider does not know. The API
+	/// requires the turns back as they came. Send the whole conversation back
+	/// unchanged, with the same system prompt and tools: a change makes
+	/// replayed thinking invalid. Left out is only what the API would refuse
+	/// back: a thinking block without its signature, and a text block with
+	/// nothing but whitespace.
 	///
 	/// An answer that ends for a reason this provider does not know is not
 	/// kept, like a refused one: the ChatResult has neither a turn nor tool

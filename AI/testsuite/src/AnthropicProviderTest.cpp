@@ -256,6 +256,27 @@ namespace
 	}
 
 
+	CannedServer::Response answerToCompacted(const std::string& requestBody)
+		/// Answers with a compaction of the conversation, until a request
+		/// ends with the summary.
+	{
+		const Array::Ptr pMessages = parse(requestBody)->getArray("messages");
+		const Object::Ptr pLast = pMessages->getObject(static_cast<unsigned>(pMessages->size() - 1));
+		if (pLast->isArray("content"))
+		{
+			const Object::Ptr pBlock = pLast->getArray("content")->getObject(0);
+			if (pBlock->getValue<std::string>("type") == "compaction" && pBlock->get("content").isString()) return CannedServer::makeResponse(200, SSE, textStream());
+		}
+		return CannedServer::makeResponse(200, SSE,
+			sse("message_start", R"({"type":"message_start","message":{"usage":{"input_tokens":3}}})")
+			+ sse("content_block_start", R"({"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null,"encrypted_content":null}})")
+			+ sse("content_block_delta", R"({"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"The user wants a map.","encrypted_content":"opaque=="}})")
+			+ sse("content_block_stop", R"({"type":"content_block_stop","index":0})")
+			+ sse("message_delta", R"({"type":"message_delta","delta":{"stop_reason":"compaction"},"usage":{"output_tokens":9}})")
+			+ sse("message_stop", R"({"type":"message_stop"})"));
+	}
+
+
 	std::string withStopReason(std::string stream, const std::string& reason)
 		/// The stream with another stop reason.
 	{
@@ -1510,6 +1531,27 @@ void AnthropicProviderTest::testBlocksAsTheyCame()
 }
 
 
+void AnthropicProviderTest::testCompaction()
+{
+	// The turn holds the summary as it came. It is no text of the answer.
+	CannedServer server(answerToCompacted);
+	AnthropicProvider provider(params(server.baseUrl()));
+	ChatRequest request = userRequest("Draw a map");
+	Events events;
+	Cancellation cancellation;
+	const ChatResult compacted = provider.chat(request, events.callback(), cancellation);
+	assertTrue(compacted.stopReason == StopReason::PAUSED);
+	assertTrue(compacted.text.empty());
+	assertTrue(events.events.empty());
+	std::ostringstream content;
+	compacted.assistantMessage->getArray("content")->stringify(content);
+	assertEqual(std::string(R"([{"type":"compaction","content":"The user wants a map.","encrypted_content":"opaque=="}])"), content.str());
+
+	request.messages.add(compacted.assistantMessage);
+	assertEqual(std::string("Hello"), provider.chat(request, events.callback(), cancellation).text);
+}
+
+
 void AnthropicProviderTest::testRefusal()
 {
 	// A refused answer is not kept, and the explanation comes with the result.
@@ -1627,6 +1669,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCutToolCall);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testThinkingSignatures);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testBlocksAsTheyCame);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testCompaction);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStopReasons);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
