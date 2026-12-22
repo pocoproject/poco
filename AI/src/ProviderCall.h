@@ -160,10 +160,11 @@ private:
 	/// timeout bounds the call as a whole, unless it is zero. api names the
 	/// API in the exceptions.
 	///
-	/// Throws Poco::Net::HTTPException for an HTTP error status,
-	/// Poco::DataFormatException for an answer that is no listing,
-	/// Poco::TimeoutException when the timeout has passed before the end of
-	/// the answer, and the exceptions of the call.
+	/// Throws Poco::NotImplementedException for a status that says that the
+	/// server has no listing (404, 405 or 501), Poco::Net::HTTPException for
+	/// another HTTP error status, Poco::DataFormatException for an answer that
+	/// is no listing, Poco::TimeoutException when the timeout has passed
+	/// before the end of the answer, and the exceptions of the call.
 
 
 [[nodiscard]] FailureCode failureCodeOf(int status, const std::string& body);

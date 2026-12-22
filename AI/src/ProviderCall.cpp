@@ -265,6 +265,10 @@ std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& 
 		call.send(std::string(), cancellation);
 		std::istream& stream = call.receive();
 		const int status = static_cast<int>(call.response().getStatus());
+		if (status == Poco::Net::HTTPResponse::HTTP_NOT_FOUND || status == Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED || status == Poco::Net::HTTPResponse::HTTP_NOT_IMPLEMENTED)
+		{
+			throw Poco::NotImplementedException("The server has no model listing", call.request().getHost(), status);
+		}
 		if (status != Poco::Net::HTTPResponse::HTTP_OK)
 		{
 			throw Poco::Net::HTTPException(Poco::format("%s API error %d", api, status), excerpt(readAtMost(stream, MAX_ERROR_SIZE, bound)), status);

@@ -119,9 +119,10 @@ public:
 		/// ids, sorted. Models whose id contains "embed" are left out: they
 		/// appear in the same list but cannot answer a chat request.
 		///
-		/// Throws Poco::Net::HTTPException for an HTTP error status,
-		/// Poco::DataFormatException for a malformed response and
-		/// Poco::TimeoutException when the response has not ended within
+		/// Throws Poco::NotImplementedException for a server without a listing
+		/// (HTTP 404, 405 or 501), Poco::Net::HTTPException for another HTTP
+		/// error status, Poco::DataFormatException for a malformed response
+		/// and Poco::TimeoutException when the response has not ended within
 		/// Params::timeout.
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;

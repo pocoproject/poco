@@ -657,17 +657,28 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 	{
 		try
 		{
-			models = createProvider(settings, candidate, std::string(), timeout)->listModels(cancellation);
-			status.reachable = true;
-			status.modelCount = models.size();
-			if (candidates.size() > 1) status.detail = withoutUserInfo(candidate);
-			server = candidate;
-			return status;
+			const std::shared_ptr<LLMProvider> pProvider = createProvider(settings, candidate, std::string(), timeout);
+			try
+			{
+				models = pProvider->listModels(cancellation);
+				server = candidate;
+				break;
+			}
+			catch (const Poco::NotImplementedException&)
+			{
+				// It answers, but one that lists its models goes first: a proxy
+				// without its model server has no listing either.
+				if (server.empty()) server = candidate;
+			}
 		}
 		catch (const Poco::Exception& exc)
 		{
-			// A cancelled question tells nothing of the server.
-			if (cancellation.cancelled()) break;
+			// A search that is cancelled before its end tells nothing.
+			if (cancellation.cancelled())
+			{
+				server.clear();
+				break;
+			}
 			if (logger.warning())
 			{
 				logger.warning("AI provider %s does not answer at %s: %s", settings.name, withoutUserInfo(candidate), exc.displayText());
@@ -676,8 +687,10 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + exc.displayText();
 		}
 	}
-	models.clear();
-	status.detail = failures;
+	status.reachable = !server.empty();
+	status.modelCount = models.size();
+	if (!status.reachable) status.detail = failures;
+	else if (candidates.size() > 1) status.detail = withoutUserInfo(server);
 	return status;
 }
 

@@ -55,7 +55,8 @@ struct AI_API ProviderSettings
 	std::vector<std::string> servers;
 		/// Hosts tried in turn in place of a placeholder in the base URL, a
 		/// name in brackets such as [server], e.g. http://[server]:11434/v1:
-		/// the first that answers serves the chat.
+		/// the first that lists its models serves the chat, or the first that
+		/// answers when none has a listing.
 
 	std::vector<std::string> models;
 		/// The models the chat offers; empty to offer what the provider lists.
@@ -163,7 +164,7 @@ struct AI_API ProviderStatus
 		/// last changed.
 
 	bool reachable = false;
-		/// Whether it answered (when probed).
+		/// Whether it answered (when probed), if only that it has no listing.
 
 	std::string detail;
 		/// Why not, or which server answered.

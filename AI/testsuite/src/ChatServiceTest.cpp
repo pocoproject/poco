@@ -98,6 +98,8 @@ namespace
 		std::vector<std::string> models{"m1", "m2"};
 		std::set<std::string> unreachable;
 			/// The base URLs whose servers do not answer.
+		std::set<std::string> unlisted;
+			/// The base URLs whose servers have no listing of their models.
 		std::vector<std::string> listings;
 			/// The base URLs asked for models.
 		std::vector<std::string> calls;
@@ -171,6 +173,7 @@ namespace
 					const Poco::URI uri(_baseUrl);
 					throw Poco::Net::ConnectionRefusedException(uri.getHost() + ":" + std::to_string(uri.getPort()));
 				}
+				if (_pState->unlisted.contains(_baseUrl)) throw Poco::NotImplementedException("The server has no model listing");
 				hold = _pState->holdListings;
 			}
 			if (hold)
@@ -1058,6 +1061,70 @@ void ChatServiceTest::testFailover()
 	service.chat(conversation, who("alice"), "c1", none.sink());
 	assertEqual(std::string("error,done"), none.types());
 	assertTrue(none.list[0]->getValue<std::string>("content").find("No server") != std::string::npos);
+}
+
+
+void ChatServiceTest::testProviderWithoutListing()
+{
+	auto pState = std::make_shared<FakeState>();
+	pState->unlisted = {"http://a:11434/v1", "http://b:11434/v1"};
+	pState->unreachable.insert("http://d:11434/v1");
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = "http://[server]:11434/v1";
+	lab.servers = {"a", "b", "c"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), fakeParams(pState));
+
+	// A server that lists its models goes before one that cannot.
+	const ProviderStatus listed = service.retry("lab");
+	assertTrue(listed.reachable);
+	assertEqual(std::string("http://c:11434/v1"), listed.detail);
+	assertEqual(2u, static_cast<unsigned>(listed.modelCount));
+
+	// When none can, the first that answers serves the model selected.
+	lab.servers = {"d", "a", "b"};
+	service.configure({lab});
+	assertTrue(service.models().empty());
+	assertTrue(service.models().empty());
+	assertEqual(6u, static_cast<unsigned>(pState->listed().size()));
+	const ProviderStatus status = service.providerStatus()[0];
+	assertTrue(status.probed && status.reachable);
+	assertEqual(std::string("http://a:11434/v1"), status.detail);
+	assertEqual(0u, static_cast<unsigned>(status.modelCount));
+	Array conversation = conversationOf("hi");
+	Events unselected;
+	service.chat(conversation, who("alice"), "c1", unselected.sink());
+	assertEqual(std::string("error,done"), unselected.types());
+	service.selectModel("m9");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	assertEqual(std::string("text,done"), events.types());
+	assertEqual(std::string("http://a:11434/v1|m9"), pState->called().back());
+
+	// A search that is cancelled does not settle for the first that answers.
+	lab.servers = {"a", "c"};
+	service.configure({lab});
+	pState->holdListings = true;
+	Turn turn(service, "alice", "c1");
+	Poco::Thread thread;
+	thread.start(turn);
+	assertTrue(pState->listingStarted.tryWait(10000));
+	assertEqual(1, service.cancel("alice", "c1"));
+	thread.join();
+	assertEqual(std::string("done"), turn.events.types());
+	assertTrue(!service.providerStatus()[0].probed);
+	pState->releaseListings.set();
+	Events next;
+	service.chat(conversation, who("alice"), "c1", next.sink());
+	assertEqual(std::string("http://c:11434/v1|m9"), pState->called().back());
+
+	// A provider that cannot be created answers nothing.
+	ChatService::Params params;
+	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<LLMProvider>
+	{
+		throw Poco::NotImplementedException("no such provider here");
+	};
+	ChatService none(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
+	assertTrue(!none.retry("lab").reachable);
 }
 
 
@@ -2467,6 +2534,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
+	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testOneProbeAtATime);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProbeOfChangedSettings);

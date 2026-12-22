@@ -928,6 +928,22 @@ void OpenAIProviderTest::testListModels()
 	catch (const Poco::DataFormatException&)
 	{
 	}
+
+	// The answers of a server that has no listing.
+	for (const int status: {404, 405, 501})
+	{
+		CannedServer without(CannedServer::makeResponse(status, "text/plain", "no such route"));
+		OpenAIProvider unlisted(params(without.baseUrl()));
+		try
+		{
+			(void) unlisted.listModels(cancellation);
+			fail("a server without a listing lists no models");
+		}
+		catch (const Poco::NotImplementedException& exc)
+		{
+			assertEqual(status, exc.code());
+		}
+	}
 }
 
 

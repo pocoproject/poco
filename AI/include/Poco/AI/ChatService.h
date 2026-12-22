@@ -57,10 +57,12 @@ class AI_API ChatService
 	/// before it takes effect.
 	///
 	/// A provider without a list of models offers what it lists itself; the
-	/// list is asked for when it is needed and kept for a while. A provider
-	/// whose base URL has a placeholder for its server, e.g.
+	/// list is asked for when it is needed and kept for a while. One that has
+	/// no listing either needs a model from selectModel(). A provider whose
+	/// base URL has a placeholder for its server, e.g.
 	/// http://[server]:11434/v1, is reached at the first of its servers that
-	/// answers, which the service keeps until a call fails to connect.
+	/// lists its models, or at the first that answers when none has a listing.
+	/// The service keeps this server until a call fails to connect.
 	///
 	/// A key goes only to the address it belongs to. configure() keeps the key
 	/// of a provider only while its base URL and servers stay the same. A
