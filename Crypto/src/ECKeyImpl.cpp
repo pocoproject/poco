@@ -108,23 +108,23 @@ ECKeyImpl::ECKeyImpl(const std::string& publicKeyFile,
 	const std::string& privateKeyPassphrase): KeyPairImpl("ec", KT_EC_IMPL), _pEVPPKey(nullptr)
 {
 	EVP_PKEY* pKey = nullptr;
-	if (EVPPKey::loadKey(&pKey, PEM_read_PrivateKey, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, privateKeyFile, privateKeyPassphrase))
+	if (EVPPKey::loadKey(&pKey, PEM_read_bio_PrivateKey, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
 	{
 		_pEVPPKey = pKey;
 		safeCheckEC(Poco::format("ECKeyImpl(%s, %s, %s)",
 			publicKeyFile, privateKeyFile, privateKeyPassphrase.empty() ? privateKeyPassphrase : std::string("***")),
-			"PEM_read_PrivateKey()");
+			"PEM_read_bio_PrivateKey()");
 		return;
 	}
 
-	if (!EVPPKey::loadKey(&pKey, PEM_read_PUBKEY, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, publicKeyFile))
+	if (!EVPPKey::loadKey(&pKey, PEM_read_bio_PUBKEY, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), publicKeyFile))
 	{
 		throw OpenSSLException("ECKeyImpl(const string&, const string&, const string&");
 	}
 	_pEVPPKey = pKey;
 	safeCheckEC(Poco::format("ECKeyImpl(%s, %s, %s)",
 		publicKeyFile, privateKeyFile, privateKeyPassphrase.empty() ? privateKeyPassphrase : std::string("***")),
-		"PEM_read_PUBKEY()");
+		"PEM_read_bio_PUBKEY()");
 }
 
 
@@ -319,22 +319,22 @@ ECKeyImpl::ECKeyImpl(const std::string& publicKeyFile,
 	const std::string& privateKeyFile,
 	const std::string& privateKeyPassphrase): KeyPairImpl("ec", KT_EC_IMPL), _pEC(nullptr)
 {
-	if (EVPPKey::loadKey(&_pEC, PEM_read_PrivateKey, EVP_PKEY_get1_EC_KEY, privateKeyFile, privateKeyPassphrase))
+	if (EVPPKey::loadKey(&_pEC, PEM_read_bio_PrivateKey, EVP_PKEY_get1_EC_KEY, privateKeyFile, privateKeyPassphrase))
 	{
 		checkEC(Poco::format("ECKeyImpl(%s, %s, %s)",
 			publicKeyFile, privateKeyFile, privateKeyPassphrase.empty() ? privateKeyPassphrase : std::string("***")),
-			"PEM_read_PrivateKey() or EVP_PKEY_get1_EC_KEY()");
+			"PEM_read_bio_PrivateKey() or EVP_PKEY_get1_EC_KEY()");
 		return; // private key is enough
 	}
 
 	// no private key, this must be public key only, otherwise throw
-	if (!EVPPKey::loadKey(&_pEC, PEM_read_PUBKEY, EVP_PKEY_get1_EC_KEY, publicKeyFile))
+	if (!EVPPKey::loadKey(&_pEC, PEM_read_bio_PUBKEY, EVP_PKEY_get1_EC_KEY, publicKeyFile))
 	{
 		throw OpenSSLException("ECKeyImpl(const string&, const string&, const string&");
 	}
 	checkEC(Poco::format("ECKeyImpl(%s, %s, %s)",
 		publicKeyFile, privateKeyFile, privateKeyPassphrase.empty() ? privateKeyPassphrase : std::string("***")),
-		"PEM_read_PUBKEY() or EVP_PKEY_get1_EC_KEY()");
+		"PEM_read_bio_PUBKEY() or EVP_PKEY_get1_EC_KEY()");
 }
 
 

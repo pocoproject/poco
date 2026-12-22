@@ -30,6 +30,7 @@
 #include <openssl/err.h>
 #include <sstream>
 #include <map>
+#include <memory>
 #include <type_traits>
 
 
@@ -198,17 +199,16 @@ private:
 
 	static int passCB(char* buf, int size, int, void* pass);
 
-	typedef EVP_PKEY* (*PEM_read_FILE_Key_fn)(FILE*, EVP_PKEY**, pem_password_cb*, void*);
 	typedef EVP_PKEY* (*PEM_read_BIO_Key_fn)(BIO*, EVP_PKEY**, pem_password_cb*, void*);
 	typedef void* (*EVP_PKEY_get_Key_fn)(EVP_PKEY*);
 
 	// The following load*() functions are used by both native and EVP_PKEY type key
-	// loading from BIO/FILE.
+	// loading from a file or a stream.
 	// When used for EVP key loading, getFunc is null (ie. native key is not extracted
 	// from the loaded EVP_PKEY).
 	template <typename K, typename F>
 	static bool loadKey(K** ppKey,
-		PEM_read_FILE_Key_fn readFunc,
+		PEM_read_BIO_Key_fn readFunc,
 		F getFunc,
 		const std::string& keyFile,
 		const std::string& pass = "")
@@ -224,29 +224,20 @@ private:
 		poco_check_ptr (ppKey);
 		poco_assert_dbg (!*ppKey);
 
-		FILE* pFile = nullptr;
+		std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(nullptr, &BIO_free);
 		if (!keyFile.empty())
 		{
 			if (!getFunc) *ppKey = (K*)EVP_PKEY_new();
 			EVP_PKEY* pKey = getFunc ? EVP_PKEY_new() : (EVP_PKEY*)*ppKey;
 			if (pKey)
 			{
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable:4996) // deprecation warnings
-#endif
-				pFile = fopen(keyFile.c_str(), "r");
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
-
-				if (pFile)
+				pBIO.reset(BIO_new_file(keyFile.c_str(), "rb"));
+				if (pBIO != nullptr)
 				{
 					pem_password_cb* pCB = &passCB;
 					void* pPassword = const_cast<char*>(pass.c_str());
-					if (readFunc(pFile, &pKey, pCB, pPassword))
+					if (readFunc(pBIO.get(), &pKey, pCB, pPassword))
 					{
-						fclose(pFile); pFile = nullptr;
 						if(getFunc)
 						{
 							*ppKey = (K*)getFunc(pKey);
@@ -280,7 +271,6 @@ private:
 	error:
 		std::string msg = Poco::format("EVPPKey::loadKey('%s')\n", keyFile);
 		getError(msg);
-		if (pFile) fclose(pFile);
 		throw OpenSSLException(msg);
 	}
 
