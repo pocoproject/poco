@@ -32,6 +32,7 @@ public:
 	void testCancel();
 	void testCancelOwnTurn();
 	void testSelect();
+	void testModelWithoutProvider();
 	void testConfigure();
 	void testKeyStaysAtItsAddress();
 	void testEnvironmentKey();

@@ -217,7 +217,9 @@ public:
 		/// Throws Poco::NotFoundException if the provider is not enabled.
 
 	void selectModel(const std::string& model);
-		/// Puts the model in use and stores the settings.
+		/// Puts the model in use and stores the settings. While no provider is
+		/// enabled, the model is kept for the first one that will be, unless
+		/// that has a list of models that does not name it.
 		///
 		/// Throws Poco::InvalidArgumentException if model is empty, and
 		/// Poco::NotFoundException if the provider in use has a list of

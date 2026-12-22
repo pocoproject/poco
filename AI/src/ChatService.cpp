@@ -543,10 +543,12 @@ void ChatService::normalize(ChatSettings& settings)
 	const std::optional<ProviderSettings> selected = find(settings, settings.provider);
 	if (!selected || !selected->enabled)
 	{
+		// A model that comes without a provider is meant for the first enabled
+		// one; the model of a provider that is gone is not.
+		if (!settings.provider.empty()) settings.model.clear();
 		const auto it = std::find_if(settings.providers.begin(), settings.providers.end(),
 			[](const ProviderSettings& entry) { return entry.enabled; });
 		settings.provider = it != settings.providers.end() ? it->name : std::string();
-		settings.model.clear();
 	}
 	const std::optional<ProviderSettings> active = find(settings, settings.provider);
 	if (active && !active->models.empty() && std::find(active->models.begin(), active->models.end(), settings.model) == active->models.end())

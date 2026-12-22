@@ -134,7 +134,9 @@ struct AI_API ChatSettings
 		/// The provider in use; empty for the first enabled one.
 
 	std::string model;
-		/// The model in use; empty for the first the provider offers.
+		/// The model in use; empty for the first the provider offers. Without
+		/// a provider it is the model of the first enabled one, unless that
+		/// has a list of models that does not name it.
 
 	[[nodiscard]] Poco::JSON::Object::Ptr toJSON() const;
 		/// Returns the settings as a JSON object, keys included, for the host

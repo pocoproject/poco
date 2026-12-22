@@ -1104,6 +1104,44 @@ void ChatServiceTest::testSelect()
 }
 
 
+void ChatServiceTest::testModelWithoutProvider()
+{
+	auto pState = std::make_shared<FakeState>();
+	std::vector<ChatSettings> stored;
+	ChatService::Params params = fakeParams(pState);
+	params.store = [&stored](const ChatSettings& settings) { stored.push_back(settings); };
+
+	// A model that comes without a provider is meant for the first enabled
+	// one, unless that has a list without it.
+	ChatSettings settings = settingsOf({entry("openai", false), entry("ollama", true)});
+	settings.model = "m2";
+	ChatService service(std::make_shared<ToolRegistry>(), settings, params);
+	assertEqual(std::string("ollama"), service.provider());
+	assertEqual(std::string("m2"), service.model());
+	Array conversation = conversationOf("hi");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	assertEqual(std::string("http://127.0.0.1:11434/v1|m2"), pState->called().back());
+	settings.providers[1].models = {"m1", "m2"};
+	assertEqual(std::string("m2"), ChatService(std::make_shared<ToolRegistry>(), settings, params).model());
+	settings.providers[1].models = {"m3"};
+	assertEqual(std::string("m3"), ChatService(std::make_shared<ToolRegistry>(), settings, params).model());
+
+	// The model of a provider that is not enabled is not.
+	settings.provider = "openai";
+	settings.providers[1].models.clear();
+	assertEqual(std::string(), ChatService(std::make_shared<ToolRegistry>(), settings, params).model());
+
+	// A model selected while no provider is enabled waits for the first one.
+	ChatService idle(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", false)}), params);
+	idle.selectModel("m2");
+	assertEqual(std::string("m2"), stored.back().model);
+	idle.configure({entry("ollama", true)});
+	assertEqual(std::string("ollama"), idle.provider());
+	assertEqual(std::string("m2"), idle.model());
+}
+
+
 void ChatServiceTest::testConfigure()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -2229,6 +2267,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelOwnTurn);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSelect);
+	CppUnit_addTest(pSuite, ChatServiceTest, testModelWithoutProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testConfigure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testKeyStaysAtItsAddress);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEnvironmentKey);
