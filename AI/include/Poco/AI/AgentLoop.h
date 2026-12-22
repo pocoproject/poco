@@ -178,7 +178,7 @@ public:
 		/// says what was left out.
 
 	[[nodiscard]] std::size_t getMaxImageSize() const;
-		/// Returns the limit of one image of a tool result.
+		/// Returns the limit of the images of a tool result together.
 
 	void setApprover(ToolApprover approver);
 		/// Sets the approver of tool calls; without one every call runs. An
