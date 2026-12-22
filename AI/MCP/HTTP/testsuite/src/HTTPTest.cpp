@@ -32,7 +32,6 @@
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Bugcheck.h"
-#include "Poco/Clock.h"
 #include "Poco/Runnable.h"
 #include "Poco/Thread.h"
 #endif
@@ -48,6 +47,7 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/Mutex.h"
+#include "Poco/Clock.h"
 #include "Poco/Timestamp.h"
 #include <limits>
 #include <memory>
@@ -212,18 +212,15 @@ namespace
 
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
-	class TrickleHeadServer: public Poco::Runnable
-		/// An https server for one request that trickles an answer head that
-		/// never ends, and records how the client ends the connection.
+	class TrickleServer: public Poco::Runnable
+		/// An https server for one request that sends the start of an answer
+		/// and then trickles a line of it that never ends, and records how
+		/// the client ends the connection.
 	{
 	public:
-		TrickleHeadServer():
-			_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext())
-		{
-			_thread.start(*this);
-		}
+		explicit TrickleServer(const std::string& start);
 
-		~TrickleHeadServer() override
+		~TrickleServer() override
 		{
 			try
 			{
@@ -235,8 +232,8 @@ namespace
 			}
 		}
 
-		TrickleHeadServer(const TrickleHeadServer&) = delete;
-		TrickleHeadServer& operator = (const TrickleHeadServer&) = delete;
+		TrickleServer(const TrickleServer&) = delete;
+		TrickleServer& operator = (const TrickleServer&) = delete;
 
 		[[nodiscard]] Poco::UInt16 port() const
 		{
@@ -273,7 +270,7 @@ namespace
 				{
 					head += c;
 				}
-				const int n = trickle(socket);
+				const int n = trickle(socket, _start);
 				// A TCP close also reads as 0; only a close_notify alert lets
 				// shutdown() return 1.
 				_closedByAlert = (n == 0 && socket.shutdown() == 1);
@@ -285,12 +282,11 @@ namespace
 		}
 
 	private:
-		static int trickle(Poco::Net::SecureStreamSocket& socket)
-			/// Sends a header value a byte at a time and reads in between until
-			/// the client ends the connection. Returns the result of that read,
-			/// or -1 if the client did not end it within 3 seconds.
+		static int trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start)
+			/// Sends the start and then a byte at a time and reads in between
+			/// until the client ends the connection. Returns the result of that
+			/// read, or -1 if the client did not end it within 3 seconds.
 		{
-			const std::string start("HTTP/1.1 200 OK\r\nX-Field: ");
 			socket.sendBytes(start.data(), static_cast<int>(start.size()));
 			const char value = 'v';
 			const Poco::Timespan interval(0, 50000);
@@ -308,11 +304,20 @@ namespace
 			return -1;
 		}
 
+		const std::string _start;
 		Poco::Net::SecureServerSocket _listener;
 		Poco::Thread _thread;
 		bool _joined = false;
 		bool _closedByAlert = false;
 	};
+
+
+	TrickleServer::TrickleServer(const std::string& start):
+		_start(start),
+		_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext())
+	{
+		_thread.start(*this);
+	}
 #endif
 }
 
@@ -752,32 +757,40 @@ void HTTPTest::testEventStreamDeadline()
 
 void HTTPTest::testDeadlineOverTLS()
 {
-	// The deadline aborts the connection below TLS, without a close_notify alert.
+	// The deadline aborts the connection below TLS, without a close_notify
+	// alert, in the head of the answer and in its body.
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
-	TrickleHeadServer server;
-	Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
-	HTTPClient client(Poco::URI("https://127.0.0.1:" + std::to_string(server.port()) + "/mcp"),
-		[pContext](const Poco::URI& uri)
+	const std::string starts[] = {
+		"HTTP/1.1 200 OK\r\nX-Field: ",
+		"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5;"
+	};
+	for (const std::string& beginning: starts)
+	{
+		TrickleServer server(beginning);
+		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+		HTTPClient client(Poco::URI("https://127.0.0.1:" + std::to_string(server.port()) + "/mcp"),
+			[pContext](const Poco::URI& uri)
+			{
+				return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
+			});
+		client.setTimeout(Poco::Timespan(0, 300000));
+		bool timedOut = false;
+		const Poco::Clock start;
+		try
 		{
-			return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
-		});
-	client.setTimeout(Poco::Timespan(0, 300000));
-	bool timedOut = false;
-	const Poco::Clock start;
-	try
-	{
-		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
-	}
-	catch (const Poco::TimeoutException&)
-	{
-		timedOut = true;
-	}
-	const Poco::Clock::ClockDiff elapsed = start.elapsed();
-	server.join();
+			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		}
+		catch (const Poco::TimeoutException&)
+		{
+			timedOut = true;
+		}
+		const Poco::Clock::ClockDiff elapsed = start.elapsed();
+		server.join();
 
-	assertTrue(timedOut);
-	assertTrue(elapsed < Poco::Clock::resolution());
-	assertFalse(server.closedByAlert());
+		assertTrue(timedOut);
+		assertTrue(elapsed < Poco::Clock::resolution());
+		assertFalse(server.closedByAlert());
+	}
 #endif
 }
 
@@ -990,6 +1003,39 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 		{
 		}
 		assertTrue(start.elapsed() < 3 * Poco::Timestamp::resolution());
+	}
+}
+
+
+void HTTPTest::testFramingBoundedByTheTimeout()
+{
+	// The size line of a chunk, of a JSON reply and of an event stream, and
+	// the trailer of a chunked body trickle in, a byte every 20 ms: the
+	// session reads each of them in one go, and the request still ends near
+	// the timeout. A body without a length ends with its connection: the end
+	// at the deadline is not the end of the body.
+	const TestHTTPHost::Fault faults[] = {
+		TestHTTPHost::FAULT_TRICKLE_CHUNK, TestHTTPHost::FAULT_TRICKLE_STREAM, TestHTTPHost::FAULT_TRICKLE_TRAILER, TestHTTPHost::FAULT_TRICKLE_UNSIZED
+	};
+	for (const TestHTTPHost::Fault fault: faults)
+	{
+		Server server;
+		buildServer(server);
+		TestHTTPHost host(server);
+		host.setFault(fault);
+		host.start();
+		HTTPClient client{Poco::URI(host.url())};
+		client.setTimeout(Poco::Timespan(0, 300000));
+		const Poco::Clock start;
+		try
+		{
+			(void) client.listTools();
+			fail("a reply that takes longer than the timeout must throw");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+		assertTrue(start.elapsed() < 3 * Poco::Clock::resolution());
 	}
 }
 
@@ -1347,6 +1393,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testHeaderMismatch);
 	CppUnit_addTest(pSuite, HTTPTest, testReadsBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testHeadBoundedByTheTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testFramingBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamFraming);
 	CppUnit_addTest(pSuite, HTTPTest, testLogShowsNoSecrets);
 	CppUnit_addTest(pSuite, HTTPTest, testRequestHook);

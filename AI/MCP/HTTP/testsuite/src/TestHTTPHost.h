@@ -80,6 +80,10 @@ public:
 		FAULT_ONE_LINE,         /// Sends the reply as the one event of a stream, on one data line
 		FAULT_TRICKLE_HEAD,     /// Sends the head of an answer one byte every 20 ms
 		FAULT_CONTINUE_FLOOD,   /// Sends a 100 Continue every 100 ms, and no answer
+		FAULT_TRICKLE_CHUNK,    /// Sends the size line of the first chunk one byte every 20 ms
+		FAULT_TRICKLE_STREAM,   /// Sends an event stream, and the size line of its second chunk one byte every 20 ms
+		FAULT_TRICKLE_TRAILER,  /// Sends a chunked body, and its trailer one byte every 20 ms
+		FAULT_TRICKLE_UNSIZED,  /// Sends a body that ends with the connection one byte every 20 ms
 		FAULT_FORBIDDEN         /// Answers 403 with an error for the request, and no challenge
 	};
 
@@ -267,6 +271,18 @@ private:
 				return;
 			case FAULT_CONTINUE_FLOOD:
 				floodContinue(request, _state.stopping);
+				return;
+			case FAULT_TRICKLE_CHUNK:
+				trickleAfter(request, "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5;", _state.stopping);
+				return;
+			case FAULT_TRICKLE_STREAM:
+				trickleAfter(request, "Content-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n:\n\n\r\n5;", _state.stopping);
+				return;
+			case FAULT_TRICKLE_TRAILER:
+				trickleAfter(request, "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\nX: ", _state.stopping);
+				return;
+			case FAULT_TRICKLE_UNSIZED:
+				trickleAfter(request, "Content-Type: application/json\r\nConnection: close\r\n\r\n{", _state.stopping);
 				return;
 			case FAULT_STALE_KEEP_ALIVE:
 				// The server parameters close every connection after its response.
@@ -508,6 +524,10 @@ private:
 			}
 		}
 
+		static void trickleAfter(Poco::Net::HTTPServerRequest& request, const std::string& start, Poco::Event& stopping);
+			/// Sends the status line of an answer and what start holds, and
+			/// then the same letter every 20 ms, for 20 seconds.
+
 		static void trickle(Poco::Net::HTTPServerResponse& response, Poco::Event& stopping)
 			/// An event stream of keep-alive comments without any event.
 		{
@@ -547,6 +567,29 @@ private:
 	Poco::UInt16 _port = 0;
 	Poco::SharedPtr<Poco::Net::HTTPServer> _pHttpServer;
 };
+
+
+//
+// inlines
+//
+inline void TestHTTPHost::Handler::trickleAfter(Poco::Net::HTTPServerRequest& request, const std::string& start, Poco::Event& stopping)
+{
+	Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+	const std::string text = "HTTP/1.1 200 OK\r\n" + start;
+	try
+	{
+		socket.sendBytes(text.data(), static_cast<int>(text.size()));
+		const char next = 'x';
+		for (int i = 0; i < 1000 && !stopping.tryWait(20); ++i)
+		{
+			socket.sendBytes(&next, 1);
+		}
+	}
+	catch (const Poco::Exception&)
+	{
+		// The client has ended the connection.
+	}
+}
 
 
 #endif // AIMCPHTTPTest_TestHTTPHost_INCLUDED

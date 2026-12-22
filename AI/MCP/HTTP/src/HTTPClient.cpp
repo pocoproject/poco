@@ -58,15 +58,19 @@ namespace
 	}
 
 
+	[[nodiscard]] Poco::TimeoutException noReply(const std::string& method)
+		/// The exception for a request whose deadline has passed.
+	{
+		return Poco::TimeoutException("No reply from the MCP endpoint to " + method + " within the timeout");
+	}
+
+
 	Poco::Timespan left(const Poco::Clock& deadline, const std::string& method)
 		/// The time left until deadline, at least a millisecond; throws
 		/// Poco::TimeoutException when it has passed.
 	{
 		const Poco::Timespan remaining(deadline - Poco::Clock());
-		if (remaining.totalMilliseconds() <= 0)
-		{
-			throw Poco::TimeoutException("No reply from the MCP endpoint to " + method + " within the timeout");
-		}
+		if (remaining.totalMilliseconds() <= 0) throw noReply(method);
 		return std::max(remaining, Poco::Timespan(0, 1000));
 	}
 }
@@ -326,8 +330,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	Poco::Net::HTTPResponse response;
 	std::istream* pStream = nullptr;
 	bool sent = false;
-	// From the request head on, the body and the head of the answer as a
-	// whole are bounded by the deadline too.
+	// From the request head to the end of the reply, the exchange as a whole
+	// is bounded by the deadline too.
 	std::unique_ptr<Impl::Watchdog> pWatchdog;
 	try
 	{
@@ -343,17 +347,13 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		sent = true;
 		bound();
 		pStream = &httpSession.receiveResponse(response);
-		pWatchdog.reset();
 	}
 	catch (const Poco::IOException&)
 	{
 		const bool late = pWatchdog != nullptr && pWatchdog->fired();
 		pWatchdog.reset();
 		_pSession.reset();
-		if (late)
-		{
-			throw Poco::TimeoutException("No reply from the MCP endpoint to " + method + " within the timeout");
-		}
+		if (late) throw noReply(method);
 		// Once more, on a new connection: a request that cannot have reached
 		// the server, or one that only reads. A tool call the server may have
 		// run is not repeated.
@@ -392,6 +392,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 				if (isReply(pMessage, id))
 				{
 					// The server may keep the stream open: the next request takes a new session.
+					pWatchdog.reset();
 					_pSession.reset();
 					return pMessage;
 				}
@@ -399,18 +400,19 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			// A chunked stream that broke off ends as if it were complete; the
 			// session knows better.
 			if (httpSession.networkException() != nullptr) httpSession.networkException()->rethrow();
-			_pSession.reset();
 			throw Poco::IOException("The MCP event stream ended before the reply to " + method);
 		}
 
 		const std::string text = Impl::readBody(*pStream, maxSize, bound);
-		// A body that broke off reads as a shorter one: the session or the
-		// length the answer promised tells.
+		// A body that broke off reads as a shorter one: the watchdog, the
+		// session or the length the answer promised tells.
+		if (pWatchdog->fired()) throw noReply(method);
 		if (Impl::brokeOff(httpSession, response, text.size()))
 		{
 			if (httpSession.networkException() != nullptr) httpSession.networkException()->rethrow();
 			throw Poco::IOException("The answer of the MCP endpoint to " + method + " broke off");
 		}
+		pWatchdog.reset();
 		if (status == Poco::Net::HTTPResponse::HTTP_ACCEPTED)
 		{
 			throw Poco::ProtocolException("The MCP endpoint accepted the request without a reply");
@@ -459,7 +461,10 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	}
 	catch (...)
 	{
+		const bool late = pWatchdog != nullptr && pWatchdog->fired();
+		pWatchdog.reset();
 		_pSession.reset();
+		if (late) throw noReply(method);
 		throw;
 	}
 }

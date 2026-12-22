@@ -45,6 +45,7 @@ public:
 	void testHeaderMismatch();
 	void testReadsBoundedByTheTimeout();
 	void testHeadBoundedByTheTimeout();
+	void testFramingBoundedByTheTimeout();
 	void testEventStreamFraming();
 	void testLogShowsNoSecrets();
 	void testRequestHook();
