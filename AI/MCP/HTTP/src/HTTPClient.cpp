@@ -58,6 +58,14 @@ namespace
 	}
 
 
+	[[nodiscard]] bool beginsAsObject(const std::string& text)
+		/// Returns true if the text begins as a JSON object does.
+	{
+		const std::size_t begin = text.find_first_not_of(" \t\r\n");
+		return begin != std::string::npos && text[begin] == '{';
+	}
+
+
 	[[nodiscard]] Poco::TimeoutException noReply(const std::string& method)
 		/// The exception for a request whose deadline has passed.
 	{
@@ -389,6 +397,11 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			{
 				if (!event.type.empty() && event.type != "message") continue;
 				const Poco::JSON::Object::Ptr pMessage = Impl::parseObject(event.data);
+				if (pMessage.isNull() && beginsAsObject(event.data))
+				{
+					// It may be the reply, and then no other comes.
+					throw Poco::ProtocolException("The MCP endpoint sent a message that cannot be parsed", Impl::excerpt(event.data, 200));
+				}
 				if (isReply(pMessage, id))
 				{
 					// The server may keep the stream open: the next request takes a new session.

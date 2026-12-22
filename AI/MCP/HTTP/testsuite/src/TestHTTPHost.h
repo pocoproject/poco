@@ -84,6 +84,7 @@ public:
 		FAULT_TRICKLE_STREAM,   /// Sends an event stream, and the size line of its second chunk one byte every 20 ms
 		FAULT_TRICKLE_TRAILER,  /// Sends a chunked body, and its trailer one byte every 20 ms
 		FAULT_TRICKLE_UNSIZED,  /// Sends a body that ends with the connection one byte every 20 ms
+		FAULT_BROKEN_EVENT,     /// Sends an event stream with a message that cannot be parsed, and keeps it open
 		FAULT_FORBIDDEN         /// Answers 403 with an error for the request, and no challenge
 	};
 
@@ -283,6 +284,9 @@ private:
 				return;
 			case FAULT_TRICKLE_UNSIZED:
 				trickleAfter(request, "Content-Type: application/json\r\nConnection: close\r\n\r\n{", _state.stopping);
+				return;
+			case FAULT_BROKEN_EVENT:
+				streamAndStay(response, "data: ping\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"value\":25000000000000000000}}\n\n", _state.stopping);
 				return;
 			case FAULT_STALE_KEEP_ALIVE:
 				// The server parameters close every connection after its response.
@@ -528,6 +532,10 @@ private:
 			/// Sends the status line of an answer and what start holds, and
 			/// then the same letter every 20 ms, for 20 seconds.
 
+		static void streamAndStay(Poco::Net::HTTPServerResponse& response, const std::string& events, Poco::Event& stopping);
+			/// Sends the events of a stream and keeps it open, for 10 seconds
+			/// at most.
+
 		static void trickle(Poco::Net::HTTPServerResponse& response, Poco::Event& stopping)
 			/// An event stream of keep-alive comments without any event.
 		{
@@ -589,6 +597,18 @@ inline void TestHTTPHost::Handler::trickleAfter(Poco::Net::HTTPServerRequest& re
 	{
 		// The client has ended the connection.
 	}
+}
+
+
+inline void TestHTTPHost::Handler::streamAndStay(Poco::Net::HTTPServerResponse& response, const std::string& events, Poco::Event& stopping)
+{
+	response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+	response.setContentType("text/event-stream");
+	response.setChunkedTransferEncoding(true);
+	std::ostream& out = response.send();
+	out << events;
+	out.flush();
+	(void) stopping.tryWait(10000);
 }
 
 

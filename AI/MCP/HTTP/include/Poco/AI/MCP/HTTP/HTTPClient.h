@@ -52,10 +52,12 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// are invalid.
 	///
 	/// The reply is a JSON object or an event stream; on an event stream the
-	/// client passes over the notifications before the reply. A JSON-RPC error
-	/// in a 400 or 404 answer becomes an MCPException with the error's code;
-	/// any other status that is not 200 becomes a Poco::Net::HTTPException
-	/// with the status and the start of the body. Replies are limited in size.
+	/// client passes over the notifications before the reply. An event that
+	/// begins as a JSON object and cannot be parsed may be the reply: it ends
+	/// the request with a Poco::ProtocolException. A JSON-RPC error in a 400
+	/// or 404 answer becomes an MCPException with the error's code; any other
+	/// status that is not 200 becomes a Poco::Net::HTTPException with the
+	/// status and the start of the body. Replies are limited in size.
 	/// The whole request, from sending it to the end of its reply, must take
 	/// no longer than the client's timeout: a reply that trickles in times
 	/// out too. The client shuts the connection down at the deadline, from a

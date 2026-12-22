@@ -642,6 +642,31 @@ void HTTPTest::testCutEventStream()
 }
 
 
+void HTTPTest::testBrokenEvent()
+{
+	// A message with a number beyond 64 bits cannot be parsed. It may be the
+	// reply, so the call ends at once, though the stream stays open. Data
+	// that is no object, which comes before it, is passed over.
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.setFault(TestHTTPHost::FAULT_BROKEN_EVENT);
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	client.setTimeout(Poco::Timespan(2, 0));
+	try
+	{
+		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		fail("a message that cannot be parsed must throw");
+	}
+	catch (const Poco::ProtocolException& exc)
+	{
+		assertTrue(exc.displayText().find("25000000000000000000") != std::string::npos);
+	}
+	assertEqual(1, host.requests());
+}
+
+
 void HTTPTest::testResponseLimit()
 {
 	Server server;
@@ -1381,6 +1406,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testLocalHostWithoutProxy);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testCutEventStream);
+	CppUnit_addTest(pSuite, HTTPTest, testBrokenEvent);
 	CppUnit_addTest(pSuite, HTTPTest, testResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testEventAtResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testTimeout);

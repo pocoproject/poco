@@ -33,6 +33,7 @@ public:
 	void testLocalHostWithoutProxy();
 	void testEventStream();
 	void testCutEventStream();
+	void testBrokenEvent();
 	void testResponseLimit();
 	void testEventAtResponseLimit();
 	void testTimeout();
