@@ -619,7 +619,7 @@ namespace
 	};
 
 
-	[[nodiscard]] std::string exchange(Poco::UInt16 port, const std::string& request)
+	[[nodiscard]] std::string exchangeBytes(Poco::UInt16 port, const std::string& request)
 		/// Sends the bytes of a request and returns those of the answer, up to
 		/// the end of the connection.
 	{
@@ -1146,7 +1146,6 @@ void ChatServiceTest::testNoModel()
 {
 	// A turn that has no model says why.
 	auto pState = std::make_shared<FakeState>();
-	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
 	const auto turn = [](ChatService& service)
 	{
 		Array conversation = conversationOf("hi");
@@ -1157,10 +1156,11 @@ void ChatServiceTest::testNoModel()
 
 	// Another caller is asking the provider for its models.
 	pState->holdListings = true;
-	std::thread asker([&service]() { (void) service.models(); });
+	ChatService busy(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
+	std::thread asker([&busy]() { (void) busy.models(); });
 	const bool started = pState->listingStarted.tryWait(10000);
 	Events pending;
-	if (started) pending = turn(service);
+	if (started) pending = turn(busy);
 	pState->releaseListings.set();
 	asker.join();
 	assertTrue(started);
@@ -2670,7 +2670,7 @@ void ChatServiceTest::testEndpointStreamHTTP10()
 	std::ostringstream request;
 	request << "POST /api/ai/chat/stream HTTP/1.0\r\nX-User: alice\r\nConnection: Keep-Alive\r\nContent-Type: application/json\r\n";
 	request << "Content-Length: " << HELLO.size() << "\r\n\r\n" << HELLO;
-	std::istringstream answer(exchange(host.port(), request.str()));
+	std::istringstream answer(exchangeBytes(host.port(), request.str()));
 	Poco::Net::HTTPResponse response;
 	response.read(answer);
 	assertEqual(200, static_cast<int>(response.getStatus()));
@@ -3051,7 +3051,7 @@ void ChatServiceTest::testEndpointRefusals()
 	assertEqual(400, host.send("POST", "models", "{\"model\":7}", "root", true).status);
 	// The size of a body in chunks shows only as it comes.
 	const std::string chunk = "{\"model\":\"" + std::string(100, 'm') + "\"}";
-	const std::string answer = exchange(host.port(), "POST /api/ai/models HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-User: root\r\nX-Manage: 1\r\n"
+	const std::string answer = exchangeBytes(host.port(), "POST /api/ai/models HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-User: root\r\nX-Manage: 1\r\n"
 		"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n" + Poco::NumberFormatter::formatHex(static_cast<Poco::UInt64>(chunk.size())) + "\r\n" + chunk + "\r\n0\r\n\r\n");
 	assertEqual(std::string("HTTP/1.1 413 "), answer.substr(0, 13));
 	const Answer notAllowed = host.send("DELETE", "models", "", "root", true);
@@ -3117,7 +3117,7 @@ void ChatServiceTest::testEndpointMalformed()
 		{"models" + chunked + "zz\r\n", chunkDetail}
 	};
 	std::vector<std::string> answers;
-	for (const auto& request: requests) answers.push_back(exchange(host.port(), "POST /api/ai/" + request.first));
+	for (const auto& request: requests) answers.push_back(exchangeBytes(host.port(), "POST /api/ai/" + request.first));
 	const std::vector<std::string> texts = pCollector->texts();
 	logger.setChannel(pChannel);
 

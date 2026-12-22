@@ -138,6 +138,7 @@ void ProviderCall::setDeadline(const Poco::Clock& deadline)
 bool ProviderCall::expired() const
 {
 	if (!_deadline.has_value()) return false;
+	// The watchdog measures the time by itself and may be a little ahead.
 	return Poco::Clock() >= *_deadline || (_pWatchdog != nullptr && _pWatchdog->fired());
 }
 

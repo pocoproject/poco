@@ -926,7 +926,7 @@ ChatService::Listing ChatService::modelsOf(const std::string& name, Cancellation
 			const Runtime& runtime = it->second;
 			listing.models = runtime.models;
 			listing.failure = runtime.failure;
-			const Poco::Timespan& interval = runtime.failure ? RETRY_INTERVAL : _params.modelsLifetime;
+			const Poco::Timespan interval = runtime.failure ? RETRY_INTERVAL : _params.modelsLifetime;
 			if ((runtime.hasModels || runtime.failure) && !runtime.asked.isElapsed(interval.totalMicroseconds())) return listing;
 		}
 		generation = _generation;
