@@ -1139,6 +1139,7 @@ Poco::URI OAuthClient::authorizationURL(const Server& server, const Registration
 	authorization.addQueryParameter("code_challenge_method", "S256");
 	authorization.addQueryParameter("resource", attempt.resource);
 	if (!attempt.scope.empty()) authorization.addQueryParameter("scope", attempt.scope);
+	if (_params.consentPrompt && contains(words(attempt.scope), OFFLINE_ACCESS)) authorization.addQueryParameter("prompt", "consent");
 	return authorization;
 }
 

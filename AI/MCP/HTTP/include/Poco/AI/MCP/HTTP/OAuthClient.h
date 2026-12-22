@@ -208,6 +208,20 @@ public:
 		bool refreshTokens = true;
 			/// Whether the client asks for the offline_access scope where
 			/// the authorization server lists it, to get a refresh token.
+			/// If the MCP server names no scope, neither in its challenge
+			/// nor in its metadata, it is the only scope the client asks
+			/// for, and can replace those the authorization server grants
+			/// by default. An application that needs these sets this to
+			/// false.
+
+		bool consentPrompt = true;
+			/// Whether a request for the offline_access scope also has
+			/// prompt=consent, with which the authorization server asks the
+			/// user for consent every time. Without it an OpenID provider
+			/// may ignore the scope and issue no refresh token (OpenID
+			/// Connect Core, section 11). Some servers refuse the prompt,
+			/// for example where only an administrator may consent; this
+			/// must be false for them.
 
 		bool privateNetwork = false;
 			/// Whether the URLs the server and the authorization server name may

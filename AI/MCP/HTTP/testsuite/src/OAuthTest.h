@@ -36,6 +36,7 @@ public:
 	void testRegistrationRefused();
 	void testTokenEndpointAuthentication();
 	void testScopes();
+	void testConsentPrompt();
 	void testStepUp();
 	void testAuthorizationLimit();
 	void testAuthorizationResponse();

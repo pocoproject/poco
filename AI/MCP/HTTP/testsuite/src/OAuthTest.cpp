@@ -175,6 +175,10 @@ namespace
 		std::string redirectTo;
 		int expiresIn = -1;
 		bool refreshTokens = false;
+		bool offlineAccessOnly = false;
+			/// The user gets a refresh token only for the offline_access
+			/// scope together with prompt=consent, as from an OpenID
+			/// provider.
 		bool refreshFails = false;
 		std::string grantedScope;
 			/// The scope of every token, whatever was asked for; the scope
@@ -542,6 +546,7 @@ namespace
 				return;
 			}
 			std::string scope;
+			bool offlineAccess = true;
 			if (fields["grant_type"] == "authorization_code")
 			{
 				const auto it = _codes.find(fields["code"]);
@@ -553,6 +558,7 @@ namespace
 					return;
 				}
 				scope = it->second["scope"];
+				offlineAccess = includes(scope, "offline_access") && it->second["prompt"] == "consent";
 				_codes.erase(it);
 			}
 			else if (fields["grant_type"] == "refresh_token")
@@ -579,7 +585,7 @@ namespace
 			if (settings.expiresIn >= 0) json += ",\"expires_in\":" + std::to_string(settings.expiresIn);
 			if (!settings.expiresInText.empty()) json += ",\"expires_in\":" + settings.expiresInText;
 			if (settings.refusesRefreshed && fields["grant_type"] == "refresh_token") _revoked.insert(token);
-			if (settings.refreshTokens)
+			if (settings.refreshTokens && (offlineAccess || !settings.offlineAccessOnly))
 			{
 				const std::string refreshToken = "refresh-" + std::to_string(_issued);
 				_refreshTokens[refreshToken] = scope;
@@ -1378,7 +1384,8 @@ void OAuthTest::testScopes()
 		{"read", "", "[\"read\",\"offline_access\"]", true, "read offline_access"},
 		{"read", "", "[\"read\",\"offline_access\"]", false, "read"},
 		{"read", "", "[\"read\"]", true, "read"},
-		{"", "", "[\"offline_access\"]", true, "offline_access"}
+		{"", "", "[\"offline_access\"]", true, "offline_access"},
+		{"", "", "[\"offline_access\"]", false, ""}
 	};
 	for (const Case& testCase: cases)
 	{
@@ -1395,6 +1402,48 @@ void OAuthTest::testScopes()
 		Poco::FastMutex::ScopedLock lock(host.mutex);
 		assertEqual(testCase.expected.empty(), host.authorizations[0].count("scope") == 0);
 		assertEqual(testCase.expected, host.authorizations[0]["scope"]);
+	}
+}
+
+
+void OAuthTest::testConsentPrompt()
+{
+	// The prompt goes with the offline_access scope, unless the application
+	// has switched it off.
+	struct Case
+	{
+		std::string scope;
+		std::string serverScopes;
+		bool consentPrompt;
+		bool prompted;
+	};
+	const Case cases[] = {
+		{"read", "[\"offline_access\"]", true, true},
+		{"read offline_access", "", true, true},
+		{"read", "[\"offline_access\"]", false, false},
+		{"read", "[\"read\"]", true, false},
+		{"read offline_access_logs", "", true, false},
+		{"", "", true, false}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.challengeScope = testCase.scope;
+			settings.serverScopes = testCase.serverScopes;
+			settings.refreshTokens = true;
+			settings.offlineAccessOnly = true;
+		});
+		OAuthClient::Params params;
+		params.consentPrompt = testCase.consentPrompt;
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(testCase.prompted, !pOAuth->tokens().refreshToken.empty());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string(testCase.prompted ? "consent" : ""), host.authorizations[0]["prompt"]);
 	}
 }
 
@@ -3036,6 +3085,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);
