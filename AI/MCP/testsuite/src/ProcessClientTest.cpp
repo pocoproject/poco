@@ -32,6 +32,7 @@
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <sys/wait.h>
 #endif
 
@@ -552,6 +553,22 @@ void ProcessClientTest::testOverlappingClose()
 }
 
 
+void ProcessClientTest::testPipesAreNotInherited()
+{
+	// A program that this process starts by other means than Poco::Process
+	// does not have the pipes: the server gets the end of its input, and ends
+	// by itself, while that program runs.
+#if defined(POCO_OS_FAMILY_UNIX)
+	ProcessClient client(serverPath(), std::vector<std::string>());
+	FILE* const pOther = ::popen("cat", "w");
+	assertTrue(pOther != nullptr);
+	const int exitCode = client.close();
+	(void) ::pclose(pOther);
+	assertEqual(0, exitCode);
+#endif
+}
+
+
 void ProcessClientTest::testProcessKeepsOutputOpen()
 {
 	// The server starts a process that keeps its standard output open and
@@ -679,6 +696,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerStopsReading);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsRequest);
 	CppUnit_addTest(pSuite, ProcessClientTest, testOverlappingClose);
+	CppUnit_addTest(pSuite, ProcessClientTest, testPipesAreNotInherited);
 	CppUnit_addTest(pSuite, ProcessClientTest, testProcessKeepsOutputOpen);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCommandThatCannotRun);
 

@@ -41,6 +41,7 @@ public:
 	void testServerStopsReading();
 	void testCloseEndsRequest();
 	void testOverlappingClose();
+	void testPipesAreNotInherited();
 	void testProcessKeepsOutputOpen();
 	void testCommandThatCannotRun();
 

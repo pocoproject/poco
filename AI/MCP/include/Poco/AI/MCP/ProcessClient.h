@@ -38,7 +38,8 @@ namespace Poco::AI::MCP {
 class AIMCP_API ProcessClient: public Client
 	/// The stdio transport: launches an MCP server process and talks to it
 	/// over its standard input and output, one message per line. The server's
-	/// standard error is the application's.
+	/// standard error is the application's. Other programs that the
+	/// application starts do not inherit the pipes to the server.
 	///
 	/// The server runs in a process group of its own (PROCESS_NEW_GROUP), so
 	/// that what the terminal or the console sends to the group of the
