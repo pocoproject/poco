@@ -1456,12 +1456,15 @@ void HTTPTest::testEventStreamFraming()
 
 void HTTPTest::testLogShowsNoSecrets()
 {
-	// A tool left out is logged with its name made harmless, and with the
-	// endpoint without user info and query.
+	// A tool left out is logged with its name made harmless, with the start
+	// of what is wrong with it, and with the endpoint without user info and
+	// query.
 	Server server;
 	buildServer(server);
 	TestHTTPHost host(server);
 	host.addListedTool(toolEntry(std::string("forged\nINFO all is well") + std::string(300, 'x'), "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\",\"x-mcp-header\":\"N\"}}}"));
+	const std::string twice = "{\"type\":\"string\",\"x-mcp-header\":\"" + std::string(300, 'y') + "\"}";
+	host.addListedTool(toolEntry("twice", "{\"type\":\"object\",\"properties\":{\"a\":" + twice + ",\"b\":" + twice + "}}"));
 	host.start();
 	Poco::AutoPtr<CapturingChannel> pChannel = new CapturingChannel;
 	Poco::Logger& logger = Poco::Logger::get("AI.MCP.HTTPClient");
@@ -1478,6 +1481,8 @@ void HTTPTest::testLogShowsNoSecrets()
 	assertTrue(text.find("forged\\x0aINFO") != std::string::npos);
 	assertTrue(text.find("forged\nINFO") == std::string::npos);
 	assertTrue(text.find(std::string(200, 'x')) == std::string::npos);
+	assertTrue(text.find("used twice") != std::string::npos);
+	assertTrue(text.find(std::string(200, 'y')) == std::string::npos);
 	assertTrue(text.find("secret") == std::string::npos);
 	assertTrue(text.find("token") == std::string::npos);
 	assertTrue(text.find("127.0.0.1") != std::string::npos);

@@ -231,7 +231,7 @@ void HTTPClient::toolsListed(std::vector<Tool>& tools)
 			Poco::Logger& logger = Poco::Logger::get("AI.MCP.HTTPClient");
 			if (logger.warning())
 			{
-				logger.warning("Tool %s of %s left out: %s", loggable(tool.name), redacted(_uri), exc.displayText());
+				logger.warning("Tool %s of %s left out: %s", loggable(tool.name), redacted(_uri), loggable(exc.displayText()));
 			}
 			continue;
 		}
