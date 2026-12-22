@@ -29,10 +29,14 @@
 
 #include "ReplicaSetConnectionTest.h"
 #include "MongoDBTestServer.h"
+#include "TestDocuments.h"
 #include "CppUnit/CppUnitException.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Writer.h"
 #include "Poco/BinaryWriter.h"
+#include "Poco/Buffer.h"
 #include "Poco/Exception.h"
 #include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/Binary.h"
@@ -51,12 +55,14 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Timespan.h"
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -72,6 +78,7 @@ namespace
 	const int MAX_ATTEMPTS = 5; // ReplicaSetConnection makes max(serverCount, 5) attempts; each refresh adds one hello per server
 	const Poco::Timespan CONNECT_TIMEOUT(1, 0);
 	const Poco::Timespan SOCKET_TIMEOUT(1, 0);
+	const Poco::Timespan LARGE_MESSAGE_TIMEOUT(30, 0); // a slow Debug build under load needs more than SOCKET_TIMEOUT
 	const Poco::Int64 CURSOR_ID = 42;
 
 	using Action = MongoDBTestServer::Action;
@@ -142,7 +149,7 @@ namespace
 		/// initial hello replies say. With more than one server, every server
 		/// reports all of them in its hello reply. With configTimeouts, the
 		/// connection is built without explicit timeouts and uses the ones the
-		/// ReplicaSet is configured with.
+		/// ReplicaSet is configured with, otherwise socketTimeout.
 	{
 	public:
 		using Setup = std::function<void(const Servers&)>;
@@ -150,7 +157,8 @@ namespace
 		explicit Fixture(std::size_t serverCount = 1,
 			ReadPreference::Mode mode = ReadPreference::Primary,
 			const Setup& setup = Setup(),
-			bool configTimeouts = false):
+			bool configTimeouts = false,
+			Poco::Timespan socketTimeout = SOCKET_TIMEOUT):
 			_servers(serverCount)
 		{
 			std::vector<std::string> hosts;
@@ -171,7 +179,7 @@ namespace
 			_connection = configTimeouts
 				? std::make_unique<ReplicaSetConnection>(*_replicaSet, ReadPreference(mode))
 				: std::make_unique<ReplicaSetConnection>(*_replicaSet,
-					ReadPreference(mode), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
+					ReadPreference(mode), CONNECT_TIMEOUT, socketTimeout);
 		}
 
 		MongoDBTestServer& server(std::size_t index = 0) { return *_pointers[index]; }
@@ -270,10 +278,11 @@ namespace
 		scriptReply(server, command, MongoDBTestServer::errorReply(code, codeName, errmsg), times);
 	}
 
-	void scriptRaw(MongoDBTestServer& server, const std::string& command, const std::string& raw)
+	void scriptRaw(MongoDBTestServer& server, const std::string& command, const std::string& raw,
+		Action action = Action::RawReply)
 	{
 		MongoDBTestServer::Behaviour behaviour;
-		behaviour.action = Action::RawReply;
+		behaviour.action = action;
 		behaviour.raw = raw;
 		server.addBehaviour(command, behaviour);
 	}
@@ -306,6 +315,113 @@ namespace
 	void writeHeader(Poco::BinaryWriter& writer, Poco::Int32 messageLength)
 	{
 		writer << messageLength << Poco::Int32(0) << Poco::Int32(0) << static_cast<Poco::Int32>(Poco::MongoDB::MessageHeader::OP_MSG);
+	}
+
+	[[nodiscard]] std::string bytesOf(const Poco::BSON::Writer& writer)
+	{
+		const std::span<const char> bytes = writer.bytes();
+		return {bytes.data(), bytes.size()};
+	}
+
+	[[nodiscard]] std::string rawDocument(Poco::Int32 id, const std::string& data = std::string())
+		/// Returns { _id: id, data: data }, without data if it is empty.
+	{
+		Poco::BSON::Writer writer;
+		const std::size_t start = writer.beginDocument();
+		writer.appendInt32("_id", id);
+		if (!data.empty())
+			writer.appendString("data", data);
+		writer.endDocument(start);
+		return bytesOf(writer);
+	}
+
+	[[nodiscard]] std::string rawPipeline(bool withCommand, const std::string& writeStage)
+		/// Returns { aggregate: "c", pipeline: [ { $match: {} }, { <writeStage>: "x" } ] },
+		/// without aggregate unless withCommand and without the last stage if writeStage is empty.
+	{
+		Poco::BSON::Writer writer;
+		const std::size_t start = writer.beginDocument();
+		if (withCommand)
+			writer.appendString("aggregate", "c");
+		const std::size_t pipeline = writer.beginArray("pipeline");
+		const std::size_t match = writer.beginDocument("0");
+		writer.endDocument(writer.beginDocument("$match"));
+		writer.endDocument(match);
+		if (!writeStage.empty())
+		{
+			const std::size_t stage = writer.beginDocument("1");
+			writer.appendString(writeStage, "x");
+			writer.endDocument(stage);
+		}
+		writer.endDocument(pipeline);
+		writer.endDocument(start);
+		return bytesOf(writer);
+	}
+
+	[[nodiscard]] OpMsgMessage rawAggregate(bool viaCommandName, const std::string& writeStage)
+		/// Returns an aggregate whose pipeline is appended with appendBody(); without
+		/// viaCommandName, the raw body names the command as well.
+	{
+		OpMsgMessage request("db"s, "c"s);
+		if (viaCommandName)
+			request.setCommandName(OpMsgMessage::CMD_AGGREGATE);
+		request.appendBody(view(rawPipeline(!viaCommandName, writeStage)));
+		return request;
+	}
+
+	[[nodiscard]] std::string malformedArrayBody(const std::string& name)
+		/// Returns { <name>: [ "x" ], ok: 1.0 }, whose string states a length past the end of the
+		/// array: the array has a valid frame, its element is malformed.
+	{
+		std::ostringstream array;
+		Poco::BinaryWriter arrayWriter(array, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+		arrayWriter << Poco::Int32(14) << '\x02' << '0' << '\0' << Poco::Int32(100) << 'x' << '\0' << '\0';
+		arrayWriter.flush();
+
+		Poco::BSON::Writer writer;
+		const std::size_t start = writer.beginDocument();
+		writer.appendByte(static_cast<char>(Poco::BSON::ElementType::ARRAY));
+		writer.appendRaw({ name.c_str(), name.size() + 1 });
+		writer.appendRaw(array.str());
+		writer.appendDouble("ok", 1.0);
+		writer.endDocument(start);
+		return bytesOf(writer);
+	}
+
+	[[nodiscard]] int countElements(const Document::Ptr& body, const std::string& name)
+	{
+		std::vector<std::string> names;
+		body->elementNames(names);
+		return static_cast<int>(std::ranges::count(names, name));
+	}
+
+	[[nodiscard]] std::vector<Document::Ptr> idBatch(Poco::Int32 first, Poco::Int32 count, const std::string& data = std::string())
+		/// Returns count documents { _id: first + i[, data] }.
+	{
+		std::vector<Document::Ptr> batch;
+		for (Poco::Int32 i = first; i < first + count; ++i)
+		{
+			Document::Ptr doc = new Document();
+			doc->add("_id"s, i);
+			if (!data.empty())
+				doc->add("data"s, data);
+			batch.push_back(doc);
+		}
+		return batch;
+	}
+
+	[[nodiscard]] int readCursor(OpMsgCursor& cursor, ReplicaSetConnection& connection)
+		/// Counts the documents of all batches with a loop on OpMsgCursor::isActive();
+		/// stops after ten calls of next().
+	{
+		int count = 0;
+		OpMsgMessage& response = cursor.next(connection);
+		for (int calls = 1; cursor.isActive() && calls < 10; ++calls)
+		{
+			count += static_cast<int>(response.documents().size());
+			response = cursor.next(connection);
+		}
+		return count;
 	}
 
 	template <class E, class F>
@@ -387,8 +503,15 @@ void ReplicaSetConnectionTest::testNoReplyTimesOut()
 	connection.connect(server.address(), CONNECT_TIMEOUT, Poco::Timespan(0, 300000));
 	Request request(OpMsgMessage::CMD_FIND, "test"s, "coll"s);
 	OpMsgMessage response;
-	expectThrows<Poco::IOException>([&]() { connection.sendRequest(request, response); },
-		"sendRequest must time out"s);
+	try
+	{
+		connection.sendRequest(request, response);
+		fail("sendRequest must time out"s);
+	}
+	catch (const Poco::IOException& e)
+	{
+		assertTrue(dynamic_cast<const Poco::TimeoutException*>(e.nested()) != nullptr);
+	}
 
 	assertEqual(1, server.commandCount("find"s));
 	assertFalse(connection.isConnected());
@@ -846,16 +969,13 @@ void ReplicaSetConnectionTest::testMalformedReplyNotResent()
 void ReplicaSetConnectionTest::testUnsupportedElementTypeNotResent()
 {
 	// Body { x: undefined }: BSON type 0x06 is not implemented by Document::readValue.
-	const std::size_t documentSize = 8;
-	std::ostringstream raw;
-	Poco::BinaryWriter writer(raw, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	writeHeader(writer, static_cast<Poco::Int32>(16 + 4 + 1 + documentSize));
-	writer << Poco::UInt32(0) << '\0';
-	writer << static_cast<Poco::Int32>(documentSize) << '\x06' << 'x' << '\0' << '\0';
+	std::ostringstream body;
+	Poco::BinaryWriter writer(body, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	writer << Poco::Int32(8) << '\x06' << 'x' << '\0' << '\0';
 	writer.flush();
 
 	Fixture fx;
-	scriptRaw(fx.server(), "find"s, raw.str());
+	scriptRaw(fx.server(), "find"s, opMsg(bodySection(body.str())));
 
 	Request request(OpMsgMessage::CMD_FIND);
 	expectThrows<Poco::NotImplementedException>([&]() { fx.send(request); },
@@ -1181,14 +1301,88 @@ void ReplicaSetConnectionTest::testGetMoreCursorNotFoundReturned()
 
 	// CursorNotFound is not a listed error, so next() returns the reply instead of throwing.
 	assertFalse(cursor.next(fx.connection()).responseOk());
-	assertFalse(cursor.isActive());
 	assertEqual(Poco::Int64(0), cursor.cursorID());
+	// The error reply is the last batch: the next call sends nothing and ends the cursor.
+	assertTrue(cursor.isActive());
+	assertFalse(cursor.next(fx.connection()).responseOk());
+	assertFalse(cursor.isActive());
+	assertEqual(1, fx.server().commandCount("getMore"s));
 
 	// The cursor is already released, so kill() sends nothing.
 	cursor.kill(fx.connection());
 	assertEqual(0, fx.server().commandCount("killCursors"s));
 	// The connection was kept, so there was no refresh.
 	assertEqual(1, fx.server().commandCount("hello"s));
+}
+
+
+void ReplicaSetConnectionTest::testCursorSingleBatchNotResent()
+{
+	Fixture fx;
+	scriptReply(fx.server(), "find"s, MongoDBTestServer::cursorReply("db.c"s, 0, idBatch(0, 3)));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual(3, readCursor(cursor, fx.connection()));
+	assertFalse(cursor.isActive());
+	assertEqual(1, fx.server().commandCount("find"s));
+}
+
+
+void ReplicaSetConnectionTest::testCursorLastBatchProcessed()
+{
+	Fixture fx;
+	scriptCursor(fx.server());
+	scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply("db.c"s, 0, idBatch(2, 2), false));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual(3, readCursor(cursor, fx.connection()));
+	assertFalse(cursor.isActive());
+	assertEqual(1, fx.server().commandCount("find"s));
+	assertEqual(1, fx.server().commandCount("getMore"s));
+}
+
+
+void ReplicaSetConnectionTest::testCursorRunsNewQueryAfterEnd()
+{
+	Fixture fx;
+	scriptReply(fx.server(), "find"s, MongoDBTestServer::cursorReply("db.c"s, 0, idBatch(0, 3)), 4);
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual(3, readCursor(cursor, fx.connection()));
+	assertTrue(cursor.query().commandName().empty());
+
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual(3, readCursor(cursor, fx.connection()));
+	assertEqual(2, fx.server().commandCount("find"s));
+
+	// kill() after the last batch ends the cursor as the next call of next() would.
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	cursor.kill(fx.connection());
+	assertFalse(cursor.isActive());
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual(3, readCursor(cursor, fx.connection()));
+	assertEqual(4, fx.server().commandCount("find"s));
+	assertEqual(0, fx.server().commandCount("killCursors"s));
+}
+
+
+void ReplicaSetConnectionTest::testCursorKillWithoutBatch()
+{
+	Connection closed;
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	expectThrows<Poco::IOException>([&]() { cursor.next(closed); },
+		"next() must fail on a closed connection"s);
+	assertTrue(cursor.isActive());
+
+	// kill() sends nothing, so it does not throw.
+	cursor.kill(closed);
+	assertFalse(cursor.isActive());
+	assertTrue(cursor.next(closed).bodyView().empty());
 }
 
 
@@ -1345,6 +1539,265 @@ void ReplicaSetConnectionTest::testHandBuiltBodyClassifiedByFirstElement()
 	expectThrows<Poco::IOException>([&]() { fx.send(update); },
 		"a hand-built update must not be sent again"s);
 	assertEqual(1, fx.server().commandCount("update"s));
+}
+
+
+void ReplicaSetConnectionTest::testRawInsertDelivered()
+{
+	constexpr int documents = 1000;
+	Fixture fx;
+
+	Request request(OpMsgMessage::CMD_INSERT);
+	for (Poco::Int32 i = 0; i < documents; ++i)
+		request.addDocument(view(rawDocument(i)));
+	assertTrue(fx.send(request).responseOk());
+
+	const Document::Vector received = fx.server().lastDocuments("insert"s);
+	assertEqual(documents, static_cast<int>(received.size()));
+	for (Poco::Int32 i = 0; i < documents; ++i)
+		assertEqual(i, received[static_cast<std::size_t>(i)]->get<Poco::Int32>("_id"s));
+}
+
+
+void ReplicaSetConnectionTest::testRawFindReplyViews()
+{
+	Fixture fx;
+	scriptReply(fx.server(), "find"s, MongoDBTestServer::cursorReply("db.c"s, 0, idBatch(0, 3)));
+
+	Request request(OpMsgMessage::CMD_FIND);
+	const OpMsgMessage& reply = fx.send(request);
+	assertTrue(reply.responseOk());
+	const std::span<const Poco::BSON::DocumentView> views = reply.documentViews();
+	assertEqual(3, static_cast<int>(views.size()));
+	for (Poco::Int32 i = 0; i < 3; ++i)
+		assertEqual(i, views[static_cast<std::size_t>(i)].get<Poco::Int32>("_id"));
+}
+
+
+void ReplicaSetConnectionTest::testRawAggregateWithOutputStageNotResent()
+{
+	Fixture fx;
+	int sent = 0;
+	for (const bool viaCommandName: { true, false })
+	{
+		for (const std::string& stage: { "$out"s, "$merge"s })
+		{
+			scriptAction(fx.server(), "aggregate"s, Action::CloseConnection);
+			OpMsgMessage closed = rawAggregate(viaCommandName, stage);
+			expectThrows<Poco::IOException>([&]() { fx.send(closed); },
+				"a raw aggregate with "s + stage + " must not be sent again after the connection is lost"s);
+
+			scriptError(fx.server(), "aggregate"s, 11602, "InterruptedDueToReplStateChange"s);
+			OpMsgMessage failover = rawAggregate(viaCommandName, stage);
+			expectThrows<Poco::IOException>([&]() { fx.send(failover); },
+				"a raw aggregate with "s + stage + " must not be sent again after a state change"s);
+
+			sent += 2;
+			assertEqual(sent, fx.server().commandCount("aggregate"s));
+		}
+	}
+}
+
+
+void ReplicaSetConnectionTest::testRawAggregateWithoutOutputStageResent()
+{
+	Fixture fx;
+	int sent = 0;
+	for (const bool viaCommandName: { true, false })
+	{
+		scriptAction(fx.server(), "aggregate"s, Action::CloseConnection);
+		OpMsgMessage closed = rawAggregate(viaCommandName, ""s);
+		assertTrue(fx.send(closed).responseOk());
+
+		scriptError(fx.server(), "aggregate"s, 11602, "InterruptedDueToReplStateChange"s);
+		OpMsgMessage failover = rawAggregate(viaCommandName, ""s);
+		assertTrue(fx.send(failover).responseOk());
+
+		sent += 4;
+		assertEqual(sent, fx.server().commandCount("aggregate"s));
+	}
+}
+
+
+void ReplicaSetConnectionTest::testResendPolicyReadsBodyOfThisCall()
+{
+	Fixture fx(2, ReadPreference::PrimaryPreferred,
+		[](const Servers& servers) { servers[1]->setPrimary(false); });
+
+	// Sent as a find first, so that the message still holds the find body until it is sent again.
+	Request request(OpMsgMessage::CMD_FIND);
+	Connection direct;
+	direct.connect(fx.server(1).address(), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
+	OpMsgMessage response;
+	direct.sendRequest(request, response);
+	assertTrue(response.responseOk());
+
+	request.setCommandName(OpMsgMessage::CMD_AGGREGATE);
+	request.appendBody(view(rawPipeline(false, "$out"s)));
+
+	// The first attempt fails in server selection, the second after sending.
+	fx.server(0).stopListening();
+	scriptAction(fx.server(1), "aggregate"s, Action::CloseConnection);
+	expectThrows<Poco::IOException>([&]() { fx.send(request); },
+		"an aggregate with $out must not be sent again"s);
+	assertEqual(0, fx.server(0).commandCount("aggregate"s));
+	assertEqual(1, fx.server(1).commandCount("aggregate"s));
+}
+
+
+void ReplicaSetConnectionTest::testRejectedRequestLeavesConnectionOpen()
+{
+	Fixture fx;
+	Request ping(OpMsgMessage::CMD_PING, "admin"s, ""s);
+	assertTrue(fx.send(ping).responseOk());
+	const int connections = fx.server().totalConnections();
+
+	Request oneWayPing(OpMsgMessage::CMD_PING, "admin"s, ""s);
+	expectThrows<Poco::InvalidArgumentException>([&]() { fx.connection().sendRequest(oneWayPing); },
+		"a one-way request must be a write command"s);
+
+	// The raw writeConcern conflicts with the one that a one-way request adds.
+	InsertRequest insert;
+	Poco::BSON::Writer& writer = insert.bodyWriter();
+	const std::size_t writeConcern = writer.beginDocument("writeConcern");
+	writer.appendInt32("w", 1);
+	writer.endDocument(writeConcern);
+	expectThrows<Poco::InvalidArgumentException>([&]() { fx.connection().sendRequest(insert); },
+		"a one-way request with its own writeConcern must be rejected"s);
+
+	assertTrue(fx.connection().isConnected());
+	assertTrue(fx.send(ping).responseOk());
+	assertEqual(2, fx.server().commandCount("ping"s));
+	assertEqual(0, fx.server().commandCount("insert"s));
+	assertEqual(connections, fx.server().totalConnections());
+}
+
+
+void ReplicaSetConnectionTest::testLargeRequestAndReply()
+{
+	// 20 documents of 1 MiB each: the message is larger than BSON_MAX_DOCUMENT_SIZE
+	// and needs many partial receives.
+	constexpr int documents = 20;
+	const std::string data(1024 * 1024, 'x');
+	Fixture fx(1, ReadPreference::Primary, Fixture::Setup(), false, LARGE_MESSAGE_TIMEOUT);
+
+	Request insert(OpMsgMessage::CMD_INSERT);
+	for (Poco::Int32 i = 0; i < documents; ++i)
+		insert.addDocument(view(rawDocument(i, data)));
+	assertTrue(fx.send(insert).responseOk());
+	const Document::Vector received = fx.server().lastDocuments("insert"s);
+	assertEqual(documents, static_cast<int>(received.size()));
+	assertTrue(received.back()->get<std::string>("data"s) == data);
+
+	scriptReply(fx.server(), "find"s, MongoDBTestServer::cursorReply("db.c"s, 0, idBatch(0, documents, data)));
+
+	Request find(OpMsgMessage::CMD_FIND);
+	const OpMsgMessage& reply = fx.send(find);
+	assertTrue(reply.responseOk());
+	const std::shared_ptr<const Poco::Buffer<char>> replyBytes = reply.receivedBytes();
+	assertTrue(replyBytes != nullptr);
+	assertTrue(replyBytes->size() > static_cast<std::size_t>(documents) * data.size());
+	const std::span<const Poco::BSON::DocumentView> views = reply.documentViews();
+	assertEqual(documents, static_cast<int>(views.size()));
+	assertEqual(documents - 1, views.back().get<Poco::Int32>("_id"));
+	assertTrue(views.back().get<std::string_view>("data") == data);
+}
+
+
+void ReplicaSetConnectionTest::testTruncatedReplyNotResent()
+{
+	// The header states 100 bytes; the server closes the connection after 21.
+	std::ostringstream raw;
+	Poco::BinaryWriter writer(raw, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	writeHeader(writer, 100);
+	writer << Poco::UInt32(0) << '\0';
+	writer.flush();
+
+	Fixture fx;
+	scriptRaw(fx.server(), "insert"s, raw.str(), Action::RawReplyAndClose);
+
+	InsertRequest request;
+	expectThrows<Poco::IOException>([&]() { fx.send(request); },
+		"a truncated reply must be reported"s);
+
+	assertEqual(1, fx.server().commandCount("insert"s));
+	assertFalse(fx.connection().isConnected());
+}
+
+
+void ReplicaSetConnectionTest::testMalformedSectionNotResent()
+{
+	// The body states 100 bytes in a section of 5.
+	std::ostringstream body;
+	Poco::BinaryWriter writer(body, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	writer << Poco::Int32(100) << '\0';
+	writer.flush();
+
+	Fixture fx;
+	scriptRaw(fx.server(), "find"s, opMsg(bodySection(body.str())));
+
+	Request request(OpMsgMessage::CMD_FIND);
+	expectThrows<Poco::DataFormatException>([&]() { fx.send(request); },
+		"a malformed section must be reported"s);
+
+	assertEqual(1, fx.server().commandCount("find"s));
+	assertFalse(fx.connection().isConnected());
+}
+
+
+void ReplicaSetConnectionTest::testCursorGetMoreAndKillCarryNoRawElements()
+{
+	Fixture fx;
+	scriptCursor(fx.server());
+	scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply("db.c"s, CURSOR_ID, {}, false));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	cursor.query().bodyWriter().appendString("comment", "raw");
+	cursor.setBatchSize(2);
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertEqual(CURSOR_ID, cursor.cursorID());
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertEqual(CURSOR_ID, cursor.cursorID());
+	cursor.kill(fx.connection());
+	assertFalse(cursor.isActive());
+
+	const Document::Ptr find = fx.server().lastRequest("find"s);
+	assertTrue(!find.isNull());
+	assertEqual(1, countElements(find, "comment"s));
+	assertEqual(1, countElements(find, "batchSize"s));
+
+	const Document::Ptr getMore = fx.server().lastRequest("getMore"s);
+	assertTrue(!getMore.isNull());
+	assertEqual(0, countElements(getMore, "comment"s));
+	assertEqual(1, countElements(getMore, "batchSize"s));
+
+	const Document::Ptr killCursors = fx.server().lastRequest("killCursors"s);
+	assertTrue(!killCursors.isNull());
+	assertEqual(0, countElements(killCursors, "comment"s));
+	assertEqual(0, countElements(killCursors, "batchSize"s));
+}
+
+
+void ReplicaSetConnectionTest::testKillWithMalformedReplyReleasesCursor()
+{
+	Fixture fx;
+	// In cursorsKilled the confirmation fails; in another element the error text does.
+	for (const std::string& name: { "cursorsKilled"s, "comment"s })
+	{
+		scriptCursor(fx.server());
+		scriptRaw(fx.server(), "killCursors"s, opMsg(bodySection(malformedArrayBody(name))));
+
+		OpMsgCursor cursor("db"s, "c"s);
+		cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+		assertTrue(cursor.next(fx.connection()).responseOk());
+
+		expectThrows<Poco::DataFormatException>([&]() { cursor.kill(fx.connection()); },
+			"kill() must report a malformed element in "s + name);
+		assertFalse(cursor.isActive());
+		assertEqual(Poco::Int64(0), cursor.cursorID());
+	}
+	assertEqual(2, fx.server().commandCount("killCursors"s));
 }
 
 
@@ -1638,6 +2091,10 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testSafeReadsResentAndOtherCommandsNot);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorFollowsResentFind);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testGetMoreCursorNotFoundReturned);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorSingleBatchNotResent);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorLastBatchProcessed);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorRunsNewQueryAfterEnd);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorKillWithoutBatch);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testOneWayRequestDelivered);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testReadResponseWithoutConnection);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testReconnectAfterConnectionClosed);
@@ -1645,6 +2102,17 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testFindResentAfterNoReplyWithConfigTimeouts);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testSocketTimeoutFallsBackToConfig);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testHandBuiltBodyClassifiedByFirstElement);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRawInsertDelivered);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRawFindReplyViews);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRawAggregateWithOutputStageNotResent);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRawAggregateWithoutOutputStageResent);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testResendPolicyReadsBodyOfThisCall);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRejectedRequestLeavesConnectionOpen);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testLargeRequestAndReply);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testTruncatedReplyNotResent);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testMalformedSectionNotResent);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorGetMoreAndKillCarryNoRawElements);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testKillWithMalformedReplyReleasesCursor);
 
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryDiscovery);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryConnections);

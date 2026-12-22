@@ -53,6 +53,10 @@ public:
 	void testOpCmdInsertExceedsMaxMessageSize();
 	void testOpCmdDropDatabase();
 	void testOpCmdDropIndex();
+	void testOpCmdRawInsert();
+	void testOpCmdRawFindCursor();
+	void testOpCmdRawAggregateOut();
+	void testOpCmdRawUnacknowledgedInsert();
 	void testDBCount();
 
 	static CppUnit::Test* suite();

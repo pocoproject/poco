@@ -34,6 +34,8 @@ ReadPreference::ReadPreference(Mode mode, const Document& tags, Poco::Int64 maxS
 	_tags(tags),
 	_maxStalenessSeconds(maxStalenessSeconds)
 {
+	// Kept without the reply that tags may have been read from.
+	_tags.ownBytes();
 }
 
 

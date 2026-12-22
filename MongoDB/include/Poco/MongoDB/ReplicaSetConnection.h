@@ -92,13 +92,17 @@ public:
 		/// last attempt, which response holds; IOException("No suitable server
 		/// found in replica set"), with the previous failure, if any, nested;
 		/// DataFormatException or NotImplementedException for a malformed reply
-		/// or an unsupported BSON element type.
+		/// or an unsupported BSON element type (see OpMsgMessage::read() for what
+		/// is checked when).
 
 	void sendRequest(OpMsgMessage& request);
 		/// Sends a one-way request (fire-and-forget).
 		/// Sets MSG_MORE_TO_COME flag and acknowledged=false.
 		///
 		/// Note: One-way requests are not re-sent on failure.
+		///
+		/// Throws InvalidArgumentException for a request that would get a reply,
+		/// as Connection::sendRequest(request) does.
 
 	void readResponse(OpMsgMessage& response);
 		/// Reads a response for a previously sent request.

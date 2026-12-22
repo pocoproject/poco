@@ -134,6 +134,14 @@ Document::Ptr MongoDBTestServer::lastRequest(const std::string& command) const
 }
 
 
+Document::Vector MongoDBTestServer::lastDocuments(const std::string& command) const
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	auto it = _lastDocuments.find(command);
+	return it != _lastDocuments.end() ? it->second : Document::Vector();
+}
+
+
 int MongoDBTestServer::totalConnections() const
 {
 	std::lock_guard<std::mutex> lock(_mutex);
@@ -420,6 +428,7 @@ bool MongoDBTestServer::dispatch(Client& client, const OpMsgMessage& request)
 		// A copy, because the request is parsed again for the next message; the elements are shared.
 		std::lock_guard<std::mutex> lock(_mutex);
 		_lastRequests[command] = new Document(request.body());
+		_lastDocuments[command] = request.documents();
 	}
 
 	const Behaviour behaviour = nextBehaviour(command);
@@ -441,11 +450,12 @@ bool MongoDBTestServer::dispatch(Client& client, const OpMsgMessage& request)
 			return out.good();
 		}
 	case Action::RawReply:
+	case Action::RawReplyAndClose:
 		{
 			SocketOutputStream out(client.socket);
 			out.write(behaviour.raw.data(), static_cast<std::streamsize>(behaviour.raw.size()));
 			out.flush();
-			return out.good();
+			return out.good() && behaviour.action == Action::RawReply;
 		}
 	case Action::NoReply:
 		return true;

@@ -45,7 +45,6 @@ constexpr Poco::Timestamp::TimeVal BASE_TIME = 1700000000000000;
 constexpr int FLAT_MEMBER_COUNT = 40;
 constexpr int FLAT_TYPE_COUNT = 8;
 constexpr int DEEP_LEVEL_COUNT = 8;
-constexpr int RECORD_ITEM_COUNT = 10;
 constexpr int LONG_STRING_COUNT = 8;
 constexpr std::size_t LONG_STRING_LENGTH = 4096;
 constexpr std::size_t SHAPE_COUNT = std::size(ALL_SHAPES);

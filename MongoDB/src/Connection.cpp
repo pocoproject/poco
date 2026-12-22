@@ -17,7 +17,6 @@
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
-#include "Poco/Net/SocketStream.h"
 #include "Poco/NumberParser.h"
 #include "Poco/URI.h"
 
@@ -243,13 +242,20 @@ void Connection::disconnect()
 
 void Connection::writeRequest(OpMsgMessage& request)
 {
-	Poco::Net::SocketOutputStream sos(_socket);
-	request.send(sos);
-	// SocketOutputStream reports a failed write only through the stream state.
-	if (!sos.good())
+	// Other exceptions are thrown before anything is written.
+	try
+	{
+		request.send(_socket);
+	}
+	catch (const Poco::IOException&)
 	{
 		disconnect();
-		throw Poco::IOException("Failed to send the MongoDB request");
+		throw;
+	}
+	catch (const Poco::TimeoutException& e)
+	{
+		disconnect();
+		throw Poco::IOException("Failed to send the MongoDB request", e);
 	}
 }
 
@@ -268,21 +274,28 @@ void Connection::sendRequest(OpMsgMessage& request, OpMsgMessage& response)
 void Connection::sendRequest(OpMsgMessage& request)
 {
 	request.setAcknowledgedRequest(false);
+	// The server would reply, and the reply would be read as the reply to the next request.
+	if ((request.flags() & OpMsgMessage::MSG_MORE_TO_COME) == 0)
+		throw Poco::InvalidArgumentException("MongoDB command \"" + request.commandName() + "\" cannot be sent without a reply");
 	writeRequest(request);
 }
 
 
 void Connection::readResponse(OpMsgMessage& response)
 {
-	Poco::Net::SocketInputStream sis(_socket);
 	try
 	{
-		response.read(sis);
+		response.read(_socket);
 	}
 	catch (const Poco::NotImplementedException&)
 	{
 		// Thrown while parsing a fully received response: the socket is still in sync.
 		throw;
+	}
+	catch (const Poco::TimeoutException& e)
+	{
+		disconnect();
+		throw Poco::IOException("Failed to receive the MongoDB response", e);
 	}
 	catch (...)
 	{

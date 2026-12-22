@@ -12,19 +12,19 @@
 //
 
 #include "Poco/MongoDB/OpMsgMessage.h"
-#include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/MessageHeader.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/BinaryReader.h"
-#include "Poco/BinaryWriter.h"
-#include "Poco/ByteOrder.h"
+#include "Poco/Exception.h"
 #include "Poco/MemoryStream.h"
-#include "Poco/StreamCopier.h"
+#include "Poco/Net/StreamSocket.h"
 #include <algorithm>
-#include <cstring>
+#include <array>
 #include <istream>
 #include <map>
+#include <optional>
 #include <ostream>
-#include <sstream>
+#include <utility>
 
 #define POCO_MONGODB_DUMP	false
 
@@ -95,35 +95,182 @@ static const std::string keyOk			{ "ok"s };
 static const std::string keyFirstBatch	{ "firstBatch"s };
 static const std::string keyNextBatch	{ "nextBatch"s };
 static const std::string keyBatchSize	{ "batchSize"s };
+static const std::string keyWriteConcern	{ "writeConcern"s };
+static const std::string keyW			{ "w"s };
 
 constexpr static Poco::UInt8 PAYLOAD_TYPE_0 { 0 };
 constexpr static Poco::UInt8 PAYLOAD_TYPE_1 { 1 };
 
+// The flags follow the header; the sections follow the flags.
+constexpr static std::size_t FLAGS_OFFSET { MessageHeader::MSG_HEADER_SIZE };
+constexpr static std::size_t SECTIONS_OFFSET { FLAGS_OFFSET + BSON::Impl::INT32_SIZE };
+
 // Smallest message that can be parsed: the header and the flags.
-constexpr static Poco::Int32 OP_MSG_MIN_SIZE { MessageHeader::MSG_HEADER_SIZE + 4 };
+constexpr static Poco::Int32 OP_MSG_MIN_SIZE { SECTIONS_OFFSET };
 
 // The server rejects a larger document in a document sequence: a write command
 // statement may exceed maxBsonObjectSize by 16 KiB.
 constexpr static Poco::Int32 MAX_SEQUENCE_DOCUMENT_SIZE { BSON_MAX_DOCUMENT_SIZE + 16 * 1024 };
 
+// The level of the documents of cursor.firstBatch and cursor.nextBatch in the body.
+constexpr static int BATCH_DOCUMENT_LEVEL { 3 };
 
-[[nodiscard]] static Poco::Int32 int32At(const std::string& message, std::size_t pos)
+// The body of a message that was neither sent nor received: the size and the terminator.
+constexpr static std::array<char, BSON::MIN_DOCUMENT_SIZE> EMPTY_DOCUMENT { static_cast<char>(BSON::MIN_DOCUMENT_SIZE), '\0', '\0', '\0', '\0' };
+
+
+[[noreturn]] static void throwDocumentTooLarge(std::size_t size)
 {
-	Poco::Int32 value;
-	std::memcpy(&value, message.data() + pos, sizeof(value));
-	return ByteOrder::fromLittleEndian(value);
+	throw Poco::InvalidArgumentException("MongoDB document of " + std::to_string(size) +
+		" bytes exceeds the maximum of " + std::to_string(MAX_SEQUENCE_DOCUMENT_SIZE) + " bytes");
 }
 
 
-[[nodiscard]] static std::size_t readSectionDocument(const std::string& message, std::size_t pos, std::size_t end, Document& doc)
-	/// Reads the document at pos, which must end before end, and returns its size.
+[[noreturn]] static void throwMessageTooLarge(std::size_t size)
 {
-	// The size and minimum checks happen once, in Document.
-	MemoryInputStream istr(message.data() + pos, static_cast<std::streamsize>(end - pos));
-	BinaryReader reader(istr, BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-	return static_cast<std::size_t>(doc.read(reader,
-		static_cast<Poco::Int32>(std::min<std::size_t>(end - pos, MAX_MESSAGE_SIZE_BYTES))));
+	throw Poco::InvalidArgumentException("MongoDB request of " + std::to_string(size) +
+		" bytes exceeds the maximum message size of " + std::to_string(MAX_MESSAGE_SIZE_BYTES) + " bytes");
 }
+
+
+[[nodiscard]] static bool isZero(const BSON::ElementView& element)
+	/// Returns true if element is a number equal to 0.
+{
+	switch (element.type())
+	{
+	case BSON::ElementType::INT32:
+		return element.extract<Poco::Int32>() == 0;
+	case BSON::ElementType::INT64:
+		return element.extract<Poco::Int64>() == 0;
+	case BSON::ElementType::DOUBLE:
+		return element.extract<double>() == 0.0;
+	default:
+		return false;
+	}
+}
+
+
+[[nodiscard]] static bool hasUnacknowledgedWriteConcern(const BSON::DocumentView& body)
+	/// Returns true if body has exactly one writeConcern, a document whose w is a number equal to 0.
+{
+	int count = 0;
+	bool unacknowledged = false;
+	for (const BSON::ElementView element: body)
+	{
+		if (element.name() != keyWriteConcern)
+			continue;
+		++count;
+		if (element.type() == BSON::ElementType::DOCUMENT)
+		{
+			const std::optional<BSON::ElementView> w = element.extract<BSON::DocumentView>().find(keyW);
+			unacknowledged = w.has_value() && isZero(*w);
+		}
+		else unacknowledged = false;
+	}
+	return count == 1 && unacknowledged;
+}
+
+
+static void appendBatchViews(const BSON::DocumentView& body, std::vector<BSON::DocumentView>& views)
+	/// Appends the documents of cursor.firstBatch, or else cursor.nextBatch, of body to views.
+{
+	// Every element is walked instead of found with find(), so that each top-level element is checked.
+	std::optional<BSON::ElementView> cursor;
+	for (const BSON::ElementView element: body)
+	{
+		if (!cursor.has_value() && element.name() == keyCursor)
+			cursor = element;
+	}
+	if (!cursor.has_value() || cursor->type() != BSON::ElementType::DOCUMENT)
+		return;
+
+	std::optional<BSON::ElementView> firstBatch;
+	std::optional<BSON::ElementView> nextBatch;
+	for (const BSON::ElementView element: cursor->extract<BSON::DocumentView>())
+	{
+		if (!firstBatch.has_value() && element.name() == keyFirstBatch)
+			firstBatch = element;
+		else if (!nextBatch.has_value() && element.name() == keyNextBatch)
+			nextBatch = element;
+	}
+	std::optional<BSON::ElementView> batch;
+	if (firstBatch.has_value() && firstBatch->type() == BSON::ElementType::ARRAY)
+		batch = firstBatch;
+	else if (nextBatch.has_value() && nextBatch->type() == BSON::ElementType::ARRAY)
+		batch = nextBatch;
+	if (!batch.has_value())
+		return;
+
+	for (const BSON::ElementView element: batch->extract<BSON::ArrayView>())
+	{
+		if (element.type() == BSON::ElementType::DOCUMENT)
+			views.push_back(element.extract<BSON::DocumentView>());
+	}
+}
+
+
+[[noreturn]] static void rethrowSocketException(const std::string& message)
+	/// Rethrows the current exception; a Poco::Exception other than IOException and
+	/// TimeoutException is nested in an IOException with message.
+{
+	try
+	{
+		throw;
+	}
+	catch (const Poco::IOException&)
+	{
+		throw;
+	}
+	catch (const Poco::TimeoutException&)
+	{
+		throw;
+	}
+	catch (const Poco::Exception& e)
+	{
+		throw Poco::IOException(message, e);
+	}
+}
+
+
+[[nodiscard]] static std::size_t receiveSome(std::istream& istr, char* data, std::size_t length)
+	/// Receives up to length bytes; returns 0 at the end of the stream.
+{
+	istr.read(data, static_cast<std::streamsize>(length));
+	return static_cast<std::size_t>(istr.gcount());
+}
+
+
+[[nodiscard]] static std::size_t receiveSome(Poco::Net::StreamSocket& socket, char* data, std::size_t length)
+	/// Receives up to length bytes; returns 0 if the peer closed the connection.
+{
+	try
+	{
+		const int count = socket.receiveBytes(data, static_cast<int>(length));
+		return count > 0 ? static_cast<std::size_t>(count) : 0;
+	}
+	catch (...)
+	{
+		rethrowSocketException("Failed to receive the MongoDB response");
+	}
+}
+
+
+template <typename S>
+static void receiveExactly(S& source, char* message, std::size_t offset, std::size_t end)
+	/// Receives the bytes of message from offset to end.
+{
+	while (offset < end)
+	{
+		const std::size_t count = receiveSome(source, message + offset, end - offset);
+		if (count == 0)
+		{
+			throw Poco::IOException("Incomplete MongoDB message: expected " + std::to_string(end) +
+				" bytes, received " + std::to_string(offset));
+		}
+		offset += count;
+	}
+}
+
 
 OpMsgMessage::OpMsgMessage() :
 	Message(MessageHeader::OP_MSG)
@@ -140,9 +287,110 @@ OpMsgMessage::OpMsgMessage(const std::string& databaseName, const std::string& c
 }
 
 
+OpMsgMessage::OpMsgMessage(const OpMsgMessage& other):
+	Message(other),
+	_databaseName(other._databaseName),
+	_collectionName(other._collectionName),
+	_flags(other._flags),
+	_commandName(other._commandName),
+	_acknowledged(other._acknowledged),
+	_body(other._body),
+	_documents(other._documents),
+	_decoded(other._decoded),
+	_documentViews(other._documentViews),
+	_sequenceViewCount(other._sequenceViewCount),
+	_bodyOffset(other._bodyOffset),
+	_bodySize(other._bodySize),
+	_content(other._content)
+{
+	_bodyElements.appendRaw(other._bodyElements.bytes());
+	_sequence.appendRaw(other._sequence.bytes());
+	_encoded.appendRaw(other._encoded.bytes());
+	if (other._content == Content::RECEIVED)
+	{
+		// Neither message may receive into the bytes that both hold.
+		_received = other._received;
+		_receivedShared = true;
+		other._receivedShared = true;
+	}
+}
+
+
+OpMsgMessage::OpMsgMessage(OpMsgMessage&& other) noexcept:
+	Message(other),
+	_databaseName(std::move(other._databaseName)),
+	_collectionName(std::move(other._collectionName)),
+	_flags(other._flags),
+	_commandName(std::move(other._commandName)),
+	_acknowledged(other._acknowledged),
+	_body(std::move(other._body)),
+	_documents(std::move(other._documents)),
+	_decoded(other._decoded),
+	_bodyElements(std::move(other._bodyElements)),
+	_sequence(std::move(other._sequence)),
+	_encoded(std::move(other._encoded)),
+	_received(std::move(other._received)),
+	_receivedShared(other._receivedShared),
+	_documentViews(std::move(other._documentViews)),
+	_sequenceViewCount(other._sequenceViewCount),
+	_bodyOffset(other._bodyOffset),
+	_bodySize(other._bodySize),
+	_content(other._content)
+{
+	other.clear();
+	other._databaseName.clear();
+	other._collectionName.clear();
+}
+
+
 OpMsgMessage::~OpMsgMessage()
 {
 }
+
+
+OpMsgMessage& OpMsgMessage::operator = (const OpMsgMessage& other)
+{
+	// OpMsgCursor::next() returns the same message each time, so callers assign it to itself.
+	if (this != &other)
+	{
+		OpMsgMessage copy(other);
+		swap(copy);
+	}
+	return *this;
+}
+
+
+OpMsgMessage& OpMsgMessage::operator = (OpMsgMessage&& other) noexcept
+{
+	OpMsgMessage moved(std::move(other));
+	swap(moved);
+	return *this;
+}
+
+
+void OpMsgMessage::swap(OpMsgMessage& other) noexcept
+{
+	std::swap(_header, other._header);
+	_databaseName.swap(other._databaseName);
+	_collectionName.swap(other._collectionName);
+	std::swap(_flags, other._flags);
+	_commandName.swap(other._commandName);
+	std::swap(_acknowledged, other._acknowledged);
+	_body.swap(other._body);
+	_documents.swap(other._documents);
+	std::swap(_decoded, other._decoded);
+	std::swap(_bodyElements, other._bodyElements);
+	std::swap(_sequence, other._sequence);
+	std::swap(_encoded, other._encoded);
+	_received.swap(other._received);
+	std::swap(_receivedShared, other._receivedShared);
+	_documentViews.swap(other._documentViews);
+	std::swap(_sequenceViewCount, other._sequenceViewCount);
+	std::swap(_bodyOffset, other._bodyOffset);
+	std::swap(_bodySize, other._bodySize);
+	std::swap(_content, other._content);
+}
+
 
 const std::string& OpMsgMessage::databaseName() const
 {
@@ -158,8 +406,20 @@ const std::string& OpMsgMessage::collectionName() const
 
 void OpMsgMessage::setCommandName(const std::string& command)
 {
+	decodeReceived();
 	_commandName = command;
 	_body.clear();
+	_bodyElements.clear();
+	if (!_acknowledged)
+	{
+		_acknowledged = true;
+		_flags &= ~MSG_MORE_TO_COME;
+	}
+	if (commandIdentifier(_commandName).empty())
+	{
+		_documents.clear();
+		_sequence.clear();
+	}
 
 	// IMPORTANT: Command name must be first
 	if (_collectionName.empty())
@@ -178,8 +438,12 @@ void OpMsgMessage::setCommandName(const std::string& command)
 
 void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize)
 {
+	decodeReceived();
 	_commandName = OpMsgMessage::CMD_GET_MORE;
 	_body.clear();
+	_bodyElements.clear();
+	_documents.clear();
+	_sequence.clear();
 
 	// IMPORTANT: Command name must be first
 	_body.add(_commandName, cursorID);
@@ -200,15 +464,16 @@ const std::string& OpMsgMessage::commandName() const
 
 void OpMsgMessage::setAcknowledgedRequest(bool ack)
 {
+	decodeReceived();
 	const auto& id = commandIdentifier(_commandName);
 	if (id.empty())
 		return;
 
 	_acknowledged = ack;
 
-	auto writeConcern = _body.get<Document::Ptr>("writeConcern"s, nullptr);
-	if (writeConcern)
-		writeConcern->remove("w");
+	auto writeConcern = _body.get<Document::Ptr>(keyWriteConcern, nullptr);
+	if (writeConcern != nullptr)
+		writeConcern->remove(keyW);
 
 	if (ack)
 	{
@@ -217,10 +482,10 @@ void OpMsgMessage::setAcknowledgedRequest(bool ack)
 	else
 	{
 		_flags = _flags | MSG_MORE_TO_COME;
-		if (!writeConcern)
-			_body.addNewDocument("writeConcern"s).add("w"s, 0);
+		if (writeConcern == nullptr)
+			_body.addNewDocument(keyWriteConcern).add(keyW, 0);
 		else
-			writeConcern->add("w"s, 0);
+			writeConcern->add(keyW, 0);
 	}
 
 }
@@ -238,26 +503,80 @@ UInt32 OpMsgMessage::flags() const
 }
 
 
+void OpMsgMessage::appendBody(const BSON::DocumentView& elements)
+{
+	// The elements lie between the size field and the terminator.
+	_bodyElements.appendRaw(elements.bytes().subspan(BSON::Impl::INT32_SIZE, elements.size() - BSON::MIN_DOCUMENT_SIZE));
+}
+
+
+BSON::Writer& OpMsgMessage::bodyWriter()
+{
+	return _bodyElements;
+}
+
+
+void OpMsgMessage::addDocument(const BSON::DocumentView& document)
+{
+	if (document.size() > MAX_SEQUENCE_DOCUMENT_SIZE)
+		throwDocumentTooLarge(document.size());
+	_sequence.appendRaw(document.bytes());
+}
+
+
+BSON::DocumentView OpMsgMessage::bodyView() const
+{
+	switch (_content)
+	{
+	case Content::SENT:
+		return BSON::DocumentView(_encoded.bytes().data() + _bodyOffset, _bodySize);
+	case Content::RECEIVED:
+		return BSON::DocumentView(_received->begin() + _bodyOffset, _bodySize);
+	default:
+		return BSON::DocumentView(EMPTY_DOCUMENT);
+	}
+}
+
+
+std::shared_ptr<const Poco::Buffer<char>> OpMsgMessage::receivedBytes() const
+{
+	if (_content != Content::RECEIVED)
+		return nullptr;
+	_receivedShared = true;
+	return _received;
+}
+
+
+std::span<const BSON::DocumentView> OpMsgMessage::documentViews() const
+{
+	return _documentViews;
+}
+
+
 Document& OpMsgMessage::body()
 {
+	decodeReceived();
 	return _body;
 }
 
 
 const Document& OpMsgMessage::body() const
 {
+	decodeReceived();
 	return _body;
 }
 
 
 Document::Vector& OpMsgMessage::documents()
 {
+	decodeReceived();
 	return _documents;
 }
 
 
 const Document::Vector& OpMsgMessage::documents() const
 {
+	decodeReceived();
 	return _documents;
 }
 
@@ -265,7 +584,13 @@ const Document::Vector& OpMsgMessage::documents() const
 bool OpMsgMessage::responseOk() const
 {
 	Poco::Int64 ok {false};
-	if (_body.exists(keyOk))
+	if (_content == Content::RECEIVED)
+	{
+		const std::optional<BSON::ElementView> element = bodyView().find(keyOk);
+		if (element.has_value())
+			ok = element->convert<Poco::Int64>();
+	}
+	else if (_body.exists(keyOk))
 	{
 		ok = _body.getInteger(keyOk);
 	}
@@ -277,136 +602,236 @@ void OpMsgMessage::clear()
 {
 	_flags = MSG_FLAGS_DEFAULT;
 	_commandName.clear();
+	_acknowledged = true;
 	_body.clear();
 	_documents.clear();
+	_decoded = false;
+	_bodyElements.clear();
+	_sequence.clear();
+	_encoded.clear();
+	// Bytes that were handed out are never written again.
+	if (_receivedShared)
+	{
+		_received.reset();
+		_receivedShared = false;
+	}
+	else if (_received != nullptr)
+	{
+		_received->resize(0);
+	}
+	_documentViews.clear();
+	_sequenceViewCount = 0;
+	_bodyOffset = 0;
+	_bodySize = 0;
+	_content = Content::NONE;
 }
 
 
 void OpMsgMessage::send(std::ostream& ostr)
 {
-	if (_flags & MSG_CHECKSUM_PRESENT)
-		throw Poco::InvalidArgumentException("MongoDB message checksums are not supported");
-
-	BinaryWriter socketWriter(ostr, BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-
-	// One stream for the flags, the body and the document sequence
-	std::stringstream ss;
-	BinaryWriter writer(ss, BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	writer << _flags;
-
-	writer << PAYLOAD_TYPE_0;
-	_body.write(writer);
-
-	auto tooLarge = [](std::streamoff size)
-	{
-		return Poco::InvalidArgumentException("MongoDB request of " + std::to_string(size) +
-			" bytes exceeds the maximum message size of " + std::to_string(MAX_MESSAGE_SIZE_BYTES) + " bytes");
-	};
-
-	if (!_documents.empty())
-	{
-		const std::string& identifier = commandIdentifier(_commandName);
-
-		writer << PAYLOAD_TYPE_1;
-		// The size of the section is patched in once its end is known.
-		const std::streamoff sizePos = ss.tellp();
-		writer << static_cast<Poco::Int32>(0);
-		writer.writeCString(identifier.c_str());
-		for (auto& doc: _documents)
-		{
-			const std::streamoff start = ss.tellp();
-			doc->write(writer);
-			const std::streamoff size = ss.tellp() - start;
-			if (size > MAX_SEQUENCE_DOCUMENT_SIZE)
-			{
-				throw Poco::InvalidArgumentException("MongoDB document of " + std::to_string(size) +
-					" bytes exceeds the maximum of " + std::to_string(MAX_SEQUENCE_DOCUMENT_SIZE) + " bytes");
-			}
-			// Checked per document, so that the stream cannot grow past what an Int32 holds.
-			const std::streamoff written = ss.tellp();
-			if (written + MessageHeader::MSG_HEADER_SIZE > MAX_MESSAGE_SIZE_BYTES)
-				throw tooLarge(written + MessageHeader::MSG_HEADER_SIZE);
-		}
-		const std::streamoff end = ss.tellp();
-		ss.seekp(sizePos, std::ios_base::beg);
-		writer << static_cast<Poco::Int32>(end - sizePos);
-		ss.seekp(end, std::ios_base::beg);
-	}
-
-	// Checked before the serialised data is copied. The server closes the connection
-	// instead of replying to a larger message.
-	const std::streamoff payloadSize = ss.tellp();
-	if (payloadSize + MessageHeader::MSG_HEADER_SIZE > MAX_MESSAGE_SIZE_BYTES)
-		throw tooLarge(payloadSize + MessageHeader::MSG_HEADER_SIZE);
-
-#if POCO_MONGODB_DUMP
-	const std::string section = ss.str();
-	std::string dump;
-	Logger::formatDump(dump, section.data(), section.length());
-	std::cout << dump << std::endl;
-#endif
-
-	messageLength(static_cast<Poco::Int32>(payloadSize));
-
-	_header.write(socketWriter);
-
-	Poco::StreamCopier::copyStream(ss, ostr);
+	assemble();
+	const std::span<const char> message = _encoded.bytes();
+	ostr.write(message.data(), static_cast<std::streamsize>(message.size()));
 	ostr.flush();
+}
+
+
+void OpMsgMessage::send(Poco::Net::StreamSocket& socket)
+{
+	assemble();
+	const std::span<const char> message = _encoded.bytes();
+	try
+	{
+		std::size_t sent = 0;
+		while (sent < message.size())
+		{
+			const int count = socket.sendBytes(message.data() + sent, static_cast<int>(message.size() - sent));
+			if (count <= 0)
+				throw Poco::IOException("Failed to send the MongoDB request");
+			sent += static_cast<std::size_t>(count);
+		}
+	}
+	catch (...)
+	{
+		rethrowSocketException("Failed to send the MongoDB request");
+	}
 }
 
 
 void OpMsgMessage::read(std::istream& istr)
 {
-	clear();
+	receive(istr);
+}
 
-	std::string message;
+
+void OpMsgMessage::read(Poco::Net::StreamSocket& socket)
+{
+	receive(socket);
+}
+
+
+void OpMsgMessage::assemble()
+{
+	decodeReceived();
+	_encoded.clear();
+	_documentViews.clear();
+	_sequenceViewCount = 0;
+	_content = Content::NONE;
+
+	if (_flags & MSG_CHECKSUM_PRESENT)
+		throw Poco::InvalidArgumentException("MongoDB message checksums are not supported");
+
+	// The header and the flags are patched in once the message is complete.
+	static constexpr std::array<char, SECTIONS_OFFSET> ZEROS {};
+	_encoded.appendRaw(ZEROS);
+	_encoded.patchInt32(FLAGS_OFFSET, static_cast<Poco::Int32>(_flags));
+
+	_encoded.appendByte(static_cast<char>(PAYLOAD_TYPE_0));
+	const std::size_t bodyOffset = _encoded.size();
+	_body.write(_encoded);
+	// The raw elements follow the elements of _body; endDocument() writes the terminator again.
+	_encoded.truncate(_encoded.size() - 1);
+	_encoded.appendRaw(_bodyElements.bytes());
+	_encoded.endDocument(bodyOffset);
+	const std::size_t bodySize = _encoded.size() - bodyOffset;
+
+	if (!_documents.empty() || _sequence.size() != 0)
+		appendSequence();
+
+	// The server closes the connection instead of replying to a larger message.
+	if (_encoded.size() > MAX_MESSAGE_SIZE_BYTES)
+		throwMessageTooLarge(_encoded.size());
+
+	// Raw elements cannot be edited, so a writeConcern beside the one that
+	// setAcknowledgedRequest(false) adds is rejected instead of sent twice.
+	if (!_acknowledged && !hasUnacknowledgedWriteConcern(BSON::DocumentView(_encoded.bytes().data() + bodyOffset, bodySize)))
 	{
-		BinaryReader reader(istr, BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-		_header.read(reader);
+		throw Poco::InvalidArgumentException("Unacknowledged MongoDB request \"" + _commandName +
+			"\" needs exactly one writeConcern with w equal to 0");
+	}
 
-		// Only bounds are checked (see Document::read). The errors are DataFormatException:
-		// an IOException would make ReplicaSetConnection send the request again.
+	messageLength(static_cast<Poco::Int32>(_encoded.size() - MessageHeader::MSG_HEADER_SIZE));
+	// The fields in the order of MessageHeader::write().
+	const std::array header { _header.getMessageLength(), _header.getRequestID(), _header.responseTo(),
+		static_cast<Poco::Int32>(_header.opCode()) };
+	std::size_t offset = 0;
+	for (const Poco::Int32 field: header)
+	{
+		_encoded.patchInt32(offset, field);
+		offset += sizeof(field);
+	}
+
+#if POCO_MONGODB_DUMP
+	std::string dump;
+	Logger::formatDump(dump, _encoded.bytes().data(), _encoded.size());
+	std::cout << dump << std::endl;
+#endif
+
+	_bodyOffset = bodyOffset;
+	_bodySize = bodySize;
+	_content = Content::SENT;
+}
+
+
+void OpMsgMessage::appendSequence()
+{
+	const std::string& identifier = commandIdentifier(_commandName);
+	if (identifier.empty())
+		throw Poco::InvalidArgumentException("MongoDB command \"" + _commandName + "\" has no document sequence");
+
+	_encoded.appendByte(static_cast<char>(PAYLOAD_TYPE_1));
+	// The size of the section is patched in once its end is known.
+	const std::size_t sizeOffset = _encoded.size();
+	static constexpr std::array<char, BSON::Impl::INT32_SIZE> SIZE_PLACEHOLDER {};
+	_encoded.appendRaw(SIZE_PLACEHOLDER);
+	_encoded.appendRaw({identifier.c_str(), identifier.size() + 1});
+
+	for (const auto& doc: _documents)
+	{
+		const std::size_t start = _encoded.size();
+		doc->write(_encoded);
+		const std::size_t size = _encoded.size() - start;
+		if (size > MAX_SEQUENCE_DOCUMENT_SIZE)
+			throwDocumentTooLarge(size);
+		// Checked per document, so that the message cannot grow past what an Int32 holds.
+		if (_encoded.size() > MAX_MESSAGE_SIZE_BYTES)
+			throwMessageTooLarge(_encoded.size());
+	}
+	_encoded.appendRaw(_sequence.bytes());
+	if (_encoded.size() > MAX_MESSAGE_SIZE_BYTES)
+		throwMessageTooLarge(_encoded.size());
+	_encoded.patchInt32(sizeOffset, static_cast<Poco::Int32>(_encoded.size() - sizeOffset));
+}
+
+
+template <typename S>
+void OpMsgMessage::receive(S& source)
+{
+	clear();
+	try
+	{
+		std::array<char, MessageHeader::MSG_HEADER_SIZE> header {};
+		receiveExactly(source, header.data(), 0, header.size());
+		{
+			MemoryInputStream istr(header.data(), header.size());
+			BinaryReader reader(istr, BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+			_header.read(reader);
+		}
+
+		// The errors are DataFormatException: an IOException would make ReplicaSetConnection
+		// send the request again.
 		const Poco::Int32 length = _header.getMessageLength();
 		if (length < OP_MSG_MIN_SIZE || length > MAX_MESSAGE_SIZE_BYTES)
 			throw Poco::DataFormatException("Invalid MongoDB message length: " + std::to_string(length));
-		const auto payloadSize = static_cast<std::size_t>(length - MessageHeader::MSG_HEADER_SIZE);
+
+		// Sized from the header, so that the first read allocates once.
+		const auto size = static_cast<std::size_t>(length);
+		if (_received == nullptr)
+			_received = std::make_shared<Poco::Buffer<char>>(size);
+		else
+			_received->resize(size, false);
+		std::ranges::copy(header, _received->begin());
+		// Never past the end of the message, so that a following message stays in the source.
+		receiveExactly(source, _received->begin(), header.size(), size);
 
 #if POCO_MONGODB_DUMP
 		std::cout
-			<< "Message hdr: " << _header.getMessageLength() << ' ' << payloadSize << ' '
+			<< "Message hdr: " << _header.getMessageLength() << ' '
 			<< _header.opCode() << ' ' << _header.getRequestID() << ' ' << _header.responseTo()
 			<< std::endl;
-#endif
-
-		reader.readRaw(static_cast<std::streamsize>(payloadSize), message);
-		if (message.size() != payloadSize)
-		{
-			throw Poco::IOException("Incomplete MongoDB message: expected " + std::to_string(payloadSize) +
-				" bytes, received " + std::to_string(message.size()));
-		}
-
-		// Checked after the payload, so that the stream stays in sync.
-		if (_header.opCode() != MessageHeader::OP_MSG)
-			throw Poco::DataFormatException("Unexpected MongoDB message opcode: " + std::to_string(static_cast<Poco::Int32>(_header.opCode())));
-
-#if POCO_MONGODB_DUMP
 		std::string dump;
-		Logger::formatDump(dump, message.data(), message.length());
+		Logger::formatDump(dump, _received->begin(), _received->size());
 		std::cout << dump << std::endl;
 #endif
+
+		parseReceived();
 	}
+	catch (...)
+	{
+		clear();
+		throw;
+	}
+}
+
+
+void OpMsgMessage::parseReceived()
+{
+	// Checked after the payload, so that the stream stays in sync.
+	if (_header.opCode() != MessageHeader::OP_MSG)
+		throw Poco::DataFormatException("Unexpected MongoDB message opcode: " + std::to_string(static_cast<Poco::Int32>(_header.opCode())));
 
 	// Each section and document must fit in the bytes left; documents may exceed 16 MiB.
-	_flags = static_cast<UInt32>(int32At(message, 0));
+	const char* message = _received->begin();
+	_flags = static_cast<UInt32>(BSON::Impl::loadInt32(message + FLAGS_OFFSET));
 
-	std::size_t end = message.size();
+	std::size_t end = _received->size();
 	if (_flags & MSG_CHECKSUM_PRESENT)
 	{
 		// CRC-32C of the message; not verified.
-		end -= sizeof(Poco::UInt32);
+		end -= BSON::Impl::INT32_SIZE;
 	}
 
-	std::size_t pos = sizeof(_flags);
+	std::size_t pos = SECTIONS_OFFSET;
 	bool haveBody = false;
 	while (pos < end)
 	{
@@ -416,27 +841,30 @@ void OpMsgMessage::read(std::istream& istr)
 			if (haveBody)
 				throw Poco::DataFormatException("MongoDB message has more than one body section");
 			haveBody = true;
-			pos += readSectionDocument(message, pos, end, _body);
+			const BSON::DocumentView body(message + pos, end - pos);
+			_bodyOffset = pos;
+			_bodySize = body.size();
+			pos += body.size();
 		}
 		else if (payloadType == PAYLOAD_TYPE_1)
 		{
-			if (end - pos < sizeof(Poco::Int32))
+			if (end - pos < BSON::Impl::INT32_SIZE)
 				throw Poco::DataFormatException("Truncated MongoDB message section");
-			const Poco::Int32 sectionSize = int32At(message, pos);
-			if (sectionSize < static_cast<Poco::Int32>(sizeof(Poco::Int32) + 1) || static_cast<std::size_t>(sectionSize) > end - pos)
+			const Poco::Int32 sectionSize = BSON::Impl::loadInt32(message + pos);
+			if (std::cmp_less(sectionSize, BSON::Impl::INT32_SIZE + 1) || std::cmp_greater(sectionSize, end - pos))
 				throw Poco::DataFormatException("Invalid MongoDB message section size: " + std::to_string(sectionSize));
 			const std::size_t sectionEnd = pos + static_cast<std::size_t>(sectionSize);
 
-			const std::size_t identifierEnd = message.find('\0', pos + sizeof(Poco::Int32));
-			if (identifierEnd == std::string::npos || identifierEnd >= sectionEnd)
+			const char* identifierEnd = std::find(message + pos + BSON::Impl::INT32_SIZE, message + sectionEnd, '\0');
+			if (identifierEnd == message + sectionEnd)
 				throw Poco::DataFormatException("MongoDB message section identifier is not terminated");
 
-			pos = identifierEnd + 1;
+			pos = static_cast<std::size_t>(identifierEnd - message) + 1;
 			while (pos < sectionEnd)
 			{
-				Document::Ptr doc = new Document();
-				pos += readSectionDocument(message, pos, sectionEnd, *doc);
-				_documents.push_back(doc);
+				const BSON::DocumentView doc(message + pos, sectionEnd - pos);
+				_documentViews.push_back(doc);
+				pos += doc.size();
 			}
 		}
 		else
@@ -447,33 +875,40 @@ void OpMsgMessage::read(std::istream& istr)
 
 	if (!haveBody)
 		throw Poco::DataFormatException("MongoDB message has no body section");
+	_sequenceViewCount = _documentViews.size();
 
-	// Extract documents from the cursor batch if they are there.
-	MongoDB::Array::Ptr batch;
-	auto curDoc = _body.get<MongoDB::Document::Ptr>(keyCursor, nullptr);
-	if (curDoc)
+	appendBatchViews(BSON::DocumentView(message + _bodyOffset, _bodySize), _documentViews);
+
+	_content = Content::RECEIVED;
+}
+
+
+void OpMsgMessage::decodeReceived() const
+{
+	if (_content != Content::RECEIVED || _decoded)
+		return;
+
+	// _body and _documents are empty until the first decode; a decode that throws leaves them empty.
+	try
 	{
-		batch = curDoc->get<MongoDB::Array::Ptr>(keyFirstBatch, nullptr);
-		if (!batch)
+		_body = Document(_received, static_cast<Poco::UInt32>(_bodyOffset), BSON::MAX_DEPTH);
+		_documents.reserve(_documentViews.size());
+		for (std::size_t i = 0; i < _documentViews.size(); ++i)
 		{
-			batch = curDoc->get<MongoDB::Array::Ptr>(keyNextBatch, nullptr);
+			const auto offset = static_cast<Poco::UInt32>(_documentViews[i].data() - _received->begin());
+			const int depthBound = i < _sequenceViewCount ? BSON::MAX_DEPTH : BSON::MAX_DEPTH - BATCH_DOCUMENT_LEVEL;
+			_documents.push_back(new Document(_received, offset, depthBound));
 		}
 	}
-	if (batch)
+	catch (...)
 	{
-		// Reserve space to avoid reallocations
-		_documents.reserve(_documents.size() + batch->size());
-
-		for(std::size_t i = 0; i < batch->size(); i++)
-		{
-			const auto& d = batch->get<MongoDB::Document::Ptr>(i, nullptr);
-			if (d)
-			{
-				_documents.push_back(d);
-			}
-		}
+		_body.clear();
+		_documents.clear();
+		throw;
 	}
-
+	// The documents hold the bytes, which are therefore never received into again.
+	_receivedShared = true;
+	_decoded = true;
 }
 
 const std::string& commandIdentifier(const std::string& command)

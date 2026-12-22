@@ -16,8 +16,13 @@
 #include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
+#include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Format.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
+#include <algorithm>
+#include <optional>
+#include <string_view>
 
 //
 // NOTE:
@@ -55,8 +60,8 @@ static const std::string keyId			{"id"s};
 static const std::string keyCursorsKilled {"cursorsKilled"s};
 static const std::string keyCursorsNotFound {"cursorsNotFound"s};
 
-static Poco::Int64 cursorIdFromResponse(const MongoDB::Document& doc);
-static bool containsInt64(const MongoDB::Array::Ptr& arr, Poco::Int64 id);
+[[nodiscard]] static Poco::Int64 cursorIdFromResponse(const BSON::DocumentView& body);
+[[nodiscard]] static bool containsInt64(const BSON::DocumentView& body, std::string_view name, Poco::Int64 id);
 
 
 OpMsgCursor::OpMsgCursor(const std::string& db, const std::string& collection):
@@ -106,23 +111,27 @@ Int32 OpMsgCursor::batchSize() const noexcept
 
 bool OpMsgCursor::isActive() const noexcept
 {
-	const auto& cmd {_query.commandName()};
-	return ( _cursorID != 0 || (!cmd.empty() && cmd != OpMsgMessage::CMD_GET_MORE) );
+	return _cursorID != 0 || !_query.commandName().empty();
 }
 
 
 template<typename ConnType>
 OpMsgMessage& OpMsgCursor::nextImpl(ConnType& connection)
 {
+	if (_lastBatch)
+	{
+		_lastBatch = false;
+		_query.clear();
+	}
+	if (!isActive())
+	{
+		_response.clear();
+		return _response;
+	}
+
 	if (_cursorID == 0)
 	{
 		_response.clear();
-
-		if (!isActive())
-		{
-			// Cursor reached the end of data. Nothing to provide.
-			return _response;
-		}
 
 		if (_emptyFirstBatch || _batchSize > 0)
 		{
@@ -146,9 +155,6 @@ OpMsgMessage& OpMsgCursor::nextImpl(ConnType& connection)
 		}
 
 		connection.sendRequest(_query, _response);
-
-		const auto& rdoc = _response.body();
-		_cursorID = cursorIdFromResponse(rdoc);
 	}
 	else
 	{
@@ -169,8 +175,8 @@ OpMsgMessage& OpMsgCursor::nextImpl(ConnType& connection)
 		}
 	}
 
-	const auto& rdoc = _response.body();
-	_cursorID = cursorIdFromResponse(rdoc);
+	_cursorID = cursorIdFromResponse(_response.bodyView());
+	_lastBatch = (_cursorID == 0);
 
 	return _response;
 }
@@ -192,7 +198,12 @@ template<typename ConnType>
 void OpMsgCursor::killImpl(ConnType& connection)
 {
 	_response.clear();
-	if (_cursorID != 0)
+	_lastBatch = false;
+	if (_cursorID == 0)
+	{
+		_query.clear();
+	}
+	else
 	{
 		const Poco::Int64 id = _cursorID;
 
@@ -216,22 +227,16 @@ void OpMsgCursor::killImpl(ConnType& connection)
 			_query.body().add(keyCursors, cursors);
 
 			connection.sendRequest(_query, _response);
+
+			// Reading the reply can throw as well: its nested elements are checked here.
+			const BSON::DocumentView reply = _response.bodyView();
+			if (!containsInt64(reply, keyCursorsKilled, id) && !containsInt64(reply, keyCursorsNotFound, id))
+				throw Poco::ProtocolException("Cursor "s + std::to_string(id) + " not killed as expected: "s + _response.body().toString());
 		}
 		catch (...)
 		{
 			release();
 			throw;
-		}
-
-		const auto killed = _response.body().get<MongoDB::Array::Ptr>(keyCursorsKilled, nullptr);
-		const auto notFound = _response.body().get<MongoDB::Array::Ptr>(keyCursorsNotFound, nullptr);
-		const bool confirmed = containsInt64(killed, id) || containsInt64(notFound, id);
-
-		if (!confirmed)
-		{
-			const std::string body = _response.body().toString();
-			release();
-			throw Poco::ProtocolException("Cursor "s + std::to_string(id) + " not killed as expected: "s + body);
 		}
 
 		release();
@@ -251,26 +256,24 @@ void OpMsgCursor::kill(ReplicaSetConnection& connection)
 }
 
 
-Poco::Int64 cursorIdFromResponse(const MongoDB::Document& doc)
+[[nodiscard]] Poco::Int64 cursorIdFromResponse(const BSON::DocumentView& body)
 {
-	Poco::Int64 id {0};
-	auto cursorDoc = doc.get<Document::Ptr>(keyCursor, nullptr);
-	if(cursorDoc)
-	{
-		id = cursorDoc->get<Poco::Int64>(keyId, 0);
-	}
-	return id;
+	const std::optional<BSON::ElementView> cursor = body.find(keyCursor);
+	if (!cursor.has_value() || cursor->type() != BSON::ElementType::DOCUMENT)
+		return 0;
+	return cursor->extract<BSON::DocumentView>().get<Poco::Int64>(keyId, 0);
 }
 
 
-bool containsInt64(const MongoDB::Array::Ptr& arr, Poco::Int64 id)
+[[nodiscard]] bool containsInt64(const BSON::DocumentView& body, std::string_view name, Poco::Int64 id)
 {
-	if (arr.isNull()) return false;
-	for (std::size_t i = 0; i < arr->size(); ++i)
+	const std::optional<BSON::ElementView> array = body.find(name);
+	if (!array.has_value() || array->type() != BSON::ElementType::ARRAY)
+		return false;
+	return std::ranges::any_of(array->extract<BSON::ArrayView>(), [id](const BSON::ElementView& element)
 	{
-		if (arr->get<Poco::Int64>(i, -1) == id) return true;
-	}
-	return false;
+		return element.type() == BSON::ElementType::INT64 && element.extract<Poco::Int64>() == id;
+	});
 }
 
 

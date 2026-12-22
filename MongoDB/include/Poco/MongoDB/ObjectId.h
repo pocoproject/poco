@@ -43,6 +43,11 @@ struct ElementTraits<ObjectId::Ptr>
 	{
 		return R"(")" + id->toString(fmt) + '"';
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const ObjectId::Ptr& value, int /*depth*/)
+	{
+		writer.appendObjectId(name, *value);
+	}
 };
 
 
