@@ -21,6 +21,7 @@
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/JSON/Array.h"
+#include "Poco/JSON/Handler.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Logger.h"
 #include "Poco/Mutex.h"
@@ -43,6 +44,8 @@ namespace Poco::AI {
 namespace
 {
 	const std::vector<std::string> ROUTES = {"health", "chat/stream", "chat/cancel", "models", "providers", "config", "key"};
+	const std::string NO_OBJECT = "the body is not a JSON object";
+	const std::string INVALID_MESSAGE = "a message is not an object with the role user or assistant and a text";
 
 
 	POCO_DECLARE_EXCEPTION(, Refusal, Poco::Net::HTTPException)
@@ -191,6 +194,260 @@ namespace
 		if (value.isEmpty()) return std::string();
 		if (!value.isString()) throw Refusal(name + " is not a string", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 		return value.extract<std::string>();
+	}
+
+
+	[[nodiscard]] std::string readJSON(Poco::Net::HTTPServerRequest& request, std::size_t maxSize)
+		/// Reads the body of a request, which has to be JSON of at most maxSize
+		/// bytes.
+	{
+		if (!isJSON(request.getContentType()))
+		{
+			throw Refusal("the body is not JSON", Poco::Net::HTTPResponse::HTTP_UNSUPPORTED_MEDIA_TYPE);
+		}
+		if (request.hasContentLength() && request.getContentLength64() > static_cast<Poco::Int64>(maxSize))
+		{
+			throw Refusal("the body is larger than the limit", Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
+		}
+		std::string body;
+		try
+		{
+			body = Poco::AI::MCP::HTTP::Impl::readBody(request.stream(), maxSize);
+		}
+		catch (const Poco::DataFormatException&)
+		{
+			throw Refusal("the body is larger than the limit", Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
+		}
+		if (Poco::AI::MCP::HTTP::Impl::brokeOff(request, body.size()))
+		{
+			throw Refusal("the body broke off", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+		}
+		return body;
+	}
+
+
+	class TurnReader: public Poco::JSON::Handler
+		/// Builds the request of a turn from its JSON: an object with the
+		/// messages, each with its role and content, and chat. Other members
+		/// are passed over and take no memory. The first message that is not
+		/// valid ends the parsing with a Refusal.
+	{
+	public:
+		void reset() override;
+		void startObject() override;
+		void endObject() override;
+		void startArray() override;
+		void endArray() override;
+		void key(const std::string& k) override;
+		void null() override;
+		void value(int v) override;
+		void value(unsigned v) override;
+#if defined(POCO_HAVE_INT64)
+		void value(Poco::Int64 v) override;
+		void value(Poco::UInt64 v) override;
+#endif
+		void value(const std::string& v) override;
+		void value(double v) override;
+		void value(bool v) override;
+		[[nodiscard]] Poco::Dynamic::Var asVar() const override;
+
+	private:
+		enum class Place
+			/// Where the parser is, unless it passes over a member.
+		{
+			BODY,     /// Before or after the request.
+			REQUEST,  /// In the object that is the request.
+			MESSAGES, /// In the array of its messages.
+			MESSAGE   /// In one of the messages.
+		};
+
+		void take(const Poco::Dynamic::Var& v);
+			/// Keeps a value if the route takes it.
+		void skip();
+			/// Passes over an object or array until it ends.
+
+		Place _place = Place::BODY;
+		int _skipped = 0;
+			/// The depth in an object or array that is passed over.
+		std::string _key;
+		Poco::JSON::Object::Ptr _pRequest;
+		Poco::JSON::Array::Ptr _pMessages;
+		Poco::JSON::Object::Ptr _pMessage;
+	};
+
+
+	void TurnReader::reset()
+	{
+		_place = Place::BODY;
+		_skipped = 0;
+		_key.clear();
+		_pRequest.reset();
+		_pMessages.reset();
+		_pMessage.reset();
+	}
+
+
+	void TurnReader::startObject()
+	{
+		if (_skipped == 0 && _place == Place::BODY)
+		{
+			_place = Place::REQUEST;
+			_pRequest = new Poco::JSON::Object;
+		}
+		else if (_skipped == 0 && _place == Place::MESSAGES)
+		{
+			_place = Place::MESSAGE;
+			_pMessage = new Poco::JSON::Object;
+		}
+		else skip();
+	}
+
+
+	void TurnReader::endObject()
+	{
+		if (_skipped > 0) --_skipped;
+		else if (_place == Place::MESSAGE)
+		{
+			// Only text messages of the user and the assistant: what the
+			// provider gets beyond them is the service's.
+			const std::string role = _pMessage->optValue<std::string>("role", "");
+			if ((role != "user" && role != "assistant") || !_pMessage->get("content").isString())
+			{
+				throw Refusal(INVALID_MESSAGE, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+			}
+			_pMessages->add(_pMessage);
+			_place = Place::MESSAGES;
+		}
+		else _place = Place::BODY;
+	}
+
+
+	void TurnReader::startArray()
+	{
+		if (_skipped == 0 && _place == Place::REQUEST && _key == "messages")
+		{
+			_place = Place::MESSAGES;
+			_pMessages = new Poco::JSON::Array;
+			_pRequest->set(_key, _pMessages);
+		}
+		else skip();
+	}
+
+
+	void TurnReader::endArray()
+	{
+		if (_skipped > 0) --_skipped;
+		else _place = Place::REQUEST;
+	}
+
+
+	void TurnReader::key(const std::string& k)
+	{
+		if (_skipped == 0) _key = k;
+	}
+
+
+	void TurnReader::null()
+	{
+		take(Poco::Dynamic::Var());
+	}
+
+
+	void TurnReader::value(int v)
+	{
+		take(v);
+	}
+
+
+	void TurnReader::value(unsigned v)
+	{
+		take(v);
+	}
+
+
+#if defined(POCO_HAVE_INT64)
+	void TurnReader::value(Poco::Int64 v)
+	{
+		take(v);
+	}
+
+
+	void TurnReader::value(Poco::UInt64 v)
+	{
+		take(v);
+	}
+#endif
+
+
+	void TurnReader::value(const std::string& v)
+	{
+		take(v);
+	}
+
+
+	void TurnReader::value(double v)
+	{
+		take(v);
+	}
+
+
+	void TurnReader::value(bool v)
+	{
+		take(v);
+	}
+
+
+	Poco::Dynamic::Var TurnReader::asVar() const
+	{
+		return _pRequest.isNull() ? Poco::Dynamic::Var() : Poco::Dynamic::Var(_pRequest);
+	}
+
+
+	void TurnReader::take(const Poco::Dynamic::Var& v)
+	{
+		if (_skipped > 0) return;
+		switch (_place)
+		{
+		case Place::REQUEST:
+			if (_key == "messages" || _key == "chat") _pRequest->set(_key, v);
+			break;
+		case Place::MESSAGES:
+			throw Refusal(INVALID_MESSAGE, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+		case Place::MESSAGE:
+			if (_key == "role" || _key == "content") _pMessage->set(_key, v);
+			break;
+		default:
+			throw Refusal(NO_OBJECT, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+		}
+	}
+
+
+	void TurnReader::skip()
+	{
+		// The route takes no object or array here: it counts as a value that is
+		// no text.
+		if (_skipped == 0) take(false);
+		++_skipped;
+	}
+
+
+	[[nodiscard]] Poco::JSON::Object::Ptr parseTurn(const std::string& body)
+		/// The request of a turn, as TurnReader builds it from the body.
+	{
+		try
+		{
+			Poco::JSON::Parser parser(new TurnReader);
+			const Poco::Dynamic::Var parsed = parser.parse(body);
+			if (!parsed.isEmpty()) return parsed.extract<Poco::JSON::Object::Ptr>();
+		}
+		catch (const Refusal&)
+		{
+			throw;
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+		throw Refusal(NO_OBJECT, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 	}
 
 
@@ -353,29 +610,9 @@ void ChatEndpoint::health(Poco::Net::HTTPServerResponse& response, const Caller&
 void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const
 {
 	needsMethod(request, Poco::Net::HTTPRequest::HTTP_POST);
-	const Poco::JSON::Object::Ptr pRequest = readObject(request, _params.maxChatBodySize);
-	if (!pRequest->isArray("messages"))
-	{
-		throw Refusal("the request has no messages", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-	}
-	// Only text messages of the user and the assistant: what the provider
-	// gets beyond them is the service's.
-	const Poco::JSON::Array::Ptr pMessages = pRequest->getArray("messages");
-	Poco::JSON::Array conversation;
-	for (std::size_t i = 0; i < pMessages->size(); ++i)
-	{
-		const Poco::JSON::Object::Ptr pMessage = pMessages->isObject(static_cast<unsigned>(i)) ? pMessages->getObject(static_cast<unsigned>(i)) : Poco::JSON::Object::Ptr();
-		const std::string role = pMessage.isNull() ? std::string() : pMessage->optValue<std::string>("role", "");
-		if (pMessage.isNull() || (role != "user" && role != "assistant") || !pMessage->get("content").isString())
-		{
-			throw Refusal("a message is not an object with the role user or assistant and a text", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-		}
-		Poco::JSON::Object::Ptr pCopy = new Poco::JSON::Object;
-		pCopy->set("role", role);
-		pCopy->set("content", pMessage->getValue<std::string>("content"));
-		conversation.add(pCopy);
-	}
-	if (conversation.size() == 0)
+	const Poco::JSON::Object::Ptr pRequest = parseTurn(readJSON(request, _params.maxChatBodySize));
+	Poco::JSON::Array::Ptr pConversation = pRequest->getArray("messages");
+	if (pConversation.isNull() || pConversation->size() == 0)
 	{
 		throw Refusal("the request has no messages", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 	}
@@ -405,7 +642,7 @@ void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 		if (!out.good()) return;
 	}
 	Heartbeat heartbeat(out, mutex, _params.heartbeat, leave);
-	_service.chat(conversation, caller.identity, chatId, [&](const Poco::JSON::Object::Ptr& pEvent)
+	_service.chat(*pConversation, caller.identity, chatId, [&](const Poco::JSON::Object::Ptr& pEvent)
 		{
 			std::string text = serializeJSON(pEvent);
 			if (!caller.canManage && pEvent->has("detail"))
@@ -587,31 +824,10 @@ void ChatEndpoint::key(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPSer
 
 Poco::JSON::Object::Ptr ChatEndpoint::readObject(Poco::Net::HTTPServerRequest& request, std::size_t maxSize) const
 {
-	if (!isJSON(request.getContentType()))
-	{
-		throw Refusal("the body is not JSON", Poco::Net::HTTPResponse::HTTP_UNSUPPORTED_MEDIA_TYPE);
-	}
-	if (request.hasContentLength() && request.getContentLength64() > static_cast<Poco::Int64>(maxSize))
-	{
-		throw Refusal("the body is larger than the limit", Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
-	}
-	std::string body;
-	try
-	{
-		body = Poco::AI::MCP::HTTP::Impl::readBody(request.stream(), maxSize);
-	}
-	catch (const Poco::DataFormatException&)
-	{
-		throw Refusal("the body is larger than the limit", Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
-	}
-	if (Poco::AI::MCP::HTTP::Impl::brokeOff(request, body.size()))
-	{
-		throw Refusal("the body broke off", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-	}
-	const Poco::JSON::Object::Ptr pObject = Poco::AI::MCP::HTTP::Impl::parseObject(body);
+	const Poco::JSON::Object::Ptr pObject = Poco::AI::MCP::HTTP::Impl::parseObject(readJSON(request, maxSize));
 	if (pObject.isNull())
 	{
-		throw Refusal("the body is not a JSON object", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+		throw Refusal(NO_OBJECT, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 	}
 	return pObject;
 }

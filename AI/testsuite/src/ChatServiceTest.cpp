@@ -2411,6 +2411,77 @@ void ChatServiceTest::testEndpointStream()
 }
 
 
+void ChatServiceTest::testEndpointTurnRequest()
+{
+	CannedServer server("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+	ProviderSettings lab = entry("lab", true, {"m1"});
+	lab.baseUrl = server.baseUrl();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), ChatService::Params());
+	Host host(service);
+
+	// The route takes the role and content of the messages, and chat. Members
+	// it does not know are passed over wherever they are, and of a member that
+	// comes twice the last counts.
+	const std::string taken[] = {
+		"{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
+		"{\"meta\":{\"messages\":[{}],\"chat\":5,\"deep\":[[{\"role\":1}]]},"
+			"\"messages\":[{\"role\":\"user\",\"parts\":[{\"content\":7,\"role\":\"system\"}],\"content\":\"hi\",\"n\":1.5}],"
+			"\"chat\":null,\"list\":[true,null,-3,12345678901234567890]}",
+		"{\"messages\":[{\"role\":\"user\",\"content\":\"no\"}],\"messages\":\"no\","
+			"\"messages\":[{\"role\":\"system\",\"role\":\"user\",\"content\":{},\"content\":\"hi\"}],\"chat\":[],\"chat\":\"c1\"}"
+	};
+	for (const std::string& body: taken)
+	{
+		assertEqual(200, host.send("POST", "chat/stream", body).status);
+		const Array::Ptr pMessages = parse(server.request())->getArray("messages");
+		assertEqual(1u, static_cast<unsigned>(pMessages->size()));
+		const Object::Ptr pMessage = pMessages->getObject(0);
+		assertEqual(2u, static_cast<unsigned>(pMessage->size()));
+		assertEqual(std::string("user"), pMessage->getValue<std::string>("role"));
+		assertEqual(std::string("hi"), pMessage->getValue<std::string>("content"));
+	}
+
+	const std::string noObject = "the body is not a JSON object";
+	const std::string noMessages = "the request has no messages";
+	const std::string noChat = "chat is not a string";
+	const std::string invalid = "a message is not an object with the role user or assistant and a text";
+	struct Case
+	{
+		std::string body;
+		std::string detail;
+	};
+	const Case refused[] = {
+		{" ", noObject},
+		{"5", noObject},
+		{"\"hi\"", noObject},
+		{"[{}]", noObject},
+		{"{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]", noObject},
+		{"{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]} x", noObject},
+		{"{\"chat\":\"c1\"}", noMessages},
+		{"{\"messages\":null}", noMessages},
+		{"{\"messages\":{\"role\":\"user\",\"content\":\"hi\"}}", noMessages},
+		{"{\"chat\":5,\"messages\":[]}", noMessages},
+		{"{\"chat\":5,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", noChat},
+		{"{\"chat\":[\"c1\"],\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", noChat},
+		{"{\"chat\":5,\"messages\":[5]}", invalid},
+		{"{\"messages\":[null]}", invalid},
+		{"{\"messages\":[[]]}", invalid},
+		{"{\"messages\":[{\"content\":\"hi\"}]}", invalid},
+		{"{\"messages\":[{\"role\":\"user\"}]}", invalid},
+		{"{\"messages\":[{\"role\":[\"user\"],\"content\":\"hi\"}]}", invalid},
+		{"{\"messages\":[{\"role\":\"user\",\"content\":null}]}", invalid},
+		// The first message that is not valid ends the reading.
+		{"{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{},oops", invalid}
+	};
+	for (const Case& c: refused)
+	{
+		const Answer answer = host.send("POST", "chat/stream", c.body);
+		assertEqual(400, answer.status);
+		assertEqual(c.detail, answer.json()->getValue<std::string>("detail"));
+	}
+}
+
+
 void ChatServiceTest::testEndpointCancel()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -2988,6 +3059,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testProbeTimeout);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHealth);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointStream);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointTurnRequest);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointManage);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointKeyAddress);

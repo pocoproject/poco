@@ -51,7 +51,7 @@ class AI_API ChatEndpoint
 	///     and a last data line [DONE]. The detail of an error goes only to a
 	///     caller who can manage the chat; that of others is logged. The roles
 	///     are user and assistant, the contents strings, and chat is the id by
-	///     which the turn can be cancelled;
+	///     which the turn can be cancelled. Other members are ignored;
 	///   - POST chat/cancel?chat=<id>: cancels the caller's turn in the chat,
 	///     or all of the caller's turns without the parameter: {"status": "ok",
 	///     "cancelled"}. A caller who is not signed in cancels none (see
@@ -117,7 +117,9 @@ public:
 		/// The limits of the endpoint.
 	{
 		std::size_t maxChatBodySize = 4*1024*1024;
-			/// The limit of the body of a chat/stream request, in bytes.
+			/// The limit of the body of a chat/stream request, in bytes. The
+			/// messages are held in memory as JSON objects while the turn runs:
+			/// many very short ones take some fifty times the size of the body.
 		std::size_t maxBodySize = 64*1024;
 			/// The limit of the body of any other request, in bytes.
 		Poco::Timespan heartbeat = Poco::Timespan(5, 0);

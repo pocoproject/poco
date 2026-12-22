@@ -53,6 +53,7 @@ public:
 	void testProbeTimeout();
 	void testEndpointHealth();
 	void testEndpointStream();
+	void testEndpointTurnRequest();
 	void testEndpointCancel();
 	void testEndpointManage();
 	void testEndpointKeyAddress();
