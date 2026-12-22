@@ -91,6 +91,10 @@ private:
 
 class Foundation_API Process: public ProcessImpl
 	/// This class provides methods for working with processes.
+	///
+	/// On Unix platforms, a launched process starts with the signal mask
+	/// of the thread that calls launch(), except that SIGTERM, SIGQUIT and
+	/// SIGPIPE, which Poco::Thread blocks in its threads, are not blocked.
 {
 public:
 	using PID = PIDImpl;

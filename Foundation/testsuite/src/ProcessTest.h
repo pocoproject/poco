@@ -37,6 +37,7 @@ public:
 	void testIsRunning();
 	void testLaunchCloseHandles();
 	void testLaunchClosedHandlesStayTaken();
+	void testLaunchFromThreadSignals();
 	void testIsRunningAllowsForTermination();
 	void testIsRunningByPidAllowsForTermination();
 	void testWaitAfterIsRunning();

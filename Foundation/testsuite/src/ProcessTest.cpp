@@ -576,6 +576,58 @@ void ProcessTest::testLaunchClosedHandlesStayTaken()
 }
 
 
+namespace
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	[[nodiscard]] int exitCodeAfterSignal(int signal)
+		/// Launches cat from a Poco::Thread that blocks SIGUSR1 as well, sends
+		/// it the signal, ends its input and returns its exit code.
+	{
+		int rc = -1;
+		Thread thread;
+		thread.startFunc([signal, &rc]()
+		{
+			sigset_t signals;
+			// No :: prefix: macOS defines sigemptyset() and sigaddset() as macros.
+			sigemptyset(&signals);
+			sigaddset(&signals, SIGUSR1);
+			::pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+
+			// cat, and not TestApp: a program that uses Foundation blocks
+			// SIGPIPE itself. SIGQUIT is to leave no core file.
+			Pipe inPipe;
+			Pipe outPipe;
+			const ProcessHandle ph = Process::launch("sh", {"-c", "ulimit -c 0; exec cat"}, &inPipe, &outPipe, nullptr);
+			PipeOutputStream ostr(inPipe);
+			PipeInputStream istr(outPipe);
+			// What it copies shows that cat runs.
+			ostr << 'x' << std::flush;
+			(void) istr.get();
+			::kill(ph.id(), signal);
+			ostr.close();
+			rc = ph.wait();
+		});
+		thread.join();
+		return rc;
+	}
+#endif
+}
+
+
+void ProcessTest::testLaunchFromThreadSignals()
+{
+#if defined(POCO_OS_FAMILY_UNIX)
+	// Poco::Thread blocks these signals; a process launched from it takes them.
+	assertEqual (256 + SIGTERM, exitCodeAfterSignal(SIGTERM));
+	assertEqual (256 + SIGQUIT, exitCodeAfterSignal(SIGQUIT));
+	assertEqual (256 + SIGPIPE, exitCodeAfterSignal(SIGPIPE));
+
+	// Another signal stays blocked in the process, as in the calling thread.
+	assertEqual (0, exitCodeAfterSignal(SIGUSR1));
+#endif
+}
+
+
 void ProcessTest::testIsRunningAllowsForTermination()
 {
 	std::string name("TestApp");
@@ -1216,6 +1268,7 @@ CppUnit::Test* ProcessTest::suite()
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunning);
 	CppUnit_addTest(pSuite, ProcessTest, testLaunchCloseHandles);
 	CppUnit_addTest(pSuite, ProcessTest, testLaunchClosedHandlesStayTaken);
+	CppUnit_addTest(pSuite, ProcessTest, testLaunchFromThreadSignals);
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunningAllowsForTermination);
 	CppUnit_addTest(pSuite, ProcessTest, testIsRunningByPidAllowsForTermination);
 	CppUnit_addTest(pSuite, ProcessTest, testWaitAfterIsRunning);

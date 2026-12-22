@@ -176,6 +176,28 @@ namespace
 #endif
 
 
+#if defined(__QNX__) || !defined(POCO_NO_FORK_EXEC)
+namespace
+{
+	[[nodiscard]] sigset_t launchedSignalMask()
+		/// Returns the signal mask for a process launched by the calling
+		/// thread: that of the thread, without the signals that Poco::Thread
+		/// blocks in its threads. A program keeps the mask it is started
+		/// with, and would not end when it is sent one of these signals.
+	{
+		sigset_t signals;
+		// No :: prefix for the sig...set() functions: macOS defines them as macros.
+		sigemptyset(&signals);
+		::pthread_sigmask(SIG_BLOCK, nullptr, &signals);
+		sigdelset(&signals, SIGTERM);
+		sigdelset(&signals, SIGQUIT);
+		sigdelset(&signals, SIGPIPE);
+		return signals;
+	}
+}
+#endif
+
+
 //
 // ProcessImpl
 //
@@ -217,7 +239,8 @@ ProcessHandleImpl* ProcessImpl::launchImpl(const std::string& command, const Arg
 		argv[i] = nullptr;
 		struct inheritance inherit;
 		std::memset(&inherit, 0, sizeof(inherit));
-		inherit.flags = SPAWN_ALIGN_DEFAULT | SPAWN_CHECK_SCRIPT | SPAWN_SEARCH_PATH;
+		inherit.flags = SPAWN_ALIGN_DEFAULT | SPAWN_CHECK_SCRIPT | SPAWN_SEARCH_PATH | SPAWN_SETSIGMASK;
+		inherit.sigmask = launchedSignalMask();
 		if (options & (PROCESS_KILL_TREE | PROCESS_NEW_GROUP))
 		{
 			inherit.flags |= SPAWN_SETGROUP;
@@ -306,6 +329,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 		argv[i] = nullptr;
 
 		const char* pInitialDirectory = initialDirectory.empty() ? nullptr : initialDirectory.c_str();
+		const sigset_t signalMask = launchedSignalMask();
 
 		int pid = ::fork();
 		if (pid < 0)
@@ -371,6 +395,7 @@ ProcessHandleImpl* ProcessImpl::launchByForkExecImpl(const std::string& command,
 					_exit(PROCESS_EXIT_SETPGID_FAILED);
 			}
 
+			::sigprocmask(SIG_SETMASK, &signalMask, nullptr);
 			::execvp(argv[0], &argv[0]);
 			break;
 		}
