@@ -81,10 +81,11 @@ class AI_API ChatEndpoint
 	/// a caller who can manage the chat; others get 403. Keys are set here
 	/// only where the host lets them be (Params::keysFromRequests): by default
 	/// they come from its configuration or the environment, and a request that
-	/// sets one, or that gives a provider with a key another base URL or other
-	/// servers, gets 403. Errors come as {"error", "detail"}, with 400, 403,
-	/// 404, 405, 413, 415 or 500. A 500 is an unexpected failure, whose text
-	/// is logged and is the detail for a caller who can manage the chat only.
+	/// sets one, or that gives another base URL or other servers to a provider
+	/// that has a key or is of a kind that uses one, gets 403. Errors come as
+	/// {"error", "detail"}, with 400, 403, 404, 405, 413, 415 or 500. A 500 is
+	/// an unexpected failure, whose text is logged and is the detail for a
+	/// caller who can manage the chat only.
 	///
 	/// A page of another site cannot have the browser send what the endpoint
 	/// takes without a preflight request, which the endpoint does not answer:

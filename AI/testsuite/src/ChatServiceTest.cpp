@@ -2576,6 +2576,27 @@ void ChatServiceTest::testEndpointKeyAddress()
 		"{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"models\":[\"m1\"],\"baseUrl\":\"http://[server]:11434/v1\",\"servers\":[\"lab\"]},{\"name\":\"anthropic\",\"baseUrl\":\"" + defaultUrl + "\"}]}", "root", true).status);
 	assertEqual(std::string("lab"), settingsOfProvider("ollama").servers.at(0));
 
+	// A provider that has a key of the host keeps its address whatever its
+	// kind, also when the request names another kind; the rest changes.
+	ProviderSettings router = entry("router", true, {"m1"});
+	router.baseUrl = "http://router.test/v1";
+	router.apiKey = "k0";
+	ChatService withRouter(std::make_shared<ToolRegistry>(), settingsOf({router}), fakeParams(pState));
+	Host routerHost(withRouter);
+	const std::string moved[] = {
+		"\"baseUrl\":\"http://router.test/v1/\"",
+		"\"baseUrl\":\"http://elsewhere.test/v1\",\"kind\":\"ollama\"",
+		"\"baseUrl\":\"http://router.test/v1\",\"servers\":[\"elsewhere\"]"
+	};
+	for (const std::string& address: moved)
+	{
+		assertEqual(403, routerHost.send("POST", "config", "{\"providers\":[{\"name\":\"router\",\"enabled\":true," + address + "}]}", "root", true).status);
+		assertEqual(std::string("k0"), withRouter.settings().providers[0].apiKey);
+	}
+	assertEqual(200, routerHost.send("POST", "config", "{\"providers\":[{\"name\":\"router\",\"enabled\":true,\"baseUrl\":\"http://router.test/v1\",\"timeout\":7}]}", "root", true).status);
+	assertEqual(7, static_cast<int>(withRouter.settings().providers[0].timeout.totalSeconds()));
+	assertEqual(std::string("k0"), withRouter.settings().providers[0].apiKey);
+
 	// A host that lets a manager set the keys lets them move a provider, whose
 	// key stays behind.
 	ChatEndpoint::Params withKeys;

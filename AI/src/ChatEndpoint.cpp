@@ -557,7 +557,7 @@ void ChatEndpoint::config(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 			throw Refusal(exc.message(), Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 		}
 		if (!entry.apiKey.empty()) needsKeysFromRequests(_params);
-		if (!_params.keysFromRequests && ProviderSettings::usesApiKey(entry.effectiveKind())) needsSameAddress(current, entry);
+		if (!_params.keysFromRequests && (ProviderSettings::usesApiKey(entry.effectiveKind()) || _service.hasKey(entry.name))) needsSameAddress(current, entry);
 		providers.push_back(std::move(entry));
 	}
 	_service.configure(providers);
