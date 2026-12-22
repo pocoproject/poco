@@ -81,6 +81,8 @@ public:
 	void testBLOBStmt();
 	void testLongBLOB();
 	void testLongTEXT();
+	void testTEXTVector();
+	void testWidenedColumn();
 #ifdef POCO_MYSQL_JSON
 	void testJSON();
 #endif
@@ -132,6 +134,7 @@ private:
 	void recreatePersonTimeTable();
 	void recreatePersonTimestampTable();
 	void recreatePersonLongBLOBTable();
+	void recreatePersonTEXTTable();
 #ifdef POCO_MYSQL_JSON
 	void recreatePersonJSONTable();
 #endif

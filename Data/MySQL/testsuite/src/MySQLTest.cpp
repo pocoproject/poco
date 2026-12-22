@@ -492,6 +492,29 @@ void MySQLTest::testLongTEXT()
 	_pExecutor->longText();
 }
 
+
+void MySQLTest::testTEXTVector()
+{
+	if (!_pSession) fail ("Test not available.");
+
+	recreatePersonTEXTTable();
+	_pExecutor->textVector();
+
+	recreatePersonLongBLOBTable();
+	_pExecutor->textVector();
+}
+
+
+void MySQLTest::testWidenedColumn()
+{
+	if (!_pSession) fail ("Test not available.");
+
+	recreatePersonTEXTTable();
+	_pExecutor->widenedColumn<std::string>();
+	_pExecutor->widenedColumn<Poco::Data::CLOB>();
+}
+
+
 #ifdef POCO_MYSQL_JSON
 void MySQLTest::testJSON()
 {
@@ -1035,6 +1058,15 @@ void MySQLTest::recreatePersonLongBLOBTable()
 	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail ("recreatePersonLongBLOBTable()"); }
 }
 
+
+void MySQLTest::recreatePersonTEXTTable()
+{
+	dropTable("Person");
+	try { *_pSession << "CREATE TABLE Person (LastName VARCHAR(30), FirstName VARCHAR(30), Address VARCHAR(30), Biography TEXT)", now; }
+	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail ("recreatePersonTEXTTable()"); }
+	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail ("recreatePersonTEXTTable()"); }
+}
+
 #ifdef POCO_MYSQL_JSON
 void MySQLTest::recreatePersonJSONTable()
 {
@@ -1214,6 +1246,8 @@ CppUnit::Test* MySQLTest::suite()
 	CppUnit_addTest(pSuite, MySQLTest, testBLOBStmt);
 	CppUnit_addTest(pSuite, MySQLTest, testLongBLOB);
 	CppUnit_addTest(pSuite, MySQLTest, testLongTEXT);
+	CppUnit_addTest(pSuite, MySQLTest, testTEXTVector);
+	CppUnit_addTest(pSuite, MySQLTest, testWidenedColumn);
 #ifdef POCO_MYSQL_JSON
 	CppUnit_addTest(pSuite, MySQLTest, testJSON);
 #endif
