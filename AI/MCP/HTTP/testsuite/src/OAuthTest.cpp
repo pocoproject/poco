@@ -313,7 +313,8 @@ namespace
 			/// The tokens of the requests to the MCP endpoint; empty for a
 			/// request without one.
 		std::vector<std::string> fetched;
-			/// The paths of the GET requests, in their order.
+			/// The paths of the GET requests as they were sent, in their
+			/// order.
 		std::vector<std::string> authorizationHeaders;
 			/// The Authorization headers of requests not to the MCP endpoint;
 			/// empty for a request without one.
@@ -413,7 +414,7 @@ namespace
 
 		void handle(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
 		{
-			const std::string path = Poco::URI(request.getURI()).getPath();
+			const std::string path = Poco::URI(request.getURI()).getRawPath();
 			if (path != "/mcp")
 			{
 				Poco::FastMutex::ScopedLock lock(mutex);
@@ -847,6 +848,37 @@ void OAuthTest::testServerMetadataDiscovery()
 	AuthorizationHost none;
 	none.set([&](Settings& settings) { settings.metadataPaths = {"/elsewhere"}; });
 	assertTrue(refused(none));
+}
+
+
+void OAuthTest::testEscapesInMetadataURLs()
+{
+	// The path of the endpoint, and that of the issuer, go into the
+	// well-known URLs as they are written.
+	const std::string paths[] = {"/a%2Fb/mcp", "/a%3Ab", "/a%25b", "/a%2541", "/a%20b"};
+	for (const std::string& path: paths)
+	{
+		AuthorizationHost host;
+		const std::string endpoint = host.base() + path;
+		host.set([&endpoint, &path](Settings& settings)
+		{
+			settings.resource = endpoint;
+			settings.resourceMetadataPaths = {"/.well-known/oauth-protected-resource" + path};
+			settings.issuerPath = path;
+			settings.metadataPaths = {path + "/.well-known/openid-configuration"};
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(endpoint), params, host.handler());
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		assertEqual(std::string("token-1"), oauth.accessToken());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(4), host.fetched.size());
+		assertEqual("/.well-known/oauth-protected-resource" + path, host.fetched[0]);
+		assertEqual("/.well-known/oauth-authorization-server" + path, host.fetched[1]);
+		assertEqual("/.well-known/openid-configuration" + path, host.fetched[2]);
+		assertEqual(path + "/.well-known/openid-configuration", host.fetched[3]);
+	}
 }
 
 
@@ -2745,6 +2777,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationCodeFlow);
 	CppUnit_addTest(pSuite, OAuthTest, testResourceMetadataDiscovery);
 	CppUnit_addTest(pSuite, OAuthTest, testServerMetadataDiscovery);
+	CppUnit_addTest(pSuite, OAuthTest, testEscapesInMetadataURLs);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testChallenges);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistration);

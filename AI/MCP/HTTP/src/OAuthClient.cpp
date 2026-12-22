@@ -897,7 +897,8 @@ std::string OAuthClient::scopesFor(const std::vector<std::string>& requested, co
 Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Challenge& challenge) const
 {
 	// From the URL the server names, or else from the well-known URL for the
-	// path of the endpoint, and then from that of its host.
+	// path of the endpoint, and then from that of its host. An escape in the
+	// path is part of the name: "%2F" is no slash.
 	std::vector<Poco::URI> candidates;
 	if (!challenge.resourceMetadata.empty())
 	{
@@ -911,7 +912,7 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Challenge& challenge
 		if (!_endpoint.getPath().empty() && _endpoint.getPath() != "/")
 		{
 			Poco::URI withPath(base);
-			withPath.setPath(WELL_KNOWN_RESOURCE_PATH + _endpoint.getPath());
+			withPath.setRawPath(WELL_KNOWN_RESOURCE_PATH + _endpoint.getRawPath());
 			candidates.push_back(withPath);
 		}
 		base.setPath(WELL_KNOWN_RESOURCE_PATH);
@@ -952,7 +953,7 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Challenge& challenge
 OAuthClient::Server OAuthClient::serverMetadata(const std::string& issuer) const
 {
 	const Poco::URI base = locate(issuer, "The authorization server of the MCP server");
-	std::string path = base.getPath();
+	std::string path = base.getRawPath();
 	if (path == "/") path.clear();
 
 	// OAuth 2.0 metadata first, then OpenID Connect Discovery; for an issuer
@@ -967,7 +968,7 @@ OAuthClient::Server OAuthClient::serverMetadata(const std::string& issuer) const
 	for (const std::string& candidate: paths)
 	{
 		Poco::URI uri(base);
-		uri.setPath(candidate);
+		uri.setRawPath(candidate);
 		uri.setQuery(std::string());
 		uri.setFragment(std::string());
 		const Poco::JSON::Object::Ptr pMetadata = document(_params, uri, failure);
