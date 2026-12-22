@@ -73,6 +73,7 @@ using Poco::AI::MCP::HTTP::HTTPClient;
 using Poco::AI::MCP::HTTP::OAuthClient;
 using Poco::AI::MCP::HTTP::EventStreamReader;
 using Poco::AI::MCP::HTTP::ServerTransport;
+using Poco::AI::MCP::HTTP::SessionFactory;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 
@@ -311,13 +312,25 @@ namespace
 	}
 
 
-	[[nodiscard]] std::shared_ptr<OAuthClient> withExpiredToken(const std::string& base)
+	[[nodiscard]] Poco::Net::StreamSocket refuseAndDetach(Poco::Net::HTTPServerRequest& request)
+		/// Answers 401 to a request with an expired token, and returns its
+		/// connection, on which the host then serves no other request.
+	{
+		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		const std::string answer("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer error=\"invalid_token\"\r\nContent-Length: 0\r\n\r\n");
+		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
+		return socket;
+	}
+
+
+	[[nodiscard]] std::shared_ptr<OAuthClient> withExpiredToken(const std::string& base, const SessionFactory& sessionFactory = SessionFactory())
 		/// An OAuth client that has an expired token and a refresh token, and
 		/// no user to ask.
 	{
 		OAuthClient::Params params;
 		params.redirectURI = "http://127.0.0.1:9/callback";
 		params.registrations.push_back({base, "client", "", ""});
+		params.sessionFactory = sessionFactory;
 		auto pOAuth = std::make_shared<OAuthClient>(Poco::URI(base + "/mcp"), params, [](const std::string&) -> std::string
 		{
 			throw Poco::IllegalStateException("nobody is there");
@@ -365,6 +378,23 @@ namespace
 	{
 		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
 		return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
+	}
+
+
+	[[nodiscard]] bool endsByAlert(Poco::Net::StreamSocket& socket)
+		/// Reads until the client ends its TLS connection. Returns true if it
+		/// does so with a close_notify alert.
+	{
+		char buffer[1024];
+		int n = 0;
+		do
+		{
+			n = socket.receiveBytes(buffer, sizeof(buffer));
+		}
+		while (n > 0);
+		// A TCP close also reads as 0; only a close_notify alert lets
+		// shutdown() return 1.
+		return socket.shutdown() == 1;
 	}
 
 
@@ -1167,9 +1197,7 @@ void HTTPTest::testRenewedOnAnotherConnection()
 		{
 			return refuseExpiredToken("http://127.0.0.1:" + std::to_string(host.port()), true, request, response);
 		}
-		refused = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
-		const std::string answer("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer error=\"invalid_token\"\r\nContent-Length: 0\r\n\r\n");
-		refused.sendBytes(answer.data(), static_cast<int>(answer.size()));
+		refused = refuseAndDetach(request);
 		return true;
 	});
 	host.start();
@@ -1177,6 +1205,37 @@ void HTTPTest::testRenewedOnAnotherConnection()
 	client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
 	client.setOAuthClient(withExpiredToken("http://127.0.0.1:" + std::to_string(host.port())));
 	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
+}
+
+
+void HTTPTest::testRenewedOverTLS()
+{
+	// The client ends the refused connection without a close_notify alert: it
+	// would wait for that of the host.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	Server server;
+	buildServer(server);
+	bool endedByAlert = false;
+	{
+		TestHTTPHost host(server);
+		host.setInterceptor([&host, &endedByAlert](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			if (request.getURI() != "/mcp" || request.get("Authorization", "") == "Bearer good")
+			{
+				return refuseExpiredToken("https://127.0.0.1:" + std::to_string(host.port()), true, request, response);
+			}
+			Poco::Net::StreamSocket refused = refuseAndDetach(request);
+			endedByAlert = endsByAlert(refused);
+			return true;
+		});
+		host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+		HTTPClient client(secureURL(host), secureSession);
+		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		client.setOAuthClient(withExpiredToken("https://127.0.0.1:" + std::to_string(host.port()), secureSession));
+		assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
+	}
+	assertFalse(endedByAlert);
+#endif
 }
 
 
@@ -1811,6 +1870,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testLostAnswerNotRepeated);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyUnauthorized);
 	CppUnit_addTest(pSuite, HTTPTest, testRenewedOnAnotherConnection);
+	CppUnit_addTest(pSuite, HTTPTest, testRenewedOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTooLarge);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testAnswersRefused);

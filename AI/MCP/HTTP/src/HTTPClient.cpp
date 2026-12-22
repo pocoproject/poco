@@ -558,7 +558,9 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 				refusal.token = token;
 				// A server that has not read the whole request may close the
 				// connection at any time: the request that goes out again
-				// takes another one.
+				// takes another one. An orderly end over TLS would wait for
+				// the server.
+				_pSession->socket().impl()->abortConnection();
 				_pSession.reset();
 				return Poco::JSON::Object::Ptr();
 			}
