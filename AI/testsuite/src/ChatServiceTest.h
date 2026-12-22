@@ -27,8 +27,10 @@ public:
 	void testNoProvider();
 	void testModels();
 	void testModelsKept();
+	void testModelsKeptWithoutListing();
 	void testNoModel();
 	void testFailover();
+	void testSettingsChangeDuringListing();
 	void testServerKept();
 	void testProviderWithoutListing();
 	void testAnswerClearsFailure();

@@ -105,6 +105,8 @@ namespace
 	{
 		Poco::FastMutex mutex;
 		std::vector<std::string> models{"m1", "m2"};
+		std::function<void (const std::string& baseUrl)> onListing;
+			/// Called when a server is asked for its models.
 		std::set<std::string> unreachable;
 			/// The base URLs whose servers do not answer.
 		std::set<std::string> unlisted;
@@ -262,6 +264,12 @@ namespace
 
 	std::vector<std::string> FakeProvider::listModels(Cancellation& cancellation)
 	{
+		std::function<void (const std::string&)> onListing;
+		{
+			Poco::FastMutex::ScopedLock lock(_pState->mutex);
+			onListing = _pState->onListing;
+		}
+		if (onListing) onListing(_baseUrl);
 		bool hold = false;
 		{
 			Poco::FastMutex::ScopedLock lock(_pState->mutex);
@@ -1161,6 +1169,50 @@ void ChatServiceTest::testModelsKept()
 }
 
 
+void ChatServiceTest::testModelsKeptWithoutListing()
+{
+	// A proxy has no listing while its model server is away. The chat offers
+	// what it listed before, and does not ask again at once.
+	auto pState = std::make_shared<FakeState>();
+	ChatService::Params params = fakeParams(pState);
+	params.modelsLifetime = Poco::Timespan(0);
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = "http://[server]:11434/v1";
+	lab.servers = {"a", "b"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
+	const std::vector<std::string> models{"m1", "m2"};
+	assertTrue(service.models() == models);
+	pState->unlisted = {"http://a:11434/v1", "http://b:11434/v1"};
+	assertTrue(service.models() == models);
+	const std::size_t asked = pState->listed().size();
+	const ProviderStatus status = service.providerStatus()[0];
+	assertTrue(status.probed && status.reachable);
+	assertEqual(models.size(), status.modelCount);
+	Array conversation = conversationOf("hi");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	assertEqual(std::string("text,done"), events.types());
+	assertEqual(std::string("http://a:11434/v1|m1"), pState->called().back());
+	assertEqual(asked, pState->listed().size());
+
+	// They are not the models of another server. A turn without one tells
+	// why there is none.
+	pState->unreachable = {"http://a:11434/v1"};
+	assertTrue(service.retry("lab").reachable);
+	assertTrue(service.models().empty());
+	Events refused;
+	service.chat(conversation, who("alice"), "c1", refused.sink());
+	assertEqual(std::string("error,done"), refused.types());
+	assertTrue(refused.list[0]->getValue<std::string>("content").find("did not list its models") != std::string::npos);
+	assertTrue(refused.list[0]->getValue<std::string>("detail").find("no model listing") != std::string::npos);
+
+	// The next list replaces them.
+	pState->unlisted.clear();
+	assertEqual(models.size(), service.retry("lab").modelCount);
+	assertTrue(service.models() == models);
+}
+
+
 void ChatServiceTest::testNoModel()
 {
 	// A turn that has no model says why.
@@ -1272,6 +1324,30 @@ void ChatServiceTest::testFailover()
 	service.chat(conversation, who("alice"), "c1", none.sink());
 	assertEqual(std::string("error,done"), none.types());
 	assertTrue(none.list[0]->getValue<std::string>("content").find("No server") != std::string::npos);
+}
+
+
+void ChatServiceTest::testSettingsChangeDuringListing()
+{
+	// The settings change while a server without a listing is asked: the
+	// caller does not get the models of the server before it.
+	auto pState = std::make_shared<FakeState>();
+	ChatService::Params params = fakeParams(pState);
+	params.modelsLifetime = Poco::Timespan(0);
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = "http://[server]:11434/v1";
+	lab.servers = {"a", "b"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
+	assertEqual(std::size_t(2), service.models().size());
+	pState->unreachable = {"http://a:11434/v1"};
+	pState->unlisted = {"http://b:11434/v1"};
+	ProviderSettings other = entry("openai", false);
+	other.apiKey = "k2";
+	pState->onListing = [&service, &lab, &other](const std::string& baseUrl)
+	{
+		if (baseUrl == "http://b:11434/v1") service.configure({lab, other});
+	};
+	assertTrue(service.models().empty());
 }
 
 
@@ -3647,8 +3723,10 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelsKept);
+	CppUnit_addTest(pSuite, ChatServiceTest, testModelsKeptWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoModel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
+	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsChangeDuringListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testServerKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testAnswerClearsFailure);

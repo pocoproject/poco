@@ -36,8 +36,8 @@ namespace Poco::AI {
 namespace
 {
 	const Poco::Timespan RETRY_INTERVAL(10, 0);
-		/// How long a provider that did not answer is not asked for its models
-		/// again, but by retry().
+		/// How long a provider that did not list its models is not asked for
+		/// them again, but by retry().
 
 
 	bool findPlaceholder(const std::string& url, std::size_t& begin, std::size_t& end)
@@ -326,7 +326,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		if (listing.models.empty())
 		{
 			if (listing.pending) refuse("The provider " + settings->name + " is being asked for its models; try again");
-			else if (listing.failure) refuse("The provider " + settings->name + " did not list its models", *listing.failure);
+			else if (listing.failure) refuse("The provider " + settings->name + " did not list its models, and none is selected", *listing.failure);
 			else refuse("The provider " + settings->name + " lists no models, and none is selected");
 			return;
 		}
@@ -344,8 +344,8 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		}
 		if (server.empty())
 		{
-			std::vector<std::string> models;
-			const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models, *pCancellation);
+			Listing listing;
+			const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, listing, *pCancellation);
 			if (!status)
 			{
 				refuse("The servers of the provider " + settings->name + " are being asked which one answers; try again");
@@ -520,9 +520,9 @@ ProviderStatus ChatService::retry(const std::string& name)
 	}
 	if (!settings || !settings->enabled) throw Poco::NotFoundException("No enabled provider of that name", name);
 	std::string server;
-	std::vector<std::string> models;
+	Listing listing;
 	Cancellation cancellation;
-	const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models, cancellation);
+	const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, listing, cancellation);
 	if (status) return *status;
 	// Another caller asks the provider now.
 	Poco::FastMutex::ScopedLock lock(_mutex);
@@ -785,17 +785,17 @@ void ChatService::change(const ChatSettings& settings)
 }
 
 
-ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models, Cancellation& cancellation) const
+ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string& server, Listing& listing, Cancellation& cancellation) const
 	/// Asks the servers of the provider for their models. server is the one
 	/// known before, and then the one found. When none is found it stays the
-	/// one known before, or is empty if that cannot be reached.
+	/// one known before, or is empty if that cannot be reached. listing gets
+	/// the models it lists, or the reason why it lists none.
 {
 	ProviderStatus status;
 	status.name = settings.name;
 	status.probed = true;
 	const std::string last = server;
 	server.clear();
-	models.clear();
 
 	const std::string base = baseUrlOf(settings);
 	std::vector<std::string> candidates;
@@ -810,6 +810,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 		if (candidates.empty())
 		{
 			status.detail = "the base URL has a placeholder, and the provider has no servers";
+			listing.failure = status.detail;
 			return status;
 		}
 		// The server in use goes first, so that the chat stays with it.
@@ -827,7 +828,8 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 			const std::shared_ptr<LLMProvider> pProvider = createProvider(settings, candidate, std::string(), timeout);
 			try
 			{
-				models = pProvider->listModels(cancellation);
+				listing.models = pProvider->listModels(cancellation);
+				listing.failure.reset();
 				server = candidate;
 				break;
 			}
@@ -836,7 +838,13 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 				// It answers, but one that lists its models goes first: a proxy
 				// without its model server has no listing either. The server in
 				// use stays as well: it may still answer a turn.
-				if (server.empty() && kept.empty()) server = candidate;
+				if (server.empty() && kept.empty())
+				{
+					server = candidate;
+					// Those known before may be of another server.
+					listing.models.clear();
+					listing.failure = caughtText();
+				}
 			}
 		}
 		catch (...)
@@ -856,10 +864,11 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 		}
 	}
 	status.reachable = !server.empty();
-	status.modelCount = models.size();
+	status.modelCount = listing.models.size();
 	if (!status.reachable)
 	{
 		status.detail = failures;
+		listing.failure = failures;
 		server = kept;
 	}
 	else if (candidates.size() > 1) status.detail = withoutUserInfo(server);
@@ -867,30 +876,35 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 }
 
 
-void ChatService::record(const std::string& name, Poco::UInt64 generation, const ProviderStatus& status, const std::string& server, const std::vector<std::string>& models)
+void ChatService::record(const std::string& name, Poco::UInt64 generation, const std::string& server, ProviderStatus& status, Listing& listing)
+	/// Keeps what came of the question for the models. While the provider
+	/// lists none, what it listed before is the best that is known: listing
+	/// and status get it too.
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	// An answer to settings that have changed since tells nothing of the
 	// present ones.
 	if (generation != _generation || !find(_settings, name)) return;
 	Runtime& runtime = _runtime[name];
-	runtime.status = status;
 	runtime.asked.update();
+	runtime.failure = listing.failure;
+	// Another server may not have the models of the one that listed them.
+	const bool isOther = status.reachable && server != runtime.lister;
+	if (!listing.failure || isOther)
+	{
+		runtime.models = listing.failure ? std::vector<std::string>() : listing.models;
+		runtime.lister = server;
+	}
 	if (status.reachable)
 	{
 		runtime.server = server;
-		runtime.models = models;
-		runtime.hasModels = true;
-		runtime.failure.reset();
+		runtime.answered = true;
 	}
-	else
-	{
-		// What the provider listed before is the best that is known. A server
-		// that only fails to list its models may still answer a turn.
-		if (server.empty()) runtime.server.clear();
-		runtime.status.modelCount = runtime.models.size();
-		runtime.failure = status.detail;
-	}
+	// A server that only fails to list its models may still answer a turn.
+	else if (server.empty()) runtime.server.clear();
+	listing.models = runtime.models;
+	status.modelCount = runtime.models.size();
+	runtime.status = status;
 }
 
 
@@ -966,14 +980,12 @@ ChatService::Listing ChatService::modelsOf(const std::string& name, Cancellation
 			listing.models = runtime.models;
 			listing.failure = runtime.failure;
 			const Poco::Timespan interval = runtime.failure ? RETRY_INTERVAL : _params.modelsLifetime;
-			if ((runtime.hasModels || runtime.failure) && !runtime.asked.isElapsed(interval.totalMicroseconds())) return listing;
+			if ((runtime.answered || runtime.failure) && !runtime.asked.isElapsed(interval.totalMicroseconds())) return listing;
 		}
 		generation = _generation;
 	}
 	std::string server;
-	std::vector<std::string> models;
-	const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models, cancellation);
-	if (!status)
+	if (!probeOnce(*settings, generation, server, listing, cancellation))
 	{
 		// Another caller asks the provider now: what is known meanwhile.
 		listing.pending = true;
@@ -981,17 +993,11 @@ ChatService::Listing ChatService::modelsOf(const std::string& name, Cancellation
 		const auto it = _runtime.find(name);
 		if (it != _runtime.end()) listing.models = it->second.models;
 	}
-	else if (status->reachable)
-	{
-		listing.models = models;
-		listing.failure.reset();
-	}
-	else listing.failure = status->detail;
 	return listing;
 }
 
 
-std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation)
+std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, Listing& listing, Cancellation& cancellation)
 	/// Asks the provider for its models and records the answer, unless
 	/// another caller asks it already with the same settings: then it returns
 	/// nothing at once. A cancel ends the question, which is then not recorded
@@ -1018,8 +1024,8 @@ std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& set
 		const auto it = _runtime.find(settings.name);
 		if (it != _runtime.end() && generation == _generation) server = it->second.server;
 	}
-	const ProviderStatus status = probe(settings, server, models, cancellation);
-	if (status.reachable || !cancellation.cancelled()) record(settings.name, generation, status, server, models);
+	ProviderStatus status = probe(settings, server, listing, cancellation);
+	if (status.reachable || !cancellation.cancelled()) record(settings.name, generation, server, status, listing);
 	return status;
 }
 
@@ -1049,8 +1055,8 @@ void ChatService::providerAnswered(const std::string& name, Poco::UInt64 generat
 	if (it == _runtime.end() || it->second.status.reachable) return;
 	// What is left without the failure is what the provider listed, if it did.
 	Runtime& runtime = it->second;
-	runtime.status.probed = runtime.hasModels;
-	runtime.status.reachable = runtime.hasModels;
+	runtime.status.probed = runtime.answered;
+	runtime.status.reachable = runtime.answered;
 	runtime.status.detail.clear();
 }
 

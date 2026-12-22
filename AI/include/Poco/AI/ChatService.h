@@ -132,7 +132,7 @@ public:
 			/// The limit of a call, for a provider without its own.
 		Poco::Timespan probeTimeout = Poco::Timespan(5, 0);
 			/// How long a server has to list its models, for a provider without
-			/// its own limit.
+			/// its own limit. The lookup of its host name is not bounded.
 		Poco::Timespan modelsLifetime = Poco::Timespan(60, 0);
 			/// How long the models a provider listed are kept.
 		std::map<std::string, std::string> keyUrls;
@@ -180,9 +180,9 @@ public:
 		/// what the user may do. The turn can be cancelled by the principal of
 		/// the user and the id of the chat, and through pCancellation, which
 		/// stops this turn alone; without one the service makes its own. A
-		/// cancel also ends the search for a server and a model. Every turn
-		/// ends with a done event, also one that could not start, e.g. without
-		/// a provider.
+		/// cancel also ends the search for a server and a model, with the
+		/// exceptions LLMProvider::chat() names. Every turn ends with a done
+		/// event, also one that could not start, e.g. without a provider.
 
 	int cancel(const std::string& principal, const std::string& chatId = std::string());
 		/// Cancels the turns of the principal, the one of the identity they
@@ -211,10 +211,11 @@ public:
 		/// Returns the models of the provider in use: its list, else what it
 		/// listed itself, which is asked for when the service has none or the
 		/// one it has is older than modelsLifetime. A provider that did not
-		/// answer is asked again after ten seconds at the earliest, and offers
-		/// what it listed before meanwhile. One caller at a time asks a
-		/// provider: the others get what is known meanwhile, maybe nothing,
-		/// without waiting.
+		/// answer, or answered that it has no listing, is asked again after
+		/// ten seconds at the earliest, and offers what it listed before
+		/// meanwhile, unless another of its servers answers instead. One
+		/// caller at a time asks a provider: the others get what is known
+		/// meanwhile, maybe nothing, without waiting.
 
 	[[nodiscard]] std::vector<std::string> models(const std::string& provider);
 		/// Returns the models of a provider, as models() does for the one in
@@ -305,8 +306,11 @@ private:
 			/// with a placeholder.
 		std::vector<std::string> models;
 			/// What the provider listed last.
-		bool hasModels = false;
-			/// Whether it listed them.
+		std::string lister;
+			/// The base URL of the server that listed them.
+		bool answered = false;
+			/// Whether it answered the question for them, if only to say that
+			/// it has no listing.
 		std::optional<std::string> failure;
 			/// Why it did not list them when it was last asked, if so.
 		Poco::Clock asked;
@@ -314,13 +318,14 @@ private:
 	};
 
 	struct Listing
-		/// The models a provider offers, and why there are none.
+		/// The models a provider offers, maybe those of an earlier listing.
 	{
 		std::vector<std::string> models;
 		bool pending = false;
 			/// Whether another caller is asking the provider for them.
 		std::optional<std::string> failure;
-			/// Why the provider did not list them, if so.
+			/// Why the provider did not list them when it was last asked,
+			/// if so.
 	};
 
 	struct Turn
@@ -337,12 +342,12 @@ private:
 	static bool sameConnection(const ProviderSettings& first, const ProviderSettings& second);
 	ChatSettings current() const;
 	void change(const ChatSettings& settings);
-	[[nodiscard]] ProviderStatus probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models, Cancellation& cancellation) const;
-	void record(const std::string& name, Poco::UInt64 generation, const ProviderStatus& status, const std::string& server, const std::vector<std::string>& models);
+	[[nodiscard]] ProviderStatus probe(const ProviderSettings& settings, std::string& server, Listing& listing, Cancellation& cancellation) const;
+	void record(const std::string& name, Poco::UInt64 generation, const std::string& server, ProviderStatus& status, Listing& listing);
 	std::string keyOf(const ProviderSettings& settings) const;
 	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
 	[[nodiscard]] Listing modelsOf(const std::string& name, Cancellation& cancellation);
-	[[nodiscard]] std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation);
+	[[nodiscard]] std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, Listing& listing, Cancellation& cancellation);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
 	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;
