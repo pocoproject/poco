@@ -921,6 +921,36 @@ void AnthropicProviderTest::testAppendToolResult()
 }
 
 
+void AnthropicProviderTest::testStructuredContent()
+{
+	// The model gets the structured content unless a text block says it.
+	const std::string structured = R"({"text":"{\"n\":1}","type":"text"})";
+	const std::string image = R"({"source":{"data":"aW1n","media_type":"image/png","type":"base64"},"type":"image"})";
+	struct Case
+	{
+		Poco::AI::MCP::ToolResult result;
+		std::string content;
+	};
+	const Case cases[] = {
+		{Poco::AI::MCP::ToolResult(), "[" + structured + "]"},
+		{Poco::AI::MCP::ToolResult().addImage("aW1n", "image/png"), "[" + image + "," + structured + "]"},
+		{Poco::AI::MCP::ToolResult().addText(""), "[" + structured + "]"},
+		{Poco::AI::MCP::ToolResult().addImage("aW1n", "image/png").addText("one"), "[" + image + R"(,{"text":"one","type":"text"}])"}
+	};
+	AnthropicProvider provider(params("http://127.0.0.1:1/v1"));
+	for (const Case& c: cases)
+	{
+		Poco::AI::MCP::ToolResult result = c.result;
+		result.setStructuredContent(Poco::Dynamic::Var(parse(R"({"n":1})")));
+		Array messages;
+		provider.appendToolResult(messages, "id-1", result);
+		std::ostringstream content;
+		messages.getObject(0)->getArray("content")->getObject(0)->getArray("content")->stringify(content);
+		assertEqual(c.content, content.str());
+	}
+}
+
+
 void AnthropicProviderTest::testListModels()
 {
 	CannedServer server("application/json", "{\"data\":[{\"id\":\"model-b\"},{\"id\":\"model-a\"},{\"type\":\"model\"}],\"has_more\":false}");
@@ -1517,6 +1547,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMalformedToolInput);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testAppendToolResult);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testListModels);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringStream);

@@ -33,6 +33,7 @@ public:
 	void testHttpErrors();
 	void testMalformedToolInput();
 	void testAppendToolResult();
+	void testStructuredContent();
 	void testListModels();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();

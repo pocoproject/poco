@@ -116,8 +116,9 @@ public:
 	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) override;
 		/// Appends a tool_result block, with is_error set for an error result,
 		/// to the user message of tool results that ends the conversation, or
-		/// in a new one. Text and image blocks are passed on; other blocks and
-		/// structured content as JSON text.
+		/// in a new one. Text and image blocks are passed on, other blocks as
+		/// JSON text, and so is the structured content of a result without a
+		/// text block.
 
 	[[nodiscard]] static Poco::JSON::Array::Ptr toAnthropicTools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Messages API tool format, with the cache

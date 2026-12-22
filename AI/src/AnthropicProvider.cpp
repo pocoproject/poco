@@ -178,9 +178,11 @@ namespace
 
 	Array::Ptr resultContent(const Poco::AI::MCP::ToolResult& result)
 		/// The content of a tool_result block: text and image blocks as they
-		/// are, other blocks and structured content as JSON text.
+		/// are, other blocks as JSON text, and so the structured content of a
+		/// result without a text block.
 	{
 		Array::Ptr pContent = new Array;
+		bool hasText = false;
 		const Array::Ptr pBlocks = result.content();
 		for (std::size_t i = 0; pBlocks != nullptr && i < pBlocks->size(); ++i)
 		{
@@ -191,6 +193,7 @@ namespace
 			{
 				const std::string text = stringOf(pBlock, "text");
 				if (text.empty()) continue;
+				hasText = true;
 				pOut->set("type", "text");
 				pOut->set("text", text);
 			}
@@ -210,7 +213,7 @@ namespace
 			}
 			pContent->add(pOut);
 		}
-		if (pContent->size() == 0 && result.hasStructuredContent())
+		if (!hasText && result.hasStructuredContent())
 		{
 			Object::Ptr pOut = new Object;
 			pOut->set("type", "text");
