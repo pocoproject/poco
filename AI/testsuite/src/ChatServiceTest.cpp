@@ -1139,6 +1139,9 @@ void ChatServiceTest::testModelsKept()
 	pState->models = {"m3"};
 	assertTrue(service.retry("ollama").reachable);
 	assertEqual(std::string("m3"), service.model());
+	// It is as old as modelsLifetime allows: the wait after a failure is over.
+	pState->models = {"m4"};
+	assertTrue(service.models() == pState->models);
 }
 
 
@@ -2400,12 +2403,16 @@ void ChatServiceTest::testProbeOfChangedSettings()
 		ollama.baseUrl = "http://elsewhere.test/v1";
 		service.configure({ollama});
 		present = service.models();
+		Poco::FastMutex::ScopedLock lock(pState->mutex);
+		pState->models = {"m3"};
 	}
 	pState->releaseListings.set();
 	asker.join();
 	assertTrue(started);
 	assertTrue(present == std::vector<std::string>({"m1", "m2"}));
-	assertTrue(before == std::vector<std::string>({"m1", "m2"}));
+	assertTrue(before == std::vector<std::string>({"m3"}));
+	// The late answer does not replace that to the present settings.
+	assertTrue(service.models() == present);
 	assertTrue(pState->listed() == std::vector<std::string>({"http://127.0.0.1:11434/v1", "http://elsewhere.test/v1"}));
 }
 
