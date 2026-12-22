@@ -82,6 +82,7 @@ public:
 		Poco::Timespan timeout;
 			/// How long connecting, sending and each read may take, and
 			/// listModels() as a whole; zero leaves the session's own timeouts.
+			/// The lookup of the host name is not bounded.
 		std::string apiVersion = DEFAULT_API_VERSION;
 		std::size_t maxResponseSize = 32*1024*1024;
 			/// The limit of a response body, and of one event of a stream.

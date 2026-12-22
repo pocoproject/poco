@@ -30,10 +30,11 @@ application can use a proxy, its own TLS context or a tunnel.
 
 <[Cancellation]> is the token of one call or one run, which another thread may cancel. A
 cancel ends a call at once in any phase, connecting, sending, or reading the stream, by
-shutting its connection down. There are two exceptions, which last at most until the timeout
-of the call: a cancel during the connect to an https endpoint takes effect when the connect
-ends, and on Windows a cancel during a read that waits takes effect when the server sends or
-closes. Calls that share a provider each have their own token.
+shutting its connection down. There are three exceptions. During the lookup of a host name a
+cancel takes effect when the connect after the lookup ends, and for an https endpoint behind a
+proxy when the tunnel through the proxy stands or fails. On Windows a cancel during a read that
+waits takes effect when the server sends or closes. The timeout of the call bounds the connect
+and the read, but not the lookup. Calls that share a provider each have their own token.
 
 <[ToolRegistry]> holds the tools an agent may call, as <[Poco::AI::MCP::Tool]> definitions
 with handlers that return a <[Poco::AI::MCP::ToolResult]>: the same tool model as an MCP

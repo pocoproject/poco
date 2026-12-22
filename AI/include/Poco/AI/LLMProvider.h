@@ -211,10 +211,12 @@ public:
 		/// arrives as a FAILURE event, and the result has stop reason FAILURE; so
 		/// does a response stream that ends before its end. A cancelled call
 		/// returns quietly with stop reason CANCELLED. A cancel ends the call
-		/// at once, with two exceptions, which last at most until the timeout
-		/// of the call: for an https endpoint a cancel during the connect takes
-		/// effect when the connect ends, and on Windows a cancel during a read
-		/// that waits takes effect when the server sends or closes.
+		/// at once, with three exceptions. During the lookup of a host name it
+		/// takes effect when the connect after the lookup ends, and for an
+		/// https endpoint behind a proxy when the tunnel through the proxy
+		/// stands or fails. On Windows a cancel during a read that waits takes
+		/// effect when the server sends or closes. The timeout of the call
+		/// bounds the connect and the read, but not the lookup.
 		///
 		/// Throws when the call fails before an answer arrives: a
 		/// Poco::Net::NetException when the endpoint cannot be reached or the

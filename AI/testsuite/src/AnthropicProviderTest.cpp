@@ -390,15 +390,21 @@ namespace
 	}
 
 
-	AnthropicProvider httpsProvider(Poco::UInt16 port)
-		/// A provider for the https server at the loopback port, without
-		/// certificate verification.
+	SessionFactory httpsSessions()
+		/// Makes https sessions without certificate verification.
 	{
 		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
-		return AnthropicProvider(params("https://127.0.0.1:" + std::to_string(port) + "/v1"), [pContext](const Poco::URI& uri)
+		return [pContext](const Poco::URI& uri)
 		{
 			return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
-		});
+		};
+	}
+
+
+	AnthropicProvider httpsProvider(Poco::UInt16 port)
+		/// A provider for the https server at the loopback port.
+	{
+		return AnthropicProvider(params("https://127.0.0.1:" + std::to_string(port) + "/v1"), httpsSessions());
 	}
 
 
@@ -1258,23 +1264,30 @@ void AnthropicProviderTest::testCancelDuringConnect()
 	}
 	assertTrue(full);
 	const Poco::UInt16 port = listener.address().port();
-	AnthropicProvider::Params settings = params("http://127.0.0.1:" + std::to_string(port) + "/v1");
-	settings.timeout = Poco::Timespan(20, 0);
-	AnthropicProvider provider(settings);
-	ChatThread chat(provider, userRequest("Hi"));
-	const Poco::Timestamp started;
-	bool hanging = false;
-	while (!(hanging = connecting(port)) && started.elapsed() < 10 * Poco::Timestamp::resolution())
+	std::vector<std::pair<std::string, SessionFactory>> kinds{{"http", SessionFactory()}};
+#if defined(POCO_AI_TEST_NETSSL)
+	kinds.emplace_back("https", httpsSessions());
+#endif
+	for (const auto& [scheme, sessions]: kinds)
 	{
-		Poco::Thread::sleep(1);
+		AnthropicProvider::Params settings = params(scheme + "://127.0.0.1:" + std::to_string(port) + "/v1");
+		settings.timeout = Poco::Timespan(20, 0);
+		AnthropicProvider provider(settings, sessions);
+		ChatThread chat(provider, userRequest("Hi"));
+		const Poco::Timestamp started;
+		bool hanging = false;
+		while (!(hanging = connecting(port)) && started.elapsed() < 10 * Poco::Timestamp::resolution())
+		{
+			Poco::Thread::sleep(1);
+		}
+		assertTrue(hanging);
+		const Poco::Timestamp cancelled;
+		chat.cancellation.cancel();
+		chat.join();
+		assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+		assertTrue(chat.error.empty());
 	}
-	assertTrue(hanging);
-	const Poco::Timestamp cancelled;
-	chat.cancellation.cancel();
-	chat.join();
-	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
-	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
-	assertTrue(chat.error.empty());
 #endif
 }
 
@@ -1333,13 +1346,9 @@ void AnthropicProviderTest::testCancelDuringHandshake()
 	// the handshake, not the timeout, and the call ends as cancelled.
 #if defined(POCO_AI_TEST_NETSSL)
 	Poco::Net::ServerSocket listener(Poco::Net::SocketAddress("127.0.0.1", 0));
-	Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
 	AnthropicProvider::Params settings = params("https://127.0.0.1:" + std::to_string(listener.address().port()) + "/v1");
 	settings.timeout = Poco::Timespan(20, 0);
-	AnthropicProvider provider(settings, [pContext](const Poco::URI& uri)
-	{
-		return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
-	});
+	AnthropicProvider provider(settings, httpsSessions());
 	ChatThread chat(provider, userRequest("Hi"));
 	// The server takes the connection and the hello of the client, and does
 	// not answer.
