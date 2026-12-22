@@ -58,6 +58,7 @@ public:
 	void testMessageDeltas();
 	void testUnknownStopReason();
 	void testUnreachable();
+	void testProxyRefusal();
 
 	void setUp() override;
 	void tearDown() override;

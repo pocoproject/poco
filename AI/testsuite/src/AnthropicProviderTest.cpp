@@ -1200,6 +1200,40 @@ void AnthropicProviderTest::testCancelDuringUpload()
 }
 
 
+void AnthropicProviderTest::testProxyRefusal()
+{
+	// A proxy that opens no tunnel answers in place of the server, which was
+	// not reached.
+#if defined(POCO_AI_TEST_NETSSL)
+	CannedServer proxy(CannedServer::makeResponse(502, "text/plain", "no such host"));
+	const Poco::UInt16 port = Poco::URI(proxy.baseUrl()).getPort();
+	Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+	AnthropicProvider provider(params("https://model.invalid/v1"), [port, pContext](const Poco::URI& uri)
+	{
+		auto pSession = std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
+		pSession->setProxy("127.0.0.1", port);
+		return pSession;
+	});
+	Cancellation cancellation;
+	std::string failure;
+	try
+	{
+		(void) provider.listModels(cancellation);
+	}
+	catch (const Poco::Net::HTTPException& exc)
+	{
+		fail("the refusal of a proxy is not an answer of the server: " + exc.displayText());
+	}
+	catch (const Poco::Net::NetException& exc)
+	{
+		failure = exc.message();
+	}
+	assertTrue(failure.find("502") != std::string::npos);
+	assertEqual(1, proxy.requests());
+#endif
+}
+
+
 void AnthropicProviderTest::testCancelDuringConnect()
 {
 #if defined(__linux__)
@@ -1729,6 +1763,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMessageDeltas);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnreachable);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testProxyRefusal);
 
 	return pSuite;
 }

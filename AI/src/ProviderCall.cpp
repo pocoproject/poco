@@ -161,6 +161,11 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 	{
 		pOut = &_pSession->sendRequest(_request);
 	}
+	catch (const Poco::Net::HTTPException& exc)
+	{
+		// Not an answer of the server: a proxy opened no tunnel to it.
+		throw Poco::Net::NetException(exc.message(), exc);
+	}
 	catch (const Poco::Net::NetException&)
 	{
 		throw;
