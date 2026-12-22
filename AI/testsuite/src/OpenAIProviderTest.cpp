@@ -547,7 +547,12 @@ void OpenAIProviderTest::testToolCallPieces()
 		{"index with the next pieces only", {{NO_INDEX, "a", "hello", ""}, {0, "", "", R"({"p":1})"}}, R"(hello{"p":1})"},
 		{"the id with every piece", {{0, "a", "hello", ""}, {0, "a", "", R"({"p")"}, {0, "a", "", ":1}"}}, R"(hello{"p":1})"},
 		{"another id with every piece", {{0, "a", "hello", ""}, {0, "b", "", R"({"p")"}, {0, "c", "", ":1}"}}, R"(hello{"p":1})"},
-		{"another id and the name with every piece", {{0, "a", "hello", ""}, {0, "b", "hello", R"({"p":{"q":1})"}, {0, "c", "hello", "}"}}, R"(hello{"p":{"q":1}})"}
+		{"another id and the name with every piece", {{0, "a", "hello", ""}, {0, "b", "hello", R"({"p":{"q":1})"}, {0, "c", "hello", "}"}}, R"(hello{"p":{"q":1}})"},
+		{"the name with the second piece", {{0, "a", "", ""}, {0, "", "hello", R"({"p":1})"}}, R"(hello{"p":1})"},
+		{"no id, index 0 for all calls", {{0, "", "hello", R"({"p":1})"}, {0, "", "world", R"({"p":2})"}}, both},
+		{"no id, first call without arguments", {{0, "", "now", ""}, {0, "", "world", R"({"p":2})"}}, R"(now{} world{"p":2})"},
+		{"no id and no index, the same tool twice", {{NO_INDEX, "", "hello", R"({"p":1})"}, {NO_INDEX, "", "hello", "\n{\"p\":2}"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"no id, the name with every piece", {{0, "", "hello", ""}, {0, "", "hello", R"({"p":{"q":1})"}, {0, "", "hello", "}"}, {0, "", "hello", ""}}, R"(hello{"p":{"q":1}})"}
 	};
 	std::string answer;
 	CannedServer server([&answer](const std::string&) { return CannedServer::makeResponse(200, SSE, answer); });

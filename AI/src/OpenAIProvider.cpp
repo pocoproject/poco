@@ -145,13 +145,16 @@ namespace
 
 	[[nodiscard]] bool beginsCall(const ToolAccumulator& piece, const ToolAccumulator& call)
 		/// Whether a piece that may continue call begins another one instead.
-		/// Some servers give all calls the same index, or none: a piece with a
-		/// name and an id of its own then begins a call if the name differs, or
-		/// if call has all its arguments. The id alone does not tell: some
+		/// Some servers give all calls the same index, or none, and maybe no
+		/// ids. A piece with a name, and not with the id of call, then begins
+		/// a call if the name differs, unless it only brings call its name; or
+		/// if call has all its arguments and the piece an id of its own, or
+		/// without one the start of arguments. The id alone does not tell: some
 		/// servers send another one with every piece, and some the name too.
 	{
-		if (piece.id.empty() || piece.id == call.id || piece.name.empty()) return false;
-		if (piece.name != call.name) return true;
+		if (piece.name.empty() || (!piece.id.empty() && piece.id == call.id)) return false;
+		if (piece.name != call.name) return !piece.id.empty() || !call.name.empty();
+		if (piece.id.empty() && !Poco::trimLeft(piece.arguments).starts_with('{')) return false;
 		// Most pieces do not end the object: the text is not parsed for them.
 		const std::string::size_type end = call.arguments.find_last_not_of(" \t\r\n");
 		return end != std::string::npos && call.arguments[end] == '}' && !parseObject(call.arguments).isNull();
