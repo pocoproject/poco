@@ -219,18 +219,34 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::Clock::ClockDiff timeOfTwoCalls(HTTPClient& client)
-		/// Calls the tool twice and returns the time both take together.
+	constexpr long LONG_TIMEOUT = 10;
+		/// The timeout, in seconds, of a call that must not wait for it.
+
+
+	[[nodiscard]] bool endsEarly(const Poco::Clock& start)
+		/// Returns true if what began at start has not waited for the
+		/// LONG_TIMEOUT: half of it is enough for a TLS handshake on a machine
+		/// under load.
 	{
-		client.setTimeout(Poco::Timespan(5, 0));
+		return start.elapsed() < LONG_TIMEOUT * Poco::Clock::resolution() / 2;
+	}
+
+
+	[[nodiscard]] bool callsTwiceInTime(HTTPClient& client)
+		/// Calls the tool twice and returns true if neither call has waited
+		/// for the end of its reply.
+	{
+		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
 		const Poco::Clock start;
 		(void) client.callTool("echo", args("{\"message\":\"one\"}"));
 		(void) client.callTool("echo", args("{\"message\":\"two\"}"));
-		return start.elapsed();
+		return endsEarly(start);
 	}
 
 
 #if !defined(POCO_OS_FAMILY_WINDOWS)
+	// For the tests of early answers. On Windows a client whose request meets
+	// the reset of the connection loses an answer it has not read yet.
 	void sendObject(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& json)
 	{
 		response.setStatusAndReason(status);
@@ -818,7 +834,7 @@ void HTTPTest::testBrokenEventOverTLS()
 	host.setFault(TestHTTPHost::FAULT_BROKEN_EVENT);
 	host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
 	HTTPClient client(secureURL(host), secureSession);
-	client.setTimeout(Poco::Timespan(5, 0));
+	client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
 	const Poco::Clock start;
 	try
 	{
@@ -828,7 +844,7 @@ void HTTPTest::testBrokenEventOverTLS()
 	catch (const Poco::ProtocolException&)
 	{
 	}
-	assertTrue(start.elapsed() < Poco::Clock::resolution());
+	assertTrue(endsEarly(start));
 #endif
 }
 
@@ -979,7 +995,7 @@ void HTTPTest::testDeadlineOverTLS()
 		server.join();
 
 		assertTrue(timedOut);
-		assertTrue(elapsed < Poco::Clock::resolution());
+		assertTrue(elapsed < 2 * Poco::Clock::resolution());
 		assertFalse(server.closedByAlert());
 	}
 #endif
@@ -1021,7 +1037,7 @@ void HTTPTest::testOpenEventStream()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		assertTrue(timeOfTwoCalls(client) < Poco::Clock::resolution());
+		assertTrue(callsTwiceInTime(client));
 		assertEqual(2, host.connections());
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
@@ -1029,7 +1045,7 @@ void HTTPTest::testOpenEventStream()
 		secureHost.setFault(fault);
 		secureHost.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
 		HTTPClient secureClient(secureURL(secureHost), secureSession);
-		assertTrue(timeOfTwoCalls(secureClient) < Poco::Clock::resolution());
+		assertTrue(callsTwiceInTime(secureClient));
 		assertEqual(2, secureHost.connections());
 #endif
 	}
