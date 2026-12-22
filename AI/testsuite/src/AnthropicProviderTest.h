@@ -50,6 +50,8 @@ public:
 	void testThinkingSignatures();
 	void testBlocksAsTheyCame();
 	void testRefusal();
+	void testStopReasons();
+	void testUnknownStopReason();
 	void testUnreachable();
 
 	void setUp() override;

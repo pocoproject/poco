@@ -55,7 +55,7 @@ namespace
 		if (value == "max_tokens" || value == "model_context_window_exceeded") return StopReason::MAX_TOKENS;
 		if (value == "stop_sequence") return StopReason::STOP_SEQUENCE;
 		if (value == "refusal") return StopReason::REFUSAL;
-		if (value == "pause_turn") return StopReason::PAUSED;
+		if (value == "pause_turn" || value == "compaction") return StopReason::PAUSED;
 		return StopReason::UNKNOWN;
 	}
 
@@ -457,9 +457,11 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			reportFailure(onEvent, FailureCode::STREAM_INTERRUPTED, "Anthropic response stream ended before its end" + (reason.empty() ? std::string() : ": " + reason));
 			return failed();
 		}
-		if (result.stopReason == StopReason::REFUSAL)
+		const bool isUnknown = result.stopReason == StopReason::UNKNOWN && !result.stopDetail.empty();
+		if (result.stopReason == StopReason::REFUSAL || isUnknown)
 		{
-			// A refused answer is not kept: no turn to append, no tool to run.
+			// Such an answer is not kept: no turn to append, no tool to run.
+			// The API may want it discarded, as after schema_enforcement_failed.
 			return result;
 		}
 

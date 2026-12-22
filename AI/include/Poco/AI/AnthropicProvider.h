@@ -45,6 +45,12 @@ class AI_API AnthropicProvider: public LLMProvider
 	/// is only what the API would refuse back: a thinking block without its
 	/// signature, and a text block with nothing but whitespace.
 	///
+	/// An answer that ends for a reason this provider does not know is not
+	/// kept, like a refused one: the ChatResult has neither a turn nor tool
+	/// calls, its stop reason is UNKNOWN, and stopDetail says which reason it
+	/// was. Some such answers the API wants discarded, e.g. one that ends
+	/// with schema_enforcement_failed.
+	///
 	/// Requests carry cache markers on the system prompt, on the last tool
 	/// and on the last block of the last message, so that each call of an
 	/// agent loop reads the conversation so far from the prompt cache. The

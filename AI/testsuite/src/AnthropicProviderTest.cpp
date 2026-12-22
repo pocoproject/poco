@@ -211,6 +211,15 @@ namespace
 	}
 
 
+	std::string withStopReason(std::string stream, const std::string& reason)
+		/// The stream with another stop reason.
+	{
+		const std::string member = "\"stop_reason\":\"";
+		const std::string::size_type begin = stream.find(member) + member.size();
+		return stream.replace(begin, stream.find('"', begin) - begin, reason);
+	}
+
+
 	class CancellingSession: public Poco::Net::HTTPClientSession
 		/// A session that cancels the call before it connects.
 	{
@@ -1373,6 +1382,58 @@ void AnthropicProviderTest::testRefusal()
 }
 
 
+void AnthropicProviderTest::testStopReasons()
+{
+	// The turn is kept with each of these reasons.
+	struct Case
+	{
+		std::string value;
+		StopReason stopReason;
+	};
+	const Case cases[] = {
+		{"end_turn", StopReason::END_TURN},
+		{"tool_use", StopReason::TOOL_USE},
+		{"max_tokens", StopReason::MAX_TOKENS},
+		{"model_context_window_exceeded", StopReason::MAX_TOKENS},
+		{"stop_sequence", StopReason::STOP_SEQUENCE},
+		{"pause_turn", StopReason::PAUSED},
+		{"compaction", StopReason::PAUSED}
+	};
+	for (const Case& c: cases)
+	{
+		CannedServer server(SSE, withStopReason(textStream(), c.value));
+		AnthropicProvider provider(params(server.baseUrl()));
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+		assertTrue(result.stopReason == c.stopReason);
+		assertEqual(c.value, result.stopDetail);
+		assertEqual(std::string("Hello"), result.assistantMessage->getArray("content")->getObject(0)->getValue<std::string>("text"));
+	}
+}
+
+
+void AnthropicProviderTest::testUnknownStopReason()
+{
+	// The API may want such an answer discarded: its tool call, though
+	// complete, does not run, and no turn goes back.
+	for (const char* reason: {"schema_enforcement_failed", "some_other_reason"})
+	{
+		CannedServer server(SSE, withStopReason(toolStream(), reason));
+		AnthropicProvider provider(params(server.baseUrl()));
+		ChatRequest request = userRequest("Weather?");
+		request.tools.push_back(weatherTool());
+		Events events;
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(request, events.callback(), cancellation);
+		assertTrue(result.stopReason == StopReason::UNKNOWN);
+		assertEqual(std::string(reason), result.stopDetail);
+		assertTrue(result.toolCalls.empty());
+		assertTrue(result.assistantMessage.isNull());
+		assertTrue(events.events.empty());
+	}
+}
+
+
 void AnthropicProviderTest::setUp()
 {
 }
@@ -1416,6 +1477,8 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testThinkingSignatures);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testBlocksAsTheyCame);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusal);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testStopReasons);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnreachable);
 
 	return pSuite;
