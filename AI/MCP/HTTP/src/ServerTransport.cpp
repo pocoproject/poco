@@ -31,15 +31,23 @@
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
+#include <algorithm>
 #include <atomic>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <deque>
 #include <exception>
 #include <ostream>
 #include <set>
-#include <typeinfo>
 #include <utility>
+
+
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
+#include "ServerTransport_LINUX.cpp"
+#else
+#include "ServerTransport_DUMMY.cpp"
+#endif
 
 
 namespace Poco::AI::MCP::HTTP {
@@ -54,6 +62,10 @@ namespace
 
 	constexpr long SUBSCRIPTION_POLL_MILLISECONDS = 100;
 		/// How often the transport looks whether a subscription has ended.
+
+	constexpr Poco::Timespan::TimeDiff MIN_USER_TIMEOUT_MILLISECONDS = 1000;
+		/// The shortest user timeout of a subscriber's connection: TCP needs
+		/// some hundred milliseconds to send a lost packet again.
 
 
 	template <typename... Args>
@@ -143,6 +155,18 @@ namespace
 	}
 
 
+	[[nodiscard]] std::optional<Poco::Net::StreamSocket> socketOf(const Poco::Net::HTTPServerRequest& request)
+		/// Returns the socket of a request, or nothing if the request does
+		/// not give it.
+	{
+		const auto* pRequest = dynamic_cast<const Poco::Net::HTTPServerRequestImpl*>(&request);
+		if (pRequest == nullptr) return std::nullopt;
+		// socket() is not const; the request the HTTP server made is not
+		// either.
+		return const_cast<Poco::Net::HTTPServerRequestImpl*>(pRequest)->socket();
+	}
+
+
 	std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
 		/// Returns a function that tells, without waiting, whether the client
 		/// of the request has closed its connection: whether its socket reads
@@ -151,28 +175,76 @@ namespace
 		/// request that does not give its socket, the function returns false.
 	{
 		if (request.secure()) return [] { return false; };
+		const std::optional<Poco::Net::StreamSocket> connection = socketOf(request);
+		if (!connection.has_value()) return [] { return false; };
+		return [socket = *connection]() mutable
+		{
+			try
+			{
+				if (!socket.poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ)) return false;
+				char next = 0;
+				return socket.receiveBytes(&next, 1, MSG_PEEK) <= 0;
+			}
+			catch (const Poco::Exception&)
+			{
+				return true;
+			}
+		};
+	}
+
+
+	class UnacknowledgedLimit
+		/// While it lasts, the system closes the connection of a subscriber
+		/// that leaves data unacknowledged for half the keep-alive time, so
+		/// that the write of the comment line after the lost one fails. Where
+		/// the system has no option for it, TCP decides when it gives up; an
+		/// option that the host has set on its socket stays as it is.
+	{
+	public:
+		UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, const Poco::Timespan& keepAlive);
+		~UnacknowledgedLimit();
+
+		UnacknowledgedLimit() = delete;
+		UnacknowledgedLimit(const UnacknowledgedLimit&) = delete;
+		UnacknowledgedLimit(UnacknowledgedLimit&&) = delete;
+		UnacknowledgedLimit& operator = (const UnacknowledgedLimit&) = delete;
+		UnacknowledgedLimit& operator = (UnacknowledgedLimit&&) = delete;
+
+	private:
+		std::optional<Poco::Net::StreamSocket> _limited;
+			/// The connection with the limit; empty if none was set.
+	};
+
+
+	UnacknowledgedLimit::UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, const Poco::Timespan& keepAlive)
+	{
+		std::optional<Poco::Net::StreamSocket> socket = socketOf(request);
+		if (!socket.has_value()) return;
+		const int milliseconds = static_cast<int>(std::clamp<Poco::Timespan::TimeDiff>(keepAlive.totalMilliseconds()/2, MIN_USER_TIMEOUT_MILLISECONDS, std::numeric_limits<int>::max()));
 		try
 		{
-			// socket() is not const; the request the HTTP server made is not
-			// either.
-			Poco::Net::StreamSocket socket = const_cast<Poco::Net::HTTPServerRequestImpl&>(dynamic_cast<const Poco::Net::HTTPServerRequestImpl&>(request)).socket();
-			return [socket]() mutable
-			{
-				try
-				{
-					if (!socket.poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ)) return false;
-					char next = 0;
-					return socket.receiveBytes(&next, 1, MSG_PEEK) <= 0;
-				}
-				catch (const Poco::Exception&)
-				{
-					return true;
-				}
-			};
+			if (userTimeout(*socket) != 0) return;
+			setUserTimeout(*socket, milliseconds);
+			_limited = socket;
 		}
-		catch (const std::bad_cast&)
+		catch (const Poco::Exception&)
 		{
-			return [] { return false; };
+			// The subscription goes on without the limit.
+		}
+	}
+
+
+	UnacknowledgedLimit::~UnacknowledgedLimit()
+	{
+		if (!_limited.has_value()) return;
+		try
+		{
+			// The connection may carry other requests.
+			setUserTimeout(*_limited, 0);
+		}
+		catch (const Poco::Exception&)
+		{
+			// The connection has been closed.
 		}
 	}
 
@@ -878,6 +950,7 @@ void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPSer
 	std::optional<std::string> failure;
 	try
 	{
+		const UnacknowledgedLimit limit(request, _params.keepAlive);
 		const std::function<bool ()> gone = clientGone(request);
 		Poco::Clock lastComment;
 		sendWaiting();

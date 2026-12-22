@@ -24,6 +24,7 @@
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
 #include "Poco/Net/HTTPServerRequest.h"
+#include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
@@ -605,6 +606,19 @@ namespace
 		}
 		return true;
 	}
+
+
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
+	[[nodiscard]] int userTimeout(Poco::Net::HTTPServerRequest& request)
+		/// Returns how many milliseconds the client of the request may leave
+		/// data unacknowledged before the system closes the connection; zero
+		/// for the default of the system.
+	{
+		int milliseconds = 0;
+		dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().getOption(IPPROTO_TCP, TCP_USER_TIMEOUT, milliseconds);
+		return milliseconds;
+	}
+#endif
 
 
 	std::vector<Object::Ptr> eventsOf(const std::string& body)
@@ -1810,6 +1824,66 @@ void ServerTransportTest::testSubscriptionKeepAlive()
 }
 
 
+void ServerTransportTest::testSubscriberMustAcknowledge()
+{
+	// The system closes the connection of a subscriber that acknowledges
+	// nothing, so that one whose network has vanished holds no thread. No
+	// peer in this process can stop acknowledging: the test looks at the
+	// option of the socket.
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
+	struct Case
+	{
+		Poco::Timespan keepAlive;
+		int before;
+			/// The option as the host has set it, which is also its value
+			/// once the subscription has ended.
+		int during;
+	};
+	const Case cases[] = {
+		{Poco::Timespan(20, 0), 0, 10000},
+		{Poco::Timespan(0, 50000), 0, 1000},
+		{Poco::Timespan(365, 0, 0, 0, 0), 0, std::numeric_limits<int>::max()},
+		{Poco::Timespan(20, 0), 3000, 3000}
+	};
+	for (const Case& expected: cases)
+	{
+		Server server;
+		buildServer(server);
+		ServerTransport::Params params;
+		params.keepAlive = expected.keepAlive;
+		const ServerTransport transport(params);
+		std::atomic<int> during{-1};
+		std::atomic<int> after{-1};
+		Poco::Event looked;
+		Poco::Event ended;
+		Endpoint endpoint([&expected, &server, &transport, &during, &after, &looked, &ended](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+			{
+				if (expected.before != 0)
+				{
+					dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().setOption(IPPROTO_TCP, TCP_USER_TIMEOUT, expected.before);
+				}
+				RequestContext context;
+				context.cancelled = [&request, &during, &looked]()
+				{
+					during = userTimeout(request);
+					looked.set();
+					return false;
+				};
+				transport.handle(server, request, response, context);
+				after = userTimeout(request);
+				ended.set();
+			});
+		const Listener listener(endpoint, Id(1), "{}");
+		assertTrue(looked.tryWait(10000));
+		server.closeSubscriptions();
+		assertTrue(ended.tryWait(10000));
+		assertEqual(expected.during, during.load());
+		assertEqual(expected.before, after.load());
+	}
+#endif
+}
+
+
 void ServerTransportTest::testSubscriptionRefused()
 {
 	Server server;
@@ -2499,6 +2573,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscription);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionClosedByServer);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionKeepAlive);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledge);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionsSwitchedOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);

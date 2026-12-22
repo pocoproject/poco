@@ -174,9 +174,17 @@ public:
 		Poco::Timespan keepAlive = DEFAULT_KEEP_ALIVE;
 			/// How long a subscription stream may stay silent before it gets
 			/// a comment line, which keeps intermediaries from closing it and
-			/// shows whether the client has gone. Over TLS only such a line
-			/// shows it, so a gone client holds its thread up to this long.
-			/// Must be above zero.
+			/// shows whether the client has gone. Must be above zero.
+			///
+			/// A client that closes its connection is noticed at once, but
+			/// over TLS only by the second message or comment line that
+			/// follows. One whose network has vanished frees its slot and its
+			/// thread after one or two of these intervals on Linux and
+			/// Android: there the system closes the connection of a
+			/// subscriber that acknowledges or takes no data for half this
+			/// time, or for a second if that is longer, unless the host has
+			/// set TCP_USER_TIMEOUT on its socket itself. Elsewhere it lasts
+			/// until TCP gives up, which can take many minutes.
 	};
 
 	struct Reply
