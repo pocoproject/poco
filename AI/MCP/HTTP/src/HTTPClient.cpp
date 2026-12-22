@@ -75,6 +75,22 @@ namespace
 	}
 
 
+	void logLeftOut(const std::string& tool, const Poco::URI& uri, const std::string& reason)
+		/// Logs that a tool of the server at uri is left out of the list.
+		/// Never throws: a log that cannot be written costs no caller the list.
+	{
+		try
+		{
+			Poco::Logger& logger = Poco::Logger::get("AI.MCP.HTTPClient");
+			if (logger.warning()) logger.warning("Tool %s of %s left out: %s", loggable(tool), redacted(uri), loggable(reason));
+		}
+		catch (...)
+		{
+			// There is no other place to report it.
+		}
+	}
+
+
 	const Poco::Timespan SHORTEST_WAIT(Poco::Timespan::MILLISECONDS);
 		/// The least time a read is given: a timeout of zero stands for none.
 
@@ -233,11 +249,7 @@ void HTTPClient::toolsListed(std::vector<Tool>& tools)
 		}
 		catch (const Poco::DataFormatException& exc)
 		{
-			Poco::Logger& logger = Poco::Logger::get("AI.MCP.HTTPClient");
-			if (logger.warning())
-			{
-				logger.warning("Tool %s of %s left out: %s", loggable(tool.name), redacted(_uri), loggable(exc.displayText()));
-			}
+			logLeftOut(tool.name, _uri, exc.displayText());
 			continue;
 		}
 		std::vector<ParamHeader>& headers = paramHeaders[tool.name];

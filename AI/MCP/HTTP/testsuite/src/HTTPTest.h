@@ -58,6 +58,7 @@ public:
 	void testFramingBoundedByTheTimeout();
 	void testEventStreamFraming();
 	void testLogShowsNoSecrets();
+	void testListWhenLogChannelThrows();
 	void testRequestHook();
 	void testSessionFactory();
 	void testHostlessSession();

@@ -175,6 +175,20 @@ namespace
 	};
 
 
+	class FailingChannel: public Poco::Channel
+		/// A log that cannot be written.
+	{
+	public:
+		void log(const Poco::Message& message) override;
+	};
+
+
+	void FailingChannel::log(const Poco::Message&)
+	{
+		throw Poco::WriteFileException("the log cannot be written");
+	}
+
+
 	class TrickleBuffer: public std::streambuf
 		/// Hands out its text a few bytes at a time: what it has buffered, and
 		/// so in_avail(), is never more.
@@ -1599,6 +1613,39 @@ void HTTPTest::testLogShowsNoSecrets()
 }
 
 
+void HTTPTest::testListWhenLogChannelThrows()
+{
+	// A log that cannot be written when a tool is left out costs no caller
+	// the list of the others.
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.addListedTool(toolEntry("number", "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\",\"x-mcp-header\":\"N\"}}}"));
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	Poco::Logger& logger = Poco::Logger::get("AI.MCP.HTTPClient");
+	const Poco::Channel::Ptr pOldChannel = logger.getChannel();
+	const int oldLevel = logger.getLevel();
+	logger.setChannel(new FailingChannel);
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	std::vector<Tool> tools;
+	std::string error;
+	try
+	{
+		tools = client.listTools();
+	}
+	catch (const Poco::Exception& exc)
+	{
+		error = exc.displayText();
+	}
+	logger.setChannel(pOldChannel);
+	logger.setLevel(oldLevel);
+	assertEqual(std::string(), error);
+	assertEqual(std::size_t(1), tools.size());
+	assertEqual(std::string("echo"), tools[0].name);
+}
+
+
 void HTTPTest::testRequestHook()
 {
 	Server server;
@@ -1905,6 +1952,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testFramingBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamFraming);
 	CppUnit_addTest(pSuite, HTTPTest, testLogShowsNoSecrets);
+	CppUnit_addTest(pSuite, HTTPTest, testListWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, HTTPTest, testRequestHook);
 	CppUnit_addTest(pSuite, HTTPTest, testSessionFactory);
 	CppUnit_addTest(pSuite, HTTPTest, testHostlessSession);
