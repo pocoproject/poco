@@ -134,6 +134,16 @@ namespace
 		}
 		return true;
 	}
+
+
+	[[nodiscard]] Poco::Process::PID processId(const std::string& path)
+		/// Returns the process id that the server wrote to the file.
+	{
+		std::ifstream in(path);
+		Poco::Process::PID pid = 0;
+		in >> pid;
+		return pid;
+	}
 }
 
 
@@ -305,6 +315,64 @@ void ProcessClientTest::testServerEndsMidRequest()
 	catch (const Poco::IOException&)
 	{
 	}
+}
+
+
+void ProcessClientTest::testServerEndsAndPipesStayOpen()
+{
+	// The server ends without a reply and leaves a process that has its
+	// standard input and output. The request fails, and does not time out:
+	// while it waits for the reply, and while it is being written, as one that
+	// is more than a pipe holds.
+	for (const unsigned size: {1u, 1024u * 1024u})
+	{
+		Poco::TemporaryFile lingering;
+		ProcessClient client(serverPath(), {"--leave", lingering.path()});
+		client.setTimeout(Poco::Timespan(10, 0));
+		client.setGracePeriod(Poco::Timespan(0, 200000));
+		bool failed = false;
+		try
+		{
+			(void) client.callTool("echo", args("message", std::string(size, 'x')));
+		}
+		catch (const Poco::IOException&)
+		{
+			failed = true;
+		}
+		// The next request finds the server gone as well.
+		bool failedAgain = false;
+		try
+		{
+			(void) client.callTool("echo");
+		}
+		catch (const Poco::IOException&)
+		{
+			failedAgain = true;
+		}
+		const int exitCode = client.close();
+		Poco::Process::kill(processId(lingering.path()));
+		assertTrue(failed);
+		assertTrue(failedAgain);
+		assertEqual(7, exitCode);
+	}
+}
+
+
+void ProcessClientTest::testReplyBeforeTheServerEnds()
+{
+	// The server ends right after its reply and leaves a process that has its
+	// standard output. The request still gets the reply: it waits in the pipe
+	// while the client parses a large message that came before it, behind
+	// more small ones than the stream buffers.
+	Poco::TemporaryFile lingering;
+	ProcessClient client(serverPath(), {"--once", lingering.path()});
+	Object::Ptr pArgs = args("count", 20);
+	pArgs->set("items", 500000);
+	const std::string reply = text(client.callTool("flood", pArgs));
+	const int exitCode = client.close();
+	Poco::Process::kill(processId(lingering.path()));
+	assertEqual(std::string("flooded"), reply);
+	assertEqual(0, exitCode);
 }
 
 
@@ -594,11 +662,10 @@ void ProcessClientTest::testProcessKeepsOutputOpen()
 }
 
 
-void ProcessClientTest::testReaderOutlivesClient()
+void ProcessClientTest::testProcessOutlivesServer()
 {
 	// A process of a group of its own keeps the standard output of the server
-	// open past the server: close() returns, and the reader is left to end
-	// when that process does.
+	// open past the server: close() returns, and that process runs on.
 	ProcessClient client(serverPath(), mode("--stubborn"));
 	client.setGracePeriod(Poco::Timespan(0, 200000));
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn", args("group", "own")))));
@@ -679,9 +746,11 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testRoundTrip);
 	CppUnit_addTest(pSuite, ProcessClientTest, testTimeout);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerEndsMidRequest);
+	CppUnit_addTest(pSuite, ProcessClientTest, testServerEndsAndPipesStayOpen);
+	CppUnit_addTest(pSuite, ProcessClientTest, testReplyBeforeTheServerEnds);
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteToEndedServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testWriteTimeoutCancels);
-	CppUnit_addTest(pSuite, ProcessClientTest, testReaderOutlivesClient);
+	CppUnit_addTest(pSuite, ProcessClientTest, testProcessOutlivesServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerLeavesItsGroup);
 	CppUnit_addTest(pSuite, ProcessClientTest, testNoiseOnStandardOutput);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsServer);

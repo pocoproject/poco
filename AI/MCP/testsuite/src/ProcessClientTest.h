@@ -24,9 +24,11 @@ public:
 	void testRoundTrip();
 	void testTimeout();
 	void testServerEndsMidRequest();
+	void testServerEndsAndPipesStayOpen();
+	void testReplyBeforeTheServerEnds();
 	void testWriteToEndedServer();
 	void testWriteTimeoutCancels();
-	void testReaderOutlivesClient();
+	void testProcessOutlivesServer();
 	void testServerLeavesItsGroup();
 	void testNoiseOnStandardOutput();
 	void testCloseEndsServer();

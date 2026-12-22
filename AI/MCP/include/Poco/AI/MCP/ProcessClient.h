@@ -60,6 +60,14 @@ class AIMCP_API ProcessClient: public Client
 	/// the pipe is set not to raise it; elsewhere the writer thread blocks
 	/// it, whatever the signal mask of the thread that makes the client.
 	///
+	/// The process that the client launches is the server. A request in
+	/// flight notices within a fraction of a second that it has ended, also
+	/// when a process it started keeps its standard output open: without a
+	/// reply in what the server has written, the request fails with a
+	/// Poco::IOException. A command that starts the actual server, such as a
+	/// script, therefore has to run as long as that server, or to replace
+	/// itself with it (exec).
+	///
 	/// close(), which the destructor calls, ends the server as the stdio
 	/// transport describes it: it closes the server's standard input, waits
 	/// for the server to exit, requests its termination after the grace
@@ -72,9 +80,9 @@ class AIMCP_API ProcessClient: public Client
 	/// process only. The processes the server started are signalled only
 	/// together with the server: a server that exits by itself at the end of
 	/// its input leaves them running. When one of them keeps the server's
-	/// standard output open after the server has ended, close() waits one
-	/// more grace period for the reader thread, then leaves it to end when
-	/// that process does.
+	/// standard input open while a request is still being written, close()
+	/// waits one more grace period for the writer thread, then leaves it to
+	/// end when that process does.
 {
 public:
 	enum class Environment
@@ -150,7 +158,7 @@ private:
 	struct Reader;
 	struct Writer;
 
-	static void read(const std::shared_ptr<Reader>& pReader, Poco::Pipe pipe, std::size_t maxMessageSize);
+	static void read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize);
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize);
 	bool send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait);
@@ -163,10 +171,10 @@ private:
 	ProcessClient(const ProcessClient&) = delete;
 	ProcessClient& operator = (const ProcessClient&) = delete;
 
-	std::shared_ptr<Reader> _pReader;
-	std::shared_ptr<Writer> _pWriter;
 	Poco::Pipe _inPipe;
 	Poco::Pipe _outPipe;
+	std::shared_ptr<Reader> _pReader;
+	std::shared_ptr<Writer> _pWriter;
 	std::unique_ptr<Poco::ProcessHandle> _pHandle;
 	std::thread _readerThread;
 	std::thread _writerThread;

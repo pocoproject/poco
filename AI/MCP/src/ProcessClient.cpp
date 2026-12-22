@@ -21,6 +21,7 @@
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <deque>
+#include <istream>
 #include <utility>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <cerrno>
@@ -46,14 +47,39 @@ namespace
 {
 	constexpr int UNKNOWN_EXIT_CODE = -1;
 		/// What close() returns when it cannot get the exit code of the server.
+
+	constexpr Poco::Int64 LOOK_INTERVAL = 100;
+		/// The milliseconds after which a request that waits looks whether the
+		/// server still runs.
+
+
+	[[nodiscard]] long nextWait(const Poco::Timespan& left)
+		/// Returns the milliseconds to wait before the next look, at most the
+		/// time that is left.
+	{
+		return static_cast<long>(std::min<Poco::Int64>(left.totalMilliseconds(), LOOK_INTERVAL));
+	}
+
+
+	[[nodiscard]] bool isRunning(const Poco::ProcessHandle& server)
+		/// Returns true while the server runs. Asks for the process id: to ask
+		/// for the handle would collect a server that has ended, and its id
+		/// could belong to another process by the time close() signals it.
+	{
+		return Poco::Process::isRunning(server.id());
+	}
 }
 
 
 struct ProcessClient::Reader
 	/// What the reader thread shares with the client. Shared ownership: the
 	/// thread is left to end by itself, and outlives the client, when a
-	/// process the server started keeps its standard output open.
+	/// process the server started keeps it from ending.
 {
+	explicit Reader(const Poco::Pipe& pipe);
+		/// Creates the Reader for the standard output of the server.
+
+	ServerOutput output;
 	Poco::Mutex mutex;
 	Poco::Condition ready;
 	Id outstanding;
@@ -63,10 +89,16 @@ struct ProcessClient::Reader
 	bool tooLarge = false;
 		/// A line over the size limit came while the request was in flight.
 	bool ended = false;
-		/// The server's standard output is closed.
+		/// The server has ended, or closed its standard output.
 	bool closing = false;
 		/// The client is being closed: the request in flight ends.
 };
+
+
+ProcessClient::Reader::Reader(const Poco::Pipe& pipe):
+	output(pipe)
+{
+}
 
 
 struct ProcessClient::Writer
@@ -88,7 +120,7 @@ struct ProcessClient::Writer
 	bool busy = false;
 		/// A line is being written.
 	bool failed = false;
-		/// A write failed: the server is gone.
+		/// A write failed, or the server has ended: nothing more is written.
 	bool closing = false;
 		/// Close the server's standard input once the thread is idle.
 	bool ended = false;
@@ -97,7 +129,7 @@ struct ProcessClient::Writer
 
 
 ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args):
-	_pReader(std::make_shared<Reader>()),
+	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(5, 0),
 	_closed(false),
@@ -111,7 +143,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 
 
 ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment, std::size_t maxMessageSize):
-	_pReader(std::make_shared<Reader>()),
+	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(5, 0),
 	_closed(false),
@@ -151,7 +183,7 @@ void ProcessClient::start(std::size_t maxMessageSize)
 #endif
 	try
 	{
-		_readerThread = std::thread(&ProcessClient::read, _pReader, _outPipe, maxMessageSize);
+		_readerThread = std::thread(&ProcessClient::read, _pReader, maxMessageSize);
 		_writerThread = std::thread(&ProcessClient::write, _pWriter, _inPipe);
 	}
 	catch (...)
@@ -164,11 +196,11 @@ void ProcessClient::start(std::size_t maxMessageSize)
 }
 
 
-void ProcessClient::read(const std::shared_ptr<Reader>& pReader, Poco::Pipe pipe, std::size_t maxMessageSize)
+void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize)
 {
 	try
 	{
-		Poco::PipeInputStream in(pipe);
+		std::istream in(&pReader->output);
 		for (;;)
 		{
 			Poco::JSON::Object::Ptr pMessage;
@@ -349,7 +381,14 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, cons
 			_pWriter->lines.erase(it);
 			throw Poco::TimeoutException("The MCP server process does not read its standard input");
 		}
-		(void) _pWriter->ready.tryWait(_pWriter->mutex, static_cast<long>(left.totalMilliseconds()));
+		if (!_pWriter->ready.tryWait(_pWriter->mutex, nextWait(left)) && !isRunning(*_pHandle))
+		{
+			// The server reads no more, though a process that it started keeps
+			// the pipe open. Its output tells whether it has replied.
+			_pWriter->failed = true;
+			_pWriter->lines.clear();
+			return true;
+		}
 	}
 	if (_pWriter->failed && _pWriter->done == ticket)
 	{
@@ -446,7 +485,8 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 			}
 			const Poco::Timespan left = timeout - Poco::Timespan(start.elapsed());
 			if (left.totalMilliseconds() <= 0) break;
-			(void) _pReader->ready.tryWait(_pReader->mutex, static_cast<long>(left.totalMilliseconds()));
+			if (!isRunning(*_pHandle)) _pReader->output.serverEnded();
+			(void) _pReader->ready.tryWait(_pReader->mutex, nextWait(left));
 		}
 		_pReader->outstanding = Id();
 	}
@@ -587,18 +627,19 @@ int ProcessClient::close()
 	}
 	const int rc = exitCode.has_value() ? *exitCode : kill();
 
-	// The reader ends when the server's standard output closes, and the
-	// writer once its last write fails or completes; a process the server
-	// started may keep either pipe open.
-	const auto awaitEnd = [&grace](Poco::Mutex& mutex, Poco::Condition& ready, const bool& ended)
+	// Nothing more is expected of the server: the reader ends, and the
+	// writer once its last write fails or completes, which a process that
+	// the server started may hold up.
+	const auto awaitEnd = [this, &grace](Poco::Mutex& mutex, Poco::Condition& ready, const bool& ended)
 	{
 		Poco::Mutex::ScopedLock lock(mutex);
 		const Poco::Clock start;
 		while (!ended)
 		{
+			_pReader->output.serverEnded();
 			const Poco::Timespan left = grace - Poco::Timespan(start.elapsed());
 			if (left.totalMilliseconds() <= 0) break;
-			(void) ready.tryWait(mutex, static_cast<long>(left.totalMilliseconds()));
+			(void) ready.tryWait(mutex, nextWait(left));
 		}
 		return ended;
 	};
