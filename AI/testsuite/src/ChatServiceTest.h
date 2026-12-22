@@ -30,6 +30,8 @@ public:
 	void testNoModel();
 	void testFailover();
 	void testProviderWithoutListing();
+	void testAnswerClearsFailure();
+	void testErrorAnswerClearsFailure();
 	void testThrowingHooks();
 	void testFailureDetail();
 	void testProviderDetail();
@@ -59,6 +61,7 @@ public:
 	void testEndpointHeartbeat();
 	void testEndpointHeartbeatBounds();
 	void testStaleConnectionFailure();
+	void testStaleAnswer();
 	void testEndpointBodyBrokeOff();
 	void testProviderKind();
 	void testTokenLimit();

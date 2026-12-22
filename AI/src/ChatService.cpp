@@ -121,6 +121,23 @@ namespace
 	}
 
 
+	[[nodiscard]] bool isAnswer(const AgentEvent& event)
+		/// Whether the event shows that the provider answered, if only with an
+		/// error.
+	{
+		switch (event.type)
+		{
+		case AgentEvent::Type::FAILURE:
+			return event.code != FailureCode::PROVIDER_FAILED && event.code != FailureCode::NO_ANSWER;
+		case AgentEvent::Type::DONE:
+			// A run that an exception ended has no stop reason.
+			return event.stopReason != StopReason::FAILURE && event.stopReason != StopReason::CANCELLED && event.stopReason != StopReason::UNKNOWN;
+		default:
+			return true;
+		}
+	}
+
+
 	[[nodiscard]] std::string caughtText()
 		/// The text of the exception that is being handled, of whatever class.
 	{
@@ -296,6 +313,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 			{
 				connectionFailed(name, generation, event.content);
 			}
+			else if (isAnswer(event)) providerAnswered(name, generation);
 			onEvent(toJSON(event));
 		}, *pCancellation);
 }
@@ -918,6 +936,20 @@ void ChatService::connectionFailed(const std::string& name, Poco::UInt64 generat
 	runtime.status.probed = true;
 	runtime.status.reachable = false;
 	runtime.status.detail = detail;
+}
+
+
+void ChatService::providerAnswered(const std::string& name, Poco::UInt64 generation)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (generation != _generation) return;
+	const auto it = _runtime.find(name);
+	if (it == _runtime.end() || it->second.status.reachable) return;
+	// What is left without the failure is what the provider listed, if it did.
+	Runtime& runtime = it->second;
+	runtime.status.probed = runtime.hasModels;
+	runtime.status.reachable = runtime.hasModels;
+	runtime.status.detail.clear();
 }
 
 

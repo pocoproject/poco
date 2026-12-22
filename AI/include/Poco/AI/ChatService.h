@@ -342,6 +342,7 @@ private:
 	Listing modelsOf(const std::string& name, Cancellation& cancellation);
 	std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& detail);
+	void providerAnswered(const std::string& name, Poco::UInt64 generation);
 	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;
 
 	ChatService(const ChatService&) = delete;

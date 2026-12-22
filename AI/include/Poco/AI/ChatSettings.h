@@ -154,14 +154,15 @@ struct AI_API ChatSettings
 
 
 struct AI_API ProviderStatus
-	/// What the chat knows of a provider's connection.
+	/// What the chat knows of a provider's connection. An answer of the
+	/// provider in a turn clears a failure recorded before.
 {
 	std::string name;
 		/// The provider.
 
 	bool probed = false;
-		/// Whether the provider was asked for its models since its settings
-		/// last changed.
+		/// Whether the provider was asked for its models, or a turn could not
+		/// connect to it, since its settings last changed.
 
 	bool reachable = false;
 		/// Whether it answered (when probed), if only that it has no listing.

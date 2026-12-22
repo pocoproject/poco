@@ -39,9 +39,9 @@ class AI_API ChatEndpoint
 	///   - GET health: {"status": "ok", "provider", "model", "models",
 	///     "providers", "providerStatus": [{"name", "reachable", "detail",
 	///     "modelCount"}], "features": {"manage", "keys"}}, where reachable,
-	///     detail and modelCount are there once the provider was asked for its
-	///     models, manage tells whether the caller can manage the chat, and
-	///     keys whether keys are set here. detail, which may quote the answer
+	///     detail and modelCount are there for a provider that was probed,
+	///     manage tells whether the caller can manage the chat, and keys
+	///     whether keys are set here. detail, which may quote the answer
 	///     of a server of the provider, is what the service knows (see
 	///     ProviderStatus) for a caller who can manage the chat; others get
 	///     only "the provider does not answer" for a provider that does not;

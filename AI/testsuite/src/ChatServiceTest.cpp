@@ -1216,6 +1216,92 @@ void ChatServiceTest::testProviderWithoutListing()
 }
 
 
+void ChatServiceTest::testAnswerClearsFailure()
+{
+	auto pState = std::make_shared<FakeState>();
+	const auto turn = [](ChatService& service)
+	{
+		Array conversation = conversationOf("hi");
+		Events events;
+		service.chat(conversation, who("alice"), "c1", events.sink());
+		return events.types();
+	};
+	const auto unreachable = [](const ChatService& service)
+	{
+		const ProviderStatus status = service.providerStatus()[0];
+		return status.probed && !status.reachable && !status.detail.empty();
+	};
+
+	// A provider with a list of models, which is not asked for one: an answer
+	// in a turn ends the failure of another turn, a timeout does not.
+	ChatService listed(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	pState->connectFails = true;
+	assertEqual(std::string("error,done"), turn(listed));
+	assertTrue(unreachable(listed));
+	pState->connectFails = false;
+	pState->noAnswer = true;
+	assertEqual(std::string("error,done"), turn(listed));
+	assertTrue(unreachable(listed));
+	pState->noAnswer = false;
+	assertEqual(std::string("text,done"), turn(listed));
+	const ProviderStatus answered = listed.providerStatus()[0];
+	assertTrue(!answered.probed && !answered.reachable);
+	assertEqual(std::string(), answered.detail);
+
+	// Without one, what the provider listed counts again.
+	ChatService unlisted(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
+	assertEqual(std::string("text,done"), turn(unlisted));
+	pState->connectFails = true;
+	assertEqual(std::string("error,done"), turn(unlisted));
+	assertTrue(unreachable(unlisted));
+	pState->connectFails = false;
+	assertEqual(std::string("text,done"), turn(unlisted));
+	const ProviderStatus known = unlisted.providerStatus()[0];
+	assertTrue(known.probed && known.reachable);
+	assertEqual(2u, static_cast<unsigned>(known.modelCount));
+	assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+
+	// A provider whose listing fails while its turns are answered is not asked
+	// for its models more often.
+	pState->unreachable.insert("http://127.0.0.1:11434/v1");
+	ChatService unlistable(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
+	unlistable.selectModel("m1");
+	assertTrue(unlistable.models().empty());
+	assertTrue(unreachable(unlistable));
+	assertEqual(std::string("text,done"), turn(unlistable));
+	assertTrue(!unlistable.providerStatus()[0].probed);
+	assertTrue(unlistable.models().empty());
+	assertEqual(2u, static_cast<unsigned>(pState->listed().size()));
+}
+
+
+void ChatServiceTest::testErrorAnswerClearsFailure()
+{
+	// A provider that answers with an error can be reached.
+	CannedServer server(CannedServer::makeResponse(429, "application/json", "{}"));
+	ProviderSettings lab = entry("lab", true, {"m1"});
+	lab.baseUrl = server.baseUrl();
+	bool down = true;
+	ChatService::Params params;
+	params.sessionFactory = [&down](const Poco::URI& uri)
+	{
+		if (down) throw Poco::Net::ConnectionRefusedException(uri.getAuthority());
+		return Poco::AI::createClientSession(uri);
+	};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
+	Array conversation = conversationOf("hi");
+	Events refused;
+	service.chat(conversation, who("alice"), "c1", refused.sink());
+	assertEqual(std::string("provider_unreachable"), refused.list[0]->getValue<std::string>("code"));
+	assertTrue(service.providerStatus()[0].probed);
+	down = false;
+	Events limited;
+	service.chat(conversation, who("alice"), "c1", limited.sink());
+	assertEqual(std::string("rate_limited"), limited.list[0]->getValue<std::string>("code"));
+	assertTrue(!service.providerStatus()[0].probed);
+}
+
+
 void ChatServiceTest::testThrowingHooks()
 {
 	// A hook of the host may throw what it likes: a turn then ends with an
@@ -2656,6 +2742,38 @@ void ChatServiceTest::testStaleConnectionFailure()
 }
 
 
+void ChatServiceTest::testStaleAnswer()
+{
+	// A call that began before the settings changed, and is then answered,
+	// tells nothing of the present settings.
+	auto pState = std::make_shared<FakeState>();
+	ProviderSettings ollama = entry("ollama", true, {"m1"});
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+	pState->holdCall = true;
+	Array conversation = conversationOf("hi");
+	Events events;
+	std::thread turn([&]()
+		{
+			service.chat(conversation, who("alice"), "c1", events.sink());
+		});
+	const bool started = pState->started.tryWait(10000);
+	ollama.baseUrl = "http://elsewhere.test/v1";
+	{
+		Poco::FastMutex::ScopedLock lock(pState->mutex);
+		pState->unreachable.insert(ollama.baseUrl);
+	}
+	service.configure({ollama});
+	const ProviderStatus present = service.retry("ollama");
+	pState->releaseCall.set();
+	turn.join();
+	assertTrue(started);
+	assertTrue(!present.reachable);
+	assertEqual(std::string("text,done"), events.types());
+	const ProviderStatus status = service.providerStatus()[0];
+	assertTrue(status.probed && !status.reachable);
+}
+
+
 void ChatServiceTest::testEndpointHeartbeatBounds()
 {
 	// A heartbeat of zero or less sends no comment, and one below the minimum
@@ -2826,6 +2944,8 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoModel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
+	CppUnit_addTest(pSuite, ChatServiceTest, testAnswerClearsFailure);
+	CppUnit_addTest(pSuite, ChatServiceTest, testErrorAnswerClearsFailure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingHooks);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailureDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderDetail);
@@ -2855,6 +2975,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeat);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeatBounds);
 	CppUnit_addTest(pSuite, ChatServiceTest, testStaleConnectionFailure);
+	CppUnit_addTest(pSuite, ChatServiceTest, testStaleAnswer);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointBodyBrokeOff);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderKind);
 	CppUnit_addTest(pSuite, ChatServiceTest, testTokenLimit);
