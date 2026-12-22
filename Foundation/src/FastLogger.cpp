@@ -1116,7 +1116,7 @@ void collectSinksFromChannel(Channel::Ptr pChannel, SinkInfo& info, std::unorder
 
 // Per-source routing state for when a FastLogger is installed as a Poco::Logger
 // channel (the type=fast bridge). Retains the configured sinks and format so each
-// distinct Message source routes to its own Quill logger (named after the source),
+// distinct Message source routes to its own Quill logger (showing the source),
 // preserving the %s/%(logger) field instead of collapsing every source to this
 // logger's name. Held behind a void* in the header to keep it quill-free.
 namespace {
@@ -1128,38 +1128,28 @@ struct PerSourceState
 	Poco::FastMutex                                    mutex;
 };
 
-// Free per-source Quill loggers created under a previous configuration. Quill's
-// frontend never releases loggers and keys them by name, so without removing the
-// old ones, create_or_get_logger(source, ...) for an already-seen source returns
-// the stale logger still bound to the old sinks, silently ignoring a reconfigure.
-// remove_logger_blocking is Quill's supported way to recreate a logger of the same
-// name with new sinks. It spin-waits, so call it outside state->mutex.
+// Free per-source Quill loggers created under a previous configuration, because
+// Quill keeps a logger until it is removed. remove_logger_blocking spin-waits, so
+// call it outside state->mutex.
 void releaseStaleSourceLoggers(std::unordered_map<std::string, PocoQuillLogger*>& stale)
 {
 	for (auto& entry: stale)
-		PocoQuillFrontend::remove_logger_blocking(entry.second);
+	{
+		if (entry.second != nullptr) PocoQuillFrontend::remove_logger_blocking(entry.second);
+	}
 	stale.clear();
 }
 
 
-// Prefix of the names of the Quill loggers that FastLoggers create for their
-// own messages. A message source that starts with it is not given a per-source
-// bridge logger, so a bridge logger never takes the name of such a logger.
-constexpr std::string_view INTERNAL_NAME_PREFIX = "\x01";
-
-
-// Create the Quill logger for the messages of the FastLogger with the given name.
-// Quill cannot change the sinks of a logger, keeps loggers across shutdown(), and
-// a removed logger must not be used again, so every such logger gets a name that
-// is unique for the process lifetime. The FastLogger name is written into the
-// format pattern instead. The name starts with INTERNAL_NAME_PREFIX, which no
-// per-source bridge logger name does (see FastLogger::resolveSourceLogger()), so
-// bridge loggers never share a Quill logger with a FastLogger.
-[[nodiscard]] PocoQuillLogger* createOwnQuillLogger(const std::string& name, std::vector<std::shared_ptr<quill::Sink>> sinks, quill::PatternFormatterOptions options)
+// Create a Quill logger that shows the given name, the one of a FastLogger or of a
+// message source. Quill cannot change the sinks of a logger, keeps loggers across
+// shutdown(), and a removed logger must not be used again, so every logger gets a
+// Quill name that is unique for the process lifetime. The name to show is written
+// into the format pattern instead.
+[[nodiscard]] PocoQuillLogger* createQuillLogger(const std::string& name, std::vector<std::shared_ptr<quill::Sink>> sinks, quill::PatternFormatterOptions options)
 {
 	static std::atomic<Poco::UInt64> sLoggerVersion{0};
-	std::string quillName(INTERNAL_NAME_PREFIX);
-	quillName += name.empty() ? "root" : name;
+	std::string quillName(name.empty() ? "root" : name);
 	quillName += "_v";
 	NumberFormatter::append(quillName, ++sLoggerVersion);
 
@@ -1177,13 +1167,13 @@ constexpr std::string_view INTERNAL_NAME_PREFIX = "\x01";
 // a channel. Its output is discarded, so its format pattern shows no name, and
 // one logger serves all of them instead of a new Quill logger for each FastLogger.
 // Its name does not end in _v and digits, so it differs from every name that
-// createOwnQuillLogger() gives.
+// createQuillLogger() gives.
 [[nodiscard]] PocoQuillLogger* sharedNullQuillLogger()
 {
 	static PocoQuillLogger* const pLogger = []()
 	{
-		PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger(std::string(INTERNAL_NAME_PREFIX) + "null", getNullSink());
-		logger->set_log_level(quill::LogLevel::TraceL3);  // permissive, as in createOwnQuillLogger()
+		PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger("null", getNullSink());
+		logger->set_log_level(quill::LogLevel::TraceL3);  // permissive, as in createQuillLogger()
 		return logger;
 	}();
 	return pLogger;
@@ -1305,11 +1295,11 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 
 		// Created first, so that a name the pattern cannot show leaves the
 		// previous configuration in place.
-		PocoQuillLogger* newLogger = createOwnQuillLogger(_name, info.sinks, formatterOptions);
+		PocoQuillLogger* newLogger = createQuillLogger(_name, info.sinks, formatterOptions);
 
 		// Retain the sinks and format so that, when this FastLogger is used as a
 		// Poco::Logger channel (the bridge), each Message source routes to its own
-		// Quill logger (named after the source) sharing them, preserving %s/%(logger)
+		// Quill logger (showing the source) sharing them, preserving %s/%(logger)
 		// instead of collapsing every source to this name.
 		if (_pSourceState == nullptr) _pSourceState = new PerSourceState();
 		{
@@ -1321,7 +1311,7 @@ void FastLogger::setChannel(Channel::Ptr pChannel)
 				state->options = formatterOptions;
 				stale.swap(state->loggers);       // detach per-source loggers from the prior config
 			}
-			releaseStaleSourceLoggers(stale);     // free them so the new sinks take effect
+			releaseStaleSourceLoggers(stale);     // Quill keeps them until they are removed
 		}
 
 		_pQuillLogger = static_cast<void*>(newLogger);
@@ -1574,19 +1564,17 @@ void FastLogger::logImpl(const std::string& text, Priority prio)
 
 void* FastLogger::resolveSourceLogger(const std::string& source)
 {
-	// A source that starts with the internal prefix gets no bridge logger: its name
-	// could equal that of a FastLogger's own Quill logger (see createOwnQuillLogger()).
 	PerSourceState* state = static_cast<PerSourceState*>(_pSourceState.load());
-	if (state == nullptr || source.empty() || source.starts_with(INTERNAL_NAME_PREFIX))
+	if (state == nullptr || source.empty())
 		return _pQuillLogger;
 
 	Poco::FastMutex::ScopedLock lock(state->mutex);
 	auto it = state->loggers.find(source);
 	if (it != state->loggers.end())
-		return it->second;
+		return it->second != nullptr ? it->second : _pQuillLogger.load();
 
-	// Bound growth: every distinct source permanently creates a Quill logger that
-	// Quill's frontend never releases. Bridged logger names are expected to come
+	// Bound growth: every distinct source creates a Quill logger that only
+	// setChannel() releases. Bridged logger names are expected to come
 	// from a fixed set; if a caller routes high-cardinality dynamic names through
 	// the bridge, cap the distinct per-source loggers and fall back to the base
 	// logger for the overflow, losing only the %s/%(logger) attribution for those.
@@ -1594,20 +1582,18 @@ void* FastLogger::resolveSourceLogger(const std::string& source)
 	if (state->loggers.size() >= kMaxSourceLoggers)
 		return _pQuillLogger;
 
-	// Lazily create a Quill logger named after the source, sharing the configured
-	// sinks and format, so %(logger)/%s shows the originating logger name. The bare
-	// source name is used for clean attribution. setChannel() removes the previous
-	// configuration's per-source loggers on reconfigure (see releaseStaleSourceLoggers),
-	// so create_or_get_logger here always builds against the current sinks. A given
-	// source name is bridged by a single FastLogger (Poco's one-logger-per-name model).
-	PocoQuillLogger* logger = PocoQuillFrontend::create_or_get_logger(
-		source,
-		state->sinks,
-		state->options
-	);
-	logger->set_log_level(quill::LogLevel::TraceL3);  // permissive; the source Poco logger's level gates it
+	PocoQuillLogger* logger = nullptr;
+	try
+	{
+		logger = createQuillLogger(source, state->sinks, state->options);
+	}
+	catch (const InvalidArgumentException&)
+	{
+		// Quill cannot show this source. The null pointer that is stored for it
+		// stands for this FastLogger's own logger.
+	}
 	state->loggers[source] = logger;
-	return logger;
+	return logger != nullptr ? logger : _pQuillLogger.load();
 }
 
 
