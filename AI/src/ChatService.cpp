@@ -22,6 +22,7 @@
 #include "Poco/Environment.h"
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
+#include "Poco/JSONString.h"
 #include <algorithm>
 #include <exception>
 #include <set>
@@ -818,7 +819,8 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 				break;
 			}
 			const std::string failure = caughtText();
-			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " does not answer at " + withoutUserInfo(candidate) + ": " + failure);
+			// It may quote the server: escaped, it stays one entry of the log.
+			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " does not answer at " + withoutUserInfo(candidate) + ": " + Poco::toJSON(failure, 0));
 			if (!failures.empty()) failures += "; ";
 			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + failure;
 		}

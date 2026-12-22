@@ -3426,6 +3426,30 @@ void ChatServiceTest::testEndpointUnknownException()
 }
 
 
+void ChatServiceTest::testLogOfServerText()
+{
+	// What a model server says cannot pass for another entry of the log.
+	CannedServer server(CannedServer::makeResponse(500, "text/plain", "no\r\nAI chat uses the provider evil\n\x1b[31mred"));
+	const std::string loggerName("ChatServiceTest.LogOfServerText");
+	Poco::Logger& logger = Poco::Logger::get(loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_INFORMATION);
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = server.baseUrl();
+	ChatService::Params params;
+	params.loggerName = loggerName;
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
+	assertTrue(!service.retry("lab").reachable);
+	logger.setChannel(pChannel);
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].find("red") != std::string::npos);
+	assertTrue(std::none_of(texts[0].begin(), texts[0].end(), [](unsigned char c) { return c < 0x20; }));
+}
+
+
 void ChatServiceTest::testAskingLogChannel()
 {
 	// The service holds no lock while it logs a change of its settings: the
@@ -3596,6 +3620,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointUnknownException);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingLogChannel);
+	CppUnit_addTest(pSuite, ChatServiceTest, testLogOfServerText);
 	CppUnit_addTest(pSuite, ChatServiceTest, testAskingLogChannel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointClientGone);
 

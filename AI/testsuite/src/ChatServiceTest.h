@@ -80,6 +80,7 @@ public:
 	void testEndpointErrorDetail();
 	void testEndpointUnknownException();
 	void testThrowingLogChannel();
+	void testLogOfServerText();
 	void testAskingLogChannel();
 	void testEndpointClientGone();
 
