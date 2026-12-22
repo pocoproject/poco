@@ -16,7 +16,6 @@
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "ProviderCall.h"
 #include "ToolInput.h"
-#include "Poco/Net/NetException.h"
 #include "Poco/Ascii.h"
 #include "Poco/Format.h"
 #include "Poco/Exception.h"
@@ -301,31 +300,7 @@ std::vector<std::string> AnthropicProvider::listModels()
 	ProviderCall call(_sessionFactory, uri, Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
 	call.request().set("x-api-key", current.apiKey);
 	call.request().set("anthropic-version", current.apiVersion);
-	call.send(std::string(), cancellation);
-	std::istream& stream = call.receive();
-	const int status = static_cast<int>(call.response().getStatus());
-	if (status != Poco::Net::HTTPResponse::HTTP_OK)
-	{
-		throw Poco::Net::HTTPException(Poco::format("Anthropic API error %d", status), excerpt(readAtMost(stream, 65536)), status);
-	}
-	const std::string text = readBody(stream, current.maxResponseSize);
-	if (call.brokeOff(text.size()))
-	{
-		throw Poco::IOException("The model list of the Anthropic API broke off", call.networkError());
-	}
-	const Object::Ptr pRoot = parseObject(text);
-	if (pRoot.isNull() || !pRoot->isArray("data"))
-	{
-		throw Poco::DataFormatException("The model list is not an object with a data array");
-	}
-	std::vector<std::string> models;
-	const Array::Ptr pData = pRoot->getArray("data");
-	for (std::size_t i = 0; i < pData->size(); ++i)
-	{
-		const std::string id = stringOf(pData->getObject(static_cast<unsigned>(i)), "id");
-		if (!id.empty()) models.push_back(id);
-	}
-	return models;
+	return requestModelIds(call, "Anthropic", current.timeout, current.maxResponseSize, cancellation);
 }
 
 

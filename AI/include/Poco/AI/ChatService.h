@@ -96,9 +96,9 @@ public:
 		/// Creates a provider for a turn, or for the question for its models:
 		/// of the kind and with the key and limits of settings, at baseUrl,
 		/// with the model (empty for the question for models), and timeout as
-		/// the limit of a call. The key of settings is the one the provider
-		/// gets: its own, or the key of the environment where that goes, else
-		/// none.
+		/// the limit of a call, which bounds the question for models as a
+		/// whole. The key of settings is the one the provider gets: its own,
+		/// or the key of the environment where that goes, else none.
 
 	using Approver = std::function<bool (const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool)>;
 		/// Decides whether a tool call the model makes in a turn of the user

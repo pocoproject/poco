@@ -439,32 +439,9 @@ std::vector<std::string> OpenAIProvider::listModels()
 	Cancellation cancellation;
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "models"), Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
 	authorize(call.request(), current.apiKey);
-	call.send(std::string(), cancellation);
-	std::istream& stream = call.receive();
-	const int status = static_cast<int>(call.response().getStatus());
-	if (status != Poco::Net::HTTPResponse::HTTP_OK)
-	{
-		throw Poco::Net::HTTPException(Poco::format("OpenAI API error %d", status), excerpt(readAtMost(stream, 65536)), status);
-	}
-	const std::string text = readBody(stream, current.maxResponseSize);
-	if (call.brokeOff(text.size()))
-	{
-		throw Poco::IOException("The model list of the OpenAI API broke off", call.networkError());
-	}
-	const Object::Ptr pRoot = parseObject(text);
-	if (pRoot.isNull() || !pRoot->isArray("data"))
-	{
-		throw Poco::DataFormatException("The model list is not an object with a data array");
-	}
-	std::vector<std::string> models;
-	const Array::Ptr pData = pRoot->getArray("data");
-	for (std::size_t i = 0; i < pData->size(); ++i)
-	{
-		const std::string id = stringOf(pData->getObject(static_cast<unsigned>(i)), "id");
-		// Embedding models share this listing but cannot serve a chat request.
-		if (id.empty() || id.find("embed") != std::string::npos) continue;
-		models.push_back(id);
-	}
+	std::vector<std::string> models = requestModelIds(call, "OpenAI", current.timeout, current.maxResponseSize, cancellation);
+	// Embedding models share this listing but cannot serve a chat request.
+	std::erase_if(models, [](const std::string& id) { return id.find("embed") != std::string::npos; });
 	std::sort(models.begin(), models.end());
 	return models;
 }

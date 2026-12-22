@@ -23,6 +23,7 @@
 #include "Poco/AI/SessionFactory.h"
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/Net/HTTPClientSession.h"
@@ -31,6 +32,7 @@
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Clock.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
@@ -39,7 +41,9 @@
 #include <initializer_list>
 #include <istream>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 
 namespace Poco::AI {
@@ -72,6 +76,16 @@ public:
 	Poco::Net::HTTPRequest& request();
 		/// The request, with its method, path, host and HTTP version set.
 
+	void setDeadline(const Poco::Clock& deadline);
+		/// Bounds the call as a whole, from the connect to the last byte of
+		/// the response, while the timeout bounds each step by itself. Once
+		/// the deadline has passed the connection is aborted: a step that
+		/// waits throws, or reads a body that broke off, and expired() tells
+		/// why. To be called before send().
+
+	[[nodiscard]] bool expired() const;
+		/// Returns true once the deadline has passed.
+
 	void send(const std::string& body, Cancellation& cancellation);
 		/// Registers the abort with cancellation, and sends the request, with
 		/// body unless it is empty. The abort is registered first, so that a
@@ -87,6 +101,11 @@ public:
 
 	std::istream& receive();
 		/// Receives the response head and returns the body stream.
+
+	void boundRead();
+		/// Before a read of the body: lets it wait no longer than until the
+		/// deadline, if there is one. An abort does not end a read that waits
+		/// on every platform; see SocketImpl::abortConnection().
 
 	[[nodiscard]] const Poco::Net::HTTPResponse& response() const;
 		/// The response, once received.
@@ -111,6 +130,10 @@ private:
 	void shutdown();
 		/// Aborts the connection of the socket, if it has one; see abort().
 
+	void watch();
+		/// Has the watchdog hold the present socket of the session to the
+		/// deadline, if there is one.
+
 	ProviderCall(const ProviderCall&) = delete;
 	ProviderCall& operator = (const ProviderCall&) = delete;
 
@@ -121,12 +144,26 @@ private:
 	Poco::AutoPtr<Poco::Net::SocketImpl> _pSocket;
 	bool _aborted;
 	std::unique_ptr<Cancellation::Request> _pAbort;
+	std::optional<Poco::Clock> _deadline;
+	std::unique_ptr<Poco::AI::MCP::HTTP::Impl::Watchdog> _pWatchdog;
 };
 
 
 [[nodiscard]] Poco::URI joinURI(const Poco::URI& base, const std::string& segment);
 	/// Appends a path segment to base, with exactly one slash between; the
 	/// query stays.
+
+
+[[nodiscard]] std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& api, const Poco::Timespan& timeout, std::size_t maxSize, Cancellation& cancellation);
+	/// Makes the call, the question of a provider for its models, and returns
+	/// the ids in the answer, of maxSize bytes at most, in its order. The
+	/// timeout bounds the call as a whole, unless it is zero. api names the
+	/// API in the exceptions.
+	///
+	/// Throws Poco::Net::HTTPException for an HTTP error status,
+	/// Poco::DataFormatException for an answer that is no listing,
+	/// Poco::TimeoutException when the timeout has passed before the end of
+	/// the answer, and the exceptions of the call.
 
 
 [[nodiscard]] FailureCode failureCodeOf(int status, const std::string& body);

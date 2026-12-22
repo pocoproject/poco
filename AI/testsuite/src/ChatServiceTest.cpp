@@ -47,6 +47,7 @@
 #include "Poco/Runnable.h"
 #include "Poco/Thread.h"
 #include "Poco/Timestamp.h"
+#include "Poco/Clock.h"
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
 #include "Poco/Environment.h"
@@ -545,6 +546,77 @@ namespace
 		Poco::Net::ServerSocket _socket;
 		Poco::Net::HTTPServer _server;
 	};
+
+
+	class TricklingServer: public Poco::Runnable
+		/// Answers a connection with the bytes given, once the client has sent
+		/// something, and then with a space every 20 milliseconds, for five
+		/// seconds or until the client has gone away: no read of the client
+		/// waits long.
+	{
+	public:
+		explicit TricklingServer(const std::string& start);
+		~TricklingServer() override;
+
+		TricklingServer(const TricklingServer&) = delete;
+		TricklingServer& operator = (const TricklingServer&) = delete;
+
+		[[nodiscard]] std::string baseUrl() const;
+
+		void run() override;
+
+	private:
+		const std::string _start;
+		Poco::Net::ServerSocket _socket;
+		Poco::Event _stopping;
+		Poco::Thread _thread;
+	};
+
+
+	TricklingServer::TricklingServer(const std::string& start):
+		_start(start),
+		_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
+		_stopping(Poco::Event::EVENT_MANUALRESET)
+	{
+		_thread.start(*this);
+	}
+
+
+	TricklingServer::~TricklingServer()
+	{
+		_stopping.set();
+		_thread.join();
+	}
+
+
+	std::string TricklingServer::baseUrl() const
+	{
+		return "http://" + _socket.address().toString() + "/v1";
+	}
+
+
+	void TricklingServer::run()
+	{
+		constexpr long INTERVAL = 20;
+		constexpr int SPACES = 250;
+		constexpr std::size_t BUFFER_SIZE = 4096;
+		try
+		{
+			while (!_socket.poll(Poco::Timespan(INTERVAL*Poco::Timespan::MILLISECONDS), Poco::Net::Socket::SELECT_READ))
+			{
+				if (_stopping.tryWait(0)) return;
+			}
+			Poco::Net::StreamSocket client = _socket.acceptConnection();
+			char buffer[BUFFER_SIZE];
+			client.receiveBytes(buffer, sizeof(buffer));
+			client.sendBytes(_start.data(), static_cast<int>(_start.size()));
+			for (int i = 0; i < SPACES && !_stopping.tryWait(INTERVAL); ++i) client.sendBytes(" ", 1);
+		}
+		catch (const Poco::Exception&)
+		{
+			// The client has gone away.
+		}
+	}
 
 
 	class GoneResponse: public Poco::Net::HTTPServerResponse
@@ -1583,6 +1655,41 @@ void ChatServiceTest::testDefaultProvider()
 }
 
 
+void ChatServiceTest::testProbeTimeout()
+{
+	// The time a server has covers its whole answer: one that sends a byte
+	// again and again, in the head or in the body, is given up like one that
+	// falls silent there.
+	CannedServer::Response nothing;
+	nothing.waitBeforeHeaders = true;
+	CannedServer::Response half;
+	half.contentType = "application/json";
+	half.body = "{\"data\":[]}";
+	half.pauseAt = half.body.size()/2;
+	for (const std::string& kind: {std::string("anthropic"), std::string("openai-compatible")})
+	{
+		const CannedServer silentHead(nothing);
+		const CannedServer silentBody(half);
+		const TricklingServer slowHead("HTTP/1.1 200 OK\r\nX-Filler:");
+		const TricklingServer slowBody("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n");
+		for (const std::string& baseUrl: {silentHead.baseUrl(), silentBody.baseUrl(), slowHead.baseUrl(), slowBody.baseUrl()})
+		{
+			ProviderSettings slow = entry("slow", true);
+			slow.kind = kind;
+			slow.baseUrl = baseUrl;
+			slow.probeTimeout = Poco::Timespan(0, 100000);
+			ChatService service(std::make_shared<ToolRegistry>(), settingsOf({slow}), ChatService::Params());
+			const Poco::Clock asked;
+			const ProviderStatus status = service.retry("slow");
+			assertTrue(asked.elapsed() < 3*Poco::Clock::resolution());
+			assertTrue(!status.reachable);
+			assertTrue(status.detail.find("in time") != std::string::npos);
+			assertTrue(status.detail.find(Poco::URI(baseUrl).getAuthority()) != std::string::npos);
+		}
+	}
+}
+
+
 void ChatServiceTest::testProviderKind()
 {
 	// The kind, not the name, tells the API: a second Anthropic endpoint.
@@ -2275,6 +2382,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testStoreRefuses);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsJSON);
 	CppUnit_addTest(pSuite, ChatServiceTest, testDefaultProvider);
+	CppUnit_addTest(pSuite, ChatServiceTest, testProbeTimeout);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHealth);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointStream);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCancel);

@@ -80,8 +80,8 @@ public:
 			/// The most output tokens a call asks for. Thinking counts towards
 			/// it.
 		Poco::Timespan timeout;
-			/// How long connecting, sending and each read may take; zero
-			/// leaves the session's own timeouts.
+			/// How long connecting, sending and each read may take, and
+			/// listModels() as a whole; zero leaves the session's own timeouts.
 		std::string apiVersion = DEFAULT_API_VERSION;
 		std::size_t maxResponseSize = 32*1024*1024;
 			/// The limit of a response body, and of one event of a stream.
@@ -109,8 +109,10 @@ public:
 	[[nodiscard]] std::vector<std::string> listModels() override;
 		/// Returns the ids of the models the API serves (GET {baseURI}/models).
 		///
-		/// Throws Poco::Net::HTTPException for an HTTP error status and
-		/// Poco::DataFormatException for a malformed response.
+		/// Throws Poco::Net::HTTPException for an HTTP error status,
+		/// Poco::DataFormatException for a malformed response and
+		/// Poco::TimeoutException when the response has not ended within
+		/// Params::timeout.
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 

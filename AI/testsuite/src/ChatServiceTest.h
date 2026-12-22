@@ -40,6 +40,7 @@ public:
 	void testStoreRefuses();
 	void testSettingsJSON();
 	void testDefaultProvider();
+	void testProbeTimeout();
 	void testEndpointHealth();
 	void testEndpointStream();
 	void testEndpointCancel();

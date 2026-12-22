@@ -85,8 +85,8 @@ public:
 			/// (stream_options.include_usage), without which OpenAI reports
 			/// none; off for a server that refuses the option.
 		Poco::Timespan timeout;
-			/// How long connecting, sending and each read may take; zero
-			/// leaves the session's own timeouts.
+			/// How long connecting, sending and each read may take, and
+			/// listModels() as a whole; zero leaves the session's own timeouts.
 		bool supportsTools = true;
 			/// When false, no tools are sent, for servers that reject them.
 		std::size_t maxResponseSize = 32*1024*1024;
@@ -119,8 +119,10 @@ public:
 		/// ids, sorted. Models whose id contains "embed" are left out: they
 		/// appear in the same list but cannot answer a chat request.
 		///
-		/// Throws Poco::Net::HTTPException for an HTTP error status and
-		/// Poco::DataFormatException for a malformed response.
+		/// Throws Poco::Net::HTTPException for an HTTP error status,
+		/// Poco::DataFormatException for a malformed response and
+		/// Poco::TimeoutException when the response has not ended within
+		/// Params::timeout.
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 

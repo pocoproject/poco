@@ -21,6 +21,7 @@
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/DateTimeParser.h"
 #include "Poco/DateTimeFormat.h"
+#include "Poco/Format.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
 #include "Poco/Timestamp.h"
@@ -35,6 +36,15 @@ namespace Poco::AI {
 
 namespace
 {
+	const Poco::Timespan SHORTEST_WAIT(Poco::Timespan::MILLISECONDS);
+		/// The shortest receive timeout: a zero one waits forever, and some
+		/// platforms count in milliseconds.
+
+
+	constexpr std::size_t MAX_ERROR_SIZE = 65536;
+		/// How much of the body of an HTTP error is read.
+
+
 	Poco::Dynamic::Var copyOf(const Poco::Dynamic::Var& value)
 		/// A copy of a JSON value; objects and arrays recursively.
 	{
@@ -119,6 +129,19 @@ Poco::Net::HTTPRequest& ProviderCall::request()
 }
 
 
+void ProviderCall::setDeadline(const Poco::Clock& deadline)
+{
+	_deadline = deadline;
+}
+
+
+bool ProviderCall::expired() const
+{
+	if (!_deadline.has_value()) return false;
+	return Poco::Clock() >= *_deadline || (_pWatchdog != nullptr && _pWatchdog->fired());
+}
+
+
 void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 {
 	_pSocket = Poco::AutoPtr<Poco::Net::SocketImpl>(_pSession->socket().impl(), true);
@@ -131,6 +154,7 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 	{
 		_request.setContentLength(static_cast<std::streamsize>(body.size()));
 	}
+	watch();
 	std::ostream* pOut = nullptr;
 	try
 	{
@@ -147,13 +171,24 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 		throw Poco::Net::NetException(exc.message(), exc, exc.code());
 	}
 	keepSocket();
+	// Again: through a proxy the session has another socket than it had.
+	watch();
 	*pOut << body;
 }
 
 
 std::istream& ProviderCall::receive()
 {
+	boundRead();
 	return _pSession->receiveResponse(_response);
+}
+
+
+void ProviderCall::boundRead()
+{
+	if (!_deadline.has_value()) return;
+	const Poco::Timespan left(*_deadline - Poco::Clock());
+	_pSession->setReceiveTimeout(std::max(left, SHORTEST_WAIT));
 }
 
 
@@ -189,6 +224,13 @@ void ProviderCall::shutdown()
 }
 
 
+void ProviderCall::watch()
+{
+	if (!_deadline.has_value()) return;
+	_pWatchdog = std::make_unique<Poco::AI::MCP::HTTP::Impl::Watchdog>(_pSession->socket(), *_deadline);
+}
+
+
 std::string ProviderCall::networkError() const
 {
 	const Poco::Exception* pException = _pSession->networkException();
@@ -210,6 +252,54 @@ Poco::URI joinURI(const Poco::URI& base, const std::string& segment)
 	path += segment;
 	uri.setPath(path);
 	return uri;
+}
+
+
+std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& api, const Poco::Timespan& timeout, std::size_t maxSize, Cancellation& cancellation)
+{
+	if (timeout > Poco::Timespan()) call.setDeadline(Poco::Clock() + timeout.totalMicroseconds());
+	const std::string late = "The " + api + " API did not list its models in time";
+	const Poco::AI::MCP::HTTP::ReadGuard bound = [&call]() { call.boundRead(); };
+	try
+	{
+		call.send(std::string(), cancellation);
+		std::istream& stream = call.receive();
+		const int status = static_cast<int>(call.response().getStatus());
+		if (status != Poco::Net::HTTPResponse::HTTP_OK)
+		{
+			throw Poco::Net::HTTPException(Poco::format("%s API error %d", api, status), excerpt(readAtMost(stream, MAX_ERROR_SIZE, bound)), status);
+		}
+		const std::string text = readBody(stream, maxSize, bound);
+		if (call.brokeOff(text.size()))
+		{
+			throw Poco::IOException("The model list of the " + api + " API broke off", call.networkError());
+		}
+		const Poco::JSON::Object::Ptr pRoot = parseObject(text);
+		if (pRoot.isNull() || !pRoot->isArray("data"))
+		{
+			throw Poco::DataFormatException("The model list is not an object with a data array");
+		}
+		std::vector<std::string> ids;
+		const Poco::JSON::Array::Ptr pData = pRoot->getArray("data");
+		for (std::size_t i = 0; i < pData->size(); ++i)
+		{
+			const std::string id = stringOf(pData->getObject(static_cast<unsigned>(i)), "id");
+			if (!id.empty()) ids.push_back(id);
+		}
+		return ids;
+	}
+	catch (const Poco::TimeoutException&)
+	{
+		// The timer of a read that waits for the deadline may be a little early.
+		throw Poco::TimeoutException(late, call.request().getHost());
+	}
+	catch (const Poco::Exception&)
+	{
+		// A connection that is aborted fails in many ways, and a chunked body
+		// may even look complete.
+		if (call.expired()) throw Poco::TimeoutException(late, call.request().getHost());
+		throw;
+	}
 }
 
 
