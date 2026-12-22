@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -688,6 +689,63 @@ void AgentLoopTest::testCutByTokenLimit()
 }
 
 
+void AgentLoopTest::testCutByFilterOrStopSequence()
+{
+	// Whatever cut an answer, no tool call of it runs, each gets an error
+	// result that says why, and the run ends.
+	const std::vector<std::pair<StopReason, std::string>> cuts =
+	{
+		{StopReason::CONTENT_FILTER, "a content filter"},
+		{StopReason::STOP_SEQUENCE, "a stop sequence"}
+	};
+	for (const auto& [stopReason, name]: cuts)
+	{
+		Step cut = tools({"echo", "echo"});
+		cut.stopReason = stopReason;
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{cut, text("never")});
+		ToolRegistry registry;
+		int runs = 0;
+		registerEcho(registry, "echo", &runs);
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		Recorder recorder;
+		loop.run(conversation, "", recorder.callback());
+
+		assertEqual(0, runs);
+		assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
+		assertEqual(2u, static_cast<unsigned>(pProvider->results.size()));
+		for (const ToolResult& result: pProvider->results)
+		{
+			assertTrue(result.isError());
+			assertTrue(textOf(result, 0).find(name) != std::string::npos);
+		}
+		assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+		assertTrue(recorder.events.back().stopReason == stopReason);
+	}
+}
+
+
+void AgentLoopTest::testOtherStopReasonWithTools()
+{
+	// Compatible servers may say that the model has finished its answer, or
+	// nothing, when it calls tools: the calls run.
+	for (const StopReason stopReason: {StopReason::END_TURN, StopReason::UNKNOWN})
+	{
+		Step calls = tools({"echo"});
+		calls.stopReason = stopReason;
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{calls, text("ok")});
+		ToolRegistry registry;
+		int runs = 0;
+		registerEcho(registry, "echo", &runs);
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		loop.run(conversation, "", AgentEventCallback());
+		assertEqual(1, runs);
+		assertEqual(2u, static_cast<unsigned>(pProvider->requests.size()));
+	}
+}
+
+
 void AgentLoopTest::testToolAddedDuringRun()
 {
 	// A tool registered while the run is on is not one of the run's tools:
@@ -1261,6 +1319,8 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testUnknownTool);
 	CppUnit_addTest(pSuite, AgentLoopTest, testConstruction);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCutByTokenLimit);
+	CppUnit_addTest(pSuite, AgentLoopTest, testCutByFilterOrStopSequence);
+	CppUnit_addTest(pSuite, AgentLoopTest, testOtherStopReasonWithTools);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolAddedDuringRun);
 	CppUnit_addTest(pSuite, AgentLoopTest, testApproverThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelWhileApproving);

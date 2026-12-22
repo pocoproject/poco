@@ -39,7 +39,7 @@ server's.
 
 <[AgentLoop]> runs an agent: it calls the model, runs the tools it calls, passes the results
 back, and repeats until the model answers without tool calls, the run is cancelled, a call
-fails, the token limit cuts an answer, or the round limit is reached. It reports every step as
+fails, an answer is cut off, or the round limit is reached. It reports every step as
 an <[AgentEvent]> and ends every run with a DONE event that carries the stop reason of the
 last call and the usage of all. Every tool call in the conversation gets its result, so the
 conversation stays one the model APIs accept. An approver decides which calls run.

@@ -90,9 +90,10 @@ class AI_API AgentLoop
 	/// The agent loop: call the model, run the tools it calls, feed the
 	/// results back, repeat. The loop ends when the model answers without
 	/// tool calls, when the run is cancelled, when a call fails, when an
-	/// answer is cut by the token limit, or when the round limit is reached;
-	/// in the last case one final call, with the same tools and tool choice
-	/// none, asks the model for a text answer. A call that throws is a
+	/// answer is cut by the token limit, a stop sequence or a content filter,
+	/// or when the round limit is reached; in the last case one final call,
+	/// with the same tools and tool choice none, asks the model for a text
+	/// answer. A call that throws is a
 	/// FAILURE event: PROVIDER_FAILED for a Poco::Net::NetException, as the
 	/// provider could not be reached, NO_ANSWER for another exception (see
 	/// LLMProvider::chat()). Every step is reported through
@@ -107,7 +108,7 @@ class AI_API AgentLoop
 	///
 	/// Every tool call of the conversation gets its result, also one the loop
 	/// does not run: when the run is cancelled, when the round limit is
-	/// reached, when the call was cut by the token limit (its input may be
+	/// reached, when the answer was cut (the input of the call may be
 	/// incomplete), and when the event callback throws, in which case the
 	/// exception leaves run() after the results and DONE.
 	///

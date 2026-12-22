@@ -37,6 +37,8 @@ public:
 	void testUnknownTool();
 	void testConstruction();
 	void testCutByTokenLimit();
+	void testCutByFilterOrStopSequence();
+	void testOtherStopReasonWithTools();
 	void testToolAddedDuringRun();
 	void testApproverThrows();
 	void testCancelWhileApproving();

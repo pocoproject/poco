@@ -50,6 +50,24 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string cutBy(StopReason stopReason)
+		/// What cut an answer that stopped for this reason; empty when
+		/// nothing did.
+	{
+		switch (stopReason)
+		{
+		case StopReason::MAX_TOKENS:
+			return "the token limit";
+		case StopReason::STOP_SEQUENCE:
+			return "a stop sequence";
+		case StopReason::CONTENT_FILTER:
+			return "a content filter";
+		default:
+			return std::string();
+		}
+	}
+
+
 	bool takenImage(const std::string& mimeType)
 		/// The image types the model APIs take in a tool result.
 	{
@@ -379,9 +397,9 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			}
 			if (result.toolCalls.empty()) break;
 
-			// A call cut by the token limit may have lost part of its input:
+			// A call of an answer that was cut may have lost part of its input:
 			// no tool call of that turn runs, and the run ends.
-			const bool cut = result.stopReason == StopReason::MAX_TOKENS;
+			const std::string cut = cutBy(result.stopReason);
 			std::size_t answered = 0;
 			try
 			{
@@ -403,9 +421,9 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 					{
 						toolResult = Poco::AI::MCP::ToolResult::error("The tool was not run: the round limit was reached.");
 					}
-					else if (cut)
+					else if (!cut.empty())
 					{
-						toolResult = Poco::AI::MCP::ToolResult::error("The tool was not run: the answer was cut off by the token limit, and its input may be incomplete.");
+						toolResult = Poco::AI::MCP::ToolResult::error("The tool was not run: the answer was cut off by " + cut + ", and its input may be incomplete.");
 					}
 					else if (cancellation.cancelled())
 					{
@@ -465,7 +483,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 				}
 				throw;
 			}
-			if (finalRound || cut) break;
+			if (finalRound || !cut.empty()) break;
 		}
 		// A run cancelled before its first call, or between the tools and the
 		// next call, got no answer.

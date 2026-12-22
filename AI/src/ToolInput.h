@@ -36,8 +36,8 @@ inline bool parseToolInput(const std::string& json, Poco::JSON::Object::Ptr& pIn
 	/// as it came. No text and JSON null both stand for no arguments, an
 	/// empty object. Returns false, with pInput empty, when the text is
 	/// anything but a JSON object: a tool must not run on arguments the model
-	/// did not give. A call the token limit cut before its arguments has no
-	/// text either; the agent loop runs no tool call of a turn so cut.
+	/// did not give. A call of an answer that was cut before the arguments
+	/// has no text either; the agent loop runs no tool call of such an answer.
 {
 	pInput = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	const std::string text = Poco::trim(json);
