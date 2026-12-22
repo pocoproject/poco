@@ -78,7 +78,7 @@ namespace
 	}
 
 
-	std::vector<std::string> entriesOf(const std::string& log)
+	[[nodiscard]] std::vector<std::string> entriesOf(const std::string& log)
 		/// The first line of each entry about a failed request. In a build
 		/// with stack traces an entry has more of them.
 	{

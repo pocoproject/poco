@@ -37,7 +37,7 @@ namespace
 {
 	const Poco::Timespan RETRY_INTERVAL(10, 0);
 		/// How long a provider that did not list its models is not asked for
-		/// them again, but by retry().
+		/// them again, but by retry() or a turn that looks for a server.
 
 
 	bool findPlaceholder(const std::string& url, std::size_t& begin, std::size_t& end)

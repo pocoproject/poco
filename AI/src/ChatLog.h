@@ -5,7 +5,8 @@
 // Package: Chat
 // Module:  ChatLog
 //
-// The log entries of the chat service and its endpoint. Not installed.
+// The log entries of the chat service, its endpoint and the MCP host. Not
+// installed.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.

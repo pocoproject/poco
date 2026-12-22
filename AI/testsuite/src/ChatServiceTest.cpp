@@ -417,7 +417,7 @@ namespace
 	void AskingChannel::log(const Poco::Message&)
 	{
 		const std::shared_ptr<const ChatService> pService = _pService.lock();
-		if (!pService) return;
+		if (pService == nullptr) return;
 		_provider = std::async(std::launch::async, [pService]() { return pService->provider(); });
 		_answered = _provider.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
 	}
