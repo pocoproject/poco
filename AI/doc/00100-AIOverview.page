@@ -23,15 +23,17 @@ format, which the caller appends to the conversation unchanged.
 
 <[AnthropicProvider]> and <[OpenAIProvider]> are the two providers. Each takes its settings in
 a <*Params*> structure: the base URI, the API key, the model, the token limit, the timeout,
-members to merge into every request body, and headers to send with every request. Sessions
-come from a session factory, so that an application can use a proxy, its own TLS context or a
-tunnel.
+members to merge into every request body, and headers to send with every request. Some reasoning
+models of OpenAI take tools only when the request has the member <*reasoning_effort*> with the
+value <*none*>; see <[OpenAIProvider]>. Sessions come from a session factory, so that an
+application can use a proxy, its own TLS context or a tunnel.
 
 <[Cancellation]> is the token of one call or one run, which another thread may cancel. A
-cancel ends a call in any phase, connecting, sending, or reading the stream, by shutting its
-connection down. The connect and the TLS handshake of an https endpoint are the exception: a
-cancel during them takes effect when they end, at the latest when the timeout of the call
-ends. Calls that share a provider each have their own token.
+cancel ends a call at once in any phase, connecting, sending, or reading the stream, by
+shutting its connection down. There are two exceptions, which last at most until the timeout
+of the call: a cancel during the connect to an https endpoint takes effect when the connect
+ends, and on Windows a cancel during a read that waits takes effect when the server sends or
+closes. Calls that share a provider each have their own token.
 
 <[ToolRegistry]> holds the tools an agent may call, as <[Poco::AI::MCP::Tool]> definitions
 with handlers that return a <[Poco::AI::MCP::ToolResult]>: the same tool model as an MCP
@@ -57,13 +59,19 @@ of the turn. A user stops a turn of a chat from another request. The providers t
 use, kept in <[ChatSettings]>, and the provider and model in use, are changed while it runs;
 the application stores every change. A provider without a list of models offers those it lists
 itself, and one whose base URL has a placeholder for its server, such as
-http://[server]:11434/v1, is reached at the first of its servers that answers.
+http://[server]:11434/v1, is reached at the first of its servers that lists its models, or
+else at the first that answers, until that cannot be reached any more. The key in the
+environment variable of a kind of provider goes only to the default address of that kind, or to
+the one the application names. Members that every request of a provider needs, such as
+<*reasoning_effort*>, are its <[ProviderSettings::requestMembers]>.
 
 <[ChatEndpoint]> is the HTTP interface of a chat service for a chat in a browser, below a base
 path the application chooses: the health with the providers and models, a turn as server-sent
 events with comments while the model works, cancelling, choosing the provider and model, and
-the settings and keys, which only a caller who can manage the chat changes. The application
-signs the caller in and says who it is and whether they can manage the chat.
+the settings and keys, which only a caller who can manage the chat changes. Such a caller also
+sees what a provider says of a failure, which may name hosts and addresses; others get a
+sentence that says what failed. The application signs the caller in and says who it is and
+whether they can manage the chat.
 
 
 !!!Security
@@ -73,6 +81,10 @@ are untrusted input. A model may call a tool with arguments it chose after readi
 attacker wrote. Let a person or a policy decide, with an approver
 (<[AgentLoop::setApprover()]>), which calls run; the approver of a chat service
 (<[ChatService::Params]>) also gets the user of the turn.
+
+An application that signs nobody in, such as a server for the user of the same machine, checks
+the <*Host*> header of a request itself before it calls the chat endpoint: the check of the
+<*Origin*> header does not stop a page whose host name leads to the address of the application.
 
 
 !!!Building AI

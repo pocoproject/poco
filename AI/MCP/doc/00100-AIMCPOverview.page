@@ -41,6 +41,12 @@ resource links, embedded resources), optional structured content, and an error f
 tool that failed. Resources are read by a reader that returns <[ResourceContents]>, prompts
 are rendered by a renderer that returns their messages.
 
+The server does not check the arguments of a tool call against the input schema. They come from
+the client, so the handler checks those it uses and answers wrong ones with
+<[ToolResult::error()]>. An exception of the handler becomes such a result as well, with the text
+of the exception. A <[ToolResult]> is a value: a handler can keep a prepared one and add to a copy
+of it in every call.
+
 A <[ResourceTemplate]> describes a family of resources by a URI template, such as
 <*file:///logs/{date}/{+path}*>: the server reads every URI that matches it with the reader of
 the template, which gets the values of the variables. A value ends where the text that follows
@@ -49,7 +55,9 @@ its expression comes first: a <*{+name}*> that another expression follows, as in
 arguments of a prompt or the variables of a resource template while a user fills them in.
 
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
-or <[Server::serve()]>. One server serves any number of clients at once.
+or <[Server::serve()]>. One server serves any number of clients at once. <[Server::serve()]>
+reads nothing while a handler runs: later requests wait, and a cancellation of that request
+comes too late.
 
 
 !!Asking the Client for Input
@@ -125,8 +133,9 @@ calls <[Server::closeSubscriptions()]>, e.g. before it shuts down, which sends e
 subscription the result of its request.
 
 Over HTTP a subscription holds the thread that serves its request for as long as it lasts:
-<[Poco::AI::MCP::HTTP::ServerTransport::Params]> limits their number, and the HTTP server
-needs threads for them besides those for its other requests.
+<[Poco::AI::MCP::HTTP::ServerTransport::Params]> limits their number, or switches them off with
+a limit of zero, and the HTTP server needs threads for them besides those for its other
+requests.
 
 
 !!Servers over HTTP
@@ -173,8 +182,10 @@ A server may answer a tool call, a resource read or a prompt with a request for 
 for the user (elicitation), a completion of a model (sampling) or the roots of the client. A
 client answers the requests it has an input handler for, set with
 <[Client::setInputHandler()]>, declares the capability of every handler with its requests,
-and sends the request again with the answers. What a server asks for is untrusted input: a
-handler shows the user what is asked, and does not answer in the user's place.
+and sends the request again with the answers. A request the declaration does not cover, e.g. an
+elicitation with a url at a client that declared forms alone, ends the call with a
+<[Poco::ProtocolException]>. What a server asks for is untrusted input: a handler shows the user
+what is asked, and does not answer in the user's place.
 
 The transports:
 
@@ -214,8 +225,11 @@ authorization handler of the application take the user to the authorization serv
 handler, <*openBrowser*> above, gets the authorization URL, opens it in a browser, and returns
 the URL the authorization server sent the browser to in the end: the redirect URI, on which the
 application listens, with the code. The OAuth client checks that answer, trades the code for
-tokens, renews them with a refresh token where it has one, and asks for a token of a wider
-scope when the server asks for one.
+tokens, and asks for a token of a wider scope when the server asks for one. Where it has a
+refresh token, it renews an access token that has expired before the next request, without the
+user. To get a refresh token it asks for the scope <*offline_access*>, with
+<*prompt=consent*>, where the authorization server lists that scope; for a server that refuses
+the prompt, <[OAuthClient::Params::consentPrompt]> is set to false.
 
 Every URL the OAuth client is sent to by the MCP server or the authorization server must be an
 https URL, or an http URL of the local host; by the address it leads to, a URL of the local
@@ -226,7 +240,10 @@ instantiator of NetSSL, as for the HTTP client itself. The tokens are kept in me
 is the client id of a client that registered itself: an application that keeps them longer
 reads them with <[OAuthClient::tokens()]> and <[OAuthClient::registeredClient()]>, and gives
 them back with <[OAuthClient::setTokens()]> and <[OAuthClient::setRegisteredClient()]>. Both
-belong together: a refresh token is good for the client id it was issued to.
+belong together: a refresh token is good for the client id it was issued to. The client may
+register itself again during an authorization, e.g. when it needs a scope it did not name:
+the application reads both again after it. <[OAuthClient::forget()]> signs the user out: it
+drops the tokens and ends an authorization under way.
 
 
 !!!Building AI/MCP
@@ -278,12 +295,17 @@ go to <*std::cerr*>: <*std::cout*> carries the protocol.
 !!A Server over HTTP
 
 The following program serves the same tool at http://127.0.0.1:8080/mcp until it is stopped.
+The threads of the HTTP server use the MCP server, which therefore must outlive them:
+<*stopAll(true)*> does not wait for them, and the request of a subscriber lasts as long as
+its subscription. The MCPHTTPServer sample also gives the clients time to read the end of their
+subscriptions.
 
     #include "Poco/AI/MCP/Server.h"
     #include "Poco/AI/MCP/HTTP/ServerRequestHandler.h"
     #include "Poco/Net/HTTPServer.h"
     #include "Poco/Net/HTTPServerParams.h"
     #include "Poco/Net/ServerSocket.h"
+    #include "Poco/Thread.h"
     #include "Poco/Util/ServerApplication.h"
 
     using namespace Poco::AI::MCP;
@@ -308,6 +330,11 @@ The following program serves the same tool at http://127.0.0.1:8080/mcp until it
             http.start();
             waitForTerminationRequest();
             http.stopAll(true);
+            while (http.currentThreads() > 0)
+            {
+                server.closeSubscriptions();
+                Poco::Thread::sleep(10);
+            }
             return EXIT_OK;
         }
     };

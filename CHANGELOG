@@ -175,6 +175,9 @@ Breaking Changes:
   from several threads is safe; a nested object or array is printed with the options of its
   parent, and its own flags are left unchanged. New: Poco::JSON::Object::stringify() and
   Poco::JSON::Array::stringify() with an options argument.
+- GH #5939 Poco::JSON::PrintHandler writes floating-point numbers as Stringifier does, with the
+  fewest digits that read back as the same value, and NaN and infinity as null. The precision,
+  the flags and the locale of the output stream have no effect on them.
 - GH #5717 Poco::Net::MessageHeader::read() decodes RFC 2047 encoded words only where RFC 2047
   allows them: anywhere in an unstructured field such as Subject, and in the display names and
   comments of an address field. Structured fields such as Content-Type and Content-Disposition
@@ -555,6 +558,9 @@ New Components:
 - GH #5803 AI, AI/MCP/HTTP: a deadline or a cancellation ends the connection of a request
   through its socket, below TLS, instead of through a duplicated descriptor. The header
   Poco/AI/MCP/HTTP/Connection.h is removed.
+- GH #5939 AI, AI/MCP, AI/MCP/HTTP: corrections after a review. LLMProvider::listModels() takes a
+  Cancellation, and ChatService sends the key of an environment variable only to the address it
+  belongs to (Params::keyUrls). See the release notes.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
   Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
   text with placeholders and Extended JSON type wrappers that the compiler parses and checks;
@@ -569,6 +575,16 @@ New Components:
 Bug Fixes and Improvements:
 
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
+- GH #5939 Poco::ProcessHandle: wait() and tryWait() throw a SystemException for a process that has
+  ended and whose exit code is lost, because the application ignores SIGCHLD or collects its
+  children itself; wait() did not return, and tryWait() reported a running process.
+- GH #5939 Poco::Process::launch() starts a process with SIGTERM, SIGQUIT and SIGPIPE unblocked,
+  which POCO blocks in its threads, and SIGPIPE in the main thread as well. A program that writes to
+  a pipe nobody reads any more is ended by SIGPIPE; it used to get the error EPIPE.
+- GH #5939 Poco::JSON::Stringifier writes negative infinity as null and a Poco::UUID in quotes,
+  where the output was not valid JSON.
+- GH #5939 Poco::Net::HTTPClientSession skips every interim response (1xx) but 101 Switching
+  Protocols; receiveResponse() returned 102 Processing and 103 Early Hints as the final response.
 - GH #5701 Poco::CppParser::NameSpace::lookup() resolves the name of a class inside the class to
   the class, not to a constructor, and considers only classes and namespaces for a name before
   ::. A function definition outside its class or namespace, also of a class template member or
