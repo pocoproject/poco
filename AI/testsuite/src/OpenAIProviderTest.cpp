@@ -539,6 +539,7 @@ void OpenAIProviderTest::testToolCallPieces()
 		{"index 0, first call without arguments", {{0, "a", "now", ""}, {0, "b", "world", R"({"p":2})"}}, R"(now{} world{"p":2})"},
 		{"index 0, the same tool twice", {{0, "a", "hello", R"({"p":1})"}, {0, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
 		{"index 0, the same tool twice, white space", {{0, "a", "hello", "{\"p\":1}\n"}, {0, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"index 0 for all calls, pieces by id", {{0, "a", "hello", ""}, {0, "b", "world", ""}, {0, "a", "", R"({"p":1})"}, {0, "b", "", R"({"p":2})"}}, both},
 		{"no index", {{NO_INDEX, "a", "hello", R"({"p":1})"}, {NO_INDEX, "b", "world", R"({"p":2})"}}, both},
 		{"no index, the same tool twice", {{NO_INDEX, "a", "hello", R"({"p":1})"}, {NO_INDEX, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
 		{"no index, pieces by id", {{NO_INDEX, "a", "hello", ""}, {NO_INDEX, "b", "world", ""}, {NO_INDEX, "a", "", R"({"p":1})"}, {NO_INDEX, "b", "", R"({"p":2})"}}, both},

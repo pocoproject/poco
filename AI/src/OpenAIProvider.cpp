@@ -125,13 +125,16 @@ namespace
 
 
 	[[nodiscard]] ToolAccumulator* callOf(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls)
-		/// The call a piece may continue: the last one with its index, where a
-		/// call without an index counts as 0; for a piece without an index the
-		/// one with its id, else the last one. Null if there is none.
+		/// The call a piece may continue: the one with its index and its id,
+		/// else the last one with its index, where a call without an index
+		/// counts as 0; for a piece without an index the one with its id, else
+		/// the last one. Null if there is none.
 	{
 		if (piece.index.has_value())
 		{
-			const auto it = std::find_if(calls.rbegin(), calls.rend(), [&piece](const ToolAccumulator& call) { return call.index.value_or(0) == *piece.index; });
+			const auto hasIndex = [&piece](const ToolAccumulator& call) { return call.index.value_or(0) == *piece.index; };
+			auto it = std::find_if(calls.rbegin(), calls.rend(), [&piece, &hasIndex](const ToolAccumulator& call) { return hasIndex(call) && !piece.id.empty() && call.id == piece.id; });
+			if (it == calls.rend()) it = std::find_if(calls.rbegin(), calls.rend(), hasIndex);
 			return it == calls.rend() ? nullptr : &*it;
 		}
 		const auto it = std::find_if(calls.begin(), calls.end(), [&piece](const ToolAccumulator& call) { return call.id == piece.id; });
