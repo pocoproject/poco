@@ -424,6 +424,22 @@ void ProcessClientTest::testTerminationRequest()
 }
 
 
+void ProcessClientTest::testExitCodeMinusOne()
+{
+	// The client does not wait for a server that has ended with -1, which on
+	// Windows is an exit code like any other.
+	ProcessClient client(serverPath(), mode("--failing"));
+	const Poco::Clock start;
+	const int rc = client.close();
+	assertTrue(start.elapsed() < 4*Poco::Clock::resolution());
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	assertEqual(-1, rc);
+#else
+	assertEqual(255, rc);
+#endif
+}
+
+
 void ProcessClientTest::testServerCollectedElsewhere()
 {
 	// An application that collects its children itself takes the exit code of
@@ -782,6 +798,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testStubbornServerIsKilled);
 	CppUnit_addTest(pSuite, ProcessClientTest, testTerminationRequest);
+	CppUnit_addTest(pSuite, ProcessClientTest, testExitCodeMinusOne);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerCollectedElsewhere);
 	CppUnit_addTest(pSuite, ProcessClientTest, testIgnoredChildSignal);
 	CppUnit_addTest(pSuite, ProcessClientTest, testEnvironmentAndDirectory);

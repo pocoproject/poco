@@ -119,6 +119,11 @@ int main(int argc, char** argv)
 		(void) std::cin.get();
 		return 7;
 	}
+	if (mode == "--failing")
+	{
+		(void) std::cin.get();
+		return -1;
+	}
 	if (mode == "--unreadable")
 	{
 		std::string line;

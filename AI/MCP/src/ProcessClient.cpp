@@ -570,8 +570,10 @@ std::optional<int> ProcessClient::waitForExit(const Poco::Timespan& timeout)
 	{
 		try
 		{
+			// Asked first: on Windows -1 is an exit code like any other.
+			const bool running = isRunning(*_pHandle);
 			const int rc = _pHandle->tryWait();
-			if (rc != -1) return rc;
+			if (rc != -1 || !running) return rc;
 		}
 		catch (const Poco::SystemException&)
 		{

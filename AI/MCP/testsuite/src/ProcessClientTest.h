@@ -34,6 +34,7 @@ public:
 	void testCloseEndsServer();
 	void testStubbornServerIsKilled();
 	void testTerminationRequest();
+	void testExitCodeMinusOne();
 	void testServerCollectedElsewhere();
 	void testIgnoredChildSignal();
 	void testEnvironmentAndDirectory();
