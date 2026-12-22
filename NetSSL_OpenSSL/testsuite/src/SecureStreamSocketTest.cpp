@@ -17,6 +17,7 @@
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/Net/SecureStreamSocket.h"
+#include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketStream.h"
@@ -955,6 +956,54 @@ void SecureStreamSocketTest::testSocketStreamDirectReadsOnly()
 	assertEqual (data, received);
 
 	ss.close();
+}
+
+
+void SecureStreamSocketTest::testReleaseStreamSocketImpl()
+{
+	class TrackedSocketImpl: public Poco::Net::StreamSocketImpl
+	{
+	public:
+		explicit TrackedSocketImpl(bool& destroyed):
+			_destroyed(destroyed)
+		{
+		}
+
+	protected:
+		~TrackedSocketImpl() override
+		{
+			_destroyed = true;
+		}
+
+	private:
+		bool& _destroyed;
+	};
+
+	bool destroyed = false;
+	{
+		const Poco::AutoPtr<TrackedSocketImpl> pImpl(new TrackedSocketImpl(destroyed));
+		const Poco::AutoPtr<Poco::Net::SecureStreamSocketImpl> pSecure(new Poco::Net::SecureStreamSocketImpl(pImpl, SSLManager::instance().defaultClientContext()));
+		assertEqual (2, pImpl->referenceCount());
+	}
+	assertTrue (destroyed);
+}
+
+
+void SecureStreamSocketTest::testAttachWithoutContext()
+{
+	// a failed attach() leaves the socket with its owner
+	const StreamSocket socket(SocketAddress::IPv4);
+	const Poco::AutoPtr<Poco::Net::SocketImpl> pImpl(socket.impl(), true);
+	assertEqual (2, pImpl->referenceCount());
+	try
+	{
+		(void) SecureStreamSocket::attach(socket, Poco::Net::Context::Ptr());
+		fail("must throw");
+	}
+	catch (Poco::NullPointerException&)
+	{
+	}
+	assertEqual (2, pImpl->referenceCount());
 }
 
 
@@ -2749,6 +2798,8 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMove);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testMoveConversion);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSocketStreamDirectReadsOnly);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseStreamSocketImpl);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAttachWithoutContext);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeek);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBufVecAndBufferOverloadsRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseSocketRefused);

@@ -351,6 +351,10 @@ Breaking Changes:
   Poco::Net::Socket::supportsIPv6() returns true.
 - Poco::Prometheus::LabeledMetricImpl::forEach() is not a template; its template parameter was
   unused and could not be deduced. Write forEach(func) instead of forEach<T>(func).
+- GH #4175 Poco::Net::SecureStreamSocketImpl takes the socket to secure as
+  Poco::AutoPtr<StreamSocketImpl> in NetSSL_OpenSSL and NetSSL_Win. It took a plain pointer and
+  added a reference, so passing a new object leaked it. Pass AutoPtr(p) for a new object and
+  AutoPtr(p, true) for the implementation of an existing socket; a plain pointer does not compile.
 
 Security Fixes:
 
@@ -590,6 +594,8 @@ Bug Fixes and Improvements:
 - GH #5829 Poco::DataURIStream and the Poco::Crypto streams initialize std::ios before their
   stream buffer. An exception thrown by a constructor destroyed an uninitialized std::ios, which
   crashed with libc++ 16 and older.
+- GH #4175 Poco::Net::SecureStreamSocket::attach() no longer releases the attached socket when it
+  throws, for example for a null Context.
 - Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
   references only once, and limit the text and the number of unresolved references in the
   referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys

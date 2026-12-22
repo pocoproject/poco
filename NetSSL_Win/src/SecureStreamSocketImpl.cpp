@@ -27,11 +27,10 @@ SecureStreamSocketImpl::SecureStreamSocketImpl(Context::Ptr pContext):
 }
 
 
-SecureStreamSocketImpl::SecureStreamSocketImpl(StreamSocketImpl* pStreamSocket, Context::Ptr pContext):
+SecureStreamSocketImpl::SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl> pStreamSocket, Context::Ptr pContext):
 	_impl(pStreamSocket, pContext),
 	_lazyHandshake(false)
 {
-	pStreamSocket->duplicate();
 	reset(_impl.sockfd());
 }
 

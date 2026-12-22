@@ -22,6 +22,15 @@
 namespace Poco::Net {
 
 
+namespace
+{
+	[[nodiscard]] Poco::AutoPtr<StreamSocketImpl> sharedImpl(const StreamSocket& streamSocket)
+	{
+		return Poco::AutoPtr<StreamSocketImpl>(static_cast<StreamSocketImpl*>(streamSocket.impl()), true);
+	}
+}
+
+
 SecureStreamSocket::SecureStreamSocket():
 	StreamSocket(new SecureStreamSocketImpl(SSLManager::instance().defaultClientContext()))
 {
@@ -181,7 +190,7 @@ const std::string& SecureStreamSocket::getPeerHostName() const
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), SSLManager::instance().defaultClientContext());
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), SSLManager::instance().defaultClientContext());
 	SecureStreamSocket result(pImpl);
 	if (pImpl->context()->isForServerUse())
 		pImpl->acceptSSL();
@@ -193,7 +202,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket)
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, Context::Ptr pContext)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	if (pImpl->context()->isForServerUse())
 		pImpl->acceptSSL();
@@ -205,7 +214,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, Context::Ptr pContext, Session::Ptr pSession)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	result.useSession(pSession);
 	if (pImpl->context()->isForServerUse())
@@ -218,7 +227,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, const std::string& peerHostName)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), SSLManager::instance().defaultClientContext());
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), SSLManager::instance().defaultClientContext());
 	SecureStreamSocket result(pImpl);
 	result.setPeerHostName(peerHostName);
 	if (pImpl->context()->isForServerUse())
@@ -231,7 +240,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	result.setPeerHostName(peerHostName);
 	if (pImpl->context()->isForServerUse())
@@ -244,7 +253,7 @@ SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, 
 
 SecureStreamSocket SecureStreamSocket::attach(const StreamSocket& streamSocket, const std::string& peerHostName, Context::Ptr pContext, Session::Ptr pSession, bool tunneled)
 {
-	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(static_cast<StreamSocketImpl*>(streamSocket.impl()), pContext);
+	SecureStreamSocketImpl* pImpl = new SecureStreamSocketImpl(sharedImpl(streamSocket), pContext);
 	SecureStreamSocket result(pImpl);
 	result.setPeerHostName(peerHostName);
 	pImpl->setTunneled(tunneled);
