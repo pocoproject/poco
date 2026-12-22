@@ -784,24 +784,26 @@ std::vector<std::string> ChatService::modelsOf(const std::string& name, Cancella
 
 std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation)
 	/// Asks the provider for its models and records the answer, unless
-	/// another caller asks it already: then it returns nothing at once. A
-	/// cancel ends the question, which is then not recorded as a failure.
+	/// another caller asks it already with the same settings: then it returns
+	/// nothing at once. A cancel ends the question, which is then not recorded
+	/// as a failure.
 {
+	const std::pair<std::string, Poco::UInt64> question(settings.name, generation);
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		if (!_probing.insert(settings.name).second) return std::nullopt;
+		if (!_probing.insert(question).second) return std::nullopt;
 	}
 	struct Release
 	{
 		ChatService& service;
-		const std::string& name;
+		const std::pair<std::string, Poco::UInt64>& question;
 
 		~Release()
 		{
 			Poco::FastMutex::ScopedLock lock(service._mutex);
-			service._probing.erase(name);
+			service._probing.erase(question);
 		}
-	} release{*this, settings.name};
+	} release{*this, question};
 	const ProviderStatus status = probe(settings, server, models, cancellation);
 	if (status.reachable || !cancellation.cancelled()) record(settings.name, generation, status, server, models);
 	return status;

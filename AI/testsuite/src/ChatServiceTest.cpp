@@ -1702,6 +1702,37 @@ void ChatServiceTest::testOneProbeAtATime()
 }
 
 
+void ChatServiceTest::testProbeOfChangedSettings()
+{
+	// A question that began before the settings of the provider changed does
+	// not hold up the one with the present settings.
+	auto pState = std::make_shared<FakeState>();
+	pState->holdListings = true;
+	ProviderSettings ollama = entry("ollama", true);
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+	std::vector<std::string> before;
+	std::thread asker([&service, &before]() { before = service.models(); });
+	const bool started = pState->listingStarted.tryWait(10000);
+	std::vector<std::string> present;
+	if (started)
+	{
+		{
+			Poco::FastMutex::ScopedLock lock(pState->mutex);
+			pState->holdListings = false;
+		}
+		ollama.baseUrl = "http://elsewhere.test/v1";
+		service.configure({ollama});
+		present = service.models();
+	}
+	pState->releaseListings.set();
+	asker.join();
+	assertTrue(started);
+	assertTrue(present == std::vector<std::string>({"m1", "m2"}));
+	assertTrue(before == std::vector<std::string>({"m1", "m2"}));
+	assertTrue(pState->listed() == std::vector<std::string>({"http://127.0.0.1:11434/v1", "http://elsewhere.test/v1"}));
+}
+
+
 void ChatServiceTest::testDefaultProvider()
 {
 	// The default factory: an Ollama server through the OpenAI API, found
@@ -2438,6 +2469,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testOneProbeAtATime);
+	CppUnit_addTest(pSuite, ChatServiceTest, testProbeOfChangedSettings);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelOwnTurn);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelSearch);

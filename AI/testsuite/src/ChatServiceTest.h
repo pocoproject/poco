@@ -29,6 +29,7 @@ public:
 	void testFailover();
 	void testProviderDetail();
 	void testOneProbeAtATime();
+	void testProbeOfChangedSettings();
 	void testCancel();
 	void testCancelOwnTurn();
 	void testCancelSearch();

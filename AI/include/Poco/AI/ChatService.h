@@ -37,6 +37,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -327,9 +328,10 @@ private:
 	ChatSettings _settings;
 	Poco::UInt64 _generation = 0;
 	std::map<std::string, Runtime> _runtime;
-	std::set<std::string> _probing;
-		/// The providers a caller asks for their models now: no other caller
-		/// asks them meanwhile.
+	std::set<std::pair<std::string, Poco::UInt64>> _probing;
+		/// The providers a caller asks for their models now, with the
+		/// generation of the settings they are asked with: no other caller asks
+		/// them with these settings meanwhile.
 	Poco::FastMutex _turnsMutex;
 	std::vector<Turn> _turns;
 };
