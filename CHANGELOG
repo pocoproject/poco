@@ -584,6 +584,9 @@ Bug Fixes and Improvements:
   SSL_CTX created later in the process ignored settings such as MinProtocol and Ciphersuites.
 - GH #5640 Poco::Crypto::EVPPKey, RSAKey, ECKey, PKCS12Container and Poco::Net::Context read key,
   PKCS #12 and DH parameters files without OPENSSL_Applink in the executable on Windows.
+- GH #5756 Poco::Net::SocketImpl: sendBytes(), sendTo() and sendUrgent() on a connection closed by
+  the peer throw an IOException on Linux and no longer raise SIGPIPE, which terminated a process
+  that does not block the signal.
 - Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
   references only once, and limit the text and the number of unresolved references in the
   referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys

@@ -85,6 +85,7 @@ public:
 	void testAbortConnectionDuringReceive();
 	void testAbortConnectionClosed();
 #if defined(POCO_OS_FAMILY_UNIX)
+	void testSendRaisesNoSignal();
 	void testReceiveInterruptedWithTimeout();
 	void testReceiveWaitAllInterruptedKeepsTimeout();
 	void testSendInterruptedWithTimeout();
