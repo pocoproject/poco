@@ -419,20 +419,27 @@ void OpenAIProviderTest::testNoTools()
 void OpenAIProviderTest::testToolSchemaRoot()
 {
 	// What OpenAI refuses at the root of a schema goes into the description.
+	// A schema that names no properties goes on allowing any.
 	struct Case
 	{
 		std::string schema;
 		std::string description;
+		std::string parameters;
 	};
-	const std::string rule = "The weather of a city.\nThe input must also match this JSON Schema: ";
+	const std::string title = "The weather of a city.";
+	const std::string rule = title + "\nThe input must also match this JSON Schema: ";
+	const std::string any = R"({"additionalProperties":true,"properties":{},"type":"object"})";
 	const Case cases[] = {
-		{R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})"},
-		{R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})"},
-		{R"({"allOf":[{"required":["city"]}]})", rule + R"({"allOf":[{"required":["city"]}]})"},
-		{R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})", rule + R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})"},
-		{R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})", rule + R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})"},
-		{R"({"type":["object","null"]})", "The weather of a city."},
-		{R"({"type":"object"})", "The weather of a city."}
+		{R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})", any},
+		{R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})", any},
+		{R"({"allOf":[{"required":["city"]}]})", rule + R"({"allOf":[{"required":["city"]}]})", any},
+		{R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})", rule + R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})", any},
+		{R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})", rule + R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})", any},
+		{R"({"oneOf":[{"properties":{"city":{}}}],"unevaluatedProperties":false})", rule + R"({"oneOf":[{"properties":{"city":{}}}],"unevaluatedProperties":false})", any},
+		{R"({"type":["object","null"]})", title, any},
+		{R"({"type":"object"})", title, any},
+		{R"({"additionalProperties":false,"type":"object"})", title, R"({"additionalProperties":false,"properties":{},"type":"object"})"},
+		{R"({"type":"object","unevaluatedProperties":false})", title, R"({"properties":{},"type":"object","unevaluatedProperties":false})"}
 	};
 	CannedServer server(answerToValidTools);
 	OpenAIProvider provider(params(server.baseUrl()));
@@ -448,7 +455,11 @@ void OpenAIProviderTest::testToolSchemaRoot()
 	const Array::Ptr pTools = parse(server.request())->getArray("tools");
 	for (unsigned i = 0; i < pTools->size(); ++i)
 	{
-		assertEqual(cases[i].description, pTools->getObject(i)->getObject("function")->getValue<std::string>("description"));
+		const Object::Ptr pFunction = pTools->getObject(i)->getObject("function");
+		assertEqual(cases[i].description, pFunction->getValue<std::string>("description"));
+		std::ostringstream parameters;
+		pFunction->getObject("parameters")->stringify(parameters);
+		assertEqual(cases[i].parameters, parameters.str());
 		// The tool itself stays as it is.
 		std::ostringstream schema;
 		request.tools[i].inputSchema->stringify(schema);

@@ -219,8 +219,11 @@ void mergeMembers(Poco::JSON::Object& body, const Poco::JSON::Object::Ptr& pMemb
 	/// The name and description of a tool, and a copy of its input schema as
 	/// the member schemaName. The root of the schema is what every model API
 	/// takes: its type is object, and it has properties, empty ones if the
-	/// tool names none. The refused keywords, which the API does not take at
-	/// the root, go into the description instead, as JSON.
+	/// tool names none. A schema that names none and has no rule for others
+	/// then also says that it allows them, as some servers take empty
+	/// properties alone for a tool without input. The refused keywords, which
+	/// the API does not take at the root, go into the description instead, as
+	/// JSON, and with them unevaluatedProperties, which depends on them.
 
 
 } // namespace Poco::AI

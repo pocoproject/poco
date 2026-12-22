@@ -421,14 +421,24 @@ Poco::JSON::Object::Ptr toolDefinition(const Poco::AI::MCP::Tool& tool, const st
 	// toObject() copies the schema, so that requests serialized on several
 	// threads share no object.
 	Poco::JSON::Object::Ptr pSchema = tool.toObject()->getObject("inputSchema");
-	pSchema->set("type", "object");
-	if (!pSchema->isObject("properties")) pSchema->set("properties", Poco::JSON::Object::Ptr(new Poco::JSON::Object));
 	Poco::JSON::Object::Ptr pRules = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
-	for (const char* keyword: refused)
+	const auto describe = [&pSchema, &pRules](const char* keyword)
 	{
-		if (!pSchema->has(keyword)) continue;
+		if (!pSchema->has(keyword)) return;
 		pRules->set(keyword, pSchema->get(keyword));
 		pSchema->remove(keyword);
+	};
+	for (const char* keyword: refused) describe(keyword);
+	// It allows the properties that the keywords beside it name.
+	if (pRules->size() > 0) describe("unevaluatedProperties");
+	pSchema->set("type", "object");
+	if (!pSchema->isObject("properties"))
+	{
+		pSchema->set("properties", Poco::JSON::Object::Ptr(new Poco::JSON::Object));
+		// Some servers let a model write nothing but {} for empty properties
+		// alone. That is right only for a tool without a schema.
+		const bool hasRule = pSchema->has("additionalProperties") || pSchema->has("unevaluatedProperties");
+		if (!tool.inputSchema.isNull() && !hasRule) pSchema->set("additionalProperties", true);
 	}
 
 	std::string description = tool.description;

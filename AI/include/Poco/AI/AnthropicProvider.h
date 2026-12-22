@@ -132,9 +132,10 @@ public:
 	[[nodiscard]] static Poco::JSON::Array::Ptr toAnthropicTools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Messages API tool format, with the cache
 		/// marker on the last one. The schemas are copies; one without
-		/// properties gets an empty object for them. The API refuses oneOf,
-		/// anyOf and allOf at the root of a schema: they go into the
-		/// description of the tool, as JSON, so that the model knows them.
+		/// properties gets an empty object for them, and says that it allows
+		/// others if it has no rule for them. The API refuses oneOf, anyOf and
+		/// allOf at the root of a schema: they go into the description of the
+		/// tool, as JSON, so that the model knows them.
 
 private:
 	Params params() const;

@@ -601,6 +601,8 @@ void AnthropicProviderTest::testToolSchemaRoot()
 	request.tools.back().inputSchema = parse(schema);
 	request.tools.push_back(Poco::AI::MCP::Tool());
 	request.tools.back().name = "now";
+	request.tools.push_back(weatherTool());
+	request.tools.back().inputSchema = parse(R"({"type":"object"})");
 	CannedServer server(answerToValidTools);
 	AnthropicProvider provider(params(server.baseUrl()));
 	Events events;
@@ -617,6 +619,10 @@ void AnthropicProviderTest::testToolSchemaRoot()
 	std::ostringstream second;
 	pTools->getObject(1)->getObject("input_schema")->stringify(second);
 	assertEqual(std::string(R"({"properties":{},"type":"object"})"), second.str());
+	// A schema that names no properties goes on allowing any.
+	std::ostringstream third;
+	pTools->getObject(2)->getObject("input_schema")->stringify(third);
+	assertEqual(std::string(R"({"additionalProperties":true,"properties":{},"type":"object"})"), third.str());
 
 	// The tool itself stays as it is.
 	std::ostringstream unchanged;

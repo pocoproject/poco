@@ -147,9 +147,10 @@ public:
 	[[nodiscard]] static Poco::JSON::Array::Ptr toOpenAITools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Chat Completions function tool format. The
 		/// schemas are copies; one without properties gets an empty object for
-		/// them. OpenAI refuses oneOf, anyOf, allOf, enum, const and not at the
-		/// root of a schema: they go into the description of the tool, as JSON,
-		/// so that the model knows them.
+		/// them, and says that it allows others if it has no rule for them.
+		/// OpenAI refuses oneOf, anyOf, allOf, enum, const and not at the root
+		/// of a schema: they go into the description of the tool, as JSON, so
+		/// that the model knows them.
 
 private:
 	Params params() const;
