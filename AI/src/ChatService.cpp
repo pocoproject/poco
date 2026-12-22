@@ -227,13 +227,15 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	}
 	if (model.empty())
 	{
-		const std::vector<std::string> offered = modelsOf(settings->name, *pCancellation);
-		if (!offered.empty()) model = offered.front();
-	}
-	if (model.empty())
-	{
-		refuse("The provider " + settings->name + " offers no model");
-		return;
+		const Listing listing = modelsOf(settings->name, *pCancellation);
+		if (listing.models.empty())
+		{
+			if (listing.pending) refuse("The provider " + settings->name + " is being asked for its models; try again");
+			else if (listing.failure) refuse("The provider " + settings->name + " did not list its models", *listing.failure);
+			else refuse("The provider " + settings->name + " lists no models, and none is selected");
+			return;
+		}
+		model = listing.models.front();
 	}
 
 	std::string baseUrl = baseUrlOf(*settings);
@@ -364,7 +366,7 @@ std::vector<std::string> ChatService::models()
 std::vector<std::string> ChatService::models(const std::string& provider)
 {
 	Cancellation cancellation;
-	return modelsOf(provider, cancellation);
+	return modelsOf(provider, cancellation).models;
 }
 
 
@@ -766,9 +768,19 @@ void ChatService::record(const std::string& name, Poco::UInt64 generation, const
 	Runtime& runtime = _runtime[name];
 	runtime.status = status;
 	runtime.server = status.reachable ? server : std::string();
-	runtime.models = status.reachable ? models : std::vector<std::string>();
-	runtime.hasModels = status.reachable;
-	runtime.listed.update();
+	runtime.asked.update();
+	if (status.reachable)
+	{
+		runtime.models = models;
+		runtime.hasModels = true;
+		runtime.failure.reset();
+	}
+	else
+	{
+		// What the provider listed before is the best that is known.
+		runtime.status.modelCount = runtime.models.size();
+		runtime.failure = status.detail;
+	}
 }
 
 
@@ -823,37 +835,46 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 }
 
 
-std::vector<std::string> ChatService::modelsOf(const std::string& name, Cancellation& cancellation)
+ChatService::Listing ChatService::modelsOf(const std::string& name, Cancellation& cancellation)
 {
+	Listing listing;
 	std::optional<ProviderSettings> settings;
 	Poco::UInt64 generation = 0;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		settings = find(_settings, name);
-		if (!settings) return std::vector<std::string>();
-		if (!settings->models.empty()) return settings->models;
+		if (!settings) return listing;
+		listing.models = settings->models;
+		if (!listing.models.empty()) return listing;
 		const auto it = _runtime.find(name);
 		if (it != _runtime.end())
 		{
 			const Runtime& runtime = it->second;
-			if (runtime.hasModels && !runtime.listed.isElapsed(_params.modelsLifetime.totalMicroseconds())) return runtime.models;
-			if (runtime.status.probed && !runtime.status.reachable && !runtime.listed.isElapsed(RETRY_INTERVAL.totalMicroseconds()))
-			{
-				return std::vector<std::string>();
-			}
+			listing.models = runtime.models;
+			listing.failure = runtime.failure;
+			const Poco::Timespan& interval = runtime.failure ? RETRY_INTERVAL : _params.modelsLifetime;
+			if ((runtime.hasModels || runtime.failure) && !runtime.asked.isElapsed(interval.totalMicroseconds())) return listing;
 		}
 		generation = _generation;
 	}
 	std::string server;
 	std::vector<std::string> models;
-	if (!probeOnce(*settings, generation, server, models, cancellation))
+	const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, models, cancellation);
+	if (!status)
 	{
 		// Another caller asks the provider now: what is known meanwhile.
+		listing.pending = true;
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		const auto it = _runtime.find(name);
-		return it != _runtime.end() ? it->second.models : std::vector<std::string>();
+		if (it != _runtime.end()) listing.models = it->second.models;
 	}
-	return models;
+	else if (status->reachable)
+	{
+		listing.models = models;
+		listing.failure.reset();
+	}
+	else listing.failure = status->detail;
+	return listing;
 }
 
 

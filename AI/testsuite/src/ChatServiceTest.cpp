@@ -1004,6 +1004,91 @@ void ChatServiceTest::testModels()
 }
 
 
+void ChatServiceTest::testModelsKept()
+{
+	// While the provider does not answer, the chat offers what it listed
+	// before.
+	auto pState = std::make_shared<FakeState>();
+	ChatService::Params params = fakeParams(pState);
+	params.modelsLifetime = Poco::Timespan(0);
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), params);
+	const std::vector<std::string> models{"m1", "m2"};
+	assertTrue(service.models() == models);
+	pState->unreachable.insert("http://127.0.0.1:11434/v1");
+	assertTrue(service.models() == models);
+	assertEqual(std::string("m1"), service.model());
+	const ProviderStatus status = service.providerStatus()[0];
+	assertTrue(status.probed && !status.reachable);
+	assertEqual(models.size(), status.modelCount);
+
+	// It is not asked again at once.
+	assertTrue(service.models() == models);
+	Array conversation = conversationOf("hi");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	assertEqual(std::string("text,done"), events.types());
+	assertEqual(std::string("http://127.0.0.1:11434/v1|m1"), pState->called().back());
+	assertEqual(2u, static_cast<unsigned>(pState->listed().size()));
+
+	// The next list replaces it.
+	pState->unreachable.clear();
+	pState->models = {"m3"};
+	assertTrue(service.retry("ollama").reachable);
+	assertEqual(std::string("m3"), service.model());
+}
+
+
+void ChatServiceTest::testNoModel()
+{
+	// A turn that has no model says why.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
+	const auto turn = [](ChatService& service)
+	{
+		Array conversation = conversationOf("hi");
+		Events events;
+		service.chat(conversation, who("alice"), "c1", events.sink());
+		return events;
+	};
+
+	// Another caller is asking the provider for its models.
+	pState->holdListings = true;
+	std::thread asker([&service]() { (void) service.models(); });
+	const bool started = pState->listingStarted.tryWait(10000);
+	Events pending;
+	if (started) pending = turn(service);
+	pState->releaseListings.set();
+	asker.join();
+	assertTrue(started);
+	assertEqual(std::string("error,done"), pending.types());
+	assertTrue(pending.list[0]->getValue<std::string>("content").find("being asked for its models") != std::string::npos);
+	assertTrue(!pending.list[0]->has("detail"));
+
+	// The provider does not answer. The next turn, which does not ask it
+	// again yet, gets the same reason.
+	pState->unreachable.insert("http://127.0.0.1:11434/v1");
+	ChatService down(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
+	const std::size_t asked = pState->listed().size();
+	for (int i = 0; i < 2; ++i)
+	{
+		const Events failed = turn(down);
+		assertEqual(std::string("error,done"), failed.types());
+		assertTrue(failed.list[0]->getValue<std::string>("content").find("did not list its models") != std::string::npos);
+		assertTrue(failed.list[0]->getValue<std::string>("detail").find("127.0.0.1:11434") != std::string::npos);
+	}
+	assertEqual(asked + 1, pState->listed().size());
+
+	// The provider answers, with an empty list.
+	pState->unreachable.clear();
+	pState->models.clear();
+	ChatService empty(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
+	const Events none = turn(empty);
+	assertEqual(std::string("error,done"), none.types());
+	assertTrue(none.list[0]->getValue<std::string>("content").find("lists no models") != std::string::npos);
+	assertTrue(!none.list[0]->has("detail"));
+}
+
+
 void ChatServiceTest::testFailover()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -2737,6 +2822,8 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testToolCall);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
+	CppUnit_addTest(pSuite, ChatServiceTest, testModelsKept);
+	CppUnit_addTest(pSuite, ChatServiceTest, testNoModel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingHooks);

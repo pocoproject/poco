@@ -26,6 +26,8 @@ public:
 	void testToolCall();
 	void testNoProvider();
 	void testModels();
+	void testModelsKept();
+	void testNoModel();
 	void testFailover();
 	void testProviderWithoutListing();
 	void testThrowingHooks();
