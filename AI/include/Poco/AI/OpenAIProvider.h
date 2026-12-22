@@ -48,9 +48,14 @@ class AI_API OpenAIProvider: public LLMProvider
 	/// signature of a Gemini model. Reasoning is no text of the answer: it is
 	/// neither reported nor in ChatResult::text.
 	///
-	/// Chat Completions carries no reasoning items across tool turns, which
-	/// OpenAI's reasoning models keep in its Responses API; with those models
-	/// a tool turn starts its reasoning anew.
+	/// Chat Completions takes tools for OpenAI's current reasoning models
+	/// only with the reasoning_effort "none", and for some of them not at
+	/// all. A model with another default needs that value in the request, see
+	/// Params::requestMembers. The provider does not add it by itself, as
+	/// some models refuse it. Tools together with reasoning, and reasoning
+	/// that goes on across tool turns, need OpenAI's Responses API, which
+	/// this provider does not speak; see
+	/// https://developers.openai.com/api/docs/guides/migrate-to-responses
 	///
 	/// Sessions come from the session factory, createClientSession() by
 	/// default; an https base URI needs Poco::Net::HTTPSSessionInstantiator
@@ -88,10 +93,11 @@ public:
 			/// The limit of a response body, and of one event of a stream.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every chat request body, e.g.
-			/// {"reasoning_effort": "low"}. The members the provider builds
-			/// itself from Params and the ChatRequest are refused: model,
-			/// messages, max_tokens, max_completion_tokens, stream,
-			/// stream_options, tools and tool_choice.
+			/// {"reasoning_effort": "none"}, which some models of OpenAI need
+			/// to take tools. The members the provider builds itself from
+			/// Params and the ChatRequest are refused: model, messages,
+			/// max_tokens, max_completion_tokens, stream, stream_options,
+			/// tools and tool_choice.
 		Poco::Net::NameValueCollection headers;
 			/// Headers sent with every request, e.g. OpenAI-Organization.
 	};
