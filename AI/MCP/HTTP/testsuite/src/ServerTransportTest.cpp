@@ -446,16 +446,8 @@ namespace
 		}
 
 	private:
-		void start(Poco::Net::HTTPRequestHandlerFactory::Ptr pFactory, bool autoDecodeHeaders = false, const Poco::Timespan& timeout = Poco::Timespan(),
-			const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)))
-		{
-			_port = socket.address().port();
-			Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
-			pParams->setAutoDecodeHeaders(autoDecodeHeaders);
-			if (timeout.totalMicroseconds() > 0) pParams->setTimeout(timeout);
-			_pServer = std::make_unique<Poco::Net::HTTPServer>(pFactory, _pool, socket, pParams);
-			_pServer->start();
-		}
+		void start(const Poco::Net::HTTPRequestHandlerFactory::Ptr& pFactory, bool autoDecodeHeaders = false, const Poco::Timespan& timeout = Poco::Timespan(),
+			const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)));
 
 		Poco::UInt16 _port = 0;
 		Poco::ThreadPool _pool;
@@ -466,6 +458,17 @@ namespace
 	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
 	{
 		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
+	}
+
+
+	void Endpoint::start(const Poco::Net::HTTPRequestHandlerFactory::Ptr& pFactory, bool autoDecodeHeaders, const Poco::Timespan& timeout, const Poco::Net::ServerSocket& socket)
+	{
+		_port = socket.address().port();
+		Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
+		pParams->setAutoDecodeHeaders(autoDecodeHeaders);
+		if (timeout.totalMicroseconds() > 0) pParams->setTimeout(timeout);
+		_pServer = std::make_unique<Poco::Net::HTTPServer>(pFactory, _pool, socket, pParams);
+		_pServer->start();
 	}
 
 

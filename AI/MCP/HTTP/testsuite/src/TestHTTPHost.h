@@ -108,18 +108,9 @@ public:
 		stop();
 	}
 
-	void start(const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)))
+	void start(const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)));
 		/// Starts the host, on a listening socket of its own if the caller
 		/// brings none, e.g. one for TLS.
-	{
-		if (!_pHttpServer.isNull()) return;
-		Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
-		pParams->setAutoDecodeHeaders(false);
-		if (_state.fault == FAULT_STALE_KEEP_ALIVE) pParams->setKeepAlive(false);
-		_port = socket.address().port();
-		_pHttpServer = new Poco::Net::HTTPServer(new Factory(_state), _threadPool, socket, pParams);
-		_pHttpServer->start();
-	}
 
 	void stop()
 		/// Stops the server and waits until no handler runs, so that none
@@ -618,6 +609,18 @@ private:
 //
 // inlines
 //
+inline void TestHTTPHost::start(const Poco::Net::ServerSocket& socket)
+{
+	if (!_pHttpServer.isNull()) return;
+	Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
+	pParams->setAutoDecodeHeaders(false);
+	if (_state.fault == FAULT_STALE_KEEP_ALIVE) pParams->setKeepAlive(false);
+	_port = socket.address().port();
+	_pHttpServer = new Poco::Net::HTTPServer(new Factory(_state), _threadPool, socket, pParams);
+	_pHttpServer->start();
+}
+
+
 inline void TestHTTPHost::setInterceptor(const Interceptor& interceptor)
 {
 	_state.interceptor = interceptor;

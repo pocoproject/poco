@@ -375,21 +375,12 @@ namespace
 	{
 	public:
 		explicit TrickleServer(const std::string& start);
-
-		~TrickleServer() override
-		{
-			try
-			{
-				join();
-			}
-			catch (...)
-			{
-				poco_unexpected();
-			}
-		}
+		~TrickleServer() override;
 
 		TrickleServer(const TrickleServer&) = delete;
+		TrickleServer(TrickleServer&&) = delete;
 		TrickleServer& operator = (const TrickleServer&) = delete;
+		TrickleServer& operator = (TrickleServer&&) = delete;
 
 		[[nodiscard]] Poco::UInt16 port() const
 		{
@@ -438,27 +429,10 @@ namespace
 		}
 
 	private:
-		static int trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start)
+		static int trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start);
 			/// Sends the start and then a byte at a time and reads in between
 			/// until the client ends the connection. Returns the result of that
 			/// read, or -1 if the client did not end it within 3 seconds.
-		{
-			socket.sendBytes(start.data(), static_cast<int>(start.size()));
-			const char value = 'v';
-			const Poco::Timespan interval(0, 50000);
-			const Poco::Clock started;
-			char buffer[256];
-			while (!started.isElapsed(3 * Poco::Clock::resolution()))
-			{
-				socket.sendBytes(&value, 1);
-				if (socket.poll(interval, Poco::Net::Socket::SELECT_READ))
-				{
-					const int n = socket.receiveBytes(buffer, sizeof(buffer));
-					if (n <= 0) return n;
-				}
-			}
-			return -1;
-		}
 
 		const std::string _start;
 		Poco::Net::SecureServerSocket _listener;
@@ -473,6 +447,39 @@ namespace
 		_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext())
 	{
 		_thread.start(*this);
+	}
+
+
+	TrickleServer::~TrickleServer()
+	{
+		try
+		{
+			join();
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+
+	int TrickleServer::trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start)
+	{
+		socket.sendBytes(start.data(), static_cast<int>(start.size()));
+		const char value = 'v';
+		const Poco::Timespan interval(0, 50000);
+		const Poco::Clock started;
+		char buffer[256];
+		while (!started.isElapsed(3 * Poco::Clock::resolution()))
+		{
+			socket.sendBytes(&value, 1);
+			if (socket.poll(interval, Poco::Net::Socket::SELECT_READ))
+			{
+				const int n = socket.receiveBytes(buffer, sizeof(buffer));
+				if (n <= 0) return n;
+			}
+		}
+		return -1;
 	}
 #endif
 }
