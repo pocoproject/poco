@@ -296,9 +296,13 @@ void EnvelopeTest::testReadMessageNotAnObject()
 
 void EnvelopeTest::testUnreadableMessage()
 {
-	// A line that begins as an object and cannot be parsed is a broken
-	// message, which the exception tells from a line that is no message.
-	const std::string broken[] = {"{\"a\":", " \t{\"a\":1} x", "{'a':1}", "{\"a\":25000000000000000000}"};
+	// A message that cannot be parsed is told from a line that is none, such
+	// as an object in another notation in the log of a server.
+	const std::string broken[] = {
+		"{\"jsonrpc\":",
+		" \t{\"jsonrpc\":\"2.0\"} x",
+		"{\"id\":1,\"result\":25000000000000000000,\"jsonrpc\":\"2.0\"}"
+	};
 	for (const std::string& line: broken)
 	{
 		std::istringstream in(line + "\n{\"ok\":true}\n");
@@ -313,7 +317,7 @@ void EnvelopeTest::testUnreadableMessage()
 		}
 		assertTrue(Poco::AI::MCP::readMessage(in)->getValue<bool>("ok"));
 	}
-	const std::string noMessage[] = {"not json", "[INFO] {\"a\":", "\"text", "}"};
+	const std::string noMessage[] = {"not json", "[INFO] {\"jsonrpc\":", "\"text", "}", "{", "{ jsonrpc: '2.0', id: 1 }", "{\"a\":25000000000000000000}"};
 	for (const std::string& line: noMessage)
 	{
 		std::istringstream in(line + "\n");

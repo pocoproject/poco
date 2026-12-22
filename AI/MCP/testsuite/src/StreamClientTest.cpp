@@ -164,12 +164,13 @@ void StreamClientTest::testRequestCarriesMeta()
 void StreamClientTest::testPassesOverOtherMessages()
 {
 	// Before its reply come a notification, a request, the reply to another
-	// id, a line that is not JSON and a JSON line that is not an object.
+	// id, two lines that are not JSON and a JSON line that is not an object.
 	std::istringstream in(
 		std::string("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"data\":\"x\"}}\n")
 		+ "{\"jsonrpc\":\"2.0\",\"id\":77,\"method\":\"ping\"}\n"
 		+ reply(99, "{\"resultType\":\"complete\",\"tools\":[]}")
 		+ "log output that went to stdout\n"
+		+ "{ level: 'info', count: 1 }\n"
 		+ "[1,2,3]\n"
 		+ reply(1, TOOLS_PAGE));
 	std::ostringstream out;

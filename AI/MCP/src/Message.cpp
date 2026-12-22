@@ -73,11 +73,12 @@ namespace
 	}
 
 
-	[[nodiscard]] bool beginsAsObject(const std::string& text)
-		/// Returns true if text, after white space, begins as a JSON object.
+	[[nodiscard]] bool resemblesMessage(const std::string& text)
+		/// Returns true if text begins as a JSON object and names the
+		/// protocol, as every message does.
 	{
 		const std::size_t first = text.find_first_not_of(" \t\r\n");
-		return first != std::string::npos && text[first] == '{';
+		return first != std::string::npos && text[first] == '{' && text.find("\"jsonrpc\"", first) != std::string::npos;
 	}
 
 
@@ -230,7 +231,7 @@ Poco::JSON::Object::Ptr parseMessage(const std::string& text)
 	}
 	catch (const Poco::Exception& exc)
 	{
-		if (beginsAsObject(text))
+		if (resemblesMessage(text))
 		{
 			throw UnreadableMessageException("Parse error", exc.message(), static_cast<int>(ErrorCode::PARSE_ERROR));
 		}

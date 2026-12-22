@@ -116,9 +116,10 @@ AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& me
 	///
 	/// Throws MCPException with code PARSE_ERROR if text is not JSON, and
 	/// with code INVALID_REQUEST if it is JSON but not an object (a scalar or
-	/// an array). For text that begins as a JSON object, which is a broken
-	/// message and not, e.g., a line of a log, the exception with code
-	/// PARSE_ERROR is an UnreadableMessageException.
+	/// an array). The exception with code PARSE_ERROR is an
+	/// UnreadableMessageException for text that begins as a JSON object and
+	/// has the member "jsonrpc": a broken message, and not, e.g., a line of
+	/// a log.
 
 
 [[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize = DEFAULT_MAX_MESSAGE_SIZE);

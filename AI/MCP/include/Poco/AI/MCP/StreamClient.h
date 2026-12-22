@@ -33,9 +33,8 @@ class AIMCP_API StreamClient: public Client
 	///
 	/// After a request, the client reads until the reply arrives: it passes
 	/// over notifications, replies to other ids, requests (which a server
-	/// must not send on a stream) and lines that are not JSON objects. A line
-	/// that begins as a JSON object and cannot be parsed fails the request:
-	/// it may be the reply.
+	/// must not send on a stream) and lines that are not messages. A message
+	/// that cannot be parsed fails the request: it may be the reply.
 	///
 	/// The reads block: a stream read cannot be timed out, so the timeout of
 	/// the client has no effect here.
@@ -54,7 +53,7 @@ protected:
 	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
 		/// Throws Poco::IOException when the stream ends before the reply, and
 		/// Poco::ProtocolException for a line longer than the size limit, or
-		/// one that begins as a JSON object and cannot be parsed.
+		/// a message that cannot be parsed.
 
 private:
 	std::istream& _in;

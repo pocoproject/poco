@@ -8,7 +8,7 @@
 //   sleep   waits for ms milliseconds, then returns "slept"
 //   exit    begins to write a message, and ends the process with the given
 //           code
-//   noise   writes a line that is not JSON to standard output, then
+//   noise   writes two lines that are not JSON to standard output, then
 //           returns "after noise"
 //   getenv  returns the value of the environment variable name
 //   cwd     returns the current directory
@@ -160,9 +160,9 @@ int main(int argc, char** argv)
 		std::cout << "{\"jsonrpc\":" << std::flush;
 		std::_Exit(pArgs->optValue<int>("code", 3));
 	});
-	server.registerTool("noise", "Writes a line that is not JSON first.", nullptr, [](const Object::Ptr&)
+	server.registerTool("noise", "Writes two lines that are not JSON first.", nullptr, [](const Object::Ptr&)
 	{
-		std::cout << "this line is not JSON" << std::endl;
+		std::cout << "this line is not JSON\n{ neither: 'is this' }" << std::endl;
 		ToolResult result;
 		result.addText("after noise");
 		return result;

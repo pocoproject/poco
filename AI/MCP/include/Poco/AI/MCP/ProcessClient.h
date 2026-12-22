@@ -54,13 +54,13 @@ class AIMCP_API ProcessClient: public Client
 	/// notifications/cancelled for the request, unless it took the request
 	/// back before any of it was written, and throws Poco::TimeoutException.
 	/// Only the reply to the request in flight is kept; notifications, late
-	/// replies and lines that are not JSON objects are passed over. A line
-	/// that begins as a JSON object and cannot be parsed fails the request in
-	/// flight: it may be the reply. A request to a server that has ended
-	/// fails with a Poco::IOException, without SIGPIPE: where a write to a
-	/// closed pipe raises it for the whole process, as on Apple platforms,
-	/// the pipe is set not to raise it; elsewhere the writer thread blocks
-	/// it, whatever the signal mask of the thread that makes the client.
+	/// replies and lines that are not messages are passed over. A message
+	/// that cannot be parsed fails the request in flight: it may be the
+	/// reply. A request to a server that has ended fails with a
+	/// Poco::IOException, without SIGPIPE: where a write to a closed pipe
+	/// raises it for the whole process, as on Apple platforms, the pipe is
+	/// set not to raise it; elsewhere the writer thread blocks it, whatever
+	/// the signal mask of the thread that makes the client.
 	///
 	/// The process that the client launches is the server. A request in
 	/// flight notices within a fraction of a second that it has ended, also
