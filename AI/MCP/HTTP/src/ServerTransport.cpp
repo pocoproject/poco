@@ -31,6 +31,7 @@
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <deque>
@@ -459,6 +460,7 @@ public:
 
 	[[nodiscard]] bool failed() const;
 		/// Returns true once a write has failed: the client has gone away.
+		/// Does not wait for a write that is in progress.
 
 	void send(const Poco::JSON::Object::Ptr& pMessage);
 		/// Sends a message as an event, from any thread. Never throws;
@@ -482,7 +484,7 @@ private:
 	std::string _loggerName;
 	mutable Poco::FastMutex _mutex;
 	std::ostream* _pStream = nullptr;
-	bool _failed = false;
+	std::atomic<bool> _failed{false};
 };
 
 
@@ -503,7 +505,6 @@ bool ServerTransport::EventStream::opened() const
 
 bool ServerTransport::EventStream::failed() const
 {
-	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _failed;
 }
 
@@ -843,6 +844,8 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 		if (!streaming.notify)
 		{
 			streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
+			// Over TLS nothing else shows that the client has gone.
+			streaming.cancelled = [given = context.cancelled, &stream]() { return (given && given()) || stream.failed(); };
 		}
 	}
 	Reply reply = answerRequest(server, request, streaming, streams ? &listening : nullptr);

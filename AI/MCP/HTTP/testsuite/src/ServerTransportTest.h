@@ -62,6 +62,7 @@ public:
 	void testKeepAliveRefused();
 	void testOtherListenErrorIsNot503();
 	void testClientLeavesDuringProgress();
+	void testFailedWriteCancelsOverTLS();
 	void testRepliesWhenLogChannelThrows();
 	void testProgressWhenLogChannelThrows();
 	void testContext();

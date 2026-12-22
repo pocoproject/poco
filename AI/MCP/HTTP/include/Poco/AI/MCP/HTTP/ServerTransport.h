@@ -110,7 +110,10 @@ class AIMCPHTTP_API ServerTransport
 	/// The RequestContext a handler gets tells with isCancelled() what the
 	/// context of the host tells, and that the client has closed its
 	/// connection, which counts as a cancel; a handler that runs long asks
-	/// it now and then. Over TLS only the context of the host tells.
+	/// it now and then. Over TLS only a write that fails shows that the
+	/// client has gone: a handler that sends notifications learns it with
+	/// the next one or two, and one that sends none learns only what the
+	/// context of the host tells.
 	///
 	/// The server then answers the message. Its reply goes out with 200, but
 	/// for the errors that refuse a request before its method runs:

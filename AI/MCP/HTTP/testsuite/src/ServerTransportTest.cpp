@@ -33,6 +33,12 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketStream.h"
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+#include "TestTLS.h"
+#include "Poco/Net/Context.h"
+#include "Poco/Net/SecureServerSocket.h"
+#include "Poco/Net/SecureStreamSocket.h"
+#endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
@@ -376,6 +382,9 @@ namespace
 			start(new FunctionFactory(function), autoDecodeHeaders);
 		}
 
+		Endpoint(Server& server, const Poco::Net::ServerSocket& socket);
+			/// An endpoint on a listening socket of the caller, e.g. one for TLS.
+
 		~Endpoint()
 		{
 			// The handlers use what the test owns: none may outlive it.
@@ -436,9 +445,9 @@ namespace
 		}
 
 	private:
-		void start(Poco::Net::HTTPRequestHandlerFactory::Ptr pFactory, bool autoDecodeHeaders = false, const Poco::Timespan& timeout = Poco::Timespan())
+		void start(Poco::Net::HTTPRequestHandlerFactory::Ptr pFactory, bool autoDecodeHeaders = false, const Poco::Timespan& timeout = Poco::Timespan(),
+			const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)))
 		{
-			Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
 			_port = socket.address().port();
 			Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
 			pParams->setAutoDecodeHeaders(autoDecodeHeaders);
@@ -451,6 +460,12 @@ namespace
 		Poco::ThreadPool _pool;
 		std::unique_ptr<Poco::Net::HTTPServer> _pServer;
 	};
+
+
+	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
+	{
+		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
+	}
 
 
 	std::string firstText(const Object::Ptr& pReply)
@@ -2094,6 +2109,57 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 }
 
 
+void ServerTransportTest::testFailedWriteCancelsOverTLS()
+{
+	// Over TLS a write that fails tells the handler that its client has gone.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	Server server;
+	buildServer(server);
+	Poco::Event left;
+	Poco::Event ended;
+	std::atomic<bool> cancelledBefore{false};
+	std::atomic<bool> cancelled{false};
+	Tool steps;
+	steps.name = "steps";
+	steps.handler = [&left, &ended, &cancelledBefore, &cancelled](const Object::Ptr&, const RequestContext& context)
+	{
+		double step = 1;
+		context.progress(step);
+		cancelledBefore = context.isCancelled();
+		if (left.tryWait(10000))
+		{
+			const Poco::Clock since;
+			while (!context.isCancelled() && !since.isElapsed(10 * Poco::Clock::resolution()))
+			{
+				context.progress(++step);
+				Poco::Thread::yield();
+			}
+			cancelled = context.isCancelled();
+		}
+		ended.set();
+		return ToolResult();
+	};
+	server.registerTool(steps);
+	Endpoint endpoint(server, Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+	{
+		const Release leaving(left);
+		const std::string bytes = bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps"));
+		const Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+		Poco::Net::SecureStreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()), pContext);
+		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		// The head of the event stream comes with the first notification.
+		char head = 0;
+		assertEqual(1, socket.receiveBytes(&head, 1));
+		socket.abort();
+	}
+	assertTrue(ended.tryWait(25000));
+	assertTrue(!cancelledBefore);
+	assertTrue(cancelled);
+#endif
+}
+
+
 void ServerTransportTest::testRepliesWhenLogChannelThrows()
 {
 	// Each of these requests makes the transport log, and gets its reply.
@@ -2421,6 +2487,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testKeepAliveRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testOtherListenErrorIsNot503);
 	CppUnit_addTest(pSuite, ServerTransportTest, testClientLeavesDuringProgress);
+	CppUnit_addTest(pSuite, ServerTransportTest, testFailedWriteCancelsOverTLS);
 	CppUnit_addTest(pSuite, ServerTransportTest, testRepliesWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, ServerTransportTest, testProgressWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, ServerTransportTest, testContext);

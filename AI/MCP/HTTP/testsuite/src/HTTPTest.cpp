@@ -26,15 +26,13 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/NetException.h"
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+#include "TestTLS.h"
 #include "Poco/Net/Context.h"
 #include "Poco/Net/HTTPSClientSession.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/SecureStreamSocket.h"
-#include "Poco/Crypto/EVPPKey.h"
-#include "Poco/Crypto/X509Certificate.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Clock.h"
-#include "Poco/Environment.h"
 #include "Poco/Runnable.h"
 #include "Poco/Thread.h"
 #endif
@@ -214,17 +212,6 @@ namespace
 
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
-	Poco::Net::Context::Ptr serverContext()
-		/// A server context with the test certificate of NetSSL_OpenSSL.
-	{
-		const std::string pem = Poco::Environment::get("POCO_BASE") + "/NetSSL_OpenSSL/testsuite/any.pem";
-		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_SERVER_USE, "", "", "", Poco::Net::Context::VERIFY_NONE);
-		pContext->useCertificate(Poco::Crypto::X509Certificate(pem));
-		pContext->usePrivateKey(Poco::Crypto::EVPPKey("", pem, "secret"));
-		return pContext;
-	}
-
-
 	class TrickleHeadServer: public Poco::Runnable
 		/// An https server for one request that trickles an answer head that
 		/// never ends, and records how the client ends the connection.
