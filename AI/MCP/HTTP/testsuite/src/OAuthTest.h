@@ -33,6 +33,9 @@ public:
 	void testRegistration();
 	void testApplicationType();
 	void testRegisteredScopes();
+	void testScopeNotRegistered();
+	void testWidenedClientUnknown();
+	void testWidenedClientDropped();
 	void testRegistrationRefused();
 	void testTokenEndpointAuthentication();
 	void testScopes();

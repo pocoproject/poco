@@ -663,6 +663,23 @@ namespace
 	}
 
 
+	[[nodiscard]] bool isSame(const OAuthClient::Registration& first, const OAuthClient::Registration& second)
+		/// Returns true if both have the same client id at the same
+		/// authorization server.
+	{
+		return first.issuer == second.issuer && first.clientId == second.clientId;
+	}
+
+
+	[[nodiscard]] bool mayAskFor(const OAuthClient::Registration& client, const std::string& scope)
+		/// Returns true if the client named the scopes when it registered
+		/// itself, or if it named none.
+	{
+		const std::vector<std::string> registered = words(client.scope);
+		return registered.empty() || std::ranges::all_of(words(scope), [&registered](const std::string& wanted) { return contains(registered, wanted); });
+	}
+
+
 	[[nodiscard]] std::string pathOf(const Poco::URI& uri)
 		/// The path of an http or https URL. An empty one is the same as "/"
 		/// (RFC 3986, section 6.2.3), which is what a browser asks for.
@@ -777,6 +794,7 @@ void OAuthClient::setRegisteredClient(const Registration& registration)
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	++_generation;
 	_registered = registration;
+	_widened = Registration();
 	_unanswered = 0;
 }
 
@@ -793,7 +811,8 @@ void OAuthClient::unregister(const Flow& flow, const Registration& client)
 	// Only what the client registered itself can be registered again.
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	requireCurrent(flow);
-	if (_registered.issuer == client.issuer && _registered.clientId == client.clientId) _registered = Registration();
+	if (isSame(_registered, client)) _registered = Registration();
+	if (isSame(_widened, client)) _widened = Registration();
 }
 
 
@@ -803,6 +822,7 @@ void OAuthClient::forget()
 	++_generation;
 	_tokens = Tokens();
 	_registered = Registration();
+	_widened = Registration();
 	_unanswered = 0;
 	_requestedScopes.clear();
 	_refreshed.clear();
@@ -886,8 +906,8 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	// token of too small a scope needs the user, and so does one the server
 	// refuses right after its renewal.
 	const bool refreshable = !insufficient && !held.refreshedInVain && !held.tokens.refreshToken.empty();
-	if (refreshable && refresh(flow, registration(flow), held.tokens)) return;
-	authorizeUser(flow, registration(flow));
+	if (refreshable && refresh(flow, registration(flow, std::string()), held.tokens)) return;
+	authorizeUser(flow, registration(flow, flow.scope));
 }
 
 
@@ -914,7 +934,7 @@ void OAuthClient::renew()
 		Challenge remembered;
 		remembered.resourceMetadata = _resourceMetadata;
 		const Held held = discover(flow, remembered, std::string());
-		if (!held.tokens.refreshToken.empty()) (void) refresh(flow, registration(flow), held.tokens);
+		if (!held.tokens.refreshToken.empty()) (void) refresh(flow, registration(flow, std::string()), held.tokens);
 	}
 	catch (const std::exception&)
 	{
@@ -1122,7 +1142,7 @@ OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::str
 }
 
 
-OAuthClient::Registration OAuthClient::registration(const Flow& flow)
+OAuthClient::Registration OAuthClient::registration(const Flow& flow, const std::string& scope)
 {
 	const Server& server = flow.server;
 	// A client the application registered with this authorization server
@@ -1146,12 +1166,21 @@ OAuthClient::Registration OAuthClient::registration(const Flow& flow)
 		// did not come back the last time, the client registers itself
 		// again. It does so ever more rarely as long as that goes on, for
 		// an application may have no user to ask, and not while it holds a
-		// refresh token, which is good for this client id only.
+		// refresh token, which is good for this client id only. A server may
+		// also hold a client to the scopes it named (RFC 7591, section 2).
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		requireCurrent(flow);
+		const bool unanswered = std::has_single_bit(_unanswered);
 		if (_registered.issuer == server.issuer) registered = _registered;
-		const bool doubtful = _tokens.refreshToken.empty() && std::has_single_bit(_unanswered);
-		if (!registered.clientId.empty() && !doubtful) return registered;
+		if (!registered.clientId.empty() && mayAskFor(registered, scope))
+		{
+			if (!unanswered || !_tokens.refreshToken.empty()) return registered;
+		}
+		else if (!_widened.clientId.empty() && _widened.issuer == server.issuer && mayAskFor(_widened, scope))
+		{
+			registered = _widened;
+			if (!unanswered) return registered;
+		}
 	}
 	try
 	{
@@ -1161,7 +1190,7 @@ OAuthClient::Registration OAuthClient::registration(const Flow& flow)
 	{
 		if (registered.clientId.empty()) throw;
 		// The server may know the client id, and the user only have closed
-		// the browser.
+		// the browser; and it may grant scopes the client did not name.
 		return registered;
 	}
 }
@@ -1185,9 +1214,11 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	std::vector<std::string> scopes{flow.registrationScope};
 	if (scopes.back() != flow.scope) scopes.push_back(flow.scope);
 	if (!scopes.back().empty()) scopes.push_back(std::string());
+	Registration registered;
 	Answer answer;
 	for (const std::string& scope: scopes)
 	{
+		registered.scope = scope;
 		request.body = registrationDocument(_params, scope);
 		answer = send(_params, request, requestDeadline(flow));
 		if (!isClientError(answer.status)) break;
@@ -1198,14 +1229,14 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	{
 		throw OAuthException("The authorization server did not register the client", failure(answer));
 	}
-	Registration registered;
 	registered.issuer = server.issuer;
 	registered.clientId = text(pRegistered, "client_id");
 	registered.clientSecret = text(pRegistered, "client_secret");
 	registered.tokenEndpointAuthMethod = text(pRegistered, "token_endpoint_auth_method");
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	requireCurrent(flow);
-	_registered = registered;
+	const bool inUse = !_registered.clientId.empty() && !_tokens.refreshToken.empty();
+	(inUse ? _widened : _registered) = registered;
 	return registered;
 }
 
@@ -1369,6 +1400,7 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	// A refresh that issues no new refresh token leaves the old one good.
 	if (tokens.refreshToken.empty() && refreshed) tokens.refreshToken = grant.at("refresh_token");
 	_tokens = tokens;
+	if (isSame(_widened, client)) _registered = std::exchange(_widened, Registration());
 	_nextRenewal = 0;
 	// The next authorization asks for these scopes again, also when the server granted fewer.
 	if (!refreshed) _requestedScopes = words(scope);

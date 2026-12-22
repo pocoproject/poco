@@ -1370,6 +1370,135 @@ void OAuthTest::testRegisteredScopes()
 }
 
 
+void OAuthTest::testScopeNotRegistered()
+{
+	// The server grants a client only the scopes it named, and a request
+	// needs one the resource does not list: the client registers itself
+	// again.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.refreshTokens = true;
+		settings.scopesSupported = "[\"read\"]";
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer");
+	const OAuthClient::Registration first = pOAuth->registeredClient();
+	const OAuthClient::Tokens firstTokens = pOAuth->tokens();
+	assertEqual(std::string("read"), first.scope);
+	pOAuth->authorize(403, wider, pOAuth->accessToken());
+	assertEqual(std::string("read write"), pOAuth->tokens().scope);
+	assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+	assertEqual(std::string("read write"), pOAuth->registeredClient().scope);
+	// The new refresh token is good for the new client id.
+	expire(*pOAuth);
+	pOAuth->renew();
+	assertEqual(std::string("token-3"), pOAuth->accessToken());
+
+	// So does one that was given the client id of an earlier run. Without
+	// the scopes it does not know what the client named.
+	const std::shared_ptr<OAuthClient> pLater = host.oauth();
+	pLater->setRegisteredClient(first);
+	pLater->setTokens(firstTokens);
+	pLater->authorize(403, wider, pLater->accessToken());
+	assertEqual(std::string("dynamic-3"), pLater->registeredClient().clientId);
+	OAuthClient::Registration unnamed = first;
+	unnamed.scope.clear();
+	pLater->setRegisteredClient(unnamed);
+	try
+	{
+		pLater->authorize(403, wider, pLater->accessToken());
+		fail("the server does not grant the scope to that client");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(3, host.registrations);
+
+	// Where the server does not register the client again, it may still grant
+	// the scope to the one it knows.
+	AuthorizationHost lenient;
+	lenient.set([](Settings& settings) { settings.refreshTokens = true; });
+	const std::shared_ptr<OAuthClient> pKnown = lenient.oauth();
+	pKnown->authorize(401, "Bearer scope=\"read\"");
+	lenient.set([](Settings& settings) { settings.registrationStatus = 403; });
+	pKnown->authorize(403, wider, pKnown->accessToken());
+	assertEqual(std::string("read write"), pKnown->tokens().scope);
+	assertEqual(std::string("dynamic-1"), pKnown->registeredClient().clientId);
+}
+
+
+void OAuthTest::testWidenedClientUnknown()
+{
+	// The authorization server forgets the client id it gave the client for
+	// a wider scope, before the user goes there or before it issues the
+	// tokens: the client registers itself once more, although it has a
+	// refresh token for the client id it had before.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	for (const bool beforeTokens: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		bool forgets = false;
+		host.onToken = [&host, &forgets]() { if (forgets) host.forgetClient("dynamic-2"); };
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &forgets, beforeTokens](const std::string& url)
+		{
+			if (forgets && !beforeTokens) host.forgetClient("dynamic-2");
+			return host.authorize(url);
+		});
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		forgets = true;
+		try
+		{
+			oauth.authorize(403, wider, oauth.accessToken());
+			fail("the server does not know the client id");
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+		assertEqual(std::string("dynamic-1"), oauth.registeredClient().clientId);
+		oauth.authorize(403, wider, oauth.accessToken());
+		assertEqual(std::string("read write"), oauth.tokens().scope);
+		assertEqual(std::string("dynamic-3"), oauth.registeredClient().clientId);
+	}
+}
+
+
+void OAuthTest::testWidenedClientDropped()
+{
+	// The user declines a wider scope. What the application then does with
+	// the client id also counts for the one the client got for that scope.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	for (const bool forgets: {true, false})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		host.addClient("kept");
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+		try
+		{
+			pOAuth->authorize(403, wider, pOAuth->accessToken());
+			fail("the user declines");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(2, host.registrations);
+		host.set([](Settings& settings) { settings.redirectError.clear(); });
+		if (forgets) pOAuth->forget();
+		else pOAuth->setRegisteredClient(OAuthClient::Registration{host.issuer(), "kept", "", "", "read"});
+		pOAuth->authorize(403, wider, pOAuth->accessToken());
+		assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
+	}
+}
+
+
 void OAuthTest::testRegistrationRefused()
 {
 	// A server that does not know every scope the resource lists gets a
@@ -1608,7 +1737,8 @@ void OAuthTest::testStepUp()
 	assertEqual(std::size_t(4), host.bearers.size());
 	assertEqual(std::string("token-1"), host.bearers[2]);
 	assertEqual(std::string("token-2"), host.bearers[3]);
-	assertEqual(1, host.registrations);
+	// The first registration did not name the scope.
+	assertEqual(2, host.registrations);
 }
 
 
@@ -2841,6 +2971,30 @@ void OAuthTest::testBrowserClosed()
 		assertEqual(testCase.clientId, pOAuth->registeredClient().clientId);
 	}
 
+	// A client id the application gives the client is as good as it says.
+	AuthorizationHost known;
+	known.addClient("kept");
+	bool closes = true;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	OAuthClient oauth(Poco::URI(known.endpoint()), params, [&known, &closes](const std::string& url)
+	{
+		if (closes) throw Poco::TimeoutException("the browser did not come back");
+		return known.authorize(url);
+	});
+	try
+	{
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		fail("the browser did not come back");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	closes = false;
+	oauth.setRegisteredClient(OAuthClient::Registration{known.issuer(), "kept", "", "", "read"});
+	oauth.authorize(401, "Bearer scope=\"read\"");
+	assertEqual(std::string("kept"), oauth.registeredClient().clientId);
+
 	// An answer that refuses the authorization is one of a server that knows
 	// the client id.
 	AuthorizationHost host;
@@ -2859,7 +3013,7 @@ void OAuthTest::testStepUpDeclined()
 {
 	// A user who is signed in closes the browser when a request needs a
 	// wider scope: the client keeps its id, as its refresh token is good for
-	// no other.
+	// no other, until the user accepts.
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.refreshTokens = true; });
 	bool declines = false;
@@ -2881,10 +3035,23 @@ void OAuthTest::testStepUpDeclined()
 	host.set([](Settings& settings) { settings.requiredScope.clear(); });
 	host.revoke("token-1");
 	assertTrue(served(client));
+	assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("refresh_token"), host.tokenRequests.back()["grant_type"]);
+		assertEqual(std::string("dynamic-1"), host.tokenRequests.back()["client_id"]);
+	}
+
+	declines = false;
+	host.set([](Settings& settings) { settings.requiredScope = "write"; });
+	assertTrue(served(client));
+	host.revoke("token-3");
+	assertTrue(served(client));
 	Poco::FastMutex::ScopedLock lock(host.mutex);
-	assertEqual(1, host.registrations);
 	assertEqual(std::string("refresh_token"), host.tokenRequests.back()["grant_type"]);
-	assertEqual(std::string("dynamic-1"), host.tokenRequests.back()["client_id"]);
+	assertEqual(pOAuth->registeredClient().clientId, host.tokenRequests.back()["client_id"]);
+	// The one of the beginning, and the one that the user accepted.
+	assertEqual(std::size_t(2), host.authorizations.size());
 }
 
 
@@ -3488,7 +3655,7 @@ void OAuthTest::testTokenNotSentToAuthorizationServer()
 	host.revoke("token-2");
 	assertEqual(std::string("again"), echo(client, "again"));
 	Poco::FastMutex::ScopedLock lock(host.mutex);
-	assertEqual(1, host.registrations);
+	assertEqual(2, host.registrations);
 	assertEqual(std::size_t(3), host.tokenRequests.size());
 	assertEqual(std::string("refresh_token"), host.tokenRequests[2]["grant_type"]);
 	assertFalse(host.authorizationHeaders.empty());
@@ -3894,6 +4061,9 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRegistration);
 	CppUnit_addTest(pSuite, OAuthTest, testApplicationType);
 	CppUnit_addTest(pSuite, OAuthTest, testRegisteredScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testScopeNotRegistered);
+	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientUnknown);
+	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientDropped);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);

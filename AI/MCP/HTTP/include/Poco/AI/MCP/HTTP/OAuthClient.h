@@ -74,13 +74,15 @@ class AIMCPHTTP_API OAuthClient
 	///     names the scopes the client asks for and the others the metadata
 	///     of the resource lists, as a server may hold the client to them;
 	///     if the server refuses it, those the client asks for, or none. The
-	///     client registers itself again if the token endpoint does not know
-	///     the client id from its registration any more. The authorization
-	///     endpoint only shows the user an error page then: after an
-	///     authorization the browser did not come back from, the client
-	///     registers itself again as well, ever more rarely while that goes
-	///     on, unless it has a refresh token, which is good for the old
-	///     client id only.
+	///     client registers itself again when it needs a scope it did not
+	///     name. It goes on using the old client id, for which alone its
+	///     refresh token is good, until it has tokens for the new one. The
+	///     client also registers itself again if the token endpoint does not
+	///     know the client id from its registration any more. The
+	///     authorization endpoint only shows the user an error page then:
+	///     after an authorization the browser did not come back from, the
+	///     client registers itself again as well, ever more rarely while
+	///     that goes on, unless it has a refresh token for the client id.
 	///   - It asks for a refresh of the tokens it has, where it has a
 	///     refresh token. If it has none, or the authorization server
 	///     refuses it, it has the authorization handler of the application
@@ -168,6 +170,11 @@ public:
 			/// client_secret_basic, client_secret_post or none. When empty,
 			/// a client with a secret uses the first of the two that the
 			/// authorization server supports, and one without uses none.
+
+		std::string scope = {};
+			/// The scopes the client named when it registered itself,
+			/// separated by spaces; empty if it named none, or if the
+			/// application registered it.
 	};
 
 	struct Tokens
@@ -344,13 +351,16 @@ public:
 
 	[[nodiscard]] Registration registeredClient() const;
 		/// Returns the client id the client got by registering itself with
-		/// an authorization server; an empty registration if it has none.
+		/// an authorization server; an empty registration if it has none. It
+		/// may be another one after an authorization.
 
 	void setRegisteredClient(const Registration& registration);
 		/// Gives the client a client id it got by registering itself
-		/// earlier. It is used with the authorization server that is its
-		/// issuer, and the client registers itself again if that server
-		/// knows the client id no more. An application that ends after an
+		/// earlier, with the scopes it named then: without them it does not
+		/// register itself again when it needs others. The client id is used
+		/// with the authorization server that is its issuer, and the client
+		/// registers itself again if that server knows the client id no
+		/// more. An application that ends after an
 		/// authorization the browser did not come back from does not give
 		/// the client id back in its next run, as the server may not know
 		/// it. Ends an authorization or a renewal that has begun.
@@ -385,9 +395,11 @@ private:
 		/// Throws if forget(), setTokens() or setRegisteredClient() has been
 		/// called since the flow began. Called with _mutex locked.
 	[[nodiscard]] Held heldFor(const Flow& flow, const std::string& refusedToken);
-	[[nodiscard]] Registration registration(const Flow& flow);
+	[[nodiscard]] Registration registration(const Flow& flow, const std::string& scope);
 		/// Returns the client id for the authorization server, and registers
-		/// the client if it has none, or one the server may not know.
+		/// the client if it has none, one the server may not know, or one
+		/// that was registered without a scope of the request; the scope is
+		/// empty for a refresh.
 	[[nodiscard]] Registration registerClient(const Flow& flow);
 	void unregister(const Flow& flow, const Registration& client);
 		/// Drops a client id the authorization server does not know, if the
@@ -412,6 +424,10 @@ private:
 		/// keeps its result only if the count is still that of its beginning.
 	Tokens _tokens;
 	Registration _registered;
+	Registration _widened;
+		/// The client id of a registration with more scopes. It takes the
+		/// place of _registered with the first tokens issued to it: until
+		/// then the refresh token is good for the old one only.
 	unsigned _unanswered = 0;
 		/// How many times in a row the user was sent to the authorization
 		/// server, and the browser did not come back with its answer.
