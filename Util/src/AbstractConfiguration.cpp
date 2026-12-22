@@ -19,6 +19,10 @@
 #include "Poco/NumberParser.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
+#include <cstddef>
+#include <map>
+#include <optional>
+#include <utility>
 
 
 using Poco::Mutex;
@@ -443,6 +447,9 @@ namespace
 	constexpr int MAX_RESOLVED_REFERENCES = 1000;
 	// Bounds the text that resolved references add to one value.
 	constexpr std::size_t MAX_EXPANDED_SIZE = 1024*1024;
+	// Bound the work for referenced values that add little or no text.
+	constexpr int MAX_UNRESOLVED_REFERENCES = 10000;
+	constexpr std::size_t MAX_PARSED_SIZE = 2*1024*1024;
 
 	class AutoCounter
 	{
@@ -461,6 +468,24 @@ namespace
 		int& _count;
 	};
 }
+
+
+struct AbstractConfiguration::Expansion
+	/// The state of the expansion of one value, shared by all nesting levels.
+{
+	const int depth;
+		/// The value of _depth for the expanded value itself.
+	int resolvedReferences = 0;
+	int unresolvedReferences = 0;
+		/// Counts only the references in referenced values.
+	std::size_t expandedSize = 0;
+		/// The size of the text that references add to the value.
+	std::size_t parsedSize = 0;
+		/// The size of the referenced values, counted at each reference.
+	std::map<std::string, std::optional<std::string>> values{};
+		/// The raw values of the referenced properties. A property that
+		/// does not exist has no value.
+};
 
 
 std::string AbstractConfiguration::expand(const std::string& value) const
@@ -517,14 +542,13 @@ std::string AbstractConfiguration::internalExpand(const std::string& value) cons
 	if (it == end) return value;
 
 	std::string result(value.begin(), it);
-	int references = 0;
-	std::size_t size = 0;
-	uncheckedExpand(it, end, result, references, size);
+	Expansion expansion{_depth};
+	uncheckedExpand(it, end, result, expansion);
 	return result;
 }
 
 
-void AbstractConfiguration::uncheckedExpand(std::string::const_iterator it, std::string::const_iterator end, std::string& result, int& references, std::size_t& size) const
+void AbstractConfiguration::uncheckedExpand(std::string::const_iterator it, std::string::const_iterator end, std::string& result, Expansion& expansion) const
 {
 	while (it != end)
 	{
@@ -553,21 +577,34 @@ void AbstractConfiguration::uncheckedExpand(std::string::const_iterator it, std:
 					else prop += *it++;
 				}
 				if (it != end) ++it;
-				std::string propValue;
-				if (getRaw(prop, propValue))
+				// A lookup can be expensive, for example in a large XML document.
+				const auto [itValue, isNew] = expansion.values.try_emplace(std::move(prop));
+				auto& [name, propValue] = *itValue;
+				if (isNew)
+				{
+					std::string rawValue;
+					if (getRaw(name, rawValue)) propValue = std::move(rawValue);
+				}
+				if (propValue.has_value())
 				{
 					// The depth limit alone does not bound the work: values with k references
 					// each, nested to the maximum depth, cause k^MAX_REFERENCE_DEPTH lookups.
-					if (++references > MAX_RESOLVED_REFERENCES) throw CircularReferenceException("Too many property references encountered");
+					if (++expansion.resolvedReferences > MAX_RESOLVED_REFERENCES) throw CircularReferenceException("Too many property references encountered");
 					// The nested expansion has counted the text of its own references, which is
 					// part of the text that this reference adds.
-					const std::size_t sizeBefore = size;
+					const std::size_t sizeBefore = expansion.expandedSize;
 					const std::size_t resultLength = result.size();
 					AutoCounter counter(_depth);
 					if (_depth > MAX_REFERENCE_DEPTH) throw CircularReferenceException("Too many property references encountered");
-					uncheckedExpand(propValue.begin(), propValue.end(), result, references, size);
-					size = sizeBefore + (result.size() - resultLength);
-					if (size > MAX_EXPANDED_SIZE) throw DataException("Expanded property value too long");
+					expansion.parsedSize += propValue->size();
+					if (expansion.parsedSize > MAX_PARSED_SIZE) throw DataException("Referenced property values too long");
+					uncheckedExpand(propValue->begin(), propValue->end(), result, expansion);
+					expansion.expandedSize = sizeBefore + (result.size() - resultLength);
+					if (expansion.expandedSize > MAX_EXPANDED_SIZE) throw DataException("Expanded property value too long");
+				}
+				else if (_depth > expansion.depth && ++expansion.unresolvedReferences > MAX_UNRESOLVED_REFERENCES)
+				{
+					throw CircularReferenceException("Too many property references encountered");
 				}
 				else if (haveDefault)
 				{
@@ -576,7 +613,7 @@ void AbstractConfiguration::uncheckedExpand(std::string::const_iterator it, std:
 				else
 				{
 					result.append("${");
-					result.append(prop);
+					result.append(name);
 					result.append("}");
 				}
 			}
