@@ -65,6 +65,7 @@
 #include <istream>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <algorithm>
 #include <set>
@@ -105,6 +106,8 @@ namespace
 	{
 		Poco::FastMutex mutex;
 		std::vector<std::string> models{"m1", "m2"};
+		std::map<std::string, std::vector<std::string>> ownModels;
+			/// The models of the servers that have others, by their base URLs.
 		std::function<void (const std::string& baseUrl)> onListing;
 			/// Called when a server is asked for its models.
 		std::set<std::string> unreachable;
@@ -294,7 +297,8 @@ namespace
 			}
 		}
 		Poco::FastMutex::ScopedLock lock(_pState->mutex);
-		return _pState->models;
+		const auto it = _pState->ownModels.find(_baseUrl);
+		return it != _pState->ownModels.end() ? it->second : _pState->models;
 	}
 
 
@@ -1324,6 +1328,55 @@ void ChatServiceTest::testFailover()
 	service.chat(conversation, who("alice"), "c1", none.sink());
 	assertEqual(std::string("error,done"), none.types());
 	assertTrue(none.list[0]->getValue<std::string>("content").find("No server") != std::string::npos);
+}
+
+
+void ChatServiceTest::testModelsOfAnotherServer()
+{
+	// The servers of a provider may have different models. A turn without a
+	// selected model takes one of the server it goes to.
+	auto pState = std::make_shared<FakeState>();
+	pState->ownModels["http://b:11434/v1"] = {"x1"};
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = "http://[server]:11434/v1";
+	lab.servers = {"a", "b"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), fakeParams(pState));
+	Array conversation = conversationOf("hi");
+	Events first;
+	service.chat(conversation, who("alice"), "c1", first.sink());
+	assertEqual(std::string("http://a:11434/v1|m1"), pState->called().back());
+	const auto loseServer = [&service, &conversation, &pState](const std::string& baseUrl)
+	{
+		pState->unreachable = {baseUrl};
+		pState->connectFails = true;
+		Events lost;
+		service.chat(conversation, who("alice"), "c1", lost.sink());
+		pState->connectFails = false;
+		return lost.types();
+	};
+	assertEqual(std::string("error,done"), loseServer("http://a:11434/v1"));
+	Events moved;
+	service.chat(conversation, who("alice"), "c1", moved.sink());
+	assertEqual(std::string("text,done"), moved.types());
+	assertEqual(std::string("http://b:11434/v1|x1"), pState->called().back());
+
+	// When it does not list them, nobody knows one.
+	assertEqual(std::string("error,done"), loseServer("http://b:11434/v1"));
+	pState->unlisted = {"http://a:11434/v1"};
+	const std::size_t calls = pState->called().size();
+	Events unknown;
+	service.chat(conversation, who("alice"), "c1", unknown.sink());
+	assertEqual(std::string("error,done"), unknown.types());
+	assertTrue(unknown.list[0]->getValue<std::string>("content").find("did not list its models") != std::string::npos);
+	assertEqual(calls, pState->called().size());
+
+	// Those the host has set are for all servers.
+	lab.models = {"m9"};
+	service.configure({lab});
+	Events configured;
+	service.chat(conversation, who("alice"), "c1", configured.sink());
+	assertEqual(std::string("text,done"), configured.types());
+	assertEqual(std::string("http://a:11434/v1|m9"), pState->called().back());
 }
 
 
@@ -3726,6 +3779,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelsKeptWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoModel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
+	CppUnit_addTest(pSuite, ChatServiceTest, testModelsOfAnotherServer);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsChangeDuringListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testServerKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);

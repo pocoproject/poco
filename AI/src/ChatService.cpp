@@ -320,18 +320,18 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		refuse("No provider is enabled");
 		return;
 	}
-	if (model.empty())
+	const auto takeModel = [&refuse, &settings, &model](const Listing& listing)
+		// Takes the first model of the listing. Without one the turn is
+		// refused, and the result is false.
 	{
-		const Listing listing = modelsOf(settings->name, *pCancellation);
-		if (listing.models.empty())
-		{
-			if (listing.pending) refuse("The provider " + settings->name + " is being asked for its models; try again");
-			else if (listing.failure) refuse("The provider " + settings->name + " did not list its models, and none is selected", *listing.failure);
-			else refuse("The provider " + settings->name + " lists no models, and none is selected");
-			return;
-		}
-		model = listing.models.front();
-	}
+		if (!listing.models.empty()) model = listing.models.front();
+		else if (listing.pending) refuse("The provider " + settings->name + " is being asked for its models; try again");
+		else if (listing.failure) refuse("The provider " + settings->name + " did not list its models, and none is selected", *listing.failure);
+		else refuse("The provider " + settings->name + " lists no models, and none is selected");
+		return !listing.models.empty();
+	};
+	const bool isSelected = !model.empty();
+	if (!isSelected && !takeModel(modelsOf(settings->name, *pCancellation))) return;
 
 	std::string baseUrl = baseUrlOf(*settings);
 	if (hasPlaceholder(baseUrl))
@@ -356,6 +356,8 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 				refuse("No server of the provider " + settings->name + " answers", status->detail);
 				return;
 			}
+			// It may have other models than the server before it.
+			if (!isSelected && settings->models.empty() && !takeModel(listing)) return;
 		}
 		baseUrl = server;
 	}
