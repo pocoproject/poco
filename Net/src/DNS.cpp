@@ -15,6 +15,7 @@
 #include "Poco/Net/DNS.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/SocketAddress.h"
+#include "RequireNetwork.h"
 #include "Poco/Environment.h"
 #include "Poco/Error.h"
 #include "Poco/NumberFormatter.h"
@@ -73,6 +74,8 @@ HostEntry DNS::hostByName(const std::string& hostname, unsigned
 	// The resolver functions below stop at an embedded NUL.
 	if (hostname.find('\0') != std::string::npos) throw HostNotFoundException(hostname);
 
+	requireNetwork();
+
 #if defined(POCO_HAVE_LIBRESOLV)
 	Poco::ScopedReadRWLock readLock(resolverLock);
 #endif
@@ -117,6 +120,8 @@ HostEntry DNS::hostByAddress(const IPAddress& address, unsigned
 #endif
 							)
 {
+	requireNetwork();
+
 #if defined(POCO_HAVE_LIBRESOLV)
 	Poco::ScopedReadRWLock readLock(resolverLock);
 #endif
@@ -214,6 +219,7 @@ void DNS::reload()
 
 std::string DNS::hostName()
 {
+	requireNetwork();
 	char buffer[256];
 	int rc = gethostname(buffer, sizeof(buffer));
 	if (rc == 0)

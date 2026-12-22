@@ -15,6 +15,7 @@
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/StreamSocketImpl.h"
+#include "RequireNetwork.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
 #include "Poco/FileStream.h"
@@ -1617,6 +1618,7 @@ void SocketImpl::initSocket(int af, int type, int proto)
 {
 	poco_assert (_sockfd == POCO_INVALID_SOCKET);
 
+	requireNetwork();
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	_sockfd = ::WSASocketW(af, type, proto, nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
 #elif defined(SOCK_CLOEXEC)
