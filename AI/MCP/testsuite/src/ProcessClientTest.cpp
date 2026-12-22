@@ -25,6 +25,7 @@
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include "Poco/String.h"
+#include <atomic>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -118,6 +119,19 @@ namespace
 	std::vector<std::string> mode(const std::string& name)
 	{
 		return std::vector<std::string>(1, name);
+	}
+
+
+	[[nodiscard]] bool appears(const std::string& path)
+		/// Waits for a file that the server makes.
+	{
+		const Poco::Timestamp waiting;
+		while (!Poco::File(path).exists())
+		{
+			if (waiting.isElapsed(10 * Poco::Timestamp::resolution())) return false;
+			Poco::Thread::sleep(10);
+		}
+		return true;
 	}
 }
 
@@ -473,6 +487,39 @@ void ProcessClientTest::testServerStopsReading()
 }
 
 
+void ProcessClientTest::testCloseEndsRequest()
+{
+	// A request in flight ends when another thread closes the client, and not
+	// only when the server does: while it waits for the reply, and while it is
+	// being written, as one that is more than a pipe holds.
+	for (const unsigned size: {1u, 1024u * 1024u})
+	{
+		Poco::TemporaryFile arrived;
+		ProcessClient client(serverPath(), {"--deaf", arrived.path()});
+		std::atomic<bool> endedBeforeServer{false};
+		Poco::Thread requesting;
+		requesting.startFunc([&client, &endedBeforeServer, size]()
+		{
+			try
+			{
+				(void) client.callTool("echo", args("message", std::string(size, 'x')));
+			}
+			catch (const Poco::IOException&)
+			{
+				endedBeforeServer = Poco::Process::isRunning(client.id());
+			}
+			// close() still waits for the server to end.
+			if (endedBeforeServer) Poco::Process::kill(client.id());
+		});
+		const bool inFlight = appears(arrived.path());
+		(void) client.close();
+		requesting.join();
+		assertTrue(inFlight);
+		assertTrue(endedBeforeServer);
+	}
+}
+
+
 void ProcessClientTest::testProcessKeepsOutputOpen()
 {
 	// The server starts a process that keeps its standard output open and
@@ -598,6 +645,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testOversizedLine);
 	CppUnit_addTest(pSuite, ProcessClientTest, testFloodBeforeTheReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerStopsReading);
+	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsRequest);
 	CppUnit_addTest(pSuite, ProcessClientTest, testProcessKeepsOutputOpen);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCommandThatCannotRun);
 

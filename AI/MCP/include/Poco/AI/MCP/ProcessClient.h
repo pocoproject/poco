@@ -125,6 +125,9 @@ public:
 		/// Ends the server, as described above, and returns its exit code.
 		/// Does nothing but return the exit code if the client is closed.
 		///
+		/// Can be called while another thread waits for the reply to a
+		/// request, which then fails at once with a Poco::IOException.
+		///
 		/// Returns -1 if the exit code is lost, because this process ignores
 		/// SIGCHLD or collects its children itself (see
 		/// Poco::ProcessHandle::wait()). The server has ended then, and is
@@ -135,9 +138,10 @@ public:
 protected:
 	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
 		/// Throws Poco::IOException when the server is gone or ends before
-		/// the reply, Poco::TimeoutException when the request cannot be
-		/// written or answered within the client's timeout, and
-		/// Poco::ProtocolException for a line longer than the size limit.
+		/// the reply, or when the client is closed, Poco::TimeoutException
+		/// when the request cannot be written or answered within the
+		/// client's timeout, and Poco::ProtocolException for a line longer
+		/// than the size limit.
 
 private:
 	struct Reader;

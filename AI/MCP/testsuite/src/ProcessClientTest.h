@@ -39,6 +39,7 @@ public:
 	void testOversizedLine();
 	void testFloodBeforeTheReply();
 	void testServerStopsReading();
+	void testCloseEndsRequest();
 	void testProcessKeepsOutputOpen();
 	void testCommandThatCannotRun();
 

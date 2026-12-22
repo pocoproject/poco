@@ -57,6 +57,8 @@ struct ProcessClient::Reader
 		/// A line over the size limit came while the request was in flight.
 	bool ended = false;
 		/// The server's standard output is closed.
+	bool closing = false;
+		/// The client is being closed: the request in flight ends.
 };
 
 
@@ -319,6 +321,10 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, cons
 		{
 			throw Poco::IOException("Cannot write to the MCP server process");
 		}
+		if (_pWriter->closing)
+		{
+			throw Poco::IOException("The MCP server process is closed");
+		}
 		const Poco::Timespan left = timeout - Poco::Timespan(start.elapsed());
 		if (left.totalMilliseconds() <= 0)
 		{
@@ -416,6 +422,11 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 			{
 				_pReader->outstanding = Id();
 				throw Poco::ProtocolException("A message of the MCP server process exceeds the size limit, during " + method);
+			}
+			if (_pReader->closing)
+			{
+				_pReader->outstanding = Id();
+				throw Poco::IOException("The MCP server process is closed");
 			}
 			if (_pReader->ended)
 			{
@@ -529,6 +540,11 @@ int ProcessClient::close()
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		if (_closed) return _exitCode;
 		_closed = true;
+	}
+	{
+		Poco::Mutex::ScopedLock lock(_pReader->mutex);
+		_pReader->closing = true;
+		_pReader->ready.broadcast();
 	}
 	const Poco::Timespan grace = getGracePeriod();
 

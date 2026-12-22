@@ -26,7 +26,9 @@
 // request (SIGINT, and SIGBREAK on Windows), so that only a kill ends it.
 // With --interruptible it ignores the end of its input, and ends with exit
 // code 42 on the termination request. With --linger it serves nothing,
-// ignores the termination request and ends after 20 seconds.
+// ignores the termination request and ends after 20 seconds. With --deaf it
+// does the same, once it has read the beginning of its input, at most what
+// its stream buffers, and has made the file the next argument names.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -82,9 +84,14 @@ int main(int argc, char** argv)
 	const std::string mode = argc > 1 ? std::string(argv[1]) : std::string();
 	const bool stubborn = mode == "--stubborn";
 	const bool interruptible = mode == "--interruptible";
-	if (mode == "--linger")
+	if (mode == "--linger" || mode == "--deaf")
 	{
 		onTerminationRequest(SIG_IGN);
+		if (mode == "--deaf")
+		{
+			(void) std::cin.get();
+			std::ofstream made(argv[2]);
+		}
 		Poco::Thread::sleep(20000);
 		return 0;
 	}
