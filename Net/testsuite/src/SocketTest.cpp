@@ -42,6 +42,7 @@
 #include <functional>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -1640,6 +1641,43 @@ void SocketTest::testOptionsAfterShutdown()
 }
 
 
+void SocketTest::testPeerAddressAfterPeerReset()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket reset(server.address());
+	{
+		StreamSocket accepted = server.acceptConnection();
+		accepted.setLinger(true, 0);
+	}
+	assertTrue (reset.poll(Timespan(10, 0), Socket::SELECT_READ | Socket::SELECT_ERROR));
+
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_MAC_OS_X
+	try
+	{
+		static_cast<void>(reset.peerAddress());
+		fail("the peer has reset the connection - must throw");
+	}
+	catch (const NetException& exc)
+	{
+		assertTrue (exc.code() == POCO_ENOTCONN);
+	}
+#else
+	// Elsewhere getpeername() can report the reset itself, or still the address.
+	try
+	{
+		static_cast<void>(reset.peerAddress());
+	}
+	catch (const InvalidArgumentException&)
+	{
+		fail("the peer has reset the connection - must not throw InvalidArgumentException");
+	}
+	catch (const NetException&)
+	{
+	}
+#endif
+}
+
+
 void SocketTest::testKeepAliveParams()
 {
 	EchoServer echoServer;
@@ -2760,6 +2798,61 @@ void SocketTest::testSendRaisesNoSignal()
 }
 
 
+// Not on Windows: Winsock does not end a blocked send at a shutdown.
+void SocketTest::testShutdownEndsSendAfterPeerShutdownSend()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket client(server.address());
+	StreamSocket ss = server.acceptConnection();
+	ss.setReceiveTimeout(Timespan(5, 0));
+	client.shutdownSend();
+	char c = 0;
+	assertTrue (ss.receiveBytes(&c, 1) == 0);
+
+	std::atomic<int> sends{0};
+	Poco::Thread sender;
+	sender.startFunc([&ss, &sends]()
+	{
+		const std::vector<char> block(65536, 'x');
+		try
+		{
+			while (ss.sendBytes(block.data(), static_cast<int>(block.size())) > 0) ++sends;
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	// the client does not read, so the sender blocks
+	int current = 0;
+	const bool senderBlocked = CppUnit::waitForCondition([&sends, &current]
+	{
+		const int previous = std::exchange(current, sends.load());
+		return previous > 0 && previous == current;
+	}, 10000);
+
+	bool isShutDown = true;
+	try
+	{
+		ss.shutdown();
+	}
+	catch (Poco::Exception&)
+	{
+		isShutDown = false;
+	}
+	const bool senderEnded = sender.tryJoin(10000);
+
+	// ends the sender if the shutdown did not
+	client.setLinger(true, 0);
+	client.close();
+	sender.join();
+
+	assertTrue (senderBlocked);
+	assertTrue (isShutDown);
+	assertTrue (senderEnded);
+}
+
+
 void SocketTest::testReceiveInterruptedWithTimeout()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -3351,6 +3444,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testBufferSize);
 	CppUnit_addTest(pSuite, SocketTest, testOptions);
 	CppUnit_addTest(pSuite, SocketTest, testOptionsAfterShutdown);
+	CppUnit_addTest(pSuite, SocketTest, testPeerAddressAfterPeerReset);
 	CppUnit_addTest(pSuite, SocketTest, testKeepAliveParams);
 
 #if defined(POCO_TEST_DEPRECATED)
@@ -3390,6 +3484,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testSendRaisesNoSignal);
+	CppUnit_addTest(pSuite, SocketTest, testShutdownEndsSendAfterPeerShutdownSend);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveWaitAllInterruptedKeepsTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testSendInterruptedWithTimeout);

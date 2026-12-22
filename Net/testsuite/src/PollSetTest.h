@@ -56,6 +56,8 @@ public:
 	void testChangeWhilePollingDoesNotEndPoll();
 	void testWakeUpAfterAddWhilePolling();
 	void testResetIsReportedAsError();
+	void testHalfCloseIsNotReportedAsError();
+	void testShutdownSendIsNotReportedAsError();
 	void testReadableAndWritableIsOneEntry();
 	void testRemoveDeletesBothFilters();
 	void testErrorOnlyThenRead();

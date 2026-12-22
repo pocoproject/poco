@@ -48,6 +48,7 @@ public:
 	void testTimeout();
 	void testLowerTimeoutWhileIdle();
 	void testSocketWithoutImpl();
+	void testResetReportsError();
 
 	void setUp() override;
 	void tearDown() override;

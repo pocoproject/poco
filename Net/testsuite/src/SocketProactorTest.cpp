@@ -226,7 +226,8 @@ void SocketProactorTest::testTCPSocketProactor()
 	sw.restart();
 	while (!error)
 	{
-		if (sw.elapsedSeconds() > 1)
+		// Windows repeats a refused SYN, by default 4 times, 500 ms apart.
+		if (sw.elapsedSeconds() > 9)
 			fail("SocketProactor send completion timed out.", __LINE__, __FILE__);
 		(void) proactor.poll();
 	}
@@ -870,6 +871,40 @@ void SocketProactorTest::testSocketWithoutImpl()
 }
 
 
+void SocketProactorTest::testResetReportsError()
+{
+#if (defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)) && (POCO_OS != POCO_OS_NET_BSD)
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket s;
+	s.connect(server.address());
+	StreamSocket peer = server.acceptConnection();
+
+	std::atomic<int> receiveError(-1);
+	std::atomic<int> sendError(-1);
+	SocketProactor::Buffer buf(1, 0);
+	SocketProactor proactor(false);
+	proactor.addReceive(s, buf, [&](std::error_code err, int) { receiveError = err.value(); });
+	// The socket is polled for reading only: the reset completes the send.
+	proactor.addSend(s, SocketProactor::Buffer(1, 0), [&](std::error_code err, int) { sendError = err.value(); });
+	peer.setLinger(true, 0);
+	peer.close();
+
+	Stopwatch sw;
+	sw.start();
+	while (receiveError < 0 || sendError < 0)
+	{
+		if (sw.elapsedSeconds() > 4)
+			fail("SocketProactor error completion timed out.", __LINE__, __FILE__);
+		static_cast<void>(proactor.poll());
+	}
+	assertEqual (POCO_ECONNRESET, receiveError.load());
+	assertEqual (POCO_ECONNRESET, sendError.load());
+#else // the PollSet does not report a reset as an error
+	std::cout << "not supported";
+#endif
+}
+
+
 void SocketProactorTest::setUp()
 {
 }
@@ -902,6 +937,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testTimeout);
 	CppUnit_addTest(pSuite, SocketProactorTest, testLowerTimeoutWhileIdle);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
+	CppUnit_addTest(pSuite, SocketProactorTest, testResetReportsError);
 
 	return pSuite;
 }

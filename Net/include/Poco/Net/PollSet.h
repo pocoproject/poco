@@ -41,6 +41,9 @@ class Net_API PollSet
 	///
 	/// Note: Where PollSet uses kqueue, a PollSet created before fork()
 	/// can only be destroyed in the child process.
+	///
+	/// Note: Where PollSet uses wepoll (Windows), a reset by the peer is
+	/// reported as POLL_READ and POLL_ERROR, as on Linux.
 {
 public:
 	enum Mode

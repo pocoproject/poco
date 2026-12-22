@@ -186,7 +186,12 @@ public:
 					mode |= PollSet::POLL_READ;
 				if (_events[i].events & (EPOLLOUT | EPOLLWRNORM))
 					mode |= PollSet::POLL_WRITE;
+#ifdef WEPOLL_H_
+				// wepoll reports a connection reset by the peer as EPOLLHUP alone.
+				if (_events[i].events & (EPOLLERR | EPOLLHUP))
+#else
 				if (_events[i].events & EPOLLERR)
+#endif
 					mode |= PollSet::POLL_ERROR;
 				events.report(result, pSocketImpl, mode);
 			}

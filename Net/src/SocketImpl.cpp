@@ -627,6 +627,10 @@ void SocketImpl::shutdownNative(int how, bool cancelWaiting)
 	// without a look at it has a connection for the shutdown.
 	if (cancelWaiting) _aborted = true;
 	int rc = ::shutdown(sockfd, how);
+#if POCO_OS == POCO_OS_MAC_OS_X
+	// macOS refuses SHUT_RDWR after the peer has shut down its sending side.
+	if (rc != 0 && how == SHUTDOWN_BOTH && lastError() == POCO_ENOTCONN) rc = ::shutdown(sockfd, SHUTDOWN_SEND);
+#endif
 	const int err = (rc != 0) ? lastError() : POCO_ENOERR;
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	// The cancel comes after the shutdown: a call that begins too late for
@@ -1362,8 +1366,12 @@ SocketAddress SocketImpl::peerAddress()
 	int rc = ::getpeername(_sockfd, pSA, &saLen);
 	if (rc == 0)
 		return SocketAddress(pSA, saLen);
-	else
-		error();
+	int err = lastError();
+#if POCO_OS == POCO_OS_MAC_OS_X
+	// macOS reports EINVAL for a socket that has been shut down.
+	if (err == POCO_EINVAL) err = POCO_ENOTCONN;
+#endif
+	error(err);
 	return SocketAddress();
 }
 
