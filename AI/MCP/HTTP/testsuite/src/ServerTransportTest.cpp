@@ -384,8 +384,10 @@ namespace
 			start(new FunctionFactory(function), autoDecodeHeaders);
 		}
 
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 		Endpoint(Server& server, const Poco::Net::ServerSocket& socket);
 			/// An endpoint on a listening socket of the caller, e.g. one for TLS.
+#endif
 
 		~Endpoint()
 		{
@@ -452,10 +454,12 @@ namespace
 	};
 
 
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
 	{
 		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
 	}
+#endif
 
 
 	Answer Endpoint::exchange(const std::string& bytes) const
