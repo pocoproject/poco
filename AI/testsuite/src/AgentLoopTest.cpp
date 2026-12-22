@@ -52,6 +52,8 @@ namespace
 			/// The provider cannot be reached.
 		bool throwTimeout = false;
 			/// The server does not answer in time.
+		bool throwNumber = false;
+			/// The provider throws something that is no std::exception.
 		FailureCode errorCode = FailureCode::NONE;
 		Usage usage;
 		std::string stopDetail;
@@ -113,6 +115,7 @@ namespace
 			const Step step = _script[_round++];
 			if (step.throwException) throw Poco::Net::ConnectionRefusedException("connection refused");
 			if (step.throwTimeout) throw Poco::TimeoutException("no answer in time");
+			if (step.throwNumber) throw 42;
 			const bool rejected = !std::all_of(results.begin(), results.end(), isTaken);
 			if (rejected || step.errorCode != FailureCode::NONE)
 			{
@@ -396,22 +399,29 @@ void AgentLoopTest::testDoneOnEveryExit()
 
 void AgentLoopTest::testNoAnswer()
 {
-	// A call that throws something else than a network failure got no answer,
-	// e.g. in time: the provider was reached.
+	// A call that throws something else than a network failure, also what is
+	// no std::exception, got no answer, e.g. in time: the provider was
+	// reached.
 	Step timeout;
 	timeout.throwTimeout = true;
-	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{timeout});
-	ToolRegistry registry;
-	AgentLoop loop(pProvider, registry);
-	Array conversation = userTurn("go");
-	Recorder recorder;
-	loop.run(conversation, "", recorder.callback());
-	const AgentEvent* pError = recorder.first(AgentEvent::Type::FAILURE);
-	assertTrue(pError != nullptr);
-	assertTrue(pError->code == FailureCode::NO_ANSWER);
-	assertTrue(pError->content.find("no answer in time") != std::string::npos);
-	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
-	assertTrue(recorder.events.back().stopReason == StopReason::FAILURE);
+	Step number;
+	number.throwNumber = true;
+	const std::pair<Step, std::string> cases[] = {{timeout, "no answer in time"}, {number, "unknown exception"}};
+	for (const auto& [step, expected]: cases)
+	{
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{step});
+		ToolRegistry registry;
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		Recorder recorder;
+		loop.run(conversation, "", recorder.callback());
+		const AgentEvent* pError = recorder.first(AgentEvent::Type::FAILURE);
+		assertTrue(pError != nullptr);
+		assertTrue(pError->code == FailureCode::NO_ANSWER);
+		assertTrue(pError->content.find(expected) != std::string::npos);
+		assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+		assertTrue(recorder.events.back().stopReason == StopReason::FAILURE);
+	}
 }
 
 

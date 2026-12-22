@@ -373,6 +373,11 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 				failure = FailureCode::NO_ANSWER;
 				failureText = exc.what();
 			}
+			catch (...)
+			{
+				failure = FailureCode::NO_ANSWER;
+				failureText = "unknown exception";
+			}
 			if (failure != FailureCode::NONE)
 			{
 				done.stopReason = StopReason::FAILURE;
