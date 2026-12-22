@@ -218,15 +218,15 @@ CryptoStreamBuf* CryptoIOS::rdbuf()
 
 
 CryptoInputStream::CryptoInputStream(std::istream& istr, CryptoTransform::Ptr pTransform, std::streamsize bufferSize):
-	CryptoIOS(istr, pTransform, bufferSize),
-	std::istream(&_buf)
+	std::istream(&_buf),
+	CryptoIOS(istr, pTransform, bufferSize)
 {
 }
 
 
 CryptoInputStream::CryptoInputStream(std::istream& istr, Cipher& cipher, std::streamsize bufferSize):
-	CryptoIOS(istr, cipher.createEncryptor(), bufferSize),
-	std::istream(&_buf)
+	std::istream(&_buf),
+	CryptoIOS(istr, cipher.createEncryptor(), bufferSize)
 {
 }
 
@@ -242,15 +242,15 @@ CryptoInputStream::~CryptoInputStream()
 
 
 CryptoOutputStream::CryptoOutputStream(std::ostream& ostr, CryptoTransform::Ptr pTransform, std::streamsize bufferSize):
-	CryptoIOS(ostr, pTransform, bufferSize),
-	std::ostream(&_buf)
+	std::ostream(&_buf),
+	CryptoIOS(ostr, pTransform, bufferSize)
 {
 }
 
 
 CryptoOutputStream::CryptoOutputStream(std::ostream& ostr, Cipher& cipher, std::streamsize bufferSize):
-	CryptoIOS(ostr, cipher.createDecryptor(), bufferSize),
-	std::ostream(&_buf)
+	std::ostream(&_buf),
+	CryptoIOS(ostr, cipher.createDecryptor(), bufferSize)
 {
 }
 
@@ -272,8 +272,8 @@ void CryptoOutputStream::close()
 
 
 EncryptingInputStream::EncryptingInputStream(std::istream& istr, Cipher& cipher, std::streamsize bufferSize):
-	CryptoIOS(istr, cipher.createEncryptor(), bufferSize),
-	std::istream(&_buf)
+	std::istream(&_buf),
+	CryptoIOS(istr, cipher.createEncryptor(), bufferSize)
 {
 }
 
@@ -289,8 +289,8 @@ EncryptingInputStream::~EncryptingInputStream()
 
 
 EncryptingOutputStream::EncryptingOutputStream(std::ostream& ostr, Cipher& cipher, std::streamsize bufferSize):
-	CryptoIOS(ostr, cipher.createEncryptor(), bufferSize),
-	std::ostream(&_buf)
+	std::ostream(&_buf),
+	CryptoIOS(ostr, cipher.createEncryptor(), bufferSize)
 {
 }
 
@@ -312,8 +312,8 @@ void EncryptingOutputStream::close()
 
 
 DecryptingInputStream::DecryptingInputStream(std::istream& istr, Cipher& cipher, std::streamsize bufferSize):
-	CryptoIOS(istr, cipher.createDecryptor(), bufferSize),
-	std::istream(&_buf)
+	std::istream(&_buf),
+	CryptoIOS(istr, cipher.createDecryptor(), bufferSize)
 {
 }
 
@@ -329,8 +329,8 @@ DecryptingInputStream::~DecryptingInputStream()
 
 
 DecryptingOutputStream::DecryptingOutputStream(std::ostream& ostr, Cipher& cipher, std::streamsize bufferSize):
-	CryptoIOS(ostr, cipher.createDecryptor(), bufferSize),
-	std::ostream(&_buf)
+	std::ostream(&_buf),
+	CryptoIOS(ostr, cipher.createDecryptor(), bufferSize)
 {
 }
 

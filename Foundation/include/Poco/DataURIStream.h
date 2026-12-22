@@ -54,7 +54,9 @@ private:
 };
 
 
-class Foundation_API DataURIStream: public DataURIStreamIOS, public std::istream
+// std::istream comes before DataURIStreamIOS so that std::ios is initialized
+// before the DataURIStreamIOS constructor, which can throw, runs.
+class Foundation_API DataURIStream: public std::istream, public DataURIStreamIOS
 	/// An input stream for reading data from a data URI.
 	/// For example, when constructed from  "data:text/plain;base64,SGVsbG8sIFdvcmxkIQ%3D%3D" it reads "Hello, World!".
 {
