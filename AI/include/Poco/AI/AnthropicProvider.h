@@ -119,6 +119,11 @@ public:
 		/// in a new one. Text and image blocks are passed on, other blocks as
 		/// JSON text, and so is the structured content of a result without a
 		/// text block.
+		///
+		/// The API refuses an error result that is empty or holds anything but
+		/// text, and in any result an image without data. In place of such an
+		/// image the model gets a line of text that says what was left out; an
+		/// error without content says "The tool failed without a message."
 
 	[[nodiscard]] static Poco::JSON::Array::Ptr toAnthropicTools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Messages API tool format, with the cache

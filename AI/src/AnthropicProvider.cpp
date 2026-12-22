@@ -179,7 +179,8 @@ namespace
 	Array::Ptr resultContent(const Poco::AI::MCP::ToolResult& result)
 		/// The content of a tool_result block: text and image blocks as they
 		/// are, other blocks as JSON text, and so the structured content of a
-		/// result without a text block.
+		/// result without a text block. The API takes only text in an error
+		/// result, and refuses an empty one.
 	{
 		Array::Ptr pContent = new Array;
 		bool hasText = false;
@@ -192,10 +193,17 @@ namespace
 			if (type == "text")
 			{
 				const std::string text = stringOf(pBlock, "text");
-				if (text.empty()) continue;
+				if (text.empty() || (result.isError() && blank(text))) continue;
 				hasText = true;
 				pOut->set("type", "text");
 				pOut->set("text", text);
+			}
+			else if (type == "image" && (result.isError() || stringOf(pBlock, "data").empty()))
+			{
+				// The API takes no image without data either.
+				const std::string mimeType = stringOf(pBlock, "mimeType");
+				pOut->set("type", "text");
+				pOut->set("text", "[image" + (mimeType.empty() ? std::string() : " " + mimeType) + " of " + std::to_string(stringOf(pBlock, "data").size()) + " bytes left out]");
 			}
 			else if (type == "image")
 			{
@@ -218,6 +226,13 @@ namespace
 			Object::Ptr pOut = new Object;
 			pOut->set("type", "text");
 			pOut->set("text", serializeJSON(result.structuredContent()));
+			pContent->add(pOut);
+		}
+		if (pContent->size() == 0 && result.isError())
+		{
+			Object::Ptr pOut = new Object;
+			pOut->set("type", "text");
+			pOut->set("text", "The tool failed without a message.");
 			pContent->add(pOut);
 		}
 		return pContent;

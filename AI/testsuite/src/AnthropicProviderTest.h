@@ -34,6 +34,7 @@ public:
 	void testMalformedToolInput();
 	void testAppendToolResult();
 	void testStructuredContent();
+	void testToolResultContent();
 	void testListModels();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();

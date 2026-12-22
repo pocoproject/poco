@@ -34,6 +34,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/JSON/Stringifier.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
@@ -230,6 +231,27 @@ namespace
 				if (pSchema->has(keyword)) return refused("input_schema does not support oneOf, allOf, or anyOf at the top level");
 			}
 		}
+		return CannedServer::makeResponse(200, SSE, textStream());
+	}
+
+
+	CannedServer::Response answerToValidResults(const std::string& requestBody)
+		/// Refuses a tool result the API does not take.
+	{
+		const Array::Ptr pMessages = parse(requestBody)->getArray("messages");
+		const Object::Ptr pResult = pMessages->getObject(static_cast<unsigned>(pMessages->size() - 1))->getArray("content")->getObject(0);
+		const bool isError = pResult->optValue<bool>("is_error", false);
+		const Array::Ptr pContent = pResult->getArray("content");
+		bool isEmpty = true;
+		for (unsigned i = 0; !pContent.isNull() && i < pContent->size(); ++i)
+		{
+			const Object::Ptr pBlock = pContent->getObject(i);
+			const bool isText = pBlock->getValue<std::string>("type") == "text";
+			if (isError && !isText) return refused("all content must be type `text` if `is_error` is true");
+			if (!isText && pBlock->getObject("source")->getValue<std::string>("data").empty()) return refused("image cannot be empty");
+			if (!isText || !pBlock->getValue<std::string>("text").empty()) isEmpty = false;
+		}
+		if (isError && isEmpty) return refused("content cannot be empty if `is_error` is true");
 		return CannedServer::makeResponse(200, SSE, textStream());
 	}
 
@@ -951,6 +973,45 @@ void AnthropicProviderTest::testStructuredContent()
 }
 
 
+void AnthropicProviderTest::testToolResultContent()
+{
+	using Poco::AI::MCP::ToolResult;
+	const std::string noMessage = R"([{"text":"The tool failed without a message.","type":"text"}])";
+	const std::string noImage = R"({"text":"[image image/png of 0 bytes left out]","type":"text"})";
+	struct Case
+	{
+		ToolResult result;
+		std::string content;
+	};
+	const Case cases[] = {
+		{ToolResult().setError(), noMessage},
+		{ToolResult::error(""), noMessage},
+		{ToolResult::error(" \n"), noMessage},
+		{ToolResult::error("No such file"), R"([{"text":"No such file","type":"text"}])"},
+		{ToolResult::error("No such file").addImage("aW1n", "image/png"), R"([{"text":"No such file","type":"text"},{"text":"[image image/png of 4 bytes left out]","type":"text"}])"},
+		{ToolResult().setError().setStructuredContent(Poco::Dynamic::Var(parse(R"({"code":7})"))), R"([{"text":"{\"code\":7}","type":"text"}])"},
+		{ToolResult().addText("A map").addImage("", "image/png"), R"([{"text":"A map","type":"text"},)" + noImage + "]"},
+		{ToolResult().addImage("", ""), R"([{"text":"[image of 0 bytes left out]","type":"text"}])"},
+		{ToolResult().addText(" \n"), R"([{"text":" \n","type":"text"}])"},
+		{ToolResult(), "\"\""}
+	};
+	CannedServer server(answerToValidResults);
+	AnthropicProvider provider(params(server.baseUrl()));
+	for (const Case& c: cases)
+	{
+		ChatRequest request = userRequest("Look it up");
+		provider.appendToolResult(request.messages, "id-1", c.result);
+		Events events;
+		Cancellation cancellation;
+		assertEqual(std::string("Hello"), provider.chat(request, events.callback(), cancellation).text);
+		assertTrue(events.firstError() == nullptr);
+		std::ostringstream content;
+		Poco::JSON::Stringifier::stringify(request.messages.getObject(1)->getArray("content")->getObject(0)->get("content"), content);
+		assertEqual(c.content, content.str());
+	}
+}
+
+
 void AnthropicProviderTest::testListModels()
 {
 	CannedServer server("application/json", "{\"data\":[{\"id\":\"model-b\"},{\"id\":\"model-a\"},{\"type\":\"model\"}],\"has_more\":false}");
@@ -1548,6 +1609,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMalformedToolInput);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testToolResultContent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testListModels);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringStream);
