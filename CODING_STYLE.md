@@ -279,10 +279,10 @@ All comments are written in English.
 
 #### Rule 14
 
-Write a comment for every class, public/protected function and public/protected enum/type alias/struct. The
-standardization of comments makes it possible to automatically generate reference documentation from source code.
-This is used to keep source code and documentation together up-to-date. The format of these comments is described in
-[Appendix: Documentation](#23-appendix-documentation).
+Write a comment for every class, public/protected function, public/protected enum/type alias/struct and every concept
+defined in a header. The standardization of comments makes it possible to automatically generate reference
+documentation from source code. This is used to keep source code and documentation together up-to-date. The format of
+these comments is described in [Appendix: Documentation](#23-appendix-documentation).
 
 #### Rule 15
 
@@ -532,6 +532,17 @@ words are separated by underscore characters.
 
 Encapsulate global variables and constants, enumerated types, and type aliases in a class.
 
+#### Rule 110
+
+The name of a concept is written like a type name (Rules 28 and 29) and is a statement about the type: it begins with
+a verb in the third person, `Is` followed by a noun or an adjective for what the type is (`IsField`,
+`IsNumericValue`, `IsMovableIntoVar`), `Has` followed by a noun for a member or an operation (`HasAddition`), or
+another verb (`ConvertsFromVar`). A `constexpr bool` variable template that tests a type is a constant and is named as
+one (Rule 34), such as `IS_VAR_CONTAINER`.
+
+> NOTE: The verb tells a type-constraint from a value parameter of class type: in `template <IsField F>`, `F` is a type;
+> in `template <FixedString S>`, `S` is a value of the class `FixedString`.
+
 #### Recommendation 5
 
 Names should be self-descriptive yet as brief as possible. Cryptic abbreviated names are as hard to read as too long
@@ -728,7 +739,8 @@ closing parenthesis.
 #### Rule 39
 
 The `template` keyword, together with the template argument list, is written on a separate line before the following
-class or function definition.
+class or function definition. A `requires` clause after the template parameter list starts on the next line, indented by
+one tab.
 
 ### 6.4 Compound Statements
 
@@ -1303,20 +1315,43 @@ with more than 2-3 lines of code should be defined outside the class template.
 
 #### Rule 92
 
-Requirements on template arguments are checked at compile time. A requirement of a single template is a
-`static_assert` with a message that names the requirement. Where overloads or specializations are selected by a
-property of a type, a concept or a `requires` clause expresses it instead of `std::enable_if` or other SFINAE
-constructs. Code that depends on properties of a template argument uses `if constexpr` instead of tag dispatch or
-SFINAE overloads where this keeps one function body.
+Requirements on template arguments are checked at compile time. A requirement on an argument of a public template is a
+constraint in its declaration, a type-constraint or a `requires` clause (Recommendation 88). A public template is a
+template at namespace scope in a public header, outside the namespace `Impl`, or a public or protected member template
+of a class defined there. The requirement is a `static_assert` at the beginning of the definition, with a message
+(Rule 112), in these cases:
+
+- the argument of a class template can be an incomplete type where the template is named, as in
+  `using ScopedLock = Poco::ScopedLock<Mutex>` in the class `Mutex`, and the requirement needs a complete type;
+- the template belongs to the implementation (the namespace `Impl`, a private member, an implementation file), and the
+  public templates that use it have constrained the argument;
+- the message tells the caller how to correct the call, which the report of a failed constraint cannot
+  (`"emplace() of a string view can dangle; use emplace<std::string>()"`).
+
+`std::enable_if`, `std::void_t` and other SFINAE constructs are not used. Code that depends on properties of a template
+argument uses `if constexpr` instead of tag dispatch or SFINAE overloads where this keeps one function body.
+
+> NOTE: A constraint is part of the declaration: the reference documentation shows it, the compiler reports a violation
+> at the line of the caller, and a `requires` expression or `std::is_invocable_v` that tests a call takes it into
+> account. A `static_assert` in the body is not: such a test reports the call of a function with a declared return type
+> as valid, and the call fails only when the body is instantiated.
+
+> NOTE: A constraint on a class template parameter is checked where the specialization is named. A class template that
+> is used with forward declared types, such as a smart pointer, has constraints on its member templates instead
+> (Example 17).
+
+> NOTE: `static_assert(false, ...)` in the discarded branch of `if constexpr` is accepted only from GCC 13, Clang 17 and
+> MSVC 19.40 (Visual Studio 2022 17.10) on; GCC 12 and Clang 16 reject it also when the branch is discarded. Exclude
+> the other types with the constraint, or let the final `else` handle the last alternative and check it there:
+> `static_assert(KIND == Kind::DOCUMENT, "writeValue() must handle every kind")`.
 
 #### Example 17
 
 ```cpp
-template <typename T>
+template <std::integral T>
 std::string toHexString(T value)
 {
-	static_assert(std::is_integral_v<T>, "toHexString() requires an integral type");
-	if constexpr (std::is_signed_v<T>)
+	if constexpr (std::signed_integral<T>)
 	{
 		return formatHex(static_cast<std::make_unsigned_t<T>>(value));
 	}
@@ -1325,6 +1360,118 @@ std::string toHexString(T value)
 		return formatHex(value);
 	}
 }
+
+
+template <class C>
+class AutoPtr
+{
+public:
+	template <class Other>
+		requires std::convertible_to<Other*, C*>
+	AutoPtr(const AutoPtr<Other>& ptr);
+	...
+};
+```
+
+#### Rule 108
+
+A requirement that more than one template uses, in a constraint or in a `static_assert`, is a named concept, defined
+once; the templates use its name instead of repeating its expression (Recommendation 71). A single standard concept,
+or a type trait of the parameter alone (`std::is_enum_v<T>`), needs no named concept (Rule 111); a POCO concept does
+not rename a standard concept. A requirement of a single template stays an expression in its `requires` clause or
+`static_assert`.
+
+Exceptions: a concept that users satisfy with their own types (Rule 109) and a concept from which another concept is
+built (Recommendation 89) are named also when a single template uses them.
+
+#### Rule 109
+
+A concept is defined at namespace scope, in the public header of the templates that need it; a class cannot declare a
+concept, so Rule 35 does not apply. A concept that users satisfy with their own types is part of the interface and is
+defined in the namespace of these templates, such as the concept in `Poco::BSON` for the handler of
+`DocumentView::parse()`. A concept that only the templates of the component use is defined in the namespace `Impl`
+nested in that namespace (`Poco::Impl`, `Poco::Dynamic::Impl`); one that only implementation files use is defined in a
+private header or in the anonymous namespace of the implementation file. Concepts of different components are not
+collected in a common header.
+
+#### Rule 111
+
+A constraint, a concept definition and a `static_assert` use the standard concept that expresses a requirement, not
+the corresponding type trait: `std::derived_from<Derived, Base>` instead of `std::is_base_of_v<Base, Derived>`, and
+`std::same_as`, `std::convertible_to`, `std::constructible_from`, `std::integral`, `std::signed_integral`,
+`std::floating_point`, `std::invocable` and the iterator and range concepts (`std::forward_iterator`,
+`std::ranges::forward_range`). Type traits for which the standard library has no concept (`std::is_arithmetic_v`,
+`std::is_enum_v`, `std::is_trivially_copyable_v`, the `std::is_nothrow_*` traits, `std::is_invocable_r_v`) are used
+directly. The condition of an `if constexpr` may use either form.
+
+> NOTE: The concepts are stricter than the traits with similar names. `std::is_base_of_v` is also true for a private,
+> protected or ambiguous base, to which a pointer to the derived class does not convert; `std::derived_from` is not.
+> `std::convertible_to` also requires an explicit conversion, `std::constructible_from` a destructor that does not
+> throw, and `std::copy_constructible` construction from const and non-const lvalues and rvalues. Concepts also take
+> part in subsumption (Recommendation 89).
+
+#### Recommendation 88
+
+Write a concept that applies to a single template parameter as a type-constraint in the template parameter list
+(`template <std::integral T>`, `template <Impl::IsTimeValue T>`). Write every other requirement as a `requires` clause
+after the template parameter list (Rule 39): one that involves several parameters, a type built from the parameter
+(`Other*`), a type trait, `!` or `||`. If several concepts apply to one parameter, the most general one is the
+type-constraint and the clause has the others. If the clause relates two parameters to each other, it has all
+requirements on both, also the concepts (`swap()` in Example 19).
+
+Use a trailing `requires` clause after the function declarator only for a member function of a class template that is
+not a template itself. Do not declare abbreviated function templates (`void write(std::integral auto value)`) in
+headers: their template parameter has no name that the documentation, explicit template arguments and the function body
+could use.
+
+> NOTE: The definition of a member template outside its class repeats the constraint in the same form. A
+> type-constraint and an equivalent `requires` clause declare two different templates.
+
+#### Recommendation 89
+
+Define a concept for a requirement that has a meaning of its own, which its documentation states (a character type, a
+handler of BSON elements), and let it require the operations that the templates use; a concept that tests a single
+operation is a building block of such a concept. Build a concept from other concepts, not from copies of their
+expressions: subsumption, which lets the more specific of two matching overloads win, compares concepts, not type
+traits or `constexpr bool` constants (`IsIntegerIndex` is `std::integral<T> && IsNumericValue<T>`). A predicate on types
+that other code must be able to specialize is an `inline constexpr bool` variable template at namespace scope, because a
+concept cannot be specialized (`IS_VAR_CONTAINER`); Rule 35 does not apply to it. A predicate that is not specialized is
+a concept.
+
+#### Recommendation 90
+
+Check with a `static_assert` that a class models the concepts it is designed for, after the class definition or in its
+test suite (`static_assert(std::ranges::forward_range<DocumentView>, "DocumentView must be a forward range")`), and
+test a constraint with a type that satisfies it and with one that does not.
+
+#### Example 19
+
+A concept of the namespace `Impl` that several templates use, and a `requires` clause with standard concepts:
+
+```cpp
+namespace Impl {
+
+
+template <typename T>
+concept IsTimeValue = std::same_as<T, DateTime> || std::same_as<T, LocalDateTime> || std::same_as<T, Timestamp>;
+	/// The date and time values, which VarHolderImpl converts through their UTC time.
+
+
+} // namespace Impl
+
+
+template <Impl::IsTimeValue T>
+class VarHolderImpl<T>: public Impl::TimeVarHolder<T>
+{
+	...
+};
+
+
+template <typename S1, typename S2>
+	requires std::derived_from<S1, Socket> && std::derived_from<S2, Socket> && (!std::same_as<S1, S2>)
+void swap(S1& s1, S2& s2) = delete;
+	/// A swap of sockets of two different classes would give
+	/// one of them a SocketImpl of the wrong type.
 ```
 
 
@@ -1962,7 +2109,8 @@ Do not place `using namespace` in a header file or before an `#include`.
 
 A source file must not define more than one namespace.
 
-Exception: the use of anonymous namespaces in implementation files.
+Exceptions: the use of anonymous namespaces in implementation files, and the namespace `Impl` nested in the namespace of
+the component.
 
 #### Recommendation 60
 
@@ -2085,6 +2233,31 @@ for that purpose (`Poco/Bugcheck.h`):
 - `poco_check_ptr()`
 - `poco_bugcheck()`
 
+#### Rule 112
+
+Every `static_assert` in library code has a message that states the requirement or the invariant that the condition
+checks: a requirement on a template argument as `"<function>() requires <requirement>"` or
+`"<argument> must <property>"`, an invariant as `"<subject> must <property>"`. The message begins with a lowercase
+letter unless it begins with a name, and has no final period; it does not describe the failure (`"value mismatch"`,
+`"Unknown SQL type."`). In a test suite, a `static_assert` that checks a property of the tested code may omit the
+message.
+
+Exception: a message that tells the caller how to correct the call (Rule 92) states the problem and the correct call,
+separated by a semicolon.
+
+#### Example 20
+
+```cpp
+// Good:
+static_assert(std::is_arithmetic_v<To> && std::is_arithmetic_v<From>, "convertNumber() requires arithmetic types");
+static_assert(MAX_PAYLOAD_SIZE + sizeof(Header) <= MAX_PACKET_SIZE, "the packet buffer must hold the largest packet");
+static_assert(offsetof(Header, checksum) == 0x02, "the checksum must be at offset 2 of the ICMP header");
+
+// Bad:
+static_assert(static_cast<int>(Page::Size::PAGE_SIZE_LETTER) == HPDF_PAGE_SIZE_LETTER, "Page size value mismatch");
+static_assert(offsetof(Header, checksum) == 0x02);
+```
+
 #### Recommendation 76
 
 Write log messages at information level and above (`Poco::Logger`, priorities information, notice, warning, error,
@@ -2195,10 +2368,10 @@ or operating system versions are tested only where no feature-test macro reflect
 The language features required by the rules of this guide are used in all new and changed code: `nullptr`
 (Rule 64, Rule 97), `override` (Rule 91), `= default` and `= delete` (Rules 47, 88), `explicit` (Rule 90), `noexcept`
 (Rule 89), `[[nodiscard]]`, `[[noreturn]]` and `[[maybe_unused]]` (Rules 93-95), `[[fallthrough]]` (Rule 67),
-`constexpr` (Rule 96), `static_assert`, concepts, `requires` clauses and `if constexpr` (Rule 92), type aliases with
-`using` (Rule 100), `enum class` (Rule 101), nested namespace definitions (Recommendation 61) and C++ casts
-(Rule 65). A change made for another reason converts only the lines it modifies; converting existing code beyond that
-is a separate change.
+`constexpr` (Rule 96), `static_assert`, concepts, `requires` clauses and `if constexpr` (Rules 92, 108, 111 and
+112), type aliases with `using` (Rule 100), `enum class` (Rule 101), nested namespace definitions (Recommendation 61)
+and C++ casts (Rule 65). A change made for another reason converts only the lines it modifies; converting existing
+code beyond that is a separate change.
 
 
 ## 21 Standard Library
@@ -2420,7 +2593,29 @@ Example:
 using TimeVal = Int64; /// UTC time value in microsecond resolution
 ```
 
-### 23.6 Libraries, Packages and Modules
+### 23.6 Documenting Concepts
+
+The documentation for a concept is written after its definition, indented one step deeper, like the documentation of
+a function. It states in words which types satisfy the concept and what the templates that use it rely on. PocoDoc
+lists the concepts of each namespace, those of the namespace `Impl` included, with the definition on a single line;
+the definition does not replace the description.
+
+Example:
+
+```cpp
+template <typename H>
+concept IsDocumentHandler = requires (H& handler, std::string_view name, const ElementView& element)
+{
+	handler.onDouble(name, double{});
+	handler.onString(name, std::string_view{});
+	...
+	handler.onOther(element);
+};
+	/// The handler that DocumentView::parse() calls for every element. onDouble() to
+	/// onInt64() receive the values of the types they name, ...
+```
+
+### 23.7 Libraries, Packages and Modules
 
 Every source file that is part of a library must also belong to a package and a module. Packages and modules are used
 to further group functionality in a library. A package is a group of related classes. Examples are all classes
@@ -2472,3 +2667,12 @@ dedicated changes (Rule 106).
 | Functions in anonymous namespaces that return a result without `[[nodiscard]]` | Rule 94 |
 | Copy operations declared `= delete` in the private section | Rule 88 |
 | Type aliases at namespace scope, e.g. `ResourceReader` and `PromptRenderer` in AI/MCP | Rule 35 |
+| Requirements of public templates without a check, or with a `static_assert` that only restates them (the converting constructors of `Poco::AutoPtr` and `Poco::SharedPtr`, `Poco::Net::TCPServerConnectionFactoryImpl`, `Poco::Net::Socket::checkImpl()`) | Rule 92 |
+| `requires` clauses on the line of the `template` keyword in `Dynamic/Var.h` and `Dynamic/Struct.h` | Rule 39 |
+| Concept names without a verb, e.g. `Poco::Impl::Character`, `Poco::Dynamic::Impl::NumericValue` | Rule 110 |
+| `std::enable_if` in templates (`CppUnit::TestCase::assertEquals()`, the string constructors of `Poco::Data::LOB`, `Poco::MongoDB::Document::add()`) | Rule 92 |
+| Type traits in a `static_assert`, a `requires` clause or a concept definition where a standard concept exists (`std::is_base_of_v` in `Poco::Net::Socket::checkImpl()`, `std::is_same_v` in the concepts of `Poco::Dynamic`) | Rule 111 |
+| A requirement written out in several templates or defined twice (the constructor and assignment operator templates of `Poco::Any`; the concepts `ConvertsFromVar` and `ConversionTarget`; the checks of the CRC update functions) | Rule 108 |
+| `static_assert` without a message in library code; `poco_static_assert()` and `poco_static_assert_ptr()` | Rule 112 |
+| `static_assert` messages that describe the failure (`"Page size value mismatch"`, `"TypeInfo::cDataType(): Unknown SQL type."`) | Rule 112 |
+| `inline constexpr bool` predicates on types that are not specialized (`HAS_VALUE_TRAITS` in BSON, `IS_VAR_SEQUENCE`) | Recommendation 89 |
