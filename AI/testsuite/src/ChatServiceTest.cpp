@@ -56,6 +56,7 @@
 #include "Poco/Logger.h"
 #include "Poco/Channel.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Bugcheck.h"
 #include <atomic>
 #include <functional>
 #include <istream>
@@ -166,33 +167,7 @@ namespace
 			return _model;
 		}
 
-		std::vector<std::string> listModels(Cancellation& cancellation) override
-		{
-			bool hold = false;
-			{
-				Poco::FastMutex::ScopedLock lock(_pState->mutex);
-				_pState->listings.push_back(_baseUrl);
-				if (_pState->unreachable.count(_baseUrl) > 0)
-				{
-					// Named as a socket names the server it cannot reach.
-					const Poco::URI uri(_baseUrl);
-					throw Poco::Net::ConnectionRefusedException(uri.getHost() + ":" + std::to_string(uri.getPort()));
-				}
-				if (_pState->unlisted.contains(_baseUrl)) throw Poco::NotImplementedException("The server has no model listing");
-				hold = _pState->holdListings;
-			}
-			if (hold)
-			{
-				_pState->listingStarted.set();
-				const Poco::Clock waiting;
-				while (!_pState->releaseListings.tryWait(10) && !waiting.isElapsed(20*Poco::Clock::resolution()))
-				{
-					if (cancellation.cancelled()) throw Poco::IOException("The listing was cancelled");
-				}
-			}
-			Poco::FastMutex::ScopedLock lock(_pState->mutex);
-			return _pState->models;
-		}
+		std::vector<std::string> listModels(Cancellation& cancellation) override;
 
 		ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
 		{
@@ -278,6 +253,35 @@ namespace
 		std::string _model;
 		int _round = 0;
 	};
+
+
+	std::vector<std::string> FakeProvider::listModels(Cancellation& cancellation)
+	{
+		bool hold = false;
+		{
+			Poco::FastMutex::ScopedLock lock(_pState->mutex);
+			_pState->listings.push_back(_baseUrl);
+			if (_pState->unreachable.count(_baseUrl) > 0)
+			{
+				// Named as a socket names the server it cannot reach.
+				const Poco::URI uri(_baseUrl);
+				throw Poco::Net::ConnectionRefusedException(uri.getHost() + ":" + std::to_string(uri.getPort()));
+			}
+			if (_pState->unlisted.contains(_baseUrl)) throw Poco::NotImplementedException("The server has no model listing");
+			hold = _pState->holdListings;
+		}
+		if (hold)
+		{
+			_pState->listingStarted.set();
+			const Poco::Clock waiting;
+			while (!_pState->releaseListings.tryWait(10) && !waiting.isElapsed(20*Poco::Clock::resolution()))
+			{
+				if (cancellation.cancelled()) throw Poco::IOException("The listing was cancelled");
+			}
+		}
+		Poco::FastMutex::ScopedLock lock(_pState->mutex);
+		return _pState->models;
+	}
 
 
 	ChatService::Params fakeParams(const std::shared_ptr<FakeState>& pState)
@@ -607,7 +611,9 @@ namespace
 		~TricklingServer() override;
 
 		TricklingServer(const TricklingServer&) = delete;
+		TricklingServer(TricklingServer&&) = delete;
 		TricklingServer& operator = (const TricklingServer&) = delete;
+		TricklingServer& operator = (TricklingServer&&) = delete;
 
 		[[nodiscard]] std::string baseUrl() const;
 
@@ -632,8 +638,15 @@ namespace
 
 	TricklingServer::~TricklingServer()
 	{
-		_stopping.set();
-		_thread.join();
+		try
+		{
+			_stopping.set();
+			_thread.join();
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
 	}
 
 
