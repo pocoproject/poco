@@ -37,10 +37,14 @@ namespace
 	constexpr std::size_t MAX_INPUT_BYTES = 4096;
 	constexpr int PROGRESS_OPS_PER_CALLBACK = 10;
 	constexpr unsigned PROGRESS_STEP_BUDGET = 2000;
+	constexpr unsigned AUTHORIZER_CALL_BUDGET = 2000;
 	constexpr int LIMIT_LENGTH = 1024;
 	constexpr int LIMIT_VDBE_OP = 25000;
 	constexpr int LIMIT_LIKE_PATTERN = 32;
-	constexpr sqlite3_int64 HARD_HEAP_LIMIT = 20000000;
+	constexpr sqlite3_uint64 DISABLED_OPTIMIZATIONS = ~sqlite3_uint64{0};
+	// Also bounds the expansion of nested views, which ALTER TABLE repeats
+	// without calling the authorizer.
+	constexpr sqlite3_int64 HARD_HEAP_LIMIT = 1000000;
 	// 2000-01-01 12:00:00 UTC as a Julian day number, and the same
 	// instant in the milliseconds that xCurrentTimeInt64 reports.
 	constexpr double CONSTANT_TIME_JULIAN = 2451545.0;
@@ -86,10 +90,27 @@ namespace
 	}
 
 
-	void boundSession(Session& session, unsigned& stepsLeft)
-		/// Bounds the work on the session: ATTACH disabled, statement
-		/// length, program size and LIKE pattern length limited, and a
-		/// progress handler with a step budget.
+	int onAuthorize(void* pBudget, int, const char*, const char*, const char*, const char*)
+		/// Limits how many statements and subqueries a script compiles,
+		/// including trigger bodies, which are compiled again for each
+		/// statement that fires them.  Denies the statement when the
+		/// budget is used up.
+	{
+		auto* left = static_cast<unsigned*>(pBudget);
+		if (*left == 0)
+			return SQLITE_DENY;
+		--(*left);
+		return SQLITE_OK;
+	}
+
+
+	void boundSession(Session& session, unsigned& stepsLeft, unsigned& authorizerCallsLeft)
+		/// Bounds the work on the session: ATTACH disabled, the size of
+		/// strings, BLOBs and rows, the program size and the LIKE pattern
+		/// length limited, and budgets for the progress handler and the
+		/// authorizer.  Disables the optional query optimizations, because
+		/// flattening copies the expressions of nested views and can make
+		/// them very large.
 	{
 		Utility::setAttachedLimit(session, 0);
 
@@ -99,12 +120,17 @@ namespace
 		sqlite3_limit(pDB, SQLITE_LIMIT_LIKE_PATTERN_LENGTH, LIMIT_LIKE_PATTERN);
 
 		sqlite3_progress_handler(pDB, PROGRESS_OPS_PER_CALLBACK, onProgress, &stepsLeft);
+		sqlite3_set_authorizer(pDB, onAuthorize, &authorizerCallsLeft);
+		sqlite3_test_control(SQLITE_TESTCTRL_OPTIMIZATIONS, pDB, DISABLED_OPTIMIZATIONS);
 	}
 
 
 	void clearTempStoreDirectory(Session& session)
-		/// Drops any temp_store_directory the script may have set.
+		/// Drops any temp_store_directory the script may have set.  Removes
+		/// the authorizer first, because it denies the PRAGMA when its
+		/// budget is used up.
 	{
+		sqlite3_set_authorizer(Utility::dbHandle(session), nullptr, nullptr);
 		try
 		{
 			Statement pragma(session);
@@ -195,8 +221,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	static RegisterConnector registerConnector;
 
 	unsigned stepsLeft = PROGRESS_STEP_BUDGET;
+	unsigned authorizerCallsLeft = AUTHORIZER_CALL_BUDGET;
 	Session session("sqlite", ":memory:");
-	boundSession(session, stepsLeft);
+	boundSession(session, stepsLeft, authorizerCallsLeft);
 
 	try
 	{
