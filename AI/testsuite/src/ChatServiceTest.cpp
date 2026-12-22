@@ -1430,6 +1430,24 @@ void ChatServiceTest::testErrorAnswerClearsFailure()
 	service.chat(conversation, who("alice"), "c1", limited.sink());
 	assertEqual(std::string("rate_limited"), limited.list[0]->getValue<std::string>("code"));
 	assertTrue(!service.providerStatus()[0].probed);
+
+	// So can one whose answer is empty, also if it ends for a reason the
+	// library does not know.
+	for (const std::string reason: {"stop", "insufficient_system_resource"})
+	{
+		CannedServer silent("text/event-stream", "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"" + reason + "\"}]}\n\ndata: [DONE]\n\n");
+		lab.baseUrl = silent.baseUrl();
+		down = true;
+		ChatService quiet(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
+		Events lost;
+		quiet.chat(conversation, who("alice"), "c1", lost.sink());
+		assertTrue(quiet.providerStatus()[0].probed);
+		down = false;
+		Events empty;
+		quiet.chat(conversation, who("alice"), "c1", empty.sink());
+		assertEqual(std::string("done"), empty.types());
+		assertTrue(!quiet.providerStatus()[0].probed);
+	}
 }
 
 

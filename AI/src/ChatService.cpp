@@ -184,8 +184,7 @@ namespace
 		case AgentEvent::Type::FAILURE:
 			return event.code != FailureCode::PROVIDER_FAILED && event.code != FailureCode::NO_ANSWER;
 		case AgentEvent::Type::DONE:
-			// A run that an exception ended has no stop reason.
-			return event.stopReason != StopReason::FAILURE && event.stopReason != StopReason::CANCELLED && event.stopReason != StopReason::UNKNOWN;
+			return event.stopReason != StopReason::FAILURE && event.stopReason != StopReason::CANCELLED;
 		default:
 			return true;
 		}
