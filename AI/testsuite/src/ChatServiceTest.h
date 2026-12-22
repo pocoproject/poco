@@ -69,6 +69,7 @@ public:
 	void testEndpointHeartbeat();
 	void testEndpointHeartbeatBounds();
 	void testStaleConnectionFailure();
+	void testLateConnectionFailure();
 	void testStaleAnswer();
 	void testEndpointBodyBrokeOff();
 	void testProviderKind();

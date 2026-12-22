@@ -343,7 +343,7 @@ private:
 	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
 	[[nodiscard]] Listing modelsOf(const std::string& name, Cancellation& cancellation);
 	[[nodiscard]] std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation);
-	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& detail);
+	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
 	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;
 

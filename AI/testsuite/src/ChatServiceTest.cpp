@@ -3281,6 +3281,42 @@ void ChatServiceTest::testStaleConnectionFailure()
 }
 
 
+void ChatServiceTest::testLateConnectionFailure()
+{
+	// A call that cannot connect tells nothing of a server that another
+	// caller has found meanwhile.
+	auto pState = std::make_shared<FakeState>();
+	pState->unreachable.insert("http://a:11434/v1");
+	ProviderSettings ollama = entry("ollama", true, {"m1"});
+	ollama.baseUrl = "http://[server]:11434/v1";
+	ollama.servers = {"a", "b"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+	assertEqual(std::string("http://b:11434/v1"), service.retry("ollama").detail);
+	pState->holdCall = true;
+	pState->connectFails = true;
+	Array conversation = conversationOf("hi");
+	Events events;
+	std::thread turn([&service, &conversation, &events]()
+		{
+			service.chat(conversation, who("alice"), "c1", events.sink());
+		});
+	const bool started = pState->started.tryWait(10000);
+	{
+		Poco::FastMutex::ScopedLock lock(pState->mutex);
+		pState->unreachable = {"http://b:11434/v1"};
+	}
+	const std::string found = service.retry("ollama").detail;
+	pState->releaseCall.set();
+	turn.join();
+	assertTrue(started);
+	assertEqual(std::string("http://a:11434/v1"), found);
+	assertEqual(std::string("error,done"), events.types());
+	const ProviderStatus status = service.providerStatus()[0];
+	assertTrue(status.reachable);
+	assertEqual(found, status.detail);
+}
+
+
 void ChatServiceTest::testStaleAnswer()
 {
 	// A call that began before the settings changed, and is then answered,
@@ -3644,6 +3680,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeat);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeatBounds);
 	CppUnit_addTest(pSuite, ChatServiceTest, testStaleConnectionFailure);
+	CppUnit_addTest(pSuite, ChatServiceTest, testLateConnectionFailure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testStaleAnswer);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointBodyBrokeOff);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderKind);

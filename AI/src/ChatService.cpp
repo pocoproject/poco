@@ -385,11 +385,11 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 				return _params.approver(user, call, tool);
 			});
 	}
-	loop.run(conversation, _params.systemPrompt, [this, &name, generation, &onEvent](const AgentEvent& event)
+	loop.run(conversation, _params.systemPrompt, [this, &name, generation, &baseUrl, &onEvent](const AgentEvent& event)
 		{
 			if (event.type == AgentEvent::Type::FAILURE && event.code == FailureCode::PROVIDER_FAILED)
 			{
-				connectionFailed(name, generation, event.content);
+				connectionFailed(name, generation, baseUrl, event.content);
 			}
 			else if (isAnswer(event)) providerAnswered(name, generation);
 			onEvent(toJSON(event));
@@ -1024,13 +1024,15 @@ std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& set
 }
 
 
-void ChatService::connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& detail)
+void ChatService::connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	// A turn that began before the settings changed tells nothing of the
 	// present ones.
 	if (generation != _generation || !find(_settings, name)) return;
 	Runtime& runtime = _runtime[name];
+	// Nor of a server that another caller has found meanwhile.
+	if (!runtime.server.empty() && runtime.server != server) return;
 	runtime.server.clear();
 	runtime.status.name = name;
 	runtime.status.probed = true;
