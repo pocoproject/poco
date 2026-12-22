@@ -373,6 +373,31 @@ void XMLConfigurationTest::testDelimiterInElementName()
 }
 
 
+void XMLConfigurationTest::testManyKeyComponents()
+{
+	constexpr int COMPONENT_COUNT = 300000;
+
+	std::string indexes;
+	for (int i = 0; i < COMPONENT_COUNT; ++i) indexes += "[0]";
+
+	std::istringstream istr("<config><a>1</a><a id='x'>2</a></config>");
+	AutoPtr<XMLConfiguration> pConf = new XMLConfiguration(istr);
+
+	assertEqual ("1", pConf->getString("a" + indexes));
+	assertEqual ("2", pConf->getString("a" + indexes + "[1]"));
+	assertEqual ("x", pConf->getString("a[1]" + indexes + "[@id]"));
+	assertTrue (!pConf->hasProperty("a" + indexes + "[2]"));
+	assertTrue (!pConf->hasProperty("b" + indexes));
+	assertEqual ("1", pConf->expand("${a" + indexes + "}"));
+
+	pConf->setString("a" + indexes, "3");
+	pConf->setString("b" + indexes + ".c", "4");
+	std::ostringstream ostr;
+	pConf->save(ostr);
+	assertEqual ("<config>\n\t<a>3</a>\n\t<a id=\"x\">2</a>\n\t<b>\n\t\t<c>4</c>\n\t</b>\n</config>\n", ostr.str());
+}
+
+
 void XMLConfigurationTest::setUp()
 {
 }
@@ -397,6 +422,7 @@ CppUnit::Test* XMLConfigurationTest::suite()
 	CppUnit_addTest(pSuite, XMLConfigurationTest, testLoadEmpty);
 	CppUnit_addTest(pSuite, XMLConfigurationTest, testManyKeys);
 	CppUnit_addTest(pSuite, XMLConfigurationTest, testDelimiterInElementName);
+	CppUnit_addTest(pSuite, XMLConfigurationTest, testManyKeyComponents);
 
 	return pSuite;
 }
