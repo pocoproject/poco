@@ -492,6 +492,33 @@ namespace
 	}
 
 
+	[[nodiscard]] Object::Ptr withoutJSONForm()
+		/// An object that cannot be written as JSON: a null pointer stands
+		/// where an object is expected.
+	{
+		Object::Ptr pObject = new Object;
+		pObject->set("parent", Object::Ptr());
+		return pObject;
+	}
+
+
+	void addUnwritable(Server& server)
+		/// Adds a tool that reports its progress once and then returns a
+		/// result that cannot be written as JSON.
+	{
+		Tool unwritable;
+		unwritable.name = "unwritable";
+		unwritable.handler = [](const Object::Ptr&, const RequestContext& context)
+		{
+			context.progress(1);
+			ToolResult result;
+			result.setStructuredContent(withoutJSONForm());
+			return result;
+		};
+		server.registerTool(unwritable);
+	}
+
+
 	class Listener
 		/// A client with a subscriptions/listen request that stays open,
 		/// which reads the stream of the subscription line by line.
@@ -1532,6 +1559,108 @@ void ServerTransportTest::testEventStreamCarriesErrors()
 }
 
 
+void ServerTransportTest::testReplyWithoutJSONForm()
+{
+	// The client learns that its request failed, and the log says why.
+	Server server;
+	buildServer(server);
+	addUnwritable(server);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.ReplyWithoutJSONForm";
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pCollector, Poco::Message::PRIO_ERROR);
+	const std::string call = "{\"name\":\"unwritable\"}";
+	{
+		Endpoint endpoint(server, params);
+		const Answer answer = endpoint.post(request(Id(std::string("abc")), "tools/call", call), headersOf("tools/call", "unwritable"));
+		assertEqual(500, answer.status);
+		assertEqual(std::string("application/json"), answer.headers.get("Content-Type"));
+		assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), answer.code());
+		assertEqual(std::string("abc"), answer.message()->getValue<std::string>("id"));
+		assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
+	}
+
+	// Also when the host sends the reply itself, whose headers go out too.
+	const ServerTransport transport(params);
+	Endpoint host([&server, &transport](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			ServerTransport::Reply reply = transport.answer(server, request);
+			reply.headers.set("X-Host", "yes");
+			transport.send(reply, response);
+		});
+	const Answer answer = host.post(request(Id(3), "tools/call", call), headersOf("tools/call", "unwritable"));
+	assertEqual(500, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), answer.code());
+	assertEqual(3, answer.message()->getValue<int>("id"));
+	assertEqual(std::string("yes"), answer.headers.get("X-Host", ""));
+
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(2), texts.size());
+	for (const std::string& text: texts) assertTrue(text.find("cannot be written as JSON") != std::string::npos);
+}
+
+
+void ServerTransportTest::testEventStreamReplyWithoutJSONForm()
+{
+	// An event stream that has begun with 200 ends with the error.
+	Server server;
+	buildServer(server);
+	addUnwritable(server);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.EventStreamReplyWithoutJSONForm";
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pCollector, Poco::Message::PRIO_ERROR);
+	Endpoint endpoint(server, params);
+	const Answer answer = endpoint.post(workRequest(Id(4), std::string("token"), "{\"name\":\"unwritable\"}"), headersOf("tools/call", "unwritable"));
+	assertEqual(200, answer.status);
+	assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
+	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+	assertEqual(std::size_t(2), messages.size());
+	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
+	assertEqual(4, messages[1]->getValue<int>("id"));
+	assertEqual(static_cast<int>(ErrorCode::INTERNAL_ERROR), messages[1]->getObject("error")->getValue<int>("code"));
+
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].find("cannot be written as JSON") != std::string::npos);
+}
+
+
+void ServerTransportTest::testNotificationWithoutJSONForm()
+{
+	// A notification that cannot be written is dropped: its handler goes on,
+	// and the messages after it arrive.
+	Server server;
+	buildServer(server);
+	Tool telling;
+	telling.name = "telling";
+	telling.handler = [](const Object::Ptr&, const RequestContext& context)
+	{
+		context.notify(Poco::AI::MCP::Request::makeNotification("notifications/message", withoutJSONForm()));
+		context.progress(1);
+		ToolResult result;
+		result.addText("done");
+		return result;
+	};
+	server.registerTool(telling);
+	ServerTransport::Params params;
+	params.loggerName = "ServerTransportTest.NotificationWithoutJSONForm";
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get(params.loggerName), pCollector, Poco::Message::PRIO_WARNING);
+	Endpoint endpoint(server, params);
+	const Answer answer = endpoint.post(workRequest(Id(5), std::string("token"), "{\"name\":\"telling\"}"), headersOf("tools/call", "telling"));
+	assertEqual(200, answer.status);
+	const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+	assertEqual(std::size_t(2), messages.size());
+	assertEqual(std::string("notifications/progress"), messages[0]->getValue<std::string>("method"));
+	assertEqual(std::string("done"), firstText(messages[1]));
+
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].find("cannot be written as JSON") != std::string::npos);
+}
+
+
 void ServerTransportTest::testNotificationsOfTheHost()
 {
 	Server server;
@@ -2278,6 +2407,9 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStream);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamNotOpened);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamCarriesErrors);
+	CppUnit_addTest(pSuite, ServerTransportTest, testReplyWithoutJSONForm);
+	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamReplyWithoutJSONForm);
+	CppUnit_addTest(pSuite, ServerTransportTest, testNotificationWithoutJSONForm);
 	CppUnit_addTest(pSuite, ServerTransportTest, testNotificationsOfTheHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscription);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionClosedByServer);

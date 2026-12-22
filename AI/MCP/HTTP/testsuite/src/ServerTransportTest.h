@@ -48,6 +48,9 @@ public:
 	void testEventStream();
 	void testEventStreamNotOpened();
 	void testEventStreamCarriesErrors();
+	void testReplyWithoutJSONForm();
+	void testEventStreamReplyWithoutJSONForm();
+	void testNotificationWithoutJSONForm();
 	void testNotificationsOfTheHost();
 	void testSubscription();
 	void testSubscriptionClosedByServer();

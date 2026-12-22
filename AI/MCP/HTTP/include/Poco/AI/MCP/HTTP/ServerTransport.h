@@ -119,7 +119,11 @@ class AIMCPHTTP_API ServerTransport
 	/// complete _meta object get 400. A request without a _meta object or of
 	/// another revision, e.g. the initialize request of an earlier one, goes to
 	/// the server without the header checks, so that its reply names what is
-	/// missing, or the revision the server implements.
+	/// missing, or the revision the server implements. A reply that cannot be
+	/// written as JSON, because a handler put a value without a JSON form
+	/// into its result, e.g. a null pointer, is replaced by an INTERNAL_ERROR
+	/// with the id of the request, which gets 500 unless it ends an event
+	/// stream; the reason is logged at the error level.
 	///
 	/// Browsers send a cross-origin request only after a preflight request,
 	/// and read its reply only with CORS headers: a host that serves the pages
@@ -200,7 +204,10 @@ public:
 		/// throws.
 
 	void send(const Reply& reply, Poco::Net::HTTPServerResponse& response) const;
-		/// Sends a reply.
+		/// Sends a reply. One whose message cannot be written as JSON goes
+		/// out as 500 with INTERNAL_ERROR and the id of the message, with the
+		/// headers of the reply. Throws what the response throws when it
+		/// cannot be sent.
 
 	void handle(Server& server, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const RequestContext& context = RequestContext()) const;
 		/// Answers the request and sends the reply, as a JSON object, or at
@@ -230,7 +237,11 @@ private:
 	[[nodiscard]] Reply dispatchMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply tooLarge() const;
 	[[nodiscard]] Reply decodedHeaders() const;
-	[[nodiscard]] Reply failed(const std::string& what) const;
+	[[nodiscard]] Reply failed(const std::string& what, const Id& id = Id()) const;
+	[[nodiscard]] std::string bodyOf(Reply& reply) const;
+		/// The message of the reply as JSON, or an empty string without one.
+		/// A reply that cannot be written becomes an INTERNAL_ERROR with its
+		/// id, and the reason is logged.
 
 	Params _params;
 };

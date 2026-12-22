@@ -72,6 +72,27 @@ namespace
 	}
 
 
+	[[nodiscard]] std::optional<std::string> toJSON(const Poco::JSON::Object::Ptr& pMessage, std::string& failure)
+		/// The message as JSON. Returns nothing, and sets failure to the
+		/// reason, if a value in it has no JSON form, e.g. a null pointer that
+		/// a handler put into its result.
+	{
+		try
+		{
+			return serialize(pMessage);
+		}
+		catch (const Poco::Exception& exc)
+		{
+			failure = exc.displayText();
+		}
+		catch (const std::exception& exc)
+		{
+			failure = exc.what();
+		}
+		return std::nullopt;
+	}
+
+
 	ServerTransport::Reply refusal(Poco::Net::HTTPResponse::HTTPStatus status)
 		/// A refusal of the request as a whole, without a message.
 	{
@@ -441,7 +462,12 @@ public:
 
 	void send(const Poco::JSON::Object::Ptr& pMessage);
 		/// Sends a message as an event, from any thread. Never throws;
-		/// drops it once the client has gone away.
+		/// drops a message that cannot be written as JSON, and every one
+		/// once the client has gone away.
+
+	void sendText(const std::string& json);
+		/// Sends the JSON of a message as an event, from any thread. Never
+		/// throws; drops it once the client has gone away.
 
 	void comment();
 		/// Sends a comment line, which a client ignores.
@@ -485,7 +511,16 @@ bool ServerTransport::EventStream::failed() const
 void ServerTransport::EventStream::send(const Poco::JSON::Object::Ptr& pMessage)
 {
 	if (pMessage.isNull()) return;
-	write("event: message\ndata: " + serialize(pMessage) + "\n\n");
+	std::string failure;
+	const std::optional<std::string> json = toJSON(pMessage, failure);
+	if (json.has_value()) sendText(*json);
+	else log(_loggerName, Poco::Message::PRIO_WARNING, "MCP notification dropped because it cannot be written as JSON: %s", failure);
+}
+
+
+void ServerTransport::EventStream::sendText(const std::string& json)
+{
+	write("event: message\ndata: " + json + "\n\n");
 }
 
 
@@ -775,18 +810,19 @@ ServerTransport::Reply ServerTransport::answer(Server& server, const Poco::Net::
 
 void ServerTransport::send(const Reply& reply, Poco::Net::HTTPServerResponse& response) const
 {
-	response.setStatusAndReason(reply.status);
-	for (const auto& header: reply.headers)
+	Reply sent(reply);
+	const std::string body = bodyOf(sent);
+	response.setStatusAndReason(sent.status);
+	for (const auto& header: sent.headers)
 	{
 		response.set(header.first, header.second);
 	}
-	if (reply.message.isNull())
+	if (sent.message.isNull())
 	{
 		response.setContentLength(0);
 		response.send();
 		return;
 	}
-	const std::string body = serialize(reply.message);
 	response.setContentType("application/json");
 	response.sendBuffer(body.data(), body.size());
 }
@@ -809,7 +845,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 			streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
 		}
 	}
-	const Reply reply = answerRequest(server, request, streaming, streams ? &listening : nullptr);
+	Reply reply = answerRequest(server, request, streaming, streams ? &listening : nullptr);
 	if (listening.subscription() != 0)
 	{
 		serveSubscription(server, request, context, stream, listening);
@@ -817,7 +853,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	}
 	if (stream.opened())
 	{
-		stream.send(reply.message);
+		if (!reply.message.isNull()) stream.sendText(bodyOf(reply));
 		return;
 	}
 	try
@@ -1031,10 +1067,25 @@ ServerTransport::Reply ServerTransport::decodedHeaders() const
 }
 
 
-ServerTransport::Reply ServerTransport::failed(const std::string& what) const
+ServerTransport::Reply ServerTransport::failed(const std::string& what, const Id& id) const
 {
 	log(_params.loggerName, Poco::Message::PRIO_ERROR, "MCP request failed: %s", what);
-	return errorReply(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, Id(), ErrorCode::INTERNAL_ERROR, "Internal error");
+	return errorReply(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, id, ErrorCode::INTERNAL_ERROR, "Internal error");
+}
+
+
+std::string ServerTransport::bodyOf(Reply& reply) const
+{
+	if (reply.message.isNull()) return std::string();
+	std::string failure;
+	std::optional<std::string> body = toJSON(reply.message, failure);
+	if (body.has_value()) return std::move(*body);
+
+	const Poco::Dynamic::Var id = reply.message->get("id");
+	const Reply error = failed("the reply cannot be written as JSON: " + failure, isValidId(id) ? id : Id());
+	reply.status = error.status;
+	reply.message = error.message;
+	return serialize(reply.message);
 }
 
 
