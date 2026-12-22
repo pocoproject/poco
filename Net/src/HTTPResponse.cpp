@@ -315,7 +315,8 @@ void HTTPResponse::read(std::istream& istr)
 	HTTPMessage::read(istr);
 	for (const auto& [name, value]: *this) checkFieldValue(name, value, false);
 	ch = istr.get();
-	while (ch != '\n' && ch != eof) { ch = istr.get(); }
+	if (ch == '\r') ch = istr.get();
+	if (ch != '\n' && ch != eof) throw MessageException("No CRLF found at the end of the HTTP header");
 	setVersion(version);
 	setStatus(status);
 	setReason(reason);

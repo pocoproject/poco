@@ -44,6 +44,7 @@ public:
 	void testEmptyFileKeepAlive();
 	void testChunkedTrailer();
 	void testChunkedFramingError();
+	void testHeaderEndWithoutLF();
 	void testUnreadRequestBody();
 	void testUnreadChunkedRequestBody();
 	void testLargeUnreadRequestBody();

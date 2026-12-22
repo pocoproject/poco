@@ -733,6 +733,9 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5378 <*Poco::Net::HTTPServer::stopAll()*> stops only the connections of its own server,
     also when servers share an <*HTTPRequestHandlerFactory*>: call it for each server. The
     connections of an <*HTTPServer*> ignore a <*serverStopped*> event from another sender.
+  - GH #5903 <*Poco::Net::HTTPRequest::read()*> requires the method, the URI and the version in
+    one line, and a LF after every CR in and before that line. <*HTTPRequest::read()*> and
+    <*HTTPResponse::read()*> refuse a header that ends with a CR and another character.
 
 !!Bug Fixes and Improvements
 
