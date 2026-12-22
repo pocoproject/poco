@@ -58,6 +58,22 @@ using SessionFactory = std::function<std::unique_ptr<Poco::Net::HTTPClientSessio
 	/// registered for the scheme.
 
 
+namespace Impl {
+	// Internal to the AI libraries, which share this helper: it is no part
+	// of the public interface and may change.
+
+
+[[nodiscard]] AIMCPHTTP_API std::unique_ptr<Poco::Net::HTTPClientSession> newSession(const SessionFactory& factory, const Poco::URI& uri);
+	/// A session for requests to uri from the factory, or from
+	/// createClientSession() without one. For the local host, a session the
+	/// factory has not connected goes there without its proxy.
+	///
+	/// Throws Poco::NullPointerException if the factory returns no session.
+
+
+} // namespace Impl
+
+
 } // namespace Poco::AI::MCP::HTTP
 
 

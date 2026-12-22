@@ -23,7 +23,6 @@
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetException.h"
-#include "Poco/Net/ProxyConfig.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/NumberFormatter.h"
@@ -374,11 +373,7 @@ namespace
 	[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> session(const OAuthClient::Params& params, const Poco::URI& uri)
 		/// A session of its own for a request to uri, without keep-alive.
 	{
-		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = params.sessionFactory ? params.sessionFactory(uri) : createClientSession(uri);
-		poco_check_ptr (pSession.get());
-		// A proxy would take the local host to be its own machine. A session
-		// the factory connected goes nowhere else.
-		if (!pSession->connected() && isLocalHost(uri.getHost())) pSession->setProxyConfig(Poco::Net::ProxyConfig());
+		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = Impl::newSession(params.sessionFactory, uri);
 		pSession->setKeepAlive(false);
 		return pSession;
 	}

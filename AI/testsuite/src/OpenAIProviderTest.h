@@ -40,6 +40,7 @@ public:
 	void testRequestMembersAndHeaders();
 	void testCutByLength();
 	void testArgumentsAsTheyCame();
+	void testLocalHostWithoutProxy();
 
 	void setUp() override;
 	void tearDown() override;

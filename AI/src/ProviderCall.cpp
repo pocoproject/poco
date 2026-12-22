@@ -88,14 +88,10 @@ namespace
 
 
 ProviderCall::ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, const Poco::Timespan& timeout, const Poco::Net::NameValueCollection& headers):
-	_pSession(sessionFactory ? sessionFactory(uri) : createClientSession(uri)),
+	_pSession(Poco::AI::MCP::HTTP::Impl::newSession(sessionFactory, uri)),
 	_request(method, uri.getPathAndQuery().empty() ? std::string("/") : uri.getPathAndQuery(), Poco::Net::HTTPMessage::HTTP_1_1),
 	_aborted(false)
 {
-	if (_pSession == nullptr)
-	{
-		throw Poco::NullPointerException("The session factory returned no session", uri.getHost());
-	}
 	if (timeout.totalMicroseconds() > 0)
 	{
 		_pSession->setTimeout(timeout);

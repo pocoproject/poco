@@ -13,7 +13,10 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/OpenAIProvider.h"
+#include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketAddress.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
@@ -21,6 +24,7 @@
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -674,6 +678,28 @@ void OpenAIProviderTest::testCancelDuringStream()
 }
 
 
+void OpenAIProviderTest::testLocalHostWithoutProxy()
+{
+	CannedServer server(SSE, textStream());
+	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
+	const Poco::UInt16 proxyPort = proxy.address().port();
+	OpenAIProvider::Params settings = params(server.baseUrl());
+	settings.timeout = Poco::Timespan(2, 0);
+	OpenAIProvider provider(settings,
+		[proxyPort](const Poco::URI& uri)
+		{
+			auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+			pSession->setProxy("127.0.0.1", proxyPort);
+			return pSession;
+		});
+	Events events;
+	Cancellation cancellation;
+	assertEqual(std::string("Hello"), provider.chat(userRequest("Hi"), events.callback(), cancellation).text);
+	// A connection to the proxy would wait in its backlog.
+	assertFalse(proxy.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ));
+}
+
+
 void OpenAIProviderTest::setUp()
 {
 }
@@ -707,6 +733,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestMembersAndHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutByLength);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsTheyCame);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testLocalHostWithoutProxy);
 
 	return pSuite;
 }

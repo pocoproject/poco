@@ -24,7 +24,6 @@
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/NetException.h"
-#include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Array.h"
@@ -221,14 +220,7 @@ Poco::Net::HTTPClientSession& HTTPClient::session(bool& reused)
 	reused = _pSession != nullptr && _sessionUsed;
 	if (_pSession == nullptr)
 	{
-		_pSession = _sessionFactory ? _sessionFactory(_uri) : createClientSession(_uri);
-		if (_pSession == nullptr)
-		{
-			throw Poco::NullPointerException("The session factory returned no session", redacted(_uri));
-		}
-		// A proxy would take the local host for itself; a connected session
-		// keeps its connection.
-		if (!_pSession->connected() && isLocalHost(_uri.getHost())) _pSession->setProxyConfig(Poco::Net::ProxyConfig());
+		_pSession = Impl::newSession(_sessionFactory, _uri);
 		_pSession->setKeepAlive(true);
 		_sessionUsed = false;
 	}
