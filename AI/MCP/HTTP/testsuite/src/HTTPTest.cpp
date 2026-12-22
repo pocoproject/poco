@@ -219,6 +219,17 @@ namespace
 	}
 
 
+	[[nodiscard]] Poco::Clock::ClockDiff timeOfTwoCalls(HTTPClient& client)
+		/// Calls the tool twice and returns the time both take together.
+	{
+		client.setTimeout(Poco::Timespan(5, 0));
+		const Poco::Clock start;
+		(void) client.callTool("echo", args("{\"message\":\"one\"}"));
+		(void) client.callTool("echo", args("{\"message\":\"two\"}"));
+		return start.elapsed();
+	}
+
+
 #if !defined(POCO_OS_FAMILY_WINDOWS)
 	void sendObject(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& json)
 	{
@@ -326,6 +337,21 @@ namespace
 
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	[[nodiscard]] Poco::URI secureURL(const TestHTTPHost& host)
+		/// The URL of a host that was started on a TLS socket.
+	{
+		return Poco::URI("https://127.0.0.1:" + std::to_string(host.port()) + "/mcp");
+	}
+
+
+	[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> secureSession(const Poco::URI& uri)
+		/// A session factory for hosts with the test certificate.
+	{
+		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+		return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
+	}
+
+
 	class TrickleServer: public Poco::Runnable
 		/// An https server for one request that sends the start of an answer
 		/// and then trickles a line of it that never ends, and records how
@@ -781,6 +807,32 @@ void HTTPTest::testBrokenEvent()
 }
 
 
+void HTTPTest::testBrokenEventOverTLS()
+{
+	// The call ends at once over TLS too: an orderly end of the connection
+	// would wait for the host, which keeps the stream open.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.setFault(TestHTTPHost::FAULT_BROKEN_EVENT);
+	host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+	HTTPClient client(secureURL(host), secureSession);
+	client.setTimeout(Poco::Timespan(5, 0));
+	const Poco::Clock start;
+	try
+	{
+		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		fail("a message that cannot be parsed must throw");
+	}
+	catch (const Poco::ProtocolException&)
+	{
+	}
+	assertTrue(start.elapsed() < Poco::Clock::resolution());
+#endif
+}
+
+
 void HTTPTest::testResponseLimit()
 {
 	Server server;
@@ -934,6 +986,56 @@ void HTTPTest::testDeadlineOverTLS()
 }
 
 
+void HTTPTest::testKeptAfterEventStream()
+{
+	// An event stream that has ended with the reply, by its length or by its
+	// last chunk, leaves the connection for the next request.
+	for (const TestHTTPHost::Fault fault: {TestHTTPHost::FAULT_ONE_LINE, TestHTTPHost::FAULT_STREAM_ENDS})
+	{
+		Server server;
+		buildServer(server);
+		TestHTTPHost host(server);
+		host.setFault(fault);
+		host.start();
+		HTTPClient client{Poco::URI(host.url())};
+		for (int i = 0; i < 3; ++i)
+		{
+			assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
+		}
+		assertEqual(3, host.requests());
+		assertEqual(1, host.connections());
+	}
+}
+
+
+void HTTPTest::testOpenEventStream()
+{
+	// The host keeps the stream open after the reply, or sends only half of
+	// its end. The client returns the reply at once, over TLS too, and takes
+	// another connection for the next request.
+	for (const TestHTTPHost::Fault fault: {TestHTTPHost::FAULT_STREAM_STAYS, TestHTTPHost::FAULT_STREAM_HALF_ENDS})
+	{
+		Server server;
+		buildServer(server);
+		TestHTTPHost host(server);
+		host.setFault(fault);
+		host.start();
+		HTTPClient client{Poco::URI(host.url())};
+		assertTrue(timeOfTwoCalls(client) < Poco::Clock::resolution());
+		assertEqual(2, host.connections());
+
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+		TestHTTPHost secureHost(server);
+		secureHost.setFault(fault);
+		secureHost.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+		HTTPClient secureClient(secureURL(secureHost), secureSession);
+		assertTrue(timeOfTwoCalls(secureClient) < Poco::Clock::resolution());
+		assertEqual(2, secureHost.connections());
+#endif
+	}
+}
+
+
 void HTTPTest::testStaleKeepAlive()
 {
 	// The host promises to keep the connection and closes it: the client does
@@ -1056,11 +1158,7 @@ void HTTPTest::testEarlyTooLarge()
 	TestHTTPHost secureHost(server);
 	secureHost.setInterceptor(handle);
 	secureHost.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
-	Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
-	HTTPClient secureClient(Poco::URI("https://127.0.0.1:" + std::to_string(secureHost.port()) + "/mcp"), [pContext](const Poco::URI& uri)
-	{
-		return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
-	});
+	HTTPClient secureClient(secureURL(secureHost), secureSession);
 	for (int i = 0; i < 5; ++i)
 	{
 		assertTrue(refusalOf(secureClient, size).find("HTTP 413") != std::string::npos);
@@ -1645,11 +1743,14 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testCutEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testBrokenEvent);
+	CppUnit_addTest(pSuite, HTTPTest, testBrokenEventOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testEventAtResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamDeadline);
 	CppUnit_addTest(pSuite, HTTPTest, testDeadlineOverTLS);
+	CppUnit_addTest(pSuite, HTTPTest, testKeptAfterEventStream);
+	CppUnit_addTest(pSuite, HTTPTest, testOpenEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testStaleKeepAlive);
 	CppUnit_addTest(pSuite, HTTPTest, testLostAnswerNotRepeated);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyUnauthorized);

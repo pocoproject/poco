@@ -36,6 +36,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
@@ -80,6 +81,9 @@ public:
 		FAULT_NO_BLANK_LINE,    /// Ends the event stream without the blank line after the reply
 		FAULT_CUT_BODY,         /// Sends half of the body, and closes the connection
 		FAULT_ONE_LINE,         /// Sends the reply as the one event of a stream, on one data line
+		FAULT_STREAM_ENDS,      /// Sends the reply on an event stream, together with the end of the stream
+		FAULT_STREAM_STAYS,     /// Sends the reply on an event stream, and keeps the stream open
+		FAULT_STREAM_HALF_ENDS, /// Sends the reply on an event stream and half of the end of the stream, and keeps it open
 		FAULT_TRICKLE_HEAD,     /// Sends the head of an answer one byte every 20 ms
 		FAULT_CONTINUE_FLOOD,   /// Sends a 100 Continue every 100 ms, and no answer
 		FAULT_TRICKLE_CHUNK,    /// Sends the size line of the first chunk one byte every 20 ms
@@ -153,6 +157,9 @@ public:
 	{
 		return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
 	}
+
+	[[nodiscard]] int connections() const;
+		/// The number of connections the host has served.
 
 	int requests() const
 		/// The number of requests the host has read.
@@ -388,6 +395,17 @@ private:
 			case FAULT_ONE_LINE:
 				sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "text/event-stream", "data: " + text + "\n\n");
 				return;
+			case FAULT_STREAM_ENDS:
+				sendEventChunk(request, text, "0\r\n\r\n");
+				return;
+			case FAULT_STREAM_STAYS:
+				sendEventChunk(request, text, "");
+				(void) _state.stopping.tryWait(10000);
+				return;
+			case FAULT_STREAM_HALF_ENDS:
+				sendEventChunk(request, text, "0\r\n");
+				(void) _state.stopping.tryWait(10000);
+				return;
 			default:
 				break;
 			}
@@ -541,6 +559,10 @@ private:
 			}
 		}
 
+		static void sendEventChunk(Poco::Net::HTTPServerRequest& request, const std::string& message, const std::string& end);
+			/// Sends an event stream with the message in one chunk, and what
+			/// end holds after it, in one write. The server keeps the connection.
+
 		static void trickleAfter(Poco::Net::HTTPServerRequest& request, const std::string& start, Poco::Event& stopping);
 			/// Sends the status line of an answer and what start holds, and
 			/// then the same letter every 20 ms, for 20 seconds.
@@ -599,6 +621,21 @@ private:
 inline void TestHTTPHost::setInterceptor(const Interceptor& interceptor)
 {
 	_state.interceptor = interceptor;
+}
+
+
+inline int TestHTTPHost::connections() const
+{
+	return static_cast<int>(_pHttpServer->totalConnections());
+}
+
+
+inline void TestHTTPHost::Handler::sendEventChunk(Poco::Net::HTTPServerRequest& request, const std::string& message, const std::string& end)
+{
+	const std::string event = "data: " + message + "\n\n";
+	const std::string text = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
+		+ Poco::NumberFormatter::formatHex(static_cast<Poco::UInt64>(event.size())) + "\r\n" + event + "\r\n" + end;
+	static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket().sendBytes(text.data(), static_cast<int>(text.size()));
 }
 
 

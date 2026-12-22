@@ -34,11 +34,14 @@ public:
 	void testEventStream();
 	void testCutEventStream();
 	void testBrokenEvent();
+	void testBrokenEventOverTLS();
 	void testResponseLimit();
 	void testEventAtResponseLimit();
 	void testTimeout();
 	void testEventStreamDeadline();
 	void testDeadlineOverTLS();
+	void testKeptAfterEventStream();
+	void testOpenEventStream();
 	void testStaleKeepAlive();
 	void testLostAnswerNotRepeated();
 	void testEarlyUnauthorized();

@@ -85,6 +85,25 @@ namespace
 	}
 
 
+	[[nodiscard]] bool canReuse(Poco::Net::HTTPClientSession& session)
+		/// Returns true if the answer has ended and the connection can carry
+		/// another request. Does not wait for the end: a server may keep an
+		/// event stream open after the reply.
+	{
+		try
+		{
+			// The session waits for the rest of an end that has come in part:
+			// not longer than the shortest timeout, as zero stands for none.
+			session.socket().setReceiveTimeout(Poco::Timespan(0, 1000));
+			return session.canReuse();
+		}
+		catch (const Poco::Exception&)
+		{
+			return false;
+		}
+	}
+
+
 	class EarlyAnswerSession: public Poco::Net::HTTPClientSession
 		/// Reads the answer to a request that another session could not send
 		/// to its end, on the connection of that session. It sends nothing
@@ -406,6 +425,13 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	// From the request head to the end of the reply, the exchange as a whole
 	// is bounded by the deadline too.
 	std::unique_ptr<Impl::Watchdog> pWatchdog;
+	const auto dropSession = [this, &pWatchdog]()
+	{
+		// Within an exchange, an orderly end over TLS would wait for the server.
+		if (pWatchdog != nullptr) _pSession->socket().impl()->abortConnection();
+		pWatchdog.reset();
+		_pSession.reset();
+	};
 	try
 	{
 		std::ostream& os = _pSession->sendRequest(httpRequest);
@@ -434,8 +460,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	catch (const Poco::IOException&)
 	{
 		const bool late = pWatchdog != nullptr && pWatchdog->fired();
-		pWatchdog.reset();
-		_pSession.reset();
+		dropSession();
 		if (late) throw noReply(method);
 		// Once more, on a new connection: a request that cannot have reached
 		// the server, or one that only reads. A tool call the server may have
@@ -449,8 +474,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	}
 	catch (...)
 	{
-		pWatchdog.reset();
-		_pSession.reset();
+		dropSession();
 		throw;
 	}
 	_sessionUsed = true;
@@ -479,9 +503,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 				}
 				if (isReply(pMessage, id))
 				{
-					// The server may keep the stream open: the next request takes a new session.
-					pWatchdog.reset();
-					_pSession.reset();
+					if (canReuse(*_pSession)) pWatchdog.reset();
+					else dropSession();
 					return pMessage;
 				}
 			}
@@ -560,8 +583,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	catch (...)
 	{
 		const bool late = pWatchdog != nullptr && pWatchdog->fired();
-		pWatchdog.reset();
-		_pSession.reset();
+		dropSession();
 		if (late) throw noReply(method);
 		throw;
 	}
