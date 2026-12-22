@@ -59,8 +59,10 @@ std::streambuf* DataURIStreamIOS::rdbuf()
 }
 
 
-DataURIStream::DataURIStream(const URI& uri): DataURIStreamIOS(uri), std::istream(_buf)
+DataURIStream::DataURIStream(const URI& uri): std::istream(nullptr), DataURIStreamIOS(uri)
 {
+	// the stream buffer exists only after DataURIStreamIOS has parsed the URI
+	std::istream::rdbuf(_buf);
 }
 
 

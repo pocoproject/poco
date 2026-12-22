@@ -26,6 +26,7 @@ public:
 	void testWithBase64();
 	void testWithoutBase64();
 	void testZeroLengthData();
+	void testInvalidURI();
 
 	void setUp() override;
 	void tearDown() override;

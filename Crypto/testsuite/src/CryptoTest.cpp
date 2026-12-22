@@ -27,8 +27,10 @@
 #include "Poco/Base64Encoder.h"
 #include "Poco/HexBinaryEncoder.h"
 #include "Poco/HexBinaryDecoder.h"
+#include <functional>
 #include <memory>
 #include <sstream>
+#include <vector>
 #include <openssl/x509.h>
 #include <openssl/err.h>
 
@@ -502,6 +504,39 @@ void CryptoTest::testStreams()
 	assertTrue (badDecryptor.fail());
 	assertTrue (badDecryptor.bad());
 	assertTrue (!badDecryptor.eof());
+}
+
+
+void CryptoTest::testStreamBufferTooSmall()
+{
+	static constexpr std::streamsize BUFFER_SIZE = 8;
+
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(CipherKey("aes256"));
+	std::istringstream istr("data");
+	std::ostringstream ostr;
+	const std::vector<std::function<void()>> constructions =
+	{
+		[&] { CryptoInputStream stream(istr, *pCipher, BUFFER_SIZE); },
+		[&] { CryptoInputStream stream(istr, pCipher->createEncryptor(), BUFFER_SIZE); },
+		[&] { CryptoOutputStream stream(ostr, *pCipher, BUFFER_SIZE); },
+		[&] { CryptoOutputStream stream(ostr, pCipher->createDecryptor(), BUFFER_SIZE); },
+		[&] { EncryptingInputStream stream(istr, *pCipher, BUFFER_SIZE); },
+		[&] { EncryptingOutputStream stream(ostr, *pCipher, BUFFER_SIZE); },
+		[&] { DecryptingInputStream stream(istr, *pCipher, BUFFER_SIZE); },
+		[&] { DecryptingOutputStream stream(ostr, *pCipher, BUFFER_SIZE); }
+	};
+
+	for (const auto& construct: constructions)
+	{
+		try
+		{
+			construct();
+			fail("the buffer is smaller than two cipher blocks - must throw");
+		}
+		catch (Poco::AssertionViolationException&)
+		{
+		}
+	}
 }
 
 
@@ -1052,6 +1087,7 @@ CppUnit::Test* CryptoTest::suite()
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptInterop);
 	CppUnit_addTest(pSuite, CryptoTest, testDecryptInterop);
 	CppUnit_addTest(pSuite, CryptoTest, testStreams);
+	CppUnit_addTest(pSuite, CryptoTest, testStreamBufferTooSmall);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSubjectAltName);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateDuplicate);
 	CppUnit_addTest(pSuite, CryptoTest, testCertificateSelfAssignment);
