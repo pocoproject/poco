@@ -1381,6 +1381,47 @@ void ChatServiceTest::testModelsOfAnotherServer()
 }
 
 
+void ChatServiceTest::testTurnsDuringRetries()
+{
+	// The server changes while a turn chooses its model and its server: the
+	// two belong together all the same.
+	const std::string bases[] = {"http://a:11434/v1", "http://b:11434/v1"};
+	auto pState = std::make_shared<FakeState>();
+	pState->ownModels[bases[1]] = {"x1"};
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = "http://[server]:11434/v1";
+	lab.servers = {"a", "b"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), fakeParams(pState));
+	std::atomic<bool> isDone{false};
+	std::thread manager([&bases, &pState, &service, &isDone]()
+	{
+		while (!isDone)
+		{
+			for (const std::string& baseUrl: bases)
+			{
+				{
+					Poco::FastMutex::ScopedLock lock(pState->mutex);
+					pState->unreachable = {baseUrl};
+				}
+				(void) service.retry("lab");
+			}
+		}
+	});
+	const int turns = 5000;
+	for (int i = 0; i < turns; ++i)
+	{
+		Array conversation = conversationOf("hi");
+		Events events;
+		service.chat(conversation, who("alice"), "c1", events.sink());
+	}
+	isDone = true;
+	manager.join();
+	const std::vector<std::string> called = pState->called();
+	assertTrue(!called.empty());
+	assertTrue(std::all_of(called.begin(), called.end(), [&bases](const std::string& call) { return call == bases[0] + "|m1" || call == bases[1] + "|x1"; }));
+}
+
+
 void ChatServiceTest::testSettingsChangeDuringListing()
 {
 	// The settings change while a server without a listing is asked: the
@@ -3781,6 +3822,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoModel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelsOfAnotherServer);
+	CppUnit_addTest(pSuite, ChatServiceTest, testTurnsDuringRetries);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsChangeDuringListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testServerKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);

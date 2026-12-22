@@ -31,6 +31,7 @@ public:
 	void testNoModel();
 	void testFailover();
 	void testModelsOfAnotherServer();
+	void testTurnsDuringRetries();
 	void testSettingsChangeDuringListing();
 	void testServerKept();
 	void testProviderWithoutListing();

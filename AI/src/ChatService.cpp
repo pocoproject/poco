@@ -337,14 +337,19 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	if (hasPlaceholder(baseUrl))
 	{
 		std::string server;
+		Listing listing;
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			const auto it = _runtime.find(settings->name);
-			if (it != _runtime.end() && generation == _generation) server = it->second.server;
+			if (it != _runtime.end() && generation == _generation)
+			{
+				server = it->second.server;
+				listing.models = it->second.models;
+				listing.failure = it->second.failure;
+			}
 		}
 		if (server.empty())
 		{
-			Listing listing;
 			const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, listing, *pCancellation);
 			if (!status)
 			{
@@ -356,9 +361,10 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 				refuse("No server of the provider " + settings->name + " answers", status->detail);
 				return;
 			}
-			// It may have other models than the server before it.
-			if (!isSelected && settings->models.empty() && !takeModel(listing)) return;
 		}
+		// It may be another server than the one whose models were known, also
+		// because another caller has just found it.
+		if (!isSelected && settings->models.empty() && !takeModel(listing)) return;
 		baseUrl = server;
 	}
 
