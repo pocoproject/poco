@@ -60,6 +60,7 @@ public:
 	void testEndpointKeyAddress();
 	void testEndpointCrossSite();
 	void testEndpointRefusals();
+	void testEndpointMalformed();
 	void testEndpointHeartbeat();
 	void testEndpointHeartbeatBounds();
 	void testStaleConnectionFailure();

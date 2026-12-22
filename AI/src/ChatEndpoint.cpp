@@ -229,6 +229,10 @@ namespace
 		{
 			throw Refusal("the body is larger than the limit", Poco::Net::HTTPResponse::HTTP_REQUEST_ENTITY_TOO_LARGE);
 		}
+		catch (const Poco::Net::MessageException&)
+		{
+			throw Refusal("the chunks of the body are malformed", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+		}
 		if (Poco::AI::MCP::HTTP::Impl::brokeOff(request, body.size()))
 		{
 			throw Refusal("the body broke off", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
@@ -695,9 +699,16 @@ void ChatEndpoint::cancel(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 {
 	needsMethod(request, Poco::Net::HTTPRequest::HTTP_POST);
 	std::string chatId;
-	for (const auto& parameter: Poco::URI(request.getURI()).getQueryParameters())
+	try
 	{
-		if (parameter.first == "chat") chatId = parameter.second;
+		for (const auto& parameter: Poco::URI(request.getURI()).getQueryParameters())
+		{
+			if (parameter.first == "chat") chatId = parameter.second;
+		}
+	}
+	catch (const Poco::SyntaxException&)
+	{
+		throw Refusal("the URI of the request is malformed", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 	}
 	Poco::JSON::Object::Ptr pBody = ok();
 	pBody->set("cancelled", _service.cancel(caller.identity.principal, chatId));

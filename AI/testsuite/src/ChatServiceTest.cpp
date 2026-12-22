@@ -2814,6 +2814,50 @@ void ChatServiceTest::testEndpointRefusals()
 }
 
 
+void ChatServiceTest::testEndpointMalformed()
+{
+	// A query or chunks that break the rules are the client's mistake: 400,
+	// and no error in the log.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	ChatEndpoint::Params params;
+	params.loggerName = "ChatServiceTest.EndpointMalformed";
+	Poco::Logger& logger = Poco::Logger::get(params.loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	Host host(service, params);
+
+	const std::string caller = " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-User: root\r\nX-Manage: 1\r\n";
+	const std::string empty = caller + "Content-Length: 0\r\n\r\n";
+	const std::string chunked = caller + "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n";
+	const std::string uriDetail("the URI of the request is malformed");
+	const std::string chunkDetail("the chunks of the body are malformed");
+	const std::vector<std::pair<std::string, std::string>> requests = {
+		{"chat/cancel?chat=50%" + empty, uriDetail},
+		{"chat/cancel?rate=100%&chat=c1" + empty, uriDetail},
+		// A size that is no number, a chunk and a trailer without the right
+		// end.
+		{"chat/stream" + chunked + "zz\r\n", chunkDetail},
+		{"chat/stream" + chunked + "2\r\n{}xx", chunkDetail},
+		{"chat/stream" + chunked + "2\r\n{}\r\n0\r\nX-Trailer: 1\n", chunkDetail},
+		{"models" + chunked + "zz\r\n", chunkDetail}
+	};
+	std::vector<std::string> answers;
+	for (const auto& request: requests) answers.push_back(exchange(host.port(), "POST /api/ai/" + request.first));
+	const std::vector<std::string> texts = pCollector->texts();
+	logger.setChannel(pChannel);
+
+	for (std::size_t i = 0; i < requests.size(); ++i)
+	{
+		assertEqual(std::string("HTTP/1.1 400 "), answers[i].substr(0, 13));
+		assertTrue(answers[i].find(requests[i].second) != std::string::npos);
+	}
+	assertTrue(texts.empty());
+}
+
+
 void ChatServiceTest::testEndpointHeartbeat()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -3130,6 +3174,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointKeyAddress);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCrossSite);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRefusals);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointMalformed);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeat);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeatBounds);
 	CppUnit_addTest(pSuite, ChatServiceTest, testStaleConnectionFailure);
