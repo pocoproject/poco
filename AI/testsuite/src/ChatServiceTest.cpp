@@ -44,6 +44,7 @@
 #include "Poco/StreamCopier.h"
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/Runnable.h"
 #include "Poco/Thread.h"
 #include "Poco/Timestamp.h"
@@ -2976,6 +2977,11 @@ void ChatServiceTest::testEndpointRefusals()
 	assertEqual(413, host.send("POST", "chat/stream", "{\"messages\":[{\"role\":\"user\",\"content\":\"" + std::string(300, 'x') + "\"}]}").status);
 	assertEqual(400, host.send("POST", "models", "[1]", "root", true).status);
 	assertEqual(400, host.send("POST", "models", "{\"model\":7}", "root", true).status);
+	// The size of a body in chunks shows only as it comes.
+	const std::string chunk = "{\"model\":\"" + std::string(100, 'm') + "\"}";
+	const std::string answer = exchange(host.port(), "POST /api/ai/models HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-User: root\r\nX-Manage: 1\r\n"
+		"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n" + Poco::NumberFormatter::formatHex(static_cast<Poco::UInt64>(chunk.size())) + "\r\n" + chunk + "\r\n0\r\n\r\n");
+	assertEqual(std::string("HTTP/1.1 413 "), answer.substr(0, 13));
 	const Answer notAllowed = host.send("DELETE", "models", "", "root", true);
 	assertEqual(405, notAllowed.status);
 	// The error follows from the status, the detail tells why.
