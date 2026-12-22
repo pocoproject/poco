@@ -41,6 +41,13 @@ class AI_API OpenAIProvider: public LLMProvider
 	/// streams in place of the content ends the call with StopReason::REFUSAL
 	/// and the refusal as ChatResult::explanation.
 	///
+	/// The turn a call returns also carries what some servers send beside the
+	/// answer and want back with it: the reasoning, under the name it came
+	/// with (reasoning_content or reasoning), and the members of a tool call
+	/// this provider does not know, such as extra_content with the thought
+	/// signature of a Gemini model. Reasoning is no text of the answer: it is
+	/// neither reported nor in ChatResult::text.
+	///
 	/// Chat Completions carries no reasoning items across tool turns, which
 	/// OpenAI's reasoning models keep in its Responses API; with those models
 	/// a tool turn starts its reasoning anew.

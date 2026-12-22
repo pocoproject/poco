@@ -43,6 +43,8 @@ public:
 	void testCutByLength();
 	void testArgumentsAsTheyCame();
 	void testArgumentsAsValues();
+	void testReasoningGoesBack();
+	void testToolCallMembersGoBack();
 	void testLocalHostWithoutProxy();
 
 	void setUp() override;

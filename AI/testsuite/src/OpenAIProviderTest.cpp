@@ -206,6 +206,33 @@ namespace
 	}
 
 
+	CannedServer::Response refused(const std::string& message)
+	{
+		return CannedServer::makeResponse(400, "application/json", "{\"error\":{\"message\":\"" + message + "\",\"type\":\"invalid_request_error\"}}");
+	}
+
+
+	CannedServer::Response answerOfReasoningModel(const std::string& requestBody, const std::string& reasoningName)
+		/// A model that calls a tool and then answers, and streams its
+		/// reasoning under the given name. It refuses a conversation in which
+		/// a turn of the model comes without its reasoning.
+	{
+		const Array::Ptr pMessages = parse(requestBody)->getArray("messages");
+		for (unsigned i = 0; i < pMessages->size(); ++i)
+		{
+			const Object::Ptr pMessage = pMessages->getObject(i);
+			const bool isTurn = pMessage->getValue<std::string>("role") == "assistant";
+			if (isTurn && pMessage->optValue<std::string>(reasoningName, "") != "Let me see.") return refused("The " + reasoningName + " must be passed back");
+		}
+		const bool hasResult = pMessages->getObject(static_cast<unsigned>(pMessages->size() - 1))->getValue<std::string>("role") == "tool";
+		const std::string reasoning = data(R"({"choices":[{"index":0,"delta":{"role":"assistant","content":null,")" + reasoningName + R"(":""},"finish_reason":null}]})")
+			+ data(R"({"choices":[{"index":0,"delta":{"content":null,")" + reasoningName + R"(":"Let me "},"finish_reason":null}]})")
+			+ data(R"({"choices":[{"index":0,"delta":{"content":null,")" + reasoningName + R"(":"see."},"finish_reason":null}]})");
+		if (!hasResult) return CannedServer::makeResponse(200, SSE, reasoning + toolCallsChunk({{0, "call_1", "weather", R"({"city":"Paris"})"}}) + toolCallsEnd());
+		return CannedServer::makeResponse(200, SSE, reasoning + data(R"({"choices":[{"index":0,"delta":{"content":"Sunny.",")" + reasoningName + R"(":null},"finish_reason":"stop"}]})") + data("[DONE]"));
+	}
+
+
 	struct ChatThread
 		/// Runs one chat call on a thread of its own.
 	{
@@ -625,6 +652,79 @@ void OpenAIProviderTest::testArgumentsAsTheyCame()
 }
 
 
+void OpenAIProviderTest::testReasoningGoesBack()
+{
+	const std::vector<std::string> names = {"reasoning_content", "reasoning"};
+	for (const std::string& name: names)
+	{
+		CannedServer server([&name](const std::string& requestBody) { return answerOfReasoningModel(requestBody, name); });
+		OpenAIProvider provider(params(server.baseUrl()));
+		ChatRequest request = userRequest("Weather?");
+		Events events;
+		Cancellation cancellation;
+		const ChatResult call = provider.chat(request, events.callback(), cancellation);
+		assertEqual(std::string(R"(weather{"city":"Paris"})"), callsOf(call));
+		// It is no text of the answer.
+		assertTrue(call.text.empty());
+		assertTrue(events.text().empty());
+		assertTrue(call.assistantMessage->isNull("content"));
+
+		request.messages.add(call.assistantMessage);
+		provider.appendToolResult(request.messages, call.toolCalls[0].id, Poco::AI::MCP::ToolResult().addText("sunny"));
+		const ChatResult answer = provider.chat(request, events.callback(), cancellation);
+		assertEqual(std::string("Sunny."), answer.text);
+		assertEqual(std::string("Sunny."), answer.assistantMessage->getValue<std::string>("content"));
+
+		// A turn without a tool call has it as well.
+		request.messages.add(answer.assistantMessage);
+		request.messages.add(userRequest("And tomorrow?").messages.getObject(0));
+		(void) provider.chat(request, events.callback(), cancellation);
+		assertEqual(3, server.requests());
+		assertTrue(events.firstError() == nullptr);
+
+		// Only the member that came goes back.
+		assertEqual(std::size_t(3), answer.assistantMessage->size());
+	}
+}
+
+
+void OpenAIProviderTest::testToolCallMembersGoBack()
+{
+	// Gemini signs the first of its parallel calls, and refuses the turn when
+	// the signature is missing.
+	const std::string signature = R"({"google":{"thought_signature":"c2ln"}})";
+	const std::string stream = toolCallsChunk(R"([{"index":0,"id":"a","type":"function","extra_content":)" + signature + R"(,"function":{"name":"weather","arguments":""}}])")
+		+ toolCallsChunk(R"([{"index":0,"extra_content":null,"function":{"arguments":"{\"city\":\"Paris\"}"}}])")
+		+ toolCallsChunk({{1, "b", "weather", R"({"city":"Rome"})"}})
+		+ toolCallsEnd();
+	CannedServer server([&stream, &signature](const std::string& requestBody)
+	{
+		const Array::Ptr pMessages = parse(requestBody)->getArray("messages");
+		if (pMessages->size() == 1) return CannedServer::makeResponse(200, SSE, stream);
+		const Object::Ptr pSigned = pMessages->getObject(1)->getArray("tool_calls")->getObject(0)->getObject("extra_content");
+		std::ostringstream returned;
+		if (!pSigned.isNull()) pSigned->stringify(returned);
+		return returned.str() == signature ? CannedServer::makeResponse(200, SSE, textStream()) : refused("Function call is missing a thought_signature");
+	});
+	OpenAIProvider provider(params(server.baseUrl()));
+	ChatRequest request = userRequest("Weather?");
+	Events events;
+	Cancellation cancellation;
+	const ChatResult calls = provider.chat(request, events.callback(), cancellation);
+	assertEqual(std::string(R"(weather{"city":"Paris"} weather{"city":"Rome"})"), callsOf(calls));
+	request.messages.add(calls.assistantMessage);
+	for (const ToolCall& call: calls.toolCalls)
+	{
+		provider.appendToolResult(request.messages, call.id, Poco::AI::MCP::ToolResult().addText("sunny"));
+	}
+	assertEqual(std::string("Hello"), provider.chat(request, events.callback(), cancellation).text);
+	assertTrue(events.firstError() == nullptr);
+
+	// A call has only what came with it.
+	assertEqual(std::size_t(3), calls.assistantMessage->getArray("tool_calls")->getObject(1)->size());
+}
+
+
 void OpenAIProviderTest::testArgumentsAsValues()
 {
 	// Some servers send the arguments as a value, not as its JSON text. An
@@ -893,6 +993,8 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutByLength);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsTheyCame);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsValues);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testReasoningGoesBack);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolCallMembersGoBack);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testLocalHostWithoutProxy);
 
 	return pSuite;

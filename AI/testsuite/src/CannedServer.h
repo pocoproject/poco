@@ -33,6 +33,7 @@
 #include "Poco/Mutex.h"
 #include "Poco/Timestamp.h"
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -60,6 +61,14 @@ public:
 		std::vector<std::pair<std::string, std::string>> headers;
 			/// More headers of the response.
 	};
+
+	using Responder = std::function<Response (const std::string& requestBody)>;
+		/// Returns the response to a request with the given body. It is called
+		/// on the threads of the server.
+
+	explicit CannedServer(const Responder& responder);
+		/// Answers every request with the response the responder returns for
+		/// it, so that a test can refuse what a model API refuses.
 
 	explicit CannedServer(const Response& response):
 		_pState(std::make_shared<State>()),
@@ -155,6 +164,7 @@ private:
 	struct State
 	{
 		Response response;
+		Responder responder;
 		std::atomic<int> count{0};
 		mutable Poco::FastMutex mutex;
 		std::string path;
@@ -206,6 +216,7 @@ private:
 			{
 				Poco::StreamCopier::copyToString(request.stream(), requestBody);
 			}
+			if (_pState->responder) canned = _pState->responder(requestBody);
 			{
 				Poco::FastMutex::ScopedLock lock(_pState->mutex);
 				_pState->path = request.getURI();
@@ -298,6 +309,16 @@ private:
 	Poco::Net::ServerSocket _socket;
 	Poco::Net::HTTPServer _server;
 };
+
+
+inline CannedServer::CannedServer(const Responder& responder):
+	_pState(std::make_shared<State>()),
+	_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
+	_server(new Factory(_pState), _socket, new Poco::Net::HTTPServerParams)
+{
+	_pState->responder = responder;
+	_server.start();
+}
 
 
 #endif // AITest_CannedServer_INCLUDED

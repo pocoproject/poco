@@ -22,6 +22,7 @@
 #include "Poco/String.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -43,6 +44,8 @@ namespace
 		std::string id;
 		std::string name;
 		std::string arguments;
+		std::map<std::string, Poco::Dynamic::Var> members;
+			/// The members this provider does not know.
 	};
 
 
@@ -111,6 +114,11 @@ namespace
 		const Object::Ptr pFunction = pToolCall->getObject("function");
 		piece.name = stringOf(pFunction, "name");
 		piece.arguments = argumentsOf(pFunction);
+		for (const auto& [name, value]: *pToolCall)
+		{
+			const bool isKnown = name == "index" || name == "id" || name == "type" || name == "function";
+			if (!isKnown && !value.isEmpty()) piece.members[name] = value;
+		}
 		return piece;
 	}
 
@@ -159,6 +167,19 @@ namespace
 		if (!piece.id.empty()) pCall->id = piece.id;
 		if (!piece.name.empty()) pCall->name = piece.name;
 		pCall->arguments += piece.arguments;
+		for (const auto& [name, value]: piece.members) pCall->members[name] = value;
+	}
+
+
+	void addReasoning(const Object::Ptr& pDelta, std::map<std::string, std::string>& reasoning)
+		/// Adds a piece of the reasoning under the name it has: the format
+		/// names none, and servers use one of these two.
+	{
+		for (const char* name: {"reasoning_content", "reasoning"})
+		{
+			const Poco::Dynamic::Var text = memberOf(pDelta, name);
+			if (text.isString()) reasoning[name] += text.extract<std::string>();
+		}
 	}
 }
 
@@ -272,8 +293,10 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		// Text arrives in choices[0].delta.content and is reported at once;
 		// a refusal arrives in delta.refusal instead; tool calls arrive in
 		// pieces (id and name first, then the arguments as JSON text) and are
-		// reported once the stream is complete.
+		// reported once the stream is complete; reasoning is only kept for the
+		// turn.
 		std::vector<ToolAccumulator> toolCalls;
+		std::map<std::string, std::string> reasoning;
 		std::string refusal;
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
@@ -320,6 +343,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 				}
 			}
 			refusal += stringOf(pDelta, "refusal");
+			addReasoning(pDelta, reasoning);
 			const Array::Ptr pToolCalls = pDelta.isNull() ? Array::Ptr() : pDelta->getArray("tool_calls");
 			for (std::size_t i = 0; !pToolCalls.isNull() && i < pToolCalls->size(); ++i)
 			{
@@ -369,6 +393,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			pCall->set("id", accumulator.id);
 			pCall->set("type", "function");
 			pCall->set("function", pFunction);
+			for (const auto& [name, value]: accumulator.members) pCall->set(name, value);
 			pCalls->add(pCall);
 			result.toolCalls.push_back(toolCall);
 			if (onEvent)
@@ -382,6 +407,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 
 		result.assistantMessage = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 		result.assistantMessage->set("role", "assistant");
+		for (const auto& [name, text]: reasoning) result.assistantMessage->set(name, text);
 		if (pCalls->size() > 0)
 		{
 			// The content is the text, or null alongside tool calls.
