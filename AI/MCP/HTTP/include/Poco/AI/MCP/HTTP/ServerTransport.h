@@ -153,9 +153,12 @@ public:
 	{
 		std::size_t maxMessageSize = DEFAULT_MAX_REQUEST_SIZE;
 			/// The limit of a request body, in bytes. The transport holds the
-			/// body of a request in memory, and its JSON, which takes several
-			/// times as much, while it answers: each worker thread of the
-			/// HTTPServer may need that much at once.
+			/// body of a request and its JSON in memory while it answers. The
+			/// JSON of a body of text takes a few times the size of the body,
+			/// that of a body of many small values far more: some hundred
+			/// times its size if it is nothing but empty objects. Each worker
+			/// thread of the HTTPServer may need that much at once, so choose
+			/// the limit with that in mind.
 		std::vector<std::string> allowedOrigins;
 			/// The origins a browser may send a request from, as it names
 			/// them: scheme://host, and :port unless it is the default one.
