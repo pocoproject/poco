@@ -158,20 +158,20 @@ namespace
 	};
 
 
-	std::string toolCallsChunk(const std::string& toolCalls)
+	[[nodiscard]] std::string toolCallsChunk(const std::string& toolCalls)
 		/// A chunk with a JSON array of pieces of tool calls.
 	{
 		return data("{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":" + toolCalls + "},\"finish_reason\":null}]}");
 	}
 
 
-	std::string toolCallsEnd()
+	[[nodiscard]] std::string toolCallsEnd()
 	{
 		return data("{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}") + data("[DONE]");
 	}
 
 
-	std::string toolCallsChunk(const std::vector<Piece>& pieces)
+	[[nodiscard]] std::string toolCallsChunk(const std::vector<Piece>& pieces)
 	{
 		Array toolCalls;
 		for (const Piece& piece: pieces)
@@ -192,7 +192,7 @@ namespace
 	}
 
 
-	std::string callsOf(const ChatResult& result)
+	[[nodiscard]] std::string callsOf(const ChatResult& result)
 		/// The tool calls of a result as text, each its name and its input.
 	{
 		std::ostringstream calls;
@@ -206,13 +206,13 @@ namespace
 	}
 
 
-	CannedServer::Response refused(const std::string& message)
+	[[nodiscard]] CannedServer::Response refused(const std::string& message)
 	{
 		return CannedServer::makeResponse(400, "application/json", "{\"error\":{\"message\":\"" + message + "\",\"type\":\"invalid_request_error\"}}");
 	}
 
 
-	CannedServer::Response answerToValidTools(const std::string& requestBody)
+	[[nodiscard]] CannedServer::Response answerToValidTools(const std::string& requestBody)
 		/// Refuses a tool with a schema whose root OpenAI or a compatible
 		/// server does not take.
 	{
@@ -231,7 +231,7 @@ namespace
 	}
 
 
-	CannedServer::Response answerOfReasoningModel(const std::string& requestBody, const std::string& reasoningName)
+	[[nodiscard]] CannedServer::Response answerOfReasoningModel(const std::string& requestBody, const std::string& reasoningName)
 		/// A model that calls a tool and then answers, and streams its
 		/// reasoning under the given name. It refuses a conversation in which
 		/// a turn of the model comes without its reasoning.

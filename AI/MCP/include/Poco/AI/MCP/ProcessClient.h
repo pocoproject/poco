@@ -163,7 +163,7 @@ private:
 	static void read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize);
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize);
-	bool send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait);
+	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait);
 	void abandon(const Id& id);
 	void requestTermination();
 	[[nodiscard]] int kill();

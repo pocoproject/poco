@@ -212,13 +212,13 @@ namespace
 	}
 
 
-	CannedServer::Response refused(const std::string& message)
+	[[nodiscard]] CannedServer::Response refused(const std::string& message)
 	{
 		return CannedServer::makeResponse(400, "application/json", "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"" + message + "\"}}");
 	}
 
 
-	CannedServer::Response answerToValidTools(const std::string& requestBody)
+	[[nodiscard]] CannedServer::Response answerToValidTools(const std::string& requestBody)
 		/// Refuses a tool with a schema whose root the API does not take.
 	{
 		const Array::Ptr pTools = parse(requestBody)->getArray("tools");
@@ -235,7 +235,7 @@ namespace
 	}
 
 
-	CannedServer::Response answerToValidResults(const std::string& requestBody)
+	[[nodiscard]] CannedServer::Response answerToValidResults(const std::string& requestBody)
 		/// Refuses a tool result the API does not take.
 	{
 		const Array::Ptr pMessages = parse(requestBody)->getArray("messages");
@@ -256,7 +256,7 @@ namespace
 	}
 
 
-	CannedServer::Response answerToCompacted(const std::string& requestBody)
+	[[nodiscard]] CannedServer::Response answerToCompacted(const std::string& requestBody)
 		/// Answers with a compaction of the conversation, until a request
 		/// ends with the summary.
 	{
@@ -277,7 +277,7 @@ namespace
 	}
 
 
-	std::string withStopReason(std::string stream, const std::string& reason)
+	[[nodiscard]] std::string withStopReason(std::string stream, const std::string& reason)
 		/// The stream with another stop reason.
 	{
 		const std::string member = "\"stop_reason\":\"";

@@ -76,6 +76,8 @@ struct ProcessClient::Reader
 	/// thread is left to end by itself, and outlives the client, when a
 	/// process the server started keeps it from ending.
 {
+	Reader() = delete;
+
 	explicit Reader(const Poco::Pipe& pipe);
 		/// Creates the Reader for the standard output of the server.
 

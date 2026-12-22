@@ -402,6 +402,7 @@ namespace
 		/// the client ends the connection.
 	{
 	public:
+		TrickleServer() = delete;
 		explicit TrickleServer(const std::string& start);
 		~TrickleServer() override;
 
@@ -457,7 +458,7 @@ namespace
 		}
 
 	private:
-		static int trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start);
+		[[nodiscard]] static int trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start);
 			/// Sends the start and then a byte at a time and reads in between
 			/// until the client ends the connection. Returns the result of that
 			/// read, or -1 if the client did not end it within 3 seconds.

@@ -646,6 +646,7 @@ namespace
 		/// waits long.
 	{
 	public:
+		TricklingServer() = delete;
 		explicit TricklingServer(const std::string& start);
 		~TricklingServer() override;
 

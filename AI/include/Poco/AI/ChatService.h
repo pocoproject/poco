@@ -336,12 +336,12 @@ private:
 	static bool sameConnection(const ProviderSettings& first, const ProviderSettings& second);
 	ChatSettings current() const;
 	void change(const ChatSettings& settings);
-	ProviderStatus probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models, Cancellation& cancellation) const;
+	[[nodiscard]] ProviderStatus probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models, Cancellation& cancellation) const;
 	void record(const std::string& name, Poco::UInt64 generation, const ProviderStatus& status, const std::string& server, const std::vector<std::string>& models);
 	std::string keyOf(const ProviderSettings& settings) const;
 	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
-	Listing modelsOf(const std::string& name, Cancellation& cancellation);
-	std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation);
+	[[nodiscard]] Listing modelsOf(const std::string& name, Cancellation& cancellation);
+	[[nodiscard]] std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, std::vector<std::string>& models, Cancellation& cancellation);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
 	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;

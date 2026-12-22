@@ -201,7 +201,7 @@ namespace
 		/// option that the host has set on its socket stays as it is.
 	{
 	public:
-		UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, const Poco::Timespan& keepAlive);
+		POCO_NODISCARD_CTOR UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, const Poco::Timespan& keepAlive);
 		~UnacknowledgedLimit();
 
 		UnacknowledgedLimit() = delete;

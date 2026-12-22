@@ -75,13 +75,17 @@ namespace
 	}
 
 
-	Poco::Timespan left(const Poco::Clock& deadline, const std::string& method)
-		/// The time left until deadline, at least a millisecond; throws
+	const Poco::Timespan SHORTEST_WAIT(Poco::Timespan::MILLISECONDS);
+		/// The least time a read is given: a timeout of zero stands for none.
+
+
+	[[nodiscard]] Poco::Timespan left(const Poco::Clock& deadline, const std::string& method)
+		/// The time left until deadline, at least the shortest wait; throws
 		/// Poco::TimeoutException when it has passed.
 	{
 		const Poco::Timespan remaining(deadline - Poco::Clock());
 		if (remaining.totalMilliseconds() <= 0) throw noReply(method);
-		return std::max(remaining, Poco::Timespan(0, 1000));
+		return std::max(remaining, SHORTEST_WAIT);
 	}
 
 
@@ -92,9 +96,8 @@ namespace
 	{
 		try
 		{
-			// The session waits for the rest of an end that has come in part:
-			// not longer than the shortest timeout, as zero stands for none.
-			session.socket().setReceiveTimeout(Poco::Timespan(0, 1000));
+			// The session waits for the rest of an end that has come in part.
+			session.socket().setReceiveTimeout(SHORTEST_WAIT);
 			return session.canReuse();
 		}
 		catch (const Poco::Exception&)
@@ -111,6 +114,8 @@ namespace
 		/// the next request.
 	{
 	public:
+		EarlyAnswerSession() = delete;
+
 		explicit EarlyAnswerSession(const Poco::Net::StreamSocket& socket);
 
 		[[nodiscard]] std::istream& receiveAnswer(const Poco::Net::HTTPRequest& request, Poco::Net::HTTPResponse& response);
@@ -502,7 +507,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 				if (pMessage.isNull() && beginsAsObject(event.data))
 				{
 					// It may be the reply, and then no other comes.
-					throw Poco::ProtocolException("The MCP endpoint sent a message that cannot be parsed", Impl::excerpt(event.data, 200));
+					throw Poco::ProtocolException("The MCP endpoint sent a message that cannot be parsed", Impl::excerpt(event.data, ERROR_EXCERPT));
 				}
 				if (isReply(pMessage, id))
 				{

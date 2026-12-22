@@ -34,6 +34,8 @@ namespace
 		/// open for longer.
 	{
 	public:
+		ServerOutput() = delete;
+
 		explicit ServerOutput(const Poco::Pipe& pipe);
 			/// Creates the ServerOutput, which reads from the pipe.
 

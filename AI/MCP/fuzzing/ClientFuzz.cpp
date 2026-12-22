@@ -110,7 +110,7 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr answerInput(const std::string& method, const Poco::JSON::Object::Ptr& pParams)
+	[[nodiscard]] Poco::JSON::Object::Ptr answerInput(const std::string& method, const Poco::JSON::Object::Ptr& pParams)
 		/// The input handler of a client that declares its capabilities with
 		/// empty objects. A request that needs more than they cover, a url
 		/// elicitation or sampling with tools, is a finding.

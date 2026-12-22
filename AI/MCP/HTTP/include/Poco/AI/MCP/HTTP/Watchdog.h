@@ -43,7 +43,7 @@ class AIMCPHTTP_API Watchdog
 	/// (SocketImpl::abortConnection()).
 {
 public:
-	Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline);
+	POCO_NODISCARD_CTOR Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline);
 		/// Starts to watch the connection of the socket.
 		///
 		/// Throws Poco::SystemException if its thread cannot be started.
@@ -55,6 +55,7 @@ public:
 		/// Returns true if the deadline passed, and the connection was
 		/// aborted.
 
+	Watchdog() = delete;
 	Watchdog(const Watchdog&) = delete;
 	Watchdog(Watchdog&&) = delete;
 	Watchdog& operator = (const Watchdog&) = delete;
