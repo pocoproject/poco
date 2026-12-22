@@ -1568,6 +1568,33 @@ void JSONTest::testPrintHandler()
 }
 
 
+void JSONTest::testPrintHandlerKeepsNumbers()
+{
+	const std::string json = R"({"lat":47.376887,"lon":-8.541694,"values":[3.14159265358979,1234567.89,1e+21,1.5e-20,1.7976931348623157e+308]})";
+	std::ostringstream ostr;
+	PrintHandler::Ptr pHandler = new PrintHandler(ostr);
+	Parser parser(pHandler);
+	parser.parse(json);
+	assertEqual (json, ostr.str());
+}
+
+
+void JSONTest::testPrintHandlerFloatingPoint()
+{
+	std::ostringstream ostr;
+	// The precision of the stream must not limit the digits.
+	ostr.precision(3);
+	PrintHandler handler(ostr);
+	handler.startArray();
+	handler.value(0.30000000000000004);
+	handler.value(0.1234567f);
+	handler.value(std::numeric_limits<double>::quiet_NaN());
+	handler.value(-std::numeric_limits<float>::infinity());
+	handler.endArray();
+	assertEqual ("[0.30000000000000004,0.1234567,null,null]", ostr.str());
+}
+
+
 void JSONTest::testStringify()
 {
 	std::ostringstream os;
@@ -3853,6 +3880,8 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testQuery);
 	CppUnit_addTest(pSuite, JSONTest, testComment);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandler);
+	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerKeepsNumbers);
+	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerFloatingPoint);
 	CppUnit_addTest(pSuite, JSONTest, testParserReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testParserPreservesJSONExceptionWhenResetThrows);

@@ -66,6 +66,8 @@ public:
 	void testQuery();
 	void testComment();
 	void testPrintHandler();
+	void testPrintHandlerKeepsNumbers();
+	void testPrintHandlerFloatingPoint();
 	void testParserReuseAfterFailure();
 	void testPrintHandlerReuseAfterFailure();
 	void testParserPreservesJSONExceptionWhenResetThrows();
