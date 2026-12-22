@@ -1,5 +1,6 @@
 #include "HTTPReactorServerSessionTest.h"
 #include "Poco/Net/HTTPReactorServerSession.h"
+#include "Poco/Net/HTTPBufferAllocator.h"
 #include "Poco/Net/HTTPChunkedStream.h"
 #include "Poco/Net/HTTPHeaderStream.h"
 #include "Poco/Net/HTTPRequest.h"
@@ -16,6 +17,7 @@
 #include "CppUnit/TestSuite.h"
 #include "CppUnit/TestCaller.h"
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <future>
 #include <memory>
@@ -340,6 +342,40 @@ void HTTPReactorServerSessionTest::testCheckRequestCompleteBareLF()
 }
 
 
+void HTTPReactorServerSessionTest::testHeaderStreamLongLine()
+{
+	// The header stream reads a line longer than its buffer in parts, and the last part can be the CR LF alone.
+	const auto readRequest = [this](const std::string& requestLine, const std::string& fields)
+	{
+		std::string buf(requestLine + "\r\n" + fields + "\r\n");
+		Poco::Net::HTTPReactorServerSession session(Poco::Net::StreamSocket(), buf, nullptr);
+		assertTrue(session.checkRequestComplete());
+		Poco::Net::HTTPHeaderInputStream headerStream(session);
+		Poco::Net::HTTPRequest request;
+		request.read(headerStream);
+		return request;
+	};
+	const std::string first("First: ");
+	const std::string last("Last: 1\r\n");
+	for (std::size_t buffers = 1; buffers <= 2; ++buffers)
+	{
+		const std::size_t size = buffers*Poco::Net::HTTPBufferAllocator::BUFFER_SIZE;
+		for (std::size_t length = size - 12; length <= size + 4; ++length)
+		{
+			const std::string uri = "/" + std::string(length - std::string("GET / HTTP/1.1").size(), 'a');
+			Poco::Net::HTTPRequest request = readRequest("GET " + uri + " HTTP/1.1", first + "1\r\n" + last);
+			assertTrue(request.getURI() == uri);
+			assertEqual(2, static_cast<int>(request.size()));
+
+			const std::string value(length - first.size(), 'a');
+			request = readRequest("GET / HTTP/1.1", first + value + "\r\n" + last);
+			assertTrue(request.get("First") == value);
+			assertEqual(2, static_cast<int>(request.size()));
+		}
+	}
+}
+
+
 void HTTPReactorServerSessionTest::testResponseOnPlainSocket()
 {
 	// The end of the data ends a body without a length.
@@ -378,6 +414,7 @@ CppUnit::Test* HTTPReactorServerSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testCheckRequestCompleteChunkedMissingCRLF);
 	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testChunkExtensionHighByte);
 	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testCheckRequestCompleteBareLF);
+	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testHeaderStreamLongLine);
 	CppUnit_addTest(pSuite, HTTPReactorServerSessionTest, testResponseOnPlainSocket);
 
 	return pSuite;

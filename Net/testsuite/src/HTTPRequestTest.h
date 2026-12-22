@@ -36,6 +36,7 @@ public:
 	void testInvalid2();
 	void testInvalid3();
 	void testInvalidControlCharacter();
+	void testLineEnds();
 	void testCookies();
 	void testCookiesNotDecoded();
 	void testReadNoAutoDecode();

@@ -14,6 +14,7 @@
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/NetException.h"
 #include <sstream>
+#include <string>
 
 
 using Poco::Net::HTTPRequest;
@@ -227,6 +228,52 @@ void HTTPRequestTest::testInvalidControlCharacter()
 }
 
 
+void HTTPRequestTest::testLineEnds()
+{
+	const std::string fields("Host: x\r\nContent-Length: 5\r\n");
+	const std::string refused[] = {
+		// a request line without URI or version
+		"GET\r\n" + fields + "\r\n", "GET \r\n/ HTTP/1.1\r\n" + fields + "\r\n",
+		"GET /\r\n" + fields + "\r\n", "GET / \r\nHTTP/1.1\r\n" + fields + "\r\n",
+		"GET\n/ HTTP/1.1\n\n", "GET /\nHTTP/1.1\n\n",
+		// a CR without LF
+		"\rGET / HTTP/1.1\r\n" + fields + "\r\n", "GET\r/ HTTP/1.1\r\n" + fields + "\r\n",
+		"GET / \rHTTP/1.1\r\n" + fields + "\r\n", "GET / HTTP/1.1\r" + fields + "\r\n",
+		"GET / HTTP/1.1 \rx\r\n" + fields + "\r\n", "GET / HTTP/1.1\r",
+		"GET / HTTP/1.1\r\n" + fields + "\rX: y\r\n\r\n", "GET / HTTP/1.1\r\n\r" + fields + "\r\n"};
+	for (const std::string& s: refused)
+	{
+		std::istringstream istr(s);
+		HTTPRequest request;
+		try
+		{
+			request.read(istr);
+			failmsg(s);
+		}
+		catch (MessageException&)
+		{
+		}
+	}
+
+	const std::string accepted[] = {
+		"GET / HTTP/1.1\r\n" + fields + "\r\n", "\r\nGET / HTTP/1.1\r\n" + fields + "\r\n",
+		" GET \t /  HTTP/1.1 \r\n" + fields + "\r\n", "GET / HTTP/1.1 x\r\n" + fields + "\r\n",
+		"GET / HTTP/1.1\nHost: x\nContent-Length: 5\n\n",
+		// the end of the stream ends the header
+		"GET / HTTP/1.1\r\n" + fields + "\r", "GET / HTTP/1.1\r\n" + fields};
+	for (const std::string& s: accepted)
+	{
+		std::istringstream istr(s);
+		HTTPRequest request;
+		request.read(istr);
+		assertEqual ("GET", request.getMethod());
+		assertEqual ("/", request.getURI());
+		assertEqual ("HTTP/1.1", request.getVersion());
+		assertTrue (request.getContentLength() == 5);
+	}
+}
+
+
 void HTTPRequestTest::testCookiesNotDecoded()
 {
 	HTTPRequest request;
@@ -429,6 +476,7 @@ CppUnit::Test* HTTPRequestTest::suite()
 	CppUnit_addTest(pSuite, HTTPRequestTest, testInvalid2);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testInvalid3);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testInvalidControlCharacter);
+	CppUnit_addTest(pSuite, HTTPRequestTest, testLineEnds);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testCookies);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testCookiesNotDecoded);
 	CppUnit_addTest(pSuite, HTTPRequestTest, testReadNoAutoDecode);

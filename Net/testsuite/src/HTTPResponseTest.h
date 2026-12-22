@@ -34,6 +34,7 @@ public:
 	void testInvalid2();
 	void testInvalid3();
 	void testInvalidControlCharacter();
+	void testHeaderEnd();
 	void testNonNumericStatus();
 	void testStatusNotThreeDigits();
 	void testStatusBelow100();

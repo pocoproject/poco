@@ -1311,6 +1311,15 @@ void HTTPServerTest::testChunkedFramingError()
 }
 
 
+void HTTPServerTest::testHeaderEndWithoutLF()
+{
+	const std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams,
+		"GET /echoHeader HTTP/1.1\r\nHost: test\r\n\rX: y\r\n\r\n", true);
+	assertTrue (response.has_value());
+	assertTrue (response->starts_with("HTTP/1.1 400"));
+}
+
+
 void HTTPServerTest::testUnreadRequestBody()
 {
 	const std::string body("GET /echoHeader HTTP/1.1\r\nHost: smuggled\r\n\r\n");
@@ -2118,6 +2127,7 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testEmptyFileKeepAlive);
 	CppUnit_addTest(pSuite, HTTPServerTest, testChunkedTrailer);
 	CppUnit_addTest(pSuite, HTTPServerTest, testChunkedFramingError);
+	CppUnit_addTest(pSuite, HTTPServerTest, testHeaderEndWithoutLF);
 	CppUnit_addTest(pSuite, HTTPServerTest, testUnreadRequestBody);
 	CppUnit_addTest(pSuite, HTTPServerTest, testUnreadChunkedRequestBody);
 	CppUnit_addTest(pSuite, HTTPServerTest, testLargeUnreadRequestBody);
