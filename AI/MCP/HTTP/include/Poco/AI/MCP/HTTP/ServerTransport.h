@@ -81,8 +81,8 @@ class AIMCPHTTP_API ServerTransport
 	///   - the Origin header, when there is one: an allowed origin, else 403,
 	///     which keeps out the pages of other sites (DNS rebinding);
 	///   - the Content-Type: application/json, else 415;
-	///   - the Accept header, when there is one: a range that takes
-	///     application/json, else 406;
+	///   - the Accept header, when there is one, on one line or on several:
+	///     a range that takes application/json, else 406;
 	///   - the size of the body: at most maxMessageSize bytes, else 413;
 	///   - the body: as long as its Content-Length, and JSON, else 400 with
 	///     PARSE_ERROR; one object, not a batch, else 400 with

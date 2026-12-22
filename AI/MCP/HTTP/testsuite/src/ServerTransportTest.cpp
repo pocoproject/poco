@@ -685,6 +685,33 @@ void ServerTransportTest::testAccept()
 }
 
 
+void ServerTransportTest::testAcceptOnSeveralLines()
+{
+	// The Accept header is a list: its lines count as one, in any order.
+	Server server;
+	buildServer(server);
+	addWork(server);
+	Endpoint endpoint(server);
+	const std::string body = workRequest(Id(1), std::string("token"));
+	const std::pair<std::string, std::string> accepted[] = {{"application/json", "text/event-stream"}, {"text/event-stream", "application/json"}};
+	for (const auto& lines: accepted)
+	{
+		NameValueCollection headers = headersOf("tools/call", "work");
+		headers.set("Accept", lines.first);
+		headers.add("Accept", lines.second);
+		const Answer answer = endpoint.post(body, headers);
+		assertEqual(200, answer.status);
+		assertEqual(std::string("text/event-stream"), answer.headers.get("Content-Type"));
+		assertEqual(std::size_t(3), eventsOf(answer.body).size());
+	}
+
+	NameValueCollection headers = headersOf("tools/call", "work");
+	headers.set("Accept", "text/html");
+	headers.add("Accept", "text/event-stream");
+	assertEqual(406, endpoint.post(body, headers).status);
+}
+
+
 void ServerTransportTest::testBodyLimit()
 {
 	Server server;
@@ -2113,6 +2140,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testOrigin);
 	CppUnit_addTest(pSuite, ServerTransportTest, testContentType);
 	CppUnit_addTest(pSuite, ServerTransportTest, testAccept);
+	CppUnit_addTest(pSuite, ServerTransportTest, testAcceptOnSeveralLines);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyLimit);
 	CppUnit_addTest(pSuite, ServerTransportTest, testMalformedBodies);
 	CppUnit_addTest(pSuite, ServerTransportTest, testNotifications);

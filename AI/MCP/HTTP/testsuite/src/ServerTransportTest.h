@@ -27,6 +27,7 @@ public:
 	void testOrigin();
 	void testContentType();
 	void testAccept();
+	void testAcceptOnSeveralLines();
 	void testBodyLimit();
 	void testMalformedBodies();
 	void testNotifications();

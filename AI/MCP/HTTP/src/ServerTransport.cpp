@@ -90,6 +90,17 @@ namespace
 	}
 
 
+	[[nodiscard]] bool acceptHeader(const Poco::Net::HTTPServerRequest& request, std::string& value)
+		/// Sets value to the Accept header and returns true, if the request
+		/// has one. It is a list, which may come on several lines: they are
+		/// joined.
+	{
+		const std::vector<std::string> lines = request.getAll("Accept");
+		value = Poco::cat(std::string(", "), lines.begin(), lines.end());
+		return !lines.empty();
+	}
+
+
 	std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
 		/// Returns a function that tells, without waiting, whether the client
 		/// of the request has closed its connection: whether its socket reads
@@ -173,7 +184,7 @@ namespace
 		try
 		{
 			std::string accept;
-			if (!header(request, "Accept", accept)) return false;
+			if (!acceptHeader(request, accept)) return false;
 			std::vector<std::string> ranges;
 			Poco::Net::MessageHeader::splitElements(accept, ranges);
 			for (const std::string& text: ranges)
@@ -922,7 +933,7 @@ bool ServerTransport::refuse(const Poco::Net::HTTPServerRequest& request, Reply&
 		reply = refusal(Poco::Net::HTTPResponse::HTTP_UNSUPPORTED_MEDIA_TYPE);
 		reason = "the body is not JSON";
 	}
-	else if (header(request, "Accept", value) && !acceptsJSON(value))
+	else if (acceptHeader(request, value) && !acceptsJSON(value))
 	{
 		reply = refusal(Poco::Net::HTTPResponse::HTTP_NOT_ACCEPTABLE);
 		reason = "the client does not accept JSON";
