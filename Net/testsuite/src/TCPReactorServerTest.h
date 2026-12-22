@@ -40,8 +40,10 @@ public:
 	void testSuspendKeepsReceivedData();
 	void testSuspendJoinsSmallReads();
 	void testCloseAfterResponseDropsReceivedParts();
+	void testClosedInAcceptCallback();
 	void testSuspendedConnectionReset();
 	void testSuspendedConnectionResetInReactor();
+	void testResetDuringRegistration();
 	void testSuspendedConnectionPendingLimit();
 	void testHoldAndGiveBackBuffer();
 	void testDiscardLimitAfterResponseFromHolderThread();

@@ -415,6 +415,7 @@ private:
 	std::mutex                _bufferMutex;
 		/// Protects the changes of _bufferState and, while buffer() is held,
 		/// _received and _receivedSize.
+		/// Held while initialize() registers the observers.
 	std::size_t               _discarded {0};
 	bool                      _suspended {false};
 		/// Not written while buffer() is held.
