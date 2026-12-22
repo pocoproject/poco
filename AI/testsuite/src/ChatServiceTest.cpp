@@ -334,6 +334,15 @@ namespace
 	}
 
 
+	[[nodiscard]] bool isRefusal(const std::string& reason, const std::string& member, const std::string& provider)
+		/// Whether reason says that a request member is built by the provider
+		/// class, and names the provider. In a build with stack traces one
+		/// follows each part of the text.
+	{
+		return reason.starts_with("The provider builds this request member itself: " + member) && reason.find(": " + provider) != std::string::npos;
+	}
+
+
 	class MessageCollector: public Poco::Channel
 		/// Keeps the texts of the messages logged to it.
 	{
@@ -2148,11 +2157,11 @@ void ChatServiceTest::testRequestMembersRefused()
 		}
 		return reason;
 	};
-	assertEqual(std::string("The provider builds this request member itself: model: lab"), refusal(lab("openai-compatible", "model")));
-	assertEqual(std::string("The provider builds this request member itself: tools: lab"), refusal(lab("anthropic", "tools")));
+	assertTrue(isRefusal(refusal(lab("openai-compatible", "model")), "model", "lab"));
+	assertTrue(isRefusal(refusal(lab("anthropic", "tools")), "tools", "lab"));
 	// Each API has members of its own.
-	assertEqual(std::string("The provider builds this request member itself: stream_options: lab"), refusal(lab("ollama", "stream_options")));
-	assertEqual(std::string("The provider builds this request member itself: system: lab"), refusal(lab("anthropic", "system")));
+	assertTrue(isRefusal(refusal(lab("ollama", "stream_options")), "stream_options", "lab"));
+	assertTrue(isRefusal(refusal(lab("anthropic", "system")), "system", "lab"));
 	assertEqual(0, stored);
 	assertEqual(std::string("ollama"), service.provider());
 	assertEqual(std::string(), refusal(lab("openai", "system")));
@@ -2619,7 +2628,7 @@ void ChatServiceTest::testEndpointWellFormed()
 	Host host(service);
 	const std::vector<Object::Ptr> events = streamEvents(host.send("POST", "chat/stream", HELLO, "root", true).body);
 	assertEqual(2u, static_cast<unsigned>(events.size()));
-	assertEqual(std::string("Cannot open file: /tmp/caf\xEF\xBF\xBD"), events[0]->getValue<std::string>("detail"));
+	assertMessageEqual("Cannot open file: /tmp/caf\xEF\xBF\xBD", events[0]->getValue<std::string>("detail"));
 }
 
 
@@ -2816,7 +2825,7 @@ void ChatServiceTest::testEndpointTurnRequest()
 	{
 		const Answer answer = host.send("POST", "chat/stream", c.body);
 		assertEqual(400, answer.status);
-		assertEqual(c.detail, answer.json()->getValue<std::string>("detail"));
+		assertMessageEqual(c.detail, answer.json()->getValue<std::string>("detail"));
 	}
 }
 
@@ -2989,7 +2998,7 @@ void ChatServiceTest::testEndpointRequestMembers()
 
 	const Answer reserved = host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"requestMembers\":{\"model\":\"m2\"}}]}", "root", true);
 	assertEqual(400, reserved.status);
-	assertEqual(std::string("The provider builds this request member itself: model: ollama"), reserved.json()->getValue<std::string>("detail"));
+	assertTrue(isRefusal(reserved.json()->getValue<std::string>("detail"), "model", "ollama"));
 	assertEqual(400, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"requestMembers\":\"none\"}]}", "root", true).status);
 	assertEqual(std::string("none"), effort());
 }
@@ -3125,7 +3134,7 @@ void ChatServiceTest::testEndpointRefusals()
 	assertEqual(405, notAllowed.status);
 	// The error follows from the status, the detail tells why.
 	assertEqual(std::string("method not allowed"), notAllowed.json()->getValue<std::string>("error"));
-	assertMessageEqual("the route takes GET, POST", notAllowed.json()->getValue<std::string>("detail"));
+	assertEqual(std::string("the route takes GET, POST"), notAllowed.json()->getValue<std::string>("detail"));
 
 	// It also names the methods of the route.
 	const std::vector<std::pair<std::string, std::string>> methods = {

@@ -78,6 +78,21 @@ namespace
 	}
 
 
+	std::vector<std::string> entriesOf(const std::string& log)
+		/// The first line of each entry about a failed request. In a build
+		/// with stack traces an entry has more of them.
+	{
+		std::vector<std::string> entries;
+		std::istringstream lines(log);
+		std::string entry;
+		while (std::getline(lines, entry))
+		{
+			if (entry.starts_with("MCP request ")) entries.push_back(entry);
+		}
+		return entries;
+	}
+
+
 	class FailingBuf: public std::streambuf
 		/// A stream buffer whose every write fails.
 	{
@@ -281,13 +296,10 @@ void StreamIngressTest::testReplyWithoutJSONForm()
 
 	// The client is not told why, and the log is.
 	assertEqual(std::string("Internal error"), replies[0]->getObject("error")->getValue<std::string>("message"));
-	std::istringstream entries(log.str());
-	std::string entry;
-	assertTrue(static_cast<bool>(std::getline(entries, entry)));
-	assertTrue(entry.find("tools/call") != std::string::npos && entry.find("Null pointer") != std::string::npos);
-	assertTrue(static_cast<bool>(std::getline(entries, entry)));
-	assertTrue(entry.find("tools/call") != std::string::npos && entry.find("Bad cast") != std::string::npos);
-	assertFalse(static_cast<bool>(std::getline(entries, entry)));
+	const std::vector<std::string> entries = entriesOf(log.str());
+	assertEqual(std::size_t(2), entries.size());
+	assertTrue(entries[0].find("tools/call") != std::string::npos && entries[0].find("Null pointer") != std::string::npos);
+	assertTrue(entries[1].find("tools/call") != std::string::npos && entries[1].find("Bad cast") != std::string::npos);
 
 	// A log that fails changes nothing for the client.
 	logger.setChannel(new FailingChannel);
