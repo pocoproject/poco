@@ -89,6 +89,19 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string argumentsOf(const Object::Ptr& pFunction)
+		/// The arguments in a piece of a tool call, as JSON text. Some servers
+		/// send the value in place of its text, and some an empty object with
+		/// the first piece and the text with the next ones.
+	{
+		const Poco::Dynamic::Var arguments = memberOf(pFunction, "arguments");
+		if (arguments.isEmpty()) return std::string();
+		if (arguments.isString()) return arguments.extract<std::string>();
+		const std::string text = serializeJSON(arguments);
+		return text == "{}" ? std::string() : text;
+	}
+
+
 	[[nodiscard]] ToolAccumulator pieceOf(const Object::Ptr& pToolCall)
 		/// The piece of a tool call in an element of delta.tool_calls.
 	{
@@ -97,7 +110,7 @@ namespace
 		piece.id = stringOf(pToolCall, "id");
 		const Object::Ptr pFunction = pToolCall->getObject("function");
 		piece.name = stringOf(pFunction, "name");
-		piece.arguments = stringOf(pFunction, "arguments");
+		piece.arguments = argumentsOf(pFunction);
 		return piece;
 	}
 
@@ -273,7 +286,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 				complete = true;
 				break;
 			}
-			const Object::Ptr pChunk = parseObject(event.data);
+			const Object::Ptr pChunk = parseOrderedObject(event.data);
 			if (pChunk.isNull()) continue;
 			if (pChunk->has("error") && !pChunk->isNull("error"))
 			{

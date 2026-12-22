@@ -625,6 +625,39 @@ void OpenAIProviderTest::testArgumentsAsTheyCame()
 }
 
 
+void OpenAIProviderTest::testArgumentsAsValues()
+{
+	// Some servers send the arguments as a value, not as its JSON text. An
+	// object is the input, and goes back as text.
+	const std::string start = R"([{"index":0,"id":"call_1","type":"function","function":{"name":"weather","arguments":)";
+	CannedServer server(SSE, toolCallsChunk(start + R"({"city":"Paris","alpha":1}}}])") + toolCallsEnd());
+	OpenAIProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const ChatResult result = provider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertEqual(std::string(R"(weather{"city":"Paris","alpha":1})"), callsOf(result));
+	const Object::Ptr pFunction = result.assistantMessage->getArray("tool_calls")->getObject(0)->getObject("function");
+	assertEqual(std::string(R"({"city":"Paris","alpha":1})"), pFunction->getValue<std::string>("arguments"));
+
+	// An empty object with the first piece says nothing about the text that
+	// follows.
+	CannedServer lateServer(SSE, toolCallsChunk(start + "{}}}]") + toolCallsChunk({{0, "", "", R"({"city":"Paris"})"}}) + toolCallsEnd());
+	OpenAIProvider lateProvider(params(lateServer.baseUrl()));
+	assertEqual(std::string(R"(weather{"city":"Paris"})"), callsOf(lateProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation)));
+
+	// A tool does not run on a value that is no object.
+	for (const char* value: {R"(["Paris"])", "5", "0.5", "true", "false"})
+	{
+		CannedServer valueServer(SSE, toolCallsChunk(start + value + "}}]") + toolCallsEnd());
+		OpenAIProvider valueProvider(params(valueServer.baseUrl()));
+		Events events;
+		const ChatResult malformed = valueProvider.chat(userRequest("Weather?"), events.callback(), cancellation);
+		assertTrue(malformed.toolCalls.empty());
+		assertTrue(events.firstError() != nullptr);
+		assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
+	}
+}
+
+
 void OpenAIProviderTest::testMalformedArguments()
 {
 	CannedServer server(SSE, toolStream("[1,"));
@@ -859,6 +892,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestMembersAndHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutByLength);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsTheyCame);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsValues);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testLocalHostWithoutProxy);
 
 	return pSuite;
