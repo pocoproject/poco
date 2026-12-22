@@ -14,6 +14,8 @@
 #include "Poco/Crypto/OpenSSLInitializer.h"
 #include "Poco/Crypto/CryptoException.h"
 #include "Poco/Crypto/Crypto.h"
+#include <openssl/bio.h>
+#include <openssl/conf.h>
 #include <openssl/crypto.h>
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 #include <openssl/provider.h>
@@ -21,6 +23,7 @@
 #include <thread>
 #include <vector>
 #endif
+#include <memory>
 
 
 using Poco::Crypto::CryptoException;
@@ -57,6 +60,20 @@ namespace
 	private:
 		bool _wasEnabled;
 	};
+
+	int configModuleLoads = 0;
+	int configModuleUnloads = 0;
+
+	int loadConfigModule(CONF_IMODULE*, const CONF*)
+	{
+		++configModuleLoads;
+		return 1;
+	}
+
+	void unloadConfigModule(CONF_IMODULE*)
+	{
+		++configModuleUnloads;
+	}
 }
 
 
@@ -102,6 +119,32 @@ void OpenSSLInitializerTest::testInitializeUninitialize()
 	OpenSSLInitializer::initialize();
 	assertTrue(OpenSSL_version_num() > 0);
 	OpenSSLInitializer::uninitialize();
+}
+
+
+void OpenSSLInitializerTest::testConfigurationStaysLoaded()
+{
+	static constexpr char CONFIG[] =
+		"openssl_conf = poco_test_modules\n"
+		"[poco_test_modules]\n"
+		"poco_test_module = value\n";
+
+	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new_mem_buf(CONFIG, -1), &BIO_free);
+	std::unique_ptr<CONF, decltype(&NCONF_free)> pConfig(NCONF_new(nullptr), &NCONF_free);
+	assertTrue (pBIO != nullptr && pConfig != nullptr);
+	assertTrue (NCONF_load_bio(pConfig.get(), pBIO.get(), nullptr) == 1);
+
+	assertTrue (CONF_module_add("poco_test_module", loadConfigModule, unloadConfigModule) == 1);
+	assertTrue (CONF_modules_load(pConfig.get(), "openssl_conf", 0) == 1);
+	assertEqual (1, configModuleLoads);
+
+	// Release the reference held by the test runner (Driver.cpp), so that
+	// the count drops to zero.
+	Poco::Crypto::uninitializeCrypto();
+	const int unloads = configModuleUnloads;
+	Poco::Crypto::initializeCrypto();
+
+	assertEqual (0, unloads);
 }
 
 
@@ -248,6 +291,7 @@ CppUnit::Test* OpenSSLInitializerTest::suite()
 
 	CppUnit_addTest(pSuite, OpenSSLInitializerTest, testMultipleInitialize);
 	CppUnit_addTest(pSuite, OpenSSLInitializerTest, testInitializeUninitialize);
+	CppUnit_addTest(pSuite, OpenSSLInitializerTest, testConfigurationStaysLoaded);
 	CppUnit_addTest(pSuite, OpenSSLInitializerTest, testFIPSMode);
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	CppUnit_addTest(pSuite, OpenSSLInitializerTest, testDefaultProvider);
