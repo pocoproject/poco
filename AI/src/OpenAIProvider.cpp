@@ -54,7 +54,8 @@ namespace
 		if (value == "stop") return StopReason::END_TURN;
 		if (value == "tool_calls" || value == "function_call") return StopReason::TOOL_USE;
 		if (value == "length") return StopReason::MAX_TOKENS;
-		if (value == "content_filter") return StopReason::CONTENT_FILTER;
+		// Gemini adds what was found, e.g. "content_filter: RECITATION".
+		if (value.starts_with("content_filter")) return StopReason::CONTENT_FILTER;
 		return StopReason::UNKNOWN;
 	}
 

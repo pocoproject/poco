@@ -935,6 +935,22 @@ void OpenAIProviderTest::testRefusal()
 }
 
 
+void OpenAIProviderTest::testContentFilter()
+{
+	for (const char* reason: {"content_filter", "content_filter: RECITATION"})
+	{
+		std::string stream = textStream();
+		stream.replace(stream.find("\"stop\""), 6, "\"" + std::string(reason) + "\"");
+		CannedServer server(SSE, stream);
+		OpenAIProvider provider(params(server.baseUrl()));
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+		assertTrue(result.stopReason == StopReason::CONTENT_FILTER);
+		assertEqual(std::string(reason), result.stopDetail);
+	}
+}
+
+
 void OpenAIProviderTest::testCancelBeforeHeaders()
 {
 	CannedServer::Response response;
@@ -1025,6 +1041,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRefusal);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testContentFilter);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestMembersAndHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutByLength);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsTheyCame);

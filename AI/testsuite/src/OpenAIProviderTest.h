@@ -40,6 +40,7 @@ public:
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
 	void testRefusal();
+	void testContentFilter();
 	void testRequestMembersAndHeaders();
 	void testCutByLength();
 	void testArgumentsAsTheyCame();
