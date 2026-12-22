@@ -558,6 +558,26 @@ namespace
 	};
 
 
+	[[nodiscard]] std::string exchange(Poco::UInt16 port, const std::string& request)
+		/// Sends the bytes of a request and returns those of the answer, up to
+		/// the end of the connection.
+	{
+		constexpr std::size_t BUFFER_SIZE = 4096;
+		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", port));
+		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.sendBytes(request.data(), static_cast<int>(request.size()));
+		std::string answer;
+		char buffer[BUFFER_SIZE];
+		int n = socket.receiveBytes(buffer, sizeof(buffer));
+		while (n > 0)
+		{
+			answer.append(buffer, static_cast<std::size_t>(n));
+			n = socket.receiveBytes(buffer, sizeof(buffer));
+		}
+		return answer;
+	}
+
+
 	class TricklingServer: public Poco::Runnable
 		/// Answers a connection with the bytes given, once the client has sent
 		/// something, and then with a space every 20 milliseconds, for five
@@ -2411,6 +2431,31 @@ void ChatServiceTest::testEndpointStream()
 }
 
 
+void ChatServiceTest::testEndpointStreamHTTP10()
+{
+	// A client of HTTP/1.0 knows no chunks: the end of the connection is the
+	// end of the stream, also when the client asks to keep it.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	Host host(service);
+	std::ostringstream request;
+	request << "POST /api/ai/chat/stream HTTP/1.0\r\nX-User: alice\r\nConnection: Keep-Alive\r\nContent-Type: application/json\r\n";
+	request << "Content-Length: " << HELLO.size() << "\r\n\r\n" << HELLO;
+	std::istringstream answer(exchange(host.port(), request.str()));
+	Poco::Net::HTTPResponse response;
+	response.read(answer);
+	assertEqual(200, static_cast<int>(response.getStatus()));
+	assertTrue(!response.has("Transfer-Encoding"));
+	assertTrue(!response.getKeepAlive());
+	std::string body;
+	Poco::StreamCopier::copyToString(answer, body);
+	assertEqual(0u, static_cast<unsigned>(body.find(": connected\n\n")));
+	assertEqual(2u, static_cast<unsigned>(streamEvents(body).size()));
+	const std::string end("data: [DONE]\n\n");
+	assertEqual(body.size() - end.size(), body.rfind(end));
+}
+
+
 void ChatServiceTest::testEndpointTurnRequest()
 {
 	CannedServer server("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
@@ -3059,6 +3104,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testProbeTimeout);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHealth);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointStream);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointStreamHTTP10);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointTurnRequest);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointManage);

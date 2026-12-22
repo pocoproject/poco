@@ -623,7 +623,15 @@ void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 	response.setContentType("text/event-stream");
 	response.set("Cache-Control", "no-cache");
 	response.set("X-Accel-Buffering", "no");
-	response.setChunkedTransferEncoding(true);
+	if (request.getVersion() == Poco::Net::HTTPMessage::HTTP_1_0)
+	{
+		// No chunks: the stream ends with the connection.
+		response.setKeepAlive(false);
+	}
+	else
+	{
+		response.setChunkedTransferEncoding(true);
+	}
 	std::ostream& out = response.send();
 
 	Poco::FastMutex mutex;
