@@ -61,6 +61,10 @@ public:
 	void testServerChange();
 	void testTokensKept();
 	void testClientForgotten();
+	void testClientUnknownInBrowser();
+	void testBrowserClosed();
+	void testStepUpDeclined();
+	void testNoUserToAsk();
 	void testRegistrationKept();
 	void testTokensSetMeanwhile();
 	void testTokensSetDuringRefresh();

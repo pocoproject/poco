@@ -30,6 +30,7 @@
 #include "Poco/SHA2Engine.h"
 #include "Poco/String.h"
 #include <algorithm>
+#include <bit>
 #include <memory>
 #include <sstream>
 #include <utility>
@@ -84,16 +85,6 @@ struct OAuthClient::Flow
 };
 
 
-struct OAuthClient::Refusal
-	/// The answer of a token endpoint that refuses a grant.
-{
-	std::string error;
-		/// The error code of the answer; empty if it has none.
-	std::string reason;
-		/// The answer, for an exception.
-};
-
-
 struct OAuthClient::Held
 	/// What the client has for an authorization server when an
 	/// authorization begins.
@@ -134,6 +125,10 @@ namespace
 	};
 		/// The error codes of a trouble that passes: those of RFC 6749 and
 		/// RFC 8628, and some that servers have of their own.
+	const std::vector<std::string> UNKNOWN_CLIENT_ERRORS = {"invalid_client", "unauthorized_client"};
+		/// The error codes of a token endpoint that does not know the client
+		/// id: that of RFC 6749, and one that some MCP servers use in its
+		/// place.
 	const std::string WELL_KNOWN_RESOURCE_PATH("/.well-known/oauth-protected-resource");
 	const Poco::Timespan SHORTEST_WAIT(0, 1000);
 		/// The least time a read is given: a timeout of zero would wait
@@ -751,6 +746,7 @@ void OAuthClient::setRegisteredClient(const Registration& registration)
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	++_generation;
 	_registered = registration;
+	_unanswered = 0;
 }
 
 
@@ -761,14 +757,12 @@ void OAuthClient::accepted(const std::string& accessToken)
 }
 
 
-bool OAuthClient::unregister(const Flow& flow, const Registration& client)
+void OAuthClient::unregister(const Flow& flow, const Registration& client)
 {
 	// Only what the client registered itself can be registered again.
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	requireCurrent(flow);
-	if (_registered.clientId.empty() || _registered.issuer != client.issuer || _registered.clientId != client.clientId) return false;
-	_registered = Registration();
-	return true;
+	if (_registered.issuer == client.issuer && _registered.clientId == client.clientId) _registered = Registration();
 }
 
 
@@ -778,6 +772,7 @@ void OAuthClient::forget()
 	++_generation;
 	_tokens = Tokens();
 	_registered = Registration();
+	_unanswered = 0;
 	_requestedScopes.clear();
 	_refreshed.clear();
 }
@@ -868,21 +863,14 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 
 	const Held held = heldFor(flow, refusedToken);
 	flow.scope = scopesFor(held.requestedScopes, asked, pResource, flow.server);
-	Registration client = registration(flow);
 
 	// A token that has expired, or that the server takes no more, is
 	// renewed without the user where the client has a refresh token. A
 	// token of too small a scope needs the user, and so does one the server
 	// refuses right after its renewal.
-	if (!insufficient && !held.refreshedInVain && !held.tokens.refreshToken.empty())
-	{
-		Refusal refusal;
-		if (refresh(flow, client, held.tokens, refusal)) return;
-		// The authorization server knows the client no more, which
-		// registered itself: it registers again before the user is asked.
-		if (refusal.error == "invalid_client" && unregister(flow, client)) client = registration(flow);
-	}
-	authorizeUser(flow, client);
+	const bool refreshable = !insufficient && !held.refreshedInVain && !held.tokens.refreshToken.empty();
+	if (refreshable && refresh(flow, registration(flow), held.tokens)) return;
+	authorizeUser(flow, registration(flow));
 }
 
 
@@ -1073,11 +1061,37 @@ OAuthClient::Registration OAuthClient::registration(const Flow& flow)
 		document.tokenEndpointAuthMethod = AUTH_NONE;
 		return document;
 	}
+	Registration registered;
 	{
+		// An authorization server that does not know a client id shows the
+		// user an error page (RFC 6749, section 4.1.2.1): where the browser
+		// did not come back the last time, the client registers itself
+		// again. It does so ever more rarely as long as that goes on, for
+		// an application may have no user to ask, and not while it holds a
+		// refresh token, which is good for this client id only.
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		requireCurrent(flow);
-		if (_registered.issuer == server.issuer && !_registered.clientId.empty()) return _registered;
+		if (_registered.issuer == server.issuer) registered = _registered;
+		const bool doubtful = _tokens.refreshToken.empty() && std::has_single_bit(_unanswered);
+		if (!registered.clientId.empty() && !doubtful) return registered;
 	}
+	try
+	{
+		return registerClient(flow);
+	}
+	catch (const Poco::Exception&)
+	{
+		if (registered.clientId.empty()) throw;
+		// The server may know the client id, and the user only have closed
+		// the browser.
+		return registered;
+	}
+}
+
+
+OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
+{
+	const Server& server = flow.server;
 	if (!_params.dynamicRegistration || server.registrationEndpoint.empty())
 	{
 		throw OAuthException("The client is not registered with the authorization server, and cannot register itself", Impl::excerpt(server.issuer, ERROR_EXCERPT));
@@ -1114,7 +1128,7 @@ OAuthClient::Registration OAuthClient::registration(const Flow& flow)
 }
 
 
-bool OAuthClient::refresh(const Flow& flow, const Registration& client, const Tokens& held, Refusal& refusal)
+bool OAuthClient::refresh(const Flow& flow, const Registration& client, const Tokens& held)
 {
 	// With the refresh token the authorization began with, whose issuer was
 	// checked: not with one the application has given the client meanwhile.
@@ -1122,6 +1136,7 @@ bool OAuthClient::refresh(const Flow& flow, const Registration& client, const To
 	grant["grant_type"] = "refresh_token";
 	grant["refresh_token"] = held.refreshToken;
 	grant["resource"] = flow.resource;
+	std::string refusal;
 	if (requestTokens(flow, client, grant, held.scope, refusal)) return true;
 
 	// The authorization server refuses the refresh token: it is of no use
@@ -1149,6 +1164,7 @@ void OAuthClient::authorizeUser(const Flow& flow, const Registration& client)
 		// A user who has signed out is not sent to sign in.
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		requireCurrent(flow);
+		++_unanswered;
 	}
 	const std::string answer = _handler(url);
 
@@ -1163,12 +1179,10 @@ void OAuthClient::authorizeUser(const Flow& flow, const Registration& client)
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		requireCurrent(flow);
 	}
-	Refusal refusal;
+	std::string refusal;
 	if (!requestTokens(flow, client, grant, flow.scope, refusal))
 	{
-		// The next authorization registers the client again.
-		if (refusal.error == "invalid_client") (void) unregister(flow, client);
-		throw OAuthException("The authorization server issued no token", refusal.reason);
+		throw OAuthException("The authorization server issued no token", refusal);
 	}
 }
 
@@ -1189,7 +1203,7 @@ Poco::URI OAuthClient::authorizationURL(const Flow& flow, const Registration& cl
 }
 
 
-std::string OAuthClient::authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt) const
+std::string OAuthClient::authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt)
 {
 	Poco::URI redirected;
 	Poco::URI::QueryParameters parameters;
@@ -1224,6 +1238,12 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 	{
 		throw OAuthException("The answer of the authorization is not from the authorization server of the request");
 	}
+	{
+		// Whether with a code or with an error, the authorization server
+		// answered, and knows the client id.
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		_unanswered = 0;
+	}
 	if (query.contains("error"))
 	{
 		const std::string description = query.contains("error_description") ? query.at("error_description") : std::string();
@@ -1237,7 +1257,7 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 }
 
 
-bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal)
+bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, std::string& refusal)
 {
 	std::map<std::string, std::string> fields(grant);
 	Request request;
@@ -1253,8 +1273,8 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	{
 		if (refusesGrant(answer.status, error))
 		{
-			refusal.error = error;
-			refusal.reason = failure(answer);
+			if (contains(UNKNOWN_CLIENT_ERRORS, error)) unregister(flow, client);
+			refusal = failure(answer);
 			return false;
 		}
 		throw OAuthException("The authorization server issued no token", failure(answer));

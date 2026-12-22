@@ -103,6 +103,20 @@ namespace
 	using Fields = std::map<std::string, std::string>;
 
 
+	[[nodiscard]] std::string credentials(const std::string& authorization)
+		/// The client id and the secret of a Basic Authorization header, with
+		/// a colon between them; empty for another header.
+	{
+		const std::string scheme("Basic ");
+		if (!authorization.starts_with(scheme)) return std::string();
+		std::istringstream encoded(authorization.substr(scheme.size()));
+		Poco::Base64Decoder decoder(encoded);
+		std::string decoded;
+		Poco::StreamCopier::copyToString(decoder, decoded);
+		return decoded;
+	}
+
+
 	[[nodiscard]] bool includes(const std::string& scopes, const std::string& wanted)
 		/// Returns true if a scope string has all the scopes of another.
 	{
@@ -211,6 +225,8 @@ namespace
 		int refreshStatus = 400;
 		std::string refreshError = "invalid_grant";
 			/// How the token endpoint refuses a refresh token that fails.
+		std::string unknownClientError = "invalid_client";
+			/// How it refuses a client id it does not know.
 		bool namesResource = true;
 			/// The resource metadata names its resource.
 		bool cutsMetadata = false;
@@ -269,12 +285,16 @@ namespace
 		std::string authorize(const std::string& authorizationURL)
 			/// What a browser brings back from the authorization server: the
 			/// redirect URI with the code, or what the settings ask for.
+			/// Throws a TimeoutException, as a handler that waits in vain, if
+			/// the server does not know the client id: it does not send the
+			/// browser back then (RFC 6749, section 4.1.2.1).
 		{
 			Poco::FastMutex::ScopedLock lock(mutex);
 			const Poco::URI uri(authorizationURL);
 			Fields request;
 			for (const auto& parameter: uri.getQueryParameters()) request[parameter.first] = parameter.second;
 			authorizations.push_back(request);
+			if (!knows(request["client_id"])) throw Poco::TimeoutException("The browser did not come back");
 			const std::string code = "code-" + std::to_string(authorizations.size());
 			_codes[code] = request;
 
@@ -310,11 +330,15 @@ namespace
 			_revoked.insert(token);
 		}
 
+		void addClient(const std::string& clientId);
+			/// Has the authorization server know a client that somebody
+			/// registered beforehand.
+
 		void forgetClient(const std::string& clientId)
-			/// Has the token endpoint know a client no more.
+			/// Has the authorization server know a client no more.
 		{
 			Poco::FastMutex::ScopedLock lock(mutex);
-			_forgotten.insert(clientId);
+			_clients.erase(clientId);
 		}
 
 		OAuthClient::AuthorizationHandler handler()
@@ -544,9 +568,11 @@ namespace
 				send(response, settings.tokenStatus, settings.tokenAnswer);
 				return;
 			}
-			if (_forgotten.count(fields["client_id"]) > 0)
+			const std::string authenticated = credentials(fields["authorization"]);
+			const std::string client = authenticated.empty() ? fields["client_id"] : authenticated.substr(0, authenticated.find(':'));
+			if (!knows(client))
 			{
-				send(response, 401, "{\"error\":\"invalid_client\"}");
+				send(response, 401, "{\"error\":\"" + settings.unknownClientError + "\"}");
 				return;
 			}
 			std::string scope;
@@ -556,7 +582,7 @@ namespace
 				const auto it = _codes.find(fields["code"]);
 				// The code is traded once, by the one that has the verifier
 				// of its challenge.
-				if (it == _codes.end() || challengeOf(fields["code_verifier"]) != it->second["code_challenge"] || fields["redirect_uri"] != it->second["redirect_uri"])
+				if (it == _codes.end() || client != it->second["client_id"] || challengeOf(fields["code_verifier"]) != it->second["code_challenge"] || fields["redirect_uri"] != it->second["redirect_uri"])
 				{
 					send(response, 400, "{\"error\":\"invalid_grant\",\"error_description\":\"the code is not good\"}");
 					return;
@@ -568,12 +594,14 @@ namespace
 			else if (fields["grant_type"] == "refresh_token")
 			{
 				const auto it = _refreshTokens.find(fields["refresh_token"]);
-				if (settings.refreshFails || it == _refreshTokens.end())
+				// It is good for the client it was issued to (RFC 6749,
+				// section 6).
+				if (settings.refreshFails || it == _refreshTokens.end() || client != it->second["client_id"])
 				{
 					send(response, settings.refreshStatus, "{\"error\":\"" + settings.refreshError + "\"}");
 					return;
 				}
-				scope = it->second;
+				scope = it->second["scope"];
 			}
 			else
 			{
@@ -592,7 +620,7 @@ namespace
 			if (settings.refreshTokens && (offlineAccess || !settings.offlineAccessOnly))
 			{
 				const std::string refreshToken = "refresh-" + std::to_string(_issued);
-				_refreshTokens[refreshToken] = scope;
+				_refreshTokens[refreshToken] = Fields{{"client_id", client}, {"scope", scope}};
 				json += ",\"refresh_token\":\"" + refreshToken + "\"";
 			}
 			send(response, 200, json + "}");
@@ -647,10 +675,13 @@ namespace
 			_transport.handle(server, request, response);
 		}
 
+		[[nodiscard]] bool knows(const std::string& clientId) const;
+			/// Returns true if the authorization server knows a client id.
+			/// Called with mutex locked.
+
 		Poco::UInt16 _port = 0;
 		Poco::Event _released{Poco::Event::EVENT_MANUALRESET};
 		std::set<std::string> _revoked;
-		std::set<std::string> _forgotten;
 		Poco::ThreadPool _threadPool;
 		std::unique_ptr<Poco::Net::HTTPServer> _pServer;
 		ServerTransport _transport;
@@ -658,9 +689,23 @@ namespace
 			/// The scopes of the registered clients, by client id.
 		std::map<std::string, Fields> _codes;
 		std::map<std::string, std::string> _tokens;
-		std::map<std::string, std::string> _refreshTokens;
+		std::map<std::string, Fields> _refreshTokens;
+			/// The client id and the scope of each refresh token.
 		int _issued = 0;
 	};
+
+
+	void AuthorizationHost::addClient(const std::string& clientId)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		_clients[clientId] = std::string();
+	}
+
+
+	bool AuthorizationHost::knows(const std::string& clientId) const
+	{
+		return _clients.contains(clientId) || (settings.clientMetadataDocuments && clientId == METADATA_URL);
+	}
 
 
 	std::string echo(HTTPClient& client, const std::string& message)
@@ -668,6 +713,21 @@ namespace
 		Object::Ptr pArgs = new Object;
 		pArgs->set("message", message);
 		return client.callTool("echo", pArgs).content()->getObject(0)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] bool served(HTTPClient& client)
+		/// Returns true if the server serves a request of the client, and
+		/// false if it ends with an exception.
+	{
+		try
+		{
+			return client.listTools().size() == 1;
+		}
+		catch (const Poco::Exception&)
+		{
+			return false;
+		}
 	}
 
 
@@ -1137,6 +1197,7 @@ void OAuthTest::testRegistration()
 	{
 		AuthorizationHost host;
 		host.set([&](Settings& settings) { settings.clientMetadataDocuments = true; });
+		host.addClient("known");
 		OAuthClient::Params params;
 		params.clientMetadataURL = METADATA_URL;
 		params.registrations.push_back(OAuthClient::Registration{"https://other.example.com", "other", "other-secret", ""});
@@ -1337,12 +1398,7 @@ void OAuthTest::testTokenEndpointAuthentication()
 		if (testCase.expected == "basic")
 		{
 			// The id and the secret, form-encoded, in base64.
-			std::istringstream encoded(grant["authorization"].substr(6));
-			Poco::Base64Decoder decoder(encoded);
-			std::string credentials;
-			Poco::StreamCopier::copyToString(decoder, credentials);
-			assertEqual(std::string("Basic "), grant["authorization"].substr(0, 6));
-			assertEqual(std::string("dynamic-1:s3cret"), credentials);
+			assertEqual(std::string("dynamic-1:s3cret"), credentials(grant["authorization"]));
 			assertTrue(grant.count("client_secret") == 0);
 		}
 		else if (testCase.expected == "post")
@@ -2501,58 +2557,230 @@ void OAuthTest::testWithoutOAuthClient()
 
 void OAuthTest::testClientForgotten()
 {
-	AuthorizationHost host;
-	host.set([](Settings& settings) { settings.refreshTokens = true; });
-	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
-	HTTPClient client{Poco::URI(host.endpoint())};
-	client.setOAuthClient(pOAuth);
-	assertEqual(std::size_t(1), client.listTools().size());
-	assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+	// The token endpoint knows the client no more, which registered itself.
+	// Some servers say unauthorized_client then.
+	for (const std::string error: {"invalid_client", "unauthorized_client"})
+	{
+		AuthorizationHost host;
+		host.set([&error](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.unknownClientError = error;
+		});
+		std::atomic<bool> forgets{false};
+		host.onToken = [&host, &forgets]()
+		{
+			if (forgets) host.forgetClient("dynamic-2");
+		};
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
 
-	// The authorization server knows the client no more, which registered
-	// itself: the refresh fails, the client registers again and the user is
-	// asked, all within the one request.
-	host.forgetClient("dynamic-1");
-	host.revoke("token-1");
-	assertEqual(std::size_t(1), client.listTools().size());
-	assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
-	{
-		Poco::FastMutex::ScopedLock lock(host.mutex);
-		assertEqual(2, host.registrations);
-		assertEqual(std::size_t(2), host.authorizations.size());
-		assertEqual(std::string("dynamic-2"), host.authorizations[1]["client_id"]);
-		assertEqual(std::string("refresh_token"), host.tokenRequests[1]["grant_type"]);
-		assertEqual(std::string("authorization_code"), host.tokenRequests[2]["grant_type"]);
-		assertEqual(std::string("dynamic-2"), host.tokenRequests[2]["client_id"]);
-	}
+		// The refresh fails, the client registers again and the user is
+		// asked, all within the one request.
+		host.forgetClient("dynamic-1");
+		host.revoke("token-1");
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(2, host.registrations);
+			assertEqual(std::size_t(2), host.authorizations.size());
+			assertEqual(std::string("dynamic-2"), host.authorizations[1]["client_id"]);
+			assertEqual(std::string("refresh_token"), host.tokenRequests[1]["grant_type"]);
+			assertEqual(std::string("authorization_code"), host.tokenRequests[2]["grant_type"]);
+			assertEqual(std::string("dynamic-2"), host.tokenRequests[2]["client_id"]);
+		}
 
-	// Without a refresh token the client learns of it when it trades the
-	// code: that authorization fails, and the next one registers again.
-	pOAuth->setTokens(OAuthClient::Tokens());
-	host.forgetClient("dynamic-2");
-	try
-	{
-		(void) client.listTools();
-		fail("a client the authorization server knows no more must get no token");
+		// Where the client learns of it when it trades the code, that
+		// authorization fails, and the next one registers again.
+		pOAuth->setTokens(OAuthClient::Tokens());
+		forgets = true;
+		try
+		{
+			(void) client.listTools();
+			fail("a client the authorization server knows no more must get no token");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::string(""), pOAuth->registeredClient().clientId);
+		assertEqual(std::size_t(1), client.listTools().size());
+		assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
 	}
-	catch (const OAuthException&)
+}
+
+
+void OAuthTest::testClientUnknownInBrowser()
+{
+	// The authorization server shows the user an error page for a client id
+	// it does not know, and does not send the browser back. Whatever the
+	// handler makes of that, the next authorization registers the client
+	// again.
+	const OAuthClient::AuthorizationHandler failures[] = {
+		[](const std::string&) -> std::string { throw Poco::TimeoutException("the browser did not come back"); },
+		[](const std::string& url) { return url; },
+		[](const std::string&) { return std::string(); }
+	};
+	for (const OAuthClient::AuthorizationHandler& failure: failures)
 	{
+		AuthorizationHost host;
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		const OAuthClient::AuthorizationHandler handler = [&host, &failure](const std::string& url)
+		{
+			try
+			{
+				return host.authorize(url);
+			}
+			catch (const Poco::TimeoutException&)
+			{
+				return failure(url);
+			}
+		};
+		const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, handler);
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertTrue(served(client));
+		host.forgetClient("dynamic-1");
+		host.revoke("token-1");
+		assertFalse(served(client));
+		assertTrue(served(client));
+		assertEqual(std::string("dynamic-2"), pOAuth->registeredClient().clientId);
+
+		// The same for a client id the application gives back in a later run.
+		OAuthClient::Registration kept;
+		kept.issuer = host.issuer();
+		kept.clientId = "dynamic-1";
+		const std::shared_ptr<OAuthClient> pLater = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, handler);
+		pLater->setRegisteredClient(kept);
+		HTTPClient later{Poco::URI(host.endpoint())};
+		later.setOAuthClient(pLater);
+		assertFalse(served(later));
+		assertTrue(served(later));
+		assertEqual(std::string("dynamic-3"), pLater->registeredClient().clientId);
 	}
-	assertEqual(std::string(""), pOAuth->registeredClient().clientId);
-	assertEqual(std::size_t(1), client.listTools().size());
-	assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
 
 	// A client the application registered is not the client's to replace.
-	AuthorizationHost registered;
-	OAuthClient::Registration registration;
-	registration.issuer = registered.issuer();
-	registration.clientId = "known";
+	AuthorizationHost host;
 	OAuthClient::Params params;
-	params.registrations.push_back(registration);
-	registered.forgetClient("known");
-	assertTrue(refused(registered, params));
-	Poco::FastMutex::ScopedLock lock(registered.mutex);
-	assertEqual(0, registered.registrations);
+	params.registrations.push_back(OAuthClient::Registration{host.issuer(), "known", "", ""});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth(params));
+	assertFalse(served(client));
+	assertFalse(served(client));
+	host.addClient("known");
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertTrue(host.registrationRequests.empty());
+}
+
+
+void OAuthTest::testBrowserClosed()
+{
+	// A user who closes the browser costs one more registration. Where the
+	// server refuses that one, the client id is still good.
+	struct Case
+	{
+		int registrationStatus;
+		std::string clientId;
+	};
+	const Case cases[] = {
+		{0, "dynamic-2"},
+		{403, "dynamic-1"},
+		{503, "dynamic-1"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		bool closed = true;
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &closed](const std::string& url)
+		{
+			if (closed) throw Poco::TimeoutException("the browser did not come back");
+			return host.authorize(url);
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertFalse(served(client));
+		assertEqual(std::string("dynamic-1"), pOAuth->registeredClient().clientId);
+		closed = false;
+		host.set([&testCase](Settings& settings) { settings.registrationStatus = testCase.registrationStatus; });
+		assertTrue(served(client));
+		assertEqual(testCase.clientId, pOAuth->registeredClient().clientId);
+
+		// The user came back: the client id is good for the next time.
+		host.revoke("token-1");
+		assertTrue(served(client));
+		assertEqual(testCase.clientId, pOAuth->registeredClient().clientId);
+	}
+
+	// An answer that refuses the authorization is one of a server that knows
+	// the client id.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth());
+	assertFalse(served(client));
+	host.set([](Settings& settings) { settings.redirectError.clear(); });
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(1, host.registrations);
+}
+
+
+void OAuthTest::testStepUpDeclined()
+{
+	// A user who is signed in closes the browser when a request needs a
+	// wider scope: the client keeps its id, as its refresh token is good for
+	// no other.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	bool declines = false;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &declines](const std::string& url)
+	{
+		if (declines) throw Poco::TimeoutException("the browser did not come back");
+		return host.authorize(url);
+	});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertTrue(served(client));
+	declines = true;
+	host.set([](Settings& settings) { settings.requiredScope = "write"; });
+	assertFalse(served(client));
+	assertFalse(served(client));
+
+	host.set([](Settings& settings) { settings.requiredScope.clear(); });
+	host.revoke("token-1");
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(1, host.registrations);
+	assertEqual(std::string("refresh_token"), host.tokenRequests.back()["grant_type"]);
+	assertEqual(std::string("dynamic-1"), host.tokenRequests.back()["client_id"]);
+}
+
+
+void OAuthTest::testNoUserToAsk()
+{
+	// An application that runs without a user has the client register again
+	// after 1, 2, 4, 8 and 16 requests, and not with each of them.
+	constexpr int REQUESTS = 20;
+	AuthorizationHost host;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [](const std::string&) -> std::string
+	{
+		throw Poco::IllegalStateException("there is no user to ask");
+	}));
+	for (int i = 0; i < REQUESTS; ++i) assertFalse(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(6, host.registrations);
 }
 
 
@@ -3308,6 +3536,10 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testServerChange);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensKept);
 	CppUnit_addTest(pSuite, OAuthTest, testClientForgotten);
+	CppUnit_addTest(pSuite, OAuthTest, testClientUnknownInBrowser);
+	CppUnit_addTest(pSuite, OAuthTest, testBrowserClosed);
+	CppUnit_addTest(pSuite, OAuthTest, testStepUpDeclined);
+	CppUnit_addTest(pSuite, OAuthTest, testNoUserToAsk);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationKept);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensSetMeanwhile);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensSetDuringRefresh);

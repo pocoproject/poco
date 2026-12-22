@@ -70,7 +70,13 @@ class AIMCPHTTP_API OAuthClient
 	///     client id metadata document where the server takes those, or one
 	///     from dynamic client registration (RFC 7591). The registration
 	///     names the scopes the client asks for, unless the server refuses
-	///     it with them.
+	///     it with them. The client registers itself again if the token
+	///     endpoint does not know the client id from its registration any
+	///     more. The authorization endpoint only shows the user an error
+	///     page then: after an authorization the browser did not come back
+	///     from, the client registers itself again as well, ever more rarely
+	///     while that goes on, unless it has a refresh token, which is good
+	///     for the old client id only.
 	///   - It asks for a refresh of the tokens it has, where it has a
 	///     refresh token. If it has none, or the authorization server
 	///     refuses it, it has the authorization handler of the application
@@ -317,8 +323,10 @@ public:
 		/// Gives the client a client id it got by registering itself
 		/// earlier. It is used with the authorization server that is its
 		/// issuer, and the client registers itself again if that server
-		/// knows the client id no more. Ends an authorization that has
-		/// begun.
+		/// knows the client id no more. An application that ends after an
+		/// authorization the browser did not come back from does not give
+		/// the client id back in its next run, as the server may not know
+		/// it. Ends an authorization that has begun.
 
 	void forget();
 		/// Drops the tokens, and the client id the client registered itself.
@@ -329,7 +337,6 @@ private:
 	struct Challenge;
 	struct Server;
 	struct Flow;
-	struct Refusal;
 	struct Held;
 	struct Attempt;
 
@@ -343,13 +350,18 @@ private:
 		/// called since the authorization began. Called with _mutex locked.
 	[[nodiscard]] Held heldFor(const Flow& flow, const std::string& refusedToken);
 	[[nodiscard]] Registration registration(const Flow& flow);
-	[[nodiscard]] bool unregister(const Flow& flow, const Registration& client);
-	[[nodiscard]] bool refresh(const Flow& flow, const Registration& client, const Tokens& held, Refusal& refusal);
+		/// Returns the client id for the authorization server, and registers
+		/// the client if it has none, or one the server may not know.
+	[[nodiscard]] Registration registerClient(const Flow& flow);
+	void unregister(const Flow& flow, const Registration& client);
+		/// Drops a client id the authorization server does not know, if the
+		/// client registered itself to get it.
+	[[nodiscard]] bool refresh(const Flow& flow, const Registration& client, const Tokens& held);
 	[[nodiscard]] std::string scopesFor(const std::vector<std::string>& requested, const Challenge& challenge, const Poco::JSON::Object::Ptr& pResource, const Server& server) const;
 	void authorizeUser(const Flow& flow, const Registration& client);
 	[[nodiscard]] Poco::URI authorizationURL(const Flow& flow, const Registration& client, const Attempt& attempt) const;
-	[[nodiscard]] std::string authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt) const;
-	[[nodiscard]] bool requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal);
+	[[nodiscard]] std::string authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt);
+	[[nodiscard]] bool requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, std::string& refusal);
 
 	const Poco::URI _endpoint;
 	const Params _params;
@@ -361,6 +373,9 @@ private:
 		/// result only if the count is still that of its beginning.
 	Tokens _tokens;
 	Registration _registered;
+	unsigned _unanswered = 0;
+		/// How many times in a row the user was sent to the authorization
+		/// server, and the browser did not come back with its answer.
 	std::string _refreshed;
 	std::vector<std::string> _requestedScopes;
 };
