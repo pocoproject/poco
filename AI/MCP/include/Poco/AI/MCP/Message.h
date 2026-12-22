@@ -102,13 +102,17 @@ public:
 	/// in strings are escaped, so the line holds no newline. Text that is not
 	/// well-formed UTF-8, e.g. a path in another encoding in the text of an
 	/// exception, goes out with U+FFFD in place of what is ill-formed.
+	///
+	/// Throws a Poco::Exception if a value has no JSON form, e.g. an object
+	/// of a class the JSON library does not know.
 
 
 AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& message);
 	/// Writes a message as one newline-terminated JSON line and flushes.
 	///
 	/// Throws Poco::WriteFileException if the stream fails, so that a
-	/// transport whose peer has gone away stops serving.
+	/// transport whose peer has gone away stops serving. For a message
+	/// serialize() throws for, throws the same and writes nothing.
 
 
 [[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr parseMessage(const std::string& text);

@@ -19,6 +19,7 @@
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/Exception.h"
 #include "Poco/UTF8Encoding.h"
+#include <exception>
 #include <istream>
 #include <ostream>
 #include <sstream>
@@ -212,8 +213,17 @@ std::string serialize(const Poco::JSON::Object::Ptr& message)
 
 void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& message)
 {
-	out << serialize(message) << '\n';
-	out.flush();
+	const std::string line = serialize(message) + '\n';
+	try
+	{
+		out << line;
+		out.flush();
+	}
+	catch (const std::exception& exc)
+	{
+		// A stream throws by itself if std::ios::exceptions() says so.
+		throw Poco::WriteFileException("The MCP message stream is closed", exc.what());
+	}
 	if (!out.good())
 	{
 		throw Poco::WriteFileException("The MCP message stream is closed");

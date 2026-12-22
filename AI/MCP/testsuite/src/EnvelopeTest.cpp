@@ -358,16 +358,41 @@ void EnvelopeTest::testParseMessage()
 
 void EnvelopeTest::testWriteMessageFailure()
 {
-	FailingBuf buf;
-	std::ostream out(&buf);
+	// A stream keeps a failure in its state, or throws by itself.
+	const std::ios::iostate masks[] = {std::ios::goodbit, std::ios::badbit | std::ios::failbit};
+	for (const std::ios::iostate mask: masks)
+	{
+		FailingBuf buf;
+		std::ostream out(&buf);
+		out.exceptions(mask);
+		try
+		{
+			Poco::AI::MCP::writeMessage(out, Request::make(Id(1), "tools/list"));
+			fail("a failed stream must throw");
+		}
+		catch (const Poco::WriteFileException&)
+		{
+		}
+	}
+
+	// Of a message without a JSON form, here one with a null pointer, nothing
+	// is written.
+	Object::Ptr pMessage = Request::make(Id(1), "tools/list");
+	pMessage->set("params", Object::Ptr());
+	std::ostringstream out;
 	try
 	{
-		Poco::AI::MCP::writeMessage(out, Request::make(Id(1), "tools/list"));
-		fail("a failed stream must throw");
+		Poco::AI::MCP::writeMessage(out, pMessage);
+		fail("a message without a JSON form must throw");
 	}
 	catch (const Poco::WriteFileException&)
 	{
+		fail("the stream did not fail");
 	}
+	catch (const Poco::Exception&)
+	{
+	}
+	assertTrue(out.str().empty());
 }
 
 
