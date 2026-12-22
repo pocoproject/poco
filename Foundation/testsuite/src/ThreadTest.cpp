@@ -24,6 +24,8 @@
 #endif
 #include <climits>
 #include <iostream>
+#include <memory>
+#include <utility>
 
 
 using Poco::Thread;
@@ -571,6 +573,49 @@ void ThreadTest::testThreadFunctor()
 }
 
 
+struct CountingFunctor
+{
+	void operator () ()
+	{
+		++calls;
+		++*pTotalCalls;
+	}
+
+	int calls = 0;
+	std::shared_ptr<int> pTotalCalls = std::make_shared<int>(0); // shared with the copies
+};
+
+
+void ThreadTest::testStartFuncCopiesLvalue()
+{
+	Thread thread;
+
+	CountingFunctor functor;
+	thread.startFunc(functor);
+	thread.join();
+	assertEqual (0, functor.calls);
+	assertTrue (functor.pTotalCalls != nullptr);
+	assertEqual (1, *functor.pTotalCalls);
+
+	const CountingFunctor constFunctor;
+	thread.startFunc(constFunctor);
+	thread.join();
+	assertEqual (1, *constFunctor.pTotalCalls);
+}
+
+
+void ThreadTest::testStartFuncMovesRvalue()
+{
+	int result = 0;
+	auto moveOnly = [pValue = std::make_unique<int>(42), &result]() { result = *pValue; };
+
+	Thread thread;
+	thread.startFunc(std::move(moveOnly));
+	thread.join();
+	assertEqual (42, result);
+}
+
+
 void ThreadTest::testThreadStackSize()
 {
 	int stackSize = 50000000;
@@ -793,6 +838,8 @@ CppUnit::Test* ThreadTest::suite()
 	CppUnit_addTest(pSuite, ThreadTest, testThreadTarget);
 	CppUnit_addTest(pSuite, ThreadTest, testThreadFunction);
 	CppUnit_addTest(pSuite, ThreadTest, testThreadFunctor);
+	CppUnit_addTest(pSuite, ThreadTest, testStartFuncCopiesLvalue);
+	CppUnit_addTest(pSuite, ThreadTest, testStartFuncMovesRvalue);
 	CppUnit_addTest(pSuite, ThreadTest, testThreadStackSize);
 	CppUnit_addTest(pSuite, ThreadTest, testSleep);
 	CppUnit_addTest(pSuite, ThreadTest, testAffinity);
