@@ -46,6 +46,9 @@ public:
 	void testCallbackThrowsAtRoundLimit();
 	void testResultLimits();
 	void testResultTotals();
+	void testErrorHasText();
+	void testRefusedImages();
+	void testStructuredContentBesideMedia();
 	void testDoneCarriesTheOutcome();
 	void testToolSeesTheCancel();
 

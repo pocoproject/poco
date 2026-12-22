@@ -15,6 +15,7 @@
 #include "Poco/AI/AgentLoop.h"
 #include "ProviderCall.h"
 #include "Poco/NumberFormatter.h"
+#include "Poco/String.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
 #include <exception>
@@ -68,7 +69,8 @@ namespace
 		/// structured content that does not fit left out and named; images of
 		/// the types the APIs take kept whole while they fit in maxImage bytes
 		/// in all; other images, audio and binary resources replaced by a
-		/// line that says what was left out.
+		/// line that says what was left out. An error keeps no image, and one
+		/// without text of its own says that the tool failed.
 	{
 		Poco::AI::MCP::ToolResult out;
 		out.setError(result.isError());
@@ -76,6 +78,7 @@ namespace
 		std::size_t imageLeft = maxImage;
 		bool cut = false;
 		bool hasText = false;
+		bool hasOwnText = false;
 		std::size_t structuredLeftOut = 0;
 		const auto addText = [&](std::string text)
 		{
@@ -92,6 +95,13 @@ namespace
 				hasText = true;
 			}
 		};
+		const auto addOwnText = [&](const std::string& text)
+		{
+			// White space does not say what failed.
+			if (result.isError() && Poco::trim(text).empty()) return;
+			if (!text.empty()) hasOwnText = true;
+			addText(text);
+		};
 		const Poco::JSON::Array::Ptr pContent = result.content();
 		for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
 		{
@@ -99,13 +109,14 @@ namespace
 			const std::string type = stringOf(pBlock, "type");
 			if (type == "text")
 			{
-				addText(stringOf(pBlock, "text"));
+				addOwnText(stringOf(pBlock, "text"));
 			}
 			else if (type == "image")
 			{
 				const std::string mimeType = stringOf(pBlock, "mimeType");
 				const std::size_t size = stringOf(pBlock, "data").size();
-				if (takenImage(mimeType) && size <= imageLeft)
+				// The APIs refuse an image without data, and an error with an image.
+				if (!result.isError() && takenImage(mimeType) && size > 0 && size <= imageLeft)
 				{
 					imageLeft -= size;
 					out.addContent(pBlock);
@@ -119,7 +130,7 @@ namespace
 			else if (type == "resource")
 			{
 				const Poco::JSON::Object::Ptr pResource = pBlock->getObject("resource");
-				if (!pResource.isNull() && pResource->has("text")) addText(stringOf(pResource, "text"));
+				if (!pResource.isNull() && pResource->has("text")) addOwnText(stringOf(pResource, "text"));
 				else addText(leftOut("resource " + stringOf(pResource, "uri"), stringOf(pResource, "mimeType"), stringOf(pResource, "blob").size()));
 			}
 			else if (type == "resource_link")
@@ -141,20 +152,27 @@ namespace
 		if (result.hasStructuredContent())
 		{
 			const std::string text = serializeJSON(result.structuredContent());
-			if (text.size() <= left)
+			if (!hasOwnText && (hasText || text.size() > left))
+			{
+				// What the model reads without text of the tool, as text: the
+				// providers drop structured content beside a text block, also
+				// beside one that says what was left out.
+				addText(text);
+			}
+			else if (text.size() <= left)
 			{
 				left -= text.size();
 				out.setStructuredContent(result.structuredContent());
-			}
-			else if (!hasText)
-			{
-				// What the model reads without text blocks, as text.
-				addText(text);
 			}
 			else structuredLeftOut = text.size();
 		}
 		if (cut) out.addText("...(truncated)");
 		if (structuredLeftOut > 0) out.addText(leftOut("structured content", "", structuredLeftOut));
+		if (result.isError() && !hasOwnText && result.structuredContent().isEmpty())
+		{
+			// Some APIs refuse an error without text, others have no error flag.
+			out.addText("The tool failed without a message.");
+		}
 		return out;
 	}
 }

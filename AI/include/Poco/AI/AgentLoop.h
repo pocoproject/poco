@@ -111,6 +111,10 @@ class AI_API AgentLoop
 	/// incomplete), and when the event callback throws, in which case the
 	/// exception leaves run() after the results and DONE.
 	///
+	/// The result of a tool that failed always has text, as some APIs refuse
+	/// an error without it and others have no flag for errors: where the tool
+	/// gives none, the text says that it failed.
+	///
 	/// The tools run with the request context of the loop, whose
 	/// isCancelled() tells once the run is cancelled, or the context that
 	/// setRequestContext() set tells so: a tool that runs long asks it. The
@@ -160,8 +164,9 @@ public:
 		/// Sets the limit, in bytes of base64, of the images of a tool result
 		/// together. Images of a type the APIs take (PNG, JPEG, GIF, WebP) are
 		/// passed back whole, in their order, while they fit in it; one that
-		/// does not fit, one of another type, audio and binary resources are
-		/// replaced by a line that says what was left out.
+		/// does not fit, one of another type, one without data, the images of
+		/// an error, audio and binary resources are replaced by a line that
+		/// says what was left out.
 
 	[[nodiscard]] std::size_t getMaxImageSize() const;
 		/// Returns the limit of one image of a tool result.

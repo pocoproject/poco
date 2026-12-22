@@ -22,12 +22,14 @@
 #include "Poco/TextIterator.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
 
 
 using namespace Poco::AI;
+using Poco::AI::MCP::ToolResult;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 
@@ -53,9 +55,25 @@ namespace
 	};
 
 
+	[[nodiscard]] bool isTaken(const Poco::AI::MCP::ToolResult& result)
+		/// Whether the model APIs take the result: they refuse an image
+		/// without data, an error with an image, and an error without text.
+	{
+		const Array::Ptr pContent = result.content();
+		for (const auto& block: *pContent)
+		{
+			const Object::Ptr pBlock = block.extract<Object::Ptr>();
+			if (pBlock->getValue<std::string>("type") != "image") continue;
+			if (result.isError() || pBlock->getValue<std::string>("data").empty()) return false;
+		}
+		return !result.isError() || !toolResultText(result).empty();
+	}
+
+
 	class ScriptedProvider: public LLMProvider
 		/// Answers each call with the next step of its script and keeps the
-		/// requests it got. Its message format is a simple one of its own.
+		/// requests it got. Refuses a request with a tool result the model
+		/// APIs do not take. Its message format is a simple one of its own.
 	{
 	public:
 		explicit ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst = nullptr):
@@ -91,11 +109,12 @@ namespace
 			const Step step = _script[_round++];
 			if (step.throwException) throw Poco::Net::ConnectionRefusedException("connection refused");
 			if (step.throwTimeout) throw Poco::TimeoutException("no answer in time");
-			if (step.errorCode != FailureCode::NONE)
+			const bool rejected = !std::all_of(results.begin(), results.end(), isTaken);
+			if (rejected || step.errorCode != FailureCode::NONE)
 			{
 				ContentEvent event;
 				event.type = ContentEvent::Type::FAILURE;
-				event.code = step.errorCode;
+				event.code = rejected ? FailureCode::REQUEST_REJECTED : step.errorCode;
 				event.text = "scripted error";
 				onEvent(event);
 				result.stopReason = StopReason::FAILURE;
@@ -227,6 +246,16 @@ namespace
 			if (pRuns != nullptr) ++*pRuns;
 			return name + ":" + pInput->optValue<std::string>("arg", "");
 		});
+	}
+
+
+	void registerResult(ToolRegistry& registry, const std::string& name, const Poco::AI::MCP::ToolResult& result)
+		/// Registers a tool that gives result.
+	{
+		Poco::AI::MCP::Tool tool;
+		tool.name = name;
+		tool.handler = [result](const Object::Ptr&, const Poco::AI::MCP::RequestContext&) { return result; };
+		registry.registerTool(tool);
 	}
 
 
@@ -998,6 +1027,83 @@ void AgentLoopTest::testResultTotals()
 }
 
 
+void AgentLoopTest::testErrorHasText()
+{
+	// An error tells the model that the tool failed, also in a format without
+	// an error flag: one that has no text gets one.
+	Object::Ptr pDetails = new Object;
+	pDetails->set("exitCode", 1);
+	ToolRegistry registry;
+	registerResult(registry, "silent", ToolResult().setError());
+	registerResult(registry, "empty", ToolResult::error(""));
+	registerResult(registry, "blank", ToolResult::error(" \t\r\n"));
+	registerResult(registry, "null", ToolResult().setStructuredContent(Poco::Dynamic::Var()).setError());
+	registerResult(registry, "link", ToolResult().addResourceLink("file:///run.log", "log").setError());
+	registerResult(registry, "message", ToolResult::error("no such file"));
+	registerResult(registry, "structured", ToolResult().setStructuredContent(pDetails).setError());
+	registerResult(registry, "success", ToolResult());
+	const std::vector<std::string> names = {"silent", "empty", "blank", "null", "link", "message", "structured", "success"};
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools(names), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	const std::string failed("The tool failed without a message.");
+	const std::vector<std::string> expected = {failed, failed, failed, failed, "[resource file:///run.log]\n" + failed, "no such file", "{\"exitCode\":1}", ""};
+	for (std::size_t i = 0; i < names.size(); ++i)
+	{
+		assertEqual(names[i] + ": " + expected[i], names[i] + ": " + toolResultText(pProvider->results[i]));
+	}
+	assertEqual(failed, recorder.first(AgentEvent::Type::TOOL_RESULT)->content);
+	assertEqual(0, recorder.count(AgentEvent::Type::FAILURE));
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
+void AgentLoopTest::testRefusedImages()
+{
+	// The APIs refuse an error with an image, and an image without data: a
+	// line takes its place.
+	ToolRegistry registry;
+	registerResult(registry, "message", ToolResult::error("The page did not load.").addImage("aW1n", "image/png"));
+	registerResult(registry, "image", ToolResult().addImage("aW1n", "image/png").setError());
+	registerResult(registry, "empty", ToolResult().addImage("", "image/png").addImage("aW1n", "image/png"));
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"message", "image", "empty"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	const std::string line("[image image/png of 4 bytes left out]");
+	assertEqual("The page did not load.\n" + line, toolResultText(pProvider->results[0]));
+	assertEqual(line + "\nThe tool failed without a message.", toolResultText(pProvider->results[1]));
+	assertEqual(std::string("[image image/png of 0 bytes left out]"), textOf(pProvider->results[2], 0));
+	assertEqual(std::string("image"), typeOf(pProvider->results[2], 1));
+	assertEqual(0, recorder.count(AgentEvent::Type::FAILURE));
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
+void AgentLoopTest::testStructuredContentBesideMedia()
+{
+	// The line that says what was left out does not hide the structured
+	// content, which the model reads when the tool gives no text.
+	Object::Ptr pOrder = new Object;
+	pOrder->set("order", 4711);
+	ToolRegistry registry;
+	registerResult(registry, "audio", ToolResult().addAudio("YXU=", "audio/wav").setStructuredContent(pOrder));
+	registerResult(registry, "error", ToolResult().addImage("aW1n", "image/png").setStructuredContent(pOrder).setError());
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"audio", "error"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	loop.run(conversation, "", AgentEventCallback());
+
+	assertEqual(std::string("[audio audio/wav of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[0]));
+	assertEqual(std::string("[image image/png of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[1]));
+}
+
+
 void AgentLoopTest::testDoneCarriesTheOutcome()
 {
 	// DONE tells how the run ended: the stop reason of the last call, its
@@ -1121,6 +1227,9 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackThrowsAtRoundLimit);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultLimits);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultTotals);
+	CppUnit_addTest(pSuite, AgentLoopTest, testErrorHasText);
+	CppUnit_addTest(pSuite, AgentLoopTest, testRefusedImages);
+	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentBesideMedia);
 	CppUnit_addTest(pSuite, AgentLoopTest, testDoneCarriesTheOutcome);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolSeesTheCancel);
 
