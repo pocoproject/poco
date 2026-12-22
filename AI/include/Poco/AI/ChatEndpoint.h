@@ -96,6 +96,12 @@ class AI_API ChatEndpoint
 	/// requests of other sites as it does its other pages, e.g. with SameSite
 	/// cookies or a token header.
 	///
+	/// The check of the Origin header does not stop a page whose host name was
+	/// pointed at the address of the host (DNS rebinding): its Origin and Host
+	/// headers name the same host. A host that signs nobody in, such as a
+	/// server for the user of the same machine, checks the Host header itself
+	/// before it calls the endpoint.
+	///
 	/// The host signs the caller in before, and says who it is.
 {
 public:
