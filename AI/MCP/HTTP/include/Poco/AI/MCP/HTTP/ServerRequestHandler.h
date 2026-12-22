@@ -69,8 +69,12 @@ class AIMCPHTTP_API ServerRequestHandlerFactory: public Poco::Net::HTTPRequestHa
 	/// outlive them all. HTTPServer::stopAll(true) does not wait for them, and
 	/// stopAll(false) waits also for the request of a subscriber, which lasts
 	/// until its subscription ends. To stop, call HTTPServer::stop(),
-	/// Server::closeSubscriptions() and HTTPServer::stopAll(true), and destroy
-	/// the server only when HTTPServer::currentThreads() returns zero.
+	/// Server::closeSubscriptions() and HTTPServer::stopAll(true). Then call
+	/// closeSubscriptions() again until HTTPServer::currentThreads() returns
+	/// zero, and destroy the server only then: a client may have subscribed
+	/// since on a connection that was open, and over TLS its request ends by
+	/// itself only at the next write, at the latest after
+	/// ServerTransport::Params::keepAlive.
 {
 public:
 	ServerRequestHandlerFactory(Server& server, const std::string& path, const ServerTransport::Params& params = ServerTransport::Params());

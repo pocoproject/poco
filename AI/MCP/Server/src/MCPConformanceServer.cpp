@@ -324,6 +324,8 @@ int MCPConformanceServer::serveHTTP(Poco::AI::MCP::Server& server)
 	if (!requestsEnded(httpServer, STOP_GRACE_MILLISECONDS))
 	{
 		httpServer.stopAll(true);
+		// A client may have subscribed since, on a connection that was open.
+		server.closeSubscriptions();
 		const int running = requestsEnded(httpServer, STOP_ABORT_MILLISECONDS) ? 0 : httpServer.currentThreads();
 		if (running > 0)
 		{
