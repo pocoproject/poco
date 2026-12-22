@@ -244,8 +244,8 @@ public:
 
 	template <typename V>
 	SubDocument& add(ElementName name, V&& value);
-		/// Appends the member name with the Value value; an empty std::optional or a false when()
-		/// appends nothing.
+		/// Appends the member name with value, which satisfies IsValue; an empty std::optional or a
+		/// false when() appends nothing.
 
 	template <typename D>
 	SubDocument& extend(D&& source);
@@ -357,24 +357,24 @@ template <typename R, typename P>
 
 template <typename V>
 [[nodiscard]] Impl::Conditional<V> when(bool condition, V&& value);
-	/// A member value, or a DocumentSource, that is written if condition is true and omitted
-	/// otherwise. A callable without parameters that returns an array element or a DocumentSource
+	/// A member value, or a document source, that is written if condition is true and omitted
+	/// otherwise. A callable without parameters that returns an array element or a document source
 	/// is called only then. value is stored as forwarded.
 
 template <std::size_t N>
 [[nodiscard]] Impl::Filtered<DocumentView, N> filtered(DocumentView source, const NameFilter<N>& filter);
-	/// The members of source that filter selects, in the order of source, as a DocumentSource.
+	/// The members of source that filter selects, in the order of source, as a document source.
 	/// source is checked completely first; only the selected members count against MAX_DEPTH.
 	/// source and filter are copied; the document of source must outlive the result.
 
 template <typename D>
 std::size_t writeDocument(Writer& writer, D&& source);
-	/// Appends the document of the members of source, a DocumentSource, at the level 0 and returns
-	/// its size; an empty std::optional or a false when() writes the empty document. Leaves writer
-	/// as before if it throws. Throws Poco::IllegalStateException if an operation runs on writer, as
-	/// from an in-place callable of another writeDocument() on it. An in-place callable writes
-	/// through its SubDocument only: direct calls on writer and views of writer made in the callable
-	/// are not checked.
+	/// Appends the document of the members of source, which satisfies IsDocumentSource, at the
+	/// level 0 and returns its size; an empty std::optional or a false when() writes the empty
+	/// document. Leaves writer as before if it throws. Throws Poco::IllegalStateException if an
+	/// operation runs on writer, as from an in-place callable of another writeDocument() on it. An
+	/// in-place callable writes through its SubDocument only: direct calls on writer and views of
+	/// writer made in the callable are not checked.
 
 
 //
@@ -425,7 +425,7 @@ template <typename V>
 void ValueWriter::write(V&& value)
 {
 	static_assert(Impl::rejectNullopt<V>());
-	static_assert(ArrayElement<V&&>, "ValueWriter::write() requires an array element");
+	static_assert(IsArrayElement<V&&>, "ValueWriter::write() requires an array element");
 	if (_state != State::EMPTY)
 		Impl::throwValueWriterUsed();
 	Impl::writeGuarded<WriteGuard>(_context, _state, [&]
@@ -460,7 +460,7 @@ template <typename V>
 SubDocument& SubDocument::add(ElementName name, V&& value)
 {
 	static_assert(Impl::rejectNullopt<V>());
-	static_assert(Value<V&&>, "SubDocument::add() requires a Value; an in-place callable takes SubDocument& or SubArray&, not auto&");
+	static_assert(IsValue<V&&>, "SubDocument::add() requires a value that satisfies IsValue; an in-place callable takes SubDocument& or SubArray&, not auto&");
 	Impl::writeSubBuilder(_context, _writing, [&] { Impl::writeValue(_context, name, std::forward<V>(value)); });
 	return *this;
 }
@@ -469,8 +469,8 @@ SubDocument& SubDocument::add(ElementName name, V&& value)
 template <typename D>
 SubDocument& SubDocument::extend(D&& source)
 {
-	static_assert(DocumentSource<D&&>, "SubDocument::extend() requires a DocumentSource, such as a document literal or an in-place document callable, which takes SubDocument&, not auto&");
-	if constexpr (DocumentSource<D&&>)
+	static_assert(IsDocumentSource<D&&>, "SubDocument::extend() requires a source that satisfies IsDocumentSource, such as a document literal or an in-place document callable, which takes SubDocument&, not auto&");
+	if constexpr (IsDocumentSource<D&&>)
 	{
 		Impl::writeSubBuilder(_context, _writing, [&] { Impl::writeDocumentSource(_context, std::forward<D>(source)); });
 	}
@@ -488,7 +488,7 @@ template <typename... V>
 SubArray& SubArray::add(V&&... values)
 {
 	static_assert((Impl::rejectNullopt<V>() && ...));
-	static_assert(sizeof...(V) > 0 && (ArrayElement<V&&> && ...), "SubArray::add() requires at least one array element; an in-place callable takes SubDocument& or SubArray&, not auto&");
+	static_assert(sizeof...(V) > 0 && (IsArrayElement<V&&> && ...), "SubArray::add() requires at least one array element; an in-place callable takes SubDocument& or SubArray&, not auto&");
 	ArrayIndex index = _index;
 	Impl::writeSubBuilder(_context, _writing, [&] { (Impl::writeArrayElement(_context, index, std::forward<V>(values)), ...); });
 	_index = index;
@@ -644,7 +644,7 @@ void writeConverted(WriteContext& context, ElementName name, const U& value)
 template <typename T, typename C, typename M>
 void writeField(WriteContext& context, T& object, const Field<C, M>& field)
 {
-	static_assert(Value<decltype((object.*field.member))>, "every member of a Fields table requires a Value");
+	static_assert(IsValue<decltype((object.*field.member))>, "every member of a Fields table must satisfy IsValue");
 	writeValue(context, field.name, object.*field.member);
 }
 
@@ -662,7 +662,7 @@ template <typename T>
 void writeValue(WriteContext& context, ElementName name, T&& value)
 {
 	constexpr ValueKind KIND = valueKind<T>();
-	static_assert(KIND != ValueKind::NONE, "the type is not a BSON Value");
+	static_assert(KIND != ValueKind::NONE, "the type does not satisfy IsValue");
 	if constexpr (KIND == ValueKind::SCALAR)
 	{
 		Access::appendTraitsValue(context.writer, name, writableValue(value));
@@ -804,12 +804,13 @@ void writeDocumentSource(WriteContext& context, D&& source)
 template <std::size_t N>
 void writeFiltered(WriteContext& context, const DocumentView& source, const NameFilter<N>& filter)
 {
-	const bool nests = checkedDepth(context, source) > 0;
+	// The depth of the source bounds that of each member, so only near the limit is each member measured.
+	const bool exact = context.level + checkedDepth(context, source) > MAX_DEPTH;
 	for (const ElementView element: source)
 	{
 		if (!filter.selects(element.name()))
 			continue;
-		if (nests && (element.type() == ElementType::DOCUMENT || element.type() == ElementType::ARRAY))
+		if (exact && element.isType<DocumentView>())
 			reachLevel(context.level + 1 + documentDepth(DocumentView(element.value())));
 		context.writer.appendElement(uncheckedName(element.name()), element);
 	}
@@ -955,7 +956,7 @@ inline WritingFlag::~WritingFlag()
 template <typename R, typename P>
 Impl::MappedRange<R, P> arrayOf(R&& range, P&& projection)
 {
-	static_assert(Projection<R, P>, "arrayOf() requires an input range and a projection of its elements to array elements");
+	static_assert(IsProjection<R, P>, "arrayOf() requires an input range and a projection of its elements to array elements");
 	return {std::forward<R>(range), std::forward<P>(projection)};
 }
 
@@ -963,8 +964,8 @@ Impl::MappedRange<R, P> arrayOf(R&& range, P&& projection)
 template <typename V>
 Impl::Conditional<V> when(bool condition, V&& value)
 {
-	static_assert(ArrayElement<V&&> || Impl::isOmittableSource<V&&>() || LazyValue<V>,
-		"when() requires an array element, a DocumentSource, or a callable without parameters that returns one of them");
+	static_assert(IsArrayElement<V&&> || Impl::isOmittableSource<V&&>() || IsLazyValue<V>,
+		"when() requires an array element, a document source, or a callable without parameters that returns one of them");
 	return {condition, std::forward<V>(value)};
 }
 
@@ -979,8 +980,8 @@ Impl::Filtered<DocumentView, N> filtered(DocumentView source, const NameFilter<N
 template <typename D>
 std::size_t writeDocument(Writer& writer, D&& source)
 {
-	static_assert(DocumentSource<D&&>, "writeDocument() requires a DocumentSource, such as a document literal or an in-place document callable, which takes SubDocument&, not auto&");
-	if constexpr (DocumentSource<D&&>)
+	static_assert(IsDocumentSource<D&&>, "writeDocument() requires a source that satisfies IsDocumentSource, such as a document literal or an in-place document callable, which takes SubDocument&, not auto&");
+	if constexpr (IsDocumentSource<D&&>)
 	{
 		Impl::Operation operation(writer);
 		Impl::WriteContext context = Impl::startContext(writer);

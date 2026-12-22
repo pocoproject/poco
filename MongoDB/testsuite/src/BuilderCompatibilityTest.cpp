@@ -112,7 +112,7 @@ namespace
 	}
 
 	template <typename L>
-		requires Poco::BSON::DocumentLiteral<L&&>
+		requires Poco::BSON::IsDocumentLiteral<L&&>
 	[[nodiscard]] std::string bytesOf(L&& literal)
 	{
 		Poco::BSON::Writer writer;
@@ -122,7 +122,7 @@ namespace
 	}
 
 	template <typename L>
-		requires Poco::BSON::DocumentLiteral<L&&>
+		requires Poco::BSON::IsDocumentLiteral<L&&>
 	[[nodiscard]] std::string hex(L&& literal)
 	{
 		const std::string bytes = bytesOf(std::forward<L>(literal));

@@ -45,7 +45,9 @@ using Poco::BSON::SubArray;
 using Poco::BSON::SubDocument;
 using Poco::BSON::Writer;
 using Poco::BSON::writeDocument;
+using Poco::BSON::except;
 using Poco::BSON::extract;
+using Poco::BSON::filtered;
 using Poco::BSON::when;
 using Poco::MongoDB::Array;
 using Poco::MongoDB::Document;
@@ -933,6 +935,54 @@ void reusedViewBenchmark(benchmark::State& state)
 }
 
 
+void filteredBenchmark(benchmark::State& state)
+	// Writes a document of nested sub-documents and arrays without its member "x".
+{
+	constexpr int MEMBER_COUNT = 20;
+	constexpr int ITEM_COUNT = 4;
+	const auto writeMembers = [](SubDocument& members)
+	{
+		for (int i = 0; i < MEMBER_COUNT; ++i)
+		{
+			members.add("m" + std::to_string(i), [i](SubDocument& member)
+			{
+				member.add("id", i).add("items", [](SubArray& items)
+				{
+					for (int j = 0; j < ITEM_COUNT; ++j)
+						items.add(R"({"name": ?, "value": ?})"_bson(BSONBench::stringAt(j, 16), j));
+				});
+			});
+		}
+	};
+	Writer sourceWriter;
+	writeDocument(sourceWriter, [&writeMembers](SubDocument& members)
+	{
+		writeMembers(members);
+		members.add("x", 1);
+	});
+	const DocumentView source(sourceWriter.bytes());
+	Writer expectedWriter;
+	writeDocument(expectedWriter, writeMembers);
+	const std::string expected(expectedWriter.bytes().data(), expectedWriter.bytes().size());
+
+	Writer writer;
+	writeDocument(writer, filtered(source, except("x")));
+	if (!std::ranges::equal(writer.bytes(), expected))
+	{
+		state.SkipWithError("the bytes differ from those of the document without the member");
+		return;
+	}
+	for (auto _ : state)
+	{
+		writer.clear();
+		writeDocument(writer, filtered(source, except("x")));
+		auto result = writer.bytes();
+		benchmark::DoNotOptimize(result);
+	}
+	setBytesProcessed(state, expected.size());
+}
+
+
 template <typename Query>
 void registerQuery()
 {
@@ -1138,6 +1188,7 @@ bool registerBuilderBenchmarks()
 	registerQuery<FindBody>();
 	registerQuery<UpdateStatement>();
 	benchmark::RegisterBenchmark("BSONBuilder_ReusedView_UpdateStatement", reusedViewBenchmark)->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark("BSONBuilder_Filtered_ExceptNested", filteredBenchmark)->Unit(benchmark::kMicrosecond);
 	registerQuery<AggregatePipeline>();
 	registerQuery<InsertObject>();
 	registerQuery<CommonTypes>();

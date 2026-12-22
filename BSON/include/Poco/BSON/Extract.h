@@ -89,7 +89,7 @@ struct NamedTarget
 
 
 template <typename T>
-concept ExtractTarget = Impl::targetKind<T>() != Impl::TargetKind::NONE;
+concept IsExtractTarget = Impl::targetKind<T>() != Impl::TargetKind::NONE;
 	/// A variable that extract() fills, of the type T of an lvalue that is not const: bool, an
 	/// integer other than a character type, double, float, Poco::DateTime, a time point of the
 	/// system clock with an integral representation, a type that ElementView::extract<T>() returns
@@ -100,17 +100,18 @@ concept ExtractTarget = Impl::targetKind<T>() != Impl::TargetKind::NONE;
 
 
 template <typename B>
-	requires DocumentLiteral<const B&>
+	requires IsDocumentLiteral<const B&>
 void extract(const DocumentView& document, const B& pattern);
 	/// Fills the targets bound to pattern, a read pattern, from the first members of document
 	/// with their names:
 	///     extract(view, R"({"name": ?, "static": {"size": ?, "created": ?}, ?})"_bson(
 	///         name, size, created, member(key, value)));
 	/// A read pattern is a document literal whose member values are ? or read patterns: a value ?
-	/// takes a non-const lvalue of an ExtractTarget, a member ? the result of member(). A nested
-	/// read pattern reads a sub-document, which may be absent or null only if it has targets and
-	/// all of them are std::optional. The targets are filled in order; those filled before an
-	/// exception keep their values. String and view targets refer to the bytes of document.
+	/// takes a non-const lvalue of a type that satisfies IsExtractTarget, a member ? the result of
+	/// member(). A nested read pattern reads a sub-document, which may be absent or null only if
+	/// it has targets and all of them are std::optional. The targets are filled in order; those
+	/// filled before an exception keep their values. String and view targets refer to the bytes of
+	/// document.
 	///
 	/// Throws Poco::NotFoundException for a missing member or sub-document that is not optional,
 	/// Poco::BadCastException for a member that its target does not accept, Poco::RangeException
@@ -127,8 +128,9 @@ void extract(const DocumentView& document, T& object);
 
 template <typename T>
 [[nodiscard]] Impl::NamedTarget<T> member(std::string_view name, T& target) noexcept;
-	/// Returns the argument of a member placeholder of a read pattern: target, an ExtractTarget,
-	/// is filled from the first member name. The result refers to name and target.
+	/// Returns the argument of a member placeholder of a read pattern: target, of a type that
+	/// satisfies IsExtractTarget, is filled from the first member name. The result refers to name
+	/// and target.
 
 
 //
@@ -373,7 +375,7 @@ void readMember(const std::optional<ElementView>& element, std::string_view name
 template <typename T, typename C, typename M>
 void readField(const std::optional<ElementView>& element, const Field<C, M>& field, T& object, int depth)
 {
-	static_assert(ExtractTarget<M>, "every member of a Fields table that extract() reads requires an ExtractTarget");
+	static_assert(IsExtractTarget<M>, "every member of a Fields table that extract() reads must satisfy IsExtractTarget");
 	readMember(element, field.name.view(), object.*field.member, depth);
 }
 
@@ -549,7 +551,7 @@ template <std::size_t ARGUMENT, std::size_t LINE, std::size_t COLUMN, bool VALID
 consteval void checkValueTarget()
 	/// Fails the compilation unless VALID; ARGUMENT counts from 1.
 {
-	static_assert(VALID, "the ARGUMENT of the value placeholder at LINE and COLUMN of a read pattern is not a non-const lvalue of an ExtractTarget");
+	static_assert(VALID, "the ARGUMENT of the value placeholder at LINE and COLUMN of a read pattern is not a non-const lvalue of a type that satisfies IsExtractTarget");
 }
 
 
@@ -578,7 +580,7 @@ template <FixedString S, std::size_t I, typename A>
 	}
 	else
 	{
-		constexpr bool VALID = std::is_lvalue_reference_v<A> && ExtractTarget<std::remove_reference_t<A>>;
+		constexpr bool VALID = std::is_lvalue_reference_v<A> && IsExtractTarget<std::remove_reference_t<A>>;
 		if constexpr (!VALID)
 		{
 			constexpr LiteralPosition POSITION = literalPosition(S.view(), PARSED_READ_PATTERN<S>.placeholders()[I]);
@@ -738,7 +740,7 @@ inline void readLiteral(const DocumentView&, const InvalidLiteral&)
 
 
 template <typename B>
-	requires DocumentLiteral<const B&>
+	requires IsDocumentLiteral<const B&>
 void extract(const DocumentView& document, const B& pattern)
 {
 	Impl::readLiteral(document, pattern);
@@ -756,7 +758,7 @@ void extract(const DocumentView& document, T& object)
 template <typename T>
 Impl::NamedTarget<T> member(std::string_view name, T& target) noexcept
 {
-	static_assert(ExtractTarget<T>, "member() requires a target that extract() fills: a non-const lvalue of an ExtractTarget");
+	static_assert(IsExtractTarget<T>, "member() requires a target that extract() fills: a non-const lvalue of a type that satisfies IsExtractTarget");
 	return {name, target};
 }
 

@@ -28,6 +28,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 
 using BSONBench::ALL_SHAPES;
@@ -38,6 +39,7 @@ using BSONBench::setBytesProcessed;
 using BSONBench::valueOf;
 using Poco::BSON::ArrayView;
 using Poco::BSON::DocumentView;
+using Poco::BSON::ElementType;
 using Poco::BSON::ElementView;
 using Poco::BSON::Writer;
 using Poco::MongoDB::Array;
@@ -387,6 +389,53 @@ void documentAccessReadAll(benchmark::State& state, Shape shape)
 }
 
 
+void appendViewsRangeFor(const ArrayView& array, std::vector<DocumentView>& views)
+	// Appends the documents of array to views with the range-for over its ElementIterator.
+{
+	for (const ElementView element: array)
+	{
+		if (element.type() == ElementType::DOCUMENT)
+			views.push_back(element.extract<DocumentView>());
+	}
+}
+
+
+void appendViewsForEach(const ArrayView& array, std::vector<DocumentView>& views)
+	// Appends the documents of array to views with forEach().
+{
+	array.forEach([&views](const ElementView& element)
+	{
+		if (element.type() == ElementType::DOCUMENT)
+			views.push_back(element.extract<DocumentView>());
+	});
+}
+
+
+template <typename Append>
+void documentAccessViews(benchmark::State& state, Append&& append)
+	// Times collecting the views of the documents of the ARRAY shape, as a MongoDB reply batch is read.
+{
+	const std::string& bytes = BSONBench::bytesInput(Shape::ARRAY);
+	const ArrayView items = DocumentView(bytes.data(), bytes.size()).get<ArrayView>("items");
+	const std::size_t count = BSONBench::documentInput(Shape::ARRAY).get<Array::Ptr>("items")->size();
+	std::vector<DocumentView> views;
+	views.reserve(count);
+	append(items, views);
+	if (views.size() != count)
+	{
+		state.SkipWithError("the number of views differs from the number of items");
+		return;
+	}
+	for (auto _ : state)
+	{
+		views.clear();
+		append(items, views);
+		benchmark::DoNotOptimize(views.data());
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
 bool registerCoreBenchmarks()
 {
 	for (Shape shape: ALL_SHAPES)
@@ -405,6 +454,11 @@ bool registerCoreBenchmarks()
 		benchmark::RegisterBenchmark(("BSONDocumentAccess_CoreView_" + name + "ReadAll").c_str(), [shape](benchmark::State& state) { documentAccessReadAll(state, shape); })
 			->Unit(benchmark::kMicrosecond);
 	}
+	const std::string arrayName = BSONBench::shapeName(Shape::ARRAY);
+	benchmark::RegisterBenchmark(("BSONDocumentAccess_CoreView_" + arrayName + "ViewsRangeFor").c_str(), [](benchmark::State& state) { documentAccessViews(state, appendViewsRangeFor); })
+		->Unit(benchmark::kMicrosecond);
+	benchmark::RegisterBenchmark(("BSONDocumentAccess_CoreView_" + arrayName + "ViewsForEach").c_str(), [](benchmark::State& state) { documentAccessViews(state, appendViewsForEach); })
+		->Unit(benchmark::kMicrosecond);
 	return true;
 }
 

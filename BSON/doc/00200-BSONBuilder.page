@@ -247,7 +247,7 @@ position, in the order of the source. Several sources take several placeholders.
         [&](SubDocument& set) { set.add("name", name); }, counters,
         when(limit > 0, R"({"limit": ?})"_bson(limit))));
 
-A member source, the concept <[DocumentSource]>, is one of:
+A member source, the concept <[IsDocumentSource]>, is one of:
 
   - a document literal: its members, not the document,
   - a <[DocumentView]>,
@@ -330,12 +330,12 @@ The literal differs from the specifications in these points:
 
 The type of a literal is <[Literal<S>]>, an empty class whose template argument is the text,
 so every text is a type of its own. Its call operator returns a <[BoundLiteral]>, which holds
-the arguments; a bound literal is copied, not assigned. The concepts <[DocumentLiteral]> and
-<[ArrayLiteral]> accept the literals and bound literals of the document and of the array
+the arguments; a bound literal is copied, not assigned. The concepts <[IsDocumentLiteral]>
+and <[IsArrayLiteral]> accept the literals and bound literals of the document and of the array
 form, for function templates that take them:
 
     template <typename L>
-        requires DocumentLiteral<L>
+        requires IsDocumentLiteral<L>
     std::size_t appendCommand(Writer& writer, const L& command)
     {
         writer.appendRaw(std::string_view("HEAD"));
