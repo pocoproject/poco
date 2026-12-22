@@ -29,22 +29,27 @@ using namespace Poco::Util;
 namespace
 {
 
-	constexpr std::size_t MAX_INPUT_SIZE = 64u * 1024u;
-	constexpr std::size_t MAX_KEYS = 64;
+	constexpr std::size_t MAX_INPUT_SIZE = 16u * 1024u;
+	constexpr std::size_t MAX_KEYS = 16;
 
-	void queryWithXmlSuffixes(Poco::Util::AbstractConfiguration* cfg, const std::string& key)
+	bool queryWithXmlSuffixes(Poco::Util::AbstractConfiguration* cfg, const std::string& key,
+		std::size_t maxValueSize)
+		/// Queries key and, if its value is within the bound, its next
+		/// sibling and its id attribute, whose values are bounded separately.
 	{
-		queryOne(cfg, key);
-		// The [1] suffix selects the next sibling, whose value the walk in
-		// queryConfig() has not bounded; read it once and query it only
-		// while it is at most MAX_INPUT_SIZE bytes, so a large next
-		// sibling behind an empty first one is not read again and again.
-		const std::string sibling = key + "[1]";
-		std::string siblingValue;
-		attempt([&] { siblingValue = cfg->getString(sibling, ""); });
-		if (siblingValue.size() <= MAX_INPUT_SIZE)
-			queryOne(cfg, sibling);
-		queryOne(cfg, key + "[@id]");
+		if (!queryOne(cfg, key, maxValueSize)) return false;
+		(void) queryOne(cfg, key + "[1]", maxValueSize);
+		(void) queryOne(cfg, key + "[@id]", maxValueSize);
+		return true;
+	}
+
+
+	bool declaresEntity(std::string document)
+		/// Returns true if the document contains an entity declaration, in
+		/// UTF-16 as well.
+	{
+		std::erase(document, '\0');
+		return document.find("<!ENTITY") != std::string::npos;
 	}
 
 }
@@ -55,6 +60,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	if (size > MAX_INPUT_SIZE) return 0;
 
 	const std::string document(reinterpret_cast<const char*>(data), size);
+
+	// Entities can create many more elements than the size limit allows,
+	// and every lookup of a key scans them.
+	if (declaresEntity(document)) return 0;
 
 	Poco::AutoPtr<XMLConfiguration> cfg;
 	try

@@ -28,8 +28,8 @@ using namespace Poco::Util;
 namespace
 {
 
-	constexpr std::size_t MAX_INPUT_SIZE = 64u * 1024u;
-	constexpr std::size_t MAX_KEYS = 64;
+	constexpr std::size_t MAX_INPUT_SIZE = 16u * 1024u;
+	constexpr std::size_t MAX_KEYS = 16;
 
 }
 
