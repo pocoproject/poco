@@ -36,6 +36,7 @@ public:
 	void testStepUp();
 	void testAuthorizationLimit();
 	void testAuthorizationResponse();
+	void testRedirectURIWithoutPath();
 	void testIssuerOfResponse();
 	void testRefresh();
 	void testLocalHostOnlyForLocalEndpoints();

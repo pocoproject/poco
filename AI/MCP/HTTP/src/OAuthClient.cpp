@@ -622,6 +622,14 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string pathOf(const Poco::URI& uri)
+		/// The path of an http or https URL. An empty one is the same as "/"
+		/// (RFC 3986, section 6.2.3), which is what a browser asks for.
+	{
+		return uri.getPath().empty() ? std::string("/") : uri.getPath();
+	}
+
+
 	bool covers(const Poco::URI& resource, const Poco::URI& endpoint)
 		/// Returns true if the resource of the metadata of a server is the
 		/// endpoint, or one the endpoint lies under: the same origin, and
@@ -1136,7 +1144,7 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 	}
 	const Poco::URI expected(_params.redirectURI);
 	if (redirected.getScheme() != expected.getScheme() || Poco::icompare(redirected.getHost(), expected.getHost()) != 0
-		|| redirected.getPort() != expected.getPort() || redirected.getPath() != expected.getPath())
+		|| redirected.getPort() != expected.getPort() || pathOf(redirected) != pathOf(expected))
 	{
 		throw OAuthException("The answer of the authorization did not come to the redirect URI of the client");
 	}

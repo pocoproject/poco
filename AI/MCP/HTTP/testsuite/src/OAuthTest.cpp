@@ -1373,6 +1373,36 @@ void OAuthTest::testAuthorizationResponse()
 }
 
 
+void OAuthTest::testRedirectURIWithoutPath()
+{
+	// A browser asks for "/" where the redirect URI has no path.
+	struct Case
+	{
+		std::string redirectURI;
+		std::string redirectTo;
+		bool accepted;
+	};
+	const Case cases[] = {
+		{"http://127.0.0.1:9", "http://127.0.0.1:9/", true},
+		{"http://127.0.0.1:9", "http://127.0.0.1:9", true},
+		{"http://127.0.0.1:9/", "http://127.0.0.1:9", true},
+		{"http://127.0.0.1:9", "http://127.0.0.1:9/other", false},
+		{"http://127.0.0.1:9/callback", "http://127.0.0.1:9/", false}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings) { settings.redirectTo = testCase.redirectTo; });
+		OAuthClient::Params params;
+		params.redirectURI = testCase.redirectURI;
+		assertEqual(testCase.accepted, !refused(host, params));
+		// The authorization server is told the redirect URI as it is.
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.redirectURI, host.authorizations[0]["redirect_uri"]);
+	}
+}
+
+
 void OAuthTest::testIssuerOfResponse()
 {
 	struct Case
@@ -2822,6 +2852,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIWithoutPath);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerOfResponse);
 	CppUnit_addTest(pSuite, OAuthTest, testRefresh);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostOnlyForLocalEndpoints);
