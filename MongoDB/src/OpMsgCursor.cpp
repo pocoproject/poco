@@ -111,20 +111,17 @@ Int32 OpMsgCursor::batchSize() const noexcept
 
 bool OpMsgCursor::isActive() const noexcept
 {
-	return _cursorID != 0 || !_query.commandName().empty();
+	return _cursorID != 0 || _lastBatch || !_query.commandName().empty();
 }
 
 
 template<typename ConnType>
 OpMsgMessage& OpMsgCursor::nextImpl(ConnType& connection)
 {
-	if (_lastBatch)
-	{
-		_lastBatch = false;
-		_query.clear();
-	}
+	_lastBatch = false;
 	if (!isActive())
 	{
+		_query.clear();
 		_response.clear();
 		return _response;
 	}
@@ -176,7 +173,12 @@ OpMsgMessage& OpMsgCursor::nextImpl(ConnType& connection)
 	}
 
 	_cursorID = cursorIdFromResponse(_response.bodyView());
-	_lastBatch = (_cursorID == 0);
+	if (_cursorID == 0)
+	{
+		// A command name found by the next call is a new query. The body stays readable.
+		_lastBatch = true;
+		_query._commandName.clear();
+	}
 
 	return _response;
 }

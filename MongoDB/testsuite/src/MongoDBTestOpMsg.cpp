@@ -832,3 +832,28 @@ void MongoDBTest::testOpCmdRawUnacknowledgedInsert()
 
 	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
 }
+
+
+void MongoDBTest::testOpCmdRawUnacknowledgedCreateIndexes()
+{
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+
+	Database db(RAW_DOCUMENTS_DB);
+	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage("numbers"s);
+	request->setCommandName(OpMsgMessage::CMD_CREATE_INDEXES);
+	request->setAcknowledgedRequest(false);
+	Document::Ptr index = new Document;
+	index->addNewDocument("key"s).add("value"s, 1);
+	index->add("name"s, "value_1"s);
+	request->body().addNewArray("indexes"s).add(index);
+	_mongo->sendRequest(*request);
+
+	// The reply is that of listIndexes: createIndexes sends none.
+	request->setCommandName(OpMsgMessage::CMD_LIST_INDEXES);
+	OpMsgMessage response;
+	_mongo->sendRequest(*request, response);
+	assertTrue(response.responseOk());
+	assertEquals (2, response.documentViews().size());
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}

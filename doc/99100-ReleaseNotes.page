@@ -298,8 +298,10 @@ members are removed. The breaking changes below say what to write instead.
     <*Poco::UInt32*>.
   - GH #5751 <*Poco::MongoDB::OpMsgMessage*> and <*Connection*>:
     - <*OpMsgMessage::send()*> throws <*InvalidArgumentException*>, before anything is written, for
-      a document sequence of a command without a sequence identifier, and for an unacknowledged
-      request whose body does not hold exactly one <*writeConcern*> with <*w*> equal to 0.
+      a document sequence of a command other than <*insert*>, <*update*> and <*delete*>, and for an
+      unacknowledged request whose body does not hold exactly one <*writeConcern*> with <*w*> equal
+      to 0. The server rejects a sequence for <*createIndexes*>: add the array <*indexes*> to the
+      body.
     - <*Connection::sendRequest(request)*> throws <*InvalidArgumentException*> for a one-way request
       that would get a reply: one without <*MSG_MORE_TO_COME*> that is not a write command set with
       <*setCommandName()*>; the connection stays open.
@@ -309,8 +311,8 @@ members are removed. The breaking changes below say what to write instead.
       throw in <*read()*>.
     - <*OpMsgMessage::clear()*> resets the acknowledgement to true.
     - <*OpMsgMessage::setCommandName()*> clears the document sequence for a command that takes none,
-      such as <*drop*> after <*insert*>; it is kept for <*insert*>, <*update*>, <*delete*> and
-      <*createIndexes*>. It also resets the acknowledgement to true, as the <*writeConcern*> that
+      such as <*drop*> after <*insert*>; it is kept for <*insert*>, <*update*> and <*delete*>. It
+      also resets the acknowledgement to true, as the <*writeConcern*> that
       <*setAcknowledgedRequest(false)*> added was in the body.
   - GH #5751 <*Poco::MongoDB::Document*> and <*Element*>:
     - <*Document::get<T>(name)*> returns <*T*> instead of <*const T&*>. Write <*auto*> instead of
@@ -467,9 +469,10 @@ members are removed. The breaking changes below say what to write instead.
 !!Bug Fixes and Improvements
 
   - GH #5751 <*Poco::MongoDB::OpMsgCursor::isActive()*> stays true until <*next()*> is called after
-    the batch with cursor ID zero, and that call sends nothing: a loop on <*isActive()*> processes
-    the last batch, and a query whose first batch holds every document is not sent again.
-    <*kill()*> also discards a query that was not sent or received no batch.
+    the batch with cursor ID zero or a returned error reply, and that call sends nothing unless a
+    new command was set: a loop on <*isActive()*> processes the last batch, and a query whose first
+    batch holds every document is not sent again. <*kill()*> also discards a query that was not
+    sent or received no batch.
   - GH #5751 <*Poco::MongoDB::Database::createIndex()*> sends a requested index version as <*v*>;
     the server rejected the field <*version*>.
   - PR #5900 <*Poco::icompare()*> and <*Poco::UTF8::icompare()*> limit a length to the end of the

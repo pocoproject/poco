@@ -31,8 +31,9 @@ class ReplicaSetConnection;
 
 class MongoDB_API OpMsgCursor: public Document
 	/// OpMsgCursor is a helper class for querying multiple documents using OpMsgMessage.
-	/// After the last batch or kill() the query is cleared (see isActive()); set a new
-	/// command to run another one.
+	/// Set a new command on query() after the last batch or kill() to run another query.
+	/// The last batch clears the command name; the next call or kill() clears the rest of
+	/// the query (see isActive()).
 	///
 	/// USAGE:
 	/// Supports both Connection and ReplicaSetConnection; with the latter only the
@@ -79,8 +80,9 @@ public:
 
 	[[nodiscard]] bool isActive() const noexcept;
 		/// Returns false before a query command is set, after kill(), and after the call
-		/// of next() that follows the batch with cursor ID zero. That call sends nothing,
-		/// clears query() and returns an empty response.
+		/// of next() that follows the batch with cursor ID zero or a returned error reply.
+		/// That call sends nothing, clears query() and returns an empty response, unless a
+		/// new command was set.
 
 	OpMsgMessage& next(Connection& connection);
 		/// Tries to get the next documents. As long as response message has a
@@ -139,7 +141,8 @@ private:
 	Int64			_cursorID { 0 };
 
 	bool			_lastBatch { false };
-		/// The last next() returned the batch with cursor ID zero.
+		/// The last next() returned the batch with cursor ID zero and cleared the command
+		/// name of the query.
 };
 
 

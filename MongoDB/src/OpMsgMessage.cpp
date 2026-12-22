@@ -465,8 +465,7 @@ const std::string& OpMsgMessage::commandName() const
 void OpMsgMessage::setAcknowledgedRequest(bool ack)
 {
 	decodeReceived();
-	const auto& id = commandIdentifier(_commandName);
-	if (id.empty())
+	if (commandIdentifier(_commandName).empty() && _commandName != CMD_CREATE_INDEXES)
 		return;
 
 	_acknowledged = ack;
@@ -918,10 +917,7 @@ const std::string& commandIdentifier(const std::string& command)
 	static const std::map<std::string, std::string> identifiers {
 		{ OpMsgMessage::CMD_INSERT, "documents"s },
 		{ OpMsgMessage::CMD_DELETE, "deletes"s },
-		{ OpMsgMessage::CMD_UPDATE, "updates"s },
-
-		// Not sure if create index can send document section
-		{ OpMsgMessage::CMD_CREATE_INDEXES, "indexes"s }
+		{ OpMsgMessage::CMD_UPDATE, "updates"s }
 	};
 
 	const auto i = identifiers.find(command);

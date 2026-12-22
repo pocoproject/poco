@@ -245,6 +245,7 @@ CppUnit::Test* MongoDBTest::suite()
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawFindCursor);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawAggregateOut);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedInsert);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedCreateIndexes);
 
 		CppUnit_addTest(pSuite, MongoDBTest, testDBCount);
 

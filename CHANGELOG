@@ -362,7 +362,7 @@ Breaking Changes:
 - GH #5655 NetSSL_Win: Poco::Net::X509Certificate::extractNames() returns an internationalized
   domain name as encoded in the certificate (xn--...), as NetSSL_OpenSSL does, not decoded.
 - GH #5751 Poco::MongoDB::OpMsgMessage::send() throws InvalidArgumentException, before anything is
-  written, for a document sequence of a command without a sequence identifier and for an
+  written, for a document sequence of a command other than insert, update and delete and for an
   unacknowledged request whose body does not hold exactly one writeConcern with w equal to 0;
   Connection::sendRequest(request) throws it for a one-way request that would get a reply: one
   without MSG_MORE_TO_COME that is not a write command. A malformed element of a nested document
@@ -653,9 +653,9 @@ Bug Fixes and Improvements:
 - Poco::Util::Timer::func() copies a functor passed as a non-const lvalue; such a call did not
   compile.
 - GH #5751 Poco::MongoDB::OpMsgCursor::isActive() stays true until next() is called after the batch
-  with cursor ID zero, and that call sends nothing: a loop on isActive() processes the last batch,
-  and a query whose first batch holds every document is not sent again. kill() also discards a
-  query that was not sent or received no batch.
+  with cursor ID zero or a returned error reply, and that call sends nothing unless a new command was
+  set: a loop on isActive() processes the last batch, and a query whose first batch holds every
+  document is not sent again. kill() also discards a query that was not sent or received no batch.
 - GH #5751 Poco::MongoDB::Database::createIndex() sends a requested index version as v; the server
   rejected the field version.
 - GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
