@@ -58,6 +58,7 @@ using Poco::Net::HTTPMessage;
 using Poco::Net::IPAddress;
 using Poco::Net::InvalidSocketException;
 using Poco::Net::MessageException;
+using Poco::Net::NoMessageException;
 using Poco::Net::ServerSocket;
 using Poco::Net::Socket;
 using Poco::Net::SocketAddress;
@@ -1603,6 +1604,153 @@ void HTTPClientSessionTest::testPeekResponseAfterFailedSendCloses()
 }
 
 
+void HTTPClientSessionTest::testInterimResponsesSkipped()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setKeepAlive(true);
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/", HTTPMessage::HTTP_1_1);
+	cs.sendRequest(request).flush();
+	StreamSocket connection = server.acceptConnection();
+	receiveHeader(connection);
+	const std::string responses(
+		"HTTP/1.1 102 Processing\r\n\r\n"
+		"HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\n"
+		"HTTP/1.1 100 Continue\r\n\r\n"
+		"HTTP/1.1 199 Unassigned\r\n\r\n"
+		"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+	connection.sendBytes(responses.data(), static_cast<int>(responses.size()));
+	HTTPResponse response;
+	std::istream& rs = cs.receiveResponse(response);
+	std::string body;
+	StreamCopier::copyToString(rs, body);
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_OK);
+	assertTrue (!response.has("Link"));
+	assertTrue (body == "hello");
+	assertTrue (cs.canReuse());
+}
+
+
+void HTTPClientSessionTest::testPeekResponseSkipsInterimResponses()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setKeepAlive(true);
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+	request.setContentLength(5);
+	request.setExpectContinue(true);
+	std::ostream& os = cs.sendRequest(request);
+	os.flush();
+	StreamSocket connection = server.acceptConnection();
+	receiveHeader(connection);
+	const std::string proceed("HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\nHTTP/1.1 100 Continue\r\n\r\n");
+	connection.sendBytes(proceed.data(), static_cast<int>(proceed.size()));
+	HTTPResponse response;
+	assertTrue (cs.peekResponse(response));
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_CONTINUE);
+	assertTrue (!response.has("Link"));
+
+	os << "hello";
+	const std::string created("HTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n");
+	connection.sendBytes(created.data(), static_cast<int>(created.size()));
+	cs.receiveResponse(response);
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_CREATED);
+	assertTrue (cs.canReuse());
+}
+
+
+void HTTPClientSessionTest::testPeekResponseRefusalAfterInterimResponse()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+	request.setContentLength(5);
+	request.setExpectContinue(true);
+	cs.sendRequest(request).flush();
+	StreamSocket connection = server.acceptConnection();
+	receiveHeader(connection);
+	const std::string refused("HTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 417 Expectation Failed\r\nContent-Length: 2\r\n\r\nno");
+	connection.sendBytes(refused.data(), static_cast<int>(refused.size()));
+	HTTPResponse response;
+	assertTrue (!cs.peekResponse(response));
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_EXPECTATION_FAILED);
+	std::string body;
+	StreamCopier::copyToString(cs.receiveResponse(response), body);
+	assertTrue (response.getStatus() == HTTPResponse::HTTP_EXPECTATION_FAILED);
+	assertTrue (body == "no");
+}
+
+
+void HTTPClientSessionTest::testSwitchingProtocolsResponseNotSkipped()
+{
+	const std::string responses(
+		"HTTP/1.1 103 Early Hints\r\n\r\n"
+		"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: other\r\n\r\n"
+		"data of the other protocol");
+	for (const bool peek: {false, true})
+	{
+		ServerSocket server(SocketAddress("127.0.0.1", 0));
+		HTTPClientSession cs("127.0.0.1", server.address().port());
+		cs.setTimeout(Poco::Timespan(10, 0));
+		HTTPRequest request(HTTPRequest::HTTP_POST, "/", HTTPMessage::HTTP_1_1);
+		request.setExpectContinue(true);
+		request.setContentLength(0);
+		cs.sendRequest(request).flush();
+		StreamSocket connection = server.acceptConnection();
+		receiveHeader(connection);
+		connection.sendBytes(responses.data(), static_cast<int>(responses.size()));
+		HTTPResponse response;
+		if (peek) assertTrue (!cs.peekResponse(response));
+		cs.receiveResponse(response);
+		assertTrue (response.getStatus() == HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
+		assertTrue (response.get("Upgrade") == "other");
+	}
+}
+
+
+void HTTPClientSessionTest::testInterimResponseWithoutFinalResponse()
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(0, 200000);
+	const std::string interim("HTTP/1.1 102 Processing\r\n\r\n");
+	for (const bool peek: {false, true})
+	{
+		for (const bool serverCloses: {false, true})
+		{
+			ServerSocket server(SocketAddress("127.0.0.1", 0));
+			HTTPClientSession cs("127.0.0.1", server.address().port());
+			cs.setReceiveTimeout(RECEIVE_TIMEOUT);
+			HTTPRequest request(HTTPRequest::HTTP_POST, "/", HTTPMessage::HTTP_1_1);
+			request.setExpectContinue(true);
+			request.setContentLength(0);
+			cs.sendRequest(request).flush();
+			StreamSocket connection = server.acceptConnection();
+			receiveHeader(connection);
+			connection.sendBytes(interim.data(), static_cast<int>(interim.size()));
+			if (serverCloses) connection.close();
+			HTTPResponse response;
+			try
+			{
+				if (peek) cs.peekResponse(response);
+				else cs.receiveResponse(response);
+				failmsg("an interim response must not be returned");
+			}
+			catch (NoMessageException&)
+			{
+				assertTrue (serverCloses);
+			}
+			catch (Poco::TimeoutException&)
+			{
+				assertTrue (!serverCloses);
+			}
+			assertTrue (!cs.connected());
+		}
+	}
+}
+
+
 void HTTPClientSessionTest::testFailedBodySendNotRepeated()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -2230,6 +2378,11 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testUnreadResponseBodyClosesAdoptedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testDataAfterResponseClosesAdoptedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testPeekResponseAfterFailedSendCloses);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testInterimResponsesSkipped);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testPeekResponseSkipsInterimResponses);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testPeekResponseRefusalAfterInterimResponse);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testSwitchingProtocolsResponseNotSkipped);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testInterimResponseWithoutFinalResponse);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedBodySendNotRepeated);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyWithoutResponseReconnects);

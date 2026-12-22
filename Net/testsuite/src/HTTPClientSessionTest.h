@@ -92,6 +92,11 @@ public:
 	void testUnreadResponseBodyClosesAdoptedSocket();
 	void testDataAfterResponseClosesAdoptedSocket();
 	void testPeekResponseAfterFailedSendCloses();
+	void testInterimResponsesSkipped();
+	void testPeekResponseSkipsInterimResponses();
+	void testPeekResponseRefusalAfterInterimResponse();
+	void testSwitchingProtocolsResponseNotSkipped();
+	void testInterimResponseWithoutFinalResponse();
 	void testFailedBodySendNotRepeated();
 	void testIncompleteRequestBodyReconnects();
 	void testIncompleteRequestBodyWithoutResponseReconnects();
