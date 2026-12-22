@@ -16,6 +16,7 @@
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/DNS.h"
+#include "RequireNetwork.h"
 #include "SocketAddressImpl.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/BinaryReader.h"
@@ -406,6 +407,7 @@ Poco::UInt16 SocketAddress::resolveService(const std::string& service)
 #if defined(POCO_VXWORKS)
 		throw ServiceNotFoundException(service);
 #else
+		requireNetwork();
 		struct servent* se = getservbyname(service.c_str(), nullptr);
 		if (se)
 			return ntohs(se->s_port);

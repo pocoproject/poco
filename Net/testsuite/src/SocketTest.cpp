@@ -1787,6 +1787,7 @@ void SocketTest::testUnixLocalAbstract()
 void SocketTest::testUseFd()
 {
 #ifdef POCO_OS_FAMILY_WINDOWS
+	Poco::Net::initializeNetwork();
 	struct addrinfo addr_hint = {};
 	addr_hint.ai_family = AF_INET;
 	addr_hint.ai_socktype = SOCK_STREAM;
