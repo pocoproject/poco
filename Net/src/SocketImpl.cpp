@@ -113,6 +113,18 @@ namespace
 #endif
 	}
 
+	[[nodiscard]] int withoutSignal(int flags)
+		/// Returns the flags for a send that reports a connection closed
+		/// by the peer only as an error, and does not raise SIGPIPE.
+		/// initSocket() sets SO_NOSIGPIPE for this on macOS and FreeBSD.
+	{
+#if defined(MSG_NOSIGNAL)
+		return flags | MSG_NOSIGNAL;
+#else
+		return flags;
+#endif
+	}
+
 #if defined(POCO_OS_FAMILY_WINDOWS)
 	[[nodiscard]] int waitForConnect(poco_socket_t sockfd, const Poco::Timespan& timeout)
 		/// Waits until a connect in progress has succeeded or failed.
@@ -638,7 +650,7 @@ int SocketImpl::sendBytes(const void* buffer, int length, int flags)
 		if (_blocking && dontWait(flags) && !SocketImpl::poll(0, SELECT_WRITE)) return -1;
 #endif
 		// CodeQL [cpp/cleartext-transmission]: base socket layer; encryption handled by SecureSocketImpl
-		rc = ::send(_sockfd, reinterpret_cast<const char*>(buffer), length, flags);
+		rc = ::send(_sockfd, reinterpret_cast<const char*>(buffer), length, withoutSignal(flags));
 		interrupted = _blocking && rc < 0 && lastError() == POCO_EINTR;
 		if (interrupted && blocking) waitAfterInterrupt(start, timeout);
 	}
@@ -679,7 +691,10 @@ int SocketImpl::sendBytes(const SocketBufVec& buffers, int flags)
 		if (rc == SOCKET_ERROR) error();
 		rc = sent;
 #elif defined(POCO_OS_FAMILY_UNIX)
-		rc = writev(_sockfd, &buffers[0], static_cast<int>(buffers.size()));
+		struct msghdr msgHdr = {};
+		msgHdr.msg_iov = const_cast<iovec*>(&buffers[0]);
+		msgHdr.msg_iovlen = buffers.size();
+		rc = sendmsg(_sockfd, &msgHdr, withoutSignal(0));
 #endif
 		interrupted = _blocking && rc < 0 && lastError() == POCO_EINTR;
 		if (interrupted) waitAfterInterrupt(start, timeout);
@@ -827,9 +842,9 @@ int SocketImpl::sendTo(const void* buffer, int length, const SocketAddress& addr
 		if (_blocking && dontWait(flags) && !SocketImpl::poll(0, SELECT_WRITE)) return -1;
 #endif
 #if defined(POCO_VXWORKS)
-		rc = ::sendto(_sockfd, (char*) buffer, length, flags, (sockaddr*) address.addr(), address.length());
+		rc = ::sendto(_sockfd, const_cast<char*>(static_cast<const char*>(buffer)), length, withoutSignal(flags), const_cast<sockaddr*>(address.addr()), address.length());
 #else
-		rc = ::sendto(_sockfd, reinterpret_cast<const char*>(buffer), length, flags, address.addr(), address.length());
+		rc = ::sendto(_sockfd, reinterpret_cast<const char*>(buffer), length, withoutSignal(flags), address.addr(), address.length());
 #endif
 		interrupted = _blocking && rc < 0 && lastError() == POCO_EINTR;
 		if (interrupted && blocking) waitAfterInterrupt(start, timeout);
@@ -881,7 +896,7 @@ int SocketImpl::sendTo(const SocketBufVec& buffers, const SocketAddress& address
 		msgHdr.msg_control = nullptr;
 		msgHdr.msg_controllen = 0;
 		msgHdr.msg_flags = flags;
-		rc = sendmsg(_sockfd, &msgHdr, flags);
+		rc = sendmsg(_sockfd, &msgHdr, withoutSignal(flags));
 #endif
 		interrupted = _blocking && rc < 0 && lastError() == POCO_EINTR;
 		if (interrupted && blocking) waitAfterInterrupt(start, timeout);
@@ -1021,7 +1036,7 @@ void SocketImpl::sendUrgent(unsigned char data)
 {
 	if (_sockfd == POCO_INVALID_SOCKET) throw InvalidSocketException();
 
-	int rc = ::send(_sockfd, reinterpret_cast<const char*>(&data), sizeof(data), MSG_OOB);
+	int rc = ::send(_sockfd, reinterpret_cast<const char*>(&data), sizeof(data), withoutSignal(MSG_OOB));
 	if (rc < 0) error();
 }
 
@@ -1622,11 +1637,9 @@ void SocketImpl::initSocket(int af, int type, int proto)
 #endif
 
 #if defined(__MACH__) && defined(__APPLE__) || defined(__FreeBSD__)
-	// SIGPIPE sends a signal that if unhandled (which is the default)
-	// will crash the process. This only happens on UNIX, and not Linux.
-	//
-	// In order to have POCO sockets behave the same across platforms, it is
-	// best to just ignore SIGPIPE altogether.
+	// A send to a connection closed by the peer raises SIGPIPE, which
+	// terminates the process by default. Where MSG_NOSIGNAL is available,
+	// the sends use it as well.
 	setOption(SOL_SOCKET, SO_NOSIGPIPE, 1);
 #endif
 }
