@@ -28,6 +28,8 @@ public:
 	void testSendReceive();
 	void testMove();
 	void testMoveConversion();
+	void testReleaseStreamSocketImpl();
+	void testAttachWithoutContext();
 	void testPeek();
 	void testBufVecAndBufferOverloadsRefused();
 	void testReleaseSocketRefused();
