@@ -2782,6 +2782,11 @@ void ChatServiceTest::testEndpointManage()
 	Host keyHost(service, withKeys);
 	answer = keyHost.send("POST", "key", "{\"provider\":\"anthropic\",\"apiKey\":\"s3cr3t\"}", "root", true);
 	assertEqual(200, answer.status);
+	// Only a caller who can manage the chat sets or clears a key.
+	assertEqual(403, keyHost.send("POST", "key", "{\"provider\":\"anthropic\",\"apiKey\":\"other\"}").status);
+	assertEqual(403, keyHost.send("POST", "key", "{\"provider\":\"anthropic\",\"apiKey\":\"\"}").status);
+	assertEqual(std::string("anthropic"), service.settings().providers[1].name);
+	assertEqual(std::string("s3cr3t"), service.settings().providers[1].apiKey);
 	answer = keyHost.send("GET", "config", "", "root", true);
 	assertEqual(200, answer.status);
 	assertTrue(answer.body.find("s3cr3t") == std::string::npos);
