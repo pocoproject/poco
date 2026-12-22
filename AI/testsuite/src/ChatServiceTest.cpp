@@ -396,28 +396,29 @@ namespace
 		/// own, so that a service that does not answer fails the test only.
 	{
 	public:
-		void ask(const ChatService& service);
+		void ask(const std::weak_ptr<const ChatService>& pService);
 		void log(const Poco::Message& msg) override;
 		[[nodiscard]] bool answered() const;
 			/// Whether the service answered before the message was logged.
 
 	private:
-		const ChatService* _pService = nullptr;
+		std::weak_ptr<const ChatService> _pService;
 		std::future<std::string> _provider;
 		bool _answered = false;
 	};
 
 
-	void AskingChannel::ask(const ChatService& service)
+	void AskingChannel::ask(const std::weak_ptr<const ChatService>& pService)
 	{
-		_pService = &service;
+		_pService = pService;
 	}
 
 
 	void AskingChannel::log(const Poco::Message&)
 	{
-		if (_pService == nullptr) return;
-		_provider = std::async(std::launch::async, [this]() { return _pService->provider(); });
+		const std::shared_ptr<const ChatService> pService = _pService.lock();
+		if (!pService) return;
+		_provider = std::async(std::launch::async, [pService]() { return pService->provider(); });
 		_answered = _provider.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
 	}
 
@@ -3669,11 +3670,11 @@ void ChatServiceTest::testAskingLogChannel()
 	Poco::AutoPtr<AskingChannel> pAsking = new AskingChannel;
 	ChatService::Params params = fakeParams(std::make_shared<FakeState>());
 	params.loggerName = loggerName;
-	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), params);
-	pAsking->ask(service);
+	const auto pService = std::make_shared<ChatService>(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), params);
+	pAsking->ask(pService);
 	logger.setChannel(pAsking);
 	logger.setLevel(Poco::Message::PRIO_INFORMATION);
-	service.selectModel("m2");
+	pService->selectModel("m2");
 	logger.setChannel(pChannel);
 	assertTrue(pAsking->answered());
 }
