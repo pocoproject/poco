@@ -332,6 +332,9 @@ Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& requ
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		pOAuthClient = _pOAuthClient;
 	}
+	// The renewal has a time limit of its own, and takes nothing from that of
+	// the request.
+	if (pOAuthClient != nullptr) pOAuthClient->renew();
 	Poco::JSON::Object::Ptr pRequest = request;
 	for (int authorizations = 0;; ++authorizations)
 	{

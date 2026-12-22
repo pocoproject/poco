@@ -21,6 +21,7 @@
 #include "Poco/AI/MCP/HTTP/HTTP.h"
 #include "Poco/AI/MCP/HTTP/SessionFactory.h"
 #include "Poco/JSON/Object.h"
+#include "Poco/Clock.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
@@ -50,8 +51,9 @@ class AIMCPHTTP_API OAuthClient
 	/// 2026-07-28 has it for the Streamable HTTP transport: the client side
 	/// of OAuth 2.1 with the authorization code grant and PKCE. An
 	/// HTTPClient that is given an OAuthClient sends its token with every
-	/// request, and calls authorize() when the server answers 401, or 403
-	/// for a token whose scope does not suffice.
+	/// request. It calls renew() before each, which replaces a token that
+	/// has expired, and authorize() when the server answers 401, or 403 for
+	/// a token whose scope does not suffice.
 	///
 	/// authorize() then does the following:
 	///
@@ -120,12 +122,12 @@ class AIMCPHTTP_API OAuthClient
 	/// secret of a client.
 	///
 	/// A client serves one MCP endpoint. Its methods may be called from any
-	/// thread; one authorization runs at a time, and a request that was
-	/// refused with a token another request has replaced meanwhile gets the
-	/// new one without another authorization. forget(), setTokens() and
-	/// setRegisteredClient() do not wait for an authorization that has begun,
-	/// and win over it: what it gets is thrown away, and it ends with an
-	/// OAuthException.
+	/// thread; one authorization or renewal runs at a time, and a request
+	/// that was refused with a token another request has replaced meanwhile
+	/// gets the new one without another authorization. forget(), setTokens()
+	/// and setRegisteredClient() do not wait for an authorization or a
+	/// renewal that has begun, and win over it: what it gets is thrown away,
+	/// and it ends with an OAuthException.
 {
 public:
 	static constexpr std::size_t DEFAULT_MAX_RESPONSE_SIZE = 256*1024;
@@ -300,6 +302,29 @@ public:
 		/// and passes on the exceptions of the requests it makes and of the
 		/// handler.
 
+	void renew();
+		/// Gets a new access token with the refresh token if the access token
+		/// has expired, or if the client has a refresh token only. Does
+		/// nothing otherwise, and never asks the user. An HTTPClient calls it
+		/// before every request, since a server that also serves requests
+		/// without a token does not ask for one: it would answer the request
+		/// as that of a user who is not signed in.
+		///
+		/// A renewal that fails is no error: the request goes out without a
+		/// token, and if the server then asks for one, authorize() does the
+		/// rest. The client drops a refresh token that the authorization
+		/// server refuses. It keeps one whose renewal failed for another
+		/// reason, and does not try again for a minute, so that an
+		/// authorization server that is out of order does not hold up every
+		/// request.
+		///
+		/// The renewal as a whole takes no longer than Params::timeout, with
+		/// the wait for an authorization or a renewal that another thread
+		/// has begun.
+		///
+		/// Throws OAuthException if forget(), setTokens() or
+		/// setRegisteredClient() is called before it is done.
+
 	void accepted(const std::string& accessToken);
 		/// Tells the client that the MCP server served a request with the
 		/// access token. A token the server took and refuses later is
@@ -313,7 +338,7 @@ public:
 		/// Gives the client tokens it got earlier. A refresh token is used
 		/// with the authorization server that is its issuer, and with no
 		/// other: tokens without their issuer are not refreshed. Ends an
-		/// authorization that has begun.
+		/// authorization or a renewal that has begun.
 
 	[[nodiscard]] Registration registeredClient() const;
 		/// Returns the client id the client got by registering itself with
@@ -326,12 +351,12 @@ public:
 		/// knows the client id no more. An application that ends after an
 		/// authorization the browser did not come back from does not give
 		/// the client id back in its next run, as the server may not know
-		/// it. Ends an authorization that has begun.
+		/// it. Ends an authorization or a renewal that has begun.
 
 	void forget();
 		/// Drops the tokens, and the client id the client registered itself.
-		/// Ends an authorization that has begun, also one that waits for
-		/// another, so that none of them signs the user in again.
+		/// Ends an authorization or a renewal that has begun, also one that
+		/// waits for another, so that none of them signs the user in again.
 
 private:
 	struct Challenge;
@@ -343,11 +368,20 @@ private:
 	[[nodiscard]] bool allowed(const Poco::URI& uri) const;
 	[[nodiscard]] Poco::URI locate(const std::string& url, const std::string& what) const;
 	[[nodiscard]] bool replaced(const Challenge& challenge, bool insufficient, const std::string& refusedToken) const;
-	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Challenge& challenge) const;
-	[[nodiscard]] Server serverMetadata(const std::string& issuer) const;
+	[[nodiscard]] bool renewable() const;
+		/// Returns true if renew() has something to do. Called with _mutex
+		/// locked.
+	[[nodiscard]] Poco::Clock requestDeadline(const Flow& flow) const;
+		/// Returns when a request that begins now must be done.
+	[[nodiscard]] Held discover(Flow& flow, const Challenge& challenge, const std::string& refusedToken);
+		/// Finds the authorization server, the resource and the scopes, and
+		/// sets them in the flow. Returns what the client has for that
+		/// server.
+	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Flow& flow, const Challenge& challenge) const;
+	[[nodiscard]] Server serverMetadata(const Flow& flow, const std::string& issuer) const;
 	void requireCurrent(const Flow& flow) const;
 		/// Throws if forget(), setTokens() or setRegisteredClient() has been
-		/// called since the authorization began. Called with _mutex locked.
+		/// called since the flow began. Called with _mutex locked.
 	[[nodiscard]] Held heldFor(const Flow& flow, const std::string& refusedToken);
 	[[nodiscard]] Registration registration(const Flow& flow);
 		/// Returns the client id for the authorization server, and registers
@@ -368,15 +402,20 @@ private:
 	const AuthorizationHandler _handler;
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _flowMutex;
+	std::string _resourceMetadata;
+		/// Where the server last said its resource metadata is; empty for the
+		/// well-known URLs. Used with _flowMutex locked.
 	Poco::UInt64 _generation = 0;
-		/// Counts what the application changes. An authorization keeps its
-		/// result only if the count is still that of its beginning.
+		/// Counts what the application changes. An authorization or a renewal
+		/// keeps its result only if the count is still that of its beginning.
 	Tokens _tokens;
 	Registration _registered;
 	unsigned _unanswered = 0;
 		/// How many times in a row the user was sent to the authorization
 		/// server, and the browser did not come back with its answer.
 	std::string _refreshed;
+	Poco::Clock _nextRenewal = 0;
+		/// renew() does nothing before that time: the last renewal failed.
 	std::vector<std::string> _requestedScopes;
 };
 

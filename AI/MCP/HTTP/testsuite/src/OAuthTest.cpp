@@ -36,6 +36,7 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
+#include "Poco/Clock.h"
 #include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
@@ -179,6 +180,8 @@ namespace
 			/// server answers 403 otherwise.
 		bool forbidden = false;
 			/// The server answers 403 without naming a scope.
+		bool anonymous = false;
+			/// The MCP endpoint also serves requests without a token.
 		bool advertisesIssuer = false;
 		std::string issuerInResponse = "none";
 			/// none, right or wrong.
@@ -214,6 +217,9 @@ namespace
 			/// The expires_in of a token answer, as JSON text.
 		bool trickles = false;
 			/// Metadata answers come one byte every 100 ms after their status line.
+		int delay = 0;
+			/// How long every answer takes that is not one of the MCP
+			/// endpoint, in milliseconds.
 		std::map<std::string, int> metadataStatus;
 			/// The status of GET answers by path, with an empty object, in place
 			/// of the metadata or a 404.
@@ -473,8 +479,13 @@ namespace
 			const std::string path = Poco::URI(request.getURI()).getRawPath();
 			if (path != "/mcp")
 			{
-				Poco::FastMutex::ScopedLock lock(mutex);
-				authorizationHeaders.push_back(request.get("Authorization", ""));
+				int delay = 0;
+				{
+					Poco::FastMutex::ScopedLock lock(mutex);
+					authorizationHeaders.push_back(request.get("Authorization", ""));
+					delay = settings.delay;
+				}
+				if (delay > 0) (void) _released.tryWait(delay);
 			}
 			if (request.getMethod() == "GET")
 			{
@@ -638,8 +649,9 @@ namespace
 				firstChallenge = settings.firstChallenge;
 				bearers.push_back(bearer);
 				const auto it = _tokens.find(bearer);
+				const bool anonymous = settings.anonymous && bearer.empty();
 				const std::string metadata = settings.namesMetadata ? "resource_metadata=\"" + base() + settings.resourceMetadataPaths.front() + "\"" : std::string();
-				if (it == _tokens.end() || _revoked.contains(bearer) || settings.refusesEveryToken)
+				if (!anonymous && (it == _tokens.end() || _revoked.contains(bearer) || settings.refusesEveryToken))
 				{
 					status = 401;
 					challenge = "Bearer " + metadata;
@@ -655,7 +667,7 @@ namespace
 				{
 					status = 403;
 				}
-				else if (!includes(it->second, settings.requiredScope))
+				else if (!anonymous && !includes(it->second, settings.requiredScope))
 				{
 					status = 403;
 					challenge = "Bearer error=\"insufficient_scope\", error_description=\"the token lacks a scope\", scope=\"" + settings.requiredScope + "\", " + metadata;
@@ -746,6 +758,28 @@ namespace
 		{
 			return true;
 		}
+	}
+
+
+	void expire(OAuthClient& client)
+		/// Has the access token of a client expire.
+	{
+		OAuthClient::Tokens tokens = client.tokens();
+		tokens.expiring = true;
+		tokens.expires = Poco::Timestamp() - Poco::Timespan(1, 0);
+		client.setTokens(tokens);
+	}
+
+
+	[[nodiscard]] std::shared_ptr<OAuthClient> expiredClient(AuthorizationHost& host, const OAuthClient::Params& params = OAuthClient::Params())
+		/// A client that is signed in and has a refresh token, and whose
+		/// access token has expired.
+	{
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		expire(*pOAuth);
+		return pOAuth;
 	}
 
 
@@ -1753,8 +1787,8 @@ void OAuthTest::testRefresh()
 		assertEqual(std::string("authorization_code"), host.tokenRequests.back()["grant_type"]);
 	}
 
-	// A token that has expired is not sent: the request goes out without
-	// one, and the answer of the server starts the refresh.
+	// A token that has expired is not sent: the client gets a new one before
+	// the request goes out.
 	AuthorizationHost expiring;
 	expiring.set([](Settings& settings)
 	{
@@ -1776,8 +1810,8 @@ void OAuthTest::testRefresh()
 	assertEqual(std::string("token-2"), pExpiring->accessToken());
 	Poco::FastMutex::ScopedLock lock(expiring.mutex);
 	assertEqual(std::size_t(1), expiring.authorizations.size());
-	assertEqual(std::string(""), expiring.bearers[2]);
-	assertEqual(std::string("token-2"), expiring.bearers[3]);
+	assertEqual(std::size_t(3), expiring.bearers.size());
+	assertEqual(std::string("token-2"), expiring.bearers[2]);
 }
 
 
@@ -3484,6 +3518,266 @@ void OAuthTest::testConcurrentRefusals()
 }
 
 
+void OAuthTest::testRenewal()
+{
+	// A server that also serves requests without a token does not say that
+	// it misses one: the client renews its token before the request.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anonymous = true; });
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	std::size_t fetched = 0;
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("token-2"), host.bearers.back());
+		assertEqual(std::size_t(1), host.authorizations.size());
+		assertEqual(1, host.registrations);
+		fetched = host.fetched.size();
+	}
+
+	// The new token is good: there is nothing to renew.
+	assertEqual(std::size_t(1), client.listTools().size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("token-2"), host.bearers.back());
+		assertEqual(fetched, host.fetched.size());
+	}
+
+	// An application may have kept the refresh token only.
+	OAuthClient::Tokens tokens = pOAuth->tokens();
+	tokens.accessToken.clear();
+	pOAuth->setTokens(tokens);
+	assertEqual(std::size_t(1), client.listTools().size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string("token-3"), host.bearers.back());
+		fetched = host.fetched.size();
+	}
+
+	// Without a refresh token, or with one whose issuer nobody knows, the
+	// request goes out without a token at once.
+	tokens.issuer.clear();
+	pOAuth->setTokens(tokens);
+	assertEqual(std::size_t(1), client.listTools().size());
+	pOAuth->forget();
+	assertEqual(std::size_t(1), client.listTools().size());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string(""), host.bearers.back());
+	assertEqual(fetched, host.fetched.size());
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testRenewalRefused()
+{
+	// The authorization server refuses the refresh token: the request goes
+	// out without a token, and the user is asked only where the server wants
+	// one.
+	for (const bool anonymous: {true, false})
+	{
+		AuthorizationHost host;
+		const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+		host.set([anonymous](Settings& settings)
+		{
+			settings.anonymous = anonymous;
+			settings.refreshFails = true;
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertEqual(std::size_t(1), client.listTools().size());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::string(""), host.bearers.front());
+		assertEqual(std::string(anonymous ? "" : "token-2"), host.bearers.back());
+		assertEqual(std::size_t(anonymous ? 1 : 2), host.authorizations.size());
+		assertEqual(std::size_t(anonymous ? 2 : 3), host.tokenRequests.size());
+		assertEqual(std::string("refresh_token"), host.tokenRequests[1]["grant_type"]);
+	}
+}
+
+
+void OAuthTest::testRenewalFails()
+{
+	// An authorization server that is out of order does not stop a request,
+	// nor hold up every one; the refresh token stays as good as it was.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anonymous = true; });
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	host.set([](Settings& settings) { settings.tokenStatus = 503; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string(""), host.bearers.back());
+	assertEqual(std::size_t(2), host.tokenRequests.size());
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testRenewalAfterFailure()
+{
+	// A renewal that failed keeps the client from the next one only until it
+	// has other tokens, from the application or from an authorization.
+	const std::function<void (OAuthClient&)> ways[] = {
+		[](OAuthClient& client) { client.setTokens(client.tokens()); },
+		[](OAuthClient& client) { client.authorize(401, ""); }
+	};
+	for (const std::function<void (OAuthClient&)>& way: ways)
+	{
+		AuthorizationHost host;
+		const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+		host.set([](Settings& settings)
+		{
+			settings.tokenStatus = 503;
+			settings.expiresIn = 0;
+		});
+		pOAuth->renew();
+		host.set([](Settings& settings) { settings.tokenStatus = 0; });
+		way(*pOAuth);
+		const std::string expired = pOAuth->tokens().accessToken;
+		pOAuth->renew();
+		assertTrue(pOAuth->tokens().accessToken != expired);
+	}
+}
+
+
+void OAuthTest::testRenewalMetadata()
+{
+	// The metadata of the server is not at a well-known URL: the client
+	// remembers where the server said it is.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.resourceMetadataPaths = {"/metadata"};
+		settings.refreshTokens = true;
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	expire(*pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.bearers.size());
+	assertEqual(std::string("token-2"), host.bearers.back());
+}
+
+
+void OAuthTest::testRenewalDeadline()
+{
+	// A renewal makes three requests. Each takes less than the timeout here,
+	// and together they take more: the timeout is that of the whole.
+	constexpr int DELAY = 250;
+	OAuthClient::Params params;
+	params.timeout = Poco::Timespan(0, 600000);
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host, params);
+	host.set([](Settings& settings) { settings.delay = DELAY; });
+	const Poco::Clock start;
+	pOAuth->renew();
+	assertTrue(start.elapsed() >= params.timeout.totalMicroseconds()*9/10);
+	assertEqual(std::string(""), pOAuth->accessToken());
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+
+	// The time a renewal takes is not taken from that of the request.
+	host.set([](Settings& settings) { settings.delay = 0; });
+	const std::shared_ptr<OAuthClient> pPatient = expiredClient(host);
+	host.set([](Settings& settings) { settings.delay = DELAY; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setTimeout(Poco::Timespan(0, 700000));
+	client.setOAuthClient(pPatient);
+	assertEqual(std::size_t(1), client.listTools().size());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.bearers.size());
+}
+
+
+void OAuthTest::testRenewalEnded()
+{
+	// The user signs out, or the application sets other tokens, while a
+	// request waits for its renewal: it ends, and nothing of it stays.
+	OAuthClient::Tokens given;
+	given.accessToken = "given";
+	const std::function<void (OAuthClient&)> changes[] = {
+		[](OAuthClient& client) { client.forget(); },
+		[&given](OAuthClient& client) { client.setTokens(given); }
+	};
+	for (const std::function<void (OAuthClient&)>& change: changes)
+	{
+		std::shared_ptr<OAuthClient> pOAuth;
+		std::atomic<bool> renewing{false};
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.anonymous = true; });
+		host.onToken = [&pOAuth, &renewing, &change]()
+		{
+			if (renewing) change(*pOAuth);
+		};
+		pOAuth = expiredClient(host);
+		renewing = true;
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		try
+		{
+			(void) client.listTools();
+			fail("what the application does to the tokens must end a renewal");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertTrue(pOAuth->tokens().accessToken != "token-2");
+		assertEqual(std::string(""), pOAuth->tokens().refreshToken);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertTrue(host.bearers.empty());
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testConcurrentRenewals()
+{
+	// A request whose token another one is renewing waits for that token.
+	std::atomic<bool> renewing{false};
+	Poco::Event firstRenews;
+	Poco::Event secondBegins;
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anonymous = true; });
+	host.onToken = [&renewing, &firstRenews, &secondBegins]()
+	{
+		if (!renewing) return;
+		firstRenews.set();
+		(void) secondBegins.tryWait(10000);
+	};
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	renewing = true;
+	std::atomic<int> failures{0};
+	const auto request = [&host, &pOAuth, &failures]()
+	{
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		if (!served(client)) ++failures;
+	};
+	std::thread first(request);
+	const bool renews = firstRenews.tryWait(10000);
+	std::thread second([&request, &secondBegins]()
+	{
+		secondBegins.set();
+		request();
+	});
+	first.join();
+	second.join();
+	assertTrue(renews);
+	assertEqual(0, failures.load());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(2), host.tokenRequests.size());
+	assertEqual(std::size_t(2), host.bearers.size());
+	assertEqual(std::string("token-2"), host.bearers[0]);
+	assertEqual(std::string("token-2"), host.bearers[1]);
+}
+
+
 void OAuthTest::setUp()
 {
 }
@@ -3564,6 +3858,14 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataSizeLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testPlainChallengeMethodOnly);
 	CppUnit_addTest(pSuite, OAuthTest, testConcurrentRefusals);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewal);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalRefused);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalFails);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalAfterFailure);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadata);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalEnded);
+	CppUnit_addTest(pSuite, OAuthTest, testConcurrentRenewals);
 
 	return pSuite;
 }

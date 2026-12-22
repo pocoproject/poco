@@ -31,7 +31,10 @@
 #include "Poco/String.h"
 #include <algorithm>
 #include <bit>
+#include <exception>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <utility>
 
@@ -73,10 +76,13 @@ struct OAuthClient::Server
 
 
 struct OAuthClient::Flow
-	/// One authorization, from its beginning to its tokens.
+	/// One authorization or renewal, from its beginning to its tokens.
 {
 	Poco::UInt64 generation = 0;
 		/// The generation of what the client holds when it began.
+	std::optional<Poco::Clock> deadline;
+		/// When a renewal must be done. An authorization has none, as it
+		/// takes as long as its user takes: each of its requests has its own.
 	Server server;
 	std::string resource;
 		/// The resource the token is for.
@@ -133,6 +139,10 @@ namespace
 	const Poco::Timespan SHORTEST_WAIT(0, 1000);
 		/// The least time a read is given: a timeout of zero would wait
 		/// without a limit.
+	const Poco::Timespan RENEWAL_PAUSE(60, 0);
+		/// How long after a renewal that failed no other is tried: an
+		/// authorization server that is out of order must not hold up every
+		/// request.
 
 
 	struct Request
@@ -415,12 +425,11 @@ namespace
 	}
 
 
-	[[nodiscard]] Answer send(const OAuthClient::Params& params, const Request& request)
+	[[nodiscard]] Answer send(const OAuthClient::Params& params, const Request& request, const Poco::Clock& deadline)
 		/// Sends a request on a session of its own and reads the answer,
-		/// limited in size and in total time. A redirect is returned, not
+		/// limited in size and by the deadline. A redirect is returned, not
 		/// followed.
 	{
-		const Poco::Clock deadline = Poco::Clock() + params.timeout.totalMicroseconds();
 		const Poco::URI& uri = request.uri;
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = session(params, uri);
 		pSession->setTimeout(timeLeft(deadline));
@@ -471,7 +480,7 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::JSON::Object::Ptr document(const OAuthClient::Params& params, const Poco::URI& uri, std::string& failure)
+	[[nodiscard]] Poco::JSON::Object::Ptr document(const OAuthClient::Params& params, const Poco::URI& uri, const Poco::Clock& deadline, std::string& failure)
 		/// The JSON object at a URL, or null; then appends the redacted URL
 		/// and the reason to failure, separated by "; ".
 	{
@@ -481,7 +490,7 @@ namespace
 		std::string reason;
 		try
 		{
-			const Answer answer = send(params, request);
+			const Answer answer = send(params, request, deadline);
 			if (answer.status == static_cast<int>(Poco::Net::HTTPResponse::HTTP_NOT_FOUND)) reason = "no metadata (HTTP 404)";
 			else if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK)) reason = "HTTP " + Poco::NumberFormatter::format(answer.status);
 			else
@@ -604,6 +613,13 @@ namespace
 	}
 
 
+	[[nodiscard]] bool isUsable(const OAuthClient::Tokens& tokens)
+		/// Returns true if there is an access token that has not expired.
+	{
+		return !tokens.accessToken.empty() && !(tokens.expiring && tokens.expires <= Poco::Timestamp());
+	}
+
+
 	[[nodiscard]] std::string registrationDocument(const OAuthClient::Params& params, const std::string& scope)
 		/// The client metadata of a dynamic registration, as JSON text; it
 		/// names no scopes if scope is empty.
@@ -711,8 +727,7 @@ OAuthClient::~OAuthClient() = default;
 std::string OAuthClient::accessToken() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	if (_tokens.expiring && _tokens.expires <= Poco::Timestamp()) return std::string();
-	return _tokens.accessToken;
+	return isUsable(_tokens) ? _tokens.accessToken : std::string();
 }
 
 
@@ -731,6 +746,7 @@ void OAuthClient::setTokens(const Tokens& tokens)
 	_requestedScopes = words(tokens.scope);
 	// Nothing is known of what the server made of these.
 	_refreshed.clear();
+	_nextRenewal = 0;
 }
 
 
@@ -848,21 +864,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 		throw OAuthException("The MCP server refuses the request", asked.error.empty() ? std::string("HTTP 403") : Impl::excerpt(asked.error, ERROR_EXCERPT));
 	}
 	if (replaced(asked, insufficient, refusedToken)) return;
-
-	// The server names its authorization server, and what it is itself.
-	const Poco::JSON::Object::Ptr pResource = resourceMetadata(asked);
-	const std::vector<std::string> issuers = strings(pResource, "authorization_servers");
-	if (issuers.empty())
-	{
-		throw OAuthException("The metadata of the MCP server names no authorization server");
-	}
-	flow.server = serverMetadata(issuers.front());
-	flow.resource = text(pResource, "resource");
-	// The endpoint, without what names no resource and may be a secret.
-	if (flow.resource.empty()) flow.resource = redacted(_endpoint);
-
-	const Held held = heldFor(flow, refusedToken);
-	flow.scope = scopesFor(held.requestedScopes, asked, pResource, flow.server);
+	const Held held = discover(flow, asked, refusedToken);
 
 	// A token that has expired, or that the server takes no more, is
 	// renewed without the user where the client has a refresh token. A
@@ -874,12 +876,80 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 }
 
 
+void OAuthClient::renew()
+{
+	Flow flow;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		if (!renewable()) return;
+		flow.generation = _generation;
+	}
+	const Poco::Clock deadline = Poco::Clock() + _params.timeout.totalMicroseconds();
+	flow.deadline = deadline;
+	try
+	{
+		const long wait = static_cast<long>(std::min<Poco::Int64>(timeLeft(deadline).totalMilliseconds(), std::numeric_limits<long>::max()));
+		Poco::FastMutex::ScopedLock flowLock(_flowMutex, wait);
+		{
+			// Another request may have renewed the token meanwhile.
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			requireCurrent(flow);
+			if (!renewable()) return;
+		}
+		Challenge remembered;
+		remembered.resourceMetadata = _resourceMetadata;
+		const Held held = discover(flow, remembered, std::string());
+		if (!held.tokens.refreshToken.empty()) (void) refresh(flow, registration(flow), held.tokens);
+	}
+	catch (const std::exception&)
+	{
+		// The request goes out without a token. If the server wants one, its
+		// answer starts an authorization, which tells what is wrong.
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		requireCurrent(flow);
+		_nextRenewal = Poco::Clock() + RENEWAL_PAUSE.totalMicroseconds();
+	}
+}
+
+
+bool OAuthClient::renewable() const
+{
+	return !isUsable(_tokens) && !_tokens.refreshToken.empty() && !_tokens.issuer.empty() && _nextRenewal <= Poco::Clock();
+}
+
+
+Poco::Clock OAuthClient::requestDeadline(const Flow& flow) const
+{
+	return flow.deadline.value_or(Poco::Clock() + _params.timeout.totalMicroseconds());
+}
+
+
+OAuthClient::Held OAuthClient::discover(Flow& flow, const Challenge& challenge, const std::string& refusedToken)
+{
+	// The server names its authorization server, and what it is itself.
+	const Poco::JSON::Object::Ptr pResource = resourceMetadata(flow, challenge);
+	_resourceMetadata = challenge.resourceMetadata;
+	const std::vector<std::string> issuers = strings(pResource, "authorization_servers");
+	if (issuers.empty())
+	{
+		throw OAuthException("The metadata of the MCP server names no authorization server");
+	}
+	flow.server = serverMetadata(flow, issuers.front());
+	flow.resource = text(pResource, "resource");
+	// The endpoint, without what names no resource and may be a secret.
+	if (flow.resource.empty()) flow.resource = redacted(_endpoint);
+
+	const Held held = heldFor(flow, refusedToken);
+	flow.scope = scopesFor(held.requestedScopes, challenge, pResource, flow.server);
+	return held;
+}
+
+
 bool OAuthClient::replaced(const Challenge& challenge, bool insufficient, const std::string& refusedToken) const
 {
 	// A token another request got meanwhile serves, if it has the scopes this one lacked.
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	const bool expired = _tokens.expiring && _tokens.expires <= Poco::Timestamp();
-	if (_tokens.accessToken.empty() || expired || _tokens.accessToken == refusedToken) return false;
+	if (!isUsable(_tokens) || _tokens.accessToken == refusedToken) return false;
 	if (!insufficient) return true;
 	const std::vector<std::string> granted = words(_tokens.scope);
 	return std::ranges::all_of(words(challenge.scope), [&granted](const std::string& scope) { return contains(granted, scope); });
@@ -927,7 +997,7 @@ std::string OAuthClient::scopesFor(const std::vector<std::string>& requested, co
 }
 
 
-Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Challenge& challenge) const
+Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Challenge& challenge) const
 {
 	// From the URL the server names, or else from the well-known URL for the
 	// path of the endpoint, and then from that of its host. An escape in the
@@ -954,7 +1024,7 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Challenge& challenge
 	std::string failure;
 	for (const Poco::URI& candidate: candidates)
 	{
-		const Poco::JSON::Object::Ptr pMetadata = document(_params, candidate, failure);
+		const Poco::JSON::Object::Ptr pMetadata = document(_params, candidate, requestDeadline(flow), failure);
 		if (pMetadata == nullptr) continue;
 
 		// A token is asked for the resource the metadata names: metadata for
@@ -983,7 +1053,7 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Challenge& challenge
 }
 
 
-OAuthClient::Server OAuthClient::serverMetadata(const std::string& issuer) const
+OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::string& issuer) const
 {
 	const Poco::URI base = locate(issuer, "The authorization server of the MCP server");
 	// RFC 8414, section 3.1, leaves a slash at the end of the issuer out of
@@ -1006,7 +1076,7 @@ OAuthClient::Server OAuthClient::serverMetadata(const std::string& issuer) const
 		uri.setRawPath(candidate);
 		uri.setQuery(std::string());
 		uri.setFragment(std::string());
-		const Poco::JSON::Object::Ptr pMetadata = document(_params, uri, failure);
+		const Poco::JSON::Object::Ptr pMetadata = document(_params, uri, requestDeadline(flow), failure);
 		if (pMetadata == nullptr) continue;
 
 		// The metadata is that of the issuer the client asked for: one that
@@ -1102,13 +1172,13 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	request.uri = locate(server.registrationEndpoint, "The registration endpoint");
 	request.body = registrationDocument(_params, flow.scope);
 	request.contentType = "application/json";
-	Answer answer = send(_params, request);
+	Answer answer = send(_params, request, requestDeadline(flow));
 	if (!flow.scope.empty() && isClientError(answer.status))
 	{
 		// Some servers hold a client to the scopes it registered, others
 		// refuse a registration that names scopes, or one of these.
 		request.body = registrationDocument(_params, std::string());
-		answer = send(_params, request);
+		answer = send(_params, request, requestDeadline(flow));
 	}
 	const Poco::JSON::Object::Ptr pRegistered = Impl::parseObject(answer.body);
 	if ((answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) && answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_CREATED))
@@ -1266,7 +1336,7 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	request.uri = locate(flow.server.tokenEndpoint, "The token endpoint");
 	request.body = form(fields);
 	request.contentType = "application/x-www-form-urlencoded";
-	const Answer answer = send(_params, request);
+	const Answer answer = send(_params, request, requestDeadline(flow));
 	const Poco::JSON::Object::Ptr pTokens = Impl::parseObject(answer.body);
 	const std::string error = pTokens != nullptr ? text(pTokens, "error") : std::string();
 	if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) || pTokens == nullptr || !error.empty())
@@ -1287,6 +1357,7 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	// A refresh that issues no new refresh token leaves the old one good.
 	if (tokens.refreshToken.empty() && refreshed) tokens.refreshToken = grant.at("refresh_token");
 	_tokens = tokens;
+	_nextRenewal = 0;
 	// The next authorization asks for these scopes again, also when the server granted fewer.
 	if (!refreshed) _requestedScopes = words(scope);
 	// The token a refresh got is remembered until the server takes it; one

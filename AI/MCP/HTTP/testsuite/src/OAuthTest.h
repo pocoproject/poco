@@ -89,6 +89,14 @@ public:
 	void testMetadataSizeLimit();
 	void testPlainChallengeMethodOnly();
 	void testConcurrentRefusals();
+	void testRenewal();
+	void testRenewalRefused();
+	void testRenewalFails();
+	void testRenewalAfterFailure();
+	void testRenewalMetadata();
+	void testRenewalDeadline();
+	void testRenewalEnded();
+	void testConcurrentRenewals();
 
 	void setUp() override;
 	void tearDown() override;
