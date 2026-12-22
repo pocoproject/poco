@@ -817,6 +817,20 @@ namespace
 	};
 
 
+	class ThrowingResponse: public RecordingResponse
+		/// A response that throws what is no std::exception when it is sent.
+	{
+	public:
+		void sendBuffer(const void* pBuffer, std::size_t length) override;
+	};
+
+
+	void ThrowingResponse::sendBuffer(const void*, std::size_t)
+	{
+		throw 42;
+	}
+
+
 	class FailingRequest: public BareRequest
 		/// A request whose body fails to be read.
 	{
@@ -3253,6 +3267,36 @@ void ChatServiceTest::testEndpointErrorDetail()
 }
 
 
+void ChatServiceTest::testEndpointUnknownException()
+{
+	// An exception that is no std::exception gets a reply as well, and leaves
+	// the endpoint neither from a hook of the host nor from the response.
+	auto pState = std::make_shared<FakeState>();
+	ChatService::Params params = fakeParams(pState);
+	params.store = [](const ChatSettings&) { throw 42; };
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), params);
+	ChatEndpoint endpoint(service);
+	ChatEndpoint::Caller manager;
+	manager.identity.principal = "root";
+	manager.identity.authenticated = true;
+	manager.canManage = true;
+	const std::string body("{\"model\":\"m2\"}");
+
+	RecordingResponse response;
+	BareRequest request(Poco::Net::HTTPRequest::HTTP_POST, body, response);
+	endpoint.handle("models", request, response, manager);
+	assertEqual(500, static_cast<int>(response.getStatus()));
+	assertEqual(std::string("internal error"), parse(response.body)->getValue<std::string>("error"));
+	assertEqual(std::string("unknown exception"), parse(response.body)->getValue<std::string>("detail"));
+	assertEqual(std::string("m1"), service.model());
+
+	ThrowingResponse throwing;
+	BareRequest again(Poco::Net::HTTPRequest::HTTP_POST, body, throwing);
+	endpoint.handle("models", again, throwing, manager);
+	assertTrue(throwing.body.empty());
+}
+
+
 void ChatServiceTest::testEndpointClientGone()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -3352,6 +3396,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointFailureDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorClientGone);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorDetail);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointUnknownException);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointClientGone);
 
 	return pSuite;

@@ -77,6 +77,7 @@ public:
 	void testEndpointFailureDetail();
 	void testEndpointErrorClientGone();
 	void testEndpointErrorDetail();
+	void testEndpointUnknownException();
 	void testEndpointClientGone();
 
 	void setUp() override;
