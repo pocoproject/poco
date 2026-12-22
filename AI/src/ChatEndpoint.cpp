@@ -407,7 +407,15 @@ void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 	Heartbeat heartbeat(out, mutex, _params.heartbeat, leave);
 	_service.chat(conversation, caller.identity, chatId, [&](const Poco::JSON::Object::Ptr& pEvent)
 		{
-			const std::string text = serializeJSON(pEvent);
+			std::string text = serializeJSON(pEvent);
+			if (!caller.canManage && pEvent->has("detail"))
+			{
+				Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
+				if (logger.warning()) logger.warning("AI chat turn failed: %s", text);
+				Poco::JSON::Object::Ptr pShown = new Poco::JSON::Object(*pEvent);
+				pShown->remove("detail");
+				text = serializeJSON(pShown);
+			}
 			Poco::FastMutex::ScopedLock lock(mutex);
 			if (gone) return;
 			out << "data: " << text << "\n\n";

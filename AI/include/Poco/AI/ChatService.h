@@ -78,9 +78,14 @@ class AI_API ChatService
 	///     the input as JSON text;
 	///   - {"type": "tool_result", "name", "content", "error"}: its result;
 	///     error only when it is true;
-	///   - {"type": "error", "content", "code", "retryAfter"}: a failure, with
-	///     the name of its FailureCode (see failureName()) and the seconds to
-	///     wait before a retry, when they are known;
+	///   - {"type": "error", "content", "detail", "code", "retryAfter",
+	///     "requestId"}: a failure. content tells what failed, in a sentence of
+	///     the service; detail is what the provider, its server or a hook of
+	///     the host said, which may name hosts and addresses and is not meant
+	///     for every user; code is the name of its FailureCode (see
+	///     failureName()); retryAfter the seconds to wait before a retry; and
+	///     requestId the id the provider gave the request, for its support.
+	///     Only type and content are always there;
 	///   - {"type": "done", "stopReason"}: the end of the turn, which every
 	///     turn has, with the name of the stop reason (see stopReasonName()).
 	///
@@ -283,7 +288,9 @@ public:
 		/// paused, cancelled or failure.
 
 	[[nodiscard]] static Poco::JSON::Object::Ptr toJSON(const AgentEvent& event);
-		/// Returns the event as the service reports it.
+		/// Returns the event as the service reports it. The content of a
+		/// failure becomes the detail, but for the round limit, whose text is
+		/// the agent loop's own.
 
 private:
 	struct Runtime

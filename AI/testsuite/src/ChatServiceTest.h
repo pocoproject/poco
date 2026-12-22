@@ -29,6 +29,7 @@ public:
 	void testFailover();
 	void testProviderWithoutListing();
 	void testThrowingHooks();
+	void testFailureDetail();
 	void testProviderDetail();
 	void testOneProbeAtATime();
 	void testProbeOfChangedSettings();
@@ -61,6 +62,7 @@ public:
 	void testTokenLimit();
 	void testEndpointIdentity();
 	void testEndpointWellFormed();
+	void testEndpointFailureDetail();
 	void testEndpointErrorClientGone();
 	void testEndpointErrorDetail();
 	void testEndpointClientGone();

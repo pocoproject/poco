@@ -48,9 +48,10 @@ class AI_API ChatEndpoint
 	///   - POST chat/stream with {"messages": [{"role", "content"}], "chat"}:
 	///     the events of the turn (see ChatService) as server-sent events, a
 	///     data line with the JSON of each, comments while the model works,
-	///     and a last data line [DONE]. The roles are user and assistant, the
-	///     contents strings, and chat is the id by which the turn can be
-	///     cancelled;
+	///     and a last data line [DONE]. The detail of an error goes only to a
+	///     caller who can manage the chat; that of others is logged. The roles
+	///     are user and assistant, the contents strings, and chat is the id by
+	///     which the turn can be cancelled;
 	///   - POST chat/cancel?chat=<id>: cancels the caller's turn in the chat,
 	///     or all of the caller's turns without the parameter: {"status": "ok",
 	///     "cancelled"}. A caller who is not signed in cancels none (see

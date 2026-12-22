@@ -58,6 +58,7 @@
 #include <atomic>
 #include <functional>
 #include <istream>
+#include <iterator>
 #include <memory>
 #include <algorithm>
 #include <set>
@@ -70,6 +71,7 @@
 #include <vector>
 
 
+using Poco::AI::AgentEvent;
 using Poco::AI::ChatService;
 using Poco::AI::ChatEndpoint;
 using Poco::AI::ChatSettings;
@@ -1210,6 +1212,87 @@ void ChatServiceTest::testThrowingHooks()
 }
 
 
+void ChatServiceTest::testFailureDetail()
+{
+	// An error event tells in a sentence of the service what failed; what the
+	// provider said, which may name its servers, is the detail.
+	const std::string quoted = "upstream http://10.20.30.40:8000 refused";
+	const FailureCode codes[] = {
+		FailureCode::NONE,
+		FailureCode::UNAUTHENTICATED,
+		FailureCode::RATE_LIMITED,
+		FailureCode::QUOTA_EXCEEDED,
+		FailureCode::OVERLOADED,
+		FailureCode::SERVER_ERROR,
+		FailureCode::REQUEST_REJECTED,
+		FailureCode::MALFORMED_TOOL_INPUT,
+		FailureCode::STREAM_INTERRUPTED,
+		FailureCode::STREAM_ERROR,
+		FailureCode::PROVIDER_FAILED,
+		FailureCode::NO_ANSWER
+	};
+	AgentEvent failure;
+	failure.type = AgentEvent::Type::FAILURE;
+	std::set<std::string> sentences;
+	for (const FailureCode code: codes)
+	{
+		failure.code = code;
+		failure.content = quoted;
+		const Object::Ptr pEvent = ChatService::toJSON(failure);
+		const std::string content = pEvent->getValue<std::string>("content");
+		assertTrue(content.find(quoted) == std::string::npos);
+		assertEqual(quoted, pEvent->getValue<std::string>("detail"));
+		assertEqual(ChatService::failureName(code), pEvent->optValue<std::string>("code", ""));
+		sentences.insert(content);
+		failure.content.clear();
+		assertTrue(!ChatService::toJSON(failure)->has("detail"));
+	}
+	assertEqual(std::size(codes), sentences.size());
+	assertTrue(!sentences.contains(""));
+
+	// The agent loop itself says that a turn reached the round limit.
+	failure.code = FailureCode::ROUND_LIMIT;
+	failure.content = "too many rounds";
+	const Object::Ptr pLimit = ChatService::toJSON(failure);
+	assertEqual(failure.content, pLimit->getValue<std::string>("content"));
+	assertTrue(!pLimit->has("detail"));
+
+	// A turn that cannot start: no server answers, and the provider cannot be
+	// created.
+	auto pState = std::make_shared<FakeState>();
+	pState->unreachable = {"http://a:11434/v1", "http://b:11434/v1"};
+	ProviderSettings ollama = entry("ollama", true, {"m1"});
+	ollama.baseUrl = "http://[server]:11434/v1";
+	ollama.servers = {"a", "b"};
+	ChatService::Params broken;
+	broken.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<LLMProvider>
+	{
+		throw Poco::OpenFileException("/etc/chat/license");
+	};
+	struct Case
+	{
+		ProviderSettings settings;
+		ChatService::Params params;
+		std::string quoted;
+	};
+	const Case cases[] = {
+		{ollama, fakeParams(pState), "http://b:11434/v1"},
+		{entry("ollama", true, {"m1"}), broken, "/etc/chat/license"}
+	};
+	for (const Case& c: cases)
+	{
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({c.settings}), c.params);
+		Array conversation = conversationOf("hi");
+		Events events;
+		service.chat(conversation, who("alice"), "c1", events.sink());
+		assertEqual(std::string("error,done"), events.types());
+		assertTrue(events.list[0]->getValue<std::string>("content").find("provider ollama") != std::string::npos);
+		assertTrue(events.list[0]->getValue<std::string>("content").find(c.quoted) == std::string::npos);
+		assertTrue(events.list[0]->getValue<std::string>("detail").find(c.quoted) != std::string::npos);
+	}
+}
+
+
 void ChatServiceTest::testCancel()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -2049,9 +2132,48 @@ void ChatServiceTest::testEndpointWellFormed()
 	};
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), params);
 	Host host(service);
-	const std::vector<Object::Ptr> events = streamEvents(host.send("POST", "chat/stream", HELLO).body);
+	const std::vector<Object::Ptr> events = streamEvents(host.send("POST", "chat/stream", HELLO, "root", true).body);
 	assertEqual(2u, static_cast<unsigned>(events.size()));
-	assertEqual(std::string("Cannot open file: /tmp/caf\xEF\xBF\xBD"), events[0]->getValue<std::string>("content"));
+	assertEqual(std::string("Cannot open file: /tmp/caf\xEF\xBF\xBD"), events[0]->getValue<std::string>("detail"));
+}
+
+
+void ChatServiceTest::testEndpointFailureDetail()
+{
+	CannedServer::Response refusal = CannedServer::makeResponse(502, "text/plain", "upstream http://10.20.30.40:8000 refused");
+	refusal.headers.emplace_back("x-request-id", "req_1");
+	CannedServer server(refusal);
+	ProviderSettings lab = entry("lab", true, {"m1"});
+	lab.baseUrl = server.baseUrl();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), ChatService::Params());
+	ChatEndpoint::Params params;
+	params.loggerName = "ChatServiceTest.EndpointFailureDetail";
+	Poco::Logger& logger = Poco::Logger::get(params.loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	Host host(service, params);
+	const std::vector<Object::Ptr> events = streamEvents(host.send("POST", "chat/stream", HELLO).body);
+	const std::vector<std::string> texts = pCollector->texts();
+	const std::vector<Object::Ptr> managerEvents = streamEvents(host.send("POST", "chat/stream", HELLO, "root", true).body);
+	const std::vector<std::string> laterTexts = pCollector->texts();
+	logger.setChannel(pChannel);
+
+	// The detail of a failure goes to the log, and of the callers only to one
+	// who can manage the chat. Everybody gets the id for the support.
+	assertEqual(2u, static_cast<unsigned>(events.size()));
+	assertTrue(!events[0]->has("detail"));
+	assertTrue(events[0]->getValue<std::string>("content").find("10.20.30.40") == std::string::npos);
+	assertEqual(std::string("server_error"), events[0]->getValue<std::string>("code"));
+	assertEqual(std::string("req_1"), events[0]->getValue<std::string>("requestId"));
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].find("10.20.30.40") != std::string::npos);
+	assertTrue(texts[0].find("req_1") != std::string::npos);
+	assertEqual(2u, static_cast<unsigned>(managerEvents.size()));
+	assertTrue(managerEvents[0]->getValue<std::string>("detail").find("10.20.30.40") != std::string::npos);
+	assertEqual(events[0]->getValue<std::string>("content"), managerEvents[0]->getValue<std::string>("content"));
+	assertEqual(std::size_t(1), laterTexts.size());
 }
 
 
@@ -2618,6 +2740,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingHooks);
+	CppUnit_addTest(pSuite, ChatServiceTest, testFailureDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testOneProbeAtATime);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProbeOfChangedSettings);
@@ -2650,6 +2773,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testTokenLimit);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointIdentity);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointWellFormed);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointFailureDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorClientGone);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointClientGone);

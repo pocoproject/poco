@@ -89,6 +89,38 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string sentenceFor(FailureCode code)
+		/// What failed, for the user of the chat.
+	{
+		switch (code)
+		{
+		case FailureCode::UNAUTHENTICATED: return "The provider did not authorize the chat: the key is missing, wrong or lacks the permission";
+		case FailureCode::RATE_LIMITED: return "The provider gets too many requests; try again later";
+		case FailureCode::QUOTA_EXCEEDED: return "The quota of the chat at the provider is used up";
+		case FailureCode::OVERLOADED: return "The provider is overloaded; try again later";
+		case FailureCode::SERVER_ERROR: return "The provider failed with an error of its own";
+		case FailureCode::REQUEST_REJECTED: return "The provider rejected the request; the conversation may be too long for the model";
+		case FailureCode::MALFORMED_TOOL_INPUT: return "The model called a tool with an input that is not valid";
+		case FailureCode::STREAM_INTERRUPTED: return "The answer broke off before its end";
+		case FailureCode::STREAM_ERROR: return "The provider reported an error in the middle of its answer";
+		case FailureCode::PROVIDER_FAILED: return "The provider cannot be reached";
+		case FailureCode::NO_ANSWER: return "The provider gave no answer";
+		default: return "The call of the model failed";
+		}
+	}
+
+
+	[[nodiscard]] Poco::JSON::Object::Ptr errorEvent(const std::string& content, const std::string& detail, FailureCode code)
+	{
+		Poco::JSON::Object::Ptr pEvent = new Poco::JSON::Object;
+		pEvent->set("type", "error");
+		pEvent->set("content", content);
+		if (!detail.empty()) pEvent->set("detail", detail);
+		if (code != FailureCode::NONE) pEvent->set("code", ChatService::failureName(code));
+		return pEvent;
+	}
+
+
 	[[nodiscard]] std::string caughtText()
 		/// The text of the exception that is being handled, of whatever class.
 	{
@@ -156,7 +188,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		}
 	} deregistration{*this, pCancellation};
 
-	const auto refuse = [&onEvent, &pCancellation](const std::string& message)
+	const auto refuse = [&onEvent, &pCancellation](const std::string& content, const std::string& detail = std::string())
 	{
 		AgentEvent done;
 		done.type = AgentEvent::Type::DONE;
@@ -165,14 +197,10 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		// A cancelled search for a server or a model finds none: no failure.
 		if (!pCancellation->cancelled())
 		{
-			AgentEvent failure;
-			failure.type = AgentEvent::Type::FAILURE;
-			failure.content = message;
-			failure.code = FailureCode::PROVIDER_FAILED;
 			done.stopReason = StopReason::FAILURE;
 			try
 			{
-				onEvent(toJSON(failure));
+				onEvent(errorEvent(content, detail, FailureCode::PROVIDER_FAILED));
 			}
 			catch (...)
 			{
@@ -228,7 +256,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 			}
 			if (!status->reachable)
 			{
-				refuse("No server of the provider " + settings->name + " answers: " + status->detail);
+				refuse("No server of the provider " + settings->name + " answers", status->detail);
 				return;
 			}
 		}
@@ -243,7 +271,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	}
 	catch (...)
 	{
-		refuse(caughtText());
+		refuse("The provider " + settings->name + " cannot be used", caughtText());
 		return;
 	}
 	const std::string name = settings->name;
@@ -523,9 +551,10 @@ Poco::JSON::Object::Ptr ChatService::toJSON(const AgentEvent& event)
 		if (event.toolError) pEvent->set("error", true);
 		break;
 	case AgentEvent::Type::FAILURE:
-		pEvent->set("type", "error");
-		pEvent->set("content", event.content);
-		if (event.code != FailureCode::NONE) pEvent->set("code", failureName(event.code));
+		// The agent loop wrote the text of the round limit itself; any other
+		// may quote the provider.
+		if (event.code == FailureCode::ROUND_LIMIT) pEvent = errorEvent(event.content, std::string(), event.code);
+		else pEvent = errorEvent(sentenceFor(event.code), event.content, event.code);
 		if (event.retryAfter.totalSeconds() > 0) pEvent->set("retryAfter", static_cast<Poco::Int64>(event.retryAfter.totalSeconds()));
 		if (!event.requestId.empty()) pEvent->set("requestId", event.requestId);
 		break;
