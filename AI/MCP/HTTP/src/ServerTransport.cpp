@@ -838,17 +838,15 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	Listening listening(server);
 	RequestContext streaming(context);
 	const bool streams = acceptsEventStream(request);
-	if (streams)
+	const bool subscribes = streams && _params.maxSubscriptions > 0;
+	streaming.subscriptions = subscribes;
+	if (streams && !streaming.notify)
 	{
-		streaming.subscriptions = true;
-		if (!streaming.notify)
-		{
-			streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
-			// Over TLS nothing else shows that the client has gone.
-			streaming.cancelled = [given = context.cancelled, &stream]() { return (given && given()) || stream.failed(); };
-		}
+		streaming.notify = [&stream](const Poco::JSON::Object::Ptr& pNotification) { stream.send(pNotification); };
+		// Over TLS nothing else shows that the client has gone.
+		streaming.cancelled = [given = context.cancelled, &stream]() { return (given && given()) || stream.failed(); };
 	}
-	Reply reply = answerRequest(server, request, streaming, streams ? &listening : nullptr);
+	Reply reply = answerRequest(server, request, streaming, subscribes ? &listening : nullptr);
 	if (listening.subscription() != 0)
 	{
 		serveSubscription(server, request, context, stream, listening);

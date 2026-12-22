@@ -1857,6 +1857,25 @@ void ServerTransportTest::testSubscriptionRefused()
 }
 
 
+void ServerTransportTest::testSubscriptionsSwitchedOff()
+{
+	// A transport with room for no subscription offers none and takes none.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.maxSubscriptions = 0;
+	Endpoint endpoint(server, params);
+	const Answer answer = endpoint.post(request(Id(1), "server/discover"), headersOf("server/discover"));
+	assertEqual(200, answer.status);
+	assertEqual(std::size_t(0), answer.message()->getObject("result")->getObject("capabilities")->getObject("tools")->size());
+
+	Listener listener(endpoint, Id(2), "{\"toolsListChanged\":true}");
+	assertEqual(404, static_cast<int>(listener.response().getStatus()));
+	assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), parse(listener.line())->getObject("error")->getValue<int>("code"));
+	assertEqual(std::size_t(0), server.subscriptionCount());
+}
+
+
 void ServerTransportTest::testSubscriptionOfFailingHost()
 {
 	// A host whose cancellation callback throws while a subscription lasts:
@@ -2481,6 +2500,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionClosedByServer);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionKeepAlive);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
+	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionsSwitchedOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfFailingHost);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionOfSlowClient);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionEndsWhenLogChannelThrows);

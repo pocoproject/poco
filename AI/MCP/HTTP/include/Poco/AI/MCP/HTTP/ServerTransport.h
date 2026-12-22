@@ -167,7 +167,9 @@ public:
 		std::size_t maxSubscriptions = DEFAULT_MAX_SUBSCRIPTIONS;
 			/// The most subscriptions the server may have for the transport
 			/// to take another subscriptions/listen request; one beyond gets
-			/// 503. Each holds a thread of the HTTP server.
+			/// 503. Each holds a thread of the HTTP server. Zero switches
+			/// subscriptions off: server/discover offers none, and the
+			/// request gets METHOD_NOT_FOUND.
 
 		Poco::Timespan keepAlive = DEFAULT_KEEP_ALIVE;
 			/// How long a subscription stream may stay silent before it gets

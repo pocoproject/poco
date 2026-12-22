@@ -56,6 +56,7 @@ public:
 	void testSubscriptionClosedByServer();
 	void testSubscriptionKeepAlive();
 	void testSubscriptionRefused();
+	void testSubscriptionsSwitchedOff();
 	void testSubscriptionOfFailingHost();
 	void testSubscriptionOfSlowClient();
 	void testSubscriptionEndsWhenLogChannelThrows();
