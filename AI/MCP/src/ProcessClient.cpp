@@ -79,6 +79,10 @@ struct ProcessClient::Reader
 	explicit Reader(const Poco::Pipe& pipe);
 		/// Creates the Reader for the standard output of the server.
 
+	void failRequest(const std::string& reason);
+		/// Fails the request in flight, if there is one, for a line that
+		/// cannot be taken: it may be the reply, which is then lost.
+
 	ServerOutput output;
 	Poco::Mutex mutex;
 	Poco::Condition ready;
@@ -86,8 +90,9 @@ struct ProcessClient::Reader
 		/// The id of the request in flight; empty when there is none.
 	Poco::JSON::Object::Ptr pReply;
 		/// Its reply, once it has come.
-	bool tooLarge = false;
-		/// A line over the size limit came while the request was in flight.
+	std::string failure;
+		/// What is wrong with a line that came while the request was in
+		/// flight and could not be taken; empty when there was none.
 	bool ended = false;
 		/// The server has ended, or closed its standard output.
 	bool closing = false;
@@ -98,6 +103,17 @@ struct ProcessClient::Reader
 ProcessClient::Reader::Reader(const Poco::Pipe& pipe):
 	output(pipe)
 {
+}
+
+
+void ProcessClient::Reader::failRequest(const std::string& reason)
+{
+	Poco::Mutex::ScopedLock lock(mutex);
+	if (!outstanding.isEmpty())
+	{
+		failure = reason;
+		ready.broadcast();
+	}
 }
 
 
@@ -210,13 +226,13 @@ void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t max
 			}
 			catch (const MessageTooLargeException&)
 			{
-				// It may be the reply, which is then lost.
-				Poco::Mutex::ScopedLock lock(pReader->mutex);
-				if (!pReader->outstanding.isEmpty())
-				{
-					pReader->tooLarge = true;
-					pReader->ready.broadcast();
-				}
+				pReader->failRequest("exceeds the size limit");
+				continue;
+			}
+			catch (const UnreadableMessageException& exc)
+			{
+				// One that the end of the server cut off is no reply.
+				if (!in.eof()) pReader->failRequest("cannot be read (" + exc.message() + ")");
 				continue;
 			}
 			catch (const MCPException&)
@@ -430,7 +446,7 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 		Poco::Mutex::ScopedLock lock(_pReader->mutex);
 		_pReader->outstanding = id;
 		_pReader->pReply = nullptr;
-		_pReader->tooLarge = false;
+		_pReader->failure.clear();
 	}
 	// The timeout counts from the moment the request is handed to the
 	// writer, not while it is serialized.
@@ -468,10 +484,10 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 				_pReader->outstanding = Id();
 				return pReply;
 			}
-			if (_pReader->tooLarge)
+			if (!_pReader->failure.empty())
 			{
 				_pReader->outstanding = Id();
-				throw Poco::ProtocolException("A message of the MCP server process exceeds the size limit, during " + method);
+				throw Poco::ProtocolException("A message of the MCP server process " + _pReader->failure + ", during " + method);
 			}
 			if (_pReader->closing)
 			{

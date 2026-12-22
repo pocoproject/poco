@@ -748,6 +748,39 @@ void StreamClientTest::testOversizedReply()
 }
 
 
+void StreamClientTest::testUnreadableReply()
+{
+	// A message that cannot be parsed may be the reply: the request fails at
+	// once instead of waiting for the end of the stream, and says why.
+	std::istringstream in(reply(1, "{\"tools\":[],\"total\":25000000000000000000}") + reply(1, TOOLS_PAGE));
+	std::ostringstream out;
+	StreamClient client(in, out);
+	try
+	{
+		(void) client.listTools();
+		fail("a message that cannot be parsed must throw");
+	}
+	catch (const Poco::ProtocolException& exc)
+	{
+		assertTrue(exc.message().find("25000000000000000000") != std::string::npos);
+	}
+
+	// One that the end of the stream cuts off is no reply.
+	std::istringstream cutOff("{\"jsonrpc\":\"2.0\",\"id\":1,\"res");
+	std::ostringstream cutOffOut;
+	StreamClient cutOffClient(cutOff, cutOffOut);
+	try
+	{
+		(void) cutOffClient.listTools();
+		fail("the end of the stream within the reply must throw");
+	}
+	catch (const Poco::IOException& exc)
+	{
+		assertTrue(exc.message().find("ended before the reply") != std::string::npos);
+	}
+}
+
+
 void StreamClientTest::testDiscoverMalformed()
 {
 	const char* results[] = {
@@ -883,6 +916,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testResourcesAndPrompts);
 	CppUnit_addTest(pSuite, StreamClientTest, testErrorReplyWithoutId);
 	CppUnit_addTest(pSuite, StreamClientTest, testOversizedReply);
+	CppUnit_addTest(pSuite, StreamClientTest, testUnreadableReply);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverMalformed);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverChecksVersion);
 	CppUnit_addTest(pSuite, StreamClientTest, testRefusedRevisionIsSentAgain);

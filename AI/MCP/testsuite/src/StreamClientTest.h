@@ -39,6 +39,7 @@ public:
 	void testResourcesAndPrompts();
 	void testErrorReplyWithoutId();
 	void testOversizedReply();
+	void testUnreadableReply();
 	void testDiscoverMalformed();
 	void testDiscoverChecksVersion();
 	void testRefusedRevisionIsSentAgain();

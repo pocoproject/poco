@@ -22,6 +22,7 @@ namespace Poco::AI::MCP {
 
 POCO_IMPLEMENT_EXCEPTION(MCPException, Poco::RuntimeException, "MCP error")
 POCO_IMPLEMENT_EXCEPTION(MessageTooLargeException, MCPException, "MCP message too large")
+POCO_IMPLEMENT_EXCEPTION(UnreadableMessageException, MCPException, "MCP message unreadable")
 POCO_IMPLEMENT_EXCEPTION(RequestRefusedException, MCPException, "MCP request refused")
 
 

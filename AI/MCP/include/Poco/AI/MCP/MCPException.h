@@ -37,6 +37,12 @@ POCO_DECLARE_EXCEPTION(AIMCP_API, MessageTooLargeException, MCPException)
 	/// INVALID_REQUEST, what a server replies to it.
 
 
+POCO_DECLARE_EXCEPTION(AIMCP_API, UnreadableMessageException, MCPException)
+	/// A message that begins as a JSON object and cannot be parsed, e.g.
+	/// because a number in it is out of range. code() is PARSE_ERROR, what a
+	/// server replies to it.
+
+
 POCO_DECLARE_EXCEPTION(AIMCP_API, RequestRefusedException, MCPException)
 	/// Thrown by a tool handler that refuses the call itself, e.g. with the
 	/// code INVALID_PARAMS for a request state that was changed: the server

@@ -123,12 +123,14 @@ void StreamIngressTest::testParseError()
 {
 	Server server;
 	buildServer(server);
-	std::vector<Object::Ptr> replies = serve(server, "this is not json\n" + line(request(Id(1), "tools/list")));
-	assertEqual(2u, static_cast<unsigned>(replies.size()));
+	std::vector<Object::Ptr> replies = serve(server, "this is not json\n{\"jsonrpc\":\n" + line(request(Id(1), "tools/list")));
+	assertEqual(3u, static_cast<unsigned>(replies.size()));
 	assertEqual(code(ErrorCode::PARSE_ERROR), errorCode(replies[0]));
 	assertTrue(replies[0]->isNull("id"));
+	assertEqual(code(ErrorCode::PARSE_ERROR), errorCode(replies[1]));
+	assertTrue(replies[1]->isNull("id"));
 	// Serving goes on.
-	assertEqual(0, errorCode(replies[1]));
+	assertEqual(0, errorCode(replies[2]));
 }
 
 

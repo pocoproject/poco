@@ -116,7 +116,9 @@ AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& me
 	///
 	/// Throws MCPException with code PARSE_ERROR if text is not JSON, and
 	/// with code INVALID_REQUEST if it is JSON but not an object (a scalar or
-	/// an array).
+	/// an array). For text that begins as a JSON object, which is a broken
+	/// message and not, e.g., a line of a log, the exception with code
+	/// PARSE_ERROR is an UnreadableMessageException.
 
 
 [[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize = DEFAULT_MAX_MESSAGE_SIZE);
@@ -124,11 +126,10 @@ AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& me
 	/// blank lines. Returns null at the end of the stream; a last line without
 	/// its newline is read as well.
 	///
-	/// Throws MCPException with code PARSE_ERROR if the line is not JSON, and
-	/// with code INVALID_REQUEST if it is JSON but not an object (a scalar or
-	/// an array), and MessageTooLargeException (an MCPException with code
-	/// INVALID_REQUEST) if it is longer than maxSize bytes. In each case the
-	/// rest of the line is skipped, so the stream stays usable.
+	/// Throws the exceptions of parseMessage(), and MessageTooLargeException
+	/// (an MCPException with code INVALID_REQUEST) if the line is longer than
+	/// maxSize bytes. In each case the rest of the line is skipped, so the
+	/// stream stays usable.
 
 
 namespace Impl {

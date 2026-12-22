@@ -303,8 +303,10 @@ void ProcessClientTest::testServerEndsMidRequest()
 		(void) client.callTool("exit", args("code", 7));
 		fail("a server that ends before the reply must throw");
 	}
-	catch (const Poco::IOException&)
+	catch (const Poco::IOException& exc)
 	{
+		// The end of the server counts, and not that it cut off a message.
+		assertTrue(exc.message().find("ended before the reply") != std::string::npos);
 	}
 	assertEqual(7, client.close());
 	try
@@ -511,6 +513,28 @@ void ProcessClientTest::testOversizedLine()
 	{
 	}
 	assertEqual(std::string("small"), text(client.callTool("echo", args("message", "small"))));
+}
+
+
+void ProcessClientTest::testUnreadableReply()
+{
+	// A reply that cannot be parsed fails the request, which does not time
+	// out, and says why. So it does for the next request.
+	ProcessClient client(serverPath(), mode("--unreadable"));
+	client.setTimeout(Poco::Timespan(5, 0));
+	for (int i = 0; i < 2; ++i)
+	{
+		try
+		{
+			(void) client.callTool("echo");
+			fail("a reply that cannot be parsed must throw");
+		}
+		catch (const Poco::ProtocolException& exc)
+		{
+			assertTrue(exc.message().find("25000000000000000000") != std::string::npos);
+		}
+	}
+	assertEqual(0, client.close());
 }
 
 
@@ -761,6 +785,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testEnvironmentAndDirectory);
 	CppUnit_addTest(pSuite, ProcessClientTest, testClearedEnvironment);
 	CppUnit_addTest(pSuite, ProcessClientTest, testOversizedLine);
+	CppUnit_addTest(pSuite, ProcessClientTest, testUnreadableReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testFloodBeforeTheReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerStopsReading);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsRequest);

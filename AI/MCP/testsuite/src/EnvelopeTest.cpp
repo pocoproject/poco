@@ -27,6 +27,7 @@ using Poco::AI::MCP::Response;
 using Poco::AI::MCP::Id;
 using Poco::AI::MCP::ErrorCode;
 using Poco::AI::MCP::MCPException;
+using Poco::AI::MCP::UnreadableMessageException;
 using Poco::JSON::Object;
 
 
@@ -293,6 +294,46 @@ void EnvelopeTest::testReadMessageNotAnObject()
 }
 
 
+void EnvelopeTest::testUnreadableMessage()
+{
+	// A line that begins as an object and cannot be parsed is a broken
+	// message, which the exception tells from a line that is no message.
+	const std::string broken[] = {"{\"a\":", " \t{\"a\":1} x", "{'a':1}", "{\"a\":25000000000000000000}"};
+	for (const std::string& line: broken)
+	{
+		std::istringstream in(line + "\n{\"ok\":true}\n");
+		try
+		{
+			(void) Poco::AI::MCP::readMessage(in);
+			fail("a broken message must throw: " + line);
+		}
+		catch (const UnreadableMessageException& exc)
+		{
+			assertEqual(static_cast<int>(ErrorCode::PARSE_ERROR), exc.code());
+		}
+		assertTrue(Poco::AI::MCP::readMessage(in)->getValue<bool>("ok"));
+	}
+	const std::string noMessage[] = {"not json", "[INFO] {\"a\":", "\"text", "}"};
+	for (const std::string& line: noMessage)
+	{
+		std::istringstream in(line + "\n");
+		try
+		{
+			(void) Poco::AI::MCP::readMessage(in);
+			fail("a line that is not JSON must throw: " + line);
+		}
+		catch (const UnreadableMessageException&)
+		{
+			fail("a line that is no message must not count as a broken one: " + line);
+		}
+		catch (const MCPException& exc)
+		{
+			assertEqual(static_cast<int>(ErrorCode::PARSE_ERROR), exc.code());
+		}
+	}
+}
+
+
 void EnvelopeTest::testParseMessage()
 {
 	// The rules of readMessage() for a message that comes whole, as the
@@ -353,6 +394,7 @@ CppUnit::Test* EnvelopeTest::suite()
 	CppUnit_addTest(pSuite, EnvelopeTest, testReadMessage);
 	CppUnit_addTest(pSuite, EnvelopeTest, testReadMessageLimit);
 	CppUnit_addTest(pSuite, EnvelopeTest, testReadMessageNotAnObject);
+	CppUnit_addTest(pSuite, EnvelopeTest, testUnreadableMessage);
 	CppUnit_addTest(pSuite, EnvelopeTest, testParseMessage);
 	CppUnit_addTest(pSuite, EnvelopeTest, testWriteMessageFailure);
 

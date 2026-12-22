@@ -53,6 +53,12 @@ Poco::JSON::Object::Ptr StreamClient::exchange(const Poco::JSON::Object::Ptr& re
 			// rather than waiting for the end of the stream.
 			throw Poco::ProtocolException("A message of the server exceeds the size limit of " + Poco::NumberFormatter::format(_maxMessageSize) + " bytes");
 		}
+		catch (const UnreadableMessageException& exc)
+		{
+			// So may this one, unless the stream ended within it.
+			if (!_in.eof()) throw Poco::ProtocolException("A message of the server cannot be read", exc.message());
+			continue;
+		}
 		catch (const MCPException&)
 		{
 			// Not a message: passed over.

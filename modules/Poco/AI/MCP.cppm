@@ -57,6 +57,7 @@ export namespace Poco::AI::MCP {
 	using Poco::AI::MCP::StreamClient;
 	using Poco::AI::MCP::Tool;
 	using Poco::AI::MCP::ToolResult;
+	using Poco::AI::MCP::UnreadableMessageException;
 
 	using Poco::AI::MCP::Completer;
 	using Poco::AI::MCP::ContextToolHandler;

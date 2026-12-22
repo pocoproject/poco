@@ -6,7 +6,8 @@
 //
 //   echo    returns its message argument
 //   sleep   waits for ms milliseconds, then returns "slept"
-//   exit    ends the process with the given code, without a reply
+//   exit    begins to write a message, and ends the process with the given
+//           code
 //   noise   writes a line that is not JSON to standard output, then
 //           returns "after noise"
 //   getenv  returns the value of the environment variable name
@@ -36,6 +37,9 @@
 // process id to the file the next argument names. With --leave it then ends
 // with exit code 7 as soon as it has read the beginning of its input, and
 // with --once after it has served one line.
+//
+// With --unreadable it answers each line with a reply that cannot be parsed,
+// because a number in it is out of range.
 //
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
@@ -115,6 +119,15 @@ int main(int argc, char** argv)
 		(void) std::cin.get();
 		return 7;
 	}
+	if (mode == "--unreadable")
+	{
+		std::string line;
+		while (std::getline(std::cin, line))
+		{
+			std::cout << "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":25000000000000000000}" << std::endl;
+		}
+		return 0;
+	}
 	if (stubborn)
 	{
 		onTerminationRequest(SIG_IGN);
@@ -144,7 +157,7 @@ int main(int argc, char** argv)
 	});
 	server.registerTool("exit", "Ends the process without a reply.", nullptr, [](const Object::Ptr& pArgs) -> ToolResult
 	{
-		std::cout.flush();
+		std::cout << "{\"jsonrpc\":" << std::flush;
 		std::_Exit(pArgs->optValue<int>("code", 3));
 	});
 	server.registerTool("noise", "Writes a line that is not JSON first.", nullptr, [](const Object::Ptr&)

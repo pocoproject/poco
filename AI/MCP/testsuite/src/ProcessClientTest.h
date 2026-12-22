@@ -39,6 +39,7 @@ public:
 	void testEnvironmentAndDirectory();
 	void testClearedEnvironment();
 	void testOversizedLine();
+	void testUnreadableReply();
 	void testFloodBeforeTheReply();
 	void testServerStopsReading();
 	void testCloseEndsRequest();

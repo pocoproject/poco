@@ -73,6 +73,14 @@ namespace
 	}
 
 
+	[[nodiscard]] bool beginsAsObject(const std::string& text)
+		/// Returns true if text, after white space, begins as a JSON object.
+	{
+		const std::size_t first = text.find_first_not_of(" \t\r\n");
+		return first != std::string::npos && text[first] == '{';
+	}
+
+
 	bool isScalar(const std::string& text)
 		/// Returns true if text is one JSON value that is neither an object
 		/// nor an array, which the parser does not take on its own.
@@ -222,6 +230,10 @@ Poco::JSON::Object::Ptr parseMessage(const std::string& text)
 	}
 	catch (const Poco::Exception& exc)
 	{
+		if (beginsAsObject(text))
+		{
+			throw UnreadableMessageException("Parse error", exc.message(), static_cast<int>(ErrorCode::PARSE_ERROR));
+		}
 		if (isScalar(text))
 		{
 			throw MCPException("Message is not a JSON object", static_cast<int>(ErrorCode::INVALID_REQUEST));

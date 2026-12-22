@@ -53,8 +53,10 @@ class AIMCP_API ProcessClient: public Client
 	/// does not hold up close(). After a timeout the client sends
 	/// notifications/cancelled for the request, unless it took the request
 	/// back before any of it was written, and throws Poco::TimeoutException.
-	/// Only the reply to the request in flight is kept; notifications and
-	/// late replies are passed over. A request to a server that has ended
+	/// Only the reply to the request in flight is kept; notifications, late
+	/// replies and lines that are not JSON objects are passed over. A line
+	/// that begins as a JSON object and cannot be parsed fails the request in
+	/// flight: it may be the reply. A request to a server that has ended
 	/// fails with a Poco::IOException, without SIGPIPE: where a write to a
 	/// closed pipe raises it for the whole process, as on Apple platforms,
 	/// the pipe is set not to raise it; elsewhere the writer thread blocks
@@ -152,7 +154,8 @@ protected:
 		/// the reply, or when the client is closed, Poco::TimeoutException
 		/// when the request cannot be written or answered within the
 		/// client's timeout, and Poco::ProtocolException for a line longer
-		/// than the size limit.
+		/// than the size limit, or one that begins as a JSON object and
+		/// cannot be parsed.
 
 private:
 	struct Reader;
