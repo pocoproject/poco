@@ -34,6 +34,7 @@
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <ostream>
 #include <utility>
 
@@ -43,7 +44,17 @@ namespace Poco::AI {
 
 namespace
 {
-	const std::vector<std::string> ROUTES = {"health", "chat/stream", "chat/cancel", "models", "providers", "config", "key"};
+	const std::map<std::string, std::string> ROUTES = {
+		{"health", "GET"},
+		{"chat/stream", "POST"},
+		{"chat/cancel", "POST"},
+		{"models", "GET, POST"},
+		{"providers", "GET, POST"},
+		{"config", "GET, POST"},
+		{"key", "POST"}
+	};
+		/// The routes with the methods they take, as an Allow header lists them.
+
 	const std::string NO_OBJECT = "the body is not a JSON object";
 	const std::string INVALID_MESSAGE = "a message is not an object with the role user or assistant and a text";
 
@@ -534,7 +545,7 @@ ChatEndpoint::~ChatEndpoint()
 
 bool ChatEndpoint::isRoute(const std::string& route)
 {
-	return std::find(ROUTES.begin(), ROUTES.end(), route) != ROUTES.end();
+	return ROUTES.contains(route);
 }
 
 
@@ -563,6 +574,7 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 	catch (const Refusal& refusal)
 	{
 		const auto status = static_cast<Poco::Net::HTTPResponse::HTTPStatus>(refusal.code());
+		if (status == Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED) response.set("Allow", ROUTES.at(route));
 		sendError(response, status, errorOf(status), refusal.message());
 	}
 	catch (const Poco::InvalidArgumentException& exc)

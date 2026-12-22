@@ -494,6 +494,7 @@ namespace
 	{
 		int status = 0;
 		std::string contentType;
+		Poco::Net::NameValueCollection headers;
 		std::string body;
 
 		Object::Ptr json() const
@@ -547,6 +548,7 @@ namespace
 			Answer answer;
 			answer.status = static_cast<int>(response.getStatus());
 			answer.contentType = response.getContentType();
+			answer.headers = response;
 			Poco::StreamCopier::copyToString(in, answer.body);
 			return answer;
 		}
@@ -2792,6 +2794,23 @@ void ChatServiceTest::testEndpointRefusals()
 	// The error follows from the status, the detail tells why.
 	assertEqual(std::string("method not allowed"), notAllowed.json()->getValue<std::string>("error"));
 	assertMessageEqual("the route takes POST", notAllowed.json()->getValue<std::string>("detail"));
+
+	// It also names the methods of the route.
+	const std::vector<std::pair<std::string, std::string>> methods = {
+		{"health", "GET"},
+		{"chat/stream", "POST"},
+		{"chat/cancel", "POST"},
+		{"models", "GET, POST"},
+		{"providers", "GET, POST"},
+		{"config", "GET, POST"},
+		{"key", "POST"}
+	};
+	for (const auto& [route, allowed]: methods)
+	{
+		const Answer refused = host.send("DELETE", route, "", "root", true);
+		assertEqual(405, refused.status);
+		assertEqual(allowed, refused.headers.get("Allow", ""));
+	}
 }
 
 

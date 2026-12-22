@@ -156,8 +156,9 @@ public:
 	void handle(const std::string& route, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const;
 		/// Answers a request to the route, the path below the base without a
 		/// leading slash, e.g. "chat/stream". An unknown route gets 404, a
-		/// method the route does not take 405. Never throws: a reply that
-		/// cannot be sent, because the client has gone away, is dropped.
+		/// method the route does not take 405 with an Allow header. Never
+		/// throws: a reply that cannot be sent, because the client has gone
+		/// away, is dropped.
 
 private:
 	void health(Poco::Net::HTTPServerResponse& response, const Caller& caller) const;
