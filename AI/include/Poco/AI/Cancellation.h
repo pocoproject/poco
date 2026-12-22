@@ -41,6 +41,10 @@ class AI_API Cancellation
 	/// An abort must not throw: cancel() passes over what one throws, so that
 	/// the others still run, and a Request whose abort throws in its
 	/// constructor unregisters it before the exception leaves.
+	///
+	/// An abort runs while the token holds its lock. It must not create or
+	/// destroy a Request of the token, call cancel() on it, or wait for a
+	/// thread that does: it would deadlock. It may ask cancelled().
 {
 public:
 	class AI_API Request
