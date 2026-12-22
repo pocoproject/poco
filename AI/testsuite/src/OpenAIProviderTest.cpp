@@ -212,6 +212,25 @@ namespace
 	}
 
 
+	CannedServer::Response answerToValidTools(const std::string& requestBody)
+		/// Refuses a tool with a schema whose root OpenAI or a compatible
+		/// server does not take.
+	{
+		const Array::Ptr pTools = parse(requestBody)->getArray("tools");
+		for (unsigned i = 0; i < pTools->size(); ++i)
+		{
+			const Object::Ptr pSchema = pTools->getObject(i)->getObject("function")->getObject("parameters");
+			if (pSchema->optValue<std::string>("type", "") != "object") return refused("schema must have type 'object'");
+			if (!pSchema->isObject("properties")) return refused("properties: Required");
+			for (const char* keyword: {"oneOf", "anyOf", "allOf", "enum", "const", "not"})
+			{
+				if (pSchema->has(keyword)) return refused(std::string("schema must not have '") + keyword + "' at the top level");
+			}
+		}
+		return CannedServer::makeResponse(200, SSE, textStream());
+	}
+
+
 	CannedServer::Response answerOfReasoningModel(const std::string& requestBody, const std::string& reasoningName)
 		/// A model that calls a tool and then answers, and streams its
 		/// reasoning under the given name. It refuses a conversation in which
@@ -394,6 +413,60 @@ void OpenAIProviderTest::testNoTools()
 	assertTrue(!pBody->has("max_tokens"));
 	assertEqual(1u, static_cast<unsigned>(pBody->getArray("messages")->size()));
 	assertTrue(server.header("Authorization").empty());
+}
+
+
+void OpenAIProviderTest::testToolSchemaRoot()
+{
+	// What OpenAI refuses at the root of a schema goes into the description.
+	struct Case
+	{
+		std::string schema;
+		std::string description;
+	};
+	const std::string rule = "The weather of a city.\nThe input must also match this JSON Schema: ";
+	const Case cases[] = {
+		{R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"oneOf":[{"required":["city"]},{"required":["zip"]}]})"},
+		{R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})", rule + R"({"anyOf":[{"required":["city"]},{"required":["zip"]}]})"},
+		{R"({"allOf":[{"required":["city"]}]})", rule + R"({"allOf":[{"required":["city"]}]})"},
+		{R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})", rule + R"({"enum":[{"city":"Paris"},{"city":"Rome"}]})"},
+		{R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})", rule + R"({"const":{"city":"Paris"},"not":{"required":["zip"]}})"},
+		{R"({"type":["object","null"]})", "The weather of a city."},
+		{R"({"type":"object"})", "The weather of a city."}
+	};
+	CannedServer server(answerToValidTools);
+	OpenAIProvider provider(params(server.baseUrl()));
+	ChatRequest request = userRequest("Weather?");
+	for (const Case& c: cases)
+	{
+		request.tools.push_back(weatherTool());
+		request.tools.back().inputSchema = parse(c.schema);
+	}
+	Events events;
+	Cancellation cancellation;
+	assertEqual(std::string("Hello"), provider.chat(request, events.callback(), cancellation).text);
+	const Array::Ptr pTools = parse(server.request())->getArray("tools");
+	for (unsigned i = 0; i < pTools->size(); ++i)
+	{
+		assertEqual(cases[i].description, pTools->getObject(i)->getObject("function")->getValue<std::string>("description"));
+		// The tool itself stays as it is.
+		std::ostringstream schema;
+		request.tools[i].inputSchema->stringify(schema);
+		assertEqual(cases[i].schema, schema.str());
+	}
+
+	// Below the root all keywords stay. A tool may have no description and no
+	// schema.
+	Poco::AI::MCP::Tool nested = weatherTool();
+	nested.description.clear();
+	nested.inputSchema = parse(R"({"anyOf":[{"required":["city"]}],"properties":{"city":{"oneOf":[{"type":"string"},{"type":"null"}]}}})");
+	Poco::AI::MCP::Tool plain;
+	plain.name = "now";
+	std::ostringstream tools;
+	OpenAIProvider::toOpenAITools({nested, plain})->stringify(tools);
+	assertEqual(std::string(R"([{"type":"function","function":{"name":"weather","description":"The input must also match this JSON Schema: {\"anyOf\":[{\"required\":[\"city\"]}]}",)")
+		+ R"("parameters":{"properties":{"city":{"oneOf":[{"type":"string"},{"type":"null"}]}},"type":"object"}}},)"
+		+ R"({"type":"function","function":{"name":"now","parameters":{"properties":{},"type":"object"}}}])", tools.str());
 }
 
 
@@ -1025,6 +1098,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestBody);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestIsWellFormed);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testNoTools);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolSchemaRoot);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedToolCalls);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolCallPieces);

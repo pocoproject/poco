@@ -24,6 +24,7 @@ public:
 	void testRequestBody();
 	void testRequestIsWellFormed();
 	void testNoTools();
+	void testToolSchemaRoot();
 	void testStreamedText();
 	void testStreamedToolCalls();
 	void testToolCallPieces();

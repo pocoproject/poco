@@ -321,4 +321,33 @@ void mergeMembers(Poco::JSON::Object& body, const Poco::JSON::Object::Ptr& pMemb
 }
 
 
+Poco::JSON::Object::Ptr toolDefinition(const Poco::AI::MCP::Tool& tool, const std::string& schemaName, std::initializer_list<const char*> refused)
+{
+	// toObject() copies the schema, so that requests serialized on several
+	// threads share no object.
+	Poco::JSON::Object::Ptr pSchema = tool.toObject()->getObject("inputSchema");
+	pSchema->set("type", "object");
+	if (!pSchema->isObject("properties")) pSchema->set("properties", Poco::JSON::Object::Ptr(new Poco::JSON::Object));
+	Poco::JSON::Object::Ptr pRules = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
+	for (const char* keyword: refused)
+	{
+		if (!pSchema->has(keyword)) continue;
+		pRules->set(keyword, pSchema->get(keyword));
+		pSchema->remove(keyword);
+	}
+
+	std::string description = tool.description;
+	if (pRules->size() > 0)
+	{
+		if (!description.empty()) description += '\n';
+		description += "The input must also match this JSON Schema: " + serializeJSON(pRules);
+	}
+	Poco::JSON::Object::Ptr pDefinition = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
+	pDefinition->set("name", tool.name);
+	if (!description.empty()) pDefinition->set("description", description);
+	pDefinition->set(schemaName, pSchema);
+	return pDefinition;
+}
+
+
 } // namespace Poco::AI

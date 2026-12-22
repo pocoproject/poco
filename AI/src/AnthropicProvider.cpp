@@ -574,13 +574,7 @@ Array::Ptr AnthropicProvider::toAnthropicTools(const std::vector<Poco::AI::MCP::
 	Array::Ptr pTools = new Array;
 	for (std::size_t i = 0; i < tools.size(); ++i)
 	{
-		// toObject() copies the schema, so that requests serialized on several
-		// threads share no object.
-		const Object::Ptr pListed = tools[i].toObject();
-		Object::Ptr pTool = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
-		pTool->set("name", tools[i].name);
-		if (!tools[i].description.empty()) pTool->set("description", tools[i].description);
-		pTool->set("input_schema", pListed->getObject("inputSchema"));
+		Object::Ptr pTool = toolDefinition(tools[i], "input_schema", {"oneOf", "anyOf", "allOf"});
 		if (i + 1 == tools.size())
 		{
 			// The cache marker on the last tool ends the cacheable prefix.

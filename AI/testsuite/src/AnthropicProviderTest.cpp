@@ -211,6 +211,29 @@ namespace
 	}
 
 
+	CannedServer::Response refused(const std::string& message)
+	{
+		return CannedServer::makeResponse(400, "application/json", "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"" + message + "\"}}");
+	}
+
+
+	CannedServer::Response answerToValidTools(const std::string& requestBody)
+		/// Refuses a tool with a schema whose root the API does not take.
+	{
+		const Array::Ptr pTools = parse(requestBody)->getArray("tools");
+		for (unsigned i = 0; i < pTools->size(); ++i)
+		{
+			const Object::Ptr pSchema = pTools->getObject(i)->getObject("input_schema");
+			if (pSchema->optValue<std::string>("type", "") != "object") return refused("input_schema.type: Input should be 'object'");
+			for (const char* keyword: {"oneOf", "anyOf", "allOf"})
+			{
+				if (pSchema->has(keyword)) return refused("input_schema does not support oneOf, allOf, or anyOf at the top level");
+			}
+		}
+		return CannedServer::makeResponse(200, SSE, textStream());
+	}
+
+
 	std::string withStopReason(std::string stream, const std::string& reason)
 		/// The stream with another stop reason.
 	{
@@ -522,6 +545,40 @@ void AnthropicProviderTest::testRequestBody()
 	assertEqual(std::string("ephemeral"), pLastBlock->getObject("cache_control")->getValue<std::string>("type"));
 	assertEqual(std::string("Hi"), request.messages.getObject(0)->getValue<std::string>("content"));
 	assertEqual(16000, AnthropicProvider::Params().maxTokens);
+}
+
+
+void AnthropicProviderTest::testToolSchemaRoot()
+{
+	// What the API refuses at the root of a schema goes into the description;
+	// the other keywords, and all of them below the root, stay.
+	const std::string schema = R"({"not":{"required":["zip"]},"oneOf":[{"required":["city"]}],"properties":{"city":{"anyOf":[{"type":"string"},{"type":"null"}]}}})";
+	ChatRequest request = userRequest("Weather?");
+	request.tools.push_back(weatherTool());
+	request.tools.back().inputSchema = parse(schema);
+	request.tools.push_back(Poco::AI::MCP::Tool());
+	request.tools.back().name = "now";
+	CannedServer server(answerToValidTools);
+	AnthropicProvider provider(params(server.baseUrl()));
+	Events events;
+	Cancellation cancellation;
+	assertEqual(std::string("Hello"), provider.chat(request, events.callback(), cancellation).text);
+	assertTrue(events.firstError() == nullptr);
+
+	const Array::Ptr pTools = parse(server.request())->getArray("tools");
+	std::ostringstream first;
+	pTools->getObject(0)->stringify(first);
+	assertEqual(std::string(R"({"description":"The weather of a city.\nThe input must also match this JSON Schema: {\"oneOf\":[{\"required\":[\"city\"]}]}",)")
+		+ R"("input_schema":{"not":{"required":["zip"]},"properties":{"city":{"anyOf":[{"type":"string"},{"type":"null"}]}},"type":"object"},"name":"weather"})", first.str());
+	assertTrue(!pTools->getObject(1)->has("description"));
+	std::ostringstream second;
+	pTools->getObject(1)->getObject("input_schema")->stringify(second);
+	assertEqual(std::string(R"({"properties":{},"type":"object"})"), second.str());
+
+	// The tool itself stays as it is.
+	std::ostringstream unchanged;
+	request.tools[0].inputSchema->stringify(unchanged);
+	assertEqual(schema, unchanged.str());
 }
 
 
@@ -1449,6 +1506,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("AnthropicProviderTest");
 
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRequestBody);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testToolSchemaRoot);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testEmptySystemPrompt);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testURIJoin);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStreamedText);

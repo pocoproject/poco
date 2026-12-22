@@ -24,6 +24,7 @@
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
@@ -174,6 +175,14 @@ void refuseRequestMembers(const Poco::JSON::Object::Ptr& pMembers, std::initiali
 
 void mergeMembers(Poco::JSON::Object& body, const Poco::JSON::Object::Ptr& pMembers);
 	/// Sets the members of pMembers in body, replacing those of the same name.
+
+
+[[nodiscard]] Poco::JSON::Object::Ptr toolDefinition(const Poco::AI::MCP::Tool& tool, const std::string& schemaName, std::initializer_list<const char*> refused);
+	/// The name and description of a tool, and a copy of its input schema as
+	/// the member schemaName. The root of the schema is what every model API
+	/// takes: its type is object, and it has properties, empty ones if the
+	/// tool names none. The refused keywords, which the API does not take at
+	/// the root, go into the description instead, as JSON.
 
 
 } // namespace Poco::AI

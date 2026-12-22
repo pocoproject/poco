@@ -559,16 +559,9 @@ Array::Ptr OpenAIProvider::toOpenAITools(const std::vector<Poco::AI::MCP::Tool>&
 	Array::Ptr pTools = new Array;
 	for (const Poco::AI::MCP::Tool& tool: tools)
 	{
-		// toObject() copies the schema, so that requests serialized on several
-		// threads share no object.
-		const Object::Ptr pListed = tool.toObject();
-		Object::Ptr pFunction = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
-		pFunction->set("name", tool.name);
-		if (!tool.description.empty()) pFunction->set("description", tool.description);
-		pFunction->set("parameters", pListed->getObject("inputSchema"));
 		Object::Ptr pTool = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 		pTool->set("type", "function");
-		pTool->set("function", pFunction);
+		pTool->set("function", toolDefinition(tool, "parameters", {"oneOf", "anyOf", "allOf", "enum", "const", "not"}));
 		pTools->add(pTool);
 	}
 	return pTools;

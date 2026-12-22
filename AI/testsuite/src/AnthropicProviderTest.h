@@ -22,6 +22,7 @@ public:
 	~AnthropicProviderTest() override;
 
 	void testRequestBody();
+	void testToolSchemaRoot();
 	void testEmptySystemPrompt();
 	void testURIJoin();
 	void testStreamedText();
