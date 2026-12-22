@@ -3055,6 +3055,53 @@ void OAuthTest::testStepUpDeclined()
 }
 
 
+void OAuthTest::testSignOutDuringRequest()
+{
+	// The user signs out while a request is on its way, and the server then
+	// refuses its token: the user is not sent to sign in again.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	bool signsOut = false;
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	// The hook runs when the request has its token.
+	client.setRequestHook([&host, &pOAuth, &signsOut](Poco::Net::HTTPRequest&)
+	{
+		if (!signsOut) return;
+		signsOut = false;
+		host.revoke(pOAuth->accessToken());
+		// Twice, as when two parts of the application do so.
+		pOAuth->forget();
+		pOAuth->forget();
+	});
+	assertTrue(served(client));
+	signsOut = true;
+	try
+	{
+		(void) client.listTools();
+		fail("the token of the request is gone");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertTrue(exc.displayText().find("has dropped the token") != std::string::npos);
+	}
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertTrue(pOAuth->accessToken().empty());
+
+	// The next request has the user sign in.
+	assertTrue(served(client));
+	assertEqual(std::size_t(2), host.authorizations.size());
+
+	// A server may issue the token that was dropped again.
+	const OAuthClient::Tokens tokens = pOAuth->tokens();
+	pOAuth->forget();
+	pOAuth->setTokens(tokens);
+	host.revoke(tokens.accessToken);
+	assertTrue(served(client));
+	assertEqual(std::size_t(3), host.authorizations.size());
+}
+
+
 void OAuthTest::testNoUserToAsk()
 {
 	// An application that runs without a user has the client register again
@@ -4097,6 +4144,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testClientUnknownInBrowser);
 	CppUnit_addTest(pSuite, OAuthTest, testBrowserClosed);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUpDeclined);
+	CppUnit_addTest(pSuite, OAuthTest, testSignOutDuringRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testNoUserToAsk);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationKept);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensSetMeanwhile);

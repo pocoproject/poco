@@ -69,6 +69,7 @@ public:
 	void testClientUnknownInBrowser();
 	void testBrowserClosed();
 	void testStepUpDeclined();
+	void testSignOutDuringRequest();
 	void testNoUserToAsk();
 	void testRegistrationKept();
 	void testTokensSetMeanwhile();

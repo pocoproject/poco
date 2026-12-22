@@ -774,11 +774,19 @@ void OAuthClient::setTokens(const Tokens& tokens)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	++_generation;
-	_tokens = tokens;
+	hold(tokens);
 	_requestedScopes = words(tokens.scope);
 	// Nothing is known of what the server made of these.
 	_refreshed.clear();
+}
+
+
+void OAuthClient::hold(const Tokens& tokens)
+{
+	_tokens = tokens;
 	_nextRenewal = 0;
+	// A server may issue the same token again.
+	if (_forgotten == tokens.accessToken) _forgotten.clear();
 }
 
 
@@ -820,6 +828,7 @@ void OAuthClient::forget()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	++_generation;
+	if (!_tokens.accessToken.empty()) _forgotten = _tokens.accessToken;
 	_tokens = Tokens();
 	_registered = Registration();
 	_widened = Registration();
@@ -879,10 +888,15 @@ Poco::URI OAuthClient::locate(const std::string& url, const std::string& what) c
 void OAuthClient::authorize(int status, const std::string& challenge, const std::string& refusedToken)
 {
 	// Before the wait for another authorization: a request that waits when
-	// the user signs out must not have the user sign in again.
+	// the user signs out must not have the user sign in again, nor must one
+	// that was on its way then.
 	Flow flow;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
+		if (!refusedToken.empty() && refusedToken == _forgotten)
+		{
+			throw OAuthException("The authorization has ended", "the application has dropped the token of the request");
+		}
 		flow.generation = _generation;
 	}
 	Poco::FastMutex::ScopedLock flowLock(_flowMutex);
@@ -1399,9 +1413,8 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	const bool refreshed = grant.contains("refresh_token");
 	// A refresh that issues no new refresh token leaves the old one good.
 	if (tokens.refreshToken.empty() && refreshed) tokens.refreshToken = grant.at("refresh_token");
-	_tokens = tokens;
+	hold(tokens);
 	if (isSame(_widened, client)) _registered = std::exchange(_widened, Registration());
-	_nextRenewal = 0;
 	// The next authorization asks for these scopes again, also when the server granted fewer.
 	if (!refreshed) _requestedScopes = words(scope);
 	// The token a refresh got is remembered until the server takes it; one

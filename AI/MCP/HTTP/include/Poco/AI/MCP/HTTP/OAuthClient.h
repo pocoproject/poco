@@ -306,10 +306,10 @@ public:
 		/// server refuses although the client just got it with its refresh
 		/// token has the user asked.
 		///
-		/// Throws OAuthException if the authorization fails, or if forget(),
+		/// Throws OAuthException if the authorization fails, if forget(),
 		/// setTokens() or setRegisteredClient() is called before it is done,
-		/// and passes on the exceptions of the requests it makes and of the
-		/// handler.
+		/// or if forget() has dropped the refused token, and passes on the
+		/// exceptions of the requests it makes and of the handler.
 
 	void renew();
 		/// Gets a new access token with the refresh token if the access token
@@ -369,6 +369,8 @@ public:
 		/// Drops the tokens, and the client id the client registered itself.
 		/// Ends an authorization or a renewal that has begun, also one that
 		/// waits for another, so that none of them signs the user in again.
+		/// Nor does a request that is on its way with the dropped token: it
+		/// ends with an OAuthException if the server refuses it.
 
 private:
 	struct Challenge;
@@ -394,6 +396,8 @@ private:
 	void requireCurrent(const Flow& flow) const;
 		/// Throws if forget(), setTokens() or setRegisteredClient() has been
 		/// called since the flow began. Called with _mutex locked.
+	void hold(const Tokens& tokens);
+		/// Takes the tokens as those of the client. Called with _mutex locked.
 	[[nodiscard]] Held heldFor(const Flow& flow, const std::string& refusedToken);
 	[[nodiscard]] Registration registration(const Flow& flow, const std::string& scope);
 		/// Returns the client id for the authorization server, and registers
@@ -432,6 +436,8 @@ private:
 		/// How many times in a row the user was sent to the authorization
 		/// server, and the browser did not come back with its answer.
 	std::string _refreshed;
+	std::string _forgotten;
+		/// The access token that forget() dropped the last time.
 	Poco::Clock _nextRenewal = 0;
 		/// renew() does nothing before that time: the last renewal failed.
 	std::vector<std::string> _requestedScopes;
