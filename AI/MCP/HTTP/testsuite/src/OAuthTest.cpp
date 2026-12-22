@@ -3118,7 +3118,8 @@ void OAuthTest::testForgetEndsWaitingRequest()
 {
 	// One request renews the token, another one waits for it, and the user
 	// signs out: neither has the user sign in again. A second request that
-	// begins after that may do so, and the test tries once more.
+	// begins after that may do so. Nothing tells the test when it waits, so
+	// the test tries once more then, and gives it more time.
 	constexpr int ATTEMPTS = 20;
 	for (int attempt = 0; attempt < ATTEMPTS; ++attempt)
 	{
@@ -3162,6 +3163,7 @@ void OAuthTest::testForgetEndsWaitingRequest()
 			request();
 		});
 		(void) secondBegins.tryWait(10000);
+		std::this_thread::sleep_for(std::chrono::milliseconds(attempt));
 		pOAuth->forget();
 		signedOut.set();
 		first.join();
@@ -3759,28 +3761,29 @@ void OAuthTest::testRenewalDeadline()
 {
 	// A renewal makes three requests. Each takes less than the timeout here,
 	// and together they take more: the timeout is that of the whole.
-	constexpr int DELAY = 250;
+	constexpr int DELAY = 400;
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pPatient = expiredClient(host);
 	OAuthClient::Params params;
 	params.timeout = Poco::Timespan(0, 600000);
-	AuthorizationHost host;
-	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host, params);
+	const std::shared_ptr<OAuthClient> pHasty = host.oauth(params);
+	pHasty->setTokens(pPatient->tokens());
+	pHasty->setRegisteredClient(pPatient->registeredClient());
 	host.set([](Settings& settings) { settings.delay = DELAY; });
 	const Poco::Clock start;
-	pOAuth->renew();
+	pHasty->renew();
 	assertTrue(start.elapsed() >= params.timeout.totalMicroseconds()*9/10);
-	assertEqual(std::string(""), pOAuth->accessToken());
-	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
+	assertEqual(std::string(""), pHasty->accessToken());
+	assertEqual(std::string("refresh-1"), pHasty->tokens().refreshToken);
 
 	// The time a renewal takes is not taken from that of the request.
-	host.set([](Settings& settings) { settings.delay = 0; });
-	const std::shared_ptr<OAuthClient> pPatient = expiredClient(host);
-	host.set([](Settings& settings) { settings.delay = DELAY; });
 	HTTPClient client{Poco::URI(host.endpoint())};
-	client.setTimeout(Poco::Timespan(0, 700000));
+	client.setTimeout(Poco::Timespan(0, 1100000));
 	client.setOAuthClient(pPatient);
 	assertEqual(std::size_t(1), client.listTools().size());
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(std::size_t(1), host.bearers.size());
+	assertEqual(std::string("token-2"), host.bearers[0]);
 }
 
 
@@ -3830,7 +3833,7 @@ void OAuthTest::testConcurrentRenewals()
 	// A request whose token another one is renewing waits for that token.
 	std::atomic<bool> renewing{false};
 	Poco::Event firstRenews;
-	Poco::Event secondBegins;
+	Poco::Event secondBegins(Poco::Event::EVENT_MANUALRESET);
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.anonymous = true; });
 	host.onToken = [&renewing, &firstRenews, &secondBegins]()
