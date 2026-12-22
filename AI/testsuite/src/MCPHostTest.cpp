@@ -23,7 +23,10 @@
 #include "Poco/Pipe.h"
 #include "Poco/PipeStream.h"
 #include "Poco/Thread.h"
+#include "Poco/Event.h"
+#include "Poco/Clock.h"
 #include "Poco/Exception.h"
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -138,6 +141,33 @@ namespace
 		std::unique_ptr<Poco::PipeInputStream> _pIn;
 		Poco::Thread _thread;
 	};
+
+
+	struct ToolRun
+		/// A run on a thread of its own that calls one tool.
+	{
+		Poco::Event asked;
+			/// Set when the tool has asked whether the run is cancelled.
+		std::atomic<bool> cancelled{false};
+		ToolResult result;
+		Poco::Thread thread;
+	};
+
+
+	void startRun(ToolRun& run, ToolRegistry& registry, const std::string& tool)
+	{
+		run.thread.startFunc([&run, &registry, tool]()
+		{
+			RequestContext context;
+			context.cancelled = [&run]()
+			{
+				const bool cancelled = run.cancelled;
+				run.asked.set();
+				return cancelled;
+			};
+			run.result = registry.executeTool(tool, nullptr, context);
+		});
+	}
 }
 
 
@@ -374,8 +404,84 @@ void MCPHostTest::testCancelledRunCallsNoTool()
 	ToolResult result = registry.executeTool("count", nullptr, context);
 	assertTrue(result.isError());
 	assertEqual(0, calls);
+	// Nor is one whose run is cancelled while it waits for its turn.
+	int asked = 0;
+	context.cancelled = [&asked]() { return ++asked > 1; };
+	assertTrue(registry.executeTool("count", nullptr, context).isError());
+	assertEqual(0, calls);
 	(void) registry.executeTool("count", nullptr);
 	assertEqual(1, calls);
+}
+
+
+void MCPHostTest::testCancelWhileServerIsBusy()
+{
+	// The calls to a server run one at a time. A tool that waits for its turn
+	// ends when its run is cancelled, and is not called; one whose run goes on
+	// is called when the server is free.
+	std::atomic<int> calls{0};
+	Poco::Event called;
+	Poco::Event release(Poco::Event::EVENT_MANUALRESET);
+	Server server;
+	server.registerTool("hold", "Holds its caller.", nullptr, [&calls, &called, &release](const Object::Ptr&)
+	{
+		++calls;
+		called.set();
+		(void) release.tryWait(30000);
+		return ToolResult();
+	});
+	TestHTTPHost host(server);
+	host.start();
+	MCPHost mcpHost;
+	mcpHost.addServer("s", std::make_unique<HTTPClient>(Poco::URI(host.url())));
+	ToolRegistry registry;
+	(void) mcpHost.registerInto(registry);
+
+	ToolRun busy;
+	ToolRun stopped;
+	ToolRun patient;
+	startRun(busy, registry, "hold");
+	const bool isBusy = called.tryWait(10000);
+	startRun(stopped, registry, "hold");
+	startRun(patient, registry, "hold");
+	const bool isAsked = stopped.asked.tryWait(10000) && patient.asked.tryWait(10000);
+	stopped.cancelled = true;
+	const bool hasEnded = stopped.thread.tryJoin(10000);
+	const int callsWhileBusy = calls;
+	release.set();
+	busy.thread.join();
+	patient.thread.join();
+	if (!hasEnded) stopped.thread.join();
+
+	assertTrue(isBusy && isAsked);
+	assertTrue(hasEnded);
+	assertTrue(stopped.result.isError());
+	assertEqual(1, callsWhileBusy);
+	assertEqual(2, calls.load());
+	assertTrue(!busy.result.isError());
+	assertTrue(!patient.result.isError());
+}
+
+
+void MCPHostTest::testFailedCallFreesServer()
+{
+	// The server lists a tool it does not have: the call ends with an
+	// exception. The next call does not wait for it.
+	Server server;
+	buildServer(server, "web");
+	TestHTTPHost host(server);
+	host.addListedTool("{\"name\":\"gone\",\"inputSchema\":{\"type\":\"object\"}}");
+	host.start();
+	MCPHost mcpHost;
+	mcpHost.addServer("web", std::make_unique<HTTPClient>(Poco::URI(host.url())));
+	ToolRegistry registry;
+	assertEqual(std::size_t(2), mcpHost.registerInto(registry));
+
+	assertTrue(registry.executeTool("gone", nullptr).isError());
+	const Poco::Clock start;
+	RequestContext context;
+	context.cancelled = [&start]() { return start.isElapsed(10*Poco::Clock::resolution()); };
+	assertTrue(!registry.executeTool("web_echo", nullptr, context).isError());
 }
 
 
@@ -403,6 +509,8 @@ CppUnit::Test* MCPHostTest::suite()
 	CppUnit_addTest(pSuite, MCPHostTest, testServerWithoutTools);
 	CppUnit_addTest(pSuite, MCPHostTest, testPrefixedNames);
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelledRunCallsNoTool);
+	CppUnit_addTest(pSuite, MCPHostTest, testCancelWhileServerIsBusy);
+	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallFreesServer);
 
 	return pSuite;
 }

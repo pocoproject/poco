@@ -31,6 +31,8 @@ public:
 	void testServerWithoutTools();
 	void testPrefixedNames();
 	void testCancelledRunCallsNoTool();
+	void testCancelWhileServerIsBusy();
+	void testFailedCallFreesServer();
 
 	void setUp() override;
 	void tearDown() override;

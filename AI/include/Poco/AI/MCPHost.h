@@ -40,9 +40,10 @@ class AI_API MCPHost
 	/// what the server returned: its content, its structured content and its
 	/// error flag.
 	///
-	/// A tool checks the isCancelled() of its request context before it calls
-	/// its server; a call already sent runs to its end, or to the timeout of
-	/// the client.
+	/// A server gets one call at a time. A tool checks the isCancelled() of
+	/// its request context before it calls its server, also while it waits
+	/// for its turn: once its run is cancelled, it returns without the call.
+	/// A call already sent runs to its end, or to the timeout of the client.
 	///
 	/// What a server returns is untrusted input: tool descriptions,
 	/// annotations and results. A tool runs with input the model chose; see
