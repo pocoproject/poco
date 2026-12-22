@@ -1468,6 +1468,67 @@ void OAuthTest::testWidenedClientUnknown()
 }
 
 
+void OAuthTest::testWidenedClientOfNoUse()
+{
+	// The user declines a wider scope. The client id the client got for it is
+	// of no use for a scope it was not registered with either, nor with
+	// another authorization server.
+	const std::string write("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	const std::string admin("Bearer error=\"insufficient_scope\", scope=\"admin\"");
+	for (const bool moves: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.scopesSupported = "[\"read\"]";
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+		try
+		{
+			pOAuth->authorize(403, write, pOAuth->accessToken());
+			fail("the user declines");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(2, host.registrations);
+		host.set([moves](Settings& settings)
+		{
+			settings.redirectError.clear();
+			if (!moves) return;
+			settings.issuerPath = "/moved";
+			settings.metadataPaths = {"/.well-known/oauth-authorization-server/moved"};
+		});
+		pOAuth->authorize(403, moves ? write : admin, pOAuth->accessToken());
+		assertEqual(3, host.registrations);
+		assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
+	}
+}
+
+
+void OAuthTest::testRefreshOfScopeNotRegistered()
+{
+	// The server refuses an expired token and names a scope the client did
+	// not register: the refresh token is good for the client id it has.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.scopesSupported = "[\"read\"]";
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	pOAuth->authorize(401, "Bearer error=\"invalid_token\", scope=\"write\"", pOAuth->accessToken());
+	assertEqual(1, host.registrations);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertEqual(std::string("dynamic-1"), host.tokenRequests.back()["client_id"]);
+}
+
+
 void OAuthTest::testWidenedClientDropped()
 {
 	// The user declines a wider scope. What the application then does with
@@ -4111,6 +4172,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testScopeNotRegistered);
 	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientUnknown);
 	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientDropped);
+	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientOfNoUse);
+	CppUnit_addTest(pSuite, OAuthTest, testRefreshOfScopeNotRegistered);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);

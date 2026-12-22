@@ -36,6 +36,8 @@ public:
 	void testScopeNotRegistered();
 	void testWidenedClientUnknown();
 	void testWidenedClientDropped();
+	void testWidenedClientOfNoUse();
+	void testRefreshOfScopeNotRegistered();
 	void testRegistrationRefused();
 	void testTokenEndpointAuthentication();
 	void testScopes();
