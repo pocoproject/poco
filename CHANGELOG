@@ -349,6 +349,8 @@ Breaking Changes:
   it is a compile error. Net requires IPv6 support from the platform: POCO_HAVE_IPv6 is 1 on all
   platforms, defined in Poco/Config.h and exported by the CMake target Poco::Foundation, and
   Poco::Net::Socket::supportsIPv6() returns true.
+- Poco::Prometheus::LabeledMetricImpl::forEach() is not a template; its template parameter was
+  unused and could not be deduced. Write forEach(func) instead of forEach<T>(func).
 
 Security Fixes:
 

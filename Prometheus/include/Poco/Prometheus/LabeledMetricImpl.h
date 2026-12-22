@@ -142,7 +142,6 @@ public:
 		return _samples.size();
 	}
 
-	template <typename Fn>
 	void forEach(ProcessingFunction func) const
 		/// Calls the given function for each Sample.
 	{
