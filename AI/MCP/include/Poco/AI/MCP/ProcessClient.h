@@ -39,7 +39,8 @@ class AIMCP_API ProcessClient: public Client
 	/// The stdio transport: launches an MCP server process and talks to it
 	/// over its standard input and output, one message per line. The server's
 	/// standard error is the application's. Other programs that the
-	/// application starts do not inherit the pipes to the server.
+	/// application starts do not inherit the pipes to the server, unless
+	/// another thread starts one at the moment the client makes them.
 	///
 	/// The server runs in a process group of its own (PROCESS_NEW_GROUP), so
 	/// that what the terminal or the console sends to the group of the

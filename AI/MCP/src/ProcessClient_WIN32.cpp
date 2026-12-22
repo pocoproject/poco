@@ -13,6 +13,7 @@
 
 
 #include "Poco/PipeStream.h"
+#include "Poco/Process.h"
 #include <ioapiset.h>
 
 
@@ -21,10 +22,20 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	void closeOnExec([[maybe_unused]] const Poco::Pipe& pipe)
-		/// Does nothing: other programs do not inherit the handles of a
+	[[nodiscard]] Poco::Pipe privatePipe()
+		/// Returns a pipe. Other programs do not inherit the handles of a
 		/// Poco::Pipe.
 	{
+		return Poco::Pipe();
+	}
+
+
+	[[nodiscard]] bool isRunning(const Poco::ProcessHandle& server)
+		/// Returns true while the server runs. Asks for the handle, which has
+		/// the rights to do so also when the server restricts the access to
+		/// its process.
+	{
+		return Poco::Process::isRunning(server);
 	}
 
 

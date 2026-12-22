@@ -59,15 +59,6 @@ namespace
 	{
 		return static_cast<long>(std::min<Poco::Int64>(left.totalMilliseconds(), LOOK_INTERVAL));
 	}
-
-
-	[[nodiscard]] bool isRunning(const Poco::ProcessHandle& server)
-		/// Returns true while the server runs. Asks for the process id: to ask
-		/// for the handle would collect a server that has ended, and its id
-		/// could belong to another process by the time close() signals it.
-	{
-		return Poco::Process::isRunning(server.id());
-	}
 }
 
 
@@ -147,28 +138,28 @@ struct ProcessClient::Writer
 
 
 ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args):
+	_inPipe(privatePipe()),
+	_outPipe(privatePipe()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(5, 0),
 	_closed(false),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
-	closeOnExec(_inPipe);
-	closeOnExec(_outPipe);
 	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, &_inPipe, &_outPipe, nullptr, Poco::PROCESS_NEW_GROUP));
 	start(DEFAULT_MAX_MESSAGE_SIZE);
 }
 
 
 ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment, std::size_t maxMessageSize):
+	_inPipe(privatePipe()),
+	_outPipe(privatePipe()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
 	_grace(5, 0),
 	_closed(false),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
-	closeOnExec(_inPipe);
-	closeOnExec(_outPipe);
 	const int options = Poco::PROCESS_NEW_GROUP | (environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
 	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, initialDirectory, &_inPipe, &_outPipe, nullptr, env, options));
 	start(maxMessageSize);
