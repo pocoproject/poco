@@ -520,6 +520,38 @@ void ProcessClientTest::testCloseEndsRequest()
 }
 
 
+void ProcessClientTest::testOverlappingClose()
+{
+	// The server ends after a grace period, in which the second close() comes.
+	ProcessClient client(serverPath(), mode("--interruptible"));
+	client.setGracePeriod(Poco::Timespan(0, 300000));
+	assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
+	int first = 0;
+	Poco::Thread closing;
+	closing.startFunc([&client, &first]()
+	{
+		first = client.close();
+	});
+	// Calls are refused from the moment the first close() begins.
+	bool refused = false;
+	while (!refused)
+	{
+		try
+		{
+			(void) client.callTool("echo");
+		}
+		catch (const Poco::IOException&)
+		{
+			refused = true;
+		}
+	}
+	const int second = client.close();
+	closing.join();
+	assertEqual(42, first);
+	assertEqual(42, second);
+}
+
+
 void ProcessClientTest::testProcessKeepsOutputOpen()
 {
 	// The server starts a process that keeps its standard output open and
@@ -646,6 +678,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testFloodBeforeTheReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerStopsReading);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsRequest);
+	CppUnit_addTest(pSuite, ProcessClientTest, testOverlappingClose);
 	CppUnit_addTest(pSuite, ProcessClientTest, testProcessKeepsOutputOpen);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCommandThatCannotRun);
 

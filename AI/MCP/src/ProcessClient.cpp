@@ -536,6 +536,8 @@ void ProcessClient::finish(std::thread& thread, bool ended)
 
 int ProcessClient::close()
 {
+	// Held until the server has ended: a second call finds its exit code.
+	Poco::FastMutex::ScopedLock closing(_closeMutex);
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		if (_closed) return _exitCode;

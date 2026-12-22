@@ -40,6 +40,7 @@ public:
 	void testFloodBeforeTheReply();
 	void testServerStopsReading();
 	void testCloseEndsRequest();
+	void testOverlappingClose();
 	void testProcessKeepsOutputOpen();
 	void testCommandThatCannotRun();
 

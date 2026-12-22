@@ -124,6 +124,8 @@ public:
 	int close();
 		/// Ends the server, as described above, and returns its exit code.
 		/// Does nothing but return the exit code if the client is closed.
+		/// While another thread closes the client, waits for it to finish and
+		/// returns the same exit code.
 		///
 		/// Can be called while another thread waits for the reply to a
 		/// request, which then fails at once with a Poco::IOException.
@@ -167,6 +169,7 @@ private:
 	std::unique_ptr<Poco::ProcessHandle> _pHandle;
 	std::thread _readerThread;
 	std::thread _writerThread;
+	Poco::FastMutex _closeMutex;
 	mutable Poco::FastMutex _mutex;
 	Poco::Timespan _grace;
 	bool _closed;
