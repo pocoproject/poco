@@ -1373,7 +1373,7 @@ static const flex_int16_t yy_chk[1965] =
 
 #define TOKEN(name) { return SQL_##name; }
 
-std::stringstream& get_strbuf() {
+static std::stringstream& get_strbuf() {
     static thread_local std::stringstream buf;
     return buf;
 }
