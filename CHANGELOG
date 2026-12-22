@@ -579,6 +579,11 @@ Bug Fixes and Improvements:
   no longer frees the buffer that MySQL writes the next row to. A query with more than one row
   wrote to freed memory. A compiled statement returns complete values after a column was widened.
 - GH #5626 Poco::Data: the function get_strbuf() of the SQL parser is not exported from the library.
+- GH #5640 Poco::Crypto::OpenSSLInitializer::uninitialize() keeps the settings of the OpenSSL
+  configuration file. After the last Poco::Net::Context or Crypto object was released, every
+  SSL_CTX created later in the process ignored settings such as MinProtocol and Ciphersuites.
+- GH #5640 Poco::Crypto::EVPPKey, RSAKey, ECKey, PKCS12Container and Poco::Net::Context read key,
+  PKCS #12 and DH parameters files without OPENSSL_Applink in the executable on Windows.
 - Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
   references only once, and limit the text and the number of unresolved references in the
   referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys
