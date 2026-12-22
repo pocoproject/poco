@@ -2522,6 +2522,43 @@ void OAuthTest::testAuthorizationResponseWithoutState()
 }
 
 
+void OAuthTest::testCodeNotShown()
+{
+	// Whatever is wrong with the answer of the browser, the exception does
+	// not show the code.
+	const std::string answers[] = {
+		REDIRECT + "?code=secret-code%",
+		REDIRECT + "?code=secret-code%2",
+		REDIRECT + "?code=secret-code%zz",
+		REDIRECT + "?code=secret-code&error_description=100%%20sure",
+		REDIRECT + "?code=secret-code",
+		REDIRECT + "?code=secret-code&state=another",
+		REDIRECT + "%?code=secret-code",
+		"http://127.0.0.1:99999/callback?code=secret-code",
+		"http://127.0.0.1:9/other?code=secret-code",
+		"secret-code"
+	};
+	AuthorizationHost host;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	for (const std::string& answer: answers)
+	{
+		OAuthClient oauth(Poco::URI(host.endpoint()), params, [&answer](const std::string&) { return answer; });
+		try
+		{
+			oauth.authorize(401, "Bearer scope=\"read\"");
+			fail("an answer that is not good must end the authorization: " + answer);
+		}
+		catch (const OAuthException& exc)
+		{
+			assertTrue(exc.displayText().find("secret-code") == std::string::npos);
+		}
+	}
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertTrue(host.tokenRequests.empty());
+}
+
+
 void OAuthTest::testMetadataFailureText()
 {
 	// The exception names the redacted metadata URL and the reason.
@@ -2881,6 +2918,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testWithoutOAuthClient);
 	CppUnit_addTest(pSuite, OAuthTest, testScopesAfterRefusal);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponseWithoutState);
+	CppUnit_addTest(pSuite, OAuthTest, testCodeNotShown);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataFailureText);
 	CppUnit_addTest(pSuite, OAuthTest, testEndpointRedacted);
 	CppUnit_addTest(pSuite, OAuthTest, testLastChallengeReported);

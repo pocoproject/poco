@@ -65,6 +65,7 @@ public:
 	void testWithoutOAuthClient();
 	void testScopesAfterRefusal();
 	void testAuthorizationResponseWithoutState();
+	void testCodeNotShown();
 	void testMetadataFailureText();
 	void testEndpointRedacted();
 	void testLastChallengeReported();

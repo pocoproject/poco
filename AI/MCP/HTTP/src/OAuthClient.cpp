@@ -1134,12 +1134,15 @@ Poco::URI OAuthClient::authorizationURL(const Server& server, const Registration
 std::string OAuthClient::authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt) const
 {
 	Poco::URI redirected;
+	Poco::URI::QueryParameters parameters;
 	try
 	{
 		redirected = Poco::URI(answer);
+		parameters = redirected.getQueryParameters();
 	}
 	catch (const Poco::SyntaxException&)
 	{
+		// Without the text of the exception, which may hold the code.
 		throw OAuthException("The answer of the authorization is not a URL");
 	}
 	const Poco::URI expected(_params.redirectURI);
@@ -1149,7 +1152,7 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 		throw OAuthException("The answer of the authorization did not come to the redirect URI of the client");
 	}
 	std::map<std::string, std::string> query;
-	for (const auto& parameter: redirected.getQueryParameters()) query.emplace(parameter.first, parameter.second);
+	for (const auto& parameter: parameters) query.emplace(parameter.first, parameter.second);
 
 	// An answer to another request, or one made up, is none.
 	if (!query.contains("state") || query.at("state") != attempt.state)
