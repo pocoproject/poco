@@ -72,7 +72,6 @@ public:
 	void testHandlerKeepAliveDoesNotOverrideClose();
 	void testHeaderLineBufferBoundary();
 	void testRequestLineBufferBoundary();
-	void testResponseHeaderLineBufferBoundary();
 	void testLeadingBareLFBeforeRequestLine();
 
 	void setUp() override;

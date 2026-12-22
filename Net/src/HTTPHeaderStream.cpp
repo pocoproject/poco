@@ -43,10 +43,8 @@ std::streamsize HTTPHeaderStreamBuf::readFromDevice(char* buffer, std::streamsiz
 	// read line-by-line; an empty line denotes the end of the headers.
 	static constexpr int eof = std::char_traits<char>::eof();
 
-	if (_end || length <= 0) return 0;
+	if (_end) return 0;
 
-	const bool atLineStart = _atLineStart;
-	const char* start = buffer;
 	std::streamsize n = 0;
 	int ch = _session.get();
 	while (ch != eof && ch != '\n' && n < length - 1)
@@ -57,16 +55,10 @@ std::streamsize HTTPHeaderStreamBuf::readFromDevice(char* buffer, std::streamsiz
 	if (ch != eof)
 	{
 		*buffer++ = (char) ch; ++n;
-		_atLineStart = (ch == '\n');
-		// Only a CRLF starting at a line boundary ends the headers;
-		// a trailing CRLF after a line that filled the buffer continues to the next header.
-		if (atLineStart && ch == '\n' && n == 2 && start[0] == '\r')
-			_end = true;
+		// A line longer than the buffer comes in parts; its last part can be a CR LF alone.
+		if (_atLineStart && n == 2 && buffer[-2] == '\r' && ch == '\n') _end = true;
 	}
-	else if (n > 0)
-	{
-		_atLineStart = false;
-	}
+	if (n > 0) _atLineStart = (ch == '\n');
 	return n;
 }
 

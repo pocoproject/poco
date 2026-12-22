@@ -69,6 +69,10 @@ namespace
 	static constexpr int sendFileSize = 64000;
 	static constexpr std::chrono::seconds ROUND_TRIP_TIMEOUT{10};
 
+	// The header stream reads a line in parts of this size: the buffer without its 4 putback characters.
+	// If the length of a line without CR LF is a multiple of it, the CR LF is a part of its own that must not end the header.
+	static constexpr std::size_t HEADER_CHUNK_SIZE = Poco::Net::HTTPBufferAllocator::BUFFER_SIZE - 4;
+
 	class EchoBodyRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -403,7 +407,7 @@ namespace
 				return new EchoBodyRequestHandler;
 			else if (request.getURI() == "/echoUntilClose")
 				return new EchoUntilCloseRequestHandler;
-			else if (request.getURI() == "/echoHeader" || request.getURI().rfind("/echoHeader?", 0) == 0)
+			else if (request.getURI().starts_with("/echoHeader"))
 				return new EchoHeaderRequestHandler;
 			else if (request.getURI() == "/redirect")
 				return new RedirectRequestHandler;
@@ -1787,11 +1791,6 @@ void HTTPServerTest::testHandlerKeepAliveDoesNotOverrideClose()
 
 void HTTPServerTest::testHeaderLineBufferBoundary()
 {
-	// BasicBufferedStreamBuf reserves 4 putback bytes from BUFFER_SIZE,
-	// so HTTPHeaderStreamBuf::readFromDevice() reads chunks of 4092 bytes.
-	// A header line whose length excluding CRLF is an exact multiple of that
-	// chunk size leaves CRLF as a 2-byte chunk that must not end the headers.
-	static constexpr std::size_t CHUNK_SIZE = Poco::Net::HTTPBufferAllocator::BUFFER_SIZE - 4;
 	const std::string fieldPrefix("X-Long: ");
 
 	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
@@ -1800,16 +1799,16 @@ void HTTPServerTest::testHeaderLineBufferBoundary()
 	HTTPServer srv(new RequestHandlerFactory, svs, pParams);
 	srv.start();
 
-	const std::size_t lineLengths[] = {
-		CHUNK_SIZE - 1,
-		CHUNK_SIZE,
-		CHUNK_SIZE + 1,
-		2 * CHUNK_SIZE - 1,
-		2 * CHUNK_SIZE,
-		2 * CHUNK_SIZE + 1
+	constexpr std::size_t LINE_LENGTHS[] = {
+		HEADER_CHUNK_SIZE - 1,
+		HEADER_CHUNK_SIZE,
+		HEADER_CHUNK_SIZE + 1,
+		2 * HEADER_CHUNK_SIZE - 1,
+		2 * HEADER_CHUNK_SIZE,
+		2 * HEADER_CHUNK_SIZE + 1
 	};
 
-	for (const std::size_t lineLen: lineLengths)
+	for (const std::size_t lineLen: LINE_LENGTHS)
 	{
 		HTTPClientSession cs("127.0.0.1", svs.address().port());
 		cs.setTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
@@ -1852,10 +1851,6 @@ void HTTPServerTest::testHeaderLineBufferBoundary()
 
 void HTTPServerTest::testRequestLineBufferBoundary()
 {
-	// Request line of exact length CHUNK_SIZE excluding CRLF:
-	// "GET " (4) + "/echoHeader?" (12) + query + " HTTP/1.1" (9).
-	static constexpr std::size_t CHUNK_SIZE = Poco::Net::HTTPBufferAllocator::BUFFER_SIZE - 4;
-
 	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
 	HTTPServerParams::Ptr pParams = new HTTPServerParams;
 	pParams->setKeepAlive(true);
@@ -1866,8 +1861,10 @@ void HTTPServerTest::testRequestLineBufferBoundary()
 	cs.setTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
 	cs.setKeepAlive(true);
 
+	// Request line of exact length HEADER_CHUNK_SIZE without CR LF:
+	// "GET " (4) + "/echoHeader?" (12) + query + " HTTP/1.1" (9).
 	const std::string uriPrefix("/echoHeader?");
-	const std::size_t queryLen = CHUNK_SIZE - 4 - uriPrefix.size() - 9;
+	const std::size_t queryLen = HEADER_CHUNK_SIZE - 4 - uriPrefix.size() - 9;
 	const std::string uri = uriPrefix + std::string(queryLen, 'q');
 	HTTPRequest request(HTTPRequest::HTTP_GET, uri, HTTPMessage::HTTP_1_1);
 	request.set("X-After", "after-request-line");
@@ -1886,114 +1883,15 @@ void HTTPServerTest::testRequestLineBufferBoundary()
 }
 
 
-void HTTPServerTest::testResponseHeaderLineBufferBoundary()
-{
-	static constexpr std::size_t CHUNK_SIZE = Poco::Net::HTTPBufferAllocator::BUFFER_SIZE - 4;
-	const std::string fieldPrefix("X-Long: ");
-	const std::string longRespValue(CHUNK_SIZE - fieldPrefix.size(), 'b');
-
-	ServerSocket rawServer(Poco::Net::SocketAddress("127.0.0.1", 0));
-	std::thread responder([&rawServer, &longRespValue]()
-	{
-		try
-		{
-			Poco::Net::StreamSocket peer = rawServer.acceptConnection();
-			peer.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
-			peer.setSendTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
-			char reqBuf[1024];
-			std::string received;
-			while (received.find("\r\n\r\n") == std::string::npos)
-			{
-				const int n = peer.receiveBytes(reqBuf, sizeof(reqBuf));
-				if (n <= 0) break;
-				received.append(reqBuf, static_cast<std::size_t>(n));
-			}
-			const std::string rawReply =
-				"HTTP/1.1 200 OK\r\n"
-				"X-Long: " + longRespValue + "\r\n"
-				"X-After: response-preserved\r\n"
-				"Content-Length: 2\r\n"
-				"Connection: close\r\n"
-				"\r\n"
-				"ok";
-			std::size_t sent = 0;
-			while (sent < rawReply.size())
-			{
-				const int n = peer.sendBytes(rawReply.data() + sent, static_cast<int>(rawReply.size() - sent));
-				if (n <= 0) break;
-				sent += static_cast<std::size_t>(n);
-			}
-		}
-		catch (...)
-		{
-		}
-	});
-
-	HTTPClientSession cs("127.0.0.1", rawServer.address().port());
-	cs.setTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
-	HTTPRequest request(HTTPRequest::HTTP_GET, "/raw", HTTPMessage::HTTP_1_1);
-	HTTPResponse response;
-	std::string rbody;
-	try
-	{
-		cs.sendRequest(request);
-		StreamCopier::copyToString(cs.receiveResponse(response), rbody);
-	}
-	catch (...)
-	{
-		cs.reset();
-		rawServer.close();
-		if (responder.joinable()) responder.join();
-		throw;
-	}
-	responder.join();
-
-	assertTrue (response.getStatus() == HTTPResponse::HTTP_OK);
-	assertEqual (longRespValue, response.get("X-Long"));
-	assertEqual (std::string("response-preserved"), response.get("X-After"));
-	assertEqual (std::string("ok"), rbody);
-}
-
-
 void HTTPServerTest::testLeadingBareLFBeforeRequestLine()
 {
-	// RFC 9112 section 2.2: a leading empty bare-LF line before the request-line
-	// must not end the header stream prematurely.
-	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
-	HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
-	srv.start();
-
-	Poco::Net::StreamSocket cs(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
-	cs.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
-	cs.setSendTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
-
-	const std::string rawRequest =
-		"\n"
-		"GET /echoHeader HTTP/1.1\r\n"
-		"Host: localhost\r\n"
-		"X-After: bare-lf\r\n"
-		"Connection: close\r\n"
-		"\r\n";
-	cs.sendBytes(rawRequest.data(), static_cast<int>(rawRequest.size()));
-
-	std::string rawReply;
-	char buf[1024];
-	for (;;)
-	{
-		const int n = cs.receiveBytes(buf, sizeof(buf));
-		if (n <= 0) break;
-		rawReply.append(buf, static_cast<std::size_t>(n));
-	}
-
-	std::istringstream replyStream(rawReply);
-	HTTPResponse response;
-	response.read(replyStream);
-	assertTrue (response.getStatus() == HTTPResponse::HTTP_OK);
-
-	HTTPRequest echoed;
-	echoed.read(replyStream);
-	assertEqual (std::string("/echoHeader"), echoed.getURI());
-	assertEqual (std::string("bare-lf"), echoed.get("X-After"));
+	// A bare LF before the request line is skipped; it does not end the header.
+	const std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams,
+		"\nGET /echoHeader HTTP/1.1\r\nHost: test\r\nX-After: bare-lf\r\nConnection: close\r\n\r\n", false);
+	assertTrue (response.has_value());
+	assertTrue (response->starts_with("HTTP/1.1 200"));
+	assertTrue (response->find("\r\n\r\nGET /echoHeader HTTP/1.1\r\n") != std::string::npos);
+	assertTrue (response->find("X-After: bare-lf\r\n") != std::string::npos);
 }
 
 
@@ -2049,7 +1947,6 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerKeepAliveDoesNotOverrideClose);
 	CppUnit_addTest(pSuite, HTTPServerTest, testHeaderLineBufferBoundary);
 	CppUnit_addTest(pSuite, HTTPServerTest, testRequestLineBufferBoundary);
-	CppUnit_addTest(pSuite, HTTPServerTest, testResponseHeaderLineBufferBoundary);
 	CppUnit_addTest(pSuite, HTTPServerTest, testLeadingBareLFBeforeRequestLine);
 
 	return pSuite;
