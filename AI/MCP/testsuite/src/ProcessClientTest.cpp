@@ -31,6 +31,7 @@
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <pthread.h>
 #include <signal.h>
+#include <sys/wait.h>
 #endif
 
 
@@ -62,6 +63,41 @@ namespace
 	private:
 		sigset_t _saved;
 	};
+
+
+	class IgnoredChildSignal
+		/// Ignores SIGCHLD while it lives, so that the system keeps no exit
+		/// code of a process this one launches.
+	{
+	public:
+		POCO_NODISCARD_CTOR IgnoredChildSignal();
+		~IgnoredChildSignal();
+
+		IgnoredChildSignal(const IgnoredChildSignal&) = delete;
+		IgnoredChildSignal(IgnoredChildSignal&&) = delete;
+		IgnoredChildSignal& operator = (const IgnoredChildSignal&) = delete;
+		IgnoredChildSignal& operator = (IgnoredChildSignal&&) = delete;
+
+	private:
+		struct sigaction _previousAction{};
+	};
+
+
+	IgnoredChildSignal::IgnoredChildSignal()
+	{
+		struct sigaction ignoreAction{};
+		ignoreAction.sa_handler = SIG_IGN;
+		// No :: prefix: macOS defines sigemptyset() as a macro.
+		sigemptyset(&ignoreAction.sa_mask);
+		if (::sigaction(SIGCHLD, &ignoreAction, &_previousAction) != 0)
+			throw Poco::SystemException("sigaction(SIGCHLD)");
+	}
+
+
+	IgnoredChildSignal::~IgnoredChildSignal()
+	{
+		(void) ::sigaction(SIGCHLD, &_previousAction, nullptr);
+	}
 #endif
 
 
@@ -303,6 +339,47 @@ void ProcessClientTest::testTerminationRequest()
 }
 
 
+void ProcessClientTest::testServerCollectedElsewhere()
+{
+	// An application that collects its children itself takes the exit code of
+	// the server away. No signal goes to the process id then, nor to the
+	// process group, where a process the server started still runs.
+#if defined(POCO_OS_FAMILY_UNIX)
+	ProcessClient client(serverPath(), std::vector<std::string>());
+	client.setGracePeriod(Poco::Timespan(0, 200000));
+	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
+	const Poco::Process::PID pid = client.id();
+	Poco::Process::kill(pid);
+	int status = 0;
+	assertEqual(pid, ::waitpid(pid, &status, 0));
+	assertEqual(-1, client.close());
+	assertTrue(Poco::Process::isRunning(lingering));
+	Poco::Process::kill(lingering);
+	// A second close returns the same.
+	assertEqual(-1, client.close());
+#endif
+}
+
+
+void ProcessClientTest::testIgnoredChildSignal()
+{
+	// The exit code of the server is lost, whether it ends by itself or is
+	// killed, but close() returns once the server has ended.
+#if defined(POCO_OS_FAMILY_UNIX)
+	const IgnoredChildSignal ignored;
+	for (const std::string argument: {"", "--stubborn"})
+	{
+		ProcessClient client(serverPath(), mode(argument));
+		client.setGracePeriod(Poco::Timespan(0, 200000));
+		assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
+		const Poco::Process::PID pid = client.id();
+		assertEqual(-1, client.close());
+		assertTrue(!Poco::Process::isRunning(pid));
+	}
+#endif
+}
+
+
 void ProcessClientTest::testEnvironmentAndDirectory()
 {
 	Poco::TemporaryFile directory;
@@ -514,6 +591,8 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsServer);
 	CppUnit_addTest(pSuite, ProcessClientTest, testStubbornServerIsKilled);
 	CppUnit_addTest(pSuite, ProcessClientTest, testTerminationRequest);
+	CppUnit_addTest(pSuite, ProcessClientTest, testServerCollectedElsewhere);
+	CppUnit_addTest(pSuite, ProcessClientTest, testIgnoredChildSignal);
 	CppUnit_addTest(pSuite, ProcessClientTest, testEnvironmentAndDirectory);
 	CppUnit_addTest(pSuite, ProcessClientTest, testClearedEnvironment);
 	CppUnit_addTest(pSuite, ProcessClientTest, testOversizedLine);

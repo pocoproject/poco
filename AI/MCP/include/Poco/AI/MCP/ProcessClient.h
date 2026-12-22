@@ -26,6 +26,7 @@
 #include "Poco/Timespan.h"
 #include "Poco/Clock.h"
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -123,6 +124,13 @@ public:
 	int close();
 		/// Ends the server, as described above, and returns its exit code.
 		/// Does nothing but return the exit code if the client is closed.
+		///
+		/// Returns -1 if the exit code is lost, because this process ignores
+		/// SIGCHLD or collects its children itself (see
+		/// Poco::ProcessHandle::wait()). The server has ended then, and is
+		/// sent no signal: its process id may belong to another process.
+		/// Returns -1 as well for a server that runs as another user, if it
+		/// does not end by itself and this process is not allowed to kill it.
 
 protected:
 	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
@@ -141,8 +149,8 @@ private:
 	bool send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait);
 	void abandon(const Id& id);
 	void requestTermination();
-	void kill();
-	int waitForExit(const Poco::Timespan& timeout);
+	[[nodiscard]] int kill();
+	[[nodiscard]] std::optional<int> waitForExit(const Poco::Timespan& timeout);
 	void finish(std::thread& thread, bool ended);
 
 	ProcessClient(const ProcessClient&) = delete;

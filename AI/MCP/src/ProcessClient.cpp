@@ -23,6 +23,7 @@
 #include <deque>
 #include <utility>
 #if defined(POCO_OS_FAMILY_UNIX)
+#include <cerrno>
 #include <pthread.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -32,6 +33,13 @@
 
 
 namespace Poco::AI::MCP {
+
+
+namespace
+{
+	constexpr int UNKNOWN_EXIT_CODE = -1;
+		/// What close() returns when it cannot get the exit code of the server.
+}
 
 
 struct ProcessClient::Reader
@@ -84,7 +92,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_pWriter(std::make_shared<Writer>()),
 	_grace(5, 0),
 	_closed(false),
-	_exitCode(-1)
+	_exitCode(UNKNOWN_EXIT_CODE)
 {
 	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, &_inPipe, &_outPipe, nullptr, Poco::PROCESS_NEW_GROUP));
 	start(DEFAULT_MAX_MESSAGE_SIZE);
@@ -96,7 +104,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_pWriter(std::make_shared<Writer>()),
 	_grace(5, 0),
 	_closed(false),
-	_exitCode(-1)
+	_exitCode(UNKNOWN_EXIT_CODE)
 {
 	const int options = Poco::PROCESS_NEW_GROUP | (environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
 	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, initialDirectory, &_inPipe, &_outPipe, nullptr, env, options));
@@ -136,8 +144,7 @@ void ProcessClient::start(std::size_t maxMessageSize)
 	catch (...)
 	{
 		// The server must not outlive a client that could not be made.
-		kill();
-		(void) _pHandle->wait();
+		if (!waitForExit(Poco::Timespan()).has_value()) (void) kill();
 		if (_readerThread.joinable()) _readerThread.detach();
 		throw;
 	}
@@ -449,13 +456,15 @@ void ProcessClient::requestTermination()
 }
 
 
-void ProcessClient::kill()
+int ProcessClient::kill()
 {
+	// A server that this process is not allowed to kill, as it runs as
+	// another user, is not waited for: it may never end.
 #if defined(POCO_OS_FAMILY_UNIX)
 	// The server itself as well, should it have moved to another group.
 	const pid_t pid = static_cast<pid_t>(_pHandle->id());
 	::killpg(pid, SIGKILL);
-	::kill(pid, SIGKILL);
+	if (::kill(pid, SIGKILL) != 0 && errno == EPERM) return UNKNOWN_EXIT_CODE;
 #else
 	try
 	{
@@ -464,21 +473,41 @@ void ProcessClient::kill()
 		// name another process.
 		Poco::Process::kill(_pHandle->id());
 	}
+	catch (const Poco::NoPermissionException&)
+	{
+		return UNKNOWN_EXIT_CODE;
+	}
 	catch (const Poco::Exception&)
 	{
 	}
 #endif
+	try
+	{
+		return _pHandle->wait();
+	}
+	catch (const Poco::SystemException&)
+	{
+		return UNKNOWN_EXIT_CODE;
+	}
 }
 
 
-int ProcessClient::waitForExit(const Poco::Timespan& timeout)
+std::optional<int> ProcessClient::waitForExit(const Poco::Timespan& timeout)
 {
 	const Poco::Clock start;
 	for (;;)
 	{
-		const int rc = _pHandle->tryWait();
-		if (rc != -1) return rc;
-		if (start.isElapsed(timeout.totalMicroseconds())) return -1;
+		try
+		{
+			const int rc = _pHandle->tryWait();
+			if (rc != -1) return rc;
+		}
+		catch (const Poco::SystemException&)
+		{
+			// The server has ended, and its exit code is lost.
+			return UNKNOWN_EXIT_CODE;
+		}
+		if (start.isElapsed(timeout.totalMicroseconds())) return std::nullopt;
 		Poco::Thread::sleep(10);
 	}
 }
@@ -521,17 +550,13 @@ int ProcessClient::close()
 		}
 		inputClosed = _pWriter->ended;
 	}
-	int rc = inputClosed ? waitForExit(grace) : -1;
-	if (rc == -1)
+	std::optional<int> exitCode = waitForExit(inputClosed ? grace : Poco::Timespan());
+	if (!exitCode.has_value())
 	{
 		requestTermination();
-		rc = waitForExit(grace);
+		exitCode = waitForExit(grace);
 	}
-	if (rc == -1)
-	{
-		kill();
-		rc = _pHandle->wait();
-	}
+	const int rc = exitCode.has_value() ? *exitCode : kill();
 
 	// The reader ends when the server's standard output closes, and the
 	// writer once its last write fails or completes; a process the server
