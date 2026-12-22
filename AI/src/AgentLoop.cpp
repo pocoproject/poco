@@ -380,7 +380,10 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			}
 			if (failure != FailureCode::NONE)
 			{
+				// There is no stop value of this call.
 				done.stopReason = StopReason::FAILURE;
+				done.stopDetail.clear();
+				done.explanation.clear();
 				if (pCallbackFailure) std::rethrow_exception(pCallbackFailure);
 				emitFailure(onEvent, failure, "LLM error: " + failureText);
 				break;
@@ -496,9 +499,12 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 				throw;
 			}
 			if (finalRound || !cut.empty()) break;
+			// Without the next call the run gets no answer, also if the server
+			// said "stop" beside the tool calls.
+			if (cancellation.cancelled()) done.stopReason = StopReason::CANCELLED;
 		}
-		// A run cancelled before its first call, or between the tools and the
-		// next call, got no answer.
+		// Nor does a run that is cancelled before its first call, or while its
+		// tool calls are refused.
 		if (cancellation.cancelled() && (done.stopReason == StopReason::UNKNOWN || done.stopReason == StopReason::TOOL_USE))
 		{
 			done.stopReason = StopReason::CANCELLED;

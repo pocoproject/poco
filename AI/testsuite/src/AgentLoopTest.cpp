@@ -463,27 +463,33 @@ void AgentLoopTest::testCancelled()
 void AgentLoopTest::testCancelDuringTools()
 {
 	// The run is cancelled once the model has asked for two tools: neither
-	// runs, both get a result, so that the conversation stays valid.
-	Cancellation cancellation;
-	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"echo", "echo"}), text("never")}, &cancellation);
-	ToolRegistry registry;
-	int runs = 0;
-	registerEcho(registry, "echo", &runs);
-	AgentLoop loop(pProvider, registry);
-	Array conversation = userTurn("go");
-	Recorder recorder;
-	loop.run(conversation, "", recorder.callback(), cancellation);
+	// runs, both get a result, so that the conversation stays valid. Some
+	// servers say "stop" beside tool calls.
+	for (const StopReason stopReason: {StopReason::TOOL_USE, StopReason::END_TURN})
+	{
+		Cancellation cancellation;
+		Step calls = tools({"echo", "echo"});
+		calls.stopReason = stopReason;
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{calls, text("never")}, &cancellation);
+		ToolRegistry registry;
+		int runs = 0;
+		registerEcho(registry, "echo", &runs);
+		AgentLoop loop(pProvider, registry);
+		Array conversation = userTurn("go");
+		Recorder recorder;
+		loop.run(conversation, "", recorder.callback(), cancellation);
 
-	assertEqual(0, runs);
-	assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
-	assertEqual(4u, static_cast<unsigned>(conversation.size()));
-	assertTrue(conversation.getObject(2)->getValue<bool>("error"));
-	assertTrue(conversation.getObject(3)->getValue<bool>("error"));
-	// Every call is reported, with its result.
-	assertEqual(2, recorder.count(AgentEvent::Type::TOOL_CALL));
-	assertEqual(2, recorder.count(AgentEvent::Type::TOOL_RESULT));
-	assertEqual(1, recorder.count(AgentEvent::Type::DONE));
-	assertTrue(recorder.events.back().stopReason == StopReason::CANCELLED);
+		assertEqual(0, runs);
+		assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
+		assertEqual(4u, static_cast<unsigned>(conversation.size()));
+		assertTrue(conversation.getObject(2)->getValue<bool>("error"));
+		assertTrue(conversation.getObject(3)->getValue<bool>("error"));
+		// Every call is reported, with its result.
+		assertEqual(2, recorder.count(AgentEvent::Type::TOOL_CALL));
+		assertEqual(2, recorder.count(AgentEvent::Type::TOOL_RESULT));
+		assertEqual(1, recorder.count(AgentEvent::Type::DONE));
+		assertTrue(recorder.events.back().stopReason == StopReason::CANCELLED);
+	}
 }
 
 
@@ -1304,6 +1310,20 @@ void AgentLoopTest::testDoneCarriesTheOutcome()
 	assertEqual(Poco::UInt64(30), done.usage.inputTokens);
 	assertEqual(Poco::UInt64(5), done.usage.outputTokens);
 	assertEqual(Poco::UInt64(16), done.usage.cachedInputTokens);
+
+	// A call that reaches no server has no stop value: DONE does not give that
+	// of the call before.
+	first.stopDetail = "tool_calls";
+	first.explanation = "calls a tool";
+	Step lost;
+	lost.throwException = true;
+	AgentLoop failing(std::make_shared<ScriptedProvider>(std::vector<Step>{first, lost}), registry);
+	Array lostConversation = userTurn("go");
+	Recorder failure;
+	failing.run(lostConversation, "", failure.callback());
+	assertTrue(failure.events.back().stopReason == StopReason::FAILURE);
+	assertEqual(std::string(), failure.events.back().stopDetail);
+	assertEqual(std::string(), failure.events.back().explanation);
 }
 
 
