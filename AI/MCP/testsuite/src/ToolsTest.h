@@ -24,6 +24,7 @@ public:
 	void testToolsList();
 	void testSchemasAreCopied();
 	void testConcurrentReplies();
+	void testKeptResultIsExtended();
 	void testToolsCall();
 	void testCallErrors();
 	void testHandlerThrowIsToolError();
@@ -34,6 +35,8 @@ public:
 	void testHeaderAnnotations();
 	void testToolResultForms();
 	void testToolResultFromObject();
+	void testToolResultCopied();
+	void testToolResultMoved();
 
 	void setUp() override;
 	void tearDown() override;

@@ -13,24 +13,20 @@
 
 
 #include "JSONCopy.h"
-#include "Poco/JSON/Array.h"
 #include <typeinfo>
 
 
 namespace Poco::AI::MCP {
 
 
-namespace
+Poco::JSON::Array::Ptr copyArray(const Poco::JSON::Array& array)
 {
-	Poco::JSON::Array::Ptr copyArray(const Poco::JSON::Array& array)
+	Poco::JSON::Array::Ptr pCopy = new Poco::JSON::Array;
+	for (const auto& element: array)
 	{
-		Poco::JSON::Array::Ptr pCopy = new Poco::JSON::Array;
-		for (const auto& element: array)
-		{
-			pCopy->add(copyValue(element));
-		}
-		return pCopy;
+		pCopy->add(copyValue(element));
 	}
+	return pCopy;
 }
 
 

@@ -24,6 +24,8 @@
 #include <limits>
 #include <string>
 #include <algorithm>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 
@@ -82,6 +84,13 @@ namespace
 	std::string firstText(const Object::Ptr& pResult)
 	{
 		return pResult->getArray("content")->getObject(0)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] std::string textOf(const ToolResult& toolResult, unsigned index)
+		/// The text of a block of the result.
+	{
+		return toolResult.content()->getObject(index)->getValue<std::string>("text");
 	}
 }
 
@@ -170,6 +179,50 @@ void ToolsTest::testConcurrentReplies()
 	}
 	for (auto& pThread: threads) pThread->join();
 	assertEqual(0, mismatches.load());
+}
+
+
+void ToolsTest::testKeptResultIsExtended()
+{
+	// A tool that keeps a result and adds to a copy of it: every caller gets
+	// what the tool keeps and its own part, also when calls run at the same
+	// time.
+	Server server;
+	ToolResult kept;
+	kept.addText("The accounts:");
+	server.registerTool("balance", "Keeps the first line of its answer.", nullptr,
+		[kept](const Object::Ptr& pArgs)
+		{
+			ToolResult toolResult(kept);
+			toolResult.addText(pArgs->getValue<std::string>("user"));
+			return toolResult;
+		});
+	const auto answered = [&server](const std::string& user)
+	{
+		Object::Ptr pArgs = new Object;
+		pArgs->set("user", user);
+		const Array::Ptr pContent = result(callTool(server, 1, std::string("balance"), pArgs))->getArray("content");
+		return pContent->size() == 2 && pContent->getObject(1)->getValue<std::string>("text") == user;
+	};
+	assertTrue(answered("alice"));
+	assertTrue(answered("bob"));
+
+	std::atomic<int> failures(0);
+	std::vector<std::unique_ptr<Poco::Thread>> threads;
+	for (int t = 0; t < 4; ++t)
+	{
+		threads.push_back(std::make_unique<Poco::Thread>());
+		threads.back()->startFunc([&answered, &failures, t]()
+		{
+			const std::string user = "user " + std::to_string(t);
+			for (int i = 0; i < 50; ++i)
+			{
+				if (!answered(user)) ++failures;
+			}
+		});
+	}
+	for (auto& pThread: threads) pThread->join();
+	assertEqual(0, failures.load());
 }
 
 
@@ -609,6 +662,96 @@ void ToolsTest::testToolResultFromObject()
 }
 
 
+void ToolsTest::testToolResultCopied()
+{
+	ToolResult original;
+	original.addText("first").setError();
+	original.setStructuredContent(parse("{\"list\":[1,2]}"));
+
+	// A copy has what the original has, and shares neither the array, nor a
+	// block, nor the structured content.
+	ToolResult copy(original);
+	assertTrue(copy.isError());
+	assertTrue(copy.hasStructuredContent());
+	assertEqual(std::string("first"), textOf(copy, 0));
+	copy.addText("second");
+	copy.content()->getObject(0)->set("text", "changed");
+	copy.structuredContent().extract<Object::Ptr>()->getArray("list")->add(3);
+	assertEqual(std::size_t(2), copy.content()->size());
+	assertEqual(std::size_t(1), original.content()->size());
+	assertEqual(std::string("first"), textOf(original, 0));
+	assertEqual(std::size_t(2), original.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
+
+	ToolResult assigned = ToolResult::error("replaced");
+	assigned = copy;
+	assigned.addText("third");
+	assigned.content()->getObject(0)->set("text", "changed again");
+	assigned.structuredContent().extract<Object::Ptr>()->getArray("list")->clear();
+	assertEqual(std::size_t(3), assigned.content()->size());
+	assertEqual(std::size_t(2), copy.content()->size());
+	assertEqual(std::string("changed"), textOf(copy, 0));
+	assertEqual(std::size_t(3), copy.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
+
+	const ToolResult& same = copy;
+	copy = same;
+	assertEqual(std::size_t(2), copy.content()->size());
+	assertEqual(std::string("second"), textOf(copy, 1));
+
+	// A copy of a result without structured content has none.
+	copy = ToolResult();
+	assertFalse(ToolResult(copy).hasStructuredContent());
+	assertFalse(ToolResult(copy).isError());
+}
+
+
+void ToolsTest::testToolResultMoved()
+{
+	static_assert(std::is_nothrow_move_constructible_v<ToolResult>);
+	static_assert(std::is_nothrow_move_assignable_v<ToolResult>);
+
+	// A move takes the content along without a copy.
+	ToolResult original;
+	original.addText("text").setStructuredContent(42);
+	const Array::Ptr pContent = original.content();
+	ToolResult moved(std::move(original));
+	assertTrue(moved.content() == pContent);
+	assertEqual(42, moved.structuredContent().convert<int>());
+
+	// What is left has no content array, and says so.
+	assertTrue(original.content().isNull());
+	try
+	{
+		original.addText("more");
+		fail("a result that was moved from must take no block");
+	}
+	catch (const Poco::NullPointerException&)
+	{
+	}
+	try
+	{
+		(void) original.toObject();
+		fail("a result that was moved from must not be serialized");
+	}
+	catch (const Poco::NullPointerException&)
+	{
+	}
+	const ToolResult copy(original);
+	assertTrue(copy.content().isNull());
+
+	// It takes the content of another result, by copy or by move.
+	original = moved;
+	original.addText("more");
+	assertEqual(std::size_t(2), original.content()->size());
+	assertEqual(std::size_t(1), moved.content()->size());
+	ToolResult assigned;
+	assigned = std::move(moved);
+	assertTrue(assigned.content() == pContent);
+	assertTrue(moved.content().isNull());
+	moved = ToolResult::error("used again");
+	assertEqual(std::string("used again"), textOf(moved, 0));
+}
+
+
 void ToolsTest::setUp()
 {
 }
@@ -626,6 +769,7 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testToolsList);
 	CppUnit_addTest(pSuite, ToolsTest, testSchemasAreCopied);
 	CppUnit_addTest(pSuite, ToolsTest, testConcurrentReplies);
+	CppUnit_addTest(pSuite, ToolsTest, testKeptResultIsExtended);
 	CppUnit_addTest(pSuite, ToolsTest, testToolsCall);
 	CppUnit_addTest(pSuite, ToolsTest, testCallErrors);
 	CppUnit_addTest(pSuite, ToolsTest, testHandlerThrowIsToolError);
@@ -636,6 +780,8 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotations);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultForms);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultFromObject);
+	CppUnit_addTest(pSuite, ToolsTest, testToolResultCopied);
+	CppUnit_addTest(pSuite, ToolsTest, testToolResultMoved);
 
 	return pSuite;
 }

@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/ToolResult.h"
+#include "JSONCopy.h"
 #include "Poco/Exception.h"
 
 
@@ -25,6 +26,14 @@ namespace
 	{
 		return pBlock != nullptr && pBlock->get("type").isString();
 	}
+
+
+	[[nodiscard]] Poco::JSON::Array::Ptr copyContent(const Poco::JSON::Array::Ptr& pContent)
+		/// A deep copy of the content blocks; null for a result that was moved
+		/// from.
+	{
+		return pContent != nullptr ? copyArray(*pContent) : Poco::JSON::Array::Ptr();
+	}
 }
 
 
@@ -34,6 +43,34 @@ ToolResult::ToolResult():
 	_isError(false)
 {
 }
+
+
+ToolResult::ToolResult(const ToolResult& other):
+	_pContent(copyContent(other._pContent)),
+	_structuredContent(copyValue(other._structuredContent)),
+	_hasStructuredContent(other._hasStructuredContent),
+	_isError(other._isError)
+{
+}
+
+
+ToolResult::ToolResult(ToolResult&& other) noexcept = default;
+
+
+ToolResult::~ToolResult() = default;
+
+
+ToolResult& ToolResult::operator = (const ToolResult& other)
+{
+	if (&other != this)
+	{
+		*this = ToolResult(other);
+	}
+	return *this;
+}
+
+
+ToolResult& ToolResult::operator = (ToolResult&& other) noexcept = default;
 
 
 ToolResult ToolResult::error(const std::string& text)
@@ -134,6 +171,10 @@ ToolResult& ToolResult::removeStructuredContent()
 
 Poco::JSON::Object::Ptr ToolResult::toObject() const
 {
+	if (_pContent == nullptr)
+	{
+		throw Poco::NullPointerException("Tool result that was moved from");
+	}
 	Poco::JSON::Object::Ptr pObject = new Poco::JSON::Object;
 	pObject->set("content", _pContent);
 	if (_hasStructuredContent)
