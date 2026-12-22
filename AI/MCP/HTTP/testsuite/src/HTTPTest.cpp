@@ -52,6 +52,7 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/Mutex.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/Clock.h"
 #include "Poco/Timestamp.h"
 #include <atomic>
@@ -224,27 +225,6 @@ namespace
 		/// The timeout, in seconds, of a call that must not wait for it.
 
 
-	[[nodiscard]] bool endsEarly(const Poco::Clock& start)
-		/// Returns true if what began at start has not waited for the
-		/// LONG_TIMEOUT: half of it is enough for a TLS handshake on a machine
-		/// under load.
-	{
-		return start.elapsed() < LONG_TIMEOUT * Poco::Clock::resolution() / 2;
-	}
-
-
-	[[nodiscard]] bool callsTwiceInTime(HTTPClient& client)
-		/// Calls the tool twice and returns true if neither call has waited
-		/// for the end of its reply.
-	{
-		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
-		const Poco::Clock start;
-		(void) client.callTool("echo", args("{\"message\":\"one\"}"));
-		(void) client.callTool("echo", args("{\"message\":\"two\"}"));
-		return endsEarly(start);
-	}
-
-
 	void sendObject(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& json)
 	{
 		response.setStatusAndReason(status);
@@ -395,6 +375,24 @@ namespace
 		// A TCP close also reads as 0; only a close_notify alert lets
 		// shutdown() return 1.
 		return socket.shutdown() == 1;
+	}
+
+
+	void streamToFirstRequest(TestHTTPHost& host, const std::string& stream, bool& endedByAlert)
+		/// Has the host answer its first request with an event stream that it
+		/// does not end, and note whether the client ends that connection with
+		/// a close_notify alert, which would wait for the one of the host. The
+		/// result is valid when the host has ended.
+	{
+		host.setInterceptor([&host, stream, &endedByAlert](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse&)
+		{
+			if (host.requests() > 1) return false;
+			Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+			const std::string answer("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n" + stream);
+			socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
+			endedByAlert = endsByAlert(socket);
+			return true;
+		});
 	}
 
 
@@ -862,26 +860,28 @@ void HTTPTest::testBrokenEvent()
 
 void HTTPTest::testBrokenEventOverTLS()
 {
-	// The call ends at once over TLS too: an orderly end of the connection
-	// would wait for the host, which keeps the stream open.
+	// The call ends at once over TLS too, although the host keeps the stream
+	// open.
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 	Server server;
 	buildServer(server);
-	TestHTTPHost host(server);
-	host.setFault(TestHTTPHost::FAULT_BROKEN_EVENT);
-	host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
-	HTTPClient client(secureURL(host), secureSession);
-	client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
-	const Poco::Clock start;
-	try
+	bool endedByAlert = false;
 	{
-		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
-		fail("a message that cannot be parsed must throw");
+		TestHTTPHost host(server);
+		streamToFirstRequest(host, "9\r\ndata: {\n\n\r\n", endedByAlert);
+		host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+		HTTPClient client(secureURL(host), secureSession);
+		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		try
+		{
+			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+			fail("a message that cannot be parsed must throw");
+		}
+		catch (const Poco::ProtocolException&)
+		{
+		}
 	}
-	catch (const Poco::ProtocolException&)
-	{
-	}
-	assertTrue(endsEarly(start));
+	assertFalse(endedByAlert);
 #endif
 }
 
@@ -1064,8 +1064,8 @@ void HTTPTest::testKeptAfterEventStream()
 void HTTPTest::testOpenEventStream()
 {
 	// The host keeps the stream open after the reply, or sends only half of
-	// its end. The client returns the reply at once, over TLS too, and takes
-	// another connection for the next request.
+	// its end. The client returns the reply without waiting for more, and
+	// takes another connection for the next request.
 	for (const TestHTTPHost::Fault fault: {TestHTTPHost::FAULT_STREAM_STAYS, TestHTTPHost::FAULT_STREAM_HALF_ENDS})
 	{
 		Server server;
@@ -1074,18 +1074,40 @@ void HTTPTest::testOpenEventStream()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		assertTrue(callsTwiceInTime(client));
+		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		const Poco::Clock start;
+		assertEqual(std::string("one"), firstText(client.callTool("echo", args("{\"message\":\"one\"}"))));
+		assertEqual(std::string("two"), firstText(client.callTool("echo", args("{\"message\":\"two\"}"))));
+		assertTrue(start.elapsed() < LONG_TIMEOUT * Poco::Clock::resolution() / 2);
 		assertEqual(2, host.connections());
-
-#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
-		TestHTTPHost secureHost(server);
-		secureHost.setFault(fault);
-		secureHost.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
-		HTTPClient secureClient(secureURL(secureHost), secureSession);
-		assertTrue(callsTwiceInTime(secureClient));
-		assertEqual(2, secureHost.connections());
-#endif
 	}
+}
+
+
+void HTTPTest::testOpenEventStreamOverTLS()
+{
+	// Over TLS the client does not wait for the end of the connection either.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const std::string event = "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}}\n\n";
+	const std::string chunk = Poco::NumberFormatter::formatHex(static_cast<Poco::UInt64>(event.size())) + "\r\n" + event + "\r\n";
+	for (const std::string& stream: {chunk, chunk + "0\r\n"})
+	{
+		Server server;
+		buildServer(server);
+		bool endedByAlert = false;
+		{
+			TestHTTPHost host(server);
+			streamToFirstRequest(host, stream, endedByAlert);
+			host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+			HTTPClient client(secureURL(host), secureSession);
+			client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+			assertEqual(std::string("one"), firstText(client.callTool("echo", args("{\"message\":\"one\"}"))));
+			assertEqual(std::string("two"), firstText(client.callTool("echo", args("{\"message\":\"two\"}"))));
+			assertEqual(2, host.connections());
+		}
+		assertFalse(endedByAlert);
+	}
+#endif
 }
 
 
@@ -1866,6 +1888,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testDeadlineOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testKeptAfterEventStream);
 	CppUnit_addTest(pSuite, HTTPTest, testOpenEventStream);
+	CppUnit_addTest(pSuite, HTTPTest, testOpenEventStreamOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testStaleKeepAlive);
 	CppUnit_addTest(pSuite, HTTPTest, testLostAnswerNotRepeated);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyUnauthorized);

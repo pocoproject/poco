@@ -42,6 +42,7 @@ public:
 	void testDeadlineOverTLS();
 	void testKeptAfterEventStream();
 	void testOpenEventStream();
+	void testOpenEventStreamOverTLS();
 	void testStaleKeepAlive();
 	void testLostAnswerNotRepeated();
 	void testEarlyUnauthorized();
