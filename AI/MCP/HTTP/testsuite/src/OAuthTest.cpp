@@ -3163,6 +3163,35 @@ void OAuthTest::testSignOutDuringRequest()
 }
 
 
+void OAuthTest::testSignOutAfterRenewal()
+{
+	// While a request is on its way, another one renews the token, and then
+	// the user signs out.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	HTTPClient other{Poco::URI(host.endpoint())};
+	other.setOAuthClient(pOAuth);
+	assertTrue(served(client));
+	bool renewed = false;
+	// The hook runs when the request has its token.
+	client.setRequestHook([&host, &pOAuth, &other, &renewed](Poco::Net::HTTPRequest&)
+	{
+		const std::string token = pOAuth->accessToken();
+		host.revoke(token);
+		renewed = served(other) && pOAuth->accessToken() != token;
+		host.revoke(pOAuth->accessToken());
+		pOAuth->forget();
+	});
+	assertFalse(served(client));
+	assertTrue(renewed);
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertTrue(pOAuth->accessToken().empty());
+}
+
+
 void OAuthTest::testNoUserToAsk()
 {
 	// An application that runs without a user has the client register again
@@ -4208,6 +4237,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testBrowserClosed);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUpDeclined);
 	CppUnit_addTest(pSuite, OAuthTest, testSignOutDuringRequest);
+	CppUnit_addTest(pSuite, OAuthTest, testSignOutAfterRenewal);
 	CppUnit_addTest(pSuite, OAuthTest, testNoUserToAsk);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationKept);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensSetMeanwhile);

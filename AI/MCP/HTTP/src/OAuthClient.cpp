@@ -783,10 +783,11 @@ void OAuthClient::setTokens(const Tokens& tokens)
 
 void OAuthClient::hold(const Tokens& tokens)
 {
+	if (tokens.accessToken != _tokens.accessToken) _replaced = _tokens.accessToken;
 	_tokens = tokens;
 	_nextRenewal = 0;
 	// A server may issue the same token again.
-	if (_forgotten == tokens.accessToken) _forgotten.clear();
+	std::erase(_forgotten, tokens.accessToken);
 }
 
 
@@ -828,7 +829,7 @@ void OAuthClient::forget()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	++_generation;
-	if (!_tokens.accessToken.empty()) _forgotten = _tokens.accessToken;
+	if (!_tokens.accessToken.empty()) _forgotten = {_tokens.accessToken, _replaced};
 	_tokens = Tokens();
 	_registered = Registration();
 	_widened = Registration();
@@ -893,7 +894,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	Flow flow;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		if (!refusedToken.empty() && refusedToken == _forgotten)
+		if (!refusedToken.empty() && contains(_forgotten, refusedToken))
 		{
 			throw OAuthException("The authorization has ended", "the application has dropped the token of the request");
 		}

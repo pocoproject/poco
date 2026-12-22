@@ -369,8 +369,9 @@ public:
 		/// Drops the tokens, and the client id the client registered itself.
 		/// Ends an authorization or a renewal that has begun, also one that
 		/// waits for another, so that none of them signs the user in again.
-		/// Nor does a request that is on its way with the dropped token: it
-		/// ends with an OAuthException if the server refuses it.
+		/// Nor does a request that is on its way with the dropped token, or
+		/// with the one before it: it ends with an OAuthException if the
+		/// server refuses it.
 
 private:
 	struct Challenge;
@@ -436,8 +437,12 @@ private:
 		/// How many times in a row the user was sent to the authorization
 		/// server, and the browser did not come back with its answer.
 	std::string _refreshed;
-	std::string _forgotten;
-		/// The access token that forget() dropped the last time.
+	std::string _replaced;
+		/// The access token before the present one: a request may still be on
+		/// its way with it.
+	std::vector<std::string> _forgotten;
+		/// The access tokens that forget() dropped the last time: the present
+		/// one and the one before.
 	Poco::Clock _nextRenewal = 0;
 		/// renew() does nothing before that time: the last renewal failed.
 	std::vector<std::string> _requestedScopes;

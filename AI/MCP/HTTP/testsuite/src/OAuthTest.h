@@ -72,6 +72,7 @@ public:
 	void testBrowserClosed();
 	void testStepUpDeclined();
 	void testSignOutDuringRequest();
+	void testSignOutAfterRenewal();
 	void testNoUserToAsk();
 	void testRegistrationKept();
 	void testTokensSetMeanwhile();
