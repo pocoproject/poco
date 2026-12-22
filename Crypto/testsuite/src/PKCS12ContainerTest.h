@@ -26,6 +26,7 @@ public:
 	PKCS12ContainerTest(const std::string& name);
 	~PKCS12ContainerTest() override;
 
+	void testMissingFile();
 	void testFullPKCS12();
 	void testCertsOnlyPKCS12();
 	void testCopyWithoutKey();

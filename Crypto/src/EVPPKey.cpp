@@ -266,14 +266,14 @@ EVPPKey::EVPPKey(EVP_PKEY* pEVPPKey) : _pEVPPKey(nullptr)
 
 EVPPKey::EVPPKey(const std::string& publicKeyFile, const std::string& privateKeyFile, const std::string& privateKeyPassphrase) : _pEVPPKey(nullptr)
 {
-	if (loadKey(&_pEVPPKey, PEM_read_PrivateKey, (EVP_PKEY_get_Key_fn) nullptr, privateKeyFile, privateKeyPassphrase))
+	if (loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
 	{
 		poco_check_ptr(_pEVPPKey);
 		return; // private key is enough
 	}
 
 	// no private key, this must be public key only, otherwise throw
-	if (!loadKey(&_pEVPPKey, PEM_read_PUBKEY, (EVP_PKEY_get_Key_fn) nullptr, publicKeyFile)) {
+	if (!loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY, static_cast<EVP_PKEY_get_Key_fn>(nullptr), publicKeyFile)) {
 		std::string msg = "EVPPKey(const string&, const string&, const string&)\n";
 		throw OpenSSLException(getError(msg));
 	}

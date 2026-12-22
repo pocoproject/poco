@@ -24,9 +24,12 @@
 #include "Poco/Util/Application.h"
 #include "Poco/Util/LayeredConfiguration.h"
 #include "Poco/Exception.h"
+#include "Poco/FileStream.h"
+#include "Poco/TemporaryFile.h"
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509_vfy.h>
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
@@ -268,6 +271,37 @@ void ContextTest::testBuiltInDHParameters()
 	assertEqual (std::string("dh_2048_256"), negotiatedDHGroup(Context::KEY_DH_GROUP_2048));
 	assertEqual (std::string("dh_1024_160"), negotiatedDHGroup(Context::KEY_DH_GROUP_1024));
 }
+
+
+void ContextTest::testDHParametersInDERFormat()
+{
+	// in FIPS mode the DH parameters are ignored
+	if (SSLManager::isFIPSEnabled()) return;
+
+	const std::string pemFile = Application::instance().config().getString("openSSL.server.dhParamsFile");
+	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new_file(pemFile.c_str(), "r"), &BIO_free);
+	assertTrue (pBIO != nullptr);
+	char* pName = nullptr;
+	char* pHeader = nullptr;
+	unsigned char* pData = nullptr;
+	long length = 0;
+	assertTrue (PEM_read_bio(pBIO.get(), &pName, &pHeader, &pData, &length) == 1);
+	const std::string der(reinterpret_cast<const char*>(pData), static_cast<std::size_t>(length));
+	OPENSSL_free(pName);
+	OPENSSL_free(pHeader);
+	OPENSSL_free(pData);
+	// this byte ends a file that is read in text mode on Windows
+	assertTrue (der.find('\x1A') != std::string::npos);
+
+	Poco::TemporaryFile derFile;
+	Poco::FileOutputStream ostr(derFile.path(), std::ios::binary);
+	ostr << der;
+	ostr.close();
+
+	Context::Params params;
+	params.dhParamsFile = derFile.path();
+	Context::Ptr pContext = new Context(Context::TLS_SERVER_USE, params);
+}
 #endif
 
 
@@ -469,6 +503,7 @@ CppUnit::Test* ContextTest::suite()
 	CppUnit_addTest(pSuite, ContextTest, testDefaultDHParametersRejectedBySecurityLevel);
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	CppUnit_addTest(pSuite, ContextTest, testBuiltInDHParameters);
+	CppUnit_addTest(pSuite, ContextTest, testDHParametersInDERFormat);
 #endif
 	CppUnit_addTest(pSuite, ContextTest, testAddChainCertificateWithoutX509);
 	CppUnit_addTest(pSuite, ContextTest, testClientContextIgnoresDHParameters);
