@@ -51,7 +51,11 @@ class AI_API ChatEndpoint
 	///     and a last data line [DONE]. The detail of an error goes only to a
 	///     caller who can manage the chat; that of others is logged. The roles
 	///     are user and assistant, the contents strings, and chat is the id by
-	///     which the turn can be cancelled. Other members are ignored;
+	///     which the turn can be cancelled. Other members are ignored, the
+	///     reasoning of earlier answers among them. A provider that requires
+	///     it in later requests, as DeepSeek does for requests with tools,
+	///     needs thinking switched off with its request members (see
+	///     ProviderSettings), for DeepSeek {"thinking": {"type": "disabled"}};
 	///   - POST chat/cancel?chat=<id>: cancels the caller's turn in the chat,
 	///     or all of the caller's turns without the parameter: {"status": "ok",
 	///     "cancelled"}. A caller who is not signed in cancels none (see
@@ -65,11 +69,12 @@ class AI_API ChatEndpoint
 	///     {"op": "retry", "provider"}: asks it for its models again;
 	///   - GET config: {"current", "providers": [{"name", "kind", "enabled",
 	///     "baseUrl", "defaultBaseUrl", "servers", "models", "maxTokens",
-	///     "timeout", "probeTimeout", "tools", "hasApiKey", "usesApiKey",
-	///     "usesServers"}]}, never a key. kind is the effective one (see
-	///     ProviderSettings); hasApiKey tells whether the provider has a key,
-	///     from the settings or the environment; usesApiKey whether one of its
-	///     kind can be set here;
+	///     "timeout", "probeTimeout", "tools", "requestMembers", "hasApiKey",
+	///     "usesApiKey", "usesServers"}]}, never a key. kind is the effective
+	///     one (see ProviderSettings); requestMembers is there only when it is
+	///     set; hasApiKey tells whether the provider has a key, from the
+	///     settings or the environment; usesApiKey whether one of its kind can
+	///     be set here;
 	///   - POST config with {"providers": [...]}: replaces the providers, as
 	///     ChatService::configure() does, each read by
 	///     ProviderSettings::fromJSON(), whose rules a wrong type breaks with

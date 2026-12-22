@@ -82,6 +82,14 @@ namespace
 	}
 
 
+	[[nodiscard]] Poco::JSON::Object::Ptr objectMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	{
+		const Poco::JSON::Object::Ptr pMember = pObject->getObject(name);
+		if (pMember.isNull() && !pObject->get(name).isEmpty()) throw Poco::DataFormatException("Not an object", name);
+		return pMember;
+	}
+
+
 	Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
 	{
 		Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
@@ -155,6 +163,7 @@ Poco::JSON::Object::Ptr ProviderSettings::toJSON() const
 	pEntry->set("timeout", timeout.totalSeconds());
 	pEntry->set("probeTimeout", probeTimeout.totalSeconds());
 	pEntry->set("tools", tools);
+	if (!requestMembers.isNull()) pEntry->set("requestMembers", requestMembers);
 	pEntry->set("apiKey", apiKey);
 	return pEntry;
 }
@@ -174,6 +183,7 @@ ProviderSettings ProviderSettings::fromJSON(const Poco::JSON::Object::Ptr& pEntr
 	entry.timeout = Poco::Timespan(intMember(pEntry, "timeout"), 0);
 	entry.probeTimeout = Poco::Timespan(intMember(pEntry, "probeTimeout"), 0);
 	entry.tools = boolMember(pEntry, "tools", entry.tools);
+	entry.requestMembers = objectMember(pEntry, "requestMembers");
 	entry.apiKey = stringMember(pEntry, "apiKey");
 	return entry;
 }

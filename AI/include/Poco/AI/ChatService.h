@@ -102,13 +102,13 @@ public:
 
 	using ProviderFactory = std::function<std::shared_ptr<LLMProvider> (const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout)>;
 		/// Creates a provider for a turn, or for the question for its models:
-		/// of the kind and with the key and limits of settings, at baseUrl,
-		/// with the model (empty for the question for models), and timeout as
-		/// the limit of a call, which bounds the question for models as a
-		/// whole. The key of settings is the one the provider gets: its own,
-		/// or the key of the environment where that goes, else none. Throwing
-		/// ends the turn with an error event; the question for models goes to
-		/// the next server.
+		/// of the kind and with the key, limits and request members of
+		/// settings, at baseUrl, with the model (empty for the question for
+		/// models), and timeout as the limit of a call, which bounds the
+		/// question for models as a whole. The key of settings is the one the
+		/// provider gets: its own, or the key of the environment where that
+		/// goes, else none. Throwing ends the turn with an error event; the
+		/// question for models goes to the next server.
 
 	using Approver = std::function<bool (const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool)>;
 		/// Decides whether a tool call the model makes in a turn of the user
@@ -260,7 +260,8 @@ public:
 		///
 		/// Throws Poco::InvalidArgumentException if a name is empty or used
 		/// twice, a provider of another kind than those with defaults has no
-		/// base URL, a limit is negative, or no provider is enabled.
+		/// base URL, a limit is negative, a provider has a request member that
+		/// its class builds itself, or no provider is enabled.
 
 	void setKey(const std::string& provider, const std::string& key);
 		/// Sets or, with an empty key, clears the key of a provider, and stores

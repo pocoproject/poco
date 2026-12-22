@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/ChatService.h"
+#include "ProviderCall.h"
 #include "Poco/AI/AnthropicProvider.h"
 #include "Poco/AI/OpenAIProvider.h"
 #include "Poco/AI/Cancellation.h"
@@ -86,6 +87,59 @@ namespace
 		std::size_t begin = 0;
 		std::size_t end = 0;
 		return findPlaceholder(url, begin, end);
+	}
+
+
+	void detach(ProviderSettings& settings)
+		/// Gives the settings an object of request members of their own. Copies
+		/// of settings share this object, and the host may change what it has.
+	{
+		if (settings.requestMembers.isNull()) return;
+		Poco::JSON::Object::Ptr pMembers = new Poco::JSON::Object;
+		mergeMembers(*pMembers, settings.requestMembers);
+		settings.requestMembers = pMembers;
+	}
+
+
+	[[nodiscard]] ChatSettings detached(ChatSettings settings)
+		/// The settings with every provider detached.
+	{
+		for (ProviderSettings& entry: settings.providers) detach(entry);
+		return settings;
+	}
+
+
+	void checkRequestMembers(const ProviderSettings& entry)
+		/// Throws Poco::InvalidArgumentException if entry has a request member
+		/// that the provider class of its kind builds itself. The class alone
+		/// knows them: its constructor refuses them.
+	{
+		try
+		{
+			if (entry.effectiveKind() == "anthropic")
+			{
+				AnthropicProvider::Params params;
+				params.requestMembers = entry.requestMembers;
+				const AnthropicProvider provider(params);
+			}
+			else
+			{
+				OpenAIProvider::Params params;
+				params.requestMembers = entry.requestMembers;
+				const OpenAIProvider provider(params);
+			}
+		}
+		catch (const Poco::InvalidArgumentException& exc)
+		{
+			throw Poco::InvalidArgumentException(exc.message(), entry.name);
+		}
+	}
+
+
+	[[nodiscard]] std::string textOf(const Poco::JSON::Object::Ptr& pObject)
+		/// The JSON text of an object; empty for null.
+	{
+		return pObject.isNull() ? std::string() : serializeJSON(pObject);
 	}
 
 
@@ -172,7 +226,7 @@ ChatService::ChatService(std::shared_ptr<ToolRegistry> pTools, const ChatSetting
 		if (ProviderSettings::keyVariable(kind).empty()) throw Poco::InvalidArgumentException("The kind has no key variable", kind);
 		if (hasPlaceholder(url)) throw Poco::InvalidArgumentException("The base URL of a key cannot have a placeholder", kind);
 	}
-	ChatSettings initial = complete(settings);
+	ChatSettings initial = detached(complete(settings));
 	validate(initial, false);
 	normalize(initial);
 	_settings = std::move(initial);
@@ -458,7 +512,7 @@ ProviderStatus ChatService::retry(const std::string& name)
 
 ChatSettings ChatService::settings() const
 {
-	return current();
+	return detached(current());
 }
 
 
@@ -468,7 +522,7 @@ void ChatService::configure(const std::vector<ProviderSettings>& providers)
 	const ChatSettings previous = current();
 	ChatSettings next = previous;
 	next.providers = providers;
-	next = complete(next);
+	next = detached(complete(next));
 	for (ProviderSettings& settings: next.providers)
 	{
 		if (!settings.apiKey.empty()) continue;
@@ -620,6 +674,7 @@ void ChatService::validate(const ChatSettings& settings, bool needsProvider)
 		{
 			throw Poco::InvalidArgumentException("A limit cannot be negative", entry.name);
 		}
+		checkRequestMembers(entry);
 		enabled = enabled || entry.enabled;
 	}
 	if (needsProvider && !enabled) throw Poco::InvalidArgumentException("At least one provider must be enabled");
@@ -666,6 +721,7 @@ bool ChatService::sameConnection(const ProviderSettings& first, const ProviderSe
 		&& first.timeout == second.timeout
 		&& first.probeTimeout == second.probeTimeout
 		&& first.tools == second.tools
+		&& textOf(first.requestMembers) == textOf(second.requestMembers)
 		&& first.apiKey == second.apiKey;
 }
 
@@ -681,7 +737,7 @@ void ChatService::change(const ChatSettings& settings)
 {
 	ChatSettings next = settings;
 	normalize(next);
-	if (_params.store) _params.store(next);
+	if (_params.store) _params.store(detached(next));
 
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	// What was learnt of a provider whose connection changed no longer holds.
@@ -824,6 +880,7 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 	keyed.apiKey = keyOf(settings);
 	if (_params.providerFactory)
 	{
+		detach(keyed);
 		std::shared_ptr<LLMProvider> pProvider = _params.providerFactory(keyed, baseUrl, model, timeout);
 		if (pProvider == nullptr) throw Poco::NullPointerException("The provider factory returned no provider", settings.name);
 		return pProvider;
@@ -839,6 +896,7 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 		params.model = model;
 		if (maxTokens > 0) params.maxTokens = maxTokens;
 		params.timeout = timeout;
+		params.requestMembers = settings.requestMembers;
 		return std::make_shared<AnthropicProvider>(params, _params.sessionFactory);
 	}
 	OpenAIProvider::Params params;
@@ -849,6 +907,7 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 	// OpenAI's reasoning models refuse max_tokens; other servers know only it.
 	params.maxTokensField = kind == "openai" ? "max_completion_tokens" : "max_tokens";
 	params.timeout = timeout;
+	params.requestMembers = settings.requestMembers;
 	return std::make_shared<OpenAIProvider>(params, _params.sessionFactory);
 }
 

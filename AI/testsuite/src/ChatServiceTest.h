@@ -47,6 +47,9 @@ public:
 	void testKeyStaysAtItsAddress();
 	void testEnvironmentKey();
 	void testKeyUrls();
+	void testRequestMembers();
+	void testRequestMembersRefused();
+	void testRequestMembersChange();
 	void testStoreRefuses();
 	void testSettingsJSON();
 	void testDefaultProvider();
@@ -57,6 +60,7 @@ public:
 	void testEndpointTurnRequest();
 	void testEndpointCancel();
 	void testEndpointManage();
+	void testEndpointRequestMembers();
 	void testEndpointKeyAddress();
 	void testEndpointCrossSite();
 	void testEndpointRefusals();

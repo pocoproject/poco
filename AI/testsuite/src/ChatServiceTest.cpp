@@ -1933,6 +1933,126 @@ void ChatServiceTest::testKeyUrls()
 }
 
 
+void ChatServiceTest::testRequestMembers()
+{
+	// Every chat request of a provider carries the members of its settings,
+	// whichever API it speaks.
+	CannedServer server(CannedServer::makeResponse(500, "application/json", "{}"));
+	ProviderSettings lab = entry("lab", true, {"m1"});
+	lab.baseUrl = server.baseUrl();
+	lab.requestMembers = parse("{\"thinking\":{\"type\":\"disabled\"}}");
+	for (const std::string kind: {"openai-compatible", "openai", "anthropic"})
+	{
+		lab.kind = kind;
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), ChatService::Params());
+		Array conversation = conversationOf("hi");
+		Events events;
+		service.chat(conversation, who("alice"), "c1", events.sink());
+		const Object::Ptr pBody = parse(server.request());
+		assertEqual(std::string("m1"), pBody->getValue<std::string>("model"));
+		assertEqual(std::string("disabled"), pBody->getObject("thinking")->getValue<std::string>("type"));
+	}
+}
+
+
+void ChatServiceTest::testRequestMembersRefused()
+{
+	// A member that the provider class of the kind builds itself is refused,
+	// with the name of the provider, before anything is stored.
+	auto pState = std::make_shared<FakeState>();
+	int stored = 0;
+	ChatService::Params params = fakeParams(pState);
+	params.store = [&stored](const ChatSettings&) { ++stored; };
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), params);
+	const auto lab = [](const std::string& kind, const std::string& member)
+	{
+		ProviderSettings settings = entry("lab", true, {"m2"});
+		settings.kind = kind;
+		settings.baseUrl = "http://lab.test/v1";
+		settings.requestMembers = new Object;
+		settings.requestMembers->set(member, 1);
+		return settings;
+	};
+	const auto refusal = [&service](const ProviderSettings& settings)
+	{
+		std::string reason;
+		try
+		{
+			service.configure({settings});
+		}
+		catch (const Poco::InvalidArgumentException& exc)
+		{
+			reason = exc.message();
+		}
+		return reason;
+	};
+	assertEqual(std::string("The provider builds this request member itself: model: lab"), refusal(lab("openai-compatible", "model")));
+	assertEqual(std::string("The provider builds this request member itself: tools: lab"), refusal(lab("anthropic", "tools")));
+	// Each API has members of its own.
+	assertEqual(std::string("The provider builds this request member itself: stream_options: lab"), refusal(lab("ollama", "stream_options")));
+	assertEqual(std::string("The provider builds this request member itself: system: lab"), refusal(lab("anthropic", "system")));
+	assertEqual(0, stored);
+	assertEqual(std::string("ollama"), service.provider());
+	assertEqual(std::string(), refusal(lab("openai", "system")));
+	assertEqual(std::string(), refusal(lab("anthropic", "stream_options")));
+	assertEqual(2, stored);
+
+	// Nor can a service start with it.
+	try
+	{
+		const ChatService other(std::make_shared<ToolRegistry>(), settingsOf({lab("openai", "model")}), params);
+		fail("settings with a member of the provider must be refused");
+	}
+	catch (const Poco::InvalidArgumentException&)
+	{
+	}
+}
+
+
+void ChatServiceTest::testRequestMembersChange()
+{
+	// The service has objects of its own: a host that goes on with those it
+	// gave or got, also in its hooks, changes nothing until it configures them.
+	const auto setSeed = [](const ProviderSettings& settings, int seed)
+	{
+		settings.requestMembers->getObject("options")->set("seed", seed);
+	};
+	auto pState = std::make_shared<FakeState>();
+	ChatService::Params params = fakeParams(pState);
+	const ChatService::ProviderFactory create = params.providerFactory;
+	params.providerFactory = [create, setSeed](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout)
+	{
+		setSeed(settings, 5);
+		return create(settings, baseUrl, model, timeout);
+	};
+	params.store = [setSeed](const ChatSettings& settings) { setSeed(settings.providers[0], 6); };
+	ProviderSettings ollama = entry("ollama", true);
+	ollama.requestMembers = parse("{\"options\":{\"seed\":1}}");
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), params);
+	const auto seed = [&service]()
+	{
+		return service.settings().providers[0].requestMembers->getObject("options")->getValue<int>("seed");
+	};
+	setSeed(ollama, 2);
+	assertEqual(1, seed());
+	assertTrue(service.retry("ollama").reachable);
+	assertEqual(1, seed());
+	const ChatSettings settings = service.settings();
+	setSeed(settings.providers[0], 3);
+	assertEqual(1, seed());
+
+	// What is known of the provider holds as long as the members do.
+	service.configure(service.settings().providers);
+	assertEqual(1, seed());
+	assertTrue(service.providerStatus()[0].probed);
+	service.configure(settings.providers);
+	assertEqual(3, seed());
+	assertTrue(!service.providerStatus()[0].probed);
+	setSeed(settings.providers[0], 4);
+	assertEqual(3, seed());
+}
+
+
 void ChatServiceTest::testStoreRefuses()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -1963,6 +2083,7 @@ void ChatServiceTest::testSettingsJSON()
 	ollama.timeout = Poco::Timespan(30, 0);
 	ollama.probeTimeout = Poco::Timespan(3, 0);
 	ollama.tools = false;
+	ollama.requestMembers = parse("{\"options\":{\"seed\":1}}");
 	ollama.apiKey = "secret";
 	settings.providers.push_back(ollama);
 
@@ -1982,13 +2103,17 @@ void ChatServiceTest::testSettingsJSON()
 	// The limits go in whole seconds.
 	assertEqual(30, settings.toJSON()->getArray("providers")->getObject(0)->getValue<int>("timeout"));
 	assertTrue(!back.tools);
+	assertEqual(1, back.requestMembers->getObject("options")->getValue<int>("seed"));
 	assertEqual(std::string("secret"), back.apiKey);
+	// Without request members there is none in the JSON.
+	assertTrue(!entry("ollama", true).toJSON()->has("requestMembers"));
+	assertTrue(ProviderSettings::fromJSON(parse("{\"name\":\"x\",\"requestMembers\":null}")).requestMembers.isNull());
 	assertTrue(ChatSettings::fromJSON(parse("{\"providers\":[{\"name\":\"x\"}]}")).providers[0].tools);
 	assertTrue(ChatSettings::fromJSON(parse("{}")).providers.empty());
 	// A list may also be one string of comma-separated items.
 	assertTrue(ChatSettings::fromJSON(parse("{\"providers\":[{\"name\":\"x\",\"models\":\"a, b\"}]}")).providers[0].models == std::vector<std::string>({"a", "b"}));
 
-	const std::string invalid[] = {"{\"providers\":\"x\"}", "{\"providers\":[{\"enabled\":\"yes\"}]}", "{\"providers\":[{\"models\":[1]}]}", "{\"model\":3}", "{\"providers\":[{\"tools\":1}]}", "{\"providers\":[{\"maxTokens\":9999999999}]}", "{\"providers\":[{\"maxTokens\":1.5}]}"};
+	const std::string invalid[] = {"{\"providers\":\"x\"}", "{\"providers\":[{\"enabled\":\"yes\"}]}", "{\"providers\":[{\"models\":[1]}]}", "{\"model\":3}", "{\"providers\":[{\"tools\":1}]}", "{\"providers\":[{\"maxTokens\":9999999999}]}", "{\"providers\":[{\"maxTokens\":1.5}]}", "{\"providers\":[{\"requestMembers\":\"x\"}]}", "{\"providers\":[{\"requestMembers\":[]}]}"};
 	for (const std::string& json: invalid)
 	{
 		try
@@ -2669,6 +2794,34 @@ void ChatServiceTest::testEndpointManage()
 }
 
 
+void ChatServiceTest::testEndpointRequestMembers()
+{
+	// A client that sends back the configuration it got loses no request
+	// members.
+	auto pState = std::make_shared<FakeState>();
+	ProviderSettings ollama = entry("ollama", true, {"m1"});
+	ollama.requestMembers = parse("{\"reasoning_effort\":\"none\"}");
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+	Host host(service);
+	const auto effort = [&service]()
+	{
+		return service.settings().providers[0].requestMembers->getValue<std::string>("reasoning_effort");
+	};
+	const Answer config = host.send("GET", "config", "", "root", true);
+	const Array::Ptr pProviders = config.json()->getArray("providers");
+	assertEqual(std::string("none"), pProviders->getObject(0)->getObject("requestMembers")->getValue<std::string>("reasoning_effort"));
+	assertTrue(!pProviders->getObject(1)->has("requestMembers"));
+	assertEqual(200, host.send("POST", "config", config.body, "root", true).status);
+	assertEqual(std::string("none"), effort());
+
+	const Answer reserved = host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"requestMembers\":{\"model\":\"m2\"}}]}", "root", true);
+	assertEqual(400, reserved.status);
+	assertEqual(std::string("The provider builds this request member itself: model: ollama"), reserved.json()->getValue<std::string>("detail"));
+	assertEqual(400, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"requestMembers\":\"none\"}]}", "root", true).status);
+	assertEqual(std::string("none"), effort());
+}
+
+
 void ChatServiceTest::testEndpointKeyAddress()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -3169,6 +3322,9 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testKeyStaysAtItsAddress);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEnvironmentKey);
 	CppUnit_addTest(pSuite, ChatServiceTest, testKeyUrls);
+	CppUnit_addTest(pSuite, ChatServiceTest, testRequestMembers);
+	CppUnit_addTest(pSuite, ChatServiceTest, testRequestMembersRefused);
+	CppUnit_addTest(pSuite, ChatServiceTest, testRequestMembersChange);
 	CppUnit_addTest(pSuite, ChatServiceTest, testStoreRefuses);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsJSON);
 	CppUnit_addTest(pSuite, ChatServiceTest, testDefaultProvider);
@@ -3179,6 +3335,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointTurnRequest);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointManage);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRequestMembers);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointKeyAddress);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCrossSite);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRefusals);

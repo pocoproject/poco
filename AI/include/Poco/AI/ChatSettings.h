@@ -76,6 +76,13 @@ struct AI_API ProviderSettings
 		/// Whether the model is given the tools of the chat; off for a model
 		/// that cannot call tools.
 
+	Poco::JSON::Object::Ptr requestMembers;
+		/// Members added to the body of every chat request, e.g.
+		/// {"reasoning_effort": "none"}; null for none. A ChatService refuses
+		/// those the provider class of the kind builds itself, such as model,
+		/// messages and tools (see AnthropicProvider::Params and
+		/// OpenAIProvider::Params).
+
 	std::string apiKey;
 		/// The key of the API. Empty for a provider that needs none, or one
 		/// that gets the key of the environment variable of its kind,
@@ -85,14 +92,15 @@ struct AI_API ProviderSettings
 	[[nodiscard]] Poco::JSON::Object::Ptr toJSON() const;
 		/// Returns the settings as a JSON object, the key included: {"name",
 		/// "kind", "enabled", "baseUrl", "servers", "models", "maxTokens",
-		/// "timeout", "probeTimeout", "tools", "apiKey"}, kind only when it
-		/// is set.
+		/// "timeout", "probeTimeout", "tools", "requestMembers", "apiKey"},
+		/// kind and requestMembers only when they are set.
 
 	[[nodiscard]] static ProviderSettings fromJSON(const Poco::JSON::Object::Ptr& pObject);
 		/// Reads settings that toJSON() wrote, or that a client sent. A member
 		/// that is missing gets its default; strings are strings, booleans
-		/// booleans and numbers integers, and servers and models are arrays of
-		/// strings, or one string of comma-separated items.
+		/// booleans and numbers integers, servers and models are arrays of
+		/// strings, or one string of comma-separated items, and requestMembers
+		/// is an object.
 		///
 		/// Throws Poco::DataFormatException if a member has the wrong type,
 		/// or a number is beyond the range of its member.
