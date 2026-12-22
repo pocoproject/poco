@@ -766,6 +766,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 	ProviderStatus status;
 	status.name = settings.name;
 	status.probed = true;
+	const std::string last = server;
 	server.clear();
 	models.clear();
 
@@ -784,6 +785,8 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 			status.detail = "the base URL has a placeholder, and the provider has no servers";
 			return status;
 		}
+		// The chat stays with the server it uses as long as that answers.
+		std::stable_partition(candidates.begin(), candidates.end(), [&last](const std::string& candidate) { return candidate == last; });
 	}
 	else candidates.push_back(base);
 
@@ -974,6 +977,11 @@ std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& set
 			service._probing.erase(question);
 		}
 	} release{*this, question};
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		const auto it = _runtime.find(settings.name);
+		if (it != _runtime.end() && generation == _generation) server = it->second.server;
+	}
 	const ProviderStatus status = probe(settings, server, models, cancellation);
 	if (status.reachable || !cancellation.cancelled()) record(settings.name, generation, status, server, models);
 	return status;

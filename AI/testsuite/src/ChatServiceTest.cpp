@@ -1273,6 +1273,13 @@ void ChatServiceTest::testServerKept()
 	service.chat(conversation, who("alice"), "c1", events.sink());
 	assertEqual(std::string("text,done"), events.types());
 	assertEqual(std::string("http://a:11434/v1|m1"), pState->called().back());
+
+	// One before it in the list that is back does not take its place.
+	pState->unreachable = {"http://a:11434/v1"};
+	ChatService second(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+	assertEqual(std::string("http://b:11434/v1"), second.retry("ollama").detail);
+	pState->unreachable.clear();
+	assertEqual(std::string("http://b:11434/v1"), second.retry("ollama").detail);
 }
 
 
