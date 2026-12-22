@@ -580,6 +580,73 @@ void StreamClientTest::testInputHandlerMissing()
 }
 
 
+void StreamClientTest::testInputBeyondDeclaration()
+{
+	const std::string form = "{\"method\":\"elicitation/create\",\"params\":{\"message\":\"Who are you?\",\"requestedSchema\":{\"type\":\"object\"}}}";
+	const std::string namedForm = "{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Who are you?\",\"requestedSchema\":{\"type\":\"object\"}}}";
+	const std::string url = "{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"url\",\"message\":\"Sign in\",\"url\":\"https://example.com/login\"}}";
+	const std::string sampling = "{\"method\":\"sampling/createMessage\",\"params\":{\"messages\":[],\"maxTokens\":5}}";
+	const std::string tools = "{\"method\":\"sampling/createMessage\",\"params\":{\"messages\":[],\"maxTokens\":5,\"tools\":[]}}";
+	const std::string toolChoice = "{\"method\":\"sampling/createMessage\",\"params\":{\"messages\":[],\"maxTokens\":5,\"toolChoice\":{\"mode\":\"auto\"}}}";
+
+	struct Case
+	{
+		std::string capability;
+		std::string declaration;
+		std::string request;
+		bool answered;
+	};
+	const Case cases[] = {
+		// An elicitation needs its mode; a client that declares none takes
+		// forms.
+		{"elicitation", "{}", form, true},
+		{"elicitation", "{}", namedForm, true},
+		{"elicitation", "{}", url, false},
+		{"elicitation", "{\"form\":{}}", form, true},
+		{"elicitation", "{\"form\":{}}", url, false},
+		{"elicitation", "{\"url\":{}}", url, true},
+		{"elicitation", "{\"url\":{}}", form, false},
+		{"elicitation", "{\"form\":{},\"url\":{}}", form, true},
+		{"elicitation", "{\"form\":{},\"url\":{}}", url, true},
+		// Sampling with tools needs the tools.
+		{"sampling", "{}", sampling, true},
+		{"sampling", "{}", tools, false},
+		{"sampling", "{}", toolChoice, false},
+		{"sampling", "{\"tools\":{}}", tools, true}
+	};
+	for (const Case& asked: cases)
+	{
+		// A key is the choice of the server, also an empty one.
+		std::istringstream in(reply(1, "{\"resultType\":\"input_required\",\"inputRequests\":{\"\":" + asked.request + "}}") + reply(2, "{\"content\":[]}"));
+		std::ostringstream out;
+		StreamClient client(in, out);
+		int calls = 0;
+		client.setInputHandler(asked.capability, parse(asked.declaration), [&calls](const std::string&, const Object::Ptr&)
+		{
+			++calls;
+			return Object::Ptr(new Object);
+		});
+		bool completed = true;
+		try
+		{
+			(void) client.callTool("t");
+		}
+		catch (const Poco::ProtocolException&)
+		{
+			completed = false;
+		}
+		if (completed != asked.answered)
+		{
+			fail(asked.declaration + (asked.answered ? " must take " : " must not take ") + asked.request);
+		}
+		// The handler, and with it the user, never sees a request that is
+		// refused, and the server gets no answer.
+		assertEqual(asked.answered ? 1 : 0, calls);
+		assertEqual(static_cast<std::size_t>(1 + calls), sent(out).size());
+	}
+}
+
+
 void StreamClientTest::testCallerMeta()
 {
 	// What the caller puts in _meta is sent along; the protocol members are
@@ -914,6 +981,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testInputRequiredLimit);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputHandlers);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputHandlerMissing);
+	CppUnit_addTest(pSuite, StreamClientTest, testInputBeyondDeclaration);
 	CppUnit_addTest(pSuite, StreamClientTest, testCallerMeta);
 	CppUnit_addTest(pSuite, StreamClientTest, testClientInfo);
 	CppUnit_addTest(pSuite, StreamClientTest, testResourcesAndPrompts);

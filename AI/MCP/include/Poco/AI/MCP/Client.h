@@ -76,7 +76,8 @@ class AIMCP_API Client
 	/// handler for (see setInputHandler()), and declares the capabilities of
 	/// its handlers with every request. Without handlers it declares no
 	/// capabilities, so a server must not ask it for input; a request the
-	/// client has no handler for ends the call with a Poco::ProtocolException.
+	/// client has no handler for, or that needs more than it declared, ends
+	/// the call with a Poco::ProtocolException.
 	///
 	/// A request the server refuses with UNSUPPORTED_PROTOCOL_VERSION,
 	/// while it lists this client's revision among those it implements, is
@@ -147,6 +148,11 @@ public:
 		/// an elicitation of forms alone, or null for an empty one, and sets
 		/// the handler of the requests that need it. An empty handler
 		/// withdraws the capability.
+		///
+		/// The handler gets only requests the declaration covers. An empty
+		/// declaration takes forms, and sampling without tools. The url mode
+		/// of elicitation needs {"url": {}}, or {"form": {}, "url": {}} to
+		/// take forms too, and sampling with tools needs {"tools": {}}.
 		///
 		/// Throws Poco::InvalidArgumentException for another capability.
 

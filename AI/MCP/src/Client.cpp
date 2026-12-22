@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/Client.h"
+#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "InputMethods.h"
 #include "Poco/JSON/Array.h"
@@ -101,6 +102,18 @@ namespace
 			throw Poco::ProtocolException("The reply to " + method + " has no result object");
 		}
 		return pResponse->getObject("result");
+	}
+
+
+	[[nodiscard]] bool covers(const std::string& capability, const Poco::JSON::Object::Ptr& pDeclaration, const std::string& method, const Poco::JSON::Object::Ptr& pParams)
+		/// Returns true if the declaration of the capability covers the input
+		/// request, by the rule of InputRequests::missingCapabilities().
+	{
+		Poco::JSON::Object::Ptr pCapabilities = new Poco::JSON::Object;
+		pCapabilities->set(capability, pDeclaration);
+		// The key plays no part here. That of the server may be empty, which
+		// add() refuses.
+		return InputRequests().add(method, method, pParams).missingCapabilities(pCapabilities) == nullptr;
 	}
 }
 
@@ -323,14 +336,15 @@ Poco::JSON::Object::Ptr Client::answer(const std::string& method, const Poco::JS
 		{
 			throw Poco::ProtocolException("The input request " + key + " of the reply to " + method + " has no method");
 		}
+		const Poco::JSON::Object::Ptr pParams = pRequest->isObject("params") ? pRequest->getObject("params") : Poco::JSON::Object::Ptr();
 		const auto it = inputs.find(inputCapability(requested.extract<std::string>()));
-		if (it == inputs.end())
+		if (it == inputs.end() || !covers(it->first, it->second.declaration, requested.extract<std::string>(), pParams))
 		{
 			// The client declared no capability for it, so the server
 			// must not ask.
 			throw Poco::ProtocolException("The server asks for input this client does not declare it can give, to complete " + method, requested.extract<std::string>());
 		}
-		const Poco::JSON::Object::Ptr pAnswer = it->second.handler(requested.extract<std::string>(), pRequest->isObject("params") ? pRequest->getObject("params") : Poco::JSON::Object::Ptr());
+		const Poco::JSON::Object::Ptr pAnswer = it->second.handler(requested.extract<std::string>(), pParams);
 		if (pAnswer == nullptr)
 		{
 			throw Poco::ProtocolException("The input handler has no answer to " + requested.extract<std::string>() + ", to complete " + method);

@@ -34,6 +34,7 @@ public:
 	void testInputRequiredLimit();
 	void testInputHandlers();
 	void testInputHandlerMissing();
+	void testInputBeyondDeclaration();
 	void testCallerMeta();
 	void testClientInfo();
 	void testResourcesAndPrompts();
