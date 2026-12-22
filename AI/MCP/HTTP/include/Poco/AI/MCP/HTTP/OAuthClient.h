@@ -71,14 +71,16 @@ class AIMCPHTTP_API OAuthClient
 	///     with that authorization server, or the URL of the application's
 	///     client id metadata document where the server takes those, or one
 	///     from dynamic client registration (RFC 7591). The registration
-	///     names the scopes the client asks for, unless the server refuses
-	///     it with them. The client registers itself again if the token
-	///     endpoint does not know the client id from its registration any
-	///     more. The authorization endpoint only shows the user an error
-	///     page then: after an authorization the browser did not come back
-	///     from, the client registers itself again as well, ever more rarely
-	///     while that goes on, unless it has a refresh token, which is good
-	///     for the old client id only.
+	///     names the scopes the client asks for and the others the metadata
+	///     of the resource lists, as a server may hold the client to them;
+	///     if the server refuses it, those the client asks for, or none. The
+	///     client registers itself again if the token endpoint does not know
+	///     the client id from its registration any more. The authorization
+	///     endpoint only shows the user an error page then: after an
+	///     authorization the browser did not come back from, the client
+	///     registers itself again as well, ever more rarely while that goes
+	///     on, unless it has a refresh token, which is good for the old
+	///     client id only.
 	///   - It asks for a refresh of the tokens it has, where it has a
 	///     refresh token. If it has none, or the authorization server
 	///     refuses it, it has the authorization handler of the application

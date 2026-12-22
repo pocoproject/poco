@@ -88,6 +88,9 @@ struct OAuthClient::Flow
 		/// The resource the token is for.
 	std::string scope;
 		/// The scopes to ask the user for.
+	std::string registrationScope;
+		/// Those and the others the resource lists, which the client may
+		/// come to ask for.
 };
 
 
@@ -361,6 +364,18 @@ namespace
 	bool contains(const std::vector<std::string>& list, const std::string& value)
 	{
 		return std::find(list.begin(), list.end(), value) != list.end();
+	}
+
+
+	[[nodiscard]] std::string scopeOf(std::vector<std::string> scopes, const std::vector<std::string>& more)
+		/// The scopes, and those of more that are not among them, separated
+		/// by spaces.
+	{
+		for (const std::string& scope: more)
+		{
+			if (!contains(scopes, scope)) scopes.push_back(scope);
+		}
+		return Poco::cat(std::string(" "), scopes.begin(), scopes.end());
 	}
 
 
@@ -941,6 +956,7 @@ OAuthClient::Held OAuthClient::discover(Flow& flow, const Challenge& challenge, 
 
 	const Held held = heldFor(flow, refusedToken);
 	flow.scope = scopesFor(held.requestedScopes, challenge, pResource, flow.server);
+	flow.registrationScope = scopeOf(words(flow.scope), strings(pResource, "scopes_supported"));
 	return held;
 }
 
@@ -982,18 +998,10 @@ std::string OAuthClient::scopesFor(const std::vector<std::string>& requested, co
 	// The scopes the server asks for now, with those asked for before, so
 	// that a new token does not lose what the old one had; or else those the
 	// server lists as the ones a client needs.
-	std::vector<std::string> scopes(requested);
 	std::vector<std::string> wanted = words(challenge.scope);
-	if (wanted.empty() && scopes.empty()) wanted = strings(pResource, "scopes_supported");
-	for (const std::string& scope: wanted)
-	{
-		if (!contains(scopes, scope)) scopes.push_back(scope);
-	}
-	if (_params.refreshTokens && contains(server.scopes, OFFLINE_ACCESS) && !contains(scopes, OFFLINE_ACCESS))
-	{
-		scopes.push_back(OFFLINE_ACCESS);
-	}
-	return Poco::cat(std::string(" "), scopes.begin(), scopes.end());
+	if (wanted.empty() && requested.empty()) wanted = strings(pResource, "scopes_supported");
+	if (_params.refreshTokens && contains(server.scopes, OFFLINE_ACCESS)) wanted.push_back(OFFLINE_ACCESS);
+	return scopeOf(requested, wanted);
 }
 
 
@@ -1170,15 +1178,19 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	Request request;
 	request.method = Poco::Net::HTTPRequest::HTTP_POST;
 	request.uri = locate(server.registrationEndpoint, "The registration endpoint");
-	request.body = registrationDocument(_params, flow.scope);
 	request.contentType = "application/json";
-	Answer answer = send(_params, request, requestDeadline(flow));
-	if (!flow.scope.empty() && isClientError(answer.status))
+	// Some servers hold a client to the scopes it registered, so it names all
+	// it may come to ask for. Others refuse a registration that names scopes,
+	// or one of these.
+	std::vector<std::string> scopes{flow.registrationScope};
+	if (scopes.back() != flow.scope) scopes.push_back(flow.scope);
+	if (!scopes.back().empty()) scopes.push_back(std::string());
+	Answer answer;
+	for (const std::string& scope: scopes)
 	{
-		// Some servers hold a client to the scopes it registered, others
-		// refuse a registration that names scopes, or one of these.
-		request.body = registrationDocument(_params, std::string());
+		request.body = registrationDocument(_params, scope);
 		answer = send(_params, request, requestDeadline(flow));
+		if (!isClientError(answer.status)) break;
 	}
 	const Poco::JSON::Object::Ptr pRegistered = Impl::parseObject(answer.body);
 	if ((answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) && answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_CREATED))

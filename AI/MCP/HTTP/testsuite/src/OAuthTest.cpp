@@ -163,6 +163,9 @@ namespace
 			/// zero when it takes them.
 		int scopedRegistrationStatus = 0;
 			/// The same for a registration that names scopes.
+		std::string registrableScopes;
+			/// The scopes a registration may name, separated by spaces; the
+			/// server refuses one with another scope. Any when empty.
 		bool registeredScopesOnly = false;
 			/// The authorization server grants a client only the scopes it
 			/// has registered.
@@ -542,6 +545,7 @@ namespace
 				registrationRequests.push_back(body);
 				refusal = settings.registrationStatus;
 				if (refusal == 0 && !scope.empty()) refusal = settings.scopedRegistrationStatus;
+				if (!settings.registrableScopes.empty() && !includes(settings.registrableScopes, scope)) refusal = 400;
 			}
 			// OpenID Connect Registration, section 2, has a server check this.
 			const Poco::URI redirect(pClient->getArray("redirect_uris")->getElement<std::string>(0));
@@ -1339,6 +1343,24 @@ void OAuthTest::testRegisteredScopes()
 		assertEqual(std::string("read list offline_access"), host.authorizations[0]["scope"]);
 	}
 
+	// It may ask for the other scopes the resource lists later on.
+	AuthorizationHost stepping;
+	stepping.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.scopesSupported = "[\"write\",\"read\"]";
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = stepping.oauth();
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	pOAuth->authorize(403, "Bearer error=\"insufficient_scope\", scope=\"write\"", pOAuth->accessToken());
+	assertEqual(std::string("read write"), pOAuth->tokens().scope);
+	{
+		Poco::FastMutex::ScopedLock lock(stepping.mutex);
+		assertEqual(std::size_t(1), stepping.registrationRequests.size());
+		assertEqual(std::string("read write"), parse(stepping.registrationRequests[0])->getValue<std::string>("scope"));
+		assertEqual(std::string("read"), stepping.authorizations[0]["scope"]);
+	}
+
 	// A client that asks for no scope registers none.
 	AuthorizationHost without;
 	without.set([](Settings& settings) { settings.challengeScope.clear(); });
@@ -1350,7 +1372,24 @@ void OAuthTest::testRegisteredScopes()
 
 void OAuthTest::testRegistrationRefused()
 {
-	// A server that refuses a registration with scopes gets one without.
+	// A server that does not know every scope the resource lists gets a
+	// registration with those the client asks for.
+	AuthorizationHost strict;
+	strict.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.scopesSupported = "[\"read\",\"admin\"]";
+		settings.registrableScopes = "read";
+	});
+	assertFalse(refused(strict));
+	{
+		Poco::FastMutex::ScopedLock lock(strict.mutex);
+		assertEqual(std::size_t(2), strict.registrationRequests.size());
+		assertEqual(std::string("read admin"), parse(strict.registrationRequests[0])->getValue<std::string>("scope"));
+		assertEqual(std::string("read"), parse(strict.registrationRequests[1])->getValue<std::string>("scope"));
+	}
+
+	// One that refuses a registration with scopes gets one without.
 	for (const int status: {400, 403})
 	{
 		AuthorizationHost host;
@@ -1363,21 +1402,24 @@ void OAuthTest::testRegistrationRefused()
 		assertEqual(std::string("read"), host.authorizations[0]["scope"]);
 	}
 
-	// One that is refused either way ends the authorization. It is not sent
+	// One that is refused every time ends the authorization. It is not sent
 	// again when it names no scopes, nor to a server that asks the client to
 	// wait or is out of order.
 	struct Case
 	{
 		int status;
 		std::string scope;
+		std::string supported;
 		std::size_t requests;
 	};
 	const Case cases[] = {
-		{400, "read", 2},
-		{400, "", 1},
-		{408, "read", 1},
-		{429, "read", 1},
-		{503, "read", 1}
+		{400, "read", "", 2},
+		{400, "read", "[\"write\"]", 3},
+		{400, "", "[\"write\"]", 2},
+		{400, "", "", 1},
+		{408, "read", "[\"write\"]", 1},
+		{429, "read", "", 1},
+		{503, "read", "", 1}
 	};
 	for (const Case& testCase: cases)
 	{
@@ -1386,6 +1428,7 @@ void OAuthTest::testRegistrationRefused()
 		{
 			settings.registrationStatus = testCase.status;
 			settings.challengeScope = testCase.scope;
+			settings.scopesSupported = testCase.supported;
 		});
 		assertTrue(refused(host));
 		Poco::FastMutex::ScopedLock lock(host.mutex);
