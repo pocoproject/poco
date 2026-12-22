@@ -598,8 +598,9 @@ namespace
 	}
 
 
-	[[nodiscard]] std::string registrationDocument(const OAuthClient::Params& params)
-		/// The client metadata of a dynamic registration, as JSON text.
+	[[nodiscard]] std::string registrationDocument(const OAuthClient::Params& params, const std::string& scope)
+		/// The client metadata of a dynamic registration, as JSON text; it
+		/// names no scopes if scope is empty.
 	{
 		Poco::JSON::Array::Ptr pRedirects = new Poco::JSON::Array;
 		pRedirects->add(params.redirectURI);
@@ -618,6 +619,7 @@ namespace
 		pRequest->set("application_type", Poco::URI(params.redirectURI).getScheme() == "https" ? "web" : "native");
 		// A public client, which keeps no secret.
 		pRequest->set("token_endpoint_auth_method", AUTH_NONE);
+		if (!scope.empty()) pRequest->set("scope", scope);
 		std::ostringstream body;
 		pRequest->stringify(body);
 		return body.str();
@@ -834,7 +836,8 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	if (resource.empty()) resource = redacted(_endpoint);
 
 	const Held held = heldFor(server, refusedToken);
-	Registration client = registration(server);
+	const std::string scope = scopesFor(held.requestedScopes, asked, pResource, server);
+	Registration client = registration(server, scope);
 
 	// A token that has expired, or that the server takes no more, is
 	// renewed without the user where the client has a refresh token. A
@@ -846,9 +849,9 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 		if (refresh(server, client, resource, held.tokens, refusal)) return;
 		// The authorization server knows the client no more, which
 		// registered itself: it registers again before the user is asked.
-		if (refusal.error == "invalid_client" && unregister(client)) client = registration(server);
+		if (refusal.error == "invalid_client" && unregister(client)) client = registration(server, scope);
 	}
-	authorizeUser(server, client, resource, scopesFor(held.requestedScopes, asked, pResource, server));
+	authorizeUser(server, client, resource, scope);
 }
 
 
@@ -1021,7 +1024,7 @@ OAuthClient::Server OAuthClient::serverMetadata(const std::string& issuer) const
 }
 
 
-OAuthClient::Registration OAuthClient::registration(const Server& server)
+OAuthClient::Registration OAuthClient::registration(const Server& server, const std::string& scope)
 {
 	// A client the application registered with this authorization server
 	// comes first; one registered with another is of no use here.
@@ -1049,9 +1052,16 @@ OAuthClient::Registration OAuthClient::registration(const Server& server)
 	Request request;
 	request.method = Poco::Net::HTTPRequest::HTTP_POST;
 	request.uri = locate(server.registrationEndpoint, "The registration endpoint");
-	request.body = registrationDocument(_params);
+	request.body = registrationDocument(_params, scope);
 	request.contentType = "application/json";
-	const Answer answer = send(_params, request);
+	Answer answer = send(_params, request);
+	if (!scope.empty() && isClientError(answer.status))
+	{
+		// Some servers hold a client to the scopes it registered, others
+		// refuse a registration that names scopes, or one of these.
+		request.body = registrationDocument(_params, std::string());
+		answer = send(_params, request);
+	}
 	const Poco::JSON::Object::Ptr pRegistered = Impl::parseObject(answer.body);
 	if ((answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) && answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_CREATED))
 		|| pRegistered == nullptr || text(pRegistered, "client_id").empty())

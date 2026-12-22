@@ -103,6 +103,19 @@ namespace
 	using Fields = std::map<std::string, std::string>;
 
 
+	[[nodiscard]] bool includes(const std::string& scopes, const std::string& wanted)
+		/// Returns true if a scope string has all the scopes of another.
+	{
+		std::istringstream stream(wanted);
+		std::string scope;
+		while (stream >> scope)
+		{
+			if ((" " + scopes + " ").find(" " + scope + " ") == std::string::npos) return false;
+		}
+		return true;
+	}
+
+
 	struct Settings
 		/// How the test host behaves: an MCP server that asks for
 		/// authorization, and its authorization server.
@@ -130,6 +143,14 @@ namespace
 		bool registration = true;
 		bool registersClientId = true;
 			/// The answer of the registration has the client id; an empty one otherwise.
+		int registrationStatus = 0;
+			/// The status with which the server refuses every registration;
+			/// zero when it takes them.
+		int scopedRegistrationStatus = 0;
+			/// The same for a registration that names scopes.
+		bool registeredScopesOnly = false;
+			/// The authorization server grants a client only the scopes it
+			/// has registered.
 		std::string registeredSecret;
 		std::string registeredAuthMethod;
 		std::string authMethods;
@@ -254,13 +275,15 @@ namespace
 			_codes[code] = request;
 
 			Poco::URI redirect(settings.redirectTo.empty() ? request["redirect_uri"] : settings.redirectTo);
-			if (settings.redirectError.empty())
+			std::string error = settings.redirectError;
+			if (settings.registeredScopesOnly && !includes(_clients[request["client_id"]], request["scope"])) error = "invalid_scope";
+			if (error.empty())
 			{
 				if (!settings.noCode) redirect.addQueryParameter("code", code);
 			}
 			else
 			{
-				redirect.addQueryParameter("error", settings.redirectError);
+				redirect.addQueryParameter("error", error);
 				redirect.addQueryParameter("error_description", "refused by the test");
 			}
 			if (!settings.noState) redirect.addQueryParameter("state", settings.wrongState ? "another" : request["state"]);
@@ -319,7 +342,9 @@ namespace
 			/// The Authorization headers of requests not to the MCP endpoint;
 			/// empty for a request without one.
 		int registrations = 0;
-		std::string registrationRequest;
+		std::vector<std::string> registrationRequests;
+			/// The bodies of the registration requests, in their order; also
+			/// of those the server refused.
 		std::function<void ()> onRegister;
 			/// Called while a client waits for the answer to its
 			/// registration; set before the requests begin.
@@ -467,19 +492,28 @@ namespace
 			std::string body;
 			Poco::StreamCopier::copyToString(request.stream(), body);
 			if (onRegister) onRegister();
-			// OpenID Connect Registration, section 2, has a server check this.
 			const Object::Ptr pClient = parse(body);
-			const Poco::URI redirect(pClient->getArray("redirect_uris")->getElement<std::string>(0));
-			if ((pClient->getValue<std::string>("application_type") == "native") != (redirect.getScheme() == "http"))
+			const std::string scope = pClient->optValue<std::string>("scope", "");
+			int refusal = 0;
 			{
-				send(response, 400, "{\"error\":\"invalid_redirect_uri\"}");
+				Poco::FastMutex::ScopedLock lock(mutex);
+				registrationRequests.push_back(body);
+				refusal = settings.registrationStatus;
+				if (refusal == 0 && !scope.empty()) refusal = settings.scopedRegistrationStatus;
+			}
+			// OpenID Connect Registration, section 2, has a server check this.
+			const Poco::URI redirect(pClient->getArray("redirect_uris")->getElement<std::string>(0));
+			if ((pClient->getValue<std::string>("application_type") == "native") != (redirect.getScheme() == "http")) refusal = 400;
+			if (refusal != 0)
+			{
+				send(response, refusal, "{\"error\":\"invalid_client_metadata\"}");
 				return;
 			}
 			std::string json;
 			{
 				Poco::FastMutex::ScopedLock lock(mutex);
-				registrationRequest = body;
 				const std::string clientId = "dynamic-" + std::to_string(++registrations);
+				_clients[clientId] = scope;
 				json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
 				if (!settings.registeredSecret.empty()) json += ",\"client_secret\":\"" + settings.registeredSecret + "\"";
 				if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
@@ -583,7 +617,7 @@ namespace
 				{
 					status = 403;
 				}
-				else if (!settings.requiredScope.empty() && (" " + it->second + " ").find(" " + settings.requiredScope + " ") == std::string::npos)
+				else if (!includes(it->second, settings.requiredScope))
 				{
 					status = 403;
 					challenge = "Bearer error=\"insufficient_scope\", error_description=\"the token lacks a scope\", scope=\"" + settings.requiredScope + "\", " + metadata;
@@ -610,6 +644,8 @@ namespace
 		Poco::ThreadPool _threadPool;
 		std::unique_ptr<Poco::Net::HTTPServer> _pServer;
 		ServerTransport _transport;
+		std::map<std::string, std::string> _clients;
+			/// The scopes of the registered clients, by client id.
 		std::map<std::string, Fields> _codes;
 		std::map<std::string, std::string> _tokens;
 		std::map<std::string, std::string> _refreshTokens;
@@ -727,7 +763,7 @@ void OAuthTest::testAuthorizationCodeFlow()
 
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(1, host.registrations);
-	const Object::Ptr pRegistration = parse(host.registrationRequest);
+	const Object::Ptr pRegistration = parse(host.registrationRequests.back());
 	assertEqual(REDIRECT, pRegistration->getArray("redirect_uris")->getElement<std::string>(0));
 	assertEqual(std::string("native"), pRegistration->getValue<std::string>("application_type"));
 	assertEqual(std::string("POCO MCP Client"), pRegistration->getValue<std::string>("client_name"));
@@ -1132,7 +1168,7 @@ void OAuthTest::testRegistration()
 		assertEqual(std::size_t(1), client.listTools().size());
 		Poco::FastMutex::ScopedLock lock(host.mutex);
 		assertEqual(1, host.registrations);
-		assertEqual(std::string("Test Client"), parse(host.registrationRequest)->getValue<std::string>("client_name"));
+		assertEqual(std::string("Test Client"), parse(host.registrationRequests.back())->getValue<std::string>("client_name"));
 		assertEqual(std::size_t(2), host.authorizations.size());
 		assertEqual(std::string("dynamic-1"), host.authorizations[1]["client_id"]);
 	}
@@ -1174,7 +1210,82 @@ void OAuthTest::testApplicationType()
 		params.redirectURI = testCase.redirectURI;
 		assertFalse(refused(host, params));
 		Poco::FastMutex::ScopedLock lock(host.mutex);
-		assertEqual(testCase.applicationType, parse(host.registrationRequest)->getValue<std::string>("application_type"));
+		assertEqual(testCase.applicationType, parse(host.registrationRequests.back())->getValue<std::string>("application_type"));
+	}
+}
+
+
+void OAuthTest::testRegisteredScopes()
+{
+	// A client registers the scopes it asks for, since a server may hold it
+	// to them.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.registeredScopesOnly = true;
+		settings.challengeScope = "read list";
+		settings.serverScopes = "[\"offline_access\"]";
+	});
+	assertFalse(refused(host));
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.registrationRequests.size());
+		assertEqual(std::string("read list offline_access"), parse(host.registrationRequests[0])->getValue<std::string>("scope"));
+		assertEqual(std::string("read list offline_access"), host.authorizations[0]["scope"]);
+	}
+
+	// A client that asks for no scope registers none.
+	AuthorizationHost without;
+	without.set([](Settings& settings) { settings.challengeScope.clear(); });
+	assertFalse(refused(without));
+	Poco::FastMutex::ScopedLock lock(without.mutex);
+	assertFalse(parse(without.registrationRequests[0])->has("scope"));
+}
+
+
+void OAuthTest::testRegistrationRefused()
+{
+	// A server that refuses a registration with scopes gets one without.
+	for (const int status: {400, 403})
+	{
+		AuthorizationHost host;
+		host.set([status](Settings& settings) { settings.scopedRegistrationStatus = status; });
+		assertFalse(refused(host));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(2), host.registrationRequests.size());
+		assertTrue(parse(host.registrationRequests[0])->has("scope"));
+		assertFalse(parse(host.registrationRequests[1])->has("scope"));
+		assertEqual(std::string("read"), host.authorizations[0]["scope"]);
+	}
+
+	// One that is refused either way ends the authorization. It is not sent
+	// again when it names no scopes, nor to a server that asks the client to
+	// wait or is out of order.
+	struct Case
+	{
+		int status;
+		std::string scope;
+		std::size_t requests;
+	};
+	const Case cases[] = {
+		{400, "read", 2},
+		{400, "", 1},
+		{408, "read", 1},
+		{429, "read", 1},
+		{503, "read", 1}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.registrationStatus = testCase.status;
+			settings.challengeScope = testCase.scope;
+		});
+		assertTrue(refused(host));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.requests, host.registrationRequests.size());
+		assertTrue(host.authorizations.empty());
 	}
 }
 
@@ -2921,6 +3032,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testChallenges);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistration);
 	CppUnit_addTest(pSuite, OAuthTest, testApplicationType);
+	CppUnit_addTest(pSuite, OAuthTest, testRegisteredScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);

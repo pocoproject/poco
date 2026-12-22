@@ -32,6 +32,8 @@ public:
 	void testChallenges();
 	void testRegistration();
 	void testApplicationType();
+	void testRegisteredScopes();
+	void testRegistrationRefused();
 	void testTokenEndpointAuthentication();
 	void testScopes();
 	void testStepUp();

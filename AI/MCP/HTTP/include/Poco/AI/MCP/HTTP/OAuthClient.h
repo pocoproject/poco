@@ -67,7 +67,9 @@ class AIMCPHTTP_API OAuthClient
 	///   - It gets a client id: one the application registered beforehand
 	///     with that authorization server, or the URL of the application's
 	///     client id metadata document where the server takes those, or one
-	///     from dynamic client registration (RFC 7591).
+	///     from dynamic client registration (RFC 7591). The registration
+	///     names the scopes the client asks for, unless the server refuses
+	///     it with them.
 	///   - It asks for a refresh of the tokens it has, where it has a
 	///     refresh token. If it has none, or the authorization server
 	///     refuses it, it has the authorization handler of the application
@@ -312,7 +314,7 @@ private:
 	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Challenge& challenge) const;
 	[[nodiscard]] Server serverMetadata(const std::string& issuer) const;
 	[[nodiscard]] Held heldFor(const Server& server, const std::string& refusedToken);
-	[[nodiscard]] Registration registration(const Server& server);
+	[[nodiscard]] Registration registration(const Server& server, const std::string& scope);
 	[[nodiscard]] bool unregister(const Registration& client);
 	[[nodiscard]] bool refresh(const Server& server, const Registration& client, const std::string& resource, const Tokens& held, Refusal& refusal);
 	[[nodiscard]] std::string scopesFor(const std::vector<std::string>& requested, const Challenge& challenge, const Poco::JSON::Object::Ptr& pResource, const Server& server) const;
