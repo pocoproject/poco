@@ -3090,7 +3090,7 @@ void ChatServiceTest::testEndpointRefusals()
 	assertEqual(405, notAllowed.status);
 	// The error follows from the status, the detail tells why.
 	assertEqual(std::string("method not allowed"), notAllowed.json()->getValue<std::string>("error"));
-	assertMessageEqual("the route takes POST", notAllowed.json()->getValue<std::string>("detail"));
+	assertMessageEqual("the route takes GET, POST", notAllowed.json()->getValue<std::string>("detail"));
 
 	// It also names the methods of the route.
 	const std::vector<std::pair<std::string, std::string>> methods = {

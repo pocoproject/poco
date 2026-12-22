@@ -594,8 +594,14 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 	catch (const Refusal& refusal)
 	{
 		const auto status = static_cast<Poco::Net::HTTPResponse::HTTPStatus>(refusal.code());
-		if (status == Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED) response.set("Allow", ROUTES.at(route));
-		sendError(response, status, errorOf(status), refusal.message());
+		std::string detail = refusal.message();
+		if (status == Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED)
+		{
+			const std::string& methods = ROUTES.at(route);
+			response.set("Allow", methods);
+			detail = "the route takes " + methods;
+		}
+		sendError(response, status, errorOf(status), detail);
 	}
 	catch (const Poco::InvalidArgumentException& exc)
 	{
