@@ -72,6 +72,8 @@ public:
 	void testParserWithoutHandler();
 	void testStringify();
 	void testStringifyNaN();
+	void testStringifyInfinity();
+	void testStringifyUUID();
 	void testStringifyDoubleBeyondIntegerRange();
 	void testStringifyNegativeZero();
 	void testStringifyPreserveOrder();

@@ -26,12 +26,14 @@
 #include "Poco/DateTime.h"
 #include "Poco/Exception.h"
 #include "Poco/Types.h"
+#include "Poco/UUID.h"
 #include <algorithm>
 #include <set>
 #include <iostream>
 #include <exception>
 #include <future>
 #include <iterator>
+#include <limits>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -1776,6 +1778,41 @@ void JSONTest::testStringifyNaN()
 	std::ostringstream stream;
 	o->stringify(stream, 0);
 	assertEqual (stream.str(), std::string(R"({"Infinity":null,"NaN":null})"));
+}
+
+
+void JSONTest::testStringifyInfinity()
+{
+	Poco::JSON::Array values;
+	values.add(std::numeric_limits<float>::infinity());
+	values.add(-std::numeric_limits<float>::infinity());
+	values.add(std::numeric_limits<double>::infinity());
+	values.add(-std::numeric_limits<double>::infinity());
+	values.add(std::numeric_limits<long double>::infinity());
+	values.add(-std::numeric_limits<long double>::infinity());
+	values.add(std::numeric_limits<double>::lowest());
+	values.add(std::string("-inf"));
+	std::ostringstream stream;
+	values.stringify(stream);
+	assertEqual (R"([null,null,null,null,null,null,-1.7976931348623157e+308,"-inf"])", stream.str());
+}
+
+
+void JSONTest::testStringifyUUID()
+{
+	const Poco::UUID uuid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6");
+	Poco::JSON::Array::Ptr pIds = new Poco::JSON::Array;
+	pIds->add(uuid);
+	Object object;
+	object.set("id", uuid);
+	object.set("ids", pIds);
+	std::ostringstream stream;
+	object.stringify(stream);
+	assertEqual (R"({"id":"f81d4fae-7dec-11d0-a765-00a0c91e6bf6","ids":["f81d4fae-7dec-11d0-a765-00a0c91e6bf6"]})", stream.str());
+
+	Parser parser;
+	const Object::Ptr pParsed = parser.parse(stream.str()).extract<Object::Ptr>();
+	assertTrue (pParsed->getValue<Poco::UUID>("id") == uuid);
 }
 
 
@@ -3822,6 +3859,8 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testParserWithoutHandler);
 	CppUnit_addTest(pSuite, JSONTest, testStringify);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNaN);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyInfinity);
+	CppUnit_addTest(pSuite, JSONTest, testStringifyUUID);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyDoubleBeyondIntegerRange);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNegativeZero);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyPreserveOrder);
