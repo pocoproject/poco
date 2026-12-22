@@ -53,6 +53,7 @@ public:
 	void testRefusedImages();
 	void testStructuredContentBesideMedia();
 	void testStructuredContentRepeatsText();
+	void testResultWithoutJSONForm();
 	void testDoneCarriesTheOutcome();
 	void testToolSeesTheCancel();
 

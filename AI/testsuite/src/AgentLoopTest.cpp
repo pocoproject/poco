@@ -1253,6 +1253,28 @@ void AgentLoopTest::testStructuredContentRepeatsText()
 }
 
 
+void AgentLoopTest::testResultWithoutJSONForm()
+{
+	// A null pointer in the structured content of a tool is an error of that
+	// tool, which the model reads. The run goes on.
+	Object::Ptr pOrder = new Object;
+	pOrder->set("order", Object::Ptr());
+	ToolRegistry registry;
+	registerResult(registry, "order", ToolResult().setStructuredContent(pOrder));
+	registerEcho(registry, "echo");
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"order", "echo"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertTrue(pProvider->results[0].isError());
+	assertTrue(toolResultText(pProvider->results[0]).find("no JSON form") != std::string::npos);
+	assertFalse(pProvider->results[1].isError());
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
 void AgentLoopTest::testDoneCarriesTheOutcome()
 {
 	// DONE tells how the run ended: the stop reason of the last call, its
@@ -1383,6 +1405,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testRefusedImages);
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentBesideMedia);
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentRepeatsText);
+	CppUnit_addTest(pSuite, AgentLoopTest, testResultWithoutJSONForm);
 	CppUnit_addTest(pSuite, AgentLoopTest, testDoneCarriesTheOutcome);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolSeesTheCancel);
 

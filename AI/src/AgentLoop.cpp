@@ -465,7 +465,14 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 							toolResult = ToolRegistry::execute(*pTool, call.input, context);
 						}
 					}
-					toolResult = limited(toolResult, _maxToolResultSize, _maxImageSize);
+					try
+					{
+						toolResult = limited(toolResult, _maxToolResultSize, _maxImageSize);
+					}
+					catch (const Poco::Exception& exc)
+					{
+						toolResult = Poco::AI::MCP::ToolResult::error("The result of the tool has no JSON form: " + exc.displayText());
+					}
 
 					_pProvider->appendToolResult(conversation, call.id, toolResult);
 					++answered;
