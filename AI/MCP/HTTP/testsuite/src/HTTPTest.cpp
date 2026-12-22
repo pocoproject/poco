@@ -1276,6 +1276,40 @@ void HTTPTest::testRenewedOverTLS()
 }
 
 
+void HTTPTest::testRefusedOverTLS()
+{
+	// Nor does a refusal that ends the call wait for the close_notify alert
+	// of the host.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	Server server;
+	buildServer(server);
+	bool endedByAlert = false;
+	{
+		TestHTTPHost host(server);
+		host.setInterceptor([&endedByAlert](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse&)
+		{
+			Poco::Net::StreamSocket refused = refuseAndDetach(request);
+			endedByAlert = endsByAlert(refused);
+			return true;
+		});
+		host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
+		HTTPClient client(secureURL(host), secureSession);
+		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		try
+		{
+			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+			fail("a refused call must throw");
+		}
+		catch (const Poco::Net::HTTPException& exc)
+		{
+			assertTrue(exc.displayText().find("HTTP 401") != std::string::npos);
+		}
+	}
+	assertFalse(endedByAlert);
+#endif
+}
+
+
 void HTTPTest::testEarlyTooLarge()
 {
 	// The server transport refuses a body over its limit without reading it,
@@ -1942,6 +1976,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyUnauthorized);
 	CppUnit_addTest(pSuite, HTTPTest, testRenewedOnAnotherConnection);
 	CppUnit_addTest(pSuite, HTTPTest, testRenewedOverTLS);
+	CppUnit_addTest(pSuite, HTTPTest, testRefusedOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTooLarge);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testAnswersRefused);

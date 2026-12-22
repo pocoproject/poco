@@ -48,6 +48,7 @@ public:
 	void testEarlyUnauthorized();
 	void testRenewedOnAnotherConnection();
 	void testRenewedOverTLS();
+	void testRefusedOverTLS();
 	void testEarlyTooLarge();
 	void testEarlyTimeout();
 	void testAnswersRefused();

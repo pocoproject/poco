@@ -447,8 +447,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	std::unique_ptr<Impl::Watchdog> pWatchdog;
 	const auto dropSession = [this, &pWatchdog]()
 	{
-		// Within an exchange, an orderly end over TLS would wait for the server.
-		if (pWatchdog != nullptr) _pSession->socket().impl()->abortConnection();
+		// An orderly end over TLS would wait for the server.
+		if (_pSession->connected()) _pSession->socket().impl()->abortConnection();
 		pWatchdog.reset();
 		_pSession.reset();
 	};
@@ -575,10 +575,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 				refusal.token = token;
 				// A server that has not read the whole request may close the
 				// connection at any time: the request that goes out again
-				// takes another one. An orderly end over TLS would wait for
-				// the server.
-				_pSession->socket().impl()->abortConnection();
-				_pSession.reset();
+				// takes another one.
+				dropSession();
 				return Poco::JSON::Object::Ptr();
 			}
 		}
