@@ -834,10 +834,17 @@ Poco::JSON::Object::Ptr Server::failed(const Id& id, const std::string& method, 
 	/// The reply to a request that failed for a reason the client has no
 	/// business to know: the reason goes to the log.
 {
-	Poco::Logger& logger = Poco::Logger::get(settings().loggerName);
-	if (logger.error())
+	try
 	{
-		logger.error("MCP request %s failed: %s", method, what);
+		Poco::Logger& logger = Poco::Logger::get(settings().loggerName);
+		if (logger.error())
+		{
+			logger.error("MCP request %s failed: %s", method, what);
+		}
+	}
+	catch (...)
+	{
+		// The request is answered also when the log fails.
 	}
 	return Response::error(id, ErrorCode::INTERNAL_ERROR, "Internal error");
 }

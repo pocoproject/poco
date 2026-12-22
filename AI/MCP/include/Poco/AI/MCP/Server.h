@@ -221,7 +221,8 @@ public:
 	void setLoggerName(const std::string& name);
 		/// Sets the logger to which the server writes, at the error level,
 		/// why a request failed, "AI.MCP.Server" by default. The reply to
-		/// such a request says no more than "Internal error".
+		/// such a request says no more than "Internal error", and goes out
+		/// also when the log fails.
 
 	[[nodiscard]] Poco::JSON::Object::Ptr handle(const Poco::JSON::Object::Ptr& message, const RequestContext& context = RequestContext());
 		/// Message-level ingress: handles one parsed JSON-RPC message and

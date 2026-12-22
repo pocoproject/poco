@@ -26,6 +26,7 @@ public:
 	void testBatchRejected();
 	void testOversizedLine();
 	void testOutputFailureStops();
+	void testLogFailure();
 	void testNotificationsBeforeReply();
 
 	void setUp() override;

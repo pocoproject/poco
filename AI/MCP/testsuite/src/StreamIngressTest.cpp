@@ -14,9 +14,13 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/Resource.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Channel.h"
 #include "Poco/Exception.h"
+#include "Poco/Logger.h"
+#include "Poco/Message.h"
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -81,6 +85,20 @@ namespace
 			return traits_type::eof();
 		}
 	};
+
+
+	class FailingChannel: public Poco::Channel
+		/// A log channel that cannot write, as one on a full disk.
+	{
+	public:
+		void log(const Poco::Message& msg) override;
+	};
+
+
+	void FailingChannel::log(const Poco::Message&)
+	{
+		throw Poco::WriteFileException("no space left on the device of the log");
+	}
 }
 
 
@@ -181,6 +199,38 @@ void StreamIngressTest::testOutputFailureStops()
 }
 
 
+void StreamIngressTest::testLogFailure()
+{
+	Server server;
+	Poco::AI::MCP::Resource resource;
+	resource.uri = "test://broken";
+	resource.name = "broken";
+	server.registerResource(resource, [](const std::string&, const Poco::AI::MCP::RequestContext&) -> Poco::AI::MCP::ResourceContents
+	{
+		throw Poco::IOException("disk on fire");
+	});
+	server.setLoggerName("StreamIngressTest.testLogFailure");
+	Poco::Logger& logger = Poco::Logger::get("StreamIngressTest.testLogFailure");
+	logger.setChannel(new FailingChannel);
+	logger.setLevel(Poco::Message::PRIO_ERROR);
+
+	// The reason of the failure cannot be logged: the request is answered all
+	// the same, and serving goes on.
+	Object::Ptr pParams = new Object;
+	pParams->set("uri", "test://broken");
+	const Object::Ptr pReply = server.handle(request(Id(1), "resources/read", pParams));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+	assertEqual(1, pReply->getValue<int>("id"));
+
+	const std::vector<Object::Ptr> replies = serve(server, line(request(Id(2), "resources/read", pParams)) + line(request(Id(3), "tools/list")));
+	assertEqual(std::size_t(2), replies.size());
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
+	assertEqual(2, replies[0]->getValue<int>("id"));
+	assertEqual(0, errorCode(replies[1]));
+	assertEqual(3, replies[1]->getValue<int>("id"));
+}
+
+
 void StreamIngressTest::testNotificationsBeforeReply()
 {
 	Server server;
@@ -235,6 +285,7 @@ CppUnit::Test* StreamIngressTest::suite()
 	CppUnit_addTest(pSuite, StreamIngressTest, testBatchRejected);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOversizedLine);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOutputFailureStops);
+	CppUnit_addTest(pSuite, StreamIngressTest, testLogFailure);
 	CppUnit_addTest(pSuite, StreamIngressTest, testNotificationsBeforeReply);
 
 	return pSuite;
