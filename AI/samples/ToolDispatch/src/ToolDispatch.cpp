@@ -246,7 +246,7 @@ int main(int argc, char** argv)
 	if (argc != 4)
 	{
 		std::cerr << "usage: " << argv[0] << " <base URL> <model> <question>\n"
-			"e.g.  " << argv[0] << " http://localhost:11434/v1 llama3.2 \"What time is it?\"\n";
+			"e.g.  " << argv[0] << " http://127.0.0.1:11434/v1 llama3.2 \"What time is it?\"\n";
 		return 1;
 	}
 	try

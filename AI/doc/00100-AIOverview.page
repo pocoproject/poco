@@ -89,6 +89,8 @@ The CMake option <*ENABLE_AI*> is off by default; it turns on <*ENABLE_AI_MCP*> 
 !!!Example
 
 The following program gives a model served by a local ollama one tool and asks it a question.
+The address is 127.0.0.1, not localhost: ollama listens on the IPv4 loopback address, and
+localhost may resolve to ::1 first.
 For an https endpoint, such as the Anthropic or the OpenAI API, register
 <[Poco::Net::HTTPSSessionInstantiator]> first, or give the provider a session factory.
 
@@ -106,7 +108,7 @@ For an https endpoint, such as the Anthropic or the OpenAI API, register
     int main()
     {
         OpenAIProvider::Params params;
-        params.baseURI = Poco::URI("http://localhost:11434/v1");
+        params.baseURI = Poco::URI("http://127.0.0.1:11434/v1");
         params.model = "qwen3";
         auto pProvider = std::make_shared<OpenAIProvider>(params);
 
