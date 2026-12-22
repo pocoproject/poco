@@ -57,10 +57,10 @@ class AIMCP_API Client
 	/// Poco::AI::MCP::HTTP::HTTPClient for the Streamable HTTP transport.
 	///
 	/// Every request carries the protocol revision, the client's capabilities
-	/// (none) and the client info in its _meta object. A reply must match the
-	/// request's id and carry a result object or an error object; an error
-	/// reply becomes an MCPException with the error's code. Lists are fetched
-	/// page by page up to a page limit.
+	/// (those of its input handlers) and the client info in its _meta object.
+	/// A reply must match the request's id and carry a result object or an
+	/// error object; an error reply becomes an MCPException with the error's
+	/// code. Lists are fetched page by page up to a page limit.
 	///
 	/// The specification asks a client to send server/discover first: call
 	/// discover() before any other request. A server of an earlier revision

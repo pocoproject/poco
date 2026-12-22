@@ -69,8 +69,8 @@ class AIMCP_API Server
 	///
 	/// Every result carries its resultType and, when set, the server info in
 	/// its _meta object. Lists come in one page, in name order.
-	/// Notifications get no reply; notifications/cancelled is accepted, and
-	/// has no effect because requests are served synchronously.
+	/// Notifications get no reply. With serve(), notifications/cancelled ends
+	/// the subscription it names; it has no effect on other requests.
 	///
 	/// A handler of tools/call, resources/read or prompts/get that needs
 	/// input from the client, from its user or its model, throws an
@@ -289,6 +289,10 @@ public:
 		/// not an object (a scalar, or a batch) or is longer than
 		/// maxMessageSize bytes gets an Invalid Request reply. These replies
 		/// carry no id.
+		///
+		/// Nothing is read from in while a handler runs: later requests wait
+		/// for it, and a notifications/cancelled for its request comes too
+		/// late, so RequestContext::isCancelled() returns false throughout.
 		///
 		/// A reply that has no JSON form, e.g. a tool result with a null
 		/// Poco::JSON::Object::Ptr in its structured content, is replaced by
