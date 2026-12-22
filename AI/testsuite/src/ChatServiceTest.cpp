@@ -345,6 +345,20 @@ namespace
 	};
 
 
+	class ThrowingChannel: public Poco::Channel
+		/// A log that cannot be written, and throws what is no std::exception.
+	{
+	public:
+		void log(const Poco::Message& msg) override;
+	};
+
+
+	void ThrowingChannel::log(const Poco::Message&)
+	{
+		throw 42;
+	}
+
+
 	class EnvironmentGuard
 		/// Sets an environment variable while it lives, and then puts back what
 		/// it was; a variable that was not set is left empty.
@@ -3297,6 +3311,54 @@ void ChatServiceTest::testEndpointUnknownException()
 }
 
 
+void ChatServiceTest::testThrowingLogChannel()
+{
+	// A log that cannot be written costs the chat no turn, no change and no
+	// reply.
+	const std::string loggerName("ChatServiceTest.ThrowingLogChannel");
+	Poco::Logger& logger = Poco::Logger::get(loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	logger.setChannel(new ThrowingChannel);
+	logger.setLevel(Poco::Message::PRIO_INFORMATION);
+	auto pState = std::make_shared<FakeState>();
+	pState->unreachable.insert("http://lab.test/v1");
+	std::atomic<bool> storeFails(false);
+	ChatService::Params params = fakeParams(pState);
+	params.loggerName = loggerName;
+	params.store = [&storeFails](const ChatSettings&)
+	{
+		if (storeFails) throw std::runtime_error("no space left");
+	};
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = "http://lab.test/v1";
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab, entry("ollama", true, {"m1", "m2"})}), params);
+
+	// The service logs that the provider does not answer.
+	Array conversation = conversationOf("hi");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	// The endpoint logs the detail of the failure.
+	ChatEndpoint::Params endpointParams;
+	endpointParams.loggerName = loggerName;
+	Host host(service, endpointParams);
+	const Answer turn = host.send("POST", "chat/stream", HELLO);
+	// The service logs the change, and the endpoint what it did not expect.
+	const Answer change = host.send("POST", "providers", "{\"provider\":\"ollama\"}", "root", true);
+	storeFails = true;
+	const Answer failure = host.send("POST", "models", "{\"model\":\"m2\"}", "root", true);
+	logger.setChannel(pChannel);
+
+	assertEqual(std::string("error,done"), events.types());
+	assertEqual(200, turn.status);
+	assertEqual(2u, static_cast<unsigned>(streamEvents(turn.body).size()));
+	assertTrue(turn.body.find("data: [DONE]") != std::string::npos);
+	assertEqual(200, change.status);
+	assertEqual(std::string("ollama"), service.provider());
+	assertEqual(500, failure.status);
+	assertEqual(std::string("no space left"), failure.json()->getValue<std::string>("detail"));
+}
+
+
 void ChatServiceTest::testEndpointClientGone()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -3397,6 +3459,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorClientGone);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointUnknownException);
+	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingLogChannel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointClientGone);
 
 	return pSuite;

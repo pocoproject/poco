@@ -13,13 +13,13 @@
 
 
 #include "Poco/AI/ChatService.h"
+#include "ChatLog.h"
 #include "ProviderCall.h"
 #include "Poco/AI/AnthropicProvider.h"
 #include "Poco/AI/OpenAIProvider.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/Ascii.h"
 #include "Poco/Environment.h"
-#include "Poco/Logger.h"
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
 #include <algorithm>
@@ -753,11 +753,8 @@ void ChatService::change(const ChatSettings& settings)
 	}
 	if (changed) ++_generation;
 	_settings = std::move(next);
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-	if (logger.information())
-	{
-		logger.information("AI chat uses the provider %s, model %s", _settings.provider, _settings.model.empty() ? std::string("(the first offered)") : _settings.model);
-	}
+	logChat(_params.loggerName, Poco::Message::PRIO_INFORMATION,
+		"AI chat uses the provider " + _settings.provider + ", model " + (_settings.model.empty() ? std::string("(the first offered)") : _settings.model));
 }
 
 
@@ -787,7 +784,6 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 	}
 	else candidates.push_back(base);
 
-	Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
 	const Poco::Timespan timeout = probeTimeoutOf(settings);
 	std::string failures;
 	for (const std::string& candidate: candidates)
@@ -817,10 +813,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 				break;
 			}
 			const std::string failure = caughtText();
-			if (logger.warning())
-			{
-				logger.warning("AI provider %s does not answer at %s: %s", settings.name, withoutUserInfo(candidate), failure);
-			}
+			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " does not answer at " + withoutUserInfo(candidate) + ": " + failure);
 			if (!failures.empty()) failures += "; ";
 			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + failure;
 		}

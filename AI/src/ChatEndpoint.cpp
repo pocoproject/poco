@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/ChatEndpoint.h"
+#include "ChatLog.h"
 #include "ProviderCall.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
@@ -23,7 +24,6 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Handler.h"
 #include "Poco/JSON/Parser.h"
-#include "Poco/Logger.h"
 #include "Poco/Mutex.h"
 #include "Poco/Event.h"
 #include "Poco/Runnable.h"
@@ -560,8 +560,7 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 	// callers only one who can manage the chat.
 	const auto failed = [&](const std::string& what)
 	{
-		Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-		if (logger.error()) logger.error("AI chat request %s failed: %s", route, what);
+		logChat(_params.loggerName, Poco::Message::PRIO_ERROR, "AI chat request " + route + " failed: " + what);
 		sendError(response, Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, "internal error", caller.canManage ? what : std::string());
 	};
 	try
@@ -678,8 +677,7 @@ void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 			std::string text = serializeJSON(pEvent);
 			if (!caller.canManage && pEvent->has("detail"))
 			{
-				Poco::Logger& logger = Poco::Logger::get(_params.loggerName);
-				if (logger.warning()) logger.warning("AI chat turn failed: %s", text);
+				logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI chat turn failed: " + text);
 				Poco::JSON::Object::Ptr pShown = new Poco::JSON::Object(*pEvent);
 				pShown->remove("detail");
 				text = serializeJSON(pShown);
