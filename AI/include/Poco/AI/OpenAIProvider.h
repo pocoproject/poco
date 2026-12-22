@@ -70,7 +70,7 @@ public:
 	{
 		Poco::URI baseURI{"https://api.openai.com/v1"};
 			/// The API base, with its version path, e.g.
-			/// "http://localhost:11434/v1" for ollama.
+			/// "http://127.0.0.1:11434/v1" for ollama.
 		std::string apiKey;
 			/// When empty, no Authorization header is sent (local servers).
 		std::string model;
