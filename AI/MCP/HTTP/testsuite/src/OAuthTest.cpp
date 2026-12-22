@@ -1597,6 +1597,52 @@ void OAuthTest::testAuthorizationLimit()
 }
 
 
+void OAuthTest::testForbidden()
+{
+	// A 403 that does not say that the scope is too small is no matter of
+	// the token: the client looks for no other one.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	const std::string challenges[] = {"", "Bearer", "Bearer scope=\"write\"", "Bearer error=\"invalid_token\", scope=\"write\""};
+	for (const std::string& challenge: challenges)
+	{
+		try
+		{
+			pOAuth->authorize(403, challenge);
+			fail("a 403 that asks for no wider scope must throw: " + challenge);
+		}
+		catch (const OAuthException&)
+		{
+		}
+	}
+	assertEqual(std::string(""), pOAuth->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertTrue(host.fetched.empty());
+	assertTrue(host.authorizations.empty());
+}
+
+
+void OAuthTest::testStateAndVerifier()
+{
+	// Every authorization has a state and a code verifier of its own, be it
+	// of the same client or of another one.
+	const std::string challenge("Bearer scope=\"read\"");
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, challenge);
+	pOAuth->authorize(401, challenge, pOAuth->accessToken());
+	host.oauth()->authorize(401, challenge);
+
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	std::set<std::string> states;
+	for (Fields& request: host.authorizations) states.insert(request["state"]);
+	assertEqual(std::size_t(3), states.size());
+	std::set<std::string> verifiers;
+	for (Fields& request: host.tokenRequests) verifiers.insert(request["code_verifier"]);
+	assertEqual(std::size_t(3), verifiers.size());
+}
+
+
 void OAuthTest::testAuthorizationResponse()
 {
 	// An answer that belongs to another request.
@@ -3808,6 +3854,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
+	CppUnit_addTest(pSuite, OAuthTest, testForbidden);
+	CppUnit_addTest(pSuite, OAuthTest, testStateAndVerifier);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);
 	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIWithoutPath);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerOfResponse);

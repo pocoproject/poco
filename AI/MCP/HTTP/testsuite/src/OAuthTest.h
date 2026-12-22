@@ -39,6 +39,8 @@ public:
 	void testConsentPrompt();
 	void testStepUp();
 	void testAuthorizationLimit();
+	void testForbidden();
+	void testStateAndVerifier();
 	void testAuthorizationResponse();
 	void testRedirectURIWithoutPath();
 	void testIssuerOfResponse();
