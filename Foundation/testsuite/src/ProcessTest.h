@@ -44,6 +44,9 @@ public:
 	void testSignalExitCode();
 	void testIsRunningByPidThenWaitOnHandle();
 	void testIsRunningAfterWait();
+	void testConcurrentWait();
+	void testWaitCollectedElsewhere();
+	void testWaitWithIgnoredChildSignal();
 	void testWaitAfterKill();
 	void testKillAfterExit();
 	void testKillAfterExitWithCodeStillActive();
