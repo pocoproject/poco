@@ -1496,12 +1496,16 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 	// the thread that serves the stream, and the messages of subscriptions
 	// from the threads that change what the server offers.
 	Poco::FastMutex outMutex;
-	const NotificationSink sink = [&out, &outMutex](const Poco::JSON::Object::Ptr& pMessage)
+	const auto write = [&out, &outMutex](const Poco::JSON::Object::Ptr& pMessage)
 	{
 		Poco::FastMutex::ScopedLock lock(outMutex);
+		writeMessage(out, pMessage);
+	};
+	const NotificationSink sink = [&write](const Poco::JSON::Object::Ptr& pMessage)
+	{
 		try
 		{
-			writeMessage(out, pMessage);
+			write(pMessage);
 		}
 		catch (const Poco::Exception&)
 		{
@@ -1517,19 +1521,21 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 	for (;;)
 	{
 		Poco::JSON::Object::Ptr pReply;
+		std::string method;
 		try
 		{
 			const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize);
 			if (pMessage == nullptr) break;
-			const Poco::Dynamic::Var method = pMessage->get("method");
+			const Poco::Dynamic::Var name = pMessage->get("method");
+			if (name.isString()) method = name.extract<std::string>();
 			const Poco::Dynamic::Var id = pMessage->get("id");
-			if (method.isString() && method.extract<std::string>() == "subscriptions/listen" && isValidId(id))
+			if (method == "subscriptions/listen" && isValidId(id))
 			{
 				pReply = subscriptions.listen(pMessage, id, context, sink);
 			}
 			else
 			{
-				if (method.isString() && method.extract<std::string>() == "notifications/cancelled" && pMessage->isObject("params"))
+				if (method == "notifications/cancelled" && pMessage->isObject("params"))
 				{
 					// The client ends a subscription by cancelling its request.
 					subscriptions.cancel(pMessage->getObject("params")->get("requestId"));
@@ -1541,10 +1547,20 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 		{
 			pReply = Response::error(Id(), static_cast<ErrorCode>(exc.code()), exc.message());
 		}
-		if (pReply != nullptr)
+		if (pReply == nullptr) continue;
+		try
 		{
-			Poco::FastMutex::ScopedLock lock(outMutex);
-			writeMessage(out, pReply);
+			write(pReply);
+		}
+		catch (const Poco::WriteFileException&)
+		{
+			// The client has gone away.
+			throw;
+		}
+		catch (...)
+		{
+			// Nothing of a reply that has no JSON form was written.
+			write(failed(pReply->get("id"), method, "The reply has no JSON form: " + exceptionText()));
 		}
 	}
 }

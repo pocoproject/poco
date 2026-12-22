@@ -27,6 +27,7 @@ public:
 	void testOversizedLine();
 	void testOutputFailureStops();
 	void testLogFailure();
+	void testReplyWithoutJSONForm();
 	void testNotificationsBeforeReply();
 
 	void setUp() override;

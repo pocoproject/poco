@@ -290,6 +290,11 @@ public:
 		/// maxMessageSize bytes gets an Invalid Request reply. These replies
 		/// carry no id.
 		///
+		/// A reply that has no JSON form, e.g. a tool result with a null
+		/// Poco::JSON::Object::Ptr in its structured content, is replaced by
+		/// an INTERNAL_ERROR reply with the id of the request, and the reason
+		/// goes to the log (see setLoggerName()).
+		///
 		/// Throws Poco::WriteFileException when out fails, so that a server
 		/// whose client has gone away stops.
 

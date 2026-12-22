@@ -98,7 +98,8 @@ public:
 
 	ToolResult& setStructuredContent(const Poco::Dynamic::Var& structured);
 		/// Sets the structured content: any JSON value, e.g. a
-		/// Poco::JSON::Object::Ptr; an empty Var is JSON null. Returns *this.
+		/// Poco::JSON::Object::Ptr; an empty Var is JSON null, a null pointer
+		/// is no JSON value. Returns *this.
 
 	ToolResult& removeStructuredContent();
 		/// Removes the structured content. Returns *this.

@@ -21,6 +21,8 @@
 #include "Poco/Exception.h"
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
+#include "Poco/StreamChannel.h"
+#include "Poco/Timespan.h"
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -231,6 +233,84 @@ void StreamIngressTest::testLogFailure()
 }
 
 
+void StreamIngressTest::testReplyWithoutJSONForm()
+{
+	Server server;
+	buildServer(server);
+	server.registerTool("address", "Looks up the address in a record.", nullptr, [](const Object::Ptr&)
+	{
+		// A record without an address: the pointer is null.
+		const Object::Ptr pRecord = new Object;
+		Object::Ptr pFound = new Object;
+		pFound->set("address", pRecord->getObject("address"));
+		ToolResult toolResult;
+		toolResult.setStructuredContent(pFound);
+		return toolResult;
+	});
+	server.registerTool("duration", "Returns a value that is no JSON value.", nullptr, [](const Object::Ptr&)
+	{
+		ToolResult toolResult;
+		toolResult.setStructuredContent(Poco::Timespan(1, 0));
+		return toolResult;
+	});
+	server.setLoggerName("StreamIngressTest.testReplyWithoutJSONForm");
+	Poco::Logger& logger = Poco::Logger::get("StreamIngressTest.testReplyWithoutJSONForm");
+	std::ostringstream log;
+	logger.setChannel(new Poco::StreamChannel(log));
+	logger.setLevel(Poco::Message::PRIO_ERROR);
+
+	Object::Ptr pAddress = new Object;
+	pAddress->set("name", "address");
+	Object::Ptr pDuration = new Object;
+	pDuration->set("name", "duration");
+	Object::Ptr pEcho = new Object;
+	pEcho->set("name", "echo");
+	const std::string input = line(request(Id(std::string("a")), "tools/call", pAddress))
+		+ line(request(Id(2), "tools/call", pDuration))
+		+ line(request(Id(3), "tools/call", pEcho));
+
+	// Each request is answered once, and serving goes on.
+	std::vector<Object::Ptr> replies = serve(server, input);
+	assertEqual(std::size_t(3), replies.size());
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
+	assertEqual(std::string("a"), replies[0]->getValue<std::string>("id"));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[1]));
+	assertEqual(2, replies[1]->getValue<int>("id"));
+	assertTrue(replies[2]->isObject("result"));
+	assertEqual(3, replies[2]->getValue<int>("id"));
+
+	// The client is not told why, and the log is.
+	assertEqual(std::string("Internal error"), replies[0]->getObject("error")->getValue<std::string>("message"));
+	std::istringstream entries(log.str());
+	std::string entry;
+	assertTrue(static_cast<bool>(std::getline(entries, entry)));
+	assertTrue(entry.find("tools/call") != std::string::npos && entry.find("Null pointer") != std::string::npos);
+	assertTrue(static_cast<bool>(std::getline(entries, entry)));
+	assertTrue(entry.find("tools/call") != std::string::npos && entry.find("Bad cast") != std::string::npos);
+	assertFalse(static_cast<bool>(std::getline(entries, entry)));
+
+	// A log that fails changes nothing for the client.
+	logger.setChannel(new FailingChannel);
+	replies = serve(server, input);
+	assertEqual(std::size_t(3), replies.size());
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(replies[0]));
+	assertEqual(0, errorCode(replies[2]));
+
+	// A client that has gone away ends the server here as well.
+	std::istringstream in(input);
+	FailingBuf buf;
+	std::ostream out(&buf);
+	try
+	{
+		server.serve(in, out);
+		fail("serve() must stop when its output fails");
+	}
+	catch (const Poco::WriteFileException&)
+	{
+	}
+}
+
+
 void StreamIngressTest::testNotificationsBeforeReply()
 {
 	Server server;
@@ -286,6 +366,7 @@ CppUnit::Test* StreamIngressTest::suite()
 	CppUnit_addTest(pSuite, StreamIngressTest, testOversizedLine);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOutputFailureStops);
 	CppUnit_addTest(pSuite, StreamIngressTest, testLogFailure);
+	CppUnit_addTest(pSuite, StreamIngressTest, testReplyWithoutJSONForm);
 	CppUnit_addTest(pSuite, StreamIngressTest, testNotificationsBeforeReply);
 
 	return pSuite;
