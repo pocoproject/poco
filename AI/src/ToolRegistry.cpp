@@ -200,6 +200,10 @@ Poco::AI::MCP::ToolResult ToolRegistry::execute(const Poco::AI::MCP::Tool& tool,
 	{
 		return Poco::AI::MCP::ToolResult::error(std::string("Tool execution failed: ") + exc.what());
 	}
+	catch (...)
+	{
+		return Poco::AI::MCP::ToolResult::error("Tool execution failed: unknown exception");
+	}
 }
 
 

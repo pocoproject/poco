@@ -119,12 +119,19 @@ void ToolRegistryTest::testExecutorThrows()
 	{
 		throw std::runtime_error("line one\nline two");
 	});
+	registry.registerTool("other", "", nullptr, [](const Object::Ptr&) -> std::string
+	{
+		throw 1;
+	});
 	ToolResult result = registry.executeTool("poco", nullptr);
 	assertTrue(result.isError());
 	assertTrue(firstText(result).find("missing.txt") != std::string::npos);
 	result = registry.executeTool("std", nullptr);
 	assertTrue(result.isError());
 	assertTrue(firstText(result).find("line one\nline two") != std::string::npos);
+	result = registry.executeTool("other", nullptr);
+	assertTrue(result.isError());
+	assertEqual(std::string("Tool execution failed: unknown exception"), firstText(result));
 }
 
 
