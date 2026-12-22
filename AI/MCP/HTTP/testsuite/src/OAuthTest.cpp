@@ -3126,7 +3126,7 @@ void OAuthTest::testForgetEndsWaitingRequest()
 		std::atomic<int> ended{0};
 		Poco::Event firstWaits;
 		Poco::Event secondBegins;
-		Poco::Event signedOut;
+		Poco::Event signedOut(Poco::Event::EVENT_MANUALRESET);
 		AuthorizationHost host;
 		host.set([](Settings& settings) { settings.refreshTokens = true; });
 		host.onToken = [&renewing, &firstWaits, &signedOut]()
