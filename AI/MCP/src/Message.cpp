@@ -105,6 +105,8 @@ namespace
 		/// The length of the UTF-8 character that starts at pByte, or 0 if
 		/// the available bytes start with none.
 	{
+		// ASCII, which is most of a message, needs no call.
+		if (*pByte < 0x80) return 1;
 		std::size_t length = 1;
 		if (*pByte >= 0xF0) length = 4;
 		else if (*pByte >= 0xE0) length = 3;
