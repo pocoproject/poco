@@ -49,6 +49,7 @@ public:
 	void testErrorHasText();
 	void testRefusedImages();
 	void testStructuredContentBesideMedia();
+	void testStructuredContentRepeatsText();
 	void testDoneCarriesTheOutcome();
 	void testToolSeesTheCancel();
 

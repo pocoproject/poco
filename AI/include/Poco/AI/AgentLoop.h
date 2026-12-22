@@ -153,9 +153,13 @@ public:
 		/// reported and passed back to the model: its text blocks, embedded
 		/// text resources, resource links and structured content together.
 		/// Text beyond it is cut at a character boundary, and the result says
-		/// so. Structured content that does not fit is passed back as text,
-		/// cut, when the result has no text blocks, and else left out with a
-		/// line that says so.
+		/// so.
+		///
+		/// Structured content reaches the model, as JSON text, when the tool
+		/// gives no text, also beside an image; what does not fit is cut.
+		/// When the tool gives text, the model gets only the text. Structured
+		/// content that does not fit beside it is left out with a line that
+		/// says so, unless it only repeats the text blocks.
 
 	[[nodiscard]] std::size_t getMaxToolResultSize() const;
 		/// Returns the limit of the text of a tool result.

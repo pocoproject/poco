@@ -271,6 +271,25 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string passedBack(const std::vector<std::string>& texts, const std::string& structured, std::size_t maxSize)
+		/// The text the model gets of a tool result with the text blocks texts
+		/// and structured content, given as JSON text, when a result is
+		/// limited to maxSize bytes.
+	{
+		ToolResult result;
+		for (const std::string& block: texts) result.addText(block);
+		result.setStructuredContent(Poco::JSON::Parser().parse(structured));
+		ToolRegistry registry;
+		registerResult(registry, "tool", result);
+		auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"tool"}), text("ok")});
+		AgentLoop loop(pProvider, registry);
+		loop.setMaxToolResultSize(maxSize);
+		Array conversation = userTurn("go");
+		loop.run(conversation, "", AgentEventCallback());
+		return toolResultText(pProvider->results[0]);
+	}
+
+
 	bool isValidUTF8(const std::string& text)
 	{
 		Poco::UTF8Encoding utf8;
@@ -1104,6 +1123,30 @@ void AgentLoopTest::testStructuredContentBesideMedia()
 }
 
 
+void AgentLoopTest::testStructuredContentRepeatsText()
+{
+	// Structured content that does not fit is not named as left out when the
+	// text blocks have its data: one block its JSON or the string it is, or
+	// each block an item of the list it is. {"result": value} is how the MCP
+	// SDK for Python wraps a value that is no object.
+	const std::string line(300, 'x');
+	const std::string quoted = "\"" + line + "\"";
+	const std::string first = "{\n  \"total\": 9.50,\n  \"notes\": " + quoted + "\n}";
+	const std::string second = "{\"id\": 2}";
+	assertEqual(first, passedBack({first}, first, 500));
+	assertEqual(first, passedBack({first}, "{\"result\": " + first + "}", 500));
+	assertEqual(line, passedBack({line}, "{\"result\": " + quoted + "}", 500));
+	assertEqual("[" + quoted + "]", passedBack({"[" + quoted + "]"}, "{\"result\": \"[\\\"" + line + "\\\"]\"}", 500));
+	assertEqual(first + "\n" + second, passedBack({first, second}, "{\"result\": [" + first + ", " + second + "]}", 500));
+	assertEqual("red\n" + line, passedBack({"red", line}, "{\"result\": [\"red\", " + quoted + "]}", 500));
+
+	// Text that is cut says so, and other data is named.
+	assertEqual(std::string(200, 'x') + "\n...(truncated)", passedBack({line}, "{\"result\": " + quoted + "}", 200));
+	assertEqual(line + "\n[structured content of 322 bytes left out]", passedBack({line}, "{\"result\": " + quoted + ", \"next\": 2}", 500));
+	assertEqual("red\n" + line + "\n[structured content of 322 bytes left out]", passedBack({"red", line}, "{\"result\": [\"blue\", " + quoted + "]}", 500));
+}
+
+
 void AgentLoopTest::testDoneCarriesTheOutcome()
 {
 	// DONE tells how the run ended: the stop reason of the last call, its
@@ -1230,6 +1273,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testErrorHasText);
 	CppUnit_addTest(pSuite, AgentLoopTest, testRefusedImages);
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentBesideMedia);
+	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentRepeatsText);
 	CppUnit_addTest(pSuite, AgentLoopTest, testDoneCarriesTheOutcome);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolSeesTheCancel);
 

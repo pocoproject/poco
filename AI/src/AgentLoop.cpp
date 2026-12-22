@@ -14,6 +14,7 @@
 
 #include "Poco/AI/AgentLoop.h"
 #include "ProviderCall.h"
+#include "Poco/JSON/Parser.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
 #include "Poco/Exception.h"
@@ -62,15 +63,66 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string sortedJSON(const std::string& text)
+		/// The JSON text of an object or an array in one form, its members
+		/// sorted and without white space; any other text as it is.
+	{
+		try
+		{
+			Poco::JSON::Parser parser;
+			return serializeJSON(parser.parse(text));
+		}
+		catch (const Poco::Exception&)
+		{
+			return text;
+		}
+	}
+
+
+	[[nodiscard]] bool repeatsText(const std::string& json, const Poco::JSON::Array::Ptr& pContent)
+		/// Whether structured content, given as JSON text, only repeats the
+		/// text blocks of pContent: a block has its JSON, or is the string it
+		/// is, or each block has one item of the list it is. The MCP SDK for
+		/// Python gives such blocks, and wraps a value that is no object as
+		/// {"result": value}.
+	{
+		const std::string structured = sortedJSON(json);
+		const auto isStructured = [&structured](const std::string& value)
+		{
+			return structured == value || structured == "{\"result\":" + value + "}";
+		};
+		std::string values;
+		std::string strings;
+		for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
+		{
+			const Poco::JSON::Object::Ptr pBlock = pContent->getObject(static_cast<unsigned>(i));
+			if (stringOf(pBlock, "type") != "text") continue;
+			const std::string text = stringOf(pBlock, "text");
+			const std::string value = sortedJSON(text);
+			const std::string quoted = serializeJSON(text);
+			if (isStructured(value) || isStructured(quoted)) return true;
+			if (!strings.empty())
+			{
+				values += ',';
+				strings += ',';
+			}
+			values += value;
+			strings += quoted;
+		}
+		return isStructured("[" + values + "]") || isStructured("[" + strings + "]");
+	}
+
+
 	Poco::AI::MCP::ToolResult limited(const Poco::AI::MCP::ToolResult& result, std::size_t maxText, std::size_t maxImage)
 		/// The result as the model gets it: its text (text blocks, embedded
 		/// text resources, resource links, structured content) cut to maxText
 		/// bytes in all, at a character boundary, and marked as cut, or
-		/// structured content that does not fit left out and named; images of
-		/// the types the APIs take kept whole while they fit in maxImage bytes
-		/// in all; other images, audio and binary resources replaced by a
-		/// line that says what was left out. An error keeps no image, and one
-		/// without text of its own says that the tool failed.
+		/// structured content that does not fit left out and, unless it only
+		/// repeats the text, named; images of the types the APIs take kept
+		/// whole while they fit in maxImage bytes in all; other images, audio
+		/// and binary resources replaced by a line that says what was left
+		/// out. An error keeps no image, and one without text of its own says
+		/// that the tool failed.
 	{
 		Poco::AI::MCP::ToolResult out;
 		out.setError(result.isError());
@@ -164,7 +216,7 @@ namespace
 				left -= text.size();
 				out.setStructuredContent(result.structuredContent());
 			}
-			else structuredLeftOut = text.size();
+			else if (!repeatsText(text, pContent)) structuredLeftOut = text.size();
 		}
 		if (cut) out.addText("...(truncated)");
 		if (structuredLeftOut > 0) out.addText(leftOut("structured content", "", structuredLeftOut));
