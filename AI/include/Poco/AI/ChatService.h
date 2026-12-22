@@ -61,11 +61,12 @@ class AI_API ChatService
 	/// http://[server]:11434/v1, is reached at the first of its servers that
 	/// answers, which the service keeps until a call fails to connect.
 	///
-	/// A key belongs to the address of its provider, the base URL and the
-	/// servers: configure() keeps the key of a provider only while its address
-	/// stays the same, and the key of the environment variable of a kind
-	/// (ANTHROPIC_API_KEY, OPENAI_API_KEY) goes only to the address the
-	/// provider has in the settings the service is created with.
+	/// A key goes only to the address it belongs to. configure() keeps the key
+	/// of a provider only while its base URL and servers stay the same. A
+	/// provider without a key gets the one of the environment variable of its
+	/// kind (ANTHROPIC_API_KEY, OPENAI_API_KEY) only at the default base URL
+	/// of the kind, or at the one the host names in Params::keyUrls: whoever
+	/// changes the settings cannot send it to another server.
 	///
 	/// The events of a turn:
 	///
@@ -123,6 +124,12 @@ public:
 			/// its own limit.
 		Poco::Timespan modelsLifetime = Poco::Timespan(60, 0);
 			/// How long the models a provider listed are kept.
+		std::map<std::string, std::string> keyUrls;
+			/// The base URLs the keys of the environment variables belong to,
+			/// by kind, for a host that reaches an API through a gateway of its
+			/// own. An entry takes the place of the default base URL of its
+			/// kind, as the key is then the one of the gateway. A provider gets
+			/// the key only if its base URL is the same text.
 		SessionFactory sessionFactory;
 			/// The sessions of the default provider factory; empty for
 			/// createClientSession().
@@ -145,7 +152,9 @@ public:
 		/// settings the host stored.
 		///
 		/// Throws Poco::InvalidArgumentException if pTools is null, maxRounds
-		/// is below 1, or the settings are not valid (see configure()).
+		/// is below 1, the settings are not valid (see configure()), or keyUrls
+		/// has a kind without a key variable or a base URL with a placeholder,
+		/// as the host does not choose the servers behind one.
 
 	~ChatService();
 		/// Destroys the service. No turn may run any more: a host cancels the
@@ -247,7 +256,7 @@ public:
 
 	[[nodiscard]] bool hasKey(const std::string& provider) const;
 		/// Returns true if the provider has a key: its own, or the key of the
-		/// environment at the address the service started with.
+		/// environment at the base URL that key belongs to.
 
 	[[nodiscard]] static bool sameAddress(const ProviderSettings& first, const ProviderSettings& second);
 		/// Returns true if both settings reach their provider at the same
@@ -313,9 +322,6 @@ private:
 	Poco::FastMutex _changeMutex;
 	mutable Poco::FastMutex _mutex;
 	ChatSettings _settings;
-	std::map<std::string, ProviderSettings> _startAddresses;
-		/// Of every provider of the settings the service was created with, the
-		/// name, base URL and servers: where the key of its environment goes.
 	Poco::UInt64 _generation = 0;
 	std::map<std::string, Runtime> _runtime;
 	std::set<std::string> _probing;

@@ -77,8 +77,9 @@ struct AI_API ProviderSettings
 
 	std::string apiKey;
 		/// The key of the API. Empty for a provider that needs none, or one
-		/// whose key is in the environment variable of its kind:
-		/// ANTHROPIC_API_KEY or OPENAI_API_KEY.
+		/// that gets the key of the environment variable of its kind,
+		/// ANTHROPIC_API_KEY or OPENAI_API_KEY, which goes only to the base URL
+		/// it belongs to (see ChatService).
 
 	[[nodiscard]] Poco::JSON::Object::Ptr toJSON() const;
 		/// Returns the settings as a JSON object, the key included: {"name",

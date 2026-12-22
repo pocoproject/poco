@@ -34,6 +34,8 @@ public:
 	void testSelect();
 	void testConfigure();
 	void testKeyStaysAtItsAddress();
+	void testEnvironmentKey();
+	void testKeyUrls();
 	void testStoreRefuses();
 	void testSettingsJSON();
 	void testDefaultProvider();

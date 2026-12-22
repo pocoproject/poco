@@ -95,17 +95,14 @@ ChatService::ChatService(std::shared_ptr<ToolRegistry> pTools, const ChatSetting
 {
 	if (_pTools == nullptr) throw Poco::InvalidArgumentException("A chat service needs a tool registry");
 	if (_params.maxRounds < 1) throw Poco::InvalidArgumentException("A turn needs at least one round");
+	for (const auto& [kind, url]: _params.keyUrls)
+	{
+		if (ProviderSettings::keyVariable(kind).empty()) throw Poco::InvalidArgumentException("The kind has no key variable", kind);
+		if (hasPlaceholder(url)) throw Poco::InvalidArgumentException("The base URL of a key cannot have a placeholder", kind);
+	}
 	ChatSettings initial = complete(settings);
 	validate(initial, false);
 	normalize(initial);
-	for (const ProviderSettings& entry: initial.providers)
-	{
-		ProviderSettings address;
-		address.name = entry.name;
-		address.baseUrl = entry.baseUrl;
-		address.servers = entry.servers;
-		_startAddresses[entry.name] = address;
-	}
 	_settings = std::move(initial);
 }
 
@@ -691,14 +688,16 @@ void ChatService::record(const std::string& name, Poco::UInt64 generation, const
 
 std::string ChatService::keyOf(const ProviderSettings& settings) const
 	/// The key a provider of the settings gets: its own, else the key of the
-	/// environment variable of its kind if the provider is where it was when
-	/// the service was created, else none.
+	/// environment variable of its kind if the provider is at the base URL
+	/// that key belongs to, else none.
 {
 	if (!settings.apiKey.empty()) return settings.apiKey;
-	const std::string variable = ProviderSettings::keyVariable(settings.effectiveKind());
+	const std::string kind = settings.effectiveKind();
+	const std::string variable = ProviderSettings::keyVariable(kind);
 	if (variable.empty()) return std::string();
-	const auto it = _startAddresses.find(settings.name);
-	if (it == _startAddresses.end() || !sameAddress(it->second, settings)) return std::string();
+	const auto it = _params.keyUrls.find(kind);
+	const std::string keyUrl = it != _params.keyUrls.end() ? it->second : ProviderSettings::defaultBaseUrl(kind);
+	if (baseUrlOf(settings) != keyUrl) return std::string();
 	return Poco::Environment::get(variable, "");
 }
 

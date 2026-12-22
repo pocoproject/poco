@@ -64,6 +64,7 @@
 #include <streambuf>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 
@@ -1217,8 +1218,8 @@ void ChatServiceTest::testKeyStaysAtItsAddress()
 	service.configure({withServers});
 	assertTrue(service.hasKey("anthropic"));
 
-	// The key of the environment goes only to the address the service
-	// started with.
+	// The key of the environment goes only to the default base URL of its
+	// kind.
 	Poco::Environment::set(variable, "env-key");
 	ChatService fromEnvironment(std::make_shared<ToolRegistry>(), settingsOf({anthropic}), fakeParams(pState));
 	assertTrue(fromEnvironment.hasKey("anthropic"));
@@ -1232,6 +1233,100 @@ void ChatServiceTest::testKeyStaysAtItsAddress()
 	assertTrue(fromEnvironment.hasKey("anthropic"));
 	turn(fromEnvironment);
 	assertEqual(std::string("env-key"), lastKey());
+}
+
+
+void ChatServiceTest::testEnvironmentKey()
+{
+	EnvironmentGuard environment(ProviderSettings::keyVariable("openai"), "env-key");
+	auto pState = std::make_shared<FakeState>();
+	std::vector<ChatSettings> stored;
+	ChatService::Params params = fakeParams(pState);
+	params.store = [&stored](const ChatSettings& settings) { stored.push_back(settings); };
+	const auto keyOfTurn = [&pState](ChatService& service)
+	{
+		Array conversation = conversationOf("hi");
+		Events events;
+		service.chat(conversation, who("alice"), "c1", events.sink());
+		Poco::FastMutex::ScopedLock lock(pState->mutex);
+		return pState->keys.back();
+	};
+
+	// A provider with only a name and a kind is at the default base URL.
+	ProviderSettings plain = entry("plain", true, {"gpt"});
+	plain.kind = "openai";
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({plain}), params);
+	assertTrue(service.hasKey("plain"));
+	assertEqual(std::string("env-key"), keyOfTurn(service));
+
+	// A provider an administrator adds at another base URL gets no key, also
+	// not from a service created with the settings that were stored.
+	ProviderSettings foreign = plain;
+	foreign.name = "foreign";
+	foreign.baseUrl = "http://elsewhere.test/v1";
+	service.configure({foreign});
+	assertTrue(!service.hasKey("foreign"));
+	assertEqual(std::string(), keyOfTurn(service));
+	ChatService restarted(std::make_shared<ToolRegistry>(), stored.back(), params);
+	assertEqual(std::string("foreign"), restarted.provider());
+	assertTrue(!restarted.hasKey("foreign"));
+	assertEqual(std::string(), keyOfTurn(restarted));
+
+	// Neither does a provider that takes another kind where it is.
+	ProviderSettings lab = foreign;
+	lab.name = "lab";
+	lab.kind = "openai-compatible";
+	ChatService switched(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
+	lab.kind = "openai";
+	switched.configure({lab});
+	assertTrue(!switched.hasKey("lab"));
+	assertEqual(std::string(), keyOfTurn(switched));
+}
+
+
+void ChatServiceTest::testKeyUrls()
+{
+	EnvironmentGuard openaiKey(ProviderSettings::keyVariable("openai"), "k1");
+	EnvironmentGuard anthropicKey(ProviderSettings::keyVariable("anthropic"), "k2");
+	auto pState = std::make_shared<FakeState>();
+
+	// The key of a kind goes to the base URL the host names for it, and then
+	// not to the default one; other kinds keep theirs.
+	ProviderSettings gateway = entry("gateway", true, {"gpt"});
+	gateway.kind = "openai";
+	gateway.baseUrl = "https://gateway.test/openai";
+	ChatService::Params params = fakeParams(pState);
+	params.keyUrls["openai"] = gateway.baseUrl;
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({gateway}), params);
+	assertTrue(service.hasKey("gateway"));
+	assertTrue(!service.hasKey("openai"));
+	assertTrue(service.hasKey("anthropic"));
+	Array conversation = conversationOf("hi");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	assertEqual(std::string("text,done"), events.types());
+	assertEqual(std::string("k1"), pState->keys.back());
+
+	// Kinds without a key variable, and a base URL whose servers come from
+	// the settings.
+	const std::vector<std::pair<std::string, std::string>> refused = {
+		{"ollama", "http://127.0.0.1:11434/v1"},
+		{"openai-compatible", "http://lab.test/v1"},
+		{"openai", "https://[server]/v1"}
+	};
+	for (const auto& [kind, url]: refused)
+	{
+		ChatService::Params invalid = fakeParams(pState);
+		invalid.keyUrls[kind] = url;
+		try
+		{
+			ChatService none(std::make_shared<ToolRegistry>(), ChatSettings(), invalid);
+			fail("the key of the environment cannot go to " + url);
+		}
+		catch (const Poco::InvalidArgumentException&)
+		{
+		}
+	}
 }
 
 
@@ -2136,6 +2231,8 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testSelect);
 	CppUnit_addTest(pSuite, ChatServiceTest, testConfigure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testKeyStaysAtItsAddress);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEnvironmentKey);
+	CppUnit_addTest(pSuite, ChatServiceTest, testKeyUrls);
 	CppUnit_addTest(pSuite, ChatServiceTest, testStoreRefuses);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsJSON);
 	CppUnit_addTest(pSuite, ChatServiceTest, testDefaultProvider);
