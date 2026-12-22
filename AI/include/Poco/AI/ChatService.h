@@ -30,7 +30,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
-#include "Poco/Timestamp.h"
+#include "Poco/Clock.h"
 #include <functional>
 #include <map>
 #include <memory>
@@ -278,7 +278,7 @@ private:
 			/// with a placeholder.
 		std::vector<std::string> models;
 			/// What the provider listed.
-		Poco::Timestamp listed;
+		Poco::Clock listed;
 		bool hasModels = false;
 	};
 

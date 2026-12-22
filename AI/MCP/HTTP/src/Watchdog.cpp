@@ -12,7 +12,7 @@
 //
 
 
-#include "Watchdog.h"
+#include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include <algorithm>
@@ -20,13 +20,13 @@
 #include <system_error>
 
 
-namespace Poco::AI::MCP::HTTP {
+namespace Poco::AI::MCP::HTTP::Impl {
 
 
-Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Timestamp& deadline):
+Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline):
 	_socket(socket)
 {
-	const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(std::max<Poco::Timestamp::TimeDiff>(0, deadline - Poco::Timestamp()));
+	const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(std::max<Poco::Clock::ClockDiff>(0, deadline - Poco::Clock()));
 	try
 	{
 		_thread = std::thread([this, until]()
@@ -73,4 +73,4 @@ bool Watchdog::fired() const
 }
 
 
-} // namespace Poco::AI::MCP::HTTP
+} // namespace Poco::AI::MCP::HTTP::Impl

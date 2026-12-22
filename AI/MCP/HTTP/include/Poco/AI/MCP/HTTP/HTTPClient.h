@@ -24,7 +24,7 @@
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timestamp.h"
+#include "Poco/Clock.h"
 #include "Poco/URI.h"
 #include <functional>
 #include <map>
@@ -143,7 +143,7 @@ private:
 			/// The access token the request was sent with; empty for none.
 	};
 
-	Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Timestamp& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
+	Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Clock& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
 	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request);
 	Poco::Net::HTTPClientSession& session(bool& reused);
 

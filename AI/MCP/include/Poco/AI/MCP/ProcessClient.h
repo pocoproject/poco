@@ -24,7 +24,7 @@
 #include "Poco/Pipe.h"
 #include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
-#include "Poco/Timestamp.h"
+#include "Poco/Clock.h"
 #include <memory>
 #include <string>
 #include <thread>
@@ -138,7 +138,7 @@ private:
 	static void read(const std::shared_ptr<Reader>& pReader, Poco::Pipe pipe, std::size_t maxMessageSize);
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize);
-	bool send(const std::string& line, const Poco::Timestamp& start, const Poco::Timespan& timeout, bool wait);
+	bool send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait);
 	void abandon(const Id& id);
 	void requestTermination();
 	void kill();

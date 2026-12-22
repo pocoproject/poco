@@ -16,9 +16,9 @@
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
+#include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Authorization.h"
 #include "Headers.h"
-#include "Watchdog.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPMessage.h"
@@ -30,7 +30,7 @@
 #include "Poco/String.h"
 #include "Poco/Logger.h"
 #include "Poco/Format.h"
-#include "Poco/Timestamp.h"
+#include "Poco/Clock.h"
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <chrono>
@@ -58,11 +58,11 @@ namespace
 	}
 
 
-	Poco::Timespan left(const Poco::Timestamp& deadline, const std::string& method)
+	Poco::Timespan left(const Poco::Clock& deadline, const std::string& method)
 		/// The time left until deadline, at least a millisecond; throws
 		/// Poco::TimeoutException when it has passed.
 	{
-		const Poco::Timespan remaining(deadline - Poco::Timestamp());
+		const Poco::Timespan remaining(deadline - Poco::Clock());
 		if (remaining.totalMilliseconds() <= 0)
 		{
 			throw Poco::TimeoutException("No reply from the MCP endpoint to " + method + " within the timeout");
@@ -241,7 +241,7 @@ Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& requ
 		// One deadline for the request and the one time it may be sent again.
 		// A request sent again after an authorization, which takes as long
 		// as its user takes, has its own.
-		const Poco::Timestamp deadline = Poco::Timestamp() + getTimeout().totalMicroseconds();
+		const Poco::Clock deadline = Poco::Clock() + getTimeout().totalMicroseconds();
 		bool retry = false;
 		Refusal refusal;
 		Poco::JSON::Object::Ptr pReply = post(pRequest, deadline, retry, pOAuthClient, refusal);
@@ -272,7 +272,7 @@ Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& requ
 }
 
 
-Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request, const Poco::Timestamp& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal)
+Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request, const Poco::Clock& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal)
 {
 	retry = false;
 	refusal = Refusal();
@@ -328,11 +328,11 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	bool sent = false;
 	// From the request head on, the body and the head of the answer as a
 	// whole are bounded by the deadline too.
-	std::unique_ptr<Watchdog> pWatchdog;
+	std::unique_ptr<Impl::Watchdog> pWatchdog;
 	try
 	{
 		std::ostream& os = httpSession.sendRequest(httpRequest);
-		pWatchdog = std::make_unique<Watchdog>(httpSession.socket(), deadline);
+		pWatchdog = std::make_unique<Impl::Watchdog>(httpSession.socket(), deadline);
 		os << body;
 		os.flush();
 		if (os.bad())
@@ -357,7 +357,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		// Once more, on a new connection: a request that cannot have reached
 		// the server, or one that only reads. A tool call the server may have
 		// run is not repeated.
-		if (reused && (!sent || readsOnly(method)) && Poco::Timestamp() < deadline)
+		if (reused && (!sent || readsOnly(method)) && Poco::Clock() < deadline)
 		{
 			retry = true;
 			return Poco::JSON::Object::Ptr();

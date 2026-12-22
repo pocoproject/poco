@@ -286,7 +286,7 @@ Poco::Process::PID ProcessClient::id() const
 }
 
 
-bool ProcessClient::send(const std::string& line, const Poco::Timestamp& start, const Poco::Timespan& timeout, bool wait)
+bool ProcessClient::send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait)
 {
 	Poco::Mutex::ScopedLock lock(_pWriter->mutex);
 	if (_pWriter->failed)
@@ -342,7 +342,7 @@ void ProcessClient::abandon(const Id& id)
 	pParams->set("reason", "timeout");
 	try
 	{
-		(void) send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Timestamp(), Poco::Timespan(), false);
+		(void) send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Clock(), Poco::Timespan(), false);
 	}
 	catch (const Poco::Exception&)
 	{
@@ -371,7 +371,7 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 	}
 	// The timeout counts from the moment the request is handed to the
 	// writer, not while it is serialized.
-	const Poco::Timestamp start;
+	const Poco::Clock start;
 	bool written = false;
 	try
 	{
@@ -473,7 +473,7 @@ void ProcessClient::kill()
 
 int ProcessClient::waitForExit(const Poco::Timespan& timeout)
 {
-	const Poco::Timestamp start;
+	const Poco::Clock start;
 	for (;;)
 	{
 		const int rc = _pHandle->tryWait();
@@ -512,7 +512,7 @@ int ProcessClient::close()
 		_pWriter->closing = true;
 		_pWriter->lines.clear();
 		_pWriter->ready.broadcast();
-		const Poco::Timestamp start;
+		const Poco::Clock start;
 		while (!_pWriter->ended && !_pWriter->busy)
 		{
 			const Poco::Timespan left = grace - Poco::Timespan(start.elapsed());
@@ -539,7 +539,7 @@ int ProcessClient::close()
 	const auto awaitEnd = [&grace](Poco::Mutex& mutex, Poco::Condition& ready, const bool& ended)
 	{
 		Poco::Mutex::ScopedLock lock(mutex);
-		const Poco::Timestamp start;
+		const Poco::Clock start;
 		while (!ended)
 		{
 			const Poco::Timespan left = grace - Poco::Timespan(start.elapsed());

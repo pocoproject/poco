@@ -14,8 +14,8 @@
 
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Authorization.h"
-#include "Watchdog.h"
 #include "Poco/Net/DNS.h"
 #include "Poco/Net/HostEntry.h"
 #include "Poco/Net/HTTPClientSession.h"
@@ -357,11 +357,11 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::Timespan timeLeft(const Poco::Timestamp& deadline)
+	[[nodiscard]] Poco::Timespan timeLeft(const Poco::Clock& deadline)
 		/// The time a request has left until its deadline, at least the
 		/// shortest wait. Throws a TimeoutException when none is left.
 	{
-		const Poco::Timespan remaining(deadline - Poco::Timestamp());
+		const Poco::Timespan remaining(deadline - Poco::Clock());
 		if (remaining.totalMilliseconds() <= 0)
 		{
 			throw Poco::TimeoutException("No answer to a request of the authorization within the timeout");
@@ -403,7 +403,7 @@ namespace
 		/// limited in size and in total time. A redirect is returned, not
 		/// followed.
 	{
-		const Poco::Timestamp deadline = Poco::Timestamp() + params.timeout.totalMicroseconds();
+		const Poco::Clock deadline = Poco::Clock() + params.timeout.totalMicroseconds();
 		const Poco::URI& uri = request.uri;
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = session(params, uri);
 		pSession->setTimeout(timeLeft(deadline));
@@ -413,11 +413,11 @@ namespace
 		// The session bounds each read and write by itself; the watchdog
 		// bounds the request as a whole, from its head to the end of the
 		// answer.
-		std::unique_ptr<Watchdog> pWatchdog;
+		std::unique_ptr<Impl::Watchdog> pWatchdog;
 		try
 		{
 			std::ostream& out = pSession->sendRequest(httpRequest);
-			pWatchdog = std::make_unique<Watchdog>(pSession->socket(), deadline);
+			pWatchdog = std::make_unique<Impl::Watchdog>(pSession->socket(), deadline);
 			if (post) out << request.body;
 			out.flush();
 			Poco::Net::HTTPResponse response;
