@@ -479,7 +479,16 @@ namespace
 			_onFailure(std::move(onFailure)),
 			_stopped(interval <= Poco::Timespan())
 		{
-			if (!_stopped) _thread.start(*this);
+			if (_stopped) return;
+			try
+			{
+				_thread.start(*this);
+			}
+			catch (const Poco::Exception&)
+			{
+				// There is no thread left for it: the turn goes on without.
+				_stopped = true;
+			}
 		}
 
 		~Heartbeat() override
