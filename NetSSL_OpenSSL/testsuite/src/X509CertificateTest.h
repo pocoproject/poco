@@ -38,6 +38,8 @@ public:
 	void testVerifyIssuedCertificate();
 	void testVerifyIgnoresOtherCertificateErrors();
 	void testVerifyMovedFrom();
+	void testVerifyInternationalizedName();
+	void testVerifyEmbeddedNulInCertificate();
 	void testInvalidCertificateExceptionName();
 
 	void setUp() override;
