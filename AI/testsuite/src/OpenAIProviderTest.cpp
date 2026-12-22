@@ -767,7 +767,42 @@ void OpenAIProviderTest::testMalformedArguments()
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
-	assertTrue(!result.assistantMessage->has("tool_calls"));
+	assertTrue(result.assistantMessage.isNull());
+
+	// The text beside such a call makes the turn.
+	CannedServer textServer(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"One moment.\"},\"finish_reason\":null}]}") + toolStream("[1,"));
+	OpenAIProvider textProvider(params(textServer.baseUrl()));
+	const ChatResult text = textProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
+	assertEqual(std::string("One moment."), text.assistantMessage->getValue<std::string>("content"));
+	assertTrue(!text.assistantMessage->has("tool_calls"));
+}
+
+
+void OpenAIProviderTest::testNothingToKeep()
+{
+	// An answer with neither text nor a tool call makes no turn.
+	struct Case
+	{
+		const char* delta;
+		const char* finishReason;
+		StopReason stopReason;
+	};
+	const Case cases[] = {
+		{R"({"role":"assistant","content":""})", "stop", StopReason::END_TURN},
+		{R"({"role":"assistant","content":null,"reasoning":"Let me"})", "length", StopReason::MAX_TOKENS}
+	};
+	for (const Case& c: cases)
+	{
+		const std::string choice = std::string(R"({"choices":[{"index":0,"delta":)") + c.delta + R"(,"finish_reason":")" + c.finishReason + R"("}]})";
+		CannedServer server(SSE, data(choice) + data("[DONE]"));
+		OpenAIProvider provider(params(server.baseUrl()));
+		Events events;
+		Cancellation cancellation;
+		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		assertTrue(result.assistantMessage.isNull());
+		assertTrue(result.stopReason == c.stopReason);
+		assertTrue(events.events.empty());
+	}
 }
 
 
@@ -982,6 +1017,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testErrorInStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedArguments);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testNothingToKeep);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testListModels);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddings);

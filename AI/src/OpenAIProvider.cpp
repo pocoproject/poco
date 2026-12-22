@@ -405,6 +405,8 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			}
 		}
 
+		// Reasoning alone makes no turn.
+		if (result.text.empty() && result.toolCalls.empty()) return result;
 		result.assistantMessage = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 		result.assistantMessage->set("role", "assistant");
 		for (const auto& [name, text]: reasoning) result.assistantMessage->set(name, text);

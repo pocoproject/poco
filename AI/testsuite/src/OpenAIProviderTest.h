@@ -32,6 +32,7 @@ public:
 	void testErrorInStream();
 	void testHttpErrors();
 	void testMalformedArguments();
+	void testNothingToKeep();
 	void testAppendToolResult();
 	void testListModels();
 	void testEmbeddings();
