@@ -283,19 +283,9 @@ void ReplicaSetTest::testServerDescriptionPrimary()
 
 	// Check hosts list
 	assertEqual(3, static_cast<int>(hosts.size()));
-	if (addr.family() == SocketAddress::IPv6)
-	{
-		// Adjust for IPv6 format
-		assertEqual("[::1]:27017"s, hosts[0].toString());
-		assertEqual("[::1]:27018"s, hosts[1].toString());
-		assertEqual("[::1]:27019"s, hosts[2].toString());
-	}
-	else
-	{
-		assertEqual("localhost:27017"s, hosts[0].toString());
-		assertEqual("localhost:27018"s, hosts[1].toString());
-		assertEqual("localhost:27019"s, hosts[2].toString());
-	}
+	assertEqual(SocketAddress("localhost:27017").toString(), hosts[0].toString());
+	assertEqual(SocketAddress("localhost:27018").toString(), hosts[1].toString());
+	assertEqual(SocketAddress("localhost:27019").toString(), hosts[2].toString());
 }
 
 
@@ -409,7 +399,7 @@ void ReplicaSetTest::testServerDescriptionWithHosts()
 	bool foundPassive = false;
 	for (const auto& host : hosts)
 	{
-		if (host.toString() == "localhost:27020"s || host.toString() == "[::1]:27020"s)
+		if (host == addr)
 		{
 			foundPassive = true;
 			break;
@@ -526,14 +516,7 @@ void ReplicaSetTest::testTopologyUpdateToPrimary()
 
 	ServerDescription primary = topology.findPrimary();
 	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(primary.type()));
-	if (addr.family() == SocketAddress::IPv6)
-	{
-		assertEqual("[::1]:27017"s, primary.address().toString());
-	}
-	else
-	{
-		assertEqual("localhost:27017"s, primary.address().toString());
-	}
+	assertEqual(addr.toString(), primary.address().toString());
 }
 
 
@@ -581,14 +564,7 @@ void ReplicaSetTest::testTopologyReplicaSetWithPrimary()
 	ServerDescription primaryServer = topology.findPrimary();
 	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(primaryServer.type()));
 
-	if (primary.family() == SocketAddress::IPv6)
-	{
-		assertEqual("[::1]:27017"s, primaryServer.address().toString());
-	}
-	else
-	{
-		assertEqual("localhost:27017"s, primaryServer.address().toString());
-	}
+	assertEqual(primary.toString(), primaryServer.address().toString());
 
 	// Verify we can find secondaries
 	auto secondaries = topology.findSecondaries();
@@ -694,14 +670,7 @@ void ReplicaSetTest::testTopologyFindPrimary()
 	// Now we should find the primary
 	ServerDescription foundPrimary = topology.findPrimary();
 	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(foundPrimary.type()));
-	if (primary.family() == SocketAddress::IPv6)
-	{
-		assertEqual("[::1]:27017"s, foundPrimary.address().toString());
-	}
-	else
-	{
-		assertEqual("localhost:27017"s, foundPrimary.address().toString());
-	}
+	assertEqual(primary.toString(), foundPrimary.address().toString());
 }
 
 
@@ -1164,15 +1133,7 @@ void ReplicaSetTest::testReadPreferencePrimary()
 	assertEqual(1, static_cast<int>(selected.size()));
 	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(selected[0].type()));
 
-	const SocketAddress& addr = selected[0].address();
-	if (addr.family() == SocketAddress::IPv6)
-	{
-		assertEqual("[::1]:27017"s, selected[0].address().toString());
-	}
-	else
-	{
-		assertEqual("localhost:27017"s, selected[0].address().toString());
-	}
+	assertEqual(SocketAddress("localhost:27017").toString(), selected[0].address().toString());
 }
 
 
@@ -1219,15 +1180,7 @@ void ReplicaSetTest::testReadPreferenceSecondary()
 	assertEqual(1, static_cast<int>(selected.size()));
 	assertEqual(static_cast<int>(ServerDescription::RsSecondary), static_cast<int>(selected[0].type()));
 
-	const SocketAddress& addr = selected[0].address();
-	if (addr.family() == SocketAddress::IPv6)
-	{
-		assertEqual("[::1]:27018"s, selected[0].address().toString());
-	}
-	else
-	{
-		assertEqual("localhost:27018"s, selected[0].address().toString());
-	}
+	assertEqual(SocketAddress("localhost:27018").toString(), selected[0].address().toString());
 
 	// Create topology with only primary (no secondaries)
 	TopologyDescription topologyPrimaryOnly;
