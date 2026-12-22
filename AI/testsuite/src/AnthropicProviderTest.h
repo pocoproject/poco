@@ -55,6 +55,7 @@ public:
 	void testCompaction();
 	void testRefusal();
 	void testStopReasons();
+	void testMessageDeltas();
 	void testUnknownStopReason();
 	void testUnreachable();
 

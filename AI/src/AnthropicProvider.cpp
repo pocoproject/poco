@@ -60,6 +60,24 @@ namespace
 	}
 
 
+	void addMessageDelta(const Object::Ptr& pEvent, ChatResult& result)
+		/// Takes over what a message_delta event carries. A response can have
+		/// several of them, and one need not repeat what another said.
+	{
+		const Object::Ptr pDelta = pEvent->getObject("delta");
+		const std::string stopReason = stringOf(pDelta, "stop_reason");
+		if (!stopReason.empty())
+		{
+			result.stopDetail = stopReason;
+			result.stopReason = stopReasonOf(stopReason);
+		}
+		const Object::Ptr pDetails = pDelta.isNull() ? Object::Ptr() : pDelta->getObject("stop_details");
+		if (!pDetails.isNull()) result.explanation = stringOf(pDetails, "explanation");
+		const Object::Ptr pUsage = pEvent->getObject("usage");
+		if (memberOf(pUsage, "output_tokens").isInteger()) result.usage.outputTokens = countOf(pUsage, "output_tokens");
+	}
+
+
 	ChatResult failed()
 	{
 		ChatResult result;
@@ -453,11 +471,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			}
 			else if (type == "message_delta")
 			{
-				const Object::Ptr pDelta = pEvent->getObject("delta");
-				result.stopDetail = stringOf(pDelta, "stop_reason");
-				result.stopReason = stopReasonOf(result.stopDetail);
-				result.explanation = stringOf(pDelta.isNull() ? Object::Ptr() : pDelta->getObject("stop_details"), "explanation");
-				result.usage.outputTokens = countOf(pEvent->getObject("usage"), "output_tokens");
+				addMessageDelta(pEvent, result);
 			}
 			else if (type == "message_stop")
 			{

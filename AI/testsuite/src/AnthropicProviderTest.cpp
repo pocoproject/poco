@@ -1602,6 +1602,25 @@ void AnthropicProviderTest::testStopReasons()
 }
 
 
+void AnthropicProviderTest::testMessageDeltas()
+{
+	// The reason, then the usage, then neither: each event adds what it has.
+	const std::string stream = sse("message_start", R"({"type":"message_start","message":{"usage":{"input_tokens":3}}})")
+		+ sse("message_delta", R"({"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","explanation":"Declined by policy."}}})")
+		+ sse("message_delta", R"({"type":"message_delta","delta":{"stop_reason":null,"stop_details":null},"usage":{"output_tokens":50}})")
+		+ sse("message_delta", R"({"type":"message_delta","delta":{}})")
+		+ sse("message_stop", R"({"type":"message_stop"})");
+	CannedServer server(SSE, stream);
+	AnthropicProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const ChatResult result = provider.chat(userRequest("Something"), ContentEventCallback(), cancellation);
+	assertTrue(result.stopReason == StopReason::REFUSAL);
+	assertEqual(std::string("refusal"), result.stopDetail);
+	assertEqual(std::string("Declined by policy."), result.explanation);
+	assertTrue(result.usage.outputTokens == 50);
+}
+
+
 void AnthropicProviderTest::testUnknownStopReason()
 {
 	// The API may want such an answer discarded: its tool call, though
@@ -1672,6 +1691,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCompaction);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStopReasons);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testMessageDeltas);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnreachable);
 
