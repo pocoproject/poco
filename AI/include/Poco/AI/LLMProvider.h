@@ -136,9 +136,10 @@ struct AI_API ChatResult
 		/// back unchanged, with the same system prompt and tools: a change
 		/// invalidates replayed reasoning. Null when the call failed, was
 		/// cancelled or refused, or returned nothing to send back, e.g.
-		/// reasoning alone; a provider may also leave out an answer that ended
-		/// for a reason it does not know. A refused answer is not to be kept,
-		/// so the text that streamed in before is to be dropped.
+		/// reasoning that the API does not take back alone; a provider may also
+		/// leave out an answer that ended for a reason it does not know. The
+		/// text of an answer that is not kept is to be dropped, too, also if it
+		/// has streamed in already.
 };
 
 

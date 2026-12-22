@@ -154,8 +154,7 @@ protected:
 		/// the reply, or when the client is closed, Poco::TimeoutException
 		/// when the request cannot be written or answered within the
 		/// client's timeout, and Poco::ProtocolException for a line longer
-		/// than the size limit, or one that begins as a JSON object and
-		/// cannot be parsed.
+		/// than the size limit, or a message that cannot be parsed.
 
 private:
 	struct Reader;

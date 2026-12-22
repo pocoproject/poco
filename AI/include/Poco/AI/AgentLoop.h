@@ -66,7 +66,9 @@ struct AI_API AgentEvent
 		/// or PAUSED for one that is not, TOOL_USE for one whose tool calls did
 		/// not run, as their input is malformed or the round limit is reached,
 		/// CANCELLED or FAILURE for a run that got none. UNKNOWN when the
-		/// provider did not say why.
+		/// provider did not say why, or gave a reason the library does not
+		/// know (see stopDetail): such an answer may be missing from the
+		/// conversation, and its text is then to be dropped.
 	std::string stopDetail;
 		/// The provider's own stop value of that call (DONE).
 	std::string explanation;

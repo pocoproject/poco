@@ -74,14 +74,16 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// its headers that way.
 	///
 	/// A client that is given an OAuthClient sends its access token with
-	/// every request. Before each, the OAuthClient renews one that has expired
-	/// (OAuthClient::renew()), which takes no time from the timeout of the
-	/// request. On a 401, or a 403 whose challenge asks for a wider scope
-	/// (insufficient_scope), the OAuthClient gets a token, which may take the
-	/// user through an authorization, and the request goes out again as a new
-	/// one. A request still refused after a few authorizations ends with an
-	/// OAuthException that names the error of the last challenge. Any other
-	/// 403 is handled as without an OAuthClient.
+	/// every request. A token that has expired is renewed before the request
+	/// (see OAuthClient::renew()), which takes up to
+	/// OAuthClient::Params::timeout besides the timeout of the request, and
+	/// ends the request with an OAuthException if the application changes the
+	/// tokens meanwhile. On a 401, or a 403 whose challenge asks for a wider
+	/// scope (insufficient_scope), the OAuthClient gets a token, which may
+	/// take the user through an authorization, and the request goes out again
+	/// as a new one. A request still refused after a few authorizations ends
+	/// with an OAuthException that names the error of the last challenge. Any
+	/// other 403 is handled as without an OAuthClient.
 	///
 	/// A request to the local host goes without a proxy.
 	///

@@ -109,8 +109,9 @@ struct AIMCP_API Tool
 		/// used twice (compared without case), or on a parameter reached
 		/// through other keywords than properties, e.g. items, oneOf or $ref;
 		/// and for more annotations than MAX_HEADER_ANNOTATIONS or a path
-		/// longer than MAX_ANNOTATION_PATH, so that the definition of an
-		/// untrusted server takes no more than a small multiple of its size.
+		/// longer than MAX_ANNOTATION_PATH, so that the annotations of an
+		/// untrusted server take no more than some sixty times the size of
+		/// the schema.
 		///
 		/// Server::registerTool() refuses such a definition. The client over
 		/// HTTP, which has to send the headers, leaves the tool out of
