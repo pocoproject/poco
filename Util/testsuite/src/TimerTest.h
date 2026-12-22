@@ -37,6 +37,8 @@ public:
 	void testCancelAllWaitStop();
 	void testMultiCancelAllWaitStop();
 	void testFunc();
+	void testFuncCopiesLvalue();
+	void testFuncMovesRvalue();
 	void testIdle();
 	void testDerivedConstructor();
 	void testOSPriority();
