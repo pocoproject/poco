@@ -2470,6 +2470,61 @@ void SecureStreamSocketTest::testShutdownAfterReceiveTimeout()
 }
 
 
+void SecureStreamSocketTest::testReceiveAfterFatalErrorStaleError()
+{
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	Thread server;
+	server.startFunc([&listener]()
+	{
+		try
+		{
+			StreamSocket plain = listener.acceptConnection();
+			SecureStreamSocket secure = SecureStreamSocket::attach(plain, SSLManager::instance().defaultServerContext());
+			secure.completeHandshake();
+			// a TLS record that cannot be decrypted
+			const std::string record = std::string("\x17\x03\x03\x00\x20", 5) + std::string(32, 'x');
+			plain.sendBytes(record.data(), static_cast<int>(record.size()));
+			// wait for the client to close the connection
+			char buffer[256];
+			while (plain.receiveBytes(buffer, sizeof(buffer)) > 0)
+			{
+			}
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", listener.address().port()), Poco::Timespan(10, 0));
+	ss.setReceiveTimeout(Poco::Timespan(5, 0));
+
+	// A caller that repeats a blocking receive for a negative result, as
+	// WebSocket does, must see the error every time.
+	int failed = 0;
+	for (int i = 0; i < 3; ++i)
+	{
+		setLastSocketError(POCO_EWOULDBLOCK);
+		try
+		{
+			char buffer[256];
+			ss.receiveBytes(buffer, sizeof(buffer));
+		}
+		catch (Poco::Net::SSLException&)
+		{
+			++failed;
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	}
+	ss.close();
+	server.join();
+
+	assertEqual (3, failed);
+}
+
+
 void SecureStreamSocketTest::testReceiveAfterCloseNotifyStaleError()
 {
 	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
@@ -2845,6 +2900,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownAfterSendError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownOnResetConnection);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownAfterReceiveTimeout);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterFatalErrorStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveAfterCloseNotifyStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendAfterShutdownStaleError);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionIdle);
