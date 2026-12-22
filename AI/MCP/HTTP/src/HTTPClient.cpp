@@ -556,6 +556,10 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 				refusal.status = status;
 				refusal.challenge = challenge;
 				refusal.token = token;
+				// A server that has not read the whole request may close the
+				// connection at any time: the request that goes out again
+				// takes another one.
+				_pSession.reset();
 				return Poco::JSON::Object::Ptr();
 			}
 		}

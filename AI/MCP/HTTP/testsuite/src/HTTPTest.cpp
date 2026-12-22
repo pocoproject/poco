@@ -244,9 +244,6 @@ namespace
 	}
 
 
-#if !defined(POCO_OS_FAMILY_WINDOWS)
-	// For the tests of early answers. On Windows a client whose request meets
-	// the reset of the connection loses an answer it has not read yet.
 	void sendObject(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& json)
 	{
 		response.setStatusAndReason(status);
@@ -334,6 +331,9 @@ namespace
 	}
 
 
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	// For the tests of early answers. On Windows a client whose request meets
+	// the reset of the connection loses an answer it has not read yet.
 	[[nodiscard]] std::string refusalOf(HTTPClient& client, std::size_t size)
 		/// The text of the HTTPException for a call with an argument of that size.
 	{
@@ -1152,6 +1152,34 @@ void HTTPTest::testEarlyUnauthorized()
 }
 
 
+void HTTPTest::testRenewedOnAnotherConnection()
+{
+	// The host refuses an expired token and reads nothing more from the
+	// connection, as a server that is about to close it: the request with the
+	// renewed token goes out on another one.
+	Server server;
+	buildServer(server);
+	Poco::Net::StreamSocket refused;
+	TestHTTPHost host(server);
+	host.setInterceptor([&host, &refused](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		if (request.getURI() != "/mcp" || request.get("Authorization", "") == "Bearer good")
+		{
+			return refuseExpiredToken("http://127.0.0.1:" + std::to_string(host.port()), true, request, response);
+		}
+		refused = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		const std::string answer("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer error=\"invalid_token\"\r\nContent-Length: 0\r\n\r\n");
+		refused.sendBytes(answer.data(), static_cast<int>(answer.size()));
+		return true;
+	});
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+	client.setOAuthClient(withExpiredToken("http://127.0.0.1:" + std::to_string(host.port())));
+	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
+}
+
+
 void HTTPTest::testEarlyTooLarge()
 {
 	// The server transport refuses a body over its limit without reading it,
@@ -1782,6 +1810,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testStaleKeepAlive);
 	CppUnit_addTest(pSuite, HTTPTest, testLostAnswerNotRepeated);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyUnauthorized);
+	CppUnit_addTest(pSuite, HTTPTest, testRenewedOnAnotherConnection);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTooLarge);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testAnswersRefused);

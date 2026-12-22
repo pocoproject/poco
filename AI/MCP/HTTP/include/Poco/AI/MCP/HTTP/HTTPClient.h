@@ -84,13 +84,13 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// A request to the local host goes without a proxy.
 	///
 	/// The client keeps its session for later requests. It opens a new one
-	/// when the server has closed the kept connection, or when the event
-	/// stream of a reply has not ended with the reply: the client does not
-	/// wait for its end. A request that fails on a kept session is sent once
-	/// more on a new one, as a new request with an id of its own, only when
-	/// it cannot have reached the server, or when it only reads
-	/// (server/discover and the lists): a tool call the server may already
-	/// have run is not repeated.
+	/// when the server has closed the kept connection, for a request that
+	/// goes out again with another token, and when the event stream of a reply
+	/// has not ended with the reply: the client does not wait for its end. A
+	/// request that fails on a kept session is sent once more on a new one,
+	/// as a new request with an id of its own, only when it cannot have
+	/// reached the server, or when it only reads (server/discover and the
+	/// lists): a tool call the server may already have run is not repeated.
 {
 public:
 	using RequestHook = std::function<void (Poco::Net::HTTPRequest& request)>;

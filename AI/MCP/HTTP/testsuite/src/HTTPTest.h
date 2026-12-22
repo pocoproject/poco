@@ -45,6 +45,7 @@ public:
 	void testStaleKeepAlive();
 	void testLostAnswerNotRepeated();
 	void testEarlyUnauthorized();
+	void testRenewedOnAnotherConnection();
 	void testEarlyTooLarge();
 	void testEarlyTimeout();
 	void testAnswersRefused();
