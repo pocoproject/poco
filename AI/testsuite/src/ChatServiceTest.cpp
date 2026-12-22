@@ -62,6 +62,7 @@
 #include <algorithm>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <streambuf>
 #include <string>
 #include <thread>
@@ -1125,6 +1126,87 @@ void ChatServiceTest::testProviderWithoutListing()
 	};
 	ChatService none(std::make_shared<ToolRegistry>(), settingsOf({lab}), params);
 	assertTrue(!none.retry("lab").reachable);
+}
+
+
+void ChatServiceTest::testThrowingHooks()
+{
+	// A hook of the host may throw what it likes: a turn then ends with an
+	// error and a done event, and the search for a server goes on.
+	struct Fault
+	{
+		std::function<void ()> raise;
+		std::string text;
+	};
+	const Fault faults[] = {
+		{[]() { throw Poco::IllegalStateException("no license"); }, "no license"},
+		{[]() { throw std::runtime_error("no tunnel"); }, "no tunnel"},
+		{[]() { throw 42; }, "unknown exception"}
+	};
+	CannedServer server("application/json", "{\"data\":[{\"id\":\"llama3\"}]}");
+	ProviderSettings fixed = entry("ollama", true, {"m1"});
+	fixed.baseUrl = "http://a:1/v1";
+	ProviderSettings unlisted = fixed;
+	unlisted.models.clear();
+	ProviderSettings placeholder = entry("ollama", true);
+	placeholder.baseUrl = "http://[server]/v1";
+	placeholder.servers = {"a:1", Poco::URI(server.baseUrl()).getAuthority()};
+	for (const Fault& fault: faults)
+	{
+		auto pState = std::make_shared<FakeState>();
+		ChatService::Params params = fakeParams(pState);
+		const ChatService::ProviderFactory create = params.providerFactory;
+		params.providerFactory = [&fault, create](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout)
+		{
+			if (Poco::URI(baseUrl).getHost() == "a") fault.raise();
+			return create(settings, baseUrl, model, timeout);
+		};
+		for (const ProviderSettings& ollama: {fixed, unlisted})
+		{
+			ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), params);
+			Array conversation = conversationOf("hi");
+			Events events;
+			service.chat(conversation, who("alice"), "c1", events.sink());
+			assertEqual(std::string("error,done"), events.types());
+			assertEqual(std::string("provider_unreachable"), events.list[0]->getValue<std::string>("code"));
+			assertEqual(std::string("failure"), events.last()->getValue<std::string>("stopReason"));
+		}
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({unlisted}), params);
+		const ProviderStatus status = service.retry("ollama");
+		assertTrue(!status.reachable);
+		assertTrue(status.detail.find(fault.text) != std::string::npos);
+
+		// The sessions of the provider classes come from the host too.
+		ChatService::Params withSessions;
+		withSessions.sessionFactory = [&fault](const Poco::URI& uri)
+		{
+			if (uri.getHost() == "a") fault.raise();
+			return Poco::AI::createClientSession(uri);
+		};
+		ChatService searching(std::make_shared<ToolRegistry>(), settingsOf({placeholder}), withSessions);
+		assertTrue(searching.models() == std::vector<std::string>({"llama3"}));
+		assertEqual(server.baseUrl(), searching.providerStatus()[0].detail);
+
+		// A sink that throws at the error of a turn still gets the end of it.
+		ChatService idle(std::make_shared<ToolRegistry>(), ChatSettings(), params);
+		Array conversation = conversationOf("hi");
+		Events events;
+		bool thrown = false;
+		try
+		{
+			idle.chat(conversation, who("alice"), "c1", [&events, &fault](const Object::Ptr& pEvent)
+				{
+					events.list.push_back(pEvent);
+					if (pEvent->getValue<std::string>("type") == "error") fault.raise();
+				});
+		}
+		catch (...)
+		{
+			thrown = true;
+		}
+		assertTrue(thrown);
+		assertEqual(std::string("error,done"), events.types());
+	}
 }
 
 
@@ -2535,6 +2617,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailover);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
+	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingHooks);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testOneProbeAtATime);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProbeOfChangedSettings);

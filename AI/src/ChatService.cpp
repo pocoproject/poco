@@ -22,6 +22,7 @@
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <exception>
 #include <set>
 #include <utility>
 
@@ -86,6 +87,28 @@ namespace
 		std::size_t end = 0;
 		return findPlaceholder(url, begin, end);
 	}
+
+
+	[[nodiscard]] std::string caughtText()
+		/// The text of the exception that is being handled, of whatever class.
+	{
+		try
+		{
+			throw;
+		}
+		catch (const Poco::Exception& exc)
+		{
+			return exc.displayText();
+		}
+		catch (const std::exception& exc)
+		{
+			return exc.what();
+		}
+		catch (...)
+		{
+			return "unknown exception";
+		}
+	}
 }
 
 
@@ -138,6 +161,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		AgentEvent done;
 		done.type = AgentEvent::Type::DONE;
 		done.stopReason = StopReason::CANCELLED;
+		std::exception_ptr pSinkFailure;
 		// A cancelled search for a server or a model finds none: no failure.
 		if (!pCancellation->cancelled())
 		{
@@ -145,10 +169,18 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 			failure.type = AgentEvent::Type::FAILURE;
 			failure.content = message;
 			failure.code = FailureCode::PROVIDER_FAILED;
-			onEvent(toJSON(failure));
 			done.stopReason = StopReason::FAILURE;
+			try
+			{
+				onEvent(toJSON(failure));
+			}
+			catch (...)
+			{
+				pSinkFailure = std::current_exception();
+			}
 		}
 		onEvent(toJSON(done));
+		if (pSinkFailure != nullptr) std::rethrow_exception(pSinkFailure);
 	};
 
 	std::optional<ProviderSettings> settings;
@@ -209,9 +241,9 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	{
 		pProvider = createProvider(*settings, baseUrl, model, timeout);
 	}
-	catch (const Poco::Exception& exc)
+	catch (...)
 	{
-		refuse(exc.displayText());
+		refuse(caughtText());
 		return;
 	}
 	const std::string name = settings->name;
@@ -671,7 +703,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 				if (server.empty()) server = candidate;
 			}
 		}
-		catch (const Poco::Exception& exc)
+		catch (...)
 		{
 			// A search that is cancelled before its end tells nothing.
 			if (cancellation.cancelled())
@@ -679,12 +711,13 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 				server.clear();
 				break;
 			}
+			const std::string failure = caughtText();
 			if (logger.warning())
 			{
-				logger.warning("AI provider %s does not answer at %s: %s", settings.name, withoutUserInfo(candidate), exc.displayText());
+				logger.warning("AI provider %s does not answer at %s: %s", settings.name, withoutUserInfo(candidate), failure);
 			}
 			if (!failures.empty()) failures += "; ";
-			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + exc.displayText();
+			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + failure;
 		}
 	}
 	status.reachable = !server.empty();

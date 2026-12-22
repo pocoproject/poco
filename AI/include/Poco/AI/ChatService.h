@@ -89,7 +89,7 @@ class AI_API ChatService
 public:
 	using EventSink = std::function<void (const Poco::JSON::Object::Ptr& event)>;
 		/// Gets the events of a turn. Throwing stops the turn: the exception
-		/// leaves chat().
+		/// leaves chat() after the done event.
 
 	using Store = std::function<void (const ChatSettings& settings)>;
 		/// Stores the settings a change makes, keys included. Throwing refuses
@@ -101,7 +101,9 @@ public:
 		/// with the model (empty for the question for models), and timeout as
 		/// the limit of a call, which bounds the question for models as a
 		/// whole. The key of settings is the one the provider gets: its own,
-		/// or the key of the environment where that goes, else none.
+		/// or the key of the environment where that goes, else none. Throwing
+		/// ends the turn with an error event; the question for models goes to
+		/// the next server.
 
 	using Approver = std::function<bool (const Poco::AI::MCP::Identity& user, const ToolCall& call, const Poco::AI::MCP::Tool& tool)>;
 		/// Decides whether a tool call the model makes in a turn of the user

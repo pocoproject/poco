@@ -28,6 +28,7 @@ public:
 	void testModels();
 	void testFailover();
 	void testProviderWithoutListing();
+	void testThrowingHooks();
 	void testProviderDetail();
 	void testOneProbeAtATime();
 	void testProbeOfChangedSettings();
