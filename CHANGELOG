@@ -568,6 +568,11 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5951 Poco::Activity: wait() and the destructor return after the thread has left the activity.
+  They could return before that, and the thread then used the destroyed activity or marked the
+  next run as finished. wait() no longer resets isRunning() of a run that another thread has
+  started, and returns when start() fails meanwhile. wait(milliseconds) can throw a
+  TimeoutException shortly after isRunning() has become false.
 - Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
   references only once, and limit the text and the number of unresolved references in the
   referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys
