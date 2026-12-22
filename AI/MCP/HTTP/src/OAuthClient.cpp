@@ -613,8 +613,10 @@ namespace
 		pRequest->set("redirect_uris", pRedirects);
 		pRequest->set("grant_types", pGrants);
 		pRequest->set("response_types", pResponses);
-		// A client on the machine of its user, which keeps no secret.
-		pRequest->set("application_type", "native");
+		// OpenID Connect Registration, section 2: the redirect URI of a native
+		// client is an http URL of the local host, and never an https URL.
+		pRequest->set("application_type", Poco::URI(params.redirectURI).getScheme() == "https" ? "web" : "native");
+		// A public client, which keeps no secret.
 		pRequest->set("token_endpoint_auth_method", AUTH_NONE);
 		std::ostringstream body;
 		pRequest->stringify(body);

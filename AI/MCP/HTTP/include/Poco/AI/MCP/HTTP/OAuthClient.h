@@ -186,7 +186,9 @@ public:
 		std::string redirectURI;
 			/// Where the authorization server sends the browser of the user
 			/// when it is done: an http URL of the local host the
-			/// application listens on, or an https URL. Required.
+			/// application listens on, or an https URL. Required. A client
+			/// that registers itself does so as a native application with
+			/// the former, and as a web application with the latter.
 
 		std::string clientMetadataURL;
 			/// The https URL of the client id metadata document of the

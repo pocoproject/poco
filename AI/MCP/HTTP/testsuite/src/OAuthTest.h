@@ -31,6 +31,7 @@ public:
 	void testMetadataRefused();
 	void testChallenges();
 	void testRegistration();
+	void testApplicationType();
 	void testTokenEndpointAuthentication();
 	void testScopes();
 	void testStepUp();

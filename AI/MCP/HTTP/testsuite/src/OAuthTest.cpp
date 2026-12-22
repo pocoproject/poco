@@ -467,6 +467,14 @@ namespace
 			std::string body;
 			Poco::StreamCopier::copyToString(request.stream(), body);
 			if (onRegister) onRegister();
+			// OpenID Connect Registration, section 2, has a server check this.
+			const Object::Ptr pClient = parse(body);
+			const Poco::URI redirect(pClient->getArray("redirect_uris")->getElement<std::string>(0));
+			if ((pClient->getValue<std::string>("application_type") == "native") != (redirect.getScheme() == "http"))
+			{
+				send(response, 400, "{\"error\":\"invalid_redirect_uri\"}");
+				return;
+			}
 			std::string json;
 			{
 				Poco::FastMutex::ScopedLock lock(mutex);
@@ -1139,6 +1147,34 @@ void OAuthTest::testRegistration()
 		Poco::FastMutex::ScopedLock lock(host.mutex);
 		assertEqual(0, host.registrations);
 		assertTrue(host.authorizations.empty());
+	}
+}
+
+
+void OAuthTest::testApplicationType()
+{
+	// The redirect URI tells what the client registers as.
+	struct Case
+	{
+		std::string redirectURI;
+		std::string applicationType;
+	};
+	const Case cases[] = {
+		{REDIRECT, "native"},
+		{"http://localhost:9/callback", "native"},
+		{"http://[::1]:9/callback", "native"},
+		{"https://app.example.com/callback", "web"},
+		{"HTTPS://app.example.com/callback", "web"},
+		{"https://localhost:9/callback", "web"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		OAuthClient::Params params;
+		params.redirectURI = testCase.redirectURI;
+		assertFalse(refused(host, params));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.applicationType, parse(host.registrationRequest)->getValue<std::string>("application_type"));
 	}
 }
 
@@ -2884,6 +2920,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testChallenges);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistration);
+	CppUnit_addTest(pSuite, OAuthTest, testApplicationType);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
