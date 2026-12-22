@@ -112,6 +112,17 @@ namespace
 	const std::string AUTH_POST("client_secret_post");
 	const std::string AUTH_NONE("none");
 	const std::string OFFLINE_ACCESS("offline_access");
+	const std::vector<std::string> REFUSAL_ERRORS = {
+		"access_denied", "invalid_client", "invalid_grant", "invalid_request", "invalid_scope", "invalid_target",
+		"unauthorized_client", "unsupported_grant_type"
+	};
+		/// The error codes of RFC 6749 and RFC 8707 that refuse a grant.
+	const std::vector<std::string> PASSING_ERRORS = {
+		"fatal_error", "internal_error", "ratelimited", "request_timeout", "server_error", "service_unavailable",
+		"slow_down", "temporarily_unavailable"
+	};
+		/// The error codes of a trouble that passes: those of RFC 6749 and
+		/// RFC 8628, and some that servers have of their own.
 	const std::string WELL_KNOWN_RESOURCE_PATH("/.well-known/oauth-protected-resource");
 	const Poco::Timespan SHORTEST_WAIT(0, 1000);
 		/// The least time a read is given: a timeout of zero would wait
@@ -497,6 +508,40 @@ namespace
 			reason += ": " + errorText(text(pError, "error"), text(pError, "error_description"));
 		}
 		return reason;
+	}
+
+
+	[[nodiscard]] bool isClientError(int status)
+		/// Returns true for a 4xx status, except those that ask the client
+		/// to try again.
+	{
+		return status >= static_cast<int>(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST)
+			&& status < static_cast<int>(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR)
+			&& status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT)
+			&& status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_TOO_MANY_REQUESTS);
+	}
+
+
+	[[nodiscard]] bool refusesGrant(int status, const std::string& error)
+		/// Returns true if an answer of a token endpoint, with its status and
+		/// its error code, refuses the grant: the code or the refresh token is
+		/// good no more, the server knows the client no more, or the grant is
+		/// not good for what was asked. The same request would be refused
+		/// again. A server that is out of order or asks the client to wait
+		/// refuses nothing, and neither does the page of a gateway before it.
+	{
+		if (contains(PASSING_ERRORS, error)) return false;
+		switch (status)
+		{
+		case Poco::Net::HTTPResponse::HTTP_OK:
+			// Some servers refuse with this status, and the error code tells.
+			return !error.empty();
+		case Poco::Net::HTTPResponse::HTTP_BAD_REQUEST:
+		case Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED:
+			return true;
+		default:
+			return isClientError(status) && contains(REFUSAL_ERRORS, error);
+		}
 	}
 
 
@@ -1131,20 +1176,12 @@ bool OAuthClient::requestTokens(const Server& server, const Registration& client
 	request.contentType = "application/x-www-form-urlencoded";
 	const Answer answer = send(_params, request);
 	const Poco::JSON::Object::Ptr pTokens = Impl::parseObject(answer.body);
-	if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) || pTokens == nullptr)
+	const std::string error = pTokens != nullptr ? text(pTokens, "error") : std::string();
+	if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) || pTokens == nullptr || !error.empty())
 	{
-		// The authorization server refuses the grant: the code or the
-		// refresh token is good no more, the server knows the client no
-		// more, or the grant is not good for what was asked. The same
-		// request would be refused again. A server that asks the client to
-		// wait, or that is out of order, refuses nothing.
-		const bool refused = answer.status >= static_cast<int>(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST)
-			&& answer.status < static_cast<int>(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR)
-			&& answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT)
-			&& answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_TOO_MANY_REQUESTS);
-		if (refused)
+		if (refusesGrant(answer.status, error))
 		{
-			refusal.error = pTokens != nullptr ? text(pTokens, "error") : std::string();
+			refusal.error = error;
 			refusal.reason = failure(answer);
 			return false;
 		}

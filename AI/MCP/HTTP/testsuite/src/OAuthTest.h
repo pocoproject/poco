@@ -46,6 +46,8 @@ public:
 	void testSessionConnectedByFactory();
 	void testRefreshTokenStaysWithItsIssuer();
 	void testRefreshFailures();
+	void testRefreshTokenKept();
+	void testCodeRefused();
 	void testRequestsRefusedAtOnce();
 	void testExpiry();
 	void testRequestDeadline();

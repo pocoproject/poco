@@ -69,10 +69,13 @@ class AIMCPHTTP_API OAuthClient
 	///     client id metadata document where the server takes those, or one
 	///     from dynamic client registration (RFC 7591).
 	///   - It asks for a refresh of the tokens it has, where it has a
-	///     refresh token. Otherwise it has the authorization handler of the
-	///     application take the user to the authorization server, checks
-	///     the state and the issuer (RFC 9207) of the answer, and trades the
-	///     authorization code for tokens.
+	///     refresh token. If it has none, or the authorization server
+	///     refuses it, it has the authorization handler of the application
+	///     take the user to the authorization server, checks the state and
+	///     the issuer (RFC 9207) of the answer, and trades the authorization
+	///     code for tokens. A refresh that fails without being refused, as
+	///     with a server that is out of order for a moment, ends the
+	///     authorization and leaves the refresh token for the next one.
 	///
 	/// Every request to the authorization server names the MCP server as
 	/// the resource the token is for (RFC 8707). The scopes asked for are

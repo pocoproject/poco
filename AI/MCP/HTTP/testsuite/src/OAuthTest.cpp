@@ -167,6 +167,8 @@ namespace
 		int tokenStatus = 0;
 			/// The status of the answer of the token endpoint when it is
 			/// out of order; zero when it works.
+		std::string tokenAnswer = "{\"error\":\"temporarily_unavailable\"}";
+			/// The body of that answer.
 		bool refusesRefreshed = false;
 			/// The MCP endpoint takes no token that a refresh issued.
 		std::string expiresInText;
@@ -488,7 +490,7 @@ namespace
 			tokenRequests.push_back(fields);
 			if (settings.tokenStatus != 0)
 			{
-				send(response, settings.tokenStatus, "{\"error\":\"temporarily_unavailable\"}");
+				send(response, settings.tokenStatus, settings.tokenAnswer);
 				return;
 			}
 			if (_forgotten.count(fields["client_id"]) > 0)
@@ -1796,6 +1798,9 @@ void OAuthTest::testRefreshFailures()
 		{400, "unauthorized_client"},
 		{400, "invalid_target"},
 		{403, "invalid_grant"},
+		{403, "access_denied"},
+		{200, "invalid_grant"},
+		{200, "bad_refresh_token"},
 		{401, "invalid_client"}
 	};
 	std::size_t authorizations = 2;
@@ -1815,6 +1820,94 @@ void OAuthTest::testRefreshFailures()
 		const std::size_t count = host.tokenRequests.size();
 		assertEqual(std::string("refresh_token"), host.tokenRequests[count - 2]["grant_type"]);
 		assertEqual(std::string("authorization_code"), host.tokenRequests[count - 1]["grant_type"]);
+	}
+}
+
+
+void OAuthTest::testRefreshTokenKept()
+{
+	// Answers of the token endpoint, or of a gateway before it, that say
+	// nothing about the refresh token: they end the request and ask nobody,
+	// and the next request gets its token with it.
+	struct Case
+	{
+		int status;
+		std::string answer;
+	};
+	const Case cases[] = {
+		{200, "{\"error\":\"temporarily_unavailable\"}"},
+		{200, "{\"error\":\"server_error\"}"},
+		{200, "{\"error\":\"slow_down\"}"},
+		{200, "{\"ok\":false,\"error\":\"internal_error\"}"},
+		{200, "{\"ok\":false,\"error\":\"fatal_error\"}"},
+		{200, "{\"ok\":false,\"error\":\"service_unavailable\"}"},
+		{200, "{\"ok\":false,\"error\":\"request_timeout\"}"},
+		{200, "{\"ok\":false,\"error\":\"ratelimited\"}"},
+		{200, "<html>Maintenance</html>"},
+		{400, "{\"error\":\"temporarily_unavailable\"}"},
+		{403, "<html>Request blocked</html>"},
+		{403, "{\"error\":\"Forbidden\"}"},
+		{404, "<html>Not Found</html>"},
+		{404, "{\"status\":404,\"error\":\"Not Found\"}"},
+		{429, "{\"error\":\"invalid_grant\"}"},
+		{500, "{\"error\":\"invalid_grant\"}"}
+	};
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
+	for (const Case& testCase: cases)
+	{
+		const std::string refreshToken = pOAuth->tokens().refreshToken;
+		host.revoke(pOAuth->accessToken());
+		host.set([&testCase](Settings& settings)
+		{
+			settings.tokenStatus = testCase.status;
+			settings.tokenAnswer = testCase.answer;
+		});
+		try
+		{
+			(void) client.listTools();
+			fail("a refresh without an answer must end the request: " + testCase.answer);
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(refreshToken, pOAuth->tokens().refreshToken);
+		host.set([](Settings& settings) { settings.tokenStatus = 0; });
+		assertEqual(std::size_t(1), client.listTools().size());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(refreshToken, host.tokenRequests.back()["refresh_token"]);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testCodeRefused()
+{
+	// The exception says why the authorization server did not take the code.
+	for (const int status: {400, 200})
+	{
+		AuthorizationHost host;
+		host.set([status](Settings& settings)
+		{
+			settings.tokenStatus = status;
+			settings.tokenAnswer = "{\"error\":\"bad_verification_code\",\"error_description\":\"The code has expired.\"}";
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		try
+		{
+			pOAuth->authorize(401, "Bearer scope=\"read\"");
+			fail("a code the authorization server refuses must end the authorization");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertTrue(exc.displayText().find("bad_verification_code") != std::string::npos);
+			assertTrue(exc.displayText().find("The code has expired.") != std::string::npos);
+		}
+		assertEqual(std::string(""), pOAuth->tokens().accessToken);
 	}
 }
 
@@ -2672,6 +2765,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testSessionConnectedByFactory);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenStaysWithItsIssuer);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshFailures);
+	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenKept);
+	CppUnit_addTest(pSuite, OAuthTest, testCodeRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestsRefusedAtOnce);
 	CppUnit_addTest(pSuite, OAuthTest, testExpiry);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestDeadline);
