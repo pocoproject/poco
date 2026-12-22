@@ -61,11 +61,21 @@ public:
 	int wait() const;
 		/// Waits for the process to terminate
 		/// and returns the exit code of the process.
+		///
+		/// The exit code can be asked for again, and by several threads.
+		///
+		/// On Unix platforms, the exit code is lost if the calling process
+		/// ignores SIGCHLD, or collects its children itself, for example
+		/// with waitpid(-1, ...). Throws a SystemException then, once the
+		/// process has terminated.
 
 	int tryWait() const;
 		/// Checks that process is terminated
 		/// and returns the exit code of the process.
 		/// If the process is still running, returns -1.
+		///
+		/// Throws a SystemException if the process has terminated
+		/// and its exit code is lost, as wait() does.
 
 protected:
 	ProcessHandle(ProcessHandleImpl* pImpl);
@@ -220,10 +230,12 @@ public:
 	static int wait(const ProcessHandle& handle);
 		/// Waits for the process specified by handle to terminate
 		/// and returns the exit code of the process.
+		/// See ProcessHandle::wait() for an exit code that is lost.
 
 	static int tryWait(const ProcessHandle& handle);
 		/// Checks that process is finished and returns the exit code of the
 		/// process. If the process is still running, returns -1.
+		/// See ProcessHandle::wait() for an exit code that is lost.
 
 	static bool isRunning(const ProcessHandle& handle);
 		/// check if the process specified by handle is running or not

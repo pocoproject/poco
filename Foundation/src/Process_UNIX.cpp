@@ -40,8 +40,7 @@ namespace Poco {
 // ProcessHandleImpl
 //
 ProcessHandleImpl::ProcessHandleImpl(pid_t pid):
-	_pid(pid),
-	_event(Event::EVENT_MANUALRESET)
+	_pid(pid)
 {
 }
 
@@ -81,6 +80,18 @@ int ProcessHandleImpl::wait() const
 int ProcessHandleImpl::wait(int options) const
 {
 	if (_hasStatus.load()) return _pid;
+
+	// The system hands out the status of a process only once. One thread at
+	// a time therefore collects the process, and the threads after it find
+	// the status it has stored.
+	std::unique_lock<std::mutex> lock(_mutex, std::defer_lock);
+	if ((options & WNOHANG) == 0)
+		lock.lock();
+	else if (!lock.try_lock())
+		return 0; // another thread waits for the process, or is about to store its status
+
+	if (_hasStatus.load()) return _pid;
+
 	int status;
 	int rc;
 	do
@@ -92,31 +103,6 @@ int ProcessHandleImpl::wait(int options) const
 	{
 		_status.store(status);
 		_hasStatus.store(true);
-		// N.B. _hasStatus must be stored before _event.set()
-		// because the ECHILD/WNOHANG path checks tryWait(0) && _hasStatus
-		_event.set();
-	}
-	else if (rc < 0 && errno == ECHILD)
-	{
-		// Another thread reaped the process; synchronize with its status update.
-		// Preserve the requested wait semantics:
-		//  - blocking waits block until the status has been published
-		//  - WNOHANG waits remain non-blocking
-		if (options & WNOHANG)
-		{
-			if (_event.tryWait(0) && _hasStatus.load())
-				rc = _pid;
-			else
-				rc = 0;
-		}
-		else
-		{
-			_event.wait();
-			if (_hasStatus.load())
-				rc = _pid;
-			else
-				throw SystemException("Lost process status (internal error)", NumberFormatter::format(_pid));
-		}
 	}
 
 	return rc;
@@ -136,12 +122,11 @@ int ProcessHandleImpl::tryWait() const
 
 bool ProcessHandleImpl::isRunning() const
 {
-	if (_hasStatus.load())
-		return false;
-	// Note: concurrent calls may briefly return true after the process
-	// exits (transient false-positive) until the reaping thread publishes
-	// status. Self-correcting on the next call.
-	return wait(WNOHANG) == 0;
+	const int rc = wait(WNOHANG);
+	// Without a status, the process was collected elsewhere, or it is not a
+	// child of this process, which may be a copy made with fork().
+	if (rc < 0) return ProcessImpl::isRunningImpl(_pid);
+	return rc == 0;
 }
 
 
