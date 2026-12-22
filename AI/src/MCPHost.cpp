@@ -13,9 +13,16 @@
 
 
 #include "Poco/AI/MCPHost.h"
+#include "ChatLog.h"
+#include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/InputRequests.h"
+#include "Poco/AI/MCP/MCPException.h"
 #include "Poco/Exception.h"
+#include "Poco/JSONString.h"
+#include "Poco/Message.h"
 #include "Poco/Mutex.h"
 #include <algorithm>
+#include <exception>
 #include <mutex>
 #include <utility>
 
@@ -40,6 +47,15 @@ namespace
 	constexpr long CANCEL_POLL_MILLISECONDS = 50;
 		/// How often a tool that waits for its turn asks whether its run is
 		/// cancelled.
+	const std::string LOGGER_NAME("AI.MCPHost");
+
+
+	void logFailure(const std::string& tool, const std::string& label, const std::string& what)
+		/// Logs why the server of that label did not answer a call. The text
+		/// may be the server's: only its start is logged, on one line.
+	{
+		logChat(LOGGER_NAME, Poco::Message::PRIO_WARNING, "The tool " + tool + " of the MCP server " + label + " failed: " + Poco::toJSON(Poco::AI::MCP::HTTP::Impl::excerpt(what), 0));
+	}
 
 
 	bool isModelToolCharacter(char c)
@@ -128,15 +144,38 @@ std::size_t MCPHost::registerInto(ToolRegistry& registry, std::vector<std::strin
 			tool.name = name;
 			const std::shared_ptr<Connection> pBound = pConnection;
 			const std::string remoteName = remote.name;
-			tool.handler = [pBound, remoteName](const Poco::JSON::Object::Ptr& input, const Poco::AI::MCP::RequestContext& context)
+			tool.handler = [pBound, name, remoteName](const Poco::JSON::Object::Ptr& input, const Poco::AI::MCP::RequestContext& context)
 			{
-				while (!context.isCancelled())
+				try
 				{
-					if (!pBound->callMutex.tryLock(CANCEL_POLL_MILLISECONDS)) continue;
-					const Poco::FastMutex::ScopedLock lock(pBound->callMutex, std::adopt_lock);
-					// The run may have been cancelled while the tool waited.
-					if (context.isCancelled()) break;
-					return pBound->pClient->callTool(remoteName, input);
+					while (!context.isCancelled())
+					{
+						if (!pBound->callMutex.tryLock(CANCEL_POLL_MILLISECONDS)) continue;
+						const Poco::FastMutex::ScopedLock lock(pBound->callMutex, std::adopt_lock);
+						// The run may have been cancelled while the tool waited.
+						if (context.isCancelled()) break;
+						return pBound->pClient->callTool(remoteName, input);
+					}
+				}
+				catch (const Poco::AI::MCP::MCPException&)
+				{
+					// The error the server answered with is for its client.
+					throw;
+				}
+				catch (const Poco::AI::MCP::InputRequiredException&)
+				{
+					// The input handler of the client asks its own client.
+					throw;
+				}
+				catch (const Poco::Exception& exc)
+				{
+					logFailure(name, pBound->label, exc.displayText());
+					return Poco::AI::MCP::ToolResult::error(std::string("Tool execution failed: ") + exc.name());
+				}
+				catch (const std::exception& exc)
+				{
+					logFailure(name, pBound->label, exc.what());
+					return Poco::AI::MCP::ToolResult::error("Tool execution failed");
 				}
 				return Poco::AI::MCP::ToolResult::error("The tool was not called: the run was cancelled.");
 			};

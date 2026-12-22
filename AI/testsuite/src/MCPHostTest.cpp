@@ -14,21 +14,29 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCPHost.h"
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/InputRequests.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/StreamClient.h"
 #include "Poco/AI/MCP/Client.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Logger.h"
 #include "Poco/Pipe.h"
 #include "Poco/PipeStream.h"
+#include "Poco/StreamChannel.h"
+#include "Poco/StreamCopier.h"
 #include "Poco/Thread.h"
 #include "Poco/Event.h"
 #include "Poco/Clock.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <functional>
 #include <memory>
+#include <sstream>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -58,6 +66,12 @@ namespace
 		info.version = "1";
 		server.setServerInfo(info);
 		server.registerTool(prefix + "_echo", "Echoes.", nullptr, echo);
+	}
+
+
+	[[nodiscard]] std::string firstText(const ToolResult& result)
+	{
+		return result.content()->getObject(0)->getValue<std::string>("text");
 	}
 
 
@@ -485,6 +499,109 @@ void MCPHostTest::testFailedCallFreesServer()
 }
 
 
+void MCPHostTest::testFailedCallNamesNoAddress()
+{
+	// The result of a call goes to the model and into the chat. What a
+	// failure tells of the network of the host is for the log only, and what
+	// the server answers is for both.
+	Server server;
+	buildServer(server, "web");
+	std::atomic<bool> isBroken{false};
+	TestHTTPHost host(server);
+	host.addListedTool("{\"name\":\"gone\",\"inputSchema\":{\"type\":\"object\"}}");
+	host.setInterceptor([&isBroken](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		if (!isBroken) return false;
+		std::string body;
+		Poco::StreamCopier::copyToString(request.stream(), body);
+		response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_BAD_GATEWAY);
+		response.send() << "No route to 10.1.2.3";
+		return true;
+	});
+	host.start();
+	std::function<void ()> failure;
+	auto pClient = std::make_unique<HTTPClient>(Poco::URI(host.url()));
+	pClient->setRequestHook([&failure](Poco::Net::HTTPRequest&)
+	{
+		if (failure) failure();
+	});
+	MCPHost mcpHost;
+	mcpHost.addServer("web", std::move(pClient));
+	ToolRegistry registry;
+	(void) mcpHost.registerInto(registry);
+	std::ostringstream log;
+	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	logger.setChannel(new Poco::StreamChannel(log));
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	const std::string answered = firstText(registry.executeTool("gone", nullptr));
+	const std::string logged = log.str();
+	isBroken = true;
+	const std::string refused = firstText(registry.executeTool("web_echo", nullptr));
+	// A hook of the application may throw what it likes.
+	failure = []() { throw std::runtime_error("no tunnel to 10.1.2.4"); };
+	const std::string failed = firstText(registry.executeTool("web_echo", nullptr));
+	failure = nullptr;
+	const std::string port = std::to_string(host.port());
+	host.stop();
+	const std::string unreachable = firstText(registry.executeTool("web_echo", nullptr));
+	logger.setChannel(pChannel);
+	assertTrue(answered.find("gone") != std::string::npos);
+	assertEqual(std::string(), logged);
+	assertEqual(std::string("Tool execution failed: HTTP Exception"), refused);
+	assertEqual(std::string("Tool execution failed"), failed);
+	assertTrue(unreachable.starts_with("Tool execution failed: "));
+	assertTrue(unreachable.find(port) == std::string::npos);
+	assertTrue(log.str().find("10.1.2.3") != std::string::npos);
+	assertTrue(log.str().find("10.1.2.4") != std::string::npos);
+	assertTrue(log.str().find(port) != std::string::npos);
+}
+
+
+void MCPHostTest::testExceptionsOfTheClient()
+{
+	// What a server sends may be long: the log gets only its start. A
+	// question for the client of the application is no failure.
+	Server server;
+	buildServer(server, "web");
+	TestHTTPHost host(server);
+	host.start();
+	std::function<void ()> failure;
+	auto pClient = std::make_unique<HTTPClient>(Poco::URI(host.url()));
+	pClient->setRequestHook([&failure](Poco::Net::HTTPRequest&)
+	{
+		if (failure) failure();
+	});
+	MCPHost mcpHost;
+	mcpHost.addServer("web", std::move(pClient));
+	ToolRegistry registry;
+	assertEqual(std::size_t(1), mcpHost.registerInto(registry));
+	std::ostringstream log;
+	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	logger.setChannel(new Poco::StreamChannel(log));
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	failure = []() { throw Poco::ProtocolException(std::string(100000, 'x')); };
+	const std::string failed = firstText(registry.executeTool("web_echo", nullptr));
+	logger.setChannel(pChannel);
+	assertEqual(std::string("Tool execution failed: Protocol error"), failed);
+	assertTrue(log.str().find("xxx") != std::string::npos);
+	assertTrue(log.str().size() < 1000);
+
+	failure = []() { throw Poco::AI::MCP::InputRequiredException("state"); };
+	const std::vector<Poco::AI::MCP::Tool> tools = registry.tools();
+	try
+	{
+		(void) tools[0].handler(new Object, RequestContext());
+		fail("the question must reach the caller of the tool");
+	}
+	catch (const Poco::AI::MCP::InputRequiredException& exc)
+	{
+		assertEqual(std::string("state"), exc.requestState());
+	}
+}
+
+
 void MCPHostTest::setUp()
 {
 }
@@ -511,6 +628,8 @@ CppUnit::Test* MCPHostTest::suite()
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelledRunCallsNoTool);
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelWhileServerIsBusy);
 	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallFreesServer);
+	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallNamesNoAddress);
+	CppUnit_addTest(pSuite, MCPHostTest, testExceptionsOfTheClient);
 
 	return pSuite;
 }

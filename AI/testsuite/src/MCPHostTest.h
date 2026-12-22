@@ -33,6 +33,8 @@ public:
 	void testCancelledRunCallsNoTool();
 	void testCancelWhileServerIsBusy();
 	void testFailedCallFreesServer();
+	void testFailedCallNamesNoAddress();
+	void testExceptionsOfTheClient();
 
 	void setUp() override;
 	void tearDown() override;

@@ -45,6 +45,11 @@ class AI_API MCPHost
 	/// for its turn: once its run is cancelled, it returns without the call.
 	/// A call already sent runs to its end, or to the timeout of the client.
 	///
+	/// The result of a call the server does not answer only tells the kind of
+	/// the failure, e.g. "Connection refused": the text of the exception may
+	/// name the address of the server or quote an error page. Its start goes
+	/// to the logger "AI.MCPHost", as a warning.
+	///
 	/// What a server returns is untrusted input: tool descriptions,
 	/// annotations and results. A tool runs with input the model chose; see
 	/// AgentLoop::setApprover().
