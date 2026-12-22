@@ -361,6 +361,23 @@ Breaking Changes:
   symbol pocoNetworkInitializer and the macro POCO_NETWORK_INITIALIZER_INCLUDE_PATH are removed.
 - GH #5655 NetSSL_Win: Poco::Net::X509Certificate::extractNames() returns an internationalized
   domain name as encoded in the certificate (xn--...), as NetSSL_OpenSSL does, not decoded.
+- GH #5751 Poco::MongoDB::OpMsgMessage::send() throws InvalidArgumentException, before anything is
+  written, for a document sequence of a command without a sequence identifier and for an
+  unacknowledged request whose body does not hold exactly one writeConcern with w equal to 0;
+  Connection::sendRequest(request) throws it for a one-way request that would get a reply: one
+  without MSG_MORE_TO_COME that is not a write command. A malformed element of a nested document
+  of a reply throws when it is read through a view or its level is made into Element objects,
+  instead of in read(). clear() and setCommandName() reset the acknowledgement, and
+  setCommandName() clears the document sequence for a command that takes none. See the release
+  notes.
+- GH #5751 Poco::MongoDB::Document::get<T>(name) returns T instead of const T& (use
+  get<std::string_view>() to read a string without a copy); elements() is not
+  noexcept; Element subclasses implement append() instead of read() and write(), and a
+  ConcreteElement<T> needs ElementTraits<T>::append(). Documents read from a reply share its bytes
+  until ownBytes(), and documents() are separate objects from the batch elements of body();
+  toString() throws for a malformed nested document read from BSON.
+  RegularExpression options are written sorted, and a binary of the old subtype whose inner
+  length disagrees with its data is rejected. See the release notes.
 
 Security Fixes:
 
@@ -496,6 +513,21 @@ Features:
   permission bits) of each file, directory and symbolic link that addFile() and addRecursive()
   add, with host system Unix, as Info-ZIP zip does. Not on Windows. Every directory entry has the
   MS-DOS directory attribute, also without the option (PR #5874).
+- GH #5751 Poco::MongoDB::OpMsgMessage assembles a request in one buffer and sends it with one
+  write, and receives a reply into one buffer. appendBody(), bodyWriter() and addDocument() take
+  raw BSON; bodyView(), documentViews() and receivedBytes() give the reply without building
+  Documents. The views are valid until the next send(), read() or clear(), or while
+  receivedBytes() is held. The send buffer keeps its capacity for reuse, also after clear(), until
+  the message is assigned or destroyed; the receive buffer is reused unless receivedBytes(), a copy
+  of the message or Documents of the reply hold it. responseOk() of a received message reads the
+  received bytes, not later edits of body(). ReplicaSetConnection and OpMsgCursor read the bytes
+  sent and received. See the release notes.
+- GH #5751 Poco::MongoDB::Document read from BSON keeps its bytes and reads its values from them;
+  its Element objects are made one level at a time, when the level changes or hands out an Element;
+  get<T>() of a pointer type makes only the object it hands out.
+  Documents write themselves straight into a Poco::BSON::Writer, and OpMsgMessage writes them into
+  the message buffer. Document::ownBytes() gives a document its own copy of the bytes of the reply
+  it was read from. See the release notes.
 
 New Components:
 
@@ -620,6 +652,12 @@ Bug Fixes and Improvements:
   compile.
 - Poco::Util::Timer::func() copies a functor passed as a non-const lvalue; such a call did not
   compile.
+- GH #5751 Poco::MongoDB::OpMsgCursor::isActive() stays true until next() is called after the batch
+  with cursor ID zero, and that call sends nothing: a loop on isActive() processes the last batch,
+  and a query whose first batch holds every document is not sent again. kill() also discards a
+  query that was not sent or received no batch.
+- GH #5751 Poco::MongoDB::Database::createIndex() sends a requested index version as v; the server
+  rejected the field version.
 - GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
   twice.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.

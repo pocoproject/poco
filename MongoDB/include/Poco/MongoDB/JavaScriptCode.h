@@ -44,6 +44,11 @@ struct ElementTraits<JavaScriptCode::Ptr>
 		if (value.isNull()) return R"("<null>")";
 		return ElementTraits<std::string>::toString(value->getCode(), indent);
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const JavaScriptCode::Ptr& value, int /*depth*/)
+	{
+		writer.appendJavaScriptCode(name, value->getCode());
+	}
 };
 
 

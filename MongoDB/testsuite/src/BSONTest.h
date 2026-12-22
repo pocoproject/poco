@@ -128,6 +128,9 @@ public:
 
 	// Requests
 	void testDocumentWriteRejectsInvalidStructure();
+	void testDocumentWriteFailureKeepsWriter();
+	void testBinaryOldSubtypeWrite();
+	void testRegularExpressionOptionsWrittenSorted();
 	void testOpMsgSendRejectsOversizedMessage();
 	void testOpMsgSendRejectsOversizedSequenceDocument();
 	void testConnectionClosedAfterUnreadableReply();
@@ -138,6 +141,63 @@ public:
 	void testOpMsgSendRejectsChecksumFlag();
 	void testLargeDocumentRemoveAndAdd();
 	void testBSONReaderBounds();
+
+	// Raw requests and reply views
+	void testOpMsgRawRequestSameBytes();
+	void testOpMsgSetCommandNameClearsRawBody();
+	void testOpMsgSetCommandNameClearsSequenceOfOtherCommand();
+	void testOpMsgCursorGetMoreWithoutRawBody();
+	void testOpMsgClearResetsEverything();
+	void testOpMsgAddDocumentRejectsOversized();
+	void testOpMsgSendRejectsOversizedRawMessage();
+	void testOpMsgSendRejectsSequenceWithoutIdentifier();
+	void testOpMsgSendChecksUnacknowledgedWriteConcern();
+	void testOpMsgSetCommandNameResetsAcknowledgement();
+	void testOpMsgReplyViews();
+	void testOpMsgReplyViewsIgnoreOtherCursorTypes();
+	void testOpMsgBodyViewOfSentRequest();
+	void testOpMsgReadTruncatedReply();
+	void testOpMsgReadDefersNestedElementChecks();
+	void testOpMsgMutateReceivedMessage();
+	void testOpMsgCopySharesReceivedBytes();
+	void testOpMsgCopySendsSameBytes();
+	void testOpMsgMoveRequest();
+	void testOpMsgMoveReceived();
+	void testOpMsgMoveKeepsDocuments();
+	void testOpMsgSelfAssignment();
+	void testOpMsgReceivedBytesOutliveMessage();
+	void testOpMsgReadReusesUnsharedBuffer();
+	void testOpMsgReceivedBytesNullWithoutMessage();
+	void testOpMsgSocketReadStopsAtMessageEnd();
+	void testConnectionRejectsOneWayCommand();
+	void testConnectionSendsOneWayRequestWithMoreToCome();
+
+	// Documents read from BSON
+	void testDocumentReadWriteSameBytes();
+	void testDocumentReadAccessorsMatchBuilt();
+	void testDocumentReadChangeThroughPointer();
+	void testArrayReadPositions();
+	void testDocumentReadWriteDepth();
+	void testDocumentOwnBytes();
+	void testOpMsgKeptDocumentsSurviveNextRead();
+	void testDocumentReadCorruptNestedDocument();
+	void testDocumentReadCopiesIndependent();
+	void testDocumentCopyAfterChange();
+	void testDocumentReadAppends();
+	void testOpMsgDocumentsHoldReceivedBytes();
+	void testDocumentMoveLeavesEmpty();
+	void testArrayMoveLeavesEmpty();
+	void testTagsDoNotHoldReply();
+	void testDocumentGetStringView();
+	void testDocumentReadHandedOutChangeKept();
+	void testDocumentReadHandOutBesideMalformedSibling();
+	void testDocumentReadHandsOutSameObject();
+	void testDocumentReadHandOutReverseOrder();
+	void testDocumentGetDuplicateNameFirst();
+	void testDocumentStringViewKeptAfterHandOut();
+	void testDocumentOwnBytesHandedOut();
+	void testDocumentOwnBytesSharedWithHandedOut();
+	void testDocumentOwnBytesOfReplacedDocument();
 
 	static CppUnit::Test* suite();
 };

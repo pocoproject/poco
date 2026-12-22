@@ -20,6 +20,7 @@
 
 #include "Poco/BSON/BSONTimestamp.h"
 #include "Poco/BSON/Format.h"
+#include "Poco/BSON/Writer.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/DateTime.h"
@@ -66,8 +67,8 @@ public:
 		/// Returns the MongoDB type of the element.
 
 private:
-	virtual void read(BinaryReader& reader) = 0;
-	virtual void write(BinaryWriter& writer) const = 0;
+	virtual void append(BSON::Writer& writer, int depth) const = 0;
+		/// Appends the element with its name; depth is the nesting level of the enclosing document.
 
 	friend class Document;
 	std::string _name;
@@ -85,6 +86,8 @@ inline const std::string& Element::name() const noexcept
 
 template<typename T>
 struct ElementTraits
+	/// A specialisation for the value type of a ConcreteElement<T> provides TypeId (the BSON
+	/// element type), toString(value, indent) and append(writer, name, value, depth).
 {
 };
 
@@ -99,6 +102,11 @@ struct ElementTraits<double>
 	static std::string toString(const double& value, int indent = 0)
 	{
 		return Poco::NumberFormatter::format(value);
+	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const double& value, int /*depth*/)
+	{
+		writer.appendDouble(name, value);
 	}
 };
 
@@ -184,6 +192,11 @@ struct ElementTraits<std::string>
 		result += '"';
 		return result;
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const std::string& value, int /*depth*/)
+	{
+		writer.appendString(name, value);
+	}
 };
 
 
@@ -215,6 +228,11 @@ struct ElementTraits<bool>
 	static std::string toString(const bool& value, int indent = 0)
 	{
 		return value ? "true" : "false";
+	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const bool& value, int /*depth*/)
+	{
+		writer.appendBool(name, value);
 	}
 };
 
@@ -248,6 +266,11 @@ struct ElementTraits<Int32>
 	{
 		return Poco::NumberFormatter::format(value);
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const Int32& value, int /*depth*/)
+	{
+		writer.appendInt32(name, value);
+	}
 };
 
 
@@ -266,6 +289,11 @@ struct ElementTraits<Timestamp>
 		result += DateTimeFormatter::format(value, "%Y-%m-%dT%H:%M:%s%z");
 		result += '"';
 		return result;
+	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const Timestamp& value, int /*depth*/)
+	{
+		writer.appendDateTime(name, value);
 	}
 };
 
@@ -299,6 +327,11 @@ struct ElementTraits<NullValue>
 	static std::string toString(const NullValue& value, int indent = 0)
 	{
 		return "null";
+	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const NullValue& /*value*/, int /*depth*/)
+	{
+		writer.appendNull(name);
 	}
 };
 
@@ -337,6 +370,11 @@ struct ElementTraits<BSONTimestamp>
 		result += '"';
 		return result;
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const BSONTimestamp& value, int /*depth*/)
+	{
+		writer.appendTimestamp(name, value);
+	}
 };
 
 
@@ -366,6 +404,11 @@ struct ElementTraits<Int64>
 	static std::string toString(const Int64& value, int indent = 0)
 	{
 		return NumberFormatter::format(value);
+	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const Int64& value, int /*depth*/)
+	{
+		writer.appendInt64(name, value);
 	}
 };
 
@@ -406,17 +449,12 @@ public:
 		return ElementTraits<T>::TypeId;
 	}
 
-	void read(BinaryReader& reader) override
-	{
-		BSONReader(reader).read(_value);
-	}
-
-	void write(BinaryWriter& writer) const override
-	{
-		BSONWriter(writer).write(_value);
-	}
-
 private:
+	void append(BSON::Writer& writer, int depth) const override
+	{
+		ElementTraits<T>::append(writer, name(), _value, depth);
+	}
+
 	T _value;
 };
 

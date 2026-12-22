@@ -16,6 +16,9 @@
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/PoolableConnectionFactory.h"
 #include "Poco/MongoDB/Binary.h"
+#include "Poco/BSON/ArrayIndex.h"
+#include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/Writer.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/UUIDGenerator.h"
 #include "MongoDBTest.h"
@@ -28,6 +31,9 @@
 
 using namespace Poco::MongoDB;
 using namespace std::string_literals;
+using Poco::BSON::ArrayIndex;
+using Poco::BSON::DocumentView;
+using Poco::BSON::Writer;
 
 
 void MongoDBTest::testOpCmdHello()
@@ -444,13 +450,18 @@ namespace
 {
 	const std::string largeRepliesDb {"largeReplies"s};
 
-	void dropLargeRepliesDatabase(Connection& connection)
+	void dropDatabase(Connection& connection, const std::string& name)
 	{
-		Database db(largeRepliesDb);
+		Database db(name);
 		Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage();
 		request->setCommandName(OpMsgMessage::CMD_DROP_DATABASE);
 		OpMsgMessage response;
 		connection.sendRequest(*request, response);
+	}
+
+	void dropLargeRepliesDatabase(Connection& connection)
+	{
+		dropDatabase(connection, largeRepliesDb);
 	}
 
 	void insertDocuments(Connection& connection, const std::string& collection, const Document::Vector& documents)
@@ -633,8 +644,8 @@ void MongoDBTest::testOpCmdDropIndex()
 	result = db.dropIndex(*_mongo, "players", "lastname_1");
 	assertTrue(result->getInteger("ok") == 1);
 
-	// 2. Drop by key specification.
-	result = db.createIndex(*_mongo, "players", firstnameField, "firstname_1");
+	// 2. Drop by key specification, of an index created with an explicit version.
+	result = db.createIndex(*_mongo, "players", firstnameField, "firstname_1", 0, 0, 2);
 	assertTrue(result->getInteger("ok") == 1);
 	result = db.dropIndex(*_mongo, "players", firstnameField);
 	assertTrue(result->getInteger("ok") == 1);
@@ -665,4 +676,159 @@ void MongoDBTest::testOpCmdDropIndex()
 }
 
 
+namespace {
 
+
+const std::string RAW_DOCUMENTS_DB {"rawDocuments"s};
+constexpr Poco::Int32 NUMBER_COUNT = 1000;
+
+
+void addNumbers(OpMsgMessage& request, Poco::Int32 count)
+	// Adds the documents {_id: i, number: i} for i from 0 below count, built with a Writer.
+{
+	Writer document;
+	for (Poco::Int32 i = 0; i < count; ++i)
+	{
+		document.clear();
+		const std::size_t start = document.beginDocument();
+		document.appendInt32("_id", i);
+		document.appendInt32("number", i);
+		document.endDocument(start);
+		request.addDocument(DocumentView(document.bytes()));
+	}
+}
+
+
+[[nodiscard]] Poco::Int32 insertNumbers(Connection& connection, const std::string& collection, Poco::Int32 count)
+	// Inserts the documents of addNumbers() into a new collection and returns n of the reply.
+{
+	dropDatabase(connection, RAW_DOCUMENTS_DB);
+	Database db(RAW_DOCUMENTS_DB);
+	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage(collection);
+	request->setCommandName(OpMsgMessage::CMD_INSERT);
+	addNumbers(*request, count);
+	OpMsgMessage response;
+	connection.sendRequest(*request, response);
+	if (!response.responseOk() || response.bodyView().exists("writeErrors"))
+		throw Poco::RuntimeException("insert failed: " + response.body().toString());
+	return response.bodyView().get<Poco::Int32>("n");
+}
+
+
+[[nodiscard]] std::size_t findCount(Connection& connection, const std::string& collection)
+	// Returns the number of documents of the first batch of a find of all documents of collection.
+{
+	Database db(RAW_DOCUMENTS_DB);
+	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage(collection);
+	request->setCommandName(OpMsgMessage::CMD_FIND);
+	OpMsgMessage response;
+	connection.sendRequest(*request, response);
+	if (!response.responseOk())
+		throw Poco::RuntimeException("find failed: " + response.body().toString());
+	return response.documentViews().size();
+}
+
+
+} // namespace
+
+
+void MongoDBTest::testOpCmdRawInsert()
+{
+	assertEquals (NUMBER_COUNT, insertNumbers(*_mongo, "numbers"s, NUMBER_COUNT));
+	assertEquals (NUMBER_COUNT, Database(RAW_DOCUMENTS_DB).count(*_mongo, "numbers"s));
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}
+
+
+void MongoDBTest::testOpCmdRawFindCursor()
+{
+	constexpr Poco::Int32 BATCH_SIZE = 100;
+	assertEquals (NUMBER_COUNT, insertNumbers(*_mongo, "numbers"s, NUMBER_COUNT));
+
+	OpMsgCursor cursor(RAW_DOCUMENTS_DB, "numbers"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	cursor.setBatchSize(BATCH_SIZE);
+	Writer& body = cursor.query().bodyWriter();
+	const std::size_t sort = body.beginDocument("sort");
+	body.appendInt32("_id", 1);
+	body.endDocument(sort);
+
+	Poco::Int32 next = 0;
+	int batches = 0;
+	do
+	{
+		const OpMsgMessage& batch = cursor.next(*_mongo);
+		assertTrue (batch.responseOk());
+		for (const DocumentView& document: batch.documentViews())
+		{
+			assertEquals (next, document.get<Poco::Int32>("_id"));
+			++next;
+		}
+		++batches;
+	}
+	while (cursor.cursorID() != 0);
+	assertEquals (NUMBER_COUNT, next);
+	assertTrue (batches >= NUMBER_COUNT / BATCH_SIZE);
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}
+
+
+void MongoDBTest::testOpCmdRawAggregateOut()
+{
+	assertEquals (NUMBER_COUNT, insertNumbers(*_mongo, "numbers"s, NUMBER_COUNT));
+
+	Writer elements;
+	const std::size_t start = elements.beginDocument();
+	const std::size_t pipeline = elements.beginArray("pipeline");
+	ArrayIndex index;
+	const std::size_t matchStage = elements.beginDocument(index.name());
+	const std::size_t match = elements.beginDocument("$match");
+	const std::size_t number = elements.beginDocument("number");
+	elements.appendInt32("$lt", NUMBER_COUNT / 2);
+	elements.endDocument(number);
+	elements.endDocument(match);
+	elements.endDocument(matchStage);
+	index.next();
+	const std::size_t outStage = elements.beginDocument(index.name());
+	elements.appendString("$out", "selected");
+	elements.endDocument(outStage);
+	elements.endDocument(pipeline);
+	const std::size_t cursor = elements.beginDocument("cursor");
+	elements.endDocument(cursor);
+	elements.endDocument(start);
+
+	Database db(RAW_DOCUMENTS_DB);
+	Poco::SharedPtr<OpMsgMessage> aggregate = db.createOpMsgMessage("numbers"s);
+	aggregate->setCommandName(OpMsgMessage::CMD_AGGREGATE);
+	aggregate->appendBody(DocumentView(elements.bytes()));
+	OpMsgMessage response;
+	_mongo->sendRequest(*aggregate, response);
+	assertTrue (response.responseOk());
+	assertTrue (response.documentViews().empty());
+
+	assertEquals (NUMBER_COUNT / 2, db.count(*_mongo, "selected"s));
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}
+
+
+void MongoDBTest::testOpCmdRawUnacknowledgedInsert()
+{
+	// Fewer documents than the first batch of a find holds by default.
+	constexpr Poco::Int32 INSERT_COUNT = 10;
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+
+	Database db(RAW_DOCUMENTS_DB);
+	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage("numbers"s);
+	request->setCommandName(OpMsgMessage::CMD_INSERT);
+	request->setAcknowledgedRequest(false);
+	addNumbers(*request, INSERT_COUNT);
+	_mongo->sendRequest(*request);
+
+	// The server executes the requests of a connection in order, so the find sees the insert.
+	assertEquals (INSERT_COUNT, findCount(*_mongo, "numbers"s));
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}

@@ -19,8 +19,8 @@
 
 
 class DatabaseTest: public CppUnit::TestCase
-	/// Tests of Database::authenticate() against the in-process MongoDBTestServer,
-	/// whose SCRAM server-first-message is built per request.
+	/// Tests of Database against the in-process MongoDBTestServer, whose SCRAM
+	/// server-first-message is built per request.
 {
 public:
 	explicit DatabaseTest(const std::string& name);
@@ -29,6 +29,7 @@ public:
 	void testSCRAMRefusesLowIterationCount();
 	void testSCRAMRefusesForeignServerNonce();
 	void testSCRAMAcceptsMinimumIterationCount();
+	void testCreateIndexSendsVersionAsV();
 
 	void setUp() override;
 	void tearDown() override;

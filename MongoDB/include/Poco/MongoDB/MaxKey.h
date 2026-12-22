@@ -39,6 +39,11 @@ struct ElementTraits<MaxKey>
 	{
 		return "{\"$maxKey\": 1}";
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const MaxKey& /*value*/, int /*depth*/)
+	{
+		writer.appendMaxKey(name);
+	}
 };
 
 

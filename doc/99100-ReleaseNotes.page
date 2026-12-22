@@ -112,6 +112,27 @@ members are removed. The breaking changes below say what to write instead.
     append functions of <*Writer*> take it; <*Writer::truncate()*> removes the bytes after a size.
     BSON and MongoDB need Visual C++ 19.51 (Visual Studio 2026 18.6) or newer; CMake disables
     them with an older Visual C++. See the BSON Overview and the BSON Literals pages.
+  - GH #5751 <*Poco::MongoDB::OpMsgMessage*> assembles a request in one buffer and sends it with one
+    write, and receives a reply into one buffer. <*appendBody()*>, <*bodyWriter()*> and
+    <*addDocument()*> take raw BSON (<*Poco::BSON::DocumentView*>, <*Poco::BSON::Writer*>).
+    <*bodyView()*> and <*documentViews()*> give the reply as views without building <*Document*>
+    objects; they are valid until the next <*send()*>, <*read()*> or <*clear()*>, and views into a
+    reply stay valid while its <*receivedBytes()*> are held. The send buffer keeps its capacity for
+    reuse, also after <*clear()*>, until the message is assigned or destroyed; the receive buffer is
+    reused unless <*receivedBytes()*>, a copy of the message or <*Document*> objects of the reply
+    hold it.
+    <*responseOk()*> of a received message reads the received bytes, not later edits of <*body()*>.
+    <*ReplicaSetConnection*> and <*OpMsgCursor*> read the bytes sent and received.
+  - GH #5751 A <*Poco::MongoDB::Document*> read from BSON (from a reply, or with <*read()*>) keeps its
+    bytes and reads its values from them. Its <*Element*> objects are made one level at a time, by
+    the first call that changes the level or hands out an <*Element*>: <*get(name)*>,
+    <*elements()*>, or an <*add()*> or <*remove()*>. <*get<T>()*> of a pointer type such as
+    <*Document::Ptr*> makes only the object it hands out, and later calls return the same object.
+    An unchanged document is written as its bytes.
+    <*Document::write(Poco::BSON::Writer&)*> writes a document straight into a BSON buffer, and
+    <*OpMsgMessage*> writes its documents into the message buffer without a stream or a copy.
+    The documents of a reply share the reply's bytes, which stay in memory while one of them is
+    kept; <*Document::ownBytes()*> gives a document its own copy.
   - GH #5752 <*Foundation*>, <*JSON*>: <*Poco::Dynamic::Var*> has <*Var(std::string_view)*>,
     <*emplace<T>()*>, <*extract<T>()*> for writing, <*isLocal()*>, <*appendJSON()*>, the
     operators <*%*>, <*%=*> and <*<=>*>, comparison and arithmetic with an enumeration, a
@@ -275,6 +296,43 @@ members are removed. The breaking changes below say what to write instead.
     header, and link lines that name POCO libraries add <*PocoBSON*>.
   - GH #5751 <*Poco::BSON::ObjectId*> has no default constructor; <*BSONTimestamp::inc*> is
     <*Poco::UInt32*>.
+  - GH #5751 <*Poco::MongoDB::OpMsgMessage*> and <*Connection*>:
+    - <*OpMsgMessage::send()*> throws <*InvalidArgumentException*>, before anything is written, for
+      a document sequence of a command without a sequence identifier, and for an unacknowledged
+      request whose body does not hold exactly one <*writeConcern*> with <*w*> equal to 0.
+    - <*Connection::sendRequest(request)*> throws <*InvalidArgumentException*> for a one-way request
+      that would get a reply: one without <*MSG_MORE_TO_COME*> that is not a write command set with
+      <*setCommandName()*>; the connection stays open.
+    - A malformed element of a nested document of a reply throws when it is read through a view or
+      when the <*Document*> level that holds it makes its <*Element*> objects, instead of in
+      <*read()*>. Errors in the framing and in the top-level elements of the body and of the cursor
+      throw in <*read()*>.
+    - <*OpMsgMessage::clear()*> resets the acknowledgement to true.
+    - <*OpMsgMessage::setCommandName()*> clears the document sequence for a command that takes none,
+      such as <*drop*> after <*insert*>; it is kept for <*insert*>, <*update*>, <*delete*> and
+      <*createIndexes*>. It also resets the acknowledgement to true, as the <*writeConcern*> that
+      <*setAcknowledgedRequest(false)*> added was in the body.
+  - GH #5751 <*Poco::MongoDB::Document*> and <*Element*>:
+    - <*Document::get<T>(name)*> returns <*T*> instead of <*const T&*>. Write <*auto*> instead of
+      <*auto&*>, and do not return a <*const T&*> bound to the result, as it dangles.
+      <*get<std::string_view>()*> reads a string without a copy.
+    - <*Document::elements()*> is not <*noexcept*>: it can make the <*Element*> objects of a document
+      read from BSON.
+    - <*Element*> subclasses implement <*append(Poco::BSON::Writer&, int depth)*> instead of
+      <*read()*> and <*write()*>; <*ConcreteElement<T>::read()*> and <*write()*> are removed, and a
+      <*ConcreteElement<T>*> of a user-defined type needs <*ElementTraits<T>::append()*>.
+    - <*documents()*> of a reply are separate objects from the batch elements of <*body()*>, with the
+      same bytes; a batch with duplicate element names no longer repeats the first document.
+    - A copy of a document read from BSON does not share the documents that the other hands out
+      later.
+    - A malformed nested document read with <*read()*> throws when its level makes its <*Element*>
+      objects; a document nested deeper than 512 levels in levels that are never read is written
+      back unchanged.
+    - <*Document::toString()*> and <*Array::toString()*> of a document read from BSON throw
+      <*DataFormatException*> for a malformed nested document.
+    - <*RegularExpression*> options are written sorted, as BSON requires.
+    - A binary of the subtype <*SUBTYPE_BINARY_OLD*> whose inner length disagrees with its data
+      is rejected when it is read or written.
   - GH #5884 <*Poco::Net::IPAddress*> and <*Poco::Net::SocketAddress*> hold the address in the object.
     The classes <*Poco::Net::Impl::IPAddressImpl*>, <*SocketAddressImpl*>, <*IPv4SocketAddressImpl*>
     and <*IPv6SocketAddressImpl*> are removed, and the remaining classes of <*Poco::Net::Impl*> are
@@ -408,6 +466,12 @@ members are removed. The breaking changes below say what to write instead.
 
 !!Bug Fixes and Improvements
 
+  - GH #5751 <*Poco::MongoDB::OpMsgCursor::isActive()*> stays true until <*next()*> is called after
+    the batch with cursor ID zero, and that call sends nothing: a loop on <*isActive()*> processes
+    the last batch, and a query whose first batch holds every document is not sent again.
+    <*kill()*> also discards a query that was not sent or received no batch.
+  - GH #5751 <*Poco::MongoDB::Database::createIndex()*> sends a requested index version as <*v*>;
+    the server rejected the field <*version*>.
   - PR #5900 <*Poco::icompare()*> and <*Poco::UTF8::icompare()*> limit a length to the end of the
     string also when the position is above 0, so that <*std::string::npos*> compares up to the
     end, as in <*std::string::compare()*>.

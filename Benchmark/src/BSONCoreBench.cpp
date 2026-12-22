@@ -13,15 +13,11 @@
 #include <benchmark/benchmark.h>
 #include "BSONBenchData.h"
 #include "Poco/BSON/DocumentView.h"
-#include "Poco/BSON/Format.h"
 #include "Poco/BSON/Validator.h"
 #include "Poco/BSON/Writer.h"
 #include "Poco/MongoDB/Array.h"
-#include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Document.h"
-#include "Poco/MongoDB/Element.h"
 #include "Poco/Exception.h"
-#include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
 #include "Poco/UUID.h"
 #include <algorithm>
@@ -36,18 +32,13 @@ using BSONBench::ReadTotal;
 using BSONBench::Shape;
 using BSONBench::accumulate;
 using BSONBench::setBytesProcessed;
-using BSONBench::valueOf;
 using Poco::BSON::ArrayView;
 using Poco::BSON::DocumentView;
 using Poco::BSON::ElementType;
 using Poco::BSON::ElementView;
 using Poco::BSON::Writer;
 using Poco::MongoDB::Array;
-using Poco::MongoDB::Binary;
 using Poco::MongoDB::Document;
-using Poco::MongoDB::Element;
-using Poco::MongoDB::ElementTraits;
-using Poco::MongoDB::NullValue;
 
 
 namespace {
@@ -55,92 +46,6 @@ namespace {
 
 constexpr Shape READ_SHAPES[] = {Shape::RECORD, Shape::ARRAY};
 	// The shapes that the schema readers read.
-
-
-class DocumentElements: public Document
-	// Document keeps its elements protected. A pointer to the protected member function,
-	// formed in a derived class, may be applied to any Document.
-{
-public:
-	DocumentElements() = delete;
-	~DocumentElements() override = default;
-
-	[[nodiscard]] static const LinearContainer& of(const Document& document);
-		// Returns the elements of document in their order.
-};
-
-
-const DocumentElements::LinearContainer& DocumentElements::of(const Document& document)
-{
-	return (document.*&DocumentElements::elements)();
-}
-
-
-void appendElements(Writer& writer, const Document& document, int depth)
-	// Appends the elements of document, which is at nesting level depth.
-{
-	for (const auto& pElement: DocumentElements::of(document))
-	{
-		const Element& element = *pElement;
-		const std::string& name = element.name();
-		switch (element.type())
-		{
-		case ElementTraits<double>::TypeId:
-			writer.appendDouble(name, valueOf<double>(element));
-			break;
-		case ElementTraits<std::string>::TypeId:
-			writer.appendString(name, valueOf<std::string>(element));
-			break;
-		case ElementTraits<Document::Ptr>::TypeId:
-		case ElementTraits<Array::Ptr>::TypeId:
-			{
-				if (depth >= Poco::BSON::MAX_DEPTH)
-					throw Poco::InvalidArgumentException("BSON document nesting exceeds " + std::to_string(Poco::BSON::MAX_DEPTH) + " levels");
-				const bool isArray = element.type() == ElementTraits<Array::Ptr>::TypeId;
-				const std::size_t start = isArray ? writer.beginArray(name) : writer.beginDocument(name);
-				const Document& nested = isArray ?
-					static_cast<const Document&>(*valueOf<Array::Ptr>(element)) :
-					*valueOf<Document::Ptr>(element);
-				appendElements(writer, nested, depth + 1);
-				writer.endDocument(start);
-			}
-			break;
-		case ElementTraits<Binary::Ptr>::TypeId:
-			{
-				const Binary& binary = *valueOf<Binary::Ptr>(element);
-				writer.appendBinary(name, std::span<const unsigned char>(binary.buffer().begin(), binary.buffer().size()), binary.subtype());
-			}
-			break;
-		case ElementTraits<bool>::TypeId:
-			writer.appendBool(name, valueOf<bool>(element));
-			break;
-		case ElementTraits<Poco::Timestamp>::TypeId:
-			writer.appendDateTime(name, valueOf<Poco::Timestamp>(element));
-			break;
-		case ElementTraits<NullValue>::TypeId:
-			writer.appendNull(name);
-			break;
-		case ElementTraits<Poco::Int32>::TypeId:
-			writer.appendInt32(name, valueOf<Poco::Int32>(element));
-			break;
-		case ElementTraits<Poco::Int64>::TypeId:
-			writer.appendInt64(name, valueOf<Poco::Int64>(element));
-			break;
-		default:
-			throw Poco::NotImplementedException("Element " + name + " has the BSON type 0x" +
-				Poco::NumberFormatter::formatHex(element.type()) + ", which the benchmark does not write");
-		}
-	}
-}
-
-
-void appendDocument(Writer& writer, const Document& document)
-	// Appends document as a document that is not an element.
-{
-	const std::size_t start = writer.beginDocument();
-	appendElements(writer, document, 0);
-	writer.endDocument(start);
-}
 
 
 class DiscardHandler
@@ -310,7 +215,7 @@ void documentEncode(benchmark::State& state, Shape shape)
 	const Document& document = BSONBench::documentInput(shape);
 	const std::string& bytes = BSONBench::bytesInput(shape);
 	Writer writer;
-	appendDocument(writer, document);
+	document.write(writer);
 	if (!std::ranges::equal(writer.bytes(), bytes))
 	{
 		state.SkipWithError("the document does not encode to its input bytes");
@@ -319,7 +224,7 @@ void documentEncode(benchmark::State& state, Shape shape)
 	for (auto _ : state)
 	{
 		writer.clear();
-		appendDocument(writer, document);
+		document.write(writer);
 		benchmark::DoNotOptimize(writer);
 	}
 	setBytesProcessed(state, bytes.size());

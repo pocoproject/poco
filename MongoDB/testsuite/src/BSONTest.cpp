@@ -21,43 +21,51 @@
 #include "Poco/MongoDB/MaxKey.h"
 #include "Poco/MongoDB/MinKey.h"
 #include "Poco/MongoDB/ObjectId.h"
+#include "Poco/MongoDB/OpMsgCursor.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/MongoDB/PoolableConnectionFactory.h"
+#include "Poco/MongoDB/ReadPreference.h"
 #include "Poco/MongoDB/RegularExpression.h"
+#include "Poco/MongoDB/ServerDescription.h"
 #include "Poco/MongoDB/JavaScriptCode.h"
+#include "Poco/BSON/DocumentView.h"
 #include "Poco/BSON/Writer.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
+#include "Poco/Buffer.h"
 #include "Poco/Exception.h"
 #include "Poco/DateTime.h"
 #include "Poco/HexBinaryEncoder.h"
+#include "Poco/Timespan.h"
 #include "Poco/UTF8Encoding.h"
 #include "Poco/UUID.h"
 #include "Poco/UUIDGenerator.h"
 #include <array>
+#include <functional>
 #include <limits>
+#include <memory>
+#include <optional>
+#include <span>
 #include <sstream>
+#include <string_view>
 #include <iostream>
+#include <type_traits>
 #include <typeinfo>
+#include <utility>
 
 
 using namespace Poco::MongoDB;
 using namespace std::string_literals;
 
 
+static_assert(std::is_nothrow_move_constructible_v<OpMsgMessage> && std::is_nothrow_move_assignable_v<OpMsgMessage>);
+static_assert(std::is_nothrow_move_constructible_v<Array> && std::is_nothrow_move_assignable_v<Array>);
+
+
 namespace
 {
-	std::string int32LE(Poco::Int32 value)
-	{
-		std::ostringstream os;
-		Poco::BinaryWriter writer(os, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-		writer << value;
-		writer.flush();
-		return os.str();
-	}
-
 	std::string int64LE(Poco::Int64 value)
 	{
 		std::ostringstream os;
@@ -1528,7 +1536,14 @@ void BSONTest::testDocumentSameBytesAsBSONWriter()
 	writer.appendMinKey("min");
 	writer.endDocument(start);
 
-	assertEqual(serialize(document), std::string(writer.bytes().data(), writer.bytes().size()));
+	const std::string expected(writer.bytes().data(), writer.bytes().size());
+	assertEqual(serialize(document), expected);
+
+	// Appended after the bytes already in the writer, as a section of a message is.
+	Poco::BSON::Writer appended;
+	appended.appendByte('\x01');
+	document.write(appended);
+	assertEqual("\x01"s + expected, std::string(appended.bytes().data(), appended.bytes().size()));
 }
 
 
@@ -1885,30 +1900,10 @@ void BSONTest::testEmptyDocument()
 
 namespace
 {
-	std::string element(char type, const std::string& name, const std::string& value)
+	[[nodiscard]] std::string overlongStringDocument()
+		/// Returns a document whose string s states a length that reaches past the document.
 	{
-		return std::string(1, type) + name + std::string(1, '\0') + value;
-	}
-
-	std::string bsonDocument(const std::string& elements)
-	{
-		return int32LE(static_cast<Poco::Int32>(4 + elements.size() + 1)) + elements + std::string(1, '\0');
-	}
-
-	std::string opMsgWithLength(Poco::Int32 length, const std::string& payload, Poco::Int32 opCode = 2013)
-	{
-		return int32LE(length) + int32LE(1) + int32LE(0) + int32LE(opCode) + payload;
-	}
-
-	std::string opMsg(const std::string& sections, Poco::UInt32 flags = 0, Poco::Int32 opCode = 2013)
-	{
-		const std::string payload = int32LE(static_cast<Poco::Int32>(flags)) + sections;
-		return opMsgWithLength(static_cast<Poco::Int32>(16 + payload.size()), payload, opCode);
-	}
-
-	std::string bodySection(const std::string& document)
-	{
-		return std::string(1, '\0') + document;
+		return bsonDocument(element('\x02', "s"s, int32LE(100) + "ab"s + std::string(1, '\0')));
 	}
 
 	std::string sequenceSection(const std::string& identifier, const std::string& documents)
@@ -1917,16 +1912,21 @@ namespace
 			identifier + std::string(1, '\0') + documents;
 	}
 
+	void readFromString(OpMsgMessage& message, const std::string& bytes)
+	{
+		std::istringstream istr(bytes);
+		message.read(istr);
+	}
+
 	template <typename E>
 	std::string readFailure(const std::string& message)
 		/// Returns an empty string if reading the message throws exactly E,
 		/// otherwise a description of what happened.
 	{
 		OpMsgMessage response;
-		std::istringstream istr(message);
 		try
 		{
-			response.read(istr);
+			readFromString(response, message);
 		}
 		catch (const Poco::Exception& e)
 		{
@@ -1935,6 +1935,70 @@ namespace
 			return std::string("unexpected ") + e.name() + ": " + e.displayText();
 		}
 		return "accepted"s;
+	}
+
+	[[nodiscard]] std::string sendToString(OpMsgMessage& message)
+	{
+		std::ostringstream ostr;
+		message.send(ostr);
+		return ostr.str();
+	}
+
+	[[nodiscard]] bool sendRejected(OpMsgMessage& message)
+		/// Returns true if sending message throws InvalidArgumentException without output.
+	{
+		std::ostringstream ostr;
+		try
+		{
+			message.send(ostr);
+		}
+		catch (Poco::InvalidArgumentException&)
+		{
+			return ostr.str().empty();
+		}
+		return false;
+	}
+
+	[[nodiscard]] Document idDocument(Poco::Int32 id)
+		/// Returns the document {_id: id}.
+	{
+		Document document;
+		document.add("_id"s, id);
+		return document;
+	}
+
+	// A test whose peer does not answer fails instead of waiting forever.
+	const Poco::Timespan SOCKET_TIMEOUT(5, 0);
+
+	[[nodiscard]] std::string markerReply(const std::string& marker)
+		/// Returns a reply whose body is {ok: 1.0, marker: marker}.
+	{
+		Document body;
+		body.add("ok"s, 1.0);
+		body.add("marker"s, marker);
+		return opMsg(bodySection(serialize(body)));
+	}
+
+	[[nodiscard]] std::string batchReply(const std::string& batchName, const std::string& sequence)
+		/// Returns a reply with the document sequence sequence and a cursor whose batch
+		/// holds {b: 2}, a number and {c: 3}.
+	{
+		Document b;
+		b.add("b"s, 2);
+		Document c;
+		c.add("c"s, 3);
+		Document body;
+		Document& cursor = body.addNewDocument("cursor"s);
+		Array& batch = cursor.addNewArray(batchName);
+		batch.add(Document::Ptr(new Document(b)));
+		batch.add(5);
+		batch.add(Document::Ptr(new Document(c)));
+		cursor.add("id"s, static_cast<Poco::Int64>(0));
+		cursor.add("ns"s, "db.c"s);
+		body.add("ok"s, 1.0);
+		const std::string sections = sequence.empty() ? bodySection(serialize(body)) :
+			sequenceSection("documents"s, sequence) + bodySection(serialize(body));
+		return opMsg(sections);
 	}
 }
 
@@ -2057,7 +2121,7 @@ void BSONTest::testOpMsgReadRejectsMalformedLengths()
 	assertEqual(none, readFailure<DataFormatException>(reply(int32LE(12) + int32Element + "X"s)));
 	// String of length 0, beyond its document, of 2 GiB, without terminating null character
 	assertEqual(none, readFailure<DataFormatException>(reply(bsonDocument(element('\x02', "s"s, int32LE(0) + nul)))));
-	assertEqual(none, readFailure<DataFormatException>(reply(bsonDocument(element('\x02', "s"s, int32LE(100) + "ab"s + nul)))));
+	assertEqual(none, readFailure<DataFormatException>(reply(overlongStringDocument())));
 	assertEqual(none, readFailure<DataFormatException>(reply(bsonDocument(element('\x02', "s"s, int32LE(0x7FFFFFFF) + "ab"s + nul)))));
 	assertEqual(none, readFailure<DataFormatException>(reply(bsonDocument(element('\x02', "s"s, int32LE(3) + "abc"s)))));
 	// Binary of negative length or beyond its document
@@ -2247,7 +2311,8 @@ void BSONTest::testDocumentRemoveDuplicateName()
 
 void BSONTest::testDocumentReadDepth()
 {
-	// Nesting is limited, so that a document cannot exhaust the stack.
+	// Nesting is limited, so that a document cannot exhaust the stack: the level
+	// below the deepest allowed one cannot be made.
 	for (const char type: {'\x03', '\x04'})
 	{
 		std::string atLimit = bsonDocument(""s);
@@ -2257,13 +2322,23 @@ void BSONTest::testDocumentReadDepth()
 		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
 		Document doc;
 		doc.read(reader);
+		Document::Ptr level = new Document(doc);
+		for (int i = 0; i < 512; ++i)
+			level = type == '\x03' ? level->get<Document::Ptr>("d"s) : Document::Ptr(level->get<Array::Ptr>("d"s));
+		assertTrue(level->empty());
 
-		std::istringstream tooDeep(bsonDocument(element(type, "d"s, atLimit)));
+		const std::string tooDeepBytes = bsonDocument(element(type, "d"s, atLimit));
+		std::istringstream tooDeep(tooDeepBytes);
 		Poco::BinaryReader tooDeepReader(tooDeep, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
 		Document rejected;
+		rejected.read(tooDeepReader);
+		// Levels that are never made are written back unchanged.
+		assertTrue(serialize(rejected) == tooDeepBytes);
+		level = new Document(rejected);
 		try
 		{
-			rejected.read(tooDeepReader);
+			for (int i = 0; i < 513; ++i)
+				level = type == '\x03' ? level->get<Document::Ptr>("d"s) : Document::Ptr(level->get<Array::Ptr>("d"s));
 			fail("document nested 513 levels deep accepted");
 		}
 		catch (Poco::DataFormatException&)
@@ -2405,11 +2480,21 @@ void BSONTest::testDocumentWriteRejectsInvalidStructure()
 	Document empty;
 	empty.add("d"s, Document::Ptr());
 	assertTrue(rejected(empty));
-	// Nesting deeper than a document can be read
+	// Nesting deeper than a document can be read; documents and arrays count alike.
 	Document deep;
-	Document* current = &deep;
-	for (int i = 0; i < 513; ++i)
-		current = &current->addNewDocument("d"s);
+	Document* pCurrent = &deep;
+	for (int i = 0; i < Poco::BSON::MAX_DEPTH; ++i)
+		pCurrent = i % 2 == 0 ? &pCurrent->addNewDocument("d"s) : &pCurrent->addNewArray("0"s);
+	pCurrent->add("x"s, 1);
+	std::istringstream deepStream(serialize(deep));
+	Poco::BinaryReader deepReader(deepStream, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+	Document deepCopy;
+	deepCopy.read(deepReader);
+	Document::Ptr pLevel = new Document(deepCopy);
+	for (int i = 0; i < Poco::BSON::MAX_DEPTH; ++i)
+		pLevel = i % 2 == 0 ? pLevel->get<Document::Ptr>("d"s) : Document::Ptr(pLevel->get<Array::Ptr>("0"s));
+	assertEqual(1, pLevel->get<Poco::Int32>("x"s));
+	pCurrent->addNewDocument("d"s);
 	assertTrue(rejected(deep));
 
 	// A string value may contain null characters: its length is written first.
@@ -2420,6 +2505,84 @@ void BSONTest::testDocumentWriteRejectsInvalidStructure()
 	Document copy;
 	copy.read(reader);
 	assertEqual("a\0b"s, copy.get<std::string>("s"s));
+}
+
+
+void BSONTest::testDocumentWriteFailureKeepsWriter()
+{
+	// Each document fails after some of its elements, nested ones included, were appended.
+	Document name;
+	name.add("a"s, 1);
+	name.addNewDocument("d"s).add("b"s, 2).add("c\0d"s, 3);
+	Document noDocument;
+	noDocument.add("a"s, 1);
+	noDocument.addNewArray("arr"s).add(Document::Ptr());
+	Document deep;
+	deep.add("a"s, 1);
+	Document* current = &deep;
+	for (int i = 0; i < 513; ++i)
+		current = &current->addNewDocument("d"s);
+
+	Poco::BSON::Writer writer;
+	Document first;
+	first.add("x"s, 1);
+	first.write(writer);
+	const std::string before(writer.bytes().data(), writer.bytes().size());
+	for (const Document* pDocument: {&name, &noDocument, &deep})
+	{
+		try
+		{
+			pDocument->write(writer);
+			fail("invalid document written");
+		}
+		catch (Poco::InvalidArgumentException&)
+		{
+		}
+		assertEqual(before, std::string(writer.bytes().data(), writer.bytes().size()));
+	}
+}
+
+
+void BSONTest::testBinaryOldSubtypeWrite()
+{
+	// The buffer of the old binary subtype holds the inner length field before the data.
+	const std::string buffer = int32LE(3) + "abc"s;
+	Document doc;
+	doc.add("b"s, Binary::Ptr(new Binary(buffer, Binary::SUBTYPE_BINARY_OLD)));
+	const std::string bytes = serialize(doc);
+	assertEqual(bsonDocument(element('\x05', "b"s, int32LE(7) + "\x02"s + buffer)), bytes);
+
+	std::istringstream istr(bytes);
+	Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+	Document copy;
+	copy.read(reader);
+	const Binary::Ptr binary = copy.get<Binary::Ptr>("b"s);
+	assertEqual(static_cast<int>(Binary::SUBTYPE_BINARY_OLD), static_cast<int>(binary->subtype()));
+	assertEqual(buffer, binary->toRawString());
+
+	// An inner length that disagrees with the data would be written as invalid BSON.
+	for (const std::string& mismatch: {int32LE(2) + "abc"s, int32LE(4) + "abc"s, "\x03\x00"s})
+	{
+		Document invalid;
+		invalid.add("b"s, Binary::Ptr(new Binary(mismatch, Binary::SUBTYPE_BINARY_OLD)));
+		try
+		{
+			(void) serialize(invalid);
+			fail("old binary subtype with a wrong inner length written");
+		}
+		catch (Poco::InvalidArgumentException&)
+		{
+		}
+	}
+}
+
+
+void BSONTest::testRegularExpressionOptionsWrittenSorted()
+{
+	// BSON requires the options of a regular expression in alphabetical order.
+	Document doc;
+	doc.add("r"s, RegularExpression::Ptr(new RegularExpression("^a"s, "xmi"s)));
+	assertEqual(bsonDocument(element('\x0B', "r"s, "^a\0imx\0"s)), serialize(doc));
 }
 
 
@@ -2520,7 +2683,6 @@ void BSONTest::testConnectionKeptAfterUnsupportedType()
 
 void BSONTest::testSendAfterDisconnectThrows()
 {
-	// SocketOutputStream reports a failed write only through the stream state.
 	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
 	Connection::Ptr connection = new Connection("127.0.0.1"s, server.address().port());
 	Poco::Net::StreamSocket peer = server.acceptConnection();
@@ -2528,11 +2690,13 @@ void BSONTest::testSendAfterDisconnectThrows()
 	Database db("db"s);
 	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage();
 	request->setCommandName(OpMsgMessage::CMD_PING);
+	Poco::SharedPtr<OpMsgMessage> insert = db.createOpMsgMessage("c"s);
+	insert->setCommandName(OpMsgMessage::CMD_INSERT);
 
 	connection->disconnect();
 	try
 	{
-		connection->sendRequest(*request);
+		connection->sendRequest(*insert);
 		fail("one-way request sent over a closed connection");
 	}
 	catch (Poco::IOException&)
@@ -2771,6 +2935,1945 @@ void BSONTest::testBSONReaderBounds()
 }
 
 
+void BSONTest::testOpMsgRawRequestSameBytes()
+{
+	const Document first = idDocument(1);
+	const Document second = idDocument(2);
+	const std::string firstBytes = serialize(first);
+	const std::string secondBytes = serialize(second);
+
+	OpMsgMessage expected("db"s, "c"s);
+	expected.setCommandName(OpMsgMessage::CMD_INSERT);
+	expected.body().add("ordered"s, false);
+	expected.body().add("comment"s, "raw"s);
+	expected.documents().push_back(new Document(first));
+	expected.documents().push_back(new Document(second));
+	const std::string expectedBytes = sendToString(expected);
+
+	Poco::BSON::Writer elements;
+	const std::size_t start = elements.beginDocument();
+	elements.appendBool("ordered", false);
+	elements.appendString("comment", "raw");
+	elements.endDocument(start);
+	OpMsgMessage appended("db"s, "c"s);
+	appended.setCommandName(OpMsgMessage::CMD_INSERT);
+	appended.appendBody(Poco::BSON::DocumentView(elements.bytes()));
+	appended.addDocument(view(firstBytes));
+	appended.addDocument(view(secondBytes));
+	assertTrue(expectedBytes == sendToString(appended));
+
+	OpMsgMessage written("db"s, "c"s);
+	written.setCommandName(OpMsgMessage::CMD_INSERT);
+	written.bodyWriter().appendBool("ordered", false);
+	written.bodyWriter().appendString("comment", "raw");
+	written.addDocument(view(firstBytes));
+	written.addDocument(view(secondBytes));
+	assertTrue(expectedBytes == sendToString(written));
+
+	// The elements of body() precede the raw elements; documents() precede addDocument().
+	OpMsgMessage mixed("db"s, "c"s);
+	mixed.setCommandName(OpMsgMessage::CMD_INSERT);
+	mixed.addDocument(view(secondBytes));
+	mixed.bodyWriter().appendString("comment", "raw");
+	mixed.body().add("ordered"s, false);
+	mixed.documents().push_back(new Document(first));
+	assertTrue(expectedBytes == sendToString(mixed));
+}
+
+
+void BSONTest::testOpMsgSetCommandNameClearsRawBody()
+{
+	const Document one = idDocument(1);
+	const std::string oneBytes = serialize(one);
+
+	OpMsgMessage request("db"s, "c"s);
+	request.setCommandName(OpMsgMessage::CMD_INSERT);
+	request.bodyWriter().appendInt32("raw", 1);
+	request.documents().push_back(new Document(one));
+	request.addDocument(view(oneBytes));
+	request.setCommandName(OpMsgMessage::CMD_INSERT);
+
+	OpMsgMessage received;
+	readFromString(received, sendToString(request));
+	assertTrue(received.bodyView().exists("insert"));
+	assertFalse(received.bodyView().exists("raw"));
+	assertEqual(static_cast<std::size_t>(2), received.documentViews().size());
+}
+
+
+void BSONTest::testOpMsgSetCommandNameClearsSequenceOfOtherCommand()
+{
+	const Document one = idDocument(1);
+	const std::string oneBytes = serialize(one);
+
+	OpMsgMessage request("db"s, "c"s);
+	request.setCommandName(OpMsgMessage::CMD_INSERT);
+	request.documents().push_back(new Document(one));
+	request.addDocument(view(oneBytes));
+	request.setCommandName(OpMsgMessage::CMD_DROP);
+	assertTrue(request.documents().empty());
+
+	OpMsgMessage received;
+	readFromString(received, sendToString(request));
+	assertTrue(received.bodyView().exists("drop"));
+	assertTrue(received.documentViews().empty());
+}
+
+
+void BSONTest::testOpMsgCursorGetMoreWithoutRawBody()
+{
+	Document first;
+	Document& firstCursor = first.addNewDocument("cursor"s);
+	firstCursor.addNewArray("firstBatch"s).add(Document::Ptr(new Document(idDocument(1))));
+	firstCursor.add("id"s, static_cast<Poco::Int64>(7));
+	firstCursor.add("ns"s, "db.c"s);
+	first.add("ok"s, 1.0);
+	Document last;
+	Document& lastCursor = last.addNewDocument("cursor"s);
+	lastCursor.addNewArray("nextBatch"s);
+	lastCursor.add("id"s, static_cast<Poco::Int64>(0));
+	lastCursor.add("ns"s, "db.c"s);
+	last.add("ok"s, 1.0);
+	const std::string replies = opMsg(bodySection(serialize(first))) + opMsg(bodySection(serialize(last)));
+
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Connection connection;
+	connection.connect(server.address(), SOCKET_TIMEOUT, SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+	peer.sendBytes(replies.data(), static_cast<int>(replies.size()));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	cursor.query().bodyWriter().appendInt32("raw", 1);
+	assertEqual(static_cast<std::size_t>(1), cursor.next(connection).documentViews().size());
+	assertEqual(Poco::Int64(7), cursor.cursorID());
+	assertTrue(cursor.next(connection).documentViews().empty());
+
+	OpMsgMessage find;
+	find.read(peer);
+	assertTrue(find.bodyView().exists("find"));
+	assertTrue(find.bodyView().exists("raw"));
+	OpMsgMessage getMore;
+	getMore.read(peer);
+	assertEqual(Poco::Int64(7), getMore.bodyView().get<Poco::Int64>("getMore"));
+	assertFalse(getMore.bodyView().exists("raw"));
+}
+
+
+void BSONTest::testOpMsgClearResetsEverything()
+{
+	const Document one = idDocument(1);
+	const std::string oneBytes = serialize(one);
+
+	OpMsgMessage request("db"s, "c"s);
+	request.setCommandName(OpMsgMessage::CMD_INSERT);
+	request.setAcknowledgedRequest(false);
+	request.bodyWriter().appendInt32("raw", 1);
+	request.documents().push_back(new Document(one));
+	request.addDocument(view(oneBytes));
+	assertFalse(sendToString(request).empty());
+
+	request.clear();
+	assertTrue(request.commandName().empty());
+	assertTrue(request.acknowledgedRequest());
+	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_FLAGS_DEFAULT), request.flags());
+	assertTrue(request.body().empty());
+	assertTrue(request.documents().empty());
+	assertTrue(request.bodyView().empty());
+	assertEqual(static_cast<std::size_t>(0), request.bodyWriter().size());
+
+	// Cleared after a one-way send, the request is sent acknowledged.
+	request.setCommandName(OpMsgMessage::CMD_INSERT);
+	request.addDocument(view(oneBytes));
+	OpMsgMessage received;
+	readFromString(received, sendToString(request));
+	assertEqual(static_cast<Poco::UInt32>(0), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
+	assertFalse(received.bodyView().exists("writeConcern"));
+	assertFalse(received.bodyView().exists("raw"));
+	assertEqual(static_cast<std::size_t>(1), received.documentViews().size());
+}
+
+
+void BSONTest::testOpMsgAddDocumentRejectsOversized()
+{
+	const std::string largest = serialize(*sizedDocument(0, BSON_MAX_DOCUMENT_SIZE + 16 * 1024));
+	const std::string tooLarge = serialize(*sizedDocument(1, BSON_MAX_DOCUMENT_SIZE + 16 * 1024 + 1));
+
+	OpMsgMessage request("db"s, "c"s);
+	request.setCommandName(OpMsgMessage::CMD_INSERT);
+	request.addDocument(view(largest));
+	try
+	{
+		request.addDocument(view(tooLarge));
+		fail("document larger than BSON_MAX_DOCUMENT_SIZE plus 16 KiB added");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+
+	OpMsgMessage received;
+	readFromString(received, sendToString(request));
+	assertEqual(static_cast<std::size_t>(1), received.documentViews().size());
+	assertEqual(0, received.documentViews()[0].get<Poco::Int32>("_id"));
+}
+
+
+void BSONTest::testOpMsgSendRejectsOversizedRawMessage()
+{
+	const auto fill = [](OpMsgMessage& request, Poco::Int32 extra)
+		// Adds documents that make the message MAX_MESSAGE_SIZE_BYTES + extra bytes long.
+	{
+		request.setCommandName(OpMsgMessage::CMD_INSERT);
+		// Header, flags, body section and the header of the "documents" sequence
+		const auto overhead = static_cast<Poco::Int32>(16 + 4 + 1 + serialize(request.body()).size() + 1 + 4 + 10);
+		const Poco::Int32 documents = MAX_MESSAGE_SIZE_BYTES - overhead;
+		request.addDocument(view(serialize(*sizedDocument(0, documents / 3))));
+		request.addDocument(view(serialize(*sizedDocument(1, documents / 3))));
+		request.addDocument(view(serialize(*sizedDocument(2, documents - 2 * (documents / 3) + extra))));
+	};
+
+	OpMsgMessage largest("db"s, "c"s);
+	fill(largest, 0);
+	assertEqual(MAX_MESSAGE_SIZE_BYTES, static_cast<int>(sendToString(largest).size()));
+
+	OpMsgMessage tooLarge("db"s, "c"s);
+	fill(tooLarge, 1);
+	assertTrue(sendRejected(tooLarge));
+}
+
+
+void BSONTest::testOpMsgSendRejectsSequenceWithoutIdentifier()
+{
+	const Document one = idDocument(1);
+	const std::string oneBytes = serialize(one);
+
+	OpMsgMessage raw("db"s, "c"s);
+	raw.setCommandName(OpMsgMessage::CMD_FIND);
+	raw.addDocument(view(oneBytes));
+	assertTrue(sendRejected(raw));
+
+	OpMsgMessage built("db"s, "c"s);
+	built.setCommandName(OpMsgMessage::CMD_FIND);
+	built.documents().push_back(new Document(one));
+	assertTrue(sendRejected(built));
+}
+
+
+void BSONTest::testOpMsgSendChecksUnacknowledgedWriteConcern()
+{
+	const Document one = idDocument(1);
+	const std::string oneBytes = serialize(one);
+
+	OpMsgMessage oneWay("db"s, "c"s);
+	oneWay.setCommandName(OpMsgMessage::CMD_INSERT);
+	oneWay.setAcknowledgedRequest(false);
+	oneWay.addDocument(view(oneBytes));
+	OpMsgMessage received;
+	readFromString(received, sendToString(oneWay));
+	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
+	assertEqual(0, received.bodyView().get<Poco::BSON::DocumentView>("writeConcern").get<Poco::Int32>("w"));
+
+	// A raw writeConcern beside the one that setAcknowledgedRequest(false) adds
+	OpMsgMessage duplicate("db"s, "c"s);
+	duplicate.setCommandName(OpMsgMessage::CMD_INSERT);
+	const std::size_t start = duplicate.bodyWriter().beginDocument("writeConcern");
+	duplicate.bodyWriter().appendInt32("w", 1);
+	duplicate.bodyWriter().endDocument(start);
+	duplicate.setAcknowledgedRequest(false);
+	duplicate.addDocument(view(oneBytes));
+	assertTrue(sendRejected(duplicate));
+}
+
+
+void BSONTest::testOpMsgSetCommandNameResetsAcknowledgement()
+{
+	const Document one = idDocument(1);
+	const std::string oneBytes = serialize(one);
+
+	// A request reused after a one-way insert, for a write command and for a command without one
+	for (const std::string& command: { OpMsgMessage::CMD_INSERT, OpMsgMessage::CMD_FIND })
+	{
+		OpMsgMessage request("db"s, "c"s);
+		request.setCommandName(OpMsgMessage::CMD_INSERT);
+		request.setAcknowledgedRequest(false);
+		request.addDocument(view(oneBytes));
+		assertFalse(sendToString(request).empty());
+
+		request.setCommandName(command);
+		assertTrue(request.acknowledgedRequest());
+		OpMsgMessage received;
+		readFromString(received, sendToString(request));
+		assertEqual(static_cast<Poco::UInt32>(0), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
+		assertFalse(received.bodyView().exists("writeConcern"));
+	}
+}
+
+
+void BSONTest::testOpMsgReplyViews()
+{
+	Document a;
+	a.add("a"s, 1);
+	const std::string reply = batchReply("firstBatch"s, serialize(a));
+
+	OpMsgMessage response;
+	readFromString(response, reply);
+	assertTrue(response.responseOk());
+	assertTrue(response.bodyView().exists("cursor"));
+	// The body is the last section.
+	const auto received = response.receivedBytes();
+	assertTrue(received != nullptr);
+	assertTrue(response.bodyView().data() + response.bodyView().size() == received->begin() + received->size());
+	const std::span<const Poco::BSON::DocumentView> views = response.documentViews();
+	assertEqual(static_cast<std::size_t>(3), views.size());
+	assertEqual(1, views[0].get<Poco::Int32>("a"));
+	assertEqual(2, views[1].get<Poco::Int32>("b"));
+	assertEqual(3, views[2].get<Poco::Int32>("c"));
+
+	// documents() lists the same documents; those of the batch are separate objects
+	// from the batch elements of body(), with the same bytes.
+	assertEqual(views.size(), response.documents().size());
+	for (std::size_t i = 0; i < views.size(); ++i)
+		assertTrue(serialize(*response.documents()[i]) == std::string(views[i].data(), views[i].size()));
+	const auto cursor = response.body().get<Document::Ptr>("cursor"s);
+	assertFalse(cursor.isNull());
+	const auto batch = cursor->get<Array::Ptr>("firstBatch"s);
+	assertFalse(batch.isNull());
+	assertTrue(response.documents()[1] != batch->get<Document::Ptr>(0));
+	assertTrue(serialize(*response.documents()[1]) == serialize(*batch->get<Document::Ptr>(0)));
+
+	OpMsgMessage next;
+	readFromString(next, batchReply("nextBatch"s, ""s));
+	assertEqual(static_cast<std::size_t>(2), next.documentViews().size());
+	assertEqual(3, next.documentViews()[1].get<Poco::Int32>("c"));
+	assertEqual(static_cast<std::size_t>(2), next.documents().size());
+}
+
+
+void BSONTest::testOpMsgReplyViewsIgnoreOtherCursorTypes()
+{
+	// A cursor that is not a document
+	Document notDocument;
+	notDocument.add("cursor"s, 5);
+	notDocument.add("ok"s, 1.0);
+	OpMsgMessage response;
+	readFromString(response, opMsg(bodySection(serialize(notDocument))));
+	assertTrue(response.documentViews().empty());
+	assertTrue(response.documents().empty());
+
+	// A firstBatch that is not an array; the nextBatch is taken instead.
+	Document b;
+	b.add("b"s, 2);
+	Document body;
+	Document& cursor = body.addNewDocument("cursor"s);
+	cursor.addNewDocument("firstBatch"s).add("0"s, Document::Ptr(new Document(b)));
+	cursor.addNewArray("nextBatch"s).add(Document::Ptr(new Document(b)));
+	body.add("ok"s, 1.0);
+	readFromString(response, opMsg(bodySection(serialize(body))));
+	assertEqual(static_cast<std::size_t>(1), response.documentViews().size());
+	assertEqual(static_cast<std::size_t>(1), response.documents().size());
+}
+
+
+void BSONTest::testOpMsgBodyViewOfSentRequest()
+{
+	OpMsgMessage request("db"s, "c"s);
+	request.setCommandName(OpMsgMessage::CMD_PING);
+	assertTrue(request.bodyView().empty());
+
+	const std::string sent = sendToString(request);
+	const std::string body = serialize(request.body());
+	assertTrue(request.bodyView() == view(body));
+	assertTrue(sent.compare(16 + 4 + 1, body.size(), body) == 0);
+
+	// A change appears after the next send.
+	request.body().add("x"s, 1);
+	assertFalse(request.bodyView().exists("x"));
+	assertFalse(sendToString(request).empty());
+	assertTrue(request.bodyView().exists("x"));
+}
+
+
+void BSONTest::testOpMsgReadTruncatedReply()
+{
+	Document a;
+	a.add("a"s, 1);
+	const std::string reply = batchReply("firstBatch"s, serialize(a));
+	for (std::size_t length = 0; length < reply.size(); ++length)
+	{
+		// The stream ends before the declared length.
+		const std::string prefix = reply.substr(0, length);
+		assertTrue(readFailure<Poco::IOException>(prefix).empty());
+
+		// The declared length is that of the prefix; the body is the last section, so no prefix holds it.
+		if (length >= 16)
+		{
+			const std::string shortened = int32LE(static_cast<Poco::Int32>(length)) + prefix.substr(4);
+			assertTrue(readFailure<Poco::DataFormatException>(shortened).empty());
+		}
+	}
+}
+
+
+void BSONTest::testOpMsgReadDefersNestedElementChecks()
+{
+	const std::string malformed = overlongStringDocument();
+
+	// At the top level, read() rejects it.
+	assertTrue(readFailure<Poco::DataFormatException>(opMsg(bodySection(malformed))).empty());
+
+	// In a nested document, read() accepts it; it is rejected where it is read.
+	OpMsgMessage response;
+	readFromString(response, opMsg(bodySection(bsonDocument(element('\x03', "d"s, malformed) + element('\x10', "ok"s, int32LE(1))))));
+	assertTrue(response.responseOk());
+	assertEqual(1, response.body().get<Poco::Int32>("ok"s));
+	for (int i = 0; i < 2; ++i)
+	{
+		try
+		{
+			response.body().get<Document::Ptr>("d"s);
+			fail("malformed nested element decoded");
+		}
+		catch (Poco::DataFormatException&)
+		{
+		}
+	}
+	try
+	{
+		assertFalse(response.bodyView().get<Poco::BSON::DocumentView>("d").find("s").has_value());
+		fail("malformed nested element read through the view");
+	}
+	catch (Poco::DataFormatException&)
+	{
+	}
+}
+
+
+void BSONTest::testOpMsgMutateReceivedMessage()
+{
+	const std::string reply = markerReply("received"s);
+
+	OpMsgMessage response;
+	readFromString(response, reply);
+	response.setCommandName(OpMsgMessage::CMD_PING);
+	assertTrue(response.body().exists("ping"s));
+	assertFalse(response.body().exists("marker"s));
+
+	// A received message that is sent again carries the received body.
+	OpMsgMessage forwarded;
+	readFromString(forwarded, reply);
+	OpMsgMessage received;
+	readFromString(received, sendToString(forwarded));
+	assertEqual("received"s, received.bodyView().get<std::string>("marker"));
+	assertTrue(received.bodyView() == forwarded.bodyView());
+}
+
+
+void BSONTest::testOpMsgCopySharesReceivedBytes()
+{
+	OpMsgMessage original;
+	readFromString(original, markerReply("first"s));
+	OpMsgMessage copy(original);
+	assertTrue(copy.bodyView().data() == original.bodyView().data());
+	const std::string_view marker = copy.bodyView().get<std::string_view>("marker");
+
+	original.clear();
+	assertTrue(marker == "first");
+	readFromString(original, markerReply("other"s));
+	assertEqual("other"s, original.bodyView().get<std::string>("marker"));
+	assertTrue(marker == "first");
+	assertEqual("first"s, copy.bodyView().get<std::string>("marker"));
+	assertEqual("first"s, copy.body().get<std::string>("marker"s));
+
+	OpMsgMessage assigned;
+	assigned = copy;
+	assertTrue(assigned.bodyView().data() == copy.bodyView().data());
+	readFromString(copy, markerReply("other"s));
+	assertEqual("first"s, assigned.bodyView().get<std::string>("marker"));
+	assertTrue(marker == "first");
+}
+
+
+void BSONTest::testOpMsgCopySendsSameBytes()
+{
+	const Document one = idDocument(1);
+	const std::string oneBytes = serialize(one);
+
+	OpMsgMessage request("db"s, "c"s);
+	request.setCommandName(OpMsgMessage::CMD_INSERT);
+	request.bodyWriter().appendInt32("raw", 1);
+	request.documents().push_back(new Document(one));
+	request.addDocument(view(oneBytes));
+	OpMsgMessage unsent(request);
+	const std::string sent = sendToString(request);
+	assertTrue(sent == sendToString(unsent));
+
+	// The sent bytes are copied.
+	OpMsgMessage copy(request);
+	assertTrue(copy.bodyView() == request.bodyView());
+	assertTrue(copy.bodyView().data() != request.bodyView().data());
+	assertTrue(sent == sendToString(copy));
+
+	OpMsgMessage assigned;
+	assigned = request;
+	assertTrue(sent == sendToString(assigned));
+}
+
+
+namespace
+{
+	[[nodiscard]] OpMsgMessage moveMessage(OpMsgMessage& source, bool assign)
+		/// Returns the message that source is moved into, by construction or by assignment
+		/// to a message that made its own Documents.
+	{
+		if (!assign)
+			return OpMsgMessage(std::move(source));
+		OpMsgMessage target("other"s, "names"s);
+		readFromString(target, batchReply("nextBatch"s, serialize(idDocument(9))));
+		(void) target.documents();
+		target = std::move(source);
+		return target;
+	}
+
+	[[nodiscard]] bool isCleared(const OpMsgMessage& message)
+	{
+		return message.databaseName().empty() && message.collectionName().empty() && message.commandName().empty() &&
+			message.flags() == OpMsgMessage::MSG_FLAGS_DEFAULT && message.acknowledgedRequest() && message.bodyView().empty() &&
+			message.documentViews().empty() && message.receivedBytes() == nullptr && message.body().empty() && message.documents().empty();
+	}
+}
+
+
+void BSONTest::testOpMsgMoveRequest()
+{
+	const std::string oneBytes = serialize(idDocument(1));
+	OpMsgMessage expected("db"s, "c"s);
+	expected.setCommandName(OpMsgMessage::CMD_INSERT);
+	expected.bodyWriter().appendInt32("raw", 1);
+	expected.documents().push_back(new Document(idDocument(2)));
+	expected.addDocument(view(oneBytes));
+	expected.setAcknowledgedRequest(false);
+	const OpMsgMessage unsent(expected);
+	const std::string sent = sendToString(expected);
+
+	for (const bool assign: {false, true})
+	{
+		OpMsgMessage source(unsent);
+		OpMsgMessage target = moveMessage(source, assign);
+		assertTrue(isCleared(source));
+		assertEqual("db"s, target.databaseName());
+		assertEqual("c"s, target.collectionName());
+		assertEqual(OpMsgMessage::CMD_INSERT, target.commandName());
+		assertFalse(target.acknowledgedRequest());
+		assertTrue(sent == sendToString(target));
+
+		// The bytes sent are moved as well.
+		OpMsgMessage moved = moveMessage(target, assign);
+		assertTrue(moved.bodyView() == expected.bodyView());
+		assertTrue(isCleared(target));
+
+		// The source sends again.
+		source.setCommandName(OpMsgMessage::CMD_PING);
+		OpMsgMessage received;
+		readFromString(received, sendToString(source));
+		assertEqual(1, received.bodyView().get<Poco::Int32>("ping"));
+		assertTrue(received.documentViews().empty());
+	}
+}
+
+
+void BSONTest::testOpMsgMoveReceived()
+{
+	const std::string reply = batchReply("firstBatch"s, serialize(*sizedDocument(1, 200000)));
+	const std::string small = markerReply("small"s);
+	for (const bool assign: {false, true})
+	{
+		OpMsgMessage source;
+		readFromString(source, reply);
+		const Poco::BSON::DocumentView bodyView = source.bodyView();
+		const std::span<const Poco::BSON::DocumentView> documentViews = source.documentViews();
+		OpMsgMessage target = moveMessage(source, assign);
+		assertTrue(isCleared(source));
+		assertTrue(target.bodyView().data() == bodyView.data());
+		assertTrue(target.documentViews().data() == documentViews.data());
+		assertEqual(static_cast<std::size_t>(3), documentViews.size());
+		assertEqual(1, documentViews[0].get<Poco::Int32>("_id"));
+		assertEqual(3, documentViews[2].get<Poco::Int32>("c"));
+
+		// The bytes are not shared by the move: the next reply is received into them.
+		const char* pBody = bodyView.data();
+		readFromString(target, reply);
+		assertTrue(target.bodyView().data() == pBody);
+		readFromString(target, small);
+		assertEqual("small"s, target.bodyView().get<std::string>("marker"));
+
+		// The Documents are made after the move.
+		readFromString(source, reply);
+		OpMsgMessage decoded = moveMessage(source, assign);
+		assertEqual("db.c"s, decoded.body().get<Document::Ptr>("cursor"s)->get<std::string>("ns"s));
+		assertEqual(static_cast<std::size_t>(3), decoded.documents().size());
+		for (std::size_t i = 0; i < decoded.documents().size(); ++i)
+			assertTrue(view(serialize(*decoded.documents()[i])) == decoded.documentViews()[i]);
+
+		readFromString(source, small);
+		assertEqual("small"s, source.bodyView().get<std::string>("marker"));
+
+		// Bytes that are held stay unchanged.
+		readFromString(source, reply);
+		const std::shared_ptr<const Poco::Buffer<char>> held = source.receivedBytes();
+		OpMsgMessage holder = moveMessage(source, assign);
+		assertTrue(holder.receivedBytes() == held);
+		readFromString(holder, small);
+		assertTrue(std::string(held->begin(), held->size()) == reply);
+
+		// The target alone holds the bytes that were not handed out before.
+		readFromString(source, reply);
+		OpMsgMessage last = moveMessage(source, assign);
+		const std::shared_ptr<const Poco::Buffer<char>> bytes = last.receivedBytes();
+		assertTrue(std::string(bytes->begin(), bytes->size()) == reply);
+		assertEqual(2L, bytes.use_count());
+	}
+}
+
+
+void BSONTest::testOpMsgMoveKeepsDocuments()
+{
+	const std::string reply = batchReply("firstBatch"s, serialize(idDocument(1)));
+	for (const bool assign: {false, true})
+	{
+		OpMsgMessage source;
+		readFromString(source, reply);
+		const Document::Ptr cursor = source.body().get<Document::Ptr>("cursor"s);
+		const Document::Ptr first = source.documents()[0];
+		source.body().add("added"s, 5);
+		OpMsgMessage target = moveMessage(source, assign);
+		assertTrue(isCleared(source));
+		assertTrue(target.body().get<Document::Ptr>("cursor"s) == cursor);
+		assertEqual(5, target.body().get<Poco::Int32>("added"s));
+		assertEqual(static_cast<std::size_t>(3), target.documents().size());
+		assertTrue(target.documents()[0] == first);
+
+		// The documents hold the bytes, also after the next reply.
+		readFromString(target, markerReply(std::string(500, 'x')));
+		assertEqual(1, first->get<Poco::Int32>("_id"s));
+		assertEqual("db.c"s, cursor->get<std::string>("ns"s));
+	}
+}
+
+
+void BSONTest::testOpMsgSelfAssignment()
+{
+	const std::string reply = markerReply(std::string(200000, 'x'));
+	const auto assignTo = [](OpMsgMessage& target, OpMsgMessage& source, bool move)
+	{
+		if (move)
+			target = std::move(source);
+		else
+			target = source;
+	};
+	for (const bool move: {false, true})
+	{
+		OpMsgMessage response("db"s, "c"s);
+		readFromString(response, reply);
+		const char* pBody = response.bodyView().data();
+		assignTo(response, response, move);
+		assertEqual("db"s, response.databaseName());
+		assertTrue(response.bodyView().data() == pBody);
+		assertEqual(static_cast<std::size_t>(200000), response.bodyView().get<std::string>("marker").size());
+		// The bytes are not shared: the next, much smaller reply is received into them.
+		readFromString(response, markerReply("small"s));
+		assertTrue(response.bodyView().data() == pBody);
+
+		OpMsgMessage request("db"s, "c"s);
+		request.setCommandName(OpMsgMessage::CMD_FIND);
+		request.body().add("comment"s, std::string(1000, 'x'));
+		const std::string sent = sendToString(request);
+		const char* pSent = request.bodyView().data();
+		assignTo(request, request, move);
+		assertTrue(request.bodyView().data() == pSent);
+		assertTrue(sent == sendToString(request));
+	}
+}
+
+
+void BSONTest::testOpMsgReceivedBytesOutliveMessage()
+{
+	const std::string first = markerReply("first"s);
+	OpMsgMessage response;
+	readFromString(response, first);
+	const std::shared_ptr<const Poco::Buffer<char>> held = response.receivedBytes();
+	assertTrue(held != nullptr);
+	assertTrue(std::string(held->begin(), held->size()) == first);
+	const Poco::BSON::DocumentView kept = response.bodyView();
+
+	// read() and clear() do not write the bytes that are held.
+	readFromString(response, markerReply("other"s));
+	assertEqual("first"s, kept.get<std::string>("marker"));
+	assertEqual("other"s, response.bodyView().get<std::string>("marker"));
+	const std::shared_ptr<const Poco::Buffer<char>> heldOther = response.receivedBytes();
+	assertTrue(heldOther != nullptr);
+	assertTrue(heldOther->begin() != held->begin());
+	const std::string other(heldOther->begin(), heldOther->size());
+	response.clear();
+	readFromString(response, first);
+	assertTrue(std::string(heldOther->begin(), heldOther->size()) == other);
+	assertTrue(std::string(held->begin(), held->size()) == first);
+
+	std::shared_ptr<const Poco::Buffer<char>> outlived;
+	std::optional<Poco::BSON::DocumentView> outlivedView;
+	{
+		OpMsgMessage temporary;
+		readFromString(temporary, first);
+		outlived = temporary.receivedBytes();
+		outlivedView = temporary.bodyView();
+	}
+	assertTrue(outlivedView.has_value());
+	assertEqual("first"s, outlivedView->get<std::string>("marker"));
+}
+
+
+void BSONTest::testOpMsgReadReusesUnsharedBuffer()
+{
+	const std::string one = markerReply("one"s);
+	const std::string two = markerReply("two"s);
+
+	OpMsgMessage response;
+	readFromString(response, one);
+	const char* pFirst = response.bodyView().data();
+	readFromString(response, two);
+	assertTrue(response.bodyView().data() == pFirst);
+
+	// Once handed out, the bytes are replaced at the next read(), which is then reused.
+	{
+		const std::shared_ptr<const Poco::Buffer<char>> held = response.receivedBytes();
+		assertTrue(held != nullptr);
+	}
+	readFromString(response, one);
+	const char* pNew = response.bodyView().data();
+	readFromString(response, two);
+	assertTrue(response.bodyView().data() == pNew);
+	assertEqual("two"s, response.bodyView().get<std::string>("marker"));
+}
+
+
+void BSONTest::testOpMsgReceivedBytesNullWithoutMessage()
+{
+	const std::string reply = markerReply("one"s);
+
+	OpMsgMessage response;
+	assertTrue(response.receivedBytes() == nullptr);
+	readFromString(response, reply);
+	assertTrue(response.receivedBytes() != nullptr);
+	response.clear();
+	assertTrue(response.receivedBytes() == nullptr);
+
+	readFromString(response, reply);
+	assertFalse(sendToString(response).empty());
+	assertTrue(response.receivedBytes() == nullptr);
+
+	readFromString(response, batchReply("firstBatch"s, ""s));
+	assertFalse(response.documentViews().empty());
+	try
+	{
+		readFromString(response, reply.substr(0, reply.size() - 1));
+		fail("truncated reply accepted");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+	assertTrue(response.receivedBytes() == nullptr);
+	assertTrue(response.documentViews().empty());
+	assertTrue(response.bodyView().empty());
+
+	// A reply whose body is malformed after a document sequence leaves no views.
+	try
+	{
+		readFromString(response, opMsg(sequenceSection("documents"s, serialize(idDocument(1))) + bodySection(overlongStringDocument())));
+		fail("malformed reply accepted");
+	}
+	catch (Poco::DataFormatException&)
+	{
+	}
+	assertTrue(response.receivedBytes() == nullptr);
+	assertTrue(response.documentViews().empty());
+}
+
+
+void BSONTest::testOpMsgSocketReadStopsAtMessageEnd()
+{
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Poco::Net::StreamSocket client(server.address());
+	client.setReceiveTimeout(SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+
+	OpMsgMessage ping("db"s, "c"s);
+	ping.setCommandName(OpMsgMessage::CMD_PING);
+	ping.send(client);
+	OpMsgMessage insert("db"s, "c"s);
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.documents().push_back(new Document(idDocument(1)));
+	insert.send(client);
+
+	OpMsgMessage received;
+	received.read(peer);
+	assertTrue(received.bodyView() == ping.bodyView());
+	assertTrue(received.documentViews().empty());
+	received.read(peer);
+	assertTrue(received.bodyView() == insert.bodyView());
+	assertEqual(static_cast<std::size_t>(1), received.documentViews().size());
+
+	// The peer closes the connection before the message is complete.
+	const std::string reply = markerReply("one"s);
+	peer.sendBytes(reply.data(), static_cast<int>(reply.size() - 1));
+	peer.shutdownSend();
+	try
+	{
+		received.read(client);
+		fail("truncated reply accepted");
+	}
+	catch (Poco::IOException&)
+	{
+	}
+}
+
+
+void BSONTest::testConnectionRejectsOneWayCommand()
+{
+	// A command that is not a write command would be answered, and the answer read as
+	// the reply to the next request.
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Connection::Ptr connection = new Connection();
+	connection->connect(server.address(), SOCKET_TIMEOUT, SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+	const std::string reply = markerReply("pong"s);
+	peer.sendBytes(reply.data(), static_cast<int>(reply.size()));
+
+	Database db("db"s);
+	Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage();
+	request->setCommandName(OpMsgMessage::CMD_PING);
+	try
+	{
+		connection->sendRequest(*request);
+		fail("one-way ping sent");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+	assertTrue(connection->isConnected());
+
+	OpMsgMessage response;
+	connection->sendRequest(*request, response);
+	assertEqual("pong"s, response.bodyView().get<std::string>("marker"));
+	OpMsgMessage received;
+	received.read(peer);
+	assertEqual(static_cast<Poco::UInt32>(0), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
+}
+
+
+void BSONTest::testConnectionSendsOneWayRequestWithMoreToCome()
+{
+	// A request created with MSG_MORE_TO_COME gets no reply, also for a command that is not a write command.
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Connection connection;
+	connection.connect(server.address(), SOCKET_TIMEOUT, SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+	const std::string reply = markerReply("pong"s);
+	peer.sendBytes(reply.data(), static_cast<int>(reply.size()));
+
+	OpMsgMessage oneWay("db"s, "c"s, OpMsgMessage::MSG_MORE_TO_COME);
+	oneWay.setCommandName(OpMsgMessage::CMD_PING);
+	connection.sendRequest(oneWay);
+	assertTrue(connection.isConnected());
+
+	OpMsgMessage request("db"s, "c"s);
+	request.setCommandName(OpMsgMessage::CMD_PING);
+	OpMsgMessage response;
+	connection.sendRequest(request, response);
+	assertEqual("pong"s, response.bodyView().get<std::string>("marker"));
+
+	OpMsgMessage received;
+	received.read(peer);
+	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
+	assertTrue(received.bodyView().exists("ping"));
+	received.read(peer);
+	assertEqual(static_cast<Poco::UInt32>(0), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
+}
+
+
+namespace
+{
+	[[nodiscard]] Document documentFromBytes(const std::string& bytes)
+		/// Returns the document that Document::read() reads from bytes.
+	{
+		std::istringstream istr(bytes);
+		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+		Document document;
+		document.read(reader);
+		return document;
+	}
+
+	[[nodiscard]] Document allTypesDocument()
+		/// Returns a document with an element of every type.
+	{
+		Document document;
+		document.add("d"s, 1.5);
+		document.add("s"s, "text"s);
+		document.addNewDocument("doc"s).add("x"s, 1);
+		Array& array = document.addNewArray("arr"s);
+		array.add(1);
+		array.add("two"s);
+		document.add("bin"s, Binary::Ptr(new Binary("abc"s, Binary::SUBTYPE_USER_DEFINED)));
+		document.add("old"s, Binary::Ptr(new Binary(int32LE(4) + "wxyz"s, Binary::SUBTYPE_BINARY_OLD)));
+		document.add("oid"s, ObjectId::Ptr(new ObjectId("0123456789abcdef01234567"s)));
+		document.add("b"s, true);
+		document.add("t"s, Poco::Timestamp(1700000000123000));
+		document.add("n"s, NullValue());
+		document.add("re"s, RegularExpression::Ptr(new RegularExpression("^a"s, "i"s)));
+		JavaScriptCode::Ptr code = new JavaScriptCode();
+		code->setCode("return 1;"s);
+		document.add("js"s, code);
+		document.add("i"s, -7);
+		document.add("ts"s, BSONTimestamp{Poco::Timestamp(1700000000000000), 3});
+		document.add("l"s, static_cast<Poco::Int64>(1) << 40);
+		document.add("dec"s, Decimal128::Ptr(new Decimal128(1, 0x3040000000000000)));
+		document.add("min"s, MinKey{});
+		document.add("max"s, MaxKey{});
+		document.add("nan"s, std::numeric_limits<double>::quiet_NaN());
+		document.add("big"s, 1e300);
+		return document;
+	}
+
+	[[nodiscard]] std::string nestedBytes(char type, int levels)
+		/// Returns an empty document nested in levels documents or arrays named d.
+	{
+		std::string bytes = bsonDocument(""s);
+		for (int i = 0; i < levels; ++i)
+			bytes = bsonDocument(element(type, "d"s, bytes));
+		return bytes;
+	}
+}
+
+
+void BSONTest::testDocumentReadWriteSameBytes()
+{
+	// Every element type is written back as it was read.
+	const std::string bytes = serialize(allTypesDocument());
+	assertTrue(serialize(documentFromBytes(bytes)) == bytes);
+	Document built = documentFromBytes(bytes);
+	assertFalse(built.get("d"s).isNull());
+	assertTrue(serialize(built) == bytes);
+
+	// Levels that are not made are written byte for byte: written from Element objects,
+	// the options would be sorted and the boolean written as 1.
+	const std::string nested = bsonDocument(element('\x0B', "re"s, "^a\0xmi\0"s) + element('\x08', "b"s, "\x02"s));
+	const std::string outer = bsonDocument(element('\x03', "inner"s, nested) + element('\x10', "i"s, int32LE(1)));
+	Document document = documentFromBytes(outer);
+	assertTrue(serialize(document) == outer);
+	document.add("j"s, 2);
+	assertTrue(serialize(document).starts_with(int32LE(static_cast<Poco::Int32>(outer.size() + 7)) + element('\x03', "inner"s, nested)));
+}
+
+
+void BSONTest::testDocumentReadAccessorsMatchBuilt()
+{
+	// A document reads the same values from its bytes as from its Element objects.
+	const Document source = allTypesDocument();
+	const std::string bytes = serialize(source);
+	const Document encoded = documentFromBytes(bytes);
+	Document built = documentFromBytes(bytes);
+	assertFalse(built.get("d"s).isNull());
+
+	for (const Document* pDocument: {&encoded, static_cast<const Document*>(&built)})
+	{
+		const Document& document = *pDocument;
+		assertEqual(source.size(), document.size());
+		std::vector<std::string> names;
+		document.elementNames(names);
+		std::vector<std::string> sourceNames;
+		source.elementNames(sourceNames);
+		assertTrue(names == sourceNames);
+		assertTrue(document.exists("s"s));
+		assertFalse(document.exists("missing"s));
+		assertEqual(source.toString(), document.toString());
+		assertEqual(source.toString(2), document.toString(2));
+
+		assertEqual(1.5, document.get<double>("d"s));
+		assertEqual("text"s, document.get<std::string>("s"s));
+		assertTrue(document.get<bool>("b"s));
+		assertEqual(-7, document.get<Poco::Int32>("i"s));
+		assertEqual(static_cast<Poco::Int64>(1) << 40, document.get<Poco::Int64>("l"s));
+		assertTrue(document.get<Poco::Timestamp>("t"s) == Poco::Timestamp(1700000000123000));
+		const BSONTimestamp timestamp = document.get<BSONTimestamp>("ts"s);
+		assertTrue(timestamp.ts == Poco::Timestamp(1700000000000000));
+		assertEqual(3u, timestamp.inc);
+		assertTrue(document.get<NullValue>("n"s) == NullValue(0));
+		assertTrue(document.isType<MinKey>("min"s));
+		assertTrue(document.isType<MaxKey>("max"s));
+		(void) document.get<MinKey>("min"s);
+		(void) document.get<MaxKey>("max"s);
+		assertTrue(document.isType<Document::Ptr>("doc"s));
+		assertFalse(document.isType<Poco::Int32>("s"s));
+		assertFalse(document.isType<Poco::Int32>("missing"s));
+
+		assertEqual("def"s, document.get<std::string>("i"s, "def"s));
+		assertEqual(5, document.get<Poco::Int32>("missing"s, 5));
+		assertEqual("text"s, document.get<std::string>("s"s, "def"s));
+		assertTrue(document.get<Document::Ptr>("s"s, nullptr).isNull());
+		try
+		{
+			document.get<Poco::Int32>("s"s);
+			fail("string read as Int32");
+		}
+		catch (Poco::BadCastException&)
+		{
+		}
+		try
+		{
+			(void) document.get<NullValue>("i"s);
+			fail("Int32 read as null");
+		}
+		catch (Poco::BadCastException&)
+		{
+		}
+		try
+		{
+			(void) document.get<Poco::Timestamp>("ts"s);
+			fail("BSON timestamp read as a date");
+		}
+		catch (Poco::BadCastException&)
+		{
+		}
+		try
+		{
+			document.get<Poco::Int32>("missing"s);
+			fail("missing element read");
+		}
+		catch (Poco::NotFoundException&)
+		{
+		}
+
+		assertEqual(static_cast<Poco::Int64>(1), document.getInteger("d"s));
+		assertEqual(static_cast<Poco::Int64>(-7), document.getInteger("i"s));
+		assertEqual(static_cast<Poco::Int64>(1) << 40, document.getInteger("l"s));
+		for (const std::string& name: {"nan"s, "big"s})
+		{
+			try
+			{
+				(void) document.getInteger(name);
+				fail("double outside the range of Int64 read as an integer");
+			}
+			catch (Poco::RangeException&)
+			{
+			}
+		}
+		try
+		{
+			(void) document.getInteger("s"s);
+			fail("string read as an integer");
+		}
+		catch (Poco::BadCastException&)
+		{
+		}
+
+		assertEqual(1, document.get<Document::Ptr>("doc"s)->get<Poco::Int32>("x"s));
+		assertEqual("two"s, document.get<Array::Ptr>("arr"s)->get<std::string>(1));
+		assertEqual("abc"s, document.get<Binary::Ptr>("bin"s)->toRawString());
+		assertEqual(int32LE(4) + "wxyz"s, document.get<Binary::Ptr>("old"s)->toRawString());
+		assertEqual("0123456789abcdef01234567"s, document.get<ObjectId::Ptr>("oid"s)->toString());
+		assertEqual("i"s, document.get<RegularExpression::Ptr>("re"s)->getOptions());
+		assertEqual("return 1;"s, document.get<JavaScriptCode::Ptr>("js"s)->getCode());
+		assertEqual(static_cast<Poco::UInt64>(1), document.get<Decimal128::Ptr>("dec"s)->low());
+	}
+
+	// The first of equal names, by a scan and through the name index of a larger document.
+	const Document duplicate = documentFromBytes(bsonDocument(element('\x10', "a"s, int32LE(1)) + element('\x10', "a"s, int32LE(2))));
+	assertEqual(1, duplicate.get<Poco::Int32>("a"s));
+	std::string elements;
+	for (int i = 0; i < 40; ++i)
+		elements += element('\x10', "f" + std::to_string(i), int32LE(i));
+	elements += element('\x10', "f7"s, int32LE(100));
+	const std::string largeBytes = bsonDocument(elements);
+	const Document large = documentFromBytes(largeBytes);
+	Document largeBuilt = documentFromBytes(largeBytes);
+	assertFalse(largeBuilt.get("f0"s).isNull());
+	for (const Document* pDocument: {&large, static_cast<const Document*>(&largeBuilt)})
+	{
+		assertTrue(pDocument->exists("f39"s));
+		for (int i = 0; i < 40; ++i)
+			assertEqual(i, pDocument->get<Poco::Int32>("f" + std::to_string(i)));
+		assertTrue(pDocument->exists("f39"s));
+		assertFalse(pDocument->exists("g"s));
+		assertEqual(static_cast<Poco::Int64>(7), pDocument->getInteger("f7"s));
+		assertEqual(static_cast<std::size_t>(41), pDocument->size());
+	}
+
+	// Built after the lookups made the name index: the elements keep their order and the duplicate.
+	Document indexedBuilt = documentFromBytes(largeBytes);
+	for (int i = 0; i < 40; ++i)
+		assertEqual(i, indexedBuilt.get<Poco::Int32>("f" + std::to_string(i)));
+	indexedBuilt.add("g"s, 1);
+	assertTrue(serialize(indexedBuilt) == bsonDocument(elements + element('\x10', "g"s, int32LE(1))));
+}
+
+
+void BSONTest::testDocumentReadChangeThroughPointer()
+{
+	// Changes through the objects a document hands out are part of the document.
+	Document source;
+	Document& inner = source.addNewDocument("doc"s);
+	inner.addNewDocument("deeper"s).add("z"s, 0);
+	source.addNewArray("arr"s).add(1);
+	source.add("bin"s, Binary::Ptr(new Binary("abc"s, Binary::SUBTYPE_USER_DEFINED)));
+	const std::string bytes = serialize(source);
+
+	Document document = documentFromBytes(bytes);
+	document.get<Document::Ptr>("doc"s)->get<Document::Ptr>("deeper"s)->add("added"s, 2);
+	assertEqual(2, documentFromBytes(serialize(document)).get<Document::Ptr>("doc"s)->get<Document::Ptr>("deeper"s)->get<Poco::Int32>("added"s));
+
+	Document array = documentFromBytes(bytes);
+	array.get<Array::Ptr>("arr"s)->add(3);
+	assertEqual(3, documentFromBytes(serialize(array)).get<Array::Ptr>("arr"s)->get<Poco::Int32>(1));
+
+	Document binary = documentFromBytes(bytes);
+	binary.get<Binary::Ptr>("bin"s)->buffer()[0] = 'z';
+	assertEqual("zbc"s, documentFromBytes(serialize(binary)).get<Binary::Ptr>("bin"s)->toRawString());
+
+	Document generic = documentFromBytes(bytes);
+	Document::Ptr fromElement = static_cast<const ConcreteElement<Document::Ptr>&>(*generic.get("doc"s)).value();
+	fromElement->add("added"s, 4);
+	assertEqual(4, documentFromBytes(serialize(generic)).get<Document::Ptr>("doc"s)->get<Poco::Int32>("added"s));
+}
+
+
+void BSONTest::testArrayReadPositions()
+{
+	// An array read from BSON finds the element named by the position, as a built one.
+	const std::string bytes = bsonDocument(
+		element('\x04', "canonical"s, bsonDocument(element('\x10', "0"s, int32LE(10)) + element('\x10', "1"s, int32LE(11)) + element('\x10', "2"s, int32LE(12)))) +
+		element('\x04', "gap"s, bsonDocument(element('\x10', "0"s, int32LE(50)) + element('\x10', "5"s, int32LE(51)))) +
+		element('\x04', "duplicate"s, bsonDocument(element('\x10', "1"s, int32LE(60)) + element('\x10', "1"s, int32LE(61)))));
+	const Document document = documentFromBytes(bytes);
+	for (const std::string& name: {"canonical"s, "gap"s, "duplicate"s})
+	{
+		const Array::Ptr encoded = document.get<Array::Ptr>(name);
+		Array::Ptr built = new Array(*encoded);
+		built->reserve(built->size());
+		assertEqual(encoded->toString(), built->toString());
+	}
+	for (const bool build: {false, true})
+	{
+		const Document read = documentFromBytes(bytes);
+		const auto array = [&read, build](const std::string& name)
+		{
+			Array::Ptr result = read.get<Array::Ptr>(name);
+			// reserve() makes the Element objects.
+			if (build)
+				result->reserve(result->size());
+			return result;
+		};
+		const Array::Ptr canonical = array("canonical"s);
+		assertEqual(10, canonical->get<Poco::Int32>(0));
+		assertEqual(12, canonical->get<Poco::Int32>(2));
+		assertEqual(static_cast<Poco::Int64>(11), canonical->getInteger(1));
+		assertTrue(canonical->isType<Poco::Int32>(1));
+		assertEqual(-1, canonical->get<Poco::Int32>(3, -1));
+		assertEqual("x"s, canonical->get<std::string>(0, "x"s));
+
+		const Array::Ptr gap = array("gap"s);
+		try
+		{
+			gap->get<Poco::Int32>(1);
+			fail("element 1 found in an array whose second element is named 5");
+		}
+		catch (Poco::NotFoundException&)
+		{
+		}
+		assertEqual(51, gap->get<Poco::Int32>(5));
+		assertEqual(static_cast<Poco::Int64>(51), gap->getInteger(5));
+		assertFalse(gap->isType<Poco::Int32>(1));
+
+		const Array::Ptr duplicate = array("duplicate"s);
+		assertEqual(60, duplicate->get<Poco::Int32>(1));
+	}
+}
+
+
+void BSONTest::testDocumentReadWriteDepth()
+{
+	// A document read from BSON is checked for its depth where it is written deeper than it was read.
+	const Document::Ptr deep = new Document(documentFromBytes(nestedBytes('\x03', 511)));
+	Document underOne;
+	underOne.add("deep"s, deep);
+	assertFalse(serialize(underOne).empty());
+
+	Document underTwo;
+	underTwo.addNewDocument("x"s).add("deep"s, deep);
+	Poco::BSON::Writer writer;
+	try
+	{
+		underTwo.write(writer);
+		fail("document nested 513 levels deep written");
+	}
+	catch (Poco::InvalidArgumentException&)
+	{
+	}
+	assertEqual(static_cast<std::size_t>(0), writer.size());
+
+	// Malformed nested bytes found by the depth check
+	const Document::Ptr malformed = new Document(documentFromBytes(bsonDocument(element('\x03', "d"s, overlongStringDocument()))));
+	Document outer;
+	outer.add("m"s, malformed);
+	try
+	{
+		(void) serialize(outer);
+		fail("malformed nested document written");
+	}
+	catch (Poco::DataFormatException&)
+	{
+	}
+}
+
+
+void BSONTest::testDocumentOwnBytes()
+{
+	Document body;
+	body.addNewDocument("tags"s).add("dc"s, "east"s);
+	Document& big = body.addNewDocument("big"s);
+	for (int i = 0; i < 40; ++i)
+		big.add("f" + std::to_string(i), i);
+	body.add("ok"s, 1.0);
+	OpMsgMessage response;
+	readFromString(response, opMsg(bodySection(serialize(body))));
+	std::shared_ptr<const Poco::Buffer<char>> received = response.receivedBytes();
+	const long unheld = received.use_count();
+
+	Document::Ptr kept = response.body().get<Document::Ptr>("big"s);
+	assertEqual(30, kept->get<Poco::Int32>("f30"s));
+	const long held = received.use_count();
+	assertTrue(held > unheld);
+	kept->ownBytes();
+	assertEqual(held - 1, received.use_count());
+
+	// A built document gives the documents in it their own bytes. The body keeps the bytes
+	// it was read from until its own ownBytes().
+	Document copy(response.body());
+	assertFalse(copy.get("ok"s).isNull());
+	copy.ownBytes();
+	assertEqual(unheld + 1, received.use_count());
+	response.body().ownBytes();
+	assertEqual(unheld, received.use_count());
+
+	// The kept documents and their name index are read after the reply is released.
+	response.clear();
+	received.reset();
+	assertEqual(30, kept->get<Poco::Int32>("f30"s));
+	assertTrue(kept->exists("f39"s));
+	assertEqual(static_cast<Poco::Int64>(39), kept->getInteger("f39"s));
+	assertEqual("east"s, copy.get<Document::Ptr>("tags"s)->get<std::string>("dc"s));
+}
+
+
+void BSONTest::testOpMsgKeptDocumentsSurviveNextRead()
+{
+	// The documents of a reply keep their bytes when the message receives the next reply,
+	// of the same size or larger.
+	for (const std::string& next: {batchReply("firstBatch"s, serialize(idDocument(8))), markerReply(std::string(1000, 'x'))})
+	{
+		OpMsgMessage response;
+		readFromString(response, batchReply("firstBatch"s, serialize(idDocument(9))));
+		const Document::Ptr sequence = response.documents()[0];
+		const Document::Ptr batch = response.documents()[1];
+		const Document::Ptr cursor = response.body().get<Document::Ptr>("cursor"s);
+		readFromString(response, next);
+		assertEqual(9, sequence->get<Poco::Int32>("_id"s));
+		assertEqual(2, batch->get<Poco::Int32>("b"s));
+		assertEqual("db.c"s, cursor->get<std::string>("ns"s));
+		assertEqual(static_cast<Poco::Int64>(0), cursor->get<Poco::Int64>("id"s));
+	}
+}
+
+
+void BSONTest::testDocumentReadCorruptNestedDocument()
+{
+	// A malformed nested document is found when its level is made, not by read().
+	const std::string bytes = bsonDocument(element('\x03', "d"s, overlongStringDocument()) + element('\x10', "ok"s, int32LE(1)));
+	Document document = documentFromBytes(bytes);
+	assertEqual(1, document.get<Poco::Int32>("ok"s));
+	assertEqual(static_cast<Poco::Int64>(1), document.getInteger("ok"s));
+	assertTrue(document.isType<Document::Ptr>("d"s));
+	for (int i = 0; i < 2; ++i)
+	{
+		try
+		{
+			document.get<Document::Ptr>("d"s);
+			fail("malformed nested document made");
+		}
+		catch (Poco::DataFormatException&)
+		{
+		}
+	}
+	try
+	{
+		(void) document.toString();
+		fail("malformed nested document shown");
+	}
+	catch (Poco::DataFormatException&)
+	{
+	}
+	// Unchanged and still read from its bytes.
+	assertEqual(static_cast<std::size_t>(2), document.size());
+	assertEqual(1, document.get<Poco::Int32>("ok"s));
+	assertTrue(serialize(document) == bytes);
+}
+
+
+void BSONTest::testDocumentReadCopiesIndependent()
+{
+	Document source;
+	source.addNewDocument("doc"s).add("x"s, 1);
+	source.add("i"s, 2);
+	const Document document = documentFromBytes(serialize(source));
+
+	// A copy of a document read from BSON makes its own levels.
+	Document copy(document);
+	Document assigned;
+	assigned = document;
+	assertEqual(2, copy.get<Poco::Int32>("i"s));
+	copy.get<Document::Ptr>("doc"s)->add("y"s, 3);
+	assertFalse(document.get<Document::Ptr>("doc"s)->exists("y"s));
+
+	assertEqual(1, assigned.get<Document::Ptr>("doc"s)->get<Poco::Int32>("x"s));
+	assigned.get<Document::Ptr>("doc"s)->add("z"s, 4);
+	assertFalse(document.get<Document::Ptr>("doc"s)->exists("z"s));
+	assertFalse(copy.get<Document::Ptr>("doc"s)->exists("z"s));
+}
+
+
+void BSONTest::testDocumentCopyAfterChange()
+{
+	// A copy of a document that a change built from its bytes is equal to it and isolated from it.
+	Document source;
+	source.addNewDocument("doc"s).add("x"s, 1);
+	source.add("i"s, 2);
+	Document document = documentFromBytes(serialize(source));
+	document.add("j"s, 3);
+	Document copy(document);
+	assertEqual(static_cast<std::size_t>(3), copy.size());
+	assertTrue(serialize(copy) == serialize(document));
+
+	copy.add("k"s, 4);
+	assertTrue(document.remove("i"s));
+	assertFalse(document.exists("k"s));
+	assertEqual(static_cast<std::size_t>(2), document.size());
+	assertEqual(static_cast<std::size_t>(4), copy.size());
+	assertEqual(2, copy.get<Poco::Int32>("i"s));
+	copy.clear();
+	assertEqual(1, document.get<Document::Ptr>("doc"s)->get<Poco::Int32>("x"s));
+	assertEqual(3, document.get<Poco::Int32>("j"s));
+
+	// A document whose level is made keeps its bytes; the copy has the changed nested document.
+	const Document made = documentFromBytes(serialize(source));
+	assertFalse(made.get("doc"s).isNull());
+	made.get<Document::Ptr>("doc"s)->add("y"s, 5);
+	const Document copyOfMade(made);
+	assertTrue(serialize(copyOfMade) == serialize(made));
+	assertEqual(5, copyOfMade.get<Document::Ptr>("doc"s)->get<Poco::Int32>("y"s));
+}
+
+
+void BSONTest::testDocumentReadAppends()
+{
+	// read() into a document with elements appends, also elements of names it has.
+	const std::string bytes = bsonDocument(element('\x10', "a"s, int32LE(2)) + element('\x10', "b"s, int32LE(3)));
+	Document built;
+	built.add("a"s, 1);
+	Document encoded = documentFromBytes(bsonDocument(element('\x10', "a"s, int32LE(1))));
+	for (Document* pDocument: {&built, &encoded})
+	{
+		std::istringstream istr(bytes);
+		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+		assertEqual(static_cast<Poco::Int32>(bytes.size()), pDocument->read(reader, static_cast<Poco::Int32>(bytes.size())));
+		assertEqual(static_cast<std::size_t>(3), pDocument->size());
+		assertEqual(1, pDocument->get<Poco::Int32>("a"s));
+		assertEqual(3, pDocument->get<Poco::Int32>("b"s));
+		assertTrue(serialize(*pDocument) == bsonDocument(element('\x10', "a"s, int32LE(1)) + element('\x10', "a"s, int32LE(2)) + element('\x10', "b"s, int32LE(3))));
+	}
+}
+
+
+void BSONTest::testOpMsgDocumentsHoldReceivedBytes()
+{
+	// The documents of a reply read from the received bytes instead of copies, whether
+	// body() or documents() makes them.
+	for (const bool bodyFirst: {true, false})
+	{
+		OpMsgMessage response;
+		readFromString(response, batchReply("firstBatch"s, serialize(idDocument(1))));
+		const std::shared_ptr<const Poco::Buffer<char>> received = response.receivedBytes();
+		const long before = received.use_count();
+		if (bodyFirst)
+			assertEqual("db.c"s, response.body().get<Document::Ptr>("cursor"s)->get<std::string>("ns"s));
+		else
+			assertEqual(static_cast<std::size_t>(3), response.documents().size());
+		assertTrue(received.use_count() > before);
+	}
+}
+
+
+void BSONTest::testDocumentMoveLeavesEmpty()
+{
+	// The source of a move is an empty built document, whether it was built or read from BSON.
+	Document built;
+	built.add("a"s, 1);
+	const std::string bytes = serialize(built);
+	for (const bool encoded: {false, true})
+	{
+		Document constructed = encoded ? documentFromBytes(bytes) : built;
+		Document target(std::move(constructed));
+		Document assigned = encoded ? documentFromBytes(bytes) : built;
+		Document other;
+		other = std::move(assigned);
+		for (Document* pSource: {&constructed, &assigned})
+		{
+			assertEqual(static_cast<std::size_t>(0), pSource->size());
+			assertFalse(pSource->exists("a"s));
+			assertEqual("{}"s, pSource->toString());
+			pSource->add("b"s, 2);
+			assertEqual(2, pSource->get<Poco::Int32>("b"s));
+			assertTrue(serialize(*pSource) == bsonDocument(element('\x10', "b"s, int32LE(2))));
+		}
+		assertEqual(1, target.get<Poco::Int32>("a"s));
+		assertEqual(1, other.get<Poco::Int32>("a"s));
+	}
+}
+
+
+void BSONTest::testArrayMoveLeavesEmpty()
+{
+	Document source;
+	source.addNewArray("arr"s).add(1).add("1"s, 2);
+	Document document = documentFromBytes(serialize(source));
+	const std::string bytes = serialize(*source.get<Array::Ptr>("arr"s));
+	for (Document* pDocument: {&source, &document})
+	{
+		Array constructed(*pDocument->get<Array::Ptr>("arr"s));
+		Array target(std::move(constructed));
+		Array assigned(*pDocument->get<Array::Ptr>("arr"s));
+		Array other;
+		other.add("replaced"s);
+		other = std::move(assigned);
+		for (Array* pSource: {&constructed, &assigned})
+		{
+			assertTrue(pSource->empty());
+			pSource->add(7);
+			assertEqual(7, pSource->get<Poco::Int32>(0));
+		}
+		for (const Array* pTarget: {&target, &other})
+		{
+			assertEqual(2, pTarget->get<Poco::Int32>(1));
+			assertTrue(serialize(*pTarget) == bytes);
+		}
+	}
+}
+
+
+void BSONTest::testTagsDoNotHoldReply()
+{
+	// Tags kept from a reply do not keep the bytes of the reply in memory.
+	Document body;
+	body.add("isWritablePrimary"s, true);
+	body.add("setName"s, "rs"s);
+	body.addNewDocument("tags"s).add("dc"s, "east"s);
+	body.add("ok"s, 1.0);
+	ServerDescription description;
+	std::optional<ReadPreference> preference;
+	std::weak_ptr<const Poco::Buffer<char>> received;
+	{
+		OpMsgMessage response;
+		readFromString(response, opMsg(bodySection(serialize(body))));
+		received = response.receivedBytes();
+		(void) description.updateFromHelloResponse(response.body(), 100);
+		preference.emplace(ReadPreference::Nearest, *response.body().get<Document::Ptr>("tags"s));
+		assertFalse(received.expired());
+	}
+	assertTrue(received.expired());
+	assertEqual("east"s, description.tags().get<std::string>("dc"s));
+	assertEqual("east"s, preference->tags().get<std::string>("dc"s));
+}
+
+
+namespace
+{
+	[[nodiscard]] bool pointsInto(std::string_view view, const Poco::Buffer<char>& bytes)
+		/// Returns true if view lies within bytes.
+	{
+		const std::less_equal<const char*> notAfter;
+		return notAfter(bytes.begin(), view.data()) && notAfter(view.data() + view.size(), bytes.begin() + bytes.size());
+	}
+
+	[[nodiscard]] const std::string& storedString(const Element::Ptr& element)
+		/// Returns the value of a string element.
+	{
+		return static_cast<const ConcreteElement<std::string>&>(*element).value();
+	}
+}
+
+
+void BSONTest::testDocumentGetStringView()
+{
+	// Longer than the buffer of a short std::string, so that a copy is made on the heap.
+	const std::string text = "a string that does not fit into a short std::string"s;
+	const std::string_view def = "default";
+	Document built;
+	built.add("s"s, text);
+	built.add("i"s, 7);
+	Array& builtArray = built.addNewArray("arr"s);
+	builtArray.add(text);
+	builtArray.add(8);
+
+	const auto checkStringView = [this, &text, def](const auto& document, const auto& stringKey, const auto& int32Key, const auto& missingKey)
+	{
+		assertTrue(document.template get<std::string_view>(stringKey) == text);
+		assertTrue(document.template get<std::string_view>(stringKey, def) == text);
+		assertTrue(document.template get<std::string_view>(missingKey, def).data() == def.data());
+		assertTrue(document.template get<std::string_view>(int32Key, def).data() == def.data());
+		assertTrue(document.template isType<std::string_view>(stringKey));
+		assertFalse(document.template isType<std::string_view>(int32Key));
+		assertFalse(document.template isType<std::string_view>(missingKey));
+		try
+		{
+			document.template get<std::string_view>(missingKey);
+			fail("missing element read");
+		}
+		catch (Poco::NotFoundException&)
+		{
+		}
+		try
+		{
+			document.template get<std::string_view>(int32Key);
+			fail("Int32 read as a string");
+		}
+		catch (Poco::BadCastException&)
+		{
+		}
+	};
+
+	// A built document: the view refers to the string of the element.
+	checkStringView(built, "s"s, "i"s, "missing"s);
+	checkStringView(builtArray, std::size_t{0}, std::size_t{1}, std::size_t{2});
+	assertTrue(built.get<std::string_view>("s"s).data() == storedString(built.get("s"s)).data());
+	assertTrue(builtArray.get<std::string_view>(0).data() == storedString(builtArray.get(0)).data());
+
+	// A document read from BSON: the view refers to the received bytes until ownBytes().
+	OpMsgMessage response;
+	readFromString(response, opMsg(bodySection(serialize(built))));
+	const std::shared_ptr<const Poco::Buffer<char>> received = response.receivedBytes();
+	Document& body = response.body();
+	checkStringView(body, "s"s, "i"s, "missing"s);
+	assertTrue(pointsInto(body.get<std::string_view>("s"s), *received));
+	// Through a copy, so that body is still read from the bytes when ownBytes() copies them.
+	Array::Ptr pArray = Document(body).get<Array::Ptr>("arr"s);
+	checkStringView(*pArray, std::size_t{0}, std::size_t{1}, std::size_t{2});
+	assertTrue(pointsInto(pArray->get<std::string_view>(0), *received));
+	body.ownBytes();
+	pArray->ownBytes();
+	for (const std::string_view owned: {body.get<std::string_view>("s"s), pArray->get<std::string_view>(0)})
+	{
+		assertTrue(owned == text);
+		assertFalse(pointsInto(owned, *received));
+	}
+
+	// Making the Element objects keeps the bytes that a view taken before refers to. No
+	// nested document holds them.
+	Document flat;
+	flat.add("s"s, text);
+	Document document = documentFromBytes(serialize(flat));
+	const std::string_view kept = document.get<std::string_view>("s"s);
+	assertFalse(document.get("s"s).isNull());
+	assertTrue(kept == text);
+
+	// So does remove() without an element of that name.
+	std::weak_ptr<const Poco::Buffer<char>> bytes;
+	Document last;
+	{
+		OpMsgMessage flatResponse;
+		readFromString(flatResponse, opMsg(bodySection(serialize(flat))));
+		bytes = flatResponse.receivedBytes();
+		last = flatResponse.body();
+	}
+	assertFalse(last.remove("missing"s));
+	assertFalse(bytes.expired());
+	assertTrue(last.remove("s"s));
+	assertTrue(bytes.expired());
+}
+
+
+void BSONTest::testDocumentReadHandedOutChangeKept()
+{
+	// A change through an object that a document read from BSON handed out without making its
+	// level stays part of the document, whatever is done with the document next.
+	const auto sourceDocument = [](bool changed)
+	{
+		Document document;
+		Document& deeper = document.addNewDocument("doc"s).addNewDocument("deeper"s);
+		deeper.add("z"s, 0);
+		Array& array = document.addNewArray("arr"s);
+		array.add(1);
+		if (changed)
+		{
+			deeper.add("added"s, 3);
+			array.add(4);
+		}
+		document.add("bin"s, Binary::Ptr(new Binary(changed ? "zbc"s : "abc"s, Binary::SUBTYPE_USER_DEFINED)));
+		document.add("i"s, 1);
+		return document;
+	};
+	const std::string bytes = serialize(sourceDocument(false));
+
+	const std::vector<std::function<std::string(Document&)>> nextSteps = {
+		[](Document& document) { return serialize(document); },
+		[](Document& document) { return serialize(Document(document)); },
+		[](Document& document) { Document assigned; assigned = document; return serialize(assigned); },
+		[](Document& document) { Document swapped; std::swap(swapped, document); return serialize(swapped); },
+		[](Document& document) { (void) document.get("i"s); return serialize(document); },
+		[](Document& document) { document.add("j"s, 2); return serialize(document); },
+		[](Document& document) { document.remove("i"s); return serialize(document); },
+		[](Document& document) { document.ownBytes(); return serialize(document); }
+	};
+	for (const auto& next: nextSteps)
+	{
+		Document document = documentFromBytes(bytes);
+		document.get<Document::Ptr>("doc"s)->get<Document::Ptr>("deeper"s)->add("added"s, 3);
+		document.get<Array::Ptr>("arr"s)->add(4);
+		document.get<Binary::Ptr>("bin"s)->buffer()[0] = 'z';
+		Document expected = sourceDocument(true);
+		assertTrue(next(document) == next(expected));
+	}
+}
+
+
+void BSONTest::testDocumentReadHandOutBesideMalformedSibling()
+{
+	// A nested document is handed out although a sibling is malformed. The calls that make the
+	// level throw and leave the document unchanged.
+	const std::string bytes = bsonDocument(element('\x03', "good"s, bsonDocument(element('\x10', "x"s, int32LE(1)))) +
+		element('\x03', "bad"s, overlongStringDocument()));
+	Document document = documentFromBytes(bytes);
+	const Document::Ptr good = document.get<Document::Ptr>("good"s);
+	assertEqual(1, good->get<Poco::Int32>("x"s));
+	const std::vector<std::function<void()>> levelCalls = {
+		[&document]() { (void) document.get("x"s); },
+		[&document]() { (void) document.toString(); },
+		[&document]() { (void) serialize(document); },
+		[&document]() { document.add("y"s, 2); }
+	};
+	for (const auto& call: levelCalls)
+	{
+		try
+		{
+			call();
+			fail("level with a malformed nested document made");
+		}
+		catch (Poco::DataFormatException&)
+		{
+		}
+		assertEqual(static_cast<std::size_t>(2), document.size());
+		assertTrue(document.get<Document::Ptr>("good"s) == good);
+	}
+}
+
+
+void BSONTest::testDocumentReadHandsOutSameObject()
+{
+	// A document read from BSON hands out one object per element, also after its level is made.
+	Document source;
+	source.addNewDocument("doc"s).add("x"s, 1);
+	source.add("bin"s, Binary::Ptr(new Binary("abc"s, Binary::SUBTYPE_USER_DEFINED)));
+	source.add("i"s, 7);
+	Array& sourceArray = source.addNewArray("arr"s);
+	sourceArray.add(Document::Ptr(new Document()));
+	sourceArray.add(Array::Ptr(new Array()));
+	sourceArray.add(Binary::Ptr(new Binary("def"s, Binary::SUBTYPE_USER_DEFINED)));
+	const std::string bytes = serialize(source);
+
+	for (const bool build: {false, true})
+	{
+		const Document document = documentFromBytes(bytes);
+		const Document::Ptr doc = document.get<Document::Ptr>("doc"s);
+		const Array::Ptr array = document.get<Array::Ptr>("arr"s);
+		const Binary::Ptr binary = document.get<Binary::Ptr>("bin"s, nullptr);
+		const Document::Ptr item = array->get<Document::Ptr>(0);
+		const Array::Ptr itemArray = array->get<Array::Ptr>(1, nullptr);
+		const Binary::Ptr itemBinary = array->get<Binary::Ptr>(2);
+		assertTrue(document.exists("doc"s));
+		assertTrue(document.isType<Document::Ptr>("doc"s));
+		assertFalse(document.isType<Array::Ptr>("doc"s));
+		assertTrue(document.isType<Binary::Ptr>("bin"s));
+		assertTrue(array->isType<Array::Ptr>(1));
+		assertEqual(static_cast<std::size_t>(4), document.size());
+		if (build)
+		{
+			assertFalse(document.get("i"s).isNull());
+			assertFalse(array->get(0).isNull());
+		}
+
+		assertTrue(document.get<Document::Ptr>("doc"s) == doc);
+		assertTrue(document.get<Document::Ptr>("doc"s, nullptr) == doc);
+		assertTrue(document.get<Array::Ptr>("arr"s, nullptr) == array);
+		assertTrue(document.get<Binary::Ptr>("bin"s) == binary);
+		assertTrue(array->get<Document::Ptr>(0, nullptr) == item);
+		assertTrue(array->get<Array::Ptr>(1) == itemArray);
+		assertTrue(array->get<Binary::Ptr>(2, nullptr) == itemBinary);
+		assertEqual(1, doc->get<Poco::Int32>("x"s));
+		assertEqual("abc"s, binary->toRawString());
+		assertEqual("def"s, itemBinary->toRawString());
+
+		// The default for a missing element and for one of another type.
+		assertTrue(document.get<Document::Ptr>("missing"s, nullptr).isNull());
+		assertTrue(document.get<Document::Ptr>("arr"s, nullptr).isNull());
+		assertTrue(document.get<Binary::Ptr>("i"s, nullptr).isNull());
+		assertTrue(array->get<Document::Ptr>(3, nullptr).isNull());
+		assertTrue(array->get<Array::Ptr>(0, nullptr).isNull());
+		assertTrue(document.exists("doc"s));
+		assertTrue(document.isType<Document::Ptr>("doc"s));
+	}
+}
+
+
+void BSONTest::testDocumentReadHandOutReverseOrder()
+{
+	// The documents of an array read from BSON, handed out from the last to the first, are
+	// the same objects before and after so many are taken out of order that the level is made.
+	constexpr Poco::Int32 count = 100;
+	const auto sourceDocument = [](bool changed)
+	{
+		Document document;
+		Array& array = document.addNewArray("arr"s);
+		for (Poco::Int32 i = 0; i < count; ++i)
+		{
+			Document::Ptr item(new Document());
+			item->add("v"s, i);
+			if (changed && (i == 0 || i == count - 1))
+				item->add("changed"s, true);
+			array.add(item);
+		}
+		return document;
+	};
+	const Document document = documentFromBytes(serialize(sourceDocument(false)));
+	const Array::Ptr array = document.get<Array::Ptr>("arr"s);
+	std::vector<Document::Ptr> items(count);
+	for (std::size_t pos = count; pos-- > 0;)
+	{
+		items[pos] = array->get<Document::Ptr>(pos);
+		assertEqual(static_cast<Poco::Int32>(pos), items[pos]->get<Poco::Int32>("v"s));
+		if (pos == count - 1)
+			items[pos]->add("changed"s, true);
+	}
+	items[0]->add("changed"s, true);
+	for (std::size_t pos = 0; pos < count; ++pos)
+		assertTrue(array->get<Document::Ptr>(pos) == items[pos]);
+	assertTrue(serialize(document) == serialize(sourceDocument(true)));
+}
+
+
+void BSONTest::testDocumentGetDuplicateNameFirst()
+{
+	// A level made from BSON may hold a name twice: get() returns the first element, whether
+	// it scans a small level or looks the name up in the index of a large one.
+	for (const int count: {3, 200})
+	{
+		std::string elements = element('\x10', "a"s, int32LE(1));
+		for (int i = 0; i < count - 2; ++i)
+			elements += element('\x10', "f" + std::to_string(i), int32LE(i));
+		elements += element('\x10', "a"s, int32LE(2));
+		const Document document = documentFromBytes(bsonDocument(elements));
+		const Element::Ptr found = document.get("a"s);
+		assertFalse(found.isNull());
+		assertEqual(1, static_cast<const ConcreteElement<Poco::Int32>&>(*found).value());
+		assertEqual(1, document.get<Poco::Int32>("a"s));
+		assertEqual(static_cast<std::size_t>(count), document.size());
+	}
+}
+
+
+void BSONTest::testDocumentStringViewKeptAfterHandOut()
+{
+	// A string view read from the bytes stays valid when the document hands out an object and
+	// then makes its level. The binary does not keep the bytes.
+	const std::string text = "a string that does not fit into a short std::string"s;
+	Document source;
+	source.add("s"s, text);
+	source.add("bin"s, Binary::Ptr(new Binary("abc"s, Binary::SUBTYPE_USER_DEFINED)));
+	const Document document = documentFromBytes(serialize(source));
+	const std::string_view view = document.get<std::string_view>("s"s);
+	const Binary::Ptr binary = document.get<Binary::Ptr>("bin"s);
+	assertTrue(view == text);
+	assertFalse(document.get("s"s).isNull());
+	assertTrue(document.get<Binary::Ptr>("bin"s) == binary);
+	assertTrue(view == text);
+}
+
+
+void BSONTest::testDocumentOwnBytesHandedOut()
+{
+	// ownBytes() of a document read from BSON gives the documents it handed out their own bytes.
+	Document body;
+	body.addNewDocument("doc"s).addNewArray("arr"s).add(1);
+	body.add("ok"s, 1.0);
+	std::weak_ptr<const Poco::Buffer<char>> received;
+	Document kept;
+	Document::Ptr doc;
+	Array::Ptr array;
+	{
+		OpMsgMessage response;
+		readFromString(response, opMsg(bodySection(serialize(body))));
+		received = response.receivedBytes();
+		kept = response.body();
+		doc = kept.get<Document::Ptr>("doc"s);
+		array = doc->get<Array::Ptr>("arr"s);
+		kept.ownBytes();
+	}
+	assertTrue(received.expired());
+	assertTrue(kept.get<Document::Ptr>("doc"s) == doc);
+	assertEqual(1, array->get<Poco::Int32>(0));
+	assertTrue(serialize(kept) == serialize(body));
+}
+
+
+void BSONTest::testDocumentOwnBytesSharedWithHandedOut()
+{
+	// The documents that a document handed out read from its new bytes instead of copies of their own.
+	Document body;
+	body.add("before"s, std::string(100, 'b'));
+	Document& reply = body.addNewDocument("reply"s);
+	reply.add("s"s, "outer"s);
+	Document& level1 = reply.addNewDocument("level1"s);
+	level1.add("s"s, "middle"s);
+	level1.addNewArray("level2"s).add("first"s).add("1"s, "inner"s);
+	const std::string bytes = serialize(reply);
+
+	std::weak_ptr<const Poco::Buffer<char>> received;
+	Document::Ptr outer;
+	Document::Ptr middle;
+	Array::Ptr inner;
+	std::ptrdiff_t toMiddle = 0;
+	std::ptrdiff_t toInner = 0;
+	{
+		OpMsgMessage response;
+		readFromString(response, opMsg(bodySection(serialize(body))));
+		received = response.receivedBytes();
+		outer = response.body().get<Document::Ptr>("reply"s);
+		middle = outer->get<Document::Ptr>("level1"s);
+		inner = middle->get<Array::Ptr>("level2"s);
+		const std::string_view text = outer->get<std::string_view>("s"s);
+		toMiddle = middle->get<std::string_view>("s"s).data() - text.data();
+		toInner = inner->get<std::string_view>(1).data() - text.data();
+		outer->ownBytes();
+	}
+	assertTrue(received.expired());
+	const std::string_view text = outer->get<std::string_view>("s"s);
+	assertEqual("outer"s, std::string(text));
+	assertEqual("middle"s, middle->get<std::string>("s"s));
+	assertEqual("inner"s, inner->get<std::string>(1));
+	assertTrue(middle->get<std::string_view>("s"s).data() == text.data() + toMiddle);
+	assertTrue(inner->get<std::string_view>(1).data() == text.data() + toInner);
+	assertTrue(outer->get<Document::Ptr>("level1"s) == middle);
+	assertTrue(serialize(*outer) == bytes);
+
+	// They keep the bytes when the outer document is gone.
+	outer = nullptr;
+	assertEqual("inner"s, inner->get<std::string>(1));
+
+	// A document that two documents handed out moves to the new bytes once.
+	Document source;
+	Document& first = source.addNewDocument("first"s);
+	first.add("s"s, "first"s);
+	first.addNewDocument("nested"s).add("s"s, "nested"s);
+	source.addNewDocument("second"s).add("s"s, "second"s);
+	Document parent = documentFromBytes(serialize(source));
+	const Document::Ptr one = parent.get<Document::Ptr>("first"s);
+	const Document::Ptr nested = one->get<Document::Ptr>("nested"s);
+	Document::Ptr two = parent.get<Document::Ptr>("second"s);
+	*two = *one;
+	assertTrue(two->get<Document::Ptr>("nested"s) == nested);
+	const std::ptrdiff_t toNested = nested->get<std::string_view>("s"s).data() - one->get<std::string_view>("s"s).data();
+	parent.ownBytes();
+	assertTrue(nested->get<std::string_view>("s"s).data() == one->get<std::string_view>("s"s).data() + toNested);
+	assertEqual("nested"s, two->get<Document::Ptr>("nested"s)->get<std::string>("s"s));
+}
+
+
+void BSONTest::testDocumentOwnBytesOfReplacedDocument()
+{
+	// A document handed out may read from other bytes, or from another part of the same bytes,
+	// when ownBytes() is called; its values stay the same.
+	Document source;
+	source.addNewDocument("previous"s).add("s"s, "previous"s);
+	source.addNewDocument("holder"s).addNewDocument("doc"s).addNewDocument("deeper"s).add("s"s, "deeper"s);
+	source.addNewDocument("next"s).add("s"s, std::string(100, 'n'));
+	Document other;
+	other.addNewDocument("previous"s).add("s"s, "PREVIOUS"s);
+	other.addNewDocument("holder"s).addNewDocument("doc"s).addNewDocument("deeper"s).add("s"s, "DEEPER"s);
+	OpMsgMessage otherResponse;
+	readFromString(otherResponse, opMsg(bodySection(serialize(other))));
+
+	const std::vector<std::function<void(const Document&, Document&)>> changes = {
+		[](const Document&, Document& doc) { doc.ownBytes(); },
+		[](const Document& all, Document& doc) { doc = *all.get<Document::Ptr>("previous"s); },
+		[](const Document& all, Document& doc) { doc = *all.get<Document::Ptr>("next"s); },
+		[&otherResponse](const Document&, Document& doc)
+		{
+			// At the same offset of another buffer.
+			doc = *otherResponse.body().get<Document::Ptr>("holder"s)->get<Document::Ptr>("doc"s);
+		},
+		[](const Document&, Document& doc) { doc.add("changed"s, 1); }
+	};
+	for (const auto& change: changes)
+	{
+		std::weak_ptr<const Poco::Buffer<char>> received;
+		Document::Ptr holder;
+		Document::Ptr doc;
+		Document::Ptr deeper;
+		std::string expected;
+		{
+			OpMsgMessage response;
+			readFromString(response, opMsg(bodySection(serialize(source))));
+			received = response.receivedBytes();
+			holder = response.body().get<Document::Ptr>("holder"s);
+			doc = holder->get<Document::Ptr>("doc"s);
+			deeper = doc->get<Document::Ptr>("deeper"s);
+			change(response.body(), *doc);
+			expected = serialize(*doc);
+			holder->ownBytes();
+		}
+		assertTrue(serialize(*doc) == expected);
+		assertTrue(holder->get<Document::Ptr>("doc"s) == doc);
+		assertEqual("deeper"s, deeper->get<std::string>("s"s));
+		// Only a document that is no longer in holder keeps the bytes received.
+		deeper = nullptr;
+		assertTrue(received.expired());
+	}
+
+	// The holder is the only owner of its bytes, and the document in it reads from a reply.
+	Document holder = documentFromBytes(serialize(*source.get<Document::Ptr>("holder"s)));
+	Document::Ptr doc = holder.get<Document::Ptr>("doc"s);
+	std::weak_ptr<const Poco::Buffer<char>> received;
+	{
+		OpMsgMessage response;
+		readFromString(response, opMsg(bodySection(serialize(other))));
+		received = response.receivedBytes();
+		*doc = *response.body().get<Document::Ptr>("holder"s)->get<Document::Ptr>("doc"s);
+	}
+	assertFalse(received.expired());
+	holder.ownBytes();
+	assertTrue(received.expired());
+	assertEqual("DEEPER"s, doc->get<Document::Ptr>("deeper"s)->get<std::string>("s"s));
+}
+
+
 CppUnit::Test* BSONTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("BSONTest");
@@ -2873,6 +4976,9 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testBinaryReadTruncated);
 
 	CppUnit_addTest(pSuite, BSONTest, testDocumentWriteRejectsInvalidStructure);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentWriteFailureKeepsWriter);
+	CppUnit_addTest(pSuite, BSONTest, testBinaryOldSubtypeWrite);
+	CppUnit_addTest(pSuite, BSONTest, testRegularExpressionOptionsWrittenSorted);
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsOversizedMessage);
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsOversizedSequenceDocument);
 	CppUnit_addTest(pSuite, BSONTest, testConnectionClosedAfterUnreadableReply);
@@ -2883,6 +4989,62 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsChecksumFlag);
 	CppUnit_addTest(pSuite, BSONTest, testLargeDocumentRemoveAndAdd);
 	CppUnit_addTest(pSuite, BSONTest, testBSONReaderBounds);
+
+	// Raw requests and reply views
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgRawRequestSameBytes);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSetCommandNameClearsRawBody);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSetCommandNameClearsSequenceOfOtherCommand);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgCursorGetMoreWithoutRawBody);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgClearResetsEverything);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgAddDocumentRejectsOversized);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsOversizedRawMessage);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsSequenceWithoutIdentifier);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendChecksUnacknowledgedWriteConcern);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSetCommandNameResetsAcknowledgement);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgReplyViews);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgReplyViewsIgnoreOtherCursorTypes);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgBodyViewOfSentRequest);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgReadTruncatedReply);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgReadDefersNestedElementChecks);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgMutateReceivedMessage);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgCopySharesReceivedBytes);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgCopySendsSameBytes);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgMoveRequest);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgMoveReceived);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgMoveKeepsDocuments);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSelfAssignment);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgReceivedBytesOutliveMessage);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgReadReusesUnsharedBuffer);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgReceivedBytesNullWithoutMessage);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgSocketReadStopsAtMessageEnd);
+	CppUnit_addTest(pSuite, BSONTest, testConnectionRejectsOneWayCommand);
+	CppUnit_addTest(pSuite, BSONTest, testConnectionSendsOneWayRequestWithMoreToCome);
+
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadWriteSameBytes);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadAccessorsMatchBuilt);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadChangeThroughPointer);
+	CppUnit_addTest(pSuite, BSONTest, testArrayReadPositions);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadWriteDepth);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytes);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgKeptDocumentsSurviveNextRead);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadCorruptNestedDocument);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadCopiesIndependent);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentCopyAfterChange);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadAppends);
+	CppUnit_addTest(pSuite, BSONTest, testOpMsgDocumentsHoldReceivedBytes);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentMoveLeavesEmpty);
+	CppUnit_addTest(pSuite, BSONTest, testArrayMoveLeavesEmpty);
+	CppUnit_addTest(pSuite, BSONTest, testTagsDoNotHoldReply);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentGetStringView);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadHandedOutChangeKept);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadHandOutBesideMalformedSibling);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadHandsOutSameObject);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentReadHandOutReverseOrder);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentGetDuplicateNameFirst);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentStringViewKeptAfterHandOut);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesHandedOut);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesSharedWithHandedOut);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentOwnBytesOfReplacedDocument);
 
 	return pSuite;
 }
