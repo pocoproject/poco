@@ -88,6 +88,7 @@ SecureSocketImpl::SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Contex
 	_ticketPending(false),
 	_pendingWrite(false),
 	_fatalError(false),
+	_aborted(false),
 	_bioEOF(false),
 	_tunneled(false)
 {
@@ -172,6 +173,7 @@ void SecureSocketImpl::acceptSSL()
 	_needHandshake = true;
 	_pendingWrite = false;
 	_fatalError = false;
+	_aborted = false;
 	_bioEOF = false;
 }
 
@@ -250,6 +252,7 @@ void SecureSocketImpl::connectSSL(bool performHandshake)
 	::SSL_set_bio(_pSSL, pBIO, pBIO);
 	_pendingWrite = false;
 	_fatalError = false;
+	_aborted = false;
 	_bioEOF = false;
 
 	try
@@ -453,9 +456,11 @@ int SecureSocketImpl::shutdown()
 		UnLockT l(_mutex, std::adopt_lock);
 		// a failed handshake frees the SSL object under the lock
 		if (_pSSL == nullptr) return 0;
-		if (_fatalError)
+		if (_fatalError || _aborted)
 		{
-			// OpenSSL does not allow SSL_shutdown() after a fatal error.
+			// OpenSSL does not allow SSL_shutdown() after a fatal error, and
+			// after abortConnection() the alert would be a write to a closed
+			// connection, which raises SIGPIPE.
 			l.unlock();
 			try
 			{
@@ -1148,6 +1153,7 @@ void SecureSocketImpl::reset()
 		_ticketPending = false;
 		_pendingWrite = false;
 		_fatalError = false;
+		_aborted = false;
 		_bioEOF = false;
 		_bioException = nullptr;
 	}
@@ -1163,6 +1169,7 @@ void SecureSocketImpl::abort()
 
 void SecureSocketImpl::abortConnection()
 {
+	_aborted = true;
 	_pSocket->abortConnection();
 }
 

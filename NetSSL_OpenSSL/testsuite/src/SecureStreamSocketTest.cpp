@@ -709,6 +709,54 @@ namespace
 	private:
 		struct sigaction _previous;
 	};
+
+	class BlockedPipeSignal
+		/// Blocks SIGPIPE in the calling thread for the lifetime of the
+		/// object, so that one a write raises stays pending.
+	{
+	public:
+		POCO_NODISCARD_CTOR BlockedPipeSignal();
+		~BlockedPipeSignal();
+
+		BlockedPipeSignal(const BlockedPipeSignal&) = delete;
+		BlockedPipeSignal(BlockedPipeSignal&&) = delete;
+		BlockedPipeSignal& operator = (const BlockedPipeSignal&) = delete;
+		BlockedPipeSignal& operator = (BlockedPipeSignal&&) = delete;
+
+		[[nodiscard]] bool raised();
+			/// Returns true if SIGPIPE is pending, and takes it.
+
+	private:
+		sigset_t _signals{};
+		sigset_t _previous{};
+	};
+
+
+	BlockedPipeSignal::BlockedPipeSignal()
+	{
+		// No :: prefix: macOS defines these functions as macros.
+		sigemptyset(&_signals);
+		sigaddset(&_signals, SIGPIPE);
+		(void) ::pthread_sigmask(SIG_BLOCK, &_signals, &_previous);
+	}
+
+
+	BlockedPipeSignal::~BlockedPipeSignal()
+	{
+		(void) raised();
+		(void) ::pthread_sigmask(SIG_SETMASK, &_previous, nullptr);
+	}
+
+
+	bool BlockedPipeSignal::raised()
+	{
+		sigset_t pending{};
+		(void) ::sigpending(&pending);
+		if (sigismember(&pending, SIGPIPE) == 0) return false;
+		int signal = 0;
+		(void) ::sigwait(&_signals, &signal);
+		return true;
+	}
 #endif
 
 
@@ -2574,6 +2622,25 @@ void SecureStreamSocketTest::testAbortConnectionDuringReceive()
 
 
 #if defined(POCO_OS_FAMILY_UNIX)
+void SecureStreamSocketTest::testCloseAfterAbortConnection()
+{
+	StreamingServer server(false);
+	HelperThread serverThread(server, [&server]() { server.stop(); });
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", server.port()), Poco::Timespan(10, 0));
+	ss.impl()->abortConnection();
+
+	// a write to the connection, which is shut down, would raise the signal
+	BlockedPipeSignal signal;
+	ss.close();
+	const bool raised = signal.raised();
+	serverThread.join();
+
+	assertFalse (raised);
+}
+
+
 void SecureStreamSocketTest::testReceiveInterruptedNoTimeout()
 {
 	InterruptingSignal signal;
@@ -2801,6 +2868,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAbortConnectionDuringReceive);
 #endif
 #if defined(POCO_OS_FAMILY_UNIX)
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testCloseAfterAbortConnection);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveInterruptedNoTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendInterruptedNoTimeout);
