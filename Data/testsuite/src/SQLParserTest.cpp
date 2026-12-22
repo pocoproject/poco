@@ -893,24 +893,8 @@ void SQLParserTest::testTokenize()
 
 void SQLParserTest::testPerThreadStringBuffer()
 {
-	// Regression test for issue #4761 / PR #5603.
-	// The thread-local string buffer used by the single-quoted-string lexer
-	// rules must be lazily initialised (function-local static thread_local
-	// inside get_strbuf()) rather than eagerly at thread startup
-	// (namespace-scope static thread_local).  The eager form crashed on
-	// Windows when DLP endpoint software intercepted thread creation before
-	// the C++ runtime had finished setting up its own TLS block.
-	//
-	// Lazy property: the buffer is not constructed until get_strbuf() is
-	// called for the first time, so a brand-new thread that has never
-	// entered the lexer must be able to parse a quoted-string literal
-	// without crashing.
-	//
-	// Value correctness: the string extracted from the SQL token must
-	// match the input literal exactly, distinguishing correct lazy
-	// construction from an uninitialised or shared buffer.
+	// Each thread has its own buffer for the text of a quoted string.
 
-	// Calling-thread check: value extracted correctly on first use.
 	{
 		SQLParserResult result;
 		SQLParser::parse("SELECT 'hello' FROM t;", &result);
@@ -924,10 +908,7 @@ void SQLParserTest::testPerThreadStringBuffer()
 		assertTrue (std::string("hello") == std::string(e->name));
 	}
 
-	// Background-thread check: the buffer must be lazily constructed on
-	// first use in a thread that has never called the parser before.
-	// With the old eager namespace-scope initialisation this either
-	// crashed or produced the wrong value on Windows.
+	// A thread that has not used the parser before parses a quoted string.
 	std::string threadError;
 	std::thread worker([&threadError]()
 	{
