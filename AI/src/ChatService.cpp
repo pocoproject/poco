@@ -812,7 +812,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 			status.detail = "the base URL has a placeholder, and the provider has no servers";
 			return status;
 		}
-		// The chat stays with the server it uses as long as that answers.
+		// The server in use goes first, so that the chat stays with it.
 		std::stable_partition(candidates.begin(), candidates.end(), [&last](const std::string& candidate) { return candidate == last; });
 	}
 	else candidates.push_back(base);
@@ -834,8 +834,9 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 			catch (const Poco::NotImplementedException&)
 			{
 				// It answers, but one that lists its models goes first: a proxy
-				// without its model server has no listing either.
-				if (server.empty()) server = candidate;
+				// without its model server has no listing either. The server in
+				// use stays as well: it may still answer a turn.
+				if (server.empty() && kept.empty()) server = candidate;
 			}
 		}
 		catch (...)

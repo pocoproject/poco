@@ -60,10 +60,11 @@ use, kept in <[ChatSettings]>, and the provider and model in use, are changed wh
 the application stores every change. A provider without a list of models offers those it lists
 itself, and one whose base URL has a placeholder for its server, such as
 http://[server]:11434/v1, is reached at the first of its servers that lists its models, or
-else at the first that answers, until that cannot be reached any more. The key in the
-environment variable of a kind of provider goes only to the default address of that kind, or to
-the one the application names. Members that every request of a provider needs, such as
-<*reasoning_effort*>, are its <[ProviderSettings::requestMembers]>.
+else at the first that answers. The chat stays with that server until it cannot be reached, or
+does not list its models while another one does. The key in the environment variable of a kind of
+provider goes only to the default address of that kind, or to the one the application names.
+Members that every request of a provider needs, such as <*reasoning_effort*>, are its
+<[ProviderSettings::requestMembers]>.
 
 <[ChatEndpoint]> is the HTTP interface of a chat service for a chat in a browser, below a base
 path the application chooses: the health with the providers and models, a turn as server-sent

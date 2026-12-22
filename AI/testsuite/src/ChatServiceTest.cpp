@@ -1290,6 +1290,18 @@ void ChatServiceTest::testServerKept()
 	pState->late.clear();
 	assertEqual(std::string("http://b:11434/v1"), service.retry("ollama").detail);
 
+	// Nor does one that answers and has no listing, when the server in use
+	// only fails to list its models.
+	pState->unlisted.insert("http://a:11434/v1");
+	pState->late.insert("http://b:11434/v1");
+	assertTrue(!service.retry("ollama").reachable);
+	Events stayed;
+	service.chat(conversation, who("alice"), "c1", stayed.sink());
+	assertEqual(std::string("text,done"), stayed.types());
+	assertEqual(std::string("http://b:11434/v1|m1"), pState->called().back());
+	pState->unlisted.clear();
+	pState->late.clear();
+
 	// Once it cannot be reached, the next turn looks for a server anew.
 	pState->unreachable = {"http://a:11434/v1", "http://b:11434/v1"};
 	assertTrue(!service.retry("ollama").reachable);
