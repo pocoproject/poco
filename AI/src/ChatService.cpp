@@ -23,6 +23,7 @@
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
 #include "Poco/JSONString.h"
+#include "Poco/Net/NetException.h"
 #include <algorithm>
 #include <exception>
 #include <set>
@@ -210,6 +211,29 @@ namespace
 		catch (...)
 		{
 			return "unknown exception";
+		}
+	}
+
+
+	[[nodiscard]] bool caughtUnreachable()
+		/// Whether the exception that is being handled, one of
+		/// LLMProvider::listModels(), says that the server cannot be reached.
+	{
+		try
+		{
+			throw;
+		}
+		catch (const Poco::Net::HTTPException&)
+		{
+			return false;
+		}
+		catch (const Poco::Net::NetException&)
+		{
+			return true;
+		}
+		catch (...)
+		{
+			return false;
 		}
 	}
 }
@@ -762,6 +786,9 @@ void ChatService::change(const ChatSettings& settings)
 
 
 ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string& server, std::vector<std::string>& models, Cancellation& cancellation) const
+	/// Asks the servers of the provider for their models. server is the one
+	/// known before, and then the one found. When none is found it stays the
+	/// one known before, or is empty if that cannot be reached.
 {
 	ProviderStatus status;
 	status.name = settings.name;
@@ -792,6 +819,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 
 	const Poco::Timespan timeout = probeTimeoutOf(settings);
 	std::string failures;
+	std::string kept;
 	for (const std::string& candidate: candidates)
 	{
 		try
@@ -818,6 +846,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 				server.clear();
 				break;
 			}
+			if (candidate == last && !caughtUnreachable()) kept = last;
 			const std::string failure = caughtText();
 			// It may quote the server: escaped, it stays one entry of the log.
 			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " does not answer at " + withoutUserInfo(candidate) + ": " + Poco::toJSON(failure, 0));
@@ -827,7 +856,11 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 	}
 	status.reachable = !server.empty();
 	status.modelCount = models.size();
-	if (!status.reachable) status.detail = failures;
+	if (!status.reachable)
+	{
+		status.detail = failures;
+		server = kept;
+	}
 	else if (candidates.size() > 1) status.detail = withoutUserInfo(server);
 	return status;
 }
@@ -851,8 +884,9 @@ void ChatService::record(const std::string& name, Poco::UInt64 generation, const
 	}
 	else
 	{
-		// What the provider listed before is the best that is known. Its server
-		// may only be busy: it is kept until a call fails to connect.
+		// What the provider listed before is the best that is known. A server
+		// that only fails to list its models may still answer a turn.
+		if (server.empty()) runtime.server.clear();
 		runtime.status.modelCount = runtime.models.size();
 		runtime.failure = status.detail;
 	}

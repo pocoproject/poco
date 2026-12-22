@@ -261,9 +261,11 @@ std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& 
 	if (timeout > Poco::Timespan()) call.setDeadline(Poco::Clock() + timeout.totalMicroseconds());
 	const std::string late = "The " + api + " API did not list its models in time";
 	const Poco::AI::MCP::HTTP::ReadGuard bound = [&call]() { call.boundRead(); };
+	bool sent = false;
 	try
 	{
 		call.send(std::string(), cancellation);
+		sent = true;
 		std::istream& stream = call.receive();
 		const int status = static_cast<int>(call.response().getStatus());
 		if (status == Poco::Net::HTTPResponse::HTTP_NOT_FOUND || status == Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED || status == Poco::Net::HTTPResponse::HTTP_NOT_IMPLEMENTED)
@@ -302,8 +304,9 @@ std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& 
 	{
 		// A connection that is aborted fails in many ways, and a chunked body
 		// may even look complete.
-		if (call.expired()) throw Poco::TimeoutException(late, call.request().getHost());
-		throw;
+		if (!call.expired()) throw;
+		if (!sent) throw Poco::Net::NetException("The " + api + " API was not reached in time", call.request().getHost());
+		throw Poco::TimeoutException(late, call.request().getHost());
 	}
 }
 

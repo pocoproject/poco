@@ -62,7 +62,7 @@ class AI_API ChatService
 	/// base URL has a placeholder for its server, e.g.
 	/// http://[server]:11434/v1, is reached at the first of its servers that
 	/// lists its models, or at the first that answers when none has a listing.
-	/// The service keeps this server until a call fails to connect.
+	/// The service keeps this server until it cannot be reached.
 	///
 	/// A key goes only to the address it belongs to. configure() keeps the key
 	/// of a provider only while its base URL and servers stay the same. A

@@ -109,6 +109,8 @@ namespace
 			/// The base URLs whose servers do not answer.
 		std::set<std::string> unlisted;
 			/// The base URLs whose servers have no listing of their models.
+		std::set<std::string> late;
+			/// The base URLs whose servers do not list their models in time.
 		std::vector<std::string> listings;
 			/// The base URLs asked for models.
 		std::vector<std::string> calls;
@@ -271,6 +273,7 @@ namespace
 				throw Poco::Net::ConnectionRefusedException(uri.getHost() + ":" + std::to_string(uri.getPort()));
 			}
 			if (_pState->unlisted.contains(_baseUrl)) throw Poco::NotImplementedException("The server has no model listing");
+			if (_pState->late.contains(_baseUrl)) throw Poco::TimeoutException("The server did not list its models in time");
 			hold = _pState->holdListings;
 		}
 		if (hold)
@@ -1265,28 +1268,36 @@ void ChatServiceTest::testFailover()
 
 void ChatServiceTest::testServerKept()
 {
-	// A server that was found still serves the turns when it does not list its
-	// models any more, as one that is busy.
+	// A server that was found serves the turns also while it only fails to
+	// list its models, as one that is busy.
 	auto pState = std::make_shared<FakeState>();
+	pState->unreachable.insert("http://a:11434/v1");
 	ProviderSettings ollama = entry("ollama", true);
 	ollama.baseUrl = "http://[server]:11434/v1";
 	ollama.servers = {"a", "b"};
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 	assertTrue(service.retry("ollama").reachable);
-	pState->unreachable = {"http://a:11434/v1", "http://b:11434/v1"};
+	pState->late.insert("http://b:11434/v1");
 	assertTrue(!service.retry("ollama").reachable);
 	Array conversation = conversationOf("hi");
 	Events events;
 	service.chat(conversation, who("alice"), "c1", events.sink());
 	assertEqual(std::string("text,done"), events.types());
-	assertEqual(std::string("http://a:11434/v1|m1"), pState->called().back());
+	assertEqual(std::string("http://b:11434/v1|m1"), pState->called().back());
 
 	// One before it in the list that is back does not take its place.
-	pState->unreachable = {"http://a:11434/v1"};
-	ChatService second(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
-	assertEqual(std::string("http://b:11434/v1"), second.retry("ollama").detail);
 	pState->unreachable.clear();
-	assertEqual(std::string("http://b:11434/v1"), second.retry("ollama").detail);
+	pState->late.clear();
+	assertEqual(std::string("http://b:11434/v1"), service.retry("ollama").detail);
+
+	// Once it cannot be reached, the next turn looks for a server anew.
+	pState->unreachable = {"http://a:11434/v1", "http://b:11434/v1"};
+	assertTrue(!service.retry("ollama").reachable);
+	pState->unreachable = {"http://b:11434/v1"};
+	Events moved;
+	service.chat(conversation, who("alice"), "c1", moved.sink());
+	assertEqual(std::string("text,done"), moved.types());
+	assertEqual(std::string("http://a:11434/v1|m1"), pState->called().back());
 }
 
 

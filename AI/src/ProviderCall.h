@@ -164,7 +164,8 @@ private:
 	/// server has no listing (404, 405 or 501), Poco::Net::HTTPException for
 	/// another HTTP error status, Poco::DataFormatException for an answer that
 	/// is no listing, Poco::TimeoutException when the timeout has passed
-	/// before the end of the answer, and the exceptions of the call.
+	/// before the end of the answer, a Poco::Net::NetException when it has
+	/// passed before the request went out, and the exceptions of the call.
 
 
 [[nodiscard]] FailureCode failureCodeOf(int status, const std::string& body);

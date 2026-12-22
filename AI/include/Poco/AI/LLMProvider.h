@@ -199,7 +199,10 @@ public:
 		/// which then throws.
 		///
 		/// Throws Poco::NotImplementedException when the provider has no model
-		/// listing, and the provider's exception when the listing fails.
+		/// listing, and the provider's exception when the listing fails. As for
+		/// chat(), a Poco::Net::NetException other than a
+		/// Poco::Net::HTTPException says that the endpoint cannot be reached or
+		/// that the connection broke.
 
 	virtual ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) = 0;
 		/// Makes one call of the model and delivers its content as events.

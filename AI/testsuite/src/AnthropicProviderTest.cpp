@@ -1093,7 +1093,10 @@ void AnthropicProviderTest::testUnreachable()
 			throw Poco::TimeoutException("connect timed out", "192.0.2.1:443");
 		}
 	};
-	AnthropicProvider unreachable(params("http://192.0.2.1:443/v1"), [](const Poco::URI& uri)
+	AnthropicProvider::Params brief = params("http://192.0.2.1:443/v1");
+	// The timeout has passed when connecting ends.
+	brief.timeout = Poco::Timespan(1);
+	AnthropicProvider unreachable(brief, [](const Poco::URI& uri)
 		{
 			return std::unique_ptr<Poco::Net::HTTPClientSession>(new TimingOutSession(uri.getHost(), uri.getPort()));
 		});
@@ -1106,6 +1109,15 @@ void AnthropicProviderTest::testUnreachable()
 	catch (const Poco::Net::NetException& exc)
 	{
 		assertTrue(exc.message().find("connect timed out") != std::string::npos);
+	}
+	try
+	{
+		(void) unreachable.listModels(cancellation);
+		fail("a question that does not go out must throw");
+	}
+	catch (const Poco::Net::NetException& exc)
+	{
+		assertTrue(exc.message().find("not reached in time") != std::string::npos);
 	}
 
 	CannedServer::Response response;
