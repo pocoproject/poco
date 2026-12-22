@@ -49,6 +49,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <future>
 #include <ios>
@@ -2011,6 +2012,29 @@ void TCPReactorServerTest::testCloseAfterResponseDropsReceivedParts()
 }
 
 
+void TCPReactorServerTest::testClosedInAcceptCallback()
+{
+	Recorder recorder;
+	ManualReactor reactor;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TcpReactorConnectionPtr pAccepted;
+	Poco::Net::TCPReactorAcceptor acceptor(ss, reactor, params(true));
+	acceptor.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	acceptor.setAcceptCallback([&pAccepted](const TcpReactorConnectionPtr& pConnection)
+	{
+		pAccepted = pConnection;
+		pConnection->handleClose();
+		return true;
+	});
+	const StreamSocket client(ss.address());
+	reactor.readable(ss);
+
+	assertTrue (pAccepted != nullptr);
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (!observes(reactor, pAccepted, &TCPReactorServerConnection::onRead));
+}
+
+
 void TCPReactorServerTest::testSuspendedConnectionReset()
 {
 	Recorder recorder;
@@ -2074,6 +2098,74 @@ void TCPReactorServerTest::testSuspendedConnectionResetInReactor()
 	if (!arrived) fail("second connection not served after the reset");
 	assertTrue (recorder.data() == second);
 	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testResetDuringRegistration()
+{
+	// As with worker reactors, the connections are registered on other threads
+	// than that of their reactor, and the peer has already gone. More threads than
+	// processors make it likely that a registration is interrupted.
+	static constexpr int MAX_CONNECTIONS = 40000;
+	static constexpr std::chrono::seconds RUN_LIMIT{2};
+	static constexpr std::chrono::seconds CLOSE_LIMIT{5};
+	using Clock = std::chrono::steady_clock;
+
+	// A reactor without sockets sleeps between its rounds.
+	ServerSocket idleServer(SocketAddress("127.0.0.1", 0));
+	StreamSocket idleClient(idleServer.address());
+	Poco::Net::ScopedSocketReactor reactor({.pollTimeout = Poco::Timespan(0)});
+	const auto pIdle = std::make_shared<TCPReactorServerConnection>(idleServer.acceptConnection(), *reactor);
+	pIdle->initialize();
+
+	std::atomic<int> connections {0};
+	std::atomic<int> failedRegistrations {0};
+	std::atomic<int> leftRegistered {0};
+	std::atomic<int> otherErrors {0};
+	const Clock::time_point end = Clock::now() + RUN_LIMIT;
+	const unsigned count = 2*std::max(1U, std::thread::hardware_concurrency());
+	std::vector<Poco::Thread> threads(count);
+	std::deque<JoinGuard> joinGuards;
+	for (Poco::Thread& thread: threads)
+	{
+		joinGuards.emplace_back(thread);
+		thread.startFunc([&]
+		{
+			try
+			{
+				ServerSocket server(SocketAddress("127.0.0.1", 0));
+				while (failedRegistrations == 0 && leftRegistered == 0 && connections++ < MAX_CONNECTIONS && Clock::now() < end)
+				{
+					StreamSocket client(server.address());
+					auto pConnection = std::make_shared<TCPReactorServerConnection>(server.acceptConnection(), *reactor);
+					client.setLinger(true, 0);
+					client.close();
+					try
+					{
+						pConnection->initialize();
+					}
+					catch (const Poco::Exception&)
+					{
+						++failedRegistrations;
+					}
+					const std::weak_ptr<TCPReactorServerConnection> pWatched = pConnection;
+					pConnection.reset();
+					const Clock::time_point closeEnd = Clock::now() + CLOSE_LIMIT;
+					while (!pWatched.expired() && Clock::now() < closeEnd) std::this_thread::yield();
+					if (!pWatched.expired()) ++leftRegistered;
+				}
+			}
+			catch (const Poco::Exception&)
+			{
+				++otherErrors;
+			}
+		});
+	}
+	joinGuards.clear();
+
+	assertTrue (otherErrors == 0);
+	assertTrue (failedRegistrations == 0);
+	assertTrue (leftRegistered == 0);
 }
 
 
@@ -3678,8 +3770,10 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendKeepsReceivedData);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendJoinsSmallReads);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDropsReceivedParts);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testClosedInAcceptCallback);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionReset);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionResetInReactor);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testResetDuringRegistration);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedConnectionPendingLimit);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHoldAndGiveBackBuffer);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testDiscardLimitAfterResponseFromHolderThread);
