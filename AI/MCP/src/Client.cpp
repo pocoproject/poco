@@ -75,7 +75,7 @@ namespace
 		if (!pResponse->isObject("error")) return false;
 		const Poco::JSON::Object::Ptr pError = pResponse->getObject("error");
 		const Poco::Dynamic::Var code = pError->get("code");
-		if (!code.isInteger() || code.convert<Poco::Int64>() != static_cast<Poco::Int64>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)) return false;
+		if (!code.isInteger() || code != static_cast<int>(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)) return false;
 		if (!pError->isObject("data") || !pError->getObject("data")->isArray("supported")) return false;
 		for (const Poco::Dynamic::Var& revision: *pError->getObject("data")->getArray("supported"))
 		{

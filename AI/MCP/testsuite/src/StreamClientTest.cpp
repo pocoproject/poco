@@ -221,6 +221,9 @@ void StreamClientTest::testMalformedReplies()
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":\"boom\"}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":\"x\",\"message\":\"m\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":9999999999,\"message\":\"m\"}}\n",
+		// The first integer beyond Int64, and the last of UInt64.
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":9223372036854775808,\"message\":\"m\"}}\n",
+		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":18446744073709551615,\"message\":\"m\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":5}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}\n",
