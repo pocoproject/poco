@@ -88,6 +88,34 @@ namespace
 	}
 
 
+	[[nodiscard]] Tool annotatedTool(const std::string& parent, std::size_t count)
+		/// A tool with count annotated parameters (p0, p1, ...) in an object
+		/// parameter named parent.
+	{
+		Object::Ptr pParameters = new Object;
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			const std::string name = "p" + std::to_string(i);
+			Object::Ptr pParameter = new Object;
+			pParameter->set("type", "string");
+			pParameter->set("x-mcp-header", name);
+			pParameters->set(name, pParameter);
+		}
+		Object::Ptr pParent = new Object;
+		pParent->set("type", "object");
+		pParent->set("properties", pParameters);
+		Object::Ptr pProperties = new Object;
+		pProperties->set(parent, pParent);
+		Tool tool;
+		tool.name = "annotated";
+		tool.inputSchema = new Object;
+		tool.inputSchema->set("type", "object");
+		tool.inputSchema->set("properties", pProperties);
+		tool.handler = [](const Object::Ptr&, const RequestContext&) { return ToolResult(); };
+		return tool;
+	}
+
+
 	[[nodiscard]] std::string textOf(const ToolResult& toolResult, unsigned index)
 		/// The text of a block of the result.
 	{
@@ -574,6 +602,46 @@ void ToolsTest::testHeaderAnnotations()
 }
 
 
+void ToolsTest::testHeaderAnnotationLimits()
+{
+	// The most annotations, and the longest path, that of p0.
+	const std::string longest(Tool::MAX_ANNOTATION_PATH - 2, 'x');
+	assertEqual(Tool::MAX_HEADER_ANNOTATIONS, annotatedTool("parent", Tool::MAX_HEADER_ANNOTATIONS).headerAnnotations().size());
+	const std::vector<Tool::HeaderAnnotation> annotations = annotatedTool(longest, 1).headerAnnotations();
+	assertEqual(std::size_t(1), annotations.size());
+	assertTrue(annotations[0].path == std::vector<std::string>({longest, "p0"}));
+
+	// Beyond the limits, a definition is not valid, and a server refuses it.
+	const Tool beyond[] = {
+		annotatedTool("parent", Tool::MAX_HEADER_ANNOTATIONS + 1),
+		annotatedTool(longest + "x", 1)
+	};
+	Server server;
+	for (const Tool& tool: beyond)
+	{
+		try
+		{
+			(void) tool.headerAnnotations();
+			fail("a definition beyond the limits is not valid");
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+		try
+		{
+			server.registerTool(tool);
+			fail("a definition beyond the limits must be refused");
+		}
+		catch (const Poco::InvalidArgumentException&)
+		{
+		}
+	}
+
+	// The names of parameters without an annotation are of no concern.
+	assertTrue(annotatedTool(std::string(4*Tool::MAX_ANNOTATION_PATH, 'x'), 0).headerAnnotations().empty());
+}
+
+
 void ToolsTest::testToolResultForms()
 {
 	ResourceContents contents;
@@ -792,6 +860,7 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testProgress);
 	CppUnit_addTest(pSuite, ToolsTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotations);
+	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotationLimits);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultForms);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultFromObject);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultCopied);

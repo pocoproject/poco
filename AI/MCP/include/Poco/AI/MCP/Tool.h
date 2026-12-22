@@ -83,6 +83,15 @@ struct AIMCP_API Tool
 		std::string type;
 	};
 
+	static constexpr std::size_t MAX_HEADER_ANNOTATIONS = 100;
+		/// The most x-mcp-header annotations an input schema can have. Each
+		/// is a header of a tool call over HTTP, and Poco::Net::MessageHeader
+		/// reads no more header fields than that by default.
+
+	static constexpr std::size_t MAX_ANNOTATION_PATH = 1024;
+		/// The most bytes the property names on the path to an annotated
+		/// parameter can have together.
+
 	[[nodiscard]] std::vector<HeaderAnnotation> headerAnnotations() const;
 		/// Returns the x-mcp-header annotations of the input schema; none
 		/// without a schema.
@@ -91,7 +100,15 @@ struct AIMCP_API Tool
 		/// valid: at the root of the schema, not a header name (a token), on
 		/// a parameter that is not a string, an integer or a boolean, a name
 		/// used twice (compared without case), or on a parameter reached
-		/// through other keywords than properties, e.g. items, oneOf or $ref.
+		/// through other keywords than properties, e.g. items, oneOf or $ref;
+		/// and for more annotations than MAX_HEADER_ANNOTATIONS or a path
+		/// longer than MAX_ANNOTATION_PATH, so that the definition of an
+		/// untrusted server takes no more than a small multiple of its size.
+		///
+		/// Server::registerTool() refuses such a definition. The client over
+		/// HTTP, which has to send the headers, leaves the tool out of
+		/// listTools() and logs a warning; other clients list it, as they do
+		/// not read the annotations.
 
 	[[nodiscard]] Poco::JSON::Object::Ptr toObject() const;
 		/// Returns the tools/list entry. The schema and annotation objects

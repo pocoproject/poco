@@ -17,6 +17,7 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
 #include "Poco/String.h"
+#include <set>
 
 
 namespace Poco::AI::MCP {
@@ -70,9 +71,18 @@ namespace
 	}
 
 
-	void collectAnnotations(const Poco::JSON::Object::Ptr& pSchema, std::vector<std::string>& path, std::vector<Tool::HeaderAnnotation>& annotations)
+	[[nodiscard]] std::size_t lengthOf(const std::vector<std::string>& path)
+		/// The bytes the names of a path have together.
+	{
+		std::size_t length = 0;
+		for (const std::string& name: path) length += name.size();
+		return length;
+	}
+
+
+	void collectAnnotations(const Poco::JSON::Object::Ptr& pSchema, std::vector<std::string>& path, std::set<std::string, Poco::CILess>& names, std::vector<Tool::HeaderAnnotation>& annotations)
 		/// Collects the x-mcp-header annotations of a schema object reached
-		/// from the root through properties keys only.
+		/// from the root through properties keys only, and their names.
 	{
 		for (const std::string& key: pSchema->getNames())
 		{
@@ -93,13 +103,22 @@ namespace
 				{
 					throw Poco::DataFormatException("x-mcp-header on a parameter that is not a string, an integer or a boolean");
 				}
-				const std::string& name = value.extract<std::string>();
-				for (const Tool::HeaderAnnotation& annotation: annotations)
+				// A definition may come from an untrusted server. Every
+				// annotation gets a copy of its path, so without the limits a
+				// small definition with many of them below a long name takes
+				// many times its size.
+				if (annotations.size() >= Tool::MAX_HEADER_ANNOTATIONS)
 				{
-					if (Poco::icompare(annotation.name, name) == 0)
-					{
-						throw Poco::DataFormatException("x-mcp-header name used twice", name);
-					}
+					throw Poco::DataFormatException("more than " + std::to_string(Tool::MAX_HEADER_ANNOTATIONS) + " x-mcp-header annotations");
+				}
+				if (lengthOf(path) > Tool::MAX_ANNOTATION_PATH)
+				{
+					throw Poco::DataFormatException("x-mcp-header on a parameter whose path is longer than " + std::to_string(Tool::MAX_ANNOTATION_PATH) + " bytes");
+				}
+				const std::string& name = value.extract<std::string>();
+				if (!names.insert(name).second)
+				{
+					throw Poco::DataFormatException("x-mcp-header name used twice", name);
 				}
 				annotations.push_back(Tool::HeaderAnnotation{name, path, typeName});
 			}
@@ -110,7 +129,7 @@ namespace
 				{
 					if (!pProperties->isObject(property)) continue;
 					path.push_back(property);
-					collectAnnotations(pProperties->getObject(property), path, annotations);
+					collectAnnotations(pProperties->getObject(property), path, names, annotations);
 					path.pop_back();
 				}
 			}
@@ -152,7 +171,8 @@ std::vector<Tool::HeaderAnnotation> Tool::headerAnnotations() const
 	std::vector<HeaderAnnotation> annotations;
 	if (inputSchema.isNull()) return annotations;
 	std::vector<std::string> path;
-	collectAnnotations(inputSchema, path, annotations);
+	std::set<std::string, Poco::CILess> names;
+	collectAnnotations(inputSchema, path, names, annotations);
 	return annotations;
 }
 
