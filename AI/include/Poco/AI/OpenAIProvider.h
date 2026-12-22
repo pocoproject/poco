@@ -43,10 +43,11 @@ class AI_API OpenAIProvider: public LLMProvider
 	///
 	/// The turn a call returns also carries what some servers send beside the
 	/// answer and want back with it: the reasoning, under the name it came
-	/// with (reasoning_content or reasoning), and the members of a tool call
-	/// this provider does not know, such as extra_content with the thought
-	/// signature of a Gemini model. Reasoning is no text of the answer: it is
-	/// neither reported nor in ChatResult::text.
+	/// with (reasoning_content or reasoning, and reasoning_details for the
+	/// blocks of OpenRouter), and the members of a tool call this provider
+	/// does not know, such as extra_content with the thought signature of a
+	/// Gemini model. Reasoning is no text of the answer: it is neither
+	/// reported nor in ChatResult::text.
 	///
 	/// Chat Completions takes tools for OpenAI's current reasoning models
 	/// only with the reasoning_effort "none", and for some of them not at

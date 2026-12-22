@@ -172,15 +172,19 @@ namespace
 	}
 
 
-	void addReasoning(const Object::Ptr& pDelta, std::map<std::string, std::string>& reasoning)
+	void addReasoning(const Object::Ptr& pDelta, std::map<std::string, std::string>& reasoning, Array& details)
 		/// Adds a piece of the reasoning under the name it has: the format
-		/// names none, and servers use one of these two.
+		/// names none, and servers use one of these two. OpenRouter also sends
+		/// it as an array of blocks, which must go back in their order.
 	{
 		for (const char* name: {"reasoning_content", "reasoning"})
 		{
 			const Poco::Dynamic::Var text = memberOf(pDelta, name);
 			if (text.isString()) reasoning[name] += text.extract<std::string>();
 		}
+		const Array::Ptr pDetails = pDelta.isNull() ? Array::Ptr() : pDelta->getArray("reasoning_details");
+		if (pDetails.isNull()) return;
+		for (const Poco::Dynamic::Var& detail: *pDetails) details.add(detail);
 	}
 }
 
@@ -298,6 +302,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		// turn.
 		std::vector<ToolAccumulator> toolCalls;
 		std::map<std::string, std::string> reasoning;
+		Array::Ptr pReasoningDetails = new Array;
 		std::string refusal;
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
@@ -344,7 +349,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 				}
 			}
 			refusal += stringOf(pDelta, "refusal");
-			addReasoning(pDelta, reasoning);
+			addReasoning(pDelta, reasoning, *pReasoningDetails);
 			const Array::Ptr pToolCalls = pDelta.isNull() ? Array::Ptr() : pDelta->getArray("tool_calls");
 			for (std::size_t i = 0; !pToolCalls.isNull() && i < pToolCalls->size(); ++i)
 			{
@@ -411,6 +416,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		result.assistantMessage = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 		result.assistantMessage->set("role", "assistant");
 		for (const auto& [name, text]: reasoning) result.assistantMessage->set(name, text);
+		if (pReasoningDetails->size() > 0) result.assistantMessage->set("reasoning_details", pReasoningDetails);
 		if (pCalls->size() > 0)
 		{
 			// The content is the text, or null alongside tool calls.

@@ -47,6 +47,7 @@ public:
 	void testArgumentsAsTheyCame();
 	void testArgumentsAsValues();
 	void testReasoningGoesBack();
+	void testReasoningDetailsGoBack();
 	void testToolCallMembersGoBack();
 	void testLocalHostWithoutProxy();
 

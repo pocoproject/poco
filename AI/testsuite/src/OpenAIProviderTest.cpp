@@ -772,6 +772,32 @@ void OpenAIProviderTest::testReasoningGoesBack()
 }
 
 
+void OpenAIProviderTest::testReasoningDetailsGoBack()
+{
+	// The blocks of all chunks go back in their order.
+	const std::string first = R"({"index":0,"text":"Let me see.","type":"reasoning.text"})";
+	const std::string second = R"({"data":"c2ln","index":1,"type":"reasoning.encrypted"})";
+	const std::string stream = data(R"({"choices":[{"index":0,"delta":{"reasoning":"Let me see.","reasoning_details":[)" + first + R"(]}}]})")
+		+ data(R"({"choices":[{"index":0,"delta":{"reasoning_details":[)" + second + R"(]}}]})")
+		+ data(R"({"choices":[{"index":0,"delta":{"reasoning_details":null}}]})")
+		+ toolCallsChunk({{0, "call_1", "weather", R"({"city":"Paris"})"}}) + toolCallsEnd();
+	CannedServer server(SSE, stream);
+	OpenAIProvider provider(params(server.baseUrl()));
+	ChatRequest request = userRequest("Weather?");
+	Events events;
+	Cancellation cancellation;
+	const ChatResult call = provider.chat(request, events.callback(), cancellation);
+	request.messages.add(call.assistantMessage);
+	provider.appendToolResult(request.messages, call.toolCalls[0].id, Poco::AI::MCP::ToolResult().addText("sunny"));
+	(void) provider.chat(request, events.callback(), cancellation);
+	const Object::Ptr pTurn = parse(server.request())->getArray("messages")->getObject(1);
+	std::ostringstream details;
+	pTurn->getArray("reasoning_details")->stringify(details);
+	assertEqual("[" + first + "," + second + "]", details.str());
+	assertEqual(std::string("Let me see."), pTurn->getValue<std::string>("reasoning"));
+}
+
+
 void OpenAIProviderTest::testToolCallMembersGoBack()
 {
 	// Gemini signs the first of its parallel calls, and refuses the turn when
@@ -1149,6 +1175,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsTheyCame);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testArgumentsAsValues);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testReasoningGoesBack);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testReasoningDetailsGoBack);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolCallMembersGoBack);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testLocalHostWithoutProxy);
 
