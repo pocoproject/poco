@@ -144,6 +144,68 @@ namespace
 	}
 
 
+	constexpr int NO_INDEX = -1;
+
+
+	struct Piece
+		/// A piece of a tool call in a stream. It has no index member for
+		/// NO_INDEX, and no name member for an empty name.
+	{
+		int index;
+		std::string id;
+		std::string name;
+		std::string arguments;
+	};
+
+
+	std::string toolCallsChunk(const std::string& toolCalls)
+		/// A chunk with a JSON array of pieces of tool calls.
+	{
+		return data("{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":" + toolCalls + "},\"finish_reason\":null}]}");
+	}
+
+
+	std::string toolCallsEnd()
+	{
+		return data("{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}") + data("[DONE]");
+	}
+
+
+	std::string toolCallsChunk(const std::vector<Piece>& pieces)
+	{
+		Array toolCalls;
+		for (const Piece& piece: pieces)
+		{
+			Object::Ptr pFunction = new Object;
+			if (!piece.name.empty()) pFunction->set("name", piece.name);
+			pFunction->set("arguments", piece.arguments);
+			Object::Ptr pToolCall = new Object;
+			if (piece.index != NO_INDEX) pToolCall->set("index", piece.index);
+			pToolCall->set("id", piece.id);
+			pToolCall->set("type", "function");
+			pToolCall->set("function", pFunction);
+			toolCalls.add(pToolCall);
+		}
+		std::ostringstream json;
+		toolCalls.stringify(json);
+		return toolCallsChunk(json.str());
+	}
+
+
+	std::string callsOf(const ChatResult& result)
+		/// The tool calls of a result as text, each its name and its input.
+	{
+		std::ostringstream calls;
+		for (const ToolCall& call: result.toolCalls)
+		{
+			if (&call != &result.toolCalls.front()) calls << ' ';
+			calls << call.name;
+			call.input->stringify(calls);
+		}
+		return calls.str();
+	}
+
+
 	struct ChatThread
 		/// Runs one chat call on a thread of its own.
 	{
@@ -347,6 +409,56 @@ void OpenAIProviderTest::testStreamedToolCalls()
 	Object::Ptr pCall = result.assistantMessage->getArray("tool_calls")->getObject(0);
 	assertEqual(std::string("call_1"), pCall->getValue<std::string>("id"));
 	assertEqual(std::string("{\"city\":\"Paris\"}"), pCall->getObject("function")->getValue<std::string>("arguments"));
+}
+
+
+void OpenAIProviderTest::testToolCallPieces()
+{
+	// Servers differ in which pieces have an index, an id and a name.
+	struct Case
+	{
+		std::string title;
+		std::vector<Piece> pieces;
+		std::string calls;
+	};
+	const std::string both = R"(hello{"p":1} world{"p":2})";
+	const Case cases[] = {
+		{"an index for each call", {{0, "a", "hello", R"({"p":1})"}, {1, "b", "world", R"({"p":2})"}}, both},
+		{"index 0 for all calls", {{0, "a", "hello", R"({"p":1})"}, {0, "b", "world", R"({"p":2})"}}, both},
+		{"index 0, first call without arguments", {{0, "a", "now", ""}, {0, "b", "world", R"({"p":2})"}}, R"(now{} world{"p":2})"},
+		{"index 0, the same tool twice", {{0, "a", "hello", R"({"p":1})"}, {0, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"index 0, the same tool twice, white space", {{0, "a", "hello", "{\"p\":1}\n"}, {0, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"no index", {{NO_INDEX, "a", "hello", R"({"p":1})"}, {NO_INDEX, "b", "world", R"({"p":2})"}}, both},
+		{"no index, the same tool twice", {{NO_INDEX, "a", "hello", R"({"p":1})"}, {NO_INDEX, "b", "hello", R"({"p":2})"}}, R"(hello{"p":1} hello{"p":2})"},
+		{"no index, pieces by id", {{NO_INDEX, "a", "hello", ""}, {NO_INDEX, "b", "world", ""}, {NO_INDEX, "a", "", R"({"p":1})"}, {NO_INDEX, "b", "", R"({"p":2})"}}, both},
+		{"no index, next pieces without id", {{NO_INDEX, "a", "hello", ""}, {NO_INDEX, "", "", R"({"p")"}, {NO_INDEX, "", "", ":1}"}}, R"(hello{"p":1})"},
+		{"index with the next pieces only", {{NO_INDEX, "a", "hello", ""}, {0, "", "", R"({"p":1})"}}, R"(hello{"p":1})"},
+		{"the id with every piece", {{0, "a", "hello", ""}, {0, "a", "", R"({"p")"}, {0, "a", "", ":1}"}}, R"(hello{"p":1})"},
+		{"another id with every piece", {{0, "a", "hello", ""}, {0, "b", "", R"({"p")"}, {0, "c", "", ":1}"}}, R"(hello{"p":1})"},
+		{"another id and the name with every piece", {{0, "a", "hello", ""}, {0, "b", "hello", R"({"p":{"q":1})"}, {0, "c", "hello", "}"}}, R"(hello{"p":{"q":1}})"}
+	};
+	for (const Case& c: cases)
+	{
+		std::string stream;
+		for (const Piece& piece: c.pieces) stream += toolCallsChunk({piece});
+		// The same pieces, each in a chunk of its own and all in one.
+		for (const std::string& pieces: {stream, toolCallsChunk(c.pieces)})
+		{
+			CannedServer server(SSE, pieces + toolCallsEnd());
+			OpenAIProvider provider(params(server.baseUrl()));
+			Events events;
+			Cancellation cancellation;
+			const ChatResult result = provider.chat(userRequest("Go"), events.callback(), cancellation);
+			assertEqual(c.title + ": " + c.calls, c.title + ": " + callsOf(result));
+			assertTrue(events.firstError() == nullptr);
+			const Array::Ptr pTurnCalls = result.assistantMessage->getArray("tool_calls");
+			assertEqual(result.toolCalls.size(), pTurnCalls->size());
+			for (std::size_t i = 0; i < result.toolCalls.size(); ++i)
+			{
+				assertEqual(result.toolCalls[i].id, pTurnCalls->getObject(static_cast<unsigned>(i))->getValue<std::string>("id"));
+			}
+		}
+	}
 }
 
 
@@ -731,6 +843,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testNoTools);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testStreamedToolCalls);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testToolCallPieces);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testFinishWithoutDone);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testErrorInStream);

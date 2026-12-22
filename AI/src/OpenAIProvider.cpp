@@ -22,7 +22,7 @@
 #include "Poco/String.h"
 #include "Poco/Exception.h"
 #include <algorithm>
-#include <map>
+#include <optional>
 #include <utility>
 
 
@@ -36,8 +36,10 @@ namespace Poco::AI {
 namespace
 {
 	struct ToolAccumulator
-		/// One tool call of a streamed response, assembled from its pieces.
+		/// One tool call of a streamed response, assembled from its pieces, or
+		/// one of the pieces.
 	{
+		std::optional<int> index;
 		std::string id;
 		std::string name;
 		std::string arguments;
@@ -84,6 +86,66 @@ namespace
 	{
 		const std::string message = stringOf(pError, "message");
 		return message.empty() ? serializeJSON(Poco::Dynamic::Var(pError)) : message;
+	}
+
+
+	[[nodiscard]] ToolAccumulator pieceOf(const Object::Ptr& pToolCall)
+		/// The piece of a tool call in an element of delta.tool_calls.
+	{
+		ToolAccumulator piece;
+		if (memberOf(pToolCall, "index").isInteger()) piece.index = pToolCall->getValue<int>("index");
+		piece.id = stringOf(pToolCall, "id");
+		const Object::Ptr pFunction = pToolCall->getObject("function");
+		piece.name = stringOf(pFunction, "name");
+		piece.arguments = stringOf(pFunction, "arguments");
+		return piece;
+	}
+
+
+	[[nodiscard]] ToolAccumulator* callOf(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls)
+		/// The call a piece may continue: the last one with its index, where a
+		/// call without an index counts as 0; for a piece without an index the
+		/// one with its id, else the last one. Null if there is none.
+	{
+		if (piece.index.has_value())
+		{
+			const auto it = std::find_if(calls.rbegin(), calls.rend(), [&piece](const ToolAccumulator& call) { return call.index.value_or(0) == *piece.index; });
+			return it == calls.rend() ? nullptr : &*it;
+		}
+		const auto it = std::find_if(calls.begin(), calls.end(), [&piece](const ToolAccumulator& call) { return call.id == piece.id; });
+		if (it != calls.end() && !piece.id.empty()) return &*it;
+		return calls.empty() ? nullptr : &calls.back();
+	}
+
+
+	[[nodiscard]] bool beginsCall(const ToolAccumulator& piece, const ToolAccumulator& call)
+		/// Whether a piece that may continue call begins another one instead.
+		/// Some servers give all calls the same index, or none: a piece with a
+		/// name and an id of its own then begins a call if the name differs, or
+		/// if call has all its arguments. The id alone does not tell: some
+		/// servers send another one with every piece, and some the name too.
+	{
+		if (piece.id.empty() || piece.id == call.id || piece.name.empty()) return false;
+		if (piece.name != call.name) return true;
+		// Most pieces do not end the object: the text is not parsed for them.
+		const std::string::size_type end = call.arguments.find_last_not_of(" \t\r\n");
+		return end != std::string::npos && call.arguments[end] == '}' && !parseObject(call.arguments).isNull();
+	}
+
+
+	void addPiece(const ToolAccumulator& piece, std::vector<ToolAccumulator>& calls)
+		/// Adds a piece to the call it continues, or begins a call with it.
+	{
+		ToolAccumulator* pCall = callOf(piece, calls);
+		if (pCall == nullptr || beginsCall(piece, *pCall))
+		{
+			calls.push_back(piece);
+			return;
+		}
+		// The next pieces may carry null or empty ids and names.
+		if (!piece.id.empty()) pCall->id = piece.id;
+		if (!piece.name.empty()) pCall->name = piece.name;
+		pCall->arguments += piece.arguments;
 	}
 }
 
@@ -196,10 +258,9 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		// Each event is a chat.completion.chunk; the stream ends with [DONE].
 		// Text arrives in choices[0].delta.content and is reported at once;
 		// a refusal arrives in delta.refusal instead; tool calls arrive in
-		// pieces keyed by tool_calls[].index (id and name first, then the
-		// arguments as JSON text) and are reported once the stream is
-		// complete.
-		std::map<int, ToolAccumulator> toolCalls;
+		// pieces (id and name first, then the arguments as JSON text) and are
+		// reported once the stream is complete.
+		std::vector<ToolAccumulator> toolCalls;
 		std::string refusal;
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
@@ -250,16 +311,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			for (std::size_t i = 0; !pToolCalls.isNull() && i < pToolCalls->size(); ++i)
 			{
 				const Object::Ptr pToolCall = pToolCalls->getObject(static_cast<unsigned>(i));
-				if (pToolCall.isNull()) continue;
-				const int index = memberOf(pToolCall, "index").isInteger() ? pToolCall->getValue<int>("index") : 0;
-				ToolAccumulator& accumulator = toolCalls[index];
-				// Continuation chunks may carry null or empty ids and names.
-				const std::string id = stringOf(pToolCall, "id");
-				if (!id.empty()) accumulator.id = id;
-				const Object::Ptr pFunction = pToolCall->getObject("function");
-				const std::string name = stringOf(pFunction, "name");
-				if (!name.empty()) accumulator.name = name;
-				accumulator.arguments += stringOf(pFunction, "arguments");
+				if (!pToolCall.isNull()) addPiece(pieceOf(pToolCall), toolCalls);
 			}
 			const std::string finishReason = stringOf(pChoice, "finish_reason");
 			if (!finishReason.empty())
@@ -285,9 +337,8 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		}
 
 		Array::Ptr pCalls = new Array;
-		for (const auto& entry: toolCalls)
+		for (const ToolAccumulator& accumulator: toolCalls)
 		{
-			const ToolAccumulator& accumulator = entry.second;
 			ToolCall toolCall;
 			if (!parseToolInput(accumulator.arguments, toolCall.input))
 			{

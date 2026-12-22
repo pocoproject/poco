@@ -26,6 +26,7 @@ public:
 	void testNoTools();
 	void testStreamedText();
 	void testStreamedToolCalls();
+	void testToolCallPieces();
 	void testFinishWithoutDone();
 	void testCutStream();
 	void testErrorInStream();
