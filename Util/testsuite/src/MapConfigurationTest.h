@@ -26,6 +26,7 @@ public:
 
 	void testClear();
 	void testReentrantGetRaw();
+	void testExpandLooksUpPropertyOnce();
 
 	void setUp() override;
 	void tearDown() override;

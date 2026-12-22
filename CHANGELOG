@@ -568,6 +568,10 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
+  references only once, and limit the text and the number of unresolved references in the
+  referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys
+  with any number of components.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
 - GH #5701 Poco::CppParser::NameSpace::lookup() resolves the name of a class inside the class to
   the class, not to a constructor, and considers only classes and namespaces for a name before
