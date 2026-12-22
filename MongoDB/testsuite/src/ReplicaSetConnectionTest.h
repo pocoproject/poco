@@ -77,6 +77,7 @@ public:
 	void testCursorSingleBatchNotResent();
 	void testCursorLastBatchProcessed();
 	void testCursorRunsNewQueryAfterEnd();
+	void testCursorRunsNewQueryAfterLastBatch();
 	void testCursorKillWithoutBatch();
 	void testOneWayRequestDelivered();
 	void testReadResponseWithoutConnection();

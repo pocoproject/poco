@@ -3006,17 +3006,20 @@ void BSONTest::testOpMsgSetCommandNameClearsSequenceOfOtherCommand()
 	const Document one = idDocument(1);
 	const std::string oneBytes = serialize(one);
 
-	OpMsgMessage request("db"s, "c"s);
-	request.setCommandName(OpMsgMessage::CMD_INSERT);
-	request.documents().push_back(new Document(one));
-	request.addDocument(view(oneBytes));
-	request.setCommandName(OpMsgMessage::CMD_DROP);
-	assertTrue(request.documents().empty());
+	for (const std::string& command: { OpMsgMessage::CMD_DROP, OpMsgMessage::CMD_CREATE_INDEXES })
+	{
+		OpMsgMessage request("db"s, "c"s);
+		request.setCommandName(OpMsgMessage::CMD_INSERT);
+		request.documents().push_back(new Document(one));
+		request.addDocument(view(oneBytes));
+		request.setCommandName(command);
+		assertTrue(request.documents().empty());
 
-	OpMsgMessage received;
-	readFromString(received, sendToString(request));
-	assertTrue(received.bodyView().exists("drop"));
-	assertTrue(received.documentViews().empty());
+		OpMsgMessage received;
+		readFromString(received, sendToString(request));
+		assertTrue(received.bodyView().exists(command));
+		assertTrue(received.documentViews().empty());
+	}
 }
 
 
@@ -3148,15 +3151,18 @@ void BSONTest::testOpMsgSendRejectsSequenceWithoutIdentifier()
 	const Document one = idDocument(1);
 	const std::string oneBytes = serialize(one);
 
-	OpMsgMessage raw("db"s, "c"s);
-	raw.setCommandName(OpMsgMessage::CMD_FIND);
-	raw.addDocument(view(oneBytes));
-	assertTrue(sendRejected(raw));
+	for (const std::string& command: { OpMsgMessage::CMD_FIND, OpMsgMessage::CMD_CREATE_INDEXES })
+	{
+		OpMsgMessage raw("db"s, "c"s);
+		raw.setCommandName(command);
+		raw.addDocument(view(oneBytes));
+		assertTrue(sendRejected(raw));
 
-	OpMsgMessage built("db"s, "c"s);
-	built.setCommandName(OpMsgMessage::CMD_FIND);
-	built.documents().push_back(new Document(one));
-	assertTrue(sendRejected(built));
+		OpMsgMessage built("db"s, "c"s);
+		built.setCommandName(command);
+		built.documents().push_back(new Document(one));
+		assertTrue(sendRejected(built));
+	}
 }
 
 
@@ -3173,6 +3179,14 @@ void BSONTest::testOpMsgSendChecksUnacknowledgedWriteConcern()
 	readFromString(received, sendToString(oneWay));
 	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
 	assertEqual(0, received.bodyView().get<Poco::BSON::DocumentView>("writeConcern").get<Poco::Int32>("w"));
+
+	// createIndexes takes no document sequence, but can be sent one-way.
+	oneWay.setCommandName(OpMsgMessage::CMD_CREATE_INDEXES);
+	oneWay.setAcknowledgedRequest(false);
+	readFromString(received, sendToString(oneWay));
+	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), received.flags() & OpMsgMessage::MSG_MORE_TO_COME);
+	assertEqual(0, received.bodyView().get<Poco::BSON::DocumentView>("writeConcern").get<Poco::Int32>("w"));
+	assertTrue(received.documentViews().empty());
 
 	// A raw writeConcern beside the one that setAcknowledgedRequest(false) adds
 	OpMsgMessage duplicate("db"s, "c"s);

@@ -169,14 +169,14 @@ public:
 		/// Sets the command name and clears the body: the elements of body() and the raw
 		/// elements. An unacknowledged request becomes acknowledged again. The document
 		/// sequence (documents() and addDocument()) is kept for a command that takes one
-		/// (insert, update, delete, createIndexes) and cleared for any other.
+		/// (insert, update, delete) and cleared for any other.
 
 	[[nodiscard]] const std::string& commandName() const;
 		/// Current command name.
 
 	void setAcknowledgedRequest(bool ack);
 		/// Set false to create request that does not return response.
-		/// It has effect only for commands that write or delete documents.
+		/// It has effect only for insert, update, delete and createIndexes.
 		/// Default is true (request returns acknowledge response).
 
 	[[nodiscard]] bool acknowledgedRequest() const;
@@ -254,8 +254,8 @@ public:
 		/// message exceeds MAX_MESSAGE_SIZE_BYTES, a document of the document
 		/// sequence exceeds BSON_MAX_DOCUMENT_SIZE + 16 KiB, nesting is too deep,
 		/// a name contains a null character or MSG_CHECKSUM_PRESENT is set, which
-		/// is not supported, for a document sequence of a command without a sequence
-		/// identifier, and for an unacknowledged request whose body does not hold
+		/// is not supported, for a document sequence of a command other than insert,
+		/// update and delete, and for an unacknowledged request whose body does not hold
 		/// exactly one writeConcern with w equal to 0; for an unacknowledged request,
 		/// DataFormatException or NotImplementedException for raw body elements that
 		/// cannot be read; RangeException for a BSONTimestamp outside 1970-2106; on a

@@ -1370,6 +1370,42 @@ void ReplicaSetConnectionTest::testCursorRunsNewQueryAfterEnd()
 }
 
 
+void ReplicaSetConnectionTest::testCursorRunsNewQueryAfterLastBatch()
+{
+	Fixture fx;
+	scriptCursor(fx.server());
+	scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply("db.c"s, 0, idBatch(2, 2), false));
+	scriptReply(fx.server(), "find"s, MongoDBTestServer::cursorReply("db.c"s, 0, idBatch(0, 3)), 2);
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertEqual(Poco::Int64(0), cursor.cursorID());
+
+	// The command is set before the call of next() that would end the cursor: after the last
+	// getMore, then after a single batch.
+	for (Poco::Int32 limit: { 3, 4 })
+	{
+		cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+		cursor.query().body().add("limit"s, limit);
+		assertEqual(3, static_cast<int>(cursor.next(fx.connection()).documents().size()));
+		const Document::Ptr find = fx.server().lastRequest("find"s);
+		assertTrue(!find.isNull());
+		assertEqual(limit, find->get<Poco::Int32>("limit"s, 0));
+		// The query that was sent stays readable until the next call.
+		assertEqual(limit, cursor.query().body().get<Poco::Int32>("limit"s, 0));
+	}
+
+	assertTrue(cursor.isActive());
+	assertTrue(cursor.next(fx.connection()).bodyView().empty());
+	assertFalse(cursor.isActive());
+	assertTrue(cursor.query().body().empty());
+	assertEqual(3, fx.server().commandCount("find"s));
+	assertEqual(1, fx.server().commandCount("getMore"s));
+}
+
+
 void ReplicaSetConnectionTest::testCursorKillWithoutBatch()
 {
 	Connection closed;
@@ -2094,6 +2130,7 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorSingleBatchNotResent);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorLastBatchProcessed);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorRunsNewQueryAfterEnd);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorRunsNewQueryAfterLastBatch);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorKillWithoutBatch);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testOneWayRequestDelivered);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testReadResponseWithoutConnection);
