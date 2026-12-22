@@ -549,6 +549,9 @@ void OpenAIProviderTest::testToolCallPieces()
 		{"another id with every piece", {{0, "a", "hello", ""}, {0, "b", "", R"({"p")"}, {0, "c", "", ":1}"}}, R"(hello{"p":1})"},
 		{"another id and the name with every piece", {{0, "a", "hello", ""}, {0, "b", "hello", R"({"p":{"q":1})"}, {0, "c", "hello", "}"}}, R"(hello{"p":{"q":1}})"}
 	};
+	std::string answer;
+	CannedServer server([&answer](const std::string&) { return CannedServer::makeResponse(200, SSE, answer); });
+	OpenAIProvider provider(params(server.baseUrl()));
 	for (const Case& c: cases)
 	{
 		std::string stream;
@@ -556,8 +559,7 @@ void OpenAIProviderTest::testToolCallPieces()
 		// The same pieces, each in a chunk of its own and all in one.
 		for (const std::string& pieces: {stream, toolCallsChunk(c.pieces)})
 		{
-			CannedServer server(SSE, pieces + toolCallsEnd());
-			OpenAIProvider provider(params(server.baseUrl()));
+			answer = pieces + toolCallsEnd();
 			Events events;
 			Cancellation cancellation;
 			const ChatResult result = provider.chat(userRequest("Go"), events.callback(), cancellation);

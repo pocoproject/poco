@@ -3330,10 +3330,10 @@ void OAuthTest::testForgetMeanwhile()
 
 void OAuthTest::testForgetEndsWaitingRequest()
 {
-	// One request renews the token, another one waits for it, and the user
-	// signs out: neither has the user sign in again. A second request that
-	// begins after that may do so. Nothing tells the test when it waits, so
-	// the test tries once more then, and gives it more time.
+	// One request renews the token, another one, which has none, waits for
+	// it, and the user signs out: neither has the user sign in again. A
+	// second request that begins after that may do so. Nothing tells the test
+	// when it waits, so the test tries once more then, and gives it more time.
 	constexpr int ATTEMPTS = 20;
 	for (int attempt = 0; attempt < ATTEMPTS; ++attempt)
 	{
@@ -3354,11 +3354,11 @@ void OAuthTest::testForgetEndsWaitingRequest()
 		pOAuth->authorize(401, "Bearer scope=\"read\"");
 		const std::string refusedToken = pOAuth->accessToken();
 		renewing = true;
-		const auto request = [&pOAuth, &refusedToken, &ended]()
+		const auto request = [&pOAuth, &ended](const std::string& token)
 		{
 			try
 			{
-				pOAuth->authorize(401, "Bearer scope=\"read\"", refusedToken);
+				pOAuth->authorize(401, "Bearer scope=\"read\"", token);
 			}
 			catch (const OAuthException&)
 			{
@@ -3369,12 +3369,12 @@ void OAuthTest::testForgetEndsWaitingRequest()
 				// Not what ends a request here: the test tries once more.
 			}
 		};
-		std::thread first(request);
+		std::thread first(request, refusedToken);
 		const bool renews = firstWaits.tryWait(10000);
 		std::thread second([&request, &secondBegins]()
 		{
 			secondBegins.set();
-			request();
+			request(std::string());
 		});
 		(void) secondBegins.tryWait(10000);
 		std::this_thread::sleep_for(std::chrono::milliseconds(attempt));

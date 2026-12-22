@@ -31,6 +31,7 @@
 #include "Poco/Condition.h"
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
+#include "Poco/ThreadPool.h"
 #include "Poco/Timestamp.h"
 #include <atomic>
 #include <functional>
@@ -73,7 +74,7 @@ public:
 	explicit CannedServer(const Response& response):
 		_pState(std::make_shared<State>()),
 		_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
-		_server(new Factory(_pState), _socket, new Poco::Net::HTTPServerParams)
+		_server(new Factory(_pState), _threadPool, _socket, new Poco::Net::HTTPServerParams)
 	{
 		_pState->response = response;
 		_server.start();
@@ -86,14 +87,10 @@ public:
 
 	~CannedServer()
 	{
-		// Wakes the handlers that wait and waits until none runs.
+		// Wakes the handlers that wait, and waits for all threads.
 		_pState->stopping.set();
 		_server.stopAll(true);
-		Poco::Mutex::ScopedLock lock(_pState->activeMutex);
-		while (_pState->active > 0)
-		{
-			if (!_pState->idle.tryWait(_pState->activeMutex, 10000)) break;
-		}
+		_threadPool.joinAll();
 	}
 
 	static Response makeResponse(int status, const std::string& contentType, const std::string& body)
@@ -150,12 +147,12 @@ public:
 		/// Waits until count requests have arrived; false on timeout.
 	{
 		const Poco::Timestamp start;
-		Poco::Mutex::ScopedLock lock(_pState->activeMutex);
+		Poco::Mutex::ScopedLock lock(_pState->countMutex);
 		while (_pState->count.load() < count)
 		{
 			const long left = milliseconds - static_cast<long>(start.elapsed() / 1000);
 			if (left <= 0) return false;
-			(void) _pState->idle.tryWait(_pState->activeMutex, left);
+			(void) _pState->counted.tryWait(_pState->countMutex, left);
 		}
 		return true;
 	}
@@ -172,9 +169,8 @@ private:
 		Poco::Net::NameValueCollection headers;
 		Poco::Event arrived{Poco::Event::EVENT_MANUALRESET};
 		Poco::Event stopping{Poco::Event::EVENT_MANUALRESET};
-		Poco::Mutex activeMutex;
-		Poco::Condition idle;
-		int active = 0;
+		Poco::Mutex countMutex;
+		Poco::Condition counted;
 	};
 
 	class Handler: public Poco::Net::HTTPRequestHandler
@@ -187,10 +183,6 @@ private:
 
 		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
 		{
-			{
-				Poco::Mutex::ScopedLock lock(_pState->activeMutex);
-				++_pState->active;
-			}
 			try
 			{
 				serve(request, response);
@@ -198,9 +190,6 @@ private:
 			catch (...)
 			{
 			}
-			Poco::Mutex::ScopedLock lock(_pState->activeMutex);
-			--_pState->active;
-			_pState->idle.broadcast();
 		}
 
 	private:
@@ -224,9 +213,9 @@ private:
 				_pState->headers = request;
 			}
 			{
-				Poco::Mutex::ScopedLock lock(_pState->activeMutex);
+				Poco::Mutex::ScopedLock lock(_pState->countMutex);
 				++_pState->count;
-				_pState->idle.broadcast();
+				_pState->counted.broadcast();
 			}
 			_pState->arrived.set();
 
@@ -306,6 +295,7 @@ private:
 	CannedServer& operator = (const CannedServer&) = delete;
 
 	std::shared_ptr<State> _pState;
+	Poco::ThreadPool _threadPool;
 	Poco::Net::ServerSocket _socket;
 	Poco::Net::HTTPServer _server;
 };
@@ -314,7 +304,7 @@ private:
 inline CannedServer::CannedServer(const Responder& responder):
 	_pState(std::make_shared<State>()),
 	_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
-	_server(new Factory(_pState), _socket, new Poco::Net::HTTPServerParams)
+	_server(new Factory(_pState), _threadPool, _socket, new Poco::Net::HTTPServerParams)
 {
 	_pState->responder = responder;
 	_server.start();

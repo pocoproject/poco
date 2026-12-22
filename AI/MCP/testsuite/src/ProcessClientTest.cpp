@@ -438,6 +438,8 @@ void ProcessClientTest::testServerCollectedElsewhere()
 	int status = 0;
 	assertEqual(pid, ::waitpid(pid, &status, 0));
 	assertEqual(-1, client.close());
+	// One that was killed counts as running until its new parent collects it.
+	Poco::Thread::sleep(200);
 	assertTrue(Poco::Process::isRunning(lingering));
 	Poco::Process::kill(lingering);
 	// A second close returns the same.

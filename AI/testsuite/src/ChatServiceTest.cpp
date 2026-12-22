@@ -47,6 +47,7 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Runnable.h"
 #include "Poco/Thread.h"
+#include "Poco/ThreadPool.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Clock.h"
 #include "Poco/URI.h"
@@ -570,7 +571,7 @@ namespace
 		Host(ChatService& service, const ChatEndpoint::Params& params = ChatEndpoint::Params()):
 			_endpoint(service, params),
 			_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
-			_server(new EndpointFactory(_endpoint), _socket, new Poco::Net::HTTPServerParams)
+			_server(new EndpointFactory(_endpoint), _threadPool, _socket, new Poco::Net::HTTPServerParams)
 		{
 			_server.start();
 		}
@@ -578,6 +579,7 @@ namespace
 		~Host()
 		{
 			_server.stopAll(true);
+			_threadPool.joinAll();
 		}
 
 		Poco::UInt16 port() const
@@ -614,6 +616,7 @@ namespace
 
 	private:
 		ChatEndpoint _endpoint;
+		Poco::ThreadPool _threadPool;
 		Poco::Net::ServerSocket _socket;
 		Poco::Net::HTTPServer _server;
 	};
@@ -1330,9 +1333,11 @@ void ChatServiceTest::testProviderWithoutListing()
 	Turn turn(service, "alice", "c1");
 	Poco::Thread thread;
 	thread.start(turn);
-	assertTrue(pState->listingStarted.tryWait(10000));
-	assertEqual(1, service.cancel("alice", "c1"));
+	const bool started = pState->listingStarted.tryWait(10000);
+	const int cancelled = service.cancel("alice", "c1");
 	thread.join();
+	assertTrue(started);
+	assertEqual(1, cancelled);
 	assertEqual(std::string("done"), turn.events.types());
 	assertTrue(!service.providerStatus()[0].probed);
 	pState->releaseListings.set();
@@ -1699,9 +1704,11 @@ void ChatServiceTest::testCancelSearch()
 		Turn turn(service, "alice", "c1");
 		Poco::Thread thread;
 		thread.start(turn);
-		assertTrue(pState->listingStarted.tryWait(10000));
-		assertEqual(1, service.cancel("alice", "c1"));
+		const bool started = pState->listingStarted.tryWait(10000);
+		const int cancelled = service.cancel("alice", "c1");
 		thread.join();
+		assertTrue(started);
+		assertEqual(1, cancelled);
 		assertEqual(std::string("done"), turn.events.types());
 		assertEqual(std::string("cancelled"), turn.events.last()->getValue<std::string>("stopReason"));
 		assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
@@ -1734,11 +1741,13 @@ void ChatServiceTest::testCancelListing()
 		Turn turn(service, "alice", "c1");
 		Poco::Thread thread;
 		thread.start(turn);
-		assertTrue(server.waitForRequest(10000));
-		const Poco::Clock cancelled;
-		assertEqual(1, service.cancel("alice", "c1"));
+		const bool asked = server.waitForRequest(10000);
+		const Poco::Clock start;
+		const int cancelled = service.cancel("alice", "c1");
 		thread.join();
-		assertTrue(cancelled.elapsed() < 5*Poco::Clock::resolution());
+		assertTrue(start.elapsed() < 5*Poco::Clock::resolution());
+		assertTrue(asked);
+		assertEqual(1, cancelled);
 		assertEqual(std::string("done"), turn.events.types());
 		assertEqual(std::string("cancelled"), turn.events.last()->getValue<std::string>("stopReason"));
 		assertTrue(!service.providerStatus()[0].probed);
@@ -2844,6 +2853,8 @@ void ChatServiceTest::testEndpointCancel()
 
 void ChatServiceTest::testEndpointManage()
 {
+	EnvironmentGuard noAnthropicKey(ProviderSettings::keyVariable("anthropic"), "");
+	EnvironmentGuard noOpenAIKey(ProviderSettings::keyVariable("openai"), "");
 	auto pState = std::make_shared<FakeState>();
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), fakeParams(pState));
 	Host host(service);

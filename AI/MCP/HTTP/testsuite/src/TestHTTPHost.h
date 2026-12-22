@@ -41,7 +41,6 @@
 #include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Event.h"
-#include "Poco/Condition.h"
 #include "Poco/Mutex.h"
 #include <atomic>
 #include <functional>
@@ -113,18 +112,14 @@ public:
 		/// brings none, e.g. one for TLS.
 
 	void stop()
-		/// Stops the server and waits until no handler runs, so that none
-		/// outlives the host and the server it serves.
+		/// Stops the server and waits for its threads, so that none outlives
+		/// the host and the server it serves.
 	{
 		if (!_pHttpServer.isNull())
 		{
 			_state.stopping.set();
 			_pHttpServer->stopAll(true);
-			Poco::Mutex::ScopedLock lock(_state.activeMutex);
-			while (_state.active > 0)
-			{
-				if (!_state.idle.tryWait(_state.activeMutex, 10000)) break;
-			}
+			_threadPool.joinAll();
 			_pHttpServer = nullptr;
 		}
 	}
@@ -208,31 +203,6 @@ private:
 		std::vector<std::string> bodies;
 		std::vector<std::string> replies;
 		Poco::Event stopping{Poco::Event::EVENT_MANUALRESET};
-		Poco::Mutex activeMutex;
-		Poco::Condition idle;
-		int active = 0;
-	};
-
-	class ActiveGuard
-		/// Counts a running handler.
-	{
-	public:
-		explicit ActiveGuard(State& state):
-			_state(state)
-		{
-			Poco::Mutex::ScopedLock lock(_state.activeMutex);
-			++_state.active;
-		}
-
-		~ActiveGuard()
-		{
-			Poco::Mutex::ScopedLock lock(_state.activeMutex);
-			--_state.active;
-			_state.idle.broadcast();
-		}
-
-	private:
-		State& _state;
 	};
 
 	class Handler: public Poco::Net::HTTPRequestHandler
@@ -245,7 +215,6 @@ private:
 
 		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
 		{
-			ActiveGuard guard(_state);
 			++_state.requests;
 			{
 				Poco::FastMutex::ScopedLock lock(_state.mutex);
