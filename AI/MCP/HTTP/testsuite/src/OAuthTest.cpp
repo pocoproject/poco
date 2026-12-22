@@ -4091,6 +4091,128 @@ void OAuthTest::testRenewalDeadline()
 }
 
 
+void OAuthTest::testRenewalDuringSignIn()
+{
+	// A renewal waits for the user who signs in at that time, but no longer
+	// than its timeout.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
+	std::atomic<bool> isHeld{false};
+	Poco::Event asked;
+	Poco::Event answered;
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = Poco::Timespan(2, 0);
+	OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &isHeld, &asked, &answered](const std::string& url)
+	{
+		if (isHeld)
+		{
+			asked.set();
+			(void) answered.tryWait(30000);
+		}
+		return host.authorize(url);
+	});
+	oauth.authorize(401, "Bearer scope=\"read\"");
+	isHeld = true;
+	std::atomic<bool> hasEnded{false};
+	std::thread user([&oauth, &hasEnded]()
+	{
+		try
+		{
+			oauth.authorize(403, "Bearer error=\"insufficient_scope\", scope=\"write\"", oauth.accessToken());
+		}
+		catch (const OAuthException&)
+		{
+			hasEnded = true;
+		}
+		catch (const Poco::Exception&)
+		{
+			// Not the expected end: the test fails below.
+		}
+	});
+	const bool wasAsked = asked.tryWait(10000);
+	expire(oauth);
+	const Poco::Clock start;
+	oauth.renew();
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	const std::string accessToken = oauth.accessToken();
+	answered.set();
+	user.join();
+	assertTrue(wasAsked);
+	assertTrue(elapsed >= params.timeout.totalMicroseconds()*9/10);
+	assertTrue(elapsed < 20*Poco::Clock::resolution());
+	assertEqual(std::string(), accessToken);
+	assertEqual(std::string("refresh-1"), oauth.tokens().refreshToken);
+	// The tokens the application set meanwhile end the authorization.
+	assertTrue(hasEnded);
+}
+
+
+void OAuthTest::testRenewalBetweenSignIns()
+{
+	// Two sign-ins for more scopes follow one another while a renewal waits.
+	// The first brings a token: the renewal does not wait for the second user.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.expiresIn = 0;
+	});
+	std::atomic<int> users{0};
+	Poco::Event asked[2];
+	Poco::Event answered[2];
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = Poco::Timespan(20, 0);
+	OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &users, &asked, &answered](const std::string& url)
+	{
+		const int user = users++;
+		if (user > 0)
+		{
+			asked[user - 1].set();
+			(void) answered[user - 1].tryWait(30000);
+		}
+		return host.authorize(url);
+	});
+	oauth.authorize(401, "Bearer scope=\"read\"");
+	host.set([](Settings& settings) { settings.expiresIn = -1; });
+	std::atomic<int> failures{0};
+	const auto signIn = [&oauth, &failures](const std::string& scope)
+	{
+		try
+		{
+			oauth.authorize(403, "Bearer error=\"insufficient_scope\", scope=\"" + scope + "\"");
+		}
+		catch (const Poco::Exception&)
+		{
+			++failures;
+		}
+	};
+	std::thread first([&signIn]() { signIn("write"); });
+	const bool firstAsked = asked[0].tryWait(10000);
+	Poco::Event renewed;
+	std::thread renewal([&oauth, &renewed]()
+	{
+		oauth.renew();
+		renewed.set();
+	});
+	std::thread second([&signIn]() { signIn("admin"); });
+	Poco::Thread::sleep(200);
+	answered[0].set();
+	const bool secondAsked = asked[1].tryWait(10000);
+	const bool isRenewed = renewed.tryWait(10000);
+	const std::string accessToken = oauth.accessToken();
+	answered[1].set();
+	first.join();
+	second.join();
+	renewal.join();
+	assertTrue(firstAsked && secondAsked);
+	assertTrue(isRenewed);
+	assertEqual(std::string("token-2"), accessToken);
+	assertEqual(0, failures.load());
+}
+
+
 void OAuthTest::testRenewalEnded()
 {
 	// The user signs out, or the application sets other tokens, while a
@@ -4269,6 +4391,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalAfterFailure);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadata);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalDuringSignIn);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalBetweenSignIns);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalEnded);
 	CppUnit_addTest(pSuite, OAuthTest, testConcurrentRenewals);
 

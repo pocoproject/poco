@@ -104,6 +104,8 @@ public:
 	void testRenewalAfterFailure();
 	void testRenewalMetadata();
 	void testRenewalDeadline();
+	void testRenewalDuringSignIn();
+	void testRenewalBetweenSignIns();
 	void testRenewalEnded();
 	void testConcurrentRenewals();
 

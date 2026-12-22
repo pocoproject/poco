@@ -29,11 +29,12 @@
 #include "Poco/RandomStream.h"
 #include "Poco/SHA2Engine.h"
 #include "Poco/String.h"
+#include "Poco/Thread.h"
 #include <algorithm>
 #include <bit>
 #include <exception>
-#include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <utility>
@@ -142,6 +143,7 @@ namespace
 	const Poco::Timespan SHORTEST_WAIT(0, 1000);
 		/// The least time a read is given: a timeout of zero would wait
 		/// without a limit.
+	constexpr long LOCK_POLL_MILLISECONDS = 10;
 	const Poco::Timespan RENEWAL_PAUSE(60, 0);
 		/// How long after a renewal that failed no other is tried: an
 		/// authorization server that is out of order must not hold up every
@@ -936,16 +938,25 @@ void OAuthClient::renew()
 	}
 	const Poco::Clock deadline = Poco::Clock() + _params.timeout.totalMicroseconds();
 	flow.deadline = deadline;
+	const auto isNeeded = [this, &flow]()
+	{
+		// Another request may have brought a token meanwhile.
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		requireCurrent(flow);
+		return renewable();
+	};
 	try
 	{
-		const long wait = static_cast<long>(std::min<Poco::Int64>(timeLeft(deadline).totalMilliseconds(), std::numeric_limits<long>::max()));
-		Poco::FastMutex::ScopedLock flowLock(_flowMutex, wait);
+		// A timed lock would wait until a time of the wall clock, which may
+		// be set meanwhile.
+		while (!_flowMutex.tryLock())
 		{
-			// Another request may have renewed the token meanwhile.
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			requireCurrent(flow);
-			if (!renewable()) return;
+			(void) timeLeft(deadline);
+			Poco::Thread::sleep(LOCK_POLL_MILLISECONDS);
+			if (!isNeeded()) return;
 		}
+		const Poco::FastMutex::ScopedLock flowLock(_flowMutex, std::adopt_lock);
+		if (!isNeeded()) return;
 		Challenge remembered;
 		remembered.resourceMetadata = _resourceMetadata;
 		const Held held = discover(flow, remembered, std::string());
