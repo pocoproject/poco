@@ -14,6 +14,7 @@
 #include "Poco/Net/SSLException.h"
 #include "Poco/Net/X509Certificate.h"
 #include "Poco/Exception.h"
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -152,6 +153,36 @@ namespace
 		"BgkrBgEEAYOyAwEBAf8EAgUAMAoGCCqGSM49BAMCA0cAMEQCIF7a1bcXisbzwCPJ\n"
 		"NIKagjd078BL+Wq7PKToKKSm4umHAiA/MXyGMZZxbNkmXECpPRfjk7zkSSitwVh4\n"
 		"GGXd4zLOXg==\n"
+		"-----END CERTIFICATE-----\n");
+
+	// subject CN=test, subjectAltName DNS:xn--bcher-kva.example,
+	// DNS:*.xn--bcher-kva.example
+	const std::string ENCODED_IDN_CERT(
+		"-----BEGIN CERTIFICATE-----\n"
+		"MIIBszCCAVigAwIBAgIUWm+OAKnTMQtbK43UlnRcen29CHQwCgYIKoZIzj0EAwIw\n"
+		"DzENMAsGA1UEAwwEdGVzdDAgFw0yNjEyMjIxOTU0MDZaGA8yMTI2MTEyODE5NTQw\n"
+		"NlowDzENMAsGA1UEAwwEdGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABHEu\n"
+		"LW0wadbzx5pilD1lP3ZVIOpY5t/qdUuigWg7P/+4U8+pa7ZYYLrBfzwaemeGlvPB\n"
+		"ZVMY9e4tnLgJQcOr2QujgY8wgYwwHQYDVR0OBBYEFE2QuQN2SHwvRg4Ox6U5N9pa\n"
+		"9CkLMB8GA1UdIwQYMBaAFE2QuQN2SHwvRg4Ox6U5N9pa9CkLMA8GA1UdEwEB/wQF\n"
+		"MAMBAf8wOQYDVR0RBDIwMIIVeG4tLWJjaGVyLWt2YS5leGFtcGxlghcqLnhuLS1i\n"
+		"Y2hlci1rdmEuZXhhbXBsZTAKBggqhkjOPQQDAgNJADBGAiEAvEBZ7e2dZUJjCw6R\n"
+		"Xv97IBMgS+EU+yiN8T/r7JDsoH8CIQCizF8aox5Ub2SSmcq7SycSoLJoO06u1OuD\n"
+		"lgfEGUjaHQ==\n"
+		"-----END CERTIFICATE-----\n");
+
+	// subject CN=test, subjectAltName DNS:www.example.com<NUL>.attacker.example
+	const std::string EMBEDDED_NUL_CERT(
+		"-----BEGIN CERTIFICATE-----\n"
+		"MIIBozCCAUqgAwIBAgIUSE8pZD7YYOI4uNNWJ4SyK5c2QYgwCgYIKoZIzj0EAwIw\n"
+		"DzENMAsGA1UEAwwEdGVzdDAgFw0yNjEyMjIxOTU0MDZaGA8yMTI2MTEyODE5NTQw\n"
+		"NlowDzENMAsGA1UEAwwEdGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAaK\n"
+		"fm9RgxmzENulach2MJq4/mCqMWBhSdwJ0BzJKPNPdxZGqQW5W8ye5a53n3iPbTUA\n"
+		"GY/DoT502QJKKfVx4wmjgYEwfzAdBgNVHQ4EFgQUgTTNMt2XbAKLBk1LuxkTLISV\n"
+		"OGAwHwYDVR0jBBgwFoAUgTTNMt2XbAKLBk1LuxkTLISVOGAwDwYDVR0TAQH/BAUw\n"
+		"AwEB/zAsBgNVHREEJTAjgiF3d3cuZXhhbXBsZS5jb20ALmF0dGFja2VyLmV4YW1w\n"
+		"bGUwCgYIKoZIzj0EAwIDRwAwRAIgIPafJ5dM+oaC7Ij8u70iPxefu6oms0bSQjqs\n"
+		"F7Ol2dsCIDb8Zx8xqUOVaRlzOL41f/nDrfKp2Wk3pNPa8DgBpKmL\n"
 		"-----END CERTIFICATE-----\n");
 
 
@@ -308,6 +339,41 @@ void X509CertificateTest::testVerifyMovedFrom()
 }
 
 
+void X509CertificateTest::testVerifyInternationalizedName()
+{
+	// U+00FC and U+00DC in UTF-8
+	const std::string lower("b\xC3\xBC" "cher.example");
+	const std::string upper("B\xC3\x9C" "CHER.example");
+	assertTrue (verify(ENCODED_IDN_CERT, "xn--bcher-kva.example"));
+	assertTrue (verify(ENCODED_IDN_CERT, "XN--BCHER-KVA.example"));
+	assertTrue (verify(ENCODED_IDN_CERT, "www.xn--bcher-kva.example"));
+	assertTrue (verify(ENCODED_IDN_CERT, lower));
+	assertTrue (verify(ENCODED_IDN_CERT, upper));
+	assertTrue (verify(ENCODED_IDN_CERT, "www." + lower));
+	assertFalse (verify(ENCODED_IDN_CERT, "bucher.example"));
+	assertFalse (verify(ENCODED_IDN_CERT, "b\xC3\xB6" "cher.example"));
+	assertFalse (verify(ENCODED_IDN_CERT, "a.www." + lower));
+	assertFalse (verify(ENCODED_IDN_CERT, "*." + lower));
+	// a name that cannot be encoded: invalid UTF-8, a label that is too long
+	assertFalse (verify(ENCODED_IDN_CERT, "b\xFF" "cher.example"));
+	assertFalse (verify(ENCODED_IDN_CERT, std::string(100, 'a') + lower));
+
+	std::istringstream istr(ENCODED_IDN_CERT);
+	const X509Certificate cert(istr);
+	std::string commonName;
+	std::set<std::string> domainNames;
+	cert.extractNames(commonName, domainNames);
+	assertTrue (domainNames == std::set<std::string>({"xn--bcher-kva.example", "*.xn--bcher-kva.example"}));
+}
+
+
+void X509CertificateTest::testVerifyEmbeddedNulInCertificate()
+{
+	assertFalse (verify(EMBEDDED_NUL_CERT, "www.example.com"));
+	assertFalse (verify(EMBEDDED_NUL_CERT, "www.example.com.attacker.example"));
+}
+
+
 void X509CertificateTest::testInvalidCertificateExceptionName()
 {
 	assertEqual (std::string("Invalid certificate"), std::string(Poco::Net::InvalidCertificateException().name()));
@@ -342,6 +408,8 @@ CppUnit::Test* X509CertificateTest::suite()
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyIssuedCertificate);
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyIgnoresOtherCertificateErrors);
 	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyMovedFrom);
+	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyInternationalizedName);
+	CppUnit_addTest(pSuite, X509CertificateTest, testVerifyEmbeddedNulInCertificate);
 	CppUnit_addTest(pSuite, X509CertificateTest, testInvalidCertificateExceptionName);
 
 	return pSuite;

@@ -25,7 +25,9 @@
 #include "Poco/Buffer.h"
 #include "Poco/UnicodeConverter.h"
 #include "Poco/Format.h"
+#include "Poco/Net/DNS.h"
 #include "Poco/Net/IPAddress.h"
+#include "Poco/Net/NetException.h"
 #include <algorithm>
 #include <cstring>
 
@@ -45,10 +47,6 @@ namespace
 		{
 			if (std::strcmp(pExt->pszObjId, szOID_SUBJECT_ALT_NAME2) == 0)
 			{
-				DWORD flags(0);
-#if defined(CRYPT_DECODE_ENABLE_PUNYCODE_FLAG)
-				flags |= CRYPT_DECODE_ENABLE_PUNYCODE_FLAG;
-#endif
 				Poco::Buffer<char> buffer(256);
 				DWORD bufferSize = static_cast<DWORD>(buffer.sizeBytes());
 				BOOL rc = CryptDecodeObjectEx(
@@ -56,7 +54,7 @@ namespace
 						pExt->pszObjId,
 						pExt->Value.pbData,
 						pExt->Value.cbData,
-						flags,
+						0,
 						nullptr,
 						buffer.begin(),
 						&bufferSize);
@@ -68,7 +66,7 @@ namespace
 						pExt->pszObjId,
 						pExt->Value.pbData,
 						pExt->Value.cbData,
-						flags,
+						0,
 						nullptr,
 						buffer.begin(),
 						&bufferSize);
@@ -107,7 +105,7 @@ namespace
 
 	[[nodiscard]] std::set<std::string> subjectAltNameDNSNames(PCCERT_CONTEXT pCert)
 		/// Returns the DNS names of the subject alternative names
-		/// of the certificate, in UTF-8.
+		/// of the certificate, as encoded in the certificate.
 	{
 		std::set<std::string> domainNames;
 		forEachSubjectAltName(pCert, [&domainNames](const CERT_ALT_NAME_ENTRY& entry)
@@ -553,6 +551,19 @@ bool X509Certificate::verify(const Poco::Net::X509Certificate& certificate, cons
 	if (hostName.empty() || hostName.front() == '.' || hostName.find("..") != std::string::npos ||
 		hostName.find('\0') != std::string::npos || hostName.find('*') != std::string::npos)
 		return false;
+
+	if (DNS::isIDN(hostName))
+	{
+		// The names in a certificate are encoded.
+		try
+		{
+			return verify(certificate, DNS::encodeIDN(hostName));
+		}
+		catch (DNSException&)
+		{
+			return false;
+		}
+	}
 
 	IPAddress ip;
 	if (IPAddress::tryParse(hostName, ip))
