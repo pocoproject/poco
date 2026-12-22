@@ -57,6 +57,7 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/Mutex.h"
+#include "Poco/NumberFormatter.h"
 #include <atomic>
 #include <functional>
 #include <limits>
@@ -431,19 +432,15 @@ namespace
 			text << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
 			for (const auto& header: headers) text << header.first << ": " << header.second << "\r\n";
 			text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
-			const std::string bytes = text.str();
-			Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", _port));
-			socket.setReceiveTimeout(Poco::Timespan(10, 0));
-			socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-			Poco::Net::SocketStream stream(socket);
-			HTTPResponse response;
-			response.read(stream);
-			Answer answer;
-			answer.status = static_cast<int>(response.getStatus());
-			for (const auto& header: response) answer.headers.add(header.first, header.second);
-			Poco::StreamCopier::copyToString(stream, answer.body);
-			return answer;
+			return exchange(text.str());
 		}
+
+		[[nodiscard]] Answer exchange(const std::string& bytes) const;
+			/// Sends the bytes of a request at once, and returns the answer up
+			/// to the end of the connection. For a request that the server does
+			/// not read to its end: what comes after the server has closed the
+			/// connection resets it, and on Windows the client then loses the
+			/// answer.
 
 	private:
 		void start(const Poco::Net::HTTPRequestHandlerFactory::Ptr& pFactory, bool autoDecodeHeaders = false, const Poco::Timespan& timeout = Poco::Timespan(),
@@ -458,6 +455,22 @@ namespace
 	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
 	{
 		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
+	}
+
+
+	Answer Endpoint::exchange(const std::string& bytes) const
+	{
+		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", _port));
+		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+		Poco::Net::SocketStream stream(socket);
+		HTTPResponse response;
+		response.read(stream);
+		Answer answer;
+		answer.status = static_cast<int>(response.getStatus());
+		for (const auto& header: response) answer.headers.add(header.first, header.second);
+		Poco::StreamCopier::copyToString(stream, answer.body);
+		return answer;
 	}
 
 
@@ -816,11 +829,15 @@ void ServerTransportTest::testBodyLimit()
 	assertEqual(200, endpoint.send(HTTPRequest::HTTP_POST, headers, atLimit, "/mcp", true).status);
 
 	const std::string overLimit = request(Id(1), "tools/list", "{\"padding\":\"" + padding + "x\"}");
-	Answer answer = endpoint.post(overLimit, headers);
+	std::ostringstream head;
+	head << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+	for (const auto& header: headers) head << header.first << ": " << header.second << "\r\n";
+	Answer answer = endpoint.exchange(head.str() + "Content-Length: " + std::to_string(overLimit.size()) + "\r\n\r\n" + overLimit);
 	assertEqual(413, answer.status);
 	assertTrue(answer.body.empty());
 	assertEqual(std::string("close"), answer.headers.get("Connection"));
-	answer = endpoint.send(HTTPRequest::HTTP_POST, headers, overLimit, "/mcp", true);
+	const std::string size = Poco::NumberFormatter::formatHex(static_cast<Poco::UInt64>(overLimit.size()));
+	answer = endpoint.exchange(head.str() + "Transfer-Encoding: chunked\r\n\r\n" + size + "\r\n" + overLimit + "\r\n0\r\n\r\n");
 	assertEqual(413, answer.status);
 	assertEqual(std::string("close"), answer.headers.get("Connection"));
 
@@ -2272,7 +2289,7 @@ void ServerTransportTest::testRepliesWhenLogChannelThrows()
 	Answer answer = endpoint.post(list, headersOf("tools/call"));
 	assertEqual(400, answer.status);
 	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
-	assertEqual(413, endpoint.post(list + std::string(params.maxMessageSize, ' '), headersOf("tools/list")).status);
+	assertEqual(413, endpoint.postBytes(list + std::string(params.maxMessageSize, ' '), headersOf("tools/list")).status);
 
 	Endpoint decoding(server, params, true);
 	answer = decoding.post(list, headersOf("tools/list"));
