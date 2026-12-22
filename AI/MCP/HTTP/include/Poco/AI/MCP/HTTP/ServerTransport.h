@@ -97,7 +97,9 @@ class AIMCPHTTP_API ServerTransport
 	///     characters than printable ASCII and tabs is refused, also in the
 	///     Mcp-Param header of an argument without a value; a value in the
 	///     base64 form is decoded first; an integer argument is compared as a
-	///     number.
+	///     number. An argument that no header can carry, which is a number
+	///     with a fraction, an integer beyond 2^53-1, an array or an object,
+	///     needs none, and does not match one that is sent for it.
 	///     A mismatch gets 400 with HEADER_MISMATCH. A header value with a
 	///     control character other than a tab does not reach the transport:
 	///     the HTTP server refuses the request with 400 and no message.

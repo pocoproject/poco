@@ -1104,6 +1104,42 @@ void ServerTransportTest::testParamHeaders()
 }
 
 
+void ServerTransportTest::testParamWithoutHeaderForm()
+{
+	// No header can carry these values: one that is sent anyway does not
+	// match, and the tool does not run. Without a header the call passes.
+	Server server;
+	buildServer(server);
+	std::atomic<int> calls{0};
+	const auto count = [&calls](const Object::Ptr&)
+	{
+		++calls;
+		return ToolResult();
+	};
+	server.registerTool("limit", "", parse("{\"type\":\"object\",\"properties\":{\"rows\":{\"type\":\"integer\",\"x-mcp-header\":\"Rows\"}}}"), count);
+	Endpoint endpoint(server);
+
+	int passed = 0;
+	const std::string values[] = {"1.5", "9007199254740992", "-9007199254740992", "18446744073709551615", "1e300", "[1]", "{\"a\":1}"};
+	for (const std::string& value: values)
+	{
+		const std::string call = request(Id(1), "tools/call", "{\"name\":\"limit\",\"arguments\":{\"rows\":" + value + "}}");
+		NameValueCollection headers = headersOf("tools/call", "limit");
+		assertEqual(200, endpoint.post(call, headers).status);
+		assertEqual(++passed, calls.load());
+		for (const std::string& sent: {value, std::string("1")})
+		{
+			headers.set("Mcp-Param-Rows", sent);
+			const Answer answer = endpoint.post(call, headers);
+			assertEqual(400, answer.status);
+			assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+			assertEqual(1, answer.message()->getValue<int>("id"));
+			assertEqual(passed, calls.load());
+		}
+	}
+}
+
+
 void ServerTransportTest::testEncodedWords()
 {
 	Server server;
@@ -2087,6 +2123,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyBrokeOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyCannotBeRead);
 	CppUnit_addTest(pSuite, ServerTransportTest, testParamHeaders);
+	CppUnit_addTest(pSuite, ServerTransportTest, testParamWithoutHeaderForm);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEncodedWords);
 	CppUnit_addTest(pSuite, ServerTransportTest, testDecodedHeadersRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testMismatchLogEscapesHeaderName);

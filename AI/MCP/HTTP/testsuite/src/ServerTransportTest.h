@@ -37,6 +37,7 @@ public:
 	void testBodyBrokeOff();
 	void testBodyCannotBeRead();
 	void testParamHeaders();
+	void testParamWithoutHeaderForm();
 	void testEncodedWords();
 	void testDecodedHeadersRefused();
 	void testMismatchLogEscapesHeaderName();

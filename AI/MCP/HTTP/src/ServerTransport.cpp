@@ -291,7 +291,8 @@ namespace
 		/// Checks the Mcp-Param headers of a tool call against the arguments
 		/// the input schema of the tool marks with x-mcp-header. A parameter
 		/// without a value needs no header, and a header for it is checked
-		/// for its characters only.
+		/// for its characters only. A value that no header can carry needs
+		/// none either, but a header for it is a mismatch.
 	{
 		if (pParams.isNull() || !pParams->get("name").isString()) return std::string();
 		const std::optional<Tool> tool = server.findTool(pParams->getValue<std::string>("name"));
@@ -320,12 +321,13 @@ namespace
 			}
 			const Poco::Dynamic::Var value = valueAt(pArguments, annotation.path);
 			std::string rendered;
-			if (!renderParam(value, rendered)) continue;
+			const bool hasForm = renderParam(value, rendered);
+			if (!hasForm && (!sent || value.isEmpty())) continue;
 			if (!sent)
 			{
 				return "the request has no " + name + " header";
 			}
-			if (!sameParam(annotation, value, rendered, decoded))
+			if (!hasForm || !sameParam(annotation, value, rendered, decoded))
 			{
 				return "the " + name + " header does not match the argument";
 			}
