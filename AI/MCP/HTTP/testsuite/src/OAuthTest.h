@@ -63,6 +63,10 @@ public:
 	void testClientForgotten();
 	void testRegistrationKept();
 	void testTokensSetMeanwhile();
+	void testTokensSetDuringRefresh();
+	void testClientSetMeanwhile();
+	void testForgetMeanwhile();
+	void testForgetEndsWaitingRequest();
 	void testAnswerCutShort();
 	void testResourceOfEndpoint();
 	void testParamsRefused();

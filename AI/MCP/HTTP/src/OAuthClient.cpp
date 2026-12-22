@@ -71,6 +71,19 @@ struct OAuthClient::Server
 };
 
 
+struct OAuthClient::Flow
+	/// One authorization, from its beginning to its tokens.
+{
+	Poco::UInt64 generation = 0;
+		/// The generation of what the client holds when it began.
+	Server server;
+	std::string resource;
+		/// The resource the token is for.
+	std::string scope;
+		/// The scopes to ask the user for.
+};
+
+
 struct OAuthClient::Refusal
 	/// The answer of a token endpoint that refuses a grant.
 {
@@ -96,8 +109,6 @@ struct OAuthClient::Held
 struct OAuthClient::Attempt
 	/// One request of an authorization to the user.
 {
-	std::string resource;
-	std::string scope;
 	std::string verifier;
 		/// The PKCE code verifier.
 	std::string state;
@@ -720,6 +731,7 @@ OAuthClient::Tokens OAuthClient::tokens() const
 void OAuthClient::setTokens(const Tokens& tokens)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	++_generation;
 	_tokens = tokens;
 	_requestedScopes = words(tokens.scope);
 	// Nothing is known of what the server made of these.
@@ -737,6 +749,7 @@ OAuthClient::Registration OAuthClient::registeredClient() const
 void OAuthClient::setRegisteredClient(const Registration& registration)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	++_generation;
 	_registered = registration;
 }
 
@@ -748,10 +761,11 @@ void OAuthClient::accepted(const std::string& accessToken)
 }
 
 
-bool OAuthClient::unregister(const Registration& client)
+bool OAuthClient::unregister(const Flow& flow, const Registration& client)
 {
 	// Only what the client registered itself can be registered again.
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	requireCurrent(flow);
 	if (_registered.clientId.empty() || _registered.issuer != client.issuer || _registered.clientId != client.clientId) return false;
 	_registered = Registration();
 	return true;
@@ -761,10 +775,20 @@ bool OAuthClient::unregister(const Registration& client)
 void OAuthClient::forget()
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	++_generation;
 	_tokens = Tokens();
 	_registered = Registration();
 	_requestedScopes.clear();
 	_refreshed.clear();
+}
+
+
+void OAuthClient::requireCurrent(const Flow& flow) const
+{
+	if (_generation != flow.generation)
+	{
+		throw OAuthException("The authorization has ended", "the application has dropped or replaced the tokens or the client id");
+	}
 }
 
 
@@ -808,7 +832,14 @@ Poco::URI OAuthClient::locate(const std::string& url, const std::string& what) c
 
 void OAuthClient::authorize(int status, const std::string& challenge, const std::string& refusedToken)
 {
-	Poco::FastMutex::ScopedLock flow(_flowMutex);
+	// Before the wait for another authorization: a request that waits when
+	// the user signs out must not have the user sign in again.
+	Flow flow;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		flow.generation = _generation;
+	}
+	Poco::FastMutex::ScopedLock flowLock(_flowMutex);
 
 	const std::map<std::string, std::string> parameters = bearerChallenge(challenge);
 	Challenge asked;
@@ -830,14 +861,14 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	{
 		throw OAuthException("The metadata of the MCP server names no authorization server");
 	}
-	const Server server = serverMetadata(issuers.front());
-	std::string resource = text(pResource, "resource");
+	flow.server = serverMetadata(issuers.front());
+	flow.resource = text(pResource, "resource");
 	// The endpoint, without what names no resource and may be a secret.
-	if (resource.empty()) resource = redacted(_endpoint);
+	if (flow.resource.empty()) flow.resource = redacted(_endpoint);
 
-	const Held held = heldFor(server, refusedToken);
-	const std::string scope = scopesFor(held.requestedScopes, asked, pResource, server);
-	Registration client = registration(server, scope);
+	const Held held = heldFor(flow, refusedToken);
+	flow.scope = scopesFor(held.requestedScopes, asked, pResource, flow.server);
+	Registration client = registration(flow);
 
 	// A token that has expired, or that the server takes no more, is
 	// renewed without the user where the client has a refresh token. A
@@ -846,12 +877,12 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	if (!insufficient && !held.refreshedInVain && !held.tokens.refreshToken.empty())
 	{
 		Refusal refusal;
-		if (refresh(server, client, resource, held.tokens, refusal)) return;
+		if (refresh(flow, client, held.tokens, refusal)) return;
 		// The authorization server knows the client no more, which
 		// registered itself: it registers again before the user is asked.
-		if (refusal.error == "invalid_client" && unregister(client)) client = registration(server, scope);
+		if (refusal.error == "invalid_client" && unregister(flow, client)) client = registration(flow);
 	}
-	authorizeUser(server, client, resource, scope);
+	authorizeUser(flow, client);
 }
 
 
@@ -867,10 +898,11 @@ bool OAuthClient::replaced(const Challenge& challenge, bool insufficient, const 
 }
 
 
-OAuthClient::Held OAuthClient::heldFor(const Server& server, const std::string& refusedToken)
+OAuthClient::Held OAuthClient::heldFor(const Flow& flow, const std::string& refusedToken)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	if (_tokens.issuer != server.issuer)
+	requireCurrent(flow);
+	if (_tokens.issuer != flow.server.issuer)
 	{
 		// Tokens of another authorization server are of no use here, and their
 		// refresh token must not be shown to this one.
@@ -878,7 +910,7 @@ OAuthClient::Held OAuthClient::heldFor(const Server& server, const std::string& 
 		_requestedScopes.clear();
 		_refreshed.clear();
 	}
-	if (!_registered.issuer.empty() && _registered.issuer != server.issuer) _registered = Registration();
+	if (!_registered.issuer.empty() && _registered.issuer != flow.server.issuer) _registered = Registration();
 	Held held;
 	held.tokens = _tokens;
 	held.requestedScopes = _requestedScopes;
@@ -1024,8 +1056,9 @@ OAuthClient::Server OAuthClient::serverMetadata(const std::string& issuer) const
 }
 
 
-OAuthClient::Registration OAuthClient::registration(const Server& server, const std::string& scope)
+OAuthClient::Registration OAuthClient::registration(const Flow& flow)
 {
+	const Server& server = flow.server;
 	// A client the application registered with this authorization server
 	// comes first; one registered with another is of no use here.
 	for (const Registration& known: _params.registrations)
@@ -1042,6 +1075,7 @@ OAuthClient::Registration OAuthClient::registration(const Server& server, const 
 	}
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
+		requireCurrent(flow);
 		if (_registered.issuer == server.issuer && !_registered.clientId.empty()) return _registered;
 	}
 	if (!_params.dynamicRegistration || server.registrationEndpoint.empty())
@@ -1052,10 +1086,10 @@ OAuthClient::Registration OAuthClient::registration(const Server& server, const 
 	Request request;
 	request.method = Poco::Net::HTTPRequest::HTTP_POST;
 	request.uri = locate(server.registrationEndpoint, "The registration endpoint");
-	request.body = registrationDocument(_params, scope);
+	request.body = registrationDocument(_params, flow.scope);
 	request.contentType = "application/json";
 	Answer answer = send(_params, request);
-	if (!scope.empty() && isClientError(answer.status))
+	if (!flow.scope.empty() && isClientError(answer.status))
 	{
 		// Some servers hold a client to the scopes it registered, others
 		// refuse a registration that names scopes, or one of these.
@@ -1074,72 +1108,83 @@ OAuthClient::Registration OAuthClient::registration(const Server& server, const 
 	registered.clientSecret = text(pRegistered, "client_secret");
 	registered.tokenEndpointAuthMethod = text(pRegistered, "token_endpoint_auth_method");
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	requireCurrent(flow);
 	_registered = registered;
 	return registered;
 }
 
 
-bool OAuthClient::refresh(const Server& server, const Registration& client, const std::string& resource, const Tokens& held, Refusal& refusal)
+bool OAuthClient::refresh(const Flow& flow, const Registration& client, const Tokens& held, Refusal& refusal)
 {
 	// With the refresh token the authorization began with, whose issuer was
 	// checked: not with one the application has given the client meanwhile.
 	std::map<std::string, std::string> grant;
 	grant["grant_type"] = "refresh_token";
 	grant["refresh_token"] = held.refreshToken;
-	grant["resource"] = resource;
-	if (requestTokens(server, client, grant, held.scope, refusal)) return true;
+	grant["resource"] = flow.resource;
+	if (requestTokens(flow, client, grant, held.scope, refusal)) return true;
 
 	// The authorization server refuses the refresh token: it is of no use
 	// any more, and the user is asked again. Any other failure, an
 	// authorization server that is down for a moment, leaves the refresh
 	// token as good as it was, and ends the request with its exception.
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	requireCurrent(flow);
 	_tokens = Tokens();
 	_refreshed.clear();
 	return false;
 }
 
 
-void OAuthClient::authorizeUser(const Server& server, const Registration& client, const std::string& resource, const std::string& scope)
+void OAuthClient::authorizeUser(const Flow& flow, const Registration& client)
 {
 	// The verifier stays with the client, which proves with it at the token
 	// endpoint that the code is its own; the state tells the answer to this
 	// request from any other.
 	Attempt attempt;
-	attempt.resource = resource;
-	attempt.scope = scope;
 	attempt.verifier = randomText(VERIFIER_BYTES);
 	attempt.state = randomText(STATE_BYTES);
-	const std::string answer = _handler(authorizationURL(server, client, attempt).toString());
+	const std::string url = authorizationURL(flow, client, attempt).toString();
+	{
+		// A user who has signed out is not sent to sign in.
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		requireCurrent(flow);
+	}
+	const std::string answer = _handler(url);
 
 	std::map<std::string, std::string> grant;
 	grant["grant_type"] = "authorization_code";
-	grant["code"] = authorizationCode(answer, server, attempt);
+	grant["code"] = authorizationCode(answer, flow.server, attempt);
 	grant["redirect_uri"] = _params.redirectURI;
 	grant["code_verifier"] = attempt.verifier;
-	grant["resource"] = resource;
+	grant["resource"] = flow.resource;
+	{
+		// The tokens would be thrown away.
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		requireCurrent(flow);
+	}
 	Refusal refusal;
-	if (!requestTokens(server, client, grant, scope, refusal))
+	if (!requestTokens(flow, client, grant, flow.scope, refusal))
 	{
 		// The next authorization registers the client again.
-		if (refusal.error == "invalid_client") (void) unregister(client);
+		if (refusal.error == "invalid_client") (void) unregister(flow, client);
 		throw OAuthException("The authorization server issued no token", refusal.reason);
 	}
 }
 
 
-Poco::URI OAuthClient::authorizationURL(const Server& server, const Registration& client, const Attempt& attempt) const
+Poco::URI OAuthClient::authorizationURL(const Flow& flow, const Registration& client, const Attempt& attempt) const
 {
-	Poco::URI authorization = locate(server.authorizationEndpoint, "The authorization endpoint");
+	Poco::URI authorization = locate(flow.server.authorizationEndpoint, "The authorization endpoint");
 	authorization.addQueryParameter("response_type", "code");
 	authorization.addQueryParameter("client_id", client.clientId);
 	authorization.addQueryParameter("redirect_uri", _params.redirectURI);
 	authorization.addQueryParameter("state", attempt.state);
 	authorization.addQueryParameter("code_challenge", base64URL(sha256(attempt.verifier)));
 	authorization.addQueryParameter("code_challenge_method", "S256");
-	authorization.addQueryParameter("resource", attempt.resource);
-	if (!attempt.scope.empty()) authorization.addQueryParameter("scope", attempt.scope);
-	if (_params.consentPrompt && contains(words(attempt.scope), OFFLINE_ACCESS)) authorization.addQueryParameter("prompt", "consent");
+	authorization.addQueryParameter("resource", flow.resource);
+	if (!flow.scope.empty()) authorization.addQueryParameter("scope", flow.scope);
+	if (_params.consentPrompt && contains(words(flow.scope), OFFLINE_ACCESS)) authorization.addQueryParameter("prompt", "consent");
 	return authorization;
 }
 
@@ -1192,13 +1237,13 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 }
 
 
-bool OAuthClient::requestTokens(const Server& server, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal)
+bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal)
 {
 	std::map<std::string, std::string> fields(grant);
 	Request request;
 	request.method = Poco::Net::HTTPRequest::HTTP_POST;
-	request.authorization = clientAuthorization(client, server.authMethods, fields);
-	request.uri = locate(server.tokenEndpoint, "The token endpoint");
+	request.authorization = clientAuthorization(client, flow.server.authMethods, fields);
+	request.uri = locate(flow.server.tokenEndpoint, "The token endpoint");
 	request.body = form(fields);
 	request.contentType = "application/x-www-form-urlencoded";
 	const Answer answer = send(_params, request);
@@ -1214,9 +1259,10 @@ bool OAuthClient::requestTokens(const Server& server, const Registration& client
 		}
 		throw OAuthException("The authorization server issued no token", failure(answer));
 	}
-	Tokens tokens = issuedTokens(pTokens, server.issuer, scope);
+	Tokens tokens = issuedTokens(pTokens, flow.server.issuer, scope);
 
 	Poco::FastMutex::ScopedLock lock(_mutex);
+	requireCurrent(flow);
 	const bool refreshed = grant.contains("refresh_token");
 	// A refresh that issues no new refresh token leaves the old one good.
 	if (tokens.refreshToken.empty() && refreshed) tokens.refreshToken = grant.at("refresh_token");

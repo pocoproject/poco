@@ -352,6 +352,9 @@ namespace
 		std::function<void ()> onRegister;
 			/// Called while a client waits for the answer to its
 			/// registration; set before the requests begin.
+		std::function<void ()> onToken;
+			/// Called while a client waits for the answer of the token
+			/// endpoint; set before the requests begin.
 		std::function<void ()> onRefuse;
 			/// Called for every request the MCP endpoint refuses; set before
 			/// the requests begin.
@@ -532,6 +535,7 @@ namespace
 			Fields fields;
 			for (const auto& field: form) fields[field.first] = field.second;
 			fields["authorization"] = request.get("Authorization", "");
+			if (onToken) onToken();
 
 			Poco::FastMutex::ScopedLock lock(mutex);
 			tokenRequests.push_back(fields);
@@ -2607,7 +2611,8 @@ void OAuthTest::testTokensSetMeanwhile()
 
 	// While an authorization is under way, here at the registration of the
 	// client, the application gives the client the tokens of another
-	// authorization server: their refresh token is not sent to this one.
+	// authorization server: they stay, and their refresh token is not sent to
+	// this one.
 	const std::shared_ptr<OAuthClient> pSecond = host.oauth();
 	pSecond->setTokens(tokens);
 	host.onRegister = [&pSecond]()
@@ -2618,15 +2623,208 @@ void OAuthTest::testTokensSetMeanwhile()
 		foreign.issuer = "https://auth.example.com";
 		pSecond->setTokens(foreign);
 	};
-	pSecond->authorize(401, "Bearer scope=\"read\"", tokens.accessToken);
-	assertEqual(host.issuer(), pSecond->tokens().issuer);
+	try
+	{
+		pSecond->authorize(401, "Bearer scope=\"read\"", tokens.accessToken);
+		fail("tokens the application sets must end an authorization");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(std::string("foreign-access"), pSecond->tokens().accessToken);
+	assertEqual(std::string(""), pSecond->registeredClient().clientId);
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(2, host.registrations);
-	for (Fields& request: host.tokenRequests)
+	assertEqual(std::size_t(1), host.tokenRequests.size());
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testTokensSetDuringRefresh()
+{
+	// Whether the authorization server grants the refresh or refuses it, the
+	// tokens the application sets meanwhile stay.
+	for (const bool refuses: {false, true})
 	{
-		assertTrue(request["refresh_token"] != "foreign-refresh");
+		std::shared_ptr<OAuthClient> pOAuth;
+		std::atomic<bool> refreshing{false};
+		AuthorizationHost host;
+		host.set([refuses](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.refreshFails = refuses;
+		});
+		host.onToken = [&pOAuth, &refreshing]()
+		{
+			if (!refreshing) return;
+			OAuthClient::Tokens tokens;
+			tokens.accessToken = "given";
+			pOAuth->setTokens(tokens);
+		};
+		pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		refreshing = true;
+		try
+		{
+			pOAuth->authorize(401, "Bearer scope=\"read\"", pOAuth->accessToken());
+			fail("tokens the application sets must end a refresh");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::string("given"), pOAuth->tokens().accessToken);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(2), host.tokenRequests.size());
+		assertEqual(std::size_t(1), host.authorizations.size());
 	}
-	assertEqual(std::string("refresh-1"), host.tokenRequests.back()["refresh_token"]);
+}
+
+
+void OAuthTest::testClientSetMeanwhile()
+{
+	// Tokens are good for the client id they were issued to: those of an
+	// authorization under way are not kept with another one.
+	std::shared_ptr<OAuthClient> pOAuth;
+	OAuthClient::Registration given;
+	given.clientId = "given";
+	AuthorizationHost host;
+	given.issuer = host.issuer();
+	host.onToken = [&pOAuth, &given]() { pOAuth->setRegisteredClient(given); };
+	pOAuth = host.oauth();
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		fail("a client id the application sets must end an authorization");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(given.clientId, pOAuth->registeredClient().clientId);
+	assertEqual(std::string(""), pOAuth->tokens().accessToken);
+}
+
+
+void OAuthTest::testForgetMeanwhile()
+{
+	// The user signs out while the client signs in: that authorization ends
+	// before its next step, and nothing of it stays.
+	struct Case
+	{
+		std::string moment;
+		std::size_t authorizations;
+		std::size_t tokenRequests;
+	};
+	const Case cases[] = {
+		{"registration", 0, 0},
+		{"consent", 1, 0},
+		{"token", 1, 1}
+	};
+	for (const Case& testCase: cases)
+	{
+		std::shared_ptr<OAuthClient> pOAuth;
+		std::atomic<bool> signsOut{true};
+		const auto reached = [&pOAuth, &signsOut, &testCase](const std::string& moment)
+		{
+			if (signsOut && moment == testCase.moment) pOAuth->forget();
+		};
+		AuthorizationHost host;
+		host.onRegister = [&reached]() { reached("registration"); };
+		host.onToken = [&reached]() { reached("token"); };
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &reached](const std::string& url)
+		{
+			reached("consent");
+			return host.authorize(url);
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		try
+		{
+			(void) client.listTools();
+			fail("a client that forgets its tokens must end an authorization: " + testCase.moment);
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::string(""), pOAuth->tokens().accessToken);
+		assertEqual(std::string(""), pOAuth->registeredClient().clientId);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(testCase.authorizations, host.authorizations.size());
+			assertEqual(testCase.tokenRequests, host.tokenRequests.size());
+			assertEqual(std::size_t(1), host.bearers.size());
+		}
+
+		// The next request has the user sign in.
+		signsOut = false;
+		assertEqual(std::size_t(1), client.listTools().size());
+	}
+}
+
+
+void OAuthTest::testForgetEndsWaitingRequest()
+{
+	// One request renews the token, another one waits for it, and the user
+	// signs out: neither has the user sign in again. A second request that
+	// begins after that may do so, and the test tries once more.
+	constexpr int ATTEMPTS = 20;
+	for (int attempt = 0; attempt < ATTEMPTS; ++attempt)
+	{
+		std::atomic<bool> renewing{false};
+		std::atomic<int> ended{0};
+		Poco::Event firstWaits;
+		Poco::Event secondBegins;
+		Poco::Event signedOut;
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.refreshTokens = true; });
+		host.onToken = [&renewing, &firstWaits, &signedOut]()
+		{
+			if (!renewing) return;
+			firstWaits.set();
+			(void) signedOut.tryWait(10000);
+		};
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		const std::string refusedToken = pOAuth->accessToken();
+		renewing = true;
+		const auto request = [&pOAuth, &refusedToken, &ended]()
+		{
+			try
+			{
+				pOAuth->authorize(401, "Bearer scope=\"read\"", refusedToken);
+			}
+			catch (const OAuthException&)
+			{
+				++ended;
+			}
+			catch (const Poco::Exception&)
+			{
+				// Not what ends a request here: the test tries once more.
+			}
+		};
+		std::thread first(request);
+		const bool renews = firstWaits.tryWait(10000);
+		std::thread second([&request, &secondBegins]()
+		{
+			secondBegins.set();
+			request();
+		});
+		(void) secondBegins.tryWait(10000);
+		pOAuth->forget();
+		signedOut.set();
+		first.join();
+		second.join();
+		assertTrue(renews);
+		if (ended == 2)
+		{
+			assertEqual(std::string(""), pOAuth->tokens().accessToken);
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(1), host.authorizations.size());
+			return;
+		}
+	}
+	fail("a request that waits for another must end when the user signs out");
 }
 
 
@@ -3112,6 +3310,10 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testClientForgotten);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationKept);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensSetMeanwhile);
+	CppUnit_addTest(pSuite, OAuthTest, testTokensSetDuringRefresh);
+	CppUnit_addTest(pSuite, OAuthTest, testClientSetMeanwhile);
+	CppUnit_addTest(pSuite, OAuthTest, testForgetMeanwhile);
+	CppUnit_addTest(pSuite, OAuthTest, testForgetEndsWaitingRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testAnswerCutShort);
 	CppUnit_addTest(pSuite, OAuthTest, testResourceOfEndpoint);
 	CppUnit_addTest(pSuite, OAuthTest, testParamsRefused);

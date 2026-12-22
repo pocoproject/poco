@@ -25,6 +25,7 @@
 #include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
+#include "Poco/Types.h"
 #include "Poco/URI.h"
 #include <chrono>
 #include <cstddef>
@@ -115,7 +116,10 @@ class AIMCPHTTP_API OAuthClient
 	/// A client serves one MCP endpoint. Its methods may be called from any
 	/// thread; one authorization runs at a time, and a request that was
 	/// refused with a token another request has replaced meanwhile gets the
-	/// new one without another authorization.
+	/// new one without another authorization. forget(), setTokens() and
+	/// setRegisteredClient() do not wait for an authorization that has begun,
+	/// and win over it: what it gets is thrown away, and it ends with an
+	/// OAuthException.
 {
 public:
 	static constexpr std::size_t DEFAULT_MAX_RESPONSE_SIZE = 256*1024;
@@ -285,8 +289,10 @@ public:
 		/// server refuses although the client just got it with its refresh
 		/// token has the user asked.
 		///
-		/// Throws OAuthException if the authorization fails, and passes on
-		/// the exceptions of the requests it makes and of the handler.
+		/// Throws OAuthException if the authorization fails, or if forget(),
+		/// setTokens() or setRegisteredClient() is called before it is done,
+		/// and passes on the exceptions of the requests it makes and of the
+		/// handler.
 
 	void accepted(const std::string& accessToken);
 		/// Tells the client that the MCP server served a request with the
@@ -300,7 +306,8 @@ public:
 	void setTokens(const Tokens& tokens);
 		/// Gives the client tokens it got earlier. A refresh token is used
 		/// with the authorization server that is its issuer, and with no
-		/// other: tokens without their issuer are not refreshed.
+		/// other: tokens without their issuer are not refreshed. Ends an
+		/// authorization that has begun.
 
 	[[nodiscard]] Registration registeredClient() const;
 		/// Returns the client id the client got by registering itself with
@@ -310,14 +317,18 @@ public:
 		/// Gives the client a client id it got by registering itself
 		/// earlier. It is used with the authorization server that is its
 		/// issuer, and the client registers itself again if that server
-		/// knows the client id no more.
+		/// knows the client id no more. Ends an authorization that has
+		/// begun.
 
 	void forget();
 		/// Drops the tokens, and the client id the client registered itself.
+		/// Ends an authorization that has begun, also one that waits for
+		/// another, so that none of them signs the user in again.
 
 private:
 	struct Challenge;
 	struct Server;
+	struct Flow;
 	struct Refusal;
 	struct Held;
 	struct Attempt;
@@ -327,21 +338,27 @@ private:
 	[[nodiscard]] bool replaced(const Challenge& challenge, bool insufficient, const std::string& refusedToken) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Challenge& challenge) const;
 	[[nodiscard]] Server serverMetadata(const std::string& issuer) const;
-	[[nodiscard]] Held heldFor(const Server& server, const std::string& refusedToken);
-	[[nodiscard]] Registration registration(const Server& server, const std::string& scope);
-	[[nodiscard]] bool unregister(const Registration& client);
-	[[nodiscard]] bool refresh(const Server& server, const Registration& client, const std::string& resource, const Tokens& held, Refusal& refusal);
+	void requireCurrent(const Flow& flow) const;
+		/// Throws if forget(), setTokens() or setRegisteredClient() has been
+		/// called since the authorization began. Called with _mutex locked.
+	[[nodiscard]] Held heldFor(const Flow& flow, const std::string& refusedToken);
+	[[nodiscard]] Registration registration(const Flow& flow);
+	[[nodiscard]] bool unregister(const Flow& flow, const Registration& client);
+	[[nodiscard]] bool refresh(const Flow& flow, const Registration& client, const Tokens& held, Refusal& refusal);
 	[[nodiscard]] std::string scopesFor(const std::vector<std::string>& requested, const Challenge& challenge, const Poco::JSON::Object::Ptr& pResource, const Server& server) const;
-	void authorizeUser(const Server& server, const Registration& client, const std::string& resource, const std::string& scope);
-	[[nodiscard]] Poco::URI authorizationURL(const Server& server, const Registration& client, const Attempt& attempt) const;
+	void authorizeUser(const Flow& flow, const Registration& client);
+	[[nodiscard]] Poco::URI authorizationURL(const Flow& flow, const Registration& client, const Attempt& attempt) const;
 	[[nodiscard]] std::string authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt) const;
-	[[nodiscard]] bool requestTokens(const Server& server, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal);
+	[[nodiscard]] bool requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, Refusal& refusal);
 
 	const Poco::URI _endpoint;
 	const Params _params;
 	const AuthorizationHandler _handler;
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _flowMutex;
+	Poco::UInt64 _generation = 0;
+		/// Counts what the application changes. An authorization keeps its
+		/// result only if the count is still that of its beginning.
 	Tokens _tokens;
 	Registration _registered;
 	std::string _refreshed;
