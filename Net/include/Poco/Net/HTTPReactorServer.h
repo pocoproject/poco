@@ -26,6 +26,7 @@ namespace Poco::Net {
 
 
 class HTTPReactorServerSession;
+class HTTPRequestFraming;
 
 
 class Net_API HTTPReactorServer
@@ -128,21 +129,6 @@ public:
 	[[nodiscard]] int queuedRequests() const;
 		/// Returns the number of requests that wait for a handler thread.
 
-	void onMessage(const TcpReactorConnectionPtr& conn);
-		/// The receive callback of every connection. Handles every complete
-		/// request in the buffer of the connection, in order, up to a WebSocket
-		/// upgrade. While output of a response is kept, the next request
-		/// waits until that output is sent. With handler threads, it passes
-		/// the first request and the buffer to one of them instead.
-		///
-		/// After a response that ends the connection, because the request,
-		/// the response or the server parameters do not keep it alive, no
-		/// further request is handled: the connection ends through
-		/// TCPReactorServerConnection::closeAfterResponse(). An exception
-		/// of the handler factory or the handler closes the connection at
-		/// once, after the error response if one is sent, or, without
-		/// handler threads and with output kept, after that output.
-
 	[[noreturn]] void onError(const Poco::Exception& ex);
 		/// Rethrows ex preserving its dynamic type, so callers up the stack can
 		/// classify the failure. Called in the receive callback, so this
@@ -152,10 +138,29 @@ public:
 
 private:
 	void setUpAcceptedConnections();
-		/// Sets the accept callback, which gives an accepted connection
-		/// HTTPServerParams::getTimeout() as send timeout if the parameters
-		/// set no send timeout, and without handler threads makes its socket
-		/// non-blocking, with one read per readable event.
+		/// Sets the accept callback, which gives an accepted connection its
+		/// receive callback. If the parameters set no send timeout, it also sets
+		/// HTTPServerParams::getTimeout() as send timeout. Without handler threads,
+		/// it makes the socket non-blocking, with one read per readable event.
+
+	void onMessage(const TcpReactorConnectionPtr& conn, const std::shared_ptr<HTTPRequestFraming>& pFraming);
+		/// The receive callback of every connection. Handles every complete
+		/// request in the buffer of the connection, in order, up to a WebSocket
+		/// upgrade. While output of a response is kept, the next request
+		/// waits until that output is sent. With handler threads, it passes
+		/// the first request and the buffer to one of them instead.
+		/// pFraming keeps the position in that buffer; only the thread that
+		/// uses the buffer uses it.
+		///
+		/// After a response that ends the connection, because the request,
+		/// the response or the server parameters do not keep it alive, no
+		/// further request is handled: the connection ends through
+		/// TCPReactorServerConnection::closeAfterResponse(). An exception
+		/// of the handler factory or the handler closes the connection at
+		/// once, after the error response if one is sent, or, without
+		/// handler threads and with output kept, after that output. A
+		/// request with malformed framing closes it in the same way,
+		/// without an error response.
 
 	[[nodiscard]] bool handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
 		/// Creates the handler for the complete request of session, calls it and

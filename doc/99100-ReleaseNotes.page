@@ -733,6 +733,13 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5378 <*Poco::Net::HTTPServer::stopAll()*> stops only the connections of its own server,
     also when servers share an <*HTTPRequestHandlerFactory*>: call it for each server. The
     connections of an <*HTTPServer*> ignore a <*serverStopped*> event from another sender.
+  - GH #5378 <*Poco::Net::HTTPReactorServer::onMessage()*> is private.
+  - GH #5903 <*Poco::Net::HTTPReactorServer*> closes the connection as soon as the header of a
+    request is complete if a field name has an invalid character, a field is over the limits,
+    there are too many fields, or the length of the body is not valid or not unique. Before it
+    calls the request handler, it also refuses a first line without a request, a chunk size line
+    with anything but white space or an extension after the size, a control character in the
+    extension, and a CR or LF in the trailer that is not part of a CR LF.
   - GH #5903 <*Poco::Net::HTTPRequest::read()*> requires the method, the URI and the version in
     one line, and a LF after every CR in and before that line. <*HTTPRequest::read()*> and
     <*HTTPResponse::read()*> refuse a header that ends with a CR and another character.

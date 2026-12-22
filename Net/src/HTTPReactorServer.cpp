@@ -10,9 +10,11 @@
 #include "Poco/Delegate.h"
 #include "Poco/Exception.h"
 #include "Poco/Notification.h"
+#include "HTTPRequestFraming.h"
 #include "SocketWait.h"
 #include "WebSocketHandshake.h"
 #include <cstring>
+#include <memory>
 #include <utility>
 
 namespace Poco::Net {
@@ -136,11 +138,6 @@ HTTPReactorServer::HTTPReactorServer(const SocketAddress& address, HTTPServerPar
 {
 	_pParams = pParams;
 	_pFactory = pFactory;
-	_tcpReactorServer.setRecvMessageCallback(
-		[this](const TcpReactorConnectionPtr& conn)
-		{
-			this->onMessage(conn);
-		});
 	const int handlerThreads = _pParams->getHandlerThreads();
 	if (handlerThreads > 0)
 	{
@@ -185,13 +182,13 @@ int HTTPReactorServer::queuedRequests() const
 }
 
 
-void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn)
+void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std::shared_ptr<HTTPRequestFraming>& pFraming)
 {
 	try
 	{
 		if (_pCenter != nullptr)
 		{
-			auto pSession = std::make_unique<HTTPReactorServerSession>(*conn, _pParams);
+			auto pSession = std::make_unique<HTTPReactorServerSession>(*conn, pFraming, _pParams);
 			if (!pSession->checkRequestComplete()) return;
 			conn->holdBuffer();
 			_pCenter->postNotification(Poco::makeAuto<RequestNotification>(conn, std::move(pSession)));
@@ -208,7 +205,7 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn)
 				conn->suspendUntilWritable();
 				return;
 			}
-			HTTPReactorServerSession session(*conn, _pParams);
+			HTTPReactorServerSession session(*conn, pFraming, _pParams);
 			if (!session.checkRequestComplete()) break;
 			if (!handleRequest(conn, session)) break;
 		}
@@ -228,22 +225,16 @@ void HTTPReactorServer::onRequest(const AutoPtr<RequestNotification>& pNf)
 	{
 		HandlerSocket handlerSocket(_serverStopped, pConnection->socket());
 		if (_stopped) return;
-		{
-			std::unique_ptr<HTTPReactorServerSession> pSession = pRequest->takeSession();
-			if (!handleRequest(pConnection, *pSession)) return;
-		}
+		std::unique_ptr<HTTPReactorServerSession> pSession = pRequest->takeSession();
+		if (!handleRequest(pConnection, *pSession)) return;
 		// This thread still holds the buffer.
 		do
 		{
 			if (_stopped) return;
-			if (!pConnection->buffer().empty())
+			if (pSession->checkRequestComplete())
 			{
-				auto pSession = std::make_unique<HTTPReactorServerSession>(*pConnection, _pParams);
-				if (pSession->checkRequestComplete())
-				{
-					_pCenter->postNotification(Poco::makeAuto<RequestNotification>(pConnection, std::move(pSession)));
-					return;
-				}
+				_pCenter->postNotification(Poco::makeAuto<RequestNotification>(pConnection, std::move(pSession)));
+				return;
 			}
 		}
 		while (pConnection->appendReceivedOrRelease());
@@ -344,6 +335,12 @@ void HTTPReactorServer::setUpAcceptedConnections()
 	_tcpReactorServer.setAcceptCallback(
 		[this](const TcpReactorConnectionPtr& conn)
 		{
+			// A request can arrive in several reads: its framing lives as long as the buffer.
+			conn->setRecvMessageCallback(
+				[this, pFraming = std::make_shared<HTTPRequestFraming>()](const TcpReactorConnectionPtr& pConnection)
+				{
+					onMessage(pConnection, pFraming);
+				});
 			StreamSocket socket = conn->socket();
 			if (_pParams->getSendTimeout().totalMicroseconds() == 0 && _pParams->getTimeout().totalMicroseconds() > 0)
 			{

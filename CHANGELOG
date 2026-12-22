@@ -445,9 +445,12 @@ Breaking Changes:
   release notes.
 - GH #5378 Poco::Net::HTTPReactorServer without handler threads: request.socket() is non-blocking,
   HTTPServerResponse::sendFile() can return before the file is sent, and stop() discards the output
-  that is kept. HTTPServer::stopAll() stops only the
+  that is kept. HTTPReactorServer::onMessage() is private. HTTPServer::stopAll() stops only the
   connections of its own server, also when servers share a request handler factory. See the
   release notes.
+- GH #5903 Poco::Net::HTTPReactorServer closes the connection of a request with a malformed header
+  or Content-Length at once. HTTPRequest::read() requires the method, the URI and the version in
+  one line, and a LF after every CR. See the release notes.
 
 Security Fixes:
 

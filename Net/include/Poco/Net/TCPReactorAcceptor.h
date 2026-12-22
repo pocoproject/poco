@@ -46,7 +46,8 @@ public:
 	void setAcceptCallback(const AcceptCallback& cb)
 		/// Sets the callback that is asked whether a connection that has
 		/// just been accepted is taken. A connection that it declines is
-		/// closed at once and never served.
+		/// closed at once and never served. The callback can set limits and
+		/// callbacks of the connection, which replace those of the acceptor.
 	{
 		_acceptCallback = cb;
 	}

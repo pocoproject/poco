@@ -21,6 +21,13 @@ public:
 	void testCheckRequestCompleteChunkedMissingCRLF();
 	void testChunkExtensionHighByte();
 	void testCheckRequestCompleteBareLF();
+	void testCheckRequestCompleteBareCR();
+	void testCheckRequestCompleteBlankRequestLine();
+	void testCheckRequestCompleteHeaderLimits();
+	void testCheckRequestCompleteFieldsRefused();
+	void testCheckRequestCompleteLargestSizes();
+	void testRequestAppendedByteByByte();
+	void testCheckedBytesNotReadAgain();
 	void testHeaderStreamLongLine();
 	void testCheckRequestCompleteContentLength();
 	void testCheckRequestCompleteContentLengthIncomplete();

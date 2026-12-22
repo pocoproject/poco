@@ -2300,6 +2300,50 @@ void HTTPReactorServerTest::testMalformedRequestBehindValidOneCloses()
 }
 
 
+void HTTPReactorServerTest::testMalformedFramingEndsConnection()
+{
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	const std::string headers[] = {"Host: x\r\n\rX: y\r\n", "Content-Length: 5x\r\n"};
+	for (const std::string& header: headers)
+	{
+		// The client does not close: the receive timeout fails the test.
+		std::string data;
+		if (!exchange(srv.port(), "POST / HTTP/1.1\r\n" + header + "\r\n", data))
+			fail("connection left open: " + header, __LINE__, __FILE__);
+		assertTrue (data.empty());
+	}
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testBodyInOneByteChunks()
+{
+	// Below the maximum pending request size. The time limit requires that the
+	// check of the request continues after each read where it stopped.
+	constexpr std::size_t REQUEST_SIZE = 8 * 1024 * 1024;
+	const Poco::Timespan limit(10, 0);
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	std::string request("POST /keepalive HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n");
+	while (request.size() < REQUEST_SIZE) request += "1\r\nA\r\n";
+	request += "0\r\n\r\n";
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	s.setReceiveTimeout(limit);
+	const Poco::Clock start;
+	sendAll(s, request);
+	std::string data;
+	assertTrue (receiveInOrder(s, {"HTTP/1.1 200", "keep-alive"}, data));
+	assertTrue (start.elapsed() < limit.totalMicroseconds());
+
+	s.close();
+	srv.stop();
+}
+
+
 void HTTPReactorServerTest::testNoRequestHandledAfterConnectionClose()
 {
 	HTTPServerParams::Ptr pParams = new HTTPServerParams;
@@ -2839,6 +2883,49 @@ void HTTPReactorServerTest::testRequestReceivedWhileHandled()
 }
 
 
+void HTTPReactorServerTest::testRequestReceivedInPartWhileHandled()
+{
+	Poco::SharedPtr<GatedRequestHandlerFactory> pFactory = new GatedRequestHandlerFactory;
+	Gate& gate = pFactory->gate();
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), pFactory);
+	GateGuard gateGuard(gate.open);
+	srv.start();
+
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, postRequest("req-1", "", "/wait"));
+	assertTrue (waitForCondition([&] { return gate.entered == 1; }, 5000));
+	sendAll(s, "POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nre");
+	// After these round trips the part is read.
+	Poco::Net::StreamSocket other = openKeepAliveConnection(srv.port(), 2);
+
+	gate.open.set();
+	assertTrue (waitForCondition([&] { return gate.returned == 1; }, 5000));
+	std::string data;
+	assertTrue (receiveInOrder(s, {"HTTP/1.1 200", "req-1"}, data));
+	gate.open.reset();
+	// Requests that hold every handler thread: none is left that uses the
+	// buffer of the first connection, so the reactor thread has it again.
+	std::vector<Poco::Net::StreamSocket> waiting;
+	for (int i = 0; i < _handlerThreads; ++i)
+	{
+		waiting.push_back(connectClient(srv.port()));
+		sendAll(waiting.back(), postRequest("wait", "", "/wait"));
+	}
+	assertTrue (waitForCondition([&] { return gate.entered == 1 + _handlerThreads; }, 5000));
+
+	sendAll(s, "q-2\r\n0\r\n\r\n" + postRequest("req-3"));
+	assertTrue (waitForCondition([&] { return srv.queuedRequests() == 1; }, 5000));
+	gate.open.set();
+	s.shutdownSend();
+	assertTrue (readToEnd(s, data));
+	assertTrue (countOf(data, "HTTP/1.1 200") == 3);
+	assertTrue (inOrder(data, {"req-1", "req-2", "req-3"}));
+
+	other.close();
+	srv.stop();
+}
+
+
 void HTTPReactorServerTest::testRequestsThenSendingSideClosed()
 {
 	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
@@ -3372,8 +3459,8 @@ void HTTPReactorServerTest::testHandlerThrowsAfterKeptResponse()
 
 void HTTPReactorServerTest::testRequestErrorAfterKeptResponse()
 {
-	// Only the body stream of the handler rejects the trailer: it has a bare LF.
-	slowClientReceivesResponse("POST /readbody/0 HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX: a\nb\r\n\r\n", PATTERN_BODY_SIZE);
+	// Only the body stream of the handler rejects the trailer: the field name is too long.
+	slowClientReceivesResponse("POST /readbody/0 HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n" + std::string(300, 'X') + ": a\r\n\r\n", PATTERN_BODY_SIZE);
 }
 
 
@@ -3763,6 +3850,8 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testPipelinedRequestsAnsweredInOrder);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testPipelinedRequestsSplitOverReads);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testMalformedRequestBehindValidOneCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testMalformedFramingEndsConnection);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testBodyInOneByteChunks);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testNoRequestHandledAfterConnectionClose);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testDataAfterConnectionCloseDiscarded);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testKeepAliveDisabledEndsConnection);
@@ -3859,6 +3948,9 @@ CppUnit::Test* HTTPReactorServerHandlerThreadsTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testPipelinedRequestsAnsweredInOrder);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testPipelinedRequestsSplitOverReads);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testMalformedRequestBehindValidOneCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testMalformedFramingEndsConnection);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testBodyInOneByteChunks);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testRequestReceivedInPartWhileHandled);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testNoRequestHandledAfterConnectionClose);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testDataAfterConnectionCloseDiscarded);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testKeepAliveDisabledEndsConnection);
