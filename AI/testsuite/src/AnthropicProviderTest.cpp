@@ -47,6 +47,7 @@
 #include "Poco/Format.h"
 #include "Poco/String.h"
 #include "Poco/Timestamp.h"
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -71,6 +72,10 @@ using SessionFactory = LLMProvider::SessionFactory;
 namespace
 {
 	const std::string SSE("text/event-stream");
+
+	constexpr std::array<long, 2> CANCEL_DELAYS{0, 200};
+		/// The time in milliseconds between the event a test waits for and the
+		/// cancel: the cancel meets a call that still runs, and one that waits.
 
 
 	class SilentSession: public Poco::Net::HTTPClientSession
@@ -1544,26 +1549,30 @@ void AnthropicProviderTest::testCancelBeforeHeaders()
 
 void AnthropicProviderTest::testCancelDuringStream()
 {
-	// The stream stops after its text; the cancel comes while the call waits
-	// for the rest.
+	// The stream stops after its text and the server keeps the connection: the
+	// cancel ends the call, also once the call waits for the rest.
 	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
 	response.pauseAt = response.body.find("event: content_block_stop");
 	response.keepConnection = true;
-	CannedServer server(response);
-	AnthropicProvider provider(params(server.baseUrl()));
-	ChatThread chat(provider, userRequest("Hi"));
-	assertTrue(chat.events.textArrived.tryWait(10000));
-	const Poco::Timestamp cancelled;
-	chat.cancellation.cancel();
-	chat.join();
-	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
-	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
-	assertTrue(chat.error.empty());
-	assertEqual(0, chat.events.errors());
-	// What arrived before the cancel stays reported: the first piece at
-	// least, the second too if it came before the cancel.
-	const std::string text = chat.events.text();
-	assertTrue(text == "Hel" || text == "Hello");
+	for (const long delay: CANCEL_DELAYS)
+	{
+		CannedServer server(response);
+		AnthropicProvider provider(params(server.baseUrl()));
+		ChatThread chat(provider, userRequest("Hi"));
+		assertTrue(chat.events.textArrived.tryWait(10000));
+		Poco::Thread::sleep(delay);
+		const Poco::Timestamp cancelled;
+		chat.cancellation.cancel();
+		chat.join();
+		assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+		assertTrue(chat.error.empty());
+		assertEqual(0, chat.events.errors());
+		// What arrived before the cancel stays reported: the first piece at
+		// least, the second too if it came before the cancel.
+		const std::string text = chat.events.text();
+		assertTrue(text == "Hel" || text == "Hello");
+	}
 }
 
 
@@ -1635,7 +1644,7 @@ void AnthropicProviderTest::testCancelDuringUpload()
 {
 	// The server reads nothing of a large request: the cancel ends the call
 	// while it is still sending, also once the buffers are full and a send waits.
-	for (const long delay: {0L, 200L})
+	for (const long delay: CANCEL_DELAYS)
 	{
 		CannedServer::Response response;
 		response.stallBeforeBody = true;
@@ -1870,7 +1879,7 @@ void AnthropicProviderTest::testCancelBlockedReadOverTLS()
 	// The cancel ends the read of the answer and does not wait for it, also
 	// once the read waits and holds the TLS connection.
 #if defined(POCO_AI_TEST_NETSSL)
-	for (const long delay: {0L, 200L})
+	for (const long delay: CANCEL_DELAYS)
 	{
 		EventStreamServer server(EventStreamServer::Mode::SILENT);
 		AnthropicProvider provider = httpsProvider(server.port());

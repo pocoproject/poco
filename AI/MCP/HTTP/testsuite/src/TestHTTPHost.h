@@ -84,7 +84,7 @@ public:
 		FAULT_STREAM_STAYS,     /// Sends the reply on an event stream, and keeps the stream open
 		FAULT_STREAM_HALF_ENDS, /// Sends the reply on an event stream and half of the end of the stream, and keeps it open
 		FAULT_TRICKLE_HEAD,     /// Sends the head of an answer one byte every 20 ms
-		FAULT_STALL_HEAD,       /// Sends the begin of a head after 1.6 seconds, then nothing
+		FAULT_STALL_HEAD,       /// Sends the beginning of a head after 1.6 seconds, then nothing
 		FAULT_CONTINUE_FLOOD,   /// Sends a 100 Continue every 100 ms, and no answer
 		FAULT_TRICKLE_CHUNK,    /// Sends the size line of the first chunk one byte every 20 ms
 		FAULT_TRICKLE_STREAM,   /// Sends an event stream, and the size line of its second chunk one byte every 20 ms
@@ -524,7 +524,7 @@ private:
 		}
 
 		static void stallHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping);
-			/// Sends the begin of a head after 1.6 seconds, and keeps the
+			/// Sends the beginning of a head after 1.6 seconds, and keeps the
 			/// connection without the rest, for 10 seconds at most.
 
 		static void sendEventChunk(Poco::Net::HTTPServerRequest& request, const std::string& message, const std::string& end);
