@@ -192,9 +192,10 @@ public:
 		///
 		/// A turn that has no model yet, or no server for a base URL with a
 		/// placeholder, first asks the provider for its models. When another
-		/// caller is asking it already, the turn waits for the answer instead,
-		/// and asks only if that caller is cancelled. A question takes at most
-		/// the probe timeout for each server (see Params::probeTimeout).
+		/// caller is asking it already with the same settings, the turn waits
+		/// for the answer instead, and asks only if that caller is cancelled.
+		/// A question takes at most the probe timeout for each server (see
+		/// Params::probeTimeout).
 		///
 		/// Only a provider of the same API takes an appended turn back: a host
 		/// that keeps a conversation while the provider may change keeps the

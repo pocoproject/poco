@@ -3122,7 +3122,8 @@ void ChatServiceTest::testCancelAskingTurn()
 void ChatServiceTest::testSettingsChangeDuringWait()
 {
 	// The settings change while a turn waits: like the turn that asks, it goes
-	// on with those it began with. The next turn uses the present ones.
+	// on with those it began with. The next turn uses the present ones, and
+	// does not wait for the answer to the others.
 	for (const ProviderSettings& ollama: providersToAsk())
 	{
 		auto pState = std::make_shared<FakeState>();
@@ -3136,17 +3137,24 @@ void ChatServiceTest::testSettingsChangeDuringWait()
 		ProviderSettings changed = ollama;
 		changed.baseUrl = "http://elsewhere.test/v1";
 		service.configure({changed});
+		{
+			Poco::FastMutex::ScopedLock lock(pState->mutex);
+			pState->holdListings = false;
+		}
+		std::future<Events> next = startTurn(service, "carol");
+		const bool ended = next.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
 		pState->releaseListings.set();
 		assertTrue(asked);
 		assertTrue(waited);
+		assertTrue(ended);
+		assertEqual(std::string("text,done"), next.get().types());
 		assertEqual(std::string("text,done"), asker.get().types());
 		assertEqual(std::string("text,done"), waiting.get().types());
-		const std::vector<std::string> before = pState->called();
-		assertEqual(std::size_t(2), before.size());
-		assertEqual(before[0], before[1]);
-		assertTrue(before[0].find("elsewhere.test") == std::string::npos);
-		assertEqual(std::string("text,done"), startTurn(service, "carol").get().types());
-		assertEqual(std::string("http://elsewhere.test/v1|m1"), pState->called().back());
+		const std::vector<std::string> calls = pState->called();
+		assertEqual(std::size_t(3), calls.size());
+		assertEqual(std::string("http://elsewhere.test/v1|m1"), calls[0]);
+		assertEqual(calls[1], calls[2]);
+		assertTrue(calls[1].find("elsewhere.test") == std::string::npos);
 	}
 }
 
