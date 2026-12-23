@@ -162,22 +162,28 @@ namespace
 		/// Keeps the text of the messages logged through it.
 	{
 	public:
-		void log(const Poco::Message& message) override
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			_text += message.getText() + "\n";
-		}
+		void log(const Poco::Message& message) override;
 
-		[[nodiscard]] std::string text() const
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			return _text;
-		}
+		[[nodiscard]] std::string text() const;
 
 	private:
 		mutable Poco::FastMutex _mutex;
 		std::string _text;
 	};
+
+
+	void CapturingChannel::log(const Poco::Message& message)
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		_text += message.getText() + "\n";
+	}
+
+
+	std::string CapturingChannel::text() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _text;
+	}
 
 
 	class FailingChannel: public Poco::Channel
@@ -200,29 +206,35 @@ namespace
 	{
 	public:
 		TrickleBuffer() = delete;
-		TrickleBuffer(const std::string& text, std::size_t piece):
-			_text(text),
-			_piece(piece)
-		{
-		}
+		TrickleBuffer(const std::string& text, std::size_t piece);
 
 	protected:
-		[[nodiscard]] int_type underflow() override
-		{
-			if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
-			if (_offset >= _text.size()) return traits_type::eof();
-			const std::size_t n = std::min(_piece, _text.size() - _offset);
-			char* pBegin = &_text[_offset];
-			setg(pBegin, pBegin, pBegin + n);
-			_offset += n;
-			return traits_type::to_int_type(*gptr());
-		}
+		[[nodiscard]] int_type underflow() override;
 
 	private:
 		std::string _text;
 		std::size_t _piece;
 		std::size_t _offset = 0;
 	};
+
+
+	TrickleBuffer::TrickleBuffer(const std::string& text, std::size_t piece):
+		_text(text),
+		_piece(piece)
+	{
+	}
+
+
+	TrickleBuffer::int_type TrickleBuffer::underflow()
+	{
+		if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
+		if (_offset >= _text.size()) return traits_type::eof();
+		const std::size_t n = std::min(_piece, _text.size() - _offset);
+		char* pBegin = &_text[_offset];
+		setg(pBegin, pBegin, pBegin + n);
+		_offset += n;
+		return traits_type::to_int_type(*gptr());
+	}
 
 
 	[[nodiscard]] std::vector<std::string> events(const std::string& stream, bool& cut, std::size_t piece = 0)
@@ -437,51 +449,16 @@ namespace
 		TrickleServer& operator = (const TrickleServer&) = delete;
 		TrickleServer& operator = (TrickleServer&&) = delete;
 
-		[[nodiscard]] Poco::UInt16 port() const
-		{
-			return _listener.address().port();
-		}
+		[[nodiscard]] Poco::UInt16 port() const;
 
-		void join()
+		void join();
 			/// Waits until the server has ended.
-		{
-			if (!_joined)
-			{
-				_thread.join();
-				_joined = true;
-			}
-		}
 
-		[[nodiscard]] bool closedByAlert() const
+		[[nodiscard]] bool closedByAlert() const;
 			/// Returns true if the client ended the connection with a
 			/// close_notify alert. Valid after join().
-		{
-			return _closedByAlert;
-		}
 
-		void run() override
-		{
-			try
-			{
-				if (!_listener.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return;
-				Poco::Net::SecureStreamSocket socket(_listener.acceptConnection());
-				socket.setReceiveTimeout(Poco::Timespan(10, 0));
-				std::string head;
-				char c = 0;
-				while (head.find("\r\n\r\n") == std::string::npos && socket.receiveBytes(&c, 1) == 1)
-				{
-					head += c;
-				}
-				const int n = trickle(socket, _start);
-				// A TCP close also reads as 0; only a close_notify alert lets
-				// shutdown() return 1.
-				_closedByAlert = (n == 0 && socket.shutdown() == 1);
-			}
-			catch (const Poco::Exception&)
-			{
-				// The client has ended the connection.
-			}
-		}
+		void run() override;
 
 	private:
 		[[nodiscard]] static int trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start);
@@ -514,6 +491,53 @@ namespace
 		catch (...)
 		{
 			poco_unexpected();
+		}
+	}
+
+
+	Poco::UInt16 TrickleServer::port() const
+	{
+		return _listener.address().port();
+	}
+
+
+	void TrickleServer::join()
+	{
+		if (!_joined)
+		{
+			_thread.join();
+			_joined = true;
+		}
+	}
+
+
+	bool TrickleServer::closedByAlert() const
+	{
+		return _closedByAlert;
+	}
+
+
+	void TrickleServer::run()
+	{
+		try
+		{
+			if (!_listener.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return;
+			Poco::Net::SecureStreamSocket socket(_listener.acceptConnection());
+			socket.setReceiveTimeout(Poco::Timespan(10, 0));
+			std::string head;
+			char c = 0;
+			while (head.find("\r\n\r\n") == std::string::npos && socket.receiveBytes(&c, 1) == 1)
+			{
+				head += c;
+			}
+			const int n = trickle(socket, _start);
+			// A TCP close also reads as 0; only a close_notify alert lets
+			// shutdown() return 1.
+			_closedByAlert = (n == 0 && socket.shutdown() == 1);
+		}
+		catch (const Poco::Exception&)
+		{
+			// The client has ended the connection.
 		}
 	}
 

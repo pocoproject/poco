@@ -290,129 +290,45 @@ namespace
 		/// the browser, with authorize().
 	{
 	public:
-		AuthorizationHost()
-		{
-			server.registerTool("echo", "Echo.", nullptr, [](const Object::Ptr& pArgs)
-			{
-				ToolResult result;
-				result.addText(pArgs->optValue<std::string>("message", ""));
-				return result;
-			});
-			Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
-			_port = socket.address().port();
-			Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
-			pParams->setAutoDecodeHeaders(false);
-			_pServer = std::make_unique<Poco::Net::HTTPServer>(new Factory(*this), _threadPool, socket, pParams);
-			_pServer->start();
-		}
+		AuthorizationHost();
 
 		AuthorizationHost(const AuthorizationHost&) = delete;
 		AuthorizationHost(AuthorizationHost&&) = delete;
 		AuthorizationHost& operator = (const AuthorizationHost&) = delete;
 		AuthorizationHost& operator = (AuthorizationHost&&) = delete;
 
-		~AuthorizationHost()
-		{
-			_released.set();
-			_pServer->stopAll(true);
-			// The threads of the server outlive it: no handler may use the
-			// members of the host after they are gone.
-			_threadPool.joinAll();
-		}
+		~AuthorizationHost();
 
-		[[nodiscard]] std::string base() const
-		{
-			return "http://127.0.0.1:" + std::to_string(_port);
-		}
+		[[nodiscard]] std::string base() const;
 
-		[[nodiscard]] std::string endpoint() const
-		{
-			return base() + "/mcp";
-		}
+		[[nodiscard]] std::string endpoint() const;
 
-		[[nodiscard]] std::string issuer() const
-		{
-			return base() + settings.issuerPath;
-		}
+		[[nodiscard]] std::string issuer() const;
 
-		[[nodiscard]] std::string authorize(const std::string& authorizationURL)
+		[[nodiscard]] std::string authorize(const std::string& authorizationURL);
 			/// What a browser brings back from the authorization server: the
 			/// redirect URI with the code, or what the settings ask for.
 			/// Throws a TimeoutException, as a handler that waits in vain, if
 			/// the server does not know the client id, or if the client did
 			/// not register the redirect URI: it does not send the browser
 			/// back then (RFC 6749, section 4.1.2.1).
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			const Poco::URI uri(authorizationURL);
-			Fields request;
-			for (const auto& parameter: uri.getQueryParameters()) request[parameter.first] = parameter.second;
-			authorizations.push_back(request);
-			if (!sendsBack(request["client_id"], request["redirect_uri"])) throw Poco::TimeoutException("The browser did not come back");
-			if (settings.remembersConsent)
-			{
-				Fields& client = _clients[request["client_id"]];
-				if (!client.contains("granted") || request["prompt"] == "consent") client["granted"] = request["scope"];
-				request["scope"] = client["granted"];
-			}
-			const std::string code = "code-" + std::to_string(authorizations.size());
-			_codes[code] = request;
 
-			Poco::URI redirect(settings.redirectTo.empty() ? request["redirect_uri"] : settings.redirectTo);
-			std::string error = settings.redirectError;
-			if (settings.registeredScopesOnly && !includes(_clients[request["client_id"]]["scope"], request["scope"])) error = "invalid_scope";
-			// Not every OpenID provider goes without a nonce.
-			if (includes(request["scope"], "openid") && request["nonce"].empty()) error = "invalid_request";
-			if (error.empty())
-			{
-				if (!settings.noCode) redirect.addQueryParameter("code", code);
-			}
-			else
-			{
-				redirect.addQueryParameter("error", error);
-				redirect.addQueryParameter("error_description", "refused by the test");
-			}
-			if (!settings.noState) redirect.addQueryParameter("state", settings.wrongState ? "another" : request["state"]);
-			if (settings.issuerInResponse == "right") redirect.addQueryParameter("iss", issuer());
-			else if (settings.issuerInResponse == "wrong") redirect.addQueryParameter("iss", issuer() + "/");
-			return redirect.toString();
-		}
-
-		void set(const std::function<void (Settings&)>& change)
+		void set(const std::function<void (Settings&)>& change);
 			/// Changes the settings, which the threads of the server read.
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			change(settings);
-		}
 
-		void revoke(const std::string& token)
+		void revoke(const std::string& token);
 			/// Has the MCP endpoint take a token no more.
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			_revoked.insert(token);
-		}
 
 		void addClient(const std::string& clientId);
 			/// Has the authorization server know a client that somebody
 			/// registered beforehand.
 
-		void forgetClient(const std::string& clientId)
+		void forgetClient(const std::string& clientId);
 			/// Has the authorization server know a client no more.
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			_clients.erase(clientId);
-		}
 
-		[[nodiscard]] OAuthClient::AuthorizationHandler handler()
-		{
-			return [this](const std::string& url) { return authorize(url); };
-		}
+		[[nodiscard]] OAuthClient::AuthorizationHandler handler();
 
-		[[nodiscard]] std::shared_ptr<OAuthClient> oauth(OAuthClient::Params params = OAuthClient::Params())
-		{
-			if (params.redirectURI.empty()) params.redirectURI = REDIRECT;
-			return std::make_shared<OAuthClient>(Poco::URI(endpoint()), params, handler());
-		}
+		[[nodiscard]] std::shared_ptr<OAuthClient> oauth(OAuthClient::Params params = OAuthClient::Params());
 
 		Settings settings;
 		Server server;
@@ -450,15 +366,9 @@ namespace
 		{
 		public:
 			Handler() = delete;
-			explicit Handler(AuthorizationHost& host):
-				_host(host)
-			{
-			}
+			explicit Handler(AuthorizationHost& host);
 
-			void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
-			{
-				_host.handle(request, response);
-			}
+			void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;
 
 		private:
 			AuthorizationHost& _host;
@@ -468,301 +378,32 @@ namespace
 		{
 		public:
 			Factory() = delete;
-			explicit Factory(AuthorizationHost& host):
-				_host(host)
-			{
-			}
+			explicit Factory(AuthorizationHost& host);
 
-			[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
-			{
-				return new Handler(_host);
-			}
+			[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override;
 
 		private:
 			AuthorizationHost& _host;
 		};
 
-		static void send(Poco::Net::HTTPServerResponse& response, int status, const std::string& json)
-		{
-			response.setStatus(static_cast<Poco::Net::HTTPResponse::HTTPStatus>(status));
-			response.setContentType("application/json");
-			response.sendBuffer(json.data(), json.size());
-		}
+		static void send(Poco::Net::HTTPServerResponse& response, int status, const std::string& json);
 
-		void trickle(Poco::Net::HTTPServerRequest& request, const std::string& json)
+		void trickle(Poco::Net::HTTPServerRequest& request, const std::string& json);
 			/// Sends the status line, then the rest one byte every 100 ms, less
 			/// than a read of the client waits, until done or the host stops.
-		{
-			Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
-			const std::string statusLine("HTTP/1.1 200 OK\r\n");
-			const std::string rest = "Content-Type: application/json\r\nContent-Length: " + std::to_string(json.size()) + "\r\n\r\n" + json;
-			try
-			{
-				(void) socket.sendBytes(statusLine.data(), static_cast<int>(statusLine.size()));
-				for (const char c: rest)
-				{
-					if (_released.tryWait(100) || socket.sendBytes(&c, 1) != 1) return;
-				}
-			}
-			catch (const Poco::Exception&)
-			{
-				// The client has closed the connection.
-			}
-		}
 
 		[[nodiscard]] std::string resourceMetadata(const std::string& path) const;
 			/// The resource metadata at a path. Called with mutex locked.
 
-		[[nodiscard]] std::string serverMetadata() const
-		{
-			std::string json = "{\"issuer\":\"" + (settings.issuerOfMetadata.empty() ? issuer() : settings.issuerOfMetadata) + "\"";
-			json += ",\"authorization_endpoint\":\"" + (settings.authorizationEndpoint.empty() ? base() + "/authorize" : settings.authorizationEndpoint) + "\"";
-			json += ",\"token_endpoint\":\"" + (settings.tokenEndpoint.empty() ? base() + "/token" : settings.tokenEndpoint) + "\"";
-			if (settings.registration) json += ",\"registration_endpoint\":\"" + (settings.registrationEndpoint.empty() ? base() + "/register" : settings.registrationEndpoint) + "\"";
-			if (!settings.challengeMethods.empty()) json += ",\"code_challenge_methods_supported\":" + settings.challengeMethods;
-			if (settings.clientMetadataDocuments) json += ",\"client_id_metadata_document_supported\":true";
-			if (settings.advertisesIssuer) json += ",\"authorization_response_iss_parameter_supported\":true";
-			if (!settings.authMethods.empty()) json += ",\"token_endpoint_auth_methods_supported\":" + settings.authMethods;
-			if (!settings.serverScopes.empty()) json += ",\"scopes_supported\":" + settings.serverScopes;
-			return json + "}";
-		}
+		[[nodiscard]] std::string serverMetadata() const;
 
-		void handle(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			const std::string path = Poco::URI(request.getURI()).getRawPath();
-			if (path != "/mcp")
-			{
-				int delay = 0;
-				{
-					Poco::FastMutex::ScopedLock lock(mutex);
-					authorizationHeaders.push_back(request.get("Authorization", ""));
-					delay = settings.delay;
-				}
-				if (delay > 0) (void) _released.tryWait(delay);
-			}
-			if (request.getMethod() == "GET")
-			{
-				std::string json;
-				bool trickles = false;
-				bool cut = false;
-				int status = 0;
-				bool keeps = false;
-				{
-					Poco::FastMutex::ScopedLock lock(mutex);
-					keeps = settings.keepsConnection;
-					trickles = settings.trickles;
-					cut = settings.cutsMetadata;
-					for (const std::string& served: {path, request.getURI()})
-					{
-						if (settings.metadataStatus.contains(served)) status = settings.metadataStatus.at(served);
-					}
-					fetched.push_back(request.getURI());
-					for (const std::string& served: settings.resourceMetadataPaths)
-					{
-						if (path == served || request.getURI() == served) json = resourceMetadata(served);
-					}
-					for (const std::string& served: settings.metadataPaths)
-					{
-						if (path == served) json = serverMetadata();
-					}
-				}
-				if (trickles) trickle(request, json);
-				else if (status != 0) send(response, status, "{}");
-				else if (json.empty()) send(response, 404, "{}");
-				else if (cut || keeps)
-				{
-					// All of the document, and then the connection closed
-					// before the length the answer promised, or not at all.
-					response.setContentType("application/json");
-					response.setContentLength(static_cast<std::streamsize>(json.size() + (cut ? 16 : 0)));
-					std::ostream& out = response.send();
-					out << json;
-					out.flush();
-					if (keeps) (void) _released.tryWait(30000);
-				}
-				else send(response, 200, json);
-			}
-			else if (path == "/register") registerClient(request, response);
-			else if (path == "/token") issueToken(request, response);
-			else if (path == "/mcp") serve(request, response);
-			else send(response, 404, "{}");
-		}
+		void handle(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-		void registerClient(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			std::string body;
-			Poco::StreamCopier::copyToString(request.stream(), body);
-			if (onRegister) onRegister();
-			const Object::Ptr pClient = parse(body);
-			const std::string scope = pClient->optValue<std::string>("scope", "");
-			int refusal = 0;
-			{
-				Poco::FastMutex::ScopedLock lock(mutex);
-				registrationRequests.push_back(body);
-				refusal = settings.registrationStatus;
-				if (refusal == 0 && !scope.empty()) refusal = settings.scopedRegistrationStatus;
-				if (!settings.registrableScopes.empty() && !includes(settings.registrableScopes, scope)) refusal = 400;
-			}
-			// OpenID Connect Registration, section 2, has a server check this.
-			const std::string redirectURI = pClient->getArray("redirect_uris")->getElement<std::string>(0);
-			const Poco::URI redirect(redirectURI);
-			if ((pClient->getValue<std::string>("application_type") == "native") != (redirect.getScheme() == "http")) refusal = 400;
-			if (refusal != 0)
-			{
-				send(response, refusal, "{\"error\":\"invalid_client_metadata\"}");
-				return;
-			}
-			std::string json;
-			{
-				Poco::FastMutex::ScopedLock lock(mutex);
-				const std::string clientId = "dynamic-" + std::to_string(++registrations);
-				// A client that is to name itself with a secret gets one.
-				std::string secret = settings.registeredSecret;
-				if (secret.empty() && pClient->getValue<std::string>("token_endpoint_auth_method") != "none") secret = "secret-of-" + clientId;
-				_clients[clientId] = Fields{{"scope", scope}, {"client_secret", secret}, {"redirect_uri", redirectURI}};
-				json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
-				if (!secret.empty()) json += ",\"client_secret\":\"" + secret + "\"";
-				if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
-				json += "}";
-			}
-			send(response, 201, json);
-		}
+		void registerClient(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-		void issueToken(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			Poco::Net::HTMLForm form(request, request.stream());
-			Fields fields;
-			for (const auto& field: form) fields[field.first] = field.second;
-			fields["authorization"] = request.get("Authorization", "");
-			if (onToken) onToken();
+		void issueToken(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-			Poco::FastMutex::ScopedLock lock(mutex);
-			tokenRequests.push_back(fields);
-			if (settings.tokenStatus != 0)
-			{
-				send(response, settings.tokenStatus, settings.tokenAnswer);
-				return;
-			}
-			const std::string method = authMethodOf(fields);
-			const std::string authenticated = credentials(fields["authorization"]);
-			const std::string client = authenticated.empty() ? fields["client_id"] : authenticated.substr(0, authenticated.find(':'));
-			const std::string secret = authenticated.empty() ? fields["client_secret"] : authenticated.substr(authenticated.find(':') + 1);
-			if (!knows(client) || secret != _clients[client]["client_secret"])
-			{
-				send(response, 401, "{\"error\":\"" + settings.unknownClientError + "\"}");
-				return;
-			}
-			if (!settings.authMethods.empty() && settings.authMethods.find('"' + method + '"') == std::string::npos)
-			{
-				send(response, 403, "{\"error\":\"unauthorized_client\"}");
-				return;
-			}
-			std::string scope;
-			bool offlineAccess = true;
-			if (fields["grant_type"] == "authorization_code")
-			{
-				const auto it = _codes.find(fields["code"]);
-				// The code is traded once, by the one that has the verifier
-				// of its challenge.
-				if (it == _codes.end() || client != it->second["client_id"] || challengeOf(fields["code_verifier"]) != it->second["code_challenge"] || fields["redirect_uri"] != it->second["redirect_uri"])
-				{
-					send(response, 400, "{\"error\":\"invalid_grant\",\"error_description\":\"the code is not good\"}");
-					return;
-				}
-				scope = it->second["scope"];
-				offlineAccess = includes(scope, "offline_access") && it->second["prompt"] == "consent";
-				_codes.erase(it);
-			}
-			else if (fields["grant_type"] == "refresh_token")
-			{
-				const auto it = _refreshTokens.find(fields["refresh_token"]);
-				// It is good for the client it was issued to (RFC 6749,
-				// section 6).
-				if (settings.refreshFails || it == _refreshTokens.end() || client != it->second["client_id"])
-				{
-					send(response, settings.refreshStatus, "{\"error\":\"" + settings.refreshError + "\"}");
-					return;
-				}
-				// And for its resource (RFC 8707, section 2.2).
-				if (fields["resource"] != it->second["resource"])
-				{
-					send(response, 400, "{\"error\":\"invalid_target\"}");
-					return;
-				}
-				scope = it->second["scope"];
-			}
-			else
-			{
-				send(response, 400, "{\"error\":\"unsupported_grant_type\"}");
-				return;
-			}
-			if (!settings.grantedScope.empty()) scope = settings.grantedScope;
-			const std::string token = "token-" + std::to_string(++_issued);
-			_tokens[token] = scope;
-			std::string json = "{\"token_type\":\"" + settings.tokenType + "\"";
-			if (settings.issuesAccessToken) json += ",\"access_token\":\"" + token + "\"";
-			if (!scope.empty()) json += ",\"scope\":\"" + scope + "\"";
-			if (settings.expiresIn >= 0) json += ",\"expires_in\":" + std::to_string(settings.expiresIn);
-			if (!settings.expiresInText.empty()) json += ",\"expires_in\":" + settings.expiresInText;
-			if (settings.refusesRefreshed && fields["grant_type"] == "refresh_token") _revoked.insert(token);
-			if (settings.refreshTokens && (offlineAccess || !settings.offlineAccessOnly))
-			{
-				const std::string refreshToken = "refresh-" + std::to_string(_issued);
-				_refreshTokens[refreshToken] = Fields{{"client_id", client}, {"scope", scope}, {"resource", fields["resource"]}};
-				json += ",\"refresh_token\":\"" + refreshToken + "\"";
-			}
-			send(response, 200, json + "}");
-		}
-
-		void serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			const std::string authorization = request.get("Authorization", "");
-			const std::string bearer = authorization.compare(0, 7, "Bearer ") == 0 ? authorization.substr(7) : std::string();
-			int status = 0;
-			std::string challenge;
-			std::string firstChallenge;
-			{
-				Poco::FastMutex::ScopedLock lock(mutex);
-				firstChallenge = settings.firstChallenge;
-				bearers.push_back(bearer);
-				const auto it = _tokens.find(bearer);
-				const bool anonymous = settings.anonymous && bearer.empty();
-				const std::string metadata = settings.namesMetadata ? "resource_metadata=\"" + base() + settings.resourceMetadataPaths.front() + "\"" : std::string();
-				if (!anonymous && (it == _tokens.end() || _revoked.contains(bearer) || settings.refusesEveryToken))
-				{
-					status = 401;
-					challenge = "Bearer " + metadata;
-					if (!settings.challengeScope.empty()) challenge += std::string(metadata.empty() ? "" : ", ") + "scope=\"" + settings.challengeScope + "\"";
-					if (!settings.challenge.empty())
-					{
-						challenge = settings.challenge;
-						const std::string::size_type at = challenge.find("%BASE%");
-						if (at != std::string::npos) challenge.replace(at, 6, base());
-					}
-				}
-				else if (settings.forbidden)
-				{
-					status = 403;
-				}
-				else if (!anonymous && !includes(it->second, settings.requiredScope))
-				{
-					status = 403;
-					challenge = "Bearer error=\"insufficient_scope\", error_description=\"the token lacks a scope\", scope=\"" + settings.requiredScope + "\", " + metadata;
-				}
-			}
-			if (status != 0)
-			{
-				// The request is refused before its body is read.
-				std::string body;
-				Poco::StreamCopier::copyToString(request.stream(), body);
-				if (!firstChallenge.empty()) response.add("WWW-Authenticate", firstChallenge);
-				if (!challenge.empty()) response.add("WWW-Authenticate", challenge);
-				send(response, status, "{}");
-				if (onRefuse) onRefuse();
-				return;
-			}
-			_transport.handle(server, request, response);
-		}
+		void serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
 		[[nodiscard]] bool knows(const std::string& clientId) const;
 			/// Returns true if the authorization server knows a client id.
@@ -789,10 +430,179 @@ namespace
 	};
 
 
+	AuthorizationHost::AuthorizationHost()
+	{
+		server.registerTool("echo", "Echo.", nullptr, [](const Object::Ptr& pArgs)
+		{
+			ToolResult result;
+			result.addText(pArgs->optValue<std::string>("message", ""));
+			return result;
+		});
+		Poco::Net::ServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0));
+		_port = socket.address().port();
+		Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
+		pParams->setAutoDecodeHeaders(false);
+		_pServer = std::make_unique<Poco::Net::HTTPServer>(new Factory(*this), _threadPool, socket, pParams);
+		_pServer->start();
+	}
+
+
+	AuthorizationHost::~AuthorizationHost()
+	{
+		_released.set();
+		_pServer->stopAll(true);
+		// The threads of the server outlive it: no handler may use the
+		// members of the host after they are gone.
+		_threadPool.joinAll();
+	}
+
+
+	std::string AuthorizationHost::base() const
+	{
+		return "http://127.0.0.1:" + std::to_string(_port);
+	}
+
+
+	std::string AuthorizationHost::endpoint() const
+	{
+		return base() + "/mcp";
+	}
+
+
+	std::string AuthorizationHost::issuer() const
+	{
+		return base() + settings.issuerPath;
+	}
+
+
+	std::string AuthorizationHost::authorize(const std::string& authorizationURL)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		const Poco::URI uri(authorizationURL);
+		Fields request;
+		for (const auto& parameter: uri.getQueryParameters()) request[parameter.first] = parameter.second;
+		authorizations.push_back(request);
+		if (!sendsBack(request["client_id"], request["redirect_uri"])) throw Poco::TimeoutException("The browser did not come back");
+		if (settings.remembersConsent)
+		{
+			Fields& client = _clients[request["client_id"]];
+			if (!client.contains("granted") || request["prompt"] == "consent") client["granted"] = request["scope"];
+			request["scope"] = client["granted"];
+		}
+		const std::string code = "code-" + std::to_string(authorizations.size());
+		_codes[code] = request;
+
+		Poco::URI redirect(settings.redirectTo.empty() ? request["redirect_uri"] : settings.redirectTo);
+		std::string error = settings.redirectError;
+		if (settings.registeredScopesOnly && !includes(_clients[request["client_id"]]["scope"], request["scope"])) error = "invalid_scope";
+		// Not every OpenID provider goes without a nonce.
+		if (includes(request["scope"], "openid") && request["nonce"].empty()) error = "invalid_request";
+		if (error.empty())
+		{
+			if (!settings.noCode) redirect.addQueryParameter("code", code);
+		}
+		else
+		{
+			redirect.addQueryParameter("error", error);
+			redirect.addQueryParameter("error_description", "refused by the test");
+		}
+		if (!settings.noState) redirect.addQueryParameter("state", settings.wrongState ? "another" : request["state"]);
+		if (settings.issuerInResponse == "right") redirect.addQueryParameter("iss", issuer());
+		else if (settings.issuerInResponse == "wrong") redirect.addQueryParameter("iss", issuer() + "/");
+		return redirect.toString();
+	}
+
+
+	void AuthorizationHost::set(const std::function<void (Settings&)>& change)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		change(settings);
+	}
+
+
+	void AuthorizationHost::revoke(const std::string& token)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		_revoked.insert(token);
+	}
+
+
 	void AuthorizationHost::addClient(const std::string& clientId)
 	{
 		Poco::FastMutex::ScopedLock lock(mutex);
 		_clients[clientId] = Fields();
+	}
+
+
+	void AuthorizationHost::forgetClient(const std::string& clientId)
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		_clients.erase(clientId);
+	}
+
+
+	OAuthClient::AuthorizationHandler AuthorizationHost::handler()
+	{
+		return [this](const std::string& url) { return authorize(url); };
+	}
+
+
+	std::shared_ptr<OAuthClient> AuthorizationHost::oauth(OAuthClient::Params params)
+	{
+		if (params.redirectURI.empty()) params.redirectURI = REDIRECT;
+		return std::make_shared<OAuthClient>(Poco::URI(endpoint()), params, handler());
+	}
+
+
+	AuthorizationHost::Handler::Handler(AuthorizationHost& host):
+		_host(host)
+	{
+	}
+
+
+	void AuthorizationHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		_host.handle(request, response);
+	}
+
+
+	AuthorizationHost::Factory::Factory(AuthorizationHost& host):
+		_host(host)
+	{
+	}
+
+
+	Poco::Net::HTTPRequestHandler* AuthorizationHost::Factory::createRequestHandler(const Poco::Net::HTTPServerRequest&)
+	{
+		return new Handler(_host);
+	}
+
+
+	void AuthorizationHost::send(Poco::Net::HTTPServerResponse& response, int status, const std::string& json)
+	{
+		response.setStatus(static_cast<Poco::Net::HTTPResponse::HTTPStatus>(status));
+		response.setContentType("application/json");
+		response.sendBuffer(json.data(), json.size());
+	}
+
+
+	void AuthorizationHost::trickle(Poco::Net::HTTPServerRequest& request, const std::string& json)
+	{
+		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		const std::string statusLine("HTTP/1.1 200 OK\r\n");
+		const std::string rest = "Content-Type: application/json\r\nContent-Length: " + std::to_string(json.size()) + "\r\n\r\n" + json;
+		try
+		{
+			(void) socket.sendBytes(statusLine.data(), static_cast<int>(statusLine.size()));
+			for (const char c: rest)
+			{
+				if (_released.tryWait(100) || socket.sendBytes(&c, 1) != 1) return;
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+			// The client has closed the connection.
+		}
 	}
 
 
@@ -804,6 +614,262 @@ namespace
 		if (settings.namesResource) json += ",\"resource\":\"" + resource + "\"";
 		if (!settings.scopesSupported.empty()) json += ",\"scopes_supported\":" + settings.scopesSupported;
 		return json + "}";
+	}
+
+
+	std::string AuthorizationHost::serverMetadata() const
+	{
+		std::string json = "{\"issuer\":\"" + (settings.issuerOfMetadata.empty() ? issuer() : settings.issuerOfMetadata) + "\"";
+		json += ",\"authorization_endpoint\":\"" + (settings.authorizationEndpoint.empty() ? base() + "/authorize" : settings.authorizationEndpoint) + "\"";
+		json += ",\"token_endpoint\":\"" + (settings.tokenEndpoint.empty() ? base() + "/token" : settings.tokenEndpoint) + "\"";
+		if (settings.registration) json += ",\"registration_endpoint\":\"" + (settings.registrationEndpoint.empty() ? base() + "/register" : settings.registrationEndpoint) + "\"";
+		if (!settings.challengeMethods.empty()) json += ",\"code_challenge_methods_supported\":" + settings.challengeMethods;
+		if (settings.clientMetadataDocuments) json += ",\"client_id_metadata_document_supported\":true";
+		if (settings.advertisesIssuer) json += ",\"authorization_response_iss_parameter_supported\":true";
+		if (!settings.authMethods.empty()) json += ",\"token_endpoint_auth_methods_supported\":" + settings.authMethods;
+		if (!settings.serverScopes.empty()) json += ",\"scopes_supported\":" + settings.serverScopes;
+		return json + "}";
+	}
+
+
+	void AuthorizationHost::handle(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		const std::string path = Poco::URI(request.getURI()).getRawPath();
+		if (path != "/mcp")
+		{
+			int delay = 0;
+			{
+				Poco::FastMutex::ScopedLock lock(mutex);
+				authorizationHeaders.push_back(request.get("Authorization", ""));
+				delay = settings.delay;
+			}
+			if (delay > 0) (void) _released.tryWait(delay);
+		}
+		if (request.getMethod() == "GET")
+		{
+			std::string json;
+			bool trickles = false;
+			bool cut = false;
+			int status = 0;
+			bool keeps = false;
+			{
+				Poco::FastMutex::ScopedLock lock(mutex);
+				keeps = settings.keepsConnection;
+				trickles = settings.trickles;
+				cut = settings.cutsMetadata;
+				for (const std::string& served: {path, request.getURI()})
+				{
+					if (settings.metadataStatus.contains(served)) status = settings.metadataStatus.at(served);
+				}
+				fetched.push_back(request.getURI());
+				for (const std::string& served: settings.resourceMetadataPaths)
+				{
+					if (path == served || request.getURI() == served) json = resourceMetadata(served);
+				}
+				for (const std::string& served: settings.metadataPaths)
+				{
+					if (path == served) json = serverMetadata();
+				}
+			}
+			if (trickles) trickle(request, json);
+			else if (status != 0) send(response, status, "{}");
+			else if (json.empty()) send(response, 404, "{}");
+			else if (cut || keeps)
+			{
+				// All of the document, and then the connection closed
+				// before the length the answer promised, or not at all.
+				response.setContentType("application/json");
+				response.setContentLength(static_cast<std::streamsize>(json.size() + (cut ? 16 : 0)));
+				std::ostream& out = response.send();
+				out << json;
+				out.flush();
+				if (keeps) (void) _released.tryWait(30000);
+			}
+			else send(response, 200, json);
+		}
+		else if (path == "/register") registerClient(request, response);
+		else if (path == "/token") issueToken(request, response);
+		else if (path == "/mcp") serve(request, response);
+		else send(response, 404, "{}");
+	}
+
+
+	void AuthorizationHost::registerClient(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		std::string body;
+		Poco::StreamCopier::copyToString(request.stream(), body);
+		if (onRegister) onRegister();
+		const Object::Ptr pClient = parse(body);
+		const std::string scope = pClient->optValue<std::string>("scope", "");
+		int refusal = 0;
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			registrationRequests.push_back(body);
+			refusal = settings.registrationStatus;
+			if (refusal == 0 && !scope.empty()) refusal = settings.scopedRegistrationStatus;
+			if (!settings.registrableScopes.empty() && !includes(settings.registrableScopes, scope)) refusal = 400;
+		}
+		// OpenID Connect Registration, section 2, has a server check this.
+		const std::string redirectURI = pClient->getArray("redirect_uris")->getElement<std::string>(0);
+		const Poco::URI redirect(redirectURI);
+		if ((pClient->getValue<std::string>("application_type") == "native") != (redirect.getScheme() == "http")) refusal = 400;
+		if (refusal != 0)
+		{
+			send(response, refusal, "{\"error\":\"invalid_client_metadata\"}");
+			return;
+		}
+		std::string json;
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			const std::string clientId = "dynamic-" + std::to_string(++registrations);
+			// A client that is to name itself with a secret gets one.
+			std::string secret = settings.registeredSecret;
+			if (secret.empty() && pClient->getValue<std::string>("token_endpoint_auth_method") != "none") secret = "secret-of-" + clientId;
+			_clients[clientId] = Fields{{"scope", scope}, {"client_secret", secret}, {"redirect_uri", redirectURI}};
+			json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
+			if (!secret.empty()) json += ",\"client_secret\":\"" + secret + "\"";
+			if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
+			json += "}";
+		}
+		send(response, 201, json);
+	}
+
+
+	void AuthorizationHost::issueToken(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		Poco::Net::HTMLForm form(request, request.stream());
+		Fields fields;
+		for (const auto& field: form) fields[field.first] = field.second;
+		fields["authorization"] = request.get("Authorization", "");
+		if (onToken) onToken();
+
+		Poco::FastMutex::ScopedLock lock(mutex);
+		tokenRequests.push_back(fields);
+		if (settings.tokenStatus != 0)
+		{
+			send(response, settings.tokenStatus, settings.tokenAnswer);
+			return;
+		}
+		const std::string method = authMethodOf(fields);
+		const std::string authenticated = credentials(fields["authorization"]);
+		const std::string client = authenticated.empty() ? fields["client_id"] : authenticated.substr(0, authenticated.find(':'));
+		const std::string secret = authenticated.empty() ? fields["client_secret"] : authenticated.substr(authenticated.find(':') + 1);
+		if (!knows(client) || secret != _clients[client]["client_secret"])
+		{
+			send(response, 401, "{\"error\":\"" + settings.unknownClientError + "\"}");
+			return;
+		}
+		if (!settings.authMethods.empty() && settings.authMethods.find('"' + method + '"') == std::string::npos)
+		{
+			send(response, 403, "{\"error\":\"unauthorized_client\"}");
+			return;
+		}
+		std::string scope;
+		bool offlineAccess = true;
+		if (fields["grant_type"] == "authorization_code")
+		{
+			const auto it = _codes.find(fields["code"]);
+			// The code is traded once, by the one that has the verifier
+			// of its challenge.
+			if (it == _codes.end() || client != it->second["client_id"] || challengeOf(fields["code_verifier"]) != it->second["code_challenge"] || fields["redirect_uri"] != it->second["redirect_uri"])
+			{
+				send(response, 400, "{\"error\":\"invalid_grant\",\"error_description\":\"the code is not good\"}");
+				return;
+			}
+			scope = it->second["scope"];
+			offlineAccess = includes(scope, "offline_access") && it->second["prompt"] == "consent";
+			_codes.erase(it);
+		}
+		else if (fields["grant_type"] == "refresh_token")
+		{
+			const auto it = _refreshTokens.find(fields["refresh_token"]);
+			// It is good for the client it was issued to (RFC 6749,
+			// section 6).
+			if (settings.refreshFails || it == _refreshTokens.end() || client != it->second["client_id"])
+			{
+				send(response, settings.refreshStatus, "{\"error\":\"" + settings.refreshError + "\"}");
+				return;
+			}
+			// And for its resource (RFC 8707, section 2.2).
+			if (fields["resource"] != it->second["resource"])
+			{
+				send(response, 400, "{\"error\":\"invalid_target\"}");
+				return;
+			}
+			scope = it->second["scope"];
+		}
+		else
+		{
+			send(response, 400, "{\"error\":\"unsupported_grant_type\"}");
+			return;
+		}
+		if (!settings.grantedScope.empty()) scope = settings.grantedScope;
+		const std::string token = "token-" + std::to_string(++_issued);
+		_tokens[token] = scope;
+		std::string json = "{\"token_type\":\"" + settings.tokenType + "\"";
+		if (settings.issuesAccessToken) json += ",\"access_token\":\"" + token + "\"";
+		if (!scope.empty()) json += ",\"scope\":\"" + scope + "\"";
+		if (settings.expiresIn >= 0) json += ",\"expires_in\":" + std::to_string(settings.expiresIn);
+		if (!settings.expiresInText.empty()) json += ",\"expires_in\":" + settings.expiresInText;
+		if (settings.refusesRefreshed && fields["grant_type"] == "refresh_token") _revoked.insert(token);
+		if (settings.refreshTokens && (offlineAccess || !settings.offlineAccessOnly))
+		{
+			const std::string refreshToken = "refresh-" + std::to_string(_issued);
+			_refreshTokens[refreshToken] = Fields{{"client_id", client}, {"scope", scope}, {"resource", fields["resource"]}};
+			json += ",\"refresh_token\":\"" + refreshToken + "\"";
+		}
+		send(response, 200, json + "}");
+	}
+
+
+	void AuthorizationHost::serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		const std::string authorization = request.get("Authorization", "");
+		const std::string bearer = authorization.compare(0, 7, "Bearer ") == 0 ? authorization.substr(7) : std::string();
+		int status = 0;
+		std::string challenge;
+		std::string firstChallenge;
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			firstChallenge = settings.firstChallenge;
+			bearers.push_back(bearer);
+			const auto it = _tokens.find(bearer);
+			const bool anonymous = settings.anonymous && bearer.empty();
+			const std::string metadata = settings.namesMetadata ? "resource_metadata=\"" + base() + settings.resourceMetadataPaths.front() + "\"" : std::string();
+			if (!anonymous && (it == _tokens.end() || _revoked.contains(bearer) || settings.refusesEveryToken))
+			{
+				status = 401;
+				challenge = "Bearer " + metadata;
+				if (!settings.challengeScope.empty()) challenge += std::string(metadata.empty() ? "" : ", ") + "scope=\"" + settings.challengeScope + "\"";
+				if (!settings.challenge.empty())
+				{
+					challenge = settings.challenge;
+					const std::string::size_type at = challenge.find("%BASE%");
+					if (at != std::string::npos) challenge.replace(at, 6, base());
+				}
+			}
+			else if (settings.forbidden)
+			{
+				status = 403;
+			}
+			else if (!anonymous && !includes(it->second, settings.requiredScope))
+			{
+				status = 403;
+				challenge = "Bearer error=\"insufficient_scope\", error_description=\"the token lacks a scope\", scope=\"" + settings.requiredScope + "\", " + metadata;
+			}
+		}
+		if (status != 0)
+		{
+			// The request is refused before its body is read.
+			std::string body;
+			Poco::StreamCopier::copyToString(request.stream(), body);
+			if (!firstChallenge.empty()) response.add("WWW-Authenticate", firstChallenge);
+			if (!challenge.empty()) response.add("WWW-Authenticate", challenge);
+			send(response, status, "{}");
+			if (onRefuse) onRefuse();
+			return;
+		}
+		_transport.handle(server, request, response);
 	}
 
 
