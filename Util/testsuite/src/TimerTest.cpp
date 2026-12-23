@@ -15,6 +15,8 @@
 #include "Poco/Util/TimerTaskAdapter.h"
 #include "Poco/Exception.h"
 #include "Poco/Thread.h"
+#include <memory>
+#include <utility>
 
 
 using Poco::Util::Timer;
@@ -38,6 +40,18 @@ namespace
 
 		~DerivedTimer() override = default;
 			/// Destroys the DerivedTimer.
+	};
+
+	struct CountingFunctor
+	{
+		void operator () ()
+		{
+			++calls;
+			++*pTotalCalls;
+		}
+
+		int calls = 0;
+		std::shared_ptr<int> pTotalCalls = std::make_shared<int>(0); // shared with the copies
 	};
 }
 
@@ -334,6 +348,33 @@ void TimerTest::testFunc()
 }
 
 
+void TimerTest::testFuncCopiesLvalue()
+{
+	CountingFunctor functor;
+	TimerTask::Ptr pTask = Timer::func(functor);
+	pTask->run();
+	assertEqual (0, functor.calls);
+	assertTrue (functor.pTotalCalls != nullptr);
+	assertEqual (1, *functor.pTotalCalls);
+
+	const CountingFunctor constFunctor;
+	pTask = Timer::func(constFunctor);
+	pTask->run();
+	assertEqual (1, *constFunctor.pTotalCalls);
+}
+
+
+void TimerTest::testFuncMovesRvalue()
+{
+	int result = 0;
+	auto moveOnly = [pValue = std::make_unique<int>(42), &result]() { result = *pValue; };
+
+	TimerTask::Ptr pTask = Timer::func(std::move(moveOnly));
+	pTask->run();
+	assertEqual (42, result);
+}
+
+
 void TimerTest::testIdle()
 {
 	Timer timer;
@@ -446,6 +487,8 @@ CppUnit::Test* TimerTest::suite()
 	CppUnit_addTest(pSuite, TimerTest, testCancelAllWaitStop);
 	CppUnit_addTest(pSuite, TimerTest, testMultiCancelAllWaitStop);
 	CppUnit_addTest(pSuite, TimerTest, testFunc);
+	CppUnit_addTest(pSuite, TimerTest, testFuncCopiesLvalue);
+	CppUnit_addTest(pSuite, TimerTest, testFuncMovesRvalue);
 	CppUnit_addTest(pSuite, TimerTest, testIdle);
 	CppUnit_addTest(pSuite, TimerTest, testDerivedConstructor);
 	CppUnit_addTest(pSuite, TimerTest, testOSPriority);

@@ -37,6 +37,8 @@ public:
 	void testThreadTarget();
 	void testThreadFunction();
 	void testThreadFunctor();
+	void testStartFuncCopiesLvalue();
+	void testStartFuncMovesRvalue();
 	void testThreadStackSize();
 	void testSleep();
 	void testAffinity();

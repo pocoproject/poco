@@ -26,6 +26,7 @@ public:
 	void testBasicBehavior();
 	void testInvalidName();
 	void testLabels();
+	void testForEach();
 	void testConcurrency();
 	void testExport();
 

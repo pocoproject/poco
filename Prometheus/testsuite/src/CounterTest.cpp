@@ -17,6 +17,7 @@
 #include "Poco/Thread.h"
 #include "Poco/Runnable.h"
 #include "Poco/Exception.h"
+#include <map>
 #include <sstream>
 
 
@@ -116,6 +117,27 @@ void CounterTest::testLabels()
 	catch (Poco::SyntaxException&)
 	{
 	}
+}
+
+
+void CounterTest::testForEach()
+{
+	Counter counter("counter"s);
+	counter.labelNames({"label1"s, "label2"s});
+	counter.labels({"value11"s, "value21"s}).inc();
+	counter.labels({"value12"s, "value22"s}).inc(2);
+
+	std::map<std::vector<std::string>, double> values;
+	counter.forEach([&values](const std::vector<std::string>& labelValues, const CounterSample& sample)
+	{
+		values[labelValues] = sample.value();
+	});
+
+	const std::map<std::vector<std::string>, double> expected{
+		{{"value11"s, "value21"s}, 1.0},
+		{{"value12"s, "value22"s}, 2.0}
+	};
+	assertTrue(expected == values);
 }
 
 
@@ -233,6 +255,7 @@ CppUnit::Test* CounterTest::suite()
 	CppUnit_addTest(pSuite, CounterTest, testBasicBehavior);
 	CppUnit_addTest(pSuite, CounterTest, testInvalidName);
 	CppUnit_addTest(pSuite, CounterTest, testLabels);
+	CppUnit_addTest(pSuite, CounterTest, testForEach);
 	CppUnit_addTest(pSuite, CounterTest, testConcurrency);
 	CppUnit_addTest(pSuite, CounterTest, testExport);
 
