@@ -115,9 +115,12 @@ class AIMCPHTTP_API ServerTransport
 	/// context of the host tells, and that the client has closed its
 	/// connection, which counts as a cancel; a handler that runs long asks
 	/// it now and then. Over TLS only a write that fails shows that the
-	/// client has gone: a handler that sends notifications learns it with
-	/// the next one or two, and one that sends none learns only what the
-	/// context of the host tells.
+	/// client has gone: a handler whose notifications go out on an event
+	/// stream learns it with the next one or two. Any other learns only what
+	/// the context of the host tells, as nothing is written while it runs:
+	/// one that sends no notifications (progress() sends none to a client
+	/// that asked for none), one whose client takes no event stream, and one
+	/// whose host calls answer() or gives the context a notify function.
 	///
 	/// The server then answers the message. Its reply goes out with 200, but
 	/// for the errors that refuse a request before its method runs:
@@ -193,15 +196,18 @@ public:
 			/// a comment line, which keeps intermediaries from closing it and
 			/// shows whether the client has gone. Must be above zero.
 			///
-			/// A client that closes its connection is noticed at once, but
-			/// over TLS only by the second message or comment line that
-			/// follows. One whose network has vanished frees its slot and its
-			/// thread after one or two of these intervals on Linux and
-			/// Android: there the system closes the connection of a
-			/// subscriber that acknowledges or takes no data for half this
-			/// time, or for a second if that is longer, unless the host has
-			/// set TCP_USER_TIMEOUT on its socket itself. Elsewhere it lasts
-			/// until TCP gives up, which can take many minutes.
+			/// A client that closes its connection frees its slot and its
+			/// thread at once, but over TLS only with the second message or
+			/// comment line that follows, after up to two of these intervals.
+			/// If it subscribes again before that, it holds two slots.
+			///
+			/// A client whose network has vanished frees them after one or
+			/// two of these intervals on Linux and Android: there the system
+			/// closes the connection of a subscriber that acknowledges or
+			/// takes no data for half this time, or for a second if that is
+			/// longer, unless the host has set TCP_USER_TIMEOUT on its socket
+			/// itself. Elsewhere it holds them until TCP gives up, which can
+			/// take many minutes.
 	};
 
 	struct Reply
