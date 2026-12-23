@@ -5068,6 +5068,39 @@ void OAuthTest::testRenewalMetadataMoved()
 	pOAuth->renew();
 	assertEqual(std::string("token-2"), pOAuth->accessToken());
 	assertEqual(host.base() + wellKnown + "/mcp", pOAuth->tokens().resourceMetadataURL);
+
+	// It moves it again, and names the URL when it asks for a token.
+	host.set([](Settings& settings) { settings.resourceMetadataPaths = {"/metadata"}; });
+	expire(*pOAuth);
+	pOAuth->authorize(401, "Bearer resource_metadata=\"" + host.base() + "/metadata\"");
+	assertEqual(std::string("token-3"), pOAuth->accessToken());
+	assertEqual(host.base() + "/metadata", pOAuth->tokens().resourceMetadataURL);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testRenewalMetadataGone()
+{
+	// The URL that the server had named has no metadata, and a well-known URL
+	// has that of another resource: the renewal leaves the tokens.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.resourceMetadataPaths = {"/metadata"};
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer resource_metadata=\"" + host.base() + "/metadata\"");
+	expire(*pOAuth);
+	host.set([&host, &wellKnown](Settings& settings)
+	{
+		settings.resourceMetadataPaths = {wellKnown};
+		settings.resources[wellKnown] = host.base();
+	});
+	pOAuth->renew();
+	assertEqual(std::string("refresh-1"), pOAuth->tokens().refreshToken);
 }
 
 
@@ -5569,6 +5602,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalAfterFailure);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadata);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadataMoved);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadataGone);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalInLaterRun);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataUnavailableInLaterRun);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataURLOfTokens);

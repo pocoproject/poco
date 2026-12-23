@@ -120,6 +120,7 @@ public:
 	void testRenewalAfterFailure();
 	void testRenewalMetadata();
 	void testRenewalMetadataMoved();
+	void testRenewalMetadataGone();
 	void testRenewalInLaterRun();
 	void testMetadataUnavailableInLaterRun();
 	void testMetadataURLOfTokens();
