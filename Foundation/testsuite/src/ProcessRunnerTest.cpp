@@ -765,6 +765,51 @@ void ProcessRunnerTest::testStopWhenProcessEnds()
 }
 
 
+void ProcessRunnerTest::testStartAfterFailedStart()
+{
+	ProcessRunner pr("nonexistent_123-xyz", {}, "", ProcessRunner::NO_OUT, 10, false);
+	for (int i = 0; i < 2; ++i)
+	{
+		try
+		{
+			pr.start();
+			failmsg("ProcessRunner should throw an exception.");
+		}
+		catch (const Poco::FileNotFoundException&)
+		{
+		}
+	}
+}
+
+
+void ProcessRunnerTest::testStartAfterFailedRun()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID)
+	// The process ends without a PID file until the other file exists.
+	TemporaryFile ready;
+	TemporaryFile pidFile;
+	const std::string script = "test -e '" + ready.path() + "' || exit 1; echo $$ > '" + pidFile.path() + "'; exec sleep 20";
+	ProcessRunner pr("/bin/sh", {"-c", script}, pidFile.path(), ProcessRunner::NO_OUT, 10, false);
+	try
+	{
+		pr.start();
+		failmsg("ProcessRunner should throw an exception.");
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+	assertFalse (pr.error().empty());
+
+	assertTrue (ready.createFile());
+	pr.start();
+	assertTrue (pr.running());
+	assertTrue (pr.error().empty());
+	pidFile.remove();
+	pr.stop();
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -788,6 +833,8 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopNewGroup);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopJoinsThreadOfEndedProcess);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopWhenProcessEnds);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedStart);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedRun);
 
 	return pSuite;
 }
