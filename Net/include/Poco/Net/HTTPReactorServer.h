@@ -157,8 +157,7 @@ private:
 		/// TCPReactorServerConnection::closeAfterResponse(). An exception
 		/// of the handler factory or the handler ends the connection through
 		/// TCPReactorServerConnection::closeAfterException(), after the error
-		/// response if one is sent. A request with malformed framing ends it
-		/// in the same way, without an error response.
+		/// response if one is sent.
 
 	void refuseRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
 		/// Answers a request with 503 and ends the connection. Closes it without
@@ -168,10 +167,12 @@ private:
 		/// Creates the handler for the complete request of session, calls it and
 		/// sends the response. Returns true if the connection can take a further
 		/// request; false if it was closed, ends after the response, or the
-		/// handler has taken the socket, as a WebSocket upgrade does.
+		/// handler has taken the socket, as a WebSocket upgrade does. A request
+		/// that cannot be read is answered with 400. That response and one with
+		/// status 101 end the connection.
 		///
-		/// Exceptions go to the caller. For a Poco::Exception of the handler
-		/// factory or the handler, an error response is sent first if nothing
+		/// Exceptions go to the caller. For an exception of the handler
+		/// factory or the handler, a 500 is sent first if nothing
 		/// was sent yet. An error that the session recorded while the request
 		/// was read or the response written is thrown in its place, and also
 		/// after a response without an exception.

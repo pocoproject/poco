@@ -3,6 +3,7 @@
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPSession.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/TCPReactorServerConnection.h"
@@ -276,9 +277,13 @@ void HTTPReactorServer::onRequest(const AutoPtr<RequestNotification>& pNf)
 
 bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session)
 {
+	bool requestRead = false;
+	try
 	{
+		session.checkFraming();
 		HTTPServerResponseImpl response(session);
 		HTTPServerRequestImpl request(response, session, _pParams);
+		requestRead = true;
 
 		Poco::Timestamp now;
 		response.setDate(now);
@@ -305,7 +310,9 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 					response.sendContinue();
 
 				pHandler->handleRequest(request, response);
-				session.setKeepAlive(keepAliveAllowed && response.getKeepAlive());
+				// After a 101 the client no longer sends HTTP requests.
+				session.setKeepAlive(keepAliveAllowed && response.getKeepAlive() &&
+					response.getStatus() != HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
 				session.popCompletedRequest();
 			}
 			else
@@ -314,7 +321,7 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 				session.popCompletedRequest();
 			}
 		}
-		catch (Poco::Exception& e)
+		catch (...)
 		{
 			// The first failed send or read is the cause, not what a later call reported.
 			const bool networkFailed = (session.networkException() != nullptr);
@@ -322,8 +329,7 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 			{
 				try
 				{
-					sendErrorResponse(session, e.code() == 0 ? HTTPResponse::HTTP_INTERNAL_SERVER_ERROR
-															 : HTTPResponse::HTTPStatus(e.code()));
+					sendErrorResponse(session, HTTPResponse::HTTP_INTERNAL_SERVER_ERROR);
 					session.popCompletedRequest();
 				}
 				catch (...)
@@ -333,6 +339,12 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 			if (networkFailed) session.networkException()->rethrow();
 			throw;
 		}
+	}
+	catch (const MessageException&)
+	{
+		// The inner catch responds to a request that was read.
+		if (requestRead) throw;
+		sendErrorResponse(session, HTTPResponse::HTTP_BAD_REQUEST);
 	}
 	// The block above ends before this check: the response stream writes the
 	// rest of the body in its destructor, and that write can fail too. As for
