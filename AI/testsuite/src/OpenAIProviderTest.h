@@ -41,6 +41,7 @@ public:
 	void testManyValues();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
+	void testCancelDuringErrorText();
 	void testRefusal();
 	void testContentFilter();
 	void testRequestMembersAndHeaders();

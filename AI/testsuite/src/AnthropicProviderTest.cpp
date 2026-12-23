@@ -10,6 +10,7 @@
 
 #include "AnthropicProviderTest.h"
 #include "CannedServer.h"
+#include "WaitingSession.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/AnthropicProvider.h"
@@ -1275,6 +1276,28 @@ void AnthropicProviderTest::testCancelDuringStream()
 }
 
 
+void AnthropicProviderTest::testCancelDuringErrorText()
+{
+	// A part of the text of an error has arrived, and the call waits for the
+	// rest: the cancel ends it, and nothing is reported as a failure.
+	for (const int status: {500, 429})
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		Poco::Event waiting;
+		AnthropicProvider provider(params(server.baseUrl()), WaitingSession::factory([&waiting](WaitingSession&) { waiting.set(); }));
+		ChatThread chat(provider, userRequest("Hi"));
+		assertTrue(waiting.tryWait(10000));
+		const Poco::Timestamp cancelled;
+		chat.cancellation.cancel();
+		chat.join();
+		assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+		assertTrue(chat.error.empty());
+		assertTrue(chat.events.events.empty());
+	}
+}
+
+
 void AnthropicProviderTest::testCancelDuringUpload()
 {
 	// The server reads nothing of a large request: the cancel ends the call
@@ -1869,6 +1892,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testListModels);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringStream);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringErrorText);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testConcurrentCalls);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelStress);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCacheMarkers);

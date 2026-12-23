@@ -10,6 +10,7 @@
 
 #include "OpenAIProviderTest.h"
 #include "CannedServer.h"
+#include "WaitingSession.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/OpenAIProvider.h"
@@ -22,8 +23,10 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
+#include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <future>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -1168,6 +1171,44 @@ void OpenAIProviderTest::testCancelDuringStream()
 }
 
 
+void OpenAIProviderTest::testCancelDuringErrorText()
+{
+	// A part of the text of an error has arrived, and the call waits for the
+	// rest: the cancel ends it, and nothing is reported as a failure.
+	for (const int status: {500, 429})
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		Poco::Event waiting;
+		OpenAIProvider provider(params(server.baseUrl()), WaitingSession::factory([&waiting](WaitingSession&) { waiting.set(); }));
+		ChatThread chat(provider, userRequest("Hi"));
+		assertTrue(waiting.tryWait(10000));
+		const Poco::Timestamp cancelled;
+		chat.cancellation.cancel();
+		chat.join();
+		assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+		assertTrue(chat.error.empty());
+		assertTrue(chat.events.events.empty());
+
+		// A listing ends as well, and throws.
+		Cancellation cancellation;
+		auto listing = std::async(std::launch::async, [&provider, &cancellation]() { return provider.listModels(cancellation); });
+		assertTrue(waiting.tryWait(10000));
+		const Poco::Timestamp listingCancelled;
+		cancellation.cancel();
+		try
+		{
+			(void) listing.get();
+			fail("a cancelled listing must throw");
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+		assertTrue(listingCancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+	}
+}
+
+
 void OpenAIProviderTest::testLocalHostWithoutProxy()
 {
 	CannedServer server(SSE, textStream());
@@ -1224,6 +1265,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testManyValues);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringStream);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringErrorText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testContentFilter);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestMembersAndHeaders);

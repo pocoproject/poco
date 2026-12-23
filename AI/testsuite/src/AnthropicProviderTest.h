@@ -38,6 +38,7 @@ public:
 	void testListModels();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
+	void testCancelDuringErrorText();
 	void testConcurrentCalls();
 	void testCancelStress();
 	void testCacheMarkers();

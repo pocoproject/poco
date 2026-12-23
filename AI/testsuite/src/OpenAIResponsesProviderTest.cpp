@@ -10,6 +10,7 @@
 
 #include "OpenAIResponsesProviderTest.h"
 #include "CannedServer.h"
+#include "WaitingSession.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/OpenAIResponsesProvider.h"
@@ -22,6 +23,7 @@
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Event.h"
+#include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include <future>
 #include <memory>
@@ -868,6 +870,28 @@ void OpenAIResponsesProviderTest::testCancelDuringStream()
 }
 
 
+void OpenAIResponsesProviderTest::testCancelDuringErrorText()
+{
+	// A part of the text of an error has arrived, and the call waits for the
+	// rest: the cancel ends it, and nothing is reported as a failure.
+	for (const int status: {500, 429})
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		Poco::Event waiting;
+		OpenAIResponsesProvider provider(params(server.baseUrl()), WaitingSession::factory([&waiting](WaitingSession&) { waiting.set(); }));
+		Cancellation cancellation;
+		Events events;
+		auto answer = std::async(std::launch::async, [&]() { return provider.chat(userRequest("Hi"), events.callback(), cancellation); });
+		assertTrue(waiting.tryWait(10000));
+		const Poco::Timestamp cancelled;
+		cancellation.cancel();
+		assertTrue(answer.get().stopReason == StopReason::CANCELLED);
+		assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(events.events.empty());
+	}
+}
+
+
 void OpenAIResponsesProviderTest::setUp()
 {
 }
@@ -904,6 +928,7 @@ CppUnit::Test* OpenAIResponsesProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testListModels);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelDuringStream);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelDuringErrorText);
 
 	return pSuite;
 }

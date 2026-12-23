@@ -44,6 +44,7 @@ public:
 	void testListModels();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
+	void testCancelDuringErrorText();
 
 	void setUp() override;
 	void tearDown() override;

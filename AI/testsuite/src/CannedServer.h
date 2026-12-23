@@ -56,6 +56,9 @@ public:
 		std::size_t pauseAt = std::string::npos;
 			/// Sends the body up to this offset, then waits until the server
 			/// stops or the client goes away.
+		bool hasLength = false;
+			/// Sends a body that pauses with the Content-Length of the whole
+			/// one, not chunked.
 		bool stallBeforeBody = false;
 			/// Reads next to nothing of the request and sends nothing until the
 			/// server stops or the client goes away: an upload blocks.
@@ -65,6 +68,9 @@ public:
 		std::vector<std::pair<std::string, std::string>> headers;
 			/// More headers of the response.
 	};
+
+	static constexpr char CUT_TEXT[] = "{\"error\":{\"message\":\"Try again";
+		/// What arrives of the text of makeCutError().
 
 	using Responder = std::function<Response (const std::string& requestBody)>;
 		/// Returns the response to a request with the given body. It is called
@@ -104,6 +110,10 @@ public:
 		response.body = body;
 		return response;
 	}
+
+	[[nodiscard]] static Response makeCutError(int status);
+		/// Returns an HTTP error with a retry-after of 7 seconds and the
+		/// request id req_123, whose text stops after CUT_TEXT.
 
 	std::string baseUrl() const
 		/// Returns the base URL to give a provider.
@@ -236,7 +246,7 @@ private:
 			{
 				response.set(header.first, header.second);
 			}
-			if (canned.chunked || canned.pauseAt != std::string::npos)
+			if (canned.chunked || (canned.pauseAt != std::string::npos && !canned.hasLength))
 			{
 				response.setChunkedTransferEncoding(true);
 			}
@@ -320,6 +330,17 @@ inline CannedServer::CannedServer(const Responder& responder):
 {
 	_pState->responder = responder;
 	_server.start();
+}
+
+
+inline CannedServer::Response CannedServer::makeCutError(int status)
+{
+	Response response = makeResponse(status, "application/json", std::string(CUT_TEXT) + " later.\"}}");
+	response.pauseAt = std::string(CUT_TEXT).size();
+	response.hasLength = true;
+	response.headers.emplace_back("retry-after", "7");
+	response.headers.emplace_back("request-id", "req_123");
+	return response;
 }
 
 
