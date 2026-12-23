@@ -68,14 +68,16 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// the request with a Poco::ProtocolException. A JSON-RPC error in a 400
 	/// or 404 answer becomes an MCPException with the error's code; any other
 	/// status that is not 200 becomes a Poco::Net::HTTPException with the
-	/// status and the start of the body. This holds also for a server that
-	/// answers before it has read the whole request and then closes the
-	/// connection, e.g. with a 413; on Windows, though, a reset of the
-	/// connection discards an answer that has not been read, and the request
-	/// fails with a Poco::Net::NetException. As long as such a server keeps
-	/// the connection open, the client sends the request to its end before it
-	/// reads the answer. Replies are limited in size and in the number of
-	/// their values.
+	/// status and the start of the body. The head of such an answer is
+	/// enough: if the body does not arrive in full before the timeout, breaks
+	/// off or is over the size limit, the exception has the part that
+	/// arrived. This holds also for a server that answers before it has read
+	/// the whole request and then closes the connection, e.g. with a 413; on
+	/// Windows, though, a reset of the connection discards an answer that has
+	/// not been read, and the request fails with a Poco::Net::NetException.
+	/// As long as such a server keeps the connection open, the client sends
+	/// the request to its end before it reads the answer. Replies are limited
+	/// in size and in the number of their values.
 	/// The whole request, from sending it to the end of its reply, must take
 	/// no longer than the client's timeout: a reply that trickles in times
 	/// out too. The client shuts the connection down at the deadline, from a
@@ -101,9 +103,9 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// tokens meanwhile. On a 401, or a 403 whose challenge asks for a wider
 	/// scope (insufficient_scope), the OAuthClient gets a token, which may
 	/// take the user through an authorization, and the request goes out again
-	/// as a new one. A request still refused after a few authorizations ends
-	/// with an OAuthException that names the error of the last challenge. Any
-	/// other 403 is handled as without an OAuthClient.
+	/// as a new one, with the whole timeout. A request still refused after a
+	/// few authorizations ends with an OAuthException that names the error of
+	/// the last challenge. Any other 403 is handled as without an OAuthClient.
 	///
 	/// A request to the local host goes without a proxy.
 	///
@@ -122,8 +124,8 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// its connection at once, and so does a reply whose event stream goes on
 	/// behind it. Over TLS the client then sends no closing message
 	/// (close_notify), and the server may report a connection that was cut
-	/// off. A JSON-RPC error in a 400 or 404 answer is a reply: the
-	/// connection stays.
+	/// off. A JSON-RPC error in a 400 or 404 answer that has arrived in full
+	/// is a reply: the connection stays.
 {
 public:
 	using SessionFactory = std::function<std::unique_ptr<Poco::Net::HTTPClientSession>(const Poco::URI& uri)>;

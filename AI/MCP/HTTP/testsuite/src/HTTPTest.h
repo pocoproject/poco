@@ -62,6 +62,11 @@ public:
 	void testTimeoutOfKeptConnection();
 	void testAnswersRefused();
 	void testBodyBreaksOff();
+	void testCutErrorText();
+	void testCutUnauthorized();
+	void testCutErrorReply();
+	void testCutHeadOfRefusal();
+	void testRefusedUpload();
 	void testHeaderMismatch();
 	void testReadsBoundedByTheTimeout();
 	void testHeadBoundedByTheTimeout();

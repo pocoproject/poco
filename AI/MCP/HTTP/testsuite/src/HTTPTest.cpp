@@ -63,6 +63,7 @@
 #include "Poco/Mutex.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Thread.h"
+#include "Poco/Event.h"
 #include "Poco/Clock.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
@@ -71,6 +72,8 @@
 #include <istream>
 #include <limits>
 #include <memory>
+#include <functional>
+#include <ios>
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -392,6 +395,84 @@ namespace
 			return exc.displayText();
 		}
 		return std::string();
+	}
+
+
+	void answerInPart(Poco::Net::HTTPServerRequest& request, const std::string& answer, bool trickles = false)
+		/// Reads the request, sends an answer without its end, and keeps the
+		/// connection until the client ends it, for 10 seconds at most. If
+		/// trickles is true, a letter follows every 20 ms.
+	{
+		std::string body;
+		Poco::StreamCopier::copyToString(request.stream(), body);
+		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
+		const char letter = 'x';
+		for (int i = 0; i < 500 && !socket.poll(Poco::Timespan(0, 20000), Poco::Net::Socket::SELECT_READ); ++i)
+		{
+			if (trickles) socket.sendBytes(&letter, 1);
+		}
+	}
+
+
+	class WaitingSession: public Poco::Net::HTTPClientSession
+		/// A session that calls a hook when a part of the body of an answer
+		/// has arrived and a read is about to wait for more. The body needs a
+		/// Content-Length.
+	{
+	public:
+		using Hook = std::function<void (Poco::Net::HTTPClientSession& session)>;
+			/// Called on the thread that reads, before the read.
+
+		WaitingSession() = delete;
+
+		WaitingSession(const Poco::URI& uri, const Hook& hook);
+			/// Creates a session to the host of uri.
+
+	protected:
+		int read(char* buffer, std::streamsize length) override;
+
+	private:
+		const Hook _hook;
+		bool _hasRead = false;
+	};
+
+
+	WaitingSession::WaitingSession(const Poco::URI& uri, const Hook& hook):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_hook(hook)
+	{
+	}
+
+
+	int WaitingSession::read(char* buffer, std::streamsize length)
+	{
+		if (_hasRead && !dataPending()) _hook(*this);
+		const int n = Poco::Net::HTTPClientSession::read(buffer, length);
+		if (n > 0) _hasRead = true;
+		return n;
+	}
+
+
+	[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> timingOut(const Poco::URI& uri)
+		/// A session whose read times out when the rest of a body does not
+		/// come.
+	{
+		return std::make_unique<WaitingSession>(uri, [](Poco::Net::HTTPClientSession& session)
+		{
+			session.setReceiveTimeout(Poco::Timespan(0, 50000));
+		});
+	}
+
+
+	[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> breakingOff(const Poco::URI& uri)
+		/// A session whose read throws what it throws on a connection that
+		/// breaks when the rest of a body does not come.
+	{
+		return std::make_unique<WaitingSession>(uri, [](Poco::Net::HTTPClientSession&)
+		{
+			throw Poco::Net::ConnectionResetException();
+		});
 	}
 
 
@@ -1707,6 +1788,177 @@ void HTTPTest::testBodyBreaksOff()
 }
 
 
+void HTTPTest::testCutErrorText()
+{
+	// The status tells what failed, also when the rest of the text does not
+	// come: a read times out, or the connection breaks.
+	Server server;
+	buildServer(server);
+	const std::string text("The server is over");
+	std::atomic<int> status{0};
+	std::atomic<bool> trickles{false};
+	TestHTTPHost host(server);
+	host.setInterceptor([&text, &status, &trickles](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse&)
+	{
+		answerInPart(request, "HTTP/1.1 " + std::to_string(status.load()) + " Refused\r\nContent-Length: 1000\r\n\r\n" + text, trickles.load());
+		return true;
+	});
+	host.start();
+	for (const int refused: {403, 429, 500})
+	{
+		status = refused;
+		for (const auto session: {timingOut, breakingOff})
+		{
+			HTTPClient client(Poco::URI(host.url()), session);
+			assertTrue(refusalOf(client, 1).find("HTTP " + std::to_string(refused) + " Refused: " + text) != std::string::npos);
+		}
+	}
+
+	// A 202 is no reply to a request, whatever comes of its text.
+	status = 202;
+	HTTPClient acceptedClient(Poco::URI(host.url()), timingOut);
+	try
+	{
+		(void) acceptedClient.callTool("echo", args("{\"message\":\"x\"}"));
+		fail("a 202 to a request must throw");
+	}
+	catch (const Poco::ProtocolException&)
+	{
+	}
+
+	// The text goes on until the timeout of the request, and beyond the size
+	// limit.
+	status = 503;
+	trickles = true;
+	HTTPClient client{Poco::URI(host.url())};
+	client.setTimeout(1s);
+	assertTrue(refusalOf(client, 1).find("HTTP 503 Refused: " + text) != std::string::npos);
+	client.setMaxResponseSize(text.size()/2);
+	assertTrue(refusalOf(client, 1).find("HTTP 503 Refused: " + text.substr(0, text.size()/2)) != std::string::npos);
+}
+
+
+void HTTPTest::testCutUnauthorized()
+{
+	// The text of a 401 goes on until the timeout. The client gets another
+	// token, and the request that goes out again has a timeout of its own.
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.setInterceptor([&host](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		if (request.getURI() != "/mcp" || request.get("Authorization", "") == "Bearer good")
+		{
+			return refuseExpiredToken("http://127.0.0.1:" + std::to_string(host.port()), true, request, response);
+		}
+		answerInPart(request, "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer error=\"invalid_token\"\r\nContent-Length: 1000\r\n\r\nThe token has", true);
+		return true;
+	});
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	client.setTimeout(1s);
+	client.setOAuthClient(withExpiredToken("http://127.0.0.1:" + std::to_string(host.port())));
+	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
+}
+
+
+void HTTPTest::testCutErrorReply()
+{
+	// A JSON-RPC error that is cut cannot be read: the status is what is left.
+	// One that has arrived is the reply, although the end of the answer has
+	// not: the client ends the connection, which carries no other request.
+	Server server;
+	buildServer(server);
+	const std::string error("{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"No such method\"}}");
+	const std::string cut = error.substr(0, error.size()/2);
+	Poco::Event ended;
+	TestHTTPHost host(server);
+	host.setInterceptor([&host, &error, &cut, &ended](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse&)
+	{
+		const int count = host.requests();
+		if (count > 2) return false;
+		answerInPart(request, "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n" + (count == 1 ? cut : error));
+		if (count == 2) ended.set();
+		return true;
+	});
+	host.start();
+	HTTPClient client(Poco::URI(host.url()), timingOut);
+	assertTrue(refusalOf(client, 1).find("HTTP 400 Bad Request: " + cut) != std::string::npos);
+	try
+	{
+		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		fail("an error must throw");
+	}
+	catch (const MCPException& exc)
+	{
+		assertEqual(static_cast<int>(ErrorCode::METHOD_NOT_FOUND), exc.code());
+	}
+	assertTrue(ended.tryWait(5000));
+	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
+}
+
+
+void HTTPTest::testCutHeadOfRefusal()
+{
+	// Without the end of the head, the challenge or another field may be
+	// missing: the status alone is no answer.
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.setInterceptor([](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse&)
+	{
+		answerInPart(request, "HTTP/1.1 401 Unauthorized\r\nX-Field: ", true);
+		return true;
+	});
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	client.setTimeout(300ms);
+	try
+	{
+		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
+		fail("a head that does not come in time must throw");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+}
+
+
+void HTTPTest::testRefusedUpload()
+{
+	// The host refuses a request that it has not read, and leaves the
+	// connection open: the client finds the refusal when its time is over.
+	// Only on Linux: elsewhere the client loses what it has not read when it
+	// ends the connection.
+#if POCO_OS == POCO_OS_LINUX
+	Server server;
+	buildServer(server);
+	Poco::Event done;
+	TestHTTPHost host(server);
+	host.setInterceptor([&done](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse&)
+	{
+		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		const std::string answer("HTTP/1.1 413 Content Too Large\r\nContent-Length: 14\r\n\r\nAt most 100 KB");
+		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
+		(void) done.tryWait(10000);
+		return true;
+	});
+	host.start();
+	HTTPClient client(Poco::URI(host.url()), [](const Poco::URI& uri)
+	{
+		// With a small buffer, a part of the request stays with the client.
+		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress(uri.getHost(), uri.getPort()));
+		socket.setSendBufferSize(65536);
+		return std::make_unique<Poco::Net::HTTPClientSession>(socket);
+	});
+	client.setTimeout(1s);
+	const std::string refusal = refusalOf(client, 1000000);
+	done.set();
+	assertTrue(refusal.find("HTTP 413 Content Too Large: At most 100 KB") != std::string::npos);
+#endif
+}
+
+
 void HTTPTest::testHeaderMismatch()
 {
 	Server server;
@@ -2322,6 +2574,11 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testTimeoutOfKeptConnection);
 	CppUnit_addTest(pSuite, HTTPTest, testAnswersRefused);
 	CppUnit_addTest(pSuite, HTTPTest, testBodyBreaksOff);
+	CppUnit_addTest(pSuite, HTTPTest, testCutErrorText);
+	CppUnit_addTest(pSuite, HTTPTest, testCutUnauthorized);
+	CppUnit_addTest(pSuite, HTTPTest, testCutErrorReply);
+	CppUnit_addTest(pSuite, HTTPTest, testCutHeadOfRefusal);
+	CppUnit_addTest(pSuite, HTTPTest, testRefusedUpload);
 	CppUnit_addTest(pSuite, HTTPTest, testHeaderMismatch);
 	CppUnit_addTest(pSuite, HTTPTest, testReadsBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testHeadBoundedByTheTimeout);

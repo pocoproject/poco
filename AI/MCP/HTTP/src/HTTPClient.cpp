@@ -212,6 +212,40 @@ namespace
 			return nullptr;
 		}
 	}
+
+
+	[[nodiscard]] std::string readRefusal(Poco::Net::HTTPClientSession& session, std::istream& stream, std::size_t maxSize, const Poco::Clock& deadline)
+		/// Reads the text of a refusal, at most maxSize bytes. Returns what
+		/// has arrived when the rest does not come, as the server is silent
+		/// or the connection breaks. A server that has not read the whole
+		/// request ends its answer with a reset.
+	{
+		// Does not throw at the deadline: the text may be there already. The
+		// watchdog ends a text that goes on.
+		const auto bound = [&session, &deadline]()
+		{
+			session.setReceiveTimeout(std::max(Poco::Timespan(deadline - Poco::Clock()), SHORTEST_WAIT));
+		};
+		std::string text;
+		try
+		{
+			bool hasEnded = false;
+			while (!hasEnded && text.size() < maxSize)
+			{
+				// No more than what is there: a read that fails loses what it
+				// has read.
+				const auto available = static_cast<std::size_t>(std::max<std::streamsize>(1, stream.rdbuf()->in_avail()));
+				const std::string next = Impl::readAtMost(stream, std::min(available, maxSize - text.size()), bound);
+				hasEnded = next.empty();
+				text += next;
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+			// The status says what failed.
+		}
+		return text;
+	}
 }
 
 
@@ -515,6 +549,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			sent = true;
 			bound();
 			pStream = &_pSession->receiveResponse(response);
+			// A head that ends at the deadline may be cut.
+			if (pWatchdog->fired()) throw noReply(method);
 			if (reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT && !response.getKeepAlive())
 			{
 				// As above: the server ended the connection while the request
@@ -580,20 +616,11 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			throw Poco::IOException("The MCP event stream ended before the reply to " + method);
 		}
 
-		std::string text;
-		try
-		{
-			text = Impl::readBody(*pStream, maxSize, bound);
-		}
-		catch (const Poco::IOException&)
-		{
-			// The status of a refusal says enough. A server that has not read
-			// the whole request ends its answer with a reset.
-			if (success) throw;
-		}
+		// The status of a refusal says enough, whatever comes of its text.
+		const std::string text = success ? Impl::readBody(*pStream, maxSize, bound) : readRefusal(*_pSession, *pStream, maxSize, deadline);
 		// A body that broke off reads as a shorter one: the watchdog, the
 		// session or the length the answer promised tells.
-		if (pWatchdog->fired()) throw noReply(method);
+		if (success && pWatchdog->fired()) throw noReply(method);
 		if (success && Impl::brokeOff(*_pSession, response, text.size()))
 		{
 			if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
@@ -648,6 +675,9 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			{
 				throw Poco::ProtocolException("The MCP endpoint answered another request");
 			}
+			// Without the end of the answer, the connection carries no other
+			// request.
+			if (!canReuse(*_pSession)) dropSession();
 			return pMessage;
 		}
 		throw Poco::Net::HTTPException(Poco::format("The MCP endpoint answered HTTP %d %s", status, response.getReason()), Impl::excerpt(text, ERROR_EXCERPT));
