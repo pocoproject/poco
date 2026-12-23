@@ -293,6 +293,8 @@ int main(int argc, char** argv)
 			case AgentEvent::Type::DONE:
 				std::cout << std::endl;
 				break;
+			default:
+				break;
 			}
 		});
 	}
