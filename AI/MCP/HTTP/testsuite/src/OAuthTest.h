@@ -49,6 +49,8 @@ public:
 	void testConsentPrompt();
 	void testStepUp();
 	void testAuthorizationLimit();
+	void testScopeNotGranted();
+	void testTokenNotTaken();
 	void testForbidden();
 	void testStateAndVerifier();
 	void testAuthorizationResponse();

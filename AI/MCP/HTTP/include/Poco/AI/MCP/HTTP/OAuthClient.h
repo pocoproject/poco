@@ -332,7 +332,7 @@ public:
 		/// Returns the access token to send, or an empty string if the
 		/// client has none, or one that has expired.
 
-	void authorize(int status, const std::string& challenge, const std::string& refusedToken = std::string());
+	void authorize(int status, const std::string& challenge, const std::string& refusedToken = std::string(), bool refusedAgain = false);
 		/// Gets tokens, for a request the MCP server answered with the
 		/// status, 401 or 403, and the WWW-Authenticate headers that are the
 		/// challenge, joined with commas; empty if the answer had none.
@@ -343,6 +343,11 @@ public:
 		/// request got, a 401 needs no new authorization, and a token the
 		/// server refuses although the client just got it with its refresh
 		/// token has the user asked.
+		/// refusedAgain says that the server had refused the request before,
+		/// and that it was sent again after an authorization. If the refused
+		/// token is then the one the user has just signed in for, another
+		/// sign-in would bring one like it: the authorization fails, unless
+		/// the server asks for a scope that the user was not asked for.
 		///
 		/// Each refused request begins an authorization of its own, one after
 		/// the other, also after one that failed: with an authorization
@@ -440,6 +445,10 @@ private:
 	struct Attempt;
 
 	[[nodiscard]] bool replaced(const Challenge& challenge, bool insufficient, const std::string& refusedToken) const;
+	void requireNewScope(const Challenge& challenge, const std::string& refusedToken) const;
+		/// Throws if the refused token is the present one and the user signed
+		/// in for it, and the server asks for no scope that they were not
+		/// asked for then.
 	[[nodiscard]] bool renewable() const;
 		/// Returns true if renew() has something to do. Called with _mutex
 		/// locked.
@@ -496,6 +505,9 @@ private:
 		/// How many times in a row the user was sent to the authorization
 		/// server, and the browser did not come back with its answer.
 	std::string _refreshed;
+	std::string _signedIn;
+		/// The access token the user signed in for the last time; empty if a
+		/// refresh has replaced it.
 	std::string _replaced;
 		/// The access token before the present one: a request may still be on
 		/// its way with it.

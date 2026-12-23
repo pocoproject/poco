@@ -2350,16 +2350,16 @@ void OAuthTest::testStepUp()
 
 void OAuthTest::testAuthorizationLimit()
 {
+	// The server asks for another scope each time the user has signed in.
 	AuthorizationHost host;
-	// The server asks for a scope the authorization server grants nobody:
-	// every new token is refused like the one before it.
-	host.set([](Settings& settings)
-	{
-		settings.requiredScope = "admin";
-		settings.grantedScope = "read";
-	});
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
 	HTTPClient client{Poco::URI(host.endpoint())};
-	client.setOAuthClient(host.oauth());
+	client.setOAuthClient(std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host](const std::string& url)
+	{
+		host.set([&host](Settings& settings) { settings.requiredScope = "scope-" + std::to_string(host.authorizations.size()); });
+		return host.authorize(url);
+	}));
 	try
 	{
 		(void) client.listTools();
@@ -2372,7 +2372,89 @@ void OAuthTest::testAuthorizationLimit()
 	// No more authorizations than the limit, and one request after each.
 	assertEqual(static_cast<std::size_t>(HTTPClient::MAX_AUTHORIZATIONS), host.authorizations.size());
 	assertEqual(static_cast<std::size_t>(HTTPClient::MAX_AUTHORIZATIONS + 1), host.bearers.size());
-	assertEqual(std::string("read admin"), host.authorizations.back()["scope"]);
+	assertEqual(std::string("read scope-0 scope-1"), host.authorizations.back()["scope"]);
+}
+
+
+void OAuthTest::testScopeNotGranted()
+{
+	// The server asks for a scope the authorization server does not grant:
+	// the user is asked for it once, and the exception names it.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.requiredScope = "read admin";
+		settings.grantedScope = "read";
+	});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth());
+	try
+	{
+		(void) client.listTools();
+		fail("a request the server still refuses must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: admin: insufficient_scope (the token lacks a scope)", exc.message());
+	}
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		// The first time for a token, and then for the scope.
+		assertEqual(std::size_t(2), host.authorizations.size());
+		assertEqual(std::size_t(3), host.bearers.size());
+		assertEqual(std::string("read admin"), host.authorizations.back()["scope"]);
+	}
+
+	// The next request has the user asked again, who may grant it then.
+	host.set([](Settings& settings) { settings.grantedScope.clear(); });
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.authorizations.size());
+}
+
+
+void OAuthTest::testTokenNotTaken()
+{
+	// The server takes no token of the authorization server: the user signs
+	// in once for a request, and a refresh of that token is of no use.
+	for (const bool refreshTokens: {false, true})
+	{
+		AuthorizationHost host;
+		host.set([refreshTokens](Settings& settings)
+		{
+			settings.refusesEveryToken = true;
+			settings.refreshTokens = refreshTokens;
+		});
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(host.oauth());
+		try
+		{
+			(void) client.listTools();
+			fail("a request the server still refuses must throw");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertMessageEqual("The MCP server does not take the token the user has signed in for", exc.message());
+		}
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(1), host.authorizations.size());
+			assertEqual(std::size_t(1), host.tokenRequests.size());
+			assertEqual(std::size_t(2), host.bearers.size());
+		}
+
+		// The next request has the user asked again, as the token may have
+		// been good for a while.
+		assertFalse(served(client));
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(2), host.authorizations.size());
+		}
+		host.set([](Settings& settings) { settings.refusesEveryToken = false; });
+		assertTrue(served(client));
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(2), host.authorizations.size());
+	}
 }
 
 
@@ -4948,47 +5030,52 @@ void OAuthTest::testPlainChallengeMethodOnly()
 
 void OAuthTest::testConcurrentRefusals()
 {
-	// Concurrent refusals share one authorization and go out again with its token.
+	// Concurrent refusals share one authorization and go out again with its
+	// token. If the server refuses that one too, they fail together.
 	constexpr int REQUESTS = 4;
-	Poco::Event allRefused(Poco::Event::EVENT_MANUALRESET);
-	std::atomic<int> refusals{0};
-	std::atomic<int> failures{0};
-	AuthorizationHost host;
-	host.onRefuse = [&refusals, &allRefused]()
+	for (const bool taken: {true, false})
 	{
-		if (++refusals == REQUESTS) allRefused.set();
-	};
-	OAuthClient::Params params;
-	params.redirectURI = REDIRECT;
-	const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &allRefused](const std::string& url)
-	{
-		// The user is asked once every request was refused.
-		(void) allRefused.tryWait(10000);
-		return host.authorize(url);
-	});
-	std::vector<std::thread> threads;
-	for (int i = 0; i < REQUESTS; ++i)
-	{
-		threads.emplace_back([&host, &pOAuth, &failures]()
+		Poco::Event allRefused(Poco::Event::EVENT_MANUALRESET);
+		std::atomic<int> refusals{0};
+		std::atomic<int> failures{0};
+		AuthorizationHost host;
+		host.set([taken](Settings& settings) { settings.refusesEveryToken = !taken; });
+		host.onRefuse = [&refusals, &allRefused]()
 		{
-			try
-			{
-				HTTPClient client{Poco::URI(host.endpoint())};
-				client.setOAuthClient(pOAuth);
-				if (client.listTools().size() != 1) ++failures;
-			}
-			catch (const Poco::Exception&)
-			{
-				++failures;
-			}
+			if (++refusals == REQUESTS) allRefused.set();
+		};
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &allRefused](const std::string& url)
+		{
+			// The user is asked once every request was refused.
+			(void) allRefused.tryWait(10000);
+			return host.authorize(url);
 		});
+		std::vector<std::thread> threads;
+		for (int i = 0; i < REQUESTS; ++i)
+		{
+			threads.emplace_back([&host, &pOAuth, &failures]()
+			{
+				try
+				{
+					HTTPClient client{Poco::URI(host.endpoint())};
+					client.setOAuthClient(pOAuth);
+					if (client.listTools().size() != 1) ++failures;
+				}
+				catch (const Poco::Exception&)
+				{
+					++failures;
+				}
+			});
+		}
+		for (std::thread& thread: threads) thread.join();
+		assertEqual(taken ? 0 : REQUESTS, failures.load());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+		assertEqual(std::size_t(1), host.tokenRequests.size());
+		assertEqual(static_cast<std::size_t>(2*REQUESTS), host.bearers.size());
 	}
-	for (std::thread& thread: threads) thread.join();
-	assertEqual(0, failures.load());
-	assertEqual(REQUESTS, refusals.load());
-	Poco::FastMutex::ScopedLock lock(host.mutex);
-	assertEqual(std::size_t(1), host.authorizations.size());
-	assertEqual(std::size_t(1), host.tokenRequests.size());
 }
 
 
@@ -5632,6 +5719,8 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
+	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGranted);
+	CppUnit_addTest(pSuite, OAuthTest, testTokenNotTaken);
 	CppUnit_addTest(pSuite, OAuthTest, testForbidden);
 	CppUnit_addTest(pSuite, OAuthTest, testStateAndVerifier);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);

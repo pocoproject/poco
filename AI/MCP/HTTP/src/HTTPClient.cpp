@@ -425,7 +425,7 @@ Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& requ
 			throw OAuthException(Poco::format("The MCP endpoint still answers HTTP %d after %d authorizations", refusal.status, authorizations),
 				error.empty() ? std::string() : errorText(error, challengeParameter(parameters, "error_description")));
 		}
-		pOAuthClient->authorize(refusal.status, refusal.challenge, refusal.token);
+		pOAuthClient->authorize(refusal.status, refusal.challenge, refusal.token, authorizations > 0);
 		Poco::JSON::Object::Ptr pAgain = new Poco::JSON::Object(*pRequest);
 		pAgain->set("id", nextId());
 		pRequest = pAgain;

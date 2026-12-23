@@ -63,6 +63,8 @@ struct OAuthClient::Challenge
 	std::string scope;
 		/// The scopes the request needs, if the header names them.
 	std::string error;
+	std::string description;
+		/// The description of the error, if the header has one.
 };
 
 
@@ -1120,6 +1122,7 @@ void OAuthClient::forget()
 	_unanswered = 0;
 	_requestedScopes.clear();
 	_refreshed.clear();
+	_signedIn.clear();
 }
 
 
@@ -1132,7 +1135,7 @@ void OAuthClient::requireCurrent(const Flow& flow) const
 }
 
 
-void OAuthClient::authorize(int status, const std::string& challenge, const std::string& refusedToken)
+void OAuthClient::authorize(int status, const std::string& challenge, const std::string& refusedToken, bool refusedAgain)
 {
 	// Before the wait for another authorization: a request that waits when
 	// the user signs out must not have the user sign in again, nor must one
@@ -1153,6 +1156,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	asked.resourceMetadata = challengeParameter(parameters, "resource_metadata");
 	asked.scope = challengeParameter(parameters, "scope");
 	asked.error = challengeParameter(parameters, "error");
+	asked.description = challengeParameter(parameters, "error_description");
 	const bool insufficient = status == static_cast<int>(Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
 	if (insufficient && asked.error != "insufficient_scope")
 	{
@@ -1160,6 +1164,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 		throw OAuthException("The MCP server refuses the request", asked.error.empty() ? std::string("HTTP 403") : Impl::excerpt(asked.error, ERROR_EXCERPT));
 	}
 	if (replaced(asked, insufficient, refusedToken)) return;
+	if (refusedAgain) requireNewScope(asked, refusedToken);
 	const Held held = discover(flow, asked, refusedToken);
 
 	// A token that has expired, or that the server takes no more, is
@@ -1257,6 +1262,24 @@ bool OAuthClient::replaced(const Challenge& challenge, bool insufficient, const 
 	if (!insufficient) return true;
 	const std::vector<std::string> granted = words(_tokens.scope);
 	return std::ranges::all_of(words(challenge.scope), [&granted](const std::string& scope) { return contains(granted, scope); });
+}
+
+
+void OAuthClient::requireNewScope(const Challenge& challenge, const std::string& refusedToken) const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	if (refusedToken.empty() || refusedToken != _tokens.accessToken || refusedToken != _signedIn) return;
+	const std::vector<std::string> granted = words(_tokens.scope);
+	std::vector<std::string> missing;
+	for (const std::string& scope: words(challenge.scope))
+	{
+		if (!contains(_requestedScopes, scope)) return;
+		if (!contains(granted, scope)) missing.push_back(scope);
+	}
+	const std::string reason = challenge.error.empty() ? std::string() : errorText(challenge.error, challenge.description);
+	if (missing.empty()) throw OAuthException("The MCP server does not take the token the user has signed in for", reason);
+	const std::string scopes = Impl::excerpt(scopeOf(missing, {}), ERROR_EXCERPT);
+	throw OAuthException("The authorization server did not grant a scope the MCP server asks for", reason.empty() ? scopes : scopes + ": " + reason);
 }
 
 
@@ -1716,6 +1739,7 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	// The token a refresh got is remembered until the server takes it; one
 	// the user was asked for is none a refresh got.
 	_refreshed = refreshed ? tokens.accessToken : std::string();
+	_signedIn = refreshed ? std::string() : tokens.accessToken;
 	return true;
 }
 
