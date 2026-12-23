@@ -25,6 +25,7 @@ public:
 	void testParseError();
 	void testBatchRejected();
 	void testOversizedLine();
+	void testTooManyValues();
 	void testOutputFailureStops();
 	void testLogFailure();
 	void testReplyWithoutJSONForm();

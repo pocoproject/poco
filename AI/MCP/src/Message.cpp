@@ -90,6 +90,8 @@ namespace
 		try
 		{
 			Poco::JSON::Parser parser;
+			// The array and the one value in it.
+			parser.setValueLimit(2);
 			const Poco::Dynamic::Var parsed = parser.parse("[" + text + "]");
 			const Poco::JSON::Array::Ptr pArray = parsed.extract<Poco::JSON::Array::Ptr>();
 			return pArray->size() == 1 && !pArray->isObject(0) && !pArray->isArray(0);
@@ -233,12 +235,13 @@ void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& message)
 }
 
 
-Poco::JSON::Object::Ptr parseMessage(const std::string& text)
+Poco::JSON::Object::Ptr parseMessage(const std::string& text, std::size_t maxValues)
 {
 	Poco::Dynamic::Var parsed;
 	try
 	{
 		Poco::JSON::Parser parser;
+		parser.setValueLimit(maxValues);
 		parsed = parser.parse(text);
 	}
 	catch (const Poco::Exception& exc)
@@ -261,7 +264,7 @@ Poco::JSON::Object::Ptr parseMessage(const std::string& text)
 }
 
 
-Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize)
+Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize, std::size_t maxValues)
 {
 	std::string line;
 	for (;;)
@@ -279,7 +282,7 @@ Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize)
 		{
 			continue;
 		}
-		return parseMessage(line);
+		return parseMessage(line, maxValues);
 	}
 }
 

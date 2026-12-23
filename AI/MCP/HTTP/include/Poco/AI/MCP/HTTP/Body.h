@@ -68,8 +68,9 @@ AIMCPHTTP_API void cutAtCharacter(std::string& text, std::size_t maxSize);
 	/// followed by "..." when text is longer: for an error message.
 
 
-[[nodiscard]] AIMCPHTTP_API Poco::JSON::Object::Ptr parseObject(const std::string& text);
-	/// The JSON object in text, or null when text is not a JSON object.
+[[nodiscard]] AIMCPHTTP_API Poco::JSON::Object::Ptr parseObject(const std::string& text, std::size_t maxValues = DEFAULT_MAX_MESSAGE_VALUES);
+	/// The JSON object in text, or null when text is not a JSON object or has
+	/// more than maxValues values, where zero is no limit.
 
 
 [[nodiscard]] AIMCPHTTP_API bool brokeOff(const Poco::Net::HTTPMessage& message, std::size_t received);

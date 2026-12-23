@@ -879,6 +879,44 @@ void ServerTransportTest::testLargestBodyLimit()
 }
 
 
+void ServerTransportTest::testValueLimit()
+{
+	Server server;
+	buildServer(server);
+	const NameValueCollection headers = headersOf("tools/list");
+	const auto listOf = [](std::size_t zeros)
+	{
+		std::string list("{\"list\":[0");
+		for (std::size_t i = 1; i < zeros; ++i) list += ",0";
+		return request(Id(1), "tools/list", list + "]}");
+	};
+
+	// Such a request has nine values besides the zeros. One with exactly as
+	// many as the limit passes; one with one more does not.
+	ServerTransport::Params params;
+	params.maxMessageValues = 30;
+	Endpoint endpoint(server, params);
+	assertEqual(200, endpoint.post(listOf(21), headers).status);
+	const Answer answer = endpoint.post(listOf(22), headers);
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::PARSE_ERROR), answer.code());
+	assertTrue(!answer.message()->has("id"));
+	assertTrue(answer.body.find("Maximum number of values exceeded") != std::string::npos);
+
+	// By default a request may have fewer values than a message of the stdio
+	// transport, and fewer than its size allows.
+	assertEqual(ServerTransport::DEFAULT_MAX_REQUEST_VALUES, ServerTransport::Params().maxMessageValues);
+	assertTrue(ServerTransport::DEFAULT_MAX_REQUEST_VALUES < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES);
+	const std::string many = listOf(ServerTransport::DEFAULT_MAX_REQUEST_VALUES);
+	assertTrue(many.size() < ServerTransport::DEFAULT_MAX_REQUEST_SIZE);
+	Endpoint defaults(server);
+	assertEqual(400, defaults.post(many, headers).status);
+	params.maxMessageValues = 0;
+	Endpoint unlimited(server, params);
+	assertEqual(200, unlimited.post(many, headers).status);
+}
+
+
 void ServerTransportTest::testMalformedBodies()
 {
 	Server server;
@@ -2575,6 +2613,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testAcceptOnSeveralLines);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyLimit);
 	CppUnit_addTest(pSuite, ServerTransportTest, testLargestBodyLimit);
+	CppUnit_addTest(pSuite, ServerTransportTest, testValueLimit);
 	CppUnit_addTest(pSuite, ServerTransportTest, testMalformedBodies);
 	CppUnit_addTest(pSuite, ServerTransportTest, testNotifications);
 	CppUnit_addTest(pSuite, ServerTransportTest, testStandardHeaders);

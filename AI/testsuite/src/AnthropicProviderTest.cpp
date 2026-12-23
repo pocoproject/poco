@@ -872,6 +872,13 @@ void AnthropicProviderTest::testCutStream()
 	assertTrue(events.firstError()->code == FailureCode::STREAM_INTERRUPTED);
 	// No tool call was reported.
 	assertEqual(1u, static_cast<unsigned>(events.events.size()));
+
+	// An event that cannot be read would leave a hole in the answer.
+	CannedServer brokenServer(SSE, sse("content_block_delta", "{\"type\":") + textStream());
+	AnthropicProvider brokenProvider(params(brokenServer.baseUrl()));
+	Events broken;
+	assertTrue(brokenProvider.chat(userRequest("Hi"), broken.callback(), cancellation).stopReason == StopReason::FAILURE);
+	assertTrue(broken.firstError()->code == FailureCode::STREAM_INTERRUPTED);
 }
 
 

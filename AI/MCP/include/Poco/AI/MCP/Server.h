@@ -276,7 +276,7 @@ public:
 		/// that it has changed, with notifications/resources/updated. The
 		/// application calls it when the contents of a resource change.
 
-	void serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE);
+	void serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = DEFAULT_MAX_MESSAGE_VALUES);
 		/// Stream-level ingress: reads newline-delimited messages from in,
 		/// writes the replies to out, and returns at the end of in. The
 		/// notifications of a handler go to out ahead of its reply, and
@@ -285,10 +285,10 @@ public:
 		/// them, until the client cancels the request or in ends; a client
 		/// that does not read out holds those threads up, as it holds up
 		/// the replies. A line
-		/// that is not JSON gets a Parse error reply; a line that is JSON but
-		/// not an object (a scalar, or a batch) or is longer than
-		/// maxMessageSize bytes gets an Invalid Request reply. These replies
-		/// carry no id.
+		/// that is not JSON, or has more than maxMessageValues values, gets a
+		/// Parse error reply; a line that is JSON but not an object (a scalar,
+		/// or a batch) or is longer than maxMessageSize bytes gets an Invalid
+		/// Request reply. These replies carry no id.
 		///
 		/// Nothing is read from in while a handler runs: later requests wait
 		/// for it, and a notifications/cancelled for its request comes too

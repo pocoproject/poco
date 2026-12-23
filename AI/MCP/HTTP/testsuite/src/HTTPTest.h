@@ -36,6 +36,7 @@ public:
 	void testBrokenEvent();
 	void testBrokenEventOverTLS();
 	void testResponseLimit();
+	void testResponseValueLimit();
 	void testEventAtResponseLimit();
 	void testTimeout();
 	void testEventStreamDeadline();

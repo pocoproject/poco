@@ -154,11 +154,11 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
 	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, &_inPipe, &_outPipe, nullptr, Poco::PROCESS_NEW_GROUP));
-	start(DEFAULT_MAX_MESSAGE_SIZE);
+	start(DEFAULT_MAX_MESSAGE_SIZE, DEFAULT_MAX_MESSAGE_VALUES);
 }
 
 
-ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment, std::size_t maxMessageSize):
+ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment, std::size_t maxMessageSize, std::size_t maxMessageValues):
 	_inPipe(privatePipe()),
 	_outPipe(privatePipe()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
@@ -169,7 +169,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 {
 	const int options = Poco::PROCESS_NEW_GROUP | (environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
 	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, initialDirectory, &_inPipe, &_outPipe, nullptr, env, options));
-	start(maxMessageSize);
+	start(maxMessageSize, maxMessageValues);
 }
 
 
@@ -189,7 +189,7 @@ ProcessClient::~ProcessClient()
 }
 
 
-void ProcessClient::start(std::size_t maxMessageSize)
+void ProcessClient::start(std::size_t maxMessageSize, std::size_t maxMessageValues)
 {
 #if defined(F_SETNOSIGPIPE)
 	// Where a write to a closed pipe raises SIGPIPE for the whole process, as
@@ -199,7 +199,7 @@ void ProcessClient::start(std::size_t maxMessageSize)
 #endif
 	try
 	{
-		_readerThread = std::thread(&ProcessClient::read, _pReader, maxMessageSize);
+		_readerThread = std::thread(&ProcessClient::read, _pReader, maxMessageSize, maxMessageValues);
 		_writerThread = std::thread(&ProcessClient::write, _pWriter, _inPipe);
 	}
 	catch (...)
@@ -212,7 +212,7 @@ void ProcessClient::start(std::size_t maxMessageSize)
 }
 
 
-void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize)
+void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize, std::size_t maxMessageValues)
 {
 	try
 	{
@@ -222,7 +222,7 @@ void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t max
 			Poco::JSON::Object::Ptr pMessage;
 			try
 			{
-				pMessage = readMessage(in, maxMessageSize);
+				pMessage = readMessage(in, maxMessageSize, maxMessageValues);
 			}
 			catch (const MessageTooLargeException&)
 			{

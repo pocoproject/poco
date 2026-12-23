@@ -188,8 +188,11 @@ void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const 
 
 
 [[nodiscard]] Poco::JSON::Object::Ptr parseOrderedObject(const std::string& text);
-	/// The JSON object in text with its members in the order of the text, or
-	/// null: for what is sent back as it came.
+	/// The JSON object in the data of a stream event, with its members in the
+	/// order of the text, for what is sent back as it came; null for other
+	/// data. Throws a Poco::Exception for an object that cannot be read or has
+	/// more than DEFAULT_MAX_MESSAGE_VALUES values: without the event the
+	/// answer would only seem complete.
 
 
 [[nodiscard]] Poco::Dynamic::Var memberOf(const Poco::JSON::Object::Ptr& pObject, const std::string& key);

@@ -41,6 +41,7 @@ public:
 	void testErrorReplyWithoutId();
 	void testOversizedReply();
 	void testUnreadableReply();
+	void testTooManyValues();
 	void testDiscoverMalformed();
 	void testDiscoverChecksVersion();
 	void testRefusedRevisionIsSentAgain();

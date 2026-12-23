@@ -945,6 +945,37 @@ void HTTPTest::testResponseLimit()
 }
 
 
+void HTTPTest::testResponseValueLimit()
+{
+	// A reply with more values than the limit ends the request, which says
+	// why, whether it is the body or comes on an event stream.
+	Server server;
+	buildServer(server);
+	for (const auto reply: {TestHTTPHost::REPLY_JSON, TestHTTPHost::REPLY_EVENT_STREAM})
+	{
+		TestHTTPHost host(server, reply);
+		host.start();
+		HTTPClient client{Poco::URI(host.url())};
+		assertEqual(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES, client.getMaxResponseValues());
+		client.setMaxResponseValues(10);
+		assertEqual(std::size_t(10), client.getMaxResponseValues());
+		try
+		{
+			(void) client.listTools();
+			fail("a reply with more values than the limit must throw");
+		}
+		catch (const Poco::ProtocolException& exc)
+		{
+			assertTrue(exc.message().find("Maximum number of values exceeded") != std::string::npos);
+		}
+		assertEqual(1, host.requests());
+
+		client.setMaxResponseValues(0);
+		assertEqual(std::size_t(1), client.listTools().size());
+	}
+}
+
+
 void HTTPTest::testEventAtResponseLimit()
 {
 	// A reply on one data line of an event stream is read when it is exactly
@@ -2082,6 +2113,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testBrokenEvent);
 	CppUnit_addTest(pSuite, HTTPTest, testBrokenEventOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testResponseLimit);
+	CppUnit_addTest(pSuite, HTTPTest, testResponseValueLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testEventAtResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamDeadline);

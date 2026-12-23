@@ -42,6 +42,7 @@ public:
 	void testOversizedLine();
 	void testOversizedNotification();
 	void testUnreadableReply();
+	void testTooManyValues();
 	void testFloodBeforeTheReply();
 	void testServerStopsReading();
 	void testCloseWhileWriting();

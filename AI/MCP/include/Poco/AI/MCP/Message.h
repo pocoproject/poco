@@ -115,21 +115,22 @@ AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& me
 	/// serialize() throws for, throws the same and writes nothing.
 
 
-[[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr parseMessage(const std::string& text);
+[[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr parseMessage(const std::string& text, std::size_t maxValues = DEFAULT_MAX_MESSAGE_VALUES);
 	/// Parses one message, which is a JSON object.
 	///
-	/// Throws MCPException with code PARSE_ERROR if text is not JSON, and
-	/// with code INVALID_REQUEST if it is JSON but not an object (a scalar or
-	/// an array). The exception with code PARSE_ERROR is an
-	/// UnreadableMessageException for text that begins as a JSON object and
-	/// has the member "jsonrpc": a broken message, and not, e.g., a line of
-	/// a log.
+	/// Throws MCPException with code PARSE_ERROR if text is not JSON or has
+	/// more than maxValues values, where zero is no limit (see
+	/// Poco::JSON::Parser::setValueLimit()), and with code INVALID_REQUEST
+	/// if it is JSON but not an object (a scalar or an array). The exception
+	/// with code PARSE_ERROR is an UnreadableMessageException for text that
+	/// begins as a JSON object and has the member "jsonrpc": a broken
+	/// message, and not, e.g., a line of a log.
 
 
-[[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize = DEFAULT_MAX_MESSAGE_SIZE);
-	/// Reads the next newline-delimited JSON object from the stream, skipping
-	/// blank lines. Returns null at the end of the stream; a last line without
-	/// its newline is read as well.
+[[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr readMessage(std::istream& in, std::size_t maxSize = DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxValues = DEFAULT_MAX_MESSAGE_VALUES);
+	/// Reads the next newline-delimited JSON object, of at most maxValues
+	/// values, from the stream, skipping blank lines. Returns null at the end
+	/// of the stream; a last line without its newline is read as well.
 	///
 	/// Throws the exceptions of parseMessage(), and MessageTooLargeException
 	/// (an MCPException with code INVALID_REQUEST) if the line is longer than

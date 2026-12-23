@@ -617,6 +617,13 @@ void OpenAIProviderTest::testCutStream()
 	ChatResult cut = cutProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
 	assertTrue(cut.toolCalls.empty());
 	assertTrue(cut.stopReason == StopReason::FAILURE);
+
+	// An event that cannot be read would leave a hole in the answer.
+	CannedServer brokenServer(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Oh, h") + textStream());
+	OpenAIProvider brokenProvider(params(brokenServer.baseUrl()));
+	Events broken;
+	assertTrue(brokenProvider.chat(userRequest("Hi"), broken.callback(), cancellation).stopReason == StopReason::FAILURE);
+	assertTrue(broken.firstError()->code == FailureCode::STREAM_INTERRUPTED);
 }
 
 
@@ -1046,6 +1053,46 @@ void OpenAIProviderTest::testMalformedEmbeddings()
 }
 
 
+void OpenAIProviderTest::testManyValues()
+{
+	// Of an answer with more JSON values than a message may have, only the
+	// vectors of embed() are read. An event of a stream does not go missing.
+	std::string zeros("[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES; ++i) zeros += ",0";
+	zeros += "]";
+
+	CannedServer embedding("application/json", "{\"data\":[{\"index\":0,\"embedding\":" + zeros + "}]}");
+	OpenAIProvider embeddingProvider(params(embedding.baseUrl()));
+	const std::vector<std::vector<float>> vectors = embeddingProvider.embed({"text"}, "embed-model");
+	assertEqual(std::size_t(1), vectors.size());
+	assertEqual(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES + 1, vectors[0].size());
+
+	Cancellation cancellation;
+	CannedServer listing("application/json", "{\"data\":[{\"id\":\"model\",\"list\":" + zeros + "}]}");
+	OpenAIProvider listingProvider(params(listing.baseUrl()));
+	try
+	{
+		(void) listingProvider.listModels(cancellation);
+		fail("a listing with too many values must throw");
+	}
+	catch (const Poco::DataFormatException&)
+	{
+	}
+
+	CannedServer calling(SSE, toolStream(zeros + "}"));
+	OpenAIProvider callingProvider(params(calling.baseUrl()));
+	Events events;
+	assertTrue(callingProvider.chat(userRequest("Weather?"), events.callback(), cancellation).toolCalls.empty());
+	assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
+
+	CannedServer answering(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Oh, h\"}}],\"list\":" + zeros + "}") + textStream());
+	OpenAIProvider answeringProvider(params(answering.baseUrl()));
+	Events answered;
+	assertTrue(answeringProvider.chat(userRequest("Hi"), answered.callback(), cancellation).stopReason == StopReason::FAILURE);
+	assertTrue(answered.firstError()->code == FailureCode::STREAM_INTERRUPTED);
+}
+
+
 void OpenAIProviderTest::testRefusal()
 {
 	// A refusal streams in delta.refusal with a null content: the answer is
@@ -1174,6 +1221,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testListModels);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testEmbeddings);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testMalformedEmbeddings);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testManyValues);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRefusal);

@@ -852,6 +852,26 @@ void StreamClientTest::testUnreadableReply()
 }
 
 
+void StreamClientTest::testTooManyValues()
+{
+	// A message with more values than the limit may be the reply: the request
+	// fails at once, and says why. The next one gets its reply.
+	std::istringstream in(reply(1, "{\"tools\":[],\"list\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}") + reply(2, "{\"tools\":[]}"));
+	std::ostringstream out;
+	StreamClient client(in, out, Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 20);
+	try
+	{
+		(void) client.listTools();
+		fail("a message with too many values must throw");
+	}
+	catch (const Poco::ProtocolException& exc)
+	{
+		assertTrue(exc.message().find("Maximum number of values exceeded") != std::string::npos);
+	}
+	assertTrue(client.listTools().empty());
+}
+
+
 void StreamClientTest::testDiscoverMalformed()
 {
 	const char* results[] = {
@@ -989,6 +1009,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testErrorReplyWithoutId);
 	CppUnit_addTest(pSuite, StreamClientTest, testOversizedReply);
 	CppUnit_addTest(pSuite, StreamClientTest, testUnreadableReply);
+	CppUnit_addTest(pSuite, StreamClientTest, testTooManyValues);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverMalformed);
 	CppUnit_addTest(pSuite, StreamClientTest, testDiscoverChecksVersion);
 	CppUnit_addTest(pSuite, StreamClientTest, testRefusedRevisionIsSentAgain);

@@ -20,6 +20,7 @@
 #include "Authorization.h"
 #include "Headers.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/MCPException.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPMessage.h"
@@ -65,6 +66,29 @@ namespace
 	{
 		const std::size_t begin = text.find_first_not_of(" \t\r\n");
 		return begin != std::string::npos && text[begin] == '{';
+	}
+
+
+	[[nodiscard]] Poco::JSON::Object::Ptr parse(const std::string& text, std::size_t maxValues, std::string& error)
+		/// The message in text, or null, with the reason in error, when text
+		/// is none or has more than maxValues values.
+	{
+		try
+		{
+			return parseMessage(text, maxValues);
+		}
+		catch (const MCPException& exc)
+		{
+			error = exc.message();
+			return Poco::JSON::Object::Ptr();
+		}
+	}
+
+
+	[[nodiscard]] Poco::ProtocolException unreadable(const std::string& text, const std::string& error)
+		/// The exception for a message that cannot be parsed.
+	{
+		return Poco::ProtocolException("The MCP endpoint sent a message that cannot be parsed (" + error + ")", Impl::excerpt(text, ERROR_EXCERPT));
 	}
 
 
@@ -194,6 +218,7 @@ HTTPClient::HTTPClient(const Poco::URI& endpoint, SessionFactory sessionFactory)
 	_uri(endpoint),
 	_sessionFactory(std::move(sessionFactory)),
 	_maxResponseSize(DEFAULT_MAX_MESSAGE_SIZE),
+	_maxResponseValues(DEFAULT_MAX_MESSAGE_VALUES),
 	_sessionUsed(false)
 {
 }
@@ -233,6 +258,20 @@ std::size_t HTTPClient::getMaxResponseSize() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _maxResponseSize;
+}
+
+
+void HTTPClient::setMaxResponseValues(std::size_t maxValues)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_maxResponseValues = maxValues;
+}
+
+
+std::size_t HTTPClient::getMaxResponseValues() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _maxResponseValues;
 }
 
 
@@ -418,10 +457,12 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 
 	RequestHook hook;
 	std::size_t maxSize = 0;
+	std::size_t maxValues = 0;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		hook = _hook;
 		maxSize = _maxResponseSize;
+		maxValues = _maxResponseValues;
 	}
 	if (hook) hook(httpRequest);
 
@@ -523,12 +564,10 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			while (reader.next(event))
 			{
 				if (!event.type.empty() && event.type != "message") continue;
-				const Poco::JSON::Object::Ptr pMessage = Impl::parseObject(event.data);
-				if (pMessage.isNull() && beginsAsObject(event.data))
-				{
-					// It may be the reply, and then no other comes.
-					throw Poco::ProtocolException("The MCP endpoint sent a message that cannot be parsed", Impl::excerpt(event.data, ERROR_EXCERPT));
-				}
+				std::string error;
+				const Poco::JSON::Object::Ptr pMessage = parse(event.data, maxValues, error);
+				// It may be the reply, and then no other comes.
+				if (pMessage.isNull() && beginsAsObject(event.data)) throw unreadable(event.data, error);
 				if (isReply(pMessage, id))
 				{
 					if (canReuse(*_pSession)) pWatchdog.reset();
@@ -588,11 +627,13 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 				return Poco::JSON::Object::Ptr();
 			}
 		}
-		const Poco::JSON::Object::Ptr pMessage = Impl::parseObject(text);
+		std::string error;
+		const Poco::JSON::Object::Ptr pMessage = parse(text, maxValues, error);
 		if (success)
 		{
 			if (pMessage.isNull())
 			{
+				if (beginsAsObject(text)) throw unreadable(text, error);
 				throw Poco::ProtocolException("The MCP endpoint did not answer with a JSON object", Impl::excerpt(text, 200));
 			}
 			if (!isReply(pMessage, id))

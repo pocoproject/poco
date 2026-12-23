@@ -83,11 +83,13 @@ namespace
 
 	[[nodiscard]] std::string sortedJSON(const std::string& text)
 		/// The JSON text of an object or an array in one form, its members
-		/// sorted and without white space; any other text as it is.
+		/// sorted and without white space; any other text, and one with more
+		/// values than a message may have, as it is.
 	{
 		try
 		{
 			Poco::JSON::Parser parser;
+			parser.setValueLimit(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES);
 			return serializeJSON(parser.parse(text));
 		}
 		catch (const Poco::Exception&)

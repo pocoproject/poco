@@ -1063,11 +1063,12 @@ ServerTransport::Reply ServerTransport::answerMessage(Server& server, const Poco
 	Poco::JSON::Object::Ptr pMessage;
 	try
 	{
-		pMessage = parseMessage(body);
+		pMessage = parseMessage(body, _params.maxMessageValues);
 	}
 	catch (const MCPException& exc)
 	{
-		// Not JSON, or a batch or another value that is no message.
+		// Not JSON, or too many values, or a batch or another value that is
+		// no message.
 		const ErrorCode code = exc.code() == static_cast<int>(ErrorCode::PARSE_ERROR) ? ErrorCode::PARSE_ERROR : ErrorCode::INVALID_REQUEST;
 		return errorReply(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST, Id(), code, exc.message());
 	}

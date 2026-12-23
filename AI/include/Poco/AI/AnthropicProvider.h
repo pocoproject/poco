@@ -86,7 +86,9 @@ public:
 			/// The lookup of the host name is not bounded.
 		std::string apiVersion = DEFAULT_API_VERSION;
 		std::size_t maxResponseSize = 32*1024*1024;
-			/// The limit of a response body, and of one event of a stream.
+			/// The limit of a response body, and of one event of a stream, in
+			/// bytes. A larger one fails the call, and so does one with more
+			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every request body, e.g.
 			/// {"thinking": {"type": "adaptive"}}. The members the provider

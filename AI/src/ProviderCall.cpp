@@ -373,11 +373,14 @@ Poco::JSON::Object::Ptr parseOrderedObject(const std::string& text)
 	try
 	{
 		Poco::JSON::Parser parser(new Poco::JSON::ParseHandler(true));
+		parser.setValueLimit(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES);
 		const Poco::Dynamic::Var parsed = parser.parse(text);
 		if (parsed.type() == typeid(Poco::JSON::Object::Ptr)) return parsed.extract<Poco::JSON::Object::Ptr>();
 	}
 	catch (const Poco::Exception&)
 	{
+		const std::size_t begin = text.find_first_not_of(" \t\r\n");
+		if (begin != std::string::npos && text[begin] == '{') throw;
 	}
 	return Poco::JSON::Object::Ptr();
 }

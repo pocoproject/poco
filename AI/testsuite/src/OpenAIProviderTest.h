@@ -38,6 +38,7 @@ public:
 	void testListModels();
 	void testEmbeddings();
 	void testMalformedEmbeddings();
+	void testManyValues();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
 	void testRefusal();

@@ -1256,6 +1256,12 @@ void AgentLoopTest::testStructuredContentRepeatsText()
 	assertEqual(std::string(200, 'x') + "\n...(truncated)", passedBack({line}, "{\"result\": " + quoted + "}", 200));
 	assertEqual(line + "\n[structured content of 322 bytes left out]", passedBack({line}, "{\"result\": " + quoted + ", \"next\": 2}", 500));
 	assertEqual("red\n" + line + "\n[structured content of 322 bytes left out]", passedBack({"red", line}, "{\"result\": [\"blue\", " + quoted + "]}", 500));
+
+	// Data with more values than a message may have is not compared.
+	std::string zeros("[0");
+	for (std::size_t i = 0; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES; ++i) zeros += ",0";
+	zeros += "]";
+	assertTrue(passedBack({zeros + " "}, zeros, 500).ends_with("0\n...(truncated)\n[structured content of " + std::to_string(zeros.size()) + " bytes left out]"));
 }
 
 

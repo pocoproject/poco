@@ -23,10 +23,11 @@
 namespace Poco::AI::MCP {
 
 
-StreamClient::StreamClient(std::istream& in, std::ostream& out, std::size_t maxMessageSize):
+StreamClient::StreamClient(std::istream& in, std::ostream& out, std::size_t maxMessageSize, std::size_t maxMessageValues):
 	_in(in),
 	_out(out),
-	_maxMessageSize(maxMessageSize)
+	_maxMessageSize(maxMessageSize),
+	_maxMessageValues(maxMessageValues)
 {
 }
 
@@ -45,7 +46,7 @@ Poco::JSON::Object::Ptr StreamClient::exchange(const Poco::JSON::Object::Ptr& re
 		Poco::JSON::Object::Ptr pMessage;
 		try
 		{
-			pMessage = readMessage(_in, _maxMessageSize);
+			pMessage = readMessage(_in, _maxMessageSize, _maxMessageValues);
 		}
 		catch (const MessageTooLargeException&)
 		{

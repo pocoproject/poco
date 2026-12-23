@@ -39,7 +39,8 @@ POCO_DECLARE_EXCEPTION(AIMCP_API, MessageTooLargeException, MCPException)
 
 POCO_DECLARE_EXCEPTION(AIMCP_API, UnreadableMessageException, MCPException)
 	/// A JSON-RPC message that cannot be parsed, e.g. because a number in it
-	/// is out of range. code() is PARSE_ERROR, what a server replies to it.
+	/// is out of range, or because it has more values than its reader takes.
+	/// code() is PARSE_ERROR, what a server replies to it.
 
 
 POCO_DECLARE_EXCEPTION(AIMCP_API, RequestRefusedException, MCPException)

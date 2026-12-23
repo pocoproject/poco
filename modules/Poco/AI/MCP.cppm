@@ -68,6 +68,7 @@ export namespace Poco::AI::MCP {
 	using Poco::AI::MCP::ToolHandler;
 
 	using Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE;
+	using Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES;
 	using Poco::AI::MCP::JSONRPC_VERSION;
 	using Poco::AI::MCP::META_CLIENT_CAPABILITIES;
 	using Poco::AI::MCP::META_CLIENT_INFO;

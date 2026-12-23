@@ -54,12 +54,12 @@ namespace
 	}
 
 
-	std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE)
+	std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES)
 		/// Serves the input and returns the replies, one per output line.
 	{
 		std::istringstream in(input);
 		std::ostringstream out;
-		server.serve(in, out, maxMessageSize);
+		server.serve(in, out, maxMessageSize, maxMessageValues);
 		std::vector<Object::Ptr> replies;
 		std::istringstream lines(out.str());
 		std::string line;
@@ -193,6 +193,24 @@ void StreamIngressTest::testOversizedLine()
 	assertEqual(2u, static_cast<unsigned>(replies.size()));
 	assertEqual(code(ErrorCode::INVALID_REQUEST), errorCode(replies[0]));
 	assertTrue(replies[0]->isNull("id"));
+	assertEqual(2, replies[1]->getValue<int>("id"));
+	assertEqual(0, errorCode(replies[1]));
+}
+
+
+void StreamIngressTest::testTooManyValues()
+{
+	Server server;
+	buildServer(server);
+	std::string many("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"list\":[0");
+	for (int i = 0; i < 100; ++i) many += ",0";
+	many += "]}}\n";
+	const std::vector<Object::Ptr> replies = serve(server, many + line(request(Id(2), "tools/list")), Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 100);
+	assertEqual(std::size_t(2), replies.size());
+	assertEqual(code(ErrorCode::PARSE_ERROR), errorCode(replies[0]));
+	assertTrue(replies[0]->getObject("error")->getValue<std::string>("message").find("Maximum number of values exceeded") != std::string::npos);
+	assertTrue(replies[0]->isNull("id"));
+	// Serving goes on.
 	assertEqual(2, replies[1]->getValue<int>("id"));
 	assertEqual(0, errorCode(replies[1]));
 }
@@ -376,6 +394,7 @@ CppUnit::Test* StreamIngressTest::suite()
 	CppUnit_addTest(pSuite, StreamIngressTest, testParseError);
 	CppUnit_addTest(pSuite, StreamIngressTest, testBatchRejected);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOversizedLine);
+	CppUnit_addTest(pSuite, StreamIngressTest, testTooManyValues);
 	CppUnit_addTest(pSuite, StreamIngressTest, testOutputFailureStops);
 	CppUnit_addTest(pSuite, StreamIngressTest, testLogFailure);
 	CppUnit_addTest(pSuite, StreamIngressTest, testReplyWithoutJSONForm);

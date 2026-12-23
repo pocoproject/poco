@@ -84,9 +84,9 @@ class AIMCPHTTP_API ServerTransport
 	///   - the Accept header, when there is one, on one line or on several:
 	///     a range that takes application/json, else 406;
 	///   - the size of the body: at most maxMessageSize bytes, else 413;
-	///   - the body: as long as its Content-Length, and JSON, else 400 with
-	///     PARSE_ERROR; one object, not a batch, else 400 with
-	///     INVALID_REQUEST;
+	///   - the body: as long as its Content-Length, and JSON of at most
+	///     maxMessageValues values, else 400 with PARSE_ERROR; one object,
+	///     not a batch, else 400 with INVALID_REQUEST;
 	///   - the MCP headers: each comes once at most, and an
 	///     MCP-Protocol-Version or Mcp-Method header that is sent matches
 	///     the message. A request whose _meta object names
@@ -141,6 +141,10 @@ public:
 		/// the limit of a message of the stdio transport, as a server answers
 		/// many requests at once.
 
+	static constexpr std::size_t DEFAULT_MAX_REQUEST_VALUES = 100*1000;
+		/// The default limit of the values of a request. It is smaller than
+		/// the limit of a message of the stdio transport as well.
+
 	static constexpr std::size_t DEFAULT_MAX_SUBSCRIPTIONS = 8;
 		/// The default limit of subscriptions.
 
@@ -155,10 +159,16 @@ public:
 			/// The limit of a request body, in bytes. The transport holds the
 			/// body of a request and its JSON in memory while it answers. The
 			/// JSON of a body of text takes a few times the size of the body,
-			/// that of a body of many small values far more: some three hundred
-			/// times its size if it is nothing but empty objects. Each worker
-			/// thread of the HTTPServer may need that much at once, so choose
-			/// the limit with that in mind.
+			/// that of a body of many small values far more, which is what
+			/// maxMessageValues limits. Each worker thread of the HTTPServer
+			/// may need that much at once, so choose the limits with that in
+			/// mind.
+		std::size_t maxMessageValues = DEFAULT_MAX_REQUEST_VALUES;
+			/// The limit of the values of a request: its objects, arrays,
+			/// strings, numbers, booleans and nulls; zero is no limit. A value
+			/// takes up to about 1 KB of memory, so the JSON of a request takes
+			/// up to about 100 MB with the default limits, if it is nothing but
+			/// empty objects.
 		std::vector<std::string> allowedOrigins;
 			/// The origins a browser may send a request from, as it names
 			/// them: scheme://host, and :port unless it is the default one.

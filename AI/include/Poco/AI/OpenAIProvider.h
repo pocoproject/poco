@@ -92,7 +92,10 @@ public:
 		bool supportsTools = true;
 			/// When false, no tools are sent, for servers that reject them.
 		std::size_t maxResponseSize = 32*1024*1024;
-			/// The limit of a response body, and of one event of a stream.
+			/// The limit of a response body, and of one event of a stream, in
+			/// bytes. A larger one fails the call, and so does one with more
+			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values, unless it answers
+			/// embed().
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every chat request body, e.g.
 			/// {"reasoning_effort": "none"}, which some models of OpenAI need

@@ -338,6 +338,48 @@ void EnvelopeTest::testUnreadableMessage()
 }
 
 
+void EnvelopeTest::testValueLimit()
+{
+	// Three objects or arrays, the version, the id and three numbers.
+	const std::string message("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"list\":[1,2,3]}}");
+	assertEqual(std::size_t(3), Poco::AI::MCP::parseMessage(message, 8)->getObject("result")->getArray("list")->size());
+	try
+	{
+		(void) Poco::AI::MCP::parseMessage(message, 7);
+		fail("a message with more values than the limit must throw");
+	}
+	catch (const UnreadableMessageException& exc)
+	{
+		assertEqual(static_cast<int>(ErrorCode::PARSE_ERROR), exc.code());
+		assertTrue(exc.message().find("Maximum number of values exceeded") != std::string::npos);
+	}
+
+	// The stream stays usable.
+	std::istringstream in(message + "\n[1,2,3,4,5,6,7]\n42\n{\"ok\":true}\n");
+	for (const ErrorCode code: {ErrorCode::PARSE_ERROR, ErrorCode::PARSE_ERROR, ErrorCode::INVALID_REQUEST})
+	{
+		try
+		{
+			(void) Poco::AI::MCP::readMessage(in, 1024, 7);
+			fail("what is no message within the limits must throw");
+		}
+		catch (const MCPException& exc)
+		{
+			assertEqual(static_cast<int>(code), exc.code());
+		}
+	}
+	assertTrue(Poco::AI::MCP::readMessage(in, 1024, 7)->getValue<bool>("ok"));
+
+	// There is a limit by default, and none with zero.
+	std::string many("{\"list\":[0");
+	for (std::size_t i = 1; i < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES; ++i) many += ",0";
+	many += "]}";
+	assertEqual(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES, Poco::AI::MCP::parseMessage(many, 0)->getArray("list")->size());
+	std::istringstream manyIn(many + "\n");
+	assertEqual(static_cast<int>(ErrorCode::PARSE_ERROR), readError(manyIn, Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE));
+}
+
+
 void EnvelopeTest::testParseMessage()
 {
 	// The rules of readMessage() for a message that comes whole, as the
@@ -424,6 +466,7 @@ CppUnit::Test* EnvelopeTest::suite()
 	CppUnit_addTest(pSuite, EnvelopeTest, testReadMessageLimit);
 	CppUnit_addTest(pSuite, EnvelopeTest, testReadMessageNotAnObject);
 	CppUnit_addTest(pSuite, EnvelopeTest, testUnreadableMessage);
+	CppUnit_addTest(pSuite, EnvelopeTest, testValueLimit);
 	CppUnit_addTest(pSuite, EnvelopeTest, testParseMessage);
 	CppUnit_addTest(pSuite, EnvelopeTest, testWriteMessageFailure);
 

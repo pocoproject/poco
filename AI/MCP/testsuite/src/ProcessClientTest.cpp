@@ -590,6 +590,26 @@ void ProcessClientTest::testUnreadableReply()
 }
 
 
+void ProcessClientTest::testTooManyValues()
+{
+	// A message with more values than the limit fails the request it comes
+	// during, and says why; the client stays usable.
+	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), Poco::Process::Env(), ProcessClient::Environment::INHERITED, Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 100);
+	Object::Ptr pArgs = args("count", 1);
+	pArgs->set("items", 100);
+	try
+	{
+		(void) client.callTool("flood", pArgs);
+		fail("a message with too many values must throw");
+	}
+	catch (const Poco::ProtocolException& exc)
+	{
+		assertTrue(exc.message().find("Maximum number of values exceeded") != std::string::npos);
+	}
+	assertEqual(std::string("few"), text(client.callTool("echo", args("message", "few"))));
+}
+
+
 void ProcessClientTest::testFloodBeforeTheReply()
 {
 	// Notifications before the reply are passed over, however many come.
@@ -874,6 +894,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testOversizedLine);
 	CppUnit_addTest(pSuite, ProcessClientTest, testOversizedNotification);
 	CppUnit_addTest(pSuite, ProcessClientTest, testUnreadableReply);
+	CppUnit_addTest(pSuite, ProcessClientTest, testTooManyValues);
 	CppUnit_addTest(pSuite, ProcessClientTest, testFloodBeforeTheReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerStopsReading);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseWhileWriting);

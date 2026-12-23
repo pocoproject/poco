@@ -106,11 +106,11 @@ public:
 		/// exit code PROCESS_EXIT_EXEC_FAILED (72), the first request throws
 		/// Poco::IOException, and close() returns 72.
 
-	ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment = Environment::INHERITED, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE);
+	ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment = Environment::INHERITED, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = DEFAULT_MAX_MESSAGE_VALUES);
 		/// Launches the server in initialDirectory (if not empty) with the
 		/// given environment variables. A line longer than maxMessageSize
-		/// bytes fails the request it arrives during, and is passed over
-		/// otherwise.
+		/// bytes, or a message with more than maxMessageValues values, fails
+		/// the request it arrives during, and is passed over otherwise.
 		///
 		/// With Environment::INHERITED, the variables in env are added to the
 		/// environment of this process, as Poco::Process::launch() does it,
@@ -157,15 +157,16 @@ protected:
 		/// the reply, or when the client is closed, Poco::TimeoutException
 		/// when the request cannot be written or answered within the
 		/// client's timeout, and Poco::ProtocolException for a line longer
-		/// than the size limit, or a message that cannot be parsed.
+		/// than the size limit, or a message that cannot be parsed or has too
+		/// many values.
 
 private:
 	struct Reader;
 	struct Writer;
 
-	static void read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize);
+	static void read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize, std::size_t maxMessageValues);
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
-	void start(std::size_t maxMessageSize);
+	void start(std::size_t maxMessageSize, std::size_t maxMessageValues);
 	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait);
 	void abandon(const Id& id);
 	void requestTermination();

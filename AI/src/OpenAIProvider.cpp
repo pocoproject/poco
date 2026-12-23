@@ -488,7 +488,8 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	{
 		throw Poco::IOException("The embeddings of the OpenAI API broke off", call.networkError());
 	}
-	const Object::Ptr pRoot = parseObject(text);
+	// The vectors of many texts have more values than a message may have.
+	const Object::Ptr pRoot = parseObject(text, 0);
 	const Array::Ptr pData = pRoot.isNull() ? Array::Ptr() : pRoot->getArray("data");
 	if (pData.isNull() || pData->size() != texts.size())
 	{

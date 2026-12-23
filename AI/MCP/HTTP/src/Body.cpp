@@ -93,11 +93,12 @@ std::string excerpt(const std::string& text, std::size_t maxSize)
 }
 
 
-Poco::JSON::Object::Ptr parseObject(const std::string& text)
+Poco::JSON::Object::Ptr parseObject(const std::string& text, std::size_t maxValues)
 {
 	try
 	{
 		Poco::JSON::Parser parser;
+		parser.setValueLimit(maxValues);
 		const Poco::Dynamic::Var parsed = parser.parse(text);
 		if (parsed.type() == typeid(Poco::JSON::Object::Ptr)) return parsed.extract<Poco::JSON::Object::Ptr>();
 	}

@@ -63,7 +63,8 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// connection discards an answer that has not been read, and the request
 	/// fails with a Poco::Net::NetException. As long as such a server keeps
 	/// the connection open, the client sends the request to its end before it
-	/// reads the answer. Replies are limited in size.
+	/// reads the answer. Replies are limited in size and in the number of
+	/// their values.
 	/// The whole request, from sending it to the end of its reply, must take
 	/// no longer than the client's timeout: a reply that trickles in times
 	/// out too. The client shuts the connection down at the deadline, from a
@@ -135,6 +136,15 @@ public:
 	[[nodiscard]] std::size_t getMaxResponseSize() const;
 		/// Returns the limit of a reply.
 
+	void setMaxResponseValues(std::size_t maxValues);
+		/// Sets the limit of the values of a reply (see
+		/// Poco::JSON::Parser::setValueLimit()), DEFAULT_MAX_MESSAGE_VALUES
+		/// by default; zero is no limit. A reply with more ends the request
+		/// with a Poco::ProtocolException.
+
+	[[nodiscard]] std::size_t getMaxResponseValues() const;
+		/// Returns the limit of the values of a reply.
+
 protected:
 	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
 	void toolsListed(std::vector<Tool>& tools) override;
@@ -170,6 +180,7 @@ private:
 	RequestHook _hook;
 	std::shared_ptr<OAuthClient> _pOAuthClient;
 	std::size_t _maxResponseSize;
+	std::size_t _maxResponseValues;
 	std::map<std::string, std::vector<ParamHeader>> _paramHeaders;
 	std::unique_ptr<Poco::Net::HTTPClientSession> _pSession;
 	bool _sessionUsed;

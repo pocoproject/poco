@@ -35,6 +35,7 @@ public:
 	void testReadMessageLimit();
 	void testReadMessageNotAnObject();
 	void testUnreadableMessage();
+	void testValueLimit();
 	void testParseMessage();
 	void testWriteMessageFailure();
 

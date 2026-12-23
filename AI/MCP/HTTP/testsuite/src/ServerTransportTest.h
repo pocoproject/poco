@@ -30,6 +30,7 @@ public:
 	void testAcceptOnSeveralLines();
 	void testBodyLimit();
 	void testLargestBodyLimit();
+	void testValueLimit();
 	void testMalformedBodies();
 	void testNotifications();
 	void testStandardHeaders();

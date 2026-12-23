@@ -40,11 +40,12 @@ class AIMCP_API StreamClient: public Client
 	/// the client has no effect here.
 {
 public:
-	StreamClient(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE);
+	StreamClient(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = DEFAULT_MAX_MESSAGE_VALUES);
 		/// Creates a client that writes its requests to out and reads the
-		/// replies from in. A line longer than maxMessageSize bytes fails the
-		/// request it arrives during: it may be the reply. Both streams must
-		/// outlive the client.
+		/// replies from in. A line longer than maxMessageSize bytes, or a
+		/// message with more than maxMessageValues values, fails the request
+		/// it arrives during: it may be the reply. Both streams must outlive
+		/// the client.
 
 	~StreamClient() override;
 		/// Destroys the client.
@@ -53,12 +54,13 @@ protected:
 	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
 		/// Throws Poco::IOException when the stream ends before the reply, and
 		/// Poco::ProtocolException for a line longer than the size limit, or
-		/// a message that cannot be parsed.
+		/// a message that cannot be parsed or has too many values.
 
 private:
 	std::istream& _in;
 	std::ostream& _out;
 	std::size_t _maxMessageSize;
+	std::size_t _maxMessageValues;
 };
 
 

@@ -1490,7 +1490,7 @@ void Server::publish(Change change, const std::string& uri) const
 }
 
 
-void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize)
+void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSize, std::size_t maxMessageValues)
 {
 	// The output takes the replies and the notifications of a handler from
 	// the thread that serves the stream, and the messages of subscriptions
@@ -1524,7 +1524,7 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 		std::string method;
 		try
 		{
-			const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize);
+			const Poco::JSON::Object::Ptr pMessage = readMessage(in, maxMessageSize, maxMessageValues);
 			if (pMessage == nullptr) break;
 			const Poco::Dynamic::Var name = pMessage->get("method");
 			if (name.isString()) method = name.extract<std::string>();
