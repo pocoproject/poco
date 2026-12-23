@@ -29,6 +29,7 @@ public:
 	void testSendTimeoutParam();
 	void testClientAbortKeepsServerAlive();
 	void testHandlerExceptionKeepsServerAlive();
+	void testHandlerExceptionIsAnsweredWith500();
 	void testSendTimeoutClosesStalledClient();
 	void testStopClosesConnections();
 	void testStopClosesMultipleConnections();

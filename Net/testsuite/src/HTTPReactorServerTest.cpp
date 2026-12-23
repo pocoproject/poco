@@ -43,6 +43,7 @@
 #include <atomic>
 #include <chrono>
 #include <ios>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -92,19 +93,18 @@ namespace
 		}
 	};
 
-	// Throws a Poco exception from the handler. HTTPReactorServer sends a 500
-	// and ends the connection.
+	// Throws a Poco exception with a code that is also an HTTP status.
+	// HTTPReactorServer sends a 500 and ends the connection.
 	class ThrowPocoRequestHandler: public HTTPRequestHandler
 	{
 	public:
 		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override
 		{
-			throw Poco::ApplicationException("intentional handler failure (poco)");
+			throw Poco::ApplicationException("intentional handler failure (poco)", HTTPResponse::HTTP_NOT_FOUND);
 		}
 	};
 
-	// Throws a non-Poco exception; HTTPReactorServer ends the connection
-	// without a response.
+	// Throws a non-Poco exception, which HTTPReactorServer handles in the same way.
 	class ThrowStdRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -125,6 +125,23 @@ namespace
 			throw Poco::TimeoutException("the database did not answer");
 		}
 	};
+
+	// Throws the exception that a request that cannot be read causes.
+	class ThrowMessageRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		ThrowMessageRequestHandler() = default;
+		~ThrowMessageRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override;
+	};
+
+
+	void ThrowMessageRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse&)
+	{
+		throw Poco::Net::MessageException("intentional handler failure (message)");
+	}
+
 
 	// Sends a large fixed-length body. A client that stops reading makes the
 	// send wait, on a blocking socket or above the maximum pending output size,
@@ -408,6 +425,8 @@ namespace
 			if (request.getURI() == "/throw-poco") return new ThrowPocoRequestHandler;
 			if (request.getURI() == "/throw-std")  return new ThrowStdRequestHandler;
 			if (request.getURI() == "/throw-timeout") return new ThrowTimeoutRequestHandler;
+			if (request.getURI() == "/throw-message") return new ThrowMessageRequestHandler;
+			if (request.getURI() == "/throw-factory") throw std::runtime_error("intentional factory failure");
 			if (request.getURI() == "/big")        return new BigBodyRequestHandler(_failed, _stopped, _entered);
 			if (request.getURI() == "/nolength")   return new NoLengthRequestHandler;
 			if (request.getURI() == "/close")      return new CloseRequestHandler;
@@ -1882,29 +1901,21 @@ void HTTPReactorServerTest::testHandlerExceptionKeepsServerAlive()
 
 	// Liveness guard: fire requests at handlers that throw a Poco and a non-Poco
 	// exception. The server must catch both and close cleanly, leaving the server
-	// serving. Short client timeouts so a regression that fails to close (the
-	// pre-fix behavior on the std path, where the socket is never shut) fails
+	// serving. Short client timeouts so a regression that fails to close fails
 	// this test in seconds instead of stalling on the 60 s default timeout.
 	const char* uris[] = { "/throw-poco", "/throw-std" };
 	for (const char* uri : uris)
 	{
-		try
-		{
-			HTTPClientSession cs("127.0.0.1", port);
-			cs.setTimeout(Poco::Timespan(10, 0));
-			HTTPRequest request("GET", uri, HTTPMessage::HTTP_1_1);
-			request.setContentLength(0);
-			cs.sendRequest(request);
-			HTTPResponse response;
-			std::string rbody;
-			std::istream& rs = cs.receiveResponse(response);
-			rbody.assign((std::istreambuf_iterator<char>(rs)), std::istreambuf_iterator<char>());
-			// A 500 (poco path) or no response (std path) are both acceptable; we
-			// only care that the server survives, asserted by the request below.
-		}
-		catch (const Poco::Exception&)
-		{
-		}
+		HTTPClientSession cs("127.0.0.1", port);
+		cs.setTimeout(Poco::Timespan(10, 0));
+		HTTPRequest request("GET", uri, HTTPMessage::HTTP_1_1);
+		request.setContentLength(0);
+		cs.sendRequest(request);
+		HTTPResponse response;
+		std::string rbody;
+		std::istream& rs = cs.receiveResponse(response);
+		rbody.assign((std::istreambuf_iterator<char>(rs)), std::istreambuf_iterator<char>());
+		assertTrue(response.getStatus() == HTTPResponse::HTTP_INTERNAL_SERVER_ERROR);
 	}
 
 	HTTPClientSession cs("127.0.0.1", port);
@@ -1919,6 +1930,32 @@ void HTTPReactorServerTest::testHandlerExceptionKeepsServerAlive()
 	rbody.assign((std::istreambuf_iterator<char>(rs)), std::istreambuf_iterator<char>());
 	assertTrue(rbody == body);
 	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testHandlerExceptionIsAnsweredWith500()
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	const std::string uris[] = {"/throw-poco", "/throw-std", "/throw-message", "/throw-factory"};
+	for (const std::string& uri: uris)
+	{
+		// The request behind the failing one is not handled.
+		std::string data;
+		if (!exchange(srv.port(), getRequest(uri) + postRequest("req-2"), data)) fail("connection left open: " + uri, __LINE__, __FILE__);
+		if (!data.starts_with("HTTP/1.1 500")) fail("no 500: " + uri, __LINE__, __FILE__);
+		assertTrue (countOf(data, "HTTP/1.1 ") == 1);
+		assertTrue (data.find("Connection: Close\r\n") != std::string::npos);
+	}
+
+	const bool logged = pChannel->waitFor(std::size(uris));
+	srv.stop();
+	assertTrue (logged);
+	assertEqual (std::size(uris), pChannel->messages().size());
+	assertEqual (std::size(uris), pChannel->count(Poco::Message::PRIO_ERROR, "intentional "));
 }
 
 
@@ -2356,8 +2393,8 @@ void HTTPReactorServerTest::testMalformedRequestBehindValidOneCloses()
 	// The client does not close: the server closes after the error. A reset fails the test.
 	std::string data;
 	assertTrue (exchange(srv.port(), postRequest("req-1") + "GARBAGE\r\n\r\n", data));
-	assertTrue (countOf(data, "HTTP/1.1 200") == 1);
-	assertTrue (data.find("req-1") != std::string::npos);
+	assertTrue (countOf(data, "HTTP/1.1 ") == 2);
+	assertTrue (inOrder(data, {"HTTP/1.1 200", "req-1", "HTTP/1.1 400"}));
 
 	// The server still serves other connections.
 	Poco::Net::StreamSocket other = openKeepAliveConnection(srv.port(), 1);
@@ -2369,20 +2406,35 @@ void HTTPReactorServerTest::testMalformedRequestBehindValidOneCloses()
 
 void HTTPReactorServerTest::testMalformedFramingEndsConnection()
 {
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
 	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
 	srv.start();
 
-	const std::string headers[] = {"Host: x\r\n\rX: y\r\n", "Content-Length: 5x\r\n"};
-	for (const std::string& header: headers)
+	const std::string requests[] = {
+		// The framing of the first one is valid.
+		"GARBAGE\r\n\r\n",
+		"POST / HTTP/1.1\r\nHost: x\r\n\rX: y\r\n\r\n",
+		"POST / HTTP/1.1\r\nContent-Length: 5x\r\n\r\n",
+		"POST / HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n",
+		"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nx\r\n",
+		"GET / HTTP/1.1\r\nX-Padding: " + std::string(10000, 'x') + "\r\n\r\n"};
+	// Data that is still unread when the response is sent: a full close would
+	// reset the connection.
+	const std::string unread(64 * 1024, 'x');
+	for (const std::string& request: requests)
 	{
 		// The client does not close: the receive timeout fails the test.
 		std::string data;
-		if (!exchange(srv.port(), "POST / HTTP/1.1\r\n" + header + "\r\n", data))
-			fail("connection left open: " + header, __LINE__, __FILE__);
-		assertTrue (data.empty());
+		if (!exchange(srv.port(), request + unread, data))
+			fail("connection left open: " + request, __LINE__, __FILE__);
+		if (!data.starts_with("HTTP/1.1 400")) fail("no 400: " + request, __LINE__, __FILE__);
+		assertTrue (countOf(data, "HTTP/1.1 ") == 1);
+		assertTrue (data.find("Connection: Close\r\n") != std::string::npos);
 	}
 
 	srv.stop();
+	assertTrue (pChannel->messages().empty());
 }
 
 
@@ -3759,11 +3811,13 @@ void HTTPReactorServerTest::testMalformedRequestAfterKeptResponse()
 	UnreadClient client(srv.port());
 	sendAll(client.socket(), getRequest("/length/0"));
 	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
-	sendAll(client.socket(), "GARBAGE\r\n\r\n");
+	sendAll(client.socket(), "POST / HTTP/1.1\r\nContent-Length: 5x\r\n\r\n");
 
 	std::string data;
 	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
-	assertTrue (patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0) == data.size());
+	const std::size_t first = patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0);
+	assertTrue (first != std::string::npos);
+	assertTrue (std::string_view(data).substr(first).starts_with("HTTP/1.1 400"));
 
 	srv.stop();
 }
@@ -4031,10 +4085,11 @@ void HTTPReactorServerTest::testSwitchToOtherProtocol()
 	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
 	srv.start();
 
+	// The client does not close: the server ends the stream.
 	std::string data;
-	assertTrue (exchange(srv.port(), upgradeRequest("/switch", "other") + getRequest("/", true), data));
-	assertTrue (countOf(data, "HTTP/1.1 101") == 1);
-	assertTrue (countOf(data, "HTTP/1.1 200") == 1);
+	assertTrue (exchange(srv.port(), upgradeRequest("/switch", "other") + getRequest("/"), data));
+	assertTrue (data.starts_with("HTTP/1.1 101"));
+	assertTrue (countOf(data, "HTTP/1.1 ") == 1);
 
 	srv.stop();
 }
@@ -4125,6 +4180,7 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSendTimeoutParam);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testClientAbortKeepsServerAlive);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerExceptionKeepsServerAlive);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerExceptionIsAnsweredWith500);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSendTimeoutClosesStalledClient);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopClosesConnections);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopClosesMultipleConnections);
@@ -4235,6 +4291,7 @@ CppUnit::Test* HTTPReactorServerHandlerThreadsTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testKeepAliveRequests);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testNotImplementedResponseWithKeepAlive);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerExceptionKeepsServerAlive);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerExceptionIsAnsweredWith500);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSendTimeoutClosesStalledClient);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testPipelinedRequestsAnsweredInOrder);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testPipelinedRequestsSplitOverReads);

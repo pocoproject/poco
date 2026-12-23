@@ -7,6 +7,7 @@
 #include "HTTPRequestFraming.h"
 #include <algorithm>
 #include <cstddef>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -81,11 +82,25 @@ StreamSocket HTTPReactorServerSession::detachSocket()
 
 bool HTTPReactorServerSession::checkRequestComplete()
 {
-	const std::optional<std::size_t> end = _pFraming->findEnd(_buf);
-	if (!end.has_value()) return false;
-	_complete = *end;
+	try
+	{
+		const std::optional<std::size_t> end = _pFraming->findEnd(_buf);
+		if (!end.has_value()) return false;
+		_complete = *end;
+	}
+	catch (const MessageException&)
+	{
+		_pMalformed = std::current_exception();
+	}
 	return true;
 }
+
+
+void HTTPReactorServerSession::checkFraming() const
+{
+	if (_pMalformed != nullptr) std::rethrow_exception(_pMalformed);
+}
+
 
 void HTTPReactorServerSession::popCompletedRequest()
 {

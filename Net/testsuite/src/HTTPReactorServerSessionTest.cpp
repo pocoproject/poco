@@ -63,6 +63,7 @@ ParseResult checkComplete(const std::string& request)
 			{
 				result.outcome = session.checkRequestComplete() ?
 					ParseOutcome::COMPLETE : ParseOutcome::INCOMPLETE;
+				session.checkFraming();
 				if (result.outcome == ParseOutcome::COMPLETE)
 				{
 					session.popCompletedRequest();
