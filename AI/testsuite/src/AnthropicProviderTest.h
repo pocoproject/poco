@@ -64,6 +64,7 @@ public:
 	void testUsageDeltas();
 	void testUnknownStopReason();
 	void testUnreachable();
+	void testFailedUpload();
 	void testFailureWithoutMessage();
 	void testProxyRefusal();
 

@@ -213,10 +213,17 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 std::istream& ProviderCall::receive()
 {
 	boundRead();
-	if (_pSession->networkException() != nullptr)
+	const Poco::Exception* const pFailure = _pSession->networkException();
+	if (pFailure != nullptr)
 	{
 		std::istream* const pStream = receiveEarly();
 		if (pStream != nullptr) return *pStream;
+		if (dynamic_cast<const Poco::Net::NetException*>(pFailure) == nullptr)
+		{
+			// As when the head does not go out: a timeout or a broken pipe
+			// would look like a failure of the answer.
+			throw Poco::Net::NetException(reasonOf(*pFailure), *pFailure, pFailure->code());
+		}
 	}
 	return _pSession->receiveResponse(_response);
 }

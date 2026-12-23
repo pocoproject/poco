@@ -83,6 +83,34 @@ namespace
 	}
 
 
+	class BreakingSession: public Poco::Net::HTTPClientSession
+		/// A session whose connection breaks after its first write, which has
+		/// the head of a request.
+	{
+	public:
+		using Poco::Net::HTTPClientSession::HTTPClientSession;
+
+	protected:
+		int write(const char* buffer, std::streamsize length) override;
+
+	private:
+		bool _hasWritten = false;
+	};
+
+
+	int BreakingSession::write(const char* buffer, std::streamsize length)
+	{
+		if (_hasWritten)
+		{
+			const Poco::IOException broken("Broken pipe");
+			setException(broken);
+			throw broken;
+		}
+		_hasWritten = true;
+		return Poco::Net::HTTPClientSession::write(buffer, length);
+	}
+
+
 	std::string sse(const std::string& type, const std::string& json)
 	{
 		return "event: " + type + "\ndata: " + json + "\n\n";
@@ -1268,6 +1296,44 @@ void AnthropicProviderTest::testUnreachable()
 }
 
 
+void AnthropicProviderTest::testFailedUpload()
+{
+	// The body of a request does not go out, as the server takes no more of
+	// it until the timeout, or as the connection breaks: a network failure,
+	// as when connecting fails, whatever exception the socket has for it.
+	CannedServer::Response response;
+	response.stallBeforeBody = true;
+	CannedServer server(response);
+	AnthropicProvider::Params settings = params(server.baseUrl());
+	settings.timeout = Poco::Timespan(0, 300000);
+	const SessionFactory breaking = [](const Poco::URI& uri)
+	{
+		return std::make_unique<BreakingSession>(uri.getHost(), uri.getPort());
+	};
+	struct Upload
+	{
+		std::size_t size;
+		SessionFactory sessions;
+		std::string failure;
+	};
+	const Upload uploads[] = {{8*1024*1024, SessionFactory(), "Timeout"}, {10000, breaking, "Broken pipe"}};
+	for (const Upload& upload: uploads)
+	{
+		AnthropicProvider provider(settings, upload.sessions);
+		Cancellation cancellation;
+		try
+		{
+			(void) provider.chat(userRequest(std::string(upload.size, 'x')), ContentEventCallback(), cancellation);
+			fail("a request that does not go out must throw");
+		}
+		catch (const Poco::Net::NetException& exc)
+		{
+			assertMessageEqual(upload.failure, exc.message());
+		}
+	}
+}
+
+
 void AnthropicProviderTest::testFailureWithoutMessage()
 {
 	// What keeps a request from going out may come without a message, as a
@@ -2028,6 +2094,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUsageDeltas);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnreachable);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testFailedUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testFailureWithoutMessage);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testProxyRefusal);
 

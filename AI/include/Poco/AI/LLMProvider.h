@@ -241,11 +241,12 @@ public:
 		/// or until the timeout, before it reads the answer.
 		///
 		/// Throws when the call fails before an answer arrives: a
-		/// Poco::Net::NetException when the endpoint cannot be reached or the
-		/// connection breaks, another exception otherwise, e.g. a
-		/// Poco::TimeoutException when the server does not answer in time. The
-		/// callback must not throw: a provider may take its exception for a
-		/// failure of the stream.
+		/// Poco::Net::NetException when the endpoint cannot be reached, does
+		/// not take the request in time, or the connection breaks, another
+		/// exception otherwise, e.g. a Poco::TimeoutException when the server
+		/// has the request and does not answer in time. The callback must not
+		/// throw: a provider may take its exception for a failure of the
+		/// stream.
 
 	virtual void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) = 0;
 		/// Appends a tool result to the conversation in the provider's format.

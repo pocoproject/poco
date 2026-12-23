@@ -101,12 +101,18 @@ public:
 		/// Throws Poco::IOException when the call is cancelled before it is
 		/// sent, a Poco::Net::NetException when the request does not go out
 		/// (connecting, the TLS handshake or sending the head fails), and the
-		/// exceptions of the session.
+		/// exceptions of the session. That the body did not go out, receive()
+		/// tells.
 
 	std::istream& receive();
 		/// Receives the response head and returns the body stream, also of an
 		/// answer the server sent before it had the whole request: it counts,
 		/// not the write that failed as the server closed the connection.
+		///
+		/// Throws a Poco::Net::NetException when the body of the request did
+		/// not go out and there is no answer, as the server took no more of it
+		/// until the timeout or the connection broke, and the exceptions of
+		/// the session.
 
 	[[nodiscard]] std::string readError(std::istream& stream);
 		/// Reads the text of an HTTP error, at most MAX_ERROR_SIZE bytes, from
