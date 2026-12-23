@@ -93,8 +93,7 @@ namespace
 	};
 
 	// Throws a Poco exception from the handler. HTTPReactorServer sends a 500
-	// then re-throws; the exception propagates out to onRead, which must catch
-	// it and close the connection instead of leaking it.
+	// and ends the connection.
 	class ThrowPocoRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -104,8 +103,8 @@ namespace
 		}
 	};
 
-	// Throws a non-Poco exception; HTTPReactorServer does not catch std::
-	// exceptions, so this escapes all the way to onRead's std::exception guard.
+	// Throws a non-Poco exception; HTTPReactorServer ends the connection
+	// without a response.
 	class ThrowStdRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -994,8 +993,38 @@ namespace
 	};
 
 
-	// A request for /share hands a copy of its socket over; others are handled
-	// as by GatedRequestHandlerFactory.
+	// Takes the socket of the request, hands it over to the test and throws.
+	class DetachedSocketHandoffRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		DetachedSocketHandoffRequestHandler() = delete;
+
+		explicit DetachedSocketHandoffRequestHandler(Poco::Net::StreamSocket& socket);
+
+		~DetachedSocketHandoffRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse&) override;
+
+	private:
+		Poco::Net::StreamSocket& _socket;
+	};
+
+
+	DetachedSocketHandoffRequestHandler::DetachedSocketHandoffRequestHandler(Poco::Net::StreamSocket& socket):
+		_socket(socket)
+	{
+	}
+
+
+	void DetachedSocketHandoffRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse&)
+	{
+		_socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		throw Poco::Exception("handler failure after the socket is handed over");
+	}
+
+
+	// A request for /share hands a copy of its socket over, one for /detach the
+	// socket itself; others are handled as by GatedRequestHandlerFactory.
 	class SocketSharingHandlerFactory: public GatedRequestHandlerFactory
 	{
 	public:
@@ -1005,11 +1034,12 @@ namespace
 		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
 		{
 			if (request.getURI() == "/share") return new SocketSharingRequestHandler(_socket);
+			if (request.getURI() == "/detach") return new DetachedSocketHandoffRequestHandler(_socket);
 			return GatedRequestHandlerFactory::createRequestHandler(request);
 		}
 
 		[[nodiscard]] Poco::Net::StreamSocket takeSocket()
-			/// Called once, after the handler for /share has returned.
+			/// Called once, after the handler for /share or /detach has ended.
 		{
 			return std::move(_socket);
 		}
@@ -1869,7 +1899,7 @@ void HTTPReactorServerTest::testHandlerExceptionKeepsServerAlive()
 			std::string rbody;
 			std::istream& rs = cs.receiveResponse(response);
 			rbody.assign((std::istreambuf_iterator<char>(rs)), std::istreambuf_iterator<char>());
-			// A 500 (poco path) or a reset (std path) are both acceptable; we
+			// A 500 (poco path) or no response (std path) are both acceptable; we
 			// only care that the server survives, asserted by the request below.
 		}
 		catch (const Poco::Exception&)
@@ -1889,58 +1919,6 @@ void HTTPReactorServerTest::testHandlerExceptionKeepsServerAlive()
 	rbody.assign((std::istreambuf_iterator<char>(rs)), std::istreambuf_iterator<char>());
 	assertTrue(rbody == body);
 	srv.stop();
-}
-
-
-void HTTPReactorServerTest::testOnErrorPreservesExceptionType()
-{
-	HTTPServerParams* pParams = new HTTPServerParams;
-	pParams->setReactorMode(true);
-	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
-
-	// onError() rethrows the exception it is handed. It MUST preserve the dynamic
-	// type: onRead classifies failures with dynamic_cast to keep routine client
-	// churn (reset/abort/timeout) at debug and only log genuine faults at error.
-	// `throw ex` on a Poco::Exception& slices to the base class, so every such
-	// disconnect would be misreported as an error — silently defeating the
-	// classification while everything still "works". Assert the derived type
-	// survives, for a Net exception and for a Foundation one.
-	try
-	{
-		srv.onError(Poco::Net::ConnectionResetException("reset"));
-		fail("onError must rethrow");
-	}
-	catch (const Poco::Net::ConnectionResetException&) { }
-	catch (const Poco::Exception&)
-	{
-		fail("ConnectionResetException was sliced to Poco::Exception");
-	}
-
-	try
-	{
-		srv.onError(Poco::TimeoutException("timeout"));
-		fail("onError must rethrow");
-	}
-	catch (const Poco::TimeoutException&) { }
-	catch (const Poco::Exception&)
-	{
-		fail("TimeoutException was sliced to Poco::Exception");
-	}
-
-	// A plain Poco::Exception must still round-trip with its payload intact.
-	// Prefix, NOT equality: under ENABLE_TRACE (which every CI job sets) the
-	// Exception constructor APPENDS a captured stack trace to _msg — see
-	// Foundation/src/Exception.cpp — so message() is "plain\n<trace>" there and
-	// exactly "plain" in a default build. Asserting the prefix holds in both.
-	try
-	{
-		srv.onError(Poco::Exception("plain"));
-		fail("onError must rethrow");
-	}
-	catch (const Poco::Exception& e)
-	{
-		assertTrue(std::string(e.message()).rfind("plain", 0) == 0);
-	}
 }
 
 
@@ -3950,6 +3928,104 @@ void HTTPReactorServerTest::testExceptionAfterDetachedSocket()
 }
 
 
+void HTTPReactorServerTest::testExceptionWithUnreadInputSendsResponse()
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	// Data that is still unread when the handler throws: a full close would
+	// reset the connection.
+	const std::string unread(64 * 1024, 'x');
+	std::string data;
+	assertTrue (exchange(srv.port(), getRequest("/throw-poco") + unread, data));
+	assertTrue (data.starts_with("HTTP/1.1 500"));
+	assertTrue (data.ends_with(HEAD_END));
+
+	data.clear();
+	assertTrue (exchange(srv.port(), getRequest("/partial") + unread, data));
+	assertTrue (data.starts_with(OK_STATUS));
+	assertTrue (data.ends_with(std::string(HEAD_END) + std::string(PartialResponseRequestHandler::SENT_SIZE, 'p')));
+
+	const bool logged = pChannel->waitFor(2);
+	srv.stop();
+	assertTrue (logged);
+	assertEqual (2, pChannel->messages().size());
+	assertEqual (2, pChannel->count(Poco::Message::PRIO_ERROR, "connection ends: "));
+}
+
+
+void HTTPReactorServerTest::testExceptionAfterFailedSendClosesAtOnce()
+{
+	constexpr std::size_t LIMIT = 64 * 1024;
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, LIMIT, Poco::Timespan(1, 0)), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/throw/0"));
+	if (!probe.written.tryWait(10000)) fail("the write does not end while the client does not read");
+	assertTrue (!probe.good);
+	const bool logged = pChannel->waitFor(1);
+	srv.stop();
+
+	assertTrue (logged);
+	assertEqual (1, pChannel->messages().size());
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_DEBUG, "connection closed: Timeout"));
+}
+
+
+void HTTPReactorServerTest::testExceptionAfterHalfCloseWithKeptOutput()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	Poco::Net::HTTPReactorServer srv(0, slowClientParams(_handlerThreads, 0), pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0") + getRequest("/throw/1"));
+	client.socket().shutdownSend();
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	const std::size_t first = patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0);
+	assertTrue (first != std::string::npos);
+	assertTrue (patternResponseEnd(data, first, PATTERN_BODY_SIZE, 1) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testDetachedSocketSendsAfterException()
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Poco::SharedPtr<SocketSharingHandlerFactory> pFactory = new SocketSharingHandlerFactory;
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), pFactory);
+	srv.start();
+
+	Poco::Net::StreamSocket client = connectClient(srv.port());
+	sendAll(client, getRequest("/detach"));
+	// The server has handled the exception when it is logged.
+	assertTrue (pChannel->waitFor(1));
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_ERROR, "handler failure after the socket is handed over"));
+	{
+		Poco::Net::StreamSocket socket = pFactory->takeSocket();
+		sendAll(socket, "detached");
+	}
+	std::string data;
+	assertTrue (readToEnd(client, data));
+	assertTrue (data == "detached");
+
+	srv.stop();
+}
+
+
 void HTTPReactorServerTest::testSwitchToOtherProtocol()
 {
 	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
@@ -4049,7 +4125,6 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSendTimeoutParam);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testClientAbortKeepsServerAlive);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerExceptionKeepsServerAlive);
-	CppUnit_addTest(pSuite, HTTPReactorServerTest, testOnErrorPreservesExceptionType);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSendTimeoutClosesStalledClient);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopClosesConnections);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopClosesMultipleConnections);
@@ -4104,6 +4179,10 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testUpgradeHeadersOnOrdinaryRequest);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionLeavesChunkedBodyIncomplete);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionAfterDetachedSocket);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionWithUnreadInputSendsResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionAfterFailedSendClosesAtOnce);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionAfterHalfCloseWithKeptOutput);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testDetachedSocketSendsAfterException);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSwitchToOtherProtocol);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testConnectionStaysNonBlocking);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStalledClientClosed);
@@ -4189,6 +4268,10 @@ CppUnit::Test* HTTPReactorServerHandlerThreadsTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testMalformedRequestAfterKeptResponse);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionLeavesChunkedBodyIncomplete);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionAfterDetachedSocket);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionWithUnreadInputSendsResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionAfterFailedSendClosesAtOnce);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionAfterHalfCloseWithKeptOutput);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testDetachedSocketSendsAfterException);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSwitchToOtherProtocol);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testStalledClientClosed);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSmallWritesToSlowClient);

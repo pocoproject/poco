@@ -107,11 +107,6 @@ public:
 		/// The reset also drops what the system still holds of earlier responses,
 		/// and a Windows client drops what it has received and not read.
 
-	void handleException(std::exception_ptr pException);
-		/// Closes the connection, then logs the exception. After a failed send or
-		/// address query, or after the connection was closed or detached, a timeout or
-		/// reset is logged at debug level, whatever its source.
-
 	void closeAfterResponse();
 		/// Called by the owner of buffer() after a response that ends the
 		/// connection. Shuts down the sending side of the socket, after the
@@ -132,6 +127,14 @@ public:
 		/// the shutdown go to the caller. The shutdown of a TLS socket would send
 		/// close_notify and could wait for the peer's, which would hold the reactor
 		/// thread.
+
+	void closeAfterException(std::exception_ptr pException) noexcept;
+		/// Ends the connection as closeAfterResponse() does and logs the exception.
+		/// Closes it at once after a failed send and for a TLS socket. If the
+		/// connection is closed already, only logs. Called by the owner of buffer().
+		///
+		/// After a failed send or address query, or after the connection was closed or
+		/// detached, a timeout or reset is logged at debug level, whatever its source.
 
 	void suspendUntilWritable();
 		/// Called in the receive callback when the socket cannot take a
@@ -171,7 +174,7 @@ public:
 		/// received meanwhile is kept apart. Called in the receive callback, not
 		/// where PollSet uses select(), not together with suspendUntilWritable()
 		/// and not while output is kept. The holder can call handleClose() and
-		/// handleException(). A call of the output sent callback that is due is
+		/// closeAfterException(). A call of the output sent callback that is due is
 		/// dropped; the next send() causes a new one.
 
 	[[nodiscard]] bool appendReceivedOrRelease();
@@ -506,8 +509,10 @@ private:
 	bool                      _writableObserved {false};
 	bool                      _shutdownAfterOutput {false};
 	bool                      _inputEnded {false};
-	bool                      _outputFailed {false};
-	mutable bool              _addressFailed {false};
+	std::atomic<bool>         _outputFailed {false};
+	mutable std::atomic<bool> _addressFailed {false};
+		/// Both atomic: a receive callback can throw after it has passed the
+		/// connection to a holder.
 	Poco::Clock               _lastOutputProgress;
 	int                       _queuedOutput {0};
 		/// What the send buffer held at the last output progress, on Linux only.

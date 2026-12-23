@@ -29,7 +29,6 @@ public:
 	void testSendTimeoutParam();
 	void testClientAbortKeepsServerAlive();
 	void testHandlerExceptionKeepsServerAlive();
-	void testOnErrorPreservesExceptionType();
 	void testSendTimeoutClosesStalledClient();
 	void testStopClosesConnections();
 	void testStopClosesMultipleConnections();
@@ -110,6 +109,10 @@ public:
 	void testUpgradeHeadersOnOrdinaryRequest();
 	void testExceptionLeavesChunkedBodyIncomplete();
 	void testExceptionAfterDetachedSocket();
+	void testExceptionWithUnreadInputSendsResponse();
+	void testExceptionAfterFailedSendClosesAtOnce();
+	void testExceptionAfterHalfCloseWithKeptOutput();
+	void testDetachedSocketSendsAfterException();
 	void testSwitchToOtherProtocol();
 	void testConnectionStaysNonBlocking();
 	void testStalledClientClosed();
