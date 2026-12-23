@@ -981,9 +981,9 @@ void FeaturesTest::testCursorRefused()
 	// Every list comes in one page, so no cursor is valid, the empty one included.
 	Server server;
 	buildServer(server);
-	constexpr const char* methods[] = {"tools/list", "resources/list", "resources/templates/list", "prompts/list"};
+	constexpr const char* METHODS[] = {"tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 1;
-	for (const char* method: methods)
+	for (const char* method: METHODS)
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("cursor", "");

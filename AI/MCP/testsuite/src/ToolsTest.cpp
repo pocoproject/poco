@@ -624,8 +624,8 @@ void ToolsTest::testRegistrationRefused()
 	}
 
 	// An input schema must describe an object.
-	constexpr const char* schemas[] = {"{}", "{\"type\":\"string\"}", "{\"type\":[\"object\",\"null\"]}"};
-	for (const char* schema: schemas)
+	constexpr const char* SCHEMAS[] = {"{}", "{\"type\":\"string\"}", "{\"type\":[\"object\",\"null\"]}"};
+	for (const char* schema: SCHEMAS)
 	{
 		try
 		{
@@ -638,7 +638,7 @@ void ToolsTest::testRegistrationRefused()
 	}
 
 	// So must its x-mcp-header annotations, which clients would leave out.
-	constexpr const char* annotated[] = {
+	constexpr const char* ANNOTATED[] = {
 		"{\"type\":\"object\",\"x-mcp-header\":\"Root\"}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"\"}}}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"Not a token\"}}}",
@@ -647,7 +647,7 @@ void ToolsTest::testRegistrationRefused()
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"x-mcp-header\":\"Item\"}}}}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"oneOf\":[{\"type\":\"string\",\"x-mcp-header\":\"One\"}]}}}"
 	};
-	for (const char* schema: annotated)
+	for (const char* schema: ANNOTATED)
 	{
 		try
 		{
@@ -899,14 +899,14 @@ void ToolsTest::testToolResultFromObject()
 		assertEqual(std::string("b"), byValue.content().getObject(0)->getValue<std::string>("text"));
 	}
 
-	constexpr const char* malformed[] = {
+	constexpr const char* MALFORMED[] = {
 		"{}",
 		"{\"content\":\"text\"}",
 		"{\"content\":[1]}",
 		"{\"content\":[{\"text\":\"no type\"}]}",
 		"{\"content\":[],\"isError\":\"yes\"}"
 	};
-	for (const char* text: malformed)
+	for (const char* text: MALFORMED)
 	{
 		try
 		{

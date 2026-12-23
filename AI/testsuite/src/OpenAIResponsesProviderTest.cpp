@@ -513,14 +513,14 @@ void OpenAIResponsesProviderTest::testIncomplete()
 		const char* stopDetail;
 		StopReason stopReason;
 	};
-	constexpr Case cases[] = {
+	constexpr Case CASES[] = {
 		{R"({"reason":"max_output_tokens"})", "max_output_tokens", StopReason::MAX_TOKENS},
 		{R"({"reason":"content_filter"})", "content_filter", StopReason::CONTENT_FILTER},
 		{R"({"reason":"reasoning_deadline_exceeded"})", "reasoning_deadline_exceeded", StopReason::UNKNOWN},
 		{"null", "incomplete", StopReason::UNKNOWN}
 	};
 	const std::string cut = message("Hel", "final_answer", "incomplete");
-	for (const Case& c: cases)
+	for (const Case& c: CASES)
 	{
 		// The answer is kept as far as it came.
 		const Call call(textDelta("Hel") + itemsDone({REASONING, cut}) + incomplete(c.details));
@@ -531,13 +531,13 @@ void OpenAIResponsesProviderTest::testIncomplete()
 	}
 
 	// The limit may cut the reasoning, before any text.
-	const Call silent(itemsDone({REASONING}) + incomplete(cases[0].details));
+	const Call silent(itemsDone({REASONING}) + incomplete(CASES[0].details));
 	assertTrue(silent.result.stopReason == StopReason::MAX_TOKENS);
 	assertTrue(silent.events.events.empty());
 	assertEqual(turn(REASONING), silent.turn());
 
 	// The agent loop answers the calls of such a turn, and runs none.
-	const Call tools(itemsDone({PARIS}) + incomplete(cases[0].details));
+	const Call tools(itemsDone({PARIS}) + incomplete(CASES[0].details));
 	assertTrue(tools.result.stopReason == StopReason::MAX_TOKENS);
 	assertEqual(std::size_t(1), tools.result.toolCalls.size());
 	assertEqual(turn(PARIS), tools.turn());
@@ -981,8 +981,8 @@ void OpenAIResponsesProviderTest::testCutErrorText()
 {
 	// The status tells what failed, also when the rest of the text does not
 	// come: the server is silent, or the connection breaks.
-	constexpr std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
-	for (const auto& [status, code]: errors)
+	constexpr std::pair<int, FailureCode> ERRORS[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	for (const auto& [status, code]: ERRORS)
 	{
 		CannedServer server(CannedServer::makeCutError(status));
 		for (const auto end: {WaitingSession::timeOut, WaitingSession::breakOff})

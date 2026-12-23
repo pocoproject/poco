@@ -2215,7 +2215,7 @@ void ChatServiceTest::testFailureDetail()
 	// An error event tells in a sentence of the service what failed; what the
 	// provider said, which may name its servers, is the detail.
 	const std::string quoted = "upstream http://10.20.30.40:8000 refused";
-	constexpr FailureCode codes[] = {
+	constexpr FailureCode CODES[] = {
 		FailureCode::NONE,
 		FailureCode::UNAUTHENTICATED,
 		FailureCode::RATE_LIMITED,
@@ -2232,7 +2232,7 @@ void ChatServiceTest::testFailureDetail()
 	AgentEvent failure;
 	failure.type = AgentEvent::Type::FAILURE;
 	std::set<std::string> sentences;
-	for (const FailureCode code: codes)
+	for (const FailureCode code: CODES)
 	{
 		failure.code = code;
 		failure.content = quoted;
@@ -2245,7 +2245,7 @@ void ChatServiceTest::testFailureDetail()
 		failure.content.clear();
 		assertTrue(!ChatService::toJSON(failure)->has("detail"));
 	}
-	assertEqual(std::size(codes), sentences.size());
+	assertEqual(std::size(CODES), sentences.size());
 	assertTrue(!sentences.contains(""));
 
 	// The agent loop itself says that a turn reached the round limit.

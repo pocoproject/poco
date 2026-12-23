@@ -745,7 +745,7 @@ void InputRequiredTest::testRequestStateLifetime()
 		std::chrono::milliseconds lifetime;
 		bool isGood;
 	};
-	constexpr Case cases[] = {
+	constexpr Case CASES[] = {
 		{std::chrono::milliseconds::max(), true},
 		{std::chrono::hours(1), true},
 		{std::chrono::milliseconds(0), false},
@@ -753,7 +753,7 @@ void InputRequiredTest::testRequestStateLifetime()
 		{std::chrono::milliseconds::min(), false}
 	};
 	const RequestContext context;
-	for (const Case& expected: cases)
+	for (const Case& expected: CASES)
 	{
 		const RequestStateSigner signer("a key of the test", expected.lifetime);
 		bool isGood = true;

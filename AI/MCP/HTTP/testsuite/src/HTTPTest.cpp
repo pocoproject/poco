@@ -420,10 +420,10 @@ namespace
 		Poco::StreamCopier::copyToString(request.stream(), body);
 		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
 		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
-		constexpr char letter = 'x';
+		constexpr char LETTER = 'x';
 		for (int i = 0; i < 500 && !socket.poll(Poco::Timespan(0, 20000), Poco::Net::Socket::SELECT_READ); ++i)
 		{
-			if (trickles) socket.sendBytes(&letter, 1);
+			if (trickles) socket.sendBytes(&LETTER, 1);
 		}
 	}
 
@@ -787,13 +787,13 @@ namespace
 	int TrickleServer::trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start)
 	{
 		socket.sendBytes(start.data(), static_cast<int>(start.size()));
-		constexpr char value = 'v';
+		constexpr char VALUE = 'v';
 		const Poco::Timespan interval(0, 50000);
 		const Poco::Clock started;
 		char buffer[256];
 		while (!started.isElapsed(3 * Poco::Clock::resolution()))
 		{
-			socket.sendBytes(&value, 1);
+			socket.sendBytes(&VALUE, 1);
 			if (socket.poll(interval, Poco::Net::Socket::SELECT_READ))
 			{
 				const int n = socket.receiveBytes(buffer, sizeof(buffer));
@@ -1361,15 +1361,15 @@ void HTTPTest::testTimeoutRange()
 	// The longest timeout is the one that every socket takes; a longer one is
 	// cut, on both sides of zero.
 	using Poco::AI::MCP::Impl::timespanOf;
-	constexpr std::chrono::milliseconds longest(std::numeric_limits<int>::max());
+	constexpr std::chrono::milliseconds LONGEST(std::numeric_limits<int>::max());
 	assertTrue(timespanOf(0ms) == Poco::Timespan());
 	assertTrue(timespanOf(1ms) == Poco::Timespan(0, 1000));
 	assertTrue(timespanOf(-1ms) == Poco::Timespan(0, -1000));
 	assertTrue(timespanOf(60s) == Poco::Timespan(60, 0));
-	assertTrue(timespanOf(longest) == Poco::Timespan(longest));
-	assertTrue(timespanOf(longest + 1ms) == Poco::Timespan(longest));
-	assertTrue(timespanOf(std::chrono::milliseconds::max()) == Poco::Timespan(longest));
-	assertTrue(timespanOf(std::chrono::milliseconds::min()) == Poco::Timespan(-longest));
+	assertTrue(timespanOf(LONGEST) == Poco::Timespan(LONGEST));
+	assertTrue(timespanOf(LONGEST + 1ms) == Poco::Timespan(LONGEST));
+	assertTrue(timespanOf(std::chrono::milliseconds::max()) == Poco::Timespan(LONGEST));
+	assertTrue(timespanOf(std::chrono::milliseconds::min()) == Poco::Timespan(-LONGEST));
 }
 
 
@@ -1875,10 +1875,10 @@ void HTTPTest::testAnswersRefused()
 {
 	// A 202 to a request, the reply to another id, a body that is not JSON,
 	// and a 400 with the error of another request.
-	constexpr TestHTTPHost::Fault faults[] = {
+	constexpr TestHTTPHost::Fault FAULTS[] = {
 		TestHTTPHost::FAULT_ACCEPTED, TestHTTPHost::FAULT_OTHER_ID, TestHTTPHost::FAULT_NOT_JSON, TestHTTPHost::FAULT_ERROR_OTHER_ID
 	};
-	for (const TestHTTPHost::Fault fault: faults)
+	for (const TestHTTPHost::Fault fault: FAULTS)
 	{
 		Server server;
 		buildServer(server);
@@ -2151,8 +2151,8 @@ void HTTPTest::testReadsBoundedByTheTimeout()
 	// A body that stops half way, and a body and an event line that trickle
 	// in, a byte every 20 ms: each read gets what is left of the timeout, so
 	// the request ends near it, not a socket timeout or more later.
-	constexpr TestHTTPHost::Fault faults[] = {TestHTTPHost::FAULT_STALL_BODY, TestHTTPHost::FAULT_TRICKLE_BODY, TestHTTPHost::FAULT_TRICKLE_LINE};
-	for (const TestHTTPHost::Fault fault: faults)
+	constexpr TestHTTPHost::Fault FAULTS[] = {TestHTTPHost::FAULT_STALL_BODY, TestHTTPHost::FAULT_TRICKLE_BODY, TestHTTPHost::FAULT_TRICKLE_LINE};
+	for (const TestHTTPHost::Fault fault: FAULTS)
 	{
 		Server server;
 		buildServer(server);
@@ -2180,8 +2180,8 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 	// The head of an answer that trickles in, a byte every 20 ms, and one
 	// 100 Continue after another: the session reads the head by itself, and
 	// the request still ends near the timeout.
-	constexpr TestHTTPHost::Fault faults[] = {TestHTTPHost::FAULT_TRICKLE_HEAD, TestHTTPHost::FAULT_CONTINUE_FLOOD};
-	for (const TestHTTPHost::Fault fault: faults)
+	constexpr TestHTTPHost::Fault FAULTS[] = {TestHTTPHost::FAULT_TRICKLE_HEAD, TestHTTPHost::FAULT_CONTINUE_FLOOD};
+	for (const TestHTTPHost::Fault fault: FAULTS)
 	{
 		Server server;
 		buildServer(server);
@@ -2235,10 +2235,10 @@ void HTTPTest::testFramingBoundedByTheTimeout()
 	// session reads each of them in one go, and the request still ends near
 	// the timeout. A body without a length ends with its connection: the end
 	// at the deadline is not the end of the body.
-	constexpr TestHTTPHost::Fault faults[] = {
+	constexpr TestHTTPHost::Fault FAULTS[] = {
 		TestHTTPHost::FAULT_TRICKLE_CHUNK, TestHTTPHost::FAULT_TRICKLE_STREAM, TestHTTPHost::FAULT_TRICKLE_TRAILER, TestHTTPHost::FAULT_TRICKLE_UNSIZED
 	};
-	for (const TestHTTPHost::Fault fault: faults)
+	for (const TestHTTPHost::Fault fault: FAULTS)
 	{
 		Server server;
 		buildServer(server);

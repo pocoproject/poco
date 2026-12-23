@@ -713,14 +713,14 @@ void OpenAIProviderTest::testHttpErrors()
 		int status;
 		FailureCode code;
 	};
-	constexpr Case cases[] = {
+	constexpr Case CASES[] = {
 		{401, FailureCode::UNAUTHENTICATED},
 		{429, FailureCode::RATE_LIMITED},
 		{503, FailureCode::OVERLOADED},
 		{502, FailureCode::SERVER_ERROR},
 		{404, FailureCode::REQUEST_REJECTED}
 	};
-	for (const Case& c: cases)
+	for (const Case& c: CASES)
 	{
 		// A refusal that names the tools is final too: the provider does not
 		// ask again without them.
@@ -975,11 +975,11 @@ void OpenAIProviderTest::testNothingToKeep()
 		const char* finishReason;
 		StopReason stopReason;
 	};
-	constexpr Case cases[] = {
+	constexpr Case CASES[] = {
 		{R"({"role":"assistant","content":""})", "stop", StopReason::END_TURN},
 		{R"({"role":"assistant","content":null,"reasoning":"Let me"})", "length", StopReason::MAX_TOKENS}
 	};
-	for (const Case& c: cases)
+	for (const Case& c: CASES)
 	{
 		const std::string choice = std::string(R"({"choices":[{"index":0,"delta":)") + c.delta + R"(,"finish_reason":")" + c.finishReason + R"("}]})";
 		CannedServer server(SSE, data(choice) + data("[DONE]"));
@@ -1088,7 +1088,7 @@ void OpenAIProviderTest::testEmbeddings()
 
 void OpenAIProviderTest::testMalformedEmbeddings()
 {
-	constexpr const char* bodies[] = {
+	constexpr const char* BODIES[] = {
 		"{\"data\":[{\"index\":0,\"embedding\":[1]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[1]},{\"index\":0,\"embedding\":[2]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[1e300]},{\"index\":1,\"embedding\":[2]}]}",
@@ -1096,7 +1096,7 @@ void OpenAIProviderTest::testMalformedEmbeddings()
 		"{\"data\":[{\"index\":5,\"embedding\":[1]},{\"index\":1,\"embedding\":[2]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[]},{\"index\":1,\"embedding\":[2]}]}"
 	};
-	for (const char* body: bodies)
+	for (const char* body: BODIES)
 	{
 		CannedServer server("application/json", body);
 		OpenAIProvider provider(params(server.baseUrl()));
@@ -1288,8 +1288,8 @@ void OpenAIProviderTest::testCutErrorText()
 {
 	// The status tells what failed, also when the rest of the text does not
 	// come: the server is silent, or the connection breaks.
-	constexpr std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
-	for (const auto& [status, code]: errors)
+	constexpr std::pair<int, FailureCode> ERRORS[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	for (const auto& [status, code]: ERRORS)
 	{
 		CannedServer server(CannedServer::makeCutError(status));
 		for (const auto end: {WaitingSession::timeOut, WaitingSession::breakOff})

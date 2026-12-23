@@ -711,10 +711,10 @@ inline void TestHTTPHost::Handler::trickleAfter(Poco::Net::HTTPServerRequest& re
 	try
 	{
 		socket.sendBytes(text.data(), static_cast<int>(text.size()));
-		constexpr char next = 'x';
+		constexpr char NEXT = 'x';
 		for (int i = 0; i < 1000 && !stopping.tryWait(TRICKLE_MILLISECONDS); ++i)
 		{
-			socket.sendBytes(&next, 1);
+			socket.sendBytes(&NEXT, 1);
 		}
 	}
 	catch (const Poco::Exception&)

@@ -1186,7 +1186,7 @@ void AnthropicProviderTest::testHttpErrors()
 		int status;
 		FailureCode code;
 	};
-	constexpr Case cases[] = {
+	constexpr Case CASES[] = {
 		{401, FailureCode::UNAUTHENTICATED},
 		{403, FailureCode::UNAUTHENTICATED},
 		{402, FailureCode::QUOTA_EXCEEDED},
@@ -1195,7 +1195,7 @@ void AnthropicProviderTest::testHttpErrors()
 		{500, FailureCode::SERVER_ERROR},
 		{400, FailureCode::REQUEST_REJECTED}
 	};
-	for (const Case& c: cases)
+	for (const Case& c: CASES)
 	{
 		// The excerpt of the body is cut at a character boundary.
 		CannedServer::Response response = CannedServer::makeResponse(c.status, "application/json", std::string(499, 'x') + "\xC3\xA9" + "rest");
@@ -1777,8 +1777,8 @@ void AnthropicProviderTest::testCutErrorText()
 {
 	// The status tells what failed, also when the rest of the text does not
 	// come: the server is silent, or the connection breaks.
-	constexpr std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
-	for (const auto& [status, code]: errors)
+	constexpr std::pair<int, FailureCode> ERRORS[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	for (const auto& [status, code]: ERRORS)
 	{
 		CannedServer server(CannedServer::makeCutError(status));
 		for (const auto end: {WaitingSession::timeOut, WaitingSession::breakOff})

@@ -2300,13 +2300,13 @@ void ServerTransportTest::testSubscriberMustAcknowledge()
 			/// once the subscription has ended.
 		int during;
 	};
-	constexpr Case cases[] = {
+	constexpr Case CASES[] = {
 		{20s, 0, 10000},
 		{50ms, 0, 1000},
 		{std::chrono::milliseconds::max(), 0, std::numeric_limits<int>::max()},
 		{20s, 3000, 3000}
 	};
-	for (const Case& expected: cases)
+	for (const Case& expected: CASES)
 	{
 		Server server;
 		buildServer(server);
@@ -2522,9 +2522,9 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	assertTrue(held.tryWait(MAX_WAIT_MILLISECONDS));
 
 	// More changes than may wait: none of them waits for the subscription.
-	constexpr int changes = 1200;
+	constexpr int CHANGES = 1200;
 	const Poco::Timestamp start;
-	for (int i = 0; i < changes; ++i)
+	for (int i = 0; i < CHANGES; ++i)
 	{
 		server.registerTool("tool-" + std::to_string(i), "", nullptr, echo);
 	}
@@ -2539,7 +2539,7 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	int received = 0;
 	while (listener.message() != nullptr) ++received;
 	assertTrue(received > 0);
-	assertTrue(received < changes);
+	assertTrue(received < CHANGES);
 
 	// The log names the subscription that ended.
 	const std::vector<std::string> texts = pCollector->texts();

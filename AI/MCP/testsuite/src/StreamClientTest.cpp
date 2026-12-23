@@ -216,7 +216,7 @@ void StreamClientTest::testErrorReply()
 
 void StreamClientTest::testMalformedReplies()
 {
-	constexpr const char* replies[] = {
+	constexpr const char* REPLIES[] = {
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":\"boom\"}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":\"x\",\"message\":\"m\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":9999999999,\"message\":\"m\"}}\n",
@@ -230,7 +230,7 @@ void StreamClientTest::testMalformedReplies()
 		// at once, not passed over until the stream ends.
 		"{\"jsonrpc\":\"2.0\",\"id\":1}\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[]}}\n"
 	};
-	for (const char* text: replies)
+	for (const char* text: REPLIES)
 	{
 		std::istringstream in(text);
 		std::ostringstream out;
@@ -262,7 +262,7 @@ void StreamClientTest::testMalformedReplies()
 
 void StreamClientTest::testResultTypeRefused()
 {
-	constexpr const char* refused[] = {
+	constexpr const char* REFUSED[] = {
 		// A result type the client does not know.
 		"{\"resultType\":\"elsewhere\",\"content\":[]}",
 		// Input the client does not declare it can give.
@@ -270,7 +270,7 @@ void StreamClientTest::testResultTypeRefused()
 		// A request state that is not a string.
 		"{\"resultType\":\"input_required\",\"requestState\":7}"
 	};
-	for (const char* result: refused)
+	for (const char* result: REFUSED)
 	{
 		std::istringstream in(reply(1, result));
 		std::ostringstream out;
@@ -572,7 +572,7 @@ void StreamClientTest::testInputHandlers()
 
 void StreamClientTest::testInputHandlerMissing()
 {
-	constexpr const char* refused[] = {
+	constexpr const char* REFUSED[] = {
 		// A request the client has no handler for, beside one it has.
 		"{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":{\"method\":\"elicitation/create\",\"params\":{}},\"what\":{\"method\":\"sampling/createMessage\",\"params\":{}}}}",
 		// A request that is none a server may send.
@@ -584,7 +584,7 @@ void StreamClientTest::testInputHandlerMissing()
 		// A handler without an answer.
 		"{\"resultType\":\"input_required\",\"inputRequests\":{\"where\":{\"method\":\"roots/list\"}}}"
 	};
-	for (const char* result: refused)
+	for (const char* result: REFUSED)
 	{
 		std::istringstream in(reply(1, result));
 		std::ostringstream out;
@@ -791,8 +791,8 @@ void StreamClientTest::testResourcesAndPrompts()
 	assertEqual(std::string("Ana"), requests[3]->getObject("params")->getObject("arguments")->getValue<std::string>("who"));
 
 	// Results without their arrays break the protocol.
-	constexpr const char* broken[] = {"{\"resultType\":\"complete\"}", "{\"contents\":{}}", "{\"messages\":7}"};
-	std::istringstream brokenIn(reply(1, broken[0]) + reply(2, broken[1]) + reply(3, broken[2]));
+	constexpr const char* BROKEN[] = {"{\"resultType\":\"complete\"}", "{\"contents\":{}}", "{\"messages\":7}"};
+	std::istringstream brokenIn(reply(1, BROKEN[0]) + reply(2, BROKEN[1]) + reply(3, BROKEN[2]));
 	std::ostringstream brokenOut;
 	StreamClient brokenClient(brokenIn, brokenOut);
 	try
@@ -826,11 +826,11 @@ void StreamClientTest::testErrorReplyWithoutId()
 {
 	// The error reply to a message the server could not read has no id, or
 	// a null one; either is the reply to the request in flight.
-	constexpr const char* replies[] = {
+	constexpr const char* REPLIES[] = {
 		"{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n"
 	};
-	for (const char* text: replies)
+	for (const char* text: REPLIES)
 	{
 		std::istringstream in(text);
 		std::ostringstream out;
@@ -922,12 +922,12 @@ void StreamClientTest::testTooManyValues()
 
 void StreamClientTest::testDiscoverMalformed()
 {
-	constexpr const char* results[] = {
+	constexpr const char* RESULTS[] = {
 		"{\"resultType\":\"complete\",\"capabilities\":{}}",
 		"{\"resultType\":\"complete\",\"supportedVersions\":\"2026-07-28\",\"capabilities\":{}}",
 		"{\"resultType\":\"complete\",\"supportedVersions\":[\"2026-07-28\",7],\"capabilities\":{}}"
 	};
-	for (const char* result: results)
+	for (const char* result: RESULTS)
 	{
 		std::istringstream in(reply(1, result));
 		std::ostringstream out;
@@ -1003,8 +1003,8 @@ void StreamClientTest::testRefusedRevisionIsSentAgain()
 
 	// A server that does not implement this client's revision is not asked
 	// again.
-	constexpr const char* others[] = {"\"2025-11-25\"", "", "7"};
-	for (const char* supported: others)
+	constexpr const char* OTHERS[] = {"\"2025-11-25\"", "", "7"};
+	for (const char* supported: OTHERS)
 	{
 		std::istringstream other(refused(1, supported) + reply(2, TOOLS_PAGE));
 		std::ostringstream otherOut;
