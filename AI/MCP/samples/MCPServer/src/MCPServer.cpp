@@ -254,7 +254,7 @@ int MCPSampleServer::runStdIO(Poco::AI::MCP::Server& server) const
 	// A naive interactive run (stdin is a TTY) looks like a hang. Nudge the
 	// user - to stderr, so stdout stays protocol-clean for real clients (which
 	// pipe stdin and never see this).
-	if (isatty(STDIN_FILENO))
+	if (::isatty(STDIN_FILENO))
 	{
 		std::cerr <<
 			"[" << commandName() << "] stdio MCP server: reading newline-delimited JSON-RPC 2.0 from stdin.\n"
