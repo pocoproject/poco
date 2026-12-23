@@ -1161,14 +1161,19 @@ void OpenAIProviderTest::testContentFilter()
 
 void OpenAIProviderTest::testCancelBeforeHeaders()
 {
+	// The server is silent and keeps the connection: nothing but the cancel
+	// ends the call.
 	CannedServer::Response response;
 	response.waitBeforeHeaders = true;
+	response.keepConnection = true;
 	CannedServer server(response);
 	OpenAIProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
 	assertTrue(server.waitForRequest(10000));
+	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertTrue(chat.events.firstError() == nullptr);
@@ -1181,12 +1186,15 @@ void OpenAIProviderTest::testCancelDuringStream()
 	// waits for the rest.
 	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
 	response.pauseAt = response.body.find("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"}");
+	response.keepConnection = true;
 	CannedServer server(response);
 	OpenAIProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
 	assertTrue(chat.events.textArrived.tryWait(10000));
+	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertTrue(chat.events.firstError() == nullptr);

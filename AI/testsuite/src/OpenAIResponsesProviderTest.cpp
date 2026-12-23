@@ -893,16 +893,21 @@ void OpenAIResponsesProviderTest::testListModels()
 
 void OpenAIResponsesProviderTest::testCancelBeforeHeaders()
 {
+	// The server is silent and keeps the connection: nothing but the cancel
+	// ends the call.
 	CannedServer::Response response;
 	response.waitBeforeHeaders = true;
+	response.keepConnection = true;
 	CannedServer server(response);
 	OpenAIResponsesProvider provider(params(server.baseUrl()));
 	Cancellation cancellation;
 	Events events;
 	auto answer = std::async(std::launch::async, [&]() { return provider.chat(userRequest("Hi"), events.callback(), cancellation); });
 	assertTrue(server.waitForRequest(10000));
+	const Poco::Timestamp cancelled;
 	cancellation.cancel();
 	assertTrue(answer.get().stopReason == StopReason::CANCELLED);
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
 	assertTrue(events.events.empty());
 
 	// A call that is cancelled before it starts makes no request.
@@ -917,14 +922,17 @@ void OpenAIResponsesProviderTest::testCancelDuringStream()
 	// waits for the rest.
 	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
 	response.pauseAt = response.body.find(textDelta("lo"));
+	response.keepConnection = true;
 	CannedServer server(response);
 	OpenAIResponsesProvider provider(params(server.baseUrl()));
 	Cancellation cancellation;
 	Events events;
 	auto answer = std::async(std::launch::async, [&]() { return provider.chat(userRequest("Hi"), events.callback(), cancellation); });
 	assertTrue(events.textArrived.tryWait(10000));
+	const Poco::Timestamp cancelled;
 	cancellation.cancel();
 	assertTrue(answer.get().stopReason == StopReason::CANCELLED);
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
 	assertEqual(std::string("Hel"), events.text());
 	assertTrue(events.failure() == FailureCode::NONE);
 }
