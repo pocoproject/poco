@@ -637,6 +637,16 @@ namespace
 	}
 
 
+	[[nodiscard]] bool isWaitingLong(const std::future<Events>& turn)
+		/// Whether the turn does not end within half a second. That is also the
+		/// time a slow machine has to bring the turn to its wait, which does not
+		/// show from outside.
+	{
+		constexpr std::chrono::milliseconds LONG_MOMENT(500);
+		return turn.wait_for(LONG_MOMENT) == std::future_status::timeout;
+	}
+
+
 	[[nodiscard]] int cancelTurn(ChatService& service, const std::string& user)
 		/// Cancels the turn that startTurn() has started for the user, and
 		/// returns how many ended. Tries again as long as the turn is not
@@ -3179,7 +3189,7 @@ void ChatServiceTest::testTurnsWaitForAnswer()
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), params);
 	std::future<Events> first = startTurn(service, "alice");
 	std::future<Events> second = startTurn(service, "bob");
-	const bool waited = isWaiting(first) && isWaiting(second);
+	const bool waited = isWaiting(first) && isWaitingLong(second);
 	pState->releaseListings.set();
 	assertTrue(waited);
 	assertEqual(std::string("text,done"), first.get().types());
@@ -3223,7 +3233,7 @@ void ChatServiceTest::testTurnsWaitForFailure()
 		const bool asked = started.tryWait(MAX_WAIT_MILLISECONDS);
 		std::vector<std::future<Events>> turns;
 		for (const std::string user: {"alice", "bob"}) turns.push_back(startTurn(service, user));
-		const bool waited = std::ranges::all_of(turns, isWaiting);
+		const bool waited = isWaitingLong(turns.front()) && isWaiting(turns.back());
 		release.set();
 		assertTrue(asked);
 		assertTrue(waited);
@@ -3343,7 +3353,7 @@ void ChatServiceTest::testSettingsChangeDuringWait()
 		std::future<Events> asker = startTurn(service, "alice");
 		const bool asked = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 		std::future<Events> waiting = startTurn(service, "bob");
-		const bool waited = isWaiting(waiting);
+		const bool waited = isWaitingLong(waiting);
 		ProviderSettings changed = ollama;
 		changed.baseUrl = "http://elsewhere.test/v1";
 		service.configure({changed});
