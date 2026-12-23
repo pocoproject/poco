@@ -26,6 +26,7 @@
 #include "Poco/AI/SessionFactory.h"
 #include "Poco/AI/ToolRegistry.h"
 #include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"

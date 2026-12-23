@@ -18,9 +18,7 @@
 #define AI_ProviderCall_INCLUDED
 
 
-#include "Poco/AI/AI.h"
 #include "Poco/AI/Cancellation.h"
-#include "Poco/AI/SessionFactory.h"
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/HTTP/Watchdog.h"
@@ -39,6 +37,7 @@
 #include "Poco/Mutex.h"
 #include "Poco/URI.h"
 #include <chrono>
+#include <cstddef>
 #include <initializer_list>
 #include <istream>
 #include <memory>

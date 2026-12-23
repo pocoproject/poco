@@ -14,6 +14,7 @@
 #include "Poco/AI/Cancellation.h"
 #include "Poco/Exception.h"
 #include <memory>
+#include <string>
 
 
 using Poco::AI::Cancellation;

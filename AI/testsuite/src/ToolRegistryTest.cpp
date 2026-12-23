@@ -12,11 +12,19 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Resource.h"
+#include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
+#include <cstddef>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 
 using Poco::AI::ToolRegistry;

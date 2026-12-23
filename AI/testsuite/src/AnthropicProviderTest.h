@@ -15,6 +15,7 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class AnthropicProviderTest: public CppUnit::TestCase

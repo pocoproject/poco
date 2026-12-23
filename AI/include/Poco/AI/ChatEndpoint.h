@@ -20,6 +20,9 @@
 
 #include "Poco/AI/AI.h"
 #include "Poco/AI/ChatService.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/JSON/Array.h"
+#include "Poco/JSON/Object.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include <chrono>

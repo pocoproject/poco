@@ -16,8 +16,10 @@
 #include "ChatLog.h"
 #include "ProviderCall.h"
 #include "Poco/AI/Cancellation.h"
+#include "Poco/AI/ChatSettings.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/IPAddress.h"
@@ -39,8 +41,10 @@
 #include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <exception>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <system_error>

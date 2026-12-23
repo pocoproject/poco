@@ -22,6 +22,7 @@
 #include "Poco/AI/AI.h"
 #include "Poco/AI/ToolRegistry.h"
 #include "Poco/AI/MCP/Client.h"
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>

@@ -26,6 +26,7 @@
 #include "Poco/String.h"
 #include <exception>
 #include <string>
+#include <typeinfo>
 
 
 namespace Poco::AI {

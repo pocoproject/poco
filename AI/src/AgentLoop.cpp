@@ -14,7 +14,10 @@
 
 #include "Poco/AI/AgentLoop.h"
 #include "ProviderCall.h"
+#include "Poco/AI/MCP/MCP.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/ToolResult.h"
+#include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
@@ -23,6 +26,7 @@
 #include <chrono>
 #include <exception>
 #include <utility>
+#include <vector>
 
 
 namespace Poco::AI {

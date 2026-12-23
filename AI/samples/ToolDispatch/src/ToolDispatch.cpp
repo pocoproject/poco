@@ -13,22 +13,27 @@
 
 
 #include "Poco/AI/AgentLoop.h"
+#include "Poco/AI/Cancellation.h"
+#include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/OpenAIProvider.h"
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
-#include "Poco/JSON/Stringifier.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/DateTimeFormat.h"
 #include "Poco/Environment.h"
 #include "Poco/LocalDateTime.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
+#include "Poco/URI.h"
 #include "Poco/Exception.h"
+#include <cstddef>
 #include <iostream>
 #include <memory>
-#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 

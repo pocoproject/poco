@@ -24,6 +24,7 @@
 #include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <string>

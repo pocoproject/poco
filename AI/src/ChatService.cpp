@@ -30,6 +30,7 @@
 #include "Poco/Net/NetException.h"
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <set>
 #include <utility>

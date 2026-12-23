@@ -15,6 +15,7 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class OpenAIProviderTest: public CppUnit::TestCase

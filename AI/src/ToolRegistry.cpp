@@ -16,6 +16,7 @@
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Stringifier.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
 #include <exception>
 #include <sstream>

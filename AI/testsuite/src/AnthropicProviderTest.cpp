@@ -14,11 +14,16 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/AnthropicProvider.h"
+#include "Poco/AI/Cancellation.h"
+#include "Poco/AI/LLMProvider.h"
+#include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #if defined(POCO_AI_TEST_NETSSL)
@@ -36,6 +41,7 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/Bugcheck.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Clock.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
@@ -50,6 +56,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <fstream>
 #include <ios>
 #include <memory>

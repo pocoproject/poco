@@ -18,6 +18,7 @@
 #include "Poco/AI/ChatEndpoint.h"
 #include "Poco/AI/ChatSettings.h"
 #include "Poco/AI/LLMProvider.h"
+#include "Poco/AI/SessionFactory.h"
 #include "Poco/AI/ToolRegistry.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/MCP/RequestContext.h"
@@ -30,9 +31,11 @@
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPClientSession.h"
+#include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocket.h"
@@ -55,6 +58,7 @@
 #include "Poco/Runnable.h"
 #include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
+#include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Clock.h"
 #include "Poco/URI.h"
@@ -67,6 +71,7 @@
 #include "Poco/Bugcheck.h"
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <future>
 #include <istream>

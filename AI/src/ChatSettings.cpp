@@ -15,11 +15,13 @@
 #include "Poco/AI/ChatSettings.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Array.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
 #include "Poco/StringTokenizer.h"
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <utility>
 
 
 namespace Poco::AI {

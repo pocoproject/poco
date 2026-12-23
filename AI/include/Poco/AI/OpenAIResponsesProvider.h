@@ -18,8 +18,13 @@
 #define AI_OpenAIResponsesProvider_INCLUDED
 
 
+#include "Poco/AI/AI.h"
+#include "Poco/AI/Cancellation.h"
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/SessionFactory.h"
+#include "Poco/AI/MCP/ToolResult.h"
+#include "Poco/JSON/Array.h"
+#include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/URI.h"

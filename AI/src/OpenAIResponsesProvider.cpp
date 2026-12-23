@@ -20,6 +20,7 @@
 #include "ToolInput.h"
 #include "Poco/Format.h"
 #include "Poco/Exception.h"
+#include <istream>
 #include <map>
 #include <utility>
 

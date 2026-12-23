@@ -20,6 +20,7 @@
 #include "Poco/Format.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <istream>
 #include <map>
 #include <utility>
 

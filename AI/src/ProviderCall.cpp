@@ -13,12 +13,17 @@
 
 
 #include "ProviderCall.h"
+#include "Poco/AI/MCP/HTTP/SessionFactory.h"
+#include "Poco/AI/MCP/HTTP/EventStreamReader.h"
+#include "Poco/AI/MCP/MCP.h"
 #include "Poco/Net/HTTPMessage.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/ParseHandler.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Stringifier.h"
+#include "Poco/DateTime.h"
 #include "Poco/DateTimeParser.h"
 #include "Poco/DateTimeFormat.h"
 #include "Poco/Format.h"
@@ -31,6 +36,8 @@
 #include <algorithm>
 #include <chrono>
 #include <sstream>
+#include <typeinfo>
+#include <utility>
 
 
 namespace Poco::AI {

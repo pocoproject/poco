@@ -22,6 +22,7 @@
 #include "Poco/String.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <istream>
 #include <map>
 #include <optional>
 #include <utility>

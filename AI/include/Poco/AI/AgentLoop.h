@@ -24,8 +24,10 @@
 #include "Poco/AI/ToolRegistry.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/JSON/Array.h"
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
