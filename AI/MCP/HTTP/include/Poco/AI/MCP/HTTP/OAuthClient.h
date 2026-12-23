@@ -182,6 +182,12 @@ public:
 		/// server added. The application listens on its redirect URI for it,
 		/// or has the user paste the URL. An exception of the handler ends
 		/// the authorization.
+		///
+		/// The URL begins with the text of a server: it may hold quotes, a
+		/// "$(" and other characters that a shell acts on. A handler that
+		/// starts a program for the browser passes the URL as an argument,
+		/// as Poco::Process::launch() does, and never within the command
+		/// line of a shell.
 
 	struct Registration
 		/// A client the application registered with an authorization server

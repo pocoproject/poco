@@ -243,6 +243,10 @@ user. To get a refresh token it asks for the scope <*offline_access*>, with
 with that prompt too; for a server that refuses the prompt,
 <[OAuthClient::Params::consentPrompt]> is set to false.
 
+The authorization URL begins with what the authorization server says, and an attacker may have
+written that: the handler passes it to the browser as an argument, and never within a command
+line for a shell, which would act on quotes or a <*$(*> in it.
+
 Every URL the OAuth client is sent to by the MCP server or the authorization server must be an
 https URL, or an http URL of the local host; by the address it leads to, a URL of the local
 host is good for an MCP server on the local host only, and one of a private network for an MCP
