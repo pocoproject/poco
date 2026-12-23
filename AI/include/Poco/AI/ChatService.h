@@ -93,7 +93,8 @@ class AI_API ChatService
 	///
 	/// In a build with POCO_ENABLE_TRACE, Poco::Exception appends a stack trace
 	/// to its text. The events of a turn and the status of a provider go
-	/// without it; the service logs it.
+	/// without it; the service logs it, but for that of a tool that throws
+	/// (see Poco::AI::MCP::ToolResult::error()).
 	///
 	/// All members are thread-safe.
 {
@@ -287,6 +288,11 @@ public:
 	void setKey(const std::string& provider, const std::string& key);
 		/// Sets or, with an empty key, clears the key of a provider, and stores
 		/// the settings.
+		///
+		/// The key goes to the base URL and the servers the provider has. Where
+		/// others than the host change the settings, they may have removed a
+		/// provider and added another one under its name, which drops the key:
+		/// check its address in settings() before setting a key by name.
 		///
 		/// Throws Poco::NotFoundException if the provider is not configured.
 

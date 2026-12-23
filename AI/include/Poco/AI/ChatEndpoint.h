@@ -121,9 +121,10 @@ class AI_API ChatEndpoint
 	/// came over https, and takes one that came in the clear as well: the
 	/// proxy keeps browsers from loading such pages with a
 	/// Strict-Transport-Security header. Behind a proxy that replaces the Host
-	/// header, the origins of the host's own pages have to be among
-	/// Params::allowedOrigins, and the proxy itself has to refuse requests to
-	/// names that are not its own.
+	/// header, the name that the proxy sends has to be among Params::hostNames
+	/// and the origins of the host's own pages among Params::allowedOrigins,
+	/// and the proxy itself has to refuse requests to names that are not its
+	/// own.
 	///
 	/// The host signs the caller in before, and says who it is.
 {
@@ -158,9 +159,9 @@ public:
 			/// taken between 10 milliseconds and a day.
 		bool keysFromRequests = false;
 			/// Whether a caller who can manage the chat sets the keys of the
-			/// providers, and the base URL and servers of a provider that has
-			/// a key or is of a kind that uses one; else they come from the
-			/// host alone.
+			/// providers, and changes the base URL and servers of a provider
+			/// that has a key or is of a kind that uses one; else a request
+			/// that does gets 403.
 		std::vector<std::string> hostNames;
 			/// The names under which the host serves the endpoint, as a
 			/// request has them in its Host header but without a port, and
