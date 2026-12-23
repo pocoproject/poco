@@ -757,7 +757,8 @@ void AgentLoopTest::testCutByFilterOrStopSequence()
 void AgentLoopTest::testOtherStopReasonWithTools()
 {
 	// Compatible servers may say that the model has finished its answer, or
-	// nothing, when it calls tools: the calls run.
+	// nothing, when it calls tools: the calls run. In the final round they do
+	// not, and the run has no complete answer.
 	for (const StopReason stopReason: {StopReason::END_TURN, StopReason::UNKNOWN})
 	{
 		Step calls = tools({"echo"});
@@ -771,6 +772,14 @@ void AgentLoopTest::testOtherStopReasonWithTools()
 		loop.run(conversation, "", AgentLoop::EventCallback());
 		assertEqual(1, runs);
 		assertEqual(2u, static_cast<unsigned>(pProvider->requests.size()));
+
+		AgentLoop oneRound(std::make_shared<ScriptedProvider>(std::vector<Step>{calls, calls}), registry, 1);
+		Array other = userTurn("go");
+		Recorder recorder;
+		oneRound.run(other, "", recorder.callback());
+		assertEqual(2, runs);
+		assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
+		assertTrue(recorder.events.back().stopReason == StopReason::TOOL_USE);
 	}
 }
 

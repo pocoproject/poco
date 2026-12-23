@@ -416,6 +416,9 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			// A call of an answer that was cut may have lost part of its input:
 			// no tool call of that turn runs, and the run ends.
 			const std::string cut = cutBy(result.stopReason);
+			// An answer that calls tools is not complete, also if the server
+			// said "stop" beside the calls.
+			if (cut.empty()) done.stopReason = StopReason::TOOL_USE;
 			std::size_t answered = 0;
 			try
 			{
@@ -507,9 +510,6 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 				throw;
 			}
 			if (finalRound || !cut.empty()) break;
-			// The answer is that of the next call, also if the server said
-			// "stop" beside the tool calls.
-			done.stopReason = StopReason::TOOL_USE;
 		}
 		// Cancelled before the first call, before the one after the tools, or
 		// while its tool calls are refused, a run gets no answer.
