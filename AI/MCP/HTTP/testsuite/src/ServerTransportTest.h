@@ -41,6 +41,7 @@ public:
 	void testBodyCannotBeRead();
 	void testParamHeaders();
 	void testParamWithoutHeaderForm();
+	void testLongParamValues();
 	void testEncodedWords();
 	void testDecodedHeadersRefused();
 	void testMismatchLogEscapesHeaderName();

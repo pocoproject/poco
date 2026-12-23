@@ -447,7 +447,8 @@ namespace
 			const Poco::Dynamic::Var value = valueAt(pArguments, annotation.path);
 			if (value.isEmpty()) continue;
 			std::string rendered;
-			if (!renderParam(value, rendered))
+			// A text that is too long in the base64 form may have come as it is.
+			if (!renderParam(value, rendered) || (!sent && headerValue(rendered).size() > MAX_HEADER_VALUE))
 			{
 				return "the " + name + " header cannot carry the argument";
 			}

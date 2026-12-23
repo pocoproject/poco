@@ -51,6 +51,14 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// defines. listTools() leaves out tools whose x-mcp-header annotations
 	/// are invalid.
 	///
+	/// A tool call goes out without the Mcp-Param header of an argument that
+	/// no header can carry, and a server that checks the headers refuses it
+	/// with HEADER_MISMATCH. Such an argument is a number with a fraction, an
+	/// integer beyond 2^53-1, an array, an object, or a text whose header
+	/// value would have more than 8192 characters, the most that
+	/// Poco::Net::HTTPServer reads: in the base64 form, a text of more than
+	/// 6135 bytes.
+	///
 	/// The reply is a JSON object or an event stream; on an event stream the
 	/// client passes over the notifications before the reply. An event that
 	/// begins as a JSON object and cannot be parsed may be the reply: it ends

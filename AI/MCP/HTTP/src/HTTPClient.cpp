@@ -337,10 +337,9 @@ void HTTPClient::addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSO
 		for (const ParamHeader& header: headers)
 		{
 			std::string text;
-			if (renderParam(valueAt(pArguments, header.path), text))
-			{
-				httpRequest.set(header.name, headerValue(text));
-			}
+			if (!renderParam(valueAt(pArguments, header.path), text)) continue;
+			const std::string value = headerValue(text);
+			if (value.size() <= MAX_HEADER_VALUE) httpRequest.set(header.name, value);
 		}
 	}
 }

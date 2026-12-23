@@ -26,6 +26,7 @@ public:
 	void testStandardHeaders();
 	void testParamHeaders();
 	void testUnsafeValuesEncoded();
+	void testLongParamValues();
 	void testInvalidAnnotationsDropped();
 	void testErrorReplies();
 	void testHttpStatus();

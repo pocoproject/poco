@@ -45,6 +45,12 @@ namespace Poco::AI::MCP::HTTP {
 	/// =?base64?<base64>?=.
 
 
+inline constexpr std::size_t MAX_HEADER_VALUE = 8192;
+	/// The most characters a header value may have: Poco::Net::HTTPServer
+	/// refuses a request with a longer one, and other HTTP servers have
+	/// limits of about that size.
+
+
 [[nodiscard]] bool decodeHeaderValue(const std::string& received, std::string& value);
 	/// Sets value to what a header received carries: the decoded text of
 	/// the base64 form, else the header as it is. Returns false for a header

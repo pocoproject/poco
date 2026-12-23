@@ -29,6 +29,7 @@
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/MessageHeader.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
@@ -1334,6 +1335,46 @@ void ServerTransportTest::testParamWithoutHeaderForm()
 		assertEqual(200, endpoint.post(call, headersOf("tools/call", "limit")).status);
 	}
 	assertEqual(2, calls.load());
+}
+
+
+void ServerTransportTest::testLongParamValues()
+{
+	Server server;
+	buildServer(server);
+	server.registerTool("search", "", parse("{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"x-mcp-header\":\"Query\"}}}"), echo);
+	Endpoint endpoint(server);
+	const auto search = [&endpoint](const std::string& query, const std::string& header)
+	{
+		NameValueCollection headers = headersOf("tools/call", "search");
+		if (!header.empty()) headers.set("Mcp-Param-Query", header);
+		return endpoint.post(request(Id(1), "tools/call", "{\"name\":\"search\",\"arguments\":{\"query\":\"" + query + "\"}}"), headers);
+	};
+
+	// The longest value that the HTTP server reads needs its header.
+	const std::size_t limit = static_cast<std::size_t>(Poco::Net::MessageHeader().getValueLengthLimit());
+	const std::string longest(limit, 'q');
+	assertEqual(200, search(longest, longest).status);
+	Answer answer = search(longest, "");
+	assertEqual(400, answer.status);
+	assertEqual(std::string("Header mismatch: the request has no Mcp-Param-Query header"), errorText(answer.message()));
+
+	// No header can carry a longer one, whole or cut.
+	answer = search(longest + "q", "");
+	assertEqual(400, answer.status);
+	assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+	assertEqual(std::string("Header mismatch: the Mcp-Param-Query header cannot carry the argument"), errorText(answer.message()));
+	answer = search(longest + "q", longest);
+	assertEqual(400, answer.status);
+	assertEqual(std::string("Header mismatch: the Mcp-Param-Query header does not match the argument"), errorText(answer.message()));
+	answer = endpoint.exchange("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nMcp-Param-Query: " + longest + "q\r\n");
+	assertEqual(400, answer.status);
+	assertEqual(std::string(), answer.body);
+
+	// A header that carries the value as it is counts, though the base64 form
+	// of the value would be too long.
+	const std::string half(limit/2 - 1, 'q');
+	assertEqual(200, search(half + "\\t" + half, half + "\t" + half).status);
 }
 
 
@@ -2694,6 +2735,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyCannotBeRead);
 	CppUnit_addTest(pSuite, ServerTransportTest, testParamHeaders);
 	CppUnit_addTest(pSuite, ServerTransportTest, testParamWithoutHeaderForm);
+	CppUnit_addTest(pSuite, ServerTransportTest, testLongParamValues);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEncodedWords);
 	CppUnit_addTest(pSuite, ServerTransportTest, testDecodedHeadersRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testMismatchLogEscapesHeaderName);

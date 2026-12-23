@@ -26,6 +26,7 @@
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
+#include "Poco/Net/MessageHeader.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
@@ -674,6 +675,54 @@ void HTTPTest::testUnsafeValuesEncoded()
 	const std::vector<Poco::AI::MCP::ResourceContents> contents = client.readResource("db://t?filter=?x");
 	assertEqual(std::size_t(1), contents.size());
 	assertEqual(std::string("db://t?filter=?x"), decoded(host.lastHeaders().get("Mcp-Name")));
+}
+
+
+void HTTPTest::testLongParamValues()
+{
+	// A header value is at most as long as the HTTP server reads it. An
+	// argument that needs a longer one goes without its header, and the
+	// server says what is wrong.
+	Server server;
+	buildServer(server);
+	registerTool(server, "search", "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"x-mcp-header\":\"Query\"}}}");
+	TestHTTPHost host(server);
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	(void) client.listTools();
+	const auto search = [&client](const std::string& query)
+	{
+		Object::Ptr pArguments = args("{\"message\":\"found\"}");
+		pArguments->set("query", query);
+		return client.callTool("search", pArguments);
+	};
+
+	const std::size_t limit = static_cast<std::size_t>(Poco::Net::MessageHeader().getValueLengthLimit());
+	const std::string longest(limit, 'q');
+	assertEqual(std::string("found"), firstText(search(longest)));
+	assertEqual(longest, host.lastHeaders().get("Mcp-Param-Query"));
+
+	// The base64 form has four characters for three bytes, besides its
+	// beginning and its end.
+	const std::size_t frame = std::string("=?base64?" "?=").size();
+	const std::string longestLines((limit - frame)/4*3, '\n');
+	assertEqual(std::string("found"), firstText(search(longestLines)));
+	assertEqual(longestLines, decoded(host.lastHeaders().get("Mcp-Param-Query")));
+
+	for (const std::string& query: {longest + "q", longestLines + "\n"})
+	{
+		try
+		{
+			(void) search(query);
+			fail("an argument that no header can carry must be refused");
+		}
+		catch (const MCPException& exc)
+		{
+			assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), exc.code());
+			assertMessageEqual("Header mismatch: the Mcp-Param-Query header cannot carry the argument", exc.message());
+		}
+		assertTrue(!host.lastHeaders().has("Mcp-Param-Query"));
+	}
 }
 
 
@@ -2127,6 +2176,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testStandardHeaders);
 	CppUnit_addTest(pSuite, HTTPTest, testParamHeaders);
 	CppUnit_addTest(pSuite, HTTPTest, testUnsafeValuesEncoded);
+	CppUnit_addTest(pSuite, HTTPTest, testLongParamValues);
 	CppUnit_addTest(pSuite, HTTPTest, testInvalidAnnotationsDropped);
 	CppUnit_addTest(pSuite, HTTPTest, testErrorReplies);
 	CppUnit_addTest(pSuite, HTTPTest, testHttpStatus);

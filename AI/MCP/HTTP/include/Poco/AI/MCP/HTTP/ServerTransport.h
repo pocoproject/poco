@@ -99,10 +99,12 @@ class AIMCPHTTP_API ServerTransport
 	///     base64 form is decoded first; an integer argument is compared as a
 	///     number. An argument that no header can carry, which is a number
 	///     with a fraction, an integer beyond 2^53-1, an array or an object,
-	///     is a mismatch, with a header or without one.
+	///     is a mismatch, with a header or without one, and so is a text too
+	///     long for a header, which comes without one.
 	///     A mismatch gets 400 with HEADER_MISMATCH. A header value with a
-	///     control character other than a tab does not reach the transport:
-	///     the HTTP server refuses the request with 400 and no message.
+	///     control character other than a tab, or with more than 8192
+	///     characters, does not reach the transport: the HTTP server refuses
+	///     the request with 400 and no message.
 	///
 	/// The refusals before the body carry no message, and a request refused
 	/// before its body was read ends its connection.
