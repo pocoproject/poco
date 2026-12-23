@@ -137,6 +137,7 @@ public:
 		/// (HTTP 404, 405 or 501), Poco::Net::HTTPException for another HTTP
 		/// error status, also when its text does not arrive in full, another
 		/// Poco::Net::NetException when the server cannot be reached,
+		/// Poco::IOException when the response breaks off,
 		/// Poco::DataFormatException for a malformed response and
 		/// Poco::TimeoutException when any other response has not ended within
 		/// Params::timeout.
