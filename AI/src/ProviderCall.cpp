@@ -68,6 +68,16 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string reasonOf(const Poco::Exception& exc)
+		/// The message of an exception, or its name when it has none, as a
+		/// timeout during a TLS handshake has none.
+	{
+		const std::string& message = exc.message();
+		// In a build with stack traces there is one after the message.
+		return message.empty() || message.front() == '\n' ? exc.name() + message : message;
+	}
+
+
 	Poco::Timespan retryAfterOf(const Poco::Net::HTTPResponse& response)
 		/// How long the response asks to wait: retry-after-ms, or retry-after
 		/// in seconds or as an HTTP date; zero when it does not say. The value
@@ -164,7 +174,7 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 	catch (const Poco::Net::HTTPException& exc)
 	{
 		// Not an answer of the server: a proxy opened no tunnel to it.
-		throw Poco::Net::NetException(exc.message(), exc);
+		throw Poco::Net::NetException(reasonOf(exc), exc);
 	}
 	catch (const Poco::Net::NetException&)
 	{
@@ -174,7 +184,7 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 	{
 		// The request did not go out, e.g. connecting timed out: the server
 		// was not reached.
-		throw Poco::Net::NetException(exc.message(), exc, exc.code());
+		throw Poco::Net::NetException(reasonOf(exc), exc, exc.code());
 	}
 	keepSocket();
 	// Again: through a proxy the session has another socket than it had.

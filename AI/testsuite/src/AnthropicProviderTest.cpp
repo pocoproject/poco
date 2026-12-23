@@ -62,6 +62,24 @@ namespace
 	const std::string SSE("text/event-stream");
 
 
+	class SilentSession: public Poco::Net::HTTPClientSession
+		/// A session that fails to send a request, with exceptions that have
+		/// no message.
+	{
+	public:
+		using Poco::Net::HTTPClientSession::HTTPClientSession;
+
+		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override;
+	};
+
+
+	std::ostream& SilentSession::sendRequest(Poco::Net::HTTPRequest& request)
+	{
+		if (request.getMethod() == Poco::Net::HTTPRequest::HTTP_POST) throw Poco::TimeoutException();
+		throw Poco::Net::HTTPException();
+	}
+
+
 	std::string sse(const std::string& type, const std::string& json)
 	{
 		return "event: " + type + "\ndata: " + json + "\n\n";
@@ -1171,6 +1189,36 @@ void AnthropicProviderTest::testUnreachable()
 }
 
 
+void AnthropicProviderTest::testFailureWithoutMessage()
+{
+	// What keeps a request from going out may come without a message, as a
+	// timeout during a TLS handshake does: then its name tells what happened.
+	AnthropicProvider provider(params("http://127.0.0.1:1/v1"), [](const Poco::URI& uri)
+		{
+			return std::unique_ptr<Poco::Net::HTTPClientSession>(new SilentSession(uri.getHost(), uri.getPort()));
+		});
+	Cancellation cancellation;
+	try
+	{
+		(void) provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+		fail("a request that does not go out must throw");
+	}
+	catch (const Poco::Net::NetException& exc)
+	{
+		assertMessageEqual(Poco::TimeoutException().name(), exc.message());
+	}
+	try
+	{
+		(void) provider.listModels(cancellation);
+		fail("a question that does not go out must throw");
+	}
+	catch (const Poco::Net::NetException& exc)
+	{
+		assertMessageEqual(Poco::Net::HTTPException().name(), exc.message());
+	}
+}
+
+
 void AnthropicProviderTest::testCancelBeforeHeaders()
 {
 	CannedServer::Response response;
@@ -1816,6 +1864,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUsageDeltas);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnreachable);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testFailureWithoutMessage);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testProxyRefusal);
 
 	return pSuite;

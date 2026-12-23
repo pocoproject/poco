@@ -60,6 +60,7 @@ public:
 	void testUsageDeltas();
 	void testUnknownStopReason();
 	void testUnreachable();
+	void testFailureWithoutMessage();
 	void testProxyRefusal();
 
 	void setUp() override;
