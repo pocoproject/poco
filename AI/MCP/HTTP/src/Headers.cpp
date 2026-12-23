@@ -15,12 +15,10 @@
 #include "Headers.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/Message.h"
-#include "Poco/JSON/Array.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/StreamCopier.h"
-#include "Poco/String.h"
 #include "Poco/UTF8Encoding.h"
 #include "Poco/Exception.h"
 #include <cmath>

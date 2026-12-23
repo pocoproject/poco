@@ -18,7 +18,6 @@
 #define AIMCPHTTPTest_TestHTTPHost_INCLUDED
 
 
-#include "Poco/AI/MCP/MCP.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/HTTP/ServerTransport.h"
@@ -28,20 +27,22 @@
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
-#include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketAddress.h"
+#include "Poco/JSON/Object.h"
+#include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/StreamCopier.h"
-#include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Event.h"
+#include "Poco/Exception.h"
 #include "Poco/Mutex.h"
+#include "Poco/SharedPtr.h"
 #include <atomic>
 #include <functional>
 #include <ostream>

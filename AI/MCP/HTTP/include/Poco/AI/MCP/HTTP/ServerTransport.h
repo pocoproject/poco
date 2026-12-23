@@ -20,6 +20,7 @@
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
 #include "Poco/AI/MCP/Server.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"

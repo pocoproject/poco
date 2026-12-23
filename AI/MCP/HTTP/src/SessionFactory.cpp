@@ -18,6 +18,7 @@
 #include "Poco/Net/ProxyConfig.h"
 #include "Poco/Exception.h"
 #include "Poco/String.h"
+#include <string>
 
 
 namespace Poco::AI::MCP::HTTP {

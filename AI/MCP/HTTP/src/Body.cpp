@@ -14,8 +14,11 @@
 
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <streambuf>
+#include <typeinfo>
 
 
 namespace Poco::AI::MCP::HTTP {

@@ -16,6 +16,7 @@
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <limits>
+#include <streambuf>
 #include <utility>
 
 

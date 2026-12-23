@@ -18,6 +18,7 @@
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/Timeout.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/StreamSocket.h"
@@ -33,6 +34,8 @@
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
 #include "Poco/Timespan.h"
+#include "Poco/Bugcheck.h"
+#include "Poco/Dynamic/Var.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>

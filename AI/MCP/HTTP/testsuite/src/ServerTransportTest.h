@@ -13,6 +13,7 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class ServerTransportTest: public CppUnit::TestCase
