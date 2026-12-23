@@ -247,19 +247,6 @@ public:
 			/// by default. An application that needs these sets this to
 			/// false.
 
-		bool consentPrompt = true;
-			/// Whether a request for the offline_access scope, or for a wider
-			/// scope when the MCP server has refused a token for its scope,
-			/// also has prompt=consent, with which the authorization server
-			/// asks the user for consent every time. Without it an OpenID
-			/// provider may ignore the offline_access scope and issue no
-			/// refresh token (OpenID Connect Core, section 11), and a server
-			/// that remembers what the user has granted may ask them nothing
-			/// and issue a token of the scope they granted before: the
-			/// request that needs the wider one then fails. Some servers
-			/// refuse the prompt, for example where only an administrator
-			/// may consent; this must be false for them.
-
 		bool privateNetwork = false;
 			/// Whether the URLs the server and the authorization server name may
 			/// lead to a private network (10.0.0.0/8, 172.16.0.0/12,
@@ -283,9 +270,22 @@ public:
 			/// How long a request of the client may take, with the lookup of
 			/// its host. The time the user takes is the handler's.
 
-		HTTPClient::SessionFactory sessionFactory;
+		HTTPClient::SessionFactory sessionFactory = {};
 			/// Makes the sessions of the requests; createClientSession()
 			/// when empty.
+
+		bool consentPrompt = true;
+			/// Whether a request for the offline_access scope, or for a wider
+			/// scope when the MCP server has refused a token for its scope,
+			/// also has prompt=consent, with which the authorization server
+			/// asks the user for consent every time. Without it an OpenID
+			/// provider may ignore the offline_access scope and issue no
+			/// refresh token (OpenID Connect Core, section 11), and a server
+			/// that remembers what the user has granted may ask them nothing
+			/// and issue a token of the scope they granted before: the
+			/// request that needs the wider one then fails. Some servers
+			/// refuse the prompt, for example where only an administrator
+			/// may consent; this must be false for them.
 	};
 
 	OAuthClient() = delete;

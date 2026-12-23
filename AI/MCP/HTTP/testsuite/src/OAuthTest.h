@@ -52,6 +52,7 @@ public:
 	void testRegistrationWithSecret();
 	void testScopes();
 	void testManyScopes();
+	void testParamsByPosition();
 	void testConsentPrompt();
 	void testConsentForWiderScope();
 	void testStepUp();

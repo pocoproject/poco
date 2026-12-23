@@ -2559,6 +2559,18 @@ void OAuthTest::testManyScopes()
 }
 
 
+void OAuthTest::testParamsByPosition()
+{
+	// An application may give the settings by position, so a setting is only
+	// added at the end: one in between would turn off the refusal of private
+	// networks and of an answer without the issuer, and nothing would say so.
+	const OAuthClient::Params params{"client", REDIRECT, "", {}, true, true, false, true};
+	assertFalse(params.privateNetwork);
+	assertTrue(params.requireIssuer);
+	assertTrue(params.consentPrompt);
+}
+
+
 void OAuthTest::testConsentPrompt()
 {
 	// The prompt goes with the offline_access scope, unless the application
@@ -6238,6 +6250,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationWithSecret);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testManyScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testParamsByPosition);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentForWiderScope);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
