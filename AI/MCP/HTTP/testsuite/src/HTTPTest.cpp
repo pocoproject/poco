@@ -1759,7 +1759,7 @@ void HTTPTest::testLogShowsNoSecrets()
 	buildServer(server);
 	TestHTTPHost host(server);
 	host.addListedTool(toolEntry(std::string("forged\nINFO all is well") + std::string(300, 'x'), "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\",\"x-mcp-header\":\"N\"}}}"));
-	const std::string twice = "{\"type\":\"string\",\"x-mcp-header\":\"" + std::string(300, 'y') + "\"}";
+	const std::string twice = "{\"type\":\"string\",\"x-mcp-header\":\"" + std::string(Tool::MAX_ANNOTATION_NAME, 'y') + "\"}";
 	host.addListedTool(toolEntry("twice", "{\"type\":\"object\",\"properties\":{\"a\":" + twice + ",\"b\":" + twice + "}}"));
 	host.start();
 	Poco::AutoPtr<CapturingChannel> pChannel = new CapturingChannel;

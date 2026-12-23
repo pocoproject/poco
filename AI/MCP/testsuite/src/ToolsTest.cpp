@@ -117,6 +117,16 @@ namespace
 	}
 
 
+	[[nodiscard]] Tool namedTool(const std::string& name)
+		/// A tool with one annotated parameter, with the name in its
+		/// annotation.
+	{
+		Tool tool = annotatedTool("parent", 1);
+		tool.inputSchema->getObject("properties")->getObject("parent")->getObject("properties")->getObject("p0")->set("x-mcp-header", name);
+		return tool;
+	}
+
+
 	[[nodiscard]] std::string textOf(const ToolResult& toolResult, unsigned index)
 		/// The text of a block of the result.
 	{
@@ -663,11 +673,16 @@ void ToolsTest::testHeaderAnnotationLimits()
 	const std::vector<Tool::HeaderAnnotation> annotations = annotatedTool(longest, 1).headerAnnotations();
 	assertEqual(std::size_t(1), annotations.size());
 	assertTrue(annotations[0].path == std::vector<std::string>({longest, "p0"}));
+	// The longest name, which makes a header name of 256 characters.
+	const std::string name(Tool::MAX_ANNOTATION_NAME, 'N');
+	assertEqual(name, namedTool(name).headerAnnotations().at(0).name);
+	assertEqual(std::size_t(256), ("Mcp-Param-" + name).size());
 
 	// Beyond the limits, a definition is not valid, and a server refuses it.
 	const Tool beyond[] = {
 		annotatedTool("parent", Tool::MAX_HEADER_ANNOTATIONS + 1),
-		annotatedTool(longest + "x", 1)
+		annotatedTool(longest + "x", 1),
+		namedTool(name + "N")
 	};
 	Server server;
 	for (const Tool& tool: beyond)

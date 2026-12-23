@@ -104,6 +104,10 @@ namespace
 				{
 					throw Poco::DataFormatException("x-mcp-header that is not a header name");
 				}
+				if (value.extract<std::string>().size() > Tool::MAX_ANNOTATION_NAME)
+				{
+					throw Poco::DataFormatException("x-mcp-header whose name is longer than " + std::to_string(Tool::MAX_ANNOTATION_NAME) + " characters");
+				}
 				const Poco::Dynamic::Var type = pSchema->get("type");
 				const std::string typeName = type.isString() ? type.extract<std::string>() : std::string();
 				if (typeName != "string" && typeName != "integer" && typeName != "boolean")

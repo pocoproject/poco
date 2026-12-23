@@ -129,7 +129,8 @@ namespace
 	void checkAnnotations(const Poco::JSON::Object::Ptr& pObject)
 		/// Reads the x-mcp-header annotations of a tool, which is passed over
 		/// when it or its annotations are not valid. More of them than the
-		/// limit, or a path that is empty or beyond its limit, is a finding.
+		/// limit, a name beyond its limit, or a path that is empty or beyond
+		/// its limit, is a finding.
 	{
 		std::vector<Tool::HeaderAnnotation> annotations;
 		try
@@ -145,7 +146,7 @@ namespace
 		{
 			std::size_t length = 0;
 			for (const std::string& name: annotation.path) length += name.size();
-			if (annotation.path.empty() || length > Tool::MAX_ANNOTATION_PATH) limited = false;
+			if (annotation.path.empty() || length > Tool::MAX_ANNOTATION_PATH || annotation.name.size() > Tool::MAX_ANNOTATION_NAME) limited = false;
 		}
 		if (!limited)
 		{

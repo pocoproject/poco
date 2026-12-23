@@ -95,6 +95,11 @@ struct AIMCP_API Tool
 		/// is a header of a tool call over HTTP, and Poco::Net::MessageHeader
 		/// reads no more header fields than that by default.
 
+	static constexpr std::size_t MAX_ANNOTATION_NAME = 246;
+		/// The most characters the name of an annotation can have. With the
+		/// prefix Mcp-Param- it is a header name of 256 characters, the
+		/// longest that Poco::Net::MessageHeader reads by default.
+
 	static constexpr std::size_t MAX_ANNOTATION_PATH = 1024;
 		/// The most bytes the property names on the path to an annotated
 		/// parameter can have together.
@@ -104,14 +109,14 @@ struct AIMCP_API Tool
 		/// without a schema.
 		///
 		/// Throws Poco::DataFormatException for an annotation that is not
-		/// valid: at the root of the schema, not a header name (a token), on
-		/// a parameter that is not a string, an integer or a boolean, a name
-		/// used twice (compared without case), or on a parameter reached
-		/// through other keywords than properties, e.g. items, oneOf or $ref;
-		/// and for more annotations than MAX_HEADER_ANNOTATIONS or a path
-		/// longer than MAX_ANNOTATION_PATH, so that the annotations of an
-		/// untrusted server take no more than some sixty times the size of
-		/// the schema.
+		/// valid: at the root of the schema, not a header name (a token of at
+		/// most MAX_ANNOTATION_NAME characters), on a parameter that is not a
+		/// string, an integer or a boolean, a name used twice (compared
+		/// without case), or on a parameter reached through other keywords
+		/// than properties, e.g. items, oneOf or $ref; and for more
+		/// annotations than MAX_HEADER_ANNOTATIONS or a path longer than
+		/// MAX_ANNOTATION_PATH, so that the annotations of an untrusted
+		/// server take no more than some sixty times the size of the schema.
 		///
 		/// Server::registerTool() refuses such a definition. The client over
 		/// HTTP, which has to send the headers, leaves the tool out of
