@@ -880,6 +880,8 @@ StreamSocket HTTPClientSession::proxyConnect()
 
 	SharedPtr<HTTPClientSession> proxySession (_proxySessionFactory.createClientSession(proxyUri));
 
+	// This session goes to the proxy itself, not through the global one again.
+	proxySession->setProxyConfig(ProxyConfig());
 	proxySession->setTimeout(getTimeout());
 	// RFC 3986 requires IPv6 literal hosts to be bracketed in the authority form
 	// used as the CONNECT request-target and in the Host header.

@@ -816,6 +816,44 @@ void HTTPClientSessionTest::testGlobalProxyConfig()
 }
 
 
+void HTTPClientSessionTest::testGlobalProxyTunnel()
+{
+	// The CONNECT request goes to the proxy itself: it names the host and the
+	// port, without the address of the proxy in front.
+	ServerSocket proxy(SocketAddress("127.0.0.1", 0));
+	auto received = std::async(std::launch::async, [this, &proxy]()
+	{
+		std::string header;
+		if (proxy.poll(Poco::Timespan(5, 0), Socket::SELECT_READ))
+		{
+			StreamSocket connection = proxy.acceptConnection();
+			header = receiveHeader(connection);
+			const std::string established("HTTP/1.1 200 Connection established\r\n\r\n");
+			connection.sendBytes(established.data(), static_cast<int>(established.size()));
+		}
+		return header;
+	});
+	ProxyConfig config;
+	config.host = "127.0.0.1";
+	config.port = proxy.address().port();
+	HTTPClientSession::setGlobalProxyConfig(config);
+	TunnelClientSession cs("www.somehost.com", 443);
+	cs.setTimeout(Poco::Timespan(5, 0));
+	try
+	{
+		cs.proxyTunnel();
+	}
+	catch (...)
+	{
+		HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+		throw;
+	}
+	HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+	const std::string connectLine("CONNECT www.somehost.com:443 HTTP/1.1\r\n");
+	assertTrue (received.get().compare(0, connectLine.size(), connectLine) == 0);
+}
+
+
 void HTTPClientSessionTest::testBypassProxyExtended()
 {
 	ProxyConfig config;
@@ -2343,6 +2381,7 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testProxyRequestPrefix);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testProxyNonTunnel);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testGlobalProxyConfig);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testGlobalProxyTunnel);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testBypassProxyExtended);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResolvedAddress);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testSetResolvedAddressWhenConnectedThrows);

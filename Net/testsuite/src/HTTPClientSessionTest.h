@@ -57,6 +57,7 @@ public:
 	void testProxyRequestPrefix();
 	void testProxyNonTunnel();
 	void testGlobalProxyConfig();
+	void testGlobalProxyTunnel();
 	void testBypassProxyExtended();
 	void testResolvedAddress();
 	void testSetResolvedAddressWhenConnectedThrows();

@@ -25,6 +25,7 @@
 #include "Poco/Net/HTTPSessionFactory.h"
 #include "Poco/Net/HTTPSSessionInstantiator.h"
 #include "Poco/Net/IPAddress.h"
+#include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
@@ -1044,6 +1045,38 @@ void HTTPSClientSessionTest::testHttpsProxyTunnel()
 }
 
 
+void HTTPSClientSessionTest::testGlobalHttpsProxyTunnel()
+{
+	// The session to the proxy goes to the proxy itself: through the global
+	// one again it would need another session to the proxy, without an end.
+	HTTPSTestServer srv;
+	TLSConnectProxy proxy(srv.port());
+	ProxyConfig config;
+	config.host = "127.0.0.1";
+	config.port = proxy.port();
+	config.protocol = "https";
+	HTTPClientSession::setGlobalProxyConfig(config);
+	HTTPSClientSession s("www.appinf.com", srv.port());
+	std::ostringstream ostr;
+	try
+	{
+		s.setTimeout(Poco::Timespan(5, 0));
+		HTTPRequest request(HTTPRequest::HTTP_GET, "/large");
+		s.sendRequest(request);
+		HTTPResponse response;
+		StreamCopier::copyStream(s.receiveResponse(response), ostr);
+	}
+	catch (...)
+	{
+		HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+		throw;
+	}
+	HTTPClientSession::setGlobalProxyConfig(ProxyConfig());
+	assertTrue (ostr.str() == HTTPSTestServer::LARGE_BODY);
+	assertTrue (proxy.connectRequest().find("CONNECT www.appinf.com:" + std::to_string(srv.port()) + " ") == 0);
+}
+
+
 void HTTPSClientSessionTest::testHttpsProxyTunnelVerifiesTargetName()
 {
 	// The target is named with a loopback address literal and the peer address
@@ -1566,6 +1599,7 @@ CppUnit::Test* HTTPSClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testProxySetters);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testStalledPeerTimeout);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnel);
+	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testGlobalHttpsProxyTunnel);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnelVerifiesTargetName);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnelClosed);
 	CppUnit_addTest(pSuite, HTTPSClientSessionTest, testHttpsProxyTunnelStalled);
