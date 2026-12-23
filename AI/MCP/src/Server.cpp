@@ -19,6 +19,7 @@
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
+#include "Poco/JSONString.h"
 #include "Poco/Logger.h"
 #include "Poco/String.h"
 #include <algorithm>
@@ -869,7 +870,9 @@ Poco::JSON::Object::Ptr Server::failed(const Id& id, const std::string& method, 
 		Poco::Logger& logger = Poco::Logger::get(settings().loggerName);
 		if (logger.error())
 		{
-			logger.error("MCP request %s failed: %s", method, what);
+			// It may quote the client, or another server: escaped, it stays
+			// one entry of the log.
+			logger.error("MCP request %s failed: %s", method, Poco::toJSON(what, 0));
 		}
 	}
 	catch (...)

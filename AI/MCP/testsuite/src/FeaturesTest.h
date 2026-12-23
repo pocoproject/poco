@@ -32,6 +32,7 @@ public:
 	void testResourceNotFound();
 	void testHandlerExceptions();
 	void testErrorOfAnotherServer();
+	void testExceptionTextInLog();
 	void testResourceTemplatesEmpty();
 	void testResourceTemplateMatch();
 	void testTemplateMatchValues();

@@ -454,6 +454,29 @@ void FeaturesTest::testErrorOfAnotherServer()
 }
 
 
+void FeaturesTest::testExceptionTextInLog()
+{
+	// The exception of a handler quotes the client: whatever the client sent,
+	// the log gets one entry of one line.
+	Server server;
+	ResourceTemplate notes;
+	notes.uriTemplate = "notes://{name}";
+	notes.name = "notes";
+	server.registerResourceTemplate(notes, [](const std::string&, const Values& values, const RequestContext&) -> ResourceContents
+	{
+		throw Poco::FileNotFoundException("/srv/notes/" + values.at("name"));
+	});
+	server.setLoggerName("FeaturesTest.Server");
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get("FeaturesTest.Server"), pCollector);
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(read(server, 1, std::string("notes://a%0Ab%1Bc"))));
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].starts_with("MCP request resources/read failed: File not found: /srv/notes/a\\nb\\u001Bc"));
+	assertTrue(texts[0].find('\n') == std::string::npos);
+}
+
+
 void FeaturesTest::testResourceTemplatesEmpty()
 {
 	Server server;
@@ -1024,6 +1047,7 @@ CppUnit::Test* FeaturesTest::suite()
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceNotFound);
 	CppUnit_addTest(pSuite, FeaturesTest, testHandlerExceptions);
 	CppUnit_addTest(pSuite, FeaturesTest, testErrorOfAnotherServer);
+	CppUnit_addTest(pSuite, FeaturesTest, testExceptionTextInLog);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplatesEmpty);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplateMatch);
 	CppUnit_addTest(pSuite, FeaturesTest, testTemplateMatchValues);
