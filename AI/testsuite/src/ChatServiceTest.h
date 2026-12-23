@@ -19,6 +19,7 @@ class ChatServiceTest: public CppUnit::TestCase
 	/// Exercises the chat service and its HTTP interface.
 {
 public:
+	ChatServiceTest() = delete;
 	ChatServiceTest(const std::string& name);
 	~ChatServiceTest() override;
 

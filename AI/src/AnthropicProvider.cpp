@@ -291,9 +291,7 @@ AnthropicProvider::AnthropicProvider(const Params& params, SessionFactory sessio
 }
 
 
-AnthropicProvider::~AnthropicProvider()
-{
-}
+AnthropicProvider::~AnthropicProvider() = default;
 
 
 AnthropicProvider::Params AnthropicProvider::params() const

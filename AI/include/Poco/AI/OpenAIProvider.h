@@ -116,6 +116,8 @@ public:
 			/// Headers sent with every request, e.g. OpenAI-Organization.
 	};
 
+	OpenAIProvider() = delete;
+
 	explicit OpenAIProvider(const Params& params, SessionFactory sessionFactory = SessionFactory());
 		/// Creates the provider. Throws a Poco::InvalidArgumentException if
 		/// params.requestMembers has a member the provider builds itself.

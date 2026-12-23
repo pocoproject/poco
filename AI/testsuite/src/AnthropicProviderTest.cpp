@@ -418,6 +418,8 @@ namespace
 		/// A session that cancels the call before it connects.
 	{
 	public:
+		CancellingSession() = delete;
+
 		CancellingSession(const Poco::URI& uri, Cancellation& cancellation):
 			Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
 			_cancellation(cancellation)
@@ -440,6 +442,8 @@ namespace
 		/// that goes through a proxy to an https server has.
 	{
 	public:
+		SwappingSession() = delete;
+
 		explicit SwappingSession(const Poco::URI& uri):
 			Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort())
 		{
@@ -459,6 +463,8 @@ namespace
 	struct ChatThread
 		/// Runs one chat call on a thread of its own.
 	{
+		ChatThread() = delete;
+
 		ChatThread(AnthropicProvider& provider, ChatRequest request):
 			_provider(provider),
 			_request(std::move(request))
@@ -482,6 +488,11 @@ namespace
 			cancellation.cancel();
 			_thread.join();
 		}
+
+		ChatThread(const ChatThread&) = delete;
+		ChatThread(ChatThread&&) = delete;
+		ChatThread& operator = (const ChatThread&) = delete;
+		ChatThread& operator = (ChatThread&&) = delete;
 
 		void join()
 		{
@@ -549,6 +560,8 @@ namespace
 			SILENT     /// Nothing, and keeps the connection until join()
 		};
 
+		EventStreamServer() = delete;
+
 		explicit EventStreamServer(Mode mode):
 			_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()),
 			_mode(mode)
@@ -567,6 +580,11 @@ namespace
 				poco_unexpected();
 			}
 		}
+
+		EventStreamServer(const EventStreamServer&) = delete;
+		EventStreamServer(EventStreamServer&&) = delete;
+		EventStreamServer& operator = (const EventStreamServer&) = delete;
+		EventStreamServer& operator = (EventStreamServer&&) = delete;
 
 		[[nodiscard]] Poco::UInt16 port() const
 		{
@@ -680,9 +698,7 @@ AnthropicProviderTest::AnthropicProviderTest(const std::string& name):
 }
 
 
-AnthropicProviderTest::~AnthropicProviderTest()
-{
-}
+AnthropicProviderTest::~AnthropicProviderTest() = default;
 
 
 void AnthropicProviderTest::testRequestBody()

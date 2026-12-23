@@ -18,6 +18,7 @@
 class AnthropicProviderTest: public CppUnit::TestCase
 {
 public:
+	AnthropicProviderTest() = delete;
 	AnthropicProviderTest(const std::string& name);
 	~AnthropicProviderTest() override;
 

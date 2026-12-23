@@ -18,6 +18,7 @@
 class OpenAIProviderTest: public CppUnit::TestCase
 {
 public:
+	OpenAIProviderTest() = delete;
 	OpenAIProviderTest(const std::string& name);
 	~OpenAIProviderTest() override;
 

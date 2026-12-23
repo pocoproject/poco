@@ -105,6 +105,8 @@ public:
 			/// Headers sent with every request, e.g. anthropic-beta.
 	};
 
+	AnthropicProvider() = delete;
+
 	explicit AnthropicProvider(const Params& params, SessionFactory sessionFactory = SessionFactory());
 		/// Creates the provider. Throws a Poco::InvalidArgumentException if
 		/// params.requestMembers has a member the provider builds itself.

@@ -265,6 +265,8 @@ namespace
 	struct ChatThread
 		/// Runs one chat call on a thread of its own.
 	{
+		ChatThread() = delete;
+
 		ChatThread(OpenAIProvider& provider, ChatRequest request):
 			_provider(provider),
 			_request(std::move(request))
@@ -287,6 +289,11 @@ namespace
 			cancellation.cancel();
 			_thread.join();
 		}
+
+		ChatThread(const ChatThread&) = delete;
+		ChatThread(ChatThread&&) = delete;
+		ChatThread& operator = (const ChatThread&) = delete;
+		ChatThread& operator = (ChatThread&&) = delete;
 
 		void join()
 		{
@@ -312,9 +319,7 @@ OpenAIProviderTest::OpenAIProviderTest(const std::string& name):
 }
 
 
-OpenAIProviderTest::~OpenAIProviderTest()
-{
-}
+OpenAIProviderTest::~OpenAIProviderTest() = default;
 
 
 void OpenAIProviderTest::testRequestBody()

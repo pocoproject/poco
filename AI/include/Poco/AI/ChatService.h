@@ -165,6 +165,8 @@ public:
 			/// The logger of the service.
 	};
 
+	ChatService() = delete;
+
 	ChatService(std::shared_ptr<ToolRegistry> pTools, const ChatSettings& settings, const Params& params);
 		/// Creates the service with the tools of the application and the
 		/// settings the host stored.
@@ -173,6 +175,11 @@ public:
 		/// is below 1, the settings are not valid (see configure()), or keyUrls
 		/// has a kind without a key variable or a base URL with a placeholder,
 		/// as the host does not choose the servers behind one.
+
+	ChatService(const ChatService&) = delete;
+	ChatService(ChatService&&) = delete;
+	ChatService& operator = (const ChatService&) = delete;
+	ChatService& operator = (ChatService&&) = delete;
 
 	~ChatService();
 		/// Destroys the service. No turn may run any more: a host cancels the
@@ -383,9 +390,6 @@ private:
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
 	std::chrono::milliseconds probeTimeoutOf(const ProviderSettings& settings) const;
-
-	ChatService(const ChatService&) = delete;
-	ChatService& operator = (const ChatService&) = delete;
 
 	std::shared_ptr<ToolRegistry> _pTools;
 	const Params _params;

@@ -181,14 +181,13 @@ public:
 			/// The logger of the endpoint.
 	};
 
+	ChatEndpoint() = delete;
+
 	explicit ChatEndpoint(ChatService& service);
 		/// Creates the endpoint of the service, which must outlive it.
 
 	ChatEndpoint(ChatService& service, const Params& params);
 		/// Creates the endpoint of the service, which must outlive it.
-
-	~ChatEndpoint();
-		/// Destroys the endpoint.
 
 	[[nodiscard]] static bool isRoute(const std::string& route);
 		/// Returns true if route is one of the endpoint's.

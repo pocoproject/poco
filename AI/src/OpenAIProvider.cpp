@@ -191,9 +191,7 @@ OpenAIProvider::OpenAIProvider(const Params& params, SessionFactory sessionFacto
 }
 
 
-OpenAIProvider::~OpenAIProvider()
-{
-}
+OpenAIProvider::~OpenAIProvider() = default;
 
 
 OpenAIProvider::Params OpenAIProvider::params() const

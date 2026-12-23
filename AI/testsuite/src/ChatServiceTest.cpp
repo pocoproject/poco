@@ -169,6 +169,8 @@ namespace
 		/// A provider whose model answers "hello from <model>".
 	{
 	public:
+		FakeProvider() = delete;
+
 		FakeProvider(std::shared_ptr<FakeState> pState, const std::string& baseUrl, const std::string& model):
 			_pState(std::move(pState)),
 			_baseUrl(baseUrl),
@@ -459,6 +461,8 @@ namespace
 		/// it was; a variable that was not set is left empty.
 	{
 	public:
+		EnvironmentGuard() = delete;
+
 		EnvironmentGuard(const std::string& name, const std::string& value):
 			_name(name),
 			_old(Poco::Environment::get(name, ""))
@@ -472,7 +476,9 @@ namespace
 		}
 
 		EnvironmentGuard(const EnvironmentGuard&) = delete;
+		EnvironmentGuard(EnvironmentGuard&&) = delete;
 		EnvironmentGuard& operator = (const EnvironmentGuard&) = delete;
+		EnvironmentGuard& operator = (EnvironmentGuard&&) = delete;
 
 	private:
 		std::string _name;
@@ -523,6 +529,8 @@ namespace
 		/// Runs a turn on a thread of its own.
 	{
 	public:
+		Turn() = delete;
+
 		Turn(ChatService& service, const std::string& user, const std::string& chatId, std::shared_ptr<Cancellation> pCancellation = nullptr):
 			_service(service),
 			_user(user),
@@ -617,6 +625,8 @@ namespace
 		/// X-Manage: 1 lets it manage.
 	{
 	public:
+		EndpointHandler() = delete;
+
 		explicit EndpointHandler(const ChatEndpoint& endpoint):
 			_endpoint(endpoint)
 		{
@@ -641,6 +651,8 @@ namespace
 	class EndpointFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
+		EndpointFactory() = delete;
+
 		explicit EndpointFactory(const ChatEndpoint& endpoint):
 			_endpoint(endpoint)
 		{
@@ -674,6 +686,8 @@ namespace
 		/// An HTTP server with the endpoint of a service.
 	{
 	public:
+		Host() = delete;
+
 		Host(ChatService& service, const ChatEndpoint::Params& params = ChatEndpoint::Params()):
 			_endpoint(service, params),
 			_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
@@ -687,6 +701,11 @@ namespace
 			_server.stopAll(true);
 			_threadPool.joinAll();
 		}
+
+		Host(const Host&) = delete;
+		Host(Host&&) = delete;
+		Host& operator = (const Host&) = delete;
+		Host& operator = (Host&&) = delete;
 
 		Poco::UInt16 port() const
 		{
@@ -884,6 +903,8 @@ namespace
 		/// A request with a method and a JSON body, and no connection behind.
 	{
 	public:
+		BareRequest() = delete;
+
 		BareRequest(const std::string& method, const std::string& body, Poco::Net::HTTPServerResponse& response):
 			_body(body),
 			_response(response),
@@ -1158,9 +1179,7 @@ ChatServiceTest::ChatServiceTest(const std::string& name):
 }
 
 
-ChatServiceTest::~ChatServiceTest()
-{
-}
+ChatServiceTest::~ChatServiceTest() = default;
 
 
 void ChatServiceTest::testTurn()
@@ -3607,6 +3626,8 @@ void ChatServiceTest::testEndpointCancel()
 	class Streamer: public Poco::Runnable
 	{
 	public:
+		Streamer() = delete;
+
 		Streamer(const Host& host, const std::string& user): _host(host), _user(user)
 		{
 		}

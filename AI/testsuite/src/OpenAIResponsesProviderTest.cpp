@@ -225,6 +225,7 @@ namespace
 	struct Call
 		/// One call of a provider, at a server that answers it with a stream.
 	{
+		Call() = delete;
 		explicit Call(const std::string& stream, int maxTokens = 50);
 
 		[[nodiscard]] std::string turn() const;

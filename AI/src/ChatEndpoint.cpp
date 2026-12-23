@@ -579,6 +579,8 @@ namespace
 		/// none; another is taken between 10 milliseconds and a day.
 	{
 	public:
+		Heartbeat() = delete;
+
 		Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure):
 			_out(out),
 			_mutex(mutex),
@@ -599,6 +601,11 @@ namespace
 		}
 
 		~Heartbeat() override;
+
+		Heartbeat(const Heartbeat&) = delete;
+		Heartbeat(Heartbeat&&) = delete;
+		Heartbeat& operator = (const Heartbeat&) = delete;
+		Heartbeat& operator = (Heartbeat&&) = delete;
 
 		void stop()
 		{
@@ -664,11 +671,6 @@ ChatEndpoint::ChatEndpoint(ChatService& service):
 ChatEndpoint::ChatEndpoint(ChatService& service, const Params& params):
 	_service(service),
 	_params(params)
-{
-}
-
-
-ChatEndpoint::~ChatEndpoint()
 {
 }
 
