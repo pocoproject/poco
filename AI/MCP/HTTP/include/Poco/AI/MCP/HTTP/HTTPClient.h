@@ -221,9 +221,38 @@ private:
 			/// The access token the request was sent with; empty for none.
 	};
 
+	struct Attempt;
+
 	[[nodiscard]] Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Clock& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
+	void prepareRequest(Attempt& attempt, Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request, const std::string& body, const std::shared_ptr<OAuthClient>& pOAuthClient) const;
+		/// Sets the headers of httpRequest, and the access token in the
+		/// attempt.
 	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request) const;
+	void prepareSession(Attempt& attempt);
+		/// Gets the session, and gives it the time that is left.
 	[[nodiscard]] Poco::Net::HTTPClientSession& session(bool& reused);
+	void send(Attempt& attempt, Poco::Net::HTTPRequest& httpRequest, const std::string& body);
+		/// Sends the request. Attempt::sent stays false if the body does not
+		/// go out to its end: the server may have answered all the same.
+	void receiveHead(Attempt& attempt, const Poco::Net::HTTPRequest& httpRequest);
+		/// Receives the head of the answer, also of one that came before the
+		/// request went out to its end.
+	[[nodiscard]] Poco::JSON::Object::Ptr readReply(Attempt& attempt, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
+		/// Returns the reply in the body of the answer, or null, with refusal
+		/// set, if the server asks for authorization. Drops the session if it
+		/// throws.
+	[[nodiscard]] Poco::JSON::Object::Ptr replyInEventStream(Attempt& attempt);
+	[[nodiscard]] Poco::JSON::Object::Ptr replyInBody(Attempt& attempt);
+	[[nodiscard]] Poco::JSON::Object::Ptr replyInRefusal(Attempt& attempt, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
+		/// As readReply(), for an answer whose status is no success: the reply
+		/// is a JSON-RPC error.
+	void boundRead(const Attempt& attempt);
+		/// Gives the next read of the session the time that is left. Throws
+		/// Poco::TimeoutException if there is none.
+	void watch(Attempt& attempt);
+		/// Has the watchdog watch the present socket of the session.
+	void dropSession(Attempt& attempt);
+		/// Ends the connection at once, the watchdog and the session.
 
 	const Poco::URI _uri;
 	const SessionFactory _sessionFactory;

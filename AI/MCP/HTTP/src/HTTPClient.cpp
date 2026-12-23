@@ -50,6 +50,34 @@
 namespace Poco::AI::MCP::HTTP {
 
 
+struct HTTPClient::Attempt
+	/// One POST of a request, and the answer to it.
+{
+	Poco::Clock deadline = 0;
+	Request::Id id;
+	std::string method;
+	std::string token;
+		/// The access token the request is sent with; empty for none.
+	std::size_t maxSize = 0;
+	std::size_t maxValues = 0;
+		/// The limits of a reply: its bytes and its values.
+	bool reused = false;
+		/// The connection has carried another request before.
+	bool sent = false;
+		/// The server may have got the whole request.
+	Poco::Net::HTTPResponse response;
+	std::istream* pStream = nullptr;
+		/// The body of the answer; the stream belongs to the session.
+	std::unique_ptr<Impl::Watchdog> pWatchdog;
+		/// From connecting to the end of the reply, the exchange as a whole is
+		/// bounded by the deadline too, but for the lookup of a host name and
+		/// the steps that open a tunnel through a proxy, on a socket of their
+		/// own.
+	const Poco::Net::SocketImpl* pWatched = nullptr;
+		/// The socket the watchdog watches.
+};
+
+
 namespace
 {
 	const std::string LOGGER_NAME("AI.MCP.HTTPClient");
@@ -460,131 +488,39 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 {
 	retry = false;
 	refusal = Refusal();
-	const Request::Id id = request->get("id");
-	const std::string method = request->getValue<std::string>("method");
+	Attempt attempt;
+	attempt.deadline = deadline;
+	attempt.id = request->get("id");
+	attempt.method = request->getValue<std::string>("method");
 	const std::string body = serialize(request);
 
 	Poco::Net::HTTPRequest httpRequest(Poco::Net::HTTPRequest::HTTP_POST, requestTarget(_uri), Poco::Net::HTTPMessage::HTTP_1_1);
-	// The Host header names the endpoint, whatever the session is connected to
-	// (a factory may hand out a session through a proxy or a tunnel).
-	httpRequest.setHost(_uri.getHost(), _uri.getPort());
-	httpRequest.setContentType("application/json");
-	httpRequest.set("Accept", "application/json, text/event-stream");
-	addHeaders(httpRequest, request);
-	httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
-	std::string token;
-	if (pOAuthClient != nullptr)
-	{
-		// In the header, never in the URL, and with every request.
-		token = pOAuthClient->accessToken();
-		if (!token.empty()) httpRequest.set("Authorization", "Bearer " + token);
-	}
+	prepareRequest(attempt, httpRequest, request, body, pOAuthClient);
 
 	RequestHook hook;
-	std::size_t maxSize = 0;
-	std::size_t maxValues = 0;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		hook = _hook;
-		maxSize = _maxResponseSize;
-		maxValues = _maxResponseValues;
+		attempt.maxSize = _maxResponseSize;
+		attempt.maxValues = _maxResponseValues;
 	}
 	if (hook) hook(httpRequest);
 
-	bool sent = false;
-	// Every step that waits gets the time that is left: the connection, the
-	// request, the head of the answer and each read of its body.
-	const Poco::Timespan sendTime = left(deadline, method, sent);
-	bool reused = false;
-	session(reused).setTimeout(sendTime);
-	const auto bound = [this, &deadline, &method, &sent]()
-	{
-		const Poco::Timespan remaining = left(deadline, method, sent);
-		if (_pSession->connected()) _pSession->socket().setReceiveTimeout(remaining);
-	};
-	if (_pSession->connected())
-	{
-		_pSession->socket().setSendTimeout(sendTime);
-		_pSession->socket().setReceiveTimeout(sendTime);
-	}
-	Poco::Net::HTTPResponse response;
-	std::istream* pStream = nullptr;
-	// From connecting to the end of the reply, the exchange as a whole is
-	// bounded by the deadline too, but for the lookup of a host name and the
-	// steps that open a tunnel through a proxy, on a socket of their own.
-	std::unique_ptr<Impl::Watchdog> pWatchdog;
-	const Poco::Net::SocketImpl* pWatched = nullptr;
-	const auto watch = [this, &deadline, &pWatchdog, &pWatched]()
-	{
-		// With a tunnel the session gets another socket.
-		if (_pSession->socket().impl() == pWatched) return;
-		pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), deadline);
-		pWatched = _pSession->socket().impl();
-	};
-	const auto dropSession = [this, &pWatchdog]()
-	{
-		// An orderly end over TLS would wait for the server.
-		if (_pSession->connected()) _pSession->socket().impl()->abortConnection();
-		pWatchdog.reset();
-		_pSession.reset();
-	};
+	prepareSession(attempt);
 	try
 	{
-		// The session factory may have used up the time.
-		bound();
-		watch();
-		std::ostream& os = _pSession->sendRequest(httpRequest);
-		if (Poco::Clock() >= deadline)
-		{
-			// The server would act on the request, and its answer would be
-			// lost. The head alone does nothing, and has to go out: a session
-			// that ends with it in its buffer connects again to send it.
-			os.flush();
-			throw noReply(method, sent);
-		}
-		watch();
-		os << body;
-		os.flush();
-		// The session opens another tunnel when the server has closed the
-		// kept one.
-		watch();
-		if (os.bad())
-		{
-			// The server may have answered without reading the whole request,
-			// and closed the connection, see RFC 9112, section 9.5. A 408 on a
-			// kept connection only says that its time was over.
-			pStream = receiveEarlyAnswer(_pSession, httpRequest, response);
-			if (pStream == nullptr || (reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT))
-			{
-				if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
-				throw Poco::IOException("Cannot send the request to the MCP endpoint");
-			}
-		}
-		else
-		{
-			sent = true;
-			bound();
-			pStream = &_pSession->receiveResponse(response);
-			// A head that ends at the deadline may be cut.
-			if (pWatchdog->fired()) throw noReply(method, sent);
-			if (reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT && !response.getKeepAlive())
-			{
-				// As above: the server ended the connection while the request
-				// was on its way, and has not got it.
-				sent = false;
-				throw Poco::IOException("The MCP endpoint closed the connection");
-			}
-		}
+		send(attempt, httpRequest, body);
+		receiveHead(attempt, httpRequest);
 	}
 	catch (const Poco::IOException&)
 	{
-		const bool late = pWatchdog != nullptr && pWatchdog->fired();
-		dropSession();
-		if (late) throw noReply(method, sent);
+		const bool late = attempt.pWatchdog != nullptr && attempt.pWatchdog->fired();
+		dropSession(attempt);
+		if (late) throw noReply(attempt.method, attempt.sent);
 		// Once more, on a new connection: a request that cannot have reached
 		// the server, or one that only reads. A tool call the server may have
 		// run is not repeated.
-		if (_sessionUsed && (!sent || readsOnly(method)) && Poco::Clock() < deadline)
+		if (_sessionUsed && (!attempt.sent || readsOnly(attempt.method)) && Poco::Clock() < deadline)
 		{
 			retry = true;
 			return Poco::JSON::Object::Ptr();
@@ -593,120 +529,256 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	}
 	catch (...)
 	{
-		dropSession();
+		dropSession(attempt);
 		// A step whose own timeout comes before the watchdog is late too.
-		(void) left(deadline, method, sent);
+		(void) left(deadline, attempt.method, attempt.sent);
 		throw;
 	}
 	_sessionUsed = true;
+	return readReply(attempt, pOAuthClient, refusal);
+}
 
+
+void HTTPClient::prepareRequest(Attempt& attempt, Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request, const std::string& body, const std::shared_ptr<OAuthClient>& pOAuthClient) const
+{
+	// The Host header names the endpoint, whatever the session is connected to
+	// (a factory may hand out a session through a proxy or a tunnel).
+	httpRequest.setHost(_uri.getHost(), _uri.getPort());
+	httpRequest.setContentType("application/json");
+	httpRequest.set("Accept", "application/json, text/event-stream");
+	addHeaders(httpRequest, request);
+	httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+	if (pOAuthClient != nullptr)
+	{
+		// In the header, never in the URL, and with every request.
+		attempt.token = pOAuthClient->accessToken();
+		if (!attempt.token.empty()) httpRequest.set("Authorization", "Bearer " + attempt.token);
+	}
+}
+
+
+void HTTPClient::prepareSession(Attempt& attempt)
+{
+	// Every step that waits gets the time that is left: the connection, the
+	// request, the head of the answer and each read of its body.
+	const Poco::Timespan sendTime = left(attempt.deadline, attempt.method, attempt.sent);
+	session(attempt.reused).setTimeout(sendTime);
+	if (_pSession->connected())
+	{
+		_pSession->socket().setSendTimeout(sendTime);
+		_pSession->socket().setReceiveTimeout(sendTime);
+	}
+}
+
+
+void HTTPClient::send(Attempt& attempt, Poco::Net::HTTPRequest& httpRequest, const std::string& body)
+{
+	// The session factory may have used up the time.
+	boundRead(attempt);
+	watch(attempt);
+	std::ostream& os = _pSession->sendRequest(httpRequest);
+	if (Poco::Clock() >= attempt.deadline)
+	{
+		// The server would act on the request, and its answer would be
+		// lost. The head alone does nothing, and has to go out: a session
+		// that ends with it in its buffer connects again to send it.
+		os.flush();
+		throw noReply(attempt.method, attempt.sent);
+	}
+	watch(attempt);
+	os << body;
+	os.flush();
+	// The session opens another tunnel when the server has closed the
+	// kept one.
+	watch(attempt);
+	attempt.sent = !os.bad();
+}
+
+
+void HTTPClient::receiveHead(Attempt& attempt, const Poco::Net::HTTPRequest& httpRequest)
+{
+	Poco::Net::HTTPResponse& response = attempt.response;
+	if (!attempt.sent)
+	{
+		// The server may have answered without reading the whole request,
+		// and closed the connection, see RFC 9112, section 9.5. A 408 on a
+		// kept connection only says that its time was over.
+		attempt.pStream = receiveEarlyAnswer(_pSession, httpRequest, response);
+		if (attempt.pStream == nullptr || (attempt.reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT))
+		{
+			if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
+			throw Poco::IOException("Cannot send the request to the MCP endpoint");
+		}
+	}
+	else
+	{
+		boundRead(attempt);
+		attempt.pStream = &_pSession->receiveResponse(response);
+		// A head that ends at the deadline may be cut.
+		if (attempt.pWatchdog->fired()) throw noReply(attempt.method, attempt.sent);
+		if (attempt.reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT && !response.getKeepAlive())
+		{
+			// As above: the server ended the connection while the request
+			// was on its way, and has not got it.
+			attempt.sent = false;
+			throw Poco::IOException("The MCP endpoint closed the connection");
+		}
+	}
+}
+
+
+Poco::JSON::Object::Ptr HTTPClient::readReply(Attempt& attempt, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal)
+{
 	try
 	{
+		const Poco::Net::HTTPResponse& response = attempt.response;
 		const int status = static_cast<int>(response.getStatus());
 		const bool success = status >= Poco::Net::HTTPResponse::HTTP_OK && status < Poco::Net::HTTPResponse::HTTP_MULTIPLE_CHOICES
 			&& status != Poco::Net::HTTPResponse::HTTP_ACCEPTED;
 		// The server took the token.
-		if (success && pOAuthClient != nullptr && !token.empty()) pOAuthClient->accepted(token);
+		if (success && pOAuthClient != nullptr && !attempt.token.empty()) pOAuthClient->accepted(attempt.token);
 		const bool eventStream = response.has(Poco::Net::HTTPMessage::CONTENT_TYPE)
 			&& Poco::Net::MediaType(response.getContentType()).matches("text", "event-stream");
-		if (success && eventStream)
-		{
-			EventStreamReader reader(*pStream, maxSize);
-			reader.setReadGuard(bound);
-			EventStreamReader::Event event;
-			while (reader.next(event))
-			{
-				if (!event.type.empty() && event.type != "message") continue;
-				std::string error;
-				const Poco::JSON::Object::Ptr pMessage = parse(event.data, maxValues, error);
-				// It may be the reply, and then no other comes.
-				if (pMessage.isNull() && beginsAsObject(event.data)) throw unreadable(event.data, error);
-				if (isReply(pMessage, id))
-				{
-					if (canReuse(*_pSession)) pWatchdog.reset();
-					else dropSession();
-					return pMessage;
-				}
-			}
-			// A chunked stream that broke off ends as if it were complete; the
-			// session knows better.
-			if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
-			throw Poco::IOException("The MCP event stream ended before the reply to " + method);
-		}
-
-		// The status of a refusal says enough, whatever comes of its text.
-		const std::string text = success ? Impl::readBody(*pStream, maxSize, bound) : readRefusal(*_pSession, *pStream, maxSize, deadline);
-		// A body that broke off reads as a shorter one: the watchdog, the
-		// session or the length the answer promised tells.
-		if (success && pWatchdog->fired()) throw noReply(method, sent);
-		if (success && Impl::brokeOff(*_pSession, response, text.size()))
-		{
-			if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
-			throw Poco::IOException("The answer of the MCP endpoint to " + method + " broke off");
-		}
-		pWatchdog.reset();
-		if (status == Poco::Net::HTTPResponse::HTTP_ACCEPTED)
-		{
-			throw Poco::ProtocolException("The MCP endpoint accepted the request without a reply");
-		}
-		if (pOAuthClient != nullptr && (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED || status == Poco::Net::HTTPResponse::HTTP_FORBIDDEN))
-		{
-			std::string challenge;
-			for (const auto& header: response)
-			{
-				if (Poco::icompare(header.first, "WWW-Authenticate") != 0) continue;
-				if (!challenge.empty()) challenge += ", ";
-				challenge += header.second;
-			}
-			// Another token would not change any other 403.
-			if (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED || challengeParameter(bearerChallenge(challenge), "error") == "insufficient_scope")
-			{
-				refusal.status = status;
-				refusal.challenge = challenge;
-				refusal.token = token;
-				// A server that has not read the whole request may close the
-				// connection at any time: the request that goes out again
-				// takes another one.
-				dropSession();
-				return Poco::JSON::Object::Ptr();
-			}
-		}
-		std::string error;
-		const Poco::JSON::Object::Ptr pMessage = parse(text, maxValues, error);
-		if (success)
-		{
-			if (pMessage.isNull())
-			{
-				if (beginsAsObject(text)) throw unreadable(text, error);
-				throw Poco::ProtocolException("The MCP endpoint did not answer with a JSON object", Impl::excerpt(text, ERROR_EXCERPT));
-			}
-			if (!isReply(pMessage, id))
-			{
-				throw Poco::ProtocolException("The MCP endpoint answered another request");
-			}
-			return pMessage;
-		}
-		if ((status == Poco::Net::HTTPResponse::HTTP_BAD_REQUEST || status == Poco::Net::HTTPResponse::HTTP_NOT_FOUND)
-			&& !pMessage.isNull() && pMessage->isObject("error"))
-		{
-			if (!isReply(pMessage, id))
-			{
-				throw Poco::ProtocolException("The MCP endpoint answered another request");
-			}
-			// Without the end of the answer, the connection carries no other
-			// request.
-			if (!canReuse(*_pSession)) dropSession();
-			return pMessage;
-		}
-		throw Poco::Net::HTTPException(Poco::format("The MCP endpoint answered HTTP %d %s", status, response.getReason()), Impl::excerpt(text, ERROR_EXCERPT));
+		if (success && eventStream) return replyInEventStream(attempt);
+		if (success) return replyInBody(attempt);
+		return replyInRefusal(attempt, pOAuthClient, refusal);
 	}
 	catch (...)
 	{
-		const bool late = pWatchdog != nullptr && pWatchdog->fired();
-		dropSession();
-		if (late) throw noReply(method, sent);
+		const bool late = attempt.pWatchdog != nullptr && attempt.pWatchdog->fired();
+		dropSession(attempt);
+		if (late) throw noReply(attempt.method, attempt.sent);
 		throw;
 	}
+}
+
+
+Poco::JSON::Object::Ptr HTTPClient::replyInEventStream(Attempt& attempt)
+{
+	EventStreamReader reader(*attempt.pStream, attempt.maxSize);
+	reader.setReadGuard([this, &attempt]() { boundRead(attempt); });
+	EventStreamReader::Event event;
+	while (reader.next(event))
+	{
+		if (!event.type.empty() && event.type != "message") continue;
+		std::string error;
+		const Poco::JSON::Object::Ptr pMessage = parse(event.data, attempt.maxValues, error);
+		// It may be the reply, and then no other comes.
+		if (pMessage == nullptr && beginsAsObject(event.data)) throw unreadable(event.data, error);
+		if (isReply(pMessage, attempt.id))
+		{
+			if (canReuse(*_pSession)) attempt.pWatchdog.reset();
+			else dropSession(attempt);
+			return pMessage;
+		}
+	}
+	// A chunked stream that broke off ends as if it were complete; the
+	// session knows better.
+	if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
+	throw Poco::IOException("The MCP event stream ended before the reply to " + attempt.method);
+}
+
+
+Poco::JSON::Object::Ptr HTTPClient::replyInBody(Attempt& attempt)
+{
+	const std::string text = Impl::readBody(*attempt.pStream, attempt.maxSize, [this, &attempt]() { boundRead(attempt); });
+	// A body that broke off reads as a shorter one: the watchdog, the
+	// session or the length the answer promised tells.
+	if (attempt.pWatchdog->fired()) throw noReply(attempt.method, attempt.sent);
+	if (Impl::brokeOff(*_pSession, attempt.response, text.size()))
+	{
+		if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
+		throw Poco::IOException("The answer of the MCP endpoint to " + attempt.method + " broke off");
+	}
+	attempt.pWatchdog.reset();
+	std::string error;
+	const Poco::JSON::Object::Ptr pMessage = parse(text, attempt.maxValues, error);
+	if (pMessage == nullptr)
+	{
+		if (beginsAsObject(text)) throw unreadable(text, error);
+		throw Poco::ProtocolException("The MCP endpoint did not answer with a JSON object", Impl::excerpt(text, ERROR_EXCERPT));
+	}
+	if (!isReply(pMessage, attempt.id))
+	{
+		throw Poco::ProtocolException("The MCP endpoint answered another request");
+	}
+	return pMessage;
+}
+
+
+Poco::JSON::Object::Ptr HTTPClient::replyInRefusal(Attempt& attempt, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal)
+{
+	const Poco::Net::HTTPResponse& response = attempt.response;
+	const int status = static_cast<int>(response.getStatus());
+	// The status of a refusal says enough, whatever comes of its text.
+	const std::string text = readRefusal(*_pSession, *attempt.pStream, attempt.maxSize, attempt.deadline);
+	attempt.pWatchdog.reset();
+	if (status == Poco::Net::HTTPResponse::HTTP_ACCEPTED)
+	{
+		throw Poco::ProtocolException("The MCP endpoint accepted the request without a reply");
+	}
+	if (pOAuthClient != nullptr && (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED || status == Poco::Net::HTTPResponse::HTTP_FORBIDDEN))
+	{
+		std::string challenge;
+		for (const auto& header: response)
+		{
+			if (Poco::icompare(header.first, "WWW-Authenticate") != 0) continue;
+			if (!challenge.empty()) challenge += ", ";
+			challenge += header.second;
+		}
+		// Another token would not change any other 403.
+		if (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED || challengeParameter(bearerChallenge(challenge), "error") == "insufficient_scope")
+		{
+			refusal.status = status;
+			refusal.challenge = challenge;
+			refusal.token = attempt.token;
+			// A server that has not read the whole request may close the
+			// connection at any time: the request that goes out again
+			// takes another one.
+			dropSession(attempt);
+			return Poco::JSON::Object::Ptr();
+		}
+	}
+	std::string error;
+	const Poco::JSON::Object::Ptr pMessage = parse(text, attempt.maxValues, error);
+	if ((status == Poco::Net::HTTPResponse::HTTP_BAD_REQUEST || status == Poco::Net::HTTPResponse::HTTP_NOT_FOUND)
+		&& pMessage != nullptr && pMessage->isObject("error"))
+	{
+		if (!isReply(pMessage, attempt.id))
+		{
+			throw Poco::ProtocolException("The MCP endpoint answered another request");
+		}
+		// Without the end of the answer, the connection carries no other
+		// request.
+		if (!canReuse(*_pSession)) dropSession(attempt);
+		return pMessage;
+	}
+	throw Poco::Net::HTTPException(Poco::format("The MCP endpoint answered HTTP %d %s", status, response.getReason()), Impl::excerpt(text, ERROR_EXCERPT));
+}
+
+
+void HTTPClient::boundRead(const Attempt& attempt)
+{
+	const Poco::Timespan remaining = left(attempt.deadline, attempt.method, attempt.sent);
+	if (_pSession->connected()) _pSession->socket().setReceiveTimeout(remaining);
+}
+
+
+void HTTPClient::watch(Attempt& attempt)
+{
+	// With a tunnel the session gets another socket.
+	if (_pSession->socket().impl() == attempt.pWatched) return;
+	attempt.pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), attempt.deadline);
+	attempt.pWatched = _pSession->socket().impl();
+}
+
+
+void HTTPClient::dropSession(Attempt& attempt)
+{
+	// An orderly end over TLS would wait for the server.
+	if (_pSession->connected()) _pSession->socket().impl()->abortConnection();
+	attempt.pWatchdog.reset();
+	_pSession.reset();
 }
 
 
