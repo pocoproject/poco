@@ -258,11 +258,12 @@ The tokens are kept in memory, and so is the client id of a client that register
 application that keeps them longer reads them with <[OAuthClient::tokens()]> and
 <[OAuthClient::registeredClient()]>, and gives them back with <[OAuthClient::setTokens()]> and
 <[OAuthClient::setRegisteredClient()]>. Both belong together: a refresh token is good for the
-client id it was issued to. The application keeps all members of the tokens, also
-<*resourceMetadataURL*>, the URL that gave the metadata of the MCP server: a client that gets
-the tokens back renews them for the resource they were issued for. The client may register
-itself again during an authorization, e.g. when it needs a scope it did not name: the
-application reads both again after it.
+client id it was issued to. The application keeps all members of the registration, which may
+have a secret, and of the tokens, also <*resourceMetadataURL*>, the URL that gave the metadata
+of the MCP server: a client that gets the tokens back renews them for the resource they were
+issued for. The client may register itself again during an authorization, e.g. when it needs a
+scope it did not name, or when the application listens on another port than in the run before:
+the application reads both again after it.
 <[OAuthClient::forget()]> signs the user out: it drops the tokens and ends an authorization
 under way.
 

@@ -85,10 +85,11 @@ class AIMCPHTTP_API OAuthClient
 	///     client registers with a secret only where the server lists the
 	///     ways to name oneself to its token endpoint, and all need one. The
 	///     client registers itself again when it needs a scope it did not
-	///     name. It goes on using the old client id, for which alone its
-	///     refresh token is good, until it has tokens for the new one. The
-	///     client also registers itself again if the token endpoint does not
-	///     know the client id from its registration any more. The
+	///     name, or another redirect URI than the one it named. It goes on
+	///     using the old client id, for which alone its refresh token is
+	///     good, until it has tokens for the new one. The client also
+	///     registers itself again if the token endpoint does not know the
+	///     client id from its registration any more. The
 	///     authorization endpoint only shows the user an error page then:
 	///     after an authorization the browser did not come back from, the
 	///     client registers itself again as well, ever more rarely while
@@ -205,6 +206,11 @@ public:
 			/// The scopes the client named when it registered itself,
 			/// separated by spaces; empty if it named none, or if the
 			/// application registered it.
+
+		std::string redirectURI = {};
+			/// The redirect URI the client named when it registered itself;
+			/// empty if it is not known, or if the application registered
+			/// the client.
 	};
 
 	struct Tokens
@@ -248,6 +254,13 @@ public:
 			/// application listens on, or an https URL. Required. A client
 			/// that registers itself does so as a native application with
 			/// the former, and as a web application with the latter.
+			///
+			/// An authorization server may take only the very URI that the
+			/// client registered. An application that listens on another
+			/// free port in each run has the client register itself again
+			/// for the first sign-in of a run, also when it gives the client
+			/// back its client id; until then the client renews its tokens
+			/// with that one.
 
 		std::string clientMetadataURL;
 			/// The https URL of the client id metadata document of the
@@ -425,11 +438,11 @@ public:
 
 	void setRegisteredClient(const Registration& registration);
 		/// Gives the client a client id it got by registering itself
-		/// earlier, with the scopes it named then: without them it does not
-		/// register itself again when it needs others. The client id is used
-		/// with the authorization server that is its issuer, and the client
-		/// registers itself again if that server knows the client id no
-		/// more. An application that ends after an
+		/// earlier, with the scopes and the redirect URI it named then:
+		/// without them it does not register itself again when it needs
+		/// others. The client id is used with the authorization server that
+		/// is its issuer, and the client registers itself again if that
+		/// server knows the client id no more. An application that ends after an
 		/// authorization the browser did not come back from does not give
 		/// the client id back in its next run, as the server may not know
 		/// it. Ends an authorization or a renewal that has begun.
@@ -473,11 +486,11 @@ private:
 	void hold(const Tokens& tokens);
 		/// Takes the tokens as those of the client. Called with _mutex locked.
 	[[nodiscard]] Held heldFor(const Flow& flow, const std::string& refusedToken);
-	[[nodiscard]] Registration registration(const Flow& flow, const std::string& scope);
+	[[nodiscard]] Registration registration(const Flow& flow, const std::string& scope, const std::string& redirectURI);
 		/// Returns the client id for the authorization server, and registers
 		/// the client if it has none, one the server may not know, or one
-		/// that was registered without a scope of the request; the scope is
-		/// empty for a refresh.
+		/// that was registered without a scope of the request, or with
+		/// another redirect URI; both are empty for a refresh.
 	[[nodiscard]] Registration registerClient(const Flow& flow);
 	void unregister(const Flow& flow, const Registration& client);
 		/// Drops a client id the authorization server does not know, if the

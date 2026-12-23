@@ -916,10 +916,12 @@ namespace
 	}
 
 
-	[[nodiscard]] bool mayAskFor(const OAuthClient::Registration& client, const std::string& scope)
-		/// Returns true if the client named the scopes when it registered
-		/// itself, or if it named none.
+	[[nodiscard]] bool mayAskFor(const OAuthClient::Registration& client, const std::string& scope, const std::string& redirectURI)
+		/// Returns true if the client named the scopes and the redirect URI
+		/// when it registered itself, or if it is not known to have named
+		/// others. The redirect URI is empty for a request without one.
 	{
+		if (!redirectURI.empty() && !client.redirectURI.empty() && client.redirectURI != redirectURI) return false;
 		const std::vector<std::string> registered = words(client.scope);
 		return registered.empty() || std::ranges::all_of(words(scope), [&registered](const std::string& wanted) { return contains(registered, wanted); });
 	}
@@ -1177,8 +1179,8 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	// token of too small a scope needs the user, and so does one the server
 	// refuses right after its renewal.
 	const bool refreshable = !insufficient && !held.refreshedInVain && !held.tokens.refreshToken.empty();
-	if (refreshable && refresh(flow, registration(flow, std::string()), held.tokens)) return;
-	authorizeUser(flow, registration(flow, flow.scope));
+	if (refreshable && refresh(flow, registration(flow, std::string(), std::string()), held.tokens)) return;
+	authorizeUser(flow, registration(flow, flow.scope, _params.redirectURI));
 }
 
 
@@ -1212,7 +1214,7 @@ void OAuthClient::renew()
 		const Poco::FastMutex::ScopedLock flowLock(_flowMutex, std::adopt_lock);
 		if (!isNeeded()) return;
 		const Held held = discover(flow, Challenge(), std::string());
-		if (!held.tokens.refreshToken.empty()) (void) refresh(flow, registration(flow, std::string()), held.tokens);
+		if (!held.tokens.refreshToken.empty()) (void) refresh(flow, registration(flow, std::string(), std::string()), held.tokens);
 	}
 	catch (const std::exception&)
 	{
@@ -1478,7 +1480,7 @@ OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::str
 }
 
 
-OAuthClient::Registration OAuthClient::registration(const Flow& flow, const std::string& scope)
+OAuthClient::Registration OAuthClient::registration(const Flow& flow, const std::string& scope, const std::string& redirectURI)
 {
 	const Server& server = flow.server;
 	// A client the application registered with this authorization server
@@ -1508,11 +1510,11 @@ OAuthClient::Registration OAuthClient::registration(const Flow& flow, const std:
 		requireCurrent(flow);
 		const bool unanswered = std::has_single_bit(_unanswered);
 		if (_registered.issuer == server.issuer) registered = _registered;
-		if (!registered.clientId.empty() && mayAskFor(registered, scope))
+		if (!registered.clientId.empty() && mayAskFor(registered, scope, redirectURI))
 		{
 			if (!unanswered || !_tokens.refreshToken.empty()) return registered;
 		}
-		else if (!_widened.clientId.empty() && _widened.issuer == server.issuer && mayAskFor(_widened, scope))
+		else if (!_widened.clientId.empty() && _widened.issuer == server.issuer && mayAskFor(_widened, scope, redirectURI))
 		{
 			registered = _widened;
 			if (!unanswered) return registered;
@@ -1526,7 +1528,8 @@ OAuthClient::Registration OAuthClient::registration(const Flow& flow, const std:
 	{
 		if (registered.clientId.empty()) throw;
 		// The server may know the client id, and the user only have closed
-		// the browser; and it may grant scopes the client did not name.
+		// the browser; and it may grant scopes the client did not name, or
+		// take another port of the local host (RFC 8252, section 7.3).
 		return registered;
 	}
 }
@@ -1567,6 +1570,7 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 		throw OAuthException("The authorization server did not register the client", failure(answer));
 	}
 	registered.issuer = server.issuer;
+	registered.redirectURI = _params.redirectURI;
 	registered.clientId = text(pRegistered, "client_id");
 	registered.clientSecret = text(pRegistered, "client_secret");
 	registered.tokenEndpointAuthMethod = text(pRegistered, "token_endpoint_auth_method");

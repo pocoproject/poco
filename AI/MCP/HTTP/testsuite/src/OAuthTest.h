@@ -41,6 +41,9 @@ public:
 	void testWidenedClientUnknown();
 	void testWidenedClientDropped();
 	void testWidenedClientOfNoUse();
+	void testRedirectURINotRegistered();
+	void testRedirectURINotKept();
+	void testRedirectURIOfAnyPort();
 	void testRefreshOfScopeNotRegistered();
 	void testRegistrationRefused();
 	void testTokenEndpointAuthentication();

@@ -192,6 +192,9 @@ namespace
 		std::string registrableScopes;
 			/// The scopes a registration may name, separated by spaces; the
 			/// server refuses one with another scope. Any when empty.
+		bool anyPort = false;
+			/// The authorization server also takes the redirect URI of a
+			/// client with another port than the client registered.
 		bool registeredScopesOnly = false;
 			/// The authorization server grants a client only the scopes it
 			/// has registered.
@@ -330,15 +333,16 @@ namespace
 			/// What a browser brings back from the authorization server: the
 			/// redirect URI with the code, or what the settings ask for.
 			/// Throws a TimeoutException, as a handler that waits in vain, if
-			/// the server does not know the client id: it does not send the
-			/// browser back then (RFC 6749, section 4.1.2.1).
+			/// the server does not know the client id, or if the client did
+			/// not register the redirect URI: it does not send the browser
+			/// back then (RFC 6749, section 4.1.2.1).
 		{
 			Poco::FastMutex::ScopedLock lock(mutex);
 			const Poco::URI uri(authorizationURL);
 			Fields request;
 			for (const auto& parameter: uri.getQueryParameters()) request[parameter.first] = parameter.second;
 			authorizations.push_back(request);
-			if (!knows(request["client_id"])) throw Poco::TimeoutException("The browser did not come back");
+			if (!sendsBack(request["client_id"], request["redirect_uri"])) throw Poco::TimeoutException("The browser did not come back");
 			if (settings.remembersConsent)
 			{
 				Fields& client = _clients[request["client_id"]];
@@ -592,7 +596,8 @@ namespace
 				if (!settings.registrableScopes.empty() && !includes(settings.registrableScopes, scope)) refusal = 400;
 			}
 			// OpenID Connect Registration, section 2, has a server check this.
-			const Poco::URI redirect(pClient->getArray("redirect_uris")->getElement<std::string>(0));
+			const std::string redirectURI = pClient->getArray("redirect_uris")->getElement<std::string>(0);
+			const Poco::URI redirect(redirectURI);
 			if ((pClient->getValue<std::string>("application_type") == "native") != (redirect.getScheme() == "http")) refusal = 400;
 			if (refusal != 0)
 			{
@@ -606,7 +611,7 @@ namespace
 				// A client that is to name itself with a secret gets one.
 				std::string secret = settings.registeredSecret;
 				if (secret.empty() && pClient->getValue<std::string>("token_endpoint_auth_method") != "none") secret = "secret-of-" + clientId;
-				_clients[clientId] = Fields{{"scope", scope}, {"client_secret", secret}};
+				_clients[clientId] = Fields{{"scope", scope}, {"client_secret", secret}, {"redirect_uri", redirectURI}};
 				json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
 				if (!secret.empty()) json += ",\"client_secret\":\"" + secret + "\"";
 				if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
@@ -755,6 +760,10 @@ namespace
 			/// Returns true if the authorization server knows a client id.
 			/// Called with mutex locked.
 
+		[[nodiscard]] bool sendsBack(const std::string& clientId, const std::string& redirectURI) const;
+			/// Returns true if the authorization server sends the browser to
+			/// the redirect URI for a client. Called with mutex locked.
+
 		Poco::UInt16 _port = 0;
 		Poco::Event _released{Poco::Event::EVENT_MANUALRESET};
 		std::set<std::string> _revoked;
@@ -762,8 +771,8 @@ namespace
 		std::unique_ptr<Poco::Net::HTTPServer> _pServer;
 		ServerTransport _transport;
 		std::map<std::string, Fields> _clients;
-			/// The scopes and the secret of each registered client, and what
-			/// the user granted it.
+			/// The scopes, the secret and the redirect URI of each registered
+			/// client, and what the user granted it.
 		std::map<std::string, Fields> _codes;
 		std::map<std::string, std::string> _tokens;
 		std::map<std::string, Fields> _refreshTokens;
@@ -793,6 +802,20 @@ namespace
 	bool AuthorizationHost::knows(const std::string& clientId) const
 	{
 		return _clients.contains(clientId) || (settings.clientMetadataDocuments && clientId == METADATA_URL);
+	}
+
+
+	bool AuthorizationHost::sendsBack(const std::string& clientId, const std::string& redirectURI) const
+	{
+		if (!knows(clientId)) return false;
+		const auto it = _clients.find(clientId);
+		// Of a client that somebody registered beforehand it is not known.
+		if (it == _clients.end() || !it->second.contains("redirect_uri")) return true;
+		const std::string registered = it->second.at("redirect_uri");
+		if (!settings.anyPort) return registered == redirectURI;
+		Poco::URI moved(registered);
+		moved.setPort(Poco::URI(redirectURI).getPort());
+		return moved.toString() == redirectURI;
 	}
 
 
@@ -859,11 +882,11 @@ namespace
 	}
 
 
-	[[nodiscard]] std::shared_ptr<OAuthClient> laterClient(AuthorizationHost& host, const OAuthClient& client)
+	[[nodiscard]] std::shared_ptr<OAuthClient> laterClient(AuthorizationHost& host, const OAuthClient& client, const OAuthClient::Params& params = OAuthClient::Params())
 		/// The client of a later run, with what the application has kept of
 		/// another one.
 	{
-		const std::shared_ptr<OAuthClient> pLater = host.oauth();
+		const std::shared_ptr<OAuthClient> pLater = host.oauth(params);
 		pLater->setTokens(client.tokens());
 		pLater->setRegisteredClient(client.registeredClient());
 		return pLater;
@@ -2014,6 +2037,97 @@ void OAuthTest::testWidenedClientOfNoUse()
 		assertEqual(3, host.registrations);
 		assertEqual(std::string("dynamic-3"), pOAuth->registeredClient().clientId);
 	}
+}
+
+
+void OAuthTest::testRedirectURINotRegistered()
+{
+	// The application listens on another port in a later run, and the server
+	// takes only the redirect URI that the client registered.
+	const std::string wider("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.scopesSupported = "[\"read\",\"write\"]";
+	});
+	const std::shared_ptr<OAuthClient> pFirst = host.oauth();
+	pFirst->authorize(401, "Bearer scope=\"read\"");
+	const OAuthClient::Registration first = pFirst->registeredClient();
+	assertEqual(REDIRECT, first.redirectURI);
+	OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:10/callback";
+
+	// A refresh names no redirect URI.
+	const std::shared_ptr<OAuthClient> pLater = laterClient(host, *pFirst, params);
+	expire(*pLater);
+	pLater->renew();
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	assertEqual(1, host.registrations);
+
+	// For a sign-in the client registers itself again. The refresh token is
+	// good for the old client id only, which stays until the user accepts.
+	host.set([](Settings& settings) { settings.redirectError = "access_denied"; });
+	try
+	{
+		pLater->authorize(403, wider, pLater->accessToken());
+		fail("the user declines");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(first.clientId, pLater->registeredClient().clientId);
+	host.set([](Settings& settings) { settings.redirectError.clear(); });
+	pLater->authorize(403, wider, pLater->accessToken());
+	assertEqual(std::string("dynamic-2"), pLater->registeredClient().clientId);
+	assertEqual(params.redirectURI, pLater->registeredClient().redirectURI);
+}
+
+
+void OAuthTest::testRedirectURINotKept()
+{
+	// The application gives the client id back without the redirect URI, and
+	// listens on another port: the client registers itself again after the
+	// browser did not come back.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pFirst = host.oauth();
+	pFirst->authorize(401, "Bearer scope=\"read\"");
+	OAuthClient::Registration kept = pFirst->registeredClient();
+	kept.redirectURI.clear();
+	OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:10/callback";
+	const std::shared_ptr<OAuthClient> pLater = host.oauth(params);
+	pLater->setRegisteredClient(kept);
+	try
+	{
+		pLater->authorize(401, "Bearer scope=\"read\"");
+		fail("the server does not take the redirect URI");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	assertEqual(1, host.registrations);
+	pLater->authorize(401, "Bearer scope=\"read\"");
+	assertEqual(std::string("dynamic-2"), pLater->registeredClient().clientId);
+}
+
+
+void OAuthTest::testRedirectURIOfAnyPort()
+{
+	// A server that does not register the client for another port may take
+	// its client id with any (RFC 8252, section 7.3).
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.anyPort = true; });
+	const std::shared_ptr<OAuthClient> pFirst = host.oauth();
+	pFirst->authorize(401, "Bearer scope=\"read\"");
+	host.set([](Settings& settings) { settings.registrationStatus = 403; });
+	OAuthClient::Params params;
+	params.redirectURI = "http://127.0.0.1:10/callback";
+	const std::shared_ptr<OAuthClient> pLater = host.oauth(params);
+	pLater->setRegisteredClient(pFirst->registeredClient());
+	pLater->authorize(401, "Bearer scope=\"read\"");
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	assertEqual(std::string("dynamic-1"), pLater->registeredClient().clientId);
 }
 
 
@@ -5777,6 +5891,9 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientUnknown);
 	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientDropped);
 	CppUnit_addTest(pSuite, OAuthTest, testWidenedClientOfNoUse);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURINotRegistered);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURINotKept);
+	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIOfAnyPort);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshOfScopeNotRegistered);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
