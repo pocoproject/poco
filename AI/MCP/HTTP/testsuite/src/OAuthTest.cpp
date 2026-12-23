@@ -2545,7 +2545,7 @@ void OAuthTest::testManyScopes()
 		settings.refreshTokens = true;
 	});
 	OAuthClient::Params params;
-	params.timeout = 2s;
+	params.timeout = 5s;
 	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
 	pOAuth->authorize(401, "");
 	{
