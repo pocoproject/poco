@@ -82,7 +82,7 @@ namespace
 		/// channel and the level of the logger on scope exit.
 	{
 	public:
-		LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel);
+		POCO_NODISCARD_CTOR LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel);
 		~LogTo();
 
 		LogTo() = delete;
@@ -119,6 +119,7 @@ namespace
 		/// Asks a server of the same process.
 	{
 	public:
+		ServerClient() = delete;
 		explicit ServerClient(Server& server);
 
 	protected:

@@ -52,10 +52,11 @@ POCO_DECLARE_EXCEPTION(AIMCP_API, RequestRefusedException, MCPException)
 	/// replies with an error that has its message and its code, or
 	/// INTERNAL_ERROR for a code of 0.
 	///
-	/// Any other MCPException of a handler, e.g. the one a Client throws for
-	/// the error of another server, is a failure like any other exception:
-	/// that of a tool goes to the client as the result of the tool, with its
-	/// text; for that of a reader, a renderer or a completer the client gets
+	/// An MCPException of another class, e.g. the one a Client throws for the
+	/// error of another server, is a failure like any other exception, unless
+	/// it is a MissingCapabilityException. The failure of a tool goes to the
+	/// client as the result of the tool, with the text of the exception; for
+	/// that of a reader, a renderer or a completer the client gets
 	/// INTERNAL_ERROR without the text, which the server logs. A handler that
 	/// passes the error of another server on throws a RequestRefusedException
 	/// with what its own client may know of it.
