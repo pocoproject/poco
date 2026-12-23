@@ -61,6 +61,8 @@ public:
 	void testCloseAfterSendAndReceiveTimeout();
 	void testCloseAfterReceiveTimeout();
 	void testCloseEndsBlockedReceive();
+	void testShutdownEndsBlockedReceive();
+	void testAbortEndsBlockedReceive();
 	void testCloseWaitsForReceive();
 	void testShutdownWaitsForShortReceive();
 	void testShutdownWithoutPeerAnswer();
@@ -74,6 +76,7 @@ public:
 	void testSendAfterShutdownStaleError();
 	void testAbortConnectionIdle();
 	void testAbortConnectionDuringReceive();
+	void testAbortConnectionDuringSend();
 	void testCloseAfterAbortConnection();
 	void testReceiveInterruptedNoTimeout();
 	void testReceiveInterruptedWithTimeout();

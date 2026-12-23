@@ -447,10 +447,10 @@ int SecureSocketImpl::shutdown()
 		if (!_mutex.tryLock(static_cast<long>(LOCK_WAIT.totalMilliseconds())))
 		{
 			// Another thread is inside an SSL call on this connection, so no
-			// close_notify alert can be sent. A TCP shutdown, unlike the TLS
-			// shutdown of an underlying secure socket, ends that call, which
-			// could otherwise hold the mutex as long as the peer likes.
-			_pSocket->SocketImpl::shutdown();
+			// close_notify alert can be sent. An abort of the TCP connection,
+			// unlike the TLS shutdown of an underlying secure socket, ends that
+			// call, which could otherwise hold the mutex as long as the peer likes.
+			_pSocket->abortConnection();
 			return 0;
 		}
 		UnLockT l(_mutex, std::adopt_lock);
@@ -647,8 +647,8 @@ void SecureSocketImpl::close()
 #if !defined(_WIN32)
 	// Close the descriptor only after a thread blocked on this socket has left
 	// the call that shutdown() ended: a descriptor opened in between could get
-	// the same number, and the call would continue on it. On Windows a shutdown
-	// does not end a call that waits in poll(); closing the descriptor does.
+	// the same number, and the call would continue on it. On Windows shutdown()
+	// does not end a poll() that begins after it; closing the descriptor does.
 	LockT l(_mutex);
 #endif
 	_pSocket->close();
@@ -1013,8 +1013,8 @@ bool SecureSocketImpl::mustRetry(int rc, bool& interrupted)
 			break;
 		case SSL_ERROR_SYSCALL:
 			// On POSIX systems, OpenSSL reports EINTR as a retry condition.
-			// On Windows, WSAEINTR means that closesocket() of another thread
-			// has cancelled the call, and a retry would use the closed socket.
+			// On Windows, WSAEINTR means that an abort or a closesocket() of
+			// another thread has cancelled the call: there is nothing to retry.
 			return socketError == POCO_EAGAIN;
 		default:
 			// every other result is final
@@ -1164,6 +1164,8 @@ void SecureSocketImpl::abort()
 {
 	// the TCP connection, also under an underlying secure socket
 	_pSocket->SocketImpl::shutdown();
+	// on Windows, a shutdown ends no call of another thread that waits
+	_pSocket->abortConnection();
 }
 
 
