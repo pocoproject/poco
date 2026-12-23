@@ -977,7 +977,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 			if (candidate == last && !caughtUnreachable()) kept = last;
 			const std::string failure = Poco::AI::MCP::Impl::caughtText();
 			// It may quote the server: escaped, it stays one entry of the log.
-			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " does not answer at " + withoutUserInfo(candidate) + ": " + Poco::toJSON(failure, 0));
+			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " did not list its models at " + withoutUserInfo(candidate) + ": " + Poco::toJSON(failure, 0));
 			if (!failures.empty()) failures += "; ";
 			// A client gets a text up to its first stack trace.
 			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + Poco::AI::MCP::Impl::withoutTrace(failure);
