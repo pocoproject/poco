@@ -98,7 +98,9 @@ class AI_API AgentLoop
 	/// or when the round limit is reached; in the last case one final call,
 	/// with the same tools and tool choice none, asks the model for a text
 	/// answer. A tool call with malformed input does not run, and is a FAILURE
-	/// event, MALFORMED_TOOL_INPUT; an answer that has no other tool calls
+	/// event, MALFORMED_TOOL_INPUT. The conversation gets the turn without it:
+	/// the model reads the results of the other tool calls, and nothing tells
+	/// it that this one did not run. An answer that has no other tool calls
 	/// ends the loop as well. A call of the model that throws is a FAILURE
 	/// event: PROVIDER_FAILED for a Poco::Net::NetException, as the provider
 	/// could not be reached, NO_ANSWER for another exception (see
@@ -191,12 +193,12 @@ public:
 		/// the user the run serves.
 
 	void run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const AgentEventCallback& onEvent, Cancellation& cancellation);
-		/// Runs the loop on conversation, in the provider's message format,
-		/// and appends every turn of the run to it: the model's turns as the
-		/// provider returned them, and the tool results. Every tool call in it
-		/// has its result, also when the run is cancelled or the round limit
-		/// is reached. Blocks until the loop finishes; cancellation stops it
-		/// from another thread.
+		/// Runs the loop on conversation, in the provider's message format (see
+		/// LLMProvider), and appends every turn of the run to it: the model's
+		/// turns as the provider returned them, and the tool results. Every
+		/// tool call in it has its result, also when the run is cancelled or
+		/// the round limit is reached. Blocks until the loop finishes;
+		/// cancellation stops it from another thread.
 
 	void run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const AgentEventCallback& onEvent);
 		/// Runs the loop without a way to cancel it.

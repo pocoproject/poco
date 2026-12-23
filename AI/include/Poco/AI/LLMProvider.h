@@ -109,7 +109,8 @@ struct AI_API ChatRequest
 	/// One call of a model.
 {
 	Poco::JSON::Array messages;
-		/// The conversation in the provider's message format.
+		/// The conversation in the provider's message format. The turns and
+		/// tool results of another API do not belong in it, see LLMProvider.
 	std::string systemPrompt;
 		/// The system prompt; not sent when empty.
 	std::vector<Poco::AI::MCP::Tool> tools;
@@ -136,11 +137,12 @@ struct AI_API ChatResult
 	Poco::JSON::Object::Ptr assistantMessage;
 		/// The model's turn in the provider's message format, with every block
 		/// the model returned, as it returned them: reasoning blocks and their
-		/// signatures included, which some models require back. Append it to
-		/// the conversation as it is, and send every turn of the conversation
-		/// back unchanged, with the same system prompt and tools: a change
-		/// invalidates replayed reasoning. Null when the call failed, was
-		/// cancelled or refused, or returned nothing to send back, e.g.
+		/// signatures included, which some models require back. Left out is
+		/// only what cannot go back, such as a tool call with malformed input.
+		/// Append it to the conversation as it is, and send every turn of the
+		/// conversation back unchanged, with the same system prompt and tools:
+		/// a change invalidates replayed reasoning. Null when the call failed,
+		/// was cancelled or refused, or returned nothing to send back, e.g.
 		/// reasoning that the API does not take back alone; a provider may also
 		/// leave out an answer that ended for a reason it does not know. The
 		/// text of an answer that is not kept is to be dropped, too, also if it
@@ -183,6 +185,10 @@ class AI_API LLMProvider
 	/// tool result in that format. An AgentLoop thus drives any provider
 	/// without knowing the format.
 	///
+	/// Only a provider of the same API takes such a turn or tool result back.
+	/// To continue a conversation with another API, an application gives it
+	/// the text of the answers instead, as messages of the assistant.
+	///
 	/// A provider may serve several calls at once; each call has its own
 	/// Cancellation.
 	///
@@ -222,10 +228,16 @@ public:
 		/// stands or fails. The timeout of the call bounds the connect and
 		/// the read, but not the lookup.
 		///
+		/// For an https endpoint behind a proxy, the timeout bounds each step
+		/// of opening the tunnel, but not the whole: a proxy that answers in
+		/// pieces holds the call for longer.
+		///
 		/// Throws when the call fails before an answer arrives: a
 		/// Poco::Net::NetException when the endpoint cannot be reached or the
 		/// connection breaks, another exception otherwise, e.g. a
-		/// Poco::TimeoutException when the server does not answer in time.
+		/// Poco::TimeoutException when the server does not answer in time. The
+		/// callback must not throw: a provider may take its exception for a
+		/// failure of the stream.
 
 	virtual void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) = 0;
 		/// Appends a tool result to the conversation in the provider's format.

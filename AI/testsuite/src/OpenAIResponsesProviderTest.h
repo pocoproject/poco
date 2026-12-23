@@ -32,6 +32,7 @@ public:
 	void testMalformedToolCalls();
 	void testIncomplete();
 	void testEmptyAnswer();
+	void testTextWithoutItems();
 	void testRefusal();
 	void testErrorInStream();
 	void testCutStream();

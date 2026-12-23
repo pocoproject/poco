@@ -556,6 +556,17 @@ void OpenAIResponsesProviderTest::testEmptyAnswer()
 }
 
 
+void OpenAIResponsesProviderTest::testTextWithoutItems()
+{
+	// Pieces of text alone are an answer, but no item that could go back.
+	const Call call(textDelta("Hel") + textDelta("lo") + completed());
+	assertTrue(call.result.stopReason == StopReason::END_TURN);
+	assertEqual(std::string("Hello"), call.result.text);
+	assertEqual(std::string("Hello"), call.events.text());
+	assertEqual(std::string(), call.turn());
+}
+
+
 void OpenAIResponsesProviderTest::testRefusal()
 {
 	const std::string refusal = R"({"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"refusal","refusal":"I can't help with that."}]})";
@@ -944,6 +955,7 @@ CppUnit::Test* OpenAIResponsesProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testMalformedToolCalls);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testIncomplete);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testEmptyAnswer);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testTextWithoutItems);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testErrorInStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCutStream);

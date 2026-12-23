@@ -43,8 +43,8 @@ class AI_API AnthropicProvider: public LLMProvider
 	/// requires the turns back as they came. Send the whole conversation back
 	/// unchanged, with the same system prompt and tools: a change makes
 	/// replayed thinking invalid. Left out is only what the API would refuse
-	/// back: a thinking block without its signature, and a text block with
-	/// nothing but whitespace.
+	/// back: a thinking block without its signature, a text block with
+	/// nothing but whitespace, and a tool call with malformed input.
 	///
 	/// An answer that ends for a reason this provider does not know is not
 	/// kept, like a refused one: the ChatResult has neither a turn nor tool
@@ -83,7 +83,10 @@ public:
 		Poco::Timespan timeout;
 			/// How long connecting, sending and each read may take, and
 			/// listModels() as a whole; zero leaves the session's own timeouts.
-			/// The lookup of the host name is not bounded.
+			/// The lookup of the host name is not bounded. For https behind a
+			/// proxy, neither is the opening of the tunnel as a whole, only
+			/// each step of it: a proxy that answers in pieces holds a call for
+			/// longer, also listModels().
 		std::string apiVersion = DEFAULT_API_VERSION;
 		std::size_t maxResponseSize = 32*1024*1024;
 			/// The limit of a response body, and of one event of a stream, in

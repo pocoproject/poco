@@ -85,7 +85,9 @@ public:
 		/// the response, while the timeout bounds each step by itself. Once
 		/// the deadline has passed the connection is aborted: a step that
 		/// waits throws, or reads a body that broke off, and expired() tells
-		/// why. To be called before send().
+		/// why. A tunnel for https behind a proxy is not aborted while it is
+		/// opened: the call ends once it stands or fails. To be called before
+		/// send().
 
 	[[nodiscard]] bool expired() const;
 		/// Returns true once the deadline has passed.

@@ -50,6 +50,11 @@ class AI_API OpenAIResponsesProvider: public LLMProvider
 	/// ChatResult::text. The other messages of a conversation are input items
 	/// of the API, e.g. {"role": "user", "content": "..."}.
 	///
+	/// The items come one by one as the server finishes them, or all with the
+	/// end of the response. For a server that sends neither, only pieces of
+	/// text, a call returns the text but no turn, and the conversation lacks
+	/// the answer.
+	///
 	/// Every request has the whole conversation, and tells the server to store
 	/// nothing of it ("store": false).
 	///
@@ -83,7 +88,10 @@ public:
 		Poco::Timespan timeout;
 			/// How long connecting, sending and each read may take, and
 			/// listModels() as a whole; zero leaves the session's own timeouts.
-			/// The lookup of the host name is not bounded.
+			/// The lookup of the host name is not bounded. For https behind a
+			/// proxy, neither is the opening of the tunnel as a whole, only
+			/// each step of it: a proxy that answers in pieces holds a call for
+			/// longer, also listModels().
 		std::size_t maxResponseSize = 32*1024*1024;
 			/// The limit of a response body, and of one event of a stream, in
 			/// bytes. A larger one fails the call, and so does one with more

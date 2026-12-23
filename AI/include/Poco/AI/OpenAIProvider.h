@@ -87,14 +87,21 @@ public:
 		Poco::Timespan timeout;
 			/// How long connecting, sending and each read may take, and
 			/// listModels() as a whole; zero leaves the session's own timeouts.
-			/// The lookup of the host name is not bounded.
+			/// The lookup of the host name is not bounded. For https behind a
+			/// proxy, neither is the opening of the tunnel as a whole, only
+			/// each step of it: a proxy that answers in pieces holds a call for
+			/// longer, also listModels().
 		bool supportsTools = true;
 			/// When false, no tools are sent, for servers that reject them.
 		std::size_t maxResponseSize = 32*1024*1024;
 			/// The limit of a response body, and of one event of a stream, in
 			/// bytes. A larger one fails the call, and so does one with more
 			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values, unless it answers
-			/// embed().
+			/// embed(): the vectors of many texts have more. Such an answer can
+			/// take some 300 times its size in memory, 10 GB at the default
+			/// limit, if the server sends empty objects in place of vectors.
+			/// Set a lower limit for embeddings from a server that is not
+			/// trusted.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every chat request body, e.g.
 			/// {"reasoning_effort": "none"}, which some models of OpenAI need
@@ -148,8 +155,11 @@ public:
 		/// All vectors have the same length.
 		///
 		/// Throws Poco::Net::HTTPException for an HTTP error status, also when
-		/// its text does not arrive in full, and Poco::DataFormatException for
-		/// a malformed response.
+		/// its text does not arrive in full, another Poco::Net::NetException
+		/// when the server cannot be reached, Poco::TimeoutException when it
+		/// does not answer in time, Poco::IOException when the response breaks
+		/// off, and Poco::DataFormatException for a malformed or too large
+		/// response. The call cannot be cancelled.
 
 	[[nodiscard]] static Poco::JSON::Array::Ptr toOpenAITools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Chat Completions function tool format. The
