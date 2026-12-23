@@ -274,9 +274,12 @@ and turns on <*ENABLE_AI_MCP_HTTP*> and <*ENABLE_UTIL*> for them. A build with
 !!A Server
 
 The following program serves one tool over the stdio transport. Its log output, if any, must
-go to <*std::cerr*>: <*std::cout*> carries the protocol.
+go to <*std::cerr*>: <*std::cout*> carries the protocol. <[Server::serve()]> returns at the end
+of the standard input, and throws a <[Poco::WriteFileException]> when it cannot write a reply
+because the client has gone.
 
     #include "Poco/AI/MCP/Server.h"
+    #include "Poco/Exception.h"
     #include <iostream>
 
     using namespace Poco::AI::MCP;
@@ -295,7 +298,14 @@ go to <*std::cerr*>: <*std::cout*> carries the protocol.
                 result.addText("Hello, " + pArgs->optValue<std::string>("name", "stranger") + "!");
                 return result;
             });
-        server.serve(std::cin, std::cout);
+        try
+        {
+            server.serve(std::cin, std::cout);
+        }
+        catch (const Poco::WriteFileException& exc)
+        {
+            std::cerr << "The client has gone: " << exc.displayText() << std::endl;
+        }
         return 0;
     }
 
