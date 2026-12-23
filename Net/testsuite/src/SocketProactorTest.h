@@ -38,6 +38,8 @@ public:
 	void testReleasesThrowingHandler();
 	void testStopLosesNoCompletion();
 	void testDestructorCallsNoHandler();
+	void testRunsAgainAfterStop();
+	void testStopWhileStopping();
 	void testSocketWithoutImpl();
 
 	void setUp() override;

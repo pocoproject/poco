@@ -134,12 +134,18 @@ public:
 	void run() override;
 		/// Runs the SocketProactor. The reactor will run
 		/// until stop() is called (in a separate thread).
+		///
+		/// Only one thread at a time may call run(). When it has returned
+		/// after a stop(), the proactor can be run again. Completion
+		/// handlers that have not been called by then stay queued for
+		/// the next run().
 
 	void stop();
 		/// Stops the SocketProactor.
 		///
 		/// The proactor will be stopped when the next event
-		/// (including a timeout event) occurs.
+		/// (including a timeout event) occurs. If it is not
+		/// running, the next run() returns at once.
 
 	void wakeUp();
 		/// Wakes up idle reactor.
@@ -451,8 +457,8 @@ private:
 	[[nodiscard]] Worker& worker();
 
 	std::atomic<bool> _isRunning;
-	std::atomic<bool> _isStopped;
-	std::atomic<bool> _stop;
+	std::atomic<unsigned> _stops{0};       // the number of stop() calls
+	std::atomic<unsigned> _servedStops{0}; // those of them that have ended a run()
 	long              _timeout;
 	long              _maxTimeout;
 	PollSet           _pollSet;
