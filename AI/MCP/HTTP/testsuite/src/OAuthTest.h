@@ -61,6 +61,12 @@ public:
 	void testAddressRuleAtEveryURL();
 	void testNamesResolved();
 	void testUnresolvedHostIsNotLocal();
+	void testNameResolvedOnce();
+	void testAddressesOfName();
+	void testNameNotResolved();
+	void testAddressOfFactory();
+	void testLookupDeadline();
+	void testLookupInTimeOfRequest();
 	void testLocalHostWithoutProxy();
 	void testSessionConnectedByFactory();
 	void testRefreshTokenStaysWithItsIssuer();

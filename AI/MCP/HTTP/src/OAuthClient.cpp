@@ -34,11 +34,15 @@
 #include "Poco/Thread.h"
 #include <algorithm>
 #include <bit>
+#include <chrono>
+#include <condition_variable>
 #include <exception>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <system_error>
+#include <thread>
 #include <utility>
 
 
@@ -154,11 +158,22 @@ namespace
 		/// request.
 
 
+	struct Host
+		/// What the lookup of a host gave.
+	{
+		std::vector<Poco::Net::IPAddress> addresses;
+		std::shared_ptr<const Poco::Exception> pFailure;
+			/// The exception of a lookup that failed.
+	};
+
+
 	struct Request
 		/// A request of the client to the server or the authorization server.
 	{
 		std::string method = Poco::Net::HTTPRequest::HTTP_GET;
 		Poco::URI uri;
+		std::optional<Host> host;
+			/// The host of the URL, if its addresses were checked.
 		std::string body;
 			/// The body of a POST request.
 		std::string contentType;
@@ -247,22 +262,6 @@ namespace
 		else if (!within(address, inLastBytes)) return address;
 		const Poco::Net::IPAddress::RawIPv6 bytes = address.toV6Bytes();
 		return Poco::Net::IPAddress(&bytes[offset], Poco::Net::IPAddress::IPv4Size);
-	}
-
-
-	[[nodiscard]] std::vector<Poco::Net::IPAddress> addresses(const std::string& host)
-		/// The address a host is written as, or else the addresses its name
-		/// resolves to; none for a name that does not resolve.
-	{
-		if (Poco::Net::IPAddress address; Poco::Net::IPAddress::tryParse(host, address)) return {address};
-		try
-		{
-			return Poco::Net::DNS::hostByName(host).addresses();
-		}
-		catch (const Poco::Net::DNSException&)
-		{
-			return {};
-		}
 	}
 
 
@@ -431,12 +430,127 @@ namespace
 	}
 
 
+	[[nodiscard]] Host resolved(const std::string& name)
+		/// What the name service has for a name, however long it takes.
+	{
+		Host host;
+		try
+		{
+			host.addresses = Poco::Net::DNS::hostByName(name).addresses();
+		}
+		catch (const Poco::Exception& exc)
+		{
+			host.pFailure.reset(exc.clone());
+		}
+#if defined(POCO_SOCKETADDRESS_PREFER_IPv4)
+		// The first address is the one of a SocketAddress for the name.
+		std::ranges::stable_sort(host.addresses, {}, &Poco::Net::IPAddress::family);
+#endif
+		return host;
+	}
+
+
+	struct Lookup
+		/// The lookup of a name, on a thread of its own: it takes as long as
+		/// the name service takes, and cannot be ended. The thread uses
+		/// nothing but this, and ends when the lookup does, whether or not
+		/// anyone waits for it.
+	{
+		std::mutex mutex;
+		std::condition_variable ended;
+		bool done = false;
+		Host host;
+	};
+
+
+	[[nodiscard]] std::shared_ptr<Lookup> startLookup(const std::string& name)
+		/// Starts the lookup of a name. Throws a SystemException if it gets no
+		/// thread.
+	{
+		const std::shared_ptr<Lookup> pLookup = std::make_shared<Lookup>();
+		try
+		{
+			std::thread([pLookup, name]()
+			{
+				Host host;
+				try
+				{
+					host = resolved(name);
+				}
+				catch (...)
+				{
+					// The request that needs an address says that there is none.
+				}
+				{
+					std::lock_guard<std::mutex> lock(pLookup->mutex);
+					pLookup->host = std::move(host);
+					pLookup->done = true;
+				}
+				pLookup->ended.notify_all();
+			}).detach();
+		}
+		catch (const std::system_error& exc)
+		{
+			throw Poco::SystemException("Cannot start the lookup of a host", exc.what());
+		}
+		return pLookup;
+	}
+
+
+	[[nodiscard]] Host lookUp(const std::string& name, const Poco::Clock& deadline)
+		/// The address a host is written as, or else what the lookup of its
+		/// name gives. Throws a TimeoutException if that is not there by the
+		/// deadline.
+	{
+		if (Poco::Net::IPAddress address; Poco::Net::IPAddress::tryParse(name, address)) return Host{{address}, nullptr};
+
+		// While a name service does not answer, a request after the other may
+		// ask for the same name: they share the lookup that is under way.
+		static std::mutex mutex;
+		static std::map<std::string, std::shared_ptr<Lookup>> lookups;
+		std::shared_ptr<Lookup> pLookup;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			std::erase_if(lookups, [](const auto& entry)
+			{
+				std::lock_guard<std::mutex> lookupLock(entry.second->mutex);
+				return entry.second->done;
+			});
+			const auto it = lookups.find(name);
+			pLookup = it != lookups.end() ? it->second : startLookup(name);
+			lookups[name] = pLookup;
+		}
+		std::unique_lock<std::mutex> lock(pLookup->mutex);
+		if (!pLookup->ended.wait_for(lock, std::chrono::microseconds(timeLeft(deadline).totalMicroseconds()), [&pLookup]() { return pLookup->done; }))
+		{
+			throw Poco::TimeoutException("No answer to the lookup of a host of the authorization within the timeout", name);
+		}
+		return pLookup->host;
+	}
+
+
 	[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> session(const OAuthClient::Params& params, const Poco::URI& uri)
 		/// A session of its own for a request to uri, without keep-alive.
 	{
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = Impl::newSession(params.sessionFactory, uri);
 		pSession->setKeepAlive(false);
 		return pSession;
+	}
+
+
+	void setAddress(Poco::Net::HTTPClientSession& session, const Request& request, const Poco::Clock& deadline)
+		/// Has a session that would look the host of the request up connect
+		/// to the address that was checked. The session would wait for the
+		/// name service without a limit, and might get another address.
+	{
+		const std::string& name = request.uri.getHost();
+		const bool usesProxy = !session.getProxyHost().empty() && !session.bypassProxy();
+		if (session.connected() || usesProxy || session.getHost() != name) return;
+		const Host host = request.host.has_value() ? *request.host : lookUp(name, deadline);
+		if (host.pFailure != nullptr) host.pFailure->rethrow();
+		if (host.addresses.empty()) throw Poco::Net::HostNotFoundException("No address found for host", name);
+		// The one that the session would connect to by itself.
+		session.setResolvedAddress(host.addresses.front());
 	}
 
 
@@ -464,6 +578,7 @@ namespace
 	{
 		const Poco::URI& uri = request.uri;
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = session(params, uri);
+		if (!params.sessionFactory) setAddress(*pSession, request, deadline);
 		pSession->setTimeout(timeLeft(deadline));
 		const bool post = request.method == Poco::Net::HTTPRequest::HTTP_POST;
 		Poco::Net::HTTPRequest httpRequest = head(request);
@@ -536,6 +651,53 @@ namespace
 	}
 
 
+	[[nodiscard]] bool mayLeadTo(const std::vector<Poco::Net::IPAddress>& addresses, const OAuthClient::Params& params, const Poco::URI& endpoint)
+		/// Returns true if a URL that a server elsewhere names may lead to a
+		/// host with these addresses: the server must not send the client to
+		/// this machine, or into a private network it is not on.
+	{
+		Poco::Net::IPAddress endpointAddress;
+		const bool privateAllowed = params.privateNetwork
+			|| (Poco::Net::IPAddress::tryParse(endpoint.getHost(), endpointAddress) && within(unmapped(endpointAddress), privateNetworks()));
+		return std::ranges::none_of(addresses, [privateAllowed](const Poco::Net::IPAddress& address)
+		{
+			const Poco::Net::IPAddress plain = unmapped(address);
+			return within(plain, localNetworks()) || (!privateAllowed && within(plain, privateNetworks()));
+		});
+	}
+
+
+	[[nodiscard]] Request locate(const OAuthClient::Params& params, const Poco::URI& endpoint, const std::string& url, const std::string& what, const Poco::Clock& deadline)
+		/// A request to a URL that the server or the authorization server
+		/// names, which the client goes to only if it may. The lookup of its
+		/// host must be done by the deadline. The text says what the URL is,
+		/// for an exception.
+	{
+		Request request;
+		try
+		{
+			request.uri = Poco::URI(url);
+		}
+		catch (const Poco::SyntaxException&)
+		{
+			throw OAuthException(what + " is not a URL", shown(url));
+		}
+		const std::string& host = request.uri.getHost();
+		bool allowed = false;
+		if (isLocalHost(endpoint.getHost())) allowed = isSecure(request.uri);
+		else if (request.uri.getScheme() == "https" && !host.empty() && !namesLocalHost(host))
+		{
+			request.host = lookUp(host, deadline);
+			allowed = mayLeadTo(request.host->addresses, params, endpoint);
+		}
+		if (!allowed)
+		{
+			throw OAuthException(what + " is not a URL the client goes to for this endpoint: it must be https, of the local host only for an endpoint there, and of a private network only for an endpoint there or with Params::privateNetwork set", shown(request.uri));
+		}
+		return request;
+	}
+
+
 	struct Misses
 		/// The URLs that gave no metadata.
 	{
@@ -546,12 +708,10 @@ namespace
 	};
 
 
-	[[nodiscard]] Poco::JSON::Object::Ptr document(const OAuthClient::Params& params, const Poco::URI& uri, const Poco::Clock& deadline, Misses& misses)
-		/// The JSON object at a URL, or null; then the URL is one of the
-		/// misses.
+	[[nodiscard]] Poco::JSON::Object::Ptr document(const OAuthClient::Params& params, const Request& request, const Poco::Clock& deadline, Misses& misses)
+		/// The JSON object at the URL of a request, or null; then the URL is
+		/// one of the misses.
 	{
-		Request request;
-		request.uri = uri;
 		misses.passing = false;
 		Poco::JSON::Object::Ptr pDocument;
 		std::string reason;
@@ -575,7 +735,7 @@ namespace
 		if (pDocument == nullptr)
 		{
 			if (!misses.text.empty()) misses.text += "; ";
-			misses.text += shown(uri) + ": " + reason;
+			misses.text += shown(request.uri) + ": " + reason;
 		}
 		return pDocument;
 	}
@@ -952,44 +1112,6 @@ void OAuthClient::requireCurrent(const Flow& flow) const
 }
 
 
-bool OAuthClient::allowed(const Poco::URI& uri) const
-{
-	// A server elsewhere must not send the client to this machine or into a
-	// private network it is not on.
-	if (isLocalHost(_endpoint.getHost())) return isSecure(uri);
-	if (uri.getScheme() != "https" || uri.getHost().empty() || namesLocalHost(uri.getHost())) return false;
-	Poco::Net::IPAddress endpointAddress;
-	const bool privateAllowed = _params.privateNetwork
-		|| (Poco::Net::IPAddress::tryParse(_endpoint.getHost(), endpointAddress) && within(unmapped(endpointAddress), privateNetworks()));
-	return std::ranges::none_of(addresses(uri.getHost()), [privateAllowed](const Poco::Net::IPAddress& address)
-	{
-		const Poco::Net::IPAddress plain = unmapped(address);
-		return within(plain, localNetworks()) || (!privateAllowed && within(plain, privateNetworks()));
-	});
-}
-
-
-Poco::URI OAuthClient::locate(const std::string& url, const std::string& what) const
-{
-	// A URL the server or the authorization server names, which the client
-	// goes to only if it may.
-	Poco::URI uri;
-	try
-	{
-		uri = Poco::URI(url);
-	}
-	catch (const Poco::SyntaxException&)
-	{
-		throw OAuthException(what + " is not a URL", shown(url));
-	}
-	if (!allowed(uri))
-	{
-		throw OAuthException(what + " is not a URL the client goes to for this endpoint: it must be https, of the local host only for an endpoint there, and of a private network only for an endpoint there or with Params::privateNetwork set", shown(uri));
-	}
-	return uri;
-}
-
-
 void OAuthClient::authorize(int status, const std::string& challenge, const std::string& refusedToken)
 {
 	// Before the wait for another authorization: a request that waits when
@@ -1164,35 +1286,37 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(Flow& flow, const Challeng
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		last = _metadataURL;
 	}
-	const auto isLast = [&last](const Poco::URI& uri) { return uri.toString() == last; };
+	const auto isLast = [&last](const Request& request) { return request.uri.toString() == last; };
+	Poco::Clock deadline = requestDeadline(flow);
 
 	// From the URL the server names, or else from the well-known URL for the
 	// path and the query of the endpoint (RFC 9728, section 3.1), then from
 	// that without the query, which may not name a resource, and then from
 	// that of its host. An escape in the path is part of the name: "%2F" is
 	// no slash.
-	std::vector<Poco::URI> candidates;
+	std::vector<Request> candidates;
 	if (!challenge.resourceMetadata.empty())
 	{
-		candidates.push_back(locate(challenge.resourceMetadata, "The resource metadata URL of the MCP server"));
+		candidates.push_back(locate(_params, _endpoint, challenge.resourceMetadata, "The resource metadata URL of the MCP server", deadline));
 	}
 	else
 	{
 		const bool hasPath = pathOf(_endpoint) != "/";
-		Poco::URI wellKnown(_endpoint);
+		Request wellKnown;
+		wellKnown.uri = _endpoint;
 		// No request has it, and the tokens must not have the password in it.
-		wellKnown.setUserInfo(std::string());
-		wellKnown.setFragment(std::string());
-		wellKnown.setRawPath(hasPath ? WELL_KNOWN_RESOURCE_PATH + _endpoint.getRawPath() : WELL_KNOWN_RESOURCE_PATH);
+		wellKnown.uri.setUserInfo(std::string());
+		wellKnown.uri.setFragment(std::string());
+		wellKnown.uri.setRawPath(hasPath ? WELL_KNOWN_RESOURCE_PATH + _endpoint.getRawPath() : WELL_KNOWN_RESOURCE_PATH);
 		candidates.push_back(wellKnown);
-		if (!wellKnown.getRawQuery().empty())
+		if (!wellKnown.uri.getRawQuery().empty())
 		{
-			wellKnown.setQuery(std::string());
+			wellKnown.uri.setQuery(std::string());
 			candidates.push_back(wellKnown);
 		}
 		if (hasPath)
 		{
-			wellKnown.setPath(WELL_KNOWN_RESOURCE_PATH);
+			wellKnown.uri.setPath(WELL_KNOWN_RESOURCE_PATH);
 			candidates.push_back(wellKnown);
 		}
 	}
@@ -1204,12 +1328,13 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(Flow& flow, const Challeng
 		// have the metadata of another resource at those.
 		const auto it = std::ranges::find_if(candidates, isLast);
 		if (it != candidates.end()) std::rotate(candidates.begin(), it, it + 1);
-		else candidates = {locate(last, "The resource metadata URL of the tokens")};
+		else candidates = {locate(_params, _endpoint, last, "The resource metadata URL of the tokens", deadline)};
 	}
 	Misses misses;
-	for (const Poco::URI& candidate: candidates)
+	for (const Request& candidate: candidates)
 	{
-		const Poco::JSON::Object::Ptr pMetadata = document(_params, candidate, requestDeadline(flow), misses);
+		const Poco::JSON::Object::Ptr pMetadata = document(_params, candidate, deadline, misses);
+		deadline = requestDeadline(flow);
 		// The URL that gave the metadata the last time will have it again. The
 		// next one may have that of another resource, for which the refresh
 		// token the client has is not good.
@@ -1236,7 +1361,7 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(Flow& flow, const Challeng
 				throw OAuthException("The metadata of the MCP server is for another resource", shown(named));
 			}
 		}
-		flow.metadataURL = candidate.toString();
+		flow.metadataURL = candidate.uri.toString();
 		return pMetadata;
 	}
 	throw OAuthException("Cannot read the protected resource metadata of the MCP server", misses.text);
@@ -1245,10 +1370,11 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(Flow& flow, const Challeng
 
 OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::string& issuer) const
 {
-	const Poco::URI base = locate(issuer, "The authorization server of the MCP server");
+	Poco::Clock deadline = requestDeadline(flow);
+	Request request = locate(_params, _endpoint, issuer, "The authorization server of the MCP server", deadline);
 	// RFC 8414, section 3.1, leaves a slash at the end of the issuer out of
 	// the well-known URLs. It stays part of the name of the issuer.
-	std::string path = base.getRawPath();
+	std::string path = request.uri.getRawPath();
 	while (!path.empty() && path.back() == '/') path.pop_back();
 
 	// OAuth 2.0 metadata first, then OpenID Connect Discovery; for an issuer
@@ -1262,11 +1388,11 @@ OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::str
 	Misses misses;
 	for (const std::string& candidate: paths)
 	{
-		Poco::URI uri(base);
-		uri.setRawPath(candidate);
-		uri.setQuery(std::string());
-		uri.setFragment(std::string());
-		const Poco::JSON::Object::Ptr pMetadata = document(_params, uri, requestDeadline(flow), misses);
+		request.uri.setRawPath(candidate);
+		request.uri.setQuery(std::string());
+		request.uri.setFragment(std::string());
+		const Poco::JSON::Object::Ptr pMetadata = document(_params, request, deadline, misses);
+		deadline = requestDeadline(flow);
 		if (pMetadata == nullptr) continue;
 
 		// The metadata is that of the issuer the client asked for: one that
@@ -1284,8 +1410,8 @@ OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::str
 		{
 			throw OAuthException("The metadata of the authorization server lacks an endpoint");
 		}
-		(void) locate(server.authorizationEndpoint, "The authorization endpoint");
-		(void) locate(server.tokenEndpoint, "The token endpoint");
+		(void) locate(_params, _endpoint, server.authorizationEndpoint, "The authorization endpoint", deadline);
+		(void) locate(_params, _endpoint, server.tokenEndpoint, "The token endpoint", deadline);
 		// Without PKCE an authorization code that someone else got hold of
 		// could be traded for a token.
 		if (!contains(strings(pMetadata, "code_challenge_methods_supported"), "S256"))
@@ -1366,9 +1492,9 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 		throw OAuthException("The client is not registered with the authorization server, and cannot register itself", Impl::excerpt(server.issuer, ERROR_EXCERPT));
 	}
 
-	Request request;
+	Poco::Clock deadline = requestDeadline(flow);
+	Request request = locate(_params, _endpoint, server.registrationEndpoint, "The registration endpoint", deadline);
 	request.method = Poco::Net::HTTPRequest::HTTP_POST;
-	request.uri = locate(server.registrationEndpoint, "The registration endpoint");
 	request.contentType = "application/json";
 	// Some servers hold a client to the scopes it registered, so it names all
 	// it may come to ask for. Others refuse a registration that names scopes,
@@ -1382,8 +1508,9 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	{
 		registered.scope = scope;
 		request.body = registrationDocument(_params, scope);
-		answer = send(_params, request, requestDeadline(flow));
+		answer = send(_params, request, deadline);
 		if (!isClientError(answer.status)) break;
+		deadline = requestDeadline(flow);
 	}
 	const Poco::JSON::Object::Ptr pRegistered = Impl::parseObject(answer.body);
 	if ((answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) && answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_CREATED))
@@ -1464,7 +1591,7 @@ void OAuthClient::authorizeUser(const Flow& flow, const Registration& client)
 
 Poco::URI OAuthClient::authorizationURL(const Flow& flow, const Registration& client, const Attempt& attempt) const
 {
-	Poco::URI authorization = locate(flow.server.authorizationEndpoint, "The authorization endpoint");
+	Poco::URI authorization = locate(_params, _endpoint, flow.server.authorizationEndpoint, "The authorization endpoint", requestDeadline(flow)).uri;
 	authorization.addQueryParameter("response_type", "code");
 	authorization.addQueryParameter("client_id", client.clientId);
 	authorization.addQueryParameter("redirect_uri", _params.redirectURI);
@@ -1535,13 +1662,13 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, const std::map<std::string, std::string>& grant, const std::string& scope, std::string& refusal)
 {
 	std::map<std::string, std::string> fields(grant);
-	Request request;
+	const Poco::Clock deadline = requestDeadline(flow);
+	Request request = locate(_params, _endpoint, flow.server.tokenEndpoint, "The token endpoint", deadline);
 	request.method = Poco::Net::HTTPRequest::HTTP_POST;
 	request.authorization = clientAuthorization(client, flow.server.authMethods, fields);
-	request.uri = locate(flow.server.tokenEndpoint, "The token endpoint");
 	request.body = form(fields);
 	request.contentType = "application/x-www-form-urlencoded";
-	const Answer answer = send(_params, request, requestDeadline(flow));
+	const Answer answer = send(_params, request, deadline);
 	const Poco::JSON::Object::Ptr pTokens = Impl::parseObject(answer.body);
 	const std::string error = pTokens != nullptr ? text(pTokens, "error") : std::string();
 	if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) || pTokens == nullptr || !error.empty())

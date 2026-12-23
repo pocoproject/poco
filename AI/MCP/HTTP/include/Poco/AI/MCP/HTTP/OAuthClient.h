@@ -123,15 +123,18 @@ class AIMCPHTTP_API OAuthClient
 	/// set. An IPv6 address that carries an IPv4 address is checked as that
 	/// one: IPv4-mapped, IPv4-compatible and IPv4-translated
 	/// (::ffff:0:0:0/96) addresses, and those of 6to4 (2002::/16) and NAT64
-	/// (64:ff9b::/96). Through a proxy or a session factory of the
-	/// application, the proxy or the factory decides where a name leads. A
-	/// request to the local host goes without a proxy. The client follows no
+	/// (64:ff9b::/96). The client looks a name up once for a request, and
+	/// connects to an address that it has checked. Through a proxy or a
+	/// session factory of the application, the proxy or the factory decides
+	/// where a name leads, also one that the client cannot resolve. A request
+	/// to the local host goes without a proxy. The client follows no
 	/// redirects, and the timeout bounds each request as a whole.
 	///
-	/// NOTE: Resolving a host name for the check is not bounded by
-	/// Params::timeout, and the session resolves the name again when it
-	/// connects; for an https URL, the certificate check holds then. A name
-	/// that does not resolve is not refused, since a proxy may resolve it.
+	/// NOTE: The lookup of a name is part of the time of the request. As it
+	/// cannot be ended, it runs on a thread of its own: if it takes too long,
+	/// the request ends with a Poco::TimeoutException, and the thread ends
+	/// when the lookup does. Until then other requests to the same host wait
+	/// for the same lookup, and start none.
 	///
 	/// The tokens are kept in memory, and so is the client id the client got
 	/// by registering itself. An application that keeps them longer reads
@@ -285,8 +288,8 @@ public:
 			/// server to the client, in bytes.
 
 		Poco::Timespan timeout = Poco::Timespan(DEFAULT_TIMEOUT);
-			/// How long a request of the client may take. The time the user
-			/// takes is the handler's.
+			/// How long a request of the client may take, with the lookup of
+			/// its host. The time the user takes is the handler's.
 
 		SessionFactory sessionFactory;
 			/// Makes the sessions of the requests; createClientSession()
@@ -418,14 +421,13 @@ private:
 	struct Held;
 	struct Attempt;
 
-	[[nodiscard]] bool allowed(const Poco::URI& uri) const;
-	[[nodiscard]] Poco::URI locate(const std::string& url, const std::string& what) const;
 	[[nodiscard]] bool replaced(const Challenge& challenge, bool insufficient, const std::string& refusedToken) const;
 	[[nodiscard]] bool renewable() const;
 		/// Returns true if renew() has something to do. Called with _mutex
 		/// locked.
 	[[nodiscard]] Poco::Clock requestDeadline(const Flow& flow) const;
-		/// Returns when a request that begins now must be done.
+		/// Returns when a request that begins with this call must be done, the
+		/// lookup of its host included.
 	[[nodiscard]] Held discover(Flow& flow, const Challenge& challenge, const std::string& refusedToken);
 		/// Finds the authorization server, the resource and the scopes, and
 		/// sets them in the flow. Returns what the client has for that

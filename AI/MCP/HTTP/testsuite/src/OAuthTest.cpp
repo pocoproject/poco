@@ -28,7 +28,10 @@
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/HTTPSessionFactory.h"
+#include "Poco/Net/HTTPSessionInstantiator.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
@@ -59,6 +62,11 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+
+#if POCO_OS == POCO_OS_LINUX
+#include "TestResolver_LINUX.cpp"
+#endif
 
 
 using Poco::AI::MCP::Server;
@@ -876,6 +884,125 @@ namespace
 			if (hosts.empty()) throw;
 		}
 		return !hosts.empty();
+	}
+
+
+	class DefaultSessions
+		/// Makes the sessions for https URLs of the clients without a session
+		/// factory, as long as it exists. The sessions record the address
+		/// they are to connect to, and speak http with the test host.
+	{
+	public:
+		DefaultSessions() = delete;
+		explicit DefaultSessions(const AuthorizationHost& host);
+		~DefaultSessions();
+			/// Leaves the default session factory without a proxy.
+
+		DefaultSessions(const DefaultSessions&) = delete;
+		DefaultSessions(DefaultSessions&&) = delete;
+		DefaultSessions& operator = (const DefaultSessions&) = delete;
+		DefaultSessions& operator = (DefaultSessions&&) = delete;
+
+		[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> create(const Poco::URI& uri, const Poco::Net::ProxyConfig& proxyConfig);
+
+		std::vector<std::string> targets;
+			/// The addresses, in the order of the connections.
+		int lookups = 0;
+			/// How many of the sessions looked their host up by themselves.
+		std::function<void (Poco::Net::HTTPClientSession&)> onCreate;
+			/// Called with each session, before the client gets it.
+
+	private:
+		class Session: public Poco::Net::HTTPClientSession
+		{
+		public:
+			Session(const Poco::URI& uri, DefaultSessions& sessions);
+
+		protected:
+			void connect(const Poco::Net::SocketAddress& address) override;
+
+		private:
+			DefaultSessions& _sessions;
+		};
+
+		class Instantiator: public Poco::Net::HTTPSessionInstantiator
+		{
+		public:
+			explicit Instantiator(DefaultSessions& sessions);
+
+			[[nodiscard]] Poco::Net::HTTPClientSession* createClientSession(const Poco::URI& uri) override;
+
+		private:
+			DefaultSessions& _sessions;
+		};
+
+		const Poco::Net::SocketAddress _host;
+	};
+
+
+	DefaultSessions::DefaultSessions(const AuthorizationHost& host):
+		_host("127.0.0.1", Poco::URI(host.base()).getPort())
+	{
+		Poco::Net::HTTPSessionFactory::defaultFactory().registerProtocol("https", new Instantiator(*this));
+	}
+
+
+	DefaultSessions::~DefaultSessions()
+	{
+		Poco::Net::HTTPSessionFactory::defaultFactory().setProxyConfig(Poco::Net::ProxyConfig());
+		Poco::Net::HTTPSessionFactory::defaultFactory().unregisterProtocol("https");
+	}
+
+
+	std::unique_ptr<Poco::Net::HTTPClientSession> DefaultSessions::create(const Poco::URI& uri, const Poco::Net::ProxyConfig& proxyConfig)
+	{
+		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = std::make_unique<Session>(uri, *this);
+		pSession->setProxyConfig(proxyConfig);
+		if (onCreate) onCreate(*pSession);
+		return pSession;
+	}
+
+
+	DefaultSessions::Session::Session(const Poco::URI& uri, DefaultSessions& sessions):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_sessions(sessions)
+	{
+	}
+
+
+	void DefaultSessions::Session::connect(const Poco::Net::SocketAddress& address)
+	{
+		_sessions.targets.push_back(address.toString());
+		if (getProxyHost().empty() && !getResolvedAddress().has_value()) ++_sessions.lookups;
+		Poco::Net::HTTPClientSession::connect(_sessions._host);
+	}
+
+
+	DefaultSessions::Instantiator::Instantiator(DefaultSessions& sessions):
+		_sessions(sessions)
+	{
+	}
+
+
+	Poco::Net::HTTPClientSession* DefaultSessions::Instantiator::createClientSession(const Poco::URI& uri)
+	{
+		return _sessions.create(uri, getProxyConfig()).release();
+	}
+
+
+	void nameHosts(AuthorizationHost& host, const std::string& resource, const std::string& authorizationServer)
+		/// Has the test host name itself by other URLs: the MCP server as the
+		/// resource, and the authorization server as that one.
+	{
+		host.set([&resource, &authorizationServer](Settings& settings)
+		{
+			settings.resource = resource;
+			settings.authorizationServer = authorizationServer;
+			settings.issuerOfMetadata = authorizationServer;
+			settings.authorizationEndpoint = authorizationServer + "/authorize";
+			settings.tokenEndpoint = authorizationServer + "/token";
+			settings.registrationEndpoint = authorizationServer + "/register";
+		});
 	}
 }
 
@@ -2555,6 +2682,321 @@ void OAuthTest::testUnresolvedHostIsNotLocal()
 	}
 	assertEqual(std::size_t(1), others.size());
 	assertEqual(std::string("as.invalid"), others[0]);
+}
+
+
+void OAuthTest::testNameResolvedOnce()
+{
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	{
+		nameHosts(host, "https://localhost/mcp", "https://localhost");
+		OAuthClient client(Poco::URI("https://localhost/mcp"), params, host.handler());
+		client.authorize(401, std::string());
+		assertEqual(std::string("token-1"), client.accessToken());
+		// The metadata of both servers, the registration and the token.
+		assertEqual(std::size_t(4), sessions.targets.size());
+		assertEqual(0, sessions.lookups);
+	}
+#if POCO_OS == POCO_OS_LINUX
+	// Another lookup of a name may give another address than the one that
+	// was checked.
+	TestResolver names;
+	names.set("other.test", {{"192.0.2.7"}, {"127.0.0.1"}});
+	sessions.targets.clear();
+	{
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://other.test/metadata\"");
+			fail("the test host has no metadata there");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::size_t(1), sessions.targets.size());
+		assertEqual(std::string("192.0.2.7:443"), sessions.targets[0]);
+		assertEqual(1, names.lookups("other.test"));
+	}
+
+	// An address is none to look up.
+	names.set("192.0.2.9", {{"127.0.0.1"}});
+	sessions.targets.clear();
+	{
+		OAuthClient client(Poco::URI("https://192.0.2.9/mcp"), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://192.0.2.9/metadata\"");
+			fail("the test host has no metadata there");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::size_t(1), sessions.targets.size());
+		assertEqual(std::string("192.0.2.9:443"), sessions.targets[0]);
+		assertEqual(0, names.lookups("192.0.2.9"));
+	}
+
+	names.set("mcp.test", {{"192.0.2.1"}});
+	names.set("as.test", {{"192.0.2.2"}});
+	sessions.targets.clear();
+	nameHosts(host, "https://mcp.test/mcp", "https://as.test");
+	OAuthClient client(Poco::URI("https://mcp.test/mcp"), params, host.handler());
+	client.authorize(401, std::string());
+	assertEqual(std::string("token-2"), client.accessToken());
+	assertEqual(std::size_t(4), sessions.targets.size());
+	assertEqual(std::string("192.0.2.1:443"), sessions.targets[0]);
+	for (std::size_t i = 1; i < sessions.targets.size(); ++i) assertEqual(std::string("192.0.2.2:443"), sessions.targets[i]);
+	assertEqual(1, names.lookups("mcp.test"));
+	// One for each of the three requests, one for each of the two endpoints
+	// that the metadata names, and one for the authorization URL.
+	assertEqual(6, names.lookups("as.test"));
+	assertEqual(0, sessions.lookups);
+#endif
+}
+
+
+void OAuthTest::testAddressesOfName()
+{
+#if POCO_OS == POCO_OS_LINUX
+	// Of several addresses, all are checked, and the client goes to the one
+	// that a SocketAddress for the name has.
+	struct Case
+	{
+		std::vector<std::string> addresses;
+		bool allowed;
+	};
+	const Case cases[] = {
+		{{"192.0.2.7", "192.0.2.8"}, true},
+		{{"192.0.2.8", "192.0.2.7"}, true},
+		{{"2001:db8::7", "192.0.2.7"}, true},
+		{{"192.0.2.7", "2001:db8::7"}, true},
+		{{"192.0.2.7", "10.0.0.1"}, false},
+		{{"192.0.2.7", "2001:db8::7", "::1"}, false}
+	};
+	for (const Case& c: cases)
+	{
+		AuthorizationHost host;
+		DefaultSessions sessions(host);
+		TestResolver names;
+		names.set("as.test", {c.addresses});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://as.test/metadata\"");
+			fail("the test host has no metadata there");
+		}
+		catch (const OAuthException&)
+		{
+		}
+		assertEqual(std::size_t(c.allowed ? 1 : 0), sessions.targets.size());
+		if (c.allowed) assertEqual(Poco::Net::SocketAddress("as.test", 443).toString(), sessions.targets[0]);
+	}
+#endif
+}
+
+
+void OAuthTest::testNameNotResolved()
+{
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	const std::string challenge("Bearer resource_metadata=\"https://as.test/metadata\"");
+	const std::string endpoints[] = {REMOTE_ENDPOINT, "https://as.test/mcp"};
+	for (const std::string& endpoint: endpoints)
+	{
+		// A lookup that gave nothing is not made again: it might give an
+		// address that was not checked.
+		TestResolver names;
+		names.set("as.test", {{}, {"127.0.0.1"}});
+		OAuthClient client(Poco::URI(endpoint), params, host.handler());
+		try
+		{
+			client.authorize(401, endpoint == REMOTE_ENDPOINT ? challenge : std::string());
+			fail("without an address there is no request");
+		}
+		catch (const Poco::Net::HostNotFoundException& exc)
+		{
+			assertMessageEqual("as.test", exc.message());
+		}
+		assertTrue(sessions.targets.empty());
+		assertEqual(1, names.lookups("as.test"));
+	}
+
+	// The proxy, or the session of the application, may know the name.
+	TestResolver names;
+	names.set("as.test", {{}});
+	Poco::Net::ProxyConfig proxyConfig;
+	proxyConfig.host = "192.0.2.80";
+	proxyConfig.port = 8080;
+	OAuthClient::Params proxied(params);
+	proxied.sessionFactory = [&sessions, &proxyConfig](const Poco::URI& uri) { return sessions.create(uri, proxyConfig); };
+	Poco::Net::HTTPSessionFactory::defaultFactory().setProxyConfig(proxyConfig);
+	for (const OAuthClient::Params& used: {params, proxied})
+	{
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), used, host.handler());
+		try
+		{
+			client.authorize(401, challenge);
+		}
+		catch (const OAuthException&)
+		{
+			// The test host has no metadata there.
+		}
+	}
+	assertEqual(std::size_t(2), sessions.targets.size());
+	for (const std::string& target: sessions.targets) assertEqual(std::string("192.0.2.80:8080"), target);
+	assertEqual(2, names.lookups("as.test"));
+#endif
+}
+
+
+void OAuthTest::testAddressOfFactory()
+{
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	const auto targetsOf = [&host, &sessions](const OAuthClient::Params& used)
+	{
+		sessions.targets.clear();
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), used, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"https://as.test/metadata\"");
+		}
+		catch (const OAuthException&)
+		{
+			// The test host has no metadata there.
+		}
+		return sessions.targets;
+	};
+	TestResolver names;
+
+	// The session of an application finds its way by itself.
+	names.set("as.test", {{"192.0.2.7"}, {"192.0.2.8"}});
+	OAuthClient::Params own(params);
+	own.sessionFactory = [&sessions](const Poco::URI& uri) { return sessions.create(uri, Poco::Net::ProxyConfig()); };
+	assertTrue(targetsOf(own) == std::vector<std::string>{"192.0.2.8:443"});
+
+	// So does one that the application has the default factory make for
+	// another host, or that has a connection.
+	names.set("gateway.test", {{"192.0.2.9"}});
+	sessions.onCreate = [](Poco::Net::HTTPClientSession& session) { session.setHost("gateway.test"); };
+	assertTrue(targetsOf(params) == std::vector<std::string>{"192.0.2.9:443"});
+	sessions.onCreate = [](Poco::Net::HTTPClientSession& session)
+	{
+		Poco::Net::HTTPRequest request(Poco::Net::HTTPRequest::HTTP_GET, "/", Poco::Net::HTTPMessage::HTTP_1_1);
+		session.setKeepAlive(true);
+		(void) session.sendRequest(request);
+	};
+	assertTrue(targetsOf(params) == std::vector<std::string>({"192.0.2.8:443", "192.0.2.8:443"}));
+#endif
+}
+
+
+void OAuthTest::testLookupDeadline()
+{
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost host;
+	DefaultSessions sessions(host);
+	TestResolver names;
+	names.set("mcp.test", {{"192.0.2.7"}});
+	nameHosts(host, "https://mcp.test/mcp", "https://192.0.2.8");
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = Poco::Timespan(0, 300000);
+
+	// The name service does not answer. Each request ends in its time, and
+	// all wait for the same lookup, for the host of the endpoint as for one
+	// that the server names.
+	names.setDuration(std::chrono::minutes(1));
+	const std::string challenges[] = {std::string(), "Bearer resource_metadata=\"https://mcp.test/metadata\""};
+	for (const std::string& challenge: challenges)
+	{
+		OAuthClient hasty(Poco::URI(challenge.empty() ? "https://mcp.test/mcp" : REMOTE_ENDPOINT), params, host.handler());
+		const Poco::Clock start;
+		try
+		{
+			hasty.authorize(401, challenge);
+			fail("a lookup that does not end in time must end the authorization");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+		assertTrue(start.elapsed() >= params.timeout.totalMicroseconds()*9/10);
+		assertTrue(start.elapsed() <= params.timeout.totalMicroseconds()*5);
+	}
+	assertEqual(1, names.lookups("mcp.test"));
+	assertTrue(sessions.targets.empty());
+
+	// The clients that asked are gone when the answer comes, and another one
+	// waits for it.
+	names.setDuration(std::chrono::milliseconds(700));
+	params.timeout = Poco::Timespan(30, 0);
+	OAuthClient patient(Poco::URI("https://mcp.test/mcp"), params, host.handler());
+	patient.authorize(401, std::string());
+	assertEqual(std::string("token-1"), patient.accessToken());
+#endif
+}
+
+
+void OAuthTest::testLookupInTimeOfRequest()
+{
+	// The lookup and the answer take less than the timeout each, and more
+	// together.
+#if POCO_OS == POCO_OS_LINUX
+	const std::string address("https://192.0.2.7");
+	const std::string name("https://as.test");
+	struct Case
+	{
+		std::string resourceMetadata;
+		std::string authorizationServer;
+		std::string registrationEndpoint;
+		std::string tokenEndpoint;
+	};
+	const Case cases[] = {
+		{name, address, address, address},
+		{address, name, address, address},
+		{address, address, name, address},
+		{address, address, address, name}
+	};
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.delay = 100; });
+	DefaultSessions sessions(host);
+	TestResolver names;
+	names.set("as.test", {{"192.0.2.7"}});
+	names.setDuration(std::chrono::milliseconds(100));
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = Poco::Timespan(0, 150000);
+	for (const Case& c: cases)
+	{
+		nameHosts(host, REMOTE_ENDPOINT, c.authorizationServer);
+		host.set([&c, &address](Settings& settings)
+		{
+			settings.authorizationEndpoint = address + "/authorize";
+			settings.registrationEndpoint = c.registrationEndpoint + "/register";
+			settings.tokenEndpoint = c.tokenEndpoint + "/token";
+		});
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), params, host.handler());
+		try
+		{
+			client.authorize(401, "Bearer resource_metadata=\"" + c.resourceMetadata + "/.well-known/oauth-protected-resource/mcp\"");
+			fail("a request that does not end in time must end the authorization");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+	}
+#endif
 }
 
 
@@ -4836,6 +5278,12 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testAddressRuleAtEveryURL);
 	CppUnit_addTest(pSuite, OAuthTest, testNamesResolved);
 	CppUnit_addTest(pSuite, OAuthTest, testUnresolvedHostIsNotLocal);
+	CppUnit_addTest(pSuite, OAuthTest, testNameResolvedOnce);
+	CppUnit_addTest(pSuite, OAuthTest, testAddressesOfName);
+	CppUnit_addTest(pSuite, OAuthTest, testNameNotResolved);
+	CppUnit_addTest(pSuite, OAuthTest, testAddressOfFactory);
+	CppUnit_addTest(pSuite, OAuthTest, testLookupDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testLookupInTimeOfRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostWithoutProxy);
 	CppUnit_addTest(pSuite, OAuthTest, testSessionConnectedByFactory);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenStaysWithItsIssuer);
