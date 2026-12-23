@@ -113,21 +113,28 @@ void ProcessClient::Reader::failRequest(const std::string& reason)
 struct ProcessClient::Writer
 	/// What the writer thread shares with the client: the lines to write, in
 	/// order. A write that blocks, because the server does not read its
-	/// standard input, holds up the requests whose time runs out, but never
-	/// close().
+	/// standard input, holds up the requests, whose time runs out, and
+	/// close() for the grace period at most.
 {
 	static constexpr std::size_t MAX_QUEUED = 16;
 
+	struct Line
+		/// A line to be written, with its ticket.
+	{
+		Poco::UInt64 ticket = 0;
+		std::string text;
+		bool isAwaited = false;
+			/// Its sender waits until it is written: a request.
+	};
+
 	Poco::Mutex mutex;
 	Poco::Condition ready;
-	std::deque<std::pair<Poco::UInt64, std::string>> lines;
-		/// What is to be written, each line with its ticket.
+	std::deque<Line> lines;
+		/// What is to be written.
 	Poco::UInt64 issued = 0;
 		/// The ticket of the last line handed to the thread.
 	Poco::UInt64 done = 0;
 		/// The ticket of the last line written, or given up on.
-	bool busy = false;
-		/// A line is being written.
 	bool failed = false;
 		/// A write failed, or the server has ended: nothing more is written.
 	bool closing = false;
@@ -277,10 +284,9 @@ void ProcessClient::write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pip
 				pWriter->ready.wait(pWriter->mutex);
 			}
 			if (pWriter->lines.empty()) break;
-			ticket = pWriter->lines.front().first;
-			line.swap(pWriter->lines.front().second);
+			ticket = pWriter->lines.front().ticket;
+			line.swap(pWriter->lines.front().text);
 			pWriter->lines.pop_front();
-			pWriter->busy = true;
 		}
 		bool written = true;
 		try
@@ -303,7 +309,6 @@ void ProcessClient::write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pip
 			written = false;
 		}
 		Poco::Mutex::ScopedLock lock(pWriter->mutex);
-		pWriter->busy = false;
 		pWriter->done = ticket;
 		if (!written)
 		{
@@ -363,7 +368,7 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, cons
 		throw Poco::TimeoutException("The MCP server process does not read its standard input");
 	}
 	const Poco::UInt64 ticket = ++_pWriter->issued;
-	_pWriter->lines.emplace_back(ticket, line);
+	_pWriter->lines.push_back(Writer::Line{ticket, line, wait});
 	_pWriter->ready.broadcast();
 	if (!wait) return true;
 
@@ -382,9 +387,9 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, cons
 		{
 			// A line that is not being written yet is taken back; one that
 			// is goes out whole once the server reads again.
-			const auto it = std::find_if(_pWriter->lines.begin(), _pWriter->lines.end(), [ticket](const std::pair<Poco::UInt64, std::string>& entry)
+			const auto it = std::find_if(_pWriter->lines.begin(), _pWriter->lines.end(), [ticket](const Writer::Line& entry)
 			{
-				return entry.first == ticket;
+				return entry.ticket == ticket;
 			});
 			if (it == _pWriter->lines.end()) return false;
 			_pWriter->lines.erase(it);
@@ -612,25 +617,23 @@ int ProcessClient::close()
 	}
 	const Poco::Timespan grace = getGracePeriod();
 
-	// The writer closes the server's standard input as soon as it is idle;
-	// one that is stuck in a write, because the server does not read, gets
-	// no end of file to it, and the server is asked to end at once.
-	bool inputClosed = false;
+	// The writer closes the server's standard input once it has written the
+	// line it is at, and the cancellations that wait behind it. The server has
+	// the grace period to read them and to end by itself.
+	const Poco::Clock begin;
 	{
 		Poco::Mutex::ScopedLock lock(_pWriter->mutex);
 		_pWriter->closing = true;
-		_pWriter->lines.clear();
+		std::erase_if(_pWriter->lines, [](const Writer::Line& entry) { return entry.isAwaited; });
 		_pWriter->ready.broadcast();
-		const Poco::Clock start;
-		while (!_pWriter->ended && !_pWriter->busy)
+		while (!_pWriter->ended && isRunning(*_pHandle))
 		{
-			const Poco::Timespan left = grace - Poco::Timespan(start.elapsed());
+			const Poco::Timespan left = grace - Poco::Timespan(begin.elapsed());
 			if (left.totalMilliseconds() <= 0) break;
-			(void) _pWriter->ready.tryWait(_pWriter->mutex, static_cast<long>(left.totalMilliseconds()));
+			(void) _pWriter->ready.tryWait(_pWriter->mutex, nextWait(left));
 		}
-		inputClosed = _pWriter->ended;
 	}
-	std::optional<int> exitCode = waitForExit(inputClosed ? grace : Poco::Timespan());
+	std::optional<int> exitCode = waitForExit(grace - Poco::Timespan(begin.elapsed()));
 	if (!exitCode.has_value())
 	{
 		requestTermination();

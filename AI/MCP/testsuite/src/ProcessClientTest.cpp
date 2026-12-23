@@ -144,6 +144,27 @@ namespace
 		in >> pid;
 		return pid;
 	}
+
+
+	[[nodiscard]] bool echoCancelled(const std::string& path)
+		/// Returns true if the input of the server, as it copied it to the
+		/// file, has an echo request and then a cancel of its id.
+	{
+		std::ifstream in(path, std::ios::binary);
+		Poco::Dynamic::Var echoId;
+		bool cancelled = false;
+		std::string line;
+		while (std::getline(in, line))
+		{
+			Poco::JSON::Parser parser;
+			const Object::Ptr pMessage = parser.parse(line).extract<Object::Ptr>();
+			const std::string method = pMessage->optValue<std::string>("method", "");
+			const Object::Ptr pParams = pMessage->getObject("params");
+			if (method == "tools/call" && pParams->optValue<std::string>("name", "") == "echo") echoId = pMessage->get("id");
+			if (method == "notifications/cancelled" && !echoId.isEmpty() && pParams->get("requestId") == echoId) cancelled = true;
+		}
+		return cancelled;
+	}
 }
 
 
@@ -243,7 +264,8 @@ void ProcessClientTest::testWriteToEndedServer()
 void ProcessClientTest::testWriteTimeoutCancels()
 {
 	// A request that times out while it is being written reaches the server
-	// whole once it reads again, so the client cancels it.
+	// whole once it reads again, so the client cancels it. One that waits
+	// behind it is taken back.
 	Poco::TemporaryFile inputLog;
 	Poco::Process::Env env;
 	env["MCP_TEST_INPUT_LOG"] = inputLog.path();
@@ -253,7 +275,7 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	client.setTimeout(Poco::Timespan(0, 100000));
 	try
 	{
-		(void) client.callTool("sleep", args("ms", 2000));
+		(void) client.callTool("sleep", args("ms", 3000));
 		fail("a call without a reply in time must time out");
 	}
 	catch (const Poco::TimeoutException&)
@@ -262,13 +284,16 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	// More than a pipe holds, so the line is still being written when the
 	// call times out.
 	client.setTimeout(Poco::Timespan(0, 200000));
-	try
+	for (const std::string& message: {std::string(1024 * 1024, 'x'), std::string("queued")})
 	{
-		(void) client.callTool("echo", args("message", std::string(1024 * 1024, 'x')));
-		fail("a call that cannot be written in time must time out");
-	}
-	catch (const Poco::TimeoutException&)
-	{
+		try
+		{
+			(void) client.callTool("echo", args("message", message));
+			fail("a call that cannot be written in time must time out");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
 	}
 	// The next call goes out after the cancel, and gets its own reply once
 	// the server has read the rest of the request.
@@ -276,22 +301,10 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	assertEqual(std::string("after"), text(client.callTool("echo", args("message", "after"))));
 	assertEqual(0, client.close());
 
-	// The input of the server: the echo request, and a cancel of its id.
+	assertTrue(echoCancelled(inputLog.path()));
 	std::ifstream in(inputLog.path(), std::ios::binary);
-	Poco::Dynamic::Var echoId;
-	bool cancelled = false;
 	std::string line;
-	while (std::getline(in, line))
-	{
-		Poco::JSON::Parser parser;
-		const Object::Ptr pMessage = parser.parse(line).extract<Object::Ptr>();
-		const std::string method = pMessage->optValue<std::string>("method", "");
-		const Object::Ptr pParams = pMessage->getObject("params");
-		if (method == "tools/call" && pParams->optValue<std::string>("name", "") == "echo") echoId = pMessage->get("id");
-		if (method == "notifications/cancelled" && !echoId.isEmpty() && pParams->get("requestId") == echoId) cancelled = true;
-	}
-	assertTrue(!echoId.isEmpty());
-	assertTrue(cancelled);
+	while (std::getline(in, line)) assertTrue(line.find("queued") == std::string::npos);
 }
 
 
@@ -568,7 +581,8 @@ void ProcessClientTest::testFloodBeforeTheReply()
 void ProcessClientTest::testServerStopsReading()
 {
 	// While a tool runs the server reads nothing: a request too large for
-	// the pipe cannot be written, times out, and does not hold up close().
+	// the pipe cannot be written, times out, and holds up close() for the
+	// grace period only.
 	ProcessClient client(serverPath(), std::vector<std::string>());
 	client.setTimeout(Poco::Timespan(0, 500000));
 	client.setGracePeriod(Poco::Timespan(0, 300000));
@@ -595,6 +609,39 @@ void ProcessClientTest::testServerStopsReading()
 	(void) client.close();
 	assertTrue(closing.elapsed() < 10 * Poco::Timestamp::resolution());
 	assertTrue(!Poco::Process::isRunning(pid));
+}
+
+
+void ProcessClientTest::testCloseWhileWriting()
+{
+	// The client is closed while a request is being written, which the server
+	// does not read as long as a tool runs. The server then gets the rest of
+	// it, its cancel and the end of its input, and exits by itself, without a
+	// signal.
+	Poco::TemporaryFile inputLog;
+	Poco::Process::Env env;
+	env["MCP_TEST_INPUT_LOG"] = inputLog.path();
+	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), env);
+	client.setGracePeriod(Poco::Timespan(20, 0));
+	client.setTimeout(Poco::Timespan(0, 200000));
+	try
+	{
+		(void) client.callTool("sleep", args("ms", 3000));
+		fail("a call without a reply in time must time out");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	try
+	{
+		(void) client.callTool("echo", args("message", std::string(1024 * 1024, 'x')));
+		fail("a call that cannot be written in time must time out");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	assertEqual(0, client.close());
+	assertTrue(echoCancelled(inputLog.path()));
 }
 
 
@@ -807,6 +854,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testUnreadableReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testFloodBeforeTheReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerStopsReading);
+	CppUnit_addTest(pSuite, ProcessClientTest, testCloseWhileWriting);
 	CppUnit_addTest(pSuite, ProcessClientTest, testCloseEndsRequest);
 	CppUnit_addTest(pSuite, ProcessClientTest, testOverlappingClose);
 	CppUnit_addTest(pSuite, ProcessClientTest, testPipesAreNotInherited);

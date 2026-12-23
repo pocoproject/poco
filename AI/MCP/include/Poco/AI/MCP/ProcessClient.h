@@ -50,10 +50,10 @@ class AIMCP_API ProcessClient: public Client
 	/// Two threads talk to the server: one writes the requests, one reads
 	/// what the server writes. A request times out after the client's
 	/// timeout, counted from the moment it is handed to the writer: a server
-	/// that stops reading its standard input times a request out too, and
-	/// does not hold up close(). After a timeout the client sends
-	/// notifications/cancelled for the request, unless it took the request
-	/// back before any of it was written, and throws Poco::TimeoutException.
+	/// that stops reading its standard input times a request out too. After a
+	/// timeout the client sends notifications/cancelled for the request,
+	/// unless it took the request back before any of it was written, and
+	/// throws Poco::TimeoutException.
 	/// Only the reply to the request in flight is kept; notifications, late
 	/// replies and lines that are not messages are passed over. A message
 	/// that cannot be parsed fails the request in flight: it may be the
@@ -74,18 +74,20 @@ class AIMCP_API ProcessClient: public Client
 	/// close(), which the destructor calls, ends the server as the stdio
 	/// transport describes it: it closes the server's standard input, waits
 	/// for the server to exit, requests its termination after the grace
-	/// period, and kills it after another. On POSIX platforms the request
-	/// (SIGINT) and the kill (SIGKILL) go to the server's whole process
-	/// group, so that the processes it started (npx, uvx, a shell) end with
-	/// it, and to the server itself should it have left the group. On
-	/// Windows the request is a CTRL_BREAK_EVENT to the group, which console
-	/// programs take as a request to end, and the kill ends the server
-	/// process only. The processes the server started are signalled only
-	/// together with the server: a server that exits by itself at the end of
-	/// its input leaves them running. When one of them keeps the server's
-	/// standard input open while a request is still being written, close()
-	/// waits one more grace period for the writer thread, then leaves it to
-	/// end when that process does.
+	/// period, and kills it after another. A message that is being written
+	/// goes out before the end of the input, as does the cancellation of a
+	/// request that timed out, unless the server does not read them in the
+	/// grace period. On POSIX platforms the request (SIGINT) and the kill
+	/// (SIGKILL) go to the server's whole process group, so that the
+	/// processes it started (npx, uvx, a shell) end with it, and to the server
+	/// itself should it have left the group. On Windows the request is a
+	/// CTRL_BREAK_EVENT to the group, which console programs take as a request
+	/// to end, and the kill ends the server process only. The processes the
+	/// server started are signalled only together with the server: a server
+	/// that exits by itself at the end of its input leaves them running. When
+	/// one of them keeps the server's standard input open while a request is
+	/// still being written, close() waits one more grace period for the writer
+	/// thread, then leaves it to end when that process does.
 {
 public:
 	enum class Environment

@@ -43,6 +43,7 @@ public:
 	void testUnreadableReply();
 	void testFloodBeforeTheReply();
 	void testServerStopsReading();
+	void testCloseWhileWriting();
 	void testCloseEndsRequest();
 	void testOverlappingClose();
 	void testPipesAreNotInherited();
