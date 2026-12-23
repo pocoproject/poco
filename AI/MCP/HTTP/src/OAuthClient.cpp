@@ -132,8 +132,8 @@ namespace
 	};
 		/// The error codes of RFC 6749 and RFC 8707 that refuse a grant.
 	const std::vector<std::string> PASSING_ERRORS = {
-		"fatal_error", "internal_error", "ratelimited", "request_timeout", "server_error", "service_unavailable",
-		"slow_down", "temporarily_unavailable"
+		"fatal_error", "internal_error", "quota_exceeded", "rate_limit_exceeded", "ratelimited", "request_timeout",
+		"server_error", "service_unavailable", "slow_down", "temporarily_unavailable", "too_many_requests"
 	};
 		/// The error codes of a trouble that passes: those of RFC 6749 and
 		/// RFC 8628, and some that servers have of their own.
@@ -597,7 +597,9 @@ namespace
 		/// good no more, the server knows the client no more, or the grant is
 		/// not good for what was asked. The same request would be refused
 		/// again. A server that is out of order or asks the client to wait
-		/// refuses nothing, and neither does the page of a gateway before it.
+		/// refuses nothing, and neither does the page of a gateway before it,
+		/// unless it has one of the two statuses of RFC 6749, section 5.2: a
+		/// server may refuse with these and leave out the error code.
 	{
 		if (contains(PASSING_ERRORS, error)) return false;
 		switch (status)
@@ -608,6 +610,11 @@ namespace
 		case Poco::Net::HTTPResponse::HTTP_BAD_REQUEST:
 		case Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED:
 			return true;
+		case Poco::Net::HTTPResponse::HTTP_FORBIDDEN:
+			// Some servers refuse with this status, also with codes of their
+			// own. A gateway mostly has a sentence, and many a web framework
+			// the name of the status.
+			return !error.empty() && error.find(' ') == std::string::npos && Poco::icompare(error, Poco::Net::HTTPResponse::HTTP_REASON_FORBIDDEN) != 0;
 		default:
 			return isClientError(status) && contains(REFUSAL_ERRORS, error);
 		}

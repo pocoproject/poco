@@ -96,7 +96,9 @@ class AIMCPHTTP_API OAuthClient
 	///     the issuer (RFC 9207) of the answer, and trades the authorization
 	///     code for tokens. A refresh that fails without being refused, as
 	///     with a server that is out of order for a moment, ends the
-	///     authorization and leaves the refresh token for the next one.
+	///     authorization and leaves the refresh token for the next one. An
+	///     answer with the status 400 or 401 refuses it also without an
+	///     error code, one with 403 only with one.
 	///
 	/// Every request to the authorization server names the MCP server as
 	/// the resource the token is for (RFC 8707), as the metadata names it. A
