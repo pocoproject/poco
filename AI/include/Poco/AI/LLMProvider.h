@@ -240,10 +240,10 @@ public:
 		/// does a response stream that ends before its end. A cancelled call
 		/// returns quietly with stop reason CANCELLED. A cancel ends the call
 		/// at once, with two exceptions. During the lookup of a host name it
-		/// takes effect when the connect after the lookup ends, and for an
-		/// https endpoint behind a proxy when the tunnel through the proxy
-		/// stands or fails. The timeout of the call bounds the connect and
-		/// the read, but not the lookup.
+		/// takes effect when the connect after the lookup ends, over TLS with
+		/// its handshake, and for an https endpoint behind a proxy when the
+		/// tunnel through the proxy stands or fails. The timeout of the call
+		/// bounds the connect and the read, but not the lookup.
 		///
 		/// For an https endpoint behind a proxy, the timeout bounds each step
 		/// of opening the tunnel, but not the whole: a proxy that answers in
