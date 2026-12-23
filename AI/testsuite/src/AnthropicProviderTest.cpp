@@ -1699,6 +1699,24 @@ void AnthropicProviderTest::testMessageDeltas()
 }
 
 
+void AnthropicProviderTest::testUsageDeltas()
+{
+	// The counts of a message_delta are totals and replace the ones before, as
+	// when the API searched the web meanwhile; one that is not there stays.
+	const std::string stream = sse("message_start", R"({"type":"message_start","message":{"usage":{"input_tokens":2679,"cache_creation_input_tokens":20,"cache_read_input_tokens":7,"output_tokens":3}}})")
+		+ sse("message_delta", R"({"type":"message_delta","delta":{},"usage":{"input_tokens":5000,"cache_creation_input_tokens":null,"output_tokens":400}})")
+		+ sse("message_delta", R"({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":10682,"cache_read_input_tokens":100,"output_tokens":510}})")
+		+ sse("message_stop", R"({"type":"message_stop"})");
+	CannedServer server(SSE, stream);
+	AnthropicProvider provider(params(server.baseUrl()));
+	Cancellation cancellation;
+	const ChatResult result = provider.chat(userRequest("Something"), ContentEventCallback(), cancellation);
+	assertEqual(Poco::UInt64(10682 + 20 + 100), result.usage.inputTokens);
+	assertEqual(Poco::UInt64(100), result.usage.cachedInputTokens);
+	assertEqual(Poco::UInt64(510), result.usage.outputTokens);
+}
+
+
 void AnthropicProviderTest::testUnknownStopReason()
 {
 	// The API may want such an answer discarded: its tool call, though
@@ -1770,6 +1788,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStopReasons);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMessageDeltas);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testUsageDeltas);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnreachable);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testProxyRefusal);

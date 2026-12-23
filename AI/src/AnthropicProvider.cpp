@@ -47,6 +47,17 @@ namespace
 	};
 
 
+	struct InputTokens
+		/// The input tokens of a response, in the three counts the API gives:
+		/// those written to the prompt cache and those read from it are not
+		/// among the others.
+	{
+		Poco::UInt64 uncached = 0;
+		Poco::UInt64 written = 0;
+		Poco::UInt64 read = 0;
+	};
+
+
 	StopReason stopReasonOf(const std::string& value)
 	{
 		if (value == "end_turn") return StopReason::END_TURN;
@@ -59,7 +70,25 @@ namespace
 	}
 
 
-	void addMessageDelta(const Object::Ptr& pEvent, ChatResult& result)
+	void addUsage(const Object::Ptr& pUsage, InputTokens& input, Usage& usage)
+		/// Takes over the counts pUsage has. Each is the total so far, not
+		/// what was added: with server tools, the input grows while the API
+		/// answers. A count that is missing or null stays as it was.
+	{
+		const auto take = [&pUsage](const std::string& name, Poco::UInt64& count)
+		{
+			if (memberOf(pUsage, name).isInteger()) count = countOf(pUsage, name);
+		};
+		take("input_tokens", input.uncached);
+		take("cache_creation_input_tokens", input.written);
+		take("cache_read_input_tokens", input.read);
+		take("output_tokens", usage.outputTokens);
+		usage.inputTokens = input.uncached + input.written + input.read;
+		usage.cachedInputTokens = input.read;
+	}
+
+
+	void addMessageDelta(const Object::Ptr& pEvent, InputTokens& input, ChatResult& result)
 		/// Takes over what a message_delta event carries. A response can have
 		/// several of them, and one need not repeat what another said.
 	{
@@ -72,8 +101,7 @@ namespace
 		}
 		const Object::Ptr pDetails = pDelta.isNull() ? Object::Ptr() : pDelta->getObject("stop_details");
 		if (!pDetails.isNull()) result.explanation = stringOf(pDetails, "explanation");
-		const Object::Ptr pUsage = pEvent->getObject("usage");
-		if (memberOf(pUsage, "output_tokens").isInteger()) result.usage.outputTokens = countOf(pUsage, "output_tokens");
+		addUsage(pEvent->getObject("usage"), input, result.usage);
 	}
 
 
@@ -371,6 +399,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 		// pieces of JSON text, a thinking block as its text and then its
 		// signature, citations one by one.
 		std::map<int, Block> blocks;
+		InputTokens input;
 		bool complete = false;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
 		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
@@ -384,9 +413,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			if (type == "message_start")
 			{
 				const Object::Ptr pMessage = pEvent->getObject("message");
-				const Object::Ptr pUsage = pMessage.isNull() ? Object::Ptr() : pMessage->getObject("usage");
-				result.usage.inputTokens = countOf(pUsage, "input_tokens") + countOf(pUsage, "cache_creation_input_tokens") + countOf(pUsage, "cache_read_input_tokens");
-				result.usage.cachedInputTokens = countOf(pUsage, "cache_read_input_tokens");
+				addUsage(pMessage.isNull() ? Object::Ptr() : pMessage->getObject("usage"), input, result.usage);
 			}
 			else if (type == "content_block_start")
 			{
@@ -445,7 +472,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			}
 			else if (type == "message_delta")
 			{
-				addMessageDelta(pEvent, result);
+				addMessageDelta(pEvent, input, result);
 			}
 			else if (type == "message_stop")
 			{

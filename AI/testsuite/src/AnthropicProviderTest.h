@@ -56,6 +56,7 @@ public:
 	void testRefusal();
 	void testStopReasons();
 	void testMessageDeltas();
+	void testUsageDeltas();
 	void testUnknownStopReason();
 	void testUnreachable();
 	void testProxyRefusal();
