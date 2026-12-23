@@ -27,6 +27,8 @@ namespace
 		/// Answers a request to any other path with 404.
 	{
 	public:
+		NotFoundHandler() = default;
+
 		void handleRequest(Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse& response) override;
 	};
 

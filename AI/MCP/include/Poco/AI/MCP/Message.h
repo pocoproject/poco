@@ -39,6 +39,8 @@ public:
 		/// for no id: a notification, or an error reply to a message whose id
 		/// cannot be read.
 
+	Request() = delete;
+
 	[[nodiscard]] static Poco::JSON::Object::Ptr make(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params = nullptr);
 		/// Builds a request envelope {jsonrpc, id, method, params?}.
 
@@ -68,6 +70,8 @@ public:
 			/// The request names a protocol revision the server does not
 			/// implement.
 	};
+
+	Response() = delete;
 
 	[[nodiscard]] static Poco::JSON::Object::Ptr result(const Request::Id& id, const Poco::Dynamic::Var& result);
 		/// Builds a success envelope {jsonrpc, id, result}.

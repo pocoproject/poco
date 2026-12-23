@@ -360,6 +360,8 @@ namespace
 		/// valid ends the parsing with a Refusal.
 	{
 	public:
+		TurnReader() = default;
+
 		void reset() override;
 		void startObject() override;
 		void endObject() override;
