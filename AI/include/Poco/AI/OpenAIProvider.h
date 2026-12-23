@@ -103,7 +103,8 @@ public:
 			/// take some 300 times its size in memory, 10 GB at the default
 			/// limit, if the server sends empty objects in place of vectors.
 			/// Set a lower limit for embeddings from a server that is not
-			/// trusted.
+			/// trusted. A stream as a whole has no limit: it takes memory until
+			/// it ends or the call is cancelled.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every chat request body, e.g.
 			/// {"reasoning_effort": "none"}, which some models of OpenAI need
@@ -158,10 +159,11 @@ public:
 		///
 		/// Throws Poco::Net::HTTPException for an HTTP error status, also when
 		/// its text does not arrive in full, another Poco::Net::NetException
-		/// when the server cannot be reached, Poco::TimeoutException when it
-		/// does not answer in time, Poco::IOException when the response breaks
-		/// off, and Poco::DataFormatException for a malformed or too large
-		/// response. The call cannot be cancelled.
+		/// when the server cannot be reached or does not take the request in
+		/// time, Poco::TimeoutException when it does not answer in time,
+		/// Poco::IOException when the response breaks off, and
+		/// Poco::DataFormatException for a malformed or too large response.
+		/// The call cannot be cancelled.
 
 	[[nodiscard]] static Poco::JSON::Array::Ptr toOpenAITools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Chat Completions function tool format. The

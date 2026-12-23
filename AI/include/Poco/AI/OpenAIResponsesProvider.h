@@ -97,7 +97,9 @@ public:
 		std::size_t maxResponseSize = 32*1024*1024;
 			/// The limit of a response body, and of one event of a stream, in
 			/// bytes. A larger one fails the call, and so does one with more
-			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values.
+			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values. A stream as a whole
+			/// has no limit: it takes memory until it ends or the call is
+			/// cancelled.
 		Poco::JSON::Object::Ptr requestMembers;
 			/// Members added to every request body, e.g.
 			/// {"reasoning": {"effort": "low"}}. The members the provider builds
