@@ -10,16 +10,20 @@
 #include "Poco/AsyncNotificationCenter.h"
 #include "Poco/BasicEvent.h"
 #include "Poco/Bugcheck.h"
+#include "Poco/Clock.h"
 #include "Poco/Delegate.h"
 #include "Poco/Exception.h"
 #include "Poco/Notification.h"
 #include "Poco/Timespan.h"
+#include "Poco/Types.h"
 #include "HTTPRequestFraming.h"
 #include "SocketWait.h"
 #include "WebSocketHandshake.h"
+#include <algorithm>
 #include <cstring>
 #include <exception>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace Poco::Net {
@@ -92,14 +96,28 @@ void HandlerSocket::onServerStopped()
 } // namespace
 
 
+struct HTTPReactorServer::ConnectionState
+{
+	HTTPRequestFraming framing;
+	Poco::UInt64 requests = 0;
+		/// The number of requests handled.
+	std::optional<Poco::Clock> requestStart;
+		/// Set when the header of a request is incomplete, until the request is handled.
+};
+
+
 class HTTPReactorServer::RequestNotification: public Poco::Notification
 {
 public:
 	RequestNotification() = delete;
 
-	RequestNotification(const TcpReactorConnectionPtr& pConnection, std::unique_ptr<HTTPReactorServerSession> pSession);
+	RequestNotification(const TcpReactorConnectionPtr& pConnection,
+		const std::shared_ptr<ConnectionState>& pState,
+		std::unique_ptr<HTTPReactorServerSession> pSession);
 
 	[[nodiscard]] const TcpReactorConnectionPtr& connection() const;
+
+	[[nodiscard]] const std::shared_ptr<ConnectionState>& state() const;
 
 	[[nodiscard]] std::unique_ptr<HTTPReactorServerSession> takeSession();
 		/// Called once.
@@ -109,13 +127,17 @@ protected:
 
 private:
 	TcpReactorConnectionPtr _pConnection;
+	std::shared_ptr<ConnectionState> _pState;
 	std::unique_ptr<HTTPReactorServerSession> _pSession;
 		/// Destroyed before the connection, whose buffer it uses.
 };
 
 
-HTTPReactorServer::RequestNotification::RequestNotification(const TcpReactorConnectionPtr& pConnection, std::unique_ptr<HTTPReactorServerSession> pSession):
+HTTPReactorServer::RequestNotification::RequestNotification(const TcpReactorConnectionPtr& pConnection,
+	const std::shared_ptr<ConnectionState>& pState,
+	std::unique_ptr<HTTPReactorServerSession> pSession):
 	_pConnection(pConnection),
+	_pState(pState),
 	_pSession(std::move(pSession))
 {
 }
@@ -124,6 +146,12 @@ HTTPReactorServer::RequestNotification::RequestNotification(const TcpReactorConn
 const TcpReactorConnectionPtr& HTTPReactorServer::RequestNotification::connection() const
 {
 	return _pConnection;
+}
+
+
+const std::shared_ptr<HTTPReactorServer::ConnectionState>& HTTPReactorServer::RequestNotification::state() const
+{
+	return _pState;
 }
 
 
@@ -187,14 +215,19 @@ int HTTPReactorServer::queuedRequests() const
 }
 
 
-void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std::shared_ptr<HTTPRequestFraming>& pFraming)
+void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std::shared_ptr<ConnectionState>& pState)
 {
 	try
 	{
+		const std::shared_ptr<HTTPRequestFraming> pFraming(pState, &pState->framing);
 		if (_pCenter != nullptr)
 		{
 			auto pSession = std::make_unique<HTTPReactorServerSession>(*conn, pFraming, _pParams);
-			if (!pSession->checkRequestComplete()) return;
+			if (!pSession->checkRequestComplete())
+			{
+				setRequestTimeout(*conn, *pState);
+				return;
+			}
 			const int maxQueued = _pParams->getMaxQueuedRequests();
 			if (maxQueued > 0 && queuedRequests() >= maxQueued)
 			{
@@ -202,7 +235,7 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std
 				return;
 			}
 			conn->holdBuffer();
-			_pCenter->postNotification(Poco::makeAuto<RequestNotification>(conn, std::move(pSession)));
+			_pCenter->postNotification(Poco::makeAuto<RequestNotification>(conn, pState, std::move(pSession)));
 			return;
 		}
 		// Every complete request in the buffer: the socket is not reported
@@ -218,8 +251,9 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std
 			}
 			HTTPReactorServerSession session(*conn, pFraming, _pParams);
 			if (!session.checkRequestComplete()) break;
-			if (!handleRequest(conn, session)) break;
+			if (!handleRequest(conn, session, *pState)) return;
 		}
+		setRequestTimeout(*conn, *pState);
 	}
 	catch (...)
 	{
@@ -246,21 +280,23 @@ void HTTPReactorServer::onRequest(const AutoPtr<RequestNotification>& pNf)
 {
 	AutoPtr<RequestNotification> pRequest = pNf; // takeSession() is not const
 	const TcpReactorConnectionPtr& pConnection = pRequest->connection();
+	const std::shared_ptr<ConnectionState>& pState = pRequest->state();
 	try
 	{
 		HandlerSocket handlerSocket(_serverStopped, pConnection->socket());
 		if (_stopped) return;
 		std::unique_ptr<HTTPReactorServerSession> pSession = pRequest->takeSession();
-		if (!handleRequest(pConnection, *pSession)) return;
+		if (!handleRequest(pConnection, *pSession, *pState)) return;
 		// This thread still holds the buffer.
 		do
 		{
 			if (_stopped) return;
 			if (pSession->checkRequestComplete())
 			{
-				_pCenter->postNotification(Poco::makeAuto<RequestNotification>(pConnection, std::move(pSession)));
+				_pCenter->postNotification(Poco::makeAuto<RequestNotification>(pConnection, pState, std::move(pSession)));
 				return;
 			}
+			setRequestTimeout(*pConnection, *pState);
 		}
 		while (pConnection->appendReceivedOrRelease());
 	}
@@ -275,8 +311,31 @@ void HTTPReactorServer::onRequest(const AutoPtr<RequestNotification>& pNf)
 }
 
 
-bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session)
+void HTTPReactorServer::setRequestTimeout(TCPReactorServerConnection& connection, ConnectionState& state) const
 {
+	const bool idle = connection.buffer().empty();
+	if (idle && state.requests > 0)
+	{
+		connection.setInputTimeout(_pParams->getKeepAliveTimeout());
+		return;
+	}
+	Poco::Timespan limit = _pParams->getTimeout();
+	if (limit == 0) limit = Poco::Timespan(-1);
+	const Poco::Timespan headerTimeout = _pParams->getRequestHeaderTimeout();
+	if (!idle && headerTimeout > 0 && !state.framing.headerComplete())
+	{
+		if (!state.requestStart.has_value()) state.requestStart.emplace();
+		const Poco::Timespan left = std::max(headerTimeout - state.requestStart->elapsed(), Poco::Timespan(0));
+		if (limit < 0 || left < limit) limit = left;
+	}
+	connection.setInputTimeout(limit);
+}
+
+
+bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session, ConnectionState& state)
+{
+	++state.requests;
+	state.requestStart.reset();
 	bool requestRead = false;
 	try
 	{
@@ -289,7 +348,9 @@ bool HTTPReactorServer::handleRequest(const TcpReactorConnectionPtr& pConnection
 		response.setDate(now);
 		response.setVersion(request.getVersion());
 		const bool upgradeRequested = _pCenter != nullptr && isWebSocketHandshake(request);
-		const bool keepAliveAllowed = !upgradeRequested && _pParams->getKeepAlive() && request.getKeepAlive();
+		const int maxRequests = _pParams->getMaxKeepAliveRequests();
+		const bool keepAliveAllowed = !upgradeRequested && _pParams->getKeepAlive() && request.getKeepAlive() &&
+			(maxRequests <= 0 || std::cmp_less(state.requests, maxRequests));
 		response.setKeepAlive(keepAliveAllowed);
 		std::string server = _pParams->getSoftwareVersion();
 		if (!server.empty())
@@ -371,12 +432,14 @@ void HTTPReactorServer::setUpAcceptedConnections()
 	_tcpReactorServer.setAcceptCallback(
 		[this](const TcpReactorConnectionPtr& conn)
 		{
-			// A request can arrive in several reads: its framing lives as long as the buffer.
+			// A request can arrive in several reads: the state lives as long as the buffer.
+			const auto pState = std::make_shared<ConnectionState>();
 			conn->setRecvMessageCallback(
-				[this, pFraming = std::make_shared<HTTPRequestFraming>()](const TcpReactorConnectionPtr& pConnection)
+				[this, pState](const TcpReactorConnectionPtr& pConnection)
 				{
-					onMessage(pConnection, pFraming);
+					onMessage(pConnection, pState);
 				});
+			setRequestTimeout(*conn, *pState);
 			StreamSocket socket = conn->socket();
 			if (_pParams->getSendTimeout().totalMicroseconds() == 0 && _pParams->getTimeout().totalMicroseconds() > 0)
 			{

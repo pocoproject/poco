@@ -118,6 +118,20 @@ public:
 	void testConnectionStaysNonBlocking();
 	void testStalledClientClosed();
 	void testSmallWritesToSlowClient();
+	void testConnectionWithoutRequestCloses();
+	void testIdleConnectionClosesAfterKeepAliveTimeout();
+	void testIncompleteHeaderCloses();
+	void testHeaderSentByteByByteCloses();
+	void testHeaderBehindLongHandler();
+	void testHeaderReceivedWhileResponseKept();
+	void testIncompleteBodyCloses();
+	void testHeaderTimeoutDoesNotLimitBody();
+	void testBodySentInPartsExtendsTimeout();
+	void testZeroTimeoutEndsOnlyKeepAlive();
+	void testKeepAliveTimeoutNotAfterLastResponse();
+	void testHandlerLongerThanKeepAliveTimeout();
+	void testResponseSlowerThanKeepAliveTimeout();
+	void testMaxKeepAliveRequests();
 
 	void setUp() override;
 	void tearDown() override;

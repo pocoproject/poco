@@ -26,7 +26,6 @@ namespace Poco::Net {
 
 
 class HTTPReactorServerSession;
-class HTTPRequestFraming;
 
 
 class Net_API HTTPReactorServer
@@ -71,10 +70,18 @@ class Net_API HTTPReactorServer
 	/// chunked or streamed response. The send timeout does not end a blocking send
 	/// where POCO_BROKEN_TIMEOUTS is defined.
 	///
-	/// The keep-alive timeout, the request header timeout, the maximum number of
-	/// keep-alive requests, the maximum number of queued connections, the thread
-	/// idle time and the thread priority of the parameters have no effect: an idle
-	/// connection stays open until the client closes it or the server stops.
+	/// A connection is closed after HTTPServerParams::getTimeout() without data
+	/// before its first request or within a request, and after the keep-alive
+	/// timeout between two requests. The request header timeout limits the time
+	/// from the first data of a request to the end of its header. 0 sets no limit,
+	/// but a keep-alive timeout of 0 closes the connection unless the next request
+	/// is there. A connection ends after the maximum number of keep-alive requests.
+	///
+	/// A handler is called when the whole request is received: a client that waits
+	/// for 100 Continue before it sends the body gets none.
+	///
+	/// The maximum number of queued connections, the thread idle time and the
+	/// thread priority of the parameters have no effect.
 	///
 	/// With handler threads (HTTPServerParams::setHandlerThreads()) the request
 	/// handlers run in a pool of threads instead. The requests of a connection
@@ -135,21 +142,24 @@ public:
 	void sendErrorResponse(HTTPSession& session, HTTPResponse::HTTPStatus status);
 
 private:
+	struct ConnectionState;
+		/// What the server keeps for a connection between its requests. Used by the
+		/// thread that uses the buffer of the connection.
+
 	void setUpAcceptedConnections();
 		/// Sets the accept callback, which gives an accepted connection its
-		/// receive callback. If the parameters set no send timeout, it also sets
-		/// HTTPServerParams::getTimeout() as send timeout. Without handler threads,
-		/// it makes the socket non-blocking, with one read per readable event.
+		/// receive callback and the time limit for its first request. If the
+		/// parameters set no send timeout, it also sets HTTPServerParams::getTimeout()
+		/// as send timeout. Without handler threads, it makes the socket
+		/// non-blocking, with one read per readable event.
 
-	void onMessage(const TcpReactorConnectionPtr& conn, const std::shared_ptr<HTTPRequestFraming>& pFraming);
+	void onMessage(const TcpReactorConnectionPtr& conn, const std::shared_ptr<ConnectionState>& pState);
 		/// The receive callback of every connection. Handles every complete
 		/// request in the buffer of the connection, in order, up to a WebSocket
 		/// upgrade. While output of a response is kept, the next request
 		/// waits until that output is sent. With handler threads, it passes
 		/// the first request and the buffer to one of them instead, or refuses
 		/// the request if too many wait.
-		/// pFraming keeps the position in that buffer; only the thread that
-		/// uses the buffer uses it.
 		///
 		/// After a response that ends the connection, because the request,
 		/// the response or the server parameters do not keep it alive, no
@@ -163,7 +173,11 @@ private:
 		/// Answers a request with 503 and ends the connection. Closes it without
 		/// an answer if the client does not read.
 
-	[[nodiscard]] bool handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
+	void setRequestTimeout(TCPReactorServerConnection& connection, ConnectionState& state) const;
+		/// Sets the time that the connection waits for the next request, or for the
+		/// rest of the one in its buffer.
+
+	[[nodiscard]] bool handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session, ConnectionState& state);
 		/// Creates the handler for the complete request of session, calls it and
 		/// sends the response. Returns true if the connection can take a further
 		/// request; false if it was closed, ends after the response, or the
