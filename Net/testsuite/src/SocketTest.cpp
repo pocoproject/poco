@@ -2461,6 +2461,51 @@ void SocketTest::testAbortConnectionDuringPoll()
 }
 
 
+void SocketTest::testAbortConnectionDuringConnect()
+{
+	// A listening socket whose backlog is full does not answer a connect.
+	constexpr std::size_t MAX_BACKLOG = 64;
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	bool full = false;
+	while (!full && backlog.size() < MAX_BACKLOG)
+	{
+		StreamSocket ss;
+		try
+		{
+			ss.connect(listener.address(), Timespan(0, 200000));
+			backlog.push_back(ss);
+		}
+		catch (TimeoutException&)
+		{
+			full = true;
+		}
+	}
+	assertTrue (full);
+
+	StreamSocket ss;
+	bool timedOut = false;
+	Poco::Thread connector;
+	connector.startFunc([&ss, &listener, &timedOut]()
+	{
+		try
+		{
+			ss.connect(listener.address(), Timespan(5, 0));
+		}
+		catch (TimeoutException&)
+		{
+			timedOut = true;
+		}
+		catch (Poco::Exception&)
+		{
+		}
+	});
+
+	assertTrue (abortUntilEnded(ss, connector));
+	assertFalse (timedOut);
+}
+
+
 void SocketTest::testAbortConnectionClosed()
 {
 	StreamSocket withoutNativeSocket;
@@ -3098,6 +3143,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringReceive);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringSend);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringPoll);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringConnect);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
