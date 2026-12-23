@@ -1556,10 +1556,18 @@ void HTTPTest::testHeaderMismatch()
 	}
 
 	// An integer outside the safe range has no header: the client sends
-	// none, and the server expects none.
+	// none, and the server refuses the call.
 	registerTool(server, "counted", "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\",\"x-mcp-header\":\"N\"}}}");
 	(void) client.listTools();
-	(void) client.callTool("counted", args("{\"n\":9007199254740993}"));
+	try
+	{
+		(void) client.callTool("counted", args("{\"n\":9007199254740993}"));
+		fail("an argument that no header can carry must be refused");
+	}
+	catch (const MCPException& exc)
+	{
+		assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), exc.code());
+	}
 	assertTrue(!host.lastHeaders().has("Mcp-Param-N"));
 	(void) client.callTool("counted", args("{\"n\":9007199254740991}"));
 	assertEqual(std::string("9007199254740991"), host.lastHeaders().get("Mcp-Param-N"));
