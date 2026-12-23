@@ -57,7 +57,9 @@ public:
 	void testStepUp();
 	void testAuthorizationLimit();
 	void testScopeNotGranted();
+	void testScopeNotGrantedToOthers();
 	void testTokenNotTaken();
+	void testTokenExpiredWhenRefused();
 	void testForbidden();
 	void testStateAndVerifier();
 	void testNonce();

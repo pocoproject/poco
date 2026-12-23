@@ -1206,7 +1206,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	}
 	flow.widening = insufficient;
 	if (replaced(asked, insufficient, refusedToken)) return;
-	if (refusedAgain) requireNewScope(asked, refusedToken);
+	if (refusedAgain) requireNewScope(asked);
 	const Held held = discover(flow, asked, refusedToken);
 
 	// A token that has expired, or that the server takes no more, is
@@ -1306,10 +1306,12 @@ bool OAuthClient::replaced(const Challenge& challenge, bool insufficient, const 
 }
 
 
-void OAuthClient::requireNewScope(const Challenge& challenge, const std::string& refusedToken) const
+void OAuthClient::requireNewScope(const Challenge& challenge) const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	if (refusedToken.empty() || refusedToken != _tokens.accessToken || refusedToken != _signedIn) return;
+	// It may be another than the refused one: the user may have signed in for
+	// another request since, and that token lacks the scope as well.
+	if (!isUsable(_tokens) || _tokens.accessToken != _signedIn) return;
 	const std::vector<std::string> wanted = words(challenge.scope);
 	if (!containsAll(_requestedScopes, wanted)) return;
 	const std::vector<std::string> granted = words(_tokens.scope);

@@ -106,9 +106,11 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// tokens meanwhile. On a 401, or a 403 whose challenge asks for a wider
 	/// scope (insufficient_scope), the OAuthClient gets a token, which may
 	/// take the user through an authorization, and the request goes out again
-	/// as a new one, with the whole timeout. A request still refused after a
-	/// few authorizations ends with an OAuthException that names the error of
-	/// the last challenge. Any other 403 is handled as without an OAuthClient.
+	/// as a new one, with the whole timeout. A request ends with an
+	/// OAuthException that names the error of the last challenge if the server
+	/// also refuses it with a token the user has just signed in for, and asks
+	/// for no other scope, or if it still refuses it after a few
+	/// authorizations. Any other 403 is handled as without an OAuthClient.
 	///
 	/// A request to the local host goes without a proxy.
 	///

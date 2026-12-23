@@ -2676,8 +2676,9 @@ void OAuthTest::testAuthorizationLimit()
 		(void) client.listTools();
 		fail("a request the server still refuses must throw");
 	}
-	catch (const OAuthException&)
+	catch (const OAuthException& exc)
 	{
+		assertMessageEqual("The MCP endpoint still answers HTTP 403 after 3 authorizations: insufficient_scope (the token lacks a scope)", exc.message());
 	}
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	// No more authorizations than the limit, and one request after each.
@@ -2719,6 +2720,43 @@ void OAuthTest::testScopeNotGranted()
 	// The next request has the user asked again, who may grant it then.
 	host.set([](Settings& settings) { settings.grantedScope.clear(); });
 	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.authorizations.size());
+}
+
+
+void OAuthTest::testScopeNotGrantedToOthers()
+{
+	// Two requests at a time need a scope that is not granted: the user signs
+	// in once for each, also after the token of the one has replaced that of
+	// the other.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.grantedScope = "read"; });
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	const std::string challenge("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	pOAuth->authorize(403, challenge, "token-1");
+	pOAuth->authorize(403, challenge, "token-1");
+	// The server may take the token of the other: it is sent first.
+	pOAuth->authorize(401, "Bearer scope=\"write\"", "token-2", true);
+	try
+	{
+		pOAuth->authorize(403, challenge, "token-2", true);
+		fail("a scope that is not granted must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: write: insufficient_scope", exc.message());
+	}
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"write\"", "token-3", true);
+		fail("a scope that is not granted must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: write", exc.message());
+	}
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(std::size_t(3), host.authorizations.size());
 }
@@ -2766,6 +2804,19 @@ void OAuthTest::testTokenNotTaken()
 		Poco::FastMutex::ScopedLock lock(host.mutex);
 		assertEqual(std::size_t(2), host.authorizations.size());
 	}
+}
+
+
+void OAuthTest::testTokenExpiredWhenRefused()
+{
+	// A token the user has just signed in for may expire on the way to the
+	// server: it is renewed like any other.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	pOAuth->authorize(401, "Bearer scope=\"read\"", "token-1", true);
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
 }
 
 
@@ -6156,7 +6207,9 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGranted);
+	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGrantedToOthers);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenNotTaken);
+	CppUnit_addTest(pSuite, OAuthTest, testTokenExpiredWhenRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testForbidden);
 	CppUnit_addTest(pSuite, OAuthTest, testStateAndVerifier);
 	CppUnit_addTest(pSuite, OAuthTest, testNonce);
