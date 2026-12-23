@@ -37,6 +37,7 @@ public:
 	void testMissingCapability();
 	void testProgress();
 	void testRegistrationRefused();
+	void testReplacedHandlerEndsAfterTheLock();
 	void testHeaderAnnotations();
 	void testSchemaHeldByValue();
 	void testHeaderAnnotationLimits();

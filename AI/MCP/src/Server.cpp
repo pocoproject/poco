@@ -573,9 +573,12 @@ void Server::registerTool(const Tool& tool)
 			throw Poco::InvalidArgumentException("The input schema of the tool " + tool.name + " has an x-mcp-header annotation that is not valid", exc.message());
 		}
 	}
+	// A handler that is replaced ends after the lock: it may hold what takes
+	// its time to end, such as the client of another server.
+	Tool entry(tool);
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		_tools[tool.name] = tool;
+		std::swap(_tools[tool.name], entry);
 	}
 	publish(Change::TOOLS);
 }
@@ -618,9 +621,10 @@ void Server::registerResource(const Resource& resource, Resource::Reader reader)
 	{
 		throw Poco::InvalidArgumentException("A resource needs a reader", resource.uri);
 	}
+	ResourceEntry entry{resource, std::move(reader)};
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		_resources[resource.uri] = ResourceEntry{resource, std::move(reader)};
+		std::swap(_resources[resource.uri], entry);
 	}
 	publish(Change::RESOURCES);
 }
@@ -646,6 +650,7 @@ void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, 
 		throw Poco::InvalidArgumentException("The URI template " + resourceTemplate.uriTemplate + " is not valid", exc.message());
 	}
 	TemplateEntry entry{resourceTemplate, std::move(pMatcher), std::move(reader)};
+	std::shared_ptr<const std::vector<TemplateEntry>> pReplaced;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		auto pTemplates = std::make_shared<std::vector<TemplateEntry>>(*_pTemplates);
@@ -658,7 +663,7 @@ void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, 
 		{
 			pTemplates->insert(it, std::move(entry));
 		}
-		_pTemplates = std::move(pTemplates);
+		pReplaced = std::exchange(_pTemplates, std::move(pTemplates));
 	}
 	publish(Change::RESOURCES);
 }
@@ -674,9 +679,10 @@ void Server::registerPrompt(const Prompt& prompt, Prompt::Renderer renderer)
 	{
 		throw Poco::InvalidArgumentException("A prompt needs a renderer", prompt.name);
 	}
+	PromptEntry entry{prompt, std::move(renderer)};
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		_prompts[prompt.name] = PromptEntry{prompt, std::move(renderer)};
+		std::swap(_prompts[prompt.name], entry);
 	}
 	publish(Change::PROMPTS);
 }
@@ -693,7 +699,7 @@ void Server::registerPromptCompleter(const std::string& promptName, Completer co
 		throw Poco::InvalidArgumentException("A prompt completer must not be empty", promptName);
 	}
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_promptCompleters[promptName] = std::move(completer);
+	std::swap(_promptCompleters[promptName], completer);
 }
 
 
@@ -708,7 +714,7 @@ void Server::registerResourceCompleter(const std::string& uriTemplate, Completer
 		throw Poco::InvalidArgumentException("A resource completer must not be empty", uriTemplate);
 	}
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_resourceCompleters[uriTemplate] = std::move(completer);
+	std::swap(_resourceCompleters[uriTemplate], completer);
 }
 
 

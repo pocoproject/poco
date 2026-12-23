@@ -20,8 +20,12 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Dynamic/Var.h"
+#include "Poco/Event.h"
 #include "Poco/Exception.h"
+#include "Poco/Thread.h"
 #include <cstddef>
+#include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -89,6 +93,43 @@ void ToolRegistryTest::testReplace()
 	assertEqual(std::size_t(1), registry.size());
 	assertEqual(std::string("second"), registry.tools()[0].description);
 	assertEqual(std::string("2"), firstText(registry.executeTool("t", nullptr)));
+}
+
+
+void ToolRegistryTest::testToolEndsAfterTheLock()
+{
+	// The handler of a tool may be the last to hold what takes its time to
+	// end, such as the client of an MCP server. The registry serves other
+	// threads meanwhile.
+	const std::vector<std::function<void (ToolRegistry&)>> removals = {
+		[](ToolRegistry& registry) { registry.unregisterTool("t"); },
+		[](ToolRegistry& registry) { registry.registerTool("t", "second", nullptr, [](const Object::Ptr&) { return std::string("2"); }); }
+	};
+	for (const auto& remove: removals)
+	{
+		ToolRegistry registry;
+		Poco::Event ending;
+		Poco::Event answered;
+		bool answeredInTime = false;
+		std::shared_ptr<void> pHeld(nullptr, [&ending, &answered, &answeredInTime](void*)
+		{
+			ending.set();
+			answeredInTime = answered.tryWait(10000);
+		});
+		registry.registerTool("t", "first", nullptr, [pHeld](const Object::Ptr&) { return std::string("1"); });
+		pHeld.reset();
+
+		Poco::Thread other;
+		other.startFunc([&registry, &ending, &answered]()
+		{
+			(void) ending.tryWait(10000);
+			(void) registry.size();
+			answered.set();
+		});
+		remove(registry);
+		other.join();
+		assertTrue(answeredInTime);
+	}
 }
 
 
@@ -285,6 +326,7 @@ CppUnit::Test* ToolRegistryTest::suite()
 
 	CppUnit_addTest(pSuite, ToolRegistryTest, testRegisterAndExecute);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testReplace);
+	CppUnit_addTest(pSuite, ToolRegistryTest, testToolEndsAfterTheLock);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testRegisterIfAbsent);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testUnknownTool);
 	CppUnit_addTest(pSuite, ToolRegistryTest, testExecutorThrows);

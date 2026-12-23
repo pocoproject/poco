@@ -27,6 +27,7 @@ public:
 
 	void testRegisterAndExecute();
 	void testReplace();
+	void testToolEndsAfterTheLock();
 	void testRegisterIfAbsent();
 	void testUnknownTool();
 	void testExecutorThrows();

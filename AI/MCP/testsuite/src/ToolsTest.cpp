@@ -18,9 +18,11 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
@@ -526,6 +528,71 @@ void ToolsTest::testProgress()
 }
 
 
+void ToolsTest::testReplacedHandlerEndsAfterTheLock()
+{
+	// What a handler holds may take its time to end, such as the client of
+	// another server. The server answers other threads meanwhile.
+	using Registration = std::function<void (Server& server, const std::shared_ptr<void>& pHeld)>;
+	const std::vector<Registration> registrations = {
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			server.registerTool("t", "", nullptr, [pHeld](const Object::Ptr&) { return ToolResult(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			Poco::AI::MCP::Resource resource;
+			resource.uri = "r:1";
+			server.registerResource(resource, [pHeld](const std::string&, const RequestContext&) { return ResourceContents(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			Poco::AI::MCP::ResourceTemplate resourceTemplate;
+			resourceTemplate.uriTemplate = "r:{id}";
+			server.registerResourceTemplate(resourceTemplate, [pHeld](const std::string&, const std::map<std::string, std::string>&, const RequestContext&) { return ResourceContents(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			Poco::AI::MCP::Prompt prompt;
+			prompt.name = "p";
+			server.registerPrompt(prompt, [pHeld](const Object::Ptr&, const RequestContext&) { return Array::Ptr(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			server.registerPromptCompleter("p", [pHeld](const std::string&, const std::string&, const std::map<std::string, std::string>&, const RequestContext&) { return std::vector<std::string>(); });
+		},
+		[](Server& server, const std::shared_ptr<void>& pHeld)
+		{
+			server.registerResourceCompleter("r:{id}", [pHeld](const std::string&, const std::string&, const std::map<std::string, std::string>&, const RequestContext&) { return std::vector<std::string>(); });
+		}
+	};
+	for (const Registration& registerHandler: registrations)
+	{
+		Server server;
+		Poco::Event ending;
+		Poco::Event answered;
+		bool answeredInTime = false;
+		std::shared_ptr<void> pHeld(nullptr, [&ending, &answered, &answeredInTime](void*)
+		{
+			ending.set();
+			answeredInTime = answered.tryWait(10000);
+		});
+		registerHandler(server, pHeld);
+		pHeld.reset();
+
+		Poco::Thread other;
+		other.startFunc([&server, &ending, &answered]()
+		{
+			(void) ending.tryWait(10000);
+			(void) server.findTool("t");
+			answered.set();
+		});
+		registerHandler(server, nullptr);
+		other.join();
+		assertTrue(answeredInTime);
+	}
+}
+
+
 void ToolsTest::testRegistrationRefused()
 {
 	Server server;
@@ -968,6 +1035,7 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testMissingCapability);
 	CppUnit_addTest(pSuite, ToolsTest, testProgress);
 	CppUnit_addTest(pSuite, ToolsTest, testRegistrationRefused);
+	CppUnit_addTest(pSuite, ToolsTest, testReplacedHandlerEndsAfterTheLock);
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotations);
 	CppUnit_addTest(pSuite, ToolsTest, testSchemaHeldByValue);
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotationLimits);

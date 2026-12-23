@@ -113,8 +113,11 @@ ToolRegistry::~ToolRegistry() = default;
 void ToolRegistry::registerTool(const Poco::AI::MCP::Tool& tool)
 {
 	check(tool);
+	// A tool that is replaced ends after the lock: its handler may hold what
+	// takes its time to end, such as the client of an MCP server.
+	Poco::AI::MCP::Tool entry(tool);
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_tools[tool.name] = tool;
+	std::swap(_tools[tool.name], entry);
 }
 
 
@@ -148,8 +151,10 @@ void ToolRegistry::registerTool(const std::string& name, const std::string& desc
 
 void ToolRegistry::unregisterTool(const std::string& name)
 {
+	// The tool ends after the lock; see registerTool().
+	decltype(_tools)::node_type entry;
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_tools.erase(name);
+	entry = _tools.extract(name);
 }
 
 
