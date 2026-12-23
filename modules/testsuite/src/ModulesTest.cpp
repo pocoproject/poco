@@ -688,14 +688,14 @@ void ModulesTest::testAIMCP()
 	Poco::JSON::Object::Ptr pParams = new Poco::JSON::Object;
 	pParams->set("k", "v");
 	const Poco::JSON::Object::Ptr pRequest = Poco::AI::MCP::parseMessage(
-		Poco::AI::MCP::serialize(Poco::AI::MCP::Request::make(Poco::AI::MCP::Id(7), "tools/list", pParams)));
+		Poco::AI::MCP::serialize(Poco::AI::MCP::Request::make(Poco::AI::MCP::Request::Id(7), "tools/list", pParams)));
 	assertEqual(Poco::AI::MCP::JSONRPC_VERSION, pRequest->getValue<std::string>("jsonrpc"));
 	assertEqual(7, pRequest->getValue<int>("id"));
 	assertEqual("tools/list", pRequest->getValue<std::string>("method"));
 	assertEqual("v", pRequest->getObject("params")->getValue<std::string>("k"));
 
-	const Poco::JSON::Object::Ptr pResponse = Poco::AI::MCP::Response::error(Poco::AI::MCP::Id(3), Poco::AI::MCP::ErrorCode::METHOD_NOT_FOUND, "nope");
-	assertTrue(Poco::AI::MCP::isResponseTo(pResponse, Poco::AI::MCP::Id(3)));
+	const Poco::JSON::Object::Ptr pResponse = Poco::AI::MCP::Response::error(Poco::AI::MCP::Request::Id(3), Poco::AI::MCP::Response::ErrorCode::METHOD_NOT_FOUND, "nope");
+	assertTrue(Poco::AI::MCP::isResponseTo(pResponse, Poco::AI::MCP::Request::Id(3)));
 	assertEqual(-32601, pResponse->getObject("error")->getValue<int>("code"));
 #endif
 }

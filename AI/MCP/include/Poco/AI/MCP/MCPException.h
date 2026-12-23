@@ -27,9 +27,9 @@ namespace Poco::AI::MCP {
 
 
 POCO_DECLARE_EXCEPTION(AIMCP_API, MCPException, Poco::RuntimeException)
-	/// An MCP error. code() is the JSON-RPC error code (see ErrorCode):
-	/// the code of an error reply a peer sent, or the code a reply
-	/// to the message that caused the exception would carry.
+	/// An MCP error. code() is the JSON-RPC error code (see
+	/// Response::ErrorCode): the code of an error reply a peer sent, or the
+	/// code a reply to the message that caused the exception would carry.
 
 
 POCO_DECLARE_EXCEPTION(AIMCP_API, MessageTooLargeException, MCPException)

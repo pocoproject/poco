@@ -73,7 +73,7 @@ namespace
 		/// One answer to every state that is not good, which tells a client
 		/// nothing about what was wrong with it.
 	{
-		throw RequestRefusedException("The request state is not valid", static_cast<int>(ErrorCode::INVALID_PARAMS));
+		throw RequestRefusedException("The request state is not valid", static_cast<int>(Response::ErrorCode::INVALID_PARAMS));
 	}
 }
 

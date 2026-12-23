@@ -43,8 +43,8 @@ using Poco::AI::MCP::RequestContext;
 using Poco::AI::MCP::InputRequests;
 using Poco::AI::MCP::InputRequiredException;
 using Poco::AI::MCP::RequestStateSigner;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
@@ -70,7 +70,7 @@ namespace
 	}
 
 
-	void addTool(Server& server, const std::string& name, Poco::AI::MCP::ContextToolHandler handler)
+	void addTool(Server& server, const std::string& name, Poco::AI::MCP::Tool::ContextHandler handler)
 	{
 		Tool tool;
 		tool.name = name;

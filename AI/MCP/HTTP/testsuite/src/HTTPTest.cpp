@@ -72,7 +72,7 @@ using Poco::AI::MCP::Server;
 using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::Tool;
 using Poco::AI::MCP::MCPException;
-using Poco::AI::MCP::ErrorCode;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
 using Poco::AI::MCP::RequestContext;
 using Poco::AI::MCP::HTTP::HTTPClient;
 using Poco::AI::MCP::HTTP::OAuthClient;

@@ -129,7 +129,7 @@ namespace
 				return contents;
 			});
 
-			const Completer completer = [](const std::string& argument, const std::string& value, const std::map<std::string, std::string>& resolved, const RequestContext&)
+			const Server::Completer completer = [](const std::string& argument, const std::string& value, const std::map<std::string, std::string>& resolved, const RequestContext&)
 			{
 				return std::vector<std::string>(resolved.size() + 1, argument + value);
 			};

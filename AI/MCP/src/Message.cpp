@@ -32,6 +32,10 @@ namespace Poco::AI::MCP {
 
 namespace
 {
+	using Id = Request::Id;
+	using ErrorCode = Response::ErrorCode;
+
+
 	enum class LineResult
 	{
 		LINE,

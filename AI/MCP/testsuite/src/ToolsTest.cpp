@@ -37,8 +37,8 @@ using Poco::AI::MCP::Tool;
 using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::ResourceContents;
 using Poco::AI::MCP::RequestContext;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
@@ -523,7 +523,7 @@ void ToolsTest::testRegistrationRefused()
 	}
 	try
 	{
-		server.registerTool("x", "", nullptr, Poco::AI::MCP::ToolHandler());
+		server.registerTool("x", "", nullptr, Poco::AI::MCP::Tool::Handler());
 		fail("a tool without a handler must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)

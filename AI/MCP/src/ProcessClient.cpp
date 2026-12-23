@@ -47,6 +47,8 @@ namespace Poco::AI::MCP {
 
 namespace
 {
+	using Id = Request::Id;
+
 	constexpr int UNKNOWN_EXIT_CODE = -1;
 		/// What close() returns when it cannot get the exit code of the server.
 

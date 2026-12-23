@@ -27,7 +27,7 @@ POCO_IMPLEMENT_EXCEPTION(RequestRefusedException, MCPException, "MCP request ref
 
 
 MissingCapabilityException::MissingCapabilityException(const std::string& capability):
-	MCPException("Missing required client capability: " + capability, static_cast<int>(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY)),
+	MCPException("Missing required client capability: " + capability, static_cast<int>(Response::ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY)),
 	_capability(capability)
 {
 }

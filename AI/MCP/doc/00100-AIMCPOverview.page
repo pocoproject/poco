@@ -51,8 +51,8 @@ A <[ResourceTemplate]> describes a family of resources by a URI template, such a
 <*file:///logs/{date}/{+path}*>: the server reads every URI that matches it with the reader of
 the template, which gets the values of the variables. A value ends where the text that follows
 its expression comes first: a <*{+name}*> that another expression follows, as in
-<*file:///logs/{+path}/{date}*>, holds no slash either. A <[Completer]> suggests values for the
-arguments of a prompt or the variables of a resource template while a user fills them in.
+<*file:///logs/{+path}/{date}*>, holds no slash either. A <[Server::Completer]> suggests values
+for the arguments of a prompt or the variables of a resource template while a user fills them in.
 
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
 or <[Server::serve()]>. One server serves any number of clients at once. <[Server::serve()]>

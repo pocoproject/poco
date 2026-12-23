@@ -29,34 +29,15 @@
 namespace Poco::AI::MCP {
 
 
-using Id = Poco::Dynamic::Var;
-	/// A JSON-RPC request id: a string or an integer. An empty Var stands for
-	/// no id: a notification, or an error reply to a message whose id cannot
-	/// be read.
-
-
-enum class ErrorCode
-	/// The JSON-RPC error codes MCP uses. Tool execution failures are not
-	/// reported with these: they come back as a result with isError set.
-{
-	PARSE_ERROR                        = -32700,
-	INVALID_REQUEST                    = -32600,
-	METHOD_NOT_FOUND                   = -32601,
-	INVALID_PARAMS                     = -32602,
-	INTERNAL_ERROR                     = -32603,
-	HEADER_MISMATCH                    = -32020,
-		/// An HTTP header does not match the request it carries.
-	MISSING_REQUIRED_CLIENT_CAPABILITY = -32021,
-		/// The request needs a capability the client did not declare.
-	UNSUPPORTED_PROTOCOL_VERSION       = -32022
-		/// The request names a protocol revision the server does not implement.
-};
-
-
 class AIMCP_API Request
 	/// Builders for outbound JSON-RPC requests and notifications.
 {
 public:
+	using Id = Poco::Dynamic::Var;
+		/// A JSON-RPC request id: a string or an integer. An empty Var stands
+		/// for no id: a notification, or an error reply to a message whose id
+		/// cannot be read.
+
 	[[nodiscard]] static Poco::JSON::Object::Ptr make(const Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params = nullptr);
 		/// Builds a request envelope {jsonrpc, id, method, params?}.
 
@@ -69,10 +50,28 @@ class AIMCP_API Response
 	/// Builders for JSON-RPC responses.
 {
 public:
-	[[nodiscard]] static Poco::JSON::Object::Ptr result(const Id& id, const Poco::Dynamic::Var& result);
+	enum class ErrorCode: int
+		/// The JSON-RPC error codes MCP uses. Tool execution failures are not
+		/// reported with these: they come back as a result with isError set.
+	{
+		PARSE_ERROR                        = -32700,
+		INVALID_REQUEST                    = -32600,
+		METHOD_NOT_FOUND                   = -32601,
+		INVALID_PARAMS                     = -32602,
+		INTERNAL_ERROR                     = -32603,
+		HEADER_MISMATCH                    = -32020,
+			/// An HTTP header does not match the request it carries.
+		MISSING_REQUIRED_CLIENT_CAPABILITY = -32021,
+			/// The request needs a capability the client did not declare.
+		UNSUPPORTED_PROTOCOL_VERSION       = -32022
+			/// The request names a protocol revision the server does not
+			/// implement.
+	};
+
+	[[nodiscard]] static Poco::JSON::Object::Ptr result(const Request::Id& id, const Poco::Dynamic::Var& result);
 		/// Builds a success envelope {jsonrpc, id, result}.
 
-	[[nodiscard]] static Poco::JSON::Object::Ptr error(const Id& id, ErrorCode code, const std::string& message, const Poco::JSON::Object::Ptr& data = nullptr);
+	[[nodiscard]] static Poco::JSON::Object::Ptr error(const Request::Id& id, ErrorCode code, const std::string& message, const Poco::JSON::Object::Ptr& data = nullptr);
 		/// Builds an error envelope {jsonrpc, id?, error: {code, message, data?}}.
 		/// The stack trace that Poco::Exception appends to its message in a
 		/// build with POCO_ENABLE_TRACE is left out of message.
@@ -88,12 +87,12 @@ public:
 	/// request may carry. Null, booleans, fractions, arrays and objects are not.
 
 
-[[nodiscard]] AIMCP_API bool sameId(const Id& first, const Id& second);
+[[nodiscard]] AIMCP_API bool sameId(const Request::Id& first, const Request::Id& second);
 	/// Returns true if both are valid ids and equal: a string id equals the
 	/// same string, an integer id the same integer.
 
 
-[[nodiscard]] AIMCP_API bool isResponseTo(const Poco::JSON::Object::Ptr& message, const Id& id);
+[[nodiscard]] AIMCP_API bool isResponseTo(const Poco::JSON::Object::Ptr& message, const Request::Id& id);
 	/// Returns true if message is a response (it carries a result or an
 	/// error) whose id equals id: a string id equals the same string, an
 	/// integer id the same integer.

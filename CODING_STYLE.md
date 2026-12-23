@@ -2666,7 +2666,7 @@ dedicated changes (Rule 106).
 | Nested namespaces opened one per line and closed with `} } // namespace` | Recommendation 61 |
 | Functions in anonymous namespaces that return a result without `[[nodiscard]]` | Rule 94 |
 | Copy operations declared `= delete` in the private section | Rule 88 |
-| Type aliases at namespace scope, e.g. `ResourceReader` and `PromptRenderer` in AI/MCP | Rule 35 |
+| Type aliases at namespace scope, e.g. `RecvMessageCallback` and `CloseCallback` in Net | Rule 35 |
 | Requirements of public templates without a check, or with a `static_assert` that only restates them (the converting constructors of `Poco::AutoPtr` and `Poco::SharedPtr`, `Poco::Net::TCPServerConnectionFactoryImpl`, `Poco::Net::Socket::checkImpl()`) | Rule 92 |
 | `requires` clauses on the line of the `template` keyword in `Dynamic/Var.h` and `Dynamic/Struct.h` | Rule 39 |
 | Concept names without a verb, e.g. `Poco::Impl::Character`, `Poco::Dynamic::Impl::NumericValue` | Rule 110 |

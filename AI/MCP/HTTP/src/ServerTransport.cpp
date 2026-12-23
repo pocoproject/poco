@@ -58,6 +58,9 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
+	using Id = Request::Id;
+	using ErrorCode = Response::ErrorCode;
+
 	const std::string PROTOCOL_VERSION_HEADER("MCP-Protocol-Version");
 	const std::string METHOD_HEADER("Mcp-Method");
 	const std::string NAME_HEADER("Mcp-Name");

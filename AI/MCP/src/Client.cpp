@@ -31,6 +31,10 @@ namespace Poco::AI::MCP {
 
 namespace
 {
+	using Id = Request::Id;
+	using ErrorCode = Response::ErrorCode;
+
+
 	MCPException errorOf(const Poco::JSON::Object::Ptr& pResponse, const std::string& method)
 		/// The exception for an error reply; an error member that is not a
 		/// JSON-RPC error object, or whose code is not an int, breaks the

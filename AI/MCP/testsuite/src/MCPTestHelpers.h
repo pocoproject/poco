@@ -43,7 +43,7 @@ inline Poco::JSON::Object::Ptr params(const Poco::JSON::Object::Ptr& pParams = n
 }
 
 
-inline Poco::JSON::Object::Ptr request(const Poco::AI::MCP::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& pParams = nullptr)
+inline Poco::JSON::Object::Ptr request(const Poco::AI::MCP::Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& pParams = nullptr)
 	/// A request of the current revision.
 {
 	return Poco::AI::MCP::Request::make(id, method, params(pParams));
@@ -92,7 +92,7 @@ inline Poco::JSON::Object::Ptr result(const Poco::JSON::Object::Ptr& pReply)
 }
 
 
-inline int code(Poco::AI::MCP::ErrorCode errorCode)
+inline int code(Poco::AI::MCP::Response::ErrorCode errorCode)
 {
 	return static_cast<int>(errorCode);
 }

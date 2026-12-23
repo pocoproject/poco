@@ -133,7 +133,7 @@ std::size_t rootCount(const Poco::JSON::Object::Ptr& pResponse)
 }
 
 
-void registerTool(Poco::AI::MCP::Server& server, const std::string& name, const std::string& description, Poco::AI::MCP::ContextToolHandler handler)
+void registerTool(Poco::AI::MCP::Server& server, const std::string& name, const std::string& description, Poco::AI::MCP::Tool::ContextHandler handler)
 	/// Registers a tool without arguments.
 {
 	Poco::AI::MCP::Tool tool;

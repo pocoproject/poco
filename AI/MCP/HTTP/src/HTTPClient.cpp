@@ -436,7 +436,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 {
 	retry = false;
 	refusal = Refusal();
-	const Id id = request->get("id");
+	const Request::Id id = request->get("id");
 	const std::string method = request->getValue<std::string>("method");
 	const std::string body = serialize(request);
 

@@ -32,8 +32,8 @@
 using Poco::AI::MCP::Server;
 using Poco::AI::MCP::Request;
 using Poco::AI::MCP::ToolResult;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using MCPTest::request;
 using MCPTest::errorCode;

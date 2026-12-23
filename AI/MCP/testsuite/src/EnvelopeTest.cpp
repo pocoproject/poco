@@ -25,8 +25,8 @@
 
 using Poco::AI::MCP::Request;
 using Poco::AI::MCP::Response;
-using Poco::AI::MCP::Id;
-using Poco::AI::MCP::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
 using Poco::AI::MCP::MCPException;
 using Poco::AI::MCP::UnreadableMessageException;
 using Poco::JSON::Object;

@@ -191,7 +191,7 @@ private:
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize, std::size_t maxMessageValues);
 	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, std::chrono::milliseconds timeout, bool wait);
-	void abandon(const Id& id);
+	void abandon(const Request::Id& id);
 	void requestTermination();
 	[[nodiscard]] int kill();
 	[[nodiscard]] std::optional<int> waitForExit(std::chrono::milliseconds timeout);

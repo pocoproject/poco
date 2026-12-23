@@ -272,7 +272,7 @@ private:
 	[[nodiscard]] Reply dispatchMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply tooLarge() const;
 	[[nodiscard]] Reply decodedHeaders() const;
-	[[nodiscard]] Reply failed(const std::string& what, const Id& id = Id()) const;
+	[[nodiscard]] Reply failed(const std::string& what, const Request::Id& id = Request::Id()) const;
 	[[nodiscard]] std::string bodyOf(Reply& reply) const;
 		/// The message of the reply as JSON, or an empty string without one.
 		/// A reply that cannot be written becomes an INTERNAL_ERROR with its

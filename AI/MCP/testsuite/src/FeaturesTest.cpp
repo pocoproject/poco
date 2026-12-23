@@ -42,8 +42,8 @@ using Poco::AI::MCP::ResourceTemplate;
 using Poco::AI::MCP::Prompt;
 using Poco::AI::MCP::PromptArgument;
 using Poco::AI::MCP::RequestContext;
-using Poco::AI::MCP::ErrorCode;
-using Poco::AI::MCP::Id;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
+using Id = Poco::AI::MCP::Request::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
@@ -590,7 +590,7 @@ void FeaturesTest::testResourceTemplateInvalid()
 	}
 	try
 	{
-		server.registerResourceTemplate(templateOf("test://{name}"), Poco::AI::MCP::ResourceTemplateReader());
+		server.registerResourceTemplate(templateOf("test://{name}"), Poco::AI::MCP::ResourceTemplate::Reader());
 		fail("a template without a reader must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -680,7 +680,7 @@ void FeaturesTest::testTemplatesChangedWhileReading()
 	// A request reads a snapshot of the templates: one that stays registered is always read,
 	// one registered meanwhile is read or not found.
 	Server server;
-	const auto readerOf = [](const std::string& text) -> Poco::AI::MCP::ResourceTemplateReader
+	const auto readerOf = [](const std::string& text) -> Poco::AI::MCP::ResourceTemplate::Reader
 	{
 		return [text](const std::string&, const Values& values, const RequestContext&)
 		{
@@ -856,7 +856,7 @@ void FeaturesTest::testCompletionErrors()
 	}
 	try
 	{
-		server.registerPromptCompleter("greet", Poco::AI::MCP::Completer());
+		server.registerPromptCompleter("greet", Poco::AI::MCP::Server::Completer());
 		fail("an empty prompt completer must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -872,7 +872,7 @@ void FeaturesTest::testCompletionErrors()
 	}
 	try
 	{
-		server.registerResourceCompleter("test://{name}", Poco::AI::MCP::Completer());
+		server.registerResourceCompleter("test://{name}", Poco::AI::MCP::Server::Completer());
 		fail("an empty resource completer must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -969,7 +969,7 @@ void FeaturesTest::testRegistrationRefused()
 	resource.uri = "test://x";
 	try
 	{
-		server.registerResource(resource, Poco::AI::MCP::ResourceReader());
+		server.registerResource(resource, Poco::AI::MCP::Resource::Reader());
 		fail("a resource without a reader must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)
@@ -979,7 +979,7 @@ void FeaturesTest::testRegistrationRefused()
 	prompt.name = "p";
 	try
 	{
-		server.registerPrompt(prompt, Poco::AI::MCP::PromptRenderer());
+		server.registerPrompt(prompt, Poco::AI::MCP::Prompt::Renderer());
 		fail("a prompt without a renderer must be refused");
 	}
 	catch (const Poco::InvalidArgumentException&)

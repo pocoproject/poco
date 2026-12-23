@@ -39,6 +39,9 @@ namespace Poco::AI::MCP {
 
 namespace
 {
+	using Id = Request::Id;
+	using ErrorCode = Response::ErrorCode;
+
 	constexpr Poco::Int64 MAX_TTL_MILLISECONDS = 9007199254740991;
 		/// The longest time a client may keep a result: a larger number is
 		/// outside the safe range of JavaScript, and a client may refuse it.
@@ -573,7 +576,7 @@ void Server::registerTool(const Tool& tool)
 }
 
 
-void Server::registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, ToolHandler handler)
+void Server::registerTool(const std::string& name, const std::string& description, const Poco::JSON::Object::Ptr& inputSchema, Tool::Handler handler)
 {
 	if (!handler)
 	{
@@ -600,7 +603,7 @@ std::optional<Tool> Server::findTool(const std::string& name) const
 }
 
 
-void Server::registerResource(const Resource& resource, ResourceReader reader)
+void Server::registerResource(const Resource& resource, Resource::Reader reader)
 {
 	if (resource.uri.empty())
 	{
@@ -618,7 +621,7 @@ void Server::registerResource(const Resource& resource, ResourceReader reader)
 }
 
 
-void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, ResourceTemplateReader reader)
+void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, ResourceTemplate::Reader reader)
 {
 	if (resourceTemplate.uriTemplate.empty())
 	{
@@ -656,7 +659,7 @@ void Server::registerResourceTemplate(const ResourceTemplate& resourceTemplate, 
 }
 
 
-void Server::registerPrompt(const Prompt& prompt, PromptRenderer renderer)
+void Server::registerPrompt(const Prompt& prompt, Prompt::Renderer renderer)
 {
 	if (prompt.name.empty())
 	{
@@ -1069,7 +1072,7 @@ Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Obje
 	}
 	const std::string& toolName = name.extract<std::string>();
 
-	ContextToolHandler handler;
+	Tool::ContextHandler handler;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		const auto it = _tools.find(toolName);
@@ -1152,7 +1155,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 	}
 	const std::string& resourceURI = uri.extract<std::string>();
 
-	ResourceReader reader;
+	Resource::Reader reader;
 	std::string mimeType;
 	std::shared_ptr<const std::vector<TemplateEntry>> pTemplates;
 	{
@@ -1181,7 +1184,7 @@ Poco::JSON::Object::Ptr Server::onResourcesRead(const Id& id, const Poco::JSON::
 			if (const auto values = entry.pMatcher->match(resourceURI); values.has_value())
 			{
 				// A copy: the snapshot is shared, and a reader may keep state.
-				const ResourceTemplateReader templateReader = entry.reader;
+				const ResourceTemplate::Reader templateReader = entry.reader;
 				contents = templateReader(resourceURI, *values, context);
 				mimeType = entry.resourceTemplate.mimeType;
 				break;
@@ -1241,7 +1244,7 @@ Poco::JSON::Object::Ptr Server::onPromptsGet(const Id& id, const Poco::JSON::Obj
 	const std::string& promptName = name.extract<std::string>();
 
 	Prompt prompt;
-	PromptRenderer renderer;
+	Prompt::Renderer renderer;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		const auto it = _prompts.find(promptName);

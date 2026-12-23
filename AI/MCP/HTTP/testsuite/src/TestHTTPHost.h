@@ -310,11 +310,11 @@ private:
 				return;
 			case FAULT_ERROR_OTHER_ID:
 				sendJson(response, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST,
-					Poco::AI::MCP::Response::error(Poco::AI::MCP::Id(std::string("someone-else")), Poco::AI::MCP::ErrorCode::INVALID_PARAMS, "Not yours"));
+					Poco::AI::MCP::Response::error(Poco::AI::MCP::Request::Id(std::string("someone-else")), Poco::AI::MCP::Response::ErrorCode::INVALID_PARAMS, "Not yours"));
 				return;
 			case FAULT_FORBIDDEN:
 				sendJson(response, Poco::Net::HTTPResponse::HTTP_FORBIDDEN,
-					Poco::AI::MCP::Response::error(reply.message->get("id"), Poco::AI::MCP::ErrorCode::INVALID_REQUEST, "Not for this client"));
+					Poco::AI::MCP::Response::error(reply.message->get("id"), Poco::AI::MCP::Response::ErrorCode::INVALID_REQUEST, "Not for this client"));
 				return;
 			case FAULT_OVERSIZED:
 				if (reply.message->isObject("result"))
@@ -408,7 +408,7 @@ private:
 
 			out << ": stream open\r\n\r\n";
 			out << "event: message\r\ndata: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Request::makeNotification("notifications/progress")) << "\r\n\r\n";
-			out << "data: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Response::result(Poco::AI::MCP::Id(-1), Poco::JSON::Object::Ptr(new Poco::JSON::Object))) << "\n\n";
+			out << "data: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Response::result(Poco::AI::MCP::Request::Id(-1), Poco::JSON::Object::Ptr(new Poco::JSON::Object))) << "\n\n";
 			// An event of another type is not a message, even with the right id.
 			Poco::JSON::Object::Ptr pDecoy = new Poco::JSON::Object;
 			pDecoy->set("decoy", true);

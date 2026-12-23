@@ -34,7 +34,7 @@ using Poco::AI::MCP::MCPException;
 using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::Tool;
 using Poco::AI::MCP::Implementation;
-using Poco::AI::MCP::ErrorCode;
+using ErrorCode = Poco::AI::MCP::Response::ErrorCode;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 

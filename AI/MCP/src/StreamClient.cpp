@@ -39,7 +39,7 @@ StreamClient::~StreamClient()
 
 Poco::JSON::Object::Ptr StreamClient::exchange(const Poco::JSON::Object::Ptr& request)
 {
-	const Id id = request->get("id");
+	const Request::Id id = request->get("id");
 	writeMessage(_out, request);
 	for (;;)
 	{

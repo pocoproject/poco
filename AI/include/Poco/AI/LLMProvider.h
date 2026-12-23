@@ -36,9 +36,8 @@ namespace Poco::AI {
 
 
 enum class FailureCode
-	/// What a failure event reports. Named apart from the JSON-RPC
-	/// Poco::AI::MCP::ErrorCode, as code with both namespaces in use must
-	/// tell them apart.
+	/// What a FAILURE event reports. The codes of JSON-RPC errors are in
+	/// Poco::AI::MCP::Response::ErrorCode.
 	///
 	/// OpenAI's Responses API may report a rate limit, a used-up quota, an
 	/// overload or a request it rejects in the stream: the error then has the
