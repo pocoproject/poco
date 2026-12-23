@@ -30,6 +30,7 @@
 #include <signal.h>
 #include <unistd.h>
 #endif
+#include <atomic>
 #include <fstream>
 
 
@@ -95,6 +96,18 @@ namespace
 		return chdir(path);
 #endif
 	}
+
+
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID)
+	std::atomic<long> forkDelay{0};
+
+
+	void delayFork()
+		/// Called by the system in the thread that calls fork(), before it.
+	{
+		if (forkDelay != 0) Poco::Thread::sleep(forkDelay);
+	}
+#endif
 }
 
 
@@ -873,6 +886,49 @@ void ProcessRunnerTest::testResultOfFailedStart()
 }
 
 
+void ProcessRunnerTest::testSlowLaunch()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID)
+	// The launch takes longer than start() waits for the process.
+	constexpr long LAUNCH_MS = 2000;
+	static const int registered = ::pthread_atfork(delayFork, nullptr, nullptr);
+	assertEqual (0, registered);
+
+	const TemporaryFile ready;
+	ProcessRunner pr(testApp(), {"-wait-break", ready.path()}, "", ProcessRunner::NO_OUT, 0, false, {});
+	Thread starter;
+	forkDelay = LAUNCH_MS;
+	starter.startFunc([&pr]
+	{
+		try
+		{
+			pr.start();
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+	});
+	const bool returned = starter.tryJoin(WAIT_TIMEOUT_MS);
+	forkDelay = 0;
+	if (!returned)
+	{
+		try
+		{
+			Process::kill(pr.pid());
+		}
+		catch (const Poco::Exception&)
+		{
+			// not launched yet, or ended by start()
+		}
+		starter.join();
+	}
+	assertTrue (returned);
+	pr.stop();
+	assertFalse (pr.running());
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -901,6 +957,7 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testErrorIsCopy);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testResultOfNewRun);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testResultOfFailedStart);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testSlowLaunch);
 
 	return pSuite;
 }

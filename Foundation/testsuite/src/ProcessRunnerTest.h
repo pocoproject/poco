@@ -41,6 +41,7 @@ public:
 	void testErrorIsCopy();
 	void testResultOfNewRun();
 	void testResultOfFailedStart();
+	void testSlowLaunch();
 
 	void setUp() override;
 	void tearDown() override;
