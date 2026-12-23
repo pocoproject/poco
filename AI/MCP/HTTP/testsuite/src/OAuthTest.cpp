@@ -4252,9 +4252,9 @@ void OAuthTest::testSilentHost()
 	OAuthClient::Params hasty(params);
 	hasty.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::ANSWER); };
 	OAuthClient::Params late(params);
-	late.sessionFactory = [](const Poco::URI& uri)
+	late.sessionFactory = [&params](const Poco::URI& uri)
 	{
-		Poco::Thread::sleep(400);
+		Poco::Thread::sleep(static_cast<long>(2*params.timeout.count()));
 		return std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
 	};
 	OAuthClient::Params timeless(params);
