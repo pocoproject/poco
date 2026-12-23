@@ -260,7 +260,6 @@ SocketProactor::~SocketProactor()
 
 void SocketProactor::wait()
 {
-	_ioCompletion.wakeUp();
 	_ioCompletion.wait();
 }
 
@@ -487,7 +486,6 @@ int SocketProactor::send(Socket& sock)
 		if (handlers.empty()) break;
 	}
 	handled -= static_cast<int>(handlers.size());
-	if (handled) _ioCompletion.wakeUp();
 	return handled;
 }
 
@@ -589,7 +587,6 @@ int SocketProactor::receive(Socket& sock)
 		else break;
 	}
 	handled -= static_cast<int>(handlers.size());
-	if (handled) _ioCompletion.wakeUp();
 	return handled;
 }
 

@@ -20,6 +20,8 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Event.h"
 #include "Poco/Exception.h"
+#include "Poco/Process.h"
+#include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Stopwatch.h"
 #include <atomic>
@@ -35,6 +37,7 @@ using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::InvalidSocketException;
 using Poco::Thread;
+using Poco::Timespan;
 using Poco::Timestamp;
 using Poco::Stopwatch;
 
@@ -79,6 +82,30 @@ namespace
 			runner.join();
 		}
 		return ended;
+	}
+
+
+	[[nodiscard]] Poco::Int64 cpuTime()
+		/// Returns the CPU time this process has used, in microseconds.
+	{
+		Poco::Int64 userTime = 0;
+		Poco::Int64 kernelTime = 0;
+		Poco::Process::timesMicroseconds(userTime, kernelTime);
+		return userTime + kernelTime;
+	}
+
+
+	[[nodiscard]] bool isIdle()
+		/// Returns true if this process uses next to no CPU time while the
+		/// calling thread sleeps. A thread that waits uses none, however busy
+		/// the machine is.
+	{
+		constexpr long INTERVAL_MS = 300;
+		constexpr Poco::Int64 MAX_CPU_TIME = INTERVAL_MS*Timespan::MILLISECONDS/10;
+
+		const Poco::Int64 before = cpuTime();
+		Thread::sleep(INTERVAL_MS);
+		return cpuTime() - before < MAX_CPU_TIME;
 	}
 }
 
@@ -515,6 +542,72 @@ void SocketProactorTest::testStopWhileStopping()
 }
 
 
+void SocketProactorTest::testIdleAfterCompletion()
+{
+	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	SocketProactor::Buffer buf(1, 0);
+	SocketAddress from;
+	std::atomic<int> completed(0);
+	const auto onCompletion = [&completed](std::error_code, int) { ++completed; };
+	SocketProactor proactor(false);
+	const auto pollUntilCompleted = [&completed, &proactor](int count)
+	{
+		return CppUnit::waitForCondition([&completed, &proactor, count]
+		{
+			static_cast<void>(proactor.poll());
+			return completed == count;
+		}, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
+	};
+
+	proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(), onCompletion);
+	assertTrue (pollUntilCompleted(1));
+	assertTrue (isIdle());
+
+	proactor.addReceiveFrom(receiver, buf, from, onCompletion);
+	assertTrue (pollUntilCompleted(2));
+	assertTrue (isIdle());
+
+	// a connection that is refused
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	const SocketAddress address = server.address();
+	server.close();
+	StreamSocket refused(SocketAddress::IPv4);
+	refused.connectNB(address);
+	proactor.addSend(refused, SocketProactor::Buffer(1, 0), onCompletion);
+	assertTrue (pollUntilCompleted(3));
+	assertTrue (isIdle());
+}
+
+
+void SocketProactorTest::testIdleWhileRunning()
+{
+	SocketProactor proactor(false);
+	Thread runner;
+	const auto stop = [&proactor, &runner]
+	{
+		proactor.stop();
+		runner.join();
+	};
+
+	const bool started = startAndWait(runner, proactor);
+	Thread waiter;
+	waiter.startFunc([&proactor] { proactor.wait(); });
+	const bool idleDuringWait = isIdle();
+	stop();
+	waiter.join();
+
+	const bool startedAgain = startAndWait(runner, proactor);
+	const bool idleInSecondRun = isIdle();
+	stop();
+
+	assertTrue (started);
+	assertTrue (idleDuringWait);
+	assertTrue (startedAgain);
+	assertTrue (idleInSecondRun);
+}
+
+
 void SocketProactorTest::testSocketWithoutImpl()
 {
 	SocketProactor proactor(false);
@@ -572,6 +665,8 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testDestructorCallsNoHandler);
 	CppUnit_addTest(pSuite, SocketProactorTest, testRunsAgainAfterStop);
 	CppUnit_addTest(pSuite, SocketProactorTest, testStopWhileStopping);
+	CppUnit_addTest(pSuite, SocketProactorTest, testIdleAfterCompletion);
+	CppUnit_addTest(pSuite, SocketProactorTest, testIdleWhileRunning);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 
 	return pSuite;
