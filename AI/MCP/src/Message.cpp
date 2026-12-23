@@ -123,7 +123,7 @@ namespace
 		else if (first >= 0xE0) length = 3;
 		else if (first >= 0xC0) length = 2;
 		if (length > text.size() - pos) return 0;
-		unsigned char bytes[4] = {};
+		unsigned char bytes[Poco::UTF8Encoding::MAX_SEQUENCE_LENGTH] = {};
 		for (std::size_t i = 0; i < length; ++i) bytes[i] = static_cast<unsigned char>(text[pos + i]);
 		return Poco::UTF8Encoding::isLegal(bytes, static_cast<int>(length)) ? length : 0;
 	}
