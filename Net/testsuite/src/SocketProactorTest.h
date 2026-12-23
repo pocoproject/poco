@@ -35,6 +35,9 @@ public:
 
 	void testWork();
 	void testTimedWork();
+	void testReleasesThrowingHandler();
+	void testStopLosesNoCompletion();
+	void testDestructorCallsNoHandler();
 	void testSocketWithoutImpl();
 
 	void setUp() override;

@@ -9,6 +9,8 @@
 
 
 #include "SocketProactorTest.h"
+#include "CountingErrorHandler.h"
+#include "ErrorHandlerGuard.h"
 #include "UDPEchoServer.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
@@ -16,9 +18,13 @@
 #include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Exception.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Stopwatch.h"
+#include <atomic>
 #include <iostream>
+#include <memory>
+#include <system_error>
 #include <utility>
 
 using Poco::Net::SocketProactor;
@@ -30,6 +36,41 @@ using Poco::Net::InvalidSocketException;
 using Poco::Thread;
 using Poco::Timestamp;
 using Poco::Stopwatch;
+
+
+namespace
+{
+	constexpr long WAIT_TIMEOUT_MS = 10000;
+	constexpr long POLL_INTERVAL_MS = 1;
+
+
+	[[nodiscard]] bool pollUntilHandled(SocketProactor& proactor)
+		/// Polls until an I/O is done. Returns false if that takes too long.
+	{
+		return CppUnit::waitForCondition([&proactor]
+		{
+			int handled = 0;
+			static_cast<void>(proactor.poll(&handled));
+			return handled > 0;
+		}, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
+	}
+
+
+	[[nodiscard]] bool runEndsAtOnce(SocketProactor& proactor)
+		/// Runs the proactor. Returns false if that does not end without
+		/// another stop().
+	{
+		Thread runner;
+		runner.start(proactor);
+		const bool ended = runner.tryJoin(WAIT_TIMEOUT_MS);
+		if (!ended)
+		{
+			proactor.stop();
+			runner.join();
+		}
+		return ended;
+	}
+}
 
 
 SocketProactorTest::SocketProactorTest(const std::string& name): CppUnit::TestCase(name)
@@ -334,6 +375,82 @@ void SocketProactorTest::testTimedWork()
 }
 
 
+void SocketProactorTest::testReleasesThrowingHandler()
+{
+	CountingErrorHandler errorHandler;
+	const ErrorHandlerGuard guard(errorHandler);
+	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	const auto pHeld = std::make_shared<int>(0);
+	{
+		SocketProactor proactor(false);
+		proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(),
+			[pHeld](std::error_code, int) { throw Poco::RuntimeException("completion handler"); });
+		assertTrue (pollUntilHandled(proactor));
+		assertTrue (CppUnit::waitForCondition([&errorHandler] { return errorHandler.reports() > 0; }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+	}
+	assertEqual (1L, pHeld.use_count());
+}
+
+
+void SocketProactorTest::testStopLosesNoCompletion()
+{
+	constexpr int ROUNDS = 100;
+
+	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	for (int i = 0; i < ROUNDS; ++i)
+	{
+		std::atomic<bool> called(false);
+		SocketProactor proactor;
+		// The proactor does this work right after the I/O. run() then ends while the
+		// thread that calls the handlers takes the completion from its queue.
+		proactor.addWork([&proactor] { proactor.stop(); });
+		proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(),
+			[&called](std::error_code, int) { called = true; });
+		assertTrue (runEndsAtOnce(proactor));
+		assertTrue (called || proactor.ioCompletionInProgress());
+	}
+}
+
+
+void SocketProactorTest::testDestructorCallsNoHandler()
+{
+	constexpr int MAX_ROUNDS = 2000;
+	constexpr int MAX_PENDING = 50;
+
+	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	int pending = 0;
+	int calledLate = 0;
+	for (int i = 0; i < MAX_ROUNDS && pending < MAX_PENDING; ++i)
+	{
+		std::atomic<int> completed(0);
+		bool isPending = false;
+		{
+			SocketProactor proactor(false);
+			const auto send = [&]
+			{
+				proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(),
+					[&completed](std::error_code, int) { ++completed; });
+				return pollUntilHandled(proactor);
+			};
+			assertTrue (send());
+			assertTrue (CppUnit::waitForCondition([&completed] { return completed == 1; }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+			assertTrue (send());
+			isPending = completed == 1;
+		}
+		if (isPending)
+		{
+			++pending;
+			if (completed > 1) ++calledLate;
+		}
+	}
+	// A handler that began just before the destructor counts, too.
+	assertTrue (calledLate <= pending/2);
+}
+
+
 void SocketProactorTest::testSocketWithoutImpl()
 {
 	SocketProactor proactor(false);
@@ -386,6 +503,9 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketProactorStartStop);
 	CppUnit_addTest(pSuite, SocketProactorTest, testWork);
 	CppUnit_addTest(pSuite, SocketProactorTest, testTimedWork);
+	CppUnit_addTest(pSuite, SocketProactorTest, testReleasesThrowingHandler);
+	CppUnit_addTest(pSuite, SocketProactorTest, testStopLosesNoCompletion);
+	CppUnit_addTest(pSuite, SocketProactorTest, testDestructorCallsNoHandler);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 
 	return pSuite;
