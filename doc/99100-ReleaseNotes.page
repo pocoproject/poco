@@ -265,6 +265,8 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5378 <*Net*>: <*SocketImpl::sendFile()*> on a non-blocking socket sends what the socket
     takes and returns without waiting. A non-blocking secure socket still throws a
     <*NetException*>.
+  - GH #5880 <*Net*>: <*TCPReactorServerConnection::setInputTimeout()*> limits the time that a
+    connection waits for input. The time runs from the call: set it again in the receive callback.
 
 !!Breaking Changes
 
@@ -724,8 +726,7 @@ members are removed. The breaking changes below say what to write instead.
     synchronous mode one that a handler detaches, out of the reactor and sets
     <*HTTPServerParams::getTimeout()*> as its receive timeout, as with <*HTTPServer*>. In the
     synchronous mode, a handler that switches to another protocol takes the socket with
-    <*detachSocket()*>. After status 101 alone the connection stays an HTTP connection of the
-    server, which reads the next request from it or closes it as keep-alive says.
+    <*detachSocket()*>.
   - GH #5378 <*Poco::Net::HTTPSession*> has the virtual functions <*detachSocket()*>,
     <*sendFile()*> and <*shutdownSend()*>, which functions with the same signature in a derived
     class override. <*detachSocket()*> of <*HTTPSession*> and <*HTTPServerRequestImpl*> is
@@ -750,12 +751,26 @@ members are removed. The breaking changes below say what to write instead.
     <*const SocketImpl**>.
   - GH #5378 The Net library no longer links <*mswsock.lib*> on Windows, and its headers no longer
     request it. An application that calls a function of that library links it itself.
-  - GH #5903 <*Poco::Net::HTTPReactorServer*> closes the connection as soon as the header of a
-    request is complete if a field name has an invalid character, a field is over the limits,
-    there are too many fields, or the length of the body is not valid or not unique. Before it
-    calls the request handler, it also refuses a first line without a request, a chunk size line
-    with anything but white space or an extension after the size, a control character in the
-    extension, and a CR or LF in the trailer that is not part of a CR LF.
+  - GH #5880 <*Poco::Net::HTTPReactorServer*> closes connections after the times set in its
+    <*HTTPServerParams*>, as <*HTTPServer*> does: <*getTimeout()*> (60 s by default) when nothing
+    arrives on a new connection or within a request, <*getKeepAliveTimeout()*> (15 s) between two
+    requests, and <*getRequestHeaderTimeout()*> (30 s) for the whole header of a request.
+    <*getMaxKeepAliveRequests()*> limits the requests of a connection. None of these had an
+    effect: an idle connection stayed open.
+  - GH #5880 <*Poco::Net::HTTPReactorServer*> answers an exception of a request handler or of the
+    handler factory with status 500, as <*HTTPServer*> does. It took the code of a
+    <*Poco::Exception*> as the status: send another status in the handler.
+  - GH #5880 <*Poco::Net::HTTPServer*> and <*HTTPReactorServer*> end the connection after a
+    response with status 101 if the handler has not taken the socket with <*detachSocket()*>. It
+    stayed an HTTP connection.
+  - GH #5880 <*Poco::Net::HTTPReactorServer::onError()*>, which only threw its argument, is
+    removed.
+  - GH #5903 <*Poco::Net::HTTPReactorServer*> answers with status 400 and ends the connection
+    without waiting for the body if a field name has an invalid character, a field
+    is over the limits, there are too many fields, or the length of the body is not valid or not
+    unique. Before it calls the request handler, it also refuses a first line without a request, a
+    chunk size line with anything but white space or an extension after the size, a control
+    character in the extension, and a CR or LF in the trailer that is not part of a CR LF.
   - GH #5903 <*Poco::Net::HTTPRequest::read()*> requires the method, the URI and the version in
     one line, and a LF after every CR in and before that line. <*HTTPRequest::read()*> and
     <*HTTPResponse::read()*> refuse a header that ends with a CR and another character.
@@ -829,10 +844,12 @@ members are removed. The breaking changes below say what to write instead.
     after the peer has shut down its sending side.
   - GH #5378 <*Poco::Net::TCPReactorServerConnection*> logs a connection that the peer has left
     (<*ENOTCONN*>, <*EPIPE*>) at debug level, not as an error. An error of a request or response
-    that closes the connection is logged too, and the text at error level is
-    <*connection closed: ...*>, without <*on error*>, or <*callback failed, ...*> when the kept
-    output is still sent. A timeout or reset that a callback or request handler reports for
-    another reason, such as a database it uses, is an error.
+    that closes the connection is logged too, except a request answered with status 400, and the
+    text at error level is <*connection closed: ...*>, without <*on error*>, or
+    <*connection ends: ...*> for an exception of a request handler and where kept output is still
+    sent. A timeout or reset that a callback or request handler reports for another reason, such as
+    a database it uses, is an error, unless a send has failed or the connection was closed or
+    detached before, as by a WebSocket.
   - GH #5378 <*Poco::Net::SocketImpl::sendFile()*> on a blocking socket throws
     <*TimeoutException*> when the send timeout ends, as <*sendBytes()*> does, not
     <*IOException*>, and continues after a signal. On Windows it reads the file and sends it in
@@ -861,6 +878,24 @@ members are removed. The breaking changes below say what to write instead.
     in one thread while another one calls <*poll()*>.
   - GH #5378 <*Poco::Net::PollSet*> with <*poll()*> on macOS no longer reports a connection as
     <*POLL_ERROR*> when only one direction has been shut down.
+  - GH #5880 <*Poco::Net::HTTPReactorServer*> answers a request that it cannot read with status
+    400 and does not log it. It closed the connection without a response and logged an error, or
+    waited for more data.
+  - GH #5880 <*Poco::Net::HTTPServer*> answers with status 400 when the client ends its input
+    before the end of a request header.
+  - GH #5880 <*Poco::Net::HTTPServer*> and <*HTTPReactorServer*> answer an exception of any type
+    with status 500, also one that is not a <*Poco::Exception*>. When a part of the response is
+    sent already, a chunked body ends without its last chunk, so that the client sees that the
+    response is not complete. The same applies to a chunked request when an exception destroys
+    its <*HTTPClientSession*>. <*HTTPServer*> also reports a <*NoMessageException*> of a request
+    handler to the <*Poco::ErrorHandler*>.
+  - GH #5880 <*Poco::Net::HTTPReactorServer*> ends a connection after an exception as after any
+    last response: it sends the output that is kept, shuts down the sending side, and closes when
+    the client does, after 5 s without input or after 30 s. <*HTTPServer*> discards input that is
+    outstanding, such as the rest of a request body, for up to 2 s before it closes a connection
+    without TLS.
+  - GH #5880 <*Poco::Net::TCPReactorServerConnection*> passes on what a TLS connection received
+    before an error.
   - GH #5903 <*Poco::Net::HTTPReactorServer*> keeps its position in a request between two reads.
   - GH #5450 <*Poco::XML::SAXParser*>, <*DOMParser*>: when a content handler throws, the events
     Expat still delivers for the current token (the end tag of an empty element and its namespace
