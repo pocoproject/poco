@@ -47,7 +47,8 @@ public:
 		/// Sets the callback that is asked whether a connection that has
 		/// just been accepted is taken. A connection that it declines is
 		/// closed at once and never served. The callback can set limits and
-		/// callbacks of the connection, which replace those of the acceptor.
+		/// callbacks of the connection, which replace those of the acceptor;
+		/// it must not call send() or sendFile() on a non-blocking connection.
 	{
 		_acceptCallback = cb;
 	}

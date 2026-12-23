@@ -34,6 +34,7 @@ class TCPReactorServerConnection;
 using TcpReactorConnectionPtr = std::shared_ptr<TCPReactorServerConnection>;
 using RecvMessageCallback = std::function<void(const TcpReactorConnectionPtr&)>;
 using CloseCallback = std::function<void(const TcpReactorConnectionPtr&)>;
+using OutputSentCallback = std::function<void(const TcpReactorConnectionPtr&)>;
 using AcceptCallback = std::function<bool(const TcpReactorConnectionPtr&)>;
 using TimeoutCallback = std::function<void()>;
 
@@ -81,15 +82,16 @@ public:
 
 	void onWritable(const AutoPtr<WritableNotification>& pNf);
 		/// Sends kept output; once it is sent, shuts down the sending side after
-		/// closeAfterResponse(), ends a suspension (see suspendUntilWritable()),
-		/// or closes the connection after the end of input.
+		/// closeAfterResponse(), or calls the output sent callback, ends a suspension
+		/// (see suspendUntilWritable()) and passes on a part of what was received
+		/// meanwhile. Closes the connection after the end of input when nothing is left.
 
 	void onError(const AutoPtr<ErrorNotification>& pNf);
 	void onShutdown(const AutoPtr<ShutdownNotification>& pNf);
 
 	void onTimeout(const AutoPtr<TimeoutNotification>& pNf);
-		/// Closes the connection if its kept output makes no progress, or
-		/// checks the connections of the output watch if one is set.
+		/// Closes the connection if it waits for a writable event longer than the
+		/// send timeout, or checks the connections of the output watch if one is set.
 
 	void handleClose();
 		/// Closes the connection: calls the close callback and removes the
@@ -106,7 +108,9 @@ public:
 		/// and a Windows client drops what it has received and not read.
 
 	void handleException(std::exception_ptr pException);
-		/// Closes the connection, then logs the exception.
+		/// Closes the connection, then logs the exception. After a failed send or
+		/// address query, or after the connection was closed or detached, a timeout or
+		/// reset is logged at debug level, whatever its source.
 
 	void closeAfterResponse();
 		/// Called by the owner of buffer() after a response that ends the
@@ -136,12 +140,16 @@ public:
 		/// (closeAfterResponse()), is suspended already or buffer() is held.
 		///
 		/// What is received while suspended counts against the maximum pending
-		/// request size. A connection that the client resets while suspended, or
-		/// closes while no output is kept, is closed without a further call of
-		/// the receive callback.
+		/// request size. A connection that the client resets before all of this is
+		/// passed on, or closes while suspended and no output is kept, is closed
+		/// without a further call of the receive callback.
 		///
 		/// After the client has closed its sending side, closes the connection
 		/// if no output is kept; the close callback runs before it returns.
+		///
+		/// While a call of the output sent callback is due, the suspension ends only
+		/// after a call of that callback that sends nothing. A call that is due keeps
+		/// the connection open as kept output does.
 
 	[[nodiscard]] SocketAddress peerAddress() const;
 		/// Returns the address of the peer. Read from the socket on the first
@@ -159,7 +167,8 @@ public:
 		/// received meanwhile is kept apart. Called in the receive callback, not
 		/// where PollSet uses select(), not together with suspendUntilWritable()
 		/// and not while output is kept. The holder can call handleClose() and
-		/// handleException().
+		/// handleException(). A call of the output sent callback that is due is
+		/// dropped; the next send() causes a new one.
 
 	[[nodiscard]] bool appendReceivedOrRelease();
 		/// Appends the next part received since holdBuffer() to buffer() and
@@ -177,7 +186,8 @@ public:
 		/// Sets the callback that is called with what was received in buffer().
 		/// An exception of the callback closes the connection; with output kept and
 		/// no failed send, the connection ends after that output, as after
-		/// closeAfterResponse().
+		/// closeAfterResponse(). A failure of a call on socket() is logged as an
+		/// error: send through the connection.
 
 	void setCloseCallback(const CloseCallback& cb);
 		/// Sets the callback that is called once when the connection closes,
@@ -188,11 +198,23 @@ public:
 		///
 		/// What was discarded after closeAfterResponse() is not in buffer().
 		///
-		/// With output kept at the end of input, the callback is called after
-		/// that output is sent and the requests kept apart while suspended are
-		/// handled. After an exception of the receive callback with output kept,
-		/// the requests kept apart are dropped, and the callback is called when
-		/// the connection ends after that output.
+		/// With output kept at the end of input, or requests still to be passed on
+		/// after a suspension, the callback is called after that output is sent and
+		/// those requests are handled. After an exception of the receive callback
+		/// with output kept, the requests kept apart are dropped, and the callback
+		/// is called when the connection ends after that output.
+
+	void setOutputSentCallback(const OutputSentCallback& cb);
+		/// Sets the callback that is called on the reactor thread when the socket is
+		/// writable and all output of the sends since the last call is sent, also if the
+		/// socket took it at once. A stream sends one part per call and ends with a call
+		/// that sends nothing. Unlike after suspendUntilWritable(), the receive callback is
+		/// called meanwhile; with a suspension, further requests are kept apart until the
+		/// stream ends. If the connection closes before, the client can see a normal end of data.
+		///
+		/// Only for a non-blocking socket. Set it in the accept callback. Not called after
+		/// closeAfterResponse() or a failed send. An exception is handled as one of the
+		/// receive callback.
 
 	void setMaxPendingRequestSize(std::size_t size);
 		/// Sets the maximum number of bytes buffered while the request is
@@ -209,7 +231,7 @@ public:
 		/// On a non-blocking socket, never waits: what the socket does not take now
 		/// is kept and sent when it is writable, after the output kept earlier. While
 		/// output is kept, data that would exceed the maximum pending output size is
-		/// refused with an IOException: nothing of it is sent, and the connection
+		/// refused with an OutputLimitException: nothing of it is sent, and the connection
 		/// can be used as before, see waitForOutputSpace(); an exception that leaves
 		/// the receive callback ends the connection, see setRecvMessageCallback().
 		/// While nothing is kept, data of any size is taken.
@@ -254,21 +276,23 @@ public:
 
 	void setMaxReadsPerEvent(int reads);
 		/// Sets the number of reads of a non-blocking socket per readable event,
-		/// 16 by default. Data left on the network is reported again. reads must be
-		/// greater than 0.
+		/// 16 by default. Data left on the network is reported again. Also limits
+		/// what is passed on in one event when a suspension ends: this number of
+		/// parts of 4 KB. reads must be greater than 0.
 
 private:
 	class OutputWatch
-		/// The connections of one SocketReactor that keep output. Used on the thread
-		/// of that reactor only.
+		/// The connections of one SocketReactor that wait for a writable event. Used
+		/// on the thread of that reactor only.
 	{
 	public:
 		void add(const std::shared_ptr<TCPReactorServerConnection>& pConnection);
-			/// Adds a connection that starts to keep output.
+			/// Adds a connection that starts to wait for a writable event.
 
 		void check();
-			/// Closes the connections whose kept output makes no progress. Does
-			/// nothing if the last check was less than CHECK_INTERVAL ago.
+			/// Closes the connections that wait for a writable event longer than
+			/// their send timeout. Does nothing if the last check was less than
+			/// CHECK_INTERVAL ago.
 
 	private:
 		static constexpr Poco::Timespan::TimeDiff CHECK_INTERVAL = 100 * Poco::Timespan::MILLISECONDS;
@@ -285,15 +309,15 @@ private:
 
 	enum class CallbackError
 	{
-		DEFER,    /// handled by callRecvMessageCallback()
-		PROPAGATE /// thrown to the caller
+		SEND_KEPT_OUTPUT, /// the connection closes after its kept output
+		CLOSE             /// the connection closes at once
 	};
 
 	enum ReadResult
 	{
 		READ_DATA,    /// data was read; while suspended or held it is kept apart
 		READ_NOTHING, /// nothing to read at the moment
-		READ_CLOSED   /// the connection is closed, or only its kept output is left
+		READ_CLOSED   /// the connection is closed, or only what it keeps is left
 	};
 
 	struct DataBlock
@@ -317,7 +341,7 @@ private:
 
 	void setOutputWatch(std::shared_ptr<OutputWatch> pWatch);
 		/// Sets the list of the connections of the same reactor that closes a connection
-		/// whose kept output makes no progress for the send timeout of its socket.
+		/// that waits for a writable event longer than the send timeout of its socket.
 		/// Without one, the connection checks itself when the reactor is idle only.
 		/// Called before initialize().
 
@@ -334,15 +358,23 @@ private:
 		/// exception of the receive callback.
 
 	[[nodiscard]] ReadResult endOfInput();
-		/// Closes the connection, or leaves that to the end of the kept output.
+		/// Closes the connection, or leaves that to a writable event.
 
 	[[nodiscard]] ReadResult closeAtRequestLimit(bool discarding, bool holding);
 		/// Reports that the maximum pending request size is exceeded, and closes
 		/// the connection and its socket.
 
-	[[nodiscard]] ReadResult callRecvMessageCallback(const TcpReactorConnectionPtr& pThis);
-		/// Calls the receive callback. An exception of the callback while output is
-		/// kept and no send has failed ends the connection after that output.
+	[[nodiscard]] ReadResult callCallback(const RecvMessageCallback& callback, const TcpReactorConnectionPtr& pThis, CallbackError callbackError);
+		/// Calls the receive or the output sent callback. Logs an exception of the
+		/// callback and closes the connection, after its kept output if callbackError
+		/// allows it and no send has failed.
+
+	void closeFailed(std::exception_ptr pException);
+		/// Closes the connection, then logs the exception of one of its own reads or sends.
+
+	[[nodiscard]] bool socketFailed() const;
+		/// Returns true if a timeout or reset that a callback reports can come from
+		/// the connection. Called on the thread that runs the callback or holds buffer().
 
 	[[nodiscard]] ReadResult keepApart(std::string_view data, std::unique_lock<std::mutex>& lock);
 		/// Keeps data that was read while buffer() is held, or closes the connection at the limit.
@@ -374,21 +406,30 @@ private:
 	void keepData(std::string_view data);
 		/// Appends data to the kept output.
 
-	void startKeeping();
+	void expectOutputSent();
+		/// Starts to wait for the writable event that calls the output sent callback,
+		/// if one is set.
+
+	[[nodiscard]] bool waitsForWritable() const;
+		/// Returns true if output is kept, or a writable event passes on what is left
+		/// or calls the output sent callback.
+
+	void expectWritable();
 		/// Starts the progress clock and adds the observers and the watch entry when
-		/// the queue starts to keep output.
+		/// the connection starts to wait for a writable event.
 
 	void recordOutputProgress();
 		/// Restarts the progress clock of the kept output.
 
 	[[nodiscard]] bool outputStalled();
-		/// Returns true if output is kept, the socket has a send timeout, the
-		/// socket and its peer took nothing for that time and the socket is not
-		/// writable. A writable socket and a peer that reads restart the progress
-		/// clock.
+		/// Returns true if the connection waits for a writable event, the socket has
+		/// a send timeout, the socket and its peer took nothing for that time and the
+		/// socket is not writable. A writable socket and a peer that reads restart the
+		/// progress clock.
 
 	void closeIfStalled();
-		/// Closes the connection if its kept output makes no progress. Does not throw.
+		/// Closes the connection if it waits for a writable event longer than the
+		/// send timeout. Does not throw.
 
 	void waitAndSendKeptOutput();
 		/// Waits until the socket takes kept output, at most the send timeout each
@@ -412,6 +453,7 @@ private:
 	Poco::Net::StreamSocket   _socket;
 	RecvMessageCallback       _rcvCallback;
 	CloseCallback             _closeCallback;
+	OutputSentCallback        _outputSentCallback;
 	std::string               _buf;
 	std::size_t               _maxPendingRequestSize {0};
 	std::atomic<bool>         _closed {false};
@@ -423,6 +465,9 @@ private:
 	std::size_t               _discarded {0};
 	bool                      _suspended {false};
 		/// Not written while buffer() is held.
+	bool                      _outputSentPending {false};
+		/// The output sent callback has to be called. Not written while buffer()
+		/// is held.
 	std::deque<std::string>   _received;
 	std::size_t               _receivedSize {0};
 	mutable std::optional<SocketAddress> _peerAddress;
@@ -437,6 +482,7 @@ private:
 	bool                      _shutdownAfterOutput {false};
 	bool                      _inputEnded {false};
 	bool                      _outputFailed {false};
+	mutable bool              _addressFailed {false};
 	bool                      _watched {false};
 	Poco::Clock               _lastOutputProgress;
 	int                       _queuedOutput {0};

@@ -256,9 +256,11 @@ members are removed. The breaking changes below say what to write instead.
     not wait. A connection whose kept output makes no progress for the send timeout is closed.
   - GH #5378 <*Net*>: <*TCPReactorServerConnection*> has <*send()*> and <*sendFile()*>. On a
     non-blocking socket neither waits. While output is kept, <*send()*> refuses data that would
-    exceed the maximum pending output size; <*waitForOutputSpace()*> waits until it fits. While
-    nothing is kept, <*send()*> takes data of any size. Neither function is for a non-blocking
-    TLS connection.
+    exceed the maximum pending output size with an <*OutputLimitException*>;
+    <*waitForOutputSpace()*> waits until it fits. While nothing is kept, <*send()*> takes data of
+    any size. The callback of <*setOutputSentCallback()*> is called when all output is sent, to
+    send a long response in parts. <*send()*> and <*sendFile()*> are not for a non-blocking TLS
+    connection.
   - GH #5378 <*Net*>: <*SocketImpl::sendFile()*> on a non-blocking socket sends what the socket
     takes and returns without waiting. A non-blocking secure socket still throws a
     <*NetException*>.
@@ -732,6 +734,10 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5378 <*Poco::Net::TCPReactorServerConnection::handleClose()*> resets a connection that
     ends after its response or a failed send when it discards kept output. It removes all observers
     of the socket from the reactor, also those that the application has registered.
+  - GH #5378 <*Poco::Net::TCPReactorServerConnection*> logs a timeout or reset of a call on
+    <*socket()*> as an error, not at debug level, if the exception leaves the receive callback.
+    Send with <*send()*>, or catch the exception in the callback, which is the only way on a
+    non-blocking TLS connection.
   - GH #5378 <*Poco::Net::HTTPServer::stopAll()*> stops only the connections of its own server,
     also when servers share an <*HTTPRequestHandlerFactory*>: call it for each server. The
     connections of an <*HTTPServer*> ignore a <*serverStopped*> event from another sender.
@@ -823,8 +829,9 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5378 <*Poco::Net::TCPReactorServerConnection*> logs a connection that the peer has left
     (<*ENOTCONN*>, <*EPIPE*>) at debug level, not as an error. An error of a request or response
     that closes the connection is logged too, and the text at error level is
-    <*connection closed: ...*>, without <*on error*>, or <*receive callback failed, ...*> when the
-    kept output is still sent.
+    <*connection closed: ...*>, without <*on error*>, or <*callback failed, ...*> when the kept
+    output is still sent. A timeout or reset that a callback or request handler reports for
+    another reason, such as a database it uses, is an error.
   - GH #5378 <*Poco::Net::SocketImpl::sendFile()*> on a blocking socket throws
     <*TimeoutException*> when the send timeout ends, as <*sendBytes()*> does, not
     <*IOException*>, and continues after a signal. On Windows it reads the file and sends it in

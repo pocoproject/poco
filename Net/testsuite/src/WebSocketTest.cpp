@@ -913,14 +913,7 @@ void WebSocketTest::testWebSocketNB()
 	std::string payload("x");
 	n = ws.sendFrame(payload.data(), (int) payload.size());
 	assertTrue (n > 0);
-	if (ws.poll(1000000, Poco::Net::Socket::SELECT_READ))
-	{
-		n = ws.receiveFrame(buffer, sizeof(buffer), flags);
-		while (n < 0)
-		{
-			n = ws.receiveFrame(buffer, sizeof(buffer), flags);
-		}
-	}
+	n = receiveFrameNB(ws, [&] { return ws.receiveFrame(buffer, sizeof(buffer), flags); });
 	assertTrue (n == payload.size());
 	assertTrue (payload.compare(0, payload.size(), buffer, n) == 0);
 	assertTrue (flags == WebSocket::FRAME_TEXT);
@@ -931,14 +924,7 @@ void WebSocketTest::testWebSocketNB()
 	payload.assign(256000, 'z');
 	n = ws.sendFrame(payload.data(), (int) payload.size());
 	assertTrue (n > 0);
-	if (ws.poll(1000000, Poco::Net::Socket::SELECT_READ))
-	{
-		n = ws.receiveFrame(buffer, sizeof(buffer), flags);
-		while (n < 0)
-		{
-			n = ws.receiveFrame(buffer, sizeof(buffer), flags);
-		}
-	}
+	n = receiveFrameNB(ws, [&] { return ws.receiveFrame(buffer, sizeof(buffer), flags); });
 	assertTrue (n == payload.size());
 	assertTrue (payload.compare(0, payload.size(), buffer, n) == 0);
 	assertTrue (flags == WebSocket::FRAME_TEXT);

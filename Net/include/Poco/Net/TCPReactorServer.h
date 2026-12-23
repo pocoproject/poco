@@ -70,7 +70,8 @@ public:
 		/// that accepted it, whether a connection that has just been
 		/// accepted is taken. A connection that it declines is closed at
 		/// once and never served. The callback can set limits and callbacks
-		/// of the connection, which replace those of the server. Must be
+		/// of the connection, which replace those of the server; it must not
+		/// call send() or sendFile() on a non-blocking connection. Must be
 		/// called before start().
 
 	void setTimeoutCallback(const TimeoutCallback& cb);
