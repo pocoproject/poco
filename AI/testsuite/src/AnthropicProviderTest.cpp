@@ -17,6 +17,7 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
+#include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/SocketAddress.h"
@@ -27,7 +28,6 @@
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Crypto/EVPPKey.h"
 #include "Poco/Crypto/X509Certificate.h"
-#include "Poco/Bugcheck.h"
 #include "Poco/Environment.h"
 #include "Poco/Runnable.h"
 #endif
@@ -35,6 +35,7 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Stringifier.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Clock.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
@@ -49,6 +50,7 @@
 #include <atomic>
 #include <chrono>
 #include <fstream>
+#include <ios>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -151,6 +153,72 @@ namespace
 		pMessage->set("content", text);
 		request.messages.add(pMessage);
 		return request;
+	}
+
+
+	class PatientSession: public Poco::Net::HTTPClientSession
+		/// A session that sends the body of a request once the server has
+		/// begun to answer.
+	{
+	public:
+		using Poco::Net::HTTPClientSession::HTTPClientSession;
+
+	protected:
+		int write(const char* buffer, std::streamsize length) override;
+
+	private:
+		bool _hasWritten = false;
+	};
+
+
+	int PatientSession::write(const char* buffer, std::streamsize length)
+	{
+		if (_hasWritten) (void) socket().poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ);
+		_hasWritten = true;
+		return Poco::Net::HTTPClientSession::write(buffer, length);
+	}
+
+
+	class GlobalProxyGuard
+		/// Sets a global proxy that wants a sign-in while it lives, and then
+		/// puts back what there was.
+	{
+	public:
+		GlobalProxyGuard();
+		~GlobalProxyGuard();
+
+		GlobalProxyGuard(const GlobalProxyGuard&) = delete;
+		GlobalProxyGuard(GlobalProxyGuard&&) = delete;
+		GlobalProxyGuard& operator = (const GlobalProxyGuard&) = delete;
+		GlobalProxyGuard& operator = (GlobalProxyGuard&&) = delete;
+
+	private:
+		const Poco::Net::ProxyConfig _previous;
+	};
+
+
+	GlobalProxyGuard::GlobalProxyGuard():
+		_previous(Poco::Net::HTTPClientSession::getGlobalProxyConfig())
+	{
+		Poco::Net::ProxyConfig config;
+		config.host = "proxy.invalid";
+		config.username = "user";
+		config.password = "secret";
+		config.authMethod = Poco::Net::ProxyAuthentication::Digest;
+		Poco::Net::HTTPClientSession::setGlobalProxyConfig(config);
+	}
+
+
+	GlobalProxyGuard::~GlobalProxyGuard()
+	{
+		try
+		{
+			Poco::Net::HTTPClientSession::setGlobalProxyConfig(_previous);
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
 	}
 
 
@@ -1083,7 +1151,9 @@ void AnthropicProviderTest::testEarlyRefusal()
 void AnthropicProviderTest::testRefusalDuringUpload()
 {
 	// The server refuses a request and takes no more of it, but keeps the
-	// connection open: the refusal counts once the write has timed out.
+	// connection open: the refusal counts once the write has timed out, also
+	// when there is a global proxy, for other servers, that wants a sign-in.
+	const GlobalProxyGuard proxy;
 	CannedServer::Response response = CannedServer::makeResponse(413, "application/json", "{\"error\":{\"message\":\"No.\"}}");
 	response.answerBeforeBody = true;
 	response.pauseAt = response.body.size();
@@ -1091,7 +1161,10 @@ void AnthropicProviderTest::testRefusalDuringUpload()
 	CannedServer server(response);
 	AnthropicProvider::Params settings = params(server.baseUrl());
 	settings.timeout = 300ms;
-	AnthropicProvider provider(settings);
+	AnthropicProvider provider(settings, [](const Poco::URI& uri)
+	{
+		return std::make_unique<PatientSession>(uri.getHost(), uri.getPort());
+	});
 	Events events;
 	Cancellation cancellation;
 	assertTrue(provider.chat(userRequest(std::string(8*1024*1024, 'x')), events.callback(), cancellation).stopReason == StopReason::FAILURE);

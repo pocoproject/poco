@@ -51,12 +51,32 @@ namespace
 		/// failed a session reads no answer. This one sends nothing.
 	{
 	public:
-		using Poco::Net::HTTPClientSession::HTTPClientSession;
+		EarlyAnswerSession() = delete;
+
+		explicit EarlyAnswerSession(const Poco::Net::StreamSocket& socket);
+
+		[[nodiscard]] std::istream& receiveAnswer(const Poco::Net::HTTPRequest& request, Poco::Net::HTTPResponse& response);
+			/// Does what receiveResponse() does, for the answer to request.
 
 	protected:
 		int write(const char* buffer, std::streamsize length) override;
 			/// Drops what sending the request would write.
 	};
+
+
+	EarlyAnswerSession::EarlyAnswerSession(const Poco::Net::StreamSocket& socket):
+		Poco::Net::HTTPClientSession(socket)
+	{
+	}
+
+
+	std::istream& EarlyAnswerSession::receiveAnswer(const Poco::Net::HTTPRequest& request, Poco::Net::HTTPResponse& response)
+	{
+		// A session reads an answer only after a request. sendRequest() would
+		// sign in to the global proxy, and read the answer as that of the proxy.
+		sendRequestImpl(request);
+		return receiveResponse(response);
+	}
 
 
 	int EarlyAnswerSession::write(const char*, std::streamsize length)
@@ -241,10 +261,7 @@ std::istream* ProviderCall::receiveEarly()
 		// write fail: no answer is worth waiting for.
 		if (!_pSession->socket().poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ)) return nullptr;
 		auto pAnswer = std::make_unique<EarlyAnswerSession>(_pSession->socket());
-		// A session reads an answer only after a request.
-		Poco::Net::HTTPRequest request(_request);
-		(void) pAnswer->sendRequest(request);
-		std::istream& stream = pAnswer->receiveResponse(_response);
+		std::istream& stream = pAnswer->receiveAnswer(_request, _response);
 		(void) _pSession->detachSocket();
 		_pSession = std::move(pAnswer);
 		return &stream;
