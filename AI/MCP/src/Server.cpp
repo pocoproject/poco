@@ -188,6 +188,12 @@ namespace
 		static const std::string PROGRESS_TOKEN("progressToken");
 
 		const Poco::JSON::Object::Ptr pMeta = pParams != nullptr ? pParams->getObject(META) : Poco::JSON::Object::Ptr();
+		if (pMeta == nullptr && pParams != nullptr && pParams->isObject(META))
+		{
+			// An object held by value. Taken as missing, it would make an
+			// initialize that of a client of an earlier revision.
+			return invalidParams(id, "The _meta must be an object");
+		}
 		const Poco::Dynamic::Var version = pMeta != nullptr ? pMeta->get(VERSION) : Poco::Dynamic::Var();
 		if (method == "initialize" && !version.isString())
 		{

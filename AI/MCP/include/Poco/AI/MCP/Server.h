@@ -255,7 +255,8 @@ public:
 		/// The message holds its objects and arrays as the parser does, by
 		/// Poco::JSON::Object::Ptr and Poco::JSON::Array::Ptr. A request that
 		/// holds one by value where the server reads an object or an array
-		/// gets an INVALID_PARAMS reply.
+		/// gets an INVALID_PARAMS reply. Only what the client capabilities
+		/// hold is taken in both forms.
 
 	[[nodiscard]] ListenResult listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink& sink, std::size_t maxSubscriptions = NO_SUBSCRIPTION_LIMIT);
 		/// Ingress of a transport that can keep a request open: for a

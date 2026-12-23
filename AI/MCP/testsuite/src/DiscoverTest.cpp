@@ -309,6 +309,12 @@ void DiscoverTest::testObjectsHeldByValue()
 
 	Object::Ptr pRequest = request(Id(3), "tools/list");
 	holdByValue(pRequest->getObject("params"), "_meta");
+	pReply = server.handle(pRequest);
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
+	assertEqual(std::string("The _meta must be an object"), pReply->getObject("error")->getValue<std::string>("message"));
+	// Without _meta, initialize is the request of an earlier revision.
+	pRequest = request(Id(6), "initialize");
+	holdByValue(pRequest->getObject("params"), "_meta");
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
 
 	pRequest = request(Id(4), "tools/list");
