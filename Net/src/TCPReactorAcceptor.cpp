@@ -1,9 +1,46 @@
 #include "Poco/Net/TCPReactorAcceptor.h"
 #include "Poco/ErrorHandler.h"
 #include <atomic>
+#include <utility>
 
 
 namespace Poco::Net {
+
+
+class TCPReactorAcceptor::WorkerReactor final: public SocketReactor
+	/// Checks the time limits of its connections also when no socket is ready.
+{
+public:
+	explicit WorkerReactor(ConnectionWatchPtr pWatch);
+	WorkerReactor() = delete;
+
+	[[nodiscard]] const ConnectionWatchPtr& watch() const;
+
+protected:
+	void onTimeout() override;
+
+private:
+	const ConnectionWatchPtr _pWatch;
+};
+
+
+TCPReactorAcceptor::WorkerReactor::WorkerReactor(ConnectionWatchPtr pWatch):
+	_pWatch(std::move(pWatch))
+{
+}
+
+
+const TCPReactorAcceptor::ConnectionWatchPtr& TCPReactorAcceptor::WorkerReactor::watch() const
+{
+	return _pWatch;
+}
+
+
+void TCPReactorAcceptor::WorkerReactor::onTimeout()
+{
+	_pWatch->check();
+	SocketReactor::onTimeout();
+}
 
 
 TCPReactorAcceptor::TCPReactorAcceptor(Poco::Net::ServerSocket& socket, Poco::Net::SocketReactor& reactor,
@@ -20,16 +57,17 @@ TCPReactorAcceptor::TCPReactorAcceptor(Poco::Net::ServerSocket& socket, Poco::Ne
 		_threadPool = std::make_shared<Poco::ThreadPool>("TCPRW", workerThreads, workerThreads);
 		for (int i = 0; i < workerThreads; i++)
 		{
-			std::shared_ptr<SocketReactor> workerReactor(std::make_shared<SocketReactor>());
-			_workerReactors.push_back(workerReactor);
-			_workerWatches.push_back(std::make_shared<TCPReactorServerConnection::OutputWatch>());
-			_threadPool->start(*workerReactor);
+			const auto pWorkerReactor = std::make_shared<WorkerReactor>(std::make_shared<TCPReactorServerConnection::ConnectionWatch>());
+			_workerReactors.push_back(pWorkerReactor);
+			_threadPool->start(*pWorkerReactor);
 		}
 	}
 	else
 	{
 		_useSelfReactor = true;
-		_pSelfWatch = std::make_shared<TCPReactorServerConnection::OutputWatch>();
+		_pSelfWatch = std::make_shared<TCPReactorServerConnection::ConnectionWatch>();
+		_selfReactor.addEventHandler(_serverSocket,
+			NObserver<TCPReactorAcceptor, TimeoutNotification>(*this, &TCPReactorAcceptor::onTimeout));
 	}
 }
 
@@ -44,11 +82,8 @@ void TCPReactorAcceptor::stop()
 	{
 		return;
 	}
-	if (_timeoutCallback)
-	{
-		_selfReactor.removeEventHandler(_serverSocket,
-			NObserver<TCPReactorAcceptor, TimeoutNotification>(*this, &TCPReactorAcceptor::onTimeout));
-	}
+	_selfReactor.removeEventHandler(_serverSocket,
+		NObserver<TCPReactorAcceptor, TimeoutNotification>(*this, &TCPReactorAcceptor::onTimeout));
 	for (auto& worker : _workerReactors)
 	{
 		worker->stop();
@@ -61,6 +96,8 @@ void TCPReactorAcceptor::stop()
 
 void TCPReactorAcceptor::onAccept(const AutoPtr<ReadableNotification>& pNf)
 {
+	const ConnectionWatchPtr pWatch = _pSelfWatch;
+
 	// An exception escaping the accept path is re-dispatched by the reactor
 	// as an ErrorNotification broadcast, closing every connection registered
 	// for it on this reactor (all of them in self-reactor mode). Accept
@@ -69,8 +106,6 @@ void TCPReactorAcceptor::onAccept(const AutoPtr<ReadableNotification>& pNf)
 	// like TCPServer::run() does.
 	try
 	{
-		// Rounds that only accept still close the connections whose output stalls.
-		if (_pSelfWatch != nullptr) _pSelfWatch->check();
 		SocketAcceptor<TCPReactorServerConnection>::onAccept(pNf);
 	}
 	catch (Poco::Exception& exc)
@@ -85,6 +120,9 @@ void TCPReactorAcceptor::onAccept(const AutoPtr<ReadableNotification>& pNf)
 	{
 		ErrorHandler::handle();
 	}
+	// Rounds that only accept still close the connections that have passed their time limit.
+	// Comes last: a close callback can destroy this acceptor.
+	if (pWatch != nullptr) pWatch->check();
 }
 
 void TCPReactorAcceptor::setTimeoutCallback(const TimeoutCallback& cb)
@@ -99,6 +137,7 @@ void TCPReactorAcceptor::setTimeoutCallback(const TimeoutCallback& cb)
 
 void TCPReactorAcceptor::onTimeout(const AutoPtr<TimeoutNotification>&)
 {
+	const ConnectionWatchPtr pWatch = _pSelfWatch;
 	try
 	{
 		if (_timeoutCallback) _timeoutCallback();
@@ -115,6 +154,8 @@ void TCPReactorAcceptor::onTimeout(const AutoPtr<TimeoutNotification>&)
 	{
 		ErrorHandler::handle();
 	}
+	// Comes last: a close callback can destroy this acceptor.
+	if (pWatch != nullptr) pWatch->check();
 }
 
 SocketReactor& TCPReactorAcceptor::reactor()
@@ -123,7 +164,7 @@ SocketReactor& TCPReactorAcceptor::reactor()
 }
 
 
-std::pair<SocketReactor&, TCPReactorAcceptor::OutputWatchPtr> TCPReactorAcceptor::nextReactor()
+std::pair<SocketReactor&, TCPReactorAcceptor::ConnectionWatchPtr> TCPReactorAcceptor::nextReactor()
 {
 	if (_useSelfReactor)
 	{
@@ -131,7 +172,7 @@ std::pair<SocketReactor&, TCPReactorAcceptor::OutputWatchPtr> TCPReactorAcceptor
 	}
 	static std::atomic_uint index(0);
 	const std::size_t i = index++ % _workerReactors.size();
-	return {*_workerReactors[i], _workerWatches[i]};
+	return {*_workerReactors[i], _workerReactors[i]->watch()};
 }
 
 
@@ -162,7 +203,7 @@ TCPReactorServerConnection* TCPReactorAcceptor::createServiceHandler(Poco::Net::
 	tmpConnPtr->setCloseCallback(_closeCallback);
 	tmpConnPtr->setMaxPendingRequestSize(_pParams->getMaxPendingRequestSize());
 	tmpConnPtr->setMaxPendingOutputSize(_pParams->getMaxPendingOutputSize());
-	tmpConnPtr->setOutputWatch(std::move(pWatch));
+	tmpConnPtr->setConnectionWatch(std::move(pWatch));
 	// A connection that the accept callback declines dies here with its
 	// socket: it is never served.
 	if (_acceptCallback && !_acceptCallback(tmpConnPtr)) return nullptr;

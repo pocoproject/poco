@@ -14,8 +14,11 @@
 #include "Poco/Timespan.h"
 #include "Poco/Types.h"
 #include <algorithm>
+#include <chrono>
 #include <exception>
+#include <iterator>
 #include <limits>
+#include <memory>
 #include <utility>
 
 namespace Poco::Net {
@@ -40,8 +43,14 @@ constexpr std::streamsize MAX_FILE_SEND = 4*1024*1024;
 // keeps a peer that is still there and sending from holding up the close.
 constexpr int MAX_READS_ON_ERROR = 4096;
 
+// The time a client has after the last response: without sending anything, and in all.
+constexpr std::chrono::seconds DISCARD_TIMEOUT {5};
+constexpr std::chrono::seconds MAX_DISCARD_TIME {30};
+
 constexpr const char* EARLIER_SEND_FAILED = "an earlier send on the connection failed";
 constexpr const char* SEND_TIMED_OUT = "the socket took no output within the send timeout";
+constexpr const char* INPUT_TIMED_OUT = "the awaited input did not arrive within the input timeout";
+constexpr const char* CLOSE_TIMED_OUT = "the client did not close the connection after the last response";
 
 
 namespace
@@ -64,10 +73,11 @@ namespace
 	// server and logged at debug; anything else stays at error, so that alerting
 	// can rely on it. Without a failed socket operation, the same exceptions come
 	// from the application.
-	void logClosed(std::exception_ptr pException, const std::string& what, bool socketFailed)
+	void logClosed(std::exception_ptr pException, const char* pWhat, bool socketFailed)
 	{
 		try
 		{
+			const std::string what(pWhat);
 			Poco::Logger& log = Poco::Logger::get("Poco.Net.TCPReactorServer");
 			try
 			{
@@ -109,32 +119,39 @@ namespace
 }
 
 
-void TCPReactorServerConnection::OutputWatch::add(const std::shared_ptr<TCPReactorServerConnection>& pConnection)
+void TCPReactorServerConnection::ConnectionWatch::add(const std::shared_ptr<TCPReactorServerConnection>& pConnection)
 {
-	_connections.push_back(pConnection);
-	pConnection->_watched = true;
+	std::lock_guard<std::mutex> lock(_mutex);
+	_added.push_back(pConnection);
 }
 
 
-void TCPReactorServerConnection::OutputWatch::check()
+void TCPReactorServerConnection::ConnectionWatch::check()
 {
-	if (_connections.empty()) return;
 	const Poco::Clock now;
 	if (now - _lastCheck < CHECK_INTERVAL) return;
 	_lastCheck = now;
-	// A close callback can add connections; the walk reaches them too.
-	std::size_t kept = 0;
-	for (std::size_t i = 0; i < _connections.size(); ++i)
+	try
 	{
-		const std::shared_ptr<TCPReactorServerConnection> pConnection = _connections[i].lock();
-		if (pConnection == nullptr) continue;
-		pConnection->closeIfStalled();
-		pConnection->_watched = !pConnection->_closed && pConnection->waitsForWritable();
-		if (!pConnection->_watched) continue;
-		if (kept != i) _connections[kept] = std::move(_connections[i]);
-		++kept;
+		{
+			std::lock_guard<std::mutex> lock(_mutex);
+			std::ranges::move(_added, std::back_inserter(_connections));
+			_added.clear();
+		}
+		// A close callback that opens a connection adds it to _added only.
+		std::erase_if(_connections, [](const std::weak_ptr<TCPReactorServerConnection>& pWatched)
+		{
+			const std::shared_ptr<TCPReactorServerConnection> pConnection = pWatched.lock();
+			if (pConnection == nullptr) return true;
+			pConnection->closeAtLimit();
+			return pConnection->_closed.load();
+		});
 	}
-	_connections.resize(kept);
+	catch (...)
+	{
+		// The reactor would close every connection for it.
+		Poco::ErrorHandler::handle(std::current_exception());
+	}
 }
 
 
@@ -172,11 +189,14 @@ void TCPReactorServerConnection::initialize()
 	// ShutdownNotification is dispatched when the reactor stops; without it
 	// the connection (and its socket) outlives the reactor's run loop.
 	addObserver(&TCPReactorServerConnection::onShutdown);
+	// A connection watch is checked by its owner when the reactor is idle.
+	if (_pConnectionWatch == nullptr) addObserver(&TCPReactorServerConnection::onTimeout);
 	// Without a registered ErrorNotification observer the reactor's error
 	// dispatch is dropped by the NotificationCenter, so socket errors would
 	// surface only when a later read fails.
 	addObserver(&TCPReactorServerConnection::onError);
 	addObserver(&TCPReactorServerConnection::onRead);
+	if (_pConnectionWatch != nullptr) _pConnectionWatch->add(shared_from_this());
 }
 
 void TCPReactorServerConnection::onRead(const AutoPtr<ReadableNotification>& pNf)
@@ -192,7 +212,7 @@ void TCPReactorServerConnection::onRead(const AutoPtr<ReadableNotification>& pNf
 	// does so for an exception of the receive callback.
 	try
 	{
-		if (closedByOutputWatch()) return;
+		if (closedByConnectionWatch()) return;
 		if (_socket.getBlocking())
 		{
 			// One read per event: a second one could wait for data that is
@@ -206,18 +226,26 @@ void TCPReactorServerConnection::onRead(const AutoPtr<ReadableNotification>& pNf
 		else
 		{
 			int reads = 0;
-			while (readSome(CallbackError::SEND_KEPT_OUTPUT) == READ_DATA)
+			ReadResult result;
+			while ((result = readSome(CallbackError::SEND_KEPT_OUTPUT)) == READ_DATA)
 			{
 				// What is left on the network after the last read allowed is
 				// signalled again. What a TLS socket holds is not, so that
 				// has to be read now.
 				if (++reads >= _maxReadsPerEvent && !socketHoldsData()) break;
 			}
+			// Parts of a TLS record do not reach the callback, and make the socket
+			// readable for each check. The first ones can have arrived in time.
+			if (result == READ_NOTHING && passedLimit() != nullptr)
+			{
+				if (_inputOverdue) closeAtLimit();
+				else _inputOverdue = true;
+			}
 		}
 	}
 	catch (...)
 	{
-		closeFailed(std::current_exception());
+		closeFailed(std::current_exception(), true);
 	}
 }
 
@@ -230,7 +258,7 @@ void TCPReactorServerConnection::onWritable(const AutoPtr<WritableNotification>&
 		// The observers hold the connection; pThis keeps it for
 		// the callbacks, which may close it.
 		const TcpReactorConnectionPtr pThis = shared_from_this();
-		if (closedByOutputWatch()) return;
+		if (closedByConnectionWatch()) return;
 		sendKeptOutput();
 		if (!_output.empty()) return;
 		poco_assert_dbg (_pendingOutputSize == 0);
@@ -277,26 +305,30 @@ void TCPReactorServerConnection::onWritable(const AutoPtr<WritableNotification>&
 	}
 	catch (...)
 	{
-		closeFailed(std::current_exception());
+		closeFailed(std::current_exception(), true);
 	}
 }
 
 void TCPReactorServerConnection::handleException(std::exception_ptr pException)
 {
-	const bool failed = socketFailed();
-	// Close FIRST: the leak/hot-spin fix must run even if logging throws.
-	// handleClose() may already have destroyed this, so what follows
-	// touches only the exception, never a member.
-	handleClose();
-	logClosed(std::move(pException), "connection closed", failed);
+	closeFailed(std::move(pException), socketFailed());
 }
 
 
-void TCPReactorServerConnection::closeFailed(std::exception_ptr pException)
+void TCPReactorServerConnection::closeFailed(std::exception_ptr pException, bool socketFailed) noexcept
 {
-	// Closed first, as in handleException().
-	handleClose();
-	logClosed(std::move(pException), "connection closed", true);
+	// Close FIRST: the leak/hot-spin fix must run even if logging throws.
+	// handleClose() may already have destroyed this, so what follows
+	// touches only the exception, never a member.
+	try
+	{
+		handleClose();
+	}
+	catch (...)
+	{
+		Poco::ErrorHandler::handle(std::current_exception());
+	}
+	logClosed(std::move(pException), "connection closed", socketFailed);
 }
 
 
@@ -315,7 +347,7 @@ void TCPReactorServerConnection::onError(const AutoPtr<ErrorNotification>& pNf)
 	// the ErrorHandler.
 	try
 	{
-		if (closedByOutputWatch()) return;
+		if (closedByConnectionWatch()) return;
 		// What the peer sent before it closed or was lost is still there to
 		// be read. Where the poll reports a hang-up as an error, it comes
 		// together with the last of the data. A blocking socket is read
@@ -355,17 +387,7 @@ void TCPReactorServerConnection::onShutdown(const AutoPtr<ShutdownNotification>&
 
 void TCPReactorServerConnection::onTimeout(const AutoPtr<TimeoutNotification>& pNf)
 {
-	// The reactor dispatches this outside its per-socket catch, where an
-	// exception would close every connection of the reactor.
-	try
-	{
-		if (_pOutputWatch != nullptr) _pOutputWatch->check();
-		else closeIfStalled();
-	}
-	catch (...)
-	{
-		Poco::ErrorHandler::handle(std::current_exception());
-	}
+	closeAtLimit();
 }
 
 
@@ -395,7 +417,11 @@ TCPReactorServerConnection::ReadResult TCPReactorServerConnection::readSome(Call
 	if (state == BufferState::HELD) return keepApart(data, lock);
 	if (lock.owns_lock()) lock.unlock();
 	const bool discarding = (state == BufferState::DISCARD);
-	if (discarding) _discarded += data.size();
+	if (discarding)
+	{
+		_discarded += data.size();
+		restartInputTime();
+	}
 	// While suspended, and until what was received then has been passed on,
 	// what is read is kept apart from the buffer.
 	const bool holding = !discarding && (_suspended || !_received.empty());
@@ -492,6 +518,9 @@ TCPReactorServerConnection::ReadResult TCPReactorServerConnection::callCallback(
 		logClosed(std::move(pException), "callback failed, the connection closes after its kept output", socketFailed());
 		return READ_CLOSED;
 	}
+	// The connection watch checks before a read: a peer that sends a little for
+	// each check would keep the connection open.
+	if (_bufferState.load(std::memory_order_acquire) == BufferState::REACTOR && _inputTimeout >= 0) closeAtLimit();
 	return _closed ? READ_CLOSED : READ_DATA;
 }
 
@@ -590,10 +619,15 @@ void TCPReactorServerConnection::closeAfterResponse()
 
 	// A response without a length and its handler may both end the connection.
 	if (_bufferState.load(std::memory_order_acquire) == BufferState::DISCARD) return;
+	setInputTimeout(DISCARD_TIMEOUT);
 	// False while buffer() is held, so that a holder does not write them.
 	if (_suspended) _suspended = false;
 	if (_outputSentPending) _outputSentPending = false;
-	if (_output.empty()) shutdownSending();
+	if (_output.empty())
+	{
+		recordOutputProgress();
+		shutdownSending();
+	}
 	else _shutdownAfterOutput = true;
 	// Last: in DISCARD state the reactor thread may close the socket.
 	std::lock_guard<std::mutex> lock(_bufferMutex);
@@ -881,16 +915,30 @@ void TCPReactorServerConnection::setMaxReadsPerEvent(int reads)
 }
 
 
-void TCPReactorServerConnection::setOutputWatch(std::shared_ptr<OutputWatch> pWatch)
+void TCPReactorServerConnection::setInputTimeout(const Poco::Timespan& timeout)
 {
-	_pOutputWatch = std::move(pWatch);
+	_inputTimeout = timeout;
+	restartInputTime();
 }
 
 
-bool TCPReactorServerConnection::closedByOutputWatch()
+void TCPReactorServerConnection::restartInputTime()
 {
-	if (_pOutputWatch == nullptr) return false;
-	_pOutputWatch->check();
+	_inputStart.update();
+	_inputOverdue = false;
+}
+
+
+void TCPReactorServerConnection::setConnectionWatch(std::shared_ptr<ConnectionWatch> pWatch)
+{
+	_pConnectionWatch = std::move(pWatch);
+}
+
+
+bool TCPReactorServerConnection::closedByConnectionWatch()
+{
+	if (_pConnectionWatch == nullptr) return false;
+	_pConnectionWatch->check();
 	return _closed;
 }
 
@@ -977,14 +1025,6 @@ void TCPReactorServerConnection::expectWritable()
 	_outputTimeout = _socket.getSendTimeout();
 	recordOutputProgress();
 	addWritableObserver();
-	// Without a send timeout the output never stalls.
-	if (_outputTimeout <= 0) return;
-	if (!_timeoutObserved)
-	{
-		addObserver(&TCPReactorServerConnection::onTimeout);
-		_timeoutObserved = true;
-	}
-	if (_pOutputWatch != nullptr && !_watched) _pOutputWatch->add(shared_from_this());
 }
 
 
@@ -995,40 +1035,49 @@ void TCPReactorServerConnection::recordOutputProgress()
 }
 
 
-bool TCPReactorServerConnection::outputStalled()
+const char* TCPReactorServerConnection::passedLimit()
 {
-	if (!waitsForWritable() || _outputTimeout <= 0) return false;
-	// A writable socket drains in its next event: time the reactor thread
-	// spent elsewhere is no stall.
-	const bool timeoutPassed = _lastOutputProgress.isElapsed(_outputTimeout.totalMicroseconds());
-	if (queuedOutput(_socket) < _queuedOutput || (timeoutPassed && _socket.poll(Poco::Timespan(0), Socket::SELECT_WRITE)))
+	// Loaded first: it makes visible what the last owner of buffer() wrote. A holder can still be writing.
+	const BufferState state = _bufferState.load(std::memory_order_acquire);
+	if (state == BufferState::HELD) return nullptr;
+	const Poco::Clock now;
+	if (waitsForWritable())
 	{
-		recordOutputProgress();
-		return false;
+		// Without a send timeout the output never stalls.
+		if (_outputTimeout <= 0) return nullptr;
+		// A writable socket drains in its next event: time the reactor thread
+		// spent elsewhere is no stall.
+		const bool timeoutPassed = now - _lastOutputProgress >= _outputTimeout.totalMicroseconds();
+		if (queuedOutput(_socket) < _queuedOutput || (timeoutPassed && _socket.poll(Poco::Timespan(0), Socket::SELECT_WRITE)))
+		{
+			recordOutputProgress();
+			return nullptr;
+		}
+		return timeoutPassed ? SEND_TIMED_OUT : nullptr;
 	}
-	return timeoutPassed;
+	const bool discarding = (state == BufferState::DISCARD);
+	if (discarding && now - _lastOutputProgress >= Poco::Timespan(MAX_DISCARD_TIME).totalMicroseconds()) return CLOSE_TIMED_OUT;
+	if (_suspended || _inputTimeout < 0 || now - _inputStart < _inputTimeout.totalMicroseconds()) return nullptr;
+	// Data that waits is still read: the reactor thread was busy.
+	if (socketHoldsData() || _socket.poll(Poco::Timespan(0), Socket::SELECT_READ)) return nullptr;
+	return discarding ? CLOSE_TIMED_OUT : INPUT_TIMED_OUT;
 }
 
 
-void TCPReactorServerConnection::closeIfStalled()
+void TCPReactorServerConnection::closeAtLimit() noexcept
 {
-	std::exception_ptr pError;
 	try
 	{
-		if (_closed || !outputStalled()) return;
-		pError = std::make_exception_ptr(Poco::TimeoutException(SEND_TIMED_OUT));
+		if (_closed) return;
+		const char* pLimit = passedLimit();
+		if (pLimit == nullptr) return;
+		// A blocking TLS socket would wait for the close message of the client.
+		if (_socket.secure()) _socket.setBlocking(false);
+		throw Poco::TimeoutException(pLimit);
 	}
 	catch (...)
 	{
-		pError = std::current_exception();
-	}
-	try
-	{
-		closeFailed(pError);
-	}
-	catch (...)
-	{
-		Poco::ErrorHandler::handle(std::current_exception());
+		closeFailed(std::current_exception(), true);
 	}
 }
 
@@ -1093,6 +1142,7 @@ void TCPReactorServerConnection::sendKeptOutput()
 		_outputFailed = true;
 		throw;
 	}
+	restartInputTime();
 }
 
 
