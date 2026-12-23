@@ -54,56 +54,13 @@ class AIMCPHTTP_API OAuthClient
 	/// has expired, and authorize() when the server answers 401, or 403 for
 	/// a token whose scope does not suffice.
 	///
-	/// authorize() then does the following:
-	///
-	///   - It reads the protected resource metadata of the server (RFC
-	///     9728), from the URL the WWW-Authenticate header of the answer
-	///     names, or else from the well-known URLs of the endpoint, first
-	///     the one with its query. If the URL that gave the metadata before
-	///     (Tokens::resourceMetadataURL) is out of order, and the client has
-	///     a refresh token, the authorization ends and leaves it: the next
-	///     URL may have the metadata of another resource. After forget(), or
-	///     without a refresh token, the client goes on to that URL. The
-	///     resource the metadata names must be the endpoint, or one it lies
-	///     under, with no parameter in its query that the endpoint lacks.
-	///     Metadata without a resource is taken as that of the endpoint,
-	///     although RFC 9728, section 3.3, has a client refuse it.
-	///   - It reads the metadata of the first authorization server the
-	///     resource names (RFC 8414, or OpenID Connect Discovery), whose
-	///     issuer must be the one the resource named, and which must support
-	///     PKCE with S256. The client drops the tokens it has if they are
-	///     from another authorization server, and a client id it registered
-	///     itself with another one, whatever comes of the authorization: a
-	///     refresh token goes to no server but its issuer.
-	///   - It gets a client id: one the application registered beforehand
-	///     with that authorization server, or the URL of the application's
-	///     client id metadata document where the server takes those, or one
-	///     from dynamic client registration (RFC 7591). The registration
-	///     names the scopes the client asks for and the others the metadata
-	///     of the resource lists, as a server may hold the client to them;
-	///     if the server refuses it, those the client asks for, or none. The
-	///     client registers with a secret only where the server lists the
-	///     ways to name oneself to its token endpoint, and all need one. The
-	///     client registers itself again when it needs a scope it did not
-	///     name, or another redirect URI than the one it named. It goes on
-	///     using the old client id, for which alone its refresh token is
-	///     good, until it has tokens for the new one. The client also
-	///     registers itself again if the token endpoint does not know the
-	///     client id from its registration any more. The
-	///     authorization endpoint only shows the user an error page then:
-	///     after an authorization the browser did not come back from, the
-	///     client registers itself again as well, ever more rarely while
-	///     that goes on, unless it has a refresh token for the client id.
-	///   - It asks for a refresh of the tokens it has, where it has a
-	///     refresh token. If it has none, or the authorization server
-	///     refuses it, it has the authorization handler of the application
-	///     take the user to the authorization server, checks the state and
-	///     the issuer (RFC 9207) of the answer, and trades the authorization
-	///     code for tokens. A refresh that fails without being refused, as
-	///     with a server that is out of order for a moment, ends the
-	///     authorization and leaves the refresh token for the next one. An
-	///     answer with the status 400 or 401 refuses it also without an
-	///     error code, one with 403 only with one.
+	/// authorize() reads the metadata of the MCP server (RFC 9728) and of the
+	/// authorization server that it names (RFC 8414, or OpenID Connect
+	/// Discovery), and gets a client id if it has none. Then it asks for a
+	/// refresh of the tokens it has, or has the authorization handler of the
+	/// application take the user to the authorization server. The overview
+	/// page of AI/MCP describes these steps, and what the client does when
+	/// one of them fails.
 	///
 	/// Every request to the authorization server names the MCP server as
 	/// the resource the token is for (RFC 8707), as the metadata names it. A
