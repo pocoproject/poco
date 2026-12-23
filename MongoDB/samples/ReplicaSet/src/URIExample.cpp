@@ -80,7 +80,7 @@ int main(int argc, char** argv)
 
 		std::cout << "Read Preference:  " << rs.readPreference().toString() << std::endl;
 
-		std::cout << "Seed Servers:     ";
+		std::cout << "Servers:          ";
 		TopologyDescription topology = rs.topology();
 		std::vector<ServerDescription> servers = topology.servers();
 		for (size_t i = 0; i < servers.size(); ++i)

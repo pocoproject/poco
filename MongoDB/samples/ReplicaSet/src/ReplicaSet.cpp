@@ -231,7 +231,6 @@ void failoverExample()
 		ReplicaSetConnection::Ptr rsConn = new ReplicaSetConnection(rs, ReadPreference(ReadPreference::PrimaryPreferred));
 
 		std::cout << "Using ReplicaSetConnection: safe reads are re-sent, an insert only after a not-primary reply" << std::endl;
-		std::cout << "Initial connection: " << rsConn->address().toString() << std::endl;
 		std::cout << std::endl;
 
 		// Perform multiple operations
