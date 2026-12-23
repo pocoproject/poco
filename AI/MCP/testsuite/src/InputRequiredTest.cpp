@@ -28,6 +28,7 @@
 #include <chrono>
 #include <map>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -608,6 +609,11 @@ void InputRequiredTest::testRequestStateSigner()
 	// A signer with the same key takes it, e.g. on another server.
 	const RequestStateSigner other("a key of the test");
 	assertEqual(2, other.verify(state, "greet", alice)->getValue<int>("round"));
+
+	// So does a copy, while no assignment gives a signer another key.
+	const RequestStateSigner copy(signer);
+	assertEqual(2, copy.verify(state, "greet", alice)->getValue<int>("round"));
+	static_assert(!std::is_copy_assignable_v<RequestStateSigner> && !std::is_move_assignable_v<RequestStateSigner>);
 
 	// A request of the first round carries no state.
 	assertTrue(signer.verify("", "greet", alice).isNull());

@@ -49,7 +49,8 @@ class AIMCP_API RequestStateSigner
 	/// share the empty principal.
 	///
 	/// Servers behind a load balancer share one key. A signer does not change
-	/// after construction; one serves all threads.
+	/// after construction: it can be copied, but not assigned, and one serves
+	/// all threads.
 {
 public:
 	static constexpr std::size_t KEY_SIZE = 32;
@@ -69,9 +70,6 @@ public:
 		///
 		/// Throws Poco::InvalidArgumentException if the key is shorter than
 		/// MIN_KEY_SIZE.
-
-	~RequestStateSigner();
-		/// Destroys the signer.
 
 	[[nodiscard]] std::string sign(const Poco::JSON::Object::Ptr& state, const std::string& purpose, const RequestContext& context) const;
 		/// Returns the request state for a JSON object, signed for the
@@ -100,8 +98,8 @@ public:
 private:
 	[[nodiscard]] std::string signature(const std::string& payload, const std::string& purpose, const RequestContext& context) const;
 
-	std::string _key;
-	std::chrono::milliseconds _lifetime;
+	const std::string _key;
+	const std::chrono::milliseconds _lifetime;
 };
 
 

@@ -89,9 +89,6 @@ RequestStateSigner::RequestStateSigner(const std::string& key, std::chrono::mill
 }
 
 
-RequestStateSigner::~RequestStateSigner() = default;
-
-
 std::string RequestStateSigner::sign(const Poco::JSON::Object::Ptr& state, const std::string& purpose, const RequestContext& context) const
 {
 	if (state == nullptr)
