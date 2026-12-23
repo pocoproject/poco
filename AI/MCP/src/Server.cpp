@@ -849,9 +849,17 @@ Poco::JSON::Object::Ptr Server::failed(const Id& id, const std::string& method, 
 	/// The reply to a request that failed for a reason the client has no
 	/// business to know: the reason goes to the log.
 {
-	// The reason may quote the client, or another server: escaped, it stays
-	// one entry of the log.
-	Impl::log(settings().loggerName, Poco::Message::PRIO_ERROR, "MCP request %s failed: %s", method, Poco::toJSON(what, 0));
+	try
+	{
+		// The reason may quote the client, or another server: escaped, it stays
+		// one entry of the log.
+		Impl::log(settings().loggerName, Poco::Message::PRIO_ERROR, "MCP request %s failed: %s", method, Poco::toJSON(what, 0));
+	}
+	catch (...)
+	{
+		// The request is answered also when there is no memory to escape the
+		// reason, which may be long.
+	}
 	return Response::error(id, ErrorCode::INTERNAL_ERROR, "Internal error");
 }
 
