@@ -57,14 +57,10 @@ Cancellation::Request::~Request()
 }
 
 
-Cancellation::Cancellation()
-{
-}
+Cancellation::Cancellation() = default;
 
 
-Cancellation::~Cancellation()
-{
-}
+Cancellation::~Cancellation() = default;
 
 
 void Cancellation::cancel()

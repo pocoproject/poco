@@ -116,6 +116,8 @@ namespace
 		/// Serves a Server over a pair of pipes on a thread of its own, for a StreamClient.
 	{
 	public:
+		StreamServer() = delete;
+
 		explicit StreamServer(Server& server):
 			_server(server)
 		{
@@ -141,6 +143,11 @@ namespace
 			_toServer.close(Poco::Pipe::CLOSE_WRITE);
 			_thread.join();
 		}
+
+		StreamServer(const StreamServer&) = delete;
+		StreamServer(StreamServer&&) = delete;
+		StreamServer& operator = (const StreamServer&) = delete;
+		StreamServer& operator = (StreamServer&&) = delete;
 
 		std::unique_ptr<Poco::AI::MCP::Client> client()
 		{
@@ -191,9 +198,7 @@ MCPHostTest::MCPHostTest(const std::string& name):
 }
 
 
-MCPHostTest::~MCPHostTest()
-{
-}
+MCPHostTest::~MCPHostTest() = default;
 
 
 void MCPHostTest::testRegisterIntoOverHTTP()

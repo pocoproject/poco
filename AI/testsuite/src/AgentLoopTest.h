@@ -18,6 +18,7 @@
 class AgentLoopTest: public CppUnit::TestCase
 {
 public:
+	AgentLoopTest() = delete;
 	AgentLoopTest(const std::string& name);
 	~AgentLoopTest() override;
 

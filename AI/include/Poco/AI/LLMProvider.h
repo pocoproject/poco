@@ -203,6 +203,11 @@ public:
 		/// that an application sets up HTTP, HTTPS, TLS contexts and proxies in
 		/// one place for both.
 
+	LLMProvider(const LLMProvider&) = delete;
+	LLMProvider(LLMProvider&&) = delete;
+	LLMProvider& operator = (const LLMProvider&) = delete;
+	LLMProvider& operator = (LLMProvider&&) = delete;
+
 	virtual ~LLMProvider();
 		/// Destroys the provider.
 
@@ -261,10 +266,6 @@ public:
 protected:
 	LLMProvider();
 		/// Creates the provider.
-
-private:
-	LLMProvider(const LLMProvider&) = delete;
-	LLMProvider& operator = (const LLMProvider&) = delete;
 };
 
 

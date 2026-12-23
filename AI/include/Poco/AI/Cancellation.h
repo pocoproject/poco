@@ -51,23 +51,32 @@ public:
 		/// Registers an abort with a token for the lifetime of the object.
 	{
 	public:
+		Request() = delete;
+
 		POCO_NODISCARD_CTOR Request(Cancellation& cancellation, std::function<void()> abort);
 			/// Registers abort. If the token is cancelled already, calls it at once.
+
+		Request(const Request&) = delete;
+		Request(Request&&) = delete;
+		Request& operator = (const Request&) = delete;
+		Request& operator = (Request&&) = delete;
 
 		~Request();
 			/// Unregisters the abort. Once the destructor has returned, the abort
 			/// neither runs nor will be called.
 
 	private:
-		Request(const Request&) = delete;
-		Request& operator = (const Request&) = delete;
-
 		Cancellation& _cancellation;
 		Poco::UInt64 _id;
 	};
 
 	Cancellation();
 		/// Creates a token that is not cancelled.
+
+	Cancellation(const Cancellation&) = delete;
+	Cancellation(Cancellation&&) = delete;
+	Cancellation& operator = (const Cancellation&) = delete;
+	Cancellation& operator = (Cancellation&&) = delete;
 
 	~Cancellation();
 		/// Destroys the token.
@@ -80,9 +89,6 @@ public:
 		/// Returns true once cancel() has been called.
 
 private:
-	Cancellation(const Cancellation&) = delete;
-	Cancellation& operator = (const Cancellation&) = delete;
-
 	mutable Poco::FastMutex _mutex;
 	std::atomic<bool> _cancelled{false};
 	std::map<Poco::UInt64, std::function<void()>> _aborts;

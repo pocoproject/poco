@@ -69,12 +69,19 @@ class ProviderCall
 	/// and read, and the response.
 {
 public:
+	ProviderCall() = delete;
+
 	ProviderCall(const LLMProvider::SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
 		/// Opens a session for uri. A zero timeout leaves the session's own;
 		/// another bounds the connection, the send and each read. The given
 		/// headers are added to the request.
 		///
 		/// Throws Poco::NullPointerException if the factory returns no session.
+
+	ProviderCall(const ProviderCall&) = delete;
+	ProviderCall(ProviderCall&&) = delete;
+	ProviderCall& operator = (const ProviderCall&) = delete;
+	ProviderCall& operator = (ProviderCall&&) = delete;
 
 	~ProviderCall();
 		/// Unregisters the abort, then closes what it used.
@@ -157,9 +164,6 @@ private:
 	void watch();
 		/// Has the watchdog hold the present socket of the session to the
 		/// deadline, if there is one.
-
-	ProviderCall(const ProviderCall&) = delete;
-	ProviderCall& operator = (const ProviderCall&) = delete;
 
 	std::unique_ptr<Poco::Net::HTTPClientSession> _pSession;
 	Poco::Net::HTTPRequest _request;

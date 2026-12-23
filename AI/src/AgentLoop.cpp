@@ -274,9 +274,7 @@ AgentLoop::AgentLoop(std::shared_ptr<LLMProvider> pProvider, ToolRegistry& toolR
 }
 
 
-AgentLoop::~AgentLoop()
-{
-}
+AgentLoop::~AgentLoop() = default;
 
 
 void AgentLoop::setMaxToolResultSize(std::size_t maxSize)

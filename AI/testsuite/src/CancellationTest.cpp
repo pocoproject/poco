@@ -25,9 +25,7 @@ CancellationTest::CancellationTest(const std::string& name):
 }
 
 
-CancellationTest::~CancellationTest()
-{
-}
+CancellationTest::~CancellationTest() = default;
 
 
 void CancellationTest::testCancelCallsEveryAbort()

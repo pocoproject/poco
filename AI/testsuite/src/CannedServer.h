@@ -81,6 +81,8 @@ public:
 		/// Returns the response to a request with the given body. It is called
 		/// on the threads of the server.
 
+	CannedServer() = delete;
+
 	explicit CannedServer(const Responder& responder);
 		/// Answers every request with the response the responder returns for
 		/// it, so that a test can refuse what a model API refuses.
@@ -98,6 +100,11 @@ public:
 		CannedServer(makeResponse(200, contentType, body))
 	{
 	}
+
+	CannedServer(const CannedServer&) = delete;
+	CannedServer(CannedServer&&) = delete;
+	CannedServer& operator = (const CannedServer&) = delete;
+	CannedServer& operator = (CannedServer&&) = delete;
 
 	~CannedServer()
 	{
@@ -197,6 +204,8 @@ private:
 	class Handler: public Poco::Net::HTTPRequestHandler
 	{
 	public:
+		Handler() = delete;
+
 		explicit Handler(std::shared_ptr<State> pState):
 			_pState(std::move(pState))
 		{
@@ -309,6 +318,8 @@ private:
 	class Factory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
+		Factory() = delete;
+
 		explicit Factory(std::shared_ptr<State> pState):
 			_pState(std::move(pState))
 		{
@@ -322,9 +333,6 @@ private:
 	private:
 		std::shared_ptr<State> _pState;
 	};
-
-	CannedServer(const CannedServer&) = delete;
-	CannedServer& operator = (const CannedServer&) = delete;
 
 	std::shared_ptr<State> _pState;
 	Poco::ThreadPool _threadPool;

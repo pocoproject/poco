@@ -18,6 +18,7 @@
 class MCPHostTest: public CppUnit::TestCase
 {
 public:
+	MCPHostTest() = delete;
 	MCPHostTest(const std::string& name);
 	~MCPHostTest() override;
 

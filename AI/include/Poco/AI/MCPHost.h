@@ -69,6 +69,11 @@ public:
 	MCPHost();
 		/// Creates a host without servers.
 
+	MCPHost(const MCPHost&) = delete;
+	MCPHost(MCPHost&&) = delete;
+	MCPHost& operator = (const MCPHost&) = delete;
+	MCPHost& operator = (MCPHost&&) = delete;
+
 	~MCPHost();
 		/// Destroys the host. Tools registered from it keep their clients alive.
 
@@ -107,9 +112,6 @@ public:
 
 private:
 	struct Connection;
-
-	MCPHost(const MCPHost&) = delete;
-	MCPHost& operator = (const MCPHost&) = delete;
 
 	std::vector<std::shared_ptr<Connection>> _connections;
 	std::map<std::string, std::string> _owners;

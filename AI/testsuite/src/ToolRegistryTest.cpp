@@ -51,9 +51,7 @@ ToolRegistryTest::ToolRegistryTest(const std::string& name):
 }
 
 
-ToolRegistryTest::~ToolRegistryTest()
-{
-}
+ToolRegistryTest::~ToolRegistryTest() = default;
 
 
 void ToolRegistryTest::testRegisterAndExecute()

@@ -84,6 +84,8 @@ namespace
 		/// APIs do not take. Its message format is a simple one of its own.
 	{
 	public:
+		ScriptedProvider() = delete;
+
 		explicit ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst = nullptr):
 			_script(std::move(script)),
 			_pCancelAfterFirst(pCancelAfterFirst)
@@ -327,9 +329,7 @@ AgentLoopTest::AgentLoopTest(const std::string& name):
 }
 
 
-AgentLoopTest::~AgentLoopTest()
-{
-}
+AgentLoopTest::~AgentLoopTest() = default;
 
 
 void AgentLoopTest::testTextOnly()

@@ -91,9 +91,7 @@ MCPHost::MCPHost():
 }
 
 
-MCPHost::~MCPHost()
-{
-}
+MCPHost::~MCPHost() = default;
 
 
 void MCPHost::addServer(const std::string& label, std::unique_ptr<Poco::AI::MCP::Client> pClient)

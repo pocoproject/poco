@@ -150,12 +150,19 @@ public:
 	static constexpr int DEFAULT_MAX_ROUNDS = 10;
 		/// The default number of model calls of a run that may run tools.
 
+	AgentLoop() = delete;
+
 	AgentLoop(std::shared_ptr<LLMProvider> pProvider, ToolRegistry& toolRegistry, int maxRounds = DEFAULT_MAX_ROUNDS);
 		/// Creates the loop over pProvider and toolRegistry, which must outlive
 		/// it. maxRounds limits the number of model calls that may run tools.
 		///
 		/// Throws Poco::InvalidArgumentException if pProvider is null or
 		/// maxRounds is below 1.
+
+	AgentLoop(const AgentLoop&) = delete;
+	AgentLoop(AgentLoop&&) = delete;
+	AgentLoop& operator = (const AgentLoop&) = delete;
+	AgentLoop& operator = (AgentLoop&&) = delete;
 
 	~AgentLoop();
 		/// Destroys the loop.
@@ -207,9 +214,6 @@ public:
 		/// Runs the loop without a way to cancel it.
 
 private:
-	AgentLoop(const AgentLoop&) = delete;
-	AgentLoop& operator = (const AgentLoop&) = delete;
-
 	std::shared_ptr<LLMProvider> _pProvider;
 	ToolRegistry& _toolRegistry;
 	int _maxRounds;

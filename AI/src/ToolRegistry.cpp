@@ -103,14 +103,10 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 }
 
 
-ToolRegistry::ToolRegistry()
-{
-}
+ToolRegistry::ToolRegistry() = default;
 
 
-ToolRegistry::~ToolRegistry()
-{
-}
+ToolRegistry::~ToolRegistry() = default;
 
 
 void ToolRegistry::registerTool(const Poco::AI::MCP::Tool& tool)

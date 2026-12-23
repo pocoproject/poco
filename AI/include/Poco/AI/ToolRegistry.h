@@ -58,6 +58,11 @@ public:
 	ToolRegistry();
 		/// Creates an empty registry.
 
+	ToolRegistry(const ToolRegistry&) = delete;
+	ToolRegistry(ToolRegistry&&) = delete;
+	ToolRegistry& operator = (const ToolRegistry&) = delete;
+	ToolRegistry& operator = (ToolRegistry&&) = delete;
+
 	~ToolRegistry();
 		/// Destroys the registry.
 
@@ -105,9 +110,6 @@ public:
 		/// Returns the number of tools.
 
 private:
-	ToolRegistry(const ToolRegistry&) = delete;
-	ToolRegistry& operator = (const ToolRegistry&) = delete;
-
 	mutable Poco::FastMutex _mutex;
 	std::map<std::string, Poco::AI::MCP::Tool> _tools;
 };

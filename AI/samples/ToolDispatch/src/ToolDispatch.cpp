@@ -62,6 +62,8 @@ public:
 			/// The tool to call.
 	};
 
+	ToolDispatchProvider() = delete;
+
 	ToolDispatchProvider(std::shared_ptr<LLMProvider> pChatProvider, ToolRegistry& toolRegistry, std::size_t maxDataSize = 6000):
 		_pChatProvider(std::move(pChatProvider)),
 		_toolRegistry(toolRegistry),

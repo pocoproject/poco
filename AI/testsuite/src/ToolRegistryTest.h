@@ -18,6 +18,7 @@
 class ToolRegistryTest: public CppUnit::TestCase
 {
 public:
+	ToolRegistryTest() = delete;
 	ToolRegistryTest(const std::string& name);
 	~ToolRegistryTest() override;
 

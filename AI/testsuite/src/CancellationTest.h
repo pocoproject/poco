@@ -18,6 +18,7 @@
 class CancellationTest: public CppUnit::TestCase
 {
 public:
+	CancellationTest() = delete;
 	CancellationTest(const std::string& name);
 	~CancellationTest() override;
 
