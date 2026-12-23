@@ -52,6 +52,8 @@ HTTPServerRequestImpl::HTTPServerRequestImpl(HTTPServerResponseImpl& response, H
 	try
 	{
 		read(hs);
+		// The header parser takes the end of the stream for the end of the header.
+		if (!hs.good()) throw MessageException("Incomplete HTTP request header");
 	}
 	catch (...)
 	{

@@ -45,6 +45,7 @@ public:
 	void testChunkedTrailer();
 	void testChunkedFramingError();
 	void testHeaderEndWithoutLF();
+	void testIncompleteHeader();
 	void testUnreadRequestBody();
 	void testUnreadChunkedRequestBody();
 	void testLargeUnreadRequestBody();

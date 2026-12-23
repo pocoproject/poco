@@ -1448,6 +1448,19 @@ void HTTPServerTest::testHeaderEndWithoutLF()
 }
 
 
+void HTTPServerTest::testIncompleteHeader()
+{
+	const std::string requestLine("GET /buffer HTTP/1.1\r\n");
+	const std::string header(requestLine + "A: b\r\n\r\n");
+	for (std::size_t size = requestLine.size(); size <= header.size(); ++size)
+	{
+		const std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams, header.substr(0, size), true);
+		assertTrue (response.has_value());
+		assertTrue (response->starts_with(size < header.size() ? "HTTP/1.1 400" : "HTTP/1.1 200"));
+	}
+}
+
+
 void HTTPServerTest::testUnreadRequestBody()
 {
 	const std::string body("GET /echoHeader HTTP/1.1\r\nHost: smuggled\r\n\r\n");
@@ -2489,6 +2502,7 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testChunkedTrailer);
 	CppUnit_addTest(pSuite, HTTPServerTest, testChunkedFramingError);
 	CppUnit_addTest(pSuite, HTTPServerTest, testHeaderEndWithoutLF);
+	CppUnit_addTest(pSuite, HTTPServerTest, testIncompleteHeader);
 	CppUnit_addTest(pSuite, HTTPServerTest, testUnreadRequestBody);
 	CppUnit_addTest(pSuite, HTTPServerTest, testUnreadChunkedRequestBody);
 	CppUnit_addTest(pSuite, HTTPServerTest, testLargeUnreadRequestBody);
