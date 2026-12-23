@@ -121,7 +121,8 @@ members are removed. The breaking changes below say what to write instead.
       sends for a wider scope. The client registers itself again when it needs a scope or a redirect
       URI it did not name, and with a secret where the authorization server takes no client without
       one: an application that keeps the client id reads <*registeredClient()*>, all members of it,
-      after every authorization. A request asks the user only once for the same scopes.
+      after every authorization. A request does not ask the user again for the same scopes if the
+      server refuses the token they have just signed in for.
     - The number of JSON values of a message is limited besides its size: to 100000 for a request
       to <*ServerTransport*> (<*Params::maxMessageValues*>), and to a million for other messages
       (<*HTTPClient::setMaxResponseValues()*>, and <*maxMessageValues*> of the other clients and
