@@ -313,7 +313,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		settings = find(_settings, _settings.provider);
 		model = _settings.model;
-		generation = _generation;
+		if (settings) generation = _generations[settings->name];
 	}
 	if (!settings)
 	{
@@ -331,7 +331,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		return !listing.models.empty();
 	};
 	const bool isSelected = !model.empty();
-	if (!isSelected && !takeModel(modelsOf(settings->name, *pCancellation))) return;
+	if (!isSelected && !takeModel(modelsOf(*settings, generation, *pCancellation))) return;
 
 	std::string baseUrl = baseUrlOf(*settings);
 	if (hasPlaceholder(baseUrl))
@@ -341,7 +341,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			const auto it = _runtime.find(settings->name);
-			if (it != _runtime.end() && generation == _generation)
+			if (it != _runtime.end() && generation == _generations[settings->name])
 			{
 				server = it->second.server;
 				listing.models = it->second.models;
@@ -469,8 +469,16 @@ std::vector<std::string> ChatService::models()
 
 std::vector<std::string> ChatService::models(const std::string& provider)
 {
+	std::optional<ProviderSettings> settings;
+	Poco::UInt64 generation = 0;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		settings = find(_settings, provider);
+		if (settings) generation = _generations[provider];
+	}
+	if (!settings) return std::vector<std::string>();
 	Cancellation cancellation;
-	return modelsOf(provider, cancellation).models;
+	return modelsOf(*settings, generation, cancellation).models;
 }
 
 
@@ -524,7 +532,7 @@ ProviderStatus ChatService::retry(const std::string& name)
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		settings = find(_settings, name);
-		generation = _generation;
+		if (settings) generation = _generations[name];
 	}
 	if (!settings || !settings->enabled) throw Poco::NotFoundException("No enabled provider of that name", name);
 	std::string server;
@@ -775,17 +783,15 @@ void ChatService::change(const ChatSettings& settings)
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		// What was learnt of a provider whose connection changed no longer holds.
-		bool changed = false;
 		for (const ProviderSettings& entry: next.providers)
 		{
 			const std::optional<ProviderSettings> old = find(_settings, entry.name);
 			if (!old || !sameConnection(*old, entry))
 			{
 				_runtime.erase(entry.name);
-				changed = true;
+				++_generations[entry.name];
 			}
 		}
-		if (changed) ++_generation;
 		_settings = std::move(next);
 	}
 	// The log channel of the host may be slow, or ask the service.
@@ -892,7 +898,7 @@ void ChatService::record(const std::string& name, Poco::UInt64 generation, const
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	// An answer to settings that have changed since tells nothing of the
 	// present ones.
-	if (generation != _generation || !find(_settings, name)) return;
+	if (generation != _generations[name] || !find(_settings, name)) return;
 	Runtime& runtime = _runtime[name];
 	runtime.asked.update();
 	runtime.failure = listing.failure;
@@ -970,19 +976,19 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 }
 
 
-ChatService::Listing ChatService::modelsOf(const std::string& name, Cancellation& cancellation)
+ChatService::Listing ChatService::modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation)
+	/// The models of the provider: those of its settings, or else those it
+	/// listed, which it is asked for unless the last answer is recent.
+	/// generation is that of the settings: what is known of the provider with
+	/// others does not count.
 {
 	Listing listing;
-	std::optional<ProviderSettings> settings;
-	Poco::UInt64 generation = 0;
+	listing.models = settings.models;
+	if (!listing.models.empty()) return listing;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		settings = find(_settings, name);
-		if (!settings) return listing;
-		listing.models = settings->models;
-		if (!listing.models.empty()) return listing;
-		const auto it = _runtime.find(name);
-		if (it != _runtime.end())
+		const auto it = _runtime.find(settings.name);
+		if (it != _runtime.end() && generation == _generations[settings.name])
 		{
 			const Runtime& runtime = it->second;
 			listing.models = runtime.models;
@@ -990,16 +996,15 @@ ChatService::Listing ChatService::modelsOf(const std::string& name, Cancellation
 			const Poco::Timespan interval = runtime.failure ? RETRY_INTERVAL : _params.modelsLifetime;
 			if ((runtime.answered || runtime.failure) && !runtime.asked.isElapsed(interval.totalMicroseconds())) return listing;
 		}
-		generation = _generation;
 	}
 	std::string server;
-	if (!probeOnce(*settings, generation, server, listing, cancellation))
+	if (!probeOnce(settings, generation, server, listing, cancellation))
 	{
 		// Another caller asks the provider now: what is known meanwhile.
 		listing.pending = true;
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		const auto it = _runtime.find(name);
-		if (it != _runtime.end()) listing.models = it->second.models;
+		const auto it = _runtime.find(settings.name);
+		if (it != _runtime.end() && generation == _generations[settings.name]) listing.models = it->second.models;
 	}
 	return listing;
 }
@@ -1030,7 +1035,7 @@ std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& set
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		const auto it = _runtime.find(settings.name);
-		if (it != _runtime.end() && generation == _generation) server = it->second.server;
+		if (it != _runtime.end() && generation == _generations[settings.name]) server = it->second.server;
 	}
 	ProviderStatus status = probe(settings, server, listing, cancellation);
 	if (status.reachable || !cancellation.cancelled()) record(settings.name, generation, server, status, listing);
@@ -1043,7 +1048,7 @@ void ChatService::connectionFailed(const std::string& name, Poco::UInt64 generat
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	// A turn that began before the settings changed tells nothing of the
 	// present ones.
-	if (generation != _generation || !find(_settings, name)) return;
+	if (generation != _generations[name] || !find(_settings, name)) return;
 	Runtime& runtime = _runtime[name];
 	// Nor of a server that another caller has found meanwhile.
 	if (!runtime.server.empty() && runtime.server != server) return;
@@ -1058,7 +1063,7 @@ void ChatService::connectionFailed(const std::string& name, Poco::UInt64 generat
 void ChatService::providerAnswered(const std::string& name, Poco::UInt64 generation)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	if (generation != _generation) return;
+	if (generation != _generations[name]) return;
 	const auto it = _runtime.find(name);
 	if (it == _runtime.end() || it->second.status.reachable) return;
 	// What is left without the failure is what the provider listed, if it did.

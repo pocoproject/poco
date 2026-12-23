@@ -1436,13 +1436,81 @@ void ChatServiceTest::testSettingsChangeDuringListing()
 	assertEqual(std::size_t(2), service.models().size());
 	pState->unreachable = {"http://a:11434/v1"};
 	pState->unlisted = {"http://b:11434/v1"};
-	ProviderSettings other = entry("openai", false);
-	other.apiKey = "k2";
-	pState->onListing = [&service, &lab, &other](const std::string& baseUrl)
+	ProviderSettings changed = lab;
+	changed.timeout = Poco::Timespan(7, 0);
+	pState->onListing = [&service, &changed](const std::string& baseUrl)
 	{
-		if (baseUrl == "http://b:11434/v1") service.configure({lab, other});
+		if (baseUrl == "http://b:11434/v1") service.configure({changed});
 	};
 	assertTrue(service.models().empty());
+}
+
+
+void ChatServiceTest::testSettingsChangeDuringTurns()
+{
+	// A turn uses one state of the settings: while they change all the time,
+	// no server is asked for the model of the other.
+	auto pState = std::make_shared<FakeState>();
+	const auto settingsAt = [](const std::string& host)
+	{
+		ProviderSettings lab = entry("lab", true, {"model-" + host});
+		lab.baseUrl = "http://" + host + ".test/v1";
+		return lab;
+	};
+	const ProviderSettings first = settingsAt("a");
+	const ProviderSettings second = settingsAt("b");
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({first}), fakeParams(pState));
+	std::atomic<bool> done(false);
+	Poco::Thread changer;
+	changer.startFunc([&service, &first, &second, &done]()
+		{
+			while (!done)
+			{
+				service.configure({second});
+				service.configure({first});
+			}
+		});
+	constexpr int TURNS = 3000;
+	for (int i = 0; i < TURNS; ++i)
+	{
+		Array conversation = conversationOf("hi");
+		service.chat(conversation, who("alice"), "c1", [](const Object::Ptr&) {});
+	}
+	done = true;
+	changer.join();
+	const std::vector<std::string> calls = pState->called();
+	assertEqual(std::size_t(TURNS), calls.size());
+	assertEqual(std::ptrdiff_t(TURNS), std::count_if(calls.begin(), calls.end(),
+		[](const std::string& call) { return call == "http://a.test/v1|model-a" || call == "http://b.test/v1|model-b"; }));
+}
+
+
+void ChatServiceTest::testOtherProviderChanges()
+{
+	// While another provider changes all the time, the models and the server
+	// that are known of a provider stay: no turn asks for them again.
+	auto pState = std::make_shared<FakeState>();
+	ProviderSettings lab = entry("lab", true);
+	lab.baseUrl = "http://[server]:11434/v1";
+	lab.servers = {"a", "b"};
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab, entry("openai", true, {"o1"})}), fakeParams(pState));
+	assertEqual(std::size_t(2), service.models().size());
+	std::atomic<bool> done(false);
+	Poco::Thread changer;
+	changer.startFunc([&service, &done]()
+		{
+			for (int i = 0; !done; ++i) service.setKey("openai", "key-" + std::to_string(i));
+		});
+	constexpr int TURNS = 3000;
+	for (int i = 0; i < TURNS; ++i)
+	{
+		Array conversation = conversationOf("hi");
+		service.chat(conversation, who("alice"), "c1", [](const Object::Ptr&) {});
+	}
+	done = true;
+	changer.join();
+	assertEqual(std::size_t(TURNS), pState->called().size());
+	assertEqual(std::size_t(1), pState->listed().size());
 }
 
 
@@ -3824,6 +3892,8 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelsOfAnotherServer);
 	CppUnit_addTest(pSuite, ChatServiceTest, testTurnsDuringRetries);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsChangeDuringListing);
+	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsChangeDuringTurns);
+	CppUnit_addTest(pSuite, ChatServiceTest, testOtherProviderChanges);
 	CppUnit_addTest(pSuite, ChatServiceTest, testServerKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testAnswerClearsFailure);

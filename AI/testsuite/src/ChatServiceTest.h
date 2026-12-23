@@ -33,6 +33,8 @@ public:
 	void testModelsOfAnotherServer();
 	void testTurnsDuringRetries();
 	void testSettingsChangeDuringListing();
+	void testSettingsChangeDuringTurns();
+	void testOtherProviderChanges();
 	void testServerKept();
 	void testProviderWithoutListing();
 	void testAnswerClearsFailure();

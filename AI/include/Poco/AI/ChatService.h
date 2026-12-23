@@ -347,7 +347,7 @@ private:
 	void record(const std::string& name, Poco::UInt64 generation, const std::string& server, ProviderStatus& status, Listing& listing);
 	std::string keyOf(const ProviderSettings& settings) const;
 	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
-	[[nodiscard]] Listing modelsOf(const std::string& name, Cancellation& cancellation);
+	[[nodiscard]] Listing modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation);
 	[[nodiscard]] std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, Listing& listing, Cancellation& cancellation);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
@@ -361,7 +361,9 @@ private:
 	Poco::FastMutex _changeMutex;
 	mutable Poco::FastMutex _mutex;
 	ChatSettings _settings;
-	Poco::UInt64 _generation = 0;
+	std::map<std::string, Poco::UInt64> _generations;
+		/// How often the connection of each provider changed: an answer counts
+		/// only for the settings the provider had when it was asked.
 	std::map<std::string, Runtime> _runtime;
 	std::set<std::pair<std::string, Poco::UInt64>> _probing;
 		/// The providers a caller asks for their models now, with the
