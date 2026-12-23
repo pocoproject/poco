@@ -180,22 +180,22 @@ Poco::JSON::Object::Ptr ProviderSettings::toJSON() const
 }
 
 
-ProviderSettings ProviderSettings::fromJSON(const Poco::JSON::Object::Ptr& pEntry)
+ProviderSettings ProviderSettings::fromJSON(const Poco::JSON::Object::Ptr& pObject)
 {
 	ProviderSettings entry;
-	if (pEntry.isNull()) return entry;
-	entry.name = stringMember(pEntry, "name");
-	entry.kind = stringMember(pEntry, "kind");
-	entry.enabled = boolMember(pEntry, "enabled", entry.enabled);
-	entry.baseUrl = stringMember(pEntry, "baseUrl");
-	entry.servers = stringsMember(pEntry, "servers");
-	entry.models = stringsMember(pEntry, "models");
-	entry.maxTokens = intMember(pEntry, "maxTokens");
-	entry.timeout = std::chrono::seconds(intMember(pEntry, "timeout"));
-	entry.probeTimeout = std::chrono::seconds(intMember(pEntry, "probeTimeout"));
-	entry.tools = boolMember(pEntry, "tools", entry.tools);
-	entry.requestMembers = objectMember(pEntry, "requestMembers");
-	entry.apiKey = stringMember(pEntry, "apiKey");
+	if (pObject.isNull()) return entry;
+	entry.name = stringMember(pObject, "name");
+	entry.kind = stringMember(pObject, "kind");
+	entry.enabled = boolMember(pObject, "enabled", entry.enabled);
+	entry.baseUrl = stringMember(pObject, "baseUrl");
+	entry.servers = stringsMember(pObject, "servers");
+	entry.models = stringsMember(pObject, "models");
+	entry.maxTokens = intMember(pObject, "maxTokens");
+	entry.timeout = std::chrono::seconds(intMember(pObject, "timeout"));
+	entry.probeTimeout = std::chrono::seconds(intMember(pObject, "probeTimeout"));
+	entry.tools = boolMember(pObject, "tools", entry.tools);
+	entry.requestMembers = objectMember(pObject, "requestMembers");
+	entry.apiKey = stringMember(pObject, "apiKey");
 	return entry;
 }
 

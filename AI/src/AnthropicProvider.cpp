@@ -501,7 +501,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 		}
 
 		Array::Ptr pContent = new Array;
-		for (auto& entry: blocks)
+		for (const auto& entry: blocks)
 		{
 			const Block& block = entry.second;
 			Object::Ptr pInput;

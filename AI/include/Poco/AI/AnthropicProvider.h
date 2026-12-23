@@ -154,7 +154,7 @@ public:
 
 private:
 	[[nodiscard]] Params params() const;
-	[[nodiscard]] Poco::JSON::Object::Ptr requestBody(const ChatRequest& request, const Params& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr requestBody(const ChatRequest& request, const Params& current) const;
 
 	mutable Poco::FastMutex _mutex;
 	Params _params;

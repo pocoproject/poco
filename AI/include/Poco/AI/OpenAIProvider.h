@@ -152,7 +152,7 @@ public:
 		/// result, and has no error flag, so an error result is passed as its
 		/// text.
 
-	[[nodiscard]] std::vector<std::vector<float>> embed(const std::vector<std::string>& texts, const std::string& model, int dimensions = 0);
+	[[nodiscard]] std::vector<std::vector<float>> embed(const std::vector<std::string>& texts, const std::string& model, int dimensions = 0) const;
 		/// Returns one embedding vector per input text via the embeddings
 		/// endpoint (POST {baseURI}/embeddings), in the order of the texts. The
 		/// model is passed explicitly because embedding models are distinct
@@ -178,7 +178,7 @@ public:
 
 private:
 	[[nodiscard]] Params params() const;
-	[[nodiscard]] Poco::JSON::Object::Ptr requestBody(const ChatRequest& request, const Params& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr requestBody(const ChatRequest& request, const Params& current) const;
 
 	mutable Poco::FastMutex _mutex;
 	Params _params;

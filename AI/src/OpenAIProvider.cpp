@@ -447,7 +447,7 @@ std::vector<std::string> OpenAIProvider::listModels(Cancellation& cancellation)
 }
 
 
-std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::string>& texts, const std::string& model, int dimensions)
+std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::string>& texts, const std::string& model, int dimensions) const
 {
 	std::vector<std::vector<float>> result;
 	if (texts.empty()) return result;
