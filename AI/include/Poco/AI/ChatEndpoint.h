@@ -158,8 +158,9 @@ public:
 			/// taken between 10 milliseconds and a day.
 		bool keysFromRequests = false;
 			/// Whether a caller who can manage the chat sets the keys of the
-			/// providers, and the base URL and servers of a provider with a
-			/// key; else they come from the host alone.
+			/// providers, and the base URL and servers of a provider that has
+			/// a key or is of a kind that uses one; else they come from the
+			/// host alone.
 		std::vector<std::string> hostNames;
 			/// The names under which the host serves the endpoint, as a
 			/// request has them in its Host header but without a port, and

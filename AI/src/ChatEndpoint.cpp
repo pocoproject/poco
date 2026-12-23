@@ -280,14 +280,14 @@ namespace
 
 
 	void needsSameAddress(const ChatSettings& settings, const ProviderSettings& entry)
-		/// The address of a provider whose key comes from the host goes with
-		/// the key.
+		/// The address of a provider that uses a key comes from the host, as
+		/// the key does, also while it has none.
 	{
 		for (const ProviderSettings& current: settings.providers)
 		{
 			if (current.name == entry.name && !ChatService::sameAddress(current, entry))
 			{
-				throw Refusal("the base URL and the servers of a provider with a key come from the configuration of the host", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
+				throw Refusal("the base URL and the servers of a provider that uses a key come from the configuration of the host", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
 			}
 		}
 	}

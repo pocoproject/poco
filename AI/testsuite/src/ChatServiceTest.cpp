@@ -1764,6 +1764,28 @@ void ChatServiceTest::testProviderWithoutListing()
 }
 
 
+void ChatServiceTest::testListingRefused()
+{
+	// A server that refuses the question for its models counts as not
+	// reachable, unless the status tells that it has no listing. Turns run
+	// with it all the same when the model is named.
+	for (const auto& [status, isReachable]: std::map<int, bool>({{401, false}, {403, false}, {404, true}, {405, true}, {500, false}, {501, true}}))
+	{
+		CannedServer server([refusal = CannedServer::makeResponse(status, "application/json", "{}")](const std::string& requestBody)
+			{
+				if (requestBody.empty()) return refusal;
+				return CannedServer::makeResponse(200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+			});
+		ProviderSettings lab = entry("lab", true);
+		lab.baseUrl = server.baseUrl();
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), ChatService::Params());
+		assertEqual(isReachable, service.retry("lab").reachable);
+		service.selectModel("m1");
+		assertEqual(std::string("text,done"), startTurn(service, "alice").get().types());
+	}
+}
+
+
 void ChatServiceTest::testAnswerClearsFailure()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -2777,6 +2799,8 @@ void ChatServiceTest::testSettingsJSON()
 	assertTrue(ProviderSettings::fromJSON(parse("{\"name\":\"x\",\"requestMembers\":null}")).requestMembers.isNull());
 	assertTrue(ChatSettings::fromJSON(parse("{\"providers\":[{\"name\":\"x\"}]}")).providers[0].tools);
 	assertTrue(ChatSettings::fromJSON(parse("{}")).providers.empty());
+	// What is not known is ignored.
+	assertEqual(std::string("x"), ChatSettings::fromJSON(parse("{\"theme\":1,\"providers\":[{\"name\":\"x\",\"hasApiKey\":true}]}")).providers[0].name);
 	// A list may also be one string of comma-separated items.
 	assertTrue(ChatSettings::fromJSON(parse("{\"providers\":[{\"name\":\"x\",\"models\":\"a, b\"}]}")).providers[0].models == std::vector<std::string>({"a", "b"}));
 
@@ -3682,14 +3706,17 @@ void ChatServiceTest::testEndpointKeyAddress()
 		throw Poco::NotFoundException("No provider of that name", name);
 	};
 
-	// By default a provider with a key keeps the address the host gave it:
-	// the key would go there.
+	// By default a provider that uses a key keeps the address the host gave
+	// it, with or without a key: the key would go there.
 	Host host(service);
-	assertEqual(403, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true},{\"name\":\"anthropic\",\"baseUrl\":\"http://elsewhere.test\"}]}", "root", true).status);
+	const Answer elsewhere = host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true},{\"name\":\"anthropic\",\"baseUrl\":\"http://elsewhere.test\"}]}", "root", true);
+	assertEqual(403, elsewhere.status);
+	assertEqual(std::string("the base URL and the servers of a provider that uses a key come from the configuration of the host"), elsewhere.json()->getValue<std::string>("detail"));
 	assertEqual(403, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true},{\"name\":\"openai\",\"servers\":[\"elsewhere\"]}]}", "root", true).status);
 	assertEqual(std::string(), settingsOfProvider("anthropic").baseUrl);
 	assertTrue(settingsOfProvider("openai").servers.empty());
-	// Its address written out is no change, and a provider without a key moves.
+	// Its address written out is no change, and one of a kind without keys
+	// moves.
 	assertEqual(200, host.send("POST", "config",
 		"{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"models\":[\"m1\"],\"baseUrl\":\"http://[server]:11434/v1\",\"servers\":[\"lab\"]},{\"name\":\"anthropic\",\"baseUrl\":\"" + defaultUrl + "\"}]}", "root", true).status);
 	assertEqual(std::string("lab"), settingsOfProvider("ollama").servers.at(0));
@@ -4628,6 +4655,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testOtherProviderChanges);
 	CppUnit_addTest(pSuite, ChatServiceTest, testServerKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderWithoutListing);
+	CppUnit_addTest(pSuite, ChatServiceTest, testListingRefused);
 	CppUnit_addTest(pSuite, ChatServiceTest, testAnswerClearsFailure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testErrorAnswerClearsFailure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingHooks);

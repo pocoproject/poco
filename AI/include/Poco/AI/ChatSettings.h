@@ -98,10 +98,10 @@ struct AI_API ProviderSettings
 
 	[[nodiscard]] static ProviderSettings fromJSON(const Poco::JSON::Object::Ptr& pObject);
 		/// Reads settings that toJSON() wrote, or that a client sent. A member
-		/// that is missing gets its default; strings are strings, booleans
-		/// booleans and numbers integers, servers and models are arrays of
-		/// strings, or one string of comma-separated items, and requestMembers
-		/// is an object.
+		/// that is missing gets its default, and one that is not known is
+		/// ignored; strings are strings, booleans booleans and numbers
+		/// integers, servers and models are arrays of strings, or one string of
+		/// comma-separated items, and requestMembers is an object.
 		///
 		/// Throws Poco::DataFormatException if a member has the wrong type,
 		/// or a number is beyond the range of its member.
@@ -156,7 +156,8 @@ struct AI_API ChatSettings
 
 	[[nodiscard]] static ChatSettings fromJSON(const Poco::JSON::Object::Ptr& pObject);
 		/// Reads settings toJSON() wrote, each provider as
-		/// ProviderSettings::fromJSON() does. What is missing gets its default.
+		/// ProviderSettings::fromJSON() does. What is missing gets its default,
+		/// and what is not known is ignored.
 		///
 		/// Throws Poco::DataFormatException if a member has the wrong type,
 		/// or a number is beyond the range of its member.
@@ -175,7 +176,12 @@ struct AI_API ProviderStatus
 		/// connect to it, since its settings last changed.
 
 	bool reachable = false;
-		/// Whether it answered (when probed), if only that it has no listing.
+		/// Whether it answered (when probed): with its models, or with the
+		/// status 404, 405 or 501, as a server without a listing does. One
+		/// that refuses the question with another status, e.g. 401 for a wrong
+		/// key, counts as not reachable. Turns run with it all the same if its
+		/// base URL has no placeholder and a model is named, in its settings or
+		/// with ChatService::selectModel().
 
 	std::string detail;
 		/// Why not, or which server answered.

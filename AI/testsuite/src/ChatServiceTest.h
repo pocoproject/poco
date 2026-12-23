@@ -37,6 +37,7 @@ public:
 	void testOtherProviderChanges();
 	void testServerKept();
 	void testProviderWithoutListing();
+	void testListingRefused();
 	void testAnswerClearsFailure();
 	void testErrorAnswerClearsFailure();
 	void testThrowingHooks();
