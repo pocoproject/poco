@@ -862,7 +862,20 @@ namespace
 	}
 
 
-	[[nodiscard]] std::string registrationDocument(const OAuthClient::Params& params, const std::string& scope)
+	[[nodiscard]] std::string registrationMethod(const std::vector<std::string>& serverMethods)
+		/// How a client that registers itself is to name itself to the token
+		/// endpoint: without a secret, unless the server lists the ways it
+		/// takes and that is none of them. Such a server may register a client
+		/// without a secret all the same, and refuse it the tokens once the
+		/// user has signed in.
+	{
+		if (serverMethods.empty() || contains(serverMethods, AUTH_NONE)) return AUTH_NONE;
+		if (contains(serverMethods, AUTH_BASIC)) return AUTH_BASIC;
+		return contains(serverMethods, AUTH_POST) ? AUTH_POST : AUTH_NONE;
+	}
+
+
+	[[nodiscard]] std::string registrationDocument(const OAuthClient::Params& params, const std::string& method, const std::string& scope)
 		/// The client metadata of a dynamic registration, as JSON text; it
 		/// names no scopes if scope is empty.
 	{
@@ -881,8 +894,7 @@ namespace
 		// OpenID Connect Registration, section 2: the redirect URI of a native
 		// client is an http URL of the local host, and never an https URL.
 		pRequest->set("application_type", Poco::URI(params.redirectURI).getScheme() == "https" ? "web" : "native");
-		// A public client, which keeps no secret.
-		pRequest->set("token_endpoint_auth_method", AUTH_NONE);
+		pRequest->set("token_endpoint_auth_method", method);
 		if (!scope.empty()) pRequest->set("scope", scope);
 		std::ostringstream body;
 		pRequest->stringify(body);
@@ -1515,7 +1527,7 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	for (const std::string& scope: scopes)
 	{
 		registered.scope = scope;
-		request.body = registrationDocument(_params, scope);
+		request.body = registrationDocument(_params, registrationMethod(server.authMethods), scope);
 		answer = send(_params, request, deadline);
 		if (!isClientError(answer.status)) break;
 		deadline = requestDeadline(flow);

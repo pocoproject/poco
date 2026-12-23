@@ -82,6 +82,8 @@ class AIMCPHTTP_API OAuthClient
 	///     names the scopes the client asks for and the others the metadata
 	///     of the resource lists, as a server may hold the client to them;
 	///     if the server refuses it, those the client asks for, or none. The
+	///     client registers with a secret only where the server lists the
+	///     ways to name oneself to its token endpoint, and all need one. The
 	///     client registers itself again when it needs a scope it did not
 	///     name. It goes on using the old client id, for which alone its
 	///     refresh token is good, until it has tokens for the new one. The

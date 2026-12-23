@@ -132,6 +132,15 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string authMethodOf(const Fields& tokenRequest)
+		/// How a token request names its client, in the words of the metadata
+		/// of an authorization server.
+	{
+		if (!tokenRequest.at("authorization").empty()) return "client_secret_basic";
+		return tokenRequest.contains("client_secret") ? "client_secret_post" : "none";
+	}
+
+
 	[[nodiscard]] bool includes(const std::string& scopes, const std::string& wanted)
 		/// Returns true if a scope string has all the scopes of another.
 	{
@@ -189,7 +198,9 @@ namespace
 		std::string registeredSecret;
 		std::string registeredAuthMethod;
 		std::string authMethods;
-			/// token_endpoint_auth_methods_supported, as a JSON array.
+			/// token_endpoint_auth_methods_supported, as a JSON array. The
+			/// token endpoint refuses a client that names itself in another
+			/// way; it takes any when empty.
 		std::string challengeScope = "read";
 		std::string scopesSupported;
 			/// scopes_supported of the resource, as a JSON array.
@@ -329,7 +340,7 @@ namespace
 
 			Poco::URI redirect(settings.redirectTo.empty() ? request["redirect_uri"] : settings.redirectTo);
 			std::string error = settings.redirectError;
-			if (settings.registeredScopesOnly && !includes(_clients[request["client_id"]], request["scope"])) error = "invalid_scope";
+			if (settings.registeredScopesOnly && !includes(_clients[request["client_id"]]["scope"], request["scope"])) error = "invalid_scope";
 			if (error.empty())
 			{
 				if (!settings.noCode) redirect.addQueryParameter("code", code);
@@ -580,9 +591,12 @@ namespace
 			{
 				Poco::FastMutex::ScopedLock lock(mutex);
 				const std::string clientId = "dynamic-" + std::to_string(++registrations);
-				_clients[clientId] = scope;
+				// A client that is to name itself with a secret gets one.
+				std::string secret = settings.registeredSecret;
+				if (secret.empty() && pClient->getValue<std::string>("token_endpoint_auth_method") != "none") secret = "secret-of-" + clientId;
+				_clients[clientId] = Fields{{"scope", scope}, {"client_secret", secret}};
 				json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
-				if (!settings.registeredSecret.empty()) json += ",\"client_secret\":\"" + settings.registeredSecret + "\"";
+				if (!secret.empty()) json += ",\"client_secret\":\"" + secret + "\"";
 				if (!settings.registeredAuthMethod.empty()) json += ",\"token_endpoint_auth_method\":\"" + settings.registeredAuthMethod + "\"";
 				json += "}";
 			}
@@ -604,11 +618,18 @@ namespace
 				send(response, settings.tokenStatus, settings.tokenAnswer);
 				return;
 			}
+			const std::string method = authMethodOf(fields);
 			const std::string authenticated = credentials(fields["authorization"]);
 			const std::string client = authenticated.empty() ? fields["client_id"] : authenticated.substr(0, authenticated.find(':'));
-			if (!knows(client))
+			const std::string secret = authenticated.empty() ? fields["client_secret"] : authenticated.substr(authenticated.find(':') + 1);
+			if (!knows(client) || secret != _clients[client]["client_secret"])
 			{
 				send(response, 401, "{\"error\":\"" + settings.unknownClientError + "\"}");
+				return;
+			}
+			if (!settings.authMethods.empty() && settings.authMethods.find('"' + method + '"') == std::string::npos)
+			{
+				send(response, 403, "{\"error\":\"unauthorized_client\"}");
 				return;
 			}
 			std::string scope;
@@ -728,8 +749,8 @@ namespace
 		Poco::ThreadPool _threadPool;
 		std::unique_ptr<Poco::Net::HTTPServer> _pServer;
 		ServerTransport _transport;
-		std::map<std::string, std::string> _clients;
-			/// The scopes of the registered clients, by client id.
+		std::map<std::string, Fields> _clients;
+			/// The scopes and the secret of each registered client.
 		std::map<std::string, Fields> _codes;
 		std::map<std::string, std::string> _tokens;
 		std::map<std::string, Fields> _refreshTokens;
@@ -741,7 +762,7 @@ namespace
 	void AuthorizationHost::addClient(const std::string& clientId)
 	{
 		Poco::FastMutex::ScopedLock lock(mutex);
-		_clients[clientId] = std::string();
+		_clients[clientId] = Fields();
 	}
 
 
@@ -2122,7 +2143,7 @@ void OAuthTest::testTokenEndpointAuthentication()
 		{"s3cret", "", "", "basic"},
 		{"s3cret", "", "[\"client_secret_post\",\"client_secret_basic\"]", "basic"},
 		{"s3cret", "", "[\"client_secret_post\"]", "post"},
-		{"", "", "[\"client_secret_basic\"]", "none"}
+		{"", "", "[\"client_secret_basic\",\"none\"]", "none"}
 	};
 	for (const Case& testCase: cases)
 	{
@@ -2160,6 +2181,56 @@ void OAuthTest::testTokenEndpointAuthentication()
 	AuthorizationHost host;
 	host.set([&](Settings& settings) { settings.registeredAuthMethod = "private_key_jwt"; });
 	assertTrue(refused(host));
+}
+
+
+void OAuthTest::testRegistrationWithSecret()
+{
+	// A client registers without a secret, unless the server lists the ways
+	// it takes at its token endpoint, and that is none of them.
+	struct Case
+	{
+		std::string serverMethods;
+		std::string registeredMethod;
+	};
+	const Case cases[] = {
+		{"", "none"},
+		{"[\"client_secret_basic\",\"none\"]", "none"},
+		{"[\"client_secret_basic\"]", "client_secret_basic"},
+		{"[\"client_secret_post\",\"client_secret_basic\"]", "client_secret_basic"},
+		{"[\"private_key_jwt\",\"client_secret_post\"]", "client_secret_post"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&testCase](Settings& settings)
+		{
+			settings.authMethods = testCase.serverMethods;
+			settings.refreshTokens = true;
+		});
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		assertEqual(std::string("token-1"), pOAuth->accessToken());
+
+		// The secret belongs to what the application keeps.
+		const std::shared_ptr<OAuthClient> pLater = laterClient(host, *pOAuth);
+		expire(*pLater);
+		pLater->renew();
+		assertEqual(std::string("token-2"), pLater->accessToken());
+
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(1, host.registrations);
+		assertEqual(testCase.registeredMethod, parse(host.registrationRequests[0])->getValue<std::string>("token_endpoint_auth_method"));
+	}
+
+	// The client knows none of the ways: it registers without a secret, and
+	// the token endpoint refuses it.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.authMethods = "[\"private_key_jwt\"]"; });
+	assertTrue(refused(host));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string("none"), parse(host.registrationRequests[0])->getValue<std::string>("token_endpoint_auth_method"));
+	assertEqual(std::size_t(1), host.tokenRequests.size());
 }
 
 
@@ -5556,6 +5627,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshOfScopeNotRegistered);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
+	CppUnit_addTest(pSuite, OAuthTest, testRegistrationWithSecret);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);

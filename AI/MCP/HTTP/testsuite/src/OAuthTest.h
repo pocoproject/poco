@@ -44,6 +44,7 @@ public:
 	void testRefreshOfScopeNotRegistered();
 	void testRegistrationRefused();
 	void testTokenEndpointAuthentication();
+	void testRegistrationWithSecret();
 	void testScopes();
 	void testConsentPrompt();
 	void testStepUp();
