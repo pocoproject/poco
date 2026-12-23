@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/ToolResult.h"
+#include "Poco/AI/MCP/Message.h"
 #include "JSONCopy.h"
 #include "Poco/Exception.h"
 
@@ -76,7 +77,7 @@ ToolResult& ToolResult::operator = (ToolResult&& other) noexcept = default;
 ToolResult ToolResult::error(const std::string& text)
 {
 	ToolResult result;
-	result.addText(text).setError();
+	result.addText(Impl::withoutTrace(text)).setError();
 	return result;
 }
 

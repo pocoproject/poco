@@ -304,7 +304,7 @@ void FeaturesTest::testHandlerExceptions()
 	// stay, and the log has nothing to add.
 	pReply = read(server, 5, std::string("test://refused"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-	assertMessageEqual("The table is not shared", pReply->getObject("error")->getValue<std::string>("message"));
+	assertEqual(std::string("The table is not shared"), pReply->getObject("error")->getValue<std::string>("message"));
 
 	// An exception that is no std::exception has no text, and fails the
 	// request all the same.
@@ -530,7 +530,7 @@ void FeaturesTest::testResourceTemplates()
 	assertEqual(std::string("other://notes/7"), pReply->getObject("error")->getObject("data")->getValue<std::string>("uri"));
 	pReply = read(server, 7, std::string("test://missing/note"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-	assertMessageEqual("No such note", pReply->getObject("error")->getValue<std::string>("message"));
+	assertEqual(std::string("No such note"), pReply->getObject("error")->getValue<std::string>("message"));
 
 	// Registering a URI template again replaces its template.
 	server.registerResourceTemplate(templateOf("test://notes/{id}", "notes again"), [](const std::string&, const Values&, const RequestContext&)

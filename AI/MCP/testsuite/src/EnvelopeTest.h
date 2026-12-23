@@ -25,6 +25,7 @@ public:
 	void testNotificationBuild();
 	void testResultRoundTrip();
 	void testErrorRoundTrip();
+	void testErrorWithoutTrace();
 	void testUnknownId();
 	void testIdTypeFidelity();
 	void testSerializeIsSingleLine();

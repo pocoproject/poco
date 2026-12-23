@@ -74,6 +74,8 @@ public:
 
 	[[nodiscard]] static Poco::JSON::Object::Ptr error(const Id& id, ErrorCode code, const std::string& message, const Poco::JSON::Object::Ptr& data = nullptr);
 		/// Builds an error envelope {jsonrpc, id?, error: {code, message, data?}}.
+		/// The stack trace that Poco::Exception appends to its message in a
+		/// build with POCO_ENABLE_TRACE is left out of message.
 		///
 		/// An empty id is left out. That is how the MCP schema has an error
 		/// reply to a message whose id cannot be read: its id is optional and
@@ -139,14 +141,21 @@ AIMCP_API void writeMessage(std::ostream& out, const Poco::JSON::Object::Ptr& me
 
 
 namespace Impl {
-	// Internal to the AI libraries, which share this helper: it is no part
-	// of the public interface and may change.
+	// Internal to the AI libraries, which share these helpers: they are no
+	// part of the public interface and may change.
 
 
 [[nodiscard]] AIMCP_API std::string wellFormed(std::string text);
 	/// The text with U+FFFD in place of each byte that starts no UTF-8
 	/// character, together with the continuation bytes after it. No ASCII
 	/// character is lost, so JSON text stays JSON text.
+
+
+[[nodiscard]] AIMCP_API std::string withoutTrace(std::string text);
+	/// The text of an exception, its message() or displayText(), without the
+	/// stack trace that Poco::Exception appends in a build with
+	/// POCO_ENABLE_TRACE, and without what follows it: a peer gets neither
+	/// the function names nor the source paths of this process.
 
 
 } // namespace Impl

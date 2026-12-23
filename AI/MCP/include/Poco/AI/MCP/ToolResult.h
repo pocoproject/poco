@@ -69,7 +69,9 @@ public:
 		/// move constructor does.
 
 	[[nodiscard]] static ToolResult error(const std::string& text);
-		/// Returns an error result with one text block.
+		/// Returns an error result with one text block. The stack trace that
+		/// Poco::Exception appends to its text in a build with
+		/// POCO_ENABLE_TRACE is left out.
 
 	ToolResult& addText(const std::string& text);
 		/// Appends a text block. Returns *this.

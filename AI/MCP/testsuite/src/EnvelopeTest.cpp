@@ -142,6 +142,30 @@ void EnvelopeTest::testErrorRoundTrip()
 }
 
 
+void EnvelopeTest::testErrorWithoutTrace()
+{
+	const std::string trace("\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
+	const std::map<std::string, std::string> messages =
+	{
+		{"No such note", "No such note"},
+		{"Two\nlines", "Two\nlines"},
+		{"No such note" + trace, "No such note"},
+		{"Parse error: line 1" + trace + trace, "Parse error: line 1"},
+		{"Not found: " + trace, "Not found"},
+		{trace, ""}
+	};
+	for (const auto& [message, expected]: messages)
+	{
+		const Object::Ptr pReply = Response::error(Id(1), ErrorCode::INTERNAL_ERROR, message);
+		assertEqual(expected, pReply->getObject("error")->getValue<std::string>("message"));
+	}
+
+	const MCPException exc("No such note", static_cast<int>(ErrorCode::INVALID_PARAMS));
+	const Object::Ptr pReply = Response::error(Id(1), ErrorCode::INVALID_PARAMS, exc.message());
+	assertEqual(std::string("No such note"), pReply->getObject("error")->getValue<std::string>("message"));
+}
+
+
 void EnvelopeTest::testUnknownId()
 {
 	// An error before the id is known (a parse error) has no id: the MCP
@@ -456,6 +480,7 @@ CppUnit::Test* EnvelopeTest::suite()
 	CppUnit_addTest(pSuite, EnvelopeTest, testNotificationBuild);
 	CppUnit_addTest(pSuite, EnvelopeTest, testResultRoundTrip);
 	CppUnit_addTest(pSuite, EnvelopeTest, testErrorRoundTrip);
+	CppUnit_addTest(pSuite, EnvelopeTest, testErrorWithoutTrace);
 	CppUnit_addTest(pSuite, EnvelopeTest, testUnknownId);
 	CppUnit_addTest(pSuite, EnvelopeTest, testIdTypeFidelity);
 	CppUnit_addTest(pSuite, EnvelopeTest, testSerializeIsSingleLine);

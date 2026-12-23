@@ -320,7 +320,7 @@ void ToolsTest::testHandlerThrowIsToolError()
 	Object::Ptr pResult = result(callTool(server, 1, std::string("boom")));
 	assertTrue(!pResult.isNull());
 	assertTrue(pResult->getValue<bool>("isError"));
-	assertTrue(firstText(pResult).find("kaboom") != std::string::npos);
+	assertEqual(std::string("Runtime exception: kaboom"), firstText(pResult));
 
 	// An exception of another library is a failure of the tool as well, also
 	// one that is no std::exception and has no text.
@@ -357,7 +357,7 @@ void ToolsTest::testHandlerRefusesCall()
 	Object::Ptr pReply = callTool(server, 7, std::string("guarded"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 	assertEqual(7, pReply->getValue<int>("id"));
-	assertMessageEqual("The request state was changed", pReply->getObject("error")->getValue<std::string>("message"));
+	assertEqual(std::string("The request state was changed"), pReply->getObject("error")->getValue<std::string>("message"));
 	assertTrue(result(pReply).isNull());
 
 	// An MCPException of another kind, e.g. the error of a server the tool
@@ -683,6 +683,8 @@ void ToolsTest::testToolResultForms()
 	ToolResult failed = ToolResult::error("went wrong");
 	assertTrue(failed.isError());
 	assertEqual(std::string("went wrong"), failed.content()->getObject(0)->getValue<std::string>("text"));
+	failed = ToolResult::error("Not found: note\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
+	assertEqual(std::string("Not found: note"), failed.content()->getObject(0)->getValue<std::string>("text"));
 
 	try
 	{

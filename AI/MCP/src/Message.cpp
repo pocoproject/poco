@@ -159,7 +159,7 @@ Poco::JSON::Object::Ptr Response::error(const Id& id, ErrorCode code, const std:
 {
 	Poco::JSON::Object::Ptr pError = new Poco::JSON::Object;
 	pError->set("code", static_cast<int>(code));
-	pError->set("message", message);
+	pError->set("message", Impl::withoutTrace(message));
 	if (data != nullptr)
 	{
 		pError->set("data", data);
@@ -315,6 +315,18 @@ std::string wellFormed(std::string text)
 	}
 	if (copied == 0) return text;
 	return result.append(text, copied, std::string::npos);
+}
+
+
+std::string withoutTrace(std::string text)
+{
+	// The line break of Poco::Exception and the first line of cpptrace.
+	const std::string::size_type begin = text.find("\nStack trace (most recent call first):");
+	if (begin == std::string::npos) return text;
+	text.resize(begin);
+	// Without a message only the trace follows the name of the exception.
+	if (text.ends_with(": ")) text.resize(text.size() - 2);
+	return text;
 }
 
 
