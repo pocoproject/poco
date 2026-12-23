@@ -436,7 +436,7 @@ namespace
 			/// What the server sends after the request head.
 		{
 			STREAMING, /// An event stream with a piece of text every 50 milliseconds
-			SILENT     /// Nothing
+			SILENT     /// Nothing, and keeps the connection until join()
 		};
 
 		explicit EventStreamServer(Mode mode):
@@ -472,6 +472,7 @@ namespace
 		void join()
 			/// Waits until the server has ended.
 		{
+			_joining.set();
 			if (!_joined)
 			{
 				_thread.join();
@@ -500,6 +501,7 @@ namespace
 					head += c;
 				}
 				_requestRead.set();
+				if (_mode == Mode::SILENT) (void) _joining.tryWait(10000);
 				const int n = _mode == Mode::STREAMING ? stream(socket) : drain(socket);
 				// A TCP close also reads as 0; only the client's alert lets shutdown() return 1.
 				_closedByAlert = (n == 0 && socket.shutdown() == 1);
@@ -553,6 +555,7 @@ namespace
 		Poco::Net::SecureServerSocket _listener;
 		Mode _mode;
 		Poco::Event _requestRead;
+		Poco::Event _joining;
 		Poco::Thread _thread;
 		bool _joined = false;
 		bool _closedByAlert = false;
@@ -1228,14 +1231,19 @@ void AnthropicProviderTest::testFailureWithoutMessage()
 
 void AnthropicProviderTest::testCancelBeforeHeaders()
 {
+	// The server is silent and keeps the connection: nothing but the cancel
+	// ends the call.
 	CannedServer::Response response;
 	response.waitBeforeHeaders = true;
+	response.keepConnection = true;
 	CannedServer server(response);
 	AnthropicProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
 	assertTrue(server.waitForRequest(10000));
+	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertEqual(0, chat.events.errors());
@@ -1248,12 +1256,15 @@ void AnthropicProviderTest::testCancelDuringStream()
 	// for the rest.
 	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
 	response.pauseAt = response.body.find("event: content_block_stop");
+	response.keepConnection = true;
 	CannedServer server(response);
 	AnthropicProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
 	assertTrue(chat.events.textArrived.tryWait(10000));
+	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
+	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertEqual(0, chat.events.errors());
@@ -1267,21 +1278,26 @@ void AnthropicProviderTest::testCancelDuringStream()
 void AnthropicProviderTest::testCancelDuringUpload()
 {
 	// The server reads nothing of a large request: the cancel ends the call
-	// while it is still sending.
-	CannedServer::Response response;
-	response.stallBeforeBody = true;
-	CannedServer server(response);
-	AnthropicProvider provider(params(server.baseUrl()));
-	ChatThread chat(provider, userRequest(std::string(16*1024*1024, 'x')));
-	// The request is serialized before it is sent, which takes a loaded
-	// machine a while; only the time after the cancel counts.
-	assertTrue(server.waitForRequest(60000));
-	const Poco::Timestamp cancelled;
-	chat.cancellation.cancel();
-	chat.join();
-	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
-	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
-	assertTrue(chat.error.empty());
+	// while it is still sending, also once the buffers are full and a send waits.
+	for (const long delay: {0L, 200L})
+	{
+		CannedServer::Response response;
+		response.stallBeforeBody = true;
+		response.keepConnection = true;
+		CannedServer server(response);
+		AnthropicProvider provider(params(server.baseUrl()));
+		ChatThread chat(provider, userRequest(std::string(16*1024*1024, 'x')));
+		// The request is serialized before it is sent, which takes a loaded
+		// machine a while; only the time after the cancel counts.
+		assertTrue(server.waitForRequest(60000));
+		Poco::Thread::sleep(delay);
+		const Poco::Timestamp cancelled;
+		chat.cancellation.cancel();
+		chat.join();
+		assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+		assertTrue(chat.error.empty());
+	}
 }
 
 
@@ -1495,27 +1511,31 @@ void AnthropicProviderTest::testCancelInCallbackOverTLS()
 
 void AnthropicProviderTest::testCancelBlockedReadOverTLS()
 {
-	// The cancel does not wait for a read that holds the TLS connection.
-	// Not on Windows: there the abort does not end a waiting read.
-#if defined(POCO_AI_TEST_NETSSL) && !defined(POCO_OS_FAMILY_WINDOWS)
-	EventStreamServer server(EventStreamServer::Mode::SILENT);
-	AnthropicProvider provider = httpsProvider(server.port());
-	ChatThread chat(provider, userRequest("Hi"));
-	const bool requested = server.waitForRequest(10000);
+	// The cancel ends the read of the answer and does not wait for it, also
+	// once the read waits and holds the TLS connection.
+#if defined(POCO_AI_TEST_NETSSL)
+	for (const long delay: {0L, 200L})
+	{
+		EventStreamServer server(EventStreamServer::Mode::SILENT);
+		AnthropicProvider provider = httpsProvider(server.port());
+		ChatThread chat(provider, userRequest("Hi"));
+		const bool requested = server.waitForRequest(10000);
+		Poco::Thread::sleep(delay);
 
-	const Poco::Clock start;
-	chat.cancellation.cancel();
-	const Poco::Timespan elapsed(start.elapsed());
-	const bool ended = chat.tryJoin(1000);
-	chat.join();
-	server.join();
+		const Poco::Clock start;
+		chat.cancellation.cancel();
+		const Poco::Timespan elapsed(start.elapsed());
+		const bool ended = chat.tryJoin(1000);
+		chat.join();
+		server.join();
 
-	assertTrue(requested);
-	assertTrue(elapsed < Poco::Timespan(0, 100000));
-	assertTrue(ended);
-	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
-	assertTrue(chat.error.empty());
-	assertFalse(server.closedByAlert());
+		assertTrue(requested);
+		assertTrue(elapsed < Poco::Timespan(0, 100000));
+		assertTrue(ended);
+		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
+		assertTrue(chat.error.empty());
+		assertFalse(server.closedByAlert());
+	}
 #endif
 }
 

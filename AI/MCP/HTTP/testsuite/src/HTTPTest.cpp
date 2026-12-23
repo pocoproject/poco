@@ -1663,6 +1663,30 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 }
 
 
+void HTTPTest::testStalledHeadBoundedByTheTimeout()
+{
+	// The head of an answer begins shortly before the timeout and does not go
+	// on: the read that waits for the rest must not take the timeout again.
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.setFault(TestHTTPHost::FAULT_STALL_HEAD);
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	client.setTimeout(Poco::Timespan(2, 0));
+	const Poco::Timestamp start;
+	try
+	{
+		(void) client.listTools();
+		fail("an answer whose head takes longer than the timeout must throw");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	assertTrue(start.elapsed() < 3 * Poco::Timestamp::resolution());
+}
+
+
 void HTTPTest::testFramingBoundedByTheTimeout()
 {
 	// The size line of a chunk, of a JSON reply and of an event stream, and
@@ -2135,6 +2159,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testHeaderMismatch);
 	CppUnit_addTest(pSuite, HTTPTest, testReadsBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testHeadBoundedByTheTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testStalledHeadBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testFramingBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamFraming);
 	CppUnit_addTest(pSuite, HTTPTest, testLogShowsNoSecrets);

@@ -84,6 +84,7 @@ public:
 		FAULT_STREAM_STAYS,     /// Sends the reply on an event stream, and keeps the stream open
 		FAULT_STREAM_HALF_ENDS, /// Sends the reply on an event stream and half of the end of the stream, and keeps it open
 		FAULT_TRICKLE_HEAD,     /// Sends the head of an answer one byte every 20 ms
+		FAULT_STALL_HEAD,       /// Sends the begin of a head after 1.6 seconds, then nothing
 		FAULT_CONTINUE_FLOOD,   /// Sends a 100 Continue every 100 ms, and no answer
 		FAULT_TRICKLE_CHUNK,    /// Sends the size line of the first chunk one byte every 20 ms
 		FAULT_TRICKLE_STREAM,   /// Sends an event stream, and the size line of its second chunk one byte every 20 ms
@@ -249,6 +250,9 @@ private:
 				return;
 			case FAULT_TRICKLE_HEAD:
 				trickleHead(request, _state.stopping);
+				return;
+			case FAULT_STALL_HEAD:
+				stallHead(request, _state.stopping);
 				return;
 			case FAULT_CONTINUE_FLOOD:
 				floodContinue(request, _state.stopping);
@@ -519,6 +523,10 @@ private:
 			}
 		}
 
+		static void stallHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping);
+			/// Sends the begin of a head after 1.6 seconds, and keeps the
+			/// connection without the rest, for 10 seconds at most.
+
 		static void sendEventChunk(Poco::Net::HTTPServerRequest& request, const std::string& message, const std::string& end);
 			/// Sends an event stream with the message in one chunk, and what
 			/// end holds after it, in one write. The server keeps the connection.
@@ -599,6 +607,25 @@ inline void TestHTTPHost::setInterceptor(const Interceptor& interceptor)
 inline int TestHTTPHost::connections() const
 {
 	return static_cast<int>(_pHttpServer->totalConnections());
+}
+
+
+inline void TestHTTPHost::Handler::stallHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping)
+{
+	constexpr long BEFORE_HEAD = 1600;
+	constexpr long AFTER_HEAD = 10000;
+	Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+	if (stopping.tryWait(BEFORE_HEAD)) return;
+	const std::string begin("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n");
+	try
+	{
+		socket.sendBytes(begin.data(), static_cast<int>(begin.size()));
+		(void) stopping.tryWait(AFTER_HEAD);
+	}
+	catch (const Poco::Exception&)
+	{
+		// The client has ended the connection.
+	}
 }
 
 

@@ -59,6 +59,9 @@ public:
 		bool stallBeforeBody = false;
 			/// Reads next to nothing of the request and sends nothing until the
 			/// server stops or the client goes away: an upload blocks.
+		bool keepConnection = false;
+			/// Where the server waits, it waits until it stops, also when the
+			/// client goes away.
 		std::vector<std::pair<std::string, std::string>> headers;
 			/// More headers of the response.
 	};
@@ -224,7 +227,7 @@ private:
 
 			if (canned.waitBeforeHeaders || canned.stallBeforeBody)
 			{
-				waitForEnd(request);
+				waitForEnd(request, canned.keepConnection);
 				return;
 			}
 			response.setStatus(static_cast<Poco::Net::HTTPResponse::HTTPStatus>(canned.status));
@@ -246,15 +249,21 @@ private:
 			{
 				out << canned.body.substr(0, canned.pauseAt);
 				out.flush();
-				waitForEnd(request);
+				waitForEnd(request, canned.keepConnection);
 				return;
 			}
 			out << canned.body;
 		}
 
-		void waitForEnd(Poco::Net::HTTPServerRequest& request)
-			/// Waits until the server stops or the client closes the connection.
+		void waitForEnd(Poco::Net::HTTPServerRequest& request, bool keepConnection)
+			/// Waits until the server stops or, unless the connection is to
+			/// be kept, the client closes it.
 		{
+			if (keepConnection)
+			{
+				_pState->stopping.wait();
+				return;
+			}
 			Poco::Net::StreamSocket& socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
 			for (;;)
 			{
