@@ -115,10 +115,11 @@ public:
 		///
 		/// Throws Poco::NotImplementedException for a server without a listing
 		/// (HTTP 404, 405 or 501), Poco::Net::HTTPException for another HTTP
-		/// error status, another Poco::Net::NetException when the server
-		/// cannot be reached, Poco::DataFormatException for a malformed
-		/// response and Poco::TimeoutException when the response has not ended
-		/// within Params::timeout.
+		/// error status, also when its text does not arrive in full, another
+		/// Poco::Net::NetException when the server cannot be reached,
+		/// Poco::DataFormatException for a malformed response and
+		/// Poco::TimeoutException when any other response has not ended within
+		/// Params::timeout.
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 

@@ -196,6 +196,29 @@ std::istream& ProviderCall::receive()
 }
 
 
+std::string ProviderCall::readError(std::istream& stream)
+{
+	const Poco::AI::MCP::HTTP::ReadGuard bound = [this]() { boundRead(); };
+	std::string text;
+	try
+	{
+		bool hasEnded = false;
+		while (!hasEnded && text.size() < MAX_ERROR_SIZE)
+		{
+			// Byte by byte: a read that fails loses what it has read.
+			const std::string next = readAtMost(stream, 1, bound);
+			hasEnded = next.empty();
+			text += next;
+		}
+	}
+	catch (const Poco::Exception&)
+	{
+		// The status says what failed.
+	}
+	return text;
+}
+
+
 void ProviderCall::boundRead()
 {
 	if (!_deadline.has_value()) return;
@@ -273,19 +296,20 @@ std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& 
 	const std::string late = "The " + api + " API did not list its models in time";
 	const Poco::AI::MCP::HTTP::ReadGuard bound = [&call]() { call.boundRead(); };
 	bool sent = false;
+	int status = Poco::Net::HTTPResponse::HTTP_OK;
 	try
 	{
 		call.send(std::string(), cancellation);
 		sent = true;
 		std::istream& stream = call.receive();
-		const int status = static_cast<int>(call.response().getStatus());
+		status = static_cast<int>(call.response().getStatus());
 		if (status == Poco::Net::HTTPResponse::HTTP_NOT_FOUND || status == Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED || status == Poco::Net::HTTPResponse::HTTP_NOT_IMPLEMENTED)
 		{
 			throw Poco::NotImplementedException("The server has no model listing", call.request().getHost(), status);
 		}
 		if (status != Poco::Net::HTTPResponse::HTTP_OK)
 		{
-			throw Poco::Net::HTTPException(Poco::format("%s API error %d", api, status), excerpt(readAtMost(stream, MAX_ERROR_SIZE, bound)), status);
+			throw Poco::Net::HTTPException(Poco::format("%s API error %d", api, status), excerpt(call.readError(stream)), status);
 		}
 		const std::string text = readBody(stream, maxSize, bound);
 		if (call.brokeOff(text.size()))
@@ -314,8 +338,8 @@ std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& 
 	catch (const Poco::Exception&)
 	{
 		// A connection that is aborted fails in many ways, and a chunked body
-		// may even look complete.
-		if (!call.expired()) throw;
+		// may even look complete. An error status holds as it is.
+		if (!call.expired() || status != Poco::Net::HTTPResponse::HTTP_OK) throw;
 		if (!sent) throw Poco::Net::NetException("The " + api + " API was not reached in time", call.request().getHost());
 		throw Poco::TimeoutException(late, call.request().getHost());
 	}

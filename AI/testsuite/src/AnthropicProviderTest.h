@@ -39,6 +39,7 @@ public:
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
 	void testCancelDuringErrorText();
+	void testCutErrorText();
 	void testConcurrentCalls();
 	void testCancelStress();
 	void testCacheMarkers();

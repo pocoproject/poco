@@ -45,6 +45,7 @@ public:
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
 	void testCancelDuringErrorText();
+	void testCutErrorText();
 
 	void setUp() override;
 	void tearDown() override;

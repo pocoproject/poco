@@ -16,6 +16,8 @@
 
 #include "Poco/AI/SessionFactory.h"
 #include "Poco/Net/HTTPClientSession.h"
+#include "Poco/Net/NetException.h"
+#include "Poco/Timespan.h"
 #include "Poco/URI.h"
 #include <functional>
 #include <ios>
@@ -36,6 +38,12 @@ public:
 
 	[[nodiscard]] static Poco::AI::SessionFactory factory(const Hook& hook);
 		/// Returns a factory of sessions with the hook.
+
+	static void timeOut(WaitingSession& session);
+		/// A hook that lets the read time out.
+
+	static void breakOff(WaitingSession& session);
+		/// A hook that throws what a read of a connection that breaks throws.
 
 protected:
 	int read(char* buffer, std::streamsize length) override;
@@ -59,6 +67,18 @@ inline Poco::AI::SessionFactory WaitingSession::factory(const Hook& hook)
 	{
 		return std::make_unique<WaitingSession>(uri, hook);
 	};
+}
+
+
+inline void WaitingSession::timeOut(WaitingSession& session)
+{
+	session.setReceiveTimeout(Poco::Timespan(50*Poco::Timespan::MILLISECONDS));
+}
+
+
+inline void WaitingSession::breakOff(WaitingSession&)
+{
+	throw Poco::Net::ConnectionResetException();
 }
 
 

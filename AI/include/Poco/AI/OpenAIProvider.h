@@ -125,10 +125,11 @@ public:
 		///
 		/// Throws Poco::NotImplementedException for a server without a listing
 		/// (HTTP 404, 405 or 501), Poco::Net::HTTPException for another HTTP
-		/// error status, another Poco::Net::NetException when the server
-		/// cannot be reached, Poco::DataFormatException for a malformed
-		/// response and Poco::TimeoutException when the response has not ended
-		/// within Params::timeout.
+		/// error status, also when its text does not arrive in full, another
+		/// Poco::Net::NetException when the server cannot be reached,
+		/// Poco::DataFormatException for a malformed response and
+		/// Poco::TimeoutException when any other response has not ended within
+		/// Params::timeout.
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 
@@ -146,8 +147,9 @@ public:
 		/// request parameter of the same name (only some servers honour it).
 		/// All vectors have the same length.
 		///
-		/// Throws Poco::Net::HTTPException for an HTTP error status and
-		/// Poco::DataFormatException for a malformed response.
+		/// Throws Poco::Net::HTTPException for an HTTP error status, also when
+		/// its text does not arrive in full, and Poco::DataFormatException for
+		/// a malformed response.
 
 	[[nodiscard]] static Poco::JSON::Array::Ptr toOpenAITools(const std::vector<Poco::AI::MCP::Tool>& tools);
 		/// Converts tools to the Chat Completions function tool format. The

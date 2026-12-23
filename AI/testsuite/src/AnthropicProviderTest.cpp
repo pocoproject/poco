@@ -50,6 +50,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -1298,6 +1299,48 @@ void AnthropicProviderTest::testCancelDuringErrorText()
 }
 
 
+void AnthropicProviderTest::testCutErrorText()
+{
+	// The status tells what failed, also when the rest of the text does not
+	// come: the server is silent, or the connection breaks.
+	const std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	for (const auto& [status, code]: errors)
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		for (const auto end: {WaitingSession::timeOut, WaitingSession::breakOff})
+		{
+			AnthropicProvider provider(params(server.baseUrl()), WaitingSession::factory(end));
+			Events events;
+			Cancellation cancellation;
+			assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
+			assertEqual(std::size_t(1), events.events.size());
+			const ContentEvent& failure = events.events[0];
+			assertTrue(failure.code == code);
+			assertEqual("Anthropic API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
+			assertEqual(7, failure.retryAfter.totalSeconds());
+			assertEqual(std::string("req_123"), failure.requestId);
+		}
+	}
+
+	// The timeout of a listing passes while it waits.
+	CannedServer server(CannedServer::makeCutError(500));
+	AnthropicProvider::Params settings = params(server.baseUrl());
+	settings.timeout = Poco::Timespan(1, 0);
+	AnthropicProvider provider(settings);
+	Cancellation cancellation;
+	try
+	{
+		(void) provider.listModels(cancellation);
+		fail("an error status must throw");
+	}
+	catch (const Poco::Net::HTTPException& exc)
+	{
+		assertEqual(500, exc.code());
+		assertMessageEqual(std::string("Anthropic API error 500: ") + CannedServer::CUT_TEXT, exc.message());
+	}
+}
+
+
 void AnthropicProviderTest::testCancelDuringUpload()
 {
 	// The server reads nothing of a large request: the cancel ends the call
@@ -1893,6 +1936,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringErrorText);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testCutErrorText);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testConcurrentCalls);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelStress);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCacheMarkers);

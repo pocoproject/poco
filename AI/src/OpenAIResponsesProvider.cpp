@@ -287,7 +287,7 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 		const int status = static_cast<int>(call.response().getStatus());
 		if (status != Poco::Net::HTTPResponse::HTTP_OK)
 		{
-			const std::string text = readAtMost(stream, MAX_ERROR_SIZE);
+			const std::string text = call.readError(stream);
 			if (cancellation.cancelled()) return cancelled();
 			reportFailure(onEvent, failureCodeOf(status, text), Poco::format("OpenAI API error %d: %s", status, excerpt(text)), &call.response());
 			return failed();

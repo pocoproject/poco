@@ -26,10 +26,12 @@
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <functional>
 #include <future>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -1209,6 +1211,49 @@ void OpenAIProviderTest::testCancelDuringErrorText()
 }
 
 
+void OpenAIProviderTest::testCutErrorText()
+{
+	// The status tells what failed, also when the rest of the text does not
+	// come: the server is silent, or the connection breaks.
+	const std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	for (const auto& [status, code]: errors)
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		for (const auto end: {WaitingSession::timeOut, WaitingSession::breakOff})
+		{
+			OpenAIProvider provider(params(server.baseUrl()), WaitingSession::factory(end));
+			Events events;
+			Cancellation cancellation;
+			assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
+			assertEqual(std::size_t(1), events.events.size());
+			const ContentEvent& failure = events.events[0];
+			assertTrue(failure.code == code);
+			assertEqual("OpenAI API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
+			assertEqual(7, failure.retryAfter.totalSeconds());
+			assertEqual(std::string("req_123"), failure.requestId);
+
+			const std::pair<std::string, std::function<void ()>> questions[] = {
+				{"OpenAI", [&provider, &cancellation]() { (void) provider.listModels(cancellation); }},
+				{"embeddings", [&provider]() { (void) provider.embed({"text"}, "embed-model"); }}
+			};
+			for (const auto& [name, ask]: questions)
+			{
+				try
+				{
+					ask();
+					fail("an error status must throw");
+				}
+				catch (const Poco::Net::HTTPException& exc)
+				{
+					assertEqual(status, exc.code());
+					assertMessageEqual(name + " API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, exc.message());
+				}
+			}
+		}
+	}
+}
+
+
 void OpenAIProviderTest::testLocalHostWithoutProxy()
 {
 	CannedServer server(SSE, textStream());
@@ -1266,6 +1311,7 @@ CppUnit::Test* OpenAIProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testCancelDuringErrorText);
+	CppUnit_addTest(pSuite, OpenAIProviderTest, testCutErrorText);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRefusal);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testContentFilter);
 	CppUnit_addTest(pSuite, OpenAIProviderTest, testRequestMembersAndHeaders);

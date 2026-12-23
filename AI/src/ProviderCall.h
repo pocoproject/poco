@@ -104,6 +104,12 @@ public:
 	std::istream& receive();
 		/// Receives the response head and returns the body stream.
 
+	[[nodiscard]] std::string readError(std::istream& stream);
+		/// Reads the text of an HTTP error, at most MAX_ERROR_SIZE bytes, from
+		/// the stream that receive() returned. Returns what has arrived when
+		/// the rest does not come, as the server is silent or the connection
+		/// breaks: the status alone tells what failed.
+
 	void boundRead();
 		/// Before a read of the body: lets it wait no longer than until the
 		/// deadline, if there is one.
@@ -163,10 +169,11 @@ private:
 	///
 	/// Throws Poco::NotImplementedException for a status that says that the
 	/// server has no listing (404, 405 or 501), Poco::Net::HTTPException for
-	/// another HTTP error status, Poco::DataFormatException for an answer that
-	/// is no listing, Poco::TimeoutException when the timeout has passed
-	/// before the end of the answer, a Poco::Net::NetException when it has
-	/// passed before the request went out, and the exceptions of the call.
+	/// another HTTP error status, also when its text does not arrive in full,
+	/// Poco::DataFormatException for an answer that is no listing,
+	/// Poco::TimeoutException when the timeout has passed before the end of
+	/// any other answer, a Poco::Net::NetException when it has passed before
+	/// the request went out, and the exceptions of the call.
 
 
 [[nodiscard]] FailureCode failureCodeOf(int status, const std::string& body);

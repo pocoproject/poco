@@ -29,6 +29,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -892,6 +893,31 @@ void OpenAIResponsesProviderTest::testCancelDuringErrorText()
 }
 
 
+void OpenAIResponsesProviderTest::testCutErrorText()
+{
+	// The status tells what failed, also when the rest of the text does not
+	// come: the server is silent, or the connection breaks.
+	const std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	for (const auto& [status, code]: errors)
+	{
+		CannedServer server(CannedServer::makeCutError(status));
+		for (const auto end: {WaitingSession::timeOut, WaitingSession::breakOff})
+		{
+			OpenAIResponsesProvider provider(params(server.baseUrl()), WaitingSession::factory(end));
+			Events events;
+			Cancellation cancellation;
+			assertTrue(provider.chat(userRequest("Hi"), events.callback(), cancellation).stopReason == StopReason::FAILURE);
+			assertEqual(std::size_t(1), events.events.size());
+			const ContentEvent& failure = events.events[0];
+			assertTrue(failure.code == code);
+			assertEqual("OpenAI API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
+			assertEqual(7, failure.retryAfter.totalSeconds());
+			assertEqual(std::string("req_123"), failure.requestId);
+		}
+	}
+}
+
+
 void OpenAIResponsesProviderTest::setUp()
 {
 }
@@ -929,6 +955,7 @@ CppUnit::Test* OpenAIResponsesProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelDuringErrorText);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCutErrorText);
 
 	return pSuite;
 }
