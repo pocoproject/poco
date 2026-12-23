@@ -3544,7 +3544,7 @@ void OAuthTest::testTimeOfEachRequest()
 {
 	// Each request of an authorization has the whole timeout, also after a
 	// URL without metadata or a registration that was refused.
-	constexpr int DELAY = 200;
+	constexpr int DELAY = 400;
 	AuthorizationHost host;
 	nameHosts(host, "https://192.0.2.1/mcp", "https://192.0.2.2");
 	host.set([](Settings& settings)

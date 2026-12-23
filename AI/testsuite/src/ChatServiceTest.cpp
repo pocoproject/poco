@@ -574,6 +574,22 @@ namespace
 	}
 
 
+	[[nodiscard]] int cancelTurn(ChatService& service, const std::string& user)
+		/// Cancels the turn that startTurn() has started for the user, and
+		/// returns how many ended. Tries again as long as the turn is not
+		/// known to the service, for 10 seconds at most.
+	{
+		const Poco::Clock start;
+		int cancelled = service.cancel(user);
+		while (cancelled == 0 && start.elapsed() < 10*Poco::Clock::resolution())
+		{
+			Poco::Thread::sleep(10);
+			cancelled = service.cancel(user);
+		}
+		return cancelled;
+	}
+
+
 	[[nodiscard]] std::vector<ProviderSettings> providersToAsk()
 		/// Settings with which a turn asks the provider for its models first:
 		/// without a model, without the server, and without both.
@@ -3073,7 +3089,7 @@ void ChatServiceTest::testCancelWaitingTurn()
 		const bool asked = pState->listingStarted.tryWait(10000);
 		std::future<Events> waiting = startTurn(service, "bob");
 		const bool waited = isWaiting(waiting);
-		const int cancelled = service.cancel("bob");
+		const int cancelled = cancelTurn(service, "bob");
 		const bool ended = waiting.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
 		const bool goesOn = isWaiting(asker);
 		pState->releaseListings.set();
