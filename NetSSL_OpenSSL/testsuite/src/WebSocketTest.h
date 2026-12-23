@@ -28,6 +28,7 @@ public:
 	void testWebSocket();
 	void testWebSocketLarge();
 	void testWebSocketNB();
+	void testSendFileNB();
 
 	void setUp() override;
 	void tearDown() override;

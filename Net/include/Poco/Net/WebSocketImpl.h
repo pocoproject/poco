@@ -60,6 +60,12 @@ public:
 		///
 		/// Throws a Poco::InvalidAccessException.
 
+	std::streamsize sendFile(Poco::FileInputStream& fileInputStream, std::streamoff offset = 0, std::streamsize count = 0) override;
+		/// Sends the contents of a file in blocks, each as a binary message.
+		///
+		/// See the WebSocket class for more information, including
+		/// behavior if set to non-blocking.
+
 	int receiveBytes(SocketBufVec& buffers, int flags = 0) override;
 		/// Not supported by a WebSocket.
 		///

@@ -28,9 +28,7 @@
 #include <string.h> // FD_SET needs memset on some platforms, so we can't use <cstring>
 
 
-#if defined(POCO_OS_FAMILY_WINDOWS)
-	#include "mswsock.h"
-#elif defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL)
+#if !defined(POCO_OS_FAMILY_WINDOWS) && (defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_POLL))
 	#include <poll.h>
 #endif
 
@@ -106,6 +104,9 @@ namespace
 	constexpr std::size_t SEND_FILE_BLOCK_SIZE = 8192;
 	// with 8 KB blocks, the cost of each read and send call dominates a non-blocking send
 	constexpr std::size_t NON_BLOCKING_SEND_FILE_BLOCK_SIZE = 65536;
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	constexpr std::size_t WINDOWS_SEND_FILE_BLOCK_SIZE = 131072;
+#endif
 
 	[[nodiscard]] bool dontWait(int flags)
 		/// Returns true if the flags ask for a call that does not wait,
@@ -188,8 +189,8 @@ public:
 	enum class Repeat
 		/// Whether the repeated system call can block again.
 	{
-		RETURNS,  /// The repeated call returns without blocking after the readiness poll;
-		          /// the timeout is left as it is.
+		RETURNS,  /// The repeated call returns without blocking after the readiness poll,
+		          /// or makes progress first as sendfile() does; the timeout is left as it is.
 		CAN_BLOCK /// The repeated call can block again (send() on a stream socket, recv()
 		          /// with MSG_WAITALL); the timeout is shortened to the time that is left.
 	};
@@ -1105,7 +1106,7 @@ std::streamsize SocketImpl::sendFile(FileInputStream& fileInputStream, std::stre
 	if (!getBlocking())
 	{
 		if (secure()) throw NetException("sendFile() not supported for non-blocking secure sockets");
-		// Windows sends block by block: TransmitFile() waits until the whole range is sent.
+		// On Windows, sendFileNative() is for blocking sockets only.
 #if defined(POCO_HAVE_SENDFILE) && !defined(POCO_OS_FAMILY_WINDOWS)
 		return sendFileNative(fileInputStream, offset, count);
 #else
@@ -1885,42 +1886,30 @@ void SocketImpl::error(int code, const std::string& arg)
 
 std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
 {
-	FileIOS::NativeHandle fd = fileInputStream.nativeHandle();
-	// TransmitFile() refuses a count beyond the end of the file, and takes 0 as the whole file.
-	const std::streamsize available = static_cast<std::streamsize>(fileInputStream.size()) - offset;
-	if (count == 0 || count > available) count = available;
-	if (count <= 0) return 0;
-	LARGE_INTEGER offsetHelper;
-	offsetHelper.QuadPart = offset;
-	OVERLAPPED overlapped;
-	memset(&overlapped, 0, sizeof(overlapped));
-	overlapped.Offset = offsetHelper.LowPart;
-	overlapped.OffsetHigh =  offsetHelper.HighPart;
-	overlapped.hEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
-	if (overlapped.hEvent == nullptr)
+	// Not TransmitFile(): a wait for it has no send timeout.
+	const FileIOS::NativeHandle fd = fileInputStream.nativeHandle();
+	if (count == 0) count = static_cast<std::streamsize>(fileInputStream.size()) - offset;
+	Poco::Buffer<char> buffer(WINDOWS_SEND_FILE_BLOCK_SIZE);
+	std::streamsize sent = 0;
+	while (sent < count)
 	{
-		int err = GetLastError();
-		error(err);
-	}
-	bool result = TransmitFile(_sockfd, fd, count, 0, &overlapped, nullptr, 0);
-	if (!result)
-	{
-		int err = WSAGetLastError();
-		if ((err != ERROR_IO_PENDING) && (WSAGetLastError() != WSA_IO_PENDING)) 
+		LARGE_INTEGER position;
+		position.QuadPart = offset + sent;
+		OVERLAPPED overlapped {};
+		overlapped.Offset = position.LowPart;
+		overlapped.OffsetHigh = static_cast<DWORD>(position.HighPart);
+		const std::streamsize size = std::min(static_cast<std::streamsize>(buffer.size()), count - sent);
+		DWORD n = 0;
+		if (!::ReadFile(fd, buffer.begin(), static_cast<DWORD>(size), &n, &overlapped))
 		{
-			CloseHandle(overlapped.hEvent);
-			error(err);
+			const DWORD err = ::GetLastError();
+			if (err == ERROR_HANDLE_EOF) break;
+			error(static_cast<int>(err));
 		}
-		WaitForSingleObject(overlapped.hEvent, INFINITE);
+		if (n == 0) break;
+		sent += sendBytes(buffer.begin(), static_cast<int>(n));
 	}
-	// an asynchronous transfer can fail after it has started
-	DWORD transferred = 0;
-	DWORD flags = 0;
-	const bool completed = WSAGetOverlappedResult(_sockfd, &overlapped, &transferred, FALSE, &flags) != FALSE;
-	int err = completed ? 0 : WSAGetLastError();
-	CloseHandle(overlapped.hEvent);
-	if (!completed) error(err);
-	return static_cast<std::streamsize>(transferred);
+	return sent;
 }
 
 
@@ -1931,8 +1920,9 @@ namespace
 {
 	[[nodiscard]] std::streamoff sendFileUnix(poco_socket_t sd, FileIOS::NativeHandle fd, std::streamoff offset, std::streamsize count, [[maybe_unused]] bool blocking)
 		/// Returns the number of bytes sent, or -1 with errno set.
-		/// On a non-blocking socket, a call that fails with EAGAIN after
-		/// sending a part returns that part.
+		/// A call that fails after sending a part returns that part if a
+		/// signal interrupted it or, on a non-blocking socket, if it failed
+		/// with EAGAIN.
 	{
 		std::streamoff sent = 0;
 		#ifdef __USE_LARGEFILE64
@@ -1947,7 +1937,7 @@ namespace
 				int result = sendfile(fd, sd, offset, &len, nullptr, 0);
 				if (result < 0)
 				{
-					const bool partial = !blocking && len > 0 && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK);
+					const bool partial = len > 0 && (errno == POCO_EINTR || (!blocking && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK)));
 					sent = partial ? len : -1;
 				} 
 				else 
@@ -1959,7 +1949,7 @@ namespace
 				int result = sendfile(fd, sd, offset, count, nullptr, &sbytes, 0);
 				if (result < 0)
 				{
-					const bool partial = !blocking && sbytes > 0 && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK);
+					const bool partial = sbytes > 0 && (errno == POCO_EINTR || (!blocking && (errno == POCO_EAGAIN || errno == POCO_EWOULDBLOCK)));
 					sent = partial ? sbytes : -1;
 				} 
 				else 
@@ -1983,13 +1973,24 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 	std::streamsize sent = 0;
 	while (count > 0)
 	{
-		const std::streamoff rc = sendFileUnix(_sockfd, fd, offset, count, blocking);
+		Poco::Clock start(0);
+		if (blocking) start.update();
+		ShortenedTimeout timeout(*this, SELECT_WRITE, ShortenedTimeout::Repeat::RETURNS);
+		std::streamoff rc = -1;
+		bool interrupted = false;
+		do
+		{
+			rc = sendFileUnix(_sockfd, fd, offset, count, blocking);
+			interrupted = rc < 0 && errno == POCO_EINTR;
+			if (interrupted && blocking) waitAfterInterrupt(start, timeout);
+		}
+		while (interrupted);
 		if (rc > 0)
 		{
 			sent += rc;
 			offset += rc;
 			count -= rc;
-			// on a non-blocking socket a short count ends the call: the socket is full or the file ended
+			// on a non-blocking socket a short count ends the call: the socket is full, the file ended or a signal came
 			if (!blocking && count > 0) break;
 		}
 		else if (rc == 0)
@@ -2022,8 +2023,8 @@ std::streamsize SocketImpl::sendFileNative(FileInputStream& fileInputStream, std
 std::streamsize SocketImpl::sendFileBlockwise(FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
 {
 	const bool blocking = getBlocking();
-	// a previous call on a non-blocking socket can have left the stream at its end
-	if (!blocking) fileInputStream.clear();
+	// an earlier read or call can have left the stream at its end
+	fileInputStream.clear();
 	fileInputStream.seekg(offset, std::ios_base::beg);
 	Poco::Buffer<char> buffer(blocking ? SEND_FILE_BLOCK_SIZE : NON_BLOCKING_SEND_FILE_BLOCK_SIZE);
 	std::size_t bufferSize = buffer.size();
@@ -2035,8 +2036,10 @@ std::streamsize SocketImpl::sendFileBlockwise(FileInputStream& fileInputStream, 
 	while (n > 0 && (count == 0 || len < count))
 	{
 		const int sent = sendBytes(buffer.begin(), static_cast<int>(n));
-		if (!blocking && sent < n)
+		if (sent < n)
 		{
+			// a blocking send that does not take the whole block has found a failed connection
+			if (blocking) throw NetException("Cannot send the file, the connection has failed");
 			// the caller sends the rest of the block again, from its offset
 			if (sent > 0) len += sent;
 			return len > 0 ? len : -1;

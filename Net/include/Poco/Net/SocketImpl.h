@@ -352,9 +352,9 @@ public:
 		///
 		/// On Linux, macOS and FreeBSD systems, the implementation
 		/// uses sendfile() or sendfile64().
-		/// On Windows, the implementation uses TransmitFile().
+		/// On Windows, the file is read and sent in blocks.
 		///
-		/// If neither sendfile() nor TransmitFile() is available,
+		/// If sendfile() is not available,
 		/// or the socket is a secure one (secure() returne true),
 		/// falls back to reading the file block by block and calling sendBytes().
 		///
@@ -363,13 +363,14 @@ public:
 		///
 		/// On a non-blocking socket, sends what the socket takes without
 		/// waiting and returns the number of bytes sent, -1 if the socket
-		/// took nothing, or 0 if the file ends at offset. Windows then sends
-		/// the file block by block. A non-blocking secure socket throws a
-		/// NetException.
+		/// took nothing, or 0 if the file ends at offset. A non-blocking
+		/// secure socket throws a NetException.
 		///
 		/// On a blocking socket, throws a TimeoutException if the send timeout ends
-		/// before the socket takes something; on Windows, only for a secure socket.
+		/// before the socket takes something, on Windows a block of 128 KB.
 		/// Throws NetException (or a subclass) in case of any other errors.
+		///
+		/// The position of the stream is not specified afterwards.
 
 	[[nodiscard]] virtual int available();
 		/// Returns the number of bytes available that can be read
@@ -630,7 +631,8 @@ protected:
 
 	std::streamsize sendFileNative(Poco::FileInputStream& FileInputStream, std::streamoff offset, std::streamsize count);
 		/// Implements sendFile() using an OS-specific API like
-		/// sendfile() or TransmitFile().
+		/// sendfile(), or on Windows by reading blocks from the
+		/// file handle and calling sendBytes() for each block.
 
 	std::streamsize sendFileBlockwise(Poco::FileInputStream& FileInputStream, std::streamoff offset, std::streamsize count);
 		/// Implements sendFile() by reading the file blockwise and
@@ -768,9 +770,5 @@ inline bool SocketImpl::getBlocking() const
 
 } } // namespace Poco::Net
 
-
-#if defined(POCO_OS_FAMILY_WINDOWS)
-	#pragma comment(lib, "mswsock.lib")
-#endif
 
 #endif // Net_SocketImpl_INCLUDED

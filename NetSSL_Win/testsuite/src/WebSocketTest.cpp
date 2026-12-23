@@ -22,7 +22,13 @@
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Buffer.h"
+#include "Poco/FileStream.h"
+#include "Poco/TemporaryFile.h"
 #include "Poco/Thread.h"
+#include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
+#include <string>
 
 
 using Poco::Net::HTTPSClientSession;
@@ -214,6 +220,55 @@ void WebSocketTest::testWebSocketLarge()
 }
 
 
+void WebSocketTest::testSendFileNB()
+{
+	constexpr int BUFFER_SIZE = 64*1024;
+	Poco::Net::SecureServerSocket ss(0);
+	ss.setSendBufferSize(BUFFER_SIZE);
+	ss.setReceiveBufferSize(BUFFER_SIZE);
+	Poco::Net::HTTPServer server(new WebSocketRequestHandlerFactory(BUFFER_SIZE), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	HTTPSClientSession cs("127.0.0.1", ss.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	WebSocket ws(cs, request, response);
+	ws.setSendBufferSize(BUFFER_SIZE);
+	ws.setReceiveBufferSize(BUFFER_SIZE);
+	ws.setBlocking(false);
+
+	std::string content;
+	for (int i = 0; i < 500000; ++i) content += std::to_string(i) + '\n';
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << content;
+	ostr.close();
+	Poco::FileInputStream istr(file.path());
+
+	// The server returns every message. The client does not read them, so the connection is full in the middle of a frame.
+	std::streamoff offset = 0;
+	std::streamsize n = 0;
+	while ((n = ws.sendFile(istr, offset)) > 0) offset += n;
+	assertTrue (n == -1);
+
+	Poco::Buffer<char> echo(0);
+	const Poco::Timestamp start;
+	while (echo.size() < content.size() && !start.isElapsed(20*Poco::Timespan::SECONDS))
+	{
+		n = ws.sendFile(istr, offset);
+		if (n > 0) offset += n;
+		int flags = 0;
+		if (ws.receiveFrame(echo, flags) < 0) ws.poll(Poco::Timespan(0, 1000), Poco::Net::Socket::SELECT_READ);
+		else assertTrue (flags == WebSocket::FRAME_BINARY);
+	}
+	assertTrue (offset == static_cast<std::streamoff>(content.size()));
+	assertTrue (std::string(echo.begin(), echo.size()) == content);
+
+	ws.close();
+	server.stop();
+}
+
+
 void WebSocketTest::setUp()
 {
 }
@@ -230,6 +285,7 @@ CppUnit::Test* WebSocketTest::suite()
 
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocket);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLarge);
+	CppUnit_addTest(pSuite, WebSocketTest, testSendFileNB);
 
 	return pSuite;
 }

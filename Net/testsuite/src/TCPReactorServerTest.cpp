@@ -18,6 +18,7 @@
 #include "LoggerGuard.h"
 #include "Throws.h"
 #include "TimeoutCounter.h"
+#include "WriteFile.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/TCPReactorServer.h"
@@ -651,13 +652,6 @@ namespace
 		std::string data(size, '\0');
 		for (std::size_t i = 0; i < size; ++i) data[i] = static_cast<char>(i % 256);
 		return data;
-	}
-
-
-	void writeFile(const std::string& path, const std::string& data)
-	{
-		Poco::FileOutputStream ostr(path);
-		ostr.write(data.data(), static_cast<std::streamsize>(data.size()));
 	}
 
 

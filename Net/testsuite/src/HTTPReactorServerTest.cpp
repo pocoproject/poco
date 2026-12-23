@@ -3919,10 +3919,7 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopWithUnreadResponsesWithTwoHandlerThreads);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStopWithUnreadFileResponse);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testResetWhileFileSentWithHandlerThreads);
-#if !defined(POCO_OS_FAMILY_WINDOWS)
-	// TransmitFile() has no timeout.
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testFileSendTimeoutLogsNoErrorWithHandlerThreads);
-#endif
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testDefaultSendTimeoutFreesReactorWithHandlerThreads);
 #endif
 

@@ -277,9 +277,9 @@ public:
 		///
 		/// On Linux, macOS and FreeBSD systems, the implementation 
 		/// uses sendfile() or sendfile64().
-		/// On Windows, the implementation uses TransmitFile().
+		/// On Windows, the file is read and sent in blocks.
 		///
-		/// If neither sendfile() nor TransmitFile() is available, 
+		/// If sendfile() is not available,
 		/// or the socket is a SecureStreamSocket (secure() returne true),
 		/// falls back to reading the file block by block and calling sendBytes().
 		///
@@ -288,13 +288,14 @@ public:
 		///
 		/// On a non-blocking socket, sends what the socket takes without
 		/// waiting and returns the number of bytes sent, -1 if the socket
-		/// took nothing, or 0 if the file ends at offset. Windows then sends
-		/// the file block by block. A non-blocking secure socket throws a
-		/// NetException.
+		/// took nothing, or 0 if the file ends at offset. A non-blocking
+		/// secure socket throws a NetException.
 		///
 		/// On a blocking socket, throws a TimeoutException if the send timeout ends
-		/// before the socket takes something; on Windows, only for a secure socket.
+		/// before the socket takes something, on Windows a block of 128 KB.
 		/// Throws NetException (or a subclass) in case of any other errors.
+		///
+		/// The position of the stream is not specified afterwards.
 
 	StreamSocket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.

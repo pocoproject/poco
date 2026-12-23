@@ -77,6 +77,9 @@ public:
 	void testSendFileTruncated();
 	void testSendFileNonBlocking();
 	void testSendFileTimeout();
+	void testSendFileFromStartAfterRead();
+	void testSendFileToSeveralPeers();
+	void testSendFileFailedConnection();
 	void testCloseOnExec();
 	void testReceiveNonBlockingIgnoresTimeout();
 	void testPollNegativeTimeoutBelowOneMillisecond();
@@ -87,6 +90,7 @@ public:
 	void testShutdownCloseStress();
 	void testAbortConnectionDuringReceive();
 	void testAbortConnectionDuringSend();
+	void testAbortConnectionDuringSendFile();
 #if defined(POCO_OS_FAMILY_WINDOWS) || (POCO_OS == POCO_OS_LINUX)
 	void testAbortConnectionDuringAccept();
 #endif
@@ -104,6 +108,9 @@ public:
 	void testReceiveInterruptedWithTimeout();
 	void testReceiveWaitAllInterruptedKeepsTimeout();
 	void testSendInterruptedWithTimeout();
+	void testSendFileInterrupted();
+	void testSendFileInterruptedTimeout();
+	void testSendFileInterruptedSlowReader();
 	void testReceiveFromInterruptedWithTimeout();
 	void testAcceptInterruptedWithTimeout();
 	void testReceiveInterruptedNoTimeout();

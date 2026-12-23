@@ -32,6 +32,8 @@ public:
 	void testAbortConnection();
 	void testWebSocketLarge();
 	void testSocketStreamWritesBufferSizedFrames();
+	void testSendFile();
+	void testSendFileNB();
 	void testWebSocketLargeInOneFrame();
 	void testWebSocketNB();
 	void testBlockingThenNonBlockingReceive();

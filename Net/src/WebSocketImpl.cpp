@@ -531,6 +531,13 @@ int WebSocketImpl::sendBytes(const SocketBufVec& buffers, int flags)
 }
 
 
+std::streamsize WebSocketImpl::sendFile(Poco::FileInputStream& fileInputStream, std::streamoff offset, std::streamsize count)
+{
+	// The native implementation would write to the socket without frames.
+	return sendFileBlockwise(fileInputStream, offset, count);
+}
+
+
 int WebSocketImpl::receiveBytes(SocketBufVec& buffers, int flags)
 {
 	throw Poco::InvalidAccessException("Cannot receiveBytes() into a SocketBufVec on a WebSocket");
