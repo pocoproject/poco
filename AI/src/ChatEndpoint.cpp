@@ -199,7 +199,8 @@ namespace
 		HostAndPort result;
 		result.host = plainName(text.substr(0, colon));
 		result.port = defaultPort;
-		if (result.host.empty() || result.host.find_first_of("@/?# ") != std::string::npos) return std::nullopt;
+		// IPAddress::tryParse() passes over what follows an address behind white space.
+		if (result.host.empty() || result.host.find_first_of("@/?# \t\r\n\v\f") != std::string::npos) return std::nullopt;
 		if (colon == std::string::npos || colon + 1 == text.size()) return result;
 		const char* const pEnd = text.data() + text.size();
 		const auto [pNext, error] = std::from_chars(text.data() + colon + 1, pEnd, result.port);

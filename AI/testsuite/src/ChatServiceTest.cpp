@@ -3852,7 +3852,7 @@ void ChatServiceTest::testEndpointHostNames()
 	// Any other name can be one that another site has pointed at this address.
 	const std::vector<Sender> foreign = withOwnPages({
 		"site.example", "site.example:8080", "site.example.", "localhost.site.example", "sitelocalhost", "127.0.0.1.site.example", "site.example.localhost.example",
-		"site.example@localhost", "site.example@a.localhost", "site.example/.localhost", "site.example?.localhost", "site.example#.localhost", "127.0.0.1 site.example",
+		"site.example@localhost", "site.example@a.localhost", "site.example/.localhost", "site.example?.localhost", "site.example#.localhost", "127.0.0.1 site.example", "127.0.0.1\tsite.example",
 		"localhost:80x", "localhost:65536", "localhost:-1", "localhost:80:80", "localhost..", ":8080", ".",
 		"::1", "[::1", "[::1]site.example", "[::1]site.example:8080", "[site.example]", "[localhost]", "[127.0.0.1]", "[]", "["
 	});
