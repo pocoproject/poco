@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/Resource.h"
+#include "Poco/AI/MCP/Message.h"
 #include "TemplateMatcher.h"
 #include "Poco/Exception.h"
 
@@ -185,9 +186,9 @@ Prompt Prompt::fromObject(const Poco::JSON::Object::Ptr& object)
 	prompt.name = requiredString(object, "name", "Prompt");
 	prompt.title = optionalString(object, "title");
 	prompt.description = optionalString(object, "description");
-	if (object->isArray("arguments"))
+	const Poco::JSON::Array::Ptr pArguments = Impl::arrayMember(object, "arguments");
+	if (pArguments != nullptr)
 	{
-		const Poco::JSON::Array::Ptr pArguments = object->getArray("arguments");
 		for (std::size_t i = 0; i < pArguments->size(); ++i)
 		{
 			const Poco::JSON::Object::Ptr pArgument = pArguments->getObject(static_cast<unsigned>(i));

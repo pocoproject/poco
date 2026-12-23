@@ -894,6 +894,18 @@ void FeaturesTest::testPromptsList()
 	assertEqual(2u, static_cast<unsigned>(pArguments->size()));
 	assertTrue(pArguments->getObject(0)->getValue<bool>("required"));
 	assertTrue(!pArguments->getObject(1)->getValue<bool>("required"));
+
+	// An application can hold the arguments, and each of them, by value.
+	Object argument;
+	argument.set("name", "city");
+	Array arguments;
+	arguments.add(argument);
+	Object::Ptr pByValue = new Object;
+	pByValue->set("name", "forecast");
+	pByValue->set("arguments", arguments);
+	const Prompt byValue = Prompt::fromObject(pByValue);
+	assertEqual(std::size_t(1), byValue.arguments.size());
+	assertEqual(std::string("city"), byValue.arguments[0].name);
 }
 
 

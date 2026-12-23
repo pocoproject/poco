@@ -43,6 +43,7 @@ using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
 using MCPTest::errorCode;
+using MCPTest::holdByValue;
 using MCPTest::result;
 using MCPTest::code;
 
@@ -660,6 +661,14 @@ void ToolsTest::testSchemaHeldByValue()
 	const Object::Ptr pListed = result(server.handle(request(Id(1), "tools/list")))->getArray("tools")->getObject(0);
 	assertEqual(annotations.size(), Tool::fromObject(pListed).headerAnnotations().size());
 
+	// So can one that builds the entry of a list.
+	const Object::Ptr pEntry = parse("{\"name\":\"route\",\"inputSchema\":{\"type\":\"object\"},\"outputSchema\":{\"type\":\"array\"},\"annotations\":{\"title\":\"Route\"}}");
+	for (const char* pName: {"inputSchema", "outputSchema", "annotations"}) holdByValue(pEntry, pName);
+	const Tool read = Tool::fromObject(pEntry);
+	assertEqual(std::string("object"), read.inputSchema->getValue<std::string>("type"));
+	assertEqual(std::string("array"), read.outputSchema->getValue<std::string>("type"));
+	assertEqual(std::string("Route"), read.annotations->getValue<std::string>("title"));
+
 	// An annotation that is not valid is found in them as well.
 	Array alternatives;
 	alternatives.add(region);
@@ -808,6 +817,21 @@ void ToolsTest::testToolResultFromObject()
 	built.removeStructuredContent();
 	assertTrue(!built.hasStructuredContent());
 	assertTrue(!built.toObject()->has("structuredContent"));
+
+	// An application can hold the content, and a block in it, by value.
+	Object block;
+	block.set("type", "text");
+	block.set("text", "b");
+	Array content;
+	content.add(block);
+	const Poco::Dynamic::Var forms[] = {content, Array::Ptr(new Array(content))};
+	for (const Poco::Dynamic::Var& form: forms)
+	{
+		Object::Ptr pByValue = new Object;
+		pByValue->set("content", form);
+		const ToolResult byValue = ToolResult::fromObject(pByValue);
+		assertEqual(std::string("b"), byValue.content().getObject(0)->getValue<std::string>("text"));
+	}
 
 	const char* malformed[] = {
 		"{}",

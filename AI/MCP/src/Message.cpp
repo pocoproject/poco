@@ -20,6 +20,7 @@
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/Exception.h"
 #include "Poco/UTF8Encoding.h"
+#include <algorithm>
 #include <exception>
 #include <istream>
 #include <ostream>
@@ -343,6 +344,21 @@ Poco::JSON::Object::Ptr objectMember(const Poco::JSON::Object::Ptr& object, cons
 	if (member.type() == typeid(Poco::JSON::Object::Ptr)) return member.extract<Poco::JSON::Object::Ptr>();
 	if (member.type() == typeid(Poco::JSON::Object)) return copyObject(member.extract<Poco::JSON::Object>());
 	return Poco::JSON::Object::Ptr();
+}
+
+
+Poco::JSON::Array::Ptr arrayMember(const Poco::JSON::Object::Ptr& object, const std::string& name)
+{
+	if (object == nullptr) return Poco::JSON::Array::Ptr();
+	const Poco::Dynamic::Var member = object->get(name);
+	if (member.type() == typeid(Poco::JSON::Array)) return copyArray(member.extract<Poco::JSON::Array>());
+	if (member.type() != typeid(Poco::JSON::Array::Ptr)) return Poco::JSON::Array::Ptr();
+	const Poco::JSON::Array::Ptr& pArray = member.extract<Poco::JSON::Array::Ptr>();
+	const bool holdsValues = pArray != nullptr && std::any_of(pArray->begin(), pArray->end(), [](const Poco::Dynamic::Var& element)
+	{
+		return element.type() == typeid(Poco::JSON::Object) || element.type() == typeid(Poco::JSON::Array);
+	});
+	return holdsValues ? copyArray(*pArray) : pArray;
 }
 
 

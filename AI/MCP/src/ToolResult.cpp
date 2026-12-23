@@ -193,11 +193,11 @@ ToolResult ToolResult::fromObject(const Poco::JSON::Object::Ptr& object)
 	{
 		throw Poco::DataFormatException("Tool result is not an object");
 	}
-	if (!object->isArray("content"))
+	const Poco::JSON::Array::Ptr pContent = Impl::arrayMember(object, "content");
+	if (pContent == nullptr)
 	{
 		throw Poco::DataFormatException("Tool result without a content array");
 	}
-	const Poco::JSON::Array::Ptr pContent = object->getArray("content");
 	for (std::size_t i = 0; i < pContent->size(); ++i)
 	{
 		if (!isBlock(pContent->getObject(static_cast<unsigned>(i))))

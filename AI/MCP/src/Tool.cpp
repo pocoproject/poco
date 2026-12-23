@@ -199,7 +199,8 @@ Tool Tool::fromObject(const Poco::JSON::Object::Ptr& object)
 	{
 		throw Poco::DataFormatException("Tool without a name");
 	}
-	if (!object->isObject("inputSchema"))
+	const Poco::JSON::Object::Ptr pInputSchema = Impl::objectMember(object, "inputSchema");
+	if (pInputSchema == nullptr)
 	{
 		throw Poco::DataFormatException("Tool without an input schema object", name.extract<std::string>());
 	}
@@ -207,9 +208,9 @@ Tool Tool::fromObject(const Poco::JSON::Object::Ptr& object)
 	tool.name = name.extract<std::string>();
 	tool.title = optionalString(object, "title");
 	tool.description = optionalString(object, "description");
-	tool.inputSchema = object->getObject("inputSchema");
-	if (object->isObject("outputSchema")) tool.outputSchema = object->getObject("outputSchema");
-	if (object->isObject("annotations")) tool.annotations = object->getObject("annotations");
+	tool.inputSchema = pInputSchema;
+	tool.outputSchema = Impl::objectMember(object, "outputSchema");
+	tool.annotations = Impl::objectMember(object, "annotations");
 	return tool;
 }
 

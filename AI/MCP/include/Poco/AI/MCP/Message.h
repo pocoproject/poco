@@ -20,6 +20,7 @@
 
 
 #include "Poco/AI/MCP/MCP.h"
+#include "Poco/JSON/Array.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Dynamic/Var.h"
 #include <iosfwd>
@@ -161,6 +162,12 @@ namespace Impl {
 	/// The member of that name if it is an object, else null, also for a
 	/// null object. One held by value, which an application may put in and
 	/// for which Poco::JSON::Object::getObject() returns null, is copied.
+
+
+[[nodiscard]] AIMCP_API Poco::JSON::Array::Ptr arrayMember(const Poco::JSON::Object::Ptr& object, const std::string& name);
+	/// The member of that name if it is an array, else null, also for a null
+	/// object. One that is held by value, or that holds an object or an array
+	/// by value, is copied.
 
 
 } // namespace Impl

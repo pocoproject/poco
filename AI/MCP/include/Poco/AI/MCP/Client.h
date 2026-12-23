@@ -215,7 +215,8 @@ protected:
 	virtual Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) = 0;
 		/// Sends the request and returns its reply, the first message for
 		/// which isReply() is true. Messages the server sends before it are
-		/// passed over. Implemented by the transport.
+		/// passed over. The reply holds its objects and arrays by pointers, as
+		/// parseMessage() returns them. Implemented by the transport.
 
 	virtual void toolsListed(std::vector<Tool>& tools);
 		/// Called by listTools() with the tools of all pages before they are
