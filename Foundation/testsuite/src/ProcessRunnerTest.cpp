@@ -22,14 +22,69 @@
 #include "Poco/Environment.h"
 #include "Poco/TemporaryFile.h"
 #if defined(POCO_OS_FAMILY_WINDOWS)
+#include "Poco/UnWindows.h"
 #include <direct.h>
 #else
+#include <pthread.h>
 #include <unistd.h>
 #endif
+#include <fstream>
 
 
 namespace
 {
+	constexpr int WAIT_TIMEOUT_MS = 30000;
+	constexpr int POLL_INTERVAL_MS = 10;
+
+
+	[[nodiscard]] std::string testApp()
+	{
+#if defined(_DEBUG)
+		return "TestAppd";
+#else
+		return "TestApp";
+#endif
+	}
+
+
+	// What a thread that has ended keeps until it is joined, where this can be
+	// measured: a handle on Windows, the address space of its stack on Linux.
+
+
+	[[nodiscard]] Poco::Int64 usedThreadResources()
+		/// Returns the amount that this process uses.
+	{
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		DWORD handles = 0;
+		if (!::GetProcessHandleCount(::GetCurrentProcess(), &handles)) throw Poco::SystemException("GetProcessHandleCount()");
+		return handles;
+#elif (POCO_OS == POCO_OS_LINUX) && !defined(POCO_EMSCRIPTEN)
+		std::ifstream statm("/proc/self/statm");
+		Poco::Int64 pages = 0;
+		statm >> pages;
+		return pages*::sysconf(_SC_PAGESIZE);
+#else
+		return 0;
+#endif
+	}
+
+
+	[[nodiscard]] Poco::Int64 resourcesOfOneThread()
+		/// Returns the amount that one thread keeps.
+	{
+#if (POCO_OS == POCO_OS_LINUX) && !defined(POCO_EMSCRIPTEN)
+		pthread_attr_t attributes;
+		std::size_t stackSize = 0;
+		::pthread_attr_init(&attributes);
+		::pthread_attr_getstacksize(&attributes, &stackSize);
+		::pthread_attr_destroy(&attributes);
+		return static_cast<Poco::Int64>(stackSize);
+#else
+		return 1;
+#endif
+	}
+
+
 	[[nodiscard]] int changeDir(const char* path)
 	{
 #if defined(POCO_OS_FAMILY_WINDOWS)
@@ -656,6 +711,28 @@ void ProcessRunnerTest::testStopNewGroup()
 }
 
 
+void ProcessRunnerTest::testStopJoinsThreadOfEndedProcess()
+{
+#if POCO_OS != POCO_OS_ANDROID
+	constexpr int RESTARTS = 20;
+
+	ProcessRunner pr(testApp(), {}, "", ProcessRunner::NO_OUT, 10, false, {});
+	const auto restart = [this, &pr]
+	{
+		pr.start();
+		assertTrue (CppUnit::waitForCondition([&pr] { return !pr.running(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+		pr.stop();
+	};
+
+	restart();
+	const Poco::Int64 used = usedThreadResources();
+	for (int i = 0; i < RESTARTS; ++i) restart();
+	assertTrue (usedThreadResources() - used < RESTARTS/2*resourcesOfOneThread());
+	assertEqual (RESTARTS + 1, pr.runCount());
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -677,6 +754,7 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testPathResolution);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testFailedStartJoinsMonitorThread);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopNewGroup);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopJoinsThreadOfEndedProcess);
 
 	return pSuite;
 }

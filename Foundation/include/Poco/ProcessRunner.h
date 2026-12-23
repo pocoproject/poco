@@ -43,6 +43,7 @@ class Foundation_API ProcessRunner: public Poco::Runnable
 	///
 	/// ProcessRunner can hold and control only one process at a time, which
 	/// can be started/stopped multiple times during the ProcessRunner lifetime.
+	/// Only one thread at a time may call start() or stop().
 {
 public:
 	using Args = Poco::Process::Args;

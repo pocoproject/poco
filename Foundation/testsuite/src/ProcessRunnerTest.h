@@ -34,6 +34,7 @@ public:
 	void testPathResolution();
 	void testFailedStartJoinsMonitorThread();
 	void testStopNewGroup();
+	void testStopJoinsThreadOfEndedProcess();
 
 	void setUp() override;
 	void tearDown() override;

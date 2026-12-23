@@ -160,6 +160,8 @@ void ProcessRunner::run()
 		pPH = new ProcessHandle(Process::launch(_cmd, _args, _options));
 		errHandle = Error::last();
 
+		// Set _pPH before _pid: stop() needs both when running() is true.
+		_pPH = pPH;
 		_pid = pPH->id();
 		errPID = Error::last();
 
@@ -211,9 +213,6 @@ void ProcessRunner::run()
 			}
 		}
 #endif
-		// Set _pPH after _pid to ensure pid() returns valid value when running() is true
-		_pPH = pPH;
-
 		_rc = pPH->wait();
 		errRC = Error::last();
 
@@ -370,6 +369,8 @@ void ProcessRunner::stop()
 				}
 			}
 		}
+		// A process that has ended by itself leaves its monitor thread to be joined.
+		_t.join();
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
 		_hJob.reset();
