@@ -2048,9 +2048,9 @@ void ChatServiceTest::testCancelSearch()
 
 void ChatServiceTest::testCancelListing()
 {
-	// The cancel of a turn ends the question of either provider class for its
+	// The cancel of a turn ends the question of every provider class for its
 	// models, here to a server that does not answer.
-	for (const std::string& kind: {std::string("anthropic"), std::string("openai-compatible")})
+	for (const std::string kind: {"anthropic", "openai-compatible", "openai-responses"})
 	{
 		CannedServer::Response silent;
 		silent.waitBeforeHeaders = true;
@@ -2178,9 +2178,9 @@ void ChatServiceTest::testConfigure()
 
 	// Every kind is listed, those not configured disabled.
 	ChatSettings settings = service.settings();
-	assertEqual(3u, static_cast<unsigned>(settings.providers.size()));
+	assertEqual(4u, static_cast<unsigned>(settings.providers.size()));
 	assertEqual(std::string("ollama"), settings.providers[0].name);
-	assertTrue(!settings.providers[1].enabled && !settings.providers[2].enabled);
+	for (std::size_t i = 1; i < settings.providers.size(); ++i) assertTrue(!settings.providers[i].enabled);
 
 	const auto refused = [&service](const std::vector<ProviderSettings>& providers)
 	{
@@ -2364,12 +2364,17 @@ void ChatServiceTest::testKeyUrls()
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({gateway}), params);
 	assertTrue(service.hasKey("gateway"));
 	assertTrue(!service.hasKey("openai"));
+	// The kind for the other API of OpenAI has the same key.
+	assertTrue(!service.hasKey("openai-responses"));
 	assertTrue(service.hasKey("anthropic"));
 	Array conversation = conversationOf("hi");
 	Events events;
 	service.chat(conversation, who("alice"), "c1", events.sink());
 	assertEqual(std::string("text,done"), events.types());
 	assertEqual(std::string("k1"), pState->keys.back());
+	gateway.kind = "openai-responses";
+	service.configure({gateway});
+	assertTrue(service.hasKey("gateway"));
 
 	// Kinds without a key variable, and a base URL whose servers come from
 	// the settings.
@@ -2397,14 +2402,27 @@ void ChatServiceTest::testKeyUrls()
 void ChatServiceTest::testRequestMembers()
 {
 	// Every chat request of a provider carries the members of its settings,
-	// whichever API it speaks.
+	// whichever API it speaks, and its limit.
 	CannedServer server(CannedServer::makeResponse(500, "application/json", "{}"));
 	ProviderSettings lab = entry("lab", true, {"m1"});
 	lab.baseUrl = server.baseUrl();
 	lab.requestMembers = parse("{\"thinking\":{\"type\":\"disabled\"}}");
-	for (const std::string kind: {"openai-compatible", "openai", "anthropic"})
+	lab.maxTokens = 500;
+	struct Api
 	{
-		lab.kind = kind;
+		std::string kind;
+		std::string path;
+		std::string limit;
+	};
+	const Api apis[] = {
+		{"openai-compatible", "/v1/chat/completions", "max_tokens"},
+		{"openai", "/v1/chat/completions", "max_completion_tokens"},
+		{"openai-responses", "/v1/responses", "max_output_tokens"},
+		{"anthropic", "/v1/messages", "max_tokens"}
+	};
+	for (const Api& api: apis)
+	{
+		lab.kind = api.kind;
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({lab}), ChatService::Params());
 		Array conversation = conversationOf("hi");
 		Events events;
@@ -2412,6 +2430,8 @@ void ChatServiceTest::testRequestMembers()
 		const Object::Ptr pBody = parse(server.request());
 		assertEqual(std::string("m1"), pBody->getValue<std::string>("model"));
 		assertEqual(std::string("disabled"), pBody->getObject("thinking")->getValue<std::string>("type"));
+		assertEqual(api.path, server.path());
+		assertEqual(500, pBody->getValue<int>(api.limit));
 	}
 }
 
@@ -2452,6 +2472,7 @@ void ChatServiceTest::testRequestMembersRefused()
 	// Each API has members of its own.
 	assertTrue(isRefusal(refusal(lab("ollama", "stream_options")), "stream_options", "lab"));
 	assertTrue(isRefusal(refusal(lab("anthropic", "system")), "system", "lab"));
+	assertTrue(isRefusal(refusal(lab("openai-responses", "input")), "input", "lab"));
 	assertEqual(0, stored);
 	assertEqual(std::string("ollama"), service.provider());
 	assertEqual(std::string(), refusal(lab("openai", "system")));
@@ -2780,7 +2801,7 @@ void ChatServiceTest::testProbeTimeout()
 	half.contentType = "application/json";
 	half.body = "{\"data\":[]}";
 	half.pauseAt = half.body.size()/2;
-	for (const std::string& kind: {std::string("anthropic"), std::string("openai-compatible")})
+	for (const std::string kind: {"anthropic", "openai-compatible", "openai-responses"})
 	{
 		const CannedServer silentHead(nothing);
 		const CannedServer silentBody(half);
@@ -3230,7 +3251,7 @@ void ChatServiceTest::testEndpointManage()
 	assertEqual(200, answer.status);
 	assertTrue(answer.body.find("s3cr3t") == std::string::npos);
 	const Array::Ptr pProviders = answer.json()->getArray("providers");
-	assertEqual(3u, static_cast<unsigned>(pProviders->size()));
+	assertEqual(4u, static_cast<unsigned>(pProviders->size()));
 	for (std::size_t i = 0; i < pProviders->size(); ++i)
 	{
 		const Object::Ptr pEntry = pProviders->getObject(static_cast<unsigned>(i));

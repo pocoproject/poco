@@ -33,11 +33,12 @@ struct AI_API ProviderSettings
 	/// A provider a chat may use, as an administrator configures it.
 	///
 	/// Its kind tells the API it speaks: "anthropic" for the Anthropic
-	/// Messages API, and "openai", "ollama" and "openai-compatible" for
-	/// servers of the OpenAI Chat Completions API. The kinds anthropic,
-	/// openai and ollama have default base URLs; an openai-compatible server
-	/// needs its base URL set. Without a kind, the name gives it: the name
-	/// when it is one of kinds(), else openai-compatible.
+	/// Messages API, "openai-responses" for the OpenAI Responses API, and
+	/// "openai", "ollama" and "openai-compatible" for servers of the OpenAI
+	/// Chat Completions API, in which some models of OpenAI call no tools
+	/// (see OpenAIProvider). An openai-compatible server needs its base URL
+	/// set, the other kinds have a default one. Without a kind, the name
+	/// gives it: the name when it is one of kinds(), else openai-compatible.
 {
 	std::string name;
 		/// The name of the provider in the chat.
@@ -79,9 +80,9 @@ struct AI_API ProviderSettings
 	Poco::JSON::Object::Ptr requestMembers;
 		/// Members added to the body of every chat request, e.g.
 		/// {"reasoning_effort": "none"}; null for none. A ChatService refuses
-		/// those the provider class of the kind builds itself, such as model,
-		/// messages and tools (see AnthropicProvider::Params and
-		/// OpenAIProvider::Params).
+		/// those the provider class of the kind builds itself, such as model
+		/// and tools (see the Params of AnthropicProvider, OpenAIProvider and
+		/// OpenAIResponsesProvider).
 
 	std::string apiKey;
 		/// The key of the API. Empty for a provider that needs none, or one
@@ -109,18 +110,19 @@ struct AI_API ProviderSettings
 		/// The kind, or the one the name gives when it is empty.
 
 	[[nodiscard]] static const std::vector<std::string>& kinds();
-		/// The kinds with defaults: anthropic, openai and ollama.
+		/// The kinds with defaults: anthropic, openai, openai-responses and
+		/// ollama.
 
 	[[nodiscard]] static bool isKind(const std::string& kind);
-		/// Returns true for anthropic, openai, ollama and openai-compatible.
+		/// Returns true for one of kinds() and for openai-compatible.
 
 	[[nodiscard]] static std::string defaultBaseUrl(const std::string& kind);
 		/// The base URL of a kind when none is set, or an empty string for a
 		/// kind without one.
 
 	[[nodiscard]] static bool usesApiKey(const std::string& kind);
-		/// Returns true for the kinds that authenticate with a key: anthropic
-		/// and openai.
+		/// Returns true for the kinds that authenticate with a key: anthropic,
+		/// openai and openai-responses.
 
 	[[nodiscard]] static bool usesServers(const std::string& kind);
 		/// Returns true for the kinds whose servers usually run on hosts of
@@ -128,7 +130,7 @@ struct AI_API ProviderSettings
 
 	[[nodiscard]] static std::string keyVariable(const std::string& kind);
 		/// The environment variable that holds the key of a kind, or an empty
-		/// string.
+		/// string. The kinds openai and openai-responses have the same.
 };
 
 

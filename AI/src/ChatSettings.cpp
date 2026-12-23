@@ -101,7 +101,7 @@ namespace
 
 const std::vector<std::string>& ProviderSettings::kinds()
 {
-	static const std::vector<std::string> KINDS = {"anthropic", "openai", "ollama"};
+	static const std::vector<std::string> KINDS = {"anthropic", "openai", "openai-responses", "ollama"};
 	return KINDS;
 }
 
@@ -124,7 +124,7 @@ bool ProviderSettings::isKind(const std::string& kind)
 std::string ProviderSettings::defaultBaseUrl(const std::string& kind)
 {
 	if (kind == "anthropic") return "https://api.anthropic.com/v1";
-	if (kind == "openai") return "https://api.openai.com/v1";
+	if (kind == "openai" || kind == "openai-responses") return "https://api.openai.com/v1";
 	if (kind == "ollama") return "http://127.0.0.1:11434/v1";
 	return std::string();
 }
@@ -132,7 +132,7 @@ std::string ProviderSettings::defaultBaseUrl(const std::string& kind)
 
 bool ProviderSettings::usesApiKey(const std::string& kind)
 {
-	return kind == "anthropic" || kind == "openai";
+	return !keyVariable(kind).empty();
 }
 
 
@@ -145,7 +145,7 @@ bool ProviderSettings::usesServers(const std::string& kind)
 std::string ProviderSettings::keyVariable(const std::string& kind)
 {
 	if (kind == "anthropic") return "ANTHROPIC_API_KEY";
-	if (kind == "openai") return "OPENAI_API_KEY";
+	if (kind == "openai" || kind == "openai-responses") return "OPENAI_API_KEY";
 	return std::string();
 }
 

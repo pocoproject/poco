@@ -127,8 +127,8 @@ public:
 			/// The rounds of tool calls of a turn; see AgentLoop.
 		int maxTokens = 0;
 			/// The limit of an answer, for a provider without its own; 0 for
-			/// the default of the provider class (see AnthropicProvider and
-			/// OpenAIProvider).
+			/// the default of the provider class (see AnthropicProvider,
+			/// OpenAIProvider and OpenAIResponsesProvider).
 		Poco::Timespan timeout = Poco::Timespan(60, 0);
 			/// The limit of a call, for a provider without its own.
 		Poco::Timespan probeTimeout = Poco::Timespan(5, 0);
@@ -140,14 +140,15 @@ public:
 			/// The base URLs the keys of the environment variables belong to,
 			/// by kind, for a host that reaches an API through a gateway of its
 			/// own. An entry takes the place of the default base URL of its
-			/// kind, as the key is then the one of the gateway. A provider gets
-			/// the key only if its base URL is the same text.
+			/// kind, and of a kind with the same variable, as the key is then
+			/// the one of the gateway. A provider gets the key only if its base
+			/// URL is the same text.
 		SessionFactory sessionFactory;
 			/// The sessions of the default provider factory; empty for
 			/// createClientSession().
 		ProviderFactory providerFactory;
-			/// Creates the providers; empty for Anthropic and OpenAI providers
-			/// as the kind says.
+			/// Creates the providers; empty for those of this library, as the
+			/// kind says.
 		Store store;
 			/// Stores the settings; empty to keep them in memory only.
 		Approver approver;
@@ -184,6 +185,10 @@ public:
 		/// cancel also ends the search for a server and a model, with the
 		/// exceptions LLMProvider::chat() names. Every turn ends with a done
 		/// event, also one that could not start, e.g. without a provider.
+		///
+		/// Only a provider of the same API takes an appended turn back: a host
+		/// that keeps a conversation while the provider may change keeps the
+		/// text of the answers instead, as messages of the assistant.
 
 	int cancel(const std::string& principal, const std::string& chatId = std::string());
 		/// Cancels the turns of the principal, the one of the identity they

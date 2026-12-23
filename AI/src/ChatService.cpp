@@ -17,6 +17,7 @@
 #include "ProviderCall.h"
 #include "Poco/AI/AnthropicProvider.h"
 #include "Poco/AI/OpenAIProvider.h"
+#include "Poco/AI/OpenAIResponsesProvider.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/Ascii.h"
 #include "Poco/Environment.h"
@@ -116,13 +117,20 @@ namespace
 		/// that the provider class of its kind builds itself. The class alone
 		/// knows them: its constructor refuses them.
 	{
+		const std::string kind = entry.effectiveKind();
 		try
 		{
-			if (entry.effectiveKind() == "anthropic")
+			if (kind == "anthropic")
 			{
 				AnthropicProvider::Params params;
 				params.requestMembers = entry.requestMembers;
 				const AnthropicProvider provider(params);
+			}
+			else if (kind == "openai-responses")
+			{
+				OpenAIResponsesProvider::Params params;
+				params.requestMembers = entry.requestMembers;
+				const OpenAIResponsesProvider provider(params);
 			}
 			else
 			{
@@ -924,17 +932,21 @@ void ChatService::record(const std::string& name, Poco::UInt64 generation, const
 
 std::string ChatService::keyOf(const ProviderSettings& settings) const
 	/// The key a provider of the settings gets: its own, else the key of the
-	/// environment variable of its kind if the provider is at the base URL
-	/// that key belongs to, else none.
+	/// environment variable of its kind if the provider is at a base URL that
+	/// key belongs to, else none.
 {
 	if (!settings.apiKey.empty()) return settings.apiKey;
 	const std::string kind = settings.effectiveKind();
 	const std::string variable = ProviderSettings::keyVariable(kind);
 	if (variable.empty()) return std::string();
-	const auto it = _params.keyUrls.find(kind);
-	const std::string keyUrl = it != _params.keyUrls.end() ? it->second : ProviderSettings::defaultBaseUrl(kind);
-	if (baseUrlOf(settings) != keyUrl) return std::string();
-	return Poco::Environment::get(variable, "");
+	// Kinds with the same variable have the same key, and so its base URLs.
+	std::set<std::string> keyUrls;
+	for (const auto& [keyKind, url]: _params.keyUrls)
+	{
+		if (ProviderSettings::keyVariable(keyKind) == variable) keyUrls.insert(url);
+	}
+	if (keyUrls.empty()) keyUrls.insert(ProviderSettings::defaultBaseUrl(kind));
+	return keyUrls.count(baseUrlOf(settings)) > 0 ? Poco::Environment::get(variable, "") : std::string();
 }
 
 
@@ -962,6 +974,17 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 		params.timeout = timeout;
 		params.requestMembers = settings.requestMembers;
 		return std::make_shared<AnthropicProvider>(params, _params.sessionFactory);
+	}
+	if (kind == "openai-responses")
+	{
+		OpenAIResponsesProvider::Params params;
+		params.baseURI = Poco::URI(baseUrl);
+		params.apiKey = key;
+		params.model = model;
+		if (maxTokens > 0) params.maxTokens = maxTokens;
+		params.timeout = timeout;
+		params.requestMembers = settings.requestMembers;
+		return std::make_shared<OpenAIResponsesProvider>(params, _params.sessionFactory);
 	}
 	OpenAIProvider::Params params;
 	params.baseURI = Poco::URI(baseUrl);
