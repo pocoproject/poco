@@ -102,6 +102,19 @@ namespace
 	{
 		(void) ::sigaction(SIGCHLD, &_previousAction, nullptr);
 	}
+
+
+	[[nodiscard]] bool hasEnded(Poco::Process::PID pid)
+		/// Waits until the id of a process is gone that ends about now and
+		/// that the system or another process collects.
+	{
+		const Poco::Timestamp waiting;
+		while (Poco::Process::isRunning(pid) && waiting.elapsed() < 10 * Poco::Timestamp::resolution())
+		{
+			Poco::Thread::sleep(20);
+		}
+		return !Poco::Process::isRunning(pid);
+	}
 #endif
 
 
@@ -546,7 +559,8 @@ void ProcessClientTest::testIgnoredChildSignal()
 		assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
 		const Poco::Process::PID pid = client.id();
 		assertEqual(-1, client.close());
-		assertTrue(!Poco::Process::isRunning(pid));
+		// The system may take a moment longer to drop the process id.
+		assertTrue(hasEnded(pid));
 	}
 #endif
 }
@@ -844,12 +858,7 @@ void ProcessClientTest::testProcessKeepsOutputOpen()
 	assertTrue(closing.elapsed() < 10 * Poco::Timestamp::resolution());
 #if defined(POCO_OS_FAMILY_UNIX)
 	// Killed with the group, it is reaped by whichever process adopted it.
-	const Poco::Timestamp waiting;
-	while (Poco::Process::isRunning(lingering) && waiting.elapsed() < 10 * Poco::Timestamp::resolution())
-	{
-		Poco::Thread::sleep(20);
-	}
-	assertTrue(!Poco::Process::isRunning(lingering));
+	assertTrue(hasEnded(lingering));
 #else
 	if (Poco::Process::isRunning(lingering)) Poco::Process::kill(lingering);
 #endif
