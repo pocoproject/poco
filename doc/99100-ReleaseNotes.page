@@ -128,12 +128,12 @@ members are removed. The breaking changes below say what to write instead.
       (<*HTTPClient::setMaxResponseValues()*>, and <*maxMessageValues*> of the other clients and
       of <*Server::serve()*>). A text that is nothing but small values takes up to some three
       hundred times its size in memory.
-  - GH #5628 <*AI*>: <*ChatEndpoint*> takes a request only if its Host header names an IP address,
-    <*localhost*> or a name under it, or one of <*Params::allowedHosts*>. A host that users reach by a
-    name gives that name there, or <*"*"*> if it checks the header itself. A page of another site
-    could use the chat of a local server through a host name of its own (DNS rebinding). A page that
-    comes over http from the host of a server over https needs its origin in
-    <*Params::allowedOrigins*>.
+  - GH #5628 <*AI*>: <*ChatEndpoint*> refuses a request whose Host header names anything but an IP
+    address, <*localhost*> or a name under it, or one of <*Params::allowedHosts*>. A host that users
+    reach by a name gives that name there, or <*"*"*> if it checks the header itself. A page of
+    another site could use the chat of a local server through a host name of its own (DNS
+    rebinding). A page that comes over http from the host of a server over https needs its origin
+    in <*Params::allowedOrigins*>.
   - GH #5629 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: enumerations and the types of callbacks are
     members of the classes they belong to instead of the namespace, e.g. <*Request::Id*>,
     <*Response::ErrorCode*>, <*Tool::Handler*>, <*Resource::Reader*>, <*ChatResult::StopReason*>,
