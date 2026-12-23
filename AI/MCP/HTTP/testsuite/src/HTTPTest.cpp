@@ -616,6 +616,13 @@ void HTTPTest::testParamHeaders()
 	// A null or missing value sends no header.
 	assertTrue(!headers.has("Mcp-Param-Note"));
 	assertTrue(!headers.has("Mcp-Param-Absent"));
+
+	// The longest name an annotation can have is one that a server reads.
+	const std::string longest(Tool::MAX_ANNOTATION_NAME, 'N');
+	registerTool(server, "longest", "{\"type\":\"object\",\"properties\":{\"region\":{\"type\":\"string\",\"x-mcp-header\":\"" + longest + "\"}}}");
+	assertEqual(std::size_t(3), client.listTools().size());
+	(void) client.callTool("longest", args("{\"region\":\"us-west1\"}"));
+	assertEqual(std::string("us-west1"), host.lastHeaders().get("Mcp-Param-" + longest));
 }
 
 
@@ -742,6 +749,7 @@ void HTTPTest::testInvalidAnnotationsDropped()
 	host.addListedTool(toolEntry("in-oneof", "{\"type\":\"object\",\"oneOf\":[{\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"A\"}}}]}"));
 	host.addListedTool(toolEntry("twice", "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"Name\"},\"b\":{\"type\":\"string\",\"x-mcp-header\":\"name\"}}}"));
 	host.addListedTool(toolEntry("bad-name", "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"Bad Name\"}}}"));
+	host.addListedTool(toolEntry("long-name", "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"" + std::string(Tool::MAX_ANNOTATION_NAME + 1, 'N') + "\"}}}"));
 	host.addListedTool(toolEntry("at-root", "{\"type\":\"object\",\"x-mcp-header\":\"Root\"}"));
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
