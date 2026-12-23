@@ -1775,9 +1775,11 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	const Answer answer = send(_params, request, deadline);
 	const Poco::JSON::Object::Ptr pTokens = Impl::parseObject(answer.body);
 	const std::string error = pTokens != nullptr ? text(pTokens, "error") : std::string();
+	const bool refreshed = grant.contains("refresh_token");
 	if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) || pTokens == nullptr || !error.empty())
 	{
-		const std::string reason = failure(answer) + refusedPart(error, scope, flow.resource);
+		// A refresh names no scope.
+		const std::string reason = failure(answer) + refusedPart(error, refreshed ? std::string() : scope, flow.resource);
 		if (refusesGrant(answer.status, error))
 		{
 			if (contains(UNKNOWN_CLIENT_ERRORS, error)) unregister(flow, client);
@@ -1791,7 +1793,6 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	requireCurrent(flow);
-	const bool refreshed = grant.contains("refresh_token");
 	// A refresh that issues no new refresh token leaves the old one good.
 	if (tokens.refreshToken.empty() && refreshed) tokens.refreshToken = grant.at("refresh_token");
 	hold(tokens);

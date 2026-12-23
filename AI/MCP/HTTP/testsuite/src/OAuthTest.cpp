@@ -2998,6 +2998,24 @@ void OAuthTest::testRefusedPartOfRequest()
 			assertMessageEqual(testCase.message, exc.message());
 		}
 	}
+
+	// A refresh names no scope, whichever the token had.
+	AuthorizationHost later;
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(later);
+	later.set([](Settings& settings)
+	{
+		settings.tokenStatus = 500;
+		settings.tokenAnswer = "{\"error\":\"invalid_scope\"}";
+	});
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		fail("a refresh that fails must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server issued no token: HTTP 500: invalid_scope; the client asked for no scope", exc.message());
+	}
 }
 
 
