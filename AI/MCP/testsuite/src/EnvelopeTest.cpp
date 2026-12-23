@@ -17,6 +17,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
+#include <limits>
 #include <map>
 #include <sstream>
 #include <streambuf>
@@ -325,7 +326,10 @@ void EnvelopeTest::testUnreadableMessage()
 	const std::string broken[] = {
 		"{\"jsonrpc\":",
 		" \t{\"jsonrpc\":\"2.0\"} x",
-		"{\"id\":1,\"result\":25000000000000000000,\"jsonrpc\":\"2.0\"}"
+		"{\"id\":1,\"result\":25000000000000000000,\"jsonrpc\":\"2.0\"}",
+		"{\"id\":1,\"result\":18446744073709551616,\"jsonrpc\":\"2.0\"}",
+		"{\"id\":1,\"result\":-9223372036854775809,\"jsonrpc\":\"2.0\"}",
+		"{\"id\":1,\"result\":1e309,\"jsonrpc\":\"2.0\"}"
 	};
 	for (const std::string& line: broken)
 	{
@@ -341,6 +345,12 @@ void EnvelopeTest::testUnreadableMessage()
 		}
 		assertTrue(Poco::AI::MCP::readMessage(in)->getValue<bool>("ok"));
 	}
+	// The largest and the smallest numbers are read.
+	const Object::Ptr pLimits = Poco::AI::MCP::parseMessage("{\"most\":18446744073709551615,\"least\":-9223372036854775808,\"real\":1e308}");
+	assertTrue(std::numeric_limits<Poco::UInt64>::max() == pLimits->getValue<Poco::UInt64>("most"));
+	assertTrue(std::numeric_limits<Poco::Int64>::min() == pLimits->getValue<Poco::Int64>("least"));
+	assertTrue(1e308 == pLimits->getValue<double>("real"));
+
 	const std::string noMessage[] = {"not json", "[INFO] {\"jsonrpc\":", "\"text", "}", "{", "{ jsonrpc: '2.0', id: 1 }", "{\"a\":25000000000000000000}"};
 	for (const std::string& line: noMessage)
 	{

@@ -33,11 +33,16 @@ namespace Poco::AI::MCP {
 using ContextToolHandler = std::function<ToolResult (const Poco::JSON::Object::Ptr& arguments, const RequestContext& context)>;
 	/// Invoked for tools/call with the never-null arguments object and the
 	/// context of the request, so that a handler can make authorization
-	/// decisions. Throwing is allowed: the server turns any exception into a
-	/// result with isError set and the text of the exception ("unknown
-	/// exception" for one that is no std::exception), which the client, and a
-	/// model that reads the result, gets. A handler whose exceptions may tell
-	/// what a client must not know catches them itself.
+	/// decisions.
+	///
+	/// Throwing is allowed: the server turns any exception into a result with
+	/// isError set and the text of the exception, which the client, and a
+	/// model that reads the result, gets. The text is the displayText() of a
+	/// Poco::Exception, without a stack trace, the what() of another
+	/// std::exception, and "unknown exception" for anything else. A handler
+	/// whose exceptions may tell what a client must not know, such as the path
+	/// of a file or the name of a host, catches them itself. The server does
+	/// not log the exception.
 	///
 	/// The server does not check the arguments against the input schema of
 	/// the tool. They come from the client: a required one can be missing,
@@ -56,7 +61,8 @@ using ContextToolHandler = std::function<ToolResult (const Poco::JSON::Object::P
 
 using ToolHandler = std::function<ToolResult (const Poco::JSON::Object::Ptr& arguments)>;
 	/// A handler that does not need the request context. Server::registerTool()
-	/// takes it in its short form and wraps it into a ContextToolHandler.
+	/// takes it in its short form and wraps it into a ContextToolHandler: the
+	/// text of its exceptions goes to the client in the same way.
 
 
 struct AIMCP_API Tool

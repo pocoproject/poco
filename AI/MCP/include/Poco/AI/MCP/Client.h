@@ -122,8 +122,14 @@ public:
 		/// Returns the client info.
 
 	void setTimeout(const Poco::Timespan& timeout);
-		/// Sets how long a request may take, 60 seconds by default. Transports
-		/// that cannot time a read out say so.
+		/// Sets how long a request may take, 60 seconds by default. The timeout
+		/// holds for each request: a call that sends several, such as one for
+		/// each page of a list, can take longer.
+		///
+		/// Over HTTP the timeout ends a request only once the client sends it:
+		/// setting up the connection before that can take longer, see
+		/// Poco::AI::MCP::HTTP::HTTPClient. Transports that cannot time a read
+		/// out say so.
 
 	[[nodiscard]] Poco::Timespan getTimeout() const;
 		/// Returns the timeout of a request.
