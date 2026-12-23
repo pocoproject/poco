@@ -38,7 +38,6 @@
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Runnable.h"
-#include "Poco/Thread.h"
 #endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
@@ -53,6 +52,7 @@
 #include "Poco/Message.h"
 #include "Poco/Mutex.h"
 #include "Poco/NumberFormatter.h"
+#include "Poco/Thread.h"
 #include "Poco/Clock.h"
 #include "Poco/Timestamp.h"
 #include <atomic>
@@ -338,9 +338,6 @@ namespace
 	}
 
 
-#if !defined(POCO_OS_FAMILY_WINDOWS)
-	// For the tests of early answers. On Windows a client whose request meets
-	// the reset of the connection loses an answer it has not read yet.
 	[[nodiscard]] std::string refusalOf(HTTPClient& client, std::size_t size)
 		/// The text of the HTTPException for a call with an argument of that size.
 	{
@@ -356,7 +353,16 @@ namespace
 		}
 		return std::string();
 	}
-#endif
+
+
+	[[nodiscard]] std::unique_ptr<Poco::Net::HTTPClientSession> briefSession(const Poco::URI& uri)
+		/// A session that ends its connection by itself after 200 ms without a
+		/// request.
+	{
+		auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+		pSession->setKeepAliveTimeout(Poco::Timespan(0, 200000));
+		return pSession;
+	}
 
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
@@ -1180,6 +1186,19 @@ void HTTPTest::testLostAnswerNotRepeated()
 	const Object::Ptr pAgain = parse(bodies[2]);
 	assertEqual(std::string("tools/list"), pAgain->getValue<std::string>("method"));
 	assertTrue(pLost->get("id") != pAgain->get("id"));
+
+	// Also when the time of the connection was over, and the lost list the
+	// first request of the next one.
+	Server idleServer;
+	buildServer(idleServer);
+	TestHTTPHost idleHost(idleServer);
+	idleHost.setFault(TestHTTPHost::FAULT_DROP_SECOND);
+	idleHost.start();
+	HTTPClient idleClient(Poco::URI(idleHost.url()), briefSession);
+	assertEqual(1u, static_cast<unsigned>(idleClient.listTools().size()));
+	Poco::Thread::sleep(300);
+	assertEqual(1u, static_cast<unsigned>(idleClient.listTools().size()));
+	assertEqual(3, idleHost.requests());
 }
 
 
@@ -1391,6 +1410,62 @@ void HTTPTest::testEarlyTimeout()
 	assertTrue(refusalOf(newClient, size).find("HTTP 408") != std::string::npos);
 	assertEqual(4, host.requests());
 #endif
+}
+
+
+void HTTPTest::testTimeoutOfKeptConnection()
+{
+	// The host ends a kept connection with a 408 while the next call is on
+	// its way, small enough to be sent as a whole: the host has not got it,
+	// and the client sends it again on another connection.
+	Server server;
+	buildServer(server);
+	const ServerTransport transport;
+	std::atomic<int> timedOut{2};
+	std::atomic<bool> closes{true};
+	TestHTTPHost host(server);
+	host.setInterceptor([&host, &server, &transport, &timedOut, &closes](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		if (host.requests() == timedOut.load())
+		{
+			std::string body;
+			Poco::StreamCopier::copyToString(request.stream(), body);
+			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT);
+			response.setContentLength(0);
+			response.setKeepAlive(!closes.load());
+			response.send();
+		}
+		else transport.handle(server, request, response);
+		return true;
+	});
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	assertEqual(std::string("one"), firstText(client.callTool("echo", args("{\"message\":\"one\"}"))));
+	assertEqual(std::string("two"), firstText(client.callTool("echo", args("{\"message\":\"two\"}"))));
+	assertEqual(3, host.requests());
+
+	// A 408 that leaves the connection open is the answer to the call, which
+	// the host may have served.
+	timedOut = 4;
+	closes = false;
+	assertTrue(refusalOf(client, 1).find("HTTP 408") != std::string::npos);
+	assertEqual(4, host.requests());
+
+	// To the first request of a connection every 408 is the answer.
+	timedOut = 5;
+	closes = true;
+	HTTPClient newClient{Poco::URI(host.url())};
+	assertTrue(refusalOf(newClient, 1).find("HTTP 408") != std::string::npos);
+	assertEqual(5, host.requests());
+
+	// Also when the client itself has ended the kept connection, as its time
+	// was over.
+	timedOut = 7;
+	HTTPClient idleClient(Poco::URI(host.url()), briefSession);
+	assertEqual(std::string("one"), firstText(idleClient.callTool("echo", args("{\"message\":\"one\"}"))));
+	Poco::Thread::sleep(300);
+	assertTrue(refusalOf(idleClient, 1).find("HTTP 408") != std::string::npos);
+	assertEqual(7, host.requests());
 }
 
 
@@ -1979,6 +2054,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testRefusedOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTooLarge);
 	CppUnit_addTest(pSuite, HTTPTest, testEarlyTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testTimeoutOfKeptConnection);
 	CppUnit_addTest(pSuite, HTTPTest, testAnswersRefused);
 	CppUnit_addTest(pSuite, HTTPTest, testBodyBreaksOff);
 	CppUnit_addTest(pSuite, HTTPTest, testHeaderMismatch);

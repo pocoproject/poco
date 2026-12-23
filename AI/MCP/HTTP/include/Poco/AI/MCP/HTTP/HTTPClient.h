@@ -61,7 +61,9 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// answers before it has read the whole request and then closes the
 	/// connection, e.g. with a 413; on Windows, though, a reset of the
 	/// connection discards an answer that has not been read, and the request
-	/// fails with a Poco::Net::NetException. Replies are limited in size.
+	/// fails with a Poco::Net::NetException. As long as such a server keeps
+	/// the connection open, the client sends the request to its end before it
+	/// reads the answer. Replies are limited in size.
 	/// The whole request, from sending it to the end of its reply, must take
 	/// no longer than the client's timeout: a reply that trickles in times
 	/// out too. The client shuts the connection down at the deadline, from a
@@ -95,6 +97,8 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// as a new request with an id of its own, only when it cannot have
 	/// reached the server, or when it only reads (server/discover and the
 	/// lists): a tool call the server may already have run is not repeated.
+	/// A 408 with which the server closes a kept connection says that it has
+	/// not got the request.
 {
 public:
 	using RequestHook = std::function<void (Poco::Net::HTTPRequest& request)>;

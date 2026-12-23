@@ -315,6 +315,9 @@ Poco::Net::HTTPClientSession& HTTPClient::session(bool& reused)
 	{
 		_pSession.reset();
 	}
+	// Once the time of the connection is over, the session connects again by
+	// itself, and the request is the first of a connection.
+	reused = _pSession != nullptr && _sessionUsed && canReuse(*_pSession);
 	// A kept connection the server has closed, which shows as readable while
 	// no answer is due, is not used again.
 	if (_pSession != nullptr && _sessionUsed && _pSession->connected())
@@ -331,12 +334,12 @@ Poco::Net::HTTPClientSession& HTTPClient::session(bool& reused)
 			_pSession.reset();
 		}
 	}
-	reused = _pSession != nullptr && _sessionUsed;
 	if (_pSession == nullptr)
 	{
 		_pSession = Impl::newSession(_sessionFactory, _uri);
 		_pSession->setKeepAlive(true);
 		_sessionUsed = false;
+		reused = false;
 	}
 	return *_pSession;
 }
@@ -475,6 +478,13 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			sent = true;
 			bound();
 			pStream = &_pSession->receiveResponse(response);
+			if (reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT && !response.getKeepAlive())
+			{
+				// As above: the server ended the connection while the request
+				// was on its way, and has not got it.
+				sent = false;
+				throw Poco::IOException("The MCP endpoint closed the connection");
+			}
 		}
 	}
 	catch (const Poco::IOException&)
@@ -485,7 +495,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		// Once more, on a new connection: a request that cannot have reached
 		// the server, or one that only reads. A tool call the server may have
 		// run is not repeated.
-		if (reused && (!sent || readsOnly(method)) && Poco::Clock() < deadline)
+		if (_sessionUsed && (!sent || readsOnly(method)) && Poco::Clock() < deadline)
 		{
 			retry = true;
 			return Poco::JSON::Object::Ptr();

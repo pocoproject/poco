@@ -51,6 +51,7 @@ public:
 	void testRefusedOverTLS();
 	void testEarlyTooLarge();
 	void testEarlyTimeout();
+	void testTimeoutOfKeptConnection();
 	void testAnswersRefused();
 	void testBodyBreaksOff();
 	void testHeaderMismatch();
