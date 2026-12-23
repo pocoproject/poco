@@ -79,6 +79,7 @@ public:
 	void testLateConnectionFailure();
 	void testStaleAnswer();
 	void testEndpointBodyBrokeOff();
+	void testEndpointBodyFailed();
 	void testProviderKind();
 	void testTokenLimit();
 	void testEndpointIdentity();

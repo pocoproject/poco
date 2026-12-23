@@ -903,14 +903,29 @@ namespace
 
 
 	class FailingBuffer: public std::streambuf
-		/// A source that fails at its first read.
+		/// A source that fails at its first read, with a copy of an exception.
 	{
+	public:
+		FailingBuffer() = delete;
+
+		explicit FailingBuffer(const Poco::Exception& exc);
+
 	protected:
 		int_type underflow() override
 		{
-			throw Poco::IOException("The store at /srv/chat failed");
+			_pException->rethrow();
+			return traits_type::eof();
 		}
+
+	private:
+		std::unique_ptr<Poco::Exception> _pException;
 	};
+
+
+	FailingBuffer::FailingBuffer(const Poco::Exception& exc):
+		_pException(exc.clone())
+	{
+	}
 
 
 	class ThrowingResponse: public RecordingResponse
@@ -931,11 +946,9 @@ namespace
 		/// A request whose body fails to be read.
 	{
 	public:
-		FailingRequest(const std::string& method, Poco::Net::HTTPServerResponse& response):
-			BareRequest(method, "{}", response),
-			_in(&_buffer)
-		{
-		}
+		FailingRequest() = delete;
+
+		FailingRequest(const std::string& method, Poco::Net::HTTPServerResponse& response, const Poco::Exception& exc = Poco::IOException("The store at /srv/chat failed"));
 
 		std::istream& stream() override
 		{
@@ -946,6 +959,14 @@ namespace
 		FailingBuffer _buffer;
 		std::istream _in;
 	};
+
+
+	FailingRequest::FailingRequest(const std::string& method, Poco::Net::HTTPServerResponse& response, const Poco::Exception& exc):
+		BareRequest(method, "{}", response),
+		_buffer(exc),
+		_in(&_buffer)
+	{
+	}
 
 
 	std::vector<Object::Ptr> streamEvents(const std::string& body)
@@ -3529,6 +3550,59 @@ void ChatServiceTest::testEndpointBodyBrokeOff()
 }
 
 
+void ChatServiceTest::testEndpointBodyFailed()
+{
+	// A connection that fails while the body comes, mostly as the client has
+	// gone away, is no failure of the server: 400, and no error in the log.
+	const std::string loggerName("ChatServiceTest.EndpointBodyFailed");
+	Poco::Logger& logger = Poco::Logger::get(loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_ERROR);
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	ChatEndpoint::Params params;
+	params.loggerName = loggerName;
+	ChatEndpoint endpoint(service, params);
+	ChatEndpoint::Caller user;
+	user.identity.principal = "alice";
+	user.identity.authenticated = true;
+
+	std::vector<std::string> replies;
+	const auto answer = [&endpoint, &user, &replies](const Poco::Exception& exc)
+	{
+		RecordingResponse response;
+		FailingRequest request(Poco::Net::HTTPRequest::HTTP_POST, response, exc);
+		endpoint.handle("chat/stream", request, response, user);
+		replies.push_back(std::to_string(static_cast<int>(response.getStatus())) + " " + parse(response.body)->optValue<std::string>("detail", ""));
+	};
+	answer(Poco::Net::ConnectionResetException("192.0.2.1:5000"));
+	answer(Poco::Net::NetException("Socket is not connected"));
+	answer(Poco::TimeoutException());
+	const std::size_t logged = pCollector->texts().size();
+	// A host may read the body from elsewhere, such as a file.
+	answer(Poco::IOException("Input/output error"));
+	answer(Poco::ReadFileException("/srv/chat/body"));
+	const std::size_t failed = pCollector->texts().size();
+	logger.setLevel(Poco::Message::PRIO_DEBUG);
+	answer(Poco::Net::ConnectionAbortedException("192.0.2.1:5001"));
+	logger.setChannel(pChannel);
+	assertMessageEqual("400 the body broke off", replies[0]);
+	assertMessageEqual("400 the body broke off", replies[1]);
+	assertMessageEqual("400 the body did not come in time", replies[2]);
+	assertEqual(std::size_t(0), logged);
+	// Any other failure is still one of the server.
+	assertEqual(std::string("500 "), replies[3]);
+	assertEqual(std::string("500 "), replies[4]);
+	assertEqual(std::size_t(2), failed);
+	// The reason is in the log at the level debug.
+	assertMessageEqual("400 the body broke off", replies[5]);
+	assertEqual(std::size_t(3), pCollector->texts().size());
+	assertTrue(pCollector->texts().back().find("192.0.2.1:5001") != std::string::npos);
+}
+
+
 void ChatServiceTest::testStaleConnectionFailure()
 {
 	// A call that began before the settings changed, and then cannot connect,
@@ -3968,6 +4042,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testLateConnectionFailure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testStaleAnswer);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointBodyBrokeOff);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointBodyFailed);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderKind);
 	CppUnit_addTest(pSuite, ChatServiceTest, testTokenLimit);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointIdentity);

@@ -233,6 +233,15 @@ namespace
 		{
 			throw Refusal("the chunks of the body are malformed", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 		}
+		catch (const Poco::Net::NetException& exc)
+		{
+			// The connection failed, mostly as the client has gone away.
+			throw Refusal("the body broke off", exc, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+		}
+		catch (const Poco::TimeoutException& exc)
+		{
+			throw Refusal("the body did not come in time", exc, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
+		}
 		if (Poco::AI::MCP::HTTP::Impl::brokeOff(request, body.size()))
 		{
 			throw Refusal("the body broke off", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
@@ -593,6 +602,10 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 	}
 	catch (const Refusal& refusal)
 	{
+		if (refusal.nested() != nullptr)
+		{
+			logChat(_params.loggerName, Poco::Message::PRIO_DEBUG, "Cannot read the body of the AI chat request " + route + ": " + refusal.nested()->displayText());
+		}
 		const auto status = static_cast<Poco::Net::HTTPResponse::HTTPStatus>(refusal.code());
 		std::string detail = refusal.message();
 		if (status == Poco::Net::HTTPResponse::HTTP_METHOD_NOT_ALLOWED)
