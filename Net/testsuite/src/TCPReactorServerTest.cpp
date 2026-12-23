@@ -37,6 +37,7 @@
 #include "Poco/AbstractObserver.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Bugcheck.h"
+#include "Poco/Clock.h"
 #include "Poco/Exception.h"
 #include "Poco/Event.h"
 #include "Poco/FileStream.h"
@@ -2995,7 +2996,7 @@ void TCPReactorServerTest::testStalledWhileContinuing()
 }
 
 
-void TCPReactorServerTest::testStalledWhileContinuingWithOutputWatch()
+void TCPReactorServerTest::testStalledWhileContinuingWithConnectionWatch()
 {
 	static constexpr int PARTS = 3;
 	static constexpr int PART_SIZE = 4096;
@@ -4259,6 +4260,27 @@ void TCPReactorServerTest::testOutputWithoutSendTimeoutDoesNotStall()
 	Recorder recorder;
 	ManualReactor reactor;
 	StreamSocket socket(new ThrottledSocketImpl(std::string(), false));
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	pConnection->setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.closed(pConn); });
+	pConnection->setMaxPendingOutputSize(0);
+	pConnection->initialize();
+
+	pConnection->send(data);
+	reactor.onTimeout();
+	assertEqual (0, recorder.closedConnections());
+	assertTrue (pConnection->hasPendingOutput());
+}
+
+
+void TCPReactorServerTest::testLaterSendTimeoutAppliesToNextOutput()
+{
+	static constexpr std::size_t KEPT_SIZE = 64*1024;
+	// Longer than the clock tick to which a system rounds the send timeout.
+	static constexpr std::chrono::milliseconds STALL_AFTER {50};
+	const std::string data(KEPT_SIZE, 'k');
+	Recorder recorder;
+	ManualReactor reactor;
+	StreamSocket socket(new ThrottledSocketImpl(std::string(), false));
 	auto& impl = static_cast<ThrottledSocketImpl&>(*socket.impl());
 	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
 	pConnection->setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.closed(pConn); });
@@ -4267,32 +4289,19 @@ void TCPReactorServerTest::testOutputWithoutSendTimeoutDoesNotStall()
 
 	pConnection->send(data);
 	assertTrue (pConnection->hasPendingOutput());
-	assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onTimeout));
-	reactor.onTimeout();
-	assertEqual (0, recorder.closedConnections());
-
-	impl.allow(static_cast<int>(KEPT_SIZE));
-	reactor.writable(socket);
-	assertTrue (!pConnection->hasPendingOutput());
-	socket.setSendTimeout(Poco::Timespan(1, 0));
-	pConnection->send(data);
-	assertTrue (observes(reactor, pConnection, &TCPReactorServerConnection::onTimeout));
 	impl.allow(static_cast<int>(KEPT_SIZE));
 	reactor.writable(socket);
 	assertTrue (!pConnection->hasPendingOutput());
 
-	// The timeout stays observed until the connection closes.
-	socket.setSendTimeout(Poco::Timespan(0));
+	socket.setSendTimeout(Poco::Timespan(0, 1000));
 	pConnection->send(data);
+	std::this_thread::sleep_for(STALL_AFTER);
 	reactor.onTimeout();
-	assertEqual (0, recorder.closedConnections());
-	assertTrue (pConnection->hasPendingOutput());
-
-	pConnection->handleClose();
+	assertEqual (1, recorder.closedConnections());
 }
 
 
-void TCPReactorServerTest::testOutputWatchKeepsEntriesAfterDrain()
+void TCPReactorServerTest::testConnectionWatchKeepsEntriesAfterDrain()
 {
 	static constexpr std::size_t KEPT_SIZE = 100;
 	static constexpr std::chrono::milliseconds FIRST_CHECK_AFTER {200};
@@ -4336,7 +4345,7 @@ void TCPReactorServerTest::testOutputWatchKeepsEntriesAfterDrain()
 	// onWritable() can run the watch check before it drains; the watch then
 	// skips checks for 100 ms, so the check after the sleep is due.
 	std::this_thread::sleep_until(drained + FIRST_CHECK_AFTER);
-	// The check drops the drained entry and moves the second one in front.
+	// The check keeps the entry of the drained connection too.
 	reactor.onTimeout();
 	assertEqual (0, recorder.closedConnections());
 
@@ -4393,6 +4402,20 @@ void TCPReactorServerTest::testWritableConnectionClosesStalledOne()
 	assertEqual (1, recorder.closedConnections());
 	assertTrue (!pStalled->hasPendingOutput());
 	pOther->handleClose();
+}
+
+
+void TCPReactorServerTest::testAcceptorStopRemovesTimeoutHandler()
+{
+	ManualReactor reactor;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	{
+		Poco::Net::TCPReactorAcceptor acceptor(ss, reactor, params(true));
+		assertTrue (reactor.has(ss));
+		acceptor.stop();
+	}
+	// A handler that is left keeps the socket in the reactor.
+	assertTrue (!reactor.has(ss));
 }
 
 
@@ -4493,6 +4516,300 @@ void TCPReactorServerTest::testAcceptorSetsOutputLimit()
 
 	TCPServerParams::Ptr pDefaults = new TCPServerParams;
 	assertTrue (pDefaults->getMaxPendingOutputSize() == 1024 * 1024);
+}
+
+
+void TCPReactorServerTest::testInputTimeoutClosesIdleConnection()
+{
+	static constexpr std::chrono::milliseconds INPUT_TIMEOUT {300};
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Recorder recorder;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(true));
+	server.setAcceptCallback([](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->setInputTimeout(INPUT_TIMEOUT);
+		return true;
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	const auto start = std::chrono::steady_clock::now();
+	StreamSocket client(ss.address());
+	const bool closed = recorder.waitForCloses(1);
+	const std::chrono::milliseconds elapsed = elapsedSince(start);
+	server.stop();
+
+	assertTrue (closed);
+	assertTrue (elapsed >= INPUT_TIMEOUT);
+	assertTrue (recorder.everyCloseOnce());
+	assertEqual (1, pChannel->messages().size());
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_DEBUG, "input timeout"));
+}
+
+
+void TCPReactorServerTest::testInputTimeoutKeepsConnectionWithWaitingData()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.connection().setInputTimeout(Poco::Timespan(0));
+	sendAll(c.peer(), "x");
+	assertTrue (c.socket().poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_READ));
+	c.deliverTimeout();
+	assertEqual (0, recorder.closedConnections());
+
+	assertTrue (c.deliverReadable());
+	assertTrue (recorder.data() == "x");
+	assertEqual (1, recorder.closedConnections());
+}
+
+
+void TCPReactorServerTest::testInputTimeoutEndsSlowSender()
+{
+	for (const Poco::Timespan& timeout: {Poco::Timespan(0), Poco::Timespan(0, 200000)})
+	{
+		Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+		LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+		Recorder recorder;
+		ServerSocket ss(SocketAddress("127.0.0.1", 0));
+		TCPReactorServer server(ss, params(true));
+		int callbacks = 0;
+		server.setRecvMessageCallback([&callbacks, &timeout](const TcpReactorConnectionPtr& pConnection)
+		{
+			if (++callbacks == 1) pConnection->setInputTimeout(timeout);
+		});
+		server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+		server.start();
+
+		StreamSocket client(ss.address());
+		const Poco::Clock start;
+		const bool ended = sendSlowly(client, Poco::Timespan(0, 20000), Poco::Timespan(10, 0));
+		const Poco::Clock::ClockDiff elapsed = start.elapsed();
+		server.stop();
+
+		assertTrue (ended);
+		assertTrue (elapsed >= timeout.totalMicroseconds());
+		assertEqual (1, recorder.closedConnections());
+		assertEqual (1, pChannel->messages().size());
+		assertEqual (1, pChannel->count(Poco::Message::PRIO_DEBUG, "input timeout"));
+	}
+}
+
+
+void TCPReactorServerTest::testNegativeInputTimeoutSetsNoLimit()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.deliverTimeout();
+	assertEqual (0, recorder.closedConnections());
+
+	c.connection().setInputTimeout(Poco::Timespan(0));
+	c.connection().setInputTimeout(Poco::Timespan(-1));
+	c.deliverTimeout();
+	assertEqual (0, recorder.closedConnections());
+}
+
+
+void TCPReactorServerTest::testInputTimeoutRunsFromEndOfKeptOutput()
+{
+	static constexpr std::chrono::milliseconds INPUT_TIMEOUT {500};
+	static constexpr std::chrono::milliseconds PASSED_AFTER {600};
+	static constexpr int KEPT_SIZE = 100;
+	enum class Drain
+	{
+		WRITABLE_EVENT,
+		WAIT_FOR_SPACE,
+		NEXT_SEND
+	};
+	const std::string data(KEPT_SIZE, 'k');
+	for (const Drain drain: {Drain::WRITABLE_EVENT, Drain::WAIT_FOR_SPACE, Drain::NEXT_SEND})
+	{
+		Recorder recorder;
+		ManualReactor reactor;
+		StreamSocket socket(new ThrottledSocketImpl(std::string(), false));
+		auto& impl = static_cast<ThrottledSocketImpl&>(*socket.impl());
+		const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+		record(*pConnection, recorder);
+		pConnection->setMaxPendingOutputSize(KEPT_SIZE);
+		pConnection->initialize();
+		pConnection->send(data);
+		pConnection->setInputTimeout(INPUT_TIMEOUT);
+		const auto start = std::chrono::steady_clock::now();
+		assertTrue (pConnection->hasPendingOutput());
+
+		std::this_thread::sleep_until(start + PASSED_AFTER);
+		reactor.onTimeout();
+		assertEqual (0, recorder.closedConnections());
+
+		impl.allow(2*KEPT_SIZE);
+		if (drain == Drain::WRITABLE_EVENT) reactor.writable(socket);
+		else if (drain == Drain::WAIT_FOR_SPACE) pConnection->waitForOutputSpace(1);
+		else pConnection->send(data);
+		const auto drained = std::chrono::steady_clock::now();
+		assertTrue (!pConnection->hasPendingOutput());
+		reactor.onTimeout();
+		assertEqual (0, recorder.closedConnections());
+
+		std::this_thread::sleep_until(drained + PASSED_AFTER);
+		reactor.onTimeout();
+		assertEqual (1, recorder.closedConnections());
+	}
+}
+
+
+void TCPReactorServerTest::testInputTimeoutNotWhileSuspendedOrHeld()
+{
+	for (const bool hold: {false, true})
+	{
+		Recorder recorder;
+		ContinuingConnection c(recorder, hold ? ContinuingConnection::FirstCall::HOLD : ContinuingConnection::FirstCall::SUSPEND, 1);
+		c.deliverReadable();
+		c.connection().setInputTimeout(Poco::Timespan(0));
+		c.deliverTimeout();
+		assertEqual (0, recorder.closedConnections());
+
+		if (hold) assertTrue (!c.connection().appendReceivedOrRelease());
+		else c.deliverWritable();
+		assertEqual (0, recorder.closedConnections());
+		c.deliverTimeout();
+		assertEqual (1, recorder.closedConnections());
+	}
+}
+
+
+void TCPReactorServerTest::testInputTimeoutWhileConnectionsArrive()
+{
+	static constexpr std::chrono::milliseconds INPUT_TIMEOUT {50};
+	static constexpr std::size_t CONNECTIONS = 100;
+	// Spreads the connections over several checks of the reactors.
+	static constexpr std::chrono::milliseconds CONNECT_INTERVAL {4};
+	Recorder recorder;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPServerParams::Ptr pParams = params(true);
+	pParams->setUseSelfReactor(false);
+	pParams->setMaxThreads(2);
+	TCPReactorServer server(ss, pParams);
+	server.setAcceptCallback([](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->setInputTimeout(INPUT_TIMEOUT);
+		return true;
+	});
+	server.setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		pConnection->setInputTimeout(INPUT_TIMEOUT);
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	std::vector<StreamSocket> clients;
+	while (clients.size() < CONNECTIONS)
+	{
+		clients.emplace_back(ss.address());
+		if (clients.size() % 2 == 0) sendAll(clients.back(), "x");
+		std::this_thread::sleep_for(CONNECT_INTERVAL);
+	}
+	const bool closed = recorder.waitForCloses(CONNECTIONS);
+	server.stop();
+
+	assertTrue (closed);
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testAcceptorDestroyedInCloseCallback()
+{
+	// AddressSanitizer reports a use of the acceptor or its connection watch afterwards.
+	static constexpr std::chrono::milliseconds CHECK_AFTER {200};
+	for (const bool accepting: {false, true})
+	{
+		Recorder recorder;
+		ManualReactor reactor;
+		ServerSocket ss(SocketAddress("127.0.0.1", 0));
+		auto pAcceptor = std::make_unique<Poco::Net::TCPReactorAcceptor>(ss, reactor, params(true));
+		pAcceptor->setAcceptCallback([](const TcpReactorConnectionPtr& pConnection)
+		{
+			pConnection->setInputTimeout(Poco::Timespan(0));
+			return true;
+		});
+		pAcceptor->setCloseCallback([&recorder, &pAcceptor](const TcpReactorConnectionPtr& pConnection)
+		{
+			recorder.closed(pConnection);
+			pAcceptor.reset();
+		});
+		const StreamSocket firstPeer(ss.address());
+		reactor.readable(ss);
+		const StreamSocket secondPeer(ss.address());
+
+		std::this_thread::sleep_for(CHECK_AFTER);
+		if (accepting) reactor.readable(ss);
+		else reactor.onTimeout();
+		assertTrue (pAcceptor == nullptr);
+		assertTrue (recorder.closedConnections() > 0);
+		assertTrue (recorder.everyCloseOnce());
+	}
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseTimeLimit()
+{
+	static constexpr std::chrono::milliseconds INPUT_AFTER {2000};
+	static constexpr std::chrono::milliseconds SECOND_CALL_AFTER {3000};
+	static constexpr std::chrono::milliseconds CLOSED_AFTER {5200};
+	const std::string kept("kept");
+	Recorder recorder;
+	Recorder keepingRecorder;
+	OutputConnection c(recorder, 0);
+	OutputConnection keeping(keepingRecorder, 0);
+	const std::size_t filled = keeping.fill();
+	keeping.connection().send(kept);
+	assertTrue (keeping.connection().hasPendingOutput());
+	keeping.connection().closeAfterResponse();
+	c.connection().closeAfterResponse();
+	const auto start = std::chrono::steady_clock::now();
+
+	// Input and the end of the kept output start the time again, a second call does not.
+	std::this_thread::sleep_until(start + INPUT_AFTER);
+	sendAll(c.peer(), "x");
+	assertTrue (c.deliverReadable());
+	assertEqual (filled + kept.size(), keeping.drain(filled + kept.size()).size());
+	const auto restarted = std::chrono::steady_clock::now();
+	std::this_thread::sleep_until(start + SECOND_CALL_AFTER);
+	c.connection().closeAfterResponse();
+
+	std::this_thread::sleep_until(start + CLOSED_AFTER);
+	c.deliverTimeout();
+	keeping.deliverTimeout();
+	assertEqual (0, recorder.closedConnections());
+	assertEqual (0, keepingRecorder.closedConnections());
+
+	std::this_thread::sleep_until(restarted + CLOSED_AFTER);
+	c.deliverTimeout();
+	keeping.deliverTimeout();
+	assertEqual (1, recorder.closedConnections());
+	assertEqual (1, keepingRecorder.closedConnections());
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseMaxTime()
+{
+	static constexpr std::chrono::seconds MAX_TIME {30};
+	static constexpr std::chrono::seconds INPUT_INTERVAL {2};
+	static constexpr int INPUTS = 20;
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const auto start = std::chrono::steady_clock::now();
+	c.connection().closeAfterResponse();
+	for (int i = 0; i < INPUTS && recorder.closedConnections() == 0; ++i)
+	{
+		sendAll(c.peer(), "x");
+		assertTrue (c.deliverReadable());
+		std::this_thread::sleep_for(INPUT_INTERVAL);
+		c.deliverTimeout();
+	}
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (std::chrono::steady_clock::now() - start >= MAX_TIME);
 }
 
 
@@ -4647,7 +4964,7 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testContinuesInParts);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testEndOfInputWhileContinuing);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledWhileContinuing);
-	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledWhileContinuingWithOutputWatch);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledWhileContinuingWithConnectionWatch);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testQueueEmptiedBySend);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testReadsWhileContinuing);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testEndOfInputWhileHeld);
@@ -4689,11 +5006,23 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledFileOutputClosedOnIdleReactor);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testSlowProgressKeepsConnection);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testOutputWithoutSendTimeoutDoesNotStall);
-	CppUnit_addTest(pSuite, TCPReactorServerTest, testOutputWatchKeepsEntriesAfterDrain);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testLaterSendTimeoutAppliesToNextOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testConnectionWatchKeepsEntriesAfterDrain);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptorStopRemovesTimeoutHandler);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldReactorKeepsReadingConnection);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptsDoNotHideStall);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testWritableConnectionClosesStalledOne);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptorSetsOutputLimit);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutClosesIdleConnection);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutKeepsConnectionWithWaitingData);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutEndsSlowSender);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testNegativeInputTimeoutSetsNoLimit);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutRunsFromEndOfKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutNotWhileSuspendedOrHeld);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testInputTimeoutWhileConnectionsArrive);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptorDestroyedInCloseCallback);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseTimeLimit);
+	CppUnit_addLongTest(pSuite, TCPReactorServerTest, testCloseAfterResponseMaxTime);
 
 	// Only Linux tells how much a peer took while the socket is not writable.
 #if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID

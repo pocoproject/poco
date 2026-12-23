@@ -52,7 +52,8 @@ class Net_API TCPReactorServerConnection : public std::enable_shared_from_this<T
 	/// to it.
 	///
 	/// A holder must have finished before the server is destroyed, because the
-	/// connection uses the reactor. The limits are set before initialize().
+	/// connection uses the reactor. The limits other than the input timeout are set
+	/// before initialize().
 	///
 	/// closeAfterResponse(), suspendUntilWritable() and holdBuffer() are not for a
 	/// TLS socket; send(), waitForOutputSpace() and sendFile() are not for a
@@ -90,8 +91,7 @@ public:
 	void onShutdown(const AutoPtr<ShutdownNotification>& pNf);
 
 	void onTimeout(const AutoPtr<TimeoutNotification>& pNf);
-		/// Closes the connection if it waits for a writable event longer than the
-		/// send timeout, or checks the connections of the output watch if one is set.
+		/// Closes the connection if it has passed its time limit.
 
 	void handleClose();
 		/// Closes the connection: calls the close callback and removes the
@@ -117,10 +117,14 @@ public:
 		/// connection. Shuts down the sending side of the socket, after the
 		/// kept output if there is any. What is received afterwards is read
 		/// and discarded, the receive callback is not called again, and the
-		/// connection is closed when the client closes it, an error occurs or
-		/// more than the maximum pending request size has been discarded. A
-		/// holder of buffer() gives it up with this call. Ends a suspension.
-		/// Further calls do nothing.
+		/// connection is closed when the client closes it, an error occurs,
+		/// more than the maximum pending request size has been discarded, the
+		/// client has sent nothing for 5 s, or 30 s have passed. The times start
+		/// with the call, or when the kept output is sent. A holder of buffer()
+		/// gives it up with this call. Ends a suspension. Further calls do nothing.
+		///
+		/// A client that still reads the response when the connection closes and
+		/// then sends something is reset, and can lose the rest of the response.
 		///
 		/// A sending side that is already shut down, and a connection that the
 		/// client has reset or aborted, are not an error: ENOTCONN, ECONNRESET,
@@ -280,22 +284,40 @@ public:
 		/// what is passed on in one event when a suspension ends: this number of
 		/// parts of 4 KB. reads must be greater than 0.
 
+	void setInputTimeout(const Poco::Timespan& timeout);
+		/// Closes the connection when this time has passed since the call and nothing
+		/// is there to be read. Received data does not extend it. While output is
+		/// kept the time does not run; while suspended or held it is not checked. It
+		/// starts again when kept output is sent or a suspension ends. It goes on
+		/// during the receive callback and while buffer() is held: call this function
+		/// again after long work.
+		///
+		/// 0 closes at the next check, which follows the receive callback, unless
+		/// something is there to be read; negative (the default) sets no limit.
+		///
+		/// Called by the owner of buffer() or before initialize(), not after
+		/// closeAfterResponse(). For a connection that no TCPReactorServer has accepted,
+		/// the time is checked only after a callback and when the reactor is idle.
+
 private:
-	class OutputWatch
-		/// The connections of one SocketReactor that wait for a writable event. Used
-		/// on the thread of that reactor only.
+	class ConnectionWatch
+		/// The connections of one SocketReactor, whose time limits it checks.
 	{
 	public:
 		void add(const std::shared_ptr<TCPReactorServerConnection>& pConnection);
-			/// Adds a connection that starts to wait for a writable event.
+			/// Adds a connection. Can be called on any thread.
 
 		void check();
-			/// Closes the connections that wait for a writable event longer than
-			/// their send timeout. Does nothing if the last check was less than
-			/// CHECK_INTERVAL ago.
+			/// Closes the connections that have passed their time limit. Does
+			/// nothing if the last check was less than CHECK_INTERVAL ago. Called
+			/// on the thread of the reactor. An exception goes to the ErrorHandler.
 
 	private:
 		static constexpr Poco::Timespan::TimeDiff CHECK_INTERVAL = 100 * Poco::Timespan::MILLISECONDS;
+		std::mutex _mutex;
+			/// Protects _added. Not locked while a connection is called.
+		std::vector<std::weak_ptr<TCPReactorServerConnection>> _added;
+			/// The connections that the next check takes over.
 		std::vector<std::weak_ptr<TCPReactorServerConnection>> _connections;
 		Poco::Clock _lastCheck;
 	};
@@ -339,11 +361,9 @@ private:
 
 	using OutputPart = std::variant<DataBlock, FileRegion>;
 
-	void setOutputWatch(std::shared_ptr<OutputWatch> pWatch);
-		/// Sets the list of the connections of the same reactor that closes a connection
-		/// that waits for a writable event longer than the send timeout of its socket.
-		/// Without one, the connection checks itself when the reactor is idle only.
-		/// Called before initialize().
+	void setConnectionWatch(std::shared_ptr<ConnectionWatch> pWatch);
+		/// Sets the watch of the reactor, which checks the time limits. Called before
+		/// initialize().
 
 	template <typename N>
 	void addObserver(void (TCPReactorServerConnection::*handler)(const AutoPtr<N>&));
@@ -369,8 +389,9 @@ private:
 		/// callback and closes the connection, after its kept output if callbackError
 		/// allows it and no send has failed.
 
-	void closeFailed(std::exception_ptr pException);
-		/// Closes the connection, then logs the exception of one of its own reads or sends.
+	void closeFailed(std::exception_ptr pException, bool socketFailed) noexcept;
+		/// Closes the connection, then logs the exception. With socketFailed, a timeout
+		/// or reset is logged at debug level.
 
 	[[nodiscard]] bool socketFailed() const;
 		/// Returns true if a timeout or reset that a callback reports can come from
@@ -386,8 +407,8 @@ private:
 		/// Returns true if the socket holds data that it has already taken
 		/// from the network, which is therefore not signalled as readable.
 
-	[[nodiscard]] bool closedByOutputWatch();
-		/// Checks the output watch if one is set. Returns true if that closed this
+	[[nodiscard]] bool closedByConnectionWatch();
+		/// Checks the connection watch if one is set. Returns true if that closed this
 		/// connection.
 
 	void checkSendAllowed(bool blocking) const;
@@ -415,21 +436,25 @@ private:
 		/// or calls the output sent callback.
 
 	void expectWritable();
-		/// Starts the progress clock and adds the observers and the watch entry when
-		/// the connection starts to wait for a writable event.
+		/// Starts the progress clock and adds the writable observer when the
+		/// connection starts to wait for a writable event.
+
+	void restartInputTime();
+		/// Restarts the clock of the input timeout.
 
 	void recordOutputProgress();
 		/// Restarts the progress clock of the kept output.
 
-	[[nodiscard]] bool outputStalled();
-		/// Returns true if the connection waits for a writable event, the socket has
-		/// a send timeout, the socket and its peer took nothing for that time and the
-		/// socket is not writable. A writable socket and a peer that reads restart the
-		/// progress clock.
+	[[nodiscard]] const char* passedLimit();
+		/// Returns what the connection waited for in vain, or nullptr. While it waits
+		/// for a writable event, the send timeout without progress is the limit, and a
+		/// writable socket and a peer that reads restart the progress clock; otherwise
+		/// the input timeout is, and after closeAfterResponse() the time since the
+		/// last output too.
 
-	void closeIfStalled();
-		/// Closes the connection if it waits for a writable event longer than the
-		/// send timeout. Does not throw.
+	void closeAtLimit() noexcept;
+		/// Closes the connection if it has passed its time limit. This can release the
+		/// last reference to the connection.
 
 	void waitAndSendKeptOutput();
 		/// Waits until the socket takes kept output, at most the send timeout each
@@ -438,7 +463,8 @@ private:
 
 	void sendKeptOutput();
 		/// Sends kept output until the socket takes less than offered, or one part
-		/// of a large file is sent (MAX_FILE_SEND).
+		/// of a large file is sent (MAX_FILE_SEND). Restarts the input timeout when
+		/// nothing is kept.
 
 	void addWritableObserver();
 		/// Adds the writable observer unless it is registered.
@@ -478,17 +504,20 @@ private:
 	std::size_t               _maxPendingOutputSize {0};
 	int                       _maxReadsPerEvent;
 	bool                      _writableObserved {false};
-	bool                      _timeoutObserved {false};
 	bool                      _shutdownAfterOutput {false};
 	bool                      _inputEnded {false};
 	bool                      _outputFailed {false};
 	mutable bool              _addressFailed {false};
-	bool                      _watched {false};
 	Poco::Clock               _lastOutputProgress;
 	int                       _queuedOutput {0};
 		/// What the send buffer held at the last output progress, on Linux only.
 	Poco::Timespan            _outputTimeout;
-	std::shared_ptr<OutputWatch> _pOutputWatch;
+	Poco::Timespan            _inputTimeout {-1};
+		/// Written, as _inputStart and _inputOverdue, by the owner of buffer().
+	Poco::Clock               _inputStart;
+	bool                      _inputOverdue {false};
+		/// The input timeout had passed when a read found only a part of a TLS record.
+	std::shared_ptr<ConnectionWatch> _pConnectionWatch;
 
 	friend class TCPReactorAcceptor;
 };
