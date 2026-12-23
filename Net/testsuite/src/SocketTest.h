@@ -93,6 +93,7 @@ public:
 	void testAbortConnectionDuringConnectNoTimeout();
 #endif
 	void testAbortConnectionBeforeConnect();
+	void testAbortConnectionConnectStress();
 	void testAbortConnectionClosed();
 #if defined(POCO_OS_FAMILY_UNIX)
 	void testReceiveInterruptedWithTimeout();

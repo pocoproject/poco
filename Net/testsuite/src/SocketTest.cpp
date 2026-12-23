@@ -2626,6 +2626,47 @@ void SocketTest::testAbortConnectionBeforeConnect()
 }
 
 
+void SocketTest::testAbortConnectionConnectStress()
+{
+	// One abort in each round, at another moment of the connect, also between two of
+	// its system calls. No server answers: only the abort ends the connect.
+	constexpr int ROUNDS = 128;
+	constexpr int DELAYS = 64;
+	constexpr Poco::Clock::ClockDiff DELAY_STEP = 4;
+	constexpr long END_TIMEOUT = 1000;
+	ServerSocket listener(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	if (!fillBacklog(listener, backlog)) return;
+	for (int round = 0; round < ROUNDS; ++round)
+	{
+		StreamSocket ss;
+		bool connected = false;
+		Poco::Thread connector;
+		connector.startFunc([&ss, &listener, &connected]()
+		{
+			try
+			{
+				ss.connect(listener.address(), Timespan(5, 0));
+				connected = true;
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		});
+
+		// there is nothing to abort before the connect has created the native socket
+		while (connector.isRunning() && !ss.impl()->initialized()) Poco::Thread::yield();
+		const Poco::Clock created;
+		while (!created.isElapsed(DELAY_STEP*(round % DELAYS))) {}
+		ss.impl()->abortConnection();
+		const bool ended = connector.tryJoin(END_TIMEOUT);
+		connector.join();
+		assertTrue (ended);
+		assertFalse (connected);
+	}
+}
+
+
 void SocketTest::testAbortConnectionClosed()
 {
 	StreamSocket withoutNativeSocket;
@@ -3271,6 +3312,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringConnectNoTimeout);
 #endif
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionBeforeConnect);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionConnectStress);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
