@@ -72,7 +72,10 @@ class AIMCPHTTP_API OAuthClient
 	///   - It reads the metadata of the first authorization server the
 	///     resource names (RFC 8414, or OpenID Connect Discovery), whose
 	///     issuer must be the one the resource named, and which must support
-	///     PKCE with S256.
+	///     PKCE with S256. The client drops the tokens it has if they are
+	///     from another authorization server, and a client id it registered
+	///     itself with another one, whatever comes of the authorization: a
+	///     refresh token goes to no server but its issuer.
 	///   - It gets a client id: one the application registered beforehand
 	///     with that authorization server, or the URL of the application's
 	///     client id metadata document where the server takes those, or one
@@ -342,6 +345,11 @@ public:
 		/// server refuses although the client just got it with its refresh
 		/// token has the user asked.
 		///
+		/// Each refused request begins an authorization of its own, one after
+		/// the other, also after one that failed: with an authorization
+		/// server that does not answer, each waits for those before it, and
+		/// then for the timeout. Only renew() pauses after a failure.
+		///
 		/// Throws OAuthException if the authorization fails, if forget(),
 		/// setTokens() or setRegisteredClient() is called before it is done,
 		/// or if forget() has dropped the refused token, and passes on the
@@ -367,7 +375,9 @@ public:
 		/// before (Tokens::resourceMetadataURL), so that it renews the token
 		/// for the resource it was issued for. If that is a well-known URL of
 		/// the endpoint, and does not have the metadata, the client goes on
-		/// to the others.
+		/// to the others. Metadata that names another authorization server
+		/// than the issuer of the tokens ends the renewal, which leaves the
+		/// tokens: only authorize() drops them then.
 		///
 		/// The renewal as a whole takes no longer than Params::timeout, with
 		/// the wait for an authorization or a renewal that another thread
