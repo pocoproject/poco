@@ -537,6 +537,13 @@ void OpenAIResponsesProviderTest::testIncomplete()
 		assertEqual(std::string("max_output_tokens"), call.result.stopDetail);
 	}
 
+	// The server has aborted the answer: its call may lack a part.
+	const Call aborted(itemsDone({message("Hel"), PARIS}) + event("response.completed", R"("response":{"status":"cancelled","incomplete_details":null,"output":[]})"));
+	assertTrue(aborted.result.stopReason == StopReason::UNKNOWN);
+	assertEqual(std::string("cancelled"), aborted.result.stopDetail);
+	assertTrue(aborted.result.toolCalls.empty() && aborted.events.calls().empty());
+	assertEqual(turn(message("Hel")), aborted.turn());
+
 	// ollama does not say it at all, but for the tokens of the answer.
 	const Call full(itemsDone({PARIS}) + completed(), 2);
 	assertTrue(full.result.stopReason == StopReason::MAX_TOKENS);

@@ -300,7 +300,7 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 		// output_item.done event. The last event has the whole response, and
 		// says whether it is complete.
 		Items items;
-		bool isIncomplete = false;
+		std::string endStatus;
 		Object::Ptr pResponse;
 		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
 		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
@@ -329,7 +329,7 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 			else if (type == "response.completed" || type == "response.incomplete")
 			{
 				pResponse = pEvent->getObject("response");
-				isIncomplete = type == "response.incomplete" || stringOf(pResponse, "status") == "incomplete";
+				endStatus = type == "response.incomplete" ? std::string("incomplete") : stringOf(pResponse, "status");
 			}
 		}
 		if (cancellation.cancelled()) return cancelled();
@@ -347,11 +347,12 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 		if (!pUsage.isNull()) result.usage.cachedInputTokens = countOf(pUsage->getObject("input_tokens_details"), "cached_tokens");
 		result.stopReason = StopReason::END_TURN;
 		result.stopDetail = "completed";
-		if (isIncomplete)
+		if (endStatus == "incomplete" || endStatus == "cancelled")
 		{
+			// vLLM sends response.completed also for an answer it has aborted.
 			const std::string reason = stringOf(pResponse->getObject("incomplete_details"), "reason");
 			result.stopReason = stopReasonOf(reason);
-			result.stopDetail = reason.empty() ? std::string("incomplete") : reason;
+			result.stopDetail = reason.empty() ? endStatus : reason;
 		}
 		else if (current.maxTokens > 0 && result.usage.outputTokens == static_cast<Poco::UInt64>(current.maxTokens))
 		{
