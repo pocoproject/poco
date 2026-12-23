@@ -268,13 +268,13 @@ namespace
 		// In its last bytes: IPv4-compatible and IPv4-mapped (RFC 4291, section
 		// 2.5.5), IPv4-translated (RFC 2765, section 2.1) and NAT64 (RFC 6052,
 		// section 2.1). Behind the prefix: 6to4 (RFC 3056, section 2).
-		static const std::vector<Network> inLastBytes = {network("::", 96), network("::ffff:0:0", 96), network("::ffff:0:0:0", 96), network("64:ff9b::", 96)};
-		static const std::vector<Network> sixToFour = {network("2002::", 16)};
+		static const std::vector<Network> IN_LAST_BYTES = {network("::", 96), network("::ffff:0:0", 96), network("::ffff:0:0:0", 96), network("64:ff9b::", 96)};
+		static const std::vector<Network> SIX_TO_FOUR = {network("2002::", 16)};
 		constexpr std::size_t SIX_TO_FOUR_OFFSET = 2;
 
 		std::size_t offset = Poco::Net::IPAddress::IPv6Size - Poco::Net::IPAddress::IPv4Size;
-		if (within(address, sixToFour)) offset = SIX_TO_FOUR_OFFSET;
-		else if (!within(address, inLastBytes)) return address;
+		if (within(address, SIX_TO_FOUR)) offset = SIX_TO_FOUR_OFFSET;
+		else if (!within(address, IN_LAST_BYTES)) return address;
 		const Poco::Net::IPAddress::RawIPv6 bytes = address.toV6Bytes();
 		return Poco::Net::IPAddress(&bytes[offset], Poco::Net::IPAddress::IPv4Size);
 	}
