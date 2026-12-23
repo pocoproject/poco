@@ -143,7 +143,7 @@ namespace
 
 	const ContentEvent& Events::error() const
 	{
-		const ContentEvent* const pError = firstError();
+		const ContentEvent* pError = firstError();
 		poco_check_ptr(pError);
 		return *pError;
 	}

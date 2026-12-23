@@ -970,7 +970,7 @@ void ToolsTest::testToolResultMoved()
 	// A move takes the content along without a copy.
 	ToolResult original;
 	original.addText("text").setStructuredContent(42);
-	const Array* const pContent = &original.content();
+	const Array* pContent = &original.content();
 	ToolResult moved(std::move(original));
 	assertTrue(&moved.content() == pContent);
 	assertEqual(42, moved.structuredContent().convert<int>());

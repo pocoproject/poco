@@ -870,7 +870,7 @@ void ProcessClientTest::testPipesAreNotInherited()
 	// by itself, while that program runs.
 #if defined(POCO_OS_FAMILY_UNIX)
 	ProcessClient client(serverPath(), std::vector<std::string>());
-	FILE* const pOther = ::popen("cat", "w");
+	FILE* pOther = ::popen("cat", "w");
 	assertTrue(pOther != nullptr);
 	const int exitCode = client.close();
 	(void) ::pclose(pOther);

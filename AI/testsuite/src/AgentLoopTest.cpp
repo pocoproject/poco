@@ -261,7 +261,7 @@ namespace
 
 	const AgentEvent& Recorder::event(AgentEvent::Type type) const
 	{
-		const AgentEvent* const pEvent = first(type);
+		const AgentEvent* pEvent = first(type);
 		poco_check_ptr(pEvent);
 		return *pEvent;
 	}

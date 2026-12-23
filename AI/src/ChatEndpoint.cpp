@@ -207,7 +207,7 @@ namespace
 		// IPAddress::tryParse() passes over what follows an address behind white space.
 		if (result.host.empty() || result.host.find_first_of("@/?# \t\r\n\v\f") != std::string::npos) return std::nullopt;
 		if (colon == std::string::npos || colon + 1 == text.size()) return result;
-		const char* const pEnd = text.data() + text.size();
+		const char* pEnd = text.data() + text.size();
 		const auto [pNext, error] = std::from_chars(text.data() + colon + 1, pEnd, result.port);
 		if (error != std::errc() || pNext != pEnd) return std::nullopt;
 		return result;

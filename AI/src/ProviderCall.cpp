@@ -257,10 +257,10 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 std::istream& ProviderCall::receive()
 {
 	boundRead();
-	const Poco::Exception* const pFailure = _pSession->networkException();
+	const Poco::Exception* pFailure = _pSession->networkException();
 	if (pFailure != nullptr)
 	{
-		std::istream* const pStream = receiveEarly();
+		std::istream* pStream = receiveEarly();
 		if (pStream != nullptr) return *pStream;
 		if (dynamic_cast<const Poco::Net::NetException*>(pFailure) == nullptr)
 		{
