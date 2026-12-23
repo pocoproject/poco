@@ -36,6 +36,9 @@ public:
 	void testContextInvalidCertificateHandler();
 	void testAddCertificateAuthority();
 	void testConfigDefaultsToExtendedVerification();
+	void testReactorConnectionReadsOnError();
+	void testReactorInputTimeoutKeepsDecryptedData();
+	void testReactorInputTimeoutEndsPartialRecord();
 
 	void setUp() override;
 	void tearDown() override;

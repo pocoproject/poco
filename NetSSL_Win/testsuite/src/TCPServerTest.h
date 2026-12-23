@@ -29,6 +29,8 @@ public:
 	void testMultiConnections();
 	void testReuseSocket();
 	void testReuseSession();
+	void testReactorConnectionReadsOnError();
+	void testReactorInputTimeoutKeepsDecryptedData();
 
 	void setUp() override;
 	void tearDown() override;

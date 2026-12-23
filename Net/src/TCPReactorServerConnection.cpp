@@ -349,6 +349,9 @@ void TCPReactorServerConnection::onError(const AutoPtr<ErrorNotification>& pNf)
 		// only for what has arrived, so that no read waits.
 		if (!_closed)
 		{
+			// available() of a TLS socket counts only what is decrypted, and a
+			// blocking read waits for the rest of a record.
+			if (_socket.secure()) _socket.setBlocking(false);
 			const bool blocking = _socket.getBlocking();
 			for (int reads = 0; reads < MAX_READS_ON_ERROR; ++reads)
 			{

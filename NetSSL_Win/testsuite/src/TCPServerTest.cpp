@@ -15,6 +15,9 @@
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServerParams.h"
+#include "Poco/Net/TCPReactorServerConnection.h"
+#include "Poco/Net/SocketReactor.h"
+#include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/SecureStreamSocket.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/Context.h"
@@ -24,8 +27,15 @@
 #include "Poco/Util/AbstractConfiguration.h"
 #include "Poco/Thread.h"
 #include "Poco/Mutex.h"
+#include "Poco/AutoPtr.h"
+#include "Poco/Clock.h"
 #include "Poco/Timespan.h"
+#include <cstddef>
+#include <future>
 #include <iostream>
+#include <memory>
+#include <string>
+#include <string_view>
 
 
 using Poco::Net::TCPServer;
@@ -376,6 +386,99 @@ void TCPServerTest::testReuseSession()
 }
 
 
+void TCPServerTest::testReactorConnectionReadsOnError()
+{
+	using namespace std::string_view_literals;
+	using Poco::Net::TCPReactorServerConnection;
+
+	static constexpr std::string_view REQUEST {"request"};
+	// the header of a TLS record of 64 bytes and the first of them
+	static constexpr std::string_view RECORD_PART {"\x17\x03\x03\x00\x40x"sv};
+	const Poco::Timespan timeout(10, 0);
+
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	StreamSocket plain(svs.address());
+	std::future<SecureStreamSocket> handshake = std::async(std::launch::async, [&plain]
+	{
+		return SecureStreamSocket::attach(plain, SSLManager::instance().defaultClientContext());
+	});
+	StreamSocket accepted = svs.acceptConnection();
+	accepted.setReceiveTimeout(timeout);
+	SecureStreamSocket(accepted).completeHandshake();
+	SecureStreamSocket peer = handshake.get();
+	peer.sendBytes(REQUEST.data(), static_cast<int>(REQUEST.size()));
+	plain.sendBytes(RECORD_PART.data(), static_cast<int>(RECORD_PART.size()));
+	assertTrue (accepted.poll(timeout, StreamSocket::SELECT_READ));
+
+	std::string received;
+	int closes = 0;
+	Poco::Net::SocketReactor reactor;
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(accepted, reactor);
+	pConnection->setRecvMessageCallback([&received](const Poco::Net::TcpReactorConnectionPtr& pConn)
+	{
+		received += pConn->buffer();
+		pConn->buffer().clear();
+	});
+	pConnection->setCloseCallback([&closes](const Poco::Net::TcpReactorConnectionPtr&) { ++closes; });
+	pConnection->initialize();
+
+	const Poco::Clock start;
+	pConnection->onError(Poco::makeAuto<Poco::Net::ErrorNotification>(&reactor));
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	peer.abort();
+
+	assertTrue (received == REQUEST);
+	assertEqual (1, closes);
+	// The rest of the record is not awaited.
+	assertTrue (elapsed < timeout.totalMicroseconds());
+}
+
+
+void TCPServerTest::testReactorInputTimeoutKeepsDecryptedData()
+{
+	using Poco::Net::TCPReactorServerConnection;
+
+	// One TLS record, which takes several reads.
+	static constexpr std::size_t SIZE = 16000;
+	const Poco::Timespan timeout(10, 0);
+
+	SecureServerSocket svs(SocketAddress("127.0.0.1", 0));
+	std::future<SecureStreamSocket> handshake = std::async(std::launch::async, [&svs]
+	{
+		SecureStreamSocket socket(svs.address());
+		socket.completeHandshake();
+		return socket;
+	});
+	StreamSocket accepted = svs.acceptConnection();
+	accepted.setReceiveTimeout(timeout);
+	SecureStreamSocket(accepted).completeHandshake();
+	SecureStreamSocket peer = handshake.get();
+	const std::string data(SIZE, 'x');
+	peer.sendBytes(data.data(), static_cast<int>(data.size()));
+	assertTrue (accepted.poll(timeout, StreamSocket::SELECT_READ));
+
+	std::string received;
+	int closes = 0;
+	Poco::Net::SocketReactor reactor;
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(accepted, reactor);
+	pConnection->setRecvMessageCallback([&received](const Poco::Net::TcpReactorConnectionPtr& pConn)
+	{
+		received += pConn->buffer();
+		pConn->buffer().clear();
+		pConn->setInputTimeout(Poco::Timespan(0));
+	});
+	pConnection->setCloseCallback([&closes](const Poco::Net::TcpReactorConnectionPtr&) { ++closes; });
+	pConnection->initialize();
+
+	pConnection->onRead(Poco::makeAuto<Poco::Net::ReadableNotification>(&reactor));
+	assertEqual (SIZE, received.size());
+	assertEqual (1, closes);
+	// A blocking close would wait for the close message of the client.
+	assertTrue (!accepted.getBlocking());
+	peer.abort();
+}
+
+
 void TCPServerTest::setUp()
 {
 }
@@ -395,6 +498,8 @@ CppUnit::Test* TCPServerTest::suite()
 	CppUnit_addTest(pSuite, TCPServerTest, testMultiConnections);
 	CppUnit_addTest(pSuite, TCPServerTest, testReuseSocket);
 	//CppUnit_addTest(pSuite, TCPServerTest, testReuseSession);
+	CppUnit_addTest(pSuite, TCPServerTest, testReactorConnectionReadsOnError);
+	CppUnit_addTest(pSuite, TCPServerTest, testReactorInputTimeoutKeepsDecryptedData);
 
 	return pSuite;
 }
