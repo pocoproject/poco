@@ -126,7 +126,7 @@ public:
 	[[nodiscard]] int runCount() const;
 		/// Returns the number of times the process has been executed.
 
-	[[nodiscard]] const std::string& error() const;
+	[[nodiscard]] std::string error() const;
 		/// Returns the error message.
 
 private:
@@ -274,11 +274,13 @@ inline int ProcessRunner::runCount() const
 
 inline void ProcessRunner::setError(const std::string& msg)
 {
+	Poco::FastMutex::ScopedLock l(_mutex);
+
 	_error = Poco::format("ProcessRunner(%s): %s", cmdLine(), msg);
 }
 
 
-inline const std::string& ProcessRunner::error() const
+inline std::string ProcessRunner::error() const
 {
 	Poco::FastMutex::ScopedLock l(_mutex);
 
