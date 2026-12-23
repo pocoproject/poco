@@ -910,6 +910,16 @@ void OpenAIProviderTest::testMalformedArguments()
 	const ChatResult text = textProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation);
 	assertEqual(std::string("One moment."), text.assistantMessage->getValue<std::string>("content"));
 	assertTrue(!text.assistantMessage->has("tool_calls"));
+
+	// A server that says "stop" beside such a call has no complete answer.
+	const std::string calls = R"("finish_reason":"tool_calls")";
+	std::string stopStream = toolStream("[1,");
+	const std::string::size_type reason = stopStream.find(calls);
+	assertTrue(reason != std::string::npos);
+	stopStream.replace(reason, calls.size(), R"("finish_reason":"stop")");
+	CannedServer stopServer(SSE, stopStream);
+	OpenAIProvider stopProvider(params(stopServer.baseUrl()));
+	assertTrue(stopProvider.chat(userRequest("Weather?"), ContentEventCallback(), cancellation).stopReason == StopReason::TOOL_USE);
 }
 
 

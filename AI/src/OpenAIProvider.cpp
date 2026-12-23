@@ -376,6 +376,9 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		Array::Ptr pCalls = new Array;
 		for (const ToolAccumulator& accumulator: toolCalls)
 		{
+			// Compatible servers may say "stop" beside a tool call: the answer
+			// is not complete, also if the call cannot run.
+			if (result.stopReason == StopReason::END_TURN) result.stopReason = StopReason::TOOL_USE;
 			ToolCall toolCall;
 			if (!parseToolInput(accumulator.arguments, toolCall.input))
 			{
