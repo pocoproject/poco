@@ -165,11 +165,6 @@ void ProcessRunner::run()
 	int errPID = 0;
 	int errRC = 0;
 
-	{
-		Poco::FastMutex::ScopedLock l(_mutex);
-		_error.clear();
-	}
-
 	_pid = INVALID_PID;
 	_pPH = nullptr;
 
@@ -464,24 +459,31 @@ void ProcessRunner::start()
 {
 	if (!_started.exchange(true))
 	{
-		std::string execPath = File(_cmd).getExecutablePath();
-		if (execPath.empty())
-		{
-			throw Poco::FileNotFoundException(
-				Poco::format("ProcessRunner::start(%s): command not found", _cmd));
-		}
-		else if (!File(execPath).canExecute())
-		{
-			throw Poco::ExecuteFileException(
-				Poco::format("ProcessRunner::start(%s): cannot execute", _cmd));
-		}
-
-		int prevRunCnt = runCount();
-
-		_t.start(*this);
-
 		try
 		{
+			// The waiting below throws for an error of this run, not for
+			// one of the run before.
+			{
+				Poco::FastMutex::ScopedLock l(_mutex);
+				_error.clear();
+			}
+
+			std::string execPath = File(_cmd).getExecutablePath();
+			if (execPath.empty())
+			{
+				throw Poco::FileNotFoundException(
+					Poco::format("ProcessRunner::start(%s): command not found", _cmd));
+			}
+			else if (!File(execPath).canExecute())
+			{
+				throw Poco::ExecuteFileException(
+					Poco::format("ProcessRunner::start(%s): cannot execute", _cmd));
+			}
+
+			int prevRunCnt = runCount();
+
+			_t.start(*this);
+
 			std::string msg;
 			Poco::format(msg, "Waiting for process to start (pidFile: '%s')", _pidFile);
 			_sw.restart();

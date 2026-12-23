@@ -108,7 +108,9 @@ public:
 		/// If pid file is not specified, there is no waiting.
 		///
 		/// Attempting to start a started process results in
-		/// Poco::InvalidAccessException being thrown.
+		/// Poco::InvalidAccessException being thrown. This includes a
+		/// process that has ended by itself: call stop() first. After
+		/// any other exception, start() can be called again.
 
 	void stop();
 		/// Stops the process.
