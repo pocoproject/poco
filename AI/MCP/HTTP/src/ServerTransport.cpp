@@ -112,7 +112,7 @@ namespace
 	}
 
 
-	ServerTransport::Reply refusal(Poco::Net::HTTPResponse::HTTPStatus status)
+	[[nodiscard]] ServerTransport::Reply refusal(Poco::Net::HTTPResponse::HTTPStatus status)
 		/// A refusal of the request as a whole, without a message.
 	{
 		ServerTransport::Reply reply;
@@ -121,7 +121,7 @@ namespace
 	}
 
 
-	ServerTransport::Reply errorReply(Poco::Net::HTTPResponse::HTTPStatus status, const Id& id, ErrorCode code, const std::string& message)
+	[[nodiscard]] ServerTransport::Reply errorReply(Poco::Net::HTTPResponse::HTTPStatus status, const Id& id, ErrorCode code, const std::string& message)
 	{
 		ServerTransport::Reply reply;
 		reply.status = status;
@@ -130,7 +130,7 @@ namespace
 	}
 
 
-	ServerTransport::Reply closing(ServerTransport::Reply reply)
+	[[nodiscard]] ServerTransport::Reply closing(ServerTransport::Reply reply)
 		/// The reply to a request whose body is left unread: the connection
 		/// cannot carry another request.
 	{
@@ -139,7 +139,7 @@ namespace
 	}
 
 
-	bool header(const Poco::Net::HTTPServerRequest& request, const std::string& name, std::string& value)
+	[[nodiscard]] bool header(const Poco::Net::HTTPServerRequest& request, const std::string& name, std::string& value)
 		/// Sets value to the header without the whitespace around it and
 		/// returns true, if the request has the header.
 	{
@@ -173,7 +173,7 @@ namespace
 	}
 
 
-	std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
+	[[nodiscard]] std::function<bool ()> clientGone(const Poco::Net::HTTPServerRequest& request)
 		/// Returns a function that tells, without waiting, whether the client
 		/// of the request has closed its connection, or the server has shut it
 		/// down: whether its socket reads the end, or fails. A request sent
@@ -261,7 +261,7 @@ namespace
 	}
 
 
-	std::string repeatedHeader(const Poco::Net::HTTPServerRequest& request)
+	[[nodiscard]] std::string repeatedHeader(const Poco::Net::HTTPServerRequest& request)
 		/// The name of an MCP header that the request has more than once, or
 		/// an empty string.
 	{
@@ -277,13 +277,13 @@ namespace
 	}
 
 
-	bool isJSON(const std::string& contentType)
+	[[nodiscard]] bool isJSON(const std::string& contentType)
 	{
 		return !contentType.empty() && Poco::Net::MediaType(contentType).matches("application", "json");
 	}
 
 
-	bool acceptsJSON(const std::string& accept)
+	[[nodiscard]] bool acceptsJSON(const std::string& accept)
 		/// Returns true if the Accept header has a range that takes
 		/// application/json with a quality above zero.
 	{
@@ -301,7 +301,7 @@ namespace
 	}
 
 
-	bool acceptsEventStream(const Poco::Net::HTTPServerRequest& request)
+	[[nodiscard]] bool acceptsEventStream(const Poco::Net::HTTPServerRequest& request)
 		/// Returns true if the Accept header of the request names
 		/// text/event-stream with a quality above zero. A range such as */*
 		/// does not count: only a client that asks for event streams is
@@ -331,7 +331,7 @@ namespace
 	}
 
 
-	bool isDecimal(const std::string& text)
+	[[nodiscard]] bool isDecimal(const std::string& text)
 		/// Returns true if text is a decimal number: digits, with a sign and
 		/// a fraction or not.
 	{
@@ -347,7 +347,7 @@ namespace
 	}
 
 
-	bool sameParam(const Tool::HeaderAnnotation& annotation, const Poco::Dynamic::Var& value, const std::string& rendered, const std::string& received)
+	[[nodiscard]] bool sameParam(const Tool::HeaderAnnotation& annotation, const Poco::Dynamic::Var& value, const std::string& rendered, const std::string& received)
 		/// Returns true if a header received carries the value of the
 		/// parameter: an integer as the same number, 42.0 as well as 42, any
 		/// other value as the same text.
@@ -361,7 +361,7 @@ namespace
 	}
 
 
-	bool hasEnvelope(const Poco::JSON::Object::Ptr& pMessage)
+	[[nodiscard]] bool hasEnvelope(const Poco::JSON::Object::Ptr& pMessage)
 		/// Returns true if the request carries the _meta object every request
 		/// of the protocol needs, with a revision and the client capabilities.
 	{
@@ -373,7 +373,7 @@ namespace
 	}
 
 
-	Poco::Net::HTTPResponse::HTTPStatus statusOf(const Poco::JSON::Object::Ptr& pReply, const Poco::JSON::Object::Ptr& pMessage)
+	[[nodiscard]] Poco::Net::HTTPResponse::HTTPStatus statusOf(const Poco::JSON::Object::Ptr& pReply, const Poco::JSON::Object::Ptr& pMessage)
 		/// The status of a reply of the server: 200, but for the errors that
 		/// refuse a request before its method runs.
 	{
@@ -396,7 +396,7 @@ namespace
 	}
 
 
-	std::string nameMismatch(const Poco::Net::HTTPServerRequest& request, const std::string& method, const Poco::JSON::Object::Ptr& pParams)
+	[[nodiscard]] std::string nameMismatch(const Poco::Net::HTTPServerRequest& request, const std::string& method, const Poco::JSON::Object::Ptr& pParams)
 		/// Checks the Mcp-Name header of a request that names a tool, a
 		/// prompt or a resource.
 	{
@@ -424,7 +424,7 @@ namespace
 	}
 
 
-	std::string paramMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pParams)
+	[[nodiscard]] std::string paramMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pParams)
 		/// Checks the Mcp-Param headers of a tool call against the arguments
 		/// the input schema of the tool marks with x-mcp-header. A parameter
 		/// without a value has no header: one that is sent is a mismatch. So
@@ -480,7 +480,7 @@ namespace
 	}
 
 
-	std::string headerMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage)
+	[[nodiscard]] std::string headerMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pMessage)
 		/// What in the MCP headers of the request does not match its message,
 		/// or an empty string.
 	{

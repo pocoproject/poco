@@ -38,7 +38,7 @@ namespace
 		/// The largest integer a header may carry: the safe range of JavaScript.
 
 
-	bool isCanonicalBase64(const std::string& payload)
+	[[nodiscard]] bool isCanonicalBase64(const std::string& payload)
 		/// Returns true if payload is base64 in its one canonical spelling:
 		/// whole groups of four characters of the alphabet, the last of which
 		/// may end with one or two '=' of padding.
@@ -57,7 +57,7 @@ namespace
 	}
 
 
-	bool isUTF8(const std::string& text)
+	[[nodiscard]] bool isUTF8(const std::string& text)
 		/// Returns true if text is well-formed UTF-8.
 	{
 		const unsigned char* pByte = reinterpret_cast<const unsigned char*>(text.data());

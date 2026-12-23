@@ -96,7 +96,7 @@ public:
 	~ServerRequestHandlerFactory() override;
 		/// Destroys the factory.
 
-	Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;
+	[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest& request) override;
 		/// Returns the handler of the request.
 
 	[[nodiscard]] const ServerTransport& transport() const;

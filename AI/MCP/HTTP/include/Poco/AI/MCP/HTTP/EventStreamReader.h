@@ -107,8 +107,8 @@ private:
 		END
 	};
 
-	LineResult readLine(std::string& line);
-	bool fill();
+	[[nodiscard]] LineResult readLine(std::string& line);
+	[[nodiscard]] bool fill();
 	void beforeRead();
 	void append(std::string& line, const char* pText, std::size_t size) const;
 

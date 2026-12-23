@@ -100,7 +100,7 @@ namespace
 			_texts.push_back(msg.getText());
 		}
 
-		std::vector<std::string> texts() const
+		[[nodiscard]] std::vector<std::string> texts() const
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			return _texts;
@@ -142,7 +142,7 @@ namespace
 	{
 	public:
 		Release() = delete;
-		explicit Release(Poco::Event& event):
+		POCO_NODISCARD_CTOR explicit Release(Poco::Event& event):
 			_event(event)
 		{
 		}
@@ -175,7 +175,7 @@ namespace
 	{
 	public:
 		LogTo() = delete;
-		LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level):
+		POCO_NODISCARD_CTOR LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level):
 			_logger(logger),
 			_pChannel(logger.getChannel()),
 			_level(logger.getLevel())
@@ -213,46 +213,46 @@ namespace
 			setAutoDecode(false);
 		}
 
-		std::istream& stream() override
+		[[nodiscard]] std::istream& stream() override
 		{
 			throw Poco::NotImplementedException("stream");
 		}
 
-		const Poco::Net::SocketAddress& clientAddress() const override
+		[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const override
 		{
 			throw Poco::NotImplementedException("clientAddress");
 		}
 
-		const Poco::Net::SocketAddress& serverAddress() const override
+		[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const override
 		{
 			throw Poco::NotImplementedException("serverAddress");
 		}
 
-		const Poco::Net::HTTPServerParams& serverParams() const override
+		[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const override
 		{
 			throw Poco::NotImplementedException("serverParams");
 		}
 
-		Poco::Net::HTTPServerResponse& response() const override
+		[[nodiscard]] Poco::Net::HTTPServerResponse& response() const override
 		{
 			throw Poco::NotImplementedException("response");
 		}
 
-		bool secure() const override
+		[[nodiscard]] bool secure() const override
 		{
 			throw Poco::NotImplementedException("secure");
 		}
 	};
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	ToolResult echo(const Object::Ptr& pArgs)
+	[[nodiscard]] ToolResult echo(const Object::Ptr& pArgs)
 	{
 		ToolResult result;
 		result.addText(pArgs->optValue<std::string>("message", ""));
@@ -270,7 +270,7 @@ namespace
 	}
 
 
-	Object::Ptr meta(const std::string& revision = Poco::AI::MCP::PROTOCOL_VERSION)
+	[[nodiscard]] Object::Ptr meta(const std::string& revision = Poco::AI::MCP::PROTOCOL_VERSION)
 	{
 		Object::Ptr pMeta = new Object;
 		pMeta->set(Poco::AI::MCP::META_PROTOCOL_VERSION, revision);
@@ -279,7 +279,7 @@ namespace
 	}
 
 
-	std::string request(const Id& id, const std::string& method, const std::string& params = "{}")
+	[[nodiscard]] std::string request(const Id& id, const std::string& method, const std::string& params = "{}")
 		/// A request of this revision: the params with the _meta object.
 	{
 		Object::Ptr pParams = parse(params);
@@ -288,7 +288,7 @@ namespace
 	}
 
 
-	NameValueCollection headersOf(const std::string& method, const std::string& name = std::string())
+	[[nodiscard]] NameValueCollection headersOf(const std::string& method, const std::string& name = std::string())
 		/// The headers a client of this revision sends with a request.
 	{
 		NameValueCollection headers;
@@ -319,12 +319,12 @@ namespace
 		NameValueCollection headers;
 		std::string body;
 
-		Object::Ptr message() const
+		[[nodiscard]] Object::Ptr message() const
 		{
 			return parse(body);
 		}
 
-		int code() const
+		[[nodiscard]] int code() const
 			/// The code of the JSON-RPC error in the body, or 0.
 		{
 			if (body.empty()) return 0;
@@ -365,7 +365,7 @@ namespace
 		{
 		}
 
-		Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
 		{
 			return new FunctionHandler(_function);
 		}
@@ -415,12 +415,12 @@ namespace
 			_pool.joinAll();
 		}
 
-		std::string url() const
+		[[nodiscard]] std::string url() const
 		{
 			return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
 		}
 
-		Answer send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path = "/mcp", bool chunked = false) const
+		[[nodiscard]] Answer send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path = "/mcp", bool chunked = false) const
 		{
 			Poco::Net::HTTPClientSession session("127.0.0.1", _port);
 			session.setTimeout(Poco::Timespan(10, 0));
@@ -440,12 +440,12 @@ namespace
 			return answer;
 		}
 
-		Answer post(const std::string& body, const NameValueCollection& headers) const
+		[[nodiscard]] Answer post(const std::string& body, const NameValueCollection& headers) const
 		{
 			return send(HTTPRequest::HTTP_POST, headers, body);
 		}
 
-		Answer postBytes(const std::string& body, const NameValueCollection& headers) const
+		[[nodiscard]] Answer postBytes(const std::string& body, const NameValueCollection& headers) const
 			/// Posts the request as it is written here, without the checks of
 			/// Poco::Net::MessageHeader, e.g. with a character it refuses to write.
 		{
@@ -508,7 +508,7 @@ namespace
 	}
 
 
-	std::string firstText(const Object::Ptr& pReply)
+	[[nodiscard]] std::string firstText(const Object::Ptr& pReply)
 	{
 		return pReply->getObject("result")->getArray("content")->getObject(0)->getValue<std::string>("text");
 	}
@@ -543,7 +543,7 @@ namespace
 	}
 
 
-	std::string workRequest(const Id& id, const Poco::Dynamic::Var& progressToken, const std::string& params = "{\"name\":\"work\"}")
+	[[nodiscard]] std::string workRequest(const Id& id, const Poco::Dynamic::Var& progressToken, const std::string& params = "{\"name\":\"work\"}")
 		/// A call of the work tool; with a progress token unless it is empty.
 	{
 		Object::Ptr pParams = parse(params);
@@ -599,12 +599,12 @@ namespace
 			_pIn = &_session.receiveResponse(_response);
 		}
 
-		const HTTPResponse& response() const
+		[[nodiscard]] const HTTPResponse& response() const
 		{
 			return _response;
 		}
 
-		std::string line()
+		[[nodiscard]] std::string line()
 			/// The next line of the stream that is not empty; an empty
 			/// string at the end of the stream.
 		{
@@ -616,7 +616,7 @@ namespace
 			return std::string();
 		}
 
-		Object::Ptr message()
+		[[nodiscard]] Object::Ptr message()
 			/// The message of the next event; null at the end of the stream.
 		{
 			for (;;)
@@ -641,7 +641,7 @@ namespace
 	};
 
 
-	bool waitForSubscriptions(const Server& server, std::size_t count)
+	[[nodiscard]] bool waitForSubscriptions(const Server& server, std::size_t count)
 		/// Returns true once the server has that many subscriptions; false
 		/// after ten seconds without.
 	{
@@ -668,7 +668,7 @@ namespace
 #endif
 
 
-	std::vector<Object::Ptr> eventsOf(const std::string& body)
+	[[nodiscard]] std::vector<Object::Ptr> eventsOf(const std::string& body)
 		/// The messages of an event stream: of every event, the data of an
 		/// event of the type message.
 	{

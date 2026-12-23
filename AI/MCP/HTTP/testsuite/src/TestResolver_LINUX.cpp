@@ -39,7 +39,7 @@ namespace
 			/// ones are those of all that follow. A name without addresses
 			/// does not resolve.
 
-		TestResolver();
+		POCO_NODISCARD_CTOR TestResolver();
 		~TestResolver();
 			/// Waits for the lookups that it is answering.
 

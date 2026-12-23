@@ -59,7 +59,7 @@ constexpr long STOP_ABORT_MILLISECONDS = 5000;
 constexpr long STOP_POLL_MILLISECONDS = 10;
 
 
-std::string firstText(const Poco::AI::MCP::ToolResult& result)
+[[nodiscard]] std::string firstText(const Poco::AI::MCP::ToolResult& result)
 {
 	const Poco::JSON::Array& content = result.content();
 	if (content.size() > 0)
@@ -275,7 +275,7 @@ protected:
 	}
 
 private:
-	static Poco::AI::MCP::Implementation serverInfo()
+	[[nodiscard]] static Poco::AI::MCP::Implementation serverInfo()
 	{
 		Poco::AI::MCP::Implementation info;
 		info.name = "mcp-http-sample";
@@ -283,7 +283,7 @@ private:
 		return info;
 	}
 
-	int runSelfTest(const Poco::URI& endpoint)
+	[[nodiscard]] int runSelfTest(const Poco::URI& endpoint)
 	{
 		bool ok = true;
 		try

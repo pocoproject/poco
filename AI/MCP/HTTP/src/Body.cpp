@@ -26,7 +26,7 @@ namespace
 	using ReadGuard = EventStreamReader::ReadGuard;
 
 
-	std::string read(std::istream& stream, std::size_t maxSize, const ReadGuard& guard, bool refuseMore)
+	[[nodiscard]] std::string read(std::istream& stream, std::size_t maxSize, const ReadGuard& guard, bool refuseMore)
 		/// Reads from the stream buffer itself, so that what its source throws
 		/// reaches the caller instead of only setting the stream's badbit.
 	{

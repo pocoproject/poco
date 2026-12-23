@@ -142,12 +142,12 @@ public:
 		/// Sets a function that gets each request before the host does; call
 		/// before start().
 
-	Poco::UInt16 port() const
+	[[nodiscard]] Poco::UInt16 port() const
 	{
 		return _port;
 	}
 
-	std::string url() const
+	[[nodiscard]] std::string url() const
 	{
 		return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
 	}
@@ -155,7 +155,7 @@ public:
 	[[nodiscard]] int connections() const;
 		/// The number of connections the host has served.
 
-	int requests() const
+	[[nodiscard]] int requests() const
 		/// The number of requests the host has read.
 	{
 		return _state.requests.load();
@@ -169,21 +169,21 @@ public:
 		_state.listedTools.push_back(entry);
 	}
 
-	std::vector<std::string> bodies() const
+	[[nodiscard]] std::vector<std::string> bodies() const
 		/// The bodies of the requests the host has read, in order.
 	{
 		Poco::FastMutex::ScopedLock lock(_state.mutex);
 		return _state.bodies;
 	}
 
-	std::vector<std::string> replies() const
+	[[nodiscard]] std::vector<std::string> replies() const
 		/// The serialized replies to requests, in order.
 	{
 		Poco::FastMutex::ScopedLock lock(_state.mutex);
 		return _state.replies;
 	}
 
-	Poco::Net::NameValueCollection lastHeaders() const
+	[[nodiscard]] Poco::Net::NameValueCollection lastHeaders() const
 		/// The headers of the last request.
 	{
 		Poco::FastMutex::ScopedLock lock(_state.mutex);
@@ -575,7 +575,7 @@ private:
 		{
 		}
 
-		Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
 		{
 			return new Handler(_state);
 		}
