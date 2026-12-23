@@ -159,6 +159,10 @@ struct AI_API ContentEvent
 
 	Type type = Type::TEXT;
 	std::string text;
+		/// The piece of text (TEXT), or the error message (FAILURE). An error
+		/// message is for the application: it can name addresses and files,
+		/// and in a build with POCO_ENABLE_TRACE the text of an exception has
+		/// its stack trace. What a ChatService passes on has none.
 	ToolCall toolCall;
 		/// The tool call (TOOL_USE).
 	FailureCode code = FailureCode::NONE;

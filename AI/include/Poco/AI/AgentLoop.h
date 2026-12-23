@@ -48,7 +48,8 @@ struct AI_API AgentEvent
 
 	Type type = Type::TEXT;
 	std::string content;
-		/// The text, the text of the tool result, or the error message.
+		/// The text, the text of the tool result, or the error message, which
+		/// is for the application (see ContentEvent::text).
 	std::string toolName;
 		/// The tool (TOOL_CALL, TOOL_RESULT).
 	std::string toolInput;
