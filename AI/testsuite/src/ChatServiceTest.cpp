@@ -549,15 +549,20 @@ namespace
 
 
 	[[nodiscard]] std::future<Events> startTurn(ChatService& service, const std::string& user)
-		/// Runs a turn of the user on a thread of its own.
+		/// Runs a turn of the user on a thread of its own, and returns when
+		/// that thread is about to call the service.
 	{
-		return std::async(std::launch::async, [&service, user]()
+		const auto pStarted = std::make_shared<Poco::Event>(Poco::Event::EVENT_MANUALRESET);
+		std::future<Events> turn = std::async(std::launch::async, [&service, user, pStarted]()
 			{
 				Array conversation = conversationOf("hi");
 				Events events;
+				pStarted->set();
 				service.chat(conversation, who(user), "c1", events.sink());
 				return events;
 			});
+		(void) pStarted->tryWait(10000);
+		return turn;
 	}
 
 
