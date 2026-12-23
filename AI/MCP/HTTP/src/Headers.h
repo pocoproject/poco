@@ -58,10 +58,9 @@ inline constexpr std::size_t MAX_HEADER_VALUE = 8192;
 	/// whose payload is not canonical base64 (padded, without line breaks or
 	/// other characters) or does not decode to UTF-8.
 	///
-	/// Poco::Net::MessageHeader decodes RFC 2047 encoded words in every
-	/// header it reads, and drops the "=?" of a value that only starts like
-	/// one, as the base64 form does: a value that starts with "base64?" and
-	/// ends with "?=" is taken as the base64 form without its "=?".
+	/// The header must be as it was sent: an RFC 2047 encoded word in it is
+	/// plain text. ServerTransport therefore refuses a request whose headers
+	/// were decoded (see Poco::Net::MessageHeader::setAutoDecode()).
 
 
 [[nodiscard]] bool renderParam(const Poco::Dynamic::Var& value, std::string& text);
