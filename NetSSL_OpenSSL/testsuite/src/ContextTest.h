@@ -37,6 +37,7 @@ public:
 	void testDefaultDHParametersRejectedBySecurityLevel();
 #if POCO_OPENSSL_VERSION_PREREQ(3, 0, 0)
 	void testBuiltInDHParameters();
+	void testDHParametersInDERFormat();
 #endif
 	void testAddChainCertificateWithoutX509();
 	void testClientContextIgnoresDHParameters();

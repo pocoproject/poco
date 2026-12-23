@@ -48,6 +48,11 @@ struct ElementTraits<Decimal128::Ptr>
 		result += "\"}";
 		return result;
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const Decimal128::Ptr& value, int /*depth*/)
+	{
+		writer.appendDecimal128(name, *value);
+	}
 };
 
 

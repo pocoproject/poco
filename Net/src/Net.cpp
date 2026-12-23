@@ -17,6 +17,8 @@
 
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Net/NetException.h"
+#include "RequireNetwork.h"
+#include <mutex>
 
 
 namespace Poco::Net {
@@ -29,6 +31,15 @@ void Net_API initializeNetwork()
 	WSADATA data;
 	if (WSAStartup(version, &data) != 0)
 		throw NetException("Failed to initialize network subsystem");
+#endif
+}
+
+
+void requireNetwork()
+{
+#if defined(POCO_OS_FAMILY_WINDOWS) && !defined(POCO_NO_AUTOMATIC_LIB_INIT)
+	static std::once_flag initialized;
+	std::call_once(initialized, initializeNetwork);
 #endif
 }
 
@@ -62,34 +73,3 @@ std::string htmlize(const std::string& str)
 
 
 } // namespace Poco::Net
-
-
-#if defined(POCO_OS_FAMILY_WINDOWS) && !defined(POCO_NO_AUTOMATIC_LIB_INIT)
-
-	struct NetworkInitializer
-		/// Network initializer for windows statically
-		/// linked library.
-	{
-		NetworkInitializer()
-			/// Calls Poco::Net::initializeNetwork()
-		{
-			Poco::Net::initializeNetwork();
-		}
-
-		~NetworkInitializer()
-			/// Calls Poco::Net::uninitializeNetwork()
-		{
-			try
-			{
-				Poco::Net::uninitializeNetwork();
-			}
-			catch (...)
-			{
-				poco_unexpected();
-			}
-		}
-	};
-
-	extern "C" const NetworkInitializer Net_API pocoNetworkInitializer{};
-
-#endif

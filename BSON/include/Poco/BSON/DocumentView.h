@@ -162,7 +162,6 @@ private:
 	std::span<const char> _value;
 
 	friend class DocumentView;
-	friend class ElementIterator;
 };
 
 
@@ -213,23 +212,19 @@ private:
 	ElementIterator(const char* data, std::size_t size) noexcept;
 		// Creates the iterator at the terminator of the document, which end() returns.
 
-	void read(std::size_t offset);
-		// Reads the element at offset and moves the iterator to it.
-
 	const char* _data = nullptr;
 	std::size_t _size = 0;
+	// Offsets only: operator * rebuilds the element, which is cheaper than copying a stored one.
 	std::size_t _offset = 0;
+	std::size_t _valueOffset = 0;
 	std::size_t _next = 0;
-	ElementType _type = ElementType::NULL_VALUE;
-	std::string_view _name;
-	std::span<const char> _value;
 
 	friend class DocumentView;
 };
 
 
 template <typename H>
-concept DocumentHandler = requires (
+concept IsDocumentHandler = requires (
 	H& handler,
 	std::string_view name,
 	const DocumentView& document,
@@ -352,10 +347,10 @@ public:
 		/// Calls visit(const ElementView&), which returns void or bool, for every element, in order.
 		/// A visit that returns bool ends the traversal when it returns false.
 
-	template <DocumentHandler H>
+	template <IsDocumentHandler H>
 	void parse(H& handler) const;
 		/// Calls the handler for every element, in order, nested documents and arrays included,
-		/// as DocumentHandler describes. Calls are resolved at compile time.
+		/// as IsDocumentHandler describes. Calls are resolved at compile time.
 		///
 		/// Throws Poco::DataFormatException if documents are nested deeper than MAX_DEPTH.
 
@@ -374,6 +369,9 @@ private:
 	[[nodiscard]] static ElementView readElement(const char* data, std::size_t size, std::size_t& offset);
 		// Checks the element at offset of the document of size bytes at data, returns it
 		// and advances offset to the next one.
+
+	[[nodiscard]] static ElementView elementAt(const char* data, std::size_t offset, std::size_t valueOffset, std::size_t end) noexcept;
+		// Returns the element at offset of the document at data, whose value reaches from valueOffset to end.
 
 	[[nodiscard]] static std::size_t valueSize(ElementType type, std::string_view name, const char* value, std::size_t left);
 		// Checks the value at value, with left bytes before the terminator of the document,
@@ -405,10 +403,10 @@ private:
 	static std::size_t need(std::string_view name, std::size_t size, std::size_t left);
 		// Returns size if it fits in the left bytes.
 
-	template <DocumentHandler H>
+	template <IsDocumentHandler H>
 	void parseLevel(H& handler, int depth) const;
 
-	template <DocumentHandler H>
+	template <IsDocumentHandler H>
 	static void dispatch(H& handler, const ElementView& element, int depth);
 
 	[[noreturn]] static void throwTooShort(std::size_t available);
@@ -1077,9 +1075,9 @@ inline ElementIterator::ElementIterator(const char* data, std::size_t size, std:
 	_offset(offset),
 	_next(offset)
 {
-	// Inline, as it runs for every traversal of a document.
+	// Inline and with a body of its own instead of ++*this, as it runs for every traversal of a document.
 	if (_offset < _size - 1)
-		read(_offset);
+		_valueOffset = static_cast<std::size_t>(DocumentView::readElement(_data, _size, _next).value().data() - _data);
 }
 
 
@@ -1094,16 +1092,17 @@ inline ElementIterator::ElementIterator(const char* data, std::size_t size) noex
 
 inline ElementView ElementIterator::operator * () const noexcept
 {
-	return ElementView(_type, _name, _value);
+	return DocumentView::elementAt(_data, _offset, _valueOffset, _next);
 }
 
 
 inline ElementIterator& ElementIterator::operator ++ ()
 {
-	if (_next < _size - 1)
-		read(_next);
-	else
-		_offset = _next;
+	std::size_t next = _next;
+	if (next < _size - 1)
+		_valueOffset = static_cast<std::size_t>(DocumentView::readElement(_data, _size, next).value().data() - _data);
+	_offset = _next;
+	_next = next;
 	return *this;
 }
 
@@ -1119,18 +1118,6 @@ inline ElementIterator ElementIterator::operator ++ (int)
 inline bool ElementIterator::operator == (const ElementIterator& other) const noexcept
 {
 	return _data == other._data && _offset == other._offset;
-}
-
-
-inline void ElementIterator::read(std::size_t offset)
-{
-	std::size_t next = offset;
-	const ElementView element = DocumentView::readElement(_data, _size, next);
-	_offset = offset;
-	_next = next;
-	_type = element._type;
-	_name = element._name;
-	_value = element._value;
 }
 
 
@@ -1199,9 +1186,12 @@ inline std::optional<ElementView> DocumentView::find(std::string_view name) cons
 	std::size_t offset = FIRST_ELEMENT;
 	while (offset < _size - 1)
 	{
-		const ElementView element = readElement(_data, _size, offset);
-		if (element.name() == name)
-			return element;
+		const std::size_t start = offset;
+		if (readElement(_data, _size, offset).name() == name)
+		{
+			// Rebuilt from offsets rather than copied from readElement().
+			return elementAt(_data, start, start + name.size() + 2, offset);
+		}
 	}
 	return std::nullopt;
 }
@@ -1260,7 +1250,7 @@ void DocumentView::forEach(F&& visit) const
 }
 
 
-template <DocumentHandler H>
+template <IsDocumentHandler H>
 void DocumentView::parse(H& handler) const
 {
 	parseLevel(handler, 0);
@@ -1301,6 +1291,14 @@ inline ElementView DocumentView::readElement(const char* data, std::size_t size,
 	const std::size_t valueBytes = valueSize(type, name, data + valueOffset, end - valueOffset);
 	offset = valueOffset + valueBytes;
 	return ElementView(type, name, std::span<const char>(data + valueOffset, valueBytes));
+}
+
+
+inline ElementView DocumentView::elementAt(const char* data, std::size_t offset, std::size_t valueOffset, std::size_t end) noexcept
+{
+	const auto type = static_cast<ElementType>(static_cast<unsigned char>(data[offset]));
+	const std::string_view name(data + offset + 1, valueOffset - offset - 2);
+	return ElementView(type, name, std::span<const char>(data + valueOffset, end - valueOffset));
 }
 
 
@@ -1406,14 +1404,14 @@ inline std::size_t DocumentView::binarySize(std::string_view name, const char* v
 }
 
 
-template <DocumentHandler H>
+template <IsDocumentHandler H>
 void DocumentView::parseLevel(H& handler, int depth) const
 {
 	forEach([&handler, depth](const ElementView& element) { dispatch(handler, element, depth); });
 }
 
 
-template <DocumentHandler H>
+template <IsDocumentHandler H>
 void DocumentView::dispatch(H& handler, const ElementView& element, int depth)
 {
 	const std::string_view name = element.name();

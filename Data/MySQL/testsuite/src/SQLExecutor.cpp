@@ -1536,6 +1536,59 @@ void SQLExecutor::longText()
 	poco_assert (longTextRes == biography);
 }
 
+
+void SQLExecutor::textVector()
+{
+	std::string funct = "textVector()";
+	std::vector<std::string> lastNames(4, "lastname");
+	std::vector<std::string> firstNames(4, "firstname");
+	std::vector<std::string> addresses(4, "Address");
+	// a value shorter than the one before it, an empty one and one longer than all others
+	std::vector<std::string> biographies{std::string(1000, 'a'), "short", "", std::string(60000, 'b')};
+
+	try
+	{
+		*_pSession << "INSERT INTO Person VALUES (?,?,?,?)", use(lastNames), use(firstNames), use(addresses), use(biographies), now;
+
+		std::vector<std::string> result;
+		*_pSession << "SELECT Biography FROM Person", into(result), now;
+		assertTrue (result == biographies);
+	}
+	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
+	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail (funct); }
+}
+
+
+template <typename T>
+void SQLExecutor::widenedColumn()
+{
+	std::string funct = "widenedColumn()";
+	const std::string longValue(5000, 'w');
+
+	try
+	{
+		*_pSession << "DELETE FROM Person", now;
+		*_pSession << "ALTER TABLE Person MODIFY Biography TINYTEXT", now;
+		*_pSession << "INSERT INTO Person VALUES ('lastname', 'firstname', 'Address', 'short')", now;
+
+		T result;
+		Statement select = (*_pSession << "SELECT Biography FROM Person", into(result));
+		select.execute();
+		assertTrue (result == T("short", 5));
+
+		*_pSession << "ALTER TABLE Person MODIFY Biography TEXT", now;
+		*_pSession << "UPDATE Person SET Biography = '" << longValue << "'", now;
+		select.execute();
+		assertTrue (result == T(longValue.data(), longValue.size()));
+	}
+	catch(ConnectionException& ce){ std::cout << ce.displayText() << std::endl; fail (funct); }
+	catch(StatementException& se){ std::cout << se.displayText() << std::endl; fail (funct); }
+}
+
+
+template void SQLExecutor::widenedColumn<std::string>();
+template void SQLExecutor::widenedColumn<Poco::Data::CLOB>();
+
 #ifdef POCO_MYSQL_JSON
 void SQLExecutor::json()
 {

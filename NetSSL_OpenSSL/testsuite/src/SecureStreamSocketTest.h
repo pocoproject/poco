@@ -28,6 +28,8 @@ public:
 	void testSendReceive();
 	void testMove();
 	void testMoveConversion();
+	void testReleaseStreamSocketImpl();
+	void testAttachWithoutContext();
 	void testSocketStreamDirectReadsOnly();
 	void testPeek();
 	void testBufVecAndBufferOverloadsRefused();
@@ -74,6 +76,7 @@ public:
 	void testShutdownAfterSendError();
 	void testShutdownOnResetConnection();
 	void testShutdownAfterReceiveTimeout();
+	void testReceiveAfterFatalErrorStaleError();
 	void testReceiveAfterCloseNotifyStaleError();
 	void testSendAfterShutdownStaleError();
 	void testAbortConnectionIdle();

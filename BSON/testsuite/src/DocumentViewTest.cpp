@@ -49,11 +49,11 @@ using Poco::BSON::ArrayView;
 using Poco::BSON::Binary;
 using Poco::BSON::BSONTimestamp;
 using Poco::BSON::Decimal128;
-using Poco::BSON::DocumentHandler;
 using Poco::BSON::DocumentView;
 using Poco::BSON::ElementIterator;
 using Poco::BSON::ElementType;
 using Poco::BSON::ElementView;
+using Poco::BSON::IsDocumentHandler;
 using Poco::BSON::JavaScriptCode;
 using Poco::BSON::MaxKey;
 using Poco::BSON::MinKey;
@@ -306,7 +306,7 @@ std::size_t ValueCounter::count() const
 
 
 class HandlerWithoutEndArray
-	// Provides what a DocumentHandler needs except endArray().
+	// Provides what IsDocumentHandler requires except endArray().
 {
 public:
 	HandlerWithoutEndArray() = delete;
@@ -327,9 +327,9 @@ public:
 };
 
 
-static_assert(DocumentHandler<Recorder>, "a handler whose beginDocument() returns a value is a DocumentHandler");
-static_assert(DocumentHandler<ValueCounter>, "a handler whose beginDocument() returns a reference is a DocumentHandler");
-static_assert(!DocumentHandler<HandlerWithoutEndArray>, "a handler without endArray() is no DocumentHandler");
+static_assert(IsDocumentHandler<Recorder>, "a handler whose beginDocument() returns a value satisfies IsDocumentHandler");
+static_assert(IsDocumentHandler<ValueCounter>, "a handler whose beginDocument() returns a reference satisfies IsDocumentHandler");
+static_assert(!IsDocumentHandler<HandlerWithoutEndArray>, "a handler without endArray() does not satisfy IsDocumentHandler");
 
 
 std::string everyType()

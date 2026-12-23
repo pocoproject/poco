@@ -1,7 +1,7 @@
 //
 // TestDocuments.h
 //
-// Documents and helpers for the MongoDB tests.
+// Documents, raw BSON, OP_MSG messages and helpers for the MongoDB tests.
 //
 // Copyright (c) 2026, Applied Informatics Software Engineering GmbH.
 // and Contributors.
@@ -16,6 +16,7 @@
 
 #include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Document.h"
+#include "Poco/BSON/DocumentView.h"
 #include "Poco/BinaryWriter.h"
 #include "Poco/Bugcheck.h"
 #include <sstream>
@@ -44,6 +45,60 @@ inline Poco::MongoDB::Document::Ptr sizedDocument(Poco::Int32 id, Poco::Int32 si
 	document.write(writer);
 	writer.flush();
 	return os.str();
+}
+
+
+[[nodiscard]] inline Poco::BSON::DocumentView view(const std::string& document)
+	/// Returns the view of the BSON bytes document.
+{
+	return Poco::BSON::DocumentView(document.data(), document.size());
+}
+
+
+[[nodiscard]] inline std::string int32LE(Poco::Int32 value)
+	/// Returns the little-endian bytes of value.
+{
+	std::ostringstream os;
+	Poco::BinaryWriter writer(os, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	writer << value;
+	writer.flush();
+	return os.str();
+}
+
+
+[[nodiscard]] inline std::string element(char type, const std::string& name, const std::string& value)
+	/// Returns the BSON bytes of an element.
+{
+	return std::string(1, type) + name + std::string(1, '\0') + value;
+}
+
+
+[[nodiscard]] inline std::string bsonDocument(const std::string& elements)
+	/// Returns the BSON bytes of the document with the given elements.
+{
+	return int32LE(static_cast<Poco::Int32>(4 + elements.size() + 1)) + elements + std::string(1, '\0');
+}
+
+
+[[nodiscard]] inline std::string opMsgWithLength(Poco::Int32 length, const std::string& payload, Poco::Int32 opCode = 2013)
+	/// Returns a message whose header states length.
+{
+	return int32LE(length) + int32LE(1) + int32LE(0) + int32LE(opCode) + payload;
+}
+
+
+[[nodiscard]] inline std::string opMsg(const std::string& sections, Poco::UInt32 flags = 0, Poco::Int32 opCode = 2013)
+	/// Returns the OP_MSG message with the given sections.
+{
+	const std::string payload = int32LE(static_cast<Poco::Int32>(flags)) + sections;
+	return opMsgWithLength(static_cast<Poco::Int32>(16 + payload.size()), payload, opCode);
+}
+
+
+[[nodiscard]] inline std::string bodySection(const std::string& document)
+	/// Returns the body section of an OP_MSG message.
+{
+	return std::string(1, '\0') + document;
 }
 
 

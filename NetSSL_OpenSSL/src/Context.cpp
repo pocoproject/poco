@@ -22,7 +22,6 @@
 #include "Poco/Path.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Format.h"
-#include "Poco/Error.h"
 #include <openssl/bio.h>
 #include <openssl/bn.h>
 #include <openssl/dh.h>
@@ -735,24 +734,21 @@ void Context::initDH(KeyDHGroup keyDHGroup, const std::string& dhParamsFile)
 					dhParamsFile));
 		}
 
-		FILE* pFile = fopen(dhParamsFile.c_str(), "r");
-		if (!pFile)
+		// binary mode, as the parameters can be in DER format
+		std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new_file(dhParamsFile.c_str(), "rb"), &BIO_free);
+		if (pBIO == nullptr)
 		{
 			OSSL_DECODER_CTX_free(pOSSLDecodeCtx);
-			throw Poco::NullPointerException(
-				Poco::format("Context::initDH(%s):fopen()\n%s",
-					dhParamsFile, Poco::Error::getMessage(Poco::Error::last())));
+			std::string err = Poco::format("Context::initDH(%s):BIO_new_file()\n", dhParamsFile);
+			throw Poco::NullPointerException(Poco::Crypto::getError(err));
 		}
 
-		if (!OSSL_DECODER_from_fp(pOSSLDecodeCtx, pFile))
+		if (!OSSL_DECODER_from_bio(pOSSLDecodeCtx, pBIO.get()))
 		{
-			fclose(pFile);
 			OSSL_DECODER_CTX_free(pOSSLDecodeCtx);
-			std::string err = Poco::format(
-					"Context::initDH(%s):OSSL_DECODER_from_fp()\n%s", dhParamsFile);
+			std::string err = Poco::format("Context::initDH(%s):OSSL_DECODER_from_bio()\n", dhParamsFile);
 			throw Poco::Crypto::OpenSSLException(Poco::Crypto::getError(err));
 		}
-		fclose(pFile);
 		OSSL_DECODER_CTX_free(pOSSLDecodeCtx);
 
 		if (!pKey)

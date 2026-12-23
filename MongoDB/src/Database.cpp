@@ -443,7 +443,7 @@ Poco::MongoDB::Document::Ptr Database::createIndex(
 		index->add("expireAfterSeconds"s, static_cast<Poco::Int32>(expirationSeconds));
 	}
 	if (version > 0) {
-		index->add("version"s, static_cast<Poco::Int32>(version));
+		index->add("v"s, static_cast<Poco::Int32>(version));
 	}
 
 	if (extraOptions)

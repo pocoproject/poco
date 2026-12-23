@@ -384,7 +384,11 @@ while (cursor.isActive() && response.responseOk())
     cursor.next(*conn);
 }
 
-// The loop also ends on an error reply: check response.responseOk() here.
+// An error reply ends the loop too; the cursor is then still active.
+if (cursor.isActive())
+{
+    // Handle the error in response
+}
 
 // Clean up cursor resources
 cursor.kill(*conn);  // Not re-sent; the cursor is released even if this throws

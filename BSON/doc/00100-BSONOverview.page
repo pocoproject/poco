@@ -191,7 +191,7 @@ value does not fit; a double is truncated toward zero.
 A <[std::string_view]>, a <[std::span]> and a view returned by <[get()]> refer to the bytes
 of the document. <[forEach()]> calls a function for every element; a function that returns
 <[bool]> ends the traversal when it returns <[false]>. <[DocumentView::parse()]> calls a handler
-(<[DocumentHandler]>) for every element, nested documents and arrays included, with the calls
+(<[IsDocumentHandler]>) for every element, nested documents and arrays included, with the calls
 resolved at compile time.
 Concurrent const use of a view is safe; it reads the bytes only.
 

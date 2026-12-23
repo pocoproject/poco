@@ -37,6 +37,7 @@ public:
 	void testEncryptDecryptGCMIVLength();
 	void testLegacyProviderErrorQueue();
 	void testStreams();
+	void testStreamBufferTooSmall();
 	void testPassword();
 	void testPasswordSha1();
 	void testEncryptInterop();

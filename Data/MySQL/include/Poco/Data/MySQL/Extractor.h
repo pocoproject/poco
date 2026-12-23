@@ -25,6 +25,9 @@
 #include "Poco/Data/LOB.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Nullable.h"
+#include <optional>
+#include <string_view>
+#include <vector>
 
 
 namespace Poco::Dynamic {
@@ -409,10 +412,10 @@ public:
 private:
 	bool realExtractFixed(std::size_t pos, enum_field_types type, void* buffer, bool isUnsigned = false);
 
-	bool extractLongLOB(std::size_t pos);
-#ifdef POCO_MYSQL_JSON
-	bool extractJSON(std::size_t pos);
-#endif
+	[[nodiscard]] std::optional<std::string_view> columnData(std::size_t pos);
+		/// Returns the value of a string, BLOB or JSON column, or an empty
+		/// optional if it cannot be fetched. The data is valid until the
+		/// next call or the next row.
 
 	template <typename T>
 	bool extractNullable(std::size_t pos, Poco::Nullable<T>& val)
@@ -425,6 +428,7 @@ private:
 
 	StatementExecutor& _stmt;
 	ResultMetadata& _metadata;
+	std::vector<char> _data;
 };
 
 

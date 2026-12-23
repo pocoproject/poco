@@ -240,6 +240,13 @@ CppUnit::Test* MongoDBTest::suite()
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorLargeBatch);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdInsertExceedsMaxMessageSize);
 
+		// Raw BSON requests and replies read through views
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawInsert);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawFindCursor);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawAggregateOut);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedInsert);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedCreateIndexes);
+
 		CppUnit_addTest(pSuite, MongoDBTest, testDBCount);
 
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdDropIndex);

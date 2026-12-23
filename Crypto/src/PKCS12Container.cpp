@@ -53,16 +53,18 @@ PKCS12Container::PKCS12Container(std::istream& istr, const std::string& password
 
 PKCS12Container::PKCS12Container(const std::string& path, const std::string& password) : _pKey(nullptr)
 {
-	FILE* pFile = fopen(path.c_str(), "rb");
-	if (pFile)
+	ERR_set_mark();
+	std::unique_ptr<BIO, decltype(&BIO_free)> pBIO(BIO_new_file(path.c_str(), "rb"), &BIO_free);
+	if (pBIO != nullptr)
 	{
-		PKCS12* pPKCS12 = d2i_PKCS12_fp(pFile, nullptr);
-		fclose (pFile);
+		ERR_clear_last_mark();
+		PKCS12* pPKCS12 = d2i_PKCS12_bio(pBIO.get(), nullptr);
 		if (!pPKCS12) throw OpenSSLException("PKCS12Container(const string&, const string&)");
 		load(pPKCS12, password);
 	}
 	else
 	{
+		ERR_pop_to_mark();
 		throw Poco::OpenFileException("PKCS12Container: " + path);
 	}
 }

@@ -262,13 +262,4 @@ bool ResultMetadata::isNull(std::size_t pos) const
 }
 
 
-void ResultMetadata::adjustColumnSizeToFit(std::size_t pos)
-{
-	std::free(_buffer[pos]);
-	_buffer[pos] = (char*) std::calloc(_lengths[pos], sizeof(char));
-	_row[pos].buffer = _buffer[pos];
-	_row[pos].buffer_length = _lengths[pos];
-}
-
-
 } // namespace Poco::Data::MySQL

@@ -147,7 +147,7 @@ template <typename T>
 
 template <typename S>
 [[nodiscard]] consteval bool isOmittableSource();
-	/// Returns true if S, the content of a std::optional or a when(), is a DocumentSource other
+	/// Returns true if S, the content of a std::optional or a when(), is a document source other
 	/// than std::optional and when().
 
 template <typename T>
@@ -200,31 +200,31 @@ template <typename U>
 
 
 template <typename T>
-concept Value = Impl::isValue<T>();
+concept IsValue = Impl::isValue<T>();
 	/// A member value of a document: a type of the value kinds of this library, an application
 	/// type with a Converter or Fields, a range or an in-place callable. T is the type as declared
 	/// or forwarded, so that a char array is told apart from a pointer.
 
 template <typename T>
-concept ArrayElement = Impl::isArrayElement<T>();
-	/// A Value other than std::optional and when(): an element of an array.
+concept IsArrayElement = Impl::isArrayElement<T>();
+	/// A member value other than std::optional and when(): an element of an array.
 
 template <typename R, typename P>
-concept Projection = std::ranges::input_range<R&> && std::invocable<P&, std::ranges::range_reference_t<R&>> &&
-	ArrayElement<std::invoke_result_t<P&, std::ranges::range_reference_t<R&>>>;
+concept IsProjection = std::ranges::input_range<R&> && std::invocable<P&, std::ranges::range_reference_t<R&>> &&
+	IsArrayElement<std::invoke_result_t<P&, std::ranges::range_reference_t<R&>>>;
 	/// A range and a projection of its elements to array elements, for arrayOf().
 
 template <typename D>
-concept DocumentSource = Impl::isDocumentSource<D>();
+concept IsDocumentSource = Impl::isDocumentSource<D>();
 	/// What writeDocument() and SubDocument::extend() take the members from: a DocumentView, a range
 	/// of pairs, a type with Fields, an in-place document callable, a literal of the document form,
 	/// a type whose Converter<T>::convert() returns one of these, one std::pair of a name and a
-	/// Value, or filtered(). An engaged std::optional, or a when() whose condition is true, of one
-	/// of these (not of another optional or when()) contributes its members.
+	/// member value, or filtered(). An engaged std::optional, or a when() whose condition is true,
+	/// of one of these (not of another optional or when()) contributes its members.
 
 template <typename F>
-concept LazyValue = std::invocable<F&> && (ArrayElement<std::invoke_result_t<F&>> || Impl::isOmittableSource<std::invoke_result_t<F&>>());
-	/// A callable without parameters that returns an array element or a DocumentSource other than
+concept IsLazyValue = std::invocable<F&> && (IsArrayElement<std::invoke_result_t<F&>> || Impl::isOmittableSource<std::invoke_result_t<F&>>());
+	/// A callable without parameters that returns an array element or a document source other than
 	/// std::optional and when(), for when().
 
 
@@ -387,7 +387,7 @@ template <typename C>
 	else if constexpr (IS_ELEMENT_VARIANT<U>)
 		return ValueKind::VARIANT;
 	else if constexpr (IS_MAPPED_RANGE<U>)
-		return Projection<decltype((std::declval<C&>().range)), decltype((std::declval<C&>().projection))> ?
+		return IsProjection<decltype((std::declval<C&>().range)), decltype((std::declval<C&>().projection))> ?
 			ValueKind::MAPPED_RANGE : ValueKind::NONE;
 	else if constexpr (LiteralTraits<U>::IS_LITERAL)
 		return LiteralTraits<U>::IS_DOCUMENT ? ValueKind::LITERAL_DOCUMENT : ValueKind::LITERAL_ARRAY;

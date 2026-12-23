@@ -354,6 +354,33 @@ Breaking Changes:
   Poco::Net::Socket::supportsIPv6() returns true.
 - Poco::Prometheus::LabeledMetricImpl::forEach() is not a template; its template parameter was
   unused and could not be deduced. Write forEach(func) instead of forEach<T>(func).
+- GH #4175 Poco::Net::SecureStreamSocketImpl takes the socket to secure as
+  Poco::AutoPtr<StreamSocketImpl> in NetSSL_OpenSSL and NetSSL_Win. It took a plain pointer and
+  added a reference, so passing a new object leaked it. Pass AutoPtr(p) for a new object and
+  AutoPtr(p, true) for the implementation of an existing socket; a plain pointer does not compile.
+- GH #5391 Net initializes Winsock at the first use of a function that needs it, not when the
+  library is loaded, and does not call WSACleanup() at exit. A program that calls Winsock functions
+  directly before it uses Poco::Net must call WSAStartup() or Poco::Net::initializeNetwork(). The
+  symbol pocoNetworkInitializer and the macro POCO_NETWORK_INITIALIZER_INCLUDE_PATH are removed.
+- GH #5655 NetSSL_Win: Poco::Net::X509Certificate::extractNames() returns an internationalized
+  domain name as encoded in the certificate (xn--...), as NetSSL_OpenSSL does, not decoded.
+- GH #5751 Poco::MongoDB::OpMsgMessage::send() throws InvalidArgumentException, before anything is
+  written, for a document sequence of a command other than insert, update and delete and for an
+  unacknowledged request whose body does not hold exactly one writeConcern with w equal to 0;
+  Connection::sendRequest(request) throws it for a one-way request that would get a reply: one
+  without MSG_MORE_TO_COME that is not a write command. A malformed element of a nested document
+  of a reply throws when it is read through a view or its level is made into Element objects,
+  instead of in read(). clear() and setCommandName() reset the acknowledgement, and
+  setCommandName() clears the document sequence for a command that takes none. See the release
+  notes.
+- GH #5751 Poco::MongoDB::Document::get<T>(name) returns T instead of const T& (use
+  get<std::string_view>() to read a string without a copy); elements() is not
+  noexcept; Element subclasses implement append() instead of read() and write(), and a
+  ConcreteElement<T> needs ElementTraits<T>::append(). Documents read from a reply share its bytes
+  until ownBytes(), and documents() are separate objects from the batch elements of body();
+  toString() throws for a malformed nested document read from BSON.
+  RegularExpression options are written sorted, and a binary of the old subtype whose inner
+  length disagrees with its data is rejected. See the release notes.
 
 Security Fixes:
 
@@ -491,6 +518,21 @@ Features:
   MS-DOS directory attribute, also without the option (PR #5874).
 - GH #5939 Poco::JSON::Parser::setValueLimit() limits the number of values of a document, which can
   take hundreds of times more memory than its text.
+- GH #5751 Poco::MongoDB::OpMsgMessage assembles a request in one buffer and sends it with one
+  write, and receives a reply into one buffer. appendBody(), bodyWriter() and addDocument() take
+  raw BSON; bodyView(), documentViews() and receivedBytes() give the reply without building
+  Documents. The views are valid until the next send(), read() or clear(), or while
+  receivedBytes() is held. The send buffer keeps its capacity for reuse, also after clear(), until
+  the message is assigned or destroyed; the receive buffer is reused unless receivedBytes(), a copy
+  of the message or Documents of the reply hold it. responseOk() of a received message reads the
+  received bytes, not later edits of body(). ReplicaSetConnection and OpMsgCursor read the bytes
+  sent and received. See the release notes.
+- GH #5751 Poco::MongoDB::Document read from BSON keeps its bytes and reads its values from them;
+  its Element objects are made one level at a time, when the level changes or hands out an Element;
+  get<T>() of a pointer type makes only the object it hands out.
+  Documents write themselves straight into a Poco::BSON::Writer, and OpMsgMessage writes them into
+  the message buffer. Document::ownBytes() gives a document its own copy of the bytes of the reply
+  it was read from. See the release notes.
 
 New Components:
 
@@ -611,6 +653,33 @@ Bug Fixes and Improvements:
   next run as finished. wait() no longer resets isRunning() of a run that another thread has
   started, and returns when start() fails meanwhile. wait(milliseconds) can throw a
   TimeoutException shortly after isRunning() has become false.
+- GH #5424 Poco::Data::MySQL: reading a TINYTEXT, TEXT or MEDIUMTEXT column into a std::string
+  no longer frees the buffer that MySQL writes the next row to. A query with more than one row
+  wrote to freed memory. A compiled statement returns complete values after a column was widened.
+- GH #5626 Poco::Data: the function get_strbuf() of the SQL parser is not exported from the library.
+- GH #5640 Poco::Crypto::OpenSSLInitializer::uninitialize() keeps the settings of the OpenSSL
+  configuration file. After the last Poco::Net::Context or Crypto object was released, every
+  SSL_CTX created later in the process ignored settings such as MinProtocol and Ciphersuites.
+- GH #5640 Poco::Crypto::EVPPKey, RSAKey, ECKey, PKCS12Container and Poco::Net::Context read key,
+  PKCS #12 and DH parameters files without OPENSSL_Applink in the executable on Windows.
+- GH #5756 Poco::Net::SocketImpl: sendBytes(), sendTo() and sendUrgent() on a connection closed by
+  the peer throw an IOException on Linux and no longer raise SIGPIPE, which terminated a process
+  that does not block the signal.
+- GH #5829 Poco::DataURIStream and the Poco::Crypto streams initialize std::ios before their
+  stream buffer. An exception thrown by a constructor destroyed an uninitialized std::ios, which
+  crashed with libc++ 16 and older.
+- GH #4175 Poco::Net::SecureStreamSocket::attach() no longer releases the attached socket when it
+  throws, for example for a null Context.
+- GH #5391 Net: loading the library on Windows does not call WSAStartup(), which can deadlock under
+  the loader lock.
+- GH #5654 NetSSL_OpenSSL: a blocking receive after a fatal TLS error throws every time. It could
+  report ERR_SSL_WOULD_BLOCK because of a stale error code, and Poco::Net::WebSocket then repeated
+  it without end.
+- GH #5655 Poco::Net::X509Certificate::verify() accepts an internationalized host name in UTF-8, and
+  in NetSSL_Win also its encoded form (xn--...).
+- GH #5870 Poco::FastLogger as the channel of a Poco::Logger writes each message to its own channel,
+  also for a source that another FastLogger, or one from before shutdown(), has written. A source
+  that forms a % followed by ( in the pattern is shown with the name of the FastLogger.
 - Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
   references only once, and limit the text and the number of unresolved references in the
   referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys
@@ -619,6 +688,14 @@ Bug Fixes and Improvements:
   compile.
 - Poco::Util::Timer::func() copies a functor passed as a non-const lvalue; such a call did not
   compile.
+- GH #5751 Poco::MongoDB::OpMsgCursor::isActive() stays true until next() is called after the batch
+  with cursor ID zero or a returned error reply, and that call sends nothing unless a new command was
+  set: a loop on isActive() processes the last batch, and a query whose first batch holds every
+  document is not sent again. kill() also discards a query that was not sent or received no batch.
+- GH #5751 Poco::MongoDB::Database::createIndex() sends a requested index version as v; the server
+  rejected the field version.
+- GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
+  twice.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
 - GH #5939 Poco::ProcessHandle: wait() and tryWait() throw a SystemException for a process that has
   ended and whose exit code is lost, because the application ignores SIGCHLD or collects its

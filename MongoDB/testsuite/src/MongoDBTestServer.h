@@ -56,6 +56,7 @@ public:
 	{
 		Reply,
 		RawReply,
+		RawReplyAndClose,
 		NoReply,
 		CloseConnection
 	};
@@ -69,7 +70,7 @@ public:
 			/// Reply: if set, called on the server thread with the body of the request;
 			/// the returned document is sent instead of reply.
 		std::string raw;
-			/// RawReply: bytes sent as-is.
+			/// RawReply, RawReplyAndClose: bytes sent as-is; RawReplyAndClose then closes the connection.
 	};
 
 	MongoDBTestServer();
@@ -110,6 +111,10 @@ public:
 
 	[[nodiscard]] Poco::MongoDB::Document::Ptr lastRequest(const std::string& command) const;
 		/// Returns the body of the last received request for the command, or null.
+
+	[[nodiscard]] Poco::MongoDB::Document::Vector lastDocuments(const std::string& command) const;
+		/// Returns the document sequence of the last received request for the command;
+		/// empty if there is none.
 
 	[[nodiscard]] int totalConnections() const;
 		/// Returns the number of accepted connections.
@@ -179,6 +184,7 @@ private:
 	std::map<std::string, Behaviour> _defaults;
 	std::map<std::string, int> _commandCounts;
 	std::map<std::string, Poco::MongoDB::Document::Ptr> _lastRequests;
+	std::map<std::string, Poco::MongoDB::Document::Vector> _lastDocuments;
 	int _totalConnections = 0;
 	int _errorCount = 0;
 	std::string _lastError;

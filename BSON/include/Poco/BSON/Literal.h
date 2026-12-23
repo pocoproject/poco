@@ -127,12 +127,12 @@ private:
 
 
 template <typename B>
-concept DocumentLiteral = Impl::LiteralTraits<std::remove_cvref_t<B>>::IS_LITERAL &&
+concept IsDocumentLiteral = Impl::LiteralTraits<std::remove_cvref_t<B>>::IS_LITERAL &&
 	Impl::LiteralTraits<std::remove_cvref_t<B>>::IS_DOCUMENT;
 	/// A Literal or BoundLiteral of the document form.
 
 template <typename B>
-concept ArrayLiteral = Impl::LiteralTraits<std::remove_cvref_t<B>>::IS_LITERAL &&
+concept IsArrayLiteral = Impl::LiteralTraits<std::remove_cvref_t<B>>::IS_LITERAL &&
 	!Impl::LiteralTraits<std::remove_cvref_t<B>>::IS_DOCUMENT;
 	/// A Literal or BoundLiteral of the array form.
 
@@ -320,7 +320,7 @@ consteval void checkPlaceholderCount()
 template <std::size_t ARGUMENT, std::size_t LINE, std::size_t COLUMN, bool VALID>
 consteval void checkValueArgument()
 {
-	static_assert(VALID, "the ARGUMENT of the value placeholder at LINE and COLUMN of a BSON literal is not a Value; an in-place "
+	static_assert(VALID, "the ARGUMENT of the value placeholder at LINE and COLUMN of a BSON literal does not satisfy IsValue; an in-place "
 		"callable takes SubDocument& or SubArray&, not auto&");
 }
 
@@ -331,8 +331,8 @@ consteval void checkMemberArgument()
 	static_assert(!LITERAL_RANGE, "the ARGUMENT of the member placeholder at LINE and COLUMN of a BSON literal is a range of "
 		"literals, which repeats their names: members with names known at run time come from a range of pairs or an in-place "
 		"document callable");
-	static_assert(LITERAL_RANGE || VALID, "the ARGUMENT of the member placeholder at LINE and COLUMN of a BSON literal is not a "
-		"DocumentSource; an in-place document callable takes SubDocument&, not auto&");
+	static_assert(LITERAL_RANGE || VALID, "the ARGUMENT of the member placeholder at LINE and COLUMN of a BSON literal does not "
+		"satisfy IsDocumentSource; an in-place document callable takes SubDocument&, not auto&");
 }
 
 

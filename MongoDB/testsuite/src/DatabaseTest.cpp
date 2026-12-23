@@ -14,6 +14,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
+#include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/Database.h"
@@ -152,6 +153,28 @@ void DatabaseTest::testSCRAMAcceptsMinimumIterationCount()
 }
 
 
+void DatabaseTest::testCreateIndexSendsVersionAsV()
+{
+	MongoDBTestServer server;
+	Connection connection;
+	connection.connect(server.address(), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
+	Database db("db"s);
+	const Database::IndexedFields fields { { "lastname"s, true } };
+	const Document::Ptr pResult = db.createIndex(connection, "players"s, fields, "lastname_1"s, 0, 0, 2);
+	assertEqual (1, static_cast<int>(pResult->getInteger("ok"s)));
+
+	const Document::Ptr pRequest = server.lastRequest(OpMsgMessage::CMD_CREATE_INDEXES);
+	assertTrue (!pRequest.isNull());
+	const Array::Ptr pIndexes = pRequest->get<Array::Ptr>("indexes"s, nullptr);
+	assertTrue (!pIndexes.isNull());
+	const Document::Ptr pIndex = pIndexes->get<Document::Ptr>(0, nullptr);
+	assertTrue (!pIndex.isNull());
+	assertEqual (2, pIndex->get<Poco::Int32>("v"s, 0));
+	assertFalse (pIndex->exists("version"s));
+	assertEqual (0, server.errorCount());
+}
+
+
 void DatabaseTest::setUp()
 {
 }
@@ -169,6 +192,7 @@ CppUnit::Test* DatabaseTest::suite()
 	CppUnit_addTest(pSuite, DatabaseTest, testSCRAMRefusesLowIterationCount);
 	CppUnit_addTest(pSuite, DatabaseTest, testSCRAMRefusesForeignServerNonce);
 	CppUnit_addTest(pSuite, DatabaseTest, testSCRAMAcceptsMinimumIterationCount);
+	CppUnit_addTest(pSuite, DatabaseTest, testCreateIndexSendsVersionAsV);
 
 	return pSuite;
 }

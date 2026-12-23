@@ -74,6 +74,11 @@ public:
 	void testSafeReadsResentAndOtherCommandsNot();
 	void testCursorFollowsResentFind();
 	void testGetMoreCursorNotFoundReturned();
+	void testCursorSingleBatchNotResent();
+	void testCursorLastBatchProcessed();
+	void testCursorRunsNewQueryAfterEnd();
+	void testCursorRunsNewQueryAfterLastBatch();
+	void testCursorKillWithoutBatch();
 	void testOneWayRequestDelivered();
 	void testReadResponseWithoutConnection();
 	void testReconnectAfterConnectionClosed();
@@ -81,6 +86,17 @@ public:
 	void testFindResentAfterNoReplyWithConfigTimeouts();
 	void testSocketTimeoutFallsBackToConfig();
 	void testHandBuiltBodyClassifiedByFirstElement();
+	void testRawInsertDelivered();
+	void testRawFindReplyViews();
+	void testRawAggregateWithOutputStageNotResent();
+	void testRawAggregateWithoutOutputStageResent();
+	void testResendPolicyReadsBodyOfThisCall();
+	void testRejectedRequestLeavesConnectionOpen();
+	void testLargeRequestAndReply();
+	void testTruncatedReplyNotResent();
+	void testMalformedSectionNotResent();
+	void testCursorGetMoreAndKillCarryNoRawElements();
+	void testKillWithMalformedReplyReleasesCursor();
 
 	void setUp() override;
 	void tearDown() override;

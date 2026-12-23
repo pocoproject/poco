@@ -83,6 +83,44 @@ using Poco::delegate;
 namespace
 {
 #if defined(POCO_OS_FAMILY_UNIX)
+	class PipeSignalCounter
+		/// Lets SIGPIPE through to the calling thread and counts it
+		/// while the object lives.
+	{
+	public:
+		PipeSignalCounter()
+		{
+			struct sigaction action = {};
+			action.sa_handler = [](int) { _count = _count + 1; };
+			sigemptyset(&action.sa_mask);
+			sigaction(SIGPIPE, &action, &_savedAction);
+
+			sigset_t pipeSignal;
+			sigemptyset(&pipeSignal);
+			sigaddset(&pipeSignal, SIGPIPE);
+			pthread_sigmask(SIG_UNBLOCK, &pipeSignal, &_savedMask);
+
+			// a signal that was already pending does not count
+			_count = 0;
+		}
+
+		~PipeSignalCounter()
+		{
+			pthread_sigmask(SIG_SETMASK, &_savedMask, nullptr);
+			sigaction(SIGPIPE, &_savedAction, nullptr);
+		}
+
+		[[nodiscard]] int count() const
+		{
+			return _count;
+		}
+
+	private:
+		inline static volatile std::sig_atomic_t _count = 0;
+		struct sigaction _savedAction;
+		sigset_t _savedMask;
+	};
+
 	class Interrupter: public Poco::Runnable
 		/// Sends a signal to a thread every 50 milliseconds, to interrupt
 		/// its blocking system calls, until it is stopped or three seconds
@@ -1845,6 +1883,7 @@ void SocketTest::testUnixLocalAbstract()
 void SocketTest::testUseFd()
 {
 #ifdef POCO_OS_FAMILY_WINDOWS
+	Poco::Net::initializeNetwork();
 	struct addrinfo addr_hint = {};
 	addr_hint.ai_family = AF_INET;
 	addr_hint.ai_socktype = SOCK_STREAM;
@@ -2686,6 +2725,41 @@ void SocketTest::testAbortConnectionClosed()
 
 
 #if defined(POCO_OS_FAMILY_UNIX)
+void SocketTest::testSendRaisesNoSignal()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss;
+	ss.connect(server.address());
+	ss.shutdownSend();
+
+	char data[] = "data";
+	const Poco::Net::SocketBufVec buffers{Poco::Net::Socket::makeBuffer(data, sizeof(data))};
+	const SocketAddress address = server.address();
+	const std::vector<std::function<void()>> sends =
+	{
+		[&] { ss.sendBytes(data, sizeof(data)); },
+		[&] { ss.sendBytes(buffers); },
+		[&] { ss.sendUrgent('x'); },
+		[&] { ss.impl()->sendTo(data, sizeof(data), address); },
+		[&] { ss.impl()->sendTo(buffers, address); }
+	};
+
+	PipeSignalCounter counter;
+	for (const auto& send: sends)
+	{
+		try
+		{
+			send();
+			fail("the sending side is shut down - must throw");
+		}
+		catch (Poco::IOException&)
+		{
+		}
+		assertEqual (0, counter.count());
+	}
+}
+
+
 void SocketTest::testReceiveInterruptedWithTimeout()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -3315,6 +3389,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionConnectStress);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
+	CppUnit_addTest(pSuite, SocketTest, testSendRaisesNoSignal);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testReceiveWaitAllInterruptedKeepsTimeout);
 	CppUnit_addTest(pSuite, SocketTest, testSendInterruptedWithTimeout);

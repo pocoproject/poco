@@ -238,6 +238,8 @@ void ServerDescription::parseTags(const Document& doc)
 		if (!tagsDoc.isNull())
 		{
 			_tags = *tagsDoc;
+			// Kept for the lifetime of the description, without the hello reply.
+			_tags.ownBytes();
 		}
 	}
 }

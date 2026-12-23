@@ -115,13 +115,13 @@ RSAKeyImpl::RSAKeyImpl(const std::string& publicKeyFile, const std::string& priv
 	KeyPairImpl("rsa", KT_RSA_IMPL),
 	_pEVPPKey(nullptr)
 {
-	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_PrivateKey, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, privateKeyFile, privateKeyPassphrase))
+	if (EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PrivateKey, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), privateKeyFile, privateKeyPassphrase))
 	{
 		ensureRSAKey(_pEVPPKey, "file");
 		return;
 	}
 
-	if (!EVPPKey::loadKey(&_pEVPPKey, PEM_read_PUBKEY, (EVPPKey::EVP_PKEY_get_Key_fn) nullptr, publicKeyFile))
+	if (!EVPPKey::loadKey(&_pEVPPKey, PEM_read_bio_PUBKEY, static_cast<EVPPKey::EVP_PKEY_get_Key_fn>(nullptr), publicKeyFile))
 	{
 		throw OpenSSLException("RSAKeyImpl(const string&, const string&, const string&)");
 	}

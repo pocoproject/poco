@@ -53,6 +53,11 @@ struct ElementTraits<RegularExpression::Ptr>
 		formatted += value->getOptions();
 		return ElementTraits<std::string>::toString(formatted, indent);
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const RegularExpression::Ptr& value, int /*depth*/)
+	{
+		writer.appendRegularExpression(name, value->getPattern(), value->getOptions());
+	}
 };
 
 

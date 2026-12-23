@@ -95,8 +95,7 @@ inline constexpr std::size_t MIN_STRING_SIZE = 1;
 
 
 namespace Impl {
-	// Used by the inline functions of the BSON headers: no part of the public
-	// interface.
+	// Used by the BSON and MongoDB libraries: no part of the public interface.
 
 
 inline constexpr std::size_t BOOLEAN_SIZE = 1;

@@ -36,8 +36,14 @@ public:
 	SecureStreamSocketImpl(Context::Ptr pContext);
 		/// Creates the SecureStreamSocketImpl.
 
-	SecureStreamSocketImpl(StreamSocketImpl* pStreamSocket, Context::Ptr pContext);
-		/// Creates the SecureStreamSocketImpl.
+	SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl> pStreamSocket, Context::Ptr pContext);
+		/// Creates the SecureStreamSocketImpl, which holds a reference
+		/// to pStreamSocket.
+
+	template <typename T>
+	SecureStreamSocketImpl(T* pStreamSocket, Context::Ptr pContext) = delete;
+		/// Not supported: pass AutoPtr(p) for a new object, or
+		/// AutoPtr(p, true) for the implementation of an existing socket.
 
 	SocketImpl* acceptConnection(SocketAddress& clientAddr) override;
 		/// Not supported by a SecureStreamSocket.

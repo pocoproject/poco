@@ -31,12 +31,22 @@ class ReplicaSetConnection;
 
 class MongoDB_API OpMsgCursor: public Document
 	/// OpMsgCursor is a helper class for querying multiple documents using OpMsgMessage.
-	/// Once all of the data is read with the cursor (see isActive()) it can't be reused.
+	/// Set a new command on query() after the last batch or kill() to run another query.
+	/// The last batch clears the command name; the next call or kill() clears the rest of
+	/// the query (see isActive()).
 	///
 	/// USAGE:
 	/// Supports both Connection and ReplicaSetConnection; with the latter only the
 	/// initial find or aggregate may be re-sent. Use the same connection for the
 	/// whole life of a cursor.
+	///
+	/// The views of a batch are valid until the next call of next() or kill(); see
+	/// OpMsgMessage::receivedBytes() to keep them.
+	///
+	/// NOTE: A batchSize (find) or cursor (aggregate) element appended to the query
+	/// with OpMsgMessage::appendBody() or bodyWriter() is sent in addition to the one
+	/// that setBatchSize() or setEmptyFirstBatch() adds, and the server rejects the
+	/// duplicate.
 	///
 	/// RESOURCE MANAGEMENT:
 	/// When a cursor is no longer needed, you should call kill() to release server-side
@@ -69,7 +79,10 @@ public:
 	[[nodiscard]] Int64 cursorID() const noexcept;
 
 	[[nodiscard]] bool isActive() const noexcept;
-		/// Is there more data to acquire with this cursor?
+		/// Returns false before a query command is set, after kill(), and after the call
+		/// of next() that follows the batch with cursor ID zero or a returned error reply.
+		/// That call sends nothing, clears query() and returns an empty response, unless a
+		/// new command was set.
 
 	OpMsgMessage& next(Connection& connection);
 		/// Tries to get the next documents. As long as response message has a
@@ -85,8 +98,8 @@ public:
 		///
 		/// The getMore request is not re-sent. After next() throws, call kill() and
 		/// run the query again with a new cursor. After the connection was dropped,
-		/// getMore may reach another server (CursorNotFound); check responseOk()
-		/// before treating an inactive cursor as complete.
+		/// getMore may reach another server (CursorNotFound); check responseOk() of
+		/// each batch, as an error reply ends the cursor like its last batch.
 
 	OpMsgMessage& query();
 		/// Returns the associated query.
@@ -126,6 +139,10 @@ private:
 		/// Batch size used in the cursor. Zero or negative value means that default shall be used.
 
 	Int64			_cursorID { 0 };
+
+	bool			_lastBatch { false };
+		/// The last next() returned the batch with cursor ID zero and cleared the command
+		/// name of the query.
 };
 
 

@@ -39,6 +39,11 @@ struct ElementTraits<MinKey>
 	{
 		return "{\"$minKey\": 1}";
 	}
+
+	static void append(BSON::Writer& writer, const std::string& name, const MinKey& /*value*/, int /*depth*/)
+	{
+		writer.appendMinKey(name);
+	}
 };
 
 

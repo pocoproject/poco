@@ -19,6 +19,7 @@
 
 #include "IPAddressImpl.h"
 #include "Poco/Net/NetException.h"
+#include "RequireNetwork.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/ByteOrder.h"
 #include "Poco/String.h"
@@ -537,6 +538,7 @@ IPv6AddressImpl IPv6AddressImpl::parse(const std::string& addr)
 	// The C functions below stop at an embedded NUL.
 	if (addr.empty() || addr.find('\0') != std::string::npos) return IPv6AddressImpl();
 #if defined(_WIN32)
+	requireNetwork();
 	struct addrinfo* pAI;
 	struct addrinfo hints;
 	std::memset(&hints, 0, sizeof(hints));

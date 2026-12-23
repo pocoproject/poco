@@ -114,7 +114,8 @@ public:
 
 	void extractNames(std::string& commonName, std::set<std::string>& domainNames) const;
 		/// Extracts the common name and the alias domain names from the
-		/// certificate.
+		/// certificate. An internationalized domain name is returned as
+		/// encoded in the certificate; see DNS::decodeIDN().
 
 	[[nodiscard]] Poco::DateTime validFrom() const;
 		/// Returns the date and time the certificate is valid from.
@@ -144,6 +145,8 @@ public:
 		/// a partial wildcard ("f*.example.com") matches no host name.
 		/// The common name of the subject is not considered.
 		/// A host name that contains a NUL character, a '*' or an empty label never matches.
+		/// An internationalized host name in UTF-8 is encoded with DNS::encodeIDN()
+		/// first; one that cannot be encoded never matches.
 		///
 		/// If hostName is an IP address, it matches only an IP address
 		/// in the subject alternative names.
@@ -161,6 +164,8 @@ public:
 		/// a partial wildcard ("f*.example.com") matches no host name.
 		/// The common name of the subject is not considered.
 		/// A host name that contains a NUL character, a '*' or an empty label never matches.
+		/// An internationalized host name in UTF-8 is encoded with DNS::encodeIDN()
+		/// first; one that cannot be encoded never matches.
 		///
 		/// If hostName is an IP address, it matches only an IP address
 		/// in the subject alternative names.

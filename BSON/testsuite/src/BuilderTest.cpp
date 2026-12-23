@@ -57,21 +57,22 @@
 
 
 using Poco::BSON::ArrayIndex;
-using Poco::BSON::ArrayElement;
 using Poco::BSON::ArrayView;
 using Poco::BSON::Binary;
 using Poco::BSON::BSONTimestamp;
 using Poco::BSON::Decimal128;
-using Poco::BSON::DocumentSource;
 using Poco::BSON::DocumentView;
 using Poco::BSON::ElementType;
 using Poco::BSON::ElementView;
+using Poco::BSON::IsArrayElement;
+using Poco::BSON::IsDocumentSource;
 using Poco::BSON::Impl::Access;
 using Poco::BSON::Impl::Operation;
 using Poco::BSON::Impl::fixedElementType;
 using Poco::BSON::Impl::fixedValueSize;
+using Poco::BSON::IsLazyValue;
+using Poco::BSON::IsValue;
 using Poco::BSON::JavaScriptCode;
-using Poco::BSON::LazyValue;
 using Poco::BSON::MAX_DEPTH;
 using Poco::BSON::MaxKey;
 using Poco::BSON::MinKey;
@@ -79,7 +80,6 @@ using Poco::BSON::ObjectId;
 using Poco::BSON::RegularExpression;
 using Poco::BSON::SubArray;
 using Poco::BSON::SubDocument;
-using Poco::BSON::Value;
 using Poco::BSON::ValueWriter;
 using Poco::BSON::Writer;
 using Poco::BSON::writeDocument;
@@ -421,56 +421,56 @@ namespace {
 
 
 // Values that are not written.
-static_assert(!Value<char>);
-static_assert(!Value<wchar_t>);
-static_assert(!Value<char8_t>);
-static_assert(!Value<std::byte>);
-static_assert(!Value<Plain>);
-static_assert(!Value<int*>);
-static_assert(!Value<long double>);
-static_assert(!Value<std::chrono::time_point<std::chrono::system_clock, std::chrono::duration<double>>>);
-static_assert(!Value<std::optional<std::optional<int>>>);
-static_assert(!Value<std::list<unsigned char>>);
-static_assert(!Value<std::vector<char>>);
-static_assert(!Value<Segment>);
-static_assert(!Value<Both>);
-static_assert(!Value<Twice>);
-static_assert(!Value<CoarseTimePoint>);
-static_assert(!Value<decltype([](auto&) {})>);
-static_assert(!Value<decltype([](SubDocument&, int) {})>);
+static_assert(!IsValue<char>);
+static_assert(!IsValue<wchar_t>);
+static_assert(!IsValue<char8_t>);
+static_assert(!IsValue<std::byte>);
+static_assert(!IsValue<Plain>);
+static_assert(!IsValue<int*>);
+static_assert(!IsValue<long double>);
+static_assert(!IsValue<std::chrono::time_point<std::chrono::system_clock, std::chrono::duration<double>>>);
+static_assert(!IsValue<std::optional<std::optional<int>>>);
+static_assert(!IsValue<std::list<unsigned char>>);
+static_assert(!IsValue<std::vector<char>>);
+static_assert(!IsValue<Segment>);
+static_assert(!IsValue<Both>);
+static_assert(!IsValue<Twice>);
+static_assert(!IsValue<CoarseTimePoint>);
+static_assert(!IsValue<decltype([](auto&) {})>);
+static_assert(!IsValue<decltype([](SubDocument&, int) {})>);
 
 // Members that are no array elements.
-static_assert(Value<std::optional<int>> && !ArrayElement<std::optional<int>>);
-static_assert(Value<decltype(when(true, 1))> && !ArrayElement<decltype(when(true, 1))>);
-static_assert(!ArrayElement<std::vector<std::optional<int>>>);
-static_assert(!ArrayElement<std::variant<int, std::optional<int>>>);
+static_assert(IsValue<std::optional<int>> && !IsArrayElement<std::optional<int>>);
+static_assert(IsValue<decltype(when(true, 1))> && !IsArrayElement<decltype(when(true, 1))>);
+static_assert(!IsArrayElement<std::vector<std::optional<int>>>);
+static_assert(!IsArrayElement<std::variant<int, std::optional<int>>>);
 
 // Values of the other kinds.
-static_assert(Value<unsigned char> && Value<signed char> && Value<Poco::UInt64>);
-static_assert(Value<std::chrono::system_clock::time_point>);
-static_assert(Value<std::vector<bool>>);
-static_assert(Value<std::span<const std::byte>>);
-static_assert(Value<Node>);
-static_assert(Value<decltype([](SubArray&) {})>);
-static_assert(LazyValue<decltype([] { return 1; })>);
-static_assert(!LazyValue<decltype([] { return std::optional<int>(); })>);
-static_assert(!LazyValue<decltype([] { return std::optional<DocumentView>(); })>);
-static_assert(!LazyValue<decltype([] { return when(true, std::pair<std::string, int>()); })>);
+static_assert(IsValue<unsigned char> && IsValue<signed char> && IsValue<Poco::UInt64>);
+static_assert(IsValue<std::chrono::system_clock::time_point>);
+static_assert(IsValue<std::vector<bool>>);
+static_assert(IsValue<std::span<const std::byte>>);
+static_assert(IsValue<Node>);
+static_assert(IsValue<decltype([](SubArray&) {})>);
+static_assert(IsLazyValue<decltype([] { return 1; })>);
+static_assert(!IsLazyValue<decltype([] { return std::optional<int>(); })>);
+static_assert(!IsLazyValue<decltype([] { return std::optional<DocumentView>(); })>);
+static_assert(!IsLazyValue<decltype([] { return when(true, std::pair<std::string, int>()); })>);
 
 // Sources of writeDocument() and extend().
-static_assert(DocumentSource<std::map<std::string, int>&>);
-static_assert(DocumentSource<Point>);
-static_assert(DocumentSource<Item&>);
-static_assert(!DocumentSource<int>);
-static_assert(!DocumentSource<std::vector<int>&>);
-static_assert(!DocumentSource<ArrayView&>);
-static_assert(DocumentSource<std::pair<std::string, int>> && !Value<std::pair<std::string, int>>);
-static_assert(DocumentSource<std::optional<DocumentView>&> && DocumentSource<decltype(when(true, std::declval<DocumentView>()))>);
-static_assert(DocumentSource<decltype(when(true, std::pair<std::string, int>()))>);
-static_assert(!Value<decltype(when(true, std::pair<std::string, int>()))>);
-static_assert(DocumentSource<decltype(filtered(std::declval<const DocumentView&>(), except("a")))>);
-static_assert(!DocumentSource<std::optional<std::optional<DocumentView>>> && !DocumentSource<std::optional<int>>);
-static_assert(LazyValue<decltype([] { return std::map<std::string, int>(); })>);
+static_assert(IsDocumentSource<std::map<std::string, int>&>);
+static_assert(IsDocumentSource<Point>);
+static_assert(IsDocumentSource<Item&>);
+static_assert(!IsDocumentSource<int>);
+static_assert(!IsDocumentSource<std::vector<int>&>);
+static_assert(!IsDocumentSource<ArrayView&>);
+static_assert(IsDocumentSource<std::pair<std::string, int>> && !IsValue<std::pair<std::string, int>>);
+static_assert(IsDocumentSource<std::optional<DocumentView>&> && IsDocumentSource<decltype(when(true, std::declval<DocumentView>()))>);
+static_assert(IsDocumentSource<decltype(when(true, std::pair<std::string, int>()))>);
+static_assert(!IsValue<decltype(when(true, std::pair<std::string, int>()))>);
+static_assert(IsDocumentSource<decltype(filtered(std::declval<const DocumentView&>(), except("a")))>);
+static_assert(!IsDocumentSource<std::optional<std::optional<DocumentView>>> && !IsDocumentSource<std::optional<int>>);
+static_assert(IsLazyValue<decltype([] { return std::map<std::string, int>(); })>);
 
 // Sizes and element types of values.
 static_assert(fixedValueSize<short>() == 4 && fixedValueSize<unsigned>() == 8 && fixedValueSize<Poco::DateTime>() == 8);
@@ -1246,6 +1246,9 @@ void BuilderTest::testExtendFiltered()
 		writer.endDocument(sub);
 	});
 	assertEqual(expected, bytes);
+
+	const std::string nested = documentOf(R"({"d": {"e": [1, {"f": 2}]}, "g": 3})"_bson);
+	assertEqual(documentOf(R"({"d": {"e": [1, {"f": 2}]}})"_bson), documentOf(filtered(viewOf(nested), except("g"))));
 }
 
 

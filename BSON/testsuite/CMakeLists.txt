@@ -146,10 +146,10 @@ bson_check_compiles("lazy when() of an optional" Builder.h
 	"[[maybe_unused]] const auto conditional = Poco::BSON::when(true, [] { return std::optional<Poco::BSON::DocumentView>(); });\n\treturn 0;" FALSE)
 bson_check_compiles("lazy when() of when()" Builder.h
 	"[[maybe_unused]] const auto conditional = Poco::BSON::when(true, [] { return Poco::BSON::when(true, Poco::BSON::DocumentView(std::span<const char>())); });\n\treturn 0;" FALSE)
-bson_check_first_error("a value that is not a DocumentSource in writeDocument()" Builder.h
-	"${WRITER_START}return Poco::BSON::writeDocument(writer, 5);" "DocumentSource")
-bson_check_first_error("SubDocument::extend() of a value that is not a DocumentSource" Builder.h
-	"${WRITER_START}return Poco::BSON::writeDocument(writer, [](Poco::BSON::SubDocument& d) { d.extend(5); });" "DocumentSource")
+bson_check_first_error("a value that is not a document source in writeDocument()" Builder.h
+	"${WRITER_START}return Poco::BSON::writeDocument(writer, 5);" "IsDocumentSource")
+bson_check_first_error("SubDocument::extend() of a value that is not a document source" Builder.h
+	"${WRITER_START}return Poco::BSON::writeDocument(writer, [](Poco::BSON::SubDocument& d) { d.extend(5); });" "IsDocumentSource")
 bson_check_compiles("a mutable in-place callable and a mutable lazy when() in writeDocument()" Builder.h
 	"${WRITER_START}int n = 0;\n\treturn Poco::BSON::writeDocument(writer, [n](Poco::BSON::SubDocument& d) mutable { d.add(\"a\", Poco::BSON::when(true, [n]() mutable { return ++n; })); });" TRUE)
 bson_check_compiles("arrayOf() of a range that is a range only as non-const in SubArray::add()" Builder.h
@@ -206,10 +206,10 @@ bson_check_compiles("when() of an optional in a placeholder" Encode.h
 	"${LITERAL_START}return Poco::BSON::writeDocument(writer, R\"({\"a\": ?})\"_bson(Poco::BSON::when(true, std::optional<int>(1))));" FALSE)
 bson_check_first_error("when() of a mutable lazy value in a placeholder, which reads it as const" Encode.h
 	"${LITERAL_START}int n = 0;\n\treturn Poco::BSON::writeDocument(writer, R\"({\"a\": ?})\"_bson(Poco::BSON::when(true, [n]() mutable { return ++n; })));"
-	"value placeholder.*is not a Value")
+	"value placeholder.*does not satisfy IsValue")
 bson_check_first_error("arrayOf() of a range that is a range only as non-const in a placeholder, which reads it as const" Encode.h
 	"${LITERAL_START}const std::array values{1, 2};\n\treturn Poco::BSON::writeDocument(writer, R\"({\"a\": [?]})\"_bson(Poco::BSON::arrayOf(values | std::views::filter([](int value) { return value > 0; }), [](int value) { return value; })));"
-	"value placeholder.*is not a Value")
+	"value placeholder.*does not satisfy IsValue")
 bson_check_compiles("a Literal of valid text made without the _bson operator" Literal.h
 	"[[maybe_unused]] const auto literal = Poco::BSON::Literal<\"{\\\"a\\\": 1}\">{};\n\treturn 0;" TRUE)
 bson_check_compiles("a Literal of malformed text made without the _bson operator" Literal.h
@@ -217,7 +217,7 @@ bson_check_compiles("a Literal of malformed text made without the _bson operator
 bson_check_compiles("an array literal in SubArray::extend()" Encode.h
 	"${LITERAL_START}return Poco::BSON::writeDocument(writer, [](Poco::BSON::SubDocument& d) { d.add(\"a\", [](Poco::BSON::SubArray& array) { array.extend(R\"([1, 2])\"_bson); }); });" FALSE)
 bson_check_first_error("an array literal in writeDocument()" Encode.h
-	"${LITERAL_START}return Poco::BSON::writeDocument(writer, R\"([1])\"_bson);" "DocumentSource")
+	"${LITERAL_START}return Poco::BSON::writeDocument(writer, R\"([1])\"_bson);" "IsDocumentSource")
 bson_check_compiles("a range of document literals as an array value" Encode.h
 	"${LITERAL_START}const int value = 1;\n\tconst std::array members{R\"({\"a\": ?})\"_bson(value)};\n\treturn Poco::BSON::writeDocument(writer, R\"({\"m\": ?})\"_bson(members));" TRUE)
 bson_check_single_error("a range of document literals in a member placeholder" Encode.h

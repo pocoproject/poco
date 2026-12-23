@@ -987,29 +987,80 @@ void FastLoggerChannelsTest::testSourceNameRootBraces()
 }
 
 
-void FastLoggerChannelsTest::testBridgedReservedSource()
+void FastLoggerChannelsTest::testBridgedSourcePercentParen()
 {
-	// The prefix \x01 is reserved for the names of the Quill loggers of the
-	// FastLoggers' own messages; a bridged source with it is shown with the
-	// FastLogger's name.
-	const std::string tempFile = TemporaryFile::tempName() + "_reserved.log";
-	const std::string source = std::string("\x01") + "x";
+	// Quill cannot show this source; the message is written with the FastLogger's name.
+	const std::string tempFile = TemporaryFile::tempName() + "_percentparen.log";
+	const std::string source("TestAdapters.%(x)");
 	AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
 	AutoPtr<FileChannel> pFile(new FileChannel(tempFile));
 	AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
 
-	FastLogger& fastLogger = FastLogger::get("TestAdapters.Reserved");
+	FastLogger& fastLogger = FastLogger::get("TestAdapters.PercentParen");
 	fastLogger.setChannel(pFc);
-	Poco::Logger::get(source).setChannel(Channel::Ptr(&fastLogger, true));
-
-	Poco::Logger::get(source).information("reserved source");
+	fastLogger.log(Message(source, "first", Message::PRIO_INFORMATION));
+	fastLogger.log(Message(source, "second", Message::PRIO_INFORMATION));
+	fastLogger.setChannel(pFc);
+	fastLogger.log(Message(source, "third", Message::PRIO_INFORMATION));
 	fastLogger.flush();
-	// The Poco::Logger holds a reference to the FastLogger.
-	Poco::Logger::destroy(source);
 
-	assertEqual("TestAdapters.Reserved|reserved source\n", fileContent(tempFile));
+	assertEqual("TestAdapters.PercentParen|first\nTestAdapters.PercentParen|second\nTestAdapters.PercentParen|third\n", fileContent(tempFile));
 
 	try { File(tempFile).remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testBridgedSourceAfterShutdown()
+{
+	// A FastLogger created after shutdown() writes a source to its own channel.
+	const std::string tempFile = TemporaryFile::tempName();
+	for (const std::string run: {"first", "second"})
+	{
+		AutoPtr<PatternFormatter> pFmt(new PatternFormatter("%s|%t"));
+		AutoPtr<FileChannel> pFile(new FileChannel(tempFile + run));
+		AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+		FastLogger::startBackend();
+		FastLogger& fastLogger = FastLogger::get("TestAdapters.Restarted");
+		fastLogger.setChannel(pFc);
+		fastLogger.log(Message("TestAdapters.Source", run, Message::PRIO_INFORMATION));
+		fastLogger.flush();
+		FastLogger::shutdown();
+	}
+
+	assertEqual("TestAdapters.Source|first\n", fileContent(tempFile + "first"));
+	assertEqual("TestAdapters.Source|second\n", fileContent(tempFile + "second"));
+
+	try { File(tempFile + "first").remove(); } catch (...) {}
+	try { File(tempFile + "second").remove(); } catch (...) {}
+}
+
+
+void FastLoggerChannelsTest::testBridgedSourceInTwoFastLoggers()
+{
+	// One source that reaches two FastLoggers is written to the channels of both.
+	const std::string tempFile = TemporaryFile::tempName();
+	AutoPtr<SplitterChannel> pSplitter(new SplitterChannel);
+	for (const std::string name: {"One", "Two"})
+	{
+		AutoPtr<PatternFormatter> pFmt(new PatternFormatter(name + "|%s|%t"));
+		AutoPtr<FileChannel> pFile(new FileChannel(tempFile + name));
+		AutoPtr<FormattingChannel> pFc(new FormattingChannel(pFmt, pFile));
+
+		FastLogger& fastLogger = FastLogger::get("TestAdapters.Split" + name);
+		fastLogger.setChannel(pFc);
+		pSplitter->addChannel(Channel::Ptr(&fastLogger, true));
+	}
+
+	pSplitter->log(Message("TestAdapters.Source", "text", Message::PRIO_INFORMATION));
+	FastLogger::get("TestAdapters.SplitOne").flush();
+	FastLogger::get("TestAdapters.SplitTwo").flush();
+
+	assertEqual("One|TestAdapters.Source|text\n", fileContent(tempFile + "One"));
+	assertEqual("Two|TestAdapters.Source|text\n", fileContent(tempFile + "Two"));
+
+	try { File(tempFile + "One").remove(); } catch (...) {}
+	try { File(tempFile + "Two").remove(); } catch (...) {}
 }
 
 
@@ -1083,7 +1134,9 @@ CppUnit::Test* FastLoggerChannelsTest::suite()
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourceWithOwnName);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testPatternLiteralBraces);
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSourceNameRootBraces);
-	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedReservedSource);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourcePercentParen);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourceAfterShutdown);
+	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testBridgedSourceInTwoFastLoggers);
 #if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_NO_SYSLOG_CHANNEL)
 	CppUnit_addTest(pSuite, FastLoggerChannelsTest, testSyslogChannel);
 #endif
@@ -1290,7 +1343,19 @@ void FastLoggerChannelsTest::testSourceNameRootBraces()
 }
 
 
-void FastLoggerChannelsTest::testBridgedReservedSource()
+void FastLoggerChannelsTest::testBridgedSourcePercentParen()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testBridgedSourceAfterShutdown()
+{
+	// FastLogger not enabled
+}
+
+
+void FastLoggerChannelsTest::testBridgedSourceInTwoFastLoggers()
 {
 	// FastLogger not enabled
 }

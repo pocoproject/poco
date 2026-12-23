@@ -56,7 +56,7 @@ using Poco::BSON::Decimal128;
 using Poco::BSON::DocumentView;
 using Poco::BSON::ElementType;
 using Poco::BSON::ElementView;
-using Poco::BSON::ExtractTarget;
+using Poco::BSON::IsExtractTarget;
 using Poco::BSON::JavaScriptCode;
 using Poco::BSON::MAX_DEPTH;
 using Poco::BSON::MaxKey;
@@ -152,33 +152,33 @@ namespace {
 
 
 // Variables that extract() fills.
-static_assert(ExtractTarget<bool> && ExtractTarget<int> && ExtractTarget<unsigned char> && ExtractTarget<Poco::UInt64>);
-static_assert(ExtractTarget<double> && ExtractTarget<float>);
-static_assert(ExtractTarget<std::string> && ExtractTarget<std::string_view>);
-static_assert(ExtractTarget<Poco::Timestamp> && ExtractTarget<Poco::DateTime> && ExtractTarget<std::chrono::system_clock::time_point>);
-static_assert(ExtractTarget<Poco::UUID> && ExtractTarget<ObjectId> && ExtractTarget<Binary> && ExtractTarget<MinKey>);
-static_assert(ExtractTarget<DocumentView> && ExtractTarget<ArrayView> && ExtractTarget<ElementView>);
-static_assert(ExtractTarget<std::vector<unsigned char>> && ExtractTarget<std::vector<std::byte>> && ExtractTarget<Poco::Buffer<unsigned char>>);
-static_assert(ExtractTarget<std::vector<int>> && ExtractTarget<std::vector<bool>> && ExtractTarget<std::vector<Item>>);
-static_assert(ExtractTarget<std::vector<std::vector<unsigned char>>>);
-static_assert(ExtractTarget<Item> && ExtractTarget<Node> && ExtractTarget<Constant>);
-static_assert(ExtractTarget<std::optional<int>> && ExtractTarget<std::optional<DocumentView>> && ExtractTarget<std::optional<Item>>);
+static_assert(IsExtractTarget<bool> && IsExtractTarget<int> && IsExtractTarget<unsigned char> && IsExtractTarget<Poco::UInt64>);
+static_assert(IsExtractTarget<double> && IsExtractTarget<float>);
+static_assert(IsExtractTarget<std::string> && IsExtractTarget<std::string_view>);
+static_assert(IsExtractTarget<Poco::Timestamp> && IsExtractTarget<Poco::DateTime> && IsExtractTarget<std::chrono::system_clock::time_point>);
+static_assert(IsExtractTarget<Poco::UUID> && IsExtractTarget<ObjectId> && IsExtractTarget<Binary> && IsExtractTarget<MinKey>);
+static_assert(IsExtractTarget<DocumentView> && IsExtractTarget<ArrayView> && IsExtractTarget<ElementView>);
+static_assert(IsExtractTarget<std::vector<unsigned char>> && IsExtractTarget<std::vector<std::byte>> && IsExtractTarget<Poco::Buffer<unsigned char>>);
+static_assert(IsExtractTarget<std::vector<int>> && IsExtractTarget<std::vector<bool>> && IsExtractTarget<std::vector<Item>>);
+static_assert(IsExtractTarget<std::vector<std::vector<unsigned char>>>);
+static_assert(IsExtractTarget<Item> && IsExtractTarget<Node> && IsExtractTarget<Constant>);
+static_assert(IsExtractTarget<std::optional<int>> && IsExtractTarget<std::optional<DocumentView>> && IsExtractTarget<std::optional<Item>>);
 
 // Variables that it does not fill.
-static_assert(!ExtractTarget<const int>);
-static_assert(!ExtractTarget<const std::string>);
-static_assert(!ExtractTarget<char>);
-static_assert(!ExtractTarget<wchar_t>);
-static_assert(!ExtractTarget<long double>);
-static_assert(!ExtractTarget<std::span<const unsigned char>>);
-static_assert(!ExtractTarget<std::array<unsigned char, 4>>);
-static_assert(!ExtractTarget<std::chrono::time_point<std::chrono::system_clock, std::chrono::duration<double>>>);
-static_assert(!ExtractTarget<std::optional<std::optional<int>>>);
-static_assert(!ExtractTarget<std::vector<std::optional<int>>>);
-static_assert(!ExtractTarget<std::vector<std::vector<int>>>);
-static_assert(!ExtractTarget<std::vector<char>>);
-static_assert(!ExtractTarget<SubDocument>);
-static_assert(!ExtractTarget<int*>);
+static_assert(!IsExtractTarget<const int>);
+static_assert(!IsExtractTarget<const std::string>);
+static_assert(!IsExtractTarget<char>);
+static_assert(!IsExtractTarget<wchar_t>);
+static_assert(!IsExtractTarget<long double>);
+static_assert(!IsExtractTarget<std::span<const unsigned char>>);
+static_assert(!IsExtractTarget<std::array<unsigned char, 4>>);
+static_assert(!IsExtractTarget<std::chrono::time_point<std::chrono::system_clock, std::chrono::duration<double>>>);
+static_assert(!IsExtractTarget<std::optional<std::optional<int>>>);
+static_assert(!IsExtractTarget<std::vector<std::optional<int>>>);
+static_assert(!IsExtractTarget<std::vector<std::vector<int>>>);
+static_assert(!IsExtractTarget<std::vector<char>>);
+static_assert(!IsExtractTarget<SubDocument>);
+static_assert(!IsExtractTarget<int*>);
 
 
 template <typename V>

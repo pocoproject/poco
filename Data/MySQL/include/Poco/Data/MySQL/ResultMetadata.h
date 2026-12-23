@@ -65,9 +65,6 @@ public:
 	[[nodiscard]] bool isNull(std::size_t pos) const;
 		/// Returns true if value at pos is null.
 
-	void adjustColumnSizeToFit(std::size_t pos);
-		/// Expands the size allocated for column to fit the length of the data.
-
 private:
 	void freeMemory();
 

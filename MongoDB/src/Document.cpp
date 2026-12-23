@@ -14,18 +14,14 @@
 
 #include "Poco/MongoDB/Document.h"
 #include "Poco/MongoDB/Array.h"
-#include "Poco/MongoDB/Binary.h"
-#include "Poco/MongoDB/Decimal128.h"
-#include "Poco/MongoDB/JavaScriptCode.h"
-#include "Poco/MongoDB/MaxKey.h"
-#include "Poco/MongoDB/MinKey.h"
-#include "Poco/MongoDB/ObjectId.h"
-#include "Poco/MongoDB/RegularExpression.h"
 #include "Poco/BSON/Format.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
+#include <algorithm>
 #include <limits>
+#include <span>
 #include <sstream>
 #include <utility>
 
@@ -36,33 +32,17 @@ namespace Poco::MongoDB {
 namespace {
 
 
-// Servers 5.0 and later allow at most 250 nesting levels plus 20 for commands and
-// replies; 3.6 to 4.4 allowed up to 1000. Reading, writing and destroying a document
-// recurse once per level. 512 levels fit the smallest default thread stack (512 KiB,
-// macOS) in a debug build as long as the recursive frames stay small: see readValue
-// and beginDocument/endDocument.
 constexpr int BSON_MAX_DEPTH = Poco::BSON::MAX_DEPTH;
 
 
-// Below this size a linear scan for a duplicate name is faster than the index;
-// above it addElement() keeps the index current, so that building large arrays
-// is not quadratic.
-constexpr std::size_t MAX_LINEAR_SCAN_ELEMENTS = 128;
+// Below this size a linear scan for a name is faster than the index, whose nodes
+// cost an allocation each; above it addElement() keeps the index current, so that
+// building large arrays is not quadratic.
+constexpr std::size_t MAX_LINEAR_SCAN_ELEMENTS = 64;
 
 
-template <typename T>
-[[nodiscard]] Element::Ptr fixedElement(BSONReader& reader, Int32& available, std::string&& name, T value, Int32 size)
-	/// Reads a value of a fixed size with the BSONReader specialization of its type.
+[[nodiscard]] Int32 readDocumentSize(BinaryReader& reader, Int32 maxSize)
 {
-	reader.readFixed(value, available, size);
-	return new ConcreteElement<T>(std::move(name), std::move(value));
-}
-
-
-[[nodiscard]] Int32 readDocumentSize(BinaryReader& reader, Int32 maxSize, int depth)
-{
-	if (depth > BSON_MAX_DEPTH)
-		throw DataFormatException("BSON document nesting exceeds " + std::to_string(BSON_MAX_DEPTH) + " levels");
 	Int32 size = 0;
 	reader >> size;
 	if (!reader.good())
@@ -78,119 +58,35 @@ template <typename T>
 }
 
 
-[[noreturn]] void throwMisplacedEnd(const char* message, Int32 size)
+[[noreturn]] void throwReadTooDeep()
 {
-	throw DataFormatException(message + std::to_string(size));
+	throw DataFormatException("BSON document nesting exceeds " + std::to_string(BSON_MAX_DEPTH) + " levels");
 }
 
 
-[[noreturn]] void throwNestingTooDeep()
+[[nodiscard]] Int64 int64FromDouble(std::string_view name, double value)
+	/// Returns value, truncated; throws RangeException for NaN and values outside the range of Int64.
 {
-	throw InvalidArgumentException("BSON document nesting exceeds " + std::to_string(BSON_MAX_DEPTH) + " levels");
+	// -2^63 is exact in a double; the negated comparison rejects NaN.
+	constexpr double LOWER = static_cast<double>(std::numeric_limits<Int64>::min());
+	if (!(value >= LOWER && value < -LOWER))
+		throw Poco::RangeException("BSON element " + std::string(name) + " value " + Poco::NumberFormatter::format(value) + " is outside the range of Int64");
+	return static_cast<Int64>(value);
 }
 
 
-[[noreturn]] void throwNoDocument(const std::string& name)
+[[nodiscard]] Document::Ptr nestedDocument(const Element& element)
+	/// Returns the document or array that element holds, or null if it holds none.
 {
-	throw InvalidArgumentException("BSON element " + name + " holds no document");
-}
-
-
-[[nodiscard]] const Document* nestedDocument(const Element& element)
-	/// Returns the document of a document or array element, or nullptr for other types.
-{
-	const Document* nested = nullptr;
 	if (element.type() == ElementTraits<Document::Ptr>::TypeId)
-		nested = static_cast<const ConcreteElement<Document::Ptr>&>(element).value().get();
-	else if (element.type() == ElementTraits<Array::Ptr>::TypeId)
-		nested = static_cast<const ConcreteElement<Array::Ptr>&>(element).value().get();
-	else
-		return nullptr;
-	if (nested == nullptr)
-		throwNoDocument(element.name());
-	return nested;
-}
-
-
-// The size of a document is patched in once its end is known. Stream positions are
-// large objects on some platforms, so they stay out of the recursive writeImpl.
-
-
-[[nodiscard]] std::streamoff beginDocument(BinaryWriter& writer)
-	/// Writes a placeholder for the size of a document and returns where it starts.
-{
-	const std::streamoff start = writer.stream().tellp();
-	writer << static_cast<Int32>(0);
-	return start;
-}
-
-
-void endDocument(BinaryWriter& writer, std::streamoff start)
-	/// Writes the terminator of the document that starts at start, then its size.
-{
-	writer << '\0';
-	std::ostream& stream = writer.stream();
-	const std::streamoff end = stream.tellp();
-	stream.seekp(start, std::ios_base::beg);
-	writer << static_cast<Int32>(end - start);
-	stream.seekp(end, std::ios_base::beg);
+		return static_cast<const ConcreteElement<Document::Ptr>&>(element).value();
+	if (element.type() == ElementTraits<Array::Ptr>::TypeId)
+		return static_cast<const ConcreteElement<Array::Ptr>&>(element).value();
+	return nullptr;
 }
 
 
 } // namespace
-
-
-Element::Ptr Document::readValue(unsigned char type, std::string&& name, BSONReader& reader, Int32& available)
-{
-	switch (type)
-	{
-	case ElementTraits<double>::TypeId:
-		return fixedElement<double>(reader, available, std::move(name), 0.0, 8);
-	case ElementTraits<Int32>::TypeId:
-		return fixedElement<Int32>(reader, available, std::move(name), 0, 4);
-	case ElementTraits<std::string>::TypeId:
-		return new ConcreteElement<std::string>(std::move(name), reader.readString(available));
-	case ElementTraits<Binary::Ptr>::TypeId:
-		return new ConcreteElement<Binary::Ptr>(std::move(name), reader.readBinary(available));
-	case ElementTraits<ObjectId::Ptr>::TypeId:
-		return fixedElement<ObjectId::Ptr>(reader, available, std::move(name), ObjectId::Ptr(), 12);
-	case ElementTraits<bool>::TypeId:
-		return fixedElement<bool>(reader, available, std::move(name), false, 1);
-	case ElementTraits<Poco::Timestamp>::TypeId:
-		return fixedElement<Poco::Timestamp>(reader, available, std::move(name), Poco::Timestamp(0), 8);
-	case ElementTraits<BSONTimestamp>::TypeId:
-		return fixedElement<BSONTimestamp>(reader, available, std::move(name), BSONTimestamp(), 8);
-	case ElementTraits<NullValue>::TypeId:
-		return new ConcreteElement<NullValue>(std::move(name), NullValue(0));
-	case ElementTraits<RegularExpression::Ptr>::TypeId:
-		{
-			const std::string pattern = reader.readCString(available);
-			const std::string options = reader.readCString(available);
-			return new ConcreteElement<RegularExpression::Ptr>(std::move(name), new RegularExpression(pattern, options));
-		}
-	case ElementTraits<JavaScriptCode::Ptr>::TypeId:
-		{
-			JavaScriptCode::Ptr code = new JavaScriptCode();
-			code->setCode(reader.readString(available));
-			return new ConcreteElement<JavaScriptCode::Ptr>(std::move(name), std::move(code));
-		}
-	case ElementTraits<Int64>::TypeId:
-		return fixedElement<Int64>(reader, available, std::move(name), 0, 8);
-	case ElementTraits<Decimal128::Ptr>::TypeId:
-		return fixedElement<Decimal128::Ptr>(reader, available, std::move(name), Decimal128::Ptr(), 16);
-	case ElementTraits<MinKey>::TypeId:
-		return new ConcreteElement<MinKey>(std::move(name), MinKey{});
-	case ElementTraits<MaxKey>::TypeId:
-		return new ConcreteElement<MaxKey>(std::move(name), MaxKey{});
-	default:
-		{
-			std::stringstream ss;
-			ss << "Element " << name << " contains an unsupported type 0x" << std::hex << static_cast<int>(type);
-			throw Poco::NotImplementedException(ss.str());
-		}
-	//TODO: x0F -> JavaScript code with scope
-	}
-}
 
 
 Document::Document()
@@ -198,8 +94,138 @@ Document::Document()
 }
 
 
+Document::Document(const Document& other):
+	_elements(other._elements),
+	_elementSet(other._elementSet),
+	_elementSetValid(other._elementSetValid)
+{
+	// The bytes that other keeps after its level is made are kept for its own views only.
+	if (other.isEncoded())
+	{
+		_buffer = other._buffer;
+		_offset = other._offset;
+		_size = other._size;
+		_count = other._count;
+		_depthBound = other._depthBound;
+		_handedOut = other._handedOut;
+	}
+}
+
+
+Document::Document(Document&& other) noexcept:
+	_elements(std::move(other._elements)),
+	_elementSet(std::move(other._elementSet)),
+	_elementSetValid(other._elementSetValid),
+	_buffer(std::move(other._buffer)),
+	_levelBuilt(other._levelBuilt),
+	_offset(other._offset),
+	_size(other._size),
+	_count(other._count),
+	_depthBound(other._depthBound),
+	_index(std::move(other._index)),
+	_handedOut(std::move(other._handedOut))
+{
+	// A moved-from set is not guaranteed to be empty.
+	other.clear();
+}
+
+
+Document::Document(std::shared_ptr<const Poco::Buffer<char>> buffer, Poco::UInt32 offset, int depthBound):
+	_buffer(std::move(buffer)),
+	_offset(offset),
+	_depthBound(depthBound)
+{
+	if (_depthBound < 0)
+		throwReadTooDeep();
+	const BSON::DocumentView view(_buffer->begin() + _offset, _buffer->size() - _offset);
+	_size = static_cast<Poco::UInt32>(view.size());
+	// count() checks every element.
+	_count = static_cast<Poco::UInt32>(view.count());
+}
+
+
 Document::~Document()
 {
+}
+
+
+Document& Document::operator = (const Document& other)
+{
+	Document copy(other);
+	swap(copy);
+	return *this;
+}
+
+
+Document& Document::operator = (Document&& other) noexcept
+{
+	Document moved(std::move(other));
+	swap(moved);
+	return *this;
+}
+
+
+void Document::swap(Document& other) noexcept
+{
+	_elements.swap(other._elements);
+	_elementSet.swap(other._elementSet);
+	std::swap(_elementSetValid, other._elementSetValid);
+	_buffer.swap(other._buffer);
+	std::swap(_levelBuilt, other._levelBuilt);
+	std::swap(_offset, other._offset);
+	std::swap(_size, other._size);
+	std::swap(_count, other._count);
+	std::swap(_depthBound, other._depthBound);
+	_index.swap(other._index);
+	_handedOut.swap(other._handedOut);
+}
+
+
+void Document::clear() noexcept
+{
+	_elements.clear();
+	_elementSet.clear();
+	_elementSetValid = false;
+	std::vector<HandedOut>().swap(_handedOut);
+	releaseBytes();
+	_depthBound = BSON_MAX_DEPTH;
+}
+
+
+void Document::elementNames(std::vector<std::string>& keys) const
+{
+	keys.reserve(keys.size() + size());
+	if (isEncoded())
+	{
+		for (const BSON::ElementView element: encodedView())
+			keys.emplace_back(element.name());
+		return;
+	}
+	for (const auto& elem : _elements)
+	{
+		keys.push_back(elem->name());
+	}
+}
+
+
+bool Document::exists(const std::string& name) const noexcept
+{
+	if (isEncoded())
+	{
+		// Without allocating: the index is used only if it is there.
+		if (_index != nullptr && !_index->byName.empty())
+			return findIndexed(name).has_value();
+		return encodedView().find(name).has_value();
+	}
+	return std::ranges::any_of(_elements, ElementFindByName(name));
+}
+
+
+const Document::LinearContainer& Document::elements() const
+{
+	if (isEncoded())
+		buildLevel();
+	return _elements;
 }
 
 
@@ -224,6 +250,13 @@ void Document::rebuildElementSet() const
 
 Element::Ptr Document::get(const std::string& name) const
 {
+	if (isEncoded())
+		buildLevel();
+	if (_elements.size() < MAX_LINEAR_SCAN_ELEMENTS)
+	{
+		const auto it = std::find_if(_elements.begin(), _elements.end(), ElementFindByName(name));
+		return it != _elements.end() ? *it : nullptr;
+	}
 	if (!_elementSetValid)
 	{
 		rebuildElementSet();
@@ -237,6 +270,9 @@ Element::Ptr Document::get(const std::string& name) const
 
 Int64 Document::getInteger(const std::string& name) const
 {
+	if (isEncoded())
+		return integerValue(encodedElement(name), name);
+
 	Element::Ptr element = get(name);
 	if (element.isNull()) throw Poco::NotFoundException(name);
 
@@ -244,12 +280,7 @@ Int64 Document::getInteger(const std::string& name) const
 	{
 		// Type is already verified, static_cast is safe and ~10x faster than dynamic_cast
 		auto* concrete = static_cast<ConcreteElement<double>*>(element.get());
-		const double value = concrete->value();
-		// -2^63 is exact in a double; the negated comparison rejects NaN.
-		constexpr double LOWER = static_cast<double>(std::numeric_limits<Int64>::min());
-		if (!(value >= LOWER && value < -LOWER))
-			throw Poco::RangeException("BSON element " + name + " value " + Poco::NumberFormatter::format(value) + " is outside the range of Int64");
-		return static_cast<Int64>(value);
+		return int64FromDouble(name, concrete->value());
 	}
 	else if (ElementTraits<Int32>::TypeId == element->type())
 	{
@@ -275,63 +306,171 @@ Int32 Document::read(BinaryReader& reader, Int32 maxSize)
 {
 	// BSON is little-endian; the reader's byte order is not used, as in write().
 	BinaryReader le(reader.stream(), BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-	return readImpl(le, maxSize, 0);
+	const Int32 size = readDocumentSize(le, maxSize);
+	auto bytes = std::make_shared<Poco::Buffer<char>>(static_cast<std::size_t>(size));
+	char* pElements = BSON::Impl::storeLittleEndian(bytes->begin(), size);
+	le.readRaw(pElements, static_cast<std::streamsize>(size - BSON::Impl::INT32_SIZE));
+	if (!le.good())
+		throw DataFormatException("Truncated BSON document");
+
+	Document document(std::move(bytes), 0, BSON_MAX_DEPTH);
+	if (empty())
+	{
+		*this = std::move(document);
+		return size;
+	}
+
+	LinearContainer elements = document.readElements();
+	detachBytes();
+	_elements.reserve(_elements.size() + elements.size());
+	_elements.insert(_elements.end(), elements.begin(), elements.end());
+	_elementSetValid = false;
+	return size;
 }
 
 
-Int32 Document::readImpl(BinaryReader& reader, Int32 maxSize, int depth)
+Int64 Document::integerValue(const std::optional<BSON::ElementView>& element, const std::string& name)
 {
-	const Int32 size = readDocumentSize(reader, maxSize, depth);
-	BSONReader bsonReader(reader);
-
-	// Set will be built lazily on first get() call
-	_elementSetValid = false;
-
-	// Bytes of the element list; the terminating 0x00 is read separately.
-	Int32 available = size - BSON_MIN_DOCUMENT_SIZE;
-	while (available > 0)
+	if (!element.has_value())
+		throw Poco::NotFoundException(name);
+	switch (element->type())
 	{
-		const unsigned char type = bsonReader.readByte();
-		--available;
-		if (type == '\0')
-			throwMisplacedEnd("BSON document ends before its declared size ", size);
-
-		std::string name = bsonReader.readCString(available);
-		if (type == ElementTraits<Document::Ptr>::TypeId)
-		{
-			Document::Ptr doc = new Document;
-			available -= doc->readImpl(reader, available, depth + 1);
-			_elements.push_back(Element::Ptr(new ConcreteElement<Document::Ptr>(std::move(name), std::move(doc))));
-		}
-		else if (type == ElementTraits<Array::Ptr>::TypeId)
-		{
-			Array::Ptr array = new Array;
-			available -= static_cast<Document&>(*array).readImpl(reader, available, depth + 1);
-			_elements.push_back(Element::Ptr(new ConcreteElement<Array::Ptr>(std::move(name), std::move(array))));
-		}
-		else
-		{
-			_elements.push_back(readValue(type, std::move(name), bsonReader, available));
-		}
+	case BSON::ElementType::DOUBLE:
+		return int64FromDouble(name, element->extract<double>());
+	case BSON::ElementType::INT32:
+		return element->extract<Int32>();
+	case BSON::ElementType::INT64:
+		return element->extract<Int64>();
+	default:
+		throw Poco::BadCastException("Invalid type mismatch!");
 	}
+}
 
-	if (bsonReader.readByte() != '\0')
-		throwMisplacedEnd("BSON document is not terminated at its declared size ", size);
 
-	return size;
+BSON::DocumentView Document::encodedView() const
+{
+	return BSON::DocumentView(_buffer->begin() + _offset, _size);
+}
+
+
+const Document::LinearContainer& Document::readableElements(LinearContainer& scratch) const
+{
+	if (!isEncoded())
+		return _elements;
+	scratch = readElements();
+	return scratch;
+}
+
+
+// T is not constrained: compilers differ in whether an exported symbol name contains the constraint.
+template<typename T>
+std::optional<T> Document::decode(const BSON::ElementView& element)
+{
+	if constexpr (std::same_as<T, NullValue>)
+	{
+		if (element.type() != BSON::ElementType::NULL_VALUE)
+			return std::nullopt;
+		// The value that the Element of a null holds.
+		return NullValue(0);
+	}
+	else
+	{
+		if (!element.isType<T>())
+			return std::nullopt;
+		return element.extract<T>();
+	}
+}
+
+
+template MongoDB_API std::optional<double> Document::decode<double>(const BSON::ElementView& element);
+template MongoDB_API std::optional<std::string> Document::decode<std::string>(const BSON::ElementView& element);
+template MongoDB_API std::optional<std::string_view> Document::decode<std::string_view>(const BSON::ElementView& element);
+template MongoDB_API std::optional<bool> Document::decode<bool>(const BSON::ElementView& element);
+template MongoDB_API std::optional<Int32> Document::decode<Int32>(const BSON::ElementView& element);
+template MongoDB_API std::optional<Int64> Document::decode<Int64>(const BSON::ElementView& element);
+template MongoDB_API std::optional<Poco::Timestamp> Document::decode<Poco::Timestamp>(const BSON::ElementView& element);
+template MongoDB_API std::optional<BSONTimestamp> Document::decode<BSONTimestamp>(const BSON::ElementView& element);
+template MongoDB_API std::optional<NullValue> Document::decode<NullValue>(const BSON::ElementView& element);
+template MongoDB_API std::optional<BSON::MinKey> Document::decode<BSON::MinKey>(const BSON::ElementView& element);
+template MongoDB_API std::optional<BSON::MaxKey> Document::decode<BSON::MaxKey>(const BSON::ElementView& element);
+
+
+void Document::releaseBytes() noexcept
+{
+	poco_assert_dbg (_handedOut.empty());
+	_buffer.reset();
+	_levelBuilt = false;
+	_offset = 0;
+	_size = 0;
+	_count = 0;
+	_index.reset();
+}
+
+
+void Document::detachBytes()
+{
+	if (isEncoded())
+		buildLevel();
+	releaseBytes();
+}
+
+
+void Document::ownBytes()
+{
+	if (isEncoded())
+	{
+		// A document handed out may hold other bytes.
+		if (_handedOut.empty() && _offset == 0 && _size == _buffer->size() && _buffer.use_count() == 1)
+			return;
+		auto bytes = std::make_shared<Poco::Buffer<char>>(_size);
+		std::copy_n(_buffer->begin() + _offset, _size, bytes->begin());
+		moveToBytes(bytes, _offset);
+		return;
+	}
+	releaseBytes();
+	for (const auto& element: _elements)
+	{
+		if (Document::Ptr document = nestedDocument(*element); document != nullptr)
+			document->ownBytes();
+	}
+}
+
+
+void Document::moveToBytes(const std::shared_ptr<const Poco::Buffer<char>>& bytes, Poco::UInt32 start)
+{
+	const std::shared_ptr<const Poco::Buffer<char>> previous = std::exchange(_buffer, bytes);
+	_offset -= start;
+	// Its views refer to the previous bytes.
+	_index.reset();
+	for (HandedOut& handed: _handedOut)
+	{
+		Document* pDocument = handed.document.get();
+		// Documents that share the objects they handed out reach the same one more than once.
+		if (pDocument == nullptr || pDocument->_buffer == bytes)
+			continue;
+		// A caller may have changed it, given it its own bytes or assigned another document to it.
+		if (pDocument->isEncoded() && pDocument->_buffer == previous && pDocument->_offset >= start &&
+			pDocument->_offset - start + pDocument->_size <= bytes->size())
+			pDocument->moveToBytes(bytes, start);
+		else
+			pDocument->ownBytes();
+	}
 }
 
 
 std::string Document::toString(int indent) const
 {
+	LinearContainer scratch;
+	const LinearContainer& elements = readableElements(scratch);
+
 	std::ostringstream oss;
 	oss << '{';
 
 	if (indent > 0) oss << std::endl;
 
-	for (auto it = _elements.begin(); it != _elements.end(); ++it)
+	for (auto it = elements.begin(); it != elements.end(); ++it)
 	{
-		if (it != _elements.begin())
+		if (it != elements.begin())
 		{
 			oss << ',';
 			if (indent > 0) oss << std::endl;
@@ -367,37 +506,17 @@ std::string Document::toString(int indent) const
 
 void Document::write(BinaryWriter& writer) const
 {
-	// One stream for all levels, so that nested documents are not copied level by level.
-	std::stringstream stream;
-	BinaryWriter streamWriter(stream, BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	writeImpl(streamWriter, 0);
-	writer.writeRaw(stream.str());
-}
-
-
-void Document::writeImpl(BinaryWriter& writer, int depth) const
-{
-	if (depth > BSON_MAX_DEPTH)
-		throwNestingTooDeep();
-
-	const std::streamoff start = beginDocument(writer);
-	for (const auto& element : _elements)
-	{
-		writer << static_cast<unsigned char>(element->type());
-		BSONWriter(writer).writeCString(element->name());
-		// Nested documents are written here: their elements do not know the depth.
-		const Document* nested = nestedDocument(*element);
-		if (nested != nullptr)
-			nested->writeImpl(writer, depth + 1);
-		else
-			element->write(writer);
-	}
-	endDocument(writer, start);
+	BSON::Writer bsonWriter;
+	write(bsonWriter);
+	const std::span<const char> bytes = bsonWriter.bytes();
+	writer.writeRaw(bytes.data(), static_cast<std::streamsize>(bytes.size()));
 }
 
 
 void Document::reserve(std::size_t size)
 {
+	if (isEncoded())
+		buildLevel();
 	_elements.reserve(size);
 	// Note: std::set doesn't support reserve()
 }
@@ -405,6 +524,7 @@ void Document::reserve(std::size_t size)
 
 Document& Document::addElement(Element::Ptr element)
 {
+	detachBytes();
 	const std::string& name = element->name();
 
 	if (_elements.size() < MAX_LINEAR_SCAN_ELEMENTS)
@@ -446,10 +566,13 @@ Document& Document::addElement(Element::Ptr element)
 
 bool Document::remove(const std::string& name)
 {
+	if (isEncoded())
+		buildLevel();
 	// Linear scan to find element
 	auto it = std::find_if(_elements.begin(), _elements.end(), ElementFindByName(name));
 	if (it == _elements.end())
 		return false;
+	releaseBytes();
 
 	if (_elementSetValid)
 	{

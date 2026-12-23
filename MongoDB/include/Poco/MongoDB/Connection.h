@@ -165,25 +165,35 @@ public:
 		/// Sends a request to the MongoDB server and receives the response
 		/// using OP_MSG wire protocol.
 		///
-		/// Throws IOException if the request cannot be sent.
+		/// Throws IOException if the request cannot be sent or the response cannot
+		/// be received, also after a timeout, which is nested in it. Throws the
+		/// exceptions of OpMsgMessage::send() for a request that is rejected before
+		/// anything is written, such as InvalidArgumentException.
 		///
 		/// The connection is closed if the request cannot be sent, or if the
 		/// response cannot be received or is malformed, so that the rest of it
-		/// is not read as the next response. It stays open when the response is
-		/// complete but holds an unsupported element type.
+		/// is not read as the next response. It stays open when the request is
+		/// rejected, and when the response is complete but holds an unsupported
+		/// element type.
 
 	void sendRequest(OpMsgMessage& request);
 		/// Sends an unacknowledged request to the MongoDB server using
 		/// OP_MSG wire protocol.
 		/// No response is sent by the server.
 		///
-		/// Throws IOException if the request cannot be sent; the connection is
-		/// closed in that case.
+		/// Throws IOException, also after a timeout, if the request cannot be sent, and
+		/// closes the connection. Throws InvalidArgumentException before anything is
+		/// written for a request that would get a reply (no MSG_MORE_TO_COME and not a
+		/// write command set with OpMsgMessage::setCommandName()), and the exceptions of
+		/// OpMsgMessage::send(); the connection stays open then.
 
 	void readResponse(OpMsgMessage& response);
 		/// Reads additional response data when previous message's flag moreToCome
 		/// indicates that server will send more data.
 		/// NOTE: See comments in OpMsgCursor code.
+		///
+		/// Throws IOException if the response cannot be received, also after a
+		/// timeout, which is nested in it.
 		///
 		/// The connection is closed if the response cannot be received or is
 		/// malformed, but not for an unsupported element type.

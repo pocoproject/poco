@@ -33,6 +33,9 @@ public:
 	void testHostByNameEmbeddedNul();
 	void testAIError();
 	void testHostEntryMoveNoexcept();
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	void testNetworkInitialization();
+#endif
 
 	void setUp() override;
 	void tearDown() override;

@@ -431,11 +431,11 @@ protected:
 	[[nodiscard]] void* resolveSourceLogger(const std::string& source);
 		/// Returns the Quill logger (quill::Logger*) to use for a message with the
 		/// given source. When this FastLogger is used as a Poco::Logger channel,
-		/// each distinct source is routed to its own Quill logger (named after the
+		/// each distinct source is routed to its own Quill logger (showing the
 		/// source, sharing the configured sinks and format) so the %s/%(logger)
 		/// field is preserved. Falls back to this FastLogger's own Quill logger when
-		/// the message has no source or no channel has been configured. A source
-		/// that starts with the character \x01 is shown with the FastLogger's name.
+		/// the message has no source or no channel has been configured, and for a
+		/// source that forms a % followed by ( in the pattern, which Quill cannot show.
 
 	[[nodiscard]] static std::string formatImpl(const std::string& fmt, int argc, std::string argv[]);
 	[[nodiscard]] static FastLogger& parent(const std::string& name);
