@@ -28,7 +28,10 @@ public:
 	void testServerMetadataDiscovery();
 	void testIssuerEndingInSlash();
 	void testEscapesInMetadataURLs();
+	void testQueryInMetadataURLs();
 	void testResourceCoversEndpoint();
+	void testMetadataUnavailable();
+	void testMetadataBehindGateway();
 	void testMetadataRefused();
 	void testChallenges();
 	void testRegistration();
@@ -89,6 +92,7 @@ public:
 	void testAuthorizationResponseWithoutState();
 	void testCodeNotShown();
 	void testMetadataFailureText();
+	void testQueryNotShown();
 	void testEndpointRedacted();
 	void testLastChallengeReported();
 	void testRequireIssuer();
@@ -104,6 +108,7 @@ public:
 	void testRenewalFails();
 	void testRenewalAfterFailure();
 	void testRenewalMetadata();
+	void testRenewalOtherServer();
 	void testRenewalDeadline();
 	void testRenewalDuringSignIn();
 	void testRenewalBetweenSignIns();

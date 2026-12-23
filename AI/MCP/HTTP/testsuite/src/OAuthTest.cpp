@@ -224,8 +224,8 @@ namespace
 			/// How long every answer takes that is not one of the MCP
 			/// endpoint, in milliseconds.
 		std::map<std::string, int> metadataStatus;
-			/// The status of GET answers by path, with an empty object, in place
-			/// of the metadata or a 404.
+			/// The status of GET answers by path, or by path and query, with an
+			/// empty object, in place of the metadata or a 404.
 		std::string tokenType = "Bearer";
 		bool issuesAccessToken = true;
 			/// The answer of the token endpoint names an access token.
@@ -373,8 +373,8 @@ namespace
 			/// The tokens of the requests to the MCP endpoint; empty for a
 			/// request without one.
 		std::vector<std::string> fetched;
-			/// The paths of the GET requests as they were sent, in their
-			/// order.
+			/// The paths of the GET requests as they were sent, with their
+			/// queries, in their order.
 		std::vector<std::string> authorizationHeaders;
 			/// The Authorization headers of requests not to the MCP endpoint;
 			/// empty for a request without one.
@@ -500,11 +500,14 @@ namespace
 					Poco::FastMutex::ScopedLock lock(mutex);
 					trickles = settings.trickles;
 					cut = settings.cutsMetadata;
-					if (settings.metadataStatus.contains(path)) status = settings.metadataStatus.at(path);
-					fetched.push_back(path);
+					for (const std::string& served: {path, request.getURI()})
+					{
+						if (settings.metadataStatus.contains(served)) status = settings.metadataStatus.at(served);
+					}
+					fetched.push_back(request.getURI());
 					for (const std::string& served: settings.resourceMetadataPaths)
 					{
-						if (path == served) json = resourceMetadata();
+						if (path == served || request.getURI() == served) json = resourceMetadata();
 					}
 					for (const std::string& served: settings.metadataPaths)
 					{
@@ -1069,6 +1072,49 @@ void OAuthTest::testEscapesInMetadataURLs()
 }
 
 
+void OAuthTest::testQueryInMetadataURLs()
+{
+	// The query of the endpoint goes into its well-known URL (RFC 9728,
+	// section 3.1). A server that has no metadata there is asked without the
+	// query, and then without the path.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	struct Case
+	{
+		std::string endpoint;
+		std::vector<std::string> fetched;
+	};
+	const Case cases[] = {
+		{"/mcp?tenant=a%2Fb", {wellKnown + "/mcp?tenant=a%2Fb"}},
+		{"/mcp?tenant=1", {wellKnown + "/mcp?tenant=1", wellKnown + "/mcp"}},
+		{"/mcp?tenant=1", {wellKnown + "/mcp?tenant=1", wellKnown + "/mcp", wellKnown}},
+		{"/?tenant=1", {wellKnown + "?tenant=1"}},
+		{"?tenant=1", {wellKnown + "?tenant=1", wellKnown}},
+		{"", {wellKnown}}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		const std::string endpoint = host.base() + testCase.endpoint;
+		host.set([&testCase, &endpoint](Settings& settings)
+		{
+			settings.resource = endpoint;
+			settings.resourceMetadataPaths = {testCase.fetched.back()};
+			for (const std::string& path: testCase.fetched) settings.metadataStatus[path] = 404;
+			settings.metadataStatus.erase(testCase.fetched.back());
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(endpoint), params, host.handler());
+		oauth.authorize(401, "Bearer scope=\"read\"");
+		assertEqual(std::string("token-1"), oauth.accessToken());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(testCase.fetched.size() + 1, host.fetched.size());
+		assertTrue(std::equal(testCase.fetched.begin(), testCase.fetched.end(), host.fetched.begin()));
+		assertEqual(endpoint, host.authorizations[0]["resource"]);
+	}
+}
+
+
 void OAuthTest::testResourceCoversEndpoint()
 {
 	// The resource of the metadata is the endpoint, or one it lies under by
@@ -1123,6 +1169,94 @@ void OAuthTest::testResourceCoversEndpoint()
 		}
 		if (taken != testCase.taken) fail("the endpoint " + testCase.endpoint + " and the resource " + testCase.resource);
 	}
+}
+
+
+void OAuthTest::testMetadataUnavailable()
+{
+	// The URL that gave the metadata is out of order for a while: the metadata
+	// at the next one may be for another resource, for which the refresh token
+	// is not good.
+	const std::string wellKnown("/.well-known/oauth-protected-resource/mcp");
+	const std::string challenge("Bearer scope=\"read\"");
+	for (const int status: {408, 429, 500, 502, 503, 504})
+	{
+		AuthorizationHost host;
+		host.set([&wellKnown](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.resourceMetadataPaths = {wellKnown};
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint() + "?tenant=1"), params, host.handler());
+		oauth.authorize(401, challenge);
+		host.set([&wellKnown, status](Settings& settings) { settings.metadataStatus[wellKnown + "?tenant=1"] = status; });
+		std::string failure;
+		try
+		{
+			oauth.authorize(401, challenge, "token-1");
+		}
+		catch (const OAuthException& exc)
+		{
+			failure = exc.displayText();
+		}
+		assertTrue(failure.find("HTTP " + std::to_string(status)) != std::string::npos);
+		assertEqual(std::string("refresh-1"), oauth.tokens().refreshToken);
+		{
+			Poco::FastMutex::ScopedLock lock(host.mutex);
+			assertEqual(std::size_t(1), host.tokenRequests.size());
+		}
+		host.set([](Settings& settings) { settings.metadataStatus.clear(); });
+		oauth.authorize(401, challenge, "token-1");
+		assertEqual(std::string("token-2"), oauth.accessToken());
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testMetadataBehindGateway()
+{
+	// A gateway may answer 503 for every URL it does not know: the client goes
+	// on to the URL that has the metadata, for a sign-in and for a refresh.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	const std::string challenge("Bearer scope=\"read\"");
+	AuthorizationHost host;
+	host.set([&wellKnown](Settings& settings)
+	{
+		settings.refreshTokens = true;
+		settings.resourceMetadataPaths = {wellKnown};
+		settings.metadataStatus[wellKnown + "/mcp"] = 503;
+	});
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	OAuthClient oauth(Poco::URI(host.endpoint()), params, host.handler());
+	oauth.authorize(401, challenge);
+	assertEqual(std::string("token-1"), oauth.accessToken());
+	oauth.authorize(401, challenge, "token-1");
+	assertEqual(std::string("token-2"), oauth.accessToken());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+
+	// The gateway comes to know the other URL, and later knows it no more: a
+	// client without a refresh token has none to lose.
+	host.set([&wellKnown](Settings& settings)
+	{
+		settings.refreshTokens = false;
+		settings.resourceMetadataPaths = {wellKnown, wellKnown + "/mcp"};
+		settings.metadataStatus.clear();
+	});
+	oauth.forget();
+	oauth.authorize(401, challenge);
+	assertEqual(std::string("token-3"), oauth.accessToken());
+	host.set([&wellKnown](Settings& settings) { settings.metadataStatus[wellKnown + "/mcp"] = 503; });
+	oauth.authorize(401, challenge, "token-3");
+	assertEqual(std::string("token-4"), oauth.accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.authorizations.size());
 }
 
 
@@ -3572,8 +3706,8 @@ void OAuthTest::testAnswerCutShort()
 void OAuthTest::testResourceOfEndpoint()
 {
 	// Metadata that names no resource: the token is asked for the endpoint,
-	// without the parts of its URL that name no resource, and that may hold
-	// what the authorization server is not to see.
+	// without the parts of its URL that may hold what the authorization
+	// server is not to see.
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.namesResource = false; });
 	Poco::URI endpoint(host.endpoint());
@@ -3762,6 +3896,53 @@ void OAuthTest::testMetadataFailureText()
 		assertTrue(text.find(host.base() + "/.well-known/oauth-authorization-server: no metadata (HTTP 404); ") != std::string::npos);
 		assertTrue(text.find(host.base() + "/.well-known/openid-configuration: no metadata (HTTP 404)") != std::string::npos);
 	}
+}
+
+
+void OAuthTest::testQueryNotShown()
+{
+	// The query of the endpoint goes into the well-known URL. It may hold a
+	// key, and the server may repeat it in the URLs it names: no exception
+	// shows it.
+	AuthorizationHost host;
+	const auto failureOf = [this, &host](const std::string& challenge)
+	{
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint() + "?key=secret"), params, host.handler());
+		try
+		{
+			oauth.authorize(401, challenge);
+		}
+		catch (const OAuthException& exc)
+		{
+			assertTrue(exc.displayText().find("secret") == std::string::npos);
+			return exc.displayText();
+		}
+		return std::string();
+	};
+	struct Case
+	{
+		std::string resource;
+		std::string text;
+	};
+	const Case cases[] = {
+		{"https://mcp.example.com/mcp?key=secret", "for another resource: https://mcp.example.com/mcp?..."},
+		{host.endpoint() + "?key=secret&more=1", "for another resource: " + host.endpoint() + "?..."},
+		{"https://mcp.example.com:99999/mcp?key=secret", "not a URL: https://mcp.example.com:99999/mcp"}
+	};
+	for (const Case& testCase: cases)
+	{
+		host.set([&testCase](Settings& settings) { settings.resource = testCase.resource; });
+		assertTrue(failureOf("Bearer").find(testCase.text) != std::string::npos);
+	}
+	assertTrue(failureOf("Bearer resource_metadata=\"http://192.0.2.1/metadata?key=secret\"").find("http://192.0.2.1/metadata?...") != std::string::npos);
+	assertTrue(failureOf("Bearer resource_metadata=\"http://192.0.2.1:99999/metadata?key=secret\"").find("http://192.0.2.1:99999/metadata") != std::string::npos);
+
+	// The URL with the query, and the same without it.
+	host.set([](Settings& settings) { settings.resourceMetadataPaths = {"/elsewhere"}; });
+	const std::string url = host.base() + "/.well-known/oauth-protected-resource/mcp";
+	assertTrue(failureOf("Bearer").find(url + "?...: no metadata (HTTP 404); " + url + ": no metadata (HTTP 404)") != std::string::npos);
 }
 
 
@@ -4120,6 +4301,46 @@ void OAuthTest::testRenewalMetadata()
 }
 
 
+void OAuthTest::testRenewalOtherServer()
+{
+	// A client that is given its tokens after a restart does not know which URL
+	// had the metadata. The first one is out of order, and the next one names
+	// another authorization server: the renewal leaves the tokens and the
+	// client id, which are good again when the first one is back.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pFirst = expiredClient(host);
+	const std::shared_ptr<OAuthClient> pLater = host.oauth();
+	pLater->setTokens(pFirst->tokens());
+	pLater->setRegisteredClient(pFirst->registeredClient());
+	host.set([&wellKnown](Settings& settings)
+	{
+		settings.anonymous = true;
+		settings.resourceMetadataPaths = {wellKnown};
+		settings.metadataStatus[wellKnown + "/mcp"] = 503;
+		settings.issuerPath = "/other";
+		settings.metadataPaths = {"/.well-known/oauth-authorization-server/other"};
+	});
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(pLater);
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::string("refresh-1"), pLater->tokens().refreshToken);
+	assertEqual(std::string("dynamic-1"), pLater->registeredClient().clientId);
+
+	host.set([](Settings& settings)
+	{
+		settings = Settings();
+		settings.refreshTokens = true;
+	});
+	assertEqual(std::size_t(1), client.listTools().size());
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::string(""), host.bearers.front());
+	assertEqual(std::size_t(1), host.authorizations.size());
+	assertEqual(std::string("refresh_token"), host.tokenRequests.back()["grant_type"]);
+}
+
+
 void OAuthTest::testRenewalDeadline()
 {
 	// A renewal makes three requests. Each takes less than the timeout here,
@@ -4374,7 +4595,10 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testServerMetadataDiscovery);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerEndingInSlash);
 	CppUnit_addTest(pSuite, OAuthTest, testEscapesInMetadataURLs);
+	CppUnit_addTest(pSuite, OAuthTest, testQueryInMetadataURLs);
 	CppUnit_addTest(pSuite, OAuthTest, testResourceCoversEndpoint);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataUnavailable);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataBehindGateway);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testChallenges);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistration);
@@ -4435,6 +4659,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponseWithoutState);
 	CppUnit_addTest(pSuite, OAuthTest, testCodeNotShown);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataFailureText);
+	CppUnit_addTest(pSuite, OAuthTest, testQueryNotShown);
 	CppUnit_addTest(pSuite, OAuthTest, testEndpointRedacted);
 	CppUnit_addTest(pSuite, OAuthTest, testLastChallengeReported);
 	CppUnit_addTest(pSuite, OAuthTest, testRequireIssuer);
@@ -4450,6 +4675,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalFails);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalAfterFailure);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadata);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalOtherServer);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalDeadline);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalDuringSignIn);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalBetweenSignIns);

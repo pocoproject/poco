@@ -59,10 +59,16 @@ class AIMCPHTTP_API OAuthClient
 	///
 	///   - It reads the protected resource metadata of the server (RFC
 	///     9728), from the URL the WWW-Authenticate header of the answer
-	///     names, or else from the well-known URLs of the endpoint. The
+	///     names, or else from the well-known URLs of the endpoint, first
+	///     the one with its query. If the URL that gave this client the
+	///     metadata before is out of order, and the client has a refresh
+	///     token, the authorization ends and leaves it: the next URL may
+	///     have the metadata of another resource. After forget(), or
+	///     without a refresh token, the client goes on to that URL. The
 	///     resource the metadata names must be the endpoint, or one it lies
-	///     under. Metadata without a resource is taken as that of the
-	///     endpoint, although RFC 9728, section 3.3, has a client refuse it.
+	///     under, with no parameter in its query that the endpoint lacks.
+	///     Metadata without a resource is taken as that of the endpoint,
+	///     although RFC 9728, section 3.3, has a client refuse it.
 	///   - It reads the metadata of the first authorization server the
 	///     resource names (RFC 8414, or OpenID Connect Discovery), whose
 	///     issuer must be the one the resource named, and which must support
@@ -93,7 +99,11 @@ class AIMCPHTTP_API OAuthClient
 	///     authorization and leaves the refresh token for the next one.
 	///
 	/// Every request to the authorization server names the MCP server as
-	/// the resource the token is for (RFC 8707). The scopes asked for are
+	/// the resource the token is for (RFC 8707), as the metadata names it. A
+	/// server may name itself with the query of the endpoint, which then
+	/// goes to the authorization server and into the authorization URL: a
+	/// key for the MCP server belongs in a header, which a request hook of
+	/// the HTTPClient adds, and not in the query. The scopes asked for are
 	/// those the server names in its WWW-Authenticate header, or else those
 	/// its metadata lists; for a token whose scope did not suffice, those of
 	/// the token as well.
@@ -392,7 +402,7 @@ private:
 		/// Finds the authorization server, the resource and the scopes, and
 		/// sets them in the flow. Returns what the client has for that
 		/// server.
-	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Flow& flow, const Challenge& challenge) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Flow& flow, const Challenge& challenge);
 	[[nodiscard]] Server serverMetadata(const Flow& flow, const std::string& issuer) const;
 	void requireCurrent(const Flow& flow) const;
 		/// Throws if forget(), setTokens() or setRegisteredClient() has been
@@ -424,6 +434,9 @@ private:
 	std::string _resourceMetadata;
 		/// Where the server last said its resource metadata is; empty for the
 		/// well-known URLs. Used with _flowMutex locked.
+	Poco::URI _metadataURL;
+		/// The URL that gave the resource metadata the last time. Used with
+		/// _flowMutex locked.
 	Poco::UInt64 _generation = 0;
 		/// Counts what the application changes. An authorization or a renewal
 		/// keeps its result only if the count is still that of its beginning.

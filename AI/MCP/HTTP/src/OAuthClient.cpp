@@ -497,17 +497,53 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::JSON::Object::Ptr document(const OAuthClient::Params& params, const Poco::URI& uri, const Poco::Clock& deadline, std::string& failure)
-		/// The JSON object at a URL, or null; then appends the redacted URL
-		/// and the reason to failure, separated by "; ".
+	[[nodiscard]] std::string shown(const Poco::URI& uri)
+		/// The redacted URL for an exception, with "?..." for its query.
+	{
+		return Impl::excerpt(redacted(uri), ERROR_EXCERPT) + (uri.getRawQuery().empty() ? "" : "?...");
+	}
+
+
+	[[nodiscard]] std::string shown(const std::string& text)
+		/// A text that is not a URL, up to its query.
+	{
+		return Impl::excerpt(text.substr(0, text.find('?')), ERROR_EXCERPT);
+	}
+
+
+	[[nodiscard]] bool isPassing(int status)
+		/// Returns true if the server is out of order, or asks the client to
+		/// come back later.
+	{
+		return status >= static_cast<int>(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR)
+			|| status == static_cast<int>(Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT)
+			|| status == static_cast<int>(Poco::Net::HTTPResponse::HTTP_TOO_MANY_REQUESTS);
+	}
+
+
+	struct Misses
+		/// The URLs that gave no metadata.
+	{
+		std::string text;
+			/// Each URL and the reason, separated by "; ".
+		bool passing = false;
+			/// The last of them may have the metadata later.
+	};
+
+
+	[[nodiscard]] Poco::JSON::Object::Ptr document(const OAuthClient::Params& params, const Poco::URI& uri, const Poco::Clock& deadline, Misses& misses)
+		/// The JSON object at a URL, or null; then the URL is one of the
+		/// misses.
 	{
 		Request request;
 		request.uri = uri;
+		misses.passing = false;
 		Poco::JSON::Object::Ptr pDocument;
 		std::string reason;
 		try
 		{
 			const Answer answer = send(params, request, deadline);
+			misses.passing = isPassing(answer.status);
 			if (answer.status == static_cast<int>(Poco::Net::HTTPResponse::HTTP_NOT_FOUND)) reason = "no metadata (HTTP 404)";
 			else if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK)) reason = "HTTP " + Poco::NumberFormatter::format(answer.status);
 			else
@@ -523,8 +559,8 @@ namespace
 		}
 		if (pDocument == nullptr)
 		{
-			if (!failure.empty()) failure += "; ";
-			failure += Impl::excerpt(redacted(uri), ERROR_EXCERPT) + ": " + reason;
+			if (!misses.text.empty()) misses.text += "; ";
+			misses.text += shown(uri) + ": " + reason;
 		}
 		return pDocument;
 	}
@@ -549,8 +585,7 @@ namespace
 	{
 		return status >= static_cast<int>(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST)
 			&& status < static_cast<int>(Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR)
-			&& status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT)
-			&& status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_TOO_MANY_REQUESTS);
+			&& !isPassing(status);
 	}
 
 
@@ -922,11 +957,11 @@ Poco::URI OAuthClient::locate(const std::string& url, const std::string& what) c
 	}
 	catch (const Poco::SyntaxException&)
 	{
-		throw OAuthException(what + " is not a URL", Impl::excerpt(url, ERROR_EXCERPT));
+		throw OAuthException(what + " is not a URL", shown(url));
 	}
 	if (!allowed(uri))
 	{
-		throw OAuthException(what + " is not a URL the client goes to for this endpoint: it must be https, of the local host only for an endpoint there, and of a private network only for an endpoint there or with Params::privateNetwork set", Impl::excerpt(url, ERROR_EXCERPT));
+		throw OAuthException(what + " is not a URL the client goes to for this endpoint: it must be https, of the local host only for an endpoint there, and of a private network only for an endpoint there or with Params::privateNetwork set", shown(uri));
 	}
 	return uri;
 }
@@ -1041,7 +1076,8 @@ OAuthClient::Held OAuthClient::discover(Flow& flow, const Challenge& challenge, 
 	}
 	flow.server = serverMetadata(flow, issuers.front());
 	flow.resource = text(pResource, "resource");
-	// The endpoint, without what names no resource and may be a secret.
+	// Metadata that names none: the endpoint without its query, which may
+	// hold a secret.
 	if (flow.resource.empty()) flow.resource = redacted(_endpoint);
 
 	const Held held = heldFor(flow, refusedToken);
@@ -1068,6 +1104,11 @@ OAuthClient::Held OAuthClient::heldFor(const Flow& flow, const std::string& refu
 	requireCurrent(flow);
 	if (_tokens.issuer != flow.server.issuer)
 	{
+		// A renewal leaves the tokens: the metadata may be that of another
+		// resource while the URL of the right one is out of order. If the
+		// server has moved, the authorization it asks for drops them.
+		if (flow.deadline) throw OAuthException("The tokens are from another authorization server");
+
 		// Tokens of another authorization server are of no use here, and their
 		// refresh token must not be shown to this one.
 		_tokens = Tokens();
@@ -1095,11 +1136,13 @@ std::string OAuthClient::scopesFor(const std::vector<std::string>& requested, co
 }
 
 
-Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Challenge& challenge) const
+Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Challenge& challenge)
 {
 	// From the URL the server names, or else from the well-known URL for the
-	// path of the endpoint, and then from that of its host. An escape in the
-	// path is part of the name: "%2F" is no slash.
+	// path and the query of the endpoint (RFC 9728, section 3.1), then from
+	// that without the query, which may not name a resource, and then from
+	// that of its host. An escape in the path is part of the name: "%2F" is
+	// no slash.
 	std::vector<Poco::URI> candidates;
 	if (!challenge.resourceMetadata.empty())
 	{
@@ -1107,22 +1150,30 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Ch
 	}
 	else
 	{
-		Poco::URI base(_endpoint);
-		base.setQuery(std::string());
-		base.setFragment(std::string());
-		if (!_endpoint.getPath().empty() && _endpoint.getPath() != "/")
+		const bool hasPath = pathOf(_endpoint) != "/";
+		Poco::URI wellKnown(_endpoint);
+		wellKnown.setFragment(std::string());
+		wellKnown.setRawPath(hasPath ? WELL_KNOWN_RESOURCE_PATH + _endpoint.getRawPath() : WELL_KNOWN_RESOURCE_PATH);
+		candidates.push_back(wellKnown);
+		if (!wellKnown.getRawQuery().empty())
 		{
-			Poco::URI withPath(base);
-			withPath.setRawPath(WELL_KNOWN_RESOURCE_PATH + _endpoint.getRawPath());
-			candidates.push_back(withPath);
+			wellKnown.setQuery(std::string());
+			candidates.push_back(wellKnown);
 		}
-		base.setPath(WELL_KNOWN_RESOURCE_PATH);
-		candidates.push_back(base);
+		if (hasPath)
+		{
+			wellKnown.setPath(WELL_KNOWN_RESOURCE_PATH);
+			candidates.push_back(wellKnown);
+		}
 	}
-	std::string failure;
+	Misses misses;
 	for (const Poco::URI& candidate: candidates)
 	{
-		const Poco::JSON::Object::Ptr pMetadata = document(_params, candidate, requestDeadline(flow), failure);
+		const Poco::JSON::Object::Ptr pMetadata = document(_params, candidate, requestDeadline(flow), misses);
+		// The URL that gave the metadata the last time will have it again. The
+		// next one may have that of another resource, for which the refresh
+		// token the client has is not good.
+		if (misses.passing && candidate == _metadataURL && !tokens().refreshToken.empty()) break;
 		if (pMetadata == nullptr) continue;
 
 		// A token is asked for the resource the metadata names: metadata for
@@ -1138,16 +1189,17 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Ch
 			}
 			catch (const Poco::SyntaxException&)
 			{
-				throw OAuthException("The metadata of the MCP server names a resource that is not a URL", Impl::excerpt(resource, ERROR_EXCERPT));
+				throw OAuthException("The metadata of the MCP server names a resource that is not a URL", shown(resource));
 			}
 			if (!covers(named, _endpoint))
 			{
-				throw OAuthException("The metadata of the MCP server is for another resource", Impl::excerpt(resource, ERROR_EXCERPT));
+				throw OAuthException("The metadata of the MCP server is for another resource", shown(named));
 			}
 		}
+		_metadataURL = candidate;
 		return pMetadata;
 	}
-	throw OAuthException("Cannot read the protected resource metadata of the MCP server", failure);
+	throw OAuthException("Cannot read the protected resource metadata of the MCP server", misses.text);
 }
 
 
@@ -1167,14 +1219,14 @@ OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::str
 	paths.push_back("/.well-known/openid-configuration" + path);
 	if (!path.empty()) paths.push_back(path + "/.well-known/openid-configuration");
 
-	std::string failure;
+	Misses misses;
 	for (const std::string& candidate: paths)
 	{
 		Poco::URI uri(base);
 		uri.setRawPath(candidate);
 		uri.setQuery(std::string());
 		uri.setFragment(std::string());
-		const Poco::JSON::Object::Ptr pMetadata = document(_params, uri, requestDeadline(flow), failure);
+		const Poco::JSON::Object::Ptr pMetadata = document(_params, uri, requestDeadline(flow), misses);
 		if (pMetadata == nullptr) continue;
 
 		// The metadata is that of the issuer the client asked for: one that
@@ -1208,7 +1260,7 @@ OAuthClient::Server OAuthClient::serverMetadata(const Flow& flow, const std::str
 		server.issuerInResponse = issuerInResponse.isBoolean() && issuerInResponse.extract<bool>();
 		return server;
 	}
-	throw OAuthException("Cannot read the metadata of the authorization server", failure);
+	throw OAuthException("Cannot read the metadata of the authorization server", misses.text);
 }
 
 
