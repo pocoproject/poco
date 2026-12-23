@@ -120,10 +120,13 @@ class AIMCPHTTP_API OAuthClient
 	/// For an endpoint elsewhere it refuses a loopback or unspecified address
 	/// (127.0.0.0/8, 0.0.0.0/8, ::1, ::), and an address of a private network
 	/// unless the endpoint is an address there or Params::privateNetwork is
-	/// set. Through a proxy or a session factory of the application, the
-	/// proxy or the factory decides where a name leads. A request to the
-	/// local host goes without a proxy. The client follows no redirects, and
-	/// the timeout bounds each request as a whole.
+	/// set. An IPv6 address that carries an IPv4 address is checked as that
+	/// one: IPv4-mapped, IPv4-compatible and IPv4-translated
+	/// (::ffff:0:0:0/96) addresses, and those of 6to4 (2002::/16) and NAT64
+	/// (64:ff9b::/96). Through a proxy or a session factory of the
+	/// application, the proxy or the factory decides where a name leads. A
+	/// request to the local host goes without a proxy. The client follows no
+	/// redirects, and the timeout bounds each request as a whole.
 	///
 	/// NOTE: Resolving a host name for the check is not bounded by
 	/// Params::timeout, and the session resolves the name again when it
@@ -265,9 +268,12 @@ public:
 		bool privateNetwork = false;
 			/// Whether the URLs the server and the authorization server name may
 			/// lead to a private network (10.0.0.0/8, 172.16.0.0/12,
-			/// 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, fc00::/7, fe80::/10,
-			/// fec0::/10) for an endpoint whose host is not an address there.
-			/// It never opens the local host to an endpoint elsewhere.
+			/// 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 198.18.0.0/15,
+			/// 64:ff9b:1::/48, fc00::/7, fe80::/10, fec0::/10) for an endpoint
+			/// whose host is not an address there. It never opens the local
+			/// host to an endpoint elsewhere. A client must have it in a
+			/// network that reaches the IPv4 hosts of the Internet by
+			/// addresses of 64:ff9b:1::/48 (NAT64, RFC 8215).
 
 		bool requireIssuer = false;
 			/// Whether the client refuses an authorization response without

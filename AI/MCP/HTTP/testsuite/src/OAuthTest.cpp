@@ -822,14 +822,16 @@ namespace
 	const std::vector<std::string> LOCAL_HOSTS = {
 		"localhost.", "LOCALHOST.", "foo.localhost", "127.1", "127.0.1", "2130706433", "0x7f000001", "0177.0.0.1",
 		"127.0.0.2", "0.0.0.0", "0", "00", "0x0", "0.0", "0.0.0", "0.1.2.3", "[0:0:0:0:0:0:0:1]", "[::ffff:127.0.0.1]",
-		"[::ffff:7f00:1]", "[::]", "[::ffff:0.0.0.0]", "[::127.0.0.1]"
+		"[::ffff:7f00:1]", "[::]", "[::ffff:0.0.0.0]", "[::127.0.0.1]", "[::ffff:0:127.0.0.1]", "[::ffff:0:0.0.0.0]",
+		"[64:ff9b::127.0.0.1]", "[64:ff9b::]", "[2002:7f00:1::]", "[2002:7fff:ffff:1::c000:201]", "[2002::1]"
 	};
 		/// Hosts of URLs that lead to the client's own machine.
 
 	const std::vector<std::string> PRIVATE_HOSTS = {
 		"10.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.1.1", "100.64.0.1", "100.127.255.254", "169.254.169.254",
 		"[fd00::1]", "[fc00::1]", "[fe80::1]", "[fec0::1]", "[::ffff:10.0.0.1]", "[::ffff:a9fe:a9fe]", "012.0.0.1",
-		"167772161", "0xa9fea9fe"
+		"167772161", "0xa9fea9fe", "198.18.0.1", "198.19.255.254", "[::ffff:0:10.0.0.1]", "[64:ff9b::192.168.1.1]",
+		"[64:ff9b::a9fe:a9fe]", "[2002:a00:1::1]", "[2002:c612:1:ffff::c000:201]", "[64:ff9b:1::1]", "[64:ff9b:1:ffff::c000:201]"
 	};
 		/// Hosts of URLs that lead to a private network.
 
@@ -2375,7 +2377,10 @@ void OAuthTest::testPrivateNetwork()
 	{
 		if (reaches(REMOTE_ENDPOINT, host)) fail("a client for an endpoint elsewhere must not go to a private network: " + host);
 	}
-	const std::string publicHosts[] = {"172.15.255.255", "172.32.0.1", "100.63.255.255", "100.128.0.1", "192.169.0.1", "[fbff::1]", "[fe00::1]"};
+	const std::string publicHosts[] = {
+		"172.15.255.255", "172.32.0.1", "100.63.255.255", "100.128.0.1", "192.169.0.1", "198.17.255.255", "198.20.0.1",
+		"[fbff::1]", "[fe00::1]", "[64:ff9b:0:ffff::1]", "[64:ff9b:2::1]"
+	};
 	for (const std::string& host: publicHosts)
 	{
 		if (!reaches(REMOTE_ENDPOINT, host)) fail("an address next to a private network must be followed: " + host);
@@ -2386,7 +2391,7 @@ void OAuthTest::testPrivateNetwork()
 	}
 
 	// An endpoint on a private network may use it, but not the local host.
-	const std::string privateEndpoints[] = {"https://10.0.0.5/mcp", "https://[fd00::5]/mcp"};
+	const std::string privateEndpoints[] = {"https://10.0.0.5/mcp", "https://[fd00::5]/mcp", "https://[64:ff9b:1::5]/mcp", "https://[2002:a00:5::1]/mcp"};
 	for (const std::string& endpoint: privateEndpoints)
 	{
 		for (const std::string& host: PRIVATE_HOSTS)
@@ -2397,6 +2402,22 @@ void OAuthTest::testPrivateNetwork()
 		{
 			if (reaches(endpoint, host)) fail("a client for " + endpoint + " must not go to the local host: " + host);
 		}
+	}
+}
+
+
+void OAuthTest::testAddressInAddress()
+{
+	// A public IPv4 address stays one in an IPv6 address, and an IPv6 address
+	// next to the forms that carry an IPv4 address carries none.
+	const std::string publicHosts[] = {
+		"[::ffff:192.0.2.1]", "[::192.0.2.1]", "[::ffff:0:192.0.2.1]", "[64:ff9b::192.0.2.1]", "[2002:c000:201::a00:1]",
+		"[::1:ffff:0:10.0.0.1]", "[::fffe:0:10.0.0.1]", "[::ffff:1:10.0.0.1]", "[64:ff9b::1:10.0.0.1]", "[64:ff9a::10.0.0.1]",
+		"[2001:a00:1::a00:1]", "[2003:a00:1::a00:1]"
+	};
+	for (const std::string& host: publicHosts)
+	{
+		if (!reaches(REMOTE_ENDPOINT, host)) fail("a client must go to a public address: " + host);
 	}
 }
 
@@ -4811,6 +4832,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostOnlyForLocalEndpoints);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostSpellings);
 	CppUnit_addTest(pSuite, OAuthTest, testPrivateNetwork);
+	CppUnit_addTest(pSuite, OAuthTest, testAddressInAddress);
 	CppUnit_addTest(pSuite, OAuthTest, testAddressRuleAtEveryURL);
 	CppUnit_addTest(pSuite, OAuthTest, testNamesResolved);
 	CppUnit_addTest(pSuite, OAuthTest, testUnresolvedHostIsNotLocal);

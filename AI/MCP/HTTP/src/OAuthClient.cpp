@@ -200,7 +200,8 @@ namespace
 
 
 	[[nodiscard]] const std::vector<Network>& privateNetworks()
-		/// The private, shared and link-local address ranges.
+		/// The private, shared, benchmarking (RFC 2544), link-local and local
+		/// NAT64 (RFC 8215) address ranges.
 	{
 		static const std::vector<Network> networks = {
 			network("10.0.0.0", 8),
@@ -208,22 +209,13 @@ namespace
 			network("192.168.0.0", 16),
 			network("100.64.0.0", 10),
 			network("169.254.0.0", 16),
+			network("198.18.0.0", 15),
+			network("64:ff9b:1::", 48),
 			network("fc00::", 7),
 			network("fe80::", 10),
 			network("fec0::", 10)
 		};
 		return networks;
-	}
-
-
-	[[nodiscard]] Poco::Net::IPAddress unmapped(const Poco::Net::IPAddress& address)
-		/// The IPv4 address that an IPv4-mapped or IPv4-compatible IPv6
-		/// address carries; the address itself otherwise.
-	{
-		// Both tests are true for every IPv4 address.
-		if (!address.isV6() || !(address.isIPv4Mapped() || address.isIPv4Compatible())) return address;
-		const Poco::Net::IPAddress::RawIPv6 bytes = address.toV6Bytes();
-		return Poco::Net::IPAddress(&bytes[Poco::Net::IPAddress::IPv6Size - Poco::Net::IPAddress::IPv4Size], Poco::Net::IPAddress::IPv4Size);
 	}
 
 
@@ -236,6 +228,25 @@ namespace
 		{
 			return unscoped.family() == network.address.family() && (unscoped & network.mask) == network.address;
 		});
+	}
+
+
+	[[nodiscard]] Poco::Net::IPAddress unmapped(const Poco::Net::IPAddress& address)
+		/// The IPv4 address that an IPv6 address carries; the address itself
+		/// if it carries none.
+	{
+		// In its last bytes: IPv4-compatible and IPv4-mapped (RFC 4291, section
+		// 2.5.5), IPv4-translated (RFC 2765, section 2.1) and NAT64 (RFC 6052,
+		// section 2.1). Behind the prefix: 6to4 (RFC 3056, section 2).
+		static const std::vector<Network> inLastBytes = {network("::", 96), network("::ffff:0:0", 96), network("::ffff:0:0:0", 96), network("64:ff9b::", 96)};
+		static const std::vector<Network> sixToFour = {network("2002::", 16)};
+		constexpr std::size_t SIX_TO_FOUR_OFFSET = 2;
+
+		std::size_t offset = Poco::Net::IPAddress::IPv6Size - Poco::Net::IPAddress::IPv4Size;
+		if (within(address, sixToFour)) offset = SIX_TO_FOUR_OFFSET;
+		else if (!within(address, inLastBytes)) return address;
+		const Poco::Net::IPAddress::RawIPv6 bytes = address.toV6Bytes();
+		return Poco::Net::IPAddress(&bytes[offset], Poco::Net::IPAddress::IPv4Size);
 	}
 
 

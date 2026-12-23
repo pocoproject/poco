@@ -57,6 +57,7 @@ public:
 	void testLocalHostOnlyForLocalEndpoints();
 	void testLocalHostSpellings();
 	void testPrivateNetwork();
+	void testAddressInAddress();
 	void testAddressRuleAtEveryURL();
 	void testNamesResolved();
 	void testUnresolvedHostIsNotLocal();
