@@ -75,9 +75,7 @@ StreamClientTest::StreamClientTest(const std::string& name):
 }
 
 
-StreamClientTest::~StreamClientTest()
-{
-}
+StreamClientTest::~StreamClientTest() = default;
 
 
 void StreamClientTest::testRoundTrip()

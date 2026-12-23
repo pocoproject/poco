@@ -18,6 +18,7 @@
 class FeaturesTest: public CppUnit::TestCase
 {
 public:
+	FeaturesTest() = delete;
 	FeaturesTest(const std::string& name);
 	~FeaturesTest() override;
 

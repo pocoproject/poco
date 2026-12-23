@@ -18,6 +18,7 @@
 class EnvelopeTest: public CppUnit::TestCase
 {
 public:
+	EnvelopeTest() = delete;
 	EnvelopeTest(const std::string& name);
 	~EnvelopeTest() override;
 

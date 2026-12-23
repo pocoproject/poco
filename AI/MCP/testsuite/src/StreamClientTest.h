@@ -18,6 +18,7 @@
 class StreamClientTest: public CppUnit::TestCase
 {
 public:
+	StreamClientTest() = delete;
 	StreamClientTest(const std::string& name);
 	~StreamClientTest() override;
 

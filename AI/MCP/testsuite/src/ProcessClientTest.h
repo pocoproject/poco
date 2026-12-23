@@ -18,6 +18,7 @@
 class ProcessClientTest: public CppUnit::TestCase
 {
 public:
+	ProcessClientTest() = delete;
 	ProcessClientTest(const std::string& name);
 	~ProcessClientTest() override;
 

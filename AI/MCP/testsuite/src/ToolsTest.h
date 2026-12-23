@@ -18,6 +18,7 @@
 class ToolsTest: public CppUnit::TestCase
 {
 public:
+	ToolsTest() = delete;
 	ToolsTest(const std::string& name);
 	~ToolsTest() override;
 

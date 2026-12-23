@@ -18,6 +18,7 @@
 class DiscoverTest: public CppUnit::TestCase
 {
 public:
+	DiscoverTest() = delete;
 	DiscoverTest(const std::string& name);
 	~DiscoverTest() override;
 

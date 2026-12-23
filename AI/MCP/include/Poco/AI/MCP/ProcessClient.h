@@ -130,6 +130,8 @@ public:
 			/// arrives during, and is passed over otherwise.
 	};
 
+	ProcessClient() = delete;
+
 	ProcessClient(const std::string& command, const std::vector<std::string>& args);
 		/// Launches the server in the current directory of this process, with
 		/// its environment and the default limits.
@@ -145,6 +147,11 @@ public:
 		///
 		/// Failures are reported as by the other constructor; on POSIX
 		/// platforms an initial directory that does not exist is one too.
+
+	ProcessClient(const ProcessClient&) = delete;
+	ProcessClient(ProcessClient&&) = delete;
+	ProcessClient& operator = (const ProcessClient&) = delete;
+	ProcessClient& operator = (ProcessClient&&) = delete;
 
 	~ProcessClient() override;
 		/// Closes the client.
@@ -196,9 +203,6 @@ private:
 	[[nodiscard]] int kill();
 	[[nodiscard]] std::optional<int> waitForExit(std::chrono::milliseconds timeout);
 	void finish(std::thread& thread, bool ended);
-
-	ProcessClient(const ProcessClient&) = delete;
-	ProcessClient& operator = (const ProcessClient&) = delete;
 
 	Poco::Pipe _inPipe;
 	Poco::Pipe _outPipe;

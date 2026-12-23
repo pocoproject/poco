@@ -156,6 +156,11 @@ public:
 	Server();
 		/// Creates a server without tools, resources and prompts.
 
+	Server(const Server&) = delete;
+	Server(Server&&) = delete;
+	Server& operator = (const Server&) = delete;
+	Server& operator = (Server&&) = delete;
+
 	~Server();
 		/// Destroys the server.
 
@@ -394,9 +399,6 @@ private:
 	[[nodiscard]] Poco::JSON::Object::Ptr finish(const Request::Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType, const Settings& current) const;
 	Settings settings() const;
 	[[nodiscard]] Features features() const;
-
-	Server(const Server&) = delete;
-	Server& operator = (const Server&) = delete;
 
 	mutable Poco::FastMutex _mutex;
 	std::map<std::string, Tool> _tools;

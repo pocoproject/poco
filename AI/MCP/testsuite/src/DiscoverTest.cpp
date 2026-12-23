@@ -110,9 +110,7 @@ DiscoverTest::DiscoverTest(const std::string& name):
 }
 
 
-DiscoverTest::~DiscoverTest()
-{
-}
+DiscoverTest::~DiscoverTest() = default;
 
 
 void DiscoverTest::testDiscover()

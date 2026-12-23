@@ -542,9 +542,7 @@ Server::Server()
 }
 
 
-Server::~Server()
-{
-}
+Server::~Server() = default;
 
 
 void Server::registerTool(const Tool& tool)

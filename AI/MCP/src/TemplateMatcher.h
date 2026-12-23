@@ -36,8 +36,6 @@ public:
 		/// Parses the template. Throws Poco::DataFormatException for a
 		/// template that is not valid (see ResourceTemplate::variables()).
 
-	~TemplateMatcher() = default;
-
 	TemplateMatcher() = delete;
 
 	[[nodiscard]] std::optional<std::map<std::string, std::string>> match(const std::string& uri) const;

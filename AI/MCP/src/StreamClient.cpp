@@ -32,9 +32,7 @@ StreamClient::StreamClient(std::istream& in, std::ostream& out, std::size_t maxM
 }
 
 
-StreamClient::~StreamClient()
-{
-}
+StreamClient::~StreamClient() = default;
 
 
 Poco::JSON::Object::Ptr StreamClient::exchange(const Poco::JSON::Object::Ptr& request)

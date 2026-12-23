@@ -40,6 +40,8 @@ class AIMCP_API StreamClient: public Client
 	/// the client has no effect here.
 {
 public:
+	StreamClient() = delete;
+
 	StreamClient(std::istream& in, std::ostream& out, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = DEFAULT_MAX_MESSAGE_VALUES);
 		/// Creates a client that writes its requests to out and reads the
 		/// replies from in. A line longer than maxMessageSize bytes, or a

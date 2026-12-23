@@ -125,9 +125,7 @@ StreamIngressTest::StreamIngressTest(const std::string& name):
 }
 
 
-StreamIngressTest::~StreamIngressTest()
-{
-}
+StreamIngressTest::~StreamIngressTest() = default;
 
 
 void StreamIngressTest::testFraming()

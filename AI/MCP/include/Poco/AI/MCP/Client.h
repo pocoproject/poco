@@ -109,6 +109,11 @@ public:
 		/// handler ends the call it was asked for. A handler does not call
 		/// the client that calls it.
 
+	Client(const Client&) = delete;
+	Client(Client&&) = delete;
+	Client& operator = (const Client&) = delete;
+	Client& operator = (Client&&) = delete;
+
 	virtual ~Client();
 		/// Destroys the client.
 
@@ -253,9 +258,6 @@ private:
 	[[nodiscard]] static Poco::JSON::Object::Ptr answer(const std::string& method, const Poco::JSON::Object::Ptr& pRequests, const std::map<std::string, Input>& inputs);
 		/// The answers of the input handlers to the input requests of a
 		/// reply to method.
-
-	Client(const Client&) = delete;
-	Client& operator = (const Client&) = delete;
 
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _callMutex;

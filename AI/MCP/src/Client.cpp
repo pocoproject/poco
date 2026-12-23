@@ -133,9 +133,7 @@ Client::Client():
 }
 
 
-Client::~Client()
-{
-}
+Client::~Client() = default;
 
 
 void Client::setClientInfo(const Implementation& info)

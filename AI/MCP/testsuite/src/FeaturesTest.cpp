@@ -267,9 +267,7 @@ FeaturesTest::FeaturesTest(const std::string& name):
 }
 
 
-FeaturesTest::~FeaturesTest()
-{
-}
+FeaturesTest::~FeaturesTest() = default;
 
 
 void FeaturesTest::testResourcesList()

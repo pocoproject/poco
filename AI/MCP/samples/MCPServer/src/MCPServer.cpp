@@ -110,6 +110,8 @@ class ServeRunnable: public Poco::Runnable
 	/// Runs Server::serve over a pipe pair on a background thread.
 {
 public:
+	ServeRunnable() = delete;
+
 	ServeRunnable(Poco::AI::MCP::Server& server, Poco::Pipe& in, Poco::Pipe& out):
 		_server(server),
 		_in(in),

@@ -158,9 +158,7 @@ ToolsTest::ToolsTest(const std::string& name):
 }
 
 
-ToolsTest::~ToolsTest()
-{
-}
+ToolsTest::~ToolsTest() = default;
 
 
 void ToolsTest::testToolsList()

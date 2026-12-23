@@ -89,9 +89,7 @@ EnvelopeTest::EnvelopeTest(const std::string& name):
 }
 
 
-EnvelopeTest::~EnvelopeTest()
-{
-}
+EnvelopeTest::~EnvelopeTest() = default;
 
 
 void EnvelopeTest::testRequestBuild()

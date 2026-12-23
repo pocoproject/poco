@@ -64,6 +64,11 @@ namespace
 			pthread_sigmask(SIG_SETMASK, &_saved, nullptr);
 		}
 
+		PipeSignalLetThrough(const PipeSignalLetThrough&) = delete;
+		PipeSignalLetThrough(PipeSignalLetThrough&&) = delete;
+		PipeSignalLetThrough& operator = (const PipeSignalLetThrough&) = delete;
+		PipeSignalLetThrough& operator = (PipeSignalLetThrough&&) = delete;
+
 	private:
 		sigset_t _saved;
 	};
@@ -189,9 +194,7 @@ ProcessClientTest::ProcessClientTest(const std::string& name):
 }
 
 
-ProcessClientTest::~ProcessClientTest()
-{
-}
+ProcessClientTest::~ProcessClientTest() = default;
 
 
 std::string ProcessClientTest::serverPath()

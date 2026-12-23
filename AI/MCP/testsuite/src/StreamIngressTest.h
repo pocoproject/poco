@@ -18,6 +18,7 @@
 class StreamIngressTest: public CppUnit::TestCase
 {
 public:
+	StreamIngressTest() = delete;
 	StreamIngressTest(const std::string& name);
 	~StreamIngressTest() override;
 
