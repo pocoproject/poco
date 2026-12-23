@@ -949,6 +949,12 @@ void OpenAIProviderTest::testAppendToolResult()
 	assertEqual(std::string("call_1"), messages.getObject(0)->getValue<std::string>("tool_call_id"));
 	assertEqual(std::string("line one\nline two"), messages.getObject(0)->getValue<std::string>("content"));
 	assertEqual(std::string("failed"), messages.getObject(1)->getValue<std::string>("content"));
+
+	// The model learns of an image it does not get.
+	Poco::AI::MCP::ToolResult structured;
+	structured.addImage("AAAA", "image/png").setStructuredContent(parse(R"({"n":1})"));
+	provider.appendToolResult(messages, "call_3", structured);
+	assertEqual(std::string("[image image/png, 4 bytes of base64]\n{\"n\":1}"), messages.getObject(2)->getValue<std::string>("content"));
 }
 
 

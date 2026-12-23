@@ -37,8 +37,8 @@ namespace Poco::AI {
 	/// The text of a tool result for a model, one line for each block, in
 	/// their order: the text of a text block and of an embedded text resource;
 	/// for an image, audio or binary resource what it is and its size, not its
-	/// data; a resource link by its URI; another block as JSON. Without text,
-	/// the structured content as JSON, when there is some.
+	/// data; a resource link by its URI; another block as JSON. When none has
+	/// text, the structured content follows as JSON, if there is some.
 
 
 class AI_API ToolRegistry

@@ -761,6 +761,8 @@ void OpenAIResponsesProviderTest::testAppendToolResult()
 	assertEqual(std::string(R"([{"type":"input_text","text":"A map:\n[image image/png, 4 bytes of base64]\nIn colour:\n[image image/jpeg, 8 bytes of base64]"},)")
 		+ R"({"type":"input_image","image_url":"data:image/png;base64,AAAA"},{"type":"input_image","image_url":"data:image/jpeg;base64,AAAABBBB"}])",
 		output(Poco::AI::MCP::ToolResult().addText("A map:").addImage("AAAA", "image/png").addText("In colour:").addImage("AAAABBBB", "image/jpeg")));
+	assertEqual(std::string(R"([{"type":"input_text","text":"[image image/png, 4 bytes of base64]\n{\"n\":1}"},{"type":"input_image","image_url":"data:image/png;base64,AAAA"}])"),
+		output(Poco::AI::MCP::ToolResult().addImage("AAAA", "image/png").setStructuredContent(parse(R"({"n":1})"))));
 	// An image without data is only named, and so is what is no image.
 	assertEqual(std::string(R"("[image image/png, 0 bytes of base64]\n[audio audio/wav, 4 bytes of base64]")"),
 		output(Poco::AI::MCP::ToolResult().addImage("", "image/png").addAudio("AAAA", "audio/wav")));

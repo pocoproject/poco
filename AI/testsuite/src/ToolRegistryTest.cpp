@@ -214,6 +214,9 @@ void ToolRegistryTest::testToolResultText()
 	assertEqual(std::string("{\"n\":1}"), toolResultText(ToolResult(structured).addText("")));
 	assertEqual(std::string("{\"n\":1}"), toolResultText(ToolResult(structured).addResource(nothing)));
 	assertEqual(std::string("two"), toolResultText(ToolResult(structured).addText("two")));
+	// What is no text is named beside it.
+	assertEqual(std::string("[image image/png, 4 bytes of base64]\n[resource file:///report.pdf]\n{\"n\":1}"),
+		toolResultText(ToolResult(structured).addImage("aW1n", "image/png").addResourceLink("file:///report.pdf", "report")));
 
 	ToolResult image;
 	image.addImage("aW1n", "image/png");

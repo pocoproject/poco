@@ -98,7 +98,7 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 			line(json(pBlock));
 		}
 	}
-	if (!hasText && result.hasStructuredContent()) return json(result.structuredContent());
+	if (!hasText && result.hasStructuredContent()) line(json(result.structuredContent()));
 	return text;
 }
 

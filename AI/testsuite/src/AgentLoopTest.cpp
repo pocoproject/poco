@@ -1219,19 +1219,22 @@ void AgentLoopTest::testRefusedImages()
 void AgentLoopTest::testStructuredContentBesideMedia()
 {
 	// The line that says what was left out does not hide the structured
-	// content, which the model reads when the tool gives no text.
+	// content, which the model reads when the tool gives no text, nor does
+	// that hide what is kept.
 	Object::Ptr pOrder = new Object;
 	pOrder->set("order", 4711);
 	ToolRegistry registry;
 	registerResult(registry, "audio", ToolResult().addAudio("YXU=", "audio/wav").setStructuredContent(pOrder));
 	registerResult(registry, "error", ToolResult().addImage("aW1n", "image/png").setStructuredContent(pOrder).setError());
-	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"audio", "error"}), text("ok")});
+	registerResult(registry, "image", ToolResult().addImage("aW1n", "image/png").setStructuredContent(pOrder));
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"audio", "error", "image"}), text("ok")});
 	AgentLoop loop(pProvider, registry);
 	Array conversation = userTurn("go");
 	loop.run(conversation, "", AgentEventCallback());
 
 	assertEqual(std::string("[audio audio/wav of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[0]));
 	assertEqual(std::string("[image image/png of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[1]));
+	assertEqual(std::string("[image image/png, 4 bytes of base64]\n{\"order\":4711}"), toolResultText(pProvider->results[2]));
 }
 
 
