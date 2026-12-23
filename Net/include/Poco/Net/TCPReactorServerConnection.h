@@ -194,7 +194,8 @@ public:
 		/// An exception of the callback closes the connection; with output kept and
 		/// no failed send, the connection ends after that output, as after
 		/// closeAfterResponse(). A failure of a call on socket() is logged as an
-		/// error: send through the connection.
+		/// error: send through the connection. After an error of the connection, a
+		/// TLS socket is non-blocking in the last calls.
 
 	void setCloseCallback(const CloseCallback& cb);
 		/// Sets the callback that is called once when the connection closes,
@@ -204,6 +205,8 @@ public:
 		/// must not use buffer(), peerAddress() or address().
 		///
 		/// What was discarded after closeAfterResponse() is not in buffer().
+		/// After an error or at a time limit, a TLS socket is non-blocking and
+		/// send() throws.
 		///
 		/// With output kept at the end of input, or requests still to be passed on
 		/// after a suspension, the callback is called after that output is sent and
