@@ -56,7 +56,11 @@ AIMCPHTTP_API void cutAtCharacter(std::string& text, std::size_t maxSize);
 	/// Cuts text to at most maxSize bytes, at a UTF-8 character boundary.
 
 
-[[nodiscard]] AIMCPHTTP_API std::string excerpt(const std::string& text, std::size_t maxSize = 500);
+inline constexpr std::size_t DEFAULT_EXCERPT = 500;
+	/// The most bytes of a text that excerpt() keeps by default.
+
+
+[[nodiscard]] AIMCPHTTP_API std::string excerpt(const std::string& text, std::size_t maxSize = DEFAULT_EXCERPT);
 	/// The start of text, at most maxSize bytes cut at a character boundary,
 	/// followed by "..." when text is longer: for an error message.
 

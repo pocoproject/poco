@@ -28,6 +28,12 @@ namespace
 {
 	using ReadGuard = EventStreamReader::ReadGuard;
 
+	constexpr std::size_t BUFFER_SIZE = 8192;
+
+	constexpr unsigned char CONTINUATION_MASK = 0xC0;
+	constexpr unsigned char CONTINUATION_BITS = 0x80;
+		/// The bits that mark a continuation byte of UTF-8, and their value.
+
 
 	[[nodiscard]] std::string read(std::istream& stream, std::size_t maxSize, const ReadGuard& guard, bool refuseMore)
 		/// Reads from the stream buffer itself, so that what its source throws
@@ -36,7 +42,7 @@ namespace
 		std::string text;
 		std::streambuf* pBuf = stream.rdbuf();
 		if (pBuf == nullptr) return text;
-		char buffer[8192];
+		char buffer[BUFFER_SIZE];
 		for (;;)
 		{
 			// A prefix that is complete needs nothing more: neither the guard
@@ -85,7 +91,7 @@ void cutAtCharacter(std::string& text, std::size_t maxSize)
 	if (text.size() <= maxSize) return;
 	std::size_t n = maxSize;
 	// A continuation byte (10xxxxxx) belongs to the character before it.
-	while (n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) --n;
+	while (n > 0 && (static_cast<unsigned char>(text[n]) & CONTINUATION_MASK) == CONTINUATION_BITS) --n;
 	text.resize(n);
 }
 

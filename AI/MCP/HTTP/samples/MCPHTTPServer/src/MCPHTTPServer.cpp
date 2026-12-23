@@ -38,9 +38,11 @@
 #include "Poco/Exception.h"
 #include "Poco/NumberParser.h"
 #include "Poco/Thread.h"
+#include "Poco/Timespan.h"
 #include "Poco/URI.h"
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -58,6 +60,7 @@ namespace
 
 
 const std::string ENDPOINT_PATH("/mcp");
+constexpr Poco::UInt16 DEFAULT_PORT = 8080;
 
 // At the stop: how long requests may take to end by themselves, and how long
 // those that are cut off then.
@@ -135,7 +138,7 @@ void registerTools(Poco::AI::MCP::Server& server)
 	const Poco::Clock start;
 	while (httpServer.currentThreads() > 0)
 	{
-		if (start.isElapsed(milliseconds*Poco::Clock::resolution()/1000)) return false;
+		if (start.isElapsed(milliseconds*Poco::Timespan::MILLISECONDS)) return false;
 		Poco::Thread::sleep(STOP_POLL_MILLISECONDS);
 	}
 	return true;
@@ -197,7 +200,7 @@ private:
 
 MCPHTTPSampleServer::MCPHTTPSampleServer():
 	_host("127.0.0.1"),
-	_port(8080),
+	_port(DEFAULT_PORT),
 	_selftest(false),
 	_helpRequested(false)
 {
@@ -214,7 +217,7 @@ void MCPHTTPSampleServer::defineOptions(OptionSet& options)
 	options.addOption(Option("host", "", "The address to listen on; 127.0.0.1 by default.")
 		.required(false).repeatable(false).argument("address")
 		.callback(Poco::Util::OptionCallback<MCPHTTPSampleServer>(this, &MCPHTTPSampleServer::handleHost)));
-	options.addOption(Option("port", "p", "The port to listen on; 8080 by default.")
+	options.addOption(Option("port", "p", "The port to listen on; " + std::to_string(DEFAULT_PORT) + " by default.")
 		.required(false).repeatable(false).argument("port")
 		.callback(Poco::Util::OptionCallback<MCPHTTPSampleServer>(this, &MCPHTTPSampleServer::handlePort)));
 	options.addOption(Option("origin", "", "An origin whose pages may call the server, e.g. http://localhost:3000; repeatable.")
@@ -250,7 +253,7 @@ void MCPHTTPSampleServer::handleHost(const std::string&, const std::string& valu
 void MCPHTTPSampleServer::handlePort(const std::string&, const std::string& value)
 {
 	unsigned port = 0;
-	if (!Poco::NumberParser::tryParseUnsigned(value, port) || port > 65535)
+	if (!Poco::NumberParser::tryParseUnsigned(value, port) || port > std::numeric_limits<Poco::UInt16>::max())
 	{
 		throw Poco::Util::InvalidArgumentException("Not a port number", value);
 	}

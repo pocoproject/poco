@@ -101,6 +101,9 @@ private:
 		// What a line may have beyond the limit of the data: its field name,
 		// the colon and the space, so that data of exactly the limit fits.
 
+	static constexpr std::size_t BUFFER_SIZE = 8192;
+		// The most the reader takes from the stream at once.
+
 	enum class LineResult
 	{
 		LINE,
@@ -120,7 +123,7 @@ private:
 	bool _ended;
 	bool _cut;
 	int _bomBytes;
-	char _buffer[8192];
+	char _buffer[BUFFER_SIZE];
 	std::size_t _begin;
 	std::size_t _end;
 		/// What the reader took from the stream and has not used yet:

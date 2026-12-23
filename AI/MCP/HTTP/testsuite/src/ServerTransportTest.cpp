@@ -99,6 +99,14 @@ using namespace std::chrono_literals;
 
 namespace
 {
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+	constexpr Poco::Timespan::TimeDiff MAX_WAIT = MAX_WAIT_MILLISECONDS*Poco::Timespan::MILLISECONDS;
+		/// The same in microseconds.
+	constexpr long POLL_MILLISECONDS = 10;
+		/// How often a handler looks whether its request is cancelled.
+
+
 	class MessageCollector: public Poco::Channel
 		/// Keeps the texts of the messages logged to it.
 	{
@@ -540,7 +548,7 @@ namespace
 	Answer Endpoint::send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path, bool chunked) const
 	{
 		Poco::Net::HTTPClientSession session("127.0.0.1", _port);
-		session.setTimeout(Poco::Timespan(10, 0));
+		session.setTimeout(MAX_WAIT);
 		HTTPRequest httpRequest(method, path, Poco::Net::HTTPMessage::HTTP_1_1);
 		for (const auto& header: headers) httpRequest.add(header.first, header.second);
 		if (chunked) httpRequest.setChunkedTransferEncoding(true);
@@ -577,7 +585,7 @@ namespace
 	Answer Endpoint::exchange(const std::string& bytes) const
 	{
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", _port));
-		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.setReceiveTimeout(MAX_WAIT);
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 		Poco::Net::SocketStream stream(socket);
 		HTTPResponse response;
@@ -704,7 +712,7 @@ namespace
 	Listener::Listener(const Endpoint& endpoint, const Id& id, const std::string& filter):
 		_session("127.0.0.1", Poco::URI(endpoint.url()).getPort())
 	{
-		_session.setTimeout(Poco::Timespan(10, 0));
+		_session.setTimeout(MAX_WAIT);
 		const std::string body = request(id, "subscriptions/listen", "{\"notifications\":" + filter + "}");
 		HTTPRequest httpRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
 		for (const auto& header: headersOf("subscriptions/listen")) httpRequest.add(header.first, header.second);
@@ -756,7 +764,7 @@ namespace
 		const Poco::Timestamp start;
 		while (server.subscriptionCount() != count)
 		{
-			if (start.isElapsed(10 * Poco::Timestamp::resolution())) return false;
+			if (start.isElapsed(MAX_WAIT)) return false;
 			Poco::Thread::yield();
 		}
 		return true;
@@ -1031,7 +1039,7 @@ void ServerTransportTest::testBodyLimit()
 	assertTrue(ServerTransport::DEFAULT_MAX_REQUEST_SIZE < Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE);
 	Endpoint defaults(server);
 	Poco::Net::HTTPClientSession session("127.0.0.1", Poco::URI(defaults.url()).getPort());
-	session.setTimeout(Poco::Timespan(10, 0));
+	session.setTimeout(MAX_WAIT);
 	HTTPRequest large(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
 	for (const auto& header: headers) large.set(header.first, header.second);
 	large.setContentLength(static_cast<std::streamsize>(ServerTransport::DEFAULT_MAX_REQUEST_SIZE + 1));
@@ -1248,7 +1256,7 @@ void ServerTransportTest::testBodyBrokeOff()
 	text << "Content-Length: " << body.size() + 50 << "\r\n\r\n" << body;
 	const std::string bytes = text.str();
 	Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
-	socket.setReceiveTimeout(Poco::Timespan(10, 0));
+	socket.setReceiveTimeout(MAX_WAIT);
 	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 	socket.shutdownSend();
 	Poco::Net::SocketStream stream(socket);
@@ -1272,7 +1280,7 @@ void ServerTransportTest::testBodyCannotBeRead()
 	text << "Content-Length: " << body.size() + 50 << "\r\n\r\n" << body;
 	const std::string bytes = text.str();
 	Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
-	socket.setReceiveTimeout(Poco::Timespan(10, 0));
+	socket.setReceiveTimeout(MAX_WAIT);
 	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 	// The rest of the body does not come, and the connection stays open.
 	Poco::Net::SocketStream stream(socket);
@@ -1297,9 +1305,9 @@ void ServerTransportTest::testClientGoneCancels()
 	{
 		started.set();
 		const Poco::Timestamp waitingSince;
-		while (!context.isCancelled() && waitingSince.elapsed() < 10 * Poco::Timestamp::resolution())
+		while (!context.isCancelled() && waitingSince.elapsed() < MAX_WAIT)
 		{
-			Poco::Thread::sleep(10);
+			Poco::Thread::sleep(POLL_MILLISECONDS);
 		}
 		if (context.isCancelled()) cancelled.set();
 		return Poco::AI::MCP::ToolResult();
@@ -1315,10 +1323,10 @@ void ServerTransportTest::testClientGoneCancels()
 		const std::string bytes = text.str();
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-		assertTrue(started.tryWait(10000));
+		assertTrue(started.tryWait(MAX_WAIT_MILLISECONDS));
 		socket.close();
 	}
-	assertTrue(cancelled.tryWait(10000));
+	assertTrue(cancelled.tryWait(MAX_WAIT_MILLISECONDS));
 }
 
 
@@ -1345,13 +1353,13 @@ void ServerTransportTest::testStopCancels()
 			started.set();
 			// The server has read the request, and reads no more while it runs:
 			// what the client sends behind it waits in the socket.
-			if (!behind.empty() && !accepted.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return ToolResult();
+			if (!behind.empty() && !accepted.poll(MAX_WAIT, Poco::Net::Socket::SELECT_READ)) return ToolResult();
 			cancelledBefore = context.isCancelled();
 			looked.set();
 			const Poco::Clock since;
-			while (!context.isCancelled() && !since.isElapsed(10 * Poco::Clock::resolution()))
+			while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
 			{
-				Poco::Thread::sleep(10);
+				Poco::Thread::sleep(POLL_MILLISECONDS);
 			}
 			cancelled = context.isCancelled();
 			return ToolResult();
@@ -1367,9 +1375,9 @@ void ServerTransportTest::testStopCancels()
 				});
 			socket.connect(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
 			socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-			assertTrue(started.tryWait(10000));
+			assertTrue(started.tryWait(MAX_WAIT_MILLISECONDS));
 			if (!behind.empty()) socket.sendBytes(behind.data(), static_cast<int>(behind.size()));
-			assertTrue(looked.tryWait(10000));
+			assertTrue(looked.tryWait(MAX_WAIT_MILLISECONDS));
 		}
 		assertFalse(cancelledBefore);
 		assertTrue(cancelled);
@@ -1910,7 +1918,7 @@ void ServerTransportTest::testEventStream()
 
 	// A client of HTTP/1.0 gets the stream to the end of its connection.
 	Poco::Net::HTTPClientSession session("127.0.0.1", Poco::URI(endpoint.url()).getPort());
-	session.setTimeout(Poco::Timespan(10, 0));
+	session.setTimeout(MAX_WAIT);
 	const std::string body = workRequest(Id(8), 5);
 	HTTPRequest oldRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_0);
 	for (const auto& header: headersOf("tools/call", "work")) oldRequest.add(header.first, header.second);
@@ -2263,7 +2271,7 @@ void ServerTransportTest::testLongestKeepAlive()
 			transport.handle(server, request, response, context);
 		});
 	Listener listener(endpoint, Id(1), "{}");
-	assertTrue(waited.tryWait(10000));
+	assertTrue(waited.tryWait(MAX_WAIT_MILLISECONDS));
 	server.closeSubscriptions();
 	int messages = 0;
 	for (std::string line = listener.line(); !line.empty(); line = listener.line())
@@ -2325,9 +2333,9 @@ void ServerTransportTest::testSubscriberMustAcknowledge()
 				ended.set();
 			});
 		const Listener listener(endpoint, Id(1), "{}");
-		assertTrue(looked.tryWait(10000));
+		assertTrue(looked.tryWait(MAX_WAIT_MILLISECONDS));
 		server.closeSubscriptions();
-		assertTrue(ended.tryWait(10000));
+		assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
 		assertEqual(expected.during, during.load());
 		assertEqual(expected.before, after.load());
 	}
@@ -2509,7 +2517,7 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	const Release releaseAtExit(release);
 	Listener listener(endpoint, Id(1), "{\"toolsListChanged\":true}");
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), listener.message()->getValue<std::string>("method"));
-	assertTrue(held.tryWait(10000));
+	assertTrue(held.tryWait(MAX_WAIT_MILLISECONDS));
 
 	// More changes than may wait: none of them waits for the subscription.
 	const int changes = 1200;
@@ -2518,7 +2526,7 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	{
 		server.registerTool("tool-" + std::to_string(i), "", nullptr, echo);
 	}
-	assertTrue(start.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertTrue(start.elapsed() < MAX_WAIT);
 	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
 
 	// The subscription ends once its thread goes on: the client gets what
@@ -2605,14 +2613,14 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 		try
 		{
 			context.progress(1);
-			if (left.tryWait(10000))
+			if (left.tryWait(MAX_WAIT_MILLISECONDS))
 			{
 				const Poco::Clock since;
 				double step = 1;
-				while (!context.isCancelled() && !since.isElapsed(10 * Poco::Clock::resolution()))
+				while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
 				{
 					context.progress(++step);
-					Poco::Thread::sleep(10);
+					Poco::Thread::sleep(POLL_MILLISECONDS);
 				}
 				cancelled = context.isCancelled();
 			}
@@ -2635,7 +2643,7 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 		text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
 		const std::string bytes = text.str();
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
-		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.setReceiveTimeout(MAX_WAIT);
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 		Poco::Net::SocketStream stream(socket);
 		std::string line;
@@ -2645,7 +2653,7 @@ void ServerTransportTest::testClientLeavesDuringProgress()
 		assertTrue(line.compare(0, 6, "data: ") == 0);
 		socket.close();
 	}
-	assertTrue(ended.tryWait(10000));
+	assertTrue(ended.tryWait(MAX_WAIT_MILLISECONDS));
 	assertTrue(!threw);
 	assertTrue(cancelled);
 	assertEqual(200, endpoint.post(request(Id(2), "tools/list"), headersOf("tools/list")).status);
@@ -2669,10 +2677,10 @@ void ServerTransportTest::testFailedWriteCancelsOverTLS()
 		double step = 1;
 		context.progress(step);
 		cancelledBefore = context.isCancelled();
-		if (left.tryWait(10000))
+		if (left.tryWait(MAX_WAIT_MILLISECONDS))
 		{
 			const Poco::Clock since;
-			while (!context.isCancelled() && !since.isElapsed(10 * Poco::Clock::resolution()))
+			while (!context.isCancelled() && !since.isElapsed(MAX_WAIT))
 			{
 				context.progress(++step);
 				Poco::Thread::yield();
@@ -2689,7 +2697,7 @@ void ServerTransportTest::testFailedWriteCancelsOverTLS()
 		const std::string bytes = bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps"));
 		const Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
 		Poco::Net::SecureStreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()), pContext);
-		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.setReceiveTimeout(MAX_WAIT);
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 		// The head of the event stream comes with the first notification.
 		char head = 0;
@@ -2751,7 +2759,7 @@ void ServerTransportTest::testProgressWhenLogChannelThrows()
 		{
 			const Poco::Clock since;
 			double step = 0;
-			while (pChannel->refused() == 0 && !since.isElapsed(10 * Poco::Clock::resolution()))
+			while (pChannel->refused() == 0 && !since.isElapsed(MAX_WAIT))
 			{
 				context.progress(++step);
 				Poco::Thread::yield();
@@ -2770,7 +2778,7 @@ void ServerTransportTest::testProgressWhenLogChannelThrows()
 		const std::string bytes = bytesOf(workRequest(Id(1), std::string("token"), "{\"name\":\"steps\"}"), headersOf("tools/call", "steps"));
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
 		socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
-		assertTrue(started.tryWait(10000));
+		assertTrue(started.tryWait(MAX_WAIT_MILLISECONDS));
 		socket.close();
 	}
 	assertTrue(ended.tryWait(15000));

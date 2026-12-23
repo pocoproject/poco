@@ -149,6 +149,11 @@ public:
 		/// The headers of the last request.
 
 private:
+	static constexpr long STALL_MILLISECONDS = 10000;
+		/// How long a stalled answer keeps its connection at most.
+	static constexpr long TRICKLE_MILLISECONDS = 20;
+		/// The time between two bytes of an answer that trickles.
+
 	struct State
 	{
 		State() = delete;
@@ -515,11 +520,11 @@ inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& r
 		return;
 	case FAULT_STREAM_STAYS:
 		sendEventChunk(request, text, "");
-		(void) _state.stopping.tryWait(10000);
+		(void) _state.stopping.tryWait(STALL_MILLISECONDS);
 		return;
 	case FAULT_STREAM_HALF_ENDS:
 		sendEventChunk(request, text, "0\r\n");
-		(void) _state.stopping.tryWait(10000);
+		(void) _state.stopping.tryWait(STALL_MILLISECONDS);
 		return;
 	default:
 		break;
@@ -600,7 +605,7 @@ inline void TestHTTPHost::Handler::stallBody(Poco::Net::HTTPServerResponse& resp
 	std::ostream& out = response.send();
 	out << text.substr(0, text.size() / 2);
 	out.flush();
-	(void) stopping.tryWait(10000);
+	(void) stopping.tryWait(STALL_MILLISECONDS);
 }
 
 
@@ -627,7 +632,7 @@ inline void TestHTTPHost::Handler::trickleBody(Poco::Net::HTTPServerResponse& re
 	{
 		out.put(c);
 		out.flush();
-		if (!out.good() || stopping.tryWait(20)) break;
+		if (!out.good() || stopping.tryWait(TRICKLE_MILLISECONDS)) break;
 	}
 }
 
@@ -640,7 +645,7 @@ inline void TestHTTPHost::Handler::trickleHead(Poco::Net::HTTPServerRequest& req
 	head += "Content-Length: 2\r\n\r\n{}";
 	for (const char c: head)
 	{
-		if (stopping.tryWait(20)) return;
+		if (stopping.tryWait(TRICKLE_MILLISECONDS)) return;
 		try
 		{
 			if (socket.sendBytes(&c, 1) != 1) return;
@@ -675,14 +680,13 @@ inline void TestHTTPHost::Handler::floodContinue(Poco::Net::HTTPServerRequest& r
 inline void TestHTTPHost::Handler::stallHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping)
 {
 	constexpr long BEFORE_HEAD = 1600;
-	constexpr long AFTER_HEAD = 10000;
 	Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
 	if (stopping.tryWait(BEFORE_HEAD)) return;
 	const std::string begin("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n");
 	try
 	{
 		socket.sendBytes(begin.data(), static_cast<int>(begin.size()));
-		(void) stopping.tryWait(AFTER_HEAD);
+		(void) stopping.tryWait(STALL_MILLISECONDS);
 	}
 	catch (const Poco::Exception&)
 	{
@@ -708,7 +712,7 @@ inline void TestHTTPHost::Handler::trickleAfter(Poco::Net::HTTPServerRequest& re
 	{
 		socket.sendBytes(text.data(), static_cast<int>(text.size()));
 		const char next = 'x';
-		for (int i = 0; i < 1000 && !stopping.tryWait(20); ++i)
+		for (int i = 0; i < 1000 && !stopping.tryWait(TRICKLE_MILLISECONDS); ++i)
 		{
 			socket.sendBytes(&next, 1);
 		}
@@ -728,7 +732,7 @@ inline void TestHTTPHost::Handler::streamAndStay(Poco::Net::HTTPServerResponse& 
 	std::ostream& out = response.send();
 	out << events;
 	out.flush();
-	(void) stopping.tryWait(10000);
+	(void) stopping.tryWait(STALL_MILLISECONDS);
 }
 
 
