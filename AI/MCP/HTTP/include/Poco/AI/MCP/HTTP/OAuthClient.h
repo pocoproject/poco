@@ -370,7 +370,9 @@ public:
 		/// Each refused request begins an authorization of its own, one after
 		/// the other, also after one that failed: with an authorization
 		/// server that does not answer, each waits for those before it, and
-		/// then for the timeout. Only renew() pauses after a failure.
+		/// then for the timeout. A request whose token has expired can take
+		/// the timeout twice, first in renew() and then here. Only renew()
+		/// pauses after a failure.
 		///
 		/// Throws OAuthException if the authorization fails, if forget(),
 		/// setTokens() or setRegisteredClient() is called before it is done,
