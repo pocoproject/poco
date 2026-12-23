@@ -145,20 +145,12 @@ struct ProcessClient::Writer
 
 
 ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args):
-	_inPipe(privatePipe()),
-	_outPipe(privatePipe()),
-	_pReader(std::make_shared<Reader>(_outPipe)),
-	_pWriter(std::make_shared<Writer>()),
-	_grace(5, 0),
-	_closed(false),
-	_exitCode(UNKNOWN_EXIT_CODE)
+	ProcessClient(command, args, Params())
 {
-	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, &_inPipe, &_outPipe, nullptr, Poco::PROCESS_NEW_GROUP));
-	start(DEFAULT_MAX_MESSAGE_SIZE, DEFAULT_MAX_MESSAGE_VALUES);
 }
 
 
-ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment, std::size_t maxMessageSize, std::size_t maxMessageValues):
+ProcessClient::ProcessClient(const std::string& command, const std::vector<std::string>& args, const Params& params):
 	_inPipe(privatePipe()),
 	_outPipe(privatePipe()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
@@ -167,9 +159,9 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_closed(false),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
-	const int options = Poco::PROCESS_NEW_GROUP | (environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
-	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, initialDirectory, &_inPipe, &_outPipe, nullptr, env, options));
-	start(maxMessageSize, maxMessageValues);
+	const int options = Poco::PROCESS_NEW_GROUP | (params.environment == Environment::CLEARED ? Poco::PROCESS_CLEAR_ENVIRONMENT : 0);
+	_pHandle = std::make_unique<Poco::ProcessHandle>(Poco::Process::launch(command, args, params.initialDirectory, &_inPipe, &_outPipe, nullptr, params.env, options));
+	start(params.maxMessageSize, params.maxMessageValues);
 }
 
 

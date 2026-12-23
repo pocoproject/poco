@@ -267,9 +267,9 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	// whole once it reads again, so the client cancels it. One that waits
 	// behind it is taken back.
 	Poco::TemporaryFile inputLog;
-	Poco::Process::Env env;
-	env["MCP_TEST_INPUT_LOG"] = inputLog.path();
-	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), env);
+	ProcessClient::Params params;
+	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	client.setGracePeriod(Poco::Timespan(20, 0));
 	// While the server sleeps it reads nothing.
 	client.setTimeout(Poco::Timespan(0, 100000));
@@ -500,9 +500,10 @@ void ProcessClientTest::testEnvironmentAndDirectory()
 {
 	Poco::TemporaryFile directory;
 	directory.createDirectories();
-	Poco::Process::Env env;
-	env["POCO_AI_MCP_TEST"] = "forty-two";
-	ProcessClient client(serverPath(), std::vector<std::string>(), directory.path(), env);
+	ProcessClient::Params params;
+	params.initialDirectory = directory.path();
+	params.env["POCO_AI_MCP_TEST"] = "forty-two";
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	assertEqual(std::string("forty-two"), text(client.callTool("getenv", args("name", "POCO_AI_MCP_TEST"))));
 	// The directory may be reported through links; its own name is enough.
 	const std::string current = text(client.callTool("cwd"));
@@ -516,14 +517,15 @@ void ProcessClientTest::testClearedEnvironment()
 	// A variable of this process does not reach a server started with a
 	// cleared environment; a given one does.
 	Poco::Environment::set("POCO_AI_MCP_INHERITED", "inherited");
-	Poco::Process::Env env;
+	ProcessClient::Params params;
+	params.environment = ProcessClient::Environment::CLEARED;
 	// What the server needs to load the libraries.
 	for (const std::string variable: {"PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SystemRoot"})
 	{
-		if (Poco::Environment::has(variable)) env[variable] = Poco::Environment::get(variable);
+		if (Poco::Environment::has(variable)) params.env[variable] = Poco::Environment::get(variable);
 	}
-	env["POCO_AI_MCP_TEST"] = "forty-two";
-	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), env, ProcessClient::Environment::CLEARED);
+	params.env["POCO_AI_MCP_TEST"] = "forty-two";
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	assertEqual(std::string("forty-two"), text(client.callTool("getenv", args("name", "POCO_AI_MCP_TEST"))));
 	assertEqual(std::string(), text(client.callTool("getenv", args("name", "POCO_AI_MCP_INHERITED"))));
 	assertEqual(0, client.close());
@@ -534,7 +536,9 @@ void ProcessClientTest::testOversizedLine()
 {
 	// A line over the limit fails the request it comes during; the client
 	// stays usable.
-	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), Poco::Process::Env(), ProcessClient::Environment::INHERITED, 1024);
+	ProcessClient::Params params;
+	params.maxMessageSize = 1024;
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	try
 	{
 		(void) client.callTool("big", args("bytes", 4096));
@@ -550,7 +554,9 @@ void ProcessClientTest::testOversizedLine()
 void ProcessClientTest::testOversizedNotification()
 {
 	// So does one the reply comes right behind, whichever thread is faster.
-	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), Poco::Process::Env(), ProcessClient::Environment::INHERITED, 1024);
+	ProcessClient::Params params;
+	params.maxMessageSize = 1024;
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	Object::Ptr pArgs = args("count", 1);
 	pArgs->set("items", 1024);
 	for (int i = 0; i < 10; ++i)
@@ -594,7 +600,9 @@ void ProcessClientTest::testTooManyValues()
 {
 	// A message with more values than the limit fails the request it comes
 	// during, and says why; the client stays usable.
-	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), Poco::Process::Env(), ProcessClient::Environment::INHERITED, Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, 100);
+	ProcessClient::Params params;
+	params.maxMessageValues = 100;
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	Object::Ptr pArgs = args("count", 1);
 	pArgs->set("items", 100);
 	try
@@ -660,9 +668,9 @@ void ProcessClientTest::testCloseWhileWriting()
 	// it, its cancel and the end of its input, and exits by itself, without a
 	// signal.
 	Poco::TemporaryFile inputLog;
-	Poco::Process::Env env;
-	env["MCP_TEST_INPUT_LOG"] = inputLog.path();
-	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), env);
+	ProcessClient::Params params;
+	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
+	ProcessClient client(serverPath(), std::vector<std::string>(), params);
 	client.setGracePeriod(Poco::Timespan(20, 0));
 	client.setTimeout(Poco::Timespan(0, 200000));
 	try

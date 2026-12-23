@@ -97,8 +97,42 @@ public:
 		CLEARED    /// Only the given ones (Poco::PROCESS_CLEAR_ENVIRONMENT).
 	};
 
+	struct Params
+		/// How the server is started, and the limits of what it sends.
+	{
+		std::string initialDirectory;
+			/// The directory the server starts in; empty for the current
+			/// directory of this process.
+
+		Poco::Process::Env env;
+			/// The environment variables the server is given.
+
+		Environment environment = Environment::INHERITED;
+			/// What the server gets besides the variables in env.
+			///
+			/// With Environment::INHERITED, the variables in env are added to
+			/// the environment of this process, as Poco::Process::launch()
+			/// does it, and the server inherits it, secrets included. A server
+			/// that is not trusted with the environment of the application is
+			/// started with Environment::CLEARED and the variables it needs:
+			/// PATH among them on POSIX platforms, where the command is looked
+			/// up in it, and SystemRoot on Windows.
+
+		std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE;
+			/// The limit of a line the server writes, in bytes. A longer line
+			/// fails the request it arrives during, and is passed over
+			/// otherwise.
+
+		std::size_t maxMessageValues = DEFAULT_MAX_MESSAGE_VALUES;
+			/// The limit of the values of a message the server writes: its
+			/// objects, arrays, strings, numbers, booleans and nulls; zero is
+			/// no limit. A message with more values fails the request it
+			/// arrives during, and is passed over otherwise.
+	};
+
 	ProcessClient(const std::string& command, const std::vector<std::string>& args);
-		/// Launches the server.
+		/// Launches the server in the current directory of this process, with
+		/// its environment and the default limits.
 		///
 		/// On Windows, throws Poco::SystemException if the process cannot be
 		/// launched. On POSIX platforms a command that cannot be executed
@@ -106,22 +140,11 @@ public:
 		/// exit code PROCESS_EXIT_EXEC_FAILED (72), the first request throws
 		/// Poco::IOException, and close() returns 72.
 
-	ProcessClient(const std::string& command, const std::vector<std::string>& args, const std::string& initialDirectory, const Poco::Process::Env& env, Environment environment = Environment::INHERITED, std::size_t maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = DEFAULT_MAX_MESSAGE_VALUES);
-		/// Launches the server in initialDirectory (if not empty) with the
-		/// given environment variables. A line longer than maxMessageSize
-		/// bytes, or a message with more than maxMessageValues values, fails
-		/// the request it arrives during, and is passed over otherwise.
-		///
-		/// With Environment::INHERITED, the variables in env are added to the
-		/// environment of this process, as Poco::Process::launch() does it,
-		/// and the server inherits it, secrets included. A server that is not
-		/// trusted with the environment of the application is started with
-		/// Environment::CLEARED and the variables it needs: PATH among them on
-		/// POSIX platforms, where the command is looked up in it, and
-		/// SystemRoot on Windows.
+	ProcessClient(const std::string& command, const std::vector<std::string>& args, const Params& params);
+		/// Launches the server with the given settings.
 		///
 		/// Failures are reported as by the other constructor; on POSIX
-		/// platforms an initialDirectory that does not exist is one too.
+		/// platforms an initial directory that does not exist is one too.
 
 	~ProcessClient() override;
 		/// Closes the client.
