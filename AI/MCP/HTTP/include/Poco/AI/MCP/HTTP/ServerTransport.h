@@ -119,7 +119,9 @@ class AIMCPHTTP_API ServerTransport
 	/// the context of the host tells, as nothing is written while it runs:
 	/// one that sends no notifications (progress() sends none to a client
 	/// that asked for none), one whose client takes no event stream, and one
-	/// whose host calls answer() or gives the context a notify function.
+	/// whose host calls answer() or gives the context a notify function. The
+	/// same is true over http when the client has sent more behind its
+	/// request, e.g. the next one.
 	///
 	/// The server then answers the message. Its reply goes out with 200, but
 	/// for the errors that refuse a request before its method runs:
@@ -196,9 +198,11 @@ public:
 			/// shows whether the client has gone. Must be above zero.
 			///
 			/// A client that closes its connection frees its slot and its
-			/// thread at once, but over TLS only with the second message or
-			/// comment line that follows, after up to two of these intervals.
-			/// If it subscribes again before that, it holds two slots.
+			/// thread at once. Where only a write that fails shows that it has
+			/// gone, as over TLS (see ServerTransport), it frees them with the
+			/// first or second message or comment line that follows, after up
+			/// to two of these intervals. If it subscribes again before that,
+			/// it holds two slots.
 			///
 			/// A client whose network has vanished frees them after one or
 			/// two of these intervals on Linux and Android: there the system
