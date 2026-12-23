@@ -48,6 +48,7 @@ using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
 using MCPTest::declare;
+using MCPTest::holdByValue;
 using MCPTest::errorCode;
 using MCPTest::result;
 using MCPTest::code;
@@ -466,6 +467,15 @@ void InputRequiredTest::testInvalidInputRefused()
 		assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 		assertEqual(1, pReply->getValue<int>("id"));
 	}
+
+	// An object held by value is refused as well.
+	const std::string answered("{\"inputResponses\":{\"user_name\":{\"action\":\"accept\"}}}");
+	Object::Ptr pRequest = call("count", answered);
+	holdByValue(pRequest->getObject("params"), "inputResponses");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+	pRequest = call("count", answered);
+	holdByValue(pRequest->getObject("params")->getObject("inputResponses"), "user_name");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
 	assertEqual(0, calls.load());
 
 	assertEqual(0, errorCode(server.handle(call("count", "{\"inputResponses\":{},\"requestState\":\"\"}"))));

@@ -66,6 +66,16 @@ inline Poco::JSON::Object::Ptr declare(const Poco::JSON::Object::Ptr& pRequest, 
 }
 
 
+inline Poco::JSON::Object::Ptr holdByValue(Poco::JSON::Object::Ptr pObject, const std::string& name)
+	/// Holds the object that the member of that name points to by value, as
+	/// an application can and the parser never does; returns pObject.
+{
+	const Poco::JSON::Object::Ptr pMember = pObject->getObject(name);
+	pObject->set(name, *pMember);
+	return pObject;
+}
+
+
 inline int errorCode(const Poco::JSON::Object::Ptr& pReply)
 	/// The code of an error reply; 0 for a reply that is not an error.
 {

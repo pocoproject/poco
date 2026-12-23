@@ -26,6 +26,7 @@ public:
 	void testServerInfoOnEveryResult();
 	void testCacheHints();
 	void testMissingMeta();
+	void testObjectsHeldByValue();
 	void testUnsupportedVersion();
 	void testInitializeRefused();
 	void testInvalidIds();

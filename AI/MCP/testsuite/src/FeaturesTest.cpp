@@ -46,6 +46,7 @@ using Poco::AI::MCP::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
+using MCPTest::holdByValue;
 using MCPTest::errorCode;
 using MCPTest::result;
 using MCPTest::code;
@@ -703,6 +704,19 @@ void FeaturesTest::testCompletionErrors()
 	}
 	// A context without arguments is none.
 	assertEqual(0, errorCode(server.handle(completeRequest(2, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"greet\"},\"argument\":{\"name\":\"who\",\"value\":\"\"},\"context\":{}}"))));
+
+	// An object held by value is refused as any other value is.
+	const std::string valid("{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"greet\"},\"argument\":{\"name\":\"who\",\"value\":\"\"},\"context\":{\"arguments\":{\"tone\":\"warm\"}}}");
+	assertEqual(0, errorCode(server.handle(completeRequest(3, valid))));
+	for (const char* name: {"ref", "argument", "context"})
+	{
+		const Object::Ptr pRequest = completeRequest(4, valid);
+		holdByValue(pRequest->getObject("params"), name);
+		assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+	}
+	const Object::Ptr pRequest = completeRequest(5, valid);
+	holdByValue(pRequest->getObject("params")->getObject("context"), "arguments");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
 
 	try
 	{

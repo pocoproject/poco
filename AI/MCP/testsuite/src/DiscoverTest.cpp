@@ -35,6 +35,8 @@ using Poco::AI::MCP::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
+using MCPTest::metaOf;
+using MCPTest::holdByValue;
 using MCPTest::errorCode;
 using MCPTest::result;
 using MCPTest::code;
@@ -284,6 +286,38 @@ void DiscoverTest::testMissingMeta()
 }
 
 
+void DiscoverTest::testObjectsHeldByValue()
+{
+	// An object that a request holds by value is refused, as any other value
+	// is: it is neither read as missing nor a failure of the server.
+	Server server;
+	addEcho(server);
+
+	Object::Ptr pReply = server.handle(holdByValue(request(Id(1), "tools/list"), "params"));
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
+	assertEqual(std::string("The params must be an object"), pReply->getObject("error")->getValue<std::string>("message"));
+	pReply = server.handle(holdByValue(parse("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"), "params"));
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
+
+	Object::Ptr pRequest = request(Id(3), "tools/list");
+	holdByValue(pRequest->getObject("params"), "_meta");
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+
+	pRequest = request(Id(4), "tools/list");
+	holdByValue(metaOf(pRequest), Poco::AI::MCP::META_CLIENT_CAPABILITIES);
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+
+	pRequest = request(Id(5), "tools/list");
+	metaOf(pRequest)->set(Poco::AI::MCP::META_CLIENT_INFO, info("caller").toObject());
+	assertEqual(0, errorCode(server.handle(pRequest)));
+	holdByValue(metaOf(pRequest), Poco::AI::MCP::META_CLIENT_INFO);
+	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(server.handle(pRequest)));
+	// Client info that is no object counts as none.
+	metaOf(pRequest)->set(Poco::AI::MCP::META_CLIENT_INFO, "caller");
+	assertEqual(0, errorCode(server.handle(pRequest)));
+}
+
+
 void DiscoverTest::testUnsupportedVersion()
 {
 	Server server;
@@ -505,6 +539,7 @@ CppUnit::Test* DiscoverTest::suite()
 	CppUnit_addTest(pSuite, DiscoverTest, testServerInfoOnEveryResult);
 	CppUnit_addTest(pSuite, DiscoverTest, testCacheHints);
 	CppUnit_addTest(pSuite, DiscoverTest, testMissingMeta);
+	CppUnit_addTest(pSuite, DiscoverTest, testObjectsHeldByValue);
 	CppUnit_addTest(pSuite, DiscoverTest, testUnsupportedVersion);
 	CppUnit_addTest(pSuite, DiscoverTest, testInitializeRefused);
 	CppUnit_addTest(pSuite, DiscoverTest, testInvalidIds);

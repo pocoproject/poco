@@ -123,6 +123,16 @@ namespace
 	}
 
 
+	[[nodiscard]] bool readObject(const Poco::JSON::Object::Ptr& pObject, const std::string& name, Poco::JSON::Object::Ptr& pMember)
+		/// Sets pMember to the member of that name, null without it, and
+		/// returns true; false for any other value, an object held by value
+		/// included.
+	{
+		pMember = pObject->getObject(name);
+		return pMember != nullptr || !pObject->has(name);
+	}
+
+
 	bool flag(const Poco::JSON::Object::Ptr& pFilter, const std::string& name, bool& value)
 		/// Sets value to a boolean member of a notification filter, false
 		/// without the member, and returns true; false for a member that is
@@ -189,14 +199,21 @@ namespace
 			return unsupportedVersion(id, version);
 		}
 		const Poco::JSON::Object::Ptr pCapabilities = pMeta->getObject(CAPABILITIES);
-		if (pCapabilities == nullptr && !pMeta->isObject(CAPABILITIES))
+		if (pCapabilities == nullptr)
 		{
 			return invalidParams(id, std::string("The _meta object has no ") + META_CLIENT_CAPABILITIES);
+		}
+		const Poco::JSON::Object::Ptr pClientInfo = pMeta->getObject(CLIENT_INFO);
+		if (pClientInfo == nullptr && pMeta->isObject(CLIENT_INFO))
+		{
+			// An object held by value. What is no object at all counts as no
+			// client info, which is for display only.
+			return invalidParams(id, std::string("The ") + META_CLIENT_INFO + " must be an object");
 		}
 
 		context.protocolVersion = version.extract<std::string>();
 		context.clientCapabilities = pCapabilities;
-		context.clientInfo = Implementation::fromObject(pMeta->getObject(CLIENT_INFO));
+		context.clientInfo = Implementation::fromObject(pClientInfo);
 		// A progress token is a string or an integer, as an id is.
 		const Poco::Dynamic::Var progressToken = pMeta->get(PROGRESS_TOKEN);
 		context.progressToken = isValidId(progressToken) ? progressToken : Poco::Dynamic::Var();
@@ -212,10 +229,8 @@ namespace
 	{
 		static const std::string ARGUMENTS("arguments");
 
-		pArguments = pParams->getObject(ARGUMENTS);
-		if (pArguments != nullptr) return Poco::JSON::Object::Ptr();
-		if (pParams->has(ARGUMENTS)) return invalidParams(id, invalid);
-		pArguments = new Poco::JSON::Object;
+		if (!readObject(pParams, ARGUMENTS, pArguments)) return invalidParams(id, invalid);
+		if (pArguments == nullptr) pArguments = new Poco::JSON::Object;
 		return Poco::JSON::Object::Ptr();
 	}
 
@@ -395,11 +410,11 @@ Server::Subscription::Subscription(const Id& id, const Filter& filter, const Not
 
 std::string Server::Subscription::readFilter(const Poco::JSON::Object::Ptr& params, Filter& filter)
 {
-	if (!params->isObject("notifications"))
+	const Poco::JSON::Object::Ptr pFilter = params->getObject("notifications");
+	if (pFilter == nullptr)
 	{
 		return "A subscriptions/listen request needs a notifications object";
 	}
-	const Poco::JSON::Object::Ptr pFilter = params->getObject("notifications");
 	if (!flag(pFilter, "toolsListChanged", filter.tools)
 		|| !flag(pFilter, "promptsListChanged", filter.prompts)
 		|| !flag(pFilter, "resourcesListChanged", filter.resources))
@@ -408,11 +423,12 @@ std::string Server::Subscription::readFilter(const Poco::JSON::Object::Ptr& para
 	}
 	if (pFilter->has("resourceSubscriptions"))
 	{
-		if (!pFilter->isArray("resourceSubscriptions"))
+		const Poco::JSON::Array::Ptr pURIs = pFilter->getArray("resourceSubscriptions");
+		if (pURIs == nullptr)
 		{
 			return "The resourceSubscriptions of a notification filter must be an array of strings";
 		}
-		for (const Poco::Dynamic::Var& uri: *pFilter->getArray("resourceSubscriptions"))
+		for (const Poco::Dynamic::Var& uri: *pURIs)
 		{
 			if (!uri.isString())
 			{
@@ -777,8 +793,8 @@ Poco::JSON::Object::Ptr Server::answer(const Poco::JSON::Object::Ptr& message, c
 	}
 	const std::string& name = method.extract<std::string>();
 
-	const Poco::JSON::Object::Ptr pParams = message->getObject(PARAMS);
-	if (pParams == nullptr && message->has(PARAMS) && !message->isObject(PARAMS))
+	Poco::JSON::Object::Ptr pParams;
+	if (!readObject(message, PARAMS, pParams))
 	{
 		return invalidParams(id, "The params must be an object");
 	}
@@ -896,16 +912,17 @@ Poco::JSON::Object::Ptr Server::dispatchWithInput(const Id& id, const std::strin
 	// What the client answers to the input requests of an earlier round, and
 	// the request state of that round: a map of objects and a string, else
 	// the request is refused before its handler reads them.
-	if (params->has(INPUT_RESPONSES))
+	Poco::JSON::Object::Ptr pResponses;
+	if (!readObject(params, INPUT_RESPONSES, pResponses))
 	{
-		if (!params->isObject(INPUT_RESPONSES))
+		return invalidParams(id, "The inputResponses must be an object");
+	}
+	if (pResponses != nullptr)
+	{
+		context.inputResponses = pResponses;
+		for (const std::string& key: pResponses->getNames())
 		{
-			return invalidParams(id, "The inputResponses must be an object");
-		}
-		context.inputResponses = params->getObject(INPUT_RESPONSES);
-		for (const std::string& key: context.inputResponses->getNames())
-		{
-			if (!context.inputResponses->isObject(key))
+			if (pResponses->getObject(key) == nullptr)
 			{
 				return invalidParams(id, "The input response " + key + " must be an object");
 			}
@@ -1254,30 +1271,28 @@ Poco::JSON::Object::Ptr Server::onPromptsGet(const Id& id, const Poco::JSON::Obj
 
 Poco::JSON::Object::Ptr Server::onComplete(const Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const
 {
-	if (!params->isObject("ref") || !params->isObject("argument"))
+	const Poco::JSON::Object::Ptr pRef = params->getObject("ref");
+	const Poco::JSON::Object::Ptr pArgument = params->getObject("argument");
+	if (pRef == nullptr || pArgument == nullptr)
 	{
 		return invalidParams(id, "A completion request needs a ref object and an argument object");
 	}
-	const Poco::JSON::Object::Ptr pRef = params->getObject("ref");
-	const Poco::JSON::Object::Ptr pArgument = params->getObject("argument");
 	const Poco::Dynamic::Var argumentName = pArgument->get("name");
 	const Poco::Dynamic::Var argumentValue = pArgument->get("value");
 	if (!argumentName.isString() || !argumentValue.isString())
 	{
 		return invalidParams(id, "The argument of a completion request needs a string name and a string value");
 	}
-	std::map<std::string, std::string> resolved;
-	if (params->has("context"))
+	Poco::JSON::Object::Ptr pContext;
+	if (!readObject(params, "context", pContext))
 	{
-		if (!params->isObject("context"))
-		{
-			return invalidParams(id, "The context of a completion request must be an object");
-		}
-		const Poco::JSON::Object::Ptr pContext = params->getObject("context");
-		if (pContext->has("arguments") && (!pContext->isObject("arguments") || !stringMembers(pContext->getObject("arguments"), resolved)))
-		{
-			return invalidParams(id, "The arguments of the context of a completion request must be an object of strings");
-		}
+		return invalidParams(id, "The context of a completion request must be an object");
+	}
+	std::map<std::string, std::string> resolved;
+	Poco::JSON::Object::Ptr pResolved;
+	if (pContext != nullptr && (!readObject(pContext, "arguments", pResolved) || (pResolved != nullptr && !stringMembers(pResolved, resolved))))
+	{
+		return invalidParams(id, "The arguments of the context of a completion request must be an object of strings");
 	}
 
 	Completer completer;

@@ -235,6 +235,11 @@ public:
 		/// (no jsonrpc 2.0, no method, an id that is neither a string nor an
 		/// integer) gets an INVALID_REQUEST reply, without an id when it has
 		/// none that can be read. Only a valid notification gets no reply.
+		///
+		/// The message holds its objects and arrays as the parser does, by
+		/// Poco::JSON::Object::Ptr and Poco::JSON::Array::Ptr. A request that
+		/// holds one by value where the server reads an object or an array
+		/// gets an INVALID_PARAMS reply.
 
 	[[nodiscard]] ListenResult listen(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink& sink, std::size_t maxSubscriptions = NO_SUBSCRIPTION_LIMIT);
 		/// Ingress of a transport that can keep a request open: for a

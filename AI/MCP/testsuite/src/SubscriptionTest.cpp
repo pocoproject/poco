@@ -45,6 +45,7 @@ using Poco::AI::MCP::Id;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using MCPTest::request;
+using MCPTest::holdByValue;
 using MCPTest::errorCode;
 using MCPTest::result;
 using MCPTest::code;
@@ -578,6 +579,19 @@ void SubscriptionTest::testListenRefused()
 		assertEqual(4, refused.reply->getValue<int>("id"));
 		assertTrue(refused.subscription == 0);
 		assertTrue(!refused.full);
+	}
+
+	// So is an object or an array held by value.
+	const Object::Ptr pObject = holdByValue(parse("{\"notifications\":{\"toolsListChanged\":true}}"), "notifications");
+	const Object::Ptr pArray = parse("{\"notifications\":{}}");
+	Array uris;
+	uris.add("test://readme");
+	pArray->getObject("notifications")->set("resourceSubscriptions", uris);
+	for (const Object::Ptr& pParams: {pObject, pArray})
+	{
+		const Server::ListenResult refused = server.listen(request(Id(4), "subscriptions/listen", pParams), RequestContext(), inbox.sink());
+		assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(refused.reply));
+		assertTrue(refused.subscription == 0);
 	}
 
 	// A request that is none of this revision is refused as any other.
