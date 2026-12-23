@@ -40,6 +40,9 @@ namespace Poco::AI {
 
 namespace
 {
+	using StopReason = ChatResult::StopReason;
+	using FailureCode = ContentEvent::FailureCode;
+
 	constexpr std::chrono::milliseconds RETRY_INTERVAL = std::chrono::seconds(10);
 		/// How long a provider that did not list its models is not asked for
 		/// them again, but by retry() or a turn that looks for a server.

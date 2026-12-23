@@ -84,9 +84,9 @@ class AI_API ChatService
 	///     "requestId"}: a failure. content tells what failed, in a sentence of
 	///     the service; detail is what the provider, its server or a hook of
 	///     the host said, which may name hosts and addresses and is not meant
-	///     for every user; code is the name of its FailureCode (see
-	///     failureName()); retryAfter the seconds to wait before a retry; and
-	///     requestId the id the provider gave the request, for its support.
+	///     for every user; code is the name of its ContentEvent::FailureCode
+	///     (see failureName()); retryAfter the seconds to wait before a retry;
+	///     and requestId the id the provider gave the request, for its support.
 	///     Only type and content are always there;
 	///   - {"type": "done", "stopReason"}: the end of the turn, which every
 	///     turn has, with the name of the stop reason (see stopReasonName()).
@@ -147,7 +147,7 @@ public:
 			/// kind, and of a kind with the same variable, as the key is then
 			/// the one of the gateway. A provider gets the key only if its base
 			/// URL is the same text.
-		SessionFactory sessionFactory;
+		LLMProvider::SessionFactory sessionFactory;
 			/// The sessions of the default provider factory; empty for
 			/// createClientSession().
 		ProviderFactory providerFactory;
@@ -297,14 +297,14 @@ public:
 		/// Returns true if both settings reach their provider at the same
 		/// base URL, the default of the kind for none, with the same servers.
 
-	[[nodiscard]] static std::string failureName(FailureCode code);
+	[[nodiscard]] static std::string failureName(ContentEvent::FailureCode code);
 		/// The name of a failure in an error event: unauthenticated,
 		/// rate_limited, quota_exceeded, overloaded, server_error,
 		/// request_rejected, malformed_tool_input, stream_interrupted,
 		/// stream_error, provider_unreachable, no_answer or round_limit;
 		/// empty for NONE.
 
-	[[nodiscard]] static std::string stopReasonName(StopReason reason);
+	[[nodiscard]] static std::string stopReasonName(ChatResult::StopReason reason);
 		/// The name of a stop reason in a done event: unknown, end_turn,
 		/// tool_use, max_tokens, stop_sequence, refusal, content_filter,
 		/// paused, cancelled or failure.

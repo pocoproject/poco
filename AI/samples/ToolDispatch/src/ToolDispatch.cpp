@@ -45,13 +45,13 @@ class ToolDispatchProvider: public LLMProvider
 	/// A rule matches when all keywords of one of its groups occur in the
 	/// user's last message: a case-insensitive ASCII substring search, which
 	/// also matches inside words and does not see negation. While the request
-	/// lets the model call tools (ToolChoice::AUTO), a matched tool is reported
-	/// as a tool call, the AgentLoop runs it, and the results of the current
-	/// turn (those after the last user message) are given to the wrapped
-	/// provider as a delimited block of data, with the question; a tool that
-	/// returned nothing shows as "(no output)", and angle brackets in the data
-	/// are escaped, so that it cannot end the block. When no rule matches, the
-	/// wrapped provider gets the conversation as it is.
+	/// lets the model call tools (ChatRequest::ToolChoice::AUTO), a matched
+	/// tool is reported as a tool call, the AgentLoop runs it, and the results
+	/// of the current turn (those after the last user message) are given to the
+	/// wrapped provider as a delimited block of data, with the question; a tool
+	/// that returned nothing shows as "(no output)", and angle brackets in the
+	/// data are escaped, so that it cannot end the block. When no rule matches,
+	/// the wrapped provider gets the conversation as it is.
 {
 public:
 	struct DispatchRule
@@ -105,7 +105,7 @@ public:
 			return _pChatProvider->chat(answer, onEvent, cancellation);
 		}
 
-		if (!request.tools.empty() && request.toolChoice == ToolChoice::AUTO)
+		if (!request.tools.empty() && request.toolChoice == ChatRequest::ToolChoice::AUTO)
 		{
 			ChatResult matched = match(question, onEvent);
 			if (!matched.toolCalls.empty()) return matched;
@@ -169,7 +169,7 @@ private:
 		}
 		if (!result.toolCalls.empty())
 		{
-			result.stopReason = StopReason::TOOL_USE;
+			result.stopReason = ChatResult::StopReason::TOOL_USE;
 			result.assistantMessage = new Object;
 			result.assistantMessage->set("role", "assistant");
 			result.assistantMessage->set("content", Poco::Dynamic::Var());

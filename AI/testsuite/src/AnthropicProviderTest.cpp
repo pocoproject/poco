@@ -60,6 +60,10 @@ using namespace Poco::AI;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using namespace std::chrono_literals;
+using StopReason = ChatResult::StopReason;
+using FailureCode = ContentEvent::FailureCode;
+using ContentEventCallback = LLMProvider::ContentEventCallback;
+using SessionFactory = LLMProvider::SessionFactory;
 
 
 namespace
@@ -618,7 +622,7 @@ void AnthropicProviderTest::testRequestBody()
 	second.name = "clock";
 	second.description.clear();
 	request.tools.push_back(second);
-	request.toolChoice = ToolChoice::NONE;
+	request.toolChoice = ChatRequest::ToolChoice::NONE;
 	Cancellation cancellation;
 	(void) provider.chat(request, ContentEventCallback(), cancellation);
 

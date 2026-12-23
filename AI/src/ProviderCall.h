@@ -69,7 +69,7 @@ class ProviderCall
 	/// and read, and the response.
 {
 public:
-	ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
+	ProviderCall(const LLMProvider::SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
 		/// Opens a session for uri. A zero timeout leaves the session's own;
 		/// another bounds the connection, the send and each read. The given
 		/// headers are added to the request.
@@ -193,7 +193,7 @@ private:
 	/// the request went out, and the exceptions of the call.
 
 
-[[nodiscard]] FailureCode failureCodeOf(int status, const std::string& body);
+[[nodiscard]] ContentEvent::FailureCode failureCodeOf(int status, const std::string& body);
 	/// The kind of failure an HTTP status that is not 200 reports. A 429
 	/// with a quota error (see isQuotaError()) is QUOTA_EXCEEDED, not
 	/// RATE_LIMITED: waiting does not help.
@@ -214,7 +214,7 @@ private:
 	/// The result of a call that was cancelled.
 
 
-void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const std::string& text, const Poco::Net::HTTPResponse* pResponse = nullptr);
+void reportFailure(const LLMProvider::ContentEventCallback& onEvent, ContentEvent::FailureCode code, const std::string& text, const Poco::Net::HTTPResponse* pResponse = nullptr);
 	/// Delivers a FAILURE event; with the response, also how long to wait
 	/// before a retry (retry-after-ms or retry-after) and the request id the
 	/// API gave the request (request-id or x-request-id).

@@ -14,7 +14,7 @@
 #define AITest_WaitingSession_INCLUDED
 
 
-#include "Poco/AI/SessionFactory.h"
+#include "Poco/AI/LLMProvider.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Timespan.h"
@@ -36,7 +36,7 @@ public:
 	WaitingSession(const Poco::URI& uri, const Hook& hook);
 		/// Creates a session to the host of uri.
 
-	[[nodiscard]] static Poco::AI::SessionFactory factory(const Hook& hook);
+	[[nodiscard]] static Poco::AI::LLMProvider::SessionFactory factory(const Hook& hook);
 		/// Returns a factory of sessions with the hook.
 
 	static void timeOut(WaitingSession& session);
@@ -61,7 +61,7 @@ inline WaitingSession::WaitingSession(const Poco::URI& uri, const Hook& hook):
 }
 
 
-inline Poco::AI::SessionFactory WaitingSession::factory(const Hook& hook)
+inline Poco::AI::LLMProvider::SessionFactory WaitingSession::factory(const Hook& hook)
 {
 	return [hook](const Poco::URI& uri)
 	{

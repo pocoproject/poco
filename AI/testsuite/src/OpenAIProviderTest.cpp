@@ -40,6 +40,9 @@ using namespace Poco::AI;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using namespace std::chrono_literals;
+using StopReason = ChatResult::StopReason;
+using FailureCode = ContentEvent::FailureCode;
+using ContentEventCallback = LLMProvider::ContentEventCallback;
 
 
 namespace
@@ -321,7 +324,7 @@ void OpenAIProviderTest::testRequestBody()
 	OpenAIProvider provider(settings);
 	ChatRequest request = userRequest("Hi", "Be brief.");
 	request.tools.push_back(weatherTool());
-	request.toolChoice = ToolChoice::NONE;
+	request.toolChoice = ChatRequest::ToolChoice::NONE;
 	Cancellation cancellation;
 	(void) provider.chat(request, ContentEventCallback(), cancellation);
 

@@ -55,13 +55,13 @@ struct AI_API AgentEvent
 		/// The tool input as JSON text (TOOL_CALL).
 	bool toolError = false;
 		/// Whether the tool result is an error (TOOL_RESULT).
-	FailureCode code = FailureCode::NONE;
+	ContentEvent::FailureCode code = ContentEvent::FailureCode::NONE;
 		/// The kind of failure (FAILURE).
 	std::chrono::milliseconds retryAfter{0};
 		/// How long to wait before a retry, when the API says it (FAILURE).
 	std::string requestId;
 		/// The API's id of the failed request (FAILURE).
-	StopReason stopReason = StopReason::UNKNOWN;
+	ChatResult::StopReason stopReason = ChatResult::StopReason::UNKNOWN;
 		/// Why the last call of the run stopped (DONE): END_TURN for a
 		/// complete answer, MAX_TOKENS, STOP_SEQUENCE, REFUSAL, CONTENT_FILTER
 		/// or PAUSED for one that is not, TOOL_USE for one whose tool calls did
@@ -77,18 +77,6 @@ struct AI_API AgentEvent
 	Usage usage;
 		/// The tokens of all calls of the run, summed (DONE).
 };
-
-
-using AgentEventCallback = std::function<void (const AgentEvent& event)>;
-
-
-using ToolApprover = std::function<bool (const ToolCall& call, const Poco::AI::MCP::Tool& tool)>;
-	/// Decides whether a tool call of the model runs; a refusal becomes an
-	/// error result the model sees. It gets the call with its input and the
-	/// tool with its annotations, which for tools of a remote server are
-	/// untrusted hints. It gets no request context: a cancel of the run does
-	/// not reach an approver that waits, e.g. for a person, and takes effect
-	/// when the approver returns; the call is then not run.
 
 
 class AI_API AgentLoop
@@ -140,6 +128,17 @@ class AI_API AgentLoop
 	/// A loop serves one run at a time, and is not configured while it runs.
 {
 public:
+	using EventCallback = std::function<void (const AgentEvent& event)>;
+		/// Called for each event of a run, within run().
+
+	using Approver = std::function<bool (const ToolCall& call, const Poco::AI::MCP::Tool& tool)>;
+		/// Decides whether a tool call of the model runs; a refusal becomes an
+		/// error result the model sees. It gets the call with its input and the
+		/// tool with its annotations, which for tools of a remote server are
+		/// untrusted hints. It gets no request context: a cancel of the run
+		/// does not reach an approver that waits, e.g. for a person, and takes
+		/// effect when the approver returns; the call is then not run.
+
 	static constexpr std::size_t DEFAULT_MAX_TOOL_RESULT_SIZE = 20000;
 		/// The default limit, in bytes, of the text of a tool result.
 
@@ -187,7 +186,7 @@ public:
 	[[nodiscard]] std::size_t getMaxImageSize() const;
 		/// Returns the limit of the images of a tool result together.
 
-	void setApprover(ToolApprover approver);
+	void setApprover(Approver approver);
 		/// Sets the approver of tool calls; without one every call runs. An
 		/// approver that throws refuses the call.
 
@@ -195,7 +194,7 @@ public:
 		/// Sets the request context the tools run with, e.g. the identity of
 		/// the user the run serves.
 
-	void run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const AgentEventCallback& onEvent, Cancellation& cancellation);
+	void run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const EventCallback& onEvent, Cancellation& cancellation);
 		/// Runs the loop on conversation, in the provider's message format (see
 		/// LLMProvider), and appends every turn of the run to it: the model's
 		/// turns as the provider returned them, and the tool results. Every
@@ -203,7 +202,7 @@ public:
 		/// the round limit is reached. Blocks until the loop finishes;
 		/// cancellation stops it from another thread.
 
-	void run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const AgentEventCallback& onEvent);
+	void run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const EventCallback& onEvent);
 		/// Runs the loop without a way to cancel it.
 
 private:
@@ -215,7 +214,7 @@ private:
 	int _maxRounds;
 	std::size_t _maxToolResultSize;
 	std::size_t _maxImageSize;
-	ToolApprover _approver;
+	Approver _approver;
 	Poco::AI::MCP::RequestContext _context;
 };
 

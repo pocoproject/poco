@@ -36,6 +36,10 @@ namespace Poco::AI {
 
 namespace
 {
+	using StopReason = ChatResult::StopReason;
+	using FailureCode = ContentEvent::FailureCode;
+
+
 	struct ToolAccumulator
 		/// One tool call of a streamed response, assembled from its pieces, or
 		/// one of the pieces.
@@ -246,7 +250,7 @@ Object::Ptr OpenAIProvider::requestBody(const ChatRequest& request, const Params
 	if (current.supportsTools && !request.tools.empty())
 	{
 		pBody->set("tools", toOpenAITools(request.tools));
-		if (request.toolChoice == ToolChoice::NONE)
+		if (request.toolChoice == ChatRequest::ToolChoice::NONE)
 		{
 			pBody->set("tool_choice", "none");
 		}

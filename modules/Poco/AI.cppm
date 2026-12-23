@@ -41,23 +41,15 @@ export namespace Poco::AI {
 	using Poco::AI::ChatService;
 	using Poco::AI::ChatSettings;
 	using Poco::AI::ContentEvent;
-	using Poco::AI::FailureCode;
 	using Poco::AI::LLMProvider;
 	using Poco::AI::MCPHost;
 	using Poco::AI::OpenAIProvider;
 	using Poco::AI::OpenAIResponsesProvider;
 	using Poco::AI::ProviderSettings;
 	using Poco::AI::ProviderStatus;
-	using Poco::AI::StopReason;
 	using Poco::AI::ToolCall;
-	using Poco::AI::ToolChoice;
 	using Poco::AI::ToolRegistry;
 	using Poco::AI::Usage;
-
-	using Poco::AI::AgentEventCallback;
-	using Poco::AI::ContentEventCallback;
-	using Poco::AI::SessionFactory;
-	using Poco::AI::ToolApprover;
 
 	using Poco::AI::createClientSession;
 	using Poco::AI::toolResultText;

@@ -33,6 +33,10 @@ namespace Poco::AI {
 
 namespace
 {
+	using StopReason = ChatResult::StopReason;
+	using FailureCode = ContentEvent::FailureCode;
+
+
 	struct Block
 		/// One content block of a streamed response: the block as its start
 		/// event gave it, and what its deltas added.
@@ -345,7 +349,7 @@ Object::Ptr AnthropicProvider::requestBody(const ChatRequest& request, const Par
 	if (!request.tools.empty())
 	{
 		pBody->set("tools", toAnthropicTools(request.tools));
-		if (request.toolChoice == ToolChoice::NONE)
+		if (request.toolChoice == ChatRequest::ToolChoice::NONE)
 		{
 			Object::Ptr pChoice = new Object;
 			pChoice->set("type", "none");

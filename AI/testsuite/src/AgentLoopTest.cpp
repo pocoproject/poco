@@ -33,6 +33,9 @@ using namespace Poco::AI;
 using Poco::AI::MCP::ToolResult;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using ToolChoice = ChatRequest::ToolChoice;
+using StopReason = ChatResult::StopReason;
+using FailureCode = ContentEvent::FailureCode;
 
 
 namespace
@@ -200,7 +203,7 @@ namespace
 	{
 		std::vector<AgentEvent> events;
 
-		AgentEventCallback callback()
+		AgentLoop::EventCallback callback()
 		{
 			return [this](const AgentEvent& event) { events.push_back(event); };
 		}
@@ -300,7 +303,7 @@ namespace
 		AgentLoop loop(pProvider, registry);
 		loop.setMaxToolResultSize(maxSize);
 		Array conversation = userTurn("go");
-		loop.run(conversation, "", AgentEventCallback());
+		loop.run(conversation, "", AgentLoop::EventCallback());
 		return toolResultText(pProvider->results[0]);
 	}
 
@@ -592,7 +595,7 @@ void AgentLoopTest::testToolsUnchangedAcrossRounds()
 	});
 	AgentLoop loop(pProvider, registry);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(2u, static_cast<unsigned>(pProvider->requests[0].tools.size()));
 	assertEqual(2u, static_cast<unsigned>(pProvider->requests[1].tools.size()));
 	assertEqual(3u, static_cast<unsigned>(registry.size()));
@@ -650,7 +653,7 @@ void AgentLoopTest::testRequestContext()
 	context.identity.principal = "alice";
 	loop.setRequestContext(context);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(std::string("alice"), seen);
 
 	// A tool may ask cancelled() itself; besides the run's Cancellation it
@@ -671,7 +674,7 @@ void AgentLoopTest::testRequestContext()
 	cancelling.cancelled = []() { return true; };
 	askingLoop.setRequestContext(cancelling);
 	Array again = userTurn("go");
-	askingLoop.run(again, "", AgentEventCallback());
+	askingLoop.run(again, "", AgentLoop::EventCallback());
 	assertTrue(askedCancelled);
 }
 
@@ -766,7 +769,7 @@ void AgentLoopTest::testOtherStopReasonWithTools()
 		registerEcho(registry, "echo", &runs);
 		AgentLoop loop(pProvider, registry);
 		Array conversation = userTurn("go");
-		loop.run(conversation, "", AgentEventCallback());
+		loop.run(conversation, "", AgentLoop::EventCallback());
 		assertEqual(1, runs);
 		assertEqual(2u, static_cast<unsigned>(pProvider->requests.size()));
 	}
@@ -821,7 +824,7 @@ void AgentLoopTest::testToolAddedDuringRun()
 		return call.name != "late";
 	});
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(0, lateRuns);
 	assertTrue(pProvider->results[1].isError());
 	assertEqual(std::string("Unknown tool: late"), textOf(pProvider->results[1], 0));
@@ -852,7 +855,7 @@ void AgentLoopTest::testToolReplacedDuringRun()
 		return true;
 	});
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 	assertEqual(1, oldRuns);
 	assertEqual(0, newRuns);
 	assertTrue(asked == std::vector<std::string>({"replacer", "second"}));
@@ -1067,7 +1070,7 @@ void AgentLoopTest::testResultLimits()
 	assertEqual(std::size_t(50), loop.getMaxImageSize());
 	loop.setMaxToolResultSize(400);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 
 	const Poco::AI::MCP::ToolResult& first = pProvider->results[0];
 	assertEqual(7u, static_cast<unsigned>(first.content()->size()));
@@ -1133,7 +1136,7 @@ void AgentLoopTest::testResultTotals()
 	loop.setMaxImageSize(50);
 	loop.setMaxToolResultSize(200);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 
 	const Poco::AI::MCP::ToolResult& first = pProvider->results[0];
 	assertEqual(4u, static_cast<unsigned>(first.content()->size()));
@@ -1230,7 +1233,7 @@ void AgentLoopTest::testStructuredContentBesideMedia()
 	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"audio", "error", "image"}), text("ok")});
 	AgentLoop loop(pProvider, registry);
 	Array conversation = userTurn("go");
-	loop.run(conversation, "", AgentEventCallback());
+	loop.run(conversation, "", AgentLoop::EventCallback());
 
 	assertEqual(std::string("[audio audio/wav of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[0]));
 	assertEqual(std::string("[image image/png of 4 bytes left out]\n{\"order\":4711}"), toolResultText(pProvider->results[1]));

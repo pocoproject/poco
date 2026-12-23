@@ -33,6 +33,9 @@ namespace Poco::AI {
 
 namespace
 {
+	using StopReason = ChatResult::StopReason;
+	using FailureCode = ContentEvent::FailureCode;
+
 	using Items = std::map<int, Object::Ptr>;
 		/// The output items of a response by their index.
 
@@ -96,7 +99,7 @@ namespace
 	}
 
 
-	void addTurn(const Items& items, const ContentEventCallback& onEvent, ChatResult& result)
+	void addTurn(const Items& items, const LLMProvider::ContentEventCallback& onEvent, ChatResult& result)
 		/// Reports the tool calls among the items, and makes the turn: the
 		/// items as they came, but for a tool call that cannot run and so
 		/// never gets the result the API wants with it.
@@ -245,7 +248,7 @@ Object::Ptr OpenAIResponsesProvider::requestBody(const ChatRequest& request, con
 			pTools->add(pTool);
 		}
 		pBody->set("tools", pTools);
-		if (request.toolChoice == ToolChoice::NONE) pBody->set("tool_choice", "none");
+		if (request.toolChoice == ChatRequest::ToolChoice::NONE) pBody->set("tool_choice", "none");
 	}
 	mergeMembers(*pBody, current.requestMembers);
 	return pBody;

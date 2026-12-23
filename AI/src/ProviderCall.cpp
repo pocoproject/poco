@@ -38,6 +38,8 @@ namespace Poco::AI {
 
 namespace
 {
+	using FailureCode = ContentEvent::FailureCode;
+
 	const Poco::Timespan SHORTEST_WAIT(Poco::Timespan::MILLISECONDS);
 		/// The shortest receive timeout: a zero one waits forever, and some
 		/// platforms count in milliseconds.
@@ -125,7 +127,7 @@ namespace
 }
 
 
-ProviderCall::ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers):
+ProviderCall::ProviderCall(const LLMProvider::SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers):
 	_pSession(Poco::AI::MCP::HTTP::Impl::newSession(sessionFactory, uri)),
 	_request(method, uri.getPathAndQuery().empty() ? std::string("/") : uri.getPathAndQuery(), Poco::Net::HTTPMessage::HTTP_1_1),
 	_aborted(false)
@@ -435,7 +437,7 @@ bool isQuotaError(const Poco::JSON::Object::Ptr& pError)
 ChatResult failed()
 {
 	ChatResult result;
-	result.stopReason = StopReason::FAILURE;
+	result.stopReason = ChatResult::StopReason::FAILURE;
 	return result;
 }
 
@@ -443,12 +445,12 @@ ChatResult failed()
 ChatResult cancelled()
 {
 	ChatResult result;
-	result.stopReason = StopReason::CANCELLED;
+	result.stopReason = ChatResult::StopReason::CANCELLED;
 	return result;
 }
 
 
-void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const std::string& text, const Poco::Net::HTTPResponse* pResponse)
+void reportFailure(const LLMProvider::ContentEventCallback& onEvent, FailureCode code, const std::string& text, const Poco::Net::HTTPResponse* pResponse)
 {
 	ContentEvent event;
 	event.type = ContentEvent::Type::FAILURE;

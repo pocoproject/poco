@@ -38,6 +38,9 @@ using namespace Poco::AI;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using namespace std::chrono_literals;
+using StopReason = ChatResult::StopReason;
+using FailureCode = ContentEvent::FailureCode;
+using ContentEventCallback = LLMProvider::ContentEventCallback;
 
 
 namespace
@@ -330,7 +333,7 @@ void OpenAIResponsesProviderTest::testRequestBody()
 	unlimited.setModel("other-model");
 	assertEqual(std::string("other-model"), unlimited.getModel());
 	request.systemPrompt.clear();
-	request.toolChoice = ToolChoice::NONE;
+	request.toolChoice = ChatRequest::ToolChoice::NONE;
 	(void) unlimited.chat(request, ContentEventCallback(), cancellation);
 	Object::Ptr pBody = parse(server.request());
 	assertEqual(std::string("other-model"), pBody->getValue<std::string>("model"));
@@ -862,7 +865,7 @@ void OpenAIResponsesProviderTest::testListModels()
 	OpenAIResponsesProvider::Params settings = params(server.baseUrl());
 	settings.headers.set("OpenAI-Organization", "org-1");
 	int sessions = 0;
-	const SessionFactory factory = [&sessions](const Poco::URI& uri)
+	const LLMProvider::SessionFactory factory = [&sessions](const Poco::URI& uri)
 	{
 		++sessions;
 		return createClientSession(uri);

@@ -38,8 +38,9 @@ class AI_API OpenAIProvider: public LLMProvider
 	/// llama.cpp, vLLM and others). Streams the response (server-sent
 	/// events) and reports function calls as tool calls; also lists the
 	/// models the server offers and computes embeddings. A refusal the model
-	/// streams in place of the content ends the call with StopReason::REFUSAL
-	/// and the refusal as ChatResult::explanation.
+	/// streams in place of the content ends the call with
+	/// ChatResult::StopReason::REFUSAL and the refusal as
+	/// ChatResult::explanation.
 	///
 	/// The turn a call returns also carries what some servers send beside the
 	/// answer and want back with it: the reasoning, under the name it came

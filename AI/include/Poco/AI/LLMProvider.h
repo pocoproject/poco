@@ -22,6 +22,7 @@
 
 #include "Poco/AI/AI.h"
 #include "Poco/AI/Cancellation.h"
+#include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Object.h"
@@ -33,55 +34,6 @@
 
 
 namespace Poco::AI {
-
-
-enum class FailureCode
-	/// What a FAILURE event reports. The codes of JSON-RPC errors are in
-	/// Poco::AI::MCP::Response::ErrorCode.
-	///
-	/// OpenAI's Responses API may report a rate limit, a used-up quota, an
-	/// overload or a request it rejects in the stream: the error then has the
-	/// code of the HTTP status that says so otherwise. Any other error in its
-	/// stream is a STREAM_ERROR.
-{
-	NONE,
-	UNAUTHENTICATED,      /// HTTP 401 or 403: the key is missing, wrong or lacks the permission.
-	RATE_LIMITED,         /// HTTP 429 for too many requests: worth a retry after retryAfter.
-	QUOTA_EXCEEDED,       /// HTTP 402, or a 429 for a used-up quota or a reached spend cap: no retry helps until it is raised or renewed.
-	OVERLOADED,           /// HTTP 503 or 529, or an overloaded error in the stream; worth a retry later.
-	SERVER_ERROR,         /// Another HTTP 5xx.
-	REQUEST_REJECTED,     /// Another HTTP 4xx: the request itself is wrong, or a spend limit the organization set itself is reached, which Anthropic answers with a 400; the text says which.
-	MALFORMED_TOOL_INPUT, /// A tool call whose input is not a JSON object; the tool is not called.
-	STREAM_INTERRUPTED,   /// The response stream ended before its end; what arrived is incomplete.
-	STREAM_ERROR,         /// The API reported an error inside the response stream.
-	PROVIDER_FAILED,      /// The provider could not be reached: connecting, the TLS handshake or sending the request failed, or the connection broke before an answer.
-	NO_ANSWER,            /// The request went out, but the call failed before an answer came, e.g. the server did not answer in time.
-	ROUND_LIMIT           /// The model still called tools when the agent loop had no rounds left.
-};
-
-
-enum class StopReason
-	/// Why the model stopped.
-{
-	UNKNOWN,        /// The provider did not say, or said something else.
-	END_TURN,       /// The model finished its answer.
-	TOOL_USE,       /// The model wants tool results.
-	MAX_TOKENS,     /// The answer reached the token limit and is cut.
-	STOP_SEQUENCE,  /// The answer reached a stop sequence.
-	REFUSAL,        /// The model declined to answer.
-	CONTENT_FILTER, /// A content filter cut the answer.
-	PAUSED,         /// The model paused a long turn; send the turn back to continue.
-	CANCELLED,      /// The call was cancelled.
-	FAILURE         /// The call failed; a FAILURE event says why.
-};
-
-
-enum class ToolChoice
-	/// Whether the model may call tools.
-{
-	AUTO, /// The model decides.
-	NONE  /// The model must answer in text; the tools are still sent, unchanged.
-};
 
 
 struct AI_API ToolCall
@@ -107,6 +59,13 @@ struct AI_API Usage
 struct AI_API ChatRequest
 	/// One call of a model.
 {
+	enum class ToolChoice
+		/// Whether the model may call tools.
+	{
+		AUTO, /// The model decides.
+		NONE  /// The model must answer in text; the tools are still sent, unchanged.
+	};
+
 	Poco::JSON::Array messages;
 		/// The conversation in the provider's message format. The turns and
 		/// tool results of another API do not belong in it, see LLMProvider.
@@ -122,6 +81,21 @@ struct AI_API ChatRequest
 struct AI_API ChatResult
 	/// What one call of a model returned.
 {
+	enum class StopReason
+		/// Why the model stopped.
+	{
+		UNKNOWN,        /// The provider did not say, or said something else.
+		END_TURN,       /// The model finished its answer.
+		TOOL_USE,       /// The model wants tool results.
+		MAX_TOKENS,     /// The answer reached the token limit and is cut.
+		STOP_SEQUENCE,  /// The answer reached a stop sequence.
+		REFUSAL,        /// The model declined to answer.
+		CONTENT_FILTER, /// A content filter cut the answer.
+		PAUSED,         /// The model paused a long turn; send the turn back to continue.
+		CANCELLED,      /// The call was cancelled.
+		FAILURE         /// The call failed; a FAILURE event says why.
+	};
+
 	StopReason stopReason = StopReason::UNKNOWN;
 	std::string stopDetail;
 		/// The provider's own stop value, e.g. "end_turn" or "length".
@@ -159,6 +133,30 @@ struct AI_API ContentEvent
 		FAILURE   /// A failure; text says what, code what kind.
 	};
 
+	enum class FailureCode
+		/// What a FAILURE event reports. The codes of JSON-RPC errors are in
+		/// Poco::AI::MCP::Response::ErrorCode.
+		///
+		/// OpenAI's Responses API may report a rate limit, a used-up quota, an
+		/// overload or a request it rejects in the stream: the error then has
+		/// the code of the HTTP status that says so otherwise. Any other error
+		/// in its stream is a STREAM_ERROR.
+	{
+		NONE,
+		UNAUTHENTICATED,      /// HTTP 401 or 403: the key is missing, wrong or lacks the permission.
+		RATE_LIMITED,         /// HTTP 429 for too many requests: worth a retry after retryAfter.
+		QUOTA_EXCEEDED,       /// HTTP 402, or a 429 for a used-up quota or a reached spend cap: no retry helps until it is raised or renewed.
+		OVERLOADED,           /// HTTP 503 or 529, or an overloaded error in the stream; worth a retry later.
+		SERVER_ERROR,         /// Another HTTP 5xx.
+		REQUEST_REJECTED,     /// Another HTTP 4xx: the request itself is wrong, or a spend limit the organization set itself is reached, which Anthropic answers with a 400; the text says which.
+		MALFORMED_TOOL_INPUT, /// A tool call whose input is not a JSON object; the tool is not called.
+		STREAM_INTERRUPTED,   /// The response stream ended before its end; what arrived is incomplete.
+		STREAM_ERROR,         /// The API reported an error inside the response stream.
+		PROVIDER_FAILED,      /// The provider could not be reached: connecting, the TLS handshake or sending the request failed, or the connection broke before an answer.
+		NO_ANSWER,            /// The request went out, but the call failed before an answer came, e.g. the server did not answer in time.
+		ROUND_LIMIT           /// The model still called tools when the agent loop had no rounds left.
+	};
+
 	Type type = Type::TEXT;
 	std::string text;
 	ToolCall toolCall;
@@ -170,9 +168,6 @@ struct AI_API ContentEvent
 	std::string requestId;
 		/// The API's id of the request, for its support (FAILURE).
 };
-
-
-using ContentEventCallback = std::function<void (const ContentEvent& event)>;
 
 
 class AI_API LLMProvider
@@ -195,6 +190,15 @@ class AI_API LLMProvider
 	/// their input.
 {
 public:
+	using ContentEventCallback = std::function<void (const ContentEvent& event)>;
+		/// Called for each event of a model call, within chat().
+
+	using SessionFactory = Poco::AI::MCP::HTTP::HTTPClient::SessionFactory;
+		/// Creates the Poco::Net::HTTPClientSession for one request of a
+		/// provider to a URI. It is the session factory of the MCP client, so
+		/// that an application sets up HTTP, HTTPS, TLS contexts and proxies in
+		/// one place for both.
+
 	virtual ~LLMProvider();
 		/// Destroys the provider.
 

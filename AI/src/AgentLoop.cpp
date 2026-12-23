@@ -29,7 +29,11 @@ namespace Poco::AI {
 
 namespace
 {
-	void emitFailure(const AgentEventCallback& onEvent, FailureCode code, const std::string& text, std::chrono::milliseconds retryAfter = std::chrono::milliseconds::zero(), const std::string& requestId = std::string())
+	using StopReason = ChatResult::StopReason;
+	using FailureCode = ContentEvent::FailureCode;
+
+
+	void emitFailure(const AgentLoop::EventCallback& onEvent, FailureCode code, const std::string& text, std::chrono::milliseconds retryAfter = std::chrono::milliseconds::zero(), const std::string& requestId = std::string())
 	{
 		AgentEvent event;
 		event.type = AgentEvent::Type::FAILURE;
@@ -286,7 +290,7 @@ void AgentLoop::setMaxImageSize(std::size_t maxSize)
 }
 
 
-void AgentLoop::setApprover(ToolApprover approver)
+void AgentLoop::setApprover(Approver approver)
 {
 	_approver = std::move(approver);
 }
@@ -298,14 +302,14 @@ void AgentLoop::setRequestContext(const Poco::AI::MCP::RequestContext& context)
 }
 
 
-void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const AgentEventCallback& onEvent)
+void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const EventCallback& onEvent)
 {
 	Cancellation cancellation;
 	run(conversation, systemPrompt, onEvent, cancellation);
 }
 
 
-void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const AgentEventCallback& onEvent, Cancellation& cancellation)
+void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPrompt, const EventCallback& onEvent, Cancellation& cancellation)
 {
 	ChatRequest request;
 	request.systemPrompt = systemPrompt;
@@ -352,7 +356,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			// Rounds 0 to maxRounds - 1 may run tools; one more call asks for text.
 			const bool finalRound = round == _maxRounds;
 			request.messages = conversation;
-			request.toolChoice = finalRound ? ToolChoice::NONE : ToolChoice::AUTO;
+			request.toolChoice = finalRound ? ChatRequest::ToolChoice::NONE : ChatRequest::ToolChoice::AUTO;
 
 			ChatResult result;
 			FailureCode failure = FailureCode::NONE;

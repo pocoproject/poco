@@ -40,7 +40,8 @@ class AI_API OpenAIResponsesProvider: public LLMProvider
 	/// reasoning, and for some of them not at all. Streams the response
 	/// (server-sent events) and reports function calls as tool calls. A
 	/// refusal the model sends in place of an answer ends the call with
-	/// StopReason::REFUSAL and the refusal as ChatResult::explanation.
+	/// ChatResult::StopReason::REFUSAL and the refusal as
+	/// ChatResult::explanation.
 	///
 	/// The turn a call returns is one object with the output items of the
 	/// response as they came, {"object": "response", "output": [...]}; in a
@@ -83,8 +84,8 @@ public:
 			/// The most output tokens a call asks for; 0 sends no limit.
 			/// Reasoning counts towards it: the default is what OpenAI advises
 			/// to reserve at least. OpenAI takes no limit below 16. An answer
-			/// that used them all ends with StopReason::MAX_TOKENS, also when
-			/// the server calls it complete, as ollama does.
+			/// that used them all ends with ChatResult::StopReason::MAX_TOKENS,
+			/// also when the server calls it complete, as ollama does.
 		std::chrono::milliseconds timeout{0};
 			/// How long connecting, sending and each read may take, and
 			/// listModels() as a whole; zero leaves the session's own timeouts,
