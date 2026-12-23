@@ -2062,6 +2062,17 @@ void HTTPTest::testEventStreamReader()
 	assertEqual(std::string("|\nc"), result[2]);
 	assertTrue(!cut);
 
+	// Short lines that end with a CR, in several blocks of the reader, and
+	// one that ends with an LF behind them.
+	constexpr std::size_t SHORT_EVENTS = 5000;
+	std::string shortLines;
+	for (std::size_t i = 0; i < SHORT_EVENTS; ++i) shortLines += "data: " + std::to_string(i) + "\r\r";
+	result = events(shortLines + "data: end\n\n", cut);
+	assertEqual(SHORT_EVENTS + 1, result.size());
+	for (std::size_t i = 0; i < SHORT_EVENTS; ++i) assertEqual("|" + std::to_string(i), result[i]);
+	assertEqual(std::string("|end"), result.back());
+	assertTrue(!cut);
+
 	// An event whose blank line has not come at the end is dropped.
 	result = events("data: last\n", cut);
 	assertEqual(0u, static_cast<unsigned>(result.size()));

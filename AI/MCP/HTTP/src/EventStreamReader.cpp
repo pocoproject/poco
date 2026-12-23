@@ -15,7 +15,6 @@
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/Exception.h"
 #include <algorithm>
-#include <cstring>
 #include <limits>
 #include <utility>
 
@@ -127,10 +126,9 @@ EventStreamReader::LineResult EventStreamReader::readLine(std::string& line)
 		// The first line end of what the buffer holds, LF or CR.
 		const char* pText = _buffer + _begin;
 		const std::size_t available = _end - _begin;
-		const char* pLF = static_cast<const char*>(std::memchr(pText, '\n', available));
-		const char* pCR = static_cast<const char*>(std::memchr(pText, '\r', pLF != nullptr ? static_cast<std::size_t>(pLF - pText) : available));
-		const char* pLineEnd = pCR != nullptr ? pCR : pLF;
-		if (pLineEnd == nullptr)
+		const char* pTextEnd = pText + available;
+		const char* pLineEnd = std::find_if(pText, pTextEnd, [](char c) { return c == '\n' || c == '\r'; });
+		if (pLineEnd == pTextEnd)
 		{
 			append(line, pText, available);
 			_begin = _end;
