@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/HTTPBufferAllocator.h"
 #include "Poco/Net/HTTPClientSession.h"
+#include "Poco/Net/HTTPHeaderStream.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPRequestHandler.h"
 #include "Poco/Net/HTTPRequestHandlerFactory.h"
@@ -43,6 +44,7 @@
 
 using Poco::Net::HTTPBufferAllocator;
 using Poco::Net::HTTPClientSession;
+using Poco::Net::HTTPHeaderInputStream;
 using Poco::Net::HTTPSession;
 using Poco::Net::ProxyConfig;
 using Poco::Net::ProxyAuthentication;
@@ -1417,6 +1419,67 @@ void HTTPClientSessionTest::testNonBlockingReceiveWithoutData()
 }
 
 
+void HTTPClientSessionTest::testHeaderStreamWithoutData()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket client(server.address());
+	StreamSocket peer = server.acceptConnection();
+	client.setBlocking(false);
+	HTTPClientSession session(client);
+	HTTPHeaderInputStream header(session);
+	peer.sendBytes("Host: x\r\n", 9);
+	assertTrue (client.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	std::string data;
+	StreamCopier::copyToString(header, data);
+	assertTrue (data == "Host: x\r\n");
+
+	header.clear();
+	peer.sendBytes("\r\nbody", 6);
+	assertTrue (client.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamCopier::copyToString(header, data);
+	assertTrue (data == "Host: x\r\n\r\n");
+}
+
+
+void HTTPClientSessionTest::testHeaderStreamShortLine()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket client(server.address());
+	StreamSocket peer = server.acceptConnection();
+	HTTPClientSession session(client);
+	HTTPHeaderInputStream header(session);
+	peer.sendBytes("X\nHost: x\r\n\r\nbody", 17);
+	peer.shutdownSend();
+	std::string data;
+	StreamCopier::copyToString(header, data);
+	assertTrue (data == "X\nHost: x\r\n\r\n");
+}
+
+
+void HTTPClientSessionTest::testResponseHeaderLineBufferBoundary()
+{
+	// The header stream reads the line in two parts; the second one is the CR LF alone.
+	constexpr std::size_t CHUNK_SIZE = HTTPBufferAllocator::BUFFER_SIZE - 4;
+	const std::string name("X-Long: ");
+	const std::string value(CHUNK_SIZE - name.size(), 'b');
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	HTTPClientSession cs("127.0.0.1", server.address().port());
+	cs.setTimeout(Poco::Timespan(10, 0));
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/", HTTPMessage::HTTP_1_1);
+	cs.sendRequest(request);
+	StreamSocket connection = server.acceptConnection();
+	const std::string reply = "HTTP/1.1 200 OK\r\n" + name + value + "\r\nX-After: response-preserved\r\nContent-Length: 2\r\n\r\nok";
+	connection.sendBytes(reply.data(), static_cast<int>(reply.size()));
+	HTTPResponse response;
+	std::istream& rs = cs.receiveResponse(response);
+	assertTrue (response.get("X-Long") == value);
+	assertTrue (response.get("X-After", "") == "response-preserved");
+	std::string body;
+	StreamCopier::copyToString(rs, body);
+	assertTrue (body == "ok");
+}
+
+
 void HTTPClientSessionTest::testFailedBodySendReconnects()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -2224,6 +2287,9 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testConnectResponseIgnoresFramingHeaders);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testTimeoutAppliedToConnectedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testNonBlockingReceiveWithoutData);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testHeaderStreamWithoutData);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testHeaderStreamShortLine);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testResponseHeaderLineBufferBoundary);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedBodySendReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedBodySendClosesAdoptedSocket);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyClosesAdoptedSocket);

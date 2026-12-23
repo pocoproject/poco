@@ -86,6 +86,9 @@ public:
 	void testConnectResponseIgnoresFramingHeaders();
 	void testTimeoutAppliedToConnectedSocket();
 	void testNonBlockingReceiveWithoutData();
+	void testHeaderStreamWithoutData();
+	void testHeaderStreamShortLine();
+	void testResponseHeaderLineBufferBoundary();
 	void testFailedBodySendReconnects();
 	void testFailedBodySendClosesAdoptedSocket();
 	void testIncompleteRequestBodyClosesAdoptedSocket();
