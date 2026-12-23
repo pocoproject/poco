@@ -566,6 +566,31 @@ New Components:
   belongs to (Params::keyUrls). OpenAIResponsesProvider and the chat kind openai-responses speak
   the Responses API of OpenAI. The number of JSON values of a message is limited. See the release
   notes.
+- GH #5627 AI, AI/MCP: in a build with ENABLE_TRACE, no error that an MCP server or ChatEndpoint
+  sends, and no result of a tool, has the stack trace of the exception. The log has that of a chat
+  turn or a provider that failed.
+- GH #5628 AI: ChatEndpoint answers a request with 403 if its Host header names anything but an IP
+  address, localhost or a name under it, or one of ChatEndpoint::Params::hostNames, so that a page
+  of another site cannot use the chat of a local server through a host name of its own (DNS
+  rebinding). See the release notes.
+- GH #5629 AI, AI/MCP, AI/MCP/HTTP: enumerations and the types of callbacks are members of the
+  classes they belong to, e.g. Request::Id, Response::ErrorCode, Tool::Handler,
+  ChatResult::StopReason and HTTPClient::SessionFactory. ToolResult::content() returns a const
+  reference, and LLMProvider::appendToolResult() is const. See the release notes.
+- GH #5630 AI, AI/MCP, AI/MCP/HTTP: the time values of the interface are std::chrono::milliseconds
+  instead of Poco::Timespan. ProcessClient takes its settings in ProcessClient::Params. An
+  MCPException of a resource reader, a prompt renderer or a completer reaches the client only as a
+  RequestRefusedException: the error of another server stays in the log. The name in an x-mcp-header
+  annotation is limited to 246 characters. A chat turn waits while another caller asks the provider
+  for its models. See the release notes.
+- GH #5825 AI/MCP/HTTP: OAuthClient looks the host of a URL up once and connects to the address it
+  has checked. OAuthClient::Params::timeout bounds a request with its lookup, the connect and the
+  TLS handshake. The tokens have the URL of the resource metadata.
+- GH #5826 AI/MCP/HTTP: OAuthClient checks the IPv4 address in a 6to4, NAT64 or IPv4-translated
+  address like the address itself, and takes 198.18.0.0/15 and 64:ff9b:1::/48 for private networks.
+- GH #5827 AI, AI/MCP, AI/MCP/HTTP: JSON objects and arrays that an application holds by value are
+  read like those held by pointers. Server::handle() refuses a request that holds one with
+  INVALID_PARAMS.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
   Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
   text with placeholders and Extended JSON type wrappers that the compiler parses and checks;
@@ -594,6 +619,13 @@ Bug Fixes and Improvements:
   where the output was not valid JSON.
 - GH #5939 Poco::Net::HTTPClientSession skips every interim response (1xx) but 101 Switching
   Protocols; receiveResponse() returned 102 Processing and 103 Early Hints as the final response.
+- GH #5719 Net, NetSSL_OpenSSL: on Windows, SocketImpl::abortConnection(),
+  SecureStreamSocket::abort() and HTTPSClientSession::abort() end a connect, send, receive or TLS
+  handshake of another thread that waits already, as on the other platforms; so does the cancel of a
+  call to a model, and the timeout of an MCP request. On every platform, a connect() after
+  SocketImpl::abortConnection() throws a ConnectionAbortedException until the socket is closed. On
+  Windows, an acceptConnection() that ends because another thread closes the socket throws an
+  InvalidSocketException.
 - GH #5701 Poco::CppParser::NameSpace::lookup() resolves the name of a class inside the class to
   the class, not to a constructor, and considers only classes and namespaces for a name before
   ::. A function definition outside its class or namespace, also of a class template member or

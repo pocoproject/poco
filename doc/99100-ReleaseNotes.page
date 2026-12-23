@@ -92,31 +92,87 @@ members are removed. The breaking changes below say what to write instead.
     interface for a chat in a browser, with server-sent events.
   - GH #5939 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: corrections after a review of the libraries.
     - <*AI*>: the providers send tool schemas, the results of failed tools and the reasoning of a
-      turn in the form the model APIs take. <*LLMProvider::listModels()*> takes a
-      <*Cancellation*>. <*ChatService*> sends the key of an environment variable only to the
-      default base URL of its kind, or to the one in <*Params::keyUrls*>, and the members in
+      turn in the form the model APIs take. <*LLMProvider::listModels()*> takes a <*Cancellation*>.
+      <*ChatService*> sends the key of an environment variable only to the default base URL of its
+      kind, or to the one in <*Params::keyUrls*>, and the members in
       <*ProviderSettings::requestMembers*> with every request. An error event has the text of the
       provider in <*detail*>, which <*ChatEndpoint*> shows only to callers who can manage the chat.
       <*OpenAIResponsesProvider*> speaks the Responses API of OpenAI, in which its current models
-      use tools and reasoning together, and which some of them need for tools; a chat uses it for
-      a provider of the kind <*openai-responses*>.
+      use tools and reasoning together, and which some of them need for tools; a chat uses it for a
+      provider of the kind <*openai-responses*>. The stop reason of an <*AgentLoop*> run is
+      <*TOOL_USE*> if the model asked for tools that did not run, and <*CANCELLED*> after a cancel.
+      <*MCPHost*> with prefixed names leaves out a tool whose name begins with the longer label of
+      another server.
     - <*AI/MCP*>: a copy of a <*ToolResult*> shares nothing with the original.
       <*ProcessClient::close()*> ends a request under way, and returns -1 for an exit code that is
-      lost. <*Tool::MAX_HEADER_ANNOTATIONS*> limits the <*x-mcp-header*> annotations of a tool. A
-      client gets only the requests for input its declaration covers: one that opens a url for an
+      lost. <*Tool::MAX_HEADER_ANNOTATIONS*> limits the <*x-mcp-header*> annotations of a tool.
+      <*Client::setMaxListValues()*> limits the JSON values that all pages of a list have together.
+      A client gets only the requests for input its declaration covers: one that opens a url for an
       elicitation declares <*{"url": {}}*> with <*Client::setInputHandler()*>.
-    - <*AI/MCP/HTTP*>: the timeout of <*HTTPClient*> bounds the whole exchange, and
-      <*OAuthClient::renew()*> replaces an access token that has expired before it.
+    - <*AI/MCP/HTTP*>: the timeout of <*HTTPClient*> bounds the whole exchange, with connecting and
+      the TLS handshake, and <*OAuthClient::renew()*> replaces an access token that has expired
+      before it. The client sends a tool call without the <*Mcp-Param*> header of a text that is too
+      long for a header, more than 8192 characters. <*ServerTransport*> refuses such a call, and one
+      with an <*Mcp-Param*> header for an argument that is absent or null, with HEADER_MISMATCH.
       <*ServerTransport::Params::maxSubscriptions*> of zero switches subscriptions off.
       <*OAuthClient::forget()*> and <*setTokens()*> end an authorization under way, and
-      <*Params::consentPrompt*> set to false leaves out <*prompt=consent*>. The client registers
-      itself again when it needs a scope it did not name: an application that keeps the client id
-      reads <*registeredClient()*>, with its <*scope*>, after every authorization.
+      <*Params::consentPrompt*> set to false leaves out <*prompt=consent*>, which the client also
+      sends for a wider scope. The client registers itself again when it needs a scope or a redirect
+      URI it did not name, and with a secret where the authorization server takes no client without
+      one: an application that keeps the client id reads <*registeredClient()*>, all members of it,
+      after every authorization. A request asks the user only once for the same scopes.
     - The number of JSON values of a message is limited besides its size: to 100000 for a request
       to <*ServerTransport*> (<*Params::maxMessageValues*>), and to a million for other messages
       (<*HTTPClient::setMaxResponseValues()*>, and <*maxMessageValues*> of the other clients and
       of <*Server::serve()*>). A text that is nothing but small values takes up to some three
       hundred times its size in memory.
+  - GH #5628 <*AI*>: <*ChatEndpoint*> takes a request only if its Host header names an IP address,
+    <*localhost*> or a name under it, or one of <*Params::hostNames*>. A host that users reach by a
+    name gives that name there, or <*"*"*> if it checks the header itself. A page of another site
+    could use the chat of a local server through a host name of its own (DNS rebinding). A page that
+    comes over http from the host of a server over https needs its origin in
+    <*Params::allowedOrigins*>.
+  - GH #5629 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: enumerations and the types of callbacks are
+    members of the classes they belong to instead of the namespace, e.g. <*Request::Id*>,
+    <*Response::ErrorCode*>, <*Tool::Handler*>, <*Resource::Reader*>, <*ChatResult::StopReason*>,
+    <*LLMProvider::ContentEventCallback*>, <*AgentLoop::Approver*> and
+    <*HTTPClient::SessionFactory*>. <*ToolResult::content()*> returns a const reference, which is
+    good as long as the result is, and throws a <*Poco::NullPointerException*> for a result that was
+    moved from. <*LLMProvider::appendToolResult()*> is const.
+  - GH #5630 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>:
+    - The time values of the interface are <*std::chrono::milliseconds*> instead of
+      <*Poco::Timespan*>: <*client.setTimeout(30s)*>. <*milliseconds::max()*> is no limit in effect.
+    - <*ProcessClient*> takes its settings in <*ProcessClient::Params*>; the constructor with seven
+      parameters is removed.
+    - A resource reader, a prompt renderer or a completer refuses a request with a
+      <*RequestRefusedException*>. Any other <*MCPException*>, e.g. the error of another server that
+      it asked, gives the client an internal error without the text, which the log has.
+    - The name in an <*x-mcp-header*> annotation has at most <*Tool::MAX_ANNOTATION_NAME*>
+      characters, 246. <*Server::registerTool()*> refuses a tool with a longer one, and
+      <*HTTPClient::listTools()*> leaves it out.
+    - A turn of <*ChatService*> waits while another caller asks the provider for its models; it was
+      refused.
+  - GH #5627 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: in a build with <*ENABLE_TRACE*>, no error that an
+    MCP server or <*ChatEndpoint*> sends, and no result of a tool, has the stack trace of the
+    exception. The log has that of a chat turn or a provider that failed. The text of an error event
+    that <*AgentLoop*> or an <*LLMProvider*> gives the application may have one.
+  - GH #5825, GH #5826 <*AI/MCP/HTTP*>: <*OAuthClient*> looks the host of a URL up once and connects
+    to the address it has checked. <*OAuthClient::Params::timeout*> bounds a request with its
+    lookup, the connect and the TLS handshake. The client checks the IPv4 address in a 6to4, NAT64
+    or IPv4-translated address like the address itself, and takes 198.18.0.0/15 and 64:ff9b:1::/48
+    for private networks. <*Tokens::resourceMetadataURL*> is a part of the tokens that an
+    application stores: without it, a client that is given its tokens after a restart asks the
+    well-known URLs for the metadata.
+  - GH #5827 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: JSON objects and arrays that an application holds
+    by value are read like those held by pointers. <*Server::handle()*> refuses a request that holds
+    one with INVALID_PARAMS.
+  - GH #5719 <*Net*>, <*NetSSL_OpenSSL*>: on Windows, <*SocketImpl::abortConnection()*>,
+    <*SecureStreamSocket::abort()*> and <*HTTPSClientSession::abort()*> end a connect, send, receive
+    or TLS handshake of another thread that waits already, as on the other platforms; so does the
+    cancel of a call to a model, and the timeout of an MCP request. On every platform, a
+    <*connect()*> after <*SocketImpl::abortConnection()*> throws a <*ConnectionAbortedException*>
+    until the socket is closed. On Windows, an <*acceptConnection()*> that ends because another
+    thread closes the socket throws an <*InvalidSocketException*>.
   - GH #5939 <*Poco::JSON::Parser::setValueLimit()*> limits the number of values of a document. The
     default is no limit.
   - GH #5723 <*Poco::Checksum*>: computes CRC-64/XZ (<*TYPE_CRC64_XZ*>) and CRC-64/ECMA-182
