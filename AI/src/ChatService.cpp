@@ -1142,7 +1142,11 @@ ChatService::Listing ChatService::modelsOf(const ProviderSettings& settings, Poc
 	// Another caller is asking the provider: what is known meanwhile.
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	const auto it = _runtime.find(settings.name);
-	if (it != _runtime.end() && generation == _generations[settings.name]) listing.models = it->second.models;
+	if (it != _runtime.end() && generation == _generations[settings.name])
+	{
+		listing.models = it->second.models;
+		listing.failure = it->second.failure;
+	}
 	return listing;
 }
 
