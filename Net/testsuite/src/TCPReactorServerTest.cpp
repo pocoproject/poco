@@ -13,9 +13,15 @@
 #include "CountingErrorHandler.h"
 #include "ErrorHandlerGuard.h"
 #include "TextErrorHandler.h"
+#include "CollectingChannel.h"
+#include "JoinGuard.h"
+#include "LoggerGuard.h"
+#include "Throws.h"
+#include "TimeoutCounter.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/TCPReactorServer.h"
+#include "Poco/Net/TCPReactorAcceptor.h"
 #include "Poco/Net/TCPReactorServerConnection.h"
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/Net/ServerSocket.h"
@@ -25,8 +31,17 @@
 #include "Poco/Net/SocketReactor.h"
 #include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/AbstractObserver.h"
+#include "Poco/AutoPtr.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include "Poco/Event.h"
+#include "Poco/FileStream.h"
+#include "Poco/Logger.h"
+#include "Poco/Message.h"
+#include "Poco/NObserver.h"
+#include "Poco/Notification.h"
+#include "Poco/TemporaryFile.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
 #include <algorithm>
@@ -34,11 +49,16 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <functional>
 #include <future>
+#include <ios>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <vector>
 
 
@@ -158,6 +178,14 @@ namespace
 	};
 
 
+	void record(TCPReactorServerConnection& connection, Recorder& recorder)
+		/// Passes what the connection receives and its close to the recorder.
+	{
+		connection.setRecvMessageCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.received(pConnection); });
+		connection.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	}
+
+
 	class ManualReactor: public Poco::Net::SocketReactor
 		/// A reactor that is not run: the test delivers the events itself,
 		/// one at a time, and so knows what a connection does with each.
@@ -174,6 +202,7 @@ namespace
 		}
 
 		using Poco::Net::SocketReactor::onError;
+		using Poco::Net::SocketReactor::onTimeout;
 	};
 
 
@@ -475,6 +504,693 @@ namespace
 		}
 		return written;
 	}
+
+
+	// Both ends of a connection whose output is kept get buffers of this size.
+	constexpr int SMALL_BUFFER = 8192;
+
+	// A third of this is more than readSlowlyUntil() reads in a few seconds.
+	constexpr int LARGE_BUFFER = 512*1024;
+
+	// A socket that takes more than this without a reader is broken.
+	constexpr std::size_t FILL_LIMIT = 64*1024*1024;
+
+
+	[[nodiscard]] std::size_t fillFull(StreamSocket& socket, std::size_t maxWritten)
+		/// Writes to a non-blocking socket, whose peer does not read, in rounds
+		/// until IDLE_ROUNDS rounds in a row take nothing, or more than
+		/// maxWritten bytes are written. The next round starts when the socket
+		/// is writable, at the latest after 200 ms. Returns the number of bytes
+		/// written.
+	{
+		// Under load, a socket that takes nothing in one round can take more in the next.
+		static constexpr int IDLE_ROUNDS = 3;
+#if defined(POCO_OS_FAMILY_WINDOWS)
+		// Winsock takes a whole block while anything is free: after a large one, the
+		// little that moves on later does not make room for the next.
+		static constexpr int SEND_SIZES[] = {64*1024, 1024, 1};
+#else
+		// macOS refuses a send of 1 KB while less is free, so single bytes follow.
+		static constexpr int SEND_SIZES[] = {1024, 1};
+#endif
+		const std::string chunk(SEND_SIZES[0], 'f');
+		std::size_t written = 0;
+		int idleRounds = 0;
+		while (idleRounds < IDLE_ROUNDS && written <= maxWritten)
+		{
+			std::size_t round = 0;
+			for (const int size: SEND_SIZES)
+			{
+				while (written <= maxWritten)
+				{
+					const int n = socket.sendBytes(chunk.data(), size);
+					if (n <= 0) break;
+					written += static_cast<std::size_t>(n);
+					round += static_cast<std::size_t>(n);
+				}
+			}
+			idleRounds = (round == 0) ? idleRounds + 1 : 0;
+			// What was written moves on to the peer meanwhile.
+			socket.poll(Poco::Timespan(200*1000), Poco::Net::Socket::SELECT_WRITE);
+		}
+		return written;
+	}
+
+
+	[[nodiscard]] std::string receiveUpTo(StreamSocket& socket, std::size_t size)
+		/// Receives until size bytes have arrived, the data ends or the
+		/// receive timeout of the socket expires. Returns what arrived.
+	{
+		std::string data;
+		char buffer[16384];
+		try
+		{
+			while (data.size() < size)
+			{
+				const std::size_t wanted = std::min(sizeof(buffer), size - data.size());
+				const int n = socket.receiveBytes(buffer, static_cast<int>(wanted));
+				if (n <= 0) break;
+				data.append(buffer, static_cast<std::size_t>(n));
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+			// what arrived before the timeout or the reset is returned
+		}
+		return data;
+	}
+
+
+	[[nodiscard]] std::chrono::milliseconds elapsedSince(std::chrono::steady_clock::time_point start)
+	{
+		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+	}
+
+
+	void readSlowlyUntil(StreamSocket& socket, const std::function<bool()>& done, std::chrono::milliseconds timeout)
+		/// Receives a little at a time until done() returns true or the given
+		/// time is over. The peer of the socket gets some space within a second,
+		/// but not enough for Linux to report it as writable.
+	{
+		static constexpr std::chrono::milliseconds PAUSE {20};
+		const auto start = std::chrono::steady_clock::now();
+		char buffer[1024];
+		while (!done() && elapsedSince(start) < timeout)
+		{
+			if (socket.receiveBytes(buffer, sizeof(buffer)) <= 0) return;
+			std::this_thread::sleep_for(PAUSE);
+		}
+	}
+
+
+	class PeerReader
+		/// Receives on a thread of its own, see receiveUpTo().
+	{
+	public:
+		PeerReader() = delete;
+
+		PeerReader(StreamSocket& socket, std::size_t size):
+			_joinGuard(_thread)
+		{
+			_thread.startFunc([this, &socket, size] { _received = receiveUpTo(socket, size); });
+		}
+
+		[[nodiscard]] const std::string& received()
+			/// Waits until the thread has ended. Returns what arrived.
+		{
+			_thread.join();
+			return _received;
+		}
+
+	private:
+		std::string _received;
+		Poco::Thread _thread;
+		JoinGuard _joinGuard;
+	};
+
+
+	[[nodiscard]] bool endOfData(StreamSocket& socket)
+		/// Returns true if the peer has closed the connection gracefully.
+	{
+		try
+		{
+			char c = 0;
+			return socket.receiveBytes(&c, 1) == 0;
+		}
+		catch (const Poco::Exception&)
+		{
+			return false;
+		}
+	}
+
+
+	[[nodiscard]] std::string allBytes(std::size_t size)
+		/// Returns size bytes that take every value, zero included.
+	{
+		std::string data(size, '\0');
+		for (std::size_t i = 0; i < size; ++i) data[i] = static_cast<char>(i % 256);
+		return data;
+	}
+
+
+	void writeFile(const std::string& path, const std::string& data)
+	{
+		Poco::FileOutputStream ostr(path);
+		ostr.write(data.data(), static_cast<std::streamsize>(data.size()));
+	}
+
+
+	[[nodiscard]] std::unique_ptr<Poco::FileInputStream> openFile(const std::string& path)
+	{
+		return std::make_unique<Poco::FileInputStream>(path);
+	}
+
+
+	[[nodiscard]] std::string ioErrorMessage(const std::function<void()>& function)
+		/// Returns the message of the IOException that function throws, or an
+		/// empty string if it returns.
+	{
+		try
+		{
+			function();
+		}
+		catch (const Poco::IOException& exc)
+		{
+			return exc.message();
+		}
+		return std::string();
+	}
+
+
+	[[nodiscard]] StreamSocket connectSmall(const SocketAddress& address)
+		/// Connects a peer with a small receive buffer.
+	{
+		StreamSocket peer(Poco::Net::IPAddress::IPv4);
+		peer.setReceiveBufferSize(SMALL_BUFFER);
+		peer.connect(address);
+		peer.setReceiveTimeout(Poco::Timespan(10, 0));
+		return peer;
+	}
+
+
+	class OutputKeeper
+		/// Lets a connection keep output from its receive callback, and gives
+		/// what the callback found to the test thread.
+	{
+	public:
+		OutputKeeper() = default;
+
+		void keep(const TcpReactorConnectionPtr& pConnection, const std::function<void()>& send)
+			/// Discards what was received, fills the socket with fillFull() and
+			/// calls send, which sends on the connection.
+		{
+			pConnection->buffer().clear();
+			try
+			{
+				StreamSocket socket = pConnection->socket();
+				_filled = fillFull(socket, FILL_LIMIT);
+				send();
+				_keptOutput = _filled <= FILL_LIMIT && pConnection->hasPendingOutput();
+			}
+			catch (const Poco::Exception&)
+			{
+				_keptOutput = false;
+			}
+			_kept.set();
+		}
+
+		[[nodiscard]] bool waitKept()
+			/// Waits, at most 30 s, until keep() has ended. Returns true if it
+			/// filled the socket, send did not throw and output is kept.
+		{
+			return _kept.tryWait(30000) && _keptOutput;
+		}
+
+		[[nodiscard]] std::size_t filled() const
+			/// Returns the number of bytes that filled the socket.
+		{
+			return _filled;
+		}
+
+	private:
+		Poco::Event _kept;
+		std::atomic<std::size_t> _filled {0};
+		std::atomic<bool> _keptOutput {false};
+	};
+
+
+	template <typename N>
+	class ObserverProbe: public Poco::AbstractObserver
+		/// Equals every observer that accepts N. With hidden symbols, an observer
+		/// that the library has created equals none that is created here.
+	{
+	public:
+		void notify(Poco::Notification*) const override
+		{
+		}
+
+		[[nodiscard]] bool equals(const Poco::AbstractObserver& observer) const override
+		{
+			return observer.accepts(Poco::makeAuto<N>(nullptr));
+		}
+
+		[[nodiscard]] bool accepts(const Poco::Notification::Ptr&) const override
+		{
+			return false;
+		}
+
+		[[nodiscard]] Poco::AbstractObserver* clone() const override
+		{
+			return new ObserverProbe(*this);
+		}
+
+		void disable() override
+		{
+		}
+	};
+
+
+	template <typename N>
+	[[nodiscard]] bool observes(Poco::Net::SocketReactor& reactor, const TcpReactorConnectionPtr& pConnection,
+		void (TCPReactorServerConnection::*)(const Poco::AutoPtr<N>&))
+		/// Returns true if an observer of the socket of the connection accepts N,
+		/// the notification of the given handler.
+	{
+		return reactor.hasEventHandler(pConnection->socket(), ObserverProbe<N>());
+	}
+
+
+	class OutputConnection
+		/// A non-blocking connection of a ManualReactor and its peer, which
+		/// reads only when the test lets it. The test is the reactor thread.
+	{
+	public:
+		OutputConnection() = delete;
+		OutputConnection(const OutputConnection&) = delete;
+		OutputConnection(OutputConnection&&) = delete;
+		OutputConnection& operator = (const OutputConnection&) = delete;
+		OutputConnection& operator = (OutputConnection&&) = delete;
+
+		OutputConnection(Recorder& recorder, std::size_t maxPendingOutputSize, bool blocking = false):
+			_server(SocketAddress("127.0.0.1", 0)),
+			_peer(connectSmall(_server.address()))
+		{
+			_socket = _server.acceptConnection();
+			_socket.setSendBufferSize(SMALL_BUFFER);
+			_socket.setBlocking(blocking);
+			_pConnection = std::make_shared<TCPReactorServerConnection>(_socket, _reactor);
+			record(*_pConnection, recorder);
+			_pConnection->setMaxPendingOutputSize(maxPendingOutputSize);
+			_pConnection->initialize();
+		}
+
+		~OutputConnection()
+		{
+			try
+			{
+				if (_pConnection != nullptr) _pConnection->handleClose();
+			}
+			catch (...)
+			{
+				poco_unexpected();
+			}
+		}
+
+		std::size_t fill()
+			/// Fills the socket and the peer, see fillFull(). Returns the number
+			/// of bytes written. Throws if the socket does not become full.
+		{
+			const std::size_t filled = fillFull(_socket, FILL_LIMIT);
+			if (filled > FILL_LIMIT) throw Poco::IllegalStateException("the socket takes output without a reader");
+			return filled;
+		}
+
+		[[nodiscard]] bool deliverReadable()
+			/// Waits, at most 5 s, until the socket is readable and lets the
+			/// connection read. Returns false if it did not become readable.
+		{
+			if (!_socket.poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_READ)) return false;
+			_reactor.readable(_socket);
+			return true;
+		}
+
+		[[nodiscard]] bool deliverWritableUntil(const std::function<bool()>& done, std::chrono::milliseconds timeout)
+			/// Delivers a writable event each time the socket is writable, until
+			/// done() returns true. Returns false if it does not within the
+			/// given time.
+		{
+			const auto deadline = std::chrono::steady_clock::now() + timeout;
+			while (!done())
+			{
+				if (std::chrono::steady_clock::now() >= deadline) return false;
+				if (_socket.poll(Poco::Timespan(100*1000), Poco::Net::Socket::SELECT_WRITE)) _reactor.writable(_socket);
+			}
+			return true;
+		}
+
+		void deliverTimeout()
+		{
+			_reactor.onTimeout();
+		}
+
+		[[nodiscard]] std::string drain(std::size_t size)
+			/// Delivers writable events until no output is kept, while the peer
+			/// reads up to size bytes. Returns what the peer received, or an
+			/// empty string if output is still kept after 10 s.
+		{
+			PeerReader reader(_peer, size);
+			const bool drained = deliverWritableUntil([this] { return !_pConnection->hasPendingOutput(); }, std::chrono::seconds(10));
+			return drained ? reader.received() : std::string();
+		}
+
+		[[nodiscard]] std::string waitForOutputSpace(std::size_t space, std::size_t size)
+			/// Lets the connection wait for space bytes, while the peer reads up
+			/// to size bytes. Returns what the peer received.
+		{
+			PeerReader reader(_peer, size);
+			_pConnection->waitForOutputSpace(space);
+			return reader.received();
+		}
+
+		[[nodiscard]] bool writableObserved()
+		{
+			return observes(_reactor, _pConnection, &TCPReactorServerConnection::onWritable);
+		}
+
+		[[nodiscard]] bool readableObserved()
+		{
+			return observes(_reactor, _pConnection, &TCPReactorServerConnection::onRead);
+		}
+
+		void release()
+			/// Releases the connection and closes the socket.
+		{
+			_pConnection.reset();
+			_socket.close();
+		}
+
+		[[nodiscard]] TCPReactorServerConnection& connection()
+		{
+			return *_pConnection;
+		}
+
+		[[nodiscard]] StreamSocket& socket()
+		{
+			return _socket;
+		}
+
+		[[nodiscard]] StreamSocket& peer()
+		{
+			return _peer;
+		}
+
+	private:
+		ManualReactor _reactor;
+		ServerSocket _server;
+		StreamSocket _peer;
+		StreamSocket _socket;
+		TcpReactorConnectionPtr _pConnection;
+	};
+
+
+	class FileTakingSocketImpl: public HoldingSocketImpl
+		/// A non-blocking socket that takes all it is offered of a file, and
+		/// records each call.
+	{
+	public:
+		using HoldingSocketImpl::HoldingSocketImpl;
+
+		struct Call
+		{
+			std::streamoff offset;
+			std::streamsize count;
+		};
+
+		std::streamsize sendFile(Poco::FileInputStream&, std::streamoff offset, std::streamsize count) override
+		{
+			_calls.push_back({offset, count});
+			return count;
+		}
+
+		[[nodiscard]] const std::vector<Call>& calls() const
+		{
+			return _calls;
+		}
+
+	private:
+		std::vector<Call> _calls;
+	};
+
+
+	class RefusingSocketImpl: public HoldingSocketImpl
+		/// A non-blocking socket that takes no output.
+	{
+	public:
+		using HoldingSocketImpl::HoldingSocketImpl;
+		using HoldingSocketImpl::sendBytes;
+
+		int sendBytes(const void*, int, int = 0) override
+		{
+			return -1;
+		}
+	};
+
+
+	class ThrottledSocketImpl: public HoldingSocketImpl
+		/// A non-blocking socket that takes output only as far as the test
+		/// allows, and polls writable only then.
+	{
+	public:
+		using HoldingSocketImpl::HoldingSocketImpl;
+		using HoldingSocketImpl::sendBytes;
+
+		void allow(int bytes)
+			/// Adds to the output the socket takes.
+		{
+			_allowed += bytes;
+		}
+
+		int sendBytes(const void*, int length, int = 0) override
+		{
+			if (_allowed == 0) return -1;
+			const int n = std::min(length, _allowed);
+			_allowed -= n;
+			return n;
+		}
+
+		std::streamsize sendFile(Poco::FileInputStream&, std::streamoff, std::streamsize count) override
+		{
+			if (_allowed == 0) return -1;
+			const int n = static_cast<int>(std::min<std::streamsize>(count, _allowed));
+			_allowed -= n;
+			return n;
+		}
+
+		[[nodiscard]] bool poll(const Poco::Timespan&, int mode) override
+		{
+			return mode == Poco::Net::Socket::SELECT_WRITE && _allowed > 0;
+		}
+
+	private:
+		int _allowed {0};
+	};
+
+
+	class TimeoutProbe
+		/// Counts the timeout notifications of a reactor. Its listening
+		/// socket, which nothing connects to, keeps the reactor polling.
+	{
+	public:
+		TimeoutProbe():
+			_socket(SocketAddress("127.0.0.1", 0))
+		{
+		}
+
+		void observe(Poco::Net::SocketReactor& reactor)
+		{
+			reactor.addEventHandler(_socket, Poco::NObserver<TimeoutCounter, Poco::Net::ReadableNotification>(_counter, &TimeoutCounter::onReadable));
+			reactor.addEventHandler(_socket, Poco::NObserver<TimeoutCounter, Poco::Net::TimeoutNotification>(_counter, &TimeoutCounter::onTimeout));
+		}
+
+		[[nodiscard]] int timeouts() const
+		{
+			return _counter.timeouts();
+		}
+
+	private:
+		ServerSocket _socket;
+		TimeoutCounter _counter;
+	};
+
+
+	[[nodiscard]] bool keepAllOutput(const TcpReactorConnectionPtr& pConnection)
+		/// An accept callback: the connection keeps output without a limit,
+		/// and its socket takes little.
+	{
+		pConnection->setMaxPendingOutputSize(0);
+		StreamSocket socket = pConnection->socket();
+		socket.setSendBufferSize(SMALL_BUFFER);
+		return true;
+	}
+
+
+	class KeepingServer
+		/// A server on the reactor of its acceptor, or on one worker reactor,
+		/// whose connections have a send timeout of SEND_TIMEOUT. The connection
+		/// that receives "start" fills its socket with fillFull() and keeps the
+		/// given number of bytes. A connection that receives "h" holds the reactor
+		/// thread for HOLD_TIME. What the other connections receive is counted.
+	{
+	public:
+		static constexpr std::chrono::milliseconds HOLD_TIME {2000};
+		static constexpr std::chrono::seconds SEND_TIMEOUT {1};
+
+		KeepingServer() = delete;
+		KeepingServer(const KeepingServer&) = delete;
+		KeepingServer(KeepingServer&&) = delete;
+		KeepingServer& operator = (const KeepingServer&) = delete;
+		KeepingServer& operator = (KeepingServer&&) = delete;
+
+		KeepingServer(std::size_t keptSize, bool workerReactors):
+			_data(allBytes(keptSize)),
+			_socket(SocketAddress("127.0.0.1", 0)),
+			_server(_socket, makeParams(workerReactors))
+		{
+			_server.setAcceptCallback(keepAllOutput);
+			_server.setRecvMessageCallback([this](const TcpReactorConnectionPtr& pConnection) { received(pConnection); });
+			_server.setCloseCallback([this](const TcpReactorConnectionPtr& pConnection) { closed(pConnection); });
+			_server.start();
+		}
+
+		~KeepingServer() = default;
+
+		[[nodiscard]] SocketAddress address() const
+		{
+			return _socket.address();
+		}
+
+		[[nodiscard]] bool waitKept()
+			/// Waits, at most 30 s, until the connection that received "start"
+			/// has sent. Returns false if it did not, or if it keeps nothing.
+		{
+			return _keeper.waitKept();
+		}
+
+		[[nodiscard]] bool waitKeepingClosed(std::chrono::milliseconds timeout)
+			/// Waits until the connection that keeps output has closed.
+			/// Returns false if it does not within the given time.
+		{
+			return _closed.tryWait(static_cast<long>(timeout.count()));
+		}
+
+		[[nodiscard]] bool waitHolding(std::chrono::milliseconds timeout)
+			/// Waits until the hold of the reactor thread has started. Returns
+			/// false if it does not within the given time.
+		{
+			return _holding.tryWait(static_cast<long>(timeout.count()));
+		}
+
+		[[nodiscard]] bool waitHeld(std::chrono::milliseconds timeout)
+			/// Waits until the hold of the reactor thread has ended. Returns
+			/// false if it does not within the given time.
+		{
+			return _held.tryWait(static_cast<long>(timeout.count()));
+		}
+
+		[[nodiscard]] std::size_t filled() const
+		{
+			return _keeper.filled();
+		}
+
+		[[nodiscard]] const std::string& keptData() const
+		{
+			return _data;
+		}
+
+		[[nodiscard]] bool keepingClosed() const
+		{
+			return _keepingClosed;
+		}
+
+		[[nodiscard]] bool keptAfterHold() const
+			/// Returns true if the connection that received "start" still kept
+			/// output when the hold of the reactor thread ended.
+		{
+			return _keptAfterHold;
+		}
+
+		[[nodiscard]] std::size_t counted() const
+			/// Returns the number of bytes that the other connections received.
+		{
+			return _counted;
+		}
+
+		[[nodiscard]] int othersClosed() const
+		{
+			return _othersClosed;
+		}
+
+	private:
+		[[nodiscard]] static TCPServerParams::Ptr makeParams(bool workerReactors)
+		{
+			TCPServerParams::Ptr pParams = params(true);
+			pParams->setSendTimeout(Poco::Timespan(SEND_TIMEOUT));
+			if (workerReactors)
+			{
+				pParams->setUseSelfReactor(false);
+				pParams->setMaxThreads(1);
+			}
+			return pParams;
+		}
+
+		void received(const TcpReactorConnectionPtr& pConnection)
+		{
+			std::string& buffer = pConnection->buffer();
+			if (buffer == "start")
+			{
+				_pKeeping = pConnection;
+				_keeper.keep(pConnection, [this, &pConnection] { pConnection->send(_data); });
+			}
+			else if (buffer == "h")
+			{
+				buffer.clear();
+				_holding.set();
+				std::this_thread::sleep_for(HOLD_TIME);
+				const TcpReactorConnectionPtr pKeeping = _pKeeping.lock();
+				_keptAfterHold = pKeeping != nullptr && pKeeping->hasPendingOutput();
+				_held.set();
+			}
+			else
+			{
+				_counted += buffer.size();
+				buffer.clear();
+			}
+		}
+
+		void closed(const TcpReactorConnectionPtr& pConnection)
+		{
+			if (pConnection == _pKeeping.lock())
+			{
+				_keepingClosed = true;
+				_closed.set();
+			}
+			else ++_othersClosed;
+		}
+
+		const std::string _data;
+		OutputKeeper _keeper;
+		Poco::Event _closed;
+		Poco::Event _holding;
+		Poco::Event _held;
+		std::atomic<bool> _keepingClosed {false};
+		std::atomic<bool> _keptAfterHold {false};
+		std::atomic<std::size_t> _counted {0};
+		std::atomic<int> _othersClosed {0};
+		std::weak_ptr<TCPReactorServerConnection> _pKeeping;
+			/// Used on the reactor thread only.
+		ServerSocket _socket;
+		TCPReactorServer _server;
+	};
 }
 
 
@@ -1271,6 +1987,30 @@ void TCPReactorServerTest::testSuspendJoinsSmallReads()
 }
 
 
+void TCPReactorServerTest::testCloseAfterResponseDropsReceivedParts()
+{
+	Recorder recorder;
+	SuspendedConnection connection(recorder, 0);
+	if (!connection.suspend()) fail("connection not suspended");
+	int calls = 0;
+	connection.connection().setRecvMessageCallback([&calls](const TcpReactorConnectionPtr& pConnection)
+	{
+		++calls;
+		pConnection->closeAfterResponse();
+	});
+
+	// more than one read takes
+	sendAll(connection.client(), pattern(32*1024));
+	int reads = 0;
+	while (reads < 1000 && connection.deliverReadable()) ++reads;
+	assertTrue (reads > 1);
+	assertEqual (0, calls);
+
+	connection.deliverWritable();
+	assertEqual (1, calls);
+}
+
+
 void TCPReactorServerTest::testSuspendedConnectionReset()
 {
 	Recorder recorder;
@@ -1413,6 +2153,1514 @@ void TCPReactorServerTest::testCanSendPollsAfterBudget()
 }
 
 
+void TCPReactorServerTest::testSendKeepsOutput()
+{
+	const std::string data = allBytes(256*1024);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const std::size_t filled = c.fill();
+
+	c.connection().send(data);
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string received = c.drain(filled + data.size());
+	assertEqual (filled + data.size(), received.size());
+	assertTrue (received.ends_with(data));
+	assertTrue (!c.writableObserved());
+}
+
+
+void TCPReactorServerTest::testSendAboveLimitIsRefused()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	const std::string data(LIMIT + 1, 'd');
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	const std::size_t filled = c.fill();
+
+	// The peer does not read: a wait would end with a TimeoutException.
+	c.connection().send(data);
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string message = ioErrorMessage([&c] { c.connection().send("r"); });
+	assertTrue (message.find("maximum pending output size") != std::string::npos);
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string received = c.drain(filled + data.size());
+	assertEqual (filled + data.size(), received.size());
+	assertTrue (received.ends_with(data));
+	// Refused data that was sent or kept would arrive before this.
+	c.connection().send("a");
+	assertTrue (receiveUpTo(c.peer(), 1) == "a");
+}
+
+
+void TCPReactorServerTest::testWaitForOutputSpaceReturnsAtOnce()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	Recorder recorder;
+
+	// No peer reads: a wait would end with a TimeoutException.
+	OutputConnection nothingKept(recorder, LIMIT);
+	nothingKept.socket().setSendTimeout(Poco::Timespan(1, 0));
+	nothingKept.fill();
+	nothingKept.connection().waitForOutputSpace(LIMIT + 1);
+
+	OutputConnection unlimited(recorder, 0);
+	unlimited.socket().setSendTimeout(Poco::Timespan(1, 0));
+	unlimited.fill();
+	unlimited.connection().send("k");
+	unlimited.connection().waitForOutputSpace(LIMIT + 1);
+	assertTrue (unlimited.connection().hasPendingOutput());
+
+	// After the close, only a non-blocking socket refuses the call.
+	OutputConnection blocking(recorder, LIMIT, true);
+	blocking.connection().handleClose();
+	blocking.connection().waitForOutputSpace(LIMIT + 1);
+}
+
+
+void TCPReactorServerTest::testWaitForOutputSpaceTimesOut()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	c.fill();
+	c.connection().send(std::string(LIMIT, 'k'));
+
+	const auto start = std::chrono::steady_clock::now();
+	const bool timedOut = throws<Poco::TimeoutException>([&c] { c.connection().waitForOutputSpace(1); });
+	const std::chrono::milliseconds waited = elapsedSince(start);
+	assertTrue (timedOut);
+	assertTrue (waited >= std::chrono::milliseconds(950));
+	const std::string message = ioErrorMessage([&c] { c.connection().send("x"); });
+	assertTrue (message.find("earlier send") != std::string::npos);
+}
+
+
+void TCPReactorServerTest::testWaitForOutputSpaceWhilePeerReadsSlowly()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	static constexpr std::chrono::milliseconds READ_TIME {2000};
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	c.socket().setSendBufferSize(LARGE_BUFFER);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	c.fill();
+	c.connection().send(std::string(LIMIT, 'k'));
+
+	std::atomic<bool> spaceFound {false};
+	Poco::Thread reader;
+	JoinGuard joinGuard(reader);
+	reader.startFunc([&c, &spaceFound]
+	{
+		readSlowlyUntil(c.peer(), [&spaceFound] { return spaceFound.load(); }, READ_TIME);
+		// The rest at once: the wait ends.
+		if (!spaceFound) static_cast<void>(receiveUpTo(c.peer(), FILL_LIMIT));
+	});
+	const bool timedOut = throws<Poco::TimeoutException>([&c] { c.connection().waitForOutputSpace(1); });
+	spaceFound = true;
+	c.socket().shutdownSend();
+	reader.join();
+
+	assertTrue (!timedOut);
+}
+
+
+void TCPReactorServerTest::testWaitForOutputSpaceWhilePeerReads()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	const std::string first = allBytes(LIMIT);
+	const std::string second = pattern(LIMIT);
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	const std::size_t filled = c.fill();
+	c.connection().send(first);
+	assertTrue (throws<Poco::IOException>([&c, &second] { c.connection().send(second); }));
+
+	// Without a send timeout the wait has no limit.
+	const std::string received = c.waitForOutputSpace(LIMIT, filled + first.size());
+	c.connection().send(second);
+	assertEqual (filled + first.size(), received.size());
+	assertTrue (received.ends_with(first));
+	assertTrue (c.drain(second.size()) == second);
+}
+
+
+void TCPReactorServerTest::testWaitForOutputSpaceBehindFile()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	const std::string content = pattern(1024*1024);
+	const std::string behind(LIMIT, 'b');
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	c.socket().setSendTimeout(Poco::Timespan(10, 0));
+	const std::size_t filled = c.fill();
+	const std::streamsize sent = c.connection().sendFile(openFile(file.path()), file.path(), static_cast<std::streamsize>(content.size()));
+	assertEqual (content.size(), sent);
+	c.connection().send(behind);
+	assertTrue (throws<Poco::IOException>([&c] { c.connection().send("x"); }));
+
+	std::string received = c.waitForOutputSpace(1, filled + content.size());
+	c.connection().send("x");
+	received += c.drain(behind.size() + 1);
+	const std::string expected = content + behind + "x";
+	assertEqual (filled + expected.size(), received.size());
+	assertTrue (received.ends_with(expected));
+}
+
+
+void TCPReactorServerTest::testWaitForOutputSpaceRefused()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	Recorder recorder;
+	OutputConnection failed(recorder, LIMIT);
+	failed.socket().setSendTimeout(Poco::Timespan(0, 200000));
+	failed.fill();
+	failed.connection().send("k");
+	// More than the limit never fits: waits until nothing is kept.
+	assertTrue (throws<Poco::TimeoutException>([&failed] { failed.connection().waitForOutputSpace(std::numeric_limits<std::size_t>::max()); }));
+	const std::string message = ioErrorMessage([&failed] { failed.connection().waitForOutputSpace(1); });
+	assertTrue (message.find("earlier send") != std::string::npos);
+
+	OutputConnection closed(recorder, LIMIT);
+	closed.connection().handleClose();
+	assertTrue (throws<Poco::IOException>([&closed] { closed.connection().waitForOutputSpace(1); }));
+}
+
+
+void TCPReactorServerTest::testSendAfterFailedSend()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0, true);
+	c.socket().setSendTimeout(Poco::Timespan(10, 0));
+	c.peer().setLinger(true, 0);
+	c.peer().close();
+	assertTrue (c.socket().poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_READ));
+	const bool failed = throws<Poco::Exception>([&c] { c.connection().send("x"); });
+	const auto start = std::chrono::steady_clock::now();
+	const std::string message = ioErrorMessage([&c] { c.connection().send("y"); });
+	assertTrue (failed);
+	assertTrue (elapsedSince(start) < std::chrono::seconds(5));
+	// refused without a send, which would report the reset again
+	assertTrue (message.find("earlier send") != std::string::npos);
+}
+
+
+void TCPReactorServerTest::testSendAfterClose()
+{
+	Poco::TemporaryFile file;
+	writeFile(file.path(), "file");
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.connection().handleClose();
+
+	assertTrue (throws<Poco::IOException>([&c] { c.connection().send("x"); }));
+	assertTrue (throws<Poco::IOException>([&c, &file] { return c.connection().sendFile(openFile(file.path()), file.path(), 4); }));
+	assertTrue (!c.writableObserved());
+
+	// The close is reported, not the call while the buffer is held.
+	OutputConnection held(recorder, 0);
+	held.connection().holdBuffer();
+	held.connection().handleClose();
+	assertTrue (throws<Poco::IOException>([&held] { held.connection().send("x"); }));
+}
+
+
+void TCPReactorServerTest::testBlockingSendAfterClose()
+{
+	// An upgraded connection and a handler thread send after the close.
+	Recorder recorder;
+	OutputConnection c(recorder, 0, true);
+	c.connection().handleClose();
+
+	c.connection().send("x");
+	assertTrue (receiveUpTo(c.peer(), 1) == "x");
+}
+
+
+void TCPReactorServerTest::testSendFileKeepsRegion()
+{
+	const std::string first = allBytes(64*1024);
+	const std::string content = pattern(1024*1024);
+	const std::string last(64*1024, 'z');
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const std::size_t filled = c.fill();
+
+	c.connection().send(first);
+	const std::streamsize sent = c.connection().sendFile(openFile(file.path()), file.path(), static_cast<std::streamsize>(content.size()));
+	c.connection().send(last);
+	assertEqual (content.size(), sent);
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string expected = first + content + last;
+	const std::string received = c.drain(filled + expected.size());
+	assertEqual (filled + expected.size(), received.size());
+	assertTrue (received.ends_with(expected));
+}
+
+
+void TCPReactorServerTest::testFileIsSentInParts()
+{
+	static constexpr std::streamsize FILE_SIZE = 9*1024*1024;
+	Poco::TemporaryFile file;
+	writeFile(file.path(), pattern(FILE_SIZE));
+	ManualReactor reactor;
+	StreamSocket socket(new FileTakingSocketImpl(std::string(), false));
+	const auto& calls = static_cast<const FileTakingSocketImpl&>(*socket.impl()).calls();
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	pConnection->initialize();
+
+	const std::streamsize sent = pConnection->sendFile(openFile(file.path()), file.path(), FILE_SIZE);
+	assertEqual (FILE_SIZE, sent);
+	assertEqual (1, calls.size());
+	assertTrue (pConnection->hasPendingOutput());
+
+	std::size_t events = 0;
+	while (pConnection->hasPendingOutput())
+	{
+		reactor.writable(socket);
+		++events;
+		assertEqual (events + 1, calls.size());
+	}
+
+	std::streamoff offset = 0;
+	for (const auto& call: calls)
+	{
+		assertEqual (offset, call.offset);
+		// no event sends more than the first call
+		assertTrue (call.count <= calls.front().count);
+		offset += call.count;
+	}
+	assertEqual (FILE_SIZE, offset);
+	assertTrue (events > 1);
+	assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onWritable));
+
+	pConnection->handleClose();
+}
+
+
+void TCPReactorServerTest::testDrainErrorClosesOnce()
+{
+	static constexpr std::size_t FILE_SIZE = 1024*1024;
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), pattern(FILE_SIZE));
+	Recorder recorder;
+	OutputKeeper keeper;
+	Poco::Event closed;
+	std::atomic<int> timeouts {0};
+	std::atomic<int> timeoutsAtClose {0};
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(true));
+	server.setAcceptCallback(keepAllOutput);
+	server.setRecvMessageCallback([&file, &keeper](const TcpReactorConnectionPtr& pConnection)
+	{
+		keeper.keep(pConnection, [&file, &pConnection]
+		{
+			const std::streamsize sent = pConnection->sendFile(openFile(file.path()), file.path(), static_cast<std::streamsize>(FILE_SIZE));
+			if (sent != static_cast<std::streamsize>(FILE_SIZE)) throw Poco::IllegalStateException("a part of the file is not kept");
+			file.setSize(1000);
+		});
+	});
+	server.setCloseCallback([&recorder, &closed, &timeouts, &timeoutsAtClose](const TcpReactorConnectionPtr& pConnection)
+	{
+		timeoutsAtClose = timeouts.load();
+		recorder.closed(pConnection);
+		closed.set();
+	});
+	server.setTimeoutCallback([&timeouts] { ++timeouts; });
+	server.start();
+
+	StreamSocket client = connectSmall(ss.address());
+	sendAll(client, "start");
+	const bool kept = keeper.waitKept();
+	// until the end of the data
+	const std::string received = receiveUpTo(client, 2*FILL_LIMIT);
+	const bool closedInTime = closed.tryWait(10000);
+	const bool idle = CppUnit::waitForCondition([&timeouts, &timeoutsAtClose] { return timeouts > timeoutsAtClose; }, 10000);
+	server.stop();
+
+	assertTrue (kept);
+	assertTrue (received.size() < keeper.filled() + FILE_SIZE);
+	assertTrue (closedInTime);
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (recorder.everyCloseOnce());
+	assertTrue (idle);
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_ERROR, ""));
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_ERROR, file.path()));
+}
+
+
+void TCPReactorServerTest::testResetWithKeptOutput()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.fill();
+	c.connection().send(std::string(64*1024, 'k'));
+	assertTrue (c.connection().hasPendingOutput());
+
+	c.peer().setLinger(true, 0);
+	c.peer().close();
+	assertTrue (c.deliverReadable());
+	assertTrue (recorder.closedConnections() == 1);
+	assertTrue (recorder.everyCloseOnce());
+	assertTrue (!c.writableObserved());
+	assertTrue (!c.readableObserved());
+}
+
+
+void TCPReactorServerTest::testHandleCloseDiscardsOutput()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const std::size_t filled = c.fill();
+	c.connection().send(std::string(64*1024, 'k'));
+	assertTrue (c.connection().hasPendingOutput());
+
+	c.connection().handleClose();
+	assertTrue (!c.writableObserved());
+	assertTrue (!c.readableObserved());
+	c.release();
+
+	c.peer().setReceiveTimeout(Poco::Timespan(1, 0));
+	assertEqual (filled, receiveUpTo(c.peer(), filled).size());
+	assertTrue (endOfData(c.peer()));
+}
+
+
+void TCPReactorServerTest::detachSendsKeptOutput(std::size_t dataSize, std::size_t fileSize)
+{
+	const std::string data = allBytes(dataSize);
+	const std::string content = pattern(fileSize);
+	const std::string last = "after";
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.socket().setSendTimeout(Poco::Timespan(10, 0));
+	const std::size_t filled = c.fill();
+	if (!data.empty()) c.connection().send(data);
+	const std::streamsize sent = c.connection().sendFile(openFile(file.path()), file.path(), static_cast<std::streamsize>(content.size()));
+	assertEqual (content.size(), sent);
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string expected = data + content + last;
+	PeerReader reader(c.peer(), filled + expected.size());
+	c.connection().detach();
+	c.socket().sendBytes(last.data(), static_cast<int>(last.size()));
+	const std::string received = reader.received();
+
+	assertTrue (c.socket().getBlocking());
+	assertTrue (!c.connection().hasPendingOutput());
+	assertTrue (!c.writableObserved());
+	assertTrue (!c.readableObserved());
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (recorder.everyCloseOnce());
+	assertEqual (filled + expected.size(), received.size());
+	assertTrue (received.ends_with(expected));
+}
+
+
+void TCPReactorServerTest::testDetachSendsKeptOutput()
+{
+	detachSendsKeptOutput(256*1024, 100000);
+}
+
+
+void TCPReactorServerTest::testDetachSendsLargeFile()
+{
+	detachSendsKeptOutput(256*1024, 5*1024*1024);
+}
+
+
+void TCPReactorServerTest::testDetachSendsFileKeptFirst()
+{
+	// The full socket takes nothing of the block that is read from the file.
+	detachSendsKeptOutput(0, 5*1024*1024);
+}
+
+
+void TCPReactorServerTest::testDetachTimesOut()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	c.fill();
+	c.connection().send(allBytes(256*1024));
+	assertTrue (c.connection().hasPendingOutput());
+
+	assertTrue (throws<Poco::TimeoutException>([&c] { c.connection().detach(); }));
+	assertTrue (!c.connection().hasPendingOutput());
+	assertTrue (!c.readableObserved());
+	assertTrue (recorder.closedConnections() == 1);
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testDetachTimesOutWithFile()
+{
+	const std::string content = pattern(5*1024*1024);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	const std::streamsize sent = c.connection().sendFile(openFile(file.path()), file.path(), static_cast<std::streamsize>(content.size()));
+	assertEqual (content.size(), sent);
+	assertTrue (c.connection().hasPendingOutput());
+
+	assertTrue (throws<Poco::TimeoutException>([&c] { c.connection().detach(); }));
+	assertTrue (!c.connection().hasPendingOutput());
+	assertEqual (1, recorder.closedConnections());
+}
+
+
+void TCPReactorServerTest::testDetachAfterFailedSend()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	c.socket().setSendTimeout(Poco::Timespan(0, 200000));
+	c.fill();
+	c.connection().send(std::string(LIMIT, 'd'));
+	assertTrue (throws<Poco::TimeoutException>([&c] { c.connection().waitForOutputSpace(1); }));
+	assertTrue (c.connection().hasPendingOutput());
+
+	// A further send of the kept output would wait for this timeout.
+	c.socket().setSendTimeout(Poco::Timespan(10, 0));
+	const auto start = std::chrono::steady_clock::now();
+	const std::string message = ioErrorMessage([&c] { c.connection().detach(); });
+	assertTrue (elapsedSince(start) < std::chrono::seconds(5));
+	assertTrue (message.find("earlier send") != std::string::npos);
+	assertTrue (!c.connection().hasPendingOutput());
+	assertTrue (!c.readableObserved());
+	assertTrue (recorder.closedConnections() == 1);
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testHoldBufferWithKeptOutput()
+{
+	static constexpr std::streamsize FILE_SIZE = 1000;
+	Poco::TemporaryFile file;
+	writeFile(file.path(), pattern(FILE_SIZE));
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	Poco::Thread peer;
+	JoinGuard joinGuard(peer);
+	Poco::Event peerRead;
+	std::size_t filled = 0;
+	std::size_t peerReceived = 0;
+	bool fileKept = false;
+	bool holdRefused = false;
+	bool writable = false;
+	bool observedAfterDrain = false;
+	bool keptAfterDrain = true;
+	bool observedWhileHeld = true;
+	bool sendRefused = false;
+	bool sendFileRefused = false;
+	bool givenBack = false;
+	// What the callback finds is asserted afterwards.
+	c.connection().setRecvMessageCallback([&](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->buffer().clear();
+		try
+		{
+			filled = fillFull(c.socket(), FILL_LIMIT);
+			pConnection->send(std::string(100, 'd'));
+			fileKept = pConnection->sendFile(openFile(file.path()), file.path(), FILE_SIZE) == FILE_SIZE;
+			holdRefused = throws<Poco::AssertionViolationException>([&pConnection] { pConnection->holdBuffer(); });
+			peer.startFunc([&c, &peerRead, &peerReceived, filled]
+			{
+				peerReceived = receiveUpTo(c.peer(), filled).size();
+				peerRead.set();
+			});
+			writable = peerRead.tryWait(5000) && c.socket().poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_WRITE);
+			// sends what was kept, then this
+			pConnection->send("x");
+			observedAfterDrain = c.writableObserved();
+			keptAfterDrain = pConnection->hasPendingOutput();
+			pConnection->holdBuffer();
+			observedWhileHeld = c.writableObserved();
+			sendRefused = throws<Poco::AssertionViolationException>([&pConnection] { pConnection->send("y"); });
+			sendFileRefused = throws<Poco::AssertionViolationException>([&pConnection, &file]
+			{
+				return pConnection->sendFile(openFile(file.path()), file.path(), FILE_SIZE);
+			});
+			while (pConnection->appendReceivedOrRelease())
+			{
+			}
+			givenBack = true;
+		}
+		catch (const Poco::Exception&)
+		{
+			givenBack = false;
+		}
+	});
+
+	sendAll(c.peer(), "start");
+	assertTrue (c.deliverReadable());
+	peer.join();
+
+	assertTrue (filled <= FILL_LIMIT);
+	assertTrue (fileKept);
+	assertTrue (holdRefused);
+	assertEqual (filled, peerReceived);
+	assertTrue (writable);
+	assertTrue (observedAfterDrain);
+	assertTrue (!keptAfterDrain);
+	assertTrue (!observedWhileHeld);
+	assertTrue (sendRefused);
+	assertTrue (sendFileRefused);
+	assertTrue (givenBack);
+}
+
+
+void TCPReactorServerTest::testSmallSendsWhileKept()
+{
+	const std::string data = allBytes(64*1024);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const std::size_t filled = c.fill();
+
+	for (std::size_t i = 0; i < data.size(); ++i) c.connection().send(std::string_view(data).substr(i, 1));
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string received = c.drain(filled + data.size());
+	assertEqual (filled + data.size(), received.size());
+	assertTrue (received.ends_with(data));
+}
+
+
+void TCPReactorServerTest::testLargeSendWhileKept()
+{
+	const std::string first(64*1024, 'k');
+	const std::string large = allBytes(1024*1024);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const std::size_t filled = c.fill();
+
+	c.connection().send(first);
+	c.connection().send(large);
+	assertTrue (c.connection().hasPendingOutput());
+
+	// Events end once nothing is kept: what was kept must have reached the socket by then.
+	const std::string expected = first + large;
+	const std::string received = c.drain(filled + expected.size());
+	assertEqual (filled + expected.size(), received.size());
+	assertTrue (received.ends_with(expected));
+}
+
+
+void TCPReactorServerTest::testEmptySend()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+
+	c.connection().send({});
+	assertTrue (!c.writableObserved());
+	assertTrue (!c.connection().hasPendingOutput());
+
+	const std::size_t filled = c.fill();
+	c.connection().send("x");
+	assertTrue (c.connection().hasPendingOutput());
+	c.connection().send({});
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string received = c.drain(filled + 1);
+	assertEqual (filled + 1, received.size());
+	assertTrue (received.ends_with('x'));
+	assertTrue (!c.writableObserved());
+}
+
+
+void TCPReactorServerTest::testSendFreesSpaceBeforeRefusal()
+{
+	// Less than a block of kept output, so that only the limit makes send() try the socket.
+	static constexpr std::size_t LIMIT = 32*1024;
+	const std::string second(LIMIT - 1, '2');
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	const std::size_t filled = c.fill();
+
+	c.connection().send("1");
+	assertTrue (c.connection().hasPendingOutput());
+	// exactly up to the limit
+	c.connection().send(second);
+
+	// No writable event is delivered: send() itself sends kept output first.
+	assertEqual (filled, receiveUpTo(c.peer(), filled).size());
+	assertTrue (c.socket().poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_WRITE));
+	c.connection().send("3");
+	assertTrue (c.drain(LIMIT + 1) == "1" + second + "3");
+}
+
+
+void TCPReactorServerTest::testSendFileShorterThanCount()
+{
+	struct Case
+	{
+		const char* name;
+		std::size_t fileSize;
+		std::streamsize count;
+		bool fill;
+		bool taken; // the socket takes the whole file at once
+		bool blocking;
+	};
+	static constexpr Case CASES[] =
+	{
+		{.name = "small file", .fileSize = 1024, .count = 64*1024, .fill = false, .taken = true, .blocking = false},
+		{.name = "full socket", .fileSize = 64*1024, .count = 1024*1024, .fill = true, .taken = false, .blocking = false},
+		{.name = "large file", .fileSize = 4*1024*1024, .count = 8*1024*1024, .fill = false, .taken = false, .blocking = false},
+		{.name = "blocking socket", .fileSize = 1024, .count = 64*1024, .fill = false, .taken = true, .blocking = true}
+	};
+	for (const Case& testCase: CASES)
+	{
+		// names the case in the message of a failed assertion
+		const auto labelled = [&testCase](auto value) { return std::string(testCase.name) + ": " + std::to_string(value); };
+		const std::string content = pattern(testCase.fileSize);
+		Poco::TemporaryFile file;
+		writeFile(file.path(), content);
+		Recorder recorder;
+		OutputConnection c(recorder, 0, testCase.blocking);
+		const std::size_t filled = testCase.fill ? c.fill() : 0;
+
+		const std::streamsize sent = c.connection().sendFile(openFile(file.path()), file.path(), testCase.count);
+		assertEqual (labelled(content.size()), labelled(sent));
+		if (testCase.fill) assertEqual (labelled(true), labelled(c.connection().hasPendingOutput()));
+		if (testCase.taken) assertEqual (labelled(false), labelled(c.connection().hasPendingOutput()));
+
+		const std::string received = c.drain(filled + content.size());
+		assertEqual (labelled(filled + content.size()), labelled(received.size()));
+		assertEqual (labelled(true), labelled(received.ends_with(content)));
+		assertEqual (labelled(0), labelled(recorder.closedConnections()));
+		c.socket().shutdownSend();
+		assertEqual (labelled(true), labelled(endOfData(c.peer())));
+	}
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseSendsOutput()
+{
+	Poco::TemporaryFile file;
+	writeFile(file.path(), "file");
+	const std::string data = allBytes(1024*1024);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const std::size_t filled = c.fill();
+	c.connection().send(data);
+	assertTrue (c.connection().hasPendingOutput());
+
+	c.connection().closeAfterResponse();
+	c.connection().closeAfterResponse();
+	assertTrue (c.connection().hasPendingOutput());
+	assertTrue (throws<Poco::IOException>([&c] { c.connection().send("x"); }));
+	assertTrue (throws<Poco::IOException>([&c, &file] { return c.connection().sendFile(openFile(file.path()), file.path(), 4); }));
+
+	const std::string received = c.drain(filled + data.size());
+	assertEqual (filled + data.size(), received.size());
+	assertTrue (received.ends_with(data));
+	assertTrue (endOfData(c.peer()));
+	assertEqual (0, recorder.closedConnections());
+}
+
+
+void TCPReactorServerTest::testCloseAfterResponseWithHalfClose()
+{
+	static constexpr std::size_t READ_SIZE = 64*1024;
+	const std::string data = allBytes(1024*1024);
+	Recorder recorder;
+	OutputKeeper keeper;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(true));
+	server.setAcceptCallback(keepAllOutput);
+	server.setRecvMessageCallback([&data, &keeper](const TcpReactorConnectionPtr& pConnection)
+	{
+		keeper.keep(pConnection, [&data, &pConnection]
+		{
+			pConnection->send(data);
+			pConnection->closeAfterResponse();
+		});
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client = connectSmall(ss.address());
+	sendAll(client, "start");
+	const bool kept = keeper.waitKept();
+	client.shutdownSend();
+	std::string received;
+	for (;;)
+	{
+		const std::string part = receiveUpTo(client, READ_SIZE);
+		received += part;
+		if (part.size() < READ_SIZE) break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	const bool ended = endOfData(client);
+	const bool closed = recorder.waitForCloses(1);
+	server.stop();
+
+	assertTrue (kept);
+	assertEqual (keeper.filled() + data.size(), received.size());
+	assertTrue (received.compare(keeper.filled(), std::string::npos, data) == 0);
+	assertTrue (ended);
+	assertTrue (closed);
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testEndOfInputSendsOutput()
+{
+	const std::string data = allBytes(1024*1024);
+	Recorder recorder;
+	OutputKeeper keeper;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(true));
+	server.setAcceptCallback(keepAllOutput);
+	server.setRecvMessageCallback([&data, &keeper](const TcpReactorConnectionPtr& pConnection)
+	{
+		keeper.keep(pConnection, [&data, &pConnection] { pConnection->send(data); });
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client = connectSmall(ss.address());
+	sendAll(client, "start");
+	const bool kept = keeper.waitKept();
+	client.shutdownSend();
+	const std::string received = receiveUpTo(client, keeper.filled() + data.size());
+	const bool ended = endOfData(client);
+	const bool closed = recorder.waitForCloses(1);
+	server.stop();
+
+	assertTrue (kept);
+	assertEqual (keeper.filled() + data.size(), received.size());
+	assertTrue (received.compare(keeper.filled(), std::string::npos, data) == 0);
+	assertTrue (ended);
+	assertTrue (closed);
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testEndOfInputWhileSuspended()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.connection().setRecvMessageCallback([](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->buffer().clear();
+		pConnection->suspendUntilWritable();
+	});
+	sendAll(c.peer(), "start");
+	assertTrue (c.deliverReadable());
+	assertTrue (c.writableObserved());
+
+	c.peer().shutdownSend();
+	assertTrue (c.deliverReadable());
+	assertTrue (recorder.closedConnections() == 1);
+	assertTrue (!c.writableObserved());
+	assertTrue (!c.readableObserved());
+}
+
+
+void TCPReactorServerTest::testResetAfterHalfCloseWithKeptOutput()
+{
+	Recorder recorder;
+	OutputKeeper keeper;
+	std::atomic<int> timeoutsAtClose {0};
+	TimeoutProbe probe;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket peer = connectSmall(ss.address());
+	StreamSocket socket = ss.acceptConnection();
+	socket.setSendBufferSize(SMALL_BUFFER);
+	socket.setBlocking(false);
+	Poco::Net::ScopedSocketReactor reactor;
+	probe.observe(*reactor);
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, *reactor);
+	pConnection->setMaxPendingOutputSize(0);
+	pConnection->setRecvMessageCallback([&keeper](const TcpReactorConnectionPtr& pConn)
+	{
+		keeper.keep(pConn, [&pConn] { pConn->send(std::string(64*1024, 'k')); });
+	});
+	pConnection->setCloseCallback([&recorder, &probe, &timeoutsAtClose](const TcpReactorConnectionPtr& pConn)
+	{
+		timeoutsAtClose = probe.timeouts();
+		recorder.closed(pConn);
+	});
+	pConnection->initialize();
+
+	sendAll(peer, "start");
+	const bool kept = keeper.waitKept();
+	peer.shutdownSend();
+	const bool readableRemoved = CppUnit::waitForCondition([&reactor, &pConnection]
+	{
+		return !observes(*reactor, pConnection, &TCPReactorServerConnection::onRead);
+	}, 10000);
+	const int timeoutsAtHalfClose = probe.timeouts();
+	const bool idleAfterHalfClose = CppUnit::waitForCondition([&probe, timeoutsAtHalfClose] { return probe.timeouts() > timeoutsAtHalfClose; }, 10000);
+	const std::size_t closesBeforeReset = recorder.closedConnections();
+	peer.setLinger(true, 0);
+	peer.close();
+	const bool closed = recorder.waitForCloses(1);
+	const bool idle = CppUnit::waitForCondition([&probe, &timeoutsAtClose] { return probe.timeouts() > timeoutsAtClose; }, 10000);
+
+	assertTrue (kept);
+	assertTrue (readableRemoved);
+	assertTrue (idleAfterHalfClose);
+	assertTrue (closesBeforeReset == 0);
+	assertTrue (closed);
+	assertTrue (recorder.everyCloseOnce());
+	assertTrue (idle);
+}
+
+
+void TCPReactorServerTest::testCallbackExceptionSendsKeptOutput()
+{
+	const std::string data = allBytes(1024*1024);
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	std::size_t filled = 0;
+	c.connection().setRecvMessageCallback([&c, &data, &filled](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->buffer().clear();
+		filled = fillFull(c.socket(), FILL_LIMIT);
+		pConnection->send(data);
+		throw Poco::Exception("the handler failed");
+	});
+	sendAll(c.peer(), "start");
+	assertTrue (c.deliverReadable());
+	assertTrue (filled <= FILL_LIMIT);
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string received = c.drain(filled + data.size());
+	assertEqual (filled + data.size(), received.size());
+	assertTrue (received.ends_with(data));
+	assertTrue (endOfData(c.peer()));
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_ERROR, ""));
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_ERROR, "the handler failed"));
+}
+
+
+void TCPReactorServerTest::testReceiveErrorDiscardsKeptOutput()
+{
+	Recorder recorder;
+	ManualReactor reactor;
+	StreamSocket socket(new RefusingSocketImpl(std::string(), false, false, HoldingSocketImpl::END_RESET));
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	record(*pConnection, recorder);
+	pConnection->setMaxPendingOutputSize(0);
+	pConnection->initialize();
+	pConnection->send(std::string(64*1024, 'k'));
+	assertTrue (pConnection->hasPendingOutput());
+
+	reactor.readable(socket);
+	assertTrue (recorder.closedConnections() == 1);
+	assertTrue (recorder.receives() == 0);
+	assertTrue (!pConnection->hasPendingOutput());
+	assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onWritable));
+	assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onRead));
+}
+
+
+void TCPReactorServerTest::testCallbackExceptionAfterFailedSend()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	Recorder recorder;
+	OutputConnection c(recorder, LIMIT);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	std::size_t filled = 0;
+	bool timedOut = false;
+	bool keptAtFailure = false;
+	c.connection().setRecvMessageCallback([&c, &filled, &timedOut, &keptAtFailure](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->buffer().clear();
+		filled = fillFull(c.socket(), FILL_LIMIT);
+		pConnection->send(std::string(LIMIT, 'k'));
+		try
+		{
+			pConnection->waitForOutputSpace(1);
+		}
+		catch (const Poco::TimeoutException&)
+		{
+			timedOut = true;
+			keptAtFailure = pConnection->hasPendingOutput();
+			throw;
+		}
+	});
+	sendAll(c.peer(), "start");
+	assertTrue (c.deliverReadable());
+
+	assertTrue (filled <= FILL_LIMIT);
+	assertTrue (timedOut);
+	assertTrue (keptAtFailure);
+	assertTrue (recorder.closedConnections() == 1);
+	assertTrue (!c.writableObserved());
+	assertTrue (!c.readableObserved());
+}
+
+
+void TCPReactorServerTest::testSuspendedCallbackException()
+{
+	const std::string data = allBytes(64*1024);
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	int calls = 0;
+	std::size_t filled = 0;
+	// The request stays in the buffer, so that a resume would call the callback again.
+	c.connection().setRecvMessageCallback([&c, &data, &calls, &filled](const TcpReactorConnectionPtr& pConnection)
+	{
+		if (++calls > 1) return;
+		filled = fillFull(c.socket(), FILL_LIMIT);
+		pConnection->send(data);
+		pConnection->suspendUntilWritable();
+		throw Poco::Exception("the handler failed");
+	});
+	sendAll(c.peer(), "start");
+	assertTrue (c.deliverReadable());
+	assertTrue (filled <= FILL_LIMIT);
+	assertTrue (c.connection().hasPendingOutput());
+
+	const std::string received = c.drain(filled + data.size());
+	assertEqual (filled + data.size(), received.size());
+	assertTrue (received.ends_with(data));
+	assertTrue (endOfData(c.peer()));
+	assertEqual (1, calls);
+}
+
+
+void TCPReactorServerTest::testSuspendAfterEndOfInputCloses()
+{
+	const std::string data = allBytes(64*1024);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	int calls = 0;
+	std::size_t filled = 0;
+	std::size_t closesAfterSuspend = 0;
+	c.connection().setRecvMessageCallback([&c, &recorder, &data, &calls, &filled, &closesAfterSuspend](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->buffer().clear();
+		if (++calls == 1)
+		{
+			filled = fillFull(c.socket(), FILL_LIMIT);
+			pConnection->send(data);
+		}
+		pConnection->suspendUntilWritable();
+		if (calls == 2) closesAfterSuspend = recorder.closedConnections();
+	});
+	sendAll(c.peer(), "start");
+	assertTrue (c.deliverReadable());
+	assertTrue (filled <= FILL_LIMIT);
+	assertTrue (c.connection().hasPendingOutput());
+
+	// kept apart while suspended, then the end of input
+	sendAll(c.peer(), "next");
+	c.peer().shutdownSend();
+	int events = 0;
+	while (events < 100 && c.readableObserved() && c.deliverReadable()) ++events;
+	assertTrue (!c.readableObserved());
+	assertEqual (0, recorder.closedConnections());
+
+	PeerReader reader(c.peer(), filled + data.size());
+	const bool closed = c.deliverWritableUntil([&recorder] { return recorder.closedConnections() == 1; }, std::chrono::seconds(10));
+	const std::string received = reader.received();
+
+	assertTrue (closed);
+	assertEqual (2, calls);
+	assertEqual (1, closesAfterSuspend);
+	assertTrue (recorder.everyCloseOnce());
+	assertEqual (filled + data.size(), received.size());
+}
+
+
+void TCPReactorServerTest::testHandleCloseResetsAfterResponse()
+{
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.fill();
+	c.connection().send(allBytes(1024*1024));
+	assertTrue (c.connection().hasPendingOutput());
+	c.connection().closeAfterResponse();
+
+	c.connection().handleClose();
+	c.release();
+
+	// A body that ends with the connection must not look complete.
+	c.peer().setReceiveTimeout(Poco::Timespan(1, 0));
+	const auto readToEnd = [&c]
+	{
+		char buffer[16384];
+		while (c.peer().receiveBytes(buffer, sizeof(buffer)) > 0)
+		{
+		}
+	};
+	bool reset = false;
+	try
+	{
+		try
+		{
+			readToEnd();
+		}
+		catch (const Poco::TimeoutException&)
+		{
+			// macOS drops a reset that arrives while the peer's window is closed;
+			// a segment of the peer gets it again.
+			sendAll(c.peer(), "x");
+			readToEnd();
+		}
+	}
+	catch (const Poco::Net::ConnectionResetException&)
+	{
+		reset = true;
+	}
+	assertTrue (reset);
+}
+
+
+void TCPReactorServerTest::testStalledOutputClosedOnBusyReactor()
+{
+	closesStalledOutputOnBusyReactor(false);
+}
+
+
+void TCPReactorServerTest::testStalledOutputClosedOnWorkerReactor()
+{
+	closesStalledOutputOnBusyReactor(true);
+}
+
+
+void TCPReactorServerTest::testStalledOutputClosedOnIdleReactor()
+{
+	closesStalledOutputOnIdleReactor(false);
+}
+
+
+void TCPReactorServerTest::testStalledFileOutputClosedOnIdleReactor()
+{
+	closesStalledOutputOnIdleReactor(true);
+}
+
+
+void TCPReactorServerTest::testSlowProgressKeepsConnection()
+{
+	slowProgressKeepsConnection(false);
+	slowProgressKeepsConnection(true);
+}
+
+
+void TCPReactorServerTest::testSlowReaderKeepsConnection()
+{
+	static constexpr std::chrono::milliseconds READ_TIME {2000};
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	c.socket().setSendBufferSize(LARGE_BUFFER);
+	c.socket().setSendTimeout(Poco::Timespan(1, 0));
+	c.fill();
+	c.connection().send(std::string(64*1024, 'k'));
+	assertTrue (c.connection().hasPendingOutput());
+
+	const auto closed = [&c, &recorder]
+	{
+		c.deliverTimeout();
+		return recorder.closedConnections() == 1;
+	};
+	readSlowlyUntil(c.peer(), closed, READ_TIME);
+	assertEqual (0, recorder.closedConnections());
+
+	assertTrue (CppUnit::waitForCondition(closed, 10000));
+}
+
+
+void TCPReactorServerTest::slowProgressKeepsConnection(bool file)
+{
+	static constexpr std::size_t KEPT_SIZE = 128*1024;
+	static constexpr std::chrono::milliseconds PROGRESS_AFTER {1200};
+	static constexpr std::chrono::milliseconds STALL_AFTER {1200};
+	static constexpr int ALLOWED = 1024;
+	Recorder recorder;
+	ManualReactor reactor;
+	StreamSocket socket(new ThrottledSocketImpl(std::string(), false));
+	auto& impl = static_cast<ThrottledSocketImpl&>(*socket.impl());
+	socket.setSendTimeout(Poco::Timespan(1, 0));
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	pConnection->setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.closed(pConn); });
+	pConnection->setMaxPendingOutputSize(0);
+	pConnection->initialize();
+	const std::string output(KEPT_SIZE, 'k');
+	Poco::TemporaryFile outputFile;
+	if (file)
+	{
+		writeFile(outputFile.path(), output);
+		const std::streamsize sent = pConnection->sendFile(openFile(outputFile.path()), outputFile.path(), static_cast<std::streamsize>(KEPT_SIZE));
+		assertTrue (sent == static_cast<std::streamsize>(KEPT_SIZE));
+	}
+	else pConnection->send(output);
+	const auto start = std::chrono::steady_clock::now();
+	assertTrue (pConnection->hasPendingOutput());
+	assertTrue (observes(reactor, pConnection, &TCPReactorServerConnection::onTimeout));
+
+	std::this_thread::sleep_until(start + PROGRESS_AFTER);
+	impl.allow(ALLOWED);
+	reactor.writable(socket);
+	const auto progress = std::chrono::steady_clock::now();
+	assertTrue (pConnection->hasPendingOutput());
+	assertTrue (!socket.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_WRITE));
+
+	// The output is older than the send timeout, but the drain made progress.
+	reactor.onTimeout();
+	assertEqual (0, recorder.closedConnections());
+
+	std::this_thread::sleep_until(progress + STALL_AFTER);
+	reactor.onTimeout();
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onTimeout));
+	assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onWritable));
+	assertTrue (!pConnection->hasPendingOutput());
+}
+
+
+void TCPReactorServerTest::testOutputWithoutSendTimeoutDoesNotStall()
+{
+	static constexpr std::size_t KEPT_SIZE = 64*1024;
+	const std::string data(KEPT_SIZE, 'k');
+	Recorder recorder;
+	ManualReactor reactor;
+	StreamSocket socket(new ThrottledSocketImpl(std::string(), false));
+	auto& impl = static_cast<ThrottledSocketImpl&>(*socket.impl());
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	pConnection->setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConn) { recorder.closed(pConn); });
+	pConnection->setMaxPendingOutputSize(0);
+	pConnection->initialize();
+
+	pConnection->send(data);
+	assertTrue (pConnection->hasPendingOutput());
+	assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onTimeout));
+	reactor.onTimeout();
+	assertEqual (0, recorder.closedConnections());
+
+	impl.allow(static_cast<int>(KEPT_SIZE));
+	reactor.writable(socket);
+	assertTrue (!pConnection->hasPendingOutput());
+	socket.setSendTimeout(Poco::Timespan(1, 0));
+	pConnection->send(data);
+	assertTrue (observes(reactor, pConnection, &TCPReactorServerConnection::onTimeout));
+	impl.allow(static_cast<int>(KEPT_SIZE));
+	reactor.writable(socket);
+	assertTrue (!pConnection->hasPendingOutput());
+
+	// The timeout stays observed until the connection closes.
+	socket.setSendTimeout(Poco::Timespan(0));
+	pConnection->send(data);
+	reactor.onTimeout();
+	assertEqual (0, recorder.closedConnections());
+	assertTrue (pConnection->hasPendingOutput());
+
+	pConnection->handleClose();
+}
+
+
+void TCPReactorServerTest::testOutputWatchKeepsEntriesAfterDrain()
+{
+	static constexpr std::size_t KEPT_SIZE = 100;
+	static constexpr std::chrono::milliseconds FIRST_CHECK_AFTER {200};
+	static constexpr std::chrono::milliseconds STALL_AFTER {1200};
+	Recorder recorder;
+	ManualReactor reactor;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPServerParams::Ptr pParams = params(true);
+	pParams->setSendTimeout(Poco::Timespan(1, 0));
+	std::vector<TcpReactorConnectionPtr> connections;
+	Poco::Net::TCPReactorAcceptor acceptor(ss, reactor, pParams);
+	acceptor.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	acceptor.setAcceptCallback([&connections](const TcpReactorConnectionPtr& pConnection)
+	{
+		connections.push_back(pConnection);
+		return keepAllOutput(pConnection);
+	});
+	StreamSocket firstPeer = connectSmall(ss.address());
+	reactor.readable(ss);
+	const StreamSocket secondPeer = connectSmall(ss.address());
+	reactor.readable(ss);
+	assertTrue (connections.size() == 2);
+	const TcpReactorConnectionPtr pFirst = connections[0];
+	const TcpReactorConnectionPtr pSecond = connections[1];
+	StreamSocket firstSocket = pFirst->socket();
+	StreamSocket secondSocket = pSecond->socket();
+
+	const std::size_t filled = fillFull(firstSocket, FILL_LIMIT);
+	assertTrue (filled <= FILL_LIMIT);
+	pFirst->send(std::string(KEPT_SIZE, 'k'));
+	assertTrue (pFirst->hasPendingOutput());
+	assertEqual (filled, receiveUpTo(firstPeer, filled).size());
+	assertTrue (firstSocket.poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_WRITE));
+	reactor.writable(firstSocket);
+	const auto drained = std::chrono::steady_clock::now();
+	assertTrue (!pFirst->hasPendingOutput());
+
+	assertTrue (fillFull(secondSocket, FILL_LIMIT) <= FILL_LIMIT);
+	pSecond->send(std::string(KEPT_SIZE, 'k'));
+	assertTrue (pSecond->hasPendingOutput());
+	// onWritable() can run the watch check before it drains; the watch then
+	// skips checks for 100 ms, so the check after the sleep is due.
+	std::this_thread::sleep_until(drained + FIRST_CHECK_AFTER);
+	// The check drops the drained entry and moves the second one in front.
+	reactor.onTimeout();
+	assertEqual (0, recorder.closedConnections());
+
+	assertTrue (fillFull(firstSocket, FILL_LIMIT) <= FILL_LIMIT);
+	pFirst->send(std::string(KEPT_SIZE, 'k'));
+	const auto rekept = std::chrono::steady_clock::now();
+	assertTrue (pFirst->hasPendingOutput());
+
+	std::this_thread::sleep_until(rekept + STALL_AFTER);
+	reactor.onTimeout();
+	assertEqual (2, recorder.closedConnections());
+	assertTrue (!pFirst->hasPendingOutput());
+	assertTrue (!pSecond->hasPendingOutput());
+}
+
+
+void TCPReactorServerTest::testWritableConnectionClosesStalledOne()
+{
+	static constexpr std::size_t KEPT_SIZE = 100;
+	static constexpr std::chrono::milliseconds STALL_AFTER {1200};
+	Recorder recorder;
+	ManualReactor reactor;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPServerParams::Ptr pParams = params(true);
+	pParams->setSendTimeout(Poco::Timespan(1, 0));
+	std::vector<TcpReactorConnectionPtr> connections;
+	Poco::Net::TCPReactorAcceptor acceptor(ss, reactor, pParams);
+	acceptor.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	acceptor.setAcceptCallback([&connections](const TcpReactorConnectionPtr& pConnection)
+	{
+		connections.push_back(pConnection);
+		return keepAllOutput(pConnection);
+	});
+	const StreamSocket stalledPeer = connectSmall(ss.address());
+	reactor.readable(ss);
+	const StreamSocket otherPeer = connectSmall(ss.address());
+	reactor.readable(ss);
+	assertTrue (connections.size() == 2);
+	const TcpReactorConnectionPtr pStalled = connections[0];
+	const TcpReactorConnectionPtr pOther = connections[1];
+	StreamSocket stalledSocket = pStalled->socket();
+	StreamSocket otherSocket = pOther->socket();
+
+	assertTrue (fillFull(otherSocket, FILL_LIMIT) <= FILL_LIMIT);
+	assertTrue (fillFull(stalledSocket, FILL_LIMIT) <= FILL_LIMIT);
+	pStalled->send(std::string(KEPT_SIZE, 'k'));
+	assertTrue (pStalled->hasPendingOutput());
+	std::this_thread::sleep_for(STALL_AFTER);
+	pOther->send(std::string(KEPT_SIZE, 'k'));
+	assertTrue (pOther->hasPendingOutput());
+	assertEqual (0, recorder.closedConnections());
+
+	reactor.writable(otherSocket);
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (!pStalled->hasPendingOutput());
+	pOther->handleClose();
+}
+
+
+void TCPReactorServerTest::testHeldReactorKeepsReadingConnection()
+{
+	static constexpr std::size_t KEPT_SIZE = 128*1024;
+	static constexpr std::size_t READ_SIZE = 8*1024;
+	KeepingServer server(KEPT_SIZE, false);
+	StreamSocket peer = connectSmall(server.address());
+	StreamSocket holder(server.address());
+	sendAll(peer, "start");
+	const bool kept = server.waitKept();
+	const auto start = std::chrono::steady_clock::now();
+	const std::size_t size = server.filled() + KEPT_SIZE;
+	sendAll(holder, "h");
+	// The reads start in the hold: before it, a read can let the kept output
+	// drain into a socket that takes a whole block at once (Winsock).
+	const bool holding = server.waitHolding(std::chrono::seconds(10));
+	// The slow reads go on for the send timeout after the hold.
+	std::string received;
+	while (received.size() < size && elapsedSince(start) < KeepingServer::HOLD_TIME + KeepingServer::SEND_TIMEOUT)
+	{
+		const std::string part = receiveUpTo(peer, std::min(READ_SIZE, size - received.size()));
+		if (part.empty()) break;
+		received += part;
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	}
+	const bool held = server.waitHeld(std::chrono::seconds(10));
+	received += receiveUpTo(peer, size - received.size());
+	const std::chrono::milliseconds elapsed = elapsedSince(start);
+
+	assertTrue (kept);
+	assertTrue (holding);
+	assertTrue (held);
+	assertTrue (server.keptAfterHold());
+	assertTrue (!server.keepingClosed());
+	assertEqual (size, received.size());
+	assertTrue (received.compare(server.filled(), std::string::npos, server.keptData()) == 0);
+	assertTrue (elapsed < std::chrono::seconds(15));
+}
+
+
+void TCPReactorServerTest::testAcceptsDoNotHideStall()
+{
+	KeepingServer server(64*1024, false);
+	StreamSocket peer = connectSmall(server.address());
+	sendAll(peer, "start");
+	const bool kept = server.waitKept();
+	// Each accept is a round of the reactor, so that it never finds nothing to do.
+	std::vector<StreamSocket> idle;
+	const auto start = std::chrono::steady_clock::now();
+	bool closedInTime = false;
+	while (!closedInTime && elapsedSince(start) < std::chrono::seconds(5))
+	{
+		idle.emplace_back(server.address());
+		closedInTime = server.waitKeepingClosed(std::chrono::milliseconds(50));
+	}
+
+	assertTrue (kept);
+	assertTrue (closedInTime);
+}
+
+
+void TCPReactorServerTest::testAcceptorSetsOutputLimit()
+{
+	static constexpr std::size_t LIMIT = 64*1024;
+	OutputKeeper keeper;
+	std::atomic<bool> refusedAboveLimit {false};
+	TCPServerParams::Ptr pParams = params(true);
+	pParams->setSendTimeout(Poco::Timespan(1, 0));
+	pParams->setMaxPendingOutputSize(LIMIT);
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, pParams);
+	server.setAcceptCallback([](const TcpReactorConnectionPtr& pConnection)
+	{
+		StreamSocket socket = pConnection->socket();
+		socket.setSendBufferSize(SMALL_BUFFER);
+		return true;
+	});
+	server.setRecvMessageCallback([&keeper, &refusedAboveLimit](const TcpReactorConnectionPtr& pConnection)
+	{
+		keeper.keep(pConnection, [&pConnection, &refusedAboveLimit]
+		{
+			pConnection->send(std::string(LIMIT, 'k'));
+			// A wait would end with a TimeoutException.
+			refusedAboveLimit = throws<Poco::IOException>([&pConnection] { pConnection->send(std::string(LIMIT, 'k')); });
+		});
+	});
+	server.start();
+
+	StreamSocket client = connectSmall(ss.address());
+	sendAll(client, "start");
+	const bool kept = keeper.waitKept();
+	server.stop();
+
+	assertTrue (kept);
+	assertTrue (refusedAboveLimit);
+
+	TCPServerParams::Ptr pDefaults = new TCPServerParams;
+	assertTrue (pDefaults->getMaxPendingOutputSize() == 1024 * 1024);
+}
+
+
+void TCPReactorServerTest::closesStalledOutputOnBusyReactor(bool workerReactors)
+{
+	static constexpr std::chrono::seconds MAX_TICKING {30};
+	KeepingServer server(64*1024, workerReactors);
+	StreamSocket peer = connectSmall(server.address());
+	StreamSocket ticking(server.address());
+	std::atomic<bool> stopTicking {false};
+	std::atomic<std::size_t> ticksSent {0};
+	Poco::Thread ticker;
+	JoinGuard joinGuard(ticker);
+	// Sends a byte every 10 ms until it is stopped or the server closes the connection.
+	ticker.startFunc([&ticking, &stopTicking, &ticksSent]
+	{
+		const auto start = std::chrono::steady_clock::now();
+		try
+		{
+			while (!stopTicking && elapsedSince(start) < MAX_TICKING)
+			{
+				if (ticking.sendBytes("t", 1) == 1) ++ticksSent;
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+			// the server has closed the connection
+		}
+	});
+	sendAll(peer, "start");
+	const bool kept = server.waitKept();
+	const bool closedInTime = server.waitKeepingClosed(std::chrono::seconds(10));
+	const std::size_t countedAtClose = server.counted();
+	const bool stillArriving = CppUnit::waitForCondition([&server, countedAtClose] { return server.counted() > countedAtClose; }, 10000);
+	stopTicking = true;
+	ticker.join();
+	const bool allArrived = CppUnit::waitForCondition([&server, &ticksSent] { return server.counted() == ticksSent; }, 10000);
+
+	assertTrue (kept);
+	assertTrue (closedInTime);
+	assertTrue (stillArriving);
+	assertTrue (allArrived);
+	assertTrue (server.othersClosed() == 0);
+}
+
+
+void TCPReactorServerTest::closesStalledOutputOnIdleReactor(bool file)
+{
+	static constexpr std::streamsize FILE_SIZE = 1024*1024;
+	Poco::TemporaryFile keptFile;
+	if (file) writeFile(keptFile.path(), pattern(FILE_SIZE));
+	OutputKeeper keeper;
+	Poco::Event closed;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket peer = connectSmall(ss.address());
+	StreamSocket socket = ss.acceptConnection();
+	socket.setSendBufferSize(SMALL_BUFFER);
+	socket.setSendTimeout(Poco::Timespan(1, 0));
+	socket.setBlocking(false);
+	Poco::Net::ScopedSocketReactor reactor;
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, *reactor);
+	pConnection->setMaxPendingOutputSize(0);
+	pConnection->setRecvMessageCallback([&keeper, &keptFile, file](const TcpReactorConnectionPtr& pConn)
+	{
+		keeper.keep(pConn, [&keptFile, &pConn, file]
+		{
+			if (!file) pConn->send(std::string(64*1024, 'k'));
+			else if (pConn->sendFile(openFile(keptFile.path()), keptFile.path(), FILE_SIZE) != FILE_SIZE)
+			{
+				throw Poco::IllegalStateException("a part of the file is not kept");
+			}
+		});
+	});
+	pConnection->setCloseCallback([&closed](const TcpReactorConnectionPtr&) { closed.set(); });
+	pConnection->initialize();
+
+	sendAll(peer, "start");
+	const bool kept = keeper.waitKept();
+	const bool closedInTime = closed.tryWait(10000);
+
+	assertTrue (kept);
+	assertTrue (closedInTime);
+}
+
+
 void TCPReactorServerTest::setUp()
 {
 }
@@ -1453,6 +3701,61 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferAppendWithinLimit);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferAppendsInParts);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldBufferJoinsSmallReads);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSendKeepsOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSendAboveLimitIsRefused);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testWaitForOutputSpaceReturnsAtOnce);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testWaitForOutputSpaceTimesOut);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testWaitForOutputSpaceWhilePeerReads);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testWaitForOutputSpaceBehindFile);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testWaitForOutputSpaceRefused);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSendAfterFailedSend);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSendAfterClose);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testBlockingSendAfterClose);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSendFileKeepsRegion);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testFileIsSentInParts);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDrainErrorClosesOnce);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testResetWithKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHandleCloseDiscardsOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachSendsKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachSendsLargeFile);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachSendsFileKeptFirst);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachTimesOut);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachTimesOutWithFile);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testDetachAfterFailedSend);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHoldBufferWithKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSmallSendsWhileKept);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testLargeSendWhileKept);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testEmptySend);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSendFreesSpaceBeforeRefusal);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSendFileShorterThanCount);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseSendsOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseWithHalfClose);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testEndOfInputSendsOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testEndOfInputWhileSuspended);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testResetAfterHalfCloseWithKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCallbackExceptionSendsKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testReceiveErrorDiscardsKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCallbackExceptionAfterFailedSend);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendedCallbackException);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSuspendAfterEndOfInputCloses);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHandleCloseResetsAfterResponse);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledOutputClosedOnBusyReactor);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledOutputClosedOnWorkerReactor);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledOutputClosedOnIdleReactor);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testStalledFileOutputClosedOnIdleReactor);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSlowProgressKeepsConnection);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testOutputWithoutSendTimeoutDoesNotStall);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testOutputWatchKeepsEntriesAfterDrain);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHeldReactorKeepsReadingConnection);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptsDoNotHideStall);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testWritableConnectionClosesStalledOne);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptorSetsOutputLimit);
+
+	// Only Linux tells how much a peer took while the socket is not writable.
+#if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testWaitForOutputSpaceWhilePeerReadsSlowly);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testSlowReaderKeepsConnection);
+#endif
 
 	return pSuite;
 }

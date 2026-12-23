@@ -4,6 +4,7 @@
 #include "ErrorHandlerGuard.h"
 #include "GateGuard.h"
 #include "JoinGuard.h"
+#include "LoggerGuard.h"
 #include "SendAll.h"
 #include "Poco/Net/HTTPReactorServer.h"
 #include "Poco/Net/HTTPServerParams.h"
@@ -23,8 +24,6 @@
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/WebSocket.h"
 #include "Poco/AutoPtr.h"
-#include "Poco/Bugcheck.h"
-#include "Poco/Channel.h"
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include "Poco/StreamCopier.h"
@@ -930,45 +929,6 @@ namespace
 			if (request.getURI() == "/refuse") return new RefusingRequestHandler;
 			return new EchoBodyRequestHandler;
 		}
-	};
-
-
-	// Sends all messages of a logger to a channel until the test leaves its scope.
-	class LoggerGuard
-	{
-	public:
-		POCO_NODISCARD_CTOR LoggerGuard(Poco::Logger& logger, Poco::Channel::Ptr pChannel):
-			_logger(logger),
-			_pChannel(logger.getChannel()),
-			_level(logger.getLevel())
-		{
-			_logger.setChannel(std::move(pChannel));
-			_logger.setLevel(Poco::Message::PRIO_TRACE);
-		}
-
-		~LoggerGuard()
-		{
-			try
-			{
-				_logger.setChannel(_pChannel);
-				_logger.setLevel(_level);
-			}
-			catch (...)
-			{
-				poco_unexpected();
-			}
-		}
-
-		LoggerGuard() = delete;
-		LoggerGuard(const LoggerGuard&) = delete;
-		LoggerGuard(LoggerGuard&&) = delete;
-		LoggerGuard& operator = (const LoggerGuard&) = delete;
-		LoggerGuard& operator = (LoggerGuard&&) = delete;
-
-	private:
-		Poco::Logger& _logger;
-		Poco::Channel::Ptr _pChannel;
-		int _level;
 	};
 
 

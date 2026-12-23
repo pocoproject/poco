@@ -51,6 +51,57 @@ public:
 	void testHeldBufferAppendWithinLimit();
 	void testHeldBufferAppendsInParts();
 	void testHeldBufferJoinsSmallReads();
+	void testSendKeepsOutput();
+	void testSendAboveLimitIsRefused();
+	void testWaitForOutputSpaceReturnsAtOnce();
+	void testWaitForOutputSpaceTimesOut();
+	void testWaitForOutputSpaceWhilePeerReadsSlowly();
+	void testWaitForOutputSpaceWhilePeerReads();
+	void testWaitForOutputSpaceBehindFile();
+	void testWaitForOutputSpaceRefused();
+	void testSendAfterFailedSend();
+	void testSendAfterClose();
+	void testBlockingSendAfterClose();
+	void testSendFileKeepsRegion();
+	void testFileIsSentInParts();
+	void testDrainErrorClosesOnce();
+	void testResetWithKeptOutput();
+	void testHandleCloseDiscardsOutput();
+	void testDetachSendsKeptOutput();
+	void testDetachSendsLargeFile();
+	void testDetachSendsFileKeptFirst();
+	void testDetachTimesOut();
+	void testDetachTimesOutWithFile();
+	void testDetachAfterFailedSend();
+	void testHoldBufferWithKeptOutput();
+	void testSmallSendsWhileKept();
+	void testLargeSendWhileKept();
+	void testEmptySend();
+	void testSendFreesSpaceBeforeRefusal();
+	void testSendFileShorterThanCount();
+	void testCloseAfterResponseSendsOutput();
+	void testCloseAfterResponseWithHalfClose();
+	void testEndOfInputSendsOutput();
+	void testEndOfInputWhileSuspended();
+	void testResetAfterHalfCloseWithKeptOutput();
+	void testCallbackExceptionSendsKeptOutput();
+	void testReceiveErrorDiscardsKeptOutput();
+	void testCallbackExceptionAfterFailedSend();
+	void testSuspendedCallbackException();
+	void testSuspendAfterEndOfInputCloses();
+	void testHandleCloseResetsAfterResponse();
+	void testStalledOutputClosedOnBusyReactor();
+	void testStalledOutputClosedOnWorkerReactor();
+	void testStalledOutputClosedOnIdleReactor();
+	void testStalledFileOutputClosedOnIdleReactor();
+	void testSlowProgressKeepsConnection();
+	void testSlowReaderKeepsConnection();
+	void testOutputWithoutSendTimeoutDoesNotStall();
+	void testOutputWatchKeepsEntriesAfterDrain();
+	void testHeldReactorKeepsReadingConnection();
+	void testAcceptsDoNotHideStall();
+	void testWritableConnectionClosesStalledOne();
+	void testAcceptorSetsOutputLimit();
 
 	void setUp() override;
 	void tearDown() override;
@@ -71,6 +122,18 @@ private:
 	[[nodiscard]] bool acceptedNoDelay(const Poco::Net::TCPServerParams::Ptr& pParams);
 		/// Returns whether TCP_NODELAY is set on a connection that a
 		/// server with the given parameters has accepted.
+	void detachSendsKeptOutput(std::size_t dataSize, std::size_t fileSize);
+		/// Checks that detach() sends the kept output, data and a file of the
+		/// given sizes, before the caller uses the socket.
+	void slowProgressKeepsConnection(bool file);
+		/// Checks that kept output, a file region if file is true, stalls only
+		/// when the send timeout has passed since the socket took a part of it.
+	void closesStalledOutputOnBusyReactor(bool workerReactors);
+		/// Checks that a connection whose kept output stalls is closed while
+		/// another connection of the same reactor keeps the reactor busy.
+	void closesStalledOutputOnIdleReactor(bool file);
+		/// Checks that a connection whose kept output stalls closes itself on an
+		/// idle reactor; the output is a file region if file is true, otherwise data.
 };
 
 

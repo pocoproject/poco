@@ -8,6 +8,7 @@
 #include "Poco/Net/TCPServerParams.h"
 #include "Poco/ThreadPool.h"
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace Poco::Net {
@@ -57,12 +58,20 @@ public:
 		/// Must be called before the reactor runs.
 
 private:
+	using OutputWatchPtr = std::shared_ptr<TCPReactorServerConnection::OutputWatch>;
+
 	TCPReactorServerConnection* createServiceHandler(Poco::Net::StreamSocket& socket) override;
+
+	[[nodiscard]] std::pair<SocketReactor&, OutputWatchPtr> nextReactor();
+		/// Chooses the reactor of the next connection, round-robin among the
+		/// worker reactors if there are any, and returns it with its output watch.
 
 private:
 	TCPReactorAcceptor(const TCPReactorAcceptor&) = delete;
 	TCPReactorAcceptor&                         operator=(const TCPReactorAcceptor&) = delete;
 	std::vector<std::shared_ptr<SocketReactor>> _workerReactors;
+	std::vector<OutputWatchPtr>                 _workerWatches;
+	OutputWatchPtr                              _pSelfWatch;
 	SocketReactor&                              _selfReactor;
 	bool                                        _useSelfReactor;
 	std::shared_ptr<ThreadPool>                 _threadPool;
