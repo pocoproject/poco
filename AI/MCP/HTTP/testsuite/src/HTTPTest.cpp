@@ -2299,7 +2299,7 @@ void HTTPTest::testConnectBoundedByTheTimeout()
 	});
 	client.setTimeout(300ms);
 	const Poco::Clock start;
-	assertEqual(NOT_SENT, timeoutOf(client));
+	assertMessageEqual(NOT_SENT, timeoutOf(client));
 	const std::chrono::microseconds elapsed(start.elapsed());
 	assertTrue(elapsed >= client.getTimeout()*9/10);
 	assertTrue(elapsed <= client.getTimeout()*5);
@@ -2319,7 +2319,7 @@ void HTTPTest::testHandshakeBoundedByTheTimeout()
 	});
 	client.setTimeout(300ms);
 	const Poco::Clock start;
-	assertEqual(NOT_SENT, timeoutOf(client));
+	assertMessageEqual(NOT_SENT, timeoutOf(client));
 	const std::chrono::microseconds elapsed(start.elapsed());
 	assertTrue(elapsed >= client.getTimeout()*9/10);
 	assertTrue(elapsed <= client.getTimeout()*5);
@@ -2352,11 +2352,11 @@ void HTTPTest::testTunnelBoundedByTheTimeout()
 	});
 	const Poco::Clock start;
 	client.setTimeout(300ms);
-	assertEqual(NO_REPLY, timeoutOf(client));
+	assertMessageEqual(NO_REPLY, timeoutOf(client));
 	client.setTimeout(LONG_TIMEOUT);
 	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
 	client.setTimeout(300ms);
-	assertEqual(NO_REPLY, timeoutOf(client));
+	assertMessageEqual(NO_REPLY, timeoutOf(client));
 	const std::string unread = timeoutOf(client, LARGE_REQUEST_SIZE);
 	done.set();
 	assertFalse(unread.empty());
@@ -2379,7 +2379,7 @@ void HTTPTest::testLateRequest()
 	};
 
 	// The session factory takes the time: its session does not connect.
-	assertEqual(NOT_SENT, callLate([](const Poco::URI& uri)
+	assertMessageEqual(NOT_SENT, callLate([](const Poco::URI& uri)
 	{
 		Poco::Thread::sleep(200);
 		return std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
@@ -2387,11 +2387,11 @@ void HTTPTest::testLateRequest()
 	assertFalse(host.poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ));
 
 	// The lookup of the host takes it, and then nobody answers.
-	assertEqual(NOT_SENT, callLate([](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, false); }));
+	assertMessageEqual(NOT_SENT, callLate([](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, false); }));
 
 	// The lookup takes it, and the session connects: the host gets no more
 	// than the head of the request, and nothing if the watchdog was faster.
-	assertEqual(NOT_SENT, callLate([](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, true); }));
+	assertMessageEqual(NOT_SENT, callLate([](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, true); }));
 	while (host.poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ))
 	{
 		Poco::Net::SocketStream connection(host.acceptConnection());
