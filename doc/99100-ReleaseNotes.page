@@ -696,7 +696,8 @@ members are removed. The breaking changes below say what to write instead.
     with the fewest digits that read back as the same value, and NaN and infinity as null. The
     precision, flags and locale of the output stream have no effect on them.
   - GH #5760 <*Poco::AsyncNotificationCenter*> in NOTIFY and BOTH mode notifies an observer in
-    the order of posting, from one worker at a time. Pass <*DispatchMode::PARALLEL*> to the
+    the order of posting, from one worker at a time, which calls it for up to 8 pending
+    notifications before it serves another observer. Pass <*DispatchMode::PARALLEL*> to the
     constructor for calls from several workers at once, as before.
   - GH #5760 <*Poco::AsyncNotificationCenter*> passes an exception of a handler to
     <*Poco::ErrorHandler*>. In ENQUEUE mode the observers after it missed the notification; in
@@ -800,6 +801,13 @@ members are removed. The breaking changes below say what to write instead.
     of a notification that used the queue deadlocked. <*removeObserver()*> and <*stop()*> of
     <*Poco::AsyncNotificationCenter*> release the pending notifications after they unlock the
     center, for the same reason.
+  - GH #5760 <*Poco::AsyncObserver::disable()*> returns when the notifications queued before are
+    handled. A notification that was posted while it waited for a running handler made it wait
+    without end. <*start()*> does not wait for the thread.
+  - GH #5760 <*Poco::NotificationCenter::addObserver()*> starts an observer before it registers it.
+    An observer whose <*start()*> posts to the same center does not get that notification.
+  - GH #5760 The destructor of <*Poco::AsyncNotificationCenter*> removes the observers first, so
+    that the handler of an <*AsyncObserver*> can use the center until it returns.
   - GH #5378 <*Poco::Net::SocketImpl::peerAddress()*> on macOS throws <*NetException*>, as on
     Linux, not <*InvalidArgumentException*>, for a socket that has been shut down.
   - GH #5378 <*Poco::Net::SocketImpl::shutdown()*> on macOS ends a send of another thread also

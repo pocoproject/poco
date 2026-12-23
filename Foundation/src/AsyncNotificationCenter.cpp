@@ -49,6 +49,8 @@ AsyncNotificationCenter::~AsyncNotificationCenter()
 	try
 	{
 		stop();
+		// While the members that a handler of an AsyncObserver can use still exist.
+		clear();
 	}
 	catch (...)
 	{
@@ -92,7 +94,7 @@ int AsyncNotificationCenter::backlog() const
 	{
 		std::lock_guard<std::mutex> lock(_listsMutex);
 		for (const auto& [pObserver, queue]: _lists)
-			count += queue.pending.size();
+			count += pendingCount(queue);
 	}
 	count += static_cast<std::size_t>(NotificationCenter::backlog());
 	return static_cast<int>(std::min<std::size_t>(count, std::numeric_limits<int>::max()));
@@ -216,7 +218,7 @@ std::vector<AsyncNotificationCenter::ObserverStatus> AsyncNotificationCenter::ob
 	std::lock_guard<std::mutex> lock(_listsMutex);
 	status.reserve(_lists.size());
 	for (const auto& [pObserver, queue]: _lists)
-		status.push_back({.name = pObserver->getName(), .pending = queue.pending.size(), .running = queue.running});
+		status.push_back({.name = pObserver->getName(), .pending = pendingCount(queue), .running = queue.running});
 	return status;
 }
 
@@ -286,7 +288,12 @@ void AsyncNotificationCenter::observerRemoved(const AbstractObserverPtr& pObserv
 		ObserversMap::node_type node;
 		std::lock_guard<std::mutex> lock(_listsMutex);
 		node = _lists.extract(pObserver);
-		if (!node.empty() && node.mapped().scheduled)
+		if (node.empty()) return;
+		const ObserverQueue& queue = node.mapped();
+		// With a batch, a worker calls the observer: it is not in _ready.
+		if (queue.pBatch != nullptr)
+			queue.pBatch->observerRemoved.store(true, std::memory_order_relaxed);
+		else if (queue.scheduled)
 			std::erase(_ready, pObserver);
 	}
 }
@@ -340,59 +347,101 @@ void AsyncNotificationCenter::reschedule(const AbstractObserverPtr& pObserver, O
 }
 
 
-Notification::Ptr AsyncNotificationCenter::nextNotification(AbstractObserverPtr& pObserver)
+std::size_t AsyncNotificationCenter::pendingCount(const ObserverQueue& queue)
 {
-	std::unique_lock<std::mutex> lock(_listsMutex);
-	if (pObserver != nullptr)
-	{
-		auto it = _lists.find(pObserver);
-		if (it == _lists.end())
-		{
-			// This can be the last reference.
-			lock.unlock();
-			pObserver.reset();
-			lock.lock();
-		}
-		else
-		{
-			ObserverQueue& queue = it->second;
-			--queue.running;
-			if (_dispatch == DispatchMode::SERIAL) reschedule(pObserver, queue);
-			pObserver.reset(); // _lists holds the observer: no destructor runs here
-		}
-	}
+	const std::size_t remaining = queue.pBatch != nullptr ? queue.pBatch->remaining.load(std::memory_order_relaxed) : 0;
+	return queue.pending.size() + remaining;
+}
 
+
+Notification::Ptr AsyncNotificationCenter::takeBatch(Batch& batch, std::unique_lock<std::mutex>& lock)
+{
 	_readyCondition.wait(lock, [this] { return _stopping || !_ready.empty(); });
 	if (_stopping) return nullptr;
 
-	pObserver = std::move(_ready.front());
+	batch.pObserver = std::move(_ready.front());
 	_ready.pop_front();
-	auto it = _lists.find(pObserver);
+	auto it = _lists.find(batch.pObserver);
 	poco_assert_dbg (it != _lists.end());
 	ObserverQueue& queue = it->second;
 	Notification::Ptr pNotification = std::move(queue.pending.front());
 	queue.pending.pop_front();
 	++queue.running;
-	// Another worker can take the observer during the call.
-	if (_dispatch == DispatchMode::PARALLEL) reschedule(pObserver, queue);
-	if (!_ready.empty())
+	if (_dispatch == DispatchMode::SERIAL)
 	{
-		lock.unlock();
-		_readyCondition.notify_one();
+		batch.notifications.swap(queue.pending);
+		batch.remaining.store(batch.notifications.size(), std::memory_order_relaxed);
+		batch.observerRemoved.store(false, std::memory_order_relaxed);
+		queue.pBatch = &batch;
+	}
+	else
+	{
+		// Another worker can take the observer during the call.
+		reschedule(batch.pObserver, queue);
 	}
 	return pNotification;
 }
 
 
+void AsyncNotificationCenter::callObserver(Batch& batch, Notification::Ptr pNotification) noexcept
+{
+	const bool single = batch.notifications.empty();
+	std::chrono::steady_clock::time_point startTime;
+	if (!single) startTime = std::chrono::steady_clock::now();
+	notifyObserver(*batch.pObserver, pNotification);
+	if (single || std::chrono::steady_clock::now() - startTime > MAX_BATCHED_CALL_TIME) return;
+	for (std::size_t calls {1}; calls < MAX_BATCH_SIZE && !batch.notifications.empty(); ++calls)
+	{
+		pNotification.reset(); // Its destructor can remove the observer.
+		// Before the next one is taken: stop() discards only what backlog() counts.
+		if (_stopping.load(std::memory_order_relaxed) || batch.observerRemoved.load(std::memory_order_relaxed)) break;
+		pNotification = std::move(batch.notifications.front());
+		batch.notifications.pop_front();
+		batch.remaining.store(batch.notifications.size(), std::memory_order_relaxed);
+		notifyObserver(*batch.pObserver, pNotification);
+	}
+}
+
+
+void AsyncNotificationCenter::returnBatch(Batch& batch, std::unique_lock<std::mutex>& lock)
+{
+	auto it = _lists.find(batch.pObserver);
+	if (it == _lists.end())
+	{
+		// The observer was removed. These can be the last references.
+		lock.unlock();
+		batch.pObserver.reset();
+		batch.notifications.clear();
+		lock.lock();
+		return;
+	}
+	ObserverQueue& queue = it->second;
+	--queue.running;
+	if (_dispatch == DispatchMode::SERIAL)
+	{
+		queue.pending.splice(queue.pending.begin(), batch.notifications);
+		queue.pBatch = nullptr;
+		reschedule(batch.pObserver, queue);
+	}
+	batch.pObserver.reset(); // _lists holds the observer: no destructor runs here
+}
+
+
 void AsyncNotificationCenter::dispatchNotifications()
 {
-	AbstractObserverPtr pObserver;
+	Batch batch;
+	std::unique_lock<std::mutex> lock(_listsMutex);
 	while (true)
 	{
-		// Released before the worker waits.
-		Notification::Ptr pNotification = nextNotification(pObserver);
+		Notification::Ptr pNotification = takeBatch(batch, lock);
 		if (pNotification == nullptr) break;
-		notifyObserver(*pObserver, pNotification);
+		const bool anyReady = !_ready.empty();
+		lock.unlock();
+		if (anyReady) _readyCondition.notify_one();
+		// Releases the notification before the lock is taken: its destructor can use the center.
+		callObserver(batch, std::move(pNotification));
+		lock.lock();
+		returnBatch(batch, lock);
 	}
 }
 

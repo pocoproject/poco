@@ -65,6 +65,9 @@ class Foundation_API AsyncNotificationCenter: public NotificationCenter
 	/// no defined order: its handler must be thread-safe, and one slow observer
 	/// can hold every worker.
 	///
+	/// With serial dispatch, a worker calls an observer for a limited number of
+	/// its pending notifications, then serves the next observer.
+	///
 	/// A handler that does not return holds its worker; when every worker is
 	/// held, the other observers wait. The number of pending notifications is
 	/// not limited.
@@ -127,7 +130,7 @@ public:
 		/// Both values have no effect in ENQUEUE mode. workersCount must be greater than 0 in NOTIFY and BOTH mode.
 
 	~AsyncNotificationCenter() override;
-		/// Calls stop() and destroys the AsyncNotificationCenter.
+		/// Calls stop(), removes the observers and destroys the AsyncNotificationCenter.
 
 	AsyncNotificationCenter& operator = (const AsyncNotificationCenter&) = delete;
 	AsyncNotificationCenter(const AsyncNotificationCenter&) = delete;
@@ -206,13 +209,6 @@ private:
 	void notifyObserver(const AbstractObserver& observer, Notification::Ptr& pNotification);
 		/// Calls the handler, reports its exception and fires slowHandler.
 
-	[[nodiscard]] Notification::Ptr nextNotification(AbstractObserverPtr& pObserver);
-		/// Gives pObserver back, if any, and waits for the next notification.
-		/// Returns null when the center stops.
-
-	void dispatchNotifications();
-		/// Dispatching function executed by each worker thread.
-
 
 	class ShutdownNotification: public Notification
 		/// Internal notification used to signal the dequeue loop to stop.
@@ -220,6 +216,12 @@ private:
 	};
 
 	static constexpr std::chrono::steady_clock::duration NO_THRESHOLD {-1};
+
+	static constexpr std::size_t MAX_BATCH_SIZE {8};
+		/// Calls of an observer before its worker serves the next one.
+
+	static constexpr std::chrono::milliseconds MAX_BATCHED_CALL_TIME {1};
+		/// After a first call that takes longer, the worker serves the next observer.
 
 	const AsyncMode _mode { AsyncMode::ENQUEUE };
 
@@ -235,12 +237,26 @@ private:
 
 	using NotificationList = std::list<Notification::Ptr>;
 
+	struct Batch
+		/// The observer that a worker calls, and the notifications for its next calls.
+	{
+		AbstractObserverPtr pObserver;
+		NotificationList notifications;
+		std::atomic<std::size_t> remaining {0};
+			/// The size of notifications, for other threads.
+		std::atomic<bool> observerRemoved {false};
+			/// The observer gets no further notification.
+	};
+
 	struct ObserverQueue
 	{
 		NotificationList pending;
 		bool scheduled {false};
 			/// In _ready or, with serial dispatch, called by a worker.
 		std::size_t running {0};
+		Batch* pBatch {nullptr};
+			/// With serial dispatch, the batch of the worker that calls the observer:
+			/// set by takeBatch(), cleared by returnBatch().
 	};
 
 	using ObserversMap = std::map<AbstractObserverPtr, ObserverQueue>;
@@ -248,6 +264,29 @@ private:
 	void reschedule(const AbstractObserverPtr& pObserver, ObserverQueue& queue);
 		/// Puts the observer at the end of _ready, or marks it as not scheduled if
 		/// nothing is pending. _listsMutex must be held.
+
+	[[nodiscard]] static std::size_t pendingCount(const ObserverQueue& queue);
+		/// Returns the number of notifications of the observer that wait for a
+		/// worker. _listsMutex must be held.
+
+	[[nodiscard]] Notification::Ptr takeBatch(Batch& batch, std::unique_lock<std::mutex>& lock);
+		/// Waits for an observer, puts it into the batch and returns its next notification.
+		/// With serial dispatch, the batch gets the other pending notifications as well.
+		/// Returns null when the center stops. _listsMutex must be held.
+
+	void callObserver(Batch& batch, Notification::Ptr pNotification) noexcept;
+		/// Calls the observer with the notification and those of the batch, up to
+		/// MAX_BATCH_SIZE, until the center stops or the observer is removed. A slow
+		/// first call ends the batch.
+		/// _listsMutex must not be held.
+
+	void returnBatch(Batch& batch, std::unique_lock<std::mutex>& lock);
+		/// Gives the observer back with the notifications left. If the observer was
+		/// removed, releases them instead, with _listsMutex unlocked meanwhile.
+		/// The batch is empty then, and nothing refers to it. _listsMutex must be held.
+
+	void dispatchNotifications();
+		/// Dispatching function executed by each worker thread.
 
 	const std::size_t _workersCount;
 		/// Number of worker threads to process notifications.

@@ -43,6 +43,9 @@ public:
 	void testMatcherChecksType();
 	void testDefaultNotificationCenter();
 	void testDeadlock();
+	void testObserverStartedBeforeAdded();
+	void testAsyncObserverDisableWhileNotified();
+	void testAsyncObserverDisableHandlesQueued();
 
 	void setUp() override;
 	void tearDown() override;
