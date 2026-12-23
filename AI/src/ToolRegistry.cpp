@@ -58,6 +58,11 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 		if (!text.empty()) text += '\n';
 		text += part;
 	};
+	const auto textLine = [&line, &hasText](const std::string& part)
+	{
+		line(part);
+		hasText = hasText || !part.empty();
+	};
 	const Poco::JSON::Array::Ptr pContent = result.content();
 	for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
 	{
@@ -66,8 +71,7 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 		const std::string type = pBlock->optValue<std::string>("type", "");
 		if (type == "text")
 		{
-			line(pBlock->optValue<std::string>("text", ""));
-			hasText = true;
+			textLine(pBlock->optValue<std::string>("text", ""));
 		}
 		else if (type == "image" || type == "audio")
 		{
@@ -82,8 +86,7 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 			const Poco::JSON::Object::Ptr pResource = pBlock->getObject("resource");
 			if (pResource->has("text"))
 			{
-				line(pResource->optValue<std::string>("text", ""));
-				hasText = true;
+				textLine(pResource->optValue<std::string>("text", ""));
 			}
 			else
 			{

@@ -197,6 +197,13 @@ void ToolRegistryTest::testToolResultText()
 	ToolResult nullStructured;
 	nullStructured.setStructuredContent(Poco::Dynamic::Var());
 	assertEqual(std::string("null"), toolResultText(nullStructured));
+	// An empty text says nothing in its place.
+	ResourceContents nothing;
+	nothing.uri = "file:///empty.txt";
+	nothing.text = "";
+	assertEqual(std::string("{\"n\":1}"), toolResultText(ToolResult(structured).addText("")));
+	assertEqual(std::string("{\"n\":1}"), toolResultText(ToolResult(structured).addResource(nothing)));
+	assertEqual(std::string("two"), toolResultText(ToolResult(structured).addText("two")));
 
 	ToolResult image;
 	image.addImage("aW1n", "image/png");
