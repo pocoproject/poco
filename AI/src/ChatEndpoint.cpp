@@ -580,26 +580,7 @@ namespace
 	{
 	public:
 		Heartbeat() = delete;
-
-		POCO_NODISCARD_CTOR Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure):
-			_out(out),
-			_mutex(mutex),
-			_interval(static_cast<long>(std::clamp<std::chrono::milliseconds>(interval, std::chrono::milliseconds(10), std::chrono::hours(24)).count())),
-			_onFailure(std::move(onFailure)),
-			_stopped(interval <= std::chrono::milliseconds::zero())
-		{
-			if (_stopped) return;
-			try
-			{
-				_thread.start(*this);
-			}
-			catch (const Poco::Exception&)
-			{
-				// There is no thread left for it: the turn goes on without.
-				_stopped = true;
-			}
-		}
-
+		POCO_NODISCARD_CTOR Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure);
 		~Heartbeat() override;
 
 		Heartbeat(const Heartbeat&) = delete;
@@ -607,35 +588,8 @@ namespace
 		Heartbeat& operator = (const Heartbeat&) = delete;
 		Heartbeat& operator = (Heartbeat&&) = delete;
 
-		void stop()
-		{
-			if (_stopped) return;
-			_stopped = true;
-			_stop.set();
-			_thread.join();
-		}
-
-		void run() override
-		{
-			try
-			{
-				while (!_stop.tryWait(_interval))
-				{
-					Poco::FastMutex::ScopedLock lock(_mutex);
-					_out << ": working\n\n";
-					_out.flush();
-					if (!_out.good())
-					{
-						_onFailure();
-						return;
-					}
-				}
-			}
-			catch (...)
-			{
-				_onFailure();
-			}
-		}
+		void stop();
+		void run() override;
 
 	private:
 		std::ostream& _out;
@@ -648,6 +602,26 @@ namespace
 	};
 
 
+	Heartbeat::Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure):
+		_out(out),
+		_mutex(mutex),
+		_interval(static_cast<long>(std::clamp<std::chrono::milliseconds>(interval, std::chrono::milliseconds(10), std::chrono::hours(24)).count())),
+		_onFailure(std::move(onFailure)),
+		_stopped(interval <= std::chrono::milliseconds::zero())
+	{
+		if (_stopped) return;
+		try
+		{
+			_thread.start(*this);
+		}
+		catch (const Poco::Exception&)
+		{
+			// There is no thread left for it: the turn goes on without.
+			_stopped = true;
+		}
+	}
+
+
 	Heartbeat::~Heartbeat()
 	{
 		try
@@ -657,6 +631,38 @@ namespace
 		catch (...)
 		{
 			poco_unexpected();
+		}
+	}
+
+
+	void Heartbeat::stop()
+	{
+		if (_stopped) return;
+		_stopped = true;
+		_stop.set();
+		_thread.join();
+	}
+
+
+	void Heartbeat::run()
+	{
+		try
+		{
+			while (!_stop.tryWait(_interval))
+			{
+				Poco::FastMutex::ScopedLock lock(_mutex);
+				_out << ": working\n\n";
+				_out.flush();
+				if (!_out.good())
+				{
+					_onFailure();
+					return;
+				}
+			}
+		}
+		catch (...)
+		{
+			_onFailure();
 		}
 	}
 }

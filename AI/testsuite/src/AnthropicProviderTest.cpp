@@ -263,35 +263,44 @@ namespace
 		Poco::Event textArrived;
 			/// Set once a piece of text has arrived.
 
-		[[nodiscard]] ContentEventCallback callback()
-		{
-			return [this](const ContentEvent& event)
-			{
-				events.push_back(event);
-				if (event.type == ContentEvent::Type::TEXT) textArrived.set();
-			};
-		}
-
-		[[nodiscard]] int errors() const
-		{
-			int n = 0;
-			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) ++n;
-			return n;
-		}
-
-		[[nodiscard]] const ContentEvent* firstError() const
-		{
-			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
-			return nullptr;
-		}
-
-		[[nodiscard]] std::string text() const
-		{
-			std::string all;
-			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
-			return all;
-		}
+		[[nodiscard]] ContentEventCallback callback();
+		[[nodiscard]] int errors() const;
+		[[nodiscard]] const ContentEvent* firstError() const;
+		[[nodiscard]] std::string text() const;
 	};
+
+
+	ContentEventCallback Events::callback()
+	{
+		return [this](const ContentEvent& event)
+		{
+			events.push_back(event);
+			if (event.type == ContentEvent::Type::TEXT) textArrived.set();
+		};
+	}
+
+
+	int Events::errors() const
+	{
+		int n = 0;
+		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) ++n;
+		return n;
+	}
+
+
+	const ContentEvent* Events::firstError() const
+	{
+		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
+		return nullptr;
+	}
+
+
+	std::string Events::text() const
+	{
+		std::string all;
+		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
+		return all;
+	}
 
 
 	[[nodiscard]] std::string textStream()
@@ -419,22 +428,27 @@ namespace
 	{
 	public:
 		CancellingSession() = delete;
+		CancellingSession(const Poco::URI& uri, Cancellation& cancellation);
 
-		CancellingSession(const Poco::URI& uri, Cancellation& cancellation):
-			Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
-			_cancellation(cancellation)
-		{
-		}
-
-		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override
-		{
-			_cancellation.cancel();
-			return Poco::Net::HTTPClientSession::sendRequest(request);
-		}
+		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override;
 
 	private:
 		Cancellation& _cancellation;
 	};
+
+
+	CancellingSession::CancellingSession(const Poco::URI& uri, Cancellation& cancellation):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_cancellation(cancellation)
+	{
+	}
+
+
+	std::ostream& CancellingSession::sendRequest(Poco::Net::HTTPRequest& request)
+	{
+		_cancellation.cancel();
+		return Poco::Net::HTTPClientSession::sendRequest(request);
+	}
 
 
 	class SwappingSession: public Poco::Net::HTTPClientSession
@@ -443,66 +457,59 @@ namespace
 	{
 	public:
 		SwappingSession() = delete;
+		explicit SwappingSession(const Poco::URI& uri);
 
-		explicit SwappingSession(const Poco::URI& uri):
-			Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort())
-		{
-			setKeepAlive(true);
-		}
-
-		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override
-		{
-			Poco::Net::StreamSocket connected;
-			connected.connect(Poco::Net::SocketAddress(getHost(), getPort()));
-			attachSocket(connected);
-			return Poco::Net::HTTPClientSession::sendRequest(request);
-		}
+		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override;
 	};
+
+
+	SwappingSession::SwappingSession(const Poco::URI& uri):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort())
+	{
+		setKeepAlive(true);
+	}
+
+
+	std::ostream& SwappingSession::sendRequest(Poco::Net::HTTPRequest& request)
+	{
+		Poco::Net::StreamSocket connected;
+		connected.connect(Poco::Net::SocketAddress(getHost(), getPort()));
+		attachSocket(connected);
+		return Poco::Net::HTTPClientSession::sendRequest(request);
+	}
+
+
+	class TimingOutSession: public Poco::Net::HTTPClientSession
+	{
+	public:
+		using Poco::Net::HTTPClientSession::HTTPClientSession;
+
+		std::ostream& sendRequest(Poco::Net::HTTPRequest&) override;
+	};
+
+
+	std::ostream& TimingOutSession::sendRequest(Poco::Net::HTTPRequest&)
+	{
+		const Poco::Clock connecting;
+		while (!connecting.isElapsed(getTimeout().totalMicroseconds())) Poco::Thread::sleep(1);
+		throw Poco::TimeoutException("connect timed out", "192.0.2.1:443");
+	}
 
 
 	struct ChatThread
 		/// Runs one chat call on a thread of its own.
 	{
 		ChatThread() = delete;
-
-		ChatThread(AnthropicProvider& provider, ChatRequest request):
-			_provider(provider),
-			_request(std::move(request))
-		{
-			_thread.startFunc([this]()
-			{
-				try
-				{
-					result = _provider.chat(_request, events.callback(), cancellation);
-				}
-				catch (const Poco::Exception& exc)
-				{
-					error = exc.displayText();
-				}
-				finished = true;
-			});
-		}
-
-		~ChatThread()
-		{
-			cancellation.cancel();
-			_thread.join();
-		}
+		ChatThread(AnthropicProvider& provider, ChatRequest request);
+		~ChatThread();
 
 		ChatThread(const ChatThread&) = delete;
 		ChatThread(ChatThread&&) = delete;
 		ChatThread& operator = (const ChatThread&) = delete;
 		ChatThread& operator = (ChatThread&&) = delete;
 
-		void join()
-		{
-			_thread.join();
-		}
-
-		[[nodiscard]] bool tryJoin(long milliseconds)
-		{
-			return _thread.tryJoin(milliseconds);
-		}
+		void join();
+		[[nodiscard]] bool tryJoin(long milliseconds);
 
 		Cancellation cancellation;
 		Events events;
@@ -515,6 +522,44 @@ namespace
 		ChatRequest _request;
 		Poco::Thread _thread;
 	};
+
+
+	ChatThread::ChatThread(AnthropicProvider& provider, ChatRequest request):
+		_provider(provider),
+		_request(std::move(request))
+	{
+		_thread.startFunc([this]()
+		{
+			try
+			{
+				result = _provider.chat(_request, events.callback(), cancellation);
+			}
+			catch (const Poco::Exception& exc)
+			{
+				error = exc.displayText();
+			}
+			finished = true;
+		});
+	}
+
+
+	ChatThread::~ChatThread()
+	{
+		cancellation.cancel();
+		_thread.join();
+	}
+
+
+	void ChatThread::join()
+	{
+		_thread.join();
+	}
+
+
+	bool ChatThread::tryJoin(long milliseconds)
+	{
+		return _thread.tryJoin(milliseconds);
+	}
 
 
 #if defined(POCO_AI_TEST_NETSSL)
@@ -561,124 +606,37 @@ namespace
 		};
 
 		EventStreamServer() = delete;
-
-		explicit EventStreamServer(Mode mode):
-			_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()),
-			_mode(mode)
-		{
-			_thread.start(*this);
-		}
-
-		~EventStreamServer() override
-		{
-			try
-			{
-				join();
-			}
-			catch (...)
-			{
-				poco_unexpected();
-			}
-		}
+		explicit EventStreamServer(Mode mode);
+		~EventStreamServer() override;
 
 		EventStreamServer(const EventStreamServer&) = delete;
 		EventStreamServer(EventStreamServer&&) = delete;
 		EventStreamServer& operator = (const EventStreamServer&) = delete;
 		EventStreamServer& operator = (EventStreamServer&&) = delete;
 
-		[[nodiscard]] Poco::UInt16 port() const
-		{
-			return _listener.address().port();
-		}
+		[[nodiscard]] Poco::UInt16 port() const;
 
-		[[nodiscard]] bool waitForRequest(long milliseconds)
+		[[nodiscard]] bool waitForRequest(long milliseconds);
 			/// Returns true once the server has read the request head.
-		{
-			return _requestRead.tryWait(milliseconds);
-		}
 
-		void join()
+		void join();
 			/// Waits until the server has ended.
-		{
-			_joining.set();
-			if (!_joined)
-			{
-				_thread.join();
-				_joined = true;
-			}
-		}
 
-		[[nodiscard]] bool closedByAlert() const
+		[[nodiscard]] bool closedByAlert() const;
 			/// Returns true if the client ended the connection with a
 			/// close_notify alert. Valid after join().
-		{
-			return _closedByAlert;
-		}
 
-		void run() override
-		{
-			try
-			{
-				if (!_listener.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return;
-				Poco::Net::SecureStreamSocket socket(_listener.acceptConnection());
-				socket.setReceiveTimeout(Poco::Timespan(10, 0));
-				std::string head;
-				char c = 0;
-				while (head.find("\r\n\r\n") == std::string::npos && socket.receiveBytes(&c, 1) == 1)
-				{
-					head += c;
-				}
-				_requestRead.set();
-				if (_mode == Mode::SILENT) (void) _joining.tryWait(10000);
-				const int n = _mode == Mode::STREAMING ? stream(socket) : drain(socket);
-				// A TCP close also reads as 0; only the client's alert lets shutdown() return 1.
-				_closedByAlert = (n == 0 && socket.shutdown() == 1);
-			}
-			catch (const Poco::Exception&)
-			{
-				// The client has ended the connection.
-			}
-		}
+		void run() override;
 
 	private:
-		[[nodiscard]] static int stream(Poco::Net::SecureStreamSocket& socket)
+		[[nodiscard]] static int stream(Poco::Net::SecureStreamSocket& socket);
 			/// Sends the event stream, reading between the pieces. Returns the
 			/// result of the read that found the end of the connection, or -1
 			/// if the client did not end it within 3 seconds.
-		{
-			const std::string start = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
-				+ sse("message_start", "{\"type\":\"message_start\",\"message\":{\"id\":\"m1\",\"usage\":{\"input_tokens\":1}}}")
-				+ sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}");
-			socket.sendBytes(start.data(), static_cast<int>(start.size()));
-			const std::string piece = sse("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"x\"}}");
-			const Poco::Timespan interval(0, 50000);
-			const Poco::Clock started;
-			char buffer[256];
-			while (!started.isElapsed(3 * Poco::Clock::resolution()))
-			{
-				socket.sendBytes(piece.data(), static_cast<int>(piece.size()));
-				if (socket.poll(interval, Poco::Net::Socket::SELECT_READ))
-				{
-					const int n = socket.receiveBytes(buffer, sizeof(buffer));
-					if (n <= 0) return n;
-				}
-			}
-			return -1;
-		}
 
-		[[nodiscard]] static int drain(Poco::Net::SecureStreamSocket& socket)
+		[[nodiscard]] static int drain(Poco::Net::SecureStreamSocket& socket);
 			/// Reads until the client ends the connection, and returns the
 			/// result of the last read.
-		{
-			char buffer[256];
-			int n = 0;
-			do
-			{
-				n = socket.receiveBytes(buffer, sizeof(buffer));
-			}
-			while (n > 0);
-			return n;
-		}
 
 		Poco::Net::SecureServerSocket _listener;
 		Mode _mode;
@@ -688,6 +646,118 @@ namespace
 		bool _joined = false;
 		bool _closedByAlert = false;
 	};
+
+
+	EventStreamServer::EventStreamServer(Mode mode):
+		_listener(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()),
+		_mode(mode)
+	{
+		_thread.start(*this);
+	}
+
+
+	EventStreamServer::~EventStreamServer()
+	{
+		try
+		{
+			join();
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+
+	Poco::UInt16 EventStreamServer::port() const
+	{
+		return _listener.address().port();
+	}
+
+
+	bool EventStreamServer::waitForRequest(long milliseconds)
+	{
+		return _requestRead.tryWait(milliseconds);
+	}
+
+
+	void EventStreamServer::join()
+	{
+		_joining.set();
+		if (!_joined)
+		{
+			_thread.join();
+			_joined = true;
+		}
+	}
+
+
+	bool EventStreamServer::closedByAlert() const
+	{
+		return _closedByAlert;
+	}
+
+
+	void EventStreamServer::run()
+	{
+		try
+		{
+			if (!_listener.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return;
+			Poco::Net::SecureStreamSocket socket(_listener.acceptConnection());
+			socket.setReceiveTimeout(Poco::Timespan(10, 0));
+			std::string head;
+			char c = 0;
+			while (head.find("\r\n\r\n") == std::string::npos && socket.receiveBytes(&c, 1) == 1)
+			{
+				head += c;
+			}
+			_requestRead.set();
+			if (_mode == Mode::SILENT) (void) _joining.tryWait(10000);
+			const int n = _mode == Mode::STREAMING ? stream(socket) : drain(socket);
+			// A TCP close also reads as 0; only the client's alert lets shutdown() return 1.
+			_closedByAlert = (n == 0 && socket.shutdown() == 1);
+		}
+		catch (const Poco::Exception&)
+		{
+			// The client has ended the connection.
+		}
+	}
+
+
+	int EventStreamServer::stream(Poco::Net::SecureStreamSocket& socket)
+	{
+		const std::string start = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+			+ sse("message_start", "{\"type\":\"message_start\",\"message\":{\"id\":\"m1\",\"usage\":{\"input_tokens\":1}}}")
+			+ sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}");
+		socket.sendBytes(start.data(), static_cast<int>(start.size()));
+		const std::string piece = sse("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"x\"}}");
+		const Poco::Timespan interval(0, 50000);
+		const Poco::Clock started;
+		char buffer[256];
+		while (!started.isElapsed(3 * Poco::Clock::resolution()))
+		{
+			socket.sendBytes(piece.data(), static_cast<int>(piece.size()));
+			if (socket.poll(interval, Poco::Net::Socket::SELECT_READ))
+			{
+				const int n = socket.receiveBytes(buffer, sizeof(buffer));
+				if (n <= 0) return n;
+			}
+		}
+		return -1;
+	}
+
+
+	int EventStreamServer::drain(Poco::Net::SecureStreamSocket& socket)
+	{
+		char buffer[256];
+		int n = 0;
+		do
+		{
+			n = socket.receiveBytes(buffer, sizeof(buffer));
+		}
+		while (n > 0);
+		return n;
+	}
 #endif
 }
 
@@ -1389,18 +1459,6 @@ void AnthropicProviderTest::testUnreachable()
 {
 	// A request that does not go out, here as connecting times out, is a
 	// network failure; a server that does not answer in time was reached.
-	class TimingOutSession: public Poco::Net::HTTPClientSession
-	{
-	public:
-		using Poco::Net::HTTPClientSession::HTTPClientSession;
-
-		std::ostream& sendRequest(Poco::Net::HTTPRequest&) override
-		{
-			const Poco::Clock connecting;
-			while (!connecting.isElapsed(getTimeout().totalMicroseconds())) Poco::Thread::sleep(1);
-			throw Poco::TimeoutException("connect timed out", "192.0.2.1:443");
-		}
-	};
 	AnthropicProvider::Params brief = params("http://192.0.2.1:443/v1");
 	// The timeout has passed when connecting ends.
 	brief.timeout = 1ms;

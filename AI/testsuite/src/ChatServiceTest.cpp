@@ -151,18 +151,23 @@ namespace
 		Poco::Event listingStarted{Poco::Event::EVENT_MANUALRESET};
 		Poco::Event releaseListings{Poco::Event::EVENT_MANUALRESET};
 
-		[[nodiscard]] std::vector<std::string> listed()
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			return listings;
-		}
-
-		[[nodiscard]] std::vector<std::string> called()
-		{
-			Poco::FastMutex::ScopedLock lock(mutex);
-			return calls;
-		}
+		[[nodiscard]] std::vector<std::string> listed();
+		[[nodiscard]] std::vector<std::string> called();
 	};
+
+
+	std::vector<std::string> FakeState::listed()
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		return listings;
+	}
+
+
+	std::vector<std::string> FakeState::called()
+	{
+		Poco::FastMutex::ScopedLock lock(mutex);
+		return calls;
+	}
 
 
 	class FakeProvider: public LLMProvider
@@ -170,105 +175,13 @@ namespace
 	{
 	public:
 		FakeProvider() = delete;
+		FakeProvider(std::shared_ptr<FakeState> pState, const std::string& baseUrl, const std::string& model);
 
-		FakeProvider(std::shared_ptr<FakeState> pState, const std::string& baseUrl, const std::string& model):
-			_pState(std::move(pState)),
-			_baseUrl(baseUrl),
-			_model(model)
-		{
-		}
-
-		void setModel(const std::string& model) override
-		{
-			_model = model;
-		}
-
-		[[nodiscard]] std::string getModel() const override
-		{
-			return _model;
-		}
-
+		void setModel(const std::string& model) override;
+		[[nodiscard]] std::string getModel() const override;
 		[[nodiscard]] std::vector<std::string> listModels(Cancellation& cancellation) override;
-
-		[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
-		{
-			bool connectFails = false;
-			std::string connectFailure;
-			bool noAnswer = false;
-			bool block = false;
-			bool hold = false;
-			std::vector<std::string> tools;
-			{
-				Poco::FastMutex::ScopedLock lock(_pState->mutex);
-				_pState->calls.push_back(_baseUrl + "|" + _model);
-				_pState->toolsGiven.push_back(request.tools.size());
-				connectFails = _pState->connectFails;
-				connectFailure = _pState->connectFailure;
-				noAnswer = _pState->noAnswer;
-				block = _pState->block;
-				hold = _pState->holdCall;
-				// The model calls only what it was given.
-				for (const std::string& name: _pState->tools)
-				{
-					const bool given = std::any_of(request.tools.begin(), request.tools.end(),
-						[&name](const Poco::AI::MCP::Tool& tool) { return tool.name == name; });
-					if (_round == 0 && given) tools.push_back(name);
-				}
-			}
-			++_round;
-			_pState->started.set();
-			if (hold) (void) _pState->releaseCall.tryWait(20000);
-			if (noAnswer) throw Poco::TimeoutException("no answer in time");
-			ChatResult result;
-			if (connectFails)
-			{
-				ContentEvent failure;
-				failure.type = ContentEvent::Type::FAILURE;
-				failure.code = FailureCode::PROVIDER_FAILED;
-				failure.text = connectFailure;
-				onEvent(failure);
-				result.stopReason = StopReason::FAILURE;
-				return result;
-			}
-			if (block)
-			{
-				Poco::Event aborted;
-				Cancellation::Request abort(cancellation, [&aborted]() { aborted.set(); });
-				if (aborted.tryWait(10000)) ++_pState->cancelled;
-				result.stopReason = StopReason::CANCELLED;
-				return result;
-			}
-			result.assistantMessage = new Object;
-			result.assistantMessage->set("role", "assistant");
-			if (!tools.empty())
-			{
-				for (const std::string& name: tools)
-				{
-					ToolCall call;
-					call.id = "call-" + name;
-					call.name = name;
-					call.input = new Object;
-					result.toolCalls.push_back(call);
-				}
-				result.stopReason = StopReason::TOOL_USE;
-				return result;
-			}
-			ContentEvent text;
-			text.text = "hello from " + _model;
-			onEvent(text);
-			result.text = text.text;
-			result.assistantMessage->set("content", text.text);
-			result.stopReason = StopReason::END_TURN;
-			return result;
-		}
-
-		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult&) const override
-		{
-			Object::Ptr pMessage = new Object;
-			pMessage->set("role", "tool");
-			pMessage->set("id", toolCallId);
-			messages.add(pMessage);
-		}
+		[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
+		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult&) const override;
 
 	private:
 		std::shared_ptr<FakeState> _pState;
@@ -276,6 +189,26 @@ namespace
 		std::string _model;
 		int _round = 0;
 	};
+
+
+	FakeProvider::FakeProvider(std::shared_ptr<FakeState> pState, const std::string& baseUrl, const std::string& model):
+		_pState(std::move(pState)),
+		_baseUrl(baseUrl),
+		_model(model)
+	{
+	}
+
+
+	void FakeProvider::setModel(const std::string& model)
+	{
+		_model = model;
+	}
+
+
+	std::string FakeProvider::getModel() const
+	{
+		return _model;
+	}
 
 
 	std::vector<std::string> FakeProvider::listModels(Cancellation& cancellation)
@@ -312,6 +245,88 @@ namespace
 		Poco::FastMutex::ScopedLock lock(_pState->mutex);
 		const auto it = _pState->ownModels.find(_baseUrl);
 		return it != _pState->ownModels.end() ? it->second : _pState->models;
+	}
+
+
+	ChatResult FakeProvider::chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation)
+	{
+		bool connectFails = false;
+		std::string connectFailure;
+		bool noAnswer = false;
+		bool block = false;
+		bool hold = false;
+		std::vector<std::string> tools;
+		{
+			Poco::FastMutex::ScopedLock lock(_pState->mutex);
+			_pState->calls.push_back(_baseUrl + "|" + _model);
+			_pState->toolsGiven.push_back(request.tools.size());
+			connectFails = _pState->connectFails;
+			connectFailure = _pState->connectFailure;
+			noAnswer = _pState->noAnswer;
+			block = _pState->block;
+			hold = _pState->holdCall;
+			// The model calls only what it was given.
+			for (const std::string& name: _pState->tools)
+			{
+				const bool given = std::any_of(request.tools.begin(), request.tools.end(),
+					[&name](const Poco::AI::MCP::Tool& tool) { return tool.name == name; });
+				if (_round == 0 && given) tools.push_back(name);
+			}
+		}
+		++_round;
+		_pState->started.set();
+		if (hold) (void) _pState->releaseCall.tryWait(20000);
+		if (noAnswer) throw Poco::TimeoutException("no answer in time");
+		ChatResult result;
+		if (connectFails)
+		{
+			ContentEvent failure;
+			failure.type = ContentEvent::Type::FAILURE;
+			failure.code = FailureCode::PROVIDER_FAILED;
+			failure.text = connectFailure;
+			onEvent(failure);
+			result.stopReason = StopReason::FAILURE;
+			return result;
+		}
+		if (block)
+		{
+			Poco::Event aborted;
+			Cancellation::Request abort(cancellation, [&aborted]() { aborted.set(); });
+			if (aborted.tryWait(10000)) ++_pState->cancelled;
+			result.stopReason = StopReason::CANCELLED;
+			return result;
+		}
+		result.assistantMessage = new Object;
+		result.assistantMessage->set("role", "assistant");
+		if (!tools.empty())
+		{
+			for (const std::string& name: tools)
+			{
+				ToolCall call;
+				call.id = "call-" + name;
+				call.name = name;
+				call.input = new Object;
+				result.toolCalls.push_back(call);
+			}
+			result.stopReason = StopReason::TOOL_USE;
+			return result;
+		}
+		ContentEvent text;
+		text.text = "hello from " + _model;
+		onEvent(text);
+		result.text = text.text;
+		result.assistantMessage->set("content", text.text);
+		result.stopReason = StopReason::END_TURN;
+		return result;
+	}
+
+
+	void FakeProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult&) const
+	{
+		Object::Ptr pMessage = new Object;
+		pMessage->set("role", "tool");
+		pMessage->set("id", toolCallId);
+		messages.add(pMessage);
 	}
 
 
@@ -386,22 +401,27 @@ namespace
 		/// Keeps the texts of the messages logged to it.
 	{
 	public:
-		void log(const Poco::Message& msg) override
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			_texts.push_back(msg.getText());
-		}
-
-		[[nodiscard]] std::vector<std::string> texts() const
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			return _texts;
-		}
+		void log(const Poco::Message& msg) override;
+		[[nodiscard]] std::vector<std::string> texts() const;
 
 	private:
 		mutable Poco::FastMutex _mutex;
 		std::vector<std::string> _texts;
 	};
+
+
+	void MessageCollector::log(const Poco::Message& msg)
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		_texts.push_back(msg.getText());
+	}
+
+
+	std::vector<std::string> MessageCollector::texts() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _texts;
+	}
 
 
 	class ThrowingChannel: public Poco::Channel
@@ -462,18 +482,8 @@ namespace
 	{
 	public:
 		EnvironmentGuard() = delete;
-
-		POCO_NODISCARD_CTOR EnvironmentGuard(const std::string& name, const std::string& value):
-			_name(name),
-			_old(Poco::Environment::get(name, ""))
-		{
-			Poco::Environment::set(_name, value);
-		}
-
-		~EnvironmentGuard()
-		{
-			Poco::Environment::set(_name, _old);
-		}
+		POCO_NODISCARD_CTOR EnvironmentGuard(const std::string& name, const std::string& value);
+		~EnvironmentGuard();
 
 		EnvironmentGuard(const EnvironmentGuard&) = delete;
 		EnvironmentGuard(EnvironmentGuard&&) = delete;
@@ -484,6 +494,20 @@ namespace
 		std::string _name;
 		std::string _old;
 	};
+
+
+	EnvironmentGuard::EnvironmentGuard(const std::string& name, const std::string& value):
+		_name(name),
+		_old(Poco::Environment::get(name, ""))
+	{
+		Poco::Environment::set(_name, value);
+	}
+
+
+	EnvironmentGuard::~EnvironmentGuard()
+	{
+		Poco::Environment::set(_name, _old);
+	}
 
 
 	[[nodiscard]] Array conversationOf(const std::string& text)
@@ -502,27 +526,34 @@ namespace
 	{
 		std::vector<Object::Ptr> list;
 
-		[[nodiscard]] ChatService::EventSink sink()
-		{
-			return [this](const Object::Ptr& pEvent) { list.push_back(pEvent); };
-		}
-
-		[[nodiscard]] std::string types() const
-		{
-			std::string result;
-			for (const Object::Ptr& pEvent: list)
-			{
-				if (!result.empty()) result += ",";
-				result += pEvent->getValue<std::string>("type");
-			}
-			return result;
-		}
-
-		[[nodiscard]] Object::Ptr last() const
-		{
-			return list.back();
-		}
+		[[nodiscard]] ChatService::EventSink sink();
+		[[nodiscard]] std::string types() const;
+		[[nodiscard]] Object::Ptr last() const;
 	};
+
+
+	ChatService::EventSink Events::sink()
+	{
+		return [this](const Object::Ptr& pEvent) { list.push_back(pEvent); };
+	}
+
+
+	std::string Events::types() const
+	{
+		std::string result;
+		for (const Object::Ptr& pEvent: list)
+		{
+			if (!result.empty()) result += ",";
+			result += pEvent->getValue<std::string>("type");
+		}
+		return result;
+	}
+
+
+	Object::Ptr Events::last() const
+	{
+		return list.back();
+	}
 
 
 	class Turn: public Poco::Runnable
@@ -530,20 +561,9 @@ namespace
 	{
 	public:
 		Turn() = delete;
+		Turn(ChatService& service, const std::string& user, const std::string& chatId, std::shared_ptr<Cancellation> pCancellation = nullptr);
 
-		Turn(ChatService& service, const std::string& user, const std::string& chatId, std::shared_ptr<Cancellation> pCancellation = nullptr):
-			_service(service),
-			_user(user),
-			_chatId(chatId),
-			_pCancellation(std::move(pCancellation)),
-			_conversation(conversationOf("wait"))
-		{
-		}
-
-		void run() override
-		{
-			_service.chat(_conversation, who(_user), _chatId, events.sink(), _pCancellation);
-		}
+		void run() override;
 
 		Events events;
 
@@ -554,6 +574,22 @@ namespace
 		std::shared_ptr<Cancellation> _pCancellation;
 		Array _conversation;
 	};
+
+
+	Turn::Turn(ChatService& service, const std::string& user, const std::string& chatId, std::shared_ptr<Cancellation> pCancellation):
+		_service(service),
+		_user(user),
+		_chatId(chatId),
+		_pCancellation(std::move(pCancellation)),
+		_conversation(conversationOf("wait"))
+	{
+	}
+
+
+	void Turn::run()
+	{
+		_service.chat(_conversation, who(_user), _chatId, events.sink(), _pCancellation);
+	}
 
 
 	[[nodiscard]] std::future<Events> startTurn(ChatService& service, const std::string& user)
@@ -626,46 +662,56 @@ namespace
 	{
 	public:
 		EndpointHandler() = delete;
+		explicit EndpointHandler(const ChatEndpoint& endpoint);
 
-		explicit EndpointHandler(const ChatEndpoint& endpoint):
-			_endpoint(endpoint)
-		{
-		}
-
-		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
-		{
-			ChatEndpoint::Caller caller;
-			caller.identity.principal = request.get("X-User", "");
-			caller.identity.scope = request.get("X-Scope", "");
-			caller.identity.authenticated = !caller.identity.principal.empty();
-			caller.canManage = request.get("X-Manage", "") == "1";
-			const std::string path = Poco::URI(request.getURI()).getPath();
-			_endpoint.handle(path.substr(std::string("/api/ai/").size()), request, response, caller);
-		}
+		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;
 
 	private:
 		const ChatEndpoint& _endpoint;
 	};
+
+
+	EndpointHandler::EndpointHandler(const ChatEndpoint& endpoint):
+		_endpoint(endpoint)
+	{
+	}
+
+
+	void EndpointHandler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		ChatEndpoint::Caller caller;
+		caller.identity.principal = request.get("X-User", "");
+		caller.identity.scope = request.get("X-Scope", "");
+		caller.identity.authenticated = !caller.identity.principal.empty();
+		caller.canManage = request.get("X-Manage", "") == "1";
+		const std::string path = Poco::URI(request.getURI()).getPath();
+		_endpoint.handle(path.substr(std::string("/api/ai/").size()), request, response, caller);
+	}
 
 
 	class EndpointFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
 		EndpointFactory() = delete;
+		explicit EndpointFactory(const ChatEndpoint& endpoint);
 
-		explicit EndpointFactory(const ChatEndpoint& endpoint):
-			_endpoint(endpoint)
-		{
-		}
-
-		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
-		{
-			return new EndpointHandler(_endpoint);
-		}
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override;
 
 	private:
 		const ChatEndpoint& _endpoint;
 	};
+
+
+	EndpointFactory::EndpointFactory(const ChatEndpoint& endpoint):
+		_endpoint(endpoint)
+	{
+	}
+
+
+	Poco::Net::HTTPRequestHandler* EndpointFactory::createRequestHandler(const Poco::Net::HTTPServerRequest&)
+	{
+		return new EndpointHandler(_endpoint);
+	}
 
 
 	struct Answer
@@ -675,11 +721,14 @@ namespace
 		Poco::Net::NameValueCollection headers;
 		std::string body;
 
-		[[nodiscard]] Object::Ptr json() const
-		{
-			return parse(body);
-		}
+		[[nodiscard]] Object::Ptr json() const;
 	};
+
+
+	Object::Ptr Answer::json() const
+	{
+		return parse(body);
+	}
 
 
 	class Host
@@ -687,57 +736,19 @@ namespace
 	{
 	public:
 		Host() = delete;
-
-		Host(ChatService& service, const ChatEndpoint::Params& params = ChatEndpoint::Params()):
-			_endpoint(service, params),
-			_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
-			_server(new EndpointFactory(_endpoint), _threadPool, _socket, new Poco::Net::HTTPServerParams)
-		{
-			_server.start();
-		}
-
-		~Host()
-		{
-			_server.stopAll(true);
-			_threadPool.joinAll();
-		}
+		Host(ChatService& service, const ChatEndpoint::Params& params = ChatEndpoint::Params());
+		~Host();
 
 		Host(const Host&) = delete;
 		Host(Host&&) = delete;
 		Host& operator = (const Host&) = delete;
 		Host& operator = (Host&&) = delete;
 
-		[[nodiscard]] Poco::UInt16 port() const
-		{
-			return _socket.address().port();
-		}
+		[[nodiscard]] Poco::UInt16 port() const;
 
-		[[nodiscard]] Answer send(const std::string& method, const std::string& route, const std::string& body = std::string(), const std::string& user = "alice", bool manage = false, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection()) const
+		[[nodiscard]] Answer send(const std::string& method, const std::string& route, const std::string& body = std::string(), const std::string& user = "alice", bool manage = false, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection()) const;
 			/// Sends a request; headers are added last and replace those of the
 			/// same name, Content-Type application/json for a body among them.
-		{
-			Poco::Net::HTTPClientSession session("127.0.0.1", port());
-			session.setTimeout(Poco::Timespan(20, 0));
-			Poco::Net::HTTPRequest request(method, "/api/ai/" + route, Poco::Net::HTTPMessage::HTTP_1_1);
-			request.set("X-User", user);
-			if (manage) request.set("X-Manage", "1");
-			if (!body.empty())
-			{
-				request.setContentType("application/json");
-				request.setContentLength(static_cast<std::streamsize>(body.size()));
-			}
-			for (const auto& header: headers) request.set(header.first, header.second);
-			std::ostream& out = session.sendRequest(request);
-			out << body;
-			Poco::Net::HTTPResponse response;
-			std::istream& in = session.receiveResponse(response);
-			Answer answer;
-			answer.status = static_cast<int>(response.getStatus());
-			answer.contentType = response.getContentType();
-			answer.headers = response;
-			Poco::StreamCopier::copyToString(in, answer.body);
-			return answer;
-		}
 
 	private:
 		ChatEndpoint _endpoint;
@@ -745,6 +756,54 @@ namespace
 		Poco::Net::ServerSocket _socket;
 		Poco::Net::HTTPServer _server;
 	};
+
+
+	Host::Host(ChatService& service, const ChatEndpoint::Params& params):
+		_endpoint(service, params),
+		_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
+		_server(new EndpointFactory(_endpoint), _threadPool, _socket, new Poco::Net::HTTPServerParams)
+	{
+		_server.start();
+	}
+
+
+	Host::~Host()
+	{
+		_server.stopAll(true);
+		_threadPool.joinAll();
+	}
+
+
+	Poco::UInt16 Host::port() const
+	{
+		return _socket.address().port();
+	}
+
+
+	Answer Host::send(const std::string& method, const std::string& route, const std::string& body, const std::string& user, bool manage, const Poco::Net::NameValueCollection& headers) const
+	{
+		Poco::Net::HTTPClientSession session("127.0.0.1", port());
+		session.setTimeout(Poco::Timespan(20, 0));
+		Poco::Net::HTTPRequest request(method, "/api/ai/" + route, Poco::Net::HTTPMessage::HTTP_1_1);
+		request.set("X-User", user);
+		if (manage) request.set("X-Manage", "1");
+		if (!body.empty())
+		{
+			request.setContentType("application/json");
+			request.setContentLength(static_cast<std::streamsize>(body.size()));
+		}
+		for (const auto& header: headers) request.set(header.first, header.second);
+		std::ostream& out = session.sendRequest(request);
+		out << body;
+		Poco::Net::HTTPResponse response;
+		std::istream& in = session.receiveResponse(response);
+		Answer answer;
+		answer.status = static_cast<int>(response.getStatus());
+		answer.contentType = response.getContentType();
+		answer.headers = response;
+		Poco::StreamCopier::copyToString(in, answer.body);
+		return answer;
+	}
 
 
 	[[nodiscard]] std::string exchangeBytes(Poco::UInt16 port, const std::string& request)
@@ -854,49 +913,64 @@ namespace
 		/// the HTTP server does.
 	{
 	public:
-		void sendContinue() override
-		{
-			++tries;
-			throw Poco::Net::ConnectionResetException("the client has gone away");
-		}
-
-		std::ostream& send() override
-		{
-			++tries;
-			throw Poco::Net::ConnectionResetException("the client has gone away");
-		}
-
-		void sendFile(const std::string&, const std::string&) override
-		{
-			++tries;
-			throw Poco::Net::ConnectionResetException("the client has gone away");
-		}
-
-		void sendBuffer(const void*, std::size_t) override
-		{
-			++tries;
-			throw Poco::Net::ConnectionResetException("the client has gone away");
-		}
-
-		void redirect(const std::string&, HTTPStatus) override
-		{
-			++tries;
-			throw Poco::Net::ConnectionResetException("the client has gone away");
-		}
-
-		void requireAuthentication(const std::string&) override
-		{
-			++tries;
-			throw Poco::Net::ConnectionResetException("the client has gone away");
-		}
-
-		[[nodiscard]] bool sent() const override
-		{
-			return tries > 0;
-		}
+		void sendContinue() override;
+		std::ostream& send() override;
+		void sendFile(const std::string&, const std::string&) override;
+		void sendBuffer(const void*, std::size_t) override;
+		void redirect(const std::string&, HTTPStatus) override;
+		void requireAuthentication(const std::string&) override;
+		[[nodiscard]] bool sent() const override;
 
 		int tries = 0;
 	};
+
+
+	void GoneResponse::sendContinue()
+	{
+		++tries;
+		throw Poco::Net::ConnectionResetException("the client has gone away");
+	}
+
+
+	std::ostream& GoneResponse::send()
+	{
+		++tries;
+		throw Poco::Net::ConnectionResetException("the client has gone away");
+	}
+
+
+	void GoneResponse::sendFile(const std::string&, const std::string&)
+	{
+		++tries;
+		throw Poco::Net::ConnectionResetException("the client has gone away");
+	}
+
+
+	void GoneResponse::sendBuffer(const void*, std::size_t)
+	{
+		++tries;
+		throw Poco::Net::ConnectionResetException("the client has gone away");
+	}
+
+
+	void GoneResponse::redirect(const std::string&, HTTPStatus)
+	{
+		++tries;
+		throw Poco::Net::ConnectionResetException("the client has gone away");
+	}
+
+
+	void GoneResponse::requireAuthentication(const std::string&)
+	{
+		++tries;
+		throw Poco::Net::ConnectionResetException("the client has gone away");
+	}
+
+
+	bool GoneResponse::sent() const
+	{
+		return tries > 0;
+	}
 
 
 	class BareRequest: public Poco::Net::HTTPServerRequest
@@ -904,49 +978,14 @@ namespace
 	{
 	public:
 		BareRequest() = delete;
+		BareRequest(const std::string& method, const std::string& body, Poco::Net::HTTPServerResponse& response);
 
-		BareRequest(const std::string& method, const std::string& body, Poco::Net::HTTPServerResponse& response):
-			_body(body),
-			_response(response),
-			_pParams(new Poco::Net::HTTPServerParams)
-		{
-			setMethod(method);
-			if (!body.empty())
-			{
-				setContentType("application/json");
-				setContentLength(static_cast<std::streamsize>(body.size()));
-			}
-		}
-
-		[[nodiscard]] std::istream& stream() override
-		{
-			return _body;
-		}
-
-		[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const override
-		{
-			return _address;
-		}
-
-		[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const override
-		{
-			return _address;
-		}
-
-		[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const override
-		{
-			return *_pParams;
-		}
-
-		[[nodiscard]] Poco::Net::HTTPServerResponse& response() const override
-		{
-			return _response;
-		}
-
-		[[nodiscard]] bool secure() const override
-		{
-			return false;
-		}
+		[[nodiscard]] std::istream& stream() override;
+		[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const override;
+		[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const override;
+		[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const override;
+		[[nodiscard]] Poco::Net::HTTPServerResponse& response() const override;
+		[[nodiscard]] bool secure() const override;
 
 	private:
 		std::istringstream _body;
@@ -956,45 +995,67 @@ namespace
 	};
 
 
+	BareRequest::BareRequest(const std::string& method, const std::string& body, Poco::Net::HTTPServerResponse& response):
+		_body(body),
+		_response(response),
+		_pParams(new Poco::Net::HTTPServerParams)
+	{
+		setMethod(method);
+		if (!body.empty())
+		{
+			setContentType("application/json");
+			setContentLength(static_cast<std::streamsize>(body.size()));
+		}
+	}
+
+
+	std::istream& BareRequest::stream()
+	{
+		return _body;
+	}
+
+
+	const Poco::Net::SocketAddress& BareRequest::clientAddress() const
+	{
+		return _address;
+	}
+
+
+	const Poco::Net::SocketAddress& BareRequest::serverAddress() const
+	{
+		return _address;
+	}
+
+
+	const Poco::Net::HTTPServerParams& BareRequest::serverParams() const
+	{
+		return *_pParams;
+	}
+
+
+	Poco::Net::HTTPServerResponse& BareRequest::response() const
+	{
+		return _response;
+	}
+
+
+	bool BareRequest::secure() const
+	{
+		return false;
+	}
+
+
 	class RecordingResponse: public Poco::Net::HTTPServerResponse
 		/// A response that keeps the body sent with sendBuffer().
 	{
 	public:
-		void sendContinue() override
-		{
-		}
-
-		std::ostream& send() override
-		{
-			_sent = true;
-			return _out;
-		}
-
-		void sendFile(const std::string&, const std::string&) override
-		{
-			_sent = true;
-		}
-
-		void sendBuffer(const void* pBuffer, std::size_t length) override
-		{
-			_sent = true;
-			body.assign(static_cast<const char*>(pBuffer), length);
-		}
-
-		void redirect(const std::string&, HTTPStatus) override
-		{
-			_sent = true;
-		}
-
-		void requireAuthentication(const std::string&) override
-		{
-			_sent = true;
-		}
-
-		[[nodiscard]] bool sent() const override
-		{
-			return _sent;
-		}
+		void sendContinue() override;
+		std::ostream& send() override;
+		void sendFile(const std::string&, const std::string&) override;
+		void sendBuffer(const void* pBuffer, std::size_t length) override;
+		void redirect(const std::string&, HTTPStatus) override;
+		void requireAuthentication(const std::string&) override;
+		[[nodiscard]] bool sent() const override;
 
 		std::string body;
 
@@ -1002,6 +1063,49 @@ namespace
 		bool _sent = false;
 		std::ostringstream _out;
 	};
+
+
+	void RecordingResponse::sendContinue()
+	{
+	}
+
+
+	std::ostream& RecordingResponse::send()
+	{
+		_sent = true;
+		return _out;
+	}
+
+
+	void RecordingResponse::sendFile(const std::string&, const std::string&)
+	{
+		_sent = true;
+	}
+
+
+	void RecordingResponse::sendBuffer(const void* pBuffer, std::size_t length)
+	{
+		_sent = true;
+		body.assign(static_cast<const char*>(pBuffer), length);
+	}
+
+
+	void RecordingResponse::redirect(const std::string&, HTTPStatus)
+	{
+		_sent = true;
+	}
+
+
+	void RecordingResponse::requireAuthentication(const std::string&)
+	{
+		_sent = true;
+	}
+
+
+	bool RecordingResponse::sent() const
+	{
+		return _sent;
+	}
 
 
 	class FailingBuffer: public std::streambuf
@@ -1013,11 +1117,7 @@ namespace
 		explicit FailingBuffer(const Poco::Exception& exc);
 
 	protected:
-		[[nodiscard]] int_type underflow() override
-		{
-			_pException->rethrow();
-			return traits_type::eof();
-		}
+		[[nodiscard]] int_type underflow() override;
 
 	private:
 		std::unique_ptr<Poco::Exception> _pException;
@@ -1027,6 +1127,13 @@ namespace
 	FailingBuffer::FailingBuffer(const Poco::Exception& exc):
 		_pException(exc.clone())
 	{
+	}
+
+
+	FailingBuffer::int_type FailingBuffer::underflow()
+	{
+		_pException->rethrow();
+		return traits_type::eof();
 	}
 
 
@@ -1052,10 +1159,7 @@ namespace
 
 		FailingRequest(const std::string& method, Poco::Net::HTTPServerResponse& response, const Poco::Exception& exc = Poco::IOException("The store at /srv/chat failed"));
 
-		[[nodiscard]] std::istream& stream() override
-		{
-			return _in;
-		}
+		[[nodiscard]] std::istream& stream() override;
 
 	private:
 		FailingBuffer _buffer;
@@ -1068,6 +1172,12 @@ namespace
 		_buffer(exc),
 		_in(&_buffer)
 	{
+	}
+
+
+	std::istream& FailingRequest::stream()
+	{
+		return _in;
 	}
 
 
@@ -1157,6 +1267,35 @@ namespace
 
 
 	const std::string HELLO = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"chat\":\"c1\"}";
+
+
+	class Streamer: public Poco::Runnable
+	{
+	public:
+		Streamer() = delete;
+		Streamer(const Host& host, const std::string& user);
+
+		void run() override;
+
+		Answer answer;
+
+	private:
+		const Host& _host;
+		std::string _user;
+	};
+
+
+	Streamer::Streamer(const Host& host, const std::string& user):
+		_host(host),
+		_user(user)
+	{
+	}
+
+
+	void Streamer::run()
+	{
+		answer = _host.send("POST", "chat/stream", HELLO, _user);
+	}
 
 
 	[[nodiscard]] bool waitFor(const std::function<bool ()>& condition)
@@ -3622,27 +3761,6 @@ void ChatServiceTest::testEndpointCancel()
 	pState->block = true;
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
 	Host host(service);
-
-	class Streamer: public Poco::Runnable
-	{
-	public:
-		Streamer() = delete;
-
-		Streamer(const Host& host, const std::string& user): _host(host), _user(user)
-		{
-		}
-
-		void run() override
-		{
-			answer = _host.send("POST", "chat/stream", HELLO, _user);
-		}
-
-		Answer answer;
-
-	private:
-		const Host& _host;
-		std::string _user;
-	};
 
 	// A caller who is not signed in cancels no turn, also not one of another
 	// caller who is not signed in.

@@ -103,28 +103,35 @@ namespace
 		Poco::Event textArrived;
 			/// Set once a piece of text has arrived.
 
-		[[nodiscard]] ContentEventCallback callback()
-		{
-			return [this](const ContentEvent& event)
-			{
-				events.push_back(event);
-				if (event.type == ContentEvent::Type::TEXT) textArrived.set();
-			};
-		}
-
-		[[nodiscard]] const ContentEvent* firstError() const
-		{
-			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
-			return nullptr;
-		}
-
-		[[nodiscard]] std::string text() const
-		{
-			std::string all;
-			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
-			return all;
-		}
+		[[nodiscard]] ContentEventCallback callback();
+		[[nodiscard]] const ContentEvent* firstError() const;
+		[[nodiscard]] std::string text() const;
 	};
+
+
+	ContentEventCallback Events::callback()
+	{
+		return [this](const ContentEvent& event)
+		{
+			events.push_back(event);
+			if (event.type == ContentEvent::Type::TEXT) textArrived.set();
+		};
+	}
+
+
+	const ContentEvent* Events::firstError() const
+	{
+		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
+		return nullptr;
+	}
+
+
+	std::string Events::text() const
+	{
+		std::string all;
+		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
+		return all;
+	}
 
 
 	[[nodiscard]] std::string textStream(bool done = true, bool finish = true)
@@ -266,39 +273,15 @@ namespace
 		/// Runs one chat call on a thread of its own.
 	{
 		ChatThread() = delete;
-
-		ChatThread(OpenAIProvider& provider, ChatRequest request):
-			_provider(provider),
-			_request(std::move(request))
-		{
-			_thread.startFunc([this]()
-			{
-				try
-				{
-					result = _provider.chat(_request, events.callback(), cancellation);
-				}
-				catch (const Poco::Exception& exc)
-				{
-					error = exc.displayText();
-				}
-			});
-		}
-
-		~ChatThread()
-		{
-			cancellation.cancel();
-			_thread.join();
-		}
+		ChatThread(OpenAIProvider& provider, ChatRequest request);
+		~ChatThread();
 
 		ChatThread(const ChatThread&) = delete;
 		ChatThread(ChatThread&&) = delete;
 		ChatThread& operator = (const ChatThread&) = delete;
 		ChatThread& operator = (ChatThread&&) = delete;
 
-		void join()
-		{
-			_thread.join();
-		}
+		void join();
 
 		Cancellation cancellation;
 		Events events;
@@ -310,6 +293,37 @@ namespace
 		ChatRequest _request;
 		Poco::Thread _thread;
 	};
+
+
+	ChatThread::ChatThread(OpenAIProvider& provider, ChatRequest request):
+		_provider(provider),
+		_request(std::move(request))
+	{
+		_thread.startFunc([this]()
+		{
+			try
+			{
+				result = _provider.chat(_request, events.callback(), cancellation);
+			}
+			catch (const Poco::Exception& exc)
+			{
+				error = exc.displayText();
+			}
+		});
+	}
+
+
+	ChatThread::~ChatThread()
+	{
+		cancellation.cancel();
+		_thread.join();
+	}
+
+
+	void ChatThread::join()
+	{
+		_thread.join();
+	}
 }
 
 
