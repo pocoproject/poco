@@ -186,7 +186,7 @@ public:
 		/// Returns the limit of the values of a reply.
 
 protected:
-	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
+	[[nodiscard]] Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
 	void toolsListed(std::vector<Tool>& tools) override;
 
 private:
@@ -209,7 +209,7 @@ private:
 
 	[[nodiscard]] Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Clock& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
 	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request);
-	Poco::Net::HTTPClientSession& session(bool& reused);
+	[[nodiscard]] Poco::Net::HTTPClientSession& session(bool& reused);
 
 	const Poco::URI _uri;
 	const SessionFactory _sessionFactory;

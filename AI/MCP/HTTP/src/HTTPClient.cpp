@@ -56,7 +56,7 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	bool readsOnly(const std::string& method)
+	[[nodiscard]] bool readsOnly(const std::string& method)
 		/// The requests that change nothing on the server, which may be sent
 		/// again after an answer was lost.
 	{

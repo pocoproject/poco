@@ -86,14 +86,14 @@ using namespace std::chrono_literals;
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	ToolResult echo(const Object::Ptr& pArgs)
+	[[nodiscard]] ToolResult echo(const Object::Ptr& pArgs)
 	{
 		ToolResult result;
 		result.addText(pArgs->optValue<std::string>("message", ""));
@@ -117,7 +117,7 @@ namespace
 	}
 
 
-	std::string toolEntry(const std::string& name, const std::string& schema)
+	[[nodiscard]] std::string toolEntry(const std::string& name, const std::string& schema)
 		/// A tools/list entry.
 	{
 		Object::Ptr pTool = new Object;
@@ -129,13 +129,13 @@ namespace
 	}
 
 
-	std::string firstText(const ToolResult& result)
+	[[nodiscard]] std::string firstText(const ToolResult& result)
 	{
 		return result.content().getObject(0)->getValue<std::string>("text");
 	}
 
 
-	std::string decoded(const std::string& received)
+	[[nodiscard]] std::string decoded(const std::string& received)
 		/// Decodes the base64 form of a header value the host received; fails
 		/// on a plain one.
 	{
@@ -152,7 +152,7 @@ namespace
 	}
 
 
-	Object::Ptr args(const std::string& json)
+	[[nodiscard]] Object::Ptr args(const std::string& json)
 	{
 		return parse(json);
 	}
@@ -168,7 +168,7 @@ namespace
 			_text += message.getText() + "\n";
 		}
 
-		std::string text() const
+		[[nodiscard]] std::string text() const
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			return _text;
@@ -207,7 +207,7 @@ namespace
 		}
 
 	protected:
-		int_type underflow() override
+		[[nodiscard]] int_type underflow() override
 		{
 			if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
 			if (_offset >= _text.size()) return traits_type::eof();
@@ -225,7 +225,7 @@ namespace
 	};
 
 
-	std::vector<std::string> events(const std::string& stream, bool& cut, std::size_t piece = 0)
+	[[nodiscard]] std::vector<std::string> events(const std::string& stream, bool& cut, std::size_t piece = 0)
 		/// The data of the events in stream, read as a whole, or in pieces of
 		/// that many bytes.
 	{

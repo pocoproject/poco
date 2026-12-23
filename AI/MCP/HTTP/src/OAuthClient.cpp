@@ -286,7 +286,7 @@ namespace
 	}
 
 
-	bool isSecure(const Poco::URI& uri)
+	[[nodiscard]] bool isSecure(const Poco::URI& uri)
 		/// Returns true for an https URL, and for an http URL of the local
 		/// host.
 	{
@@ -295,7 +295,7 @@ namespace
 	}
 
 
-	std::string formEncode(const std::string& text)
+	[[nodiscard]] std::string formEncode(const std::string& text)
 		/// The text as a value of application/x-www-form-urlencoded data.
 	{
 		std::string encoded;
@@ -304,7 +304,7 @@ namespace
 	}
 
 
-	std::string form(const std::map<std::string, std::string>& fields)
+	[[nodiscard]] std::string form(const std::map<std::string, std::string>& fields)
 	{
 		std::string text;
 		for (const auto& field: fields)
@@ -316,7 +316,7 @@ namespace
 	}
 
 
-	std::string base64(const std::string& bytes, int options)
+	[[nodiscard]] std::string base64(const std::string& bytes, int options)
 	{
 		std::ostringstream stream;
 		Poco::Base64Encoder encoder(stream, options);
@@ -327,13 +327,13 @@ namespace
 	}
 
 
-	std::string base64URL(const std::string& bytes)
+	[[nodiscard]] std::string base64URL(const std::string& bytes)
 	{
 		return base64(bytes, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING);
 	}
 
 
-	std::string randomText(std::size_t bytes)
+	[[nodiscard]] std::string randomText(std::size_t bytes)
 		/// Random bytes, in base64 with the URL alphabet.
 	{
 		// What an authorization rests on is made of the random source of
@@ -344,7 +344,7 @@ namespace
 	}
 
 
-	std::string sha256(const std::string& text)
+	[[nodiscard]] std::string sha256(const std::string& text)
 	{
 		Poco::SHA2Engine256 engine;
 		engine.update(text);
@@ -353,7 +353,7 @@ namespace
 	}
 
 
-	std::vector<std::string> words(const std::string& text)
+	[[nodiscard]] std::vector<std::string> words(const std::string& text)
 		/// The scopes of a scope string, each once, in their order.
 	{
 		std::vector<std::string> result;
@@ -368,7 +368,7 @@ namespace
 	}
 
 
-	std::vector<std::string> strings(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] std::vector<std::string> strings(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 		/// The strings of an array member; none without the member.
 	{
 		std::vector<std::string> result;
@@ -381,7 +381,7 @@ namespace
 	}
 
 
-	std::string text(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] std::string text(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 		/// A string member; empty without it.
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
@@ -389,7 +389,7 @@ namespace
 	}
 
 
-	bool contains(const std::vector<std::string>& list, const std::string& value)
+	[[nodiscard]] bool contains(const std::vector<std::string>& list, const std::string& value)
 	{
 		return std::find(list.begin(), list.end(), value) != list.end();
 	}
@@ -417,7 +417,7 @@ namespace
 	}
 
 
-	bool lifetime(const Poco::Dynamic::Var& expiresIn, Poco::Int64& seconds)
+	[[nodiscard]] bool lifetime(const Poco::Dynamic::Var& expiresIn, Poco::Int64& seconds)
 		/// The lifetime of a token as its answer states it: a number of
 		/// seconds greater than zero. One beyond belief, which may be more
 		/// than a signed number holds, is taken as the longest the client
@@ -774,7 +774,7 @@ namespace
 	}
 
 
-	std::string failure(const Answer& answer)
+	[[nodiscard]] std::string failure(const Answer& answer)
 		/// What an authorization server says went wrong, for an exception.
 	{
 		const Poco::JSON::Object::Ptr pError = Impl::parseObject(answer.body);
@@ -1008,7 +1008,7 @@ namespace
 	}
 
 
-	bool covers(const Poco::URI& resource, const Poco::URI& endpoint)
+	[[nodiscard]] bool covers(const Poco::URI& resource, const Poco::URI& endpoint)
 		/// Returns true if the resource of the metadata of a server is the
 		/// endpoint, or one the endpoint lies under: the same origin, the
 		/// path of the resource, by whole segments, at the start of that of

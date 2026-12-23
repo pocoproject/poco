@@ -90,14 +90,14 @@ namespace
 	const std::string METADATA_URL("https://client.example.com/metadata.json");
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	std::string base64URL(const std::string& bytes)
+	[[nodiscard]] std::string base64URL(const std::string& bytes)
 	{
 		std::ostringstream stream;
 		Poco::Base64Encoder encoder(stream, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING);
@@ -107,7 +107,7 @@ namespace
 	}
 
 
-	std::string challengeOf(const std::string& verifier)
+	[[nodiscard]] std::string challengeOf(const std::string& verifier)
 	{
 		Poco::SHA2Engine256 engine;
 		engine.update(verifier);
@@ -320,22 +320,22 @@ namespace
 			_threadPool.joinAll();
 		}
 
-		std::string base() const
+		[[nodiscard]] std::string base() const
 		{
 			return "http://127.0.0.1:" + std::to_string(_port);
 		}
 
-		std::string endpoint() const
+		[[nodiscard]] std::string endpoint() const
 		{
 			return base() + "/mcp";
 		}
 
-		std::string issuer() const
+		[[nodiscard]] std::string issuer() const
 		{
 			return base() + settings.issuerPath;
 		}
 
-		std::string authorize(const std::string& authorizationURL)
+		[[nodiscard]] std::string authorize(const std::string& authorizationURL)
 			/// What a browser brings back from the authorization server: the
 			/// redirect URI with the code, or what the settings ask for.
 			/// Throws a TimeoutException, as a handler that waits in vain, if
@@ -403,12 +403,12 @@ namespace
 			_clients.erase(clientId);
 		}
 
-		OAuthClient::AuthorizationHandler handler()
+		[[nodiscard]] OAuthClient::AuthorizationHandler handler()
 		{
 			return [this](const std::string& url) { return authorize(url); };
 		}
 
-		std::shared_ptr<OAuthClient> oauth(OAuthClient::Params params = OAuthClient::Params())
+		[[nodiscard]] std::shared_ptr<OAuthClient> oauth(OAuthClient::Params params = OAuthClient::Params())
 		{
 			if (params.redirectURI.empty()) params.redirectURI = REDIRECT;
 			return std::make_shared<OAuthClient>(Poco::URI(endpoint()), params, handler());
@@ -473,7 +473,7 @@ namespace
 			{
 			}
 
-			Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
+			[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
 			{
 				return new Handler(_host);
 			}
@@ -513,7 +513,7 @@ namespace
 		[[nodiscard]] std::string resourceMetadata(const std::string& path) const;
 			/// The resource metadata at a path. Called with mutex locked.
 
-		std::string serverMetadata() const
+		[[nodiscard]] std::string serverMetadata() const
 		{
 			std::string json = "{\"issuer\":\"" + (settings.issuerOfMetadata.empty() ? issuer() : settings.issuerOfMetadata) + "\"";
 			json += ",\"authorization_endpoint\":\"" + (settings.authorizationEndpoint.empty() ? base() + "/authorize" : settings.authorizationEndpoint) + "\"";
@@ -827,7 +827,7 @@ namespace
 	}
 
 
-	std::string echo(HTTPClient& client, const std::string& message)
+	[[nodiscard]] std::string echo(HTTPClient& client, const std::string& message)
 	{
 		Object::Ptr pArgs = new Object;
 		pArgs->set("message", message);
@@ -850,7 +850,7 @@ namespace
 	}
 
 
-	bool refused(AuthorizationHost& host, const OAuthClient::Params& params = OAuthClient::Params())
+	[[nodiscard]] bool refused(AuthorizationHost& host, const OAuthClient::Params& params = OAuthClient::Params())
 		/// Returns true if a request of a client ends with the exception of
 		/// an authorization that failed.
 	{
@@ -970,7 +970,7 @@ namespace
 	{
 	public:
 		DefaultSessions() = delete;
-		explicit DefaultSessions(const AuthorizationHost& host);
+		POCO_NODISCARD_CTOR explicit DefaultSessions(const AuthorizationHost& host);
 		~DefaultSessions();
 			/// Leaves the default session factory without a proxy.
 
