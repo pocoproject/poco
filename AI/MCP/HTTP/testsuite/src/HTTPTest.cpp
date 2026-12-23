@@ -401,6 +401,16 @@ namespace
 	}
 
 
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// How long a host waits for the end of its test, at most.
+
+
+	constexpr std::size_t LARGE_REQUEST_SIZE = 1000000;
+	constexpr int SEND_BUFFER_SIZE = 65536;
+		/// With a send buffer this small, a part of a large request stays
+		/// with the client when the host does not read it.
+
+
 	void answerInPart(Poco::Net::HTTPServerRequest& request, const std::string& answer, bool trickles = false)
 		/// Reads the request, sends an answer without its end, and keeps the
 		/// connection until the client ends it, for 10 seconds at most. If
@@ -410,7 +420,7 @@ namespace
 		Poco::StreamCopier::copyToString(request.stream(), body);
 		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
 		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
-		const char letter = 'x';
+		constexpr char letter = 'x';
 		for (int i = 0; i < 500 && !socket.poll(Poco::Timespan(0, 20000), Poco::Net::Socket::SELECT_READ); ++i)
 		{
 			if (trickles) socket.sendBytes(&letter, 1);
@@ -599,8 +609,7 @@ namespace
 		Poco::Net::HTTPClientSession::connect(address);
 		Poco::Net::StreamSocket tunnel(address);
 		tunnel.setReceiveTimeout(getTimeout());
-		// With a small buffer, a part of a large request stays with the client.
-		tunnel.setSendBufferSize(65536);
+		tunnel.setSendBufferSize(SEND_BUFFER_SIZE);
 		attachSocket(tunnel);
 	}
 
@@ -2069,19 +2078,18 @@ void HTTPTest::testRefusedUpload()
 		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
 		const std::string answer("HTTP/1.1 413 Content Too Large\r\nContent-Length: 14\r\n\r\nAt most 100 KB");
 		socket.sendBytes(answer.data(), static_cast<int>(answer.size()));
-		(void) done.tryWait(10000);
+		(void) done.tryWait(MAX_WAIT_MILLISECONDS);
 		return true;
 	});
 	host.start();
 	HTTPClient client(Poco::URI(host.url()), [](const Poco::URI& uri)
 	{
-		// With a small buffer, a part of the request stays with the client.
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress(uri.getHost(), uri.getPort()));
-		socket.setSendBufferSize(65536);
+		socket.setSendBufferSize(SEND_BUFFER_SIZE);
 		return std::make_unique<Poco::Net::HTTPClientSession>(socket);
 	});
 	client.setTimeout(1s);
-	const std::string refusal = refusalOf(client, 1000000);
+	const std::string refusal = refusalOf(client, LARGE_REQUEST_SIZE);
 	done.set();
 	assertTrue(refusal.find("HTTP 413 Content Too Large: At most 100 KB") != std::string::npos);
 #endif
@@ -2293,8 +2301,8 @@ void HTTPTest::testConnectBoundedByTheTimeout()
 	const Poco::Clock start;
 	assertEqual(NOT_SENT, timeoutOf(client));
 	const std::chrono::microseconds elapsed(start.elapsed());
-	assertTrue(elapsed >= 270ms);
-	assertTrue(elapsed < 1500ms);
+	assertTrue(elapsed >= client.getTimeout()*9/10);
+	assertTrue(elapsed <= client.getTimeout()*5);
 }
 
 
@@ -2313,8 +2321,8 @@ void HTTPTest::testHandshakeBoundedByTheTimeout()
 	const Poco::Clock start;
 	assertEqual(NOT_SENT, timeoutOf(client));
 	const std::chrono::microseconds elapsed(start.elapsed());
-	assertTrue(elapsed >= 270ms);
-	assertTrue(elapsed < 1500ms);
+	assertTrue(elapsed >= client.getTimeout()*9/10);
+	assertTrue(elapsed <= client.getTimeout()*5);
 #endif
 }
 
@@ -2334,7 +2342,7 @@ void HTTPTest::testTunnelBoundedByTheTimeout()
 		const int count = host.requests();
 		if (count == 2) return false;
 		if (count < 4) answerInPart(request, "HTTP/1.1 200 OK\r\nX-Field: ", true);
-		else (void) done.tryWait(10000);
+		else (void) done.tryWait(MAX_WAIT_MILLISECONDS);
 		return true;
 	});
 	host.start();
@@ -2349,7 +2357,7 @@ void HTTPTest::testTunnelBoundedByTheTimeout()
 	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
 	client.setTimeout(300ms);
 	assertEqual(NO_REPLY, timeoutOf(client));
-	const std::string unread = timeoutOf(client, 1000000);
+	const std::string unread = timeoutOf(client, LARGE_REQUEST_SIZE);
 	done.set();
 	assertFalse(unread.empty());
 	assertTrue(start.elapsed() < 3 * Poco::Clock::resolution());
