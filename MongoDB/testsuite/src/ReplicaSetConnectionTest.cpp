@@ -2263,7 +2263,7 @@ void ReplicaSetConnectionTest::testScramRejectsLowIterationCount()
 	Database db("admin"s);
 	try
 	{
-		db.authenticate(connection, "alice"s, "secret"s, Database::AUTH_SCRAM_SHA256);
+		static_cast<void>(db.authenticate(connection, "alice"s, "secret"s, Database::AUTH_SCRAM_SHA256));
 		fail("authenticate must reject the iteration count"s);
 	}
 	catch (const Poco::ProtocolException& e)
@@ -2283,7 +2283,7 @@ void ReplicaSetConnectionTest::testScramRejectsForeignNonce()
 	connection.connect(server.address(), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
 	Database db("admin"s);
 	expectThrows<Poco::ProtocolException>(
-		[&]() { db.authenticate(connection, "alice"s, "secret"s, Database::AUTH_SCRAM_SHA256); },
+		[&]() { static_cast<void>(db.authenticate(connection, "alice"s, "secret"s, Database::AUTH_SCRAM_SHA256)); },
 		"authenticate must reject a nonce that does not extend the client nonce"s);
 	assertEqual(0, server.commandCount(OpMsgMessage::CMD_SASL_CONTINUE));
 }

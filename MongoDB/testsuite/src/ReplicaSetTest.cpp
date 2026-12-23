@@ -28,6 +28,7 @@
 #include <limits>
 #include <memory>
 #include <thread>
+#include <utility>
 #include <vector>
 #include "Poco/Exception.h"
 #include "Poco/MongoDB/Connection.h"
@@ -35,6 +36,7 @@
 #include "Poco/MongoDB/PoolableConnectionFactory.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
 #include "Poco/MongoDB/ReplicaSetPoolableConnectionFactory.h"
+#include "Poco/Net/NetException.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
@@ -1478,12 +1480,562 @@ void ReplicaSetTest::testReplicaSetURIToString()
 	uriWithAuth.setPassword("secret"s);
 	uriWithAuth.setDatabase("mydb"s);
 
-	std::string authUriString = uriWithAuth.toString();
+	std::string authUriString = uriWithAuth.toStringWithCredentials();
 
 	// Verify the URI contains the expected components
 	assertTrue(authUriString.find("admin:secret@") != std::string::npos);
 	assertTrue(authUriString.find("localhost:27017") != std::string::npos);
 	assertTrue(authUriString.find("/mydb") != std::string::npos);
+}
+
+
+void ReplicaSetTest::testReplicaSetURIToStringRedactsCredentials()
+{
+	ReplicaSetURI uri;
+	uri.addServer("db7.example:27017"s);
+	uri.setDatabase("shop"s);
+	assertEqual("mongodb://db7.example:27017/shop"s, uri.toString());
+	assertEqual(uri.toString(), uri.toStringWithCredentials());
+
+	uri.setPassword("zpass"s);
+	assertEqual("mongodb://db7.example:27017/shop"s, uri.toString());
+	assertEqual(uri.toString(), uri.toStringWithCredentials());
+
+	uri.setUsername("zuser"s);
+	assertEqual("mongodb://<redacted>:<redacted>@db7.example:27017/shop"s, uri.toString());
+	assertEqual("mongodb://zuser:zpass@db7.example:27017/shop"s, uri.toStringWithCredentials());
+
+	uri.setPassword(std::string());
+	assertEqual("mongodb://<redacted>@db7.example:27017/shop"s, uri.toString());
+	assertEqual("mongodb://zuser@db7.example:27017/shop"s, uri.toStringWithCredentials());
+	assertEqual("<redacted>"s, ReplicaSetURI(uri.toString()).username());
+}
+
+
+void ReplicaSetTest::testReplicaSetURIRoundTrip()
+{
+	const std::string username = "z@:/?#[]%,=user\xC3\xA9"s;
+	const std::string password = "p%41@:/?#[]%,=+ \xE2\x82\xAC"s;
+	const std::string database = "d@:?#[]%,=b"s;
+	const std::string authSource = "s@:/?#[]%,=&;+ c"s;
+
+	ReplicaSetURI uri;
+	uri.setServers({ "db7.example:27017"s, "[::1]:27018"s });
+	uri.setUsername(username);
+	uri.setPassword(password);
+	uri.setDatabase(database);
+	uri.setAuthSource(authSource);
+	uri.setAuthMechanism("SCRAM-SHA-1"s);
+	uri.setReplicaSet("rs0"s);
+	uri.setTLS(true);
+	uri.setSocketTimeoutMS(15000);
+	uri.setHeartbeatFrequencyMS(5000);
+
+	const ReplicaSetURI parsed(uri.toStringWithCredentials());
+	assertTrue(uri.servers() == parsed.servers());
+	assertEqual(username, parsed.username());
+	assertEqual(password, parsed.password());
+	assertEqual(database, parsed.database());
+	assertEqual(authSource, parsed.authSource());
+	assertEqual("SCRAM-SHA-1"s, parsed.authMechanism());
+	assertEqual("rs0"s, parsed.replicaSet());
+	assertTrue(parsed.tls());
+	assertEqual(15000u, parsed.socketTimeoutMS());
+	assertEqual(5000u, parsed.heartbeatFrequencyMS());
+	assertEqual(uri.toStringWithCredentials(), parsed.toStringWithCredentials());
+
+	uri.setReplicaSet("a&b%c#d+e"s);
+	assertTrue(uri.toStringWithCredentials().find("replicaSet=a%26b%25c%23d%2Be"s) != std::string::npos);
+	assertEqual("a&b%c#d+e"s, ReplicaSetURI(uri.toStringWithCredentials()).replicaSet());
+
+	uri.setAuthSource(std::string());
+	uri.setAuthMechanism(std::string());
+	assertTrue(uri.toStringWithCredentials().find("auth"s) == std::string::npos);
+
+	// The setter takes a name that parse() rejects.
+	uri.setDatabase("d/b"s);
+	assertTrue(uri.toStringWithCredentials().find("/d%2Fb?"s) != std::string::npos);
+	try
+	{
+		ReplicaSetURI rejected(uri.toStringWithCredentials());
+		fail("a database name with '/' must throw Poco::SyntaxException"s);
+	}
+	catch (const Poco::SyntaxException& e)
+	{
+		assertMessageEqual("Invalid auth database in the MongoDB URI"s, e.message());
+	}
+}
+
+
+void ReplicaSetTest::testReplicaSetURIParseReplacesCredentials()
+{
+	ReplicaSetURI uri("mongodb://zuser:zpass@db7.example:27017/shop?authSource=accounts&authMechanism=SCRAM-SHA-256"s);
+	assertEqual("accounts"s, uri.authSource());
+	assertEqual("SCRAM-SHA-256"s, uri.authMechanism());
+
+	uri.parse("mongodb://db8.example:27017/?authMechanism=PLAIN"s);
+	assertTrue(uri.username().empty());
+	assertTrue(uri.password().empty());
+	assertTrue(uri.authSource().empty());
+	assertTrue(uri.authMechanism().empty());
+	assertEqual("mongodb://db8.example:27017"s, uri.toStringWithCredentials());
+}
+
+
+void ReplicaSetTest::testReplicaSetURIFailedParseKeepsObject()
+{
+	const std::string text = "mongodb://zuser:zpass@db7.example:27017/shop"
+		"?replicaSet=rs0&connectTimeoutMS=5000&authSource=accounts&authMechanism=SCRAM-SHA-1"s;
+	ReplicaSetURI uri(text);
+	const std::string redacted = uri.toString();
+
+	const std::vector<std::pair<std::string, std::string>> rejected {
+		{ "mongodb://other:secret@db8.example:27018/store?replicaSet=rs1&connectTimeoutMS=7000&authSource=users&tls=yes"s, "Syntax error"s },
+		{ "mongodb://other:sec/ret@db8.example:27018/store"s, "Syntax error"s },
+		{ "mongodb://other:secret@db8.example:27018/store?replicaSet=rs1&heartbeatFrequencyMS=100"s, "Invalid argument"s }
+	};
+	for (const auto& [rejectedText, error]: rejected)
+	{
+		try
+		{
+			uri.parse(rejectedText);
+			fail("must throw: "s + rejectedText);
+		}
+		catch (const Poco::Exception& e)
+		{
+			assertEqual(error, std::string(e.name()));
+		}
+		assertEqual(1, static_cast<int>(uri.servers().size()));
+		assertEqual("db7.example:27017"s, uri.servers()[0]);
+		assertEqual("zuser"s, uri.username());
+		assertEqual("zpass"s, uri.password());
+		assertEqual("shop"s, uri.database());
+		assertEqual("rs0"s, uri.replicaSet());
+		assertEqual(5000u, uri.connectTimeoutMS());
+		assertEqual("accounts"s, uri.authSource());
+		assertEqual("SCRAM-SHA-1"s, uri.authMechanism());
+		assertFalse(uri.tls());
+		assertEqual(redacted, uri.toString());
+
+		ReplicaSetURI unused;
+		try
+		{
+			unused.parse(rejectedText);
+			fail("must throw: "s + rejectedText);
+		}
+		catch (const Poco::Exception& e)
+		{
+			assertEqual(error, std::string(e.name()));
+		}
+		assertTrue(unused.servers().empty());
+		assertTrue(unused.username().empty());
+		assertTrue(unused.password().empty());
+	}
+}
+
+
+namespace
+{
+	class RecordingSocketFactory: public Connection::SocketFactory
+		/// Records the arguments of createSocket() and throws ConnectionRefusedException.
+	{
+	public:
+		StreamSocket createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure) override;
+
+		[[nodiscard]] int calls() const;
+
+		[[nodiscard]] const std::string& lastHost() const;
+
+		[[nodiscard]] int lastPort() const;
+
+		[[nodiscard]] const Poco::Timespan& lastConnectTimeout() const;
+
+		[[nodiscard]] bool lastSecure() const;
+
+	private:
+		int _calls{0};
+		std::string _lastHost;
+		int _lastPort{0};
+		Poco::Timespan _lastConnectTimeout;
+		bool _lastSecure{false};
+	};
+
+
+	StreamSocket RecordingSocketFactory::createSocket(const std::string& host, int port, Poco::Timespan connectTimeout, bool secure)
+	{
+		++_calls;
+		_lastHost = host;
+		_lastPort = port;
+		_lastConnectTimeout = connectTimeout;
+		_lastSecure = secure;
+		throw ConnectionRefusedException("no connection in this test"s);
+	}
+
+
+	int RecordingSocketFactory::calls() const
+	{
+		return _calls;
+	}
+
+
+	const std::string& RecordingSocketFactory::lastHost() const
+	{
+		return _lastHost;
+	}
+
+
+	int RecordingSocketFactory::lastPort() const
+	{
+		return _lastPort;
+	}
+
+
+	const Poco::Timespan& RecordingSocketFactory::lastConnectTimeout() const
+	{
+		return _lastConnectTimeout;
+	}
+
+
+	bool RecordingSocketFactory::lastSecure() const
+	{
+		return _lastSecure;
+	}
+
+
+	struct RejectedURI
+	{
+		std::string text;
+			/// The URI without its scheme, unless stated otherwise.
+		std::vector<std::string> parts;
+			/// The texts of the URI that an exception must not contain.
+		std::string error;
+			/// The text of the exception.
+	};
+
+
+	struct AcceptedURI
+	{
+		std::string text;
+			/// The URI without its scheme.
+		std::string server = "db7.example";
+			/// The server of the ReplicaSetURI.
+		std::string host = "db7.example";
+			/// The host that the SocketFactory receives.
+		Poco::UInt16 port = 27017;
+			/// The port that the SocketFactory receives.
+		bool tls = false;
+		unsigned int connectTimeoutMS = 0;
+			/// 0: the URI does not set it.
+		std::string username{};
+		std::string password{};
+		std::string database{};
+		std::string replicaSet{};
+		std::string authMechanism{};
+		ReadPreference::Mode readPreference = ReadPreference::Primary;
+	};
+
+
+	const std::string URI_SCHEME("mongodb://");
+
+	const std::string SCHEME_ERROR("Unknown URI scheme: A MongoDB URI needs the scheme mongodb");
+	const std::string USER_INFO_ERROR("Syntax error: User name, password and database name of a MongoDB URI must be percent-encoded");
+	const std::string USER_NAME_ERROR("Syntax error: A MongoDB URI with credentials needs a user name");
+	const std::string URI_ERROR("Bad URI syntax: Invalid MongoDB URI");
+	const std::string HOST_ERROR("Syntax error: Invalid host in the MongoDB URI");
+	const std::string PORT_ERROR("Syntax error: Invalid port in the MongoDB URI");
+	const std::string NO_HOST_ERROR("Syntax error: A MongoDB URI needs a host");
+	const std::string SEVERAL_HOSTS_ERROR("Invalid argument: Connection::connect() needs a MongoDB URI with one host");
+	const std::string DATABASE_ERROR("Syntax error: Invalid auth database in the MongoDB URI");
+	const std::string OPTION_ERROR("Syntax error: Invalid option in the MongoDB URI");
+	const std::string OPTION_VALUE_ERROR("Syntax error: Invalid value of the MongoDB URI option ");
+	const std::string TLS_CONFLICT_ERROR("Syntax error: Conflicting values of the MongoDB URI options tls and ssl");
+	const std::string MECHANISM_WITHOUT_USER_ERROR("Syntax error: The MongoDB URI option authMechanism needs a user name");
+	const std::string NO_PASSWORD_ERROR("Invalid argument: MongoDB credentials need a password");
+	const std::string PASSWORD_ENCODING_ERROR("Not implemented: A non-ASCII MongoDB password needs the authentication mechanism SCRAM-SHA-1");
+}
+
+
+void ReplicaSetTest::testURIRejected()
+{
+	const auto checkText = [this](const RejectedURI& row, const Poco::Exception& e)
+	{
+		assertMessageEqual(row.error, e.displayText());
+		// POCO_ENABLE_TRACE appends a stack trace on a new line.
+		const std::string text = e.displayText().substr(0, e.displayText().find('\n'));
+		for (const auto& part: row.parts)
+			assertTrue(text.find(part) == std::string::npos);
+	};
+
+	const auto checkConnection = [&](const std::string& uri, const RejectedURI& row)
+	{
+		RecordingSocketFactory factory;
+		Connection connection;
+		try
+		{
+			connection.connect(uri, factory);
+			fail("Connection::connect() must throw: "s + uri);
+		}
+		catch (const Poco::Exception& e)
+		{
+			checkText(row, e);
+		}
+		assertEqual(0, factory.calls());
+	};
+
+	const auto checkReplicaSetURI = [&](const std::string& uri, const RejectedURI& row)
+	{
+		try
+		{
+			ReplicaSetURI replicaSetURI(uri);
+			fail("ReplicaSetURI must throw: "s + uri);
+		}
+		catch (const Poco::Exception& e)
+		{
+			checkText(row, e);
+		}
+	};
+
+	const std::vector<RejectedURI> rows {
+		// user information
+		{ "zuser@zmid:zpass@db7.example"s, { "zuser"s, "zmid"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser:zpass:zmid@db7.example"s, { "zuser"s, "zmid"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser%:zpass@db7.example"s, { "zuser"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser%zz:zpass@db7.example"s, { "zuser"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser:zpass%4@db7.example"s, { "zuser"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser\x01:zpass@db7.example"s, { "zuser"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "@db7.example"s, { "db7"s }, USER_NAME_ERROR },
+		{ ":zpass@db7.example"s, { "zpass"s, "db7"s }, USER_NAME_ERROR },
+		{ "zuser/zmid:zpass@db7.example/shop"s, { "zuser"s, "zmid"s, "zpass"s, "db7"s, "shop"s }, USER_INFO_ERROR },
+		{ "zuser/zmid:zpass@db7.example:27017"s, { "zuser"s, "zmid"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser:zpass/zmid@db7.example/shop"s, { "zuser"s, "zmid"s, "zpass"s, "db7"s, "shop"s }, USER_INFO_ERROR },
+		{ "zuser:zpass/zmid@db7.example"s, { "zuser"s, "zmid"s, "zpass"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser:zp/ss@db7.example:27017"s, { "zuser"s, "zp"s, "db7"s }, USER_INFO_ERROR },
+		{ "zuser:zpass?zmid@db7.example"s, { "zuser"s, "zmid"s, "zpass"s, "db7"s }, PORT_ERROR },
+		{ "zuser:123?zmid@db7.example"s, { "zuser"s, "123"s, "zmid"s, "db7"s }, OPTION_ERROR },
+
+		// database and query
+		{ "db7.example/shop@x"s, { "db7"s, "shop"s }, USER_INFO_ERROR },
+		{ "db7.example/shop%20x"s, { "db7"s, "shop"s }, DATABASE_ERROR },
+		{ "db7.example/shop$x"s, { "db7"s, "shop"s }, DATABASE_ERROR },
+		{ "db7.example/shop%2Fx"s, { "db7"s, "shop"s }, DATABASE_ERROR },
+		{ "db7.example/shop%5Cx"s, { "db7"s, "shop"s }, DATABASE_ERROR },
+		{ "db7.example/shop%22x"s, { "db7"s, "shop"s }, DATABASE_ERROR },
+		{ "db7.example/shop%zz"s, { "db7"s, "shop"s }, URI_ERROR },
+		{ "db7.example/?zname"s, { "db7"s, "zname"s }, OPTION_ERROR },
+		{ "db7.example/?=zvalue"s, { "db7"s, "zvalue"s }, OPTION_ERROR },
+		{ "db7.example/?tls=true;x"s, { "db7"s, "tls"s }, OPTION_ERROR },
+		{ "db7.example/?tls=true#x"s, { "db7"s, "true#x"s }, OPTION_VALUE_ERROR + "tls"s },
+
+		// options
+		{ "db7.example/?tls=yes"s, { "db7"s, "yes"s }, OPTION_VALUE_ERROR + "tls"s },
+		{ "db7.example/?tls=True"s, { "db7"s, "True"s }, OPTION_VALUE_ERROR + "tls"s },
+		{ "db7.example/?SSL=yes"s, { "db7"s, "SSL"s, "yes"s }, OPTION_VALUE_ERROR + "ssl"s },
+		{ "db7.example/?tls=true&ssl=false"s, { "db7"s, "true"s, "false"s }, TLS_CONFLICT_ERROR },
+		{ "db7.example/?tls=false&tls=&tls=true"s, { "db7"s, "true"s, "false"s }, TLS_CONFLICT_ERROR },
+		{ "db7.example/?appName=x;tls=true;ssl=false"s, { "db7"s, "appName"s, "true"s, "false"s }, TLS_CONFLICT_ERROR },
+		{ "db7.example/?connectTimeoutMS=abc"s, { "db7"s, "abc"s }, OPTION_VALUE_ERROR + "connectTimeoutMS"s },
+		{ "db7.example/?connectTimeoutMS=-2"s, { "db7"s, "-2"s }, OPTION_VALUE_ERROR + "connectTimeoutMS"s },
+		{ "db7.example/?connectTimeoutMS=12%"s, { "db7"s, "12"s }, URI_ERROR },
+		{ "db7.example/?connectTimeoutMS=+5"s, { "db7"s, "5"s }, OPTION_VALUE_ERROR + "connectTimeoutMS"s },
+		{ "db7.example/?connectTimeoutMS=1,000"s, { "db7"s, "1,000"s }, OPTION_VALUE_ERROR + "connectTimeoutMS"s },
+		{ "db7.example/?connectTimeoutMS=%205"s, { "db7"s, "5"s }, OPTION_VALUE_ERROR + "connectTimeoutMS"s },
+		{ "db7.example/?connectTimeoutMS=99999999999"s, { "db7"s, "999"s }, OPTION_VALUE_ERROR + "connectTimeoutMS"s },
+		{ "db7.example/?socketTimeoutMS=-2"s, { "db7"s, "-2"s }, OPTION_VALUE_ERROR + "socketTimeoutMS"s },
+		{ "db7.example/?authSource="s, { "db7"s }, OPTION_VALUE_ERROR + "authSource"s },
+		{ "zuser:zpass@db7.example/?authSource="s, { "zuser"s, "zpass"s, "db7"s }, OPTION_VALUE_ERROR + "authSource"s },
+		{ "zuser:zpass@db7.example/?authMechanism=PLAIN"s, { "zuser"s, "zpass"s, "db7"s, "PLAIN"s }, OPTION_VALUE_ERROR + "authMechanism"s },
+		{ "zuser:zpass@db7.example/?authMechanism="s, { "zuser"s, "zpass"s, "db7"s }, OPTION_VALUE_ERROR + "authMechanism"s },
+		{ "db7.example/?authMechanism=SCRAM-SHA-256"s, { "db7"s, "SCRAM"s }, MECHANISM_WITHOUT_USER_ERROR },
+
+		// host and port
+		{ ""s, {}, NO_HOST_ERROR },
+		{ "/shop"s, { "shop"s }, NO_HOST_ERROR },
+		{ "/shop%zz"s, { "shop"s }, NO_HOST_ERROR },
+		{ "zuser:zpass@"s, { "zuser"s, "zpass"s }, NO_HOST_ERROR },
+		{ ","s, { ","s }, NO_HOST_ERROR },
+		{ "zuser:zpass@,"s, { "zuser"s, "zpass"s }, NO_HOST_ERROR },
+		{ "db7.example:0"s, { "db7"s, "0"s }, PORT_ERROR },
+		{ "db7.example:65536"s, { "db7"s, "65536"s }, PORT_ERROR },
+		{ "db7.example:27x17"s, { "db7"s, "27x17"s }, PORT_ERROR },
+		{ "db7.example:"s, { "db7"s }, PORT_ERROR },
+		{ "db7.example::27017"s, { "db7"s, "27017"s }, PORT_ERROR },
+		{ "db7.example,db8.example::"s, { "db7"s, "db8"s }, PORT_ERROR },
+		{ "[::1]:"s, { "::1"s }, PORT_ERROR },
+		{ "[::1]:0"s, { "::1"s, "0"s }, PORT_ERROR },
+		{ "[::1]:27x17"s, { "::1"s, "27x17"s }, PORT_ERROR },
+		{ "[::1]zport"s, { "::1"s, "zport"s }, HOST_ERROR },
+		{ "[::1"s, { "::1"s }, HOST_ERROR },
+		{ ":27017"s, { "27017"s }, HOST_ERROR },
+		{ "db7.example:27017,:27017"s, { "db7"s, "27017"s }, HOST_ERROR },
+		{ "db7.example,:27017"s, { "db7"s, "27017"s }, HOST_ERROR },
+		{ "[]:27017"s, { "[]"s, "27017"s }, HOST_ERROR },
+		{ "[]"s, { "[]"s }, HOST_ERROR },
+		{ "db7\n.example"s, { "db7"s }, HOST_ERROR },
+		{ "db7\x7F.example"s, { "db7"s }, HOST_ERROR },
+		{ "db7.example:27017,db8\n.example:27017"s, { "db7"s, "db8"s }, HOST_ERROR },
+		{ "[::1\n]:27017"s, { "::1"s, "27017"s }, HOST_ERROR },
+		{ "db7.example#x/?tls=true"s, { "db7"s, "tls"s }, HOST_ERROR },
+		{ "db7.example#"s, { "db7"s }, HOST_ERROR },
+		{ "zuser:zpass@db7.example#x"s, { "zuser"s, "zpass"s, "db7"s }, HOST_ERROR },
+		{ "db7.example:27017,db8.example#x:27017"s, { "db7"s, "db8"s }, HOST_ERROR },
+		{ "[::1#]:27017"s, { "::1"s, "27017"s }, HOST_ERROR },
+
+		// options that only ReplicaSetURI uses
+		{ "db7.example/?readPreference=bogus"s, { "db7"s, "bogus"s }, OPTION_VALUE_ERROR + "readPreference"s },
+		{ "db7.example/?readPreference="s, { "db7"s }, OPTION_VALUE_ERROR + "readPreference"s },
+		{ "db7.example/?readPreference=bogus&tls=yes"s, { "db7"s, "bogus"s, "yes"s }, OPTION_VALUE_ERROR + "readPreference"s },
+		{ "db7.example/?heartbeatFrequencyMS=abc"s, { "db7"s, "abc"s }, OPTION_VALUE_ERROR + "heartbeatFrequencyMS"s },
+		{ "db7.example/?reconnectRetries=abc"s, { "db7"s, "abc"s }, OPTION_VALUE_ERROR + "reconnectRetries"s },
+		{ "db7.example/?reconnectRetries=-1"s, { "db7"s, "-1"s }, OPTION_VALUE_ERROR + "reconnectRetries"s },
+		{ "db7.example/?reconnectDelay=abc"s, { "db7"s, "abc"s }, OPTION_VALUE_ERROR + "reconnectDelay"s },
+		{ "db7.example/?lazyDiscovery=yes"s, { "db7"s, "yes"s }, OPTION_VALUE_ERROR + "lazyDiscovery"s },
+
+		// rejected before the rules of one reader are checked
+		{ "db7.example:27017,db8.example:27018/?tls=yes"s, { "db7"s, "db8"s, "yes"s }, OPTION_VALUE_ERROR + "tls"s },
+		{ "db7.example/?heartbeatFrequencyMS=100&tls=yes"s, { "db7"s, "100"s, "yes"s }, OPTION_VALUE_ERROR + "tls"s }
+	};
+	for (const auto& row: rows)
+	{
+		checkConnection(URI_SCHEME + row.text, row);
+		checkReplicaSetURI(URI_SCHEME + row.text, row);
+	}
+
+	// The text of these rows is the complete string.
+	const std::vector<RejectedURI> otherSchemes {
+		{ "mongodb+srv://db7.example"s, { "srv"s, "db7"s }, SCHEME_ERROR },
+		{ "mongodb+srv://zuser:zpass@db7.example"s, { "srv"s, "zuser"s, "zpass"s, "db7"s }, SCHEME_ERROR },
+		{ "mongodb+srv://zuser@zmid:zpass@db7.example"s, { "srv"s, "zuser"s, "zmid"s, "zpass"s, "db7"s }, SCHEME_ERROR },
+		{ "MONGODB://db7.example"s, { "MONGODB"s, "db7"s }, SCHEME_ERROR },
+		{ "mongodb:db7.example"s, { "db7"s }, SCHEME_ERROR },
+		{ "mongodb:/db7.example"s, { "db7"s }, SCHEME_ERROR },
+		{ "db7.example"s, { "db7"s }, SCHEME_ERROR },
+		{ "db7.example:27017"s, { "db7"s, "27017"s }, SCHEME_ERROR },
+		{ ""s, {}, SCHEME_ERROR }
+	};
+	for (const auto& row: otherSchemes)
+	{
+		checkConnection(row.text, row);
+		checkReplicaSetURI(row.text, row);
+	}
+
+	// ReplicaSetURI also holds credentials that SCRAM cannot use.
+	const std::vector<RejectedURI> incompleteCredentials {
+		{ "zuser@db7.example"s, { "zuser"s, "db7"s }, NO_PASSWORD_ERROR },
+		{ "zuser:@db7.example"s, { "zuser"s, "db7"s }, NO_PASSWORD_ERROR },
+		{ "zuser:zp%C3%A9ss@db7.example"s, { "zuser"s, "zp"s, "\xC3\xA9"s, "db7"s }, PASSWORD_ENCODING_ERROR },
+		{ "zuser:zp%C3%A9ss@db7.example/?authMechanism=SCRAM-SHA-256"s, { "zuser"s, "zp"s, "\xC3\xA9"s, "db7"s, "SHA-256"s }, PASSWORD_ENCODING_ERROR }
+	};
+	for (const auto& row: incompleteCredentials)
+	{
+		checkConnection(URI_SCHEME + row.text, row);
+		assertEqual("zuser"s, ReplicaSetURI(URI_SCHEME + row.text).username());
+	}
+
+	const std::vector<RejectedURI> severalHosts {
+		{ "db7.example,db8.example"s, { "db7"s, "db8"s }, SEVERAL_HOSTS_ERROR },
+		{ "db7.example:27017,db8.example:27018"s, { "db7"s, "db8"s, "2701"s }, SEVERAL_HOSTS_ERROR },
+		{ "[2001:db8::1],[2001:db8::2]:27018"s, { "2001"s, "27018"s }, SEVERAL_HOSTS_ERROR },
+		{ "zuser@db7.example,db8.example"s, { "zuser"s, "db7"s, "db8"s }, SEVERAL_HOSTS_ERROR }
+	};
+	for (const auto& row: severalHosts)
+	{
+		checkConnection(URI_SCHEME + row.text, row);
+		assertEqual(2, static_cast<int>(ReplicaSetURI(URI_SCHEME + row.text).servers().size()));
+	}
+
+	// Connection::connect() does not use the heartbeat frequency.
+	const RejectedURI shortHeartbeat { "db7.example/?heartbeatFrequencyMS=100"s, { "db7"s, "100"s },
+		"Invalid argument: heartbeatFrequencyMS must be at least 500 milliseconds per MongoDB SDAM specification"s };
+	checkReplicaSetURI(URI_SCHEME + shortHeartbeat.text, shortHeartbeat);
+	RecordingSocketFactory factory;
+	try
+	{
+		Connection connection(URI_SCHEME + shortHeartbeat.text, factory);
+		fail("the socket factory must be called"s);
+	}
+	catch (const ConnectionRefusedException&)
+	{
+	}
+	assertEqual(1, factory.calls());
+}
+
+
+void ReplicaSetTest::testURIAccepted()
+{
+	const std::vector<AcceptedURI> rows {
+		{ .text = "db7.example/shop%40x"s, .database = "shop@x"s },
+		{ .text = "db7.example/?appName=a@b"s },
+		{ .text = "db7.example/shop#x?tls=true"s, .tls = true, .database = "shop#x"s },
+		{ .text = "db7.example/?replicaSet=rs#0&tls=true"s, .tls = true, .replicaSet = "rs#0"s },
+		{ .text = "z%23user:zpass@db7.example"s, .username = "z#user"s, .password = "zpass"s },
+		{ .text = "z#user:zpass@db7.example"s, .username = "z#user"s, .password = "zpass"s },
+		{ .text = "zuser:p%2541ss+@db7.example"s, .username = "zuser"s, .password = "p%41ss+"s },
+		{ .text = "z%40%3A%2F%3F%23%5B%5D%25%2C%3D:p%40%3a%2f%3f%23%5b%5d%25%2c%3d@db7.example"s, .username = "z@:/?#[]%,="s, .password = "p@:/?#[]%,="s },
+		{ .text = "zuser:zp%C3%A9ss@db7.example/?authMechanism=SCRAM-SHA-1"s, .username = "zuser"s, .password = "zp\xC3\xA9ss"s, .authMechanism = "SCRAM-SHA-1"s },
+		{ .text = "db7.example/?TLS=true"s, .tls = true },
+		{ .text = "db7.example/?tls=true&ssl=true"s, .tls = true },
+		{ .text = "db7.example/?tls=true&ssl="s, .tls = true },
+		{ .text = "db7.example/?tls="s },
+		{ .text = "db7.example/?connectTimeoutMS="s },
+		{ .text = "db7.example/?connectTimeoutMS=7000&connectTimeoutMS="s, .connectTimeoutMS = 7000 },
+		{ .text = "db7.example/?connectTimeoutMS=8000&connecttimeoutms=7000"s, .connectTimeoutMS = 7000 },
+		{ .text = "db7.example/?ReplicaSet=rs0"s, .replicaSet = "rs0"s },
+		{ .text = "db7.example/?READPREFERENCE=secondary"s, .readPreference = ReadPreference::Secondary },
+		{ .text = "db7.example/?readPreference=nearest"s, .readPreference = ReadPreference::Nearest },
+		{ .text = "db7.example/?authMechanism=PLAIN"s },
+		{ .text = "db7.example/?a=1&&b=2"s },
+		{ .text = "db7.example/?connectTimeoutMS=1500;tls=true"s, .tls = true, .connectTimeoutMS = 1500 },
+		{ .text = "db7.example/?tls=true;retryWrites=true"s, .tls = true },
+		{ .text = "db7.example/?retryWrites=true%3Btls=true"s },
+		{ .text = "db7.example/?appName=a#b;tls=true"s, .tls = true },
+		{ .text = "[::1]"s, .server = "[::1]"s, .host = "::1"s },
+		{ .text = "[::1]:27017"s, .server = "[::1]:27017"s, .host = "::1"s },
+		{ .text = "db7.example:027017"s, .server = "db7.example:027017"s },
+		{ .text = "db7.example:27018"s, .server = "db7.example:27018"s, .port = 27018 },
+		{ .text = "DB7.Example"s, .server = "DB7.Example"s },
+		{ .text = "%2Ftmp%2FDb7.sock"s, .server = "%2Ftmp%2FDb7.sock"s, .host = "%2Ftmp%2FDb7.sock"s },
+		{ .text = "[2001:DB8::1]:27018"s, .server = "[2001:DB8::1]:27018"s, .host = "2001:db8::1"s, .port = 27018 },
+		{ .text = "db7.example,"s },
+		{ .text = ",db7.example"s },
+		{ .text = "db7.example:27018,"s, .server = "db7.example:27018"s, .port = 27018 },
+		{ .text = "db7.example/?heartbeatFrequencyMS=100&heartbeatFrequencyMS=1000"s },
+		{ .text = "db7.example/?connectTimeoutMS=1000&connectTimeoutMS=2000&replicaSet=rs1&replicaSet=rs2"s, .connectTimeoutMS = 2000, .replicaSet = "rs2"s }
+	};
+	for (const auto& row: rows)
+	{
+		const std::string uri = URI_SCHEME + row.text;
+		RecordingSocketFactory factory;
+		Connection connection;
+		try
+		{
+			connection.connect(uri, factory);
+			fail("the socket factory must be called: "s + uri);
+		}
+		catch (const ConnectionRefusedException&)
+		{
+		}
+		assertEqual(1, factory.calls());
+		assertEqual(row.host, factory.lastHost());
+		assertEqual(static_cast<int>(row.port), factory.lastPort());
+		assertEqual(row.tls, factory.lastSecure());
+		assertTrue(Poco::Timespan(static_cast<Poco::Timespan::TimeDiff>(row.connectTimeoutMS)*Poco::Timespan::MILLISECONDS) == factory.lastConnectTimeout());
+
+		const ReplicaSetURI replicaSetURI(uri);
+		assertEqual(1, static_cast<int>(replicaSetURI.servers().size()));
+		assertEqual(row.server, replicaSetURI.servers()[0]);
+		assertEqual(row.username, replicaSetURI.username());
+		assertEqual(row.password, replicaSetURI.password());
+		assertEqual(row.database, replicaSetURI.database());
+		assertEqual(row.replicaSet, replicaSetURI.replicaSet());
+		assertEqual(row.authMechanism, replicaSetURI.authMechanism());
+		assertEqual(static_cast<int>(row.readPreference), static_cast<int>(replicaSetURI.readPreference().mode()));
+		assertEqual(row.tls, replicaSetURI.tls());
+		const unsigned int connectTimeoutMS = row.connectTimeoutMS == 0 ? ReplicaSetURI::DEFAULT_CONNECT_TIMEOUT_MS : row.connectTimeoutMS;
+		assertEqual(connectTimeoutMS, replicaSetURI.connectTimeoutMS());
+	}
+
+	// The minimum of heartbeatFrequencyMS applies to the last instance.
+	assertEqual(1000u, ReplicaSetURI(URI_SCHEME + "db7.example/?heartbeatFrequencyMS=100&heartbeatFrequencyMS=1000"s).heartbeatFrequencyMS());
 }
 
 
@@ -1510,6 +2062,16 @@ void ReplicaSetTest::testReplicaSetURIModification()
 	assertEqual("rs1"s, uri.replicaSet());
 	assertEqual(static_cast<int>(ReadPreference::PrimaryPreferred), static_cast<int>(uri.readPreference().mode()));
 	assertEqual(20u, uri.reconnectRetries());
+
+	try
+	{
+		uri.setReadPreference("bogus"s);
+		fail("an unknown mode must throw Poco::InvalidArgumentException"s);
+	}
+	catch (const Poco::InvalidArgumentException&)
+	{
+	}
+	assertEqual(static_cast<int>(ReadPreference::PrimaryPreferred), static_cast<int>(uri.readPreference().mode()));
 
 	// Clear and reset servers
 	uri.clearServers();
@@ -2682,6 +3244,12 @@ CppUnit::Test* ReplicaSetTest::suite()
 	// ReplicaSetURI class tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIClass);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIToString);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIToStringRedactsCredentials);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIRoundTrip);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIParseReplacesCredentials);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIFailedParseKeepsObject);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testURIRejected);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testURIAccepted);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIModification);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetWithURIObject);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURILazyDiscovery);

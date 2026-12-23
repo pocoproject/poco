@@ -20,7 +20,6 @@
 
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/ReadPreference.h"
-#include "Poco/URI.h"
 #include <vector>
 #include <string>
 
@@ -68,8 +67,7 @@ public:
 	explicit ReplicaSetURI(const std::string& uri);
 		/// Creates a ReplicaSetURI by parsing the given MongoDB connection string.
 		///
-		/// Throws Poco::SyntaxException if the URI format is invalid.
-		/// Throws Poco::UnknownURISchemeException if the scheme is not "mongodb".
+		/// Throws the exceptions of parse().
 
 	~ReplicaSetURI();
 		/// Destroys the ReplicaSetURI.
@@ -103,7 +101,10 @@ public:
 
 	void setReadPreference(const std::string& mode);
 		/// Sets the read preference from a string mode.
-		/// Valid modes: primary, primaryPreferred, secondary, secondaryPreferred, nearest
+		/// Valid modes: primary, primaryPreferred, secondary, secondaryPreferred, nearest.
+		/// The mode is not case-sensitive.
+		///
+		/// Throws Poco::InvalidArgumentException for any other mode.
 
 	[[nodiscard]] unsigned int connectTimeoutMS() const;
 		/// Returns the connection timeout in milliseconds.
@@ -171,23 +172,69 @@ public:
 	void setPassword(const std::string& password);
 		/// Sets the password.
 
+	[[nodiscard]] std::string authSource() const;
+		/// Returns the database that authentication uses (option authSource),
+		/// or empty string if not set.
+
+	void setAuthSource(const std::string& database);
+		/// Sets the database that authentication uses. An empty name clears the option.
+
+	[[nodiscard]] std::string authMechanism() const;
+		/// Returns the authentication mechanism (option authMechanism),
+		/// or empty string if not set.
+
+	void setAuthMechanism(const std::string& mechanism);
+		/// Sets the authentication mechanism. An empty name clears the option.
+
 	// URI generation
 	[[nodiscard]] std::string toString() const;
 		/// Generates a MongoDB connection string from the current configuration.
 		/// Format: mongodb://[username:password@]host1:port1[,host2:port2,...][/database][?options]
+		///
+		/// Writes "<redacted>" in place of the user name and of the password. With
+		/// credentials, the string is a text for display and logs and not for parse(),
+		/// which takes the marker as the user name.
+		///
+		/// Throws Poco::InvalidArgumentException if no servers are set.
+
+	[[nodiscard]] std::string toStringWithCredentials() const;
+		/// Generates the connection string with user name and password.
+		///
+		/// The string is percent-encoded where needed. For a configuration that parse()
+		/// accepts, parse() reads it back to the same configuration.
+		///
+		/// Throws Poco::InvalidArgumentException if no servers are set.
 
 	// Parsing
 	void parse(const std::string& uri);
 		/// Parses a MongoDB connection string and updates the configuration.
 		///
-		/// Throws Poco::SyntaxException if the URI format is invalid,
-		/// lazyDiscovery, tls or ssl is neither "true" nor "false", or tls and
-		/// ssl are given with different values.
-		/// Throws Poco::UnknownURISchemeException if the scheme is not "mongodb".
+		/// Replaces the servers, the database, the user name, the password, authSource
+		/// and authMechanism; another option keeps its value if the URI does not set it.
+		/// Options are separated by '&' or ';'; their names are not case-sensitive, and a
+		/// ';' of a value is percent-encoded. User name, password and database are
+		/// percent-decoded, and a '#' does not start a fragment. Unknown options are
+		/// ignored, and so are an integer or boolean option with an empty value and an
+		/// authMechanism other than "SCRAM-SHA-256" and "SCRAM-SHA-1" in a URI without a
+		/// user name.
+		///
+		/// After an exception the object is unchanged. The text of the exception contains
+		/// no part of the URI. Throws:
+		///
+		///   - Poco::UnknownURISchemeException if the URI does not start with "mongodb://",
+		///     in lower case.
+		///   - Poco::SyntaxException if the URI format is invalid, which includes
+		///     user information that is not percent-encoded, an '@' in the database name
+		///     that is not percent-encoded, an empty host or one with a control character
+		///     or a '#', a port that is not a number from 1 to 65535, an option without '='
+		///     and an invalid value of an option; if tls and ssl have different values; or
+		///     for a SCRAM authMechanism without a user name.
+		///   - Poco::InvalidArgumentException for a heartbeatFrequencyMS below
+		///     MIN_HEARTBEAT_FREQUENCY_MS.
 
 private:
-	void parseOptions(const Poco::URI::QueryParameters& params);
-		/// Parses query parameters from a QueryParameters collection.
+	[[nodiscard]] std::string buildURI(const std::string& username, const std::string& password) const;
+		/// Builds the connection string with the given percent-encoded user name and password.
 
 	std::string buildQueryString() const;
 		/// Builds the query string from current configuration options.
@@ -208,6 +255,8 @@ private:
 	std::string _database;
 	std::string _username;
 	std::string _password;
+	std::string _authSource;
+	std::string _authMechanism;
 };
 
 

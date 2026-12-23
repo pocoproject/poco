@@ -446,6 +446,46 @@ members are removed. The breaking changes below say what to write instead.
     (<*MSG_MORE_TO_COME*> is set), as it gets no reply; <*ReplicaSetConnection*> does the same. Call
     <*setAcknowledgedRequest(true)*>, <*setCommandName()*> or <*clear()*> to send the message again
     with a reply, <*clear()*> for a message made with the flag.
+  - <*Poco::MongoDB::Database::authenticate()*>:
+    - Without a method, and for a URI without <*authMechanism*>, it uses the mechanism that the
+      server reports for the user, SCRAM-SHA-256 if it is listed and SCRAM-SHA-1 otherwise, with one
+      more round trip. Pass <*Database::AUTH_SCRAM_SHA256*> to use this mechanism without asking the
+      server.
+    - It returns false only for rejected credentials and throws <*ProtocolException*>, with the
+      message and the code of the server, for any other error reply, for example when the user has
+      no credentials for the method. <*Connection::connect(uri)*> and a pool factory with a URI pass
+      the exception on. The function has the attribute <*nodiscard*>.
+    - It escapes the characters <*,*> and <*=*> of a user name. Pass the name as it is, not escaped.
+  - <*Poco::MongoDB::Connection::connect(uri)*> and <*ReplicaSetURI*> apply these rules of the
+    connection string format of MongoDB:
+    - The URI starts with <*mongodb://*>, in lower case. Any other text throws
+      <*UnknownURISchemeException*>.
+    - User name and password are percent-decoded: <*p%41ss*> is <*pAss*>, and a literal <*%*> is
+      written <*%25*>. <*ReplicaSetURI::username()*> and <*password()*> return the decoded text.
+      An unencoded <*@*>, a second <*:*>, an invalid <*%*> and a missing user name before <*@*>
+      throw.
+    - An <*@*> in the database name that is not percent-encoded throws. A <*#*> is a character of
+      the user name, the password, the database name or an option, not the start of a fragment;
+      in a host it throws.
+    - A database name with <*/*>, <*\*>, a space, <*"*> or <*$*> throws, and so does an option
+      without <*=*>.
+    - The names of options are read without case: <*TLS=true*> is read as <*tls=true*> and
+      <*ConnectTimeoutMS=1500*> as <*connectTimeoutMS=1500*>. <*;*> separates options as <*&*>
+      does: a <*;*> of a value is written <*%3B*>.
+    - <*tls*> and <*ssl*> must be <*true*> or <*false*> and must have the same value. The integer
+      options have only decimal digits. An empty <*authSource*>, an unknown or empty
+      <*readPreference*>, an <*authMechanism*> that is not supported in a URI with a user name, and a
+      SCRAM mechanism in a URI without one throw <*SyntaxException*>.
+    - <*Connection::connect(uri)*> throws before a socket is created, also for a URI without a host,
+      for several hosts, for a user name without a password, and for a password that is not ASCII
+      without <*authMechanism=SCRAM-SHA-1*>. It also checks the values of the options that only
+      <*ReplicaSetURI*> uses.
+    - A host is not empty and has no control character, and its port is a number from 1 to 65535; a
+      service name and an empty port are not valid, nor is text between the <*]*> of an IPv6 address
+      and the port. An empty item of the host list is ignored.
+    - The texts of the exceptions are fixed and contain no part of the URI.
+  - <*Poco::MongoDB::ReplicaSetURI::toString()*> writes <*<redacted>*> in place of the user name and
+    of the password. Use <*toStringWithCredentials()*> for a text that is parsed again.
   - GH #5884 <*Poco::Net::IPAddress*> and <*Poco::Net::SocketAddress*> hold the address in the object.
     The classes <*Poco::Net::Impl::IPAddressImpl*>, <*SocketAddressImpl*>, <*IPv4SocketAddressImpl*>
     and <*IPv6SocketAddressImpl*> are removed, and the remaining classes of <*Poco::Net::Impl*> are
@@ -607,6 +647,11 @@ members are removed. The breaking changes below say what to write instead.
     three in <*killCursors*>. Both name the collection of the namespace that the server reports for
     the cursor, so that a cursor of a command without a collection, such as <*listCollections*>, is
     read to its end.
+  - <*Poco::MongoDB::Connection::connect(uri)*> supports the option <*authSource*> and closes the
+    connection if the authentication does not succeed. <*Poco::MongoDB::ReplicaSetURI*> has accessors
+    for <*authSource*> and <*authMechanism*>, percent-encodes user name, password, database and the
+    replica set name when it writes them, and <*parse()*> leaves the object unchanged when it throws.
+    Both ignore an integer or boolean option with an empty value.
   - PR #5900 <*Poco::icompare()*> and <*Poco::UTF8::icompare()*> limit a length to the end of the
     string also when the position is above 0, so that <*std::string::npos*> compares up to the
     end, as in <*std::string::compare()*>.

@@ -88,13 +88,29 @@ The URI has the form
 
   - Every host needs its port. A host without one, or one that cannot be resolved, is left out; if
     no host is left, <[ReplicaSet]> throws <[Poco::InvalidArgumentException]>.
+    An empty host, as in <*:27017*>, a host with a control character or a <*#*>, and a port that
+    is not a number from 1 to 65535, throw <[Poco::SyntaxException]>.
   - <[ReplicaSet]> rounds the times up to whole seconds.
-  - <[ReplicaSet]> does not use the user name, the password and the database.
-  - <*lazyDiscovery*>, <*tls*> and <*ssl*> take <*true*> or <*false*>. Another value, or <*tls*>
-    and <*ssl*> with different values, throws <[Poco::SyntaxException]>.
-  - Options that are not in the table are ignored without an error, among them <*authSource*>,
-    <*readPreferenceTags*> and <*maxStalenessSeconds*>.
-  - <*mongodb+srv*> throws <[Poco::UnknownURISchemeException]>.
+  - <[ReplicaSetURI]> reads the user name, the password, the database, <*authSource*> and
+    <*authMechanism*>. <[ReplicaSet]> does not use them. An empty <*authSource*>, credentials
+    without a user name, an <*authMechanism*> that is not supported in a URI with a user name,
+    and a SCRAM mechanism in a URI without one throw <[Poco::SyntaxException]>. Another
+    <*authMechanism*> in a URI without a user name is ignored.
+  - The characters <*@*>, <*:*>, <*/*>, <*?*> and <*%*> of a user name or a password must be
+    percent-encoded, and so must an <*@*> in the database name. A <*#*> does not start a
+    fragment: it is a character of the user name, the password, the database name or an option.
+  - <*lazyDiscovery*>, <*tls*> and <*ssl*> take <*true*> or <*false*>, the integer options only
+    decimal digits. Another value throws <[Poco::SyntaxException]>. One of these options with an
+    empty value is ignored.
+  - An unknown or empty <*readPreference*> throws <[Poco::SyntaxException]>.
+  - Options are separated by <*&*> or <*;*>; their names are not case-sensitive, and a <*;*> of a
+    value is percent-encoded. If an option is given more than once, its last value applies, except
+    that values of <*tls*> and <*ssl*> that are not all equal throw <[Poco::SyntaxException]>.
+    Options that are not in the table are ignored without an error, among them
+    <*readPreferenceTags*> and <*maxStalenessSeconds*>. An option without <*=*> throws
+    <[Poco::SyntaxException]>.
+  - The URI starts with <*mongodb://*>, in lower case. Any other text, such as <*mongodb+srv://*>,
+    throws <[Poco::UnknownURISchemeException]>.
 
 <[ReplicaSetURI]> gives access to the parts of a URI and writes the changed URI:
 
@@ -114,9 +130,25 @@ The URI has the form
 
 <[toString()]> leaves out options with their default values. For a read preference other than
 <[Primary]> that has tags or a maximum staleness, it writes a value of <*readPreference*> that
-<[ReplicaSetURI]> does not accept. An unknown read preference, a heartbeat interval below 500 ms
-and <[toString()]> of a URI without servers throw <[Poco::InvalidArgumentException]>. User names
-and passwords are read and written without percent-encoding.
+<[ReplicaSetURI]> does not accept. <[setReadPreference()]> with an unknown mode, a heartbeat
+interval below 500 ms and <[toString()]> of a URI without servers throw
+<[Poco::InvalidArgumentException]>. The text of an exception for a URI contains no part of it, and
+<[parse()]> leaves the object unchanged when it throws.
+
+<[username()]>, <[password()]> and <[database()]> return decoded text, and their setters take plain
+text. <[toString()]> writes <*<redacted>*> in place of the user name and of the password: with
+credentials, the text is for display and logs, not for <[parse()]> or a <[ReplicaSet]>.
+<[toStringWithCredentials()]> writes them percent-encoded, so that <[parse()]> reads the same
+configuration:
+
+    ReplicaSetURI uri("mongodb://app%40example:secret@mongo1:27017/shop");
+    std::string username = uri.username();              // "app@example"
+
+    std::string text = uri.toString();
+    // mongodb://<redacted>:<redacted>@mongo1:27017/shop
+
+    std::string uriText = uri.toStringWithCredentials();
+    // mongodb://app%40example:secret@mongo1:27017/shop
 
 
 !!!Read Preferences

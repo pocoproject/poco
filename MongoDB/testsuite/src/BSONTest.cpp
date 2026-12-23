@@ -1262,8 +1262,8 @@ void BSONTest::testAuthSCRAM256RejectsNonAscii()
 
 	try
 	{
-		db.authenticate(conn, "alice", nonAsciiPassword,
-			Poco::MongoDB::Database::AUTH_SCRAM_SHA256);
+		static_cast<void>(db.authenticate(conn, "alice", nonAsciiPassword,
+			Poco::MongoDB::Database::AUTH_SCRAM_SHA256));
 		failmsg("expected NotImplementedException on non-ASCII password");
 	}
 	catch (const Poco::NotImplementedException&)

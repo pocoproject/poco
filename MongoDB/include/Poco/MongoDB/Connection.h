@@ -122,22 +122,49 @@ public:
 		///
 		///     mongodb://<user>:<password>@hostname.com:<port>/database-name?options
 		///
-		/// The following options are supported:
+		/// The URI starts with "mongodb://", in lower case, and names one host.
+		/// The user name, the password and the database name are percent-decoded.
+		/// Characters of the user name and the password that have a meaning in a
+		/// URI, among them '@', ':', '/', '?' and '%', must be percent-encoded, and
+		/// so must an '@' in the database name. A '#' does not start a fragment and
+		/// is not valid in the host. A database name must not contain '/', '\', a
+		/// space, '"' or '$'. The default port is 27017.
 		///
-		///   - tls (or ssl, historical alias): If true, a custom SocketFactory
+		/// The following options are supported, separated by '&' or ';'. Their names are
+		/// not case-sensitive, and a ';' of a value is percent-encoded:
+		///
+		///   - tls (or ssl, historical alias): "true" or "false". If true, a custom SocketFactory
 		///     subclass creating a SecureStreamSocket must be supplied. "tls"
 		///     is the canonical option name since MongoDB 4.2; "ssl" remains
 		///     accepted as a synonym.
 		///   - connectTimeoutMS: Socket connection timeout in milliseconds.
 		///   - socketTimeoutMS: Socket send/receive timeout in milliseconds.
-		///   - authMechanism: "SCRAM-SHA-256" (default) or "SCRAM-SHA-1".
+		///   - authSource: The database that authentication uses. The default is the
+		///     database of the URI, or "admin" if the URI has none.
+		///   - authMechanism: "SCRAM-SHA-256" or "SCRAM-SHA-1". The default is the
+		///     mechanism that the server reports for the user. Another value is
+		///     ignored in a URI without a user name.
 		///
-		/// Unknown options are silently ignored.
+		/// The values of the options that only ReplicaSetURI uses, such as
+		/// readPreference, are checked and have no effect. Unknown options, and an
+		/// integer or boolean option with an empty value, are silently ignored.
 		///
-		/// Will also attempt to authenticate using the specified credentials,
-		/// using Database::authenticate().
+		/// If the URI has a user name, authenticates with Database::authenticate().
+		/// The connection is closed if authentication does not succeed.
 		///
-		/// Throws a Poco::NoPermissionException if authentication fails.
+		/// The URI is checked before the socket is created; the text of an exception
+		/// that rejects it contains no part of the URI. Throws:
+		///
+		///   - Poco::UnknownURISchemeException if the URI does not start with "mongodb://".
+		///   - Poco::SyntaxException if the URI, its user information or the value of
+		///     an option is not valid, for an option without '=', if tls and ssl have
+		///     different values, or for a SCRAM authMechanism without a user name.
+		///   - Poco::InvalidArgumentException if the URI names several hosts, or if a user
+		///     name is given without a password.
+		///   - Poco::NotImplementedException for a password that is not ASCII, unless
+		///     authMechanism is "SCRAM-SHA-1".
+		///   - Poco::NoPermissionException if the server rejects the credentials.
+		///   - The exceptions of the SocketFactory and of Database::authenticate().
 
 	void connect(const std::string& host, int port);
 		/// Connects to the given MongoDB server.
@@ -206,6 +233,10 @@ protected:
 	void connect();
 
 private:
+	void authenticate(const std::string& database, const std::string& username, const std::string& password, const std::string& mechanism);
+		/// Authenticates with Database::authenticate() against the database, "admin" if
+		/// it is empty. Throws Poco::NoPermissionException if the credentials are rejected.
+
 	void writeRequest(OpMsgMessage& request);
 		/// Writes the request; closes the connection and throws IOException if it cannot be sent.
 
