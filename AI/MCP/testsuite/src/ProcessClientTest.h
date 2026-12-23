@@ -1,6 +1,8 @@
 //
 // ProcessClientTest.h
 //
+// Definition of the ProcessClientTest class, the tests of the ProcessClient.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,13 +15,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class ProcessClientTest: public CppUnit::TestCase
 {
 public:
 	ProcessClientTest() = delete;
-	ProcessClientTest(const std::string& name);
+	explicit ProcessClientTest(const std::string& name);
 	~ProcessClientTest() override;
 
 	void testRoundTrip();

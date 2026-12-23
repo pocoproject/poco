@@ -436,7 +436,7 @@ void EnvelopeTest::testParseMessage()
 void EnvelopeTest::testWriteMessageFailure()
 {
 	// A stream keeps a failure in its state, or throws by itself.
-	const std::ios::iostate masks[] = {std::ios::goodbit, std::ios::badbit | std::ios::failbit};
+	constexpr std::ios::iostate masks[] = {std::ios::goodbit, std::ios::badbit | std::ios::failbit};
 	for (const std::ios::iostate mask: masks)
 	{
 		FailingBuf buf;

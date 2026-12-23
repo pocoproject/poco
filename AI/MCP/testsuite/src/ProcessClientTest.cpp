@@ -12,9 +12,9 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCP/ProcessClient.h"
-#include "Poco/AI/MCP/MCPException.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Clock.h"
 #include "Poco/Path.h"
 #include "Poco/File.h"
 #include "Poco/NumberParser.h"
@@ -31,7 +31,6 @@
 #include <string>
 #include <vector>
 #if defined(POCO_OS_FAMILY_UNIX)
-#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <sys/wait.h>
@@ -46,6 +45,32 @@ using namespace std::chrono_literals;
 
 namespace
 {
+	constexpr Poco::Timestamp::TimeDiff DEADLINE = 10 * Poco::Timestamp::resolution();
+		/// What a test waits for comes within this time.
+
+	constexpr std::chrono::milliseconds SHORT_GRACE = 200ms;
+		/// A grace period that may run out.
+
+	constexpr std::chrono::milliseconds INTERRUPT_GRACE = 300ms;
+		/// One that runs out, and is long enough for the server to end on the
+		/// termination request that follows.
+
+	constexpr std::chrono::milliseconds LONG_GRACE = 20s;
+		/// One in which the server reads all that waits for it, and ends.
+
+	constexpr std::chrono::milliseconds SHORT_TIMEOUT = 100ms;
+		/// A timeout that runs out while the server is busy.
+
+	constexpr std::chrono::milliseconds WRITE_TIMEOUT = 200ms;
+		/// One that runs out while a request is being written.
+
+	constexpr std::chrono::milliseconds LONG_TIMEOUT = 30s;
+		/// One that the server keeps, also when it is still busy at first.
+
+	constexpr int BUSY_MILLISECONDS = 3000;
+		/// How long the server is busy, and reads nothing.
+
+
 #if defined(POCO_OS_FAMILY_UNIX)
 	class PipeSignalLetThrough
 		/// Lets SIGPIPE through to the calling thread while it lives.
@@ -119,7 +144,7 @@ namespace
 		/// that the system or another process collects.
 	{
 		const Poco::Timestamp waiting;
-		while (Poco::Process::isRunning(pid) && waiting.elapsed() < 10 * Poco::Timestamp::resolution())
+		while (Poco::Process::isRunning(pid) && waiting.elapsed() < DEADLINE)
 		{
 			Poco::Thread::sleep(20);
 		}
@@ -154,7 +179,7 @@ namespace
 		const Poco::Timestamp waiting;
 		while (!Poco::File(path).exists())
 		{
-			if (waiting.isElapsed(10 * Poco::Timestamp::resolution())) return false;
+			if (waiting.isElapsed(DEADLINE)) return false;
 			Poco::Thread::sleep(10);
 		}
 		return true;
@@ -241,7 +266,7 @@ void ProcessClientTest::testTimeout()
 	{
 	}
 	// The next call gets its own reply, not the late one.
-	client.setTimeout(30s);
+	client.setTimeout(LONG_TIMEOUT);
 	assertEqual(std::string("after the timeout"), text(client.callTool("echo", args("message", "after the timeout"))));
 }
 
@@ -290,7 +315,7 @@ void ProcessClientTest::testWriteToEndedServer()
 	// still go into the pipe, and the call fails as the server has ended.
 	bool refused = false;
 	const Poco::Timestamp writing;
-	while (!refused && writing.elapsed() < 10 * Poco::Timestamp::resolution())
+	while (!refused && writing.elapsed() < DEADLINE)
 	{
 		try
 		{
@@ -316,12 +341,12 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	ProcessClient::Params params;
 	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
 	ProcessClient client(serverPath(), std::vector<std::string>(), params);
-	client.setGracePeriod(20s);
+	client.setGracePeriod(LONG_GRACE);
 	// While the server sleeps it reads nothing.
-	client.setTimeout(100ms);
+	client.setTimeout(SHORT_TIMEOUT);
 	try
 	{
-		(void) client.callTool("sleep", args("ms", 3000));
+		(void) client.callTool("sleep", args("ms", BUSY_MILLISECONDS));
 		fail("a call without a reply in time must time out");
 	}
 	catch (const Poco::TimeoutException&)
@@ -329,7 +354,7 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	}
 	// More than a pipe holds, so the line is still being written when the
 	// call times out.
-	client.setTimeout(200ms);
+	client.setTimeout(WRITE_TIMEOUT);
 	for (const std::string& message: {std::string(1024 * 1024, 'x'), std::string("queued")})
 	{
 		try
@@ -343,7 +368,7 @@ void ProcessClientTest::testWriteTimeoutCancels()
 	}
 	// The next call goes out after the cancel, and gets its own reply once
 	// the server has read the rest of the request.
-	client.setTimeout(30s);
+	client.setTimeout(LONG_TIMEOUT);
 	assertEqual(std::string("after"), text(client.callTool("echo", args("message", "after"))));
 	assertEqual(0, client.close());
 
@@ -390,7 +415,7 @@ void ProcessClientTest::testServerEndsAndPipesStayOpen()
 		Poco::TemporaryFile lingering;
 		ProcessClient client(serverPath(), {"--leave", lingering.path()});
 		client.setTimeout(10s);
-		client.setGracePeriod(200ms);
+		client.setGracePeriod(SHORT_GRACE);
 		bool failed = false;
 		try
 		{
@@ -462,7 +487,7 @@ void ProcessClientTest::testStubbornServerIsKilled()
 	std::vector<std::string> arguments;
 	arguments.push_back("--stubborn");
 	ProcessClient client(serverPath(), arguments);
-	client.setGracePeriod(200ms);
+	client.setGracePeriod(SHORT_GRACE);
 	assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
 	const Poco::Process::PID pid = client.id();
 	(void) client.close();
@@ -477,7 +502,7 @@ void ProcessClientTest::testLongestGracePeriod()
 	ProcessClient client(serverPath(), std::vector<std::string>());
 	client.setGracePeriod(std::chrono::milliseconds::max());
 	assertTrue(client.getGracePeriod() == std::chrono::milliseconds::max());
-	client.setTimeout(100ms);
+	client.setTimeout(SHORT_TIMEOUT);
 	try
 	{
 		(void) client.callTool("sleep", args("ms", 500));
@@ -506,7 +531,7 @@ void ProcessClientTest::testTerminationRequest()
 	// A server that does not end at the end of its input ends on the
 	// termination request, with its own exit code.
 	ProcessClient client(serverPath(), mode("--interruptible"));
-	client.setGracePeriod(300ms);
+	client.setGracePeriod(INTERRUPT_GRACE);
 	assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
 	const Poco::Process::PID pid = client.id();
 	assertEqual(42, client.close());
@@ -537,7 +562,7 @@ void ProcessClientTest::testServerCollectedElsewhere()
 	// process group, where a process the server started still runs.
 #if defined(POCO_OS_FAMILY_UNIX)
 	ProcessClient client(serverPath(), std::vector<std::string>());
-	client.setGracePeriod(200ms);
+	client.setGracePeriod(SHORT_GRACE);
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
 	const Poco::Process::PID pid = client.id();
 	Poco::Process::kill(pid);
@@ -563,7 +588,7 @@ void ProcessClientTest::testIgnoredChildSignal()
 	for (const std::string argument: {"", "--stubborn"})
 	{
 		ProcessClient client(serverPath(), mode(argument));
-		client.setGracePeriod(200ms);
+		client.setGracePeriod(SHORT_GRACE);
 		assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
 		const Poco::Process::PID pid = client.id();
 		assertEqual(-1, client.close());
@@ -712,7 +737,7 @@ void ProcessClientTest::testServerStopsReading()
 	// grace period only.
 	ProcessClient client(serverPath(), std::vector<std::string>());
 	client.setTimeout(500ms);
-	client.setGracePeriod(300ms);
+	client.setGracePeriod(INTERRUPT_GRACE);
 	try
 	{
 		(void) client.callTool("sleep", args("ms", 60000));
@@ -730,11 +755,11 @@ void ProcessClientTest::testServerStopsReading()
 	catch (const Poco::TimeoutException&)
 	{
 	}
-	assertTrue(writing.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertTrue(writing.elapsed() < DEADLINE);
 	const Poco::Process::PID pid = client.id();
 	const Poco::Timestamp closing;
 	(void) client.close();
-	assertTrue(closing.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertTrue(closing.elapsed() < DEADLINE);
 	assertTrue(!Poco::Process::isRunning(pid));
 }
 
@@ -749,11 +774,11 @@ void ProcessClientTest::testCloseWhileWriting()
 	ProcessClient::Params params;
 	params.env["MCP_TEST_INPUT_LOG"] = inputLog.path();
 	ProcessClient client(serverPath(), std::vector<std::string>(), params);
-	client.setGracePeriod(20s);
-	client.setTimeout(200ms);
+	client.setGracePeriod(LONG_GRACE);
+	client.setTimeout(WRITE_TIMEOUT);
 	try
 	{
-		(void) client.callTool("sleep", args("ms", 3000));
+		(void) client.callTool("sleep", args("ms", BUSY_MILLISECONDS));
 		fail("a call without a reply in time must time out");
 	}
 	catch (const Poco::TimeoutException&)
@@ -809,7 +834,7 @@ void ProcessClientTest::testOverlappingClose()
 {
 	// The server ends after a grace period, in which the second close() comes.
 	ProcessClient client(serverPath(), mode("--interruptible"));
-	client.setGracePeriod(300ms);
+	client.setGracePeriod(INTERRUPT_GRACE);
 	assertEqual(std::string("x"), text(client.callTool("echo", args("message", "x"))));
 	int first = 0;
 	Poco::Thread closing;
@@ -859,11 +884,11 @@ void ProcessClientTest::testProcessKeepsOutputOpen()
 	// does not end on the termination request. On POSIX platforms it ends
 	// with the server's group; where it does not, close() still returns.
 	ProcessClient client(serverPath(), mode("--stubborn"));
-	client.setGracePeriod(200ms);
+	client.setGracePeriod(SHORT_GRACE);
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn"))));
 	const Poco::Timestamp closing;
 	(void) client.close();
-	assertTrue(closing.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertTrue(closing.elapsed() < DEADLINE);
 #if defined(POCO_OS_FAMILY_UNIX)
 	// Killed with the group, it is reaped by whichever process adopted it.
 	assertTrue(hasEnded(lingering));
@@ -878,11 +903,11 @@ void ProcessClientTest::testProcessOutlivesServer()
 	// A process of a group of its own keeps the standard output of the server
 	// open past the server: close() returns, and that process runs on.
 	ProcessClient client(serverPath(), mode("--stubborn"));
-	client.setGracePeriod(200ms);
+	client.setGracePeriod(SHORT_GRACE);
 	const Poco::Process::PID lingering = static_cast<Poco::Process::PID>(Poco::NumberParser::parse64(text(client.callTool("spawn", args("group", "own")))));
 	const Poco::Timestamp closing;
 	(void) client.close();
-	assertTrue(closing.elapsed() < 10 * Poco::Timestamp::resolution());
+	assertTrue(closing.elapsed() < DEADLINE);
 	assertTrue(Poco::Process::isRunning(lingering));
 	Poco::Process::kill(lingering);
 }
@@ -894,12 +919,12 @@ void ProcessClientTest::testServerLeavesItsGroup()
 	// termination request, and the kill.
 #if defined(POCO_OS_FAMILY_UNIX)
 	ProcessClient interruptible(serverPath(), mode("--interruptible"));
-	interruptible.setGracePeriod(300ms);
+	interruptible.setGracePeriod(INTERRUPT_GRACE);
 	assertEqual(std::string("moved"), text(interruptible.callTool("regroup")));
 	assertEqual(42, interruptible.close());
 
 	ProcessClient stubborn(serverPath(), mode("--stubborn"));
-	stubborn.setGracePeriod(200ms);
+	stubborn.setGracePeriod(SHORT_GRACE);
 	assertEqual(std::string("moved"), text(stubborn.callTool("regroup")));
 	const Poco::Process::PID pid = stubborn.id();
 	(void) stubborn.close();

@@ -204,7 +204,7 @@ void DiscoverTest::testServerInfoOnEveryResult()
 	assertTrue(!pResult->has("_meta"));
 
 	server.setServerInfo(info("everywhere"));
-	const char* methods[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
+	constexpr const char* methods[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 10;
 	for (const char* method: methods)
 	{
@@ -233,7 +233,7 @@ void DiscoverTest::testCacheHints()
 	assertEqual(std::string("private"), pResult->getValue<std::string>("cacheScope"));
 
 	server.setCacheHints(std::chrono::seconds(90), Server::CacheScope::PUBLIC);
-	const char* methods[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
+	constexpr const char* methods[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 10;
 	for (const char* method: methods)
 	{
@@ -401,7 +401,7 @@ void DiscoverTest::testInvalidIds()
 	Server server;
 	addEcho(server);
 
-	const char* requests[] = {
+	constexpr const char* requests[] = {
 		"{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"tools/list\",\"params\":{}}",
 		"{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"tools/list\",\"params\":{}}",
 		"{\"jsonrpc\":\"2.0\",\"id\":1.5,\"method\":\"tools/list\",\"params\":{}}",
@@ -434,7 +434,7 @@ void DiscoverTest::testNotificationsGetNoReply()
 	assertTrue(server.handle(Request::makeNotification("anything/else")).isNull());
 	// A message without an id that is not a valid notification is an
 	// invalid request, answered without an id.
-	const char* malformed[] = {
+	constexpr const char* malformed[] = {
 		"{\"jsonrpc\":\"2.0\",\"method\":42}",
 		"{\"jsonrpc\":\"1.0\",\"method\":\"tools/list\"}",
 		"{\"method\":\"tools/list\"}",

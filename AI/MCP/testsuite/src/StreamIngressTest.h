@@ -1,6 +1,8 @@
 //
 // StreamIngressTest.h
 //
+// Definition of the StreamIngressTest class, the tests of Server::serve().
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,13 +15,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class StreamIngressTest: public CppUnit::TestCase
 {
 public:
 	StreamIngressTest() = delete;
-	StreamIngressTest(const std::string& name);
+	explicit StreamIngressTest(const std::string& name);
 	~StreamIngressTest() override;
 
 	void testFraming();

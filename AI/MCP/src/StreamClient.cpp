@@ -14,6 +14,7 @@
 
 #include "Poco/AI/MCP/StreamClient.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/Exception.h"
 #include "Poco/NumberFormatter.h"
 #include <istream>

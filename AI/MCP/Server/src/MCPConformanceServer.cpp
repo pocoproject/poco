@@ -101,7 +101,7 @@ private:
 	[[nodiscard]] Poco::Net::ServerSocket listeningSocket() const;
 		/// The listening socket; a TLS one if the server has a certificate.
 
-	[[nodiscard]] int serveStdIO(Poco::AI::MCP::Server& server);
+	[[nodiscard]] int serveStdIO(Poco::AI::MCP::Server& server) const;
 	[[nodiscard]] int serveHTTP(Poco::AI::MCP::Server& server);
 
 	[[nodiscard]] static bool requestsEnded(const Poco::Net::HTTPServer& httpServer, long milliseconds);
@@ -279,7 +279,7 @@ Poco::Net::ServerSocket MCPConformanceServer::listeningSocket() const
 }
 
 
-int MCPConformanceServer::serveStdIO(Poco::AI::MCP::Server& server)
+int MCPConformanceServer::serveStdIO(Poco::AI::MCP::Server& server) const
 {
 	// Standard output carries only the protocol; the application logs to standard error.
 	try

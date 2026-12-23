@@ -19,6 +19,7 @@
 #include "Poco/Exception.h"
 #include "Poco/String.h"
 #include <set>
+#include <typeinfo>
 
 
 namespace Poco::AI::MCP {
@@ -179,12 +180,12 @@ Poco::JSON::Object::Ptr Tool::toObject() const
 
 std::vector<Tool::HeaderAnnotation> Tool::headerAnnotations() const
 {
-	std::vector<HeaderAnnotation> annotations;
-	if (inputSchema.isNull()) return annotations;
+	std::vector<HeaderAnnotation> found;
+	if (inputSchema.isNull()) return found;
 	std::vector<std::string> path;
 	std::set<std::string, Poco::CILess> names;
-	collectAnnotations(inputSchema, path, names, annotations);
-	return annotations;
+	collectAnnotations(inputSchema, path, names, found);
+	return found;
 }
 
 

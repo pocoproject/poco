@@ -34,6 +34,9 @@ namespace
 	using Id = Request::Id;
 	using ErrorCode = Response::ErrorCode;
 
+	constexpr std::chrono::milliseconds DEFAULT_TIMEOUT = std::chrono::seconds(60);
+		/// The timeout of a client that sets no other.
+
 
 	[[nodiscard]] MCPException errorOf(const Poco::JSON::Object::Ptr& pResponse, const std::string& method)
 		/// The exception for an error reply; an error member that is not a
@@ -125,7 +128,7 @@ namespace
 
 Client::Client():
 	_clientInfo(Implementation::library()),
-	_timeout(std::chrono::seconds(60)),
+	_timeout(DEFAULT_TIMEOUT),
 	_maxPages(DEFAULT_MAX_PAGES),
 	_maxInputRounds(DEFAULT_MAX_INPUT_ROUNDS),
 	_nextId(1)

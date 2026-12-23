@@ -202,7 +202,7 @@ private:
 	void requestTermination();
 	[[nodiscard]] int kill();
 	[[nodiscard]] std::optional<int> waitForExit(std::chrono::milliseconds timeout);
-	void finish(std::thread& thread, bool ended);
+	static void finish(std::thread& thread, bool ended);
 
 	Poco::Pipe _inPipe;
 	Poco::Pipe _outPipe;

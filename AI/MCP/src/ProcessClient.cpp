@@ -14,9 +14,9 @@
 
 #include "Poco/AI/MCP/ProcessClient.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/Timeout.h"
 #include "Poco/Condition.h"
-#include "Poco/PipeStream.h"
 #include "Poco/ProcessOptions.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
@@ -27,7 +27,6 @@
 #include <utility>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <cerrno>
-#include <pthread.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/types.h>
@@ -52,9 +51,18 @@ namespace
 	constexpr int UNKNOWN_EXIT_CODE = -1;
 		/// What close() returns when it cannot get the exit code of the server.
 
+	constexpr std::chrono::milliseconds DEFAULT_GRACE_PERIOD = std::chrono::seconds(5);
+		/// The grace period of a client that sets no other.
+
 	constexpr Poco::Int64 LOOK_INTERVAL = 100;
 		/// The milliseconds after which a request that waits looks whether the
 		/// server still runs.
+
+	constexpr long EXIT_POLL_MILLISECONDS = 10;
+		/// The time between two looks for the end of the server.
+
+	constexpr std::size_t MAX_WRITE_SIZE = 65536;
+		/// The most bytes of a line that are handed to the pipe at once.
 
 
 	[[nodiscard]] std::chrono::milliseconds timeLeft(const Poco::Clock& start, std::chrono::milliseconds timeout)
@@ -167,7 +175,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_outPipe(privatePipe()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
-	_grace(std::chrono::seconds(5)),
+	_grace(DEFAULT_GRACE_PERIOD),
 	_closed(false),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
@@ -299,7 +307,7 @@ void ProcessClient::write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pip
 			std::size_t offset = 0;
 			while (offset < line.size())
 			{
-				const int chunk = static_cast<int>(std::min<std::size_t>(line.size() - offset, 65536));
+				const int chunk = static_cast<int>(std::min<std::size_t>(line.size() - offset, MAX_WRITE_SIZE));
 				const int n = pipe.writeBytes(line.data() + offset, chunk);
 				if (n <= 0)
 				{
@@ -591,7 +599,7 @@ std::optional<int> ProcessClient::waitForExit(std::chrono::milliseconds timeout)
 			return UNKNOWN_EXIT_CODE;
 		}
 		if (Impl::elapsedSince(start) >= timeout) return std::nullopt;
-		Poco::Thread::sleep(10);
+		Poco::Thread::sleep(EXIT_POLL_MILLISECONDS);
 	}
 }
 

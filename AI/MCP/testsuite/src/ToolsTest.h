@@ -1,6 +1,9 @@
 //
 // ToolsTest.h
 //
+// Definition of the ToolsTest class, the tests of tools, their header
+// annotations and their results.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,13 +16,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class ToolsTest: public CppUnit::TestCase
 {
 public:
 	ToolsTest() = delete;
-	ToolsTest(const std::string& name);
+	explicit ToolsTest(const std::string& name);
 	~ToolsTest() override;
 
 	void testToolsList();

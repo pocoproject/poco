@@ -402,7 +402,7 @@ public:
 		/// Ends the subscription; waits for a message on its way to the sink.
 
 private:
-	void call(const Poco::JSON::Object::Ptr& pMessage);
+	void call(const Poco::JSON::Object::Ptr& pMessage) const;
 		/// Hands a message to the sink, with the mutex held. What the sink
 		/// throws against its contract is dropped: a subscription is no
 		/// reason for the change that caused the message to fail.
@@ -523,7 +523,7 @@ void Server::Subscription::end()
 }
 
 
-void Server::Subscription::call(const Poco::JSON::Object::Ptr& pMessage)
+void Server::Subscription::call(const Poco::JSON::Object::Ptr& pMessage) const
 {
 	try
 	{
@@ -1474,7 +1474,7 @@ void Server::closeSubscriptions()
 }
 
 
-void Server::notifyResourceUpdated(const std::string& uri)
+void Server::notifyResourceUpdated(const std::string& uri) const
 {
 	publish(Change::RESOURCE, uri);
 }

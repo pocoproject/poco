@@ -18,9 +18,11 @@
 #include "Poco/Util/Application.h"
 #include "Poco/Util/Option.h"
 #include "Poco/Util/OptionSet.h"
+#include "Poco/Util/OptionCallback.h"
 #include "Poco/Util/HelpFormatter.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
+#include "Poco/Exception.h"
 #include "Poco/Pipe.h"
 #include "Poco/PipeStream.h"
 #include "Poco/Thread.h"
@@ -148,14 +150,14 @@ public:
 protected:
 	void defineOptions(OptionSet& options) override;
 	void handleHelp(const std::string&, const std::string&);
-	void printExamples(std::ostream& out);
+	void printExamples(std::ostream& out) const;
 	void handleFlag(const std::string& name, const std::string&);
 	int main(const std::vector<std::string>&) override;
 
 private:
 	[[nodiscard]] static Poco::AI::MCP::Implementation serverInfo();
-	[[nodiscard]] int runStdIO(Poco::AI::MCP::Server& server);
-	[[nodiscard]] int runSelfTest();
+	[[nodiscard]] int runStdIO(Poco::AI::MCP::Server& server) const;
+	[[nodiscard]] static int runSelfTest();
 
 	bool _selftest;
 	bool _helpRequested;
@@ -195,7 +197,7 @@ void MCPSampleServer::handleHelp(const std::string&, const std::string&)
 }
 
 
-void MCPSampleServer::printExamples(std::ostream& out)
+void MCPSampleServer::printExamples(std::ostream& out) const
 {
 	const std::string cmd = commandName();
 	out << "\n"
@@ -246,7 +248,7 @@ Poco::AI::MCP::Implementation MCPSampleServer::serverInfo()
 }
 
 
-int MCPSampleServer::runStdIO(Poco::AI::MCP::Server& server)
+int MCPSampleServer::runStdIO(Poco::AI::MCP::Server& server) const
 {
 #if defined(POCO_OS_FAMILY_UNIX)
 	// A naive interactive run (stdin is a TTY) looks like a hang. Nudge the

@@ -1,6 +1,9 @@
 //
 // StreamClientTest.h
 //
+// Definition of the StreamClientTest class, the tests of the StreamClient
+// and of what it has from the Client.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,13 +16,14 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class StreamClientTest: public CppUnit::TestCase
 {
 public:
 	StreamClientTest() = delete;
-	StreamClientTest(const std::string& name);
+	explicit StreamClientTest(const std::string& name);
 	~StreamClientTest() override;
 
 	void testRoundTrip();

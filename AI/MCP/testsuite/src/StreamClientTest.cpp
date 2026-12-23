@@ -9,7 +9,6 @@
 
 
 #include "StreamClientTest.h"
-#include "MCPTestHelpers.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/AI/MCP/Server.h"
@@ -216,7 +215,7 @@ void StreamClientTest::testErrorReply()
 
 void StreamClientTest::testMalformedReplies()
 {
-	const char* replies[] = {
+	constexpr const char* replies[] = {
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":\"boom\"}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":\"x\",\"message\":\"m\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":9999999999,\"message\":\"m\"}}\n",
@@ -262,7 +261,7 @@ void StreamClientTest::testMalformedReplies()
 
 void StreamClientTest::testResultTypeRefused()
 {
-	const char* refused[] = {
+	constexpr const char* refused[] = {
 		// A result type the client does not know.
 		"{\"resultType\":\"elsewhere\",\"content\":[]}",
 		// Input the client does not declare it can give.
@@ -530,7 +529,7 @@ void StreamClientTest::testInputHandlers()
 
 void StreamClientTest::testInputHandlerMissing()
 {
-	const char* refused[] = {
+	constexpr const char* refused[] = {
 		// A request the client has no handler for, beside one it has.
 		"{\"resultType\":\"input_required\",\"inputRequests\":{\"who\":{\"method\":\"elicitation/create\",\"params\":{}},\"what\":{\"method\":\"sampling/createMessage\",\"params\":{}}}}",
 		// A request that is none a server may send.
@@ -749,7 +748,7 @@ void StreamClientTest::testResourcesAndPrompts()
 	assertEqual(std::string("Ana"), requests[3]->getObject("params")->getObject("arguments")->getValue<std::string>("who"));
 
 	// Results without their arrays break the protocol.
-	const char* broken[] = {"{\"resultType\":\"complete\"}", "{\"contents\":{}}", "{\"messages\":7}"};
+	constexpr const char* broken[] = {"{\"resultType\":\"complete\"}", "{\"contents\":{}}", "{\"messages\":7}"};
 	std::istringstream brokenIn(reply(1, broken[0]) + reply(2, broken[1]) + reply(3, broken[2]));
 	std::ostringstream brokenOut;
 	StreamClient brokenClient(brokenIn, brokenOut);
@@ -784,7 +783,7 @@ void StreamClientTest::testErrorReplyWithoutId()
 {
 	// The error reply to a message the server could not read has no id, or
 	// a null one; either is the reply to the request in flight.
-	const char* replies[] = {
+	constexpr const char* replies[] = {
 		"{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n",
 		"{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n"
 	};
@@ -880,7 +879,7 @@ void StreamClientTest::testTooManyValues()
 
 void StreamClientTest::testDiscoverMalformed()
 {
-	const char* results[] = {
+	constexpr const char* results[] = {
 		"{\"resultType\":\"complete\",\"capabilities\":{}}",
 		"{\"resultType\":\"complete\",\"supportedVersions\":\"2026-07-28\",\"capabilities\":{}}",
 		"{\"resultType\":\"complete\",\"supportedVersions\":[\"2026-07-28\",7],\"capabilities\":{}}"
@@ -961,7 +960,7 @@ void StreamClientTest::testRefusedRevisionIsSentAgain()
 
 	// A server that does not implement this client's revision is not asked
 	// again.
-	const char* others[] = {"\"2025-11-25\"", "", "7"};
+	constexpr const char* others[] = {"\"2025-11-25\"", "", "7"};
 	for (const char* supported: others)
 	{
 		std::istringstream other(refused(1, supported) + reply(2, TOOLS_PAGE));

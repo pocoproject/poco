@@ -59,7 +59,7 @@ namespace
 	[[nodiscard]] Server& server()
 	{
 		static Server instance;
-		static const bool ready = []()
+		[[maybe_unused]] static const bool ready = []()
 		{
 			const std::string loggerName("MCP.ServerFuzz");
 			instance.setLoggerName(loggerName);
@@ -140,7 +140,6 @@ namespace
 			instance.registerResourceCompleter(resourceTemplate.uriTemplate, completer);
 			return true;
 		}();
-		(void) ready;
 		return instance;
 	}
 }

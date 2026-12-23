@@ -298,7 +298,7 @@ public:
 		/// Note: a subscriptions/listen request that arrives meanwhile may
 		/// start a subscription that lasts; stop taking requests first.
 
-	void notifyResourceUpdated(const std::string& uri);
+	void notifyResourceUpdated(const std::string& uri) const;
 		/// Tells the subscriptions that asked for the updates of the resource
 		/// that it has changed, with notifications/resources/updated. The
 		/// application calls it when the contents of a resource change.

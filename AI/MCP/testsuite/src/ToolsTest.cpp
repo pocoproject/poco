@@ -23,6 +23,7 @@
 #include <atomic>
 #include <limits>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <algorithm>
@@ -493,11 +494,11 @@ void ToolsTest::testProgress()
 	// is left out.
 	Tool broken;
 	broken.name = "broken";
-	broken.handler = [](const Object::Ptr&, const RequestContext& context)
+	broken.handler = [](const Object::Ptr&, const RequestContext& callContext)
 	{
-		context.progress(std::numeric_limits<double>::quiet_NaN());
-		context.progress(std::numeric_limits<double>::infinity());
-		context.progress(1, std::numeric_limits<double>::infinity());
+		callContext.progress(std::numeric_limits<double>::quiet_NaN());
+		callContext.progress(std::numeric_limits<double>::infinity());
+		callContext.progress(1, std::numeric_limits<double>::infinity());
 		return ToolResult();
 	};
 	server.registerTool(broken);
@@ -556,7 +557,7 @@ void ToolsTest::testRegistrationRefused()
 	}
 
 	// An input schema must describe an object.
-	const char* schemas[] = {"{}", "{\"type\":\"string\"}", "{\"type\":[\"object\",\"null\"]}"};
+	constexpr const char* schemas[] = {"{}", "{\"type\":\"string\"}", "{\"type\":[\"object\",\"null\"]}"};
 	for (const char* schema: schemas)
 	{
 		try
@@ -570,7 +571,7 @@ void ToolsTest::testRegistrationRefused()
 	}
 
 	// So must its x-mcp-header annotations, which clients would leave out.
-	const char* annotated[] = {
+	constexpr const char* annotated[] = {
 		"{\"type\":\"object\",\"x-mcp-header\":\"Root\"}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"\"}}}",
 		"{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"x-mcp-header\":\"Not a token\"}}}",
@@ -831,7 +832,7 @@ void ToolsTest::testToolResultFromObject()
 		assertEqual(std::string("b"), byValue.content().getObject(0)->getValue<std::string>("text"));
 	}
 
-	const char* malformed[] = {
+	constexpr const char* malformed[] = {
 		"{}",
 		"{\"content\":\"text\"}",
 		"{\"content\":[1]}",

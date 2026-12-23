@@ -1,6 +1,9 @@
 //
 // InputRequiredTest.h
 //
+// Definition of the InputRequiredTest class, the tests of handlers that ask
+// the client for input, and of the RequestStateSigner.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //

@@ -25,6 +25,7 @@
 #include <istream>
 #include <ostream>
 #include <sstream>
+#include <streambuf>
 #include <typeinfo>
 
 
@@ -110,17 +111,21 @@ namespace
 	}
 
 
-	[[nodiscard]] std::size_t characterLength(const unsigned char* pByte, std::size_t available)
-		/// The length of the UTF-8 character that starts at pByte, or 0 if
-		/// the available bytes start with none.
+	[[nodiscard]] std::size_t characterLength(const std::string& text, std::size_t pos)
+		/// The length of the UTF-8 character that starts at pos, or 0 if none
+		/// does.
 	{
+		const auto first = static_cast<unsigned char>(text[pos]);
 		// ASCII, which is most of a message, needs no call.
-		if (*pByte < 0x80) return 1;
+		if (first < 0x80) return 1;
 		std::size_t length = 1;
-		if (*pByte >= 0xF0) length = 4;
-		else if (*pByte >= 0xE0) length = 3;
-		else if (*pByte >= 0xC0) length = 2;
-		return length <= available && Poco::UTF8Encoding::isLegal(pByte, static_cast<int>(length)) ? length : 0;
+		if (first >= 0xF0) length = 4;
+		else if (first >= 0xE0) length = 3;
+		else if (first >= 0xC0) length = 2;
+		if (length > text.size() - pos) return 0;
+		unsigned char bytes[4] = {};
+		for (std::size_t i = 0; i < length; ++i) bytes[i] = static_cast<unsigned char>(text[pos + i]);
+		return Poco::UTF8Encoding::isLegal(bytes, static_cast<int>(length)) ? length : 0;
 	}
 }
 
@@ -300,13 +305,12 @@ namespace Impl {
 std::string wellFormed(std::string text)
 {
 	const std::string replacement("\xEF\xBF\xBD");
-	const auto* pBytes = reinterpret_cast<const unsigned char*>(text.data());
 	std::string result;
 	std::size_t copied = 0;
 	std::size_t pos = 0;
 	while (pos < text.size())
 	{
-		const std::size_t length = characterLength(pBytes + pos, text.size() - pos);
+		const std::size_t length = characterLength(text, pos);
 		if (length > 0)
 		{
 			pos += length;
@@ -317,7 +321,7 @@ std::string wellFormed(std::string text)
 		{
 			++pos;
 		}
-		while (pos < text.size() && (pBytes[pos] & 0xC0) == 0x80);
+		while (pos < text.size() && (static_cast<unsigned char>(text[pos]) & 0xC0) == 0x80);
 		copied = pos;
 	}
 	if (copied == 0) return text;

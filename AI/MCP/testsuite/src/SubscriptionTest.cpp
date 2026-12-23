@@ -455,6 +455,7 @@ void SubscriptionTest::testSubscriptionLastsUntilClosed()
 
 void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 {
+	constexpr long WAIT_MILLISECONDS = 10000;
 	Server server;
 	buildServer(server);
 
@@ -475,7 +476,7 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 	std::atomic<bool> foundInTime(false);
 	std::thread changer([&server, &acknowledging]()
 	{
-		if (acknowledging.tryWait(10000)) addTool(server, "second");
+		if (acknowledging.tryWait(WAIT_MILLISECONDS)) addTool(server, "second");
 	});
 	const Server::ListenResult result = server.listen(listenRequest(Id(2), "{\"toolsListChanged\":true}"), RequestContext(),
 		[&keep, &acknowledging, &found, &foundInTime](const Object::Ptr& pMessage)
@@ -483,7 +484,7 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 			if (pMessage->optValue<std::string>("method", "") == "notifications/subscriptions/acknowledged")
 			{
 				acknowledging.set();
-				foundInTime = found.tryWait(10000);
+				foundInTime = found.tryWait(WAIT_MILLISECONDS);
 			}
 			keep(pMessage);
 		});

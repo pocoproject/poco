@@ -739,7 +739,7 @@ void InputRequiredTest::testRequestStateLifetime()
 		std::chrono::milliseconds lifetime;
 		bool isGood;
 	};
-	const Case cases[] = {
+	constexpr Case cases[] = {
 		{std::chrono::milliseconds::max(), true},
 		{std::chrono::hours(1), true},
 		{std::chrono::milliseconds(0), false},

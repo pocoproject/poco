@@ -693,12 +693,12 @@ void FeaturesTest::testTemplatesChangedWhileReading()
 			return contents;
 		};
 	};
-	const int registrations = 200;
+	constexpr int REGISTRATIONS = 200;
 	server.registerResourceTemplate(templateOf("test://docs/{name}"), readerOf("first"));
 	std::atomic<bool> done(false);
 	std::thread writer([&server, &done, &readerOf]()
 	{
-		for (int i = 0; i < registrations; ++i)
+		for (int i = 0; i < REGISTRATIONS; ++i)
 		{
 			server.registerResourceTemplate(templateOf("test://more" + std::to_string(i) + "/{name}"), readerOf("more"));
 			server.registerResourceTemplate(templateOf("test://docs/{name}"), readerOf(i % 2 == 0 ? "second" : "first"));
@@ -719,7 +719,7 @@ void FeaturesTest::testTemplatesChangedWhileReading()
 			{
 				const std::string docs = text(read(server, 2 * i, std::string("test://docs/x")));
 				if (docs != "first x" && docs != "second x") ++failures;
-				const Object::Ptr pMore = read(server, 2 * i + 1, "test://more" + std::to_string((r + i) % registrations) + "/x");
+				const Object::Ptr pMore = read(server, 2 * i + 1, "test://more" + std::to_string((r + i) % REGISTRATIONS) + "/x");
 				if (text(pMore) != "more x" && errorCode(pMore) != code(ErrorCode::INVALID_PARAMS)) ++failures;
 			}
 		});
@@ -958,7 +958,7 @@ void FeaturesTest::testCursorRefused()
 	// Every list comes in one page, so no cursor is valid, the empty one included.
 	Server server;
 	buildServer(server);
-	const char* methods[] = {"tools/list", "resources/list", "resources/templates/list", "prompts/list"};
+	constexpr const char* methods[] = {"tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 1;
 	for (const char* method: methods)
 	{

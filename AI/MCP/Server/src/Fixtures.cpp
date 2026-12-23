@@ -10,8 +10,6 @@
 
 #include "Fixtures.h"
 #include "Poco/AI/MCP/InputRequests.h"
-#include "Poco/AI/MCP/MCPException.h"
-#include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/Tool.h"
