@@ -28,6 +28,7 @@
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Net/SocketImpl.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Dynamic/Var.h"
@@ -93,9 +94,11 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::TimeoutException noReply(const std::string& method)
-		/// The exception for a request whose deadline has passed.
+	[[nodiscard]] Poco::TimeoutException noReply(const std::string& method, bool sent)
+		/// The exception for a request whose deadline has passed. If sent is
+		/// false, the server has not got the whole request.
 	{
+		if (!sent) return Poco::TimeoutException("Cannot send " + method + " to the MCP endpoint within the timeout");
 		return Poco::TimeoutException("No reply from the MCP endpoint to " + method + " within the timeout");
 	}
 
@@ -120,12 +123,12 @@ namespace
 		/// The least time a read is given: a timeout of zero stands for none.
 
 
-	[[nodiscard]] Poco::Timespan left(const Poco::Clock& deadline, const std::string& method)
+	[[nodiscard]] Poco::Timespan left(const Poco::Clock& deadline, const std::string& method, bool sent)
 		/// The time left until deadline, at least the shortest wait; throws
 		/// Poco::TimeoutException when it has passed.
 	{
 		const Poco::Timespan remaining(deadline - Poco::Clock());
-		if (remaining.totalMilliseconds() <= 0) throw noReply(method);
+		if (remaining.totalMilliseconds() <= 0) throw noReply(method, sent);
 		return std::max(remaining, SHORTEST_WAIT);
 	}
 
@@ -498,14 +501,15 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	}
 	if (hook) hook(httpRequest);
 
+	bool sent = false;
 	// Every step that waits gets the time that is left: the connection, the
 	// request, the head of the answer and each read of its body.
-	const Poco::Timespan sendTime = left(deadline, method);
+	const Poco::Timespan sendTime = left(deadline, method, sent);
 	bool reused = false;
 	session(reused).setTimeout(sendTime);
-	const auto bound = [this, &deadline, &method]()
+	const auto bound = [this, &deadline, &method, &sent]()
 	{
-		const Poco::Timespan remaining = left(deadline, method);
+		const Poco::Timespan remaining = left(deadline, method, sent);
 		if (_pSession->connected()) _pSession->socket().setReceiveTimeout(remaining);
 	};
 	if (_pSession->connected())
@@ -515,10 +519,18 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	}
 	Poco::Net::HTTPResponse response;
 	std::istream* pStream = nullptr;
-	bool sent = false;
-	// From the request head to the end of the reply, the exchange as a whole
-	// is bounded by the deadline too.
+	// From connecting to the end of the reply, the exchange as a whole is
+	// bounded by the deadline too, but for the lookup of a host name and the
+	// steps that open a tunnel through a proxy, on a socket of their own.
 	std::unique_ptr<Impl::Watchdog> pWatchdog;
+	const Poco::Net::SocketImpl* pWatched = nullptr;
+	const auto watch = [this, &deadline, &pWatchdog, &pWatched]()
+	{
+		// With a tunnel the session gets another socket.
+		if (_pSession->socket().impl() == pWatched) return;
+		pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), deadline);
+		pWatched = _pSession->socket().impl();
+	};
 	const auto dropSession = [this, &pWatchdog]()
 	{
 		// An orderly end over TLS would wait for the server.
@@ -528,10 +540,24 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	};
 	try
 	{
+		// The session factory may have used up the time.
+		bound();
+		watch();
 		std::ostream& os = _pSession->sendRequest(httpRequest);
-		pWatchdog = std::make_unique<Impl::Watchdog>(_pSession->socket(), deadline);
+		if (Poco::Clock() >= deadline)
+		{
+			// The server would act on the request, and its answer would be
+			// lost. The head alone does nothing, and has to go out: a session
+			// that ends with it in its buffer connects again to send it.
+			os.flush();
+			throw noReply(method, sent);
+		}
+		watch();
 		os << body;
 		os.flush();
+		// The session opens another tunnel when the server has closed the
+		// kept one.
+		watch();
 		if (os.bad())
 		{
 			// The server may have answered without reading the whole request,
@@ -550,7 +576,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			bound();
 			pStream = &_pSession->receiveResponse(response);
 			// A head that ends at the deadline may be cut.
-			if (pWatchdog->fired()) throw noReply(method);
+			if (pWatchdog->fired()) throw noReply(method, sent);
 			if (reused && response.getStatus() == Poco::Net::HTTPResponse::HTTP_REQUEST_TIMEOUT && !response.getKeepAlive())
 			{
 				// As above: the server ended the connection while the request
@@ -564,7 +590,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	{
 		const bool late = pWatchdog != nullptr && pWatchdog->fired();
 		dropSession();
-		if (late) throw noReply(method);
+		if (late) throw noReply(method, sent);
 		// Once more, on a new connection: a request that cannot have reached
 		// the server, or one that only reads. A tool call the server may have
 		// run is not repeated.
@@ -578,6 +604,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	catch (...)
 	{
 		dropSession();
+		// A step whose own timeout comes before the watchdog is late too.
+		(void) left(deadline, method, sent);
 		throw;
 	}
 	_sessionUsed = true;
@@ -620,7 +648,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 		const std::string text = success ? Impl::readBody(*pStream, maxSize, bound) : readRefusal(*_pSession, *pStream, maxSize, deadline);
 		// A body that broke off reads as a shorter one: the watchdog, the
 		// session or the length the answer promised tells.
-		if (success && pWatchdog->fired()) throw noReply(method);
+		if (success && pWatchdog->fired()) throw noReply(method, sent);
 		if (success && Impl::brokeOff(*_pSession, response, text.size()))
 		{
 			if (_pSession->networkException() != nullptr) _pSession->networkException()->rethrow();
@@ -686,7 +714,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	{
 		const bool late = pWatchdog != nullptr && pWatchdog->fired();
 		dropSession();
-		if (late) throw noReply(method);
+		if (late) throw noReply(method, sent);
 		throw;
 	}
 }

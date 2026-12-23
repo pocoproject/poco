@@ -38,6 +38,7 @@
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
+#include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/NetException.h"
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
@@ -74,6 +75,7 @@
 #include <memory>
 #include <functional>
 #include <ios>
+#include <ostream>
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -473,6 +475,132 @@ namespace
 		{
 			throw Poco::Net::ConnectionResetException();
 		});
+	}
+
+
+	const std::string NOT_SENT("Cannot send tools/call to the MCP endpoint within the timeout");
+	const std::string NO_REPLY("No reply from the MCP endpoint to tools/call within the timeout");
+		/// The texts of the TimeoutException for a call that was not sent to
+		/// its end, and for one that was.
+
+
+	[[nodiscard]] std::string timeoutOf(HTTPClient& client, std::size_t size = 1)
+		/// The text of the TimeoutException for a call with an argument of
+		/// that size.
+	{
+		Object::Ptr pArgs = new Object;
+		pArgs->set("message", std::string(size, 'x'));
+		try
+		{
+			(void) client.callTool("echo", pArgs);
+		}
+		catch (const Poco::TimeoutException& exc)
+		{
+			return exc.message();
+		}
+		return std::string();
+	}
+
+
+	const Poco::Timespan OWN_TIME(3, 0);
+		/// The time that a session has to connect; the requests have less.
+
+
+	template <class Session>
+	class PatientSession: public Session
+		/// A session that gives connecting, and the TLS handshake, a time of
+		/// its own.
+	{
+	public:
+		using Session::Session;
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+	};
+
+
+	template <class Session>
+	void PatientSession<Session>::connect(const Poco::Net::SocketAddress& address)
+	{
+		this->setTimeout(OWN_TIME);
+		Session::connect(address);
+	}
+
+
+	class SlowSession: public Poco::Net::HTTPClientSession
+		/// A session that finds its host when the time of the request is over.
+	{
+	public:
+		SlowSession() = delete;
+
+		SlowSession(const Poco::URI& uri, bool connects);
+			/// If connects is false, the host does not answer the connect.
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+
+	private:
+		const bool _connects;
+	};
+
+
+	SlowSession::SlowSession(const Poco::URI& uri, bool connects):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_connects(connects)
+	{
+	}
+
+
+	void SlowSession::connect(const Poco::Net::SocketAddress& address)
+	{
+		Poco::Thread::sleep(static_cast<long>(2*getTimeout().totalMilliseconds()));
+		if (!_connects) throw Poco::TimeoutException("connect timed out", address.toString());
+		Poco::Net::HTTPClientSession::connect(address);
+	}
+
+
+	class TunnelSession: public Poco::Net::HTTPClientSession
+		/// A session that has another socket each time it has connected, as
+		/// in a tunnel through a proxy. The kept tunnel is closed when the
+		/// second request is on its way.
+	{
+	public:
+		TunnelSession() = delete;
+
+		explicit TunnelSession(const Poco::URI& uri);
+
+		std::ostream& sendRequest(Poco::Net::HTTPRequest& request) override;
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+
+	private:
+		int _requests = 0;
+	};
+
+
+	TunnelSession::TunnelSession(const Poco::URI& uri):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort())
+	{
+	}
+
+
+	std::ostream& TunnelSession::sendRequest(Poco::Net::HTTPRequest& request)
+	{
+		std::ostream& stream = Poco::Net::HTTPClientSession::sendRequest(request);
+		if (++_requests == 2) (void) socket().shutdownSend();
+		return stream;
+	}
+
+
+	void TunnelSession::connect(const Poco::Net::SocketAddress& address)
+	{
+		Poco::Net::HTTPClientSession::connect(address);
+		Poco::Net::StreamSocket tunnel(address);
+		tunnel.setReceiveTimeout(getTimeout());
+		// With a small buffer, a part of a large request stays with the client.
+		tunnel.setSendBufferSize(65536);
+		attachSocket(tunnel);
 	}
 
 
@@ -2124,6 +2252,138 @@ void HTTPTest::testFramingBoundedByTheTimeout()
 }
 
 
+void HTTPTest::testConnectBoundedByTheTimeout()
+{
+	// A host whose queue is full does not answer a connect. The session has
+	// more time for it than there is for the request.
+	constexpr std::size_t MAX_QUEUED = 64;
+	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0), 1);
+	std::vector<Poco::Net::StreamSocket> queued;
+	bool full = false;
+	while (!full && queued.size() < MAX_QUEUED)
+	{
+		Poco::Net::StreamSocket socket;
+		try
+		{
+			socket.connect(host.address(), Poco::Timespan(0, 200000));
+			queued.push_back(socket);
+		}
+		catch (const Poco::TimeoutException&)
+		{
+			full = true;
+		}
+	}
+	assertTrue(full);
+
+	HTTPClient client(Poco::URI("http://" + host.address().toString() + "/mcp"), [](const Poco::URI& uri)
+	{
+		return std::make_unique<PatientSession<Poco::Net::HTTPClientSession>>(uri.getHost(), uri.getPort());
+	});
+	client.setTimeout(300ms);
+	const Poco::Clock start;
+	assertEqual(NOT_SENT, timeoutOf(client));
+	const std::chrono::microseconds elapsed(start.elapsed());
+	assertTrue(elapsed >= 270ms);
+	assertTrue(elapsed < 1500ms);
+}
+
+
+void HTTPTest::testHandshakeBoundedByTheTimeout()
+{
+	// The host does not answer the TLS handshake, for which the session has
+	// more time than there is for the request.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
+	HTTPClient client(Poco::URI("https://" + host.address().toString() + "/mcp"), [](const Poco::URI& uri)
+	{
+		const Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+		return std::make_unique<PatientSession<Poco::Net::HTTPSClientSession>>(uri.getHost(), uri.getPort(), pContext);
+	});
+	client.setTimeout(300ms);
+	const Poco::Clock start;
+	assertEqual(NOT_SENT, timeoutOf(client));
+	const std::chrono::microseconds elapsed(start.elapsed());
+	assertTrue(elapsed >= 270ms);
+	assertTrue(elapsed < 1500ms);
+#endif
+}
+
+
+void HTTPTest::testTunnelBoundedByTheTimeout()
+{
+	// The head of an answer trickles in on a socket that the session has only
+	// when it has opened a tunnel, and on the one it has when it has opened
+	// the kept tunnel again. In another tunnel, the host does not read the
+	// request. All these requests end near the timeout.
+	Server server;
+	buildServer(server);
+	Poco::Event done;
+	TestHTTPHost host(server);
+	host.setInterceptor([&host, &done](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse&)
+	{
+		const int count = host.requests();
+		if (count == 2) return false;
+		if (count < 4) answerInPart(request, "HTTP/1.1 200 OK\r\nX-Field: ", true);
+		else (void) done.tryWait(10000);
+		return true;
+	});
+	host.start();
+	HTTPClient client(Poco::URI(host.url()), [](const Poco::URI& uri)
+	{
+		return std::make_unique<TunnelSession>(uri);
+	});
+	const Poco::Clock start;
+	client.setTimeout(300ms);
+	assertEqual(NO_REPLY, timeoutOf(client));
+	client.setTimeout(LONG_TIMEOUT);
+	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
+	client.setTimeout(300ms);
+	assertEqual(NO_REPLY, timeoutOf(client));
+	const std::string unread = timeoutOf(client, 1000000);
+	done.set();
+	assertFalse(unread.empty());
+	assertTrue(start.elapsed() < 3 * Poco::Clock::resolution());
+	assertEqual(4, host.requests());
+}
+
+
+void HTTPTest::testLateRequest()
+{
+	// The time is over before the request can be sent. A server would act on
+	// one that still came, and nobody would wait for the reply. This host
+	// takes its connections only afterwards, to see what the client has sent.
+	Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
+	const auto callLate = [&host](const SessionFactory& sessionFactory)
+	{
+		HTTPClient client(Poco::URI("http://" + host.address().toString() + "/mcp"), sessionFactory);
+		client.setTimeout(100ms);
+		return timeoutOf(client);
+	};
+
+	// The session factory takes the time: its session does not connect.
+	assertEqual(NOT_SENT, callLate([](const Poco::URI& uri)
+	{
+		Poco::Thread::sleep(200);
+		return std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+	}));
+	assertFalse(host.poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ));
+
+	// The lookup of the host takes it, and then nobody answers.
+	assertEqual(NOT_SENT, callLate([](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, false); }));
+
+	// The lookup takes it, and the session connects: the host gets no more
+	// than the head of the request, and nothing if the watchdog was faster.
+	assertEqual(NOT_SENT, callLate([](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, true); }));
+	while (host.poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ))
+	{
+		Poco::Net::SocketStream connection(host.acceptConnection());
+		std::string received;
+		Poco::StreamCopier::copyToString(connection, received);
+		assertTrue(received.empty() || received.ends_with("\r\n\r\n"));
+	}
+}
+
+
 void HTTPTest::testEventStreamFraming()
 {
 	// A byte order mark at the start of the stream is skipped.
@@ -2584,6 +2844,10 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testHeadBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testStalledHeadBoundedByTheTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testFramingBoundedByTheTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testConnectBoundedByTheTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testHandshakeBoundedByTheTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testTunnelBoundedByTheTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testLateRequest);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamFraming);
 	CppUnit_addTest(pSuite, HTTPTest, testLogShowsNoSecrets);
 	CppUnit_addTest(pSuite, HTTPTest, testListWhenLogChannelThrows);

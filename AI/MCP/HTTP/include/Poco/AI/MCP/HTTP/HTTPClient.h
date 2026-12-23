@@ -78,16 +78,19 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// As long as such a server keeps the connection open, the client sends
 	/// the request to its end before it reads the answer. Replies are limited
 	/// in size and in the number of their values.
-	/// The whole request, from sending it to the end of its reply, must take
-	/// no longer than the client's timeout: a reply that trickles in times
-	/// out too. The client shuts the connection down at the deadline, from a
-	/// thread that waits for it.
+	/// The whole request, from connecting and the TLS handshake to the end of
+	/// its reply, must take no longer than the client's timeout, or it ends
+	/// with a Poco::TimeoutException: a reply that trickles in times out too.
+	/// The client shuts the connection down at the deadline, from a thread
+	/// that waits for it.
 	///
-	/// Setting up a connection counts for the timeout too, but is not cut off
-	/// at the deadline: the lookup of the host name has no limit, connecting
-	/// and the TLS handshake can each take the whole timeout, and so can
-	/// every single read of the answer of a proxy. A request whose deadline
-	/// has passed by then ends with a Poco::TimeoutException.
+	/// Some steps that set up a connection count for the timeout too, but do
+	/// not end at the deadline. The session factory and the lookup of a host
+	/// name have no limit. Each step that opens a tunnel through a proxy can
+	/// take the whole timeout: connecting to it, every single read of its
+	/// answer, and the TLS handshake in the tunnel. Of a request whose time
+	/// is over when the connection stands, the server gets no more than the
+	/// head.
 	///
 	/// The Mcp-Param headers of a tool come from its definition, which
 	/// listTools() reads. callTool() answered with HEADER_MISMATCH lists the

@@ -72,6 +72,10 @@ public:
 	void testHeadBoundedByTheTimeout();
 	void testStalledHeadBoundedByTheTimeout();
 	void testFramingBoundedByTheTimeout();
+	void testConnectBoundedByTheTimeout();
+	void testHandshakeBoundedByTheTimeout();
+	void testTunnelBoundedByTheTimeout();
+	void testLateRequest();
 	void testEventStreamFraming();
 	void testLogShowsNoSecrets();
 	void testListWhenLogChannelThrows();
