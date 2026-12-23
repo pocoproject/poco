@@ -686,9 +686,9 @@ void AgentLoopTest::testRequestContext()
 	bool askedCancelled = false;
 	Poco::AI::MCP::Tool asks;
 	asks.name = "asks";
-	asks.handler = [&askedCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& context)
+	asks.handler = [&askedCancelled](const Object::Ptr&, const Poco::AI::MCP::RequestContext& callContext)
 	{
-		askedCancelled = context.cancelled();
+		askedCancelled = callContext.cancelled();
 		return Poco::AI::MCP::ToolResult();
 	};
 	ToolRegistry asking;
