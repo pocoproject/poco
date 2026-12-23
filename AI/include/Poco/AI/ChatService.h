@@ -29,6 +29,7 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
+#include "Poco/Condition.h"
 #include "Poco/Timespan.h"
 #include "Poco/Clock.h"
 #include <functional>
@@ -36,7 +37,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -186,6 +186,12 @@ public:
 		/// exceptions LLMProvider::chat() names. Every turn ends with a done
 		/// event, also one that could not start, e.g. without a provider.
 		///
+		/// A turn that has no model yet, or no server for a base URL with a
+		/// placeholder, first asks the provider for its models. When another
+		/// caller is asking it already, the turn waits for the answer instead,
+		/// and asks only if that caller is cancelled. A question takes at most
+		/// the probe timeout for each server (see Params::probeTimeout).
+		///
 		/// Only a provider of the same API takes an appended turn back: a host
 		/// that keeps a conversation while the provider may change keeps the
 		/// text of the answers instead, as messages of the assistant.
@@ -221,7 +227,8 @@ public:
 		/// ten seconds at the earliest, and offers what it listed before
 		/// meanwhile, unless another of its servers answers instead. One
 		/// caller at a time asks a provider: the others get what is known
-		/// meanwhile, maybe nothing, without waiting.
+		/// meanwhile, maybe nothing, without waiting. Only turns wait for the
+		/// answer (see chat()).
 
 	[[nodiscard]] std::vector<std::string> models(const std::string& provider);
 		/// Returns the models of a provider, as models() does for the one in
@@ -328,8 +335,6 @@ private:
 		/// The models a provider offers, maybe those of an earlier listing.
 	{
 		std::vector<std::string> models;
-		bool pending = false;
-			/// Whether another caller is asking the provider for them.
 		std::optional<std::string> failure;
 			/// Why the provider did not list them when it was last asked,
 			/// if so.
@@ -342,6 +347,14 @@ private:
 		std::shared_ptr<Cancellation> pCancellation;
 	};
 
+	struct Answer;
+	struct Question;
+	class QuestionGuard;
+
+	using QuestionKey = std::pair<std::string, Poco::UInt64>;
+		/// The name of a provider, with the generation of the settings it is
+		/// asked with.
+
 	static ChatSettings complete(ChatSettings settings);
 	static void validate(const ChatSettings& settings, bool needsProvider);
 	static void normalize(ChatSettings& settings);
@@ -353,8 +366,8 @@ private:
 	void record(const std::string& name, Poco::UInt64 generation, const std::string& server, ProviderStatus& status, Listing& listing);
 	std::string keyOf(const ProviderSettings& settings) const;
 	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
-	[[nodiscard]] Listing modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation);
-	[[nodiscard]] std::optional<ProviderStatus> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, Listing& listing, Cancellation& cancellation);
+	[[nodiscard]] Listing modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool isTurn);
+	[[nodiscard]] std::optional<Answer> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool waits);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
 	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;
@@ -371,10 +384,11 @@ private:
 		/// How often the connection of each provider changed: an answer counts
 		/// only for the settings the provider had when it was asked.
 	std::map<std::string, Runtime> _runtime;
-	std::set<std::pair<std::string, Poco::UInt64>> _probing;
-		/// The providers a caller asks for their models now, with the
-		/// generation of the settings they are asked with: no other caller asks
-		/// them with these settings meanwhile.
+	std::map<QuestionKey, std::shared_ptr<Question>> _questions;
+		/// The questions for the models of a provider that have no answer yet:
+		/// no other caller asks the provider with the same settings meanwhile.
+	Poco::Condition _answerCondition;
+		/// Wakes the turns that wait for the answer to one of them.
 	Poco::FastMutex _turnsMutex;
 	std::list<Turn> _turns;
 };

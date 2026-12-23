@@ -20,6 +20,7 @@
 #include "Poco/AI/OpenAIResponsesProvider.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/Ascii.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Environment.h"
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
@@ -247,6 +248,72 @@ namespace
 }
 
 
+struct ChatService::Answer
+	/// What came of a question for the models of a provider.
+{
+	ProviderStatus status;
+	std::string server;
+		/// The base URL of the server to use, as probe() tells it.
+	Listing listing;
+};
+
+
+struct ChatService::Question
+	/// A question for the models of a provider, which one caller asks and
+	/// other callers may wait for.
+{
+	std::optional<Answer> answer;
+		/// Nothing until it comes, and at the end if the caller that asked was
+		/// cancelled.
+	bool hasEnded = false;
+};
+
+
+class ChatService::QuestionGuard
+	/// Ends the question of a caller, and wakes the turns that wait for its
+	/// answer.
+{
+public:
+	QuestionGuard() = delete;
+	POCO_NODISCARD_CTOR QuestionGuard(ChatService& service, const QuestionKey& key, Question& question);
+	~QuestionGuard();
+
+	QuestionGuard(const QuestionGuard&) = delete;
+	QuestionGuard(QuestionGuard&&) = delete;
+	QuestionGuard& operator = (const QuestionGuard&) = delete;
+	QuestionGuard& operator = (QuestionGuard&&) = delete;
+
+private:
+	ChatService& _service;
+	const QuestionKey& _key;
+	Question& _question;
+};
+
+
+ChatService::QuestionGuard::QuestionGuard(ChatService& service, const QuestionKey& key, Question& question):
+	_service(service),
+	_key(key),
+	_question(question)
+{
+}
+
+
+ChatService::QuestionGuard::~QuestionGuard()
+{
+	try
+	{
+		Poco::FastMutex::ScopedLock lock(_service._mutex);
+		_question.hasEnded = true;
+		_service._questions.erase(_key);
+		_service._answerCondition.broadcast();
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
+}
+
+
 ChatService::ChatService(std::shared_ptr<ToolRegistry> pTools, const ChatSettings& settings, const Params& params):
 	_pTools(std::move(pTools)),
 	_params(params)
@@ -333,13 +400,12 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		// refused, and the result is false.
 	{
 		if (!listing.models.empty()) model = listing.models.front();
-		else if (listing.pending) refuse("The provider " + settings->name + " is being asked for its models; try again");
 		else if (listing.failure) refuse("The provider " + settings->name + " did not list its models, and none is selected", *listing.failure);
 		else refuse("The provider " + settings->name + " lists no models, and none is selected");
 		return !listing.models.empty();
 	};
 	const bool isSelected = !model.empty();
-	if (!isSelected && !takeModel(modelsOf(*settings, generation, *pCancellation))) return;
+	if (!isSelected && !takeModel(modelsOf(*settings, generation, *pCancellation, true))) return;
 
 	std::string baseUrl = baseUrlOf(*settings);
 	if (hasPlaceholder(baseUrl))
@@ -358,17 +424,14 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		}
 		if (server.empty())
 		{
-			const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, listing, *pCancellation);
-			if (!status)
+			const std::optional<Answer> answer = probeOnce(*settings, generation, *pCancellation, true);
+			if (!answer.has_value() || !answer->status.reachable)
 			{
-				refuse("The servers of the provider " + settings->name + " are being asked which one answers; try again");
+				refuse("No server of the provider " + settings->name + " answers", answer.has_value() ? answer->status.detail : std::string());
 				return;
 			}
-			if (!status->reachable)
-			{
-				refuse("No server of the provider " + settings->name + " answers", status->detail);
-				return;
-			}
+			server = answer->server;
+			listing = answer->listing;
 		}
 		// It may be another server than the one whose models were known, also
 		// because another caller has just found it.
@@ -486,7 +549,7 @@ std::vector<std::string> ChatService::models(const std::string& provider)
 	}
 	if (!settings) return std::vector<std::string>();
 	Cancellation cancellation;
-	return modelsOf(*settings, generation, cancellation).models;
+	return modelsOf(*settings, generation, cancellation, false).models;
 }
 
 
@@ -543,11 +606,9 @@ ProviderStatus ChatService::retry(const std::string& name)
 		if (settings) generation = _generations[name];
 	}
 	if (!settings || !settings->enabled) throw Poco::NotFoundException("No enabled provider of that name", name);
-	std::string server;
-	Listing listing;
 	Cancellation cancellation;
-	const std::optional<ProviderStatus> status = probeOnce(*settings, generation, server, listing, cancellation);
-	if (status) return *status;
+	const std::optional<Answer> answer = probeOnce(*settings, generation, cancellation, false);
+	if (answer.has_value()) return answer->status;
 	// Another caller asks the provider now.
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	const auto it = _runtime.find(name);
@@ -999,11 +1060,12 @@ std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings&
 }
 
 
-ChatService::Listing ChatService::modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation)
+ChatService::Listing ChatService::modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool isTurn)
 	/// The models of the provider: those of its settings, or else those it
 	/// listed, which it is asked for unless the last answer is recent.
 	/// generation is that of the settings: what is known of the provider with
-	/// others does not count.
+	/// others does not count. While another caller asks the provider, a turn
+	/// waits for the answer if no model is known.
 {
 	Listing listing;
 	listing.models = settings.models;
@@ -1020,49 +1082,64 @@ ChatService::Listing ChatService::modelsOf(const ProviderSettings& settings, Poc
 			if ((runtime.answered || runtime.failure) && !runtime.asked.isElapsed(interval.totalMicroseconds())) return listing;
 		}
 	}
-	std::string server;
-	if (!probeOnce(settings, generation, server, listing, cancellation))
-	{
-		// Another caller asks the provider now: what is known meanwhile.
-		listing.pending = true;
-		Poco::FastMutex::ScopedLock lock(_mutex);
-		const auto it = _runtime.find(settings.name);
-		if (it != _runtime.end() && generation == _generations[settings.name]) listing.models = it->second.models;
-	}
+	const std::optional<Answer> answer = probeOnce(settings, generation, cancellation, isTurn && listing.models.empty());
+	if (answer.has_value()) return answer->listing;
+	// Another caller is asking the provider: what is known meanwhile.
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	const auto it = _runtime.find(settings.name);
+	if (it != _runtime.end() && generation == _generations[settings.name]) listing.models = it->second.models;
 	return listing;
 }
 
 
-std::optional<ProviderStatus> ChatService::probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, std::string& server, Listing& listing, Cancellation& cancellation)
-	/// Asks the provider for its models and records the answer, unless
-	/// another caller asks it already with the same settings: then it returns
-	/// nothing at once. A cancel ends the question, which is then not recorded
-	/// as a failure.
+std::optional<ChatService::Answer> ChatService::probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool waits)
+	/// Asks the provider for its models and records the answer. While another
+	/// caller asks it with the same settings, a caller that waits gets the
+	/// answer to that question, or asks itself if the other one was cancelled;
+	/// one that does not wait gets nothing at once. A cancel ends the question,
+	/// which is then not recorded as a failure, or the wait, which then gets
+	/// nothing.
 {
-	const std::pair<std::string, Poco::UInt64> question(settings.name, generation);
+	const QuestionKey key(settings.name, generation);
+	const std::shared_ptr<Question> pQuestion = std::make_shared<Question>();
 	{
+		// Made before the lock and removed after it: the token holds its own
+		// lock while it calls the abort.
+		const Cancellation::Request abort(cancellation, [this]()
+			{
+				Poco::FastMutex::ScopedLock lock(_mutex);
+				_answerCondition.broadcast();
+			});
 		Poco::FastMutex::ScopedLock lock(_mutex);
-		if (!_probing.insert(question).second) return std::nullopt;
-	}
-	struct Release
-	{
-		ChatService& service;
-		const std::pair<std::string, Poco::UInt64>& question;
-
-		~Release()
+		for (auto it = _questions.find(key); it != _questions.end(); it = _questions.find(key))
 		{
-			Poco::FastMutex::ScopedLock lock(service._mutex);
-			service._probing.erase(question);
+			if (!waits) return std::nullopt;
+			const std::shared_ptr<const Question> pOther = it->second;
+			while (!pOther->hasEnded && !cancellation.cancelled()) _answerCondition.wait(_mutex);
+			if (pOther->answer.has_value()) return pOther->answer;
+			if (cancellation.cancelled()) return std::nullopt;
 		}
-	} release{*this, question};
+		_questions.emplace(key, pQuestion);
+	}
+	const QuestionGuard guard(*this, key, *pQuestion);
+	Answer answer;
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		const auto it = _runtime.find(settings.name);
-		if (it != _runtime.end() && generation == _generations[settings.name]) server = it->second.server;
+		if (it != _runtime.end() && generation == _generations[settings.name])
+		{
+			answer.server = it->second.server;
+			answer.listing.models = it->second.models;
+		}
 	}
-	ProviderStatus status = probe(settings, server, listing, cancellation);
-	if (status.reachable || !cancellation.cancelled()) record(settings.name, generation, server, status, listing);
-	return status;
+	answer.status = probe(settings, answer.server, answer.listing, cancellation);
+	if (answer.status.reachable || !cancellation.cancelled())
+	{
+		record(settings.name, generation, answer.server, answer.status, answer.listing);
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		pQuestion->answer = answer;
+	}
+	return answer;
 }
 
 

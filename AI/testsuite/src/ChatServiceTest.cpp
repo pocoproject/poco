@@ -530,6 +530,41 @@ namespace
 	};
 
 
+	[[nodiscard]] std::future<Events> startTurn(ChatService& service, const std::string& user)
+		/// Runs a turn of the user on a thread of its own.
+	{
+		return std::async(std::launch::async, [&service, user]()
+			{
+				Array conversation = conversationOf("hi");
+				Events events;
+				service.chat(conversation, who(user), "c1", events.sink());
+				return events;
+			});
+	}
+
+
+	[[nodiscard]] bool isWaiting(const std::future<Events>& turn)
+		/// Whether the turn does not end within a moment.
+	{
+		constexpr std::chrono::milliseconds MOMENT(100);
+		return turn.wait_for(MOMENT) == std::future_status::timeout;
+	}
+
+
+	[[nodiscard]] std::vector<ProviderSettings> providersToAsk()
+		/// Settings with which a turn asks the provider for its models first:
+		/// without a model, without the server, and without both.
+	{
+		const ProviderSettings noModel = entry("ollama", true);
+		ProviderSettings noServer = entry("ollama", true, {"m1"});
+		noServer.baseUrl = "http://[server]:11434/v1";
+		noServer.servers = {"a"};
+		ProviderSettings neither = noServer;
+		neither.models.clear();
+		return {noModel, noServer, neither};
+	}
+
+
 	Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
@@ -1327,20 +1362,6 @@ void ChatServiceTest::testNoModel()
 		service.chat(conversation, who("alice"), "c1", events.sink());
 		return events;
 	};
-
-	// Another caller is asking the provider for its models.
-	pState->holdListings = true;
-	ChatService busy(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), fakeParams(pState));
-	std::thread asker([&busy]() { (void) busy.models(); });
-	const bool started = pState->listingStarted.tryWait(10000);
-	Events pending;
-	if (started) pending = turn(busy);
-	pState->releaseListings.set();
-	asker.join();
-	assertTrue(started);
-	assertEqual(std::string("error,done"), pending.types());
-	assertTrue(pending.list[0]->getValue<std::string>("content").find("being asked for its models") != std::string::npos);
-	assertTrue(!pending.list[0]->has("detail"));
 
 	// The provider does not answer. The next turn, which does not ask it
 	// again yet, gets the same reason.
@@ -2742,29 +2763,6 @@ void ChatServiceTest::testProviderDetail()
 
 void ChatServiceTest::testOneProbeAtATime()
 {
-	class Asker: public Poco::Runnable
-		/// Asks the service for the models of its provider in use, or asks
-		/// the provider again.
-	{
-	public:
-		Asker(ChatService& service, bool retry): _service(service), _retry(retry)
-		{
-		}
-
-		void run() override
-		{
-			if (_retry) status = _service.retry("ollama");
-			else models = _service.models();
-		}
-
-		std::vector<std::string> models;
-		ProviderStatus status;
-
-	private:
-		ChatService& _service;
-		bool _retry;
-	};
-
 	// While a caller asks a provider for its models, the others get what is
 	// known, nothing yet here, without asking it again or waiting.
 	auto pState = std::make_shared<FakeState>();
@@ -2773,42 +2771,233 @@ void ChatServiceTest::testOneProbeAtATime()
 	ollama.baseUrl = "http://[server]:11434/v1";
 	ollama.servers = {"a"};
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
-	Asker lister(service, false);
-	Poco::Thread thread;
-	thread.start(lister);
-	assertTrue(pState->listingStarted.tryWait(10000));
-	assertTrue(service.models().empty());
-	assertTrue(!service.retry("ollama").probed);
-	assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+	std::future<std::vector<std::string>> lister = std::async(std::launch::async, [&service]() { return service.models(); });
+	const bool asked = pState->listingStarted.tryWait(10000);
+	const std::vector<std::string> meanwhile = service.models();
+	const ProviderStatus status = service.retry("ollama");
+	const std::size_t listings = pState->listed().size();
 	pState->releaseListings.set();
-	thread.join();
-	assertTrue(lister.models == std::vector<std::string>({"m1", "m2"}));
+	const std::vector<std::string> models = lister.get();
+	assertTrue(asked);
+	assertTrue(meanwhile.empty());
+	assertTrue(!status.probed);
+	assertEqual(std::size_t(1), listings);
+	assertTrue(models == std::vector<std::string>({"m1", "m2"}));
 	// What the one caller learnt serves the others.
-	assertTrue(service.models() == std::vector<std::string>({"m1", "m2"}));
+	assertTrue(service.models() == models);
+	assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+}
+
+
+void ChatServiceTest::testTurnsWaitForAnswer()
+{
+	// Turns that need the models of a provider which another caller is asking
+	// for them wait for the answer, and use it.
+	for (const ProviderSettings& ollama: providersToAsk())
+	{
+		auto pState = std::make_shared<FakeState>();
+		pState->holdListings = true;
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+		std::future<ProviderStatus> asker = std::async(std::launch::async, [&service]() { return service.retry("ollama"); });
+		const bool asked = pState->listingStarted.tryWait(10000);
+		std::vector<std::future<Events>> turns;
+		for (const std::string user: {"alice", "bob", "carol"}) turns.push_back(startTurn(service, user));
+		const bool waited = std::ranges::all_of(turns, isWaiting);
+		pState->releaseListings.set();
+		assertTrue(asked);
+		assertTrue(waited);
+		assertTrue(asker.get().reachable);
+		for (std::future<Events>& turn: turns) assertEqual(std::string("text,done"), turn.get().types());
+		assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+	}
+
+	// It is no different when the caller that asks is a turn.
+	auto pState = std::make_shared<FakeState>();
+	pState->holdListings = true;
+	ChatService::Params params = fakeParams(pState);
+	params.modelsLifetime = Poco::Timespan(0);
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), params);
+	std::future<Events> first = startTurn(service, "alice");
+	std::future<Events> second = startTurn(service, "bob");
+	const bool waited = isWaiting(first) && isWaiting(second);
+	pState->releaseListings.set();
+	assertTrue(waited);
+	assertEqual(std::string("text,done"), first.get().types());
+	assertEqual(std::string("text,done"), second.get().types());
 	assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
 
-	// A turn that needs the server of its provider, while another caller
-	// looks for it, ends at once.
-	auto pFixedState = std::make_shared<FakeState>();
-	pFixedState->holdListings = true;
-	ollama.models = {"m1"};
-	ChatService fixed(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pFixedState));
-	Asker retrier(fixed, true);
-	Poco::Thread retryThread;
-	retryThread.start(retrier);
-	assertTrue(pFixedState->listingStarted.tryWait(10000));
-	Array conversation = conversationOf("hi");
-	Events refused;
-	fixed.chat(conversation, who("alice"), "c1", refused.sink());
-	assertEqual(std::string("error,done"), refused.types());
-	assertTrue(refused.list[0]->getValue<std::string>("content").find("being asked") != std::string::npos);
-	pFixedState->releaseListings.set();
-	retryThread.join();
-	assertTrue(retrier.status.reachable);
-	Events answered;
-	fixed.chat(conversation, who("alice"), "c2", answered.sink());
-	assertEqual(std::string("text,done"), answered.types());
-	assertEqual(1u, static_cast<unsigned>(pFixedState->listed().size()));
+	// A turn that knows a model does not wait for a newer list.
+	pState->listingStarted.reset();
+	pState->releaseListings.reset();
+	std::future<ProviderStatus> asker = std::async(std::launch::async, [&service]() { return service.retry("ollama"); });
+	const bool asked = pState->listingStarted.tryWait(10000);
+	std::future<Events> third = startTurn(service, "carol");
+	const bool ended = third.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+	pState->releaseListings.set();
+	assertTrue(asked);
+	assertTrue(ended);
+	assertEqual(std::string("text,done"), third.get().types());
+	assertTrue(asker.get().reachable);
+	assertEqual(2u, static_cast<unsigned>(pState->listed().size()));
+}
+
+
+void ChatServiceTest::testTurnsWaitForFailure()
+{
+	// The answer that turns wait for can be that the provider does not answer:
+	// they end with what is wrong, and do not ask it again.
+	for (const ProviderSettings& ollama: providersToAsk())
+	{
+		auto pState = std::make_shared<FakeState>();
+		Poco::Event started(Poco::Event::EVENT_MANUALRESET);
+		Poco::Event release(Poco::Event::EVENT_MANUALRESET);
+		pState->onListing = [&pState, &started, &release](const std::string& baseUrl)
+		{
+			started.set();
+			(void) release.tryWait(20000);
+			Poco::FastMutex::ScopedLock lock(pState->mutex);
+			pState->unreachable.insert(baseUrl);
+		};
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+		std::future<ProviderStatus> asker = std::async(std::launch::async, [&service]() { return service.retry("ollama"); });
+		const bool asked = started.tryWait(10000);
+		std::vector<std::future<Events>> turns;
+		for (const std::string user: {"alice", "bob"}) turns.push_back(startTurn(service, user));
+		const bool waited = std::ranges::all_of(turns, isWaiting);
+		release.set();
+		assertTrue(asked);
+		assertTrue(waited);
+		const std::string detail = asker.get().detail;
+		const std::string reason = ollama.models.empty() ? "did not list its models" : "No server of the provider ollama answers";
+		for (std::future<Events>& turn: turns)
+		{
+			const Events failed = turn.get();
+			assertEqual(std::string("error,done"), failed.types());
+			assertTrue(failed.list[0]->getValue<std::string>("content").find(reason) != std::string::npos);
+			assertEqual(detail, failed.list[0]->getValue<std::string>("detail"));
+		}
+		assertTrue(!detail.empty());
+		assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+	}
+
+	// The time a silent server has to answer bounds the wait as well.
+	CannedServer::Response silent;
+	silent.waitBeforeHeaders = true;
+	CannedServer server(silent);
+	ProviderSettings slow = entry("slow", true);
+	slow.kind = "openai-compatible";
+	slow.baseUrl = server.baseUrl();
+	slow.probeTimeout = Poco::Timespan(0, 300000);
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({slow}), ChatService::Params());
+	const Poco::Clock start;
+	std::future<Events> asker = startTurn(service, "alice");
+	const bool asked = server.waitForRequest(10000);
+	std::future<Events> waiting = startTurn(service, "bob");
+	const Events failures[] = {asker.get(), waiting.get()};
+	assertTrue(asked);
+	assertTrue(start.elapsed() < 5*Poco::Clock::resolution());
+	for (const Events& failed: failures)
+	{
+		assertEqual(std::string("error,done"), failed.types());
+		assertTrue(failed.list[0]->getValue<std::string>("detail").find("in time") != std::string::npos);
+	}
+	assertEqual(1, server.requests());
+}
+
+
+void ChatServiceTest::testCancelWaitingTurn()
+{
+	// The cancel of a turn that waits for the answer to another caller ends
+	// the wait at once, and not the question.
+	for (const ProviderSettings& ollama: providersToAsk())
+	{
+		auto pState = std::make_shared<FakeState>();
+		pState->holdListings = true;
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+		std::future<Events> asker = startTurn(service, "alice");
+		const bool asked = pState->listingStarted.tryWait(10000);
+		std::future<Events> waiting = startTurn(service, "bob");
+		const bool waited = isWaiting(waiting);
+		const int cancelled = service.cancel("bob");
+		const bool ended = waiting.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+		const bool goesOn = isWaiting(asker);
+		pState->releaseListings.set();
+		assertTrue(asked);
+		assertTrue(waited);
+		assertEqual(1, cancelled);
+		assertTrue(ended);
+		assertTrue(goesOn);
+		const Events stopped = waiting.get();
+		assertEqual(std::string("done"), stopped.types());
+		assertEqual(std::string("cancelled"), stopped.last()->getValue<std::string>("stopReason"));
+		assertEqual(std::string("text,done"), asker.get().types());
+		assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+	}
+}
+
+
+void ChatServiceTest::testCancelAskingTurn()
+{
+	// When the turn that asks the provider is cancelled, one of those that
+	// wait for the answer asks, and the others wait for that.
+	for (const ProviderSettings& ollama: providersToAsk())
+	{
+		auto pState = std::make_shared<FakeState>();
+		pState->holdListings = true;
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+		std::future<Events> asker = startTurn(service, "alice");
+		const bool asked = pState->listingStarted.tryWait(10000);
+		std::vector<std::future<Events>> turns;
+		for (const std::string user: {"bob", "carol", "dave"}) turns.push_back(startTurn(service, user));
+		const bool waited = std::ranges::all_of(turns, isWaiting);
+		pState->listingStarted.reset();
+		const int cancelled = service.cancel("alice");
+		const bool askedAgain = pState->listingStarted.tryWait(10000);
+		const Events stopped = asker.get();
+		const bool waitedAgain = std::ranges::all_of(turns, isWaiting);
+		pState->releaseListings.set();
+		assertTrue(asked);
+		assertTrue(waited);
+		assertEqual(1, cancelled);
+		assertTrue(askedAgain);
+		assertTrue(waitedAgain);
+		assertEqual(std::string("done"), stopped.types());
+		assertEqual(std::string("cancelled"), stopped.last()->getValue<std::string>("stopReason"));
+		for (std::future<Events>& turn: turns) assertEqual(std::string("text,done"), turn.get().types());
+		assertEqual(2u, static_cast<unsigned>(pState->listed().size()));
+	}
+}
+
+
+void ChatServiceTest::testSettingsChangeDuringWait()
+{
+	// The settings change while a turn waits: like the turn that asks, it goes
+	// on with those it began with. The next turn uses the present ones.
+	for (const ProviderSettings& ollama: providersToAsk())
+	{
+		auto pState = std::make_shared<FakeState>();
+		pState->ownModels["http://elsewhere.test/v1"] = {"m1", "x1"};
+		pState->holdListings = true;
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
+		std::future<Events> asker = startTurn(service, "alice");
+		const bool asked = pState->listingStarted.tryWait(10000);
+		std::future<Events> waiting = startTurn(service, "bob");
+		const bool waited = isWaiting(waiting);
+		ProviderSettings changed = ollama;
+		changed.baseUrl = "http://elsewhere.test/v1";
+		service.configure({changed});
+		pState->releaseListings.set();
+		assertTrue(asked);
+		assertTrue(waited);
+		assertEqual(std::string("text,done"), asker.get().types());
+		assertEqual(std::string("text,done"), waiting.get().types());
+		const std::vector<std::string> before = pState->called();
+		assertEqual(std::size_t(2), before.size());
+		assertEqual(before[0], before[1]);
+		assertTrue(before[0].find("elsewhere.test") == std::string::npos);
+		assertEqual(std::string("text,done"), startTurn(service, "carol").get().types());
+		assertEqual(std::string("http://elsewhere.test/v1|m1"), pState->called().back());
+	}
 }
 
 
@@ -4309,6 +4498,11 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailureDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testOneProbeAtATime);
+	CppUnit_addTest(pSuite, ChatServiceTest, testTurnsWaitForAnswer);
+	CppUnit_addTest(pSuite, ChatServiceTest, testTurnsWaitForFailure);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelWaitingTurn);
+	CppUnit_addTest(pSuite, ChatServiceTest, testCancelAskingTurn);
+	CppUnit_addTest(pSuite, ChatServiceTest, testSettingsChangeDuringWait);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProbeOfChangedSettings);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelOwnTurn);

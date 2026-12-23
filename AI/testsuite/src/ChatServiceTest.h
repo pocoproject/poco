@@ -43,6 +43,11 @@ public:
 	void testFailureDetail();
 	void testProviderDetail();
 	void testOneProbeAtATime();
+	void testTurnsWaitForAnswer();
+	void testTurnsWaitForFailure();
+	void testCancelWaitingTurn();
+	void testCancelAskingTurn();
+	void testSettingsChangeDuringWait();
 	void testProbeOfChangedSettings();
 	void testCancel();
 	void testCancelOwnTurn();
