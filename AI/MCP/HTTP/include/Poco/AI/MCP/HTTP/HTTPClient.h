@@ -56,7 +56,9 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// integer beyond 2^53-1, an array, an object, or a text whose header
 	/// value would have more than 8192 characters, the most that
 	/// Poco::Net::HTTPServer reads: in the base64 form, a text of more than
-	/// 6135 bytes.
+	/// 6135 bytes. The Mcp-Name header is never left out, as the transport
+	/// requires it: a Poco::Net::HTTPServer refuses a request with a longer
+	/// name or URI, with a 400 that gives no reason.
 	///
 	/// The reply is a JSON object or an event stream; on an event stream the
 	/// client passes over the notifications before the reply. An event that

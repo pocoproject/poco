@@ -23,7 +23,8 @@ request names the protocol revision, the client's capabilities and the client's 
 <*_meta*> object, and every result says it is complete and carries the server's info. A
 client sends <*server/discover*> first, to learn whether the server implements the revision
 and what it offers. These libraries implement no earlier revision; a server of an earlier
-revision answers <*server/discover*> with an error.
+revision answers <*server/discover*> with an error. Nor do they implement extensions of the
+protocol, such as tasks, or of its authorization, such as client credentials and DPoP.
 
 
 !!!Servers
@@ -44,8 +45,8 @@ are rendered by a renderer that returns their messages.
 The server does not check the arguments of a tool call against the input schema. They come from
 the client, so the handler checks those it uses and answers wrong ones with
 <[ToolResult::error()]>. An exception of the handler becomes such a result as well, with the text
-of the exception. A <[ToolResult]> is a value: a handler can keep a prepared one and add to a copy
-of it in every call.
+of the exception, which the client and its model read. A <[ToolResult]> is a value: a handler can
+keep a prepared one and add to a copy of it in every call.
 
 A <[ResourceTemplate]> describes a family of resources by a URI template, such as
 <*file:///logs/{date}/{+path}*>: the server reads every URI that matches it with the reader of
@@ -53,6 +54,12 @@ the template, which gets the values of the variables. A value ends where the tex
 its expression comes first: a <*{+name}*> that another expression follows, as in
 <*file:///logs/{+path}/{date}*>, holds no slash either. A <[Server::Completer]> suggests values
 for the arguments of a prompt or the variables of a resource template while a user fills them in.
+
+A handler of any kind refuses a request with a <[RequestRefusedException]>, whose code and message
+the client gets. A reader, a renderer or a completer fails with any other exception, except those
+that ask the client for input or for a capability: the client gets an internal error without the
+text, which the server logs. The <[MCPException]> of a <[Client]> with which a handler asks another
+server is such a failure as well: the error of that server is not meant for the client.
 
 Registration is thread-safe, and handlers run on the thread that calls <[Server::handle()]>
 or <[Server::serve()]>. One server serves any number of clients at once. <[Server::serve()]>
@@ -192,9 +199,10 @@ The transports:
   - <[StreamClient]> exchanges newline-delimited JSON over a pair of streams.
   - <[ProcessClient]> launches a server program and talks to it over its standard input and
     output: the stdio transport. The server gets the environment of the application, or only
-    the variables it is given. Closing it ends the server: it closes the server's standard
-    input, asks a server that does not end by itself to end, together with its process group,
-    and kills it last. A server that ends by itself leaves the processes it started running.
+    the variables in <[ProcessClient::Params]>. Closing it ends the server: it closes the
+    server's standard input, asks a server that does not end by itself to end, together with its
+    process group, and kills it last. A server that ends by itself leaves the processes it
+    started running.
   - <[Poco::AI::MCP::HTTP::HTTPClient]> speaks the Streamable HTTP transport over one
     keep-alive connection, with a deadline for every request. A request hook adds headers such
     as <*Authorization*>. It sends the headers the server transport checks.
