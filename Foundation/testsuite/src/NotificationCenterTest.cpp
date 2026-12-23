@@ -11,14 +11,23 @@
 #include "NotificationCenterTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Throws.h"
 #include "Poco/NotificationCenter.h"
+#include "Poco/AsyncObserver.h"
 #include "Poco/NObserver.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Event.h"
+#include "Poco/Exception.h"
 #include "Poco/Thread.h"
 #include "Poco/Runnable.h"
+#include <atomic>
 #include <chrono>
+#include <memory>
+#include <optional>
+#include <thread>
 
 
+using Poco::AsyncObserver;
 using Poco::NotificationCenter;
 using Poco::NObserver;
 using Poco::Notification;
@@ -39,6 +48,100 @@ public:
 
 namespace
 {
+	struct NotifyingTarget
+		/// Its handler notifies the observer again, so that the queue of an
+		/// AsyncObserver is never empty.
+	{
+		void handle(const AutoPtr<TestNotification>& pNf)
+		{
+			called.set();
+			AutoPtr<TestNotification> pNext = pNf;
+			if (!stop) pObserver->notify(pNext);
+		}
+
+		const Poco::AbstractObserver* pObserver {nullptr};
+		Poco::Event called;
+		std::atomic<bool> stop {false};
+	};
+
+
+	struct NotifiedObserver
+		/// An AsyncObserver that is notified without end.
+	{
+		NotifiedObserver()
+		{
+			target.pObserver = &observer;
+		}
+
+		NotifyingTarget target;
+		AsyncObserver<NotifyingTarget, TestNotification> observer {target, &NotifyingTarget::handle};
+		Poco::Event disabled;
+	};
+
+
+	struct GatedTarget
+		/// Its first call waits for the gate.
+	{
+		void handle(const AutoPtr<TestNotification>&)
+		{
+			if (calls++ == 0) gate.wait();
+		}
+
+		Poco::Event gate;
+		std::atomic<int> calls {0};
+	};
+
+
+	class StartObserver: public Poco::AbstractObserver
+		/// Stores in start() whether the center has observers, then fails if
+		/// it was made to.
+	{
+	public:
+		StartObserver() = delete;
+
+		StartObserver(const NotificationCenter& center, std::optional<bool>& hasObservers, bool fails):
+			_center(center),
+			_hasObservers(hasObservers),
+			_fails(fails)
+		{
+		}
+
+		void notify(Notification*) const override
+		{
+		}
+
+		[[nodiscard]] bool equals(const Poco::AbstractObserver& observer) const override
+		{
+			return &observer == this;
+		}
+
+		[[nodiscard]] bool accepts(const Notification::Ptr&) const override
+		{
+			return false;
+		}
+
+		[[nodiscard]] Poco::AbstractObserver* clone() const override
+		{
+			return new StartObserver(*this);
+		}
+
+		void start() override
+		{
+			_hasObservers = _center.hasObservers();
+			if (_fails) throw Poco::IllegalStateException("not started");
+		}
+
+		void disable() override
+		{
+		}
+
+	private:
+		const NotificationCenter& _center;
+		std::optional<bool>& _hasObservers;
+		bool _fails;
+	};
+
+
 	// Thread to continuously post notifications
 	class NotifyRunnable : public Poco::Runnable
 	{
@@ -512,6 +615,56 @@ void NotificationCenterTest::testDeadlock()
 }
 
 
+void NotificationCenterTest::testObserverStartedBeforeAdded()
+{
+	NotificationCenter nc;
+	std::optional<bool> hasObservers;
+	nc.addObserver(StartObserver(nc, hasObservers, false));
+	assertTrue (hasObservers.has_value());
+	assertFalse (*hasObservers);
+	assertTrue (nc.countObservers() == 1);
+
+	assertTrue (throws<Poco::IllegalStateException>([&] { nc.addObserver(StartObserver(nc, hasObservers, true)); }));
+	assertTrue (nc.countObservers() == 1);
+}
+
+
+void NotificationCenterTest::testAsyncObserverDisableWhileNotified()
+{
+	const auto pNotified = std::make_shared<NotifiedObserver>();
+	AutoPtr<TestNotification> pNf = new TestNotification;
+	pNotified->observer.start();
+	pNotified->observer.notify(pNf);
+	assertTrue (pNotified->target.called.tryWait(5000));
+
+	// Shares the observer: a call that does not return keeps what it uses.
+	std::thread([pNotified]
+	{
+		pNotified->observer.disable();
+		pNotified->disabled.set();
+	}).detach();
+	const bool disabled = pNotified->disabled.tryWait(5000);
+	pNotified->target.stop = true;
+	assertTrue (disabled);
+}
+
+
+void NotificationCenterTest::testAsyncObserverDisableHandlesQueued()
+{
+	static constexpr int COUNT {10000};
+	GatedTarget target;
+	AsyncObserver<GatedTarget, TestNotification> observer(target, &GatedTarget::handle);
+	AutoPtr<TestNotification> pNf = new TestNotification;
+	observer.start();
+	for (int i = 0; i < COUNT; ++i) observer.notify(pNf);
+
+	target.gate.set();
+	observer.disable();
+
+	assertEqual (COUNT, target.calls.load());
+}
+
+
 void NotificationCenterTest::setUp()
 {
 	_set.clear();
@@ -540,6 +693,9 @@ CppUnit::Test* NotificationCenterTest::suite()
 	CppUnit_addTest(pSuite, NotificationCenterTest, testMatcherChecksType);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDefaultNotificationCenter);
 	CppUnit_addTest(pSuite, NotificationCenterTest, testDeadlock);
+	CppUnit_addTest(pSuite, NotificationCenterTest, testObserverStartedBeforeAdded);
+	CppUnit_addTest(pSuite, NotificationCenterTest, testAsyncObserverDisableWhileNotified);
+	CppUnit_addTest(pSuite, NotificationCenterTest, testAsyncObserverDisableHandlesQueued);
 
 	return pSuite;
 }

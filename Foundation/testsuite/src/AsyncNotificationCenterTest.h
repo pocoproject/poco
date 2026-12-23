@@ -102,6 +102,9 @@ public:
 	void testObserversServedInTurn();
 		/// Tests that one worker serves the observers with pending notifications in turn
 
+	void testSlowObserverYieldsWorker();
+		/// Tests that a slow observer gives the worker to another one before its batch ends
+
 	void testNotificationsInOrderPerObserver();
 		/// Tests that serial dispatch calls an observer in posting order, from one worker at a time
 
@@ -122,6 +125,9 @@ public:
 
 	void testBacklogCountsAsyncObserverQueue();
 		/// Tests that backlog() counts the queue of an AsyncObserver
+
+	void testObserversRemovedBeforeMembers();
+		/// Tests that the destructor removes the observers before the members are destroyed
 
 	void testObserverRemovedWhileHandled();
 		/// Tests that an observer removed during its handler gets no further call and is released
@@ -155,6 +161,27 @@ public:
 
 	void testObserverStatus();
 		/// Tests that observerStatus() reports the pending and running notifications of each observer
+
+	void testLongBacklogLetsOtherObserversTurn();
+		/// Tests that an observer with many pending notifications does not hold the worker until all are handled
+
+	void testBacklogCountsTakenNotifications();
+		/// Tests that backlog() and observerStatus() count the notifications that a worker has taken
+
+	void testNotificationReleasedAfterItsCall();
+		/// Tests that a worker releases each notification after its call, not with the last one it has taken
+
+	void testObserverRemovedDuringBatch();
+		/// Tests that a removed observer gets no further call for the notifications that its worker has taken
+
+	void testBatchReleasesNotificationsOutsideLock();
+		/// Tests that the rest of a batch of a removed observer is released outside the lock of the center
+
+	void testObserverRemovedByNotificationDestructor();
+		/// Tests that an observer which the destructor of a notification removes gets no further call
+
+	void testStopDiscardsTakenNotifications();
+		/// Tests that stop() discards the notifications that a worker has taken
 
 	void setUp() override;
 	void tearDown() override;
