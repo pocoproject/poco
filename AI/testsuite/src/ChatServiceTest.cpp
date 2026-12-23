@@ -112,6 +112,20 @@ using namespace std::chrono_literals;
 
 namespace
 {
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+	constexpr Poco::Timespan::TimeDiff MAX_WAIT = MAX_WAIT_MILLISECONDS*Poco::Timespan::MILLISECONDS;
+		/// The same in microseconds.
+	constexpr long MAX_HOLD_MILLISECONDS = 20000;
+		/// The most a provider holds a call or a listing that a test releases.
+	constexpr long POLL_MILLISECONDS = 10;
+		/// How often a loop looks whether it has to go on.
+	constexpr std::chrono::seconds MAX_DELAY{5};
+		/// The most time for what must not wait for a silent provider.
+	constexpr Poco::Timespan::TimeDiff SESSION_TIMEOUT = 20*Poco::Timespan::SECONDS;
+		/// The timeout of a session with the endpoint, in microseconds.
+
+
 	struct FakeState
 		/// What the fake providers of a test share: their script, and what
 		/// was asked of them.
@@ -242,7 +256,7 @@ namespace
 		{
 			_pState->listingStarted.set();
 			const Poco::Clock waiting;
-			while (!_pState->releaseListings.tryWait(10) && !waiting.isElapsed(20*Poco::Clock::resolution()))
+			while (!_pState->releaseListings.tryWait(POLL_MILLISECONDS) && !waiting.isElapsed(MAX_HOLD_MILLISECONDS*Poco::Timespan::MILLISECONDS))
 			{
 				if (cancellation.cancelled()) throw Poco::IOException("The listing was cancelled");
 			}
@@ -280,7 +294,7 @@ namespace
 		}
 		++_round;
 		_pState->started.set();
-		if (hold) (void) _pState->releaseCall.tryWait(20000);
+		if (hold) (void) _pState->releaseCall.tryWait(MAX_HOLD_MILLISECONDS);
 		if (noAnswer) throw Poco::TimeoutException("no answer in time");
 		ChatResult result;
 		if (connectFails)
@@ -297,7 +311,7 @@ namespace
 		{
 			Poco::Event aborted;
 			Cancellation::Request abort(cancellation, [&aborted]() { aborted.set(); });
-			if (aborted.tryWait(10000)) ++_pState->cancelled;
+			if (aborted.tryWait(MAX_WAIT_MILLISECONDS)) ++_pState->cancelled;
 			result.stopReason = StopReason::CANCELLED;
 			return result;
 		}
@@ -471,7 +485,7 @@ namespace
 		const std::shared_ptr<const ChatService> pService = _pService.lock();
 		if (pService == nullptr) return;
 		_provider = std::async(std::launch::async, [pService]() { return pService->provider(); });
-		_answered = _provider.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+		_answered = _provider.wait_for(std::chrono::milliseconds(MAX_WAIT_MILLISECONDS)) == std::future_status::ready;
 	}
 
 
@@ -610,7 +624,7 @@ namespace
 				service.chat(conversation, who(user), "c1", events.sink());
 				return events;
 			});
-		(void) pStarted->tryWait(10000);
+		(void) pStarted->tryWait(MAX_WAIT_MILLISECONDS);
 		return turn;
 	}
 
@@ -788,7 +802,7 @@ namespace
 	Answer Host::send(const std::string& method, const std::string& route, const std::string& body, const std::string& user, bool manage, const Poco::Net::NameValueCollection& headers) const
 	{
 		Poco::Net::HTTPClientSession session("127.0.0.1", port());
-		session.setTimeout(Poco::Timespan(20, 0));
+		session.setTimeout(SESSION_TIMEOUT);
 		Poco::Net::HTTPRequest request(method, "/api/ai/" + route, Poco::Net::HTTPMessage::HTTP_1_1);
 		request.set("X-User", user);
 		if (manage) request.set("X-Manage", "1");
@@ -817,7 +831,7 @@ namespace
 	{
 		constexpr std::size_t BUFFER_SIZE = 4096;
 		Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", port));
-		socket.setReceiveTimeout(Poco::Timespan(10, 0));
+		socket.setReceiveTimeout(MAX_WAIT);
 		socket.sendBytes(request.data(), static_cast<int>(request.size()));
 		std::string answer;
 		char buffer[BUFFER_SIZE];
@@ -1304,13 +1318,13 @@ namespace
 
 
 	[[nodiscard]] bool waitFor(const std::function<bool ()>& condition)
-		/// Polls condition for ten seconds at most.
+		/// Polls condition for MAX_WAIT at most.
 	{
 		const Poco::Timestamp start;
 		while (!condition())
 		{
-			if (start.isElapsed(10000000)) return false;
-			Poco::Thread::sleep(10);
+			if (start.isElapsed(MAX_WAIT)) return false;
+			Poco::Thread::sleep(POLL_MILLISECONDS);
 		}
 		return true;
 	}
@@ -1758,8 +1772,8 @@ void ChatServiceTest::testTurnsDuringRetries()
 			}
 		}
 	});
-	const int turns = 5000;
-	for (int i = 0; i < turns; ++i)
+	constexpr int TURNS = 5000;
+	for (int i = 0; i < TURNS; ++i)
 	{
 		Array conversation = conversationOf("hi");
 		Events events;
@@ -1955,7 +1969,7 @@ void ChatServiceTest::testProviderWithoutListing()
 	Turn turn(service, "alice", "c1");
 	Poco::Thread thread;
 	thread.start(turn);
-	const bool started = pState->listingStarted.tryWait(10000);
+	const bool started = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 	const int cancelled = service.cancel("alice", "c1");
 	thread.join();
 	assertTrue(started);
@@ -2190,7 +2204,7 @@ void ChatServiceTest::testFailureDetail()
 	// An error event tells in a sentence of the service what failed; what the
 	// provider said, which may name its servers, is the detail.
 	const std::string quoted = "upstream http://10.20.30.40:8000 refused";
-	const FailureCode codes[] = {
+	constexpr FailureCode codes[] = {
 		FailureCode::NONE,
 		FailureCode::UNAUTHENTICATED,
 		FailureCode::RATE_LIMITED,
@@ -2344,7 +2358,7 @@ void ChatServiceTest::testCancel()
 	Turn turn(service, "alice", "c1");
 	Poco::Thread thread;
 	thread.start(turn);
-	assertTrue(pState->started.tryWait(10000));
+	assertTrue(pState->started.tryWait(MAX_WAIT_MILLISECONDS));
 	// Only the user's turn in that chat.
 	assertEqual(0, service.cancel("bob", "c1"));
 	assertEqual(0, service.cancel("alice", "c2"));
@@ -2412,7 +2426,7 @@ void ChatServiceTest::testSharedCancellation()
 	Turn longTurn(service, "alice", "c1", pShared);
 	Poco::Thread thread;
 	thread.start(longTurn);
-	const bool started = pState->started.tryWait(10000);
+	const bool started = pState->started.tryWait(MAX_WAIT_MILLISECONDS);
 	{
 		Poco::FastMutex::ScopedLock lock(pState->mutex);
 		pState->block = false;
@@ -2447,7 +2461,7 @@ void ChatServiceTest::testCancelSearch()
 		Turn turn(service, "alice", "c1");
 		Poco::Thread thread;
 		thread.start(turn);
-		const bool started = pState->listingStarted.tryWait(10000);
+		const bool started = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 		const int cancelled = service.cancel("alice", "c1");
 		thread.join();
 		assertTrue(started);
@@ -2484,11 +2498,11 @@ void ChatServiceTest::testCancelListing()
 		Turn turn(service, "alice", "c1");
 		Poco::Thread thread;
 		thread.start(turn);
-		const bool asked = server.waitForRequest(10000);
+		const bool asked = server.waitForRequest(MAX_WAIT_MILLISECONDS);
 		const Poco::Clock start;
 		const int cancelled = service.cancel("alice", "c1");
 		thread.join();
-		assertTrue(start.elapsed() < 5*Poco::Clock::resolution());
+		assertTrue(std::chrono::microseconds(start.elapsed()) < MAX_DELAY);
 		assertTrue(asked);
 		assertEqual(1, cancelled);
 		assertEqual(std::string("done"), turn.events.types());
@@ -3117,7 +3131,7 @@ void ChatServiceTest::testOneProbeAtATime()
 	ollama.servers = {"a"};
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 	std::future<std::vector<std::string>> lister = std::async(std::launch::async, [&service]() { return service.models(); });
-	const bool asked = pState->listingStarted.tryWait(10000);
+	const bool asked = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 	const std::vector<std::string> meanwhile = service.models();
 	const ProviderStatus status = service.retry("ollama");
 	const std::size_t listings = pState->listed().size();
@@ -3144,7 +3158,7 @@ void ChatServiceTest::testTurnsWaitForAnswer()
 		pState->holdListings = true;
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 		std::future<ProviderStatus> asker = std::async(std::launch::async, [&service]() { return service.retry("ollama"); });
-		const bool asked = pState->listingStarted.tryWait(10000);
+		const bool asked = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 		std::vector<std::future<Events>> turns;
 		for (const std::string user: {"alice", "bob", "carol"}) turns.push_back(startTurn(service, user));
 		const bool waited = std::ranges::all_of(turns, isWaiting);
@@ -3175,9 +3189,9 @@ void ChatServiceTest::testTurnsWaitForAnswer()
 	pState->listingStarted.reset();
 	pState->releaseListings.reset();
 	std::future<ProviderStatus> asker = std::async(std::launch::async, [&service]() { return service.retry("ollama"); });
-	const bool asked = pState->listingStarted.tryWait(10000);
+	const bool asked = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 	std::future<Events> third = startTurn(service, "carol");
-	const bool ended = third.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+	const bool ended = third.wait_for(MAX_DELAY) == std::future_status::ready;
 	pState->releaseListings.set();
 	assertTrue(asked);
 	assertTrue(ended);
@@ -3199,13 +3213,13 @@ void ChatServiceTest::testTurnsWaitForFailure()
 		pState->onListing = [&pState, &started, &release](const std::string& baseUrl)
 		{
 			started.set();
-			(void) release.tryWait(20000);
+			(void) release.tryWait(MAX_HOLD_MILLISECONDS);
 			Poco::FastMutex::ScopedLock lock(pState->mutex);
 			pState->unreachable.insert(baseUrl);
 		};
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 		std::future<ProviderStatus> asker = std::async(std::launch::async, [&service]() { return service.retry("ollama"); });
-		const bool asked = started.tryWait(10000);
+		const bool asked = started.tryWait(MAX_WAIT_MILLISECONDS);
 		std::vector<std::future<Events>> turns;
 		for (const std::string user: {"alice", "bob"}) turns.push_back(startTurn(service, user));
 		const bool waited = std::ranges::all_of(turns, isWaiting);
@@ -3236,11 +3250,11 @@ void ChatServiceTest::testTurnsWaitForFailure()
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({slow}), ChatService::Params());
 	const Poco::Clock start;
 	std::future<Events> asker = startTurn(service, "alice");
-	const bool asked = server.waitForRequest(10000);
+	const bool asked = server.waitForRequest(MAX_WAIT_MILLISECONDS);
 	std::future<Events> waiting = startTurn(service, "bob");
 	const Events failures[] = {asker.get(), waiting.get()};
 	assertTrue(asked);
-	assertTrue(start.elapsed() < 5*Poco::Clock::resolution());
+	assertTrue(std::chrono::microseconds(start.elapsed()) < MAX_DELAY);
 	for (const Events& failed: failures)
 	{
 		assertEqual(std::string("error,done"), failed.types());
@@ -3260,11 +3274,11 @@ void ChatServiceTest::testCancelWaitingTurn()
 		pState->holdListings = true;
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 		std::future<Events> asker = startTurn(service, "alice");
-		const bool asked = pState->listingStarted.tryWait(10000);
+		const bool asked = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 		std::future<Events> waiting = startTurn(service, "bob");
 		const bool waited = isWaiting(waiting);
 		const int cancelled = cancelTurn(service, "bob");
-		const bool ended = waiting.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+		const bool ended = waiting.wait_for(MAX_DELAY) == std::future_status::ready;
 		const bool goesOn = isWaiting(asker);
 		pState->releaseListings.set();
 		assertTrue(asked);
@@ -3291,13 +3305,13 @@ void ChatServiceTest::testCancelAskingTurn()
 		pState->holdListings = true;
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 		std::future<Events> asker = startTurn(service, "alice");
-		const bool asked = pState->listingStarted.tryWait(10000);
+		const bool asked = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 		std::vector<std::future<Events>> turns;
 		for (const std::string user: {"bob", "carol", "dave"}) turns.push_back(startTurn(service, user));
 		const bool waited = std::ranges::all_of(turns, isWaiting);
 		pState->listingStarted.reset();
 		const int cancelled = service.cancel("alice");
-		const bool askedAgain = pState->listingStarted.tryWait(10000);
+		const bool askedAgain = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 		const Events stopped = asker.get();
 		const bool waitedAgain = std::ranges::all_of(turns, isWaiting);
 		pState->releaseListings.set();
@@ -3326,7 +3340,7 @@ void ChatServiceTest::testSettingsChangeDuringWait()
 		pState->holdListings = true;
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 		std::future<Events> asker = startTurn(service, "alice");
-		const bool asked = pState->listingStarted.tryWait(10000);
+		const bool asked = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 		std::future<Events> waiting = startTurn(service, "bob");
 		const bool waited = isWaiting(waiting);
 		ProviderSettings changed = ollama;
@@ -3337,7 +3351,7 @@ void ChatServiceTest::testSettingsChangeDuringWait()
 			pState->holdListings = false;
 		}
 		std::future<Events> next = startTurn(service, "carol");
-		const bool ended = next.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+		const bool ended = next.wait_for(MAX_DELAY) == std::future_status::ready;
 		pState->releaseListings.set();
 		assertTrue(asked);
 		assertTrue(waited);
@@ -3364,7 +3378,7 @@ void ChatServiceTest::testProbeOfChangedSettings()
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), fakeParams(pState));
 	std::vector<std::string> before;
 	std::thread asker([&service, &before]() { before = service.models(); });
-	const bool started = pState->listingStarted.tryWait(10000);
+	const bool started = pState->listingStarted.tryWait(MAX_WAIT_MILLISECONDS);
 	std::vector<std::string> present;
 	if (started)
 	{
@@ -3772,7 +3786,7 @@ void ChatServiceTest::testEndpointCancel()
 	Streamer anonymous(host, "");
 	Poco::Thread anonymousThread;
 	anonymousThread.start(anonymous);
-	assertTrue(pState->started.tryWait(10000));
+	assertTrue(pState->started.tryWait(MAX_WAIT_MILLISECONDS));
 	assertEqual(0, host.send("POST", "chat/cancel?chat=c1", "", "").json()->getValue<int>("cancelled"));
 	assertEqual(0, host.send("POST", "chat/cancel", "", "").json()->getValue<int>("cancelled"));
 	service.cancelAll();
@@ -3782,7 +3796,7 @@ void ChatServiceTest::testEndpointCancel()
 	Streamer streamer(host, "alice");
 	Poco::Thread thread;
 	thread.start(streamer);
-	assertTrue(pState->started.tryWait(10000));
+	assertTrue(pState->started.tryWait(MAX_WAIT_MILLISECONDS));
 	// Another user's cancel does not reach the turn.
 	assertEqual(0, host.send("POST", "chat/cancel?chat=c1", "", "bob").json()->getValue<int>("cancelled"));
 	assertEqual(1, host.send("POST", "chat/cancel?chat=c1&app=x").json()->getValue<int>("cancelled"));
@@ -4180,7 +4194,7 @@ void ChatServiceTest::testEndpointOverTLS()
 	for (const std::string& scheme: {std::string("https"), std::string("http")})
 	{
 		Poco::Net::HTTPSClientSession session("127.0.0.1", port, pClientContext);
-		session.setTimeout(Poco::Timespan(20, 0));
+		session.setTimeout(SESSION_TIMEOUT);
 		Poco::Net::HTTPRequest request(Poco::Net::HTTPRequest::HTTP_GET, "/api/ai/models", Poco::Net::HTTPMessage::HTTP_1_1);
 		request.set("Origin", scheme + "://127.0.0.1:" + std::to_string(port));
 		session.sendRequest(request);
@@ -4338,7 +4352,7 @@ void ChatServiceTest::testEndpointHeartbeat()
 	Host host(service, params);
 
 	Poco::Net::HTTPClientSession session("127.0.0.1", host.port());
-	session.setTimeout(Poco::Timespan(20, 0));
+	session.setTimeout(SESSION_TIMEOUT);
 	Poco::Net::HTTPRequest request("POST", "/api/ai/chat/stream", Poco::Net::HTTPMessage::HTTP_1_1);
 	request.set("X-User", "alice");
 	request.setContentType("application/json");
@@ -4371,7 +4385,7 @@ void ChatServiceTest::testEndpointBodyBrokeOff()
 	text << "Content-Length: " << body.size() + 50 << "\r\n\r\n" << body;
 	const std::string bytes = text.str();
 	Poco::Net::StreamSocket socket(Poco::Net::SocketAddress("127.0.0.1", host.port()));
-	socket.setReceiveTimeout(Poco::Timespan(10, 0));
+	socket.setReceiveTimeout(MAX_WAIT);
 	socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
 	socket.shutdownSend();
 	Poco::Net::SocketStream stream(socket);
@@ -4450,7 +4464,7 @@ void ChatServiceTest::testStaleConnectionFailure()
 		{
 			service.chat(conversation, who("alice"), "c1", events.sink());
 		});
-	const bool started = pState->started.tryWait(10000);
+	const bool started = pState->started.tryWait(MAX_WAIT_MILLISECONDS);
 	if (started)
 	{
 		ollama.timeout = 7s;
@@ -4484,7 +4498,7 @@ void ChatServiceTest::testLateConnectionFailure()
 		{
 			service.chat(conversation, who("alice"), "c1", events.sink());
 		});
-	const bool started = pState->started.tryWait(10000);
+	const bool started = pState->started.tryWait(MAX_WAIT_MILLISECONDS);
 	{
 		Poco::FastMutex::ScopedLock lock(pState->mutex);
 		pState->unreachable = {"http://b:11434/v1"};
@@ -4515,7 +4529,7 @@ void ChatServiceTest::testStaleAnswer()
 		{
 			service.chat(conversation, who("alice"), "c1", events.sink());
 		});
-	const bool started = pState->started.tryWait(10000);
+	const bool started = pState->started.tryWait(MAX_WAIT_MILLISECONDS);
 	ollama.baseUrl = "http://elsewhere.test/v1";
 	{
 		Poco::FastMutex::ScopedLock lock(pState->mutex);
@@ -4547,7 +4561,7 @@ void ChatServiceTest::testEndpointHeartbeatBounds()
 		Host host(service, params);
 
 		Poco::Net::HTTPClientSession session("127.0.0.1", host.port());
-		session.setTimeout(Poco::Timespan(20, 0));
+		session.setTimeout(SESSION_TIMEOUT);
 		Poco::Net::HTTPRequest request("POST", "/api/ai/chat/stream", Poco::Net::HTTPMessage::HTTP_1_1);
 		request.set("X-User", "alice");
 		request.setContentType("application/json");
@@ -4558,7 +4572,7 @@ void ChatServiceTest::testEndpointHeartbeatBounds()
 		std::string line;
 		std::getline(in, line);
 		assertEqual(std::string(": connected"), line);
-		assertTrue(pState->started.tryWait(10000));
+		assertTrue(pState->started.tryWait(MAX_WAIT_MILLISECONDS));
 		if (heartbeat == 1ms)
 		{
 			// The comments of a fifth of a second.
@@ -4864,7 +4878,7 @@ void ChatServiceTest::testEndpointClientGone()
 
 	{
 		Poco::Net::HTTPClientSession session("127.0.0.1", host.port());
-		session.setTimeout(Poco::Timespan(20, 0));
+		session.setTimeout(SESSION_TIMEOUT);
 		Poco::Net::HTTPRequest request("POST", "/api/ai/chat/stream", Poco::Net::HTTPMessage::HTTP_1_1);
 		request.set("X-User", "alice");
 		request.setContentType("application/json");
@@ -4875,7 +4889,7 @@ void ChatServiceTest::testEndpointClientGone()
 		std::string line;
 		std::getline(in, line);
 		assertEqual(std::string(": connected"), line);
-		assertTrue(pState->started.tryWait(10000));
+		assertTrue(pState->started.tryWait(MAX_WAIT_MILLISECONDS));
 		session.reset();
 	}
 	// The stream fails on its next comment, and the turn nobody reads ends.

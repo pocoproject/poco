@@ -66,6 +66,10 @@ using Poco::JSON::Object;
 
 namespace
 {
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+
+
 	[[nodiscard]] ToolResult echo(const Object::Ptr& pArgs)
 	{
 		ToolResult result;
@@ -528,12 +532,12 @@ void MCPHostTest::testCancelWhileServerIsBusy()
 	ToolRun stopped;
 	ToolRun patient;
 	startRun(busy, registry, "hold");
-	const bool isBusy = called.tryWait(10000);
+	const bool isBusy = called.tryWait(MAX_WAIT_MILLISECONDS);
 	startRun(stopped, registry, "hold");
 	startRun(patient, registry, "hold");
-	const bool isAsked = stopped.asked.tryWait(10000) && patient.asked.tryWait(10000);
+	const bool isAsked = stopped.asked.tryWait(MAX_WAIT_MILLISECONDS) && patient.asked.tryWait(MAX_WAIT_MILLISECONDS);
 	stopped.cancelled = true;
-	const bool hasEnded = stopped.thread.tryJoin(10000);
+	const bool hasEnded = stopped.thread.tryJoin(MAX_WAIT_MILLISECONDS);
 	const int callsWhileBusy = calls;
 	release.set();
 	busy.thread.join();

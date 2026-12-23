@@ -56,6 +56,11 @@ namespace
 {
 	const std::string SSE("text/event-stream");
 
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+	constexpr Poco::Timestamp::TimeDiff MAX_END_TIME = 5 * Poco::Timestamp::resolution();
+		/// The most that a call goes on after its cancel, in microseconds.
+
 
 	[[nodiscard]] std::string data(const std::string& json)
 	{
@@ -697,7 +702,7 @@ void OpenAIProviderTest::testHttpErrors()
 		int status;
 		FailureCode code;
 	};
-	const Case cases[] = {
+	constexpr Case cases[] = {
 		{401, FailureCode::UNAUTHENTICATED},
 		{429, FailureCode::RATE_LIMITED},
 		{503, FailureCode::OVERLOADED},
@@ -958,7 +963,7 @@ void OpenAIProviderTest::testNothingToKeep()
 		const char* finishReason;
 		StopReason stopReason;
 	};
-	const Case cases[] = {
+	constexpr Case cases[] = {
 		{R"({"role":"assistant","content":""})", "stop", StopReason::END_TURN},
 		{R"({"role":"assistant","content":null,"reasoning":"Let me"})", "length", StopReason::MAX_TOKENS}
 	};
@@ -1071,7 +1076,7 @@ void OpenAIProviderTest::testEmbeddings()
 
 void OpenAIProviderTest::testMalformedEmbeddings()
 {
-	const char* bodies[] = {
+	constexpr const char* bodies[] = {
 		"{\"data\":[{\"index\":0,\"embedding\":[1]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[1]},{\"index\":0,\"embedding\":[2]}]}",
 		"{\"data\":[{\"index\":0,\"embedding\":[1e300]},{\"index\":1,\"embedding\":[2]}]}",
@@ -1195,11 +1200,11 @@ void OpenAIProviderTest::testCancelBeforeHeaders()
 	CannedServer server(response);
 	OpenAIProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
-	assertTrue(server.waitForRequest(10000));
+	assertTrue(server.waitForRequest(MAX_WAIT_MILLISECONDS));
 	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
-	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+	assertTrue(cancelled.elapsed() < MAX_END_TIME);
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertTrue(chat.events.firstError() == nullptr);
@@ -1216,11 +1221,11 @@ void OpenAIProviderTest::testCancelDuringStream()
 	CannedServer server(response);
 	OpenAIProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
-	assertTrue(chat.events.textArrived.tryWait(10000));
+	assertTrue(chat.events.textArrived.tryWait(MAX_WAIT_MILLISECONDS));
 	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();
-	assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+	assertTrue(cancelled.elapsed() < MAX_END_TIME);
 	assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 	assertTrue(chat.error.empty());
 	assertTrue(chat.events.firstError() == nullptr);
@@ -1238,11 +1243,11 @@ void OpenAIProviderTest::testCancelDuringErrorText()
 		Poco::Event waiting;
 		OpenAIProvider provider(params(server.baseUrl()), WaitingSession::factory([&waiting](WaitingSession&) { waiting.set(); }));
 		ChatThread chat(provider, userRequest("Hi"));
-		assertTrue(waiting.tryWait(10000));
+		assertTrue(waiting.tryWait(MAX_WAIT_MILLISECONDS));
 		const Poco::Timestamp cancelled;
 		chat.cancellation.cancel();
 		chat.join();
-		assertTrue(cancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(cancelled.elapsed() < MAX_END_TIME);
 		assertTrue(chat.result.stopReason == StopReason::CANCELLED);
 		assertTrue(chat.error.empty());
 		assertTrue(chat.events.events.empty());
@@ -1250,7 +1255,7 @@ void OpenAIProviderTest::testCancelDuringErrorText()
 		// A listing ends as well, and throws.
 		Cancellation cancellation;
 		auto listing = std::async(std::launch::async, [&provider, &cancellation]() { return provider.listModels(cancellation); });
-		assertTrue(waiting.tryWait(10000));
+		assertTrue(waiting.tryWait(MAX_WAIT_MILLISECONDS));
 		const Poco::Timestamp listingCancelled;
 		cancellation.cancel();
 		try
@@ -1261,7 +1266,7 @@ void OpenAIProviderTest::testCancelDuringErrorText()
 		catch (const Poco::Exception&)
 		{
 		}
-		assertTrue(listingCancelled.elapsed() < 5 * Poco::Timestamp::resolution());
+		assertTrue(listingCancelled.elapsed() < MAX_END_TIME);
 	}
 }
 
@@ -1270,7 +1275,7 @@ void OpenAIProviderTest::testCutErrorText()
 {
 	// The status tells what failed, also when the rest of the text does not
 	// come: the server is silent, or the connection breaks.
-	const std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
+	constexpr std::pair<int, FailureCode> errors[] = {{500, FailureCode::SERVER_ERROR}, {429, FailureCode::RATE_LIMITED}};
 	for (const auto& [status, code]: errors)
 	{
 		CannedServer server(CannedServer::makeCutError(status));
