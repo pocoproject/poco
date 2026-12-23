@@ -173,9 +173,15 @@ ProviderCall::~ProviderCall()
 }
 
 
-Poco::Net::HTTPRequest& ProviderCall::request()
+const Poco::Net::HTTPRequest& ProviderCall::request() const
 {
 	return _request;
+}
+
+
+void ProviderCall::setHeader(const std::string& name, const std::string& value)
+{
+	_request.set(name, value);
 }
 
 

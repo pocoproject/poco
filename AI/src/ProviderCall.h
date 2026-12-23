@@ -86,8 +86,12 @@ public:
 	~ProviderCall();
 		/// Unregisters the abort, then closes what it used.
 
-	[[nodiscard]] Poco::Net::HTTPRequest& request();
+	[[nodiscard]] const Poco::Net::HTTPRequest& request() const;
 		/// The request, with its method, path, host and HTTP version set.
+
+	void setHeader(const std::string& name, const std::string& value);
+		/// Sets a header of the request, in place of one it has with the name.
+		/// To be called before send().
 
 	void setDeadline(const Poco::Clock& deadline);
 		/// Bounds the call as a whole, from the connect to the last byte of

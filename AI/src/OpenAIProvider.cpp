@@ -64,11 +64,11 @@ namespace
 	}
 
 
-	void authorize(Poco::Net::HTTPRequest& request, const std::string& apiKey)
+	void authorize(ProviderCall& call, const std::string& apiKey)
 	{
 		if (!apiKey.empty())
 		{
-			request.set("Authorization", "Bearer " + apiKey);
+			call.setHeader("Authorization", "Bearer " + apiKey);
 		}
 	}
 
@@ -265,9 +265,9 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 	const std::string body = serializeJSON(requestBody(request, current));
 
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "chat/completions"), Poco::Net::HTTPRequest::HTTP_POST, current.timeout, current.headers);
-	call.request().setContentType("application/json");
-	call.request().set("Accept", "text/event-stream");
-	authorize(call.request(), current.apiKey);
+	call.setHeader("Content-Type", "application/json");
+	call.setHeader("Accept", "text/event-stream");
+	authorize(call, current.apiKey);
 	ChatResult result;
 	bool streaming = false;
 	try
@@ -438,7 +438,7 @@ std::vector<std::string> OpenAIProvider::listModels(Cancellation& cancellation)
 {
 	const Params current = params();
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "models"), Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
-	authorize(call.request(), current.apiKey);
+	authorize(call, current.apiKey);
 	std::vector<std::string> models = requestModelIds(call, "OpenAI", current.timeout, current.maxResponseSize, cancellation);
 	// Embedding models share this listing but cannot serve a chat request.
 	std::erase_if(models, [](const std::string& id) { return id.find("embed") != std::string::npos; });
@@ -462,8 +462,8 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 
 	Cancellation cancellation;
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "embeddings"), Poco::Net::HTTPRequest::HTTP_POST, current.timeout, current.headers);
-	call.request().setContentType("application/json");
-	authorize(call.request(), current.apiKey);
+	call.setHeader("Content-Type", "application/json");
+	authorize(call, current.apiKey);
 	call.send(serializeJSON(pBody), cancellation);
 	std::istream& stream = call.receive();
 	const int status = static_cast<int>(call.response().getStatus());

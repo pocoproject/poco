@@ -262,9 +262,9 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 	const std::string body = serializeJSON(requestBody(request, current));
 
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "responses"), Poco::Net::HTTPRequest::HTTP_POST, current.timeout, current.headers);
-	call.request().setContentType("application/json");
-	call.request().set("Accept", "text/event-stream");
-	if (!current.apiKey.empty()) call.request().set("Authorization", "Bearer " + current.apiKey);
+	call.setHeader("Content-Type", "application/json");
+	call.setHeader("Accept", "text/event-stream");
+	if (!current.apiKey.empty()) call.setHeader("Authorization", "Bearer " + current.apiKey);
 	ChatResult result;
 	int message = 0;
 	const auto addText = [&onEvent, &result, &message](std::string text, int index)
