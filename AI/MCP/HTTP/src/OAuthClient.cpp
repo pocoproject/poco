@@ -630,11 +630,17 @@ namespace
 			}
 			return answer;
 		}
+		catch (const Poco::TimeoutException&)
+		{
+			// The time limit of the socket ends with the watchdog, and may
+			// come first: its exception has no text.
+			throw Poco::TimeoutException("No answer to a request of the authorization within the timeout", uri.getHost());
+		}
 		catch (const Poco::IOException&)
 		{
 			if (pWatchdog->fired())
 			{
-				throw Poco::TimeoutException("No answer to a request of the authorization within the timeout");
+				throw Poco::TimeoutException("No answer to a request of the authorization within the timeout", uri.getHost());
 			}
 			throw;
 		}

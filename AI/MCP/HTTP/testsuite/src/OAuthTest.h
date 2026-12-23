@@ -87,6 +87,7 @@ public:
 	void testRequestsRefusedAtOnce();
 	void testExpiry();
 	void testRequestDeadline();
+	void testSilentHost();
 	void testHandshakeDeadline();
 	void testLateRequest();
 	void testEndOfConnectionDeadline();

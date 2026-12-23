@@ -1092,6 +1092,7 @@ namespace
 			NONE,   /// It is like any other.
 			LOOKUP, /// It finds the host when the time of the request is over.
 			TUNNEL, /// It has another socket when it is connected, as in a tunnel through a proxy.
+			ANSWER, /// Its socket waits for the answer for less time than the request has.
 			END     /// It waits for the host when it ends, as over TLS.
 		};
 
@@ -1107,6 +1108,7 @@ namespace
 
 	protected:
 		void connect(const Poco::Net::SocketAddress& address) override;
+		[[nodiscard]] int get() override;
 		int write(const char* buffer, std::streamsize length) override;
 
 	private:
@@ -1151,6 +1153,13 @@ namespace
 			tunnel.setReceiveTimeout(getTimeout());
 			attachSocket(tunnel);
 		}
+	}
+
+
+	int SlowSession::get()
+	{
+		if (_step == Step::ANSWER) socket().setReceiveTimeout(getTimeout().totalMicroseconds()/2);
+		return Poco::Net::HTTPClientSession::get();
 	}
 
 
@@ -3950,12 +3959,39 @@ void OAuthTest::testRequestDeadline()
 			pOAuth->authorize(401, "Bearer scope=\"read\"");
 			fail("metadata that does not come in time must end the authorization");
 		}
-		catch (const Poco::TimeoutException&)
+		catch (const Poco::TimeoutException& exc)
 		{
+			assertMessageEqual("No answer to a request of the authorization within the timeout: 127.0.0.1", exc.message());
 		}
 		const Poco::Clock::ClockDiff elapsed = start.elapsed();
 		assertTrue(std::chrono::microseconds(elapsed) >= params.timeout*9/10);
 		assertTrue(std::chrono::microseconds(elapsed) <= params.timeout*5);
+	}
+}
+
+
+void OAuthTest::testSilentHost()
+{
+	// The host takes the request and sends nothing. The exception names it,
+	// also if the socket gives up before the time of the request is over.
+	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = 300ms;
+	OAuthClient::Params hasty(params);
+	hasty.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::ANSWER); };
+	for (const OAuthClient::Params& used: {params, hasty})
+	{
+		OAuthClient oauth(Poco::URI("http://" + host.address().toString() + "/mcp"), used, [](const std::string&) { return std::string(); });
+		try
+		{
+			oauth.authorize(401, std::string());
+			fail("a host that sends nothing must end the authorization");
+		}
+		catch (const Poco::TimeoutException& exc)
+		{
+			assertMessageEqual("No answer to a request of the authorization within the timeout: 127.0.0.1", exc.message());
+		}
 	}
 }
 
@@ -6010,6 +6046,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRequestsRefusedAtOnce);
 	CppUnit_addTest(pSuite, OAuthTest, testExpiry);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testSilentHost);
 	CppUnit_addTest(pSuite, OAuthTest, testHandshakeDeadline);
 	CppUnit_addTest(pSuite, OAuthTest, testLateRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testEndOfConnectionDeadline);
