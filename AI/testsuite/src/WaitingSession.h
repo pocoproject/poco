@@ -48,7 +48,7 @@ public:
 		/// A hook that throws what a read of a connection that breaks throws.
 
 protected:
-	int read(char* buffer, std::streamsize length) override;
+	[[nodiscard]] int read(char* buffer, std::streamsize length) override;
 
 private:
 	Hook _hook;

@@ -46,7 +46,7 @@ namespace
 	}
 
 
-	const Poco::AI::MCP::Tool* findTool(const std::vector<Poco::AI::MCP::Tool>& tools, const std::string& name)
+	[[nodiscard]] const Poco::AI::MCP::Tool* findTool(const std::vector<Poco::AI::MCP::Tool>& tools, const std::string& name)
 	{
 		for (const Poco::AI::MCP::Tool& tool: tools)
 		{
@@ -74,14 +74,14 @@ namespace
 	}
 
 
-	bool takenImage(const std::string& mimeType)
+	[[nodiscard]] bool takenImage(const std::string& mimeType)
 		/// The image types the model APIs take in a tool result.
 	{
 		return mimeType == "image/png" || mimeType == "image/jpeg" || mimeType == "image/gif" || mimeType == "image/webp";
 	}
 
 
-	std::string leftOut(const std::string& what, const std::string& mimeType, std::size_t size)
+	[[nodiscard]] std::string leftOut(const std::string& what, const std::string& mimeType, std::size_t size)
 	{
 		return "[" + what + (mimeType.empty() ? std::string() : " " + mimeType) + " of " + std::to_string(size) + " bytes left out]";
 	}
@@ -139,7 +139,7 @@ namespace
 	}
 
 
-	Poco::AI::MCP::ToolResult limited(const Poco::AI::MCP::ToolResult& result, std::size_t maxText, std::size_t maxImage)
+	[[nodiscard]] Poco::AI::MCP::ToolResult limited(const Poco::AI::MCP::ToolResult& result, std::size_t maxText, std::size_t maxImage)
 		/// The result as the model gets it: its text (text blocks, embedded
 		/// text resources, resource links, structured content) cut to maxText
 		/// bytes in all, at a character boundary, and marked as cut, or

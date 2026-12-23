@@ -86,7 +86,7 @@ public:
 	~ProviderCall();
 		/// Unregisters the abort, then closes what it used.
 
-	Poco::Net::HTTPRequest& request();
+	[[nodiscard]] Poco::Net::HTTPRequest& request();
 		/// The request, with its method, path, host and HTTP version set.
 
 	void setDeadline(const Poco::Clock& deadline);
@@ -113,7 +113,7 @@ public:
 		/// exceptions of the session. That the body did not go out, receive()
 		/// tells.
 
-	std::istream& receive();
+	[[nodiscard]] std::istream& receive();
 		/// Receives the response head and returns the body stream, also of an
 		/// answer the server sent before it had the whole request: it counts,
 		/// not the write that failed as the server closed the connection.

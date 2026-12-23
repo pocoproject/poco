@@ -28,7 +28,7 @@ namespace Poco::AI {
 
 namespace
 {
-	std::string json(const Poco::Dynamic::Var& value)
+	[[nodiscard]] std::string json(const Poco::Dynamic::Var& value)
 	{
 		std::ostringstream os;
 		Poco::JSON::Stringifier::stringify(value, os);

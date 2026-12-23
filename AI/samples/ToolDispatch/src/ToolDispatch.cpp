@@ -81,12 +81,12 @@ public:
 		_pChatProvider->setModel(model);
 	}
 
-	std::string getModel() const override
+	[[nodiscard]] std::string getModel() const override
 	{
 		return _pChatProvider->getModel();
 	}
 
-	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
+	[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
 	{
 		const unsigned turn = currentTurn(request.messages);
 		const std::string question = lastUserMessage(request.messages);
@@ -121,7 +121,7 @@ public:
 	}
 
 private:
-	ChatResult match(const std::string& question, const ContentEventCallback& onEvent)
+	[[nodiscard]] ChatResult match(const std::string& question, const ContentEventCallback& onEvent)
 	{
 		ChatResult result;
 		Array::Ptr pCalls = new Array;
@@ -180,7 +180,7 @@ private:
 		return result;
 	}
 
-	static unsigned currentTurn(const Array& messages)
+	[[nodiscard]] static unsigned currentTurn(const Array& messages)
 		/// The index after the last user message.
 	{
 		for (unsigned i = static_cast<unsigned>(messages.size()); i > 0; --i)
@@ -191,14 +191,14 @@ private:
 		return 0;
 	}
 
-	static std::string lastUserMessage(const Array& messages)
+	[[nodiscard]] static std::string lastUserMessage(const Array& messages)
 	{
 		const unsigned turn = currentTurn(messages);
 		if (turn == 0) return std::string();
 		return messages.getObject(turn - 1)->optValue<std::string>("content", "");
 	}
 
-	static std::string escaped(const std::string& text)
+	[[nodiscard]] static std::string escaped(const std::string& text)
 		/// text with its angle brackets escaped, so that it cannot close the
 		/// block of data it is put in.
 	{
@@ -212,7 +212,7 @@ private:
 		return result;
 	}
 
-	std::string toolResults(const Array& messages, unsigned turn) const
+	[[nodiscard]] std::string toolResults(const Array& messages, unsigned turn) const
 		/// The tool output of the current turn, cut to the data limit at a
 		/// character boundary; empty when no tool has run in it.
 	{

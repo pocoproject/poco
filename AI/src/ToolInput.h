@@ -31,7 +31,7 @@
 namespace Poco::AI {
 
 
-inline bool parseToolInput(const std::string& json, Poco::JSON::Object::Ptr& pInput)
+[[nodiscard]] inline bool parseToolInput(const std::string& json, Poco::JSON::Object::Ptr& pInput)
 	/// Parses the arguments of a tool call, which a model returns as JSON
 	/// text, keeping the order of their members, so that the turn goes back
 	/// as it came. No text and JSON null both stand for no arguments, an

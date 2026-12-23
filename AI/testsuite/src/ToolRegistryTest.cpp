@@ -31,14 +31,14 @@ using Poco::JSON::Array;
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	std::string firstText(const ToolResult& result)
+	[[nodiscard]] std::string firstText(const ToolResult& result)
 	{
 		return result.content().getObject(0)->getValue<std::string>("text");
 	}

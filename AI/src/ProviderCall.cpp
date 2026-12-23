@@ -59,7 +59,7 @@ namespace
 			/// Does what receiveResponse() does, for the answer to request.
 
 	protected:
-		int write(const char* buffer, std::streamsize length) override;
+		[[nodiscard]] int write(const char* buffer, std::streamsize length) override;
 			/// Drops what sending the request would write.
 	};
 
@@ -85,7 +85,7 @@ namespace
 	}
 
 
-	Poco::Dynamic::Var copyOf(const Poco::Dynamic::Var& value)
+	[[nodiscard]] Poco::Dynamic::Var copyOf(const Poco::Dynamic::Var& value)
 		/// A copy of a JSON value; objects and arrays recursively.
 	{
 		if (value.type() == typeid(Poco::JSON::Object::Ptr))
@@ -118,7 +118,7 @@ namespace
 	}
 
 
-	std::chrono::milliseconds retryAfterOf(const Poco::Net::HTTPResponse& response)
+	[[nodiscard]] std::chrono::milliseconds retryAfterOf(const Poco::Net::HTTPResponse& response)
 		/// How long the response asks to wait: retry-after-ms, or retry-after
 		/// in seconds or as an HTTP date; zero when it does not say. The value
 		/// comes from the server and is taken up to a day, before it is

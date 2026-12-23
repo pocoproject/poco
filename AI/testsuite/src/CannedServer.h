@@ -114,7 +114,7 @@ public:
 		_threadPool.joinAll();
 	}
 
-	static Response makeResponse(int status, const std::string& contentType, const std::string& body)
+	[[nodiscard]] static Response makeResponse(int status, const std::string& contentType, const std::string& body)
 	{
 		Response response;
 		response.status = status;
@@ -127,26 +127,26 @@ public:
 		/// Returns an HTTP error with a retry-after of 7 seconds and the
 		/// request id req_123, whose text stops after CUT_TEXT.
 
-	std::string baseUrl() const
+	[[nodiscard]] std::string baseUrl() const
 		/// Returns the base URL to give a provider.
 	{
 		return (_socket.secure() ? "https://127.0.0.1:" : "http://127.0.0.1:") + std::to_string(_socket.address().port()) + "/v1";
 	}
 
-	int requests() const
+	[[nodiscard]] int requests() const
 		/// Returns the number of requests the server has read.
 	{
 		return _pState->count.load();
 	}
 
-	std::string path() const
+	[[nodiscard]] std::string path() const
 		/// Returns the path of the last request.
 	{
 		Poco::FastMutex::ScopedLock lock(_pState->mutex);
 		return _pState->path;
 	}
 
-	std::string request(std::size_t index = std::string::npos) const
+	[[nodiscard]] std::string request(std::size_t index = std::string::npos) const
 		/// Returns the body of the request with the given index, or of the last.
 	{
 		Poco::FastMutex::ScopedLock lock(_pState->mutex);
@@ -155,7 +155,7 @@ public:
 		return _pState->bodies[index];
 	}
 
-	std::string header(const std::string& name) const
+	[[nodiscard]] std::string header(const std::string& name) const
 		/// Returns a header of the last request, or an empty string.
 	{
 		Poco::FastMutex::ScopedLock lock(_pState->mutex);
@@ -165,13 +165,13 @@ public:
 	[[nodiscard]] bool hasHeader(const std::string& name) const;
 		/// Returns true if the last request had the header, even an empty one.
 
-	bool waitForRequest(long milliseconds)
+	[[nodiscard]] bool waitForRequest(long milliseconds)
 		/// Waits until a request has arrived; false on timeout.
 	{
 		return _pState->arrived.tryWait(milliseconds);
 	}
 
-	bool waitForRequests(int count, long milliseconds)
+	[[nodiscard]] bool waitForRequests(int count, long milliseconds)
 		/// Waits until count requests have arrived; false on timeout.
 	{
 		const Poco::Timestamp start;
@@ -325,7 +325,7 @@ private:
 		{
 		}
 
-		Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
 		{
 			return new Handler(_pState);
 		}

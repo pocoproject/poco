@@ -97,12 +97,12 @@ namespace
 			_model = model;
 		}
 
-		std::string getModel() const override
+		[[nodiscard]] std::string getModel() const override
 		{
 			return _model;
 		}
 
-		ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
+		[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
 		{
 			requests.push_back(request);
 			ChatResult result;
@@ -204,12 +204,12 @@ namespace
 	{
 		std::vector<AgentEvent> events;
 
-		AgentLoop::EventCallback callback()
+		[[nodiscard]] AgentLoop::EventCallback callback()
 		{
 			return [this](const AgentEvent& event) { events.push_back(event); };
 		}
 
-		int count(AgentEvent::Type type) const
+		[[nodiscard]] int count(AgentEvent::Type type) const
 		{
 			int n = 0;
 			for (const AgentEvent& event: events)
@@ -219,7 +219,7 @@ namespace
 			return n;
 		}
 
-		const AgentEvent* first(AgentEvent::Type type) const
+		[[nodiscard]] const AgentEvent* first(AgentEvent::Type type) const
 		{
 			for (const AgentEvent& event: events)
 			{
@@ -230,7 +230,7 @@ namespace
 	};
 
 
-	Step text(const std::string& value)
+	[[nodiscard]] Step text(const std::string& value)
 	{
 		Step step;
 		step.text = value;
@@ -238,7 +238,7 @@ namespace
 	}
 
 
-	Step tools(const std::vector<std::string>& names)
+	[[nodiscard]] Step tools(const std::vector<std::string>& names)
 	{
 		Step step;
 		step.toolNames = names;
@@ -247,7 +247,7 @@ namespace
 	}
 
 
-	Array userTurn(const std::string& message)
+	[[nodiscard]] Array userTurn(const std::string& message)
 	{
 		Array conversation;
 		Object::Ptr pMessage = new Object;
@@ -278,13 +278,13 @@ namespace
 	}
 
 
-	std::string typeOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
+	[[nodiscard]] std::string typeOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
 	{
 		return result.content().getObject(index)->getValue<std::string>("type");
 	}
 
 
-	std::string textOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
+	[[nodiscard]] std::string textOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
 	{
 		return result.content().getObject(index)->getValue<std::string>("text");
 	}
@@ -309,7 +309,7 @@ namespace
 	}
 
 
-	bool isValidUTF8(const std::string& text)
+	[[nodiscard]] bool isValidUTF8(const std::string& text)
 	{
 		Poco::UTF8Encoding utf8;
 		Poco::TextIterator it(text, utf8);

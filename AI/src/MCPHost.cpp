@@ -58,7 +58,7 @@ namespace
 	}
 
 
-	bool isModelToolCharacter(char c)
+	[[nodiscard]] bool isModelToolCharacter(char c)
 		/// Returns true if both model APIs take c in a tool name: A-Z, a-z,
 		/// 0-9, '_' and '-'.
 	{
@@ -66,7 +66,7 @@ namespace
 	}
 
 
-	bool isModelToolName(const std::string& name)
+	[[nodiscard]] bool isModelToolName(const std::string& name)
 		/// Returns true if both model APIs take name as a tool name: 1 to 64
 		/// of those characters.
 	{
@@ -74,7 +74,7 @@ namespace
 	}
 
 
-	std::string usable(const std::string& text)
+	[[nodiscard]] std::string usable(const std::string& text)
 		/// text with each character the model APIs refuse in a tool name
 		/// replaced by '_'.
 	{

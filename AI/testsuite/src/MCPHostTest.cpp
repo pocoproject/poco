@@ -51,7 +51,7 @@ using Poco::JSON::Object;
 
 namespace
 {
-	ToolResult echo(const Object::Ptr& pArgs)
+	[[nodiscard]] ToolResult echo(const Object::Ptr& pArgs)
 	{
 		ToolResult result;
 		result.addText(pArgs->optValue<std::string>("message", ""));
@@ -83,7 +83,7 @@ namespace
 		std::vector<std::string> methods;
 
 	protected:
-		Object::Ptr exchange(const Object::Ptr& request) override
+		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override
 		{
 			const std::string method = request->getValue<std::string>("method");
 			methods.push_back(method);
@@ -149,7 +149,7 @@ namespace
 		StreamServer& operator = (const StreamServer&) = delete;
 		StreamServer& operator = (StreamServer&&) = delete;
 
-		std::unique_ptr<Poco::AI::MCP::Client> client()
+		[[nodiscard]] std::unique_ptr<Poco::AI::MCP::Client> client()
 		{
 			return std::make_unique<Poco::AI::MCP::StreamClient>(*_pIn, *_pOut);
 		}

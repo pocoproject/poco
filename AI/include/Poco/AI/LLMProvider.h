@@ -227,7 +227,7 @@ public:
 		/// Poco::Net::HTTPException says that the endpoint cannot be reached or
 		/// that the connection broke.
 
-	virtual ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) = 0;
+	[[nodiscard]] virtual ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) = 0;
 		/// Makes one call of the model and delivers its content as events.
 		///
 		/// An error the API reports, before or within the response stream,
