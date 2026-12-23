@@ -46,7 +46,7 @@ void NotificationCenter::addObserver(const AbstractObserver& observer)
 }
 
 
-void NotificationCenter::removeObserver(const AbstractObserver& observer)
+bool NotificationCenter::removeObserver(const AbstractObserver& observer)
 {
 	AbstractObserverPtr pObserverToDisable;
 	{
@@ -66,7 +66,9 @@ void NotificationCenter::removeObserver(const AbstractObserver& observer)
 	{
 		pObserverToDisable->disable();
 		observerRemoved(pObserverToDisable);
+		return true;
 	}
+	return false;
 }
 
 

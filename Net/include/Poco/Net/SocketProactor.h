@@ -61,6 +61,8 @@ class Net_API SocketProactor final: public Poco::Runnable
 	/// This class implements the proactor pattern.
 	/// It may also contain a simple work executor (enabled by default),
 	/// which executes submitted workload.
+	///
+	/// A socket must stay open until its pending operations have completed.
 {
 public:
 	using Buffer = std::vector<std::uint8_t>;
@@ -374,7 +376,6 @@ private:
 		/// them from the handlers list after the operation
 		/// successfully completes.
 
-	[[nodiscard]] bool hasHandlers(SubscriberMap& handlers, int sockfd);
 	void deleteHandler(IOHandlerList& handlers, IOHandlerList::iterator& it);
 
 	template <typename T>
@@ -452,8 +453,8 @@ private:
 	SubscriberMap _readHandlers;
 	SubscriberMap _writeHandlers;
 	IOCompletion  _ioCompletion;
-	Poco::Mutex   _writeMutex;
-	Poco::Mutex   _readMutex;
+	mutable Poco::Mutex _writeMutex;
+	mutable Poco::Mutex _readMutex;
 
 	std::unique_ptr<Worker> _pWorker;
 	friend class Worker;

@@ -86,8 +86,9 @@ public:
 		/// The observer is started before it is registered. An exception of its
 		/// start() is passed on, and the observer is not registered.
 
-	void removeObserver(const AbstractObserver& observer);
+	bool removeObserver(const AbstractObserver& observer);
 		/// Unregisters an observer with the NotificationCenter.
+		/// Returns true if the observer was registered.
 
 	template <class C, class N>
 	void addNObserver(C& object, void (C::*method)(const AutoPtr<N>&), bool (C::*matcher)(const std::string&) const = nullptr)

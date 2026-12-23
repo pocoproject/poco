@@ -23,6 +23,8 @@
 #include "Poco/Event.h"
 #include <algorithm>
 #include <atomic>
+#include <barrier>
+#include <chrono>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -799,6 +801,87 @@ void PollSetTest::testRemoveClosedSocket()
 }
 
 
+void PollSetTest::testRemoveSocketWithSharedDescriptor()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket first(server.address());
+	StreamSocket peer = server.acceptConnection();
+	StreamSocket second(new StreamSocketImpl(first.impl()->sockfd()));
+
+	PollSet ps;
+	ps.add(first, PollSet::POLL_READ);
+	ps.add(second, PollSet::POLL_READ);
+	ps.remove(first);
+	// From here on, only the second socket closes the descriptor.
+	assertTrue (first.impl()->releaseSocket() == second.impl()->sockfd());
+
+	peer.sendBytes("hello", 5);
+	PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
+	assertTrue (sm.size() == 1);
+	assertTrue (sm.find(second) != sm.end());
+	assertTrue (sm.find(second)->second == PollSet::POLL_READ);
+}
+
+
+void PollSetTest::testUpdateSocketWithSharedDescriptor()
+{
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	StreamSocket first(server.address());
+	StreamSocket peer = server.acceptConnection();
+	StreamSocket second(new StreamSocketImpl(first.impl()->sockfd()));
+
+	PollSet ps;
+	ps.add(first, PollSet::POLL_READ | PollSet::POLL_WRITE);
+	ps.add(second, PollSet::POLL_READ);
+	// Where PollSet uses poll(), the second socket has replaced the first one.
+	if (ps.has(first)) ps.update(first, PollSet::POLL_READ);
+	const bool idle = ps.poll(Timespan(200000)).empty();
+
+	peer.sendBytes("hello", 5);
+	const bool reportedAfterUpdate = ps.poll(Timespan(1, 0)).contains(second);
+	ps.remove(first);
+	const bool reportedAfterRemove = ps.poll(Timespan(1, 0)).contains(second);
+	// From here on, only the second socket closes the descriptor.
+	assertTrue (first.impl()->releaseSocket() == second.impl()->sockfd());
+
+	assertTrue (idle);
+	assertTrue (reportedAfterUpdate);
+	assertTrue (reportedAfterRemove);
+}
+
+
+void PollSetTest::testUpdateReopenedSocketWithReusedDescriptor()
+{
+#if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_KQUEUE)
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	for (bool removeClosed: {false, true})
+	{
+		StreamSocket closed(server.address());
+		StreamSocket closedPeer = server.acceptConnection();
+		StreamSocket ss(server.address());
+		StreamSocket peer = server.acceptConnection();
+
+		PollSet ps;
+		ps.add(closed, PollSet::POLL_READ);
+		ps.add(ss, PollSet::POLL_READ);
+		closed.close();
+		ss.close();
+		if (removeClosed) ps.remove(closed);
+		// On POSIX systems the socket gets the number of the descriptor closed first.
+		ss.connect(server.address());
+		ps.update(ss, PollSet::POLL_WRITE);
+
+		PollSet::SocketModeMap sm = ps.poll(Timespan(1, 0));
+		assertTrue (sm.size() == 1);
+		assertTrue (sm.find(ss) != sm.end());
+		assertTrue (sm.find(ss)->second == PollSet::POLL_WRITE);
+	}
+#else
+	std::cout << "not implemented";
+#endif // POCO_HAVE_FD_EPOLL || POCO_HAVE_FD_KQUEUE
+}
+
+
 void PollSetTest::testUpdateWhilePolling()
 {
 	// ThreadSanitizer reports a data race if update() changes the
@@ -829,6 +912,67 @@ void PollSetTest::testUpdateWhilePolling()
 	assertTrue (sm.size() == 1);
 	assertTrue (sm.find(ss) != sm.end());
 	assertTrue (sm.find(ss)->second == PollSet::POLL_WRITE);
+}
+
+
+void PollSetTest::testRemoveWhileUpdated()
+{
+	static constexpr int ROUNDS = 20000;
+	static constexpr std::chrono::seconds MAX_DURATION(2);
+
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	PollSet ps;
+	std::barrier sync(2);
+	std::atomic<bool> stop{false};
+	std::atomic<int> rounds{ROUNDS};
+	Thread reader;
+	// Contends for the lock of the set, so that the changes meet between their steps.
+	reader.startFunc([&ps, &sock, &stop]
+	{
+		while (!stop)
+		{
+			static_cast<void>(ps.has(sock));
+			Thread::yield();
+		}
+	});
+	Thread updater;
+	updater.startFunc([&ps, &sock, &sync, &rounds]
+	{
+		for (int i = 0; i < rounds; ++i)
+		{
+			sync.arrive_and_wait();
+			try
+			{
+				ps.update(sock, PollSet::POLL_WRITE);
+			}
+			catch (const Poco::Exception&)
+			{
+				// Removed before the update.
+			}
+			sync.arrive_and_wait();
+		}
+	});
+	int leftInSet = 0;
+	const auto deadline = std::chrono::steady_clock::now() + MAX_DURATION;
+	for (int i = 0; i < rounds; ++i)
+	{
+		// Set while the updater waits for this round, so that both threads end with it.
+		if (std::chrono::steady_clock::now() >= deadline) rounds = i + 1;
+		ps.add(sock, PollSet::POLL_READ);
+		sync.arrive_and_wait();
+		ps.remove(sock);
+		sync.arrive_and_wait();
+		if (ps.has(sock))
+		{
+			++leftInSet;
+			ps.remove(sock);
+		}
+	}
+	updater.join();
+	stop = true;
+	reader.join();
+	assertEqual (0, leftInSet);
 }
 
 
@@ -1568,7 +1712,11 @@ CppUnit::Test* PollSetTest::suite()
 	CppUnit_addTest(pSuite, PollSetTest, testAddReopenedSocket);
 	CppUnit_addTest(pSuite, PollSetTest, testHas);
 	CppUnit_addTest(pSuite, PollSetTest, testRemoveClosedSocket);
+	CppUnit_addTest(pSuite, PollSetTest, testRemoveSocketWithSharedDescriptor);
+	CppUnit_addTest(pSuite, PollSetTest, testUpdateSocketWithSharedDescriptor);
+	CppUnit_addTest(pSuite, PollSetTest, testUpdateReopenedSocketWithReusedDescriptor);
 	CppUnit_addTest(pSuite, PollSetTest, testUpdateWhilePolling);
+	CppUnit_addTest(pSuite, PollSetTest, testRemoveWhileUpdated);
 	CppUnit_addTest(pSuite, PollSetTest, testUpdateBeforePoll);
 	CppUnit_addTest(pSuite, PollSetTest, testUpdateNotInSet);
 	CppUnit_addTest(pSuite, PollSetTest, testReplacedSocketGetsNoEventOfPredecessor);

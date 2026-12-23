@@ -15,6 +15,7 @@
 #include "Poco/Net/PollSet.h"
 #include "Poco/Net/SocketImpl.h"
 #include "Poco/IOLock.h"
+#include "Poco/Mutex.h"
 #include "Poco/Timespan.h"
 #include <sys/event.h>
 #include <fcntl.h>
@@ -107,6 +108,8 @@ private:
 	[[nodiscard]] static FilterChanges deleteChanges(poco_socket_t fd);
 		/// Returns the changes that delete both filters of the descriptor.
 
+	// Held while the kernel queue and _sockets are changed together.
+	Poco::FastMutex            _changeMutex;
 	PollSetSockets             _sockets;
 	std::vector<struct kevent> _events;
 	const int                  _kqueue;
@@ -138,6 +141,7 @@ PollSetImpl::~PollSetImpl()
 
 void PollSetImpl::add(const Socket& socket, int mode)
 {
+	Poco::FastMutex::ScopedLock lock(_changeMutex);
 	SocketImpl* pImpl = socket.impl();
 	const poco_socket_t fd = pImpl->sockfd();
 	const std::optional<int> oldMode = _sockets.mode(pImpl);
@@ -146,8 +150,10 @@ void PollSetImpl::add(const Socket& socket, int mode)
 	// return an event of the socket at once, and poll() reports only the events
 	// of the sockets in the set.
 	_sockets.set(socket, newMode);
+	// The filters of another socket with the descriptor are replaced or deleted.
+	const int replacedMode = _sockets.hasDescriptor(pImpl) ? 0 : (PollSet::POLL_READ | PollSet::POLL_WRITE) & ~newMode;
 	// Also the filters of oldMode: a socket closed and opened again has a new descriptor.
-	const int err = changeFilters(fd, pImpl, 0, newMode);
+	const int err = changeFilters(fd, pImpl, replacedMode, newMode);
 	if (err != 0)
 	{
 		// A partly applied change must not leave a filter that the set does not record.
@@ -156,17 +162,23 @@ void PollSetImpl::add(const Socket& socket, int mode)
 		else _sockets.erase(pImpl);
 		SocketImpl::error(err);
 	}
+	_sockets.takeDescriptor(pImpl);
 }
 
 
 void PollSetImpl::update(const Socket& socket, int mode)
 {
+	Poco::FastMutex::ScopedLock lock(_changeMutex);
 	SocketImpl* pImpl = socket.impl();
 	const std::optional<int> oldMode = _sockets.mode(pImpl);
 	// As in the epoll implementation, where epoll_ctl() fails with ENOENT.
 	if (!oldMode.has_value())
 	{
 		SocketImpl::error(ENOENT);
+	}
+	else if (!_sockets.hasDescriptor(pImpl))
+	{
+		_sockets.set(socket, mode);
 	}
 	else
 	{
@@ -177,16 +189,21 @@ void PollSetImpl::update(const Socket& socket, int mode)
 			(void) changeFilters(fd, pImpl, mode, *oldMode);
 			SocketImpl::error(err);
 		}
-		else _sockets.set(socket, mode);
+		else
+		{
+			_sockets.set(socket, mode);
+			_sockets.takeDescriptor(pImpl);
+		}
 	}
 }
 
 
 void PollSetImpl::remove(const Socket& socket)
 {
+	Poco::FastMutex::ScopedLock lock(_changeMutex);
 	const SocketImpl* pImpl = socket.impl();
 	const poco_socket_t fd = pImpl->sockfd();
-	if (fd != POCO_INVALID_SOCKET)
+	if (fd != POCO_INVALID_SOCKET && _sockets.hasDescriptor(pImpl))
 	{
 		FilterChanges changes = deleteChanges(fd);
 		// EBADF: the descriptor was closed, which deleted its filters.
@@ -217,8 +234,11 @@ std::size_t PollSetImpl::size() const
 
 void PollSetImpl::clear()
 {
+	// Destroyed after the lock is released: the last reference closes a socket.
+	std::vector<Socket> removed;
+	Poco::FastMutex::ScopedLock lock(_changeMutex);
 	// The removed sockets keep their descriptors open until their filters are deleted.
-	const std::vector<Socket> removed = _sockets.clear();
+	removed = _sockets.clear();
 	std::vector<struct kevent> changes;
 	changes.reserve(FILTER_COUNT*removed.size());
 	for (const Socket& socket: removed)

@@ -516,8 +516,14 @@ void TCPReactorServerConnection::handleClose()
 		}
 	}
 
+	// Removing the observers releases their references to this object.
+	const TcpReactorConnectionPtr pThis = shared_from_this();
+	// Delays the socket close until the removal is done.
+	StreamSocket keepSocket = _socket;
 	if (_closeCallback)
 	{
+		// Unread input would keep the reactor busy while the callback runs in another thread.
+		_reactor.remove(keepSocket);
 		// The connection has to leave the reactor whatever the callback does.
 		try
 		{
@@ -527,31 +533,15 @@ void TCPReactorServerConnection::handleClose()
 			{
 				for (const std::string& part: _received) _buf += part;
 			}
-			_closeCallback(shared_from_this());
+			_closeCallback(pThis);
 		}
 		catch (...)
 		{
 			Poco::ErrorHandler::handle(std::current_exception());
 		}
 	}
-	// keepSocket delays the socket close until the removals are done
-	StreamSocket keepSocket = _socket;
-	const bool readableObserved = !_inputEnded;
-	// The reactor's observers and a holder of the buffer own this object;
-	// removing the observers can end its lifetime (the dispatching
-	// NotificationCenter keeps it alive until the current handler returns).
-	// Readable is removed last, unless the end of input removed it: until
-	// then POLL_READ stays in the mode, and the socket leaves the poll set
-	// with the last removal. Touch no member after the removals.
-	removeWritableObserver();
-	if (_timeoutObserved)
-	{
-		removeObserver(&TCPReactorServerConnection::onTimeout);
-		_timeoutObserved = false;
-	}
-	removeObserver(&TCPReactorServerConnection::onError);
-	removeObserver(&TCPReactorServerConnection::onShutdown);
-	if (readableObserved) removeObserver(&TCPReactorServerConnection::onRead);
+	// Also removes what the callback has registered.
+	_reactor.remove(keepSocket);
 }
 
 

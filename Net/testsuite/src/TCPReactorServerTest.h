@@ -31,6 +31,7 @@ public:
 	void testReadsHeldData();
 	void testDataBeforeErrorIsDelivered();
 	void testCloseCallbackOnce();
+	void testCloseRemovesAllObservers();
 	void testCallbackCloses();
 	void testNoDelay();
 	void testCloseAfterResponseDiscardsUntilClose();

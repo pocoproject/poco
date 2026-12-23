@@ -1443,6 +1443,32 @@ void TCPReactorServerTest::testCloseCallbackOnce()
 }
 
 
+void TCPReactorServerTest::testCloseRemovesAllObservers()
+{
+	ManualReactor reactor;
+	TimeoutCounter counter;
+	const Poco::NObserver<TimeoutCounter, Poco::Net::ReadableNotification> before(counter, &TimeoutCounter::onReadable);
+	const Poco::NObserver<TimeoutCounter, Poco::Net::TimeoutNotification> inCallback(counter, &TimeoutCounter::onTimeout);
+	StreamSocket socket(new HoldingSocketImpl("unread", false));
+	const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+	bool observedInCallback = true;
+	pConnection->setCloseCallback([&](const TcpReactorConnectionPtr& pConn)
+	{
+		observedInCallback = observes(reactor, pConn, &TCPReactorServerConnection::onRead);
+		reactor.addEventHandler(socket, inCallback);
+	});
+	pConnection->initialize();
+	reactor.addEventHandler(socket, before);
+	assertTrue (reactor.hasEventHandler(socket, before));
+
+	pConnection->handleClose();
+	assertTrue (!observedInCallback);
+	assertTrue (!reactor.hasEventHandler(socket, before));
+	assertTrue (!reactor.hasEventHandler(socket, inCallback));
+	assertTrue (!reactor.has(socket));
+}
+
+
 void TCPReactorServerTest::callbackCloses(bool nonBlocking)
 {
 	Recorder recorder;
@@ -3761,6 +3787,7 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testReadsHeldData);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testDataBeforeErrorIsDelivered);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseCallbackOnce);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseRemovesAllObservers);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCallbackCloses);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testNoDelay);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseDiscardsUntilClose);

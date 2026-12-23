@@ -49,6 +49,7 @@ public:
 	void testLowerTimeoutWhileIdle();
 	void testSocketWithoutImpl();
 	void testResetReportsError();
+	void testHandlersAddedWhilePolling();
 
 	void setUp() override;
 	void tearDown() override;

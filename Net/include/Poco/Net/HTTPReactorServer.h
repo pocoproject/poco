@@ -54,8 +54,9 @@ class Net_API HTTPReactorServer
 	/// removed on Windows. request.socket() is non-blocking: a direct write can
 	/// send less than it was given and overtakes kept output.
 	///
-	/// A handler must not close request.socket(): the connection could not leave the
-	/// reactor. HTTPServerResponse::setKeepAlive(false) closes it after the response.
+	/// A handler must not close request.socket(): what is not yet sent of the
+	/// response is lost. HTTPServerResponse::setKeepAlive(false) closes it after the
+	/// response.
 	///
 	/// A WebSocket, or HTTPServerRequestImpl::detachSocket(), takes the socket out
 	/// of the reactor: kept output is sent first, and the socket becomes blocking,

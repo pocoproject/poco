@@ -36,6 +36,7 @@ public:
 	void testReleaseSocketRefused();
 	void testNB();
 	void testLazyHandshake();
+	void testAttachInSocketReactor();
 	void testBindClient();
 	void testBindClientIPv6();
 	void testSendFile();

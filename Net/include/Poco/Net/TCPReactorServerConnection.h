@@ -96,6 +96,10 @@ public:
 		/// connection from the reactor. Kept output is discarded. Further
 		/// calls do nothing.
 		///
+		/// All observers of the socket are removed from the reactor, also those
+		/// that the application has registered, in the close callback too. A caller
+		/// that goes on with the socket registers them after detach().
+		///
 		/// With output kept after closeAfterResponse() or a failed send, the
 		/// connection is reset, and the client does not see the end of the data.
 		/// The reset also drops what the system still holds of earlier responses,

@@ -315,8 +315,9 @@ void NotificationCenterTest::testNotificationCenter3()
 	assertTrue (_set.size() == 2);
 	assertTrue (_set.find("handle1") != _set.end());
 	assertTrue (_set.find("handle2") != _set.end());
-	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1));
+	assertTrue (nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle1)));
 	assertTrue (!nc.hasObserver(o1));
+	assertTrue (!nc.removeObserver(o1));
 	nc.removeObserver(NObserver<NotificationCenterTest, Notification>(*this, &NotificationCenterTest::handle2));
 	assertTrue (!nc.hasObserver(o2));
 	assertTrue (!nc.hasObservers());
