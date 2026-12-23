@@ -16,6 +16,7 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Net/TCPServerParams.h"
+#include "Poco/Exception.h"
 #include "CppUnit/TestCase.h"
 
 
@@ -31,6 +32,7 @@ public:
 	void testReadsHeldData();
 	void testDataBeforeErrorIsDelivered();
 	void testCloseCallbackOnce();
+	void testCloseCallbackThrows();
 	void testCloseRemovesAllObservers();
 	void testCallbackCloses();
 	void testNoDelay();
@@ -76,6 +78,24 @@ public:
 	void testDetachTimesOutWithFile();
 	void testDetachAfterFailedSend();
 	void testMaxReadsPerEvent();
+	void testContinuesInParts();
+	void testEndOfInputWhileContinuing();
+	void testStalledWhileContinuing();
+	void testStalledWhileContinuingWithOutputWatch();
+	void testQueueEmptiedBySend();
+	void testReadsWhileContinuing();
+	void testEndOfInputWhileHeld();
+	void testOutputSentCallback();
+	void testOutputSentCallbackSendsStream();
+	void testOutputSentCallbackNotAfterResponse();
+	void testOutputSentCallbackBeforeSuspendedInput();
+	void testOutputSentCallbackAtEndOfInput();
+	void testOutputSentCallbackCloses();
+	void testOutputSentCallbackNotAfterFailedSend();
+	void testOutputSentCallbackThrows();
+	void testOutputSentCallbackAfterHold();
+	void testStalledBeforeOutputSentCallback();
+	void testSlowReaderBeforeOutputSentCallback();
 	void testHoldBufferWithKeptOutput();
 	void testSmallSendsWhileKept();
 	void testLargeSendWhileKept();
@@ -90,6 +110,11 @@ public:
 	void testCallbackExceptionSendsKeptOutput();
 	void testReceiveErrorDiscardsKeptOutput();
 	void testCallbackExceptionAfterFailedSend();
+	void testCallbackTimeoutIsLoggedAsError();
+	void testCallbackResetIsLoggedAsError();
+	void testCallbackThrowsAfterClose();
+	void testAddressQueryAfterResetIsNoError();
+	void testCallbackThrowsOnError();
 	void testSuspendedCallbackException();
 	void testSuspendAfterEndOfInputCloses();
 	void testHandleCloseResetsAfterResponse();
@@ -131,6 +156,9 @@ private:
 	void slowProgressKeepsConnection(bool file);
 		/// Checks that kept output, a file region if file is true, stalls only
 		/// when the send timeout has passed since the socket took a part of it.
+	void callbackExceptionIsLoggedAsError(const Poco::Exception& exc);
+		/// Checks that an exception of the receive callback, whose connection is
+		/// intact, is logged as an error.
 	void closesStalledOutputOnBusyReactor(bool workerReactors);
 		/// Checks that a connection whose kept output stalls is closed while
 		/// another connection of the same reactor keeps the reactor busy.

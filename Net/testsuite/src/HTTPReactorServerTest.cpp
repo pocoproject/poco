@@ -114,6 +114,18 @@ namespace
 		}
 	};
 
+	class ThrowTimeoutRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		ThrowTimeoutRequestHandler() = default;
+		~ThrowTimeoutRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override
+		{
+			throw Poco::TimeoutException("the database did not answer");
+		}
+	};
+
 	// Sends a large fixed-length body. A client that stops reading makes the
 	// send wait, on a blocking socket or above the maximum pending output size,
 	// until the send timeout fires.
@@ -373,6 +385,7 @@ namespace
 			}
 			if (request.getURI() == "/throw-poco") return new ThrowPocoRequestHandler;
 			if (request.getURI() == "/throw-std")  return new ThrowStdRequestHandler;
+			if (request.getURI() == "/throw-timeout") return new ThrowTimeoutRequestHandler;
 			if (request.getURI() == "/big")        return new BigBodyRequestHandler(_failed, _stopped, _entered);
 			if (request.getURI() == "/nolength")   return new NoLengthRequestHandler;
 			if (request.getURI() == "/close")      return new CloseRequestHandler;
@@ -3272,6 +3285,25 @@ void HTTPReactorServerTest::testHandlerThrowsAfterPartialResponse()
 }
 
 
+void HTTPReactorServerTest::testHandlerTimeoutIsLoggedAsError()
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	std::string data;
+	assertTrue (exchange(srv.port(), getRequest("/throw-timeout"), data));
+	assertTrue (data.starts_with("HTTP/1.1 500"));
+	const bool logged = pChannel->waitFor(1);
+	srv.stop();
+
+	assertTrue (logged);
+	assertEqual (1, pChannel->messages().size());
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_ERROR, "the database did not answer"));
+}
+
+
 void HTTPReactorServerTest::testSlowClientDoesNotBlockOthers()
 {
 	ResponseProbe probe;
@@ -3868,6 +3900,7 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRequestsThenSendingSideClosed);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerThreadsParameter);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerThrowsAfterPartialResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerTimeoutIsLoggedAsError);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSlowClientDoesNotBlockOthers);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testPipelinedResponsesToSlowClient);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testNextRequestWaitsForKeptOutput);
@@ -3957,6 +3990,7 @@ CppUnit::Test* HTTPReactorServerHandlerThreadsTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testAddressesOfPipelinedRequests);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testRequestsThenSendingSideClosed);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerThrowsAfterPartialResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerTimeoutIsLoggedAsError);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSlowClientDoesNotBlockOthers);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testPipelinedResponsesToSlowClient);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSendFileToSlowClient);

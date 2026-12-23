@@ -83,6 +83,7 @@ public:
 	void testDestructorWithoutStop();
 	void testHandlerThreadsParameter();
 	void testHandlerThrowsAfterPartialResponse();
+	void testHandlerTimeoutIsLoggedAsError();
 	void testSlowClientDoesNotBlockOthers();
 	void testPipelinedResponsesToSlowClient();
 	void testNextRequestWaitsForKeptOutput();
