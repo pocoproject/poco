@@ -704,6 +704,30 @@ void AnthropicProviderTest::testRequestMembersAndHeaders()
 }
 
 
+void AnthropicProviderTest::testWithoutKey()
+{
+	// Without a key there is no header for it, but the one the settings name,
+	// as for a gateway with a key of its own.
+	CannedServer server(SSE, textStream());
+	CannedServer listing("application/json", "{\"data\":[{\"id\":\"m\"}]}");
+	Cancellation cancellation;
+	AnthropicProvider::Params settings = params(server.baseUrl());
+	settings.apiKey.clear();
+	(void) AnthropicProvider(settings).chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	assertTrue(!server.hasHeader("x-api-key"));
+	settings.headers.set("x-api-key", "gateway-key");
+	(void) AnthropicProvider(settings).chat(userRequest("Hi"), ContentEventCallback(), cancellation);
+	assertEqual(std::string("gateway-key"), server.header("x-api-key"));
+
+	settings.baseURI = Poco::URI(listing.baseUrl());
+	(void) AnthropicProvider(settings).listModels(cancellation);
+	assertEqual(std::string("gateway-key"), listing.header("x-api-key"));
+	settings.headers.clear();
+	(void) AnthropicProvider(settings).listModels(cancellation);
+	assertTrue(!listing.hasHeader("x-api-key"));
+}
+
+
 void AnthropicProviderTest::testEmptySystemPrompt()
 {
 	CannedServer server(SSE, textStream());
@@ -1774,6 +1798,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelStress);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCacheMarkers);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRequestMembersAndHeaders);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testWithoutKey);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringConnect);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeConnection);

@@ -75,6 +75,7 @@ public:
 		Poco::URI baseURI{"https://api.anthropic.com/v1"};
 			/// The API base, with its version path.
 		std::string apiKey;
+			/// When empty, no x-api-key header is sent but one from headers.
 		std::string model;
 		int maxTokens = 16000;
 			/// The most output tokens a call asks for. Thinking counts towards

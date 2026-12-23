@@ -58,6 +58,16 @@ namespace
 	};
 
 
+	void authorize(Poco::Net::HTTPRequest& request, const std::string& apiKey)
+		/// Sets the key of the API, unless it is empty.
+	{
+		if (!apiKey.empty())
+		{
+			request.set("x-api-key", apiKey);
+		}
+	}
+
+
 	StopReason stopReasonOf(const std::string& value)
 	{
 		if (value == "end_turn") return StopReason::END_TURN;
@@ -325,7 +335,7 @@ std::vector<std::string> AnthropicProvider::listModels(Cancellation& cancellatio
 	Poco::URI uri = joinURI(current.baseURI, "models");
 	uri.addQueryParameter("limit", "1000");
 	ProviderCall call(_sessionFactory, uri, Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
-	call.request().set("x-api-key", current.apiKey);
+	authorize(call.request(), current.apiKey);
 	call.request().set("anthropic-version", current.apiVersion);
 	return requestModelIds(call, "Anthropic", current.timeout, current.maxResponseSize, cancellation);
 }
@@ -373,7 +383,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 	ProviderCall call(_sessionFactory, joinURI(current.baseURI, "messages"), Poco::Net::HTTPRequest::HTTP_POST, current.timeout, current.headers);
 	call.request().setContentType("application/json");
 	call.request().set("Accept", "text/event-stream");
-	call.request().set("x-api-key", current.apiKey);
+	authorize(call.request(), current.apiKey);
 	call.request().set("anthropic-version", current.apiVersion);
 	ChatResult result;
 	bool streaming = false;

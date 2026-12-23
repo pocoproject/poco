@@ -42,6 +42,7 @@ public:
 	void testCancelStress();
 	void testCacheMarkers();
 	void testRequestMembersAndHeaders();
+	void testWithoutKey();
 	void testCancelDuringUpload();
 	void testCancelDuringConnect();
 	void testCancelBeforeConnection();

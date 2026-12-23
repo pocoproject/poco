@@ -137,6 +137,9 @@ public:
 		return _pState->headers.get(name, "");
 	}
 
+	[[nodiscard]] bool hasHeader(const std::string& name) const;
+		/// Returns true if the last request had the header, even an empty one.
+
 	bool waitForRequest(long milliseconds)
 		/// Waits until a request has arrived; false on timeout.
 	{
@@ -308,6 +311,13 @@ inline CannedServer::CannedServer(const Responder& responder):
 {
 	_pState->responder = responder;
 	_server.start();
+}
+
+
+inline bool CannedServer::hasHeader(const std::string& name) const
+{
+	Poco::FastMutex::ScopedLock lock(_pState->mutex);
+	return _pState->headers.has(name);
 }
 
 
