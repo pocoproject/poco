@@ -281,13 +281,15 @@ namespace
 	}
 
 
-	void needsSameAddress(const ChatSettings& settings, const ProviderSettings& entry)
+	void needsSameAddress(const ChatSettings& settings, const ProviderSettings& entry, bool hasKey)
 		/// The address of a provider that uses a key comes from the host, as
 		/// the key does, also while it has none.
 	{
 		for (const ProviderSettings& current: settings.providers)
 		{
-			if (current.name == entry.name && !ChatService::sameAddress(current, entry))
+			if (current.name != entry.name || ChatService::sameAddress(current, entry)) continue;
+			// The request may name another kind than the provider has.
+			if (hasKey || ProviderSettings::usesApiKey(current.effectiveKind()) || ProviderSettings::usesApiKey(entry.effectiveKind()))
 			{
 				throw Refusal("the base URL and the servers of a provider that uses a key come from the configuration of the host", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
 			}
@@ -973,7 +975,7 @@ void ChatEndpoint::config(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 			throw Refusal(exc.message(), Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 		}
 		if (!entry.apiKey.empty()) needsKeysFromRequests(_params);
-		if (!_params.keysFromRequests && (ProviderSettings::usesApiKey(entry.effectiveKind()) || _service.hasKey(entry.name))) needsSameAddress(current, entry);
+		if (!_params.keysFromRequests) needsSameAddress(current, entry, _service.hasKey(entry.name));
 		providers.push_back(std::move(entry));
 	}
 	_service.configure(providers);

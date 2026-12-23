@@ -3765,7 +3765,10 @@ void ChatServiceTest::testEndpointKeyAddress()
 	assertEqual(403, elsewhere.status);
 	assertEqual(std::string("the base URL and the servers of a provider that uses a key come from the configuration of the host"), elsewhere.json()->getValue<std::string>("detail"));
 	assertEqual(403, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true},{\"name\":\"openai\",\"servers\":[\"elsewhere\"]}]}", "root", true).status);
+	// It does not move as one of a kind without keys either.
+	assertEqual(403, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true},{\"name\":\"openai\",\"kind\":\"ollama\",\"baseUrl\":\"http://elsewhere.test\"}]}", "root", true).status);
 	assertEqual(std::string(), settingsOfProvider("anthropic").baseUrl);
+	assertEqual(std::string(), settingsOfProvider("openai").baseUrl);
 	assertTrue(settingsOfProvider("openai").servers.empty());
 	// Its address written out is no change, and one of a kind without keys
 	// moves.
