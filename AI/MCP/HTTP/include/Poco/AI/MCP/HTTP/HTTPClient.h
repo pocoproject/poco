@@ -244,8 +244,10 @@ private:
 	[[nodiscard]] Poco::JSON::Object::Ptr replyInEventStream(Attempt& attempt);
 	[[nodiscard]] Poco::JSON::Object::Ptr replyInBody(Attempt& attempt);
 	[[nodiscard]] Poco::JSON::Object::Ptr replyInRefusal(Attempt& attempt, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
-		/// As readReply(), for an answer whose status is no success: the reply
-		/// is a JSON-RPC error.
+		/// For an answer whose status is no success. Returns the JSON-RPC
+		/// error with which a 400 or 404 answers the request, or null, with
+		/// refusal set, if the server asks for authorization. Throws in all
+		/// other cases.
 	void boundRead(const Attempt& attempt);
 		/// Gives the next read of the session the time that is left. Throws
 		/// Poco::TimeoutException if there is none.

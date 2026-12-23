@@ -69,10 +69,9 @@ struct HTTPClient::Attempt
 	std::istream* pStream = nullptr;
 		/// The body of the answer; the stream belongs to the session.
 	std::unique_ptr<Impl::Watchdog> pWatchdog;
-		/// From connecting to the end of the reply, the exchange as a whole is
-		/// bounded by the deadline too, but for the lookup of a host name and
-		/// the steps that open a tunnel through a proxy, on a socket of their
-		/// own.
+		/// Holds the exchange as a whole to the deadline, from connecting to
+		/// the end of the reply, but for the lookup of a host name and the
+		/// steps that open a tunnel through a proxy, on a socket of their own.
 	const Poco::Net::SocketImpl* pWatched = nullptr;
 		/// The socket the watchdog watches.
 };
