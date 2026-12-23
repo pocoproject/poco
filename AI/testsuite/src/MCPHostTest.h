@@ -1,6 +1,8 @@
 //
 // MCPHostTest.h
 //
+// Definition of the MCPHostTest class, the tests of MCPHost.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -19,7 +21,7 @@ class MCPHostTest: public CppUnit::TestCase
 {
 public:
 	MCPHostTest() = delete;
-	MCPHostTest(const std::string& name);
+	explicit MCPHostTest(const std::string& name);
 	~MCPHostTest() override;
 
 	void testRegisterIntoOverHTTP();

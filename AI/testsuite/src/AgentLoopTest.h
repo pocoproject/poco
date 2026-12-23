@@ -1,6 +1,8 @@
 //
 // AgentLoopTest.h
 //
+// Definition of the AgentLoopTest class, the tests of AgentLoop.
+//
 // Copyright (c) 2025-2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -19,7 +21,7 @@ class AgentLoopTest: public CppUnit::TestCase
 {
 public:
 	AgentLoopTest() = delete;
-	AgentLoopTest(const std::string& name);
+	explicit AgentLoopTest(const std::string& name);
 	~AgentLoopTest() override;
 
 	void testTextOnly();

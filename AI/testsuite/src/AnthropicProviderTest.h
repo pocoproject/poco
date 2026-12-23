@@ -1,6 +1,8 @@
 //
 // AnthropicProviderTest.h
 //
+// Definition of the AnthropicProviderTest class, the tests of AnthropicProvider.
+//
 // Copyright (c) 2025-2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -19,7 +21,7 @@ class AnthropicProviderTest: public CppUnit::TestCase
 {
 public:
 	AnthropicProviderTest() = delete;
-	AnthropicProviderTest(const std::string& name);
+	explicit AnthropicProviderTest(const std::string& name);
 	~AnthropicProviderTest() override;
 
 	void testRequestBody();

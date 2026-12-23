@@ -12,8 +12,8 @@
 //
 
 
-#ifndef AITest_CannedServer_INCLUDED
-#define AITest_CannedServer_INCLUDED
+#ifndef CannedServer_INCLUDED
+#define CannedServer_INCLUDED
 
 
 #include "Poco/Net/HTTPServer.h"
@@ -428,4 +428,4 @@ inline Poco::Net::HTTPRequestHandler* CannedServer::Factory::createRequestHandle
 }
 
 
-#endif // AITest_CannedServer_INCLUDED
+#endif // CannedServer_INCLUDED

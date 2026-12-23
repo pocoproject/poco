@@ -1,6 +1,8 @@
 //
 // OpenAIResponsesProviderTest.h
 //
+// Definition of the OpenAIResponsesProviderTest class, the tests of OpenAIResponsesProvider.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //

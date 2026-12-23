@@ -736,7 +736,7 @@ namespace
 	{
 	public:
 		Host() = delete;
-		Host(ChatService& service, const ChatEndpoint::Params& params = ChatEndpoint::Params());
+		explicit Host(ChatService& service, const ChatEndpoint::Params& params = ChatEndpoint::Params());
 		~Host();
 
 		Host(const Host&) = delete;

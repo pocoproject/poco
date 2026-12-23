@@ -1,6 +1,8 @@
 //
 // OpenAIProviderTest.h
 //
+// Definition of the OpenAIProviderTest class, the tests of OpenAIProvider.
+//
 // Copyright (c) 2025-2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -19,7 +21,7 @@ class OpenAIProviderTest: public CppUnit::TestCase
 {
 public:
 	OpenAIProviderTest() = delete;
-	OpenAIProviderTest(const std::string& name);
+	explicit OpenAIProviderTest(const std::string& name);
 	~OpenAIProviderTest() override;
 
 	void testRequestBody();

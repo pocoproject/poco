@@ -1,6 +1,8 @@
 //
 // ChatServiceTest.h
 //
+// Definition of the ChatServiceTest class, the tests of ChatService and ChatEndpoint.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -20,7 +22,7 @@ class ChatServiceTest: public CppUnit::TestCase
 {
 public:
 	ChatServiceTest() = delete;
-	ChatServiceTest(const std::string& name);
+	explicit ChatServiceTest(const std::string& name);
 	~ChatServiceTest() override;
 
 	void testTurn();
