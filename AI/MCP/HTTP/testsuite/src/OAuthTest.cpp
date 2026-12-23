@@ -2822,7 +2822,31 @@ void OAuthTest::testIssuerOfResponse()
 	}
 	catch (const OAuthException& exc)
 	{
-		assertTrue(exc.displayText().find("access_denied") == std::string::npos);
+		assertMessageEqual("The answer of the authorization is not from the authorization server of the request: " + host.issuer() + "/", exc.message());
+	}
+}
+
+
+void OAuthTest::testIssuerMissing()
+{
+	// The exception tells an answer without its issuer from one of another
+	// server, and says who asks for it.
+	for (const bool advertised: {true, false})
+	{
+		AuthorizationHost host;
+		host.set([advertised](Settings& settings) { settings.advertisesIssuer = advertised; });
+		OAuthClient::Params params;
+		params.requireIssuer = !advertised;
+		const std::string reason = advertised ? "the metadata of the authorization server says that it does" : "Params::requireIssuer is set";
+		try
+		{
+			host.oauth(params)->authorize(401, "Bearer scope=\"read\"");
+			fail("an answer without its issuer must throw");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertMessageEqual("The answer of the authorization does not name its issuer: " + reason, exc.message());
+		}
 	}
 }
 
@@ -5911,6 +5935,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);
 	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIWithoutPath);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerOfResponse);
+	CppUnit_addTest(pSuite, OAuthTest, testIssuerMissing);
 	CppUnit_addTest(pSuite, OAuthTest, testRefresh);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostOnlyForLocalEndpoints);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostSpellings);

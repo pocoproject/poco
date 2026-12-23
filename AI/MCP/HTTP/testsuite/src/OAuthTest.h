@@ -61,6 +61,7 @@ public:
 	void testAuthorizationResponse();
 	void testRedirectURIWithoutPath();
 	void testIssuerOfResponse();
+	void testIssuerMissing();
 	void testRefresh();
 	void testLocalHostOnlyForLocalEndpoints();
 	void testLocalHostSpellings();

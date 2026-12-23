@@ -1692,9 +1692,15 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 	// The issuer of the answer is the authorization server the client went
 	// to, compared as the strings they are: an answer of another server
 	// would have the client take its code, or its error, to this one.
-	if (query.contains("iss") ? query.at("iss") != server.issuer : (server.issuerInResponse || _params.requireIssuer))
+	const auto issuer = query.find("iss");
+	if (issuer == query.end() && (server.issuerInResponse || _params.requireIssuer))
 	{
-		throw OAuthException("The answer of the authorization is not from the authorization server of the request");
+		throw OAuthException("The answer of the authorization does not name its issuer",
+			server.issuerInResponse ? "the metadata of the authorization server says that it does" : "Params::requireIssuer is set");
+	}
+	if (issuer != query.end() && issuer->second != server.issuer)
+	{
+		throw OAuthException("The answer of the authorization is not from the authorization server of the request", Impl::excerpt(issuer->second, ERROR_EXCERPT));
 	}
 	{
 		// Whether with a code or with an error, the authorization server
