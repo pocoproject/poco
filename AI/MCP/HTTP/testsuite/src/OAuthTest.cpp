@@ -2167,11 +2167,14 @@ void OAuthTest::testRedirectURINotRegistered()
 	OAuthClient::Params params;
 	params.redirectURI = "http://127.0.0.1:10/callback";
 
-	// A refresh names no redirect URI.
+	// A refresh names no redirect URI, whether the server refuses the token
+	// or it has expired.
 	const std::shared_ptr<OAuthClient> pLater = laterClient(host, *pFirst, params);
+	pLater->authorize(401, "Bearer scope=\"read\"", pLater->accessToken());
+	assertEqual(std::string("token-2"), pLater->accessToken());
 	expire(*pLater);
 	pLater->renew();
-	assertEqual(std::string("token-2"), pLater->accessToken());
+	assertEqual(std::string("token-3"), pLater->accessToken());
 	assertEqual(1, host.registrations);
 
 	// For a sign-in the client registers itself again. The refresh token is

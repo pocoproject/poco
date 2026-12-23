@@ -525,9 +525,10 @@ private:
 	Tokens _tokens;
 	Registration _registered;
 	Registration _widened;
-		/// The client id of a registration with more scopes. It takes the
-		/// place of _registered with the first tokens issued to it: until
-		/// then the refresh token is good for the old one only.
+		/// The client id of a registration with more scopes, or with another
+		/// redirect URI. It takes the place of _registered with the first
+		/// tokens issued to it: until then the refresh token is good for the
+		/// old one only.
 	unsigned _unanswered = 0;
 		/// How many times in a row the user was sent to the authorization
 		/// server, and the browser did not come back with its answer.
