@@ -248,7 +248,8 @@ SocketProactor::SocketProactor(const Poco::Timespan& timeout, bool worker):
 
 SocketProactor::~SocketProactor()
 {
-	_ioCompletion.stop();
+	// What the handlers refer to may be gone already.
+	_ioCompletion.abandon();
 	wait();
 	for (auto& pS : _writeHandlers)
 	{

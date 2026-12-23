@@ -84,7 +84,8 @@ public:
 	SocketProactor& operator=(SocketProactor&&) = delete;
 
 	~SocketProactor() override;
-		/// Destroys the SocketProactor.
+		/// Destroys the SocketProactor. Waits for a completion handler
+		/// that is running; those not yet called are released.
 
 	void addWork(const Work& ch, Timestamp::TimeDiff ms = PERMANENT_COMPLETION_HANDLER);
 		/// Adds work to be executed after the next poll() completion.
@@ -297,6 +298,10 @@ private:
 			_nq.wakeUpAll();
 		}
 
+		void abandon();
+			/// Stops the I/O completion execution for good. Calls no
+			/// other completion handler.
+
 		void wait()
 			/// Blocks until I/O execution completely stops.
 		{
@@ -324,14 +329,13 @@ private:
 		bool runOne()
 			/// Runs the next I/O completion handler in the queue.
 		{
-			auto* pNf = dynamic_cast<IONotification*>(_nq.waitDequeueNotification());
-			if (_activity.isStopped()) return false;
-			if (pNf)
+			Notification::Ptr pNf(_nq.waitDequeueNotification());
+			auto* pIONf = dynamic_cast<IONotification*>(pNf.get());
+			if (pIONf != nullptr && !_abandoned)
 			{
 				try
 				{
-					pNf->call();
-					pNf->release();
+					pIONf->call();
 					return true;
 				}
 				catch (Exception& exc)
@@ -358,6 +362,7 @@ private:
 
 		Activity<IOCompletion> _activity;
 		NotificationQueue _nq;
+		std::atomic<bool> _abandoned{false};
 	};
 
 	using IOHandlerList = std::deque<std::unique_ptr<Handler>>;
@@ -493,6 +498,13 @@ inline void SocketProactor::enqueueIONotification(Callback&& onCompletion, int n
 				std::move(onCompletion), n,
 				std::error_code(err, std::generic_category())));
 	}
+}
+
+
+inline void SocketProactor::IOCompletion::abandon()
+{
+	_abandoned = true;
+	stop();
 }
 
 
