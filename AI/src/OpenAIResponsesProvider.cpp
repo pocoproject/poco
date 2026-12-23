@@ -41,6 +41,16 @@ namespace
 		/// The output items of a response by their index.
 
 
+	struct Answer
+		/// What has arrived of an answer.
+	{
+		ChatResult result;
+		int message = 0;
+			/// The index of the message that the text of the result ends with.
+		Items items;
+	};
+
+
 	[[nodiscard]] StopReason stopReasonOf(const std::string& reason)
 		/// Why a response is incomplete.
 	{
@@ -136,6 +146,150 @@ namespace
 		result.assistantMessage = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 		result.assistantMessage->set("object", "response");
 		result.assistantMessage->set("output", pOutput);
+	}
+
+
+	void addText(std::string text, int index, const LLMProvider::ContentEventCallback& onEvent, Answer& answer)
+		/// Adds a piece of text of the message with this index and reports it,
+		/// with an empty line before it if the text so far ends with another
+		/// message.
+	{
+		if (text.empty()) return;
+		if (!answer.result.text.empty() && index != answer.message) text.insert(0, "\n\n");
+		answer.message = index;
+		answer.result.text += text;
+		if (onEvent)
+		{
+			ContentEvent textEvent;
+			textEvent.text = text;
+			onEvent(textEvent);
+		}
+	}
+
+
+	void addUsageAndStopReason(const Object::Ptr& pResponse, const std::string& endStatus, int maxTokens, ChatResult& result)
+		/// Takes over the usage and the stop reason from the response in the
+		/// last event. endStatus is how that event says the response ended.
+	{
+		const Object::Ptr pUsage = pResponse->getObject("usage");
+		result.usage.inputTokens = countOf(pUsage, "input_tokens");
+		result.usage.outputTokens = countOf(pUsage, "output_tokens");
+		if (pUsage != nullptr) result.usage.cachedInputTokens = countOf(pUsage->getObject("input_tokens_details"), "cached_tokens");
+		result.stopReason = StopReason::END_TURN;
+		result.stopDetail = "completed";
+		if (endStatus == "incomplete" || endStatus == "cancelled")
+		{
+			// vLLM sends response.completed also for an answer it has aborted.
+			const std::string reason = stringOf(pResponse->getObject("incomplete_details"), "reason");
+			result.stopReason = stopReasonOf(reason);
+			result.stopDetail = reason.empty() ? endStatus : reason;
+		}
+		else if (maxTokens > 0 && result.usage.outputTokens == static_cast<Poco::UInt64>(maxTokens))
+		{
+			// ollama calls an answer complete that the limit cut off.
+			result.stopReason = StopReason::MAX_TOKENS;
+			result.stopDetail = "max_output_tokens";
+		}
+	}
+
+
+	void completeItems(const Object::Ptr& pResponse, Items& items)
+		/// Takes the items of the response in the last event in place of those
+		/// that came one by one, if it has more.
+	{
+		// A server that streams no items, or not all, sends them with the
+		// last event.
+		const Array::Ptr pOutput = pResponse->getArray("output");
+		if (pOutput == nullptr || pOutput->size() <= items.size()) return;
+		items.clear();
+		for (std::size_t i = 0; i < pOutput->size(); ++i)
+		{
+			const Object::Ptr pItem = pOutput->getObject(static_cast<unsigned>(i));
+			if (pItem != nullptr) items[static_cast<int>(i)] = pItem;
+		}
+	}
+
+
+	void addContent(const LLMProvider::ContentEventCallback& onEvent, Answer& answer)
+		/// Takes over the content of the items: a refusal, and the text unless
+		/// it has streamed in.
+	{
+		const bool hasStreamed = !answer.result.text.empty();
+		for (const auto& [index, pItem]: answer.items)
+		{
+			const Array::Ptr pContent = pItem->getArray("content");
+			for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
+			{
+				const Object::Ptr pPart = pContent->getObject(static_cast<unsigned>(i));
+				const std::string type = stringOf(pPart, "type");
+				if (type == "output_text" && !hasStreamed) addText(stringOf(pPart, "text"), index, onEvent, answer);
+				if (type != "refusal") continue;
+				answer.result.stopReason = StopReason::REFUSAL;
+				answer.result.explanation += stringOf(pPart, "refusal");
+			}
+		}
+	}
+
+
+	[[nodiscard]] ChatResult readAnswer(const ProviderCall& call, std::istream& stream, const OpenAIResponsesProvider::Params& current, const LLMProvider::ContentEventCallback& onEvent, const Cancellation& cancellation)
+		/// Reads the answer from the stream, the body of the response to the
+		/// call, and reports it as it comes. Returns the result of the call,
+		/// also when it fails, which is reported too, or is cancelled. Throws
+		/// a Poco::Exception when the stream or an event of it cannot be read.
+	{
+		// The Responses API streams typed events. Text arrives in
+		// output_text.delta events and is reported at once; every output item
+		// (a message, a tool call, reasoning) arrives complete in an
+		// output_item.done event. The last event has the whole response, and
+		// says whether it is complete.
+		Answer answer;
+		std::string endStatus;
+		Object::Ptr pResponse;
+		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
+		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
+		while (pResponse == nullptr && reader.next(event))
+		{
+			if (cancellation.cancelled()) return cancelled();
+			const Object::Ptr pEvent = parseOrderedObject(event.data);
+			const std::string type = stringOf(pEvent, "type");
+			const int index = memberOf(pEvent, "output_index").isInteger() ? pEvent->getValue<int>("output_index") : static_cast<int>(answer.items.size());
+			if (type == "response.output_text.delta")
+			{
+				addText(stringOf(pEvent, "delta"), index, onEvent, answer);
+			}
+			else if (type == "response.output_item.done")
+			{
+				const Object::Ptr pItem = pEvent->getObject("item");
+				if (pItem != nullptr) answer.items[index] = pItem;
+			}
+			else if (isFailure(pEvent))
+			{
+				const Object::Ptr pError = errorOf(pEvent);
+				const std::string text = stringOf(pError, "message");
+				reportFailure(onEvent, streamFailureOf(pError), "OpenAI stream error: " + (text.empty() ? excerpt(serializeJSON(pError)) : text), &call.response());
+				return failed();
+			}
+			else if (type == "response.completed" || type == "response.incomplete")
+			{
+				pResponse = pEvent->getObject("response");
+				endStatus = type == "response.incomplete" ? std::string("incomplete") : stringOf(pResponse, "status");
+			}
+		}
+		if (cancellation.cancelled()) return cancelled();
+		if (pResponse == nullptr)
+		{
+			// Without its end the response is incomplete: no tool call of it runs.
+			const std::string reason = call.networkError();
+			reportFailure(onEvent, FailureCode::STREAM_INTERRUPTED, "OpenAI response stream ended before its end" + (reason.empty() ? std::string() : ": " + reason));
+			return failed();
+		}
+
+		addUsageAndStopReason(pResponse, endStatus, current.maxTokens, answer.result);
+		completeItems(pResponse, answer.items);
+		addContent(onEvent, answer);
+		// A refused answer is not kept: no turn to append, no tool to run.
+		if (answer.result.stopReason != StopReason::REFUSAL) addTurn(answer.items, onEvent, answer.result);
+		return std::move(answer.result);
 	}
 
 
@@ -266,21 +420,6 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 	call.setHeader("Content-Type", "application/json");
 	call.setHeader("Accept", "text/event-stream");
 	if (!current.apiKey.empty()) call.setHeader("Authorization", "Bearer " + current.apiKey);
-	ChatResult result;
-	int message = 0;
-	const auto addText = [&onEvent, &result, &message](std::string text, int index)
-	{
-		if (text.empty()) return;
-		if (!result.text.empty() && index != message) text.insert(0, "\n\n");
-		message = index;
-		result.text += text;
-		if (onEvent)
-		{
-			ContentEvent textEvent;
-			textEvent.text = text;
-			onEvent(textEvent);
-		}
-	};
 	bool streaming = false;
 	try
 	{
@@ -297,103 +436,7 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 			return failed();
 		}
 		streaming = true;
-
-		// The Responses API streams typed events. Text arrives in
-		// output_text.delta events and is reported at once; every output item
-		// (a message, a tool call, reasoning) arrives complete in an
-		// output_item.done event. The last event has the whole response, and
-		// says whether it is complete.
-		Items items;
-		std::string endStatus;
-		Object::Ptr pResponse;
-		Poco::AI::MCP::HTTP::EventStreamReader reader(stream, current.maxResponseSize);
-		Poco::AI::MCP::HTTP::EventStreamReader::Event event;
-		while (pResponse.isNull() && reader.next(event))
-		{
-			if (cancellation.cancelled()) return cancelled();
-			const Object::Ptr pEvent = parseOrderedObject(event.data);
-			const std::string type = stringOf(pEvent, "type");
-			const int index = memberOf(pEvent, "output_index").isInteger() ? pEvent->getValue<int>("output_index") : static_cast<int>(items.size());
-			if (type == "response.output_text.delta")
-			{
-				addText(stringOf(pEvent, "delta"), index);
-			}
-			else if (type == "response.output_item.done")
-			{
-				const Object::Ptr pItem = pEvent->getObject("item");
-				if (!pItem.isNull()) items[index] = pItem;
-			}
-			else if (isFailure(pEvent))
-			{
-				const Object::Ptr pError = errorOf(pEvent);
-				const std::string text = stringOf(pError, "message");
-				reportFailure(onEvent, streamFailureOf(pError), "OpenAI stream error: " + (text.empty() ? excerpt(serializeJSON(pError)) : text), &call.response());
-				return failed();
-			}
-			else if (type == "response.completed" || type == "response.incomplete")
-			{
-				pResponse = pEvent->getObject("response");
-				endStatus = type == "response.incomplete" ? std::string("incomplete") : stringOf(pResponse, "status");
-			}
-		}
-		if (cancellation.cancelled()) return cancelled();
-		if (pResponse.isNull())
-		{
-			// Without its end the response is incomplete: no tool call of it runs.
-			const std::string reason = call.networkError();
-			reportFailure(onEvent, FailureCode::STREAM_INTERRUPTED, "OpenAI response stream ended before its end" + (reason.empty() ? std::string() : ": " + reason));
-			return failed();
-		}
-
-		const Object::Ptr pUsage = pResponse->getObject("usage");
-		result.usage.inputTokens = countOf(pUsage, "input_tokens");
-		result.usage.outputTokens = countOf(pUsage, "output_tokens");
-		if (!pUsage.isNull()) result.usage.cachedInputTokens = countOf(pUsage->getObject("input_tokens_details"), "cached_tokens");
-		result.stopReason = StopReason::END_TURN;
-		result.stopDetail = "completed";
-		if (endStatus == "incomplete" || endStatus == "cancelled")
-		{
-			// vLLM sends response.completed also for an answer it has aborted.
-			const std::string reason = stringOf(pResponse->getObject("incomplete_details"), "reason");
-			result.stopReason = stopReasonOf(reason);
-			result.stopDetail = reason.empty() ? endStatus : reason;
-		}
-		else if (current.maxTokens > 0 && result.usage.outputTokens == static_cast<Poco::UInt64>(current.maxTokens))
-		{
-			// ollama calls an answer complete that the limit cut off.
-			result.stopReason = StopReason::MAX_TOKENS;
-			result.stopDetail = "max_output_tokens";
-		}
-
-		// A server that streams no items, or not all, sends them with the
-		// last event.
-		const Array::Ptr pOutput = pResponse->getArray("output");
-		if (!pOutput.isNull() && pOutput->size() > items.size())
-		{
-			items.clear();
-			for (std::size_t i = 0; i < pOutput->size(); ++i)
-			{
-				const Object::Ptr pItem = pOutput->getObject(static_cast<unsigned>(i));
-				if (!pItem.isNull()) items[static_cast<int>(i)] = pItem;
-			}
-		}
-		const bool hasStreamed = !result.text.empty();
-		for (const auto& [index, pItem]: items)
-		{
-			const Array::Ptr pContent = pItem->getArray("content");
-			for (std::size_t i = 0; !pContent.isNull() && i < pContent->size(); ++i)
-			{
-				const Object::Ptr pPart = pContent->getObject(static_cast<unsigned>(i));
-				const std::string type = stringOf(pPart, "type");
-				if (type == "output_text" && !hasStreamed) addText(stringOf(pPart, "text"), index);
-				if (type != "refusal") continue;
-				result.stopReason = StopReason::REFUSAL;
-				result.explanation += stringOf(pPart, "refusal");
-			}
-		}
-		// A refused answer is not kept: no turn to append, no tool to run.
-		if (result.stopReason != StopReason::REFUSAL) addTurn(items, onEvent, result);
-		return result;
+		return readAnswer(call, stream, current, onEvent, cancellation);
 	}
 	catch (const Poco::Exception& exc)
 	{
