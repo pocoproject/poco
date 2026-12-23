@@ -42,6 +42,7 @@
 #include "Poco/Mutex.h"
 #include "Poco/SHA2Engine.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/Thread.h"
 #include "Poco/ThreadPool.h"
 #include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
@@ -2830,14 +2831,14 @@ void OAuthTest::testExpiry()
 	};
 	const Case cases[] = {
 		{"3600", true},
-		{"0", true},
 		// A lifetime beyond belief is the longest the client believes.
 		{"99999999999999", true},
 		{"9223372036854775807", true},
 		// More than a signed number holds.
 		{"9223372036854775808", true},
 		{"18446744073709551615", true},
-		// What is no number of seconds says nothing.
+		// What is no number of seconds a token could live says nothing.
+		{"0", false},
 		{"-5", false},
 		{"1.5", false},
 		{"1e300", false},
@@ -2859,9 +2860,19 @@ void OAuthTest::testExpiry()
 		{
 			const Poco::Timestamp latest = Poco::Timestamp() + Poco::Timespan(OAuthClient::MAX_EXPIRES + std::chrono::seconds(1));
 			assertTrue(tokens.expires <= latest);
-			if (testCase.expiresIn != "0") assertTrue(tokens.expires > Poco::Timestamp());
+			assertTrue(tokens.expires > Poco::Timestamp());
 		}
 	}
+
+	// A token issued with a lifetime of zero is sent like one without.
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.expiresInText = "0"; });
+	HTTPClient client{Poco::URI(host.endpoint())};
+	client.setOAuthClient(host.oauth());
+	assertTrue(served(client));
+	assertTrue(served(client));
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
 }
 
 
@@ -4258,7 +4269,12 @@ void OAuthTest::testRenewalAfterFailure()
 	// has other tokens, from the application or from an authorization.
 	const std::function<void (OAuthClient&)> ways[] = {
 		[](OAuthClient& client) { client.setTokens(client.tokens()); },
-		[](OAuthClient& client) { client.authorize(401, ""); }
+		[](OAuthClient& client)
+		{
+			client.authorize(401, "");
+			// Until the token expires that it got.
+			for (int i = 0; i < 100 && !client.accessToken().empty(); ++i) Poco::Thread::sleep(50);
+		}
 	};
 	for (const std::function<void (OAuthClient&)>& way: ways)
 	{
@@ -4267,7 +4283,7 @@ void OAuthTest::testRenewalAfterFailure()
 		host.set([](Settings& settings)
 		{
 			settings.tokenStatus = 503;
-			settings.expiresIn = 0;
+			settings.expiresIn = 1;
 		});
 		pOAuth->renew();
 		host.set([](Settings& settings) { settings.tokenStatus = 0; });
@@ -4433,11 +4449,7 @@ void OAuthTest::testRenewalBetweenSignIns()
 	// Two sign-ins for more scopes follow one another while a renewal waits.
 	// The first brings a token: the renewal does not wait for the second user.
 	AuthorizationHost host;
-	host.set([](Settings& settings)
-	{
-		settings.refreshTokens = true;
-		settings.expiresIn = 0;
-	});
+	host.set([](Settings& settings) { settings.refreshTokens = true; });
 	std::atomic<int> users{0};
 	Poco::Event asked[2];
 	Poco::Event answered[2];
@@ -4455,7 +4467,7 @@ void OAuthTest::testRenewalBetweenSignIns()
 		return host.authorize(url);
 	});
 	oauth.authorize(401, "Bearer scope=\"read\"");
-	host.set([](Settings& settings) { settings.expiresIn = -1; });
+	expire(oauth);
 	std::atomic<int> failures{0};
 	const auto signIn = [&oauth, &failures](const std::string& scope)
 	{

@@ -385,19 +385,21 @@ namespace
 
 	bool lifetime(const Poco::Dynamic::Var& expiresIn, Poco::Int64& seconds)
 		/// The lifetime of a token as its answer states it: a number of
-		/// seconds that is not negative. One beyond belief, which may be
-		/// more than a signed number holds, is taken as the longest the
-		/// client believes; anything else states none.
+		/// seconds greater than zero. One beyond belief, which may be more
+		/// than a signed number holds, is taken as the longest the client
+		/// believes; anything else states none. That goes for zero too: a
+		/// token that is of no use from the start would not have been issued.
 	{
 		if (!expiresIn.isInteger() || expiresIn.isBoolean()) return false;
 		if (!expiresIn.isSigned())
 		{
 			const Poco::UInt64 stated = expiresIn.convert<Poco::UInt64>();
+			if (stated == 0) return false;
 			seconds = stated > static_cast<Poco::UInt64>(OAuthClient::MAX_EXPIRES.count()) ? OAuthClient::MAX_EXPIRES.count() : static_cast<Poco::Int64>(stated);
 			return true;
 		}
 		const Poco::Int64 stated = expiresIn.convert<Poco::Int64>();
-		if (stated < 0) return false;
+		if (stated <= 0) return false;
 		seconds = std::min<Poco::Int64>(stated, OAuthClient::MAX_EXPIRES.count());
 		return true;
 	}
