@@ -525,6 +525,9 @@ void ProcessRunner::start()
 			// executing past this point would let a throwing heap-allocated
 			// constructor's operator delete free the object under the running
 			// thread - a heap-use-after-free.
+			// A process that is still being launched has no PID yet and
+			// cannot be signalled: wait for the launch, however long it takes.
+			while (_t.isRunning() && !running()) Thread::sleep(10);
 			PID p = _pid.load();
 			if (p != INVALID_PID)
 			{
