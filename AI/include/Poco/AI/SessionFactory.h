@@ -27,9 +27,9 @@
 namespace Poco::AI {
 
 
-using SessionFactory = Poco::AI::MCP::HTTP::SessionFactory;
+using SessionFactory = Poco::AI::MCP::HTTP::HTTPClient::SessionFactory;
 	/// Creates the Poco::Net::HTTPClientSession for one request to a URI;
-	/// see Poco::AI::MCP::HTTP::SessionFactory.
+	/// see Poco::AI::MCP::HTTP::HTTPClient::SessionFactory.
 
 
 using Poco::AI::MCP::HTTP::createClientSession;

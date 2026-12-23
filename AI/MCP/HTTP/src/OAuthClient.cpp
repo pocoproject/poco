@@ -14,6 +14,7 @@
 
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/HTTP/SessionFactory.h"
 #include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Authorization.h"
 #include "Poco/AI/MCP/Timeout.h"

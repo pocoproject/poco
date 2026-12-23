@@ -256,7 +256,7 @@ std::istream* ProviderCall::receiveEarly()
 
 std::string ProviderCall::readError(std::istream& stream)
 {
-	const Poco::AI::MCP::HTTP::ReadGuard bound = [this]() { boundRead(); };
+	const Poco::AI::MCP::HTTP::EventStreamReader::ReadGuard bound = [this]() { boundRead(); };
 	std::string text;
 	try
 	{
@@ -352,7 +352,7 @@ std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& 
 {
 	if (timeout > std::chrono::milliseconds::zero()) call.setDeadline(Poco::Clock() + timespanOf(timeout).totalMicroseconds());
 	const std::string late = "The " + api + " API did not list its models in time";
-	const Poco::AI::MCP::HTTP::ReadGuard bound = [&call]() { call.boundRead(); };
+	const Poco::AI::MCP::HTTP::EventStreamReader::ReadGuard bound = [&call]() { call.boundRead(); };
 	bool sent = false;
 	int status = Poco::Net::HTTPResponse::HTTP_OK;
 	try

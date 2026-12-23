@@ -19,10 +19,10 @@
 
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
+#include "Poco/AI/MCP/HTTP/EventStreamReader.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Net/HTTPMessage.h"
 #include "Poco/Net/HTTPSession.h"
-#include <functional>
 #include <istream>
 #include <string>
 
@@ -30,19 +30,12 @@
 namespace Poco::AI::MCP::HTTP {
 
 
-using ReadGuard = std::function<void ()>;
-	/// Called before every read of a stream that may block, because nothing
-	/// is buffered. It throws to stop the reading, e.g. Poco::TimeoutException
-	/// once a deadline has passed, and may bound the read that follows, e.g.
-	/// by setting the receive timeout of the socket to the time that is left.
-
-
 namespace Impl {
 	// Internal to the AI libraries, which share these helpers: they are no
 	// part of the public interface and may change.
 
 
-[[nodiscard]] AIMCPHTTP_API std::string readBody(std::istream& stream, std::size_t maxSize, const ReadGuard& guard = ReadGuard());
+[[nodiscard]] AIMCPHTTP_API std::string readBody(std::istream& stream, std::size_t maxSize, const EventStreamReader::ReadGuard& guard = EventStreamReader::ReadGuard());
 	/// Reads the stream to its end.
 	///
 	/// Throws Poco::DataFormatException when it holds more than maxSize
@@ -54,7 +47,7 @@ namespace Impl {
 	/// to tell.
 
 
-[[nodiscard]] AIMCPHTTP_API std::string readAtMost(std::istream& stream, std::size_t maxSize, const ReadGuard& guard = ReadGuard());
+[[nodiscard]] AIMCPHTTP_API std::string readAtMost(std::istream& stream, std::size_t maxSize, const EventStreamReader::ReadGuard& guard = EventStreamReader::ReadGuard());
 	/// Reads at most maxSize bytes of the stream, e.g. the start of the body
 	/// of an error. Failures are passed on as by readBody().
 

@@ -42,7 +42,7 @@ std::unique_ptr<Poco::Net::HTTPClientSession> createClientSession(const Poco::UR
 namespace Impl {
 
 
-std::unique_ptr<Poco::Net::HTTPClientSession> newSession(const SessionFactory& factory, const Poco::URI& uri)
+std::unique_ptr<Poco::Net::HTTPClientSession> newSession(const HTTPClient::SessionFactory& factory, const Poco::URI& uri)
 {
 	std::unique_ptr<Poco::Net::HTTPClientSession> pSession = factory ? factory(uri) : createClientSession(uri);
 	if (pSession == nullptr)

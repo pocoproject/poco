@@ -19,7 +19,7 @@
 
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
-#include "Poco/AI/MCP/HTTP/Body.h"
+#include <functional>
 #include <istream>
 #include <string>
 
@@ -50,6 +50,13 @@ class AIMCPHTTP_API EventStreamReader
 	/// used.
 {
 public:
+	using ReadGuard = std::function<void ()>;
+		/// Called before every read of a stream that may block, because nothing
+		/// is buffered. It throws to stop the reading, e.g.
+		/// Poco::TimeoutException once a deadline has passed, and may bound the
+		/// read that follows, e.g. by setting the receive timeout of the socket
+		/// to the time that is left.
+
 	static constexpr std::size_t DEFAULT_MAX_EVENT_SIZE = DEFAULT_MAX_MESSAGE_SIZE;
 		/// The default limit, in bytes, of the data of one event.
 

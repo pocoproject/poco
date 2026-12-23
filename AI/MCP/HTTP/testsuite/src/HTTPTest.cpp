@@ -78,7 +78,7 @@ using Poco::AI::MCP::HTTP::HTTPClient;
 using Poco::AI::MCP::HTTP::OAuthClient;
 using Poco::AI::MCP::HTTP::EventStreamReader;
 using Poco::AI::MCP::HTTP::ServerTransport;
-using Poco::AI::MCP::HTTP::SessionFactory;
+using SessionFactory = Poco::AI::MCP::HTTP::HTTPClient::SessionFactory;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
 using namespace std::chrono_literals;
@@ -2058,7 +2058,7 @@ void HTTPTest::testReadAtMostStopsAtTheLimit()
 	// guard that would throw, as for a deadline that has passed, is not
 	// called, and the prefix is returned.
 	int guardCalls = 0;
-	const Poco::AI::MCP::HTTP::ReadGuard guard = [&guardCalls]()
+	const Poco::AI::MCP::HTTP::EventStreamReader::ReadGuard guard = [&guardCalls]()
 	{
 		++guardCalls;
 		throw Poco::TimeoutException("no more input wanted");

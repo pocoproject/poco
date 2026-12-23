@@ -19,7 +19,6 @@
 
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
-#include "Poco/AI/MCP/HTTP/SessionFactory.h"
 #include "Poco/AI/MCP/Client.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
@@ -123,6 +122,17 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// connection stays.
 {
 public:
+	using SessionFactory = std::function<std::unique_ptr<Poco::Net::HTTPClientSession>(const Poco::URI& uri)>;
+		/// Creates a client session for requests to uri. The host, port, proxy
+		/// and transport security of the session are the factory's choice. The
+		/// caller keeps a session with a host for later requests and lets it
+		/// reconnect; a session without a host, e.g. one attached to a tunnel,
+		/// serves one request. An application supplies its own factory to use a
+		/// particular TLS context, a proxy that needs special handling, or a
+		/// tunnel. A factory that cannot serve uri throws; it must not return
+		/// null. The caller removes the proxy of a session for a uri of the
+		/// local host that the factory has not connected.
+
 	using RequestHook = std::function<void (Poco::Net::HTTPRequest& request)>;
 		/// Called for every request once the client has set its headers, e.g.
 		/// to add an Authorization header.

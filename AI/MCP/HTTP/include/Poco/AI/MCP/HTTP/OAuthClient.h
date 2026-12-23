@@ -19,7 +19,7 @@
 
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
-#include "Poco/AI/MCP/HTTP/SessionFactory.h"
+#include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Clock.h"
 #include "Poco/Exception.h"
@@ -302,7 +302,7 @@ public:
 			/// How long a request of the client may take, with the lookup of
 			/// its host. The time the user takes is the handler's.
 
-		SessionFactory sessionFactory;
+		HTTPClient::SessionFactory sessionFactory;
 			/// Makes the sessions of the requests; createClientSession()
 			/// when empty.
 	};
