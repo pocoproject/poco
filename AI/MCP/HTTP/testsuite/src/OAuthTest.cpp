@@ -1070,6 +1070,10 @@ namespace
 			// For as long as the connection stands, or a time of its own.
 			if (_step == Step::END) (void) socket().poll(OWN_TIME, Poco::Net::Socket::SELECT_READ);
 		}
+		catch (const Poco::IOException&)
+		{
+			// On Windows an abort ends the wait with an exception.
+		}
 		catch (...)
 		{
 			poco_unexpected();
@@ -3579,8 +3583,6 @@ void OAuthTest::testEndOfConnectionDeadline()
 	// The host leaves the end of the connection to the client, which waits
 	// for the host: the time of the request ends that, too, and the answer
 	// is good.
-	// Not on Windows: there the abort does not end a wait for data.
-#if !defined(POCO_OS_FAMILY_WINDOWS)
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.keepsConnection = true; });
 	OAuthClient::Params params;
@@ -3595,7 +3597,6 @@ void OAuthTest::testEndOfConnectionDeadline()
 	constexpr int REQUESTS = 2;
 	assertTrue(std::chrono::microseconds(elapsed) >= REQUESTS*params.timeout*9/10);
 	assertTrue(std::chrono::microseconds(elapsed) <= REQUESTS*params.timeout*5);
-#endif
 }
 
 

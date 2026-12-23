@@ -143,9 +143,7 @@ class AIMCPHTTP_API OAuthClient
 	/// or none. A session that looks a name up by itself does so without a
 	/// limit: that of a proxy, and that of the host if a session factory of
 	/// the application made the session. Each step of opening a tunnel
-	/// through a proxy may take as long as the timeout, and so may a wait for
-	/// data on Windows, where the end of the time does not end one that has
-	/// begun.
+	/// through a proxy may take as long as the timeout.
 	///
 	/// The tokens are kept in memory, and so is the client id the client got
 	/// by registering itself. An application that keeps them longer reads
