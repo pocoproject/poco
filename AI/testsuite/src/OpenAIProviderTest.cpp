@@ -711,7 +711,8 @@ void OpenAIProviderTest::testHttpErrors()
 	};
 	for (const Case& c: cases)
 	{
-		// The old retry without tools on one server's wording is gone.
+		// A refusal that names the tools is final too: the provider does not
+		// ask again without them.
 		CannedServer::Response response = CannedServer::makeResponse(c.status, "application/json", "{\"error\":\"Unsupported param: tools\"}");
 		response.headers.emplace_back("retry-after-ms", "1500");
 		response.headers.emplace_back("x-request-id", "req_abc");
@@ -1213,8 +1214,8 @@ void OpenAIProviderTest::testCancelBeforeHeaders()
 
 void OpenAIProviderTest::testCancelDuringStream()
 {
-	// The stream stops after its first text; the cancel comes while the call
-	// waits for the rest.
+	// The stream stops after its first text and the server keeps the
+	// connection; the cancel comes once the call waits for the rest.
 	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
 	response.pauseAt = response.body.find("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"}");
 	response.keepConnection = true;
@@ -1222,6 +1223,7 @@ void OpenAIProviderTest::testCancelDuringStream()
 	OpenAIProvider provider(params(server.baseUrl()));
 	ChatThread chat(provider, userRequest("Hi"));
 	assertTrue(chat.events.textArrived.tryWait(MAX_WAIT_MILLISECONDS));
+	Poco::Thread::sleep(200);
 	const Poco::Timestamp cancelled;
 	chat.cancellation.cancel();
 	chat.join();

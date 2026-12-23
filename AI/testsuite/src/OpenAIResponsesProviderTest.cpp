@@ -31,6 +31,7 @@
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Event.h"
+#include "Poco/Thread.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include <chrono>
@@ -933,8 +934,8 @@ void OpenAIResponsesProviderTest::testCancelBeforeHeaders()
 
 void OpenAIResponsesProviderTest::testCancelDuringStream()
 {
-	// The stream stops after its first text; the cancel comes while the call
-	// waits for the rest.
+	// The stream stops after its first text and the server keeps the
+	// connection; the cancel comes once the call waits for the rest.
 	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
 	response.pauseAt = response.body.find(textDelta("lo"));
 	response.keepConnection = true;
@@ -944,6 +945,7 @@ void OpenAIResponsesProviderTest::testCancelDuringStream()
 	Events events;
 	auto answer = std::async(std::launch::async, [&]() { return provider.chat(userRequest("Hi"), events.callback(), cancellation); });
 	assertTrue(events.textArrived.tryWait(MAX_WAIT_MILLISECONDS));
+	Poco::Thread::sleep(200);
 	const Poco::Timestamp cancelled;
 	cancellation.cancel();
 	assertTrue(answer.get().stopReason == StopReason::CANCELLED);
