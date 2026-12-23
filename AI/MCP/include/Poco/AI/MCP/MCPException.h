@@ -44,11 +44,18 @@ POCO_DECLARE_EXCEPTION(AIMCP_API, UnreadableMessageException, MCPException)
 
 
 POCO_DECLARE_EXCEPTION(AIMCP_API, RequestRefusedException, MCPException)
-	/// Thrown by a tool handler that refuses the call itself, e.g. with the
+	/// Thrown by a handler that refuses the request itself, e.g. with the
 	/// code INVALID_PARAMS for a request state that was changed: the server
-	/// replies with an error with its code and message. Any other exception
-	/// of a tool handler, an MCPException of another kind included, is a
-	/// failure of the tool, which the client gets as the result of the tool.
+	/// replies with an error that has its message and its code, or
+	/// INTERNAL_ERROR for a code of 0.
+	///
+	/// Any other MCPException of a handler, e.g. the one a Client throws for
+	/// the error of another server, is a failure like any other exception:
+	/// that of a tool goes to the client as the result of the tool, with its
+	/// text; for that of a reader, a renderer or a completer the client gets
+	/// INTERNAL_ERROR without the text, which the server logs. A handler that
+	/// passes the error of another server on throws a RequestRefusedException
+	/// with what its own client may know of it.
 
 
 class AIMCP_API MissingCapabilityException: public MCPException

@@ -82,6 +82,12 @@ class AIMCP_API Server
 	/// throws a MissingCapabilityException. A handler tells the client how
 	/// far it is with RequestContext::progress().
 	///
+	/// A handler refuses a request with a RequestRefusedException, whose code
+	/// and message the client gets. An exception that is none of these three
+	/// is a failure: that of a tool becomes a result with isError set and the
+	/// text of the exception; for that of a reader, a renderer or a completer
+	/// the client gets INTERNAL_ERROR without the text, which the server logs.
+	///
 	/// A client learns of changes with subscriptions/listen, a request that
 	/// stays open: the server sends it a notification when a tool, a prompt,
 	/// a resource or a resource template is registered, and when the
@@ -229,7 +235,7 @@ public:
 		/// returns the reply, or null for a notification. The transport sets
 		/// the identity of the context; the server adds what the request's
 		/// _meta object carries. Never throws: an exception of a handler or
-		/// of the server becomes an error reply.
+		/// of the server ends in the reply.
 		///
 		/// A message that is neither a valid request nor a valid notification
 		/// (no jsonrpc 2.0, no method, an id that is neither a string nor an

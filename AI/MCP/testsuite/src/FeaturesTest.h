@@ -26,6 +26,7 @@ public:
 	void testResourceReadBlob();
 	void testResourceNotFound();
 	void testHandlerExceptions();
+	void testErrorOfAnotherServer();
 	void testResourceTemplatesEmpty();
 	void testResourceTemplateMatch();
 	void testTemplateMatchValues();

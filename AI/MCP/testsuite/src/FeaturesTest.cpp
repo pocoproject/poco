@@ -12,6 +12,7 @@
 #include "MCPTestHelpers.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/AI/MCP/Client.h"
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/Resource.h"
 #include "Poco/AI/MCP/RequestContext.h"
@@ -74,6 +75,70 @@ namespace
 		mutable Poco::FastMutex _mutex;
 		std::vector<std::string> _texts;
 	};
+
+
+	class LogTo
+		/// Sends the errors of a logger to a channel, and restores the
+		/// channel and the level of the logger on scope exit.
+	{
+	public:
+		LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel);
+		~LogTo();
+
+		LogTo() = delete;
+		LogTo(const LogTo&) = delete;
+		LogTo(LogTo&&) = delete;
+		LogTo& operator = (const LogTo&) = delete;
+		LogTo& operator = (LogTo&&) = delete;
+
+	private:
+		Poco::Logger& _logger;
+		const Poco::Channel::Ptr _pChannel;
+		const int _level;
+	};
+
+
+	LogTo::LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel):
+		_logger(logger),
+		_pChannel(logger.getChannel()),
+		_level(logger.getLevel())
+	{
+		_logger.setChannel(pChannel);
+		_logger.setLevel(Poco::Message::PRIO_ERROR);
+	}
+
+
+	LogTo::~LogTo()
+	{
+		_logger.setChannel(_pChannel);
+		_logger.setLevel(_level);
+	}
+
+
+	class ServerClient: public Poco::AI::MCP::Client
+		/// Asks a server of the same process.
+	{
+	public:
+		explicit ServerClient(Server& server);
+
+	protected:
+		Object::Ptr exchange(const Object::Ptr& request) override;
+
+	private:
+		Server& _server;
+	};
+
+
+	ServerClient::ServerClient(Server& server):
+		_server(server)
+	{
+	}
+
+
+	Object::Ptr ServerClient::exchange(const Object::Ptr& request)
+	{
+		return _server.handle(request);
+	}
 
 
 	void buildServer(Server& server)
@@ -282,14 +347,18 @@ void FeaturesTest::testHandlerExceptions()
 	refused.name = "refused";
 	server.registerResource(refused, [](const std::string&, const RequestContext&) -> ResourceContents
 	{
-		throw Poco::AI::MCP::MCPException("The table is not shared", static_cast<int>(ErrorCode::INVALID_PARAMS));
+		throw Poco::AI::MCP::RequestRefusedException("The table is not shared", static_cast<int>(ErrorCode::INVALID_PARAMS));
+	});
+	Resource closed;
+	closed.uri = "test://closed";
+	closed.name = "closed";
+	server.registerResource(closed, [](const std::string&, const RequestContext&) -> ResourceContents
+	{
+		throw Poco::AI::MCP::RequestRefusedException("The archive is closed");
 	});
 	server.setLoggerName("FeaturesTest.Server");
-	Poco::Logger& logger = Poco::Logger::get("FeaturesTest.Server");
-	const Poco::Channel::Ptr pChannel = logger.getChannel();
 	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
-	logger.setChannel(pCollector);
-	logger.setLevel(Poco::Message::PRIO_ERROR);
+	const LogTo logTo(Poco::Logger::get("FeaturesTest.Server"), pCollector);
 
 	// What a reader or a renderer failed of goes to the log of the server; the
 	// client gets Internal error.
@@ -301,11 +370,15 @@ void FeaturesTest::testHandlerExceptions()
 	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
 	assertEqual(std::string("Internal error"), pReply->getObject("error")->getValue<std::string>("message"));
 
-	// An MCPException is an error meant for the client: its code and message
-	// stay, and the log has nothing to add.
+	// A RequestRefusedException is an error meant for the client: its code and
+	// message stay, and the log has nothing to add. Without a code of its own
+	// it gets that of an internal error.
 	pReply = read(server, 5, std::string("test://refused"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 	assertEqual(std::string("The table is not shared"), pReply->getObject("error")->getValue<std::string>("message"));
+	pReply = read(server, 7, std::string("test://closed"));
+	assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+	assertEqual(std::string("The archive is closed"), pReply->getObject("error")->getValue<std::string>("message"));
 
 	// An exception that is no std::exception has no text, and fails the
 	// request all the same.
@@ -314,11 +387,66 @@ void FeaturesTest::testHandlerExceptions()
 	assertEqual(6, pReply->getValue<int>("id"));
 
 	const std::vector<std::string> texts = pCollector->texts();
-	logger.setChannel(pChannel);
 	assertEqual(std::size_t(3), texts.size());
 	assertTrue(texts[0].find("resources/read") != std::string::npos && texts[0].find("disk on fire") != std::string::npos);
 	assertTrue(texts[1].find("prompts/get") != std::string::npos && texts[1].find("no template in /srv/prompts") != std::string::npos);
 	assertTrue(texts[2].find("completion/complete") != std::string::npos && texts[2].find("unknown exception") != std::string::npos);
+}
+
+
+void FeaturesTest::testErrorOfAnotherServer()
+{
+	// A reader, a renderer and a completer that ask another server, which
+	// answers each of them with an error of its own.
+	Server other;
+	buildServer(other);
+	ServerClient client(other);
+	Server server;
+	Resource resource;
+	resource.uri = "test://proxy";
+	resource.name = "proxy";
+	server.registerResource(resource, [&client](const std::string&, const RequestContext&)
+	{
+		return client.readResource("other://resource").at(0);
+	});
+	server.registerResourceTemplate(templateOf("test://proxy/{id}"), [&client](const std::string&, const Values& values, const RequestContext&)
+	{
+		return client.readResource("other://" + values.at("id")).at(0);
+	});
+	Prompt prompt;
+	prompt.name = "proxy";
+	server.registerPrompt(prompt, [&client](const Object::Ptr&, const RequestContext&)
+	{
+		return client.getPrompt("other prompt")->getArray("messages");
+	});
+	server.registerPromptCompleter("proxy", [&client](const std::string&, const std::string&, const Values&, const RequestContext&)
+	{
+		(void) client.call("completion/complete");
+		return std::vector<std::string>();
+	});
+	server.setLoggerName("FeaturesTest.Server");
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	const LogTo logTo(Poco::Logger::get("FeaturesTest.Server"), pCollector);
+
+	// The code and the text of that error are not for the client of this
+	// server, which gets Internal error; the log has the text.
+	const std::vector<Object::Ptr> replies{
+		read(server, 1, std::string("test://proxy")),
+		read(server, 2, std::string("test://proxy/7")),
+		getPrompt(server, 3, "proxy", nullptr),
+		server.handle(completeRequest(4, "{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"proxy\"},\"argument\":{\"name\":\"a\",\"value\":\"\"}}"))
+	};
+	for (const Object::Ptr& pReply: replies)
+	{
+		assertEqual(code(ErrorCode::INTERNAL_ERROR), errorCode(pReply));
+		assertEqual(std::string("Internal error"), pReply->getObject("error")->getValue<std::string>("message"));
+	}
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(replies.size(), texts.size());
+	assertTrue(texts[0].find("Resource not found: other://resource") != std::string::npos);
+	assertTrue(texts[1].find("Resource not found: other://7") != std::string::npos);
+	assertTrue(texts[2].find("Unknown prompt: other prompt") != std::string::npos);
+	assertTrue(texts[3].find("Method not found: completion/complete") != std::string::npos);
 }
 
 
@@ -488,7 +616,7 @@ void FeaturesTest::testResourceTemplates()
 	});
 	server.registerResourceTemplate(templateOf("test://{+rest}", "anything"), [](const std::string& uri, const Values& values, const RequestContext&) -> ResourceContents
 	{
-		if (values.at("rest") == "missing/note") throw Poco::AI::MCP::MCPException("No such note", static_cast<int>(ErrorCode::INVALID_PARAMS));
+		if (values.at("rest") == "missing/note") throw Poco::AI::MCP::RequestRefusedException("No such note", static_cast<int>(ErrorCode::INVALID_PARAMS));
 		ResourceContents contents;
 		contents.uri = uri + "#seen";
 		contents.mimeType = "text/plain";
@@ -879,6 +1007,7 @@ CppUnit::Test* FeaturesTest::suite()
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceReadBlob);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceNotFound);
 	CppUnit_addTest(pSuite, FeaturesTest, testHandlerExceptions);
+	CppUnit_addTest(pSuite, FeaturesTest, testErrorOfAnotherServer);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplatesEmpty);
 	CppUnit_addTest(pSuite, FeaturesTest, testResourceTemplateMatch);
 	CppUnit_addTest(pSuite, FeaturesTest, testTemplateMatchValues);

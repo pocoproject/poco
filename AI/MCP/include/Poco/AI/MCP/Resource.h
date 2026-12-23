@@ -84,11 +84,14 @@ struct AIMCP_API ResourceContents
 
 using ResourceReader = std::function<ResourceContents (const std::string& uri, const RequestContext& context)>;
 	/// Returns the contents of the resource identified by uri. Throwing is
-	/// allowed: an MCPException becomes an error reply with its code and
-	/// message; an InputRequiredException asks the client for input, with
-	/// an input_required result; any other exception becomes an Internal
-	/// error reply without its text, which the server logs (see
-	/// Server::setLoggerName()).
+	/// allowed: a RequestRefusedException refuses the request, and becomes an
+	/// error reply with its code and message, e.g. INVALID_PARAMS for a
+	/// resource that is not there; a MissingCapabilityException refuses it
+	/// for a capability the client did not declare; an InputRequiredException
+	/// asks the client for input, with an input_required result. Any other
+	/// exception becomes an Internal error reply without its text, which the
+	/// server logs (see Server::setLoggerName()), and so does the
+	/// MCPException of a Client with which the reader asks another server.
 
 
 struct AIMCP_API ResourceTemplate
@@ -151,8 +154,8 @@ using ResourceTemplateReader = std::function<ResourceContents (const std::string
 	/// Returns the contents of the resource identified by uri, which matches
 	/// a resource template, with the values of the variables of the
 	/// template. Throwing is allowed, as for a ResourceReader; a reader
-	/// that has no resource for the values throws an MCPException with
-	/// code INVALID_PARAMS.
+	/// that has no resource for the values throws a RequestRefusedException
+	/// with code INVALID_PARAMS.
 
 
 using Completer = std::function<std::vector<std::string> (const std::string& argument, const std::string& value, const std::map<std::string, std::string>& resolved, const RequestContext& context)>;
@@ -160,10 +163,9 @@ using Completer = std::function<std::vector<std::string> (const std::string& arg
 	/// resource template, to a user who is filling it in: argument is its
 	/// name, value what the user has typed so far, and resolved the values
 	/// of the arguments that are filled in already. Returns the suggestions,
-	/// the best first; the server sends the first 100. Throwing is allowed:
-	/// an MCPException becomes an error reply with its code and message, any
-	/// other exception an Internal error reply without its text, which the
-	/// server logs. A completer cannot ask the client for input.
+	/// the best first; the server sends the first 100. Throwing is allowed,
+	/// as for a ResourceReader, but a completer cannot ask the client for
+	/// input: an InputRequiredException is a failure like any other.
 
 
 struct AIMCP_API PromptArgument
@@ -200,11 +202,7 @@ struct AIMCP_API Prompt
 using PromptRenderer = std::function<Poco::JSON::Array::Ptr (const Poco::JSON::Object::Ptr& arguments, const RequestContext& context)>;
 	/// Renders a prompt into the messages array prompts/get returns. Receives
 	/// the never-null arguments object, whose members are strings and include
-	/// every required argument. Throwing is allowed: an MCPException becomes
-	/// an error reply with its code and message; an InputRequiredException
-	/// asks the client for input, with an input_required result; any other
-	/// exception becomes an Internal error reply without its text, which the
-	/// server logs (see Server::setLoggerName()).
+	/// every required argument. Throwing is allowed, as for a ResourceReader.
 
 
 } // namespace Poco::AI::MCP

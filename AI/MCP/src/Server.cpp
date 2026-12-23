@@ -834,9 +834,10 @@ Poco::JSON::Object::Ptr Server::exceptionReply(const Id& id, const std::string& 
 	{
 		return missingCapability(id, exc.capability());
 	}
-	catch (const MCPException& exc)
+	catch (const RequestRefusedException& exc)
 	{
-		// An error a handler meant for the client.
+		// The only text of a handler that is meant for the client: another
+		// MCPException may be the error of a server the handler asked.
 		return Response::error(id, exc.code() != 0 ? static_cast<ErrorCode>(exc.code()) : ErrorCode::INTERNAL_ERROR, exc.message());
 	}
 	catch (...)
