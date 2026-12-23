@@ -352,6 +352,8 @@ Breaking Changes:
   it is a compile error. Net requires IPv6 support from the platform: POCO_HAVE_IPv6 is 1 on all
   platforms, defined in Poco/Config.h and exported by the CMake target Poco::Foundation, and
   Poco::Net::Socket::supportsIPv6() returns true.
+- Poco::Prometheus::LabeledMetricImpl::forEach() is not a template; its template parameter was
+  unused and could not be deduced. Write forEach(func) instead of forEach<T>(func).
 
 Security Fixes:
 
@@ -604,10 +606,19 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5951 Poco::Activity: wait() and the destructor return after the thread has left the activity.
+  They could return before that, and the thread then used the destroyed activity or marked the
+  next run as finished. wait() no longer resets isRunning() of a run that another thread has
+  started, and returns when start() fails meanwhile. wait(milliseconds) can throw a
+  TimeoutException shortly after isRunning() has become false.
 - Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
   references only once, and limit the text and the number of unresolved references in the
   referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys
   with any number of components.
+- Poco::Thread::startFunc() copies a functor passed as a non-const lvalue; such a call did not
+  compile.
+- Poco::Util::Timer::func() copies a functor passed as a non-const lvalue; such a call did not
+  compile.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
 - GH #5939 Poco::ProcessHandle: wait() and tryWait() throw a SystemException for a process that has
   ended and whose exit code is lost, because the application ignores SIGCHLD or collects its

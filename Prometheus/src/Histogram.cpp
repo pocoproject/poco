@@ -139,7 +139,7 @@ void Histogram::exportTo(Exporter& exporter) const
 	std::vector<std::string> bucketLabels = labelNames();
 	bucketLabels.push_back("le"s);
 	const std::size_t n = _bucketBounds.size();
-	forEach<HistogramSample>(
+	forEach(
 		[&](const std::vector<std::string>& labelValues, const HistogramSample& sample)
 		{
 			std::vector<std::string> bucketLabelValues = labelValues;

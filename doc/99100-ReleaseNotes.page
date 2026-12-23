@@ -370,6 +370,8 @@ members are removed. The breaking changes below say what to write instead.
     defining it is a compile error. Net requires IPv6 support from the platform.
     <*POCO_HAVE_IPv6*> is 1 on all platforms, defined in <*Poco/Config.h*> and exported by the
     CMake target <*Poco::Foundation*>, so application code that tests it compiles its IPv6 branch.
+  - <*Poco::Prometheus::LabeledMetricImpl::forEach()*> is not a template; write
+    <*forEach(func)*> instead of <*forEach<T>(func)*>.
   - GH #5752 <*Poco::Dynamic::VarHolderImpl*>: the constructors of POCO's specializations from a
     value are <*explicit*>; write <*VarHolderImpl<T>(value)*> instead of copy initialization.
   - GH #5752 <*Poco::Dynamic::Var*>, <*Struct*> and <*Poco::Any*> behave differently as follows; the

@@ -178,15 +178,10 @@ public:
 		/// Starts the thread with the given target and parameter.
 
 	template <class Functor>
-	void startFunc(const Functor& fn)
+	void startFunc(Functor fn)
 		/// Starts the thread with the given functor object or lambda.
-	{
-		startImpl(new FunctorRunnable<Functor>(fn));
-	}
-
-	template <class Functor>
-	void startFunc(Functor&& fn)
-		/// Starts the thread with the given functor object or lambda.
+		///
+		/// The thread runs its own copy of the functor; an rvalue is moved.
 	{
 		startImpl(new FunctorRunnable<Functor>(std::move(fn)));
 	}

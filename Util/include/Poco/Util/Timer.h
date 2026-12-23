@@ -177,17 +177,11 @@ public:
 		/// Returns the number of tasks currently scheduled in the timer.
 
 	template <typename Fn>
-	[[nodiscard]] static TimerTask::Ptr func(const Fn& fn)
+	[[nodiscard]] static TimerTask::Ptr func(Fn fn)
 		/// Helper function template to use a functor or lambda
 		/// with Timer::schedule() and Timer::scheduleAtFixedRate().
-	{
-		return new TimerFunc<Fn>(fn);
-	}
-
-	template <typename Fn>
-	[[nodiscard]] static TimerTask::Ptr func(Fn&& fn)
-		/// Helper function template to use a functor or lambda
-		/// with Timer::schedule() and Timer::scheduleAtFixedRate().
+		///
+		/// The task runs its own copy of the functor; an rvalue is moved.
 	{
 		return new TimerFunc<Fn>(std::move(fn));
 	}

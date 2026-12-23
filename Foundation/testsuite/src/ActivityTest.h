@@ -26,6 +26,11 @@ public:
 
 	void testActivity();
 	void testActivityFinishes();
+	void testWaitBlocksOnlyDuringRun();
+	void testStartWithoutThread();
+	void testExceptionEndsRun();
+	void testRestartAfterEnd();
+	void testDestroyAfterEnd();
 
 	void setUp() override;
 	void tearDown() override;
