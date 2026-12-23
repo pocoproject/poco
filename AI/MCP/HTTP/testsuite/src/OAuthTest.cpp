@@ -2830,8 +2830,17 @@ void OAuthTest::testTokenExpiredWhenRefused()
 	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
 	pOAuth->authorize(401, "Bearer scope=\"read\"", "token-1", true);
 	assertEqual(std::string("token-2"), pOAuth->accessToken());
-	Poco::FastMutex::ScopedLock lock(host.mutex);
-	assertEqual(std::size_t(1), host.authorizations.size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+
+	// It may have the scope that an older token lacked: the server has not
+	// refused this one, so the request gets another.
+	AuthorizationHost scoped;
+	const std::shared_ptr<OAuthClient> pScoped = expiredClient(scoped);
+	pScoped->authorize(403, "Bearer error=\"insufficient_scope\", scope=\"read\"", "an older token", true);
+	assertEqual(std::string("token-2"), pScoped->accessToken());
 }
 
 
