@@ -54,9 +54,8 @@ class AI_API OpenAIProvider: public LLMProvider
 	/// all. A model with another default needs that value in the request, see
 	/// Params::requestMembers. The provider does not add it by itself, as
 	/// some models refuse it. Tools together with reasoning, and reasoning
-	/// that goes on across tool turns, need OpenAI's Responses API, which
-	/// this provider does not speak; see
-	/// https://developers.openai.com/api/docs/guides/migrate-to-responses
+	/// that goes on across tool turns, need the Responses API of OpenAI: see
+	/// OpenAIResponsesProvider.
 	///
 	/// Sessions come from the session factory, createClientSession() by
 	/// default; an https base URI needs Poco::Net::HTTPSSessionInstantiator

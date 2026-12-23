@@ -716,7 +716,7 @@ void AnthropicProviderTest::testRequestMembersAndHeaders()
 		}
 		catch (const Poco::InvalidArgumentException& exc)
 		{
-			assertMessageEqual("The provider builds this request member itself: " + name, exc.message());
+			assertMessageEqual("The provider builds this request member itself, or cannot work with it: " + name, exc.message());
 		}
 	}
 }

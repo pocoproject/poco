@@ -39,6 +39,11 @@ enum class FailureCode
 	/// What a failure event reports. Named apart from the JSON-RPC
 	/// Poco::AI::MCP::ErrorCode, as code with both namespaces in use must
 	/// tell them apart.
+	///
+	/// OpenAI's Responses API may report a rate limit, a used-up quota, an
+	/// overload or a request it rejects in the stream: the error then has the
+	/// code of the HTTP status that says so otherwise. Any other error in its
+	/// stream is a STREAM_ERROR.
 {
 	NONE,
 	UNAUTHENTICATED,      /// HTTP 401 or 403: the key is missing, wrong or lacks the permission.

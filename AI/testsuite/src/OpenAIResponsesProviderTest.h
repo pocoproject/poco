@@ -1,0 +1,55 @@
+//
+// OpenAIResponsesProviderTest.h
+//
+// Copyright (c) 2026, Aleph ONE Software Engineering LLC.
+// and Contributors.
+//
+// SPDX-License-Identifier:	BSL-1.0
+//
+
+
+#ifndef OpenAIResponsesProviderTest_INCLUDED
+#define OpenAIResponsesProviderTest_INCLUDED
+
+
+#include "CppUnit/TestCase.h"
+
+
+class OpenAIResponsesProviderTest: public CppUnit::TestCase
+{
+public:
+	OpenAIResponsesProviderTest() = delete;
+	explicit OpenAIResponsesProviderTest(const std::string& name);
+	~OpenAIResponsesProviderTest() override;
+
+	void testRequestBody();
+	void testToolSchemaRoot();
+	void testRequestMembersAndHeaders();
+	void testStreamedText();
+	void testSeveralMessages();
+	void testToolCalls();
+	void testArgumentsAsValue();
+	void testMalformedToolCalls();
+	void testIncomplete();
+	void testEmptyAnswer();
+	void testRefusal();
+	void testErrorInStream();
+	void testCutStream();
+	void testOpenStream();
+	void testUnreachable();
+	void testHttpErrors();
+	void testWholeResponse();
+	void testAppendToolResult();
+	void testAgentLoop();
+	void testListModels();
+	void testCancelBeforeHeaders();
+	void testCancelDuringStream();
+
+	void setUp() override;
+	void tearDown() override;
+
+	static CppUnit::Test* suite();
+};
+
+
+#endif // OpenAIResponsesProviderTest_INCLUDED

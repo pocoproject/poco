@@ -57,6 +57,10 @@ using Poco::AI::MCP::HTTP::Impl::parseObject;
 using Poco::AI::MCP::Impl::wellFormed;
 
 
+inline constexpr std::size_t MAX_ERROR_SIZE = 65536;
+	/// How much of the body of an HTTP error is read.
+
+
 class ProviderCall
 	/// One HTTP request of a provider: the session, the request, the abort a
 	/// Cancellation calls while the request is sent and its response awaited
@@ -170,10 +174,23 @@ private:
 
 [[nodiscard]] FailureCode failureCodeOf(int status, const std::string& body);
 	/// The kind of failure an HTTP status that is not 200 reports. A 429
-	/// whose error says that the quota is used up (OpenAI's
-	/// insufficient_quota) or that the spend cap is reached (Anthropic's
-	/// enforced_spend_limit_reached in error.details.error_code) is
-	/// QUOTA_EXCEEDED, not RATE_LIMITED: waiting does not help.
+	/// with a quota error (see isQuotaError()) is QUOTA_EXCEEDED, not
+	/// RATE_LIMITED: waiting does not help.
+
+
+[[nodiscard]] bool isQuotaError(const Poco::JSON::Object::Ptr& pError);
+	/// Returns true if an error object of an API, which may be null, says
+	/// that a quota or a balance is used up or a spend limit reached: OpenAI
+	/// does so with the type insufficient_quota or a code, Anthropic with
+	/// enforced_spend_limit_reached in details.error_code.
+
+
+[[nodiscard]] ChatResult failed();
+	/// The result of a call that failed.
+
+
+[[nodiscard]] ChatResult cancelled();
+	/// The result of a call that was cancelled.
 
 
 void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const std::string& text, const Poco::Net::HTTPResponse* pResponse = nullptr);
@@ -212,7 +229,7 @@ void reportFailure(const ContentEventCallback& onEvent, FailureCode code, const 
 void refuseRequestMembers(const Poco::JSON::Object::Ptr& pMembers, std::initializer_list<const char*> names);
 	/// Throws a Poco::InvalidArgumentException naming the first of names
 	/// that pMembers has: the members of the request body a provider builds
-	/// itself.
+	/// itself, or cannot work with.
 
 
 void mergeMembers(Poco::JSON::Object& body, const Poco::JSON::Object::Ptr& pMembers);

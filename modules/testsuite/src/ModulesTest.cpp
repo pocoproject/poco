@@ -661,6 +661,7 @@ void ModulesTest::testAI()
 {
 #ifdef ENABLE_AI
 	static_assert(std::is_base_of_v<Poco::AI::LLMProvider, Poco::AI::OpenAIProvider>);
+	static_assert(std::is_base_of_v<Poco::AI::LLMProvider, Poco::AI::OpenAIResponsesProvider>);
 
 	Poco::AI::ToolRegistry registry;
 	registry.registerTool("greet", "Greets.", nullptr, [](const Poco::JSON::Object::Ptr& pInput)

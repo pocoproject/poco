@@ -60,22 +60,6 @@ namespace
 	}
 
 
-	ChatResult failed()
-	{
-		ChatResult result;
-		result.stopReason = StopReason::FAILURE;
-		return result;
-	}
-
-
-	ChatResult cancelled()
-	{
-		ChatResult result;
-		result.stopReason = StopReason::CANCELLED;
-		return result;
-	}
-
-
 	void authorize(Poco::Net::HTTPRequest& request, const std::string& apiKey)
 	{
 		if (!apiKey.empty())
@@ -293,7 +277,7 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 		const int status = static_cast<int>(call.response().getStatus());
 		if (status != Poco::Net::HTTPResponse::HTTP_OK)
 		{
-			const std::string text = readAtMost(stream, 65536);
+			const std::string text = readAtMost(stream, MAX_ERROR_SIZE);
 			if (cancellation.cancelled()) return cancelled();
 			reportFailure(onEvent, failureCodeOf(status, text), Poco::format("OpenAI API error %d: %s", status, excerpt(text)), &call.response());
 			return failed();
@@ -480,7 +464,7 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	const int status = static_cast<int>(call.response().getStatus());
 	if (status != Poco::Net::HTTPResponse::HTTP_OK)
 	{
-		throw Poco::Net::HTTPException(Poco::format("embeddings API error %d", status), excerpt(readAtMost(stream, 65536)), status);
+		throw Poco::Net::HTTPException(Poco::format("embeddings API error %d", status), excerpt(readAtMost(stream, MAX_ERROR_SIZE)), status);
 	}
 
 	const std::string text = readBody(stream, current.maxResponseSize);

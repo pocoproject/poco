@@ -351,7 +351,7 @@ namespace
 		/// class, and names the provider. In a build with stack traces one
 		/// follows each part of the text.
 	{
-		return reason.starts_with("The provider builds this request member itself: " + member) && reason.find(": " + provider) != std::string::npos;
+		return reason.starts_with("The provider builds this request member itself, or cannot work with it: " + member) && reason.find(": " + provider) != std::string::npos;
 	}
 
 

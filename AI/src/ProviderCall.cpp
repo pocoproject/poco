@@ -41,10 +41,6 @@ namespace
 		/// platforms count in milliseconds.
 
 
-	constexpr std::size_t MAX_ERROR_SIZE = 65536;
-		/// How much of the body of an HTTP error is read.
-
-
 	Poco::Dynamic::Var copyOf(const Poco::Dynamic::Var& value)
 		/// A copy of a JSON value; objects and arrays recursively.
 	{
@@ -333,15 +329,40 @@ FailureCode failureCodeOf(int status, const std::string& body)
 	if (status == Poco::Net::HTTPResponse::HTTP_TOO_MANY_REQUESTS)
 	{
 		const Poco::JSON::Object::Ptr pRoot = parseObject(body);
-		const Poco::JSON::Object::Ptr pError = pRoot.isNull() ? Poco::JSON::Object::Ptr() : pRoot->getObject("error");
-		const Poco::JSON::Object::Ptr pDetails = pError.isNull() ? Poco::JSON::Object::Ptr() : pError->getObject("details");
-		if (stringOf(pError, "type") == "insufficient_quota" || stringOf(pError, "code") == "insufficient_quota") return FailureCode::QUOTA_EXCEEDED;
-		if (stringOf(pDetails, "error_code") == "enforced_spend_limit_reached") return FailureCode::QUOTA_EXCEEDED;
-		return FailureCode::RATE_LIMITED;
+		return !pRoot.isNull() && isQuotaError(pRoot->getObject("error")) ? FailureCode::QUOTA_EXCEEDED : FailureCode::RATE_LIMITED;
 	}
 	if (status == Poco::Net::HTTPResponse::HTTP_SERVICE_UNAVAILABLE || status == 529) return FailureCode::OVERLOADED;
 	if (status >= 500) return FailureCode::SERVER_ERROR;
 	return FailureCode::REQUEST_REJECTED;
+}
+
+
+bool isQuotaError(const Poco::JSON::Object::Ptr& pError)
+{
+	if (pError.isNull()) return false;
+	if (stringOf(pError, "type") == "insufficient_quota") return true;
+	const std::string code = stringOf(pError, "code");
+	for (const char* quota: {"insufficient_quota", "credit_balance_exhausted", "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded"})
+	{
+		if (code == quota) return true;
+	}
+	return stringOf(pError->getObject("details"), "error_code") == "enforced_spend_limit_reached";
+}
+
+
+ChatResult failed()
+{
+	ChatResult result;
+	result.stopReason = StopReason::FAILURE;
+	return result;
+}
+
+
+ChatResult cancelled()
+{
+	ChatResult result;
+	result.stopReason = StopReason::CANCELLED;
+	return result;
 }
 
 
@@ -420,7 +441,7 @@ void refuseRequestMembers(const Poco::JSON::Object::Ptr& pMembers, std::initiali
 	if (pMembers.isNull()) return;
 	for (const char* name: names)
 	{
-		if (pMembers->has(name)) throw Poco::InvalidArgumentException("The provider builds this request member itself", name);
+		if (pMembers->has(name)) throw Poco::InvalidArgumentException("The provider builds this request member itself, or cannot work with it", name);
 	}
 }
 
