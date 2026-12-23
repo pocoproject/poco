@@ -51,18 +51,8 @@ namespace
 		/// Lets SIGPIPE through to the calling thread while it lives.
 	{
 	public:
-		POCO_NODISCARD_CTOR PipeSignalLetThrough()
-		{
-			sigset_t pipeSignal;
-			sigemptyset(&pipeSignal);
-			sigaddset(&pipeSignal, SIGPIPE);
-			pthread_sigmask(SIG_UNBLOCK, &pipeSignal, &_saved);
-		}
-
-		~PipeSignalLetThrough()
-		{
-			pthread_sigmask(SIG_SETMASK, &_saved, nullptr);
-		}
+		POCO_NODISCARD_CTOR PipeSignalLetThrough();
+		~PipeSignalLetThrough();
 
 		PipeSignalLetThrough(const PipeSignalLetThrough&) = delete;
 		PipeSignalLetThrough(PipeSignalLetThrough&&) = delete;
@@ -72,6 +62,21 @@ namespace
 	private:
 		sigset_t _saved;
 	};
+
+
+	PipeSignalLetThrough::PipeSignalLetThrough()
+	{
+		sigset_t pipeSignal;
+		sigemptyset(&pipeSignal);
+		sigaddset(&pipeSignal, SIGPIPE);
+		pthread_sigmask(SIG_UNBLOCK, &pipeSignal, &_saved);
+	}
+
+
+	PipeSignalLetThrough::~PipeSignalLetThrough()
+	{
+		pthread_sigmask(SIG_SETMASK, &_saved, nullptr);
+	}
 
 
 	class IgnoredChildSignal

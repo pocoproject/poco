@@ -64,35 +64,44 @@ namespace
 		/// Keeps the messages a subscription sends.
 	{
 	public:
-		[[nodiscard]] Server::NotificationSink sink()
-		{
-			return [this](const Object::Ptr& pMessage)
-			{
-				Poco::FastMutex::ScopedLock lock(_mutex);
-				_messages.push_back(pMessage);
-			};
-		}
-
-		[[nodiscard]] std::vector<Object::Ptr> messages() const
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			return _messages;
-		}
-
-		[[nodiscard]] std::size_t size() const
-		{
-			return messages().size();
-		}
-
-		[[nodiscard]] std::string method(std::size_t index) const
-		{
-			return messages().at(index)->optValue<std::string>("method", "");
-		}
+		[[nodiscard]] Server::NotificationSink sink();
+		[[nodiscard]] std::vector<Object::Ptr> messages() const;
+		[[nodiscard]] std::size_t size() const;
+		[[nodiscard]] std::string method(std::size_t index) const;
 
 	private:
 		mutable Poco::FastMutex _mutex;
 		std::vector<Object::Ptr> _messages;
 	};
+
+
+	Server::NotificationSink Inbox::sink()
+	{
+		return [this](const Object::Ptr& pMessage)
+		{
+			Poco::FastMutex::ScopedLock lock(_mutex);
+			_messages.push_back(pMessage);
+		};
+	}
+
+
+	std::vector<Object::Ptr> Inbox::messages() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _messages;
+	}
+
+
+	std::size_t Inbox::size() const
+	{
+		return messages().size();
+	}
+
+
+	std::string Inbox::method(std::size_t index) const
+	{
+		return messages().at(index)->optValue<std::string>("method", "");
+	}
 
 
 	void addTool(Server& server, const std::string& name)

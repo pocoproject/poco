@@ -45,11 +45,14 @@ namespace
 		/// A stream buffer whose every write fails.
 	{
 	protected:
-		[[nodiscard]] int_type overflow(int_type) override
-		{
-			return traits_type::eof();
-		}
+		[[nodiscard]] int_type overflow(int_type) override;
 	};
+
+
+	FailingBuf::int_type FailingBuf::overflow(int_type)
+	{
+		return traits_type::eof();
+	}
 
 
 	[[nodiscard]] int readError(std::istream& in, std::size_t maxSize)

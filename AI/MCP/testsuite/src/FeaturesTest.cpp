@@ -59,22 +59,27 @@ namespace
 		/// Keeps the texts of the messages logged to it.
 	{
 	public:
-		void log(const Poco::Message& msg) override
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			_texts.push_back(msg.getText());
-		}
-
-		[[nodiscard]] std::vector<std::string> texts() const
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			return _texts;
-		}
+		void log(const Poco::Message& msg) override;
+		[[nodiscard]] std::vector<std::string> texts() const;
 
 	private:
 		mutable Poco::FastMutex _mutex;
 		std::vector<std::string> _texts;
 	};
+
+
+	void MessageCollector::log(const Poco::Message& msg)
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		_texts.push_back(msg.getText());
+	}
+
+
+	std::vector<std::string> MessageCollector::texts() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _texts;
+	}
 
 
 	class LogTo

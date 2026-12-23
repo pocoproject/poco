@@ -45,12 +45,15 @@ namespace
 		/// so that the fuzzer reports it.
 	{
 	public:
-		void log(const Poco::Message& msg) override
-		{
-			std::cerr << msg.getText() << '\n';
-			std::abort();
-		}
+		void log(const Poco::Message& msg) override;
 	};
+
+
+	void AbortingChannel::log(const Poco::Message& msg)
+	{
+		std::cerr << msg.getText() << '\n';
+		std::abort();
+	}
 
 
 	[[nodiscard]] Server& server()
