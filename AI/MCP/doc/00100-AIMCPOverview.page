@@ -239,8 +239,9 @@ application listens, with the code. The OAuth client checks that answer, trades 
 tokens, and asks for a token of a wider scope when the server asks for one. Where it has a
 refresh token, it renews an access token that has expired before the next request, without the
 user. To get a refresh token it asks for the scope <*offline_access*>, with
-<*prompt=consent*>, where the authorization server lists that scope; for a server that refuses
-the prompt, <[OAuthClient::Params::consentPrompt]> is set to false.
+<*prompt=consent*>, where the authorization server lists that scope. It asks for a wider scope
+with that prompt too; for a server that refuses the prompt,
+<[OAuthClient::Params::consentPrompt]> is set to false.
 
 Every URL the OAuth client is sent to by the MCP server or the authorization server must be an
 https URL, or an http URL of the local host; by the address it leads to, a URL of the local

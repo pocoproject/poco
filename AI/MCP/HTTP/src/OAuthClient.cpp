@@ -105,6 +105,8 @@ struct OAuthClient::Flow
 	std::string registrationScope;
 		/// Those and the others the resource lists, which the client may
 		/// come to ask for.
+	bool widening = false;
+		/// The token the client has is of too small a scope.
 };
 
 
@@ -1163,6 +1165,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 		// Not a matter of scopes: another token would be refused as well.
 		throw OAuthException("The MCP server refuses the request", asked.error.empty() ? std::string("HTTP 403") : Impl::excerpt(asked.error, ERROR_EXCERPT));
 	}
+	flow.widening = insufficient;
 	if (replaced(asked, insufficient, refusedToken)) return;
 	if (refusedAgain) requireNewScope(asked, refusedToken);
 	const Held held = discover(flow, asked, refusedToken);
@@ -1643,7 +1646,7 @@ Poco::URI OAuthClient::authorizationURL(const Flow& flow, const Registration& cl
 	authorization.addQueryParameter("code_challenge_method", "S256");
 	authorization.addQueryParameter("resource", flow.resource);
 	if (!flow.scope.empty()) authorization.addQueryParameter("scope", flow.scope);
-	if (_params.consentPrompt && contains(words(flow.scope), OFFLINE_ACCESS)) authorization.addQueryParameter("prompt", "consent");
+	if (_params.consentPrompt && (flow.widening || contains(words(flow.scope), OFFLINE_ACCESS))) authorization.addQueryParameter("prompt", "consent");
 	return authorization;
 }
 

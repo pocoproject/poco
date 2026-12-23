@@ -227,6 +227,10 @@ namespace
 			/// The user gets a refresh token only for the offline_access
 			/// scope together with prompt=consent, as from an OpenID
 			/// provider.
+		bool remembersConsent = false;
+			/// The authorization server asks the user what they grant a
+			/// client the first time, and with prompt=consent; otherwise it
+			/// grants the client the same again.
 		bool refreshFails = false;
 		std::string grantedScope;
 			/// The scope of every token, whatever was asked for; the scope
@@ -335,6 +339,12 @@ namespace
 			for (const auto& parameter: uri.getQueryParameters()) request[parameter.first] = parameter.second;
 			authorizations.push_back(request);
 			if (!knows(request["client_id"])) throw Poco::TimeoutException("The browser did not come back");
+			if (settings.remembersConsent)
+			{
+				Fields& client = _clients[request["client_id"]];
+				if (!client.contains("granted") || request["prompt"] == "consent") client["granted"] = request["scope"];
+				request["scope"] = client["granted"];
+			}
 			const std::string code = "code-" + std::to_string(authorizations.size());
 			_codes[code] = request;
 
@@ -750,7 +760,8 @@ namespace
 		std::unique_ptr<Poco::Net::HTTPServer> _pServer;
 		ServerTransport _transport;
 		std::map<std::string, Fields> _clients;
-			/// The scopes and the secret of each registered client.
+			/// The scopes and the secret of each registered client, and what
+			/// the user granted it.
 		std::map<std::string, Fields> _codes;
 		std::map<std::string, std::string> _tokens;
 		std::map<std::string, Fields> _refreshTokens;
@@ -2316,6 +2327,39 @@ void OAuthTest::testConsentPrompt()
 		assertEqual(testCase.prompted, !pOAuth->tokens().refreshToken.empty());
 		Poco::FastMutex::ScopedLock lock(host.mutex);
 		assertEqual(std::string(testCase.prompted ? "consent" : ""), host.authorizations[0]["prompt"]);
+	}
+}
+
+
+void OAuthTest::testConsentForWiderScope()
+{
+	// The authorization server remembers what the user granted the client:
+	// it grants more only if it is told to ask them, which the application
+	// may have switched off.
+	for (const bool consentPrompt: {true, false})
+	{
+		AuthorizationHost host;
+		host.set([](Settings& settings)
+		{
+			settings.remembersConsent = true;
+			settings.scopesSupported = "[\"read\",\"write\"]";
+		});
+		OAuthClient::Params params;
+		params.consentPrompt = consentPrompt;
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+		HTTPClient client{Poco::URI(host.endpoint())};
+		client.setOAuthClient(pOAuth);
+		assertTrue(served(client));
+
+		host.set([](Settings& settings) { settings.requiredScope = "write"; });
+		assertEqual(consentPrompt, served(client));
+		assertEqual(std::string(consentPrompt ? "read write" : "read"), pOAuth->tokens().scope);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(1, host.registrations);
+		assertEqual(std::size_t(2), host.authorizations.size());
+		assertEqual(std::string(""), host.authorizations[0]["prompt"]);
+		assertEqual(std::string("read write"), host.authorizations[1]["scope"]);
+		assertEqual(std::string(consentPrompt ? "consent" : ""), host.authorizations[1]["prompt"]);
 	}
 }
 
@@ -5717,6 +5761,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationWithSecret);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
+	CppUnit_addTest(pSuite, OAuthTest, testConsentForWiderScope);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationLimit);
 	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGranted);

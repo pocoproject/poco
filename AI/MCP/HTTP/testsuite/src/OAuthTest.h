@@ -47,6 +47,7 @@ public:
 	void testRegistrationWithSecret();
 	void testScopes();
 	void testConsentPrompt();
+	void testConsentForWiderScope();
 	void testStepUp();
 	void testAuthorizationLimit();
 	void testScopeNotGranted();
