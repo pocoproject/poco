@@ -580,19 +580,19 @@ New Components:
   ChatResult::StopReason and HTTPClient::SessionFactory. ToolResult::content() returns a const
   reference, and LLMProvider::appendToolResult() is const. See the release notes.
 - GH #5630 AI, AI/MCP, AI/MCP/HTTP: the time values of the interface are std::chrono::milliseconds
-  instead of Poco::Timespan. ProcessClient takes its settings in ProcessClient::Params. An
-  MCPException of a resource reader, a prompt renderer or a completer reaches the client only as a
-  RequestRefusedException: the error of another server stays in the log. The name in an x-mcp-header
-  annotation is limited to 246 characters. A chat turn waits while another caller asks the provider
-  for its models. See the release notes.
+  instead of Poco::Timespan. ProcessClient takes its settings in ProcessClient::Params. Of the
+  MCPExceptions of a resource reader, a prompt renderer or a completer, only a
+  RequestRefusedException or a MissingCapabilityException reaches the client: the error of another
+  server stays in the log. The name in an x-mcp-header annotation is limited to 246 characters. A
+  chat turn waits while another caller asks the provider for its models. See the release notes.
 - GH #5825 AI/MCP/HTTP: OAuthClient looks the host of a URL up once and connects to the address it
   has checked. OAuthClient::Params::timeout bounds a request with its lookup, the connect and the
   TLS handshake. The tokens have the URL of the resource metadata.
 - GH #5826 AI/MCP/HTTP: OAuthClient checks the IPv4 address in a 6to4, NAT64 or IPv4-translated
   address like the address itself, and takes 198.18.0.0/15 and 64:ff9b:1::/48 for private networks.
 - GH #5827 AI, AI/MCP, AI/MCP/HTTP: JSON objects and arrays that an application holds by value are
-  read like those held by pointers. Server::handle() refuses a request that holds one with
-  INVALID_PARAMS.
+  read like those held by pointers. Server::handle() refuses, with INVALID_PARAMS, a request that
+  holds one where the server reads it.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
   Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
   text with placeholders and Extended JSON type wrappers that the compiler parses and checks;

@@ -112,9 +112,10 @@ members are removed. The breaking changes below say what to write instead.
     - <*AI/MCP/HTTP*>: the timeout of <*HTTPClient*> bounds the whole exchange, with connecting and
       the TLS handshake, and <*OAuthClient::renew()*> replaces an access token that has expired
       before it. The client sends a tool call without the <*Mcp-Param*> header of a text that is too
-      long for a header, more than 8192 characters. <*ServerTransport*> refuses such a call, and one
-      with an <*Mcp-Param*> header for an argument that is absent or null, with HEADER_MISMATCH.
-      <*ServerTransport::Params::maxSubscriptions*> of zero switches subscriptions off.
+      long for a header: more than 8192 characters, or 6135 bytes if it needs the base64 form.
+      <*ServerTransport*> refuses such a call, and one with an <*Mcp-Param*> header for an argument
+      that is absent or null, with HEADER_MISMATCH. <*ServerTransport::Params::maxSubscriptions*> of
+      zero switches subscriptions off; it was no limit.
       <*OAuthClient::forget()*> and <*setTokens()*> end an authorization under way, and
       <*Params::consentPrompt*> set to false leaves out <*prompt=consent*>, which the client also
       sends for a wider scope. The client registers itself again when it needs a scope or a redirect
@@ -136,17 +137,22 @@ members are removed. The breaking changes below say what to write instead.
     members of the classes they belong to instead of the namespace, e.g. <*Request::Id*>,
     <*Response::ErrorCode*>, <*Tool::Handler*>, <*Resource::Reader*>, <*ChatResult::StopReason*>,
     <*LLMProvider::ContentEventCallback*>, <*AgentLoop::Approver*> and
-    <*HTTPClient::SessionFactory*>. <*ToolResult::content()*> returns a const reference, which is
-    good as long as the result is, and throws a <*Poco::NullPointerException*> for a result that was
-    moved from. <*LLMProvider::appendToolResult()*> is const.
+    <*HTTPClient::SessionFactory*>. <*HTTPClient.h*> and <*OAuthClient.h*> no longer include
+    <*SessionFactory.h*>, which declares <*createClientSession()*>. <*ToolResult::content()*>
+    returns a const reference, which is good as long as the result is, and throws a
+    <*Poco::NullPointerException*> for a result that was moved from. A JSON object it is put into
+    holds a copy of the array by value, for which <*getArray()*> returns null.
+    <*LLMProvider::appendToolResult()*> is const: one that a provider of an application redefines
+    without <*override*> may still compile, and is not called.
   - GH #5630 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>:
     - The time values of the interface are <*std::chrono::milliseconds*> instead of
       <*Poco::Timespan*>: <*client.setTimeout(30s)*>. <*milliseconds::max()*> is no limit in effect.
-    - <*ProcessClient*> takes its settings in <*ProcessClient::Params*>; the constructor with seven
-      parameters is removed.
+    - <*ProcessClient*> takes its settings in <*ProcessClient::Params*>; the constructor that took
+      them one by one is removed.
     - A resource reader, a prompt renderer or a completer refuses a request with a
-      <*RequestRefusedException*>. Any other <*MCPException*>, e.g. the error of another server that
-      it asked, gives the client an internal error without the text, which the log has.
+      <*RequestRefusedException*>, or with a <*MissingCapabilityException*> for what the client did
+      not declare. Any other <*MCPException*>, e.g. the error of another server that it asked, gives
+      the client an internal error without the text, which the log has.
     - The name in an <*x-mcp-header*> annotation has at most <*Tool::MAX_ANNOTATION_NAME*>
       characters, 246. <*Server::registerTool()*> refuses a tool with a longer one, and
       <*HTTPClient::listTools()*> leaves it out.
@@ -164,8 +170,8 @@ members are removed. The breaking changes below say what to write instead.
     application stores: without it, a client that is given its tokens after a restart asks the
     well-known URLs for the metadata.
   - GH #5827 <*AI*>, <*AI/MCP*>, <*AI/MCP/HTTP*>: JSON objects and arrays that an application holds
-    by value are read like those held by pointers. <*Server::handle()*> refuses a request that holds
-    one with INVALID_PARAMS.
+    by value are read like those held by pointers. <*Server::handle()*> refuses, with
+    INVALID_PARAMS, a request that holds one where the server reads it.
   - GH #5719 <*Net*>, <*NetSSL_OpenSSL*>: on Windows, <*SocketImpl::abortConnection()*>,
     <*SecureStreamSocket::abort()*> and <*HTTPSClientSession::abort()*> end a connect, send, receive
     or TLS handshake of another thread that waits already, as on the other platforms; so does the
