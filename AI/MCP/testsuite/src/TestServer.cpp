@@ -201,7 +201,6 @@ int main(int argc, char** argv)
 			std::cout << "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"data\":[" << i << items << "]}}\n";
 			items.clear();
 		}
-		std::cout.flush();
 		ToolResult result;
 		result.addText("flooded");
 		return result;

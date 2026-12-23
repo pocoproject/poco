@@ -40,6 +40,7 @@ public:
 	void testEnvironmentAndDirectory();
 	void testClearedEnvironment();
 	void testOversizedLine();
+	void testOversizedNotification();
 	void testUnreadableReply();
 	void testFloodBeforeTheReply();
 	void testServerStopsReading();

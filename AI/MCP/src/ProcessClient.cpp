@@ -242,9 +242,10 @@ void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t max
 			}
 			if (pMessage == nullptr) break;
 			// Only the reply to the request in flight is kept; the client
-			// delivers nothing else.
+			// delivers nothing else. After a line that failed the request it
+			// comes too late.
 			Poco::Mutex::ScopedLock lock(pReader->mutex);
-			if (!pReader->outstanding.isEmpty() && isReply(pMessage, pReader->outstanding))
+			if (!pReader->outstanding.isEmpty() && pReader->failure.empty() && isReply(pMessage, pReader->outstanding))
 			{
 				pReader->pReply = pMessage;
 				pReader->ready.broadcast();

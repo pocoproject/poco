@@ -547,6 +547,27 @@ void ProcessClientTest::testOversizedLine()
 }
 
 
+void ProcessClientTest::testOversizedNotification()
+{
+	// So does one the reply comes right behind, whichever thread is faster.
+	ProcessClient client(serverPath(), std::vector<std::string>(), std::string(), Poco::Process::Env(), ProcessClient::Environment::INHERITED, 1024);
+	Object::Ptr pArgs = args("count", 1);
+	pArgs->set("items", 1024);
+	for (int i = 0; i < 10; ++i)
+	{
+		try
+		{
+			(void) client.callTool("flood", pArgs);
+			fail("a notification over the size limit must throw");
+		}
+		catch (const Poco::ProtocolException&)
+		{
+		}
+	}
+	assertEqual(std::string("small"), text(client.callTool("echo", args("message", "small"))));
+}
+
+
 void ProcessClientTest::testUnreadableReply()
 {
 	// A reply that cannot be parsed fails the request, which does not time
@@ -851,6 +872,7 @@ CppUnit::Test* ProcessClientTest::suite()
 	CppUnit_addTest(pSuite, ProcessClientTest, testEnvironmentAndDirectory);
 	CppUnit_addTest(pSuite, ProcessClientTest, testClearedEnvironment);
 	CppUnit_addTest(pSuite, ProcessClientTest, testOversizedLine);
+	CppUnit_addTest(pSuite, ProcessClientTest, testOversizedNotification);
 	CppUnit_addTest(pSuite, ProcessClientTest, testUnreadableReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testFloodBeforeTheReply);
 	CppUnit_addTest(pSuite, ProcessClientTest, testServerStopsReading);
