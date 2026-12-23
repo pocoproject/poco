@@ -39,6 +39,8 @@ public:
 	void testStartAfterFailedStart();
 	void testStartAfterFailedRun();
 	void testErrorIsCopy();
+	void testResultOfNewRun();
+	void testResultOfFailedStart();
 
 	void setUp() override;
 	void tearDown() override;

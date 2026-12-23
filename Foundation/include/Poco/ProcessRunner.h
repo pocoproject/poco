@@ -121,7 +121,9 @@ public:
 		/// Returns process full command line.
 
 	[[nodiscard]] int result() const;
-		/// Returns process return code.
+		/// Returns the return code of the process, or -1 if there is none:
+		/// before the first start(), while the process runs, and when no
+		/// process was created.
 
 	[[nodiscard]] int runCount() const;
 		/// Returns the number of times the process has been executed.
