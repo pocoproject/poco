@@ -62,6 +62,10 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+#include "Poco/Net/Context.h"
+#include "Poco/Net/HTTPSClientSession.h"
+#endif
 
 
 #if POCO_OS == POCO_OS_LINUX
@@ -253,6 +257,9 @@ namespace
 		bool cutsMetadata = false;
 			/// The metadata comes whole, and shorter than its Content-Length
 			/// says.
+		bool keepsConnection = false;
+			/// The host leaves it to the client to end the connection after
+			/// the metadata.
 	};
 
 
@@ -503,8 +510,10 @@ namespace
 				bool trickles = false;
 				bool cut = false;
 				int status = 0;
+				bool keeps = false;
 				{
 					Poco::FastMutex::ScopedLock lock(mutex);
+					keeps = settings.keepsConnection;
 					trickles = settings.trickles;
 					cut = settings.cutsMetadata;
 					for (const std::string& served: {path, request.getURI()})
@@ -524,15 +533,16 @@ namespace
 				if (trickles) trickle(request, json);
 				else if (status != 0) send(response, status, "{}");
 				else if (json.empty()) send(response, 404, "{}");
-				else if (cut)
+				else if (cut || keeps)
 				{
-					// All of the document, and the connection closed before
-					// the length the answer promised.
+					// All of the document, and then the connection closed
+					// before the length the answer promised, or not at all.
 					response.setContentType("application/json");
-					response.setContentLength(static_cast<std::streamsize>(json.size() + 16));
+					response.setContentLength(static_cast<std::streamsize>(json.size() + (cut ? 16 : 0)));
 					std::ostream& out = response.send();
 					out << json;
 					out.flush();
+					if (keeps) (void) _released.tryWait(30000);
 				}
 				else send(response, 200, json);
 			}
@@ -1004,6 +1014,113 @@ namespace
 			settings.registrationEndpoint = authorizationServer + "/register";
 		});
 	}
+
+
+	// The time that a session has for a step of its own; the requests have
+	// less.
+	const Poco::Timespan OWN_TIME(3, 0);
+
+
+	class SlowSession: public Poco::Net::HTTPClientSession
+		/// A session that takes time for more than the exchange with the
+		/// host, or in another way.
+	{
+	public:
+		enum class Step
+		{
+			NONE,   /// It is like any other.
+			LOOKUP, /// It finds the host when the time of the request is over.
+			TUNNEL, /// It has another socket when it is connected, as in a tunnel through a proxy.
+			END     /// It waits for the host when it ends, as over TLS.
+		};
+
+		SlowSession() = delete;
+		SlowSession(const Poco::URI& uri, Step step, std::string* pSent = nullptr);
+			/// Creates a session that adds what it sends to a text, if any.
+		~SlowSession() override;
+
+		SlowSession(const SlowSession&) = delete;
+		SlowSession(SlowSession&&) = delete;
+		SlowSession& operator = (const SlowSession&) = delete;
+		SlowSession& operator = (SlowSession&&) = delete;
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+		int write(const char* buffer, std::streamsize length) override;
+
+	private:
+		const Step _step;
+		std::string* const _pSent;
+	};
+
+
+	SlowSession::SlowSession(const Poco::URI& uri, Step step, std::string* pSent):
+		Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
+		_step(step),
+		_pSent(pSent)
+	{
+	}
+
+
+	SlowSession::~SlowSession()
+	{
+		try
+		{
+			// For as long as the connection stands, or a time of its own.
+			if (_step == Step::END) (void) socket().poll(OWN_TIME, Poco::Net::Socket::SELECT_READ);
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
+
+
+	void SlowSession::connect(const Poco::Net::SocketAddress& address)
+	{
+		if (_step == Step::LOOKUP) Poco::Thread::sleep(static_cast<long>(2*getTimeout().totalMilliseconds()));
+		Poco::Net::HTTPClientSession::connect(address);
+		if (_step == Step::TUNNEL)
+		{
+			Poco::Net::StreamSocket tunnel(address);
+			tunnel.setReceiveTimeout(getTimeout());
+			attachSocket(tunnel);
+		}
+	}
+
+
+	int SlowSession::write(const char* buffer, std::streamsize length)
+	{
+		if (_pSent != nullptr) _pSent->append(buffer, static_cast<std::size_t>(length));
+		return Poco::Net::HTTPClientSession::write(buffer, length);
+	}
+
+
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	class PatientSession: public Poco::Net::HTTPSClientSession
+		/// A session that gives the TLS handshake a time of its own.
+	{
+	public:
+		PatientSession() = delete;
+		explicit PatientSession(const Poco::URI& uri);
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+	};
+
+
+	PatientSession::PatientSession(const Poco::URI& uri):
+		Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort(), new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE))
+	{
+	}
+
+
+	void PatientSession::connect(const Poco::Net::SocketAddress& address)
+	{
+		setTimeout(OWN_TIME);
+		Poco::Net::HTTPSClientSession::connect(address);
+	}
+#endif
 }
 
 
@@ -3372,25 +3489,109 @@ void OAuthTest::testExpiry()
 
 void OAuthTest::testRequestDeadline()
 {
+	// Each byte comes within the read timeout; the request timeout still ends
+	// it, also on a socket that the session has only when it is connected.
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.trickles = true; });
 	OAuthClient::Params params;
 	params.timeout = Poco::Timespan(0, 300000);
-	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	OAuthClient::Params tunnelled(params);
+	tunnelled.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::TUNNEL); };
+	for (const OAuthClient::Params& used: {params, tunnelled})
+	{
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(used);
+		const Poco::Clock start;
+		try
+		{
+			pOAuth->authorize(401, "Bearer scope=\"read\"");
+			fail("metadata that does not come in time must end the authorization");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+		const Poco::Clock::ClockDiff elapsed = start.elapsed();
+		assertTrue(elapsed >= params.timeout.totalMicroseconds()*9/10);
+		assertTrue(elapsed <= params.timeout.totalMicroseconds()*5);
+	}
+}
 
-	// Each byte comes within the read timeout; the request timeout still ends it.
-	const Poco::Timestamp start;
+
+void OAuthTest::testHandshakeDeadline()
+{
+	// The host does not answer the TLS handshake, for which the session has
+	// more time than there is for the request.
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	params.timeout = Poco::Timespan(0, 300000);
+	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<PatientSession>(uri); };
+	OAuthClient oauth(Poco::URI("https://" + host.address().toString() + "/mcp"), params, [](const std::string&) { return std::string(); });
+	const Poco::Clock start;
 	try
 	{
-		pOAuth->authorize(401, "Bearer scope=\"read\"");
-		fail("metadata that does not come in time must end the authorization");
+		oauth.authorize(401, std::string());
+		fail("a handshake that does not end in time must end the authorization");
 	}
 	catch (const Poco::TimeoutException&)
 	{
 	}
-	const Poco::Timestamp::TimeDiff elapsed = start.elapsed();
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
 	assertTrue(elapsed >= params.timeout.totalMicroseconds()*9/10);
 	assertTrue(elapsed <= params.timeout.totalMicroseconds()*5);
+#endif
+}
+
+
+void OAuthTest::testLateRequest()
+{
+	// The time is over when the session has found the token endpoint: the
+	// code stays with the client, as nobody waits for the tokens.
+	AuthorizationHost host;
+	std::string sent;
+	OAuthClient::Params params;
+	params.timeout = Poco::Timespan(0, 500000);
+	params.sessionFactory = [&sent](const Poco::URI& uri)
+	{
+		const SlowSession::Step step = uri.getPath() == "/token" ? SlowSession::Step::LOOKUP : SlowSession::Step::NONE;
+		return std::make_unique<SlowSession>(uri, step, &sent);
+	};
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	try
+	{
+		pOAuth->authorize(401, "Bearer scope=\"read\"");
+		fail("a request that is late must end the authorization");
+	}
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	assertTrue(sent.find("POST /register") != std::string::npos);
+	assertTrue(sent.find("POST /token") == std::string::npos);
+}
+
+
+void OAuthTest::testEndOfConnectionDeadline()
+{
+	// The host leaves the end of the connection to the client, which waits
+	// for the host: the time of the request ends that, too, and the answer
+	// is good.
+	// Not on Windows: there the abort does not end a wait for data.
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	AuthorizationHost host;
+	host.set([](Settings& settings) { settings.keepsConnection = true; });
+	OAuthClient::Params params;
+	params.timeout = Poco::Timespan(0, 500000);
+	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::END); };
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	const Poco::Clock start;
+	pOAuth->authorize(401, "Bearer scope=\"read\"");
+	const Poco::Clock::ClockDiff elapsed = start.elapsed();
+	assertEqual(std::string("token-1"), pOAuth->accessToken());
+	// The metadata of both servers.
+	constexpr int REQUESTS = 2;
+	assertTrue(elapsed >= REQUESTS*params.timeout.totalMicroseconds()*9/10);
+	assertTrue(elapsed <= REQUESTS*params.timeout.totalMicroseconds()*5);
+#endif
 }
 
 
@@ -5293,6 +5494,9 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRequestsRefusedAtOnce);
 	CppUnit_addTest(pSuite, OAuthTest, testExpiry);
 	CppUnit_addTest(pSuite, OAuthTest, testRequestDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testHandshakeDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testLateRequest);
+	CppUnit_addTest(pSuite, OAuthTest, testEndOfConnectionDeadline);
 	CppUnit_addTest(pSuite, OAuthTest, testServerChange);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensKept);
 	CppUnit_addTest(pSuite, OAuthTest, testClientForgotten);

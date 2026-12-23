@@ -577,20 +577,25 @@ namespace
 		/// followed.
 	{
 		const Poco::URI& uri = request.uri;
+		// The session bounds each step by itself; the watchdog bounds the
+		// request as a whole. It outlives the session, which over TLS waits
+		// for the server when it ends.
+		std::unique_ptr<Impl::Watchdog> pWatchdog;
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = session(params, uri);
 		if (!params.sessionFactory) setAddress(*pSession, request, deadline);
 		pSession->setTimeout(timeLeft(deadline));
 		const bool post = request.method == Poco::Net::HTTPRequest::HTTP_POST;
 		Poco::Net::HTTPRequest httpRequest = head(request);
 
-		// The session bounds each read and write by itself; the watchdog
-		// bounds the request as a whole, from its head to the end of the
-		// answer.
-		std::unique_ptr<Impl::Watchdog> pWatchdog;
+		pWatchdog = std::make_unique<Impl::Watchdog>(pSession->socket(), deadline);
 		try
 		{
 			std::ostream& out = pSession->sendRequest(httpRequest);
+			// In a tunnel through a proxy the session has another socket.
 			pWatchdog = std::make_unique<Impl::Watchdog>(pSession->socket(), deadline);
+			// A body whose time is over is not sent: the server would act on
+			// it, and its answer, perhaps with a refresh token, would be lost.
+			pSession->setTimeout(timeLeft(deadline));
 			if (post) out << request.body;
 			out.flush();
 			Poco::Net::HTTPResponse response;
@@ -618,7 +623,7 @@ namespace
 		}
 		catch (const Poco::IOException&)
 		{
-			if (pWatchdog != nullptr && pWatchdog->fired())
+			if (pWatchdog->fired())
 			{
 				throw Poco::TimeoutException("No answer to a request of the authorization within the timeout");
 			}

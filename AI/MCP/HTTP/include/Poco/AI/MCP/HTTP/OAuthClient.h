@@ -128,13 +128,22 @@ class AIMCPHTTP_API OAuthClient
 	/// session factory of the application, the proxy or the factory decides
 	/// where a name leads, also one that the client cannot resolve. A request
 	/// to the local host goes without a proxy. The client follows no
-	/// redirects, and the timeout bounds each request as a whole.
+	/// redirects.
 	///
-	/// NOTE: The lookup of a name is part of the time of the request. As it
-	/// cannot be ended, it runs on a thread of its own: if it takes too long,
-	/// the request ends with a Poco::TimeoutException, and the thread ends
-	/// when the lookup does. Until then other requests to the same host wait
-	/// for the same lookup, and start none.
+	/// Params::timeout bounds each request as a whole, from the lookup of the
+	/// name to the end of the connection. As a lookup cannot be ended, it
+	/// runs on a thread of its own: if it takes too long, the request ends
+	/// with a Poco::TimeoutException, and the thread ends when the lookup
+	/// does. Until then other requests to the same host wait for the same
+	/// lookup, and start none.
+	///
+	/// NOTE: A request can take longer where a step has a limit of its own,
+	/// or none. A session that looks a name up by itself does so without a
+	/// limit: that of a proxy, and that of the host if a session factory of
+	/// the application made the session. Each step of opening a tunnel
+	/// through a proxy may take as long as the timeout, and so may a wait for
+	/// data on Windows, where the end of the time does not end one that has
+	/// begun.
 	///
 	/// The tokens are kept in memory, and so is the client id the client got
 	/// by registering itself. An application that keeps them longer reads
