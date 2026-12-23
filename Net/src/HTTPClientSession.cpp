@@ -505,6 +505,26 @@ void HTTPClientSession::flushRequest()
 }
 
 
+void HTTPClientSession::receiveHeader(HTTPResponse& response)
+{
+	response.clear();
+	HTTPHeaderInputStream his(*this);
+	try
+	{
+		response.read(his);
+		// The header parser takes the end of the stream for the end of the header,
+		// so a header cut by a failed receive can look complete.
+		if (networkException() != nullptr) networkException()->rethrow();
+	}
+	catch (Exception&)
+	{
+		close();
+		if (networkException() != nullptr) networkException()->rethrow();
+		throw;
+	}
+}
+
+
 std::istream& HTTPClientSession::receiveResponse(HTTPResponse& response)
 {
 	flushRequest();
@@ -513,23 +533,7 @@ std::istream& HTTPClientSession::receiveResponse(HTTPResponse& response)
 	{
 		do
 		{
-			response.clear();
-			HTTPHeaderInputStream his(*this);
-			try
-			{
-				response.read(his);
-				// The header parser takes the end of the stream for the end of the header,
-				// so a header cut by a failed receive can look complete.
-				if (networkException() != nullptr) networkException()->rethrow();
-			}
-			catch (Exception&)
-			{
-				close();
-				if (networkException() != nullptr)
-					networkException()->rethrow();
-				else
-					throw;
-			}
+			receiveHeader(response);
 		}
 		while (isInterim(response.getStatus()));
 		_lastResponse.update();
@@ -599,24 +603,7 @@ bool HTTPClientSession::peekResponse(HTTPResponse& response)
 
 	do
 	{
-		response.clear();
-		HTTPHeaderInputStream his(*this);
-		try
-		{
-			response.read(his);
-			// The header parser takes the end of the stream for the end of the header,
-			// so a header cut by a failed receive can look complete.
-			if (networkException() != nullptr) networkException()->rethrow();
-		}
-		catch (Exception&)
-		{
-			close();
-			if (networkException() != nullptr)
-				networkException()->rethrow();
-			else
-				throw;
-			throw;
-		}
+		receiveHeader(response);
 	}
 	while (isInterim(response.getStatus()) && response.getStatus() != HTTPResponse::HTTP_CONTINUE);
 	_responseReceived = response.getStatus() != HTTPResponse::HTTP_CONTINUE;

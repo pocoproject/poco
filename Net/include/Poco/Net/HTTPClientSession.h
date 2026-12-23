@@ -483,6 +483,10 @@ private:
 	void initProxySessionFactory();
 		/// Registers the "http" protocol with _proxySessionFactory.
 
+	void receiveHeader(HTTPResponse& response);
+		/// Reads the header of one response, interim or final. Closes the
+		/// connection and throws if that fails.
+
 	bool requestStreamComplete();
 		/// Sends the buffered data of the request stream and, for a chunked
 		/// body, the last chunk. Returns true if the request body has been
