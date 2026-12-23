@@ -10,8 +10,8 @@
 //
 
 
-#ifndef AITest_WaitingSession_INCLUDED
-#define AITest_WaitingSession_INCLUDED
+#ifndef WaitingSession_INCLUDED
+#define WaitingSession_INCLUDED
 
 
 #include "Poco/AI/LLMProvider.h"
@@ -32,6 +32,8 @@ class WaitingSession: public Poco::Net::HTTPClientSession
 public:
 	using Hook = std::function<void (WaitingSession& session)>;
 		/// Called on the thread that reads, before the read.
+
+	WaitingSession() = delete;
 
 	WaitingSession(const Poco::URI& uri, const Hook& hook);
 		/// Creates a session to the host of uri.
@@ -91,4 +93,4 @@ inline int WaitingSession::read(char* buffer, std::streamsize length)
 }
 
 
-#endif // AITest_WaitingSession_INCLUDED
+#endif // WaitingSession_INCLUDED
