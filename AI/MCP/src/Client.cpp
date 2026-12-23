@@ -289,11 +289,12 @@ Poco::JSON::Object::Ptr Client::requestParams(const std::string& method, const P
 	Poco::JSON::Object::Ptr pMeta;
 	if (pParams->has("_meta"))
 	{
-		if (!pParams->isObject("_meta"))
+		const Poco::JSON::Object::Ptr pGiven = Impl::objectMember(pParams, "_meta");
+		if (pGiven == nullptr)
 		{
 			throw Poco::InvalidArgumentException("The _meta member of the params of " + method + " must be an object");
 		}
-		pMeta = new Poco::JSON::Object(*pParams->getObject("_meta"));
+		pMeta = new Poco::JSON::Object(*pGiven);
 	}
 	else pMeta = new Poco::JSON::Object;
 	Poco::JSON::Object::Ptr pCapabilities = new Poco::JSON::Object;

@@ -28,6 +28,7 @@ public:
 	void testInputRequestsCopy();
 	void testInputRequestsMoved();
 	void testMissingCapabilities();
+	void testInputResponse();
 	void testToolAsksForInput();
 	void testStateWithoutRequests();
 	void testNeitherRequestsNorState();

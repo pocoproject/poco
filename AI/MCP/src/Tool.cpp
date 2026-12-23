@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/MCP/Tool.h"
+#include "Poco/AI/MCP/Message.h"
 #include "JSONCopy.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
@@ -53,6 +54,11 @@ namespace
 				if (hasAnnotation(element)) return true;
 			}
 		}
+		else if (value.type() == typeid(Poco::JSON::Object) || value.type() == typeid(Poco::JSON::Array))
+		{
+			// The copy of an object or array held by value holds pointers.
+			return hasAnnotation(copyValue(value));
+		}
 		return false;
 	}
 
@@ -87,6 +93,7 @@ namespace
 		for (const std::string& key: pSchema->getNames())
 		{
 			const Poco::Dynamic::Var value = pSchema->get(key);
+			const Poco::JSON::Object::Ptr pProperties = key == "properties" ? Impl::objectMember(pSchema, key) : Poco::JSON::Object::Ptr();
 			if (key == "x-mcp-header")
 			{
 				if (path.empty())
@@ -122,14 +129,14 @@ namespace
 				}
 				annotations.push_back(Tool::HeaderAnnotation{name, path, typeName});
 			}
-			else if (key == "properties" && pSchema->isObject(key))
+			else if (pProperties != nullptr)
 			{
-				const Poco::JSON::Object::Ptr pProperties = pSchema->getObject(key);
 				for (const std::string& property: pProperties->getNames())
 				{
-					if (!pProperties->isObject(property)) continue;
+					const Poco::JSON::Object::Ptr pProperty = Impl::objectMember(pProperties, property);
+					if (pProperty == nullptr) continue;
 					path.push_back(property);
-					collectAnnotations(pProperties->getObject(property), path, names, annotations);
+					collectAnnotations(pProperty, path, names, annotations);
 					path.pop_back();
 				}
 			}

@@ -158,6 +158,12 @@ namespace Impl {
 	/// the function names nor the source paths of this process.
 
 
+[[nodiscard]] AIMCP_API Poco::JSON::Object::Ptr objectMember(const Poco::JSON::Object::Ptr& object, const std::string& name);
+	/// The member of that name if it is an object, else null, also for a
+	/// null object. One held by value, which an application may put in and
+	/// for which Poco::JSON::Object::getObject() returns null, is copied.
+
+
 } // namespace Impl
 
 

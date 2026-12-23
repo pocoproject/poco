@@ -323,6 +323,34 @@ void InputRequiredTest::testMissingCapabilities()
 	assertTrue(tools.missingCapabilities(parse("{\"sampling\":{}}"))->getObject("sampling")->isObject("tools"));
 	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{}}"))->getObject("sampling")->isObject("tools"));
 	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")).isNull());
+
+	// A capability that an application holds by value is declared as well,
+	// as RequestContext::hasCapability() has it.
+	RequestContext context;
+	context.clientCapabilities = holdByValue(parse("{\"sampling\":{\"tools\":{}}}"), "sampling");
+	assertTrue(context.hasCapability("sampling"));
+	assertTrue(tools.missingCapabilities(context.clientCapabilities).isNull());
+}
+
+
+void InputRequiredTest::testInputResponse()
+{
+	RequestContext context;
+	assertTrue(context.inputResponse("user_name").isNull());
+
+	context.inputResponses = parse("{\"user_name\":{\"action\":\"accept\",\"content\":{\"name\":\"Ada\"}},\"other\":7}");
+	assertTrue(context.inputResponse("user_name") == context.inputResponses->getObject("user_name"));
+	assertTrue(context.inputResponse("other").isNull());
+	assertTrue(context.inputResponse("missing").isNull());
+
+	// An application that calls a handler itself can hold an answer, and
+	// what is in it, by value: that is an answer too.
+	holdByValue(context.inputResponses->getObject("user_name"), "content");
+	holdByValue(context.inputResponses, "user_name");
+	const Object::Ptr pAnswer = context.inputResponse("user_name");
+	assertFalse(pAnswer.isNull());
+	assertEqual(std::string("accept"), pAnswer->getValue<std::string>("action"));
+	assertEqual(std::string("Ada"), pAnswer->getObject("content")->getValue<std::string>("name"));
 }
 
 
@@ -747,6 +775,7 @@ CppUnit::Test* InputRequiredTest::suite()
 	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequestsCopy);
 	CppUnit_addTest(pSuite, InputRequiredTest, testInputRequestsMoved);
 	CppUnit_addTest(pSuite, InputRequiredTest, testMissingCapabilities);
+	CppUnit_addTest(pSuite, InputRequiredTest, testInputResponse);
 	CppUnit_addTest(pSuite, InputRequiredTest, testToolAsksForInput);
 	CppUnit_addTest(pSuite, InputRequiredTest, testStateWithoutRequests);
 	CppUnit_addTest(pSuite, InputRequiredTest, testNeitherRequestsNorState);

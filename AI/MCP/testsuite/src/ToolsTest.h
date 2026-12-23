@@ -33,6 +33,7 @@ public:
 	void testProgress();
 	void testRegistrationRefused();
 	void testHeaderAnnotations();
+	void testSchemaHeldByValue();
 	void testHeaderAnnotationLimits();
 	void testToolResultForms();
 	void testToolResultFromObject();

@@ -652,7 +652,7 @@ void StreamClientTest::testCallerMeta()
 {
 	// What the caller puts in _meta is sent along; the protocol members are
 	// the client's.
-	std::istringstream in(reply(1, "{\"content\":[]}"));
+	std::istringstream in(reply(1, "{\"content\":[]}") + reply(2, "{\"content\":[]}"));
 	std::ostringstream out;
 	StreamClient client(in, out);
 	Object::Ptr pMeta = new Object;
@@ -671,14 +671,22 @@ void StreamClientTest::testCallerMeta()
 	assertEqual(std::string("1999-01-01"), pMeta->getValue<std::string>(Poco::AI::MCP::META_PROTOCOL_VERSION));
 	assertTrue(!pMeta->has(Poco::AI::MCP::META_CLIENT_CAPABILITIES));
 
-	pParams->set("_meta", "not an object");
-	try
+	// So is a _meta held by value.
+	pParams->set("_meta", *pMeta);
+	(void) client.call("tools/call", pParams);
+	assertEqual(7, sent(out)[1]->getObject("params")->getObject("_meta")->getValue<int>("progressToken"));
+
+	for (const Poco::Dynamic::Var& invalid: {Poco::Dynamic::Var("not an object"), Poco::Dynamic::Var(Object::Ptr())})
 	{
-		(void) client.call("tools/call", pParams);
-		fail("a _meta that is not an object must throw");
-	}
-	catch (const Poco::InvalidArgumentException&)
-	{
+		pParams->set("_meta", invalid);
+		try
+		{
+			(void) client.call("tools/call", pParams);
+			fail("a _meta that is not an object must throw");
+		}
+		catch (const Poco::InvalidArgumentException&)
+		{
+		}
 	}
 }
 

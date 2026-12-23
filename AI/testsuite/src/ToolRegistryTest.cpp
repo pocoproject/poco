@@ -220,6 +220,13 @@ void ToolRegistryTest::testToolResultText()
 	ToolResult resources;
 	resources.addResourceLink("file:///report.pdf", "report").addResource(text).addResource(binary).addAudio("YXU=", "audio/wav");
 	assertEqual(std::string("[resource file:///report.pdf]\nnotes\n[resource file:///logo.png, 8 bytes of base64]\n[audio audio/wav, 4 bytes of base64]"), toolResultText(resources));
+	// A block that a tool builds itself can hold its resource by value.
+	Object::Ptr pBlock = new Object;
+	pBlock->set("type", "resource");
+	pBlock->set("resource", *text.toObject());
+	ToolResult built;
+	built.addContent(pBlock);
+	assertEqual(std::string("notes"), toolResultText(built));
 
 	assertEqual(std::string(), toolResultText(ToolResult()));
 }

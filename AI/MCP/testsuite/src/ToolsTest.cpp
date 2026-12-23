@@ -22,6 +22,7 @@
 #include "Poco/Exception.h"
 #include <atomic>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <algorithm>
@@ -602,6 +603,58 @@ void ToolsTest::testHeaderAnnotations()
 }
 
 
+void ToolsTest::testSchemaHeldByValue()
+{
+	// An application that builds a schema can hold the objects and arrays in
+	// it by value.
+	Object region;
+	region.set("type", "string");
+	region.set("x-mcp-header", "Region");
+	Object properties;
+	properties.set("region", region);
+	Object route;
+	route.set("type", "object");
+	route.set("properties", properties);
+	Object::Ptr pProperties = new Object;
+	pProperties->set("route", route);
+	Tool tool;
+	tool.name = "route";
+	tool.handler = [](const Object::Ptr&, const RequestContext&) { return ToolResult(); };
+	tool.inputSchema = new Object;
+	tool.inputSchema->set("type", "object");
+	tool.inputSchema->set("properties", pProperties);
+	const std::vector<Tool::HeaderAnnotation> annotations = tool.headerAnnotations();
+	assertEqual(std::size_t(1), annotations.size());
+	assertEqual(std::string("Region"), annotations[0].name);
+	assertTrue(annotations[0].path == std::vector<std::string>({"route", "region"}));
+
+	// The server registers such a tool, and lists it like any other.
+	Server server;
+	server.registerTool(tool);
+	const Object::Ptr pListed = result(server.handle(request(Id(1), "tools/list")))->getArray("tools")->getObject(0);
+	assertEqual(annotations.size(), Tool::fromObject(pListed).headerAnnotations().size());
+
+	// An annotation that is not valid is found in them as well.
+	Array alternatives;
+	alternatives.add(region);
+	const std::map<std::string, Poco::Dynamic::Var> keywords{{"items", region}, {"anyOf", alternatives}};
+	for (const auto& keyword: keywords)
+	{
+		Object::Ptr pRoute = new Object;
+		pRoute->set(keyword.first, keyword.second);
+		pProperties->set("route", pRoute);
+		try
+		{
+			(void) tool.headerAnnotations();
+			fail("an annotation that is not reached through properties alone is not valid");
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+	}
+}
+
+
 void ToolsTest::testHeaderAnnotationLimits()
 {
 	// The most annotations, and the longest path, that of p0.
@@ -862,6 +915,7 @@ CppUnit::Test* ToolsTest::suite()
 	CppUnit_addTest(pSuite, ToolsTest, testProgress);
 	CppUnit_addTest(pSuite, ToolsTest, testRegistrationRefused);
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotations);
+	CppUnit_addTest(pSuite, ToolsTest, testSchemaHeldByValue);
 	CppUnit_addTest(pSuite, ToolsTest, testHeaderAnnotationLimits);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultForms);
 	CppUnit_addTest(pSuite, ToolsTest, testToolResultFromObject);

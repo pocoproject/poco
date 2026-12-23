@@ -14,6 +14,7 @@
 
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "JSONCopy.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Stringifier.h"
@@ -23,6 +24,7 @@
 #include <istream>
 #include <ostream>
 #include <sstream>
+#include <typeinfo>
 
 
 namespace Poco::AI::MCP {
@@ -327,6 +329,16 @@ std::string withoutTrace(std::string text)
 	// Without a message only the trace follows the name of the exception.
 	if (text.ends_with(": ")) text.resize(text.size() - 2);
 	return text;
+}
+
+
+Poco::JSON::Object::Ptr objectMember(const Poco::JSON::Object::Ptr& object, const std::string& name)
+{
+	if (object == nullptr) return Poco::JSON::Object::Ptr();
+	const Poco::Dynamic::Var member = object->get(name);
+	if (member.type() == typeid(Poco::JSON::Object::Ptr)) return member.extract<Poco::JSON::Object::Ptr>();
+	if (member.type() == typeid(Poco::JSON::Object)) return copyObject(member.extract<Poco::JSON::Object>());
+	return Poco::JSON::Object::Ptr();
 }
 
 

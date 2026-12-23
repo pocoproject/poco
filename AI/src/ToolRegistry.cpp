@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/ToolRegistry.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Stringifier.h"
 #include "Poco/Exception.h"
@@ -81,9 +82,8 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 		{
 			line("[resource " + pBlock->optValue<std::string>("uri", "") + "]");
 		}
-		else if (type == "resource" && pBlock->isObject("resource"))
+		else if (const Poco::JSON::Object::Ptr pResource = Poco::AI::MCP::Impl::objectMember(pBlock, "resource"); type == "resource" && pResource != nullptr)
 		{
-			const Poco::JSON::Object::Ptr pResource = pBlock->getObject("resource");
 			if (pResource->has("text"))
 			{
 				textLine(pResource->optValue<std::string>("text", ""));
