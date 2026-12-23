@@ -329,6 +329,27 @@ std::string wellFormed(std::string text)
 }
 
 
+std::string caughtText()
+{
+	try
+	{
+		throw;
+	}
+	catch (const Poco::Exception& exc)
+	{
+		return exc.displayText();
+	}
+	catch (const std::exception& exc)
+	{
+		return exc.what();
+	}
+	catch (...)
+	{
+		return "unknown exception";
+	}
+}
+
+
 std::string withoutTrace(std::string text)
 {
 	// The line break of Poco::Exception and the first line of cpptrace.

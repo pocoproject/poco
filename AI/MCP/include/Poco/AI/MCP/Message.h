@@ -151,6 +151,11 @@ namespace Impl {
 	/// character is lost, so JSON text stays JSON text.
 
 
+[[nodiscard]] AIMCP_API std::string caughtText();
+	/// The text of the exception that is being handled, of whatever class:
+	/// for a catch block.
+
+
 [[nodiscard]] AIMCP_API std::string withoutTrace(std::string text);
 	/// The text of an exception, its message() or displayText(), without the
 	/// stack trace that Poco::Exception appends in a build with

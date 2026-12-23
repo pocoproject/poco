@@ -223,28 +223,6 @@ namespace
 	}
 
 
-	[[nodiscard]] std::string caughtText()
-		/// The text of the exception that is being handled, of whatever class.
-	{
-		try
-		{
-			throw;
-		}
-		catch (const Poco::Exception& exc)
-		{
-			return exc.displayText();
-		}
-		catch (const std::exception& exc)
-		{
-			return exc.what();
-		}
-		catch (...)
-		{
-			return "unknown exception";
-		}
-	}
-
-
 	[[nodiscard]] bool caughtUnreachable()
 		/// Whether the exception that is being handled, one of
 		/// LLMProvider::listModels(), says that the server cannot be reached.
@@ -502,7 +480,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	}
 	catch (...)
 	{
-		refuse("The provider " + settings->name + " cannot be used", caughtText());
+		refuse("The provider " + settings->name + " cannot be used", Poco::AI::MCP::Impl::caughtText());
 		return;
 	}
 	const std::string name = settings->name;
@@ -984,7 +962,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 					server = candidate;
 					// Those known before may be of another server.
 					listing.models.clear();
-					listing.failure = caughtText();
+					listing.failure = Poco::AI::MCP::Impl::caughtText();
 				}
 			}
 		}
@@ -997,7 +975,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 				break;
 			}
 			if (candidate == last && !caughtUnreachable()) kept = last;
-			const std::string failure = caughtText();
+			const std::string failure = Poco::AI::MCP::Impl::caughtText();
 			// It may quote the server: escaped, it stays one entry of the log.
 			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " does not answer at " + withoutUserInfo(candidate) + ": " + Poco::toJSON(failure, 0));
 			if (!failures.empty()) failures += "; ";

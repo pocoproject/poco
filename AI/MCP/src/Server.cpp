@@ -24,7 +24,6 @@
 #include "Poco/String.h"
 #include <algorithm>
 #include <chrono>
-#include <exception>
 #include <istream>
 #include <map>
 #include <memory>
@@ -65,28 +64,6 @@ namespace
 		pData->set("supported", pSupported);
 		pData->set("requested", requested.isString() ? requested.extract<std::string>() : std::string());
 		return Response::error(id, ErrorCode::UNSUPPORTED_PROTOCOL_VERSION, std::string("Unsupported protocol version: this server implements ") + PROTOCOL_VERSION, pData);
-	}
-
-
-	[[nodiscard]] std::string exceptionText()
-		/// The text of the exception that is being handled, of whatever type.
-	{
-		try
-		{
-			throw;
-		}
-		catch (const Poco::Exception& exc)
-		{
-			return exc.displayText();
-		}
-		catch (const std::exception& exc)
-		{
-			return exc.what();
-		}
-		catch (...)
-		{
-			return "unknown exception";
-		}
 	}
 
 
@@ -862,7 +839,7 @@ Poco::JSON::Object::Ptr Server::exceptionReply(const Id& id, const std::string& 
 	}
 	catch (...)
 	{
-		return failed(id, method, exceptionText());
+		return failed(id, method, Impl::caughtText());
 	}
 }
 
@@ -1116,7 +1093,7 @@ Poco::JSON::Object::Ptr Server::onToolsCall(const Id& id, const Poco::JSON::Obje
 	}
 	catch (...)
 	{
-		result = ToolResult::error(exceptionText());
+		result = ToolResult::error(Impl::caughtText());
 	}
 	return complete(id, result.toObject(), false);
 }
@@ -1598,7 +1575,7 @@ void Server::serve(std::istream& in, std::ostream& out, std::size_t maxMessageSi
 		catch (...)
 		{
 			// Nothing of a reply that has no JSON form was written.
-			write(failed(pReply->get("id"), method, "The reply has no JSON form: " + exceptionText()));
+			write(failed(pReply->get("id"), method, "The reply has no JSON form: " + Impl::caughtText()));
 		}
 	}
 }
