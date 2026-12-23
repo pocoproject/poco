@@ -48,6 +48,7 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -67,6 +68,7 @@ using Poco::Net::HTTPMessage;
 using Poco::Net::ServerSocket;
 using Poco::StreamCopier;
 using Poco::FileOutputStream;
+using CppUnit::waitForCondition;
 
 
 namespace
@@ -441,6 +443,66 @@ namespace
 	}
 
 
+	class StdExceptionRequestHandler: public HTTPRequestHandler
+		/// Sends nothing and throws a std::runtime_error.
+	{
+	public:
+		StdExceptionRequestHandler() = default;
+		~StdExceptionRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override;
+	};
+
+
+	void StdExceptionRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse&)
+	{
+		throw std::runtime_error("the handler failed");
+	}
+
+
+	class SwitchingProtocolsRequestHandler: public HTTPRequestHandler
+		/// Responds with status 101 and leaves the socket to the session.
+	{
+	public:
+		SwitchingProtocolsRequestHandler() = default;
+		~SwitchingProtocolsRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override;
+	};
+
+
+	void SwitchingProtocolsRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse& response)
+	{
+		response.setStatusAndReason(HTTPResponse::HTTP_SWITCHING_PROTOCOLS);
+		response.set("Upgrade", "test");
+		response.set("Connection", "Upgrade");
+		response.send();
+	}
+
+
+	class LargeResponseRequestHandler: public HTTPRequestHandler
+		/// Waits until its socket has further input, leaves it there and sends a response with
+		/// a body of BODY_SIZE bytes. Without further input, the body is empty.
+	{
+	public:
+		static constexpr std::size_t BODY_SIZE = 1000000;
+
+		LargeResponseRequestHandler() = default;
+		~LargeResponseRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override;
+	};
+
+
+	void LargeResponseRequestHandler::handleRequest(HTTPServerRequest& request, HTTPServerResponse& response)
+	{
+		Poco::Net::StreamSocket& socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
+		const bool inputWaiting = socket.poll(Poco::Timespan(ROUND_TRIP_TIMEOUT), Poco::Net::Socket::SELECT_READ);
+		const std::string body(inputWaiting ? BODY_SIZE : 0, 'x');
+		response.sendBuffer(body.data(), body.size());
+	}
+
+
 	class KeepAliveRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -512,6 +574,12 @@ namespace
 				return new NoMessageThrowingRequestHandler;
 			else if (request.getURI() == "/chunkedThrows")
 				return new ChunkedThrowingRequestHandler;
+			else if (request.getURI() == "/stdThrows")
+				return new StdExceptionRequestHandler;
+			else if (request.getURI() == "/switchingProtocols")
+				return new SwitchingProtocolsRequestHandler;
+			else if (request.getURI() == "/largeResponse")
+				return new LargeResponseRequestHandler;
 			else if (request.getURI() == "/keepAlive")
 				return new KeepAliveRequestHandler;
 			else
@@ -1152,6 +1220,23 @@ namespace
 		return response;
 	}
 
+
+	[[nodiscard]] std::string receiveToEnd(Poco::Net::StreamSocket& ss)
+		/// Returns everything received until the server shuts down its sending side.
+		/// Throws if the server resets the connection or the receive timeout expires.
+	{
+		std::string response;
+		char buffer[1024];
+		int n = ss.receiveBytes(buffer, sizeof(buffer));
+		while (n > 0)
+		{
+			response.append(buffer, n);
+			n = ss.receiveBytes(buffer, sizeof(buffer));
+		}
+		return response;
+	}
+
+
 	std::optional<std::string> receiveUntil(Poco::Net::StreamSocket& ss, const std::string& marker)
 		/// Returns everything received once it contains the marker, or nothing if the
 		/// receive timeout expires or the server closes or resets the connection before that.
@@ -1388,7 +1473,7 @@ void HTTPServerTest::testUnreadChunkedRequestBody()
 }
 
 
-// Checks that the server drains an unread request body only up to a bound.
+// Checks that the server ends the connection after a request with an unread body above the drain limit.
 void HTTPServerTest::testLargeUnreadRequestBody()
 {
 	const std::string body(10 * 1024 * 1024, 'x');
@@ -2170,6 +2255,215 @@ void HTTPServerTest::testLeadingBareLFBeforeRequestLine()
 }
 
 
+void HTTPServerTest::testStdExceptionGets500()
+{
+	CountingErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+	const std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams,
+		"GET /stdThrows HTTP/1.1\r\nHost: test\r\n\r\n", false);
+	assertTrue (response.has_value());
+	assertTrue (response->starts_with("HTTP/1.1 500"));
+
+	// The connection closes before the exception reaches the ErrorHandler.
+	assertTrue (waitForCondition([&handler] { return handler.reports() > 0; }, 5000, 10));
+	assertEqual (1, handler.stdExceptions());
+	assertEqual (1, handler.reports());
+}
+
+
+void HTTPServerTest::testExceptionAfterCutOffChunkedBody()
+{
+	TextErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+	const std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams,
+		"POST /multipartThrows HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n4", true);
+	assertTrue (response.has_value());
+	assertTrue (response->starts_with("HTTP/1.1 500"));
+
+	// The connection closes before the exception reaches the ErrorHandler.
+	assertTrue (waitForCondition([&handler] { return handler.reports() > 0; }, 5000, 10));
+	assertEqual ("Malformed multipart message: the handler failed", handler.text());
+	assertEqual (1, handler.reports());
+}
+
+
+void HTTPServerTest::testSwitchingProtocolsWithoutDetachEndsConnection()
+{
+	const std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams,
+		"GET /switchingProtocols HTTP/1.1\r\nHost: test\r\n\r\n"
+		"GET /echoHeader HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n", false);
+	assertTrue (response.has_value());
+	assertTrue (response->starts_with("HTTP/1.1 101"));
+	assertTrue (response->find("GET /echoHeader") == std::string::npos);
+}
+
+
+void HTTPServerTest::testResponseBeforeDiscardedInput()
+{
+	CountingErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+
+	const std::string data(1024 * 1024, 'x');
+	const std::string length("Content-Length: " + std::to_string(data.size()) + "\r\n\r\n");
+	const std::pair<std::string, std::string> requests[] = {
+		// the last request of the connection and one behind it
+		{"GET /buffer HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\nPOST /buffer HTTP/1.1\r\nHost: test\r\n" + length, "HTTP/1.1 200"},
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\nConnection: close\r\n" + length, "HTTP/1.1 200"},
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\n" + length, "HTTP/1.1 200"},
+		{"POST /unknown HTTP/1.1\r\nHost: test\r\n" + length, "HTTP/1.1 501"},
+		{"POST /multipartThrows HTTP/1.1\r\nHost: test\r\n" + length, "HTTP/1.1 500"},
+		{"POST /buffer HTTP/1.1\r\nHost : test\r\n" + length, "HTTP/1.1 400"}
+	};
+	for (const auto& [head, statusLine]: requests)
+	{
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+		srv.start();
+
+		Poco::Net::StreamSocket ss(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+		ss.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		ss.setSendTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		const std::string request(head + data);
+		ss.sendBytes(request.data(), static_cast<int>(request.size()));
+		const std::string response = receiveToEnd(ss);
+		assertTrue (response.starts_with(statusLine));
+		assertTrue (response.find("HTTP/1.1", statusLine.size()) == std::string::npos);
+		ss.close();
+		assertTrue (waitForCondition([&srv] { return srv.currentConnections() == 0; }, 5000, 10));
+	}
+	// the exception of /multipartThrows
+	assertEqual (1, handler.reports());
+}
+
+
+void HTTPServerTest::testDiscardEndsWhileClientSends()
+{
+	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+	HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+	srv.start();
+
+	Poco::Net::StreamSocket ss(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+	ss.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+	const std::string request("POST /buffer HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: 1000\r\n\r\n");
+	ss.sendBytes(request.data(), static_cast<int>(request.size()));
+	assertTrue (receiveToEnd(ss).starts_with("HTTP/1.1 200"));
+
+	const auto ended = [&srv, &ss]
+	{
+		if (srv.currentConnections() == 0) return true;
+		try
+		{
+			ss.sendBytes("x", 1);
+		}
+		catch (const Poco::IOException&)
+		{
+			// The server has closed the connection, which still counts for a moment.
+		}
+		return false;
+	};
+	assertTrue (waitForCondition(ended, 10000));
+}
+
+
+void HTTPServerTest::testResponseBeforeFurtherRequest()
+{
+	ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+	HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+	srv.start();
+
+	Poco::Net::StreamSocket ss(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+	ss.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+	const std::string request("GET /largeResponse HTTP/1.1\r\nHost: test\r\nConnection: close\r\nExpect: 100-continue\r\n\r\n");
+	ss.sendBytes(request.data(), static_cast<int>(request.size()));
+	// The server has read the first request, so the further one stays in the socket.
+	assertTrue (receiveUntil(ss, "100 Continue\r\n\r\n").has_value());
+	const std::string further("GET /buffer HTTP/1.1\r\nHost: test\r\n\r\n");
+	ss.sendBytes(further.data(), static_cast<int>(further.size()));
+
+	const std::string response = receiveToEnd(ss);
+	assertTrue (response.starts_with("HTTP/1.1 200"));
+	const std::string headerEnd("\r\n\r\n");
+	const std::size_t headerSize = response.find(headerEnd);
+	assertTrue (headerSize != std::string::npos);
+	assertEqual (LargeResponseRequestHandler::BODY_SIZE, response.size() - headerSize - headerEnd.size());
+}
+
+
+void HTTPServerTest::testOpenClientHoldsNoThread()
+{
+	CountingErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+
+	const std::string chunkedBody("Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n");
+	// larger than the buffer of the session
+	const std::string largeBody("Content-Length: 8000\r\n\r\n" + std::string(8000, 'x'));
+	const std::pair<std::string, std::string> requests[] = {
+		{"GET /buffer HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n", "HTTP/1.1 200"},
+		{"POST /echoBody HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: 5\r\n\r\nhello", "HTTP/1.1 200"},
+		{"POST /echoBody HTTP/1.1\r\nHost: test\r\nConnection: close\r\n" + chunkedBody, "HTTP/1.1 200"},
+		// the handler does not read the body, which arrives completely
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: 5\r\n\r\nhello", "HTTP/1.1 200"},
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\nConnection: close\r\n" + chunkedBody, "HTTP/1.1 200"},
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\nConnection: close\r\n" + largeBody, "HTTP/1.1 200"},
+		{"POST /multipartThrows HTTP/1.1\r\nHost: test\r\n" + chunkedBody, "HTTP/1.1 500"}
+	};
+	for (const auto& [request, statusLine]: requests)
+	{
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+		srv.start();
+
+		Poco::Net::StreamSocket ss(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+		ss.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		ss.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (receiveToEnd(ss).starts_with(statusLine));
+
+		// less than the 2 s for which the server discards input
+		assertTrue (waitForCondition([&srv] { return srv.currentConnections() == 0; }, 1000, 10));
+	}
+	// the exception of /multipartThrows
+	assertEqual (1, handler.reports());
+}
+
+
+void HTTPServerTest::testStopEndsDiscard()
+{
+	CountingErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+
+	const std::string fields("Connection: close\r\nContent-Length: 1000\r\n\r\n");
+	const std::pair<std::string, bool> requests[] = {
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\n" + fields, true},
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\n" + fields, false},
+		{"POST /unknown HTTP/1.1\r\nHost: test\r\n" + fields, false},
+		{"POST /multipartThrows HTTP/1.1\r\nHost: test\r\n" + fields, false},
+		{"POST /buffer HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: gzip\r\n" + fields, false}
+	};
+	for (const auto& [request, abortCurrent]: requests)
+	{
+		ServerSocket svs(Poco::Net::SocketAddress("127.0.0.1", 0));
+		HTTPServer srv(new RequestHandlerFactory, svs, new HTTPServerParams);
+		srv.start();
+
+		Poco::Net::StreamSocket ss(Poco::Net::SocketAddress("127.0.0.1", svs.address().port()));
+		ss.setReceiveTimeout(Poco::Timespan(ROUND_TRIP_TIMEOUT));
+		ss.sendBytes(request.data(), static_cast<int>(request.size()));
+		assertTrue (receiveToEnd(ss).starts_with("HTTP/1.1"));
+
+		// the server waits for the rest of the body
+		assertFalse (waitForCondition([&srv] { return srv.currentConnections() == 0; }, 300, 10));
+
+		// less than what is left of the 2 s for which the server discards input
+		const Poco::Clock stopped;
+		srv.stopAll(abortCurrent);
+		assertTrue (waitForCondition([&srv] { return srv.currentConnections() == 0; }, 5000, 10));
+		assertTrue (stopped.elapsed() < Poco::Timespan::SECONDS);
+	}
+	// the exception of /multipartThrows
+	assertEqual (1, handler.reports());
+}
+
+
 CppUnit::Test* HTTPServerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("HTTPServerTest");
@@ -2231,6 +2525,14 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testHeaderLineBufferBoundary);
 	CppUnit_addTest(pSuite, HTTPServerTest, testRequestLineBufferBoundary);
 	CppUnit_addTest(pSuite, HTTPServerTest, testLeadingBareLFBeforeRequestLine);
+	CppUnit_addTest(pSuite, HTTPServerTest, testStdExceptionGets500);
+	CppUnit_addTest(pSuite, HTTPServerTest, testExceptionAfterCutOffChunkedBody);
+	CppUnit_addTest(pSuite, HTTPServerTest, testSwitchingProtocolsWithoutDetachEndsConnection);
+	CppUnit_addTest(pSuite, HTTPServerTest, testResponseBeforeDiscardedInput);
+	CppUnit_addTest(pSuite, HTTPServerTest, testDiscardEndsWhileClientSends);
+	CppUnit_addTest(pSuite, HTTPServerTest, testResponseBeforeFurtherRequest);
+	CppUnit_addTest(pSuite, HTTPServerTest, testOpenClientHoldsNoThread);
+	CppUnit_addTest(pSuite, HTTPServerTest, testStopEndsDiscard);
 
 	return pSuite;
 }

@@ -81,6 +81,14 @@ public:
 	void testHeaderLineBufferBoundary();
 	void testRequestLineBufferBoundary();
 	void testLeadingBareLFBeforeRequestLine();
+	void testStdExceptionGets500();
+	void testExceptionAfterCutOffChunkedBody();
+	void testSwitchingProtocolsWithoutDetachEndsConnection();
+	void testResponseBeforeDiscardedInput();
+	void testDiscardEndsWhileClientSends();
+	void testResponseBeforeFurtherRequest();
+	void testOpenClientHoldsNoThread();
+	void testStopEndsDiscard();
 
 	void setUp() override;
 	void tearDown() override;
