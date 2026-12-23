@@ -1162,10 +1162,13 @@ void SecureSocketImpl::reset()
 
 void SecureSocketImpl::abort()
 {
+#if defined(_WIN32)
+	// a shutdown ends no call of another thread that waits, and fails during a connect
+	_pSocket->abortConnection();
+#else
 	// the TCP connection, also under an underlying secure socket
 	_pSocket->SocketImpl::shutdown();
-	// on Windows, a shutdown ends no call of another thread that waits
-	_pSocket->abortConnection();
+#endif
 }
 
 

@@ -63,6 +63,8 @@ public:
 	void testCloseEndsBlockedReceive();
 	void testShutdownEndsBlockedReceive();
 	void testAbortEndsBlockedReceive();
+	void testAbortEndsConnect();
+	void testConnectDuringAbort();
 	void testCloseWaitsForReceive();
 	void testShutdownWaitsForShortReceive();
 	void testShutdownWithoutPeerAnswer();
