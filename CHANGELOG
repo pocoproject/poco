@@ -900,3 +900,7 @@ Bug Fixes and Improvements:
   Poco::NullPointerException. X509Certificate crashed.
 - GH #5887 Poco::Crypto::KeyPair, RSAKey and ECKey have no move operations: a move copies the
   key, and a moved-from key keeps it.
+- GH #5392 Poco::Net::HTTPServer, HTTPReactorServer and HTTPClientSession read the header fields
+  that follow a request line or field line whose length without CR LF is a multiple of 4092
+  characters; they took the CR LF of that line for the end of the header, and the fields were
+  lost.

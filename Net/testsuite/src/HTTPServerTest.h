@@ -70,6 +70,9 @@ public:
 	void testHandlerMessageExceptionOneResponse();
 	void testHandlerMessageExceptionAfterResponse();
 	void testHandlerKeepAliveDoesNotOverrideClose();
+	void testHeaderLineBufferBoundary();
+	void testRequestLineBufferBoundary();
+	void testLeadingBareLFBeforeRequestLine();
 
 	void setUp() override;
 	void tearDown() override;
