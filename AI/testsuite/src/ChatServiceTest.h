@@ -71,6 +71,10 @@ public:
 	void testEndpointRequestMembers();
 	void testEndpointKeyAddress();
 	void testEndpointCrossSite();
+	void testEndpointHostNames();
+	void testEndpointOwnPage();
+	void testEndpointOverTLS();
+	void testEndpointLogsSender();
 	void testEndpointRefusals();
 	void testEndpointMalformed();
 	void testEndpointHeartbeat();

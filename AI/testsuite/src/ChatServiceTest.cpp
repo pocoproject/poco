@@ -38,6 +38,13 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/NameValueCollection.h"
+#if defined(POCO_AI_TEST_NETSSL)
+#include "Poco/Net/Context.h"
+#include "Poco/Net/HTTPSClientSession.h"
+#include "Poco/Net/SecureServerSocket.h"
+#include "Poco/Crypto/EVPPKey.h"
+#include "Poco/Crypto/X509Certificate.h"
+#endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
@@ -966,6 +973,76 @@ namespace
 		_buffer(exc),
 		_in(&_buffer)
 	{
+	}
+
+
+	class SecureRequest: public BareRequest
+		/// A request that came over a secure connection.
+	{
+	public:
+		using BareRequest::BareRequest;
+
+		[[nodiscard]] bool secure() const override;
+	};
+
+
+	bool SecureRequest::secure() const
+	{
+		return true;
+	}
+
+
+	struct Sender
+		/// What a request says of where it goes and of the page it comes from.
+	{
+		std::string host;
+			/// The Host header.
+		std::string origin;
+			/// The Origin header; there is none if it is empty.
+		bool secure = false;
+			/// Whether the connection is.
+	};
+
+
+	[[nodiscard]] int statusFor(const ChatEndpoint& endpoint, const Sender& sender)
+		/// The status of the answer to a GET request for the models.
+	{
+		RecordingResponse response;
+		BareRequest plain(Poco::Net::HTTPRequest::HTTP_GET, "", response);
+		SecureRequest encrypted(Poco::Net::HTTPRequest::HTTP_GET, "", response);
+		BareRequest& request = sender.secure ? encrypted : plain;
+		request.set("Host", sender.host);
+		if (!sender.origin.empty()) request.set("Origin", sender.origin);
+		endpoint.handle("models", request, response, ChatEndpoint::Caller());
+		return static_cast<int>(response.getStatus());
+	}
+
+
+	[[nodiscard]] std::string unexpected(int expected, const ChatEndpoint& endpoint, const std::vector<Sender>& senders)
+		/// The senders that get another status than the expected one, each in a
+		/// line with the status.
+	{
+		std::string result;
+		for (const Sender& sender: senders)
+		{
+			const int status = statusFor(endpoint, sender);
+			if (status != expected) result += std::to_string(status) + " for host " + sender.host + " and origin " + sender.origin + (sender.secure ? ", secure\n" : "\n");
+		}
+		return result;
+	}
+
+
+	[[nodiscard]] std::vector<Sender> withOwnPages(const std::vector<std::string>& hosts)
+		/// A client without an Origin header and a page of the host, for each
+		/// Host header.
+	{
+		std::vector<Sender> result;
+		for (const std::string& host: hosts)
+		{
+			result.push_back({host, ""});
+			result.push_back({host, "http://" + host});
+		}
+		return result;
 	}
 
 
@@ -3417,6 +3494,211 @@ void ChatServiceTest::testEndpointCrossSite()
 }
 
 
+void ChatServiceTest::testEndpointHostNames()
+{
+	// An IP address and the names of the local host lead to no other site: a
+	// request to one of them is taken.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), fakeParams(pState));
+	const std::vector<Sender> local = withOwnPages({
+		"127.0.0.1", "127.0.0.1:8080", "10.1.2.3:80", "[::1]", "[::1]:8080", "[2001:DB8::7]:65535", "[fe80::1%25eth0]:8080",
+		"localhost", "localhost:", "LocalHost:8080", "localhost.", "localhost.:8080", "chat.localhost", "A.b.localhost.:8080"
+	});
+	const ChatEndpoint endpoint(service);
+	assertEqual(std::string(), unexpected(200, endpoint, local));
+
+	// Any other name can be one that another site has pointed at this address.
+	const std::vector<Sender> foreign = withOwnPages({
+		"site.example", "site.example:8080", "site.example.", "localhost.site.example", "sitelocalhost", "127.0.0.1.site.example", "site.example.localhost.example",
+		"site.example@localhost", "site.example@a.localhost", "site.example/.localhost", "site.example?.localhost", "site.example#.localhost", "127.0.0.1 site.example",
+		"localhost:80x", "localhost:65536", "localhost:-1", "localhost:80:80", "localhost..", ":8080", ".",
+		"::1", "[::1", "[::1]site.example", "[::1]site.example:8080", "[site.example]", "[localhost]", "[127.0.0.1]", "[]", "["
+	});
+	assertEqual(std::string(), unexpected(403, endpoint, foreign));
+
+	// The names the endpoint is served under.
+	ChatEndpoint::Params params;
+	params.hostNames = {"Chat.example", "www.chat.example."};
+	const ChatEndpoint named(service, params);
+	assertEqual(std::string(), unexpected(200, named, withOwnPages({"chat.example", "CHAT.example:8080", "chat.example.", "www.chat.example", "www.chat.example.:80"})));
+	assertEqual(std::string(), unexpected(200, named, local));
+	assertEqual(std::string(), unexpected(403, named, foreign));
+	assertEqual(std::string(), unexpected(403, named, withOwnPages({"example", "a.chat.example", "chat.example.site.example", "chat.example:80x"})));
+
+	// A host that checks the names itself.
+	params.hostNames = {"*"};
+	const ChatEndpoint open(service, params);
+	assertEqual(std::string(), unexpected(200, open, withOwnPages({"site.example", "site.example:8080", "localhost"})));
+
+	// Only a client that is no browser sends an empty Host header or none.
+	Host host(service);
+	const std::string request = "GET /api/ai/models HTTP/1.0\r\n";
+	const std::string ok = "HTTP/1.0 200 ";
+	assertEqual(ok, exchangeBytes(host.port(), request + "\r\n").substr(0, ok.size()));
+	assertEqual(ok, exchangeBytes(host.port(), request + "Host:\r\n\r\n").substr(0, ok.size()));
+
+	// A page of another site gets nothing from any route, and changes nothing.
+	Poco::Net::NameValueCollection headers;
+	headers.set("Host", "site.example:" + std::to_string(host.port()));
+	const std::string body = "{\"model\":\"m2\"}";
+	for (const std::string route: {"health", "models", "providers", "config", "chat/stream", "chat/cancel", "key", "sessions"})
+	{
+		for (const Answer& refused: {host.send("GET", route, "", "root", true, headers), host.send("POST", route, body, "root", true, headers)})
+		{
+			assertEqual(403, refused.status);
+			assertEqual(std::string("forbidden"), refused.json()->getValue<std::string>("error"));
+			assertMessageEqual(std::string("the host of the request is not one of ChatEndpoint::Params::hostNames"), refused.json()->getValue<std::string>("detail"));
+		}
+	}
+	assertEqual(std::string("m1"), service.model());
+}
+
+
+void ChatServiceTest::testEndpointOwnPage()
+{
+	// A page of the host the request is sent to: of the same name and port,
+	// where the scheme tells the port that is not named.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	ChatEndpoint::Params params;
+	params.hostNames = {"chat.example"};
+	const ChatEndpoint endpoint(service, params);
+	assertEqual(std::string(), unexpected(200, endpoint, {
+		{"chat.example", "http://chat.example"},
+		{"chat.example:80", "http://chat.example"},
+		{"Chat.Example.", "HTTP://chat.example:80"},
+		{"chat.example:8080", "http://chat.example:8080"},
+		{"[::1]:8080", "http://[::1]:8080"},
+		// Behind a proxy that ends TLS.
+		{"chat.example", "https://chat.example"},
+		{"chat.example:443", "https://chat.example"},
+		{"chat.example:8443", "https://chat.example:8443"}
+	}));
+	assertEqual(std::string(), unexpected(403, endpoint, {
+		{"chat.example", "http://site.example"},
+		{"chat.example", "http://chat.example.site.example"},
+		{"chat.example", "http://chat.example:8080"},
+		{"chat.example:8080", "http://chat.example"},
+		{"chat.example:80", "https://chat.example"},
+		{"chat.example:443", "http://chat.example"},
+		{"[::1]:8080", "http://[::2]:8080"},
+		{"127.0.0.1", "http://localhost"},
+		{"chat.example", "app://chat.example"},
+		{"chat.example", "chat.example"},
+		{"chat.example", "://chat.example"},
+		{"chat.example", "http://user@chat.example"},
+		{"chat.example", "http://chat.example/"},
+		{"chat.example", "http://chat.example http://site.example"},
+		{"chat.example", "null"},
+		// Without a Host header there is no page of the host.
+		{"", "http://chat.example"},
+		{"", "http://"}
+	}));
+
+	// Over a secure connection, only a page that came over one.
+	assertEqual(std::string(), unexpected(200, endpoint, {
+		{"chat.example", "", true},
+		{"chat.example", "https://chat.example", true},
+		{"chat.example:443", "HTTPS://chat.example", true},
+		{"chat.example:8443", "https://chat.example:8443", true}
+	}));
+	assertEqual(std::string(), unexpected(403, endpoint, {
+		{"chat.example", "http://chat.example", true},
+		{"chat.example:80", "http://chat.example", true},
+		{"chat.example:443", "http://chat.example:443", true},
+		{"chat.example:8443", "http://chat.example:8443", true},
+		{"chat.example", "https://chat.example:8443", true},
+		{"chat.example", "https://site.example", true}
+	}));
+
+	// An allowed origin is taken as it is, whatever host the request is sent
+	// to, but not to a name of another site.
+	params.allowedOrigins = {"http://ui.example:8080"};
+	const ChatEndpoint allowing(service, params);
+	assertEqual(std::string(), unexpected(200, allowing, {
+		{"chat.example", "http://ui.example:8080"},
+		{"chat.example", "http://UI.example:8080", true},
+		{"127.0.0.1:9000", "http://ui.example:8080"},
+		{"", "http://ui.example:8080"}
+	}));
+	assertEqual(std::string(), unexpected(403, allowing, {
+		{"chat.example", "http://ui.example"},
+		{"site.example", "http://ui.example:8080"}
+	}));
+}
+
+
+void ChatServiceTest::testEndpointOverTLS()
+{
+	// The endpoint knows from the connection that a request came over https,
+	// and takes no page of its host that did not.
+#if defined(POCO_AI_TEST_NETSSL)
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	const ChatEndpoint endpoint(service);
+	const std::string pem = Poco::Environment::get("POCO_BASE") + "/NetSSL_OpenSSL/testsuite/any.pem";
+	Poco::Net::Context::Ptr pServerContext = new Poco::Net::Context(Poco::Net::Context::TLS_SERVER_USE, "", "", "", Poco::Net::Context::VERIFY_NONE);
+	pServerContext->useCertificate(Poco::Crypto::X509Certificate(pem));
+	pServerContext->usePrivateKey(Poco::Crypto::EVPPKey("", pem, "secret"));
+	const Poco::Net::Context::Ptr pClientContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
+	constexpr int BACKLOG = 64;
+	Poco::Net::SecureServerSocket socket(Poco::Net::SocketAddress("127.0.0.1", 0), BACKLOG, pServerContext);
+	Poco::ThreadPool threadPool;
+	Poco::Net::HTTPServer server(new EndpointFactory(endpoint), threadPool, socket, new Poco::Net::HTTPServerParams);
+	server.start();
+	const Poco::UInt16 port = socket.address().port();
+	std::vector<int> statuses;
+	for (const std::string& scheme: {std::string("https"), std::string("http")})
+	{
+		Poco::Net::HTTPSClientSession session("127.0.0.1", port, pClientContext);
+		session.setTimeout(Poco::Timespan(20, 0));
+		Poco::Net::HTTPRequest request(Poco::Net::HTTPRequest::HTTP_GET, "/api/ai/models", Poco::Net::HTTPMessage::HTTP_1_1);
+		request.set("Origin", scheme + "://127.0.0.1:" + std::to_string(port));
+		session.sendRequest(request);
+		Poco::Net::HTTPResponse response;
+		std::string body;
+		Poco::StreamCopier::copyToString(session.receiveResponse(response), body);
+		statuses.push_back(static_cast<int>(response.getStatus()));
+	}
+	server.stopAll(true);
+	threadPool.joinAll();
+	assertEqual(200, statuses[0]);
+	assertEqual(403, statuses[1]);
+#endif
+}
+
+
+void ChatServiceTest::testEndpointLogsSender()
+{
+	// Who sets the application up finds in the log which host or origin was
+	// refused, in one line whatever the client sent.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	ChatEndpoint::Params params;
+	params.loggerName = "ChatServiceTest.EndpointLogsSender";
+	Poco::Logger& logger = Poco::Logger::get(params.loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	const int level = logger.getLevel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_DEBUG);
+	const ChatEndpoint endpoint(service, params);
+	const int taken = statusFor(endpoint, {"localhost:8080", "http://localhost:8080"});
+	const int noHost = statusFor(endpoint, {"site.example\nforged", ""});
+	const int noOrigin = statusFor(endpoint, {"localhost:8080", "https://site.example\nforged"});
+	const std::vector<std::string> texts = pCollector->texts();
+	logger.setLevel(level);
+	logger.setChannel(pChannel);
+
+	assertEqual(200, taken);
+	assertEqual(403, noHost);
+	assertEqual(403, noOrigin);
+	assertEqual(2u, static_cast<unsigned>(texts.size()));
+	assertEqual(std::string("AI chat request refused: its host \"site.example\\nforged\" is not one of ChatEndpoint::Params::hostNames"), texts[0]);
+	assertEqual(std::string("AI chat request refused: its origin \"https://site.example\\nforged\" is not one of ChatEndpoint::Params::allowedOrigins, nor that of a page of its host \"localhost:8080\""), texts[1]);
+}
+
+
 void ChatServiceTest::testEndpointRefusals()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -4055,6 +4337,10 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRequestMembers);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointKeyAddress);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCrossSite);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHostNames);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOwnPage);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOverTLS);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointLogsSender);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRefusals);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointMalformed);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHeartbeat);

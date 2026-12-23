@@ -98,17 +98,30 @@ class AI_API ChatEndpoint
 	/// A page of another site cannot have the browser send what the endpoint
 	/// takes without a preflight request, which the endpoint does not answer:
 	/// a body that is not JSON (Content-Type application/json) gets 415, and a
-	/// request with an Origin header gets 403 unless it names the host the
-	/// request is sent to (its Host header) or one of Params::allowedOrigins.
-	/// A host that signs users in with cookies protects its routes against
-	/// requests of other sites as it does its other pages, e.g. with SameSite
-	/// cookies or a token header.
+	/// request with an Origin header gets 403 unless the origin is one of
+	/// Params::allowedOrigins or that of a page of the host the request is
+	/// sent to. Such a page has the host and port of the Host header, and came
+	/// over https if the connection of the request is secure: one that came in
+	/// the clear can be anyone's. A host that signs users in with cookies
+	/// protects its routes against requests of other sites as it does its
+	/// other pages, e.g. with SameSite cookies or a token header.
 	///
-	/// The check of the Origin header does not stop a page whose host name was
-	/// pointed at the address of the host (DNS rebinding): its Origin and Host
-	/// headers name the same host. A host that signs nobody in, such as a
-	/// server for the user of the same machine, checks the Host header itself
-	/// before it calls the endpoint.
+	/// Another site can point a host name of its own at the address of the
+	/// endpoint (DNS rebinding): its page is then one of the host the request
+	/// is sent to. So a request gets 403, with or without an Origin header,
+	/// unless its Host header names an IP address, localhost or a name under
+	/// it, e.g. chat.localhost, or one of Params::hostNames: a host that users
+	/// reach by a name has to give that name there. A request with an empty
+	/// Host header or without one is taken, as no browser sends it; its Origin
+	/// header, if any, has to be one of Params::allowedOrigins.
+	///
+	/// Behind a proxy that ends TLS the endpoint cannot tell whether a page
+	/// came over https, and takes one that came in the clear as well: the
+	/// proxy keeps browsers from loading such pages with a
+	/// Strict-Transport-Security header. Behind a proxy that replaces the Host
+	/// header, the origins of the host's own pages have to be among
+	/// Params::allowedOrigins, and the proxy itself has to refuse requests to
+	/// names that are not its own.
 	///
 	/// The host signs the caller in before, and says who it is.
 {
@@ -145,12 +158,21 @@ public:
 			/// Whether a caller who can manage the chat sets the keys of the
 			/// providers, and the base URL and servers of a provider with a
 			/// key; else they come from the host alone.
+		std::vector<std::string> hostNames;
+			/// The names under which the host serves the endpoint, as a
+			/// request has them in its Host header but without a port, and
+			/// compared without case. A request to any other name gets 403,
+			/// but for an IP address, localhost and the names under it, which
+			/// need not be here. "*" takes every name, for a host that checks
+			/// the Host header itself or stands behind a proxy that does.
 		std::vector<std::string> allowedOrigins;
 			/// The origins of pages of other hosts that may call the endpoint,
 			/// as a browser names them: scheme://host, and :port unless it is
 			/// the default one. "*" allows every origin. A page of the host
 			/// the request is sent to needs none, and neither does a request
-			/// without an Origin header, from a client that is no browser.
+			/// without an Origin header. Behind a proxy that replaces the Host
+			/// header the endpoint does not know that host, and the origins of
+			/// its own pages belong here, e.g. https://chat.example.
 		std::string loggerName = "AI.ChatEndpoint";
 			/// The logger of the endpoint.
 	};

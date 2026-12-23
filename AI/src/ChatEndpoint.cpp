@@ -19,11 +19,13 @@
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
+#include "Poco/Net/IPAddress.h"
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Handler.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/JSONString.h"
 #include "Poco/Mutex.h"
 #include "Poco/Event.h"
 #include "Poco/Runnable.h"
@@ -33,9 +35,12 @@
 #include "Poco/String.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <charconv>
 #include <functional>
 #include <map>
+#include <optional>
 #include <ostream>
+#include <system_error>
 #include <utility>
 
 
@@ -54,6 +59,9 @@ namespace
 		{"key", "POST"}
 	};
 		/// The routes with the methods they take, as an Allow header lists them.
+
+	constexpr Poco::UInt16 HTTP_PORT = 80;
+	constexpr Poco::UInt16 HTTPS_PORT = 443;
 
 	const std::string NO_OBJECT = "the body is not a JSON object";
 	const std::string INVALID_MESSAGE = "a message is not an object with the role user or assistant and a text";
@@ -159,13 +167,95 @@ namespace
 	}
 
 
-	bool allowsOrigin(const ChatEndpoint::Params& params, const std::string& origin, const std::string& host)
+	struct HostAndPort
+		/// What a Host header names, or an origin behind its scheme.
+	{
+		std::string host;
+			/// As plainName() returns it, an IPv6 address with its brackets.
+		Poco::UInt16 port = 0;
+	};
+
+
+	[[nodiscard]] std::string plainName(const std::string& name)
+		/// The name of a host in lower case, without the dot of the root.
+	{
+		std::string result = Poco::toLower(name);
+		if (result.ends_with('.')) result.pop_back();
+		return result;
+	}
+
+
+	[[nodiscard]] std::optional<HostAndPort> parseHost(const std::string& text, Poco::UInt16 defaultPort)
+		/// Reads host[:port]. Returns nothing for any other text, one with
+		/// user information for example.
+	{
+		// The colons of an IPv6 address are inside its brackets.
+		const std::string::size_type colon = text.find(':', text.starts_with('[') ? text.find(']') : 0);
+		HostAndPort result;
+		result.host = plainName(text.substr(0, colon));
+		result.port = defaultPort;
+		if (result.host.empty() || result.host.find_first_of("@/?# ") != std::string::npos) return std::nullopt;
+		if (colon == std::string::npos || colon + 1 == text.size()) return result;
+		const char* const pEnd = text.data() + text.size();
+		const auto [pNext, error] = std::from_chars(text.data() + colon + 1, pEnd, result.port);
+		if (error != std::errc() || pNext != pEnd) return std::nullopt;
+		return result;
+	}
+
+
+	[[nodiscard]] bool isIPAddress(const std::string& host)
+		/// Returns true for an IPv4 address, and for an IPv6 address in
+		/// brackets.
+	{
+		Poco::Net::IPAddress address;
+		if (!host.starts_with('[')) return Poco::Net::IPAddress::tryParse(host, address);
+		if (!host.ends_with(']')) return false;
+		// The zone of a link-local address says something to the client only.
+		const std::string::size_type end = std::min(host.find('%'), host.size() - 1);
+		return Poco::Net::IPAddress::tryParse(host.substr(1, end - 1), address) && address.family() == Poco::Net::IPAddress::IPv6;
+	}
+
+
+	[[nodiscard]] bool servesHost(const ChatEndpoint::Params& params, const std::string& host)
+		/// Returns true if the endpoint takes a request with this Host header:
+		/// it names an IP address, the local host or one of the host names of
+		/// the endpoint.
+	{
+		// A browser always names the host: this is none.
+		if (host.empty()) return true;
+		const std::optional<HostAndPort> named = parseHost(host, HTTP_PORT);
+		for (const std::string& name: params.hostNames)
+		{
+			if (name == "*" || (named.has_value() && plainName(name) == named->host)) return true;
+		}
+		return named.has_value() && (named->host == "localhost" || named->host.ends_with(".localhost") || isIPAddress(named->host));
+	}
+
+
+	[[nodiscard]] bool isOwnPage(const std::string& origin, const std::string& host, bool secure)
+		/// Returns true if origin is that of a page of the host that a request
+		/// names in its Host header, over https if the request came so.
+	{
+		const std::string separator("://");
+		const std::string::size_type schemeEnd = origin.find(separator);
+		if (schemeEnd == std::string::npos) return false;
+		const std::string scheme = Poco::toLower(origin.substr(0, schemeEnd));
+		// A connection that is not secure can be that of a proxy, where the
+		// page and the request came over https.
+		if (scheme != "https" && (secure || scheme != "http")) return false;
+		const Poco::UInt16 defaultPort = scheme == "https" ? HTTPS_PORT : HTTP_PORT;
+		const std::optional<HostAndPort> page = parseHost(origin.substr(schemeEnd + separator.size()), defaultPort);
+		const std::optional<HostAndPort> own = parseHost(host, defaultPort);
+		return page.has_value() && own.has_value() && page->host == own->host && page->port == own->port;
+	}
+
+
+	bool allowsOrigin(const ChatEndpoint::Params& params, const std::string& origin, const std::string& host, bool secure)
 		/// Returns true if a page of origin may call the endpoint that a request
 		/// reaches at host, its Host header: a page of that host, or one of an
 		/// allowed origin.
 	{
-		const std::string::size_type scheme = origin.find("://");
-		if (scheme != std::string::npos && !host.empty() && Poco::icompare(origin.substr(scheme + 3), host) == 0) return true;
+		if (isOwnPage(origin, host, secure)) return true;
 		for (const std::string& allowed: params.allowedOrigins)
 		{
 			if (allowed == "*" || Poco::icompare(allowed, origin) == 0) return true;
@@ -583,9 +673,19 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 	};
 	try
 	{
-		if (request.has("Origin") && !allowsOrigin(_params, request.get("Origin"), request.get(Poco::Net::HTTPRequest::HOST, "")))
+		// Another site can point a name of its own at this address. Its page is
+		// then one of the host the request is sent to, and a browser gives no
+		// origin when such a page reads from that host.
+		const std::string host = request.get(Poco::Net::HTTPRequest::HOST, "");
+		if (!servesHost(_params, host))
 		{
-			throw Refusal("the origin of the page is not allowed", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
+			logChat(_params.loggerName, Poco::Message::PRIO_DEBUG, "AI chat request refused: its host " + Poco::toJSON(host) + " is not one of ChatEndpoint::Params::hostNames");
+			throw Refusal("the host of the request is not one of ChatEndpoint::Params::hostNames", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
+		}
+		if (request.has("Origin") && !allowsOrigin(_params, request.get("Origin"), host, request.secure()))
+		{
+			logChat(_params.loggerName, Poco::Message::PRIO_DEBUG, "AI chat request refused: its origin " + Poco::toJSON(request.get("Origin")) + " is not one of ChatEndpoint::Params::allowedOrigins, nor that of a page of its host " + Poco::toJSON(host));
+			throw Refusal("the origin of the page is not one of ChatEndpoint::Params::allowedOrigins", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
 		}
 		if (route == "health")
 		{
