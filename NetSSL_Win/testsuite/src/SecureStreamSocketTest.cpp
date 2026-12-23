@@ -38,6 +38,8 @@
 #include "Poco/Timespan.h"
 #include "Poco/Clock.h"
 #include "Poco/Exception.h"
+#include "Poco/FileStream.h"
+#include "Poco/TemporaryFile.h"
 #include "SchannelPeer.h"
 #include <functional>
 #include <iostream>
@@ -1392,10 +1394,26 @@ void SecureStreamSocketTest::testCorruptedRecordThrows()
 		outcome = "SSLException";
 	}
 	const int available = ss.available();
+
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr << "two";
+	ostr.close();
+	Poco::FileInputStream istr(file.path());
+	std::string sendOutcome;
+	try
+	{
+		sendOutcome = "sendFile() returned " + std::to_string(ss.sendFile(istr));
+	}
+	catch (Poco::Net::NetException&)
+	{
+		sendOutcome = "NetException";
+	}
 	server.join();
 	assertEqual (std::string(), server.failure());
 	assertEqual ("SSLException", outcome);
 	assertEqual (0, available);
+	assertEqual ("NetException", sendOutcome);
 }
 
 

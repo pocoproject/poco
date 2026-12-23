@@ -69,8 +69,7 @@ class Net_API HTTPReactorServer
 	/// HTTPServerParams::getTimeout()). A client that reads a little within every
 	/// timeout holds a waiting send for as long as the response lasts, as can a
 	/// chunked or streamed response. The send timeout does not end a blocking send
-	/// where POCO_BROKEN_TIMEOUTS is defined, nor a blocking
-	/// HTTPServerResponse::sendFile() on Windows.
+	/// where POCO_BROKEN_TIMEOUTS is defined.
 	///
 	/// The keep-alive timeout, the request header timeout, the maximum number of
 	/// keep-alive requests, the maximum number of queued connections, the thread

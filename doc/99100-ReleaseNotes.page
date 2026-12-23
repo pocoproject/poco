@@ -741,6 +741,8 @@ members are removed. The breaking changes below say what to write instead.
     copy of it, not with another socket object made for the same descriptor, such as one from
     <*SecureStreamSocket::attach()*>. The key of the protected type <*EventHandlerMap*> is
     <*const SocketImpl**>.
+  - GH #5378 The Net library no longer links <*mswsock.lib*> on Windows, and its headers no longer
+    request it. An application that calls a function of that library links it itself.
   - GH #5903 <*Poco::Net::HTTPReactorServer*> closes the connection as soon as the header of a
     request is complete if a field name has an invalid character, a field is over the limits,
     there are too many fields, or the length of the body is not valid or not unique. Before it
@@ -825,7 +827,14 @@ members are removed. The breaking changes below say what to write instead.
     kept output is still sent.
   - GH #5378 <*Poco::Net::SocketImpl::sendFile()*> on a blocking socket throws
     <*TimeoutException*> when the send timeout ends, as <*sendBytes()*> does, not
-    <*IOException*>. On Windows the send timeout ends it only for a secure socket.
+    <*IOException*>, and continues after a signal. On Windows it reads the file and sends it in
+    blocks of 128 KB, each within the send timeout, also from a file over 2 GB;
+    <*TransmitFile()*>, which it used, has no send timeout. <*sendFile()*> sends from the given
+    offset also when the stream was read to its end before. On a blocking secure socket it throws
+    a <*NetException*> when the connection has failed.
+  - GH #5378 <*sendFile()*> of <*Poco::Net::WebSocket*> sends the file in binary messages on every
+    platform, also over a non-blocking secure connection. Without TLS, it sent the bytes of the
+    file without frames on Linux, macOS and FreeBSD.
   - GH #5378 <*Poco::Net::PollSet*> on Windows reports a connection reset by the peer as
     <*POLL_ERROR*>, as on Linux: <*SocketReactor*> sends an <*ErrorNotification*>,
     <*SocketProactor*> completes the pending operations with <*ECONNRESET*>, and

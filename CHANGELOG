@@ -449,7 +449,7 @@ Breaking Changes:
   connections of its own server, also when servers share a request handler factory. See the
   release notes.
 - GH #5378 Poco::Net::SocketReactor keeps the observers of a socket by its SocketImpl: remove them
-  with that socket or a copy of it.
+  with that socket or a copy of it. The Net library no longer links mswsock.lib on Windows.
 - GH #5903 Poco::Net::HTTPReactorServer closes the connection of a request with a malformed header
   or Content-Length at once. HTTPRequest::read() requires the method, the URI and the version in
   one line, and a LF after every CR. See the release notes.
@@ -1107,8 +1107,8 @@ Bug Fixes and Improvements:
   with poll() on macOS no longer reports a half-closed one so; SocketProactor passes the error of a
   connection to both pending operations; SocketReactor removes the observers of a socket also
   after it was closed, and adds and removes them in several threads; SocketImpl::sendFile() on a
-  blocking socket throws a TimeoutException when the send timeout ends (not on Windows); on
-  macOS, SocketImpl::shutdown() ends a send of another thread also after the peer has shut down
-  its sending side, and peerAddress() of a socket that has been shut down throws a NetException.
-  See the release notes.
+  blocking socket throws a TimeoutException when the send timeout ends and continues after a
+  signal; WebSocket::sendFile() sends the file in frames; on macOS, SocketImpl::shutdown() ends a
+  send of another thread also after the peer has shut down its sending side, and peerAddress() of
+  a socket that has been shut down throws a NetException. See the release notes.
 - GH #5903 Poco::Net::HTTPReactorServer keeps its position in a request between two reads.

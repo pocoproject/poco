@@ -42,6 +42,7 @@ public:
 	void testSendFile();
 	void testSendFileLarge();
 	void testSendFileRange();
+	void testSendFileFromStartAfterRead();
 	void testSendFileNonBlockingRefused();
 	void testShutdownBidirectional();
 	void testPeerHostNameTooLong();

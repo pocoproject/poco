@@ -781,8 +781,6 @@ void TCPReactorServerConnection::detach()
 	try
 	{
 		if (_outputFailed) throw Poco::IOException(EARLIER_SEND_FAILED);
-		// On Windows, a file must be sent before the socket is blocking: TransmitFile()
-		// ignores the send timeout and takes offset 0 as the position of the file handle.
 		while (!_output.empty()) waitAndSendKeptOutput();
 		_socket.setBlocking(true);
 	}

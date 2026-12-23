@@ -1532,6 +1532,44 @@ void SecureStreamSocketTest::testSendFileRange()
 }
 
 
+void SecureStreamSocketTest::testSendFileFromStartAfterRead()
+{
+	SecureServerSocket svs(0);
+	TCPServer srv(new TCPServerConnectionFactoryImpl<CopyToStringConnection>(), svs);
+	srv.start();
+
+	SecureStreamSocket ss;
+	ss.connect(SocketAddress("127.0.0.1", srv.port()));
+
+	std::string content(30000, '\0');
+	for (std::size_t i = 0; i < content.size(); ++i)
+	{
+		content[i] = static_cast<char>(i % 251);
+	}
+	Poco::TemporaryFile file;
+	Poco::FileOutputStream ostr(file.path());
+	ostr.write(content.data(), static_cast<std::streamsize>(content.size()));
+	ostr.close();
+
+	Poco::FileInputStream istr(file.path());
+	std::string data(content.size() + 1, '\0');
+	istr.read(data.data(), static_cast<std::streamsize>(data.size()));
+	assertTrue (istr.eof());
+
+	// more than two of the blocks in which a file is sent
+	constexpr std::streamsize COUNT = 20000;
+	const std::streamsize sent = ss.sendFile(istr, 0, COUNT);
+	ss.close();
+
+	const std::string expected = content.substr(0, COUNT);
+	const bool received = CppUnit::waitForCondition([&expected] { return CopyToStringConnection::data() == expected; }, 10000);
+	srv.stop();
+
+	assertTrue (sent == COUNT);
+	assertTrue (received);
+}
+
+
 void SecureStreamSocketTest::testSendFileNonBlockingRefused()
 {
 	SecureServerSocket svs(0);
@@ -3291,6 +3329,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFile);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileLarge);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileRange);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileFromStartAfterRead);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFileNonBlockingRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testShutdownBidirectional);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testPeerHostNameTooLong);

@@ -54,6 +54,15 @@ class Net_API WebSocket: public StreamSocket
 	/// Please refer to the sendFrame() and receiveFrame() documentation
 	/// for non-blocking behavior.
 	///
+	/// sendFile() sends the file in blocks of up to 64 KB, each as a binary message
+	/// of one frame: the peer needs a buffer of that size for receiveFrame().
+	/// Nothing marks the end of the file for the peer. A non-blocking WebSocket
+	/// is supported also over a secure connection. If it has not sent the whole
+	/// file, a part of the next frame can already be sent: call sendFile() again,
+	/// with the offset increased and a count other than 0 reduced by the number
+	/// of bytes sent, before anything else is sent or the WebSocket is made blocking.
+	/// The file must not change until all of it is sent.
+	///
 	/// TCP_NODELAY is automatically enabled on the underlying socket
 	/// to prevent delays from Nagle's algorithm when sending small
 	/// WebSocket frames.

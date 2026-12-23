@@ -11,6 +11,8 @@
 #include "WebSocketTest.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "JoinGuard.h"
+#include "WriteFile.h"
 #include "Poco/Net/WebSocket.h"
 #include "Poco/Net/Socket.h"
 #include "Poco/Net/SocketStream.h"
@@ -32,13 +34,16 @@
 #include "Poco/Timespan.h"
 #include "Poco/Buffer.h"
 #include "Poco/Event.h"
+#include "Poco/FileStream.h"
 #include "Poco/Mutex.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/RefCountedObject.h"
+#include "Poco/TemporaryFile.h"
 #include <atomic>
 #include <cstring>
 #include <set>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -289,6 +294,33 @@ namespace
 	private:
 		UpgradeState::Ptr _pState;
 	};
+
+	[[nodiscard]] std::string numberedLines(std::size_t size)
+		/// Returns lines with increasing numbers, cut to the given size.
+	{
+		std::string content;
+		for (int i = 0; content.size() < size; ++i) content += std::to_string(i) + '\n';
+		content.resize(size);
+		return content;
+	}
+
+	[[nodiscard]] std::string receiveBinaryMessages(WebSocket& ws, std::size_t size)
+		/// Receives binary messages of one frame each until their payloads have the given size.
+		/// Another frame, an exception or the receive timeout ends it early.
+	{
+		Poco::Buffer<char> payloads(0);
+		try
+		{
+			int flags = WebSocket::FRAME_BINARY;
+			while (payloads.size() < size && ws.receiveFrame(payloads, flags) > 0 && flags == WebSocket::FRAME_BINARY)
+			{
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+		}
+		return std::string(payloads.begin(), payloads.size());
+	}
 
 	std::string maskedTextFrame(const std::string& payload)
 		/// Returns a text frame with the given payload of at most 125 bytes,
@@ -648,6 +680,92 @@ void WebSocketTest::testSocketStreamWritesBufferSizedFrames()
 	}
 	while (n > 0 && received.size() < payload.size());
 	assertEqual (payload, received);
+
+	ws.close();
+	server.stop();
+}
+
+
+void WebSocketTest::testSendFile()
+{
+	UpgradeState::Ptr pState = new UpgradeState;
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new UpgradeRequestHandlerFactory(pState), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	HTTPClientSession cs("127.0.0.1", ss.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	WebSocket ws(cs, request, response);
+	assertTrue (pState->upgraded.tryWait(10000));
+	const Poco::Timespan timeout(5, 0);
+	ws.setSendTimeout(timeout);
+	pState->pWebSocket->setReceiveTimeout(timeout);
+
+	const std::string content = numberedLines(100000);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+	Poco::FileInputStream istr(file.path());
+	constexpr std::streamoff OFFSET = 1000;
+	constexpr std::streamsize COUNT = 50000;
+
+	std::streamsize sent = -1;
+	std::string received;
+	{
+		Poco::Thread reader;
+		reader.startFunc([&pState, &received] { received = receiveBinaryMessages(*pState->pWebSocket, COUNT); });
+		const JoinGuard joinReader(reader);
+		sent = ws.sendFile(istr, OFFSET, COUNT);
+	}
+	assertTrue (sent == COUNT);
+	assertTrue (received == content.substr(OFFSET, COUNT));
+
+	ws.close();
+	server.stop();
+}
+
+
+void WebSocketTest::testSendFileNB()
+{
+	UpgradeState::Ptr pState = new UpgradeState;
+	Poco::Net::ServerSocket ss(0);
+	Poco::Net::HTTPServer server(new UpgradeRequestHandlerFactory(pState), ss, new Poco::Net::HTTPServerParams);
+	server.start();
+
+	HTTPClientSession cs("127.0.0.1", ss.address().port());
+	HTTPRequest request(HTTPRequest::HTTP_GET, "/ws", HTTPRequest::HTTP_1_1);
+	HTTPResponse response;
+	WebSocket ws(cs, request, response);
+	assertTrue (pState->upgraded.tryWait(10000));
+	const Poco::Timespan timeout(5, 0);
+	ws.setReceiveTimeout(timeout);
+	WebSocket& sender = *pState->pWebSocket;
+	sender.setBlocking(false);
+
+	const std::string content = numberedLines(8*1024*1024);
+	Poco::TemporaryFile file;
+	writeFile(file.path(), content);
+	Poco::FileInputStream istr(file.path());
+
+	// The peer does not read, so the socket is full in the middle of a frame.
+	std::streamoff offset = 0;
+	std::streamsize n = 0;
+	while ((n = sender.sendFile(istr, offset)) > 0) offset += n;
+	assertTrue (n == -1);
+
+	std::string received;
+	{
+		Poco::Thread reader;
+		reader.startFunc([&ws, &received, size = content.size()] { received = receiveBinaryMessages(ws, size); });
+		const JoinGuard joinReader(reader);
+		while (n != 0 && sender.poll(timeout, Socket::SELECT_WRITE))
+		{
+			n = sender.sendFile(istr, offset);
+			if (n > 0) offset += n;
+		}
+	}
+	assertTrue (offset == static_cast<std::streamoff>(content.size()));
+	assertTrue (received == content);
 
 	ws.close();
 	server.stop();
@@ -1463,6 +1581,8 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit_addTest(pSuite, WebSocketTest, testAbortConnection);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLarge);
 	CppUnit_addTest(pSuite, WebSocketTest, testSocketStreamWritesBufferSizedFrames);
+	CppUnit_addTest(pSuite, WebSocketTest, testSendFile);
+	CppUnit_addTest(pSuite, WebSocketTest, testSendFileNB);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLargeInOneFrame);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketNB);
 	CppUnit_addTest(pSuite, WebSocketTest, testBlockingThenNonBlockingReceive);
