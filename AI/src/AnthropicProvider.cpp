@@ -196,9 +196,9 @@ namespace
 			pText->set("text", content.extract<std::string>());
 			pContent->add(pText);
 		}
-		else if (pLast->isArray("content"))
+		else if (const Array::Ptr pBlocks = Poco::AI::MCP::Impl::arrayMember(pLast, "content"); !pBlocks.isNull())
 		{
-			for (const auto& block: *pLast->getArray("content")) pContent->add(block);
+			for (const auto& block: *pBlocks) pContent->add(block);
 		}
 		if (pContent->size() == 0) return pMessages;
 		const unsigned lastBlock = static_cast<unsigned>(pContent->size() - 1);
@@ -587,14 +587,11 @@ void AnthropicProvider::appendToolResult(Array& messages, const std::string& too
 	if (messages.size() > 0)
 	{
 		const Object::Ptr pLast = messages.getObject(static_cast<unsigned>(messages.size() - 1));
-		if (stringOf(pLast, "role") == "user" && pLast->isArray("content"))
+		Array::Ptr pLastContent = stringOf(pLast, "role") == "user" ? pLast->getArray("content") : Array::Ptr();
+		if (!pLastContent.isNull() && pLastContent->size() > 0 && stringOf(pLastContent->getObject(0), "type") == "tool_result")
 		{
-			Array::Ptr pLastContent = pLast->getArray("content");
-			if (pLastContent->size() > 0 && stringOf(pLastContent->getObject(0), "type") == "tool_result")
-			{
-				pLastContent->add(pToolResult);
-				return;
-			}
+			pLastContent->add(pToolResult);
+			return;
 		}
 	}
 	Array::Ptr pUserContent = new Array;

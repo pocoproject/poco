@@ -722,6 +722,17 @@ void AnthropicProviderTest::testCacheMarkers()
 	(void) provider.chat(thinking, ContentEventCallback(), cancellation);
 	Object::Ptr pThinking = parse(server.request())->getArray("messages")->getObject(1)->getArray("content")->getObject(0);
 	assertTrue(!pThinking->has("cache_control"));
+
+	// On the last block of a content that an application holds by value.
+	Array blocks;
+	blocks.add(parse("{\"type\":\"text\",\"text\":\"Rain?\"}"));
+	Object::Ptr pByValue = new Object;
+	pByValue->set("role", "user");
+	pByValue->set("content", blocks);
+	ChatRequest byValue;
+	byValue.messages.add(pByValue);
+	(void) provider.chat(byValue, ContentEventCallback(), cancellation);
+	assertTrue(parse(server.request())->getArray("messages")->getObject(0)->getArray("content")->getObject(0)->has("cache_control"));
 }
 
 
@@ -1127,6 +1138,16 @@ void AnthropicProviderTest::testAppendToolResult()
 	assertTrue(!pContent->getObject(0)->has("is_error"));
 	assertTrue(pContent->getObject(1)->getValue<bool>("is_error"));
 	assertEqual(std::string("{\"n\":1}"), pContent->getObject(2)->getArray("content")->getObject(0)->getValue<std::string>("text"));
+
+	// A message whose content an application holds by value stays as it is.
+	Object::Ptr pByValue = new Object;
+	pByValue->set("role", "user");
+	pByValue->set("content", *pContent);
+	Array others;
+	others.add(pByValue);
+	provider.appendToolResult(others, "id-4", first);
+	assertEqual(std::size_t(2), others.size());
+	assertEqual(std::string("id-4"), others.getObject(1)->getArray("content")->getObject(0)->getValue<std::string>("tool_use_id"));
 }
 
 

@@ -336,7 +336,7 @@ void HTTPClient::addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSO
 			const auto it = _paramHeaders.find(pParams->getValue<std::string>("name"));
 			if (it != _paramHeaders.end()) headers = it->second;
 		}
-		const Poco::JSON::Object::Ptr pArguments = pParams->isObject("arguments") ? pParams->getObject("arguments") : Poco::JSON::Object::Ptr();
+		const Poco::JSON::Object::Ptr pArguments = Poco::AI::MCP::Impl::objectMember(pParams, "arguments");
 		for (const ParamHeader& header: headers)
 		{
 			std::string text;

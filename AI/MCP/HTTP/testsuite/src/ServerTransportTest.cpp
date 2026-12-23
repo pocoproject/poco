@@ -2720,7 +2720,17 @@ void ServerTransportTest::testClientRoundTrip()
 	assertEqual(std::string("transport-server"), client.discover().serverInfo.name);
 	assertEqual(2u, static_cast<unsigned>(client.listTools().size()));
 	const Object::Ptr pArgs = parse("{\"message\":\"sunny\",\"region\":\" padded \",\"count\":7,\"nested\":{\"zone\":\"z\\u00fcrich\\nnorth\"}}");
-	const ToolResult result = client.callTool("m\xC3\xA9t\xC3\xA9o", pArgs);
+	ToolResult result = client.callTool("m\xC3\xA9t\xC3\xA9o", pArgs);
+	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
+	// So are those of an object in the arguments that is held by value.
+	Object::Ptr pByValue = new Object(*pArgs);
+	pByValue->set("nested", *pArgs->getObject("nested"));
+	result = client.callTool("m\xC3\xA9t\xC3\xA9o", pByValue);
+	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
+	Object::Ptr pParams = new Object;
+	pParams->set("name", "m\xC3\xA9t\xC3\xA9o");
+	pParams->set("arguments", *pArgs);
+	result = ToolResult::fromObject(client.call("tools/call", pParams));
 	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
 	try
 	{

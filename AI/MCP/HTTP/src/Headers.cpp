@@ -188,8 +188,7 @@ Poco::Dynamic::Var valueAt(const Poco::JSON::Object::Ptr& pArguments, const std:
 	Poco::JSON::Object::Ptr pObject = pArguments;
 	for (std::size_t i = 0; i + 1 < path.size(); ++i)
 	{
-		if (pObject.isNull() || !pObject->isObject(path[i])) return Poco::Dynamic::Var();
-		pObject = pObject->getObject(path[i]);
+		pObject = Poco::AI::MCP::Impl::objectMember(pObject, path[i]);
 	}
 	if (pObject.isNull() || path.empty()) return Poco::Dynamic::Var();
 	return pObject->get(path.back());

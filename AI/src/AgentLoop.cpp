@@ -14,6 +14,7 @@
 
 #include "Poco/AI/AgentLoop.h"
 #include "ProviderCall.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/String.h"
@@ -206,7 +207,7 @@ namespace
 			}
 			else if (type == "resource")
 			{
-				const Poco::JSON::Object::Ptr pResource = pBlock->getObject("resource");
+				const Poco::JSON::Object::Ptr pResource = Poco::AI::MCP::Impl::objectMember(pBlock, "resource");
 				if (!pResource.isNull() && pResource->has("text")) addOwnText(stringOf(pResource, "text"));
 				else addText(leftOut("resource " + stringOf(pResource, "uri"), stringOf(pResource, "mimeType"), stringOf(pResource, "blob").size()));
 			}

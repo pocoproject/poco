@@ -1042,12 +1042,16 @@ void AgentLoopTest::testResultLimits()
 		blob.uri = "file:///data.bin";
 		blob.mimeType = "application/octet-stream";
 		blob.blob = "AAAA";
+		// A block that a tool builds itself can hold its resource by value.
+		Object::Ptr pNotes = new Object;
+		pNotes->set("type", "resource");
+		pNotes->set("resource", *notes.toObject());
 		Poco::AI::MCP::ToolResult result;
 		result.addImage("aW1n", "image/png")
 			.addImage(std::string(100, 'A'), "image/png")
 			.addImage("Qk0=", "image/bmp")
 			.addAudio("YXU=", "audio/wav")
-			.addResource(notes)
+			.addContent(pNotes)
 			.addResource(blob)
 			.addResourceLink("file:///report.pdf", "report");
 		result.setStructuredContent(Poco::Dynamic::Var(std::string("fits")));
