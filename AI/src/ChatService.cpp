@@ -743,8 +743,8 @@ std::string ChatService::failureName(FailureCode code)
 	case FailureCode::PROVIDER_FAILED: return "provider_unreachable";
 	case FailureCode::NO_ANSWER: return "no_answer";
 	case FailureCode::ROUND_LIMIT: return "round_limit";
+	default: return std::string();
 	}
-	return std::string();
 }
 
 
@@ -762,8 +762,8 @@ std::string ChatService::stopReasonName(StopReason reason)
 	case StopReason::PAUSED: return "paused";
 	case StopReason::CANCELLED: return "cancelled";
 	case StopReason::FAILURE: return "failure";
+	default: return "unknown";
 	}
-	return "unknown";
 }
 
 
@@ -798,6 +798,8 @@ Poco::JSON::Object::Ptr ChatService::toJSON(const AgentEvent& event)
 	case AgentEvent::Type::DONE:
 		pEvent->set("type", "done");
 		pEvent->set("stopReason", stopReasonName(event.stopReason));
+		break;
+	default:
 		break;
 	}
 	return pEvent;
