@@ -94,9 +94,7 @@ public:
 		/// Registers the abort with cancellation, and sends the request, with
 		/// body unless it is empty. The abort is registered first, so that a
 		/// cancel ends the connect and the upload too, and over TLS the
-		/// handshake. Over TLS a cancel during the connect itself takes
-		/// effect when the connect ends, at the latest when the timeout
-		/// ends: a secure socket has no connection to shut down before.
+		/// handshake.
 		///
 		/// Throws Poco::IOException when the call is cancelled before it is
 		/// sent, a Poco::Net::NetException when the request does not go out
@@ -108,8 +106,7 @@ public:
 
 	void boundRead();
 		/// Before a read of the body: lets it wait no longer than until the
-		/// deadline, if there is one. An abort does not end a read that waits
-		/// on every platform; see SocketImpl::abortConnection().
+		/// deadline, if there is one.
 
 	[[nodiscard]] const Poco::Net::HTTPResponse& response() const;
 		/// The response, once received.

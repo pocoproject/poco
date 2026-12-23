@@ -176,7 +176,8 @@ public:
 		/// InvalidSocketException. It never reaches a native socket
 		/// opened later, unless this object reconnected. This does not
 		/// hold for SecureServerSocketImpl, which does not forward the
-		/// shutdown functions.
+		/// shutdown functions. On Windows, of these functions only
+		/// abortConnection() ends a call that already waits.
 
 	[[nodiscard]] virtual poco_socket_t releaseSocket();
 		/// Returns the native socket and detaches it from this
