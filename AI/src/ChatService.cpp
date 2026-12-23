@@ -248,6 +248,47 @@ namespace
 }
 
 
+class ChatService::TurnGuard
+	/// Keeps a turn among those that can be cancelled.
+{
+public:
+	TurnGuard() = delete;
+	POCO_NODISCARD_CTOR TurnGuard(ChatService& service, const Turn& turn);
+	~TurnGuard();
+
+	TurnGuard(const TurnGuard&) = delete;
+	TurnGuard(TurnGuard&&) = delete;
+	TurnGuard& operator = (const TurnGuard&) = delete;
+	TurnGuard& operator = (TurnGuard&&) = delete;
+
+private:
+	ChatService& _service;
+	std::list<Turn>::const_iterator _turn;
+};
+
+
+ChatService::TurnGuard::TurnGuard(ChatService& service, const Turn& turn):
+	_service(service)
+{
+	Poco::FastMutex::ScopedLock lock(_service._turnsMutex);
+	_turn = _service._turns.insert(_service._turns.end(), turn);
+}
+
+
+ChatService::TurnGuard::~TurnGuard()
+{
+	try
+	{
+		Poco::FastMutex::ScopedLock lock(_service._turnsMutex);
+		_service._turns.erase(_turn);
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
+}
+
+
 struct ChatService::Answer
 	/// What came of a question for the models of a provider.
 {
@@ -334,29 +375,21 @@ ChatService::ChatService(std::shared_ptr<ToolRegistry> pTools, const ChatSetting
 
 ChatService::~ChatService()
 {
-	cancelAll();
+	try
+	{
+		cancelAll();
+	}
+	catch (...)
+	{
+		poco_unexpected();
+	}
 }
 
 
 void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Identity& user, const std::string& chatId, const EventSink& onEvent, std::shared_ptr<Cancellation> pCancellation)
 {
 	if (pCancellation == nullptr) pCancellation = std::make_shared<Cancellation>();
-	std::list<Turn>::const_iterator turn;
-	{
-		Poco::FastMutex::ScopedLock lock(_turnsMutex);
-		turn = _turns.insert(_turns.end(), Turn{user.principal, chatId, pCancellation});
-	}
-	struct Deregistration
-	{
-		ChatService& service;
-		const std::list<Turn>::const_iterator turn;
-
-		~Deregistration()
-		{
-			Poco::FastMutex::ScopedLock lock(service._turnsMutex);
-			service._turns.erase(turn);
-		}
-	} deregistration{*this, turn};
+	const TurnGuard guard(*this, Turn{user.principal, chatId, pCancellation});
 
 	const auto refuse = [&onEvent, &pCancellation](const std::string& content, const std::string& detail = std::string())
 	{

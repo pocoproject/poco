@@ -347,6 +347,7 @@ private:
 		std::shared_ptr<Cancellation> pCancellation;
 	};
 
+	class TurnGuard;
 	struct Answer;
 	struct Question;
 	class QuestionGuard;

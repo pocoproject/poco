@@ -26,6 +26,7 @@
 #include "Poco/JSON/Handler.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSONString.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Mutex.h"
 #include "Poco/Event.h"
 #include "Poco/Runnable.h"
@@ -590,10 +591,7 @@ namespace
 			}
 		}
 
-		~Heartbeat() override
-		{
-			stop();
-		}
+		~Heartbeat() override;
 
 		void stop()
 		{
@@ -634,6 +632,19 @@ namespace
 		Poco::Thread _thread;
 		bool _stopped = false;
 	};
+
+
+	Heartbeat::~Heartbeat()
+	{
+		try
+		{
+			stop();
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
 }
 
 
