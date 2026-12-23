@@ -86,6 +86,8 @@ struct OAuthClient::Flow
 	std::optional<Poco::Clock> deadline;
 		/// When a renewal must be done. An authorization has none, as it
 		/// takes as long as its user takes: each of its requests has its own.
+	std::string metadataURL;
+		/// The URL that gave the resource metadata.
 	Server server;
 	std::string resource;
 		/// The resource the token is for.
@@ -865,6 +867,7 @@ void OAuthClient::setTokens(const Tokens& tokens)
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	++_generation;
 	hold(tokens);
+	if (!tokens.resourceMetadataURL.empty()) _metadataURL = tokens.resourceMetadataURL;
 	_requestedScopes = words(tokens.scope);
 	// Nothing is known of what the server made of these.
 	_refreshed.clear();
@@ -1045,9 +1048,7 @@ void OAuthClient::renew()
 		}
 		const Poco::FastMutex::ScopedLock flowLock(_flowMutex, std::adopt_lock);
 		if (!isNeeded()) return;
-		Challenge remembered;
-		remembered.resourceMetadata = _resourceMetadata;
-		const Held held = discover(flow, remembered, std::string());
+		const Held held = discover(flow, Challenge(), std::string());
 		if (!held.tokens.refreshToken.empty()) (void) refresh(flow, registration(flow, std::string()), held.tokens);
 	}
 	catch (const std::exception&)
@@ -1077,7 +1078,6 @@ OAuthClient::Held OAuthClient::discover(Flow& flow, const Challenge& challenge, 
 {
 	// The server names its authorization server, and what it is itself.
 	const Poco::JSON::Object::Ptr pResource = resourceMetadata(flow, challenge);
-	_resourceMetadata = challenge.resourceMetadata;
 	const std::vector<std::string> issuers = strings(pResource, "authorization_servers");
 	if (issuers.empty())
 	{
@@ -1125,6 +1125,7 @@ OAuthClient::Held OAuthClient::heldFor(const Flow& flow, const std::string& refu
 		_refreshed.clear();
 	}
 	if (!_registered.issuer.empty() && _registered.issuer != flow.server.issuer) _registered = Registration();
+	_metadataURL = flow.metadataURL;
 	Held held;
 	held.tokens = _tokens;
 	held.requestedScopes = _requestedScopes;
@@ -1145,8 +1146,15 @@ std::string OAuthClient::scopesFor(const std::vector<std::string>& requested, co
 }
 
 
-Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Challenge& challenge)
+Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(Flow& flow, const Challenge& challenge) const
 {
+	std::string last;
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		last = _metadataURL;
+	}
+	const auto isLast = [&last](const Poco::URI& uri) { return uri.toString() == last; };
+
 	// From the URL the server names, or else from the well-known URL for the
 	// path and the query of the endpoint (RFC 9728, section 3.1), then from
 	// that without the query, which may not name a resource, and then from
@@ -1161,6 +1169,8 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Ch
 	{
 		const bool hasPath = pathOf(_endpoint) != "/";
 		Poco::URI wellKnown(_endpoint);
+		// No request has it, and the tokens must not have the password in it.
+		wellKnown.setUserInfo(std::string());
 		wellKnown.setFragment(std::string());
 		wellKnown.setRawPath(hasPath ? WELL_KNOWN_RESOURCE_PATH + _endpoint.getRawPath() : WELL_KNOWN_RESOURCE_PATH);
 		candidates.push_back(wellKnown);
@@ -1175,6 +1185,16 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Ch
 			candidates.push_back(wellKnown);
 		}
 	}
+	if (flow.deadline && !last.empty())
+	{
+		// No answer of the server names a URL for a renewal. The one that gave
+		// the metadata the last time has that of the resource the tokens are
+		// for. If it is no well-known URL, the server had named it, and may
+		// have the metadata of another resource at those.
+		const auto it = std::ranges::find_if(candidates, isLast);
+		if (it != candidates.end()) std::rotate(candidates.begin(), it, it + 1);
+		else candidates = {locate(last, "The resource metadata URL of the tokens")};
+	}
 	Misses misses;
 	for (const Poco::URI& candidate: candidates)
 	{
@@ -1182,7 +1202,7 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Ch
 		// The URL that gave the metadata the last time will have it again. The
 		// next one may have that of another resource, for which the refresh
 		// token the client has is not good.
-		if (misses.passing && candidate == _metadataURL && !tokens().refreshToken.empty()) break;
+		if (misses.passing && isLast(candidate) && !tokens().refreshToken.empty()) break;
 		if (pMetadata == nullptr) continue;
 
 		// A token is asked for the resource the metadata names: metadata for
@@ -1205,7 +1225,7 @@ Poco::JSON::Object::Ptr OAuthClient::resourceMetadata(const Flow& flow, const Ch
 				throw OAuthException("The metadata of the MCP server is for another resource", shown(named));
 			}
 		}
-		_metadataURL = candidate;
+		flow.metadataURL = candidate.toString();
 		return pMetadata;
 	}
 	throw OAuthException("Cannot read the protected resource metadata of the MCP server", misses.text);
@@ -1524,6 +1544,7 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 		throw OAuthException("The authorization server issued no token", failure(answer));
 	}
 	Tokens tokens = issuedTokens(pTokens, flow.server.issuer, scope);
+	tokens.resourceMetadataURL = flow.metadataURL;
 
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	requireCurrent(flow);

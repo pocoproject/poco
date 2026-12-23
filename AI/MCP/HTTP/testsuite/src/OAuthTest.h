@@ -108,6 +108,10 @@ public:
 	void testRenewalFails();
 	void testRenewalAfterFailure();
 	void testRenewalMetadata();
+	void testRenewalMetadataMoved();
+	void testRenewalInLaterRun();
+	void testMetadataUnavailableInLaterRun();
+	void testMetadataURLOfTokens();
 	void testRenewalOtherServer();
 	void testRenewalDeadline();
 	void testRenewalDuringSignIn();

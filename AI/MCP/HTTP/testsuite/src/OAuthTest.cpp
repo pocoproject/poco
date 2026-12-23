@@ -145,6 +145,9 @@ namespace
 		std::vector<std::string> resourceMetadataPaths = {"/.well-known/oauth-protected-resource/mcp"};
 		std::string resource;
 			/// The resource of the resource metadata; the endpoint when empty.
+		std::map<std::string, std::string> resources;
+			/// The resource by the path of the resource metadata, in place of
+			/// that one.
 		std::string issuerOfMetadata;
 			/// The issuer the server metadata names; the issuer when empty.
 		std::string authorizationServer;
@@ -456,13 +459,8 @@ namespace
 			}
 		}
 
-		std::string resourceMetadata() const
-		{
-			std::string json = "{\"authorization_servers\":[\"" + (settings.authorizationServer.empty() ? issuer() : settings.authorizationServer) + "\"]";
-			if (settings.namesResource) json += ",\"resource\":\"" + (settings.resource.empty() ? endpoint() : settings.resource) + "\"";
-			if (!settings.scopesSupported.empty()) json += ",\"scopes_supported\":" + settings.scopesSupported;
-			return json + "}";
-		}
+		[[nodiscard]] std::string resourceMetadata(const std::string& path) const;
+			/// The resource metadata at a path. Called with mutex locked.
 
 		std::string serverMetadata() const
 		{
@@ -508,7 +506,7 @@ namespace
 					fetched.push_back(request.getURI());
 					for (const std::string& served: settings.resourceMetadataPaths)
 					{
-						if (path == served || request.getURI() == served) json = resourceMetadata();
+						if (path == served || request.getURI() == served) json = resourceMetadata(served);
 					}
 					for (const std::string& served: settings.metadataPaths)
 					{
@@ -620,6 +618,12 @@ namespace
 					send(response, settings.refreshStatus, "{\"error\":\"" + settings.refreshError + "\"}");
 					return;
 				}
+				// And for its resource (RFC 8707, section 2.2).
+				if (fields["resource"] != it->second["resource"])
+				{
+					send(response, 400, "{\"error\":\"invalid_target\"}");
+					return;
+				}
 				scope = it->second["scope"];
 			}
 			else
@@ -639,7 +643,7 @@ namespace
 			if (settings.refreshTokens && (offlineAccess || !settings.offlineAccessOnly))
 			{
 				const std::string refreshToken = "refresh-" + std::to_string(_issued);
-				_refreshTokens[refreshToken] = Fields{{"client_id", client}, {"scope", scope}};
+				_refreshTokens[refreshToken] = Fields{{"client_id", client}, {"scope", scope}, {"resource", fields["resource"]}};
 				json += ",\"refresh_token\":\"" + refreshToken + "\"";
 			}
 			send(response, 200, json + "}");
@@ -710,7 +714,7 @@ namespace
 		std::map<std::string, Fields> _codes;
 		std::map<std::string, std::string> _tokens;
 		std::map<std::string, Fields> _refreshTokens;
-			/// The client id and the scope of each refresh token.
+			/// The client id, the scope and the resource of each refresh token.
 		int _issued = 0;
 	};
 
@@ -719,6 +723,17 @@ namespace
 	{
 		Poco::FastMutex::ScopedLock lock(mutex);
 		_clients[clientId] = std::string();
+	}
+
+
+	std::string AuthorizationHost::resourceMetadata(const std::string& path) const
+	{
+		std::string resource = settings.resource.empty() ? endpoint() : settings.resource;
+		if (settings.resources.contains(path)) resource = settings.resources.at(path);
+		std::string json = "{\"authorization_servers\":[\"" + (settings.authorizationServer.empty() ? issuer() : settings.authorizationServer) + "\"]";
+		if (settings.namesResource) json += ",\"resource\":\"" + resource + "\"";
+		if (!settings.scopesSupported.empty()) json += ",\"scopes_supported\":" + settings.scopesSupported;
+		return json + "}";
 	}
 
 
@@ -788,6 +803,17 @@ namespace
 		pOAuth->authorize(401, "Bearer scope=\"read\"");
 		expire(*pOAuth);
 		return pOAuth;
+	}
+
+
+	[[nodiscard]] std::shared_ptr<OAuthClient> laterClient(AuthorizationHost& host, const OAuthClient& client)
+		/// The client of a later run, with what the application has kept of
+		/// another one.
+	{
+		const std::shared_ptr<OAuthClient> pLater = host.oauth();
+		pLater->setTokens(client.tokens());
+		pLater->setRegisteredClient(client.registeredClient());
+		return pLater;
 	}
 
 
@@ -3738,6 +3764,7 @@ void OAuthTest::testResourceOfEndpoint()
 	Poco::FastMutex::ScopedLock lock(host.mutex);
 	assertEqual(host.endpoint(), host.authorizations[0]["resource"]);
 	assertEqual(host.endpoint(), host.tokenRequests[0]["resource"]);
+	assertEqual(host.base() + "/.well-known/oauth-protected-resource/mcp?key=secret", oauth.tokens().resourceMetadataURL);
 }
 
 
@@ -4316,23 +4343,166 @@ void OAuthTest::testRenewalMetadata()
 	assertEqual(std::size_t(1), client.listTools().size());
 	expire(*pOAuth);
 	assertEqual(std::size_t(1), client.listTools().size());
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(3), host.bearers.size());
+		assertEqual(std::string("token-2"), host.bearers.back());
+	}
+
+	// Tokens that come without that URL do not make it forget.
+	OAuthClient::Tokens tokens = pOAuth->tokens();
+	tokens.resourceMetadataURL.clear();
+	pOAuth->setTokens(tokens);
+	expire(*pOAuth);
+	assertEqual(std::size_t(1), client.listTools().size());
 	Poco::FastMutex::ScopedLock lock(host.mutex);
-	assertEqual(std::size_t(3), host.bearers.size());
-	assertEqual(std::string("token-2"), host.bearers.back());
+	assertEqual(std::size_t(4), host.bearers.size());
+	assertEqual(std::string("token-3"), host.bearers.back());
+}
+
+
+void OAuthTest::testRenewalMetadataMoved()
+{
+	// The server moves its metadata to another well-known URL.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	AuthorizationHost host;
+	host.set([&wellKnown](Settings& settings) { settings.resourceMetadataPaths = {wellKnown}; });
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
+	assertEqual(host.base() + wellKnown, pOAuth->tokens().resourceMetadataURL);
+	host.set([&wellKnown](Settings& settings) { settings.resourceMetadataPaths = {wellKnown + "/mcp"}; });
+	pOAuth->renew();
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+	assertEqual(host.base() + wellKnown + "/mcp", pOAuth->tokens().resourceMetadataURL);
+}
+
+
+void OAuthTest::testRenewalInLaterRun()
+{
+	// The server names the URL of its metadata, and has the metadata of
+	// another resource at a well-known URL: the client of a later run renews
+	// the tokens for the resource they are for.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	struct Case
+	{
+		std::string named;
+		std::string other;
+	};
+	const Case cases[] = {
+		{"/metadata", wellKnown},
+		{wellKnown, wellKnown + "/mcp"}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&host, &testCase](Settings& settings)
+		{
+			settings.refreshTokens = true;
+			settings.resourceMetadataPaths = {testCase.named, testCase.other};
+			settings.resources[testCase.other] = host.base();
+		});
+		const std::string url = host.base() + testCase.named;
+		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+		pOAuth->authorize(401, "Bearer resource_metadata=\"" + url + "\"");
+		assertEqual(url, pOAuth->tokens().resourceMetadataURL);
+		expire(*pOAuth);
+		const std::shared_ptr<OAuthClient> pLater = laterClient(host, *pOAuth);
+		pLater->renew();
+		assertEqual(std::string("token-2"), pLater->accessToken());
+		assertEqual(url, pLater->tokens().resourceMetadataURL);
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(host.endpoint(), host.tokenRequests.back()["resource"]);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+}
+
+
+void OAuthTest::testMetadataUnavailableInLaterRun()
+{
+	// The first well-known URL gave the metadata, and is out of order in the
+	// later run, while the next one has that of another resource: the client
+	// does not use its refresh token for that one, neither in a renewal nor in
+	// an authorization, and refreshes when the first one is back.
+	const std::string wellKnown("/.well-known/oauth-protected-resource");
+	const std::string challenge("Bearer scope=\"read\"");
+	AuthorizationHost host;
+	host.set([&host, &wellKnown](Settings& settings)
+	{
+		settings.resourceMetadataPaths = {wellKnown + "/mcp", wellKnown};
+		settings.resources[wellKnown] = host.base();
+	});
+	const std::shared_ptr<OAuthClient> pLater = laterClient(host, *expiredClient(host));
+	host.set([&wellKnown](Settings& settings) { settings.metadataStatus[wellKnown + "/mcp"] = 503; });
+	pLater->renew();
+	try
+	{
+		pLater->authorize(401, challenge);
+		fail("the metadata of another resource must not be used");
+	}
+	catch (const OAuthException&)
+	{
+	}
+	assertEqual(std::string("refresh-1"), pLater->tokens().refreshToken);
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.tokenRequests.size());
+	}
+
+	host.set([](Settings& settings) { settings.metadataStatus.clear(); });
+	pLater->authorize(401, challenge);
+	assertEqual(std::string("token-2"), pLater->accessToken());
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(host.endpoint(), host.tokenRequests.back()["resource"]);
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
+void OAuthTest::testMetadataURLOfTokens()
+{
+	// The client goes to the URL that comes with its tokens where it would go
+	// for the server. With another one the renewal fails, and leaves the
+	// tokens.
+	struct Case
+	{
+		std::string url;
+		std::vector<std::string> hosts;
+	};
+	const Case cases[] = {
+		{"https://192.0.2.1/metadata", {"192.0.2.1"}},
+		{"http://192.0.2.1/metadata", {}},
+		{"https://127.0.0.1/metadata", {}},
+		{"https://10.0.0.1/metadata", {}},
+		{"https://192.0.2.1/%zz", {}},
+		{"metadata", {}}
+	};
+	for (const Case& testCase: cases)
+	{
+		std::vector<std::string> hosts;
+		OAuthClient client(Poco::URI(REMOTE_ENDPOINT), recording(hosts), [](const std::string&) { return std::string(); });
+		OAuthClient::Tokens tokens;
+		tokens.refreshToken = "refresh";
+		tokens.issuer = "https://192.0.2.1";
+		tokens.resourceMetadataURL = testCase.url;
+		client.setTokens(tokens);
+		client.renew();
+		if (hosts != testCase.hosts) fail("the renewal with the metadata URL " + testCase.url);
+		assertEqual(std::string("refresh"), client.tokens().refreshToken);
+	}
 }
 
 
 void OAuthTest::testRenewalOtherServer()
 {
-	// A client that is given its tokens after a restart does not know which URL
-	// had the metadata. The first one is out of order, and the next one names
+	// A client that is given tokens without the URL that had the metadata does
+	// not know it. The first one is out of order, and the next one names
 	// another authorization server: the renewal leaves the tokens and the
 	// client id, which are good again when the first one is back.
 	const std::string wellKnown("/.well-known/oauth-protected-resource");
 	AuthorizationHost host;
 	const std::shared_ptr<OAuthClient> pFirst = expiredClient(host);
 	const std::shared_ptr<OAuthClient> pLater = host.oauth();
-	pLater->setTokens(pFirst->tokens());
+	OAuthClient::Tokens tokens = pFirst->tokens();
+	tokens.resourceMetadataURL.clear();
+	pLater->setTokens(tokens);
 	pLater->setRegisteredClient(pFirst->registeredClient());
 	host.set([&wellKnown](Settings& settings)
 	{
@@ -4692,6 +4862,10 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalFails);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalAfterFailure);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadata);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalMetadataMoved);
+	CppUnit_addTest(pSuite, OAuthTest, testRenewalInLaterRun);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataUnavailableInLaterRun);
+	CppUnit_addTest(pSuite, OAuthTest, testMetadataURLOfTokens);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalOtherServer);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalDeadline);
 	CppUnit_addTest(pSuite, OAuthTest, testRenewalDuringSignIn);

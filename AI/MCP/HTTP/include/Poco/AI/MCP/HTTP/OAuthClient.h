@@ -60,10 +60,10 @@ class AIMCPHTTP_API OAuthClient
 	///   - It reads the protected resource metadata of the server (RFC
 	///     9728), from the URL the WWW-Authenticate header of the answer
 	///     names, or else from the well-known URLs of the endpoint, first
-	///     the one with its query. If the URL that gave this client the
-	///     metadata before is out of order, and the client has a refresh
-	///     token, the authorization ends and leaves it: the next URL may
-	///     have the metadata of another resource. After forget(), or
+	///     the one with its query. If the URL that gave the metadata before
+	///     (Tokens::resourceMetadataURL) is out of order, and the client has
+	///     a refresh token, the authorization ends and leaves it: the next
+	///     URL may have the metadata of another resource. After forget(), or
 	///     without a refresh token, the client goes on to that URL. The
 	///     resource the metadata names must be the endpoint, or one it lies
 	///     under, with no parameter in its query that the endpoint lacks.
@@ -132,10 +132,10 @@ class AIMCPHTTP_API OAuthClient
 	///
 	/// The tokens are kept in memory, and so is the client id the client got
 	/// by registering itself. An application that keeps them longer reads
-	/// them with tokens() and registeredClient(), and gives them back with
-	/// setTokens() and setRegisteredClient(): a refresh token is good for the
-	/// client id it was issued to only. Tokens are secrets, and so is the
-	/// secret of a client.
+	/// them with tokens() and registeredClient(), and gives them back, with
+	/// all their members, with setTokens() and setRegisteredClient(): a
+	/// refresh token is good for the client id it was issued to only. Tokens
+	/// are secrets, and so is the secret of a client.
 	///
 	/// A client serves one MCP endpoint. Its methods may be called from any
 	/// thread; one authorization or renewal runs at a time, and a request
@@ -209,6 +209,12 @@ public:
 
 		bool expiring = false;
 			/// Whether the authorization server said when the token expires.
+
+		std::string resourceMetadataURL = {};
+			/// The URL that gave the protected resource metadata of the MCP
+			/// server when the client got the tokens; empty if it is not
+			/// known. It may have the query of the endpoint, and so a key
+			/// that is part of it.
 	};
 
 	struct Params
@@ -339,6 +345,12 @@ public:
 		/// authorization server that is out of order does not hold up every
 		/// request.
 		///
+		/// The client reads the resource metadata from the URL that gave it
+		/// before (Tokens::resourceMetadataURL), so that it renews the token
+		/// for the resource it was issued for. If that is a well-known URL of
+		/// the endpoint, and does not have the metadata, the client goes on
+		/// to the others.
+		///
 		/// The renewal as a whole takes no longer than Params::timeout, with
 		/// the wait for an authorization or a renewal that another thread
 		/// has begun.
@@ -360,6 +372,14 @@ public:
 		/// with the authorization server that is its issuer, and with no
 		/// other: tokens without their issuer are not refreshed. Ends an
 		/// authorization or a renewal that has begun.
+		///
+		/// The client takes the resourceMetadataURL of the tokens as the URL
+		/// that gave it the resource metadata before. The rules for the URLs a
+		/// server names hold for it: a renewal with a URL the client must not
+		/// go to fails, and leaves the tokens. For tokens without that URL,
+		/// the client goes to the one that gave it the metadata the last time,
+		/// or else to the well-known URLs, where it may find the metadata of
+		/// another resource, for which the refresh token is not good.
 
 	[[nodiscard]] Registration registeredClient() const;
 		/// Returns the client id the client got by registering itself with
@@ -404,7 +424,8 @@ private:
 		/// Finds the authorization server, the resource and the scopes, and
 		/// sets them in the flow. Returns what the client has for that
 		/// server.
-	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(const Flow& flow, const Challenge& challenge);
+	[[nodiscard]] Poco::JSON::Object::Ptr resourceMetadata(Flow& flow, const Challenge& challenge) const;
+		/// Reads the metadata of the server, and sets its URL in the flow.
 	[[nodiscard]] Server serverMetadata(const Flow& flow, const std::string& issuer) const;
 	void requireCurrent(const Flow& flow) const;
 		/// Throws if forget(), setTokens() or setRegisteredClient() has been
@@ -433,12 +454,9 @@ private:
 	const AuthorizationHandler _handler;
 	mutable Poco::FastMutex _mutex;
 	Poco::FastMutex _flowMutex;
-	std::string _resourceMetadata;
-		/// Where the server last said its resource metadata is; empty for the
-		/// well-known URLs. Used with _flowMutex locked.
-	Poco::URI _metadataURL;
-		/// The URL that gave the resource metadata the last time. Used with
-		/// _flowMutex locked.
+	std::string _metadataURL;
+		/// The URL that gave the resource metadata the last time, or that
+		/// came with the tokens of the application; empty for none.
 	Poco::UInt64 _generation = 0;
 		/// Counts what the application changes. An authorization or a renewal
 		/// keeps its result only if the count is still that of its beginning.
