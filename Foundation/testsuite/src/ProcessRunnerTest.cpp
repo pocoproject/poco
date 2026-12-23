@@ -828,6 +828,51 @@ void ProcessRunnerTest::testErrorIsCopy()
 }
 
 
+void ProcessRunnerTest::testResultOfNewRun()
+{
+#if POCO_OS != POCO_OS_ANDROID
+	const TemporaryFile ready;
+	ProcessRunner pr(testApp(), {"-wait-break", ready.path()}, "", ProcessRunner::NO_OUT | PROCESS_NEW_GROUP, 10, false, {});
+	assertEqual (-1, pr.result());
+	for (int i = 0; i < 2; ++i)
+	{
+		pr.start();
+		assertTrue (CppUnit::waitForCondition([&ready] { return ready.exists(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+		assertEqual (-1, pr.result());
+		pr.stop();
+		assertEqual (42, pr.result());
+		File(ready.path()).remove();
+	}
+#endif
+}
+
+
+void ProcessRunnerTest::testResultOfFailedStart()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID)
+	TemporaryFile command;
+	File(File(testApp()).getExecutablePath()).linkTo(command.path());
+	const TemporaryFile ready;
+	ProcessRunner pr(command.path(), {"-wait-break", ready.path()}, "", ProcessRunner::NO_OUT, 10, false, {});
+	pr.start();
+	assertTrue (CppUnit::waitForCondition([&ready] { return ready.exists(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+	pr.stop();
+	assertEqual (42, pr.result());
+
+	command.remove();
+	try
+	{
+		pr.start();
+		failmsg("ProcessRunner should throw an exception.");
+	}
+	catch (const Poco::FileNotFoundException&)
+	{
+	}
+	assertEqual (-1, pr.result());
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -854,6 +899,8 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedStart);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedRun);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testErrorIsCopy);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testResultOfNewRun);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testResultOfFailedStart);
 
 	return pSuite;
 }

@@ -467,6 +467,7 @@ void ProcessRunner::start()
 				Poco::FastMutex::ScopedLock l(_mutex);
 				_error.clear();
 			}
+			_rc = RESULT_UNKNOWN;
 
 			std::string execPath = File(_cmd).getExecutablePath();
 			if (execPath.empty())
