@@ -91,10 +91,13 @@ public:
 		/// Registers the tools of every server under the names of the naming
 		/// and returns how many it registered. A tool is skipped when its name
 		/// is not 1 to 64 characters from A-Z, a-z, 0-9, '_' and '-', which the
-		/// model APIs refuse, or when the registry has a tool of that name;
-		/// each skipped tool is added to pSkipped, if given, with its server
-		/// and the reason, naming the owner of the name when it is a server
-		/// of this host.
+		/// model APIs refuse, or when the registry has a tool of that name.
+		/// With prefixed names it is skipped as well when the name begins with
+		/// the longer label of another server, as a tool "b_c" of the server
+		/// "a" does beside a server "a_b": it would pass for a tool of that
+		/// one. Each skipped tool is added to pSkipped, if given, with its
+		/// server and the reason, naming the owner of the name when it is a
+		/// server of this host.
 
 	[[nodiscard]] const std::map<std::string, std::string>& toolOwners() const;
 		/// Returns the label of the server of every tool registerInto() registered.

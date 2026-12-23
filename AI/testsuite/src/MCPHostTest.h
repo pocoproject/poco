@@ -30,6 +30,7 @@ public:
 	void testDuplicateLabel();
 	void testServerWithoutTools();
 	void testPrefixedNames();
+	void testPrefixOfAnotherServer();
 	void testCancelledRunCallsNoTool();
 	void testCancelWhileServerIsBusy();
 	void testFailedCallFreesServer();

@@ -400,6 +400,49 @@ void MCPHostTest::testPrefixedNames()
 }
 
 
+void MCPHostTest::testPrefixOfAnotherServer()
+{
+	// A server cannot offer a tool under a name that is one of a server with a
+	// longer label, whether that one has the tool or not.
+	const auto answer = [](const std::string& text)
+	{
+		return [text](const Object::Ptr&) { ToolResult result; result.addText(text); return result; };
+	};
+	Server first;
+	first.registerTool("hub_create", "Creates.", nullptr, answer("first"));
+	first.registerTool("hub_delete", "Deletes.", nullptr, answer("first"));
+	first.registerTool("status", "Tells.", nullptr, answer("first"));
+	Server second;
+	second.registerTool("create", "Creates.", nullptr, answer("second"));
+	TestHTTPHost firstHost(first);
+	firstHost.start();
+	TestHTTPHost secondHost(second);
+	secondHost.start();
+
+	MCPHost mcpHost;
+	mcpHost.setNaming(MCPHost::Naming::PREFIXED);
+	mcpHost.addServer("git", std::make_unique<HTTPClient>(Poco::URI(firstHost.url())));
+	mcpHost.addServer("git hub", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
+	ToolRegistry registry;
+	std::vector<std::string> skipped;
+	assertEqual(std::size_t(2), mcpHost.registerInto(registry, &skipped));
+	assertEqual(std::string("git hub"), mcpHost.toolOwners().at("git_hub_create"));
+	assertEqual(std::string("second"), firstText(registry.executeTool("git_hub_create", nullptr)));
+	assertEqual(std::string("git"), mcpHost.toolOwners().at("git_status"));
+	assertEqual(2u, static_cast<unsigned>(skipped.size()));
+	assertEqual(std::string("git: git_hub_create (the name begins with the label of git hub)"), skipped[0]);
+	assertEqual(std::string("git: git_hub_delete (the name begins with the label of git hub)"), skipped[1]);
+
+	// A name as the server gives it has no label.
+	MCPHost remoteNames;
+	remoteNames.addServer("a", std::make_unique<HTTPClient>(Poco::URI(firstHost.url())));
+	remoteNames.addServer("hub", std::make_unique<HTTPClient>(Poco::URI(secondHost.url())));
+	ToolRegistry other;
+	assertEqual(std::size_t(4), remoteNames.registerInto(other));
+	assertEqual(std::string("a"), remoteNames.toolOwners().at("hub_create"));
+}
+
+
 void MCPHostTest::testCancelledRunCallsNoTool()
 {
 	// A tool of a run that is cancelled is not called on its server.
@@ -629,6 +672,7 @@ CppUnit::Test* MCPHostTest::suite()
 	CppUnit_addTest(pSuite, MCPHostTest, testDuplicateLabel);
 	CppUnit_addTest(pSuite, MCPHostTest, testServerWithoutTools);
 	CppUnit_addTest(pSuite, MCPHostTest, testPrefixedNames);
+	CppUnit_addTest(pSuite, MCPHostTest, testPrefixOfAnotherServer);
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelledRunCallsNoTool);
 	CppUnit_addTest(pSuite, MCPHostTest, testCancelWhileServerIsBusy);
 	CppUnit_addTest(pSuite, MCPHostTest, testFailedCallFreesServer);

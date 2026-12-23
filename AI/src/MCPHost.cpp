@@ -140,6 +140,17 @@ std::size_t MCPHost::registerInto(ToolRegistry& registry, std::vector<std::strin
 				if (pSkipped != nullptr) pSkipped->push_back(pConnection->label + ": " + name + " (a name the model APIs refuse)");
 				continue;
 			}
+			// "a_b_c" is the tool c of the server a_b, not b_c of a server a.
+			const auto other = std::ranges::find_if(_connections,
+				[this, &pConnection, &name](const auto& pOther)
+				{
+					return _naming == Naming::PREFIXED && pOther->label.size() > pConnection->label.size() && name.starts_with(usable(pOther->label) + "_");
+				});
+			if (other != _connections.end())
+			{
+				if (pSkipped != nullptr) pSkipped->push_back(pConnection->label + ": " + name + " (the name begins with the label of " + (*other)->label + ")");
+				continue;
+			}
 			Poco::AI::MCP::Tool tool(remote);
 			tool.name = name;
 			const std::shared_ptr<Connection> pBound = pConnection;
