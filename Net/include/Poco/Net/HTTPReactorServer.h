@@ -132,11 +132,6 @@ public:
 		/// Returns the number of requests that wait for a handler thread, see
 		/// HTTPServerParams::setMaxQueuedRequests(). Refused requests are not logged.
 
-	[[noreturn]] void onError(const Poco::Exception& ex);
-		/// Rethrows ex preserving its dynamic type, so callers up the stack can
-		/// classify the failure. Called in the receive callback, so this
-		/// propagates into TCPReactorServerConnection::onRead() or onWritable().
-
 	void sendErrorResponse(HTTPSession& session, HTTPResponse::HTTPStatus status);
 
 private:
@@ -160,11 +155,10 @@ private:
 		/// the response or the server parameters do not keep it alive, no
 		/// further request is handled: the connection ends through
 		/// TCPReactorServerConnection::closeAfterResponse(). An exception
-		/// of the handler factory or the handler closes the connection at
-		/// once, after the error response if one is sent, or, without
-		/// handler threads and with output kept, after that output. A
-		/// request with malformed framing closes it in the same way,
-		/// without an error response.
+		/// of the handler factory or the handler ends the connection through
+		/// TCPReactorServerConnection::closeAfterException(), after the error
+		/// response if one is sent. A request with malformed framing ends it
+		/// in the same way, without an error response.
 
 	void refuseRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
 		/// Answers a request with 503 and ends the connection. Closes it without

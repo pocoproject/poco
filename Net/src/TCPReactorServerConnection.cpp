@@ -309,11 +309,6 @@ void TCPReactorServerConnection::onWritable(const AutoPtr<WritableNotification>&
 	}
 }
 
-void TCPReactorServerConnection::handleException(std::exception_ptr pException)
-{
-	closeFailed(std::move(pException), socketFailed());
-}
-
 
 void TCPReactorServerConnection::closeFailed(std::exception_ptr pException, bool socketFailed) noexcept
 {
@@ -500,22 +495,11 @@ TCPReactorServerConnection::ReadResult TCPReactorServerConnection::callCallback(
 	}
 	catch (...)
 	{
-		std::exception_ptr pException = std::current_exception();
-		if (callbackError == CallbackError::CLOSE || _output.empty() || _outputFailed)
+		if (callbackError == CallbackError::CLOSE || _output.empty())
 		{
-			handleException(std::move(pException));
-			return READ_CLOSED;
+			closeFailed(std::current_exception(), socketFailed());
 		}
-		try
-		{
-			closeAfterResponse();
-		}
-		catch (...)
-		{
-			handleException(std::move(pException));
-			return READ_CLOSED;
-		}
-		logClosed(std::move(pException), "callback failed, the connection closes after its kept output", socketFailed());
+		else closeAfterException(std::current_exception());
 		return READ_CLOSED;
 	}
 	// The connection watch checks before a read: a peer that sends a little for
@@ -634,6 +618,27 @@ void TCPReactorServerConnection::closeAfterResponse()
 	_received.clear();
 	_receivedSize = 0;
 	_bufferState.store(BufferState::DISCARD, std::memory_order_release);
+}
+
+
+void TCPReactorServerConnection::closeAfterException(std::exception_ptr pException) noexcept
+{
+	// Evaluated before closeAfterResponse() gives buffer() up.
+	const bool failed = socketFailed();
+	try
+	{
+		if (!_closed && !_outputFailed && !_socket.secure())
+		{
+			closeAfterResponse();
+			logClosed(pException, "connection ends", failed);
+			return;
+		}
+	}
+	catch (...)
+	{
+		// The shutdown failed.
+	}
+	closeFailed(std::move(pException), failed);
 }
 
 

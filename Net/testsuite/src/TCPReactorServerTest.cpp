@@ -54,6 +54,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <future>
 #include <ios>
@@ -4813,6 +4814,187 @@ void TCPReactorServerTest::testCloseAfterResponseMaxTime()
 }
 
 
+void TCPReactorServerTest::testExceptionEndsConnectionAfterResponse()
+{
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	Recorder recorder;
+	OutputConnection c(recorder, 0);
+	const std::string answer("answer");
+	c.connection().setRecvMessageCallback([&recorder, &answer](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.received(pConnection);
+		pConnection->send(answer);
+		pConnection->closeAfterException(std::make_exception_ptr(Poco::Exception("the handler failed")));
+	});
+	sendAll(c.peer(), "start");
+	assertTrue (c.deliverReadable());
+	assertTrue (receiveUpTo(c.peer(), answer.size()) == answer);
+	assertTrue (endOfData(c.peer()));
+	assertEqual (0, recorder.closedConnections());
+	assertEqual (1, pChannel->messages().size());
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_ERROR, "connection ends: Exception: the handler failed"));
+
+	// What follows is discarded until the peer closes.
+	sendAll(c.peer(), "next");
+	c.peer().shutdownSend();
+	int events = 0;
+	while (events < 100 && recorder.closedConnections() == 0 && c.deliverReadable()) ++events;
+	assertEqual (1, recorder.closedConnections());
+	assertEqual (1, recorder.receives());
+	assertTrue (recorder.leftAtClose() == std::vector<std::string>{""});
+}
+
+
+void TCPReactorServerTest::testExceptionClosesConnectionAtOnce()
+{
+	enum class Case
+	{
+		FAILED_SEND,
+		TLS,
+		CLOSED
+	};
+	for (const Case reason: {Case::FAILED_SEND, Case::TLS, Case::CLOSED})
+	{
+		Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+		LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+		Recorder recorder;
+		ManualReactor reactor;
+		StreamSocket socket(reason == Case::FAILED_SEND ? new FailingSocketImpl(FailingSocketImpl::Failure::SEND)
+			: new HoldingSocketImpl(std::string(), false, reason == Case::TLS));
+		const auto pConnection = std::make_shared<TCPReactorServerConnection>(socket, reactor);
+		record(*pConnection, recorder);
+		pConnection->initialize();
+		if (reason == Case::FAILED_SEND) assertTrue (throws<Poco::IOException>([&pConnection] { pConnection->send("x"); }));
+		if (reason == Case::CLOSED) pConnection->handleClose();
+
+		pConnection->closeAfterException(std::make_exception_ptr(Poco::TimeoutException("the client did not answer")));
+		assertEqual (1, recorder.closedConnections());
+		assertTrue (recorder.everyCloseOnce());
+		assertTrue (!observes(reactor, pConnection, &TCPReactorServerConnection::onRead));
+		assertEqual (1, pChannel->messages().size());
+		const auto priority = reason == Case::TLS ? Poco::Message::PRIO_ERROR : Poco::Message::PRIO_DEBUG;
+		assertEqual (1, pChannel->count(priority, "connection closed: Timeout: the client did not answer"));
+	}
+}
+
+
+void TCPReactorServerTest::testExceptionAfterEndOfInputWithKeptOutput()
+{
+	static constexpr int SIZE = 100;
+	static constexpr int PARTS = 2;
+	const std::string data(SIZE, 'd');
+	for (const bool answered: {true, false})
+	{
+		Recorder recorder;
+		ContinuingConnection c(recorder, ContinuingConnection::FirstCall::SEND_AND_SUSPEND, PARTS);
+		c.deliverReadable(PARTS + 1);
+		assertTrue (!c.readableObserved());
+		assertEqual (0, recorder.closedConnections());
+
+		c.connection().setRecvMessageCallback([&recorder, &data, answered](const TcpReactorConnectionPtr& pConnection)
+		{
+			recorder.received(pConnection);
+			if (answered) pConnection->send(data);
+			pConnection->closeAfterException(std::make_exception_ptr(Poco::Exception("the handler failed")));
+		});
+		c.allowKeptOutput();
+		c.deliverWritable();
+		assertEqual (1, recorder.receives());
+		assertEqual (answered ? 0 : 1, recorder.closedConnections());
+		if (answered)
+		{
+			c.socketImpl().allow(SIZE);
+			c.deliverWritable();
+			assertTrue (c.socketImpl().taken().ends_with(data));
+		}
+		assertEqual (1, recorder.closedConnections());
+		assertTrue (recorder.everyCloseOnce());
+		assertTrue (!c.writableObserved());
+	}
+}
+
+
+void TCPReactorServerTest::testCallbackThrowsAfterPassingBufferOn()
+{
+	const std::string answer("answer of the holder");
+	Recorder recorder;
+	Poco::Event closed;
+	Poco::Thread holder;
+	JoinGuard joinGuard(holder);
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(false));
+	server.setRecvMessageCallback([&answer, &closed, &holder](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->holdBuffer();
+		holder.startFunc([&answer, &closed, pConnection]
+		{
+			// The exception of the callback has closed the connection by then.
+			if (closed.tryWait(10000)) pConnection->send(answer);
+			pConnection->closeAfterResponse();
+		});
+		throw Poco::Exception("the callback failed");
+	});
+	server.setCloseCallback([&recorder, &closed](const TcpReactorConnectionPtr& pConnection)
+	{
+		recorder.closed(pConnection);
+		closed.set();
+	});
+	server.start();
+
+	StreamSocket client(ss.address());
+	client.setReceiveTimeout(Poco::Timespan(10, 0));
+	sendAll(client, "start");
+	const std::string received = receiveUpTo(client, answer.size());
+	const bool ended = endOfData(client);
+	holder.join();
+	server.stop();
+
+	assertTrue (received == answer);
+	assertTrue (ended);
+	assertEqual (1, recorder.closedConnections());
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
+void TCPReactorServerTest::testHolderFailsWhileCallbackThrows()
+{
+	Recorder recorder;
+	// Relaxed: an ordering would hide a data race of the two threads from ThreadSanitizer.
+	std::atomic<bool> sendFailed {false};
+	Poco::Thread holder;
+	JoinGuard joinGuard(holder);
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	TCPReactorServer server(ss, params(false));
+	server.setRecvMessageCallback([&sendFailed, &holder](const TcpReactorConnectionPtr& pConnection)
+	{
+		pConnection->holdBuffer();
+		holder.startFunc([&sendFailed, pConnection]
+		{
+			StreamSocket socket = pConnection->socket();
+			socket.shutdownSend();
+			const bool failed = throws<Poco::IOException>([&pConnection] { pConnection->send("x"); });
+			sendFailed.store(failed, std::memory_order_relaxed);
+			pConnection->closeAfterException(std::make_exception_ptr(Poco::Exception("the holder failed")));
+		});
+		CppUnit::waitForCondition([&sendFailed] { return sendFailed.load(std::memory_order_relaxed); }, 10000, 1);
+		throw Poco::Exception("the callback failed");
+	});
+	server.setCloseCallback([&recorder](const TcpReactorConnectionPtr& pConnection) { recorder.closed(pConnection); });
+	server.start();
+
+	StreamSocket client(ss.address());
+	sendAll(client, "start");
+	const bool closed = recorder.waitForCloses(1);
+	holder.join();
+	server.stop();
+
+	assertTrue (sendFailed);
+	assertTrue (closed);
+	assertTrue (recorder.everyCloseOnce());
+}
+
+
 void TCPReactorServerTest::closesStalledOutputOnBusyReactor(bool workerReactors)
 {
 	static constexpr std::chrono::seconds MAX_TICKING {30};
@@ -5023,6 +5205,11 @@ CppUnit::Test* TCPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testAcceptorDestroyedInCloseCallback);
 	CppUnit_addTest(pSuite, TCPReactorServerTest, testCloseAfterResponseTimeLimit);
 	CppUnit_addLongTest(pSuite, TCPReactorServerTest, testCloseAfterResponseMaxTime);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testExceptionEndsConnectionAfterResponse);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testExceptionClosesConnectionAtOnce);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testExceptionAfterEndOfInputWithKeptOutput);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testCallbackThrowsAfterPassingBufferOn);
+	CppUnit_addTest(pSuite, TCPReactorServerTest, testHolderFailsWhileCallbackThrows);
 
 	// Only Linux tells how much a peer took while the socket is not writable.
 #if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID

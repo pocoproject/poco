@@ -17,6 +17,7 @@
 #include "SocketWait.h"
 #include "WebSocketHandshake.h"
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <utility>
 
@@ -219,9 +220,9 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std
 			if (!handleRequest(conn, session)) break;
 		}
 	}
-	catch (const Poco::Exception& ex)
+	catch (...)
 	{
-		onError(ex);
+		conn->closeAfterException(std::current_exception());
 	}
 }
 
@@ -268,7 +269,7 @@ void HTTPReactorServer::onRequest(const AutoPtr<RequestNotification>& pNf)
 		if (_stopped)
 			pConnection->handleClose();
 		else
-			pConnection->handleException(std::current_exception());
+			pConnection->closeAfterException(std::current_exception());
 	}
 }
 
@@ -390,27 +391,6 @@ void HTTPReactorServer::sendErrorResponse(HTTPSession& session, HTTPResponse::HT
 	response.send();
 
 	session.setKeepAlive(false);
-}
-
-void HTTPReactorServer::onError(const Poco::Exception& ex)
-{
-	// rethrow(), not `throw ex`. The parameter is a Poco::Exception reference, so
-	// `throw ex` copy-constructs a plain Poco::Exception and SLICES the dynamic
-	// type away. Everything downstream that classifies the failure by type then
-	// fails to recognize it: TCPReactorServerConnection dynamic_casts for
-	// ConnectionReset/ConnectionAborted/Timeout to log routine client churn at
-	// debug, and a sliced exception falls through to the error branch instead.
-	// rethrow() is virtual and each POCO_DECLARE_EXCEPTION class implements it as
-	// `throw *this`, preserving the derived type.
-	ex.rethrow();
-	// [[noreturn]] is not inherited, so an override may omit it and return; GCC
-	// therefore does not carry the attribute of rethrow() across the virtual call
-	// and warns that this function returns. The call cannot come back.
-#if defined(_MSC_VER)
-	__assume(0);
-#elif defined(__GNUC__) || defined(__clang__)
-	__builtin_unreachable();
-#endif
 }
 
 } // namespace Poco::Net
