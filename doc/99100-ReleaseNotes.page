@@ -73,10 +73,10 @@ members are removed. The breaking changes below say what to write instead.
     <*Poco::Net::HTTPSessionFactory*> and links Net only. Enable with cmake
     <*ENABLE_AI_MCP*> and <*ENABLE_AI_MCP_HTTP*> (off by default).
   - GH #5533 <*AI*> (experimental: the interface may change within 2.x): providers for the
-    Anthropic Messages API and the OpenAI Chat Completions format with per-call
-    cancellation, a tool registry of MCP tools, the agent loop, and <*MCPHost*>, which
-    mirrors the tools of MCP servers into the registry. Enable with cmake <*ENABLE_AI*> (off
-    by default).
+    Anthropic Messages API, the OpenAI Responses API and the OpenAI Chat Completions format
+    with per-call cancellation, a tool registry of MCP tools, the agent loop, and
+    <*MCPHost*>, which mirrors the tools of MCP servers into the registry. Enable with cmake
+    <*ENABLE_AI*> (off by default).
   - GH #5573 <*Foundation*>: the launch option <*PROCESS_CLEAR_ENVIRONMENT*> of
     <*Poco::Process*> starts a child with only the environment variables given to
     <*Process::launch()*>, on every platform.
@@ -97,6 +97,9 @@ members are removed. The breaking changes below say what to write instead.
       default base URL of its kind, or to the one in <*Params::keyUrls*>, and the members in
       <*ProviderSettings::requestMembers*> with every request. An error event has the text of the
       provider in <*detail*>, which <*ChatEndpoint*> shows only to callers who can manage the chat.
+      <*OpenAIResponsesProvider*> speaks the Responses API of OpenAI, in which its current models
+      use tools and reasoning together, and which some of them need for tools; a chat uses it for
+      a provider of the kind <*openai-responses*>.
     - <*AI/MCP*>: a copy of a <*ToolResult*> shares nothing with the original.
       <*ProcessClient::close()*> ends a request under way, and returns -1 for an exit code that is
       lost. <*Tool::MAX_HEADER_ANNOTATIONS*> limits the <*x-mcp-header*> annotations of a tool. A
@@ -109,6 +112,13 @@ members are removed. The breaking changes below say what to write instead.
       <*Params::consentPrompt*> set to false leaves out <*prompt=consent*>. The client registers
       itself again when it needs a scope it did not name: an application that keeps the client id
       reads <*registeredClient()*>, with its <*scope*>, after every authorization.
+    - The number of JSON values of a message is limited besides its size: to 100000 for a request
+      to <*ServerTransport*> (<*Params::maxMessageValues*>), and to a million for other messages
+      (<*HTTPClient::setMaxResponseValues()*>, and <*maxMessageValues*> of the other clients and
+      of <*Server::serve()*>). A text that is nothing but small values takes up to some three
+      hundred times its size in memory.
+  - GH #5939 <*Poco::JSON::Parser::setValueLimit()*> limits the number of values of a document. The
+    default is no limit.
   - GH #5723 <*Poco::Checksum*>: computes CRC-64/XZ (<*TYPE_CRC64_XZ*>) and CRC-64/ECMA-182
     (<*TYPE_CRC64_ECMA182*>), read with <*checksum64()*>; <*checksum()*> and <*checksum64()*>
     throw <*Poco::InvalidAccessException*> for a type of the other width. CRC-32, CRC-64 and

@@ -487,6 +487,8 @@ Features:
   permission bits) of each file, directory and symbolic link that addFile() and addRecursive()
   add, with host system Unix, as Info-ZIP zip does. Not on Windows. Every directory entry has the
   MS-DOS directory attribute, also without the option (PR #5874).
+- GH #5939 Poco::JSON::Parser::setValueLimit() limits the number of values of a document, which can
+  take hundreds of times more memory than its text.
 
 New Components:
 
@@ -513,9 +515,10 @@ New Components:
   instantiator the application registers). CMake options ENABLE_AI_MCP and
   ENABLE_AI_MCP_HTTP (off by default).
 - GH #5533 AI (experimental: the interface may change within 2.x): a client library for large
-  language model APIs and a minimal agent runtime: providers for the Anthropic Messages API
-  and the OpenAI Chat Completions format (streaming, tool calls, per-call cancellation, model
-  listing, embeddings on the OpenAI-compatible side), a thread-safe registry of MCP tools,
+  language model APIs and a minimal agent runtime: providers for the Anthropic Messages API,
+  the OpenAI Responses API and the OpenAI Chat Completions format (streaming, tool calls,
+  per-call cancellation, model listing, embeddings on the OpenAI-compatible side), a
+  thread-safe registry of MCP tools,
   the agent loop (call the model, execute the tools it requests, feed the results back,
   repeat), and MCPHost, which mirrors the tools of MCP servers into the registry. HTTPS
   through Poco::Net::HTTPSessionFactory, so no NetSSL link. CMake option ENABLE_AI (off by
@@ -560,7 +563,9 @@ New Components:
   Poco/AI/MCP/HTTP/Connection.h is removed.
 - GH #5939 AI, AI/MCP, AI/MCP/HTTP: corrections after a review. LLMProvider::listModels() takes a
   Cancellation, and ChatService sends the key of an environment variable only to the address it
-  belongs to (Params::keyUrls). See the release notes.
+  belongs to (Params::keyUrls). OpenAIResponsesProvider and the chat kind openai-responses speak
+  the Responses API of OpenAI. The number of JSON values of a message is limited. See the release
+  notes.
 - GH #5751 BSON: Poco::BSON::Writer, zero-copy DocumentView and ArrayView, and validate(); depends on
   Foundation only (CMake option ENABLE_BSON). BSON literals, R"({"find": ?})"_bson(name), are JSON
   text with placeholders and Extended JSON type wrappers that the compiler parses and checks;

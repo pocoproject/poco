@@ -148,10 +148,10 @@ as <[RequestContext::progress()]> does, gets its request answered with an event 
 (<*text/event-stream*>) that carries them and then the reply, if the client asks for event
 streams in its Accept header. The transport checks what the protocol asks of a request: the
 Origin header of a browser against the allowed origins (403), the Content-Type (415), the
-Accept header (406), the size of the body (413), and the headers <*MCP-Protocol-Version*>,
-<*Mcp-Method*>, <*Mcp-Name*> and the <*Mcp-Param*> headers of the arguments a tool's input
-schema marks with <*x-mcp-header*>, which must match the message (400 with the error
-HEADER_MISMATCH).
+Accept header (406), the size of the body (413) and the number of its values (400), and the
+headers <*MCP-Protocol-Version*>, <*Mcp-Method*>, <*Mcp-Name*> and the <*Mcp-Param*> headers of
+the arguments a tool's input schema marks with <*x-mcp-header*>, which must match the message
+(400 with the error HEADER_MISMATCH).
 
 The <[Poco::Net::HTTPServer]> must pass the request headers on as they were sent, with
 <[Poco::Net::HTTPServerParams::setAutoDecodeHeaders()]> false (the default). If automatic
@@ -196,9 +196,12 @@ The transports:
     input, asks a server that does not end by itself to end, together with its process group,
     and kills it last. A server that ends by itself leaves the processes it started running.
   - <[Poco::AI::MCP::HTTP::HTTPClient]> speaks the Streamable HTTP transport over one
-    keep-alive connection, with a byte limit on replies and a deadline for every request. A
-    request hook adds headers such as <*Authorization*>. It sends the headers the server
-    transport checks.
+    keep-alive connection, with a deadline for every request. A request hook adds headers such
+    as <*Authorization*>. It sends the headers the server transport checks.
+
+Every transport limits the messages it reads, a server's as well as a client's: their bytes, and
+the number of their JSON values, as a text that is nothing but small values takes up to some
+three hundred times its size in memory once it is parsed. A reply over a limit fails its request.
 
 Whatever a server returns is untrusted input: tool descriptions, annotations and results may
 have been written by an attacker, and a model that reads them may be led to call tools it
