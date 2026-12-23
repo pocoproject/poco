@@ -78,6 +78,12 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// out too. The client shuts the connection down at the deadline, from a
 	/// thread that waits for it.
 	///
+	/// Setting up a connection counts for the timeout too, but is not cut off
+	/// at the deadline: the lookup of the host name has no limit, connecting
+	/// and the TLS handshake can each take the whole timeout, and so can
+	/// every single read of the answer of a proxy. A request whose deadline
+	/// has passed by then ends with a Poco::TimeoutException.
+	///
 	/// The Mcp-Param headers of a tool come from its definition, which
 	/// listTools() reads. callTool() answered with HEADER_MISMATCH lists the
 	/// tools again and calls once more, as the specification asks of a client:
@@ -108,6 +114,13 @@ class AIMCPHTTP_API HTTPClient: public Poco::AI::MCP::Client
 	/// lists): a tool call the server may already have run is not repeated.
 	/// A 408 with which the server closes a kept connection says that it has
 	/// not got the request.
+	///
+	/// A request that fails, with a refusal, a timeout or another error, ends
+	/// its connection at once, and so does a reply whose event stream goes on
+	/// behind it. Over TLS the client then sends no closing message
+	/// (close_notify), and the server may report a connection that was cut
+	/// off. A JSON-RPC error in a 400 or 404 answer is a reply: the
+	/// connection stays.
 {
 public:
 	using RequestHook = std::function<void (Poco::Net::HTTPRequest& request)>;
