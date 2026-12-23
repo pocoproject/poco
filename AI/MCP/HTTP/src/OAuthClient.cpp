@@ -443,14 +443,15 @@ namespace
 	}
 
 
-	[[nodiscard]] Poco::Timespan timeLeft(const Poco::Clock& deadline)
-		/// The time a request has left until its deadline, at least the
-		/// shortest wait. Throws a TimeoutException when none is left.
+	[[nodiscard]] Poco::Timespan timeLeft(const Poco::Clock& deadline, const std::string& host)
+		/// The time a request to the host has left until its deadline, at
+		/// least the shortest wait. Throws a TimeoutException when none is
+		/// left.
 	{
 		const Poco::Timespan remaining(deadline - Poco::Clock());
 		if (remaining.totalMilliseconds() <= 0)
 		{
-			throw Poco::TimeoutException("No answer to a request of the authorization within the timeout");
+			throw Poco::TimeoutException("No answer to a request of the authorization within the timeout", host);
 		}
 		return std::max(remaining, SHORTEST_WAIT);
 	}
@@ -547,7 +548,7 @@ namespace
 			lookups[name] = pLookup;
 		}
 		std::unique_lock<std::mutex> lock(pLookup->mutex);
-		if (!pLookup->ended.wait_for(lock, std::chrono::microseconds(timeLeft(deadline).totalMicroseconds()), [&pLookup]() { return pLookup->done; }))
+		if (!pLookup->ended.wait_for(lock, std::chrono::microseconds(timeLeft(deadline, name).totalMicroseconds()), [&pLookup]() { return pLookup->done; }))
 		{
 			throw Poco::TimeoutException("No answer to the lookup of a host of the authorization within the timeout", name);
 		}
@@ -609,7 +610,7 @@ namespace
 		std::unique_ptr<Impl::Watchdog> pWatchdog;
 		std::unique_ptr<Poco::Net::HTTPClientSession> pSession = session(params, uri);
 		if (!params.sessionFactory) setAddress(*pSession, request, deadline);
-		pSession->setTimeout(timeLeft(deadline));
+		pSession->setTimeout(timeLeft(deadline, uri.getHost()));
 		const bool post = request.method == Poco::Net::HTTPRequest::HTTP_POST;
 		Poco::Net::HTTPRequest httpRequest = head(request);
 
@@ -621,16 +622,16 @@ namespace
 			pWatchdog = std::make_unique<Impl::Watchdog>(pSession->socket(), deadline);
 			// A body whose time is over is not sent: the server would act on
 			// it, and its answer, perhaps with a refresh token, would be lost.
-			pSession->setTimeout(timeLeft(deadline));
+			pSession->setTimeout(timeLeft(deadline, uri.getHost()));
 			if (post) out << request.body;
 			out.flush();
 			Poco::Net::HTTPResponse response;
 			std::istream& in = pSession->receiveResponse(response);
 			Answer answer;
 			answer.status = static_cast<int>(response.getStatus());
-			answer.body = Impl::readBody(in, params.maxResponseSize, [&pSession, &deadline]()
+			answer.body = Impl::readBody(in, params.maxResponseSize, [&pSession, &deadline, &uri]()
 			{
-				const Poco::Timespan remaining = timeLeft(deadline);
+				const Poco::Timespan remaining = timeLeft(deadline, uri.getHost());
 				if (pSession->connected()) pSession->socket().setReceiveTimeout(remaining);
 			});
 			// A body that broke off reads as a shorter one, which is not
@@ -1242,7 +1243,7 @@ void OAuthClient::renew()
 		// be set meanwhile.
 		while (!_flowMutex.tryLock())
 		{
-			(void) timeLeft(deadline);
+			(void) timeLeft(deadline, _endpoint.getHost());
 			Poco::Thread::sleep(LOCK_POLL_MILLISECONDS);
 			if (!isNeeded()) return;
 		}

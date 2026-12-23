@@ -4166,16 +4166,31 @@ void OAuthTest::testRequestDeadline()
 void OAuthTest::testSilentHost()
 {
 	// The host takes the request and sends nothing. The exception names it,
-	// also if the socket gives up before the time of the request is over.
+	// also if the socket gives up before the time of the request is over, or
+	// if that is over before the host is looked up or the session is there.
+	struct Case
+	{
+		std::string host;
+		OAuthClient::Params params;
+	};
 	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
 	params.timeout = 300ms;
 	OAuthClient::Params hasty(params);
 	hasty.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::ANSWER); };
-	for (const OAuthClient::Params& used: {params, hasty})
+	OAuthClient::Params late(params);
+	late.sessionFactory = [](const Poco::URI& uri)
 	{
-		OAuthClient oauth(Poco::URI("http://" + host.address().toString() + "/mcp"), used, [](const std::string&) { return std::string(); });
+		Poco::Thread::sleep(400);
+		return std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+	};
+	OAuthClient::Params timeless(params);
+	timeless.timeout = 0ms;
+	const Case cases[] = {{"localhost", timeless}, {"127.0.0.1", params}, {"127.0.0.1", hasty}, {"127.0.0.1", late}};
+	for (const Case& testCase: cases)
+	{
+		OAuthClient oauth(Poco::URI("http://" + testCase.host + ":" + std::to_string(host.address().port()) + "/mcp"), testCase.params, [](const std::string&) { return std::string(); });
 		try
 		{
 			oauth.authorize(401, std::string());
@@ -4183,7 +4198,7 @@ void OAuthTest::testSilentHost()
 		}
 		catch (const Poco::TimeoutException& exc)
 		{
-			assertMessageEqual("No answer to a request of the authorization within the timeout: 127.0.0.1", exc.message());
+			assertMessageEqual("No answer to a request of the authorization within the timeout: " + testCase.host, exc.message());
 		}
 	}
 }
