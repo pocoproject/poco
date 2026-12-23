@@ -572,8 +572,8 @@ New Components:
   sends, and no result of a tool, has the stack trace of the exception. The log has that of a chat
   turn or a provider that failed.
 - GH #5628 AI: ChatEndpoint answers a request with 403 if its Host header names anything but an IP
-  address, localhost or a name under it, or one of ChatEndpoint::Params::hostNames, so that a page
-  of another site cannot use the chat of a local server through a host name of its own (DNS
+  address, localhost or a name under it, or one of ChatEndpoint::Params::allowedHosts, so that a
+  page of another site cannot use the chat of a local server through a host name of its own (DNS
   rebinding). See the release notes.
 - GH #5629 AI, AI/MCP, AI/MCP/HTTP: enumerations and the types of callbacks are members of the
   classes they belong to, e.g. Request::Id, Response::ErrorCode, Tool::Handler,

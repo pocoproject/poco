@@ -235,7 +235,7 @@ namespace
 		// A browser always names the host: this is none.
 		if (host.empty()) return true;
 		const std::optional<HostAndPort> named = parseHost(host, HTTP_PORT);
-		for (const std::string& name: params.hostNames)
+		for (const std::string& name: params.allowedHosts)
 		{
 			if (name == "*" || (named.has_value() && plainName(name) == named->host)) return true;
 		}
@@ -713,8 +713,8 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 		const std::string host = request.get(Poco::Net::HTTPRequest::HOST, "");
 		if (!servesHost(_params, host))
 		{
-			logChat(_params.loggerName, Poco::Message::PRIO_DEBUG, "AI chat request refused: its host " + Poco::toJSON(host) + " is not one of ChatEndpoint::Params::hostNames");
-			throw Refusal("the host of the request is not one of ChatEndpoint::Params::hostNames", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
+			logChat(_params.loggerName, Poco::Message::PRIO_DEBUG, "AI chat request refused: its host " + Poco::toJSON(host) + " is not one of ChatEndpoint::Params::allowedHosts");
+			throw Refusal("the host of the request is not one of ChatEndpoint::Params::allowedHosts", Poco::Net::HTTPResponse::HTTP_FORBIDDEN);
 		}
 		if (request.has("Origin") && !allowsOrigin(_params, request.get("Origin"), host, request.secure()))
 		{

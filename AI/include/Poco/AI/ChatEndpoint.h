@@ -115,19 +115,19 @@ class AI_API ChatEndpoint
 	/// endpoint (DNS rebinding): its page is then one of the host the request
 	/// is sent to. So a request gets 403, with or without an Origin header,
 	/// unless its Host header names an IP address, localhost or a name under
-	/// it, e.g. chat.localhost, or one of Params::hostNames: a host that users
-	/// reach by a name has to give that name there. A request with an empty
-	/// Host header or without one is taken, as no browser sends it; its Origin
-	/// header, if any, has to be one of Params::allowedOrigins.
+	/// it, e.g. chat.localhost, or one of Params::allowedHosts: a host that
+	/// users reach by a name has to give that name there. A request with an
+	/// empty Host header or without one is taken, as no browser sends it; its
+	/// Origin header, if any, has to be one of Params::allowedOrigins.
 	///
 	/// Behind a proxy that ends TLS the endpoint cannot tell whether a page
 	/// came over https, and takes one that came in the clear as well: the
 	/// proxy keeps browsers from loading such pages with a
 	/// Strict-Transport-Security header. Behind a proxy that replaces the Host
-	/// header, the name that the proxy sends has to be among Params::hostNames
-	/// and the origins of the host's own pages among Params::allowedOrigins,
-	/// and the proxy itself has to refuse requests to names that are not its
-	/// own.
+	/// header, the name that the proxy sends has to be among
+	/// Params::allowedHosts and the origins of the host's own pages among
+	/// Params::allowedOrigins, and the proxy itself has to refuse requests to
+	/// names that are not its own.
 	///
 	/// The host signs the caller in before, and says who it is.
 {
@@ -175,7 +175,7 @@ public:
 			/// its own pages belong here, e.g. https://chat.example.
 		std::string loggerName = "AI.ChatEndpoint";
 			/// The logger of the endpoint.
-		std::vector<std::string> hostNames = {};
+		std::vector<std::string> allowedHosts = {};
 			/// The names under which the host serves the endpoint, as a
 			/// request has them in its Host header but without a port, and
 			/// compared without case. A request to any other name gets 403,

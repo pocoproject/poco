@@ -4038,7 +4038,7 @@ void ChatServiceTest::testEndpointCrossSite()
 }
 
 
-void ChatServiceTest::testEndpointHostNames()
+void ChatServiceTest::testEndpointAllowedHosts()
 {
 	// An IP address and the names of the local host lead to no other site: a
 	// request to one of them is taken.
@@ -4062,7 +4062,7 @@ void ChatServiceTest::testEndpointHostNames()
 
 	// The names the endpoint is served under.
 	ChatEndpoint::Params params;
-	params.hostNames = {"Chat.example", "www.chat.example."};
+	params.allowedHosts = {"Chat.example", "www.chat.example."};
 	const ChatEndpoint named(service, params);
 	assertEqual(std::string(), unexpected(200, named, withOwnPages({"chat.example", "CHAT.example:8080", "chat.example.", "www.chat.example", "www.chat.example.:80"})));
 	assertEqual(std::string(), unexpected(200, named, local));
@@ -4070,7 +4070,7 @@ void ChatServiceTest::testEndpointHostNames()
 	assertEqual(std::string(), unexpected(403, named, withOwnPages({"example", "a.chat.example", "chat.example.site.example", "chat.example:80x"})));
 
 	// A host that checks the names itself.
-	params.hostNames = {"*"};
+	params.allowedHosts = {"*"};
 	const ChatEndpoint open(service, params);
 	assertEqual(std::string(), unexpected(200, open, withOwnPages({"site.example", "site.example:8080", "localhost"})));
 
@@ -4091,7 +4091,7 @@ void ChatServiceTest::testEndpointHostNames()
 		{
 			assertEqual(403, refused.status);
 			assertEqual(std::string("forbidden"), refused.json()->getValue<std::string>("error"));
-			assertEqual(std::string("the host of the request is not one of ChatEndpoint::Params::hostNames"), refused.json()->getValue<std::string>("detail"));
+			assertEqual(std::string("the host of the request is not one of ChatEndpoint::Params::allowedHosts"), refused.json()->getValue<std::string>("detail"));
 		}
 	}
 	assertEqual(std::string("m1"), service.model());
@@ -4117,7 +4117,7 @@ void ChatServiceTest::testEndpointOwnPage()
 	auto pState = std::make_shared<FakeState>();
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
 	ChatEndpoint::Params params;
-	params.hostNames = {"chat.example"};
+	params.allowedHosts = {"chat.example"};
 	const ChatEndpoint endpoint(service, params);
 	assertEqual(std::string(), unexpected(200, endpoint, {
 		{"chat.example", "http://chat.example"},
@@ -4250,7 +4250,7 @@ void ChatServiceTest::testEndpointLogsSender()
 	assertEqual(403, noHost);
 	assertEqual(403, noOrigin);
 	assertEqual(2u, static_cast<unsigned>(texts.size()));
-	assertEqual(std::string("AI chat request refused: its host \"site.example\\nforged\" is not one of ChatEndpoint::Params::hostNames"), texts[0]);
+	assertEqual(std::string("AI chat request refused: its host \"site.example\\nforged\" is not one of ChatEndpoint::Params::allowedHosts"), texts[0]);
 	assertEqual(std::string("AI chat request refused: its origin \"https://site.example\\nforged\" is not one of ChatEndpoint::Params::allowedOrigins, nor that of a page of its host \"localhost:8080\""), texts[1]);
 }
 
@@ -4981,7 +4981,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointRequestMembers);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointKeyAddress);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCrossSite);
-	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHostNames);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointAllowedHosts);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointParamsByPosition);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOwnPage);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOverTLS);

@@ -83,7 +83,7 @@ public:
 	void testEndpointRequestMembers();
 	void testEndpointKeyAddress();
 	void testEndpointCrossSite();
-	void testEndpointHostNames();
+	void testEndpointAllowedHosts();
 	void testEndpointParamsByPosition();
 	void testEndpointOwnPage();
 	void testEndpointOverTLS();

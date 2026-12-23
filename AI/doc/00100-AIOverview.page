@@ -95,7 +95,7 @@ attacker wrote. Let a person or a policy decide, with an approver
 Another web site can point a host name of its own at the address of an application (DNS
 rebinding), and its pages then reach also a server that is only for the user of the same machine.
 The chat endpoint therefore refuses a request whose <*Host*> header names anything but an IP
-address, <*localhost*> or a name under it, or one of <[ChatEndpoint::Params::hostNames]>: an
+address, <*localhost*> or a name under it, or one of <[ChatEndpoint::Params::allowedHosts]>: an
 application that users reach by a name gives that name there. A page of another origin calls the
 endpoint only if its origin is one of <[ChatEndpoint::Params::allowedOrigins]>. What to do behind a
 proxy is described with <[ChatEndpoint]>.
