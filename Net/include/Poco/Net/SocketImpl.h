@@ -176,8 +176,8 @@ public:
 		/// InvalidSocketException. It never reaches a native socket
 		/// opened later, unless this object reconnected. This does not
 		/// hold for SecureServerSocketImpl, which does not forward the
-		/// shutdown functions. On Windows, of these functions only
-		/// abortConnection() ends a call that already waits.
+		/// shutdown functions. On Windows, a shutdown of the native
+		/// socket ends no call that already waits; abortConnection() does.
 
 	[[nodiscard]] virtual poco_socket_t releaseSocket();
 		/// Returns the native socket and detaches it from this
@@ -226,16 +226,20 @@ public:
 		/// Shuts down both directions of the native socket and changes
 		/// nothing else in this object; sends nothing above TCP and does
 		/// not wait for the peer. A read or write of another thread, in
-		/// progress or started later, returns or throws. A connect() of
-		/// another thread that is in progress throws. The socket has to
-		/// be closed before it can connect again.
+		/// progress or started later, returns or throws.
+		///
+		/// A connect() of another thread that is in progress throws. One
+		/// without a timeout can do so only when it has connected or
+		/// failed: on some systems, and wherever its system call begins
+		/// after the abort. Until the socket is closed, connect() does not
+		/// succeed; connectNB() does not look at the abort.
 		///
 		/// On Windows, where a shutdown ends no call that already waits,
 		/// the calls that wait on the native socket are cancelled: they
-		/// throw an IOException. A poll() for SELECT_READ that begins
-		/// after the abort ends there only at its timeout, a connect()
-		/// without a timeout that begins after it is not ended, and
-		/// Socket::select() and PollSet do not notice the abort.
+		/// throw an IOException. Of the calls that begin after the abort,
+		/// a poll() for SELECT_READ waits there until its timeout, and an
+		/// acceptConnection() waits for a client. Socket::select() and
+		/// PollSet do not notice the abort there.
 		///
 		/// May be called from another thread; does not throw.
 
@@ -693,8 +697,9 @@ private:
 		/// Shuts the native socket down, unless close() or
 		/// releaseSocket() has taken it from this object.
 		///
-		/// If cancelWaiting is true, also cancels the calls that wait on the
-		/// native socket on Windows, where a shutdown does not end them.
+		/// If cancelWaiting is true, also makes a connect() in progress throw,
+		/// and cancels the calls that wait on the native socket on Windows,
+		/// where a shutdown does not end them.
 		///
 		/// Throws an InvalidSocketException if no native socket is set.
 
@@ -705,10 +710,8 @@ private:
 	bool           _isBrokenTimeout;
 	std::atomic<int> _shutdowns{0};
 		/// The number of shutdowns that use the native socket now.
-#if defined(POCO_OS_FAMILY_WINDOWS)
 	std::atomic<bool> _aborted{false};
 		/// abortConnection() was called for the native socket.
-#endif
 
 	friend class Socket;
 	friend class SecureSocketImpl;

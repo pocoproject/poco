@@ -86,6 +86,7 @@ public:
 	void testAbortConnectionDuringSend();
 	void testAbortConnectionDuringPoll();
 	void testAbortConnectionDuringConnect();
+	void testAbortConnectionBeforeConnect();
 	void testAbortConnectionClosed();
 #if defined(POCO_OS_FAMILY_UNIX)
 	void testReceiveInterruptedWithTimeout();

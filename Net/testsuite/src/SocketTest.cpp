@@ -62,6 +62,7 @@ using Poco::Net::SocketAddress;
 using Poco::Net::IPAddress;
 using Poco::Net::SocketImpl;
 using Poco::Net::NetException;
+using Poco::Net::ConnectionAbortedException;
 using Poco::Net::ConnectionRefusedException;
 using Poco::Net::InvalidSocketException;
 using Poco::Net::TCPServerConnection;
@@ -2484,13 +2485,15 @@ void SocketTest::testAbortConnectionDuringConnect()
 	assertTrue (full);
 
 	StreamSocket ss;
+	bool connected = false;
 	bool timedOut = false;
 	Poco::Thread connector;
-	connector.startFunc([&ss, &listener, &timedOut]()
+	connector.startFunc([&ss, &listener, &connected, &timedOut]()
 	{
 		try
 		{
 			ss.connect(listener.address(), Timespan(5, 0));
+			connected = true;
 		}
 		catch (TimeoutException&)
 		{
@@ -2502,7 +2505,38 @@ void SocketTest::testAbortConnectionDuringConnect()
 	});
 
 	assertTrue (abortUntilEnded(ss, connector));
+	assertFalse (connected);
 	assertFalse (timedOut);
+}
+
+
+void SocketTest::testAbortConnectionBeforeConnect()
+{
+	// Like an abort that comes after connect() has created the native socket and
+	// before the system call: neither overload returns as if it had connected.
+	const Timespan timeout(5, 0);
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	for (const bool withTimeout: {false, true})
+	{
+		StreamSocket ss(SocketAddress::IPv4);
+		ss.impl()->abortConnection();
+		bool aborted = false;
+		try
+		{
+			if (withTimeout) ss.connect(listener.address(), timeout);
+			else ss.connect(listener.address());
+		}
+		catch (ConnectionAbortedException&)
+		{
+			aborted = true;
+		}
+		assertTrue (aborted);
+
+		// a socket that was closed connects again
+		ss.close();
+		ss.connect(listener.address(), timeout);
+		assertEqual (1, ss.sendBytes("x", 1));
+	}
 }
 
 
@@ -3144,6 +3178,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringSend);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringPoll);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringConnect);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionBeforeConnect);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);
