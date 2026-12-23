@@ -285,6 +285,8 @@ namespace
 		[[nodiscard]] ContentEventCallback callback();
 		[[nodiscard]] int errors() const;
 		[[nodiscard]] const ContentEvent* firstError() const;
+		[[nodiscard]] const ContentEvent& error() const;
+			/// The first error. Throws if there is none, which fails the test.
 		[[nodiscard]] std::string text() const;
 	};
 
@@ -311,6 +313,14 @@ namespace
 	{
 		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
 		return nullptr;
+	}
+
+
+	const ContentEvent& Events::error() const
+	{
+		const ContentEvent* const pError = firstError();
+		poco_check_ptr(pError);
+		return *pError;
 	}
 
 
@@ -1141,7 +1151,7 @@ void AnthropicProviderTest::testCutStream()
 	assertTrue(result.toolCalls.empty());
 	assertTrue(result.assistantMessage.isNull());
 	assertEqual(1, events.errors());
-	assertTrue(events.firstError()->code == FailureCode::STREAM_INTERRUPTED);
+	assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
 	// No tool call was reported.
 	assertEqual(1u, static_cast<unsigned>(events.events.size()));
 
@@ -1150,7 +1160,7 @@ void AnthropicProviderTest::testCutStream()
 	AnthropicProvider brokenProvider(params(brokenServer.baseUrl()));
 	Events broken;
 	assertTrue(brokenProvider.chat(userRequest("Hi"), broken.callback(), cancellation).stopReason == StopReason::FAILURE);
-	assertTrue(broken.firstError()->code == FailureCode::STREAM_INTERRUPTED);
+	assertTrue(broken.error().code == FailureCode::STREAM_INTERRUPTED);
 }
 
 
@@ -1164,8 +1174,8 @@ void AnthropicProviderTest::testErrorEvent()
 	Cancellation cancellation;
 	ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
 	assertTrue(result.stopReason == StopReason::FAILURE);
-	assertTrue(events.firstError()->code == FailureCode::OVERLOADED);
-	assertTrue(events.firstError()->text.find("Overloaded") != std::string::npos);
+	assertTrue(events.error().code == FailureCode::OVERLOADED);
+	assertTrue(events.error().text.find("Overloaded") != std::string::npos);
 }
 
 
@@ -1197,13 +1207,13 @@ void AnthropicProviderTest::testHttpErrors()
 		Cancellation cancellation;
 		ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
 		assertTrue(result.stopReason == StopReason::FAILURE);
-		assertTrue(events.firstError()->code == c.code);
-		const std::string text = events.firstError()->text;
+		assertTrue(events.error().code == c.code);
+		const std::string text = events.error().text;
 		assertTrue(text.find(std::to_string(c.status)) != std::string::npos);
 		assertTrue(text.size() >= 502);
 		assertTrue(text.compare(text.size() - 502, 502, std::string(499, 'x') + "...") == 0);
-		assertTrue(events.firstError()->retryAfter == 7s);
-		assertEqual(std::string("req_123"), events.firstError()->requestId);
+		assertTrue(events.error().retryAfter == 7s);
+		assertEqual(std::string("req_123"), events.error().requestId);
 	}
 
 	// What a server asks to wait is taken up to a day, in seconds and as an
@@ -1217,7 +1227,7 @@ void AnthropicProviderTest::testHttpErrors()
 		Events events;
 		Cancellation cancellation;
 		(void) provider.chat(userRequest("Hi"), events.callback(), cancellation);
-		return events.firstError()->retryAfter;
+		return events.error().retryAfter;
 	};
 	assertTrue(retryAfter("99999999999999999999") == 0ms);
 	assertTrue(retryAfter("9223372036854775807") == 24h);
@@ -1233,8 +1243,8 @@ void AnthropicProviderTest::testHttpErrors()
 	Events quotaEvents;
 	Cancellation cancellation;
 	(void) quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation);
-	assertTrue(quotaEvents.firstError()->code == FailureCode::QUOTA_EXCEEDED);
-	assertTrue(quotaEvents.firstError()->retryAfter == 0ms);
+	assertTrue(quotaEvents.error().code == FailureCode::QUOTA_EXCEEDED);
+	assertTrue(quotaEvents.error().retryAfter == 0ms);
 
 	// The same type without the details is a rate limit.
 	CannedServer rateLimit(CannedServer::makeResponse(429, "application/json", "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Number of requests has exceeded your rate limit.\"}}"));
@@ -1242,7 +1252,7 @@ void AnthropicProviderTest::testHttpErrors()
 	Events rateLimitEvents;
 	Cancellation rateLimitCancellation;
 	(void) rateLimitProvider.chat(userRequest("Hi"), rateLimitEvents.callback(), rateLimitCancellation);
-	assertTrue(rateLimitEvents.firstError()->code == FailureCode::RATE_LIMITED);
+	assertTrue(rateLimitEvents.error().code == FailureCode::RATE_LIMITED);
 
 	// A spend limit the organization set itself is a 400, a rejected
 	// request whose text says why.
@@ -1251,8 +1261,8 @@ void AnthropicProviderTest::testHttpErrors()
 	Events ownLimitEvents;
 	Cancellation ownLimitCancellation;
 	(void) ownLimitProvider.chat(userRequest("Hi"), ownLimitEvents.callback(), ownLimitCancellation);
-	assertTrue(ownLimitEvents.firstError()->code == FailureCode::REQUEST_REJECTED);
-	assertTrue(ownLimitEvents.firstError()->text.find("You have reached your specified API usage limits.") != std::string::npos);
+	assertTrue(ownLimitEvents.error().code == FailureCode::REQUEST_REJECTED);
+	assertTrue(ownLimitEvents.error().text.find("You have reached your specified API usage limits.") != std::string::npos);
 }
 
 
@@ -1366,7 +1376,7 @@ void AnthropicProviderTest::testMalformedToolInput()
 	Cancellation cancellation;
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
-	assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
+	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
 	// The turn leaves the call out, so that no call is left without a result.
 	assertTrue(result.assistantMessage.isNull());
 }

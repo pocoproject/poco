@@ -23,6 +23,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/UTF8Encoding.h"
 #include "Poco/TextIterator.h"
@@ -225,6 +226,9 @@ namespace
 		[[nodiscard]] AgentLoop::EventCallback callback();
 		[[nodiscard]] int count(AgentEvent::Type type) const;
 		[[nodiscard]] const AgentEvent* first(AgentEvent::Type type) const;
+		[[nodiscard]] const AgentEvent& event(AgentEvent::Type type) const;
+			/// The first event of that type. Throws if there is none, which
+			/// fails the test.
 	};
 
 
@@ -252,6 +256,14 @@ namespace
 			if (event.type == type) return &event;
 		}
 		return nullptr;
+	}
+
+
+	const AgentEvent& Recorder::event(AgentEvent::Type type) const
+	{
+		const AgentEvent* const pEvent = first(type);
+		poco_check_ptr(pEvent);
+		return *pEvent;
 	}
 
 
@@ -367,7 +379,7 @@ void AgentLoopTest::testTextOnly()
 	loop.run(conversation, "system", recorder.callback());
 
 	assertEqual(1, recorder.count(AgentEvent::Type::TEXT));
-	assertEqual(std::string("Hello"), recorder.first(AgentEvent::Type::TEXT)->content);
+	assertEqual(std::string("Hello"), recorder.event(AgentEvent::Type::TEXT).content);
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
 	// The model's turn is appended to the conversation.
 	assertEqual(2u, static_cast<unsigned>(conversation.size()));
@@ -389,8 +401,9 @@ void AgentLoopTest::testToolRound()
 
 	assertEqual(1, runs);
 	assertEqual(1, recorder.count(AgentEvent::Type::TOOL_CALL));
-	assertEqual(std::string("{\"arg\":\"echo\"}"), recorder.first(AgentEvent::Type::TOOL_CALL)->toolInput);
+	assertEqual(std::string("{\"arg\":\"echo\"}"), recorder.event(AgentEvent::Type::TOOL_CALL).toolInput);
 	const AgentEvent* pResult = recorder.first(AgentEvent::Type::TOOL_RESULT);
+	assertTrue(pResult != nullptr);
 	assertEqual(std::string("echo:echo"), pResult->content);
 	assertTrue(!pResult->toolError);
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
@@ -463,7 +476,7 @@ void AgentLoopTest::testProviderError()
 	Recorder recorder;
 	loop.run(conversation, "", recorder.callback());
 
-	assertTrue(recorder.first(AgentEvent::Type::FAILURE)->code == FailureCode::RATE_LIMITED);
+	assertTrue(recorder.event(AgentEvent::Type::FAILURE).code == FailureCode::RATE_LIMITED);
 	assertEqual(1u, static_cast<unsigned>(pProvider->requests.size()));
 	assertEqual(1u, static_cast<unsigned>(conversation.size()));
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
@@ -538,7 +551,7 @@ void AgentLoopTest::testToolResultWellFormed()
 	std::string expected;
 	for (int i = 0; i < 6666; ++i) expected += "\xEF\xBF\xBD";
 	assertEqual(expected + "\n...(truncated)", conversation.getObject(2)->getValue<std::string>("text"));
-	assertEqual(expected + "\n...(truncated)", recorder.first(AgentEvent::Type::TOOL_RESULT)->content);
+	assertEqual(expected + "\n...(truncated)", recorder.event(AgentEvent::Type::TOOL_RESULT).content);
 }
 
 
@@ -556,7 +569,7 @@ void AgentLoopTest::testToolResultCutAtCharacter()
 	Recorder recorder;
 	loop.run(conversation, "", recorder.callback());
 
-	const std::string reported = recorder.first(AgentEvent::Type::TOOL_RESULT)->content;
+	const std::string reported = recorder.event(AgentEvent::Type::TOOL_RESULT).content;
 	assertTrue(isValidUTF8(reported));
 	assertEqual(std::string(19999, 'a') + "\n...(truncated)", reported);
 	const std::string passed = conversation.getObject(2)->getValue<std::string>("text");
@@ -570,7 +583,7 @@ void AgentLoopTest::testToolResultCutAtCharacter()
 	Array other = userTurn("go");
 	Recorder wideRecorder;
 	wide.run(other, "", wideRecorder.callback());
-	assertEqual(std::string(19999, 'a') + "\xC3\xA9" + "tail", wideRecorder.first(AgentEvent::Type::TOOL_RESULT)->content);
+	assertEqual(std::string(19999, 'a') + "\xC3\xA9" + "tail", wideRecorder.event(AgentEvent::Type::TOOL_RESULT).content);
 }
 
 
@@ -712,6 +725,7 @@ void AgentLoopTest::testUnknownTool()
 	Recorder recorder;
 	loop.run(conversation, "", recorder.callback());
 	const AgentEvent* pResult = recorder.first(AgentEvent::Type::TOOL_RESULT);
+	assertTrue(pResult != nullptr);
 	assertTrue(pResult->toolError);
 	assertTrue(pResult->content.find("Unknown tool: nope") != std::string::npos);
 }
@@ -829,7 +843,7 @@ void AgentLoopTest::testMalformedToolCalls()
 	assertEqual(1, runs);
 	assertEqual(std::size_t(2), pProvider->requests.size());
 	assertEqual(2, recorder.count(AgentEvent::Type::FAILURE));
-	assertTrue(recorder.first(AgentEvent::Type::FAILURE)->code == FailureCode::MALFORMED_TOOL_INPUT);
+	assertTrue(recorder.event(AgentEvent::Type::FAILURE).code == FailureCode::MALFORMED_TOOL_INPUT);
 	assertEqual(0, recorder.count(AgentEvent::Type::TEXT));
 	assertTrue(recorder.events.back().type == AgentEvent::Type::DONE);
 	assertTrue(recorder.events.back().stopReason == StopReason::TOOL_USE);
@@ -1258,7 +1272,7 @@ void AgentLoopTest::testErrorHasText()
 	{
 		assertEqual(names[i] + ": " + expected[i], names[i] + ": " + toolResultText(pProvider->results[i]));
 	}
-	assertEqual(failed, recorder.first(AgentEvent::Type::TOOL_RESULT)->content);
+	assertEqual(failed, recorder.event(AgentEvent::Type::TOOL_RESULT).content);
 	assertEqual(0, recorder.count(AgentEvent::Type::FAILURE));
 	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
 }
@@ -1381,6 +1395,7 @@ void AgentLoopTest::testToolThrows()
 	assertTrue(pProvider->results[0].isError());
 	assertEqual(expected, toolResultText(pProvider->results[0]));
 	const AgentEvent* pResult = recorder.first(AgentEvent::Type::TOOL_RESULT);
+	assertTrue(pResult != nullptr);
 	assertTrue(pResult->toolError);
 	assertEqual(expected, pResult->content);
 }

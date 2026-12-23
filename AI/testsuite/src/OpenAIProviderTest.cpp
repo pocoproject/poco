@@ -27,6 +27,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Timespan.h"
@@ -117,6 +118,8 @@ namespace
 
 		[[nodiscard]] ContentEventCallback callback();
 		[[nodiscard]] const ContentEvent* firstError() const;
+		[[nodiscard]] const ContentEvent& error() const;
+			/// The first error. Throws if there is none, which fails the test.
 		[[nodiscard]] std::string text() const;
 	};
 
@@ -135,6 +138,14 @@ namespace
 	{
 		for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
 		return nullptr;
+	}
+
+
+	const ContentEvent& Events::error() const
+	{
+		const ContentEvent* const pError = firstError();
+		poco_check_ptr(pError);
+		return *pError;
 	}
 
 
@@ -648,7 +659,7 @@ void OpenAIProviderTest::testCutStream()
 	assertTrue(result.stopReason == StopReason::FAILURE);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(result.assistantMessage.isNull());
-	assertTrue(events.firstError()->code == FailureCode::STREAM_INTERRUPTED);
+	assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
 	assertEqual(1u, static_cast<unsigned>(events.events.size()));
 
 	// A call cut right after the header of a tool call does not run the tool with no arguments.
@@ -664,7 +675,7 @@ void OpenAIProviderTest::testCutStream()
 	OpenAIProvider brokenProvider(params(brokenServer.baseUrl()));
 	Events broken;
 	assertTrue(brokenProvider.chat(userRequest("Hi"), broken.callback(), cancellation).stopReason == StopReason::FAILURE);
-	assertTrue(broken.firstError()->code == FailureCode::STREAM_INTERRUPTED);
+	assertTrue(broken.error().code == FailureCode::STREAM_INTERRUPTED);
 }
 
 
@@ -678,8 +689,8 @@ void OpenAIProviderTest::testErrorInStream()
 	Cancellation cancellation;
 	ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
 	assertTrue(result.stopReason == StopReason::FAILURE);
-	assertTrue(events.firstError()->code == FailureCode::STREAM_ERROR);
-	assertTrue(events.firstError()->text.find("model is overloaded") != std::string::npos);
+	assertTrue(events.error().code == FailureCode::STREAM_ERROR);
+	assertTrue(events.error().text.find("model is overloaded") != std::string::npos);
 
 	// A null error, which a gateway sends with every chunk, is none.
 	const std::string nullErrors = data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}],\"error\":null}")
@@ -724,10 +735,10 @@ void OpenAIProviderTest::testHttpErrors()
 		Cancellation cancellation;
 		ChatResult result = provider.chat(request, events.callback(), cancellation);
 		assertTrue(result.stopReason == StopReason::FAILURE);
-		assertTrue(events.firstError()->code == c.code);
+		assertTrue(events.error().code == c.code);
 		assertEqual(1, server.requests());
-		assertTrue(events.firstError()->retryAfter == 1500ms);
-		assertEqual(std::string("req_abc"), events.firstError()->requestId);
+		assertTrue(events.error().retryAfter == 1500ms);
+		assertEqual(std::string("req_abc"), events.error().requestId);
 	}
 
 	// What a server asks to wait in milliseconds is taken up to a day.
@@ -738,7 +749,7 @@ void OpenAIProviderTest::testHttpErrors()
 	Events longWaitEvents;
 	Cancellation longWaitCancellation;
 	(void) longWaitProvider.chat(userRequest("Hi"), longWaitEvents.callback(), longWaitCancellation);
-	assertTrue(longWaitEvents.firstError()->retryAfter == 24h);
+	assertTrue(longWaitEvents.error().retryAfter == 24h);
 
 	// A 429 for a used-up quota is no rate limit: waiting does not help.
 	CannedServer quota(CannedServer::makeResponse(429, "application/json", "{\"error\":{\"message\":\"quota\",\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}"));
@@ -746,7 +757,7 @@ void OpenAIProviderTest::testHttpErrors()
 	Events quotaEvents;
 	Cancellation cancellation;
 	(void) quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation);
-	assertTrue(quotaEvents.firstError()->code == FailureCode::QUOTA_EXCEEDED);
+	assertTrue(quotaEvents.error().code == FailureCode::QUOTA_EXCEEDED);
 }
 
 
@@ -920,7 +931,7 @@ void OpenAIProviderTest::testArgumentsAsValues()
 		const ChatResult malformed = valueProvider.chat(userRequest("Weather?"), events.callback(), cancellation);
 		assertTrue(malformed.toolCalls.empty());
 		assertTrue(events.firstError() != nullptr);
-		assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
+		assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
 	}
 }
 
@@ -933,7 +944,7 @@ void OpenAIProviderTest::testMalformedArguments()
 	Cancellation cancellation;
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
-	assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
+	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
 	assertTrue(result.assistantMessage.isNull());
 
 	// The text beside such a call makes the turn.
@@ -1141,13 +1152,13 @@ void OpenAIProviderTest::testManyValues()
 	OpenAIProvider callingProvider(params(calling.baseUrl()));
 	Events events;
 	assertTrue(callingProvider.chat(userRequest("Weather?"), events.callback(), cancellation).toolCalls.empty());
-	assertTrue(events.firstError()->code == FailureCode::MALFORMED_TOOL_INPUT);
+	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
 
 	CannedServer answering(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Oh, h\"}}],\"list\":" + zeros + "}") + textStream());
 	OpenAIProvider answeringProvider(params(answering.baseUrl()));
 	Events answered;
 	assertTrue(answeringProvider.chat(userRequest("Hi"), answered.callback(), cancellation).stopReason == StopReason::FAILURE);
-	assertTrue(answered.firstError()->code == FailureCode::STREAM_INTERRUPTED);
+	assertTrue(answered.error().code == FailureCode::STREAM_INTERRUPTED);
 }
 
 
