@@ -1771,6 +1771,41 @@ void HTTPTest::testRequestHook()
 }
 
 
+void HTTPTest::testEndpointWithoutPath()
+{
+	// The request line has a slash for an empty path (RFC 9112, section
+	// 3.2.1), also before a query.
+	Server server;
+	buildServer(server);
+	const ServerTransport transport;
+	Poco::FastMutex mutex;
+	std::vector<std::string> targets;
+	TestHTTPHost host(server);
+	host.setInterceptor([&server, &transport, &mutex, &targets](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		{
+			Poco::FastMutex::ScopedLock lock(mutex);
+			targets.push_back(request.getURI());
+		}
+		transport.handle(server, request, response);
+		return true;
+	});
+	host.start();
+	for (const std::string& query: {std::string(), std::string("tenant=1")})
+	{
+		Poco::URI endpoint(host.url());
+		endpoint.setPath(std::string());
+		endpoint.setQuery(query);
+		HTTPClient client(endpoint);
+		assertEqual(std::size_t(1), client.listTools().size());
+	}
+	Poco::FastMutex::ScopedLock lock(mutex);
+	assertEqual(std::size_t(2), targets.size());
+	assertEqual(std::string("/"), targets[0]);
+	assertEqual(std::string("/?tenant=1"), targets[1]);
+}
+
+
 void HTTPTest::testSessionFactory()
 {
 	Server server;
@@ -2065,6 +2100,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testLogShowsNoSecrets);
 	CppUnit_addTest(pSuite, HTTPTest, testListWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, HTTPTest, testRequestHook);
+	CppUnit_addTest(pSuite, HTTPTest, testEndpointWithoutPath);
 	CppUnit_addTest(pSuite, HTTPTest, testSessionFactory);
 	CppUnit_addTest(pSuite, HTTPTest, testHostlessSession);
 	CppUnit_addTest(pSuite, HTTPTest, testNullSession);

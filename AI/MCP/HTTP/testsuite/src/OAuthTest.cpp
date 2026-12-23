@@ -1151,6 +1151,8 @@ void OAuthTest::testChallenges()
 		{"Bearer resource_metadata=\"%BASE%/named\", scope=\"a b\"", named, "a b"},
 		{"Bearer scope=a,resource_metadata=\"%BASE%/named\"", named, "a"},
 		{"bearer   SCOPE=\"a\" ,  Resource_Metadata=\"%BASE%/named\"", named, "a"},
+		// A URL without a path is requested with a slash.
+		{"Bearer resource_metadata=\"%BASE%?named\", scope=\"a\"", "/?named", "a"},
 		{"BEARER realm=\"x, y\", scope=\"a\", error=\"invalid_token\"", wellKnown, "a"},
 		// A quoted value with an escaped quote in it.
 		{"Bearer realm=\"say \\\"hi\\\"\", scope=\"a\"", wellKnown, "a"},
@@ -1181,7 +1183,7 @@ void OAuthTest::testChallenges()
 		host.set([&testCase, &named, &wellKnown](Settings& settings)
 		{
 			settings.challenge = testCase.challenge;
-			settings.resourceMetadataPaths = {wellKnown, named};
+			settings.resourceMetadataPaths = {wellKnown, named, testCase.metadataPath};
 			settings.scopesSupported = "[\"listed\"]";
 		});
 		HTTPClient client{Poco::URI(host.endpoint())};

@@ -62,6 +62,7 @@ public:
 	void testLogShowsNoSecrets();
 	void testListWhenLogChannelThrows();
 	void testRequestHook();
+	void testEndpointWithoutPath();
 	void testSessionFactory();
 	void testHostlessSession();
 	void testNullSession();

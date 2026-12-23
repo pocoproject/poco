@@ -399,10 +399,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	const Id id = request->get("id");
 	const std::string method = request->getValue<std::string>("method");
 	const std::string body = serialize(request);
-	std::string path = _uri.getPathAndQuery();
-	if (path.empty()) path = "/";
 
-	Poco::Net::HTTPRequest httpRequest(Poco::Net::HTTPRequest::HTTP_POST, path, Poco::Net::HTTPMessage::HTTP_1_1);
+	Poco::Net::HTTPRequest httpRequest(Poco::Net::HTTPRequest::HTTP_POST, requestTarget(_uri), Poco::Net::HTTPMessage::HTTP_1_1);
 	// The Host header names the endpoint, whatever the session is connected to
 	// (a factory may hand out a session through a proxy or a tunnel).
 	httpRequest.setHost(_uri.getHost(), _uri.getPort());

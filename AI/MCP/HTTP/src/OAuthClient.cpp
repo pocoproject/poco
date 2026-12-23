@@ -427,9 +427,7 @@ namespace
 		/// The head of the HTTP request for request.
 	{
 		const Poco::URI& uri = request.uri;
-		std::string path = uri.getPathAndQuery();
-		if (path.empty()) path = "/";
-		Poco::Net::HTTPRequest httpRequest(request.method, path, Poco::Net::HTTPMessage::HTTP_1_1);
+		Poco::Net::HTTPRequest httpRequest(request.method, requestTarget(uri), Poco::Net::HTTPMessage::HTTP_1_1);
 		httpRequest.setHost(uri.getHost(), uri.getPort());
 		httpRequest.set("Accept", "application/json");
 		if (!request.authorization.empty()) httpRequest.set("Authorization", request.authorization);
