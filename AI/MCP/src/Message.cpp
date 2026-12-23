@@ -98,8 +98,8 @@ namespace
 		try
 		{
 			Poco::JSON::Parser parser;
-			// The array and the one value in it.
-			parser.setValueLimit(2);
+			constexpr std::size_t ARRAY_AND_VALUE = 2;
+			parser.setValueLimit(ARRAY_AND_VALUE);
 			const Poco::Dynamic::Var parsed = parser.parse("[" + text + "]");
 			const Poco::JSON::Array::Ptr pArray = parsed.extract<Poco::JSON::Array::Ptr>();
 			return pArray->size() == 1 && !pArray->isObject(0) && !pArray->isArray(0);

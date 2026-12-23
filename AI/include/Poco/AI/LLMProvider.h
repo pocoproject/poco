@@ -28,6 +28,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <vector>
@@ -194,6 +195,10 @@ class AI_API LLMProvider
 	/// their input.
 {
 public:
+	static constexpr std::size_t DEFAULT_MAX_RESPONSE_SIZE = 32*1024*1024;
+		/// The default limit, in bytes, of a response body and of one event of
+		/// a stream.
+
 	using ContentEventCallback = std::function<void (const ContentEvent& event)>;
 		/// Called for each event of a model call, within chat().
 

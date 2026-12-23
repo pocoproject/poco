@@ -1424,12 +1424,12 @@ void JSONTest::testParserValueLimit()
 
 	// An object with an array of eight values. The names do not count.
 	const std::string json("{\"name\":[1,0.5,\"text\",true,false,null,{},[]]}");
-	constexpr std::size_t values = 10;
+	constexpr std::size_t VALUES = 10;
 	for (bool useStream: {false, true})
 	{
 		Parser parser;
-		parser.setValueLimit(values);
-		assertEqual (values, parser.getValueLimit());
+		parser.setValueLimit(VALUES);
+		assertEqual (VALUES, parser.getValueLimit());
 		// Each document is counted anew.
 		for (int i = 0; i < 2; ++i)
 		{
@@ -1438,7 +1438,7 @@ void JSONTest::testParserValueLimit()
 			parser.reset();
 		}
 
-		parser.setValueLimit(values - 1);
+		parser.setValueLimit(VALUES - 1);
 		try
 		{
 			parseInput(parser, json, useStream);

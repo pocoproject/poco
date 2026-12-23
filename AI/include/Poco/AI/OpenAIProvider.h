@@ -102,7 +102,7 @@ public:
 			/// longer, also listModels().
 		bool supportsTools = true;
 			/// When false, no tools are sent, for servers that reject them.
-		std::size_t maxResponseSize = 32*1024*1024;
+		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
 			/// The limit of a response body, and of one event of a stream, in
 			/// bytes. A larger one fails the call, and so does one with more
 			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values, unless it answers

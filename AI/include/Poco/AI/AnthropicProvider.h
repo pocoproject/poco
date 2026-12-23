@@ -96,7 +96,7 @@ public:
 			/// each step of it: a proxy that answers in pieces holds a call for
 			/// longer, also listModels().
 		std::string apiVersion = DEFAULT_API_VERSION;
-		std::size_t maxResponseSize = 32*1024*1024;
+		std::size_t maxResponseSize = DEFAULT_MAX_RESPONSE_SIZE;
 			/// The limit of a response body, and of one event of a stream, in
 			/// bytes. A larger one fails the call, and so does one with more
 			/// than DEFAULT_MAX_MESSAGE_VALUES JSON values. A stream as a whole

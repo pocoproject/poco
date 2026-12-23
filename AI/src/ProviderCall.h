@@ -58,16 +58,15 @@ using Poco::AI::MCP::Impl::timespanOf;
 using Poco::AI::MCP::Impl::wellFormed;
 
 
-inline constexpr std::size_t MAX_ERROR_SIZE = 65536;
-	/// How much of the body of an HTTP error is read.
-
-
 class ProviderCall
 	/// One HTTP request of a provider: the session, the request, the abort a
 	/// Cancellation calls while the request is sent and its response awaited
 	/// and read, and the response.
 {
 public:
+	static constexpr std::size_t MAX_ERROR_SIZE = 65536;
+		/// How much of the body of an HTTP error is read.
+
 	ProviderCall() = delete;
 
 	ProviderCall(const LLMProvider::SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
