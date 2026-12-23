@@ -342,7 +342,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 	std::exception_ptr pCallbackFailure;
 	const auto onContent = [&onEvent, &pCallbackFailure](const ContentEvent& contentEvent)
 	{
-		if (pCallbackFailure) return;
+		if (pCallbackFailure != nullptr) return;
 		try
 		{
 			if (contentEvent.type == ContentEvent::Type::TEXT)
@@ -405,7 +405,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 				done.stopReason = StopReason::FAILURE;
 				done.stopDetail.clear();
 				done.explanation.clear();
-				if (pCallbackFailure) std::rethrow_exception(pCallbackFailure);
+				if (pCallbackFailure != nullptr) std::rethrow_exception(pCallbackFailure);
 				emitFailure(onEvent, failure, "LLM error: " + failureText);
 				break;
 			}
@@ -418,7 +418,7 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			// The exception of the callback leaves run() after DONE, as on
 			// the tool path; the turn of the call is not kept, so that no tool
 			// call of it lacks its result.
-			if (pCallbackFailure) std::rethrow_exception(pCallbackFailure);
+			if (pCallbackFailure != nullptr) std::rethrow_exception(pCallbackFailure);
 			if (result.stopReason == StopReason::CANCELLED || result.stopReason == StopReason::FAILURE) break;
 			if (result.assistantMessage != nullptr)
 			{
