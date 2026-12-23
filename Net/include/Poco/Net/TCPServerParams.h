@@ -131,6 +131,9 @@ public:
 		/// multiplexed onto it. A non-zero send timeout turns that into a
 		/// TimeoutException that closes the stuck connection instead.
 		///
+		/// On a non-blocking connection, a non-zero send timeout also closes the
+		/// connection when its kept output makes no progress for that time.
+		///
 		/// Zero (the default) preserves the historical no-timeout behavior.
 		/// HTTPReactorServer then uses HTTPServerParams::getTimeout().
 
@@ -151,6 +154,16 @@ public:
 		///
 		/// The same buffer holds the request body, so the limit must cover the
 		/// largest body the server is expected to accept.
+
+	[[nodiscard]] std::size_t getMaxPendingOutputSize() const;
+		/// Returns the maximum pending output size, see setMaxPendingOutputSize().
+
+	void setMaxPendingOutputSize(std::size_t size);
+		/// Sets the maximum number of bytes of output that a non-blocking connection
+		/// of a TCPReactorServer keeps while its socket does not take them.
+		/// While output is kept, TCPReactorServerConnection::send() refuses data that
+		/// would exceed it; while nothing is kept, it takes data of any size. Files
+		/// sent with sendFile() do not count. Default 1 MB, 0 disables the limit.
 
 	[[nodiscard]] bool getNonBlocking() const;
 		/// Returns true if the sockets of accepted connections are made
@@ -201,6 +214,7 @@ private:
 	bool _useSelfReactor;
 	Poco::Timespan _sendTimeout;
 	std::size_t _maxPendingRequestSize;
+	std::size_t _maxPendingOutputSize;
 	bool _nonBlocking;
 	bool _noDelay;
 };
@@ -254,6 +268,18 @@ inline std::size_t TCPServerParams::getMaxPendingRequestSize() const
 inline void TCPServerParams::setMaxPendingRequestSize(std::size_t size)
 {
 	_maxPendingRequestSize = size;
+}
+
+
+inline std::size_t TCPServerParams::getMaxPendingOutputSize() const
+{
+	return _maxPendingOutputSize;
+}
+
+
+inline void TCPServerParams::setMaxPendingOutputSize(std::size_t size)
+{
+	_maxPendingOutputSize = size;
 }
 
 

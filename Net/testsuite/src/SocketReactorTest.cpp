@@ -9,6 +9,7 @@
 
 
 #include "SocketReactorTest.h"
+#include "TimeoutCounter.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Net/SocketReactor.h"
@@ -750,37 +751,6 @@ namespace
 
 	private:
 		Poco::Event _readable;
-	};
-
-	class TimeoutCounter
-	{
-	public:
-		TimeoutCounter() = default;
-		~TimeoutCounter() = default;
-
-		void onReadable(const AutoPtr<ReadableNotification>&)
-		{
-		}
-
-		void onTimeout(const AutoPtr<TimeoutNotification>&)
-		{
-			++_timeouts;
-			_timedOut.set();
-		}
-
-		[[nodiscard]] int timeouts() const
-		{
-			return _timeouts;
-		}
-
-		[[nodiscard]] bool waitTimeout(const Poco::Timespan& timeout)
-		{
-			return _timedOut.tryWait(static_cast<long>(timeout.totalMilliseconds()));
-		}
-
-	private:
-		std::atomic<int> _timeouts {0};
-		Poco::Event      _timedOut;
 	};
 
 	template <typename Acceptor>

@@ -22,12 +22,14 @@ TCPReactorAcceptor::TCPReactorAcceptor(Poco::Net::ServerSocket& socket, Poco::Ne
 		{
 			std::shared_ptr<SocketReactor> workerReactor(std::make_shared<SocketReactor>());
 			_workerReactors.push_back(workerReactor);
+			_workerWatches.push_back(std::make_shared<TCPReactorServerConnection::OutputWatch>());
 			_threadPool->start(*workerReactor);
 		}
 	}
 	else
 	{
 		_useSelfReactor = true;
+		_pSelfWatch = std::make_shared<TCPReactorServerConnection::OutputWatch>();
 	}
 }
 
@@ -67,6 +69,8 @@ void TCPReactorAcceptor::onAccept(const AutoPtr<ReadableNotification>& pNf)
 	// like TCPServer::run() does.
 	try
 	{
+		// Rounds that only accept still close the connections whose output stalls.
+		if (_pSelfWatch != nullptr) _pSelfWatch->check();
 		SocketAcceptor<TCPReactorServerConnection>::onAccept(pNf);
 	}
 	catch (Poco::Exception& exc)
@@ -115,13 +119,21 @@ void TCPReactorAcceptor::onTimeout(const AutoPtr<TimeoutNotification>&)
 
 SocketReactor& TCPReactorAcceptor::reactor()
 {
+	return nextReactor().first;
+}
+
+
+std::pair<SocketReactor&, TCPReactorAcceptor::OutputWatchPtr> TCPReactorAcceptor::nextReactor()
+{
 	if (_useSelfReactor)
 	{
-		return _selfReactor;
+		return {_selfReactor, _pSelfWatch};
 	}
 	static std::atomic_uint index(0);
-	return *_workerReactors[index++ % _workerReactors.size()];
+	const std::size_t i = index++ % _workerReactors.size();
+	return {*_workerReactors[i], _workerWatches[i]};
 }
+
 
 TCPReactorServerConnection* TCPReactorAcceptor::createServiceHandler(Poco::Net::StreamSocket& socket)
 {
@@ -144,10 +156,13 @@ TCPReactorServerConnection* TCPReactorAcceptor::createServiceHandler(Poco::Net::
 	{
 		socket.setBlocking(false);
 	}
-	auto tmpConnPtr = std::make_shared<TCPReactorServerConnection>(socket, reactor());
+	auto [connectionReactor, pWatch] = nextReactor();
+	auto tmpConnPtr = std::make_shared<TCPReactorServerConnection>(socket, connectionReactor);
 	tmpConnPtr->setRecvMessageCallback(_recvMessageCallback);
 	tmpConnPtr->setCloseCallback(_closeCallback);
 	tmpConnPtr->setMaxPendingRequestSize(_pParams->getMaxPendingRequestSize());
+	tmpConnPtr->setMaxPendingOutputSize(_pParams->getMaxPendingOutputSize());
+	tmpConnPtr->setOutputWatch(std::move(pWatch));
 	// A connection that the accept callback declines dies here with its
 	// socket: it is never served.
 	if (_acceptCallback && !_acceptCallback(tmpConnPtr)) return nullptr;
