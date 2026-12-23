@@ -393,7 +393,8 @@ void SocketImpl::connect(const SocketAddress& address, const Poco::Timespan& tim
 			if (ready < 0) error(lastError(), address.toString());
 			const bool completed = ready > 0;
 #else
-			const bool completed = poll(timeout, SELECT_READ | SELECT_WRITE | SELECT_ERROR);
+			// Not every system ends a connect whose socket was shut down before.
+			const bool completed = _aborted || poll(timeout, SELECT_READ | SELECT_WRITE | SELECT_ERROR);
 #endif
 			if (!completed)
 				throw Poco::TimeoutException("connect timed out", address.toString());

@@ -2601,6 +2601,21 @@ void SocketTest::testAbortConnectionBeforeConnect()
 		ss.connect(listener.address(), timeout);
 		assertEqual (1, ss.sendBytes("x", 1));
 	}
+
+	// It does not wait for a server that does not answer, either.
+	ServerSocket silent(SocketAddress("127.0.0.1", 0), 1);
+	std::vector<StreamSocket> backlog;
+	assertTrue (fillBacklog(silent, backlog));
+	StreamSocket ss(SocketAddress::IPv4);
+	ss.impl()->abortConnection();
+	try
+	{
+		ss.connect(silent.address(), timeout);
+		fail ("a connect after an abort must throw");
+	}
+	catch (ConnectionAbortedException&)
+	{
+	}
 }
 
 
