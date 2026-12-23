@@ -608,6 +608,20 @@ void SocketProactorTest::testIdleWhileRunning()
 }
 
 
+void SocketProactorTest::testReleasesUnsentDatagram()
+{
+	// Only a leak checker shows whether the message and its address are
+	// released, too.
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	const auto pHeld = std::make_shared<int>(0);
+	{
+		SocketProactor proactor(false);
+		proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), sender.address(), [pHeld](std::error_code, int) {});
+	}
+	assertEqual (1L, pHeld.use_count());
+}
+
+
 void SocketProactorTest::testSocketWithoutImpl()
 {
 	SocketProactor proactor(false);
@@ -667,6 +681,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testStopWhileStopping);
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleAfterCompletion);
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleWhileRunning);
+	CppUnit_addTest(pSuite, SocketProactorTest, testReleasesUnsentDatagram);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 
 	return pSuite;

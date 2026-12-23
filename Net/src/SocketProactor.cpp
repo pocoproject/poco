@@ -251,8 +251,11 @@ SocketProactor::~SocketProactor()
 	{
 		for (auto& pH : pS.second)
 		{
-			if (pH->_pBuf && pH->_owner)
+			if (pH->_owner)
+			{
 				delete pH->_pBuf;
+				delete pH->_pAddr;
+			}
 		}
 	}
 }

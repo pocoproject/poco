@@ -42,6 +42,7 @@ public:
 	void testStopWhileStopping();
 	void testIdleAfterCompletion();
 	void testIdleWhileRunning();
+	void testReleasesUnsentDatagram();
 	void testSocketWithoutImpl();
 
 	void setUp() override;
