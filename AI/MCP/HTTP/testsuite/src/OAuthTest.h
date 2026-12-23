@@ -67,6 +67,7 @@ public:
 	void testAddressOfFactory();
 	void testLookupDeadline();
 	void testLookupInTimeOfRequest();
+	void testTimeOfEachRequest();
 	void testLocalHostWithoutProxy();
 	void testSessionConnectedByFactory();
 	void testRefreshTokenStaysWithItsIssuer();

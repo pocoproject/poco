@@ -13,6 +13,8 @@
 
 
 #include "Poco/Net/SocketAddress.h"
+#include <dlfcn.h>
+#include <netdb.h>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -21,8 +23,6 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include <dlfcn.h>
-#include <netdb.h>
 
 
 namespace

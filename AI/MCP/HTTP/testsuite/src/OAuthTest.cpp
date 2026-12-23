@@ -918,6 +918,8 @@ namespace
 
 		std::vector<std::string> targets;
 			/// The addresses, in the order of the connections.
+		std::vector<Poco::Timespan> timeouts;
+			/// The timeouts of the sessions, in the same order.
 		int lookups = 0;
 			/// How many of the sessions looked their host up by themselves.
 		std::function<void (Poco::Net::HTTPClientSession&)> onCreate;
@@ -984,6 +986,7 @@ namespace
 	void DefaultSessions::Session::connect(const Poco::Net::SocketAddress& address)
 	{
 		_sessions.targets.push_back(address.toString());
+		_sessions.timeouts.push_back(getTimeout());
 		if (getProxyHost().empty() && !getResolvedAddress().has_value()) ++_sessions.lookups;
 		Poco::Net::HTTPClientSession::connect(_sessions._host);
 	}
@@ -3119,6 +3122,33 @@ void OAuthTest::testLookupInTimeOfRequest()
 		}
 	}
 #endif
+}
+
+
+void OAuthTest::testTimeOfEachRequest()
+{
+	// Each request of an authorization has the whole timeout, also after a
+	// URL without metadata or a registration that was refused.
+	constexpr int DELAY = 200;
+	AuthorizationHost host;
+	nameHosts(host, "https://192.0.2.1/mcp", "https://192.0.2.2");
+	host.set([](Settings& settings)
+	{
+		settings.delay = DELAY;
+		settings.resourceMetadataPaths = {"/.well-known/oauth-protected-resource"};
+		settings.metadataPaths = {"/.well-known/openid-configuration"};
+		settings.scopedRegistrationStatus = 400;
+	});
+	DefaultSessions sessions(host);
+	OAuthClient::Params params;
+	params.redirectURI = REDIRECT;
+	OAuthClient client(Poco::URI("https://192.0.2.1/mcp"), params, host.handler());
+	client.authorize(401, "Bearer scope=\"read\"");
+	// Two for the metadata of each server, two for the registration, and one
+	// for the token.
+	assertEqual(std::size_t(7), sessions.timeouts.size());
+	const Poco::Timespan least = Poco::Timespan(params.timeout) - Poco::Timespan(0, DELAY*1000);
+	for (const Poco::Timespan& timeout: sessions.timeouts) assertTrue(timeout > least);
 }
 
 
@@ -5549,6 +5579,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testAddressOfFactory);
 	CppUnit_addTest(pSuite, OAuthTest, testLookupDeadline);
 	CppUnit_addTest(pSuite, OAuthTest, testLookupInTimeOfRequest);
+	CppUnit_addTest(pSuite, OAuthTest, testTimeOfEachRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testLocalHostWithoutProxy);
 	CppUnit_addTest(pSuite, OAuthTest, testSessionConnectedByFactory);
 	CppUnit_addTest(pSuite, OAuthTest, testRefreshTokenStaysWithItsIssuer);
