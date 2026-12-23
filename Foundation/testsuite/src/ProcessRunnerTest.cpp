@@ -21,11 +21,13 @@
 #include "Poco/Process.h"
 #include "Poco/Environment.h"
 #include "Poco/TemporaryFile.h"
+#include "Poco/Timespan.h"
 #if defined(POCO_OS_FAMILY_WINDOWS)
 #include "Poco/UnWindows.h"
 #include <direct.h>
 #else
 #include <pthread.h>
+#include <signal.h>
 #include <unistd.h>
 #endif
 #include <fstream>
@@ -733,6 +735,36 @@ void ProcessRunnerTest::testStopJoinsThreadOfEndedProcess()
 }
 
 
+void ProcessRunnerTest::testStopWhenProcessEnds()
+{
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID)
+	constexpr int ROUNDS = 50;
+
+	const auto stopWhen = [this](int options, const auto& hasEnded)
+	{
+		const TemporaryFile ready;
+		ProcessRunner pr(testApp(), {"-wait-break", ready.path()}, "", options, 10, false, {});
+		for (int i = 0; i < ROUNDS; ++i)
+		{
+			pr.start();
+			const ProcessRunner::PID pid = pr.pid();
+			assertTrue (pid > 0);
+			Process::kill(pid);
+			Stopwatch sw; sw.start();
+			while (!hasEnded(pid) && sw.elapsed() < WAIT_TIMEOUT_MS*Timespan::MILLISECONDS) {}
+			pr.stop();
+			assertFalse (pr.running());
+		}
+	};
+
+	// Once the PID is gone, the ProcessRunner still has it for a moment.
+	stopWhen(ProcessRunner::NO_OUT, [](ProcessRunner::PID pid) { return ::kill(pid, 0) != 0; });
+	// The same for its group. macOS reports an error for it as soon as the process begins to end.
+	stopWhen(ProcessRunner::NO_OUT | PROCESS_KILL_TREE, [](ProcessRunner::PID pid) { return ::kill(-pid, 0) != 0; });
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -755,6 +787,7 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testFailedStartJoinsMonitorThread);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopNewGroup);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopJoinsThreadOfEndedProcess);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopWhenProcessEnds);
 
 	return pSuite;
 }

@@ -35,6 +35,7 @@ public:
 	void testFailedStartJoinsMonitorThread();
 	void testStopNewGroup();
 	void testStopJoinsThreadOfEndedProcess();
+	void testStopWhenProcessEnds();
 
 	void setUp() override;
 	void tearDown() override;

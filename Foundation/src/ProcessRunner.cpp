@@ -28,6 +28,7 @@
 #include <signal.h>
 #include <cerrno>
 #endif
+#include <concepts>
 #include <fstream>
 
 
@@ -69,6 +70,24 @@ struct ThreadJoiner
 
 	Thread& _t;
 };
+
+
+// Signals a process that may end at any moment: an error counts only if the
+// process still runs.
+template <typename F>
+void signalIfRunning(Process::PID pid, F signal)
+{
+	static_assert(std::invocable<F&>, "signalIfRunning() requires a callable without parameters");
+
+	try
+	{
+		signal();
+	}
+	catch (const Poco::Exception&)
+	{
+		if (Process::isRunning(pid)) throw;
+	}
+}
 
 
 } // namespace
@@ -296,15 +315,17 @@ void ProcessRunner::stop()
 			// A console program that is no ServerApplication takes a
 			// CTRL_BREAK_EVENT to its process group as the request to end.
 			if (_options & PROCESS_NEW_GROUP)
-				Process::requestTermination(pid, _options);
+				signalIfRunning(pid, [&] { Process::requestTermination(pid, _options); });
 #else
 			if (_options & PROCESS_KILL_TREE)
 			{
-				if (::kill(-pid, SIGINT) != 0 && errno != ESRCH)
+				// macOS reports EPERM for a group whose only process is ending or
+				// was not waited for yet, although that process can be signalled.
+				if (::kill(-pid, SIGINT) != 0 && errno != ESRCH && ::kill(pid, 0) != 0 && errno != ESRCH)
 					throw Poco::SystemException(Poco::format("Cannot signal process group %d", (int)pid));
 			}
 			else
-				Process::requestTermination(pid);
+				signalIfRunning(pid, [&] { Process::requestTermination(pid); });
 #endif
 
 #if !defined(POCO_OS_FAMILY_WINDOWS)
@@ -353,7 +374,7 @@ void ProcessRunner::stop()
 				{
 					if (_sw.elapsedSeconds() > _timeout)
 					{
-						Process::kill(pid);
+						signalIfRunning(pid, [&] { Process::kill(pid); });
 						Stopwatch killSw; killSw.start();
 						while (Process::isRunning(pid))
 						{
