@@ -61,6 +61,7 @@ public:
 	void testScopeNotGrantedToOthers();
 	void testTokenNotTaken();
 	void testTokenExpiredWhenRefused();
+	void testTokenExpiredWithoutScope();
 	void testForbidden();
 	void testStateAndVerifier();
 	void testNonce();

@@ -1207,7 +1207,7 @@ void OAuthClient::authorize(int status, const std::string& challenge, const std:
 	}
 	flow.widening = insufficient;
 	if (replaced(asked, insufficient, refusedToken)) return;
-	if (refusedAgain) requireNewScope(asked);
+	if (refusedAgain) requireNewScope(asked, insufficient);
 	const Held held = discover(flow, asked, refusedToken);
 
 	// A token that has expired, or that the server takes no more, is
@@ -1307,18 +1307,21 @@ bool OAuthClient::replaced(const Challenge& challenge, bool insufficient, const 
 }
 
 
-void OAuthClient::requireNewScope(const Challenge& challenge) const
+void OAuthClient::requireNewScope(const Challenge& challenge, bool insufficient) const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	// It may be another than the refused one: the user may have signed in for
 	// another request since, and that token lacks the scope as well.
-	if (!isUsable(_tokens) || _tokens.accessToken != _signedIn) return;
+	if (_signedIn.empty() || _tokens.accessToken != _signedIn) return;
 	const std::vector<std::string> wanted = words(challenge.scope);
 	if (!containsAll(_requestedScopes, wanted)) return;
 	const std::vector<std::string> granted = words(_tokens.scope);
 	const std::set<std::string> held(granted.begin(), granted.end());
 	std::vector<std::string> missing;
 	std::ranges::copy_if(wanted, std::back_inserter(missing), [&held](const std::string& scope) { return !held.contains(scope); });
+	// A token that has expired needs another, unless the server refused the
+	// request for a scope that it lacks: the user was asked for that scope.
+	if (!isUsable(_tokens) && (!insufficient || missing.empty())) return;
 	const std::string reason = challenge.error.empty() ? std::string() : errorText(challenge.error, challenge.description);
 	if (missing.empty()) throw OAuthException("The MCP server does not take the token the user has signed in for", reason);
 	const std::string scopes = Impl::excerpt(scopeOf(missing, {}), ERROR_EXCERPT);

@@ -2835,6 +2835,45 @@ void OAuthTest::testTokenExpiredWhenRefused()
 }
 
 
+void OAuthTest::testTokenExpiredWithoutScope()
+{
+	// A token that lacks a scope may expire before the request that needs the
+	// scope has its turn. The user was asked for that scope all the same.
+	AuthorizationHost host;
+	host.set([](Settings& settings)
+	{
+		settings.grantedScope = "read";
+		settings.refreshTokens = true;
+		settings.expiresIn = 1;
+	});
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	const std::string challenge("Bearer error=\"insufficient_scope\", scope=\"write\"");
+	pOAuth->authorize(403, challenge);
+	for (int i = 0; i < 100 && !pOAuth->accessToken().empty(); ++i) Poco::Thread::sleep(50);
+	assertEqual(std::string(""), pOAuth->accessToken());
+	try
+	{
+		pOAuth->authorize(403, challenge, "token-1", true);
+		fail("a scope that is not granted must throw");
+	}
+	catch (const OAuthException& exc)
+	{
+		assertMessageEqual("The authorization server did not grant a scope the MCP server asks for: write: insufficient_scope", exc.message());
+	}
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		assertEqual(std::size_t(1), host.authorizations.size());
+	}
+
+	// After a 401 the token is renewed, whatever scope the server names: it
+	// may serve the request without that.
+	pOAuth->authorize(401, "Bearer scope=\"write\"", "token-1", true);
+	assertEqual(std::string("token-2"), pOAuth->tokens().accessToken);
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(1), host.authorizations.size());
+}
+
+
 void OAuthTest::testForbidden()
 {
 	// A 403 that does not say that the scope is too small is no matter of
@@ -6259,6 +6298,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testScopeNotGrantedToOthers);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenNotTaken);
 	CppUnit_addTest(pSuite, OAuthTest, testTokenExpiredWhenRefused);
+	CppUnit_addTest(pSuite, OAuthTest, testTokenExpiredWithoutScope);
 	CppUnit_addTest(pSuite, OAuthTest, testForbidden);
 	CppUnit_addTest(pSuite, OAuthTest, testStateAndVerifier);
 	CppUnit_addTest(pSuite, OAuthTest, testNonce);

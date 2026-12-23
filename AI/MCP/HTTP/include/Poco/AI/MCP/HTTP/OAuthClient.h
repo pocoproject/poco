@@ -325,11 +325,12 @@ public:
 		/// server refuses although the client just got it with its refresh
 		/// token has the user asked.
 		/// refusedAgain says that the server had refused the request before,
-		/// and that it was sent again after an authorization. If the client
-		/// by then has a token that has not expired and that the user has
-		/// signed in for, for this request or for another, a further sign-in
-		/// would bring one like it: the authorization fails, unless the server
-		/// asks for a scope that the user was not asked for.
+		/// and that it was sent again after an authorization. If the token
+		/// the client has by then does not serve the request either, and the
+		/// user has signed in for that token, for this request or for another,
+		/// a further sign-in would bring one like it: the authorization fails,
+		/// unless the server asks for a scope that the user was not asked for.
+		/// A token that has expired is replaced after a 401 all the same.
 		///
 		/// Each refused request begins an authorization of its own, one after
 		/// the other, also after one that failed: with an authorization
@@ -429,10 +430,11 @@ private:
 	struct Attempt;
 
 	[[nodiscard]] bool replaced(const Challenge& challenge, bool insufficient, const std::string& refusedToken) const;
-	void requireNewScope(const Challenge& challenge) const;
-		/// Throws if the client has a token that has not expired and that the
-		/// user signed in for, and the server asks for no scope that they were
-		/// not asked for then.
+	void requireNewScope(const Challenge& challenge, bool insufficient) const;
+		/// Throws if the user signed in for the token the client has, and the
+		/// server asks for no scope that they were not asked for then. Does
+		/// not throw if that token has expired, unless the server refused the
+		/// request for a scope that it lacks.
 	[[nodiscard]] bool renewable() const;
 		/// Returns true if renew() has something to do. Called with _mutex
 		/// locked.
