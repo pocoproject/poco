@@ -450,9 +450,13 @@ Breaking Changes:
   release notes.
 - GH #5378 Poco::Net::SocketReactor keeps the observers of a socket by its SocketImpl: remove them
   with that socket or a copy of it. The Net library no longer links mswsock.lib on Windows.
-- GH #5903 Poco::Net::HTTPReactorServer closes the connection of a request with a malformed header
-  or Content-Length at once. HTTPRequest::read() requires the method, the URI and the version in
-  one line, and a LF after every CR. See the release notes.
+- GH #5880 Poco::Net::HTTPReactorServer uses the timeouts and the maximum number of requests of
+  HTTPServerParams, answers every exception of a request handler with status 500, and has no
+  function onError(). HTTPServer and HTTPReactorServer end the connection after a response with
+  status 101 if the handler has not taken the socket. See the release notes.
+- GH #5903 Poco::Net::HTTPReactorServer answers a request with a malformed header or Content-Length
+  with status 400 and ends the connection. HTTPRequest::read() requires the method, the URI and
+  the version in one line, and a LF after every CR. See the release notes.
 
 Security Fixes:
 
@@ -1111,4 +1115,8 @@ Bug Fixes and Improvements:
   signal; WebSocket::sendFile() sends the file in frames; on macOS, SocketImpl::shutdown() ends a
   send of another thread also after the peer has shut down its sending side, and peerAddress() of
   a socket that has been shut down throws a NetException. See the release notes.
+- GH #5880 Poco::Net::HTTPServer and HTTPReactorServer answer an exception of any type with
+  status 500, leave a chunked response without its last chunk when the handler fails, and discard
+  outstanding input before they close a connection without TLS. HTTPReactorServer answers a request
+  that it cannot read with status 400. See the release notes.
 - GH #5903 Poco::Net::HTTPReactorServer keeps its position in a request between two reads.
