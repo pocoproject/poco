@@ -306,6 +306,11 @@ namespace
 			_pServer->start();
 		}
 
+		AuthorizationHost(const AuthorizationHost&) = delete;
+		AuthorizationHost(AuthorizationHost&&) = delete;
+		AuthorizationHost& operator = (const AuthorizationHost&) = delete;
+		AuthorizationHost& operator = (AuthorizationHost&&) = delete;
+
 		~AuthorizationHost()
 		{
 			_released.set();
@@ -444,6 +449,7 @@ namespace
 		class Handler: public Poco::Net::HTTPRequestHandler
 		{
 		public:
+			Handler() = delete;
 			explicit Handler(AuthorizationHost& host):
 				_host(host)
 			{
@@ -461,6 +467,7 @@ namespace
 		class Factory: public Poco::Net::HTTPRequestHandlerFactory
 		{
 		public:
+			Factory() = delete;
 			explicit Factory(AuthorizationHost& host):
 				_host(host)
 			{
@@ -987,6 +994,7 @@ namespace
 		class Session: public Poco::Net::HTTPClientSession
 		{
 		public:
+			Session() = delete;
 			Session(const Poco::URI& uri, DefaultSessions& sessions);
 
 		protected:
@@ -999,6 +1007,7 @@ namespace
 		class Instantiator: public Poco::Net::HTTPSessionInstantiator
 		{
 		public:
+			Instantiator() = delete;
 			explicit Instantiator(DefaultSessions& sessions);
 
 			[[nodiscard]] Poco::Net::HTTPClientSession* createClientSession(const Poco::URI& uri) override;

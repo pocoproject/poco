@@ -143,9 +143,16 @@ public:
 		/// How many times at most the client has its OAuthClient get a token
 		/// for one request.
 
+	HTTPClient() = delete;
+
 	explicit HTTPClient(const Poco::URI& endpoint, SessionFactory sessionFactory = SessionFactory());
 		/// Creates a client of the MCP endpoint. Sessions come from the given
 		/// factory, or from createClientSession() when it is empty.
+
+	HTTPClient(const HTTPClient&) = delete;
+	HTTPClient(HTTPClient&&) = delete;
+	HTTPClient& operator = (const HTTPClient&) = delete;
+	HTTPClient& operator = (HTTPClient&&) = delete;
 
 	~HTTPClient() override;
 		/// Destroys the client.
@@ -203,9 +210,6 @@ private:
 	[[nodiscard]] Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Clock& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
 	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request);
 	Poco::Net::HTTPClientSession& session(bool& reused);
-
-	HTTPClient(const HTTPClient&) = delete;
-	HTTPClient& operator = (const HTTPClient&) = delete;
 
 	const Poco::URI _uri;
 	const SessionFactory _sessionFactory;

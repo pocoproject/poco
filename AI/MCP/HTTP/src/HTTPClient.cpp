@@ -227,9 +227,7 @@ HTTPClient::HTTPClient(const Poco::URI& endpoint, SessionFactory sessionFactory)
 }
 
 
-HTTPClient::~HTTPClient()
-{
-}
+HTTPClient::~HTTPClient() = default;
 
 
 void HTTPClient::setOAuthClient(std::shared_ptr<OAuthClient> pOAuthClient)

@@ -199,6 +199,7 @@ namespace
 		/// so in_avail(), is never more.
 	{
 	public:
+		TrickleBuffer() = delete;
 		TrickleBuffer(const std::string& text, std::size_t piece):
 			_text(text),
 			_piece(piece)
@@ -545,9 +546,7 @@ HTTPTest::HTTPTest(const std::string& name):
 }
 
 
-HTTPTest::~HTTPTest()
-{
-}
+HTTPTest::~HTTPTest() = default;
 
 
 void HTTPTest::testRoundTrip()

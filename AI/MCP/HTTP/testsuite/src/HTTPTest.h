@@ -19,6 +19,7 @@ class HTTPTest: public CppUnit::TestCase
 	/// Exercises the HTTP client transport against the in-test TestHTTPHost.
 {
 public:
+	HTTPTest() = delete;
 	HTTPTest(const std::string& name);
 	~HTTPTest() override;
 
