@@ -135,10 +135,12 @@ namespace
 {
 	constexpr std::size_t VERIFIER_BYTES = 32;
 	constexpr std::size_t STATE_BYTES = 16;
+	constexpr std::size_t NONCE_BYTES = 16;
 	const std::string AUTH_BASIC("client_secret_basic");
 	const std::string AUTH_POST("client_secret_post");
 	const std::string AUTH_NONE("none");
 	const std::string OFFLINE_ACCESS("offline_access");
+	const std::string OPENID("openid");
 	const std::vector<std::string> REFUSAL_ERRORS = {
 		"access_denied", "invalid_client", "invalid_grant", "invalid_request", "invalid_scope", "invalid_target",
 		"unauthorized_client", "unsupported_grant_type"
@@ -1646,7 +1648,11 @@ Poco::URI OAuthClient::authorizationURL(const Flow& flow, const Registration& cl
 	authorization.addQueryParameter("code_challenge_method", "S256");
 	authorization.addQueryParameter("resource", flow.resource);
 	if (!flow.scope.empty()) authorization.addQueryParameter("scope", flow.scope);
-	if (_params.consentPrompt && (flow.widening || contains(words(flow.scope), OFFLINE_ACCESS))) authorization.addQueryParameter("prompt", "consent");
+	const std::vector<std::string> scopes = words(flow.scope);
+	if (_params.consentPrompt && (flow.widening || contains(scopes, OFFLINE_ACCESS))) authorization.addQueryParameter("prompt", "consent");
+	// Optional with this grant (OpenID Connect Core, section 3.1.2.1), but some
+	// servers refuse a request without it.
+	if (contains(scopes, OPENID)) authorization.addQueryParameter("nonce", randomText(NONCE_BYTES));
 	return authorization;
 }
 

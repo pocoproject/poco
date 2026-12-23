@@ -351,6 +351,8 @@ namespace
 			Poco::URI redirect(settings.redirectTo.empty() ? request["redirect_uri"] : settings.redirectTo);
 			std::string error = settings.redirectError;
 			if (settings.registeredScopesOnly && !includes(_clients[request["client_id"]]["scope"], request["scope"])) error = "invalid_scope";
+			// Not every OpenID provider goes without a nonce.
+			if (includes(request["scope"], "openid") && request["nonce"].empty()) error = "invalid_request";
 			if (error.empty())
 			{
 				if (!settings.noCode) redirect.addQueryParameter("code", code);
@@ -2545,6 +2547,26 @@ void OAuthTest::testStateAndVerifier()
 	std::set<std::string> verifiers;
 	for (Fields& request: host.tokenRequests) verifiers.insert(request["code_verifier"]);
 	assertEqual(std::size_t(3), verifiers.size());
+}
+
+
+void OAuthTest::testNonce()
+{
+	// Each request for the openid scope has a nonce of its own, and one for
+	// other scopes has none.
+	AuthorizationHost host;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
+	pOAuth->authorize(401, "Bearer scope=\"openid read\"");
+	pOAuth->authorize(401, "Bearer scope=\"openid read\"", pOAuth->accessToken());
+	host.oauth()->authorize(401, "Bearer scope=\"read openid_profile\"");
+
+	Poco::FastMutex::ScopedLock lock(host.mutex);
+	assertEqual(std::size_t(3), host.authorizations.size());
+	const std::string nonce = host.authorizations[0]["nonce"];
+	assertTrue(nonce.size() >= 16);
+	assertTrue(nonce != host.authorizations[0]["state"]);
+	assertTrue(nonce != host.authorizations[1]["nonce"]);
+	assertFalse(host.authorizations[2].contains("nonce"));
 }
 
 
@@ -5768,6 +5790,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testTokenNotTaken);
 	CppUnit_addTest(pSuite, OAuthTest, testForbidden);
 	CppUnit_addTest(pSuite, OAuthTest, testStateAndVerifier);
+	CppUnit_addTest(pSuite, OAuthTest, testNonce);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);
 	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIWithoutPath);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerOfResponse);

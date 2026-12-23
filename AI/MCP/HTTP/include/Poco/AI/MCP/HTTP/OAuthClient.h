@@ -112,7 +112,8 @@ class AIMCPHTTP_API OAuthClient
 	/// the HTTPClient adds, and not in the query. The scopes asked for are
 	/// those the server names in its WWW-Authenticate header, or else those
 	/// its metadata lists; for a token whose scope did not suffice, those of
-	/// the token as well.
+	/// the token as well. A request for the openid scope has a nonce, which
+	/// some servers require; the client does not use the ID token.
 	///
 	/// The MCP endpoint must be an https URL, or an http URL of the local
 	/// host: a token is not sent in the clear. The URLs the client reads and

@@ -54,6 +54,7 @@ public:
 	void testTokenNotTaken();
 	void testForbidden();
 	void testStateAndVerifier();
+	void testNonce();
 	void testAuthorizationResponse();
 	void testRedirectURIWithoutPath();
 	void testIssuerOfResponse();
