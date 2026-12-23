@@ -35,6 +35,10 @@
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
+#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
+#include "Poco/Net/Context.h"
+#include "Poco/Net/HTTPSClientSession.h"
+#endif
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Base64Decoder.h"
@@ -62,10 +66,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-#if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
-#include "Poco/Net/Context.h"
-#include "Poco/Net/HTTPSClientSession.h"
-#endif
 
 
 #if POCO_OS == POCO_OS_LINUX
