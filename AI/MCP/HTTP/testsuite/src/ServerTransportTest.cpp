@@ -1152,6 +1152,61 @@ void ServerTransportTest::testClientGoneCancels()
 }
 
 
+void ServerTransportTest::testStopCancels()
+{
+	// A handler that runs long learns from isCancelled() that the HTTP server
+	// was stopped with stopAll(true), while its client still waits, also when
+	// the client has sent another request behind the one that runs.
+	const std::string bytes = bytesOf(request(Id(1), "tools/call", "{\"name\":\"wait\"}"), headersOf("tools/call", "wait"));
+	for (const std::string& behind: {std::string(), bytes})
+	{
+		Server server;
+		buildServer(server);
+		const ServerTransport transport;
+		Poco::Net::StreamSocket accepted;
+		Poco::Event started;
+		Poco::Event looked;
+		std::atomic<bool> cancelledBefore{false};
+		std::atomic<bool> cancelled{false};
+		Tool waiting;
+		waiting.name = "wait";
+		waiting.handler = [&behind, &accepted, &started, &looked, &cancelledBefore, &cancelled](const Object::Ptr&, const RequestContext& context)
+		{
+			started.set();
+			// The server has read the request, and reads no more while it runs:
+			// what the client sends behind it waits in the socket.
+			if (!behind.empty() && !accepted.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return ToolResult();
+			cancelledBefore = context.isCancelled();
+			looked.set();
+			const Poco::Clock since;
+			while (!context.isCancelled() && !since.isElapsed(10 * Poco::Clock::resolution()))
+			{
+				Poco::Thread::sleep(10);
+			}
+			cancelled = context.isCancelled();
+			return ToolResult();
+		};
+		server.registerTool(waiting);
+		Poco::Net::StreamSocket socket;
+		{
+			// Its destructor stops the HTTP server and waits for the handler.
+			const Endpoint endpoint([&server, &transport, &accepted](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+				{
+					accepted = dynamic_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
+					transport.handle(server, request, response);
+				});
+			socket.connect(Poco::Net::SocketAddress("127.0.0.1", Poco::URI(endpoint.url()).getPort()));
+			socket.sendBytes(bytes.data(), static_cast<int>(bytes.size()));
+			assertTrue(started.tryWait(10000));
+			if (!behind.empty()) socket.sendBytes(behind.data(), static_cast<int>(behind.size()));
+			assertTrue(looked.tryWait(10000));
+		}
+		assertFalse(cancelledBefore);
+		assertTrue(cancelled);
+	}
+}
+
+
 void ServerTransportTest::testNameHeader()
 {
 	Server server;
@@ -2746,6 +2801,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testNameHeader);
 	CppUnit_addTest(pSuite, ServerTransportTest, testRepeatedHeaders);
 	CppUnit_addTest(pSuite, ServerTransportTest, testClientGoneCancels);
+	CppUnit_addTest(pSuite, ServerTransportTest, testStopCancels);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyBrokeOff);
 	CppUnit_addTest(pSuite, ServerTransportTest, testBodyCannotBeRead);
 	CppUnit_addTest(pSuite, ServerTransportTest, testParamHeaders);

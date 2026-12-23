@@ -75,6 +75,14 @@ class AIMCPHTTP_API ServerRequestHandlerFactory: public Poco::Net::HTTPRequestHa
 	/// since on a connection that was open, and over TLS its request ends by
 	/// itself only at the next write, at the latest after
 	/// ServerTransport::Params::keepAlive.
+	///
+	/// This waits for every request that runs, for ever if a handler never
+	/// returns: nothing ends a handler from outside. A handler that runs long
+	/// asks RequestContext::isCancelled() now and then, and returns when it is
+	/// true. Over http it is, once stopAll(true) has shut down the connection.
+	/// Over https it is only when a notification of the handler could not be
+	/// sent on its event stream (see ServerTransport): any other handler
+	/// learns only from the application itself that it stops.
 {
 public:
 	ServerRequestHandlerFactory(Server& server, const std::string& path, const ServerTransport::Params& params = ServerTransport::Params());

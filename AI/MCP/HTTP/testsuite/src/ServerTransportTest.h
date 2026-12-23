@@ -37,6 +37,7 @@ public:
 	void testNameHeader();
 	void testRepeatedHeaders();
 	void testClientGoneCancels();
+	void testStopCancels();
 	void testBodyBrokeOff();
 	void testBodyCannotBeRead();
 	void testParamHeaders();
