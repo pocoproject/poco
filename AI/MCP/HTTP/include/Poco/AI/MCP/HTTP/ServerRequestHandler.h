@@ -41,6 +41,8 @@ class AIMCPHTTP_API ServerRequestHandler: public Poco::Net::HTTPRequestHandler
 	/// which calls ServerTransport::handle() with the context of the caller.
 {
 public:
+	ServerRequestHandler() = delete;
+
 	ServerRequestHandler(Server& server, const ServerTransport& transport);
 		/// Creates the handler. The server and the transport must outlive it.
 
@@ -85,6 +87,8 @@ class AIMCPHTTP_API ServerRequestHandlerFactory: public Poco::Net::HTTPRequestHa
 	/// learns only from the application itself that it stops.
 {
 public:
+	ServerRequestHandlerFactory() = delete;
+
 	ServerRequestHandlerFactory(Server& server, const std::string& path, const ServerTransport::Params& params = ServerTransport::Params());
 		/// Creates the factory of the endpoint at path, e.g. "/mcp". The
 		/// server must outlive every request thread of the HTTPServer.

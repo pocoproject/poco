@@ -20,6 +20,7 @@ class ServerTransportTest: public CppUnit::TestCase
 	/// and with the HTTP client of the library.
 {
 public:
+	ServerTransportTest() = delete;
 	ServerTransportTest(const std::string& name);
 	~ServerTransportTest() override;
 

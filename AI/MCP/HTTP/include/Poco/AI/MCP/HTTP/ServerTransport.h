@@ -230,9 +230,6 @@ public:
 		/// Creates a transport. Throws Poco::InvalidArgumentException if the
 		/// keep-alive time is not above zero.
 
-	~ServerTransport() = default;
-		/// Destroys the transport.
-
 	[[nodiscard]] Reply answer(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context = RequestContext()) const;
 		/// Reads the body of the request, checks the request and has the
 		/// server answer its message, with the context the host gives. Never

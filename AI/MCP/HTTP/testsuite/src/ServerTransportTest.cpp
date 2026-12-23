@@ -141,13 +141,16 @@ namespace
 		/// when an assertion fails.
 	{
 	public:
+		Release() = delete;
 		explicit Release(Poco::Event& event):
 			_event(event)
 		{
 		}
 
 		Release(const Release&) = delete;
+		Release(Release&&) = delete;
 		Release& operator = (const Release&) = delete;
+		Release& operator = (Release&&) = delete;
 
 		~Release()
 		{
@@ -171,6 +174,7 @@ namespace
 		/// scope exit.
 	{
 	public:
+		LogTo() = delete;
 		LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level):
 			_logger(logger),
 			_pChannel(logger.getChannel()),
@@ -181,7 +185,9 @@ namespace
 		}
 
 		LogTo(const LogTo&) = delete;
+		LogTo(LogTo&&) = delete;
 		LogTo& operator = (const LogTo&) = delete;
+		LogTo& operator = (LogTo&&) = delete;
 
 		~LogTo()
 		{
@@ -333,6 +339,7 @@ namespace
 	public:
 		using Function = std::function<void (Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse&)>;
 
+		FunctionHandler() = delete;
 		explicit FunctionHandler(const Function& function):
 			_function(function)
 		{
@@ -352,6 +359,7 @@ namespace
 		/// Serves every request with a function: a host of its own.
 	{
 	public:
+		FunctionFactory() = delete;
 		explicit FunctionFactory(const FunctionHandler::Function& function):
 			_function(function)
 		{
@@ -372,6 +380,8 @@ namespace
 		/// request handler factory of the library, serving /mcp.
 	{
 	public:
+		Endpoint() = delete;
+
 		explicit Endpoint(Server& server, const ServerTransport::Params& params = ServerTransport::Params(), bool autoDecodeHeaders = false)
 		{
 			start(new ServerRequestHandlerFactory(server, "/mcp", params), autoDecodeHeaders);
@@ -392,6 +402,11 @@ namespace
 		Endpoint(Server& server, const Poco::Net::ServerSocket& socket);
 			/// An endpoint on a listening socket of the caller, e.g. one for TLS.
 #endif
+
+		Endpoint(const Endpoint&) = delete;
+		Endpoint(Endpoint&&) = delete;
+		Endpoint& operator = (const Endpoint&) = delete;
+		Endpoint& operator = (Endpoint&&) = delete;
 
 		~Endpoint()
 		{
@@ -571,6 +586,7 @@ namespace
 		/// which reads the stream of the subscription line by line.
 	{
 	public:
+		Listener() = delete;
 		Listener(const Endpoint& endpoint, const Id& id, const std::string& filter):
 			_session("127.0.0.1", Poco::URI(endpoint.url()).getPort())
 		{
@@ -682,9 +698,7 @@ ServerTransportTest::ServerTransportTest(const std::string& name):
 }
 
 
-ServerTransportTest::~ServerTransportTest()
-{
-}
+ServerTransportTest::~ServerTransportTest() = default;
 
 
 void ServerTransportTest::testMethods()
@@ -2755,6 +2769,7 @@ void ServerTransportTest::testConcurrentRequests()
 	class Caller: public Poco::Runnable
 	{
 	public:
+		Caller() = delete;
 		Caller(const std::string& url, int index, std::atomic<int>& failures):
 			_url(url),
 			_index(index),

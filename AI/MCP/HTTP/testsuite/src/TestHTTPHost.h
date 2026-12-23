@@ -98,10 +98,17 @@ public:
 		/// Gets a request before its body is read. Returns true if it has
 		/// answered the request.
 
+	TestHTTPHost() = delete;
+
 	explicit TestHTTPHost(Poco::AI::MCP::Server& server, ReplyMode replyMode = REPLY_JSON):
 		_state(server, replyMode)
 	{
 	}
+
+	TestHTTPHost(const TestHTTPHost&) = delete;
+	TestHTTPHost(TestHTTPHost&&) = delete;
+	TestHTTPHost& operator = (const TestHTTPHost&) = delete;
+	TestHTTPHost& operator = (TestHTTPHost&&) = delete;
 
 	~TestHTTPHost()
 	{
@@ -186,6 +193,7 @@ public:
 private:
 	struct State
 	{
+		State() = delete;
 		State(Poco::AI::MCP::Server& server, ReplyMode mode):
 			server(server),
 			replyMode(mode)
@@ -209,6 +217,7 @@ private:
 	class Handler: public Poco::Net::HTTPRequestHandler
 	{
 	public:
+		Handler() = delete;
 		explicit Handler(State& state):
 			_state(state)
 		{
@@ -560,6 +569,7 @@ private:
 	class Factory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
+		Factory() = delete;
 		explicit Factory(State& state):
 			_state(state)
 		{

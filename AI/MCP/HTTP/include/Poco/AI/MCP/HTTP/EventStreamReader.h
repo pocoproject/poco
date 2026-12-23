@@ -71,6 +71,8 @@ public:
 			/// The value of the id field, if the event had one.
 	};
 
+	EventStreamReader() = delete;
+
 	explicit EventStreamReader(std::istream& in, std::size_t maxEventSize = DEFAULT_MAX_EVENT_SIZE);
 		/// Creates a reader of the given stream, which must outlive it.
 

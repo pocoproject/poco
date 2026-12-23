@@ -44,9 +44,7 @@ ServerRequestHandler::ServerRequestHandler(Server& server, const ServerTransport
 }
 
 
-ServerRequestHandler::~ServerRequestHandler()
-{
-}
+ServerRequestHandler::~ServerRequestHandler() = default;
 
 
 void ServerRequestHandler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
@@ -63,9 +61,7 @@ ServerRequestHandlerFactory::ServerRequestHandlerFactory(Server& server, const s
 }
 
 
-ServerRequestHandlerFactory::~ServerRequestHandlerFactory()
-{
-}
+ServerRequestHandlerFactory::~ServerRequestHandlerFactory() = default;
 
 
 Poco::Net::HTTPRequestHandler* ServerRequestHandlerFactory::createRequestHandler(const Poco::Net::HTTPServerRequest& request)

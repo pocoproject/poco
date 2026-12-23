@@ -42,6 +42,7 @@ namespace
 		/// order mark are then split between reads of the reader.
 	{
 	public:
+		TrickleBuffer() = delete;
 		explicit TrickleBuffer(const std::string& text):
 			_text(text)
 		{
