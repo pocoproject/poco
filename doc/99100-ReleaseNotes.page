@@ -195,6 +195,9 @@ members are removed. The breaking changes below say what to write instead.
     - <*poll()*>, <*available()*>, <*device()*>, <*baudRate()*>, <*parameters()*>,
       <*flowControl()*> and <*getRTS()*> are <*[[nodiscard]]*>, so discarding one of those
       results is a warning.
+  - GH #5965 <*Poco::ProcessRunner::error()*> returns a <*std::string*>, not a reference: code that
+    keeps a pointer to or a view of the message has to copy it. <*result()*> is -1 while a process
+    runs or when none was created, not the return code of the run before.
   - Support for Tru64, IRIX, Native Client and HP-UX is removed: the macros <*POCO_OS_TRU64*>,
     <*POCO_OS_IRIX*>, <*POCO_OS_NACL*> and <*POCO_OS_HPUX*>, their platform code,
     <*FPEnvironment_DEC*> and <*SharedLibrary_HPUX*>. The architecture macros

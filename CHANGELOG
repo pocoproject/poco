@@ -64,6 +64,8 @@ Breaking Changes:
   rather than an enumerator, so an expression that mixes it with a signed value changes type
   without a diagnostic; and poll(), available(), device(), baudRate(), parameters(), flowControl()
   and getRTS() are [[nodiscard]].
+- GH #5965 Poco::ProcessRunner::error() returns a copy, and result() is -1 while a process runs or
+  when none was created. See doc/99100-ReleaseNotes.page.
 - On Windows, the environment variables given to Poco::Process::launch() are added to the
   environment of the parent instead of replacing it. A caller that wants the child to get only
   those variables passes PROCESS_CLEAR_ENVIRONMENT.
@@ -620,6 +622,9 @@ Bug Fixes and Improvements:
 - GH #5424 Poco::Data::MySQL: reading a TINYTEXT, TEXT or MEDIUMTEXT column into a std::string
   no longer frees the buffer that MySQL writes the next row to. A query with more than one row
   wrote to freed memory. A compiled statement returns complete values after a column was widened.
+- GH #5965 Poco::ProcessRunner: stop() joins the thread that waits for the process in every case,
+  and accepts that the process ends meanwhile. start() can be called again after a start() that
+  failed, and ends a process whose launch took longer than the timeout.
 - GH #5626 Poco::Data: the function get_strbuf() of the SQL parser is not exported from the library.
 - GH #5640 Poco::Crypto::OpenSSLInitializer::uninitialize() keeps the settings of the OpenSSL
   configuration file. After the last Poco::Net::Context or Crypto object was released, every
