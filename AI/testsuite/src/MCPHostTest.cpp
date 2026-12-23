@@ -83,33 +83,36 @@ namespace
 		std::vector<std::string> methods;
 
 	protected:
-		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override
+		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override;
+	};
+
+
+	Object::Ptr ToollessClient::exchange(const Object::Ptr& request)
+	{
+		const std::string method = request->getValue<std::string>("method");
+		methods.push_back(method);
+		Object::Ptr pReply = new Object;
+		pReply->set("jsonrpc", "2.0");
+		pReply->set("id", request->get("id"));
+		if (method != "server/discover")
 		{
-			const std::string method = request->getValue<std::string>("method");
-			methods.push_back(method);
-			Object::Ptr pReply = new Object;
-			pReply->set("jsonrpc", "2.0");
-			pReply->set("id", request->get("id"));
-			if (method != "server/discover")
-			{
-				Object::Ptr pError = new Object;
-				pError->set("code", -32601);
-				pError->set("message", "Method not found: " + method);
-				pReply->set("error", pError);
-				return pReply;
-			}
-			Poco::JSON::Array::Ptr pVersions = new Poco::JSON::Array;
-			pVersions->add(std::string(Poco::AI::MCP::PROTOCOL_VERSION));
-			Object::Ptr pCapabilities = new Object;
-			pCapabilities->set("resources", Object::Ptr(new Object));
-			Object::Ptr pResult = new Object;
-			pResult->set("supportedVersions", pVersions);
-			pResult->set("capabilities", pCapabilities);
-			pResult->set("resultType", "complete");
-			pReply->set("result", pResult);
+			Object::Ptr pError = new Object;
+			pError->set("code", -32601);
+			pError->set("message", "Method not found: " + method);
+			pReply->set("error", pError);
 			return pReply;
 		}
-	};
+		Poco::JSON::Array::Ptr pVersions = new Poco::JSON::Array;
+		pVersions->add(std::string(Poco::AI::MCP::PROTOCOL_VERSION));
+		Object::Ptr pCapabilities = new Object;
+		pCapabilities->set("resources", Object::Ptr(new Object));
+		Object::Ptr pResult = new Object;
+		pResult->set("supportedVersions", pVersions);
+		pResult->set("capabilities", pCapabilities);
+		pResult->set("resultType", "complete");
+		pReply->set("result", pResult);
+		return pReply;
+	}
 
 
 	class StreamServer
@@ -117,42 +120,15 @@ namespace
 	{
 	public:
 		StreamServer() = delete;
-
-		explicit StreamServer(Server& server):
-			_server(server)
-		{
-			_thread.startFunc([this]()
-			{
-				Poco::PipeInputStream in(_toServer);
-				Poco::PipeOutputStream out(_toClient);
-				try
-				{
-					_server.serve(in, out);
-				}
-				catch (const Poco::Exception&)
-				{
-				}
-			});
-			_pOut = std::make_unique<Poco::PipeOutputStream>(_toServer);
-			_pIn = std::make_unique<Poco::PipeInputStream>(_toClient);
-		}
-
-		~StreamServer()
-		{
-			_pOut.reset();
-			_toServer.close(Poco::Pipe::CLOSE_WRITE);
-			_thread.join();
-		}
+		explicit StreamServer(Server& server);
+		~StreamServer();
 
 		StreamServer(const StreamServer&) = delete;
 		StreamServer(StreamServer&&) = delete;
 		StreamServer& operator = (const StreamServer&) = delete;
 		StreamServer& operator = (StreamServer&&) = delete;
 
-		[[nodiscard]] std::unique_ptr<Poco::AI::MCP::Client> client()
-		{
-			return std::make_unique<Poco::AI::MCP::StreamClient>(*_pIn, *_pOut);
-		}
+		[[nodiscard]] std::unique_ptr<Poco::AI::MCP::Client> client();
 
 	private:
 		Server& _server;
@@ -162,6 +138,40 @@ namespace
 		std::unique_ptr<Poco::PipeInputStream> _pIn;
 		Poco::Thread _thread;
 	};
+
+
+	StreamServer::StreamServer(Server& server):
+		_server(server)
+	{
+		_thread.startFunc([this]()
+		{
+			Poco::PipeInputStream in(_toServer);
+			Poco::PipeOutputStream out(_toClient);
+			try
+			{
+				_server.serve(in, out);
+			}
+			catch (const Poco::Exception&)
+			{
+			}
+		});
+		_pOut = std::make_unique<Poco::PipeOutputStream>(_toServer);
+		_pIn = std::make_unique<Poco::PipeInputStream>(_toClient);
+	}
+
+
+	StreamServer::~StreamServer()
+	{
+		_pOut.reset();
+		_toServer.close(Poco::Pipe::CLOSE_WRITE);
+		_thread.join();
+	}
+
+
+	std::unique_ptr<Poco::AI::MCP::Client> StreamServer::client()
+	{
+		return std::make_unique<Poco::AI::MCP::StreamClient>(*_pIn, *_pOut);
+	}
 
 
 	struct ToolRun

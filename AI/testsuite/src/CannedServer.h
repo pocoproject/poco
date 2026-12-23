@@ -87,103 +87,50 @@ public:
 		/// Answers every request with the response the responder returns for
 		/// it, so that a test can refuse what a model API refuses.
 
-	explicit CannedServer(const Response& response):
-		CannedServer(response, Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)))
-	{
-	}
+	explicit CannedServer(const Response& response);
 
 	CannedServer(const Response& response, const Poco::Net::ServerSocket& socket);
 		/// Answers every request at the given socket with the response, over
 		/// TLS if it is a Poco::Net::SecureServerSocket.
 
-	CannedServer(const std::string& contentType, const std::string& body):
-		CannedServer(makeResponse(200, contentType, body))
-	{
-	}
+	CannedServer(const std::string& contentType, const std::string& body);
 
 	CannedServer(const CannedServer&) = delete;
 	CannedServer(CannedServer&&) = delete;
 	CannedServer& operator = (const CannedServer&) = delete;
 	CannedServer& operator = (CannedServer&&) = delete;
 
-	~CannedServer()
-	{
-		// Wakes the handlers that wait, and waits for all threads.
-		_pState->stopping.set();
-		_server.stopAll(true);
-		_threadPool.joinAll();
-	}
+	~CannedServer();
 
-	[[nodiscard]] static Response makeResponse(int status, const std::string& contentType, const std::string& body)
-	{
-		Response response;
-		response.status = status;
-		response.contentType = contentType;
-		response.body = body;
-		return response;
-	}
+	[[nodiscard]] static Response makeResponse(int status, const std::string& contentType, const std::string& body);
 
 	[[nodiscard]] static Response makeCutError(int status);
 		/// Returns an HTTP error with a retry-after of 7 seconds and the
 		/// request id req_123, whose text stops after CUT_TEXT.
 
-	[[nodiscard]] std::string baseUrl() const
+	[[nodiscard]] std::string baseUrl() const;
 		/// Returns the base URL to give a provider.
-	{
-		return (_socket.secure() ? "https://127.0.0.1:" : "http://127.0.0.1:") + std::to_string(_socket.address().port()) + "/v1";
-	}
 
-	[[nodiscard]] int requests() const
+	[[nodiscard]] int requests() const;
 		/// Returns the number of requests the server has read.
-	{
-		return _pState->count.load();
-	}
 
-	[[nodiscard]] std::string path() const
+	[[nodiscard]] std::string path() const;
 		/// Returns the path of the last request.
-	{
-		Poco::FastMutex::ScopedLock lock(_pState->mutex);
-		return _pState->path;
-	}
 
-	[[nodiscard]] std::string request(std::size_t index = std::string::npos) const
+	[[nodiscard]] std::string request(std::size_t index = std::string::npos) const;
 		/// Returns the body of the request with the given index, or of the last.
-	{
-		Poco::FastMutex::ScopedLock lock(_pState->mutex);
-		if (_pState->bodies.empty()) return std::string();
-		if (index == std::string::npos || index >= _pState->bodies.size()) return _pState->bodies.back();
-		return _pState->bodies[index];
-	}
 
-	[[nodiscard]] std::string header(const std::string& name) const
+	[[nodiscard]] std::string header(const std::string& name) const;
 		/// Returns a header of the last request, or an empty string.
-	{
-		Poco::FastMutex::ScopedLock lock(_pState->mutex);
-		return _pState->headers.get(name, "");
-	}
 
 	[[nodiscard]] bool hasHeader(const std::string& name) const;
 		/// Returns true if the last request had the header, even an empty one.
 
-	[[nodiscard]] bool waitForRequest(long milliseconds)
+	[[nodiscard]] bool waitForRequest(long milliseconds);
 		/// Waits until a request has arrived; false on timeout.
-	{
-		return _pState->arrived.tryWait(milliseconds);
-	}
 
-	[[nodiscard]] bool waitForRequests(int count, long milliseconds)
+	[[nodiscard]] bool waitForRequests(int count, long milliseconds);
 		/// Waits until count requests have arrived; false on timeout.
-	{
-		const Poco::Timestamp start;
-		Poco::Mutex::ScopedLock lock(_pState->countMutex);
-		while (_pState->count.load() < count)
-		{
-			const long left = milliseconds - static_cast<long>(start.elapsed() / 1000);
-			if (left <= 0) return false;
-			(void) _pState->counted.tryWait(_pState->countMutex, left);
-		}
-		return true;
-	}
 
 private:
 	struct State
@@ -205,112 +152,16 @@ private:
 	{
 	public:
 		Handler() = delete;
+		explicit Handler(std::shared_ptr<State> pState);
 
-		explicit Handler(std::shared_ptr<State> pState):
-			_pState(std::move(pState))
-		{
-		}
-
-		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
-		{
-			try
-			{
-				serve(request, response);
-			}
-			catch (...)
-			{
-			}
-		}
+		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;
 
 	private:
-		void serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
-		{
-			Response canned;
-			{
-				Poco::FastMutex::ScopedLock lock(_pState->mutex);
-				canned = _pState->response;
-			}
-			if (canned.continueFirst) response.sendContinue();
-			std::string requestBody;
-			if (canned.answerBeforeBody)
-			{
-				response.setKeepAlive(false);
-			}
-			else if (!canned.stallBeforeBody)
-			{
-				Poco::StreamCopier::copyToString(request.stream(), requestBody);
-			}
-			if (_pState->responder) canned = _pState->responder(requestBody);
-			{
-				Poco::FastMutex::ScopedLock lock(_pState->mutex);
-				_pState->path = request.getURI();
-				_pState->bodies.push_back(requestBody);
-				_pState->headers = request;
-			}
-			{
-				Poco::Mutex::ScopedLock lock(_pState->countMutex);
-				++_pState->count;
-				_pState->counted.broadcast();
-			}
-			_pState->arrived.set();
+		void serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response);
 
-			if (canned.waitBeforeHeaders || canned.stallBeforeBody)
-			{
-				waitForEnd(request, canned.keepConnection);
-				return;
-			}
-			response.setStatus(static_cast<Poco::Net::HTTPResponse::HTTPStatus>(canned.status));
-			response.setContentType(canned.contentType);
-			for (const auto& header: canned.headers)
-			{
-				response.set(header.first, header.second);
-			}
-			if (canned.chunked || (canned.pauseAt != std::string::npos && !canned.hasLength))
-			{
-				response.setChunkedTransferEncoding(true);
-			}
-			else
-			{
-				response.setContentLength(static_cast<std::streamsize>(canned.body.size()));
-			}
-			std::ostream& out = response.send();
-			if (canned.pauseAt != std::string::npos)
-			{
-				out << canned.body.substr(0, canned.pauseAt);
-				out.flush();
-				waitForEnd(request, canned.keepConnection);
-				return;
-			}
-			out << canned.body;
-		}
-
-		void waitForEnd(Poco::Net::HTTPServerRequest& request, bool keepConnection)
+		void waitForEnd(Poco::Net::HTTPServerRequest& request, bool keepConnection);
 			/// Waits until the server stops or, unless the connection is to
 			/// be kept, the client closes it.
-		{
-			if (keepConnection)
-			{
-				_pState->stopping.wait();
-				return;
-			}
-			Poco::Net::StreamSocket& socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
-			for (;;)
-			{
-				if (_pState->stopping.tryWait(20)) return;
-				try
-				{
-					if (socket.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ | Poco::Net::Socket::SELECT_ERROR))
-					{
-						char c;
-						if (socket.receiveBytes(&c, 1) <= 0) return;
-					}
-				}
-				catch (...)
-				{
-					return;
-				}
-			}
-		}
 
 		std::shared_ptr<State> _pState;
 	};
@@ -319,16 +170,9 @@ private:
 	{
 	public:
 		Factory() = delete;
+		explicit Factory(std::shared_ptr<State> pState);
 
-		explicit Factory(std::shared_ptr<State> pState):
-			_pState(std::move(pState))
-		{
-		}
-
-		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
-		{
-			return new Handler(_pState);
-		}
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override;
 
 	private:
 		std::shared_ptr<State> _pState;
@@ -341,6 +185,22 @@ private:
 };
 
 
+inline CannedServer::CannedServer(const Responder& responder):
+	_pState(std::make_shared<State>()),
+	_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
+	_server(new Factory(_pState), _threadPool, _socket, new Poco::Net::HTTPServerParams)
+{
+	_pState->responder = responder;
+	_server.start();
+}
+
+
+inline CannedServer::CannedServer(const Response& response):
+	CannedServer(response, Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)))
+{
+}
+
+
 inline CannedServer::CannedServer(const Response& response, const Poco::Net::ServerSocket& socket):
 	_pState(std::make_shared<State>()),
 	_socket(socket),
@@ -351,13 +211,28 @@ inline CannedServer::CannedServer(const Response& response, const Poco::Net::Ser
 }
 
 
-inline CannedServer::CannedServer(const Responder& responder):
-	_pState(std::make_shared<State>()),
-	_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
-	_server(new Factory(_pState), _threadPool, _socket, new Poco::Net::HTTPServerParams)
+inline CannedServer::CannedServer(const std::string& contentType, const std::string& body):
+	CannedServer(makeResponse(200, contentType, body))
 {
-	_pState->responder = responder;
-	_server.start();
+}
+
+
+inline CannedServer::~CannedServer()
+{
+	// Wakes the handlers that wait, and waits for all threads.
+	_pState->stopping.set();
+	_server.stopAll(true);
+	_threadPool.joinAll();
+}
+
+
+inline CannedServer::Response CannedServer::makeResponse(int status, const std::string& contentType, const std::string& body)
+{
+	Response response;
+	response.status = status;
+	response.contentType = contentType;
+	response.body = body;
+	return response;
 }
 
 
@@ -372,10 +247,184 @@ inline CannedServer::Response CannedServer::makeCutError(int status)
 }
 
 
+inline std::string CannedServer::baseUrl() const
+{
+	return (_socket.secure() ? "https://127.0.0.1:" : "http://127.0.0.1:") + std::to_string(_socket.address().port()) + "/v1";
+}
+
+
+inline int CannedServer::requests() const
+{
+	return _pState->count.load();
+}
+
+
+inline std::string CannedServer::path() const
+{
+	Poco::FastMutex::ScopedLock lock(_pState->mutex);
+	return _pState->path;
+}
+
+
+inline std::string CannedServer::request(std::size_t index) const
+{
+	Poco::FastMutex::ScopedLock lock(_pState->mutex);
+	if (_pState->bodies.empty()) return std::string();
+	if (index == std::string::npos || index >= _pState->bodies.size()) return _pState->bodies.back();
+	return _pState->bodies[index];
+}
+
+
+inline std::string CannedServer::header(const std::string& name) const
+{
+	Poco::FastMutex::ScopedLock lock(_pState->mutex);
+	return _pState->headers.get(name, "");
+}
+
+
 inline bool CannedServer::hasHeader(const std::string& name) const
 {
 	Poco::FastMutex::ScopedLock lock(_pState->mutex);
 	return _pState->headers.has(name);
+}
+
+
+inline bool CannedServer::waitForRequest(long milliseconds)
+{
+	return _pState->arrived.tryWait(milliseconds);
+}
+
+
+inline bool CannedServer::waitForRequests(int count, long milliseconds)
+{
+	const Poco::Timestamp start;
+	Poco::Mutex::ScopedLock lock(_pState->countMutex);
+	while (_pState->count.load() < count)
+	{
+		const long left = milliseconds - static_cast<long>(start.elapsed() / 1000);
+		if (left <= 0) return false;
+		(void) _pState->counted.tryWait(_pState->countMutex, left);
+	}
+	return true;
+}
+
+
+inline CannedServer::Handler::Handler(std::shared_ptr<State> pState):
+	_pState(std::move(pState))
+{
+}
+
+
+inline void CannedServer::Handler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+{
+	try
+	{
+		serve(request, response);
+	}
+	catch (...)
+	{
+	}
+}
+
+
+inline void CannedServer::Handler::serve(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+{
+	Response canned;
+	{
+		Poco::FastMutex::ScopedLock lock(_pState->mutex);
+		canned = _pState->response;
+	}
+	if (canned.continueFirst) response.sendContinue();
+	std::string requestBody;
+	if (canned.answerBeforeBody)
+	{
+		response.setKeepAlive(false);
+	}
+	else if (!canned.stallBeforeBody)
+	{
+		Poco::StreamCopier::copyToString(request.stream(), requestBody);
+	}
+	if (_pState->responder) canned = _pState->responder(requestBody);
+	{
+		Poco::FastMutex::ScopedLock lock(_pState->mutex);
+		_pState->path = request.getURI();
+		_pState->bodies.push_back(requestBody);
+		_pState->headers = request;
+	}
+	{
+		Poco::Mutex::ScopedLock lock(_pState->countMutex);
+		++_pState->count;
+		_pState->counted.broadcast();
+	}
+	_pState->arrived.set();
+
+	if (canned.waitBeforeHeaders || canned.stallBeforeBody)
+	{
+		waitForEnd(request, canned.keepConnection);
+		return;
+	}
+	response.setStatus(static_cast<Poco::Net::HTTPResponse::HTTPStatus>(canned.status));
+	response.setContentType(canned.contentType);
+	for (const auto& header: canned.headers)
+	{
+		response.set(header.first, header.second);
+	}
+	if (canned.chunked || (canned.pauseAt != std::string::npos && !canned.hasLength))
+	{
+		response.setChunkedTransferEncoding(true);
+	}
+	else
+	{
+		response.setContentLength(static_cast<std::streamsize>(canned.body.size()));
+	}
+	std::ostream& out = response.send();
+	if (canned.pauseAt != std::string::npos)
+	{
+		out << canned.body.substr(0, canned.pauseAt);
+		out.flush();
+		waitForEnd(request, canned.keepConnection);
+		return;
+	}
+	out << canned.body;
+}
+
+
+inline void CannedServer::Handler::waitForEnd(Poco::Net::HTTPServerRequest& request, bool keepConnection)
+{
+	if (keepConnection)
+	{
+		_pState->stopping.wait();
+		return;
+	}
+	Poco::Net::StreamSocket& socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
+	for (;;)
+	{
+		if (_pState->stopping.tryWait(20)) return;
+		try
+		{
+			if (socket.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ | Poco::Net::Socket::SELECT_ERROR))
+			{
+				char c;
+				if (socket.receiveBytes(&c, 1) <= 0) return;
+			}
+		}
+		catch (...)
+		{
+			return;
+		}
+	}
+}
+
+
+inline CannedServer::Factory::Factory(std::shared_ptr<State> pState):
+	_pState(std::move(pState))
+{
+}
+
+
+inline Poco::Net::HTTPRequestHandler* CannedServer::Factory::createRequestHandler(const Poco::Net::HTTPServerRequest&)
+{
+	return new Handler(_pState);
 }
 
 

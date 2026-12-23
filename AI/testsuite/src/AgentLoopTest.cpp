@@ -85,107 +85,12 @@ namespace
 	{
 	public:
 		ScriptedProvider() = delete;
+		explicit ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst = nullptr);
 
-		explicit ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst = nullptr):
-			_script(std::move(script)),
-			_pCancelAfterFirst(pCancelAfterFirst)
-		{
-		}
-
-		void setModel(const std::string& model) override
-		{
-			_model = model;
-		}
-
-		[[nodiscard]] std::string getModel() const override
-		{
-			return _model;
-		}
-
-		[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
-		{
-			requests.push_back(request);
-			ChatResult result;
-			if (cancellation.cancelled())
-			{
-				result.stopReason = StopReason::CANCELLED;
-				return result;
-			}
-			if (_round >= _script.size())
-			{
-				result.stopReason = StopReason::END_TURN;
-				return result;
-			}
-			const Step step = _script[_round++];
-			if (step.throwException) throw Poco::Net::ConnectionRefusedException("connection refused");
-			if (step.throwTimeout) throw Poco::TimeoutException("no answer in time");
-			if (step.throwNumber) throw 42;
-			const bool rejected = !std::all_of(results.begin(), results.end(), isTaken);
-			if (rejected || step.errorCode != FailureCode::NONE)
-			{
-				ContentEvent event;
-				event.type = ContentEvent::Type::FAILURE;
-				event.code = rejected ? FailureCode::REQUEST_REJECTED : step.errorCode;
-				event.text = "scripted error";
-				onEvent(event);
-				result.stopReason = StopReason::FAILURE;
-				return result;
-			}
-			if (!step.text.empty())
-			{
-				ContentEvent event;
-				event.text = step.text;
-				onEvent(event);
-				result.text = step.text;
-			}
-			if (!step.moreText.empty())
-			{
-				ContentEvent event;
-				event.text = step.moreText;
-				onEvent(event);
-				result.text += step.moreText;
-			}
-			if (step.malformedCall)
-			{
-				ContentEvent event;
-				event.type = ContentEvent::Type::FAILURE;
-				event.code = FailureCode::MALFORMED_TOOL_INPUT;
-				event.text = "malformed input";
-				onEvent(event);
-			}
-			Array::Ptr pCalls = new Array;
-			for (const std::string& name: step.toolNames)
-			{
-				ToolCall call;
-				call.id = "call-" + std::to_string(++_nextId);
-				call.name = name;
-				call.input = new Object;
-				call.input->set("arg", name);
-				result.toolCalls.push_back(call);
-				pCalls->add(call.id);
-			}
-			result.stopReason = step.stopReason;
-			result.usage = step.usage;
-			result.stopDetail = step.stopDetail;
-			result.explanation = step.explanation;
-			result.assistantMessage = new Object;
-			result.assistantMessage->set("role", "assistant");
-			result.assistantMessage->set("text", step.text);
-			result.assistantMessage->set("calls", pCalls);
-			if (_pCancelAfterFirst != nullptr) _pCancelAfterFirst->cancel();
-			return result;
-		}
-
-		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override
-		{
-			Object::Ptr pMessage = new Object;
-			pMessage->set("role", "tool");
-			pMessage->set("id", toolCallId);
-			pMessage->set("text", toolResultText(result));
-			pMessage->set("error", result.isError());
-			messages.add(pMessage);
-			results.push_back(result);
-		}
+		void setModel(const std::string& model) override;
+		[[nodiscard]] std::string getModel() const override;
+		[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
+		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 
 		std::vector<ChatRequest> requests;
 		mutable std::vector<Poco::AI::MCP::ToolResult> results;
@@ -200,34 +105,147 @@ namespace
 	};
 
 
+	ScriptedProvider::ScriptedProvider(std::vector<Step> script, Cancellation* pCancelAfterFirst):
+		_script(std::move(script)),
+		_pCancelAfterFirst(pCancelAfterFirst)
+	{
+	}
+
+
+	void ScriptedProvider::setModel(const std::string& model)
+	{
+		_model = model;
+	}
+
+
+	std::string ScriptedProvider::getModel() const
+	{
+		return _model;
+	}
+
+
+	ChatResult ScriptedProvider::chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation)
+	{
+		requests.push_back(request);
+		ChatResult result;
+		if (cancellation.cancelled())
+		{
+			result.stopReason = StopReason::CANCELLED;
+			return result;
+		}
+		if (_round >= _script.size())
+		{
+			result.stopReason = StopReason::END_TURN;
+			return result;
+		}
+		const Step step = _script[_round++];
+		if (step.throwException) throw Poco::Net::ConnectionRefusedException("connection refused");
+		if (step.throwTimeout) throw Poco::TimeoutException("no answer in time");
+		if (step.throwNumber) throw 42;
+		const bool rejected = !std::all_of(results.begin(), results.end(), isTaken);
+		if (rejected || step.errorCode != FailureCode::NONE)
+		{
+			ContentEvent event;
+			event.type = ContentEvent::Type::FAILURE;
+			event.code = rejected ? FailureCode::REQUEST_REJECTED : step.errorCode;
+			event.text = "scripted error";
+			onEvent(event);
+			result.stopReason = StopReason::FAILURE;
+			return result;
+		}
+		if (!step.text.empty())
+		{
+			ContentEvent event;
+			event.text = step.text;
+			onEvent(event);
+			result.text = step.text;
+		}
+		if (!step.moreText.empty())
+		{
+			ContentEvent event;
+			event.text = step.moreText;
+			onEvent(event);
+			result.text += step.moreText;
+		}
+		if (step.malformedCall)
+		{
+			ContentEvent event;
+			event.type = ContentEvent::Type::FAILURE;
+			event.code = FailureCode::MALFORMED_TOOL_INPUT;
+			event.text = "malformed input";
+			onEvent(event);
+		}
+		Array::Ptr pCalls = new Array;
+		for (const std::string& name: step.toolNames)
+		{
+			ToolCall call;
+			call.id = "call-" + std::to_string(++_nextId);
+			call.name = name;
+			call.input = new Object;
+			call.input->set("arg", name);
+			result.toolCalls.push_back(call);
+			pCalls->add(call.id);
+		}
+		result.stopReason = step.stopReason;
+		result.usage = step.usage;
+		result.stopDetail = step.stopDetail;
+		result.explanation = step.explanation;
+		result.assistantMessage = new Object;
+		result.assistantMessage->set("role", "assistant");
+		result.assistantMessage->set("text", step.text);
+		result.assistantMessage->set("calls", pCalls);
+		if (_pCancelAfterFirst != nullptr) _pCancelAfterFirst->cancel();
+		return result;
+	}
+
+
+	void ScriptedProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const
+	{
+		Object::Ptr pMessage = new Object;
+		pMessage->set("role", "tool");
+		pMessage->set("id", toolCallId);
+		pMessage->set("text", toolResultText(result));
+		pMessage->set("error", result.isError());
+		messages.add(pMessage);
+		results.push_back(result);
+	}
+
+
 	struct Recorder
 	{
 		std::vector<AgentEvent> events;
 
-		[[nodiscard]] AgentLoop::EventCallback callback()
-		{
-			return [this](const AgentEvent& event) { events.push_back(event); };
-		}
-
-		[[nodiscard]] int count(AgentEvent::Type type) const
-		{
-			int n = 0;
-			for (const AgentEvent& event: events)
-			{
-				if (event.type == type) ++n;
-			}
-			return n;
-		}
-
-		[[nodiscard]] const AgentEvent* first(AgentEvent::Type type) const
-		{
-			for (const AgentEvent& event: events)
-			{
-				if (event.type == type) return &event;
-			}
-			return nullptr;
-		}
+		[[nodiscard]] AgentLoop::EventCallback callback();
+		[[nodiscard]] int count(AgentEvent::Type type) const;
+		[[nodiscard]] const AgentEvent* first(AgentEvent::Type type) const;
 	};
+
+
+	AgentLoop::EventCallback Recorder::callback()
+	{
+		return [this](const AgentEvent& event) { events.push_back(event); };
+	}
+
+
+	int Recorder::count(AgentEvent::Type type) const
+	{
+		int n = 0;
+		for (const AgentEvent& event: events)
+		{
+			if (event.type == type) ++n;
+		}
+		return n;
+	}
+
+
+	const AgentEvent* Recorder::first(AgentEvent::Type type) const
+	{
+		for (const AgentEvent& event: events)
+		{
+			if (event.type == type) return &event;
+		}
+		return nullptr;
+	}
 
 
 	[[nodiscard]] Step text(const std::string& value)
