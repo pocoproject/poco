@@ -706,7 +706,7 @@ private:
 	std::atomic<poco_socket_t>  _sockfd;
 	Poco::Timespan _recvTimeout;
 	Poco::Timespan _sndTimeout;
-	bool           _blocking;
+	std::atomic<bool> _blocking;
 	bool           _isBrokenTimeout;
 	std::atomic<int> _shutdowns{0};
 		/// The number of shutdowns that use the native socket now.
