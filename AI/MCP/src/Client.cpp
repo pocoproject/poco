@@ -196,13 +196,17 @@ void Client::setInputHandler(const std::string& capability, const Poco::JSON::Ob
 	{
 		throw Poco::InvalidArgumentException("Not a capability a client answers input requests with", capability);
 	}
+	// A handler that is replaced or withdrawn ends after the lock: what it
+	// holds may take its time to end, or ask the client.
+	Input input{declaration != nullptr ? declaration : Poco::JSON::Object::Ptr(new Poco::JSON::Object), std::move(handler)};
+	decltype(_inputs)::node_type withdrawn;
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	if (!handler)
+	if (!input.handler)
 	{
-		_inputs.erase(capability);
+		withdrawn = _inputs.extract(capability);
 		return;
 	}
-	_inputs[capability] = Input{declaration != nullptr ? declaration : Poco::JSON::Object::Ptr(new Poco::JSON::Object), std::move(handler)};
+	std::swap(_inputs[capability], input);
 }
 
 

@@ -2516,6 +2516,65 @@ void HTTPTest::testRequestHook()
 }
 
 
+void HTTPTest::testReplacedHandlerEndsAfterTheLock()
+{
+	// What a handler holds may take its time to end, such as the server that
+	// listens on the redirect URI. The client answers other threads meanwhile.
+	constexpr long LONGEST_WAIT = 10000;
+	const Poco::URI endpoint("http://127.0.0.1:1/mcp");
+	using Setter = std::function<void (HTTPClient& client, const std::shared_ptr<void>& pHeld)>;
+	const std::vector<Setter> setters = {
+		[](HTTPClient& client, const std::shared_ptr<void>& pHeld)
+		{
+			client.setInputHandler("roots", nullptr, [pHeld](const std::string&, const Object::Ptr&) { return Object::Ptr(); });
+		},
+		[](HTTPClient& client, const std::shared_ptr<void>& pHeld)
+		{
+			// Without anything to hold, it withdraws the handler.
+			HTTPClient::InputHandler handler;
+			if (pHeld.use_count() > 0) handler = [pHeld](const std::string&, const Object::Ptr&) { return Object::Ptr(); };
+			client.setInputHandler("roots", nullptr, handler);
+		},
+		[](HTTPClient& client, const std::shared_ptr<void>& pHeld)
+		{
+			client.setRequestHook([pHeld](Poco::Net::HTTPRequest&) {});
+		},
+		[&endpoint](HTTPClient& client, const std::shared_ptr<void>& pHeld)
+		{
+			OAuthClient::Params params;
+			params.redirectURI = "http://127.0.0.1:1/callback";
+			client.setOAuthClient(std::make_shared<OAuthClient>(endpoint, params, [pHeld](const std::string&) { return std::string(); }));
+		}
+	};
+	for (const Setter& set: setters)
+	{
+		HTTPClient client(endpoint);
+		Poco::Event ending;
+		Poco::Event answered;
+		bool answeredInTime = false;
+		std::shared_ptr<void> pHeld(nullptr, [&ending, &answered, &answeredInTime](void*)
+		{
+			ending.set();
+			answeredInTime = answered.tryWait(LONGEST_WAIT);
+		});
+		set(client, pHeld);
+		pHeld.reset();
+
+		Poco::Thread other;
+		other.startFunc([&client, &ending, &answered]()
+		{
+			(void) ending.tryWait(LONGEST_WAIT);
+			(void) client.getTimeout();
+			(void) client.getMaxResponseSize();
+			answered.set();
+		});
+		set(client, nullptr);
+		other.join();
+		assertTrue(answeredInTime);
+	}
+}
+
+
 void HTTPTest::testEndpointWithoutPath()
 {
 	// The request line has a slash for an empty path (RFC 9112, section
@@ -2870,6 +2929,7 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testLogShowsNoSecrets);
 	CppUnit_addTest(pSuite, HTTPTest, testListWhenLogChannelThrows);
 	CppUnit_addTest(pSuite, HTTPTest, testRequestHook);
+	CppUnit_addTest(pSuite, HTTPTest, testReplacedHandlerEndsAfterTheLock);
 	CppUnit_addTest(pSuite, HTTPTest, testEndpointWithoutPath);
 	CppUnit_addTest(pSuite, HTTPTest, testSessionFactory);
 	CppUnit_addTest(pSuite, HTTPTest, testHostlessSession);

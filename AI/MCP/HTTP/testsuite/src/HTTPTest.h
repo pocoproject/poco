@@ -80,6 +80,7 @@ public:
 	void testLogShowsNoSecrets();
 	void testListWhenLogChannelThrows();
 	void testRequestHook();
+	void testReplacedHandlerEndsAfterTheLock();
 	void testEndpointWithoutPath();
 	void testSessionFactory();
 	void testHostlessSession();

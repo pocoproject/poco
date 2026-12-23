@@ -258,15 +258,18 @@ void HTTPClient::setOAuthClient(std::shared_ptr<OAuthClient> pOAuthClient)
 	{
 		throw Poco::InvalidArgumentException("The OAuth client is for another MCP endpoint", redacted(pOAuthClient->endpoint()));
 	}
+	// The old one ends after the lock: its handler may hold what takes its
+	// time to end, such as the server that listens on the redirect URI.
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_pOAuthClient = std::move(pOAuthClient);
+	std::swap(_pOAuthClient, pOAuthClient);
 }
 
 
 void HTTPClient::setRequestHook(RequestHook hook)
 {
+	// The old one ends after the lock; see setOAuthClient().
 	Poco::FastMutex::ScopedLock lock(_mutex);
-	_hook = std::move(hook);
+	std::swap(_hook, hook);
 }
 
 
