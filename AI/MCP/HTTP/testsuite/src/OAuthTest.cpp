@@ -47,6 +47,7 @@
 #include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
+#include "Poco/NumberFormatter.h"
 #include "Poco/SHA2Engine.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Thread.h"
@@ -2411,6 +2412,41 @@ void OAuthTest::testScopes()
 		assertEqual(testCase.expected.empty(), host.authorizations[0].count("scope") == 0);
 		assertEqual(testCase.expected, host.authorizations[0]["scope"]);
 	}
+}
+
+
+void OAuthTest::testManyScopes()
+{
+	// The metadata lists almost as many scopes as an answer may hold: what
+	// the client does with them takes a small part of the timeout.
+	constexpr unsigned SCOPES = 35000;
+	std::string listed;
+	for (unsigned i = 0; i < SCOPES; ++i)
+	{
+		listed += listed.empty() ? "[\"" : ",\"";
+		listed += Poco::NumberFormatter::formatHex(i);
+		listed += '"';
+	}
+	listed += ']';
+	AuthorizationHost host;
+	host.set([&listed](Settings& settings)
+	{
+		settings.challengeScope.clear();
+		settings.scopesSupported = listed;
+		settings.refreshTokens = true;
+	});
+	OAuthClient::Params params;
+	params.timeout = 2s;
+	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
+	pOAuth->authorize(401, "");
+	{
+		Poco::FastMutex::ScopedLock lock(host.mutex);
+		const std::string asked = host.authorizations[0]["scope"];
+		assertEqual(static_cast<int>(SCOPES), static_cast<int>(std::count(asked.begin(), asked.end(), ' ')) + 1);
+	}
+	expire(*pOAuth);
+	pOAuth->renew();
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
 }
 
 
@@ -6008,6 +6044,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testTokenEndpointAuthentication);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistrationWithSecret);
 	CppUnit_addTest(pSuite, OAuthTest, testScopes);
+	CppUnit_addTest(pSuite, OAuthTest, testManyScopes);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentPrompt);
 	CppUnit_addTest(pSuite, OAuthTest, testConsentForWiderScope);
 	CppUnit_addTest(pSuite, OAuthTest, testStepUp);

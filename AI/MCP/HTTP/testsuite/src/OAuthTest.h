@@ -49,6 +49,7 @@ public:
 	void testTokenEndpointAuthentication();
 	void testRegistrationWithSecret();
 	void testScopes();
+	void testManyScopes();
 	void testConsentPrompt();
 	void testConsentForWiderScope();
 	void testStepUp();

@@ -40,9 +40,11 @@
 #include <chrono>
 #include <condition_variable>
 #include <exception>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <system_error>
 #include <thread>
@@ -355,11 +357,12 @@ namespace
 		/// The scopes of a scope string, each once, in their order.
 	{
 		std::vector<std::string> result;
+		std::set<std::string> seen;
 		std::istringstream stream(text);
 		std::string word;
 		while (stream >> word)
 		{
-			if (std::find(result.begin(), result.end(), word) == result.end()) result.push_back(word);
+			if (seen.insert(word).second) result.push_back(word);
 		}
 		return result;
 	}
@@ -392,13 +395,23 @@ namespace
 	}
 
 
+	[[nodiscard]] bool containsAll(const std::vector<std::string>& list, const std::vector<std::string>& wanted)
+		/// Returns true if list has every scope of wanted. Both may come from
+		/// a server, which names as many as its answer holds.
+	{
+		const std::set<std::string> listed(list.begin(), list.end());
+		return std::ranges::all_of(wanted, [&listed](const std::string& scope) { return listed.contains(scope); });
+	}
+
+
 	[[nodiscard]] std::string scopeOf(std::vector<std::string> scopes, const std::vector<std::string>& more)
 		/// The scopes, and those of more that are not among them, separated
 		/// by spaces.
 	{
+		std::set<std::string> listed(scopes.begin(), scopes.end());
 		for (const std::string& scope: more)
 		{
-			if (!contains(scopes, scope)) scopes.push_back(scope);
+			if (listed.insert(scope).second) scopes.push_back(scope);
 		}
 		return Poco::cat(std::string(" "), scopes.begin(), scopes.end());
 	}
@@ -939,7 +952,7 @@ namespace
 	{
 		if (!redirectURI.empty() && !client.redirectURI.empty() && client.redirectURI != redirectURI) return false;
 		const std::vector<std::string> registered = words(client.scope);
-		return registered.empty() || std::ranges::all_of(words(scope), [&registered](const std::string& wanted) { return contains(registered, wanted); });
+		return registered.empty() || containsAll(registered, words(scope));
 	}
 
 
@@ -1283,8 +1296,7 @@ bool OAuthClient::replaced(const Challenge& challenge, bool insufficient, const 
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	if (!isUsable(_tokens) || _tokens.accessToken == refusedToken) return false;
 	if (!insufficient) return true;
-	const std::vector<std::string> granted = words(_tokens.scope);
-	return std::ranges::all_of(words(challenge.scope), [&granted](const std::string& scope) { return contains(granted, scope); });
+	return containsAll(words(_tokens.scope), words(challenge.scope));
 }
 
 
@@ -1292,13 +1304,12 @@ void OAuthClient::requireNewScope(const Challenge& challenge, const std::string&
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	if (refusedToken.empty() || refusedToken != _tokens.accessToken || refusedToken != _signedIn) return;
+	const std::vector<std::string> wanted = words(challenge.scope);
+	if (!containsAll(_requestedScopes, wanted)) return;
 	const std::vector<std::string> granted = words(_tokens.scope);
+	const std::set<std::string> held(granted.begin(), granted.end());
 	std::vector<std::string> missing;
-	for (const std::string& scope: words(challenge.scope))
-	{
-		if (!contains(_requestedScopes, scope)) return;
-		if (!contains(granted, scope)) missing.push_back(scope);
-	}
+	std::ranges::copy_if(wanted, std::back_inserter(missing), [&held](const std::string& scope) { return !held.contains(scope); });
 	const std::string reason = challenge.error.empty() ? std::string() : errorText(challenge.error, challenge.description);
 	if (missing.empty()) throw OAuthException("The MCP server does not take the token the user has signed in for", reason);
 	const std::string scopes = Impl::excerpt(scopeOf(missing, {}), ERROR_EXCERPT);
