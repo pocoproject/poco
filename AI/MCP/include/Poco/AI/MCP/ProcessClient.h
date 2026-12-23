@@ -195,6 +195,7 @@ private:
 	struct Writer;
 
 	static void read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize, std::size_t maxMessageValues);
+	static void failRequest(Reader& reader, const std::string& reason);
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize, std::size_t maxMessageValues);
 	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, std::chrono::milliseconds timeout, bool wait);

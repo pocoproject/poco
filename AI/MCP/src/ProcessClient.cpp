@@ -85,10 +85,6 @@ struct ProcessClient::Reader
 	explicit Reader(const Poco::Pipe& pipe);
 		/// Creates the Reader for the standard output of the server.
 
-	void failRequest(const std::string& reason);
-		/// Fails the request in flight, if there is one, for a line that
-		/// cannot be taken: it may be the reply, which is then lost.
-
 	ServerOutput output;
 	Poco::Mutex mutex;
 	Poco::Condition ready;
@@ -109,17 +105,6 @@ struct ProcessClient::Reader
 ProcessClient::Reader::Reader(const Poco::Pipe& pipe):
 	output(pipe)
 {
-}
-
-
-void ProcessClient::Reader::failRequest(const std::string& reason)
-{
-	Poco::Mutex::ScopedLock lock(mutex);
-	if (!outstanding.isEmpty())
-	{
-		failure = reason;
-		ready.broadcast();
-	}
 }
 
 
@@ -226,13 +211,13 @@ void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t max
 			}
 			catch (const MessageTooLargeException&)
 			{
-				pReader->failRequest("exceeds the size limit");
+				failRequest(*pReader, "exceeds the size limit");
 				continue;
 			}
 			catch (const UnreadableMessageException& exc)
 			{
 				// One that the end of the server cut off is no reply.
-				if (!in.eof()) pReader->failRequest("cannot be read (" + exc.message() + ")");
+				if (!in.eof()) failRequest(*pReader, "cannot be read (" + exc.message() + ")");
 				continue;
 			}
 			catch (const MCPException&)
@@ -259,6 +244,19 @@ void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t max
 	Poco::Mutex::ScopedLock lock(pReader->mutex);
 	pReader->ended = true;
 	pReader->ready.broadcast();
+}
+
+
+void ProcessClient::failRequest(Reader& reader, const std::string& reason)
+	/// Fails the request in flight, if there is one, for a line that cannot
+	/// be taken: it may be the reply, which is then lost.
+{
+	Poco::Mutex::ScopedLock lock(reader.mutex);
+	if (!reader.outstanding.isEmpty())
+	{
+		reader.failure = reason;
+		reader.ready.broadcast();
+	}
 }
 
 
