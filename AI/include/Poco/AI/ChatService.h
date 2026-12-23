@@ -32,6 +32,7 @@
 #include "Poco/Timespan.h"
 #include "Poco/Clock.h"
 #include <functional>
+#include <list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -370,7 +371,7 @@ private:
 		/// generation of the settings they are asked with: no other caller asks
 		/// them with these settings meanwhile.
 	Poco::FastMutex _turnsMutex;
-	std::vector<Turn> _turns;
+	std::list<Turn> _turns;
 };
 
 

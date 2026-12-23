@@ -1959,6 +1959,36 @@ void ChatServiceTest::testCancelOwnTurn()
 }
 
 
+void ChatServiceTest::testSharedCancellation()
+{
+	// Two turns that a host started with one cancellation: when one has ended,
+	// cancel() still finds the other.
+	auto pState = std::make_shared<FakeState>();
+	pState->block = true;
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	auto pShared = std::make_shared<Cancellation>();
+	Turn longTurn(service, "alice", "c1", pShared);
+	Poco::Thread thread;
+	thread.start(longTurn);
+	const bool started = pState->started.tryWait(10000);
+	{
+		Poco::FastMutex::ScopedLock lock(pState->mutex);
+		pState->block = false;
+	}
+	Turn shortTurn(service, "alice", "c2", pShared);
+	shortTurn.run();
+	const int cancelled = service.cancel("alice", "c1");
+	// The long turn ends in any case.
+	pShared->cancel();
+	thread.join();
+	assertTrue(started);
+	assertEqual(std::string("end_turn"), shortTurn.events.last()->getValue<std::string>("stopReason"));
+	assertEqual(1, cancelled);
+	assertEqual(std::string("cancelled"), longTurn.events.last()->getValue<std::string>("stopReason"));
+	assertEqual(0, service.cancel("alice"));
+}
+
+
 void ChatServiceTest::testCancelSearch()
 {
 	// A turn that is cancelled while it looks for a model, or for the server
@@ -3905,6 +3935,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testProbeOfChangedSettings);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelOwnTurn);
+	CppUnit_addTest(pSuite, ChatServiceTest, testSharedCancellation);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelSearch);
 	CppUnit_addTest(pSuite, ChatServiceTest, testCancelListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testSelect);

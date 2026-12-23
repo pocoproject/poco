@@ -46,6 +46,7 @@ public:
 	void testProbeOfChangedSettings();
 	void testCancel();
 	void testCancelOwnTurn();
+	void testSharedCancellation();
 	void testCancelSearch();
 	void testCancelListing();
 	void testSelect();

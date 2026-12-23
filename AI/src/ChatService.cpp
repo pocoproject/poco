@@ -266,22 +266,22 @@ ChatService::~ChatService()
 void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Identity& user, const std::string& chatId, const EventSink& onEvent, std::shared_ptr<Cancellation> pCancellation)
 {
 	if (pCancellation == nullptr) pCancellation = std::make_shared<Cancellation>();
+	std::list<Turn>::const_iterator turn;
 	{
 		Poco::FastMutex::ScopedLock lock(_turnsMutex);
-		_turns.push_back(Turn{user.principal, chatId, pCancellation});
+		turn = _turns.insert(_turns.end(), Turn{user.principal, chatId, pCancellation});
 	}
 	struct Deregistration
 	{
 		ChatService& service;
-		const std::shared_ptr<Cancellation>& pCancellation;
+		const std::list<Turn>::const_iterator turn;
 
 		~Deregistration()
 		{
 			Poco::FastMutex::ScopedLock lock(service._turnsMutex);
-			service._turns.erase(std::remove_if(service._turns.begin(), service._turns.end(),
-				[this](const Turn& turn) { return turn.pCancellation == pCancellation; }), service._turns.end());
+			service._turns.erase(turn);
 		}
-	} deregistration{*this, pCancellation};
+	} deregistration{*this, turn};
 
 	const auto refuse = [&onEvent, &pCancellation](const std::string& content, const std::string& detail = std::string())
 	{
