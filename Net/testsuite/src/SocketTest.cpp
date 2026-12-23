@@ -287,6 +287,70 @@ namespace
 		}
 	}
 
+	struct AbortedCall
+		/// How a call ended whose connection another thread aborted.
+	{
+		bool ended = false;
+			/// The call ended within a second.
+		bool timedOut = false;
+			/// The call threw a TimeoutException.
+		Timespan abortTime;
+			/// The time the abort took.
+	};
+
+	constexpr std::array<long, 4> ABORT_DELAYS{0, 1, 5, 50};
+		/// The time in milliseconds between a call and the abort: also an
+		/// abort that meets the begin of the call ends it.
+
+	[[nodiscard]] AbortedCall abortDuring(StreamSocket& socket, const std::function<void()>& call, long delay)
+		/// Runs a call that waits on the socket on another thread, and
+		/// aborts the connection after that many milliseconds.
+	{
+		AbortedCall result;
+		Poco::Event calling;
+		Poco::Thread caller;
+		caller.startFunc([&call, &calling, &result]()
+		{
+			calling.set();
+			try
+			{
+				call();
+			}
+			catch (TimeoutException&)
+			{
+				result.timedOut = true;
+			}
+			catch (Poco::Exception&)
+			{
+			}
+		});
+		calling.wait();
+		if (delay > 0) Poco::Thread::sleep(delay);
+
+		const Poco::Clock start;
+		socket.impl()->abortConnection();
+		result.abortTime = start.elapsed();
+		result.ended = caller.tryJoin(1000);
+		caller.join();
+		return result;
+	}
+
+	[[nodiscard]] bool abortUntilEnded(StreamSocket& socket, Poco::Thread& caller)
+		/// Aborts the connection every 10 milliseconds until the call of the
+		/// thread has ended, as an abort before the call ends nothing.
+		/// Returns false if the call did not end within a second.
+	{
+		const Poco::Clock start;
+		bool ended = false;
+		while (!ended && !start.isElapsed(1000000))
+		{
+			socket.impl()->abortConnection();
+			ended = caller.tryJoin(10);
+		}
+		caller.join();
+		return ended;
+	}
+
 	[[nodiscard]] bool raceShutdownAndClose(std::vector<StreamSocket>& published, Poco::FastMutex& mutex, std::size_t index, int connections)
 		/// Shuts down the connection another thread published while closing its own, so
 		/// that a shutdown meets a close; returns false if a connection carries no data.
@@ -2325,36 +2389,75 @@ void SocketTest::testShutdownCloseStress()
 
 void SocketTest::testAbortConnectionDuringReceive()
 {
-	EchoServer echoServer;
-	StreamSocket ss;
-	ss.connect(SocketAddress("127.0.0.1", echoServer.port()));
-	ss.setReceiveTimeout(Timespan(5, 0));
-
-	// the echo server sends nothing before it receives, so the receive waits
-	Poco::Event receiving;
-	Poco::Thread reader;
-	reader.startFunc([&ss, &receiving]()
+	// The peer sends nothing and keeps the connection, so that only the abort ends the receive.
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	for (const long delay: ABORT_DELAYS)
 	{
-		receiving.set();
-		try
+		StreamSocket ss;
+		StreamSocket peer;
+		assertTrue (openConnection(listener, ss, peer));
+
+		const AbortedCall receive = abortDuring(ss, [&ss]()
 		{
 			char c = 0;
 			ss.receiveBytes(&c, 1);
+		}, delay);
+
+		assertTrue (receive.abortTime < Timespan(0, 100000));
+		assertTrue (receive.ended);
+		assertFalse (receive.timedOut);
+	}
+}
+
+
+void SocketTest::testAbortConnectionDuringSend()
+{
+	// The peer reads nothing and keeps the connection, so that a send waits once the buffers are full.
+	constexpr int BUFFER_SIZE = 64*1024;
+	const std::string data(BUFFER_SIZE, 'x');
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	listener.setReceiveBufferSize(BUFFER_SIZE);
+	for (const long delay: ABORT_DELAYS)
+	{
+		StreamSocket ss;
+		StreamSocket peer;
+		assertTrue (openConnection(listener, ss, peer));
+		ss.setSendBufferSize(BUFFER_SIZE);
+		ss.setSendTimeout(Timespan(5, 0));
+
+		const AbortedCall send = abortDuring(ss, [&ss, &data]()
+		{
+			while (ss.sendBytes(data.data(), static_cast<int>(data.size())) > 0) {}
+		}, delay);
+
+		assertTrue (send.abortTime < Timespan(0, 100000));
+		assertTrue (send.ended);
+		assertFalse (send.timedOut);
+	}
+}
+
+
+void SocketTest::testAbortConnectionDuringPoll()
+{
+	// The peer sends nothing and keeps the connection, so that only the abort ends the poll.
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	StreamSocket ss;
+	StreamSocket peer;
+	assertTrue (openConnection(listener, ss, peer));
+
+	Poco::Thread poller;
+	poller.startFunc([&ss]()
+	{
+		try
+		{
+			ss.poll(Timespan(5, 0), Socket::SELECT_READ);
 		}
 		catch (Poco::Exception&)
 		{
 		}
 	});
-	receiving.wait();
 
-	const Poco::Clock start;
-	ss.impl()->abortConnection();
-	const Timespan elapsed(start.elapsed());
-	const bool readerEnded = reader.tryJoin(1000);
-	reader.join();
-
-	assertTrue (elapsed < Timespan(0, 100000));
-	assertTrue (readerEnded);
+	assertTrue (abortUntilEnded(ss, poller));
 }
 
 
@@ -2993,6 +3096,8 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testShutdownDuringClose);
 	CppUnit_addTest(pSuite, SocketTest, testShutdownCloseStress);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringReceive);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringSend);
+	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionDuringPoll);
 	CppUnit_addTest(pSuite, SocketTest, testAbortConnectionClosed);
 #if defined(POCO_OS_FAMILY_UNIX)
 	CppUnit_addTest(pSuite, SocketTest, testReceiveInterruptedWithTimeout);

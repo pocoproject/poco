@@ -532,8 +532,6 @@ void WebSocketTest::testReleaseSocketRefused()
 }
 
 
-#if !defined(POCO_OS_FAMILY_WINDOWS)
-// On Windows, abortConnection() does not end a receive that waits.
 void WebSocketTest::testAbortConnection()
 {
 	SingleFrameState::Ptr pState = new SingleFrameState;
@@ -578,7 +576,6 @@ void WebSocketTest::testAbortConnection()
 	assertTrue (serverReturned);
 	assertFalse (closeFrameReceived);
 }
-#endif
 
 
 void WebSocketTest::testWebSocketLarge()
@@ -1463,9 +1460,7 @@ CppUnit::Test* WebSocketTest::suite()
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocket);
 	CppUnit_addTest(pSuite, WebSocketTest, testBufVecOverloadsRefused);
 	CppUnit_addTest(pSuite, WebSocketTest, testReleaseSocketRefused);
-#if !defined(POCO_OS_FAMILY_WINDOWS)
 	CppUnit_addTest(pSuite, WebSocketTest, testAbortConnection);
-#endif
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLarge);
 	CppUnit_addTest(pSuite, WebSocketTest, testSocketStreamWritesBufferSizedFrames);
 	CppUnit_addTest(pSuite, WebSocketTest, testWebSocketLargeInOneFrame);
