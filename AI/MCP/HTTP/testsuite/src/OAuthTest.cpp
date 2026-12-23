@@ -1069,6 +1069,63 @@ void OAuthTest::testEscapesInMetadataURLs()
 }
 
 
+void OAuthTest::testResourceCoversEndpoint()
+{
+	// The resource of the metadata is the endpoint, or one it lies under by
+	// whole segments of its path. "%2F" is part of a segment, other escapes
+	// say what the character says. A query is part of the name: the endpoint
+	// has every parameter of it, and may have more.
+	struct Case
+	{
+		std::string endpoint;
+		std::string resource;
+		bool taken;
+	};
+	const Case cases[] = {
+		{"/a/b", "/a", true},
+		{"/a/b", "/a/", true},
+		{"/a", "/a/", true},
+		{"", "/", true},
+		{"/a%2Fb/c", "/a%2fb", true},
+		{"/~a%3Ab", "/%7Ea:b", true},
+		{"/a?tenant=1", "/a", true},
+		{"/a/b?tenant=1", "/a?tenant=1", true},
+		{"/a?key=secret&tenant=1", "/a?tenant=1", true},
+		{"/a?team=O'Brien", "/a?team=O%27Brien", true},
+		{"/a?team=%zz", "/a?team=%zz", true},
+		{"/a?key=50%off", "/a", true},
+		{"/a?key=50%off", "/a?key=50%25off", true},
+		{"/a?key=50%off&tenant=1", "/a?tenant=1", true},
+		{"/ab", "/a", false},
+		{"/a", "/a/b", false},
+		{"/a%2Fb", "/a", false},
+		{"/a/b/c", "/a%2Fb", false},
+		{"/a", "/a?tenant=1", false},
+		{"/a?tenant=1", "/a?tenant=2", false},
+		{"/a?tenant=1", "/a?tenant=1&team=2", false},
+		{"/a?tenant=1", "/a?tenant=%zz", false}
+	};
+	for (const Case& testCase: cases)
+	{
+		AuthorizationHost host;
+		host.set([&host, &testCase](Settings& settings) { settings.resource = host.base() + testCase.resource; });
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.base() + testCase.endpoint), params, host.handler());
+		bool taken = true;
+		try
+		{
+			oauth.authorize(401, "Bearer resource_metadata=\"" + host.base() + "/.well-known/oauth-protected-resource/mcp\"");
+		}
+		catch (const OAuthException&)
+		{
+			taken = false;
+		}
+		if (taken != testCase.taken) fail("the endpoint " + testCase.endpoint + " and the resource " + testCase.resource);
+	}
+}
+
+
 void OAuthTest::testMetadataRefused()
 {
 	// Metadata for another resource would get the client a token that is
@@ -4317,6 +4374,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testServerMetadataDiscovery);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerEndingInSlash);
 	CppUnit_addTest(pSuite, OAuthTest, testEscapesInMetadataURLs);
+	CppUnit_addTest(pSuite, OAuthTest, testResourceCoversEndpoint);
 	CppUnit_addTest(pSuite, OAuthTest, testMetadataRefused);
 	CppUnit_addTest(pSuite, OAuthTest, testChallenges);
 	CppUnit_addTest(pSuite, OAuthTest, testRegistration);

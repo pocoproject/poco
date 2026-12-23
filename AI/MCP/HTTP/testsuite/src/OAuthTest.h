@@ -28,6 +28,7 @@ public:
 	void testServerMetadataDiscovery();
 	void testIssuerEndingInSlash();
 	void testEscapesInMetadataURLs();
+	void testResourceCoversEndpoint();
 	void testMetadataRefused();
 	void testChallenges();
 	void testRegistration();

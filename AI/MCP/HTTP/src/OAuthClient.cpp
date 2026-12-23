@@ -24,11 +24,13 @@
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/JSON/Array.h"
+#include "Poco/Ascii.h"
 #include "Poco/Base64Encoder.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/RandomStream.h"
 #include "Poco/SHA2Engine.h"
 #include "Poco/String.h"
+#include "Poco/StringTokenizer.h"
 #include "Poco/Thread.h"
 #include <algorithm>
 #include <bit>
@@ -688,21 +690,65 @@ namespace
 	}
 
 
+	[[nodiscard]] std::vector<std::string> segments(const Poco::URI& uri)
+		/// The decoded segments of the path of a URL, without empty ones at
+		/// its end. "%2F" is part of a segment, and no slash between two.
+	{
+		std::vector<std::string> result;
+		for (const std::string& segment: Poco::StringTokenizer(uri.getRawPath(), "/"))
+		{
+			Poco::URI::decode(segment, result.emplace_back());
+		}
+		while (!result.empty() && result.back().empty()) result.pop_back();
+		return result;
+	}
+
+
+	[[nodiscard]] Poco::URI::QueryParameters parametersOf(const Poco::URI& uri)
+		/// The decoded parameters in the query of a URL. A percent sign that
+		/// begins no escape stands for itself, as it does for a browser.
+	{
+		const std::string& raw = uri.getRawQuery();
+		std::string query;
+		for (std::size_t i = 0; i < raw.size(); ++i)
+		{
+			query += raw[i];
+			const bool isEscape = i + 2 < raw.size() && Poco::Ascii::isHexDigit(raw[i + 1]) && Poco::Ascii::isHexDigit(raw[i + 2]);
+			if (raw[i] == '%' && !isEscape) query += "25";
+		}
+		Poco::URI escaped;
+		escaped.setRawQuery(query);
+		return escaped.getQueryParameters();
+	}
+
+
+	[[nodiscard]] bool hasParametersOf(const Poco::URI& uri, const Poco::URI& other)
+		/// Returns true if every parameter in the query of the other URL is
+		/// also one of uri.
+	{
+		const Poco::URI::QueryParameters parameters = parametersOf(uri);
+		return std::ranges::all_of(parametersOf(other), [&parameters](const auto& parameter)
+		{
+			return std::ranges::find(parameters, parameter) != parameters.end();
+		});
+	}
+
+
 	bool covers(const Poco::URI& resource, const Poco::URI& endpoint)
 		/// Returns true if the resource of the metadata of a server is the
-		/// endpoint, or one the endpoint lies under: the same origin, and
-		/// the path of the resource, by whole segments, at the start of
-		/// that of the endpoint.
+		/// endpoint, or one the endpoint lies under: the same origin, the
+		/// path of the resource, by whole segments, at the start of that of
+		/// the endpoint, and no parameter in its query that the endpoint
+		/// lacks. The endpoint may have more, such as a key.
 	{
 		if (resource.getScheme() != endpoint.getScheme() || Poco::icompare(resource.getHost(), endpoint.getHost()) != 0 || resource.getPort() != endpoint.getPort())
 		{
 			return false;
 		}
-		std::string under = resource.getPath();
-		std::string path = endpoint.getPath();
-		if (under.empty() || under.back() != '/') under += '/';
-		if (path.empty() || path.back() != '/') path += '/';
-		return path.compare(0, under.size(), under) == 0;
+		if (!hasParametersOf(endpoint, resource)) return false;
+		const std::vector<std::string> under = segments(resource);
+		const std::vector<std::string> path = segments(endpoint);
+		return under.size() <= path.size() && std::equal(under.begin(), under.end(), path.begin());
 	}
 }
 
