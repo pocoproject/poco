@@ -622,6 +622,34 @@ void SocketProactorTest::testReleasesUnsentDatagram()
 }
 
 
+void SocketProactorTest::testTimeout()
+{
+	const Timespan defaultTimeout(250*Timespan::MILLISECONDS);
+	const Timespan timeout(50*Timespan::MILLISECONDS);
+	assertTrue (SocketProactor(false).getTimeout() == defaultTimeout);
+	assertTrue (SocketProactor(timeout, false).getTimeout() == timeout);
+
+	// Without a timeout, run() polls all the time.
+	SocketProactor proactor(Timespan(0), false);
+	Thread runner;
+	const bool started = startAndWait(runner, proactor);
+	proactor.setTimeout(timeout);
+
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	Poco::Event sent;
+	proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), sender.address(), [&sent](std::error_code, int) { sent.set(); });
+	const bool completed = sent.tryWait(WAIT_TIMEOUT_MS);
+	const bool idleAfterCompletion = isIdle();
+	proactor.stop();
+	runner.join();
+
+	assertTrue (started);
+	assertTrue (completed);
+	assertTrue (proactor.getTimeout() == timeout);
+	assertTrue (idleAfterCompletion);
+}
+
+
 void SocketProactorTest::testSocketWithoutImpl()
 {
 	SocketProactor proactor(false);
@@ -682,6 +710,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleAfterCompletion);
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleWhileRunning);
 	CppUnit_addTest(pSuite, SocketProactorTest, testReleasesUnsentDatagram);
+	CppUnit_addTest(pSuite, SocketProactorTest, testTimeout);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 
 	return pSuite;
