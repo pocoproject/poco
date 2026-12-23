@@ -242,6 +242,10 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 		// was not reached.
 		throw Poco::Net::NetException(reasonOf(exc), exc, exc.code());
 	}
+	// The head goes out before the abort is repeated: when its first write
+	// fails, a session that keeps its connection sends the whole request on
+	// another one, which no cancel would end.
+	pOut->flush();
 	keepSocket();
 	// Again: through a proxy the session has another socket than it had.
 	watch();

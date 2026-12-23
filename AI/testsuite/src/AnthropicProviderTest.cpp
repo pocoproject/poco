@@ -1854,23 +1854,29 @@ void AnthropicProviderTest::testCancelBeforeConnection()
 {
 	// A cancel that comes before the session has connected finds no
 	// connection to shut down: it takes effect once the session has one,
-	// and the call does not wait for the server.
+	// and the call does not wait for the server. A session that keeps its
+	// connection does not send the request again on another one.
 	CannedServer::Response response;
 	response.waitBeforeHeaders = true;
 	CannedServer server(response);
 	AnthropicProvider::Params settings = params(server.baseUrl());
 	settings.timeout = LONG_TIMEOUT;
-	Cancellation cancellation;
-	AnthropicProvider provider(settings, [&cancellation](const Poco::URI& uri)
+	for (const bool keepAlive: {false, true})
 	{
-		return std::make_unique<CancellingSession>(uri, cancellation);
-	});
-	Events events;
-	const Poco::Timestamp started;
-	const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
-	assertTrue(started.elapsed() < MAX_END_TIME);
-	assertTrue(result.stopReason == StopReason::CANCELLED);
-	assertEqual(0, events.errors());
+		Cancellation cancellation;
+		AnthropicProvider provider(settings, [&cancellation, keepAlive](const Poco::URI& uri)
+		{
+			auto pSession = std::make_unique<CancellingSession>(uri, cancellation);
+			pSession->setKeepAlive(keepAlive);
+			return pSession;
+		});
+		Events events;
+		const Poco::Timestamp started;
+		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
+		assertTrue(started.elapsed() < MAX_END_TIME);
+		assertTrue(result.stopReason == StopReason::CANCELLED);
+		assertEqual(0, events.errors());
+	}
 }
 
 
