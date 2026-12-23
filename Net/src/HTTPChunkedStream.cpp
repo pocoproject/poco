@@ -20,6 +20,7 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Types.h"
 #include "HTTPChunkSize.h"
+#include <exception>
 #include <limits>
 #include <sstream>
 #include <utility>
@@ -250,6 +251,7 @@ HTTPChunkedIOS::HTTPChunkedIOS(HTTPSession& session, HTTPChunkedStreamBuf::openm
 
 HTTPChunkedIOS::~HTTPChunkedIOS()
 {
+	if (std::uncaught_exceptions() > _uncaughtExceptions) return;
 	try
 	{
 		_buf.close();

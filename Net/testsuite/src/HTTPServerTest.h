@@ -75,6 +75,8 @@ public:
 	void testSocketDetachedThrowsMessageException();
 	void testHandlerMessageExceptionOneResponse();
 	void testHandlerMessageExceptionAfterResponse();
+	void testHandlerNoMessageExceptionReported();
+	void testExceptionLeavesChunkedBodyIncomplete();
 	void testHandlerKeepAliveDoesNotOverrideClose();
 	void testHeaderLineBufferBoundary();
 	void testRequestLineBufferBoundary();

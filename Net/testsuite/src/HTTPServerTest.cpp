@@ -402,6 +402,45 @@ namespace
 	}
 
 
+	class NoMessageThrowingRequestHandler: public HTTPRequestHandler
+		/// Throws what an HTTPClientSession throws when its server closes without a response.
+	{
+	public:
+		NoMessageThrowingRequestHandler() = default;
+		~NoMessageThrowingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse&) override;
+	};
+
+
+	void NoMessageThrowingRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse&)
+	{
+		throw Poco::Net::NoMessageException("the handler failed");
+	}
+
+
+	class ChunkedThrowingRequestHandler: public HTTPRequestHandler
+		/// Sends one chunk, leaves data in the buffer of the stream and throws.
+	{
+	public:
+		ChunkedThrowingRequestHandler() = default;
+		~ChunkedThrowingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override;
+	};
+
+
+	void ChunkedThrowingRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse& response)
+	{
+		response.setChunkedTransferEncoding(true);
+		std::ostream& ostr = response.send();
+		ostr << "sent";
+		ostr.flush();
+		ostr << "buffered";
+		throw Poco::RuntimeException("the handler failed");
+	}
+
+
 	class KeepAliveRequestHandler: public HTTPRequestHandler
 	{
 	public:
@@ -469,6 +508,10 @@ namespace
 				return new MultipartThrowingRequestHandler;
 			else if (request.getURI() == "/respondsThenThrowsMessage")
 				return new RespondingMessageExceptionRequestHandler;
+			else if (request.getURI() == "/throwsNoMessage")
+				return new NoMessageThrowingRequestHandler;
+			else if (request.getURI() == "/chunkedThrows")
+				return new ChunkedThrowingRequestHandler;
 			else if (request.getURI() == "/keepAlive")
 				return new KeepAliveRequestHandler;
 			else
@@ -1922,6 +1965,12 @@ void HTTPServerTest::testHandlerMessageExceptionAfterResponse()
 }
 
 
+void HTTPServerTest::testHandlerNoMessageExceptionReported()
+{
+	assertOneResponseThenHandlerException("/throwsNoMessage", "HTTP/1.1 500", "No message received: the handler failed");
+}
+
+
 void HTTPServerTest::assertOneResponseThenHandlerException(const std::string& uri, const std::string& statusLine, const std::string& exceptionText)
 {
 	const Poco::Timespan END_TIMEOUT(5, 0);
@@ -1982,6 +2031,24 @@ void HTTPServerTest::assertOnlyHandlerExceptionReported(const std::string& uri, 
 		assertEqual (1, handler.reports());
 		assertEqual (exceptionText, handler.text());
 	}
+}
+
+
+void HTTPServerTest::testExceptionLeavesChunkedBodyIncomplete()
+{
+	const std::string chunk("\r\n\r\n4\r\nsent\r\n");
+	const std::string lastChunk("0\r\n\r\n");
+	std::optional<std::string> response = exchangeUntilClosed(new HTTPServerParams,
+		"POST /echoBody HTTP/1.1\r\nHost: test\r\nConnection: close\r\nTransfer-Encoding: chunked" + chunk + lastChunk, false);
+	assertTrue (response.has_value());
+	assertTrue (response->ends_with(chunk + lastChunk));
+
+	TextErrorHandler handler;
+	ErrorHandlerGuard guard(handler);
+	response = exchangeUntilClosed(new HTTPServerParams, "GET /chunkedThrows HTTP/1.1\r\nHost: test\r\n\r\n", false);
+	assertTrue (response.has_value());
+	assertTrue (response->starts_with("HTTP/1.1 200"));
+	assertTrue (response->ends_with(chunk));
 }
 
 
@@ -2158,6 +2225,8 @@ CppUnit::Test* HTTPServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPServerTest, testSocketDetachedThrowsMessageException);
 	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerMessageExceptionOneResponse);
 	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerMessageExceptionAfterResponse);
+	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerNoMessageExceptionReported);
+	CppUnit_addTest(pSuite, HTTPServerTest, testExceptionLeavesChunkedBodyIncomplete);
 	CppUnit_addTest(pSuite, HTTPServerTest, testHandlerKeepAliveDoesNotOverrideClose);
 	CppUnit_addTest(pSuite, HTTPServerTest, testHeaderLineBufferBoundary);
 	CppUnit_addTest(pSuite, HTTPServerTest, testRequestLineBufferBoundary);

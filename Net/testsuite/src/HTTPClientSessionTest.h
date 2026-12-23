@@ -106,6 +106,7 @@ public:
 	void testIncompleteRequestBodyWithoutResponseReconnects();
 	void testShortRequestWriteClosesConnection();
 	void testFailedChunkedHeaderSendThrows();
+	void testExceptionLeavesOnlyItsChunkedRequestIncomplete();
 	void testFailedReconnectIsNotRetried();
 	void testServerKeepAliveTimeoutReconnects();
 	void testServerKeepAliveTimeoutKeepsConnection();

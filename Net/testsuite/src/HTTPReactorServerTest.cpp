@@ -345,6 +345,28 @@ namespace
 		}
 	};
 
+	// Sends one chunk, leaves data in the buffer of the stream and throws.
+	class ChunkedThrowingRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		ChunkedThrowingRequestHandler() = default;
+		~ChunkedThrowingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest&, HTTPServerResponse& response) override;
+	};
+
+
+	void ChunkedThrowingRequestHandler::handleRequest(HTTPServerRequest&, HTTPServerResponse& response)
+	{
+		response.setChunkedTransferEncoding(true);
+		std::ostream& ostr = response.send();
+		ostr << "sent";
+		ostr.flush();
+		ostr << "buffered";
+		throw Poco::Exception("handler failure within a chunked response");
+	}
+
+
 	// Takes the socket of the request, sends nothing and throws.
 	class SocketDetachedThrowingRequestHandler: public HTTPRequestHandler
 	{
@@ -393,6 +415,7 @@ namespace
 			if (request.getURI() == "/keepalive")  return new KeepAliveRequestHandler;
 			if (request.getURI() == "/address")    return new AddressRequestHandler;
 			if (request.getURI() == "/partial")    return new PartialResponseRequestHandler;
+			if (request.getURI() == "/chunked")    return new ChunkedThrowingRequestHandler;
 			if (request.getURI() == "/detached")   return new SocketDetachedThrowingRequestHandler;
 			if (request.getURI() == "/switch")     return new SwitchingRequestHandler;
 			return new EchoBodyRequestHandler;
@@ -3892,6 +3915,26 @@ void HTTPReactorServerTest::testUpgradeHeadersOnOrdinaryRequest()
 }
 
 
+void HTTPReactorServerTest::testExceptionLeavesChunkedBodyIncomplete()
+{
+	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
+	srv.start();
+
+	const std::string chunk("\r\n\r\n4\r\nsent\r\n");
+	const std::string lastChunk("0\r\n\r\n");
+	std::string data;
+	assertTrue (exchange(srv.port(), "POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nTransfer-Encoding: chunked" + chunk + lastChunk, data));
+	assertTrue (data.ends_with(chunk + lastChunk));
+
+	data.clear();
+	assertTrue (exchange(srv.port(), getRequest("/chunked"), data));
+	assertTrue (data.starts_with(OK_STATUS));
+	assertTrue (data.ends_with(chunk));
+
+	srv.stop();
+}
+
+
 void HTTPReactorServerTest::testExceptionAfterDetachedSocket()
 {
 	Poco::Net::HTTPReactorServer srv(0, oneReactorParams(_handlerThreads), new RequestHandlerFactory);
@@ -4059,6 +4102,7 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testUpgradeInSynchronousMode);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRefusedUpgradeInSynchronousMode);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testUpgradeHeadersOnOrdinaryRequest);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionLeavesChunkedBodyIncomplete);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testExceptionAfterDetachedSocket);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSwitchToOtherProtocol);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testConnectionStaysNonBlocking);
@@ -4143,6 +4187,7 @@ CppUnit::Test* HTTPReactorServerHandlerThreadsTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testFailedWaitEndsConnection);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHalfCloseWithKeptOutput);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testMalformedRequestAfterKeptResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionLeavesChunkedBodyIncomplete);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testExceptionAfterDetachedSocket);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSwitchToOtherProtocol);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testStalledClientClosed);

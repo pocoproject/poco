@@ -252,6 +252,44 @@ namespace
 	private:
 		bool _failed = false;
 	};
+
+	class DestructorRequest
+		/// Sends a complete chunked request when it is destroyed.
+	{
+	public:
+		DestructorRequest() = delete;
+		explicit DestructorRequest(Poco::UInt16 port);
+		DestructorRequest(const DestructorRequest&) = delete;
+		DestructorRequest(DestructorRequest&&) = delete;
+		~DestructorRequest();
+		DestructorRequest& operator = (const DestructorRequest&) = delete;
+		DestructorRequest& operator = (DestructorRequest&&) = delete;
+
+	private:
+		Poco::UInt16 _port;
+	};
+
+
+	DestructorRequest::DestructorRequest(Poco::UInt16 port):
+		_port(port)
+	{
+	}
+
+
+	DestructorRequest::~DestructorRequest()
+	{
+		try
+		{
+			HTTPClientSession session("127.0.0.1", _port);
+			HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+			request.setChunkedTransferEncoding(true);
+			session.sendRequest(request) << "sent";
+		}
+		catch (...)
+		{
+			// The test fails, because the server does not receive the request.
+		}
+	}
 }
 
 
@@ -1950,6 +1988,43 @@ void HTTPClientSessionTest::testFailedChunkedHeaderSendThrows()
 }
 
 
+void HTTPClientSessionTest::testExceptionLeavesOnlyItsChunkedRequestIncomplete()
+{
+	const std::string chunk("\r\n\r\n4\r\nsent\r\n");
+	const std::string lastChunk("0\r\n\r\n");
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	try
+	{
+		HTTPClientSession cs("127.0.0.1", server.address().port());
+		HTTPRequest request(HTTPRequest::HTTP_POST, "/upload", HTTPMessage::HTTP_1_1);
+		request.setChunkedTransferEncoding(true);
+		std::ostream& ostr = cs.sendRequest(request);
+		ostr << "sent";
+		ostr.flush();
+		ostr << "buffered";
+		throw Poco::RuntimeException("the body is not available");
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+	assertTrue (server.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket incomplete = server.acceptConnection();
+	assertTrue (receiveUntilClosed(incomplete).ends_with(chunk));
+
+	try
+	{
+		const DestructorRequest request(server.address().port());
+		throw Poco::RuntimeException("destroys the request");
+	}
+	catch (const Poco::RuntimeException&)
+	{
+	}
+	assertTrue (server.poll(Poco::Timespan(5, 0), Socket::SELECT_READ));
+	StreamSocket complete = server.acceptConnection();
+	assertTrue (receiveUntilClosed(complete).ends_with(chunk + lastChunk));
+}
+
+
 void HTTPClientSessionTest::testFailedReconnectIsNotRetried()
 {
 	ServerSocket server(SocketAddress("127.0.0.1", 0));
@@ -2493,6 +2568,7 @@ CppUnit::Test* HTTPClientSessionTest::suite()
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testIncompleteRequestBodyWithoutResponseReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testShortRequestWriteClosesConnection);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedChunkedHeaderSendThrows);
+	CppUnit_addTest(pSuite, HTTPClientSessionTest, testExceptionLeavesOnlyItsChunkedRequestIncomplete);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testFailedReconnectIsNotRetried);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutReconnects);
 	CppUnit_addTest(pSuite, HTTPClientSessionTest, testServerKeepAliveTimeoutKeepsConnection);

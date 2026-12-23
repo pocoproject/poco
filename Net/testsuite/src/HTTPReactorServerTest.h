@@ -108,6 +108,7 @@ public:
 	void testUpgradeInSynchronousMode();
 	void testRefusedUpgradeInSynchronousMode();
 	void testUpgradeHeadersOnOrdinaryRequest();
+	void testExceptionLeavesChunkedBodyIncomplete();
 	void testExceptionAfterDetachedSocket();
 	void testSwitchToOtherProtocol();
 	void testConnectionStaysNonBlocking();
