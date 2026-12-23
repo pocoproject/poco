@@ -436,6 +436,16 @@ members are removed. The breaking changes below say what to write instead.
     - <*RegularExpression*> options are written sorted, as BSON requires.
     - A binary of the subtype <*SUBTYPE_BINARY_OLD*> whose inner length disagrees with its data
       is rejected when it is read or written.
+  - <*Poco::MongoDB::Document::toString()*> and <*Array::toString()*> return valid JSON if the names
+    and strings are valid UTF-8: element names and null characters are escaped, and NaN and infinity
+    are written as <*{"$numberDouble": "NaN"}*>, <*{"$numberDouble": "Infinity"}*> and
+    <*{"$numberDouble": "-Infinity"}*>. <*Poco::BSON::Binary::toString()*> writes Base64 without
+    line breaks.
+  - <*Poco::MongoDB::Connection::sendRequest(request, response)*> throws
+    <*InvalidArgumentException*>, before anything is written, for a one-way request
+    (<*MSG_MORE_TO_COME*> is set), as it gets no reply; <*ReplicaSetConnection*> does the same. Call
+    <*setAcknowledgedRequest(true)*>, <*setCommandName()*> or <*clear()*> to send the message again
+    with a reply, <*clear()*> for a message made with the flag.
   - GH #5884 <*Poco::Net::IPAddress*> and <*Poco::Net::SocketAddress*> hold the address in the object.
     The classes <*Poco::Net::Impl::IPAddressImpl*>, <*SocketAddressImpl*>, <*IPv4SocketAddressImpl*>
     and <*IPv6SocketAddressImpl*> are removed, and the remaining classes of <*Poco::Net::Impl*> are
@@ -592,6 +602,11 @@ members are removed. The breaking changes below say what to write instead.
     sent or received no batch.
   - GH #5751 <*Poco::MongoDB::Database::createIndex()*> sends a requested index version as <*v*>;
     the server rejected the field <*version*>.
+  - <*Poco::MongoDB::OpMsgCursor*> repeats <*lsid*>, <*txnNumber*>, <*autocommit*>, <*apiVersion*>,
+    <*apiStrict*> and <*apiDeprecationErrors*> of the first command in <*getMore*>, and the last
+    three in <*killCursors*>. Both name the collection of the namespace that the server reports for
+    the cursor, so that a cursor of a command without a collection, such as <*listCollections*>, is
+    read to its end.
   - PR #5900 <*Poco::icompare()*> and <*Poco::UTF8::icompare()*> limit a length to the end of the
     string also when the position is above 0, so that <*std::string::npos*> compares up to the
     end, as in <*std::string::compare()*>.

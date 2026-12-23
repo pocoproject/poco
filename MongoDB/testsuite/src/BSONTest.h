@@ -102,6 +102,9 @@ public:
 	void testComplexDocumentToString();
 	void testToStringIndentation();
 	void testArrayToString();
+	void testToStringEscapesNames();
+	void testToStringNonFiniteDouble();
+	void testToStringEscapesNullCharacter();
 
 	// Failure/Error tests
 	void testGetNonExistent();
@@ -171,6 +174,8 @@ public:
 	void testOpMsgSocketReadStopsAtMessageEnd();
 	void testConnectionRejectsOneWayCommand();
 	void testConnectionSendsOneWayRequestWithMoreToCome();
+	void testConnectionRejectsOneWayRequestWithResponse();
+	void testCursorRepeatsElementsBeforeUnreadableElement();
 
 	// Documents read from BSON
 	void testDocumentReadWriteSameBytes();

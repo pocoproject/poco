@@ -33,6 +33,7 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Timestamp.h"
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string>
@@ -101,6 +102,8 @@ struct ElementTraits<double>
 
 	static std::string toString(const double& value, int indent = 0)
 	{
+		if (std::isnan(value)) return R"({"$numberDouble": "NaN"})";
+		if (std::isinf(value)) return value > 0 ? R"({"$numberDouble": "Infinity"})" : R"({"$numberDouble": "-Infinity"})";
 		return Poco::NumberFormatter::format(value);
 	}
 
@@ -126,7 +129,7 @@ struct ElementTraits<std::string>
 		for (char c : value)
 		{
 			if (c == '"' || c == '\\' || c == '\b' || c == '\f' ||
-			    c == '\n' || c == '\r' || c == '\t' || (c > 0 && c <= 0x1F))
+			    c == '\n' || c == '\r' || c == '\t' || static_cast<unsigned char>(c) <= 0x1F)
 			{
 				needsEscaping = true;
 				break;
@@ -175,7 +178,7 @@ struct ElementTraits<std::string>
 				result += "\\t";
 				break;
 			default:
-				if (c > 0 && c <= 0x1F)
+				if (static_cast<unsigned char>(c) <= 0x1F)
 				{
 					// Unicode escape sequence
 					char buf[7];  // "\uXXXX" + null terminator

@@ -168,7 +168,8 @@ public:
 		/// Throws IOException if the request cannot be sent or the response cannot
 		/// be received, also after a timeout, which is nested in it. Throws the
 		/// exceptions of OpMsgMessage::send() for a request that is rejected before
-		/// anything is written, such as InvalidArgumentException.
+		/// anything is written, such as InvalidArgumentException, which is also thrown
+		/// for a one-way request (MSG_MORE_TO_COME is set).
 		///
 		/// The connection is closed if the request cannot be sent, or if the
 		/// response cannot be received or is malformed, so that the rest of it
@@ -186,6 +187,8 @@ public:
 		/// written for a request that would get a reply (no MSG_MORE_TO_COME and not a
 		/// write command set with OpMsgMessage::setCommandName()), and the exceptions of
 		/// OpMsgMessage::send(); the connection stays open then.
+		///
+		/// The request stays a one-way request after the call.
 
 	void readResponse(OpMsgMessage& response);
 		/// Reads additional response data when previous message's flag moreToCome

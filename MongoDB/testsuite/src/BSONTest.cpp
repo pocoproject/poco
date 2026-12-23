@@ -54,6 +54,7 @@
 #include <type_traits>
 #include <typeinfo>
 #include <utility>
+#include <vector>
 
 
 using namespace Poco::MongoDB;
@@ -1775,6 +1776,81 @@ void BSONTest::testArrayToString()
   ]
 ])";
 	assertEqual(strNestedIndented, expectedNested);
+}
+
+
+void BSONTest::testToStringEscapesNames()
+{
+	const std::string name = "a\"b\\c\n"s;
+	Document document;
+	document.add(name, 1);
+	document.addNewDocument("nested"s).add(name, 2);
+
+	assertEqual(R"({"a\"b\\c\n":1,"nested":{"a\"b\\c\n":2}})"s, document.toString());
+	assertEqual(R"({
+  "a\"b\\c\n" : 1,
+  "nested" : {
+    "a\"b\\c\n" : 2
+  }
+})"s, document.toString(2));
+
+	// Every position of a name of 20 bytes.
+	const std::vector<std::pair<char, std::string>> escapes {
+		{ '"', R"(\")"s }, { '\\', R"(\\)"s }, { '\x01', R"(\u0001)"s }, { '\x1F', R"(\u001F)"s }
+	};
+	const std::string plainName(20, 'n');
+	for (std::size_t position = 0; position < plainName.size(); ++position)
+	{
+		for (const auto& [character, escaped]: escapes)
+		{
+			std::string escapedName = plainName;
+			escapedName[position] = character;
+			Document positions;
+			positions.add(escapedName, 1);
+			assertEqual("{\""s + plainName.substr(0, position) + escaped + plainName.substr(position + 1) + "\":1}"s,
+				positions.toString());
+		}
+	}
+
+	// DEL and the bytes of a UTF-8 sequence are not escaped.
+	const std::string unescapedName = "n\x7F\xC3\xA9 in a name of 26 bytes"s;
+	Document unescaped;
+	unescaped.add(unescapedName, 1);
+	assertEqual("{\""s + unescapedName + "\":1}"s, unescaped.toString());
+}
+
+
+void BSONTest::testToStringNonFiniteDouble()
+{
+	constexpr double QUIET_NAN = std::numeric_limits<double>::quiet_NaN();
+	constexpr double POSITIVE_INFINITY = std::numeric_limits<double>::infinity();
+
+	Document document;
+	document.add("a"s, QUIET_NAN);
+	document.add("b"s, POSITIVE_INFINITY);
+	document.add("c"s, -POSITIVE_INFINITY);
+	document.add("d"s, 1.5);
+	assertEqual(R"({"a":{"$numberDouble": "NaN"},"b":{"$numberDouble": "Infinity"},"c":{"$numberDouble": "-Infinity"},"d":1.5})"s,
+		document.toString());
+
+	Array array;
+	array.add(QUIET_NAN);
+	array.add(POSITIVE_INFINITY);
+	array.add(-POSITIVE_INFINITY);
+	assertEqual(R"([{"$numberDouble": "NaN"},{"$numberDouble": "Infinity"},{"$numberDouble": "-Infinity"}])"s, array.toString());
+}
+
+
+void BSONTest::testToStringEscapesNullCharacter()
+{
+	const std::string text("a\0b", 3);
+	JavaScriptCode::Ptr code = new JavaScriptCode();
+	code->setCode(text);
+
+	Document document;
+	document.add("s"s, text);
+	document.add("js"s, code);
+	assertEqual(R"({"s":"a\u0000b","js":"a\u0000b"})"s, document.toString());
 }
 
 
@@ -3817,6 +3893,165 @@ void BSONTest::testConnectionSendsOneWayRequestWithMoreToCome()
 }
 
 
+void BSONTest::testConnectionRejectsOneWayRequestWithResponse()
+{
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Connection connection;
+	connection.connect(server.address(), SOCKET_TIMEOUT, SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+
+	OpMsgMessage insert("db"s, "c"s);
+	insert.setCommandName(OpMsgMessage::CMD_INSERT);
+	insert.documents().push_back(new Document(idDocument(1)));
+	connection.sendRequest(insert);
+
+	OpMsgMessage ping("db"s, "c"s, OpMsgMessage::MSG_MORE_TO_COME);
+	ping.setCommandName(OpMsgMessage::CMD_PING);
+
+	OpMsgMessage response;
+	for (OpMsgMessage* pRequest: {&insert, &ping})
+	{
+		readFromString(response, markerReply("previous"s));
+		try
+		{
+			connection.sendRequest(*pRequest, response);
+			fail("a one-way request waits for a reply");
+		}
+		catch (Poco::InvalidArgumentException& e)
+		{
+			assertMessageEqual("MongoDB command \"" + pRequest->commandName() + "\" is a one-way request and gets no reply", e.message());
+		}
+		std::vector<std::string> names;
+		pRequest->body().elementNames(names);
+		assertFalse(names.empty());
+		assertEqual(pRequest->commandName(), names.front());
+		assertTrue(connection.isConnected());
+		assertTrue(response.bodyView().empty());
+		assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), pRequest->flags());
+	}
+
+	const std::string reply = markerReply("inserted"s);
+	peer.sendBytes(reply.data(), static_cast<int>(reply.size()));
+	insert.setAcknowledgedRequest(true);
+	connection.sendRequest(insert, response);
+	assertEqual("inserted"s, response.bodyView().get<std::string>("marker"));
+
+	// The peer received the first and the last request, and nothing of the rejected ones.
+	OpMsgMessage received;
+	received.read(peer);
+	assertEqual(static_cast<Poco::UInt32>(OpMsgMessage::MSG_MORE_TO_COME), received.flags());
+	received.read(peer);
+	assertEqual(static_cast<Poco::UInt32>(0), received.flags());
+	assertTrue(received.bodyView().exists("insert"));
+}
+
+
+namespace
+{
+	[[nodiscard]] std::string emptyBatchReply(const std::string& batchName, Poco::Int64 cursorId)
+		/// Returns a reply with an empty batch of the cursor cursorId on db.c.
+	{
+		Document body;
+		Document& cursor = body.addNewDocument("cursor"s);
+		cursor.addNewArray(batchName);
+		cursor.add("id"s, cursorId);
+		cursor.add("ns"s, "db.c"s);
+		body.add("ok"s, 1.0);
+		return opMsg(bodySection(serialize(body)));
+	}
+
+
+	[[nodiscard]] std::string cursorKilledReply(Poco::Int64 cursorId)
+		/// Returns the reply to killCursors that lists cursorId as killed.
+	{
+		Document body;
+		body.addNewArray("cursorsKilled"s).add(cursorId);
+		body.add("ok"s, 1.0);
+		return opMsg(bodySection(serialize(body)));
+	}
+
+
+	void setFindWithUnreadableElement(OpMsgMessage& query)
+		/// Sets find with apiVersion, an element of the type symbol, which the library
+		/// does not support, and apiStrict.
+	{
+		const std::string comment = "\x0E" "comment\0"s + int32LE(2) + "x\0"s;
+		query.setCommandName(OpMsgMessage::CMD_FIND);
+		query.bodyWriter().appendString("apiVersion", "1");
+		query.bodyWriter().appendRaw(comment);
+		query.bodyWriter().appendBool("apiStrict", true);
+	}
+
+
+	[[nodiscard]] bool receivesUnreadableElement(Poco::Net::StreamSocket& peer)
+		/// Reads one message; returns true if it has an element of a type that the
+		/// library does not support.
+	{
+		OpMsgMessage message;
+		try
+		{
+			message.read(peer);
+		}
+		catch (Poco::NotImplementedException&)
+		{
+			return true;
+		}
+		return false;
+	}
+}
+
+
+void BSONTest::testCursorRepeatsElementsBeforeUnreadableElement()
+{
+	Poco::Net::ServerSocket server(Poco::Net::SocketAddress("127.0.0.1"s, 0));
+	Connection connection;
+	connection.connect(server.address(), SOCKET_TIMEOUT, SOCKET_TIMEOUT);
+	Poco::Net::StreamSocket peer = server.acceptConnection();
+	peer.setReceiveTimeout(SOCKET_TIMEOUT);
+
+	constexpr Poco::Int64 CURSOR_ID = 42;
+	const std::string replies = emptyBatchReply("firstBatch"s, CURSOR_ID) +
+		emptyBatchReply("nextBatch"s, CURSOR_ID) + cursorKilledReply(CURSOR_ID);
+	peer.sendBytes(replies.data(), static_cast<int>(replies.size()));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	setFindWithUnreadableElement(cursor.query());
+	assertTrue(cursor.next(connection).responseOk());
+	assertTrue(cursor.next(connection).responseOk());
+	assertEqual(CURSOR_ID, cursor.cursorID());
+	cursor.kill(connection);
+
+	assertTrue(receivesUnreadableElement(peer));
+	OpMsgMessage received;
+	received.read(peer);
+	assertEqual(CURSOR_ID, received.bodyView().get<Poco::Int64>("getMore"));
+	assertEqual("1"s, received.bodyView().get<std::string>("apiVersion"));
+	assertFalse(received.bodyView().exists("apiStrict"));
+	received.read(peer);
+	assertEqual("c"s, received.bodyView().get<std::string>("killCursors"));
+	assertEqual("1"s, received.bodyView().get<std::string>("apiVersion"));
+
+	// kill() after the first batch reads the body of find.
+	{
+		const std::string killReplies = emptyBatchReply("firstBatch"s, CURSOR_ID) + cursorKilledReply(CURSOR_ID);
+		peer.sendBytes(killReplies.data(), static_cast<int>(killReplies.size()));
+
+		OpMsgCursor killedCursor("db"s, "c"s);
+		setFindWithUnreadableElement(killedCursor.query());
+		assertTrue(killedCursor.next(connection).responseOk());
+		assertEqual(CURSOR_ID, killedCursor.cursorID());
+		killedCursor.kill(connection);
+
+		assertTrue(receivesUnreadableElement(peer));
+		received.read(peer);
+		assertEqual("c"s, received.bodyView().get<std::string>("killCursors"));
+		assertEqual("1"s, received.bodyView().get<std::string>("apiVersion"));
+		assertFalse(received.bodyView().exists("apiStrict"));
+	}
+}
+
+
 namespace
 {
 	[[nodiscard]] Document documentFromBytes(const std::string& bytes)
@@ -4965,6 +5200,9 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testComplexDocumentToString);
 	CppUnit_addTest(pSuite, BSONTest, testToStringIndentation);
 	CppUnit_addTest(pSuite, BSONTest, testArrayToString);
+	CppUnit_addTest(pSuite, BSONTest, testToStringEscapesNames);
+	CppUnit_addTest(pSuite, BSONTest, testToStringNonFiniteDouble);
+	CppUnit_addTest(pSuite, BSONTest, testToStringEscapesNullCharacter);
 
 	// Failure/Error tests
 	CppUnit_addTest(pSuite, BSONTest, testGetNonExistent);
@@ -5033,6 +5271,8 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSocketReadStopsAtMessageEnd);
 	CppUnit_addTest(pSuite, BSONTest, testConnectionRejectsOneWayCommand);
 	CppUnit_addTest(pSuite, BSONTest, testConnectionSendsOneWayRequestWithMoreToCome);
+	CppUnit_addTest(pSuite, BSONTest, testConnectionRejectsOneWayRequestWithResponse);
+	CppUnit_addTest(pSuite, BSONTest, testCursorRepeatsElementsBeforeUnreadableElement);
 
 	CppUnit_addTest(pSuite, BSONTest, testDocumentReadWriteSameBytes);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentReadAccessorsMatchBuilt);

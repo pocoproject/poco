@@ -297,10 +297,11 @@ differences:
     order.add("comment", NullValue());
 
 The server adds an <*_id*> to an inserted document that has none; the library does not generate
-ObjectIds. <[toString()]> returns a text in the style of JSON for logs. It is not always valid JSON:
-names are not escaped, and NaN and infinity are written as words. It is not
-[[https://www.mongodb.com/docs/manual/reference/mongodb-extended-json/ Extended JSON]] either, and
-the types of the elements cannot be restored from it.
+ObjectIds. <[toString()]> returns JSON text for logs, which is valid if the names and strings of the
+document are valid UTF-8. NaN and infinity are written as <[{"$numberDouble": "NaN"}]>,
+<[{"$numberDouble": "Infinity"}]> and <[{"$numberDouble": "-Infinity"}]>. The text is not
+[[https://www.mongodb.com/docs/manual/reference/mongodb-extended-json/ Extended JSON]]: the types of
+the elements cannot be restored from it.
 
 
 !!!Commands
@@ -396,9 +397,11 @@ Note: Only <*insert*>, <*update*>, <*delete*> and <*createIndexes*> are sent in 
 command throws <[Poco::InvalidArgumentException]>, unless the message was made with the flag
 <[MSG_MORE_TO_COME]>. For the four commands, the function sets <*w*> of the member
 <*writeConcern*> in <[body()]> to 0. A <*writeConcern*> that is added with <[appendBody()]> or
-<[bodyWriter()]> throws <[Poco::InvalidArgumentException]>. The message stays a one-way request
-until <[clear()]> is called; for the four commands, <[setCommandName()]> ends it as well. Sent
-again with a response argument before that, the call waits for a reply that does not come.
+<[bodyWriter()]> throws <[Poco::InvalidArgumentException]>. With a response argument,
+<[sendRequest()]> throws <[Poco::InvalidArgumentException]> for a one-way request, before anything
+is sent. To send the message again with a reply, call <[setAcknowledgedRequest(true)]>,
+<[setCommandName()]> or <[clear()]>; for a message that was made with the flag
+<[MSG_MORE_TO_COME]>, call <[clear()]>.
 
 
 !!!Cursors
@@ -465,6 +468,11 @@ closed or the server does not confirm the request, but it releases the cursor ob
 Note: To run another query with the same cursor object, call <[query().setCommandName()]> after
 the last batch or after <[kill()]>. A command that is set earlier is not sent: <[next()]> continues
 the open cursor.
+
+Note: The <*getMore*> commands of <[next()]> repeat the members <*lsid*>, <*txnNumber*>,
+<*autocommit*>, <*apiVersion*>, <*apiStrict*> and <*apiDeprecationErrors*> of the first command, and
+the <*killCursors*> command of <[kill()]> repeats the last three. Other members are not repeated.
+Both commands use the collection of the namespace that the server reports for the cursor.
 
 Note: A command that returns a cursor, such as <*find*> or <*listIndexes*>, and that is sent
 without a cursor object returns the first batch only, in <[documents()]>, and leaves the cursor open

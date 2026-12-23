@@ -127,7 +127,7 @@ Binary::~Binary()
 
 std::string Binary::toString(int) const
 {
-	// Special handling for UUID subtype - format like MongoDB tools: UUID("...")
+	// A UUID is written as "UUID(...)", not as Base64.
 	if (_subtype == SUBTYPE_UUID && _buffer.size() == 16)
 	{
 		try
@@ -144,6 +144,7 @@ std::string Binary::toString(int) const
 	std::ostringstream oss;
 	oss << '"';
 	Base64Encoder encoder(oss);
+	encoder.rdbuf()->setLineLength(0);
 	MemoryInputStream mis(reinterpret_cast<const char*>(_buffer.begin()), _buffer.size());
 	StreamCopier::copyStream(mis, encoder);
 	encoder.close();

@@ -36,6 +36,7 @@ public:
 	void testBinaryFromString();
 	void testBinaryFromUUID();
 	void testBinaryNotUUID();
+	void testBinaryToStringHasNoLineBreaks();
 	void testDecimal128FromString();
 	void testDecimal128SpecialValues();
 	void testDecimal128InvalidString();

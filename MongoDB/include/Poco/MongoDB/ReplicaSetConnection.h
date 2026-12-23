@@ -87,7 +87,8 @@ public:
 		/// found in replica set"), with the previous failure, if any, nested;
 		/// DataFormatException or NotImplementedException for a malformed reply
 		/// or an unsupported BSON element type (see OpMsgMessage::read() for what
-		/// is checked when).
+		/// is checked when); InvalidArgumentException for a one-way request, as
+		/// Connection::sendRequest(request, response) does.
 
 	void sendRequest(OpMsgMessage& request);
 		/// Sends a one-way request (fire-and-forget).

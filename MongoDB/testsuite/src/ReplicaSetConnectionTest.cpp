@@ -55,6 +55,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Timespan.h"
+#include "Poco/UUID.h"
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -62,6 +63,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -393,6 +395,49 @@ namespace
 		std::vector<std::string> names;
 		body->elementNames(names);
 		return static_cast<int>(std::ranges::count(names, name));
+	}
+
+	[[nodiscard]] Document sessionAndApiElements()
+		/// Returns the elements of the first command of a transaction with the Stable API,
+		/// and maxTimeMS.
+	{
+		Document elements;
+		elements.addNewDocument("lsid"s).add("id"s, Binary::Ptr(new Binary(Poco::UUID("550e8400-e29b-41d4-a716-446655440000"s))));
+		elements.add("txnNumber"s, Poco::Int64(7));
+		elements.add("autocommit"s, false);
+		elements.add("startTransaction"s, true);
+		elements.addNewDocument("readConcern"s).add("level"s, "snapshot"s);
+		elements.add("maxTimeMS"s, 500);
+		elements.add("apiVersion"s, "1"s);
+		elements.add("apiStrict"s, true);
+		elements.add("apiDeprecationErrors"s, false);
+		return elements;
+	}
+
+
+	[[nodiscard]] std::string differentElement(const Document::Ptr& request, const Document& elements, const std::set<std::string>& repeated)
+		/// Returns the name of the first of elements that request does not hold as expected: once,
+		/// with the same type and value, if it is in repeated, otherwise not at all; empty if there is none.
+	{
+		std::vector<std::string> names;
+		elements.elementNames(names);
+		for (const std::string& name: names)
+		{
+			if (countElements(request, name) != (repeated.contains(name) ? 1 : 0))
+				return name;
+			if (repeated.contains(name) && (request->get(name)->type() != elements.get(name)->type() ||
+				request->get(name)->toString() != elements.get(name)->toString()))
+				return name;
+		}
+		return {};
+	}
+
+
+	[[nodiscard]] Document::Ptr cursorReplyWithoutNamespace(Poco::Int64 cursorId, bool firstBatch)
+	{
+		Document::Ptr reply = MongoDBTestServer::cursorReply(std::string(), cursorId, {}, firstBatch);
+		reply->get<Document::Ptr>("cursor"s)->remove("ns"s);
+		return reply;
 	}
 
 	[[nodiscard]] std::vector<Document::Ptr> idBatch(Poco::Int32 first, Poco::Int32 count, const std::string& data = std::string())
@@ -1709,6 +1754,27 @@ void ReplicaSetConnectionTest::testRejectedRequestLeavesConnectionOpen()
 }
 
 
+void ReplicaSetConnectionTest::testOneWayRequestWithResponseNotSent()
+{
+	Fixture fx;
+	Request ping(OpMsgMessage::CMD_PING, "admin"s, ""s);
+	assertTrue(fx.send(ping).responseOk());
+	const int connections = fx.server().totalConnections();
+
+	OpMsgMessage oneWayPing("admin"s, ""s, OpMsgMessage::MSG_MORE_TO_COME);
+	oneWayPing.setCommandName(OpMsgMessage::CMD_PING);
+	expectThrows<Poco::InvalidArgumentException>([&]() { fx.send(oneWayPing); },
+		"a one-way request must be rejected with a response"s);
+	assertTrue(fx.response().bodyView().empty());
+
+	assertTrue(fx.connection().isConnected());
+	assertTrue(fx.send(ping).responseOk());
+	assertEqual(2, fx.server().commandCount("ping"s));
+	assertEqual(1, fx.server().commandCount("hello"s));
+	assertEqual(connections, fx.server().totalConnections());
+}
+
+
 void ReplicaSetConnectionTest::testLargeRequestAndReply()
 {
 	// 20 documents of 1 MiB each: the message is larger than BSON_MAX_DOCUMENT_SIZE
@@ -1812,6 +1878,146 @@ void ReplicaSetConnectionTest::testCursorGetMoreAndKillCarryNoRawElements()
 	assertTrue(!killCursors.isNull());
 	assertEqual(0, countElements(killCursors, "comment"s));
 	assertEqual(0, countElements(killCursors, "batchSize"s));
+}
+
+
+void ReplicaSetConnectionTest::testCursorRepeatsSessionAndApiElements()
+{
+	const std::set<std::string> inGetMore { "lsid"s, "txnNumber"s, "autocommit"s, "apiVersion"s, "apiStrict"s, "apiDeprecationErrors"s };
+	const std::set<std::string> inKillCursors { "apiVersion"s, "apiStrict"s, "apiDeprecationErrors"s };
+	const Document elements = sessionAndApiElements();
+	const std::string elementBytes = serialize(elements);
+
+	for (const bool raw: { false, true })
+	{
+		Fixture fx;
+		scriptCursor(fx.server());
+		scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply("db.c"s, CURSOR_ID, {}, false), 2);
+
+		OpMsgCursor cursor("db"s, "c"s);
+		cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+		for (const Poco::BSON::ElementView element: view(elementBytes))
+		{
+			if (raw)
+				cursor.query().bodyWriter().appendElement(element.name(), element);
+			else
+				cursor.query().body().addElement(elements.get(std::string(element.name())));
+		}
+		assertTrue(cursor.next(fx.connection()).responseOk());
+
+		// The second getMore takes the elements from the first one.
+		for (int count = 1; count <= 2; ++count)
+		{
+			assertTrue(cursor.next(fx.connection()).responseOk());
+			assertEqual(count, fx.server().commandCount("getMore"s));
+			assertEqual(""s, differentElement(fx.server().lastRequest("getMore"s), elements, inGetMore));
+		}
+
+		cursor.kill(fx.connection());
+		assertEqual(1, fx.server().commandCount("killCursors"s));
+		assertEqual(""s, differentElement(fx.server().lastRequest("killCursors"s), elements, inKillCursors));
+	}
+}
+
+
+void ReplicaSetConnectionTest::testCursorNewQueryDropsRepeatedElements()
+{
+	Fixture fx;
+	scriptCursor(fx.server());
+	scriptCursor(fx.server());
+	scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply("db.c"s, 0, {}, false), 2);
+	const Document elements = sessionAndApiElements();
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	cursor.query().appendBody(view(serialize(elements)));
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertEqual(Poco::Int64(0), cursor.cursorID());
+
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertEqual(2, fx.server().commandCount("getMore"s));
+	assertEqual(""s, differentElement(fx.server().lastRequest("getMore"s), elements, {}));
+}
+
+
+void ReplicaSetConnectionTest::testCursorUsesNamespaceOfReply()
+{
+	Fixture fx;
+	for (int i = 0; i < 2; ++i)
+	{
+		scriptReply(fx.server(), "find"s, MongoDBTestServer::cursorReply("db.$cmd.aggregate"s, CURSOR_ID, {}));
+		scriptReply(fx.server(), "find"s, cursorReplyWithoutNamespace(CURSOR_ID, true));
+	}
+	scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply("db.other"s, CURSOR_ID, {}, false));
+	scriptReply(fx.server(), "getMore"s, cursorReplyWithoutNamespace(CURSOR_ID, false));
+	scriptReply(fx.server(), "getMore"s, cursorReplyWithoutNamespace(0, false), 3);
+	// For the reply to killCursors; the reply to find that it adds is not used.
+	scriptCursor(fx.server());
+
+	OpMsgCursor cursor("db"s, "c"s);
+	const auto sentCollection = [&](const std::string& command, const std::string& element)
+	{
+		assertTrue(cursor.next(fx.connection()).responseOk());
+		return fx.server().lastRequest(command)->get<std::string>(element);
+	};
+
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual("c"s, sentCollection("find"s, "find"s));
+	assertEqual("$cmd.aggregate"s, sentCollection("getMore"s, "collection"s));
+	assertEqual("other"s, sentCollection("getMore"s, "collection"s));
+	// The reply before this one had no namespace.
+	assertEqual("other"s, sentCollection("getMore"s, "collection"s));
+	assertEqual(Poco::Int64(0), cursor.cursorID());
+
+	// A new query after the last batch.
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual("c"s, sentCollection("find"s, "find"s));
+	assertEqual("c"s, sentCollection("getMore"s, "collection"s));
+	assertEqual(Poco::Int64(0), cursor.cursorID());
+
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual("c"s, sentCollection("find"s, "find"s));
+	cursor.kill(fx.connection());
+	assertEqual("$cmd.aggregate"s, fx.server().lastRequest("killCursors"s)->get<std::string>("killCursors"s));
+
+	// A new query after kill().
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertEqual("c"s, sentCollection("find"s, "find"s));
+	assertEqual("c"s, sentCollection("getMore"s, "collection"s));
+	assertEqual(Poco::Int64(0), cursor.cursorID());
+	assertEqual("c"s, cursor.query().collectionName());
+}
+
+
+void ReplicaSetConnectionTest::testCursorKeepsCollectionWithoutUsableNamespace()
+{
+	Fixture fx;
+	scriptReply(fx.server(), "find"s, MongoDBTestServer::cursorReply("db.first"s, CURSOR_ID, {}));
+	const Document::Ptr numberAsNamespace = MongoDBTestServer::cursorReply("db.other"s, CURSOR_ID, {}, false);
+	// Replaces the string namespace of the reply.
+	numberAsNamespace->get<Document::Ptr>("cursor"s)->add("ns"s, 7);
+	scriptReply(fx.server(), "getMore"s, numberAsNamespace);
+	for (const std::string& ns: { "nodot"s, "db.a.b"s, "db.last"s })
+		scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply(ns, CURSOR_ID, {}, false));
+	// For the reply to killCursors; the reply to find that it adds is not used.
+	scriptCursor(fx.server());
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertTrue(cursor.next(fx.connection()).responseOk());
+
+	// Each getMore names the collection of the last reply with a namespace that has a dot.
+	for (const std::string& collection: { "first"s, "first"s, "first"s, "a.b"s })
+	{
+		assertTrue(cursor.next(fx.connection()).responseOk());
+		assertEqual(collection, fx.server().lastRequest("getMore"s)->get<std::string>("collection"s));
+	}
+
+	cursor.kill(fx.connection());
+	assertEqual("last"s, fx.server().lastRequest("killCursors"s)->get<std::string>("killCursors"s));
 }
 
 
@@ -2145,10 +2351,15 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRawAggregateWithoutOutputStageResent);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testResendPolicyReadsBodyOfThisCall);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRejectedRequestLeavesConnectionOpen);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testOneWayRequestWithResponseNotSent);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testLargeRequestAndReply);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testTruncatedReplyNotResent);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testMalformedSectionNotResent);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorGetMoreAndKillCarryNoRawElements);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorRepeatsSessionAndApiElements);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorNewQueryDropsRepeatedElements);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorUsesNamespaceOfReply);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorKeepsCollectionWithoutUsableNamespace);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testKillWithMalformedReplyReleasesCursor);
 
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryDiscovery);

@@ -55,6 +55,9 @@ public:
 	void testOpCmdDropIndex();
 	void testOpCmdRawInsert();
 	void testOpCmdRawFindCursor();
+	void testOpCmdCursorStableAPI();
+	void testOpCmdCursorSession();
+	void testOpCmdCursorListCollections();
 	void testOpCmdRawAggregateOut();
 	void testOpCmdRawUnacknowledgedInsert();
 	void testOpCmdRawUnacknowledgedCreateIndexes();
