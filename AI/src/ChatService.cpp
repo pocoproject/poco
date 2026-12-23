@@ -27,6 +27,7 @@
 #include "Poco/URI.h"
 #include "Poco/Exception.h"
 #include "Poco/JSONString.h"
+#include "Poco/Message.h"
 #include "Poco/Net/NetException.h"
 #include <algorithm>
 #include <chrono>

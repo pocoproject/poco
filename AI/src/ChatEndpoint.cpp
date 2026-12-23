@@ -30,6 +30,7 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSONString.h"
 #include "Poco/Bugcheck.h"
+#include "Poco/Message.h"
 #include "Poco/Mutex.h"
 #include "Poco/Event.h"
 #include "Poco/Runnable.h"

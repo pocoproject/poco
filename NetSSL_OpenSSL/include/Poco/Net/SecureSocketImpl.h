@@ -26,6 +26,7 @@
 #include "Poco/Mutex.h"
 #include <openssl/bio.h>
 #include <openssl/ssl.h>
+#include <atomic>
 #include <exception>
 
 
