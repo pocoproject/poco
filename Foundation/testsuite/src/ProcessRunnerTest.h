@@ -38,6 +38,7 @@ public:
 	void testStopWhenProcessEnds();
 	void testStartAfterFailedStart();
 	void testStartAfterFailedRun();
+	void testErrorIsCopy();
 
 	void setUp() override;
 	void tearDown() override;

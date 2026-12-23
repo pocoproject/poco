@@ -810,6 +810,24 @@ void ProcessRunnerTest::testStartAfterFailedRun()
 }
 
 
+void ProcessRunnerTest::testErrorIsCopy()
+{
+#if POCO_OS != POCO_OS_ANDROID
+	const TemporaryFile ready;
+	ProcessRunner pr(testApp(), {"-wait-break", ready.path()}, "", ProcessRunner::NO_OUT | PROCESS_NEW_GROUP, 10, false, {});
+	pr.start();
+	assertTrue (CppUnit::waitForCondition([&ready] { return ready.exists(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+	Process::requestTermination(pr.pid(), PROCESS_NEW_GROUP);
+	assertTrue (CppUnit::waitForCondition([&pr] { return !pr.running(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+	const std::string& error = pr.error();
+	assertFalse (error.empty());
+	pr.stop();
+	assertFalse (error.empty());
+	assertTrue (pr.error().empty());
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -835,6 +853,7 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStopWhenProcessEnds);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedStart);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedRun);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testErrorIsCopy);
 
 	return pSuite;
 }
