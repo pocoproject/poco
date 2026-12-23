@@ -252,10 +252,11 @@ public:
 		/// disabled.
 
 	void configure(const std::vector<ProviderSettings>& providers);
-		/// Replaces the providers and stores the settings. An entry without a
-		/// key keeps the key the provider had, as does a kind with defaults
-		/// left out, which comes back disabled, unless its base URL or servers
-		/// differ: a key does not go to another address. setKey() clears one.
+		/// Replaces the providers and stores the settings. A provider left out
+		/// is removed, and its key with it; a kind with defaults comes back
+		/// disabled. That kind and an entry without a key keep the key the
+		/// provider had, unless its base URL or servers differ: a key does not
+		/// go to another address. setKey() clears one.
 		/// When the provider in use is no longer enabled, the first enabled one
 		/// is used; when its model is no longer in its list, the first of the
 		/// list.

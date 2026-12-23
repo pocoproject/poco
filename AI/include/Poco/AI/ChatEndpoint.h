@@ -78,7 +78,10 @@ class AI_API ChatEndpoint
 	///   - POST config with {"providers": [...]}: replaces the providers, as
 	///     ChatService::configure() does, each read by
 	///     ProviderSettings::fromJSON(), whose rules a wrong type breaks with
-	///     400; an entry's apiKey sets its key, where keys may be set here;
+	///     400; an entry's apiKey sets its key, where keys may be set here.
+	///     The list names every provider that is to stay: one left out is
+	///     removed, and its key with it, but a kind with defaults comes back
+	///     disabled and keeps its key, as ChatService::configure() says;
 	///   - POST key with {"provider", "apiKey"}: sets the key of a provider,
 	///     where keys may be set here, under the name POST config gives it.
 	///
