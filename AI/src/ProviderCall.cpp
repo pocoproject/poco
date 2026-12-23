@@ -41,6 +41,26 @@ namespace
 		/// platforms count in milliseconds.
 
 
+	class EarlyAnswerSession: public Poco::Net::HTTPClientSession
+		/// Reads the answer to a request that another session could not send
+		/// to its end, on the connection of that session: after a write that
+		/// failed a session reads no answer. This one sends nothing.
+	{
+	public:
+		using Poco::Net::HTTPClientSession::HTTPClientSession;
+
+	protected:
+		int write(const char* buffer, std::streamsize length) override;
+			/// Drops what sending the request would write.
+	};
+
+
+	int EarlyAnswerSession::write(const char*, std::streamsize length)
+	{
+		return static_cast<int>(length);
+	}
+
+
 	Poco::Dynamic::Var copyOf(const Poco::Dynamic::Var& value)
 		/// A copy of a JSON value; objects and arrays recursively.
 	{
@@ -186,13 +206,42 @@ void ProviderCall::send(const std::string& body, Cancellation& cancellation)
 	// Again: through a proxy the session has another socket than it had.
 	watch();
 	*pOut << body;
+	pOut->flush();
 }
 
 
 std::istream& ProviderCall::receive()
 {
 	boundRead();
+	if (_pSession->networkException() != nullptr)
+	{
+		std::istream* const pStream = receiveEarly();
+		if (pStream != nullptr) return *pStream;
+	}
 	return _pSession->receiveResponse(_response);
+}
+
+
+std::istream* ProviderCall::receiveEarly()
+{
+	try
+	{
+		// What the server sent has arrived before the reset that made the
+		// write fail: no answer is worth waiting for.
+		if (!_pSession->socket().poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ)) return nullptr;
+		auto pAnswer = std::make_unique<EarlyAnswerSession>(_pSession->socket());
+		// A session reads an answer only after a request.
+		Poco::Net::HTTPRequest request(_request);
+		(void) pAnswer->sendRequest(request);
+		std::istream& stream = pAnswer->receiveResponse(_response);
+		(void) _pSession->detachSocket();
+		_pSession = std::move(pAnswer);
+		return &stream;
+	}
+	catch (const Poco::Exception&)
+	{
+		return nullptr;
+	}
 }
 
 

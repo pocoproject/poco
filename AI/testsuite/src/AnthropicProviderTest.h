@@ -31,6 +31,8 @@ public:
 	void testCutStream();
 	void testErrorEvent();
 	void testHttpErrors();
+	void testEarlyRefusal();
+	void testRefusalDuringUpload();
 	void testMalformedToolInput();
 	void testAppendToolResult();
 	void testStructuredContent();

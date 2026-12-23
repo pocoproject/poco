@@ -44,6 +44,7 @@
 #include "Poco/DateTimeFormat.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/Format.h"
+#include "Poco/String.h"
 #include "Poco/Timestamp.h"
 #include <atomic>
 #include <fstream>
@@ -990,6 +991,72 @@ void AnthropicProviderTest::testHttpErrors()
 }
 
 
+void AnthropicProviderTest::testEarlyRefusal()
+{
+	// The server refuses a request before it has read all of it, and closes
+	// the connection: the refusal counts, not the write that fails.
+	// Not on Windows: there a reset discards what has not been read.
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+	struct Refusal
+	{
+		int status;
+		std::string text;
+		FailureCode code;
+		Poco::Net::ServerSocket socket;
+		SessionFactory sessions;
+	};
+	const std::string refused("{\"error\":{\"message\":\"No.\"}}");
+	// Longer than what a session reads at once; the end tells the quota.
+	const std::string quota("{\"error\":{\"message\":\"" + std::string(10000, 'x') + "\",\"type\":\"insufficient_quota\"}}");
+	const Poco::Net::SocketAddress address("127.0.0.1", 0);
+	std::vector<Refusal> refusals = {
+		{401, refused, FailureCode::UNAUTHENTICATED, Poco::Net::ServerSocket(address), SessionFactory()},
+		{429, quota, FailureCode::QUOTA_EXCEEDED, Poco::Net::ServerSocket(address), SessionFactory()}
+	};
+#if defined(POCO_AI_TEST_NETSSL)
+	refusals.push_back({413, refused, FailureCode::REQUEST_REJECTED, Poco::Net::SecureServerSocket(address, 64, serverContext()), httpsSessions()});
+#endif
+	const ChatRequest request = userRequest(std::string(8*1024*1024, 'x'));
+	for (const Refusal& refusal: refusals)
+	{
+		CannedServer::Response response = CannedServer::makeResponse(refusal.status, "application/json", refusal.text);
+		response.headers.emplace_back("request-id", "req_123");
+		response.answerBeforeBody = true;
+		CannedServer server(response, refusal.socket);
+		AnthropicProvider provider(params(server.baseUrl()), refusal.sessions);
+		Events events;
+		Cancellation cancellation;
+		assertTrue(provider.chat(request, events.callback(), cancellation).stopReason == StopReason::FAILURE);
+		assertEqual(std::size_t(1), events.events.size());
+		assertTrue(events.events[0].code == refusal.code);
+		assertTrue(Poco::startsWith(events.events[0].text, "Anthropic API error " + std::to_string(refusal.status) + ": {\"error\""));
+		assertEqual(std::string("req_123"), events.events[0].requestId);
+	}
+#endif
+}
+
+
+void AnthropicProviderTest::testRefusalDuringUpload()
+{
+	// The server refuses a request and takes no more of it, but keeps the
+	// connection open: the refusal counts once the write has timed out.
+	CannedServer::Response response = CannedServer::makeResponse(413, "application/json", "{\"error\":{\"message\":\"No.\"}}");
+	response.answerBeforeBody = true;
+	response.pauseAt = response.body.size();
+	response.hasLength = true;
+	CannedServer server(response);
+	AnthropicProvider::Params settings = params(server.baseUrl());
+	settings.timeout = Poco::Timespan(0, 300000);
+	AnthropicProvider provider(settings);
+	Events events;
+	Cancellation cancellation;
+	assertTrue(provider.chat(userRequest(std::string(8*1024*1024, 'x')), events.callback(), cancellation).stopReason == StopReason::FAILURE);
+	assertEqual(std::size_t(1), events.events.size());
+	assertTrue(events.events[0].code == FailureCode::REQUEST_REJECTED);
+	assertEqual("Anthropic API error 413: " + response.body, events.events[0].text);
+}
+
+
 void AnthropicProviderTest::testMalformedToolInput()
 {
 	CannedServer server(SSE, toolStream("{\\\"city\\\": ", "["));
@@ -1928,6 +1995,8 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCutStream);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testErrorEvent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testHttpErrors);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testEarlyRefusal);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusalDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMalformedToolInput);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);

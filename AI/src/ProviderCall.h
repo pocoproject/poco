@@ -104,7 +104,9 @@ public:
 		/// exceptions of the session.
 
 	std::istream& receive();
-		/// Receives the response head and returns the body stream.
+		/// Receives the response head and returns the body stream, also of an
+		/// answer the server sent before it had the whole request: it counts,
+		/// not the write that failed as the server closed the connection.
 
 	[[nodiscard]] std::string readError(std::istream& stream);
 		/// Reads the text of an HTTP error, at most MAX_ERROR_SIZE bytes, from
@@ -138,6 +140,11 @@ private:
 
 	void shutdown();
 		/// Aborts the connection of the socket, if it has one; see abort().
+
+	[[nodiscard]] std::istream* receiveEarly();
+		/// After a write that failed: receives the answer the server sent
+		/// before it closed the connection (RFC 9112, section 9.5), and
+		/// returns its body stream, or null if there is none.
 
 	void watch();
 		/// Has the watchdog hold the present socket of the session to the

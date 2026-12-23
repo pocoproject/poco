@@ -59,6 +59,9 @@ public:
 		bool hasLength = false;
 			/// Sends a body that pauses with the Content-Length of the whole
 			/// one, not chunked.
+		bool answerBeforeBody = false;
+			/// Answers without having read the body of the request, and closes
+			/// the connection, as a server may that refuses the request.
 		bool stallBeforeBody = false;
 			/// Reads next to nothing of the request and sends nothing until the
 			/// server stops or the client goes away: an upload blocks.
@@ -81,13 +84,13 @@ public:
 		/// it, so that a test can refuse what a model API refuses.
 
 	explicit CannedServer(const Response& response):
-		_pState(std::make_shared<State>()),
-		_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),
-		_server(new Factory(_pState), _threadPool, _socket, new Poco::Net::HTTPServerParams)
+		CannedServer(response, Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)))
 	{
-		_pState->response = response;
-		_server.start();
 	}
+
+	CannedServer(const Response& response, const Poco::Net::ServerSocket& socket);
+		/// Answers every request at the given socket with the response, over
+		/// TLS if it is a Poco::Net::SecureServerSocket.
 
 	CannedServer(const std::string& contentType, const std::string& body):
 		CannedServer(makeResponse(200, contentType, body))
@@ -118,7 +121,7 @@ public:
 	std::string baseUrl() const
 		/// Returns the base URL to give a provider.
 	{
-		return "http://127.0.0.1:" + std::to_string(_socket.address().port()) + "/v1";
+		return (_socket.secure() ? "https://127.0.0.1:" : "http://127.0.0.1:") + std::to_string(_socket.address().port()) + "/v1";
 	}
 
 	int requests() const
@@ -217,7 +220,11 @@ private:
 				canned = _pState->response;
 			}
 			std::string requestBody;
-			if (!canned.stallBeforeBody)
+			if (canned.answerBeforeBody)
+			{
+				response.setKeepAlive(false);
+			}
+			else if (!canned.stallBeforeBody)
 			{
 				Poco::StreamCopier::copyToString(request.stream(), requestBody);
 			}
@@ -321,6 +328,16 @@ private:
 	Poco::Net::ServerSocket _socket;
 	Poco::Net::HTTPServer _server;
 };
+
+
+inline CannedServer::CannedServer(const Response& response, const Poco::Net::ServerSocket& socket):
+	_pState(std::make_shared<State>()),
+	_socket(socket),
+	_server(new Factory(_pState), _threadPool, _socket, new Poco::Net::HTTPServerParams)
+{
+	_pState->response = response;
+	_server.start();
+}
 
 
 inline CannedServer::CannedServer(const Responder& responder):

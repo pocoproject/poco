@@ -232,6 +232,14 @@ public:
 		/// of opening the tunnel, but not the whole: a proxy that answers in
 		/// pieces holds the call for longer.
 		///
+		/// A server may refuse a request before it has read all of it, e.g.
+		/// with a 413. That is an error the API reports, too, also when the
+		/// server then closes the connection; on Windows, though, a reset of
+		/// the connection discards an answer that has not been read, and the
+		/// call throws a Poco::Net::NetException. As long as such a server
+		/// keeps the connection open, the call sends the request to its end,
+		/// or until the timeout, before it reads the answer.
+		///
 		/// Throws when the call fails before an answer arrives: a
 		/// Poco::Net::NetException when the endpoint cannot be reached or the
 		/// connection breaks, another exception otherwise, e.g. a
