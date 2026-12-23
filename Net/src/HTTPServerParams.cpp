@@ -25,7 +25,8 @@ HTTPServerParams::HTTPServerParams():
 	_keepAliveTimeout(15000000),
 	_requestHeaderTimeout(30000000),
 	_autoDecodeHeaders(false),
-	_handlerThreads(0)
+	_handlerThreads(0),
+	_maxQueuedRequests(0)
 {
 }
 
@@ -88,6 +89,13 @@ void HTTPServerParams::setHandlerThreads(int count)
 {
 	poco_assert (count >= 0);
 	_handlerThreads = count;
+}
+
+
+void HTTPServerParams::setMaxQueuedRequests(int count)
+{
+	poco_assert (count >= 0);
+	_maxQueuedRequests = count;
 }
 
 

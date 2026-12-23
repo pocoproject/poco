@@ -1,7 +1,9 @@
 #include "Poco/Net/HTTPReactorServer.h"
 #include "Poco/Net/HTTPReactorServerSession.h"
 #include "Poco/Net/HTTPRequestHandler.h"
+#include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPSession.h"
+#include "Poco/Net/Socket.h"
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Net/TCPReactorServerConnection.h"
 #include "Poco/AsyncNotificationCenter.h"
@@ -10,6 +12,7 @@
 #include "Poco/Delegate.h"
 #include "Poco/Exception.h"
 #include "Poco/Notification.h"
+#include "Poco/Timespan.h"
 #include "HTTPRequestFraming.h"
 #include "SocketWait.h"
 #include "WebSocketHandshake.h"
@@ -190,6 +193,12 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std
 		{
 			auto pSession = std::make_unique<HTTPReactorServerSession>(*conn, pFraming, _pParams);
 			if (!pSession->checkRequestComplete()) return;
+			const int maxQueued = _pParams->getMaxQueuedRequests();
+			if (maxQueued > 0 && queuedRequests() >= maxQueued)
+			{
+				refuseRequest(conn, *pSession);
+				return;
+			}
 			conn->holdBuffer();
 			_pCenter->postNotification(Poco::makeAuto<RequestNotification>(conn, std::move(pSession)));
 			return;
@@ -214,6 +223,20 @@ void HTTPReactorServer::onMessage(const TcpReactorConnectionPtr& conn, const std
 	{
 		onError(ex);
 	}
+}
+
+
+void HTTPReactorServer::refuseRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session)
+{
+	// The send must not hold the reactor thread.
+	if (!pConnection->socket().poll(Poco::Timespan(0), Socket::SELECT_WRITE))
+	{
+		pConnection->handleClose();
+		return;
+	}
+	sendErrorResponse(session, HTTPResponse::HTTP_SERVICE_UNAVAILABLE);
+	if (session.networkException() != nullptr) session.networkException()->rethrow();
+	pConnection->closeAfterResponse();
 }
 
 

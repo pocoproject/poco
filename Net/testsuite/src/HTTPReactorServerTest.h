@@ -73,6 +73,8 @@ public:
 	void testRequestsThenSendingSideClosed();
 	void testClientLeavesDuringHandler();
 	void testConnectionReleasedAfterHandler();
+	void testRequestAboveQueueLimitIsRefused();
+	void testRefusedClientThatDoesNotRead();
 	void testDataLimitWhileRequestHandled();
 	void testWebSocketWithHandlerThreads();
 	void testRefusedUpgradeEndsConnection();

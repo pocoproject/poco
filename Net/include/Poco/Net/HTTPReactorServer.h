@@ -82,9 +82,11 @@ class Net_API HTTPReactorServer
 	///   - The request handler factory is called from several threads.
 	///   - One pool serves all connections: a handler that runs long, such as
 	///     one that serves a WebSocket, holds its thread, and when every thread
-	///     is held, the other requests wait. Their number has no limit, see
-	///     queuedRequests(), and a waiting request keeps its socket open, also
-	///     after the client has left.
+	///     is held, the other requests wait, see queuedRequests(), and a waiting
+	///     request keeps its socket open, also after the client has left.
+	///     HTTPServerParams::setMaxQueuedRequests() limits their number. A refused
+	///     client that does not read gets no answer; a request received while the
+	///     previous one of its connection is handled is not refused.
 	///   - A client that does not read a response, or reads it slowly, holds a
 	///     handler thread. stop() ends that.
 	///   - What a client sends while its request is handled is buffered up to
@@ -127,7 +129,8 @@ public:
 	int port() const { return _tcpReactorServer.port(); }
 
 	[[nodiscard]] int queuedRequests() const;
-		/// Returns the number of requests that wait for a handler thread.
+		/// Returns the number of requests that wait for a handler thread, see
+		/// HTTPServerParams::setMaxQueuedRequests(). Refused requests are not logged.
 
 	[[noreturn]] void onError(const Poco::Exception& ex);
 		/// Rethrows ex preserving its dynamic type, so callers up the stack can
@@ -148,7 +151,8 @@ private:
 		/// request in the buffer of the connection, in order, up to a WebSocket
 		/// upgrade. While output of a response is kept, the next request
 		/// waits until that output is sent. With handler threads, it passes
-		/// the first request and the buffer to one of them instead.
+		/// the first request and the buffer to one of them instead, or refuses
+		/// the request if too many wait.
 		/// pFraming keeps the position in that buffer; only the thread that
 		/// uses the buffer uses it.
 		///
@@ -161,6 +165,10 @@ private:
 		/// handler threads and with output kept, after that output. A
 		/// request with malformed framing closes it in the same way,
 		/// without an error response.
+
+	void refuseRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
+		/// Answers a request with 503 and ends the connection. Closes it without
+		/// an answer if the client does not read.
 
 	[[nodiscard]] bool handleRequest(const TcpReactorConnectionPtr& pConnection, HTTPReactorServerSession& session);
 		/// Creates the handler for the complete request of session, calls it and
