@@ -1289,6 +1289,7 @@ namespace
 
 
 	class Streamer: public Poco::Runnable
+		/// Asks an endpoint for a turn as a user, in a thread of its own.
 	{
 	public:
 		Streamer() = delete;

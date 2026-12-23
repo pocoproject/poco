@@ -495,6 +495,7 @@ namespace
 
 
 	class TimingOutSession: public Poco::Net::HTTPClientSession
+		/// A session whose server is not reached before the timeout.
 	{
 	public:
 		using Poco::Net::HTTPClientSession::HTTPClientSession;

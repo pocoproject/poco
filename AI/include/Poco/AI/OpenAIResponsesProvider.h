@@ -126,8 +126,10 @@ public:
 		/// Destroys the provider.
 
 	void setModel(const std::string& model) override;
+		/// See LLMProvider::setModel().
 
 	[[nodiscard]] std::string getModel() const override;
+		/// See LLMProvider::getModel().
 
 	[[nodiscard]] std::vector<std::string> listModels(Cancellation& cancellation) override;
 		/// Returns the ids of the models the server offers, as
@@ -135,6 +137,8 @@ public:
 		/// The list does not say which of them the Responses API serves.
 
 	[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
+		/// Makes one call of the model (POST {baseURI}/responses), see
+		/// LLMProvider::chat().
 
 	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 		/// Appends a function_call_output item. Its output is the text of the
