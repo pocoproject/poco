@@ -415,9 +415,8 @@ namespace
 	std::string paramMismatch(const Server& server, const Poco::Net::HTTPServerRequest& request, const Poco::JSON::Object::Ptr& pParams)
 		/// Checks the Mcp-Param headers of a tool call against the arguments
 		/// the input schema of the tool marks with x-mcp-header. A parameter
-		/// without a value needs no header, and a header for it is checked
-		/// for its characters only. A value that no header can carry is a
-		/// mismatch.
+		/// without a value has no header: one that is sent is a mismatch. So
+		/// is a value that no header can carry.
 	{
 		if (pParams.isNull() || !pParams->get("name").isString()) return std::string();
 		const std::optional<Tool> tool = server.findTool(pParams->getValue<std::string>("name"));
@@ -445,7 +444,11 @@ namespace
 				return isHeaderText(received) ? "the " + name + " header is not valid base64" : "the " + name + " header has invalid characters";
 			}
 			const Poco::Dynamic::Var value = valueAt(pArguments, annotation.path);
-			if (value.isEmpty()) continue;
+			if (value.isEmpty())
+			{
+				if (!sent) continue;
+				return "the " + name + " header has no argument to match";
+			}
 			std::string rendered;
 			// A text that is too long in the base64 form may have come as it is.
 			if (!renderParam(value, rendered) || (!sent && headerValue(rendered).size() > MAX_HEADER_VALUE))

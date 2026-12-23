@@ -93,18 +93,20 @@ class AIMCPHTTP_API ServerTransport
 	///     this revision carries both, the Mcp-Name header of tools/call,
 	///     prompts/get and resources/read, with the name or the URI, and the
 	///     Mcp-Param headers of the arguments with a value that the input
-	///     schema of the tool marks with x-mcp-header. A value with other
-	///     characters than printable ASCII and tabs is refused, also in the
-	///     Mcp-Param header of an argument without a value; a value in the
-	///     base64 form is decoded first; an integer argument is compared as a
-	///     number. An argument that no header can carry, which is a number
-	///     with a fraction, an integer beyond 2^53-1, an array or an object,
-	///     is a mismatch, with a header or without one, and so is a text too
-	///     long for a header, which comes without one.
-	///     A mismatch gets 400 with HEADER_MISMATCH. A header value with a
-	///     control character other than a tab, or with more than 8192
-	///     characters, does not reach the transport: the HTTP server refuses
-	///     the request with 400 and no message.
+	///     schema of the tool marks with x-mcp-header. A header for a marked
+	///     argument that is absent or null is a mismatch: a gateway that
+	///     reads the headers would see a value that the tool does not get.
+	///     An Mcp-Param header that the schema does not name is ignored. A
+	///     value with other characters than printable ASCII and tabs is
+	///     refused; a value in the base64 form is decoded first; an integer
+	///     argument is compared as a number. An argument that no header can
+	///     carry, which is a number with a fraction, an integer beyond
+	///     2^53-1, an array or an object, is a mismatch, with a header or
+	///     without one, and so is a text too long for a header, which comes
+	///     without one. A mismatch gets 400 with HEADER_MISMATCH. A header
+	///     value with a control character other than a tab, or with more than
+	///     8192 characters, does not reach the transport: the HTTP server
+	///     refuses the request with 400 and no message.
 	///
 	/// The refusals before the body carry no message, and a request refused
 	/// before its body was read ends its connection.

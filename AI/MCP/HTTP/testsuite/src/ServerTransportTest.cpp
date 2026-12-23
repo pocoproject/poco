@@ -1258,12 +1258,27 @@ void ServerTransportTest::testParamHeaders()
 		assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
 	}
 
-	// A parameter without a value, absent or null, needs no header, and a
-	// header for it is checked for its characters only.
+	// A parameter without a value, absent or null, has no header: a gateway
+	// that reads the headers would see a value that the tool does not get.
 	const std::string sparse = request(Id(2), "tools/call", "{\"name\":\"route\",\"arguments\":{\"message\":\"ok\",\"count\":null}}");
-	assertEqual(200, endpoint.post(sparse, headersOf("tools/call", "route")).status);
+	const std::string bare = request(Id(3), "tools/call", "{\"name\":\"route\"}");
+	const std::pair<std::string, std::string> unmatched[] = {{"Mcp-Param-Region", "eu"}, {"Mcp-Param-Count", "42"}, {"Mcp-Param-Count", "null"}, {"Mcp-Param-Zone", "b"}};
+	for (const std::string& body: {sparse, bare})
+	{
+		assertEqual(200, endpoint.post(body, headersOf("tools/call", "route")).status);
+		for (const auto& header: unmatched)
+		{
+			NameValueCollection headers = headersOf("tools/call", "route");
+			headers.set(header.first, header.second);
+			answer = endpoint.post(body, headers);
+			assertEqual(400, answer.status);
+			assertEqual(static_cast<int>(ErrorCode::HEADER_MISMATCH), answer.code());
+			assertEqual("Header mismatch: the " + header.first + " header has no argument to match", errorText(answer.message()));
+		}
+	}
+	// A header that no parameter of the tool asks for is ignored.
 	NameValueCollection headers = headersOf("tools/call", "route");
-	headers.set("Mcp-Param-Region", "anything");
+	headers.set("Mcp-Param-Tenant", "7");
 	assertEqual(200, endpoint.post(sparse, headers).status);
 	headers.set("Mcp-Param-Region", "e\xC3\xBC");
 	answer = endpoint.post(sparse, headers);
