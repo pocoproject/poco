@@ -288,7 +288,8 @@ private:
 
 		~IOCompletion()
 		{
-			wakeUp();
+			stop();
+			wait();
 		}
 
 		void start()
@@ -318,12 +319,6 @@ private:
 			/// Enqueues I/O completion.
 		{
 			_nq.enqueueNotification(std::move(pNotification));
-		}
-
-		void wakeUp()
-			/// Wakes up the I/O completion execution loop.
-		{
-			_nq.wakeUpAll();
 		}
 
 		[[nodiscard]] int queueSize() const
@@ -363,7 +358,14 @@ private:
 		void run()
 			/// Continuously runs enqueued completion handlers.
 		{
-			while(!_activity.isStopped()) runOne();
+			// wakeUpAll() in stop() keeps the queue woken up until a notification is
+			// enqueued. The first runOne() takes this one out again.
+			_nq.enqueueUrgentNotification(new Notification);
+			do
+			{
+				runOne();
+			}
+			while (!_activity.isStopped());
 		}
 
 		Activity<IOCompletion> _activity;
@@ -418,7 +420,6 @@ private:
 			if (handlers.empty()) break;
 		}
 		handled -= static_cast<int>(handlers.size());
-		if (handled) _ioCompletion.wakeUp();
 		return handled;
 	}
 

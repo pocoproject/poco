@@ -40,6 +40,8 @@ public:
 	void testDestructorCallsNoHandler();
 	void testRunsAgainAfterStop();
 	void testStopWhileStopping();
+	void testIdleAfterCompletion();
+	void testIdleWhileRunning();
 	void testSocketWithoutImpl();
 
 	void setUp() override;
