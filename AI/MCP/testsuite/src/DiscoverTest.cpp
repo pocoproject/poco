@@ -17,6 +17,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
+#include <chrono>
 #include <map>
 #include <string>
 #include <vector>
@@ -233,7 +234,7 @@ void DiscoverTest::testCacheHints()
 	assertEqual(0, pResult->getValue<int>("ttlMs"));
 	assertEqual(std::string("private"), pResult->getValue<std::string>("cacheScope"));
 
-	server.setCacheHints(Poco::Timespan(90, 0), Server::CacheScope::PUBLIC);
+	server.setCacheHints(std::chrono::seconds(90), Server::CacheScope::PUBLIC);
 	const char* methods[] = {"server/discover", "tools/list", "resources/list", "resources/templates/list", "prompts/list"};
 	int id = 10;
 	for (const char* method: methods)
@@ -249,6 +250,13 @@ void DiscoverTest::testCacheHints()
 	pResult = result(server.handle(request(Id(id), "tools/call", pParams)));
 	assertTrue(!pResult->has("ttlMs"));
 	assertTrue(!pResult->has("cacheScope"));
+
+	// The longest time is the largest integer that every client reads as it
+	// is; a time below zero is none.
+	server.setCacheHints(std::chrono::milliseconds::max(), Server::CacheScope::PUBLIC);
+	assertEqual(Poco::Int64(9007199254740991), result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
+	server.setCacheHints(std::chrono::milliseconds::min(), Server::CacheScope::PUBLIC);
+	assertEqual(Poco::Int64(0), result(server.handle(request(Id(id), "tools/list")))->getValue<Poco::Int64>("ttlMs"));
 }
 
 

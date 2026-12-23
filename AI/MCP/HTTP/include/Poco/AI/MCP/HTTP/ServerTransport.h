@@ -26,7 +26,6 @@
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/JSON/Object.h"
-#include "Poco/Timespan.h"
 #include <chrono>
 #include <cstddef>
 #include <optional>
@@ -191,7 +190,7 @@ public:
 			/// subscriptions off: server/discover offers none, and the
 			/// request gets METHOD_NOT_FOUND.
 
-		Poco::Timespan keepAlive = DEFAULT_KEEP_ALIVE;
+		std::chrono::milliseconds keepAlive = DEFAULT_KEEP_ALIVE;
 			/// How long a subscription stream may stay silent before it gets
 			/// a comment line, which keeps intermediaries from closing it and
 			/// shows whether the client has gone. Must be above zero.

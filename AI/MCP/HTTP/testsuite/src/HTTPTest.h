@@ -40,6 +40,8 @@ public:
 	void testResponseValueLimit();
 	void testEventAtResponseLimit();
 	void testTimeout();
+	void testTimeoutRange();
+	void testLongestTimeout();
 	void testEventStreamDeadline();
 	void testDeadlineOverTLS();
 	void testKeptAfterEventStream();

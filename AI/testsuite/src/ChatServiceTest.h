@@ -26,6 +26,7 @@ public:
 	void testToolCall();
 	void testNoProvider();
 	void testModels();
+	void testLongestTimes();
 	void testModelsKept();
 	void testModelsKeptWithoutListing();
 	void testNoModel();

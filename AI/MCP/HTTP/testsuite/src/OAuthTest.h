@@ -79,6 +79,7 @@ public:
 	void testHandshakeDeadline();
 	void testLateRequest();
 	void testEndOfConnectionDeadline();
+	void testLongestTimeout();
 	void testServerChange();
 	void testTokensKept();
 	void testClientForgotten();

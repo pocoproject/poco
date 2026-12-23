@@ -38,6 +38,7 @@
 #include "Poco/Exception.h"
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <functional>
 #include <map>
 #include <optional>
@@ -575,12 +576,12 @@ namespace
 		/// none; another is taken between 10 milliseconds and a day.
 	{
 	public:
-		Heartbeat(std::ostream& out, Poco::FastMutex& mutex, const Poco::Timespan& interval, std::function<void ()> onFailure):
+		Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure):
 			_out(out),
 			_mutex(mutex),
-			_interval(static_cast<long>(std::clamp<Poco::Timespan::TimeDiff>(interval.totalMilliseconds(), 10, 24*60*60*1000))),
+			_interval(static_cast<long>(std::clamp<std::chrono::milliseconds>(interval, std::chrono::milliseconds(10), std::chrono::hours(24)).count())),
 			_onFailure(std::move(onFailure)),
-			_stopped(interval <= Poco::Timespan())
+			_stopped(interval <= std::chrono::milliseconds::zero())
 		{
 			if (_stopped) return;
 			try

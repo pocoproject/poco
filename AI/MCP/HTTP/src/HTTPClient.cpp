@@ -21,6 +21,7 @@
 #include "Headers.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Timeout.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPMessage.h"
@@ -34,6 +35,7 @@
 #include "Poco/Format.h"
 #include "Poco/Clock.h"
 #include "Poco/Exception.h"
+#include "Poco/Timespan.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -399,7 +401,7 @@ Poco::JSON::Object::Ptr HTTPClient::exchange(const Poco::JSON::Object::Ptr& requ
 		// One deadline for the request and the one time it may be sent again.
 		// A request sent again after an authorization, which takes as long
 		// as its user takes, has its own.
-		const Poco::Clock deadline = Poco::Clock() + getTimeout().totalMicroseconds();
+		const Poco::Clock deadline = Poco::Clock() + MCP::Impl::timespanOf(getTimeout()).totalMicroseconds();
 		bool retry = false;
 		Refusal refusal;
 		Poco::JSON::Object::Ptr pReply = post(pRequest, deadline, retry, pOAuthClient, refusal);

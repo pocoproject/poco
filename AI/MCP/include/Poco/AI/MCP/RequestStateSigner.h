@@ -20,7 +20,6 @@
 
 #include "Poco/AI/MCP/MCP.h"
 #include "Poco/JSON/Object.h"
-#include "Poco/Timespan.h"
 #include <chrono>
 #include <cstddef>
 #include <string>
@@ -64,9 +63,9 @@ public:
 
 	RequestStateSigner() = delete;
 
-	explicit RequestStateSigner(const std::string& key, const Poco::Timespan& lifetime = Poco::Timespan(DEFAULT_LIFETIME));
+	explicit RequestStateSigner(const std::string& key, std::chrono::milliseconds lifetime = DEFAULT_LIFETIME);
 		/// Creates a signer with a secret key and the lifetime of a state,
-		/// counted from its signing.
+		/// counted from its signing, a hundred years at most.
 		///
 		/// Throws Poco::InvalidArgumentException if the key is shorter than
 		/// MIN_KEY_SIZE.
@@ -102,7 +101,7 @@ private:
 	[[nodiscard]] std::string signature(const std::string& payload, const std::string& purpose, const RequestContext& context) const;
 
 	std::string _key;
-	Poco::Timespan _lifetime;
+	std::chrono::milliseconds _lifetime;
 };
 
 

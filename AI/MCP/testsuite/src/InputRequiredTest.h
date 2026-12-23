@@ -38,6 +38,7 @@ public:
 	void testOtherMethodsDoNotAsk();
 	void testRequestStateSigner();
 	void testRequestStateRefused();
+	void testRequestStateLifetime();
 	void testSignerKeyTooShort();
 	void testStatePresentedAgain();
 

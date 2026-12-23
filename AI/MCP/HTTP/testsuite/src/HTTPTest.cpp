@@ -16,6 +16,7 @@
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Timeout.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
 #include "Poco/AI/MCP/HTTP/EventStreamReader.h"
@@ -55,8 +56,10 @@
 #include "Poco/NumberFormatter.h"
 #include "Poco/Thread.h"
 #include "Poco/Clock.h"
+#include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include <atomic>
+#include <chrono>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -78,6 +81,7 @@ using Poco::AI::MCP::HTTP::ServerTransport;
 using Poco::AI::MCP::HTTP::SessionFactory;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
 
 
 namespace
@@ -236,8 +240,8 @@ namespace
 	}
 
 
-	constexpr long LONG_TIMEOUT = 10;
-		/// The timeout, in seconds, of a call that must not wait for it.
+	constexpr std::chrono::seconds LONG_TIMEOUT{10};
+		/// The timeout of a call that must not wait for it.
 
 
 	void sendObject(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& json)
@@ -856,7 +860,7 @@ void HTTPTest::testLocalHostWithoutProxy()
 			pSession->setProxy("127.0.0.1", proxyPort);
 			return pSession;
 		});
-	client.setTimeout(Poco::Timespan(2, 0));
+	client.setTimeout(2s);
 	assertEqual(std::size_t(1), client.listTools().size());
 	// A connection to the proxy would wait in its backlog.
 	assertFalse(proxy.poll(Poco::Timespan(0), Poco::Net::Socket::SELECT_READ));
@@ -914,7 +918,7 @@ void HTTPTest::testBrokenEvent()
 	host.setFault(TestHTTPHost::FAULT_BROKEN_EVENT);
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	client.setTimeout(Poco::Timespan(2, 0));
+	client.setTimeout(2s);
 	try
 	{
 		(void) client.callTool("echo", args("{\"message\":\"x\"}"));
@@ -941,7 +945,7 @@ void HTTPTest::testBrokenEventOverTLS()
 		streamToFirstRequest(host, "9\r\ndata: {\n\n\r\n", endedByAlert);
 		host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
 		HTTPClient client(secureURL(host), secureSession);
-		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		client.setTimeout(LONG_TIMEOUT);
 		try
 		{
 			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
@@ -1067,7 +1071,7 @@ void HTTPTest::testTimeout()
 	host.setFault(TestHTTPHost::FAULT_SLOW);
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	client.setTimeout(Poco::Timespan(0, 300000));
+	client.setTimeout(300ms);
 	try
 	{
 		(void) client.listTools();
@@ -1076,6 +1080,51 @@ void HTTPTest::testTimeout()
 	catch (const Poco::TimeoutException&)
 	{
 	}
+}
+
+
+void HTTPTest::testTimeoutRange()
+{
+	// The longest timeout is the one that every socket takes; a longer one is
+	// cut, on both sides of zero.
+	using Poco::AI::MCP::Impl::timespanOf;
+	const std::chrono::milliseconds longest(std::numeric_limits<int>::max());
+	assertTrue(timespanOf(0ms) == Poco::Timespan());
+	assertTrue(timespanOf(1ms) == Poco::Timespan(0, 1000));
+	assertTrue(timespanOf(-1ms) == Poco::Timespan(0, -1000));
+	assertTrue(timespanOf(60s) == Poco::Timespan(60, 0));
+	assertTrue(timespanOf(longest) == Poco::Timespan(longest));
+	assertTrue(timespanOf(longest + 1ms) == Poco::Timespan(longest));
+	assertTrue(timespanOf(std::chrono::milliseconds::max()) == Poco::Timespan(longest));
+	assertTrue(timespanOf(std::chrono::milliseconds::min()) == Poco::Timespan(-longest));
+}
+
+
+void HTTPTest::testLongestTimeout()
+{
+	Server server;
+	buildServer(server);
+	TestHTTPHost host(server);
+	host.start();
+	HTTPClient client{Poco::URI(host.url())};
+	client.setTimeout(std::chrono::milliseconds::max());
+	assertTrue(client.getTimeout() == std::chrono::milliseconds::max());
+	assertEqual(std::size_t(1), client.listTools().size());
+
+	// With zero or less a request is late at once.
+	for (const std::chrono::milliseconds timeout: {0ms, -1ms, std::chrono::milliseconds::min()})
+	{
+		client.setTimeout(timeout);
+		try
+		{
+			(void) client.listTools();
+			fail("a request without time must time out");
+		}
+		catch (const Poco::TimeoutException&)
+		{
+		}
+	}
+	assertEqual(1, host.requests());
 }
 
 
@@ -1088,7 +1137,7 @@ void HTTPTest::testEventStreamDeadline()
 	host.setFault(TestHTTPHost::FAULT_TRICKLE);
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	client.setTimeout(Poco::Timespan(0, 500000));
+	client.setTimeout(500ms);
 	try
 	{
 		(void) client.listTools();
@@ -1118,7 +1167,7 @@ void HTTPTest::testDeadlineOverTLS()
 			{
 				return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
 			});
-		client.setTimeout(Poco::Timespan(0, 300000));
+		client.setTimeout(300ms);
 		bool timedOut = false;
 		const Poco::Clock start;
 		try
@@ -1175,11 +1224,11 @@ void HTTPTest::testOpenEventStream()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		client.setTimeout(LONG_TIMEOUT);
 		const Poco::Clock start;
 		assertEqual(std::string("one"), firstText(client.callTool("echo", args("{\"message\":\"one\"}"))));
 		assertEqual(std::string("two"), firstText(client.callTool("echo", args("{\"message\":\"two\"}"))));
-		assertTrue(start.elapsed() < LONG_TIMEOUT * Poco::Clock::resolution() / 2);
+		assertTrue(std::chrono::microseconds(start.elapsed()) < LONG_TIMEOUT / 2);
 		assertEqual(2, host.connections());
 	}
 }
@@ -1201,7 +1250,7 @@ void HTTPTest::testOpenEventStreamOverTLS()
 			streamToFirstRequest(host, stream, endedByAlert);
 			host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
 			HTTPClient client(secureURL(host), secureSession);
-			client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+			client.setTimeout(LONG_TIMEOUT);
 			assertEqual(std::string("one"), firstText(client.callTool("echo", args("{\"message\":\"one\"}"))));
 			assertEqual(std::string("two"), firstText(client.callTool("echo", args("{\"message\":\"two\"}"))));
 			assertEqual(2, host.connections());
@@ -1338,7 +1387,7 @@ void HTTPTest::testRenewedOnAnotherConnection()
 	});
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+	client.setTimeout(LONG_TIMEOUT);
 	client.setOAuthClient(withExpiredToken("http://127.0.0.1:" + std::to_string(host.port())));
 	assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
 }
@@ -1366,7 +1415,7 @@ void HTTPTest::testRenewedOverTLS()
 		});
 		host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
 		HTTPClient client(secureURL(host), secureSession);
-		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		client.setTimeout(LONG_TIMEOUT);
 		client.setOAuthClient(withExpiredToken("https://127.0.0.1:" + std::to_string(host.port()), secureSession));
 		assertEqual(std::string("x"), firstText(client.callTool("echo", args("{\"message\":\"x\"}"))));
 	}
@@ -1393,7 +1442,7 @@ void HTTPTest::testRefusedOverTLS()
 		});
 		host.start(Poco::Net::SecureServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0), 64, serverContext()));
 		HTTPClient client(secureURL(host), secureSession);
-		client.setTimeout(Poco::Timespan(LONG_TIMEOUT, 0));
+		client.setTimeout(LONG_TIMEOUT);
 		try
 		{
 			(void) client.callTool("echo", args("{\"message\":\"x\"}"));
@@ -1668,7 +1717,7 @@ void HTTPTest::testReadsBoundedByTheTimeout()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		client.setTimeout(Poco::Timespan(0, 600000));
+		client.setTimeout(600ms);
 		const Poco::Timestamp start;
 		try
 		{
@@ -1697,7 +1746,7 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		client.setTimeout(Poco::Timespan(0, 600000));
+		client.setTimeout(600ms);
 		const Poco::Timestamp start;
 		try
 		{
@@ -1722,7 +1771,7 @@ void HTTPTest::testStalledHeadBoundedByTheTimeout()
 	host.setFault(TestHTTPHost::FAULT_STALL_HEAD);
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	client.setTimeout(Poco::Timespan(2, 0));
+	client.setTimeout(2s);
 	const Poco::Timestamp start;
 	try
 	{
@@ -1754,7 +1803,7 @@ void HTTPTest::testFramingBoundedByTheTimeout()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		client.setTimeout(Poco::Timespan(0, 300000));
+		client.setTimeout(300ms);
 		const Poco::Clock start;
 		try
 		{
@@ -2201,6 +2250,8 @@ CppUnit::Test* HTTPTest::suite()
 	CppUnit_addTest(pSuite, HTTPTest, testResponseValueLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testEventAtResponseLimit);
 	CppUnit_addTest(pSuite, HTTPTest, testTimeout);
+	CppUnit_addTest(pSuite, HTTPTest, testTimeoutRange);
+	CppUnit_addTest(pSuite, HTTPTest, testLongestTimeout);
 	CppUnit_addTest(pSuite, HTTPTest, testEventStreamDeadline);
 	CppUnit_addTest(pSuite, HTTPTest, testDeadlineOverTLS);
 	CppUnit_addTest(pSuite, HTTPTest, testKeptAfterEventStream);

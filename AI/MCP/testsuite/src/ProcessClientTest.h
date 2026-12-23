@@ -23,6 +23,7 @@ public:
 
 	void testRoundTrip();
 	void testTimeout();
+	void testLongestTimeout();
 	void testServerEndsMidRequest();
 	void testServerEndsAndPipesStayOpen();
 	void testReplyBeforeTheServerEnds();
@@ -33,6 +34,7 @@ public:
 	void testNoiseOnStandardOutput();
 	void testCloseEndsServer();
 	void testStubbornServerIsKilled();
+	void testLongestGracePeriod();
 	void testTerminationRequest();
 	void testExitCodeMinusOne();
 	void testServerCollectedElsewhere();

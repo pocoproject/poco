@@ -28,7 +28,6 @@
 #include "Poco/Crypto/EVPPKey.h"
 #include "Poco/Crypto/X509Certificate.h"
 #include "Poco/Bugcheck.h"
-#include "Poco/Clock.h"
 #include "Poco/Environment.h"
 #include "Poco/Runnable.h"
 #endif
@@ -36,6 +35,7 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/JSON/Stringifier.h"
+#include "Poco/Clock.h"
 #include "Poco/Event.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
@@ -47,6 +47,7 @@
 #include "Poco/String.h"
 #include "Poco/Timestamp.h"
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -58,6 +59,7 @@
 using namespace Poco::AI;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
 
 
 namespace
@@ -131,7 +133,7 @@ namespace
 		params.apiKey = "test-key";
 		params.model = "test-model";
 		params.maxTokens = 100;
-		params.timeout = Poco::Timespan(30, 0);
+		params.timeout = 30s;
 		return params;
 	}
 
@@ -964,7 +966,7 @@ void AnthropicProviderTest::testHttpErrors()
 		assertTrue(text.find(std::to_string(c.status)) != std::string::npos);
 		assertTrue(text.size() >= 502);
 		assertTrue(text.compare(text.size() - 502, 502, std::string(499, 'x') + "...") == 0);
-		assertEqual(7, events.firstError()->retryAfter.totalSeconds());
+		assertTrue(events.firstError()->retryAfter == 7s);
 		assertEqual(std::string("req_123"), events.firstError()->requestId);
 	}
 
@@ -981,12 +983,11 @@ void AnthropicProviderTest::testHttpErrors()
 		(void) provider.chat(userRequest("Hi"), events.callback(), cancellation);
 		return events.firstError()->retryAfter;
 	};
-	const Poco::Timespan day(1, 0, 0, 0, 0);
-	assertTrue(retryAfter("99999999999999999999") == Poco::Timespan());
-	assertTrue(retryAfter("9223372036854775807") == day);
-	assertTrue(retryAfter(Poco::DateTimeFormatter::format(Poco::Timestamp() + 2*Poco::Timespan::HOURS, Poco::DateTimeFormat::HTTP_FORMAT)) > Poco::Timespan(0, 1, 59, 0, 0));
-	assertTrue(retryAfter(Poco::DateTimeFormatter::format(Poco::DateTime(2999, 1, 1), Poco::DateTimeFormat::HTTP_FORMAT)) == day);
-	assertTrue(retryAfter(Poco::DateTimeFormatter::format(Poco::DateTime(2000, 1, 1), Poco::DateTimeFormat::HTTP_FORMAT)) == Poco::Timespan());
+	assertTrue(retryAfter("99999999999999999999") == 0ms);
+	assertTrue(retryAfter("9223372036854775807") == 24h);
+	assertTrue(retryAfter(Poco::DateTimeFormatter::format(Poco::Timestamp() + 2*Poco::Timespan::HOURS, Poco::DateTimeFormat::HTTP_FORMAT)) > 119min);
+	assertTrue(retryAfter(Poco::DateTimeFormatter::format(Poco::DateTime(2999, 1, 1), Poco::DateTimeFormat::HTTP_FORMAT)) == 24h);
+	assertTrue(retryAfter(Poco::DateTimeFormatter::format(Poco::DateTime(2000, 1, 1), Poco::DateTimeFormat::HTTP_FORMAT)) == 0ms);
 
 	// The spend cap of the usage tier is a 429 of the type of a rate limit,
 	// without retry-after, that fails until the next month: no rate limit,
@@ -997,7 +998,7 @@ void AnthropicProviderTest::testHttpErrors()
 	Cancellation cancellation;
 	(void) quotaProvider.chat(userRequest("Hi"), quotaEvents.callback(), cancellation);
 	assertTrue(quotaEvents.firstError()->code == FailureCode::QUOTA_EXCEEDED);
-	assertTrue(quotaEvents.firstError()->retryAfter == Poco::Timespan());
+	assertTrue(quotaEvents.firstError()->retryAfter == 0ms);
 
 	// The same type without the details is a rate limit.
 	CannedServer rateLimit(CannedServer::makeResponse(429, "application/json", "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Number of requests has exceeded your rate limit.\"}}"));
@@ -1074,7 +1075,7 @@ void AnthropicProviderTest::testRefusalDuringUpload()
 	response.hasLength = true;
 	CannedServer server(response);
 	AnthropicProvider::Params settings = params(server.baseUrl());
-	settings.timeout = Poco::Timespan(0, 300000);
+	settings.timeout = 300ms;
 	AnthropicProvider provider(settings);
 	Events events;
 	Cancellation cancellation;
@@ -1245,12 +1246,14 @@ void AnthropicProviderTest::testUnreachable()
 
 		std::ostream& sendRequest(Poco::Net::HTTPRequest&) override
 		{
+			const Poco::Clock connecting;
+			while (!connecting.isElapsed(getTimeout().totalMicroseconds())) Poco::Thread::sleep(1);
 			throw Poco::TimeoutException("connect timed out", "192.0.2.1:443");
 		}
 	};
 	AnthropicProvider::Params brief = params("http://192.0.2.1:443/v1");
 	// The timeout has passed when connecting ends.
-	brief.timeout = Poco::Timespan(1);
+	brief.timeout = 1ms;
 	AnthropicProvider unreachable(brief, [](const Poco::URI& uri)
 		{
 			return std::unique_ptr<Poco::Net::HTTPClientSession>(new TimingOutSession(uri.getHost(), uri.getPort()));
@@ -1279,7 +1282,7 @@ void AnthropicProviderTest::testUnreachable()
 	response.waitBeforeHeaders = true;
 	CannedServer server(response);
 	AnthropicProvider::Params slow = params(server.baseUrl());
-	slow.timeout = Poco::Timespan(0, 300000);
+	slow.timeout = 300ms;
 	AnthropicProvider slowProvider(slow);
 	try
 	{
@@ -1305,7 +1308,7 @@ void AnthropicProviderTest::testFailedUpload()
 	response.stallBeforeBody = true;
 	CannedServer server(response);
 	AnthropicProvider::Params settings = params(server.baseUrl());
-	settings.timeout = Poco::Timespan(0, 300000);
+	settings.timeout = 300ms;
 	const SessionFactory breaking = [](const Poco::URI& uri)
 	{
 		return std::make_unique<BreakingSession>(uri.getHost(), uri.getPort());
@@ -1330,6 +1333,31 @@ void AnthropicProviderTest::testFailedUpload()
 		{
 			assertMessageEqual(upload.failure, exc.message());
 		}
+	}
+}
+
+
+void AnthropicProviderTest::testLongestTimeout()
+{
+	CannedServer server([](const std::string& requestBody)
+	{
+		// The question for the models has no body.
+		return requestBody.empty() ? CannedServer::makeResponse(200, "application/json", "{\"data\":[{\"id\":\"model-a\"}]}") : CannedServer::makeResponse(200, SSE, textStream());
+	});
+	AnthropicProvider::Params patient = params(server.baseUrl());
+	patient.timeout = std::chrono::milliseconds::max();
+	AnthropicProvider provider(patient);
+	Cancellation cancellation;
+	assertTrue(provider.listModels(cancellation) == std::vector<std::string>({"model-a"}));
+	assertEqual(std::string("Hello"), provider.chat(userRequest("Hi"), ContentEventCallback(), cancellation).text);
+
+	// Zero or less leaves the timeouts of the session.
+	for (const std::chrono::milliseconds timeout: {0ms, -1ms, std::chrono::milliseconds::min()})
+	{
+		patient.timeout = timeout;
+		AnthropicProvider unlimited(patient);
+		assertTrue(unlimited.listModels(cancellation) == std::vector<std::string>({"model-a"}));
+		assertEqual(std::string("Hello"), unlimited.chat(userRequest("Hi"), ContentEventCallback(), cancellation).text);
 	}
 }
 
@@ -1450,7 +1478,7 @@ void AnthropicProviderTest::testCutErrorText()
 			const ContentEvent& failure = events.events[0];
 			assertTrue(failure.code == code);
 			assertEqual("Anthropic API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
-			assertEqual(7, failure.retryAfter.totalSeconds());
+			assertTrue(failure.retryAfter == 7s);
 			assertEqual(std::string("req_123"), failure.requestId);
 		}
 	}
@@ -1458,7 +1486,7 @@ void AnthropicProviderTest::testCutErrorText()
 	// The timeout of a listing passes while it waits.
 	CannedServer server(CannedServer::makeCutError(500));
 	AnthropicProvider::Params settings = params(server.baseUrl());
-	settings.timeout = Poco::Timespan(1, 0);
+	settings.timeout = 1s;
 	AnthropicProvider provider(settings);
 	Cancellation cancellation;
 	try
@@ -1565,7 +1593,7 @@ void AnthropicProviderTest::testCancelDuringConnect()
 	for (const auto& [scheme, sessions]: kinds)
 	{
 		AnthropicProvider::Params settings = params(scheme + "://127.0.0.1:" + std::to_string(port) + "/v1");
-		settings.timeout = Poco::Timespan(20, 0);
+		settings.timeout = 20s;
 		AnthropicProvider provider(settings, sessions);
 		ChatThread chat(provider, userRequest("Hi"));
 		const Poco::Timestamp started;
@@ -1595,7 +1623,7 @@ void AnthropicProviderTest::testCancelBeforeConnection()
 	response.waitBeforeHeaders = true;
 	CannedServer server(response);
 	AnthropicProvider::Params settings = params(server.baseUrl());
-	settings.timeout = Poco::Timespan(20, 0);
+	settings.timeout = 20s;
 	Cancellation cancellation;
 	AnthropicProvider provider(settings, [&cancellation](const Poco::URI& uri)
 	{
@@ -1618,7 +1646,7 @@ void AnthropicProviderTest::testCancelAfterSocketChange()
 	response.waitBeforeHeaders = true;
 	CannedServer server(response);
 	AnthropicProvider::Params settings = params(server.baseUrl());
-	settings.timeout = Poco::Timespan(20, 0);
+	settings.timeout = 20s;
 	AnthropicProvider provider(settings, [](const Poco::URI& uri)
 	{
 		return std::make_unique<SwappingSession>(uri);
@@ -1641,7 +1669,7 @@ void AnthropicProviderTest::testCancelDuringHandshake()
 #if defined(POCO_AI_TEST_NETSSL)
 	Poco::Net::ServerSocket listener(Poco::Net::SocketAddress("127.0.0.1", 0));
 	AnthropicProvider::Params settings = params("https://127.0.0.1:" + std::to_string(listener.address().port()) + "/v1");
-	settings.timeout = Poco::Timespan(20, 0);
+	settings.timeout = 20s;
 	AnthropicProvider provider(settings, httpsSessions());
 	ChatThread chat(provider, userRequest("Hi"));
 	// The server takes the connection and the hello of the client, and does
@@ -2095,6 +2123,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnknownStopReason);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testUnreachable);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testFailedUpload);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testLongestTimeout);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testFailureWithoutMessage);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testProxyRefusal);
 

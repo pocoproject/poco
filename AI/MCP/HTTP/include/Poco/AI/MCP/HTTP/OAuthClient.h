@@ -24,7 +24,6 @@
 #include "Poco/Clock.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Types.h"
 #include "Poco/URI.h"
@@ -299,7 +298,7 @@ public:
 			/// The limit of an answer of the server or the authorization
 			/// server to the client, in bytes.
 
-		Poco::Timespan timeout = Poco::Timespan(DEFAULT_TIMEOUT);
+		std::chrono::milliseconds timeout = DEFAULT_TIMEOUT;
 			/// How long a request of the client may take, with the lookup of
 			/// its host. The time the user takes is the handler's.
 

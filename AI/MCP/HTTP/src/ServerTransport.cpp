@@ -17,6 +17,7 @@
 #include "Headers.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Timeout.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/StreamSocket.h"
@@ -31,8 +32,10 @@
 #include "Poco/Event.h"
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
+#include "Poco/Timespan.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <limits>
 #include <optional>
@@ -207,7 +210,7 @@ namespace
 		/// option that the host has set on its socket stays as it is.
 	{
 	public:
-		POCO_NODISCARD_CTOR UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, const Poco::Timespan& keepAlive);
+		POCO_NODISCARD_CTOR UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, std::chrono::milliseconds keepAlive);
 		~UnacknowledgedLimit();
 
 		UnacknowledgedLimit() = delete;
@@ -222,11 +225,11 @@ namespace
 	};
 
 
-	UnacknowledgedLimit::UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, const Poco::Timespan& keepAlive)
+	UnacknowledgedLimit::UnacknowledgedLimit(const Poco::Net::HTTPServerRequest& request, std::chrono::milliseconds keepAlive)
 	{
 		std::optional<Poco::Net::StreamSocket> socket = socketOf(request);
 		if (!socket.has_value()) return;
-		const int milliseconds = static_cast<int>(std::clamp<Poco::Timespan::TimeDiff>(keepAlive.totalMilliseconds()/2, MIN_USER_TIMEOUT_MILLISECONDS, std::numeric_limits<int>::max()));
+		const int milliseconds = static_cast<int>(std::clamp<Poco::Timespan::TimeDiff>(keepAlive.count()/2, MIN_USER_TIMEOUT_MILLISECONDS, std::numeric_limits<int>::max()));
 		try
 		{
 			if (userTimeout(*socket) != 0) return;
@@ -810,7 +813,7 @@ const Id& ServerTransport::Listening::requestId() const
 ServerTransport::ServerTransport(const Params& params):
 	_params(params)
 {
-	if (_params.keepAlive.totalMicroseconds() <= 0)
+	if (_params.keepAlive <= std::chrono::milliseconds::zero())
 	{
 		throw Poco::InvalidArgumentException("The keep-alive time of an MCP server transport must be above zero");
 	}
@@ -971,7 +974,7 @@ void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPSer
 		{
 			listening.awaitMessage();
 			sendWaiting();
-			if (lastComment.isElapsed(_params.keepAlive.totalMicroseconds()))
+			if (MCP::Impl::elapsedSince(lastComment) >= _params.keepAlive)
 			{
 				stream.comment();
 				lastComment.update();

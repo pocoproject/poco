@@ -26,7 +26,7 @@
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/JSON/Array.h"
-#include "Poco/Timespan.h"
+#include <chrono>
 #include <functional>
 #include <string>
 #include <vector>
@@ -166,7 +166,7 @@ struct AI_API ContentEvent
 		/// The tool call (TOOL_USE).
 	FailureCode code = FailureCode::NONE;
 		/// The kind of failure (FAILURE).
-	Poco::Timespan retryAfter;
+	std::chrono::milliseconds retryAfter{0};
 		/// How long to wait before a retry, when the API says it (FAILURE).
 	std::string requestId;
 		/// The API's id of the request, for its support (FAILURE).

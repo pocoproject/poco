@@ -65,6 +65,7 @@ public:
 	void testUnknownStopReason();
 	void testUnreachable();
 	void testFailedUpload();
+	void testLongestTimeout();
 	void testFailureWithoutMessage();
 	void testProxyRefusal();
 

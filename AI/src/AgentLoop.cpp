@@ -19,6 +19,7 @@
 #include "Poco/String.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
+#include <chrono>
 #include <exception>
 #include <utility>
 
@@ -28,7 +29,7 @@ namespace Poco::AI {
 
 namespace
 {
-	void emitFailure(const AgentEventCallback& onEvent, FailureCode code, const std::string& text, const Poco::Timespan& retryAfter = Poco::Timespan(), const std::string& requestId = std::string())
+	void emitFailure(const AgentEventCallback& onEvent, FailureCode code, const std::string& text, std::chrono::milliseconds retryAfter = std::chrono::milliseconds::zero(), const std::string& requestId = std::string())
 	{
 		AgentEvent event;
 		event.type = AgentEvent::Type::FAILURE;

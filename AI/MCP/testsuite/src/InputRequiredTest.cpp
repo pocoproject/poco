@@ -25,6 +25,7 @@
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <string>
 #include <utility>
@@ -659,7 +660,7 @@ void InputRequiredTest::testRequestStateRefused()
 
 	// A state past its time, signed by a signer whose states are good for
 	// no time at all.
-	const RequestStateSigner expiring("a key of the test", Poco::Timespan(0, 0));
+	const RequestStateSigner expiring("a key of the test", std::chrono::seconds(0));
 	const std::string expired = expiring.sign(parse("{\"round\":2}"), "greet", alice);
 
 	// The purpose and the principal do not run into each other.
@@ -729,6 +730,40 @@ void InputRequiredTest::testRequestStateRefused()
 }
 
 
+void InputRequiredTest::testRequestStateLifetime()
+{
+	// A state is good for its lifetime, however long; one of zero or less is
+	// over at once.
+	struct Case
+	{
+		std::chrono::milliseconds lifetime;
+		bool isGood;
+	};
+	const Case cases[] = {
+		{std::chrono::milliseconds::max(), true},
+		{std::chrono::hours(1), true},
+		{std::chrono::milliseconds(0), false},
+		{std::chrono::milliseconds(-1), false},
+		{std::chrono::milliseconds::min(), false}
+	};
+	const RequestContext context;
+	for (const Case& expected: cases)
+	{
+		const RequestStateSigner signer("a key of the test", expected.lifetime);
+		bool isGood = true;
+		try
+		{
+			(void) signer.verify(signer.sign(parse("{\"round\":2}"), "greet", context), "greet", context);
+		}
+		catch (const Poco::AI::MCP::RequestRefusedException&)
+		{
+			isGood = false;
+		}
+		assertEqual(expected.isGood, isGood);
+	}
+}
+
+
 void InputRequiredTest::testSignerKeyTooShort()
 {
 	try
@@ -785,6 +820,7 @@ CppUnit::Test* InputRequiredTest::suite()
 	CppUnit_addTest(pSuite, InputRequiredTest, testOtherMethodsDoNotAsk);
 	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateSigner);
 	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateRefused);
+	CppUnit_addTest(pSuite, InputRequiredTest, testRequestStateLifetime);
 	CppUnit_addTest(pSuite, InputRequiredTest, testSignerKeyTooShort);
 	CppUnit_addTest(pSuite, InputRequiredTest, testStatePresentedAgain);
 

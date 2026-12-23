@@ -20,6 +20,7 @@
 #include "Poco/Exception.h"
 #include "Poco/NumberFormatter.h"
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <map>
 #include <utility>
@@ -120,7 +121,7 @@ namespace
 
 Client::Client():
 	_clientInfo(Implementation::library()),
-	_timeout(60, 0),
+	_timeout(std::chrono::seconds(60)),
 	_maxPages(DEFAULT_MAX_PAGES),
 	_maxInputRounds(DEFAULT_MAX_INPUT_ROUNDS),
 	_nextId(1)
@@ -147,14 +148,14 @@ Implementation Client::getClientInfo() const
 }
 
 
-void Client::setTimeout(const Poco::Timespan& timeout)
+void Client::setTimeout(std::chrono::milliseconds timeout)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	_timeout = timeout;
 }
 
 
-Poco::Timespan Client::getTimeout() const
+std::chrono::milliseconds Client::getTimeout() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _timeout;

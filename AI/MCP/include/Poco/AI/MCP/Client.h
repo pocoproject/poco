@@ -26,7 +26,7 @@
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
+#include <chrono>
 #include <functional>
 #include <map>
 #include <string>
@@ -121,8 +121,9 @@ public:
 	[[nodiscard]] Implementation getClientInfo() const;
 		/// Returns the client info.
 
-	void setTimeout(const Poco::Timespan& timeout);
-		/// Sets how long a request may take, 60 seconds by default. The timeout
+	void setTimeout(std::chrono::milliseconds timeout);
+		/// Sets how long a request may take, 60 seconds by default;
+		/// std::chrono::milliseconds::max() is in effect no limit. The timeout
 		/// holds for each request: a call that sends several, such as one for
 		/// each page of a list, can take longer.
 		///
@@ -131,7 +132,7 @@ public:
 		/// Poco::AI::MCP::HTTP::HTTPClient. Transports that cannot time a read
 		/// out say so.
 
-	[[nodiscard]] Poco::Timespan getTimeout() const;
+	[[nodiscard]] std::chrono::milliseconds getTimeout() const;
 		/// Returns the timeout of a request.
 
 	void setMaxPages(int maxPages);
@@ -260,7 +261,7 @@ private:
 
 	Implementation _clientInfo;
 	std::map<std::string, Input> _inputs;
-	Poco::Timespan _timeout;
+	std::chrono::milliseconds _timeout;
 	int _maxPages;
 	int _maxInputRounds;
 	Poco::Int64 _nextId;

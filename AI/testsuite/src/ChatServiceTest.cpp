@@ -103,6 +103,7 @@ using Poco::AI::StopReason;
 using Poco::AI::FailureCode;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
 
 
 namespace
@@ -317,7 +318,7 @@ namespace
 	{
 		ChatService::Params params;
 		params.systemPrompt = "You answer tests.";
-		params.providerFactory = [pState](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan&)
+		params.providerFactory = [pState](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds)
 		{
 			{
 				Poco::FastMutex::ScopedLock lock(pState->mutex);
@@ -1259,7 +1260,7 @@ void ChatServiceTest::testModels()
 		assertEqual(2u, static_cast<unsigned>(status[0].modelCount));
 	}
 	ChatService::Params params = fakeParams(pState);
-	params.modelsLifetime = Poco::Timespan(0);
+	params.modelsLifetime = 0s;
 	{
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), params);
 		(void) service.models();
@@ -1288,13 +1289,43 @@ void ChatServiceTest::testModels()
 }
 
 
+void ChatServiceTest::testLongestTimes()
+{
+	// The models are kept as long as modelsLifetime says, and the provider
+	// gets the limits as they are.
+	auto pState = std::make_shared<FakeState>();
+	std::vector<std::chrono::milliseconds> timeouts;
+	ChatService::Params params = fakeParams(pState);
+	params.providerFactory = [create = params.providerFactory, &timeouts](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout)
+	{
+		timeouts.push_back(timeout);
+		return create(settings, baseUrl, model, timeout);
+	};
+	params.modelsLifetime = std::chrono::milliseconds::max();
+	params.probeTimeout = std::chrono::milliseconds::max();
+	params.timeout = 7s;
+	ProviderSettings ollama = entry("ollama", true);
+	ollama.timeout = std::chrono::milliseconds::max();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({ollama}), params);
+	const std::vector<std::string> models{"m1", "m2"};
+	assertTrue(service.models() == models);
+	assertTrue(service.models() == models);
+	assertEqual(1u, static_cast<unsigned>(pState->listed().size()));
+	Array conversation = conversationOf("hi");
+	Events events;
+	service.chat(conversation, who("alice"), "c1", events.sink());
+	assertEqual(std::string("text,done"), events.types());
+	assertTrue(timeouts == std::vector<std::chrono::milliseconds>(2, std::chrono::milliseconds::max()));
+}
+
+
 void ChatServiceTest::testModelsKept()
 {
 	// While the provider does not answer, the chat offers what it listed
 	// before.
 	auto pState = std::make_shared<FakeState>();
 	ChatService::Params params = fakeParams(pState);
-	params.modelsLifetime = Poco::Timespan(0);
+	params.modelsLifetime = 0s;
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), params);
 	const std::vector<std::string> models{"m1", "m2"};
 	assertTrue(service.models() == models);
@@ -1331,7 +1362,7 @@ void ChatServiceTest::testModelsKeptWithoutListing()
 	// what it listed before, and does not ask again at once.
 	auto pState = std::make_shared<FakeState>();
 	ChatService::Params params = fakeParams(pState);
-	params.modelsLifetime = Poco::Timespan(0);
+	params.modelsLifetime = 0s;
 	ProviderSettings lab = entry("lab", true);
 	lab.baseUrl = "http://[server]:11434/v1";
 	lab.servers = {"a", "b"};
@@ -1460,7 +1491,7 @@ void ChatServiceTest::testFailover()
 	Events kept;
 	service.chat(conversation, who("alice"), "c1", kept.sink());
 	assertEqual(std::string("text,done"), kept.types());
-	ollama.probeTimeout = Poco::Timespan(1, 0);
+	ollama.probeTimeout = 1s;
 	service.configure({ollama, entry("openai", false)});
 	Events none;
 	service.chat(conversation, who("alice"), "c1", none.sink());
@@ -1565,7 +1596,7 @@ void ChatServiceTest::testSettingsChangeDuringListing()
 	// caller does not get the models of the server before it.
 	auto pState = std::make_shared<FakeState>();
 	ChatService::Params params = fakeParams(pState);
-	params.modelsLifetime = Poco::Timespan(0);
+	params.modelsLifetime = 0s;
 	ProviderSettings lab = entry("lab", true);
 	lab.baseUrl = "http://[server]:11434/v1";
 	lab.servers = {"a", "b"};
@@ -1574,7 +1605,7 @@ void ChatServiceTest::testSettingsChangeDuringListing()
 	pState->unreachable = {"http://a:11434/v1"};
 	pState->unlisted = {"http://b:11434/v1"};
 	ProviderSettings changed = lab;
-	changed.timeout = Poco::Timespan(7, 0);
+	changed.timeout = 7s;
 	pState->onListing = [&service, &changed](const std::string& baseUrl)
 	{
 		if (baseUrl == "http://b:11434/v1") service.configure({changed});
@@ -1755,7 +1786,7 @@ void ChatServiceTest::testProviderWithoutListing()
 
 	// A provider that cannot be created answers nothing.
 	ChatService::Params params;
-	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<LLMProvider>
+	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, std::chrono::milliseconds) -> std::shared_ptr<LLMProvider>
 	{
 		throw Poco::NotImplementedException("no such provider here");
 	};
@@ -1917,7 +1948,7 @@ void ChatServiceTest::testThrowingHooks()
 		auto pState = std::make_shared<FakeState>();
 		ChatService::Params params = fakeParams(pState);
 		const ChatService::ProviderFactory create = params.providerFactory;
-		params.providerFactory = [&fault, create](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout)
+		params.providerFactory = [&fault, create](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout)
 		{
 			if (Poco::URI(baseUrl).getHost() == "a") fault.raise();
 			return create(settings, baseUrl, model, timeout);
@@ -2024,7 +2055,7 @@ void ChatServiceTest::testFailureDetail()
 	ollama.baseUrl = "http://[server]:11434/v1";
 	ollama.servers = {"a", "b"};
 	ChatService::Params broken;
-	broken.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<LLMProvider>
+	broken.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, std::chrono::milliseconds) -> std::shared_ptr<LLMProvider>
 	{
 		throw Poco::OpenFileException("/etc/chat/license");
 	};
@@ -2098,7 +2129,7 @@ void ChatServiceTest::testTraceOnlyInLog()
 	const auto [failed, failedStatus] = failedTurn(fixed);
 	const std::size_t failedTraces = countTraces(pCollector->texts());
 	// The provider cannot be created.
-	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<LLMProvider>
+	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, std::chrono::milliseconds) -> std::shared_ptr<LLMProvider>
 	{
 		throw Poco::OpenFileException("/etc/chat/license" + TRACE);
 	};
@@ -2265,7 +2296,7 @@ void ChatServiceTest::testCancelListing()
 		ProviderSettings slow = entry("slow", true);
 		slow.kind = kind;
 		slow.baseUrl = server.baseUrl();
-		slow.probeTimeout = Poco::Timespan(20, 0);
+		slow.probeTimeout = 20s;
 		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({slow}), ChatService::Params());
 		Turn turn(service, "alice", "c1");
 		Poco::Thread thread;
@@ -2405,7 +2436,7 @@ void ChatServiceTest::testConfigure()
 	assertTrue(refused({entry("lab", true)}));
 	assertTrue(refused({entry("ollama", false)}));
 	ProviderSettings negative = entry("ollama", true);
-	negative.timeout = Poco::Timespan(-1, 0);
+	negative.timeout = -1s;
 	assertTrue(refused({negative}));
 	assertTrue(stored.empty());
 
@@ -2709,7 +2740,7 @@ void ChatServiceTest::testRequestMembersChange()
 	auto pState = std::make_shared<FakeState>();
 	ChatService::Params params = fakeParams(pState);
 	const ChatService::ProviderFactory create = params.providerFactory;
-	params.providerFactory = [create, setSeed](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout)
+	params.providerFactory = [create, setSeed](const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout)
 	{
 		setSeed(settings, 5);
 		return create(settings, baseUrl, model, timeout);
@@ -2769,8 +2800,8 @@ void ChatServiceTest::testSettingsJSON()
 	ollama.baseUrl = "http://[server]:11434/v1";
 	ollama.servers = {"a", "b"};
 	ollama.maxTokens = 2048;
-	ollama.timeout = Poco::Timespan(30, 0);
-	ollama.probeTimeout = Poco::Timespan(3, 0);
+	ollama.timeout = 30s;
+	ollama.probeTimeout = 3s;
 	ollama.tools = false;
 	ollama.requestMembers = parse("{\"options\":{\"seed\":1}}");
 	ollama.apiKey = "secret";
@@ -2787,10 +2818,19 @@ void ChatServiceTest::testSettingsJSON()
 	const ProviderSettings& back = read.providers[0];
 	assertTrue(back.enabled && back.servers == ollama.servers && back.models == ollama.models);
 	assertEqual(2048, back.maxTokens);
-	assertTrue(back.timeout == Poco::Timespan(30, 0));
-	assertTrue(back.probeTimeout == Poco::Timespan(3, 0));
+	assertTrue(back.timeout == 30s);
+	assertTrue(back.probeTimeout == 3s);
 	// The limits go in whole seconds.
 	assertEqual(30, settings.toJSON()->getArray("providers")->getObject(0)->getValue<int>("timeout"));
+	ollama.timeout = 1999ms;
+	assertEqual(1, ollama.toJSON()->getValue<int>("timeout"));
+	// One beyond the longest that can be read goes as that.
+	ollama.timeout = std::chrono::milliseconds::max();
+	ollama.probeTimeout = std::chrono::milliseconds::max();
+	const Object::Ptr pLongest = ollama.toJSON();
+	assertEqual(std::numeric_limits<int>::max(), pLongest->getValue<int>("timeout"));
+	assertEqual(std::numeric_limits<int>::max(), pLongest->getValue<int>("probeTimeout"));
+	assertTrue(ProviderSettings::fromJSON(pLongest).timeout == std::chrono::seconds(std::numeric_limits<int>::max()));
 	assertTrue(!back.tools);
 	assertEqual(1, back.requestMembers->getObject("options")->getValue<int>("seed"));
 	assertEqual(std::string("secret"), back.apiKey);
@@ -2926,7 +2966,7 @@ void ChatServiceTest::testTurnsWaitForAnswer()
 	auto pState = std::make_shared<FakeState>();
 	pState->holdListings = true;
 	ChatService::Params params = fakeParams(pState);
-	params.modelsLifetime = Poco::Timespan(0);
+	params.modelsLifetime = 0s;
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true)}), params);
 	std::future<Events> first = startTurn(service, "alice");
 	std::future<Events> second = startTurn(service, "bob");
@@ -2998,7 +3038,7 @@ void ChatServiceTest::testTurnsWaitForFailure()
 	ProviderSettings slow = entry("slow", true);
 	slow.kind = "openai-compatible";
 	slow.baseUrl = server.baseUrl();
-	slow.probeTimeout = Poco::Timespan(0, 300000);
+	slow.probeTimeout = 300ms;
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({slow}), ChatService::Params());
 	const Poco::Clock start;
 	std::future<Events> asker = startTurn(service, "alice");
@@ -3189,7 +3229,7 @@ void ChatServiceTest::testProbeTimeout()
 			ProviderSettings slow = entry("slow", true);
 			slow.kind = kind;
 			slow.baseUrl = baseUrl;
-			slow.probeTimeout = Poco::Timespan(0, 100000);
+			slow.probeTimeout = 100ms;
 			ChatService service(std::make_shared<ToolRegistry>(), settingsOf({slow}), ChatService::Params());
 			const Poco::Clock asked;
 			const ProviderStatus status = service.retry("slow");
@@ -3308,7 +3348,7 @@ void ChatServiceTest::testEndpointIdentity()
 void ChatServiceTest::testEndpointWellFormed()
 {
 	ChatService::Params params;
-	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<Poco::AI::LLMProvider>
+	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, std::chrono::milliseconds) -> std::shared_ptr<Poco::AI::LLMProvider>
 	{
 		throw Poco::OpenFileException("/tmp/caf\xE9");
 	};
@@ -3739,7 +3779,7 @@ void ChatServiceTest::testEndpointKeyAddress()
 		assertEqual(std::string("k0"), withRouter.settings().providers[0].apiKey);
 	}
 	assertEqual(200, routerHost.send("POST", "config", "{\"providers\":[{\"name\":\"router\",\"enabled\":true,\"baseUrl\":\"http://router.test/v1\",\"timeout\":7}]}", "root", true).status);
-	assertEqual(7, static_cast<int>(withRouter.settings().providers[0].timeout.totalSeconds()));
+	assertTrue(withRouter.settings().providers[0].timeout == 7s);
 	assertEqual(std::string("k0"), withRouter.settings().providers[0].apiKey);
 
 	// A host that lets a manager set the keys lets them move a provider, whose
@@ -4108,7 +4148,7 @@ void ChatServiceTest::testEndpointHeartbeat()
 	pState->block = true;
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
 	ChatEndpoint::Params params;
-	params.heartbeat = Poco::Timespan(0, 50000);
+	params.heartbeat = 50ms;
 	Host host(service, params);
 
 	Poco::Net::HTTPClientSession session("127.0.0.1", host.port());
@@ -4227,7 +4267,7 @@ void ChatServiceTest::testStaleConnectionFailure()
 	const bool started = pState->started.tryWait(10000);
 	if (started)
 	{
-		ollama.timeout = Poco::Timespan(7, 0);
+		ollama.timeout = 7s;
 		service.configure({ollama});
 	}
 	pState->releaseCall.set();
@@ -4309,9 +4349,9 @@ void ChatServiceTest::testStaleAnswer()
 
 void ChatServiceTest::testEndpointHeartbeatBounds()
 {
-	// A heartbeat of zero or less sends no comment, and one below the minimum
-	// sends no more than one in 10 milliseconds.
-	for (const Poco::Timespan& heartbeat: {Poco::Timespan(), Poco::Timespan(-1, 0), Poco::Timespan(0, 1)})
+	// A heartbeat of zero or less sends no comment, one below the minimum no
+	// more than one in 10 milliseconds, and the longest none so soon.
+	for (const std::chrono::milliseconds heartbeat: {0ms, -1ms, std::chrono::milliseconds::min(), 1ms, std::chrono::milliseconds::max()})
 	{
 		auto pState = std::make_shared<FakeState>();
 		pState->block = true;
@@ -4333,7 +4373,7 @@ void ChatServiceTest::testEndpointHeartbeatBounds()
 		std::getline(in, line);
 		assertEqual(std::string(": connected"), line);
 		assertTrue(pState->started.tryWait(10000));
-		if (heartbeat > Poco::Timespan())
+		if (heartbeat == 1ms)
 		{
 			// The comments of a fifth of a second.
 			int comments = 0;
@@ -4348,7 +4388,7 @@ void ChatServiceTest::testEndpointHeartbeatBounds()
 		assertEqual(1, service.cancel("alice", "c1"));
 		std::string rest;
 		Poco::StreamCopier::copyToString(in, rest);
-		if (heartbeat <= Poco::Timespan()) assertTrue(rest.find(": working") == std::string::npos);
+		if (heartbeat != 1ms) assertTrue(rest.find(": working") == std::string::npos);
 		assertTrue(rest.find("data: [DONE]") != std::string::npos);
 	}
 }
@@ -4602,7 +4642,7 @@ void ChatServiceTest::testEndpointClientGone()
 	pState->block = true;
 	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
 	ChatEndpoint::Params params;
-	params.heartbeat = Poco::Timespan(0, 20000);
+	params.heartbeat = 20ms;
 	Host host(service, params);
 
 	{
@@ -4644,6 +4684,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testToolCall);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoProvider);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModels);
+	CppUnit_addTest(pSuite, ChatServiceTest, testLongestTimes);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelsKept);
 	CppUnit_addTest(pSuite, ChatServiceTest, testModelsKeptWithoutListing);
 	CppUnit_addTest(pSuite, ChatServiceTest, testNoModel);

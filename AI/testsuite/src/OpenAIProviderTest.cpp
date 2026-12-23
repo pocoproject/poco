@@ -26,6 +26,7 @@
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
@@ -38,6 +39,7 @@
 using namespace Poco::AI;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
 
 
 namespace
@@ -65,7 +67,7 @@ namespace
 		params.apiKey = "sk-test";
 		params.model = "test-model";
 		params.maxTokens = 50;
-		params.timeout = Poco::Timespan(30, 0);
+		params.timeout = 30s;
 		return params;
 	}
 
@@ -689,7 +691,7 @@ void OpenAIProviderTest::testHttpErrors()
 		assertTrue(result.stopReason == StopReason::FAILURE);
 		assertTrue(events.firstError()->code == c.code);
 		assertEqual(1, server.requests());
-		assertEqual(Poco::Timespan::TimeDiff(1500), events.firstError()->retryAfter.totalMilliseconds());
+		assertTrue(events.firstError()->retryAfter == 1500ms);
 		assertEqual(std::string("req_abc"), events.firstError()->requestId);
 	}
 
@@ -701,7 +703,7 @@ void OpenAIProviderTest::testHttpErrors()
 	Events longWaitEvents;
 	Cancellation longWaitCancellation;
 	(void) longWaitProvider.chat(userRequest("Hi"), longWaitEvents.callback(), longWaitCancellation);
-	assertTrue(longWaitEvents.firstError()->retryAfter == Poco::Timespan(1, 0, 0, 0, 0));
+	assertTrue(longWaitEvents.firstError()->retryAfter == 24h);
 
 	// A 429 for a used-up quota is no rate limit: waiting does not help.
 	CannedServer quota(CannedServer::makeResponse(429, "application/json", "{\"error\":{\"message\":\"quota\",\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}"));
@@ -1235,7 +1237,7 @@ void OpenAIProviderTest::testCutErrorText()
 			const ContentEvent& failure = events.events[0];
 			assertTrue(failure.code == code);
 			assertEqual("OpenAI API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
-			assertEqual(7, failure.retryAfter.totalSeconds());
+			assertTrue(failure.retryAfter == 7s);
 			assertEqual(std::string("req_123"), failure.requestId);
 
 			const std::pair<std::string, std::function<void ()>> questions[] = {
@@ -1266,7 +1268,7 @@ void OpenAIProviderTest::testLocalHostWithoutProxy()
 	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
 	const Poco::UInt16 proxyPort = proxy.address().port();
 	OpenAIProvider::Params settings = params(server.baseUrl());
-	settings.timeout = Poco::Timespan(2, 0);
+	settings.timeout = 2s;
 	OpenAIProvider provider(settings,
 		[proxyPort](const Poco::URI& uri)
 		{

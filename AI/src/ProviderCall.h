@@ -25,6 +25,7 @@
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/Timeout.h"
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
@@ -36,8 +37,8 @@
 #include "Poco/Dynamic/Var.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
 #include "Poco/URI.h"
+#include <chrono>
 #include <initializer_list>
 #include <istream>
 #include <memory>
@@ -54,6 +55,7 @@ using Poco::AI::MCP::HTTP::Impl::readAtMost;
 using Poco::AI::MCP::HTTP::Impl::cutAtCharacter;
 using Poco::AI::MCP::HTTP::Impl::excerpt;
 using Poco::AI::MCP::HTTP::Impl::parseObject;
+using Poco::AI::MCP::Impl::timespanOf;
 using Poco::AI::MCP::Impl::wellFormed;
 
 
@@ -67,7 +69,7 @@ class ProviderCall
 	/// and read, and the response.
 {
 public:
-	ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, const Poco::Timespan& timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
+	ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers = Poco::Net::NameValueCollection());
 		/// Opens a session for uri. A zero timeout leaves the session's own;
 		/// another bounds the connection, the send and each read. The given
 		/// headers are added to the request.
@@ -176,7 +178,7 @@ private:
 	/// query stays.
 
 
-[[nodiscard]] std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& api, const Poco::Timespan& timeout, std::size_t maxSize, Cancellation& cancellation);
+[[nodiscard]] std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& api, std::chrono::milliseconds timeout, std::size_t maxSize, Cancellation& cancellation);
 	/// Makes the call, the question of a provider for its models, and returns
 	/// the ids in the answer, of maxSize bytes at most, in its order. The
 	/// timeout bounds the call as a whole, unless it is zero. api names the

@@ -17,6 +17,8 @@
 #include "Poco/Exception.h"
 #include "Poco/StringTokenizer.h"
 #include <algorithm>
+#include <chrono>
+#include <limits>
 
 
 namespace Poco::AI {
@@ -90,6 +92,14 @@ namespace
 	}
 
 
+	[[nodiscard]] int secondsOf(std::chrono::milliseconds duration)
+		/// The whole seconds, as many as intMember() takes at most.
+	{
+		constexpr std::chrono::seconds MAX_SECONDS{std::numeric_limits<int>::max()};
+		return static_cast<int>(std::clamp(std::chrono::duration_cast<std::chrono::seconds>(duration), -MAX_SECONDS, MAX_SECONDS).count());
+	}
+
+
 	Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
 	{
 		Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
@@ -160,8 +170,8 @@ Poco::JSON::Object::Ptr ProviderSettings::toJSON() const
 	pEntry->set("servers", toArray(servers));
 	pEntry->set("models", toArray(models));
 	pEntry->set("maxTokens", maxTokens);
-	pEntry->set("timeout", timeout.totalSeconds());
-	pEntry->set("probeTimeout", probeTimeout.totalSeconds());
+	pEntry->set("timeout", secondsOf(timeout));
+	pEntry->set("probeTimeout", secondsOf(probeTimeout));
 	pEntry->set("tools", tools);
 	if (!requestMembers.isNull()) pEntry->set("requestMembers", requestMembers);
 	pEntry->set("apiKey", apiKey);
@@ -180,8 +190,8 @@ ProviderSettings ProviderSettings::fromJSON(const Poco::JSON::Object::Ptr& pEntr
 	entry.servers = stringsMember(pEntry, "servers");
 	entry.models = stringsMember(pEntry, "models");
 	entry.maxTokens = intMember(pEntry, "maxTokens");
-	entry.timeout = Poco::Timespan(intMember(pEntry, "timeout"), 0);
-	entry.probeTimeout = Poco::Timespan(intMember(pEntry, "probeTimeout"), 0);
+	entry.timeout = std::chrono::seconds(intMember(pEntry, "timeout"));
+	entry.probeTimeout = std::chrono::seconds(intMember(pEntry, "probeTimeout"));
 	entry.tools = boolMember(pEntry, "tools", entry.tools);
 	entry.requestMembers = objectMember(pEntry, "requestMembers");
 	entry.apiKey = stringMember(pEntry, "apiKey");

@@ -25,6 +25,7 @@
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/MCP/RequestContext.h"
 #include "Poco/JSON/Array.h"
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -56,7 +57,7 @@ struct AI_API AgentEvent
 		/// Whether the tool result is an error (TOOL_RESULT).
 	FailureCode code = FailureCode::NONE;
 		/// The kind of failure (FAILURE).
-	Poco::Timespan retryAfter;
+	std::chrono::milliseconds retryAfter{0};
 		/// How long to wait before a retry, when the API says it (FAILURE).
 	std::string requestId;
 		/// The API's id of the failed request (FAILURE).

@@ -20,6 +20,7 @@
 #include "Poco/AI/OpenAIResponsesProvider.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/Timeout.h"
 #include "Poco/Ascii.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Environment.h"
@@ -28,6 +29,7 @@
 #include "Poco/JSONString.h"
 #include "Poco/Net/NetException.h"
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <set>
 #include <utility>
@@ -38,7 +40,7 @@ namespace Poco::AI {
 
 namespace
 {
-	const Poco::Timespan RETRY_INTERVAL(10, 0);
+	constexpr std::chrono::milliseconds RETRY_INTERVAL = std::chrono::seconds(10);
 		/// How long a provider that did not list its models is not asked for
 		/// them again, but by retry() or a turn that looks for a server.
 
@@ -487,7 +489,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		baseUrl = server;
 	}
 
-	const Poco::Timespan timeout = settings->timeout > Poco::Timespan() ? settings->timeout : _params.timeout;
+	const std::chrono::milliseconds timeout = settings->timeout > std::chrono::milliseconds::zero() ? settings->timeout : _params.timeout;
 	std::shared_ptr<LLMProvider> pProvider;
 	try
 	{
@@ -787,7 +789,7 @@ Poco::JSON::Object::Ptr ChatService::toJSON(const AgentEvent& event)
 		// may quote the provider.
 		if (event.code == FailureCode::ROUND_LIMIT) pEvent = errorEvent(event.content, std::string(), event.code);
 		else pEvent = errorEvent(sentenceFor(event.code), event.content, event.code);
-		if (event.retryAfter.totalSeconds() > 0) pEvent->set("retryAfter", static_cast<Poco::Int64>(event.retryAfter.totalSeconds()));
+		if (event.retryAfter >= std::chrono::seconds(1)) pEvent->set("retryAfter", static_cast<Poco::Int64>(std::chrono::duration_cast<std::chrono::seconds>(event.retryAfter).count()));
 		if (!event.requestId.empty()) pEvent->set("requestId", event.requestId);
 		break;
 	case AgentEvent::Type::DONE:
@@ -828,7 +830,7 @@ void ChatService::validate(const ChatSettings& settings, bool needsProvider)
 		{
 			throw Poco::InvalidArgumentException("A provider of a kind without a default base URL needs one", entry.name);
 		}
-		if (entry.maxTokens < 0 || entry.timeout < Poco::Timespan() || entry.probeTimeout < Poco::Timespan())
+		if (entry.maxTokens < 0 || entry.timeout < std::chrono::milliseconds::zero() || entry.probeTimeout < std::chrono::milliseconds::zero())
 		{
 			throw Poco::InvalidArgumentException("A limit cannot be negative", entry.name);
 		}
@@ -950,7 +952,7 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 	}
 	else candidates.push_back(base);
 
-	const Poco::Timespan timeout = probeTimeoutOf(settings);
+	const std::chrono::milliseconds timeout = probeTimeoutOf(settings);
 	std::string failures;
 	std::string kept;
 	for (const std::string& candidate: candidates)
@@ -1061,7 +1063,7 @@ std::string ChatService::keyOf(const ProviderSettings& settings) const
 }
 
 
-std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const
+std::shared_ptr<LLMProvider> ChatService::createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout) const
 {
 	ProviderSettings keyed = settings;
 	keyed.apiKey = keyOf(settings);
@@ -1128,8 +1130,8 @@ ChatService::Listing ChatService::modelsOf(const ProviderSettings& settings, Poc
 			const Runtime& runtime = it->second;
 			listing.models = runtime.models;
 			listing.failure = runtime.failure;
-			const Poco::Timespan interval = runtime.failure ? RETRY_INTERVAL : _params.modelsLifetime;
-			if ((runtime.answered || runtime.failure) && !runtime.asked.isElapsed(interval.totalMicroseconds())) return listing;
+			const std::chrono::milliseconds interval = runtime.failure ? RETRY_INTERVAL : _params.modelsLifetime;
+			if ((runtime.answered || runtime.failure) && Poco::AI::MCP::Impl::elapsedSince(runtime.asked) < interval) return listing;
 		}
 	}
 	const std::optional<Answer> answer = probeOnce(settings, generation, cancellation, isTurn && listing.models.empty());
@@ -1224,9 +1226,9 @@ void ChatService::providerAnswered(const std::string& name, Poco::UInt64 generat
 }
 
 
-Poco::Timespan ChatService::probeTimeoutOf(const ProviderSettings& settings) const
+std::chrono::milliseconds ChatService::probeTimeoutOf(const ProviderSettings& settings) const
 {
-	return settings.probeTimeout > Poco::Timespan() ? settings.probeTimeout : _params.probeTimeout;
+	return settings.probeTimeout > std::chrono::milliseconds::zero() ? settings.probeTimeout : _params.probeTimeout;
 }
 
 

@@ -25,6 +25,7 @@
 #include "Poco/Event.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
+#include <chrono>
 #include <future>
 #include <memory>
 #include <sstream>
@@ -36,6 +37,7 @@
 using namespace Poco::AI;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
 
 
 namespace
@@ -135,7 +137,7 @@ namespace
 		params.apiKey = "sk-test";
 		params.model = "test-model";
 		params.maxTokens = maxTokens;
-		params.timeout = Poco::Timespan(30, 0);
+		params.timeout = 30s;
 		return params;
 	}
 
@@ -724,7 +726,7 @@ void OpenAIResponsesProviderTest::testHttpErrors()
 		assertEqual(std::size_t(1), events.events.size());
 		assertTrue(events.failure() == c.code);
 		assertTrue(events.events[0].text.find(c.error) != std::string::npos);
-		assertEqual(Poco::Timespan::TimeDiff(1500), events.events[0].retryAfter.totalMilliseconds());
+		assertTrue(events.events[0].retryAfter == 1500ms);
 		assertEqual(std::string("req_abc"), events.events[0].requestId);
 	}
 }
@@ -965,7 +967,7 @@ void OpenAIResponsesProviderTest::testCutErrorText()
 			const ContentEvent& failure = events.events[0];
 			assertTrue(failure.code == code);
 			assertEqual("OpenAI API error " + std::to_string(status) + ": " + CannedServer::CUT_TEXT, failure.text);
-			assertEqual(7, failure.retryAfter.totalSeconds());
+			assertTrue(failure.retryAfter == 7s);
 			assertEqual(std::string("req_123"), failure.requestId);
 		}
 	}

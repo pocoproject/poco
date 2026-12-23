@@ -28,6 +28,8 @@
 #include "Poco/SHA2Engine.h"
 #include "Poco/StreamCopier.h"
 #include "Poco/Timestamp.h"
+#include <algorithm>
+#include <chrono>
 #include <sstream>
 #include <typeinfo>
 
@@ -40,6 +42,10 @@ namespace
 	const std::string STATE_MEMBER("state");
 	const std::string EXPIRES_MEMBER("expires");
 	constexpr char SEPARATOR = '.';
+
+	constexpr std::chrono::milliseconds MAX_LIFETIME = std::chrono::hours(100*366*24);
+		/// The longest lifetime of a state, a hundred years: its end, in
+		/// microseconds, does not overflow.
 
 
 	std::string encode(const std::string& text)
@@ -72,9 +78,9 @@ namespace
 }
 
 
-RequestStateSigner::RequestStateSigner(const std::string& key, const Poco::Timespan& lifetime):
+RequestStateSigner::RequestStateSigner(const std::string& key, std::chrono::milliseconds lifetime):
 	_key(key),
-	_lifetime(lifetime)
+	_lifetime(std::clamp(lifetime, std::chrono::milliseconds::zero(), MAX_LIFETIME))
 {
 	if (key.size() < MIN_KEY_SIZE)
 	{

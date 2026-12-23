@@ -60,6 +60,7 @@
 #include "Poco/Mutex.h"
 #include "Poco/NumberFormatter.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -84,6 +85,7 @@ using Poco::Net::HTTPResponse;
 using Poco::Net::NameValueCollection;
 using Poco::JSON::Object;
 using Poco::JSON::Array;
+using namespace std::chrono_literals;
 
 
 namespace
@@ -2056,7 +2058,7 @@ void ServerTransportTest::testSubscriptionKeepAlive()
 	Server server;
 	buildServer(server);
 	ServerTransport::Params params;
-	params.keepAlive = Poco::Timespan(0, 50000);
+	params.keepAlive = 50ms;
 	Endpoint endpoint(server, params);
 	Listener listener(endpoint, Id(1), "{}");
 
@@ -2070,6 +2072,41 @@ void ServerTransportTest::testSubscriptionKeepAlive()
 }
 
 
+void ServerTransportTest::testLongestKeepAlive()
+{
+	// A stream gets no comment line before the keep-alive time is over, however
+	// long it is.
+	Server server;
+	buildServer(server);
+	ServerTransport::Params params;
+	params.keepAlive = std::chrono::milliseconds::max();
+	const ServerTransport transport(params);
+	std::atomic<int> looks{0};
+	Poco::Event waited;
+	Endpoint endpoint([&server, &transport, &looks, &waited](Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+		{
+			RequestContext context;
+			context.cancelled = [&looks, &waited]()
+			{
+				// The transport asks before each wait for a message.
+				if (++looks == 3) waited.set();
+				return false;
+			};
+			transport.handle(server, request, response, context);
+		});
+	Listener listener(endpoint, Id(1), "{}");
+	assertTrue(waited.tryWait(10000));
+	server.closeSubscriptions();
+	int messages = 0;
+	for (std::string line = listener.line(); !line.empty(); line = listener.line())
+	{
+		assertTrue(line != ":");
+		if (line == "event: message") ++messages;
+	}
+	assertEqual(2, messages);
+}
+
+
 void ServerTransportTest::testSubscriberMustAcknowledge()
 {
 	// The system closes the connection of a subscriber that acknowledges
@@ -2079,17 +2116,17 @@ void ServerTransportTest::testSubscriberMustAcknowledge()
 #if POCO_OS == POCO_OS_LINUX || POCO_OS == POCO_OS_ANDROID
 	struct Case
 	{
-		Poco::Timespan keepAlive;
+		std::chrono::milliseconds keepAlive;
 		int before;
 			/// The option as the host has set it, which is also its value
 			/// once the subscription has ended.
 		int during;
 	};
 	const Case cases[] = {
-		{Poco::Timespan(20, 0), 0, 10000},
-		{Poco::Timespan(0, 50000), 0, 1000},
-		{Poco::Timespan(365, 0, 0, 0, 0), 0, std::numeric_limits<int>::max()},
-		{Poco::Timespan(20, 0), 3000, 3000}
+		{20s, 0, 10000},
+		{50ms, 0, 1000},
+		{std::chrono::milliseconds::max(), 0, std::numeric_limits<int>::max()},
+		{20s, 3000, 3000}
 	};
 	for (const Case& expected: cases)
 	{
@@ -2346,8 +2383,7 @@ void ServerTransportTest::testKeepAliveRefused()
 {
 	// A stream of a subscription needs time between its comment lines.
 	ServerTransport::Params params;
-	const Poco::Timespan refused[] = {Poco::Timespan(), Poco::Timespan(-1, 0)};
-	for (const Poco::Timespan& keepAlive: refused)
+	for (const std::chrono::milliseconds keepAlive: {0ms, -1ms, std::chrono::milliseconds::min()})
 	{
 		params.keepAlive = keepAlive;
 		try
@@ -2823,6 +2859,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscription);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionClosedByServer);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionKeepAlive);
+	CppUnit_addTest(pSuite, ServerTransportTest, testLongestKeepAlive);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriberMustAcknowledge);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionRefused);
 	CppUnit_addTest(pSuite, ServerTransportTest, testSubscriptionsSwitchedOff);

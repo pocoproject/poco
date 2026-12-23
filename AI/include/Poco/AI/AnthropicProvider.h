@@ -21,9 +21,9 @@
 #include "Poco/AI/LLMProvider.h"
 #include "Poco/AI/SessionFactory.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
 #include "Poco/Net/NameValueCollection.h"
 #include "Poco/URI.h"
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -80,10 +80,11 @@ public:
 		int maxTokens = 16000;
 			/// The most output tokens a call asks for. Thinking counts towards
 			/// it.
-		Poco::Timespan timeout;
+		std::chrono::milliseconds timeout{0};
 			/// How long connecting, sending and each read may take, and
-			/// listModels() as a whole; zero leaves the session's own timeouts.
-			/// The lookup of the host name is not bounded. For https behind a
+			/// listModels() as a whole; zero leaves the session's own timeouts,
+			/// and std::chrono::milliseconds::max() is in effect no limit. The
+			/// lookup of the host name is not bounded. For https behind a
 			/// proxy, neither is the opening of the tunnel as a whole, only
 			/// each step of it: a proxy that answers in pieces holds a call for
 			/// longer, also listModels().

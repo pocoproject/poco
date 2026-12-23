@@ -24,10 +24,12 @@
 #include "Poco/Format.h"
 #include "Poco/NumberParser.h"
 #include "Poco/String.h"
+#include "Poco/Timespan.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Exception.h"
 #include "Poco/Net/NetException.h"
 #include <algorithm>
+#include <chrono>
 #include <sstream>
 
 
@@ -94,43 +96,43 @@ namespace
 	}
 
 
-	Poco::Timespan retryAfterOf(const Poco::Net::HTTPResponse& response)
+	std::chrono::milliseconds retryAfterOf(const Poco::Net::HTTPResponse& response)
 		/// How long the response asks to wait: retry-after-ms, or retry-after
 		/// in seconds or as an HTTP date; zero when it does not say. The value
 		/// comes from the server and is taken up to a day, before it is
 		/// multiplied, so that no value overflows.
 	{
-		const Poco::Timespan::TimeDiff maxWait = 24*Poco::Timespan::HOURS;
+		constexpr std::chrono::hours MAX_WAIT{24};
 		Poco::Int64 value = 0;
 		if (Poco::NumberParser::tryParse64(Poco::trim(response.get("retry-after-ms", "")), value) && value > 0)
 		{
-			return Poco::Timespan(std::min(value, maxWait/Poco::Timespan::MILLISECONDS)*Poco::Timespan::MILLISECONDS);
+			return std::min<std::chrono::milliseconds>(std::chrono::milliseconds(value), MAX_WAIT);
 		}
 		const std::string text = Poco::trim(response.get("retry-after", ""));
 		if (Poco::NumberParser::tryParse64(text, value))
 		{
-			return value > 0 ? Poco::Timespan(std::min(value, maxWait/Poco::Timespan::SECONDS)*Poco::Timespan::SECONDS) : Poco::Timespan();
+			return std::clamp<std::chrono::seconds>(std::chrono::seconds(value), std::chrono::seconds::zero(), MAX_WAIT);
 		}
 		Poco::DateTime date;
 		int timeZone = 0;
 		if (!text.empty() && Poco::DateTimeParser::tryParse(Poco::DateTimeFormat::HTTP_FORMAT, text, date, timeZone))
 		{
-			const Poco::Timestamp::TimeDiff wait = date.timestamp() - Poco::Timestamp();
-			return wait > 0 ? Poco::Timespan(std::min(wait, maxWait)) : Poco::Timespan();
+			const std::chrono::microseconds wait(date.timestamp() - Poco::Timestamp());
+			return std::chrono::duration_cast<std::chrono::milliseconds>(std::clamp<std::chrono::microseconds>(wait, std::chrono::microseconds::zero(), MAX_WAIT));
 		}
-		return Poco::Timespan();
+		return std::chrono::milliseconds::zero();
 	}
 }
 
 
-ProviderCall::ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, const Poco::Timespan& timeout, const Poco::Net::NameValueCollection& headers):
+ProviderCall::ProviderCall(const SessionFactory& sessionFactory, const Poco::URI& uri, const std::string& method, std::chrono::milliseconds timeout, const Poco::Net::NameValueCollection& headers):
 	_pSession(Poco::AI::MCP::HTTP::Impl::newSession(sessionFactory, uri)),
 	_request(method, uri.getPathAndQuery().empty() ? std::string("/") : uri.getPathAndQuery(), Poco::Net::HTTPMessage::HTTP_1_1),
 	_aborted(false)
 {
-	if (timeout.totalMicroseconds() > 0)
+	if (timeout > std::chrono::milliseconds::zero())
 	{
-		_pSession->setTimeout(timeout);
+		_pSession->setTimeout(timespanOf(timeout));
 	}
 	// The Host header names the endpoint, whatever the session is connected to
 	// (a factory may hand out a session through a proxy or a tunnel).
@@ -346,9 +348,9 @@ Poco::URI joinURI(const Poco::URI& base, const std::string& segment)
 }
 
 
-std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& api, const Poco::Timespan& timeout, std::size_t maxSize, Cancellation& cancellation)
+std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& api, std::chrono::milliseconds timeout, std::size_t maxSize, Cancellation& cancellation)
 {
-	if (timeout > Poco::Timespan()) call.setDeadline(Poco::Clock() + timeout.totalMicroseconds());
+	if (timeout > std::chrono::milliseconds::zero()) call.setDeadline(Poco::Clock() + timespanOf(timeout).totalMicroseconds());
 	const std::string late = "The " + api + " API did not list its models in time";
 	const Poco::AI::MCP::HTTP::ReadGuard bound = [&call]() { call.boundRead(); };
 	bool sent = false;

@@ -16,6 +16,7 @@
 #include "Poco/AI/MCP/HTTP/Body.h"
 #include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Authorization.h"
+#include "Poco/AI/MCP/Timeout.h"
 #include "Poco/Net/DNS.h"
 #include "Poco/Net/HostEntry.h"
 #include "Poco/Net/HTTPClientSession.h"
@@ -32,6 +33,7 @@
 #include "Poco/String.h"
 #include "Poco/StringTokenizer.h"
 #include "Poco/Thread.h"
+#include "Poco/Timespan.h"
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -1165,7 +1167,7 @@ void OAuthClient::renew()
 		if (!renewable()) return;
 		flow.generation = _generation;
 	}
-	const Poco::Clock deadline = Poco::Clock() + _params.timeout.totalMicroseconds();
+	const Poco::Clock deadline = Poco::Clock() + MCP::Impl::timespanOf(_params.timeout).totalMicroseconds();
 	flow.deadline = deadline;
 	const auto isNeeded = [this, &flow]()
 	{
@@ -1208,7 +1210,7 @@ bool OAuthClient::renewable() const
 
 Poco::Clock OAuthClient::requestDeadline(const Flow& flow) const
 {
-	return flow.deadline.value_or(Poco::Clock() + _params.timeout.totalMicroseconds());
+	return flow.deadline.value_or(Poco::Clock() + MCP::Impl::timespanOf(_params.timeout).totalMicroseconds());
 }
 
 

@@ -22,7 +22,7 @@
 #include "Poco/AI/ChatService.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerResponse.h"
-#include "Poco/Timespan.h"
+#include <chrono>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -151,7 +151,7 @@ public:
 			/// many very short ones take some fifty times the size of the body.
 		std::size_t maxBodySize = 64*1024;
 			/// The limit of the body of any other request, in bytes.
-		Poco::Timespan heartbeat = Poco::Timespan(5, 0);
+		std::chrono::milliseconds heartbeat = std::chrono::seconds(5);
 			/// The interval of the comments of an event stream while nothing
 			/// else comes, so that the client and the proxies between see the
 			/// connection alive. Zero or less sends none; another interval is

@@ -14,12 +14,14 @@
 
 #include "Poco/AI/MCP/ProcessClient.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Timeout.h"
 #include "Poco/Condition.h"
 #include "Poco/PipeStream.h"
 #include "Poco/ProcessOptions.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <istream>
 #include <utility>
@@ -53,11 +55,19 @@ namespace
 		/// server still runs.
 
 
-	[[nodiscard]] long nextWait(const Poco::Timespan& left)
+	[[nodiscard]] std::chrono::milliseconds timeLeft(const Poco::Clock& start, std::chrono::milliseconds timeout)
+		/// Returns what is left of a timeout since start; zero once it is over.
+	{
+		const std::chrono::milliseconds elapsed = Impl::elapsedSince(start);
+		return elapsed < timeout ? timeout - elapsed : std::chrono::milliseconds::zero();
+	}
+
+
+	[[nodiscard]] long nextWait(std::chrono::milliseconds left)
 		/// Returns the milliseconds to wait before the next look, at most the
 		/// time that is left.
 	{
-		return static_cast<long>(std::min<Poco::Int64>(left.totalMilliseconds(), LOOK_INTERVAL));
+		return static_cast<long>(std::min<Poco::Int64>(left.count(), LOOK_INTERVAL));
 	}
 }
 
@@ -155,7 +165,7 @@ ProcessClient::ProcessClient(const std::string& command, const std::vector<std::
 	_outPipe(privatePipe()),
 	_pReader(std::make_shared<Reader>(_outPipe)),
 	_pWriter(std::make_shared<Writer>()),
-	_grace(5, 0),
+	_grace(std::chrono::seconds(5)),
 	_closed(false),
 	_exitCode(UNKNOWN_EXIT_CODE)
 {
@@ -197,7 +207,7 @@ void ProcessClient::start(std::size_t maxMessageSize, std::size_t maxMessageValu
 	catch (...)
 	{
 		// The server must not outlive a client that could not be made.
-		if (!waitForExit(Poco::Timespan()).has_value()) (void) kill();
+		if (!waitForExit(std::chrono::milliseconds::zero()).has_value()) (void) kill();
 		if (_readerThread.joinable()) _readerThread.detach();
 		throw;
 	}
@@ -325,14 +335,14 @@ void ProcessClient::write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pip
 }
 
 
-void ProcessClient::setGracePeriod(const Poco::Timespan& grace)
+void ProcessClient::setGracePeriod(std::chrono::milliseconds grace)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	_grace = grace;
 }
 
 
-Poco::Timespan ProcessClient::getGracePeriod() const
+std::chrono::milliseconds ProcessClient::getGracePeriod() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _grace;
@@ -345,7 +355,7 @@ Poco::Process::PID ProcessClient::id() const
 }
 
 
-bool ProcessClient::send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait)
+bool ProcessClient::send(const std::string& line, const Poco::Clock& start, std::chrono::milliseconds timeout, bool wait)
 {
 	Poco::Mutex::ScopedLock lock(_pWriter->mutex);
 	if (_pWriter->failed)
@@ -375,8 +385,8 @@ bool ProcessClient::send(const std::string& line, const Poco::Clock& start, cons
 		{
 			throw Poco::IOException("The MCP server process is closed");
 		}
-		const Poco::Timespan left = timeout - Poco::Timespan(start.elapsed());
-		if (left.totalMilliseconds() <= 0)
+		const std::chrono::milliseconds left = timeLeft(start, timeout);
+		if (left.count() <= 0)
 		{
 			// A line that is not being written yet is taken back; one that
 			// is goes out whole once the server reads again.
@@ -412,7 +422,7 @@ void ProcessClient::abandon(const Id& id)
 	pParams->set("reason", "timeout");
 	try
 	{
-		(void) send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Clock(), Poco::Timespan(), false);
+		(void) send(serialize(Request::makeNotification("notifications/cancelled", pParams)) + '\n', Poco::Clock(), std::chrono::milliseconds::zero(), false);
 	}
 	catch (const Poco::Exception&)
 	{
@@ -424,7 +434,7 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 {
 	const Id id = request->get("id");
 	const std::string method = request->getValue<std::string>("method");
-	const Poco::Timespan timeout = getTimeout();
+	const std::chrono::milliseconds timeout = getTimeout();
 	{
 		Poco::FastMutex::ScopedLock lock(_mutex);
 		if (_closed)
@@ -490,8 +500,8 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 				_pReader->outstanding = Id();
 				throw Poco::IOException("The MCP server process ended before the reply to " + method);
 			}
-			const Poco::Timespan left = timeout - Poco::Timespan(start.elapsed());
-			if (left.totalMilliseconds() <= 0) break;
+			const std::chrono::milliseconds left = timeLeft(start, timeout);
+			if (left.count() <= 0) break;
 			if (!isRunning(*_pHandle)) _pReader->output.serverEnded();
 			(void) _pReader->ready.tryWait(_pReader->mutex, nextWait(left));
 		}
@@ -561,7 +571,7 @@ int ProcessClient::kill()
 }
 
 
-std::optional<int> ProcessClient::waitForExit(const Poco::Timespan& timeout)
+std::optional<int> ProcessClient::waitForExit(std::chrono::milliseconds timeout)
 {
 	const Poco::Clock start;
 	for (;;)
@@ -578,7 +588,7 @@ std::optional<int> ProcessClient::waitForExit(const Poco::Timespan& timeout)
 			// The server has ended, and its exit code is lost.
 			return UNKNOWN_EXIT_CODE;
 		}
-		if (start.isElapsed(timeout.totalMicroseconds())) return std::nullopt;
+		if (Impl::elapsedSince(start) >= timeout) return std::nullopt;
 		Poco::Thread::sleep(10);
 	}
 }
@@ -608,7 +618,7 @@ int ProcessClient::close()
 		_pReader->closing = true;
 		_pReader->ready.broadcast();
 	}
-	const Poco::Timespan grace = getGracePeriod();
+	const std::chrono::milliseconds grace = getGracePeriod();
 
 	// The writer closes the server's standard input once it has written the
 	// line it is at, and the cancellations that wait behind it. The server has
@@ -621,12 +631,12 @@ int ProcessClient::close()
 		_pWriter->ready.broadcast();
 		while (!_pWriter->ended && isRunning(*_pHandle))
 		{
-			const Poco::Timespan left = grace - Poco::Timespan(begin.elapsed());
-			if (left.totalMilliseconds() <= 0) break;
+			const std::chrono::milliseconds left = timeLeft(begin, grace);
+			if (left.count() <= 0) break;
 			(void) _pWriter->ready.tryWait(_pWriter->mutex, nextWait(left));
 		}
 	}
-	std::optional<int> exitCode = waitForExit(grace - Poco::Timespan(begin.elapsed()));
+	std::optional<int> exitCode = waitForExit(timeLeft(begin, grace));
 	if (!exitCode.has_value())
 	{
 		requestTermination();
@@ -644,8 +654,8 @@ int ProcessClient::close()
 		while (!ended)
 		{
 			_pReader->output.serverEnded();
-			const Poco::Timespan left = grace - Poco::Timespan(start.elapsed());
-			if (left.totalMilliseconds() <= 0) break;
+			const std::chrono::milliseconds left = timeLeft(start, grace);
+			if (left.count() <= 0) break;
 			(void) ready.tryWait(mutex, nextWait(left));
 		}
 		return ended;

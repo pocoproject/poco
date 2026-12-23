@@ -30,8 +30,8 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
 #include "Poco/Condition.h"
-#include "Poco/Timespan.h"
 #include "Poco/Clock.h"
+#include <chrono>
 #include <functional>
 #include <list>
 #include <map>
@@ -106,7 +106,7 @@ public:
 		/// Stores the settings a change makes, keys included. Throwing refuses
 		/// the change.
 
-	using ProviderFactory = std::function<std::shared_ptr<LLMProvider> (const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout)>;
+	using ProviderFactory = std::function<std::shared_ptr<LLMProvider> (const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout)>;
 		/// Creates a provider for a turn, or for the question for its models:
 		/// of the kind and with the key, limits and request members of
 		/// settings, at baseUrl, with the model (empty for the question for
@@ -133,12 +133,12 @@ public:
 			/// The limit of an answer, for a provider without its own; 0 for
 			/// the default of the provider class (see AnthropicProvider,
 			/// OpenAIProvider and OpenAIResponsesProvider).
-		Poco::Timespan timeout = Poco::Timespan(60, 0);
+		std::chrono::milliseconds timeout = std::chrono::seconds(60);
 			/// The limit of a call, for a provider without its own.
-		Poco::Timespan probeTimeout = Poco::Timespan(5, 0);
+		std::chrono::milliseconds probeTimeout = std::chrono::seconds(5);
 			/// How long a server has to list its models, for a provider without
 			/// its own limit. The lookup of its host name is not bounded.
-		Poco::Timespan modelsLifetime = Poco::Timespan(60, 0);
+		std::chrono::milliseconds modelsLifetime = std::chrono::seconds(60);
 			/// How long the models a provider listed are kept.
 		std::map<std::string, std::string> keyUrls;
 			/// The base URLs the keys of the environment variables belong to,
@@ -370,12 +370,12 @@ private:
 	[[nodiscard]] ProviderStatus probe(const ProviderSettings& settings, std::string& server, Listing& listing, Cancellation& cancellation) const;
 	void record(const std::string& name, Poco::UInt64 generation, const std::string& server, ProviderStatus& status, Listing& listing);
 	std::string keyOf(const ProviderSettings& settings) const;
-	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, const Poco::Timespan& timeout) const;
+	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout) const;
 	[[nodiscard]] Listing modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool isTurn);
 	[[nodiscard]] std::optional<Answer> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool waits);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
-	Poco::Timespan probeTimeoutOf(const ProviderSettings& settings) const;
+	std::chrono::milliseconds probeTimeoutOf(const ProviderSettings& settings) const;
 
 	ChatService(const ChatService&) = delete;
 	ChatService& operator = (const ChatService&) = delete;

@@ -80,6 +80,7 @@ using Poco::AI::MCP::HTTP::OAuthClient;
 using Poco::AI::MCP::HTTP::OAuthException;
 using Poco::AI::MCP::HTTP::ServerTransport;
 using Poco::JSON::Object;
+using namespace std::chrono_literals;
 
 
 namespace
@@ -3029,7 +3030,7 @@ void OAuthTest::testLookupDeadline()
 	nameHosts(host, "https://mcp.test/mcp", "https://192.0.2.8");
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
-	params.timeout = Poco::Timespan(0, 300000);
+	params.timeout = 300ms;
 
 	// The name service does not answer. Each request ends in its time, and
 	// all wait for the same lookup, for the host of the endpoint as for one
@@ -3048,8 +3049,8 @@ void OAuthTest::testLookupDeadline()
 		catch (const Poco::TimeoutException&)
 		{
 		}
-		assertTrue(start.elapsed() >= params.timeout.totalMicroseconds()*9/10);
-		assertTrue(start.elapsed() <= params.timeout.totalMicroseconds()*5);
+		assertTrue(std::chrono::microseconds(start.elapsed()) >= params.timeout*9/10);
+		assertTrue(std::chrono::microseconds(start.elapsed()) <= params.timeout*5);
 	}
 	assertEqual(1, names.lookups("mcp.test"));
 	assertTrue(sessions.targets.empty());
@@ -3057,7 +3058,7 @@ void OAuthTest::testLookupDeadline()
 	// The clients that asked are gone when the answer comes, and another one
 	// waits for it.
 	names.setDuration(std::chrono::milliseconds(700));
-	params.timeout = Poco::Timespan(30, 0);
+	params.timeout = 30s;
 	OAuthClient patient(Poco::URI("https://mcp.test/mcp"), params, host.handler());
 	patient.authorize(401, std::string());
 	assertEqual(std::string("token-1"), patient.accessToken());
@@ -3093,7 +3094,7 @@ void OAuthTest::testLookupInTimeOfRequest()
 	names.setDuration(std::chrono::milliseconds(100));
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
-	params.timeout = Poco::Timespan(0, 150000);
+	params.timeout = 150ms;
 	for (const Case& c: cases)
 	{
 		nameHosts(host, REMOTE_ENDPOINT, c.authorizationServer);
@@ -3123,7 +3124,7 @@ void OAuthTest::testLocalHostWithoutProxy()
 	Poco::Net::ServerSocket proxy(Poco::Net::SocketAddress("127.0.0.1", 0));
 	const Poco::UInt16 proxyPort = proxy.address().port();
 	OAuthClient::Params params;
-	params.timeout = Poco::Timespan(2, 0);
+	params.timeout = 2s;
 	params.sessionFactory = [proxyPort](const Poco::URI& uri)
 	{
 		auto pSession = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
@@ -3494,7 +3495,7 @@ void OAuthTest::testRequestDeadline()
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.trickles = true; });
 	OAuthClient::Params params;
-	params.timeout = Poco::Timespan(0, 300000);
+	params.timeout = 300ms;
 	OAuthClient::Params tunnelled(params);
 	tunnelled.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::TUNNEL); };
 	for (const OAuthClient::Params& used: {params, tunnelled})
@@ -3510,8 +3511,8 @@ void OAuthTest::testRequestDeadline()
 		{
 		}
 		const Poco::Clock::ClockDiff elapsed = start.elapsed();
-		assertTrue(elapsed >= params.timeout.totalMicroseconds()*9/10);
-		assertTrue(elapsed <= params.timeout.totalMicroseconds()*5);
+		assertTrue(std::chrono::microseconds(elapsed) >= params.timeout*9/10);
+		assertTrue(std::chrono::microseconds(elapsed) <= params.timeout*5);
 	}
 }
 
@@ -3524,7 +3525,7 @@ void OAuthTest::testHandshakeDeadline()
 	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
-	params.timeout = Poco::Timespan(0, 300000);
+	params.timeout = 300ms;
 	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<PatientSession>(uri); };
 	OAuthClient oauth(Poco::URI("https://" + host.address().toString() + "/mcp"), params, [](const std::string&) { return std::string(); });
 	const Poco::Clock start;
@@ -3537,8 +3538,8 @@ void OAuthTest::testHandshakeDeadline()
 	{
 	}
 	const Poco::Clock::ClockDiff elapsed = start.elapsed();
-	assertTrue(elapsed >= params.timeout.totalMicroseconds()*9/10);
-	assertTrue(elapsed <= params.timeout.totalMicroseconds()*5);
+	assertTrue(std::chrono::microseconds(elapsed) >= params.timeout*9/10);
+	assertTrue(std::chrono::microseconds(elapsed) <= params.timeout*5);
 #endif
 }
 
@@ -3550,7 +3551,7 @@ void OAuthTest::testLateRequest()
 	AuthorizationHost host;
 	std::string sent;
 	OAuthClient::Params params;
-	params.timeout = Poco::Timespan(0, 500000);
+	params.timeout = 500ms;
 	params.sessionFactory = [&sent](const Poco::URI& uri)
 	{
 		const SlowSession::Step step = uri.getPath() == "/token" ? SlowSession::Step::LOOKUP : SlowSession::Step::NONE;
@@ -3580,7 +3581,7 @@ void OAuthTest::testEndOfConnectionDeadline()
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.keepsConnection = true; });
 	OAuthClient::Params params;
-	params.timeout = Poco::Timespan(0, 500000);
+	params.timeout = 500ms;
 	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::END); };
 	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
 	const Poco::Clock start;
@@ -3589,8 +3590,34 @@ void OAuthTest::testEndOfConnectionDeadline()
 	assertEqual(std::string("token-1"), pOAuth->accessToken());
 	// The metadata of both servers.
 	constexpr int REQUESTS = 2;
-	assertTrue(elapsed >= REQUESTS*params.timeout.totalMicroseconds()*9/10);
-	assertTrue(elapsed <= REQUESTS*params.timeout.totalMicroseconds()*5);
+	assertTrue(std::chrono::microseconds(elapsed) >= REQUESTS*params.timeout*9/10);
+	assertTrue(std::chrono::microseconds(elapsed) <= REQUESTS*params.timeout*5);
+#endif
+}
+
+
+void OAuthTest::testLongestTimeout()
+{
+	// It ends neither an authorization nor a renewal.
+	AuthorizationHost host;
+	OAuthClient::Params params;
+	params.timeout = std::chrono::milliseconds::max();
+	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host, params);
+	pOAuth->renew();
+	assertEqual(std::string("token-2"), pOAuth->accessToken());
+
+	// Nor the lookup of a host.
+#if POCO_OS == POCO_OS_LINUX
+	AuthorizationHost remote;
+	DefaultSessions sessions(remote);
+	TestResolver names;
+	names.set("mcp.test", {{"192.0.2.7"}});
+	names.setDuration(100ms);
+	nameHosts(remote, "https://mcp.test/mcp", "https://192.0.2.8");
+	params.redirectURI = REDIRECT;
+	OAuthClient client(Poco::URI("https://mcp.test/mcp"), params, remote.handler());
+	client.authorize(401, std::string());
+	assertEqual(std::string("token-1"), client.accessToken());
 #endif
 }
 
@@ -5204,20 +5231,20 @@ void OAuthTest::testRenewalDeadline()
 	AuthorizationHost host;
 	const std::shared_ptr<OAuthClient> pPatient = expiredClient(host);
 	OAuthClient::Params params;
-	params.timeout = Poco::Timespan(0, 600000);
+	params.timeout = 600ms;
 	const std::shared_ptr<OAuthClient> pHasty = host.oauth(params);
 	pHasty->setTokens(pPatient->tokens());
 	pHasty->setRegisteredClient(pPatient->registeredClient());
 	host.set([](Settings& settings) { settings.delay = DELAY; });
 	const Poco::Clock start;
 	pHasty->renew();
-	assertTrue(start.elapsed() >= params.timeout.totalMicroseconds()*9/10);
+	assertTrue(std::chrono::microseconds(start.elapsed()) >= params.timeout*9/10);
 	assertEqual(std::string(""), pHasty->accessToken());
 	assertEqual(std::string("refresh-1"), pHasty->tokens().refreshToken);
 
 	// The time a renewal takes is not taken from that of the request.
 	HTTPClient client{Poco::URI(host.endpoint())};
-	client.setTimeout(Poco::Timespan(0, 1100000));
+	client.setTimeout(1100ms);
 	client.setOAuthClient(pPatient);
 	assertEqual(std::size_t(1), client.listTools().size());
 	Poco::FastMutex::ScopedLock lock(host.mutex);
@@ -5237,7 +5264,7 @@ void OAuthTest::testRenewalDuringSignIn()
 	Poco::Event answered;
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
-	params.timeout = Poco::Timespan(2, 0);
+	params.timeout = 2s;
 	OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &isHeld, &asked, &answered](const std::string& url)
 	{
 		if (isHeld)
@@ -5274,7 +5301,7 @@ void OAuthTest::testRenewalDuringSignIn()
 	answered.set();
 	user.join();
 	assertTrue(wasAsked);
-	assertTrue(elapsed >= params.timeout.totalMicroseconds()*9/10);
+	assertTrue(std::chrono::microseconds(elapsed) >= params.timeout*9/10);
 	assertTrue(elapsed < 20*Poco::Clock::resolution());
 	assertEqual(std::string(), accessToken);
 	assertEqual(std::string("refresh-1"), oauth.tokens().refreshToken);
@@ -5294,7 +5321,7 @@ void OAuthTest::testRenewalBetweenSignIns()
 	Poco::Event answered[2];
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
-	params.timeout = Poco::Timespan(20, 0);
+	params.timeout = 20s;
 	OAuthClient oauth(Poco::URI(host.endpoint()), params, [&host, &users, &asked, &answered](const std::string& url)
 	{
 		const int user = users++;
@@ -5497,6 +5524,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testHandshakeDeadline);
 	CppUnit_addTest(pSuite, OAuthTest, testLateRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testEndOfConnectionDeadline);
+	CppUnit_addTest(pSuite, OAuthTest, testLongestTimeout);
 	CppUnit_addTest(pSuite, OAuthTest, testServerChange);
 	CppUnit_addTest(pSuite, OAuthTest, testTokensKept);
 	CppUnit_addTest(pSuite, OAuthTest, testClientForgotten);

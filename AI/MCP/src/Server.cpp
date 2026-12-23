@@ -22,6 +22,7 @@
 #include "Poco/Logger.h"
 #include "Poco/String.h"
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <istream>
 #include <map>
@@ -38,6 +39,11 @@ namespace Poco::AI::MCP {
 
 namespace
 {
+	constexpr Poco::Int64 MAX_TTL_MILLISECONDS = 9007199254740991;
+		/// The longest time a client may keep a result: a larger number is
+		/// outside the safe range of JavaScript, and a client may refuse it.
+
+
 	Poco::JSON::Object::Ptr invalidParams(const Id& id, const std::string& message, const Poco::JSON::Object::Ptr& pData = nullptr)
 	{
 		return Response::error(id, ErrorCode::INVALID_PARAMS, message, pData);
@@ -712,7 +718,7 @@ void Server::setInstructions(const std::string& instructions)
 }
 
 
-void Server::setCacheHints(const Poco::Timespan& ttl, CacheScope scope)
+void Server::setCacheHints(std::chrono::milliseconds ttl, CacheScope scope)
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	_settings.ttl = ttl;
@@ -976,7 +982,7 @@ Poco::JSON::Object::Ptr Server::complete(const Id& id, Poco::JSON::Object::Ptr r
 	const Settings current = settings();
 	if (cacheable)
 	{
-		result->set("ttlMs", std::max<Poco::Timespan::TimeDiff>(0, current.ttl.totalMilliseconds()));
+		result->set("ttlMs", std::clamp<Poco::Int64>(current.ttl.count(), 0, MAX_TTL_MILLISECONDS));
 		result->set("cacheScope", current.scope == CacheScope::PUBLIC ? "public" : "private");
 	}
 	return finish(id, result, "complete", current);

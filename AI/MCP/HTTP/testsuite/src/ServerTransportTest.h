@@ -59,6 +59,7 @@ public:
 	void testSubscription();
 	void testSubscriptionClosedByServer();
 	void testSubscriptionKeepAlive();
+	void testLongestKeepAlive();
 	void testSubscriberMustAcknowledge();
 	void testSubscriptionRefused();
 	void testSubscriptionsSwitchedOff();

@@ -23,8 +23,8 @@
 #include "Poco/Process.h"
 #include "Poco/Pipe.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
 #include "Poco/Clock.h"
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -149,10 +149,10 @@ public:
 	~ProcessClient() override;
 		/// Closes the client.
 
-	void setGracePeriod(const Poco::Timespan& grace);
+	void setGracePeriod(std::chrono::milliseconds grace);
 		/// Sets how long close() waits at each step, 5 seconds by default.
 
-	[[nodiscard]] Poco::Timespan getGracePeriod() const;
+	[[nodiscard]] std::chrono::milliseconds getGracePeriod() const;
 		/// Returns the grace period.
 
 	[[nodiscard]] Poco::Process::PID id() const;
@@ -190,11 +190,11 @@ private:
 	static void read(const std::shared_ptr<Reader>& pReader, std::size_t maxMessageSize, std::size_t maxMessageValues);
 	static void write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe);
 	void start(std::size_t maxMessageSize, std::size_t maxMessageValues);
-	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, const Poco::Timespan& timeout, bool wait);
+	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, std::chrono::milliseconds timeout, bool wait);
 	void abandon(const Id& id);
 	void requestTermination();
 	[[nodiscard]] int kill();
-	[[nodiscard]] std::optional<int> waitForExit(const Poco::Timespan& timeout);
+	[[nodiscard]] std::optional<int> waitForExit(std::chrono::milliseconds timeout);
 	void finish(std::thread& thread, bool ended);
 
 	ProcessClient(const ProcessClient&) = delete;
@@ -209,7 +209,7 @@ private:
 	std::thread _writerThread;
 	Poco::FastMutex _closeMutex;
 	mutable Poco::FastMutex _mutex;
-	Poco::Timespan _grace;
+	std::chrono::milliseconds _grace;
 	bool _closed;
 	int _exitCode;
 };

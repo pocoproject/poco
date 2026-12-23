@@ -26,7 +26,7 @@
 #include "Poco/AI/MCP/Implementation.h"
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
-#include "Poco/Timespan.h"
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <iosfwd>
@@ -218,7 +218,7 @@ public:
 	void setInstructions(const std::string& instructions);
 		/// Sets the instructions server/discover returns.
 
-	void setCacheHints(const Poco::Timespan& ttl, CacheScope scope);
+	void setCacheHints(std::chrono::milliseconds ttl, CacheScope scope);
 		/// Sets the caching hints of the results of server/discover, the lists
 		/// and resources/read: how long a client may keep them, and whether
 		/// caches may share them. The default is zero, stale at once, and
@@ -356,7 +356,7 @@ private:
 	{
 		Implementation serverInfo;
 		std::string instructions;
-		Poco::Timespan ttl;
+		std::chrono::milliseconds ttl{0};
 		CacheScope scope = CacheScope::PRIVATE;
 		std::string loggerName = "AI.MCP.Server";
 	};
