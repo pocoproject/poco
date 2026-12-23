@@ -151,8 +151,8 @@ private:
 
 	[[nodiscard]] std::istream* receiveEarly();
 		/// After a write that failed: receives the answer the server sent
-		/// before it closed the connection (RFC 9112, section 9.5), and
-		/// returns its body stream, or null if there is none.
+		/// before it had the whole request (RFC 9112, section 9.5), and
+		/// returns its body stream, or null if none has arrived.
 
 	void watch();
 		/// Has the watchdog hold the present socket of the session to the

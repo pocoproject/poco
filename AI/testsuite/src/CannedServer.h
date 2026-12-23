@@ -59,6 +59,8 @@ public:
 		bool hasLength = false;
 			/// Sends a body that pauses with the Content-Length of the whole
 			/// one, not chunked.
+		bool continueFirst = false;
+			/// Sends an interim answer, 100 Continue, before anything else.
 		bool answerBeforeBody = false;
 			/// Answers without having read the body of the request, and closes
 			/// the connection, as a server may that refuses the request.
@@ -219,6 +221,7 @@ private:
 				Poco::FastMutex::ScopedLock lock(_pState->mutex);
 				canned = _pState->response;
 			}
+			if (canned.continueFirst) response.sendContinue();
 			std::string requestBody;
 			if (canned.answerBeforeBody)
 			{

@@ -1174,6 +1174,37 @@ void AnthropicProviderTest::testRefusalDuringUpload()
 }
 
 
+void AnthropicProviderTest::testInterimAnswerDuringUpload()
+{
+	// The server sends an interim answer and takes no more of the request:
+	// once the write has timed out, the call does not wait for a read as well.
+	CannedServer::Response response;
+	response.continueFirst = true;
+	response.stallBeforeBody = true;
+	CannedServer server(response);
+	AnthropicProvider::Params settings = params(server.baseUrl());
+	settings.timeout = 0ms;
+	AnthropicProvider provider(settings, [](const Poco::URI& uri)
+	{
+		auto pSession = std::make_unique<PatientSession>(uri.getHost(), uri.getPort());
+		pSession->setTimeout(Poco::Timespan(30, 0), Poco::Timespan(0, 100000), Poco::Timespan(30, 0));
+		return pSession;
+	});
+	Cancellation cancellation;
+	const Poco::Timestamp started;
+	try
+	{
+		(void) provider.chat(userRequest(std::string(8*1024*1024, 'x')), ContentEventCallback(), cancellation);
+		fail("a request that does not go out must throw");
+	}
+	catch (const Poco::Net::NetException& exc)
+	{
+		assertMessageEqual("Timeout", exc.message());
+	}
+	assertTrue(started.elapsed() < 20 * Poco::Timestamp::resolution());
+}
+
+
 void AnthropicProviderTest::testMalformedToolInput()
 {
 	CannedServer server(SSE, toolStream("{\\\"city\\\": ", "["));
@@ -2189,6 +2220,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testHttpErrors);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testEarlyRefusal);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testRefusalDuringUpload);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testInterimAnswerDuringUpload);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testMalformedToolInput);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);

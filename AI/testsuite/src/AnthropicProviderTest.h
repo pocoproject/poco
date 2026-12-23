@@ -33,6 +33,7 @@ public:
 	void testHttpErrors();
 	void testEarlyRefusal();
 	void testRefusalDuringUpload();
+	void testInterimAnswerDuringUpload();
 	void testMalformedToolInput();
 	void testAppendToolResult();
 	void testStructuredContent();

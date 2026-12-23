@@ -258,10 +258,14 @@ std::istream* ProviderCall::receiveEarly()
 	try
 	{
 		// What the server sent has arrived before the reset that made the
-		// write fail: no answer is worth waiting for.
+		// write fail: no answer is worth waiting for, also when what there is
+		// to read is no more than an interim answer or a TLS session ticket.
 		if (!_pSession->socket().poll(Poco::Timespan(), Poco::Net::Socket::SELECT_READ)) return nullptr;
+		const Poco::Timespan timeout = _pSession->getReceiveTimeout();
+		_pSession->setReceiveTimeout(SHORTEST_WAIT);
 		auto pAnswer = std::make_unique<EarlyAnswerSession>(_pSession->socket());
 		std::istream& stream = pAnswer->receiveAnswer(_request, _response);
+		pAnswer->setReceiveTimeout(timeout);
 		(void) _pSession->detachSocket();
 		_pSession = std::move(pAnswer);
 		return &stream;
