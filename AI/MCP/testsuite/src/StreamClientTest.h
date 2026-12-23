@@ -35,6 +35,7 @@ public:
 	void testEndOfStream();
 	void testPagination();
 	void testPageLimit();
+	void testListValueLimit();
 	void testInputRequiredIsSentAgain();
 	void testInputRequiredLimit();
 	void testInputHandlers();

@@ -210,6 +210,8 @@ The transports:
 Every transport limits the messages it reads, a server's as well as a client's: their bytes, and
 the number of their JSON values, as a text that is nothing but small values takes up to some
 three hundred times its size in memory once it is parsed. A reply over a limit fails its request.
+A client keeps the pages of a list together, and limits their values together, too (see
+<[Client::setMaxListValues()]>).
 
 Whatever a server returns is untrusted input: tool descriptions, annotations and results may
 have been written by an attacker, and a model that reads them may be led to call tools it

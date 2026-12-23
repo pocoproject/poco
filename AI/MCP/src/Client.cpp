@@ -21,6 +21,7 @@
 #include "Poco/NumberFormatter.h"
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <limits>
 #include <map>
 #include <utility>
@@ -113,6 +114,27 @@ namespace
 	}
 
 
+	[[nodiscard]] std::size_t valueCount(const Poco::Dynamic::Var& value)
+		/// The number of JSON values in value, with value itself. The parser
+		/// limits how deep they are nested.
+	{
+		std::size_t count = 1;
+		if (value.type() == typeid(Poco::JSON::Object::Ptr))
+		{
+			const auto& pObject = value.extract<Poco::JSON::Object::Ptr>();
+			if (pObject == nullptr) return count;
+			for (const auto& [name, member]: *pObject) count += valueCount(member);
+		}
+		else if (value.type() == typeid(Poco::JSON::Array::Ptr))
+		{
+			const auto& pArray = value.extract<Poco::JSON::Array::Ptr>();
+			if (pArray == nullptr) return count;
+			for (const auto& element: *pArray) count += valueCount(element);
+		}
+		return count;
+	}
+
+
 	[[nodiscard]] bool covers(const std::string& capability, const Poco::JSON::Object::Ptr& pDeclaration, const std::string& method, const Poco::JSON::Object::Ptr& pParams)
 		/// Returns true if the declaration of the capability covers the input
 		/// request, by the rule of InputRequests::missingCapabilities().
@@ -130,6 +152,7 @@ Client::Client():
 	_clientInfo(Implementation::library()),
 	_timeout(DEFAULT_TIMEOUT),
 	_maxPages(DEFAULT_MAX_PAGES),
+	_maxListValues(DEFAULT_MAX_LIST_VALUES),
 	_maxInputRounds(DEFAULT_MAX_INPUT_ROUNDS),
 	_nextId(1)
 {
@@ -194,6 +217,20 @@ int Client::getMaxPages() const
 {
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	return _maxPages;
+}
+
+
+void Client::setMaxListValues(std::size_t maxValues)
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	_maxListValues = maxValues;
+}
+
+
+std::size_t Client::getMaxListValues() const
+{
+	Poco::FastMutex::ScopedLock lock(_mutex);
+	return _maxListValues;
 }
 
 
@@ -365,6 +402,8 @@ Poco::JSON::Object::Ptr Client::answer(const std::string& method, const Poco::JS
 std::vector<Poco::JSON::Object::Ptr> Client::listAll(const std::string& method, const std::string& key)
 {
 	const int maxPages = getMaxPages();
+	const std::size_t maxValues = getMaxListValues();
+	std::size_t values = 0;
 	std::vector<Poco::JSON::Object::Ptr> items;
 	Poco::Dynamic::Var cursor;
 	for (int page = 0;; ++page)
@@ -389,6 +428,11 @@ std::vector<Poco::JSON::Object::Ptr> Client::listAll(const std::string& method, 
 		}
 		cursor = pResult->get("nextCursor");
 		if (!cursor.isString()) break;
+		values += valueCount(pItems);
+		if (maxValues > 0 && values > maxValues)
+		{
+			throw Poco::ProtocolException(method + " returns pages with more values than the limit of " + Poco::NumberFormatter::format(maxValues));
+		}
 	}
 	return items;
 }

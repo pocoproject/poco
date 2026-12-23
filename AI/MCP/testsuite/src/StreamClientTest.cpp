@@ -22,6 +22,7 @@
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <cstddef>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -363,6 +364,48 @@ void StreamClientTest::testPageLimit()
 	{
 	}
 	assertEqual(2u, static_cast<unsigned>(sent(out).size()));
+}
+
+
+void StreamClientTest::testListValueLimit()
+{
+	// The pages of a list count together: a server cannot fill the memory of
+	// the client with one page after the other, each within the limits of a
+	// message. A page here has eleven values: the array, the tool and its name,
+	// its schema with two members, and what is in the array x.
+	const std::string tools(R"({"tools":[{"name":"a","inputSchema":{"type":"object","x":[1,[2],{"y":3}]}}])");
+	std::string replies;
+	for (int id = 1; id <= 3; ++id) replies += reply(id, tools + R"(,"nextCursor":"next"})");
+	const std::string last = reply(4, tools + "}");
+	const auto list = [this, &replies, &last](std::size_t maxValues, std::size_t& requests)
+	{
+		std::istringstream in(replies + last);
+		std::ostringstream out;
+		StreamClient client(in, out);
+		assertTrue(client.getMaxListValues() == StreamClient::DEFAULT_MAX_LIST_VALUES);
+		client.setMaxListValues(maxValues);
+		assertTrue(client.getMaxListValues() == maxValues);
+		std::string result;
+		try
+		{
+			result = std::to_string(client.listTools().size()) + " tools";
+		}
+		catch (const Poco::ProtocolException& exc)
+		{
+			result = exc.message();
+		}
+		requests = sent(out).size();
+		return result;
+	};
+	std::size_t requests = 0;
+	assertMessageEqual("tools/list returns pages with more values than the limit of 21", list(21, requests));
+	assertEqual(std::size_t(2), requests);
+	assertMessageEqual("tools/list returns pages with more values than the limit of 32", list(32, requests));
+	assertEqual(std::size_t(3), requests);
+	// The last page is in memory already.
+	assertEqual(std::string("4 tools"), list(33, requests));
+	assertEqual(std::size_t(4), requests);
+	assertEqual(std::string("4 tools"), list(0, requests));
 }
 
 
@@ -1003,6 +1046,7 @@ CppUnit::Test* StreamClientTest::suite()
 	CppUnit_addTest(pSuite, StreamClientTest, testEndOfStream);
 	CppUnit_addTest(pSuite, StreamClientTest, testPagination);
 	CppUnit_addTest(pSuite, StreamClientTest, testPageLimit);
+	CppUnit_addTest(pSuite, StreamClientTest, testListValueLimit);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputRequiredIsSentAgain);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputRequiredLimit);
 	CppUnit_addTest(pSuite, StreamClientTest, testInputHandlers);

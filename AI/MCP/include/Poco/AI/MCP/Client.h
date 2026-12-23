@@ -27,6 +27,7 @@
 #include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <string>
@@ -60,7 +61,8 @@ class AIMCP_API Client
 	/// (those of its input handlers) and the client info in its _meta object.
 	/// A reply must match the request's id and carry a result object or an
 	/// error object; an error reply becomes an MCPException with the error's
-	/// code. Lists are fetched page by page up to a page limit.
+	/// code. Lists are fetched page by page up to a limit of pages and one
+	/// of values.
 	///
 	/// The specification asks a client to send server/discover first: call
 	/// discover() before any other request. A server of an earlier revision
@@ -92,6 +94,9 @@ class AIMCP_API Client
 public:
 	static constexpr int DEFAULT_MAX_PAGES = 100;
 		/// The default limit of pages a list call fetches.
+
+	static constexpr std::size_t DEFAULT_MAX_LIST_VALUES = DEFAULT_MAX_MESSAGE_VALUES;
+		/// The default limit of the values of the pages of a list.
 
 	static constexpr int DEFAULT_MAX_INPUT_ROUNDS = 8;
 		/// The default limit of times a request is sent while the server
@@ -145,6 +150,17 @@ public:
 
 	[[nodiscard]] int getMaxPages() const;
 		/// Returns how many pages a list call fetches at most.
+
+	void setMaxListValues(std::size_t maxValues);
+		/// Sets how many JSON values the pages of a list may have together;
+		/// zero is no limit. A list call keeps the entries of all pages until
+		/// it returns, while the limits of a transport bound one page only
+		/// (see DEFAULT_MAX_MESSAGE_VALUES): once the pages have more values
+		/// and the list still goes on, the call ends with a
+		/// Poco::ProtocolException.
+
+	[[nodiscard]] std::size_t getMaxListValues() const;
+		/// Returns how many JSON values the pages of a list may have together.
 
 	void setMaxInputRounds(int maxRounds);
 		/// Sets how many times a request is sent at most while the server
@@ -266,6 +282,7 @@ private:
 	std::map<std::string, Input> _inputs;
 	std::chrono::milliseconds _timeout;
 	int _maxPages;
+	std::size_t _maxListValues;
 	int _maxInputRounds;
 	Poco::Int64 _nextId;
 };
