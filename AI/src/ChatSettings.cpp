@@ -27,7 +27,7 @@ namespace Poco::AI {
 
 namespace
 {
-	std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return std::string();
@@ -36,7 +36,7 @@ namespace
 	}
 
 
-	int intMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] int intMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return 0;
@@ -52,7 +52,7 @@ namespace
 	}
 
 
-	bool boolMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name, bool defaultValue)
+	[[nodiscard]] bool boolMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name, bool defaultValue)
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return defaultValue;
@@ -61,7 +61,7 @@ namespace
 	}
 
 
-	std::vector<std::string> stringsMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] std::vector<std::string> stringsMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 		/// An array of strings, or the comma-separated items of one string.
 	{
 		std::vector<std::string> result;
@@ -101,7 +101,7 @@ namespace
 	}
 
 
-	Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
+	[[nodiscard]] Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
 	{
 		Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
 		for (const std::string& text: strings) pArray->add(text);

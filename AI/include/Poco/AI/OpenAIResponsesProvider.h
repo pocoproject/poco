@@ -129,7 +129,7 @@ public:
 		/// OpenAIProvider::listModels() does, and throws the same exceptions.
 		/// The list does not say which of them the Responses API serves.
 
-	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
+	[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 
 	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 		/// Appends a function_call_output item. Its output is the text of the

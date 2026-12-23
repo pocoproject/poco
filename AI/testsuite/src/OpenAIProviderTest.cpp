@@ -50,20 +50,20 @@ namespace
 	const std::string SSE("text/event-stream");
 
 
-	std::string data(const std::string& json)
+	[[nodiscard]] std::string data(const std::string& json)
 	{
 		return "data: " + json + "\n\n";
 	}
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	OpenAIProvider::Params params(const std::string& baseUrl)
+	[[nodiscard]] OpenAIProvider::Params params(const std::string& baseUrl)
 	{
 		OpenAIProvider::Params params;
 		params.baseURI = Poco::URI(baseUrl);
@@ -75,7 +75,7 @@ namespace
 	}
 
 
-	ChatRequest userRequest(const std::string& text, const std::string& systemPrompt = std::string())
+	[[nodiscard]] ChatRequest userRequest(const std::string& text, const std::string& systemPrompt = std::string())
 	{
 		ChatRequest request;
 		request.systemPrompt = systemPrompt;
@@ -87,7 +87,7 @@ namespace
 	}
 
 
-	Poco::AI::MCP::Tool weatherTool()
+	[[nodiscard]] Poco::AI::MCP::Tool weatherTool()
 	{
 		Poco::AI::MCP::Tool tool;
 		tool.name = "weather";
@@ -103,7 +103,7 @@ namespace
 		Poco::Event textArrived;
 			/// Set once a piece of text has arrived.
 
-		ContentEventCallback callback()
+		[[nodiscard]] ContentEventCallback callback()
 		{
 			return [this](const ContentEvent& event)
 			{
@@ -112,13 +112,13 @@ namespace
 			};
 		}
 
-		const ContentEvent* firstError() const
+		[[nodiscard]] const ContentEvent* firstError() const
 		{
 			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
 			return nullptr;
 		}
 
-		std::string text() const
+		[[nodiscard]] std::string text() const
 		{
 			std::string all;
 			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
@@ -127,7 +127,7 @@ namespace
 	};
 
 
-	std::string textStream(bool done = true, bool finish = true)
+	[[nodiscard]] std::string textStream(bool done = true, bool finish = true)
 	{
 		// OpenAI sends a null refusal with the first piece of an answer.
 		std::string stream = data("{\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hel\",\"refusal\":null},\"finish_reason\":null}]}")
@@ -144,7 +144,7 @@ namespace
 	}
 
 
-	std::string toolStream(const std::string& arguments = "\\\"Paris\\\"}")
+	[[nodiscard]] std::string toolStream(const std::string& arguments = "\\\"Paris\\\"}")
 	{
 		return data("{\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"weather\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}")
 			+ data("{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":null,\"function\":{\"name\":null,\"arguments\":\"{\\\"city\\\":\"}}]},\"finish_reason\":null}]}")

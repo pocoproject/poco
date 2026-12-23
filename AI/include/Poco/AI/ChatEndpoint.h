@@ -207,8 +207,8 @@ private:
 	void providers(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const;
 	void config(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const;
 	void key(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const;
-	Poco::JSON::Object::Ptr readObject(Poco::Net::HTTPServerRequest& request, std::size_t maxSize) const;
-	Poco::JSON::Array::Ptr providerStatus(const Caller& caller) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr readObject(Poco::Net::HTTPServerRequest& request, std::size_t maxSize) const;
+	[[nodiscard]] Poco::JSON::Array::Ptr providerStatus(const Caller& caller) const;
 
 	ChatService& _service;
 	const Params _params;

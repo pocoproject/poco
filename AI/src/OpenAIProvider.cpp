@@ -53,7 +53,7 @@ namespace
 	};
 
 
-	StopReason stopReasonOf(const std::string& value)
+	[[nodiscard]] StopReason stopReasonOf(const std::string& value)
 	{
 		if (value == "stop") return StopReason::END_TURN;
 		if (value == "tool_calls" || value == "function_call") return StopReason::TOOL_USE;
@@ -73,7 +73,7 @@ namespace
 	}
 
 
-	std::string errorText(const Object::Ptr& pError)
+	[[nodiscard]] std::string errorText(const Object::Ptr& pError)
 		/// The message of an error object, which some servers send as a string.
 	{
 		const std::string message = stringOf(pError, "message");

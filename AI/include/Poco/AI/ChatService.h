@@ -265,7 +265,7 @@ public:
 		/// Poco::NotFoundException if the provider in use has a list of
 		/// models (ProviderSettings::models) that does not name it.
 
-	ProviderStatus retry(const std::string& name);
+	[[nodiscard]] ProviderStatus retry(const std::string& name);
 		/// Asks the provider for its models now, with failover among its
 		/// servers, and returns what came of it; while another caller asks
 		/// the provider, the status known so far.
@@ -374,22 +374,22 @@ private:
 		/// The name of a provider, with the generation of the settings it is
 		/// asked with.
 
-	static ChatSettings complete(ChatSettings settings);
+	[[nodiscard]] static ChatSettings complete(ChatSettings settings);
 	static void validate(const ChatSettings& settings, bool needsProvider);
 	static void normalize(ChatSettings& settings);
-	static std::optional<ProviderSettings> find(const ChatSettings& settings, const std::string& name);
-	static bool sameConnection(const ProviderSettings& first, const ProviderSettings& second);
-	ChatSettings current() const;
+	[[nodiscard]] static std::optional<ProviderSettings> find(const ChatSettings& settings, const std::string& name);
+	[[nodiscard]] static bool sameConnection(const ProviderSettings& first, const ProviderSettings& second);
+	[[nodiscard]] ChatSettings current() const;
 	void change(const ChatSettings& settings);
 	[[nodiscard]] ProviderStatus probe(const ProviderSettings& settings, std::string& server, Listing& listing, Cancellation& cancellation) const;
 	void record(const std::string& name, Poco::UInt64 generation, const std::string& server, ProviderStatus& status, Listing& listing);
-	std::string keyOf(const ProviderSettings& settings) const;
-	std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout) const;
+	[[nodiscard]] std::string keyOf(const ProviderSettings& settings) const;
+	[[nodiscard]] std::shared_ptr<LLMProvider> createProvider(const ProviderSettings& settings, const std::string& baseUrl, const std::string& model, std::chrono::milliseconds timeout) const;
 	[[nodiscard]] Listing modelsOf(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool isTurn);
 	[[nodiscard]] std::optional<Answer> probeOnce(const ProviderSettings& settings, Poco::UInt64 generation, Cancellation& cancellation, bool waits);
 	void connectionFailed(const std::string& name, Poco::UInt64 generation, const std::string& server, const std::string& detail);
 	void providerAnswered(const std::string& name, Poco::UInt64 generation);
-	std::chrono::milliseconds probeTimeoutOf(const ProviderSettings& settings) const;
+	[[nodiscard]] std::chrono::milliseconds probeTimeoutOf(const ProviderSettings& settings) const;
 
 	std::shared_ptr<ToolRegistry> _pTools;
 	const Params _params;

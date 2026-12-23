@@ -72,7 +72,7 @@ namespace
 	}
 
 
-	StopReason stopReasonOf(const std::string& value)
+	[[nodiscard]] StopReason stopReasonOf(const std::string& value)
 	{
 		if (value == "end_turn") return StopReason::END_TURN;
 		if (value == "tool_use") return StopReason::TOOL_USE;
@@ -119,7 +119,7 @@ namespace
 	}
 
 
-	Object::Ptr cacheMarker()
+	[[nodiscard]] Object::Ptr cacheMarker()
 	{
 		Object::Ptr pCacheControl = new Object;
 		pCacheControl->set("type", "ephemeral");
@@ -127,7 +127,7 @@ namespace
 	}
 
 
-	Object::Ptr copyMembers(const Object::Ptr& pObject)
+	[[nodiscard]] Object::Ptr copyMembers(const Object::Ptr& pObject)
 		/// A copy of an object with the same members, in their order.
 	{
 		Object::Ptr pCopy = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
@@ -139,14 +139,14 @@ namespace
 	}
 
 
-	bool blank(const std::string& text)
+	[[nodiscard]] bool blank(const std::string& text)
 		/// Returns true if text holds nothing but whitespace.
 	{
 		return std::all_of(text.begin(), text.end(), [](char c) { return Poco::Ascii::isSpace(c); });
 	}
 
 
-	Object::Ptr blockObject(const Block& block, const Object::Ptr& pInput)
+	[[nodiscard]] Object::Ptr blockObject(const Block& block, const Object::Ptr& pInput)
 		/// The block as the API sent it, for the assistant turn: what its start
 		/// event carried, in that order, with what its deltas added; blocks of
 		/// types this provider does not know as they came. Null for what the
@@ -175,7 +175,7 @@ namespace
 	}
 
 
-	Array::Ptr withCacheMarker(const Array& messages)
+	[[nodiscard]] Array::Ptr withCacheMarker(const Array& messages)
 		/// The messages, with a cache marker on the last block of the last one,
 		/// so that every call of an agent loop reads the conversation so far
 		/// from the prompt cache instead of paying for all of it again. Only
@@ -219,7 +219,7 @@ namespace
 	}
 
 
-	Array::Ptr resultContent(const Poco::AI::MCP::ToolResult& result)
+	[[nodiscard]] Array::Ptr resultContent(const Poco::AI::MCP::ToolResult& result)
 		/// The content of a tool_result block: text and image blocks as they
 		/// are, other blocks as JSON text, and so the structured content of a
 		/// result without a text block. The API takes only text in an error

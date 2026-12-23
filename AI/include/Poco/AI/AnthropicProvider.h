@@ -130,7 +130,7 @@ public:
 		/// Poco::TimeoutException when any other response has not ended within
 		/// Params::timeout.
 
-	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
+	[[nodiscard]] ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 
 	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 		/// Appends a tool_result block, with is_error set for an error result,
@@ -153,8 +153,8 @@ public:
 		/// tool, as JSON, so that the model knows them.
 
 private:
-	Params params() const;
-	Poco::JSON::Object::Ptr requestBody(const ChatRequest& request, const Params& params) const;
+	[[nodiscard]] Params params() const;
+	[[nodiscard]] Poco::JSON::Object::Ptr requestBody(const ChatRequest& request, const Params& params) const;
 
 	mutable Poco::FastMutex _mutex;
 	Params _params;

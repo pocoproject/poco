@@ -77,7 +77,7 @@ namespace
 	POCO_IMPLEMENT_EXCEPTION(Refusal, Poco::Net::HTTPException, "Request refused")
 
 
-	std::string errorOf(Poco::Net::HTTPResponse::HTTPStatus status)
+	[[nodiscard]] std::string errorOf(Poco::Net::HTTPResponse::HTTPStatus status)
 		/// The error of an answer with the status.
 	{
 		switch (status)
@@ -123,7 +123,7 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr ok()
+	[[nodiscard]] Poco::JSON::Object::Ptr ok()
 	{
 		Poco::JSON::Object::Ptr pBody = new Poco::JSON::Object;
 		pBody->set("status", "ok");
@@ -131,7 +131,7 @@ namespace
 	}
 
 
-	Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
+	[[nodiscard]] Poco::JSON::Array::Ptr toArray(const std::vector<std::string>& strings)
 	{
 		Poco::JSON::Array::Ptr pArray = new Poco::JSON::Array;
 		for (const std::string& text: strings) pArray->add(text);
@@ -166,7 +166,7 @@ namespace
 	}
 
 
-	bool isJSON(const std::string& contentType)
+	[[nodiscard]] bool isJSON(const std::string& contentType)
 	{
 		return !contentType.empty() && Poco::Net::MediaType(contentType).matches("application", "json");
 	}
@@ -256,7 +256,7 @@ namespace
 	}
 
 
-	bool allowsOrigin(const ChatEndpoint::Params& params, const std::string& origin, const std::string& host, bool secure)
+	[[nodiscard]] bool allowsOrigin(const ChatEndpoint::Params& params, const std::string& origin, const std::string& host, bool secure)
 		/// Returns true if a page of origin may call the endpoint that a request
 		/// reaches at host, its Host header: a page of that host, or one of an
 		/// allowed origin.
@@ -270,7 +270,7 @@ namespace
 	}
 
 
-	std::string detailFor(const ProviderStatus& status, const ChatEndpoint::Caller& caller)
+	[[nodiscard]] std::string detailFor(const ProviderStatus& status, const ChatEndpoint::Caller& caller)
 		/// The detail of the status of a provider as the caller gets it: what
 		/// the service knows for one who can manage the chat, which may quote
 		/// the answers of the servers of the provider, and a fixed reason for
@@ -297,7 +297,7 @@ namespace
 	}
 
 
-	std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
+	[[nodiscard]] std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 	{
 		const Poco::Dynamic::Var value = pObject->get(name);
 		if (value.isEmpty()) return std::string();
@@ -581,7 +581,7 @@ namespace
 	public:
 		Heartbeat() = delete;
 
-		Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure):
+		POCO_NODISCARD_CTOR Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure):
 			_out(out),
 			_mutex(mutex),
 			_interval(static_cast<long>(std::clamp<std::chrono::milliseconds>(interval, std::chrono::milliseconds(10), std::chrono::hours(24)).count())),

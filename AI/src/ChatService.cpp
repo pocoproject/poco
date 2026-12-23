@@ -48,7 +48,7 @@ namespace
 		/// them again, but by retry() or a turn that looks for a server.
 
 
-	bool findPlaceholder(const std::string& url, std::size_t& begin, std::size_t& end)
+	[[nodiscard]] bool findPlaceholder(const std::string& url, std::size_t& begin, std::size_t& end)
 		/// Finds a name in brackets in url, such as [server]: begin at its '[',
 		/// end after its ']'. An IPv6 address in brackets is no name.
 	{
@@ -68,13 +68,13 @@ namespace
 	}
 
 
-	std::string baseUrlOf(const ProviderSettings& settings)
+	[[nodiscard]] std::string baseUrlOf(const ProviderSettings& settings)
 	{
 		return settings.baseUrl.empty() ? ProviderSettings::defaultBaseUrl(settings.effectiveKind()) : settings.baseUrl;
 	}
 
 
-	std::string withoutUserInfo(const std::string& url)
+	[[nodiscard]] std::string withoutUserInfo(const std::string& url)
 		/// The URL without the user name and password it may carry, for the
 		/// status of a provider and the log.
 	{
@@ -92,7 +92,7 @@ namespace
 	}
 
 
-	bool hasPlaceholder(const std::string& url)
+	[[nodiscard]] bool hasPlaceholder(const std::string& url)
 	{
 		std::size_t begin = 0;
 		std::size_t end = 0;

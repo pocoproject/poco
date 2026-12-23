@@ -104,7 +104,7 @@ namespace
 		using Poco::Net::HTTPClientSession::HTTPClientSession;
 
 	protected:
-		int write(const char* buffer, std::streamsize length) override;
+		[[nodiscard]] int write(const char* buffer, std::streamsize length) override;
 
 	private:
 		bool _hasWritten = false;
@@ -124,20 +124,20 @@ namespace
 	}
 
 
-	std::string sse(const std::string& type, const std::string& json)
+	[[nodiscard]] std::string sse(const std::string& type, const std::string& json)
 	{
 		return "event: " + type + "\ndata: " + json + "\n\n";
 	}
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	AnthropicProvider::Params params(const std::string& baseUrl)
+	[[nodiscard]] AnthropicProvider::Params params(const std::string& baseUrl)
 	{
 		AnthropicProvider::Params params;
 		params.baseURI = Poco::URI(baseUrl);
@@ -149,7 +149,7 @@ namespace
 	}
 
 
-	ChatRequest userRequest(const std::string& text, const std::string& systemPrompt = std::string())
+	[[nodiscard]] ChatRequest userRequest(const std::string& text, const std::string& systemPrompt = std::string())
 	{
 		ChatRequest request;
 		request.systemPrompt = systemPrompt;
@@ -228,7 +228,7 @@ namespace
 
 
 #if defined(__linux__)
-	bool connecting(Poco::UInt16 port)
+	[[nodiscard]] bool connecting(Poco::UInt16 port)
 		/// Returns true if the kernel lists a connection to the loopback port
 		/// as SYN_SENT: a connect under way that nobody answers.
 	{
@@ -247,7 +247,7 @@ namespace
 #endif
 
 
-	Poco::AI::MCP::Tool weatherTool()
+	[[nodiscard]] Poco::AI::MCP::Tool weatherTool()
 	{
 		Poco::AI::MCP::Tool tool;
 		tool.name = "weather";
@@ -263,7 +263,7 @@ namespace
 		Poco::Event textArrived;
 			/// Set once a piece of text has arrived.
 
-		ContentEventCallback callback()
+		[[nodiscard]] ContentEventCallback callback()
 		{
 			return [this](const ContentEvent& event)
 			{
@@ -272,20 +272,20 @@ namespace
 			};
 		}
 
-		int errors() const
+		[[nodiscard]] int errors() const
 		{
 			int n = 0;
 			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) ++n;
 			return n;
 		}
 
-		const ContentEvent* firstError() const
+		[[nodiscard]] const ContentEvent* firstError() const
 		{
 			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::FAILURE) return &event;
 			return nullptr;
 		}
 
-		std::string text() const
+		[[nodiscard]] std::string text() const
 		{
 			std::string all;
 			for (const ContentEvent& event: events) if (event.type == ContentEvent::Type::TEXT) all += event.text;
@@ -294,7 +294,7 @@ namespace
 	};
 
 
-	std::string textStream()
+	[[nodiscard]] std::string textStream()
 	{
 		return sse("message_start", "{\"type\":\"message_start\",\"message\":{\"id\":\"m1\",\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":4,\"cache_creation_input_tokens\":0}}}")
 			+ sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}")
@@ -307,7 +307,7 @@ namespace
 	}
 
 
-	std::string toolStream(const std::string& arguments1 = "{\\\"city\\\":", const std::string& arguments2 = "\\\"Paris\\\"}")
+	[[nodiscard]] std::string toolStream(const std::string& arguments1 = "{\\\"city\\\":", const std::string& arguments2 = "\\\"Paris\\\"}")
 	{
 		return sse("message_start", "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3}}}")
 			+ sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"weather\",\"input\":{}}}")
@@ -319,7 +319,7 @@ namespace
 	}
 
 
-	std::string thinkingStream()
+	[[nodiscard]] std::string thinkingStream()
 	{
 		return sse("message_start", "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3}}}")
 			+ sse("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}")
@@ -518,7 +518,7 @@ namespace
 
 
 #if defined(POCO_AI_TEST_NETSSL)
-	Poco::Net::Context::Ptr serverContext()
+	[[nodiscard]] Poco::Net::Context::Ptr serverContext()
 		/// A server context with the test certificate of NetSSL_OpenSSL.
 	{
 		const std::string pem = Poco::Environment::get("POCO_BASE") + "/NetSSL_OpenSSL/testsuite/any.pem";
@@ -529,7 +529,7 @@ namespace
 	}
 
 
-	SessionFactory httpsSessions()
+	[[nodiscard]] SessionFactory httpsSessions()
 		/// Makes https sessions without certificate verification.
 	{
 		Poco::Net::Context::Ptr pContext = new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE);
@@ -540,7 +540,7 @@ namespace
 	}
 
 
-	AnthropicProvider httpsProvider(Poco::UInt16 port)
+	[[nodiscard]] AnthropicProvider httpsProvider(Poco::UInt16 port)
 		/// A provider for the https server at the loopback port.
 	{
 		return AnthropicProvider(params("https://127.0.0.1:" + std::to_string(port) + "/v1"), httpsSessions());
@@ -641,7 +641,7 @@ namespace
 		}
 
 	private:
-		static int stream(Poco::Net::SecureStreamSocket& socket)
+		[[nodiscard]] static int stream(Poco::Net::SecureStreamSocket& socket)
 			/// Sends the event stream, reading between the pieces. Returns the
 			/// result of the read that found the end of the connection, or -1
 			/// if the client did not end it within 3 seconds.
@@ -666,7 +666,7 @@ namespace
 			return -1;
 		}
 
-		static int drain(Poco::Net::SecureStreamSocket& socket)
+		[[nodiscard]] static int drain(Poco::Net::SecureStreamSocket& socket)
 			/// Reads until the client ends the connection, and returns the
 			/// result of the last read.
 		{
