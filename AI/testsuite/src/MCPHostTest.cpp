@@ -532,6 +532,7 @@ void MCPHostTest::testFailedCallNamesNoAddress()
 	std::ostringstream log;
 	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
 	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	const int level = logger.getLevel();
 	logger.setChannel(new Poco::StreamChannel(log));
 	logger.setLevel(Poco::Message::PRIO_WARNING);
 	const std::string answered = firstText(registry.executeTool("gone", nullptr));
@@ -546,6 +547,7 @@ void MCPHostTest::testFailedCallNamesNoAddress()
 	host.stop();
 	const std::string unreachable = firstText(registry.executeTool("web_echo", nullptr));
 	logger.setChannel(pChannel);
+	logger.setLevel(level);
 	assertTrue(answered.find("gone") != std::string::npos);
 	assertEqual(std::string(), logged);
 	assertEqual(std::string("Tool execution failed: HTTP Exception"), refused);
@@ -579,11 +581,13 @@ void MCPHostTest::testExceptionsOfTheClient()
 	std::ostringstream log;
 	Poco::Logger& logger = Poco::Logger::get("AI.MCPHost");
 	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	const int level = logger.getLevel();
 	logger.setChannel(new Poco::StreamChannel(log));
 	logger.setLevel(Poco::Message::PRIO_WARNING);
 	failure = []() { throw Poco::ProtocolException(std::string(100000, 'x')); };
 	const std::string failed = firstText(registry.executeTool("web_echo", nullptr));
 	logger.setChannel(pChannel);
+	logger.setLevel(level);
 	assertEqual(std::string("Tool execution failed: Protocol error"), failed);
 	assertTrue(log.str().find("xxx") != std::string::npos);
 	assertTrue(log.str().size() < 1000);
