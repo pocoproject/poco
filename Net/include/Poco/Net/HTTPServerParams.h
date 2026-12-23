@@ -44,6 +44,7 @@ public:
 		///   - keepAliveTimeout:     15 seconds
 		///   - requestHeaderTimeout: 30 seconds
 		///   - handlerThreads:       0
+		///   - maxQueuedRequests:    0
 
 	void setServerName(const std::string& serverName);
 		/// Sets the name and port (name:port) that the server uses to identify itself.
@@ -125,6 +126,21 @@ public:
 	[[nodiscard]] int getHandlerThreads() const;
 		/// Returns the number of handler threads of an HTTPReactorServer.
 
+	void setMaxQueuedRequests(int count);
+		/// Sets the maximum number of requests that wait for a handler thread of an
+		/// HTTPReactorServer. A further request is answered with 503 and its
+		/// connection ends. With 0 (the default) there is no limit.
+		///
+		/// A connection has at most one waiting request. A request counts until a
+		/// thread has taken it, also when threads are idle: the limit should be at
+		/// least the number of requests that can arrive together. Connections that send one
+		/// request after the other can keep the number at the limit; other clients are
+		/// refused for as long as that goes on.
+
+	[[nodiscard]] int getMaxQueuedRequests() const;
+		/// Returns the maximum number of requests that wait for a handler thread, or
+		/// 0 if there is no limit.
+
 protected:
 	~HTTPServerParams() override;
 		/// Destroys the HTTPServerParams.
@@ -139,6 +155,7 @@ private:
 	Poco::Timespan _requestHeaderTimeout;
 	bool           _autoDecodeHeaders;
 	int            _handlerThreads;
+	int            _maxQueuedRequests;
 };
 
 
@@ -196,6 +213,12 @@ inline bool HTTPServerParams::getAutoDecodeHeaders() const
 inline int HTTPServerParams::getHandlerThreads() const
 {
 	return _handlerThreads;
+}
+
+
+inline int HTTPServerParams::getMaxQueuedRequests() const
+{
+	return _maxQueuedRequests;
 }
 
 

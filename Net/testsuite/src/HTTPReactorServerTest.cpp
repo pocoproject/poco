@@ -2,6 +2,7 @@
 #include "CollectingChannel.h"
 #include "CountingErrorHandler.h"
 #include "ErrorHandlerGuard.h"
+#include "FillFull.h"
 #include "GateGuard.h"
 #include "JoinGuard.h"
 #include "LoggerGuard.h"
@@ -940,6 +941,58 @@ namespace
 
 	private:
 		Gate _gate;
+	};
+
+
+	// Answers a small response and hands a copy of the socket over to the test.
+	class SocketSharingRequestHandler: public HTTPRequestHandler
+	{
+	public:
+		SocketSharingRequestHandler() = delete;
+
+		explicit SocketSharingRequestHandler(Poco::Net::StreamSocket& socket):
+			_socket(socket)
+		{
+		}
+
+		~SocketSharingRequestHandler() override = default;
+
+		void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response) override
+		{
+			_socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).socket();
+			// A fixed size keeps Linux from growing the buffer.
+			_socket.setSendBufferSize(8192);
+			const std::string body("shared");
+			response.sendBuffer(body.data(), body.size());
+		}
+
+	private:
+		Poco::Net::StreamSocket& _socket;
+	};
+
+
+	// A request for /share hands a copy of its socket over; others are handled
+	// as by GatedRequestHandlerFactory.
+	class SocketSharingHandlerFactory: public GatedRequestHandlerFactory
+	{
+	public:
+		SocketSharingHandlerFactory() = default;
+		~SocketSharingHandlerFactory() override = default;
+
+		HTTPRequestHandler* createRequestHandler(const HTTPServerRequest& request) override
+		{
+			if (request.getURI() == "/share") return new SocketSharingRequestHandler(_socket);
+			return GatedRequestHandlerFactory::createRequestHandler(request);
+		}
+
+		[[nodiscard]] Poco::Net::StreamSocket takeSocket()
+			/// Called once, after the handler for /share has returned.
+		{
+			return std::move(_socket);
+		}
+
+	private:
+		Poco::Net::StreamSocket _socket;
 	};
 
 
@@ -3036,6 +3089,89 @@ void HTTPReactorServerTest::testConnectionReleasedAfterHandler()
 }
 
 
+void HTTPReactorServerTest::testRequestAboveQueueLimitIsRefused()
+{
+	HTTPServerParams::Ptr pParams = oneReactorParams(1);
+	pParams->setMaxQueuedRequests(1);
+	Poco::SharedPtr<GatedRequestHandlerFactory> pFactory = new GatedRequestHandlerFactory;
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	GateGuard gateGuard(pFactory->gate().open);
+	srv.start();
+
+	Poco::Net::StreamSocket running = connectClient(srv.port());
+	sendAll(running, postRequest("req-1", "", "/wait"));
+	assertTrue (waitForCondition([&] { return pFactory->gate().entered == 1; }, 5000));
+	Poco::Net::StreamSocket queued = connectClient(srv.port());
+	sendAll(queued, postRequest("req-2"));
+	assertTrue (waitForCondition([&] { return srv.queuedRequests() == 1; }, 5000));
+
+	// The client does not close: the server ends the stream.
+	std::string refused;
+	if (!exchange(srv.port(), postRequest("req-3"), refused)) fail("request above the limit not refused");
+	assertTrue (refused.starts_with("HTTP/1.1 503"));
+	assertTrue (srv.queuedRequests() == 1);
+
+	pFactory->gate().open.set();
+	running.shutdownSend();
+	queued.shutdownSend();
+	std::string data1;
+	std::string data2;
+	assertTrue (readToEnd(running, data1));
+	assertTrue (readToEnd(queued, data2));
+	assertTrue (data1.starts_with(OK_STATUS));
+	assertTrue (data1.ends_with("req-1"));
+	assertTrue (data2.starts_with(OK_STATUS));
+	assertTrue (data2.ends_with("req-2"));
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testRefusedClientThatDoesNotRead()
+{
+	constexpr std::size_t FILL_LIMIT = std::size_t {64} * 1024 * 1024;
+	HTTPServerParams::Ptr pParams = oneReactorParams(1);
+	pParams->setMaxQueuedRequests(1);
+	Poco::SharedPtr<SocketSharingHandlerFactory> pFactory = new SocketSharingHandlerFactory;
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	GateGuard gateGuard(pFactory->gate().open);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/share"));
+	assertTrue (client.socket().poll(Poco::Timespan(5, 0), Poco::Net::Socket::SELECT_READ));
+	// The only handler thread enters this handler after it has left the first one.
+	Poco::Net::StreamSocket running = connectClient(srv.port());
+	sendAll(running, postRequest("req-1", "", "/wait"));
+	assertTrue (waitForCondition([&] { return pFactory->gate().entered == 1; }, 5000));
+	Poco::Net::StreamSocket queued = connectClient(srv.port());
+	sendAll(queued, postRequest("req-2"));
+	assertTrue (waitForCondition([&] { return srv.queuedRequests() == 1; }, 5000));
+	{
+		// Released before the refusal, so that the server closes the last copy.
+		Poco::Net::StreamSocket socket = pFactory->takeSocket();
+		socket.setBlocking(false);
+		assertTrue (fillFull(socket, FILL_LIMIT) <= FILL_LIMIT);
+		socket.setBlocking(true);
+	}
+
+	sendAll(client.socket(), getRequest("/"));
+	// The reactor thread serves this client after the refusal of the first one.
+	std::string refused;
+	if (!exchangeWithin(srv.port(), postRequest("req-3"), Poco::Timespan(10, 0), refused))
+		fail("client not answered after the refusal of one that does not read");
+	assertTrue (refused.starts_with("HTTP/1.1 503"));
+
+	std::string data;
+	if (!readToEnd(client.socket(), data)) fail("connection of the client that does not read not closed");
+	assertTrue (countOf(data, "HTTP/1.1") == 1);
+	assertTrue (data.starts_with(OK_STATUS));
+
+	pFactory->gate().open.set();
+	srv.stop();
+}
+
+
 void HTTPReactorServerTest::dataLimitWhileRequestHandled(std::size_t excess)
 {
 	constexpr std::size_t LIMIT = 1024;
@@ -3938,6 +4074,8 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRequestReceivedWhileHandled);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testClientLeavesDuringHandler);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testConnectionReleasedAfterHandler);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRequestAboveQueueLimitIsRefused);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRefusedClientThatDoesNotRead);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testDataLimitWhileRequestHandled);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testWebSocketWithHandlerThreads);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testRefusedUpgradeEndsConnection);
