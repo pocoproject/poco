@@ -155,14 +155,13 @@ public:
 		/// handlers loop to end.
 
 	void setTimeout(const Poco::Timespan& timeout);
-		/// Sets the timeout. 
+		/// Sets the timeout: the longest time that run() sleeps between
+		/// two polls while there is nothing to do. After an I/O or work,
+		/// that time begins with a millisecond and grows up to the
+		/// timeout. With a timeout of less than a millisecond, run()
+		/// does not sleep and polls all the time.
 		///
-		/// If no other event occurs for the given timeout 
-		/// interval, a timeout event is sent to all event listeners.
-		///
-		/// The default timeout is 250 milliseconds;
-		///
-		/// The timeout is passed to PollSet::poll().
+		/// The default timeout is 250 milliseconds.
 
 	[[nodiscard]] Poco::Timespan getTimeout() const;
 		/// Returns the timeout.
@@ -460,8 +459,8 @@ private:
 	std::atomic<bool> _isRunning;
 	std::atomic<unsigned> _stops{0};       // the number of stop() calls
 	std::atomic<unsigned> _servedStops{0}; // those of them that have ended a run()
-	long              _timeout;
-	long              _maxTimeout;
+	std::atomic<long> _timeout;
+	std::atomic<long> _maxTimeout;
 	PollSet           _pollSet;
 	Poco::Thread*     _pThread;
 

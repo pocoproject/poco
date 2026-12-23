@@ -612,6 +612,9 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- GH #5963 Poco::Net::SocketProactor does not keep a CPU busy after its first I/O, and run() runs
+  again after a stop(). No completion is lost or leaked when the proactor is stopped or a handler
+  throws. setTimeout() lasts longer than the next I/O, and getTimeout() returns what has been set.
 - GH #5951 Poco::Activity: wait() and the destructor return after the thread has left the activity.
   They could return before that, and the thread then used the destroyed activity or marked the
   next run as finished. wait() no longer resets isRunning() of a run that another thread has

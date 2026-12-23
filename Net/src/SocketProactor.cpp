@@ -280,7 +280,7 @@ int SocketProactor::poll(int* pHandled)
 {
 	int handled = 0;
 	int worked = 0;
-	PollSet::SocketModeMap sm = _pollSet.poll(_timeout);
+	PollSet::SocketModeMap sm = _pollSet.poll(_timeout.load());
 	if (sm.size() > 0)
 	{
 		auto it = sm.begin();
@@ -716,13 +716,14 @@ void SocketProactor::wakeUp()
 
 void SocketProactor::setTimeout(const Poco::Timespan& timeout)
 {
-	_timeout = static_cast<long>(timeout.totalMilliseconds());
+	_maxTimeout = static_cast<long>(timeout.totalMilliseconds());
+	_timeout = _maxTimeout.load();
 }
 
 
 Poco::Timespan SocketProactor::getTimeout() const
 {
-	return _maxTimeout;
+	return Poco::Timespan(_maxTimeout*Poco::Timespan::MILLISECONDS);
 }
 
 
