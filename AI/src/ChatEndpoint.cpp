@@ -596,6 +596,9 @@ namespace
 		void run() override;
 
 	private:
+		static constexpr std::chrono::milliseconds MIN_INTERVAL{10};
+		static constexpr std::chrono::hours MAX_INTERVAL{24};
+
 		std::ostream& _out;
 		Poco::FastMutex& _mutex;
 		long _interval;
@@ -609,7 +612,7 @@ namespace
 	Heartbeat::Heartbeat(std::ostream& out, Poco::FastMutex& mutex, std::chrono::milliseconds interval, std::function<void ()> onFailure):
 		_out(out),
 		_mutex(mutex),
-		_interval(static_cast<long>(std::clamp<std::chrono::milliseconds>(interval, std::chrono::milliseconds(10), std::chrono::hours(24)).count())),
+		_interval(static_cast<long>(std::clamp<std::chrono::milliseconds>(interval, MIN_INTERVAL, MAX_INTERVAL).count())),
 		_onFailure(std::move(onFailure)),
 		_stopped(interval <= std::chrono::milliseconds::zero())
 	{

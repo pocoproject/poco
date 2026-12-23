@@ -37,6 +37,9 @@ namespace
 	using StopReason = ChatResult::StopReason;
 	using FailureCode = ContentEvent::FailureCode;
 
+	constexpr char MAX_LISTED_MODELS[] = "1000";
+		/// The most models the API lists in one answer.
+
 
 	struct Block
 		/// One content block of a streamed response: the block as its start
@@ -320,7 +323,7 @@ std::vector<std::string> AnthropicProvider::listModels(Cancellation& cancellatio
 {
 	const Params current = params();
 	Poco::URI uri = joinURI(current.baseURI, "models");
-	uri.addQueryParameter("limit", "1000");
+	uri.addQueryParameter("limit", MAX_LISTED_MODELS);
 	ProviderCall call(_sessionFactory, uri, Poco::Net::HTTPRequest::HTTP_GET, current.timeout, current.headers);
 	authorize(call, current.apiKey);
 	call.setHeader("anthropic-version", current.apiVersion);

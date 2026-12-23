@@ -51,6 +51,8 @@ namespace
 	constexpr long CANCEL_POLL_MILLISECONDS = 50;
 		/// How often a tool that waits for its turn asks whether its run is
 		/// cancelled.
+	constexpr std::size_t MAX_TOOL_NAME_SIZE = 64;
+		/// The most characters both model APIs take in a tool name.
 	const std::string LOGGER_NAME("AI.MCPHost");
 
 
@@ -74,7 +76,7 @@ namespace
 		/// Returns true if both model APIs take name as a tool name: 1 to 64
 		/// of those characters.
 	{
-		return !name.empty() && name.size() <= 64 && std::all_of(name.begin(), name.end(), isModelToolCharacter);
+		return !name.empty() && name.size() <= MAX_TOOL_NAME_SIZE && std::all_of(name.begin(), name.end(), isModelToolCharacter);
 	}
 
 

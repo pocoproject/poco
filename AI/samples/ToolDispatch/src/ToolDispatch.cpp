@@ -67,8 +67,11 @@ public:
 			/// The tool to call.
 	};
 
+	static constexpr std::size_t DEFAULT_MAX_DATA_SIZE = 6000;
+		/// The default limit of the block of data, in bytes.
+
 	ToolDispatchProvider() = delete;
-	ToolDispatchProvider(std::shared_ptr<LLMProvider> pChatProvider, ToolRegistry& toolRegistry, std::size_t maxDataSize = 6000);
+	ToolDispatchProvider(std::shared_ptr<LLMProvider> pChatProvider, ToolRegistry& toolRegistry, std::size_t maxDataSize = DEFAULT_MAX_DATA_SIZE);
 
 	void addRule(DispatchRule rule);
 	void setModel(const std::string& model) override;
@@ -77,6 +80,10 @@ public:
 	void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 
 private:
+	static constexpr unsigned char CONTINUATION_MASK = 0xC0;
+	static constexpr unsigned char CONTINUATION_BITS = 0x80;
+		/// The bits that mark a continuation byte of UTF-8, and their value.
+
 	[[nodiscard]] ChatResult match(const std::string& question, const ContentEventCallback& onEvent);
 
 	[[nodiscard]] static unsigned currentTurn(const Array& messages);
@@ -268,12 +275,16 @@ std::string ToolDispatchProvider::toolResults(const Array& messages, unsigned tu
 	if (data.size() > _maxDataSize)
 	{
 		std::size_t n = _maxDataSize;
-		while (n > 0 && (static_cast<unsigned char>(data[n]) & 0xC0) == 0x80) --n;
+		while (n > 0 && (static_cast<unsigned char>(data[n]) & CONTINUATION_MASK) == CONTINUATION_BITS) --n;
 		data.resize(n);
 		data += "\n...(truncated)";
 	}
 	return data;
 }
+
+
+constexpr int MAX_ROUNDS = 2;
+	/// The most model calls of a run that may run tools.
 
 
 int main(int argc, char** argv)
@@ -308,7 +319,7 @@ int main(int argc, char** argv)
 		pQuestion->set("content", std::string(argv[3]));
 		conversation.add(pQuestion);
 
-		AgentLoop loop(pDispatch, registry, 2);
+		AgentLoop loop(pDispatch, registry, MAX_ROUNDS);
 		loop.run(conversation, "Answer briefly.", [](const AgentEvent& event)
 		{
 			switch (event.type)

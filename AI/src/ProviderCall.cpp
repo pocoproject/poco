@@ -51,6 +51,9 @@ namespace
 		/// The shortest receive timeout: a zero one waits forever, and some
 		/// platforms count in milliseconds.
 
+	constexpr int HTTP_OVERLOADED = 529;
+		/// The status with which the Anthropic API says that it is overloaded.
+
 
 	class EarlyAnswerSession: public Poco::Net::HTTPClientSession
 		/// Reads the answer to a request that another session could not send
@@ -449,8 +452,8 @@ FailureCode failureCodeOf(int status, const std::string& body)
 		const Poco::JSON::Object::Ptr pRoot = parseObject(body);
 		return !pRoot.isNull() && isQuotaError(pRoot->getObject("error")) ? FailureCode::QUOTA_EXCEEDED : FailureCode::RATE_LIMITED;
 	}
-	if (status == Poco::Net::HTTPResponse::HTTP_SERVICE_UNAVAILABLE || status == 529) return FailureCode::OVERLOADED;
-	if (status >= 500) return FailureCode::SERVER_ERROR;
+	if (status == Poco::Net::HTTPResponse::HTTP_SERVICE_UNAVAILABLE || status == HTTP_OVERLOADED) return FailureCode::OVERLOADED;
+	if (status >= Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR) return FailureCode::SERVER_ERROR;
 	return FailureCode::REQUEST_REJECTED;
 }
 
