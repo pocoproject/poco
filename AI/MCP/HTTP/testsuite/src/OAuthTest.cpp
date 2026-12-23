@@ -3492,14 +3492,17 @@ void OAuthTest::testRequestDeadline()
 {
 	// Each byte comes within the read timeout; the request timeout still ends
 	// it, also on a socket that the session has only when it is connected.
-	AuthorizationHost host;
-	host.set([](Settings& settings) { settings.trickles = true; });
 	OAuthClient::Params params;
 	params.timeout = 300ms;
 	OAuthClient::Params tunnelled(params);
 	tunnelled.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::TUNNEL); };
 	for (const OAuthClient::Params& used: {params, tunnelled})
 	{
+		// The host ends with its client. It would go on writing to the closed
+		// connection, and the ASan of GCC 15 unblocks SIGPIPE in a thread that
+		// ends.
+		AuthorizationHost host;
+		host.set([](Settings& settings) { settings.trickles = true; });
 		const std::shared_ptr<OAuthClient> pOAuth = host.oauth(used);
 		const Poco::Clock start;
 		try
