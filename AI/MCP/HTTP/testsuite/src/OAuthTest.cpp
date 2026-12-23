@@ -2750,6 +2750,55 @@ void OAuthTest::testAuthorizationResponse()
 }
 
 
+void OAuthTest::testRefusedPartOfRequest()
+{
+	// The exception names the scopes or the resource the client asked for, if
+	// the authorization server refuses them, without the query of the endpoint.
+	struct Case
+	{
+		std::string redirectError;
+		std::string tokenError;
+		std::string scope;
+		std::string message;
+	};
+	AuthorizationHost host;
+	const std::string noCode("The authorization server refused the authorization: ");
+	const std::string noToken("The authorization server issued no token: HTTP 400: ");
+	const std::string resource("; the client asked for the resource " + host.endpoint() + "?...");
+	const Case cases[] = {
+		{"invalid_scope", "", "read write", noCode + "invalid_scope (refused by the test); the client asked for the scope read write"},
+		{"invalid_scope", "", "", noCode + "invalid_scope (refused by the test); the client asked for no scope"},
+		{"invalid_target", "", "read", noCode + "invalid_target (refused by the test)" + resource},
+		{"access_denied", "", "read", noCode + "access_denied (refused by the test)"},
+		{"", "invalid_scope", "read", noToken + "invalid_scope; the client asked for the scope read"},
+		{"", "invalid_target", "read", noToken + "invalid_target" + resource},
+		{"", "invalid_grant", "read", noToken + "invalid_grant"}
+	};
+	for (const Case& testCase: cases)
+	{
+		host.set([&host, &testCase](Settings& settings)
+		{
+			settings.resource = host.endpoint() + "?key=secret";
+			settings.redirectError = testCase.redirectError;
+			settings.tokenStatus = 400;
+			settings.tokenAnswer = testCase.tokenError.empty() ? std::string() : "{\"error\":\"" + testCase.tokenError + "\"}";
+		});
+		OAuthClient::Params params;
+		params.redirectURI = REDIRECT;
+		OAuthClient oauth(Poco::URI(host.endpoint() + "?key=secret"), params, host.handler());
+		try
+		{
+			oauth.authorize(401, "Bearer scope=\"" + testCase.scope + "\"");
+			fail("a refused authorization must throw");
+		}
+		catch (const OAuthException& exc)
+		{
+			assertMessageEqual(testCase.message, exc.message());
+		}
+	}
+}
+
+
 void OAuthTest::testRedirectURIWithoutPath()
 {
 	// A browser asks for "/" where the redirect URI has no path.
@@ -5933,6 +5982,7 @@ CppUnit::Test* OAuthTest::suite()
 	CppUnit_addTest(pSuite, OAuthTest, testStateAndVerifier);
 	CppUnit_addTest(pSuite, OAuthTest, testNonce);
 	CppUnit_addTest(pSuite, OAuthTest, testAuthorizationResponse);
+	CppUnit_addTest(pSuite, OAuthTest, testRefusedPartOfRequest);
 	CppUnit_addTest(pSuite, OAuthTest, testRedirectURIWithoutPath);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerOfResponse);
 	CppUnit_addTest(pSuite, OAuthTest, testIssuerMissing);

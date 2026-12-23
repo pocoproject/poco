@@ -768,6 +768,16 @@ namespace
 	}
 
 
+	[[nodiscard]] std::string refusedPart(const std::string& error, const std::string& scope, const std::string& resource)
+		/// What the client asked for that the error code of the authorization
+		/// server is about, for an exception; empty if it is about neither.
+	{
+		if (error == "invalid_target") return "; the client asked for the resource " + shown(Poco::URI(resource));
+		if (error != "invalid_scope") return std::string();
+		return scope.empty() ? "; the client asked for no scope" : "; the client asked for the scope " + Impl::excerpt(scope, ERROR_EXCERPT);
+	}
+
+
 	[[nodiscard]] bool isClientError(int status)
 		/// Returns true for a 4xx status, except those that ask the client
 		/// to try again.
@@ -1624,7 +1634,7 @@ void OAuthClient::authorizeUser(const Flow& flow, const Registration& client)
 
 	std::map<std::string, std::string> grant;
 	grant["grant_type"] = "authorization_code";
-	grant["code"] = authorizationCode(answer, flow.server, attempt);
+	grant["code"] = authorizationCode(answer, flow, attempt);
 	grant["redirect_uri"] = _params.redirectURI;
 	grant["code_verifier"] = attempt.verifier;
 	grant["resource"] = flow.resource;
@@ -1661,8 +1671,9 @@ Poco::URI OAuthClient::authorizationURL(const Flow& flow, const Registration& cl
 }
 
 
-std::string OAuthClient::authorizationCode(const std::string& answer, const Server& server, const Attempt& attempt)
+std::string OAuthClient::authorizationCode(const std::string& answer, const Flow& flow, const Attempt& attempt)
 {
+	const Server& server = flow.server;
 	Poco::URI redirected;
 	Poco::URI::QueryParameters parameters;
 	try
@@ -1710,8 +1721,9 @@ std::string OAuthClient::authorizationCode(const std::string& answer, const Serv
 	}
 	if (query.contains("error"))
 	{
+		const std::string error = query.at("error");
 		const std::string description = query.contains("error_description") ? query.at("error_description") : std::string();
-		throw OAuthException("The authorization server refused the authorization", errorText(query.at("error"), description));
+		throw OAuthException("The authorization server refused the authorization", errorText(error, description) + refusedPart(error, flow.scope, flow.resource));
 	}
 	if (!query.contains("code") || query.at("code").empty())
 	{
@@ -1735,13 +1747,14 @@ bool OAuthClient::requestTokens(const Flow& flow, const Registration& client, co
 	const std::string error = pTokens != nullptr ? text(pTokens, "error") : std::string();
 	if (answer.status != static_cast<int>(Poco::Net::HTTPResponse::HTTP_OK) || pTokens == nullptr || !error.empty())
 	{
+		const std::string reason = failure(answer) + refusedPart(error, scope, flow.resource);
 		if (refusesGrant(answer.status, error))
 		{
 			if (contains(UNKNOWN_CLIENT_ERRORS, error)) unregister(flow, client);
-			refusal = failure(answer);
+			refusal = reason;
 			return false;
 		}
-		throw OAuthException("The authorization server issued no token", failure(answer));
+		throw OAuthException("The authorization server issued no token", reason);
 	}
 	Tokens tokens = issuedTokens(pTokens, flow.server.issuer, scope);
 	tokens.resourceMetadataURL = flow.metadataURL;

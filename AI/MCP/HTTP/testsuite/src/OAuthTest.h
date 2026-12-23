@@ -59,6 +59,7 @@ public:
 	void testStateAndVerifier();
 	void testNonce();
 	void testAuthorizationResponse();
+	void testRefusedPartOfRequest();
 	void testRedirectURIWithoutPath();
 	void testIssuerOfResponse();
 	void testIssuerMissing();
