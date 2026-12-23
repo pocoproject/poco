@@ -27,9 +27,11 @@
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
+#include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPSessionFactory.h"
 #include "Poco/Net/HTTPSessionInstantiator.h"
+#include "Poco/Net/IPAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/ProxyConfig.h"
 #include "Poco/Net/ServerSocket.h"
@@ -43,7 +45,9 @@
 #include "Poco/JSON/Parser.h"
 #include "Poco/Base64Decoder.h"
 #include "Poco/Base64Encoder.h"
+#include "Poco/Bugcheck.h"
 #include "Poco/Clock.h"
+#include "Poco/DigestEngine.h"
 #include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/Mutex.h"
@@ -88,6 +92,16 @@ namespace
 {
 	const std::string REDIRECT("http://127.0.0.1:9/callback");
 	const std::string METADATA_URL("https://client.example.com/metadata.json");
+	constexpr long MAX_WAIT_MILLISECONDS = 10000;
+		/// The most a test waits for what comes soon if all is well.
+	constexpr long MAX_HOLD_MILLISECONDS = 30000;
+		/// The most the test host or a user waits for the test, which ends
+		/// that wait.
+	constexpr std::chrono::milliseconds SHORT_TIMEOUT{300};
+		/// The timeout of a request that has to end with it.
+	constexpr std::chrono::milliseconds MIXED_TIMEOUT{500};
+		/// The timeout when some requests have to end with it and others are
+		/// served in that time.
 
 
 	[[nodiscard]] Object::Ptr parse(const std::string& json)
@@ -683,7 +697,7 @@ namespace
 				std::ostream& out = response.send();
 				out << json;
 				out.flush();
-				if (keeps) (void) _released.tryWait(30000);
+				if (keeps) (void) _released.tryWait(MAX_HOLD_MILLISECONDS);
 			}
 			else send(response, 200, json);
 		}
@@ -3563,7 +3577,7 @@ void OAuthTest::testLookupDeadline()
 	nameHosts(host, "https://mcp.test/mcp", "https://192.0.2.8");
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
-	params.timeout = 300ms;
+	params.timeout = SHORT_TIMEOUT;
 
 	// The name service does not answer. Each request ends in its time, and
 	// all wait for the same lookup, for the host of the endpoint as for one
@@ -4053,7 +4067,7 @@ void OAuthTest::testRequestDeadline()
 	// Each byte comes within the read timeout; the request timeout still ends
 	// it, also on a socket that the session has only when it is connected.
 	OAuthClient::Params params;
-	params.timeout = 300ms;
+	params.timeout = SHORT_TIMEOUT;
 	OAuthClient::Params tunnelled(params);
 	tunnelled.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::TUNNEL); };
 	for (const OAuthClient::Params& used: {params, tunnelled})
@@ -4115,7 +4129,7 @@ void OAuthTest::testHandshakeDeadline()
 	const Poco::Net::ServerSocket host(Poco::Net::SocketAddress("127.0.0.1", 0));
 	OAuthClient::Params params;
 	params.redirectURI = REDIRECT;
-	params.timeout = 300ms;
+	params.timeout = SHORT_TIMEOUT;
 	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<PatientSession>(uri); };
 	OAuthClient oauth(Poco::URI("https://" + host.address().toString() + "/mcp"), params, [](const std::string&) { return std::string(); });
 	const Poco::Clock start;
@@ -4141,7 +4155,7 @@ void OAuthTest::testLateRequest()
 	AuthorizationHost host;
 	std::string sent;
 	OAuthClient::Params params;
-	params.timeout = 500ms;
+	params.timeout = MIXED_TIMEOUT;
 	params.sessionFactory = [&sent](const Poco::URI& uri)
 	{
 		const SlowSession::Step step = uri.getPath() == "/token" ? SlowSession::Step::LOOKUP : SlowSession::Step::NONE;
@@ -4169,7 +4183,7 @@ void OAuthTest::testEndOfConnectionDeadline()
 	AuthorizationHost host;
 	host.set([](Settings& settings) { settings.keepsConnection = true; });
 	OAuthClient::Params params;
-	params.timeout = 500ms;
+	params.timeout = MIXED_TIMEOUT;
 	params.sessionFactory = [](const Poco::URI& uri) { return std::make_unique<SlowSession>(uri, SlowSession::Step::END); };
 	const std::shared_ptr<OAuthClient> pOAuth = host.oauth(params);
 	const Poco::Clock start;
@@ -4951,7 +4965,7 @@ void OAuthTest::testForgetEndsWaitingRequest()
 		{
 			if (!renewing) return;
 			firstWaits.set();
-			(void) signedOut.tryWait(10000);
+			(void) signedOut.tryWait(MAX_WAIT_MILLISECONDS);
 		};
 		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
 		pOAuth->authorize(401, "Bearer scope=\"read\"");
@@ -4973,13 +4987,13 @@ void OAuthTest::testForgetEndsWaitingRequest()
 			}
 		};
 		std::thread first(request, refusedToken);
-		const bool renews = firstWaits.tryWait(10000);
+		const bool renews = firstWaits.tryWait(MAX_WAIT_MILLISECONDS);
 		std::thread second([&request, &secondBegins]()
 		{
 			secondBegins.set();
 			request(std::string());
 		});
-		(void) secondBegins.tryWait(10000);
+		(void) secondBegins.tryWait(MAX_WAIT_MILLISECONDS);
 		std::this_thread::sleep_for(std::chrono::milliseconds(attempt));
 		pOAuth->forget();
 		signedOut.set();
@@ -5449,7 +5463,7 @@ void OAuthTest::testConcurrentRefusals()
 		const std::shared_ptr<OAuthClient> pOAuth = std::make_shared<OAuthClient>(Poco::URI(host.endpoint()), params, [&host, &allRefused](const std::string& url)
 		{
 			// The user is asked once every request was refused.
-			(void) allRefused.tryWait(10000);
+			(void) allRefused.tryWait(MAX_WAIT_MILLISECONDS);
 			return host.authorize(url);
 		});
 		std::vector<std::thread> threads;
@@ -5895,7 +5909,7 @@ void OAuthTest::testRenewalDuringSignIn()
 		if (isHeld)
 		{
 			asked.set();
-			(void) answered.tryWait(30000);
+			(void) answered.tryWait(MAX_HOLD_MILLISECONDS);
 		}
 		return host.authorize(url);
 	});
@@ -5917,7 +5931,7 @@ void OAuthTest::testRenewalDuringSignIn()
 			// Not the expected end: the test fails below.
 		}
 	});
-	const bool wasAsked = asked.tryWait(10000);
+	const bool wasAsked = asked.tryWait(MAX_WAIT_MILLISECONDS);
 	expire(oauth);
 	const Poco::Clock start;
 	oauth.renew();
@@ -5953,7 +5967,7 @@ void OAuthTest::testRenewalBetweenSignIns()
 		if (user > 0)
 		{
 			asked[user - 1].set();
-			(void) answered[user - 1].tryWait(30000);
+			(void) answered[user - 1].tryWait(MAX_HOLD_MILLISECONDS);
 		}
 		return host.authorize(url);
 	});
@@ -5972,7 +5986,7 @@ void OAuthTest::testRenewalBetweenSignIns()
 		}
 	};
 	std::thread first([&signIn]() { signIn("write"); });
-	const bool firstAsked = asked[0].tryWait(10000);
+	const bool firstAsked = asked[0].tryWait(MAX_WAIT_MILLISECONDS);
 	Poco::Event renewed;
 	std::thread renewal([&oauth, &renewed]()
 	{
@@ -5982,8 +5996,8 @@ void OAuthTest::testRenewalBetweenSignIns()
 	std::thread second([&signIn]() { signIn("admin"); });
 	Poco::Thread::sleep(200);
 	answered[0].set();
-	const bool secondAsked = asked[1].tryWait(10000);
-	const bool isRenewed = renewed.tryWait(10000);
+	const bool secondAsked = asked[1].tryWait(MAX_WAIT_MILLISECONDS);
+	const bool isRenewed = renewed.tryWait(MAX_WAIT_MILLISECONDS);
 	const std::string accessToken = oauth.accessToken();
 	answered[1].set();
 	first.join();
@@ -6049,7 +6063,7 @@ void OAuthTest::testConcurrentRenewals()
 	{
 		if (!renewing) return;
 		firstRenews.set();
-		(void) secondBegins.tryWait(10000);
+		(void) secondBegins.tryWait(MAX_WAIT_MILLISECONDS);
 	};
 	const std::shared_ptr<OAuthClient> pOAuth = expiredClient(host);
 	renewing = true;
@@ -6061,7 +6075,7 @@ void OAuthTest::testConcurrentRenewals()
 		if (!served(client)) ++failures;
 	};
 	std::thread first(request);
-	const bool renews = firstRenews.tryWait(10000);
+	const bool renews = firstRenews.tryWait(MAX_WAIT_MILLISECONDS);
 	std::thread second([&request, &secondBegins]()
 	{
 		secondBegins.set();

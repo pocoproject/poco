@@ -1,6 +1,8 @@
 //
 // OAuthTest.h
 //
+// Definition of the OAuthTest class, the tests of the OAuth client.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //

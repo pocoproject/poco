@@ -29,8 +29,8 @@
 #include "Poco/Net/MediaType.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/Socket.h"
-#include "Poco/JSON/Parser.h"
-#include "Poco/JSON/Array.h"
+#include "Poco/Net/StreamSocket.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/String.h"
 #include "Poco/Logger.h"
 #include "Poco/Format.h"
@@ -38,16 +38,10 @@
 #include "Poco/Exception.h"
 #include "Poco/Timespan.h"
 #include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <condition_variable>
 #include <istream>
 #include <memory>
-#include <mutex>
 #include <ostream>
-#include <sstream>
-#include <system_error>
-#include <thread>
+#include <string_view>
 #include <utility>
 
 
@@ -56,11 +50,15 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
+	constexpr std::string_view LIST_SUFFIX("/list");
+		/// The end of the names of the methods that list something.
+
+
 	[[nodiscard]] bool readsOnly(const std::string& method)
 		/// The requests that change nothing on the server, which may be sent
 		/// again after an answer was lost.
 	{
-		return method == "server/discover" || (method.size() > 5 && method.compare(method.size() - 5, 5, "/list") == 0);
+		return method == "server/discover" || (method.size() > LIST_SUFFIX.size() && method.ends_with(LIST_SUFFIX));
 	}
 
 
@@ -305,7 +303,7 @@ void HTTPClient::toolsListed(std::vector<Tool>& tools)
 }
 
 
-void HTTPClient::addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request)
+void HTTPClient::addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request) const
 {
 	const std::string method = request->getValue<std::string>("method");
 	if (!isPlain(method) || method.empty())
@@ -551,7 +549,8 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 	try
 	{
 		const int status = static_cast<int>(response.getStatus());
-		const bool success = status >= 200 && status < 300 && status != Poco::Net::HTTPResponse::HTTP_ACCEPTED;
+		const bool success = status >= Poco::Net::HTTPResponse::HTTP_OK && status < Poco::Net::HTTPResponse::HTTP_MULTIPLE_CHOICES
+			&& status != Poco::Net::HTTPResponse::HTTP_ACCEPTED;
 		// The server took the token.
 		if (success && pOAuthClient != nullptr && !token.empty()) pOAuthClient->accepted(token);
 		const bool eventStream = response.has(Poco::Net::HTTPMessage::CONTENT_TYPE)
@@ -634,7 +633,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			if (pMessage.isNull())
 			{
 				if (beginsAsObject(text)) throw unreadable(text, error);
-				throw Poco::ProtocolException("The MCP endpoint did not answer with a JSON object", Impl::excerpt(text, 200));
+				throw Poco::ProtocolException("The MCP endpoint did not answer with a JSON object", Impl::excerpt(text, ERROR_EXCERPT));
 			}
 			if (!isReply(pMessage, id))
 			{
@@ -651,7 +650,7 @@ Poco::JSON::Object::Ptr HTTPClient::post(const Poco::JSON::Object::Ptr& request,
 			}
 			return pMessage;
 		}
-		throw Poco::Net::HTTPException(Poco::format("The MCP endpoint answered HTTP %d %s", status, response.getReason()), Impl::excerpt(text, 200));
+		throw Poco::Net::HTTPException(Poco::format("The MCP endpoint answered HTTP %d %s", status, response.getReason()), Impl::excerpt(text, ERROR_EXCERPT));
 	}
 	catch (...)
 	{

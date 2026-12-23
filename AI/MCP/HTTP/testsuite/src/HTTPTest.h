@@ -1,6 +1,8 @@
 //
 // HTTPTest.h
 //
+// Definition of the HTTPTest class, the tests of the HTTP client transport.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -13,6 +15,7 @@
 
 
 #include "CppUnit/TestCase.h"
+#include <string>
 
 
 class HTTPTest: public CppUnit::TestCase
@@ -20,7 +23,7 @@ class HTTPTest: public CppUnit::TestCase
 {
 public:
 	HTTPTest() = delete;
-	HTTPTest(const std::string& name);
+	explicit HTTPTest(const std::string& name);
 	~HTTPTest() override;
 
 	void testRoundTrip();

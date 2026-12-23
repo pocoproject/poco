@@ -28,6 +28,8 @@
 #include "Poco/JSON/Array.h"
 #include "Poco/Ascii.h"
 #include "Poco/Base64Encoder.h"
+#include "Poco/DigestEngine.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/RandomStream.h"
 #include "Poco/SHA2Engine.h"
@@ -40,10 +42,12 @@
 #include <chrono>
 #include <condition_variable>
 #include <exception>
+#include <istream>
 #include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <ostream>
 #include <set>
 #include <sstream>
 #include <system_error>

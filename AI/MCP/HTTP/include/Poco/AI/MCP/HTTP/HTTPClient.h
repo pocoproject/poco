@@ -20,8 +20,10 @@
 
 #include "Poco/AI/MCP/HTTP/HTTP.h"
 #include "Poco/AI/MCP/Client.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/Net/HTTPClientSession.h"
 #include "Poco/Net/HTTPRequest.h"
+#include "Poco/JSON/Object.h"
 #include "Poco/Mutex.h"
 #include "Poco/Clock.h"
 #include "Poco/URI.h"
@@ -187,7 +189,12 @@ public:
 
 protected:
 	[[nodiscard]] Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
+		/// Posts the request to the MCP endpoint and returns the reply in its
+		/// answer, as the documentation of the class describes.
+
 	void toolsListed(std::vector<Tool>& tools) override;
+		/// Drops the tools whose x-mcp-header annotations are invalid, and
+		/// remembers the Mcp-Param headers of the others.
 
 private:
 	struct ParamHeader
@@ -208,7 +215,7 @@ private:
 	};
 
 	[[nodiscard]] Poco::JSON::Object::Ptr post(const Poco::JSON::Object::Ptr& request, const Poco::Clock& deadline, bool& retry, const std::shared_ptr<OAuthClient>& pOAuthClient, Refusal& refusal);
-	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request);
+	void addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSON::Object::Ptr& request) const;
 	[[nodiscard]] Poco::Net::HTTPClientSession& session(bool& reused);
 
 	const Poco::URI _uri;

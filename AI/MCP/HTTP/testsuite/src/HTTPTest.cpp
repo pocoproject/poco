@@ -16,6 +16,11 @@
 #include "Poco/AI/MCP/Server.h"
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/AI/MCP/MCPException.h"
+#include "Poco/AI/MCP/Implementation.h"
+#include "Poco/AI/MCP/Message.h"
+#include "Poco/AI/MCP/RequestContext.h"
+#include "Poco/AI/MCP/Resource.h"
+#include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/Timeout.h"
 #include "Poco/AI/MCP/HTTP/HTTPClient.h"
 #include "Poco/AI/MCP/HTTP/OAuthClient.h"
@@ -24,10 +29,13 @@
 #include "Poco/AI/MCP/HTTP/ServerTransport.h"
 #include "Poco/Net/HTMLForm.h"
 #include "Poco/Net/HTTPClientSession.h"
+#include "Poco/Net/HTTPRequest.h"
+#include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/HTTPServerRequest.h"
 #include "Poco/Net/HTTPServerRequestImpl.h"
 #include "Poco/Net/HTTPServerResponse.h"
 #include "Poco/Net/MessageHeader.h"
+#include "Poco/Net/NameValueCollection.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
@@ -60,12 +68,15 @@
 #include "Poco/Timestamp.h"
 #include <atomic>
 #include <chrono>
+#include <istream>
 #include <limits>
 #include <memory>
 #include <sstream>
 #include <streambuf>
+#include <string>
 #include <algorithm>
 #include <typeinfo>
+#include <vector>
 
 
 using Poco::AI::MCP::Server;
@@ -255,6 +266,17 @@ namespace
 
 	constexpr std::chrono::seconds LONG_TIMEOUT{10};
 		/// The timeout of a call that must not wait for it.
+	constexpr std::chrono::milliseconds SHORT_TIMEOUT{300};
+		/// The timeout of a call that has to end with it.
+	constexpr std::chrono::milliseconds TRICKLE_TIMEOUT{600};
+		/// The timeout of a call that has to end with it while its answer
+		/// stalls or trickles in.
+	constexpr Poco::Timespan::TimeDiff NEAR_TIMEOUT = 3*Poco::Timespan::SECONDS;
+		/// The most that a call takes which ends near its timeout, in
+		/// microseconds.
+	constexpr long IDLE_MILLISECONDS = 300;
+		/// How long a client sends nothing, so that the connection of its
+		/// briefSession() is over.
 
 
 	void sendObject(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& json)
@@ -519,11 +541,12 @@ namespace
 
 	void TrickleServer::run()
 	{
+		const Poco::Timespan maxWait(10, 0);
 		try
 		{
-			if (!_listener.poll(Poco::Timespan(10, 0), Poco::Net::Socket::SELECT_READ)) return;
+			if (!_listener.poll(maxWait, Poco::Net::Socket::SELECT_READ)) return;
 			Poco::Net::SecureStreamSocket socket(_listener.acceptConnection());
-			socket.setReceiveTimeout(Poco::Timespan(10, 0));
+			socket.setReceiveTimeout(maxWait);
 			std::string head;
 			char c = 0;
 			while (head.find("\r\n\r\n") == std::string::npos && socket.receiveBytes(&c, 1) == 1)
@@ -545,7 +568,7 @@ namespace
 	int TrickleServer::trickle(Poco::Net::SecureStreamSocket& socket, const std::string& start)
 	{
 		socket.sendBytes(start.data(), static_cast<int>(start.size()));
-		const char value = 'v';
+		constexpr char value = 'v';
 		const Poco::Timespan interval(0, 50000);
 		const Poco::Clock started;
 		char buffer[256];
@@ -1102,7 +1125,7 @@ void HTTPTest::testTimeout()
 	host.setFault(TestHTTPHost::FAULT_SLOW);
 	host.start();
 	HTTPClient client{Poco::URI(host.url())};
-	client.setTimeout(300ms);
+	client.setTimeout(SHORT_TIMEOUT);
 	try
 	{
 		(void) client.listTools();
@@ -1119,7 +1142,7 @@ void HTTPTest::testTimeoutRange()
 	// The longest timeout is the one that every socket takes; a longer one is
 	// cut, on both sides of zero.
 	using Poco::AI::MCP::Impl::timespanOf;
-	const std::chrono::milliseconds longest(std::numeric_limits<int>::max());
+	constexpr std::chrono::milliseconds longest(std::numeric_limits<int>::max());
 	assertTrue(timespanOf(0ms) == Poco::Timespan());
 	assertTrue(timespanOf(1ms) == Poco::Timespan(0, 1000));
 	assertTrue(timespanOf(-1ms) == Poco::Timespan(0, -1000));
@@ -1198,7 +1221,7 @@ void HTTPTest::testDeadlineOverTLS()
 			{
 				return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
 			});
-		client.setTimeout(300ms);
+		client.setTimeout(SHORT_TIMEOUT);
 		bool timedOut = false;
 		const Poco::Clock start;
 		try
@@ -1356,7 +1379,7 @@ void HTTPTest::testLostAnswerNotRepeated()
 	idleHost.start();
 	HTTPClient idleClient(Poco::URI(idleHost.url()), briefSession);
 	assertEqual(1u, static_cast<unsigned>(idleClient.listTools().size()));
-	Poco::Thread::sleep(300);
+	Poco::Thread::sleep(IDLE_MILLISECONDS);
 	assertEqual(1u, static_cast<unsigned>(idleClient.listTools().size()));
 	assertEqual(3, idleHost.requests());
 }
@@ -1623,7 +1646,7 @@ void HTTPTest::testTimeoutOfKeptConnection()
 	timedOut = 7;
 	HTTPClient idleClient(Poco::URI(host.url()), briefSession);
 	assertEqual(std::string("one"), firstText(idleClient.callTool("echo", args("{\"message\":\"one\"}"))));
-	Poco::Thread::sleep(300);
+	Poco::Thread::sleep(IDLE_MILLISECONDS);
 	assertTrue(refusalOf(idleClient, 1).find("HTTP 408") != std::string::npos);
 	assertEqual(7, host.requests());
 }
@@ -1633,7 +1656,7 @@ void HTTPTest::testAnswersRefused()
 {
 	// A 202 to a request, the reply to another id, a body that is not JSON,
 	// and a 400 with the error of another request.
-	const TestHTTPHost::Fault faults[] = {
+	constexpr TestHTTPHost::Fault faults[] = {
 		TestHTTPHost::FAULT_ACCEPTED, TestHTTPHost::FAULT_OTHER_ID, TestHTTPHost::FAULT_NOT_JSON, TestHTTPHost::FAULT_ERROR_OTHER_ID
 	};
 	for (const TestHTTPHost::Fault fault: faults)
@@ -1739,7 +1762,7 @@ void HTTPTest::testReadsBoundedByTheTimeout()
 	// A body that stops half way, and a body and an event line that trickle
 	// in, a byte every 20 ms: each read gets what is left of the timeout, so
 	// the request ends near it, not a socket timeout or more later.
-	const TestHTTPHost::Fault faults[] = {TestHTTPHost::FAULT_STALL_BODY, TestHTTPHost::FAULT_TRICKLE_BODY, TestHTTPHost::FAULT_TRICKLE_LINE};
+	constexpr TestHTTPHost::Fault faults[] = {TestHTTPHost::FAULT_STALL_BODY, TestHTTPHost::FAULT_TRICKLE_BODY, TestHTTPHost::FAULT_TRICKLE_LINE};
 	for (const TestHTTPHost::Fault fault: faults)
 	{
 		Server server;
@@ -1748,7 +1771,7 @@ void HTTPTest::testReadsBoundedByTheTimeout()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		client.setTimeout(600ms);
+		client.setTimeout(TRICKLE_TIMEOUT);
 		const Poco::Timestamp start;
 		try
 		{
@@ -1758,7 +1781,7 @@ void HTTPTest::testReadsBoundedByTheTimeout()
 		catch (const Poco::TimeoutException&)
 		{
 		}
-		assertTrue(start.elapsed() < 3 * Poco::Timestamp::resolution());
+		assertTrue(start.elapsed() < NEAR_TIMEOUT);
 	}
 }
 
@@ -1768,7 +1791,7 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 	// The head of an answer that trickles in, a byte every 20 ms, and one
 	// 100 Continue after another: the session reads the head by itself, and
 	// the request still ends near the timeout.
-	const TestHTTPHost::Fault faults[] = {TestHTTPHost::FAULT_TRICKLE_HEAD, TestHTTPHost::FAULT_CONTINUE_FLOOD};
+	constexpr TestHTTPHost::Fault faults[] = {TestHTTPHost::FAULT_TRICKLE_HEAD, TestHTTPHost::FAULT_CONTINUE_FLOOD};
 	for (const TestHTTPHost::Fault fault: faults)
 	{
 		Server server;
@@ -1777,7 +1800,7 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		client.setTimeout(600ms);
+		client.setTimeout(TRICKLE_TIMEOUT);
 		const Poco::Timestamp start;
 		try
 		{
@@ -1787,7 +1810,7 @@ void HTTPTest::testHeadBoundedByTheTimeout()
 		catch (const Poco::TimeoutException&)
 		{
 		}
-		assertTrue(start.elapsed() < 3 * Poco::Timestamp::resolution());
+		assertTrue(start.elapsed() < NEAR_TIMEOUT);
 	}
 }
 
@@ -1812,7 +1835,7 @@ void HTTPTest::testStalledHeadBoundedByTheTimeout()
 	catch (const Poco::TimeoutException&)
 	{
 	}
-	assertTrue(start.elapsed() < 3 * Poco::Timestamp::resolution());
+	assertTrue(start.elapsed() < NEAR_TIMEOUT);
 }
 
 
@@ -1823,7 +1846,7 @@ void HTTPTest::testFramingBoundedByTheTimeout()
 	// session reads each of them in one go, and the request still ends near
 	// the timeout. A body without a length ends with its connection: the end
 	// at the deadline is not the end of the body.
-	const TestHTTPHost::Fault faults[] = {
+	constexpr TestHTTPHost::Fault faults[] = {
 		TestHTTPHost::FAULT_TRICKLE_CHUNK, TestHTTPHost::FAULT_TRICKLE_STREAM, TestHTTPHost::FAULT_TRICKLE_TRAILER, TestHTTPHost::FAULT_TRICKLE_UNSIZED
 	};
 	for (const TestHTTPHost::Fault fault: faults)
@@ -1834,7 +1857,7 @@ void HTTPTest::testFramingBoundedByTheTimeout()
 		host.setFault(fault);
 		host.start();
 		HTTPClient client{Poco::URI(host.url())};
-		client.setTimeout(300ms);
+		client.setTimeout(SHORT_TIMEOUT);
 		const Poco::Clock start;
 		try
 		{
@@ -1844,7 +1867,7 @@ void HTTPTest::testFramingBoundedByTheTimeout()
 		catch (const Poco::TimeoutException&)
 		{
 		}
-		assertTrue(start.elapsed() < 3 * Poco::Clock::resolution());
+		assertTrue(start.elapsed() < NEAR_TIMEOUT);
 	}
 }
 
