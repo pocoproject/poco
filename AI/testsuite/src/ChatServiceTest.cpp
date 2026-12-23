@@ -2863,6 +2863,17 @@ void ChatServiceTest::testSettingsJSON()
 	assertEqual(std::string("x"), ChatSettings::fromJSON(parse("{\"theme\":1,\"providers\":[{\"name\":\"x\",\"hasApiKey\":true}]}")).providers[0].name);
 	// A list may also be one string of comma-separated items.
 	assertTrue(ChatSettings::fromJSON(parse("{\"providers\":[{\"name\":\"x\",\"models\":\"a, b\"}]}")).providers[0].models == std::vector<std::string>({"a", "b"}));
+	// Arrays and objects that a host puts in by value read like the others.
+	Object provider = *parse("{\"name\":\"x\"}");
+	provider.set("servers", *parse("{\"servers\":[\"a\"]}")->getArray("servers"));
+	provider.set("requestMembers", *parse("{\"seed\":1}"));
+	Poco::JSON::Array providers;
+	providers.add(provider);
+	Object::Ptr pByValue = new Object;
+	pByValue->set("providers", providers);
+	const ProviderSettings byValue = ChatSettings::fromJSON(pByValue).providers.at(0);
+	assertTrue(byValue.servers == std::vector<std::string>({"a"}));
+	assertEqual(1, byValue.requestMembers->getValue<int>("seed"));
 
 	const std::string invalid[] = {"{\"providers\":\"x\"}", "{\"providers\":[{\"enabled\":\"yes\"}]}", "{\"providers\":[{\"models\":[1]}]}", "{\"model\":3}", "{\"providers\":[{\"tools\":1}]}", "{\"providers\":[{\"maxTokens\":9999999999}]}", "{\"providers\":[{\"maxTokens\":1.5}]}", "{\"providers\":[{\"requestMembers\":\"x\"}]}", "{\"providers\":[{\"requestMembers\":[]}]}"};
 	for (const std::string& json: invalid)

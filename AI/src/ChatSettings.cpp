@@ -13,6 +13,7 @@
 
 
 #include "Poco/AI/ChatSettings.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
 #include "Poco/StringTokenizer.h"
@@ -72,8 +73,8 @@ namespace
 			result.assign(items.begin(), items.end());
 			return result;
 		}
-		if (!pObject->isArray(name)) throw Poco::DataFormatException("Not an array", name);
-		const Poco::JSON::Array::Ptr pArray = pObject->getArray(name);
+		const Poco::JSON::Array::Ptr pArray = Poco::AI::MCP::Impl::arrayMember(pObject, name);
+		if (pArray.isNull()) throw Poco::DataFormatException("Not an array", name);
 		for (std::size_t i = 0; i < pArray->size(); ++i)
 		{
 			const Poco::Dynamic::Var element = pArray->get(static_cast<unsigned>(i));
@@ -86,7 +87,7 @@ namespace
 
 	[[nodiscard]] Poco::JSON::Object::Ptr objectMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 	{
-		const Poco::JSON::Object::Ptr pMember = pObject->getObject(name);
+		const Poco::JSON::Object::Ptr pMember = Poco::AI::MCP::Impl::objectMember(pObject, name);
 		if (pMember.isNull() && !pObject->get(name).isEmpty()) throw Poco::DataFormatException("Not an object", name);
 		return pMember;
 	}
@@ -221,8 +222,8 @@ ChatSettings ChatSettings::fromJSON(const Poco::JSON::Object::Ptr& pObject)
 	settings.provider = stringMember(pObject, "provider");
 	settings.model = stringMember(pObject, "model");
 	if (!pObject->has("providers") || pObject->get("providers").isEmpty()) return settings;
-	if (!pObject->isArray("providers")) throw Poco::DataFormatException("Not an array", "providers");
-	const Poco::JSON::Array::Ptr pProviders = pObject->getArray("providers");
+	const Poco::JSON::Array::Ptr pProviders = Poco::AI::MCP::Impl::arrayMember(pObject, "providers");
+	if (pProviders.isNull()) throw Poco::DataFormatException("Not an array", "providers");
 	for (std::size_t i = 0; i < pProviders->size(); ++i)
 	{
 		if (!pProviders->isObject(static_cast<unsigned>(i))) throw Poco::DataFormatException("Not an object", "providers");
