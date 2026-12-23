@@ -179,6 +179,7 @@ void HTTPServerConnection::run()
 		}
 		catch (NoMessageException&)
 		{
+			if (requestRead) rethrowException(session);
 			break;
 		}
 		catch (MessageException&)

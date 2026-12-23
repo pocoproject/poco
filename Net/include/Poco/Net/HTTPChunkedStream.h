@@ -20,6 +20,7 @@
 
 #include "Poco/Net/Net.h"
 #include "Poco/Net/HTTPBasicStreamBuf.h"
+#include <exception>
 #include <istream>
 #include <ostream>
 
@@ -102,10 +103,16 @@ class Net_API HTTPChunkedIOS: public virtual std::ios
 public:
 	HTTPChunkedIOS(HTTPSession& session, HTTPChunkedStreamBuf::openmode mode, MessageHeader* pTrailer = nullptr);
 	~HTTPChunkedIOS() override;
+		/// Closes the stream buffer, unless an exception thrown since the
+		/// construction destroys the stream: the body then stays incomplete.
+
 	[[nodiscard]] HTTPChunkedStreamBuf* rdbuf();
 
 protected:
 	HTTPChunkedStreamBuf _buf;
+
+private:
+	const int _uncaughtExceptions {std::uncaught_exceptions()};
 };
 
 
