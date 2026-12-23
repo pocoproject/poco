@@ -271,7 +271,7 @@ inline TestHTTPHost::~TestHTTPHost()
 
 inline void TestHTTPHost::start(const Poco::Net::ServerSocket& socket)
 {
-	if (!_pHttpServer.isNull()) return;
+	if (_pHttpServer != nullptr) return;
 	Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams;
 	pParams->setAutoDecodeHeaders(false);
 	if (_state.fault == FAULT_STALE_KEEP_ALIVE) pParams->setKeepAlive(false);
@@ -283,7 +283,7 @@ inline void TestHTTPHost::start(const Poco::Net::ServerSocket& socket)
 
 inline void TestHTTPHost::stop()
 {
-	if (!_pHttpServer.isNull())
+	if (_pHttpServer != nullptr)
 	{
 		_state.stopping.set();
 		_pHttpServer->stopAll(true);
@@ -437,7 +437,7 @@ inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& r
 	}
 
 	Poco::AI::MCP::HTTP::ServerTransport::Reply reply = _state.transport.answer(_state.server, request, body);
-	if (!reply.message.isNull() && reply.message->isObject("result") && reply.message->getObject("result")->isArray("tools"))
+	if (reply.message != nullptr && reply.message->isObject("result") && reply.message->getObject("result")->isArray("tools"))
 	{
 		// Each reply gets entries of its own.
 		Poco::JSON::Array::Ptr pTools = reply.message->getObject("result")->getArray("tools");
@@ -449,7 +449,7 @@ inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& r
 		}
 	}
 	// The faults below change the reply to a request.
-	if (reply.message.isNull() || !reply.message->has("id"))
+	if (reply.message == nullptr || !reply.message->has("id"))
 	{
 		_state.transport.send(reply, response);
 		return;

@@ -347,7 +347,7 @@ void ToolsTest::testHandlerThrowIsToolError()
 	Server server;
 	buildServer(server);
 	Object::Ptr pResult = result(callTool(server, 1, std::string("boom")));
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertTrue(pResult->getValue<bool>("isError"));
 	assertEqual(std::string("Runtime exception: kaboom"), firstText(pResult));
 
@@ -355,12 +355,12 @@ void ToolsTest::testHandlerThrowIsToolError()
 	// one that is no std::exception and has no text.
 	server.registerTool("standard", "Throws a standard exception.", nullptr, [](const Object::Ptr&) -> ToolResult { throw std::runtime_error("no such table"); });
 	pResult = result(callTool(server, 2, std::string("standard")));
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertTrue(pResult->getValue<bool>("isError"));
 	assertEqual(std::string("no such table"), firstText(pResult));
 	server.registerTool("other", "Throws a number.", nullptr, [](const Object::Ptr&) -> ToolResult { throw 42; });
 	pResult = result(callTool(server, 3, std::string("other")));
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertTrue(pResult->getValue<bool>("isError"));
 	assertEqual(std::string("unknown exception"), firstText(pResult));
 }
@@ -387,7 +387,7 @@ void ToolsTest::testHandlerRefusesCall()
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
 	assertEqual(7, pReply->getValue<int>("id"));
 	assertEqual(std::string("The request state was changed"), pReply->getObject("error")->getValue<std::string>("message"));
-	assertTrue(result(pReply).isNull());
+	assertTrue(result(pReply) == nullptr);
 
 	// An MCPException of another kind, e.g. the error of a server the tool
 	// called itself, is a failure of the tool.

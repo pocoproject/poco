@@ -164,7 +164,7 @@ namespace
 		/// Opens a subscription, which the server must take.
 	{
 		const Server::ListenResult result = server.listen(listenRequest(id, filter), RequestContext(), inbox.sink());
-		if (!result.reply.isNull() || result.subscription == 0) throw Poco::IllegalStateException("The server did not take the subscription");
+		if (result.reply != nullptr || result.subscription == 0) throw Poco::IllegalStateException("The server did not take the subscription");
 		return result.subscription;
 	}
 
@@ -223,7 +223,7 @@ void SubscriptionTest::testListen()
 	const Server::ListenResult result = server.listen(
 		listenRequest(Id(7), "{\"toolsListChanged\":true,\"promptsListChanged\":false,\"resourceSubscriptions\":[\"test://readme\"]}"),
 		RequestContext(), inbox.sink());
-	assertTrue(result.reply.isNull());
+	assertTrue(result.reply == nullptr);
 	assertTrue(!result.full);
 	const Server::SubscriptionHandle subscription = result.subscription;
 	assertTrue(subscription != 0);
@@ -442,7 +442,7 @@ void SubscriptionTest::testSubscriptionLastsUntilClosed()
 					if (!server.subscribed(handle)) ++gone;
 				}
 			});
-		assertTrue(result.reply.isNull());
+		assertTrue(result.reply == nullptr);
 		handles[i] = result.subscription;
 	}
 	server.closeSubscriptions();
@@ -466,7 +466,7 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 		{
 			if (pMessage->optValue<std::string>("method", "") == "notifications/tools/list_changed") found.set();
 		});
-	assertTrue(older.reply.isNull());
+	assertTrue(older.reply == nullptr);
 
 	// A change that happens while the acknowledgement is on its way is not
 	// lost, and comes behind the acknowledgement.
@@ -489,7 +489,7 @@ void SubscriptionTest::testNoChangeMissedAfterAcknowledgement()
 			keep(pMessage);
 		});
 	changer.join();
-	assertTrue(result.reply.isNull());
+	assertTrue(result.reply == nullptr);
 	assertTrue(foundInTime);
 	assertEqual(std::size_t(2), inbox.size());
 	assertEqual(std::string("notifications/subscriptions/acknowledged"), inbox.method(0));
@@ -505,8 +505,8 @@ void SubscriptionTest::testSubscriptionLimit()
 	buildServer(server);
 	Inbox inbox;
 	const Server::ListenResult first = server.listen(listenRequest(Id(1), "{}"), RequestContext(), inbox.sink(), 2);
-	assertTrue(first.reply.isNull());
-	assertTrue(server.listen(listenRequest(Id(2), "{}"), RequestContext(), inbox.sink(), 2).reply.isNull());
+	assertTrue(first.reply == nullptr);
+	assertTrue(server.listen(listenRequest(Id(2), "{}"), RequestContext(), inbox.sink(), 2).reply == nullptr);
 
 	// A transport whose subscriptions each cost it a thread says how many
 	// the server may have: one more is refused, without a word to its sink.
@@ -521,9 +521,9 @@ void SubscriptionTest::testSubscriptionLimit()
 	// One that ends makes room, and a transport without a limit has none.
 	server.unsubscribe(first.subscription);
 	const Server::ListenResult third = server.listen(listenRequest(Id(4), "{}"), RequestContext(), inbox.sink(), 2);
-	assertTrue(third.reply.isNull());
+	assertTrue(third.reply == nullptr);
 	assertTrue(third.subscription != 0);
-	assertTrue(server.listen(listenRequest(Id(5), "{}"), RequestContext(), inbox.sink()).reply.isNull());
+	assertTrue(server.listen(listenRequest(Id(5), "{}"), RequestContext(), inbox.sink()).reply == nullptr);
 	assertEqual(std::size_t(3), server.subscriptionCount());
 
 	// The limit holds for requests that come at once.
@@ -535,7 +535,7 @@ void SubscriptionTest::testSubscriptionLimit()
 		clients.emplace_back([&server, &taken, i]()
 		{
 			const Server::ListenResult result = server.listen(listenRequest(Id(100 + i), "{}"), RequestContext(), [](const Object::Ptr&) {}, 3);
-			if (result.reply.isNull() && result.subscription != 0) ++taken;
+			if (result.reply == nullptr && result.subscription != 0) ++taken;
 		});
 	}
 	for (std::thread& client: clients) client.join();
@@ -614,7 +614,7 @@ void SubscriptionTest::testListenRefused()
 	assertTrue(result(outcome.reply)->isArray("tools"));
 	assertTrue(outcome.subscription == 0);
 	outcome = server.listen(Poco::AI::MCP::Request::makeNotification("notifications/cancelled"), RequestContext(), inbox.sink());
-	assertTrue(outcome.reply.isNull());
+	assertTrue(outcome.reply == nullptr);
 	assertTrue(outcome.subscription == 0);
 
 	// A transport that cannot keep the request open has no such method:
@@ -673,7 +673,7 @@ void SubscriptionTest::testSinkThatThrows()
 		});
 
 	// A sink that fails does not fail the change it was told of.
-	assertTrue(result.reply.isNull());
+	assertTrue(result.reply == nullptr);
 	assertTrue(result.subscription != 0);
 	addTool(server, "second");
 	server.closeSubscriptions();
@@ -785,7 +785,7 @@ void SubscriptionTest::testConcurrentSubscriptions()
 				int own = 0;
 				const Server::ListenResult result = server.listen(listenRequest(Id(i * 1000 + round), "{\"toolsListChanged\":true,\"resourceSubscriptions\":[\"test://readme\"]}"),
 					RequestContext(), [&own](const Object::Ptr&) { ++own; });
-				if (!result.reply.isNull() || result.subscription == 0) return;
+				if (result.reply != nullptr || result.subscription == 0) return;
 				server.unsubscribe(result.subscription);
 				received += own;
 			}

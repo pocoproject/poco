@@ -201,7 +201,7 @@ void ToolRegistryTest::testToolsInOrder()
 	assertEqual(std::string("zeta"), tools[1].name);
 	// A description is optional; a schema too.
 	assertTrue(tools[1].description.empty());
-	assertTrue(tools[1].inputSchema.isNull());
+	assertTrue(tools[1].inputSchema == nullptr);
 	assertTrue(tools[0].inputSchema->isObject("properties"));
 }
 

@@ -369,7 +369,7 @@ void HTTPClient::addHeaders(Poco::Net::HTTPRequest& httpRequest, const Poco::JSO
 	httpRequest.set("Mcp-Method", method);
 
 	const Poco::JSON::Object::Ptr pParams = request->isObject("params") ? request->getObject("params") : Poco::JSON::Object::Ptr();
-	if (pParams.isNull()) return;
+	if (pParams == nullptr) return;
 	const std::string nameKey = method == "resources/read" ? "uri" : "name";
 	if (method == "tools/call" || method == "prompts/get" || method == "resources/read")
 	{

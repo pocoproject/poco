@@ -40,7 +40,7 @@ namespace
 		if (value.type() == typeid(Poco::JSON::Object::Ptr))
 		{
 			const Poco::JSON::Object::Ptr& pObject = value.extract<Poco::JSON::Object::Ptr>();
-			if (pObject.isNull()) return false;
+			if (pObject == nullptr) return false;
 			for (const std::string& key: pObject->getNames())
 			{
 				if (key == "x-mcp-header" || hasAnnotation(pObject->get(key))) return true;
@@ -49,7 +49,7 @@ namespace
 		else if (value.type() == typeid(Poco::JSON::Array::Ptr))
 		{
 			const Poco::JSON::Array::Ptr& pArray = value.extract<Poco::JSON::Array::Ptr>();
-			if (pArray.isNull()) return false;
+			if (pArray == nullptr) return false;
 			for (const auto& element: *pArray)
 			{
 				if (hasAnnotation(element)) return true;
@@ -181,7 +181,7 @@ Poco::JSON::Object::Ptr Tool::toObject() const
 std::vector<Tool::HeaderAnnotation> Tool::headerAnnotations() const
 {
 	std::vector<HeaderAnnotation> found;
-	if (inputSchema.isNull()) return found;
+	if (inputSchema == nullptr) return found;
 	std::vector<std::string> path;
 	std::set<std::string, Poco::CILess> names;
 	collectAnnotations(inputSchema, path, names, found);

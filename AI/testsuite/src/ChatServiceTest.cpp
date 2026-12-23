@@ -3044,7 +3044,7 @@ void ChatServiceTest::testSettingsJSON()
 	assertEqual(std::string("secret"), back.apiKey);
 	// Without request members there is none in the JSON.
 	assertTrue(!entry("ollama", true).toJSON()->has("requestMembers"));
-	assertTrue(ProviderSettings::fromJSON(parse("{\"name\":\"x\",\"requestMembers\":null}")).requestMembers.isNull());
+	assertTrue(ProviderSettings::fromJSON(parse("{\"name\":\"x\",\"requestMembers\":null}")).requestMembers == nullptr);
 	assertTrue(ChatSettings::fromJSON(parse("{\"providers\":[{\"name\":\"x\"}]}")).providers[0].tools);
 	assertTrue(ChatSettings::fromJSON(parse("{}")).providers.empty());
 	// What is not known is ignored.

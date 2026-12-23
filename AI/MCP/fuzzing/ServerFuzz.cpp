@@ -107,7 +107,7 @@ namespace
 				static const RequestStateSigner signer(std::string(RequestStateSigner::KEY_SIZE, 'k'));
 				context.progress(1, 2);
 				const Poco::JSON::Object::Ptr pState = signer.verify(context.requestState, "ask", context);
-				if (context.hasCapability("roots") && context.inputResponse("roots").isNull())
+				if (context.hasCapability("roots") && context.inputResponse("roots") == nullptr)
 				{
 					throw InputRequiredException(InputRequests().listRoots("roots"), signer.sign(new Poco::JSON::Object, "ask", context));
 				}

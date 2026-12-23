@@ -101,7 +101,7 @@ namespace
 		if (value.type() == typeid(Poco::JSON::Object::Ptr))
 		{
 			const Poco::JSON::Object::Ptr& pObject = value.extract<Poco::JSON::Object::Ptr>();
-			if (pObject.isNull()) return value;
+			if (pObject == nullptr) return value;
 			Poco::JSON::Object::Ptr pCopy = new Poco::JSON::Object(Poco::JSON_PRESERVE_KEY_ORDER);
 			for (const std::string& name: pObject->getNames()) pCopy->set(name, copyOf(pObject->get(name)));
 			return pCopy;
@@ -109,7 +109,7 @@ namespace
 		if (value.type() == typeid(Poco::JSON::Array::Ptr))
 		{
 			const Poco::JSON::Array::Ptr& pArray = value.extract<Poco::JSON::Array::Ptr>();
-			if (pArray.isNull()) return value;
+			if (pArray == nullptr) return value;
 			Poco::JSON::Array::Ptr pCopy = new Poco::JSON::Array;
 			for (const auto& element: *pArray) pCopy->add(copyOf(element));
 			return pCopy;
@@ -355,7 +355,7 @@ void ProviderCall::keepSocket()
 
 void ProviderCall::shutdown()
 {
-	if (_pSocket.isNull()) return;
+	if (_pSocket == nullptr) return;
 	_pSocket->abortConnection();
 }
 
@@ -418,7 +418,7 @@ std::vector<std::string> requestModelIds(ProviderCall& call, const std::string& 
 			throw Poco::IOException("The model list of the " + api + " API broke off", call.networkError());
 		}
 		const Poco::JSON::Object::Ptr pRoot = parseObject(text);
-		if (pRoot.isNull() || !pRoot->isArray("data"))
+		if (pRoot == nullptr || !pRoot->isArray("data"))
 		{
 			throw Poco::DataFormatException("The model list is not an object with a data array");
 		}
@@ -454,7 +454,7 @@ FailureCode failureCodeOf(int status, const std::string& body)
 	if (status == Poco::Net::HTTPResponse::HTTP_TOO_MANY_REQUESTS)
 	{
 		const Poco::JSON::Object::Ptr pRoot = parseObject(body);
-		return !pRoot.isNull() && isQuotaError(pRoot->getObject("error")) ? FailureCode::QUOTA_EXCEEDED : FailureCode::RATE_LIMITED;
+		return pRoot != nullptr && isQuotaError(pRoot->getObject("error")) ? FailureCode::QUOTA_EXCEEDED : FailureCode::RATE_LIMITED;
 	}
 	if (status == Poco::Net::HTTPResponse::HTTP_SERVICE_UNAVAILABLE || status == HTTP_OVERLOADED) return FailureCode::OVERLOADED;
 	if (status >= Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR) return FailureCode::SERVER_ERROR;
@@ -464,7 +464,7 @@ FailureCode failureCodeOf(int status, const std::string& body)
 
 bool isQuotaError(const Poco::JSON::Object::Ptr& pError)
 {
-	if (pError.isNull()) return false;
+	if (pError == nullptr) return false;
 	if (stringOf(pError, "type") == "insufficient_quota") return true;
 	const std::string code = stringOf(pError, "code");
 	for (const char* quota: {"insufficient_quota", "credit_balance_exhausted", "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded"})
@@ -534,7 +534,7 @@ Poco::JSON::Object::Ptr parseOrderedObject(const std::string& text)
 
 Poco::Dynamic::Var memberOf(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
 {
-	return pObject.isNull() ? Poco::Dynamic::Var() : pObject->get(key);
+	return pObject == nullptr ? Poco::Dynamic::Var() : pObject->get(key);
 }
 
 
@@ -563,7 +563,7 @@ Poco::UInt64 countOf(const Poco::JSON::Object::Ptr& pObject, const std::string& 
 
 void refuseRequestMembers(const Poco::JSON::Object::Ptr& pMembers, std::initializer_list<const char*> names)
 {
-	if (pMembers.isNull()) return;
+	if (pMembers == nullptr) return;
 	for (const char* name: names)
 	{
 		if (pMembers->has(name)) throw Poco::InvalidArgumentException("The provider builds this request member itself, or cannot work with it", name);
@@ -573,7 +573,7 @@ void refuseRequestMembers(const Poco::JSON::Object::Ptr& pMembers, std::initiali
 
 void mergeMembers(Poco::JSON::Object& body, const Poco::JSON::Object::Ptr& pMembers)
 {
-	if (pMembers.isNull()) return;
+	if (pMembers == nullptr) return;
 	// Copies: stringifying a JSON object writes into it, and calls that run
 	// at once share the object of the settings.
 	for (const std::string& name: pMembers->getNames())
@@ -605,7 +605,7 @@ Poco::JSON::Object::Ptr toolDefinition(const Poco::AI::MCP::Tool& tool, const st
 		// Some servers let a model write nothing but {} for empty properties
 		// alone. That is right only for a tool without a schema.
 		const bool hasRule = pSchema->has("additionalProperties") || pSchema->has("unevaluatedProperties");
-		if (!tool.inputSchema.isNull() && !hasRule) pSchema->set("additionalProperties", true);
+		if (tool.inputSchema != nullptr && !hasRule) pSchema->set("additionalProperties", true);
 	}
 
 	std::string description = tool.description;

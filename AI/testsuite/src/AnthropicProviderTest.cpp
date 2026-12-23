@@ -409,7 +409,7 @@ namespace
 		const bool isError = pResult->optValue<bool>("is_error", false);
 		const Array::Ptr pContent = pResult->getArray("content");
 		bool isEmpty = true;
-		for (unsigned i = 0; !pContent.isNull() && i < pContent->size(); ++i)
+		for (unsigned i = 0; pContent != nullptr && i < pContent->size(); ++i)
 		{
 			const Object::Ptr pBlock = pContent->getObject(i);
 			const bool isText = pBlock->getValue<std::string>("type") == "text";
@@ -1149,7 +1149,7 @@ void AnthropicProviderTest::testCutStream()
 
 	assertTrue(result.stopReason == StopReason::FAILURE);
 	assertTrue(result.toolCalls.empty());
-	assertTrue(result.assistantMessage.isNull());
+	assertTrue(result.assistantMessage == nullptr);
 	assertEqual(1, events.errors());
 	assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
 	// No tool call was reported.
@@ -1378,7 +1378,7 @@ void AnthropicProviderTest::testMalformedToolInput()
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
 	// The turn leaves the call out, so that no call is left without a result.
-	assertTrue(result.assistantMessage.isNull());
+	assertTrue(result.assistantMessage == nullptr);
 }
 
 
@@ -2289,7 +2289,7 @@ void AnthropicProviderTest::testRefusal()
 	Cancellation cancellation;
 	ChatResult result = provider.chat(userRequest("Something"), ContentEventCallback(), cancellation);
 	assertTrue(result.stopReason == StopReason::REFUSAL);
-	assertTrue(result.assistantMessage.isNull());
+	assertTrue(result.assistantMessage == nullptr);
 	assertTrue(result.toolCalls.empty());
 	assertEqual(std::string("Declined by policy."), result.explanation);
 }
@@ -2378,7 +2378,7 @@ void AnthropicProviderTest::testUnknownStopReason()
 		assertTrue(result.stopReason == StopReason::UNKNOWN);
 		assertEqual(std::string(reason), result.stopDetail);
 		assertTrue(result.toolCalls.empty());
-		assertTrue(result.assistantMessage.isNull());
+		assertTrue(result.assistantMessage == nullptr);
 		assertTrue(events.events.empty());
 	}
 }

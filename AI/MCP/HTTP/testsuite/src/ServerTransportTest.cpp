@@ -2227,7 +2227,7 @@ void ServerTransportTest::testSubscriptionClosedByServer()
 	assertEqual(5, pMessage->getValue<int>("id"));
 	assertEqual(std::string("complete"), pMessage->getObject("result")->getValue<std::string>("resultType"));
 	assertEqual(5, pMessage->getObject("result")->getObject("_meta")->getValue<int>(Poco::AI::MCP::META_SUBSCRIPTION_ID));
-	assertTrue(listener.message().isNull());
+	assertTrue(listener.message() == nullptr);
 }
 
 
@@ -2537,7 +2537,7 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	release.set();
 	assertTrue(waitForSubscriptions(server, 0));
 	int received = 0;
-	while (!listener.message().isNull()) ++received;
+	while (listener.message() != nullptr) ++received;
 	assertTrue(received > 0);
 	assertTrue(received < changes);
 

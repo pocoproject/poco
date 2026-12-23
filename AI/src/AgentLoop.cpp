@@ -212,7 +212,7 @@ namespace
 			else if (type == "resource")
 			{
 				const Poco::JSON::Object::Ptr pResource = Poco::AI::MCP::Impl::objectMember(pBlock, "resource");
-				if (!pResource.isNull() && pResource->has("text")) addOwnText(stringOf(pResource, "text"));
+				if (pResource != nullptr && pResource->has("text")) addOwnText(stringOf(pResource, "text"));
 				else addText(leftOut("resource " + stringOf(pResource, "uri"), stringOf(pResource, "mimeType"), stringOf(pResource, "blob").size()));
 			}
 			else if (type == "resource_link")
@@ -226,7 +226,7 @@ namespace
 				}
 				else addText(text);
 			}
-			else if (!pBlock.isNull())
+			else if (pBlock != nullptr)
 			{
 				addText(serializeJSON(pBlock));
 			}

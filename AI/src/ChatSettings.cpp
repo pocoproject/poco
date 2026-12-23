@@ -76,7 +76,7 @@ namespace
 			return result;
 		}
 		const Poco::JSON::Array::Ptr pArray = Poco::AI::MCP::Impl::arrayMember(pObject, name);
-		if (pArray.isNull()) throw Poco::DataFormatException("Not an array", name);
+		if (pArray == nullptr) throw Poco::DataFormatException("Not an array", name);
 		for (std::size_t i = 0; i < pArray->size(); ++i)
 		{
 			const Poco::Dynamic::Var element = pArray->get(static_cast<unsigned>(i));
@@ -90,7 +90,7 @@ namespace
 	[[nodiscard]] Poco::JSON::Object::Ptr objectMember(const Poco::JSON::Object::Ptr& pObject, const std::string& name)
 	{
 		const Poco::JSON::Object::Ptr pMember = Poco::AI::MCP::Impl::objectMember(pObject, name);
-		if (pMember.isNull() && !pObject->get(name).isEmpty()) throw Poco::DataFormatException("Not an object", name);
+		if (pMember == nullptr && !pObject->get(name).isEmpty()) throw Poco::DataFormatException("Not an object", name);
 		return pMember;
 	}
 
@@ -176,7 +176,7 @@ Poco::JSON::Object::Ptr ProviderSettings::toJSON() const
 	pEntry->set("timeout", secondsOf(timeout));
 	pEntry->set("probeTimeout", secondsOf(probeTimeout));
 	pEntry->set("tools", tools);
-	if (!requestMembers.isNull()) pEntry->set("requestMembers", requestMembers);
+	if (requestMembers != nullptr) pEntry->set("requestMembers", requestMembers);
 	pEntry->set("apiKey", apiKey);
 	return pEntry;
 }
@@ -185,7 +185,7 @@ Poco::JSON::Object::Ptr ProviderSettings::toJSON() const
 ProviderSettings ProviderSettings::fromJSON(const Poco::JSON::Object::Ptr& pObject)
 {
 	ProviderSettings entry;
-	if (pObject.isNull()) return entry;
+	if (pObject == nullptr) return entry;
 	entry.name = stringMember(pObject, "name");
 	entry.kind = stringMember(pObject, "kind");
 	entry.enabled = boolMember(pObject, "enabled", entry.enabled);
@@ -220,12 +220,12 @@ Poco::JSON::Object::Ptr ChatSettings::toJSON() const
 ChatSettings ChatSettings::fromJSON(const Poco::JSON::Object::Ptr& pObject)
 {
 	ChatSettings settings;
-	if (pObject.isNull()) return settings;
+	if (pObject == nullptr) return settings;
 	settings.provider = stringMember(pObject, "provider");
 	settings.model = stringMember(pObject, "model");
 	if (!pObject->has("providers") || pObject->get("providers").isEmpty()) return settings;
 	const Poco::JSON::Array::Ptr pProviders = Poco::AI::MCP::Impl::arrayMember(pObject, "providers");
-	if (pProviders.isNull()) throw Poco::DataFormatException("Not an array", "providers");
+	if (pProviders == nullptr) throw Poco::DataFormatException("Not an array", "providers");
 	for (std::size_t i = 0; i < pProviders->size(); ++i)
 	{
 		if (!pProviders->isObject(static_cast<unsigned>(i))) throw Poco::DataFormatException("Not an object", "providers");

@@ -483,7 +483,7 @@ void StreamClientTest::testInputHandlers()
 	});
 	client.setInputHandler("roots", nullptr, [&asked](const std::string& method, const Object::Ptr& pParams)
 	{
-		asked.push_back(method + (pParams.isNull() ? ":no params" : ":params"));
+		asked.push_back(method + (pParams == nullptr ? ":no params" : ":params"));
 		return parse("{\"roots\":[]}");
 	});
 	client.setInputHandler("sampling", nullptr, [&asked](const std::string& method, const Object::Ptr& pParams)

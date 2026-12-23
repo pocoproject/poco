@@ -336,7 +336,7 @@ void MCPHostTest::testResultPassesThrough()
 	(void) mcpHost.registerInto(registry);
 	// The tool keeps its output schema and annotations.
 	const Poco::AI::MCP::Tool registered = registry.tools()[0];
-	assertTrue(!registered.outputSchema.isNull());
+	assertTrue(registered.outputSchema != nullptr);
 	assertTrue(registered.annotations->getValue<bool>("readOnlyHint"));
 	// The result keeps its error flag and structured content.
 	ToolResult result = registry.executeTool("structured", nullptr);

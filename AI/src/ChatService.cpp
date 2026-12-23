@@ -106,7 +106,7 @@ namespace
 		/// Gives the settings an object of request members of their own. Copies
 		/// of settings share this object, and the host may change what it has.
 	{
-		if (settings.requestMembers.isNull()) return;
+		if (settings.requestMembers == nullptr) return;
 		Poco::JSON::Object::Ptr pMembers = new Poco::JSON::Object;
 		mergeMembers(*pMembers, settings.requestMembers);
 		settings.requestMembers = pMembers;
@@ -159,7 +159,7 @@ namespace
 	[[nodiscard]] std::string textOf(const Poco::JSON::Object::Ptr& pObject)
 		/// The JSON text of an object; empty for null.
 	{
-		return pObject.isNull() ? std::string() : serializeJSON(pObject);
+		return pObject == nullptr ? std::string() : serializeJSON(pObject);
 	}
 
 

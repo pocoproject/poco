@@ -93,8 +93,8 @@ namespace
 		/// an error event, which may also be the error itself.
 	{
 		const Object::Ptr pResponse = pEvent->getObject("response");
-		const Object::Ptr pError = pResponse.isNull() ? pEvent->getObject("error") : pResponse->getObject("error");
-		return pError.isNull() ? pEvent : pError;
+		const Object::Ptr pError = pResponse == nullptr ? pEvent->getObject("error") : pResponse->getObject("error");
+		return pError == nullptr ? pEvent : pError;
 	}
 
 
@@ -375,7 +375,7 @@ Object::Ptr OpenAIResponsesProvider::requestBody(const ChatRequest& request, con
 	{
 		const Object::Ptr pMessage = request.messages.getObject(static_cast<unsigned>(i));
 		const Array::Ptr pOutput = stringOf(pMessage, "object") == "response" ? pMessage->getArray("output") : Array::Ptr();
-		if (pOutput.isNull())
+		if (pOutput == nullptr)
 		{
 			pInput->add(request.messages.get(static_cast<unsigned>(i)));
 			continue;

@@ -394,7 +394,7 @@ namespace
 		else if (method == "resources/read") key = "uri";
 		else return std::string();
 
-		const Poco::Dynamic::Var name = pParams.isNull() ? Poco::Dynamic::Var() : pParams->get(key);
+		const Poco::Dynamic::Var name = pParams == nullptr ? Poco::Dynamic::Var() : pParams->get(key);
 		std::string received;
 		if (!header(request, NAME_HEADER, received))
 		{
@@ -419,9 +419,9 @@ namespace
 		/// without a value has no header: one that is sent is a mismatch. So
 		/// is a value that no header can carry.
 	{
-		if (pParams.isNull() || !pParams->get("name").isString()) return std::string();
+		if (pParams == nullptr || !pParams->get("name").isString()) return std::string();
 		const std::optional<Tool> tool = server.findTool(pParams->getValue<std::string>("name"));
-		if (!tool || tool->inputSchema.isNull()) return std::string();
+		if (!tool || tool->inputSchema == nullptr) return std::string();
 
 		std::vector<Tool::HeaderAnnotation> annotations;
 		try
@@ -482,8 +482,8 @@ namespace
 
 		const std::string& methodName = method.extract<std::string>();
 		const Poco::JSON::Object::Ptr pParams = pMessage->isObject("params") ? pMessage->getObject("params") : Poco::JSON::Object::Ptr();
-		const Poco::JSON::Object::Ptr pMeta = (!pParams.isNull() && pParams->isObject("_meta")) ? pParams->getObject("_meta") : Poco::JSON::Object::Ptr();
-		const Poco::Dynamic::Var revision = pMeta.isNull() ? Poco::Dynamic::Var() : pMeta->get(META_PROTOCOL_VERSION);
+		const Poco::JSON::Object::Ptr pMeta = (pParams != nullptr && pParams->isObject("_meta")) ? pParams->getObject("_meta") : Poco::JSON::Object::Ptr();
+		const Poco::Dynamic::Var revision = pMeta == nullptr ? Poco::Dynamic::Var() : pMeta->get(META_PROTOCOL_VERSION);
 
 		// One field of each: an intermediary that routes on another of
 		// several, or on all of them joined, would see another request.
@@ -591,7 +591,7 @@ bool ServerTransport::EventStream::failed() const
 
 void ServerTransport::EventStream::send(const Poco::JSON::Object::Ptr& pMessage)
 {
-	if (pMessage.isNull()) return;
+	if (pMessage == nullptr) return;
 	std::string failure;
 	const std::optional<std::string> json = toJSON(pMessage, failure);
 	if (json.has_value()) sendText(*json);
@@ -898,7 +898,7 @@ void ServerTransport::send(const Reply& reply, Poco::Net::HTTPServerResponse& re
 	{
 		response.set(header.first, header.second);
 	}
-	if (sent.message.isNull())
+	if (sent.message == nullptr)
 	{
 		response.setContentLength(0);
 		response.send();
@@ -934,7 +934,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 	}
 	if (stream.opened())
 	{
-		if (!reply.message.isNull()) stream.sendText(bodyOf(reply));
+		if (reply.message != nullptr) stream.sendText(bodyOf(reply));
 		return;
 	}
 	try
@@ -1123,7 +1123,7 @@ ServerTransport::Reply ServerTransport::dispatchMessage(Server& server, const Po
 	{
 		reply.message = server.handle(pMessage, handled);
 	}
-	if (reply.message.isNull())
+	if (reply.message == nullptr)
 	{
 		reply.status = Poco::Net::HTTPResponse::HTTP_ACCEPTED;
 		return reply;
@@ -1159,7 +1159,7 @@ ServerTransport::Reply ServerTransport::failed(const std::string& what, const Id
 
 std::string ServerTransport::bodyOf(Reply& reply) const
 {
-	if (reply.message.isNull()) return std::string();
+	if (reply.message == nullptr) return std::string();
 	std::string failure;
 	std::optional<std::string> body = toJSON(reply.message, failure);
 	if (body.has_value()) return std::move(*body);

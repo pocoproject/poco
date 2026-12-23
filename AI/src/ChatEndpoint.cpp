@@ -526,7 +526,7 @@ namespace
 
 	Poco::Dynamic::Var TurnReader::asVar() const
 	{
-		return _pRequest.isNull() ? Poco::Dynamic::Var() : Poco::Dynamic::Var(_pRequest);
+		return _pRequest == nullptr ? Poco::Dynamic::Var() : Poco::Dynamic::Var(_pRequest);
 	}
 
 
@@ -796,7 +796,7 @@ void ChatEndpoint::stream(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTP
 	needsMethod(request, Poco::Net::HTTPRequest::HTTP_POST);
 	const Poco::JSON::Object::Ptr pRequest = parseTurn(readJSON(request, _params.maxChatBodySize));
 	Poco::JSON::Array::Ptr pConversation = pRequest->getArray("messages");
-	if (pConversation.isNull() || pConversation->size() == 0)
+	if (pConversation == nullptr || pConversation->size() == 0)
 	{
 		throw Refusal("the request has no messages", Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 	}
@@ -1023,7 +1023,7 @@ void ChatEndpoint::key(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPSer
 Poco::JSON::Object::Ptr ChatEndpoint::readObject(Poco::Net::HTTPServerRequest& request, std::size_t maxSize) const
 {
 	const Poco::JSON::Object::Ptr pObject = Poco::AI::MCP::HTTP::Impl::parseObject(readJSON(request, maxSize));
-	if (pObject.isNull())
+	if (pObject == nullptr)
 	{
 		throw Refusal(NO_OBJECT, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 	}

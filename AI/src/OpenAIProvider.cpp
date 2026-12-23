@@ -146,7 +146,7 @@ namespace
 		if (piece.id.empty() && !Poco::trimLeft(piece.arguments).starts_with('{')) return false;
 		// Most pieces do not end the object: the text is not parsed for them.
 		const std::string::size_type end = call.arguments.find_last_not_of(" \t\r\n");
-		return end != std::string::npos && call.arguments[end] == '}' && !parseObject(call.arguments).isNull();
+		return end != std::string::npos && call.arguments[end] == '}' && parseObject(call.arguments) != nullptr;
 	}
 
 
@@ -177,8 +177,8 @@ namespace
 			const Poco::Dynamic::Var text = memberOf(pDelta, name);
 			if (text.isString()) reasoning[name] += text.extract<std::string>();
 		}
-		const Array::Ptr pDetails = pDelta.isNull() ? Array::Ptr() : pDelta->getArray("reasoning_details");
-		if (pDetails.isNull()) return;
+		const Array::Ptr pDetails = pDelta == nullptr ? Array::Ptr() : pDelta->getArray("reasoning_details");
+		if (pDetails == nullptr) return;
 		for (const Poco::Dynamic::Var& detail: *pDetails) details.add(detail);
 	}
 }
@@ -309,25 +309,25 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 				break;
 			}
 			const Object::Ptr pChunk = parseOrderedObject(event.data);
-			if (pChunk.isNull()) continue;
+			if (pChunk == nullptr) continue;
 			if (pChunk->has("error") && !pChunk->isNull("error"))
 			{
 				// An error after the 200, as vLLM and llama.cpp send it; a
 				// gateway may send a null one with every chunk.
 				const Object::Ptr pError = pChunk->getObject("error");
-				reportFailure(onEvent, FailureCode::STREAM_ERROR, "OpenAI stream error: " + (pError.isNull() ? pChunk->get("error").toString() : errorText(pError)), &call.response());
+				reportFailure(onEvent, FailureCode::STREAM_ERROR, "OpenAI stream error: " + (pError == nullptr ? pChunk->get("error").toString() : errorText(pError)), &call.response());
 				return failed();
 			}
 			const Object::Ptr pUsage = pChunk->getObject("usage");
-			if (!pUsage.isNull())
+			if (pUsage != nullptr)
 			{
 				result.usage.inputTokens = countOf(pUsage, "prompt_tokens");
 				result.usage.outputTokens = countOf(pUsage, "completion_tokens");
 				result.usage.cachedInputTokens = countOf(pUsage->getObject("prompt_tokens_details"), "cached_tokens");
 			}
 			const Array::Ptr pChoices = pChunk->getArray("choices");
-			const Object::Ptr pChoice = (pChoices.isNull() || pChoices->size() == 0) ? Object::Ptr() : pChoices->getObject(0);
-			if (pChoice.isNull()) continue;
+			const Object::Ptr pChoice = (pChoices == nullptr || pChoices->size() == 0) ? Object::Ptr() : pChoices->getObject(0);
+			if (pChoice == nullptr) continue;
 
 			const Object::Ptr pDelta = pChoice->getObject("delta");
 			const std::string text = stringOf(pDelta, "content");
@@ -343,11 +343,11 @@ ChatResult OpenAIProvider::chat(const ChatRequest& request, const ContentEventCa
 			}
 			refusal += stringOf(pDelta, "refusal");
 			addReasoning(pDelta, reasoning, *pReasoningDetails);
-			const Array::Ptr pToolCalls = pDelta.isNull() ? Array::Ptr() : pDelta->getArray("tool_calls");
-			for (std::size_t i = 0; !pToolCalls.isNull() && i < pToolCalls->size(); ++i)
+			const Array::Ptr pToolCalls = pDelta == nullptr ? Array::Ptr() : pDelta->getArray("tool_calls");
+			for (std::size_t i = 0; pToolCalls != nullptr && i < pToolCalls->size(); ++i)
 			{
 				const Object::Ptr pToolCall = pToolCalls->getObject(static_cast<unsigned>(i));
-				if (!pToolCall.isNull()) addPiece(pieceOf(pToolCall), toolCalls);
+				if (pToolCall != nullptr) addPiece(pieceOf(pToolCall), toolCalls);
 			}
 			const std::string finishReason = stringOf(pChoice, "finish_reason");
 			if (!finishReason.empty())
@@ -481,10 +481,10 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 	// The vectors of many texts have more values than a message may have.
 	constexpr std::size_t NO_LIMIT = 0;
 	const Object::Ptr pRoot = parseObject(text, NO_LIMIT);
-	const Array::Ptr pData = pRoot.isNull() ? Array::Ptr() : pRoot->getArray("data");
-	if (pData.isNull() || pData->size() != texts.size())
+	const Array::Ptr pData = pRoot == nullptr ? Array::Ptr() : pRoot->getArray("data");
+	if (pData == nullptr || pData->size() != texts.size())
 	{
-		throw Poco::DataFormatException(Poco::format("embeddings response has %z vectors for %z inputs", std::size_t(pData.isNull() ? 0 : pData->size()), texts.size()));
+		throw Poco::DataFormatException(Poco::format("embeddings response has %z vectors for %z inputs", std::size_t(pData == nullptr ? 0 : pData->size()), texts.size()));
 	}
 	try
 	{
@@ -493,11 +493,11 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 		for (std::size_t i = 0; i < pData->size(); ++i)
 		{
 			const Object::Ptr pEntry = pData->getObject(static_cast<unsigned>(i));
-			if (pEntry.isNull()) throw Poco::DataFormatException("embeddings response entry is not an object");
+			if (pEntry == nullptr) throw Poco::DataFormatException("embeddings response entry is not an object");
 			const std::size_t index = pEntry->optValue<std::size_t>("index", i);
 			if (index >= result.size()) throw Poco::DataFormatException("embeddings response index out of range");
 			const Array::Ptr pVector = pEntry->getArray("embedding");
-			if (pVector.isNull() || pVector->size() == 0) throw Poco::DataFormatException("embeddings response entry has no embedding");
+			if (pVector == nullptr || pVector->size() == 0) throw Poco::DataFormatException("embeddings response entry has no embedding");
 			std::vector<float>& out = result[index];
 			if (!out.empty()) throw Poco::DataFormatException(Poco::format("embeddings response repeats index %z", index));
 			out.reserve(pVector->size());

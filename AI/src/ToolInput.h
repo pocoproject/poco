@@ -50,7 +50,7 @@ namespace Poco::AI {
 		Poco::JSON::Parser parser(new Poco::JSON::ParseHandler(true));
 		parser.setValueLimit(Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES);
 		const Poco::Dynamic::Var parsed = parser.parse(text);
-		if (parsed.type() != typeid(Poco::JSON::Object::Ptr) || parsed.extract<Poco::JSON::Object::Ptr>().isNull()) return false;
+		if (parsed.type() != typeid(Poco::JSON::Object::Ptr) || parsed.extract<Poco::JSON::Object::Ptr>() == nullptr) return false;
 		pInput = parsed.extract<Poco::JSON::Object::Ptr>();
 		return true;
 	}

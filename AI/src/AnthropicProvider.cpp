@@ -117,8 +117,8 @@ namespace
 			result.stopDetail = stopReason;
 			result.stopReason = stopReasonOf(stopReason);
 		}
-		const Object::Ptr pDetails = pDelta.isNull() ? Object::Ptr() : pDelta->getObject("stop_details");
-		if (!pDetails.isNull()) result.explanation = stringOf(pDetails, "explanation");
+		const Object::Ptr pDetails = pDelta == nullptr ? Object::Ptr() : pDelta->getObject("stop_details");
+		if (pDetails != nullptr) result.explanation = stringOf(pDetails, "explanation");
 		addUsage(pEvent->getObject("usage"), input, result.usage);
 	}
 
@@ -135,7 +135,7 @@ namespace
 		/// A copy of an object with the same members, in their order.
 	{
 		Object::Ptr pCopy = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
-		if (!pObject.isNull())
+		if (pObject != nullptr)
 		{
 			for (const std::string& name: pObject->getNames()) pCopy->set(name, pObject->get(name));
 		}
@@ -163,7 +163,7 @@ namespace
 		{
 			if (blank(block.text)) return Object::Ptr();
 			pBlock->set("text", block.text);
-			if (!block.pCitations.isNull()) pBlock->set("citations", block.pCitations);
+			if (block.pCitations != nullptr) pBlock->set("citations", block.pCitations);
 		}
 		else if (block.type == "thinking")
 		{
@@ -171,7 +171,7 @@ namespace
 			pBlock->set("thinking", block.text);
 			pBlock->set("signature", block.signature);
 		}
-		else if (!pInput.isNull())
+		else if (pInput != nullptr)
 		{
 			pBlock->set("input", pInput);
 		}
@@ -190,7 +190,7 @@ namespace
 		if (pMessages->size() == 0) return pMessages;
 		const unsigned last = static_cast<unsigned>(pMessages->size() - 1);
 		const Object::Ptr pLast = pMessages->getObject(last);
-		if (pLast.isNull()) return pMessages;
+		if (pLast == nullptr) return pMessages;
 		Array::Ptr pContent = new Array;
 		const Poco::Dynamic::Var content = pLast->get("content");
 		if (content.isString())
@@ -200,7 +200,7 @@ namespace
 			pText->set("text", content.extract<std::string>());
 			pContent->add(pText);
 		}
-		else if (const Array::Ptr pBlocks = Poco::AI::MCP::Impl::arrayMember(pLast, "content"); !pBlocks.isNull())
+		else if (const Array::Ptr pBlocks = Poco::AI::MCP::Impl::arrayMember(pLast, "content"); pBlocks != nullptr)
 		{
 			for (const auto& block: *pBlocks) pContent->add(block);
 		}
@@ -209,7 +209,7 @@ namespace
 		const Object::Ptr pBlock = pContent->getObject(lastBlock);
 		const std::string type = stringOf(pBlock, "type");
 		// Thinking blocks take no marker, nor does an empty text block.
-		if (pBlock.isNull() || type == "thinking" || type == "redacted_thinking" || (type == "text" && stringOf(pBlock, "text").empty()))
+		if (pBlock == nullptr || type == "thinking" || type == "redacted_thinking" || (type == "text" && stringOf(pBlock, "text").empty()))
 		{
 			return pMessages;
 		}
@@ -413,7 +413,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 			if (type == "message_start")
 			{
 				const Object::Ptr pMessage = pEvent->getObject("message");
-				addUsage(pMessage.isNull() ? Object::Ptr() : pMessage->getObject("usage"), input, result.usage);
+				addUsage(pMessage == nullptr ? Object::Ptr() : pMessage->getObject("usage"), input, result.usage);
 			}
 			else if (type == "content_block_start")
 			{
@@ -423,7 +423,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				block.type = stringOf(pBlock, "type");
 				block.signature = stringOf(pBlock, "signature");
 				block.text = block.type == "thinking" ? stringOf(pBlock, "thinking") : stringOf(pBlock, "text");
-				if (!pBlock.isNull() && pBlock->isArray("citations"))
+				if (pBlock != nullptr && pBlock->isArray("citations"))
 				{
 					block.pCitations = new Array(*pBlock->getArray("citations"));
 				}
@@ -460,10 +460,10 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				}
 				else if (deltaType == "citations_delta")
 				{
-					if (block.pCitations.isNull()) block.pCitations = new Array;
+					if (block.pCitations == nullptr) block.pCitations = new Array;
 					block.pCitations->add(pDelta->get("citation"));
 				}
-				else if (deltaType == "compaction_delta" && !block.pStart.isNull())
+				else if (deltaType == "compaction_delta" && block.pStart != nullptr)
 				{
 					// The members the start event left null. The type of the
 					// delta does not stay: blockObject() sets that of the block.
@@ -523,7 +523,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 				}
 			}
 			const Object::Ptr pBlock = blockObject(block, pInput);
-			if (pBlock.isNull()) continue;
+			if (pBlock == nullptr) continue;
 			pContent->add(pBlock);
 			if (block.type == "tool_use")
 			{
@@ -590,7 +590,7 @@ void AnthropicProvider::appendToolResult(Array& messages, const std::string& too
 	{
 		const Object::Ptr pLast = messages.getObject(static_cast<unsigned>(messages.size() - 1));
 		Array::Ptr pLastContent = stringOf(pLast, "role") == "user" ? pLast->getArray("content") : Array::Ptr();
-		if (!pLastContent.isNull() && pLastContent->size() > 0 && stringOf(pLastContent->getObject(0), "type") == "tool_result")
+		if (pLastContent != nullptr && pLastContent->size() > 0 && stringOf(pLastContent->getObject(0), "type") == "tool_result")
 		{
 			pLastContent->add(pToolResult);
 			return;

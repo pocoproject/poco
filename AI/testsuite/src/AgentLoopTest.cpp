@@ -659,7 +659,7 @@ void AgentLoopTest::testApprover()
 	AgentLoop loop(pProvider, registry);
 	loop.setApprover([](const ToolCall&, const Poco::AI::MCP::Tool& tool)
 	{
-		return tool.annotations.isNull() || !tool.annotations->optValue<bool>("destructiveHint", false);
+		return tool.annotations == nullptr || !tool.annotations->optValue<bool>("destructiveHint", false);
 	});
 	Array conversation = userTurn("go");
 	Recorder recorder;

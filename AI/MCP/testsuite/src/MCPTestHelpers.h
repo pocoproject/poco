@@ -79,7 +79,7 @@ inline Poco::JSON::Object::Ptr holdByValue(Poco::JSON::Object::Ptr pObject, cons
 [[nodiscard]] inline int errorCode(const Poco::JSON::Object::Ptr& pReply)
 	/// The code of an error reply; 0 for a reply that is not an error.
 {
-	if (pReply.isNull() || !pReply->isObject("error")) return 0;
+	if (pReply == nullptr || !pReply->isObject("error")) return 0;
 	return pReply->getObject("error")->getValue<int>("code");
 }
 
@@ -87,7 +87,7 @@ inline Poco::JSON::Object::Ptr holdByValue(Poco::JSON::Object::Ptr pObject, cons
 [[nodiscard]] inline Poco::JSON::Object::Ptr result(const Poco::JSON::Object::Ptr& pReply)
 	/// The result object of a reply, or null.
 {
-	if (pReply.isNull() || !pReply->isObject("result")) return Poco::JSON::Object::Ptr();
+	if (pReply == nullptr || !pReply->isObject("result")) return Poco::JSON::Object::Ptr();
 	return pReply->getObject("result");
 }
 

@@ -264,14 +264,14 @@ void EnvelopeTest::testReadMessage()
 {
 	std::istringstream in("\n  \r\n{\"a\":1}\r\n{\"b\":2}");
 	Object::Ptr pFirst = Poco::AI::MCP::readMessage(in);
-	assertTrue(!pFirst.isNull());
+	assertTrue(pFirst != nullptr);
 	assertEqual(1, pFirst->getValue<int>("a"));
 	// The last line needs no newline.
 	Object::Ptr pSecond = Poco::AI::MCP::readMessage(in);
-	assertTrue(!pSecond.isNull());
+	assertTrue(pSecond != nullptr);
 	assertEqual(2, pSecond->getValue<int>("b"));
-	assertTrue(Poco::AI::MCP::readMessage(in).isNull());
-	assertTrue(Poco::AI::MCP::readMessage(in).isNull());
+	assertTrue(Poco::AI::MCP::readMessage(in) == nullptr);
+	assertTrue(Poco::AI::MCP::readMessage(in) == nullptr);
 }
 
 
@@ -281,7 +281,7 @@ void EnvelopeTest::testReadMessageLimit()
 	std::istringstream in(std::string("{\"long\":\"") + std::string(100, 'x') + "\"}\n{\"short\":1}\n");
 	assertEqual(static_cast<int>(ErrorCode::INVALID_REQUEST), readError(in, 64));
 	Object::Ptr pNext = Poco::AI::MCP::readMessage(in, 64);
-	assertTrue(!pNext.isNull());
+	assertTrue(pNext != nullptr);
 	assertEqual(1, pNext->getValue<int>("short"));
 
 	// A line of exactly the limit is read, one byte more is refused: the
@@ -289,7 +289,7 @@ void EnvelopeTest::testReadMessageLimit()
 	const std::string atLimit = std::string("{\"k\":\"") + std::string(56, 'x') + "\"}";
 	assertEqual(64u, static_cast<unsigned>(atLimit.size()));
 	std::istringstream exact(atLimit + "\n");
-	assertTrue(!Poco::AI::MCP::readMessage(exact, 64).isNull());
+	assertTrue(Poco::AI::MCP::readMessage(exact, 64) != nullptr);
 	std::istringstream over(std::string("{\"k\":\"") + std::string(57, 'x') + "\"}\n{\"after\":1}\n");
 	try
 	{

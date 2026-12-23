@@ -123,7 +123,7 @@ void DiscoverTest::testDiscover()
 	Object::Ptr pReply = server.handle(request(Id(1), "server/discover"));
 	assertEqual(1, pReply->getValue<int>("id"));
 	Object::Ptr pResult = result(pReply);
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertEqual(std::string("complete"), pResult->getValue<std::string>("resultType"));
 	Array::Ptr pVersions = pResult->getArray("supportedVersions");
 	assertEqual(1u, static_cast<unsigned>(pVersions->size()));
@@ -209,7 +209,7 @@ void DiscoverTest::testServerInfoOnEveryResult()
 	for (const char* method: methods)
 	{
 		pResult = result(server.handle(request(Id(id++), method)));
-		assertTrue(!pResult.isNull());
+		assertTrue(pResult != nullptr);
 		assertEqual(std::string("complete"), pResult->getValue<std::string>("resultType"));
 		assertEqual(std::string("everywhere"), pResult->getObject("_meta")->getObject(Poco::AI::MCP::META_SERVER_INFO)->getValue<std::string>("name"));
 	}
@@ -411,7 +411,7 @@ void DiscoverTest::testInvalidIds()
 	for (const char* text: requests)
 	{
 		Object::Ptr pReply = server.handle(parse(text));
-		assertTrue(!pReply.isNull());
+		assertTrue(pReply != nullptr);
 		assertEqual(code(ErrorCode::INVALID_REQUEST), errorCode(pReply));
 		assertTrue(!pReply->has("id"));
 	}
@@ -429,9 +429,9 @@ void DiscoverTest::testNotificationsGetNoReply()
 
 	Object::Ptr pParams = new Object;
 	pParams->set("requestId", 5);
-	assertTrue(server.handle(Request::makeNotification("notifications/cancelled", pParams)).isNull());
-	assertTrue(server.handle(Request::makeNotification("notifications/initialized")).isNull());
-	assertTrue(server.handle(Request::makeNotification("anything/else")).isNull());
+	assertTrue(server.handle(Request::makeNotification("notifications/cancelled", pParams)) == nullptr);
+	assertTrue(server.handle(Request::makeNotification("notifications/initialized")) == nullptr);
+	assertTrue(server.handle(Request::makeNotification("anything/else")) == nullptr);
 	// A message without an id that is not a valid notification is an
 	// invalid request, answered without an id.
 	constexpr const char* malformed[] = {
@@ -443,7 +443,7 @@ void DiscoverTest::testNotificationsGetNoReply()
 	for (const char* text: malformed)
 	{
 		Object::Ptr pReply = server.handle(parse(text));
-		assertTrue(!pReply.isNull());
+		assertTrue(pReply != nullptr);
 		assertEqual(code(ErrorCode::INVALID_REQUEST), errorCode(pReply));
 		assertTrue(!pReply->has("id"));
 	}
@@ -488,11 +488,11 @@ void DiscoverTest::testUnadvertisedCapabilities()
 	pCapabilities = result(server.handle(request(Id(7), "server/discover")))->getObject("capabilities");
 	assertTrue(pCapabilities->has("resources"));
 	assertTrue(pCapabilities->has("prompts"));
-	assertTrue(!result(server.handle(request(Id(8), "resources/list"))).isNull());
-	assertTrue(!result(server.handle(request(Id(9), "resources/templates/list"))).isNull());
-	assertTrue(!result(server.handle(request(Id(10), "resources/read", pRead))).isNull());
-	assertTrue(!result(server.handle(request(Id(11), "prompts/list"))).isNull());
-	assertTrue(!result(server.handle(request(Id(12), "prompts/get", pGet))).isNull());
+	assertTrue(result(server.handle(request(Id(8), "resources/list"))) != nullptr);
+	assertTrue(result(server.handle(request(Id(9), "resources/templates/list"))) != nullptr);
+	assertTrue(result(server.handle(request(Id(10), "resources/read", pRead))) != nullptr);
+	assertTrue(result(server.handle(request(Id(11), "prompts/list"))) != nullptr);
+	assertTrue(result(server.handle(request(Id(12), "prompts/get", pGet))) != nullptr);
 }
 
 
@@ -527,7 +527,7 @@ void DiscoverTest::testContextFromMeta()
 	assertTrue(seen.identity.authenticated);
 	assertEqual(std::string(Poco::AI::MCP::PROTOCOL_VERSION), seen.protocolVersion);
 	assertEqual(std::string("caller"), seen.clientInfo.name);
-	assertTrue(!seen.clientCapabilities.isNull());
+	assertTrue(seen.clientCapabilities != nullptr);
 	assertTrue(seen.clientCapabilities->has("elicitation"));
 }
 

@@ -90,7 +90,7 @@ namespace
 		addTool(server, "greet", [](const Object::Ptr&, const RequestContext& context)
 		{
 			const Object::Ptr pAnswer = context.inputResponse("user_name");
-			if (pAnswer.isNull() || context.requestState != "asked")
+			if (pAnswer == nullptr || context.requestState != "asked")
 			{
 				throw InputRequiredException(InputRequests().elicit("user_name", "What is your name?", nameForm()), "asked");
 			}
@@ -257,7 +257,7 @@ void InputRequiredTest::testInputRequestsMoved()
 	assertEqual(std::size_t(1), moved.toObject()->size());
 	assertTrue(requests.empty());
 	assertEqual(std::size_t(0), requests.toObject()->size());
-	assertTrue(requests.missingCapabilities(nullptr).isNull());
+	assertTrue(requests.missingCapabilities(nullptr) == nullptr);
 	assertTrue(InputRequests(requests).empty());
 	requests.listRoots("there");
 	assertEqual(std::size_t(1), requests.toObject()->size());
@@ -276,8 +276,8 @@ void InputRequiredTest::testInputRequestsMoved()
 void InputRequiredTest::testMissingCapabilities()
 {
 	// No request needs no capability.
-	assertTrue(InputRequests().missingCapabilities(nullptr).isNull());
-	assertTrue(InputRequests().missingCapabilities(new Object).isNull());
+	assertTrue(InputRequests().missingCapabilities(nullptr) == nullptr);
+	assertTrue(InputRequests().missingCapabilities(new Object) == nullptr);
 
 	InputRequests requests;
 	requests.elicit("who", "Who are you?", nameForm()).listRoots("where").sample("what", parse("{\"messages\":[],\"maxTokens\":10}"));
@@ -299,7 +299,7 @@ void InputRequiredTest::testMissingCapabilities()
 	pMissing = requests.missingCapabilities(parse("{\"elicitation\":{},\"roots\":{\"listChanged\":true},\"sampling\":true}"));
 	assertEqual(std::size_t(1), pMissing->size());
 	assertTrue(pMissing->isObject("sampling"));
-	assertTrue(requests.missingCapabilities(parse("{\"elicitation\":{\"form\":{}},\"roots\":{},\"sampling\":{}}")).isNull());
+	assertTrue(requests.missingCapabilities(parse("{\"elicitation\":{\"form\":{}},\"roots\":{},\"sampling\":{}}")) == nullptr);
 
 	// An elicitation needs its mode: a client that declares elicitation
 	// without a mode takes forms only, one that declares the url mode alone
@@ -308,10 +308,10 @@ void InputRequiredTest::testMissingCapabilities()
 	form.elicit("who", "Who are you?", nameForm());
 	InputRequests url;
 	url.add("login", "elicitation/create", parse("{\"mode\":\"url\",\"message\":\"Sign in\",\"url\":\"https://example.com/login\"}"));
-	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{}}")).isNull());
-	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{\"form\":{},\"url\":{}}}")).isNull());
+	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{}}")) == nullptr);
+	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{\"form\":{},\"url\":{}}}")) == nullptr);
 	assertTrue(form.missingCapabilities(parse("{\"elicitation\":{\"url\":{}}}"))->getObject("elicitation")->isObject("form"));
-	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{\"url\":{}}}")).isNull());
+	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{\"url\":{}}}")) == nullptr);
 	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{}}"))->getObject("elicitation")->isObject("url"));
 	assertTrue(url.missingCapabilities(parse("{\"elicitation\":{\"form\":{}}}"))->getObject("elicitation")->isObject("url"));
 	assertTrue(url.missingCapabilities(parse("{}"))->getObject("elicitation")->isObject("url"));
@@ -321,36 +321,36 @@ void InputRequiredTest::testMissingCapabilities()
 	tools.sample("what", parse("{\"messages\":[],\"maxTokens\":10,\"tools\":[]}"));
 	InputRequests choice;
 	choice.sample("what", parse("{\"messages\":[],\"maxTokens\":10,\"toolChoice\":{\"mode\":\"auto\"}}"));
-	assertTrue(tools.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")).isNull());
+	assertTrue(tools.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")) == nullptr);
 	assertTrue(tools.missingCapabilities(parse("{\"sampling\":{}}"))->getObject("sampling")->isObject("tools"));
 	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{}}"))->getObject("sampling")->isObject("tools"));
-	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")).isNull());
+	assertTrue(choice.missingCapabilities(parse("{\"sampling\":{\"tools\":{}}}")) == nullptr);
 
 	// A capability that an application holds by value is declared as well,
 	// as RequestContext::hasCapability() has it.
 	RequestContext context;
 	context.clientCapabilities = holdByValue(parse("{\"sampling\":{\"tools\":{}}}"), "sampling");
 	assertTrue(context.hasCapability("sampling"));
-	assertTrue(tools.missingCapabilities(context.clientCapabilities).isNull());
+	assertTrue(tools.missingCapabilities(context.clientCapabilities) == nullptr);
 }
 
 
 void InputRequiredTest::testInputResponse()
 {
 	RequestContext context;
-	assertTrue(context.inputResponse("user_name").isNull());
+	assertTrue(context.inputResponse("user_name") == nullptr);
 
 	context.inputResponses = parse("{\"user_name\":{\"action\":\"accept\",\"content\":{\"name\":\"Ada\"}},\"other\":7}");
 	assertTrue(context.inputResponse("user_name") == context.inputResponses->getObject("user_name"));
-	assertTrue(context.inputResponse("other").isNull());
-	assertTrue(context.inputResponse("missing").isNull());
+	assertTrue(context.inputResponse("other") == nullptr);
+	assertTrue(context.inputResponse("missing") == nullptr);
 
 	// An application that calls a handler itself can hold an answer, and
 	// what is in it, by value: that is an answer too.
 	holdByValue(context.inputResponses->getObject("user_name"), "content");
 	holdByValue(context.inputResponses, "user_name");
 	const Object::Ptr pAnswer = context.inputResponse("user_name");
-	assertFalse(pAnswer.isNull());
+	assertTrue(pAnswer != nullptr);
 	assertEqual(std::string("accept"), pAnswer->getValue<std::string>("action"));
 	assertEqual(std::string("Ada"), pAnswer->getObject("content")->getValue<std::string>("name"));
 }
@@ -364,7 +364,7 @@ void InputRequiredTest::testToolAsksForInput()
 	// The first round: the tool asks, and the result says so.
 	Object::Ptr pReply = server.handle(declare(call("greet"), "elicitation"));
 	Object::Ptr pResult = result(pReply);
-	assertTrue(!pResult.isNull());
+	assertTrue(pResult != nullptr);
 	assertEqual(std::string("input_required"), pResult->getValue<std::string>("resultType"));
 	assertEqual(std::string("asked"), pResult->getValue<std::string>("requestState"));
 	assertEqual(std::string("elicitation/create"), pResult->getObject("inputRequests")->getObject("user_name")->getValue<std::string>("method"));
@@ -387,8 +387,8 @@ void InputRequiredTest::testToolAsksForInput()
 	std::atomic<bool> empty(false);
 	addTool(server, "look", [&empty](const Object::Ptr&, const RequestContext& context)
 	{
-		empty = context.inputResponses.isNull() && context.requestState.empty()
-			&& context.inputResponse("any").isNull();
+		empty = context.inputResponses == nullptr && context.requestState.empty()
+			&& context.inputResponse("any") == nullptr;
 		return ToolResult();
 	});
 	assertEqual(0, errorCode(server.handle(call("look"))));
@@ -525,7 +525,7 @@ void InputRequiredTest::testPromptAndResourceAskForInput()
 	prompt.name = "review";
 	server.registerPrompt(prompt, [](const Object::Ptr&, const RequestContext& context) -> Array::Ptr
 	{
-		if (context.inputResponse("roots").isNull()) throw InputRequiredException(InputRequests().listRoots("roots"));
+		if (context.inputResponse("roots") == nullptr) throw InputRequiredException(InputRequests().listRoots("roots"));
 		return new Array;
 	});
 	Resource resource;
@@ -543,7 +543,7 @@ void InputRequiredTest::testPromptAndResourceAskForInput()
 	resourceTemplate.name = "files";
 	server.registerResourceTemplate(resourceTemplate, [](const std::string&, const std::map<std::string, std::string>& values, const RequestContext& context) -> ResourceContents
 	{
-		if (context.inputResponse("roots").isNull()) throw InputRequiredException(InputRequests().listRoots("roots"), values.at("name"));
+		if (context.inputResponse("roots") == nullptr) throw InputRequiredException(InputRequests().listRoots("roots"), values.at("name"));
 		ResourceContents contents;
 		contents.text = values.at("name");
 		return contents;
@@ -616,7 +616,7 @@ void InputRequiredTest::testRequestStateSigner()
 	static_assert(!std::is_copy_assignable_v<RequestStateSigner> && !std::is_move_assignable_v<RequestStateSigner>);
 
 	// A request of the first round carries no state.
-	assertTrue(signer.verify("", "greet", alice).isNull());
+	assertTrue(signer.verify("", "greet", alice) == nullptr);
 
 	// An empty state is a state as well, and a caller no transport signed in
 	// has the empty principal.
@@ -732,7 +732,7 @@ void InputRequiredTest::testRequestStateRefused()
 	assertEqual(0, errorCode(server.handle(call("guarded"))));
 	const Object::Ptr pReply = server.handle(call("guarded", "{\"requestState\":\"forged\"}"));
 	assertEqual(code(ErrorCode::INVALID_PARAMS), errorCode(pReply));
-	assertTrue(result(pReply).isNull());
+	assertTrue(result(pReply) == nullptr);
 }
 
 

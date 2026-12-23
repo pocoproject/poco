@@ -658,7 +658,7 @@ void OpenAIProviderTest::testCutStream()
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.stopReason == StopReason::FAILURE);
 	assertTrue(result.toolCalls.empty());
-	assertTrue(result.assistantMessage.isNull());
+	assertTrue(result.assistantMessage == nullptr);
 	assertTrue(events.error().code == FailureCode::STREAM_INTERRUPTED);
 	assertEqual(1u, static_cast<unsigned>(events.events.size()));
 
@@ -881,7 +881,7 @@ void OpenAIProviderTest::testToolCallMembersGoBack()
 		if (pMessages->size() == 1) return CannedServer::makeResponse(200, SSE, stream);
 		const Object::Ptr pSigned = pMessages->getObject(1)->getArray("tool_calls")->getObject(0)->getObject("extra_content");
 		std::ostringstream returned;
-		if (!pSigned.isNull()) pSigned->stringify(returned);
+		if (pSigned != nullptr) pSigned->stringify(returned);
 		return returned.str() == signature ? CannedServer::makeResponse(200, SSE, textStream()) : refused("Function call is missing a thought_signature");
 	});
 	OpenAIProvider provider(params(server.baseUrl()));
@@ -945,7 +945,7 @@ void OpenAIProviderTest::testMalformedArguments()
 	ChatResult result = provider.chat(userRequest("Weather?"), events.callback(), cancellation);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.error().code == FailureCode::MALFORMED_TOOL_INPUT);
-	assertTrue(result.assistantMessage.isNull());
+	assertTrue(result.assistantMessage == nullptr);
 
 	// The text beside such a call makes the turn.
 	CannedServer textServer(SSE, data("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"One moment.\"},\"finish_reason\":null}]}") + toolStream("[1,"));
@@ -987,7 +987,7 @@ void OpenAIProviderTest::testNothingToKeep()
 		Events events;
 		Cancellation cancellation;
 		const ChatResult result = provider.chat(userRequest("Hi"), events.callback(), cancellation);
-		assertTrue(result.assistantMessage.isNull());
+		assertTrue(result.assistantMessage == nullptr);
 		assertTrue(result.stopReason == c.stopReason);
 		assertTrue(events.events.empty());
 	}
@@ -1179,7 +1179,7 @@ void OpenAIProviderTest::testRefusal()
 	assertTrue(result.stopReason == StopReason::REFUSAL);
 	assertEqual(std::string("stop"), result.stopDetail);
 	assertEqual(std::string("I can't help with that."), result.explanation);
-	assertTrue(result.assistantMessage.isNull());
+	assertTrue(result.assistantMessage == nullptr);
 	assertTrue(result.toolCalls.empty());
 	assertTrue(events.text().empty());
 	assertTrue(events.firstError() == nullptr);

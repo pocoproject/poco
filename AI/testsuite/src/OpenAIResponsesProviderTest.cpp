@@ -264,7 +264,7 @@ namespace
 
 	std::string Call::turn() const
 	{
-		return result.assistantMessage.isNull() ? std::string() : textOf(result.assistantMessage);
+		return result.assistantMessage == nullptr ? std::string() : textOf(result.assistantMessage);
 	}
 
 
