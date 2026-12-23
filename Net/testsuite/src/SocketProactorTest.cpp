@@ -18,6 +18,7 @@
 #include "Poco/Net/DatagramSocket.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/NetException.h"
+#include "Poco/Event.h"
 #include "Poco/Exception.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Stopwatch.h"
@@ -53,6 +54,15 @@ namespace
 			static_cast<void>(proactor.poll(&handled));
 			return handled > 0;
 		}, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
+	}
+
+
+	[[nodiscard]] bool startAndWait(Thread& runner, SocketProactor& proactor)
+		/// Runs the proactor in the thread. Returns false if it does not
+		/// get to run.
+	{
+		runner.start(proactor);
+		return CppUnit::waitForCondition([&proactor] { return proactor.isRunning(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
 	}
 
 
@@ -451,6 +461,60 @@ void SocketProactorTest::testDestructorCallsNoHandler()
 }
 
 
+void SocketProactorTest::testRunsAgainAfterStop()
+{
+	constexpr int RUNS = 3;
+
+	SocketProactor proactor(false);
+	Thread runner;
+	for (int i = 0; i < RUNS; ++i)
+	{
+		const bool started = startAndWait(runner, proactor);
+		proactor.stop();
+		runner.join();
+		assertTrue (started);
+	}
+
+	// a stop() before run() ends that run
+	proactor.stop();
+	assertTrue (runEndsAtOnce(proactor));
+}
+
+
+void SocketProactorTest::testStopWhileStopping()
+{
+	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	SocketProactor proactor(false);
+	Poco::Event handlerCalled;
+	Poco::Event runEnds;
+	proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(),
+		[&handlerCalled, &proactor, &runEnds](std::error_code, int)
+		{
+			handlerCalled.set();
+			runEnds.wait();
+			proactor.stop();
+		});
+
+	Thread runner;
+	const bool started = startAndWait(runner, proactor);
+	const bool called = handlerCalled.tryWait(WAIT_TIMEOUT_MS);
+	proactor.stop();
+	const bool ends = CppUnit::waitForCondition([&proactor] { return !proactor.isRunning(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
+	runEnds.set();
+	runner.join();
+
+	const bool startedAgain = startAndWait(runner, proactor);
+	proactor.stop();
+	runner.join();
+
+	assertTrue (started);
+	assertTrue (called);
+	assertTrue (ends);
+	assertTrue (startedAgain);
+}
+
+
 void SocketProactorTest::testSocketWithoutImpl()
 {
 	SocketProactor proactor(false);
@@ -506,6 +570,8 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testReleasesThrowingHandler);
 	CppUnit_addTest(pSuite, SocketProactorTest, testStopLosesNoCompletion);
 	CppUnit_addTest(pSuite, SocketProactorTest, testDestructorCallsNoHandler);
+	CppUnit_addTest(pSuite, SocketProactorTest, testRunsAgainAfterStop);
+	CppUnit_addTest(pSuite, SocketProactorTest, testStopWhileStopping);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 
 	return pSuite;

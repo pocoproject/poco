@@ -222,8 +222,6 @@ private:
 
 SocketProactor::SocketProactor(bool worker):
 	_isRunning(false),
-	_isStopped(false),
-	_stop(false),
 	_timeout(0),
 	_maxTimeout(DEFAULT_MAX_TIMEOUT_MS),
 	_pThread(nullptr),
@@ -235,8 +233,6 @@ SocketProactor::SocketProactor(bool worker):
 
 SocketProactor::SocketProactor(const Poco::Timespan& timeout, bool worker):
 	_isRunning(false),
-	_isStopped(false),
-	_stop(false),
 	_timeout(0),
 	_maxTimeout(static_cast<long>(timeout.totalMilliseconds())),
 	_pThread(nullptr),
@@ -684,15 +680,16 @@ void SocketProactor::run()
 	_pThread = Thread::current();
 	_ioCompletion.start();
 	int handled = 0;
-	if (!_isStopped) _stop = false;
-	_isStopped = false;
-	while (!_stop)
+	const unsigned servedStops = _servedStops;
+	while (_stops == servedStops)
 	{
 		this->sleep(poll(&handled) || handled);
 		_isRunning = true;
 	}
 	_isRunning = false;
 	onShutdown();
+	// Not before: a handler that onShutdown() waits for can call stop(), too.
+	_servedStops = _stops.load();
 }
 
 
@@ -706,12 +703,8 @@ bool SocketProactor::hasSocketHandlers() const
 
 void SocketProactor::stop()
 {
-	// the reason for two flags is to prevent a race
-	// when stop() is called before run() (which sets
-	// stop to false before entering the polling loop
-	// in order to allow multiple run()/stop() cycles)
-	_stop = true;
-	_isStopped = true;
+	// Ends every run() that is under way or, if there is none, the next one.
+	++_stops;
 }
 
 
