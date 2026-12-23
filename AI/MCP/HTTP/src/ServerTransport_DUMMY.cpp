@@ -20,7 +20,7 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	[[nodiscard]] int userTimeout(Poco::Net::StreamSocket&)
+	[[nodiscard]] int userTimeout(const Poco::Net::StreamSocket&)
 	{
 		return 0;
 	}

@@ -20,7 +20,7 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	[[nodiscard]] int userTimeout(Poco::Net::StreamSocket& socket)
+	[[nodiscard]] int userTimeout(const Poco::Net::StreamSocket& socket)
 		/// Returns how many milliseconds sent data may stay unacknowledged
 		/// before the system closes the connection; zero for its default.
 	{

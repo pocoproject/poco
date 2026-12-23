@@ -188,7 +188,7 @@ protected:
 private:
 	[[nodiscard]] static Poco::AI::MCP::Implementation serverInfo();
 
-	[[nodiscard]] int runSelfTest(const Poco::URI& endpoint);
+	[[nodiscard]] static int runSelfTest(const Poco::URI& endpoint);
 
 	std::string _host;
 	Poco::UInt16 _port;

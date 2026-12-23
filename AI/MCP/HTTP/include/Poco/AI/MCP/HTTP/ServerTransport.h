@@ -267,7 +267,7 @@ private:
 	class EventStream;
 	class Listening;
 
-	void serveSubscription(Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const;
+	void serveSubscription(const Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const;
 	void logEnd(const Listening& listening, const std::optional<std::string>& failure) const;
 	[[nodiscard]] Reply answerRequest(Server& server, Poco::Net::HTTPServerRequest& request, const RequestContext& context, Listening* pListening) const;
 	[[nodiscard]] Reply answerMessage(Server& server, const Poco::Net::HTTPServerRequest& request, const std::string& body, const RequestContext& context, Listening* pListening) const;

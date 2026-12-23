@@ -14,8 +14,8 @@
 //
 
 
-#ifndef AIMCPHTTPTest_TestHTTPHost_INCLUDED
-#define AIMCPHTTPTest_TestHTTPHost_INCLUDED
+#ifndef TestHTTPHost_INCLUDED
+#define TestHTTPHost_INCLUDED
 
 
 #include "Poco/AI/MCP/Server.h"
@@ -157,7 +157,7 @@ private:
 	struct State
 	{
 		State() = delete;
-		State(Poco::AI::MCP::Server& server, ReplyMode mode);
+		State(Poco::AI::MCP::Server& mcpServer, ReplyMode mode);
 
 		Poco::AI::MCP::Server& server;
 		Poco::AI::MCP::HTTP::ServerTransport transport;
@@ -357,8 +357,8 @@ inline Poco::Net::NameValueCollection TestHTTPHost::lastHeaders() const
 }
 
 
-inline TestHTTPHost::State::State(Poco::AI::MCP::Server& server, ReplyMode mode):
-	server(server),
+inline TestHTTPHost::State::State(Poco::AI::MCP::Server& mcpServer, ReplyMode mode):
+	server(mcpServer),
 	replyMode(mode)
 {
 }
@@ -711,7 +711,7 @@ inline void TestHTTPHost::Handler::trickleAfter(Poco::Net::HTTPServerRequest& re
 	try
 	{
 		socket.sendBytes(text.data(), static_cast<int>(text.size()));
-		const char next = 'x';
+		constexpr char next = 'x';
 		for (int i = 0; i < 1000 && !stopping.tryWait(TRICKLE_MILLISECONDS); ++i)
 		{
 			socket.sendBytes(&next, 1);
@@ -763,4 +763,4 @@ inline Poco::Net::HTTPRequestHandler* TestHTTPHost::Factory::createRequestHandle
 }
 
 
-#endif // AIMCPHTTPTest_TestHTTPHost_INCLUDED
+#endif // TestHTTPHost_INCLUDED

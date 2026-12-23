@@ -963,7 +963,7 @@ void ServerTransport::handle(Server& server, Poco::Net::HTTPServerRequest& reque
 }
 
 
-void ServerTransport::serveSubscription(Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const
+void ServerTransport::serveSubscription(const Server& server, const Poco::Net::HTTPServerRequest& request, const RequestContext& context, EventStream& stream, Listening& listening) const
 {
 	const auto sendWaiting = [&listening, &stream]()
 	{

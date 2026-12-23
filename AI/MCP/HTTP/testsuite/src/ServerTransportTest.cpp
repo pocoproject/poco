@@ -808,6 +808,8 @@ namespace
 
 
 	class Caller: public Poco::Runnable
+		/// Lists the tools of a server, calls one of them several times and
+		/// counts the calls that fail.
 	{
 	public:
 		Caller() = delete;
@@ -2298,7 +2300,7 @@ void ServerTransportTest::testSubscriberMustAcknowledge()
 			/// once the subscription has ended.
 		int during;
 	};
-	const Case cases[] = {
+	constexpr Case cases[] = {
 		{20s, 0, 10000},
 		{50ms, 0, 1000},
 		{std::chrono::milliseconds::max(), 0, std::numeric_limits<int>::max()},
@@ -2520,7 +2522,7 @@ void ServerTransportTest::testSubscriptionOfSlowClient()
 	assertTrue(held.tryWait(MAX_WAIT_MILLISECONDS));
 
 	// More changes than may wait: none of them waits for the subscription.
-	const int changes = 1200;
+	constexpr int changes = 1200;
 	const Poco::Timestamp start;
 	for (int i = 0; i < changes; ++i)
 	{
@@ -2950,7 +2952,7 @@ void ServerTransportTest::testConcurrentRequests()
 		threads.push_back(std::make_unique<Poco::Thread>());
 		threads.back()->start(*callers.back());
 	}
-	for (auto& pThread: threads) pThread->join();
+	for (const auto& pThread: threads) pThread->join();
 	calling = false;
 	registrar.join();
 	assertEqual(0, failures.load());

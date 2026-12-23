@@ -10,8 +10,8 @@
 //
 
 
-#ifndef AIMCPHTTPTest_TestTLS_INCLUDED
-#define AIMCPHTTPTest_TestTLS_INCLUDED
+#ifndef TestTLS_INCLUDED
+#define TestTLS_INCLUDED
 
 
 #include "Poco/Net/Context.h"
@@ -32,4 +32,4 @@
 }
 
 
-#endif // AIMCPHTTPTest_TestTLS_INCLUDED
+#endif // TestTLS_INCLUDED

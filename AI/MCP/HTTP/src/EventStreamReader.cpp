@@ -25,7 +25,7 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
-	const unsigned char BOM[] = {0xEF, 0xBB, 0xBF};
+	constexpr char BOM[] = {'\xEF', '\xBB', '\xBF'};
 	constexpr int BOM_SIZE = 3;
 }
 
@@ -50,7 +50,7 @@ void EventStreamReader::setReadGuard(ReadGuard guard)
 }
 
 
-void EventStreamReader::beforeRead()
+void EventStreamReader::beforeRead() const
 {
 	if (_guard) _guard();
 }
@@ -105,14 +105,14 @@ EventStreamReader::LineResult EventStreamReader::readLine(std::string& line)
 		if (_bomBytes < BOM_SIZE)
 		{
 			// One byte order mark at the start of the stream is skipped.
-			if (static_cast<unsigned char>(_buffer[_begin]) == BOM[_bomBytes])
+			if (_buffer[_begin] == BOM[_bomBytes])
 			{
 				++_bomBytes;
 				++_begin;
 				continue;
 			}
 			// What looked like the start of one is text.
-			append(line, reinterpret_cast<const char*>(BOM), static_cast<std::size_t>(_bomBytes));
+			append(line, BOM, static_cast<std::size_t>(_bomBytes));
 			_bomBytes = BOM_SIZE;
 		}
 		if (_skipLF)

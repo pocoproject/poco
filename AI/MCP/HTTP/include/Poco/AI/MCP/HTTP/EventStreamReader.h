@@ -112,7 +112,7 @@ private:
 
 	[[nodiscard]] LineResult readLine(std::string& line);
 	[[nodiscard]] bool fill();
-	void beforeRead();
+	void beforeRead() const;
 	void append(std::string& line, const char* pText, std::size_t size) const;
 
 	std::istream& _in;

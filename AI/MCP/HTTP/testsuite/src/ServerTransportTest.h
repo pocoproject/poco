@@ -1,6 +1,9 @@
 //
 // ServerTransportTest.h
 //
+// Definition of the ServerTransportTest class, the tests of the HTTP server
+// transport.
+//
 // Copyright (c) 2026, Aleph ONE Software Engineering LLC.
 // and Contributors.
 //
@@ -22,7 +25,7 @@ class ServerTransportTest: public CppUnit::TestCase
 {
 public:
 	ServerTransportTest() = delete;
-	ServerTransportTest(const std::string& name);
+	explicit ServerTransportTest(const std::string& name);
 	~ServerTransportTest() override;
 
 	void testMethods();
