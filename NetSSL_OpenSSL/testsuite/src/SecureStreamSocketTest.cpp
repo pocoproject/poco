@@ -20,6 +20,8 @@
 #include "Poco/Net/SecureStreamSocketImpl.h"
 #include "Poco/Net/SecureServerSocket.h"
 #include "Poco/Net/ServerSocket.h"
+#include "Poco/Net/SocketNotification.h"
+#include "Poco/Net/SocketReactor.h"
 #include "Poco/Net/SocketStream.h"
 #include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/Context.h"
@@ -43,6 +45,8 @@
 #include "Poco/File.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/FileStream.h"
+#include "Poco/AutoPtr.h"
+#include "Poco/NObserver.h"
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
@@ -70,6 +74,8 @@ using Poco::Net::SecureStreamSocket;
 using Poco::Net::ServerSocket;
 using Poco::Net::SecureServerSocket;
 using Poco::Net::SocketAddress;
+using Poco::Net::SocketReactor;
+using Poco::Net::ReadableNotification;
 using Poco::Net::Context;
 using Poco::Net::Session;
 using Poco::Net::SSLManager;
@@ -362,6 +368,47 @@ namespace
 		std::function<void()> _release;
 		bool _joined = false;
 	};
+
+	class StartTLSHandler
+		/// Answers the first data of a plain connection and changes the connection
+		/// to TLS, then echoes what it receives.
+	{
+	public:
+		StartTLSHandler(const StreamSocket& socket, SocketReactor& reactor);
+		StartTLSHandler() = delete;
+
+		void onPlainReadable(const Poco::AutoPtr<ReadableNotification>&);
+		void onSecureReadable(const Poco::AutoPtr<ReadableNotification>&);
+
+	private:
+		StreamSocket _socket;
+		SocketReactor& _reactor;
+	};
+
+	StartTLSHandler::StartTLSHandler(const StreamSocket& socket, SocketReactor& reactor):
+		_socket(socket),
+		_reactor(reactor)
+	{
+		_reactor.addEventHandler(_socket, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onPlainReadable));
+	}
+
+	void StartTLSHandler::onPlainReadable(const Poco::AutoPtr<ReadableNotification>&)
+	{
+		StreamSocket plain = _socket;
+		char buffer[256];
+		plain.receiveBytes(buffer, sizeof(buffer));
+		_socket = SecureStreamSocket::attach(plain, SSLManager::instance().defaultServerContext());
+		_reactor.addEventHandler(_socket, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onSecureReadable));
+		_reactor.removeEventHandler(plain, Poco::NObserver<StartTLSHandler, ReadableNotification>(*this, &StartTLSHandler::onPlainReadable));
+		plain.sendBytes("OK", 2);
+	}
+
+	void StartTLSHandler::onSecureReadable(const Poco::AutoPtr<ReadableNotification>&)
+	{
+		char buffer[256];
+		const int n = _socket.receiveBytes(buffer, sizeof(buffer));
+		if (n > 0) _socket.sendBytes(buffer, n);
+	}
 
 	class DelayedReader: public Poco::Runnable
 		/// Takes one connection and completes the TLS handshake. When told
@@ -1293,6 +1340,35 @@ void SecureStreamSocketTest::testLazyHandshake()
 	assertTrue (std::string(buffer, n) == data);
 
 	ss.close();
+}
+
+
+void SecureStreamSocketTest::testAttachInSocketReactor()
+{
+	const Poco::Timespan RECEIVE_TIMEOUT(10, 0);
+
+	ServerSocket listener(SocketAddress("127.0.0.1", 0));
+	StreamSocket plain(listener.address());
+	plain.setReceiveTimeout(RECEIVE_TIMEOUT);
+	StreamSocket accepted = listener.acceptConnection();
+	accepted.setReceiveTimeout(RECEIVE_TIMEOUT);
+	SocketReactor reactor;
+	StartTLSHandler handler(accepted, reactor);
+	HelperThread thread(reactor, [&reactor]() { reactor.stop(); });
+
+	plain.sendBytes("STARTTLS", 8);
+	char buffer[256];
+	int n = plain.receiveBytes(buffer, sizeof(buffer));
+	assertEqual ("OK", std::string(buffer, n));
+
+	SecureStreamSocket ss = SecureStreamSocket::attach(plain, "127.0.0.1");
+	for (const std::string data: {"hello", "world"})
+	{
+		ss.sendBytes(data.data(), static_cast<int>(data.size()));
+		n = ss.receiveBytes(buffer, sizeof(buffer));
+		assertEqual (data, std::string(buffer, n));
+	}
+	thread.join();
 }
 
 
@@ -3209,6 +3285,7 @@ CppUnit::Test* SecureStreamSocketTest::suite()
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testReleaseSocketRefused);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testNB);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testLazyHandshake);
+	CppUnit_addTest(pSuite, SecureStreamSocketTest, testAttachInSocketReactor);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClient);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testBindClientIPv6);
 	CppUnit_addTest(pSuite, SecureStreamSocketTest, testSendFile);

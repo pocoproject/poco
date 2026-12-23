@@ -33,8 +33,9 @@ SocketNotifier::~SocketNotifier()
 
 void SocketNotifier::addObserver(SocketReactor* pReactor, const Poco::AbstractObserver& observer)
 {
-	_nc.addObserver(observer);
+	// Locked first: removeObserver() finds the event of every observer that it has removed.
 	ScopedLock l(_mutex);
+	_nc.addObserver(observer);
 	if (observer.accepts(pReactor->_pReadableNotification))
 		_events.insert(pReactor->_pReadableNotification.get());
 	else if (observer.accepts(pReactor->_pWritableNotification))
@@ -46,9 +47,9 @@ void SocketNotifier::addObserver(SocketReactor* pReactor, const Poco::AbstractOb
 }
 
 
-void SocketNotifier::removeObserver(SocketReactor* pReactor, const Poco::AbstractObserver& observer)
+bool SocketNotifier::removeObserver(SocketReactor* pReactor, const Poco::AbstractObserver& observer)
 {
-	_nc.removeObserver(observer);
+	if (!_nc.removeObserver(observer)) return false;
 	ScopedLock l(_mutex);
 	EventSet::iterator it = _events.end();
 	if (observer.accepts(pReactor->_pReadableNotification))
@@ -61,6 +62,7 @@ void SocketNotifier::removeObserver(SocketReactor* pReactor, const Poco::Abstrac
 		it = _events.find(pReactor->_pTimeoutNotification.get());
 	if (it != _events.end())
 		_events.erase(it);
+	return true;
 }
 
 

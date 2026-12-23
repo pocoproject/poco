@@ -112,9 +112,9 @@ class Net_API SocketReactor: public Poco::Runnable
 	/// It is also possible to run multiple SocketReactors in parallel, as long
 	/// as they work on different sockets.
 	///
-	/// It is safe to call addEventHandler() and removeEventHandler() from another
-	/// thread while the SocketReactor is running. Also, it is safe to call
-	/// addEventHandler() and removeEventHandler() from event handlers.
+	/// It is safe to call addEventHandler(), removeEventHandler() and remove() from
+	/// event handlers, and from other threads while the SocketReactor is running,
+	/// also from several threads for the same socket at the same time.
 	///
 	/// SocketReactor uses NotificationCenter to notify observers. When a handler
 	/// throws an exception, the NotificationCenter stops notifying the rest of
@@ -214,6 +214,15 @@ public:
 		/// Registers an event handler with the SocketReactor.
 		///
 		/// Throws an InvalidSocketException if the socket has no SocketImpl.
+		/// A new observer is not registered when an exception is thrown.
+		///
+		/// The observers stay registered until they are removed, also after
+		/// the socket was closed. They belong to the SocketImpl: remove them
+		/// with this socket or a copy of it, not with another socket object
+		/// made for the same descriptor, such as one from
+		/// SecureStreamSocket::attach() or a WebSocket. A closed socket that is
+		/// connected again gets events only when it is added again; remove all of
+		/// its observers before that.
 		///
 		/// Usage:
 		///     Poco::NObserver<MyEventHandler, SocketNotification> obs(*this, &MyEventHandler::handleMyEvent);
@@ -224,6 +233,7 @@ public:
 
 	void removeEventHandler(const Socket& socket, const Poco::AbstractObserver& observer);
 		/// Unregisters an event handler with the SocketReactor.
+		/// Can be called after the socket was closed.
 		///
 		/// A socket without a SocketImpl removes nothing: remove the handlers before the socket is moved from.
 		///
@@ -246,6 +256,7 @@ public:
 		///
 		/// This removes the socket from the poll set and
 		/// removes all registered event handlers for the socket.
+		/// Can be called after the socket was closed.
 		///
 		/// A socket without a SocketImpl removes nothing: remove the handlers before the socket is moved from.
 		///
@@ -257,7 +268,7 @@ public:
 protected:
 	using NotifierPtr = Poco::AutoPtr<SocketNotifier>;
 	using NotificationPtr = Poco::AutoPtr<SocketNotification>;
-	using EventHandlerMap = std::map<poco_socket_t, NotifierPtr>;
+	using EventHandlerMap = std::map<const SocketImpl*, NotifierPtr>;
 	using MutexType = Poco::FastMutex;
 	using ScopedLock = MutexType::ScopedLock;
 
@@ -303,7 +314,7 @@ protected:
 
 private:
 
-	[[nodiscard]] NotifierPtr getNotifier(const Socket& socket, bool makeNew = false);
+	[[nodiscard]] NotifierPtr getNotifier(const Socket& socket);
 
 	void sleep();
 
@@ -326,6 +337,8 @@ private:
 	NotificationPtr   _pTimeoutNotification;
 	NotificationPtr   _pShutdownNotification;
 	MutexType         _mutex;
+	// Held while _handlers and _pollSet are changed together; locked before _mutex.
+	MutexType         _changeMutex;
 	Poco::Event       _event;
 
 	friend class SocketNotifier;

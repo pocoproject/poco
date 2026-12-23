@@ -82,6 +82,14 @@ public:
 		/// except where PollSet uses select(), which polls it from the
 		/// next call of poll().
 		///
+		/// A socket with the descriptor of another socket in the set,
+		/// such as a SecureStreamSocket attached to a connected
+		/// StreamSocket, takes over the events of the descriptor;
+		/// removing the other socket afterwards does not affect it.
+		/// After its own removal, the other socket gets no events
+		/// until it is added again.
+		/// Where PollSet uses select(), both sockets are reported.
+		///
 		/// Throws an InvalidSocketException if the socket has no
 		/// descriptor, for example because it has been closed.
 

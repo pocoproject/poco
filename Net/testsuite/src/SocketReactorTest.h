@@ -41,6 +41,17 @@ public:
 	void testSocketConnectorDeadlock();
 	void testSocketReactorWakeup();
 	void testSocketReactorRemove();
+	void testRemoveHandlerAfterClose();
+	void testRemoveHandlerAfterReopen();
+	void testHandlersBelongToSocket();
+	void testRemoveHandlerOfSocketWithSharedDescriptor();
+	void testHandlerClosesSocket();
+	void testRemoveHandlersInTwoThreads();
+	void testRemoveSameHandlerInTwoThreads();
+	void testAddHandlerWhileOthersAreRemoved();
+	void testRemoveHandlerOfUnpolledSocket();
+	void testFailedRegistration();
+	void testDestructorWaitsForHandlers();
 	void testSocketWithoutImpl();
 	void testSocketReactorClose();
 	void testConcurrentHandlerRemoval();

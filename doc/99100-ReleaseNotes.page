@@ -730,11 +730,17 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5378 <*Poco::Net::HTTPReactorServer::stop()*> in the synchronous mode discards the output
     that is kept; it waited until the running response was sent.
   - GH #5378 <*Poco::Net::TCPReactorServerConnection::handleClose()*> resets a connection that
-    ends after its response or a failed send when it discards kept output.
+    ends after its response or a failed send when it discards kept output. It removes all observers
+    of the socket from the reactor, also those that the application has registered.
   - GH #5378 <*Poco::Net::HTTPServer::stopAll()*> stops only the connections of its own server,
     also when servers share an <*HTTPRequestHandlerFactory*>: call it for each server. The
     connections of an <*HTTPServer*> ignore a <*serverStopped*> event from another sender.
   - GH #5378 <*Poco::Net::HTTPReactorServer::onMessage()*> is private.
+  - GH #5378 <*Poco::Net::SocketReactor*> keeps the observers of a socket by its
+    <*SocketImpl*>, not by its descriptor. Remove them with the socket they were added with or a
+    copy of it, not with another socket object made for the same descriptor, such as one from
+    <*SecureStreamSocket::attach()*>. The key of the protected type <*EventHandlerMap*> is
+    <*const SocketImpl**>.
   - GH #5903 <*Poco::Net::HTTPReactorServer*> closes the connection as soon as the header of a
     request is complete if a field name has an invalid character, a field is over the limits,
     there are too many fields, or the length of the body is not valid or not unique. Before it
@@ -824,8 +830,18 @@ members are removed. The breaking changes below say what to write instead.
     <*POLL_ERROR*>, as on Linux: <*SocketReactor*> sends an <*ErrorNotification*>,
     <*SocketProactor*> completes the pending operations with <*ECONNRESET*>, and
     <*Socket::select()*> returns the socket in the except list.
+  - GH #5378 <*Poco::Net::PollSet*> with epoll or kqueue applies the changes of several threads to
+    one socket one after the other.
+  - GH #5378 <*removeEventHandler()*> and <*remove()*> of <*Poco::Net::SocketReactor*> can be
+    called after the socket was closed. Several threads can add and remove the observers of one
+    socket at the same time. An observer can be removed also when the remaining ones are for
+    timeout and shutdown only. A new observer is not registered when <*addEventHandler()*>
+    throws. The destructor waits for the handlers of <*Poco::AsyncObserver*> while they can still
+    use the reactor. <*Poco::NotificationCenter::removeObserver()*> returns whether the observer
+    was registered.
   - GH #5378 <*Poco::Net::SocketProactor*> passes the error of a connection to a pending receive
-    and a pending send; the second one completed without an error code.
+    and a pending send; the second one completed without an error code. Operations can be added
+    in one thread while another one calls <*poll()*>.
   - GH #5378 <*Poco::Net::PollSet*> with <*poll()*> on macOS no longer reports a connection as
     <*POLL_ERROR*> when only one direction has been shut down.
   - GH #5903 <*Poco::Net::HTTPReactorServer*> keeps its position in a request between two reads.

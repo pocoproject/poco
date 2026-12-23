@@ -9,20 +9,24 @@
 
 
 #include "SocketReactorTest.h"
+#include "Throws.h"
 #include "TimeoutCounter.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
+#include "Poco/Net/PollSet.h"
 #include "Poco/Net/SocketReactor.h"
 #include "Poco/Net/SocketNotification.h"
 #include "Poco/Net/SocketConnector.h"
 #include "Poco/Net/SocketAcceptor.h"
 #include "Poco/Net/ParallelSocketAcceptor.h"
 #include "Poco/Net/StreamSocket.h"
+#include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/HTTPObserver.h"
 #include "Poco/AsyncNotificationCenter.h"
+#include "Poco/AsyncObserver.h"
 #include "Poco/NObserver.h"
 #include "Poco/Event.h"
 #include "Poco/Stopwatch.h"
@@ -38,6 +42,7 @@
 #include <atomic>
 
 
+using Poco::Net::PollSet;
 using Poco::Net::SocketReactor;
 using Poco::Net::ScopedSocketReactor;
 using Poco::Net::SocketConnector;
@@ -45,6 +50,7 @@ using Poco::Net::SocketAcceptor;
 using Poco::Net::ParallelSocketAcceptor;
 using Poco::Net::Socket;
 using Poco::Net::StreamSocket;
+using Poco::Net::StreamSocketImpl;
 using Poco::Net::ServerSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::SocketNotification;
@@ -753,6 +759,49 @@ namespace
 		Poco::Event _readable;
 	};
 
+	class ClosingHandler
+		/// Closes the socket and stops the reactor when the socket is readable.
+	{
+	public:
+		ClosingHandler(const StreamSocket& socket, SocketReactor& reactor):
+			_socket(socket),
+			_reactor(reactor)
+		{
+		}
+
+		void onReadable(const AutoPtr<ReadableNotification>&)
+		{
+			_socket.close();
+			_reactor.stop();
+		}
+
+		void onWritable(const AutoPtr<WritableNotification>&)
+		{
+			++_writableEvents;
+		}
+
+		void onShutdown(const AutoPtr<ShutdownNotification>&)
+		{
+			++_shutdownEvents;
+		}
+
+		[[nodiscard]] int writableEvents() const
+		{
+			return _writableEvents;
+		}
+
+		[[nodiscard]] int shutdownEvents() const
+		{
+			return _shutdownEvents;
+		}
+
+	private:
+		StreamSocket _socket;
+		SocketReactor& _reactor;
+		int _writableEvents {0};
+		int _shutdownEvents {0};
+	};
+
 	template <typename Acceptor>
 	[[nodiscard]] bool timeoutAfterAccept()
 		/// Returns true if the reactor of an Acceptor dispatches a timeout
@@ -774,6 +823,148 @@ namespace
 		reactor.stop();
 		thread.join();
 		return timedOut;
+	}
+
+	class PolledReactor: public SocketReactor
+		/// Shows which handlers the reactor has and which events of a socket it polls for, without running it.
+	{
+	public:
+		using SocketReactor::getHandlers;
+		using SocketReactor::onShutdown;
+
+		[[nodiscard]] int polledEvents(const Socket& socket);
+			/// Returns the events of the socket that a poll without waiting reports.
+	};
+
+	int PolledReactor::polledEvents(const Socket& socket)
+	{
+		auto& pollSet = const_cast<PollSet&>(getPollSet());
+		const PollSet::SocketModeMap events = pollSet.poll(Poco::Timespan(0));
+		const auto it = events.find(socket);
+		return it != events.end() ? it->second : 0;
+	}
+
+	class YieldingObserver: public NObserver<SocketReactorTest, WritableNotification>
+		/// Lets another thread run between its comparison and the use of the result.
+	{
+	public:
+		using NObserver<SocketReactorTest, WritableNotification>::NObserver;
+
+		[[nodiscard]] bool equals(const Poco::AbstractObserver& observer) const override;
+	};
+
+	bool YieldingObserver::equals(const Poco::AbstractObserver& observer) const
+	{
+		const bool equal = NObserver<SocketReactorTest, WritableNotification>::equals(observer);
+		Thread::yield();
+		return equal;
+	}
+
+	class FailingObserver: public NObserver<SocketReactorTest, ReadableNotification>
+		/// Cannot start, as an AsyncObserver when no thread can be created.
+	{
+	public:
+		using NObserver<SocketReactorTest, ReadableNotification>::NObserver;
+
+		[[nodiscard]] Poco::AbstractObserver* clone() const override;
+		void start() override;
+	};
+
+	Poco::AbstractObserver* FailingObserver::clone() const
+	{
+		return new FailingObserver(*this);
+	}
+
+	void FailingObserver::start()
+	{
+		throw IllegalStateException("cannot start");
+	}
+
+	class SlowHandler
+		/// Uses the reactor some time after the event.
+	{
+	public:
+		SlowHandler(const StreamSocket& socket, SocketReactor& reactor);
+
+		void onShutdown(const AutoPtr<ShutdownNotification>&);
+		[[nodiscard]] bool foundSocket() const;
+
+	private:
+		StreamSocket _socket;
+		SocketReactor& _reactor;
+		std::atomic<bool> _foundSocket {false};
+	};
+
+	SlowHandler::SlowHandler(const StreamSocket& socket, SocketReactor& reactor):
+		_socket(socket),
+		_reactor(reactor)
+	{
+	}
+
+	void SlowHandler::onShutdown(const AutoPtr<ShutdownNotification>&)
+	{
+		static constexpr long DELAY = 200;
+
+		Thread::sleep(DELAY);
+		_foundSocket = _reactor.has(_socket);
+	}
+
+	bool SlowHandler::foundSocket() const
+	{
+		return _foundSocket;
+	}
+
+	template <typename Prepare, typename First, typename Second, typename Check>
+	[[nodiscard]] int failedRounds(Prepare prepare, First first, Second second, Check check)
+		/// In many rounds, but for a limited time, calls prepare(), then first() and second() in two threads at the same time.
+		/// Returns the number of calls that threw and of rounds after which check() returned false.
+	{
+		static constexpr int ROUNDS = 5000;
+		static constexpr std::chrono::seconds MAX_DURATION(2);
+
+		std::atomic<int> rounds {ROUNDS};
+		std::atomic<int> arrived {0};
+		std::atomic<int> failed {0};
+		// Not std::barrier: the threads leave it too far apart for their calls to meet.
+		const auto waitForArrivals = [&arrived](int count)
+		{
+			++arrived;
+			while (arrived < count) Thread::yield();
+		};
+		const auto call = [&failed](const auto& function)
+		{
+			try
+			{
+				function();
+			}
+			catch (...)
+			{
+				++failed;
+			}
+		};
+		const auto callTogether = [&waitForArrivals, &call](int round, const auto& function)
+		{
+			waitForArrivals(4*round + 2);
+			call(function);
+			waitForArrivals(4*round + 4);
+		};
+		const auto countFailedCheck = [&check, &failed] { if (!check()) ++failed; };
+		Thread thread;
+		thread.startFunc([&callTogether, &second, &rounds]
+		{
+			for (int i = 0; i < rounds; ++i) callTogether(i, second);
+		});
+		const auto deadline = std::chrono::steady_clock::now() + MAX_DURATION;
+		for (int i = 0; i < rounds; ++i)
+		{
+			// Set while the other thread waits for this round, so that both threads end with it.
+			if (std::chrono::steady_clock::now() >= deadline) rounds = i + 1;
+			call(prepare);
+			callTogether(i, first);
+			call(countFailedCheck);
+		}
+		thread.join();
+		return failed;
 	}
 }
 
@@ -1056,6 +1247,249 @@ void SocketReactorTest::testSocketReactorRemove()
 
 	reactor.stop();
 	thread.join();
+}
+
+
+void SocketReactorTest::testRemoveHandlerAfterClose()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	SocketReactor reactor;
+	const NObserver<SocketReactorTest, ReadableNotification> obsRead(*this, &SocketReactorTest::onReadable);
+	const NObserver<SocketReactorTest, WritableNotification> obsWrite(*this, &SocketReactorTest::onWritable);
+	reactor.addEventHandler(sock, obsRead);
+	reactor.addEventHandler(sock, obsWrite);
+
+	sock.close();
+	assertTrue (reactor.hasEventHandler(sock, obsRead));
+	assertTrue (reactor.hasEventHandler(sock, obsWrite));
+	assertTrue (reactor.has(sock));
+
+	reactor.removeEventHandler(sock, obsRead);
+	assertTrue (reactor.has(sock));
+	reactor.removeEventHandler(sock, obsWrite);
+	assertFalse (reactor.hasEventHandler(sock, obsRead));
+	assertFalse (reactor.hasEventHandler(sock, obsWrite));
+	assertFalse (reactor.has(sock));
+}
+
+
+void SocketReactorTest::testRemoveHandlerAfterReopen()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	SocketReactor reactor;
+	const NObserver<SocketReactorTest, ReadableNotification> obsRead(*this, &SocketReactorTest::onReadable);
+	const NObserver<SocketReactorTest, WritableNotification> obsWrite(*this, &SocketReactorTest::onWritable);
+	reactor.addEventHandler(sock, obsRead);
+	reactor.addEventHandler(sock, obsWrite);
+
+	sock.close();
+	sock.connect(ss.address());
+	reactor.removeEventHandler(sock, obsRead);
+	reactor.removeEventHandler(sock, obsWrite);
+	assertFalse (reactor.has(sock));
+
+	reactor.addEventHandler(sock, obsRead);
+	sock.close();
+	sock.connect(ss.address());
+	reactor.remove(sock);
+	assertFalse (reactor.has(sock));
+}
+
+
+void SocketReactorTest::testHandlersBelongToSocket()
+{
+	ReadableHandler closedHandler;
+	ReadableHandler handler;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket closed(ss.address());
+	StreamSocket closedPeer = ss.acceptConnection();
+	SocketReactor reactor;
+	reactor.addEventHandler(closed, NObserver<ReadableHandler, ReadableNotification>(closedHandler, &ReadableHandler::onReadable));
+	closed.close();
+
+	// On POSIX systems this socket gets the number of the closed descriptor.
+	StreamSocket sock(ss.address());
+	StreamSocket peer = ss.acceptConnection();
+	reactor.addEventHandler(sock, NObserver<ReadableHandler, ReadableNotification>(handler, &ReadableHandler::onReadable));
+	peer.sendBytes("x", 1);
+	Thread thread;
+	thread.start(reactor);
+	const bool readable = handler.waitReadable(Poco::Timespan(10, 0));
+
+	reactor.stop();
+	thread.join();
+	assertTrue (readable);
+	assertFalse (closedHandler.waitReadable(0));
+}
+
+
+void SocketReactorTest::testRemoveHandlerOfSocketWithSharedDescriptor()
+{
+	ReadableHandler firstHandler;
+	ReadableHandler secondHandler;
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket first(ss.address());
+	StreamSocket peer = ss.acceptConnection();
+	const StreamSocket second(new StreamSocketImpl(first.impl()->sockfd()));
+	SocketReactor reactor;
+	const NObserver<ReadableHandler, ReadableNotification> obsFirst(firstHandler, &ReadableHandler::onReadable);
+	reactor.addEventHandler(first, obsFirst);
+	reactor.addEventHandler(second, NObserver<ReadableHandler, ReadableNotification>(secondHandler, &ReadableHandler::onReadable));
+	reactor.removeEventHandler(first, obsFirst);
+	// From here on, only the second socket closes the descriptor.
+	assertTrue (first.impl()->releaseSocket() == second.impl()->sockfd());
+
+	peer.sendBytes("x", 1);
+	Thread thread;
+	thread.start(reactor);
+	const bool readable = secondHandler.waitReadable(Poco::Timespan(10, 0));
+
+	reactor.stop();
+	thread.join();
+	assertTrue (readable);
+	assertFalse (firstHandler.waitReadable(0));
+}
+
+
+void SocketReactorTest::testHandlerClosesSocket()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	StreamSocket peer = ss.acceptConnection();
+	peer.sendBytes("x", 1);
+	assertTrue (sock.poll(Poco::Timespan(10, 0), Socket::SELECT_READ));
+
+	// One round reports both events.
+	SocketReactor reactor;
+	ClosingHandler handler(sock, reactor);
+	reactor.addEventHandler(sock, NObserver<ClosingHandler, ReadableNotification>(handler, &ClosingHandler::onReadable));
+	reactor.addEventHandler(sock, NObserver<ClosingHandler, WritableNotification>(handler, &ClosingHandler::onWritable));
+	reactor.addEventHandler(sock, NObserver<ClosingHandler, ShutdownNotification>(handler, &ClosingHandler::onShutdown));
+	reactor.run();
+	assertEqual (0, handler.writableEvents());
+	assertEqual (1, handler.shutdownEvents());
+}
+
+
+void SocketReactorTest::testRemoveHandlersInTwoThreads()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	SocketReactor reactor;
+	const NObserver<SocketReactorTest, ReadableNotification> obsRead(*this, &SocketReactorTest::onReadable);
+	const NObserver<SocketReactorTest, WritableNotification> obsWrite(*this, &SocketReactorTest::onWritable);
+	assertEqual (0, failedRounds(
+		[&]
+		{
+			reactor.remove(sock);
+			reactor.addEventHandler(sock, obsRead);
+			reactor.addEventHandler(sock, obsWrite);
+		},
+		[&] { reactor.removeEventHandler(sock, obsRead); },
+		[&] { reactor.removeEventHandler(sock, obsWrite); },
+		[&] { return !reactor.has(sock); }));
+}
+
+
+void SocketReactorTest::testRemoveSameHandlerInTwoThreads()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	PolledReactor reactor;
+	const YieldingObserver obsWrite(*this, &SocketReactorTest::onWritable);
+	ClosingHandler handler(sock, reactor);
+	const NObserver<ClosingHandler, WritableNotification> obsOtherWrite(handler, &ClosingHandler::onWritable);
+	assertEqual (0, failedRounds(
+		[&]
+		{
+			reactor.remove(sock);
+			reactor.addEventHandler(sock, obsWrite);
+			reactor.addEventHandler(sock, obsOtherWrite);
+		},
+		[&] { reactor.removeEventHandler(sock, obsWrite); },
+		[&] { reactor.removeEventHandler(sock, obsWrite); },
+		[&] { return reactor.polledEvents(sock) == PollSet::POLL_WRITE; }));
+}
+
+
+void SocketReactorTest::testAddHandlerWhileOthersAreRemoved()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	SocketReactor reactor;
+	const NObserver<SocketReactorTest, ReadableNotification> obsRead(*this, &SocketReactorTest::onReadable);
+	const NObserver<SocketReactorTest, WritableNotification> obsWrite(*this, &SocketReactorTest::onWritable);
+	const auto prepare = [&]
+	{
+		reactor.remove(sock);
+		reactor.addEventHandler(sock, obsRead);
+	};
+	const auto addHandler = [&] { reactor.addEventHandler(sock, obsWrite); };
+	assertEqual (0, failedRounds(prepare,
+		[&] { reactor.removeEventHandler(sock, obsRead); },
+		addHandler,
+		[&] { return reactor.has(sock) && reactor.hasEventHandler(sock, obsWrite); }));
+	assertEqual (0, failedRounds(prepare,
+		[&] { reactor.remove(sock); },
+		addHandler,
+		[&] { return reactor.has(sock) == reactor.hasEventHandler(sock, obsWrite); }));
+}
+
+
+void SocketReactorTest::testRemoveHandlerOfUnpolledSocket()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	SocketReactor reactor;
+	ClosingHandler handler(sock, reactor);
+	TimeoutCounter counter;
+	const NObserver<TimeoutCounter, TimeoutNotification> obsTimeout(counter, &TimeoutCounter::onTimeout);
+	const NObserver<ClosingHandler, ShutdownNotification> obsShutdown(handler, &ClosingHandler::onShutdown);
+	reactor.addEventHandler(sock, obsTimeout);
+	reactor.addEventHandler(sock, obsShutdown);
+	reactor.removeEventHandler(sock, obsTimeout);
+	assertTrue (!reactor.hasEventHandler(sock, obsTimeout));
+	assertTrue (reactor.hasEventHandler(sock, obsShutdown));
+}
+
+
+void SocketReactorTest::testFailedRegistration()
+{
+	PolledReactor reactor;
+	const NObserver<SocketReactorTest, ReadableNotification> obsRead(*this, &SocketReactorTest::onReadable);
+	const ServerSocket withoutDescriptor;
+	const auto addToSocketWithoutDescriptor = [&] { reactor.addEventHandler(withoutDescriptor, obsRead); };
+	assertTrue (throws<InvalidSocketException>(addToSocketWithoutDescriptor));
+	assertTrue (reactor.getHandlers().empty());
+
+	const ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	const FailingObserver obsFailing(*this, &SocketReactorTest::onReadable);
+	assertTrue (throws<IllegalStateException>([&] { reactor.addEventHandler(ss, obsFailing); }));
+	assertTrue (reactor.getHandlers().empty());
+
+	// The observers that the socket had before stay.
+	TimeoutCounter counter;
+	const NObserver<TimeoutCounter, TimeoutNotification> obsTimeout(counter, &TimeoutCounter::onTimeout);
+	reactor.addEventHandler(withoutDescriptor, obsTimeout);
+	assertTrue (throws<InvalidSocketException>(addToSocketWithoutDescriptor));
+	assertTrue (!reactor.hasEventHandler(withoutDescriptor, obsRead));
+	assertTrue (reactor.hasEventHandler(withoutDescriptor, obsTimeout));
+}
+
+
+void SocketReactorTest::testDestructorWaitsForHandlers()
+{
+	ServerSocket ss(SocketAddress("127.0.0.1", 0));
+	StreamSocket sock(ss.address());
+	auto pReactor = std::make_unique<PolledReactor>();
+	SlowHandler handler(sock, *pReactor);
+	pReactor->addEventHandler(sock, NObserver<SocketReactorTest, ReadableNotification>(*this, &SocketReactorTest::onReadable));
+	pReactor->addEventHandler(sock, Poco::AsyncObserver<SlowHandler, ShutdownNotification>(handler, &SlowHandler::onShutdown));
+	pReactor->onShutdown();
+	pReactor.reset();
+	assertTrue (handler.foundSocket());
 }
 
 
@@ -1539,6 +1973,17 @@ CppUnit::Test* SocketReactorTest::suite()
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketConnectorDeadlock);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorWakeup);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorRemove);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveHandlerAfterClose);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveHandlerAfterReopen);
+	CppUnit_addTest(pSuite, SocketReactorTest, testHandlersBelongToSocket);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveHandlerOfSocketWithSharedDescriptor);
+	CppUnit_addTest(pSuite, SocketReactorTest, testHandlerClosesSocket);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveHandlersInTwoThreads);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveSameHandlerInTwoThreads);
+	CppUnit_addTest(pSuite, SocketReactorTest, testAddHandlerWhileOthersAreRemoved);
+	CppUnit_addTest(pSuite, SocketReactorTest, testRemoveHandlerOfUnpolledSocket);
+	CppUnit_addTest(pSuite, SocketReactorTest, testFailedRegistration);
+	CppUnit_addTest(pSuite, SocketReactorTest, testDestructorWaitsForHandlers);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketReactorTest, testSocketReactorClose);
 	CppUnit_addTest(pSuite, SocketReactorTest, testConcurrentHandlerRemoval);

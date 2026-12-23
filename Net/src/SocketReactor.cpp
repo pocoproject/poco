@@ -70,6 +70,12 @@ SocketReactor::SocketReactor(const Params& params, int threadAffinity):
 SocketReactor::~SocketReactor()
 {
 	stop();
+	// Destroyed here, while the members that a handler of an AsyncObserver can use still exist.
+	EventHandlerMap handlers;
+	{
+		ScopedLock lock(_mutex);
+		handlers.swap(_handlers);
+	}
 }
 
 
@@ -204,18 +210,36 @@ bool SocketReactor::hasSocketHandlers()
 
 void SocketReactor::addEventHandler(const Socket& socket, const Poco::AbstractObserver& observer)
 {
-	NotifierPtr pNotifier = getNotifier(socket, true);
+	bool added = false;
+	try
+	{
+		ScopedLock lock(_changeMutex);
+		NotifierPtr pNotifier = getNotifier(socket);
+		if (pNotifier == nullptr) pNotifier = new SocketNotifier(socket);
+		if (!pNotifier->hasObserver(observer))
+		{
+			pNotifier->addObserver(this, observer);
+			added = true;
+		}
+		{
+			ScopedLock handlersLock(_mutex);
+			_handlers[socket.impl()] = pNotifier;
+		}
 
-	if (!pNotifier->hasObserver(observer)) pNotifier->addObserver(this, observer);
-
-	int mode = 0;
-	if (pNotifier->accepts(_pReadableNotification)) mode |= PollSet::POLL_READ;
-	if (pNotifier->accepts(_pWritableNotification)) mode |= PollSet::POLL_WRITE;
-	if (pNotifier->accepts(_pErrorNotification))    mode |= PollSet::POLL_ERROR;
-	if (mode) _pollSet.add(socket, mode);
-	// Ends the idle sleep. Not for an error handler alone: where PollSet uses
-	// select(), a readable or writable handler added next waits for the poll timeout.
-	if ((mode & (PollSet::POLL_READ | PollSet::POLL_WRITE)) != 0) _event.set();
+		int mode = 0;
+		if (pNotifier->accepts(_pReadableNotification)) mode |= PollSet::POLL_READ;
+		if (pNotifier->accepts(_pWritableNotification)) mode |= PollSet::POLL_WRITE;
+		if (pNotifier->accepts(_pErrorNotification))    mode |= PollSet::POLL_ERROR;
+		if (mode) _pollSet.add(socket, mode);
+		// Ends the idle sleep. Not for an error handler alone: where PollSet uses
+		// select(), a readable or writable handler added next waits for the poll timeout.
+		if ((mode & (PollSet::POLL_READ | PollSet::POLL_WRITE)) != 0) _event.set();
+	}
+	catch (...)
+	{
+		if (added) removeEventHandler(socket, observer);
+		throw;
+	}
 }
 
 
@@ -228,16 +252,14 @@ bool SocketReactor::hasEventHandler(const Socket& socket, const Poco::AbstractOb
 }
 
 
-SocketReactor::NotifierPtr SocketReactor::getNotifier(const Socket& socket, bool makeNew)
+SocketReactor::NotifierPtr SocketReactor::getNotifier(const Socket& socket)
 {
-	if (!makeNew && socket.isNull()) return nullptr;
+	if (socket.isNull()) return nullptr;
 	const SocketImpl* pImpl = socket.impl();
-	poco_socket_t sockfd = pImpl->sockfd();
 	ScopedLock lock(_mutex);
 
-	auto it = _handlers.find(sockfd);
+	auto it = _handlers.find(pImpl);
 	if (it != _handlers.end()) return it->second;
-	else if (makeNew) return (_handlers[sockfd] = new SocketNotifier(socket));
 
 	return nullptr;
 }
@@ -248,26 +270,28 @@ void SocketReactor::removeEventHandler(const Socket& socket, const Poco::Abstrac
 	if (socket.isNull()) return;
 	const SocketImpl* pImpl = socket.impl();
 	NotifierPtr pNotifier = getNotifier(socket);
-	if (pNotifier && pNotifier->hasObserver(observer))
-	{
-		if(pNotifier->countObservers() == 1)
-		{
-			{
-				ScopedLock lock(_mutex);
-				_handlers.erase(pImpl->sockfd());
-			}
-			_pollSet.remove(socket);
-		}
-		pNotifier->removeObserver(this, observer);
+	// Without the lock: an observer can wait here for its handler, which may call the reactor.
+	if (pNotifier == nullptr || !pNotifier->removeObserver(this, observer)) return;
 
-		if (pNotifier->countObservers() > 0 && socket.impl()->sockfd() > 0)
+	ScopedLock lock(_changeMutex);
+	// Another thread may have removed the socket meanwhile, and added it again.
+	if (getNotifier(socket) != pNotifier) return;
+	if (!pNotifier->hasObservers())
+	{
 		{
-			int mode = 0;
-			if (pNotifier->accepts(_pReadableNotification)) mode |= PollSet::POLL_READ;
-			if (pNotifier->accepts(_pWritableNotification)) mode |= PollSet::POLL_WRITE;
-			if (pNotifier->accepts(_pErrorNotification))    mode |= PollSet::POLL_ERROR;
-			_pollSet.update(socket, mode);
+			ScopedLock handlersLock(_mutex);
+			_handlers.erase(pImpl);
 		}
+		_pollSet.remove(socket);
+	}
+	// A socket with observers for timeout and shutdown only may not be in the poll set.
+	else if (_pollSet.has(socket) && pImpl->sockfd() != POCO_INVALID_SOCKET)
+	{
+		int mode = 0;
+		if (pNotifier->accepts(_pReadableNotification)) mode |= PollSet::POLL_READ;
+		if (pNotifier->accepts(_pWritableNotification)) mode |= PollSet::POLL_WRITE;
+		if (pNotifier->accepts(_pErrorNotification))    mode |= PollSet::POLL_ERROR;
+		_pollSet.update(socket, mode);
 	}
 }
 
@@ -277,18 +301,20 @@ void SocketReactor::remove(const Socket& socket)
 	if (socket.isNull()) return;
 	const SocketImpl* pImpl = socket.impl();
 
-	// Remove from pollset first - prevents new events
-	// epoll_ctl may fail if socket FD is already in bad state, but we must
-	// still clean up handlers to prevent further dispatch attempts
-	try { _pollSet.remove(socket); }
-	catch (...) { }
-
 	// Get and remove the notifier under lock, but disable observers outside
 	// the lock to avoid deadlock with handlers calling back into reactor
 	NotifierPtr pNotifier;
 	{
-		ScopedLock lock(_mutex);
-		auto it = _handlers.find(pImpl->sockfd());
+		ScopedLock lock(_changeMutex);
+
+		// Remove from pollset first - prevents new events
+		// epoll_ctl may fail if socket FD is already in bad state, but we must
+		// still clean up handlers to prevent further dispatch attempts
+		try { _pollSet.remove(socket); }
+		catch (...) { }
+
+		ScopedLock handlersLock(_mutex);
+		auto it = _handlers.find(pImpl);
 		if (it != _handlers.end())
 		{
 			pNotifier = it->second;
@@ -314,7 +340,8 @@ void SocketReactor::onShutdown()
 
 void SocketReactor::dispatch(const Socket& socket, SocketNotification* pNotification)
 {
-	if (!_pollSet.has(socket)) return;  // Socket was removed, skip dispatch
+	// Socket was removed or closed, skip dispatch
+	if (!_pollSet.has(socket) || socket.impl()->sockfd() == POCO_INVALID_SOCKET) return;
 
 	NotifierPtr pNotifier = getNotifier(socket);
 	if (!pNotifier) return;

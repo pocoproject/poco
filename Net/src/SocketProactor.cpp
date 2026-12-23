@@ -282,15 +282,6 @@ void SocketProactor::wait()
 }
 
 
-bool SocketProactor::hasHandlers(SubscriberMap& handlers, int sockfd)
-{
-	Poco::Mutex::ScopedLock l(_writeMutex);
-	if (handlers.end() == handlers.find(sockfd))
-		return false;
-	return true;
-}
-
-
 int SocketProactor::poll(int* pHandled)
 {
 	int handled = 0;
@@ -310,14 +301,12 @@ int SocketProactor::poll(int* pHandled)
 			if (it->second & PollSet::POLL_READ)
 			{
 				Socket sock = it->first;
-				if (hasHandlers(_readHandlers, static_cast<int>(sock.impl()->sockfd())))
-					handled += receive(sock);
+				handled += receive(sock);
 			}
 			if (it->second & PollSet::POLL_WRITE)
 			{
 				Socket sock = it->first;
-				if (hasHandlers(_writeHandlers, static_cast<int>(sock.impl()->sockfd())))
-					handled += send(sock);
+				handled += send(sock);
 			}
 		}
 	}
@@ -719,9 +708,12 @@ void SocketProactor::run()
 
 bool SocketProactor::hasSocketHandlers() const
 {
-	if (_readHandlers.size() || _writeHandlers.size())
-		return true;
-	return false;
+	{
+		Poco::Mutex::ScopedLock l(_readMutex);
+		if (!_readHandlers.empty()) return true;
+	}
+	Poco::Mutex::ScopedLock l(_writeMutex);
+	return !_writeHandlers.empty();
 }
 
 

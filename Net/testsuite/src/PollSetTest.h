@@ -43,7 +43,11 @@ public:
 	void testAddReopenedSocket();
 	void testHas();
 	void testRemoveClosedSocket();
+	void testRemoveSocketWithSharedDescriptor();
+	void testUpdateSocketWithSharedDescriptor();
+	void testUpdateReopenedSocketWithReusedDescriptor();
 	void testUpdateWhilePolling();
+	void testRemoveWhileUpdated();
 	void testUpdateBeforePoll();
 	void testUpdateNotInSet();
 	void testReplacedSocketGetsNoEventOfPredecessor();

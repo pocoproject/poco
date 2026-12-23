@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 using Poco::Net::SocketProactor;
 using Poco::Net::StreamSocket;
@@ -905,6 +906,56 @@ void SocketProactorTest::testResetReportsError()
 }
 
 
+void SocketProactorTest::testHandlersAddedWhilePolling()
+{
+	static constexpr int SOCKET_COUNT = 50;
+
+	ServerSocket server(SocketAddress("127.0.0.1", 0));
+	std::vector<StreamSocket> sockets;
+	std::vector<StreamSocket> peers;
+	for (int i = 0; i < SOCKET_COUNT; ++i)
+	{
+		sockets.emplace_back(server.address());
+		peers.push_back(server.acceptConnection());
+		peers.back().sendBytes("x", 1);
+	}
+
+	std::atomic<int> received(0);
+	std::atomic<int> sent(0);
+	std::atomic<int> errors(0);
+	const auto onReceived = [&](std::error_code err, int bytes)
+	{
+		if (err.value() != 0 || bytes != 1) ++errors;
+		++received;
+	};
+	const auto onSent = [&](std::error_code err, int bytes)
+	{
+		if (err.value() != 0 || bytes != 1) ++errors;
+		++sent;
+	};
+	std::vector<SocketProactor::Buffer> buffers(SOCKET_COUNT, SocketProactor::Buffer(1, 0));
+	SocketProactor proactor;
+	std::atomic<bool> stop(false);
+	Thread thread;
+	thread.startFunc([&]
+	{
+		while (!stop) static_cast<void>(proactor.poll());
+	});
+	for (int i = 0; i < SOCKET_COUNT; ++i)
+	{
+		proactor.addSocket(sockets[i], SocketProactor::POLL_READ | SocketProactor::POLL_WRITE);
+		proactor.addReceive(sockets[i], buffers[i], onReceived);
+		proactor.addSend(sockets[i], SocketProactor::Buffer(1, 0), onSent);
+	}
+	const bool completed = CppUnit::waitForCondition([&] { return received == SOCKET_COUNT && sent == SOCKET_COUNT; }, 10000);
+
+	stop = true;
+	thread.join();
+	assertTrue (completed);
+	assertEqual (0, errors.load());
+}
+
+
 void SocketProactorTest::setUp()
 {
 }
@@ -938,6 +989,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testLowerTimeoutWhileIdle);
 	CppUnit_addTest(pSuite, SocketProactorTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketProactorTest, testResetReportsError);
+	CppUnit_addTest(pSuite, SocketProactorTest, testHandlersAddedWhilePolling);
 
 	return pSuite;
 }
