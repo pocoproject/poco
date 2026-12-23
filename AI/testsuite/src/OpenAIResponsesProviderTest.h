@@ -42,6 +42,7 @@ public:
 	void testWholeResponse();
 	void testAppendToolResult();
 	void testAgentLoop();
+	void testCallbackEndsRun();
 	void testListModels();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();

@@ -820,6 +820,40 @@ void OpenAIResponsesProviderTest::testAgentLoop()
 }
 
 
+void OpenAIResponsesProviderTest::testCallbackEndsRun()
+{
+	// The callback cancels the run and throws, while the server is silent:
+	// the call of the model ends, and run() passes the exception on.
+	CannedServer::Response response = CannedServer::makeResponse(200, SSE, textStream());
+	response.pauseAt = response.body.find(textDelta("lo"));
+	CannedServer server(response);
+	ToolRegistry registry;
+	AgentLoop loop(std::make_shared<OpenAIResponsesProvider>(params(server.baseUrl())), registry);
+	Array conversation;
+	conversation.add(parse(R"({"role":"user","content":"Hi"})"));
+	Cancellation cancellation;
+	StopReason stopReason = StopReason::UNKNOWN;
+	const Poco::Timestamp started;
+	try
+	{
+		loop.run(conversation, "", [&cancellation, &stopReason](const AgentEvent& event)
+		{
+			stopReason = event.stopReason;
+			if (event.type != AgentEvent::Type::TEXT) return;
+			cancellation.cancel();
+			throw Poco::IllegalStateException("nobody listens");
+		}, cancellation);
+		fail("the exception of the callback must reach the caller");
+	}
+	catch (const Poco::IllegalStateException&)
+	{
+	}
+	assertTrue(started.elapsed() < 5 * Poco::Timestamp::resolution());
+	assertTrue(stopReason == StopReason::CANCELLED);
+	assertEqual(std::size_t(1), conversation.size());
+}
+
+
 void OpenAIResponsesProviderTest::testListModels()
 {
 	CannedServer server("application/json", R"({"object":"list","data":[{"id":"zeta"},{"id":"text-embedding-3"},{"id":"alpha"}]})");
@@ -972,6 +1006,7 @@ CppUnit::Test* OpenAIResponsesProviderTest::suite()
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testWholeResponse);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAppendToolResult);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testAgentLoop);
+	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCallbackEndsRun);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testListModels);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, OpenAIResponsesProviderTest, testCancelDuringStream);

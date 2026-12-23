@@ -118,7 +118,9 @@ class AI_API AgentLoop
 	/// does not run: when the run is cancelled, when the round limit is
 	/// reached, when the answer was cut (the input of the call may be
 	/// incomplete), and when the event callback throws, in which case the
-	/// exception leaves run() after the results and DONE.
+	/// exception leaves run() after the results and DONE. One thrown while the
+	/// model answers leaves run() only when the answer has ended, unless the
+	/// callback also cancels the run.
 	///
 	/// The result of a tool that failed always has text, as some APIs refuse
 	/// an error without it and others have no flag for errors: where the tool
