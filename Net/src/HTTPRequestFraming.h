@@ -47,6 +47,9 @@ public:
 		/// Throws a MessageException if the framing of the request is
 		/// malformed. After an exception, reset() is the only call allowed.
 
+	[[nodiscard]] bool headerComplete() const;
+		/// Returns true if findEnd() has read the header of the request to its end.
+
 	void reset();
 		/// Starts with a new request.
 
@@ -93,6 +96,15 @@ private:
 	std::size_t _end {0};
 		/// Of the body, or of the chunk with its CR LF.
 };
+
+
+//
+// inlines
+//
+inline bool HTTPRequestFraming::headerComplete() const
+{
+	return _part != Part::REQUEST_LINE && _part != Part::FIELDS;
+}
 
 
 } // namespace Poco::Net

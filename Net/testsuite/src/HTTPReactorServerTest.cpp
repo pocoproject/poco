@@ -4150,6 +4150,365 @@ void HTTPReactorServerTest::testSmallWritesToSlowClient()
 }
 
 
+void HTTPReactorServerTest::testConnectionWithoutRequestCloses()
+{
+	const Poco::Timespan timeout(0, 200000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setTimeout(timeout);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	const Poco::Clock start;
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	assertTrue (connectionClosed(s));
+	assertTrue (start.elapsed() >= timeout.totalMicroseconds());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testIdleConnectionClosesAfterKeepAliveTimeout()
+{
+	const Poco::Timespan timeout(0, 200000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setKeepAliveTimeout(timeout);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	const Poco::Clock start;
+	std::string data;
+	assertTrue (exchange(srv.port(), postRequest("req-1"), data));
+	assertTrue (start.elapsed() >= timeout.totalMicroseconds());
+	assertTrue (data.starts_with(OK_STATUS));
+	assertTrue (data.find("Connection: Close\r\n") == std::string::npos);
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testIncompleteHeaderCloses()
+{
+	const Poco::Timespan timeout(0, 200000);
+	HTTPServerParams::Ptr pHeaderParams = oneReactorParams(_handlerThreads);
+	pHeaderParams->setRequestHeaderTimeout(timeout);
+	pHeaderParams->setTimeout(0);
+	HTTPServerParams::Ptr pReceiveParams = oneReactorParams(_handlerThreads);
+	pReceiveParams->setTimeout(timeout);
+	for (const HTTPServerParams::Ptr& pParams: {pHeaderParams, pReceiveParams})
+	{
+		Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+		srv.start();
+
+		const Poco::Clock start;
+		std::string data;
+		assertTrue (exchange(srv.port(), "GET / HTTP/1.1\r\nHost: x\r\n", data));
+		assertTrue (start.elapsed() >= timeout.totalMicroseconds());
+		assertTrue (data.empty());
+
+		srv.stop();
+	}
+}
+
+
+void HTTPReactorServerTest::testHeaderSentByteByByteCloses()
+{
+	const Poco::Timespan timeout(0, 300000);
+	Poco::AutoPtr<CollectingChannel> pChannel = new CollectingChannel;
+	LoggerGuard loggerGuard(Poco::Logger::get("Poco.Net.TCPReactorServer"), pChannel);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setRequestHeaderTimeout(timeout);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	const Poco::Clock start;
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, "GET / HTTP/1.1\r\nX-Padding: ");
+	assertTrue (sendSlowly(s, Poco::Timespan(0, 20000), Poco::Timespan(10, 0)));
+	assertTrue (start.elapsed() >= timeout.totalMicroseconds());
+	assertTrue (connectionClosed(s));
+
+	srv.stop();
+	assertEqual (1, pChannel->messages().size());
+	assertEqual (1, pChannel->count(Poco::Message::PRIO_DEBUG, "input timeout"));
+}
+
+
+void HTTPReactorServerTest::testHeaderBehindLongHandler()
+{
+	const Poco::Timespan timeout(1, 0);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setRequestHeaderTimeout(timeout);
+	Poco::SharedPtr<GatedRequestHandlerFactory> pFactory = new GatedRequestHandlerFactory;
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	GateGuard gateGuard(pFactory->gate().open);
+	srv.start();
+
+	// The time for the header of this request starts before the handler runs.
+	const std::string begin("POST / HTTP/1.1\r\n");
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, begin);
+	Poco::Net::StreamSocket running = openKeepAliveConnection(srv.port(), 2);
+	const Poco::Clock start;
+	sendAll(running, postRequest("req-1", "", "/wait"));
+	assertTrue (waitForCondition([&] { return pFactory->gate().entered == 1; }, 5000));
+	// More than two reads of the server.
+	const std::string field = "X-Padding: " + std::string(5000, 'x') + "\r\n";
+	const std::string padding = field + field;
+	sendAll(running, postRequest("req-2", padding));
+	sendAll(s, postRequest("req-3", padding).substr(begin.size()));
+	sleepUntilElapsed(start, timeout);
+	pFactory->gate().open.set();
+
+	std::string data;
+	assertTrue (receiveInOrder(s, {"HTTP/1.1 200", "req-3"}, data));
+	std::string dataRunning;
+	assertTrue (receiveInOrder(running, {"HTTP/1.1 200", "req-1", "HTTP/1.1 200", "req-2"}, dataRunning));
+
+	s.close();
+	running.close();
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testHeaderReceivedWhileResponseKept()
+{
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	HTTPServerParams::Ptr pParams = slowClientParams(_handlerThreads, 0);
+	// Has passed when the server gets to the second part of the header.
+	pParams->setRequestHeaderTimeout(Poco::Timespan(1));
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0"));
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+	const std::string field = "X-Padding: " + std::string(5000, 'x') + "\r\n";
+	std::string next = getRequest("/small/1", true);
+	next.insert(next.find("\r\n") + 2, field + field + field);
+	sendAll(client.socket(), next);
+	// The server reads the header during these requests.
+	for (int i = 0; i < 5; ++i) assertTrue (otherClientAnswered(srv.port()));
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	const std::size_t first = patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0);
+	assertTrue (first != std::string::npos);
+	assertTrue (std::string_view(data).substr(first).starts_with(OK_STATUS));
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testIncompleteBodyCloses()
+{
+	const Poco::Timespan timeout(0, 200000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setTimeout(timeout);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	const std::string request = postRequest("req-1");
+	const Poco::Clock start;
+	std::string data;
+	assertTrue (exchange(srv.port(), request.substr(0, request.size() - 1), data));
+	assertTrue (start.elapsed() >= timeout.totalMicroseconds());
+	assertTrue (data.empty());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testHeaderTimeoutDoesNotLimitBody()
+{
+	const Poco::Timespan timeout(1, 0);
+	const Poco::Timespan longerThanTimeout(1, 500000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setRequestHeaderTimeout(timeout);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	constexpr std::size_t HEADER_PART = 20;
+	const std::string first = postRequest("req-1");
+	const std::size_t bodyPart = first.size() - 1;
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, first.substr(0, HEADER_PART));
+	// The server has read the first part when it has answered the other client.
+	Poco::Net::StreamSocket other = openKeepAliveConnection(srv.port(), 2);
+	sendAll(s, first.substr(HEADER_PART, bodyPart - HEADER_PART));
+	assertTrue (!s.poll(longerThanTimeout, Poco::Net::Socket::SELECT_READ));
+	sendAll(s, first.substr(bodyPart));
+	std::string data;
+	assertTrue (receiveInOrder(s, {"HTTP/1.1 200", "req-1"}, data));
+
+	// The time starts again with the next request.
+	const std::string second = postRequest("req-2");
+	sendAll(s, second.substr(0, HEADER_PART));
+	Poco::Net::StreamSocket another = openKeepAliveConnection(srv.port(), 2);
+	sendAll(s, second.substr(HEADER_PART));
+	assertTrue (receiveInOrder(s, {"HTTP/1.1 200", "req-2"}, data));
+
+	s.close();
+	other.close();
+	another.close();
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testBodySentInPartsExtendsTimeout()
+{
+	const Poco::Timespan timeout(1, 0);
+	const Poco::Timespan pause(0, 400000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setTimeout(timeout);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	const std::string body("1234");
+	const std::string request = postRequest(body);
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	const Poco::Clock start;
+	sendAll(s, request.substr(0, request.size() - body.size()));
+	for (const char c: body)
+	{
+		assertTrue (!s.poll(pause, Poco::Net::Socket::SELECT_READ));
+		sendAll(s, std::string(1, c));
+	}
+	assertTrue (start.elapsed() > timeout.totalMicroseconds());
+	std::string data;
+	assertTrue (receiveInOrder(s, {"HTTP/1.1 200", body}, data));
+
+	s.close();
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testZeroTimeoutEndsOnlyKeepAlive()
+{
+	const Poco::Timespan pause(0, 300000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setTimeout(0);
+	pParams->setRequestHeaderTimeout(0);
+	pParams->setKeepAliveTimeout(0);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	// No limit for the first request and its parts.
+	const std::string requests = postRequest("req-1") + postRequest("req-2");
+	constexpr std::size_t HEADER_PART = 20;
+	const std::size_t bodyPart = requests.find("req-1") + 1;
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	assertTrue (!s.poll(pause, Poco::Net::Socket::SELECT_READ));
+	sendAll(s, requests.substr(0, HEADER_PART));
+	assertTrue (!s.poll(pause, Poco::Net::Socket::SELECT_READ));
+	sendAll(s, requests.substr(HEADER_PART, bodyPart - HEADER_PART));
+	assertTrue (!s.poll(pause, Poco::Net::Socket::SELECT_READ));
+	sendAll(s, requests.substr(bodyPart));
+
+	// A request that is there is handled, then the connection ends.
+	std::string data;
+	assertTrue (readToEnd(s, data));
+	assertTrue (countOf(data, "HTTP/1.1 200") == 2);
+	assertTrue (inOrder(data, {"req-1", "req-2"}));
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testKeepAliveTimeoutNotAfterLastResponse()
+{
+	constexpr int SENDS = 10;
+	const Poco::Timespan pause(0, 50000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setKeepAliveTimeout(0);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, postRequest("req-1", "Connection: close\r\n"));
+	std::string data;
+	assertTrue (readToEnd(s, data));
+	assertTrue (data.starts_with(OK_STATUS));
+	// The server reads on. A close would reset the connection, and a send would throw.
+	for (int i = 0; i < SENDS; ++i)
+	{
+		Poco::Thread::sleep(static_cast<long>(pause.totalMilliseconds()));
+		sendAll(s, "x");
+	}
+
+	s.close();
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testHandlerLongerThanKeepAliveTimeout()
+{
+	const Poco::Timespan timeout(0, 200000);
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setKeepAliveTimeout(timeout);
+	Poco::SharedPtr<GatedRequestHandlerFactory> pFactory = new GatedRequestHandlerFactory;
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	GateGuard gateGuard(pFactory->gate().open);
+	srv.start();
+
+	Poco::Net::StreamSocket s = connectClient(srv.port());
+	sendAll(s, postRequest("req-1") + postRequest("req-2", "", "/wait"));
+	assertTrue (waitForCondition([&] { return pFactory->gate().entered == 1; }, 5000));
+	const Poco::Clock start;
+	sleepUntilElapsed(start, timeout + timeout);
+	pFactory->gate().open.set();
+
+	std::string data;
+	assertTrue (readToEnd(s, data));
+	assertTrue (countOf(data, "HTTP/1.1 200") == 2);
+	assertTrue (inOrder(data, {"req-1", "req-2"}));
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testResponseSlowerThanKeepAliveTimeout()
+{
+	const Poco::Timespan timeout(0, 200000);
+	ResponseProbe probe;
+	Poco::SharedPtr<PatternHandlerFactory> pFactory = new PatternHandlerFactory(probe);
+	HTTPServerParams::Ptr pParams = slowClientParams(_handlerThreads, 0);
+	pParams->setKeepAliveTimeout(timeout);
+	Poco::Net::HTTPReactorServer srv(0, pParams, pFactory);
+	srv.start();
+
+	UnreadClient client(srv.port());
+	sendAll(client.socket(), getRequest("/length/0"));
+	if (!writtenWithoutReading(probe, _handlerThreads)) fail("response not written while the client does not read");
+	const Poco::Clock start;
+	sleepUntilElapsed(start, timeout + timeout);
+
+	std::string data;
+	assertTrue (readToEnd(client.socket(), data, SLOW_READ_PART));
+	assertTrue (patternResponseEnd(data, 0, PATTERN_BODY_SIZE, 0) == data.size());
+
+	srv.stop();
+}
+
+
+void HTTPReactorServerTest::testMaxKeepAliveRequests()
+{
+	HTTPServerParams::Ptr pParams = oneReactorParams(_handlerThreads);
+	pParams->setMaxKeepAliveRequests(2);
+	Poco::Net::HTTPReactorServer srv(0, pParams, new RequestHandlerFactory);
+	srv.start();
+
+	// The client does not close: the server ends the stream.
+	std::string data;
+	assertTrue (exchange(srv.port(), postRequest("req-1") + postRequest("req-2") + postRequest("req-3"), data));
+	assertTrue (countOf(data, "HTTP/1.1 ") == 2);
+	assertTrue (countOf(data, "Connection: Close\r\n") == 1);
+	assertTrue (inOrder(data, {"req-1", "Connection: Close\r\n", "req-2"}));
+
+	srv.stop();
+}
+
+
 void HTTPReactorServerTest::setUp()
 {
 }
@@ -4243,6 +4602,20 @@ CppUnit::Test* HTTPReactorServerTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testConnectionStaysNonBlocking);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testStalledClientClosed);
 	CppUnit_addTest(pSuite, HTTPReactorServerTest, testSmallWritesToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testConnectionWithoutRequestCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testIdleConnectionClosesAfterKeepAliveTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testIncompleteHeaderCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHeaderSentByteByByteCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHeaderBehindLongHandler);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHeaderReceivedWhileResponseKept);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testIncompleteBodyCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHeaderTimeoutDoesNotLimitBody);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testBodySentInPartsExtendsTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testZeroTimeoutEndsOnlyKeepAlive);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testKeepAliveTimeoutNotAfterLastResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testHandlerLongerThanKeepAliveTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testResponseSlowerThanKeepAliveTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerTest, testMaxKeepAliveRequests);
 
 #if defined(POCO_HAVE_FD_EPOLL) || defined(POCO_HAVE_FD_KQUEUE) || defined(POCO_HAVE_FD_POLL)
 	// Handler threads are not supported where PollSet uses select().
@@ -4332,6 +4705,19 @@ CppUnit::Test* HTTPReactorServerHandlerThreadsTest::suite()
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSwitchToOtherProtocol);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testStalledClientClosed);
 	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testSmallWritesToSlowClient);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testConnectionWithoutRequestCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testIdleConnectionClosesAfterKeepAliveTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testIncompleteHeaderCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHeaderSentByteByByteCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHeaderReceivedWhileResponseKept);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testIncompleteBodyCloses);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHeaderTimeoutDoesNotLimitBody);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testBodySentInPartsExtendsTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testZeroTimeoutEndsOnlyKeepAlive);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testKeepAliveTimeoutNotAfterLastResponse);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testHandlerLongerThanKeepAliveTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testResponseSlowerThanKeepAliveTimeout);
+	CppUnit_addTest(pSuite, HTTPReactorServerHandlerThreadsTest, testMaxKeepAliveRequests);
 #endif
 
 	return pSuite;
