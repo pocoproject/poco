@@ -79,7 +79,7 @@ namespace
 	}
 
 
-	Implementation info(const std::string& name)
+	[[nodiscard]] Implementation info(const std::string& name)
 	{
 		Implementation impl;
 		impl.name = name;
@@ -88,14 +88,14 @@ namespace
 	}
 
 
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	Object::Ptr metaWithout(const std::string& key)
+	[[nodiscard]] Object::Ptr metaWithout(const std::string& key)
 	{
 		Object::Ptr pMeta = MCPTest::meta();
 		pMeta->remove(key);

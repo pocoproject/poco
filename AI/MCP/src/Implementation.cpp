@@ -22,7 +22,7 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
+	[[nodiscard]] std::string stringMember(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
 	{
 		const Poco::Dynamic::Var value = pObject->get(key);
 		return value.isString() ? value.extract<std::string>() : std::string();

@@ -57,14 +57,14 @@ using MCPTest::code;
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	Object::Ptr nameForm()
+	[[nodiscard]] Object::Ptr nameForm()
 	{
 		return parse("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}");
 	}
@@ -100,7 +100,7 @@ namespace
 	}
 
 
-	Object::Ptr call(const std::string& name, const std::string& params = "{}")
+	[[nodiscard]] Object::Ptr call(const std::string& name, const std::string& params = "{}")
 		/// A tools/call request of a client that declares no capability.
 	{
 		Object::Ptr pParams = parse(params);

@@ -23,14 +23,14 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
+	[[nodiscard]] std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
 	{
 		const Poco::Dynamic::Var value = pObject->get(key);
 		return value.isString() ? value.extract<std::string>() : std::string();
 	}
 
 
-	std::string requiredString(const Poco::JSON::Object::Ptr& pObject, const std::string& key, const std::string& what)
+	[[nodiscard]] std::string requiredString(const Poco::JSON::Object::Ptr& pObject, const std::string& key, const std::string& what)
 	{
 		const Poco::Dynamic::Var value = pObject->get(key);
 		if (!value.isString())

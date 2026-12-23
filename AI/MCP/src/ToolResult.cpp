@@ -23,7 +23,7 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	bool isBlock(const Poco::JSON::Object::Ptr& pBlock)
+	[[nodiscard]] bool isBlock(const Poco::JSON::Object::Ptr& pBlock)
 	{
 		return pBlock != nullptr && pBlock->get("type").isString();
 	}

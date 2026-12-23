@@ -217,7 +217,7 @@ protected:
 	Client();
 		/// Creates the client.
 
-	virtual Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) = 0;
+	[[nodiscard]] virtual Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) = 0;
 		/// Sends the request and returns its reply, the first message for
 		/// which isReply() is true. Messages the server sends before it are
 		/// passed over. The reply holds its objects and arrays by pointers, as
@@ -246,7 +246,7 @@ private:
 		InputHandler handler;
 	};
 
-	std::vector<Poco::JSON::Object::Ptr> listAll(const std::string& method, const std::string& key);
+	[[nodiscard]] std::vector<Poco::JSON::Object::Ptr> listAll(const std::string& method, const std::string& key);
 
 	[[nodiscard]] Poco::JSON::Object::Ptr requestParams(const std::string& method, const Poco::JSON::Object::Ptr& params, const std::map<std::string, Input>& inputs) const;
 		/// A copy of params whose _meta object gets the protocol revision,

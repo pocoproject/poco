@@ -53,7 +53,7 @@ namespace
 	};
 
 
-	Server& server()
+	[[nodiscard]] Server& server()
 	{
 		static Server instance;
 		static const bool ready = []()

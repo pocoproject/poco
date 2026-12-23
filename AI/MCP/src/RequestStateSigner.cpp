@@ -48,7 +48,7 @@ namespace
 		/// microseconds, does not overflow.
 
 
-	std::string encode(const std::string& text)
+	[[nodiscard]] std::string encode(const std::string& text)
 		/// The text in base64 with the URL alphabet, without padding.
 	{
 		std::ostringstream stream;
@@ -59,7 +59,7 @@ namespace
 	}
 
 
-	std::string decode(const std::string& encoded)
+	[[nodiscard]] std::string decode(const std::string& encoded)
 	{
 		std::istringstream stream(encoded);
 		Poco::Base64Decoder decoder(stream, Poco::BASE64_URL_ENCODING | Poco::BASE64_NO_PADDING);

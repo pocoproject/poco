@@ -156,7 +156,7 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr parseObject(const std::string& input)
+	[[nodiscard]] Poco::JSON::Object::Ptr parseObject(const std::string& input)
 		/// The JSON object in input, or null. What the JSON parser throws for
 		/// text that is no JSON, or holds a number out of range, is no finding
 		/// of this target.

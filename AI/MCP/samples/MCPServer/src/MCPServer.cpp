@@ -44,7 +44,7 @@ namespace
 {
 
 
-std::string firstText(const Poco::AI::MCP::ToolResult& result)
+[[nodiscard]] std::string firstText(const Poco::AI::MCP::ToolResult& result)
 {
 	const Poco::JSON::Array& content = result.content();
 	if (content.size() > 0)
@@ -210,7 +210,7 @@ protected:
 	}
 
 private:
-	static Poco::AI::MCP::Implementation serverInfo()
+	[[nodiscard]] static Poco::AI::MCP::Implementation serverInfo()
 	{
 		Poco::AI::MCP::Implementation info;
 		info.name = "mcp-sample";
@@ -218,7 +218,7 @@ private:
 		return info;
 	}
 
-	int runStdIO(Poco::AI::MCP::Server& server)
+	[[nodiscard]] int runStdIO(Poco::AI::MCP::Server& server)
 	{
 #if defined(POCO_OS_FAMILY_UNIX)
 		// A naive interactive run (stdin is a TTY) looks like a hang. Nudge the
@@ -246,7 +246,7 @@ private:
 		return Application::EXIT_OK;
 	}
 
-	int runSelfTest()
+	[[nodiscard]] int runSelfTest()
 	{
 		Poco::AI::MCP::Server server;
 		server.setServerInfo(serverInfo());

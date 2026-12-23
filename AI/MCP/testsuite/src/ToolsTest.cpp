@@ -50,7 +50,7 @@ using MCPTest::code;
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
@@ -75,7 +75,7 @@ namespace
 	}
 
 
-	Object::Ptr callTool(Server& server, int id, const Poco::Dynamic::Var& name, const Poco::Dynamic::Var& arguments = Poco::Dynamic::Var())
+	[[nodiscard]] Object::Ptr callTool(Server& server, int id, const Poco::Dynamic::Var& name, const Poco::Dynamic::Var& arguments = Poco::Dynamic::Var())
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("name", name);
@@ -84,7 +84,7 @@ namespace
 	}
 
 
-	std::string firstText(const Object::Ptr& pResult)
+	[[nodiscard]] std::string firstText(const Object::Ptr& pResult)
 	{
 		return pResult->getArray("content")->getObject(0)->getValue<std::string>("text");
 	}

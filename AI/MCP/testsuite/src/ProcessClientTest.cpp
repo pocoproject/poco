@@ -51,7 +51,7 @@ namespace
 		/// Lets SIGPIPE through to the calling thread while it lives.
 	{
 	public:
-		PipeSignalLetThrough()
+		POCO_NODISCARD_CTOR PipeSignalLetThrough()
 		{
 			sigset_t pipeSignal;
 			sigemptyset(&pipeSignal);
@@ -123,13 +123,13 @@ namespace
 #endif
 
 
-	std::string text(const ToolResult& result)
+	[[nodiscard]] std::string text(const ToolResult& result)
 	{
 		return result.content().getObject(0)->getValue<std::string>("text");
 	}
 
 
-	Object::Ptr args(const std::string& key, const Poco::Dynamic::Var& value)
+	[[nodiscard]] Object::Ptr args(const std::string& key, const Poco::Dynamic::Var& value)
 	{
 		Object::Ptr pArgs = new Object;
 		pArgs->set(key, value);
@@ -137,7 +137,7 @@ namespace
 	}
 
 
-	std::vector<std::string> mode(const std::string& name)
+	[[nodiscard]] std::vector<std::string> mode(const std::string& name)
 	{
 		return std::vector<std::string>(1, name);
 	}

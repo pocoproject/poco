@@ -65,7 +65,7 @@ namespace
 			_texts.push_back(msg.getText());
 		}
 
-		std::vector<std::string> texts() const
+		[[nodiscard]] std::vector<std::string> texts() const
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			return _texts;
@@ -123,7 +123,7 @@ namespace
 		explicit ServerClient(Server& server);
 
 	protected:
-		Object::Ptr exchange(const Object::Ptr& request) override;
+		[[nodiscard]] Object::Ptr exchange(const Object::Ptr& request) override;
 
 	private:
 		Server& _server;
@@ -203,7 +203,7 @@ namespace
 	}
 
 
-	Object::Ptr read(Server& server, int id, const Poco::Dynamic::Var& uri)
+	[[nodiscard]] Object::Ptr read(Server& server, int id, const Poco::Dynamic::Var& uri)
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("uri", uri);
@@ -211,7 +211,7 @@ namespace
 	}
 
 
-	Object::Ptr getPrompt(Server& server, int id, const std::string& name, const Object::Ptr& pArgs)
+	[[nodiscard]] Object::Ptr getPrompt(Server& server, int id, const std::string& name, const Object::Ptr& pArgs)
 	{
 		Object::Ptr pParams = new Object;
 		pParams->set("name", name);
@@ -223,7 +223,7 @@ namespace
 	using Values = std::map<std::string, std::string>;
 
 
-	ResourceTemplate templateOf(const std::string& uriTemplate, const std::string& name = "template")
+	[[nodiscard]] ResourceTemplate templateOf(const std::string& uriTemplate, const std::string& name = "template")
 	{
 		ResourceTemplate resourceTemplate;
 		resourceTemplate.uriTemplate = uriTemplate;
@@ -232,7 +232,7 @@ namespace
 	}
 
 
-	bool matches(const std::string& uriTemplate, const std::string& uri, const Values& expected)
+	[[nodiscard]] bool matches(const std::string& uriTemplate, const std::string& uri, const Values& expected)
 		/// Returns true if the URI matches the template with the values.
 	{
 		const std::optional<Values> values = templateOf(uriTemplate).match(uri);
@@ -240,21 +240,21 @@ namespace
 	}
 
 
-	bool mismatches(const std::string& uriTemplate, const std::string& uri)
+	[[nodiscard]] bool mismatches(const std::string& uriTemplate, const std::string& uri)
 		/// Returns true if the URI does not match the template.
 	{
 		return !templateOf(uriTemplate).match(uri).has_value();
 	}
 
 
-	Object::Ptr completeRequest(int id, const std::string& params)
+	[[nodiscard]] Object::Ptr completeRequest(int id, const std::string& params)
 	{
 		Poco::JSON::Parser parser;
 		return request(Id(id), "completion/complete", parser.parse(params).extract<Object::Ptr>());
 	}
 
 
-	std::vector<std::string> noSuggestions(const std::string&, const std::string&, const Values&, const RequestContext&)
+	[[nodiscard]] std::vector<std::string> noSuggestions(const std::string&, const std::string&, const Values&, const RequestContext&)
 	{
 		return std::vector<std::string>();
 	}

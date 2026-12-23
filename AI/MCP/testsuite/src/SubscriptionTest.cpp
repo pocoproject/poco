@@ -53,7 +53,7 @@ using MCPTest::code;
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
@@ -64,7 +64,7 @@ namespace
 		/// Keeps the messages a subscription sends.
 	{
 	public:
-		Server::NotificationSink sink()
+		[[nodiscard]] Server::NotificationSink sink()
 		{
 			return [this](const Object::Ptr& pMessage)
 			{
@@ -73,18 +73,18 @@ namespace
 			};
 		}
 
-		std::vector<Object::Ptr> messages() const
+		[[nodiscard]] std::vector<Object::Ptr> messages() const
 		{
 			Poco::FastMutex::ScopedLock lock(_mutex);
 			return _messages;
 		}
 
-		std::size_t size() const
+		[[nodiscard]] std::size_t size() const
 		{
 			return messages().size();
 		}
 
-		std::string method(std::size_t index) const
+		[[nodiscard]] std::string method(std::size_t index) const
 		{
 			return messages().at(index)->optValue<std::string>("method", "");
 		}
@@ -145,13 +145,13 @@ namespace
 	}
 
 
-	Object::Ptr listenRequest(const Id& id, const std::string& filter)
+	[[nodiscard]] Object::Ptr listenRequest(const Id& id, const std::string& filter)
 	{
 		return request(id, "subscriptions/listen", parse("{\"notifications\":" + filter + "}"));
 	}
 
 
-	Server::SubscriptionHandle listen(Server& server, Inbox& inbox, const Id& id, const std::string& filter)
+	[[nodiscard]] Server::SubscriptionHandle listen(Server& server, Inbox& inbox, const Id& id, const std::string& filter)
 		/// Opens a subscription, which the server must take.
 	{
 		const Server::ListenResult result = server.listen(listenRequest(id, filter), RequestContext(), inbox.sink());
@@ -160,14 +160,14 @@ namespace
 	}
 
 
-	Poco::Dynamic::Var subscriptionId(const Object::Ptr& pMessage)
+	[[nodiscard]] Poco::Dynamic::Var subscriptionId(const Object::Ptr& pMessage)
 		/// The id of the subscription a notification belongs to.
 	{
 		return pMessage->getObject("params")->getObject("_meta")->get(Poco::AI::MCP::META_SUBSCRIPTION_ID);
 	}
 
 
-	bool endsWithItsResult(const Inbox& inbox)
+	[[nodiscard]] bool endsWithItsResult(const Inbox& inbox)
 		/// Returns true if the subscription got its result once, as its last
 		/// message.
 	{
@@ -177,7 +177,7 @@ namespace
 	}
 
 
-	std::vector<Object::Ptr> served(Server& server, const std::string& input)
+	[[nodiscard]] std::vector<Object::Ptr> served(Server& server, const std::string& input)
 		/// The messages serve() writes for the input.
 	{
 		std::istringstream in(input);

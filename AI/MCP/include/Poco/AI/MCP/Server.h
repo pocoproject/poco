@@ -378,26 +378,26 @@ private:
 	};
 
 	[[nodiscard]] Poco::JSON::Object::Ptr answer(const Poco::JSON::Object::Ptr& message, const RequestContext& context, const NotificationSink* pSink, ListenResult* pResult, std::size_t maxSubscriptions);
-	Poco::JSON::Object::Ptr dispatch(const Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr dispatch(const Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr dispatchWithInput(const Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& params, RequestContext& context) const;
-	Poco::JSON::Object::Ptr failed(const Request::Id& id, const std::string& method, const std::string& what) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr failed(const Request::Id& id, const std::string& method, const std::string& what) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr exceptionReply(const Request::Id& id, const std::string& method) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr onDiscover(const Request::Id& id, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr onListen(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const NotificationSink& sink, ListenResult& result, std::size_t maxSubscriptions);
 	void publish(Change change, const std::string& uri = std::string()) const;
-	Poco::JSON::Object::Ptr onToolsList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onToolsCall(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
-	Poco::JSON::Object::Ptr onResourcesList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onResourceTemplatesList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onResourcesRead(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
-	Poco::JSON::Object::Ptr onPromptsList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
-	Poco::JSON::Object::Ptr onPromptsGet(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onToolsList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onToolsCall(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onResourcesList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onResourceTemplatesList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onResourcesRead(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onPromptsList(const Request::Id& id, const Poco::JSON::Object::Ptr& params) const;
+	[[nodiscard]] Poco::JSON::Object::Ptr onPromptsGet(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr onComplete(const Request::Id& id, const Poco::JSON::Object::Ptr& params, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr findCompleter(const Request::Id& id, const Poco::JSON::Object::Ptr& ref, Completer& completer) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr complete(const Request::Id& id, Poco::JSON::Object::Ptr result, bool cacheable) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr inputRequired(const Request::Id& id, const std::string& method, const InputRequiredException& exc, const RequestContext& context) const;
 	[[nodiscard]] Poco::JSON::Object::Ptr finish(const Request::Id& id, Poco::JSON::Object::Ptr result, const std::string& resultType, const Settings& current) const;
-	Settings settings() const;
+	[[nodiscard]] Settings settings() const;
 	[[nodiscard]] Features features() const;
 
 	mutable Poco::FastMutex _mutex;

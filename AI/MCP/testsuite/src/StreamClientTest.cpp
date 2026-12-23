@@ -41,14 +41,14 @@ using Poco::JSON::Array;
 
 namespace
 {
-	Object::Ptr parse(const std::string& json)
+	[[nodiscard]] Object::Ptr parse(const std::string& json)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(json).extract<Object::Ptr>();
 	}
 
 
-	std::vector<Object::Ptr> sent(const std::ostringstream& out)
+	[[nodiscard]] std::vector<Object::Ptr> sent(const std::ostringstream& out)
 		/// The requests the client wrote.
 	{
 		std::vector<Object::Ptr> requests;
@@ -59,7 +59,7 @@ namespace
 	}
 
 
-	std::string reply(int id, const std::string& result)
+	[[nodiscard]] std::string reply(int id, const std::string& result)
 	{
 		return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"result\":" + result + "}\n";
 	}

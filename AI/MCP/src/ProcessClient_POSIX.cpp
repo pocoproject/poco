@@ -68,7 +68,7 @@ namespace
 			/// the server left in the pipe, and then comes to the end.
 
 	protected:
-		std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
+		[[nodiscard]] std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
 
 	private:
 		Poco::Pipe _output;

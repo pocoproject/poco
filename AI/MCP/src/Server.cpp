@@ -47,13 +47,13 @@ namespace
 		/// outside the safe range of JavaScript, and a client may refuse it.
 
 
-	Poco::JSON::Object::Ptr invalidParams(const Id& id, const std::string& message, const Poco::JSON::Object::Ptr& pData = nullptr)
+	[[nodiscard]] Poco::JSON::Object::Ptr invalidParams(const Id& id, const std::string& message, const Poco::JSON::Object::Ptr& pData = nullptr)
 	{
 		return Response::error(id, ErrorCode::INVALID_PARAMS, message, pData);
 	}
 
 
-	Poco::JSON::Object::Ptr unsupportedVersion(const Id& id, const Poco::Dynamic::Var& requested)
+	[[nodiscard]] Poco::JSON::Object::Ptr unsupportedVersion(const Id& id, const Poco::Dynamic::Var& requested)
 		/// The error that names the supported revision, in its message and in
 		/// its data, and the one the request asked for: empty when it named
 		/// none.
@@ -89,20 +89,20 @@ namespace
 	}
 
 
-	bool hasCursor(const Poco::JSON::Object::Ptr& pParams)
+	[[nodiscard]] bool hasCursor(const Poco::JSON::Object::Ptr& pParams)
 	{
 		return pParams != nullptr && pParams->has("cursor");
 	}
 
 
-	Poco::JSON::Object::Ptr invalidCursor(const Id& id)
+	[[nodiscard]] Poco::JSON::Object::Ptr invalidCursor(const Id& id)
 		/// Every list comes in one page, so no cursor is valid.
 	{
 		return invalidParams(id, "Invalid cursor");
 	}
 
 
-	Poco::JSON::Object::Ptr missingCapabilities(const Id& id, const Poco::JSON::Object::Ptr& pRequired)
+	[[nodiscard]] Poco::JSON::Object::Ptr missingCapabilities(const Id& id, const Poco::JSON::Object::Ptr& pRequired)
 		/// The error that carries, in its data, the capabilities the client
 		/// did not declare.
 	{
@@ -114,7 +114,7 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr missingCapability(const Id& id, const std::string& capability)
+	[[nodiscard]] Poco::JSON::Object::Ptr missingCapability(const Id& id, const std::string& capability)
 	{
 		Poco::JSON::Object::Ptr pRequired = new Poco::JSON::Object;
 		pRequired->set(capability, Poco::JSON::Object::Ptr(new Poco::JSON::Object));
@@ -122,7 +122,7 @@ namespace
 	}
 
 
-	Poco::JSON::Object::Ptr subscriptionMeta(const Id& id)
+	[[nodiscard]] Poco::JSON::Object::Ptr subscriptionMeta(const Id& id)
 		/// The _meta object of a message of a subscription, which names the
 		/// subscription by the id of its request.
 	{
@@ -142,7 +142,7 @@ namespace
 	}
 
 
-	bool flag(const Poco::JSON::Object::Ptr& pFilter, const std::string& name, bool& value)
+	[[nodiscard]] bool flag(const Poco::JSON::Object::Ptr& pFilter, const std::string& name, bool& value)
 		/// Sets value to a boolean member of a notification filter, false
 		/// without the member, and returns true; false for a member that is
 		/// no boolean.
@@ -156,7 +156,7 @@ namespace
 	}
 
 
-	bool stringMembers(const Poco::JSON::Object::Ptr& pObject, std::map<std::string, std::string>& values)
+	[[nodiscard]] bool stringMembers(const Poco::JSON::Object::Ptr& pObject, std::map<std::string, std::string>& values)
 		/// Sets values to the members of the object and returns true, if all
 		/// of them are strings.
 	{

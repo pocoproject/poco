@@ -53,7 +53,7 @@ public:
 		/// Destroys the client.
 
 protected:
-	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
+	[[nodiscard]] Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
 		/// Throws Poco::IOException when the stream ends before the reply, and
 		/// Poco::ProtocolException for a line longer than the size limit, or
 		/// a message that cannot be parsed or has too many values.

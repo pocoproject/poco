@@ -45,7 +45,7 @@ namespace
 	};
 
 
-	LineResult readLine(std::istream& in, std::string& line, std::size_t maxSize)
+	[[nodiscard]] LineResult readLine(std::istream& in, std::string& line, std::size_t maxSize)
 		/// Reads one line without its terminator. A line longer than maxSize
 		/// is skipped up to its end and reported as TOO_LONG.
 	{
@@ -90,7 +90,7 @@ namespace
 	}
 
 
-	bool isScalar(const std::string& text)
+	[[nodiscard]] bool isScalar(const std::string& text)
 		/// Returns true if text is one JSON value that is neither an object
 		/// nor an array, which the parser does not take on its own.
 	{

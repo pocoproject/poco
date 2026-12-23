@@ -26,14 +26,14 @@ namespace Poco::AI::MCP {
 
 namespace
 {
-	std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
+	[[nodiscard]] std::string optionalString(const Poco::JSON::Object::Ptr& pObject, const std::string& key)
 	{
 		const Poco::Dynamic::Var value = pObject->get(key);
 		return value.isString() ? value.extract<std::string>() : std::string();
 	}
 
 
-	bool hasAnnotation(const Poco::Dynamic::Var& value)
+	[[nodiscard]] bool hasAnnotation(const Poco::Dynamic::Var& value)
 		/// Returns true if an x-mcp-header annotation sits anywhere in value.
 	{
 		if (value.type() == typeid(Poco::JSON::Object::Ptr))
@@ -63,7 +63,7 @@ namespace
 	}
 
 
-	bool isToken(const std::string& name)
+	[[nodiscard]] bool isToken(const std::string& name)
 		/// Returns true if name is a token of HTTP: a header name.
 	{
 		static const std::string SPECIALS("!#$%&'*+-.^_`|~");

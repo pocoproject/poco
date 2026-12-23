@@ -54,7 +54,7 @@ namespace
 	}
 
 
-	std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES)
+	[[nodiscard]] std::vector<Object::Ptr> serve(Server& server, const std::string& input, std::size_t maxMessageSize = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_SIZE, std::size_t maxMessageValues = Poco::AI::MCP::DEFAULT_MAX_MESSAGE_VALUES)
 		/// Serves the input and returns the replies, one per output line.
 	{
 		std::istringstream in(input);
@@ -72,7 +72,7 @@ namespace
 	}
 
 
-	std::string line(const Object::Ptr& pMessage)
+	[[nodiscard]] std::string line(const Object::Ptr& pMessage)
 	{
 		return Poco::AI::MCP::serialize(pMessage) + "\n";
 	}
@@ -97,7 +97,7 @@ namespace
 		/// A stream buffer whose every write fails.
 	{
 	protected:
-		int_type overflow(int_type) override
+		[[nodiscard]] int_type overflow(int_type) override
 		{
 			return traits_type::eof();
 		}

@@ -182,7 +182,7 @@ public:
 		/// does not end by itself and this process is not allowed to kill it.
 
 protected:
-	Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
+	[[nodiscard]] Poco::JSON::Object::Ptr exchange(const Poco::JSON::Object::Ptr& request) override;
 		/// Throws Poco::IOException when the server is gone or ends before
 		/// the reply, or when the client is closed, Poco::TimeoutException
 		/// when the request cannot be written or answered within the

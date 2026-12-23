@@ -61,7 +61,7 @@ public:
 	static CppUnit::Test* suite();
 
 private:
-	static std::string serverPath();
+	[[nodiscard]] static std::string serverPath();
 };
 
 

@@ -35,7 +35,7 @@ namespace
 	using ErrorCode = Response::ErrorCode;
 
 
-	MCPException errorOf(const Poco::JSON::Object::Ptr& pResponse, const std::string& method)
+	[[nodiscard]] MCPException errorOf(const Poco::JSON::Object::Ptr& pResponse, const std::string& method)
 		/// The exception for an error reply; an error member that is not a
 		/// JSON-RPC error object, or whose code is not an int, breaks the
 		/// protocol.
@@ -73,7 +73,7 @@ namespace
 	}
 
 
-	bool implementsRevision(const Poco::JSON::Object::Ptr& pResponse)
+	[[nodiscard]] bool implementsRevision(const Poco::JSON::Object::Ptr& pResponse)
 		/// Returns true if the reply is the error of a server that refuses
 		/// the revision of a request, and lists this client's revision among
 		/// those it implements.

@@ -34,7 +34,7 @@ using Poco::JSON::Object;
 
 namespace
 {
-	Object::Ptr roundTrip(const Object::Ptr& message)
+	[[nodiscard]] Object::Ptr roundTrip(const Object::Ptr& message)
 	{
 		Poco::JSON::Parser parser;
 		return parser.parse(Poco::AI::MCP::serialize(message)).extract<Object::Ptr>();
@@ -45,14 +45,14 @@ namespace
 		/// A stream buffer whose every write fails.
 	{
 	protected:
-		int_type overflow(int_type) override
+		[[nodiscard]] int_type overflow(int_type) override
 		{
 			return traits_type::eof();
 		}
 	};
 
 
-	int readError(std::istream& in, std::size_t maxSize)
+	[[nodiscard]] int readError(std::istream& in, std::size_t maxSize)
 		/// The code of the MCPException readMessage() throws, or 0.
 	{
 		try
@@ -67,7 +67,7 @@ namespace
 	}
 
 
-	int parseError(const std::string& text)
+	[[nodiscard]] int parseError(const std::string& text)
 		/// The code of the MCPException parseMessage() throws, or 0.
 	{
 		try

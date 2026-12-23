@@ -24,7 +24,7 @@
 namespace MCPTest {
 
 
-inline Poco::JSON::Object::Ptr meta()
+[[nodiscard]] inline Poco::JSON::Object::Ptr meta()
 	/// The _meta object of a request: the protocol revision and no capabilities.
 {
 	Poco::JSON::Object::Ptr pMeta = new Poco::JSON::Object;
@@ -34,7 +34,7 @@ inline Poco::JSON::Object::Ptr meta()
 }
 
 
-inline Poco::JSON::Object::Ptr params(const Poco::JSON::Object::Ptr& pParams = nullptr)
+[[nodiscard]] inline Poco::JSON::Object::Ptr params(const Poco::JSON::Object::Ptr& pParams = nullptr)
 	/// A copy of pParams (or empty params) with the _meta object added.
 {
 	Poco::JSON::Object::Ptr pCopy = pParams != nullptr ? Poco::JSON::Object::Ptr(new Poco::JSON::Object(*pParams)) : Poco::JSON::Object::Ptr(new Poco::JSON::Object);
@@ -43,14 +43,14 @@ inline Poco::JSON::Object::Ptr params(const Poco::JSON::Object::Ptr& pParams = n
 }
 
 
-inline Poco::JSON::Object::Ptr request(const Poco::AI::MCP::Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& pParams = nullptr)
+[[nodiscard]] inline Poco::JSON::Object::Ptr request(const Poco::AI::MCP::Request::Id& id, const std::string& method, const Poco::JSON::Object::Ptr& pParams = nullptr)
 	/// A request of the current revision.
 {
 	return Poco::AI::MCP::Request::make(id, method, params(pParams));
 }
 
 
-inline Poco::JSON::Object::Ptr metaOf(const Poco::JSON::Object::Ptr& pRequest)
+[[nodiscard]] inline Poco::JSON::Object::Ptr metaOf(const Poco::JSON::Object::Ptr& pRequest)
 	/// The _meta object of a request made with request().
 {
 	return pRequest->getObject("params")->getObject("_meta");
@@ -76,7 +76,7 @@ inline Poco::JSON::Object::Ptr holdByValue(Poco::JSON::Object::Ptr pObject, cons
 }
 
 
-inline int errorCode(const Poco::JSON::Object::Ptr& pReply)
+[[nodiscard]] inline int errorCode(const Poco::JSON::Object::Ptr& pReply)
 	/// The code of an error reply; 0 for a reply that is not an error.
 {
 	if (pReply.isNull() || !pReply->isObject("error")) return 0;
@@ -84,7 +84,7 @@ inline int errorCode(const Poco::JSON::Object::Ptr& pReply)
 }
 
 
-inline Poco::JSON::Object::Ptr result(const Poco::JSON::Object::Ptr& pReply)
+[[nodiscard]] inline Poco::JSON::Object::Ptr result(const Poco::JSON::Object::Ptr& pReply)
 	/// The result object of a reply, or null.
 {
 	if (pReply.isNull() || !pReply->isObject("result")) return Poco::JSON::Object::Ptr();
@@ -92,7 +92,7 @@ inline Poco::JSON::Object::Ptr result(const Poco::JSON::Object::Ptr& pReply)
 }
 
 
-inline int code(Poco::AI::MCP::Response::ErrorCode errorCode)
+[[nodiscard]] inline int code(Poco::AI::MCP::Response::ErrorCode errorCode)
 {
 	return static_cast<int>(errorCode);
 }
