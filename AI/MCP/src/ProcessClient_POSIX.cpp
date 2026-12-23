@@ -20,6 +20,9 @@
 #include <iterator>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 
 namespace Poco::AI::MCP {
@@ -49,6 +52,57 @@ namespace
 		/// could belong to another process by the time close() signals it.
 	{
 		return Poco::Process::isRunning(server.id());
+	}
+
+
+	void requestTermination(const Poco::ProcessHandle& server)
+		/// Asks the server to end. It leads a process group of its own: the
+		/// request goes to every process of it, as Ctrl+C in a terminal does.
+		/// While the server has not been waited for, its group exists, and its
+		/// id names no other.
+	{
+		const pid_t pid = static_cast<pid_t>(server.id());
+		::killpg(pid, SIGINT);
+		// A server that moved to another group gets the request by itself.
+		if (::getpgid(pid) != pid) ::kill(pid, SIGINT);
+	}
+
+
+	[[nodiscard]] bool killServer(const Poco::ProcessHandle& server)
+		/// Kills the server and its process group. Returns false if this
+		/// process is not allowed to kill the server.
+	{
+		const pid_t pid = static_cast<pid_t>(server.id());
+		::killpg(pid, SIGKILL);
+		// The server itself as well, should it have moved to another group.
+		return ::kill(pid, SIGKILL) == 0 || errno != EPERM;
+	}
+
+
+	void keepSignalFrom([[maybe_unused]] const Poco::Pipe& pipe)
+		/// Where a write to a closed pipe raises SIGPIPE for the whole
+		/// process, as on Apple platforms, no signal mask of one thread keeps
+		/// it away: sets the pipe not to raise it.
+	{
+#if defined(F_SETNOSIGPIPE)
+		(void) ::fcntl(pipe.writeHandle(), F_SETNOSIGPIPE, 1);
+#endif
+	}
+
+
+	void blockPipeSignal()
+		/// Lets a write of the calling thread to a server that has ended fail
+		/// with EPIPE instead of ending the process with SIGPIPE, which most
+		/// systems raise for the thread that writes. The thread has taken over
+		/// the signal mask of the one that made the client, which need not
+		/// block it as a Poco::Thread does.
+	{
+#if !defined(POCO_VXWORKS)
+		sigset_t pipeSignal;
+		sigemptyset(&pipeSignal);
+		sigaddset(&pipeSignal, SIGPIPE);
+		pthread_sigmask(SIG_BLOCK, &pipeSignal, nullptr);
+#endif
 	}
 
 

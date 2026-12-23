@@ -199,7 +199,6 @@ private:
 	void start(std::size_t maxMessageSize, std::size_t maxMessageValues);
 	[[nodiscard]] bool send(const std::string& line, const Poco::Clock& start, std::chrono::milliseconds timeout, bool wait);
 	void abandon(const Request::Id& id);
-	void requestTermination();
 	[[nodiscard]] int kill();
 	[[nodiscard]] std::optional<int> waitForExit(std::chrono::milliseconds timeout);
 	static void finish(std::thread& thread, bool ended);

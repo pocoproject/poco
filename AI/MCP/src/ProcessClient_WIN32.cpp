@@ -14,6 +14,8 @@
 
 #include "Poco/PipeStream.h"
 #include "Poco/Process.h"
+#include "Poco/ProcessOptions.h"
+#include "Poco/Exception.h"
 #include <ioapiset.h>
 
 
@@ -36,6 +38,55 @@ namespace
 		/// its process.
 	{
 		return Poco::Process::isRunning(server);
+	}
+
+
+	void requestTermination(const Poco::ProcessHandle& server)
+		/// Asks the server to end.
+	{
+		try
+		{
+			Poco::Process::requestTermination(server.id(), Poco::PROCESS_NEW_GROUP);
+		}
+		catch (const Poco::Exception&)
+		{
+			// It is killed after the grace period.
+		}
+	}
+
+
+	[[nodiscard]] bool killServer(const Poco::ProcessHandle& server)
+		/// Kills the server. Returns false if this process is not allowed to
+		/// kill it.
+	{
+		try
+		{
+			// By its ID: killing through the handle closes it, and the handle is
+			// still needed for the wait. While the handle is open, the ID cannot
+			// name another process.
+			Poco::Process::kill(server.id());
+		}
+		catch (const Poco::NoPermissionException&)
+		{
+			return false;
+		}
+		catch (const Poco::Exception&)
+		{
+			// The server has ended already.
+		}
+		return true;
+	}
+
+
+	void keepSignalFrom(const Poco::Pipe&)
+		/// Does nothing: a write to a closed pipe raises no signal.
+	{
+	}
+
+
+	void blockPipeSignal()
+		/// Does nothing: a write to a closed pipe raises no signal.
+	{
 	}
 
 

@@ -25,13 +25,6 @@
 #include <deque>
 #include <istream>
 #include <utility>
-#if defined(POCO_OS_FAMILY_UNIX)
-#include <cerrno>
-#include <fcntl.h>
-#include <signal.h>
-#include <sys/types.h>
-#include <unistd.h>
-#endif
 
 
 #if defined(POCO_OS_FAMILY_WINDOWS)
@@ -203,12 +196,7 @@ ProcessClient::~ProcessClient()
 
 void ProcessClient::start(std::size_t maxMessageSize, std::size_t maxMessageValues)
 {
-#if defined(F_SETNOSIGPIPE)
-	// Where a write to a closed pipe raises SIGPIPE for the whole process, as
-	// on Apple platforms, no signal mask of one thread keeps it away: the
-	// pipe is set not to raise it.
-	(void) ::fcntl(_inPipe.writeHandle(), F_SETNOSIGPIPE, 1);
-#endif
+	keepSignalFrom(_inPipe);
 	try
 	{
 		_readerThread = std::thread(&ProcessClient::read, _pReader, maxMessageSize, maxMessageValues);
@@ -276,16 +264,7 @@ void ProcessClient::read(const std::shared_ptr<Reader>& pReader, std::size_t max
 
 void ProcessClient::write(const std::shared_ptr<Writer>& pWriter, Poco::Pipe pipe)
 {
-#if defined(POCO_OS_FAMILY_UNIX) && !defined(POCO_VXWORKS)
-	// A write to a server that has ended fails with EPIPE instead of ending
-	// the process with SIGPIPE, which these systems raise for the thread
-	// that writes. The thread takes over the signal mask of the one that
-	// made the client, which need not block it as a Poco::Thread does.
-	sigset_t pipeSignal;
-	sigemptyset(&pipeSignal);
-	sigaddset(&pipeSignal, SIGPIPE);
-	pthread_sigmask(SIG_BLOCK, &pipeSignal, nullptr);
-#endif
+	blockPipeSignal();
 	for (;;)
 	{
 		std::string line;
@@ -523,53 +502,11 @@ Poco::JSON::Object::Ptr ProcessClient::exchange(const Poco::JSON::Object::Ptr& r
 }
 
 
-void ProcessClient::requestTermination()
-{
-#if defined(POCO_OS_FAMILY_UNIX)
-	// The server leads a process group of its own: the request goes to every
-	// process of it, as Ctrl+C in a terminal does. While the server has not
-	// been waited for, its group exists, and its id names no other. A server
-	// that moved to another group gets the request by itself.
-	const pid_t pid = static_cast<pid_t>(_pHandle->id());
-	::killpg(pid, SIGINT);
-	if (::getpgid(pid) != pid) ::kill(pid, SIGINT);
-#else
-	try
-	{
-		Poco::Process::requestTermination(_pHandle->id(), Poco::PROCESS_NEW_GROUP);
-	}
-	catch (const Poco::Exception&)
-	{
-	}
-#endif
-}
-
-
 int ProcessClient::kill()
 {
 	// A server that this process is not allowed to kill, as it runs as
 	// another user, is not waited for: it may never end.
-#if defined(POCO_OS_FAMILY_UNIX)
-	// The server itself as well, should it have moved to another group.
-	const pid_t pid = static_cast<pid_t>(_pHandle->id());
-	::killpg(pid, SIGKILL);
-	if (::kill(pid, SIGKILL) != 0 && errno == EPERM) return UNKNOWN_EXIT_CODE;
-#else
-	try
-	{
-		// By its ID: killing through the handle closes it, and the handle is
-		// still needed for the wait. While the handle is open, the ID cannot
-		// name another process.
-		Poco::Process::kill(_pHandle->id());
-	}
-	catch (const Poco::NoPermissionException&)
-	{
-		return UNKNOWN_EXIT_CODE;
-	}
-	catch (const Poco::Exception&)
-	{
-	}
-#endif
+	if (!killServer(*_pHandle)) return UNKNOWN_EXIT_CODE;
 	try
 	{
 		return _pHandle->wait();
@@ -649,7 +586,7 @@ int ProcessClient::close()
 	std::optional<int> exitCode = waitForExit(timeLeft(begin, grace));
 	if (!exitCode.has_value())
 	{
-		requestTermination();
+		requestTermination(*_pHandle);
 		exitCode = waitForExit(grace);
 	}
 	const int rc = exitCode.has_value() ? *exitCode : kill();
