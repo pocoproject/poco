@@ -37,6 +37,7 @@ public:
 		/// with the delimiter escaped and can be read, written and removed
 		/// with such keys, and that a backslash before another character
 		/// is part of the name.
+	void testManyKeyComponents();
 
 	void setUp() override;
 	void tearDown() override;

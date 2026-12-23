@@ -968,6 +968,11 @@ jobs:
 
   # ASan + UBSan on Intel macOS. x86_64 is tested by the Linux and Windows jobs,
   # macOS by the arm64 jobs; this job covers the combination after the merge.
+  # Homebrew builds no new binary packages for Intel macOS
+  # (https://docs.brew.sh/Support-Tiers#future-macos-support) and compiles from
+  # source for hours, so nothing is installed: OpenSSL 3 and CMake are on the
+  # runner image, SSH (libssh) is off, and the Redis and MongoDB tests (servers)
+  # do not run.
   macos-x64-clang-cmake-sanitizers:
     runs-on: macos-15-intel
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -977,21 +982,15 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
       - uses: actions/checkout@v5
-      - name: Install OpenSSL, libssh, Redis, MongoDB
-        run: |
-          brew install openssl@3 libssh redis
-          brew tap mongodb/brew
-          brew trust mongodb/brew
-          brew install mongodb-community
-      - name: Start Redis and MongoDB
-        run: |
-          brew services start redis
-          brew services start mongodb-community
+      # Fails if the image has no OpenSSL 3: CMake could take the image's 1.1.1.
+      - name: Check for OpenSSL 3
+        run: brew list --versions openssl@3
       - run: >-
           cmake -S. -Bcmake-build
           -DPOCO_SANITIZEFLAGS="-fsanitize=address,undefined;-fno-sanitize=vptr"
           -DENABLE_TRACE=ON
           ${{ env.POCO_CMAKE_FULL_COMMON }}
+          -DENABLE_SSH=OFF
           -DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)
       - run: cmake --build cmake-build --target all --parallel $(sysctl -n hw.ncpu)
       - uses: ./.github/actions/retry-action
@@ -1004,7 +1003,7 @@ jobs:
             sudo -s
             UBSAN_OPTIONS=${UBSAN_OPTIONS}
             PWD=`pwd`
-            ctest ${{ env.POCO_CTEST_COMMON }} ${{ env.POCO_CTEST_SANITIZER_EXTRA }} --parallel $(sysctl -n hw.ncpu)
+            ctest ${{ env.POCO_CTEST_COMMON }} ${{ env.POCO_CTEST_SANITIZER_EXTRA }} --parallel $(sysctl -n hw.ncpu) -E "^(Redis|MongoDB)$"
       - uses: ./.github/actions/upload-test-report
         with:
           suffix: asan-ubsan

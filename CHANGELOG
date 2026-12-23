@@ -574,6 +574,10 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- Poco::Util::AbstractConfiguration::expand() and the getters look up each property that a value
+  references only once, and limit the text and the number of unresolved references in the
+  referenced values; see the documentation of expand(). Poco::Util::XMLConfiguration looks up keys
+  with any number of components.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.
 - GH #5939 Poco::ProcessHandle: wait() and tryWait() throw a SystemException for a process that has
   ended and whose exit code is lost, because the application ignores SIGCHLD or collects its

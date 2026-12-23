@@ -559,56 +559,51 @@ protected:
 		if (_listTests)
 		{
 			argStorage.push_back("--benchmark_list_tests=true");
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (!_filter.empty())
 		{
 			argStorage.push_back("--benchmark_filter=" + _filter);
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (!_minTime.empty())
 		{
 			argStorage.push_back("--benchmark_min_time=" + _minTime);
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (_repetitions > 0)
 		{
 			argStorage.push_back("--benchmark_repetitions=" + std::to_string(_repetitions));
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (_reportAggregatesOnly)
 		{
 			argStorage.push_back("--benchmark_report_aggregates_only=true");
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (_format != "console")
 		{
 			argStorage.push_back("--benchmark_format=" + _format);
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (!_outputFile.empty())
 		{
 			argStorage.push_back("--benchmark_out=" + _outputFile);
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (_outFormat != "console")
 		{
 			argStorage.push_back("--benchmark_out_format=" + _outFormat);
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
 
 		if (_countersTabular)
 		{
 			argStorage.push_back("--benchmark_counters_tabular=true");
-			gbArgs.push_back(const_cast<char*>(argStorage.back().c_str()));
 		}
+
+		// Pointers are taken only now: a reallocation of argStorage moves short strings.
+		for (auto& arg : argStorage)
+			gbArgs.push_back(arg.data());
 
 		int argc = static_cast<int>(gbArgs.size());
 		char** argv = gbArgs.data();

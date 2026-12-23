@@ -315,7 +315,7 @@ XMLConfiguration::Node* XMLConfiguration::findNode(const std::string& key)
 
 XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& it, const std::string::const_iterator& end, Node* pNode, bool create) const
 {
-	if (pNode && it != end)
+	while (pNode != nullptr && it != end)
 	{
 		if (*it == '[')
 		{
@@ -340,7 +340,7 @@ XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& 
 						while (it != end && *it != ']') value += *it++;
 					}
 					if (it != end) ++it;
-					return findNode(it, end, findElement(attr, value, pNode), create);
+					pNode = findElement(attr, value, pNode);
 				}
 				else
 				{
@@ -353,7 +353,7 @@ XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& 
 				std::string index;
 				while (it != end && *it != ']') index += *it++;
 				if (it != end) ++it;
-				return findNode(it, end, findElement(Poco::NumberParser::parse(index), pNode, create), create);
+				pNode = findElement(Poco::NumberParser::parse(index), pNode, create);
 			}
 		}
 		else
@@ -366,10 +366,10 @@ XMLConfiguration::Node* XMLConfiguration::findNode(std::string::const_iterator& 
 				if (*it == '\\' && std::next(it) != end && *std::next(it) == _delim) ++it;
 				key += *it++;
 			}
-			return findNode(it, end, findElement(key, pNode, create), create);
+			pNode = findElement(key, pNode, create);
 		}
 	}
-	else return pNode;
+	return pNode;
 }
 
 
