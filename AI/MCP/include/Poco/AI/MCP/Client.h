@@ -137,8 +137,8 @@ public:
 		/// holds for each request: a call that sends several, such as one for
 		/// each page of a list, can take longer.
 		///
-		/// Over HTTP the timeout ends a request only once the client sends it:
-		/// setting up the connection before that can take longer, see
+		/// Over HTTP some steps that set up a connection, such as the lookup
+		/// of the host name, can take longer: see
 		/// Poco::AI::MCP::HTTP::HTTPClient. Transports that cannot time a read
 		/// out say so.
 
