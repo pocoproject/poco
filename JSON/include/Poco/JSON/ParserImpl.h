@@ -68,6 +68,12 @@ protected:
 	[[nodiscard]] std::size_t getDepthImpl() const;
 		/// Returns the allowed JSON depth.
 
+	void setValueLimitImpl(std::size_t limit);
+		/// Sets the limit of the values in a document.
+
+	[[nodiscard]] std::size_t getValueLimitImpl() const;
+		/// Returns the limit of the values in a document.
+
 	[[nodiscard]] Dynamic::Var parseImpl(const std::string& json);
 		/// Parses JSON from a string.
 
@@ -95,12 +101,15 @@ private:
 	void handle();
 	void handle(const std::string& json);
 	void handle(std::istream& json);
+	void countValue();
 	void stripComments(std::string& json);
 	bool checkError();
 
 	struct json_stream* _pJSON;
 	Handler::Ptr _pHandler;
 	std::size_t  _depth;
+	std::size_t  _valueLimit;
+	std::size_t  _values;
 	char         _decimalPoint;
 	bool         _allowNullByte;
 	bool         _allowComments;
@@ -153,6 +162,18 @@ inline void ParserImpl::setDepthImpl(std::size_t depth)
 inline std::size_t ParserImpl::getDepthImpl() const
 {
 	return static_cast<int>(_depth);
+}
+
+
+inline void ParserImpl::setValueLimitImpl(std::size_t limit)
+{
+	_valueLimit = limit;
+}
+
+
+inline std::size_t ParserImpl::getValueLimitImpl() const
+{
+	return _valueLimit;
 }
 
 

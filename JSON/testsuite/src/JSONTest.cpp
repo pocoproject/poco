@@ -1413,6 +1413,67 @@ void JSONTest::testParserWithoutHandler()
 }
 
 
+void JSONTest::testParserValueLimit()
+{
+	// There is no limit unless one is set.
+	assertEqual (std::size_t(0), Parser().getValueLimit());
+	std::string many("[0");
+	for (int i = 0; i < 100000; ++i) many += ",{}";
+	many += "]";
+	assertEqual (100001, Parser().parse(many).extract<Poco::JSON::Array::Ptr>()->size());
+
+	// An object with an array of eight values. The names do not count.
+	const std::string json("{\"name\":[1,0.5,\"text\",true,false,null,{},[]]}");
+	constexpr std::size_t values = 10;
+	for (bool useStream: {false, true})
+	{
+		Parser parser;
+		parser.setValueLimit(values);
+		assertEqual (values, parser.getValueLimit());
+		// Each document is counted anew.
+		for (int i = 0; i < 2; ++i)
+		{
+			const Var result = parseInput(parser, json, useStream);
+			assertEqual (8, result.extract<Object::Ptr>()->getArray("name")->size());
+			parser.reset();
+		}
+
+		parser.setValueLimit(values - 1);
+		try
+		{
+			parseInput(parser, json, useStream);
+			fail("More values than the limit must throw");
+		}
+		catch (const JSONException& exc)
+		{
+			assertMessageEqual ("Maximum number of values exceeded", exc.message());
+		}
+		assertTrue (parser.result().isEmpty());
+
+		// The values of a document that was refused do not count for the next.
+		assertEqual (8, parseInput(parser, "[1,2,3,4,5,6,7,8]", useStream).extract<Poco::JSON::Array::Ptr>()->size());
+
+		// No value is handed on beyond the limit.
+		std::ostringstream printed;
+		parser.setHandler(new PrintHandler(printed));
+		parser.setValueLimit(3);
+		try
+		{
+			parseInput(parser, "[1,2,3,4]", useStream);
+			fail("More values than the limit must throw");
+		}
+		catch (const JSONException&)
+		{
+		}
+		assertEqual (std::string("[1,2"), printed.str());
+
+		parser.setHandler(new ParseHandler);
+		parser.setValueLimit(0);
+		assertEqual (100001, parseInput(parser, many, useStream).extract<Poco::JSON::Array::Ptr>()->size());
+	}
+}
+
+
 void JSONTest::testPrintHandler()
 {
 	std::string json = "{ \"name\" : \"Homer\", \"age\" : 38, \"wife\" : \"Marge\", \"age\" : 36, \"children\" : [ \"Bart\", \"Lisa\", \"Maggie\" ] }";
@@ -3886,6 +3947,7 @@ CppUnit::Test* JSONTest::suite()
 	CppUnit_addTest(pSuite, JSONTest, testPrintHandlerReuseAfterFailure);
 	CppUnit_addTest(pSuite, JSONTest, testParserPreservesJSONExceptionWhenResetThrows);
 	CppUnit_addTest(pSuite, JSONTest, testParserWithoutHandler);
+	CppUnit_addTest(pSuite, JSONTest, testParserValueLimit);
 	CppUnit_addTest(pSuite, JSONTest, testStringify);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyNaN);
 	CppUnit_addTest(pSuite, JSONTest, testStringifyInfinity);

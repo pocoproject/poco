@@ -72,6 +72,7 @@ public:
 	void testPrintHandlerReuseAfterFailure();
 	void testParserPreservesJSONExceptionWhenResetThrows();
 	void testParserWithoutHandler();
+	void testParserValueLimit();
 	void testStringify();
 	void testStringifyNaN();
 	void testStringifyInfinity();

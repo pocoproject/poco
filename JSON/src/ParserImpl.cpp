@@ -47,6 +47,8 @@ ParserImpl::ParserImpl(const Handler::Ptr& pHandler):
 	_pJSON(new json_stream),
 	_pHandler(pHandler),
 	_depth(JSON_DEFAULT_DEPTH),
+	_valueLimit(0),
+	_values(0),
 	_decimalPoint('.'),
 	_allowNullByte(true),
 	_allowComments(false)
@@ -65,6 +67,7 @@ void ParserImpl::handle(const std::string& json)
 	if (!_allowNullByte && json.find("\\u0000") != json.npos)
 		throw JSONException("Null bytes in strings not allowed.");
 
+	_values = 0;
 	try
 	{
 		json_open_buffer(_pJSON, json.data(), json.size());
@@ -101,6 +104,7 @@ void ParserImpl::handle(const std::string& json)
 
 void ParserImpl::handle(std::istream& json)
 {
+	_values = 0;
 	try
 	{
 		json_open_user(_pJSON, istream_get, istream_peek, json.rdbuf());
@@ -209,6 +213,13 @@ void ParserImpl::stripComments(std::string& json)
 }
 
 
+void ParserImpl::countValue()
+{
+	if (_valueLimit > 0 && ++_values > _valueLimit)
+		throw JSONException("Maximum number of values exceeded");
+}
+
+
 void ParserImpl::handleArray()
 {
 	if (json_get_depth(_pJSON) > _depth)
@@ -266,15 +277,19 @@ void ParserImpl::handle()
 	case JSON_DONE:
 		return;
 	case JSON_NULL:
+		countValue();
 		_pHandler->null();
 		break;
 	case JSON_TRUE:
+		countValue();
 		if (_pHandler) _pHandler->value(true);
 		break;
 	case JSON_FALSE:
+		countValue();
 		if (_pHandler) _pHandler->value(false);
 		break;
 	case JSON_NUMBER:
+		countValue();
 		if (_pHandler)
 		{
 			std::string str(json_get_string(_pJSON, nullptr));
@@ -293,6 +308,7 @@ void ParserImpl::handle()
 		}
 		break;
 	case JSON_STRING:
+		countValue();
 		if (_pHandler)
 		{
 			std::size_t length = 0;
@@ -301,6 +317,7 @@ void ParserImpl::handle()
 		}
 		break;
 	case JSON_OBJECT:
+		countValue();
 		if (_pHandler) _pHandler->startObject();
 		handleObject();
 		break;
@@ -308,6 +325,7 @@ void ParserImpl::handle()
 		if (_pHandler) _pHandler->endObject();
 		return;
 	case JSON_ARRAY:
+		countValue();
 		if (_pHandler) _pHandler->startArray();
 		handleArray();
 		break;
