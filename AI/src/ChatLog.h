@@ -19,7 +19,7 @@
 #define AI_ChatLog_INCLUDED
 
 
-#include "Poco/Logger.h"
+#include "Poco/AI/MCP/Logging.h"
 #include "Poco/Message.h"
 #include <string>
 
@@ -28,16 +28,10 @@ namespace Poco::AI {
 
 
 inline void logChat(const std::string& loggerName, Poco::Message::Priority priority, const std::string& text)
-	/// Logs text with the logger of that name. What its channel throws is
-	/// dropped: a log that cannot be written stops neither a turn nor a reply.
+	/// Logs text as it is with the logger of that name. Never throws: a log
+	/// that cannot be written stops neither a turn nor a reply.
 {
-	try
-	{
-		Poco::Logger::get(loggerName).log(Poco::Message(loggerName, text, priority));
-	}
-	catch (...)
-	{
-	}
+	Poco::AI::MCP::Impl::log(loggerName, priority, "%s", text);
 }
 
 

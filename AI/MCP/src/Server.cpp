@@ -16,11 +16,12 @@
 #include "InputMethods.h"
 #include "TemplateMatcher.h"
 #include "Poco/AI/MCP/InputRequests.h"
+#include "Poco/AI/MCP/Logging.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/JSON/Array.h"
 #include "Poco/Exception.h"
 #include "Poco/JSONString.h"
-#include "Poco/Logger.h"
+#include "Poco/Message.h"
 #include "Poco/String.h"
 #include <algorithm>
 #include <chrono>
@@ -848,20 +849,9 @@ Poco::JSON::Object::Ptr Server::failed(const Id& id, const std::string& method, 
 	/// The reply to a request that failed for a reason the client has no
 	/// business to know: the reason goes to the log.
 {
-	try
-	{
-		Poco::Logger& logger = Poco::Logger::get(settings().loggerName);
-		if (logger.error())
-		{
-			// It may quote the client, or another server: escaped, it stays
-			// one entry of the log.
-			logger.error("MCP request %s failed: %s", method, Poco::toJSON(what, 0));
-		}
-	}
-	catch (...)
-	{
-		// The request is answered also when the log fails.
-	}
+	// The reason may quote the client, or another server: escaped, it stays
+	// one entry of the log.
+	Impl::log(settings().loggerName, Poco::Message::PRIO_ERROR, "MCP request %s failed: %s", method, Poco::toJSON(what, 0));
 	return Response::error(id, ErrorCode::INTERNAL_ERROR, "Internal error");
 }
 

@@ -20,6 +20,7 @@
 #include "Poco/AI/MCP/HTTP/Watchdog.h"
 #include "Authorization.h"
 #include "Headers.h"
+#include "Poco/AI/MCP/Logging.h"
 #include "Poco/AI/MCP/Message.h"
 #include "Poco/AI/MCP/MCPException.h"
 #include "Poco/AI/MCP/Timeout.h"
@@ -33,8 +34,8 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/String.h"
-#include "Poco/Logger.h"
 #include "Poco/Format.h"
+#include "Poco/Message.h"
 #include "Poco/Clock.h"
 #include "Poco/Exception.h"
 #include "Poco/Timespan.h"
@@ -51,6 +52,8 @@ namespace Poco::AI::MCP::HTTP {
 
 namespace
 {
+	const std::string LOGGER_NAME("AI.MCP.HTTPClient");
+
 	constexpr std::string_view LIST_SUFFIX("/list");
 		/// The end of the names of the methods that list something.
 
@@ -100,22 +103,6 @@ namespace
 	{
 		if (!sent) return Poco::TimeoutException("Cannot send " + method + " to the MCP endpoint within the timeout");
 		return Poco::TimeoutException("No reply from the MCP endpoint to " + method + " within the timeout");
-	}
-
-
-	void logLeftOut(const std::string& tool, const Poco::URI& uri, const std::string& reason)
-		/// Logs that a tool of the server at uri is left out of the list.
-		/// Never throws: a log that cannot be written costs no caller the list.
-	{
-		try
-		{
-			Poco::Logger& logger = Poco::Logger::get("AI.MCP.HTTPClient");
-			if (logger.warning()) logger.warning("Tool %s of %s left out: %s", loggable(tool), redacted(uri), loggable(reason));
-		}
-		catch (...)
-		{
-			// There is no other place to report it.
-		}
 	}
 
 
@@ -324,7 +311,7 @@ void HTTPClient::toolsListed(std::vector<Tool>& tools)
 		}
 		catch (const Poco::DataFormatException& exc)
 		{
-			logLeftOut(tool.name, _uri, exc.displayText());
+			MCP::Impl::log(LOGGER_NAME, Poco::Message::PRIO_WARNING, "Tool %s of %s left out: %s", loggable(tool.name), redacted(_uri), loggable(exc.displayText()));
 			continue;
 		}
 		std::vector<ParamHeader>& headers = paramHeaders[tool.name];
