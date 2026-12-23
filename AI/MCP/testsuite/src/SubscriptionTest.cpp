@@ -293,8 +293,8 @@ void SubscriptionTest::testListChanges()
 	// the list as well.
 	addTool(server, "second");
 	assertEqual(std::size_t(3), tools.size());
+	assertEqual(std::size_t(6), all.size());
 
-	assertEqual(std::size_t(2), tools.size() - 1);
 	assertEqual(std::size_t(1), none.size());
 	server.unsubscribe(toolsOnly);
 	server.unsubscribe(everything);
