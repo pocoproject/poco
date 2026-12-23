@@ -393,6 +393,19 @@ Breaking Changes:
 - Poco::MongoDB::Connection::sendRequest(request, response) throws InvalidArgumentException, before
   anything is written, for a one-way request (MSG_MORE_TO_COME is set), as it gets no reply;
   ReplicaSetConnection::sendRequest(request, response) does the same.
+- Poco::MongoDB::Database::authenticate() without a method, and a URI without authMechanism, use the
+  mechanism that the server reports for the user, SCRAM-SHA-256 if it is listed and SCRAM-SHA-1
+  otherwise, with one more round trip. authenticate() returns false only for rejected credentials and
+  throws ProtocolException for any other error reply; Connection::connect(uri) passes it on.
+  authenticate() escapes the characters , and = of a user name, which a program passes as they are.
+- Poco::MongoDB::Connection::connect(uri), which takes one host, and ReplicaSetURI percent-decode user
+  name and password and check the scheme (mongodb:// in lower case), user information, hosts, database
+  name and options. An invalid URI throws; the text has no part of the URI. See the release notes.
+- Poco::MongoDB::Connection::connect(uri) and ReplicaSetURI read the names of URI options without
+  case (TLS=true is read as tls=true), a ; between options as & (a ; of a value is written %3B),
+  and a # as text, not as the start of a fragment; a # in a host throws.
+- Poco::MongoDB::ReplicaSetURI::toString() writes <redacted> in place of the user name and of the
+  password; toStringWithCredentials() returns the complete connection string. See the release notes.
 
 Security Fixes:
 
@@ -720,6 +733,11 @@ Bug Fixes and Improvements:
   apiDeprecationErrors of the first command in getMore, and the last three in killCursors. Both name
   the collection of the namespace that the server reports for the cursor, so that a cursor of a
   command without a collection, such as listCollections, is read to its end.
+- Poco::MongoDB::Connection::connect(uri) supports the option authSource and closes the connection if
+  the authentication does not succeed. ReplicaSetURI has accessors for authSource and authMechanism,
+  percent-encodes user name, password, database and the replica set name when it writes them, and
+  parse() leaves the object unchanged when it throws. Both ignore an integer or boolean option with
+  an empty value.
 - GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
   twice.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.

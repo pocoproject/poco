@@ -13,11 +13,12 @@
 
 
 #include "Poco/MongoDB/ReplicaSetURI.h"
+#include "ConnectionString.h"
 #include "Poco/Exception.h"
-#include "Poco/NumberParser.h"
-#include "Poco/String.h"
+#include "Poco/URI.h"
 #include <optional>
 #include <sstream>
+#include <string_view>
 
 using namespace std::string_literals;
 
@@ -27,19 +28,21 @@ namespace Poco::MongoDB {
 
 namespace
 {
-	[[nodiscard]] bool parseBoolOption(const std::string& name, const std::string& value)
-		/// Returns the value of a boolean option, which must be "true" or "false".
-		/// Throws Poco::SyntaxException otherwise.
+	[[nodiscard]] std::string encodeUserInfo(std::string_view text)
+		/// Percent-encodes a user name, a password or a database name.
 	{
-		if (value == "true"s)
-		{
-			return true;
-		}
-		if (value == "false"s)
-		{
-			return false;
-		}
-		throw Poco::SyntaxException("Invalid "s + name + " value (expected true or false)"s, value);
+		std::string encoded;
+		Poco::URI::encode(std::string(text), ":/?#[]@", encoded);
+		return encoded;
+	}
+
+
+	[[nodiscard]] std::string encodeQueryPart(std::string_view text)
+		/// Percent-encodes the value of an option.
+	{
+		std::string encoded;
+		Poco::URI::encode(std::string(text), "?#/:;+@&=,", encoded);
+		return encoded;
 	}
 }
 
@@ -110,32 +113,12 @@ void ReplicaSetURI::setReadPreference(const ReadPreference& pref)
 
 void ReplicaSetURI::setReadPreference(const std::string& mode)
 {
-	std::string lowerMode = Poco::toLower(mode);
-
-	if (lowerMode == "primary"s)
+	const std::optional<ReadPreference::Mode> readPreferenceMode = Impl::findReadPreferenceMode(mode);
+	if (!readPreferenceMode.has_value())
 	{
-		_readPreference = ReadPreference(ReadPreference::Primary);
+		throw Poco::InvalidArgumentException("Invalid read preference mode");
 	}
-	else if (lowerMode == "primarypreferred"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::PrimaryPreferred);
-	}
-	else if (lowerMode == "secondary"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::Secondary);
-	}
-	else if (lowerMode == "secondarypreferred"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::SecondaryPreferred);
-	}
-	else if (lowerMode == "nearest"s)
-	{
-		_readPreference = ReadPreference(ReadPreference::Nearest);
-	}
-	else
-	{
-		throw Poco::InvalidArgumentException("Invalid read preference mode: " + mode);
-	}
+	_readPreference = ReadPreference(*readPreferenceMode);
 }
 
 
@@ -266,7 +249,44 @@ void ReplicaSetURI::setPassword(const std::string& password)
 }
 
 
+std::string ReplicaSetURI::authSource() const
+{
+	return _authSource;
+}
+
+
+void ReplicaSetURI::setAuthSource(const std::string& database)
+{
+	_authSource = database;
+}
+
+
+std::string ReplicaSetURI::authMechanism() const
+{
+	return _authMechanism;
+}
+
+
+void ReplicaSetURI::setAuthMechanism(const std::string& mechanism)
+{
+	_authMechanism = mechanism;
+}
+
+
 std::string ReplicaSetURI::toString() const
+{
+	const std::string redacted = "<redacted>"s;
+	return buildURI(_username.empty() ? ""s : redacted, _password.empty() ? ""s : redacted);
+}
+
+
+std::string ReplicaSetURI::toStringWithCredentials() const
+{
+	return buildURI(encodeUserInfo(_username), encodeUserInfo(_password));
+}
+
+
+std::string ReplicaSetURI::buildURI(const std::string& username, const std::string& password) const
 {
 	if (_servers.empty())
 	{
@@ -279,12 +299,12 @@ std::string ReplicaSetURI::toString() const
 	uri << "mongodb://";
 
 	// User info
-	if (!_username.empty())
+	if (!username.empty())
 	{
-		uri << _username;
-		if (!_password.empty())
+		uri << username;
+		if (!password.empty())
 		{
-			uri << ":" << _password;
+			uri << ":" << password;
 		}
 		uri << "@";
 	}
@@ -302,7 +322,7 @@ std::string ReplicaSetURI::toString() const
 	// Database
 	if (!_database.empty())
 	{
-		uri << "/" << _database;
+		uri << "/" << encodeUserInfo(_database);
 	}
 
 	// Query parameters
@@ -323,171 +343,38 @@ std::string ReplicaSetURI::toString() const
 
 void ReplicaSetURI::parse(const std::string& uri)
 {
-	// MongoDB URIs can contain comma-separated hosts which Poco::URI doesn't handle correctly.
-	// We need to extract the host list manually first, then create a simplified URI for Poco::URI
-	// to parse the scheme, path, and query parameters.
+	const Impl::ConnectionString parsed = Impl::parseConnectionString(uri);
 
-	// Find the scheme delimiter
-	auto schemeEnd = uri.find("://");
-	if (schemeEnd == std::string::npos)
+	// A URI that is rejected leaves the object unchanged.
+	ReplicaSetURI result(*this);
+	result._servers.clear();
+	for (const auto& host: parsed.hosts)
 	{
-		throw Poco::SyntaxException("Invalid URI: missing scheme delimiter");
+		result._servers.push_back(host.text);
 	}
+	result._database = parsed.database;
+	result._username = parsed.username;
+	result._password = parsed.password;
+	result._authSource = parsed.authSource;
+	result._authMechanism = parsed.authMechanism;
 
-	std::string scheme = uri.substr(0, schemeEnd);
-	if (scheme != "mongodb"s)
+	// Another option keeps its value if the URI does not set it.
+	result._replicaSet = parsed.replicaSet.value_or(_replicaSet);
+	result._connectTimeoutMS = parsed.connectTimeoutMS.value_or(_connectTimeoutMS);
+	result._socketTimeoutMS = parsed.socketTimeoutMS.value_or(_socketTimeoutMS);
+	result._reconnectRetries = parsed.reconnectRetries.value_or(_reconnectRetries);
+	result._reconnectDelay = parsed.reconnectDelay.value_or(_reconnectDelay);
+	result._lazyDiscovery = parsed.lazyDiscovery.value_or(_lazyDiscovery);
+	result._tls = parsed.tls.value_or(_tls);
+	if (parsed.heartbeatFrequencyMS.has_value())
 	{
-		throw Poco::UnknownURISchemeException("Replica set URI must use 'mongodb' scheme");
+		result.setHeartbeatFrequencyMS(*parsed.heartbeatFrequencyMS);
 	}
-
-	// Find where the authority (hosts) section ends
-	// It ends at either '/' (path) or '?' (query)
-	std::string::size_type authorityStart = schemeEnd + 3;  // Skip "://"
-	std::string::size_type authorityEnd = uri.find_first_of("/?", authorityStart);
-
-	// Extract authority and the rest of the URI
-	std::string authority;
-	std::string pathAndQuery;
-
-	if (authorityEnd != std::string::npos)
+	if (parsed.readPreferenceMode.has_value())
 	{
-		authority = uri.substr(authorityStart, authorityEnd - authorityStart);
-		pathAndQuery = uri.substr(authorityEnd);
+		result._readPreference = ReadPreference(*parsed.readPreferenceMode);
 	}
-	else
-	{
-		authority = uri.substr(authorityStart);
-		pathAndQuery = "";
-	}
-
-	// Parse user info if present (username:password@)
-	const auto atPos = authority.find('@');
-	std::string hostsStr;
-
-	if (atPos != std::string::npos)
-	{
-		std::string userInfo = authority.substr(0, atPos);
-		hostsStr = authority.substr(atPos + 1);
-
-		// Parse username and password
-		auto colonPos = userInfo.find(':');
-		if (colonPos != std::string::npos)
-		{
-			_username = userInfo.substr(0, colonPos);
-			_password = userInfo.substr(colonPos + 1);
-		}
-		else
-		{
-			_username = userInfo;
-			_password = "";
-		}
-	}
-	else
-	{
-		hostsStr = authority;
-		_username = "";
-		_password = "";
-	}
-
-	// Parse comma-separated hosts
-	// Store as strings WITHOUT resolving - resolution happens in ReplicaSet
-	_servers.clear();
-	std::string::size_type start = 0;
-	std::string::size_type end;
-
-	while ((end = hostsStr.find(',', start)) != std::string::npos)
-	{
-		const auto hostPort = hostsStr.substr(start, end - start);
-		if (!hostPort.empty())
-		{
-			_servers.push_back(hostPort);
-		}
-		start = end + 1;
-	}
-
-	// Parse last host
-	const auto lastHost = hostsStr.substr(start);
-	if (!lastHost.empty())
-	{
-		_servers.push_back(lastHost);
-	}
-
-	if (_servers.empty())
-	{
-		throw Poco::SyntaxException("No valid hosts found in replica set URI");
-	}
-
-	// Parse path and query using Poco::URI
-	// Create a simplified URI with just the scheme and path/query for Poco::URI to parse
-	std::string simplifiedURI = scheme + "://localhost" + pathAndQuery;
-	Poco::URI theURI(simplifiedURI);
-
-	// Extract database from path
-	std::string path = theURI.getPath();
-	if (!path.empty() && path[0] == '/')
-	{
-		_database = path.substr(1);  // Remove leading '/'
-	}
-	else
-	{
-		_database = path;
-	}
-
-	// Parse query parameters
-	Poco::URI::QueryParameters params = theURI.getQueryParameters();
-	parseOptions(params);
-}
-
-
-void ReplicaSetURI::parseOptions(const Poco::URI::QueryParameters& params)
-{
-	std::optional<bool> tlsOption;
-	for (const auto& param : params)
-	{
-		if (param.first == "replicaSet"s)
-		{
-			setReplicaSet(param.second);
-		}
-		else if (param.first == "readPreference"s)
-		{
-			setReadPreference(param.second);
-		}
-		else if (param.first == "connectTimeoutMS"s)
-		{
-			setConnectTimeoutMS(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "socketTimeoutMS"s)
-		{
-			setSocketTimeoutMS(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "heartbeatFrequencyMS"s)
-		{
-			setHeartbeatFrequencyMS(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "reconnectRetries"s)
-		{
-			setReconnectRetries(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "reconnectDelay"s)
-		{
-			setReconnectDelay(Poco::NumberParser::parseUnsigned(param.second));
-		}
-		else if (param.first == "lazyDiscovery"s)
-		{
-			setLazyDiscovery(parseBoolOption(param.first, param.second));
-		}
-		else if (param.first == "tls"s || param.first == "ssl"s)
-		{
-			const bool tls = parseBoolOption(param.first, param.second);
-			if (tlsOption.has_value() && *tlsOption != tls)
-			{
-				throw Poco::SyntaxException("Conflicting values of the tls/ssl option"s);
-			}
-			tlsOption = tls;
-			setTLS(tls);
-		}
-		// Add other options as needed
-	}
+	*this = result;
 }
 
 
@@ -497,7 +384,7 @@ std::string ReplicaSetURI::buildQueryString() const
 
 	if (!_replicaSet.empty())
 	{
-		params.push_back("replicaSet=" + _replicaSet);
+		params.push_back("replicaSet=" + encodeQueryPart(_replicaSet));
 	}
 
 	if (_readPreference.mode() != ReadPreference::Primary)
@@ -538,6 +425,16 @@ std::string ReplicaSetURI::buildQueryString() const
 	if (_tls)  // Only add if non-default
 	{
 		params.push_back("tls=true"s);
+	}
+
+	if (!_authSource.empty())
+	{
+		params.push_back("authSource="s + encodeQueryPart(_authSource));
+	}
+
+	if (!_authMechanism.empty())
+	{
+		params.push_back("authMechanism="s + encodeQueryPart(_authMechanism));
 	}
 
 	if (params.empty())

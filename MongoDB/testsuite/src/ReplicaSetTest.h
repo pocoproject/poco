@@ -69,6 +69,12 @@ public:
 	void testReplicaSetURIParsing();
 	void testReplicaSetURIClass();
 	void testReplicaSetURIToString();
+	void testReplicaSetURIToStringRedactsCredentials();
+	void testReplicaSetURIRoundTrip();
+	void testReplicaSetURIParseReplacesCredentials();
+	void testReplicaSetURIFailedParseKeepsObject();
+	void testURIRejected();
+	void testURIAccepted();
 	void testReplicaSetURIModification();
 	void testReplicaSetWithURIObject();
 	void testReplicaSetURILazyDiscovery();

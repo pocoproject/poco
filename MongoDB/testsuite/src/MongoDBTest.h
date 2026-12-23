@@ -32,6 +32,7 @@ public:
 	void testBuildInfo();
 	void testHello();
 	void testConnectURI();
+	void testAuthentication();
 
 	// OP_MSG wire protocol
 	void testOpCmdHello();

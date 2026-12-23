@@ -99,16 +99,18 @@ together with a <[Connection::SocketFactory]>, which creates the socket:
         factory);
 
 The default port is 27017. With a user name, the connection is authenticated against the
-database in the path, <*admin*> without one; failed authentication throws
-<[Poco::NoPermissionException]>. The options are:
+database that <*authSource*> names, otherwise against the one in the path, <*admin*> without one.
+Rejected credentials throw <[Poco::NoPermissionException]>; the connection is closed whenever the
+authentication does not succeed. The options are:
 
 <%
 <table>
 <tr><th>Option</th><th>Meaning</th></tr>
-<tr><td><tt>tls</tt>, <tt>ssl</tt></td><td><tt>true</tt>: the factory is asked for a secure socket</td></tr>
+<tr><td><tt>tls</tt>, <tt>ssl</tt></td><td><tt>true</tt> or <tt>false</tt> (default); <tt>true</tt>: the factory is asked for a secure socket</td></tr>
 <tr><td><tt>connectTimeoutMS</tt></td><td>connect timeout in milliseconds; none by default</td></tr>
 <tr><td><tt>socketTimeoutMS</tt></td><td>send and receive timeout in milliseconds; none by default</td></tr>
-<tr><td><tt>authMechanism</tt></td><td><tt>SCRAM-SHA-256</tt> (default) or <tt>SCRAM-SHA-1</tt></td></tr>
+<tr><td><tt>authSource</tt></td><td>database for the authentication; the one in the path by default</td></tr>
+<tr><td><tt>authMechanism</tt></td><td><tt>SCRAM-SHA-256</tt> or <tt>SCRAM-SHA-1</tt>; the mechanism that the server reports for the user by default</td></tr>
 </table>
 %>
 
@@ -116,14 +118,34 @@ The library reads a part of the
 [[https://www.mongodb.com/docs/manual/reference/connection-string/ connection string format]]
 of MongoDB:
 
-  - Every other option is ignored without an error, <*authSource*> included: the path names the
-    database for the authentication.
+  - Options are separated by <*&*> or <*;*>; their names are not case-sensitive, and a <*;*> of a
+    value is percent-encoded. If an option is given more than once, its last value applies; all
+    values of <*tls*> and <*ssl*> must be equal. The values of the options that only
+    <[ReplicaSetURI]> uses, such as <*readPreference*>, are checked and have no effect. Every other
+    option is ignored without an error, and so are an integer or boolean option with an empty value
+    (<*tls=*>) and an <*authMechanism*> other than <*SCRAM-SHA-256*> and <*SCRAM-SHA-1*> in a URI
+    without a user name.
   - The URI names one host. [[00200-MongoDBReplicaSet.html ReplicaSet]] reads a list of hosts.
-  - <*mongodb+srv*> throws <[Poco::UnknownURISchemeException]>.
+    An empty item of a list, as in <*localhost,*>, is ignored.
+  - The URI starts with <*mongodb://*>, in lower case. Any other text, such as <*mongodb+srv://*>,
+    throws <[Poco::UnknownURISchemeException]>.
 
-Note: The user name and the password are used as they are written: the percent-encoding that
-MongoDB requires for special characters is not decoded. Credentials with a character that a URI
-does not allow are passed to <[Database::authenticate()]> instead.
+The user name, the password and the names of the databases are percent-decoded:
+<*app%40example:p%25ss@localhost*> has the user name <*app@example*> and the password <*p%ss*>.
+The characters <*@*>, <*:*>, <*/*>, <*?*> and <*%*> of a user name or a password must be
+percent-encoded, and so must an <*@*> in the database name. A <*#*> does not start a fragment:
+it is a character of the user name, the password, the database name or an option, and it is not
+valid in the host.
+
+The URI is checked before the socket is created. <[connect()]> throws, with a text that
+contains no part of the URI:
+
+  - <[Poco::SyntaxException]>: a URI that is not valid, an option without <*=*>, an invalid
+    value of an option, <*tls*> and <*ssl*> with different values, or a SCRAM
+    <*authMechanism*> without a user name,
+  - <[Poco::InvalidArgumentException]>: several hosts, or a user name without a password,
+  - <[Poco::NotImplementedException]>: a password with characters other than ASCII, unless
+    <*authMechanism*> is <*SCRAM-SHA-1*>.
 
 
 !!TLS
@@ -187,16 +209,18 @@ the
     if (!admin.authenticate(connection, "app", "secret"))
         throw Poco::NoPermissionException("MongoDB access denied");
 
-The mechanism is [[https://www.mongodb.com/docs/manual/core/security-scram/ SCRAM-SHA-256]];
-<[Database::AUTH_SCRAM_SHA1]> as the last argument selects SCRAM-SHA-1, the only one of the two
-that servers before MongoDB 4.0 have. The function returns false if the server rejects the
-credentials. It throws:
+The mechanism is the one that the server reports for the user:
+[[https://www.mongodb.com/docs/manual/core/security-scram/ SCRAM-SHA-256]] if it is listed,
+otherwise SCRAM-SHA-1. <[Database::AUTH_SCRAM_SHA256]> or <[Database::AUTH_SCRAM_SHA1]> as the last
+argument selects one of them, which saves a round trip. The function returns false only if the
+server rejects the credentials. It throws:
 
   - <[Poco::InvalidArgumentException]>: an empty user name or password, or an unknown mechanism,
   - <[Poco::NotImplementedException]>: a password with characters other than ASCII and
     SCRAM-SHA-256, because the library does not normalize passwords (SASLprep),
-  - <[Poco::ProtocolException]>: a reply of the server that fails the checks of the mechanism,
-    among them an iteration count below 4096.
+  - <[Poco::ProtocolException]>: any other error reply of the server, with its message and
+    its code, for example when the user has no credentials for the mechanism; or a reply
+    that fails the checks of the mechanism, among them an iteration count below 4096.
 
 A reply that lacks a member of the mechanism, or has a malformed one, throws another exception
 derived from <[Poco::Exception]>.

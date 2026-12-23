@@ -15,12 +15,9 @@
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/Database.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
+#include "ConnectionString.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
-#include "Poco/NumberParser.h"
-#include "Poco/URI.h"
-
-using namespace std::string_literals;
 
 
 namespace Poco::MongoDB {
@@ -169,68 +166,42 @@ void Connection::connect(const Poco::Net::StreamSocket& socket)
 
 void Connection::connect(const std::string& uri, SocketFactory& socketFactory)
 {
-	Poco::URI theURI(uri);
-	if (theURI.getScheme() != "mongodb") throw Poco::UnknownURISchemeException(uri);
+	const Impl::ConnectionString parsed = Impl::parseConnectionString(uri);
+	if (parsed.hosts.size() != 1)
+		throw Poco::InvalidArgumentException("Connection::connect() needs a MongoDB URI with one host");
+	Impl::checkCredentials(parsed.username, parsed.password, parsed.authMechanism);
 
-	const std::string& userInfo = theURI.getUserInfo();
-	const std::string& host = theURI.getHost();
-	Poco::UInt16 port = theURI.getPort();
-	if (port == 0) port = 27017;
+	const Impl::ConnectionString::Host& host = parsed.hosts.front();
+	const Poco::Timespan connectTimeout(parsed.connectTimeoutMS.value_or(0)*Poco::Timespan::MILLISECONDS);
+	connect(socketFactory.createSocket(host.name, host.port, connectTimeout, parsed.tls.value_or(false)));
 
-	std::string databaseName = theURI.getPath();
-	if (!databaseName.empty() && databaseName[0] == '/') databaseName.erase(0, 1);
-	if (databaseName.empty()) databaseName = "admin";
-
-	bool ssl = false;
-	Poco::Timespan connectTimeout;
-	Poco::Timespan socketTimeout;
-	std::string authMechanism = Database::AUTH_SCRAM_SHA256;
-
-	Poco::URI::QueryParameters params = theURI.getQueryParameters();
-	for (Poco::URI::QueryParameters::const_iterator it = params.begin(); it != params.end(); ++it)
-	{
-		if (it->first == "ssl"s || it->first == "tls"s)
-		{
-			ssl = (it->second == "true"s);
-		}
-		else if (it->first == "connectTimeoutMS"s)
-		{
-			connectTimeout = static_cast<Poco::Timespan::TimeDiff>(1000)*Poco::NumberParser::parse(it->second);
-		}
-		else if (it->first == "socketTimeoutMS"s)
-		{
-			socketTimeout = static_cast<Poco::Timespan::TimeDiff>(1000)*Poco::NumberParser::parse(it->second);
-		}
-		else if (it->first == "authMechanism"s)
-		{
-			authMechanism = it->second;
-		}
-	}
-
-	connect(socketFactory.createSocket(host, port, connectTimeout, ssl));
-
+	const Poco::Timespan socketTimeout(parsed.socketTimeoutMS.value_or(0)*Poco::Timespan::MILLISECONDS);
 	if (socketTimeout > 0)
 	{
 		_socket.setSendTimeout(socketTimeout);
 		_socket.setReceiveTimeout(socketTimeout);
 	}
 
-	if (!userInfo.empty())
+	if (!parsed.username.empty())
 	{
-		std::string username;
-		std::string password;
-		std::string::size_type pos = userInfo.find(':');
-		if (pos != std::string::npos)
+		try
 		{
-			username.assign(userInfo, 0, pos++);
-			password.assign(userInfo, pos, userInfo.size() - pos);
+			authenticate(parsed.authSource.empty() ? parsed.database : parsed.authSource, parsed.username, parsed.password, parsed.authMechanism);
 		}
-		else username = userInfo;
-
-		Database database(databaseName);
-		if (!database.authenticate(*this, username, password, authMechanism))
-			throw Poco::NoPermissionException(Poco::format("Access to MongoDB database %s denied for user %s", databaseName, username));
+		catch (...)
+		{
+			disconnect();
+			throw;
+		}
 	}
+}
+
+
+void Connection::authenticate(const std::string& database, const std::string& username, const std::string& password, const std::string& mechanism)
+{
+	const std::string authDatabase = database.empty() ? "admin" : database;
+	if (!Database(authDatabase).authenticate(*this, username, password, mechanism))
+		throw Poco::NoPermissionException(Poco::format("Access to MongoDB database %s denied for user %s", authDatabase, username));
 }
 
 

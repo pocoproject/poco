@@ -29,8 +29,10 @@
 #include "Poco/SHA1Engine.h"
 #include "Poco/SHA2Engine.h"
 #include "Poco/StreamCopier.h"
+#include "Poco/String.h"
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <utility>
 
@@ -134,6 +136,53 @@ namespace
 			[](char c) { return static_cast<unsigned char>(c) <= 0x7F; });
 	}
 
+
+	[[nodiscard]] std::string escapeSaslName(const std::string& name)
+		/// Escapes '=' and ',' of a user name for a SCRAM message (RFC 5802, section 5.1).
+	{
+		return Poco::replace(Poco::replace(name, "="s, "=3D"s), ","s, "=2C"s);
+	}
+
+
+	[[nodiscard]] bool replyAccepted(const OpMsgMessage& response)
+		/// Returns false if the server rejected the credentials.
+		/// Throws Poco::ProtocolException for any other error reply.
+	{
+		if (response.responseOk())
+			return true;
+
+		constexpr Poco::Int32 AUTHENTICATION_FAILED = 18;
+		const Poco::Int32 code = response.body().get<Poco::Int32>("code"s, 0);
+		if (code == AUTHENTICATION_FAILED)
+			return false;
+		throw Poco::ProtocolException(response.body().get<std::string>("errmsg"s, "MongoDB command failed"s), code);
+	}
+
+
+	[[nodiscard]] std::optional<std::string> negotiateMechanism(const Database& db, Connection& connection, const std::string& username)
+		/// Returns the mechanism for the user, or no value if the server rejected the user.
+	{
+		Poco::SharedPtr<OpMsgMessage> pRequest = db.createOpMsgMessage();
+		pRequest->setCommandName(OpMsgMessage::CMD_HELLO);
+		pRequest->body().add("saslSupportedMechs"s, db.name() + "."s + username);
+
+		OpMsgMessage response;
+		connection.sendRequest(*pRequest, response);
+		if (!replyAccepted(response))
+			return std::nullopt;
+
+		const Array::Ptr pMechanisms = response.body().get<Array::Ptr>("saslSupportedMechs"s, Array::Ptr());
+		if (!pMechanisms.isNull())
+		{
+			for (std::size_t i = 0; i < pMechanisms->size(); ++i)
+			{
+				if (pMechanisms->get<std::string>(i, std::string()) == Database::AUTH_SCRAM_SHA256)
+					return Database::AUTH_SCRAM_SHA256;
+			}
+		}
+		return Database::AUTH_SCRAM_SHA1;
+	}
+
 	template <class HashEngine>
 	bool runScramAuth(
 		Database& db,
@@ -145,7 +194,7 @@ namespace
 		Poco::UInt32 dkLen)
 	{
 		std::string clientNonce(createNonce());
-		std::string clientFirstMsg = Poco::format("n=%s,r=%s", username, clientNonce);
+		std::string clientFirstMsg = Poco::format("n=%s,r=%s", escapeSaslName(username), clientNonce);
 
 		Poco::SharedPtr<OpMsgMessage> pCommand = db.createOpMsgMessage("$cmd");
 		pCommand->setCommandName(OpMsgMessage::CMD_SASL_START);
@@ -160,7 +209,7 @@ namespace
 		Int32 conversationId = 0;
 		std::string serverFirstMsg;
 
-		if (!response.responseOk())
+		if (!replyAccepted(response))
 		{
 			return false;
 		}
@@ -224,7 +273,7 @@ namespace
 		std::string serverSecondMsg;
 		connection.sendRequest(*pCommand, response);
 
-		if (!response.responseOk())
+		if (!replyAccepted(response))
 		{
 			return false;
 		}
@@ -255,7 +304,7 @@ namespace
 			.add<Binary::Ptr>("payload", new Binary);
 
 		connection.sendRequest(*pCommand, response);
-		return response.responseOk();
+		return replyAccepted(response);
 	}
 
 
@@ -287,9 +336,18 @@ bool Database::authenticate(Connection& connection, const std::string& username,
 	if (username.empty()) throw Poco::InvalidArgumentException("empty username");
 	if (password.empty()) throw Poco::InvalidArgumentException("empty password");
 
-	if (method == AUTH_SCRAM_SHA1)
+	std::string mechanism = method;
+	if (mechanism.empty())
+	{
+		const std::optional<std::string> negotiated = negotiateMechanism(*this, connection, username);
+		if (!negotiated.has_value())
+			return false;
+		mechanism = *negotiated;
+	}
+
+	if (mechanism == AUTH_SCRAM_SHA1)
 		return authSCRAM(connection, username, password);
-	else if (method == AUTH_SCRAM_SHA256)
+	else if (mechanism == AUTH_SCRAM_SHA256)
 		return authSCRAM256(connection, username, password);
 	else
 		throw Poco::InvalidArgumentException("authentication method", method);
