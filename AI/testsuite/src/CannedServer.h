@@ -191,6 +191,9 @@ private:
 };
 
 
+//
+// inlines
+//
 inline CannedServer::CannedServer(const Responder& responder):
 	_pState(std::make_shared<State>()),
 	_socket(Poco::Net::SocketAddress("127.0.0.1", 0)),

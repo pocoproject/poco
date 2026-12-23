@@ -56,6 +56,9 @@ private:
 };
 
 
+//
+// inlines
+//
 inline WaitingSession::WaitingSession(const Poco::URI& uri, const Hook& hook):
 	Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort()),
 	_hook(hook)

@@ -283,8 +283,11 @@ std::string ToolDispatchProvider::toolResults(const Array& messages, unsigned tu
 }
 
 
-constexpr int MAX_ROUNDS = 2;
-	/// The most model calls of a run that may run tools.
+namespace
+{
+	constexpr int MAX_ROUNDS = 2;
+		/// The most model calls of a run that may run tools.
+}
 
 
 int main(int argc, char** argv)

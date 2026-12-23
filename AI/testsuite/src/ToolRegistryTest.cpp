@@ -17,7 +17,6 @@
 #include "Poco/AI/MCP/Tool.h"
 #include "Poco/AI/MCP/ToolResult.h"
 #include "Poco/JSON/Object.h"
-#include "Poco/JSON/Array.h"
 #include "Poco/JSON/Parser.h"
 #include "Poco/Dynamic/Var.h"
 #include "Poco/Event.h"
@@ -38,7 +37,6 @@ using Poco::AI::MCP::ToolResult;
 using Poco::AI::MCP::ResourceContents;
 using Poco::AI::MCP::RequestContext;
 using Poco::JSON::Object;
-using Poco::JSON::Array;
 
 
 namespace

@@ -254,7 +254,10 @@ namespace
 		while (std::getline(table, line))
 		{
 			std::istringstream fields(line);
-			std::string slot, local, peer, state;
+			std::string slot;
+			std::string local;
+			std::string peer;
+			std::string state;
 			fields >> slot >> local >> peer >> state;
 			if (state == "02" && peer.size() > remote.size() && peer.compare(peer.size() - remote.size(), remote.size(), remote) == 0) return true;
 		}
