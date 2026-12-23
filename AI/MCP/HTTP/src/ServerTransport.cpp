@@ -243,6 +243,10 @@ namespace
 		{
 			// The connection has been closed.
 		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
 	}
 
 
