@@ -21,7 +21,10 @@
 #include "Poco/Bugcheck.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <array>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 
 //
@@ -57,10 +60,22 @@ static const std::string keyCursor		{"cursor"s};
 static const std::string keyCursors		{"cursors"s};
 static const std::string keyBatchSize	{"batchSize"s};
 static const std::string keyId			{"id"s};
+static const std::string keyNs			{"ns"s};
 static const std::string keyCursorsKilled {"cursorsKilled"s};
 static const std::string keyCursorsNotFound {"cursorsNotFound"s};
 
+// The server rejects a getMore whose session, transaction and API elements differ from those
+// of the command that made the cursor.
+constexpr static std::array GET_MORE_REPEATED_ELEMENTS
+	{ "lsid"sv, "txnNumber"sv, "autocommit"sv, "apiVersion"sv, "apiStrict"sv, "apiDeprecationErrors"sv };
+
+// Without the session, so that a cursor can be killed after the end of its transaction.
+constexpr static std::array KILL_CURSORS_REPEATED_ELEMENTS
+	{ "apiVersion"sv, "apiStrict"sv, "apiDeprecationErrors"sv };
+
 [[nodiscard]] static Poco::Int64 cursorIdFromResponse(const BSON::DocumentView& body);
+[[nodiscard]] static std::optional<std::string> cursorCollectionFromResponse(const BSON::DocumentView& body);
+static void repeatElements(OpMsgMessage& query, std::span<const std::string_view> names);
 [[nodiscard]] static bool containsInt64(const BSON::DocumentView& body, std::string_view name, Poco::Int64 id);
 
 
@@ -129,6 +144,7 @@ OpMsgMessage& OpMsgCursor::nextImpl(ConnType& connection)
 	if (_cursorID == 0)
 	{
 		_response.clear();
+		_cursorCollection.clear();
 
 		if (_emptyFirstBatch || _batchSize > 0)
 		{
@@ -167,12 +183,15 @@ OpMsgMessage& OpMsgCursor::nextImpl(ConnType& connection)
 #endif
 		{
 			_response.clear();
-			_query.setCursor(_cursorID, _batchSize);
+			_query.setCursor(_cursorID, _batchSize, _cursorCollection.empty() ? _query.collectionName() : _cursorCollection);
+			repeatElements(_query, GET_MORE_REPEATED_ELEMENTS);
 			connection.sendRequest(_query, _response);
 		}
 	}
 
 	_cursorID = cursorIdFromResponse(_response.bodyView());
+	if (const std::optional<std::string> collection = cursorCollectionFromResponse(_response.bodyView()); collection.has_value())
+		_cursorCollection = *collection;
 	if (_cursorID == 0)
 	{
 		// A command name found by the next call is a new query. The body stays readable.
@@ -204,6 +223,7 @@ void OpMsgCursor::killImpl(ConnType& connection)
 	if (_cursorID == 0)
 	{
 		_query.clear();
+		_cursorCollection.clear();
 	}
 	else
 	{
@@ -216,17 +236,19 @@ void OpMsgCursor::killImpl(ConnType& connection)
 		auto release = [this]()
 		{
 			_cursorID = 0;
+			_cursorCollection.clear();
 			_query.clear();
 			_response.clear();
 		};
 
 		try
 		{
-			_query.setCommandName(OpMsgMessage::CMD_KILL_CURSORS);
+			_query.setCommandName(OpMsgMessage::CMD_KILL_CURSORS, _cursorCollection.empty() ? _query.collectionName() : _cursorCollection);
 
 			MongoDB::Array::Ptr cursors = new MongoDB::Array();
 			cursors->add<Poco::Int64>(id);
 			_query.body().add(keyCursors, cursors);
+			repeatElements(_query, KILL_CURSORS_REPEATED_ELEMENTS);
 
 			connection.sendRequest(_query, _response);
 
@@ -264,6 +286,42 @@ void OpMsgCursor::kill(ReplicaSetConnection& connection)
 	if (!cursor.has_value() || cursor->type() != BSON::ElementType::DOCUMENT)
 		return 0;
 	return cursor->extract<BSON::DocumentView>().get<Poco::Int64>(keyId, 0);
+}
+
+
+[[nodiscard]] std::optional<std::string> cursorCollectionFromResponse(const BSON::DocumentView& body)
+	// Returns the part of cursor.ns after the first dot, which follows the database name.
+{
+	const std::optional<BSON::ElementView> cursor = body.find(keyCursor);
+	if (!cursor.has_value() || cursor->type() != BSON::ElementType::DOCUMENT)
+		return std::nullopt;
+	const std::optional<BSON::ElementView> ns = cursor->extract<BSON::DocumentView>().find(keyNs);
+	if (!ns.has_value() || ns->type() != BSON::ElementType::STRING)
+		return std::nullopt;
+	const auto name = ns->extract<std::string_view>();
+	const std::string_view::size_type dot = name.find('.');
+	if (dot == std::string_view::npos)
+		return std::nullopt;
+	return std::string(name.substr(dot + 1));
+}
+
+
+void repeatElements(OpMsgMessage& query, std::span<const std::string_view> names)
+	// Appends the elements with the given names of the body that was sent last. That body
+	// is readable until the next send, also after a new command name is set.
+{
+	try
+	{
+		for (const BSON::ElementView element: query.bodyView())
+		{
+			if (std::ranges::find(names, element.name()) != names.end())
+				query.bodyWriter().appendElement(element.name(), element);
+		}
+	}
+	catch (const Poco::Exception&)
+	{
+		// An element that cannot be read ends the search; the request is sent without the rest.
+	}
 }
 
 

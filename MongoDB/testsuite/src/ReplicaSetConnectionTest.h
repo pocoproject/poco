@@ -92,10 +92,15 @@ public:
 	void testRawAggregateWithoutOutputStageResent();
 	void testResendPolicyReadsBodyOfThisCall();
 	void testRejectedRequestLeavesConnectionOpen();
+	void testOneWayRequestWithResponseNotSent();
 	void testLargeRequestAndReply();
 	void testTruncatedReplyNotResent();
 	void testMalformedSectionNotResent();
 	void testCursorGetMoreAndKillCarryNoRawElements();
+	void testCursorRepeatsSessionAndApiElements();
+	void testCursorNewQueryDropsRepeatedElements();
+	void testCursorUsesNamespaceOfReply();
+	void testCursorKeepsCollectionWithoutUsableNamespace();
 	void testKillWithMalformedReplyReleasesCursor();
 
 	void setUp() override;

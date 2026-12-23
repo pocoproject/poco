@@ -102,8 +102,10 @@ public:
 		/// otherwise false.
 
 	[[nodiscard]] std::string toString(int indent = 0) const override;
-		/// Returns a string representation of the Array. Throws DataFormatException for a
-		/// malformed nested document read from BSON.
+		/// Returns the Array as JSON text for logs, which is valid if the names and strings
+		/// in it are valid UTF-8, as Document::toString() does. It is not Extended JSON.
+		///
+		/// Throws DataFormatException for a malformed nested document read from BSON.
 
 private:
 	Array(std::shared_ptr<const Poco::Buffer<char>> buffer, Poco::UInt32 offset, int depthBound);

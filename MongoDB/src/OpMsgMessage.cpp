@@ -406,6 +406,12 @@ const std::string& OpMsgMessage::collectionName() const
 
 void OpMsgMessage::setCommandName(const std::string& command)
 {
+	setCommandName(command, _collectionName);
+}
+
+
+void OpMsgMessage::setCommandName(const std::string& command, const std::string& collection)
+{
 	decodeReceived();
 	_commandName = command;
 	_body.clear();
@@ -422,7 +428,7 @@ void OpMsgMessage::setCommandName(const std::string& command)
 	}
 
 	// IMPORTANT: Command name must be first
-	if (_collectionName.empty())
+	if (collection.empty())
 	{
 		// Collection is not specified. It is assumed that this particular command does
 		// not need it.
@@ -430,13 +436,13 @@ void OpMsgMessage::setCommandName(const std::string& command)
 	}
 	else
 	{
-		_body.add(_commandName, _collectionName);
+		_body.add(_commandName, collection);
 	}
 	_body.add(keyDb, _databaseName);
 }
 
 
-void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize)
+void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize, const std::string& collection)
 {
 	decodeReceived();
 	_commandName = OpMsgMessage::CMD_GET_MORE;
@@ -448,7 +454,7 @@ void OpMsgMessage::setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize)
 	// IMPORTANT: Command name must be first
 	_body.add(_commandName, cursorID);
 	_body.add(keyDb, _databaseName);
-	_body.add(keyCollection, _collectionName);
+	_body.add(keyCollection, collection);
 	if (batchSize > 0)
 	{
 		_body.add(keyBatchSize, batchSize);

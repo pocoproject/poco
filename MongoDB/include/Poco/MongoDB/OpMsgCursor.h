@@ -21,6 +21,7 @@
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/Document.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
+#include <string>
 
 
 namespace Poco::MongoDB {
@@ -39,6 +40,12 @@ class MongoDB_API OpMsgCursor: public Document
 	/// Supports both Connection and ReplicaSetConnection; with the latter only the
 	/// initial find or aggregate may be re-sent. Use the same connection for the
 	/// whole life of a cursor.
+	///
+	/// getMore repeats the elements lsid, txnNumber, autocommit, apiVersion, apiStrict and
+	/// apiDeprecationErrors of the first command, killCursors the last three; no other
+	/// element is repeated. Elements that follow an element of the first command that the
+	/// library cannot read are not repeated. Both name the collection of the namespace that
+	/// the server reports for the cursor.
 	///
 	/// The views of a batch are valid until the next call of next() or kill(); see
 	/// OpMsgMessage::receivedBytes() to keep them.
@@ -139,6 +146,10 @@ private:
 		/// Batch size used in the cursor. Zero or negative value means that default shall be used.
 
 	Int64			_cursorID { 0 };
+
+	std::string		_cursorCollection;
+		/// The collection of the namespace that the server reported for the cursor; empty
+		/// if it reported none.
 
 	bool			_lastBatch { false };
 		/// The last next() returned the batch with cursor ID zero and cleared the command

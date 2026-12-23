@@ -247,6 +247,11 @@ CppUnit::Test* MongoDBTest::suite()
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedInsert);
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdRawUnacknowledgedCreateIndexes);
 
+		// Commands of a cursor after the first one
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorStableAPI);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorSession);
+		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdCursorListCollections);
+
 		CppUnit_addTest(pSuite, MongoDBTest, testDBCount);
 
 		CppUnit_addTest(pSuite, MongoDBTest, testOpCmdDropIndex);

@@ -265,6 +265,9 @@ void Connection::sendRequest(OpMsgMessage& request, OpMsgMessage& response)
 	// Cleared first, so that a request that cannot be sent leaves no previous response.
 	response.clear();
 
+	if ((request.flags() & OpMsgMessage::MSG_MORE_TO_COME) != 0)
+		throw Poco::InvalidArgumentException("MongoDB command \"" + request.commandName() + "\" is a one-way request and gets no reply");
+
 	writeRequest(request);
 
 	readResponse(response);

@@ -386,6 +386,13 @@ Breaking Changes:
   toString() throws for a malformed nested document read from BSON.
   RegularExpression options are written sorted, and a binary of the old subtype whose inner
   length disagrees with its data is rejected. See the release notes.
+- Poco::MongoDB::Document::toString() and Array::toString() return valid JSON if the names and
+  strings are valid UTF-8: element names and null characters are escaped, and NaN and infinity are
+  written as {"$numberDouble": "NaN"}, {"$numberDouble": "Infinity"} and
+  {"$numberDouble": "-Infinity"}. Poco::BSON::Binary::toString() writes Base64 without line breaks.
+- Poco::MongoDB::Connection::sendRequest(request, response) throws InvalidArgumentException, before
+  anything is written, for a one-way request (MSG_MORE_TO_COME is set), as it gets no reply;
+  ReplicaSetConnection::sendRequest(request, response) does the same.
 
 Security Fixes:
 
@@ -709,6 +716,10 @@ Bug Fixes and Improvements:
   document is not sent again. kill() also discards a query that was not sent or received no batch.
 - GH #5751 Poco::MongoDB::Database::createIndex() sends a requested index version as v; the server
   rejected the field version.
+- Poco::MongoDB::OpMsgCursor repeats lsid, txnNumber, autocommit, apiVersion, apiStrict and
+  apiDeprecationErrors of the first command in getMore, and the last three in killCursors. Both name
+  the collection of the namespace that the server reports for the cursor, so that a cursor of a
+  command without a collection, such as listCollections, is read to its end.
 - GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
   twice.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.

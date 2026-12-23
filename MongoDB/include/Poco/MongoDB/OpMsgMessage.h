@@ -178,6 +178,9 @@ public:
 		/// Set false to create request that does not return response.
 		/// It has effect only for insert, update, delete and createIndexes.
 		/// Default is true (request returns acknowledge response).
+		///
+		/// False replaces w of writeConcern with 0, true removes w: a previous value is
+		/// not restored.
 
 	[[nodiscard]] bool acknowledgedRequest() const;
 
@@ -302,8 +305,12 @@ private:
 
 	friend class OpMsgCursor;
 
-	void setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize = -1);
-		/// Sets the command "getMore" for the cursor id with batch size (if it is not negative).
+	void setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize, const std::string& collection);
+		/// Sets the command "getMore" for the cursor id and the collection, with batch size
+		/// (if it is greater than 0).
+
+	void setCommandName(const std::string& command, const std::string& collection);
+		/// Sets the command name as setCommandName(command) does, for the given collection.
 
 	void assemble();
 		/// Assembles the message in _encoded.

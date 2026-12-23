@@ -729,6 +729,22 @@ void addNumbers(OpMsgMessage& request, Poco::Int32 count)
 }
 
 
+[[nodiscard]] int readCursor(Connection& connection, OpMsgCursor& cursor)
+	// Reads cursor to its end and returns the number of documents of all batches.
+{
+	int count = 0;
+	do
+	{
+		const OpMsgMessage& batch = cursor.next(connection);
+		if (!batch.responseOk())
+			throw Poco::RuntimeException("reading the cursor failed: " + batch.body().toString());
+		count += static_cast<int>(batch.documentViews().size());
+	}
+	while (cursor.cursorID() != 0);
+	return count;
+}
+
+
 } // namespace
 
 
@@ -770,6 +786,59 @@ void MongoDBTest::testOpCmdRawFindCursor()
 	while (cursor.cursorID() != 0);
 	assertEquals (NUMBER_COUNT, next);
 	assertTrue (batches >= NUMBER_COUNT / BATCH_SIZE);
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}
+
+
+void MongoDBTest::testOpCmdCursorStableAPI()
+{
+	assertEquals (5, insertNumbers(*_mongo, "numbers"s, 5));
+
+	OpMsgCursor cursor(RAW_DOCUMENTS_DB, "numbers"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	cursor.query().body().add("apiVersion"s, "1"s);
+	cursor.setBatchSize(2);
+	assertEquals (5, readCursor(*_mongo, cursor));
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}
+
+
+void MongoDBTest::testOpCmdCursorSession()
+{
+	assertEquals (5, insertNumbers(*_mongo, "numbers"s, 5));
+
+	OpMsgCursor cursor(RAW_DOCUMENTS_DB, "numbers"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	cursor.query().body().addNewDocument("lsid"s).add("id"s,
+		Binary::Ptr(new Binary(Poco::UUIDGenerator::defaultGenerator().createRandom())));
+	cursor.setBatchSize(2);
+	assertEquals (5, readCursor(*_mongo, cursor));
+
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+}
+
+
+void MongoDBTest::testOpCmdCursorListCollections()
+{
+	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
+	Database db(RAW_DOCUMENTS_DB);
+	for (const std::string& collection: {"first"s, "second"s, "third"s})
+	{
+		Poco::SharedPtr<OpMsgMessage> request = db.createOpMsgMessage(collection);
+		request->setCommandName(OpMsgMessage::CMD_CREATE);
+		OpMsgMessage response;
+		_mongo->sendRequest(*request, response);
+		assertTrue (response.responseOk());
+	}
+
+	// The command names no collection; its cursor belongs to a namespace of the server.
+	OpMsgCursor cursor(RAW_DOCUMENTS_DB, ""s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_LIST_COLLECTIONS);
+	cursor.query().body().addNewDocument("cursor"s).add("batchSize"s, 1);
+	cursor.setBatchSize(1);
+	assertEquals (3, readCursor(*_mongo, cursor));
 
 	dropDatabase(*_mongo, RAW_DOCUMENTS_DB);
 }

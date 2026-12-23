@@ -97,10 +97,10 @@ public:
 		/// Sets the subtype.
 
 	[[nodiscard]] std::string toString(int indent = 0) const;
-		/// Returns the contents of the Binary as a string.
+		/// Returns the contents of the Binary as a string in double quotes.
 		/// For UUID subtype (SUBTYPE_UUID), returns a formatted UUID string
-		/// wrapped in UUID() (e.g., UUID("550e8400-e29b-41d4-a716-446655440000")).
-		/// For other subtypes, returns Base64-encoded data.
+		/// wrapped in UUID() (e.g., "UUID(550e8400-e29b-41d4-a716-446655440000)").
+		/// For other subtypes, returns Base64-encoded data without line breaks.
 
 	[[nodiscard]] std::string toRawString() const;
 		/// Returns the raw content of the Binary as a string.

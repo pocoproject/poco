@@ -250,8 +250,11 @@ public:
 		/// Returns the number of elements in the document.
 
 	[[nodiscard]] virtual std::string toString(int indent = 0) const;
-		/// Returns a String representation of the document. Throws DataFormatException for
-		/// a malformed nested document read from BSON.
+		/// Returns the document as JSON text for logs, which is valid if the names and
+		/// strings of the document are valid UTF-8. It is not Extended JSON: the types of
+		/// the elements cannot be restored from it.
+		///
+		/// Throws DataFormatException for a malformed nested document read from BSON.
 
 	void write(BinaryWriter& writer) const;
 		/// Writes a document to the writer.
