@@ -35,12 +35,12 @@ namespace Impl {
 
 
 class AIMCPHTTP_API Watchdog
-	/// Shuts a connection down once the deadline passes, until it is
-	/// destroyed. The session bounds each read and write by itself only:
-	/// a server that sends the head of its answer a byte at a time, or one
-	/// 100 Continue after another, would hold a request past its deadline.
-	/// It aborts the connection of the socket it shares with the session
-	/// (SocketImpl::abortConnection()).
+	/// Shuts a connection down once the deadline passes, also one that is
+	/// opened later, until it is destroyed. The session bounds each read
+	/// and write by itself only: a server that sends the head of its answer
+	/// a byte at a time, or one 100 Continue after another, would hold a
+	/// request past its deadline. It aborts the connection of the socket it
+	/// shares with the session (SocketImpl::abortConnection()).
 {
 public:
 	POCO_NODISCARD_CTOR Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& deadline);

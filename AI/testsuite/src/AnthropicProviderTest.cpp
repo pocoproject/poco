@@ -62,6 +62,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -606,6 +607,40 @@ namespace
 		{
 			return std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), pContext);
 		};
+	}
+
+
+	class LateSession: public Poco::Net::HTTPSClientSession
+		/// A session whose connect begins late, as after a slow lookup of the
+		/// host name.
+	{
+	public:
+		LateSession() = delete;
+		LateSession(const Poco::URI& uri, std::chrono::milliseconds delay, Poco::Clock& connecting);
+
+	protected:
+		void connect(const Poco::Net::SocketAddress& address) override;
+
+	private:
+		std::chrono::milliseconds _delay;
+		Poco::Clock& _connecting;
+			/// Gets the time at which the connect begins.
+	};
+
+
+	LateSession::LateSession(const Poco::URI& uri, std::chrono::milliseconds delay, Poco::Clock& connecting):
+		Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort(), new Poco::Net::Context(Poco::Net::Context::TLS_CLIENT_USE, "", Poco::Net::Context::VERIFY_NONE)),
+		_delay(delay),
+		_connecting(connecting)
+	{
+	}
+
+
+	void LateSession::connect(const Poco::Net::SocketAddress& address)
+	{
+		std::this_thread::sleep_for(_delay);
+		_connecting.update();
+		Poco::Net::HTTPSClientSession::connect(address);
 	}
 
 
@@ -1624,6 +1659,35 @@ void AnthropicProviderTest::testFailureWithoutMessage()
 }
 
 
+void AnthropicProviderTest::testListModelsAfterLateConnect()
+{
+	// The timeout bounds a listing as a whole but for the lookup of the host
+	// name: once it has passed there, the connect and the handshake after it
+	// get no time of their own. The server does not answer the handshake.
+#if defined(POCO_AI_TEST_NETSSL)
+	Poco::Net::ServerSocket listener(Poco::Net::SocketAddress("127.0.0.1", 0));
+	AnthropicProvider::Params settings = params("https://127.0.0.1:" + std::to_string(listener.address().port()) + "/v1");
+	settings.timeout = 3s;
+	Poco::Clock connecting;
+	AnthropicProvider provider(settings, [&settings, &connecting](const Poco::URI& uri)
+	{
+		return std::make_unique<LateSession>(uri, settings.timeout + 100ms, connecting);
+	});
+	Cancellation cancellation;
+	try
+	{
+		(void) provider.listModels(cancellation);
+		fail("a server that does not answer must make the listing throw");
+	}
+	catch (const Poco::Net::NetException& exc)
+	{
+		assertTrue(exc.message().find("not reached in time") != std::string::npos);
+	}
+	assertTrue(connecting.elapsed() < 2*Poco::Clock::resolution());
+#endif
+}
+
+
 void AnthropicProviderTest::testCancelBeforeHeaders()
 {
 	// The server is silent and keeps the connection: nothing but the cancel
@@ -2339,6 +2403,7 @@ CppUnit::Test* AnthropicProviderTest::suite()
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testStructuredContent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testToolResultContent);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testListModels);
+	CppUnit_addTest(pSuite, AnthropicProviderTest, testListModelsAfterLateConnect);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelBeforeHeaders);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringStream);
 	CppUnit_addTest(pSuite, AnthropicProviderTest, testCancelDuringErrorText);

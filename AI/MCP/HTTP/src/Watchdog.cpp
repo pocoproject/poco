@@ -31,13 +31,18 @@ Watchdog::Watchdog(const Poco::Net::StreamSocket& socket, const Poco::Clock& dea
 	{
 		_thread = std::thread([this, until]()
 		{
+			// The session may have no connection yet when the deadline passes,
+			// as during a slow lookup of its host name: the abort is repeated.
+			constexpr std::chrono::milliseconds REPEAT_INTERVAL{20};
 			std::unique_lock<std::mutex> lock(_mutex);
-			if (!_ready.wait_until(lock, until, [this]() { return _stopped; }))
+			auto next = until;
+			while (!_ready.wait_until(lock, next, [this]() { return _stopped; }))
 			{
 				// The abort does not wait, so it runs under the lock: a thread
 				// whose read it ended sees fired() true.
 				_socket.impl()->abortConnection();
 				_fired = true;
+				next = std::chrono::steady_clock::now() + REPEAT_INTERVAL;
 			}
 		});
 	}

@@ -43,6 +43,7 @@ public:
 	void testStructuredContent();
 	void testToolResultContent();
 	void testListModels();
+	void testListModelsAfterLateConnect();
 	void testCancelBeforeHeaders();
 	void testCancelDuringStream();
 	void testCancelDuringErrorText();
