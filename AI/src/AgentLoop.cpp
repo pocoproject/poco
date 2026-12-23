@@ -323,6 +323,17 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 	AgentEvent done;
 	done.type = AgentEvent::Type::DONE;
 
+	const auto reportEnd = [&onEvent, &cancellation, &done]()
+	{
+		// Cancelled before the first call, before the one after the tools, or
+		// while its tool calls are reported or refused, a run gets no answer.
+		if (cancellation.cancelled() && (done.stopReason == StopReason::UNKNOWN || done.stopReason == StopReason::TOOL_USE))
+		{
+			done.stopReason = StopReason::CANCELLED;
+		}
+		if (onEvent) onEvent(done);
+	};
+
 	// What the callback throws during a model call is kept, not passed to
 	// the provider, which would take it for a failure of the stream; no event
 	// of the call goes to the callback after it.
@@ -511,25 +522,19 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 			}
 			if (finalRound || !cut.empty()) break;
 		}
-		// Cancelled before the first call, before the one after the tools, or
-		// while its tool calls are refused, a run gets no answer.
-		if (cancellation.cancelled() && (done.stopReason == StopReason::UNKNOWN || done.stopReason == StopReason::TOOL_USE))
-		{
-			done.stopReason = StopReason::CANCELLED;
-		}
 	}
 	catch (...)
 	{
 		try
 		{
-			if (onEvent) onEvent(done);
+			reportEnd();
 		}
 		catch (...)
 		{
 		}
 		throw;
 	}
-	if (onEvent) onEvent(done);
+	reportEnd();
 }
 
 

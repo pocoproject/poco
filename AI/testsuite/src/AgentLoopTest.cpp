@@ -961,6 +961,38 @@ void AgentLoopTest::testCallbackThrows()
 }
 
 
+void AgentLoopTest::testCallbackCancelsAndThrows()
+{
+	// The callback cancels the run and throws, on the tool call: DONE says
+	// that the run was cancelled.
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"echo"}), text("never")});
+	ToolRegistry registry;
+	int runs = 0;
+	registerEcho(registry, "echo", &runs);
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Cancellation cancellation;
+	AgentEvent last;
+	try
+	{
+		loop.run(conversation, "", [&cancellation, &last](const AgentEvent& event)
+		{
+			last = event;
+			if (event.type != AgentEvent::Type::TOOL_CALL) return;
+			cancellation.cancel();
+			throw Poco::IllegalStateException("callback failed");
+		}, cancellation);
+		fail("the exception of the callback must reach the caller");
+	}
+	catch (const Poco::IllegalStateException&)
+	{
+	}
+	assertEqual(0, runs);
+	assertTrue(last.type == AgentEvent::Type::DONE);
+	assertTrue(last.stopReason == StopReason::CANCELLED);
+}
+
+
 void AgentLoopTest::testCallbackThrowsDuringCall()
 {
 	// The callback throws on the first piece of text: no event of the call
@@ -1488,6 +1520,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testCancelWhileApproving);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolReplacedDuringRun);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackThrows);
+	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackCancelsAndThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackThrowsDuringCall);
 	CppUnit_addTest(pSuite, AgentLoopTest, testCallbackThrowsAtRoundLimit);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultLimits);

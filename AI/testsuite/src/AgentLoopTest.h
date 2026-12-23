@@ -45,6 +45,7 @@ public:
 	void testCancelWhileApproving();
 	void testToolReplacedDuringRun();
 	void testCallbackThrows();
+	void testCallbackCancelsAndThrows();
 	void testCallbackThrowsDuringCall();
 	void testCallbackThrowsAtRoundLimit();
 	void testResultLimits();
