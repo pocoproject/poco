@@ -246,17 +246,22 @@ Every URL the OAuth client is sent to by the MCP server or the authorization ser
 https URL, or an http URL of the local host; by the address it leads to, a URL of the local
 host is good for an MCP server on the local host only, and one of a private network for an MCP
 server whose host is an address there, or when <[OAuthClient::Params::privateNetwork]> is set.
-For https the application registers a session
-instantiator of NetSSL, as for the HTTP client itself. The query of the endpoint may be part of
-the name the MCP server has for the authorization server, which then gets it as well: a key
-belongs in a header, which the request hook adds, and not in the URL.
+The client looks the name of a host up once for a request, and connects to an address that it
+has checked. Behind a proxy, or with a session factory of the application, the proxy or the
+factory decides where a name leads. For https the application registers a session instantiator
+of NetSSL, as for the HTTP client itself. The query of the endpoint may be part of the name the
+MCP server has for the authorization server, which then gets it as well: a key belongs in a
+header, which the request hook adds, and not in the URL.
 
 The tokens are kept in memory, and so is the client id of a client that registered itself: an
 application that keeps them longer reads them with <[OAuthClient::tokens()]> and
 <[OAuthClient::registeredClient()]>, and gives them back with <[OAuthClient::setTokens()]> and
 <[OAuthClient::setRegisteredClient()]>. Both belong together: a refresh token is good for the
-client id it was issued to. The client may register itself again during an authorization, e.g.
-when it needs a scope it did not name: the application reads both again after it.
+client id it was issued to. The application keeps all members of the tokens, also
+<*resourceMetadataURL*>, the URL that gave the metadata of the MCP server: a client that gets
+the tokens back renews them for the resource they were issued for. The client may register
+itself again during an authorization, e.g. when it needs a scope it did not name: the
+application reads both again after it.
 <[OAuthClient::forget()]> signs the user out: it drops the tokens and ends an authorization
 under way.
 
