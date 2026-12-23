@@ -92,15 +92,16 @@ namespace
 	PipeSignalLetThrough::PipeSignalLetThrough()
 	{
 		sigset_t pipeSignal;
+		// No :: prefix: macOS defines sigemptyset() and sigaddset() as macros.
 		sigemptyset(&pipeSignal);
 		sigaddset(&pipeSignal, SIGPIPE);
-		pthread_sigmask(SIG_UNBLOCK, &pipeSignal, &_saved);
+		::pthread_sigmask(SIG_UNBLOCK, &pipeSignal, &_saved);
 	}
 
 
 	PipeSignalLetThrough::~PipeSignalLetThrough()
 	{
-		pthread_sigmask(SIG_SETMASK, &_saved, nullptr);
+		::pthread_sigmask(SIG_SETMASK, &_saved, nullptr);
 	}
 
 

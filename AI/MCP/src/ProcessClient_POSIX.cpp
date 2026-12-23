@@ -99,9 +99,10 @@ namespace
 	{
 #if !defined(POCO_VXWORKS)
 		sigset_t pipeSignal;
+		// No :: prefix: macOS defines sigemptyset() and sigaddset() as macros.
 		sigemptyset(&pipeSignal);
 		sigaddset(&pipeSignal, SIGPIPE);
-		pthread_sigmask(SIG_BLOCK, &pipeSignal, nullptr);
+		::pthread_sigmask(SIG_BLOCK, &pipeSignal, nullptr);
 #endif
 	}
 
