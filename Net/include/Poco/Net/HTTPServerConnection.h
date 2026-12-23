@@ -25,12 +25,14 @@
 #include "Poco/Net/HTTPServerParams.h"
 #include "Poco/Mutex.h"
 #include <atomic>
+#include <optional>
 
 
 namespace Poco::Net {
 
 
 class HTTPServer;
+class HTTPServerRequestImpl;
 class HTTPServerSession;
 
 
@@ -56,6 +58,18 @@ protected:
 	void onServerStopped(const bool& abortCurrent);
 
 private:
+	void handleRequests(HTTPServerSession& session, std::optional<HTTPServerRequestImpl>& request);
+		/// Handles the requests of the connection. If the last one could be read,
+		/// request contains it when the function returns or throws. Its response
+		/// does not exist any more.
+
+	void discardInput(HTTPServerSession& session, std::optional<HTTPServerRequestImpl>& request) noexcept;
+		/// Shuts down the sending side and reads the rest of the last request. Discards
+		/// what the client sends beyond it, or after a request that could not be read,
+		/// until the client closes. Takes at most 2 s in all. Does nothing if no input
+		/// is outstanding, for a TLS connection, if the server stops and if a handler
+		/// has taken the socket.
+
 	void onFactoryServerStopped(const void* pSender, const bool& abortCurrent);
 
 	HTTPServerParams::Ptr          _pParams;
@@ -63,6 +77,7 @@ private:
 	const HTTPServer*              _pServer;
 	std::atomic<bool> _stopped;
 	Poco::FastMutex _mutex;
+	bool _requestUnreadable {false}; /// the last request could not be read
 };
 
 
