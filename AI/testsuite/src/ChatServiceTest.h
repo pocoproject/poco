@@ -84,6 +84,7 @@ public:
 	void testEndpointKeyAddress();
 	void testEndpointCrossSite();
 	void testEndpointHostNames();
+	void testEndpointParamsByPosition();
 	void testEndpointOwnPage();
 	void testEndpointOverTLS();
 	void testEndpointLogsSender();

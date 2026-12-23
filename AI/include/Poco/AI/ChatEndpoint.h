@@ -165,13 +165,6 @@ public:
 			/// providers, and changes the base URL and servers of a provider
 			/// that has a key or is of a kind that uses one; else a request
 			/// that does gets 403.
-		std::vector<std::string> hostNames;
-			/// The names under which the host serves the endpoint, as a
-			/// request has them in its Host header but without a port, and
-			/// compared without case. A request to any other name gets 403,
-			/// but for an IP address, localhost and the names under it, which
-			/// need not be here. "*" takes every name, for a host that checks
-			/// the Host header itself or stands behind a proxy that does.
 		std::vector<std::string> allowedOrigins;
 			/// The origins of pages of other hosts that may call the endpoint,
 			/// as a browser names them: scheme://host, and :port unless it is
@@ -182,6 +175,13 @@ public:
 			/// its own pages belong here, e.g. https://chat.example.
 		std::string loggerName = "AI.ChatEndpoint";
 			/// The logger of the endpoint.
+		std::vector<std::string> hostNames = {};
+			/// The names under which the host serves the endpoint, as a
+			/// request has them in its Host header but without a port, and
+			/// compared without case. A request to any other name gets 403,
+			/// but for an IP address, localhost and the names under it, which
+			/// need not be here. "*" takes every name, for a host that checks
+			/// the Host header itself or stands behind a proxy that does.
 	};
 
 	ChatEndpoint() = delete;

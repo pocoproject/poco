@@ -4098,6 +4098,18 @@ void ChatServiceTest::testEndpointHostNames()
 }
 
 
+void ChatServiceTest::testEndpointParamsByPosition()
+{
+	// An application may give the settings by position, so a setting is only
+	// added at the end: the fifth one is the origins, not the host names.
+	auto pState = std::make_shared<FakeState>();
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1"})}), fakeParams(pState));
+	const ChatEndpoint::Params params{4096, 1024, std::chrono::seconds(5), false, {"https://app.example"}};
+	const ChatEndpoint endpoint(service, params);
+	assertEqual(std::string(), unexpected(200, endpoint, {{"localhost", "https://app.example"}}));
+}
+
+
 void ChatServiceTest::testEndpointOwnPage()
 {
 	// A page of the host the request is sent to: of the same name and port,
@@ -4970,6 +4982,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointKeyAddress);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointCrossSite);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointHostNames);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointParamsByPosition);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOwnPage);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointOverTLS);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointLogsSender);
