@@ -906,11 +906,13 @@ namespace
 		/// endpoint: without a secret, unless the server lists the ways it
 		/// takes and that is none of them. Such a server may register a client
 		/// without a secret all the same, and refuse it the tokens once the
-		/// user has signed in.
+		/// user has signed in. A secret goes into the body where the server
+		/// takes it there: some servers that list both ways refuse a request
+		/// with the header if its body does not name the client as well.
 	{
 		if (serverMethods.empty() || contains(serverMethods, AUTH_NONE)) return AUTH_NONE;
-		if (contains(serverMethods, AUTH_BASIC)) return AUTH_BASIC;
-		return contains(serverMethods, AUTH_POST) ? AUTH_POST : AUTH_NONE;
+		if (contains(serverMethods, AUTH_POST)) return AUTH_POST;
+		return contains(serverMethods, AUTH_BASIC) ? AUTH_BASIC : AUTH_NONE;
 	}
 
 
@@ -1584,12 +1586,13 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	std::vector<std::string> scopes{flow.registrationScope};
 	if (scopes.back() != flow.scope) scopes.push_back(flow.scope);
 	if (!scopes.back().empty()) scopes.push_back(std::string());
+	const std::string method = registrationMethod(server.authMethods);
 	Registration registered;
 	Answer answer;
 	for (const std::string& scope: scopes)
 	{
 		registered.scope = scope;
-		request.body = registrationDocument(_params, registrationMethod(server.authMethods), scope);
+		request.body = registrationDocument(_params, method, scope);
 		answer = send(_params, request, deadline);
 		if (!isClientError(answer.status)) break;
 		deadline = requestDeadline(flow);
@@ -1605,6 +1608,9 @@ OAuthClient::Registration OAuthClient::registerClient(const Flow& flow)
 	registered.clientId = text(pRegistered, "client_id");
 	registered.clientSecret = text(pRegistered, "client_secret");
 	registered.tokenEndpointAuthMethod = text(pRegistered, "token_endpoint_auth_method");
+	// A server that gives the client a secret, and does not say where it goes,
+	// has registered the client as it asked to be.
+	if (registered.tokenEndpointAuthMethod.empty() && !registered.clientSecret.empty() && method != AUTH_NONE) registered.tokenEndpointAuthMethod = method;
 	Poco::FastMutex::ScopedLock lock(_mutex);
 	requireCurrent(flow);
 	const bool inUse = !_registered.clientId.empty() && !_tokens.refreshToken.empty();

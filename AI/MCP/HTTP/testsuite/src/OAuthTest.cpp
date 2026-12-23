@@ -218,7 +218,11 @@ namespace
 		std::string authMethods;
 			/// token_endpoint_auth_methods_supported, as a JSON array. The
 			/// token endpoint refuses a client that names itself in another
-			/// way; it takes any when empty.
+			/// way than one of these, or than registeredAuthMethod; it takes
+			/// any when empty.
+		bool needsClientIdField = false;
+			/// The token endpoint refuses a request whose body does not name
+			/// the client, also if the Authorization header does.
 		std::string challengeScope = "read";
 		std::string scopesSupported;
 			/// scopes_supported of the resource, as a JSON array.
@@ -738,7 +742,8 @@ namespace
 			const std::string clientId = "dynamic-" + std::to_string(++registrations);
 			// A client that is to name itself with a secret gets one.
 			std::string secret = settings.registeredSecret;
-			if (secret.empty() && pClient->getValue<std::string>("token_endpoint_auth_method") != "none") secret = "secret-of-" + clientId;
+			const std::string method = settings.registeredAuthMethod.empty() ? pClient->getValue<std::string>("token_endpoint_auth_method") : settings.registeredAuthMethod;
+			if (secret.empty() && method != "none") secret = "secret-of-" + clientId;
 			_clients[clientId] = Fields{{"scope", scope}, {"client_secret", secret}, {"redirect_uri", redirectURI}};
 			json = "{\"client_id\":\"" + (settings.registersClientId ? clientId : std::string()) + "\"";
 			if (!secret.empty()) json += ",\"client_secret\":\"" + secret + "\"";
@@ -764,6 +769,11 @@ namespace
 			send(response, settings.tokenStatus, settings.tokenAnswer);
 			return;
 		}
+		if (settings.needsClientIdField && !fields.contains("client_id"))
+		{
+			send(response, 401, "{\"error\":\"unauthorized_client\"}");
+			return;
+		}
 		const std::string method = authMethodOf(fields);
 		const std::string authenticated = credentials(fields["authorization"]);
 		const std::string client = authenticated.empty() ? fields["client_id"] : authenticated.substr(0, authenticated.find(':'));
@@ -773,7 +783,7 @@ namespace
 			send(response, 401, "{\"error\":\"" + settings.unknownClientError + "\"}");
 			return;
 		}
-		if (!settings.authMethods.empty() && settings.authMethods.find('"' + method + '"') == std::string::npos)
+		if (!settings.authMethods.empty() && method != settings.registeredAuthMethod && settings.authMethods.find('"' + method + '"') == std::string::npos)
 		{
 			send(response, 403, "{\"error\":\"unauthorized_client\"}");
 			return;
@@ -2359,16 +2369,20 @@ void OAuthTest::testTokenEndpointAuthentication()
 		std::string expected;
 	};
 	const Case cases[] = {
-		// As the client was registered.
+		// As the client was registered, whatever it asked for.
 		{"s3cret", "client_secret_basic", "", "basic"},
+		{"s3cret", "client_secret_basic", "[\"client_secret_post\",\"client_secret_basic\"]", "basic"},
 		{"s3cret", "client_secret_post", "", "post"},
 		{"", "none", "", "none"},
-		// Without a word of the registration: a secret goes into the header
-		// if the server takes it there, into the body if it takes it only
-		// there, and a client without one names its id.
+		{"", "none", "[\"client_secret_post\",\"client_secret_basic\"]", "none"},
+		// Without a word of the registration: as the client asked for.
+		{"s3cret", "", "[\"client_secret_post\",\"client_secret_basic\"]", "post"},
+		// If it asked for no secret, one goes into the header if the server
+		// takes it there, into the body if it takes it only there, and a
+		// client without one names its id.
 		{"s3cret", "", "", "basic"},
-		{"s3cret", "", "[\"client_secret_post\",\"client_secret_basic\"]", "basic"},
-		{"s3cret", "", "[\"client_secret_post\"]", "post"},
+		{"s3cret", "", "[\"client_secret_post\",\"client_secret_basic\",\"none\"]", "basic"},
+		{"s3cret", "", "[\"client_secret_post\",\"none\"]", "post"},
 		{"", "", "[\"client_secret_basic\",\"none\"]", "none"}
 	};
 	for (const Case& testCase: cases)
@@ -2423,7 +2437,7 @@ void OAuthTest::testRegistrationWithSecret()
 		{"", "none"},
 		{"[\"client_secret_basic\",\"none\"]", "none"},
 		{"[\"client_secret_basic\"]", "client_secret_basic"},
-		{"[\"client_secret_post\",\"client_secret_basic\"]", "client_secret_basic"},
+		{"[\"client_secret_post\",\"client_secret_basic\"]", "client_secret_post"},
 		{"[\"private_key_jwt\",\"client_secret_post\"]", "client_secret_post"}
 	};
 	for (const Case& testCase: cases)
@@ -2432,6 +2446,9 @@ void OAuthTest::testRegistrationWithSecret()
 		host.set([&testCase](Settings& settings)
 		{
 			settings.authMethods = testCase.serverMethods;
+			// Some servers that also take the header need the client id in
+			// the body all the same.
+			settings.needsClientIdField = testCase.registeredMethod != "client_secret_basic";
 			settings.refreshTokens = true;
 		});
 		const std::shared_ptr<OAuthClient> pOAuth = host.oauth();
