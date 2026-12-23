@@ -46,6 +46,7 @@ public:
 	void testMismatchLogEscapesHeaderName();
 	void testOtherRevisions();
 	void testReplyStatus();
+	void testErrorTexts();
 	void testEventStream();
 	void testEventStreamNotOpened();
 	void testEventStreamCarriesErrors();

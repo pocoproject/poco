@@ -65,6 +65,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 
@@ -492,6 +493,13 @@ namespace
 	std::string firstText(const Object::Ptr& pReply)
 	{
 		return pReply->getObject("result")->getArray("content")->getObject(0)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] std::string errorText(const Object::Ptr& pReply)
+		/// The text of the error that a reply carries.
+	{
+		return pReply->getObject("error")->getValue<std::string>("message");
 	}
 
 
@@ -1529,6 +1537,68 @@ void ServerTransportTest::testReplyStatus()
 	answer = endpoint.post(Poco::AI::MCP::serialize(Poco::AI::MCP::Request::make(Id(5), "tools/list", pParams)), headersOf("tools/list"));
 	assertEqual(400, answer.status);
 	assertEqual(static_cast<int>(ErrorCode::INVALID_PARAMS), answer.code());
+}
+
+
+void ServerTransportTest::testErrorTexts()
+{
+	// A client reads what an exception says, and no stack trace: neither the
+	// one that Poco::Exception appends in a build with POCO_ENABLE_TRACE, nor
+	// one that is part of the text.
+	Server server;
+	buildServer(server);
+	addUnwritable(server);
+	Tool failing;
+	failing.name = "failing";
+	failing.handler = [](const Object::Ptr& pArgs, const RequestContext& context) -> ToolResult
+	{
+		context.progress(1);
+		const std::string text = pArgs->getValue<std::string>("text");
+		if (pArgs->optValue<bool>("refuse", false))
+		{
+			throw Poco::AI::MCP::RequestRefusedException(text, static_cast<int>(ErrorCode::INVALID_PARAMS));
+		}
+		throw Poco::IllegalStateException(text);
+	};
+	server.registerTool(failing);
+	Endpoint endpoint(server);
+
+	// A body that is no JSON, or no message.
+	const std::pair<std::string, std::string> bodies[] = {
+		{"{} {}", "Parse error: Excess characters found after JSON end."},
+		{"{\"jsonrpc\":\"2.0\"} {}", "Parse error: Excess characters found after JSON end."},
+		{"42", "Message is not a JSON object"}
+	};
+	for (const auto& [body, expected]: bodies)
+	{
+		const Answer answer = endpoint.post(body, headersOf("tools/list"));
+		assertEqual(400, answer.status);
+		assertEqual(expected, errorText(answer.message()));
+	}
+
+	// What a handler throws: the error of its request, as a JSON object and as
+	// the last event of a stream, and the result of a tool that failed.
+	const std::string texts[] = {
+		"note 7 is locked",
+		"note 7 is locked\\nStack trace (most recent call first):\\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\\n"
+	};
+	for (const std::string& text: texts)
+	{
+		const std::string refused = "{\"name\":\"failing\",\"arguments\":{\"refuse\":true,\"text\":\"" + text + "\"}}";
+		Answer answer = endpoint.post(request(Id(1), "tools/call", refused), headersOf("tools/call", "failing"));
+		assertEqual(std::string("note 7 is locked"), errorText(answer.message()));
+		answer = endpoint.post(workRequest(Id(2), std::string("token"), refused), headersOf("tools/call", "failing"));
+		const std::vector<Object::Ptr> messages = eventsOf(answer.body);
+		assertEqual(std::size_t(2), messages.size());
+		assertEqual(std::string("note 7 is locked"), errorText(messages[1]));
+		answer = endpoint.post(request(Id(3), "tools/call", "{\"name\":\"failing\",\"arguments\":{\"text\":\"" + text + "\"}}"), headersOf("tools/call", "failing"));
+		assertEqual(std::string("Illegal state: note 7 is locked"), firstText(answer.message()));
+	}
+
+	// Why the server could not answer is for its log only.
+	const Answer answer = endpoint.post(request(Id(4), "tools/call", "{\"name\":\"unwritable\"}"), headersOf("tools/call", "unwritable"));
+	assertEqual(500, answer.status);
+	assertEqual(std::string("Internal error"), errorText(answer.message()));
 }
 
 
@@ -2629,6 +2699,7 @@ CppUnit::Test* ServerTransportTest::suite()
 	CppUnit_addTest(pSuite, ServerTransportTest, testMismatchLogEscapesHeaderName);
 	CppUnit_addTest(pSuite, ServerTransportTest, testOtherRevisions);
 	CppUnit_addTest(pSuite, ServerTransportTest, testReplyStatus);
+	CppUnit_addTest(pSuite, ServerTransportTest, testErrorTexts);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStream);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamNotOpened);
 	CppUnit_addTest(pSuite, ServerTransportTest, testEventStreamCarriesErrors);
