@@ -260,7 +260,7 @@ namespace
 			return result;
 		}
 
-		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult&) override
+		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult&) const override
 		{
 			Object::Ptr pMessage = new Object;
 			pMessage->set("role", "tool");

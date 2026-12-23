@@ -131,7 +131,7 @@ namespace
 
 	std::string firstText(const ToolResult& result)
 	{
-		return result.content()->getObject(0)->getValue<std::string>("text");
+		return result.content().getObject(0)->getValue<std::string>("text");
 	}
 
 

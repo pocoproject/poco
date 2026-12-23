@@ -113,7 +113,7 @@ public:
 		return _pChatProvider->chat(request, onEvent, cancellation);
 	}
 
-	void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) override
+	void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override
 	{
 		_pChatProvider->appendToolResult(messages, toolCallId, result);
 	}

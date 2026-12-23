@@ -2721,7 +2721,7 @@ void ServerTransportTest::testClientRoundTrip()
 	assertEqual(2u, static_cast<unsigned>(client.listTools().size()));
 	const Object::Ptr pArgs = parse("{\"message\":\"sunny\",\"region\":\" padded \",\"count\":7,\"nested\":{\"zone\":\"z\\u00fcrich\\nnorth\"}}");
 	const ToolResult result = client.callTool("m\xC3\xA9t\xC3\xA9o", pArgs);
-	assertEqual(std::string("sunny"), result.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("sunny"), result.content().getObject(0)->getValue<std::string>("text"));
 	try
 	{
 		(void) client.call("logging/setLevel");
@@ -2765,7 +2765,7 @@ void ServerTransportTest::testConcurrentRequests()
 					pArgs->set("message", message);
 					pArgs->set("region", "r" + std::to_string(_index));
 					const ToolResult result = client.callTool("route", pArgs);
-					if (result.content()->getObject(0)->getValue<std::string>("text") != message) ++_failures;
+					if (result.content().getObject(0)->getValue<std::string>("text") != message) ++_failures;
 				}
 			}
 			catch (const Poco::Exception&)

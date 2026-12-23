@@ -766,7 +766,7 @@ namespace
 	{
 		Object::Ptr pArgs = new Object;
 		pArgs->set("message", message);
-		return client.callTool("echo", pArgs).content()->getObject(0)->getValue<std::string>("text");
+		return client.callTool("echo", pArgs).content().getObject(0)->getValue<std::string>("text");
 	}
 
 

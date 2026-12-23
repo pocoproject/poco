@@ -251,7 +251,7 @@ public:
 		/// throw: a provider may take its exception for a failure of the
 		/// stream.
 
-	virtual void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) = 0;
+	virtual void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const = 0;
 		/// Appends a tool result to the conversation in the provider's format.
 
 protected:

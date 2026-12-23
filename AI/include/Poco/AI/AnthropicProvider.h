@@ -127,7 +127,7 @@ public:
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 
-	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) override;
+	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 		/// Appends a tool_result block, with is_error set for an error result,
 		/// to the user message of tool results that ends the conversation, or
 		/// in a new one. Text and image blocks are passed on, other blocks as

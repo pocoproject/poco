@@ -142,7 +142,7 @@ public:
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 
-	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) override;
+	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 		/// Appends a message with role "tool". Its content is the text of the
 		/// result (see toolResultText()): the format takes no images in a tool
 		/// result, and has no error flag, so an error result is passed as its

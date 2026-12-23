@@ -521,7 +521,7 @@ std::vector<std::vector<float>> OpenAIProvider::embed(const std::vector<std::str
 }
 
 
-void OpenAIProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result)
+void OpenAIProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const
 {
 	Object::Ptr pMessage = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	pMessage->set("role", "tool");

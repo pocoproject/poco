@@ -71,7 +71,7 @@ namespace
 
 	[[nodiscard]] std::string firstText(const ToolResult& result)
 	{
-		return result.content()->getObject(0)->getValue<std::string>("text");
+		return result.content().getObject(0)->getValue<std::string>("text");
 	}
 
 
@@ -211,7 +211,7 @@ void MCPHostTest::testRegisterIntoOverHTTP()
 	assertTrue(registry.hasTool("web_echo"));
 	assertEqual(std::string("web"), mcpHost.toolOwners().at("web_echo"));
 	ToolResult result = registry.executeTool("web_echo", Poco::JSON::Parser().parse("{\"message\":\"over http\"}").extract<Object::Ptr>());
-	assertEqual(std::string("over http"), result.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("over http"), result.content().getObject(0)->getValue<std::string>("text"));
 }
 
 
@@ -226,7 +226,7 @@ void MCPHostTest::testRegisterIntoOverStreams()
 	ToolRegistry registry;
 	assertEqual(std::size_t(1), mcpHost.registerInto(registry));
 	ToolResult result = registry.executeTool("local_echo", Poco::JSON::Parser().parse("{\"message\":\"over streams\"}").extract<Object::Ptr>());
-	assertEqual(std::string("over streams"), result.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("over streams"), result.content().getObject(0)->getValue<std::string>("text"));
 }
 
 
@@ -274,7 +274,7 @@ void MCPHostTest::testCollisions()
 	// The first server owns the name; the native tool is untouched.
 	assertEqual(std::string("two: native (the name is taken)"), skipped[0]);
 	assertEqual(std::string("two: shared (the name is taken by one)"), skipped[1]);
-	assertEqual(std::string("native"), registry.executeTool("native", nullptr).content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("native"), registry.executeTool("native", nullptr).content().getObject(0)->getValue<std::string>("text"));
 }
 
 
@@ -394,8 +394,8 @@ void MCPHostTest::testPrefixedNames()
 	std::vector<std::string> skipped;
 	assertEqual(std::size_t(2), mcpHost.registerInto(registry, &skipped));
 	assertTrue(skipped.empty());
-	assertEqual(std::string("first"), registry.executeTool("one_fs_read", nullptr).content()->getObject(0)->getValue<std::string>("text"));
-	assertEqual(std::string("second"), registry.executeTool("two_hosts_fs_read", nullptr).content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("first"), registry.executeTool("one_fs_read", nullptr).content().getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("second"), registry.executeTool("two_hosts_fs_read", nullptr).content().getObject(0)->getValue<std::string>("text"));
 	assertEqual(std::string("two hosts"), mcpHost.toolOwners().at("two_hosts_fs_read"));
 }
 

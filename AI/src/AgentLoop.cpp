@@ -104,9 +104,9 @@ namespace
 	}
 
 
-	[[nodiscard]] bool repeatsText(const std::string& json, const Poco::JSON::Array::Ptr& pContent)
+	[[nodiscard]] bool repeatsText(const std::string& json, const Poco::JSON::Array& content)
 		/// Whether structured content, given as JSON text, only repeats the
-		/// text blocks of pContent: a block has its JSON, or is the string it
+		/// text blocks of content: a block has its JSON, or is the string it
 		/// is, or each block has one item of the list it is. The MCP SDK for
 		/// Python gives such blocks, and wraps a value that is no object as
 		/// {"result": value}.
@@ -118,9 +118,9 @@ namespace
 		};
 		std::string values;
 		std::string strings;
-		for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
+		for (std::size_t i = 0; i < content.size(); ++i)
 		{
-			const Poco::JSON::Object::Ptr pBlock = pContent->getObject(static_cast<unsigned>(i));
+			const Poco::JSON::Object::Ptr pBlock = content.getObject(static_cast<unsigned>(i));
 			if (stringOf(pBlock, "type") != "text") continue;
 			const std::string text = stringOf(pBlock, "text");
 			const std::string value = sortedJSON(text);
@@ -179,10 +179,10 @@ namespace
 			if (!text.empty()) hasOwnText = true;
 			addText(text);
 		};
-		const Poco::JSON::Array::Ptr pContent = result.content();
-		for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
+		const Poco::JSON::Array& content = result.content();
+		for (std::size_t i = 0; i < content.size(); ++i)
 		{
-			const Poco::JSON::Object::Ptr pBlock = pContent->getObject(static_cast<unsigned>(i));
+			const Poco::JSON::Object::Ptr pBlock = content.getObject(static_cast<unsigned>(i));
 			const std::string type = stringOf(pBlock, "type");
 			if (type == "text")
 			{
@@ -241,7 +241,7 @@ namespace
 				left -= text.size();
 				out.setStructuredContent(result.structuredContent());
 			}
-			else if (!repeatsText(text, pContent)) structuredLeftOut = text.size();
+			else if (!repeatsText(text, content)) structuredLeftOut = text.size();
 		}
 		if (cut) out.addText("...(truncated)");
 		if (structuredLeftOut > 0) out.addText(leftOut("structured content", "", structuredLeftOut));

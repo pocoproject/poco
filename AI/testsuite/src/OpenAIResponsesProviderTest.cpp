@@ -766,7 +766,7 @@ void OpenAIResponsesProviderTest::testWholeResponse()
 
 void OpenAIResponsesProviderTest::testAppendToolResult()
 {
-	OpenAIResponsesProvider provider(params("http://127.0.0.1:1/v1"));
+	const OpenAIResponsesProvider provider(params("http://127.0.0.1:1/v1"));
 	const auto output = [this, &provider](const Poco::AI::MCP::ToolResult& result)
 	{
 		Array messages;

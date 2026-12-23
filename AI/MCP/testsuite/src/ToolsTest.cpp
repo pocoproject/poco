@@ -130,7 +130,23 @@ namespace
 	[[nodiscard]] std::string textOf(const ToolResult& toolResult, unsigned index)
 		/// The text of a block of the result.
 	{
-		return toolResult.content()->getObject(index)->getValue<std::string>("text");
+		return toolResult.content().getObject(index)->getValue<std::string>("text");
+	}
+
+
+	[[nodiscard]] bool hasContent(const ToolResult& toolResult)
+		/// Returns false for a result that was moved from, which has no content
+		/// array.
+	{
+		try
+		{
+			(void) toolResult.content();
+			return true;
+		}
+		catch (const Poco::NullPointerException&)
+		{
+			return false;
+		}
 	}
 }
 
@@ -750,9 +766,9 @@ void ToolsTest::testToolResultForms()
 
 	ToolResult failed = ToolResult::error("went wrong");
 	assertTrue(failed.isError());
-	assertEqual(std::string("went wrong"), failed.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("went wrong"), failed.content().getObject(0)->getValue<std::string>("text"));
 	failed = ToolResult::error("Not found: note\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
-	assertEqual(std::string("Not found: note"), failed.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("Not found: note"), failed.content().getObject(0)->getValue<std::string>("text"));
 
 	try
 	{
@@ -769,7 +785,7 @@ void ToolsTest::testToolResultFromObject()
 {
 	ToolResult structuredOnly = ToolResult::fromObject(parse("{\"content\":[],\"structuredContent\":{\"n\":1}}"));
 	assertTrue(!structuredOnly.isError());
-	assertEqual(0u, static_cast<unsigned>(structuredOnly.content()->size()));
+	assertEqual(0u, static_cast<unsigned>(structuredOnly.content().size()));
 	assertEqual(1, structuredOnly.structuredContent().extract<Object::Ptr>()->getValue<int>("n"));
 
 	ToolResult arrayContent = ToolResult::fromObject(parse("{\"content\":[{\"type\":\"text\",\"text\":\"a\"}],\"structuredContent\":[1,2],\"isError\":true}"));
@@ -827,26 +843,26 @@ void ToolsTest::testToolResultCopied()
 	assertTrue(copy.hasStructuredContent());
 	assertEqual(std::string("first"), textOf(copy, 0));
 	copy.addText("second");
-	copy.content()->getObject(0)->set("text", "changed");
+	copy.content().getObject(0)->set("text", "changed");
 	copy.structuredContent().extract<Object::Ptr>()->getArray("list")->add(3);
-	assertEqual(std::size_t(2), copy.content()->size());
-	assertEqual(std::size_t(1), original.content()->size());
+	assertEqual(std::size_t(2), copy.content().size());
+	assertEqual(std::size_t(1), original.content().size());
 	assertEqual(std::string("first"), textOf(original, 0));
 	assertEqual(std::size_t(2), original.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
 
 	ToolResult assigned = ToolResult::error("replaced");
 	assigned = copy;
 	assigned.addText("third");
-	assigned.content()->getObject(0)->set("text", "changed again");
+	assigned.content().getObject(0)->set("text", "changed again");
 	assigned.structuredContent().extract<Object::Ptr>()->getArray("list")->clear();
-	assertEqual(std::size_t(3), assigned.content()->size());
-	assertEqual(std::size_t(2), copy.content()->size());
+	assertEqual(std::size_t(3), assigned.content().size());
+	assertEqual(std::size_t(2), copy.content().size());
 	assertEqual(std::string("changed"), textOf(copy, 0));
 	assertEqual(std::size_t(3), copy.structuredContent().extract<Object::Ptr>()->getArray("list")->size());
 
 	const ToolResult& same = copy;
 	copy = same;
-	assertEqual(std::size_t(2), copy.content()->size());
+	assertEqual(std::size_t(2), copy.content().size());
 	assertEqual(std::string("second"), textOf(copy, 1));
 
 	// A copy of a result without structured content has none.
@@ -864,13 +880,13 @@ void ToolsTest::testToolResultMoved()
 	// A move takes the content along without a copy.
 	ToolResult original;
 	original.addText("text").setStructuredContent(42);
-	const Array::Ptr pContent = original.content();
+	const Array* const pContent = &original.content();
 	ToolResult moved(std::move(original));
-	assertTrue(moved.content() == pContent);
+	assertTrue(&moved.content() == pContent);
 	assertEqual(42, moved.structuredContent().convert<int>());
 
 	// What is left has no content array, and says so.
-	assertTrue(original.content().isNull());
+	assertFalse(hasContent(original));
 	try
 	{
 		original.addText("more");
@@ -888,17 +904,17 @@ void ToolsTest::testToolResultMoved()
 	{
 	}
 	const ToolResult copy(original);
-	assertTrue(copy.content().isNull());
+	assertFalse(hasContent(copy));
 
 	// It takes the content of another result, by copy or by move.
 	original = moved;
 	original.addText("more");
-	assertEqual(std::size_t(2), original.content()->size());
-	assertEqual(std::size_t(1), moved.content()->size());
+	assertEqual(std::size_t(2), original.content().size());
+	assertEqual(std::size_t(1), moved.content().size());
 	ToolResult assigned;
 	assigned = std::move(moved);
-	assertTrue(assigned.content() == pContent);
-	assertTrue(moved.content().isNull());
+	assertTrue(&assigned.content() == pContent);
+	assertFalse(hasContent(moved));
 	moved = ToolResult::error("used again");
 	assertEqual(std::string("used again"), textOf(moved, 0));
 }

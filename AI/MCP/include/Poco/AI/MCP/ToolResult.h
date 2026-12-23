@@ -42,8 +42,8 @@ class AIMCP_API ToolResult
 	/// A result is a value: a copy has blocks and structured content of its
 	/// own, so that a handler can keep a prepared result and add to a copy of
 	/// it in every call. The objects that addContent(), setStructuredContent()
-	/// and fromObject() take, and those that content(), structuredContent()
-	/// and toObject() return, are not copied.
+	/// and fromObject() take, those that structuredContent() and toObject()
+	/// return, and the blocks in the array of content() are not copied.
 {
 public:
 	ToolResult();
@@ -55,8 +55,8 @@ public:
 	ToolResult(ToolResult&& other) noexcept;
 		/// Takes over the content of the other. A result that was moved from
 		/// has no content array: it can be assigned to, copied, moved and
-		/// destroyed, content() returns null, and toObject() and the functions
-		/// that append a block throw Poco::NullPointerException.
+		/// destroyed, while content(), toObject() and the functions that append
+		/// a block throw Poco::NullPointerException.
 
 	~ToolResult();
 		/// Destroys the result.
@@ -109,8 +109,12 @@ public:
 	[[nodiscard]] bool isError() const;
 		/// Returns whether the result is a tool execution error.
 
-	[[nodiscard]] Poco::JSON::Array::Ptr content() const;
-		/// Returns the array of content blocks.
+	[[nodiscard]] const Poco::JSON::Array& content() const;
+		/// Returns the array of content blocks. The reference is valid as long
+		/// as the result is: keep a result that a function returned in a
+		/// variable to go through its blocks.
+		///
+		/// Throws Poco::NullPointerException for a result that was moved from.
 
 	[[nodiscard]] bool hasStructuredContent() const;
 		/// Returns true if the result has structured content, also when it
@@ -149,9 +153,9 @@ inline bool ToolResult::isError() const
 }
 
 
-inline Poco::JSON::Array::Ptr ToolResult::content() const
+inline const Poco::JSON::Array& ToolResult::content() const
 {
-	return _pContent;
+	return *_pContent;
 }
 
 

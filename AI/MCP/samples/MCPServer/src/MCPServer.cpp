@@ -46,10 +46,10 @@ namespace
 
 std::string firstText(const Poco::AI::MCP::ToolResult& result)
 {
-	Poco::JSON::Array::Ptr pContent = result.content();
-	if (pContent != nullptr && pContent->size() > 0)
+	const Poco::JSON::Array& content = result.content();
+	if (content.size() > 0)
 	{
-		Poco::JSON::Object::Ptr pBlock = pContent->getObject(0);
+		Poco::JSON::Object::Ptr pBlock = content.getObject(0);
 		if (pBlock != nullptr && pBlock->has("text"))
 		{
 			return pBlock->getValue<std::string>("text");

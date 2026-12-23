@@ -227,10 +227,10 @@ namespace
 	{
 		Array::Ptr pContent = new Array;
 		bool hasText = false;
-		const Array::Ptr pBlocks = result.content();
-		for (std::size_t i = 0; pBlocks != nullptr && i < pBlocks->size(); ++i)
+		const Array& blocks = result.content();
+		for (std::size_t i = 0; i < blocks.size(); ++i)
 		{
-			const Object::Ptr pBlock = pBlocks->getObject(static_cast<unsigned>(i));
+			const Object::Ptr pBlock = blocks.getObject(static_cast<unsigned>(i));
 			const std::string type = stringOf(pBlock, "type");
 			Object::Ptr pOut = new Object;
 			if (type == "text")
@@ -564,7 +564,7 @@ ChatResult AnthropicProvider::chat(const ChatRequest& request, const ContentEven
 }
 
 
-void AnthropicProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result)
+void AnthropicProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const
 {
 	Object::Ptr pToolResult = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	pToolResult->set("type", "tool_result");

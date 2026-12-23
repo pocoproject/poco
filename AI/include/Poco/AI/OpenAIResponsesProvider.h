@@ -127,7 +127,7 @@ public:
 
 	ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override;
 
-	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) override;
+	void appendToolResult(Poco::JSON::Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override;
 		/// Appends a function_call_output item. Its output is the text of the
 		/// result (see toolResultText()), followed by the images of the
 		/// result, which the text names in their place. The format has no

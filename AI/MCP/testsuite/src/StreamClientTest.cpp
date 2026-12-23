@@ -121,7 +121,7 @@ void StreamClientTest::testRoundTrip()
 		Object::Ptr pArgs = new Object;
 		pArgs->set("message", "over a pipe");
 		ToolResult toolResult = client.callTool("echo", pArgs);
-		assertEqual(std::string("over a pipe"), toolResult.content()->getObject(0)->getValue<std::string>("text"));
+		assertEqual(std::string("over a pipe"), toolResult.content().getObject(0)->getValue<std::string>("text"));
 
 		// An error reply becomes an MCPException with the error's code.
 		try
@@ -382,7 +382,7 @@ void StreamClientTest::testInputRequiredIsSentAgain()
 	Object::Ptr pArgs = new Object;
 	pArgs->set("city", "Zagreb");
 	const ToolResult toolResult = client.callTool("weather", pArgs);
-	assertEqual(std::string("done"), toolResult.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("done"), toolResult.content().getObject(0)->getValue<std::string>("text"));
 
 	std::vector<Object::Ptr> requests = sent(out);
 	assertEqual(3u, static_cast<unsigned>(requests.size()));
@@ -453,7 +453,7 @@ void StreamClientTest::testInputHandlers()
 	});
 
 	const ToolResult toolResult = client.callTool("greet");
-	assertEqual(std::string("done"), toolResult.content()->getObject(0)->getValue<std::string>("text"));
+	assertEqual(std::string("done"), toolResult.content().getObject(0)->getValue<std::string>("text"));
 	// The requests of one result are answered in no order that matters; the
 	// rounds follow each other.
 	assertEqual(std::size_t(3), asked.size());

@@ -1106,7 +1106,7 @@ void AnthropicProviderTest::testMalformedToolInput()
 
 void AnthropicProviderTest::testAppendToolResult()
 {
-	AnthropicProvider provider(params("http://127.0.0.1:1/v1"));
+	const AnthropicProvider provider(params("http://127.0.0.1:1/v1"));
 	Array messages;
 	Poco::AI::MCP::ToolResult first;
 	first.addText("text result").addImage("aW1n", "image/png");

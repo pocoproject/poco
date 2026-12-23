@@ -943,7 +943,7 @@ void OpenAIProviderTest::testNothingToKeep()
 
 void OpenAIProviderTest::testAppendToolResult()
 {
-	OpenAIProvider provider(params("http://127.0.0.1:1/v1"));
+	const OpenAIProvider provider(params("http://127.0.0.1:1/v1"));
 	Array messages;
 	Poco::AI::MCP::ToolResult result;
 	result.addText("line one").addText("line two");

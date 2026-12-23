@@ -64,10 +64,10 @@ std::string toolResultText(const Poco::AI::MCP::ToolResult& result)
 		line(part);
 		hasText = hasText || !part.empty();
 	};
-	const Poco::JSON::Array::Ptr pContent = result.content();
-	for (std::size_t i = 0; pContent != nullptr && i < pContent->size(); ++i)
+	const Poco::JSON::Array& content = result.content();
+	for (std::size_t i = 0; i < content.size(); ++i)
 	{
-		const Poco::JSON::Object::Ptr pBlock = pContent->getObject(static_cast<unsigned>(i));
+		const Poco::JSON::Object::Ptr pBlock = content.getObject(static_cast<unsigned>(i));
 		if (pBlock == nullptr) continue;
 		const std::string type = pBlock->optValue<std::string>("type", "");
 		if (type == "text")

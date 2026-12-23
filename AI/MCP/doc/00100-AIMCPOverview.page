@@ -385,6 +385,6 @@ The following program starts the stdio server, lists its tools and calls one.
         Poco::JSON::Object::Ptr pArgs = new Poco::JSON::Object;
         pArgs->set("name", "World");
         const ToolResult result = client.callTool("greet", pArgs);
-        std::cout << result.content()->getObject(0)->getValue<std::string>("text") << std::endl;
+        std::cout << result.content().getObject(0)->getValue<std::string>("text") << std::endl;
         return 0;
     }

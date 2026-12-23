@@ -68,8 +68,7 @@ namespace
 		/// Whether the model APIs take the result: they refuse an image
 		/// without data, an error with an image, and an error without text.
 	{
-		const Array::Ptr pContent = result.content();
-		for (const auto& block: *pContent)
+		for (const auto& block: result.content())
 		{
 			const Object::Ptr pBlock = block.extract<Object::Ptr>();
 			if (pBlock->getValue<std::string>("type") != "image") continue;
@@ -175,7 +174,7 @@ namespace
 			return result;
 		}
 
-		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) override
+		void appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const override
 		{
 			Object::Ptr pMessage = new Object;
 			pMessage->set("role", "tool");
@@ -187,7 +186,7 @@ namespace
 		}
 
 		std::vector<ChatRequest> requests;
-		std::vector<Poco::AI::MCP::ToolResult> results;
+		mutable std::vector<Poco::AI::MCP::ToolResult> results;
 			/// The tool results as the model got them.
 
 	private:
@@ -279,13 +278,13 @@ namespace
 
 	std::string typeOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
 	{
-		return result.content()->getObject(index)->getValue<std::string>("type");
+		return result.content().getObject(index)->getValue<std::string>("type");
 	}
 
 
 	std::string textOf(const Poco::AI::MCP::ToolResult& result, unsigned index)
 	{
-		return result.content()->getObject(index)->getValue<std::string>("text");
+		return result.content().getObject(index)->getValue<std::string>("text");
 	}
 
 
@@ -1073,7 +1072,7 @@ void AgentLoopTest::testResultLimits()
 	loop.run(conversation, "", AgentLoop::EventCallback());
 
 	const Poco::AI::MCP::ToolResult& first = pProvider->results[0];
-	assertEqual(7u, static_cast<unsigned>(first.content()->size()));
+	assertEqual(7u, static_cast<unsigned>(first.content().size()));
 	assertEqual(std::string("image"), typeOf(first, 0));
 	assertEqual(std::string("[image image/png of 100 bytes left out]"), textOf(first, 1));
 	assertEqual(std::string("[image image/bmp of 4 bytes left out]"), textOf(first, 2));
@@ -1085,7 +1084,7 @@ void AgentLoopTest::testResultLimits()
 
 	// The text is cut to the limit; the structured content no longer fits.
 	const Poco::AI::MCP::ToolResult& second = pProvider->results[1];
-	assertEqual(3u, static_cast<unsigned>(second.content()->size()));
+	assertEqual(3u, static_cast<unsigned>(second.content().size()));
 	assertEqual(std::string(400, 'x'), textOf(second, 0));
 	assertEqual(std::string("...(truncated)"), textOf(second, 1));
 	assertEqual(std::string("[structured content of 502 bytes left out]"), textOf(second, 2));
@@ -1139,14 +1138,14 @@ void AgentLoopTest::testResultTotals()
 	loop.run(conversation, "", AgentLoop::EventCallback());
 
 	const Poco::AI::MCP::ToolResult& first = pProvider->results[0];
-	assertEqual(4u, static_cast<unsigned>(first.content()->size()));
+	assertEqual(4u, static_cast<unsigned>(first.content().size()));
 	assertEqual(std::string("image"), typeOf(first, 0));
 	assertEqual(std::string("[image image/png of 30 bytes left out]"), textOf(first, 1));
 	assertEqual(std::string("[image image/png of 30 bytes left out]"), textOf(first, 2));
 	assertEqual(std::string("image"), typeOf(first, 3));
 
 	const Poco::AI::MCP::ToolResult& second = pProvider->results[1];
-	assertEqual(3u, static_cast<unsigned>(second.content()->size()));
+	assertEqual(3u, static_cast<unsigned>(second.content().size()));
 	assertEqual(std::string("resource_link"), typeOf(second, 0));
 	// The second link is cut as text, to what the first left of the limit.
 	const std::string cutLink = textOf(second, 1);
@@ -1154,7 +1153,7 @@ void AgentLoopTest::testResultTotals()
 	assertEqual(std::string("...(truncated)"), textOf(second, 2));
 
 	const Poco::AI::MCP::ToolResult& third = pProvider->results[2];
-	assertEqual(2u, static_cast<unsigned>(third.content()->size()));
+	assertEqual(2u, static_cast<unsigned>(third.content().size()));
 	assertEqual(std::string("whole"), textOf(third, 0));
 	assertEqual(std::string("[structured content of 302 bytes left out]"), textOf(third, 1));
 	assertTrue(third.structuredContent().isEmpty());
@@ -1317,6 +1316,29 @@ void AgentLoopTest::testToolThrows()
 }
 
 
+void AgentLoopTest::testResultMovedFrom()
+{
+	// A tool that moves its prepared result out has none for the next call,
+	// which is an error of the tool. The run goes on.
+	const auto pPrepared = std::make_shared<ToolResult>(ToolResult().addText("ready"));
+	Poco::AI::MCP::Tool tool;
+	tool.name = "prepared";
+	tool.handler = [pPrepared](const Object::Ptr&, const Poco::AI::MCP::RequestContext&) { return std::move(*pPrepared); };
+	ToolRegistry registry;
+	registry.registerTool(tool);
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"prepared", "prepared"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	assertFalse(pProvider->results[0].isError());
+	assertEqual(std::string("ready"), toolResultText(pProvider->results[0]));
+	assertTrue(pProvider->results[1].isError());
+	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
 void AgentLoopTest::testDoneCarriesTheOutcome()
 {
 	// DONE tells how the run ended: the stop reason of the last call, its
@@ -1462,6 +1484,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentBesideMedia);
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentRepeatsText);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultWithoutJSONForm);
+	CppUnit_addTest(pSuite, AgentLoopTest, testResultMovedFrom);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testDoneCarriesTheOutcome);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolSeesTheCancel);

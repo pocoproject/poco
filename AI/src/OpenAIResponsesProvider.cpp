@@ -142,10 +142,10 @@ namespace
 		/// The images of a result that have data, as the API takes them.
 	{
 		Array::Ptr pParts = new Array;
-		const Array::Ptr pBlocks = result.content();
-		for (std::size_t i = 0; !pBlocks.isNull() && i < pBlocks->size(); ++i)
+		const Array& blocks = result.content();
+		for (std::size_t i = 0; i < blocks.size(); ++i)
 		{
-			const Object::Ptr pBlock = pBlocks->getObject(static_cast<unsigned>(i));
+			const Object::Ptr pBlock = blocks.getObject(static_cast<unsigned>(i));
 			const std::string image = stringOf(pBlock, "data");
 			if (stringOf(pBlock, "type") != "image" || image.empty()) continue;
 			Object::Ptr pPart = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
@@ -404,7 +404,7 @@ ChatResult OpenAIResponsesProvider::chat(const ChatRequest& request, const Conte
 }
 
 
-void OpenAIResponsesProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result)
+void OpenAIResponsesProvider::appendToolResult(Array& messages, const std::string& toolCallId, const Poco::AI::MCP::ToolResult& result) const
 {
 	Object::Ptr pItem = new Object(Poco::JSON_PRESERVE_KEY_ORDER);
 	pItem->set("type", "function_call_output");
