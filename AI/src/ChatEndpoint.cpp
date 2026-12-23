@@ -682,10 +682,11 @@ bool ChatEndpoint::isRoute(const std::string& route)
 void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const
 {
 	// What an unexpected failure says may name addresses and files: the log
-	// has it, and of the callers only one who can manage the chat.
+	// has it, and of the callers only one who can manage the chat. It may also
+	// quote a request: escaped, it stays one entry of the log.
 	const auto failed = [&](const std::string& what)
 	{
-		logChat(_params.loggerName, Poco::Message::PRIO_ERROR, "AI chat request " + route + " failed: " + what);
+		logChat(_params.loggerName, Poco::Message::PRIO_ERROR, "AI chat request " + route + " failed: " + Poco::toJSON(what, 0));
 		sendError(response, Poco::Net::HTTPResponse::HTTP_INTERNAL_SERVER_ERROR, "internal error", caller.canManage ? what : std::string());
 	};
 	try
@@ -721,7 +722,7 @@ void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest
 	{
 		if (refusal.nested() != nullptr)
 		{
-			logChat(_params.loggerName, Poco::Message::PRIO_DEBUG, "Cannot read the body of the AI chat request " + route + ": " + refusal.nested()->displayText());
+			logChat(_params.loggerName, Poco::Message::PRIO_DEBUG, "Cannot read the body of the AI chat request " + route + ": " + Poco::toJSON(refusal.nested()->displayText(), 0));
 		}
 		const auto status = static_cast<Poco::Net::HTTPResponse::HTTPStatus>(refusal.code());
 		std::string detail = refusal.message();

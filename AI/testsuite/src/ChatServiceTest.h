@@ -103,6 +103,7 @@ public:
 	void testEndpointUnknownException();
 	void testThrowingLogChannel();
 	void testLogOfServerText();
+	void testLogOfHostText();
 	void testAskingLogChannel();
 	void testEndpointClientGone();
 

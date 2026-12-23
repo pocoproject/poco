@@ -4610,6 +4610,37 @@ void ChatServiceTest::testLogOfServerText()
 }
 
 
+void ChatServiceTest::testLogOfHostText()
+{
+	// Nor can the text of an exception that a hook of the host throws, which
+	// may quote a request.
+	ChatEndpoint::Params params;
+	params.loggerName = "ChatServiceTest.LogOfHostText";
+	Poco::Logger& logger = Poco::Logger::get(params.loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_ERROR);
+	ChatService::Params serviceParams = fakeParams(std::make_shared<FakeState>());
+	serviceParams.store = [](const ChatSettings&) { throw Poco::WriteFileException("/srv/chat\nforged"); };
+	ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), serviceParams);
+	const ChatEndpoint endpoint(service, params);
+	ChatEndpoint::Caller manager;
+	manager.identity.principal = "root";
+	manager.identity.authenticated = true;
+	manager.canManage = true;
+	RecordingResponse response;
+	BareRequest request(Poco::Net::HTTPRequest::HTTP_POST, "{\"model\":\"m2\"}", response);
+	endpoint.handle("models", request, response, manager);
+	logger.setChannel(pChannel);
+	assertEqual(500, static_cast<int>(response.getStatus()));
+	const std::vector<std::string> texts = pCollector->texts();
+	assertEqual(std::size_t(1), texts.size());
+	assertTrue(texts[0].starts_with("AI chat request models failed: Cannot write file: /srv/chat\\nforged"));
+	assertTrue(texts[0].find('\n') == std::string::npos);
+}
+
+
 void ChatServiceTest::testAskingLogChannel()
 {
 	// The service holds no lock while it logs a change of its settings: the
@@ -4803,6 +4834,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointUnknownException);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingLogChannel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testLogOfServerText);
+	CppUnit_addTest(pSuite, ChatServiceTest, testLogOfHostText);
 	CppUnit_addTest(pSuite, ChatServiceTest, testAskingLogChannel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointClientGone);
 
