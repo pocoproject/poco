@@ -94,17 +94,9 @@ namespace
 		/// Keeps the texts of the messages logged to it.
 	{
 	public:
-		void log(const Poco::Message& msg) override
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			_texts.push_back(msg.getText());
-		}
+		void log(const Poco::Message& msg) override;
 
-		[[nodiscard]] std::vector<std::string> texts() const
-		{
-			Poco::FastMutex::ScopedLock lock(_mutex);
-			return _texts;
-		}
+		[[nodiscard]] std::vector<std::string> texts() const;
 
 	private:
 		mutable Poco::FastMutex _mutex;
@@ -112,15 +104,25 @@ namespace
 	};
 
 
+	void MessageCollector::log(const Poco::Message& msg)
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		_texts.push_back(msg.getText());
+	}
+
+
+	std::vector<std::string> MessageCollector::texts() const
+	{
+		Poco::FastMutex::ScopedLock lock(_mutex);
+		return _texts;
+	}
+
+
 	class ThrowingChannel: public Poco::Channel
 		/// A channel that cannot write, as one on a full disk.
 	{
 	public:
-		void log(const Poco::Message&) override
-		{
-			++_refused;
-			throw Poco::WriteFileException("the log cannot be written");
-		}
+		void log(const Poco::Message&) override;
 
 		[[nodiscard]] int refused() const;
 			/// Returns the number of messages it could not write.
@@ -128,6 +130,13 @@ namespace
 	private:
 		std::atomic<int> _refused{0};
 	};
+
+
+	void ThrowingChannel::log(const Poco::Message&)
+	{
+		++_refused;
+		throw Poco::WriteFileException("the log cannot be written");
+	}
 
 
 	int ThrowingChannel::refused() const
@@ -142,31 +151,37 @@ namespace
 	{
 	public:
 		Release() = delete;
-		POCO_NODISCARD_CTOR explicit Release(Poco::Event& event):
-			_event(event)
-		{
-		}
+		POCO_NODISCARD_CTOR explicit Release(Poco::Event& event);
 
 		Release(const Release&) = delete;
 		Release(Release&&) = delete;
 		Release& operator = (const Release&) = delete;
 		Release& operator = (Release&&) = delete;
 
-		~Release()
-		{
-			try
-			{
-				_event.set();
-			}
-			catch (...)
-			{
-				poco_unexpected();
-			}
-		}
+		~Release();
 
 	private:
 		Poco::Event& _event;
 	};
+
+
+	Release::Release(Poco::Event& event):
+		_event(event)
+	{
+	}
+
+
+	Release::~Release()
+	{
+		try
+		{
+			_event.set();
+		}
+		catch (...)
+		{
+			poco_unexpected();
+		}
+	}
 
 
 	class LogTo
@@ -175,25 +190,14 @@ namespace
 	{
 	public:
 		LogTo() = delete;
-		POCO_NODISCARD_CTOR LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level):
-			_logger(logger),
-			_pChannel(logger.getChannel()),
-			_level(logger.getLevel())
-		{
-			_logger.setChannel(pChannel);
-			_logger.setLevel(level);
-		}
+		POCO_NODISCARD_CTOR LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level);
 
 		LogTo(const LogTo&) = delete;
 		LogTo(LogTo&&) = delete;
 		LogTo& operator = (const LogTo&) = delete;
 		LogTo& operator = (LogTo&&) = delete;
 
-		~LogTo()
-		{
-			_logger.setChannel(_pChannel);
-			_logger.setLevel(_level);
-		}
+		~LogTo();
 
 	private:
 		Poco::Logger& _logger;
@@ -202,47 +206,85 @@ namespace
 	};
 
 
+	LogTo::LogTo(Poco::Logger& logger, const Poco::Channel::Ptr& pChannel, int level):
+		_logger(logger),
+		_pChannel(logger.getChannel()),
+		_level(logger.getLevel())
+	{
+		_logger.setChannel(pChannel);
+		_logger.setLevel(level);
+	}
+
+
+	LogTo::~LogTo()
+	{
+		_logger.setChannel(_pChannel);
+		_logger.setLevel(_level);
+	}
+
+
 	class HostRequest: public Poco::Net::HTTPServerRequest
 		/// A request a host builds for ServerTransport::answer(): a method and
 		/// headers only, which may hold what Poco::Net::MessageHeader refuses.
 	{
 	public:
-		HostRequest()
-		{
-			// The transport refuses a request whose headers were decoded.
-			setAutoDecode(false);
-		}
+		HostRequest();
 
-		[[nodiscard]] std::istream& stream() override
-		{
-			throw Poco::NotImplementedException("stream");
-		}
+		[[nodiscard]] std::istream& stream() override;
 
-		[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const override
-		{
-			throw Poco::NotImplementedException("clientAddress");
-		}
+		[[nodiscard]] const Poco::Net::SocketAddress& clientAddress() const override;
 
-		[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const override
-		{
-			throw Poco::NotImplementedException("serverAddress");
-		}
+		[[nodiscard]] const Poco::Net::SocketAddress& serverAddress() const override;
 
-		[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const override
-		{
-			throw Poco::NotImplementedException("serverParams");
-		}
+		[[nodiscard]] const Poco::Net::HTTPServerParams& serverParams() const override;
 
-		[[nodiscard]] Poco::Net::HTTPServerResponse& response() const override
-		{
-			throw Poco::NotImplementedException("response");
-		}
+		[[nodiscard]] Poco::Net::HTTPServerResponse& response() const override;
 
-		[[nodiscard]] bool secure() const override
-		{
-			throw Poco::NotImplementedException("secure");
-		}
+		[[nodiscard]] bool secure() const override;
 	};
+
+
+	HostRequest::HostRequest()
+	{
+		// The transport refuses a request whose headers were decoded.
+		setAutoDecode(false);
+	}
+
+
+	std::istream& HostRequest::stream()
+	{
+		throw Poco::NotImplementedException("stream");
+	}
+
+
+	const Poco::Net::SocketAddress& HostRequest::clientAddress() const
+	{
+		throw Poco::NotImplementedException("clientAddress");
+	}
+
+
+	const Poco::Net::SocketAddress& HostRequest::serverAddress() const
+	{
+		throw Poco::NotImplementedException("serverAddress");
+	}
+
+
+	const Poco::Net::HTTPServerParams& HostRequest::serverParams() const
+	{
+		throw Poco::NotImplementedException("serverParams");
+	}
+
+
+	Poco::Net::HTTPServerResponse& HostRequest::response() const
+	{
+		throw Poco::NotImplementedException("response");
+	}
+
+
+	bool HostRequest::secure() const
+	{
+		throw Poco::NotImplementedException("secure");
+	}
 
 
 	[[nodiscard]] Object::Ptr parse(const std::string& json)
@@ -319,19 +361,25 @@ namespace
 		NameValueCollection headers;
 		std::string body;
 
-		[[nodiscard]] Object::Ptr message() const
-		{
-			return parse(body);
-		}
+		[[nodiscard]] Object::Ptr message() const;
 
-		[[nodiscard]] int code() const
+		[[nodiscard]] int code() const;
 			/// The code of the JSON-RPC error in the body, or 0.
-		{
-			if (body.empty()) return 0;
-			const Object::Ptr pMessage = message();
-			return pMessage->isObject("error") ? pMessage->getObject("error")->getValue<int>("code") : 0;
-		}
 	};
+
+
+	Object::Ptr Answer::message() const
+	{
+		return parse(body);
+	}
+
+
+	int Answer::code() const
+	{
+		if (body.empty()) return 0;
+		const Object::Ptr pMessage = message();
+		return pMessage->isObject("error") ? pMessage->getObject("error")->getValue<int>("code") : 0;
+	}
 
 
 	class FunctionHandler: public Poco::Net::HTTPRequestHandler
@@ -340,19 +388,25 @@ namespace
 		using Function = std::function<void (Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse&)>;
 
 		FunctionHandler() = delete;
-		explicit FunctionHandler(const Function& function):
-			_function(function)
-		{
-		}
+		explicit FunctionHandler(const Function& function);
 
-		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
-		{
-			_function(request, response);
-		}
+		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;
 
 	private:
 		Function _function;
 	};
+
+
+	FunctionHandler::FunctionHandler(const Function& function):
+		_function(function)
+	{
+	}
+
+
+	void FunctionHandler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+	{
+		_function(request, response);
+	}
 
 
 	class FunctionFactory: public Poco::Net::HTTPRequestHandlerFactory
@@ -360,19 +414,25 @@ namespace
 	{
 	public:
 		FunctionFactory() = delete;
-		explicit FunctionFactory(const FunctionHandler::Function& function):
-			_function(function)
-		{
-		}
+		explicit FunctionFactory(const FunctionHandler::Function& function);
 
-		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
-		{
-			return new FunctionHandler(_function);
-		}
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override;
 
 	private:
 		FunctionHandler::Function _function;
 	};
+
+
+	FunctionFactory::FunctionFactory(const FunctionHandler::Function& function):
+		_function(function)
+	{
+	}
+
+
+	Poco::Net::HTTPRequestHandler* FunctionFactory::createRequestHandler(const Poco::Net::HTTPServerRequest&)
+	{
+		return new FunctionHandler(_function);
+	}
 
 
 	class Endpoint
@@ -382,21 +442,12 @@ namespace
 	public:
 		Endpoint() = delete;
 
-		explicit Endpoint(Server& server, const ServerTransport::Params& params = ServerTransport::Params(), bool autoDecodeHeaders = false)
-		{
-			start(new ServerRequestHandlerFactory(server, "/mcp", params), autoDecodeHeaders);
-		}
+		explicit Endpoint(Server& server, const ServerTransport::Params& params = ServerTransport::Params(), bool autoDecodeHeaders = false);
 
-		Endpoint(Server& server, const Poco::Timespan& timeout)
+		Endpoint(Server& server, const Poco::Timespan& timeout);
 			/// An endpoint whose HTTP server waits for a read at most timeout.
-		{
-			start(new ServerRequestHandlerFactory(server, "/mcp", ServerTransport::Params()), false, timeout);
-		}
 
-		explicit Endpoint(const FunctionHandler::Function& function, bool autoDecodeHeaders = false)
-		{
-			start(new FunctionFactory(function), autoDecodeHeaders);
-		}
+		explicit Endpoint(const FunctionHandler::Function& function, bool autoDecodeHeaders = false);
 
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 		Endpoint(Server& server, const Poco::Net::ServerSocket& socket);
@@ -408,53 +459,17 @@ namespace
 		Endpoint& operator = (const Endpoint&) = delete;
 		Endpoint& operator = (Endpoint&&) = delete;
 
-		~Endpoint()
-		{
-			// The handlers use what the test owns: none may outlive it.
-			_pServer->stopAll(true);
-			_pool.joinAll();
-		}
+		~Endpoint();
 
-		[[nodiscard]] std::string url() const
-		{
-			return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
-		}
+		[[nodiscard]] std::string url() const;
 
-		[[nodiscard]] Answer send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path = "/mcp", bool chunked = false) const
-		{
-			Poco::Net::HTTPClientSession session("127.0.0.1", _port);
-			session.setTimeout(Poco::Timespan(10, 0));
-			HTTPRequest httpRequest(method, path, Poco::Net::HTTPMessage::HTTP_1_1);
-			for (const auto& header: headers) httpRequest.add(header.first, header.second);
-			if (chunked) httpRequest.setChunkedTransferEncoding(true);
-			else httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
-			std::ostream& out = session.sendRequest(httpRequest);
-			out << body;
-			out.flush();
-			HTTPResponse response;
-			std::istream& in = session.receiveResponse(response);
-			Answer answer;
-			answer.status = static_cast<int>(response.getStatus());
-			for (const auto& header: response) answer.headers.add(header.first, header.second);
-			Poco::StreamCopier::copyToString(in, answer.body);
-			return answer;
-		}
+		[[nodiscard]] Answer send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path = "/mcp", bool chunked = false) const;
 
-		[[nodiscard]] Answer post(const std::string& body, const NameValueCollection& headers) const
-		{
-			return send(HTTPRequest::HTTP_POST, headers, body);
-		}
+		[[nodiscard]] Answer post(const std::string& body, const NameValueCollection& headers) const;
 
-		[[nodiscard]] Answer postBytes(const std::string& body, const NameValueCollection& headers) const
+		[[nodiscard]] Answer postBytes(const std::string& body, const NameValueCollection& headers) const;
 			/// Posts the request as it is written here, without the checks of
 			/// Poco::Net::MessageHeader, e.g. with a character it refuses to write.
-		{
-			std::ostringstream text;
-			text << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
-			for (const auto& header: headers) text << header.first << ": " << header.second << "\r\n";
-			text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
-			return exchange(text.str());
-		}
 
 		[[nodiscard]] Answer exchange(const std::string& bytes) const;
 			/// Sends the bytes of a request at once, and returns the answer up
@@ -473,12 +488,81 @@ namespace
 	};
 
 
+	Endpoint::Endpoint(Server& server, const ServerTransport::Params& params, bool autoDecodeHeaders)
+	{
+		start(new ServerRequestHandlerFactory(server, "/mcp", params), autoDecodeHeaders);
+	}
+
+
+	Endpoint::Endpoint(Server& server, const Poco::Timespan& timeout)
+	{
+		start(new ServerRequestHandlerFactory(server, "/mcp", ServerTransport::Params()), false, timeout);
+	}
+
+
+	Endpoint::Endpoint(const FunctionHandler::Function& function, bool autoDecodeHeaders)
+	{
+		start(new FunctionFactory(function), autoDecodeHeaders);
+	}
+
+
 #if defined(POCO_AI_MCP_HTTP_TEST_NETSSL)
 	Endpoint::Endpoint(Server& server, const Poco::Net::ServerSocket& socket)
 	{
 		start(new ServerRequestHandlerFactory(server, "/mcp"), false, Poco::Timespan(), socket);
 	}
 #endif
+
+
+	Endpoint::~Endpoint()
+	{
+		// The handlers use what the test owns: none may outlive it.
+		_pServer->stopAll(true);
+		_pool.joinAll();
+	}
+
+
+	std::string Endpoint::url() const
+	{
+		return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
+	}
+
+
+	Answer Endpoint::send(const std::string& method, const NameValueCollection& headers, const std::string& body, const std::string& path, bool chunked) const
+	{
+		Poco::Net::HTTPClientSession session("127.0.0.1", _port);
+		session.setTimeout(Poco::Timespan(10, 0));
+		HTTPRequest httpRequest(method, path, Poco::Net::HTTPMessage::HTTP_1_1);
+		for (const auto& header: headers) httpRequest.add(header.first, header.second);
+		if (chunked) httpRequest.setChunkedTransferEncoding(true);
+		else httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+		std::ostream& out = session.sendRequest(httpRequest);
+		out << body;
+		out.flush();
+		HTTPResponse response;
+		std::istream& in = session.receiveResponse(response);
+		Answer answer;
+		answer.status = static_cast<int>(response.getStatus());
+		for (const auto& header: response) answer.headers.add(header.first, header.second);
+		Poco::StreamCopier::copyToString(in, answer.body);
+		return answer;
+	}
+
+
+	Answer Endpoint::post(const std::string& body, const NameValueCollection& headers) const
+	{
+		return send(HTTPRequest::HTTP_POST, headers, body);
+	}
+
+
+	Answer Endpoint::postBytes(const std::string& body, const NameValueCollection& headers) const
+	{
+		std::ostringstream text;
+		text << "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
+		for (const auto& header: headers) text << header.first << ": " << header.second << "\r\n";
+		text << "Content-Length: " << body.size() << "\r\n\r\n" << body;
+		return exchange(text.str());
+	}
 
 
 	Answer Endpoint::exchange(const std::string& bytes) const
@@ -587,58 +671,73 @@ namespace
 	{
 	public:
 		Listener() = delete;
-		Listener(const Endpoint& endpoint, const Id& id, const std::string& filter):
-			_session("127.0.0.1", Poco::URI(endpoint.url()).getPort())
-		{
-			_session.setTimeout(Poco::Timespan(10, 0));
-			const std::string body = request(id, "subscriptions/listen", "{\"notifications\":" + filter + "}");
-			HTTPRequest httpRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
-			for (const auto& header: headersOf("subscriptions/listen")) httpRequest.add(header.first, header.second);
-			httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
-			_session.sendRequest(httpRequest) << body << std::flush;
-			_pIn = &_session.receiveResponse(_response);
-		}
+		Listener(const Endpoint& endpoint, const Id& id, const std::string& filter);
 
-		[[nodiscard]] const HTTPResponse& response() const
-		{
-			return _response;
-		}
+		[[nodiscard]] const HTTPResponse& response() const;
 
-		[[nodiscard]] std::string line()
+		[[nodiscard]] std::string line();
 			/// The next line of the stream that is not empty; an empty
 			/// string at the end of the stream.
-		{
-			std::string text;
-			while (std::getline(*_pIn, text))
-			{
-				if (!text.empty()) return text;
-			}
-			return std::string();
-		}
 
-		[[nodiscard]] Object::Ptr message()
+		[[nodiscard]] Object::Ptr message();
 			/// The message of the next event; null at the end of the stream.
-		{
-			for (;;)
-			{
-				const std::string text = line();
-				if (text.empty()) return Object::Ptr();
-				const std::string prefix("data: ");
-				if (text.compare(0, prefix.size(), prefix) == 0) return parse(text.substr(prefix.size()));
-			}
-		}
 
-		void close()
+		void close();
 			/// Closes the connection, which cancels the request.
-		{
-			_session.reset();
-		}
 
 	private:
 		Poco::Net::HTTPClientSession _session;
 		HTTPResponse _response;
 		std::istream* _pIn = nullptr;
 	};
+
+
+	Listener::Listener(const Endpoint& endpoint, const Id& id, const std::string& filter):
+		_session("127.0.0.1", Poco::URI(endpoint.url()).getPort())
+	{
+		_session.setTimeout(Poco::Timespan(10, 0));
+		const std::string body = request(id, "subscriptions/listen", "{\"notifications\":" + filter + "}");
+		HTTPRequest httpRequest(HTTPRequest::HTTP_POST, "/mcp", Poco::Net::HTTPMessage::HTTP_1_1);
+		for (const auto& header: headersOf("subscriptions/listen")) httpRequest.add(header.first, header.second);
+		httpRequest.setContentLength(static_cast<std::streamsize>(body.size()));
+		_session.sendRequest(httpRequest) << body << std::flush;
+		_pIn = &_session.receiveResponse(_response);
+	}
+
+
+	const HTTPResponse& Listener::response() const
+	{
+		return _response;
+	}
+
+
+	std::string Listener::line()
+	{
+		std::string text;
+		while (std::getline(*_pIn, text))
+		{
+			if (!text.empty()) return text;
+		}
+		return std::string();
+	}
+
+
+	Object::Ptr Listener::message()
+	{
+		for (;;)
+		{
+			const std::string text = line();
+			if (text.empty()) return Object::Ptr();
+			const std::string prefix("data: ");
+			if (text.compare(0, prefix.size(), prefix) == 0) return parse(text.substr(prefix.size()));
+		}
+	}
+
+
+	void Listener::close()
+	{
+		_session.reset();
+	}
 
 
 	[[nodiscard]] bool waitForSubscriptions(const Server& server, std::size_t count)
@@ -688,6 +787,52 @@ namespace
 			pos = end + 2;
 		}
 		return messages;
+	}
+
+
+	class Caller: public Poco::Runnable
+	{
+	public:
+		Caller() = delete;
+		Caller(const std::string& url, int index, std::atomic<int>& failures);
+
+		void run() override;
+
+	private:
+		std::string _url;
+		int _index;
+		std::atomic<int>& _failures;
+	};
+
+
+	Caller::Caller(const std::string& url, int index, std::atomic<int>& failures):
+		_url(url),
+		_index(index),
+		_failures(failures)
+	{
+	}
+
+
+	void Caller::run()
+	{
+		try
+		{
+			HTTPClient client{Poco::URI(_url)};
+			(void) client.listTools();
+			for (int i = 0; i < 20; ++i)
+			{
+				const std::string message = std::to_string(_index) + "-" + std::to_string(i);
+				Object::Ptr pArgs = new Object;
+				pArgs->set("message", message);
+				pArgs->set("region", "r" + std::to_string(_index));
+				const ToolResult result = client.callTool("route", pArgs);
+				if (result.content().getObject(0)->getValue<std::string>("text") != message) ++_failures;
+			}
+		}
+		catch (const Poco::Exception&)
+		{
+			++_failures;
+		}
 	}
 }
 
@@ -2765,45 +2910,6 @@ void ServerTransportTest::testConcurrentRequests()
 	server.registerTool("route", "", parse("{\"type\":\"object\",\"properties\":{\"region\":{\"type\":\"string\",\"x-mcp-header\":\"Region\"}}}"), echo);
 	Endpoint endpoint(server);
 	const std::string url = endpoint.url();
-
-	class Caller: public Poco::Runnable
-	{
-	public:
-		Caller() = delete;
-		Caller(const std::string& url, int index, std::atomic<int>& failures):
-			_url(url),
-			_index(index),
-			_failures(failures)
-		{
-		}
-
-		void run() override
-		{
-			try
-			{
-				HTTPClient client{Poco::URI(_url)};
-				(void) client.listTools();
-				for (int i = 0; i < 20; ++i)
-				{
-					const std::string message = std::to_string(_index) + "-" + std::to_string(i);
-					Object::Ptr pArgs = new Object;
-					pArgs->set("message", message);
-					pArgs->set("region", "r" + std::to_string(_index));
-					const ToolResult result = client.callTool("route", pArgs);
-					if (result.content().getObject(0)->getValue<std::string>("text") != message) ++_failures;
-				}
-			}
-			catch (const Poco::Exception&)
-			{
-				++_failures;
-			}
-		}
-
-	private:
-		std::string _url;
-		int _index;
-		std::atomic<int>& _failures;
-	};
 
 	// Tools are registered while the calls run, so that the locks of the
 	// server are exercised under TSan too.

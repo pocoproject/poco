@@ -27,13 +27,16 @@ namespace
 		/// Answers a request to any other path with 404.
 	{
 	public:
-		void handleRequest(Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse& response) override
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_NOT_FOUND);
-			response.setContentLength(0);
-			response.send();
-		}
+		void handleRequest(Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse& response) override;
 	};
+
+
+	void NotFoundHandler::handleRequest(Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse& response)
+	{
+		response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_NOT_FOUND);
+		response.setContentLength(0);
+		response.send();
+	}
 }
 
 

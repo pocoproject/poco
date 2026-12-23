@@ -100,105 +100,58 @@ public:
 
 	TestHTTPHost() = delete;
 
-	explicit TestHTTPHost(Poco::AI::MCP::Server& server, ReplyMode replyMode = REPLY_JSON):
-		_state(server, replyMode)
-	{
-	}
+	explicit TestHTTPHost(Poco::AI::MCP::Server& server, ReplyMode replyMode = REPLY_JSON);
 
 	TestHTTPHost(const TestHTTPHost&) = delete;
 	TestHTTPHost(TestHTTPHost&&) = delete;
 	TestHTTPHost& operator = (const TestHTTPHost&) = delete;
 	TestHTTPHost& operator = (TestHTTPHost&&) = delete;
 
-	~TestHTTPHost()
-	{
-		stop();
-	}
+	~TestHTTPHost();
 
 	void start(const Poco::Net::ServerSocket& socket = Poco::Net::ServerSocket(Poco::Net::SocketAddress("127.0.0.1", 0)));
 		/// Starts the host, on a listening socket of its own if the caller
 		/// brings none, e.g. one for TLS.
 
-	void stop()
+	void stop();
 		/// Stops the server and waits for its threads, so that none outlives
 		/// the host and the server it serves.
-	{
-		if (!_pHttpServer.isNull())
-		{
-			_state.stopping.set();
-			_pHttpServer->stopAll(true);
-			_threadPool.joinAll();
-			_pHttpServer = nullptr;
-		}
-	}
 
-	void setFault(Fault fault)
+	void setFault(Fault fault);
 		/// Sets the fault; call before start().
-	{
-		_state.fault = fault;
-	}
 
 	void setInterceptor(const Interceptor& interceptor);
 		/// Sets a function that gets each request before the host does; call
 		/// before start().
 
-	[[nodiscard]] Poco::UInt16 port() const
-	{
-		return _port;
-	}
+	[[nodiscard]] Poco::UInt16 port() const;
 
-	[[nodiscard]] std::string url() const
-	{
-		return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
-	}
+	[[nodiscard]] std::string url() const;
 
 	[[nodiscard]] int connections() const;
 		/// The number of connections the host has served.
 
-	[[nodiscard]] int requests() const
+	[[nodiscard]] int requests() const;
 		/// The number of requests the host has read.
-	{
-		return _state.requests.load();
-	}
 
-	void addListedTool(const std::string& entry)
+	void addListedTool(const std::string& entry);
 		/// Lists the tools/list entry, JSON text, after the tools of the
 		/// server, e.g. one the server would not take; call before start().
-	{
-		Poco::FastMutex::ScopedLock lock(_state.mutex);
-		_state.listedTools.push_back(entry);
-	}
 
-	[[nodiscard]] std::vector<std::string> bodies() const
+	[[nodiscard]] std::vector<std::string> bodies() const;
 		/// The bodies of the requests the host has read, in order.
-	{
-		Poco::FastMutex::ScopedLock lock(_state.mutex);
-		return _state.bodies;
-	}
 
-	[[nodiscard]] std::vector<std::string> replies() const
+	[[nodiscard]] std::vector<std::string> replies() const;
 		/// The serialized replies to requests, in order.
-	{
-		Poco::FastMutex::ScopedLock lock(_state.mutex);
-		return _state.replies;
-	}
 
-	[[nodiscard]] Poco::Net::NameValueCollection lastHeaders() const
+	[[nodiscard]] Poco::Net::NameValueCollection lastHeaders() const;
 		/// The headers of the last request.
-	{
-		Poco::FastMutex::ScopedLock lock(_state.mutex);
-		return _state.lastHeaders;
-	}
 
 private:
 	struct State
 	{
 		State() = delete;
-		State(Poco::AI::MCP::Server& server, ReplyMode mode):
-			server(server),
-			replyMode(mode)
-		{
-		}
+		State(Poco::AI::MCP::Server& server, ReplyMode mode);
 
 		Poco::AI::MCP::Server& server;
 		Poco::AI::MCP::HTTP::ServerTransport transport;
@@ -218,319 +171,39 @@ private:
 	{
 	public:
 		Handler() = delete;
-		explicit Handler(State& state):
-			_state(state)
-		{
-		}
+		explicit Handler(State& state);
 
-		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override
-		{
-			++_state.requests;
-			{
-				Poco::FastMutex::ScopedLock lock(_state.mutex);
-				_state.lastHeaders.clear();
-				for (const auto& header: request) _state.lastHeaders.add(header.first, header.second);
-			}
-			if (_state.interceptor && _state.interceptor(request, response)) return;
-
-			std::string body;
-			Poco::StreamCopier::copyToString(request.stream(), body);
-			{
-				Poco::FastMutex::ScopedLock lock(_state.mutex);
-				_state.bodies.push_back(body);
-			}
-
-			if (_state.fault == FAULT_DROP_SECOND && _state.requests.load() == 2)
-			{
-				Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
-				socket.close();
-				return;
-			}
-			switch (_state.fault)
-			{
-			case FAULT_HTML_502:
-				sendText(response, Poco::Net::HTTPResponse::HTTP_BAD_GATEWAY, "text/html", "<html><body><h1>502 Bad Gateway</h1></body></html>");
-				return;
-			case FAULT_SLOW:
-				if (_state.stopping.tryWait(2000)) return;
-				break;
-			case FAULT_TRICKLE:
-				trickle(response, _state.stopping);
-				return;
-			case FAULT_TRICKLE_HEAD:
-				trickleHead(request, _state.stopping);
-				return;
-			case FAULT_STALL_HEAD:
-				stallHead(request, _state.stopping);
-				return;
-			case FAULT_CONTINUE_FLOOD:
-				floodContinue(request, _state.stopping);
-				return;
-			case FAULT_TRICKLE_CHUNK:
-				trickleAfter(request, "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5;", _state.stopping);
-				return;
-			case FAULT_TRICKLE_STREAM:
-				trickleAfter(request, "Content-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n:\n\n\r\n5;", _state.stopping);
-				return;
-			case FAULT_TRICKLE_TRAILER:
-				trickleAfter(request, "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\nX: ", _state.stopping);
-				return;
-			case FAULT_TRICKLE_UNSIZED:
-				trickleAfter(request, "Content-Type: application/json\r\nConnection: close\r\n\r\n{", _state.stopping);
-				return;
-			case FAULT_BROKEN_EVENT:
-				streamAndStay(response, "data: ping\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"value\":25000000000000000000}}\n\n", _state.stopping);
-				return;
-			case FAULT_STALE_KEEP_ALIVE:
-				// The server parameters close every connection after its response.
-				response.setKeepAlive(true);
-				break;
-			default:
-				break;
-			}
-
-			Poco::AI::MCP::HTTP::ServerTransport::Reply reply = _state.transport.answer(_state.server, request, body);
-			if (!reply.message.isNull() && reply.message->isObject("result") && reply.message->getObject("result")->isArray("tools"))
-			{
-				// Each reply gets entries of its own.
-				Poco::JSON::Array::Ptr pTools = reply.message->getObject("result")->getArray("tools");
-				Poco::FastMutex::ScopedLock lock(_state.mutex);
-				for (const std::string& entry: _state.listedTools)
-				{
-					Poco::JSON::Parser parser;
-					pTools->add(parser.parse(entry));
-				}
-			}
-			// The faults below change the reply to a request.
-			if (reply.message.isNull() || !reply.message->has("id"))
-			{
-				_state.transport.send(reply, response);
-				return;
-			}
-			switch (_state.fault)
-			{
-			case FAULT_ACCEPTED:
-				response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_ACCEPTED);
-				response.setContentLength(0);
-				response.send();
-				return;
-			case FAULT_NOT_JSON:
-				sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "application/json", "Service temporarily moved: try again later");
-				return;
-			case FAULT_ERROR_OTHER_ID:
-				sendJson(response, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST,
-					Poco::AI::MCP::Response::error(Poco::AI::MCP::Request::Id(std::string("someone-else")), Poco::AI::MCP::Response::ErrorCode::INVALID_PARAMS, "Not yours"));
-				return;
-			case FAULT_FORBIDDEN:
-				sendJson(response, Poco::Net::HTTPResponse::HTTP_FORBIDDEN,
-					Poco::AI::MCP::Response::error(reply.message->get("id"), Poco::AI::MCP::Response::ErrorCode::INVALID_REQUEST, "Not for this client"));
-				return;
-			case FAULT_OVERSIZED:
-				if (reply.message->isObject("result"))
-				{
-					reply.message->getObject("result")->set("padding", std::string(65536, 'p'));
-				}
-				break;
-			case FAULT_OTHER_ID:
-				reply.message->set("id", std::string("someone-else"));
-				break;
-			case FAULT_CUT_STREAM:
-				cutStream(response);
-				return;
-			default:
-				break;
-			}
-			const std::string text = Poco::AI::MCP::serialize(reply.message);
-			{
-				Poco::FastMutex::ScopedLock lock(_state.mutex);
-				_state.replies.push_back(text);
-			}
-			switch (_state.fault)
-			{
-			case FAULT_STALL_BODY:
-				stallBody(response, text, _state.stopping);
-				return;
-			case FAULT_CUT_BODY:
-				cutBody(request, response, text);
-				return;
-			case FAULT_TRICKLE_BODY:
-				trickleBody(response, "application/json", text, _state.stopping);
-				return;
-			case FAULT_TRICKLE_LINE:
-				trickleBody(response, "text/event-stream", "data: " + text + "\n\n", _state.stopping);
-				return;
-			case FAULT_BOM:
-				sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "text/event-stream", "\xEF\xBB\xBF" "data: " + text + "\n\n");
-				return;
-			case FAULT_NO_BLANK_LINE:
-				sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "text/event-stream", ": a notification first\n\ndata: " + text + "\n");
-				return;
-			case FAULT_ONE_LINE:
-				sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "text/event-stream", "data: " + text + "\n\n");
-				return;
-			case FAULT_STREAM_ENDS:
-				sendEventChunk(request, text, "0\r\n\r\n");
-				return;
-			case FAULT_STREAM_STAYS:
-				sendEventChunk(request, text, "");
-				(void) _state.stopping.tryWait(10000);
-				return;
-			case FAULT_STREAM_HALF_ENDS:
-				sendEventChunk(request, text, "0\r\n");
-				(void) _state.stopping.tryWait(10000);
-				return;
-			default:
-				break;
-			}
-			if (_state.replyMode == REPLY_EVENT_STREAM && reply.status == Poco::Net::HTTPResponse::HTTP_OK)
-			{
-				sendEventStream(response, reply.message);
-				return;
-			}
-			_state.transport.send(reply, response);
-		}
+		void handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response) override;
 
 	private:
-		static void sendText(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& type, const std::string& text)
-		{
-			response.setStatusAndReason(status);
-			response.setContentType(type);
-			response.setContentLength(static_cast<std::streamsize>(text.size()));
-			response.send() << text;
-		}
+		static void sendText(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& type, const std::string& text);
 
-		static void sendJson(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const Poco::JSON::Object::Ptr& pBody)
-		{
-			sendText(response, status, "application/json", Poco::AI::MCP::serialize(pBody));
-		}
+		static void sendJson(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const Poco::JSON::Object::Ptr& pBody);
 
-		static void sendEventStream(Poco::Net::HTTPServerResponse& response, const Poco::JSON::Object::Ptr& pReply)
+		static void sendEventStream(Poco::Net::HTTPServerResponse& response, const Poco::JSON::Object::Ptr& pReply);
 			/// Sends the reply the way a streaming server may: a comment, a
 			/// notification, a response to some other request, an event of
 			/// another type, and then the reply itself with its JSON spread
 			/// over two data lines, the first ended by a CR alone.
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
-			response.setContentType("text/event-stream");
-			response.setChunkedTransferEncoding(true);
-			std::ostream& out = response.send();
 
-			out << ": stream open\r\n\r\n";
-			out << "event: message\r\ndata: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Request::makeNotification("notifications/progress")) << "\r\n\r\n";
-			out << "data: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Response::result(Poco::AI::MCP::Request::Id(-1), Poco::JSON::Object::Ptr(new Poco::JSON::Object))) << "\n\n";
-			// An event of another type is not a message, even with the right id.
-			Poco::JSON::Object::Ptr pDecoy = new Poco::JSON::Object;
-			pDecoy->set("decoy", true);
-			out << "event: other\ndata: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Response::result(pReply->get("id"), pDecoy)) << "\n\n";
-
-			// A serialized message has no newline of its own; the break is put
-			// after the first comma, where JSON takes whitespace.
-			const std::string text = Poco::AI::MCP::serialize(pReply);
-			const std::size_t comma = text.find(',');
-			out << "event: message\nid: 1\n";
-			if (comma == std::string::npos)
-			{
-				out << "data: " << text << "\n\n";
-			}
-			else
-			{
-				out << "data: " << text.substr(0, comma + 1) << "\r";
-				out << "data:" << text.substr(comma + 1) << "\r\n\r\n";
-			}
-			out.flush();
-		}
-
-		static void cutStream(Poco::Net::HTTPServerResponse& response)
+		static void cutStream(Poco::Net::HTTPServerResponse& response);
 			/// An event stream that ends after a notification, without the reply.
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
-			response.setContentType("text/event-stream");
-			response.setChunkedTransferEncoding(true);
-			std::ostream& out = response.send();
-			out << "data: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Request::makeNotification("notifications/progress")) << "\n\n";
-			out.flush();
-		}
 
-		static void stallBody(Poco::Net::HTTPServerResponse& response, const std::string& text, Poco::Event& stopping)
+		static void stallBody(Poco::Net::HTTPServerResponse& response, const std::string& text, Poco::Event& stopping);
 			/// Promises the whole body and sends half of it.
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
-			response.setContentType("application/json");
-			response.setContentLength(static_cast<std::streamsize>(text.size()));
-			std::ostream& out = response.send();
-			out << text.substr(0, text.size() / 2);
-			out.flush();
-			(void) stopping.tryWait(10000);
-		}
 
-		static void cutBody(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const std::string& text)
+		static void cutBody(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const std::string& text);
 			/// Promises the whole body, sends half of it and closes the connection.
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
-			response.setContentType("application/json");
-			response.setContentLength(static_cast<std::streamsize>(text.size()));
-			std::ostream& out = response.send();
-			out << text.substr(0, text.size() / 2);
-			out.flush();
-			Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
-			socket.close();
-		}
 
-		static void trickleBody(Poco::Net::HTTPServerResponse& response, const std::string& type, const std::string& text, Poco::Event& stopping)
+		static void trickleBody(Poco::Net::HTTPServerResponse& response, const std::string& type, const std::string& text, Poco::Event& stopping);
 			/// Sends the body one byte every 20 ms.
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
-			response.setContentType(type);
-			response.setContentLength(static_cast<std::streamsize>(text.size()));
-			std::ostream& out = response.send();
-			for (const char c: text)
-			{
-				out.put(c);
-				out.flush();
-				if (!out.good() || stopping.tryWait(20)) break;
-			}
-		}
 
-		static void trickleHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping)
+		static void trickleHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping);
 			/// Sends the head of an answer, a status line and 40 header fields,
 			/// one byte every 20 ms, which takes some 20 seconds.
-		{
-			Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
-			std::string head("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n");
-			for (int i = 0; i < 40; ++i) head += "X-Field-" + std::to_string(i) + ": value\r\n";
-			head += "Content-Length: 2\r\n\r\n{}";
-			for (const char c: head)
-			{
-				if (stopping.tryWait(20)) return;
-				try
-				{
-					if (socket.sendBytes(&c, 1) != 1) return;
-				}
-				catch (const Poco::Exception&)
-				{
-					return;
-				}
-			}
-		}
 
-		static void floodContinue(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping)
+		static void floodContinue(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping);
 			/// Sends a 100 Continue every 100 ms, for 20 seconds, and no answer.
-		{
-			Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
-			const std::string interim("HTTP/1.1 100 Continue\r\n\r\n");
-			for (int i = 0; i < 200; ++i)
-			{
-				if (stopping.tryWait(100)) return;
-				try
-				{
-					if (socket.sendBytes(interim.data(), static_cast<int>(interim.size())) != static_cast<int>(interim.size())) return;
-				}
-				catch (const Poco::Exception&)
-				{
-					return;
-				}
-			}
-		}
 
 		static void stallHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping);
 			/// Sends the beginning of a head after 1.6 seconds, and keeps the
@@ -548,20 +221,8 @@ private:
 			/// Sends the events of a stream and keeps it open, for 10 seconds
 			/// at most.
 
-		static void trickle(Poco::Net::HTTPServerResponse& response, Poco::Event& stopping)
+		static void trickle(Poco::Net::HTTPServerResponse& response, Poco::Event& stopping);
 			/// An event stream of keep-alive comments without any event.
-		{
-			response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
-			response.setContentType("text/event-stream");
-			response.setChunkedTransferEncoding(true);
-			std::ostream& out = response.send();
-			for (int i = 0; i < 100 && out.good(); ++i)
-			{
-				out << ":\r\n";
-				out.flush();
-				if (stopping.tryWait(50)) break;
-			}
-		}
 
 		State& _state;
 	};
@@ -570,15 +231,9 @@ private:
 	{
 	public:
 		Factory() = delete;
-		explicit Factory(State& state):
-			_state(state)
-		{
-		}
+		explicit Factory(State& state);
 
-		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override
-		{
-			return new Handler(_state);
-		}
+		[[nodiscard]] Poco::Net::HTTPRequestHandler* createRequestHandler(const Poco::Net::HTTPServerRequest&) override;
 
 	private:
 		State& _state;
@@ -596,6 +251,18 @@ private:
 //
 // inlines
 //
+inline TestHTTPHost::TestHTTPHost(Poco::AI::MCP::Server& server, ReplyMode replyMode):
+	_state(server, replyMode)
+{
+}
+
+
+inline TestHTTPHost::~TestHTTPHost()
+{
+	stop();
+}
+
+
 inline void TestHTTPHost::start(const Poco::Net::ServerSocket& socket)
 {
 	if (!_pHttpServer.isNull()) return;
@@ -608,15 +275,399 @@ inline void TestHTTPHost::start(const Poco::Net::ServerSocket& socket)
 }
 
 
+inline void TestHTTPHost::stop()
+{
+	if (!_pHttpServer.isNull())
+	{
+		_state.stopping.set();
+		_pHttpServer->stopAll(true);
+		_threadPool.joinAll();
+		_pHttpServer = nullptr;
+	}
+}
+
+
+inline void TestHTTPHost::setFault(Fault fault)
+{
+	_state.fault = fault;
+}
+
+
 inline void TestHTTPHost::setInterceptor(const Interceptor& interceptor)
 {
 	_state.interceptor = interceptor;
 }
 
 
+inline Poco::UInt16 TestHTTPHost::port() const
+{
+	return _port;
+}
+
+
+inline std::string TestHTTPHost::url() const
+{
+	return "http://127.0.0.1:" + std::to_string(_port) + "/mcp";
+}
+
+
 inline int TestHTTPHost::connections() const
 {
 	return static_cast<int>(_pHttpServer->totalConnections());
+}
+
+
+inline int TestHTTPHost::requests() const
+{
+	return _state.requests.load();
+}
+
+
+inline void TestHTTPHost::addListedTool(const std::string& entry)
+{
+	Poco::FastMutex::ScopedLock lock(_state.mutex);
+	_state.listedTools.push_back(entry);
+}
+
+
+inline std::vector<std::string> TestHTTPHost::bodies() const
+{
+	Poco::FastMutex::ScopedLock lock(_state.mutex);
+	return _state.bodies;
+}
+
+
+inline std::vector<std::string> TestHTTPHost::replies() const
+{
+	Poco::FastMutex::ScopedLock lock(_state.mutex);
+	return _state.replies;
+}
+
+
+inline Poco::Net::NameValueCollection TestHTTPHost::lastHeaders() const
+{
+	Poco::FastMutex::ScopedLock lock(_state.mutex);
+	return _state.lastHeaders;
+}
+
+
+inline TestHTTPHost::State::State(Poco::AI::MCP::Server& server, ReplyMode mode):
+	server(server),
+	replyMode(mode)
+{
+}
+
+
+inline TestHTTPHost::Handler::Handler(State& state):
+	_state(state)
+{
+}
+
+
+inline void TestHTTPHost::Handler::handleRequest(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response)
+{
+	++_state.requests;
+	{
+		Poco::FastMutex::ScopedLock lock(_state.mutex);
+		_state.lastHeaders.clear();
+		for (const auto& header: request) _state.lastHeaders.add(header.first, header.second);
+	}
+	if (_state.interceptor && _state.interceptor(request, response)) return;
+
+	std::string body;
+	Poco::StreamCopier::copyToString(request.stream(), body);
+	{
+		Poco::FastMutex::ScopedLock lock(_state.mutex);
+		_state.bodies.push_back(body);
+	}
+
+	if (_state.fault == FAULT_DROP_SECOND && _state.requests.load() == 2)
+	{
+		Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+		socket.close();
+		return;
+	}
+	switch (_state.fault)
+	{
+	case FAULT_HTML_502:
+		sendText(response, Poco::Net::HTTPResponse::HTTP_BAD_GATEWAY, "text/html", "<html><body><h1>502 Bad Gateway</h1></body></html>");
+		return;
+	case FAULT_SLOW:
+		if (_state.stopping.tryWait(2000)) return;
+		break;
+	case FAULT_TRICKLE:
+		trickle(response, _state.stopping);
+		return;
+	case FAULT_TRICKLE_HEAD:
+		trickleHead(request, _state.stopping);
+		return;
+	case FAULT_STALL_HEAD:
+		stallHead(request, _state.stopping);
+		return;
+	case FAULT_CONTINUE_FLOOD:
+		floodContinue(request, _state.stopping);
+		return;
+	case FAULT_TRICKLE_CHUNK:
+		trickleAfter(request, "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5;", _state.stopping);
+		return;
+	case FAULT_TRICKLE_STREAM:
+		trickleAfter(request, "Content-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n:\n\n\r\n5;", _state.stopping);
+		return;
+	case FAULT_TRICKLE_TRAILER:
+		trickleAfter(request, "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\nX: ", _state.stopping);
+		return;
+	case FAULT_TRICKLE_UNSIZED:
+		trickleAfter(request, "Content-Type: application/json\r\nConnection: close\r\n\r\n{", _state.stopping);
+		return;
+	case FAULT_BROKEN_EVENT:
+		streamAndStay(response, "data: ping\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"value\":25000000000000000000}}\n\n", _state.stopping);
+		return;
+	case FAULT_STALE_KEEP_ALIVE:
+		// The server parameters close every connection after its response.
+		response.setKeepAlive(true);
+		break;
+	default:
+		break;
+	}
+
+	Poco::AI::MCP::HTTP::ServerTransport::Reply reply = _state.transport.answer(_state.server, request, body);
+	if (!reply.message.isNull() && reply.message->isObject("result") && reply.message->getObject("result")->isArray("tools"))
+	{
+		// Each reply gets entries of its own.
+		Poco::JSON::Array::Ptr pTools = reply.message->getObject("result")->getArray("tools");
+		Poco::FastMutex::ScopedLock lock(_state.mutex);
+		for (const std::string& entry: _state.listedTools)
+		{
+			Poco::JSON::Parser parser;
+			pTools->add(parser.parse(entry));
+		}
+	}
+	// The faults below change the reply to a request.
+	if (reply.message.isNull() || !reply.message->has("id"))
+	{
+		_state.transport.send(reply, response);
+		return;
+	}
+	switch (_state.fault)
+	{
+	case FAULT_ACCEPTED:
+		response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_ACCEPTED);
+		response.setContentLength(0);
+		response.send();
+		return;
+	case FAULT_NOT_JSON:
+		sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "application/json", "Service temporarily moved: try again later");
+		return;
+	case FAULT_ERROR_OTHER_ID:
+		sendJson(response, Poco::Net::HTTPResponse::HTTP_BAD_REQUEST,
+			Poco::AI::MCP::Response::error(Poco::AI::MCP::Request::Id(std::string("someone-else")), Poco::AI::MCP::Response::ErrorCode::INVALID_PARAMS, "Not yours"));
+		return;
+	case FAULT_FORBIDDEN:
+		sendJson(response, Poco::Net::HTTPResponse::HTTP_FORBIDDEN,
+			Poco::AI::MCP::Response::error(reply.message->get("id"), Poco::AI::MCP::Response::ErrorCode::INVALID_REQUEST, "Not for this client"));
+		return;
+	case FAULT_OVERSIZED:
+		if (reply.message->isObject("result"))
+		{
+			reply.message->getObject("result")->set("padding", std::string(65536, 'p'));
+		}
+		break;
+	case FAULT_OTHER_ID:
+		reply.message->set("id", std::string("someone-else"));
+		break;
+	case FAULT_CUT_STREAM:
+		cutStream(response);
+		return;
+	default:
+		break;
+	}
+	const std::string text = Poco::AI::MCP::serialize(reply.message);
+	{
+		Poco::FastMutex::ScopedLock lock(_state.mutex);
+		_state.replies.push_back(text);
+	}
+	switch (_state.fault)
+	{
+	case FAULT_STALL_BODY:
+		stallBody(response, text, _state.stopping);
+		return;
+	case FAULT_CUT_BODY:
+		cutBody(request, response, text);
+		return;
+	case FAULT_TRICKLE_BODY:
+		trickleBody(response, "application/json", text, _state.stopping);
+		return;
+	case FAULT_TRICKLE_LINE:
+		trickleBody(response, "text/event-stream", "data: " + text + "\n\n", _state.stopping);
+		return;
+	case FAULT_BOM:
+		sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "text/event-stream", "\xEF\xBB\xBF" "data: " + text + "\n\n");
+		return;
+	case FAULT_NO_BLANK_LINE:
+		sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "text/event-stream", ": a notification first\n\ndata: " + text + "\n");
+		return;
+	case FAULT_ONE_LINE:
+		sendText(response, Poco::Net::HTTPResponse::HTTP_OK, "text/event-stream", "data: " + text + "\n\n");
+		return;
+	case FAULT_STREAM_ENDS:
+		sendEventChunk(request, text, "0\r\n\r\n");
+		return;
+	case FAULT_STREAM_STAYS:
+		sendEventChunk(request, text, "");
+		(void) _state.stopping.tryWait(10000);
+		return;
+	case FAULT_STREAM_HALF_ENDS:
+		sendEventChunk(request, text, "0\r\n");
+		(void) _state.stopping.tryWait(10000);
+		return;
+	default:
+		break;
+	}
+	if (_state.replyMode == REPLY_EVENT_STREAM && reply.status == Poco::Net::HTTPResponse::HTTP_OK)
+	{
+		sendEventStream(response, reply.message);
+		return;
+	}
+	_state.transport.send(reply, response);
+}
+
+
+inline void TestHTTPHost::Handler::sendText(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& type, const std::string& text)
+{
+	response.setStatusAndReason(status);
+	response.setContentType(type);
+	response.setContentLength(static_cast<std::streamsize>(text.size()));
+	response.send() << text;
+}
+
+
+inline void TestHTTPHost::Handler::sendJson(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const Poco::JSON::Object::Ptr& pBody)
+{
+	sendText(response, status, "application/json", Poco::AI::MCP::serialize(pBody));
+}
+
+
+inline void TestHTTPHost::Handler::sendEventStream(Poco::Net::HTTPServerResponse& response, const Poco::JSON::Object::Ptr& pReply)
+{
+	response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+	response.setContentType("text/event-stream");
+	response.setChunkedTransferEncoding(true);
+	std::ostream& out = response.send();
+
+	out << ": stream open\r\n\r\n";
+	out << "event: message\r\ndata: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Request::makeNotification("notifications/progress")) << "\r\n\r\n";
+	out << "data: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Response::result(Poco::AI::MCP::Request::Id(-1), Poco::JSON::Object::Ptr(new Poco::JSON::Object))) << "\n\n";
+	// An event of another type is not a message, even with the right id.
+	Poco::JSON::Object::Ptr pDecoy = new Poco::JSON::Object;
+	pDecoy->set("decoy", true);
+	out << "event: other\ndata: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Response::result(pReply->get("id"), pDecoy)) << "\n\n";
+
+	// A serialized message has no newline of its own; the break is put
+	// after the first comma, where JSON takes whitespace.
+	const std::string text = Poco::AI::MCP::serialize(pReply);
+	const std::size_t comma = text.find(',');
+	out << "event: message\nid: 1\n";
+	if (comma == std::string::npos)
+	{
+		out << "data: " << text << "\n\n";
+	}
+	else
+	{
+		out << "data: " << text.substr(0, comma + 1) << "\r";
+		out << "data:" << text.substr(comma + 1) << "\r\n\r\n";
+	}
+	out.flush();
+}
+
+
+inline void TestHTTPHost::Handler::cutStream(Poco::Net::HTTPServerResponse& response)
+{
+	response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+	response.setContentType("text/event-stream");
+	response.setChunkedTransferEncoding(true);
+	std::ostream& out = response.send();
+	out << "data: " << Poco::AI::MCP::serialize(Poco::AI::MCP::Request::makeNotification("notifications/progress")) << "\n\n";
+	out.flush();
+}
+
+
+inline void TestHTTPHost::Handler::stallBody(Poco::Net::HTTPServerResponse& response, const std::string& text, Poco::Event& stopping)
+{
+	response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+	response.setContentType("application/json");
+	response.setContentLength(static_cast<std::streamsize>(text.size()));
+	std::ostream& out = response.send();
+	out << text.substr(0, text.size() / 2);
+	out.flush();
+	(void) stopping.tryWait(10000);
+}
+
+
+inline void TestHTTPHost::Handler::cutBody(Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const std::string& text)
+{
+	response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+	response.setContentType("application/json");
+	response.setContentLength(static_cast<std::streamsize>(text.size()));
+	std::ostream& out = response.send();
+	out << text.substr(0, text.size() / 2);
+	out.flush();
+	Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+	socket.close();
+}
+
+
+inline void TestHTTPHost::Handler::trickleBody(Poco::Net::HTTPServerResponse& response, const std::string& type, const std::string& text, Poco::Event& stopping)
+{
+	response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+	response.setContentType(type);
+	response.setContentLength(static_cast<std::streamsize>(text.size()));
+	std::ostream& out = response.send();
+	for (const char c: text)
+	{
+		out.put(c);
+		out.flush();
+		if (!out.good() || stopping.tryWait(20)) break;
+	}
+}
+
+
+inline void TestHTTPHost::Handler::trickleHead(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping)
+{
+	Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+	std::string head("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n");
+	for (int i = 0; i < 40; ++i) head += "X-Field-" + std::to_string(i) + ": value\r\n";
+	head += "Content-Length: 2\r\n\r\n{}";
+	for (const char c: head)
+	{
+		if (stopping.tryWait(20)) return;
+		try
+		{
+			if (socket.sendBytes(&c, 1) != 1) return;
+		}
+		catch (const Poco::Exception&)
+		{
+			return;
+		}
+	}
+}
+
+
+inline void TestHTTPHost::Handler::floodContinue(Poco::Net::HTTPServerRequest& request, Poco::Event& stopping)
+{
+	Poco::Net::StreamSocket socket = static_cast<Poco::Net::HTTPServerRequestImpl&>(request).detachSocket();
+	const std::string interim("HTTP/1.1 100 Continue\r\n\r\n");
+	for (int i = 0; i < 200; ++i)
+	{
+		if (stopping.tryWait(100)) return;
+		try
+		{
+			if (socket.sendBytes(interim.data(), static_cast<int>(interim.size())) != static_cast<int>(interim.size())) return;
+		}
+		catch (const Poco::Exception&)
+		{
+			return;
+		}
+	}
 }
 
 
@@ -677,6 +728,33 @@ inline void TestHTTPHost::Handler::streamAndStay(Poco::Net::HTTPServerResponse& 
 	out << events;
 	out.flush();
 	(void) stopping.tryWait(10000);
+}
+
+
+inline void TestHTTPHost::Handler::trickle(Poco::Net::HTTPServerResponse& response, Poco::Event& stopping)
+{
+	response.setStatusAndReason(Poco::Net::HTTPResponse::HTTP_OK);
+	response.setContentType("text/event-stream");
+	response.setChunkedTransferEncoding(true);
+	std::ostream& out = response.send();
+	for (int i = 0; i < 100 && out.good(); ++i)
+	{
+		out << ":\r\n";
+		out.flush();
+		if (stopping.tryWait(50)) break;
+	}
+}
+
+
+inline TestHTTPHost::Factory::Factory(State& state):
+	_state(state)
+{
+}
+
+
+inline Poco::Net::HTTPRequestHandler* TestHTTPHost::Factory::createRequestHandler(const Poco::Net::HTTPServerRequest&)
+{
+	return new Handler(_state);
 }
 
 

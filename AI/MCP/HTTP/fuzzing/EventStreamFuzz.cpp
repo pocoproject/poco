@@ -43,26 +43,32 @@ namespace
 	{
 	public:
 		TrickleBuffer() = delete;
-		explicit TrickleBuffer(const std::string& text):
-			_text(text)
-		{
-		}
+		explicit TrickleBuffer(const std::string& text);
 
 	protected:
-		[[nodiscard]] int_type underflow() override
-		{
-			if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
-			if (_offset >= _text.size()) return traits_type::eof();
-			char* pByte = &_text[_offset];
-			setg(pByte, pByte, pByte + 1);
-			++_offset;
-			return traits_type::to_int_type(*gptr());
-		}
+		[[nodiscard]] int_type underflow() override;
 
 	private:
 		std::string _text;
 		std::size_t _offset = 0;
 	};
+
+
+	TrickleBuffer::TrickleBuffer(const std::string& text):
+		_text(text)
+	{
+	}
+
+
+	TrickleBuffer::int_type TrickleBuffer::underflow()
+	{
+		if (gptr() != nullptr && gptr() < egptr()) return traits_type::to_int_type(*gptr());
+		if (_offset >= _text.size()) return traits_type::eof();
+		char* pByte = &_text[_offset];
+		setg(pByte, pByte, pByte + 1);
+		++_offset;
+		return traits_type::to_int_type(*gptr());
+	}
 
 
 	struct Reading
