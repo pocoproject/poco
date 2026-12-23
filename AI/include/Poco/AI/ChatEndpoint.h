@@ -93,7 +93,9 @@ class AI_API ChatEndpoint
 	/// that has a key or is of a kind that uses one, gets 403. Errors come as
 	/// {"error", "detail"}, with 400, 403, 404, 405, 413, 415 or 500. A 500 is
 	/// an unexpected failure, whose text is logged and is the detail for a
-	/// caller who can manage the chat only.
+	/// caller who can manage the chat only. The log has it with the stack trace
+	/// that Poco::Exception appends in a build with POCO_ENABLE_TRACE, which no
+	/// reply has.
 	///
 	/// A page of another site cannot have the browser send what the endpoint
 	/// takes without a preflight request, which the endpoint does not answer:

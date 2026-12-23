@@ -91,6 +91,10 @@ class AI_API ChatService
 	///   - {"type": "done", "stopReason"}: the end of the turn, which every
 	///     turn has, with the name of the stop reason (see stopReasonName()).
 	///
+	/// In a build with POCO_ENABLE_TRACE, Poco::Exception appends a stack trace
+	/// to its text. The events of a turn and the status of a provider go
+	/// without it; the service logs it.
+	///
 	/// All members are thread-safe.
 {
 public:
@@ -307,8 +311,8 @@ public:
 
 	[[nodiscard]] static Poco::JSON::Object::Ptr toJSON(const AgentEvent& event);
 		/// Returns the event as the service reports it. The content of a
-		/// failure becomes the detail, but for the round limit, whose text is
-		/// the agent loop's own.
+		/// failure, without the stack trace of an exception, becomes the
+		/// detail, but for the round limit, whose text is the agent loop's own.
 
 private:
 	struct Runtime

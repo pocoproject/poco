@@ -17,6 +17,7 @@
 #include "ProviderCall.h"
 #include "Poco/AI/Cancellation.h"
 #include "Poco/AI/MCP/HTTP/Body.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include "Poco/Net/IPAddress.h"
@@ -103,14 +104,16 @@ namespace
 
 	void sendError(Poco::Net::HTTPServerResponse& response, Poco::Net::HTTPResponse::HTTPStatus status, const std::string& error, const std::string& detail)
 		/// Sends an error reply unless a reply has gone out already. A reply
-		/// that cannot be sent, as the client has gone away, is dropped.
+		/// that cannot be sent, as the client has gone away, is dropped. The
+		/// stack trace of an exception is left out of detail.
 	{
 		if (response.sent()) return;
 		try
 		{
+			const std::string shown = Poco::AI::MCP::Impl::withoutTrace(detail);
 			Poco::JSON::Object::Ptr pBody = new Poco::JSON::Object;
 			pBody->set("error", error);
-			if (!detail.empty()) pBody->set("detail", detail);
+			if (!shown.empty()) pBody->set("detail", shown);
 			sendJSON(response, status, pBody);
 		}
 		catch (...)
@@ -674,9 +677,8 @@ bool ChatEndpoint::isRoute(const std::string& route)
 
 void ChatEndpoint::handle(const std::string& route, Poco::Net::HTTPServerRequest& request, Poco::Net::HTTPServerResponse& response, const Caller& caller) const
 {
-	// What an unexpected failure says may name addresses, files or, with
-	// ENABLE_TRACE, the stack of the server: the log has it, and of the
-	// callers only one who can manage the chat.
+	// What an unexpected failure says may name addresses and files: the log
+	// has it, and of the callers only one who can manage the chat.
 	const auto failed = [&](const std::string& what)
 	{
 		logChat(_params.loggerName, Poco::Message::PRIO_ERROR, "AI chat request " + route + " failed: " + what);

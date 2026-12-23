@@ -41,6 +41,7 @@ public:
 	void testErrorAnswerClearsFailure();
 	void testThrowingHooks();
 	void testFailureDetail();
+	void testTraceOnlyInLog();
 	void testProviderDetail();
 	void testOneProbeAtATime();
 	void testTurnsWaitForAnswer();
@@ -96,6 +97,7 @@ public:
 	void testEndpointFailureDetail();
 	void testEndpointErrorClientGone();
 	void testEndpointErrorDetail();
+	void testEndpointTraceOnlyInLog();
 	void testEndpointUnknownException();
 	void testThrowingLogChannel();
 	void testLogOfServerText();

@@ -19,6 +19,7 @@
 #include "Poco/AI/OpenAIProvider.h"
 #include "Poco/AI/OpenAIResponsesProvider.h"
 #include "Poco/AI/Cancellation.h"
+#include "Poco/AI/MCP/Message.h"
 #include "Poco/Ascii.h"
 #include "Poco/Bugcheck.h"
 #include "Poco/Environment.h"
@@ -142,7 +143,8 @@ namespace
 		}
 		catch (const Poco::InvalidArgumentException& exc)
 		{
-			throw Poco::InvalidArgumentException(exc.message(), entry.name);
+			// A client gets the text up to its first stack trace.
+			throw Poco::InvalidArgumentException(Poco::AI::MCP::Impl::withoutTrace(exc.message()), entry.name);
 		}
 	}
 
@@ -176,13 +178,25 @@ namespace
 
 
 	[[nodiscard]] Poco::JSON::Object::Ptr errorEvent(const std::string& content, const std::string& detail, FailureCode code)
+		/// An error event, whose detail has no stack trace (see logTrace()).
 	{
+		const std::string shown = Poco::AI::MCP::Impl::withoutTrace(detail);
 		Poco::JSON::Object::Ptr pEvent = new Poco::JSON::Object;
 		pEvent->set("type", "error");
 		pEvent->set("content", content);
-		if (!detail.empty()) pEvent->set("detail", detail);
+		if (!shown.empty()) pEvent->set("detail", shown);
 		if (code != FailureCode::NONE) pEvent->set("code", ChatService::failureName(code));
 		return pEvent;
+	}
+
+
+	void logTrace(const std::string& loggerName, const std::string& detail)
+		/// Logs why a turn failed if the text has a stack trace, which the
+		/// error event leaves out.
+	{
+		if (Poco::AI::MCP::Impl::withoutTrace(detail) == detail) return;
+		// It may quote the provider: escaped, it stays one entry of the log.
+		logChat(loggerName, Poco::Message::PRIO_WARNING, "AI chat turn failed: " + Poco::toJSON(detail, 0));
 	}
 
 
@@ -391,7 +405,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	if (pCancellation == nullptr) pCancellation = std::make_shared<Cancellation>();
 	const TurnGuard guard(*this, Turn{user.principal, chatId, pCancellation});
 
-	const auto refuse = [&onEvent, &pCancellation](const std::string& content, const std::string& detail = std::string())
+	const auto refuse = [this, &onEvent, &pCancellation](const std::string& content, const std::string& detail = std::string())
 	{
 		AgentEvent done;
 		done.type = AgentEvent::Type::DONE;
@@ -401,6 +415,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 		if (!pCancellation->cancelled())
 		{
 			done.stopReason = StopReason::FAILURE;
+			logTrace(_params.loggerName, detail);
 			try
 			{
 				onEvent(errorEvent(content, detail, FailureCode::PROVIDER_FAILED));
@@ -499,6 +514,7 @@ void ChatService::chat(Poco::JSON::Array& conversation, const Poco::AI::MCP::Ide
 	}
 	loop.run(conversation, _params.systemPrompt, [this, &name, generation, &baseUrl, &onEvent](const AgentEvent& event)
 		{
+			if (event.type == AgentEvent::Type::FAILURE) logTrace(_params.loggerName, event.content);
 			if (event.type == AgentEvent::Type::FAILURE && event.code == FailureCode::PROVIDER_FAILED)
 			{
 				connectionFailed(name, generation, baseUrl, event.content);
@@ -976,7 +992,8 @@ ProviderStatus ChatService::probe(const ProviderSettings& settings, std::string&
 			// It may quote the server: escaped, it stays one entry of the log.
 			logChat(_params.loggerName, Poco::Message::PRIO_WARNING, "AI provider " + settings.name + " does not answer at " + withoutUserInfo(candidate) + ": " + Poco::toJSON(failure, 0));
 			if (!failures.empty()) failures += "; ";
-			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + failure;
+			// A client gets a text up to its first stack trace.
+			failures += (candidates.size() > 1 ? withoutUserInfo(candidate) + ": " : std::string()) + Poco::AI::MCP::Impl::withoutTrace(failure);
 		}
 	}
 	status.reachable = !server.empty();
@@ -1189,7 +1206,7 @@ void ChatService::connectionFailed(const std::string& name, Poco::UInt64 generat
 	runtime.status.name = name;
 	runtime.status.probed = true;
 	runtime.status.reachable = false;
-	runtime.status.detail = detail;
+	runtime.status.detail = Poco::AI::MCP::Impl::withoutTrace(detail);
 }
 
 

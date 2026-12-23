@@ -130,6 +130,8 @@ namespace
 		std::vector<std::string> keys;
 			/// The keys the providers were created with.
 		bool connectFails = false;
+		std::string connectFailure = "connection refused";
+			/// Why, if so.
 		bool noAnswer = false;
 			/// A call times out before an answer comes.
 		bool block = false;
@@ -189,6 +191,7 @@ namespace
 		ChatResult chat(const ChatRequest& request, const ContentEventCallback& onEvent, Cancellation& cancellation) override
 		{
 			bool connectFails = false;
+			std::string connectFailure;
 			bool noAnswer = false;
 			bool block = false;
 			bool hold = false;
@@ -198,6 +201,7 @@ namespace
 				_pState->calls.push_back(_baseUrl + "|" + _model);
 				_pState->toolsGiven.push_back(request.tools.size());
 				connectFails = _pState->connectFails;
+				connectFailure = _pState->connectFailure;
 				noAnswer = _pState->noAnswer;
 				block = _pState->block;
 				hold = _pState->holdCall;
@@ -219,7 +223,7 @@ namespace
 				ContentEvent failure;
 				failure.type = ContentEvent::Type::FAILURE;
 				failure.code = FailureCode::PROVIDER_FAILED;
-				failure.text = "connection refused";
+				failure.text = connectFailure;
 				onEvent(failure);
 				result.stopReason = StopReason::FAILURE;
 				return result;
@@ -356,9 +360,23 @@ namespace
 	[[nodiscard]] bool isRefusal(const std::string& reason, const std::string& member, const std::string& provider)
 		/// Whether reason says that a request member is built by the provider
 		/// class, and names the provider. In a build with stack traces one
-		/// follows each part of the text.
+		/// follows the text.
 	{
-		return reason.starts_with("The provider builds this request member itself, or cannot work with it: " + member) && reason.find(": " + provider) != std::string::npos;
+		return reason.starts_with("The provider builds this request member itself, or cannot work with it: " + member + ": " + provider);
+	}
+
+
+	const std::string TRACE_SOURCE = "/srv/build/Exception.cpp";
+
+	const std::string TRACE = "\nStack trace (most recent call first):\n#0 0x00005581e2a1 in Poco::Exception::Exception(int) at " + TRACE_SOURCE + ":42:7\n";
+		/// What Poco::Exception appends to its text in a build with
+		/// POCO_ENABLE_TRACE.
+
+
+	[[nodiscard]] std::size_t countTraces(const std::vector<std::string>& texts)
+		/// How many of the texts have TRACE, whether escaped or not.
+	{
+		return static_cast<std::size_t>(std::ranges::count_if(texts, [](const std::string& text) { return text.find(TRACE_SOURCE) != std::string::npos; }));
 	}
 
 
@@ -2012,6 +2030,75 @@ void ChatServiceTest::testFailureDetail()
 }
 
 
+void ChatServiceTest::testTraceOnlyInLog()
+{
+	// In a build with stack traces an exception has one in its text. The log
+	// keeps it; the events of a turn and the status of a provider go without.
+	AgentEvent failure;
+	failure.type = AgentEvent::Type::FAILURE;
+	failure.code = FailureCode::NO_ANSWER;
+	failure.content = "LLM error: Timeout: no answer" + TRACE;
+	assertEqual(std::string("LLM error: Timeout: no answer"), ChatService::toJSON(failure)->getValue<std::string>("detail"));
+	failure.content = TRACE;
+	assertTrue(!ChatService::toJSON(failure)->has("detail"));
+
+	auto pState = std::make_shared<FakeState>();
+	ChatService::Params params = fakeParams(pState);
+	params.loggerName = "ChatServiceTest.TraceOnlyInLog";
+	Poco::Logger& logger = Poco::Logger::get(params.loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	const auto failedTurn = [&params](const ProviderSettings& settings)
+		// The detail of the error of a turn, and that of the provider then.
+	{
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({settings}), params);
+		const Events events = startTurn(service, "alice").get();
+		return std::make_pair(events.list[0]->optValue<std::string>("detail", ""), service.providerStatus()[0].detail);
+	};
+	const ProviderSettings fixed = entry("ollama", true, {"m1"});
+	ProviderSettings servers = entry("ollama", true);
+	servers.baseUrl = "http://[server]:11434/v1";
+	servers.servers = {"a", "b"};
+
+	// No server answers.
+	pState->onListing = [](const std::string& baseUrl) { throw Poco::Net::ConnectionRefusedException(Poco::URI(baseUrl).getHost() + TRACE); };
+	const auto [unreachable, unreachableStatus] = failedTurn(servers);
+	const std::size_t unreachableTraces = countTraces(pCollector->texts());
+	// The server does not tell its models.
+	pState->onListing = [](const std::string&) { throw Poco::NotImplementedException("no listing" + TRACE); };
+	const auto [unlisted, unlistedStatus] = failedTurn(entry("ollama", true));
+	const std::size_t unlistedTraces = countTraces(pCollector->texts());
+	// The call of the model fails.
+	pState->connectFails = true;
+	pState->connectFailure += TRACE;
+	const auto [failed, failedStatus] = failedTurn(fixed);
+	const std::size_t failedTraces = countTraces(pCollector->texts());
+	// The provider cannot be created.
+	params.providerFactory = [](const ProviderSettings&, const std::string&, const std::string&, const Poco::Timespan&) -> std::shared_ptr<LLMProvider>
+	{
+		throw Poco::OpenFileException("/etc/chat/license" + TRACE);
+	};
+	const auto [unusable, unusableStatus] = failedTurn(fixed);
+	const std::size_t unusableTraces = countTraces(pCollector->texts());
+	logger.setChannel(pChannel);
+
+	assertEqual(std::string("http://a:11434/v1: Connection refused: a; http://b:11434/v1: Connection refused: b"), unreachable);
+	assertEqual(unreachable, unreachableStatus);
+	assertEqual(std::size_t(2), unreachableTraces);
+	assertEqual(std::string("Not implemented: no listing"), unlisted);
+	assertEqual(std::string(), unlistedStatus);
+	assertEqual(std::size_t(3), unlistedTraces);
+	assertEqual(std::string("connection refused"), failed);
+	assertEqual(failed, failedStatus);
+	assertEqual(std::size_t(4), failedTraces);
+	assertEqual(std::string("Cannot open file: /etc/chat/license"), unusable);
+	assertEqual(std::string(), unusableStatus);
+	assertEqual(std::size_t(5), unusableTraces);
+}
+
+
 void ChatServiceTest::testCancel()
 {
 	auto pState = std::make_shared<FakeState>();
@@ -3205,7 +3292,7 @@ void ChatServiceTest::testEndpointWellFormed()
 	Host host(service);
 	const std::vector<Object::Ptr> events = streamEvents(host.send("POST", "chat/stream", HELLO, "root", true).body);
 	assertEqual(2u, static_cast<unsigned>(events.size()));
-	assertMessageEqual("Cannot open file: /tmp/caf\xEF\xBF\xBD", events[0]->getValue<std::string>("detail"));
+	assertEqual(std::string("Cannot open file: /tmp/caf\xEF\xBF\xBD"), events[0]->getValue<std::string>("detail"));
 }
 
 
@@ -3402,7 +3489,7 @@ void ChatServiceTest::testEndpointTurnRequest()
 	{
 		const Answer answer = host.send("POST", "chat/stream", c.body);
 		assertEqual(400, answer.status);
-		assertMessageEqual(c.detail, answer.json()->getValue<std::string>("detail"));
+		assertEqual(c.detail, answer.json()->getValue<std::string>("detail"));
 	}
 }
 
@@ -3575,7 +3662,7 @@ void ChatServiceTest::testEndpointRequestMembers()
 
 	const Answer reserved = host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"requestMembers\":{\"model\":\"m2\"}}]}", "root", true);
 	assertEqual(400, reserved.status);
-	assertTrue(isRefusal(reserved.json()->getValue<std::string>("detail"), "model", "ollama"));
+	assertEqual(std::string("The provider builds this request member itself, or cannot work with it: model: ollama"), reserved.json()->getValue<std::string>("detail"));
 	assertEqual(400, host.send("POST", "config", "{\"providers\":[{\"name\":\"ollama\",\"enabled\":true,\"requestMembers\":\"none\"}]}", "root", true).status);
 	assertEqual(std::string("none"), effort());
 }
@@ -3736,7 +3823,7 @@ void ChatServiceTest::testEndpointHostNames()
 		{
 			assertEqual(403, refused.status);
 			assertEqual(std::string("forbidden"), refused.json()->getValue<std::string>("error"));
-			assertMessageEqual(std::string("the host of the request is not one of ChatEndpoint::Params::hostNames"), refused.json()->getValue<std::string>("detail"));
+			assertEqual(std::string("the host of the request is not one of ChatEndpoint::Params::hostNames"), refused.json()->getValue<std::string>("detail"));
 		}
 	}
 	assertEqual(std::string("m1"), service.model());
@@ -4080,16 +4167,16 @@ void ChatServiceTest::testEndpointBodyFailed()
 	logger.setLevel(Poco::Message::PRIO_DEBUG);
 	answer(Poco::Net::ConnectionAbortedException("192.0.2.1:5001"));
 	logger.setChannel(pChannel);
-	assertMessageEqual("400 the body broke off", replies[0]);
-	assertMessageEqual("400 the body broke off", replies[1]);
-	assertMessageEqual("400 the body did not come in time", replies[2]);
+	assertEqual(std::string("400 the body broke off"), replies[0]);
+	assertEqual(std::string("400 the body broke off"), replies[1]);
+	assertEqual(std::string("400 the body did not come in time"), replies[2]);
 	assertEqual(std::size_t(0), logged);
 	// Any other failure is still one of the server.
 	assertEqual(std::string("500 "), replies[3]);
 	assertEqual(std::string("500 "), replies[4]);
 	assertEqual(std::size_t(2), failed);
 	// The reason is in the log at the level debug.
-	assertMessageEqual("400 the body broke off", replies[5]);
+	assertEqual(std::string("400 the body broke off"), replies[5]);
 	assertEqual(std::size_t(3), pCollector->texts().size());
 	assertTrue(pCollector->texts().back().find("192.0.2.1:5001") != std::string::npos);
 }
@@ -4311,6 +4398,55 @@ void ChatServiceTest::testEndpointErrorDetail()
 }
 
 
+void ChatServiceTest::testEndpointTraceOnlyInLog()
+{
+	// Nor does a reply of the endpoint have the stack trace of an exception,
+	// not even one to a caller who can manage the chat.
+	ChatEndpoint::Params params;
+	params.loggerName = "ChatServiceTest.EndpointTraceOnlyInLog";
+	Poco::Logger& logger = Poco::Logger::get(params.loggerName);
+	const Poco::Channel::Ptr pChannel = logger.getChannel();
+	Poco::AutoPtr<MessageCollector> pCollector = new MessageCollector;
+	logger.setChannel(pCollector);
+	logger.setLevel(Poco::Message::PRIO_WARNING);
+	ChatEndpoint::Caller manager;
+	manager.identity.principal = "root";
+	manager.identity.authenticated = true;
+	manager.canManage = true;
+	const auto reply = [&params, &manager](const std::string& route, const std::function<void ()>& store)
+		// The status and the detail of the reply when the host stores the
+		// model that the request selects.
+	{
+		ChatService::Params serviceParams = fakeParams(std::make_shared<FakeState>());
+		serviceParams.store = [&store](const ChatSettings&) { store(); };
+		ChatService service(std::make_shared<ToolRegistry>(), settingsOf({entry("ollama", true, {"m1", "m2"})}), serviceParams);
+		const ChatEndpoint endpoint(service, params);
+		RecordingResponse response;
+		BareRequest request(Poco::Net::HTTPRequest::HTTP_POST, "{\"model\":\"m2\"}", response);
+		endpoint.handle(route, request, response, manager);
+		return std::to_string(static_cast<int>(response.getStatus())) + " " + parse(response.body)->optValue<std::string>("detail", "without detail");
+	};
+	const std::string noRoute = reply("sessions" + TRACE, []() {});
+	const std::string invalid = reply("models", []() { throw Poco::InvalidArgumentException("no such model" + TRACE); });
+	const std::string notFound = reply("models", []() { throw Poco::NotFoundException("no volume" + TRACE); });
+	const std::string onlyTrace = reply("models", []() { throw Poco::NotFoundException(TRACE); });
+	const std::size_t refusedTraces = countTraces(pCollector->texts());
+	const std::string failed = reply("models", []() { throw Poco::WriteFileException("/srv/chat" + TRACE); });
+	const std::string failedStandard = reply("models", []() { throw std::runtime_error("no space left" + TRACE); });
+	const std::size_t failedTraces = countTraces(pCollector->texts());
+	logger.setChannel(pChannel);
+
+	assertEqual(std::string("404 no route sessions"), noRoute);
+	assertEqual(std::string("400 no such model"), invalid);
+	assertEqual(std::string("404 no volume"), notFound);
+	assertEqual(std::string("404 without detail"), onlyTrace);
+	assertEqual(std::size_t(0), refusedTraces);
+	assertEqual(std::string("500 Cannot write file: /srv/chat"), failed);
+	assertEqual(std::string("500 no space left"), failedStandard);
+	assertEqual(std::size_t(2), failedTraces);
+}
+
+
 void ChatServiceTest::testEndpointUnknownException()
 {
 	// An exception that is no std::exception gets a reply as well, and leaves
@@ -4496,6 +4632,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testErrorAnswerClearsFailure);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingHooks);
 	CppUnit_addTest(pSuite, ChatServiceTest, testFailureDetail);
+	CppUnit_addTest(pSuite, ChatServiceTest, testTraceOnlyInLog);
 	CppUnit_addTest(pSuite, ChatServiceTest, testProviderDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testOneProbeAtATime);
 	CppUnit_addTest(pSuite, ChatServiceTest, testTurnsWaitForAnswer);
@@ -4551,6 +4688,7 @@ CppUnit::Test* ChatServiceTest::suite()
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointFailureDetail);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorClientGone);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointErrorDetail);
+	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointTraceOnlyInLog);
 	CppUnit_addTest(pSuite, ChatServiceTest, testEndpointUnknownException);
 	CppUnit_addTest(pSuite, ChatServiceTest, testThrowingLogChannel);
 	CppUnit_addTest(pSuite, ChatServiceTest, testLogOfServerText);
