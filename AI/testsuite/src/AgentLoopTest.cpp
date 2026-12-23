@@ -1281,9 +1281,33 @@ void AgentLoopTest::testResultWithoutJSONForm()
 	loop.run(conversation, "", recorder.callback());
 
 	assertTrue(pProvider->results[0].isError());
-	assertTrue(toolResultText(pProvider->results[0]).find("no JSON form") != std::string::npos);
+	assertEqual(std::string("The result of the tool has no JSON form: Null pointer"), toolResultText(pProvider->results[0]));
 	assertFalse(pProvider->results[1].isError());
 	assertTrue(recorder.events.back().stopReason == StopReason::END_TURN);
+}
+
+
+void AgentLoopTest::testToolThrows()
+{
+	// The text of the exception reaches the model and the event callback, but
+	// not the stack trace that a build with stack traces puts after it.
+	ToolRegistry registry;
+	registry.registerTool("read", "Reads a note.", nullptr, [](const Object::Ptr&) -> std::string
+	{
+		throw Poco::NotFoundException("no such note\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
+	});
+	auto pProvider = std::make_shared<ScriptedProvider>(std::vector<Step>{tools({"read"}), text("ok")});
+	AgentLoop loop(pProvider, registry);
+	Array conversation = userTurn("go");
+	Recorder recorder;
+	loop.run(conversation, "", recorder.callback());
+
+	const std::string expected("Tool execution failed: Not found: no such note");
+	assertTrue(pProvider->results[0].isError());
+	assertEqual(expected, toolResultText(pProvider->results[0]));
+	const AgentEvent* pResult = recorder.first(AgentEvent::Type::TOOL_RESULT);
+	assertTrue(pResult->toolError);
+	assertEqual(expected, pResult->content);
 }
 
 
@@ -1432,6 +1456,7 @@ CppUnit::Test* AgentLoopTest::suite()
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentBesideMedia);
 	CppUnit_addTest(pSuite, AgentLoopTest, testStructuredContentRepeatsText);
 	CppUnit_addTest(pSuite, AgentLoopTest, testResultWithoutJSONForm);
+	CppUnit_addTest(pSuite, AgentLoopTest, testToolThrows);
 	CppUnit_addTest(pSuite, AgentLoopTest, testDoneCarriesTheOutcome);
 	CppUnit_addTest(pSuite, AgentLoopTest, testToolSeesTheCancel);
 

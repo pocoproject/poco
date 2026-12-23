@@ -110,10 +110,17 @@ void ToolRegistryTest::testUnknownTool()
 
 void ToolRegistryTest::testExecutorThrows()
 {
+	// The text of the exception, without the stack trace that a build with
+	// stack traces puts after the message, also when there is no message.
+	const std::string trace("\nStack trace (most recent call first):\n#0 0x00000000004005a0 in handler() at /srv/build/Handler.cpp:42:7\n");
 	ToolRegistry registry;
-	registry.registerTool("poco", "", nullptr, [](const Object::Ptr&) -> std::string
+	registry.registerTool("poco", "", nullptr, [trace](const Object::Ptr&) -> std::string
 	{
-		throw Poco::FileNotFoundException("missing.txt");
+		throw Poco::FileNotFoundException("missing.txt" + trace);
+	});
+	registry.registerTool("silent", "", nullptr, [trace](const Object::Ptr&) -> std::string
+	{
+		throw Poco::TimeoutException(trace);
 	});
 	registry.registerTool("std", "", nullptr, [](const Object::Ptr&) -> std::string
 	{
@@ -125,10 +132,13 @@ void ToolRegistryTest::testExecutorThrows()
 	});
 	ToolResult result = registry.executeTool("poco", nullptr);
 	assertTrue(result.isError());
-	assertTrue(firstText(result).find("missing.txt") != std::string::npos);
+	assertEqual(std::string("Tool execution failed: File not found: missing.txt"), firstText(result));
+	result = registry.executeTool("silent", nullptr);
+	assertTrue(result.isError());
+	assertEqual(std::string("Tool execution failed: Timeout"), firstText(result));
 	result = registry.executeTool("std", nullptr);
 	assertTrue(result.isError());
-	assertTrue(firstText(result).find("line one\nline two") != std::string::npos);
+	assertEqual(std::string("Tool execution failed: line one\nline two"), firstText(result));
 	result = registry.executeTool("other", nullptr);
 	assertTrue(result.isError());
 	assertEqual(std::string("Tool execution failed: unknown exception"), firstText(result));

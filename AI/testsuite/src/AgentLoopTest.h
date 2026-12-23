@@ -54,6 +54,7 @@ public:
 	void testStructuredContentBesideMedia();
 	void testStructuredContentRepeatsText();
 	void testResultWithoutJSONForm();
+	void testToolThrows();
 	void testDoneCarriesTheOutcome();
 	void testToolSeesTheCancel();
 
