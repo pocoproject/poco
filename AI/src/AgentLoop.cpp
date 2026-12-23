@@ -501,12 +501,12 @@ void AgentLoop::run(Poco::JSON::Array& conversation, const std::string& systemPr
 				throw;
 			}
 			if (finalRound || !cut.empty()) break;
-			// Without the next call the run gets no answer, also if the server
-			// said "stop" beside the tool calls.
-			if (cancellation.cancelled()) done.stopReason = StopReason::CANCELLED;
+			// The answer is that of the next call, also if the server said
+			// "stop" beside the tool calls.
+			done.stopReason = StopReason::TOOL_USE;
 		}
-		// Nor does a run that is cancelled before its first call, or while its
-		// tool calls are refused.
+		// Cancelled before the first call, before the one after the tools, or
+		// while its tool calls are refused, a run gets no answer.
 		if (cancellation.cancelled() && (done.stopReason == StopReason::UNKNOWN || done.stopReason == StopReason::TOOL_USE))
 		{
 			done.stopReason = StopReason::CANCELLED;
