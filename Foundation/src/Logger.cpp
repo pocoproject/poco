@@ -35,8 +35,6 @@ Logger::ExitGuard::~ExitGuard()
 {
 	try
 	{
-		// Not shutdown(): a thread that is still logging, or was ended while it
-		// did, must not keep the channels from being released.
 		std::vector<DeferredRelease::Ptr> detached;
 		{
 			Mutex::ScopedLock lock(mapMutex());
@@ -47,13 +45,12 @@ Logger::ExitGuard::~ExitGuard()
 				if (pChannel != nullptr) detached.push_back(std::move(pChannel));
 			}
 		}
+#if defined(_WIN32) && defined(POCO_DLL)
+		// Nobody is there to wait for: the system has ended the other threads,
+		// maybe in the middle of a message.
 		detached.clear();
-
-#if !(defined(_WIN32) && defined(POCO_DLL))
-		// Channels that were replaced before may still wait for their release.
-		// In a Windows DLL build nobody is there to wait for: the system has
-		// ended the other threads, maybe in the middle of a message.
-		DeferredRelease::releaseAll(detached);
+#else
+		DeferredRelease::releaseAtExit(detached);
 #endif
 	}
 	catch (...)

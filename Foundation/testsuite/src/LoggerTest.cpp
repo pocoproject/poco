@@ -1668,22 +1668,6 @@ void LoggerTest::testBackgroundThread()
 
 void LoggerTest::testChannelsReleasedAtExit()
 {
-	doTestReleasedAtExit("-log-async");
-
-	// Also if the logger has let go of the channels before.
-	doTestReleasedAtExit("-log-async-replaced");
-}
-
-
-void LoggerTest::doTestReleasedAtExit([[maybe_unused]] const std::string& option)
-{
-// In a Windows DLL build, ExitProcess ends the AsyncChannel worker before the DLL's static objects are destroyed, so its queue cannot be drained.
-#if !defined(POCO_VXWORKS) && !defined(POCO_NO_FORK_EXEC) && !(defined(_WIN32) && defined(POCO_DLL))
-	std::string name("TestApp");
-#if defined(_DEBUG)
-	name += "d";
-#endif
-
 	// TestApp writes the last line, "released", when the channel in front of
 	// its FileChannel is destroyed. That happens only when the AsyncChannel is
 	// destroyed, after its worker has written every message, and at exit only
@@ -1697,12 +1681,44 @@ void LoggerTest::doTestReleasedAtExit([[maybe_unused]] const std::string& option
 #else
 	constexpr int COUNT = 1000;
 #endif
+	doTestReleasedAtExit("-log-async", COUNT);
+
+	// Also if the logger has let go of the channels before.
+	doTestReleasedAtExit("-log-async-replaced", COUNT);
+
+	// Also if a channel of another logger ends the program: its message does
+	// not get through.
+	doTestReleasedAtExit("-log-async-exit", COUNT);
+
+	// Another thread that logs does not take over the release of a channel: the
+	// program would end before it is done.
+	doTestReleasedAtExit("-release-while-exiting", 1);
+}
+
+
+void LoggerTest::testMessageOnItsWayAtExit()
+{
+	// The message of another thread gets to its channel before the channel
+	// is released.
+	doTestReleasedAtExit("-log-while-exiting", 1);
+}
+
+
+void LoggerTest::doTestReleasedAtExit([[maybe_unused]] const std::string& option, [[maybe_unused]] int count)
+{
+// In a Windows DLL build, ExitProcess ends all other threads before the DLL's static objects are destroyed, so that no message gets through.
+#if !defined(POCO_VXWORKS) && !defined(POCO_NO_FORK_EXEC) && !(defined(_WIN32) && defined(POCO_DLL))
+	std::string name("TestApp");
+#if defined(_DEBUG)
+	name += "d";
+#endif
+
 	constexpr Poco::Timestamp::TimeDiff EXIT_TIMEOUT = 30*Poco::Timestamp::resolution();
 	Poco::TemporaryFile logFile;
 	std::vector<std::string> args;
 	args.push_back(option);
 	args.push_back(logFile.path());
-	args.push_back(std::to_string(COUNT));
+	args.push_back(std::to_string(count));
 	Poco::ProcessHandle ph = Poco::Process::launch(name, args);
 	Poco::Timestamp waitStart;
 	int rc = ph.tryWait();
@@ -1736,7 +1752,7 @@ void LoggerTest::doTestReleasedAtExit([[maybe_unused]] const std::string& option
 		++lines;
 		lastLine = line;
 	}
-	assertEqual (COUNT + 1, lines);
+	assertEqual (count + 1, lines);
 	assertEqual (std::string("released"), lastLine);
 #endif
 }
@@ -1790,6 +1806,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelReplacedWhileTargetLogs);
 	CppUnit_addTest(pSuite, LoggerTest, testBackgroundThread);
 	CppUnit_addTest(pSuite, LoggerTest, testChannelsReleasedAtExit);
+	CppUnit_addTest(pSuite, LoggerTest, testMessageOnItsWayAtExit);
 
 	return pSuite;
 }

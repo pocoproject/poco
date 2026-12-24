@@ -111,6 +111,17 @@ public:
 		/// destructor makes the call. The objects that still have readers
 		/// then are released as after release().
 
+	static void releaseAtExit(std::vector<Ptr>& objects);
+		/// Does the same as releaseAll() when the program ends: the objects
+		/// that still have readers after the wait are released all the
+		/// same. A thread that is stuck in a message must not keep an
+		/// AsyncChannel from delivering its queue.
+		///
+		/// The calling thread releases all of them itself, since the program
+		/// would end before a thread that logs is done. For one that has begun
+		/// earlier it waits for three seconds at most, like for a reader: at
+		/// exit such a thread may be gone, for example after a fork().
+
 	[[nodiscard]] static const RefCountedObject* setOwner(const RefCountedObject* pOwner);
 		/// Makes the calling thread a background thread of the object, whose
 		/// destructor waits for the thread. A null pointer makes it an
