@@ -13,7 +13,10 @@
 #include <benchmark/benchmark.h>
 #include "BSONBenchData.h"
 #include "Poco/BSON/ArrayIndex.h"
+#include "Poco/BSON/Builder.h"
 #include "Poco/BSON/DocumentView.h"
+#include "Poco/BSON/DynamicValue.h"
+#include "Poco/BSON/ElementName.h"
 #include "Poco/BSON/Writer.h"
 #include "Poco/MongoDB/Array.h"
 #include "Poco/MongoDB/Binary.h"
@@ -25,11 +28,16 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/BinaryReader.h"
 #include "Poco/BinaryWriter.h"
+#include "Poco/Dynamic/Struct.h"
+#include "Poco/Dynamic/Var.h"
 #include "Poco/Exception.h"
 #include "Poco/MemoryStream.h"
 #include "Poco/NumberFormatter.h"
 #include "Poco/Timestamp.h"
+#include "Poco/Types.h"
 #include "Poco/UUID.h"
+#include <algorithm>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,7 +57,9 @@ using BSONBench::setBytesProcessed;
 using BSONBench::structBytes;
 using Poco::BSON::ArrayIndex;
 using Poco::BSON::DocumentView;
+using Poco::BSON::ElementName;
 using Poco::BSON::Writer;
+using Poco::Dynamic::Var;
 using Poco::MongoDB::Array;
 using Poco::MongoDB::Binary;
 using Poco::MongoDB::Connection;
@@ -428,6 +438,170 @@ void structDecode(benchmark::State& state, Shape shape)
 		decode(bytes, document);
 		S value;
 		BSONBench::fromDocument(document, value);
+		benchmark::DoNotOptimize(value);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+template <typename S, typename F>
+[[nodiscard]] bool writesStructBytes(benchmark::State& state, Shape shape, const F& write, const char* error)
+	// Returns true if write(Writer&) appends the bytes of the struct S of shape; otherwise skips state with error.
+{
+	Writer writer;
+	write(writer);
+	if (std::ranges::equal(writer.bytes(), structBytes<S>(shape)))
+		return true;
+	state.SkipWithError(error);
+	return false;
+}
+
+
+template <typename S>
+void structEncodeCodec(benchmark::State& state, Shape shape)
+{
+	const S& value = BSONBench::structInput<S>(shape);
+	const std::string bytes = structBytes<S>(shape);
+	const auto write = [&value](Writer& writer) { Poco::BSON::writeDocument(writer, value); };
+	if (!writesStructBytes<S>(state, shape, write, "writeDocument() does not reproduce the BSON bytes of the struct"))
+		return;
+	Writer writer;
+	for (auto _ : state)
+	{
+		writer.clear();
+		write(writer);
+		benchmark::DoNotOptimize(writer);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+void walkValue(Writer& writer, ElementName name, const Var& value);
+
+
+template <typename S>
+void walkMembers(Writer& writer, const S& members)
+{
+	for (const auto& [name, member]: members)
+		walkValue(writer, name, member);
+}
+
+
+void walkElements(Writer& writer, const std::vector<Var>& elements)
+{
+	ArrayIndex index;
+	for (const Var& element: elements)
+	{
+		walkValue(writer, index.elementName(), element);
+		index.next();
+	}
+}
+
+
+void walkValue(Writer& writer, ElementName name, const Var& value)
+	// The reference for Converter<Var>::write(): appends value with the Writer functions, with the mapping and in the
+	// order of the Converter, for the types of toDocument() only: empty, both struct types, bool, Int32, Int64, double,
+	// std::string, Poco::Timestamp, Poco::UUID and std::vector<Var>.
+{
+	if (value.isEmpty())
+	{
+		writer.appendNull(name);
+	}
+	else if (const auto* pOrdered = value.extractIf<Poco::OrderedDynamicStruct>(); pOrdered != nullptr)
+	{
+		const std::size_t start = writer.beginDocument(name);
+		walkMembers(writer, *pOrdered);
+		writer.endDocument(start);
+	}
+	else if (const auto* pString = value.extractIf<std::string>(); pString != nullptr)
+	{
+		writer.appendString(name, *pString);
+	}
+	else if (const auto* pInt32 = value.extractIf<Poco::Int32>(); pInt32 != nullptr)
+	{
+		writer.appendInt32(name, *pInt32);
+	}
+	else if (const auto* pLong = value.extractIf<long>(); pLong != nullptr)
+	{
+		writer.appendInt64(name, *pLong);
+	}
+	else if (const auto* pLongLong = value.extractIf<long long>(); pLongLong != nullptr)
+	{
+		writer.appendInt64(name, *pLongLong);
+	}
+	else if (const auto* pDouble = value.extractIf<double>(); pDouble != nullptr)
+	{
+		writer.appendDouble(name, *pDouble);
+	}
+	else if (const auto* pBool = value.extractIf<bool>(); pBool != nullptr)
+	{
+		writer.appendBool(name, *pBool);
+	}
+	else if (const auto* pSorted = value.extractIf<Poco::DynamicStruct>(); pSorted != nullptr)
+	{
+		const std::size_t start = writer.beginDocument(name);
+		walkMembers(writer, *pSorted);
+		writer.endDocument(start);
+	}
+	else if (const auto* pElements = value.extractIf<std::vector<Var>>(); pElements != nullptr)
+	{
+		const std::size_t start = writer.beginArray(name);
+		walkElements(writer, *pElements);
+		writer.endDocument(start);
+	}
+	else if (const auto* pTimestamp = value.extractIf<Poco::Timestamp>(); pTimestamp != nullptr)
+	{
+		writer.appendDateTime(name, *pTimestamp);
+	}
+	else if (const auto* pUUID = value.extractIf<Poco::UUID>(); pUUID != nullptr)
+	{
+		writer.appendUUID(name, *pUUID);
+	}
+	else
+	{
+		throw Poco::BadCastException("The walker does not write " + value.typeName());
+	}
+}
+
+
+template <typename S>
+void structEncodeWalker(benchmark::State& state, Shape shape)
+{
+	const S& value = BSONBench::structInput<S>(shape);
+	const std::string bytes = structBytes<S>(shape);
+	const auto walk = [&value](Writer& writer)
+	{
+		const std::size_t start = writer.beginDocument();
+		walkMembers(writer, value);
+		writer.endDocument(start);
+	};
+	if (!writesStructBytes<S>(state, shape, walk, "the walker does not reproduce the BSON bytes of the struct"))
+		return;
+	Writer writer;
+	for (auto _ : state)
+	{
+		writer.clear();
+		walk(writer);
+		benchmark::DoNotOptimize(writer);
+	}
+	setBytesProcessed(state, bytes.size());
+}
+
+
+template <typename S>
+void structDecodeCodec(benchmark::State& state, Shape shape)
+{
+	const std::string& bytes = BSONBench::bytesInput(shape);
+	const DocumentView view{std::span<const char>(bytes)};
+	S check;
+	Poco::BSON::decode(view, check);
+	const auto write = [&check](Writer& writer) { Poco::BSON::writeDocument(writer, check); };
+	if (!writesStructBytes<S>(state, shape, write, "the decoded struct does not reproduce its BSON bytes"))
+		return;
+	for (auto _ : state)
+	{
+		S value;
+		Poco::BSON::decode(view, value);
 		benchmark::DoNotOptimize(value);
 	}
 	setBytesProcessed(state, bytes.size());
@@ -932,6 +1106,12 @@ void registerStructBenchmarks(const std::string& kind)
 		benchmark::RegisterBenchmark(("BSONStructEncode_Base_" + name).c_str(), [shape](benchmark::State& state) { structEncode<S>(state, shape); })
 			->Unit(benchmark::kMicrosecond);
 		benchmark::RegisterBenchmark(("BSONStructDecode_Base_" + name).c_str(), [shape](benchmark::State& state) { structDecode<S>(state, shape); })
+			->Unit(benchmark::kMicrosecond);
+		benchmark::RegisterBenchmark(("BSONStructEncode_Codec_" + name).c_str(), [shape](benchmark::State& state) { structEncodeCodec<S>(state, shape); })
+			->Unit(benchmark::kMicrosecond);
+		benchmark::RegisterBenchmark(("BSONStructEncode_Walker_" + name).c_str(), [shape](benchmark::State& state) { structEncodeWalker<S>(state, shape); })
+			->Unit(benchmark::kMicrosecond);
+		benchmark::RegisterBenchmark(("BSONStructDecode_Codec_" + name).c_str(), [shape](benchmark::State& state) { structDecodeCodec<S>(state, shape); })
 			->Unit(benchmark::kMicrosecond);
 	}
 	benchmark::RegisterBenchmark(("BSONStructLoopback_Base_" + kind + "Insert1000").c_str(), structLoopbackInsert<S>)

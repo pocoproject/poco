@@ -353,6 +353,11 @@ Breaking Changes:
   icompare(str, pos, n, ptr). See the release notes.
 - GH #5751 The BSON value classes of Poco::MongoDB (Binary, ObjectId, BSONTimestamp and others) are
   aliases of classes of the new BSON component, and PocoMongoDB links PocoBSON. See the release notes.
+- GH #5751 An application's Poco::Dynamic::VarHolderImpl specialization of a BSON value class
+  (Poco::BSON::ObjectId, Binary, Decimal128, BSONTimestamp, RegularExpression, JavaScriptCode,
+  MinKey and MaxKey, also through the Poco::MongoDB names) no longer compiles: Poco/BSON/VarHolder.h
+  defines these specializations. Code that puts a BSON value class into a Var includes that header,
+  or Poco/BSON/Encode.h or Poco/BSON/Decode.h, which include it.
 - GH #5540 The build option POCO_NET_NO_IPv6 is removed; Net did not compile with it, and defining
   it is a compile error. Net requires IPv6 support from the platform: POCO_HAVE_IPv6 is 1 on all
   platforms, defined in Poco/Config.h and exported by the CMake target Poco::Foundation, and
@@ -459,6 +464,8 @@ Breaking Changes:
   the version in one line, and a LF after every CR. See the release notes.
 - GH #5973 Poco::Redis::PooledConnection cannot be copied; it has a move constructor. A copy
   returned the client to the pool a second time, and two borrowers then got the same connection.
+- GH #5751 Poco::MongoDB::BSONReader and BSONWriter are removed; Poco::BSON::DocumentView,
+  Poco::BSON::Writer, the BSON builder and Poco::BSON::decode() replace them.
 
 Security Fixes:
 
@@ -631,6 +638,12 @@ Features:
   TCPReactorServerConnection has send() and sendFile(), which keep what a non-blocking socket does
   not take, and SocketImpl::sendFile() works on a non-blocking socket that is not secure. See
   the release notes.
+- GH #5751 Poco::BSON writes a Poco::Dynamic::Var as the value it holds, and DynamicStruct and
+  OrderedDynamicStruct as documents; decode() reads a document into either struct, without
+  Poco::MongoDB::Document. Poco::Dynamic::Var::extractIf<T>() returns a pointer to the value, or
+  nullptr if the Var holds another type. A Var holding a BSON value class converts to a string,
+  its canonical Extended JSON v2 text, so toString() of a decoded struct gives JSON; two such Vars
+  of one class compare by that text. See the BSON Literals page, section Dynamic Values.
 
 New Components:
 

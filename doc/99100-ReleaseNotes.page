@@ -230,6 +230,14 @@ members are removed. The breaking changes below say what to write instead.
   - <*Poco::MongoDB::ReplicaSet::Config*> has the members <*username*>, <*password*>,
     <*authSource*> and <*authMechanism*>, with which a <*ReplicaSet*> authenticates the connections
     that it returns. A URI sets them.
+  - GH #5751 <*BSON*>: a <*Poco::Dynamic::Var*> is written as the value it holds, and
+    <*Poco::DynamicStruct*> and <*Poco::OrderedDynamicStruct*> as documents, by
+    <*writeDocument()*>, literals and the builder; <*decode()*> reads a document into either
+    struct, without <*Poco::MongoDB::Document*>. <*Poco::Dynamic::Var::extractIf<T>()*> returns
+    a pointer to the value, or <*nullptr*> if the <*Var*> holds another type. A <*Var*> holding a
+    BSON value class converts to a string, its canonical Extended JSON v2 text, so <*toString()*>
+    of a decoded struct gives JSON; two such <*Var*> objects of one class compare by that text. See
+    the BSON Literals page, section Dynamic Values.
   - GH #5752 <*Foundation*>, <*JSON*>: <*Poco::Dynamic::Var*> has <*Var(std::string_view)*>,
     <*emplace<T>()*>, <*extract<T>()*> for writing, <*isLocal()*>, <*appendJSON()*>, the
     operators <*%*>, <*%=*> and <*<=>*>, comparison and arithmetic with an enumeration, a
@@ -427,6 +435,12 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5751 The BSON value classes of <*Poco::MongoDB*> (<*Binary*>, <*ObjectId*>, <*BSONTimestamp*>
     and others) are aliases of <*Poco::BSON*> classes: code that forward-declares them includes the
     header, and link lines that name POCO libraries add <*PocoBSON*>.
+  - GH #5751 An application's <*Poco::Dynamic::VarHolderImpl*> specialization of a BSON value
+    class (<*Poco::BSON::ObjectId*>, <*Binary*>, <*Decimal128*>, <*BSONTimestamp*>,
+    <*RegularExpression*>, <*JavaScriptCode*>, <*MinKey*> and <*MaxKey*>, also through the
+    <*Poco::MongoDB*> names) no longer compiles: <*Poco/BSON/VarHolder.h*> defines these
+    specializations. Code that puts a BSON value class into a <*Var*> includes that header, or
+    <*Poco/BSON/Encode.h*> or <*Poco/BSON/Decode.h*>, which include it.
   - GH #5751 <*Poco::BSON::ObjectId*> has no default constructor; <*BSONTimestamp::inc*> is
     <*Poco::UInt32*>.
   - GH #5751 <*Poco::MongoDB::OpMsgMessage*> and <*Connection*>:
@@ -567,6 +581,9 @@ members are removed. The breaking changes below say what to write instead.
     - <*toString()*> and <*toStringWithCredentials()*> throw <*InvalidArgumentException*> for tags
       that a URI cannot express: a value that is not a string or contains <*,*>, or a name that
       contains <*,*> or <*:*>.
+  - GH #5751 <*Poco::MongoDB::BSONReader*> and <*BSONWriter*> are removed;
+    <*Poco::BSON::DocumentView*>, <*Poco::BSON::Writer*>, the BSON builder and
+    <*Poco::BSON::decode()*> replace them.
   - GH #5884 <*Poco::Net::IPAddress*> and <*Poco::Net::SocketAddress*> hold the address in the object.
     The classes <*Poco::Net::Impl::IPAddressImpl*>, <*SocketAddressImpl*>, <*IPv4SocketAddressImpl*>
     and <*IPv6SocketAddressImpl*> are removed, and the remaining classes of <*Poco::Net::Impl*> are
