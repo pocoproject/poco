@@ -17,6 +17,7 @@
 #include <typeinfo>
 #include <chrono>
 #include <thread>
+#include <type_traits>
 
 
 namespace CppUnit {
@@ -164,9 +165,8 @@ protected:
 								   long data2LineNumber = CppUnitException::CPPUNIT_UNKNOWNLINENUMBER,
 								   const std::string& fileName = CppUnitException::CPPUNIT_UNKNOWNFILENAME);
 
-	template <typename T1, typename T2,
-		typename = std::enable_if_t<std::is_arithmetic_v<T1>, T1>,
-		typename = std::enable_if_t<std::is_arithmetic_v<T2>, T2>>
+	template <typename T1, typename T2>
+		requires std::is_arithmetic_v<T1> && std::is_arithmetic_v<T2>
 	void assertEquals(T1 expected,
 					  T2 actual,
 					  long lineNumber = CppUnitException::CPPUNIT_UNKNOWNLINENUMBER,
@@ -209,9 +209,8 @@ protected:
 					  long lineNumber = CppUnitException::CPPUNIT_UNKNOWNLINENUMBER,
 					  const std::string& fileName = CppUnitException::CPPUNIT_UNKNOWNFILENAME);
 
-	template <typename T1, typename T2,
-		typename = std::enable_if_t<std::is_arithmetic_v<T1>, T1>,
-		typename = std::enable_if_t<std::is_arithmetic_v<T2>, T2>>
+	template <typename T1, typename T2>
+		requires std::is_arithmetic_v<T1> && std::is_arithmetic_v<T2>
 	std::string notEqualsMessage(T1 expected, T2 actual)
 	{
 		return "expected: " + std::to_string(expected) + " but was: " + std::to_string(actual);

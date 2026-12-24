@@ -24,6 +24,7 @@
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/IPAddress.h"
 #include "Poco/Net/SocketImpl.h"
+#include "Poco/Net/StreamSocketImpl.h"
 #include "Poco/Net/TCPServerConnection.h"
 #include "Poco/Net/TCPServerConnectionFactory.h"
 #include "Poco/Net/TCPServer.h"
@@ -68,6 +69,7 @@ using Poco::Net::DatagramSocket;
 using Poco::Net::SocketAddress;
 using Poco::Net::IPAddress;
 using Poco::Net::SocketImpl;
+using Poco::Net::StreamSocketImpl;
 using Poco::Net::NetException;
 using Poco::Net::ConnectionAbortedException;
 using Poco::Net::ConnectionRefusedException;
@@ -325,6 +327,34 @@ namespace
 	{
 		return true;
 	}
+
+	class ImplChecker: public Socket
+		/// Makes the protected templates of Socket callable from the tests.
+	{
+	public:
+		using Socket::checkImpl;
+		using Socket::moveChecked;
+
+		ImplChecker() = delete;
+	};
+
+	class PrivatelyDerivedImpl: private SocketImpl
+	{
+	};
+
+	template <typename T>
+	concept IsCheckedImpl = requires (const Socket& socket) { ImplChecker::checkImpl<T>(socket); };
+
+	static_assert(IsCheckedImpl<StreamSocketImpl>);
+	static_assert(!IsCheckedImpl<StreamSocket>);
+	static_assert(!IsCheckedImpl<PrivatelyDerivedImpl>);
+
+	template <typename T>
+	concept IsMovedImpl = requires (Socket&& socket) { ImplChecker::moveChecked<T>(std::move(socket)); };
+
+	static_assert(IsMovedImpl<StreamSocketImpl>);
+	static_assert(!IsMovedImpl<StreamSocket>);
+	static_assert(!IsMovedImpl<PrivatelyDerivedImpl>);
 
 	[[nodiscard]] bool echoes(StreamSocket& client, StreamSocket& peer)
 		/// Returns true if a byte sent on each end arrives at the other end.

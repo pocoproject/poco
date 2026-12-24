@@ -25,6 +25,7 @@
 #include "Poco/NObserver.h"
 #include "Poco/Thread.h"
 #include "Poco/SharedPtr.h"
+#include <concepts>
 
 
 using Poco::Net::Socket;
@@ -41,7 +42,7 @@ using Poco::Thread;
 namespace Poco::Net {
 
 
-template <class SR>
+template <std::derived_from<SocketReactor> SR>
 class ParallelSocketReactor: public SR
 {
 public:

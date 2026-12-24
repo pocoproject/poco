@@ -31,6 +31,7 @@
 #include "Poco/BSON/Writer.h"
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -48,6 +49,11 @@ namespace Poco::BSON {
 
 namespace Impl {
 	// Used by the inline functions of the BSON headers: no part of the public interface.
+
+
+template <typename... S>
+concept IsNameList = (sizeof...(S) > 0) && (std::convertible_to<const S&, std::string_view> && ...);
+	/// The names that except() and only() take: at least one, each convertible to std::string_view.
 
 
 template <typename T>
@@ -154,11 +160,13 @@ private:
 
 
 template <typename... S>
+	requires Impl::IsNameList<S...>
 [[nodiscard]] NameFilter<sizeof...(S)> except(const S&... names);
 	/// Returns the filter that selects every member but those named names. The filter refers to
 	/// names, which must outlive it.
 
 template <typename... S>
+	requires Impl::IsNameList<S...>
 [[nodiscard]] NameFilter<sizeof...(S)> only(const S&... names);
 	/// Returns the filter that selects only the members named names. The filter refers to names,
 	/// which must outlive it.
@@ -350,6 +358,7 @@ private:
 
 
 template <typename R, typename P>
+	requires IsProjection<R, P>
 [[nodiscard]] Impl::MappedRange<R, P> arrayOf(R&& range, P&& projection);
 	/// The array of std::invoke(projection, element) for the elements of range, written when the
 	/// value is written. range and projection are stored as forwarded: lvalues by reference,
@@ -397,19 +406,17 @@ inline bool NameFilter<N>::selects(std::string_view name) const noexcept
 
 
 template <typename... S>
+	requires Impl::IsNameList<S...>
 NameFilter<sizeof...(S)> except(const S&... names)
 {
-	static_assert(sizeof...(S) > 0 && (std::is_convertible_v<const S&, std::string_view> && ...),
-		"except() requires at least one name convertible to std::string_view");
 	return NameFilter<sizeof...(S)>({std::string_view(names)...}, NameFilter<sizeof...(S)>::Selection::EXCEPT);
 }
 
 
 template <typename... S>
+	requires Impl::IsNameList<S...>
 NameFilter<sizeof...(S)> only(const S&... names)
 {
-	static_assert(sizeof...(S) > 0 && (std::is_convertible_v<const S&, std::string_view> && ...),
-		"only() requires at least one name convertible to std::string_view");
 	return NameFilter<sizeof...(S)>({std::string_view(names)...}, NameFilter<sizeof...(S)>::Selection::ONLY);
 }
 
@@ -954,9 +961,9 @@ inline WritingFlag::~WritingFlag()
 
 
 template <typename R, typename P>
+	requires IsProjection<R, P>
 Impl::MappedRange<R, P> arrayOf(R&& range, P&& projection)
 {
-	static_assert(IsProjection<R, P>, "arrayOf() requires an input range and a projection of its elements to array elements");
 	return {std::forward<R>(range), std::forward<P>(projection)};
 }
 

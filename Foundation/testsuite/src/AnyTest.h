@@ -36,6 +36,7 @@ public:
 	void testAnyCastToReference();
 
 	void testAnyPointer();
+	void testNullPtrTypes();
 	void testAnyInt();
 	void testAnyComplexType();
 	void testAnyVector();

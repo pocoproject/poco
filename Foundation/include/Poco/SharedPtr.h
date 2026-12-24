@@ -22,6 +22,7 @@
 #include "Poco/Exception.h"
 #include "Poco/AtomicCounter.h"
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 
 
@@ -134,6 +135,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr(const SharedPtr<Other, RC, OtherRP>& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(const_cast<Other*>(ptr.get()))
@@ -182,6 +184,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr& assign(const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		if (ptr.get() != _ptr)
@@ -208,6 +211,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	void reset(const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		assign<Other, OtherRP>(ptr);
@@ -231,6 +235,7 @@ public:
 	}
 
 	template <class Other, class OtherRP>
+		requires std::convertible_to<Other*, C*>
 	SharedPtr& operator = (const SharedPtr<Other, RC, OtherRP>& ptr)
 	{
 		return assign<Other>(ptr);

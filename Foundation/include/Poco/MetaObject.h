@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Exception.h"
 #include "Poco/SingletonHolder.h"
+#include <concepts>
 #include <set>
 
 
@@ -138,6 +139,7 @@ public:
 
 	[[nodiscard]] B* create() const override
 	{
+		static_assert(std::derived_from<C, B>, "MetaObject requires a class that derives publicly from B");
 		return new C;
 	}
 
@@ -178,6 +180,7 @@ public:
 
 	[[nodiscard]] B& instance() const override
 	{
+		static_assert(std::derived_from<C, B>, "MetaSingleton requires a class that derives publicly from B");
 		return *_object.get();
 	}
 

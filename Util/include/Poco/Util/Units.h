@@ -351,8 +351,7 @@ namespace Internal
 		/// specialize this template.
 		/// The default implementation falls through to Convert2.
 	{
-		/// If this fails, then T1 is not Convertible to T2:
-		poco_static_assert ((Convertible<T1,T2>::Value));
+		static_assert(Convertible<T1,T2>::Value, "Convert requires a unit T1 that is convertible to T2");
 
 		template <typename V>
 		static V fn(const V& v)

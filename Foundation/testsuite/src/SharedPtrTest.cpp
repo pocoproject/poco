@@ -13,10 +13,13 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Exception.h"
+#include <concepts>
+#include <type_traits>
 #include <utility>
 
 
 using Poco::SharedPtr;
+using Poco::ReferenceCounter;
 using Poco::NullPointerException;
 
 
@@ -129,6 +132,127 @@ namespace
 	int Node::count()
 	{
 		return _count;
+	}
+
+	class OtherBase
+	{
+	public:
+		virtual ~OtherBase() = default;
+	};
+
+	class DerivedFromTwo: public OtherBase, public TestObject
+		/// Its TestObject does not begin at the address of the object.
+	{
+	public:
+		DerivedFromTwo();
+	};
+
+
+	DerivedFromTwo::DerivedFromTwo(): TestObject("two bases")
+	{
+	}
+
+
+	class PrivatelyDerived: private TestObject
+	{
+	};
+
+	class Unrelated
+	{
+	};
+
+	class CountingReleasePolicy
+		/// Deletes the object and counts the released objects.
+	{
+	public:
+		static void release(TestObject* pObject) noexcept;
+
+		[[nodiscard]] static int count();
+
+	private:
+		static int _count;
+	};
+
+	int CountingReleasePolicy::_count = 0;
+
+
+	void CountingReleasePolicy::release(TestObject* pObject) noexcept
+	{
+		delete pObject;
+		++_count;
+	}
+
+
+	int CountingReleasePolicy::count()
+	{
+		return _count;
+	}
+
+
+	class ForwardDeclared;
+
+	class ForwardOwner
+		/// Has a member that points to a class that is not defined yet.
+	{
+	public:
+		ForwardOwner();
+		ForwardOwner(const ForwardOwner&) = delete;
+		ForwardOwner(ForwardOwner&&) = delete;
+		~ForwardOwner();
+
+		ForwardOwner& operator = (const ForwardOwner&) = delete;
+		ForwardOwner& operator = (ForwardOwner&&) = delete;
+
+		[[nodiscard]] const SharedPtr<ForwardDeclared>& object() const;
+
+	private:
+		SharedPtr<ForwardDeclared> _pObject;
+	};
+
+	class ForwardDeclared: public TestObject
+	{
+	public:
+		ForwardDeclared();
+	};
+
+
+	ForwardDeclared::ForwardDeclared(): TestObject("forward declared")
+	{
+	}
+
+
+	ForwardOwner::ForwardOwner(): _pObject(new ForwardDeclared)
+	{
+	}
+
+
+	ForwardOwner::~ForwardOwner() = default;
+
+
+	const SharedPtr<ForwardDeclared>& ForwardOwner::object() const
+	{
+		return _pObject;
+	}
+
+
+	template <typename P, typename Q>
+	concept AcceptsInAssign = requires (P& target, const Q& source) { target.assign(source); };
+		/// The member function assign() of P accepts a Q.
+
+	template <typename P, typename Q>
+	concept AcceptsInReset = requires (P& target, const Q& source) { target.reset(source); };
+		/// The member function reset() of P accepts a Q.
+
+
+	[[nodiscard]] bool selectsBase(SharedPtr<TestObject>)
+	{
+		return true;
+	}
+
+
+	[[nodiscard]] bool selectsBase(SharedPtr<Unrelated>)
+	{
+		return false;
 	}
 }
 
@@ -294,6 +418,163 @@ void SharedPtrTest::testMoveAssignFromOwnedPointer()
 }
 
 
+void SharedPtrTest::testConvertsFromDerivedOnly()
+{
+	using CountingPtr = SharedPtr<TestObject, ReferenceCounter, CountingReleasePolicy>;
+
+	static_assert(std::convertible_to<SharedPtr<DerivedObject>, SharedPtr<TestObject>>);
+	static_assert(std::convertible_to<SharedPtr<DerivedObject>, CountingPtr>);
+	static_assert(std::convertible_to<SharedPtr<DerivedFromTwo>, SharedPtr<TestObject>>);
+	static_assert(!std::convertible_to<SharedPtr<Unrelated>, SharedPtr<TestObject>>);
+	static_assert(!std::convertible_to<SharedPtr<Unrelated>, CountingPtr>);
+	static_assert(!std::convertible_to<SharedPtr<PrivatelyDerived>, SharedPtr<TestObject>>);
+	static_assert(!std::convertible_to<SharedPtr<TestObject>, SharedPtr<DerivedObject>>);
+
+	// std::assignable_from is false also without the constraint: it requires a common reference.
+	static_assert(std::is_assignable_v<SharedPtr<TestObject>&, SharedPtr<DerivedObject>>);
+	static_assert(!std::is_assignable_v<SharedPtr<TestObject>&, SharedPtr<Unrelated>>);
+	static_assert(!std::is_assignable_v<SharedPtr<TestObject>&, SharedPtr<PrivatelyDerived>>);
+
+	static_assert(AcceptsInAssign<SharedPtr<TestObject>, SharedPtr<DerivedObject>>);
+	static_assert(!AcceptsInAssign<SharedPtr<TestObject>, SharedPtr<Unrelated>>);
+	static_assert(!AcceptsInAssign<SharedPtr<TestObject>, SharedPtr<PrivatelyDerived>>);
+
+	static_assert(AcceptsInReset<SharedPtr<TestObject>, SharedPtr<DerivedObject>>);
+	static_assert(!AcceptsInReset<SharedPtr<TestObject>, SharedPtr<Unrelated>>);
+	static_assert(!AcceptsInReset<SharedPtr<TestObject>, SharedPtr<PrivatelyDerived>>);
+
+	assertTrue (selectsBase(SharedPtr<DerivedObject>(new DerivedObject("test", 1))));
+	assertTrue (!selectsBase(SharedPtr<Unrelated>(new Unrelated)));
+	assertTrue (TestObject::count() == 0);
+}
+
+
+void SharedPtrTest::testDerivedToBase()
+{
+	{
+		const SharedPtr<DerivedObject> derived = new DerivedObject("derived", 1);
+		const SharedPtr<TestObject> constructed = derived;
+		assertTrue (constructed == derived.get());
+		assertTrue (constructed != nullptr);
+		assertTrue (derived.referenceCount() == 2);
+
+		SharedPtr<TestObject> assigned = new TestObject("assigned");
+		assigned = derived;
+		assertTrue (assigned == constructed);
+		assertTrue (derived.referenceCount() == 3);
+
+		SharedPtr<TestObject> other = new TestObject("other");
+		other.assign(derived);
+		assertTrue (other == derived.get());
+		assertTrue (derived.referenceCount() == 4);
+
+		other = new TestObject("other");
+		assertTrue (other != derived.get());
+		assertTrue (other.referenceCount() == 1);
+		assertTrue (derived.referenceCount() == 3);
+
+		other.reset(derived);
+		assertTrue (other == derived.get());
+		assertTrue (derived.referenceCount() == 4);
+		assertTrue (TestObject::count() == 1);
+
+		other = nullptr;
+		assertTrue (other.isNull());
+		assertTrue (derived.referenceCount() == 3);
+
+		other = SharedPtr<DerivedObject>(new DerivedObject("other", 2));
+		assertTrue (other.referenceCount() == 1);
+		assertTrue (TestObject::count() == 2);
+
+		const SharedPtr<TestObject> fromTemporary = SharedPtr<DerivedObject>(new DerivedObject("temporary", 3));
+		assertTrue (fromTemporary.referenceCount() == 1);
+
+		const SharedPtr<TestObject> fromEmpty = SharedPtr<DerivedObject>();
+		assertTrue (fromEmpty.isNull());
+		assertTrue (fromEmpty.referenceCount() == 0);
+	}
+	assertTrue (TestObject::count() == 0);
+}
+
+
+void SharedPtrTest::testDerivedToSecondBase()
+{
+	{
+		SharedPtr<DerivedFromTwo> derived = new DerivedFromTwo;
+		const SharedPtr<TestObject> constructed = derived;
+		SharedPtr<TestObject> assigned;
+		assigned = derived;
+		assertTrue (static_cast<const void*>(constructed.get()) != static_cast<const void*>(derived.get()));
+		assertTrue (constructed == derived.get());
+		assertTrue (assigned == derived.get());
+		assertTrue (constructed.referenceCount() == 3);
+
+		derived = nullptr;
+		assigned = nullptr;
+		assertTrue (constructed.referenceCount() == 1);
+		assertTrue (TestObject::count() == 1);
+	}
+	assertTrue (TestObject::count() == 0);
+}
+
+
+void SharedPtrTest::testOtherReleasePolicy()
+{
+	using CountingPtr = SharedPtr<TestObject, ReferenceCounter, CountingReleasePolicy>;
+
+	const int released = CountingReleasePolicy::count();
+	{
+		SharedPtr<DerivedObject> derived = new DerivedObject("derived", 1);
+		const CountingPtr constructed = derived;
+		CountingPtr assigned = new TestObject("assigned");
+		assigned = derived;
+		assertTrue (CountingReleasePolicy::count() == released + 1);
+		assertTrue (constructed == derived.get());
+		assertTrue (assigned == derived.get());
+		assertTrue (derived.referenceCount() == 3);
+
+		derived = nullptr;
+		assertTrue (constructed.referenceCount() == 2);
+		assertTrue (TestObject::count() == 1);
+	}
+	assertTrue (CountingReleasePolicy::count() == released + 2);
+	assertTrue (TestObject::count() == 0);
+}
+
+
+void SharedPtrTest::testCastReferenceCount()
+{
+	{
+		SharedPtr<TestObject> base = new DerivedObject("derived", 1);
+		const SharedPtr<DerivedObject> derived = base.cast<DerivedObject>();
+		assertTrue (base == derived.get());
+		assertTrue (base.referenceCount() == 2);
+
+		const SharedPtr<DerivedObject> unsafe = base.unsafeCast<DerivedObject>();
+		assertTrue (base == unsafe.get());
+		assertTrue (base.referenceCount() == 3);
+
+		base = new TestObject("base");
+		assertTrue (base.cast<DerivedObject>().isNull());
+		assertTrue (base.referenceCount() == 1);
+		assertTrue (derived.referenceCount() == 2);
+	}
+	assertTrue (TestObject::count() == 0);
+}
+
+
+void SharedPtrTest::testForwardDeclared()
+{
+	{
+		const ForwardOwner owner;
+		assertTrue (owner.object().referenceCount() == 1);
+		const SharedPtr<TestObject> base = owner.object();
+		assertTrue (base.referenceCount() == 2);
+	}
+	assertTrue (TestObject::count() == 0);
+}
+
+
 void SharedPtrTest::setUp()
 {
 }
@@ -313,6 +594,12 @@ CppUnit::Test* SharedPtrTest::suite()
 	CppUnit_addTest(pSuite, SharedPtrTest, testExplicitCast);
 	CppUnit_addTest(pSuite, SharedPtrTest, testSelfMoveAssign);
 	CppUnit_addTest(pSuite, SharedPtrTest, testMoveAssignFromOwnedPointer);
+	CppUnit_addTest(pSuite, SharedPtrTest, testConvertsFromDerivedOnly);
+	CppUnit_addTest(pSuite, SharedPtrTest, testDerivedToBase);
+	CppUnit_addTest(pSuite, SharedPtrTest, testDerivedToSecondBase);
+	CppUnit_addTest(pSuite, SharedPtrTest, testOtherReleasePolicy);
+	CppUnit_addTest(pSuite, SharedPtrTest, testCastReferenceCount);
+	CppUnit_addTest(pSuite, SharedPtrTest, testForwardDeclared);
 
 	return pSuite;
 }

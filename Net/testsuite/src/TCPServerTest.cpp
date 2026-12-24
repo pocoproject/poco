@@ -30,6 +30,7 @@
 #include <chrono>
 #include <cstddef>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -77,6 +78,23 @@ namespace
 
 				std::cerr << "EchoConnection: " << exc.displayText() << std::endl;
 			}
+		}
+	};
+
+	class PrivateConnection: public EchoConnection
+		/// Only its factory creates it. The class is incomplete where it
+		/// names and instantiates the factory.
+	{
+		friend class TCPServerConnectionFactoryImpl<PrivateConnection>;
+
+	public:
+		class Factory: public TCPServerConnectionFactoryImpl<PrivateConnection>
+		{
+		};
+
+	private:
+		explicit PrivateConnection(const StreamSocket& s): EchoConnection(s)
+		{
 		}
 	};
 
@@ -286,6 +304,14 @@ TCPServerTest::TCPServerTest(const std::string& name): CppUnit::TestCase(name)
 
 TCPServerTest::~TCPServerTest()
 {
+}
+
+
+void TCPServerTest::testFactoryInClass()
+{
+	PrivateConnection::Factory factory;
+	std::unique_ptr<TCPServerConnection> pConnection(factory.createConnection(StreamSocket()));
+	assertTrue (pConnection != nullptr);
 }
 
 
@@ -642,6 +668,7 @@ CppUnit::Test* TCPServerTest::suite()
 {
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("TCPServerTest");
 
+	CppUnit_addTest(pSuite, TCPServerTest, testFactoryInClass);
 	CppUnit_addTest(pSuite, TCPServerTest, testOneConnection);
 	CppUnit_addTest(pSuite, TCPServerTest, testTwoConnections);
 	CppUnit_addTest(pSuite, TCPServerTest, testMultiConnections);

@@ -23,7 +23,7 @@ using Poco::UInt64;
 
 
 template <typename T>
-concept FormatHexAcceptsBool = requires(T value) { Poco::NumberFormatter::formatHex(value, true); };
+concept IsAcceptedByFormatHexWithBool = requires(T value) { Poco::NumberFormatter::formatHex(value, true); };
 
 
 NumberFormatterTest::NumberFormatterTest(const std::string& name): CppUnit::TestCase(name)
@@ -180,10 +180,10 @@ void NumberFormatterTest::testFormatHex()
 #endif
 
 	// formatHex(value, true) must not compile: it would format with a width of 1 and no prefix.
-	static_assert(!FormatHexAcceptsBool<int>);
-	static_assert(!FormatHexAcceptsBool<unsigned>);
-	static_assert(!FormatHexAcceptsBool<Int64>);
-	static_assert(!FormatHexAcceptsBool<UInt64>);
+	static_assert(!IsAcceptedByFormatHexWithBool<int>);
+	static_assert(!IsAcceptedByFormatHexWithBool<unsigned>);
+	static_assert(!IsAcceptedByFormatHexWithBool<Int64>);
+	static_assert(!IsAcceptedByFormatHexWithBool<UInt64>);
 
 	assertTrue (NumberFormatter::formatHex(0x12, Opt::HEX_PREFIX) == "0x12");
 	assertTrue (NumberFormatter::formatHex(0xab, Opt::HEX_PREFIX) == "0xAB");

@@ -47,10 +47,10 @@ public:
 
 	// compile-time shield against misalignment
 #if POCO_OS != POCO_OS_ANDROID
-	poco_static_assert (offsetof(Header, code) == 0x01);
-	poco_static_assert (offsetof(Header, checksum) == 0x02);
-	poco_static_assert (offsetof(Header, id) == 0x04);
-	poco_static_assert (offsetof(Header, seq) == 0x06);
+	static_assert(offsetof(Header, code) == 0x01, "the code must be at offset 1 of the ICMP header");
+	static_assert(offsetof(Header, checksum) == 0x02, "the checksum must be at offset 2 of the ICMP header");
+	static_assert(offsetof(Header, id) == 0x04, "the id must be at offset 4 of the ICMP header");
+	static_assert(offsetof(Header, seq) == 0x06, "the seq must be at offset 6 of the ICMP header");
 #endif
 
 #if defined(MINGW) || defined(__MINGW32__) || defined(__MINGW64__)

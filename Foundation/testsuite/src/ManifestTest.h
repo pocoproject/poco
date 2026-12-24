@@ -24,6 +24,7 @@ public:
 	ManifestTest(const std::string& name);
 	~ManifestTest() override;
 
+	void testMetaObjectInClass();
 	void testManifest();
 
 	void setUp() override;

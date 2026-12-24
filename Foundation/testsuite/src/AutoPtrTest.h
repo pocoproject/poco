@@ -29,6 +29,11 @@ public:
 	void testMakeAuto();
 	void testSelfMoveAssign();
 	void testMoveAssignFromOwnedPointer();
+	void testConvertsFromDerivedOnly();
+	void testDerivedToBase();
+	void testDerivedToSecondBase();
+	void testCast();
+	void testForwardDeclared();
 
 	void setUp() override;
 	void tearDown() override;

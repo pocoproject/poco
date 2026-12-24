@@ -20,13 +20,14 @@
 
 #include "Poco/Foundation.h"
 #include "Poco/DigestEngine.h"
+#include <concepts>
 #include <cstring>
 
 
 namespace Poco {
 
 
-template <class Engine>
+template <std::derived_from<DigestEngine> Engine>
 class HMACEngine: public DigestEngine
 	/// This class implements the HMAC message
 	/// authentication code algorithm, as specified

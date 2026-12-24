@@ -126,7 +126,7 @@ void extract(const DocumentView& document, T& object);
 	/// document, as extract() of a read pattern fills its targets.
 
 
-template <typename T>
+template <IsExtractTarget T>
 [[nodiscard]] Impl::NamedTarget<T> member(std::string_view name, T& target) noexcept;
 	/// Returns the argument of a member placeholder of a read pattern: target, of a type that
 	/// satisfies IsExtractTarget, is filled from the first member name. The result refers to name
@@ -755,10 +755,9 @@ void extract(const DocumentView& document, T& object)
 }
 
 
-template <typename T>
+template <IsExtractTarget T>
 Impl::NamedTarget<T> member(std::string_view name, T& target) noexcept
 {
-	static_assert(IsExtractTarget<T>, "member() requires a target that extract() fills: a non-const lvalue of a type that satisfies IsExtractTarget");
 	return {name, target};
 }
 

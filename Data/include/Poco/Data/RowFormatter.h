@@ -22,6 +22,7 @@
 #include "Poco/SharedPtr.h"
 #include "Poco/RefCountedObject.h"
 #include "Poco/Dynamic/Var.h"
+#include <concepts>
 #include <sstream>
 #include <vector>
 
@@ -229,7 +230,7 @@ inline void RowFormatter::setMode(Mode mode)
 namespace Keywords {
 
 
-template <typename T>
+template <std::derived_from<RowFormatter> T>
 inline RowFormatter::Ptr format(const T& formatter)
 	/// Utility function used to pass formatter to the statement.
 {

@@ -38,6 +38,7 @@ public:
 	void testCLOB();
 	void testCLOBStreams();
 	void testLOBVarMove();
+	void testLOBFromString();
 	void testColumnVector();
 	void testColumnVectorBool();
 	void testColumnDeque();
@@ -92,6 +93,7 @@ public:
 	void testArchiveStrategyOpenReleasesStatements();
 	void testBulkModeMixing();
 	void testBulkBindingReset();
+	void testBindingRejectsConst();
 	void testVarExtractByTypeId();
 	void testDateAndTimeAsJSON();
 

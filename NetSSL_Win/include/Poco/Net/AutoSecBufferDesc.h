@@ -33,6 +33,7 @@ namespace Poco::Net {
 
 
 template <int numBufs>
+	requires (numBufs > 0)
 class AutoSecBufferDesc: public SecBufferDesc
 	/// AutoSecBufferDesc is a helper class for automatic initialization and release of SecBuffer objects.
 {
@@ -43,7 +44,6 @@ public:
 		_autoRelease(autoRelease)
 	{
 		poco_check_ptr (_pSec);
-		poco_static_assert (numBufs > 0);
 
 		initBuffers();
 		cBuffers = numBufs;

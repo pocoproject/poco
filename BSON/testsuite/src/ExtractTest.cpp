@@ -201,6 +201,7 @@ template <typename V>
 
 static_assert(memberTakes<int&>());
 static_assert(!memberTakes<int>());
+static_assert(!memberTakes<const int&>());
 
 
 // A read pattern with 42 members in one group.

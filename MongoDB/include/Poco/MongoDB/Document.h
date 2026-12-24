@@ -83,11 +83,17 @@ private:
 };
 
 
-template<typename T>
-concept Decodable = std::same_as<T, double> || std::same_as<T, std::string> || std::same_as<T, std::string_view> ||
+namespace Impl {
+
+
+template <typename T>
+concept IsDecodable = std::same_as<T, double> || std::same_as<T, std::string> || std::same_as<T, std::string_view> ||
 	std::same_as<T, bool> || std::same_as<T, Int32> || std::same_as<T, Int64> || std::same_as<T, Poco::Timestamp> ||
 	std::same_as<T, BSONTimestamp> || std::same_as<T, NullValue> || std::same_as<T, BSON::MinKey> || std::same_as<T, BSON::MaxKey>;
 	/// A type, other than a pointer type, that a Document reads from the bytes of an element.
+
+
+} // namespace Impl
 
 
 class MongoDB_API Document
@@ -145,9 +151,9 @@ public:
 		return addElement(new ConcreteElement<T>(name, value));
 	}
 
-	template<typename T>
-	typename std::enable_if<!std::is_same<typename std::decay<T>::type, const char*>::value, Document&>::type
-	add(std::string&& name, T value)
+	template <typename T>
+		requires (!std::same_as<T, const char*>)
+	Document& add(std::string&& name, T value)
 		/// Creates an element with the given name (moved) and value and
 		/// adds it to the document. Move semantics for efficiency.
 		/// Disabled for const char* to avoid ambiguity.
@@ -352,7 +358,7 @@ private:
 	[[nodiscard]] static std::optional<T> decode(const BSON::ElementView& element);
 		/// Returns the value of element, or no value if element does not have the type of the
 		/// matching Element. A std::string_view refers to the bytes of a string.
-		/// Document.cpp instantiates it for the types of Decodable.
+		/// Document.cpp instantiates it for the types of Impl::IsDecodable.
 
 	template<typename T>
 	using StoredType = std::conditional_t<std::is_same_v<T, std::string_view>, std::string, T>;
@@ -623,7 +629,7 @@ template<typename T>
 std::optional<T> Document::valueOf(const BSON::ElementView& element)
 {
 	// Any other T is a type that no element read from BSON has.
-	if constexpr (Decodable<T>)
+	if constexpr (Impl::IsDecodable<T>)
 		return decode<T>(element);
 	else
 		return std::nullopt;

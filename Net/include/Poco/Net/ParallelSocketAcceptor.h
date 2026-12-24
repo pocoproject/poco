@@ -24,13 +24,14 @@
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Environment.h"
 #include "Poco/SharedPtr.h"
+#include <concepts>
 #include <vector>
 
 
 namespace Poco::Net {
 
 
-template <class ServiceHandler, class SR>
+template <class ServiceHandler, std::derived_from<SocketReactor> SR>
 class ParallelSocketAcceptor
 	/// This class implements the Acceptor part of the Acceptor-Connector design pattern.
 	/// Only the difference from single-threaded version is documented here, For full

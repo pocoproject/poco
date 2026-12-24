@@ -21,6 +21,7 @@
 #include "Poco/Data/Data.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Dynamic/VarHolder.h"
+#include <concepts>
 #include <vector>
 #include <algorithm>
 #include <utility>
@@ -62,15 +63,17 @@ public:
 	{
 	}
 
-	template<typename U = T>
-	LOB(const std::enable_if_t<std::is_same_v<T, U> && std::is_same_v<U, char>, std::string>& content):
+	template <typename U = T>
+		requires (std::same_as<T, U> && std::same_as<U, char>)
+	LOB(const std::string& content):
 		_pContent(new std::vector<T>(content.begin(), content.end()))
 		/// Creates a LOB from a string.
 	{
 	}
 
-	template<typename U = T>
-	LOB(const std::enable_if_t<std::is_same_v<T, U> && std::is_same_v<U, wchar_t>, std::wstring>& content):
+	template <typename U = T>
+		requires (std::same_as<T, U> && std::same_as<U, wchar_t>)
+	LOB(const std::wstring& content):
 		_pContent(new std::vector<T>(content.begin(), content.end()))
 		/// Creates a LOB from a string.
 	{

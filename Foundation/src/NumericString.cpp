@@ -35,7 +35,8 @@
 #include "double-to-string.cc"
 #endif // !POCO_HAS_FLOAT_CHARCONV
 // --- double conversion ---
-poco_static_assert(POCO_MAX_FLT_STRING_LEN == double_conversion::kMaxSignificantDecimalDigits);
+static_assert(POCO_MAX_FLT_STRING_LEN == double_conversion::kMaxSignificantDecimalDigits,
+	"POCO_MAX_FLT_STRING_LEN must equal the limit of double_conversion");
 
 #include "Poco/String.h"
 #include <algorithm>

@@ -22,12 +22,13 @@
 #include "Poco/DigestEngine.h"
 #include "Poco/ByteOrder.h"
 #include <algorithm>
+#include <concepts>
 
 
 namespace Poco {
 
 
-template <class PRF>
+template <std::derived_from<DigestEngine> PRF>
 class PBKDF2Engine: public DigestEngine
 	/// This class implements the Password-Based Key Derivation Function 2,
 	/// as specified in RFC 2898. The underlying DigestEngine (HMACEngine, etc.),

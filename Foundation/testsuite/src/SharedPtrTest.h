@@ -30,6 +30,12 @@ public:
 	void testExplicitCast();
 	void testSelfMoveAssign();
 	void testMoveAssignFromOwnedPointer();
+	void testConvertsFromDerivedOnly();
+	void testDerivedToBase();
+	void testDerivedToSecondBase();
+	void testOtherReleasePolicy();
+	void testCastReferenceCount();
+	void testForwardDeclared();
 
 	void setUp() override;
 	void tearDown() override;

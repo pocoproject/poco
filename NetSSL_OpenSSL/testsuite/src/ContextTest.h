@@ -25,6 +25,7 @@ public:
 	ContextTest(const std::string& name);
 	~ContextTest() override;
 
+	void testHandlerFactoriesInClass();
 	void testValidCipherConfiguration();
 	void testInvalidCipherList();
 	void testCipherListWithoutMatch();
