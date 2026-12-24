@@ -31,6 +31,7 @@ public:
 	void testSignManipulated();
 	void testRSACipher();
 	void testRSACipherLarge();
+	void testRSACipherLargeOAEP();
 	void testCertificate();
 
 	void testPublicKeyDecryptionExponent();

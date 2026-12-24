@@ -270,6 +270,18 @@ void RSATest::testRSACipherLarge()
 }
 
 
+void RSATest::testRSACipherLargeOAEP()
+{
+	const RSAKey key(RSAKey::KL_2048, RSAKey::EXP_LARGE);
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(key, RSA_PADDING_PKCS1_OAEP);
+	for (const std::size_t size: {214, 215, 8192, 20000})
+	{
+		const std::string val(size, 'x');
+		assertTrue (pCipher->decryptString(pCipher->encryptString(val)) == val);
+	}
+}
+
+
 void RSATest::testCertificate()
 {
 	std::istringstream str(anyPem);
@@ -523,6 +535,7 @@ CppUnit::Test* RSATest::suite()
 	CppUnit_addTest(pSuite, RSATest, testSignManipulated);
 	CppUnit_addTest(pSuite, RSATest, testRSACipher);
 	CppUnit_addTest(pSuite, RSATest, testRSACipherLarge);
+	CppUnit_addTest(pSuite, RSATest, testRSACipherLargeOAEP);
 	CppUnit_addTest(pSuite, RSATest, testCertificate);
 	CppUnit_addTest(pSuite, RSATest, testPublicKeyDecryptionExponent);
 	CppUnit_addTest(pSuite, RSATest, testGenerateInvalidKeyLength);
