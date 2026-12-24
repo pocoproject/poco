@@ -28,6 +28,7 @@ public:
 	void testMultiKeyRSA();
 	void testRSATransfer();
 	void testRSAMultiTransfer();
+	void testSealWithoutKey();
 
 	void setUp() override;
 	void tearDown() override;

@@ -75,9 +75,13 @@ public:
 
 	const ByteVec& seal(const std::string& plainText);
 		/// Encrypts the given text and returns the encrypted text.
+		///
+		/// Throws a Poco::IllegalStateException if the Envelope has no key.
 
 	const ByteVec& seal(const ByteVec& plainData);
 		/// Encrypts the given data and returns the encrypted data.
+		///
+		/// Throws a Poco::IllegalStateException if the Envelope has no key.
 
 	[[nodiscard]] const ByteVec& getContent() const;
 		/// Returns the encrypted content.
@@ -96,7 +100,6 @@ public:
 
 private:
 	Envelope(int cipherNID);
-	Envelope(int cipherNID, const ByteVec& iv);
 
 	[[nodiscard]] int ivSize() const;
 	[[nodiscard]] int blockSize() const;
@@ -104,11 +107,9 @@ private:
 
 	const EVP_CIPHER* _pCipher;
 	EVP_CIPHER_CTX*   _pCtx;
-	EVP_CIPHER_CTX*   _pDecCtx;
 	ByteVec           _iv;
 	EVP_PKEYVec       _pubKeys;
 	EncKeyVec         _encKeys;
-	std::vector<int>  _encKeysSizes;
 	ByteVec           _encContent;
 };
 
