@@ -97,6 +97,16 @@ namespace
 	}
 
 
+	struct FixedTime
+		/// Gives every archive the same timestamp.
+	{
+		[[nodiscard]] Timestamp timestamp() const
+		{
+			return DateTime(2026, 12, 15, 10, 20, 30, 400).timestamp();
+		}
+	};
+
+
 	template <class DT>
 	[[nodiscard]] Timestamp instant(const DT& time)
 		/// Returns the instant of the given DateTime or LocalDateTime.
@@ -1375,6 +1385,53 @@ void FileChannelTest::testArchiveByStrategy()
 }
 
 
+void FileChannelTest::testArchiveByTimestampSameTime()
+{
+	const std::string name = filename();
+	const std::string archive = name + ".20261215102030400";
+	try
+	{
+		writeFile(name, "first", Timestamp());
+		{
+			Poco::ArchiveByTimestampStrategy<FixedTime> strategy;
+			auto pLogFile = archiveLogFile(strategy, name);
+			assertEqual (0, pLogFile->size());
+			pLogFile->write("second");
+			pLogFile.reset(strategy.archive(pLogFile.release()));
+			assertEqual (0, pLogFile->size());
+			pLogFile->write("third");
+			pLogFile.reset(strategy.archive(pLogFile.release()));
+			assertEqual (0, pLogFile->size());
+		}
+		assertEqual ("third", firstLine(archive));
+		assertEqual ("second", firstLine(archive + ".0"));
+		assertEqual ("first", firstLine(archive + ".1"));
+		assertFalse (File(archive + ".2").exists());
+		remove(name);
+
+		writeFile(name, "first", Timestamp());
+		{
+			Poco::ArchiveByTimestampStrategy<FixedTime> strategy;
+			strategy.compress();
+			auto pLogFile = archiveLogFile(strategy, name);
+			pLogFile->write("second");
+			pLogFile.reset(strategy.archive(pLogFile.release()));
+			assertEqual (0, pLogFile->size());
+			strategy.close();
+		}
+		assertTrue (File(archive + ".gz").exists());
+		assertTrue (File(archive + ".0.gz").exists());
+		assertFalse (File(archive + ".1.gz").exists());
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
+}
+
+
 void FileChannelTest::testCompress()
 {
 	std::string name = filename();
@@ -1820,6 +1877,7 @@ CppUnit::Test* FileChannelTest::suite()
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateByStrategy);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchive);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchiveByStrategy);
+	CppUnit_addTest(pSuite, FileChannelTest, testArchiveByTimestampSameTime);
 	CppUnit_addTest(pSuite, FileChannelTest, testCompress);
 	CppUnit_addTest(pSuite, FileChannelTest, testCompressedRotation);
 	CppUnit_addLongTest(pSuite, FileChannelTest, testPurgeAge);

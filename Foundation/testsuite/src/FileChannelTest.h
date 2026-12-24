@@ -71,6 +71,8 @@ public:
 	void testRotateByStrategy();
 	void testArchive();
 	void testArchiveByStrategy();
+	void testArchiveByTimestampSameTime();
+		/// Checks that the log file is archived when an archive with its timestamp exists.
 	void testCompress();
 	void testCompressedRotation();
 	void testPurgeAge();
