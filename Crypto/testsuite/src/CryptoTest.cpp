@@ -1157,7 +1157,11 @@ void CryptoTest::testCertificateInitFailure()
 	assertTrue (addNameEntry(pName, NID_commonName, V_ASN1_BMPSTRING, COMMON_NAME, sizeof(COMMON_NAME)));
 	ASN1_STRING* pData = const_cast<ASN1_STRING*>(X509_NAME_ENTRY_get_data(X509_NAME_get_entry(pName, 0)));
 	assertNotNullPtr(pData);
+#if POCO_OPENSSL_VERSION_PREREQ(4, 1, 0)
+	assertTrue (ASN1_STRING_set1_data(pData, COMMON_NAME, sizeof(COMMON_NAME) - 1) == 1);
+#else
 	assertTrue (ASN1_STRING_set(pData, COMMON_NAME, sizeof(COMMON_NAME) - 1) == 1);
+#endif
 
 	try
 	{
