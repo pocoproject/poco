@@ -39,6 +39,7 @@ public:
 	void testStopLosesNoCompletion();
 	void testDestructorCallsNoHandler();
 	void testRunsAgainAfterStop();
+	void testStopBeforeRunCallsNoHandler();
 	void testStopWhileStopping();
 	void testNoCompletionWithoutIO();
 	void testIdleAfterCompletion();

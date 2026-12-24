@@ -545,6 +545,40 @@ void SocketProactorTest::testRunsAgainAfterStop()
 }
 
 
+void SocketProactorTest::testStopBeforeRunCallsNoHandler()
+{
+	constexpr int ROUNDS = 10000;
+
+	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
+	DatagramSocket sender(SocketAddress("127.0.0.1", 0), false);
+	std::atomic<int> called(0);
+	SocketProactor proactor(false);
+	// ends the thread that the constructor has started to call the handlers
+	proactor.stop();
+	assertTrue (runEndsAtOnce(proactor));
+
+	proactor.addSendTo(sender, SocketProactor::Buffer(1, 0), receiver.address(), [&called](std::error_code, int) { ++called; });
+	assertTrue (pollUntilHandled(proactor));
+	for (int i = 0; i < ROUNDS && called == 0; ++i)
+	{
+		proactor.stop();
+		proactor.run();
+	}
+	assertEqual (0, called.load());
+	assertTrue (proactor.ioCompletionInProgress());
+
+	Thread runner;
+	const bool started = startAndWait(runner, proactor);
+	const bool calledNow = CppUnit::waitForCondition([&called] { return called > 0; }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
+	proactor.stop();
+	runner.join();
+	assertTrue (started);
+	assertTrue (calledNow);
+	assertEqual (1, called.load());
+	assertTrue (!proactor.ioCompletionInProgress());
+}
+
+
 void SocketProactorTest::testStopWhileStopping()
 {
 	DatagramSocket receiver(SocketAddress("127.0.0.1", 0), false);
@@ -859,6 +893,7 @@ CppUnit::Test* SocketProactorTest::suite()
 	CppUnit_addTest(pSuite, SocketProactorTest, testStopLosesNoCompletion);
 	CppUnit_addTest(pSuite, SocketProactorTest, testDestructorCallsNoHandler);
 	CppUnit_addTest(pSuite, SocketProactorTest, testRunsAgainAfterStop);
+	CppUnit_addTest(pSuite, SocketProactorTest, testStopBeforeRunCallsNoHandler);
 	CppUnit_addTest(pSuite, SocketProactorTest, testStopWhileStopping);
 	CppUnit_addTest(pSuite, SocketProactorTest, testNoCompletionWithoutIO);
 	CppUnit_addTest(pSuite, SocketProactorTest, testIdleAfterCompletion);
