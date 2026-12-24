@@ -35,6 +35,16 @@ class Foundation_API NumberFormatter
 	///      the formatted value.
 	///    * append* functions append the formatted value to
 	///      an existing string.
+	///
+	/// A float or double value with a precision is rounded half away from
+	/// zero as it is written in decimal notation: format(1.005, 2) returns
+	/// "1.01".
+	///
+	/// A negative precision is taken as 0 by append(); format() throws an
+	/// InvalidArgumentException.
+	///
+	/// The result is empty if the number would have NF_MAX_FLT_STRING_LEN
+	/// or more characters, not counting the padding.
 {
 public:
 	enum BoolFormat
@@ -273,11 +283,11 @@ public:
 		/// according to std::printf's %g format with a precision of 8 fractional digits.
 
 	[[nodiscard]] static std::string format(float value, int precision);
-		/// Formats a double value in decimal floating-point notation,
-		/// according to std::printf's %f format with the given precision.
+		/// Formats a float value in decimal floating-point notation,
+		/// with the number of fractional digits given in precision.
 
 	[[nodiscard]] static std::string format(float value, int width, int precision);
-		/// Formats a double value in decimal floating-point notation,
+		/// Formats a float value in decimal floating-point notation,
 		/// right justified in a field of the specified width,
 		/// with the number of fractional digits given in precision.
 
@@ -287,7 +297,7 @@ public:
 
 	[[nodiscard]] static std::string format(double value, int precision);
 		/// Formats a double value in decimal floating-point notation,
-		/// according to std::printf's %f format with the given precision.
+		/// with the number of fractional digits given in precision.
 
 	[[nodiscard]] static std::string format(double value, int width, int precision);
 		/// Formats a double value in decimal floating-point notation,
@@ -488,11 +498,11 @@ public:
 		/// according to std::printf's %g format with a precision of 8 fractional digits.
 
 	static void append(std::string& str, float value, int precision);
-		/// Formats a double value in decimal floating-point notation,
-		/// according to std::printf's %f format with the given precision.
+		/// Formats a float value in decimal floating-point notation,
+		/// with the number of fractional digits given in precision.
 
 	static void append(std::string& str, float value, int width, int precision);
-		/// Formats a double value in decimal floating-point notation,
+		/// Formats a float value in decimal floating-point notation,
 		/// right justified in a field of the specified width,
 		/// with the number of fractional digits given in precision.
 
@@ -502,7 +512,7 @@ public:
 
 	static void append(std::string& str, double value, int precision);
 		/// Formats a double value in decimal floating-point notation,
-		/// according to std::printf's %f format with the given precision.
+		/// with the number of fractional digits given in precision.
 
 	static void append(std::string& str, double value, int width, int precision);
 		/// Formats a double value in decimal floating-point notation,

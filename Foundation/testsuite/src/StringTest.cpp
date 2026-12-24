@@ -1146,6 +1146,62 @@ void StringTest::testFloatToStringNonFiniteAndExponent()
 }
 
 
+void StringTest::testFloatToFixedString()
+{
+	std::string str;
+
+	// An integer has all its digits, also where fewer digits identify the value.
+	assertEqual ("9007199254740992.0", doubleToFixedStr(str, 9007199254740992.0, 1));
+	assertEqual ("12345678901234567168", doubleToFixedStr(str, 1.2345678901234567e19, -1));
+	assertEqual ("12345678901234567168.0", doubleToFixedStr(str, 1.2345678901234567e19, 1));
+	assertEqual ("-99999999999999991611392.00", doubleToFixedStr(str, -1e23, 2));
+	assertEqual ("999999999999999949387135297074018866963645011013410073083904.0", doubleToFixedStr(str, 1e60, 1));
+	assertEqual ("16777216.0", floatToFixedStr(str, 16777216.f, 1));
+	assertEqual ("12345678848.0", floatToFixedStr(str, 1.2345679e10f, 1));
+	assertEqual ("340282346638528859811704183484516925440", floatToFixedStr(str, std::numeric_limits<float>::max(), -1));
+	assertEqual (309, static_cast<int>(doubleToFixedStr(str, std::numeric_limits<double>::max(), -1).size()));
+	assertEqual ("1000000000000000", doubleToFixedStr(str, 1e15, -1));
+
+	const double smallest = std::numeric_limits<double>::denorm_min(); // 5e-324
+	assertEqual ("0.00", doubleToFixedStr(str, smallest, 2));
+	assertEqual ("0." + std::string(322, '0') + "1", doubleToFixedStr(str, smallest, 323));
+	assertEqual ("0." + std::string(323, '0') + "5", doubleToFixedStr(str, smallest, 324));
+	assertEqual ("-0." + std::string(323, '0') + "500", doubleToFixedStr(str, -smallest, 326));
+	assertEqual ("0." + std::string(44, '0') + "1", floatToFixedStr(str, std::numeric_limits<float>::denorm_min(), 45));
+
+	assertEqual ("1,000,000.00", doubleToFixedStr(str, 999999.995, 2, 0, ','));
+	assertEqual ("  -1.000,01", doubleToFixedStr(str, -1000.005, 2, 11, '.', ','));
+}
+
+
+void StringTest::testFloatToFixedStringBufferSize()
+{
+	constexpr int BUFFER_SIZE = 8;
+	const auto convert = [this](double value, int precision)
+	{
+		char buffer[BUFFER_SIZE + 1] = {};
+		buffer[BUFFER_SIZE] = '#';
+		doubleToFixedStr(buffer, BUFFER_SIZE, value, precision);
+		assertTrue (buffer[BUFFER_SIZE] == '#');
+		return std::string(buffer);
+	};
+
+	// Only the rounded text has to fit into the buffer.
+	assertEqual ("3.14", convert(3.14159265358979, 2));
+	assertEqual ("3.14159", convert(3.14159265358979, 5));
+	assertEqual ("", convert(3.14159265358979, 6));
+	assertEqual ("-3.1416", convert(-3.14159265358979, 4));
+	assertEqual ("", convert(-3.14159265358979, 5));
+	assertEqual ("1.50000", convert(1.5, 5));
+	assertEqual ("", convert(1.5, 6));
+	assertEqual ("", convert(1.5, std::numeric_limits<int>::max()));
+	assertEqual ("9999999", convert(9999999.4, 0));
+	assertEqual ("", convert(9999999.5, 0));
+	assertEqual ("3", convert(2.75, -1));
+	assertEqual ("3", convert(2.75, std::numeric_limits<int>::min()));
+}
+
+
 void StringTest::testNumericStringLimit()
 {
 	char c = 0, t = -1;
@@ -1773,6 +1829,8 @@ CppUnit::Test* StringTest::suite()
 	CppUnit_addTest(pSuite, StringTest, testIntToString);
 	CppUnit_addTest(pSuite, StringTest, testFloatToString);
 	CppUnit_addTest(pSuite, StringTest, testFloatToStringNonFiniteAndExponent);
+	CppUnit_addTest(pSuite, StringTest, testFloatToFixedString);
+	CppUnit_addTest(pSuite, StringTest, testFloatToFixedStringBufferSize);
 	CppUnit_addTest(pSuite, StringTest, testJSONString);
 	CppUnit_addLongTest(pSuite, StringTest, conversionBenchmarks);
 
