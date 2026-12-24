@@ -93,7 +93,7 @@ public:
 	void testDocumentDeserialization();
 	void testArraySerialization();
 	void testComplexDocumentSerialization();
-	void testDocumentSameBytesAsBSONWriter();
+	void testDocumentSameBytesAsWriter();
 
 	// toString tests
 	void testSimpleDocumentToString();
@@ -127,7 +127,6 @@ public:
 	void testDocumentReadWithTextEncoding();
 	void testDateTimeOutsideTimestampRange();
 	void testRegularExpressionAndJavaScriptRoundTrip();
-	void testBinaryReadTruncated();
 
 	// Requests
 	void testDocumentWriteRejectsInvalidStructure();
@@ -143,7 +142,6 @@ public:
 	void testOpMsgSendReadRoundTrip();
 	void testOpMsgSendRejectsChecksumFlag();
 	void testLargeDocumentRemoveAndAdd();
-	void testBSONReaderBounds();
 
 	// Raw requests and reply views
 	void testOpMsgRawRequestSameBytes();

@@ -161,9 +161,9 @@ ASan or TSan build, run them through CTest only: it sets `LD_PRELOAD` to the san
 ## Known pitfalls
 
 **A MongoDB query over a time window misses a document that was written just before the bound.**
-Cause: `Poco::Timestamp` is stored in BSON as a UTC datetime with millisecond precision (`BSONWriter::write<Timestamp>`
-in `MongoDB/include/Poco/MongoDB/Element.h`); microseconds are truncated, so a document and a bound within the same
-millisecond compare equal.
+Cause: `Poco::Timestamp` is stored in BSON as a UTC datetime with millisecond precision
+(`BSON::Writer::appendDateTime()` in `BSON/include/Poco/BSON/Writer.h`); microseconds are truncated, so a document and a
+bound within the same millisecond compare equal.
 What to do: tests set such timestamps explicitly with a clear margin (for example the bound minus one second) instead of
 relying on elapsed time.
 

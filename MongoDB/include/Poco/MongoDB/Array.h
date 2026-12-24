@@ -112,7 +112,6 @@ private:
 		/// Creates an array read from BSON, as the Document constructor with these arguments.
 
 	friend class Document;
-	friend void BSONReader::read<Array::Ptr>(Array::Ptr& to);
 };
 
 
@@ -166,20 +165,6 @@ struct ElementTraits<Array::Ptr>
 		Document::writeNested(writer, name, value.get(), depth + 1, true);
 	}
 };
-
-
-template<>
-inline void BSONReader::read<Array::Ptr>(Array::Ptr& to)
-{
-	to->read(_reader);
-}
-
-
-template<>
-inline void BSONWriter::write<Array::Ptr>(const Array::Ptr& from)
-{
-	from->write(_writer);
-}
 
 
 } // namespace Poco::MongoDB

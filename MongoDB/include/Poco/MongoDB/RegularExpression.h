@@ -61,24 +61,6 @@ struct ElementTraits<RegularExpression::Ptr>
 };
 
 
-template<>
-inline void BSONReader::read<RegularExpression::Ptr>(RegularExpression::Ptr& to)
-{
-	std::string pattern = readCString();
-	std::string options = readCString();
-
-	to = new RegularExpression(pattern, options);
-}
-
-
-template<>
-inline void BSONWriter::write<RegularExpression::Ptr>(const RegularExpression::Ptr& from)
-{
-	writeCString(from->getPattern());
-	writeCString(from->getOptions());
-}
-
-
 } // namespace Poco::MongoDB
 
 

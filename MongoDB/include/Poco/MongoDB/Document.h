@@ -696,20 +696,6 @@ struct ElementTraits<Document::Ptr>
 };
 
 
-template<>
-inline void BSONReader::read<Document::Ptr>(Document::Ptr& to)
-{
-	to->read(_reader);
-}
-
-
-template<>
-inline void BSONWriter::write<Document::Ptr>(const Document::Ptr& from)
-{
-	from->write(_writer);
-}
-
-
 } // namespace Poco::MongoDB
 
 

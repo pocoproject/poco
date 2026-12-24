@@ -47,18 +47,6 @@ struct ElementTraits<MaxKey>
 };
 
 
-template<>
-inline void BSONReader::read<MaxKey>(MaxKey& /*to*/)
-{
-}
-
-
-template<>
-inline void BSONWriter::write<MaxKey>(const MaxKey& /*from*/)
-{
-}
-
-
 } // namespace Poco::MongoDB
 
 

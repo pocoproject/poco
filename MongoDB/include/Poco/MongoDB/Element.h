@@ -19,15 +19,10 @@
 
 
 #include "Poco/BSON/BSONTimestamp.h"
-#include "Poco/BSON/Format.h"
 #include "Poco/BSON/Writer.h"
-#include "Poco/BinaryReader.h"
-#include "Poco/BinaryWriter.h"
 #include "Poco/DateTime.h"
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/Exception.h"
-#include "Poco/MongoDB/BSONReader.h"
-#include "Poco/MongoDB/BSONWriter.h"
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/Nullable.h"
 #include "Poco/NumberFormatter.h"
@@ -203,24 +198,6 @@ struct ElementTraits<std::string>
 };
 
 
-template<>
-inline void BSONReader::read<std::string>(std::string& to)
-{
-	Int32 available = MAX_MESSAGE_SIZE_BYTES;
-	to = readString(available);
-}
-
-
-template<>
-inline void BSONWriter::write<std::string>(const std::string& from)
-{
-	// Unlike a cstring, a string may contain null characters: its length is written first.
-	_writer << static_cast<Poco::Int32>(from.length() + 1);
-	_writer.writeRaw(from);
-	_writer << static_cast<unsigned char>(0x00);
-}
-
-
 // BSON bool
 // spec: "\x00" "\x01"
 template<>
@@ -238,23 +215,6 @@ struct ElementTraits<bool>
 		writer.appendBool(name, value);
 	}
 };
-
-
-template<>
-inline void BSONReader::read<bool>(bool& to)
-{
-	unsigned char b;
-	_reader >> b;
-	to = b != 0;
-}
-
-
-template<>
-inline void BSONWriter::write<bool>(const bool& from)
-{
-	unsigned char b = from ? 0x01 : 0x00;
-	_writer << b;
-}
 
 
 // BSON 32-bit integer
@@ -301,22 +261,6 @@ struct ElementTraits<Timestamp>
 };
 
 
-template<>
-inline void BSONReader::read<Timestamp>(Timestamp& to)
-{
-	Poco::Int64 value = 0;
-	_reader >> value;
-	to = Poco::BSON::timestampFromMilliseconds(value);
-}
-
-
-template<>
-inline void BSONWriter::write<Timestamp>(const Timestamp& from)
-{
-	_writer << Poco::BSON::millisecondsFromTimestamp(from);
-}
-
-
 using NullValue = Nullable<unsigned char>;
 
 
@@ -337,18 +281,6 @@ struct ElementTraits<NullValue>
 		writer.appendNull(name);
 	}
 };
-
-
-template<>
-inline void BSONReader::read<NullValue>(NullValue& to)
-{
-}
-
-
-template<>
-inline void BSONWriter::write<NullValue>(const NullValue& from)
-{
-}
 
 
 using BSONTimestamp = Poco::BSON::BSONTimestamp;
@@ -379,22 +311,6 @@ struct ElementTraits<BSONTimestamp>
 		writer.appendTimestamp(name, value);
 	}
 };
-
-
-template<>
-inline void BSONReader::read<BSONTimestamp>(BSONTimestamp& to)
-{
-	Poco::UInt64 value = 0;
-	_reader >> value;
-	to = Poco::BSON::decodeTimestamp(value);
-}
-
-
-template<>
-inline void BSONWriter::write<BSONTimestamp>(const BSONTimestamp& from)
-{
-	_writer << Poco::BSON::encodeTimestamp(from);
-}
 
 
 // BSON 64-bit integer
