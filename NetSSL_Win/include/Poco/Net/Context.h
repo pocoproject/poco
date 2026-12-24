@@ -93,7 +93,10 @@ public:
 			/// handshake is immediately terminated with a handshake failure
 			/// alert.
 			///
-			/// Client: Same as VERIFY_RELAXED.
+			/// Client: Same as VERIFY_RELAXED, but Windows also verifies the
+			/// certificate during the handshake, with the root certificates of
+			/// the system only. A server certificate that is trusted only because
+			/// of addTrustedCert() is refused.
 
 		VERIFY_ONCE    = 1
 			/// Same as VERIFY_RELAXED (provided for interface compatibility with
@@ -183,7 +186,9 @@ public:
 		/// Returns the options flags.
 
 	void addTrustedCert(const Poco::Net::X509Certificate& cert);
-		/// Adds the certificate to the trusted certs. Takes ownership of pCert.
+		/// Adds a copy of the certificate to the trusted certificates.
+		///
+		/// A client needs VERIFY_RELAXED for this, see VERIFY_STRICT.
 
 	void disableProtocols(int protocols);
 		/// Disables the given protocols.

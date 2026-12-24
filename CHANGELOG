@@ -752,6 +752,8 @@ Bug Fixes and Improvements:
   bytes with a 2048-bit key gave an empty result.
 - Poco::Crypto::Envelope::seal() throws an IllegalStateException if the Envelope has no key.
 - GH #5656 Poco::Crypto::X509Certificate does not use the functions deprecated in OpenSSL 4.1.
+- Poco::Net::SecureSocketImpl (NetSSL_Win): a certificate chain is released when the
+  ClientVerificationError handler ignores the error.
 - GH #5963 Poco::Net::SocketProactor does not keep a CPU busy after its first I/O, and run() runs
   again after a stop(). No completion is lost or leaked when the proactor is stopped or a handler
   throws. setTimeout() lasts longer than the next I/O, and getTimeout() returns what has been set.

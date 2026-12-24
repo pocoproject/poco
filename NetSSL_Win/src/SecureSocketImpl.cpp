@@ -1629,9 +1629,9 @@ void SecureSocketImpl::verifyCertificateChainClient(PCCERT_CONTEXT pServerCert)
 	{
 		VerificationErrorArgs args(cert, 0, GetLastError(), "Failed to verify certificate chain");
 		SSLManager::instance().ClientVerificationError(this, args);
+		CertFreeCertificateChain(pChainContext);
 		if (!args.getIgnoreError())
 		{
-			CertFreeCertificateChain(pChainContext);
 			throw SSLException("Cannot verify certificate chain");
 		}
 		else return;
