@@ -66,6 +66,7 @@ public:
 	void testExtractPredefinedTypes();
 	void testExtractRejectsSimilarTypes();
 	void testExtractTypeWithoutTypeId();
+	void testExtractIf();
 	void testDerivedHolderHasNoTypeId();
 	void testPlaceholderTypeId();
 	void testTypeIdsAreDistinct();

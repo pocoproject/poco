@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/SharedPtr.h"
 #include "Poco/Types.h"
+#include "Poco/ValueTypeId.h"
 #include "Poco/Dynamic/VarHolder.h"
 #include "Poco/Dynamic/VarIterator.h"
 #include <cmath>
@@ -97,11 +98,19 @@ concept HasVarTypeId = VarHolder::holderTypeId<VarHolderImpl<T>, T>() != Poco::I
 
 
 template <typename T>
+concept HasOperandTypeId = HasVarTypeId<T> &&
+	!(VarHolder::holderTypeId<VarHolderImpl<T>, T>() >= static_cast<unsigned char>(Poco::Impl::ValueTypeId::BSON_OBJECT_ID) &&
+	VarHolder::holderTypeId<VarHolderImpl<T>, T>() <= static_cast<unsigned char>(Poco::Impl::ValueTypeId::BSON_MAX_KEY));
+	/// A type that Var recognizes by a type id and converts: not a BSON value class,
+	/// which Var holds without conversions.
+
+
+template <typename T>
 concept VarOperand = !std::is_same_v<std::remove_cv_t<T>, Var> &&
-	(std::is_arithmetic_v<T> || std::is_enum_v<T> || StringOperand<T> || HasVarTypeId<T>);
+	(std::is_arithmetic_v<T> || std::is_enum_v<T> || StringOperand<T> || HasOperandTypeId<T>);
 	/// The type of an operand of the arithmetic and comparison operators of Var
 	/// that is not a Var: a number, an enumeration, a string or a type that Var
-	/// recognizes by a type id.
+	/// recognizes by a type id and converts.
 	/// The operators treat it as a Var holding it, a string as a Var holding a std::string
 	/// (see operandOf()). A comparison with an operand of another type that converts to Var,
 	/// for example through a conversion operator, uses the operators that take a Var; for
@@ -444,6 +453,15 @@ public:
 		/// Throws InvalidAccessException if Var is empty.
 	{
 		return const_cast<T&>(std::as_const(*this).extract<T>());
+	}
+
+	template <typename T>
+	[[nodiscard]] const T* extractIf() const noexcept
+		/// Returns a pointer to the value if the Var holds a T, otherwise nullptr.
+		/// Like extract(), it requires the exact type of the stored value.
+	{
+		const VarHolderImpl<T>* pHolderImpl = holderOf<T>();
+		return pHolderImpl != nullptr ? &pHolderImpl->value() : nullptr;
 	}
 
 	template <typename T, typename... Args>
@@ -1095,13 +1113,14 @@ private:
 		/// placeholder, any other holder by its type().
 	{
 		constexpr unsigned char expected = Placeholder<VarHolder>::holderTypeId<VarHolderImpl<T>, T>();
+		const unsigned char typeId = _placeholder.typeId();
 		if constexpr (expected != Poco::Impl::TYPE_ID_OTHER)
 		{
-			const unsigned char typeId = _placeholder.typeId();
 			if (typeId == expected) return static_cast<VarHolderImpl<T>*>(content());
-			// A holder derived from VarHolderImpl<T> has no type id.
-			if (typeId != Poco::Impl::TYPE_ID_OTHER) return nullptr;
 		}
+		// A holder with a type id is the VarHolderImpl of the type of its id;
+		// a holder derived from VarHolderImpl<T> has no type id.
+		if (typeId != Poco::Impl::TYPE_ID_OTHER) return nullptr;
 		// A holder without a type id may return typeid(T) from type() without being a VarHolderImpl<T>.
 		return static_cast<VarHolderImpl<T>*>(contentOfType(typeid(T), &holderImplOf<T>));
 	}
