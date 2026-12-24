@@ -25,6 +25,8 @@
 #include "Poco/Net/DNS.h"
 #include "Poco/Message.h"
 #include "Poco/DateTimeFormatter.h"
+#include "Poco/FormattingChannel.h"
+#include "Poco/Logger.h"
 #include "Poco/Timestamp.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Exception.h"
@@ -542,6 +544,85 @@ void SyslogTest::testListener()
 	assertTrue (msgs[0].getSource() == "asource");
 	assertTrue (msgs[0].getText() == "amessage");
 	assertTrue (msgs[0].getPriority() == Poco::Message::PRIO_CRITICAL);
+}
+
+
+void SyslogTest::testListenerReplacedInLogger()
+{
+	// A listener may be attached to a logger, and be replaced there while a
+	// parser thread is in the middle of a message. The listener has stopped
+	// its threads and is destroyed when the call returns.
+	auto pHolding = Poco::makeAuto<HoldingChannel>();
+	Poco::AutoPtr<RemoteSyslogListener> pListener = new RemoteSyslogListener(0);
+	pListener->addChannel(new Poco::FormattingChannel(nullptr, pHolding));
+	pListener->open();
+	pListener->enqueueMessage(message("held by the channel"), SocketAddress("127.0.0.1", 4321));
+	Poco::Logger& logger = Poco::Logger::get("SyslogTest.ListenerReplaced");
+	logger.setChannel(pListener);
+	pListener = nullptr;
+	assertTrue (pHolding->waitUntilEntered());
+
+	// The call waits for the parser thread, which is let go after a while.
+	Poco::Event returned;
+	std::thread lettingGo([&returned, &pHolding]
+	{
+		returned.tryWait(100);
+		pHolding->letGo();
+	});
+	logger.setChannel(nullptr);
+	// The listener holds a reference to the channel for as long as it exists.
+	const int references = pHolding->referenceCount();
+	returned.set();
+	lettingGo.join();
+	assertEqual (1, references);
+}
+
+
+void SyslogTest::testListenerReplacedWhileServerLogs()
+{
+	// The thread that takes the connections of a listener logs as well, about a
+	// connection that was reset. It does not destroy the listener either.
+	ServerSocket socket(SocketAddress("127.0.0.1", 0));
+	auto pChannel = Poco::makeAuto<CollectingChannel>();
+	Poco::AutoPtr<RemoteSyslogListener> pListener = new RemoteSyslogListener(0);
+	pListener->addServerSocket(socket);
+	pListener->addChannel(pChannel);
+	pListener->open();
+	Poco::Logger& logger = Poco::Logger::get("SyslogTest.ListenerReplacedWhileServerLogs");
+	logger.setChannel(pListener);
+	pListener = nullptr;
+
+	StreamSocket sender(socket.address());
+	const std::string text = message("sent before the reset") + "\n";
+	sender.sendBytes(text.data(), static_cast<int>(text.size()));
+	assertTrue (pChannel->waitFor(1));
+
+	Poco::Logger& serverLogger = Poco::Logger::get("Poco.Net.TCPReactorServer");
+	const Poco::Channel::Ptr pFormerChannel = serverLogger.getChannel();
+	const int formerLevel = serverLogger.getLevel();
+	auto pHolding = Poco::makeAuto<HoldingChannel>();
+	serverLogger.setChannel(pHolding);
+	serverLogger.setLevel(Poco::Message::PRIO_DEBUG);
+	sender.setLinger(true, 0);
+	sender.close();
+	const bool entered = pHolding->waitUntilEntered();
+
+	// The call waits for that thread, which is let go after a while.
+	Poco::Event returned;
+	std::thread lettingGo([&returned, &pHolding]
+	{
+		returned.tryWait(100);
+		pHolding->letGo();
+	});
+	logger.setChannel(nullptr);
+	// The listener holds a reference to the channel for as long as it exists.
+	const int references = pChannel->referenceCount();
+	returned.set();
+	lettingGo.join();
+	serverLogger.setLevel(formerLevel);
+	serverLogger.setChannel(pFormerChannel);
+	assertTrue (entered);
+	assertEqual (1, references);
 }
 
 
@@ -2060,6 +2141,8 @@ CppUnit::Test* SyslogTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("SyslogTest");
 
 	CppUnit_addTest(pSuite, SyslogTest, testListener);
+	CppUnit_addTest(pSuite, SyslogTest, testListenerReplacedInLogger);
+	CppUnit_addTest(pSuite, SyslogTest, testListenerReplacedWhileServerLogs);
 	CppUnit_addTest(pSuite, SyslogTest, testChannelFacility);
 	CppUnit_addTest(pSuite, SyslogTest, testChannelOpenClose);
 	CppUnit_addTest(pSuite, SyslogTest, testOldBSD);

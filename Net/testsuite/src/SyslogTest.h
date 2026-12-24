@@ -25,6 +25,8 @@ public:
 	~SyslogTest() override;
 
 	void testListener();
+	void testListenerReplacedInLogger();
+	void testListenerReplacedWhileServerLogs();
 	void testChannelFacility();
 	void testChannelOpenClose();
 	void testOldBSD();

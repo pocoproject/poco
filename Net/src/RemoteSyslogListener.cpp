@@ -221,6 +221,10 @@ private:
 	void onClose(Server& server, const TcpReactorConnectionPtr& pConnection);
 	void onTimeout(Server& server);
 
+	void markThread();
+		/// Marks the calling thread, which is the one of a server, as a
+		/// background thread of the listener until it ends.
+
 	Connection& admit(Server& server, const TcpReactorConnectionPtr& pConnection);
 		/// Adds the connection to those of the server. The caller counts it.
 
@@ -330,6 +334,7 @@ void RemoteTCPListener::stop()
 
 bool RemoteTCPListener::onAccept(Server& server, const TcpReactorConnectionPtr& pConnection)
 {
+	markThread();
 	sweep(server);
 	// counted first: the servers of a listener take connections on threads of their own
 	if (_maxConnections > 0 && ++_connections > _maxConnections)
@@ -361,7 +366,17 @@ RemoteTCPListener::Connection& RemoteTCPListener::admit(Server& server, const Tc
 
 void RemoteTCPListener::onTimeout(Server& server)
 {
+	markThread();
 	sweep(server);
+}
+
+
+void RemoteTCPListener::markThread()
+{
+	// Not for the time of a callback only: the server also logs between them,
+	// about a connection that has failed. Its thread serves this listener
+	// alone, and ends with the server.
+	thread_local const RemoteSyslogListener::BackgroundThread backgroundThread(_listener);
 }
 
 
@@ -620,6 +635,8 @@ SyslogParser::~SyslogParser()
 
 void SyslogParser::run()
 {
+	const RemoteSyslogListener::BackgroundThread backgroundThread(_listener);
+
 	while (!_stopped)
 	{
 		try
