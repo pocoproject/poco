@@ -24,6 +24,7 @@
 #include "Poco/Format.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Mutex.h"
+#include "Poco/RefCountedObject.h"
 #include <atomic>
 #include <map>
 #include <vector>
@@ -74,7 +75,7 @@ class Foundation_API Logger: public Channel
 	/// up the channel in the LoggingRegistry, which is destroyed at exit.
 	/// Loggers are not freed at exit; their channels are detached and released
 	/// by the thread that destroys the static objects, which waits for the
-	/// messages that other threads are logging, for three seconds at most.
+	/// messages that other threads are logging as shutdown() does.
 	/// An AsyncChannel delivers the messages in its queue then, except in a
 	/// Windows DLL build, where the system has ended the other threads before:
 	/// call shutdown() there before the program ends. An AsyncChannel that was
@@ -481,11 +482,19 @@ public:
 		/// LoggingRegistry::defaultRegistry().clear(), after shutdown().
 		/// Util::Application calls both.
 		///
+		/// A Logger that something has a reference to, for example the
+		/// AsyncChannel whose target it is, lets go of its channel after
+		/// the others. So it still passes on the messages in the queue
+		/// of that AsyncChannel, unless the Logger that the AsyncChannel
+		/// is attached to is one that something has a reference to as
+		/// well: the two then let go of their channels together.
+		///
 		/// Waits for the messages of other threads for three seconds at
-		/// most, and not at all if it is called by a channel while that
-		/// logs or is destroyed: the channels are then released later,
-		/// when the messages are through or, except in a Windows DLL
-		/// build, at exit.
+		/// most, twice if there are such Loggers, and not at all if it is
+		/// called by a channel while that logs or is destroyed: the
+		/// channels are then released later, when the messages are through
+		/// or, except in a Windows DLL build, at exit. A message that an
+		/// AsyncChannel delivers to a Logger as late as that is lost.
 		///
 		/// The release of a channel has no time limit, since an AsyncChannel
 		/// may have many messages in its queue. That includes a channel
@@ -554,6 +563,10 @@ private:
 
 	void logToChannel(Message&& msg);
 		/// Passes the message to the attached Channel, if there is one.
+
+	[[nodiscard]] static std::vector<AutoPtr<RefCountedObject>> detachChannels(bool all);
+		/// Detaches and returns the channels of all loggers, or only of
+		/// those that nobody has a reference to.
 
 	[[nodiscard]] Channel::Ptr exchangeChannel(Channel::Ptr pChannel);
 		/// Attaches the given Channel and returns the one that was

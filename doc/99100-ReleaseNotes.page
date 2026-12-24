@@ -383,6 +383,12 @@ members are removed. The breaking changes below say what to write instead.
   - <*Poco::icompare(str, pos, ptr)*> and <*Poco::UTF8::icompare(str, pos, ptr)*> are deleted:
     <*icompare(str1, n, str2)*> takes a length where they take a position. Call
     <*icompare(str, pos, n, ptr)*> with the length of the part to compare. (GH #4558)
+  - GH #5967 A channel that passes its messages on in a thread of its own, and waits for that thread
+    in its destructor, has to create a <*Poco::Channel::BackgroundThread*> object in the thread.
+    Without it this thread can be the one that releases the channel, and waits for itself for ever.
+  - GH #5967 A thread that logs can be the one that releases a channel which another thread has
+    replaced (GH #5521). If that is an <*Poco::AsyncChannel*>, the thread waits until the queue is
+    delivered: it must not hold a mutex that the target of the channel needs.
   - PR #5890 All socket classes have noexcept move operations in every build; the build option
     <*POCO_NEW_STATE_ON_MOVE*> is removed. A moved-from socket throws <*InvalidSocketException*>
     on use: copy a socket that is used after <*std::move()*>. See <*Poco::Net::Socket::isNull()*>.

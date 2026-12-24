@@ -685,6 +685,23 @@ void logAsync(const std::string& path, int count, bool replaced)
 }
 
 
+void logAsyncToLogger(const std::string& path, int count)
+	/// Logs count numbered messages to the file at path through an
+	/// AsyncChannel with a logger behind it, and returns without
+	/// Logger::shutdown(). The last line, "released", is written when the
+	/// channel of that logger is destroyed.
+{
+	Poco::Logger& target = Poco::Logger::get("Target");
+	target.setChannel(new ReleaseLoggingChannel(new Poco::FileChannel(path), 1));
+	Poco::Logger& root = Poco::Logger::root();
+	root.setChannel(new Poco::AsyncChannel(Poco::Channel::Ptr(&target, true)));
+	for (int i = 0; i < count; ++i)
+	{
+		root.information("message %d", i);
+	}
+}
+
+
 void logWhileExiting(const std::string& path)
 	/// Returns while another thread is in the middle of a message to the file
 	/// at path. The last line, "released", is written when the channel is
@@ -812,6 +829,11 @@ int main(int argc, char** argv)
 		else if ((arg == "-log-async" || arg == "-log-async-replaced") && argc > 3)
 		{
 			logAsync(argv[2], Poco::NumberParser::parse(argv[3]), arg == "-log-async-replaced");
+			return 0;
+		}
+		else if (arg == "-log-async-logger" && argc > 3)
+		{
+			logAsyncToLogger(argv[2], Poco::NumberParser::parse(argv[3]));
 			return 0;
 		}
 		else if (arg == "-log-async-exit" && argc > 3)

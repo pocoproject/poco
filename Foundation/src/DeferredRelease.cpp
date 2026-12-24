@@ -131,12 +131,12 @@ namespace
 			/// those that a thread in releaseAll() waits for. A background
 			/// thread leaves them all over for another thread.
 
-		void releaseAll(DeferredRelease::Ptr* pObjects, std::size_t count);
-			/// Takes the objects like release(), and returns when they and all
-			/// that were handed over before are released, or when some still have
-			/// readers after the timeout.
+		[[nodiscard]] bool releaseAll(DeferredRelease::Ptr* pObjects, std::size_t count);
+			/// Takes the objects like release(), and returns true when they and
+			/// all that were handed over before are released, or false if some
+			/// still have readers after the timeout.
 
-		void releaseAtExit(DeferredRelease::Ptr* pObjects, std::size_t count, bool wait);
+		[[nodiscard]] bool releaseAtExit(DeferredRelease::Ptr* pObjects, std::size_t count, bool wait);
 			/// Does the same, but the timeout also holds for other threads that
 			/// are releasing objects, there is no wait at all if wait is false,
 			/// and what still has readers then is released as well. Threads that
@@ -231,7 +231,7 @@ namespace
 	}
 
 
-	void Domain::releaseAll(DeferredRelease::Ptr* pObjects, std::size_t count)
+	bool Domain::releaseAll(DeferredRelease::Ptr* pObjects, std::size_t count)
 	{
 		std::unique_lock<std::mutex> lock(_mutex);
 		const Poco::UInt64 stamp = retire(pObjects, count);
@@ -246,10 +246,11 @@ namespace
 			result = releaseUpTo(lock, stamp);
 		}
 		endWait();
+		return result;
 	}
 
 
-	void Domain::releaseAtExit(DeferredRelease::Ptr* pObjects, std::size_t count, bool wait)
+	bool Domain::releaseAtExit(DeferredRelease::Ptr* pObjects, std::size_t count, bool wait)
 	{
 		std::unique_lock<std::mutex> lock(_mutex);
 		const Poco::UInt64 stamp = retire(pObjects, count);
@@ -257,11 +258,12 @@ namespace
 		// The others leave everything to this thread: the program would end before
 		// they are done.
 		_awaited = std::numeric_limits<Poco::UInt64>::max();
-		if (wait) _changed.wait_for(lock, READER_TIMEOUT, [this, &lock, stamp] { return releaseUpTo(lock, stamp); });
+		const bool result = wait && _changed.wait_for(lock, READER_TIMEOUT, [this, &lock, stamp] { return releaseUpTo(lock, stamp); });
 		// Again after a release: a destructor may hand over an object.
 		bool released = true;
 		while (released) released = releaseUnused(lock, Readers(), 0, shared.epoch.load() - 1);
 		endWait();
+		return result;
 	}
 
 
@@ -567,25 +569,25 @@ void DeferredRelease::release(std::vector<Ptr>& objects)
 }
 
 
-void DeferredRelease::releaseAll(std::vector<Ptr>& objects)
+bool DeferredRelease::releaseAll(std::vector<Ptr>& objects, bool wait)
 {
-	if (!Reader::ThreadState::current().mayWait())
+	if (!wait || !Reader::ThreadState::current().mayWait())
 	{
 		release(objects);
+		return false;
 	}
-	else
-	{
-		Domain::instance().releaseAll(objects.data(), objects.size());
-		objects.clear();
-	}
+	const bool result = Domain::instance().releaseAll(objects.data(), objects.size());
+	objects.clear();
+	return result;
 }
 
 
-void DeferredRelease::releaseAtExit(std::vector<Ptr>& objects)
+bool DeferredRelease::releaseAtExit(std::vector<Ptr>& objects, bool wait)
 {
 	const bool mayWait = Reader::ThreadState::current().mayWait();
-	Domain::instance().releaseAtExit(objects.data(), objects.size(), mayWait);
+	const bool result = Domain::instance().releaseAtExit(objects.data(), objects.size(), wait && mayWait);
 	objects.clear();
+	return result;
 }
 
 

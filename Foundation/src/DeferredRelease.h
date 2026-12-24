@@ -97,7 +97,7 @@ public:
 		/// Releases the objects when no reader can use them any more,
 		/// and leaves the vector empty.
 
-	static void releaseAll(std::vector<Ptr>& objects);
+	[[nodiscard]] static bool releaseAll(std::vector<Ptr>& objects, bool wait);
 		/// Releases the objects, together with those that still wait from
 		/// earlier calls, and returns when all of them are released. Waits
 		/// for the readers that may use them, and then releases them on
@@ -106,12 +106,13 @@ public:
 		///
 		/// Waits for the readers for three seconds at most, but for a
 		/// thread that is releasing an object for as long as that takes.
-		/// Does not wait at all if the calling thread is reading, is a
-		/// background thread or is just releasing an object, whose
-		/// destructor makes the call. The objects that still have readers
-		/// then are released as after release().
+		/// Does not wait at all if wait is false or the calling thread is
+		/// reading, is a background thread or is just releasing an object,
+		/// whose destructor makes the call. The objects that still have
+		/// readers then are released as after release(). Returns true if
+		/// it has waited until all were released.
 
-	static void releaseAtExit(std::vector<Ptr>& objects);
+	[[nodiscard]] static bool releaseAtExit(std::vector<Ptr>& objects, bool wait);
 		/// Does the same as releaseAll() when the program ends: the objects
 		/// that still have readers after the wait are released all the
 		/// same. A thread that is stuck in a message must not keep an

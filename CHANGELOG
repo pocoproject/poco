@@ -128,6 +128,9 @@ Breaking Changes:
   the path by value, read under the mutex of the channel. Callers that keep a reference, a
   string_view or the c_str() of the result must copy it. Poco::SimpleFileChannel::size() and
   creationDate() read the log file under the mutex as well.
+- GH #5967 A channel that passes its messages on in a thread of its own, and waits for that thread
+  in its destructor, has to create a Poco::Channel::BackgroundThread object in the thread. See
+  doc/99100-ReleaseNotes.page.
 - GH #5520 Poco::AsyncChannel: close() delivers the queued messages and stops the worker thread
   without polling, a message logged while close() runs no longer starts the worker again,
   open() after close() makes the channel accept messages again, and the queue size limit and
@@ -827,6 +830,11 @@ Bug Fixes and Improvements:
   and counts no reference for every message; a channel or formatter that is replaced is released
   when no message can still be on its way to it. Logging through a shared Logger scales with the
   number of threads again.
+- GH #5967 Poco::AsyncChannel delivers its queue when a Poco::Logger lets go of it.
+  Logger::shutdown() and the end of a program wait for the messages that other threads are logging,
+  three seconds at most. See the documentation of Poco::Logger.
+- GH #5967 Poco::LoggingRegistry releases a channel after it has unlocked its mutex. The thread of
+  an AsyncChannel that asked the registry for something at that moment waited for ever.
 - GH #5526 Poco::RemotingNG::TCP::ConnectionManager: a connection whose handshake fails is reported
   to the caller at once, with the exception that made it fail, and no longer as a TimeoutException
   16 seconds later; the time a handshake is waited for follows setHandshakeTimeout(). New:

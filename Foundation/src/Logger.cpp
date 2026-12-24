@@ -35,23 +35,18 @@ Logger::ExitGuard::~ExitGuard()
 {
 	try
 	{
-		std::vector<DeferredRelease::Ptr> detached;
+		[[maybe_unused]] bool wait = true;
+		for (const bool all: {false, true})
 		{
-			Mutex::ScopedLock lock(mapMutex());
-
-			for (auto& [name, pLogger] : loggerMap())
-			{
-				Channel::Ptr pChannel = pLogger->exchangeChannel(nullptr);
-				if (pChannel != nullptr) detached.push_back(std::move(pChannel));
-			}
-		}
+			std::vector<DeferredRelease::Ptr> detached = detachChannels(all);
 #if defined(_WIN32) && defined(POCO_DLL)
-		// Nobody is there to wait for: the system has ended the other threads,
-		// maybe in the middle of a message.
-		detached.clear();
+			// Nobody is there to wait for: the system has ended the other
+			// threads, maybe in the middle of a message.
+			detached.clear();
 #else
-		DeferredRelease::releaseAtExit(detached);
+			wait = DeferredRelease::releaseAtExit(detached, wait);
 #endif
+		}
 	}
 	catch (...)
 	{
@@ -425,25 +420,40 @@ Logger::Ptr Logger::has(const std::string& name)
 
 void Logger::shutdown()
 {
-	// The channels are let go of when the mutex is free again: a
-	// destructor may wait for a thread that asks for a logger.
-	std::vector<DeferredRelease::Ptr> detached;
+	// The wait for a message that does not get through is not repeated.
+	bool wait = true;
+	for (const bool all: {false, true})
 	{
-		Mutex::ScopedLock lock(mapMutex());
-
-		// Detach channels from all loggers instead of destroying the logger
-		// objects. Singletons and other components may still hold Logger
-		// references obtained via Logger::get() during their lifetime.
-		// Destroying the loggers would leave those references dangling,
-		// causing use-after-free during static destruction.
-		LoggerMap& map = loggerMap();
-		detached.reserve(map.size());
-		for (auto& [name, pLogger] : map)
-		{
-			if (pLogger != nullptr) detached.push_back(pLogger->exchangeChannel(nullptr));
-		}
+		std::vector<DeferredRelease::Ptr> detached = detachChannels(all);
+		wait = DeferredRelease::releaseAll(detached, wait);
 	}
-	DeferredRelease::releaseAll(detached);
+}
+
+
+std::vector<DeferredRelease::Ptr> Logger::detachChannels(bool all)
+{
+	// Detach channels from all loggers instead of destroying the logger
+	// objects. Singletons and other components may still hold Logger
+	// references obtained via Logger::get() during their lifetime.
+	// Destroying the loggers would leave those references dangling,
+	// causing use-after-free during static destruction.
+	//
+	// A logger that somebody has a reference to may be the target of an
+	// AsyncChannel, which delivers its queue when it is released. So such a
+	// logger lets go of its own channel in a second round.
+	//
+	// The caller lets go of the channels when the mutex is free again: a
+	// destructor may wait for a thread that asks for a logger.
+	Mutex::ScopedLock lock(mapMutex());
+
+	LoggerMap& map = loggerMap();
+	std::vector<DeferredRelease::Ptr> detached;
+	detached.reserve(map.size());
+	for (auto& [name, pLogger]: map)
+	{
+		if (pLogger != nullptr && (all || pLogger->referenceCount() == 1)) detached.push_back(pLogger->exchangeChannel(nullptr));
+	}
+	return detached;
 }
 
 
