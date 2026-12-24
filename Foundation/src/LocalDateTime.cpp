@@ -22,6 +22,7 @@
 #include "Poco/Timespan.h"
 #include "Poco/Exception.h"
 #include <algorithm>
+#include <compare>
 #include <ctime>
 #if defined(_WIN32)
 #include <time.h>

@@ -79,7 +79,8 @@ public:
 		/// Updates the Clock with the current system clock.
 
 	[[nodiscard]] bool operator == (const Clock& ts) const = default;
-	[[nodiscard]] auto operator <=> (const Clock& ts) const = default;
+	[[nodiscard]] std::strong_ordering operator <=> (const Clock& ts) const = default;
+		/// Compares the time values. Operators <, <=, > and >= are rewritten from it.
 
 	Clock  operator +  (ClockDiff d) const;
 	Clock  operator -  (ClockDiff d) const;

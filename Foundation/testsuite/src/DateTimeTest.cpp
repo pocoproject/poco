@@ -22,6 +22,7 @@
 #include "Poco/Exception.h"
 #include <climits>
 #include <compare>
+#include <concepts>
 #include <limits>
 
 
@@ -405,6 +406,7 @@ void DateTimeTest::testRelational()
 	assertTrue ((dt1 <=> dt2) == std::weak_ordering::less);
 	assertTrue ((dt2 <=> dt1) == std::weak_ordering::greater);
 	assertTrue ((dt1 <=> dt3) == std::weak_ordering::equivalent);
+	static_assert(std::same_as<std::compare_three_way_result_t<DateTime>, std::weak_ordering>);
 
 	static constexpr struct
 	{

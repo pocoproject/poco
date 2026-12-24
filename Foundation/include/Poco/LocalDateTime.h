@@ -194,7 +194,7 @@ public:
 		/// Returns the minute (0 to 59).
 
 	[[nodiscard]] int second() const;
-		/// Returns the second (0 to 59).
+		/// Returns the second (0 to 60).
 
 	[[nodiscard]] int millisecond() const;
 		/// Returns the millisecond (0 to 999)

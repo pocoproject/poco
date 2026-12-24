@@ -82,10 +82,13 @@ public:
 		/// Swaps the Timespan with another one.
 
 	[[nodiscard]] bool operator == (const Timespan& ts) const = default;
-	[[nodiscard]] auto operator <=> (const Timespan& ts) const = default;
+	[[nodiscard]] std::strong_ordering operator <=> (const Timespan& ts) const = default;
+		/// Compares the time spans. Operators <, <=, > and >= are rewritten from it.
 
 	[[nodiscard]] bool operator == (TimeDiff microSeconds) const;
 	[[nodiscard]] std::strong_ordering operator <=> (TimeDiff microSeconds) const;
+		/// Compares the time span with a number of microseconds. Operators <, <=, > and >=
+		/// are rewritten from it, also with the number on the left.
 
 	Timespan operator + (const Timespan& d) const;
 	Timespan operator - (const Timespan& d) const;

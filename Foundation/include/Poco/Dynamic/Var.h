@@ -104,8 +104,9 @@ concept VarOperand = !std::is_same_v<std::remove_cv_t<T>, Var> &&
 	/// recognizes by a type id.
 	/// The operators treat it as a Var holding it, a string as a Var holding a std::string
 	/// (see operandOf()). A comparison with an operand of another type that converts to Var,
-	/// for example through a conversion operator, uses the operators that take a Var; for
-	/// arithmetic with another type, see ValueOperand.
+	/// for example through a conversion operator, uses the operators that take a Var. It is
+	/// ambiguous if that type has operator <=>, or operator == without operator !=.
+	/// For arithmetic with another type, see ValueOperand.
 
 
 template <typename T>

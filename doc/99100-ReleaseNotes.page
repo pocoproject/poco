@@ -377,6 +377,19 @@ members are removed. The breaking changes below say what to write instead.
     their default action, so the process ends by the signal itself instead of SIGABRT from
     <*std::abort()*>, and handlers installed before the <*Application*> is created stay in place.
     (GH #4778)
+  - GH #5905 <*Poco::Timestamp*>, <*Timespan*>, <*Clock*>, <*DateTime*> and <*LocalDateTime*> have
+    only <*operator ==*> and <*operator <=>*>. Code that has to change:
+    - A class with comparison operators of its own that converts to and from one of the five, or
+      derives from it and converts from it, on the left of a POCO object: convert the right operand,
+      <*day == Day(dateTime)*>. Without it the call is ambiguous or, for a derived class with GCC,
+      calls the POCO operator without a message.
+    - A <*Poco::Dynamic::Var*> on the left of a <*Timespan*>, a <*Clock*> or a class derived from one
+      of the five is ambiguous: write <*var.extract<Poco::Timespan>() == span*>.
+    - A defaulted <*operator <=>*> of a class with a <*DateTime*> or <*LocalDateTime*> member returns
+      <*std::weak_ordering*>, not <*std::strong_ordering*>.
+    - Remove an <*operator <=>*> of your own for one of the five.
+    - The other operators are not members: write <*a != b*> instead of <*a.operator != (b)*>, and a
+      lambda instead of a pointer to one of them.
   - <*Poco::icompare(str, pos, ptr)*> and <*Poco::UTF8::icompare(str, pos, ptr)*> are deleted:
     <*icompare(str1, n, str2)*> takes a length where they take a position. Call
     <*icompare(str, pos, n, ptr)*> with the length of the part to compare. (GH #4558)
