@@ -679,6 +679,10 @@ Foundation_API std::string& floatToStr(std::string& str,
 	/// This function calls floatToStr(char*, int, float, int, int) and formats the result according to
 	/// precision (total number of digits after the decimal point, -1 means ignore precision argument)
 	/// and width (total length of formatted string).
+	/// The value is rounded half away from zero: with precision 0 to an integer, in scientific notation to
+	/// precision digits after the decimal point of the mantissa.
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API std::string& floatToFixedStr(std::string& str,
@@ -725,6 +729,10 @@ Foundation_API std::string& doubleToStr(std::string& str,
 	/// This function calls doubleToStr(char*, int, double, int, int) and formats the result according to
 	/// precision (total number of digits after the decimal point, -1 means ignore precision argument)
 	/// and width (total length of formatted string).
+	/// The value is rounded half away from zero: with precision 0 to an integer, in scientific notation to
+	/// precision digits after the decimal point of the mantissa.
+	/// The string is empty if the number would have POCO_MAX_FLT_STRING_LEN or more characters, not counting
+	/// separators and padding.
 
 
 Foundation_API std::string& doubleToFixedStr(std::string& str,

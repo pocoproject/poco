@@ -49,84 +49,6 @@ poco_static_assert(POCO_MAX_FLT_STRING_LEN == double_conversion::kMaxSignificant
 namespace {
 
 
-void pad(std::string& str, std::string::size_type precision, std::string::size_type width, char prefix = ' ', char decSep = '.')
-	/// Pads the string with prefix space and postfix 0.
-	/// Alternative prefix (e.g. zero instead of space) can be supplied by caller.
-	/// Used only internally.
-{
-	// these cases should never happen, if they do, it's a library bug
-	poco_assert_dbg (precision > 0);
-	poco_assert_dbg (str.length());
-
-	std::string::size_type decSepPos = str.find(decSep);
-	if (decSepPos == std::string::npos)
-	{
-		str.append(1, decSep);
-		decSepPos = str.size() - 1;
-	}
-
-	std::string::size_type frac = str.length() - decSepPos - 1;
-
-	const std::string::size_type ePos = str.find_first_of("eE");
-	std::string eStr;
-	if (ePos != std::string::npos)
-	{
-		eStr = str.substr(ePos);
-		frac -= eStr.length();
-		str.erase(ePos);
-	}
-
-	if (frac != precision)
-	{
-		if (frac < precision)
-		{
-			str.append(precision - frac, '0');
-		}
-		else if ((frac > precision) && (decSepPos != std::string::npos))
-		{
-			int pos = static_cast<int>(decSepPos + 1 + precision);
-			if (str[pos] >= '5') // we must round up
-			{
-				char carry = 0;
-				if(str[--pos] == '9')
-				{
-					str[pos] = '0';
-					carry = 1;
-				}
-				else
-				{
-					++str[pos];
-					carry = 0;
-				}
-				while (--pos >= 0)
-				{
-					if(str[pos] == decSep) continue;
-					if(carry)
-					{
-						if((str[pos] + carry) <= '9')
-						{
-							++str[pos];
-							carry = 0;
-						}
-						else
-						{
-							str[pos] = '0';
-							carry = 1;
-						}
-					}
-				}
-				if (carry) str.insert(str.begin(), 1, '1');
-			}
-			str = str.substr(0, decSepPos + 1 + precision);
-		}
-	}
-
-	if (!eStr.empty()) str += eStr;
-
-	if (width && (str.length() < width)) str.insert(str.begin(), width - str.length(), prefix);
-}
-
-
 void insertThousandSep(std::string& str, char thSep, char decSep = '.')
 	/// Inserts thousand separators.
 	/// Used only internally.
@@ -494,17 +416,30 @@ void doubleToFixedStr(char* buffer, int bufferSize, double value, int precision)
 
 namespace {
 
-/// Common implementation for float/double-to-string overloads.
-/// When precisionApplied is true (fixed-precision path), the char* overload
-/// already produced the correct precision, so only
-/// width-padding is applied. When false (shortest path), pad() handles
-/// both precision and width.
+/// Writes the text of floatToStr() or doubleToStr() with the requested precision.
+template <std::floating_point T>
+void toStrWithPrecision(char* buffer, int bufferSize, T value, int precision)
+{
+	if (precision == 0) value = std::round(value);
+	if constexpr (std::same_as<T, float>) floatToStr(buffer, bufferSize, value);
+	else doubleToStr(buffer, bufferSize, value);
+	if (precision <= 0 || !std::isfinite(value)) return;
+
+	char* end = buffer + std::strlen(buffer);
+	char* pExponent = std::find(buffer, end, POCO_FLT_EXP);
+	const std::string exponent(pExponent, end);
+	adjustPrecision(buffer, bufferSize - static_cast<int>(exponent.size()), pExponent, precision);
+	if (!exponent.empty() && buffer[0] != '\0')
+		std::memcpy(buffer + std::strlen(buffer), exponent.c_str(), exponent.size() + 1);
+}
+
+
+/// Common implementation for float/double-to-string overloads: inserts the
+/// separators into the text that charConvFn writes, and pads it to width.
 template <typename T, typename CharConvFn>
-std::string& floatToStrCommon(std::string& str, T value, int precision, int width,
-	char thSep, char decSep, bool precisionApplied, CharConvFn charConvFn)
+std::string& floatToStrCommon(std::string& str, T value, int width, char thSep, char decSep, CharConvFn charConvFn)
 {
 	if (!decSep) decSep = '.';
-	if (precision == 0 && !precisionApplied) value = std::floor(value);
 
 	char buffer[POCO_MAX_FLT_STRING_LEN];
 	charConvFn(buffer, POCO_MAX_FLT_STRING_LEN, value);
@@ -515,15 +450,8 @@ std::string& floatToStrCommon(std::string& str, T value, int precision, int widt
 
 	if (thSep) insertThousandSep(str, thSep, decSep);
 
-	if (precisionApplied)
-	{
-		if (width && !str.empty() && str.length() < static_cast<std::size_t>(width))
-			str.insert(str.begin(), width - str.length(), ' ');
-	}
-	else
-	{
-		if (precision > 0 || width) pad(str, precision, width, ' ', decSep ? decSep : '.');
-	}
+	if (width > 0 && !str.empty() && str.length() < static_cast<std::size_t>(width))
+		str.insert(str.begin(), width - str.length(), ' ');
 	return str;
 }
 
@@ -532,14 +460,14 @@ std::string& floatToStrCommon(std::string& str, T value, int precision, int widt
 
 std::string& floatToStr(std::string& str, float value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, false,
-		[](char* buf, int sz, float v) { floatToStr(buf, sz, v); });
+	return floatToStrCommon(str, value, width, thSep, decSep,
+		[precision](char* buf, int sz, float v) { toStrWithPrecision(buf, sz, v, precision); });
 }
 
 
 std::string& floatToFixedStr(std::string& str, float value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, true,
+	return floatToStrCommon(str, value, width, thSep, decSep,
 		[precision](char* buf, int sz, float v) { floatToFixedStr(buf, sz, v, precision); });
 }
 
@@ -579,14 +507,14 @@ void doubleToStr(char* buffer, int bufferSize, double value, int lowDec, int hig
 
 std::string& doubleToStr(std::string& str, double value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, false,
-		[](char* buf, int sz, double v) { doubleToStr(buf, sz, v); });
+	return floatToStrCommon(str, value, width, thSep, decSep,
+		[precision](char* buf, int sz, double v) { toStrWithPrecision(buf, sz, v, precision); });
 }
 
 
 std::string& doubleToFixedStr(std::string& str, double value, int precision, int width, char thSep, char decSep)
 {
-	return floatToStrCommon(str, value, precision, width, thSep, decSep, true,
+	return floatToStrCommon(str, value, width, thSep, decSep,
 		[precision](char* buf, int sz, double v) { doubleToFixedStr(buf, sz, v, precision); });
 }
 

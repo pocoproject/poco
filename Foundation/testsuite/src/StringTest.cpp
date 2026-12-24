@@ -858,6 +858,29 @@ void StringTest::testNumericStringPadding()
 	assertTrue (doubleToStr(str, 12.455, 2, 6) == " 12.46");
 	assertTrue (doubleToStr(str, 12345.678, 3, 6, '.', ',') == "12.345,678");
 	assertTrue (doubleToStr(str, 1.23556E-16, 2, 6) == "1.24e-16");
+
+	assertEqual ("-10.00", doubleToStr(str, -9.995, 2));
+	assertEqual ("-10.00", floatToStr(str, -9.995f, 2));
+	assertEqual ("1,000,000.00", doubleToStr(str, 999999.995, 2, 0, ','));
+	assertEqual ("  -1.000,00", doubleToStr(str, -999.995, 2, 11, '.', ','));
+	assertEqual ("1.00e+300", doubleToStr(str, 1e300, 2));
+	assertEqual ("-1.24e-16", doubleToStr(str, -1.235e-16, 2));
+	assertEqual ("nan", doubleToStr(str, std::numeric_limits<double>::quiet_NaN(), 2));
+	assertEqual ("-inf", floatToStr(str, -std::numeric_limits<float>::infinity(), 2));
+
+	assertEqual ("3", doubleToStr(str, 2.7, 0));
+	assertEqual ("-3", floatToStr(str, -2.5f, 0));
+	assertEqual ("0", doubleToStr(str, -0.4, 0));
+	assertEqual ("    2", doubleToStr(str, 2.0, 0, 5));
+	assertEqual ("  1.5", doubleToStr(str, 1.5, -1, 5));
+	assertEqual ("1.5", doubleToStr(str, 1.5, 1, -5));
+
+	constexpr int MAX_LENGTH = POCO_MAX_FLT_STRING_LEN - 1;
+	assertEqual ("1.5" + std::string(MAX_LENGTH - 3, '0'), doubleToStr(str, 1.5, MAX_LENGTH - 2));
+	assertEqual ("", doubleToStr(str, 1.5, MAX_LENGTH - 1));
+	assertEqual ("1." + std::string(MAX_LENGTH - 7, '0') + "e+300", doubleToStr(str, 1e300, MAX_LENGTH - 7));
+	assertEqual ("", doubleToStr(str, 1e300, MAX_LENGTH - 6));
+	assertEqual ("", floatToStr(str, 1.5f, std::numeric_limits<int>::max()));
 }
 
 void StringTest::testStringToFloatError()
