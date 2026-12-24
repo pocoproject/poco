@@ -16,6 +16,7 @@
 #include "Poco/Channel.h"
 #include "Poco/Event.h"
 #include "Poco/File.h"
+#include "Poco/Logger.h"
 #include "Poco/LoggingRegistry.h"
 #include "Poco/Message.h"
 #include "Poco/Path.h"
@@ -30,6 +31,7 @@ using Poco::AutoPtr;
 using Poco::Channel;
 using Poco::Event;
 using Poco::File;
+using Poco::Logger;
 using Poco::LoggingRegistry;
 using Poco::Message;
 using Poco::Path;
@@ -201,6 +203,26 @@ void ApplicationTest::testAsyncChannelDeliversAtEnd()
 }
 
 
+void ApplicationTest::testAsyncChannelDeliversToLoggerAtEnd()
+{
+	// The same if a logger is behind the AsyncChannel.
+	SlowChannel::Ptr pChannel = new SlowChannel;
+	LoggingRegistry::defaultRegistry().registerChannel("slow"s, pChannel);
+	LoggingRegistry::defaultRegistry().registerChannel("target"s, Channel::Ptr(&Logger::get("ApplicationTest.Target"s), true));
+
+	AutoPtr<LoggingTestApplication> pApp = new LoggingTestApplication(pChannel);
+	pApp->init(Application::ArgVec{"LoggingTest"s});
+	pApp->config().setString("logging.loggers.root.channel"s, "async"s);
+	pApp->config().setString("logging.loggers.target.name"s, "ApplicationTest.Target"s);
+	pApp->config().setString("logging.loggers.target.channel"s, "slow"s);
+	pApp->config().setString("logging.channels.async.class"s, "AsyncChannel"s);
+	pApp->config().setString("logging.channels.async.channel"s, "target"s);
+
+	assertEqual (static_cast<int>(Application::EXIT_OK), pApp->run());
+	assertEqual (LoggingTestApplication::MESSAGES, pChannel->messages());
+}
+
+
 void ApplicationTest::setUp()
 {
 }
@@ -217,6 +239,7 @@ CppUnit::Test* ApplicationTest::suite()
 
 	CppUnit_addTest(pSuite, ApplicationTest, testConfigDirFollowsFirstLoadedFile);
 	CppUnit_addTest(pSuite, ApplicationTest, testAsyncChannelDeliversAtEnd);
+	CppUnit_addTest(pSuite, ApplicationTest, testAsyncChannelDeliversToLoggerAtEnd);
 
 	return pSuite;
 }
