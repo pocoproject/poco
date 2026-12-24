@@ -28,6 +28,7 @@
 #include "Poco/Process.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Bugcheck.h"
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <thread>
@@ -1537,8 +1538,10 @@ void LoggerTest::testSetPropertyChannelGone()
 {
 	// If the channel that setProperty() is to attach to the loggers of a group
 	// is taken out of the registry meanwhile, the call attaches it to all of
-	// them, or to none and throws. This is a stress test: whether the channel
-	// goes just while the call is busy with the loggers is left to chance.
+	// them, or to none and throws. The same if a null pointer is registered,
+	// which detaches the channels that the loggers have. This is a stress test:
+	// whether the channel goes just while the call is busy with the loggers is
+	// left to chance.
 	constexpr int ROUNDS = 2000;
 	constexpr int LOGGERS = 50;
 
@@ -1547,38 +1550,42 @@ void LoggerTest::testSetPropertyChannelGone()
 	std::vector<Logger*> loggers;
 	for (int i = 0; i < LOGGERS; ++i) loggers.push_back(&Logger::get(group + ".Logger" + std::to_string(i)));
 
-	std::atomic<bool> stop{false};
 	const Channel::Ptr pChannel = new NullChannel;
-	Sender registering([&stop, &name, &pChannel]
+	for (const bool attaching: {true, false})
 	{
-		while (!stop)
+		const Channel::Ptr pRegistered = attaching ? pChannel : nullptr;
+		const Channel::Ptr pBefore = attaching ? nullptr : pChannel;
+		std::atomic<bool> stop{false};
+		Sender registering([&stop, &name, &pRegistered]
 		{
-			LoggingRegistry::defaultRegistry().registerChannel(name, pChannel);
-			Thread::yield();
-			LoggingRegistry::defaultRegistry().unregisterChannel(name);
-		}
-	});
-
-	int halfDone = 0;
-	for (int round = 0; round < ROUNDS && halfDone == 0; ++round)
-	{
-		Logger::setChannel(group, nullptr);
-		try
-		{
-			Logger::setProperty(group, "channel", name);
-		}
-		catch (const NotFoundException&)
-		{
-			for (const Logger* pLogger: loggers)
+			while (!stop)
 			{
-				if (pLogger->getChannel() != nullptr) ++halfDone;
+				LoggingRegistry::defaultRegistry().registerChannel(name, pRegistered);
+				Thread::yield();
+				LoggingRegistry::defaultRegistry().unregisterChannel(name);
 			}
+		});
+
+		bool halfDone = false;
+		for (int round = 0; round < ROUNDS && !halfDone; ++round)
+		{
+			Logger::setChannel(group, pBefore);
+			Channel::Ptr pExpected = pRegistered;
+			try
+			{
+				Logger::setProperty(group, "channel", name);
+			}
+			catch (const NotFoundException&)
+			{
+				pExpected = pBefore;
+			}
+			halfDone = std::ranges::any_of(loggers, [&pExpected](const Logger* pLogger) { return pLogger->getChannel() != pExpected; });
 		}
+		stop = true;
+		registering.join();
+		Logger::setChannel(group, nullptr);
+		assertTrue (!halfDone);
 	}
-	stop = true;
-	registering.join();
-	Logger::setChannel(group, nullptr);
-	assertEqual (0, halfDone);
 }
 
 
