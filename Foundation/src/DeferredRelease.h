@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/RefCountedObject.h"
+#include <atomic>
 #include <utility>
 #include <vector>
 
@@ -53,13 +54,19 @@ class DeferredRelease
 	///   - The thread does not count as a reader of its own channel, so
 	///     that who replaces the channel can release it at once.
 	///   - The thread never releases an object, which could be its channel
-	///     or own it. What it is the last to use is left to the next other
-	///     thread that is done reading or that hands over an object.
+	///     or own it, unless it ends the program. What it is the last to use
+	///     is left to the next other thread that is done reading or that
+	///     hands over an object.
+	///
+	/// A reader also notes what it has loaded. That matters when the
+	/// program ends while a thread is stuck: only what this thread has
+	/// loaded is left alone then, and not everything that was handed over
+	/// since it began to read (see releaseAtExit()).
 	///
 	/// The pointer that readers load must be a std::atomic. A reader
-	/// loads it after its Reader was created, and who replaces it stores
-	/// the new value before the object that it pointed to is handed to
-	/// release(), both with the default memory order.
+	/// loads it with Reader::load(), and who replaces it stores the new
+	/// value before the object that it pointed to is handed to release(),
+	/// with the default memory order.
 	///
 	/// This class is internal to the Foundation library.
 {
@@ -77,12 +84,21 @@ public:
 		Reader(const Reader&) = delete;
 		Reader& operator = (const Reader&) = delete;
 
+		template <class Object>
+		[[nodiscard]] Object* load(const std::atomic<Object*>& pointer);
+			/// Loads the pointer, and notes in the record of the thread that
+			/// this reader uses the object. A reader loads one pointer.
+
 	private:
 		friend class DeferredRelease;
 
 		class ThreadState;
 
 		ThreadState& _thread;
+
+		std::atomic<const RefCountedObject*>* const _pLoaded;
+			/// Where the reader notes what it has loaded, or null if there
+			/// is no room for that.
 	};
 
 	template <class Object>
@@ -112,16 +128,19 @@ public:
 		/// readers then are released as after release(). Returns true if
 		/// it has waited until all were released.
 
-	[[nodiscard]] static bool releaseAtExit(std::vector<Ptr>& objects, bool wait);
-		/// Does the same as releaseAll() when the program ends: the objects
-		/// that still have readers after the wait are released all the
-		/// same. A thread that is stuck in a message must not keep an
-		/// AsyncChannel from delivering its queue.
+	static void releaseAtExit(std::vector<Ptr>& objects);
+		/// Does the same as releaseAll() when the program ends. The calling
+		/// thread releases all objects itself, since the program would end
+		/// before a thread that logs is done.
 		///
-		/// The calling thread releases all of them itself, since the program
-		/// would end before a thread that logs is done. For one that has begun
-		/// earlier it waits for three seconds at most, like for a reader: at
-		/// exit such a thread may be gone, for example after a fork().
+		/// An object that a reader has loaded is left alone for good if the
+		/// reader is still there after the wait. All others are released: a
+		/// thread that is stuck in a message must not keep an AsyncChannel from
+		/// delivering its queue.
+		///
+		/// For a thread that is releasing an object it waits for three seconds at
+		/// most, too: at exit such a thread may be gone, for example after a
+		/// fork().
 
 	[[nodiscard]] static const RefCountedObject* setOwner(const RefCountedObject* pOwner);
 		/// Makes the calling thread a background thread of the object, whose
@@ -139,6 +158,15 @@ private:
 //
 // inlines
 //
+
+
+template <class Object>
+Object* DeferredRelease::Reader::load(const std::atomic<Object*>& pointer)
+{
+	Object* pObject = pointer.load();
+	if (_pLoaded != nullptr) _pLoaded->store(pObject, std::memory_order_release);
+	return pObject;
+}
 
 
 template <class Object>

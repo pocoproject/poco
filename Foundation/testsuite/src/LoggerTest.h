@@ -59,6 +59,7 @@ public:
 	void testBackgroundThread();
 	void testChannelsReleasedAtExit();
 	void testMessageOnItsWayAtExit();
+	void testMessageStuckAtExit();
 
 	void setUp() override;
 	void tearDown() override;

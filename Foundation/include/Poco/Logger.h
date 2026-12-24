@@ -74,14 +74,17 @@ class Foundation_API Logger: public Channel
 	/// destroyed; setProperty() with the channel property may not, because it looks
 	/// up the channel in the LoggingRegistry, which is destroyed at exit.
 	/// Loggers are not freed at exit; their channels are detached and released
-	/// by the thread that destroys the static objects, which waits for the
-	/// messages that other threads are logging as shutdown() does.
-	/// An AsyncChannel delivers the messages in its queue then, except in a
-	/// Windows DLL build, where the system has ended the other threads before:
-	/// call shutdown() there before the program ends. An AsyncChannel that was
-	/// replaced shortly before may be released by another thread (see
-	/// setChannel()). At exit that thread has three seconds left for it; only
+	/// by the thread that destroys the static objects. It waits for the messages
+	/// that other threads are logging for a few seconds at most (see shutdown()).
+	/// A channel that is still in use after that is never released, and neither
+	/// is what is behind it.
+	/// Any other AsyncChannel delivers the messages in its queue. An AsyncChannel
+	/// that was replaced shortly before may be released by another thread (see
+	/// setChannel()). At exit that thread has a few seconds left for it; only
 	/// shutdown() waits until the messages are delivered.
+	/// A Windows DLL build does not wait at exit, because the system has ended
+	/// the other threads before, and the messages in the queue of an
+	/// AsyncChannel are lost: call shutdown() there before the program ends.
 	///
 	/// There are also convenience macros available that wrap the actual
 	/// logging statement into a check whether the Logger's log level
@@ -493,7 +496,8 @@ public:
 		/// most, twice if there are such Loggers, and not at all if it is
 		/// called by a channel while that logs or is destroyed: the
 		/// channels are then released later, when the messages are through
-		/// or, except in a Windows DLL build, at exit. A message that an
+		/// or, except in a Windows DLL build, at exit. A channel that is
+		/// still in use at exit is never released. A message that an
 		/// AsyncChannel delivers to a Logger as late as that is lost.
 		///
 		/// The release of a channel has no time limit, since an AsyncChannel
