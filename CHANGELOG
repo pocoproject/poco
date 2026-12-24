@@ -1127,3 +1127,5 @@ Bug Fixes and Improvements:
 - GH #5973 Poco::Data::MySQL: with fail-readonly=true, a session is not good when the server does
   not say whether it is read-only; it was taken as writable. getTransactionIsolation() works with
   MySQL before 8.0, where it threw an InvalidArgumentException.
+- GH #5973 Poco::Timezone on Windows: when the time zone cannot be read, utcOffset() keeps the last
+  offset that was read, or 0, and the names are empty. They came from uninitialized memory.
