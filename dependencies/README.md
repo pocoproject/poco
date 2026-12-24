@@ -12,7 +12,7 @@ are replaced with system-installed versions via `find_package()` or `-l` flags.
 | Library | Version | License | Used by | Unbundleable | Source |
 |---------|---------|---------|---------|:------------:|--------|
 | [zlib](zlib/) | 1.4 | Zlib | Foundation (compression/decompression streams) | Yes | https://github.com/madler/zlib |
-| [pcre2](pcre2/) | 10.48 | BSD-3-Clause | Foundation (regular expressions) | Yes | https://github.com/PCRE2Project/pcre2 |
+| [pcre2](pcre2/) | 10.50 | BSD-3-Clause | Foundation (regular expressions) | Yes | https://github.com/PCRE2Project/pcre2 |
 | [utf8proc](utf8proc/) | 2.11.3 | MIT | Foundation (Unicode normalization) | Yes | https://github.com/JuliaStrings/utf8proc |
 | [expat](expat/) | 2.11.0 | MIT | XML (SAX/DOM parser) | Yes | https://github.com/libexpat/libexpat |
 | [sqlite3](sqlite3/) | 3.55.0 | Public Domain | Data/SQLite (embedded database) | Yes | https://www.sqlite.org |
@@ -47,4 +47,5 @@ and not practical to extract as separate libraries.
 ## Additional Notes
 * `tessil/ordered-map` is modified so that `tsl::detail_ordered_hash::numeric_cast()` and `tsl::detail_ordered_hash::deserialize_value()` have external linkage. These functions originally have internal linkage (marked `static`), which prevented the `Poco` module from being built as all exported symbols require external linkage. This should remain until [Tessil/ordered-map#54](https://github.com/Tessil/ordered-map/pull/54) is merged.
 * `quill` only supports specific OS and CPU architecture combinations. `ENABLE_FASTLOGGER` is auto-disabled on unsupported platforms via a whitelist in the top-level `CMakeLists.txt` (derived from `ThreadUtilities.h`, `BackendWorkerLock.h`, and `Rdtsc.h`). When updating quill from upstream, re-assess the whitelist against the new version's platform support.
+* `pcre2` is modified so that `src/pcre2_internal.h` and `src/pcre2posix.c` include `pcre2_config.h` instead of `config.h`, and the `#error` for C++ compilation in `src/pcre2_internal.h` is commented out, because `Foundation/src/Unicode.cpp` includes that header for the Unicode tables. `src/pcre2_config.h` is upstream `src/config.h.generic` with a block of POCO settings at the top, `src/pcre2.h` is upstream `src/pcre2.h.generic` and `src/pcre2_chartables.c` is upstream `src/pcre2_chartables.c.dist`; `update-bundled-dep.sh` does not update these three files, so they are updated by hand.
 * `png/src/pnglibconf.h` is upstream `scripts/pnglibconf.h.prebuilt`, which `update-bundled-dep.sh` does not update.
