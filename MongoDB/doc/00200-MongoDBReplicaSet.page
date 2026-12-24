@@ -17,7 +17,7 @@ The library connects to a
     known members and their state, the topology,
   - <[Poco::MongoDB::TopologyChangeNotification]> reports changes of the topology.
 
-Replica sets need MongoDB 5.1 or later. The [[00100-MongoDBOverview.html MongoDB Overview]] page
+The [[00100-MongoDBOverview.html MongoDB Overview]] page
 describes documents, commands, replies and cursors. The examples on this page assume
 <*using namespace Poco::MongoDB;*>, a <[ReplicaSet]> named <[replicaSet]> and messages named
 <[request]> and <[response]>.
