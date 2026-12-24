@@ -477,6 +477,12 @@ Security Fixes:
 - PR #5871 Upgrade bundled zlib to 1.4 (CVE-2026-85091, CVE-2026-4738)
 - PR #5871 Upgrade bundled PCRE2 to 10.49 (CVE-2026-103111, GH #5515; it concerns the JIT API,
   which POCO does not use, and the bundled build has no JIT)
+- Upgrade bundled PCRE2 to 10.50 (12 upstream advisories without CVE numbers). The two rated
+  high, GHSA-46fg-xrp3-pq67 and GHSA-xp6h-2mfg-88g9, concern the JIT, which the bundled build
+  does not have. A very large untrusted pattern could make Poco::RegularExpression write out of
+  bounds: on 32-bit systems (GHSA-33wj-pvmj-x8j8, GHSA-q7wc-m69v-h7mm, GHSA-v3wh-xwxv-7vgr,
+  GHSA-x6g7-56qr-5xwv), on 64-bit systems only with a pattern of about 4 GB
+  (GHSA-x6g7-56qr-5xwv).
 - PR #5871 Upgrade bundled SQLite to 3.55.0 (CVE-2026-119371, CVE-2026-119372, CVE-2026-119373,
   CVE-2026-119374, CVE-2026-119375, CVE-2026-119376, CVE-2026-119377, CVE-2026-119378,
   CVE-2026-119379, CVE-2026-119591)
@@ -493,7 +499,9 @@ Bundled Third-Party Library Upgrades:
   SQLITE_CORE and SQLITE_VEC_STATIC; disabled by default
 - zlib 1.3.2 -> 1.4 (2 CVEs; see Security Fixes). The version has two components
   ("1.4", ZLIB_VERNUM 0x1400).
-- pcre2 10.48 -> 10.49 (CVE-2026-103111; see Security Fixes)
+- pcre2 10.48 -> 10.50 (CVE-2026-103111 and 12 upstream advisories; see Security Fixes).
+  10.50 corrects missed matches, for example of patterns with two different negated Unicode
+  properties such as \P{L}+\P{N}.
 - utf8proc 2.11.3 -> 2.12.0 (Unicode 18)
 - sqlite3 3.53.4 -> 3.55.0 (10 CVEs; see Security Fixes). SQLite 3.54.0 needs Windows Vista or
   later; in 3.55.0 JSON integers that do not fit into 64 bits become floating-point values.
