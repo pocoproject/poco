@@ -47,6 +47,14 @@ public:
 		/// Sends an error response with the given
 		/// status back to the client.
 
+	void abort();
+		/// Ends a response that has been started but not completed, so
+		/// that a client of HTTP/1.1 or later can detect it. The client
+		/// receives an error response instead if Apache has not sent
+		/// the headers yet.
+		///
+		/// Does nothing after sendFile(), sendBuffer() or redirect().
+
 	std::ostream& send() override;
 		/// Sends the response header to the client and
 		/// returns an output stream for sending the
@@ -54,6 +62,9 @@ public:
 		///
 		/// The returned stream is valid until the response
 		/// object is destroyed.
+		///
+		/// The connection is closed after the response if the
+		/// Content-Length header has been set.
 		///
 		/// Must not be called after sendFile(), sendBuffer()
 		/// or redirect() has been called.
@@ -107,6 +118,7 @@ private:
 
 	ApacheOutputStream* _pStream;
 	ApacheRequestRec*   _pApacheRequest;
+	bool _complete = false;
 };
 
 
