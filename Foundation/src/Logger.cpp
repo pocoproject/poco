@@ -35,9 +35,9 @@ Logger::ExitGuard::~ExitGuard()
 {
 	try
 	{
-		// Not shutdown(): handed to DeferredRelease, an AsyncChannel could be
-		// released by its own background thread, which would then wait for itself.
-		std::vector<Channel::Ptr> detached;
+		// Not shutdown(): a thread that is still logging, or was ended while it
+		// did, must not keep the channels from being released.
+		std::vector<DeferredRelease::Ptr> detached;
 		{
 			Mutex::ScopedLock lock(mapMutex());
 
@@ -47,6 +47,14 @@ Logger::ExitGuard::~ExitGuard()
 				if (pChannel != nullptr) detached.push_back(std::move(pChannel));
 			}
 		}
+		detached.clear();
+
+#if !(defined(_WIN32) && defined(POCO_DLL))
+		// Channels that were replaced before may still wait for their release.
+		// In a Windows DLL build nobody is there to wait for: the system has
+		// ended the other threads, maybe in the middle of a message.
+		DeferredRelease::releaseAll(detached);
+#endif
 	}
 	catch (...)
 	{
@@ -432,7 +440,7 @@ void Logger::shutdown()
 			if (pLogger != nullptr) detached.push_back(pLogger->exchangeChannel(nullptr));
 		}
 	}
-	DeferredRelease::release(detached);
+	DeferredRelease::releaseAll(detached);
 }
 
 

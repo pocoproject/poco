@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/RefCountedObject.h"
+#include <utility>
 #include <vector>
 
 
@@ -44,7 +45,16 @@ class DeferredRelease
 	/// that was replaced to release(). It is released at once if no thread
 	/// is reading, and otherwise as soon as every reader that was there at
 	/// that moment is gone: a reader that came later cannot have loaded
-	/// it.
+	/// it. The thread of the last of those readers releases it.
+	///
+	/// The background thread of a channel can be a reader as well, behind
+	/// its channel. The destructor of the channel waits for that thread,
+	/// which makes a difference in two ways (see setOwner()):
+	///   - The thread does not count as a reader of its own channel, so
+	///     that who replaces the channel can release it at once.
+	///   - The thread never releases an object, which could be its channel
+	///     or own it. What it is the last to use is left to the next other
+	///     thread that is done reading or that hands over an object.
 	///
 	/// The pointer that readers load must be a std::atomic. A reader
 	/// loads it after its Reader was created, and who replaces it stores
@@ -68,21 +78,66 @@ public:
 		Reader& operator = (const Reader&) = delete;
 
 	private:
+		friend class DeferredRelease;
+
 		class ThreadState;
 
 		ThreadState& _thread;
 	};
 
-	static void release(Ptr pObject);
+	template <class Object>
+	static void release(AutoPtr<Object>&& pObject);
 		/// Releases the object when no reader can use it any more.
 		/// Does nothing for a null pointer.
+		///
+		/// Takes the reference that pObject has: if the caller kept one,
+		/// it could be the last, and the caller would destroy the object.
 
 	static void release(std::vector<Ptr>& objects);
 		/// Releases the objects when no reader can use them any more,
 		/// and leaves the vector empty.
 
+	static void releaseAll(std::vector<Ptr>& objects);
+		/// Releases the objects, together with those that still wait from
+		/// earlier calls, and returns when all of them are released. Waits
+		/// for the readers that may use them, and then releases them on
+		/// the calling thread, except those that another thread is just
+		/// releasing: it waits for that thread. Leaves the vector empty.
+		///
+		/// Waits for the readers for three seconds at most, but for a
+		/// thread that is releasing an object for as long as that takes.
+		/// Does not wait at all if the calling thread is reading, is a
+		/// background thread or is just releasing an object, whose
+		/// destructor makes the call. The objects that still have readers
+		/// then are released as after release().
+
+	[[nodiscard]] static const RefCountedObject* setOwner(const RefCountedObject* pOwner);
+		/// Makes the calling thread a background thread of the object, whose
+		/// destructor waits for the thread. A null pointer makes it an
+		/// ordinary thread again. Returns the owner that was set before.
+
 	DeferredRelease() = delete;
+
+private:
+	static void releaseObject(Ptr pObject);
+		/// Does the work of release() for one object.
 };
+
+
+//
+// inlines
+//
+
+
+template <class Object>
+void DeferredRelease::release(AutoPtr<Object>&& pObject)
+{
+	// The conversion counts a reference, so the other one is given up here.
+	AutoPtr<Object> pTaken(std::move(pObject));
+	Ptr pConverted = pTaken;
+	pTaken.reset();
+	releaseObject(std::move(pConverted));
+}
 
 
 } // namespace Poco

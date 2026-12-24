@@ -12,13 +12,16 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Logger.h"
+#include "Poco/AsyncChannel.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Clock.h"
 #include "TestChannel.h"
 #include "Poco/Thread.h"
 #include "Poco/Event.h"
 #include "Poco/PatternFormatter.h"
 #include "Poco/FormattingChannel.h"
 #include "Poco/NullChannel.h"
+#include "Poco/SplitterChannel.h"
 #include "Poco/FileStream.h"
 #include "Poco/Process.h"
 #include "Poco/TemporaryFile.h"
@@ -34,10 +37,13 @@ using Poco::Logger;
 using Poco::Channel;
 using Poco::Formatter;
 using Poco::Message;
+using Poco::AsyncChannel;
 using Poco::AutoPtr;
+using Poco::Clock;
 using Poco::PatternFormatter;
 using Poco::FormattingChannel;
 using Poco::NullChannel;
+using Poco::SplitterChannel;
 using Poco::Event;
 using Poco::Thread;
 
@@ -149,6 +155,9 @@ namespace
 
 		static constexpr long TIMEOUT = 10000;
 
+		static constexpr long WHILE = 100;
+			/// How long the test holds something at most while a function runs.
+
 		void messageArrived()
 			/// Called by the watched object for every message. Holds the
 			/// message there until the test lets it go on, if the test
@@ -175,6 +184,9 @@ namespace
 		std::atomic<bool> destroyed{false};
 			/// The watched object is destroyed.
 
+		std::atomic<std::thread::id> destroyedBy{std::thread::id()};
+			/// The thread that destroyed the watched channel.
+
 		std::atomic<bool> destroyedInUse{false};
 			/// The watched object was destroyed with a message in it.
 	};
@@ -200,6 +212,7 @@ namespace
 	protected:
 		~WatchedChannel() override
 		{
+			_pWatch->destroyedBy = std::this_thread::get_id();
 			_pWatch->destroyed = true;
 		}
 
@@ -263,6 +276,100 @@ namespace
 	};
 
 
+	class LingeringChannel: public NullChannel
+		/// A channel that holds the thread that destroys it.
+	{
+	public:
+		LingeringChannel() = delete;
+		explicit LingeringChannel(Watch::Ptr pWatch);
+
+	protected:
+		~LingeringChannel() override;
+
+	private:
+		Watch::Ptr _pWatch;
+	};
+
+
+	LingeringChannel::LingeringChannel(Watch::Ptr pWatch):
+		_pWatch(std::move(pWatch))
+	{
+	}
+
+
+	LingeringChannel::~LingeringChannel()
+	{
+		_pWatch->messageArrived();
+		_pWatch->destroyed = true;
+	}
+
+
+	class CallingChannel: public Channel
+		/// A channel that calls a function for every message.
+	{
+	public:
+		CallingChannel() = delete;
+		explicit CallingChannel(std::function<void()> call);
+
+		void log(const Message&) override;
+
+	protected:
+		~CallingChannel() override = default;
+
+	private:
+		std::function<void()> _call;
+	};
+
+
+	CallingChannel::CallingChannel(std::function<void()> call):
+		_call(std::move(call))
+	{
+	}
+
+
+	void CallingChannel::log(const Message&)
+	{
+		_call();
+	}
+
+
+	class LastCallChannel: public NullChannel
+		/// A channel that calls a function when it is destroyed.
+	{
+	public:
+		LastCallChannel() = delete;
+		explicit LastCallChannel(std::function<void()> call);
+
+	protected:
+		~LastCallChannel() override;
+
+	private:
+		std::function<void()> _call;
+	};
+
+
+	LastCallChannel::LastCallChannel(std::function<void()> call):
+		_call(std::move(call))
+	{
+	}
+
+
+	LastCallChannel::~LastCallChannel()
+	{
+		_call();
+	}
+
+
+	class OwnerChannel: public NullChannel
+		/// A channel that lets a test mark a thread as its background thread.
+	{
+	public:
+		using Channel::BackgroundThread;
+
+		OwnerChannel() = default;
+	};
+
+
 	class Sender
 		/// A thread that logs. It is joined when the test leaves it
 		/// behind, which a failed assertion does as well.
@@ -286,6 +393,90 @@ namespace
 	private:
 		std::thread _thread;
 	};
+
+
+	constexpr int MESSAGES = 10;
+		/// The messages that logMessages() logs.
+
+	constexpr Clock::ClockDiff SOON = 2000000;
+		/// Microseconds, less than shutdown() waits for a message that
+		/// does not get through.
+
+
+	[[nodiscard]] Channel::Ptr asyncChannel(Watch::Ptr pTarget)
+		/// Returns an AsyncChannel in front of a watched channel. Its
+		/// background thread passes the messages through a FormattingChannel,
+		/// and is a reader there like any thread that logs.
+	{
+		return new AsyncChannel(new FormattingChannel(nullptr, new WatchedChannel(std::move(pTarget))));
+	}
+
+
+	[[nodiscard]] Channel::Ptr splitter(const std::vector<Channel::Ptr>& channels)
+		/// Returns a SplitterChannel that passes its messages to the channels.
+	{
+		AutoPtr<SplitterChannel> pSplitter = new SplitterChannel;
+		for (const auto& pChannel: channels) pSplitter->addChannel(pChannel);
+		return pSplitter;
+	}
+
+
+	[[nodiscard]] bool logMessages(Logger& logger, Watch& target)
+		/// Logs, and returns true when the watched object holds the first
+		/// of the messages.
+	{
+		target.holding = true;
+		for (int i = 0; i < MESSAGES; ++i) logger.information("logged before");
+		return target.arrived.tryWait(Watch::TIMEOUT);
+	}
+
+
+	void letGo(Watch& watch)
+		/// Lets the message that is held go on, and does not hold others.
+	{
+		watch.holding = false;
+		watch.goOn.set();
+	}
+
+
+	struct Found
+		/// What a call has left of a watched object.
+	{
+		int messages = 0;
+		bool destroyed = false;
+	};
+
+
+	[[nodiscard]] Found callWhileHeld(const std::function<void()>& call, Watch& holder, const Watch& watch, long milliseconds = Watch::WHILE)
+		/// Calls the function while a message is held, and returns how it
+		/// leaves the other watched object. The message is let go when the
+		/// function returns, or after a while, since it may wait for that.
+	{
+		Event returned;
+		Sender lettingGo([&returned, &holder, milliseconds]
+		{
+			returned.tryWait(milliseconds);
+			letGo(holder);
+		});
+		call();
+		const Found found{watch.messages, watch.destroyed};
+		returned.set();
+		return found;
+	}
+
+
+	[[nodiscard]] bool logUntilDestroyed(Logger& logger, const Watch& watch)
+		/// Logs until the watched object is destroyed, and returns false if
+		/// that does not happen.
+	{
+		const Clock start;
+		while (!watch.destroyed && !start.isElapsed(Watch::TIMEOUT*1000))
+		{
+			logger.information("logged after");
+			Thread::yield();
+		}
+		return watch.destroyed;
+	}
 
 
 	struct LastWords
@@ -1088,7 +1279,325 @@ void LoggerTest::testLogWhileThreadEnds()
 }
 
 
+void LoggerTest::testShutdownDeliversQueued()
+{
+	// When shutdown() returns, an AsyncChannel has delivered what was logged
+	// before and is destroyed, although its background thread was in the
+	// middle of a message, also if there is another channel in front of it.
+	Logger& logger = Logger::get("TestLogger.ShutdownDelivers");
+	logger.setLevel(Message::PRIO_INFORMATION);
+
+	auto pTarget = std::make_shared<Watch>();
+	logger.setChannel(asyncChannel(pTarget));
+	assertTrue (logMessages(logger, *pTarget));
+	const Found attached = callWhileHeld(Logger::shutdown, *pTarget, *pTarget);
+	assertEqual (MESSAGES, attached.messages);
+	assertTrue (attached.destroyed);
+
+	auto pBehind = std::make_shared<Watch>();
+	logger.setChannel(splitter({asyncChannel(pBehind)}));
+	assertTrue (logMessages(logger, *pBehind));
+	const Found behind = callWhileHeld(Logger::shutdown, *pBehind, *pBehind);
+	assertEqual (MESSAGES, behind.messages);
+	assertTrue (behind.destroyed);
+}
+
+
+void LoggerTest::testShutdownWithMessageOnItsWay()
+{
+	// The same if another thread is in the middle of a message, in whatever
+	// channel, which that message gets through.
+	Logger& logger = Logger::get("TestLogger.ShutdownOnItsWay");
+	logger.setLevel(Message::PRIO_INFORMATION);
+	auto pTarget = std::make_shared<Watch>();
+	logger.setChannel(new AsyncChannel(new WatchedChannel(pTarget)));
+
+	Logger& other = Logger::get("TestLogger.ShutdownOnItsWay.Other");
+	auto pHolder = std::make_shared<Watch>();
+	pHolder->holding = true;
+	other.setChannel(new WatchedChannel(pHolder));
+	Sender sender([&other] { other.information("on its way while the loggers are shut down"); });
+	assertTrue (pHolder->arrived.tryWait(Watch::TIMEOUT));
+
+	assertTrue (logMessages(logger, *pTarget));
+	letGo(*pTarget);
+	const Clock start;
+	const Found found = callWhileHeld(Logger::shutdown, *pHolder, *pTarget);
+	assertTrue (!start.isElapsed(SOON));
+	assertEqual (MESSAGES, found.messages);
+	assertTrue (found.destroyed);
+	assertTrue (pHolder->destroyed);
+	assertTrue (!pHolder->destroyedInUse);
+
+	// The calling thread destroys the channels, not the other one, which could
+	// be gone before the AsyncChannel has delivered everything.
+	const std::thread::id self = std::this_thread::get_id();
+	assertTrue (pHolder->destroyedBy.load() == self);
+	assertTrue (pTarget->destroyedBy.load() == self);
+}
+
+
+void LoggerTest::testShutdownWhileChannelIsReleased()
+{
+	// shutdown() waits for another thread that is about to release a channel,
+	// which may be an AsyncChannel that delivers what is in its queue.
+	Logger& logger = Logger::get("TestLogger.ShutdownReleased");
+	auto pWatch = std::make_shared<Watch>();
+	pWatch->holding = true;
+	logger.setChannel(new LingeringChannel(pWatch));
+	Sender replacing([&logger] { logger.setChannel(nullptr); });
+	assertTrue (pWatch->arrived.tryWait(Watch::TIMEOUT));
+
+	const Found found = callWhileHeld(Logger::shutdown, *pWatch, *pWatch);
+	assertTrue (found.destroyed);
+}
+
+
+void LoggerTest::testShutdownWithMessageStuck()
+{
+	// shutdown() does not wait for ever for a message that does not get
+	// through. The channels are released when it does so after all. But it
+	// waits longer for another thread that is releasing a channel.
+	constexpr long LONGER = 3500;
+
+	Logger& replaced = Logger::get("TestLogger.ShutdownStuck.Replaced");
+	auto pReleased = std::make_shared<Watch>();
+	pReleased->holding = true;
+	replaced.setChannel(new LingeringChannel(pReleased));
+	Sender replacing([&replaced] { replaced.setChannel(nullptr); });
+	assertTrue (pReleased->arrived.tryWait(Watch::TIMEOUT));
+
+	Logger& logger = Logger::get("TestLogger.ShutdownStuck");
+	logger.setLevel(Message::PRIO_INFORMATION);
+	auto pWatch = std::make_shared<Watch>();
+	pWatch->holding = true;
+	logger.setChannel(new WatchedChannel(pWatch));
+	Sender sender([&logger] { logger.information("stuck"); });
+	assertTrue (pWatch->arrived.tryWait(Watch::TIMEOUT));
+
+	const Found found = callWhileHeld(Logger::shutdown, *pReleased, *pReleased, LONGER);
+	assertTrue (found.destroyed);
+	assertTrue (!pWatch->destroyed);
+
+	letGo(*pWatch);
+	sender.join();
+	assertTrue (pWatch->destroyed);
+	assertTrue (!pWatch->destroyedInUse);
+}
+
+
+void LoggerTest::testShutdownByChannel()
+{
+	// A channel may call shutdown(), which then does not wait for the message
+	// that the channel is busy with, and would not get anywhere if it did.
+	Logger& logger = Logger::get("TestLogger.ShutdownByChannel");
+	logger.setLevel(Message::PRIO_INFORMATION);
+
+	auto pCalled = std::make_shared<Watch>();
+	logger.setChannel(splitter({new CallingChannel(Logger::shutdown), new WatchedChannel(pCalled)}));
+	const Clock start;
+	logger.information("shut down by the channel");
+	assertTrue (!start.isElapsed(SOON));
+	assertEqual (1, pCalled->messages.load());
+	assertTrue (pCalled->destroyed);
+	assertTrue (!pCalled->destroyedInUse);
+
+	// The same in the background thread of an AsyncChannel.
+	auto pHolder = std::make_shared<Watch>();
+	auto pCalledBehind = std::make_shared<Watch>();
+	logger.setChannel(new AsyncChannel(splitter({new WatchedChannel(pHolder), new CallingChannel(Logger::shutdown), new WatchedChannel(pCalledBehind)})));
+	assertTrue (logMessages(logger, *pHolder));
+	letGo(*pHolder);
+	assertTrue (pCalledBehind->arrived.tryWait(Watch::TIMEOUT));
+	Logger::shutdown();
+	assertEqual (MESSAGES, pCalledBehind->messages.load());
+	assertTrue (pCalledBehind->destroyed);
+	assertTrue (!pCalledBehind->destroyedInUse);
+}
+
+
+void LoggerTest::testShutdownByDestructor()
+{
+	// The destructor of a channel may call shutdown() as well, which then does
+	// not wait until that channel is released.
+	Logger& logger = Logger::get("TestLogger.ShutdownByDestructor");
+	const Clock start;
+	logger.setChannel(new LastCallChannel(Logger::shutdown));
+	logger.setChannel(nullptr);
+	assertTrue (!start.isElapsed(SOON));
+
+	logger.setChannel(new LastCallChannel(Logger::shutdown));
+	Logger::shutdown();
+	assertTrue (!start.isElapsed(SOON));
+}
+
+
+void LoggerTest::testReplacedAsyncChannelDeliversQueued()
+{
+	// An AsyncChannel that is replaced in a logger has delivered what was
+	// logged before and is destroyed when the call returns, although its
+	// background thread was in the middle of a message.
+	Logger& logger = Logger::get("TestLogger.ReplacedDelivers");
+	logger.setLevel(Message::PRIO_INFORMATION);
+
+	auto pReplaced = std::make_shared<Watch>();
+	logger.setChannel(asyncChannel(pReplaced));
+	assertTrue (logMessages(logger, *pReplaced));
+	const Found replaced = callWhileHeld([&logger] { logger.setChannel(new NullChannel); }, *pReplaced, *pReplaced);
+	assertEqual (MESSAGES, replaced.messages);
+	assertTrue (replaced.destroyed);
+
+	auto pReplacedByName = std::make_shared<Watch>();
+	logger.setChannel(asyncChannel(pReplacedByName));
+	assertTrue (logMessages(logger, *pReplacedByName));
+	const Found replacedByName = callWhileHeld([] { Logger::setChannel("TestLogger.ReplacedDelivers", new NullChannel); }, *pReplacedByName, *pReplacedByName);
+	assertEqual (MESSAGES, replacedByName.messages);
+	assertTrue (replacedByName.destroyed);
+
+	logger.setChannel(nullptr);
+}
+
+
+void LoggerTest::testAsyncChannelBehindReplaced()
+{
+	// If there is another channel in front of the AsyncChannel, the call that
+	// replaces it does not wait for the message. Every message is delivered,
+	// and the channels are destroyed when other threads go on logging.
+	Logger& logger = Logger::get("TestLogger.BehindReplaced");
+	logger.setLevel(Message::PRIO_INFORMATION);
+
+	auto pBehindSplitter = std::make_shared<Watch>();
+	logger.setChannel(splitter({asyncChannel(pBehindSplitter)}));
+	assertTrue (logMessages(logger, *pBehindSplitter));
+	logger.setChannel(new NullChannel);
+	assertTrue (!pBehindSplitter->destroyed);
+	letGo(*pBehindSplitter);
+	assertTrue (logUntilDestroyed(logger, *pBehindSplitter));
+	assertEqual (MESSAGES, pBehindSplitter->messages.load());
+
+	auto pBehindFormatting = std::make_shared<Watch>();
+	AutoPtr<FormattingChannel> pFormattingChannel = new FormattingChannel(nullptr, asyncChannel(pBehindFormatting));
+	logger.setChannel(pFormattingChannel);
+	assertTrue (logMessages(logger, *pBehindFormatting));
+	pFormattingChannel->setChannel(new NullChannel);
+	assertTrue (!pBehindFormatting->destroyed);
+	letGo(*pBehindFormatting);
+	assertTrue (logUntilDestroyed(logger, *pBehindFormatting));
+	assertEqual (MESSAGES, pBehindFormatting->messages.load());
+
+	logger.setChannel(nullptr);
+}
+
+
+void LoggerTest::testAsyncChannelReplacedByItsTarget()
+{
+	// A channel behind an AsyncChannel, and so the background thread itself,
+	// may replace the AsyncChannel in its logger.
+	Logger& logger = Logger::get("TestLogger.ReplacedByTarget");
+	logger.setLevel(Message::PRIO_INFORMATION);
+
+	auto pHolder = std::make_shared<Watch>();
+	auto pReplacing = std::make_shared<Watch>();
+	logger.setChannel(new AsyncChannel(splitter({new WatchedChannel(pHolder), new SelfReplacingChannel(logger, pReplacing)})));
+	assertTrue (logMessages(logger, *pHolder));
+	letGo(*pHolder);
+	assertTrue (pReplacing->arrived.tryWait(Watch::TIMEOUT));
+	assertTrue (logUntilDestroyed(logger, *pReplacing));
+	assertEqual (MESSAGES, pReplacing->messages.load());
+	assertTrue (!pReplacing->destroyedInUse);
+
+	logger.setChannel(nullptr);
+}
+
+
+void LoggerTest::testAsyncChannelReplacedWhileTargetLogs()
+{
+	// A channel behind an AsyncChannel, and so the background thread itself,
+	// may log through the logger that lets go of the AsyncChannel meanwhile.
+	// This is a stress test: whether the logger does so just in the middle
+	// of such a message is left to chance.
+	constexpr int ROUNDS = 100;
+
+	Logger& logger = Logger::get("TestLogger.ReplacedWhileTargetLogs");
+	logger.setLevel(Message::PRIO_INFORMATION);
+	for (int round = 0; round < ROUNDS; ++round)
+	{
+		auto logBack = [&logger, left = MESSAGES]() mutable
+		{
+			if (left-- > 0) logger.information("logged by the target");
+		};
+		auto pTarget = std::make_shared<Watch>();
+		logger.setChannel(new AsyncChannel(splitter({new CallingChannel(logBack), new WatchedChannel(pTarget)})));
+		for (int i = 0; i < MESSAGES; ++i) logger.information("logged before");
+		assertTrue (pTarget->arrived.tryWait(Watch::TIMEOUT));
+		logger.setChannel(new NullChannel);
+		assertTrue (pTarget->destroyed);
+		assertTrue (pTarget->messages >= MESSAGES);
+	}
+
+	logger.setChannel(nullptr);
+}
+
+
+void LoggerTest::testBackgroundThread()
+{
+	// A background thread leaves it to another thread to release what it was
+	// the last to use. That is over when its mark is gone.
+	Logger& logger = Logger::get("TestLogger.BackgroundThread");
+	logger.setLevel(Message::PRIO_INFORMATION);
+	auto logOne = [&logger] { logger.information("on its way"); };
+	AutoPtr<OwnerChannel> pOwner = new OwnerChannel;
+	AutoPtr<OwnerChannel> pInnerOwner = new OwnerChannel;
+
+	auto pLeft = std::make_shared<Watch>();
+	pLeft->holding = true;
+	logger.setChannel(new WatchedChannel(pLeft));
+	Sender background([&pOwner, &pInnerOwner, logOne]
+	{
+		const OwnerChannel::BackgroundThread mark(*pOwner);
+		{
+			const OwnerChannel::BackgroundThread innerMark(*pInnerOwner);
+		}
+		logOne();
+	});
+	assertTrue (pLeft->arrived.tryWait(Watch::TIMEOUT));
+	logger.setChannel(new NullChannel);
+	letGo(*pLeft);
+	background.join();
+	assertTrue (!pLeft->destroyed);
+	logOne();
+	assertTrue (pLeft->destroyed);
+
+	auto pReleased = std::make_shared<Watch>();
+	pReleased->holding = true;
+	logger.setChannel(new WatchedChannel(pReleased));
+	Sender ordinary([&pOwner, logOne]
+	{
+		{
+			const OwnerChannel::BackgroundThread mark(*pOwner);
+		}
+		logOne();
+	});
+	assertTrue (pReleased->arrived.tryWait(Watch::TIMEOUT));
+	logger.setChannel(new NullChannel);
+	letGo(*pReleased);
+	ordinary.join();
+	assertTrue (pReleased->destroyed);
+
+	logger.setChannel(nullptr);
+}
+
+
 void LoggerTest::testChannelsReleasedAtExit()
+{
+	doTestReleasedAtExit("-log-async");
+
+	// Also if the logger has let go of the channels before.
+	doTestReleasedAtExit("-log-async-replaced");
+}
+
+
+void LoggerTest::doTestReleasedAtExit([[maybe_unused]] const std::string& option)
 {
 // In a Windows DLL build, ExitProcess ends the AsyncChannel worker before the DLL's static objects are destroyed, so its queue cannot be drained.
 #if !defined(POCO_VXWORKS) && !defined(POCO_NO_FORK_EXEC) && !(defined(_WIN32) && defined(POCO_DLL))
@@ -1103,8 +1612,7 @@ void LoggerTest::testChannelsReleasedAtExit()
 	// through the release of the channels, so neither the line count nor the
 	// last line depends on how fast the worker is. The worker passes every
 	// message through a FormattingChannel, slowly, so it is still there when
-	// TestApp's main() returns: released by the worker, the AsyncChannel
-	// would wait for itself.
+	// TestApp's main() returns.
 #if defined(_WIN32)
 	// The pause of 1 ms per message lasts a timer tick of about 15 ms there.
 	constexpr int COUNT = 200;
@@ -1114,7 +1622,7 @@ void LoggerTest::testChannelsReleasedAtExit()
 	constexpr Poco::Timestamp::TimeDiff EXIT_TIMEOUT = 30*Poco::Timestamp::resolution();
 	Poco::TemporaryFile logFile;
 	std::vector<std::string> args;
-	args.push_back("-log-async");
+	args.push_back(option);
 	args.push_back(logFile.path());
 	args.push_back(std::to_string(COUNT));
 	Poco::ProcessHandle ph = Poco::Process::launch(name, args);
@@ -1190,6 +1698,17 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testReplacedChannelNotKeptByLaterMessage);
 	CppUnit_addTest(pSuite, LoggerTest, testChannelReplacesItself);
 	CppUnit_addTest(pSuite, LoggerTest, testLogWhileThreadEnds);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownDeliversQueued);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownWithMessageOnItsWay);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownWhileChannelIsReleased);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownWithMessageStuck);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownByChannel);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownByDestructor);
+	CppUnit_addTest(pSuite, LoggerTest, testReplacedAsyncChannelDeliversQueued);
+	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelBehindReplaced);
+	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelReplacedByItsTarget);
+	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelReplacedWhileTargetLogs);
+	CppUnit_addTest(pSuite, LoggerTest, testBackgroundThread);
 	CppUnit_addTest(pSuite, LoggerTest, testChannelsReleasedAtExit);
 
 	return pSuite;

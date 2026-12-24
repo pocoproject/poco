@@ -43,6 +43,17 @@ public:
 	void testReplacedChannelNotKeptByLaterMessage();
 	void testChannelReplacesItself();
 	void testLogWhileThreadEnds();
+	void testShutdownDeliversQueued();
+	void testShutdownWithMessageOnItsWay();
+	void testShutdownWhileChannelIsReleased();
+	void testShutdownWithMessageStuck();
+	void testShutdownByChannel();
+	void testShutdownByDestructor();
+	void testReplacedAsyncChannelDeliversQueued();
+	void testAsyncChannelBehindReplaced();
+	void testAsyncChannelReplacedByItsTarget();
+	void testAsyncChannelReplacedWhileTargetLogs();
+	void testBackgroundThread();
 	void testChannelsReleasedAtExit();
 
 	void setUp() override;
@@ -53,6 +64,10 @@ public:
 private:
 	template <typename ThreadFactory>
 	std::string doTestFormatThreadName(ThreadFactory makeThread);
+
+	void doTestReleasedAtExit(const std::string& option);
+		/// Runs TestApp with the option, and tests that at its exit the
+		/// messages are delivered and the channels are released.
 };
 
 

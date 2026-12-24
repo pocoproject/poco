@@ -73,7 +73,10 @@ class Foundation_API Logger: public Channel
 	/// destroyed; setProperty() with the channel property may not, because it looks
 	/// up the channel in the LoggingRegistry, which is destroyed at exit.
 	/// Loggers are not freed at exit; their channels are detached and released
-	/// by the thread that destroys the static objects.
+	/// by the thread that destroys the static objects. An AsyncChannel delivers
+	/// the messages in its queue then, except in a Windows DLL build, where the
+	/// system has ended its background thread before: call shutdown() there
+	/// before the program ends.
 	///
 	/// There are also convenience macros available that wrap the actual
 	/// logging statement into a check whether the Logger's log level
@@ -103,7 +106,15 @@ public:
 		/// still gets there. The Logger lets go of that channel at
 		/// once if no thread is logging, and otherwise as soon as
 		/// the messages that were on their way, through any Logger,
-		/// are through.
+		/// are through. A background thread of a channel (see
+		/// Channel::BackgroundThread) leaves it to the next other
+		/// thread that logs to release the channel.
+		///
+		/// So a thread that logs may be the one that destroys a
+		/// channel which another thread has replaced. If that is an
+		/// AsyncChannel, it waits until the messages in the queue
+		/// are delivered. It must not hold a mutex then that the
+		/// target of the AsyncChannel needs.
 
 	[[nodiscard]] Channel::Ptr getChannel() const;
 		/// Returns the Channel attached to the logger.
@@ -456,6 +467,25 @@ public:
 		/// themselves remain alive, so any cached Logger references held
 		/// by singletons stay valid; logging through them becomes a
 		/// silent no-op.
+		///
+		/// Waits until the messages that other threads are logging are
+		/// through and the channels are released. An AsyncChannel that
+		/// nobody else has a reference to has then delivered the
+		/// messages in its queue. The LoggingRegistry has a reference
+		/// to each of its channels, which include those of a logging
+		/// configuration: a program that uses it also calls
+		/// LoggingRegistry::defaultRegistry().clear(), after shutdown().
+		/// Util::Application calls both.
+		///
+		/// Waits for the messages of other threads for three seconds at
+		/// most, and not at all if it is called by a channel while that
+		/// logs or is destroyed: the channels are then released later,
+		/// when the messages are through.
+		///
+		/// The release of a channel has no time limit, since an AsyncChannel
+		/// may have many messages in its queue. That includes a channel
+		/// that was replaced before and that another thread is just
+		/// releasing.
 		///
 		/// Intended to be called once, as the last logging-related action
 		/// before the process exits.

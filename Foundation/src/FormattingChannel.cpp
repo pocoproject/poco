@@ -16,6 +16,7 @@
 #include "DeferredRelease.h"
 #include "Poco/Message.h"
 #include "Poco/LoggingRegistry.h"
+#include <utility>
 
 
 namespace Poco {
@@ -67,7 +68,7 @@ void FormattingChannel::setFormatter(Formatter::Ptr pFormatter)
 		_pParts.swap(pParts);
 		_pCurrentParts.store(_pParts.get());
 	}
-	DeferredRelease::release(pParts);
+	DeferredRelease::release(std::move(pParts));
 }
 
 
@@ -89,7 +90,7 @@ void FormattingChannel::setChannel(Channel::Ptr pChannel)
 		_pParts.swap(pParts);
 		_pCurrentParts.store(_pParts.get());
 	}
-	DeferredRelease::release(pParts);
+	DeferredRelease::release(std::move(pParts));
 }
 
 

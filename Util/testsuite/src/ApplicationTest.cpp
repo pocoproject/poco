@@ -13,16 +13,28 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Util/Application.h"
 #include "Poco/AutoPtr.h"
+#include "Poco/Channel.h"
+#include "Poco/Event.h"
 #include "Poco/File.h"
+#include "Poco/LoggingRegistry.h"
+#include "Poco/Message.h"
 #include "Poco/Path.h"
 #include "Poco/TemporaryFile.h"
+#include "Poco/Thread.h"
+#include <atomic>
 #include <fstream>
+#include <utility>
 
 
 using Poco::AutoPtr;
+using Poco::Channel;
+using Poco::Event;
 using Poco::File;
+using Poco::LoggingRegistry;
+using Poco::Message;
 using Poco::Path;
 using Poco::TemporaryFile;
+using Poco::Thread;
 using Poco::Util::Application;
 
 
@@ -53,6 +65,83 @@ namespace
 	private:
 		Path _defaultConfigPath;
 	};
+
+
+	class SlowChannel: public Channel
+		/// Takes a while for every message, and counts the messages.
+	{
+	public:
+		using Ptr = AutoPtr<SlowChannel>;
+
+		SlowChannel() = default;
+
+		void log(const Message&) override;
+
+		[[nodiscard]] bool waitForMessage();
+			/// Waits until a message arrives. Returns false after ten seconds.
+
+		[[nodiscard]] int messages() const;
+			/// Returns the number of messages the channel is done with.
+
+	protected:
+		~SlowChannel() override = default;
+
+	private:
+		Event _arrived;
+		std::atomic<int> _messages{0};
+	};
+
+
+	void SlowChannel::log(const Message&)
+	{
+		_arrived.set();
+		Thread::sleep(1);
+		++_messages;
+	}
+
+
+	bool SlowChannel::waitForMessage()
+	{
+		return _arrived.tryWait(10000);
+	}
+
+
+	int SlowChannel::messages() const
+	{
+		return _messages;
+	}
+
+
+	class LoggingTestApplication: public Application
+		/// Logs messages, and returns while a channel is busy with them.
+	{
+	public:
+		static constexpr int MESSAGES = 100;
+
+		LoggingTestApplication() = delete;
+		explicit LoggingTestApplication(SlowChannel::Ptr pChannel);
+
+	protected:
+		~LoggingTestApplication() override = default;
+
+		int main(const ArgVec&) override;
+
+	private:
+		SlowChannel::Ptr _pChannel;
+	};
+
+
+	LoggingTestApplication::LoggingTestApplication(SlowChannel::Ptr pChannel):
+		_pChannel(std::move(pChannel))
+	{
+	}
+
+
+	int LoggingTestApplication::main(const ArgVec&)
+	{
+		for (int i = 0; i < MESSAGES; ++i) logger().information("logged by the application"s);
+		return _pChannel->waitForMessage() ? EXIT_OK : EXIT_SOFTWARE;
+	}
 }
 
 
@@ -91,6 +180,27 @@ void ApplicationTest::testConfigDirFollowsFirstLoadedFile()
 }
 
 
+void ApplicationTest::testAsyncChannelDeliversAtEnd()
+{
+	// When run() returns, an AsyncChannel has delivered every message, also
+	// if its background thread was in the middle of one, in a
+	// FormattingChannel, when the application ended.
+	SlowChannel::Ptr pChannel = new SlowChannel;
+	LoggingRegistry::defaultRegistry().registerChannel("slow"s, pChannel);
+
+	AutoPtr<LoggingTestApplication> pApp = new LoggingTestApplication(pChannel);
+	pApp->init(Application::ArgVec{"LoggingTest"s});
+	pApp->config().setString("logging.loggers.root.channel"s, "async"s);
+	pApp->config().setString("logging.channels.async.class"s, "AsyncChannel"s);
+	pApp->config().setString("logging.channels.async.channel"s, "formatting"s);
+	pApp->config().setString("logging.channels.formatting.class"s, "FormattingChannel"s);
+	pApp->config().setString("logging.channels.formatting.channel"s, "slow"s);
+
+	assertEqual (static_cast<int>(Application::EXIT_OK), pApp->run());
+	assertEqual (LoggingTestApplication::MESSAGES, pChannel->messages());
+}
+
+
 void ApplicationTest::setUp()
 {
 }
@@ -106,6 +216,7 @@ CppUnit::Test* ApplicationTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("ApplicationTest");
 
 	CppUnit_addTest(pSuite, ApplicationTest, testConfigDirFollowsFirstLoadedFile);
+	CppUnit_addTest(pSuite, ApplicationTest, testAsyncChannelDeliversAtEnd);
 
 	return pSuite;
 }

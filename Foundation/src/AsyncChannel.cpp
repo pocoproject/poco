@@ -227,6 +227,8 @@ void AsyncChannel::setProperty(const std::string& name, const std::string& value
 
 void AsyncChannel::run()
 {
+	const BackgroundThread backgroundThread(*this);
+
 	// Set CPU affinity if enabled (pin to last CPU core)
 	if (_enableCpuAffinity)
 	{
