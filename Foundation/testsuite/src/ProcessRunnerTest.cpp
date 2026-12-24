@@ -30,14 +30,23 @@
 #include <signal.h>
 #include <unistd.h>
 #endif
-#include <atomic>
 #include <fstream>
+#include <functional>
+#include <iterator>
+#include <vector>
 
 
 namespace
 {
 	constexpr int WAIT_TIMEOUT_MS = 30000;
 	constexpr int POLL_INTERVAL_MS = 10;
+
+	// The exit code of a process that Process::kill() has ended.
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	constexpr int KILLED = 0;
+#else
+	constexpr int KILLED = 256 + SIGKILL;
+#endif
 
 
 	[[nodiscard]] std::string testApp()
@@ -98,14 +107,19 @@ namespace
 	}
 
 
-#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID)
-	std::atomic<long> forkDelay{0};
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID) && (POCO_OS != POCO_OS_QNX)
+	// Process::launch() calls fork(). The system calls these functions in the
+	// same thread: before fork(), and in the parent before fork() returns.
+	std::function<void()> beforeFork;
+	std::function<void()> afterFork;
 
 
-	void delayFork()
-		/// Called by the system in the thread that calls fork(), before it.
+	void setForkHooks(const std::function<void()>& before, const std::function<void()>& after)
 	{
-		if (forkDelay != 0) Poco::Thread::sleep(forkDelay);
+		static const int rc = ::pthread_atfork([] { if (beforeFork) beforeFork(); }, [] { if (afterFork) afterFork(); }, nullptr);
+		if (rc != 0) throw Poco::SystemException("pthread_atfork()", rc);
+		beforeFork = before;
+		afterFork = after;
 	}
 #endif
 }
@@ -888,41 +902,43 @@ void ProcessRunnerTest::testResultOfFailedStart()
 
 void ProcessRunnerTest::testSlowLaunch()
 {
-#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID)
-	// The launch takes longer than start() waits for the process.
-	constexpr long LAUNCH_MS = 2000;
-	static const int registered = ::pthread_atfork(delayFork, nullptr, nullptr);
-	assertEqual (0, registered);
+	checkSlowLaunch("echo $$ > \"$0\"; exec sleep 60", ProcessRunner::NO_OUT, 1);
+}
 
-	const TemporaryFile ready;
-	ProcessRunner pr(testApp(), {"-wait-break", ready.path()}, "", ProcessRunner::NO_OUT, 0, false, {});
-	Thread starter;
-	forkDelay = LAUNCH_MS;
-	starter.startFunc([&pr]
+
+void ProcessRunnerTest::checkSlowLaunch([[maybe_unused]] const std::string& script, [[maybe_unused]] int options, [[maybe_unused]] std::size_t processes)
+{
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID) && (POCO_OS != POCO_OS_QNX)
+	// With a timeout of 0, start() gives up after one second.
+	constexpr long LAUNCH_MS = 4000;
+
+	const TemporaryFile pidsFile;
+	const auto readPIDs = [&pidsFile]
 	{
-		try
-		{
-			pr.start();
-		}
-		catch (const Poco::TimeoutException&)
-		{
-		}
+		std::ifstream istr(pidsFile.path());
+		return std::vector<ProcessRunner::PID>(std::istream_iterator<ProcessRunner::PID>(istr), {});
+	};
+	setForkHooks(nullptr, [&]
+	{
+		Thread::sleep(LAUNCH_MS);
+		CppUnit::waitForCondition([&] { return readPIDs().size() == processes; }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS);
 	});
-	const bool returned = starter.tryJoin(WAIT_TIMEOUT_MS);
-	forkDelay = 0;
-	if (!returned)
+	ProcessRunner pr("/bin/sh", {"-c", script, pidsFile.path()}, "", options, 0, false, {});
+	try
 	{
-		try
-		{
-			Process::kill(pr.pid());
-		}
-		catch (const Poco::Exception&)
-		{
-			// not launched yet, or ended by start()
-		}
-		starter.join();
+		pr.start();
+		failmsg("ProcessRunner should throw an exception.");
 	}
-	assertTrue (returned);
+	catch (const Poco::TimeoutException&)
+	{
+	}
+	assertEqual (KILLED, pr.result());
+	const std::vector<ProcessRunner::PID> pids = readPIDs();
+	assertEqual (processes, pids.size());
+	for (const auto pid: pids)
+	{
+		assertTrue (CppUnit::waitForCondition([pid] { return !Process::isRunning(pid); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+	}
 	pr.stop();
 	assertFalse (pr.running());
 #endif
@@ -936,6 +952,9 @@ void ProcessRunnerTest::setUp()
 
 void ProcessRunnerTest::tearDown()
 {
+#if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID) && (POCO_OS != POCO_OS_QNX)
+	setForkHooks(nullptr, nullptr);
+#endif
 }
 
 
