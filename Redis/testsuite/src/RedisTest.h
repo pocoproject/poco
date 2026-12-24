@@ -82,6 +82,7 @@ public:
 	void testRPUSH();
 
 	void testPool();
+	void testPooledConnectionMove();
 	void testPooledConnectionExhaustedPool();
 
 	void setUp() override;

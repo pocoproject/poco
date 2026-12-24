@@ -85,6 +85,14 @@ public:
 #endif
 	}
 
+	PooledConnection(const PooledConnection&) = delete;
+	PooledConnection& operator = (const PooledConnection&) = delete;
+
+	PooledConnection(PooledConnection&& other) noexcept = default;
+		/// Takes over the client; other no longer has one.
+
+	PooledConnection& operator = (PooledConnection&&) = delete;
+
 	virtual ~PooledConnection()
 	{
 		try

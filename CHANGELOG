@@ -457,6 +457,8 @@ Breaking Changes:
 - GH #5903 Poco::Net::HTTPReactorServer answers a request with a malformed header or Content-Length
   with status 400 and ends the connection. HTTPRequest::read() requires the method, the URI and
   the version in one line, and a LF after every CR. See the release notes.
+- GH #5973 Poco::Redis::PooledConnection cannot be copied; it has a move constructor. A copy
+  returned the client to the pool a second time, and two borrowers then got the same connection.
 
 Security Fixes:
 
