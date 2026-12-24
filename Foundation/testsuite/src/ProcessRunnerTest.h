@@ -43,6 +43,8 @@ public:
 	void testResultOfFailedStart();
 	void testSlowLaunch();
 	void testSlowLaunchOfTree();
+	void testStartAfterFailedLaunch();
+	void testShortRun();
 
 	void setUp() override;
 	void tearDown() override;
@@ -52,6 +54,8 @@ public:
 private:
 	std::string cmdLine(const std::string& cmd, const Poco::ProcessRunner::Args& args);
 	void checkTimeout(const Poco::Stopwatch& sw, const std::string& msg, int timeoutMS, Poco::LineNumber line);
+	void checkFailedLaunch(Poco::ProcessRunner& pr);
+		/// Checks that start() throws the error of the launch, again and again.
 	void checkSlowLaunch(const std::string& script, int options, std::size_t processes);
 		/// Checks that start() ends the processes of a shell whose launch
 		/// takes longer than it waits. The script writes their PIDs to the

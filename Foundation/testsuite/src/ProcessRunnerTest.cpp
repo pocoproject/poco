@@ -28,6 +28,8 @@
 #else
 #include <pthread.h>
 #include <signal.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 #include <fstream>
@@ -951,6 +953,96 @@ void ProcessRunnerTest::checkSlowLaunch([[maybe_unused]] const std::string& scri
 }
 
 
+void ProcessRunnerTest::testStartAfterFailedLaunch()
+{
+	// The command passes the checks of start(), but no process can be created.
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	// It is a directory, because Windows may show an error box for a file that
+	// is no program.
+	const std::string command = TemporaryFile::tempName() + ".exe";
+	TemporaryFile::registerForDeletion(command);
+	File(command).createDirectory();
+	ProcessRunner pr(command, {}, "", ProcessRunner::NO_OUT, 10, false, {});
+	checkFailedLaunch(pr);
+#elif (POCO_OS != POCO_OS_ANDROID) && (POCO_OS != POCO_OS_QNX) && defined(RLIMIT_NPROC)
+	struct rlimit limit{};
+	assertEqual (0, ::getrlimit(RLIMIT_NPROC, &limit));
+	const auto setLimit = [](rlim_t processes)
+	{
+		// macOS also lowers the hard limit here, so that the first one
+		// cannot be set again.
+		struct rlimit current{};
+		::getrlimit(RLIMIT_NPROC, &current);
+		current.rlim_cur = processes;
+		::setrlimit(RLIMIT_NPROC, &current);
+	};
+	const auto canFork = []
+	{
+		const pid_t pid = ::fork();
+		if (pid == 0) ::_exit(0);
+		if (pid > 0) ::waitpid(pid, nullptr, 0);
+		return pid > 0;
+	};
+
+	// A good run before: start() must not take its launch for the next one.
+	ProcessRunner pr(testApp(), {}, "", ProcessRunner::NO_OUT, 10, false, {});
+	pr.start();
+	pr.stop();
+	setForkHooks([&setLimit] { setLimit(1); }, [&setLimit, &limit] { setLimit(limit.rlim_cur); });
+	if (canFork())
+		warnmsg("RLIMIT_NPROC does not hold for this user, skipping the failed launch");
+	else
+		checkFailedLaunch(pr);
+	setForkHooks(nullptr, nullptr);
+	pr.start();
+	pr.stop();
+#endif
+}
+
+
+void ProcessRunnerTest::checkFailedLaunch(ProcessRunner& pr)
+{
+	constexpr int RUNS = 20;
+
+	for (int i = 0; i < RUNS; ++i)
+	{
+		try
+		{
+			pr.start();
+			failmsg("ProcessRunner should throw an exception.");
+		}
+		catch (const Poco::RuntimeException& exc)
+		{
+			assertMessageEqual (pr.error(), exc.message());
+		}
+		assertFalse (pr.error().empty());
+		assertEqual (-1, pr.result());
+	}
+}
+
+
+void ProcessRunnerTest::testShortRun()
+{
+#if POCO_OS != POCO_OS_ANDROID
+	// The process has usually ended with an error before start() looks for it.
+	constexpr int RUNS = 20;
+
+#if defined(POCO_OS_FAMILY_WINDOWS)
+	ProcessRunner pr(testApp(), {"--exit-nonzero"}, "", ProcessRunner::NO_OUT, 10, false, {});
+#else
+	ProcessRunner pr("/bin/sh", {"-c", "exit 1"}, "", ProcessRunner::NO_OUT, 10, false, {});
+#endif
+	for (int i = 0; i < RUNS; ++i)
+	{
+		pr.start();
+		assertTrue (CppUnit::waitForCondition([&pr] { return !pr.running(); }, WAIT_TIMEOUT_MS, POLL_INTERVAL_MS));
+		assertEqual (1, pr.result());
+		pr.stop();
+	}
+#endif
+}
+
+
 void ProcessRunnerTest::setUp()
 {
 }
@@ -984,6 +1076,8 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testResultOfFailedStart);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testSlowLaunch);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testSlowLaunchOfTree);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testStartAfterFailedLaunch);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testShortRun);
 
 	return pSuite;
 }
