@@ -531,6 +531,11 @@ void ProcessRunner::start()
 			PID p = _pid.load();
 			if (p != INVALID_PID)
 			{
+#if !defined(POCO_OS_FAMILY_WINDOWS)
+				// On Windows, this is left to the job object of run(). The
+				// process itself is killed as well: it may not be in the group.
+				if (_options & PROCESS_KILL_TREE) ::kill(-p, SIGKILL);
+#endif
 				try { Process::kill(p); }
 				catch (...) { /* already gone or not permitted - nothing to clean up */ }
 			}

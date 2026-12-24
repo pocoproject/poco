@@ -906,6 +906,12 @@ void ProcessRunnerTest::testSlowLaunch()
 }
 
 
+void ProcessRunnerTest::testSlowLaunchOfTree()
+{
+	checkSlowLaunch("sleep 60 & echo $$ $! > \"$0\"; wait", ProcessRunner::NO_OUT | PROCESS_KILL_TREE, 2);
+}
+
+
 void ProcessRunnerTest::checkSlowLaunch([[maybe_unused]] const std::string& script, [[maybe_unused]] int options, [[maybe_unused]] std::size_t processes)
 {
 #if defined(POCO_OS_FAMILY_UNIX) && (POCO_OS != POCO_OS_ANDROID) && (POCO_OS != POCO_OS_QNX)
@@ -977,6 +983,7 @@ CppUnit::Test* ProcessRunnerTest::suite()
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testResultOfNewRun);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testResultOfFailedStart);
 	CppUnit_addTest(pSuite, ProcessRunnerTest, testSlowLaunch);
+	CppUnit_addTest(pSuite, ProcessRunnerTest, testSlowLaunchOfTree);
 
 	return pSuite;
 }

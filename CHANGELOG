@@ -663,7 +663,8 @@ Bug Fixes and Improvements:
   wrote to freed memory. A compiled statement returns complete values after a column was widened.
 - GH #5965 Poco::ProcessRunner: stop() joins the thread that waits for the process in every case,
   and accepts that the process ends meanwhile. start() can be called again after a start() that
-  failed, and ends a process whose launch took longer than the timeout.
+  failed, and ends a process whose launch took longer than the timeout, with PROCESS_KILL_TREE its
+  whole tree.
 - GH #5626 Poco::Data: the function get_strbuf() of the SQL parser is not exported from the library.
 - GH #5640 Poco::Crypto::OpenSSLInitializer::uninitialize() keeps the settings of the OpenSSL
   configuration file. After the last Poco::Net::Context or Crypto object was released, every
