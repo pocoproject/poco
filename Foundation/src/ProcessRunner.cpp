@@ -72,12 +72,15 @@ struct ThreadJoiner
 };
 
 
-// Signals a process that may end at any moment: an error counts only if the
-// process still runs.
+// Signals a process that may end at any moment. An error counts only if the
+// process goes on, that is, if the thread that waits for it does not end.
+// This can take a moment: on Windows, killing a process that is just ending
+// fails.
 template <typename F>
-void signalIfRunning(Process::PID pid, F signal)
+void signalIfRunning(Thread& monitor, F signal)
 {
 	static_assert(std::invocable<F&>, "signalIfRunning() requires a callable without parameters");
+	constexpr long END_TIMEOUT_MS = 10000;
 
 	try
 	{
@@ -85,7 +88,7 @@ void signalIfRunning(Process::PID pid, F signal)
 	}
 	catch (const Poco::Exception&)
 	{
-		if (Process::isRunning(pid)) throw;
+		if (!monitor.tryJoin(END_TIMEOUT_MS)) throw;
 	}
 }
 
@@ -313,7 +316,7 @@ void ProcessRunner::stop()
 			// A console program that is no ServerApplication takes a
 			// CTRL_BREAK_EVENT to its process group as the request to end.
 			if (_options & PROCESS_NEW_GROUP)
-				signalIfRunning(pid, [&] { Process::requestTermination(pid, _options); });
+				signalIfRunning(_t, [&] { Process::requestTermination(pid, _options); });
 #else
 			if (_options & PROCESS_KILL_TREE)
 			{
@@ -323,7 +326,7 @@ void ProcessRunner::stop()
 					throw Poco::SystemException(Poco::format("Cannot signal process group %d", (int)pid));
 			}
 			else
-				signalIfRunning(pid, [&] { Process::requestTermination(pid); });
+				signalIfRunning(_t, [&] { Process::requestTermination(pid); });
 #endif
 
 #if !defined(POCO_OS_FAMILY_WINDOWS)
@@ -372,7 +375,7 @@ void ProcessRunner::stop()
 				{
 					if (_sw.elapsedSeconds() > _timeout)
 					{
-						signalIfRunning(pid, [&] { Process::kill(pid); });
+						signalIfRunning(_t, [&] { Process::kill(pid); });
 						Stopwatch killSw; killSw.start();
 						while (Process::isRunning(pid))
 						{

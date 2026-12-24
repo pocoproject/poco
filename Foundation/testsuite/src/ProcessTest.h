@@ -47,6 +47,7 @@ public:
 	void testWaitAfterKill();
 	void testKillAfterExit();
 	void testKillAfterExitWithCodeStillActive();
+	void testIsRunningAfterExitWithCodeStillActive();
 	void testRequestTerminationOfNewGroup();
 	void testRequestTerminationSigintIgnored();
 	void testRequestTerminationWithoutConsole();

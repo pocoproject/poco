@@ -626,6 +626,9 @@ Bug Fixes and Improvements:
   and accepts that the process ends meanwhile. start() throws if the process cannot be created,
   can be called again after it has failed, and ends a process whose launch took longer than the
   timeout, with PROCESS_KILL_TREE its whole tree.
+- GH #5965 On Windows, Poco::Process::isRunning() and tryWait() no longer take a process that has
+  ended with the exit code 259 for a running one. A process that was killed counts as running until
+  it has ended completely.
 - GH #5626 Poco::Data: the function get_strbuf() of the SQL parser is not exported from the library.
 - GH #5640 Poco::Crypto::OpenSSLInitializer::uninitialize() keeps the settings of the OpenSSL
   configuration file. After the last Poco::Net::Context or Crypto object was released, every

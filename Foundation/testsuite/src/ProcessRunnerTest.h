@@ -45,6 +45,9 @@ public:
 	void testSlowLaunchOfTree();
 	void testStartAfterFailedLaunch();
 	void testShortRun();
+	void testStopKillsAfterTimeout();
+	void testStopAfterExitWithCodeStillActive();
+	void testStopWhileProcessIsEnding();
 
 	void setUp() override;
 	void tearDown() override;
