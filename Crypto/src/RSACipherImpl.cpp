@@ -140,7 +140,7 @@ namespace
 			size -= 11;
 			break;
 		case RSA_PADDING_PKCS1_OAEP:
-			size -= 41;
+			size -= 42;
 			break;
 		default:
 			break;
@@ -413,7 +413,7 @@ namespace
 			size -= 11;
 			break;
 		case RSA_PADDING_PKCS1_OAEP:
-			size -= 41;
+			size -= 42;
 			break;
 		default:
 			break;
