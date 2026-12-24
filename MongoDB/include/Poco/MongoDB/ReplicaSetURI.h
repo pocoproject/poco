@@ -195,7 +195,9 @@ public:
 		/// credentials, the string is a text for display and logs and not for parse(),
 		/// which takes the marker as the user name.
 		///
-		/// Throws Poco::InvalidArgumentException if no servers are set.
+		/// Throws Poco::InvalidArgumentException if no servers are set, or for read
+		/// preference tags that a URI cannot express: a value that is not a string or
+		/// contains ',', or a name that contains ',' or ':'.
 
 	[[nodiscard]] std::string toStringWithCredentials() const;
 		/// Generates the connection string with user name and password.
@@ -203,7 +205,7 @@ public:
 		/// The string is percent-encoded where needed. For a configuration that parse()
 		/// accepts, parse() reads it back to the same configuration.
 		///
-		/// Throws Poco::InvalidArgumentException if no servers are set.
+		/// Throws the exceptions of toString().
 
 	// Parsing
 	void parse(const std::string& uri);
@@ -218,6 +220,11 @@ public:
 		/// authMechanism other than "SCRAM-SHA-256" and "SCRAM-SHA-1" in a URI without a
 		/// user name.
 		///
+		/// The option readPreference replaces the whole read preference, so that tags and
+		/// maximum staleness are those of the URI. readPreferenceTags is one tag set,
+		/// "name:value,name:value", or empty for no tags; maxStalenessSeconds is a positive
+		/// number, or -1 for no limit.
+		///
 		/// After an exception the object is unchanged. The text of the exception contains
 		/// no part of the URI. Throws:
 		///
@@ -228,7 +235,9 @@ public:
 		///     that is not percent-encoded, an empty host or one with a control character
 		///     or a '#', a port that is not a number from 1 to 65535, an option without '='
 		///     and an invalid value of an option; if tls and ssl have different values; or
-		///     for a SCRAM authMechanism without a user name.
+		///     for a SCRAM authMechanism without a user name; or for tags or a positive
+		///     maxStalenessSeconds with the read preference primary.
+		///   - Poco::NotImplementedException for a second readPreferenceTags.
 		///   - Poco::InvalidArgumentException for a heartbeatFrequencyMS below
 		///     MIN_HEARTBEAT_FREQUENCY_MS.
 

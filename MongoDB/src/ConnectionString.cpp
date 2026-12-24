@@ -246,6 +246,40 @@ namespace
 	}
 
 
+	[[nodiscard]] Document parseTags(const std::string& value)
+		/// Returns the tag set of the option value "name:value,name:value".
+		/// Throws Poco::SyntaxException for a tag without ':'.
+	{
+		Document tags;
+		if (value.empty())
+			return tags;
+
+		const Poco::StringTokenizer pairs(value, ",");
+		for (const auto& pair: pairs)
+		{
+			const std::string::size_type nameEnd = pair.find(':');
+			if (nameEnd == std::string::npos)
+				throwInvalidOption("readPreferenceTags");
+			tags.add(pair.substr(0, nameEnd), pair.substr(nameEnd + 1));
+		}
+		return tags;
+	}
+
+
+	[[nodiscard]] Poco::Int64 parseMaxStaleness(const std::string& value)
+		/// Returns the value of the option maxStalenessSeconds, "-1" or a positive number.
+		/// Throws Poco::SyntaxException for any other text.
+	{
+		if (value == "-1")
+			return ReadPreference::NO_MAX_STALENESS;
+
+		const unsigned seconds = parseUnsignedOption("maxStalenessSeconds", value);
+		if (seconds == 0)
+			throwInvalidOption("maxStalenessSeconds");
+		return seconds;
+	}
+
+
 	void parseOptions(const Poco::URI::QueryParameters& options, ConnectionString& result)
 		/// Stores the values of the options in result, whose user name is already set.
 		/// The last instance of an option applies.
@@ -265,6 +299,10 @@ namespace
 				if (!result.readPreferenceMode.has_value())
 					throwInvalidOption("readPreference");
 			}
+			else if (name == "readpreferencetags")
+			{
+				result.readPreferenceTags.push_back(parseTags(value));
+			}
 			else if (name == "authsource")
 			{
 				checkAuthSource(value);
@@ -280,6 +318,8 @@ namespace
 				// An integer or boolean option with an empty value is ignored.
 				continue;
 			}
+			else if (name == "maxstalenessseconds")
+				result.maxStalenessSeconds = parseMaxStaleness(value);
 			else if (name == "connecttimeoutms")
 				result.connectTimeoutMS = parseUnsignedOption("connectTimeoutMS", value);
 			else if (name == "sockettimeoutms")
@@ -355,6 +395,17 @@ std::optional<ReadPreference::Mode> findReadPreferenceMode(std::string_view name
 			return entry.mode;
 	}
 	return std::nullopt;
+}
+
+
+std::string_view readPreferenceModeName(ReadPreference::Mode mode)
+{
+	for (const auto& entry: READ_PREFERENCE_NAMES)
+	{
+		if (entry.mode == mode)
+			return entry.name;
+	}
+	return "primary";
 }
 
 

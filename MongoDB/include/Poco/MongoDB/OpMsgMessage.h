@@ -208,6 +208,10 @@ public:
 		/// after a send() that throws before anything is written, unless that is a received
 		/// message whose Documents cannot be made (see body()). Changes made after that through
 		/// body(), appendBody() or bodyWriter() appear only after the next send().
+		///
+		/// A request sent on a connection of a ReplicaSet ends with the element $readPreference,
+		/// which body() does not have, unless the mode of the read preference is Primary or the
+		/// server is a standalone server.
 
 	[[nodiscard]] std::shared_ptr<const Poco::Buffer<char>> receivedBytes() const;
 		/// The message as last received, header included; null unless the message holds a
@@ -304,6 +308,11 @@ private:
 	static const std::string CMD_GET_MORE;
 
 	friend class OpMsgCursor;
+	friend class Connection;
+
+	void send(Poco::Net::StreamSocket& socket, std::span<const char> element);
+		/// Sends the request as send(StreamSocket&) does, with the encoded element, which may
+		/// be empty, as the last element of the body.
 
 	void setCursor(Poco::Int64 cursorID, Poco::Int32 batchSize, const std::string& collection);
 		/// Sets the command "getMore" for the cursor id and the collection, with batch size
@@ -312,8 +321,8 @@ private:
 	void setCommandName(const std::string& command, const std::string& collection);
 		/// Sets the command name as setCommandName(command) does, for the given collection.
 
-	void assemble();
-		/// Assembles the message in _encoded.
+	void assemble(std::span<const char> element);
+		/// Assembles the message in _encoded, with the encoded element at the end of the body.
 
 	void appendSequence();
 		/// Appends the document sequence section to _encoded.

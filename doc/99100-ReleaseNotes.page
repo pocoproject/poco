@@ -225,6 +225,11 @@ members are removed. The breaking changes below say what to write instead.
     <*OpMsgMessage*> writes its documents into the message buffer without a stream or a copy.
     The documents of a reply share the reply's bytes, which stay in memory while one of them is
     kept; <*Document::ownBytes()*> gives a document its own copy.
+  - <*Poco::MongoDB::ReplicaSetURI*> reads and writes the options <*readPreferenceTags*>, with one
+    tag set, and <*maxStalenessSeconds*>.
+  - <*Poco::MongoDB::ReplicaSet::Config*> has the members <*username*>, <*password*>,
+    <*authSource*> and <*authMechanism*>, with which a <*ReplicaSet*> authenticates the connections
+    that it returns. A URI sets them.
   - GH #5752 <*Foundation*>, <*JSON*>: <*Poco::Dynamic::Var*> has <*Var(std::string_view)*>,
     <*emplace<T>()*>, <*extract<T>()*> for writing, <*isLocal()*>, <*appendJSON()*>, the
     operators <*%*>, <*%=*> and <*<=>*>, comparison and arithmetic with an enumeration, a
@@ -473,9 +478,9 @@ members are removed. The breaking changes below say what to write instead.
       <*ConnectTimeoutMS=1500*> as <*connectTimeoutMS=1500*>. <*;*> separates options as <*&*>
       does: a <*;*> of a value is written <*%3B*>.
     - <*tls*> and <*ssl*> must be <*true*> or <*false*> and must have the same value. The integer
-      options have only decimal digits. An empty <*authSource*>, an unknown or empty
-      <*readPreference*>, an <*authMechanism*> that is not supported in a URI with a user name, and a
-      SCRAM mechanism in a URI without one throw <*SyntaxException*>.
+      options, except <*maxStalenessSeconds*>, have only decimal digits. An empty <*authSource*>, an
+      unknown or empty <*readPreference*>, an <*authMechanism*> that is not supported in a URI with a
+      user name, and a SCRAM mechanism in a URI without one throw <*SyntaxException*>.
     - <*Connection::connect(uri)*> throws before a socket is created, also for a URI without a host,
       for several hosts, for a user name without a password, and for a password that is not ASCII
       without <*authMechanism=SCRAM-SHA-1*>. It also checks the values of the options that only
@@ -486,6 +491,55 @@ members are removed. The breaking changes below say what to write instead.
     - The texts of the exceptions are fixed and contain no part of the URI.
   - <*Poco::MongoDB::ReplicaSetURI::toString()*> writes <*<redacted>*> in place of the user name and
     of the password. Use <*toStringWithCredentials()*> for a text that is parsed again.
+  - <*Poco::MongoDB::ReplicaSet*> and <*TopologyDescription*>:
+    - With a set name, given or taken from the reply of a member, a server that reports another set
+      name or none is removed from the topology. It is asked again only if a member lists it. A
+      server of the type <*RsGhost*> is kept. A <*ReplicaSet*> with a configured set name gives no
+      connection to a standalone server: leave out <*replicaSet*> or <*Config::setName*> to use one.
+    - <*TopologyDescription::updateServer()*> returns <*ServerDescription*> by value, made from the
+      reply, also if the server was removed.
+    - The topology type after the last server was removed, also through <*removeServer()*>, is
+      <*ReplicaSetNoPrimary*> if there is a set name.
+  - <*Poco::MongoDB::ServerDescription*>:
+    - A hidden member has the type <*RsOther*> and is not selected for any read preference. Use a
+      <*Connection*> to read from it.
+    - A recovering member has the type <*RsOther*> and is not selected. A member that is not
+      initiated has the type <*RsGhost*>; <*setName()*> of a ghost is empty, and a ghost does not
+      change the topology type.
+    - <*markError()*> resets the description, including round-trip time, set name, tags and last
+      write date.
+  - Connections of a <*Poco::MongoDB::ReplicaSet*>, also those of a <*ReplicaSetConnection*>:
+    - Every request on a connection that was selected with a read preference other than
+      <*Primary*> ends with <*$readPreference*>, except on a connection to a standalone server.
+      Reads work on a secondary, and a secondary accepts an <*aggregate*> with <*$out*> or
+      <*$merge*>, whose writes it sends to the primary. <*OpMsgMessage::bodyView()*> of a sent
+      request shows the element, <*body()*> does not. Remove <*$readPreference*> from requests of
+      the program: the server rejects a request that has it twice with the error code 40413.
+    - <*getConnection()*>, <*waitForServerAvailability()*> and the requests of a
+      <*ReplicaSetConnection*> throw <*InvalidArgumentException*> for the read preference
+      <*Primary*> with tags or a positive maximum staleness. In a replica set they also throw for
+      another read preference with a maximum staleness, other than <*NO_MAX_STALENESS*>, below 90
+      seconds or below the heartbeat interval plus 10 seconds.
+    - The credentials of a URI are used: every connection is authenticated, with three or four more
+      round trips and one key derivation. Rejected credentials throw <*NoPermissionException*>; a
+      connection from a pool throws it at the first request, if <*serverReconnectRetries*> is not 0.
+      Another error reply during the authentication throws <*ProtocolException*>, which a
+      <*ReplicaSetConnection*> reports after its last attempt. Any failure of the authentication
+      marks the server <*Unknown*>. Remove the call of <*Database::authenticate()*> for these
+      connections, or the credentials from the URI: on an authenticated connection,
+      <*Database::authenticate()*> for another user returns false.
+    - The constructors of <*ReplicaSet*> throw <*InvalidArgumentException*> for a user name without
+      a password, and <*NotImplementedException*> for a password that is not ASCII without
+      <*authMechanism=SCRAM-SHA-1*>.
+  - <*Poco::MongoDB::ReplicaSetURI*>:
+    - The options <*readPreferenceTags*> and <*maxStalenessSeconds*> are read into the read
+      preference. A tag without <*:*>, a <*maxStalenessSeconds*> that is not a positive number,
+      <*-1*> or empty, and tags or a positive <*maxStalenessSeconds*> without a <*readPreference*>
+      other than <*primary*> throw <*SyntaxException*>. A second <*readPreferenceTags*> throws
+      <*NotImplementedException*>.
+    - <*toString()*> and <*toStringWithCredentials()*> throw <*InvalidArgumentException*> for tags
+      that a URI cannot express: a value that is not a string or contains <*,*>, or a name that
+      contains <*,*> or <*:*>.
   - GH #5884 <*Poco::Net::IPAddress*> and <*Poco::Net::SocketAddress*> hold the address in the object.
     The classes <*Poco::Net::Impl::IPAddressImpl*>, <*SocketAddressImpl*>, <*IPv4SocketAddressImpl*>
     and <*IPv6SocketAddressImpl*> are removed, and the remaining classes of <*Poco::Net::Impl*> are
@@ -652,6 +706,13 @@ members are removed. The breaking changes below say what to write instead.
     for <*authSource*> and <*authMechanism*>, percent-encodes user name, password, database and the
     replica set name when it writes them, and <*parse()*> leaves the object unchanged when it throws.
     Both ignore an integer or boolean option with an empty value.
+  - <*Poco::MongoDB::ReplicaSet::waitForServerAvailability()*>: threads wait at the same time and
+    share the topology refreshes, so that all of them connect after a recovery. An observer of
+    <*TopologyChangeNotification*> may call it.
+  - <*Poco::MongoDB::TopologyChangeNotification*> describes the change since the last notification:
+    the refresh after a failed connection to the primary reports <*Primary lost*> if the primary
+    does not answer it, and <*Primary elected*> is reported only if the primary was not known or was
+    reported as lost.
   - PR #5900 <*Poco::icompare()*> and <*Poco::UTF8::icompare()*> limit a length to the end of the
     string also when the position is above 0, so that <*std::string::npos*> compares up to the
     end, as in <*std::string::compare()*>.

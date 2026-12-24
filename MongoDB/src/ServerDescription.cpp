@@ -15,6 +15,7 @@
 #include "Poco/MongoDB/ServerDescription.h"
 #include "Poco/MongoDB/Array.h"
 #include <limits>
+#include <utility>
 
 using namespace std::string_literals;
 
@@ -73,7 +74,8 @@ std::vector<Net::SocketAddress> ServerDescription::updateFromHelloResponse(const
 	parseServerType(helloResponse);
 
 	// Get replica set name
-	if (helloResponse.exists("setName"s))
+	_setName.clear();
+	if (_type != RsGhost && helloResponse.exists("setName"s))
 	{
 		_setName = helloResponse.get<std::string>("setName"s);
 	}
@@ -94,7 +96,11 @@ std::vector<Net::SocketAddress> ServerDescription::updateFromHelloResponse(const
 	}
 
 	// Parse and return hosts list
-	auto hosts = parseHosts(helloResponse);
+	std::vector<Net::SocketAddress> hosts;
+	if (_type != RsGhost)
+	{
+		hosts = parseHosts(helloResponse);
+	}
 
 	// Parse tags
 	parseTags(helloResponse);
@@ -105,8 +111,9 @@ std::vector<Net::SocketAddress> ServerDescription::updateFromHelloResponse(const
 
 void ServerDescription::markError(const std::string& errorMessage)
 {
-	_type = Unknown;
-	_error = errorMessage;
+	std::string message(errorMessage);  // errorMessage can refer to _error, which reset() clears
+	reset();
+	_error = std::move(message);
 	_hasError = true;
 	_lastUpdateTime.update();
 }
@@ -127,6 +134,13 @@ void ServerDescription::reset()
 
 void ServerDescription::parseServerType(const Document& doc)
 {
+	// Tested first, because a member that was removed from the set can report a set name
+	if (doc.get<bool>("isreplicaset"s, false))
+	{
+		_type = RsGhost;
+		return;
+	}
+
 	// Check for standalone
 	if (!doc.exists("setName"s))
 	{
@@ -141,7 +155,11 @@ void ServerDescription::parseServerType(const Document& doc)
 	}
 
 	// It's part of a replica set - determine the role
-	if (doc.get<bool>("isWritablePrimary"s, false))
+	if (doc.get<bool>("hidden"s, false))
+	{
+		_type = RsOther;
+	}
+	else if (doc.get<bool>("isWritablePrimary"s, false))
 	{
 		_type = RsPrimary;
 	}
@@ -153,14 +171,10 @@ void ServerDescription::parseServerType(const Document& doc)
 	{
 		_type = RsArbiter;
 	}
-	else if (doc.get<bool>("hidden"s, false) || doc.get<bool>("passive"s, false))
-	{
-		_type = RsOther;
-	}
 	else
 	{
 		// Server is in replica set but role unclear (might be initializing)
-		_type = RsGhost;
+		_type = RsOther;
 	}
 }
 
@@ -188,7 +202,7 @@ std::vector<Net::SocketAddress> ServerDescription::parseHosts(const Document& do
 		}
 	}
 
-	// Parse passives array (hidden/passive members)
+	// Parse passives array (members with priority 0; hidden members are not listed)
 	if (doc.exists("passives"s))
 	{
 		Array::Ptr passivesArray = doc.get<Array::Ptr>("passives"s);

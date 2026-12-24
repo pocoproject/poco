@@ -18,6 +18,7 @@
 #define MongoDB_ConnectionString_INCLUDED
 
 
+#include "Poco/MongoDB/Document.h"
 #include "Poco/MongoDB/ReadPreference.h"
 #include "Poco/Types.h"
 #include <optional>
@@ -54,6 +55,9 @@ struct ConnectionString
 	std::string authMechanism;
 	std::optional<std::string> replicaSet;
 	std::optional<ReadPreference::Mode> readPreferenceMode;
+	std::vector<Document> readPreferenceTags;
+		/// One tag set for each option readPreferenceTags.
+	std::optional<Poco::Int64> maxStalenessSeconds;
 	std::optional<bool> tls;
 	std::optional<unsigned> connectTimeoutMS;
 	std::optional<unsigned> socketTimeoutMS;
@@ -88,6 +92,10 @@ void checkCredentials(std::string_view username, std::string_view password, std:
 [[nodiscard]] std::optional<ReadPreference::Mode> findReadPreferenceMode(std::string_view name);
 	/// Returns the read preference mode with the given name, which is not
 	/// case-sensitive, or no value if no mode has that name.
+
+[[nodiscard]] std::string_view readPreferenceModeName(ReadPreference::Mode mode);
+	/// Returns the name of the mode, as a connection string and the element
+	/// $readPreference have it.
 
 
 } // namespace Poco::MongoDB::Impl

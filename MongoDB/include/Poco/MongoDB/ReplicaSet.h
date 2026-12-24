@@ -78,6 +78,8 @@ public:
 		std::string setName;
 			/// Expected replica set name.
 			/// If empty, will be discovered from servers.
+			/// Once the name is known, a server that reports another name or none is
+			/// removed from the topology, unless its type is ServerDescription::RsGhost.
 
 		ReadPreference readPreference{ReadPreference::Primary};
 			/// Default read preference for this replica set.
@@ -140,6 +142,19 @@ public:
 			/// waitForServerAvailability() discovers the topology, unless refreshTopology()
 			/// has completed before, and then starts monitoring if enableMonitoring is set,
 			/// unless startMonitoring() or stopMonitoring() was called before.
+
+		std::string username;
+			/// Name of the user for the authentication of every returned connection, empty for none.
+			/// Each selected server receives it: set tls, with a socket factory that verifies certificates.
+
+		std::string password;
+			/// Password of the user; configuration() returns it, too.
+
+		std::string authSource;
+			/// Database of the user, admin if empty.
+
+		std::string authMechanism;
+			/// SCRAM-SHA-1 or SCRAM-SHA-256, empty for the mechanism that the server reports.
 	};
 
 	explicit ReplicaSet(const Config& config);
@@ -150,6 +165,11 @@ public:
 		/// Config::tls is set without a socket factory and Config::lazyDiscovery
 		/// is not set. An exception thrown by a TopologyChangeNotification
 		/// observer propagates.
+		/// Throws Poco::InvalidArgumentException for Config::username without
+		/// Config::password, for Config::password or Config::authMechanism without
+		/// Config::username, and for a Config::authMechanism that is not supported.
+		/// Throws Poco::NotImplementedException for a password that is not ASCII, unless
+		/// Config::authMechanism is SCRAM-SHA-1.
 
 	explicit ReplicaSet(const std::vector<Net::SocketAddress>& seeds);
 		/// Creates a ReplicaSet with default configuration and the given seed addresses.
@@ -160,11 +180,13 @@ public:
 
 	explicit ReplicaSet(const std::string& uri);
 		/// Creates a ReplicaSet from a MongoDB URI string.
-		/// Format: mongodb://host1:port1,host2:port2,...?options
+		/// Format: mongodb://[username:password@]host1:port1,host2:port2,...[/database]?options
 		///
 		/// Supported URI options:
 		///   - replicaSet=name          - Replica set name
 		///   - readPreference=mode      - primary|primaryPreferred|secondary|secondaryPreferred|nearest
+		///   - readPreferenceTags=tags  - Tag set of the read preference, as name:value,name:value
+		///   - maxStalenessSeconds=n    - Maximum staleness of the read preference in seconds, -1 for none (default: -1)
 		///   - connectTimeoutMS=ms      - Connection timeout in milliseconds
 		///   - socketTimeoutMS=ms       - Socket timeout in milliseconds
 		///   - heartbeatFrequencyMS=ms  - Heartbeat frequency in milliseconds (default: 10000)
@@ -172,6 +194,8 @@ public:
 		///   - reconnectDelay=seconds   - Delay between reconnection attempts in seconds (default: 1)
 		///   - lazyDiscovery=true|false - Defer discovery to the first use, see Config::lazyDiscovery (default: false)
 		///   - tls=true|false           - Connections must use TLS, see Config::tls (default: false); alias ssl
+		///   - authSource=database      - Database of the user (default: the one in the path, or admin)
+		///   - authMechanism=mechanism  - SCRAM-SHA-1|SCRAM-SHA-256 (default: the one that the server reports)
 		///
 		/// Example: mongodb://mongo1:27017,mongo2:27017,mongo3:27017/?replicaSet=rs0&readPreference=primaryPreferred
 		///
@@ -179,9 +203,13 @@ public:
 		/// host names are resolved here, also with lazyDiscovery=true.
 		///
 		/// Throws Poco::SyntaxException if URI is invalid.
-		/// Throws Poco::UnknownURISchemeException if scheme is not "mongodb".
+		/// Throws Poco::UnknownURISchemeException if the URI does not start with "mongodb://".
 		/// Throws Poco::InvalidArgumentException if no host can be resolved, or if
 		/// tls=true is given without lazyDiscovery=true: TLS requires a socket factory.
+		/// Throws Poco::InvalidArgumentException for a user name without a password.
+		/// Throws Poco::NotImplementedException for a password that is not ASCII without
+		/// authMechanism=SCRAM-SHA-1.
+		/// Throws the other exceptions of ReplicaSetURI::parse().
 
 	ReplicaSet(const std::string& uri, Connection::SocketFactory& socketFactory);
 		/// Creates a ReplicaSet from a MongoDB URI string, as ReplicaSet(const std::string&),
@@ -207,6 +235,11 @@ public:
 		/// Throws Poco::InvalidArgumentException if the URI contains no servers
 		///        or if no servers can be resolved, or if tls() is set without
 		///        lazyDiscovery(): TLS requires a socket factory.
+		/// Throws Poco::InvalidArgumentException for username() without password(), for
+		///        password() or authMechanism() without username(), and for an
+		///        authMechanism() that is not supported.
+		/// Throws Poco::NotImplementedException for a password that is not ASCII, unless
+		///        authMechanism() is SCRAM-SHA-1.
 
 	ReplicaSet(const ReplicaSetURI& uri, Connection::SocketFactory& socketFactory);
 		/// Creates a ReplicaSet from a ReplicaSetURI object, as ReplicaSet(const ReplicaSetURI&),
@@ -224,34 +257,62 @@ public:
 		/// Returns a connection to a server matching the read preference.
 		/// Uses timeouts from Config.
 		/// Returns null if no suitable server is available.
+		///
+		/// With Config::username, the connection is authenticated; the socket timeout limits
+		/// the wait for each reply of the authentication, and a socket timeout of 0 sets no
+		/// limit. The connection sends readPref with every request, as the last element
+		/// $readPreference of the body, unless the mode is Primary or the server is a
+		/// standalone server; the program does not add the element. Do not connect the
+		/// returned Connection to another server.
+		///
+		/// Throws Poco::InvalidArgumentException for the mode Primary with tags or a
+		/// positive maximum staleness, and in a replica set for another mode with a maximum
+		/// staleness, other than ReadPreference::NO_MAX_STALENESS, below 90 seconds or below
+		/// Config::heartbeatFrequencySeconds plus 10 seconds.
+		/// Throws Poco::NoPermissionException if the server rejects the credentials,
+		/// Poco::ProtocolException for another error reply or a reply that fails the checks
+		/// of the mechanism, another exception derived from Poco::Exception for a reply of
+		/// the authentication that lacks an element or has a malformed one, and the exceptions
+		/// of Connection::connect(), Connection::sendRequest() and the socket factory. The
+		/// server is Unknown after a failure to connect or to authenticate.
 
 	Connection::Ptr getConnection(const ReadPreference& readPref,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Returns a connection to a server matching the read preference,
 		/// using the specified connect and socket timeouts instead of
-		/// the values from Config.
+		/// the values from Config. A socket timeout of 0 leaves the socket timeouts unchanged.
 		/// Returns null if no suitable server is available.
+		///
+		/// Authentication, $readPreference and exceptions are those of
+		/// getConnection(const ReadPreference&).
 
 	Connection::Ptr waitForServerAvailability(const ReadPreference& readPref);
 		/// Waits for a server to become available for the given read preference.
 		/// Uses timeouts from Config.
-		/// Threads that call this function at the same time wait one after the other.
+		/// Threads that call this function at the same time wait in parallel and share
+		/// the topology refreshes. An observer of TopologyChangeNotification may call it.
 		/// Returns a connection if a server becomes available, or null if still unavailable.
+		/// Throws the exceptions of getConnection().
 
 	Connection::Ptr waitForServerAvailability(const ReadPreference& readPref,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Waits for a server to become available for the given read preference,
 		/// using the specified connect and socket timeouts instead of
 		/// the values from Config.
+		/// Threads that call this function at the same time wait in parallel and share
+		/// the topology refreshes. An observer of TopologyChangeNotification may call it.
 		/// Returns a connection if a server becomes available, or null if still unavailable.
+		/// Throws the exceptions of getConnection().
 
 	Connection::Ptr getPrimaryConnection();
 		/// Returns a connection to the primary server.
 		/// Returns null if no primary is available.
+		/// Throws the exceptions of getConnection().
 
 	Connection::Ptr getSecondaryConnection();
 		/// Returns a connection to a secondary server.
 		/// Returns null if no secondary is available.
+		/// Throws the exceptions of getConnection().
 
 	[[nodiscard]] Config configuration() const;
 		/// Returns a copy of replica set configuration.
@@ -273,9 +334,11 @@ public:
 		/// Stops the background monitoring thread and waits for it to end.
 		/// A monitor check that waits for the connection or for the reply is
 		/// cancelled within about 100 ms; a check through a socket factory ends
-		/// at its timeouts.
-		/// Called on the monitoring thread, by an observer, it requests the stop and
-		/// returns without waiting; a later stopMonitoring() or ~ReplicaSet() waits.
+		/// at its timeouts. An observer that runs on the monitoring thread is waited
+		/// for, with all rounds of a waitForServerAvailability() that it calls.
+		/// Called on the monitoring thread, by an observer, stopMonitoring() requests
+		/// the stop and returns without waiting; a later stopMonitoring() or
+		/// ~ReplicaSet() waits.
 
 	void setSocketFactory(Connection::SocketFactory* factory);
 		/// Sets the socket factory for creating SSL/TLS connections (secure=true).
@@ -290,7 +353,8 @@ public:
 		/// Returns the default read preference.
 
 	[[nodiscard]] std::string setName() const;
-		/// Returns the replica set name, or empty if not discovered.
+		/// Returns the replica set name: the configured name, or the name that a
+		/// member has reported; empty if neither is known.
 		/// Does not trigger discovery.
 
 	[[nodiscard]] bool hasPrimary() const;
@@ -325,14 +389,13 @@ private:
 	Connection::Ptr selectServer(const ReadPreference& readPref,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
 		/// Selects a server based on read preference and creates a connection
-		/// using the specified timeouts.
-
-	Connection::Ptr createConnection(const Net::SocketAddress& address);
-		/// Creates a new connection to the specified address.
+		/// using the specified timeouts, which sends the read preference unless its mode
+		/// is Primary or the server is a standalone server.
 
 	Connection::Ptr createConnection(const Net::SocketAddress& address,
 		const Poco::Timespan& connectTimeout, const Poco::Timespan& socketTimeout);
-		/// Creates a new connection to the specified address using the given timeouts.
+		/// Creates a new connection to the specified address using the given timeouts and
+		/// authenticates it if Config::username is set. A failure marks the server Unknown.
 
 	[[nodiscard]] bool updateTopologyFromHello(const Net::SocketAddress& address, const std::atomic<bool>* cancel);
 		/// Queries a server with 'hello' command and updates topology.
@@ -343,7 +406,8 @@ private:
 	[[nodiscard]] TopologyChangeNotification::Ptr updateTopologyFromAllServers(const std::atomic<bool>* cancel);
 		/// Queries all known servers in parallel and updates topology. Servers
 		/// added by the replies are queried in up to two further rounds.
-		/// Returns the notification to post, or null if the topology did not change.
+		/// Returns the notification to post, or null if the topology did not change
+		/// since the last notification.
 		/// A refresh cancelled through cancel returns the changes made so far and
 		/// does not count as a completed refresh.
 
@@ -360,6 +424,8 @@ private:
 
 	Config _config;
 	TopologyDescription _topology;
+	TopologyDescription _reportedTopology;
+		/// The topology of the last notification; protected by _mutex.
 
 	std::mutex _lifecycleMutex;
 		/// Serialises start(), startMonitoring() and stopMonitoring(); protects
@@ -377,7 +443,12 @@ private:
 	Poco::Random _random;
 
 	std::mutex _serverAvailabilityRetryMutex;
+		/// Serialises the refreshes of waitForServerAvailability(). Lock order:
+		/// _serverAvailabilityRetryMutex, _mutex, the mutex of the topology.
 	std::atomic<std::chrono::steady_clock::time_point> _topologyRefreshTime{std::chrono::steady_clock::time_point::min()};
+		/// The end of the last completed refresh.
+	std::atomic<std::chrono::steady_clock::time_point> _topologyRefreshStartTime{std::chrono::steady_clock::time_point::min()};
+		/// The start of the last completed refresh.
 };
 
 

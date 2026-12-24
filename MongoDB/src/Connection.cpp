@@ -18,6 +18,7 @@
 #include "ConnectionString.h"
 #include "Poco/Exception.h"
 #include "Poco/Format.h"
+#include <utility>
 
 
 namespace Poco::MongoDB {
@@ -211,12 +212,18 @@ void Connection::disconnect()
 }
 
 
+void Connection::setReadPreferenceElement(std::vector<char> element)
+{
+	_readPreferenceElement = std::move(element);
+}
+
+
 void Connection::writeRequest(OpMsgMessage& request)
 {
 	// Other exceptions are thrown before anything is written.
 	try
 	{
-		request.send(_socket);
+		request.send(_socket, _readPreferenceElement);
 	}
 	catch (const Poco::IOException&)
 	{
