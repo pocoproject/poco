@@ -45,7 +45,7 @@ namespace
 		/// Throws a NoPermissionException if the subscription has not
 		/// expired and owner may not change it.
 	{
-		const bool expired = expireTime != 0 && expireTime < Poco::Clock();
+		const bool expired = expireTime != Poco::Clock(0) && expireTime < Poco::Clock();
 		if (expired || pCurrentOwner == nullptr || pCurrentOwner == &owner || pCurrentOwner->yieldsTo(owner)) return;
 		throw Poco::RemotingNG::NoPermissionException("event subscriber", subscriberURI);
 	}

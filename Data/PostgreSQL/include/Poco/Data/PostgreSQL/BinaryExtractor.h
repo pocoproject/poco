@@ -39,7 +39,7 @@ class PostgreSQL_API BinaryExtractor: public Poco::Data::AbstractExtractor
 public:
 	using Ptr = SharedPtr<BinaryExtractor>;
 
-	BinaryExtractor(StatementExecutor& st);
+	explicit BinaryExtractor(StatementExecutor& st);
 		/// Creates the Extractor.
 
 	~BinaryExtractor() override;

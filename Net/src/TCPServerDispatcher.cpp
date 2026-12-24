@@ -31,7 +31,7 @@ namespace Poco::Net {
 class TCPConnectionNotification: public Notification
 {
 public:
-	TCPConnectionNotification(const StreamSocket& socket):
+	explicit TCPConnectionNotification(const StreamSocket& socket):
 		_socket(socket)
 	{
 	}

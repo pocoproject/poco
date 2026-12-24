@@ -70,7 +70,7 @@ public:
 	Poco::BasicEvent<const FailedEventArgs> failed;
 		/// Fired when extracting an archive entry failed.
 
-	Archive(const std::string& path);
+	explicit Archive(const std::string& path);
 		/// Creates an Archive object for the 7-Zip archive
 		/// with the given path.
 

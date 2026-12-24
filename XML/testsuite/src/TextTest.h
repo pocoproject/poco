@@ -21,7 +21,7 @@
 class TextTest: public CppUnit::TestCase
 {
 public:
-	TextTest(const std::string& name);
+	explicit TextTest(const std::string& name);
 	~TextTest() override;
 
 	void testLength();

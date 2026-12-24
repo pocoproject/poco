@@ -33,7 +33,7 @@ POCO_CHECK_MINMAX_MACROS
 class VarConversionTest: public CppUnit::TestCase
 {
 public:
-	VarConversionTest(const std::string& name);
+	explicit VarConversionTest(const std::string& name);
 	~VarConversionTest() override;
 
 	void testInt8();

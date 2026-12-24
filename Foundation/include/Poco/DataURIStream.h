@@ -38,7 +38,7 @@ class Foundation_API DataURIStreamIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	DataURIStreamIOS(const URI& uri);
+	explicit DataURIStreamIOS(const URI& uri);
 	~DataURIStreamIOS() override;
 	[[nodiscard]] std::streambuf* rdbuf();
 
@@ -61,7 +61,7 @@ class Foundation_API DataURIStream: public std::istream, public DataURIStreamIOS
 	/// For example, when constructed from  "data:text/plain;base64,SGVsbG8sIFdvcmxkIQ%3D%3D" it reads "Hello, World!".
 {
 public:
-	DataURIStream(const URI& uri);
+	explicit DataURIStream(const URI& uri);
 		/// Creates a DataURIStream for the given data URI,
 		/// ready for reading data.
 		/// Throws a DataFormatException exception if the data is incorrect format.

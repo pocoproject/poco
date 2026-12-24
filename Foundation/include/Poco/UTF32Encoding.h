@@ -42,10 +42,10 @@ public:
 
 	using enum ByteOrderType;
 
-	UTF32Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
+	explicit UTF32Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates and initializes the encoding for the given byte order.
 
-	UTF32Encoding(int byteOrderMark);
+	explicit UTF32Encoding(int byteOrderMark);
 		/// Creates and initializes the encoding for the byte-order
 		/// indicated by the given byte-order mark, which is the Unicode
 		/// character 0xFEFF.

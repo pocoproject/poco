@@ -284,9 +284,9 @@ set it belongs to:
     session << "SELECT * FROM Person WHERE Age = ?; "
         "SELECT Age FROM Person WHERE FirstName = 'Bart'; "
         "SELECT * FROM Person WHERE Age = ?",
-        into(pHomer, 0), use(aHomer),
-        into(aBart, 1),
-        into(pLisa, 2), use(aLisa),
+        into(pHomer, from(0)), use(aHomer),
+        into(aBart, from(1)),
+        into(pLisa, from(2)), use(aLisa),
         now;
 ----
 

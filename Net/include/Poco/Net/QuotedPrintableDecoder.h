@@ -37,7 +37,7 @@ class Net_API QuotedPrintableDecoderBuf: public Poco::UnbufferedStreamBuf
 	/// its streambuf.
 {
 public:
-	QuotedPrintableDecoderBuf(std::istream& istr);
+	explicit QuotedPrintableDecoderBuf(std::istream& istr);
 	~QuotedPrintableDecoderBuf() override;
 
 private:
@@ -54,7 +54,7 @@ class Net_API QuotedPrintableDecoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	QuotedPrintableDecoderIOS(std::istream& istr);
+	explicit QuotedPrintableDecoderIOS(std::istream& istr);
 	~QuotedPrintableDecoderIOS() override;
 	[[nodiscard]] QuotedPrintableDecoderBuf* rdbuf();
 
@@ -74,7 +74,7 @@ class Net_API QuotedPrintableDecoder: public QuotedPrintableDecoderIOS, public s
 	/// its streambuf.
 {
 public:
-	QuotedPrintableDecoder(std::istream& istr);
+	explicit QuotedPrintableDecoder(std::istream& istr);
 	~QuotedPrintableDecoder() override;
 };
 

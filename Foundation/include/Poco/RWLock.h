@@ -88,7 +88,7 @@ class Foundation_API ScopedRWLock
 	/// A variant of ScopedLock for reader/writer locks.
 {
 public:
-	POCO_NODISCARD_CTOR ScopedRWLock(RWLock& rwl, bool write = false);
+	POCO_NODISCARD_CTOR explicit ScopedRWLock(RWLock& rwl, bool write = false);
 	~ScopedRWLock();
 
 	ScopedRWLock() = delete;
@@ -104,7 +104,7 @@ class Foundation_API ScopedReadRWLock : public ScopedRWLock
 	/// A variant of ScopedLock for reader locks.
 {
 public:
-	POCO_NODISCARD_CTOR ScopedReadRWLock(RWLock& rwl);
+	POCO_NODISCARD_CTOR explicit ScopedReadRWLock(RWLock& rwl);
 	~ScopedReadRWLock();
 };
 
@@ -113,7 +113,7 @@ class Foundation_API ScopedWriteRWLock : public ScopedRWLock
 	/// A variant of ScopedLock for writer locks.
 {
 public:
-	POCO_NODISCARD_CTOR ScopedWriteRWLock(RWLock& rwl);
+	POCO_NODISCARD_CTOR explicit ScopedWriteRWLock(RWLock& rwl);
 	~ScopedWriteRWLock();
 };
 

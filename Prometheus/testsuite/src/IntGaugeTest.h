@@ -20,7 +20,7 @@
 class IntGaugeTest: public CppUnit::TestCase
 {
 public:
-	IntGaugeTest(const std::string& name);
+	explicit IntGaugeTest(const std::string& name);
 	~IntGaugeTest() override = default;
 
 	void testBasicBehavior();

@@ -211,7 +211,7 @@ public:
 	class SQLiteMutex
 	{
 	public:
-		SQLiteMutex(sqlite3* pDB);
+		explicit SQLiteMutex(sqlite3* pDB);
 		~SQLiteMutex();
 
 	private:

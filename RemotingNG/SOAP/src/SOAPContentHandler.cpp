@@ -51,7 +51,7 @@ void SOAPContentHandler::startElement(const std::string& uri, const std::string&
 
 	pNode->_name = localName.empty() ? qname : localName;
 	poco_assert_dbg (!pNode->_name.empty());
-	pNode->_attributes = attrList;
+	pNode->_attributes = XML::AttributesImpl(attrList);
 	pNode->_uri = uri;
 }
 

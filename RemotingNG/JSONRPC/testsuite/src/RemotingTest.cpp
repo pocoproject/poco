@@ -58,7 +58,7 @@ namespace
 	class JSONRPCAuthRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		JSONRPCAuthRequestHandlerFactory(Poco::RemotingNG::JSONRPC::Listener& listener):
+		explicit JSONRPCAuthRequestHandlerFactory(Poco::RemotingNG::JSONRPC::Listener& listener):
 			_listener(listener)
 		{
 		}

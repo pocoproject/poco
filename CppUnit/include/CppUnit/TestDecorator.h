@@ -29,7 +29,7 @@ class CppUnit_API TestDecorator: public Test
 	REFERENCEOBJECT(TestDecorator)
 
 public:
-	TestDecorator(Test* test);
+	explicit TestDecorator(Test* test);
 
 	~TestDecorator() override;
 

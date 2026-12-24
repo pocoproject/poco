@@ -155,7 +155,7 @@ inline double CounterSample::value() const
 
 inline Poco::Timestamp CounterSample::timestamp() const
 {
-	return 0;
+	return Poco::Timestamp(0);
 }
 
 

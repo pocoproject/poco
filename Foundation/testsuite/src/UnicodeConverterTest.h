@@ -24,7 +24,7 @@
 class UnicodeConverterTest: public CppUnit::TestCase
 {
 public:
-	UnicodeConverterTest(const std::string& name);
+	explicit UnicodeConverterTest(const std::string& name);
 	~UnicodeConverterTest() override;
 
 	void testUTF16();

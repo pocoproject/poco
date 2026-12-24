@@ -99,7 +99,7 @@ public:
 		/// Converts and returns string from ByteVec.
 
 private:
-	Envelope(int cipherNID);
+	explicit Envelope(int cipherNID);
 
 	[[nodiscard]] int ivSize() const;
 	[[nodiscard]] int blockSize() const;

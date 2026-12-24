@@ -58,7 +58,7 @@ public:
 		_NUMBER_OF_MESSAGES
 	};
 
-	DOMException(unsigned short code);
+	explicit DOMException(unsigned short code);
 		/// Creates a DOMException with the given error code.
 
 	DOMException(const DOMException& exc);

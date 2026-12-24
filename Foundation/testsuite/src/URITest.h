@@ -21,7 +21,7 @@
 class URITest: public CppUnit::TestCase
 {
 public:
-	URITest(const std::string& name);
+	explicit URITest(const std::string& name);
 	~URITest() override;
 
 	void testConstruction();

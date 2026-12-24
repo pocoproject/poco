@@ -47,7 +47,7 @@ class Foundation_API ThreadPool
 	/// from the pool.
 {
 public:
-	ThreadPool(int minCapacity = 2,
+	explicit ThreadPool(int minCapacity = 2,
 		int maxCapacity = 16,
 		int idleTime = 60,
 		int stackSize = POCO_THREAD_STACK_SIZE);
@@ -58,7 +58,7 @@ public:
 		/// and more than minCapacity threads are running, the thread
 		/// is killed. Threads are created with given stack size.
 
-	ThreadPool(const std::string& name,
+	explicit ThreadPool(const std::string& name,
 		int minCapacity = 2,
 		int maxCapacity = 16,
 		int idleTime = 60,

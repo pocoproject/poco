@@ -85,27 +85,27 @@ class Util_API XMLConfiguration: public AbstractConfiguration
 	/// hasProperty(), setString() and remove().
 {
 public:
-	XMLConfiguration(char delim = '.');
+	explicit XMLConfiguration(char delim = '.');
 		/// Creates an empty XMLConfiguration with a "config" root element,
 		/// using the given delimiter char.
 
-	XMLConfiguration(Poco::XML::InputSource* pInputSource, char delim = '.');
+	explicit XMLConfiguration(Poco::XML::InputSource* pInputSource, char delim = '.');
 		/// Creates an XMLConfiguration and loads the XML document from
 		/// the given InputSource, using the given delimiter char.
 
-	XMLConfiguration(std::istream& istr, char delim = '.');
+	explicit XMLConfiguration(std::istream& istr, char delim = '.');
 		/// Creates an XMLConfiguration and loads the XML document from
 		/// the given stream, using the given delimiter char.
 
-	XMLConfiguration(const std::string& path, char delim = '.');
+	explicit XMLConfiguration(const std::string& path, char delim = '.');
 		/// Creates an XMLConfiguration and loads the XML document from
 		/// the given path, using the given delimiter char.
 
-	XMLConfiguration(const Poco::XML::Document* pDocument, char delim = '.');
+	explicit XMLConfiguration(const Poco::XML::Document* pDocument, char delim = '.');
 		/// Creates the XMLConfiguration using the given XML document
 		/// using the given delimiter char.
 
-	XMLConfiguration(const Poco::XML::Node* pNode, char delim = '.');
+	explicit XMLConfiguration(const Poco::XML::Node* pNode, char delim = '.');
 		/// Creates the XMLConfiguration using the given XML node
 		/// using the given delimiter char.
 

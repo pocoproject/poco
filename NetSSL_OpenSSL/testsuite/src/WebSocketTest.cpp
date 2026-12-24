@@ -46,7 +46,7 @@ namespace
 	class WebSocketRequestHandler: public Poco::Net::HTTPRequestHandler
 	{
 	public:
-		WebSocketRequestHandler(std::size_t bufSize = 1024): _bufSize(bufSize)
+		explicit WebSocketRequestHandler(std::size_t bufSize = 1024): _bufSize(bufSize)
 		{
 		}
 
@@ -112,7 +112,7 @@ namespace
 	class WebSocketRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		WebSocketRequestHandlerFactory(std::size_t bufSize = 1024): _bufSize(bufSize)
+		explicit WebSocketRequestHandlerFactory(std::size_t bufSize = 1024): _bufSize(bufSize)
 		{
 		}
 

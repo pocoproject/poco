@@ -21,7 +21,7 @@
 class RawDeserializerTest: public CppUnit::TestCase
 {
 public:
-	RawDeserializerTest(const std::string& name);
+	explicit RawDeserializerTest(const std::string& name);
 	~RawDeserializerTest() override;
 
 	void testInt();

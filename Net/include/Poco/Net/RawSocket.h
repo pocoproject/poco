@@ -33,31 +33,30 @@ public:
 	RawSocket();
 		/// Creates an unconnected IPv4 raw socket.
 
-	RawSocket(SocketAddress::Family family, int proto = IPPROTO_RAW);
+	explicit RawSocket(SocketAddress::Family family, int proto = IPPROTO_RAW);
 		/// Creates an unconnected raw socket.
 		///
 		/// The socket will be created for the
 		/// given address family.
 
-	RawSocket(const SocketAddress& address, bool reuseAddress = false);
+	explicit RawSocket(const SocketAddress& address, bool reuseAddress = false);
 		/// Creates a raw socket and binds it
 		/// to the given address.
 		///
 		/// Depending on the address family, the socket
 		/// will be either an IPv4 or an IPv6 socket.
 
-	RawSocket(const Socket& socket);
+	explicit RawSocket(const Socket& socket);
 		/// Creates the RawSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a RawSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	RawSocket(Socket&& socket);
+	explicit RawSocket(Socket&& socket);
 		/// Creates the RawSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a RawSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	RawSocket(const RawSocket& socket) noexcept;
 		/// Creates the RawSocket with the SocketImpl
@@ -162,7 +161,7 @@ public:
 		/// Returns the value of the SO_BROADCAST socket option.
 
 protected:
-	RawSocket(SocketImpl* pImpl);
+	explicit RawSocket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 		///

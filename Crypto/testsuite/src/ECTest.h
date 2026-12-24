@@ -22,7 +22,7 @@
 class ECTest: public CppUnit::TestCase
 {
 public:
-	ECTest(const std::string& name);
+	explicit ECTest(const std::string& name);
 	~ECTest() override;
 
 #if defined(POCO_TEST_DEPRECATED)

@@ -29,7 +29,7 @@ namespace
 	class MatchData
 	{
 	public:
-		MatchData(pcre2_code* code):
+		explicit MatchData(pcre2_code* code):
 			_match(pcre2_match_data_create_from_pattern(reinterpret_cast<pcre2_code*>(code), nullptr))
 		{
 			if (!_match) throw Poco::RegularExpressionException("cannot create match data");

@@ -21,7 +21,7 @@
 class NamespaceSupportTest: public CppUnit::TestCase
 {
 public:
-	NamespaceSupportTest(const std::string& name);
+	explicit NamespaceSupportTest(const std::string& name);
 	~NamespaceSupportTest() override;
 
 	void testNamespaceSupport();

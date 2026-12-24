@@ -47,16 +47,16 @@ public:
 	DirectoryIterator();
 		/// Creates the end iterator.
 
-	DirectoryIterator(const std::string& path);
+	explicit DirectoryIterator(const std::string& path);
 		/// Creates a directory iterator for the given path.
 
 	DirectoryIterator(const DirectoryIterator& iterator);
 		/// Creates a directory iterator for the given path.
 
-	DirectoryIterator(const File& file);
+	explicit DirectoryIterator(const File& file);
 		/// Creates a directory iterator for the given file.
 
-	DirectoryIterator(const Path& path);
+	explicit DirectoryIterator(const Path& path);
 		/// Creates a directory iterator for the given path.
 
 	virtual ~DirectoryIterator();

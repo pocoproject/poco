@@ -22,7 +22,7 @@ class AnyTest: public CppUnit::TestCase
 public:
 	class Dummy{};
 
-	AnyTest(const std::string& name);
+	explicit AnyTest(const std::string& name);
 	~AnyTest() override;
 
 	void testAnyConvertingCtor();

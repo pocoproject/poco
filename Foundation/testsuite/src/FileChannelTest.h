@@ -30,7 +30,7 @@ public:
 
 	using enum TimeRotation;
 
-	FileChannelTest(const std::string& name);
+	explicit FileChannelTest(const std::string& name);
 	~FileChannelTest() override;
 
 	void testRotateNever();

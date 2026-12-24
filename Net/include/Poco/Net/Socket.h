@@ -455,7 +455,7 @@ public:
 		/// Throws an appropriate exception for the last error.
 
 protected:
-	Socket(SocketImpl* pImpl);
+	explicit Socket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 
@@ -483,7 +483,7 @@ class FDCompare
 	/// Used in poll() member function.
 {
 public:
-	FDCompare(int fd): _fd(fd) { }
+	explicit FDCompare(int fd): _fd(fd) { }
 	FDCompare() = delete;
 
 	[[nodiscard]] inline bool operator()(const Socket& socket) const

@@ -78,7 +78,7 @@ public:
 	explicit HTTPClientSession(const SocketAddress& address);
 		/// Creates a HTTPClientSession using the given address.
 
-	HTTPClientSession(const std::string& host, Poco::UInt16 port = HTTPSession::HTTP_PORT);
+	explicit HTTPClientSession(const std::string& host, Poco::UInt16 port = HTTPSession::HTTP_PORT);
 		/// Creates a HTTPClientSession using the given host and port.
 
 	HTTPClientSession(const std::string& host, Poco::UInt16 port, const ProxyConfig& proxyConfig);

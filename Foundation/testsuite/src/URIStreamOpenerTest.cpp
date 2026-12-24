@@ -47,7 +47,7 @@ namespace
 		// Stands in for an HTTP server answering with a 302 to _target.
 	{
 	public:
-		RedirectingStreamFactory(const std::string& target): _target(target)
+		explicit RedirectingStreamFactory(const std::string& target): _target(target)
 		{
 		}
 

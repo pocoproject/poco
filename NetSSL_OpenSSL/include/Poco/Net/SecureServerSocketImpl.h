@@ -34,7 +34,7 @@ class NetSSL_API SecureServerSocketImpl: public ServerSocketImpl
 	/// so they are not coordinated with close(); see SocketImpl::close().
 {
 public:
-	SecureServerSocketImpl(Context::Ptr pContext);
+	explicit SecureServerSocketImpl(Context::Ptr pContext);
 		/// Creates the SecureServerSocketImpl using the
 		/// given SSL context object.
 

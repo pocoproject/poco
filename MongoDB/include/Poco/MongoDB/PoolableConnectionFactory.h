@@ -38,13 +38,13 @@ class PoolableObjectFactory<MongoDB::Connection, MongoDB::Connection::Ptr>
 	/// to avoid indefinite hangs when the server is unreachable.
 {
 public:
-	PoolableObjectFactory(Net::SocketAddress& address):
+	explicit PoolableObjectFactory(Net::SocketAddress& address):
 		_address(address),
 		_pSocketFactory(nullptr)
 	{
 	}
 
-	PoolableObjectFactory(const std::string& address):
+	explicit PoolableObjectFactory(const std::string& address):
 		_address(address),
 		_pSocketFactory(nullptr)
 	{
@@ -122,7 +122,7 @@ class PooledConnection
 	/// of an instance of PooledConnection.
 {
 public:
-	PooledConnection(Poco::ObjectPool<Connection, Connection::Ptr>& pool) : _pool(&pool)
+	explicit PooledConnection(Poco::ObjectPool<Connection, Connection::Ptr>& pool) : _pool(&pool)
 	{
 		_connection = _pool->borrowObject();
 	}

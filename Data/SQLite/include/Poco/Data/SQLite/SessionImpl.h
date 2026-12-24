@@ -41,7 +41,7 @@ class SQLite_API SessionImpl: public Poco::Data::AbstractSessionImpl<SessionImpl
 	/// Implements SessionImpl interface.
 {
 public:
-	SessionImpl(const std::string& fileName,
+	explicit SessionImpl(const std::string& fileName,
 		std::size_t loginTimeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates the SessionImpl. Opens a connection to the database.
 		/// Throws RangeException if the login timeout in milliseconds does not fit into an int.

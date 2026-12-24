@@ -243,7 +243,7 @@ class Foundation_API RotateByIntervalStrategy: public RotateStrategy
 	/// back leaves it, is rotated at once.
 {
 public:
-	RotateByIntervalStrategy(const Timespan& span);
+	explicit RotateByIntervalStrategy(const Timespan& span);
 	~RotateByIntervalStrategy() override;
 	[[nodiscard]] bool mustRotate(LogFile* pFile) override;
 
@@ -259,7 +259,7 @@ class Foundation_API RotateBySizeStrategy: public RotateStrategy
 	/// exceeds a given size.
 {
 public:
-	RotateBySizeStrategy(UInt64 size);
+	explicit RotateBySizeStrategy(UInt64 size);
 	~RotateBySizeStrategy() override;
 	[[nodiscard]] bool mustRotate(LogFile* pFile) override;
 

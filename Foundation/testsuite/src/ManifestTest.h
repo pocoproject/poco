@@ -21,7 +21,7 @@
 class ManifestTest: public CppUnit::TestCase
 {
 public:
-	ManifestTest(const std::string& name);
+	explicit ManifestTest(const std::string& name);
 	~ManifestTest() override;
 
 	void testMetaObjectInClass();

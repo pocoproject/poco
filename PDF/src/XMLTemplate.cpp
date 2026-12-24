@@ -206,7 +206,7 @@ class TemplateHandler : public Poco::XML::DefaultHandler
 public:
 	using StylePtr = Poco::AutoPtr<Poco::Util::AbstractConfiguration>;
 
-	TemplateHandler(const Poco::Path& base) : _base(base)
+	explicit TemplateHandler(const Poco::Path& base) : _base(base)
 	{
 		_styles.push(parseStyle("font-family: Helvetica; font-size: 12; line-height: 1.2"));
 	}

@@ -21,7 +21,7 @@
 class SHA1EngineTest: public CppUnit::TestCase
 {
 public:
-	SHA1EngineTest(const std::string& name);
+	explicit SHA1EngineTest(const std::string& name);
 	~SHA1EngineTest() override;
 
 	void testChunkedUpdate();

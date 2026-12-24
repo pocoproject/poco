@@ -21,7 +21,7 @@
 class LoggingConfiguratorTest: public CppUnit::TestCase
 {
 public:
-	LoggingConfiguratorTest(const std::string& name);
+	explicit LoggingConfiguratorTest(const std::string& name);
 	~LoggingConfiguratorTest() override;
 
 	void testConfigurator();

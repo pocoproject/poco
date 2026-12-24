@@ -91,7 +91,7 @@ public:
 	Template();
 		/// Creates a Template.
 
-	Template(const Path& templatePath);
+	explicit Template(const Path& templatePath);
 		/// Creates a Template from the file with the given templatePath.
 
 	virtual ~Template();

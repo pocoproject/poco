@@ -24,7 +24,7 @@
 class PriorityNotificationQueueTest: public CppUnit::TestCase
 {
 public:
-	PriorityNotificationQueueTest(const std::string& name);
+	explicit PriorityNotificationQueueTest(const std::string& name);
 	~PriorityNotificationQueueTest() override;
 
 	void testQueueDequeue();

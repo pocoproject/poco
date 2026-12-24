@@ -16,6 +16,7 @@
 #include "Poco/Random.h"
 #include "Poco/Environment.h"
 #include <atomic>
+#include <concepts>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -1876,6 +1877,15 @@ void PathTest::testRejectEmbeddedNul()
 }
 
 
+void PathTest::testConversions()
+{
+	static_assert(std::constructible_from<Path, bool> && !std::convertible_to<bool, Path>);
+	static_assert(!std::convertible_to<int*, Path>);
+	static_assert(std::convertible_to<const char*, Path>);
+	static_assert(std::convertible_to<std::string, Path>);
+}
+
+
 void PathTest::setUp()
 {
 }
@@ -1929,6 +1939,7 @@ CppUnit::Test* PathTest::suite()
 	CppUnit_addTest(pSuite, PathTest, testWindowsSystem);
 	CppUnit_addTest(pSuite, PathTest, testSelf);
 	CppUnit_addTest(pSuite, PathTest, testRejectEmbeddedNul);
+	CppUnit_addTest(pSuite, PathTest, testConversions);
 
 	return pSuite;
 }

@@ -21,7 +21,7 @@
 class AutoPtrTest: public CppUnit::TestCase
 {
 public:
-	AutoPtrTest(const std::string& name);
+	explicit AutoPtrTest(const std::string& name);
 	~AutoPtrTest() override;
 
 	void testAutoPtr();

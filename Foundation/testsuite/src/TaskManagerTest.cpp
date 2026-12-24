@@ -233,7 +233,7 @@ namespace
 	class CustomNotificationTask: public Task
 	{
 	public:
-		CustomNotificationTask(const T& t):
+		explicit CustomNotificationTask(const T& t):
 			Task("CustomNotificationTask"),
 			_custom(t)
 		{
@@ -259,7 +259,7 @@ namespace
 	class CustomTaskObserver
 	{
 	public:
-		CustomTaskObserver(const C& custom): _custom(custom)
+		explicit CustomTaskObserver(const C& custom): _custom(custom)
 		{
 		}
 

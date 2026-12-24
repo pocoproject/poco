@@ -25,7 +25,7 @@ namespace
 	class MethodNotification: public Notification
 	{
 	public:
-		MethodNotification(ActiveRunnableBase::Ptr pRunnable):
+		explicit MethodNotification(ActiveRunnableBase::Ptr pRunnable):
 			_pRunnable(pRunnable)
 		{
 		}

@@ -21,7 +21,7 @@
 class ConditionTest: public CppUnit::TestCase
 {
 public:
-	ConditionTest(const std::string& name);
+	explicit ConditionTest(const std::string& name);
 	~ConditionTest() override;
 
 	void testSignal();

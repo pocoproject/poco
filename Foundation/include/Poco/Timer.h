@@ -64,7 +64,7 @@ class Foundation_API Timer: protected Runnable
 	/// there is a limit to the number of available concurrent timers.
 {
 public:
-	Timer(long startInterval = 0, long periodicInterval = 0);
+	explicit Timer(long startInterval = 0, long periodicInterval = 0);
 		/// Creates a new timer object. StartInterval and periodicInterval
 		/// are given in milliseconds. If a periodicInterval of zero is
 		/// specified, the callback will only be called once, after the

@@ -21,7 +21,7 @@
 class NameValueCollectionTest: public CppUnit::TestCase
 {
 public:
-	NameValueCollectionTest(const std::string& name);
+	explicit NameValueCollectionTest(const std::string& name);
 	~NameValueCollectionTest() override;
 
 	void testNameValueCollection();

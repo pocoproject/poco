@@ -235,7 +235,7 @@ public:
 		friend class LinearHashTable;
 	};
 
-	LinearHashTable(std::size_t initialReserve = 64)
+	explicit LinearHashTable(std::size_t initialReserve = 64)
 		/// Creates the LinearHashTable, using the given initialReserve.
 	{
 		_buckets.reserve(calcSize(initialReserve));

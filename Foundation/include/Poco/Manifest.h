@@ -57,7 +57,7 @@ public:
 		/// The Manifest's very own iterator class.
 	{
 	public:
-		Iterator(const typename MetaMap::const_iterator& it)
+		explicit Iterator(const typename MetaMap::const_iterator& it)
 		{
 			_it = it;
 		}

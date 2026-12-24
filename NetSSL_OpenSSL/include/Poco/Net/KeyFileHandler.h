@@ -31,7 +31,7 @@ class NetSSL_API KeyFileHandler: public PrivateKeyPassphraseHandler
 	/// under the path "openSSL.privateKeyPassphraseHandler.options.password".
 {
 public:
-	KeyFileHandler(bool server);
+	explicit KeyFileHandler(bool server);
 		/// Creates the KeyFileHandler.
 
 	~KeyFileHandler() override;

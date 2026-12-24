@@ -38,7 +38,7 @@ namespace {
 class RunnableHolder: public Runnable
 {
 public:
-	RunnableHolder(Runnable& target):
+	explicit RunnableHolder(Runnable& target):
 		_target(target)
 	{
 	}

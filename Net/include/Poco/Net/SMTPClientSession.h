@@ -70,7 +70,7 @@ public:
 		/// and, in SecureSMTPClientSession, to verify the server
 		/// certificate after STARTTLS.
 
-	SMTPClientSession(const std::string& host, Poco::UInt16 port = SMTP_PORT);
+	explicit SMTPClientSession(const std::string& host, Poco::UInt16 port = SMTP_PORT);
 		/// Creates the SMTPClientSession using a socket connected
 		/// to the given host and port.
 

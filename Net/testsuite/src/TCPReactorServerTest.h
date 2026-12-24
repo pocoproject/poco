@@ -23,7 +23,7 @@
 class TCPReactorServerTest: public CppUnit::TestCase
 {
 public:
-	TCPReactorServerTest(const std::string& name);
+	explicit TCPReactorServerTest(const std::string& name);
 	~TCPReactorServerTest() override;
 
 	void testSuppliedSocket();

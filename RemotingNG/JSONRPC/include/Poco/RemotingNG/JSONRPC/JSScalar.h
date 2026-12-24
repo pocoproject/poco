@@ -30,10 +30,10 @@ class RemotingNGJSONRPC_API JSScalar: public JSValue
 	/// Internal storage is always as std::string.
 {
 public:
-	JSScalar(Type type = JS_STRING);
+	explicit JSScalar(Type type = JS_STRING);
 		/// Creates an empty JSScalar with the given type.
 		
-	JSScalar(const std::string& value, Type type = JS_STRING);
+	explicit JSScalar(const std::string& value, Type type = JS_STRING);
 		/// Creates a JSScalar with the given value and type.
 
 	// JSValue

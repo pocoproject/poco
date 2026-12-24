@@ -21,7 +21,7 @@
 class CompressTest: public CppUnit::TestCase
 {
 public:
-	CompressTest(const std::string& name);
+	explicit CompressTest(const std::string& name);
 	~CompressTest() override;
 
 	void testSingleFile();

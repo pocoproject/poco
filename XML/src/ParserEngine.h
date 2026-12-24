@@ -55,7 +55,7 @@ public:
 	ParserEngine();
 		/// Creates the parser engine.
 
-	ParserEngine(const XMLString& encoding);
+	explicit ParserEngine(const XMLString& encoding);
 		/// Creates the parser engine and passes the encoding
 		/// to the underlying parser.
 

@@ -24,7 +24,7 @@
 class NotificationQueueTest: public CppUnit::TestCase
 {
 public:
-	NotificationQueueTest(const std::string& name);
+	explicit NotificationQueueTest(const std::string& name);
 	~NotificationQueueTest() override;
 
 	void testQueueDequeue();

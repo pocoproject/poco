@@ -51,13 +51,13 @@ public:
 	using Ptr = Poco::AutoPtr<RSAKeyImpl>;
 	using ByteVec = std::vector<unsigned char>;
 
-	RSAKeyImpl(const EVPPKey& key);
+	explicit RSAKeyImpl(const EVPPKey& key);
 		/// Constructs RSAKeyImpl by extracting the RSA key.
 
-	RSAKeyImpl(const X509Certificate& cert);
+	explicit RSAKeyImpl(const X509Certificate& cert);
 		/// Extracts the RSA public key from the given certificate.
 
-	RSAKeyImpl(const PKCS12Container& cert);
+	explicit RSAKeyImpl(const PKCS12Container& cert);
 		/// Extracts the RSA private key from the given certificate.
 
 	RSAKeyImpl(int keyLength, unsigned long exponent);

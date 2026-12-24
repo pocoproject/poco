@@ -72,7 +72,7 @@ RotateByIntervalStrategy::~RotateByIntervalStrategy()
 
 bool RotateByIntervalStrategy::mustRotate(LogFile* pFile)
 {
-	if (_lastRotate == 0 || pFile->size() == 0)
+	if (_lastRotate == Timestamp(0) || pFile->size() == 0)
 	{
 		if (pFile->size() != 0)
 		{

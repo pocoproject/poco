@@ -264,7 +264,7 @@ public:
 
 	static constexpr std::size_t DEFAULT_MAX_ROWS = 500;
 
-	MemoryDBInspector(MemoryDB& db, SQLPolicy policy = SQLPolicy::READ_ONLY);
+	explicit MemoryDBInspector(MemoryDB& db, SQLPolicy policy = SQLPolicy::READ_ONLY);
 		/// Creates an inspector over db, which must outlive the inspector.
 
 	~MemoryDBInspector();

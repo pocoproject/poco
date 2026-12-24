@@ -34,7 +34,7 @@ namespace Poco::Net {
 class FTPStreamBuf: public UnbufferedStreamBuf
 {
 public:
-	FTPStreamBuf(std::istream& istr):
+	explicit FTPStreamBuf(std::istream& istr):
 		_istr(istr)
 	{
 		// make sure exceptions from underlying string propagate
@@ -58,7 +58,7 @@ private:
 class FTPIOS: public virtual std::ios
 {
 public:
-	FTPIOS(std::istream& istr):
+	explicit FTPIOS(std::istream& istr):
 		_buf(istr)
 	{
 		poco_ios_init(&_buf);

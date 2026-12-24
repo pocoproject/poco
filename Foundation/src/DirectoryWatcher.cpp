@@ -53,7 +53,7 @@ namespace Poco {
 class DirectoryWatcherStrategy
 {
 public:
-	DirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit DirectoryWatcherStrategy(DirectoryWatcher& owner):
 		_owner(owner)
 	{
 	}
@@ -182,7 +182,7 @@ private:
 class WindowsDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	WindowsDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit WindowsDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner)
 	{
 		_hStopped = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -280,7 +280,7 @@ private:
 class LinuxDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	LinuxDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit LinuxDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner),
 		_fd(-1),
 		_stopped(false)
@@ -408,7 +408,7 @@ private:
 class BSDDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	BSDDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit BSDDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner),
 		_queueFD(-1),
 		_dirFD(-1),
@@ -498,7 +498,7 @@ private:
 class PollingDirectoryWatcherStrategy: public DirectoryWatcherStrategy
 {
 public:
-	PollingDirectoryWatcherStrategy(DirectoryWatcher& owner):
+	explicit PollingDirectoryWatcherStrategy(DirectoryWatcher& owner):
 		DirectoryWatcherStrategy(owner)
 	{
 	}

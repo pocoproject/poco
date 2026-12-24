@@ -66,7 +66,7 @@ class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TimeRequestHandler(const std::string& format):
+	explicit TimeRequestHandler(const std::string& format):
 		_format(format)
 	{
 	}
@@ -76,7 +76,7 @@ public:
 		Application& app = Application::instance();
 		app.logger().information("Request from " + request.clientAddress().toString());
 
-		SecureStreamSocket socket = static_cast<HTTPServerRequestImpl&>(request).socket();
+		SecureStreamSocket socket(static_cast<HTTPServerRequestImpl&>(request).socket());
 		if (socket.havePeerCertificate())
 		{
 			X509Certificate cert = socket.peerCertificate();
@@ -109,7 +109,7 @@ private:
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TimeRequestHandlerFactory(const std::string& format):
+	explicit TimeRequestHandlerFactory(const std::string& format):
 		_format(format)
 	{
 	}

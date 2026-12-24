@@ -124,6 +124,8 @@ public:
 	}
 
 	SharedPtr(C* ptr)
+		/// Creates the SharedPtr, which takes over the ownership of ptr.
+		/// The conversion is implicit.
 	try:
 		_pCounter(ptr ? new RC : nullptr),
 		_ptr(ptr)
@@ -139,6 +141,8 @@ public:
 	SharedPtr(const SharedPtr<Other, RC, OtherRP>& ptr):
 		_pCounter(ptr._pCounter),
 		_ptr(const_cast<Other*>(ptr.get()))
+		/// Creates the SharedPtr from a SharedPtr to a derived class.
+		/// The conversion is implicit.
 	{
 		if (_pCounter) _pCounter->duplicate();
 	}

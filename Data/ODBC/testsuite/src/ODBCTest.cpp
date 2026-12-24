@@ -44,6 +44,7 @@
 #include "Poco/UTFString.h"
 #include <sqltypes.h>
 #include <algorithm>
+#include <concepts>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -85,6 +86,8 @@ concept HasSizeOf = requires (const T& value) { Utility::sizeOf<T>(); Utility::s
 
 static_assert(HasSizeOf<Poco::Data::Date> && HasSizeOf<Poco::Data::Time> && HasSizeOf<DateTime> && HasSizeOf<Poco::UUID>);
 static_assert(!HasSizeOf<int>);
+
+static_assert(!std::convertible_to<Poco::Data::ODBC::ConnectionHandle, bool>);
 
 
 } // namespace

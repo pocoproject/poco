@@ -21,7 +21,7 @@
 class TextEncodingTest: public CppUnit::TestCase
 {
 public:
-	TextEncodingTest(const std::string& name);
+	explicit TextEncodingTest(const std::string& name);
 	~TextEncodingTest() override;
 
 	void testTextEncoding();

@@ -21,7 +21,7 @@
 class AttributesImplTest: public CppUnit::TestCase
 {
 public:
-	AttributesImplTest(const std::string& name);
+	explicit AttributesImplTest(const std::string& name);
 	~AttributesImplTest() override;
 
 	void testNoNamespaces();

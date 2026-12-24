@@ -50,7 +50,7 @@ public:
 	AttributesImpl();
 		/// Creates the AttributesImpl.
 
-	AttributesImpl(const Attributes& attributes);
+	explicit AttributesImpl(const Attributes& attributes);
 		/// Creates the AttributesImpl by copying another one.
 
 	AttributesImpl(const AttributesImpl& attributes);

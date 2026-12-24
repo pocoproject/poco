@@ -86,7 +86,7 @@ class Foundation_API ScopedFStreamRWLock
 	/// A variant of ScopedLock for reader/writer locks.
 {
 public:
-	ScopedFStreamRWLock(FileStreamRWLock& rwl, bool write = false);
+	explicit ScopedFStreamRWLock(FileStreamRWLock& rwl, bool write = false);
 	~ScopedFStreamRWLock();
 
 	ScopedFStreamRWLock() = delete;
@@ -103,7 +103,7 @@ class Foundation_API ScopedFStreamReadRWLock : public ScopedFStreamRWLock
 	/// A variant of ScopedLock for reader locks.
 {
 public:
-	ScopedFStreamReadRWLock(FileStreamRWLock& rwl);
+	explicit ScopedFStreamReadRWLock(FileStreamRWLock& rwl);
 	~ScopedFStreamReadRWLock();
 };
 
@@ -112,7 +112,7 @@ class Foundation_API ScopedFStreamWriteRWLock : public ScopedFStreamRWLock
 	/// A variant of ScopedLock for writer locks.
 {
 public:
-	ScopedFStreamWriteRWLock(FileStreamRWLock& rwl);
+	explicit ScopedFStreamWriteRWLock(FileStreamRWLock& rwl);
 	~ScopedFStreamWriteRWLock();
 };
 

@@ -41,7 +41,7 @@ public:
 	BasicEvent<RedisEventArgs> redisException;
 		/// Event that is fired when an error occurred.
 
-	AsyncReader(Client& client);
+	explicit AsyncReader(Client& client);
 		/// Creates the AsyncReader using the given Client.
 
 	virtual ~AsyncReader();

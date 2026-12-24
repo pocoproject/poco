@@ -89,7 +89,7 @@ public:
 
 	using PartVec = std::vector<Part>;
 
-	MailMessage(PartStoreFactory* pStoreFactory = nullptr);
+	explicit MailMessage(PartStoreFactory* pStoreFactory = nullptr);
 		/// Creates an empty MailMessage.
 		///
 		/// If pStoreFactory is not null, message attachments will be

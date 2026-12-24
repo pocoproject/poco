@@ -21,7 +21,7 @@
 class MapConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	MapConfigurationTest(const std::string& name);
+	explicit MapConfigurationTest(const std::string& name);
 	~MapConfigurationTest() override;
 
 	void testClear();

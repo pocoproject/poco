@@ -21,7 +21,7 @@
 class MessageHeaderTest: public CppUnit::TestCase
 {
 public:
-	MessageHeaderTest(const std::string& name);
+	explicit MessageHeaderTest(const std::string& name);
 	~MessageHeaderTest() override;
 
 	void testWrite();

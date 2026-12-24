@@ -43,7 +43,7 @@ public:
 	NameSpace();
 		/// Creates the NameSpace.
 
-	NameSpace(const std::string& name, NameSpace* pNameSpace = nullptr, bool isInline = false);
+	explicit NameSpace(const std::string& name, NameSpace* pNameSpace = nullptr, bool isInline = false);
 		/// Creates the NameSpace.
 
 	~NameSpace() override;

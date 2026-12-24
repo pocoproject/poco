@@ -66,10 +66,10 @@ class Redis_API RedisErrorNotification: public RedisNotification
 	/// Notification sent when a Redis error occurs.
 {
 public:
-	RedisErrorNotification(const Exception& error);
+	explicit RedisErrorNotification(const Exception& error);
 		/// Creates the RedisErrorNotification with the given error.
 
-	RedisErrorNotification(const std::string& message);
+	explicit RedisErrorNotification(const std::string& message);
 		/// Creates the RedisErrorNotification with the given error message.
 
 	~RedisErrorNotification() override;

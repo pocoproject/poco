@@ -21,7 +21,7 @@
 class FIFOBufferStreamTest: public CppUnit::TestCase
 {
 public:
-	FIFOBufferStreamTest(const std::string& name);
+	explicit FIFOBufferStreamTest(const std::string& name);
 	~FIFOBufferStreamTest() override;
 
 	void testInput();

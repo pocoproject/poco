@@ -85,7 +85,7 @@ public:
 		/// IV size (see ivSize()), except for GCM mode, which allows
 		/// a custom IV size.
 
-	CipherKey(const std::string& name);
+	explicit CipherKey(const std::string& name);
 		/// Creates a new CipherKeyImpl object. Autoinitializes key and
 		/// initialization vector.
 		///

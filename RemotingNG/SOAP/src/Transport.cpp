@@ -54,7 +54,7 @@ Poco::Net::HTTPSessionFactory Transport::_httpSessionFactory;
 class WSSEInterceptor: public Serializer::HeaderInterceptor
 {
 public:
-	WSSEInterceptor(const Transport& transport):
+	explicit WSSEInterceptor(const Transport& transport):
 		_transport(transport)
 	{
 	}

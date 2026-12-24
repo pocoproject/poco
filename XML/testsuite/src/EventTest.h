@@ -21,7 +21,7 @@
 class EventTest: public CppUnit::TestCase
 {
 public:
-	EventTest(const std::string& name);
+	explicit EventTest(const std::string& name);
 	~EventTest() override;
 
 	void testInsert();

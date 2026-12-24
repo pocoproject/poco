@@ -180,7 +180,7 @@ public:
 class [[nodiscard]] RecursionGuard
 {
 public:
-	RecursionGuard(int& counter, const Poco::Exception& exc = Poco::RuntimeException("Recursion limit reached"), int limit = 50):
+	explicit RecursionGuard(int& counter, const Poco::Exception& exc = Poco::RuntimeException("Recursion limit reached"), int limit = 50):
 		_c(counter)
 	{
 		if (++_c >= limit) throw exc;

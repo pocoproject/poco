@@ -67,7 +67,7 @@ class Buffer
 	/// the Buffer, then call resize(0), and then call append().
 {
 public:
-	Buffer(std::size_t length):
+	explicit Buffer(std::size_t length):
 		_capacity(length),
 		_used(length),
 		_ptr(nullptr),

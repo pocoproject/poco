@@ -84,7 +84,7 @@ namespace
 		/// ever writing back.
 	{
 	public:
-		CollectingConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit CollectingConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -144,7 +144,7 @@ namespace
 		/// writing any application data.
 	{
 	public:
-		HandshakeOnlyConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit HandshakeOnlyConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -198,7 +198,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -227,13 +227,13 @@ namespace
 	class NullConnection: public TCPServerConnection
 	{
 	public:
-		NullConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit NullConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
 		void run() override
 		{
-			SecureStreamSocket ss = socket();
+			SecureStreamSocket ss(socket());
 			try
 			{
 				ss.completeHandshake();

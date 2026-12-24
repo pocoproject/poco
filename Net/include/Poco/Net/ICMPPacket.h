@@ -31,7 +31,7 @@ class Net_API ICMPPacket
 	/// This class is the ICMP packet abstraction.
 {
 public:
-	ICMPPacket(SocketAddress::Family family, int dataSize = 48);
+	explicit ICMPPacket(SocketAddress::Family family, int dataSize = 48);
 		/// Creates an ICMPPacket of specified family.
 		///
 		/// Throws an InvalidArgumentException if dataSize is negative

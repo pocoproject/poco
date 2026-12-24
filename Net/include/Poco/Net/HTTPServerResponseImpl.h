@@ -42,7 +42,7 @@ class Net_API HTTPServerResponseImpl: public HTTPServerResponse
 	/// as necessary, and provide a message body.
 {
 public:
-	HTTPServerResponseImpl(HTTPSession& session);
+	explicit HTTPServerResponseImpl(HTTPSession& session);
 		/// Creates the HTTPServerResponseImpl.
 
 	~HTTPServerResponseImpl() override;

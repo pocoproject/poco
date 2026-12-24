@@ -138,7 +138,7 @@ void SpinlockMutexTest::testLockTimeout()
 	class TimeoutRunner: public Runnable
 	{
 	public:
-		TimeoutRunner(SpinlockMutex& m): _mutex(m), _timedOut(false) {}
+		explicit TimeoutRunner(SpinlockMutex& m): _mutex(m), _timedOut(false) {}
 		void run() override
 		{
 			try
@@ -176,7 +176,7 @@ void SpinlockMutexTest::testTryLockTimeout()
 	class TryLockRunner: public Runnable
 	{
 	public:
-		TryLockRunner(SpinlockMutex& m): _mutex(m), _acquired(false) {}
+		explicit TryLockRunner(SpinlockMutex& m): _mutex(m), _acquired(false) {}
 		void run() override
 		{
 			_acquired = _mutex.tryLock(50);  // 50ms timeout

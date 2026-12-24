@@ -43,7 +43,7 @@ namespace
 	class CrossRemover
 	{
 	public:
-		CrossRemover(Poco::BasicEvent<int>& ev): _ev(ev), _pTarget(nullptr), _fired(0) {}
+		explicit CrossRemover(Poco::BasicEvent<int>& ev): _ev(ev), _pTarget(nullptr), _fired(0) {}
 
 		void setTarget(CrossRemover* pTarget) { _pTarget = pTarget; }
 

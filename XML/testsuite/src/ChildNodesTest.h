@@ -21,7 +21,7 @@
 class ChildNodesTest: public CppUnit::TestCase
 {
 public:
-	ChildNodesTest(const std::string& name);
+	explicit ChildNodesTest(const std::string& name);
 	~ChildNodesTest() override;
 
 	void testChildNodes();

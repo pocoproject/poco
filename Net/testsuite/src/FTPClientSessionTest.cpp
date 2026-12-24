@@ -46,7 +46,7 @@ namespace
 	class ActiveDownloader
 	{
 	public:
-		ActiveDownloader(FTPClientSession& session):
+		explicit ActiveDownloader(FTPClientSession& session):
 			download(this, &ActiveDownloader::downloadImp),
 			_session(session)
 		{
@@ -332,7 +332,7 @@ void FTPClientSessionTest::testConstructorFailureClosesSocket2()
 	ActiveConnector connector;
 	ActiveResult<bool> result = connector.connect(serverSocket.address().port());
 
-	DialogSocket peer = serverSocket.acceptConnection();
+	DialogSocket peer(serverSocket.acceptConnection());
 	peer.sendMessage("421 Service not available");
 	result.wait();
 	assertTrue (result.data());

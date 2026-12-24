@@ -83,7 +83,7 @@ namespace
 class ArchiveImpl
 {
 public:
-	ArchiveImpl(const std::string& path):
+	explicit ArchiveImpl(const std::string& path):
 		_path(path)
 	{
 		initialize();

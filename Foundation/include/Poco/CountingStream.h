@@ -35,11 +35,11 @@ public:
 	CountingStreamBuf();
 		/// Creates an unconnected CountingStreamBuf.
 
-	CountingStreamBuf(std::istream& istr);
+	explicit CountingStreamBuf(std::istream& istr);
 		/// Creates the CountingStreamBuf and connects it
 		/// to the given input stream.
 
-	CountingStreamBuf(std::ostream& ostr);
+	explicit CountingStreamBuf(std::ostream& ostr);
 		/// Creates the CountingStreamBuf and connects it
 		/// to the given output stream.
 
@@ -103,11 +103,11 @@ public:
 	CountingIOS();
 		/// Creates the basic stream and leaves it unconnected.
 
-	CountingIOS(std::istream& istr);
+	explicit CountingIOS(std::istream& istr);
 		/// Creates the basic stream and connects it
 		/// to the given input stream.
 
-	CountingIOS(std::ostream& ostr);
+	explicit CountingIOS(std::ostream& ostr);
 		/// Creates the basic stream and connects it
 		/// to the given output stream.
 
@@ -158,7 +158,7 @@ class Foundation_API CountingInputStream: public CountingIOS, public std::istrea
 	/// that need to determine the current position in the stream.
 {
 public:
-	CountingInputStream(std::istream& istr);
+	explicit CountingInputStream(std::istream& istr);
 		/// Creates the CountingInputStream and connects it
 		/// to the given input stream.
 
@@ -175,7 +175,7 @@ public:
 	CountingOutputStream();
 		/// Creates an unconnected CountingOutputStream.
 
-	CountingOutputStream(std::ostream& ostr);
+	explicit CountingOutputStream(std::ostream& ostr);
 		/// Creates the CountingOutputStream and connects it
 		/// to the given output stream.
 

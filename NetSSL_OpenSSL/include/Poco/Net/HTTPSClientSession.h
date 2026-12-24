@@ -99,7 +99,7 @@ public:
 		/// tunnel, and is dropped when the peer host name changes. It is
 		/// reused if the server agrees.
 
-	HTTPSClientSession(const std::string& host, Poco::UInt16 port = HTTPS_PORT);
+	explicit HTTPSClientSession(const std::string& host, Poco::UInt16 port = HTTPS_PORT);
 		/// Creates a HTTPSClientSession using the given host and port.
 
 	explicit HTTPSClientSession(Context::Ptr pContext);

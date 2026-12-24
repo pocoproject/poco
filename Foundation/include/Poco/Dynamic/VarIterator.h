@@ -163,6 +163,7 @@ public:
 		requires std::is_const_v<V> && std::same_as<W, std::remove_const_t<V>>
 	BasicVarIterator(const BasicVarIterator<W>& other);
 		/// Creates a ConstVarIterator at the position of the VarIterator other.
+		/// The conversion is implicit.
 
 	BasicVarIterator(const BasicVarIterator& other) = default;
 	BasicVarIterator(BasicVarIterator&& other) noexcept = default;

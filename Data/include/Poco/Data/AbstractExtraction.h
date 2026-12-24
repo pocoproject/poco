@@ -46,7 +46,7 @@ public:
 	using ExtractorPtr = SharedPtr<AbstractExtractor>;
 	using PreparatorPtr = SharedPtr<AbstractPreparator>;
 
-	AbstractExtraction(Poco::UInt32 limit = Limit::LIMIT_UNLIMITED,
+	explicit AbstractExtraction(Poco::UInt32 limit = Limit::LIMIT_UNLIMITED,
 		Poco::UInt32 position = 0, bool bulk = false);
 		/// Creates the AbstractExtraction. A limit value equal to EXTRACT_UNLIMITED (0xffffffffu)
 		/// means that we extract as much data as possible during one execute.

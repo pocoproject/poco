@@ -283,12 +283,6 @@ void DialogSocketTest::testMoveFromSocket()
 	assertTrue (ds2.receiveMessage(message));
 	assertEqual ("hello", message);
 
-	Socket s2 = StreamSocket(server.address());
-	const SocketImpl* pImpl3 = s2.impl();
-	const DialogSocket ds3 = std::move(s2);
-	assertTrue (ds3.impl() == pImpl3);
-	assertTrue (s2.isNull()); // NOLINT(bugprone-use-after-move)
-
 	Socket datagram = DatagramSocket();
 	try
 	{

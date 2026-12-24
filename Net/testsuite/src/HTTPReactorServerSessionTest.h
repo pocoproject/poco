@@ -7,7 +7,7 @@
 class HTTPReactorServerSessionTest: public CppUnit::TestCase
 {
 public:
-	HTTPReactorServerSessionTest(const std::string& name);
+	explicit HTTPReactorServerSessionTest(const std::string& name);
 	~HTTPReactorServerSessionTest() override;
 
 	void testCheckRequestComplete();

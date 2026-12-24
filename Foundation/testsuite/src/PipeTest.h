@@ -21,7 +21,7 @@
 class PipeTest: public CppUnit::TestCase
 {
 public:
-	PipeTest(const std::string& name);
+	explicit PipeTest(const std::string& name);
 	~PipeTest() override;
 
 	void testReadWrite();

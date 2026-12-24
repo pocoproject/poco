@@ -46,7 +46,7 @@ class MongoDB_API TopologyChangeNotification : public Notification
 public:
 	using Ptr = AutoPtr<TopologyChangeNotification>;
 
-	TopologyChangeNotification(const Dynamic::Struct<std::string>& data);
+	explicit TopologyChangeNotification(const Dynamic::Struct<std::string>& data);
 		/// Creates a TopologyChangeNotification with the given data.
 
 	const Dynamic::Struct<std::string>& data() const;

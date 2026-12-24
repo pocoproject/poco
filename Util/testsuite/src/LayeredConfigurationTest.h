@@ -21,7 +21,7 @@
 class LayeredConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	LayeredConfigurationTest(const std::string& name);
+	explicit LayeredConfigurationTest(const std::string& name);
 	~LayeredConfigurationTest() override;
 
 	void testEmpty();

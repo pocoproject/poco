@@ -22,7 +22,7 @@ class ApacheStreamBuf: public Poco::BufferedStreamBuf
 	/// This is the streambuf class used for reading from and writing to a socket.
 {
 public:
-	ApacheStreamBuf(ApacheRequestRec* pApacheRequest, bool haveData = false);
+	explicit ApacheStreamBuf(ApacheRequestRec* pApacheRequest, bool haveData = false);
 		/// Creates a ApacheStreamBuf with the given socket.
 
 	~ApacheStreamBuf() override;
@@ -51,7 +51,7 @@ class ApacheIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	ApacheIOS(ApacheRequestRec* pApacheRequest, bool haveData = false);
+	explicit ApacheIOS(ApacheRequestRec* pApacheRequest, bool haveData = false);
 		/// Creates the ApacheIOS with the given socket.
 
 	~ApacheIOS() override;
@@ -74,7 +74,7 @@ class ApacheOutputStream: public ApacheIOS, public std::ostream
 	/// An output stream for writing to an Apache response.
 {
 public:
-	ApacheOutputStream(ApacheRequestRec* pApacheRequest);
+	explicit ApacheOutputStream(ApacheRequestRec* pApacheRequest);
 		/// Creates the ApacheOutputStream with the given socket.
 
 	~ApacheOutputStream() override;
@@ -92,7 +92,7 @@ class ApacheInputStream: public ApacheIOS, public std::istream
 	/// istream with formatted reads.
 {
 public:
-	ApacheInputStream(ApacheRequestRec* pApacheRequest);
+	explicit ApacheInputStream(ApacheRequestRec* pApacheRequest);
 		/// Creates the ApacheInputStream with the given socket.
 
 	~ApacheInputStream() override;

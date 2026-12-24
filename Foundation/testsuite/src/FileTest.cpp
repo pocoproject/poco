@@ -24,6 +24,7 @@
 #include <vector>
 #include <thread>
 #include <chrono>
+#include <concepts>
 #if defined(POCO_OS_FAMILY_UNIX)
 #include <sys/stat.h>
 #include <unistd.h>
@@ -609,7 +610,7 @@ void FileTest::testDirectory()
 	d.list(files);
 	assertTrue (files.empty());
 
-	File f = Path("testdir/file1", Path::PATH_UNIX);
+	File f(Path("testdir/file1", Path::PATH_UNIX));
 	(void) f.createFile();
 	f = Path("testdir/file2", Path::PATH_UNIX);
 	(void) f.createFile();
@@ -1064,6 +1065,14 @@ void FileTest::testRejectEmbeddedNul()
 	assertEqual ("testfile.dat", f.path());
 	assertTrue (f.exists());
 	assertTrue (!File("testfile2.dat").exists());
+}
+
+
+void FileTest::testConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<File, const char*> && !std::convertible_to<const char*, File>);
+	static_assert(std::constructible_from<File, std::string> && !std::convertible_to<std::string, File>);
+	static_assert(std::constructible_from<File, Path> && !std::convertible_to<Path, File>);
 }
 
 
@@ -1611,6 +1620,7 @@ CppUnit::Test* FileTest::suite()
 	CppUnit_addTest(pSuite, FileTest, testRename);
 	CppUnit_addTest(pSuite, FileTest, testRenameFailIfExists);
 	CppUnit_addTest(pSuite, FileTest, testRejectEmbeddedNul);
+	CppUnit_addTest(pSuite, FileTest, testConversionsAreExplicit);
 	CppUnit_addTest(pSuite, FileTest, testRootDir);
 	CppUnit_addTest(pSuite, FileTest, testLongPath);
 	CppUnit_addTest(pSuite, FileTest, testLongPathUNC);

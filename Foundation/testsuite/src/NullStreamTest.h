@@ -21,7 +21,7 @@
 class NullStreamTest: public CppUnit::TestCase
 {
 public:
-	NullStreamTest(const std::string& name);
+	explicit NullStreamTest(const std::string& name);
 	~NullStreamTest() override;
 
 	void testInput();

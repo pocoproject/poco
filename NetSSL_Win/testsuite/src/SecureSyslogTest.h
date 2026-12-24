@@ -21,7 +21,7 @@
 class SecureSyslogTest: public CppUnit::TestCase
 {
 public:
-	SecureSyslogTest(const std::string& name);
+	explicit SecureSyslogTest(const std::string& name);
 	~SecureSyslogTest() override;
 
 	void testRoundTrip();

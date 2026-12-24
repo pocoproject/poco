@@ -38,7 +38,7 @@ class DNSSD_Bonjour_API BonjourBrowserImpl: public DNSSDBrowser
 	/// The DNSSDBrowser implementation for Bonjour.
 {
 public:
-	BonjourBrowserImpl(EventLoop& eventLoop);
+	explicit BonjourBrowserImpl(EventLoop& eventLoop);
 		/// Creates the BonjourBrowserImpl.
 
 	~BonjourBrowserImpl() override;

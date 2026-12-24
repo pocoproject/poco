@@ -67,7 +67,7 @@ public:
 		/// Creates the Symbol and assigns the symbol
 		/// a unique ID.
 
-	Symbol(const std::string& name, NameSpace* pNameSpace = nullptr);
+	explicit Symbol(const std::string& name, NameSpace* pNameSpace = nullptr);
 		/// Creates the Symbol and assigns the symbol
 		/// a unique ID.
 

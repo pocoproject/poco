@@ -21,7 +21,7 @@
 class HTTPServerTest: public CppUnit::TestCase
 {
 public:
-	HTTPServerTest(const std::string& name);
+	explicit HTTPServerTest(const std::string& name);
 	~HTTPServerTest() override;
 
 	void testIdentityRequest();

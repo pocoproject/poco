@@ -21,7 +21,7 @@
 class PollSetTest: public CppUnit::TestCase
 {
 public:
-	PollSetTest(const std::string& name);
+	explicit PollSetTest(const std::string& name);
 	~PollSetTest() override;
 
 	void testAddUpdate();

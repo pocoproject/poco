@@ -35,7 +35,7 @@ public:
 	WhitespaceFilter();
 		/// Creates the WhitespaceFilter, with no parent.
 
-	WhitespaceFilter(XMLReader* pReader);
+	explicit WhitespaceFilter(XMLReader* pReader);
 		/// Creates the WhitespaceFilter with the specified parent.
 
 	~WhitespaceFilter() override;

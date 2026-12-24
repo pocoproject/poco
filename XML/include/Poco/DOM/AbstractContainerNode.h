@@ -46,7 +46,7 @@ public:
 	[[nodiscard]] Node* getNodeByPathNS(const XMLString& path, const NSMap& nsMap) const override;
 
 protected:
-	AbstractContainerNode(Document* pOwnerDocument);
+	explicit AbstractContainerNode(Document* pOwnerDocument);
 	AbstractContainerNode(Document* pOwnerDocument, const AbstractContainerNode& node);
 	~AbstractContainerNode() override;
 

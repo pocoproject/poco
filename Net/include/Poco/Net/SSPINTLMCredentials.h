@@ -40,7 +40,7 @@ public:
 	~NTLMContext();
 
 protected:
-	NTLMContext(NTLMContextImpl* pImpl);
+	explicit NTLMContext(NTLMContextImpl* pImpl);
 
 private:
 	NTLMContextImpl* _pImpl;

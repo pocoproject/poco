@@ -30,7 +30,7 @@ class RemotingNGREST_API JSONParser
 	/// A simple parser for JSON.
 {
 public:
-	JSONParser(std::istream& istr);
+	explicit JSONParser(std::istream& istr);
 		/// Creates a JSONParser for parsing the given stream.
 
 	~JSONParser();

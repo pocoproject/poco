@@ -85,7 +85,7 @@ public:
 	SimpleFileChannel();
 		/// Creates the FileChannel.
 
-	SimpleFileChannel(const std::string& path);
+	explicit SimpleFileChannel(const std::string& path);
 		/// Creates the FileChannel for a file with the given path.
 
 	void open() override;

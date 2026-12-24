@@ -21,7 +21,7 @@
 class NameTest: public CppUnit::TestCase
 {
 public:
-	NameTest(const std::string& name);
+	explicit NameTest(const std::string& name);
 	~NameTest() override;
 
 	void testSplit();

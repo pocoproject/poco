@@ -72,7 +72,7 @@ private:
 	};
 
 public:
-	UDPSocketReader(typename UDPHandlerImpl<S>::List& handlers, int backlogThreshold = 0):
+	explicit UDPSocketReader(typename UDPHandlerImpl<S>::List& handlers, int backlogThreshold = 0):
 		_handlers(handlers),
 		_handler(_handlers.begin()),
 		_backlogThreshold(backlogThreshold)

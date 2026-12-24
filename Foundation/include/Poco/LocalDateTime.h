@@ -80,7 +80,7 @@ public:
 		///   * millisecond is from 0 to 999.
 		///   * microsecond is from 0 to 999.
 
-	LocalDateTime(const DateTime& dateTime);
+	explicit LocalDateTime(const DateTime& dateTime);
 		/// Creates a LocalDateTime from the UTC time given in dateTime,
 		/// using the time zone differential of the current time zone.
 
@@ -94,7 +94,7 @@ public:
 		/// using the given time zone differential. If adjust is true,
 		/// adjusts dateTime for the given time zone differential.
 
-	LocalDateTime(double julianDay);
+	explicit LocalDateTime(double julianDay);
 		/// Creates a LocalDateTime for the given Julian day in the local time zone.
 
 	LocalDateTime(int tzd, double julianDay);

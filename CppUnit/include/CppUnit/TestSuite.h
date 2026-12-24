@@ -38,7 +38,7 @@ class CppUnit_API TestSuite: public Test
 	REFERENCEOBJECT (TestSuite)
 
 public:
-	TestSuite(const std::string& name = "");
+	explicit TestSuite(const std::string& name = "");
 	~TestSuite() override;
 
 	void run(TestResult* result, const Test::Callback& callback = nullptr) override;

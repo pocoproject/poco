@@ -110,6 +110,8 @@ public:
 	template <typename OV, typename OU>
 	Value(const Value<OV, OU>& v):
 		_rep(Internal::Convert<OU, U>::fn(v.get()))
+		/// Creates the Value from a Value with another unit of the
+		/// same dimension. The conversion is implicit.
 	{
 	}
 
@@ -895,7 +897,7 @@ namespace Units
 	{
 	public:
 		template <typename T>
-		Prefix(const T& val, double multiplier = 1, const std::string& prefix = ""):
+		explicit Prefix(const T& val, double multiplier = 1, const std::string& prefix = ""):
 			_pHolder(new Holder<T>(val)),
 			_multiplier(multiplier),
 			_prefix(prefix)
@@ -933,7 +935,7 @@ namespace Units
 		{
 			typedef Value<typename U::ValueType, typename U::Unit> ValueType;
 
-			Holder (const U& val): _val(ValueType(val))
+			explicit Holder (const U& val): _val(ValueType(val))
 			{
 			}
 
@@ -1200,7 +1202,7 @@ namespace Values
 		struct name: public Units::Prefix \
 		{ \
 			template <typename T> \
-			name(const T& val): Prefix(val, scale, prefix) \
+			explicit name(const T& val): Prefix(val, scale, prefix) \
 			{ \
 			} \
 		}; \

@@ -3860,7 +3860,7 @@ void SQLExecutor::multipleResults(const std::string& sql)
 	std::vector<Person> people2;
 	Statement stmt(session());
 	stmt << sql, into(pHomer, from(0)), use(aHomer)
-		, into(aBart, pos1)
+		, into(aBart, from(pos1))
 		, into(people2, from(pos2)), use(aLisa), use(aHomer);
 
 	assertTrue (4 == stmt.execute());

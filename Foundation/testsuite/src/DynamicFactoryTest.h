@@ -21,7 +21,7 @@
 class DynamicFactoryTest: public CppUnit::TestCase
 {
 public:
-	DynamicFactoryTest(const std::string& name);
+	explicit DynamicFactoryTest(const std::string& name);
 	~DynamicFactoryTest() override;
 
 	void testInstantiatorInClass();

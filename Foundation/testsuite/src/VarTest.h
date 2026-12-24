@@ -28,7 +28,7 @@ POCO_CHECK_MINMAX_MACROS
 class VarTest: public CppUnit::TestCase
 {
 public:
-	VarTest(const std::string& name);
+	explicit VarTest(const std::string& name);
 	~VarTest() override;
 
 	void testUDT();
@@ -96,6 +96,7 @@ public:
 	void testQueriesDoNotThrow();
 	void testIsString();
 	void testHolderConstructorsAreExplicit();
+	void testPairAndStructConversions();
 
 	void setUp() override;
 	void tearDown() override;

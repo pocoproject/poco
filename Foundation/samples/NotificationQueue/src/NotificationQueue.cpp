@@ -37,7 +37,7 @@ class WorkNotification: public Notification
 public:
 	typedef AutoPtr<WorkNotification> Ptr;
 
-	WorkNotification(int data):
+	explicit WorkNotification(int data):
 		_data(data)
 	{
 	}

@@ -107,7 +107,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 
@@ -134,7 +134,7 @@ namespace
 	class CopyToStringConnection: public TCPServerConnection
 	{
 	public:
-		CopyToStringConnection(const StreamSocket& s): 
+		explicit CopyToStringConnection(const StreamSocket& s):
 			TCPServerConnection(s)
 		{
 		}

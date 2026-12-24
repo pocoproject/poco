@@ -31,7 +31,7 @@ namespace
 	class AutoHandle
 	{
 	public:
-		AutoHandle(HMODULE h):
+		explicit AutoHandle(HMODULE h):
 			_h(h)
 		{
 		}

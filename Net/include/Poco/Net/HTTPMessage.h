@@ -177,7 +177,7 @@ protected:
 	HTTPMessage();
 		/// Creates the HTTPMessage with version HTTP/1.0.
 
-	HTTPMessage(const std::string& version);
+	explicit HTTPMessage(const std::string& version);
 		/// Creates the HTTPMessage and sets
 		/// the version.
 

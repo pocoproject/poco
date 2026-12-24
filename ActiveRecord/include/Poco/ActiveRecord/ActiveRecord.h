@@ -114,7 +114,7 @@ public:
 
 protected:
 	ActiveRecord() = default;
-	ActiveRecord(ID id): _id(id) {};
+	explicit ActiveRecord(ID id): _id(id) {};
 	~ActiveRecord() override = default;
 
 	ActiveRecord(const ActiveRecord& other):

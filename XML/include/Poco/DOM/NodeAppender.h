@@ -45,7 +45,7 @@ class XML_API NodeAppender
 	/// This class is not part of the DOM specification.
 {
 public:
-	NodeAppender(Element* parent);
+	explicit NodeAppender(Element* parent);
 		/// Creates the NodeAppender for the given parent node,
 		/// which must be an Element.
 

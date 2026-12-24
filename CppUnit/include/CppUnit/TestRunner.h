@@ -45,7 +45,7 @@ class CppUnit_API TestRunner
 
 public:
 	TestRunner();
-	TestRunner(std::ostream& ostr);
+	explicit TestRunner(std::ostream& ostr);
 	~TestRunner();
 
 	bool run(const std::vector<std::string>& args, const Test::Callback& callback = nullptr);

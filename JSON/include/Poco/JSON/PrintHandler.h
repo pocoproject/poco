@@ -37,10 +37,10 @@ public:
 
 	static constexpr unsigned JSON_PRINT_FLAT = 0;
 
-	PrintHandler(unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
+	explicit PrintHandler(unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
 		/// Creates the PrintHandler.
 
-	PrintHandler(std::ostream& out, unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
+	explicit PrintHandler(std::ostream& out, unsigned indent = 0, int options = Poco::JSON_WRAP_STRINGS);
 		/// Creates the PrintHandler.
 
 	~PrintHandler() override;

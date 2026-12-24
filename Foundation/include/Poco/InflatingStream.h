@@ -157,7 +157,7 @@ class Foundation_API InflatingIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	InflatingIOS(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingIOS(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingIOS for expanding the compressed data passed through
 		/// and forwarding it to the given output stream.
 
@@ -168,7 +168,7 @@ public:
 		/// Please refer to the zlib documentation of inflateInit2() for a description
 		/// of the windowBits parameter.
 
-	InflatingIOS(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingIOS(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingIOS for expanding the compressed data read from
 		/// the given input stream.
 
@@ -198,7 +198,7 @@ class Foundation_API InflatingOutputStream: public std::ostream, public Inflatin
 	/// must be called to ensure completion of decompression.
 {
 public:
-	InflatingOutputStream(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingOutputStream(std::ostream& ostr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingOutputStream for expanding the compressed data passed through
 		/// and forwarding it to the given output stream.
 
@@ -243,7 +243,7 @@ class Foundation_API InflatingInputStream: public std::istream, public Inflating
 	/// On non-seekable inputs, any bytes read ahead are buffered for reset().
 {
 public:
-	InflatingInputStream(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
+	explicit InflatingInputStream(std::istream& istr, InflatingStreamBuf::StreamType type = InflatingStreamBuf::STREAM_ZLIB);
 		/// Creates an InflatingInputStream for expanding the compressed data read from
 		/// the given input stream.
 

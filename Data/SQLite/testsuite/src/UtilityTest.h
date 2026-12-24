@@ -21,7 +21,7 @@
 class UtilityTest: public CppUnit::TestCase
 {
 public:
-	UtilityTest(const std::string& name);
+	explicit UtilityTest(const std::string& name);
 	~UtilityTest() override;
 
 	void testRenderValue();

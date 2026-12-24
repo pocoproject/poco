@@ -22,7 +22,7 @@
 class ContextTest: public CppUnit::TestCase
 {
 public:
-	ContextTest(const std::string& name);
+	explicit ContextTest(const std::string& name);
 	~ContextTest() override;
 
 	void testHandlerFactoriesInClass();

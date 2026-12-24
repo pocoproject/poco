@@ -22,7 +22,7 @@
 class SpinlockMutexTest: public CppUnit::TestCase
 {
 public:
-	SpinlockMutexTest(const std::string& name);
+	explicit SpinlockMutexTest(const std::string& name);
 	~SpinlockMutexTest() override;
 
 	void testLock();

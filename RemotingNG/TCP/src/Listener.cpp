@@ -82,7 +82,7 @@ class EventFrameHandler: public FrameHandler
 public:
 	using Ptr = Poco::AutoPtr<EventFrameHandler>;
 
-	EventFrameHandler(Listener::Ptr pListener):
+	explicit EventFrameHandler(Listener::Ptr pListener):
 		_pListener(pListener)
 	{
 	}

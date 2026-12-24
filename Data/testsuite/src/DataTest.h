@@ -24,7 +24,7 @@
 class DataTest: public CppUnit::TestCase
 {
 public:
-	DataTest(const std::string& name);
+	explicit DataTest(const std::string& name);
 	~DataTest() override;
 
 	void testSession();
@@ -52,6 +52,7 @@ public:
 	void testSimpleRowFormatterSwap();
 	void testJSONRowFormatter();
 	void testDateAndTime();
+	void testDateTimeConversions();
 	void testExternalBindingAndExtraction();
 	void testTranscode();
 	void testSQLParse();
@@ -94,6 +95,7 @@ public:
 	void testBulkModeMixing();
 	void testBulkBindingReset();
 	void testBindingRejectsConst();
+	void testLimitConversions();
 	void testVarExtractByTypeId();
 	void testDateAndTimeAsJSON();
 

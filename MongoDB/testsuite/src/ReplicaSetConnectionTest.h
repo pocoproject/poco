@@ -21,7 +21,7 @@
 class ReplicaSetConnectionTest: public CppUnit::TestCase
 {
 public:
-	ReplicaSetConnectionTest(const std::string& name);
+	explicit ReplicaSetConnectionTest(const std::string& name);
 	~ReplicaSetConnectionTest() override;
 
 	void testCustomSocketFactoryDiscovery();

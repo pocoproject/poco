@@ -30,7 +30,7 @@ class Net_API ICMPSocket: public Socket
 	/// ICMP client socket.
 {
 public:
-	ICMPSocket(SocketAddress::Family family, int dataSize = 48, int ttl = 128, int timeout = 5000000);
+	explicit ICMPSocket(SocketAddress::Family family, int dataSize = 48, int ttl = 128, int timeout = 5000000);
 		/// Creates an unconnected ICMP socket.
 		///
 		/// The socket will be created for the
@@ -39,18 +39,17 @@ public:
 		/// Throws an InvalidArgumentException if dataSize is negative
 		/// or larger than ICMPPacketImpl::MAX_PAYLOAD_SIZE.
 
-	ICMPSocket(const Socket& socket);
+	explicit ICMPSocket(const Socket& socket);
 		/// Creates the ICMPSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// an ICMPSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	ICMPSocket(Socket&& socket);
+	explicit ICMPSocket(Socket&& socket);
 		/// Creates the ICMPSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// an ICMPSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	ICMPSocket(const ICMPSocket& socket) noexcept;
 		/// Creates the ICMPSocket with the SocketImpl
@@ -121,7 +120,7 @@ public:
 		/// or 0 if MTU can not be determined.
 
 protected:
-	ICMPSocket(SocketImpl* pImpl);
+	explicit ICMPSocket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 		///

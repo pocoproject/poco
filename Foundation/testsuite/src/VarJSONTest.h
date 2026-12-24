@@ -26,7 +26,7 @@
 class VarJSONTest: public CppUnit::TestCase
 {
 public:
-	VarJSONTest(const std::string& name);
+	explicit VarJSONTest(const std::string& name);
 	~VarJSONTest() override;
 
 	void testArrayToString();

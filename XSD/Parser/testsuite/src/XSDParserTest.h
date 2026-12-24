@@ -20,7 +20,7 @@
 class XSDParserTest: public CppUnit::TestCase
 {
 public:
-	XSDParserTest(const std::string& name);
+	explicit XSDParserTest(const std::string& name);
 	~XSDParserTest() override;
 
 	void testAnnotation();

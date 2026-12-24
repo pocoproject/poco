@@ -91,7 +91,7 @@ public:
 		/// caching is enabled for the given Context, and the server
 		/// agrees to reuse the session).
 
-	HTTPSClientSession(const std::string& host, Poco::UInt16 port = HTTPS_PORT);
+	explicit HTTPSClientSession(const std::string& host, Poco::UInt16 port = HTTPS_PORT);
 		/// Creates a HTTPSClientSession using the given host and port.
 
 	explicit HTTPSClientSession(Context::Ptr pContext);

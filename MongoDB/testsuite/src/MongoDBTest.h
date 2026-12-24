@@ -21,7 +21,7 @@
 class MongoDBTest: public CppUnit::TestCase
 {
 public:
-	MongoDBTest(const std::string& name);
+	explicit MongoDBTest(const std::string& name);
 
 	~MongoDBTest() override;
 	

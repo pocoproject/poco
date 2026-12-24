@@ -56,7 +56,7 @@ public:
 		/// the certificate. If shared is true, the
 		/// certificate's reference count is incremented.
 
-	X509Certificate(const Poco::Crypto::X509Certificate& cert);
+	explicit X509Certificate(const Poco::Crypto::X509Certificate& cert);
 		/// Creates the certificate by copying another one.
 
 	X509Certificate(const X509Certificate& cert);

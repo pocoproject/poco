@@ -80,7 +80,7 @@ class FunctionDelegate: public AbstractDelegate<TArgs>
 public:
 	using NotifyFunction = typename Detail::FunctionDelegateNotifyType<TArgs, hasSender, senderIsConst>::Type;
 
-	FunctionDelegate(NotifyFunction function):
+	explicit FunctionDelegate(NotifyFunction function):
 		_function(function)
 	{
 	}
@@ -159,7 +159,7 @@ class FunctionDelegate<void, hasSender, senderIsConst>: public AbstractDelegate<
 public:
 	using NotifyFunction = typename Detail::FunctionDelegateNotifyType<void, hasSender, senderIsConst>::Type;
 
-	FunctionDelegate(NotifyFunction function):
+	explicit FunctionDelegate(NotifyFunction function):
 		_function(function)
 	{
 	}

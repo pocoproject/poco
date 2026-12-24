@@ -30,7 +30,7 @@ class NetSSL_Win_API KeyConsoleHandler: public PrivateKeyPassphraseHandler
 	/// reads the key for a certificate from the console.
 {
 public:
-	KeyConsoleHandler(bool server);
+	explicit KeyConsoleHandler(bool server);
 		/// Creates the KeyConsoleHandler.
 
 	~KeyConsoleHandler() override;

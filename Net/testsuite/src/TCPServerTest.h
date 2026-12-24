@@ -21,7 +21,7 @@
 class TCPServerTest: public CppUnit::TestCase
 {
 public:
-	TCPServerTest(const std::string& name);
+	explicit TCPServerTest(const std::string& name);
 	~TCPServerTest() override;
 
 	void testFactoryInClass();

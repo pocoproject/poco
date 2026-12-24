@@ -21,7 +21,7 @@
 class NamedMutexTest: public CppUnit::TestCase
 {
 public:
-	NamedMutexTest(const std::string& name);
+	explicit NamedMutexTest(const std::string& name);
 	~NamedMutexTest() override;
 
 	void testLock();

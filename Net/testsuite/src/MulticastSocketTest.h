@@ -26,7 +26,7 @@
 class MulticastSocketTest: public CppUnit::TestCase
 {
 public:
-	MulticastSocketTest(const std::string& name);
+	explicit MulticastSocketTest(const std::string& name);
 	~MulticastSocketTest() override;
 
 	void testMulticast();

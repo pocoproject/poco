@@ -116,6 +116,7 @@ public:
 	Any(ValueType&& value)
 		/// Creates an any which stores the init parameter, an rvalue or a string literal, inside.
 		/// An rvalue is moved into the Any.
+		/// The conversion is implicit.
 		///
 		/// Example:
 		///   Any a(13);
@@ -128,6 +129,7 @@ public:
 	Any(const ValueType& value)
 		/// Creates an any which stores a copy of the lvalue value.
 		/// Unlike a forwarding reference, the parameter also binds to a bit-field.
+		/// The conversion is implicit.
 	{
 		construct(value);
 	}
@@ -273,7 +275,7 @@ private:
 		using DestroysOnlyValue = Holder;
 		using ConstructsOnlyValue = Holder; /// The constructors do nothing but copy or move the value.
 
-		Holder(const ValueType & value) : _held(value)
+		explicit Holder(const ValueType & value) : _held(value)
 		{
 		}
 

@@ -30,7 +30,7 @@ class Net_API ICMPPacketImpl
 	/// This is the abstract class for ICMP packet implementations.
 {
 public:
-	ICMPPacketImpl(int dataSize = 48);
+	explicit ICMPPacketImpl(int dataSize = 48);
 		/// Constructor. Creates an ICMPPacketImpl.
 		///
 		/// Throws an InvalidArgumentException if dataSize is negative

@@ -21,7 +21,7 @@
 class HTTPRequestTest: public CppUnit::TestCase
 {
 public:
-	HTTPRequestTest(const std::string& name);
+	explicit HTTPRequestTest(const std::string& name);
 	~HTTPRequestTest() override;
 
 	void testWrite1();

@@ -31,7 +31,7 @@ class AccessExpireStrategy: public ExpireStrategy<TKey, TValue>
 	/// An AccessExpireStrategy implements time and access based expiration of cache entries
 {
 public:
-	AccessExpireStrategy(Timestamp::TimeDiff expireTimeInMilliSec): ExpireStrategy<TKey, TValue>(expireTimeInMilliSec)
+	explicit AccessExpireStrategy(Timestamp::TimeDiff expireTimeInMilliSec): ExpireStrategy<TKey, TValue>(expireTimeInMilliSec)
 		/// Create an expire strategy. Note that the smallest allowed caching time is 25ms.
 		/// Anything lower than that is not useful with current operating systems.
 	{

@@ -30,7 +30,7 @@ class Net_API StringPartSource: public PartSource
 	/// An implementation of PartSource for strings.
 {
 public:
-	StringPartSource(const std::string& str);
+	explicit StringPartSource(const std::string& str);
 		/// Creates the StringPartSource for the given string.
 		///
 		/// The MIME type is set to text/plain.

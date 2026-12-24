@@ -124,7 +124,7 @@ public:
 		PARAMETER_PROBLEM_LENGTH   // length indicator, must remain last
 	};
 
-	ICMPv4PacketImpl(int dataSize = 48);
+	explicit ICMPv4PacketImpl(int dataSize = 48);
 		/// Constructor. Creates an ICMPv4PacketImpl.
 		///
 		/// Throws an InvalidArgumentException if dataSize is negative

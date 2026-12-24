@@ -22,7 +22,7 @@
 class RedisTest: public CppUnit::TestCase
 {
 public:
-	RedisTest(const std::string& name);
+	explicit RedisTest(const std::string& name);
 
 
 	~RedisTest() override;

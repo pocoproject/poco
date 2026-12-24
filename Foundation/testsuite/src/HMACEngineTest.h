@@ -21,7 +21,7 @@
 class HMACEngineTest: public CppUnit::TestCase
 {
 public:
-	HMACEngineTest(const std::string& name);
+	explicit HMACEngineTest(const std::string& name);
 	~HMACEngineTest() override;
 
 	void testHMAC_MD5();

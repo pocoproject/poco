@@ -33,7 +33,7 @@ class NetSSL_API AcceptCertificateHandler: public InvalidCertificateHandler
 	/// Should be using for testing purposes only.
 {
 public:
-	AcceptCertificateHandler(bool handleErrorsOnServerSide);
+	explicit AcceptCertificateHandler(bool handleErrorsOnServerSide);
 		/// Creates the AcceptCertificateHandler
 
 	~AcceptCertificateHandler() override;

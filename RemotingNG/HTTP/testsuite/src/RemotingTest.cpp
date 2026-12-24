@@ -59,7 +59,7 @@ namespace
 	class HTTPAuthRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		HTTPAuthRequestHandlerFactory(Poco::RemotingNG::HTTP::Listener& listener):
+		explicit HTTPAuthRequestHandlerFactory(Poco::RemotingNG::HTTP::Listener& listener):
 			_listener(listener)
 		{
 		}

@@ -87,7 +87,7 @@ public:
 	using ConstIterator = std::vector<Dynamic::Var>::const_iterator;
 	using Ptr = SharedPtr<Array>;
 
-	Array(int options = 0);
+	explicit Array(int options = 0);
 		/// Creates an empty Array.
 		///
 		/// If JSON_ESCAPE_UNICODE is specified, when the object is

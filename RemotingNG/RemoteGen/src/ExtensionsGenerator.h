@@ -23,7 +23,7 @@ class ExtensionsGenerator
 	/// ExtensionsGenerator generates an extensions.xml file
 {
 public:
-	ExtensionsGenerator(std::ostream& out);
+	explicit ExtensionsGenerator(std::ostream& out);
 		/// Creates the ExtensionsGenerator.
 
 	~ExtensionsGenerator();

@@ -48,7 +48,7 @@ public:
 
 	using enum ALGORITHM;
 
-	SHA2Engine(ALGORITHM algorithm = SHA_256);
+	explicit SHA2Engine(ALGORITHM algorithm = SHA_256);
 	~SHA2Engine() override;
 
 	[[nodiscard]] std::size_t digestLength() const override;

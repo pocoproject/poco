@@ -48,7 +48,7 @@ class Foundation_API Semaphore: private SemaphoreImpl
 	/// The calling thread may continue when the value becomes positive again.
 {
 public:
-	Semaphore(int n);
+	explicit Semaphore(int n);
 	Semaphore(int n, int max);
 		/// Creates the semaphore. The current value
 		/// of the semaphore is given in n. The

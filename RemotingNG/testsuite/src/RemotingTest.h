@@ -23,7 +23,7 @@
 class RemotingTest: public CppUnit::TestCase
 {
 public:
-	RemotingTest(const std::string& name);
+	explicit RemotingTest(const std::string& name);
 	~RemotingTest() override;
 
 	void testListeners();

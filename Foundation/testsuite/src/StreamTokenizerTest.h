@@ -21,7 +21,7 @@
 class StreamTokenizerTest: public CppUnit::TestCase
 {
 public:
-	StreamTokenizerTest(const std::string& name);
+	explicit StreamTokenizerTest(const std::string& name);
 	~StreamTokenizerTest() override;
 
 	void testTokenizer1();

@@ -21,7 +21,7 @@
 class URIUtilityTest: public CppUnit::TestCase
 {
 public:
-	URIUtilityTest(const std::string& name);
+	explicit URIUtilityTest(const std::string& name);
 	~URIUtilityTest() override;
 
 	void testMatchPathBasic();

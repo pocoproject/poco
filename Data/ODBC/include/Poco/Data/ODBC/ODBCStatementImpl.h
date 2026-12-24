@@ -43,7 +43,7 @@ class ODBC_API ODBCStatementImpl: public Poco::Data::StatementImpl
 	/// Implements statement functionality needed for ODBC
 {
 public:
-	ODBCStatementImpl(SessionImpl& rSession);
+	explicit ODBCStatementImpl(SessionImpl& rSession);
 		/// Creates the ODBCStatementImpl.
 
 	~ODBCStatementImpl() override;

@@ -21,7 +21,7 @@
 class OptionProcessorTest: public CppUnit::TestCase
 {
 public:
-	OptionProcessorTest(const std::string& name);
+	explicit OptionProcessorTest(const std::string& name);
 	~OptionProcessorTest() override;
 
 	void testUnix();

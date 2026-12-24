@@ -21,6 +21,7 @@
 #include "Poco/Foundation.h"
 #include "Poco/Timestamp.h"
 #include <chrono>
+#include <concepts>
 
 
 namespace Poco {
@@ -37,6 +38,7 @@ public:
 
 	Timespan(TimeDiff microseconds);
 		/// Creates a Timespan.
+		/// The conversion is implicit.
 
 	Timespan(long seconds, long microseconds);
 		/// Creates a Timespan. Useful for creating
@@ -49,9 +51,12 @@ public:
 		/// Creates a Timespan from another one.
 
 	template <class T, class Period>
+	explicit(!std::convertible_to<std::chrono::duration<T, Period>, std::chrono::microseconds>)
 	Timespan(const std::chrono::duration<T, Period>& dtime) :
 		_span(std::chrono::duration_cast<std::chrono::microseconds>(dtime).count()) {}
-		/// Creates a Timespan from std::chrono::duration
+		/// Creates a Timespan from std::chrono::duration.
+		/// The conversion is implicit if the duration converts
+		/// to microseconds without loss.
 
 	~Timespan();
 		/// Destroys the Timespan.

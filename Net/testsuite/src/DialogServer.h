@@ -27,7 +27,7 @@ class DialogServer: public Poco::Runnable
 	/// A server for testing FTPClientSession and friends.
 {
 public:
-	DialogServer(bool acceptCommands = true);
+	explicit DialogServer(bool acceptCommands = true);
 		/// Creates the DialogServer.
 
 	~DialogServer() override;

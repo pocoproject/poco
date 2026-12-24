@@ -22,7 +22,7 @@
 class MemoryDBTest: public CppUnit::TestCase
 {
 public:
-	MemoryDBTest(const std::string& name);
+	explicit MemoryDBTest(const std::string& name);
 	~MemoryDBTest() override;
 
 	void testConnectorRegistrationBalanced();
@@ -104,6 +104,7 @@ public:
 	void testDetachDeferredUnderReadTxn();
 	void testShardCeilingAutoDrop();
 	void testConcurrentAccess();
+	void testSessionConversion();
 
 	void setUp() override;
 	void tearDown() override;

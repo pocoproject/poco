@@ -59,20 +59,20 @@ public:
 
 	using enum Exponent;
 
-	RSAKey(const EVPPKey& key);
+	explicit RSAKey(const EVPPKey& key);
 		/// Constructs RSAKey by extracting the RSA key.
 
-	RSAKey(const X509Certificate& cert);
+	explicit RSAKey(const X509Certificate& cert);
 		/// Extracts the RSA public key from the given certificate.
 
-	RSAKey(const PKCS12Container& cert);
+	explicit RSAKey(const PKCS12Container& cert);
 		/// Extracts the RSA private key from the given certificate.
 
 	RSAKey(KeyLength keyLength, Exponent exp);
 		/// Creates the RSAKey. Creates a new public/private keypair using the given parameters.
 		/// Can be used to sign data and verify signatures.
 
-	RSAKey(const std::string& publicKeyFile,
+	explicit RSAKey(const std::string& publicKeyFile,
 		const std::string& privateKeyFile = "",
 		const std::string& privateKeyPassphrase = "");
 		/// Creates the RSAKey, by reading public and private key from the given files and
@@ -83,7 +83,7 @@ public:
 		/// If a private key is specified, you don't need to specify a public key file.
 		/// OpenSSL will auto-create the public key from the private key.
 
-	RSAKey(std::istream* pPublicKeyStream,
+	explicit RSAKey(std::istream* pPublicKeyStream,
 		std::istream* pPrivateKeyStream = nullptr,
 		const std::string& privateKeyPassphrase = "");
 		/// Creates the RSAKey, by reading public and private key from the given streams and

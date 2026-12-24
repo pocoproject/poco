@@ -182,7 +182,7 @@ void SecureSocketImpl::cleanup()
 
 SocketImpl* SecureSocketImpl::acceptConnection(SocketAddress& clientAddr)
 {
-	StreamSocket ss = _pSocket->acceptConnection(clientAddr);
+	StreamSocket ss(_pSocket->acceptConnection(clientAddr));
 	Poco::AutoPtr<SecureStreamSocketImpl> pSecureStreamSocketImpl = new SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl>(static_cast<StreamSocketImpl*>(ss.impl()), true), _pContext);
 	pSecureStreamSocketImpl->acceptSSL();
 	pSecureStreamSocketImpl->duplicate();

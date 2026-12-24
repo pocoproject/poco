@@ -14,6 +14,7 @@
 
 #include "Poco/Prometheus/ThreadPoolCollector.h"
 #include "Poco/Ascii.h"
+#include "Poco/Timestamp.h"
 
 
 using namespace std::string_literals;
@@ -69,7 +70,7 @@ void ThreadPoolCollector::exportTo(Exporter& exporter) const
 	for (const auto& p: _metrics)
 	{
 		exporter.writeHeader(*p);
-		exporter.writeSample(*p, labelNames, labelValues, p->value(), 0);
+		exporter.writeSample(*p, labelNames, labelValues, p->value(), Poco::Timestamp(0));
 	}
 }
 

@@ -32,7 +32,7 @@
 class ZipTest: public CppUnit::TestCase
 {
 public:
-	ZipTest(const std::string& name);
+	explicit ZipTest(const std::string& name);
 	~ZipTest() override;
 
 	void testSkipSingleFile();

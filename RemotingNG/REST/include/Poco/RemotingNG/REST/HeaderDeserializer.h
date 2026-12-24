@@ -32,7 +32,7 @@ class RemotingNGREST_API HeaderDeserializer: public ScalarDeserializer
 	/// For more information, please see the Deserializer documentation.
 {
 public:
-	HeaderDeserializer(const Poco::Net::HTTPMessage& message);
+	explicit HeaderDeserializer(const Poco::Net::HTTPMessage& message);
 		/// Creates the HeaderDeserializer.
 
 	~HeaderDeserializer() override;

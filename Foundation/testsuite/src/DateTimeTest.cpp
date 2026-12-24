@@ -21,6 +21,8 @@
 #include "Poco/Timespan.h"
 #include "Poco/Exception.h"
 #include <climits>
+#include <concepts>
+#include <ctime>
 #include <limits>
 
 
@@ -53,7 +55,7 @@ void DateTimeTest::testTimestamp()
 	assertTrue (dt.millisecond() == 0);
 	assertTrue (dt.dayOfWeek() == 4);
 	assertTrue (dt.julianDay() == 2440587.5);
-	assertTrue (dt.timestamp() == 0);
+	assertTrue (dt.timestamp() == Timestamp(0));
 
 	ts = Timestamp::fromEpochTime(1000000000);
 	dt = ts; // 2001-09-09 01:46:40 Sunday
@@ -139,7 +141,7 @@ void DateTimeTest::testJulian()
 	assertTrue (dt.millisecond() == 0);
 	assertTrue (dt.dayOfWeek() == 4);
 	assertTrue (dt.julianDay() == 2440587.5);
-	assertTrue (dt.timestamp() == 0);
+	assertTrue (dt.timestamp() == Timestamp(0));
 
 	dt = 2299160.5; // 1582-10-15 00:00:00 (first day of Gregorian reform, UTC base)
 	assertTrue (dt.year() == 1582);
@@ -189,7 +191,7 @@ void DateTimeTest::testGregorian()
 	assertTrue (dt.millisecond() == 0);
 	assertTrue (dt.dayOfWeek() == 4);
 	assertTrue (dt.julianDay() == 2440587.5);
-	assertTrue (dt.timestamp() == 0);
+	assertTrue (dt.timestamp() == Timestamp(0));
 
 	dt.assign(2001, 9, 9, 1, 46, 40);
 	assertTrue (dt.year() == 2001);
@@ -1293,6 +1295,15 @@ void DateTimeTest::testInvalidAssign()
 }
 
 
+void DateTimeTest::testConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<DateTime, Timestamp> && !std::convertible_to<Timestamp, DateTime>);
+	static_assert(std::constructible_from<DateTime, std::tm> && !std::convertible_to<std::tm, DateTime>);
+	static_assert(std::constructible_from<DateTime, double> && !std::convertible_to<double, DateTime>);
+	static_assert(!std::convertible_to<int, DateTime>);
+}
+
+
 void DateTimeTest::setUp()
 {
 }
@@ -1332,6 +1343,7 @@ CppUnit::Test* DateTimeTest::suite()
 	CppUnit_addTest(pSuite, DateTimeTest, testInvalidAssignJulianDay);
 	CppUnit_addTest(pSuite, DateTimeTest, testInvalidJulianDay);
 	CppUnit_addTest(pSuite, DateTimeTest, testInvalidArithmetics);
+	CppUnit_addTest(pSuite, DateTimeTest, testConversionsAreExplicit);
 
 	return pSuite;
 }

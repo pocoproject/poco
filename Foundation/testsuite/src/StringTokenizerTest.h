@@ -18,7 +18,7 @@
 class StringTokenizerTest: public CppUnit::TestCase
 {
 public:
-	StringTokenizerTest(const std::string& name);
+	explicit StringTokenizerTest(const std::string& name);
 	~StringTokenizerTest() override;
 
 	void testStringTokenizer();

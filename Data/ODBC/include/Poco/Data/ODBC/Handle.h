@@ -36,7 +36,7 @@ class Handle
 /// ODBC handle class template
 {
 public:
-	Handle(const ConnectionHandle& rConnection):
+	explicit Handle(const ConnectionHandle& rConnection):
 		_rConnection(rConnection),
 		_handle(nullptr),
 		_pGeneration(rConnection.generation()),

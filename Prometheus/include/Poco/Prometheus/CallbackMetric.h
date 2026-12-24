@@ -20,6 +20,7 @@
 
 #include "Poco/Prometheus/Metric.h"
 #include "Poco/Prometheus/Exporter.h"
+#include "Poco/Timestamp.h"
 #include <functional>
 #include <vector>
 
@@ -140,7 +141,7 @@ public:
 		const std::vector<std::string> EMPTY_VEC;
 
 		exporter.writeHeader(*this);
-		exporter.writeSample(*this, EMPTY_VEC, EMPTY_VEC, _callback(), 0);
+		exporter.writeSample(*this, EMPTY_VEC, EMPTY_VEC, _callback(), Poco::Timestamp(0));
 	}
 
 private:

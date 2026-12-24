@@ -37,7 +37,7 @@ class RemotingNG_API Listener: public Poco::RefCountedObject
 public:
 	using Ptr = Poco::AutoPtr<Listener>;
 
-	Listener(const std::string& endPoint);
+	explicit Listener(const std::string& endPoint);
 		/// Creates a Listener. 
 		///
 		/// Takes a local endpoint address as input. For network based listener, this will

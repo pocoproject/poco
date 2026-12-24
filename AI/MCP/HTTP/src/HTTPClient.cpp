@@ -53,7 +53,7 @@ namespace Poco::AI::MCP::HTTP {
 struct HTTPClient::Attempt
 	/// One POST of a request, and the answer to it.
 {
-	Poco::Clock deadline = 0;
+	Poco::Clock deadline{0};
 	Request::Id id;
 	std::string method;
 	std::string token;

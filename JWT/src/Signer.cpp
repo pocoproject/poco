@@ -157,7 +157,7 @@ typedef HMACAlgorithm<SHA512Engine> HS512;
 class RSAAlgorithm: public Algorithm
 {
 public:
-	RSAAlgorithm(const std::string& digestType):
+	explicit RSAAlgorithm(const std::string& digestType):
 		_digestType(digestType)
 	{
 	}
@@ -223,7 +223,7 @@ public:
 class ECDSAAlgorithm: public Algorithm
 {
 public:
-	ECDSAAlgorithm(const std::string& digestType):
+	explicit ECDSAAlgorithm(const std::string& digestType):
 		_digestType(digestType)
 	{
 	}

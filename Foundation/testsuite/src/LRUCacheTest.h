@@ -21,7 +21,7 @@
 class LRUCacheTest: public CppUnit::TestCase
 {
 public:
-	LRUCacheTest(const std::string& name);
+	explicit LRUCacheTest(const std::string& name);
 	~LRUCacheTest() override;
 
 	void testClear();

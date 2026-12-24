@@ -48,13 +48,13 @@ public:
 	Pair(Pair&& other) noexcept(std::is_nothrow_move_constructible_v<Data>) = default;
 		/// Moves the other pair into the Pair.
 
-	Pair(const Data& val): _data(val)
+	explicit Pair(const Data& val): _data(val)
 		/// Creates the Pair from the given value.
 	{
 	}
 
 	template <typename T>
-	Pair(const std::pair<K, T>& val): _data(std::make_pair(val.first, val.second))
+	explicit Pair(const std::pair<K, T>& val): _data(std::make_pair(val.first, val.second))
 		/// Creates Pair form standard pair.
 	{
 	}

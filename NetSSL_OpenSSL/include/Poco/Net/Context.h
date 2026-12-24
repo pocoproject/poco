@@ -169,7 +169,7 @@ public:
 
 	struct NetSSL_API Params
 	{
-		Params(KeyDHGroup dhBits = KEY_DH_GROUP_2048);
+		explicit Params(KeyDHGroup dhBits = KEY_DH_GROUP_2048);
 			/// Initializes the struct with default values.
 
 		std::string privateKeyFile;

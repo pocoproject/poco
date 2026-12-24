@@ -40,7 +40,7 @@ namespace {
 class BenchNotification : public Notification
 {
 public:
-	BenchNotification(int v = 0) : value(v) {}
+	explicit BenchNotification(int v = 0) : value(v) {}
 	int value;
 };
 
@@ -349,7 +349,7 @@ static void Queues_NotificationQueue_String(benchmark::State& state)
 	class StringNotification : public Notification
 	{
 	public:
-		StringNotification(const std::string& s) : text(s) {}
+		explicit StringNotification(const std::string& s) : text(s) {}
 		std::string text;
 	};
 

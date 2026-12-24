@@ -46,7 +46,7 @@ public:
 		/// A handler must not throw: an exception leaves the traversal
 		/// at the subdirectory that cannot be read.
 
-	TraverseBase(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
+	explicit TraverseBase(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
 
 protected:
 	[[nodiscard]] bool isFiniteDepth();
@@ -66,7 +66,7 @@ private:
 class Foundation_API ChildrenFirstTraverse: public TraverseBase
 {
 public:
-	ChildrenFirstTraverse(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
+	explicit ChildrenFirstTraverse(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
 
 	[[nodiscard]] const std::string next(Stack* itStack, bool* isFinished);
 
@@ -80,7 +80,7 @@ private:
 class Foundation_API SiblingsFirstTraverse: public TraverseBase
 {
 public:
-	SiblingsFirstTraverse(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
+	explicit SiblingsFirstTraverse(DepthFun depthDeterminer, UInt16 maxDepth = D_INFINITE);
 
 	[[nodiscard]] const std::string next(Stack* itStack, bool* isFinished);
 

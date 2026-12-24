@@ -191,7 +191,7 @@ inline double GaugeSample::value() const
 
 inline Poco::Timestamp GaugeSample::timestamp() const
 {
-	return 0;
+	return Poco::Timestamp(0);
 }
 
 

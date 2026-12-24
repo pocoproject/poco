@@ -91,14 +91,14 @@ public:
 	{
 	}
 
-	OpaqueHandle(Base h, int subtype = 0):
+	explicit OpaqueHandle(Base h, int subtype = 0):
 		_h(h),
 		_subtype(subtype)
 	{
 	}
 
 	template <typename T>
-	OpaqueHandle(T h, int subtype = 0):
+	explicit OpaqueHandle(T h, int subtype = 0):
 		_h(reinterpret_cast<Base>(h)),
 		_subtype(subtype)
 	{

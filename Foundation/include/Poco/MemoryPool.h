@@ -42,7 +42,7 @@ class Foundation_API MemoryPool
 	/// Blocks can be preallocated.
 {
 public:
-	MemoryPool(std::size_t blockSize, int preAlloc = 0, int maxAlloc = 0);
+	explicit MemoryPool(std::size_t blockSize, int preAlloc = 0, int maxAlloc = 0);
 		/// Creates a MemoryPool for blocks with the given blockSize.
 		/// The number of blocks given in preAlloc are preallocated.
 
@@ -256,7 +256,7 @@ public:
 	using Bucket = Block *;
 	using BucketVec = std::vector<Bucket>;
 
-	FastMemoryPool(std::size_t blocksPerBucket = POCO_FAST_MEMORY_POOL_PREALLOC, std::size_t bucketPreAlloc = 10, std::size_t maxAlloc = 0):
+	explicit FastMemoryPool(std::size_t blocksPerBucket = POCO_FAST_MEMORY_POOL_PREALLOC, std::size_t bucketPreAlloc = 10, std::size_t maxAlloc = 0):
 			_blocksPerBucket(blocksPerBucket),
 			_maxAlloc(maxAlloc),
 			_available(0)

@@ -42,7 +42,7 @@ public:
 		/// The name of the current application (or more correctly,
 		/// the name of its executable) is taken as event source name.
 
-	EventLogChannel(const std::string& name);
+	explicit EventLogChannel(const std::string& name);
 		/// Creates the EventLogChannel with the given event source name.
 
 	EventLogChannel(const std::string& name, const std::string& host);

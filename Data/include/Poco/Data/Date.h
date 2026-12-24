@@ -49,7 +49,7 @@ public:
 	Date(int year, int month, int day);
 		/// Creates the Date
 
-	Date(const DateTime& dt);
+	explicit Date(const DateTime& dt);
 		/// Creates the Date from DateTime
 
 	~Date() = default;

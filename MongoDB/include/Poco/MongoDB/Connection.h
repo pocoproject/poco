@@ -81,7 +81,7 @@ public:
 		///
 		/// Use this when you want to connect later on.
 
-	Connection(const std::string& hostAndPort);
+	explicit Connection(const std::string& hostAndPort);
 		/// Creates a Connection connected to the given MongoDB instance at host:port.
 		///
 		/// The host and port must be separated with a colon.
@@ -95,10 +95,10 @@ public:
 	Connection(const std::string& host, int port);
 		/// Creates a Connection connected to the given MongoDB instance at host and port.
 
-	Connection(const Poco::Net::SocketAddress& addrs);
+	explicit Connection(const Poco::Net::SocketAddress& addrs);
 		/// Creates a Connection connected to the given MongoDB instance at the given address.
 
-	Connection(const Poco::Net::StreamSocket& socket);
+	explicit Connection(const Poco::Net::StreamSocket& socket);
 		/// Creates a Connection connected to the given MongoDB instance using the given socket,
 		/// which must already be connected.
 

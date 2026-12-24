@@ -63,13 +63,13 @@ public:
 	JSONConfiguration();
 		/// Creates an empty configuration
 
-	JSONConfiguration(const std::string& path);
+	explicit JSONConfiguration(const std::string& path);
 		/// Creates a configuration and loads the JSON structure from the given file
 
-	JSONConfiguration(std::istream& istr);
+	explicit JSONConfiguration(std::istream& istr);
 		/// Creates a configuration and loads the JSON structure from the given stream
 
-	JSONConfiguration(const JSON::Object::Ptr& object);
+	explicit JSONConfiguration(const JSON::Object::Ptr& object);
 		/// Creates a configuration from the given JSON object
 
 	~JSONConfiguration() override;

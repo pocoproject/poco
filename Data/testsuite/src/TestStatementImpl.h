@@ -47,7 +47,7 @@ public:
 			/// after it has set the state to done or paused.
 	};
 
-	TestStatementImpl(SessionImpl& rSession, bool throwOnHasNext = false);
+	explicit TestStatementImpl(SessionImpl& rSession, bool throwOnHasNext = false);
 		/// Creates the TestStatementImpl.
 
 	~TestStatementImpl() override;

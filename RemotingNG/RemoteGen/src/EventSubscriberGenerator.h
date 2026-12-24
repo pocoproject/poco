@@ -25,7 +25,7 @@ class EventSubscriberGenerator: public AbstractGenerator
 {
 public:
 
-	EventSubscriberGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit EventSubscriberGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the EventSubscriberGenerator.
 
 	~EventSubscriberGenerator() override;

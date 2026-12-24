@@ -68,7 +68,7 @@ public:
 	Timestamp();
 		/// Creates a timestamp with the current time.
 
-	Timestamp(TimeVal tv);
+	explicit Timestamp(TimeVal tv);
 		/// Creates a timestamp from the given time value
 		/// (microseconds since midnight, January 1, 1970).
 

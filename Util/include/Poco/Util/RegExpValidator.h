@@ -32,7 +32,7 @@ class Util_API RegExpValidator: public Validator
 public:
 	RegExpValidator() = delete;
 
-	RegExpValidator(const std::string& regexp);
+	explicit RegExpValidator(const std::string& regexp);
 		/// Creates the RegExpValidator, using the given regular expression.
 
 	~RegExpValidator() override;

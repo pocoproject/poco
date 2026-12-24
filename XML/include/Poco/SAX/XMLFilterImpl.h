@@ -45,7 +45,7 @@ public:
 		/// configuration with setFeature or setProperty, unless you use this as a pure event consumer rather
 		/// than as an XMLReader.
 
-	XMLFilterImpl(XMLReader* pParent);
+	explicit XMLFilterImpl(XMLReader* pParent);
 		/// Construct an XML filter with the specified parent.
 
 	~XMLFilterImpl() override;

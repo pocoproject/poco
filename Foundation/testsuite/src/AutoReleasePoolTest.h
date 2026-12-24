@@ -21,7 +21,7 @@
 class AutoReleasePoolTest: public CppUnit::TestCase
 {
 public:
-	AutoReleasePoolTest(const std::string& name);
+	explicit AutoReleasePoolTest(const std::string& name);
 	~AutoReleasePoolTest() override;
 
 	void testAutoReleasePool();

@@ -26,6 +26,7 @@
 #include "Poco/DateTimeFormatter.h"
 #include "Poco/Exception.h"
 #include <climits>
+#include <concepts>
 #include <cstdlib>
 #include <ctime>
 #include <iostream>
@@ -697,6 +698,13 @@ void LocalDateTimeTest::testInvalidAssign()
 }
 
 
+void LocalDateTimeTest::testConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<LocalDateTime, DateTime> && !std::convertible_to<DateTime, LocalDateTime>);
+	static_assert(std::constructible_from<LocalDateTime, double> && !std::convertible_to<double, LocalDateTime>);
+}
+
+
 void LocalDateTimeTest::setUp()
 {
 }
@@ -727,6 +735,7 @@ CppUnit::Test* LocalDateTimeTest::suite()
 	CppUnit_addTest(pSuite, LocalDateTimeTest, testInvalidAssignJulianDay);
 	CppUnit_addTest(pSuite, LocalDateTimeTest, testInvalidJulianDay);
 	CppUnit_addTest(pSuite, LocalDateTimeTest, testInvalidAssignLocalTime);
+	CppUnit_addTest(pSuite, LocalDateTimeTest, testConversionsAreExplicit);
 
 	return pSuite;
 }

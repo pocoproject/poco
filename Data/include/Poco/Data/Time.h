@@ -49,7 +49,7 @@ public:
 	Time(int hour, int minute, int second);
 		/// Creates the Time
 
-	Time(const DateTime& dt);
+	explicit Time(const DateTime& dt);
 		/// Creates the Time from DateTime
 
 	~Time() = default;

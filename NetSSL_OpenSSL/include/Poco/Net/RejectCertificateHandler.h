@@ -31,7 +31,7 @@ class NetSSL_API RejectCertificateHandler: public InvalidCertificateHandler
 	/// the certificate.
 {
 public:
-	RejectCertificateHandler(bool handleErrorsOnServerSide);
+	explicit RejectCertificateHandler(bool handleErrorsOnServerSide);
 		/// Creates the RejectCertificateHandler
 
 	~RejectCertificateHandler() override;

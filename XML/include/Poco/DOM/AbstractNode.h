@@ -77,7 +77,7 @@ public:
 	void autoRelease() override;
 
 protected:
-	AbstractNode(Document* pOwnerDocument);
+	explicit AbstractNode(Document* pOwnerDocument);
 	AbstractNode(Document* pOwnerDocument, const AbstractNode& node);
 	~AbstractNode() override;
 

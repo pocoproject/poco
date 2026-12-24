@@ -75,7 +75,7 @@ namespace
 	class SOAPAuthRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		SOAPAuthRequestHandlerFactory(Poco::RemotingNG::SOAP::Listener& listener):
+		explicit SOAPAuthRequestHandlerFactory(Poco::RemotingNG::SOAP::Listener& listener):
 			_listener(listener)
 		{
 		}

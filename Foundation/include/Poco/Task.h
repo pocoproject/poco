@@ -52,7 +52,7 @@ public:
 
 	using enum TaskState;
 
-	Task(const std::string& name);
+	explicit Task(const std::string& name);
 		/// Creates the Task.
 
 	[[nodiscard]] const std::string& name() const;

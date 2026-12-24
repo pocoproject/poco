@@ -64,7 +64,7 @@ class Foundation_API Base32EncoderBuf: public UnbufferedStreamBuf
 	/// not updated to match the buffer's state.
 {
 public:
-	Base32EncoderBuf(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	explicit Base32EncoderBuf(std::ostream& ostr, int options = BASE32_USE_PADDING);
 	~Base32EncoderBuf() override;
 
 	int close();
@@ -102,7 +102,7 @@ class Foundation_API Base32EncoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	Base32EncoderIOS(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	explicit Base32EncoderIOS(std::ostream& ostr, int options = BASE32_USE_PADDING);
 	~Base32EncoderIOS() override;
 	int close();
 	[[nodiscard]] Base32EncoderBuf* rdbuf();
@@ -133,7 +133,7 @@ class Foundation_API Base32Encoder: public Base32EncoderIOS, public std::ostream
 	/// not updated to match the buffer's state.
 {
 public:
-	Base32Encoder(std::ostream& ostr, int options = BASE32_USE_PADDING);
+	explicit Base32Encoder(std::ostream& ostr, int options = BASE32_USE_PADDING);
 		/// Creates the Base32Encoder with the given options.
 		/// See Base32EncodingOptions for supported options.
 

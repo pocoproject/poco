@@ -99,7 +99,7 @@ public:
 
 	static constexpr int USE_CURRENT_DATA_SET = -1;
 
-	StatementImpl(SessionImpl& rSession);
+	explicit StatementImpl(SessionImpl& rSession);
 		/// Creates the StatementImpl.
 
 	virtual ~StatementImpl();
@@ -347,7 +347,7 @@ private:
 	{
 		C* pData = new C;
 		Column<C>* pCol = new Column<C>(mc, pData);
-		return new InternalExtraction<C>(*pData, pCol, Poco::UInt32(currentDataSet()));
+		return new InternalExtraction<C>(*pData, pCol, Position(static_cast<Poco::UInt32>(currentDataSet())));
 	}
 
 	template <class C>

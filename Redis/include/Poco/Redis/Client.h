@@ -86,17 +86,17 @@ public:
 		/// Creates an unconnected Client.
 		/// Use this when you want to connect later on.
 
-	Client(const std::string& hostAndPort);
+	explicit Client(const std::string& hostAndPort);
 		/// Constructor which connects to the given Redis host/port.
 		/// The host and port must be separated with a colon.
 
 	Client(const std::string& host, int port);
 		/// Constructor which connects to the given Redis host/port.
 
-	Client(const Net::SocketAddress& addrs);
+	explicit Client(const Net::SocketAddress& addrs);
 		/// Constructor which connects to the given Redis host/port.
 
-	Client(const Net::StreamSocket& socket);
+	explicit Client(const Net::StreamSocket& socket);
 		/// Constructor which connects using an existing TCP
 		/// connection. This can be used to connect via TLS, if the
 		/// given socket is a Poco::Net::SecureStreamSocket.

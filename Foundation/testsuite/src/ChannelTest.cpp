@@ -70,7 +70,7 @@ public:
 class LogRunnable : public Runnable
 {
 public:
-	LogRunnable(AutoPtr<AsyncChannel> pAsync) :
+	explicit LogRunnable(AutoPtr<AsyncChannel> pAsync) :
 		_pAsync(pAsync),
 		_stop(false)
 	{

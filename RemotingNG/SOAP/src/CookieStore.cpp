@@ -32,7 +32,7 @@ void CookieStore::addCookies(Poco::Net::HTTPRequest& request)
 	Poco::Net::NameValueCollection cookies;
 	for (CookieMap::const_iterator it = _cookies.begin(); it != _cookies.end(); ++it)
 	{
-		if (it->second.expireTime == 0 || now <= it->second.expireTime)
+		if (it->second.expireTime == Poco::Timestamp(0) || now <= it->second.expireTime)
 		{
 			cookies.add(it->second.cookie.getName(), it->second.cookie.getValue());
 		}

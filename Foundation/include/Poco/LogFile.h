@@ -29,7 +29,7 @@ class Foundation_API LogFile
 	/// with a log file.
 {
 public:
-	LogFile(const std::string& path);
+	explicit LogFile(const std::string& path);
 		/// Creates the LogFile.
 
 	~LogFile();

@@ -44,7 +44,7 @@ public:
 	using ConstIndexIterator = typename KeyIndex::const_iterator;
 
 public:
-	LRUStrategy(std::size_t size):
+	explicit LRUStrategy(std::size_t size):
 		_size(size)
 	{
 		if (_size < 1) throw InvalidArgumentException("size must be > 0");

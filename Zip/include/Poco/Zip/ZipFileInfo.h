@@ -49,7 +49,7 @@ public:
 	static constexpr Poco::UInt16 UNIX_SYMBOLIC_LINK_MODE = UNIX_SYMBOLIC_LINK_TYPE | 0777;
 		/// The Unix mode of a symbolic link entry: the file type symbolic link and all permission bits.
 
-	ZipFileInfo(const ZipLocalFileHeader& header);
+	explicit ZipFileInfo(const ZipLocalFileHeader& header);
 		/// Creates a ZipFileInfo from a ZipLocalFileHeader. A directory entry whose host system is
 		/// MS-DOS gets the MS-DOS directory attribute.
 

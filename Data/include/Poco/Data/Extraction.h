@@ -46,7 +46,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(T& result, const Position& pos = Position(0)):
+	explicit Extraction(T& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default(),
@@ -135,7 +135,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(std::vector<T>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::vector<T>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()
@@ -223,7 +223,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(std::vector<bool>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::vector<bool>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()
@@ -313,7 +313,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(std::list<T>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::list<T>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()
@@ -401,7 +401,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(std::deque<T>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::deque<T>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()
@@ -561,7 +561,7 @@ public:
 	using Ptr = SharedPtr<Type>;
 	using Iterator = typename ValType::iterator;
 
-	Extraction(std::set<T>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::set<T>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()
@@ -623,7 +623,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(std::multiset<T>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::multiset<T>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()
@@ -685,7 +685,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(std::map<K, V>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::map<K, V>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()
@@ -747,7 +747,7 @@ public:
 	using Type = Extraction<ValType>;
 	using Ptr = SharedPtr<Type>;
 
-	Extraction(std::multimap<K, V>& result, const Position& pos = Position(0)):
+	explicit Extraction(std::multimap<K, V>& result, const Position& pos = Position(0)):
 		AbstractExtraction(Limit::LIMIT_UNLIMITED, pos.value()),
 		_rResult(result),
 		_default()

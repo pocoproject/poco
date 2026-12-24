@@ -23,7 +23,7 @@ class SkeletonGenerator: public AbstractGenerator
 	/// SkeletonGenerator generates a proxy for a given class definition. C++ specific. 
 {
 public:
-	SkeletonGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit SkeletonGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the SkeletonGenerator.
 
 	~SkeletonGenerator() override;

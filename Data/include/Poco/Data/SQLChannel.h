@@ -79,7 +79,7 @@ public:
 	public:
 		using Ptr = Poco::AutoPtr<LogNotification>;
 
-		LogNotification(const Poco::Message& message) :
+		explicit LogNotification(const Poco::Message& message) :
 			_message(message)
 		{
 		}

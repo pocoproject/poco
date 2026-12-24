@@ -34,7 +34,7 @@ public:
 	StatementCreator();
 		/// Creates an uninitialized StatementCreator.
 
-	StatementCreator(Poco::AutoPtr<SessionImpl> ptrImpl);
+	explicit StatementCreator(Poco::AutoPtr<SessionImpl> ptrImpl);
 		/// Creates a StatementCreator.
 
 	StatementCreator(const StatementCreator& other);

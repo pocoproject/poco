@@ -49,7 +49,7 @@ public:
 	typedef Poco::Any (C::*PropertyGetter)(const std::string&) const;
 		/// The getter method for a property.
 
-	AbstractSessionImpl(const std::string& connectionString,
+	explicit AbstractSessionImpl(const std::string& connectionString,
 		std::size_t timeout = LOGIN_TIMEOUT_DEFAULT):
 			SessionImpl(connectionString, timeout),
 			_storage(std::string("deque"))

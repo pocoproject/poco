@@ -26,7 +26,7 @@ public:
 		MAX_DATA_SIZE = 10000
 	};
 
-	CryptoTest(const std::string& name);
+	explicit CryptoTest(const std::string& name);
 	~CryptoTest() override;
 
 	void testEncryptDecrypt();

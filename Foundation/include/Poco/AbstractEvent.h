@@ -154,7 +154,7 @@ public:
 	{
 	}
 
-	AbstractEvent(const TStrategy& strat):
+	explicit AbstractEvent(const TStrategy& strat):
 		_executeAsync(this, &AbstractEvent::executeAsyncImpl),
 		_strategy(strat),
 		_enabled(true)
@@ -380,7 +380,7 @@ public:
 	{
 	}
 
-	AbstractEvent(const TStrategy& strat):
+	explicit AbstractEvent(const TStrategy& strat):
 		_executeAsync(this, &AbstractEvent::executeAsyncImpl),
 		_strategy(strat),
 		_enabled(true)
@@ -556,7 +556,7 @@ protected:
 		const void* pSender;
 		bool        enabled;
 
-		NotifyAsyncParams(const void* pSend):ptrStrat(), pSender(pSend), enabled(true)
+		explicit NotifyAsyncParams(const void* pSend):ptrStrat(), pSender(pSend), enabled(true)
 			/// Default constructor reduces the need for TArgs to have an empty constructor, only copy constructor is needed.
 		{
 		}

@@ -20,7 +20,7 @@
 class DoubleByteEncodingTest: public CppUnit::TestCase
 {
 public:
-	DoubleByteEncodingTest(const std::string& name);
+	explicit DoubleByteEncodingTest(const std::string& name);
 	~DoubleByteEncodingTest() override;
 
 	void testSingleByte();

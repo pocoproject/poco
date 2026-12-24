@@ -36,7 +36,7 @@ public:
 		/// This will not normally be useful, since the main purpose of this class is
 		/// to make a snapshot of an existing Locator.
 
-	LocatorImpl(const Locator& loc);
+	explicit LocatorImpl(const Locator& loc);
 		/// Copy constructor.
 		///
 		/// Create a persistent copy of the current state of a locator. When the original

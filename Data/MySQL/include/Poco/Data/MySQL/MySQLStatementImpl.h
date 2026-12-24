@@ -36,7 +36,7 @@ class MySQL_API MySQLStatementImpl: public Poco::Data::StatementImpl
 	/// Implements statement functionality needed for MySQL
 {
 public:
-	MySQLStatementImpl(SessionImpl& s);
+	explicit MySQLStatementImpl(SessionImpl& s);
 		/// Creates the MySQLStatementImpl.
 
 	~MySQLStatementImpl() override;

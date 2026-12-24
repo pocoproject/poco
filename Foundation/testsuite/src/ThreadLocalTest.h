@@ -21,7 +21,7 @@
 class ThreadLocalTest: public CppUnit::TestCase
 {
 public:
-	ThreadLocalTest(const std::string& name);
+	explicit ThreadLocalTest(const std::string& name);
 	~ThreadLocalTest() override;
 
 	void testLocality();

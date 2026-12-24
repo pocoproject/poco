@@ -21,7 +21,7 @@
 class SerializerTest: public CppUnit::TestCase
 {
 public:
-	SerializerTest(const std::string& name);
+	explicit SerializerTest(const std::string& name);
 	~SerializerTest() override;
 
 	void setUp() override;

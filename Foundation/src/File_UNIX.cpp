@@ -373,7 +373,7 @@ Timestamp FileImpl::createdImpl() const
 	}
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 
@@ -401,7 +401,7 @@ Timestamp FileImpl::getLastModifiedImpl() const
 	}
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 

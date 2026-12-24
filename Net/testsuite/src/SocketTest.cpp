@@ -49,6 +49,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <concepts>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -233,7 +234,7 @@ namespace
 	class CopyToStringConnection: public TCPServerConnection
 	{
 	public:
-		CopyToStringConnection(const StreamSocket& s): 
+		explicit CopyToStringConnection(const StreamSocket& s):
 			TCPServerConnection(s)
 		{
 		}
@@ -1025,13 +1026,6 @@ void SocketTest::testMoveConversion()
 	assertTrue (b.impl() == pImpl);
 	assertTrue (s.isNull()); // NOLINT(bugprone-use-after-move)
 
-	const StreamSocket ss2(server.address());
-	Socket s2(ss2);
-	const SocketImpl* pImpl2 = s2.impl();
-	const StreamSocket c = std::move(s2);
-	assertTrue (c.impl() == pImpl2);
-	assertTrue (s2.isNull()); // NOLINT(bugprone-use-after-move)
-
 	DatagramSocket ds;
 	Socket& ref = ds;
 	try
@@ -1058,7 +1052,7 @@ void SocketTest::testMoveConversion()
 	}
 	assertFalse (ds.isNull());
 	assertTrue (target.impl() == pTargetImpl);
-	target = std::move(s2);
+	target = std::move(s);
 	assertTrue (target.isNull());
 	Socket s3(ss);
 	target = std::move(s3);
@@ -1088,6 +1082,18 @@ void SocketTest::testMoveSubclass()
 	const MovableSocket n(std::move(m));
 	assertTrue (n.impl() == pMovableImpl);
 	assertTrue (m.isNull()); // NOLINT(bugprone-use-after-move)
+}
+
+
+void SocketTest::testConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<StreamSocket, const Socket&> && !std::convertible_to<const Socket&, StreamSocket>);
+	static_assert(std::constructible_from<StreamSocket, Socket> && !std::convertible_to<Socket, StreamSocket>);
+	static_assert(std::constructible_from<ServerSocket, const Socket&> && !std::convertible_to<const Socket&, ServerSocket>);
+	static_assert(std::constructible_from<ServerSocket, Socket> && !std::convertible_to<Socket, ServerSocket>);
+	static_assert(std::constructible_from<DatagramSocket, const Socket&> && !std::convertible_to<const Socket&, DatagramSocket>);
+	static_assert(std::constructible_from<DatagramSocket, Socket> && !std::convertible_to<Socket, DatagramSocket>);
+	static_assert(std::convertible_to<StreamSocket, Socket>);
 }
 
 
@@ -3877,6 +3883,7 @@ CppUnit::Test* SocketTest::suite()
 	CppUnit_addTest(pSuite, SocketTest, testMoveHolderInVector);
 	CppUnit_addTest(pSuite, SocketTest, testMoveConversion);
 	CppUnit_addTest(pSuite, SocketTest, testMoveSubclass);
+	CppUnit_addTest(pSuite, SocketTest, testConversionsAreExplicit);
 	CppUnit_addTest(pSuite, SocketTest, testSocketWithoutImpl);
 	CppUnit_addTest(pSuite, SocketTest, testSwap);
 	CppUnit_addTest(pSuite, SocketTest, testMovedFromAddress);

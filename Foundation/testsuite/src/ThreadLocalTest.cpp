@@ -24,7 +24,7 @@ using Poco::Runnable;
 class TLTestRunnable: public Runnable
 {
 public:
-	TLTestRunnable(int n): _n(n)
+	explicit TLTestRunnable(int n): _n(n)
 	{
 	}
 

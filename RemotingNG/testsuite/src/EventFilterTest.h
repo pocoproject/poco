@@ -21,7 +21,7 @@
 class EventFilterTest: public CppUnit::TestCase
 {
 public:
-	EventFilterTest(const std::string& name);
+	explicit EventFilterTest(const std::string& name);
 	~EventFilterTest() override;
 
 	void testIsGreaterThanFilter();

@@ -56,7 +56,7 @@ public:
 	SAXParser();
 		/// Creates an SAXParser.
 
-	SAXParser(const XMLString& encoding);
+	explicit SAXParser(const XMLString& encoding);
 		/// Creates an SAXParser with the given encoding.
 
 	~SAXParser() override;

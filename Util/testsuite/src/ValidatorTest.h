@@ -21,7 +21,7 @@
 class ValidatorTest: public CppUnit::TestCase
 {
 public:
-	ValidatorTest(const std::string& name);
+	explicit ValidatorTest(const std::string& name);
 	~ValidatorTest() override;
 
 	void testRegExpValidator();

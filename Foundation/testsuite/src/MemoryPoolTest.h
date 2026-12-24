@@ -21,7 +21,7 @@
 class MemoryPoolTest: public CppUnit::TestCase
 {
 public:
-	MemoryPoolTest(const std::string& name);
+	explicit MemoryPoolTest(const std::string& name);
 	~MemoryPoolTest() override;
 
 	void testMemoryPool();

@@ -21,7 +21,7 @@
 class EVPTest: public CppUnit::TestCase
 {
 public:
-	EVPTest(const std::string& name);
+	explicit EVPTest(const std::string& name);
 	~EVPTest() override;
 
 	void testRSAEVPPKey();

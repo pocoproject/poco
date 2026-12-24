@@ -40,7 +40,7 @@ class SQLite_API Binder: public Poco::Data::AbstractBinder
 public:
 	using AbstractBinder::bind;
 
-	Binder(sqlite3_stmt* pStmt);
+	explicit Binder(sqlite3_stmt* pStmt);
 		/// Creates the Binder.
 
 	~Binder() override;

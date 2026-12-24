@@ -32,7 +32,7 @@ class CipherImpl: public Cipher
 	/// An implementation of the Cipher class for OpenSSL's crypto library.
 {
 public:
-	CipherImpl(const CipherKey& key);
+	explicit CipherImpl(const CipherKey& key);
 		/// Creates a new CipherImpl object for the given CipherKey.
 
 	~CipherImpl() override;

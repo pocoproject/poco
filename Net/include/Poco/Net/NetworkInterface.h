@@ -106,7 +106,7 @@ public:
 	static constexpr char MAC_SEPARATOR = ':';
 #endif
 
-	NetworkInterface(unsigned index = NO_INDEX);
+	explicit NetworkInterface(unsigned index = NO_INDEX);
 		/// Creates a NetworkInterface representing the
 		/// default interface.
 		///

@@ -79,7 +79,7 @@ class Foundation_API PurgeByAgeStrategy: public PurgeStrategy
 	/// Symbolic links are not changed.
 {
 public:
-	PurgeByAgeStrategy(const Timespan& age);
+	explicit PurgeByAgeStrategy(const Timespan& age);
 	~PurgeByAgeStrategy() override;
 
 	void purge(const std::string& path) override;
@@ -97,7 +97,7 @@ class Foundation_API PurgeByCountStrategy: public PurgeStrategy
 	/// (longer, then greater name) is deleted first.
 {
 public:
-	PurgeByCountStrategy(std::size_t count);
+	explicit PurgeByCountStrategy(std::size_t count);
 	~PurgeByCountStrategy() override;
 
 	void purge(const std::string& path) override;

@@ -50,7 +50,7 @@ public:
 	using OrderedParameters = std::map<Poco::UInt32, ExtParam>;
 		/// maps orderid to a a pair of name and parameter
 
-	EventDispatcherGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit EventDispatcherGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the EventDispatcherGenerator.
 
 	~EventDispatcherGenerator() override;

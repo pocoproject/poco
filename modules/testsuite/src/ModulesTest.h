@@ -20,7 +20,7 @@
 class ModulesTest: public CppUnit::TestCase
 {
 public:
-	ModulesTest(const std::string& name);
+	explicit ModulesTest(const std::string& name);
 	~ModulesTest() override;
 
 	void testFoundation();

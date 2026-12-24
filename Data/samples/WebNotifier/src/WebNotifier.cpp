@@ -232,7 +232,7 @@ class DBEventHandler
 	/// Handler for DB insert/update events.
 {
 public:
-	DBEventHandler(RequestHandlerFactory& factory):
+	explicit DBEventHandler(RequestHandlerFactory& factory):
 		_session("SQLite", "sample.db"),
 		_factory(factory),
 		_notifier(_session)

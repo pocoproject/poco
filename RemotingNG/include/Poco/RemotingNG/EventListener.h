@@ -33,7 +33,7 @@ class RemotingNG_API EventListener: public Listener
 public:
 	using Ptr = Poco::AutoPtr<EventListener>;
 
-	EventListener(const std::string& endPoint);
+	explicit EventListener(const std::string& endPoint);
 		/// Creates an EventListener. 
 
 	~EventListener() override;

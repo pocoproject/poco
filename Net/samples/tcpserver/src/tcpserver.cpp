@@ -42,7 +42,7 @@ namespace
 	class ClientConnection: public TCPServerConnection
 	{
 	public:
-		ClientConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit ClientConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 

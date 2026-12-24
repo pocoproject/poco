@@ -118,7 +118,7 @@ public:
 
 	using enum Storage;
 
-	Statement(StatementImpl::Ptr pImpl);
+	explicit Statement(StatementImpl::Ptr pImpl);
 		/// Creates the Statement.
 
 	explicit Statement(Session& session);

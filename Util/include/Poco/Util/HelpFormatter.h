@@ -33,7 +33,7 @@ class Util_API HelpFormatter
 	/// This class formats a help message from an OptionSet.
 {
 public:
-	HelpFormatter(const OptionSet& options);
+	explicit HelpFormatter(const OptionSet& options);
 		/// Creates the HelpFormatter, using the given
 		/// options.
 		///

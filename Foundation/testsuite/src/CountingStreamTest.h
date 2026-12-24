@@ -21,7 +21,7 @@
 class CountingStreamTest: public CppUnit::TestCase
 {
 public:
-	CountingStreamTest(const std::string& name);
+	explicit CountingStreamTest(const std::string& name);
 	~CountingStreamTest() override;
 
 	void testInput();

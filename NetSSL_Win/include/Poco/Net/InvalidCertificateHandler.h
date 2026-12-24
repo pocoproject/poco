@@ -55,7 +55,7 @@ class NetSSL_Win_API InvalidCertificateHandler
 	/// Note that the name of the InvalidCertificateHandler must be the name given to setFactory().
 {
 public:
-	InvalidCertificateHandler(bool handleErrorsOnServerSide);
+	explicit InvalidCertificateHandler(bool handleErrorsOnServerSide);
 		/// Creates the InvalidCertificateHandler.
 		///
 		/// Set handleErrorsOnServerSide to true if the certificate handler is used on the server side.

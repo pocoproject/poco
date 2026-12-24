@@ -60,7 +60,7 @@ public:
 	TestNotification()
 	{}
 
-	TestNotification(const std::string& name):
+	explicit TestNotification(const std::string& name):
 		Notification(name)
 	{}
 };

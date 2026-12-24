@@ -21,7 +21,7 @@
 class HelpFormatterTest: public CppUnit::TestCase
 {
 public:
-	HelpFormatterTest(const std::string& name);
+	explicit HelpFormatterTest(const std::string& name);
 	~HelpFormatterTest() override;
 
 	void testHelpFormatter();

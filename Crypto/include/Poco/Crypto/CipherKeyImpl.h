@@ -70,7 +70,7 @@ public:
 		/// Creates a new CipherKeyImpl object, using the
 		/// given cipher name, key and initialization vector.
 
-	CipherKeyImpl(const std::string& name);
+	explicit CipherKeyImpl(const std::string& name);
 		/// Creates a new CipherKeyImpl object. Autoinitializes key
 		/// and initialization vector.
 		///

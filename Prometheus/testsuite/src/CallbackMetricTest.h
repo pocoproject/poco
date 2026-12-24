@@ -20,7 +20,7 @@
 class CallbackMetricTest: public CppUnit::TestCase
 {
 public:
-	CallbackMetricTest(const std::string& name);
+	explicit CallbackMetricTest(const std::string& name);
 	~CallbackMetricTest() override = default;
 
 	void testExport();

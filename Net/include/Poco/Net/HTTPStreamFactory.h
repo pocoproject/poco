@@ -34,7 +34,7 @@ public:
 	HTTPStreamFactory();
 		/// Creates the HTTPStreamFactory.
 
-	HTTPStreamFactory(const std::string& proxyHost, Poco::UInt16 proxyPort = HTTPSession::HTTP_PORT);
+	explicit HTTPStreamFactory(const std::string& proxyHost, Poco::UInt16 proxyPort = HTTPSession::HTTP_PORT);
 		/// Creates the HTTPStreamFactory.
 		///
 		/// HTTP connections will use the given proxy.

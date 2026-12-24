@@ -68,6 +68,8 @@ public:
 	}
 
 	AutoPtr(C* ptr): _ptr(ptr)
+		/// Creates the AutoPtr, which takes over the reference held by ptr.
+		/// The conversion is implicit.
 	{
 	}
 
@@ -89,6 +91,8 @@ public:
 	template <class Other>
 		requires std::convertible_to<Other*, C*>
 	AutoPtr(const AutoPtr<Other>& ptr): _ptr(const_cast<Other*>(ptr.get()))
+		/// Creates the AutoPtr from an AutoPtr to a derived class.
+		/// The conversion is implicit.
 	{
 		if (_ptr) _ptr->duplicate();
 	}

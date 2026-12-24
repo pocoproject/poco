@@ -43,7 +43,7 @@ public:
 		/// Creates an EntityResolverImpl that uses the default
 		/// URIStreamOpener.
 
-	EntityResolverImpl(const Poco::URIStreamOpener& opener);
+	explicit EntityResolverImpl(const Poco::URIStreamOpener& opener);
 		/// Creates an EntityResolverImpl that uses the given
 		/// URIStreamOpener.
 

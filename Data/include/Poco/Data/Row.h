@@ -82,7 +82,7 @@ public:
 	Row();
 		/// Creates the Row.
 
-	Row(NameVecPtr pNames,
+	explicit Row(NameVecPtr pNames,
 		const RowFormatter::Ptr& pFormatter = nullptr);
 		/// Creates the Row.
 

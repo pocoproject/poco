@@ -25,7 +25,7 @@
 class RemotingTest: public CppUnit::TestCase
 {
 public:
-	RemotingTest(const std::string& name);
+	explicit RemotingTest(const std::string& name);
 	~RemotingTest() override;
 	
 	void testRegistration();
@@ -84,7 +84,7 @@ protected:
 class RemotingTestSOAP11: public RemotingTest
 {
 public:
-	RemotingTestSOAP11(const std::string& name);
+	explicit RemotingTestSOAP11(const std::string& name);
 	~RemotingTestSOAP11() override;
 
 	void setUp() override;
@@ -96,7 +96,7 @@ public:
 class RemotingTestSOAP12: public RemotingTest
 {
 public:
-	RemotingTestSOAP12(const std::string& name);
+	explicit RemotingTestSOAP12(const std::string& name);
 	~RemotingTestSOAP12() override;
 
 	void setUp() override;
@@ -111,7 +111,7 @@ protected:
 class RemotingTestSOAP12Compressed: public RemotingTest
 {
 public:
-	RemotingTestSOAP12Compressed(const std::string& name);
+	explicit RemotingTestSOAP12Compressed(const std::string& name);
 	~RemotingTestSOAP12Compressed() override;
 
 	void setUp() override;
@@ -126,7 +126,7 @@ protected:
 class RemotingTestSOAP11NonChunked: public RemotingTest
 {
 public:
-	RemotingTestSOAP11NonChunked(const std::string& name);
+	explicit RemotingTestSOAP11NonChunked(const std::string& name);
 	~RemotingTestSOAP11NonChunked() override;
 
 	void setUp() override;
@@ -141,7 +141,7 @@ protected:
 class RemotingTestSOAP12MTOM: public RemotingTest
 {
 public:
-	RemotingTestSOAP12MTOM(const std::string& name);
+	explicit RemotingTestSOAP12MTOM(const std::string& name);
 	~RemotingTestSOAP12MTOM() override;
 
 	void setUp() override;
@@ -156,7 +156,7 @@ protected:
 class RemotingTestSOAP12Auth: public RemotingTest
 {
 public:
-	RemotingTestSOAP12Auth(const std::string& name);
+	explicit RemotingTestSOAP12Auth(const std::string& name);
 	~RemotingTestSOAP12Auth() override;
 
 	void setUp() override;
@@ -178,7 +178,7 @@ private:
 class RemotingTestSOAP12AuthChunked: public RemotingTestSOAP12Auth
 {
 public:
-	RemotingTestSOAP12AuthChunked(const std::string& name);
+	explicit RemotingTestSOAP12AuthChunked(const std::string& name);
 	~RemotingTestSOAP12AuthChunked() override;
 	
 	static CppUnit::Test* suite();

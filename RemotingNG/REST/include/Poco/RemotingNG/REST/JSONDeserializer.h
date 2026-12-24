@@ -34,7 +34,7 @@ class RemotingNGREST_API JSONDeserializer: public Poco::RemotingNG::Deserializer
 	/// For more information, please see the Serializer documentation.
 {
 public:
-	JSONDeserializer(std::istream& stream);
+	explicit JSONDeserializer(std::istream& stream);
 		/// Creates the JSONDeserializer.
 
 	~JSONDeserializer() override;

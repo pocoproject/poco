@@ -595,7 +595,7 @@ protected:
 	SocketImpl();
 		/// Creates a SocketImpl.
 
-	SocketImpl(poco_socket_t sockfd);
+	explicit SocketImpl(poco_socket_t sockfd);
 		/// Creates a SocketImpl using the given native socket.
 
 	~SocketImpl() override;

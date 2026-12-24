@@ -30,7 +30,7 @@ class JSON_API Query
 	/// Class that can be used to search for a value in a JSON object or array.
 {
 public:
-	Query(const Dynamic::Var& source);
+	explicit Query(const Dynamic::Var& source);
 		/// Creates a Query.
 		///
 		/// Source must be JSON Object, Array, Object::Ptr,
