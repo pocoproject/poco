@@ -28,11 +28,13 @@ class SchannelPeer
 	/// and empty records.
 {
 public:
-	enum Role
+	enum class Role
 	{
 		CLIENT,
 		SERVER
 	};
+
+	using enum Role;
 
 	SchannelPeer(Role role, const Poco::Net::StreamSocket& socket, Poco::Net::Context::Ptr pContext);
 		/// Uses the credentials of the Context (its certificate and protocol settings).

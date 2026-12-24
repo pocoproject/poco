@@ -39,7 +39,7 @@ class Crypto_API X509Certificate
 public:
 	using List = std::vector<X509Certificate>;
 
-	enum NID
+	enum class NID
 		/// Name identifier for extracting information from
 		/// a certificate subject's or issuer's distinguished name.
 	{
@@ -52,6 +52,8 @@ public:
 		NID_PKCS9_EMAIL_ADDRESS = 48,
 		NID_SERIAL_NUMBER = 105
 	};
+
+	using enum NID;
 
 	explicit X509Certificate(std::istream& istr);
 		/// Creates the X509Certificate object by reading

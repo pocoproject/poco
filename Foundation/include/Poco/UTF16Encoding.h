@@ -36,12 +36,14 @@ class Foundation_API UTF16Encoding: public TextEncoding
 	/// high surrogate.
 {
 public:
-	enum ByteOrderType
+	enum class ByteOrderType
 	{
 		BIG_ENDIAN_BYTE_ORDER,
 		LITTLE_ENDIAN_BYTE_ORDER,
 		NATIVE_BYTE_ORDER
 	};
+
+	using enum ByteOrderType;
 
 	UTF16Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates and initializes the encoding for the given byte order.

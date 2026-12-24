@@ -49,13 +49,15 @@ class Foundation_API BinaryWriter
 	/// in such a case.
 {
 public:
-	enum StreamByteOrder
+	enum class StreamByteOrder
 	{
 		NATIVE_BYTE_ORDER        = 1, /// the host's native byte-order
 		BIG_ENDIAN_BYTE_ORDER    = 2, /// big-endian (network) byte-order
 		NETWORK_BYTE_ORDER       = 2, /// big-endian (network) byte-order
 		LITTLE_ENDIAN_BYTE_ORDER = 3  /// little-endian byte-order
 	};
+
+	using enum StreamByteOrder;
 
 	static constexpr std::streamsize	DEFAULT_MAX_CSTR_LENGTH { 1024 };
 

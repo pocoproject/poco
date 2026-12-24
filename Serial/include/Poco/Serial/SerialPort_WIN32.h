@@ -31,11 +31,13 @@ class Serial_API SerialPortImpl
 	/// Serial port implementation for Windows.
 {
 public:
-	enum FlowControlImpl
+	enum class FlowControlImpl
 	{
 		FLOW_NONE,
 		FLOW_RTSCTS
 	};
+
+	using enum FlowControlImpl;
 
 	struct RS485ParamsImpl
 	{

@@ -41,7 +41,7 @@ class Crypto_API RSAKey: public KeyPair
 	/// or computing secure digital signatures.
 {
 public:
-	enum KeyLength
+	enum class KeyLength
 	{
 		KL_512  = 512,
 		KL_1024 = 1024,
@@ -49,11 +49,15 @@ public:
 		KL_4096 = 4096
 	};
 
-	enum Exponent
+	using enum KeyLength;
+
+	enum class Exponent
 	{
 		EXP_SMALL = 0,
 		EXP_LARGE
 	};
+
+	using enum Exponent;
 
 	RSAKey(const EVPPKey& key);
 		/// Constructs RSAKey by extracting the RSA key.

@@ -47,12 +47,14 @@ class Foundation_API NumberFormatter
 	/// or more characters, not counting the padding.
 {
 public:
-	enum BoolFormat
+	enum class BoolFormat
 	{
 		FMT_TRUE_FALSE,
 		FMT_YES_NO,
 		FMT_ON_OFF
 	};
+
+	using enum BoolFormat;
 
 	enum class Options
 		/// Options to control the format of the generated string.

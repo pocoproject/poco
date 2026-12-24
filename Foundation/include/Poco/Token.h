@@ -30,7 +30,7 @@ class Foundation_API Token
 	/// registered with the StreamTokenizer.
 {
 public:
-	enum Class
+	enum class Class
 	{
 		IDENTIFIER_TOKEN,
 		KEYWORD_TOKEN,
@@ -50,6 +50,8 @@ public:
 		INVALID_TOKEN,
 		USER_TOKEN
 	};
+
+	using enum Class;
 
 	Token();
 		/// Creates the Token.

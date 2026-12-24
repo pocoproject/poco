@@ -60,7 +60,7 @@ public:
 	static const std::string CONTENT_TYPE_SOAP11;
 	static const std::string CONTENT_TYPE_SOAP12;
 
-	enum AuthMode
+	enum class AuthMode
 		/// Authentication mode.
 	{
 		AUTH_NONE        = 0, /// No authentication.
@@ -70,6 +70,8 @@ public:
 		AUTH_WSSE_TEXT   = 4, /// WS-Security Username Token Profile with plaintext password
 		AUTH_WSSE_DIGEST = 5  /// WS-Security Username Token Profile with password digest
 	};
+
+	using enum AuthMode;
 
 	using RequestHeaderInterceptor = Serializer::HeaderInterceptor;
 	using ResponseHeaderInterceptor = Deserializer::HeaderInterceptor;

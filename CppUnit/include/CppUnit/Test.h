@@ -27,11 +27,13 @@ class TestResult;
 class CppUnit_API Test
 {
 public:
-	enum Type {
+	enum class Type {
 		Suite, // Only set on CppUnit::TestSuite
 		Normal, // Default TestCase always run
 		Long // Such TestCase will only be run if the `-long` command line argument is set
 	};
+
+	using enum Type;
 
 public:
 	using Callback = std::function<std::string(const std::exception&)>;

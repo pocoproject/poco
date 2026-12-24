@@ -47,7 +47,7 @@ public:
 	SerializerBase(const SerializerBase&) = delete;
 	SerializerBase& operator = (const SerializerBase&) = delete;
 
-	enum MessageType
+	enum class MessageType
 	{
 		MESSAGE_REQUEST,
 		MESSAGE_REPLY,
@@ -55,6 +55,8 @@ public:
 		MESSAGE_EVENT_REPLY,
 		MESSAGE_FAULT
 	};
+
+	using enum MessageType;
 
 	static const std::string PROP_NAMESPACE;
 	static const std::string PROP_HEADER;

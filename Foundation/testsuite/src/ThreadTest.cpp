@@ -785,7 +785,7 @@ void ThreadTest::testSetPriorityFailureKeepsPriority()
 {
 	// Not a Thread::Priority value, but within the range of the enumeration: on a running thread,
 	// mapPrio() rejects it (POSIX) and SetThreadPriority() fails (Windows).
-	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(Thread::PRIO_HIGHEST + 1);
+	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(static_cast<int>(Thread::PRIO_HIGHEST) + 1);
 
 	Thread thread;
 	Event go;

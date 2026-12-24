@@ -458,12 +458,14 @@ public:
 private:
 	struct Item
 	{
-		enum Type
+		enum class Type
 		{
 			SUBSCRIBE,
 			UNSUBSCRIBE,
 			REQUEST
 		};
+
+		using enum Type;
 
 		Type type = SUBSCRIBE;
 		std::string subscriberURI;

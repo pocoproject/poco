@@ -475,7 +475,7 @@ void SSLManager::initDefaultContext(bool server)
 	if (config.hasProperty(prefix + CFG_SECURITY_LEVEL))
 	{
 		const int level = config.getInt(prefix + CFG_SECURITY_LEVEL);
-		if (level < Context::SECURITY_LEVEL_NONE || level > Context::SECURITY_LEVEL_256_BITS)
+		if (level < static_cast<int>(Context::SECURITY_LEVEL_NONE) || level > static_cast<int>(Context::SECURITY_LEVEL_256_BITS))
 			throw SSLException("Configuration error: invalid security level", prefix + CFG_SECURITY_LEVEL);
 		params.securityLevel = static_cast<Context::SecurityLevel>(level);
 	}

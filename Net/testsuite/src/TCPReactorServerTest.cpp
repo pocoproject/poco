@@ -221,13 +221,15 @@ namespace
 		/// readable for it.
 	{
 	public:
-		enum End
+		enum class End
 			/// What a read finds once the data is used up.
 		{
 			END_NOTHING, /// nothing for now
 			END_CLOSED,  /// the peer has closed the connection
 			END_RESET    /// the peer has reset the connection
 		};
+
+		using enum End;
 
 		HoldingSocketImpl(const std::string& data, bool blocking, bool secure = false, End end = END_NOTHING):
 			_data(data),

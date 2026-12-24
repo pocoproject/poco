@@ -43,7 +43,7 @@ class Foundation_API BinaryReader
 	/// Use a BinaryWriter to create a stream suitable for a BinaryReader.
 {
 public:
-	enum StreamByteOrder
+	enum class StreamByteOrder
 	{
 		NATIVE_BYTE_ORDER        = 1,  /// the host's native byte-order
 		BIG_ENDIAN_BYTE_ORDER    = 2,  /// big-endian (network) byte-order
@@ -51,6 +51,8 @@ public:
 		LITTLE_ENDIAN_BYTE_ORDER = 3,  /// little-endian byte-order
 		UNSPECIFIED_BYTE_ORDER   = 4   /// unknown, byte-order will be determined by reading the byte-order mark
 	};
+
+	using enum StreamByteOrder;
 
 	static constexpr std::streamsize	DEFAULT_MAX_CSTR_LENGTH { 1024 };
 		/// The same as BinaryWriter::DEFAULT_MAX_CSTR_LENGTH, so that readCString()

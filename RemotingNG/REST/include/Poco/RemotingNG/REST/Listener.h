@@ -37,11 +37,13 @@ class RemotingNGREST_API Listener: public Poco::RemotingNG::Listener
 public:
 	using Ptr = Poco::AutoPtr<Listener>;
 
-	enum Protocol
+	enum class Protocol
 	{
 		PROTO_HTTP,
 		PROTO_HTTPS
 	};
+
+	using enum Protocol;
 
 	Listener(const std::string& endPoint, Protocol proto);
 		/// Creates a Listener for the given endpoint,

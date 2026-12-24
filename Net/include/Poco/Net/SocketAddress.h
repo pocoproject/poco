@@ -244,7 +244,7 @@ private:
 //
 inline int SocketAddress::af() const
 {
-	return _family;
+	return static_cast<int>(_family);
 }
 
 

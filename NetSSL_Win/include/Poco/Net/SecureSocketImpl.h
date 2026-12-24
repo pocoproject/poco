@@ -54,11 +54,13 @@ class NetSSL_Win_API SecureSocketImpl
 	/// The SocketImpl for SecureStreamSocket.
 {
 public:
-	enum Mode
+	enum class Mode
 	{
 		MODE_CLIENT,
 		MODE_SERVER
 	};
+
+	using enum Mode;
 
 	SecureSocketImpl(Poco::AutoPtr<SocketImpl> pSocketImpl, Context::Ptr pContext);
 		/// Creates the SecureSocketImpl.

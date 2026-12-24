@@ -21,12 +21,14 @@
 class FileChannelTest: public CppUnit::TestCase
 {
 public:
-	enum TimeRotation
+	enum class TimeRotation
 	{
 		DAY_HOUR_MIN = 0,
 		HOUR_MIN,
 		MIN
 	};
+
+	using enum TimeRotation;
 
 	FileChannelTest(const std::string& name);
 	~FileChannelTest() override;

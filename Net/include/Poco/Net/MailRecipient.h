@@ -33,12 +33,14 @@ class Net_API MailRecipient
 	/// real name.
 {
 public:
-	enum RecipientType
+	enum class RecipientType
 	{
 		PRIMARY_RECIPIENT,
 		CC_RECIPIENT,
 		BCC_RECIPIENT
 	};
+
+	using enum RecipientType;
 
 	MailRecipient();
 		/// Creates an empty MailRecipient.

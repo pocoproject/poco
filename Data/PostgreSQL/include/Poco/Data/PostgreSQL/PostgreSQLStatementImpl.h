@@ -80,12 +80,14 @@ protected:
 		/// Returns the concrete binder used by the statement.
 
 private:
-	enum NextState
+	enum class NextState
 	{
 		NEXT_DONTKNOW,
 		NEXT_TRUE,
 		NEXT_FALSE
 	};
+
+	using enum NextState;
 
 	StatementExecutor _statementExecutor;
 	Binder::Ptr       _pBinder;

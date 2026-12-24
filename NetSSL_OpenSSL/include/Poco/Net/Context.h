@@ -62,13 +62,15 @@ class NetSSL_API Context: public Poco::RefCountedObject
 public:
 	using Ptr = Poco::AutoPtr<Context>;
 
-	enum Usage
+	enum class Usage
 	{
 		TLS_CLIENT_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 		TLS_SERVER_USE      /// Context is used by a server for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 	};
 
-	enum VerificationMode
+	using enum Usage;
+
+	enum class VerificationMode
 	{
 		VERIFY_NONE    = SSL_VERIFY_NONE,
 			/// Server: The server will not send a client certificate
@@ -115,6 +117,8 @@ public:
 			/// Client: Same as VERIFY_RELAXED.
 	};
 
+	using enum VerificationMode;
+
 	enum Protocols
 	{
 		PROTO_SSLV2   = 0x01,
@@ -125,7 +129,7 @@ public:
 		PROTO_TLSV1_3 = 0x20
 	};
 
-	enum SecurityLevel
+	enum class SecurityLevel
 	{
 		SECURITY_LEVEL_DEFAULT  = -1,
 			/// The security level that OpenSSL and its configuration
@@ -138,13 +142,15 @@ public:
 		SECURITY_LEVEL_256_BITS = 5
 	};
 
+	using enum SecurityLevel;
+
 	static constexpr const char* DEFAULT_CIPHER_LIST = "ALL:!aNULL:!LOW:!EXP:!MD5:!3DES:!IDEA:@STRENGTH";
 		/// The default cipher list excludes the cipher suites without
 		/// authentication (anonymous DH and ECDH), which accept a server
 		/// without a certificate, and those using 3DES or IDEA. It applies
 		/// only to TLS 1.2 and earlier.
 
-	enum KeyDHGroup
+	enum class KeyDHGroup
 	{
 		// MODP
 		//KEY_DH_GROUP_768  = 1,  // (768-bit)
@@ -158,6 +164,8 @@ public:
 		//KEY_DH_GROUP_384 = 20, // (384-bit random)
 		//KEY_DH_GROUP_521 = 21  // (521-bit random)
 	};
+
+	using enum KeyDHGroup;
 
 	struct NetSSL_API Params
 	{

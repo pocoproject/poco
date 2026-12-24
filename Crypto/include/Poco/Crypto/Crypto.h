@@ -45,7 +45,7 @@
 #endif
 
 
-enum RSAPaddingMode
+enum class RSAPaddingMode
 	/// The padding mode used for RSA public key encryption.
 {
 	RSA_PADDING_PKCS1,
@@ -60,6 +60,8 @@ enum RSAPaddingMode
 		/// sound padding modes in the application code. Encrypting user data directly with RSA
 		/// is insecure.
 };
+
+using enum RSAPaddingMode;
 
 
 //

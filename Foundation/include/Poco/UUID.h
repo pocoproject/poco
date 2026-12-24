@@ -46,7 +46,7 @@ class Foundation_API UUID
 	/// To generate a UUID, see UUIDGenerator.
 {
 public:
-	enum Version
+	enum class Version
 	{
 		UUID_TIME_BASED      = 0x01,
 		UUID_DCE_UID         = 0x02,
@@ -56,6 +56,8 @@ public:
 		UUID_TIME_BASED_V6   = 0x06,
 		UUID_TIME_BASED_V7   = 0x07
 	};
+
+	using enum Version;
 
 	UUID();
 		/// Creates a nil (all zero) UUID.

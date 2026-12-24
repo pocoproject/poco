@@ -164,7 +164,7 @@ bool SessionImpl::isConnected() const
 void SessionImpl::setCursorUse(const std::string&, const Poco::Any& value)
 {
 	poco_check_ptr (_db.handle());
-	int cursorUse = static_cast<int>(Poco::AnyCast<CursorUse>(value));
+	const auto cursorUse = Poco::AnyCast<CursorUse>(value);
 	int rc = 0;
 	switch (cursorUse)
 	{
@@ -178,11 +178,11 @@ void SessionImpl::setCursorUse(const std::string&, const Poco::Any& value)
 		rc = Poco::Data::ODBC::SQLSetConnectAttr(_db, SQL_ATTR_ODBC_CURSORS, (SQLPOINTER)SQL_CUR_USE_DRIVER, SQL_IS_INTEGER);
 		break;
 	default:
-		throw Poco::InvalidArgumentException(Poco::format("SessionImpl::setCursorUse(%d)", cursorUse));
+		throw Poco::InvalidArgumentException(Poco::format("SessionImpl::setCursorUse(%d)", static_cast<int>(cursorUse)));
 	}
 	if (Utility::isError(rc))
 	{
-		throw Poco::Data::ODBC::HandleException<SQLHDBC, SQL_HANDLE_DBC>(_db, Poco::format("SessionImpl::setCursorUse(%d)", cursorUse));
+		throw Poco::Data::ODBC::HandleException<SQLHDBC, SQL_HANDLE_DBC>(_db, Poco::format("SessionImpl::setCursorUse(%d)", static_cast<int>(cursorUse)));
 	}
 }
 

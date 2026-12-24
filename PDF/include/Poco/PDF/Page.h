@@ -44,7 +44,7 @@ public:
 	using TextAnnotationContainer = std::map<std::string, TextAnnotation>;
 	using LinkAnnotationContainer = std::map<std::string, LinkAnnotation>;
 
-	enum Size
+	enum class Size
 	{
 		PAGE_SIZE_LETTER = 0,
 			/// 8½ x 11 (Inches), 612 x 792 px
@@ -72,7 +72,9 @@ public:
 			/// 4.125 x 9.5 (Inches) 297x 684 px
 	};	
 
-	enum Orientation
+	using enum Size;
+
+	enum class Orientation
 	{
 		ORIENTATION_PORTRAIT = 0,
 			// Portrait orientation.
@@ -80,7 +82,9 @@ public:
 			// Landscape orientation.
 	};
 
-	enum RenderMode
+	using enum Orientation;
+
+	enum class RenderMode
 	{
 		RENDER_FILL = 0,
 		RENDER_STROKE,
@@ -93,7 +97,9 @@ public:
 		RENDER_RENDERING_MODE_EOF
 	};	
 
-	enum ColorSpace
+	using enum RenderMode;
+
+	enum class ColorSpace
 	{
 		CS_DEVICE_GRAY = 0,
 		CS_DEVICE_RGB,
@@ -109,7 +115,9 @@ public:
 		CS_EOF
 	};
 
-	enum TransitionStyle
+	using enum ColorSpace;
+
+	enum class TransitionStyle
 	{
 		TS_WIPE_RIGHT = 0,
 		TS_WIPE_UP,
@@ -130,7 +138,9 @@ public:
 		TS_REPLACE
 	};
 
-	enum TextAlignment
+	using enum TransitionStyle;
+
+	enum class TextAlignment
 	{
 		TEXT_ALIGN_LEFT = 0,
 			/// The text is aligned to left.
@@ -141,6 +151,8 @@ public:
 		TEXT_ALIGN_JUSTIFY
 			/// Add spaces between the words to justify both left and right side.
 	};	
+
+	using enum TextAlignment;
 
 	Page(Document* pDocument,
 		const HPDF_Page& page,

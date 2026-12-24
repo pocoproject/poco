@@ -38,7 +38,7 @@ RSAKey::RSAKey(const PKCS12Container& cont):
 
 
 RSAKey::RSAKey(KeyLength keyLength, Exponent exp):
-	KeyPair(new RSAKeyImpl(keyLength, (exp == EXP_LARGE) ? RSA_F4 : RSA_3))
+	KeyPair(new RSAKeyImpl(static_cast<int>(keyLength), (exp == EXP_LARGE) ? RSA_F4 : RSA_3))
 {
 }
 

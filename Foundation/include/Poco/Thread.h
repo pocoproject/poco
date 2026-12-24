@@ -55,7 +55,7 @@ public:
 
 	using ThreadImpl::Callable;
 
-	enum Priority
+	enum class Priority
 		/// Thread priorities.
 	{
 		PRIO_LOWEST  = PRIO_LOWEST_IMPL, /// The lowest thread priority.
@@ -64,6 +64,8 @@ public:
 		PRIO_HIGH    = PRIO_HIGH_IMPL,   /// A higher than normal thread priority.
 		PRIO_HIGHEST = PRIO_HIGHEST_IMPL /// The highest thread priority.
 	};
+
+	using enum Priority;
 
 	enum Policy
 	{

@@ -91,11 +91,13 @@ public:
 	static const std::string WSUPREFIX;
 	static const std::string WSUNAMESPACE;
 
-	enum SOAPVersion
+	enum class SOAPVersion
 	{
 		SOAP_1_1 = 11,
 		SOAP_1_2 = 12
 	};
+
+	using enum SOAPVersion;
 
 	static constexpr std::size_t MIN_MTOM_SIZE = 64;
 

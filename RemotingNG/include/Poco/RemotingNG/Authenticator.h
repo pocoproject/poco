@@ -31,7 +31,7 @@ class RemotingNG_API AuthenticateResult
 	/// The result of an (intermediate) authenticate request.
 {
 public:
-	enum State
+	enum class State: Poco::UInt8
 	{
 		AUTH_DONE     = 0x01,
 			/// Authentication completed successfully.
@@ -42,6 +42,8 @@ public:
 		AUTH_FAILED   = 0x80
 			/// Authentication failed.
 	};
+
+	using enum State;
 	
 	AuthenticateResult();
 		/// Creates an empty AuthenticateResult with state AUTH_FAILED

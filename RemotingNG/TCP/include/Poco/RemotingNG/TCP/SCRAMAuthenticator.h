@@ -94,12 +94,14 @@ protected:
 	[[nodiscard]] Poco::UInt32 newConversationID();
 		/// Generates a new Conversation ID.
 
-	enum State
+	enum class State
 	{
 		STATE_INIT,
 		STATE_START,
 		STATE_CLIENT_AUTH
 	};
+
+	using enum State;
 
 	struct Conversation
 	{

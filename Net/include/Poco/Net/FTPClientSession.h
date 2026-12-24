@@ -51,11 +51,13 @@ public:
 		FTP_PORT = 21
 	};
 
-	enum FileType
+	enum class FileType
 	{
 		TYPE_TEXT,  /// TYPE A (ASCII)
 		TYPE_BINARY /// TYPE I (Image/binary data)
 	};
+
+	using enum FileType;
 
 	FTPClientSession(Poco::UInt16 activeDataPort = 0);
 		/// Creates an FTPClientSession.

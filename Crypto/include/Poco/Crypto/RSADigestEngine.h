@@ -44,11 +44,13 @@ class Crypto_API RSADigestEngine: public Poco::DigestEngine
 	/// hash with the actual hash of the data.
 {
 public:
-	enum DigestType
+	enum class DigestType
 	{
 		DIGEST_MD5,
 		DIGEST_SHA1
 	};
+
+	using enum DigestType;
 
 	//[[deprecated]] RSADigestEngine(const RSAKey& key, DigestType digestType = DIGEST_SHA1);
 	RSADigestEngine(const RSAKey& key, DigestType digestType = DIGEST_SHA1);

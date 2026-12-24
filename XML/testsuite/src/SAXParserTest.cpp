@@ -137,11 +137,13 @@ const Locator* ElemThrowingHandler::locator() const
 class ThrowingHandler: public DefaultHandler
 {
 public:
-	enum Kind
+	enum class Kind
 	{
 		THROW_STD,
 		THROW_XML
 	};
+
+	using enum Kind;
 
 	ThrowingHandler(Kind kind): _kind(kind)
 	{

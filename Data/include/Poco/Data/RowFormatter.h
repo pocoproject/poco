@@ -75,11 +75,13 @@ public:
 
 	static constexpr int INVALID_ROW_COUNT = -1;
 
-	enum Mode
+	enum class Mode
 	{
 		FORMAT_PROGRESSIVE,
 		FORMAT_BULK
 	};
+
+	using enum Mode;
 
 	RowFormatter(const std::string& prefix = "",
 		const std::string& postfix = "",

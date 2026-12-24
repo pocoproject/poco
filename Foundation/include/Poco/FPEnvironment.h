@@ -49,13 +49,15 @@ class Foundation_API FPEnvironment: private FPEnvironmentImpl
 	/// of a floating-point number.
 {
 public:
-	enum RoundingMode
+	enum class RoundingMode
 	{
 		FP_ROUND_DOWNWARD   = FP_ROUND_DOWNWARD_IMPL,
 		FP_ROUND_UPWARD     = FP_ROUND_UPWARD_IMPL,
 		FP_ROUND_TONEAREST  = FP_ROUND_TONEAREST_IMPL,
 		FP_ROUND_TOWARDZERO = FP_ROUND_TOWARDZERO_IMPL
 	};
+
+	using enum RoundingMode;
 
 	enum Flag
 	{

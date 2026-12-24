@@ -43,7 +43,7 @@ public:
 		SMTP_PORT = 25
 	};
 
-	enum LoginMethod
+	enum class LoginMethod
 	{
 		AUTH_NONE,
 		AUTH_CRAM_MD5,
@@ -53,6 +53,8 @@ public:
 		AUTH_XOAUTH2,
 		AUTH_NTLM
 	};
+
+	using enum LoginMethod;
 
 	explicit SMTPClientSession(const StreamSocket& socket);
 		/// Creates the SMTPClientSession using

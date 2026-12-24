@@ -51,6 +51,7 @@ public:
 	void testAuthenticatedGoodCredentials();
 	void testAuthenticatedNoCredentials();
 	void testAuthenticatedBadCredentials();
+	void testAuthenticationReplyState();
 	void testAuthenticatedUpdatedCredentials();
 	void testAuthenticatedGoodSCRAMCredentials();
 	void testAuthenticatedNoSCRAMCredentials();

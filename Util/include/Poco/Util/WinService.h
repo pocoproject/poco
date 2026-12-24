@@ -39,20 +39,24 @@ class Util_API WinService
 	/// This class is only available on Windows platforms.
 {
 public:
-	enum Startup
+	enum class Startup
 	{
 		SVC_AUTO_START,
 		SVC_MANUAL_START,
 		SVC_DISABLED
 	};
 
-	enum FailureActionType
+	using enum Startup;
+
+	enum class FailureActionType
 	{
 		SVC_NONE,
 		SVC_REBOOT,
 		SVC_RESTART,
 		SVC_RUN_COMMAND
 	};
+
+	using enum FailureActionType;
 
 	struct FailureAction
 	{

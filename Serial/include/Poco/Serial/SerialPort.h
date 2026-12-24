@@ -58,11 +58,13 @@ class Serial_API SerialPort: private SerialPortImpl
 	/// blocked read does not delay a write.
 {
 public:
-	enum FlowControl
+	enum class FlowControl
 	{
 		FLOW_NONE,   /// No flow control
 		FLOW_RTSCTS  /// Hardware (RTS/CTS) flow control
 	};
+
+	using enum FlowControl;
 
 	static constexpr std::size_t DEFAULT_BUFFER_SIZE = 4096;
 		/// Default size for the internal buffer.

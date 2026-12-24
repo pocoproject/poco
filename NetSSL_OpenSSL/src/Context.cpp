@@ -185,9 +185,9 @@ void Context::init(const Params& params)
 		}
 
 		if (isForServerUse())
-			SSL_CTX_set_verify(_pSSLContext, params.verificationMode, &SSLManager::verifyServerCallback);
+			SSL_CTX_set_verify(_pSSLContext, static_cast<int>(params.verificationMode), &SSLManager::verifyServerCallback);
 		else
-			SSL_CTX_set_verify(_pSSLContext, params.verificationMode, &SSLManager::verifyClientCallback);
+			SSL_CTX_set_verify(_pSSLContext, static_cast<int>(params.verificationMode), &SSLManager::verifyClientCallback);
 
 		if (!params.cipherSuites.empty())
 		{

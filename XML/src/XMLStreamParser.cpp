@@ -84,7 +84,7 @@ static constexpr const char* parserEventStrings[] =
 
 std::ostream& operator << (std::ostream& os, XMLStreamParser::EventType e)
 {
-	return os << parserEventStrings[e];
+	return os << parserEventStrings[static_cast<int>(e)];
 }
 
 
@@ -316,14 +316,14 @@ bool XMLStreamParser::attributePresent(const QName& qn) const
 void XMLStreamParser::nextExpect(EventType e)
 {
 	if (next() != e)
-		throw XMLStreamParserException(*this, std::string(parserEventStrings[e]) + " expected");
+		throw XMLStreamParserException(*this, std::string(parserEventStrings[static_cast<int>(e)]) + " expected");
 }
 
 
 void XMLStreamParser::nextExpect(EventType e, const std::string& ns, const std::string& n)
 {
 	if (next() != e || namespaceURI() != ns || localName() != n)
-		throw XMLStreamParserException(*this, std::string(parserEventStrings[e]) + " '" + QName(ns, n).toString() + "' expected");
+		throw XMLStreamParserException(*this, std::string(parserEventStrings[static_cast<int>(e)]) + " '" + QName(ns, n).toString() + "' expected");
 }
 
 

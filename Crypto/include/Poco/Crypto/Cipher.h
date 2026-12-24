@@ -92,7 +92,7 @@ public:
 	using Ptr = Poco::AutoPtr<Cipher>;
 	using ByteVec = std::vector<unsigned char>;
 
-	enum Encoding
+	enum class Encoding
 		/// Transport encoding to use for encryptString() and decryptString().
 	{
 		ENC_NONE         = 0x00, /// Plain binary output
@@ -101,6 +101,8 @@ public:
 		ENC_BASE64_NO_LF = 0x81, /// Base64-encoded output, no linefeeds
 		ENC_BINHEX_NO_LF = 0x82  /// BinHex-encoded output, no linefeeds
 	};
+
+	using enum Encoding;
 
 	~Cipher() override;
 		/// Destroys the Cipher.

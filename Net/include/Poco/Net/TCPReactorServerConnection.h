@@ -341,12 +341,14 @@ private:
 		CLOSE             /// the connection closes at once
 	};
 
-	enum ReadResult
+	enum class ReadResult
 	{
 		READ_DATA,    /// data was read; while suspended or held it is kept apart
 		READ_NOTHING, /// nothing to read at the moment
 		READ_CLOSED   /// the connection is closed, or only what it keeps is left
 	};
+
+	using enum ReadResult;
 
 	struct DataBlock
 		/// A part of kept output. data holds arbitrary bytes, not only text;

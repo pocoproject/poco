@@ -62,7 +62,7 @@ protected:
 	[[nodiscard]] int readOne();
 
 private:
-	enum State
+	enum class State
 	{
 		ST_DATA,
 		ST_CR,
@@ -73,6 +73,8 @@ private:
 		ST_CR_LF_DOT_CR,
 		ST_CR_LF_DOT_CR_LF
 	};
+
+	using enum State;
 
 	std::istream* _pIstr;
 	std::ostream* _pOstr;

@@ -54,7 +54,7 @@ void NetworkInterfaceTest::testMap()
 
 			NetworkInterface::MACAddress mac(it->second.macAddress());
 			if (!mac.empty() && (it->second.type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
-				std::cout << "MAC Address: (" << it->second.type() << ") " << mac << std::endl;
+				std::cout << "MAC Address: (" << static_cast<int>(it->second.type()) << ") " << mac << std::endl;
 
 			typedef NetworkInterface::AddressList List;
 			const List& ipList = it->second.addressList();
@@ -101,7 +101,7 @@ void NetworkInterfaceTest::testList()
 
 			NetworkInterface::MACAddress mac(it->macAddress());
 			if (!mac.empty() && (it->type() != NetworkInterface::NI_TYPE_SOFTWARE_LOOPBACK))
-				std::cout << "MAC Address: (" << it->type() << ") " << mac << std::endl;
+				std::cout << "MAC Address: (" << static_cast<int>(it->type()) << ") " << mac << std::endl;
 
 			typedef NetworkInterface::AddressList AddrList;
 			const AddrList& ipList = it->addressList();

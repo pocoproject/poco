@@ -359,7 +359,7 @@ private:
 	);
 #endif
 
-	enum Allocation : unsigned char
+	enum class Allocation : unsigned char
 	{
 		POCO_ANY_EMPTY = 0,
 		POCO_ANY_LOCAL = 1,
@@ -391,7 +391,7 @@ private:
 		/// Selects the Allocation in the tag byte.
 
 	static_assert((ALLOCATION_MASK & (LEAF_FLAG | NOTHROW_CLONE_FLAG | DESTRUCTION_FLAG)) == 0 &&
-		(Allocation::POCO_ANY_EXTERNAL & ~ALLOCATION_MASK) == 0, "the flags and the Allocation overlap in the tag byte");
+		(static_cast<unsigned char>(Allocation::POCO_ANY_EXTERNAL) & ~ALLOCATION_MASK) == 0, "the flags and the Allocation overlap in the tag byte");
 
 	template <typename T, typename V>
 	[[nodiscard]] static constexpr unsigned char leafFlag()
@@ -443,7 +443,7 @@ private:
 
 	void setAllocation(Allocation alloc, unsigned char flags = 0, unsigned char typeId = Impl::TYPE_ID_OTHER)
 	{
-		holder[TAG_BYTE] = static_cast<unsigned char>(alloc | flags);
+		holder[TAG_BYTE] = static_cast<unsigned char>(static_cast<unsigned char>(alloc) | flags);
 		holder[TYPE_ID_BYTE] = typeId;
 	}
 

@@ -52,12 +52,14 @@ class Net_API SocketImpl: public Poco::RefCountedObject
 	/// You should not create any instances of this class.
 {
 public:
-	enum Type
+	enum class Type
 	{
 		SOCKET_TYPE_STREAM = SOCK_STREAM,
 		SOCKET_TYPE_DATAGRAM = SOCK_DGRAM,
 		SOCKET_TYPE_RAW = SOCK_RAW
 	};
+
+	using enum Type;
 
 	enum SelectMode
 	{

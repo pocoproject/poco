@@ -331,7 +331,7 @@ std::string X509Certificate::commonName() const
 std::string X509Certificate::issuerName(NID nid) const
 {
 	if (auto issuer = X509_get_issuer_name(checkedCertificate()))
-		return nameEntryText(issuer, nid);
+		return nameEntryText(issuer, static_cast<int>(nid));
 	return std::string();
 }
 
@@ -339,7 +339,7 @@ std::string X509Certificate::issuerName(NID nid) const
 std::string X509Certificate::subjectName(NID nid) const
 {
 	if (auto subj = X509_get_subject_name(checkedCertificate()))
-		return nameEntryText(subj, nid);
+		return nameEntryText(subj, static_cast<int>(nid));
 	return std::string();
 }
 

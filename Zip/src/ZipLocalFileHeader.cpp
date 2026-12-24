@@ -165,7 +165,7 @@ void ZipLocalFileHeader::parse(std::istream& inp, bool assumeHeaderRead)
     if (inp.gcount() != static_cast<std::streamsize>(FULLHEADER_SIZE) - ZipCommon::HEADER_SIZE)
         throw Poco::IOException("Failed to read local file header");
     const int hostSystem = static_cast<unsigned char>(_rawHeader[VERSION_POS + 1]);
-    if (hostSystem >= ZipCommon::HS_UNUSED)
+    if (hostSystem >= static_cast<int>(ZipCommon::HS_UNUSED))
         throw ZipException(Poco::format("Unsupported host system (%d)", hostSystem));
     const int version = static_cast<unsigned char>(_rawHeader[VERSION_POS]);
     if (version / 10 > 4) // ZIP64 needs version 4.5

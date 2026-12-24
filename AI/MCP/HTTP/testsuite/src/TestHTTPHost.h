@@ -54,13 +54,15 @@ class TestHTTPHost
 	/// Serves a Poco::AI::MCP::Server over HTTP on an ephemeral 127.0.0.1 port.
 {
 public:
-	enum ReplyMode
+	enum class ReplyMode
 	{
 		REPLY_JSON,         /// One JSON object per request
 		REPLY_EVENT_STREAM  /// An event stream per request
 	};
 
-	enum Fault
+	using enum ReplyMode;
+
+	enum class Fault
 	{
 		FAULT_NONE,
 		FAULT_CUT_STREAM,       /// An event stream that ends before the reply
@@ -94,6 +96,8 @@ public:
 		FAULT_BROKEN_EVENT,     /// Sends an event stream with a message that cannot be parsed, and keeps it open
 		FAULT_FORBIDDEN         /// Answers 403 with an error for the request, and no challenge
 	};
+
+	using enum Fault;
 
 	using Interceptor = std::function<bool (Poco::Net::HTTPServerRequest&, Poco::Net::HTTPServerResponse&)>;
 		/// Gets a request before its body is read. Returns true if it has

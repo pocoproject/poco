@@ -60,7 +60,7 @@ public:
 	static const std::string DATABASE_NAME;
 
 protected:
-	enum TextState
+	enum class TextState
 	{
 		TEXT_PARAGRAPH,
 		TEXT_LIST,
@@ -68,6 +68,8 @@ protected:
 		TEXT_LITERAL,
 		TEXT_WHITESPACE
 	};
+
+	using enum TextState;
 
 	struct Page
 	{

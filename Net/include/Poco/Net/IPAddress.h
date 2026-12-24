@@ -419,7 +419,7 @@ inline const void* IPAddress::addr() const
 
 inline int IPAddress::af() const
 {
-	return _family;
+	return static_cast<int>(_family);
 }
 
 

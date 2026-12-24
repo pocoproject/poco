@@ -62,7 +62,7 @@ class MongoDB_API ReadPreference
 	/// several threads, a copy included, is not safe, as for a Document.
 {
 public:
-	enum Mode
+	enum class Mode
 		/// Read preference mode enumeration
 	{
 		Primary,              /// Read from primary only
@@ -71,6 +71,8 @@ public:
 		SecondaryPreferred,   /// Read from secondary, fallback to primary
 		Nearest               /// Read from a member with a low round-trip time
 	};
+
+	using enum Mode;
 
 	static constexpr Poco::Int64 NO_MAX_STALENESS = -1;
 		/// Constant indicating no max staleness constraint
