@@ -105,10 +105,9 @@ void FormattingChannel::log(const Message& msg)
 {
 	// The formatter and the channel are loaded as one pair and kept for
 	// the time of the reader: a thread that logs takes no mutex and counts
-	// no reference. Within the reader of a Logger, this one costs next to
-	// nothing.
+	// no reference. Within the reader of a Logger, this one costs little.
 	DeferredRelease::Reader reader;
-	Parts& parts = *_pCurrentParts.load();
+	Parts& parts = *reader.load(_pCurrentParts);
 	if (parts.pChannel)
 	{
 		if (parts.pFormatter)
@@ -128,7 +127,7 @@ void FormattingChannel::log(const Message& msg)
 void FormattingChannel::log(Message&& msg)
 {
 	DeferredRelease::Reader reader;
-	Parts& parts = *_pCurrentParts.load();
+	Parts& parts = *reader.load(_pCurrentParts);
 	if (parts.pChannel != nullptr)
 	{
 		if (parts.pFormatter != nullptr)

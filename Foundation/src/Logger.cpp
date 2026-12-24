@@ -35,7 +35,6 @@ Logger::ExitGuard::~ExitGuard()
 {
 	try
 	{
-		[[maybe_unused]] bool wait = true;
 		for (const bool all: {false, true})
 		{
 			std::vector<DeferredRelease::Ptr> detached = detachChannels(all);
@@ -44,7 +43,7 @@ Logger::ExitGuard::~ExitGuard()
 			// threads, maybe in the middle of a message.
 			detached.clear();
 #else
-			wait = DeferredRelease::releaseAtExit(detached, wait);
+			DeferredRelease::releaseAtExit(detached);
 #endif
 		}
 	}
@@ -121,7 +120,7 @@ void Logger::logImpl(M&& msg)
 		// The channel is kept for the time of the reader: a thread that
 		// logs takes no mutex and counts no reference.
 		DeferredRelease::Reader reader;
-		Channel* pChannel = _pCurrentChannel.load();
+		Channel* pChannel = reader.load(_pCurrentChannel);
 		if (pChannel)
 		{
 			pChannel->log(std::forward<M>(msg));
@@ -133,7 +132,7 @@ void Logger::logImpl(M&& msg)
 void Logger::logToChannel(Message&& msg)
 {
 	DeferredRelease::Reader reader;
-	Channel* pChannel = _pCurrentChannel.load();
+	Channel* pChannel = reader.load(_pCurrentChannel);
 	if (pChannel)
 	{
 		pChannel->log(std::move(msg));

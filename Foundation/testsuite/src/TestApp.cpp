@@ -699,6 +699,135 @@ void logAsyncToLogger(const std::string& path, int count)
 }
 
 
+void logAsyncWhileStuck(const std::string& path, int count)
+	/// Does the same as logAsync(), and returns while three other threads are
+	/// in the middle of messages:
+	///   - Those of the first two have passed a FormattingChannel, and get
+	///     through only when the last loggers let go of their channels at exit.
+	///     The second FormattingChannel has let go of the channel behind it
+	///     before. The channels of both messages write another line "released" if
+	///     they are destroyed.
+	///   - That of the third one is in front of the AsyncChannel, whose logger is
+	///     one of the last. It gets through a little later.
+{
+	constexpr long WHILE = 200;
+
+	struct Shared
+	{
+		Poco::Event arrived;
+		Poco::Event lastOnes{Poco::Event::EVENT_MANUALRESET};
+		std::vector<std::thread> threads;
+		std::vector<Poco::Channel::Ptr> loggers;
+	};
+	// Never destroyed: the threads use it at exit.
+	static Shared& shared = *new Shared;
+
+	logAsync(path, count, false);
+	for (const bool replaced: {false, true})
+	{
+		Poco::Logger& stuck = Poco::Logger::get(replaced ? "StuckReplaced" : "Stuck");
+		Poco::Channel::Ptr pFile = new Poco::FileChannel(path);
+		Poco::AutoPtr<Poco::FormattingChannel> pFormatting = new Poco::FormattingChannel(nullptr, new CallingChannel([]
+		{
+			shared.arrived.set();
+			shared.lastOnes.wait();
+		}, [pFile]() mutable
+		{
+			pFile->log(Poco::Message("TestApp", "released", Poco::Message::PRIO_INFORMATION));
+		}));
+		stuck.setChannel(pFormatting);
+		shared.threads.emplace_back([&stuck, replaced]
+		{
+			// Two ways through the logger and the FormattingChannel.
+			const Poco::Message message("TestApp", "message", Poco::Message::PRIO_INFORMATION);
+			if (replaced) stuck.information("message");
+			else stuck.log(message);
+		});
+		shared.arrived.wait();
+		if (replaced) pFormatting->setChannel(nullptr);
+	}
+
+	// The last loggers are those that something has a reference to.
+	Poco::Logger& root = Poco::Logger::root();
+	Poco::Logger& last = Poco::Logger::get("Last");
+	shared.loggers = {Poco::Channel::Ptr(&root, true), Poco::Channel::Ptr(&last, true)};
+	root.setChannel(new CallingChannel([pAsync = root.getChannel()]
+	{
+		shared.arrived.set();
+		shared.lastOnes.wait();
+		Poco::Thread::sleep(WHILE);
+	}, nullptr));
+	std::thread([&root] { root.information("message"); }).detach();
+	shared.arrived.wait();
+	last.setChannel(new CallingChannel(nullptr, []
+	{
+		shared.lastOnes.set();
+		for (auto& thread: shared.threads) thread.join();
+	}));
+}
+
+
+void logAsyncWhileReplacing(const std::string& path, int count)
+	/// Does the same as logAsync(), and returns while another thread goes on
+	/// replacing the channel of a logger. That is faster than destroying these
+	/// channels.
+{
+	constexpr int REPLACED = 5;
+
+	// Never destroyed: the thread uses it at exit.
+	static Poco::Event& replacing = *new Poco::Event;
+
+	logAsync(path, count, false);
+	std::thread([&logger = Poco::Logger::get("Replacing")]
+	{
+		while (true)
+		{
+			for (int i = 0; i < REPLACED; ++i) logger.setChannel(new CallingChannel(nullptr, [] { Poco::Thread::sleep(1); }));
+			replacing.set();
+			Poco::Thread::sleep(1);
+		}
+	}).detach();
+	replacing.wait();
+}
+
+
+void logAsyncAndDetachLate(const std::string& path, int count)
+	/// Does the same as logAsync(), but the background thread of another
+	/// AsyncChannel has the channel and lets go of it, through the logger, when
+	/// the last loggers let go of their channels at exit.
+{
+	struct Shared
+	{
+		Poco::Event lastOnes;
+		Poco::Event detached;
+		Poco::Channel::Ptr pLogger;
+	};
+	// Never destroyed: the thread uses it at exit.
+	static Shared& shared = *new Shared;
+
+	logAsync(path, count, false);
+	Poco::Logger& root = Poco::Logger::root();
+	Poco::Channel::Ptr pOther = new Poco::AsyncChannel(new CallingChannel([&root, pAsync = root.getChannel()]() mutable
+	{
+		shared.lastOnes.wait();
+		root.setChannel(std::move(pAsync));
+		root.setChannel(nullptr);
+		shared.detached.set();
+	}, nullptr));
+	root.setChannel(nullptr);
+	pOther->log(Poco::Message("TestApp", "message", Poco::Message::PRIO_INFORMATION));
+
+	// The last loggers are those that something has a reference to.
+	Poco::Logger& last = Poco::Logger::get("Last");
+	shared.pLogger = Poco::Channel::Ptr(&last, true);
+	last.setChannel(new CallingChannel(nullptr, [pOther]
+	{
+		shared.lastOnes.set();
+		shared.detached.wait();
+	}));
+}
+
+
 void logWhileExiting(const std::string& path)
 	/// Returns while another thread is in the middle of a message to the file
 	/// at path. The last line, "released", is written when the channel is
@@ -839,6 +968,21 @@ int main(int argc, char** argv)
 			Poco::Logger::get("Exiting").setChannel(new ExitingChannel);
 			Poco::Logger::get("Exiting").fatal("exit");
 			return 1;
+		}
+		else if (arg == "-log-async-stuck" && argc > 3)
+		{
+			logAsyncWhileStuck(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 0;
+		}
+		else if (arg == "-log-async-replacing" && argc > 3)
+		{
+			logAsyncWhileReplacing(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 0;
+		}
+		else if (arg == "-log-async-late" && argc > 3)
+		{
+			logAsyncAndDetachLate(argv[2], Poco::NumberParser::parse(argv[3]));
+			return 0;
 		}
 		else if (arg == "-log-while-exiting" && argc > 2)
 		{

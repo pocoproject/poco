@@ -1715,6 +1715,13 @@ void LoggerTest::testChannelsReleasedAtExit()
 	// Another thread that logs does not take over the release of a channel: the
 	// program would end before it is done.
 	doTestReleasedAtExit("-release-while-exiting", 1);
+
+	// Another thread that goes on replacing channels does not keep the program
+	// from ending.
+	doTestReleasedAtExit("-log-async-replacing", COUNT);
+
+	// A channel that a background thread lets go of at exit is released as well.
+	doTestReleasedAtExit("-log-async-late", COUNT);
 }
 
 
@@ -1723,6 +1730,17 @@ void LoggerTest::testMessageOnItsWayAtExit()
 	// The message of another thread gets to its channel before the channel
 	// is released.
 	doTestReleasedAtExit("-log-while-exiting", 1);
+}
+
+
+void LoggerTest::testMessageStuckAtExit()
+{
+	// If the messages of other threads do not get through in time, their
+	// channels are never destroyed, whether they were replaced before or not.
+	// All other channels are released, also one with a message that is on its
+	// way only for a while.
+	constexpr int COUNT = 100;
+	doTestReleasedAtExit("-log-async-stuck", COUNT);
 }
 
 
@@ -1830,6 +1848,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testBackgroundThread);
 	CppUnit_addTest(pSuite, LoggerTest, testChannelsReleasedAtExit);
 	CppUnit_addTest(pSuite, LoggerTest, testMessageOnItsWayAtExit);
+	CppUnit_addTest(pSuite, LoggerTest, testMessageStuckAtExit);
 
 	return pSuite;
 }
