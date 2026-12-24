@@ -1582,6 +1582,41 @@ void LoggerTest::testSetPropertyChannelGone()
 }
 
 
+void LoggerTest::testSetPropertyChannelLetGo()
+{
+	// setProperty() can be the last to have a reference to the channel that it
+	// attaches, if others let go of it meanwhile. The destructor of the channel
+	// may wait for a thread that asks for a logger. The many loggers keep the
+	// call busy for a while, but whether the others are fast enough is left to
+	// chance.
+	constexpr int ROUNDS = 20;
+	constexpr int LOGGERS = 5000;
+
+	const std::string name = "LoggerTest.ChannelLetGo";
+	const std::string others = "TestLogger.SetPropertyOther";
+	for (int i = 0; i < LOGGERS; ++i) (void) Logger::get(others + std::to_string(i));
+	Logger& logger = Logger::get("TestLogger.SetPropertyLetGo");
+
+	bool couldLog = true;
+	for (int round = 0; round < ROUNDS && couldLog; ++round)
+	{
+		auto pBystander = std::make_shared<Bystander>([] { (void) Logger::get("TestLogger.SetPropertyLetGo"); });
+		LoggingRegistry::defaultRegistry().registerChannel(name, new LastWordsChannel(pBystander));
+		Sender lettingGo([&logger, &name]
+		{
+			while (logger.getChannel() == nullptr) Thread::yield();
+			LoggingRegistry::defaultRegistry().unregisterChannel(name);
+			logger.setChannel(nullptr);
+		});
+		Logger::setProperty("TestLogger.SetPropertyLetGo", "channel", name);
+		lettingGo.join();
+		couldLog = pBystander->couldLog();
+	}
+	for (int i = 0; i < LOGGERS; ++i) Logger::destroy(others + std::to_string(i));
+	assertTrue (couldLog);
+}
+
+
 void LoggerTest::testReplacedAsyncChannelDeliversQueued()
 {
 	// An AsyncChannel that is replaced in a logger has delivered what was
@@ -1929,6 +1964,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownByChannel);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownByDestructor);
 	CppUnit_addTest(pSuite, LoggerTest, testSetPropertyChannelGone);
+	CppUnit_addTest(pSuite, LoggerTest, testSetPropertyChannelLetGo);
 	CppUnit_addTest(pSuite, LoggerTest, testReplacedAsyncChannelDeliversQueued);
 	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelBehindReplaced);
 	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelReplacedByItsTarget);

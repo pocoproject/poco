@@ -216,15 +216,16 @@ void Logger::setChannel(const std::string& name, Channel::Ptr pChannel)
 
 void Logger::setProperty(const std::string& loggerName, const std::string& propertyName, const std::string& value)
 {
-	// Channels that are replaced are let go of when the mutex is free again.
+	// Channels are let go of when the mutex is free again, the one that is
+	// attached as well: others may have let go of it meanwhile.
 	std::vector<DeferredRelease::Ptr> replaced;
+	Channel::Ptr pChannel;
 	{
 		Mutex::ScopedLock lock(mapMutex());
 
 		LoggerMap& map = loggerMap();
 		replaced.reserve(map.size());
 		std::string::size_type len = loggerName.length();
-		Channel::Ptr pChannel;
 		for (auto& p: map)
 		{
 			if (len == 0 || (p.first.compare(0, len, loggerName) == 0 && (p.first.length() == len || p.first[len] == '.')))
@@ -241,6 +242,7 @@ void Logger::setProperty(const std::string& loggerName, const std::string& prope
 			}
 		}
 	}
+	DeferredRelease::release(std::move(pChannel));
 	DeferredRelease::release(replaced);
 }
 
