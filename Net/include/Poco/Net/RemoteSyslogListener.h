@@ -76,6 +76,12 @@ class Net_API RemoteSyslogListener: public Poco::SplitterChannel
 	/// Every received log message is sent to the channels registered
 	/// with addChannel() or the "channel" property.
 	///
+	/// The threads that do so are background threads (see
+	/// Poco::Channel::BackgroundThread). If a FormattingChannel or a
+	/// Logger behind the listener replaces its channel while messages
+	/// arrive, the replaced channel, and with it an open file, may stay
+	/// until another thread of the program logs, or until it ends.
+	///
 	/// Poco::Message objects created by RemoteSyslogListener will have
 	/// the following named parameters:
 	///   - addr: IP address of the host/interface sending the message.
@@ -226,6 +232,10 @@ protected:
 		/// method, calls the one of its base class and adds its socket.
 
 private:
+	friend class RemoteTCPListener;
+	friend class SyslogParser;
+		/// Their threads are background threads of the listener.
+
 	void stop();
 		/// Stops and joins all threads.
 
