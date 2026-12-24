@@ -45,6 +45,7 @@ public:
 	void testChannelReplacesItself();
 	void testLogWhileThreadEnds();
 	void testShutdownDeliversQueued();
+	void testShutdownDeliversToLogger();
 	void testShutdownWithMessageOnItsWay();
 	void testShutdownWhileChannelIsReleased();
 	void testShutdownWithMessageStuck();

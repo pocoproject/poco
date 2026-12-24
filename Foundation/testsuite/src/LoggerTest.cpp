@@ -1332,6 +1332,25 @@ void LoggerTest::testShutdownDeliversQueued()
 }
 
 
+void LoggerTest::testShutdownDeliversToLogger()
+{
+	// A logger may be behind an AsyncChannel. It keeps its own channel until
+	// the messages in the queue have got there.
+	Logger& target = Logger::get("TestLogger.ShutdownTarget");
+	target.setLevel(Message::PRIO_INFORMATION);
+	auto pTarget = std::make_shared<Watch>();
+	target.setChannel(new WatchedChannel(pTarget));
+
+	Logger& logger = Logger::get("TestLogger.ShutdownToLogger");
+	logger.setLevel(Message::PRIO_INFORMATION);
+	logger.setChannel(new AsyncChannel(Channel::Ptr(&target, true)));
+	assertTrue (logMessages(logger, *pTarget));
+	const Found found = callWhileHeld(Logger::shutdown, *pTarget, *pTarget);
+	assertEqual (MESSAGES, found.messages);
+	assertTrue (found.destroyed);
+}
+
+
 void LoggerTest::testShutdownWithMessageOnItsWay()
 {
 	// The same if another thread is in the middle of a message, in whatever
@@ -1686,6 +1705,9 @@ void LoggerTest::testChannelsReleasedAtExit()
 	// Also if the logger has let go of the channels before.
 	doTestReleasedAtExit("-log-async-replaced", COUNT);
 
+	// Also if a logger is behind the AsyncChannel.
+	doTestReleasedAtExit("-log-async-logger", COUNT);
+
 	// Also if a channel of another logger ends the program: its message does
 	// not get through.
 	doTestReleasedAtExit("-log-async-exit", COUNT);
@@ -1794,6 +1816,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testChannelReplacesItself);
 	CppUnit_addTest(pSuite, LoggerTest, testLogWhileThreadEnds);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownDeliversQueued);
+	CppUnit_addTest(pSuite, LoggerTest, testShutdownDeliversToLogger);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownWithMessageOnItsWay);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownWhileChannelIsReleased);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownWithMessageStuck);
