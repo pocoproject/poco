@@ -12,16 +12,8 @@
 #include "ApacheServerRequest.h"
 #include "ApacheStream.h"
 #include "ApacheConnector.h"
-#include "Poco/Net/HTTPCookie.h"
-#include "Poco/File.h"
-#include "Poco/Exception.h"
-#include <fstream>
-#include <vector>
-
-
-using Poco::File;
-using Poco::OpenFileException;
-using Poco::Net::HTTPCookie;
+#include <iomanip>
+#include <sstream>
 
 
 ApacheServerResponse::ApacheServerResponse(ApacheServerRequest* pRequest):
@@ -29,7 +21,6 @@ ApacheServerResponse::ApacheServerResponse(ApacheServerRequest* pRequest):
 	_pApacheRequest(pRequest->_pApacheRequest)
 {
 	setVersion(pRequest->getVersion());
-	setKeepAlive(pRequest->getKeepAlive());
 
 	pRequest->setResponse(this);
 }
@@ -50,14 +41,8 @@ void ApacheServerResponse::initApacheOutputStream()
 	int statusCode = static_cast<std::underlying_type<Poco::Net::HTTPResponse::HTTPStatus>::type>(getStatus());
 	_pApacheRequest->setStatus(statusCode);
 
-	std::vector<HTTPCookie> cookies;
-	getCookies(cookies);
-
-	std::size_t cnt = cookies.size();
-	for (int c = 0; c < cnt; c++)
-	{
-		_pApacheRequest->addHeader("Set-Cookie", cookies[c].toString());
-	}
+	// Apache selects the transfer encoding and encodes the body.
+	setChunkedTransferEncoding(false);
 
 	for (Poco::Net::NameValueCollection::ConstIterator it = begin(); it != end(); ++it)
 	{
@@ -78,6 +63,9 @@ std::ostream& ApacheServerResponse::send()
 {
 	poco_assert (!_pStream);
 
+	// Apache does not check a large body against a length that the handler has set.
+	if (hasContentLength()) setKeepAlive(false);
+
 	initApacheOutputStream();
 
 	return *_pStream;
@@ -88,11 +76,13 @@ void ApacheServerResponse::sendFile(const std::string& path, const std::string& 
 {
 	poco_assert (!_pStream);
 
+	// If this fails, the handler can still send another response.
+	apr_file_t* pFile = _pApacheRequest->openFile(path);
+
 	initApacheOutputStream();
 
-	File f(path);
-	if (_pApacheRequest->sendFile(path, static_cast<unsigned int>(f.getSize()), mediaType) != 0)
-		throw OpenFileException(path);
+	_pApacheRequest->sendFile(pFile, mediaType);
+	_complete = true;
 }
 
 
@@ -100,9 +90,14 @@ void ApacheServerResponse::sendBuffer(const void* pBuffer, std::size_t length)
 {
 	poco_assert (!_pStream);
 
+	// setContentLength() replaces only the first header, and the handler may have added more.
+	erase(CONTENT_LENGTH);
+	setContentLength(static_cast<std::streamsize>(length));
+
 	initApacheOutputStream();
 
 	_pStream->write(static_cast<const char*>(pBuffer), static_cast<std::streamsize>(length));
+	_complete = true;
 }
 
 
@@ -110,16 +105,10 @@ void ApacheServerResponse::redirect(const std::string& uri, HTTPStatus status)
 {
 	poco_assert (!_pStream);
 
-	initApacheOutputStream();
+	setStatusAndReason(status);
+	set("Location", uri);
 
-	try
-	{
-		_pApacheRequest->redirect(uri, status);
-	}
-	catch (Poco::Exception&)
-	{
-		ApacheConnector::log(__FILE__, __LINE__, 7 , 0, "caught exception in ApacheServerResponse::redirect - ignoring\n");
-	}
+	sendBuffer("", 0);
 }
 
 
@@ -131,7 +120,25 @@ void ApacheServerResponse::sendErrorResponse(int status)
 }
 
 
+void ApacheServerResponse::abort()
+{
+	poco_assert (_pStream);
+
+	if (_complete) return;
+
+	// The destructor of the stream must not write after the end of the response.
+	_pStream->close();
+
+	_pApacheRequest->abortResponse();
+}
+
+
 void ApacheServerResponse::requireAuthentication(const std::string& realm)
 {
-	// should be handled by Apache
+	poco_assert (!_pStream);
+
+	setStatusAndReason(HTTP_UNAUTHORIZED);
+	std::ostringstream auth;
+	auth << "Basic realm=" << std::quoted(realm);
+	set("WWW-Authenticate", auth.str());
 }

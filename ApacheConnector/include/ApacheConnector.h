@@ -15,6 +15,7 @@
 #include <string>
 
 
+struct apr_file_t;
 struct request_rec;
 class ApacheServerRequest;
 
@@ -38,23 +39,33 @@ public:
 
 	void addHeader(const std::string& key, const std::string& value);
 		/// Adds the given key / value pair to the outgoing headers of the
-		/// http response.
+		/// http response. The value of a Connection header is appended to
+		/// the one that Apache has set.
 
 	void setContentType(const std::string& mediaType);
 		/// Sets the response content type.
 
-	void redirect(const std::string& uri, int status);
-		/// Redirects the response to the given uri.
-
 	void sendErrorResponse(int status);
 		/// Sends an error response with the given HTTP status code.
 
-	int sendFile(const std::string& path, unsigned int fileSize, const std::string& mediaType);
-		/// Sends the file given by fileName as response.
+	void abortResponse();
+		/// Ends an incomplete response: with an error response if the
+		/// headers have not been sent, otherwise by closing the connection.
+
+	[[nodiscard]] apr_file_t* openFile(const std::string& path);
+		/// Opens the file for sendFile(). Apache closes it after the request.
+		///
+		/// Throws a FileNotFoundException if the file cannot be found, or
+		/// an OpenFileException if it cannot be opened or is a directory.
+
+	void sendFile(apr_file_t* pFile, const std::string& mediaType);
+		/// Sends the file opened with openFile() as response.
+		///
+		/// Throws a FileException if the size of the file cannot be read.
 
 	void copyHeaders(ApacheServerRequest& request);
-		/// Copies the request uri and header fields from the Apache request
-		/// to the ApacheServerRequest.
+		/// Copies the method, the URI, the version and the header fields
+		/// from the Apache request to the ApacheServerRequest.
 
 	[[nodiscard]] bool secure();
 		/// Returns true if the request is using a secure
