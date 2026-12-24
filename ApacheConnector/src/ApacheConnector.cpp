@@ -24,6 +24,7 @@
 #include "http_core.h"
 #include "http_protocol.h"
 #include "http_log.h"
+#include "http_main.h"
 #include "apr.h"
 #include "apr_lib.h"
 #include "apr_strings.h"
@@ -194,7 +195,8 @@ void ApacheConnector::log(const char* file, int line, int level, int status, con
 #if AP_SERVER_MAJORVERSION_NUMBER == 2 && AP_SERVER_MINORVERSION_NUMBER < 4
 		ap_log_error(file, line, level, 0, nullptr, "%s", text);
 #else
-	ap_log_error(file, line, level, 0, 0, 0, "%s", text);
+	// ApacheConnector::LogLevel has the values of the Apache log levels.
+	ap_log_error(file, line, poco_module.module_index, level, status, ap_server_conf, "%s", text);
 #endif
 }
 

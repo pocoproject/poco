@@ -72,6 +72,14 @@ ApacheConnector provides a special logging channel that logs to Apache's error l
 This channel is set as the root channel when the ApacheConnector is loaded, so every
 logger will automatically inherit this channel.
 
+Apache writes a message if the <[LogLevel]> directive of the main server configuration allows its level;
+the directive has no effect on these messages in a virtual host. The default level is <[warn]>. Messages with the
+priority notice are always written if Apache logs to a file. The following directive lets messages with the priority
+information pass as well, for the <[poco]> module only:
+
+    LogLevel warn poco:info
+----
+
 
 !!!A Sample Request Handler
 Following is a sample for a request handler implementation. The complete sample project can be found in the

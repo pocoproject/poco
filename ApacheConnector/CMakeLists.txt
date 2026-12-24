@@ -10,6 +10,8 @@ add_library(mod_poco SHARED ${SRCS})
 set_target_properties(mod_poco
 	PROPERTIES
 	VERSION ${SHARED_LIBRARY_VERSION} SOVERSION ${SHARED_LIBRARY_VERSION}
+	# Apache looks up the module record poco_module by name
+	CXX_VISIBILITY_PRESET default
 	DEFINE_SYMBOL ApacheHandlers_EXPORTS)
 target_include_directories(mod_poco
 	PUBLIC
