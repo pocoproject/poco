@@ -73,6 +73,10 @@ public:
 		/// capacity of the given outputLength that must be at least
 		///   inputLength + blockSize() - 1
 		/// Returns the number of bytes written to the output buffer.
+		///
+		/// In XTS mode all data must be passed in one call; a second call
+		/// throws a Poco::IllegalStateException. The crypto streams split data
+		/// that is larger than about half of their buffer size.
 
 	virtual std::streamsize finalize(unsigned char* output, std::streamsize length) = 0;
 		/// Finalizes the transformation. The output buffer must contain enough

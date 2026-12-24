@@ -395,6 +395,188 @@ void CryptoTest::testEncryptDecryptGCMIVLength()
 }
 
 
+void CryptoTest::testEncryptDecryptXTS()
+{
+	// IEEE Std 1619-2007, Annex B, vector 2.
+	const std::string keyBytes = fromHex(std::string(32, '1') + std::string(32, '2'));
+	const std::string ivBytes = fromHex("3333333333" + std::string(22, '0'));
+	const std::string plainText = fromHex(std::string(64, '4'));
+	const std::string cipherText = fromHex("c454185e6a16936e39334038acef838bfb186fff7480adc4289382ecd6d394f0");
+
+	const CipherKey key("aes-128-xts",
+		CipherKey::ByteVec(keyBytes.begin(), keyBytes.end()),
+		CipherKey::ByteVec(ivBytes.begin(), ivBytes.end()));
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(key);
+	assertTrue (pCipher->encryptString(plainText) == cipherText);
+	assertTrue (pCipher->decryptString(cipherText) == plainText);
+
+	for (const Cipher::Encoding encoding: {Cipher::ENC_NONE, Cipher::ENC_BASE64, Cipher::ENC_BINHEX})
+	{
+		for (const std::size_t size: {16, 17, 512, 4095, 4096})
+		{
+			const std::string in(size, 'x');
+			assertTrue (pCipher->decryptString(pCipher->encryptString(in, encoding), encoding) == in);
+		}
+
+		// Less than one block, or more than the streams pass to the cipher in one piece.
+		for (const std::size_t size: {1, 15, 4097, 4112, 5000, 8192, 20000})
+		{
+			const std::string in(size, 'x');
+			try
+			{
+				(void) pCipher->encryptString(in, encoding);
+				fail("size that Cipher does not support in XTS mode - must throw");
+			}
+			catch (const Poco::Exception&)
+			{
+			}
+		}
+	}
+
+	// A larger data unit in a single call.
+	const std::string in(20000, 'x');
+	std::string encrypted(in.size() + 1, 0);
+	CryptoTransform::Ptr pEncryptor = pCipher->createEncryptor();
+	const auto* pIn = reinterpret_cast<const unsigned char*>(in.data());
+	auto* pOut = reinterpret_cast<unsigned char*>(encrypted.data());
+	assertTrue (pEncryptor->transform(pIn, 20000, pOut, 20001) == 20000);
+	try
+	{
+		(void) pEncryptor->transform(pIn, 16, pOut, 20001);
+		fail("second call in XTS mode - must throw");
+	}
+	catch (const Poco::IllegalStateException&)
+	{
+	}
+}
+
+
+namespace
+{
+	class LimitedStreamBuf: public std::streambuf
+		/// Delivers and accepts a limited number of characters. After them,
+		/// reading throws, and writing and flushing fail.
+	{
+	public:
+		explicit LimitedStreamBuf(std::size_t limit): _remaining(limit)
+		{
+		}
+
+	protected:
+		int_type underflow() override
+		{
+			if (_remaining == 0) throw Poco::ReadFileException();
+			--_remaining;
+			setg(&_char, &_char, &_char + 1);
+			return traits_type::to_int_type(_char);
+		}
+
+		int_type overflow(int_type c) override
+		{
+			if (_remaining == 0) return traits_type::eof();
+			--_remaining;
+			return traits_type::not_eof(c);
+		}
+
+		int sync() override
+		{
+			return _remaining == 0 ? -1 : 0;
+		}
+
+	private:
+		std::size_t _remaining;
+		char _char = 'x';
+	};
+}
+
+
+void CryptoTest::testEncryptDecryptErrors()
+{
+	const CipherKey::ByteVec keyBytes(32, 7);
+	const CipherKey::ByteVec ivBytes(16, 9);
+	Cipher::Ptr pCBC = CipherFactory::defaultFactory().createCipher(CipherKey("aes-256-cbc", keyBytes, ivBytes));
+	Cipher::Ptr pCTR = CipherFactory::defaultFactory().createCipher(CipherKey("aes-256-ctr", keyBytes, ivBytes));
+
+	for (const Cipher::Encoding encoding: {Cipher::ENC_NONE, Cipher::ENC_BASE64, Cipher::ENC_BINHEX})
+	{
+		for (const std::size_t size: {16, 8192, 20000})
+		{
+			const std::string in(size, 'x');
+			assertTrue (pCBC->decryptString(pCBC->encryptString(in, encoding, false), encoding, false) == in);
+		}
+
+		for (const std::size_t size: {10, 1000, 20001})
+		{
+			try
+			{
+				(void) pCBC->encryptString(std::string(size, 'x'), encoding, false);
+				fail("no padding and not a multiple of the block size - must throw");
+			}
+			catch (const Poco::IOException&)
+			{
+			}
+		}
+	}
+
+	for (const Cipher::Encoding encoding: {Cipher::ENC_BASE64, Cipher::ENC_BINHEX})
+	{
+		std::string encrypted = pCTR->encryptString(std::string(3000, 'x'), encoding);
+		encrypted[1500] = '!';
+		try
+		{
+			(void) pCTR->decryptString(encrypted, encoding);
+			fail("invalid character in the encoded text - must throw");
+		}
+		catch (const Poco::DataFormatException&)
+		{
+		}
+	}
+}
+
+
+void CryptoTest::testEncryptDecryptStreamErrors()
+{
+	const CipherKey key("aes-256-ctr", CipherKey::ByteVec(32, 7), CipherKey::ByteVec(16, 9));
+	Cipher::Ptr pCipher = CipherFactory::defaultFactory().createCipher(key);
+
+	for (const std::size_t size: {0, 100, 10000})
+	{
+		LimitedStreamBuf buffer(size);
+		std::istream source(&buffer);
+		std::ostringstream sink;
+		try
+		{
+			pCipher->encrypt(source, sink);
+			fail("the source fails - must throw");
+		}
+		catch (const Poco::IOException&)
+		{
+		}
+	}
+
+	const std::string in(100, 'x');
+	for (const Cipher::Encoding encoding: {Cipher::ENC_BASE64_NO_LF, Cipher::ENC_BINHEX_NO_LF})
+	{
+		// The sink does not accept the last character, or it cannot be flushed.
+		const std::size_t size = pCipher->encryptString(in, encoding).size();
+		for (const std::size_t limit: {size - 1, size})
+		{
+			LimitedStreamBuf buffer(limit);
+			std::istringstream source(in);
+			std::ostream sink(&buffer);
+			try
+			{
+				pCipher->encrypt(source, sink, encoding);
+				fail("the sink fails - must throw");
+			}
+			catch (const Poco::IOException&)
+			{
+			}
+		}
+	}
+}
+
+
 void CryptoTest::testLegacyProviderErrorQueue()
 {
 	ErrorQueueCleaner cleaner;
@@ -1081,6 +1263,9 @@ CppUnit::Test* CryptoTest::suite()
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptDESECB);
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptGCM);
 	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptGCMIVLength);
+	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptXTS);
+	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptErrors);
+	CppUnit_addTest(pSuite, CryptoTest, testEncryptDecryptStreamErrors);
 	CppUnit_addTest(pSuite, CryptoTest, testLegacyProviderErrorQueue);
 	CppUnit_addTest(pSuite, CryptoTest, testPassword);
 	CppUnit_addTest(pSuite, CryptoTest, testPasswordSha1);
