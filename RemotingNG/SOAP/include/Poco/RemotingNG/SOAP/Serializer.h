@@ -138,10 +138,10 @@ public:
 		virtual ~HeaderInterceptor() = default;
 	};
 
-	Serializer(int options = 0);
+	explicit Serializer(int options = 0);
 		/// Creates the Serializer for SOAP 1.1.
 
-	Serializer(SOAPVersion soapVersion, int options = 0);
+	explicit Serializer(SOAPVersion soapVersion, int options = 0);
 		/// Creates the Serializer for the given SOAP version.
 
 	~Serializer() override;
@@ -234,7 +234,7 @@ private:
 		int curChild;
 
 		DelayedElement();
-		DelayedElement(const std::string& val);
+		explicit DelayedElement(const std::string& val);
 		DelayedElement(const std::string& n, const std::string& ns);
 		DelayedElement(const std::string& n, const std::string& ns, const std::string& val, bool simpleElem);
 		DelayedElement(const std::string& n, const std::string& ns, const std::string& val, bool simpleElem, const std::map<std::string, std::string>& openAttr);

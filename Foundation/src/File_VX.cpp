@@ -193,7 +193,7 @@ Timestamp FileImpl::createdImpl() const
 		return Timestamp::fromEpochTime(st.st_ctime);
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 
@@ -206,7 +206,7 @@ Timestamp FileImpl::getLastModifiedImpl() const
 		return Timestamp::fromEpochTime(st.st_mtime);
 	else
 		handleLastErrorImpl(_path);
-	return 0;
+	return Timestamp(0);
 }
 
 

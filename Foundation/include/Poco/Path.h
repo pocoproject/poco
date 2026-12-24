@@ -58,17 +58,19 @@ public:
 	Path();
 		/// Creates an empty relative path.
 
-	Path(bool absolute);
+	explicit Path(bool absolute);
 		/// Creates an empty absolute or relative path.
 
 	Path(const char* path);
 		/// Creates a path from a string.
+		/// The conversion is implicit.
 
 	Path(const char* path, Style style);
 		/// Creates a path from a string.
 
 	Path(const std::string& path);
 		/// Creates a path from a string.
+		/// The conversion is implicit.
 
 	Path(const std::string& path, Style style);
 		/// Creates a path from a string.

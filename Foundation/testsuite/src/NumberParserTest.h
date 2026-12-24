@@ -26,7 +26,7 @@ POCO_CHECK_MINMAX_MACROS
 class NumberParserTest: public CppUnit::TestCase
 {
 public:
-	NumberParserTest(const std::string& name);
+	explicit NumberParserTest(const std::string& name);
 	~NumberParserTest() override;
 
 	void testParse();

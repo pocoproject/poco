@@ -79,7 +79,7 @@ class ConnectionException: public PostgreSQLException
 	/// ConnectionException
 {
 public:
-	ConnectionException(const std::string& aMessage);
+	explicit ConnectionException(const std::string& aMessage);
 		/// Creates ConnectionException from string.
 };
 
@@ -88,7 +88,7 @@ class TransactionException: public ConnectionException
 	/// TrabsactionException
 {
 public:
-	TransactionException(const std::string& aMessage);
+	explicit TransactionException(const std::string& aMessage);
 		/// Creates TransactionException from string.
 };
 
@@ -97,7 +97,7 @@ class StatementException: public PostgreSQLException
 	/// StatementException
 {
 public:
-	StatementException(const std::string& aMessage);
+	explicit StatementException(const std::string& aMessage);
 		/// Creates StatementException from string.
 
 	StatementException(const std::string& aMessage,const char* pAnSqlState);

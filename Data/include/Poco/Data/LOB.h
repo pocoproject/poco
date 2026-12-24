@@ -51,7 +51,7 @@ public:
 	{
 	}
 
-	LOB(const std::vector<T>& content):
+	explicit LOB(const std::vector<T>& content):
 		_pContent(new std::vector<T>(content))
 		/// Creates the LOB, content is deep-copied.
 	{
@@ -65,7 +65,7 @@ public:
 
 	template <typename U = T>
 		requires (std::same_as<T, U> && std::same_as<U, char>)
-	LOB(const std::string& content):
+	explicit LOB(const std::string& content):
 		_pContent(new std::vector<T>(content.begin(), content.end()))
 		/// Creates a LOB from a string.
 	{
@@ -73,7 +73,7 @@ public:
 
 	template <typename U = T>
 		requires (std::same_as<T, U> && std::same_as<U, wchar_t>)
-	LOB(const std::wstring& content):
+	explicit LOB(const std::wstring& content):
 		_pContent(new std::vector<T>(content.begin(), content.end()))
 		/// Creates a LOB from a string.
 	{

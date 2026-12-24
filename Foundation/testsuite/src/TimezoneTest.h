@@ -21,7 +21,7 @@
 class TimezoneTest: public CppUnit::TestCase
 {
 public:
-	TimezoneTest(const std::string& name);
+	explicit TimezoneTest(const std::string& name);
 	~TimezoneTest() override;
 
 	void testTimezone();

@@ -18,7 +18,7 @@
 class ActiveDispatcherTest: public CppUnit::TestCase
 {
 public:
-	ActiveDispatcherTest(const std::string& name);
+	explicit ActiveDispatcherTest(const std::string& name);
 	~ActiveDispatcherTest() override;
 
 	void testWait();

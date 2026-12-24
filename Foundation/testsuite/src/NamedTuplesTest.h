@@ -21,7 +21,7 @@
 class NamedTuplesTest: public CppUnit::TestCase
 {
 public:
-	NamedTuplesTest(const std::string& name);
+	explicit NamedTuplesTest(const std::string& name);
 	~NamedTuplesTest() override;
 
 	void testNamedTuple1();

@@ -55,7 +55,7 @@ namespace
 	class EchoConnection: public TCPServerConnection
 	{
 	public:
-		EchoConnection(const StreamSocket& s): TCPServerConnection(s)
+		explicit EchoConnection(const StreamSocket& s): TCPServerConnection(s)
 		{
 		}
 

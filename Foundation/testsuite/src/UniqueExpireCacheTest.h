@@ -20,7 +20,7 @@
 class UniqueExpireCacheTest: public CppUnit::TestCase
 {
 public:
-	UniqueExpireCacheTest(const std::string& name);
+	explicit UniqueExpireCacheTest(const std::string& name);
 	~UniqueExpireCacheTest() override;
 
 	void testClear();

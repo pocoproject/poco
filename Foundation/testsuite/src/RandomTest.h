@@ -21,7 +21,7 @@
 class RandomTest: public CppUnit::TestCase
 {
 public:
-	RandomTest(const std::string& name);
+	explicit RandomTest(const std::string& name);
 	~RandomTest() override;
 
 	void testSequence1();

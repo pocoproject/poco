@@ -193,15 +193,14 @@ public:
 		/// The HTTPClientSession session object must no longer be used after setting
 		/// up the WebSocket.
 
-	WebSocket(const Socket& socket);
+	explicit WebSocket(const Socket& socket);
 		/// Creates a WebSocket from another Socket, which must be a WebSocket,
 		/// otherwise a Poco::InvalidArgumentException will be thrown.
 
-	WebSocket(Socket&& socket);
+	explicit WebSocket(Socket&& socket);
 		/// Creates a WebSocket with the SocketImpl taken from another Socket,
 		/// which must be a WebSocket, otherwise a Poco::InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	WebSocket(const WebSocket& socket) noexcept;
 		/// Creates a WebSocket from another WebSocket.

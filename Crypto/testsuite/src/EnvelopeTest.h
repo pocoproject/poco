@@ -21,7 +21,7 @@
 class EnvelopeTest: public CppUnit::TestCase
 {
 public:
-	EnvelopeTest(const std::string& name);
+	explicit EnvelopeTest(const std::string& name);
 	~EnvelopeTest() override;
 
 	void testOneKeyRSA();

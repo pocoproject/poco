@@ -32,7 +32,7 @@ class PostgreSQL_API SessionImpl: public Poco::Data::AbstractSessionImpl<Session
 	/// Implements SessionImpl interface
 {
 public:
-	SessionImpl(const std::string& aConnectionString,
+	explicit SessionImpl(const std::string& aConnectionString,
 				std::size_t aLoginTimeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates the SessionImpl. Opens a connection to the database
 		///

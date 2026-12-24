@@ -32,12 +32,12 @@ class PoolableObjectFactory<Redis::Client, Redis::Client::Ptr>
 	/// are created with the given address.
 {
 public:
-	PoolableObjectFactory(Net::SocketAddress& address):
+	explicit PoolableObjectFactory(Net::SocketAddress& address):
 		_address(address)
 	{
 	}
 
-	PoolableObjectFactory(const std::string& address):
+	explicit PoolableObjectFactory(const std::string& address):
 		_address(address)
 	{
 	}
@@ -76,7 +76,7 @@ class PooledConnection
 	/// Helper class for borrowing and returning a connection automatically from a pool.
 {
 public:
-	PooledConnection(ObjectPool<Client, Client::Ptr>& pool, long timeoutMilliseconds = 0) : _pool(pool)
+	explicit PooledConnection(ObjectPool<Client, Client::Ptr>& pool, long timeoutMilliseconds = 0) : _pool(pool)
 	{
 #if POCO_VERSION >= 0x01080000
 		_client = _pool.borrowObject(timeoutMilliseconds);

@@ -71,7 +71,7 @@ void PatternFormatter::format(const Message& msg, std::string& text)
 		timestamp += Timezone::utcOffset()*Timestamp::resolution();
 		timestamp += Timezone::dst()*Timestamp::resolution();
 	}
-	DateTime dateTime = timestamp;
+	DateTime dateTime(timestamp);
 	for (auto& pa:_patternActions)
 	{
 		text.append(pa.prepend);

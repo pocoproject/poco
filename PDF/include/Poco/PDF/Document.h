@@ -148,14 +148,14 @@ public:
 
 	using enum PageNumberStyle;
 
-	Document(const std::string fileName = "",
+	explicit Document(const std::string fileName = "",
 		Poco::UInt32 pageCount = 1,
 		Page::Size pageSize = Page::PAGE_SIZE_LETTER,
 		Page::Orientation orientation = Page::ORIENTATION_PORTRAIT);
 		/// Creates the Document, sets the file name to the specified value and
 		/// creates the specified number of pages.
 
-	Document(Poco::UInt32 pageCount,
+	explicit Document(Poco::UInt32 pageCount,
 		Page::Size pageSize = Page::PAGE_SIZE_LETTER,
 		Page::Orientation orientation = Page::ORIENTATION_PORTRAIT);
 		/// Creates the Document, sets the file name to the specified value and

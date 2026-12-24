@@ -21,7 +21,7 @@
 class LoggerTest: public CppUnit::TestCase
 {
 public:
-	LoggerTest(const std::string& name);
+	explicit LoggerTest(const std::string& name);
 	~LoggerTest() override;
 
 	void testLogger();

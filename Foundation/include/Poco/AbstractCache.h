@@ -54,7 +54,7 @@ public:
 		initialize();
 	}
 
-	AbstractCache(const TStrategy& strat): _strategy(strat)
+	explicit AbstractCache(const TStrategy& strat): _strategy(strat)
 	{
 		initialize();
 	}

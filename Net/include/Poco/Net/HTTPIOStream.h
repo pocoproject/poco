@@ -32,7 +32,7 @@ class HTTPClientSession;
 class Net_API HTTPResponseStreamBuf: public Poco::UnbufferedStreamBuf
 {
 public:
-	HTTPResponseStreamBuf(std::istream& istr);
+	explicit HTTPResponseStreamBuf(std::istream& istr);
 
 	~HTTPResponseStreamBuf() override;
 
@@ -60,7 +60,7 @@ inline std::streamsize HTTPResponseStreamBuf::readBlockFromDevice(char* buffer, 
 class Net_API HTTPResponseIOS: public virtual std::ios
 {
 public:
-	HTTPResponseIOS(std::istream& istr);
+	explicit HTTPResponseIOS(std::istream& istr);
 
 	~HTTPResponseIOS() override;
 

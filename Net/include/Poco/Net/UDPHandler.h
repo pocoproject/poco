@@ -64,7 +64,7 @@ public:
 	static constexpr MsgSizeT BUF_STATUS_BUSY  = -1;
 	static constexpr MsgSizeT BUF_STATUS_ERROR = -2;
 
-	UDPHandlerImpl(std::size_t bufListSize = 1000, std::ostream* pErr = nullptr):
+	explicit UDPHandlerImpl(std::size_t bufListSize = 1000, std::ostream* pErr = nullptr):
 		_thread("UDPHandlerImpl"),
 		_stop(false),
 		_done(false),

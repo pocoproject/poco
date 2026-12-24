@@ -71,7 +71,7 @@ class Util_API OptionProcessor
 	/// The latter only works for required option arguments, not optional ones.
 {
 public:
-	OptionProcessor(const OptionSet& options);
+	explicit OptionProcessor(const OptionSet& options);
 		/// Creates the OptionProcessor, using the given OptionSet.
 
 	~OptionProcessor();

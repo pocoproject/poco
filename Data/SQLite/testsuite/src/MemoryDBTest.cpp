@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <concepts>
 #include <cstddef>
 #include <exception>
 #include <iostream>
@@ -169,6 +170,12 @@ MemoryDBTest::MemoryDBTest(const std::string& name): CppUnit::TestCase(name)
 
 MemoryDBTest::~MemoryDBTest()
 {
+}
+
+
+void MemoryDBTest::testSessionConversion()
+{
+	static_assert(!std::convertible_to<MemoryDB&, Poco::Data::Session&>);
 }
 
 
@@ -2768,7 +2775,7 @@ void MemoryDBTest::testHistoryViewTimeRangeOverflow()
 
 	try
 	{
-		db.historyView("t", Poco::Timestamp(0), Poco::Timestamp::TimeVal(1) << 60);
+		db.historyView("t", Poco::Timestamp(0), Poco::Timestamp(Poco::Timestamp::TimeVal(1) << 60));
 		failmsg("requesting a range that exceeds SQLITE_LIMIT_ATTACHED must throw");
 	}
 	catch (Poco::RangeException&)
@@ -3636,6 +3643,7 @@ CppUnit::Test* MemoryDBTest::suite()
 	CppUnit_addTest(pSuite, MemoryDBTest, testDetachDeferredUnderReadTxn);
 	CppUnit_addTest(pSuite, MemoryDBTest, testShardCeilingAutoDrop);
 	CppUnit_addTest(pSuite, MemoryDBTest, testConcurrentAccess);
+	CppUnit_addTest(pSuite, MemoryDBTest, testSessionConversion);
 
 	return pSuite;
 }

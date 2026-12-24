@@ -39,7 +39,7 @@ class AbstractMetaObject
 	/// factory for its class.
 {
 public:
-	AbstractMetaObject(const char* name): _name(name)
+	explicit AbstractMetaObject(const char* name): _name(name)
 	{
 	}
 
@@ -131,7 +131,7 @@ class MetaObject: public AbstractMetaObject<B>
 	/// factory for its class.
 {
 public:
-	MetaObject(const char* name): AbstractMetaObject<B>(name)
+	explicit MetaObject(const char* name): AbstractMetaObject<B>(name)
 	{
 	}
 
@@ -162,7 +162,7 @@ class MetaSingleton: public AbstractMetaObject<B>
 	/// the single instance of its class.
 {
 public:
-	MetaSingleton(const char* name): AbstractMetaObject<B>(name)
+	explicit MetaSingleton(const char* name): AbstractMetaObject<B>(name)
 	{
 	}
 

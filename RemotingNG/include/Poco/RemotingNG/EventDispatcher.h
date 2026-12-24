@@ -61,7 +61,7 @@ public:
 	using Ptr = Poco::AutoPtr<EventDispatcher>;
 	using NameValueMap = Transport::NameValueMap;
 
-	EventDispatcher(const std::string& protocol);
+	explicit EventDispatcher(const std::string& protocol);
 		/// Creates an EventDispatcher. 
 
 	~EventDispatcher() override;
@@ -70,7 +70,7 @@ public:
 	EventDispatcher(const EventDispatcher&) = delete;
 	EventDispatcher& operator = (const EventDispatcher&) = delete;
 
-	void subscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime = 0);
+	void subscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime = Poco::Clock(0));
 		/// Registers a remote EventSubscriber identified by
 		/// the given subscriberURI. Events will be sent to the
 		/// specified endpoint, which must be a proper RemotingNG URI.
@@ -90,7 +90,7 @@ public:
 		///
 		/// Throws a Poco::NotFoundException if no subscription exists.
 
-	[[nodiscard]] bool trySubscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime = 0);
+	[[nodiscard]] bool trySubscribe(const std::string& subscriberURI, const std::string& endpointURI, Poco::Clock expireTime = Poco::Clock(0));
 		/// Does what subscribe() does, but does not wait if the
 		/// EventDispatcher is busy, which it is for as long as it
 		/// delivers an event: then nothing is changed, and false

@@ -72,7 +72,7 @@ public:
 		/// Standard constructor.
 		/// Remembers the current environment.
 
-	FPEnvironment(RoundingMode mode);
+	explicit FPEnvironment(RoundingMode mode);
 		/// Remembers the current environment and
 		/// sets the given rounding mode.
 

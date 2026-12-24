@@ -22,7 +22,7 @@
 class MemoryDBInspectorTest: public CppUnit::TestCase
 {
 public:
-	MemoryDBInspectorTest(const std::string& name);
+	explicit MemoryDBInspectorTest(const std::string& name);
 	~MemoryDBInspectorTest() override;
 
 	// status

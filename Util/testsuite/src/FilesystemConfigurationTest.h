@@ -22,7 +22,7 @@
 class FilesystemConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	FilesystemConfigurationTest(const std::string& name);
+	explicit FilesystemConfigurationTest(const std::string& name);
 	~FilesystemConfigurationTest() override;
 
 	void testFilesystemConfiguration();

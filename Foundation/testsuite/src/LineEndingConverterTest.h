@@ -21,7 +21,7 @@
 class LineEndingConverterTest: public CppUnit::TestCase
 {
 public:
-	LineEndingConverterTest(const std::string& name);
+	explicit LineEndingConverterTest(const std::string& name);
 	~LineEndingConverterTest() override;
 
 	void testInputDosToUnix();

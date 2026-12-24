@@ -41,7 +41,7 @@ class Foundation_API HexBinaryEncoderBuf: public UnbufferedStreamBuf
 	/// not updated to match the buffer's state.
 {
 public:
-	HexBinaryEncoderBuf(std::ostream& ostr);
+	explicit HexBinaryEncoderBuf(std::ostream& ostr);
 	~HexBinaryEncoderBuf() override;
 
 	int close();
@@ -78,7 +78,7 @@ class Foundation_API HexBinaryEncoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	HexBinaryEncoderIOS(std::ostream& ostr);
+	explicit HexBinaryEncoderIOS(std::ostream& ostr);
 	~HexBinaryEncoderIOS() override;
 	int close();
 	[[nodiscard]] HexBinaryEncoderBuf* rdbuf();
@@ -106,7 +106,7 @@ class Foundation_API HexBinaryEncoder: public HexBinaryEncoderIOS, public std::o
 	/// not updated to match the buffer's state.
 {
 public:
-	HexBinaryEncoder(std::ostream& ostr);
+	explicit HexBinaryEncoder(std::ostream& ostr);
 	~HexBinaryEncoder() override;
 };
 

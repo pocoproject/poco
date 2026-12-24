@@ -107,7 +107,7 @@ const std::string HTTPDigestCredentials::NC_PARAM("nc");
 class HTTPDigestCredentials::DigestEngineProvider 
 {
 public:
-	DigestEngineProvider(std::string algorithm): _algorithm(algorithm) 
+	explicit DigestEngineProvider(std::string algorithm): _algorithm(algorithm)
 	{
 		_isSessionAlgorithm = _algorithm.find("sess") != std::string::npos;
 	}

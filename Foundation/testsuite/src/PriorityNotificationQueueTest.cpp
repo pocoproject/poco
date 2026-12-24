@@ -34,7 +34,7 @@ namespace
 	class QTestNotification: public Notification
 	{
 	public:
-		QTestNotification(const std::string& data): _data(data)
+		explicit QTestNotification(const std::string& data): _data(data)
 		{
 		}
 		~QTestNotification() override

@@ -61,7 +61,7 @@ public:
 	SharedLibrary();
 		/// Creates a SharedLibrary object.
 
-	SharedLibrary(const std::string& path);
+	explicit SharedLibrary(const std::string& path);
 		/// Creates a SharedLibrary object and loads a library
 		/// from the given path.
 

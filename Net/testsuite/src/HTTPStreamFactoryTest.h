@@ -23,7 +23,7 @@
 class HTTPStreamFactoryTest: public CppUnit::TestCase
 {
 public:
-	HTTPStreamFactoryTest(const std::string& name);
+	explicit HTTPStreamFactoryTest(const std::string& name);
 	~HTTPStreamFactoryTest() override;
 
 	void testNoRedirect();

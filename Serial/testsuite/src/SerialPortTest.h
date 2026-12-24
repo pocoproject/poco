@@ -21,7 +21,7 @@
 class SerialPortTest: public CppUnit::TestCase
 {
 public:
-	SerialPortTest(const std::string& name);
+	explicit SerialPortTest(const std::string& name);
 	~SerialPortTest() override;
 
 	void setUp() override;

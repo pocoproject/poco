@@ -40,7 +40,7 @@ class Data_API Transaction
 	/// Transaction be used directly on a default (auto-commit) session.
 {
 public:
-	POCO_NODISCARD_CTOR Transaction(Poco::Data::Session& session, Poco::Logger* pLogger = nullptr);
+	POCO_NODISCARD_CTOR explicit Transaction(Poco::Data::Session& session, Poco::Logger* pLogger = nullptr);
 		/// Creates the Transaction and starts it, using the given database session and logger.
 
 	POCO_NODISCARD_CTOR Transaction(Poco::Data::Session& session, bool start);

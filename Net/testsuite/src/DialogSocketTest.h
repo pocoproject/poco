@@ -21,7 +21,7 @@
 class DialogSocketTest: public CppUnit::TestCase
 {
 public:
-	DialogSocketTest(const std::string& name);
+	explicit DialogSocketTest(const std::string& name);
 	~DialogSocketTest() override;
 
 	void testDialogSocket();

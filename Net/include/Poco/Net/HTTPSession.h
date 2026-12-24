@@ -194,7 +194,7 @@ protected:
 		/// Creates a HTTP session using an
 		/// unconnected stream socket.
 
-	HTTPSession(const StreamSocket& socket);
+	explicit HTTPSession(const StreamSocket& socket);
 		/// Creates a HTTP session using the
 		/// given socket. The session takes ownership
 		/// of the socket and closes it when it's no

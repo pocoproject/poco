@@ -37,7 +37,7 @@ public:
                                         /// type as null or an empty string will also trigger this exception.
 	};
 
-	EventException(int code);
+	explicit EventException(int code);
 		/// Creates an EventException with the given error code.
 
 	EventException(const EventException& exc);

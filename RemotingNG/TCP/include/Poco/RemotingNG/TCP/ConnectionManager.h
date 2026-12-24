@@ -46,14 +46,14 @@ class RemotingNGTCP_API ConnectionManager
 	/// scheduling requests on the server and events on the client.
 {
 public:
-	ConnectionManager(Poco::ThreadPool& threadPool = Poco::ThreadPool::defaultPool());
+	explicit ConnectionManager(Poco::ThreadPool& threadPool = Poco::ThreadPool::defaultPool());
 		/// Creates a ConnectionManager using the default
 		/// SocketFactory.
 		///
 		/// Optionally, a Poco::ThreadPool can be specified
 		/// if the default pool should not be used.
 
-	ConnectionManager(SocketFactory::Ptr pSocketFactory, Poco::ThreadPool& threadPool = Poco::ThreadPool::defaultPool());
+	explicit ConnectionManager(SocketFactory::Ptr pSocketFactory, Poco::ThreadPool& threadPool = Poco::ThreadPool::defaultPool());
 		/// Creates a ConnectionManager using the
 		/// given SocketFactory.
 		///

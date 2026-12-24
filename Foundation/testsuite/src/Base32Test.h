@@ -21,7 +21,7 @@
 class Base32Test: public CppUnit::TestCase
 {
 public:
-	Base32Test(const std::string& name);
+	explicit Base32Test(const std::string& name);
 	~Base32Test() override;
 
 	void testEncoder();

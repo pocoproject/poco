@@ -68,18 +68,17 @@ public:
 		/// be set before connecting the socket, will be
 		/// set later on.
 
-	StreamSocket(const Socket& socket);
+	explicit StreamSocket(const Socket& socket);
 		/// Creates the StreamSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	StreamSocket(Socket&& socket);
+	explicit StreamSocket(Socket&& socket);
 		/// Creates the StreamSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a StreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	StreamSocket(const StreamSocket& socket) noexcept;
 		/// Creates the StreamSocket with the SocketImpl
@@ -297,7 +296,7 @@ public:
 		///
 		/// The position of the stream is not specified afterwards.
 
-	StreamSocket(SocketImpl* pImpl);
+	explicit StreamSocket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 		///

@@ -61,10 +61,10 @@ public:
 		/// Only EC keys can be wrapped by an EVPPKey
 		/// created using this constructor.
 
-	EVPPKey(const X509Certificate& cert);
+	explicit EVPPKey(const X509Certificate& cert);
 		/// Constructs EVPPKey from the given certificate.
 
-	EVPPKey(const PKCS12Container& cert);
+	explicit EVPPKey(const PKCS12Container& cert);
 		/// Constructs EVPPKey from the given container.
 
 	EVPPKey(int type, int param);

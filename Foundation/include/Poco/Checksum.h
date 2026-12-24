@@ -60,7 +60,7 @@ public:
 	Checksum();
 		/// Creates a CRC-32 checksum initialized to 0.
 
-	Checksum(Type t);
+	explicit Checksum(Type t);
 		/// Creates the Checksum, using the given type.
 
 	~Checksum();

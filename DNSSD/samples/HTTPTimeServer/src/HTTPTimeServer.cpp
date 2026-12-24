@@ -66,7 +66,7 @@ class TimeRequestHandler: public HTTPRequestHandler
 	/// Return a HTML document with the current date and time.
 {
 public:
-	TimeRequestHandler(const std::string& format):
+	explicit TimeRequestHandler(const std::string& format):
 		_format(format)
 	{
 	}
@@ -98,7 +98,7 @@ private:
 class TimeRequestHandlerFactory: public HTTPRequestHandlerFactory
 {
 public:
-	TimeRequestHandlerFactory(const std::string& format):
+	explicit TimeRequestHandlerFactory(const std::string& format):
 		_format(format)
 	{
 	}

@@ -21,7 +21,7 @@
 class NumberFormatterTest: public CppUnit::TestCase
 {
 public:
-	NumberFormatterTest(const std::string& name);
+	explicit NumberFormatterTest(const std::string& name);
 	~NumberFormatterTest() override;
 
 	void testFormat();

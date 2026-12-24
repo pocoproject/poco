@@ -78,7 +78,7 @@ public:
 	static constexpr int JSON_FMT_MODE_COLUMN_NAMES = 4;
 	static constexpr int JSON_FMT_MODE_FULL         = 8;
 
-	JSONRowFormatter(int mode = (JSON_FMT_MODE_COLUMN_NAMES | JSON_FMT_MODE_SMALL));
+	explicit JSONRowFormatter(int mode = (JSON_FMT_MODE_COLUMN_NAMES | JSON_FMT_MODE_SMALL));
 		/// Creates a new JSONRowFormatter.
 
 	~JSONRowFormatter() override;

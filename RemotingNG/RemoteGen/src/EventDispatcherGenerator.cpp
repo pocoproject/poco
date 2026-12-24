@@ -1069,7 +1069,7 @@ void EventDispatcherGenerator::eventCodeGen(const Poco::CppParser::Function* pFu
 	gen.writeMethodImplementation("\tauto it = _subscribers.begin();");
 	gen.writeMethodImplementation("\twhile (it != _subscribers.end())");
 	gen.writeMethodImplementation("\t{");
-	gen.writeMethodImplementation("\t\tif (it->second->expireTime != 0 && it->second->expireTime < now)");
+	gen.writeMethodImplementation("\t\tif (it->second->expireTime != Poco::Clock(0) && it->second->expireTime < now)");
 	gen.writeMethodImplementation("\t\t{");
 	gen.writeMethodImplementation("\t\t\tit = _subscribers.erase(it);");
 	gen.writeMethodImplementation("\t\t}");

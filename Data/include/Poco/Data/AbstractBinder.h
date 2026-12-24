@@ -67,7 +67,7 @@ public:
 
 	using enum Direction;
 
-	AbstractBinder(Poco::TextEncoding::Ptr pFromEncoding = nullptr,
+	explicit AbstractBinder(Poco::TextEncoding::Ptr pFromEncoding = nullptr,
 		Poco::TextEncoding::Ptr pDBEncoding = nullptr);
 		/// Creates the AbstractBinder.
 

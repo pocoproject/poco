@@ -35,7 +35,7 @@ class Net_API SocketStreamBuf: public Poco::BufferedBidirectionalStreamBuf
 	/// This is the streambuf class used for reading from and writing to a socket.
 {
 public:
-	SocketStreamBuf(const Socket& socket);
+	explicit SocketStreamBuf(const Socket& socket);
 		/// Creates a SocketStreamBuf with the given socket.
 		///
 		/// The socket's SocketImpl must be a StreamSocketImpl,
@@ -69,7 +69,7 @@ class Net_API SocketIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	SocketIOS(const Socket& socket);
+	explicit SocketIOS(const Socket& socket);
 		/// Creates the SocketIOS with the given socket.
 		///
 		/// The socket's SocketImpl must be a StreamSocketImpl,

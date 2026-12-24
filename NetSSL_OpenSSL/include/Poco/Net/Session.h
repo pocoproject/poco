@@ -45,7 +45,7 @@ public:
 		/// Returns true if the session is resumable.
 
 protected:
-	Session(SSL_SESSION* pSession);
+	explicit Session(SSL_SESSION* pSession);
 		/// Creates a new Session object, using the given
 		/// SSL_SESSION object.
 		///

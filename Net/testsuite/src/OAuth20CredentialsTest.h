@@ -21,7 +21,7 @@
 class OAuth20CredentialsTest: public CppUnit::TestCase
 {
 public:
-	OAuth20CredentialsTest(const std::string& name);
+	explicit OAuth20CredentialsTest(const std::string& name);
 	~OAuth20CredentialsTest() override;
 
 	void testAuthorize();

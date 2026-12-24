@@ -922,7 +922,6 @@ export namespace Poco {
 	using Poco::trimRightInPlace;
 
 	namespace Impl {
-		using Poco::Impl::Ptr;
 		using Poco::Impl::hashCombine;
 	}
 

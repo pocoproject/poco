@@ -30,7 +30,7 @@ class TestNotification;
 class AsyncNotificationCenterTest: public CppUnit::TestCase
 {
 public:
-	AsyncNotificationCenterTest(const std::string& name);
+	explicit AsyncNotificationCenterTest(const std::string& name);
 	~AsyncNotificationCenterTest() override;
 
 	void testAsyncObserver();

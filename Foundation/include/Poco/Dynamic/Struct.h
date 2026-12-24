@@ -204,12 +204,12 @@ public:
 	{
 	}
 
-	Struct(const Data& val): _data(val)
+	explicit Struct(const Data& val): _data(val)
 		/// Creates the Struct from the given value.
 	{
 	}
 
-	Struct(Data&& val) noexcept(std::is_nothrow_move_constructible_v<Data>): _data(std::move(val))
+	explicit Struct(Data&& val) noexcept(std::is_nothrow_move_constructible_v<Data>): _data(std::move(val))
 		/// Creates the Struct from the given value, whose members are moved.
 	{
 	}
@@ -217,18 +217,18 @@ public:
 	Struct(std::initializer_list<ValueType> members): _data(members)
 		/// Creates the Struct from name/value pairs, also from a single pair:
 		/// DynamicStruct s = {{"name", "value"}}. Of pairs with the same name,
-		/// the first one is kept.
+		/// the first one is kept. The conversion is implicit.
 	{
 	}
 
 	template <typename T>
-	Struct(const std::map<K, T>& val)
+	explicit Struct(const std::map<K, T>& val)
 	{
 		assignMap(val);
 	}
 
 	template <typename T>
-	Struct(const OrderedMap<K, T>& val)
+	explicit Struct(const OrderedMap<K, T>& val)
 	{
 		assignMap(val);
 	}

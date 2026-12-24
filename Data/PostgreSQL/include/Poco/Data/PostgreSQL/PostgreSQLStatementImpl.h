@@ -35,7 +35,7 @@ class PostgreSQL_API PostgreSQLStatementImpl: public Poco::Data::StatementImpl
 	/// Implements statement functionality needed for PostgreSQL
 {
 public:
-	PostgreSQLStatementImpl(SessionImpl& aSessionImpl);
+	explicit PostgreSQLStatementImpl(SessionImpl& aSessionImpl);
 		/// Creates the PostgreSQLStatementImpl.
 
 	~PostgreSQLStatementImpl() override;

@@ -35,7 +35,7 @@ class DNSSD_Bonjour_API BonjourResponderImpl: public Poco::DNSSD::DNSSDResponder
 	/// The DNSSDResponderImpl implementation for Bonjour.
 {
 public:
-	BonjourResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
+	explicit BonjourResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
 		/// Creates the BonjourResponder, using the given owner.
 
 	~BonjourResponderImpl() override;

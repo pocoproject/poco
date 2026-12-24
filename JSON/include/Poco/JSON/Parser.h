@@ -65,7 +65,7 @@ class JSON_API Parser: private ParserImpl
 {
 public:
 
-	Parser(const Handler::Ptr& pHandler = new ParseHandler);
+	explicit Parser(const Handler::Ptr& pHandler = new ParseHandler);
 		/// Creates JSON Parser, using the given Handler and buffer size.
 
 	~Parser() override;

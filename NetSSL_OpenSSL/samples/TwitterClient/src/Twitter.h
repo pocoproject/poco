@@ -31,7 +31,7 @@ public:
 		/// Creates the Twitter object, using
 		/// the default Twitter API URI (<http://api.twitter.com/1.1/statuses/>).
 
-	Twitter(const std::string& twitterURI);
+	explicit Twitter(const std::string& twitterURI);
 		/// Creates the Twitter object using the given Twitter API URI.
 
 	~Twitter();

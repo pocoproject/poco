@@ -3240,7 +3240,7 @@ void SQLiteTest::testMultipleResults()
 		"SELECT * FROM Person WHERE Age = ? OR Age = ? ORDER BY Age;"
 		, use(people)
 		, into(pHomer, from(0)), use(aHomer)
-		, into(aBart, pos1)
+		, into(aBart, from(pos1))
 		, into(people2, from(pos2)), use(aLisa), use(aHomer);
 
 	assertTrue (7 == stmt.execute());

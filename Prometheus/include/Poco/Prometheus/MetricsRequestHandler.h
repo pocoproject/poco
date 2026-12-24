@@ -36,7 +36,7 @@ public:
 	MetricsRequestHandler();
 		/// Creates a HTTPRequestHandler using the default Registry.
 
-	MetricsRequestHandler(const Registry& registry);
+	explicit MetricsRequestHandler(const Registry& registry);
 		/// Creates a HTTPRequestHandler using the given Registry.
 
 	// Poco::Net::HTTPRequestHandler

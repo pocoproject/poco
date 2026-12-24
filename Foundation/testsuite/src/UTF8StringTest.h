@@ -21,7 +21,7 @@
 class UTF8StringTest: public CppUnit::TestCase
 {
 public:
-	UTF8StringTest(const std::string& name);
+	explicit UTF8StringTest(const std::string& name);
 	~UTF8StringTest() override;
 
 	void testCompare();

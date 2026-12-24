@@ -55,7 +55,7 @@ class Foundation_API NamedEvent: public NamedEventImpl
 	/// interfere with each other.
 {
 public:
-	NamedEvent(const std::string& name);
+	explicit NamedEvent(const std::string& name);
 		/// Creates the event.
 
 	~NamedEvent();

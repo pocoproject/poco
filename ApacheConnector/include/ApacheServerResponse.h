@@ -33,7 +33,7 @@ class ApacheServerResponse: public Poco::Net::HTTPServerResponse
 	/// as necessary, and provide a message body.
 {
 public:
-	ApacheServerResponse(ApacheServerRequest* pRequest);
+	explicit ApacheServerResponse(ApacheServerRequest* pRequest);
 		/// Creates the ApacheServerResponse.
 
 	~ApacheServerResponse() override;

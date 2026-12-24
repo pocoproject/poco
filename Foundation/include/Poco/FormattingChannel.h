@@ -43,7 +43,7 @@ public:
 	FormattingChannel();
 		/// Creates a FormattingChannel.
 
-	FormattingChannel(Formatter::Ptr pFormatter);
+	explicit FormattingChannel(Formatter::Ptr pFormatter);
 		/// Creates a FormattingChannel and attaches a Formatter.
 
 	FormattingChannel(Formatter::Ptr pFormatter, Channel::Ptr pChannel);

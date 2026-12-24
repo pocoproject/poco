@@ -68,7 +68,7 @@ struct ElementPtrCompare
 class MongoDB_API ElementFindByName
 {
 public:
-	ElementFindByName(std::string_view name) noexcept:
+	explicit ElementFindByName(std::string_view name) noexcept:
 		_name(name)
 	{
 	}

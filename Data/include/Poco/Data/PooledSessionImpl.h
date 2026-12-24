@@ -38,7 +38,7 @@ class Data_API PooledSessionImpl: public SessionImpl
 	/// management to SessionImpl objects.
 {
 public:
-	PooledSessionImpl(PooledSessionHolder* pHolder);
+	explicit PooledSessionImpl(PooledSessionHolder* pHolder);
 		/// Creates the PooledSessionImpl.
 		/// Throws NullPointerException if pHolder is null.
 

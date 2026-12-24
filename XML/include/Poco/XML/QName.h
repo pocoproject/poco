@@ -38,7 +38,7 @@ class XML_API QName
 {
 public:
 	QName();
-	QName(const std::string& name);
+	explicit QName(const std::string& name);
 	QName(const std::string& ns, const std::string& name);
 	QName(const std::string& ns, const std::string& name, const std::string& prefix);
 	QName(const QName& qname);

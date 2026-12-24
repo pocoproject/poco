@@ -22,7 +22,7 @@
 class CppParserTest: public CppUnit::TestCase
 {
 public:
-	CppParserTest(const std::string& name);
+	explicit CppParserTest(const std::string& name);
 	~CppParserTest() override;
 
 	void testParseDir();

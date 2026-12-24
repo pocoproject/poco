@@ -46,7 +46,7 @@ public:
 	explicit HTTPAuthenticationParams(const HTTPRequest& request);
 		/// See fromRequest() documentation.
 
-	HTTPAuthenticationParams(const HTTPResponse& response, const std::string& header = WWW_AUTHENTICATE);
+	explicit HTTPAuthenticationParams(const HTTPResponse& response, const std::string& header = WWW_AUTHENTICATE);
 		/// See fromResponse() documentation.
 
 	HTTPAuthenticationParams(const HTTPAuthenticationParams& authParams);

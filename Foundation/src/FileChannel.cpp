@@ -228,7 +228,7 @@ Timestamp FileChannel::creationDate() const
 	if (pFile)
 		return pFile->creationDate();
 	else
-		return 0;
+		return Timestamp(0);
 }
 
 

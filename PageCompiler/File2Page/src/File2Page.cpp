@@ -216,7 +216,7 @@ protected:
 			ch = istr.get();
 		}
 		Poco::File f(path);
-		Poco::DateTime lm = f.getLastModified();
+		const Poco::DateTime lm(f.getLastModified());
 		ostr << "\n};\n\n\n";
 		ostr << "static bool checkModified(Poco::Net::HTTPServerRequest& request)\n"
 		     << "{\n"

@@ -21,7 +21,7 @@
 class SimpleFileChannelTest: public CppUnit::TestCase
 {
 public:
-	SimpleFileChannelTest(const std::string& name);
+	explicit SimpleFileChannelTest(const std::string& name);
 	~SimpleFileChannelTest() override;
 
 	void testRotate();

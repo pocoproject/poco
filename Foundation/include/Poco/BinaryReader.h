@@ -58,7 +58,7 @@ public:
 		/// The same as BinaryWriter::DEFAULT_MAX_CSTR_LENGTH, so that readCString()
 		/// reads back what writeCString() writes with the default limit.
 
-	BinaryReader(std::istream& istr, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
+	explicit BinaryReader(std::istream& istr, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates the BinaryReader.
 
 	BinaryReader(std::istream& istr, TextEncoding& encoding, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER);
@@ -180,7 +180,7 @@ class BasicMemoryBinaryReader : public BinaryReader
 	/// A convenient wrapper for using Buffer and MemoryStream with BinaryReader.
 {
 public:
-	BasicMemoryBinaryReader(const Buffer<T>& data, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER):
+	explicit BasicMemoryBinaryReader(const Buffer<T>& data, StreamByteOrder byteOrder = NATIVE_BYTE_ORDER):
 		BinaryReader(_istr, byteOrder),
 		_data(data),
 		_istr(data.begin(), data.capacity())

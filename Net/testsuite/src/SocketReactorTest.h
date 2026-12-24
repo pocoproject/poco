@@ -29,7 +29,7 @@ class WritableNotification;
 class SocketReactorTest: public CppUnit::TestCase
 {
 public:
-	SocketReactorTest(const std::string& name);
+	explicit SocketReactorTest(const std::string& name);
 	~SocketReactorTest() override;
 
 	void testSocketReactor();

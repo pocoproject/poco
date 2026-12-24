@@ -132,7 +132,7 @@ public:
 	{
 		using value_type = EventType;
 
-		Iterator(XMLStreamParser* p = nullptr, EventType e = EV_EOF):
+		explicit Iterator(XMLStreamParser* p = nullptr, EventType e = EV_EOF):
 			_parser(p),
 			_e(e)
 		{
@@ -339,7 +339,7 @@ private:
 
 	struct ElementEntry
 	{
-		ElementEntry(std::size_t d, Content c = Content::Mixed):
+		explicit ElementEntry(std::size_t d, Content c = Content::Mixed):
 			depth(d),
 			content(c),
 			attributesUnhandled(0)
@@ -600,7 +600,7 @@ inline Content XMLStreamParser::content() const
 {
 	poco_assert(_parserState == state_next);
 
-	return !_elementState.empty() && _elementState.back().depth == _depth ? _elementState.back().content : Content(Content::Mixed);
+	return !_elementState.empty() && _elementState.back().depth == _depth ? _elementState.back().content : Content::Mixed;
 }
 
 

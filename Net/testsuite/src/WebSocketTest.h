@@ -23,7 +23,7 @@
 class WebSocketTest: public CppUnit::TestCase
 {
 public:
-	WebSocketTest(const std::string& name);
+	explicit WebSocketTest(const std::string& name);
 	~WebSocketTest() override;
 
 	void testWebSocket();

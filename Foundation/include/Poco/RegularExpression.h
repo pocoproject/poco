@@ -83,7 +83,7 @@ public:
 	using MatchVec = std::vector<Match>;
 	using GroupMap = std::map<int, std::string>;
 
-	RegularExpression(const std::string& pattern, int options = 0, bool study = true);
+	explicit RegularExpression(const std::string& pattern, int options = 0, bool study = true);
 		/// Creates a regular expression and parses the given pattern.
 		/// Note: the study argument is only provided for backwards compatibility
 		/// and is ignored since POCO release 1.12, which uses PCRE2.

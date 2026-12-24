@@ -37,18 +37,17 @@ public:
 		/// The server socket must be bound to
 		/// an address and put into listening state.
 
-	ServerSocket(const Socket& socket);
+	explicit ServerSocket(const Socket& socket);
 		/// Creates the ServerSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a ServerSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	ServerSocket(Socket&& socket);
+	explicit ServerSocket(Socket&& socket);
 		/// Creates the ServerSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a ServerSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	ServerSocket(const ServerSocket& socket) noexcept;
 		/// Creates the ServerSocket with the SocketImpl
@@ -58,7 +57,7 @@ public:
 		/// Creates the ServerSocket with the SocketImpl
 		/// taken from another socket.
 
-	ServerSocket(const SocketAddress& address, int backlog = 64);
+	explicit ServerSocket(const SocketAddress& address, int backlog = 64);
 		/// Creates a server socket, binds it
 		/// to the given address and puts it in listening
 		/// state.
@@ -66,7 +65,7 @@ public:
 		/// After successful construction, the server socket
 		/// is ready to accept connections.
 
-	ServerSocket(Poco::UInt16 port, int backlog = 64);
+	explicit ServerSocket(Poco::UInt16 port, int backlog = 64);
 		/// Creates a server socket, binds it
 		/// to the given port and puts it in listening
 		/// state.

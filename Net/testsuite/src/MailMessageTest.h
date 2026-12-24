@@ -21,7 +21,7 @@
 class MailMessageTest: public CppUnit::TestCase
 {
 public:
-	MailMessageTest(const std::string& name);
+	explicit MailMessageTest(const std::string& name);
 	~MailMessageTest() override;
 
 	void testWriteQP();

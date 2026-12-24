@@ -12,6 +12,8 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Timespan.h"
+#include <chrono>
+#include <concepts>
 
 
 using Poco::Timespan;
@@ -139,6 +141,22 @@ void TimespanTest::testSwap()
 }
 
 
+void TimespanTest::testDurationConversion()
+{
+	static_assert(std::convertible_to<Timespan::TimeDiff, Timespan>);
+	static_assert(std::convertible_to<std::chrono::microseconds, Timespan>);
+	static_assert(std::convertible_to<std::chrono::seconds, Timespan>);
+	static_assert(!std::convertible_to<std::chrono::nanoseconds, Timespan>);
+	static_assert(!std::convertible_to<std::chrono::duration<double>, Timespan>);
+
+	const Timespan seconds = std::chrono::seconds(2);
+	assertTrue (seconds.totalMicroseconds() == 2000000);
+
+	const Timespan truncated(std::chrono::nanoseconds(1999));
+	assertTrue (truncated.totalMicroseconds() == 1);
+}
+
+
 void TimespanTest::setUp()
 {
 }
@@ -157,6 +175,7 @@ CppUnit::Test* TimespanTest::suite()
 	CppUnit_addTest(pSuite, TimespanTest, testComparisons);
 	CppUnit_addTest(pSuite, TimespanTest, testArithmetics);
 	CppUnit_addTest(pSuite, TimespanTest, testSwap);
+	CppUnit_addTest(pSuite, TimespanTest, testDurationConversion);
 
 	return pSuite;
 }

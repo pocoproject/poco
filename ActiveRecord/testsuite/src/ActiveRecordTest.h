@@ -21,7 +21,7 @@
 class ActiveRecordTest: public CppUnit::TestCase
 {
 public:
-	ActiveRecordTest(const std::string& name);
+	explicit ActiveRecordTest(const std::string& name);
 	~ActiveRecordTest() override;
 
 	void testInsert();

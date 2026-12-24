@@ -64,7 +64,7 @@ public:
 	[[nodiscard]] unsigned short nodeType() const override;
 
 protected:
-	DocumentFragment(Document* pOwnerDocument);
+	explicit DocumentFragment(Document* pOwnerDocument);
 	DocumentFragment(Document* pOwnerDocument, const DocumentFragment& fragment);
 	~DocumentFragment() override;
 

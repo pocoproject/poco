@@ -12,10 +12,12 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/XML/XMLStreamParser.h"
 #include "Poco/Exception.h"
+#include <concepts>
 #include <sstream>
 #include <string>
 #include <vector>
 #include <iostream>
+#include <type_traits>
 
 
 using namespace Poco::XML;
@@ -483,6 +485,13 @@ void XMLStreamParserTest::testParser()
 }
 
 
+void XMLStreamParserTest::testContentIsEnumeration()
+{
+	static_assert(std::is_enum_v<Content>);
+	static_assert(!std::convertible_to<Content, int>);
+}
+
+
 void XMLStreamParserTest::setUp()
 {
 }
@@ -498,6 +507,7 @@ CppUnit::Test* XMLStreamParserTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("XMLStreamParserTest");
 
 	CppUnit_addTest(pSuite, XMLStreamParserTest, testParser);
+	CppUnit_addTest(pSuite, XMLStreamParserTest, testContentIsEnumeration);
 
 	return pSuite;
 }

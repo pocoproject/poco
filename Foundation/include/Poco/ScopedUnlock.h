@@ -32,7 +32,7 @@ class [[nodiscard]] ScopedUnlock
 	/// The destructor locks the mutex.
 {
 public:
-	inline ScopedUnlock(M& mutex, bool unlockNow = true): _mutex(mutex)
+	explicit inline ScopedUnlock(M& mutex, bool unlockNow = true): _mutex(mutex)
 	{
 		if (unlockNow)
 			_mutex.unlock();

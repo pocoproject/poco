@@ -79,7 +79,7 @@ public:
 	Transport();
 		/// Creates a Transport for SOAP 1.1.
 
-	Transport(Serializer::SOAPVersion soapVersion);
+	explicit Transport(Serializer::SOAPVersion soapVersion);
 		/// Creates a Transport for the given SOAP version.
 
 	~Transport() override;

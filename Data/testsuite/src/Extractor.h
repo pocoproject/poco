@@ -24,7 +24,7 @@ class Extractor: public Poco::Data::AbstractExtractor
 	/// A no-op implementation of AbstractExtractor for testing.
 {
 public:
-	Extractor(Poco::TextEncoding::Ptr pDBEncoding = nullptr);
+	explicit Extractor(Poco::TextEncoding::Ptr pDBEncoding = nullptr);
 		/// Creates the Extractor.
 
 	~Extractor() override;

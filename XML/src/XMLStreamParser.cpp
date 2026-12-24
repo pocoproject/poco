@@ -32,7 +32,7 @@ namespace Poco::XML {
 
 struct StreamExceptionController
 {
-	StreamExceptionController(std::istream& is):
+	explicit StreamExceptionController(std::istream& is):
 		_istr(is),
 		_oldState(_istr.exceptions())
 	{

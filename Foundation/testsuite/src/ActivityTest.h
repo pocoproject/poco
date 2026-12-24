@@ -21,7 +21,7 @@
 class ActivityTest: public CppUnit::TestCase
 {
 public:
-	ActivityTest(const std::string& name);
+	explicit ActivityTest(const std::string& name);
 	~ActivityTest() override;
 
 	void testActivity();

@@ -67,7 +67,7 @@ public:
 	using FailureActionVector = std::vector<FailureAction>;
 	using FailureActionTypeVector = std::vector<FailureActionType>;
 
-	WinService(const std::string& name);
+	explicit WinService(const std::string& name);
 		/// Creates the WinService, using the given service name.
 
 	WinService(SC_HANDLE scmHandle, const std::string& name);

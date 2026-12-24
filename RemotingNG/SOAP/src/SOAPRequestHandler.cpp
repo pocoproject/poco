@@ -47,7 +47,7 @@ class SOAPServerTransport;
 class WSSEAuthRequestHeaderInterceptor: public Listener::RequestHeaderInterceptor
 {
 public:
-	WSSEAuthRequestHeaderInterceptor(SOAPServerTransport& transport):
+	explicit WSSEAuthRequestHeaderInterceptor(SOAPServerTransport& transport):
 		_transport(transport)
 	{
 	}

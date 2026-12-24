@@ -21,7 +21,7 @@
 class RegularExpressionTest: public CppUnit::TestCase
 {
 public:
-	RegularExpressionTest(const std::string& name);
+	explicit RegularExpressionTest(const std::string& name);
 	~RegularExpressionTest() override;
 
 	void testIndex();

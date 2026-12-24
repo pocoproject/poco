@@ -33,7 +33,7 @@ class NetSSL_Win_API SecureStreamSocketImpl: public StreamSocketImpl
 	/// This class implements a SSL stream socket.
 {
 public:
-	SecureStreamSocketImpl(Context::Ptr pContext);
+	explicit SecureStreamSocketImpl(Context::Ptr pContext);
 		/// Creates the SecureStreamSocketImpl.
 
 	SecureStreamSocketImpl(Poco::AutoPtr<StreamSocketImpl> pStreamSocket, Context::Ptr pContext);

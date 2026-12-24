@@ -73,7 +73,7 @@ public:
 		/// Unregisters and destroys the Collector.
 
 protected:
-	Collector(const std::string& name);
+	explicit Collector(const std::string& name);
 		/// Creates a Collector with the given name
 		/// and registers it with the default Registry.
 		///

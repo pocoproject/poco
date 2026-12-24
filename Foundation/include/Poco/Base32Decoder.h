@@ -37,7 +37,7 @@ class Foundation_API Base32DecoderBuf: public UnbufferedStreamBuf
 	/// its streambuf.
 {
 public:
-	Base32DecoderBuf(std::istream& istr, int options = 0);
+	explicit Base32DecoderBuf(std::istream& istr, int options = 0);
 	~Base32DecoderBuf() override;
 
 private:
@@ -70,7 +70,7 @@ class Foundation_API Base32DecoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	Base32DecoderIOS(std::istream& istr, int options = 0);
+	explicit Base32DecoderIOS(std::istream& istr, int options = 0);
 	~Base32DecoderIOS() override;
 	[[nodiscard]] Base32DecoderBuf* rdbuf();
 
@@ -98,7 +98,7 @@ class Foundation_API Base32Decoder: public Base32DecoderIOS, public std::istream
 	/// its streambuf.
 {
 public:
-	Base32Decoder(std::istream& istr, int options = 0);
+	explicit Base32Decoder(std::istream& istr, int options = 0);
 		/// Creates the Base32Decoder with the given options.
 		/// See Base32EncodingOptions for valid options.
 

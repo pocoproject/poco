@@ -103,7 +103,7 @@ public:
 	RemoteSyslogListener();
 		/// Creates the RemoteSyslogListener.
 
-	RemoteSyslogListener(Poco::UInt16 port);
+	explicit RemoteSyslogListener(Poco::UInt16 port);
 		/// Creates the RemoteSyslogListener, listening on the given port number.
 
 	RemoteSyslogListener(Poco::UInt16 port, int threads);

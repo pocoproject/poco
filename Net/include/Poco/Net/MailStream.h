@@ -39,11 +39,11 @@ class Net_API MailStreamBuf: public Poco::UnbufferedStreamBuf
 	/// (Post Office Protocol - Version 3) for more information.
 {
 public:
-	MailStreamBuf(std::istream& istr);
+	explicit MailStreamBuf(std::istream& istr);
 		/// Creates the MailStreamBuf and connects it
 		/// to the given input stream.
 
-	MailStreamBuf(std::ostream& ostr);
+	explicit MailStreamBuf(std::ostream& ostr);
 		/// Creates the MailStreamBuf and connects it
 		/// to the given output stream.
 
@@ -90,11 +90,11 @@ class Net_API MailIOS: public virtual std::ios
 	/// the correct initialization order of the stream buffer and base classes.
 {
 public:
-	MailIOS(std::istream& istr);
+	explicit MailIOS(std::istream& istr);
 		/// Creates the MailIOS and connects it
 		/// to the given input stream.
 
-	MailIOS(std::ostream& ostr);
+	explicit MailIOS(std::ostream& ostr);
 		/// Creates the MailIOS and connects it
 		/// to the given output stream.
 
@@ -120,7 +120,7 @@ class Net_API MailInputStream: public MailIOS, public std::istream
 	/// of the stream.
 {
 public:
-	MailInputStream(std::istream& istr);
+	explicit MailInputStream(std::istream& istr);
 		/// Creates the MailInputStream and connects it
 		/// to the given input stream.
 
@@ -135,7 +135,7 @@ class Net_API MailOutputStream: public MailIOS, public std::ostream
 	/// "\r\n..\r\n".
 {
 public:
-	MailOutputStream(std::ostream& ostr);
+	explicit MailOutputStream(std::ostream& ostr);
 		/// Creates the MailOutputStream and connects it
 		/// to the given input stream.
 

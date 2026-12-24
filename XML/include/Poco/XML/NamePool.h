@@ -39,7 +39,7 @@ class XML_API NamePool
 	/// local name and a qualified name.
 {
 public:
-	NamePool(unsigned long size = POCO_XML_NAMEPOOL_DEFAULT_SIZE);
+	explicit NamePool(unsigned long size = POCO_XML_NAMEPOOL_DEFAULT_SIZE);
 		/// Creates a name pool with room for up to size strings.
 		///
 		/// The given size should be a suitable prime number,

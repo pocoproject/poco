@@ -58,7 +58,7 @@ public:
 		/// the given socket, which must be connected
 		/// to a POP3 server.
 
-	POP3ClientSession(const std::string& host, Poco::UInt16 port = POP3_PORT);
+	explicit POP3ClientSession(const std::string& host, Poco::UInt16 port = POP3_PORT);
 		/// Creates the POP3ClientSession using a socket connected
 		/// to the given host and port.
 

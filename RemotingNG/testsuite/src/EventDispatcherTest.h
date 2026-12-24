@@ -21,7 +21,7 @@
 class EventDispatcherTest: public CppUnit::TestCase
 {
 public:
-	EventDispatcherTest(const std::string& name);
+	explicit EventDispatcherTest(const std::string& name);
 	~EventDispatcherTest() override;
 
 	void testTrySubscribe();

@@ -21,7 +21,7 @@
 class SharedPtrTest: public CppUnit::TestCase
 {
 public:
-	SharedPtrTest(const std::string& name);
+	explicit SharedPtrTest(const std::string& name);
 	~SharedPtrTest() override;
 
 	void testSharedPtr();

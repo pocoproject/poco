@@ -454,7 +454,7 @@ namespace
 	class AutoCounter
 	{
 	public:
-		AutoCounter(int& count): _count(count)
+		explicit AutoCounter(int& count): _count(count)
 		{
 			++_count;
 		}

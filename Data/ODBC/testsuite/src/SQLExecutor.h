@@ -183,7 +183,7 @@ public:
 		{
 			ints.push_back(i);
 			strings.push_back(std::string("xyz" + Poco::NumberFormatter::format(i)));
-			blobs.push_back(std::string("abc") + Poco::NumberFormatter::format(i));
+			blobs.push_back(CLOB(std::string("abc") + Poco::NumberFormatter::format(i)));
 			floats.push_back(i + .5);
 			bools.push_back(0 == i % 2);
 		}
@@ -325,7 +325,7 @@ public:
 		{
 			ints.push_back(i);
 			strings.push_back(std::string("xyz" + Poco::NumberFormatter::format(i)));
-			blobs.push_back(std::string("abc") + Poco::NumberFormatter::format(i));
+			blobs.push_back(CLOB(std::string("abc") + Poco::NumberFormatter::format(i)));
 			floats.push_back(i + .5);
 		}
 

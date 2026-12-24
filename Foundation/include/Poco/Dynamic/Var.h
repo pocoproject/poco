@@ -307,6 +307,7 @@ public:
 		requires (!Impl::IsStoredAsString<T>)
 	Var(const T& val)
 		/// Creates the Var from the given value.
+		/// The conversion is implicit.
 	{
 		construct(val);
 	}
@@ -315,6 +316,7 @@ public:
 	Var(T&& val)
 		/// Creates the Var from the given rvalue, which is moved into the Var,
 		/// or copied if T is not move constructible.
+		/// The conversion is implicit.
 	{
 		moveIn(std::forward<T>(val));
 	}
@@ -322,11 +324,13 @@ public:
 	Var(const char* pVal);
 		/// Creates the Var holding a std::string copy of the null-terminated string pVal.
 		/// A char* and a character array are stored the same way.
+		/// The conversion is implicit.
 		///
 		/// Throws an InvalidArgumentException if pVal is null.
 
 	Var(std::string_view val);
 		/// Creates the Var holding a std::string copy of val.
+		/// The conversion is implicit.
 
 	Var(std::nullptr_t) = delete;
 		/// A Var does not hold a null pointer; Var() creates an empty Var.

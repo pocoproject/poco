@@ -21,7 +21,7 @@
 class ConnectionTest: public CppUnit::TestCase
 {
 public:
-	ConnectionTest(const std::string& name);
+	explicit ConnectionTest(const std::string& name);
 	~ConnectionTest() override;
 
 	void testHandshakeFailure();

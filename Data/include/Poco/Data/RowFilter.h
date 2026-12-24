@@ -77,12 +77,12 @@ public:
 	using ComparisonMap = std::multimap<std::string, ComparisonEntry>;
 	using FilterMap = std::map<AutoPtr<RowFilter>, LogicOperator>;
 
-	RowFilter(RecordSet* pRecordSet);
+	explicit RowFilter(RecordSet* pRecordSet);
 		/// Creates the top-level RowFilter and associates it with the recordset.
 		/// It replaces the filter the recordset had, which is then no longer
 		/// associated with the recordset.
 
-	RowFilter(Ptr pParent, LogicOperator op = OP_OR);
+	explicit RowFilter(Ptr pParent, LogicOperator op = OP_OR);
 		/// Creates child RowFilter and associates it with the parent filter.
 
 	~RowFilter() override;

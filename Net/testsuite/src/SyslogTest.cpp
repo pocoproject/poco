@@ -278,7 +278,7 @@ namespace
 		/// of the local host when the test lets it, or that there is none.
 	{
 	public:
-		NamedChannel(const std::string& name = "canonical.example"):
+		explicit NamedChannel(const std::string& name = "canonical.example"):
 			_pService(std::make_shared<Service>())
 		{
 			_pService->name = name;

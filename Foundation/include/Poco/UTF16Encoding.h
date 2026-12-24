@@ -45,10 +45,10 @@ public:
 
 	using enum ByteOrderType;
 
-	UTF16Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
+	explicit UTF16Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates and initializes the encoding for the given byte order.
 
-	UTF16Encoding(int byteOrderMark);
+	explicit UTF16Encoding(int byteOrderMark);
 		/// Creates and initializes the encoding for the byte-order
 		/// indicated by the given byte-order mark, which is the Unicode
 		/// character 0xFEFF.

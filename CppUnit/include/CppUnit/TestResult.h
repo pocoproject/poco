@@ -82,7 +82,7 @@ public:
 		SynchronizationObject* m_syncObject;
 
 	public:
-		ExclusiveZone(SynchronizationObject* syncObject): m_syncObject(syncObject)
+		explicit ExclusiveZone(SynchronizationObject* syncObject): m_syncObject(syncObject)
 		{
 			m_syncObject->lock();
 		}

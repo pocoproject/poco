@@ -65,17 +65,17 @@ public:
 	Binary(Poco::Int32 size, unsigned char subtype);
 		/// Creates a Binary with a buffer of the given size and the given subtype.
 
-	Binary(const UUID& uuid);
+	explicit Binary(const UUID& uuid);
 		/// Creates a Binary containing an UUID.
 
 	Binary(const UUID& uuid, UUIDRepresentation representation);
 		/// Creates a Binary containing an UUID in the given representation:
 		/// subtype 0x04 for STANDARD, subtype 0x03 for the legacy representations.
 
-	Binary(const char* data, unsigned char subtype = 0);
+	explicit Binary(const char* data, unsigned char subtype = 0);
 		/// Creates a Binary with the contents of the given C-string and the given subtype.
 
-	Binary(const std::string& data, unsigned char subtype = 0);
+	explicit Binary(const std::string& data, unsigned char subtype = 0);
 		/// Creates a Binary with the contents of the given string and the given subtype.
 
 	Binary(const void* data, Poco::Int32 size, unsigned char subtype);

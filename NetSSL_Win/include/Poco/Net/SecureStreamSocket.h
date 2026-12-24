@@ -138,18 +138,17 @@ public:
 		/// caching is enabled for the given Context, and the server
 		/// agrees to reuse the session).
 
-	SecureStreamSocket(const Socket& socket);
+	explicit SecureStreamSocket(const Socket& socket);
 		/// Creates the SecureStreamSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	SecureStreamSocket(Socket&& socket);
+	explicit SecureStreamSocket(Socket&& socket);
 		/// Creates the SecureStreamSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a SecureStreamSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	SecureStreamSocket(const SecureStreamSocket& socket) noexcept;
 		/// Creates the SecureStreamSocket with the SocketImpl
@@ -311,7 +310,7 @@ public:
 		/// TCP connection. No orderly SSL shutdown is performed.
 
 protected:
-	SecureStreamSocket(SocketImpl* pImpl);
+	explicit SecureStreamSocket(SocketImpl* pImpl);
 
 	friend class SecureServerSocket;
 };

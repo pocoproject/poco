@@ -207,7 +207,7 @@ void SimpleFileChannelTest::testSizeWhileClosing()
 		{
 			const Poco::UInt64 size = pChannel->size();
 			const Timestamp created = pChannel->creationDate();
-			if (size != 0 && created != 0)
+			if (size != 0 && created != Timestamp(0))
 			{
 				if (size < lastSize) ++shrunk;
 				lastSize = size;
@@ -217,7 +217,7 @@ void SimpleFileChannelTest::testSizeWhileClosing()
 
 		assertEqual (0, shrunk);
 		assertEqual (0, pChannel->size());
-		assertTrue (pChannel->creationDate() == 0);
+		assertTrue (pChannel->creationDate() == Timestamp(0));
 	}
 	catch (...)
 	{

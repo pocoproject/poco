@@ -25,7 +25,7 @@
 class RemotingTest: public CppUnit::TestCase
 {
 public:
-	RemotingTest(const std::string& name);
+	explicit RemotingTest(const std::string& name);
 	~RemotingTest() override;
 	
 	void testRegistration();
@@ -80,7 +80,7 @@ protected:
 class RemotingTestJSONRPC: public RemotingTest
 {
 public:
-	RemotingTestJSONRPC(const std::string& name);
+	explicit RemotingTestJSONRPC(const std::string& name);
 	~RemotingTestJSONRPC() override;
 
 	void setUp() override;
@@ -92,7 +92,7 @@ public:
 class RemotingTestJSONRPCCompressed: public RemotingTest
 {
 public:
-	RemotingTestJSONRPCCompressed(const std::string& name);
+	explicit RemotingTestJSONRPCCompressed(const std::string& name);
 	~RemotingTestJSONRPCCompressed() override;
 
 	void setUp() override;
@@ -107,7 +107,7 @@ protected:
 class RemotingTestJSONRPCNonChunked: public RemotingTest
 {
 public:
-	RemotingTestJSONRPCNonChunked(const std::string& name);
+	explicit RemotingTestJSONRPCNonChunked(const std::string& name);
 	~RemotingTestJSONRPCNonChunked() override;
 
 	void setUp() override;
@@ -122,7 +122,7 @@ protected:
 class RemotingTestJSONRPCAuth: public RemotingTest
 {
 public:
-	RemotingTestJSONRPCAuth(const std::string& name);
+	explicit RemotingTestJSONRPCAuth(const std::string& name);
 	~RemotingTestJSONRPCAuth() override;
 
 	void setUp() override;
@@ -144,7 +144,7 @@ private:
 class RemotingTestJSONRPCAuthChunked: public RemotingTestJSONRPCAuth
 {
 public:
-	RemotingTestJSONRPCAuthChunked(const std::string& name);
+	explicit RemotingTestJSONRPCAuthChunked(const std::string& name);
 	~RemotingTestJSONRPCAuthChunked() override;
 	
 	static CppUnit::Test* suite();

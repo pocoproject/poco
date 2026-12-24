@@ -77,7 +77,7 @@ public:
 		///	  Readable event observers are notified, with true value
 		///	  as the argument
 
-	BasicFIFOBuffer(std::size_t size, bool notify = false):
+	explicit BasicFIFOBuffer(std::size_t size, bool notify = false):
 		_buffer(size),
 		_begin(0),
 		_used(0),

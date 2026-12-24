@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Timestamp.h"
 #include "Poco/Thread.h"
+#include <concepts>
 
 
 using Poco::Timestamp;
@@ -80,6 +81,14 @@ void TimestampTest::testTimestamp()
 }
 
 
+void TimestampTest::testConversionIsExplicit()
+{
+	static_assert(std::constructible_from<Timestamp, Timestamp::TimeVal>);
+	static_assert(!std::convertible_to<Timestamp::TimeVal, Timestamp>);
+	static_assert(!std::convertible_to<int, Timestamp>);
+}
+
+
 void TimestampTest::setUp()
 {
 }
@@ -95,6 +104,7 @@ CppUnit::Test* TimestampTest::suite()
 	CppUnit::TestSuite* pSuite = new CppUnit::TestSuite("TimestampTest");
 
 	CppUnit_addTest(pSuite, TimestampTest, testTimestamp);
+	CppUnit_addTest(pSuite, TimestampTest, testConversionIsExplicit);
 
 	return pSuite;
 }

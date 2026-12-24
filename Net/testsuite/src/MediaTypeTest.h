@@ -21,7 +21,7 @@
 class MediaTypeTest: public CppUnit::TestCase
 {
 public:
-	MediaTypeTest(const std::string& name);
+	explicit MediaTypeTest(const std::string& name);
 	~MediaTypeTest() override;
 
 	void testParse();

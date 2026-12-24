@@ -42,7 +42,7 @@ namespace
 	{
 	public:
 		EVPPKeyContext() = delete;
-		EVPPKeyContext(const EVP_PKEY* pEVP) : _pCtx(EVP_PKEY_CTX_new(const_cast<EVP_PKEY*>(pEVP), nullptr))
+		explicit EVPPKeyContext(const EVP_PKEY* pEVP) : _pCtx(EVP_PKEY_CTX_new(const_cast<EVP_PKEY*>(pEVP), nullptr))
 		{
 			if (!_pCtx)
 			{
@@ -68,7 +68,7 @@ namespace
 	class EVPEncryptImpl: public CryptoTransform
 	{
 	public:
-		EVPEncryptImpl(const EVP_PKEY* pEVP):
+		explicit EVPEncryptImpl(const EVP_PKEY* pEVP):
 			_pEVP(pEVP),
 			_pCtx(_pEVP),
 			_pos(0),
@@ -184,7 +184,7 @@ namespace
 	class EVPDecryptImpl: public CryptoTransform
 	{
 	public:
-		EVPDecryptImpl(const EVP_PKEY* pEVP):
+		explicit EVPDecryptImpl(const EVP_PKEY* pEVP):
 			_pEVP(pEVP),
 			_pCtx(_pEVP),
 			_pos(0),

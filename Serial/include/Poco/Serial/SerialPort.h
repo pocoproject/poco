@@ -83,12 +83,12 @@ public:
 		///
 		/// Throws a Poco::InvalidArgumentException if bufferSize is zero.
 
-	SerialPort(Poco::Logger& logger, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
+	explicit SerialPort(Poco::Logger& logger, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
 		/// Creates the SerialPort, using the given logger and buffer size.
 		///
 		/// Throws a Poco::InvalidArgumentException if bufferSize is zero.
 
-	SerialPort(const std::string& device, int baudRate = -1, const std::string& parameters = "8N1", FlowControl flowControl = FLOW_NONE, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
+	explicit SerialPort(const std::string& device, int baudRate = -1, const std::string& parameters = "8N1", FlowControl flowControl = FLOW_NONE, std::size_t bufferSize = DEFAULT_BUFFER_SIZE);
 		/// Creates and opens the SerialPort, using the given parameters.
 		///
 		/// See open() for a description of the parameters.

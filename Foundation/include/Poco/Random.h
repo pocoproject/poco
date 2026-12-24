@@ -71,7 +71,7 @@ public:
 		RND_STATE_256 = 256   /// x**63 + x + 1
 	};
 
-	Random(int stateSize = 256);
+	explicit Random(int stateSize = 256);
 		/// Creates and initializes the PRNG.
 		/// Specify either a state buffer size
 		/// (8 to 256 bytes) or one of the Type values.

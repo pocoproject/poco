@@ -21,7 +21,7 @@
 class DocumentTypeTest: public CppUnit::TestCase
 {
 public:
-	DocumentTypeTest(const std::string& name);
+	explicit DocumentTypeTest(const std::string& name);
 	~DocumentTypeTest() override;
 
 	void testDocumentType();

@@ -45,7 +45,7 @@ public:
 		DIGEST_SIZE = Engine::DIGEST_SIZE
 	};
 
-	HMACEngine(const std::string& passphrase)
+	explicit HMACEngine(const std::string& passphrase)
 	{
 		init(passphrase.data(), passphrase.length());
 	}

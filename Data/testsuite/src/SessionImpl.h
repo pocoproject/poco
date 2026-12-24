@@ -29,7 +29,7 @@ class SessionImpl: public Poco::Data::AbstractSessionImpl<SessionImpl>
 	/// A no-op implementation of SessionImpl for testing.
 {
 public:
-	SessionImpl(const std::string& init,
+	explicit SessionImpl(const std::string& init,
 		std::size_t timeout = LOGIN_TIMEOUT_DEFAULT);
 		/// Creates the SessionImpl. Opens a connection to the database.
 

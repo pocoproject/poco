@@ -40,12 +40,12 @@ class Foundation_API ActiveThreadPool
 	/// Use case for this pool is running many (more than os-max-thread-count) short live tasks
 {
 public:
-	ActiveThreadPool(int capacity = static_cast<int>(Environment::processorCount()) + 1,
+	explicit ActiveThreadPool(int capacity = static_cast<int>(Environment::processorCount()) + 1,
 		int stackSize = POCO_THREAD_STACK_SIZE);
 		/// Creates a thread pool with a maximum thread count of capacity.
 		/// Threads are created with given stack size.
 
-	ActiveThreadPool(const std::string& name,
+	explicit ActiveThreadPool(const std::string& name,
 		int capacity = static_cast<int>(Environment::processorCount()) + 1,
 		int stackSize = POCO_THREAD_STACK_SIZE);
 		/// Creates a thread pool with the given name and a maximum thread count of capacity.

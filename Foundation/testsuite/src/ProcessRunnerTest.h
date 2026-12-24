@@ -24,7 +24,7 @@
 class ProcessRunnerTest: public CppUnit::TestCase
 {
 public:
-	ProcessRunnerTest(const std::string& name);
+	explicit ProcessRunnerTest(const std::string& name);
 	~ProcessRunnerTest() override;
 
 	void testPIDFile();

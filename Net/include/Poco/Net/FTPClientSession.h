@@ -59,12 +59,12 @@ public:
 
 	using enum FileType;
 
-	FTPClientSession(Poco::UInt16 activeDataPort = 0);
+	explicit FTPClientSession(Poco::UInt16 activeDataPort = 0);
 		/// Creates an FTPClientSession.
 		///
 		/// Passive mode will be used for data transfers.
 
-	FTPClientSession(const StreamSocket& socket, bool readWelcomeMessage = true,
+	explicit FTPClientSession(const StreamSocket& socket, bool readWelcomeMessage = true,
 		Poco::UInt16 activeDataPort = 0);
 		/// Creates an FTPClientSession using the given
 		/// connected socket for the control connection.
@@ -82,7 +82,7 @@ public:
 		///
 		/// Passive mode will be used for data transfers.
 
-	FTPClientSession(const std::string& host, Poco::UInt16 port = FTP_PORT,
+	explicit FTPClientSession(const std::string& host, Poco::UInt16 port = FTP_PORT,
 		const std::string& username = "", const std::string& password = "",
 		Poco::UInt16 activeDataPort = 0);
 		/// Creates an FTPClientSession using a socket connected

@@ -21,7 +21,7 @@
 class SystemConfigurationTest: public CppUnit::TestCase
 {
 public:
-	SystemConfigurationTest(const std::string& name);
+	explicit SystemConfigurationTest(const std::string& name);
 	~SystemConfigurationTest() override;
 
 	void testProperties();

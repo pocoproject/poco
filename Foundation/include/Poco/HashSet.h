@@ -47,7 +47,7 @@ public:
 	HashSet() = default;
 		/// Creates an empty HashSet.
 
-	HashSet(std::size_t initialReserve):
+	explicit HashSet(std::size_t initialReserve):
 		_table(initialReserve)
 		/// Creates the HashSet, using the given initialReserve.
 	{

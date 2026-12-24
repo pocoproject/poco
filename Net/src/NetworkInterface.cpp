@@ -76,7 +76,7 @@ public:
 	using AddressList = NetworkInterface::AddressList;
 	using Type = NetworkInterface::Type;
 
-	NetworkInterfaceImpl(unsigned index);
+	explicit NetworkInterfaceImpl(unsigned index);
 	NetworkInterfaceImpl(const std::string& name, const std::string& displayName, const std::string& adapterName, const IPAddress& address, unsigned index, NetworkInterface::MACAddress* pMACAddress = nullptr);
 	NetworkInterfaceImpl(const std::string& name, const std::string& displayName, const std::string& adapterName, unsigned index = 0, NetworkInterface::MACAddress* pMACAddress = nullptr);
 	NetworkInterfaceImpl(const std::string& name,

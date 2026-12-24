@@ -34,7 +34,7 @@ class Util_API WinRegistryConfiguration: public AbstractConfiguration
 	/// in a NotImplementedException being thrown.
 {
 public:
-	WinRegistryConfiguration(const std::string& rootPath, REGSAM extraSam = 0);
+	explicit WinRegistryConfiguration(const std::string& rootPath, REGSAM extraSam = 0);
 		/// Creates the WinRegistryConfiguration.
 		/// The rootPath must start with one of the root key names
 		/// like HKEY_CLASSES_ROOT, e.g. HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services.

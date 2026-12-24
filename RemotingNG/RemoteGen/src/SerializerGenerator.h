@@ -34,7 +34,7 @@ public:
 
 	using enum SerializationOrder;
 
-	SerializerGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit SerializerGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the SerializerGenerator.
 
 	~SerializerGenerator() override;

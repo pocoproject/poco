@@ -57,7 +57,7 @@ public:
 		/// endpoint in the ORB. A Poco::Net::HTTPServer must be created
 		/// for accepting RemotingNG HTTP requests using a HTTPRequestHandler.
 
-	Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams);
+	explicit Listener(const std::string& endPoint, Poco::Net::HTTPServerParams::Ptr pParams = new Poco::Net::HTTPServerParams);
 		/// Creates a Listener for the given endpoint,
 		/// which must be in <host>:<port> format.
 		///

@@ -240,7 +240,7 @@ void ProcessCollector::exportThreadCPU(Exporter& exporter) const
 				exporter.writeHeader(*_pThreadCPU);
 				headerWritten = true;
 			}
-			exporter.writeSample(*_pThreadCPU, labelNames, {tid, comm}, seconds, 0);
+			exporter.writeSample(*_pThreadCPU, labelNames, {tid, comm}, seconds, Poco::Timestamp(0));
 		}
 	}
 	catch (const Poco::Exception&)

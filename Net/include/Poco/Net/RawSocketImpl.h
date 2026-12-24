@@ -32,13 +32,13 @@ public:
 	RawSocketImpl();
 		/// Creates an unconnected IPv4 raw socket with IPPROTO_RAW.
 
-	RawSocketImpl(SocketAddress::Family family, int proto = IPPROTO_RAW);
+	explicit RawSocketImpl(SocketAddress::Family family, int proto = IPPROTO_RAW);
 		/// Creates an unconnected raw socket.
 		///
 		/// The socket will be created for the
 		/// given address family.
 
-	RawSocketImpl(poco_socket_t sockfd);
+	explicit RawSocketImpl(poco_socket_t sockfd);
 		/// Creates a RawSocketImpl using the given native socket.
 
 protected:

@@ -27,7 +27,7 @@ public:
 		std::string str;
 	};
 
-	TaskManagerTest(const std::string& name);
+	explicit TaskManagerTest(const std::string& name);
 	~TaskManagerTest() override;
 
 	void testFinish();

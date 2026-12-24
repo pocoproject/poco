@@ -44,7 +44,7 @@ class Foundation_API Notification: public RefCountedObject
 public:
 	using Ptr = AutoPtr<Notification>;
 
-	Notification(const std::string& name = ""s);
+	explicit Notification(const std::string& name = ""s);
 		/// Creates the notification.
 
 	[[nodiscard]] virtual std::string name() const;

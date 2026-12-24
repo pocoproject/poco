@@ -20,7 +20,7 @@
 class AngleTest: public CppUnit::TestCase
 {
 public:
-	AngleTest(const std::string& name);
+	explicit AngleTest(const std::string& name);
 	~AngleTest() override;
 
 	void testAngle();

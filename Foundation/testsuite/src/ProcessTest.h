@@ -21,7 +21,7 @@
 class ProcessTest: public CppUnit::TestCase
 {
 public:
-	ProcessTest(const std::string& name);
+	explicit ProcessTest(const std::string& name);
 	~ProcessTest() override;
 
 	void testEscapeArgs();

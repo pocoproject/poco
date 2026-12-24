@@ -20,7 +20,7 @@
 class BSONTest: public CppUnit::TestCase
 {
 public:
-	BSONTest(const std::string& name);
+	explicit BSONTest(const std::string& name);
 	~BSONTest() override;
 
 	void setUp() override;

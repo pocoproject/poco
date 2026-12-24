@@ -9,7 +9,7 @@
 
 class WinServiceTest : public CppUnit::TestCase {
 public:
-	WinServiceTest(const std::string& name);
+	explicit WinServiceTest(const std::string& name);
 	~WinServiceTest() override;
 
 	void testServiceCouldCreatedWithExistingConnection();

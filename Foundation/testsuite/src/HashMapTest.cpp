@@ -103,7 +103,7 @@ void HashMapTest::testErase()
 	{
 		IntMap::Iterator it = hm.find(i);
 		assertTrue (it != hm.end());
-		assertTrue (*it == i);
+		assertTrue (it->first == i);
 	}
 
 	for (int i = 0; i < N; i += 2)

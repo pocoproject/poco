@@ -28,7 +28,7 @@ template <class TKey>
 class ValidArgs
 {
 public:
-	ValidArgs(const TKey& key):
+	explicit ValidArgs(const TKey& key):
 		_key(key),
 		_isValid(true)
 	{

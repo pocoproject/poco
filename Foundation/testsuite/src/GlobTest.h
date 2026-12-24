@@ -22,7 +22,7 @@
 class GlobTest: public CppUnit::TestCase
 {
 public:
-	GlobTest(const std::string& name);
+	explicit GlobTest(const std::string& name);
 	~GlobTest() override;
 
 	void testMatchChars();

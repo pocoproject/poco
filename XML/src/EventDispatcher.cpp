@@ -22,7 +22,7 @@ namespace
 	class DispatchGuard
 	{
 	public:
-		DispatchGuard(int& count):
+		explicit DispatchGuard(int& count):
 			_count(count)
 		{
 			++_count;

@@ -31,7 +31,7 @@ class NetSSL_Win_API SecureServerSocketImpl: public ServerSocketImpl
 	/// The SocketImpl class for SecureServerSocket.
 {
 public:
-	SecureServerSocketImpl(Context::Ptr pContext);
+	explicit SecureServerSocketImpl(Context::Ptr pContext);
 		/// Creates the SecureServerSocketImpl using the
 		/// given SSL context object.
 

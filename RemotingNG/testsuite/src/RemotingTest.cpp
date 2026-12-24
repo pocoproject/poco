@@ -218,7 +218,7 @@ namespace
 		{
 		}
 
-		MockTransport(MockListener::Ptr pListener):
+		explicit MockTransport(MockListener::Ptr pListener):
 			_pListener(pListener),
 			_connected(false)
 		{
@@ -290,7 +290,7 @@ namespace
 	class TestTransportFactory: public Poco::RemotingNG::TransportFactory
 	{
 	public:
-		TestTransportFactory(MockListener::Ptr pListener):
+		explicit TestTransportFactory(MockListener::Ptr pListener):
 			_pListener(pListener)
 		{
 		}
@@ -317,7 +317,7 @@ namespace
 	class MockAuthorizer: public Poco::RemotingNG::Authorizer
 	{
 	public:
-		MockAuthorizer(const std::string& permission):
+		explicit MockAuthorizer(const std::string& permission):
 			_permission(permission)
 		{
 		}

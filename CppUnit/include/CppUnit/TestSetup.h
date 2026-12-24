@@ -24,7 +24,7 @@ class CppUnit_API TestSetup: public TestDecorator
 	REFERENCEOBJECT (TestSetup)
 
 public:
-	TestSetup(Test* test): TestDecorator(test)
+	explicit TestSetup(Test* test): TestDecorator(test)
 	{
 	}
 

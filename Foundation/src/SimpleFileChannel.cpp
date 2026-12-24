@@ -71,8 +71,8 @@ void SimpleFileChannel::open()
 	{
 		File primary(_path);
 		File secondary(_secondaryPath);
-		Timestamp pt = primary.exists() ? primary.getLastModified() : 0;
-		Timestamp st = secondary.exists() ? secondary.getLastModified() : 0;
+		const Timestamp pt = primary.exists() ? primary.getLastModified() : Timestamp(0);
+		const Timestamp st = secondary.exists() ? secondary.getLastModified() : Timestamp(0);
 		std::string path;
 		if (pt >= st)
 			path = _path;
@@ -151,7 +151,7 @@ Timestamp SimpleFileChannel::creationDate() const
 	if (_pFile != nullptr)
 		return _pFile->creationDate();
 	else
-		return 0;
+		return Timestamp(0);
 }
 
 

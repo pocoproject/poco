@@ -145,7 +145,7 @@ public:
 
 	using enum Kind;
 
-	ThrowingHandler(Kind kind): _kind(kind)
+	explicit ThrowingHandler(Kind kind): _kind(kind)
 	{
 	}
 

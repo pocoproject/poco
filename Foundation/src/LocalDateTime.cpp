@@ -223,7 +223,7 @@ LocalDateTime& LocalDateTime::operator += (const Timespan& span)
 	// it for the span, and convert back to LocalDateTime. This will
 	// recalculate the tzd correctly in the case where the addition
 	// crosses a DST boundary.
-	*this = DateTime(utcTime(), span.totalMicroseconds());
+	*this = LocalDateTime(DateTime(utcTime(), span.totalMicroseconds()));
 	return *this;
 }
 
@@ -234,7 +234,7 @@ LocalDateTime& LocalDateTime::operator -= (const Timespan& span)
 	// it for the span, and convert back to LocalDateTime. This will
 	// recalculate the tzd correctly in the case where the subtraction
 	// crosses a DST boundary.
-	*this = DateTime(utcTime(), -span.totalMicroseconds());
+	*this = LocalDateTime(DateTime(utcTime(), -span.totalMicroseconds()));
 	return *this;
 }
 

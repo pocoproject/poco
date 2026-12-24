@@ -21,7 +21,7 @@
 class UUIDGeneratorTest: public CppUnit::TestCase
 {
 public:
-	UUIDGeneratorTest(const std::string& name);
+	explicit UUIDGeneratorTest(const std::string& name);
 	~UUIDGeneratorTest() override;
 
 	void testTimeBased();

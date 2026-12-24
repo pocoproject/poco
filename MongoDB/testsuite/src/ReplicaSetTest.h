@@ -21,7 +21,7 @@
 class ReplicaSetTest: public CppUnit::TestCase
 {
 public:
-	ReplicaSetTest(const std::string& name);
+	explicit ReplicaSetTest(const std::string& name);
 	~ReplicaSetTest() override;
 
 	void testServerDescriptionPrimary();

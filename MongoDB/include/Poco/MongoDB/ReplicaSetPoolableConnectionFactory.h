@@ -125,7 +125,7 @@ class PooledReplicaSetConnection
 	/// Note: The connection pool must outlive the PooledReplicaSetConnection instance.
 {
 public:
-	PooledReplicaSetConnection(Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr>& pool):
+	explicit PooledReplicaSetConnection(Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr>& pool):
 		_pool(&pool)
 	{
 		_connection = _pool->borrowObject();

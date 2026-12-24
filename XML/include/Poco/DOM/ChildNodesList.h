@@ -36,7 +36,7 @@ public:
 	void autoRelease() override;
 
 protected:
-	ChildNodesList(const Node* pParent);
+	explicit ChildNodesList(const Node* pParent);
 	~ChildNodesList() override;
 
 private:

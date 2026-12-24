@@ -46,7 +46,7 @@ class DNSSD_Avahi_API AvahiResponderImpl: public Poco::DNSSD::DNSSDResponderImpl
 public:
 	typedef Poco::ScopedLock<AvahiResponderImpl> ScopedLock;
 
-	AvahiResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
+	explicit AvahiResponderImpl(Poco::DNSSD::DNSSDResponder& owner);
 		/// Creates the AvahiResponder, using the given owner.
 
 	~AvahiResponderImpl() override;

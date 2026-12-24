@@ -32,7 +32,7 @@ namespace Poco {
 class NotificationCenterTest: public CppUnit::TestCase
 {
 public:
-	NotificationCenterTest(const std::string& name);
+	explicit NotificationCenterTest(const std::string& name);
 	~NotificationCenterTest() override;
 
 	void testNotificationCenter1();

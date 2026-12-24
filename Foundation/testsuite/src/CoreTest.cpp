@@ -19,6 +19,7 @@
 #include "Poco/Buffer.h"
 #include "Poco/FIFOBuffer.h"
 #include "Poco/AtomicCounter.h"
+#include "Poco/AtomicFlag.h"
 #include "Poco/Nullable.h"
 #include "Poco/Ascii.h"
 #include "Poco/BasicEvent.h"
@@ -26,11 +27,14 @@
 #include "Poco/Debugger.h"
 #include "Poco/Types.h"
 #include <atomic>
+#include <concepts>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 using namespace std::string_literals;
@@ -44,6 +48,7 @@ using Poco::Buffer;
 using Poco::BasicFIFOBuffer;
 using Poco::FIFOBuffer;
 using Poco::AtomicCounter;
+using Poco::AtomicFlag;
 using Poco::Nullable;
 using Poco::Ascii;
 using Poco::BasicEvent;
@@ -57,7 +62,7 @@ namespace
 	class ACTRunnable: public Poco::Runnable
 	{
 	public:
-		ACTRunnable(AtomicCounter& counter):
+		explicit ACTRunnable(AtomicCounter& counter):
 			_counter(counter)
 		{
 		}
@@ -1226,6 +1231,19 @@ void CoreTest::testAtomicCounter()
 }
 
 
+void CoreTest::testAtomicFlag()
+{
+	static_assert(!std::convertible_to<AtomicFlag&, bool>);
+
+	AtomicFlag flag;
+	assertFalse (flag.set());
+	assertTrue (flag.set());
+	flag.reset();
+	assertFalse (static_cast<bool>(flag));
+	assertTrue (static_cast<bool>(flag));
+}
+
+
 void CoreTest::testNullable()
 {
 	Nullable<int> i;
@@ -1321,6 +1339,24 @@ void CoreTest::testNullable()
 	n1.clear();
 	assertTrue (n1 == nd);
 	assertTrue (nd == n1);
+}
+
+
+void CoreTest::testNullableConversions()
+{
+	static_assert(std::convertible_to<int, Nullable<int>>);
+	static_assert(std::convertible_to<NullType, Nullable<int>>);
+	static_assert(!std::convertible_to<Nullable<int>, NullType>);
+	static_assert(!std::constructible_from<Nullable<int>, Nullable<short>>);
+	// std::assignable_from is false in any case: it requires a common reference.
+	static_assert(!std::is_assignable_v<Nullable<int>&, Nullable<short>>);
+	static_assert(!std::is_assignable_v<std::optional<int>&, Nullable<int>>);
+
+	Nullable<int> n = 1;
+	assertTrue (n != std::nullopt);
+	n = std::nullopt;
+	assertTrue (n == std::nullopt);
+	assertTrue (std::nullopt == n);
 }
 
 
@@ -1482,6 +1518,14 @@ void CoreTest::onWritable(bool& b)
 }
 
 
+void CoreTest::testExceptionConversionsAreExplicit()
+{
+	static_assert(std::constructible_from<Exception, std::string> && !std::convertible_to<std::string, Exception>);
+	static_assert(std::constructible_from<InvalidAccessException, std::string> && !std::convertible_to<std::string, InvalidAccessException>);
+	static_assert(std::constructible_from<InvalidAccessException, int> && !std::convertible_to<int, InvalidAccessException>);
+}
+
+
 void CoreTest::setUp()
 {
 	_readableToNot = 0;
@@ -1514,12 +1558,15 @@ CppUnit::Test* CoreTest::suite()
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferNextWrite);
 	CppUnit_addTest(pSuite, CoreTest, testFIFOBufferAdvanceAfterDrain);
 	CppUnit_addTest(pSuite, CoreTest, testAtomicCounter);
+	CppUnit_addTest(pSuite, CoreTest, testAtomicFlag);
 	CppUnit_addTest(pSuite, CoreTest, testNullable);
+	CppUnit_addTest(pSuite, CoreTest, testNullableConversions);
 	CppUnit_addTest(pSuite, CoreTest, testAscii);
 	CppUnit_addTest(pSuite, CoreTest, testSrcLoc);
 	CppUnit_addTest(pSuite, CoreTest, testDemangle);
 	CppUnit_addTest(pSuite, CoreTest, testDemangleDot);
 	CppUnit_addTest(pSuite, CoreTest, testWarnMsg);
+	CppUnit_addTest(pSuite, CoreTest, testExceptionConversionsAreExplicit);
 
 	return pSuite;
 }

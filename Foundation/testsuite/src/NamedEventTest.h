@@ -21,7 +21,7 @@
 class NamedEventTest: public CppUnit::TestCase
 {
 public:
-	NamedEventTest(const std::string& name);
+	explicit NamedEventTest(const std::string& name);
 	~NamedEventTest() override;
 
 	void testNamedEvent();

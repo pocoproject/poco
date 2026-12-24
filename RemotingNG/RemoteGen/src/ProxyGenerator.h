@@ -50,7 +50,7 @@ public:
 	using OrderedParameters = std::map<Poco::UInt32, ExtParam>;
 		/// maps orderid to a a pair of name and parameter
 
-	ProxyGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit ProxyGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the ProxyGenerator.
 
 	~ProxyGenerator() override;

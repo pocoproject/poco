@@ -36,7 +36,7 @@ class DNSSD_Avahi_API AvahiBrowserImpl: public DNSSDBrowser
 	/// The DNSSDBrowser implementation for Avahi.
 {
 public:
-	AvahiBrowserImpl(AvahiResponderImpl& responder);
+	explicit AvahiBrowserImpl(AvahiResponderImpl& responder);
 		/// Creates the AvahiBrowserImpl.
 
 	~AvahiBrowserImpl() override;

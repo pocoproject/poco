@@ -71,7 +71,7 @@ public:
 	public:
 		using Pair = std::pair<std::string, const Manif *>;
 
-		Iterator(const typename LibraryMap::const_iterator& it)
+		explicit Iterator(const typename LibraryMap::const_iterator& it)
 		{
 			_it = it;
 		}

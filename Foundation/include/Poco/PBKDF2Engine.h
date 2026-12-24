@@ -67,7 +67,7 @@ public:
 		PRF_DIGEST_SIZE = PRF::DIGEST_SIZE
 	};
 
-	PBKDF2Engine(const std::string& salt, unsigned c = 4096, Poco::UInt32 dkLen = PRF_DIGEST_SIZE):
+	explicit PBKDF2Engine(const std::string& salt, unsigned c = 4096, Poco::UInt32 dkLen = PRF_DIGEST_SIZE):
 		_s(salt),
 		_c(c),
 		_dkLen(dkLen)

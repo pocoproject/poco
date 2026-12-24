@@ -31,7 +31,7 @@ public:
 	Error();
 		/// Creates an empty Error.
 
-	Error(const std::string& message);
+	explicit Error(const std::string& message);
 		/// Creates an Error with the given message.
 
 	~Error();

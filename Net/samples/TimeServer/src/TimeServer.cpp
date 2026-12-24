@@ -80,7 +80,7 @@ class TimeServerConnectionFactory: public TCPServerConnectionFactory
 	/// A factory for TimeServerConnection.
 {
 public:
-	TimeServerConnectionFactory(const std::string& format):
+	explicit TimeServerConnectionFactory(const std::string& format):
 		_format(format)
 	{
 	}

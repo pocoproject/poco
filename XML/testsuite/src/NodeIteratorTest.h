@@ -21,7 +21,7 @@
 class NodeIteratorTest: public CppUnit::TestCase
 {
 public:
-	NodeIteratorTest(const std::string& name);
+	explicit NodeIteratorTest(const std::string& name);
 	~NodeIteratorTest() override;
 
 	void testShowAll();

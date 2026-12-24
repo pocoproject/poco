@@ -33,7 +33,7 @@ class Zip_API Keep: public ZipOperation
 	/// to the output zip archive
 {
 public:
-	Keep(const ZipLocalFileHeader& hdr);
+	explicit Keep(const ZipLocalFileHeader& hdr);
 		/// Creates the Keep object.
 
 	Keep(const ZipLocalFileHeader& hdr, const ZipFileInfo& info);

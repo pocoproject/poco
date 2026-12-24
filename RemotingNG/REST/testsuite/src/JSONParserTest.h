@@ -21,7 +21,7 @@
 class JSONParserTest: public CppUnit::TestCase
 {
 public:
-	JSONParserTest(const std::string& name);
+	explicit JSONParserTest(const std::string& name);
 	~JSONParserTest() override;
 
 	void testNull();

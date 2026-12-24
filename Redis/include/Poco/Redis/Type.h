@@ -262,7 +262,7 @@ public:
 	{
 	}
 
-	Type(const T& t) : _value(t)
+	explicit Type(const T& t) : _value(t)
 		/// Creates the Type from another one.
 	{
 	}

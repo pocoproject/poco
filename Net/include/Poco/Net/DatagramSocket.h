@@ -62,18 +62,17 @@ public:
 		/// If ipV6Only is true, socket will be bound
 		/// to the IPv6 address only.
 
-	DatagramSocket(const Socket& socket);
+	explicit DatagramSocket(const Socket& socket);
 		/// Creates the DatagramSocket with the SocketImpl
 		/// from another socket. The SocketImpl must be
 		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown.
 
-	DatagramSocket(Socket&& socket);
+	explicit DatagramSocket(Socket&& socket);
 		/// Creates the DatagramSocket with the SocketImpl
 		/// taken from another socket. The SocketImpl must be
 		/// a DatagramSocketImpl, otherwise an InvalidArgumentException
 		/// will be thrown and socket keeps its SocketImpl.
-		/// The conversion is implicit.
 
 	DatagramSocket(const DatagramSocket& socket) noexcept;
 		/// Creates the DatagramSocket with the SocketImpl
@@ -276,7 +275,7 @@ public:
 		/// Returns the value of the SO_BROADCAST socket option.
 
 protected:
-	DatagramSocket(SocketImpl* pImpl);
+	explicit DatagramSocket(SocketImpl* pImpl);
 		/// Creates the Socket and attaches the given SocketImpl.
 		/// The socket takes ownership of the SocketImpl.
 		///

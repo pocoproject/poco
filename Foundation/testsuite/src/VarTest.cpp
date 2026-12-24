@@ -38,8 +38,10 @@
 #include <array>
 #include <bit>
 #include <compare>
+#include <concepts>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -855,7 +857,7 @@ void VarTest::testDate()
 	Poco::DateTime dtNow(2007, 3, 13, 8, 12, 15);
 
 	Poco::Timestamp tsNow = dtNow.timestamp();
-	Poco::LocalDateTime ldtNow(dtNow.timestamp());
+	Poco::LocalDateTime ldtNow(Poco::DateTime(dtNow.timestamp()));
 	Var dt(dtNow);
 	assertTrue (dt.isDate());
 	assertTrue (dt.isTime());
@@ -2769,6 +2771,23 @@ void VarTest::testHolderConstructorsAreExplicit()
 }
 
 
+void VarTest::testPairAndStructConversions()
+{
+	using StringPair = Pair<std::string>;
+	using IntPair = std::pair<std::string, int>;
+	using IntMap = std::map<std::string, int>;
+
+	static_assert(std::constructible_from<StringPair, StringPair::Data> && !std::convertible_to<StringPair::Data, StringPair>);
+	static_assert(std::constructible_from<StringPair, IntPair> && !std::convertible_to<IntPair, StringPair>);
+	static_assert(std::constructible_from<DynamicStruct, DynamicStruct::Data> && !std::convertible_to<DynamicStruct::Data, DynamicStruct>);
+	static_assert(std::constructible_from<DynamicStruct, IntMap> && !std::convertible_to<IntMap, DynamicStruct>);
+
+	const DynamicStruct members = {{"a", 1}, {"b", "text"}};
+	assertTrue (members.size() == 2);
+	assertTrue (members["a"] == 1);
+}
+
+
 void VarTest::setUp()
 {
 }
@@ -2848,6 +2867,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testQueriesDoNotThrow);
 	CppUnit_addTest(pSuite, VarTest, testIsString);
 	CppUnit_addTest(pSuite, VarTest, testHolderConstructorsAreExplicit);
+	CppUnit_addTest(pSuite, VarTest, testPairAndStructConversions);
 
 	return pSuite;
 }

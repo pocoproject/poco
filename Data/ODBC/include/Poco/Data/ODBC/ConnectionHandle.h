@@ -45,7 +45,7 @@ public:
 	static const std::string CANT_SET_ATTR_SQLSTATE;
 	static const std::string NOT_OPEN_SQLSTATE;
 
-	ConnectionHandle(const std::string& connectString = "", SQLULEN loginTimeout = 0, SQLULEN timeout = 0);
+	explicit ConnectionHandle(const std::string& connectString = "", SQLULEN loginTimeout = 0, SQLULEN timeout = 0);
 		/// Creates the ConnectionHandle.
 		///
 		/// NOTE: some drivers/DBMS do not distinguish between login and connection timeouts,
@@ -95,7 +95,7 @@ public:
 	[[nodiscard]] operator const SQLHDBC& () const;
 		/// Const conversion operator into reference to native type.
 
-	[[nodiscard]] operator bool();
+	[[nodiscard]] explicit operator bool();
 		/// Returns true if handles are not null.
 		/// True value is not a guarantee that the connection is valid.
 

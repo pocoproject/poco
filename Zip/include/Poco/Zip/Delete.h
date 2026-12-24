@@ -30,7 +30,7 @@ class Zip_API Delete: public ZipOperation
 	/// Delete Operation removes an entry from a Zip
 {
 public:
-	Delete(const ZipLocalFileHeader& hdr);
+	explicit Delete(const ZipLocalFileHeader& hdr);
 		/// Creates the Delete.
 
 	void execute(Compress& c, std::istream& input) override;

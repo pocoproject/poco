@@ -42,7 +42,7 @@ namespace
 	class ActiveDownloader
 	{
 	public:
-		ActiveDownloader(FTPSClientSession& session):
+		explicit ActiveDownloader(FTPSClientSession& session):
 			download(this, &ActiveDownloader::downloadImp),
 			_session(session)
 		{

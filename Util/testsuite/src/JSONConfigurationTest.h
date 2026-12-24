@@ -21,7 +21,7 @@
 class JSONConfigurationTest: public AbstractConfigurationTest
 {
 public:
-	JSONConfigurationTest(const std::string& name);
+	explicit JSONConfigurationTest(const std::string& name);
 	~JSONConfigurationTest() override;
 
 	void testLoad();

@@ -88,7 +88,7 @@ class Foundation_API PipeOutputStream: public PipeIOS, public std::ostream
 	/// An output stream for writing to a Pipe.
 {
 public:
-	PipeOutputStream(const Pipe& pipe);
+	explicit PipeOutputStream(const Pipe& pipe);
 		/// Creates the PipeOutputStream with the given Pipe.
 
 	~PipeOutputStream() override;
@@ -106,7 +106,7 @@ class Foundation_API PipeInputStream: public PipeIOS, public std::istream
 	/// istream with formatted reads.
 {
 public:
-	PipeInputStream(const Pipe& pipe);
+	explicit PipeInputStream(const Pipe& pipe);
 		/// Creates the PipeInputStream with the given Pipe.
 
 	~PipeInputStream() override;

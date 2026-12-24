@@ -30,7 +30,7 @@
 class DirectoryWatcherTest: public CppUnit::TestCase
 {
 public:
-	DirectoryWatcherTest(const std::string& name);
+	explicit DirectoryWatcherTest(const std::string& name);
 	~DirectoryWatcherTest() override;
 
 	void testAdded();

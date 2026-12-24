@@ -21,7 +21,7 @@
 class Base64Test: public CppUnit::TestCase
 {
 public:
-	Base64Test(const std::string& name);
+	explicit Base64Test(const std::string& name);
 	~Base64Test() override;
 
 	void testEncoder();

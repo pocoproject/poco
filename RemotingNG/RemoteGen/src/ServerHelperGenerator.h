@@ -23,7 +23,7 @@ class ServerHelperGenerator: public AbstractGenerator
 {
 public:
 
-	ServerHelperGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
+	explicit ServerHelperGenerator(Poco::CodeGeneration::CppGenerator& cppGen);
 		/// Creates the ServerHelperGenerator.
 
 	~ServerHelperGenerator() override;

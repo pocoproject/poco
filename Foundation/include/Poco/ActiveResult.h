@@ -241,7 +241,7 @@ public:
 	using ResultType = RT;
 	using ActiveResultHolderType = ActiveResultHolder<ResultType>;
 
-	ActiveResult(ActiveResultHolderType* pHolder):
+	explicit ActiveResult(ActiveResultHolderType* pHolder):
 		_pHolder(pHolder)
 		/// Creates the active result. For internal use only.
 	{
@@ -379,7 +379,7 @@ class ActiveResult<void>
 public:
 	using ActiveResultHolderType = ActiveResultHolder<void>;
 
-	ActiveResult(ActiveResultHolderType* pHolder):
+	explicit ActiveResult(ActiveResultHolderType* pHolder):
 		_pHolder(pHolder)
 		/// Creates the active result. For internal use only.
 	{

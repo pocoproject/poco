@@ -20,7 +20,7 @@
 class LatLonTest: public CppUnit::TestCase
 {
 public:
-	LatLonTest(const std::string& name);
+	explicit LatLonTest(const std::string& name);
 	~LatLonTest() override;
 
 	void testLatLon();

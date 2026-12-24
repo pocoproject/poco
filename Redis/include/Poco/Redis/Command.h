@@ -50,7 +50,7 @@ class Redis_API Command: public Array
 public:
 	using StringVec = std::vector<std::string>;
 
-	Command(const std::string& command);
+	explicit Command(const std::string& command);
 		/// Creates a command.
 
 	Command(const Command& copy);

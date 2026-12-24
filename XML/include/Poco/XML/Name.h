@@ -33,7 +33,7 @@ public:
 	Name();
 		/// Creates an empty Name.
 
-	Name(const XMLString& qname);
+	explicit Name(const XMLString& qname);
 		/// Creates a Name from a qualified name only.
 
 	Name(const XMLString& qname, const XMLString& namespaceURI);

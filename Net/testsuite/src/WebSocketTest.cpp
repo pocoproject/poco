@@ -71,7 +71,7 @@ namespace
 	class WebSocketRequestHandler: public Poco::Net::HTTPRequestHandler
 	{
 	public:
-		WebSocketRequestHandler(std::size_t bufSize = 1024): _bufSize(bufSize)
+		explicit WebSocketRequestHandler(std::size_t bufSize = 1024): _bufSize(bufSize)
 		{
 		}
 
@@ -121,7 +121,7 @@ namespace
 	class WebSocketRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		WebSocketRequestHandlerFactory(std::size_t bufSize = 1024): _bufSize(bufSize)
+		explicit WebSocketRequestHandlerFactory(std::size_t bufSize = 1024): _bufSize(bufSize)
 		{
 		}
 
@@ -181,7 +181,7 @@ namespace
 		/// that read returned.
 	{
 	public:
-		SingleFrameRequestHandler(SingleFrameState::Ptr pState): _pState(pState)
+		explicit SingleFrameRequestHandler(SingleFrameState::Ptr pState): _pState(pState)
 		{
 		}
 
@@ -237,7 +237,7 @@ namespace
 	class SingleFrameRequestHandlerFactory: public Poco::Net::HTTPRequestHandlerFactory
 	{
 	public:
-		SingleFrameRequestHandlerFactory(SingleFrameState::Ptr pState): _pState(pState)
+		explicit SingleFrameRequestHandlerFactory(SingleFrameState::Ptr pState): _pState(pState)
 		{
 		}
 

@@ -49,7 +49,7 @@ public:
 	{
 	}
 
-	StringPart(const std::string& content): Part(), _content(content)
+	explicit StringPart(const std::string& content): Part(), _content(content)
 	{
 	}
 
@@ -103,7 +103,7 @@ protected:
 class EchoPart: public Part
 {
 public:
-	EchoPart(const std::string& query): Part(), _query(query)
+	explicit EchoPart(const std::string& query): Part(), _query(query)
 	{
 	}
 
@@ -128,7 +128,7 @@ private:
 class LogicQuery
 {
 public:
-	LogicQuery(const std::string& query): _queryString(query)
+	explicit LogicQuery(const std::string& query): _queryString(query)
 	{
 	}
 
@@ -170,7 +170,7 @@ protected:
 class LogicExistQuery: public LogicQuery
 {
 public:
-	LogicExistQuery(const std::string& query): LogicQuery(query)
+	explicit LogicExistQuery(const std::string& query): LogicQuery(query)
 	{
 	}
 

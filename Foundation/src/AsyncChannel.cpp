@@ -37,12 +37,12 @@ namespace Poco {
 class MessageNotification: public Notification
 {
 public:
-	MessageNotification(const Message& msg):
+	explicit MessageNotification(const Message& msg):
 		_msg(msg)
 	{
 	}
 
-	MessageNotification(Message&& msg):
+	explicit MessageNotification(Message&& msg):
 		_msg(std::move(msg))
 	{
 	}

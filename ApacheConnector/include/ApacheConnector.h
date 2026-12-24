@@ -24,7 +24,7 @@ class ApacheRequestRec
 	/// This class wraps an Apache request_rec.
 {
 public:
-	ApacheRequestRec(request_rec* _pRec);
+	explicit ApacheRequestRec(request_rec* _pRec);
 		/// Creates the ApacheRequestRec;
 
 	[[nodiscard]] bool haveRequestBody();

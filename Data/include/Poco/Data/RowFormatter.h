@@ -83,7 +83,7 @@ public:
 
 	using enum Mode;
 
-	RowFormatter(const std::string& prefix = "",
+	explicit RowFormatter(const std::string& prefix = "",
 		const std::string& postfix = "",
 		Mode mode = FORMAT_PROGRESSIVE);
 		/// Creates the RowFormatter and sets the prefix and postfix to specified values.

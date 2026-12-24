@@ -28,7 +28,7 @@ namespace
 	class TestObject
 	{
 	public:
-		TestObject(const std::string& data): _data(data)
+		explicit TestObject(const std::string& data): _data(data)
 		{
 			++_count;
 		}

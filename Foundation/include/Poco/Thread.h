@@ -72,7 +72,7 @@ public:
 		POLICY_DEFAULT = POLICY_DEFAULT_IMPL
 	};
 
-	Thread(uint32_t sigMask = 0);
+	explicit Thread(uint32_t sigMask = 0);
 		/// Creates a thread. Call start() to start it.
 		///
 		/// The optional sigMask parameter specifies which signals should be blocked.
@@ -81,7 +81,7 @@ public:
 		///
 		/// Available on POSIX platforms only
 
-	Thread(const std::string& name, uint32_t sigMask = 0);
+	explicit Thread(const std::string& name, uint32_t sigMask = 0);
 		/// Creates a named thread. Call start() to start it.
 		///
 		/// The optional sigMask parameter specifies which signals should be blocked.
@@ -323,12 +323,12 @@ protected:
 	class FunctorRunnable: public Runnable
 	{
 	public:
-		FunctorRunnable(const Functor& functor):
+		explicit FunctorRunnable(const Functor& functor):
 			_functor(functor)
 		{
 		}
 
-		FunctorRunnable(Functor&& functor):
+		explicit FunctorRunnable(Functor&& functor):
 			_functor(std::move(functor))
 		{
 		}

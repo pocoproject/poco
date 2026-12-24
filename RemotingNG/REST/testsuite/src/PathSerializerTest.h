@@ -21,7 +21,7 @@
 class PathSerializerTest: public CppUnit::TestCase
 {
 public:
-	PathSerializerTest(const std::string& name);
+	explicit PathSerializerTest(const std::string& name);
 	~PathSerializerTest() override;
 
 	void testParams();

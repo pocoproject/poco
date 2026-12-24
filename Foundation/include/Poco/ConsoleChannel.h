@@ -48,7 +48,7 @@ public:
 	ConsoleChannel();
 		/// Creates the channel and attaches std::clog.
 
-	ConsoleChannel(std::ostream& str);
+	explicit ConsoleChannel(std::ostream& str);
 		/// Creates the channel using the given stream.
 
 	void log(const Message& msg) override;
@@ -120,7 +120,7 @@ public:
 	ColorConsoleChannel();
 		/// Creates the channel and attaches std::clog.
 
-	ColorConsoleChannel(std::ostream& str);
+	explicit ColorConsoleChannel(std::ostream& str);
 		/// Creates the channel using the given stream.
 
 	void log(const Message& msg) override;

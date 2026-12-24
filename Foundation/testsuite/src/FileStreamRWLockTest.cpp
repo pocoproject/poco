@@ -71,7 +71,7 @@ HANDLE createFileWithRWAccess(const std::string &path)
 class FileStreamRWLockRunnable: public Runnable
 {
 public:
-	FileStreamRWLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
+	explicit FileStreamRWLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
 	{
 	}
 
@@ -106,7 +106,7 @@ class FileStreamRWTryLockRunnable: public Runnable
 {
 public:
 
-	FileStreamRWTryLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
+	explicit FileStreamRWTryLockRunnable(std::string fileLock): _fileLock(std::move(fileLock)), _cmd(getTestAppName())
 	{
 	}
 

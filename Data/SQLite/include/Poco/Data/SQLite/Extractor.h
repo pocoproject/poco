@@ -54,7 +54,7 @@ public:
 	using NullIndVec = std::vector<std::pair<bool, bool> >;
 		/// Type for null indicators container.
 
-	Extractor(sqlite3_stmt* pStmt);
+	explicit Extractor(sqlite3_stmt* pStmt);
 		/// Creates the Extractor.
 
 	~Extractor() override;

@@ -36,7 +36,7 @@ using Poco::XML::XMLString;
 class TestEventListener: public EventListener
 {
 public:
-	TestEventListener(const XMLString& name, bool cancel = false, bool readd = false, bool capture = false):
+	explicit TestEventListener(const XMLString& name, bool cancel = false, bool readd = false, bool capture = false):
 		_name(name),
 		_cancel(cancel),
 		_readd(readd),

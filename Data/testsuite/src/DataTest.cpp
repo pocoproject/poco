@@ -14,8 +14,11 @@
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/Data/Session.h"
+#include "Poco/Data/Bulk.h"
 #include "Poco/Data/BulkBinding.h"
 #include "Poco/Data/BulkExtraction.h"
+#include "Poco/Data/Limit.h"
+#include "Poco/Data/Position.h"
 #include "Poco/Data/SessionFactory.h"
 #include "Poco/Data/Transaction.h"
 #include "Poco/Data/RecordSet.h"
@@ -510,7 +513,8 @@ void DataTest::testCLOB()
 
 	std::string xyz = "xyz";
 	vLOB = xyz;
-	blobChrStr = sss = vLOB.convert<std::string>();
+	sss = vLOB.convert<std::string>();
+	blobChrStr = CLOB(sss);
 	assertTrue (0 == std::strncmp(xyz.c_str(), blobChrStr.rawContent(), blobChrStr.size()));
 }
 
@@ -686,10 +690,10 @@ void DataTest::testLOBVarMove()
 
 void DataTest::testLOBFromString()
 {
-	static_assert(std::convertible_to<std::string, CLOB>, "a std::string must convert to a CLOB");
+	static_assert(std::constructible_from<CLOB, std::string> && !std::convertible_to<std::string, CLOB>, "a std::string must create a CLOB, but not convert to it");
 	static_assert(std::constructible_from<CLOB, const char*>, "a CLOB must be constructible from a C string");
 	static_assert(!std::constructible_from<CLOB, std::wstring>, "a CLOB must not be constructible from a std::wstring");
-	static_assert(std::convertible_to<std::wstring, LOB<wchar_t>>, "a std::wstring must convert to a LOB of wchar_t");
+	static_assert(std::constructible_from<LOB<wchar_t>, std::wstring> && !std::convertible_to<std::wstring, LOB<wchar_t>>, "a std::wstring must create a LOB of wchar_t, but not convert to it");
 	static_assert(!std::constructible_from<LOB<wchar_t>, std::string>, "a LOB of wchar_t must not be constructible from a std::string");
 	static_assert(!std::constructible_from<BLOB, std::string>, "a BLOB must not be constructible from a std::string");
 
@@ -1702,10 +1706,10 @@ void DataTest::testDateAndTime()
 	catch (InvalidArgumentException&) { }
 
 	d1 = dt;
-	assertTrue (d1 == dt);
+	assertTrue (d1 == Date(dt));
 
 	t1 = dt;
-	assertTrue (t1 == dt);
+	assertTrue (t1 == Time(dt));
 
 	d.assign(2007, 6, 15);
 	d1.assign(2007, 6, 16);
@@ -1746,6 +1750,13 @@ void DataTest::testDateAndTime()
 	assertTrue (t3 == t2);
 	t3 = Time(23, 59, 58);
 	assertTrue (t3 == Time(23, 59, 58));
+}
+
+
+void DataTest::testDateTimeConversions()
+{
+	static_assert(std::constructible_from<Date, DateTime> && !std::convertible_to<DateTime, Date>);
+	static_assert(std::constructible_from<Time, DateTime> && !std::convertible_to<DateTime, Time>);
 }
 
 
@@ -3584,6 +3595,20 @@ void DataTest::testBindingRejectsConst()
 }
 
 
+void DataTest::testLimitConversions()
+{
+	static_assert(std::constructible_from<Limit, Limit::SizeT> && !std::convertible_to<Limit::SizeT, Limit>);
+	static_assert(std::constructible_from<Bulk, Limit> && !std::convertible_to<Limit, Bulk>);
+	static_assert(std::constructible_from<Bulk, Poco::UInt32> && !std::convertible_to<Poco::UInt32, Bulk>);
+	static_assert(std::constructible_from<Position, Poco::UInt32> && !std::convertible_to<Poco::UInt32, Position>);
+
+	assertTrue (bulk(100).limit() == Limit(100));
+	assertTrue (bulk(100u).limit() == Limit(100));
+	assertTrue (bulk(Limit(100)).limit() == Limit(100));
+	assertTrue (bulk().size() == Limit::LIMIT_UNLIMITED);
+}
+
+
 void DataTest::testDateAndTimeAsJSON()
 {
 	assertEqual ("\"2026/11/26\"", Var::toString(Var(Date(2026, 11, 26))));
@@ -3703,6 +3728,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testSimpleRowFormatterSwap);
 	CppUnit_addTest(pSuite, DataTest, testJSONRowFormatter);
 	CppUnit_addTest(pSuite, DataTest, testDateAndTime);
+	CppUnit_addTest(pSuite, DataTest, testDateTimeConversions);
 	CppUnit_addTest(pSuite, DataTest, testExternalBindingAndExtraction);
 	CppUnit_addTest(pSuite, DataTest, testTranscode);
 	CppUnit_addTest(pSuite, DataTest, testSQLParse);
@@ -3745,6 +3771,7 @@ CppUnit::Test* DataTest::suite()
 	CppUnit_addTest(pSuite, DataTest, testBulkModeMixing);
 	CppUnit_addTest(pSuite, DataTest, testBulkBindingReset);
 	CppUnit_addTest(pSuite, DataTest, testBindingRejectsConst);
+	CppUnit_addTest(pSuite, DataTest, testLimitConversions);
 	CppUnit_addTest(pSuite, DataTest, testVarExtractByTypeId);
 	CppUnit_addTest(pSuite, DataTest, testDateAndTimeAsJSON);
 

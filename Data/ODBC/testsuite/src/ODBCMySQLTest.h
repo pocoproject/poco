@@ -30,7 +30,7 @@ class ODBCMySQLTest: public ODBCTest
 
 {
 public:
-	ODBCMySQLTest(const std::string& name);
+	explicit ODBCMySQLTest(const std::string& name);
 	~ODBCMySQLTest() override;
 
 	void testBareboneODBC() override;

@@ -42,7 +42,13 @@ public:
 	AttributedString();
 	~AttributedString();
 	AttributedString(const char* str);
+		/// Creates the AttributedString with the text str.
+		/// The conversion is implicit.
+
 	AttributedString(const std::string& str, Alignment align = ALIGN_LEFT, int style = (int)STYLE_PLAIN);
+		/// Creates the AttributedString with the text str and the given
+		/// attributes. The conversion is implicit.
+
 	AttributedString& operator=(const std::string&);
 	AttributedString& operator=(const char*);
 	[[nodiscard]] operator const std::string&();

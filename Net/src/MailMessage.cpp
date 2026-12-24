@@ -63,7 +63,7 @@ namespace
 		/// will handle all types of message parts, including attachments.
 	{
 	public:
-		MultiPartHandler(MailMessage* pMsg): _pMsg(pMsg)
+		explicit MultiPartHandler(MailMessage* pMsg): _pMsg(pMsg)
 			/// Creates multi part handler.
 			/// The pMsg pointer points to the calling MailMessage
 			/// and will be used to properly populate it, so the
@@ -133,7 +133,7 @@ namespace
 		/// handles only single-part messages.
 	{
 	public:
-		StringPartHandler(std::string& content): _str(content)
+		explicit StringPartHandler(std::string& content): _str(content)
 			/// Creates string part handler.
 			/// The content parameter represents the part content.
 		{
@@ -469,7 +469,7 @@ Poco::Timestamp MailMessage::getDate() const
 
 bool MailMessage::isMultipart() const
 {
-	MediaType mediaType = getContentType();
+	const MediaType mediaType(getContentType());
 	return mediaType.matches("multipart");
 }
 

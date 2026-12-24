@@ -54,7 +54,7 @@ public:
 
 	using enum Type;
 
-	WinRegistryKey(const std::string& key, bool readOnly = false, REGSAM extraSam = 0);
+	explicit WinRegistryKey(const std::string& key, bool readOnly = false, REGSAM extraSam = 0);
 		/// Creates the WinRegistryKey.
 		///
 		/// The key must start with one of the root key names

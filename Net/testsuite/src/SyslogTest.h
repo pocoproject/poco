@@ -21,7 +21,7 @@
 class SyslogTest: public CppUnit::TestCase
 {
 public:
-	SyslogTest(const std::string& name);
+	explicit SyslogTest(const std::string& name);
 	~SyslogTest() override;
 
 	void testListener();

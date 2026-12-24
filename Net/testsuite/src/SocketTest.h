@@ -22,7 +22,7 @@
 class SocketTest: public CppUnit::TestCase
 {
 public:
-	SocketTest(const std::string& name);
+	explicit SocketTest(const std::string& name);
 	~SocketTest() override;
 
 	void testEcho();
@@ -35,6 +35,7 @@ public:
 	void testMoveHolderInVector();
 	void testMoveConversion();
 	void testMoveSubclass();
+	void testConversionsAreExplicit();
 	void testSocketWithoutImpl();
 	void testSwap();
 	void testMovedFromAddress();

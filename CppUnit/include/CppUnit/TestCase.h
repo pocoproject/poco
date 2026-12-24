@@ -119,7 +119,7 @@ class CppUnit_API TestCase: public Test
 	REFERENCEOBJECT (TestCase)
 
 public:
-	TestCase(const std::string& name, Test::Type testType = Test::Normal);
+	explicit TestCase(const std::string& name, Test::Type testType = Test::Normal);
 	~TestCase() override;
 
 	void run(TestResult* result, const Test::Callback& callback = nullptr) override;

@@ -30,7 +30,7 @@ class DerivedTester;
 class RemotingTest: public CppUnit::TestCase
 {
 public:
-	RemotingTest(const std::string& name);
+	explicit RemotingTest(const std::string& name);
 	~RemotingTest() override;
 	
 	void testRegistration();
@@ -186,7 +186,7 @@ private:
 class RemotingTestCompressed: public RemotingTest
 {
 public:
-	RemotingTestCompressed(const std::string& name);
+	explicit RemotingTestCompressed(const std::string& name);
 	~RemotingTestCompressed() override;
 
 	ITester::Ptr createProxy(const std::string& uri) override;

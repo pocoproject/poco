@@ -50,7 +50,7 @@ class Foundation_API Base64EncoderBuf: public UnbufferedStreamBuf
 	/// not updated to match the buffer's state.
 {
 public:
-	Base64EncoderBuf(std::ostream& ostr, int options = 0);
+	explicit Base64EncoderBuf(std::ostream& ostr, int options = 0);
 	~Base64EncoderBuf() override;
 
 	int close();
@@ -95,7 +95,7 @@ class Foundation_API Base64EncoderIOS: public virtual std::ios
 	/// order of the stream buffer and base classes.
 {
 public:
-	Base64EncoderIOS(std::ostream& ostr, int options = 0);
+	explicit Base64EncoderIOS(std::ostream& ostr, int options = 0);
 	~Base64EncoderIOS() override;
 	int close();
 	[[nodiscard]] Base64EncoderBuf* rdbuf();
@@ -125,7 +125,7 @@ class Foundation_API Base64Encoder: public Base64EncoderIOS, public std::ostream
 	/// not updated to match the buffer's state.
 {
 public:
-	Base64Encoder(std::ostream& ostr, int options = 0);
+	explicit Base64Encoder(std::ostream& ostr, int options = 0);
 	~Base64Encoder() override;
 
 private:

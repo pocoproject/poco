@@ -21,7 +21,7 @@
 class HeaderDeserializerTest: public CppUnit::TestCase
 {
 public:
-	HeaderDeserializerTest(const std::string& name);
+	explicit HeaderDeserializerTest(const std::string& name);
 	~HeaderDeserializerTest() override;
 
 	void testParams();

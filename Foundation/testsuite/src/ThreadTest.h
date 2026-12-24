@@ -21,7 +21,7 @@
 class ThreadTest: public CppUnit::TestCase
 {
 public:
-	ThreadTest(const std::string& name);
+	explicit ThreadTest(const std::string& name);
 	~ThreadTest() override;
 
 	void testThread();

@@ -77,13 +77,13 @@ public:
 	File();
 		/// Creates the file.
 
-	File(const std::string& path);
+	explicit File(const std::string& path);
 		/// Creates the file.
 
-	File(const char* path);
+	explicit File(const char* path);
 		/// Creates the file.
 
-	File(const Path& path);
+	explicit File(const Path& path);
 		/// Creates the file.
 
 	File(const File& file);
