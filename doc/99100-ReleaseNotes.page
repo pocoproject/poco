@@ -37,6 +37,10 @@ runtime, and a chat service an application serves its users with.
 element access, iteration and JSON, and is faster. The deprecated <*DynamicAny*> headers and
 members are removed. The breaking changes below say what to write instead.
 
+The library uses the constructs of C++11 to C++20 throughout: constructors with one argument are
+<*explicit*>, enumerations are scoped, and public templates state their requirements as
+constraints. The breaking changes below say what to write instead.
+
 !!Features
 
   - <*Poco::Data::SQLite::Utility::interrupt()*> accepts a session or a connection handle.
@@ -325,7 +329,7 @@ members are removed. The breaking changes below say what to write instead.
       diagnostic: for example <*useDefault ? SerialPort::DEFAULT_BUFFER_SIZE : configured*> with
       a negative <*int configured*> produced -1 and now produces a very large unsigned value.
     - <*poll()*>, <*available()*>, <*device()*>, <*baudRate()*>, <*parameters()*>,
-      <*flowControl()*> and <*getRTS()*> are <*[[nodiscard]]*>, so discarding one of those
+      <*flowControl()*> and <*getRTS()*> are <*nodiscard*>, so discarding one of those
       results is a warning.
   - GH #5965 <*Poco::ProcessRunner::error()*> returns a <*std::string*>, not a reference: code that
     keeps a pointer to or a view of the message has to copy it. <*result()*> is -1 while a process
@@ -791,6 +795,117 @@ members are removed. The breaking changes below say what to write instead.
   - GH #5903 <*Poco::Net::HTTPRequest::read()*> requires the method, the URI and the version in
     one line, and a LF after every CR in and before that line. <*HTTPRequest::read()*> and
     <*HTTPResponse::read()*> refuse a header that ends with a CR and another character.
+  - GH #5904 Constructors that can be called with one argument are <*explicit*>, those of the
+    exception classes included. Name the type where a conversion was used:
+    - <*Poco::File f = path;*> becomes <*Poco::File f(path);*>, and <*return {"message", 5};*>
+      becomes <*return Poco::IOException("message", 5);*>. <*X x = {}*>, <*return {}*> and
+      <*f({})*> do not compile for a constructor whose arguments all have a default, as those of
+      the exception classes.
+    - The same holds for an aggregate or an array with members of such a class, for example
+      <*Poco::Thread*>, <*Poco::Timer*>, <*Poco::Net::MailMessage*> or <*Poco::JSON::Array*>:
+      <*Worker w{};*> needs the member <*Poco::Thread thread{};*>, and
+      <*std::array<Poco::Thread, 4> a{};*> becomes <*std::array<Poco::Thread, 4> a;*>.
+    - <*Poco::Timestamp*> and <*Poco::Clock*> from a number: <*if (clock != 0)*> becomes
+      <*if (clock != Poco::Clock(0))*>, and <*return 0;*> becomes <*return Poco::Timestamp(0);*>.
+      The assignment <*ts = 0*> and arithmetic with a difference are unchanged.
+    - <*std::vector<Poco::Timestamp> v{0}*> still compiles and is an empty vector, because a number
+      in the first place is the size, also in <*v{5, ts}*>: write <*v{Poco::Timestamp(0)}*>. Other
+      containers, <*Clock*>, <*DateTime*> and <*LocalDateTime*> behave the same.
+    - <*Poco::DateTimeFormatter::format()*> and <*append()*> take a number as a <*Poco::Timespan*>:
+      write <*Poco::Timestamp(microseconds)*> or <*Poco::DateTime(julianDay)*> for a date.
+    - <*Poco::DateTime dt = file.getLastModified();*> becomes
+      <*Poco::DateTime dt(file.getLastModified());*>. <*Poco::LocalDateTime*>,
+      <*Poco::Data::Date*>, <*Poco::Data::Time*>, <*Poco::Nullable<DateTime>*> and
+      <*Poco::Optional<DateTime>*> are made from a <*Poco::Timestamp*> through a <*DateTime*>:
+      <*Poco::LocalDateTime ldt{Poco::DateTime(timestamp)};*>.
+    - <*Poco::Timespan*> converts from a <*std::chrono*> duration only if no precision is lost, as
+      in <*std::chrono*>: write <*Poco::Timespan(duration)*> for nanoseconds and floating-point
+      durations.
+    - <*Poco::Net::StreamSocket ss = socket;*> with a <*Poco::Net::Socket*> becomes
+      <*Poco::Net::StreamSocket ss(socket);*>. The conversion of a socket class to <*Socket*> is
+      unchanged.
+    - <*Poco::Dynamic::Pair*> and <*Poco::Dynamic::Struct*> do not convert from a <*std::pair*> or a
+      container, and <*Poco::Data::Limit*>, <*Bulk*> and <*Position*> not from a number:
+      <*into(x, 1)*> for a data set of a batch becomes <*into(x, from(1))*>.
+    - An iterator of a <*Poco::HashMap*> is compared through its key: <*it->first == key*>.
+    - The conversions of <*Poco::AtomicFlag*> and <*Poco::Data::ODBC::ConnectionHandle*> to
+      <*bool*> are <*explicit*>.
+    - A class derived from <*Poco::Prometheus::Exporter*> that overrides <*writeSample()*> declares
+      the default argument as <*Poco::Timestamp(0)*>.
+    - EventDispatcher code of RemotingNG that was generated earlier does not compile: run
+      RemoteGenNG again.
+    - <*std::is_convertible*> and <*std::convertible_to*> are false for these conversions. Those
+      that stay implicit say so in the documentation of the constructor: <*Any*>, <*Var*>,
+      <*Nullable*>, <*Optional*>, <*Path*> from strings, <*AutoPtr*>, <*SharedPtr*>, <*Timespan*>
+      from microseconds and <*AttributedString*>.
+  - GH #5904 Enumerations are scoped (<*enum class*>), except sets of flags and those that name
+    integers of a protocol or a C interface. The enumerators keep their names and values and are
+    found where they were (<*Path::PATH_UNIX*>).
+    - An integer needs a cast: <*int p = static_cast<int>(Thread::PRIO_HIGH);*>, also as an array
+      index, in arithmetic, also with a <*Poco::Dynamic::Var*>, for stream output and as a value
+      that a <*Poco::Data::Statement*> formats into its SQL text.
+    - Where a function has an overload for <*int*> and one for <*Poco::Any*> or
+      <*Poco::Dynamic::Var*>, an enumerator selects the latter without a message: cast it to
+      <*int*>. <*Var::isSigned()*> is true for such an enumerator, unless the underlying type of
+      the enumeration is unsigned.
+    - An enumeration as key of a <*Poco::HashMap*> or <*Poco::HashSet*> needs <*std::hash*> of the
+      enumeration as the hash argument.
+    - A comparison names the enumerator: <*uuid.version() == 7*> becomes
+      <*uuid.version() == UUID::UUID_TIME_BASED_V7*>.
+    - A forward declaration <*enum X: int;*> becomes <*enum class X: int;*>.
+  - GH #5904 Constants that were enumerators of unnamed enumerations are <*static constexpr*>
+    members with the same names and values: <*int*>, or <*std::size_t*> for
+    <*Poco::Array::static_size*>, <*Poco::UInt32*> for <*NTLMCredentials::NTLM_FLAG_...*> and
+    <*Data::Limit::SizeT*> for <*Limit::LIMIT_UNLIMITED*>. A template or an overload that gets such
+    a constant sees this type.
+  - GH #5904 More functions are <*nodiscard*>, among them the try-lock functions of
+    <*Poco::FileStreamRWLock*>, <*TCPServerConnectionFactory::createConnection()*>,
+    <*createServiceHandler()*> of the acceptors and connectors, <*Cipher::createEncryptor()*> and
+    <*createDecryptor()*>, <*X509Certificate::verify()*> with a host name,
+    <*XML::Document::importNode()*> and <*SSHClient::openShellChannel()*>. Use the result, or write
+    <*static_cast<void>(f());*>. An override in user code needs its own attribute.
+  - GH #5904 Classes that cannot be copied say so with <*= delete*> in their public section, and the
+    compiler names the deleted function. <*std::is_copy_constructible*> is false for
+    <*Poco::Optional*> and <*Poco::Nullable*> of a type that cannot be copied.
+  - GH #5904 <*Poco::Tuple*>, <*Poco::Optional*> and <*Poco::Nullable*> of trivial types, and
+    <*Poco::DNSSD::OpaqueHandle*>, have a trivial copy constructor and are passed to functions in
+    another way: recompile code that uses them.
+  - GH #5904 Removed: the conversions of <*Poco::Nullable*> to <*NullType*> (use <*isNull()*>) and of
+    <*Poco::Data::SQLite::MemoryDB*> to <*Session*> (use <*session()*>),
+    <*Poco::XML::Content::value*> (use <*Poco::XML::Content*>), <*Poco::Tuple::TupleLengthType*>,
+    <*Poco::Data::Limit::Type*>, the enumerations <*Sizes*>, <*Version*> and <*Capabilities*> of
+    <*Poco::RemotingNG::TCP::Frame*> (use <*int*>) and the unused <*Poco::Impl::Ptr*>.
+  - GH #5904 <*poco_check_ptr()*> compares its argument with <*nullptr*>, so the argument is a pointer
+    or a smart pointer. Check a handle that is an integer with <*poco_assert (h != 0)*>.
+  - GH #5943 <*Poco/MetaProgramming.h*> and two macros of <*Poco/Bugcheck.h*> are removed. Include
+    <*type_traits*> and write:
+    - <*std::is_reference_v<T>*> for <*IsReference<T>::VALUE*>
+    - <*std::is_const_v<std::remove_reference_t<T>>*> for <*IsConst<T>::VALUE*>
+    - <*std::remove_cvref_t<T>*> for <*TypeWrapper<T>::TYPE*>, and <*const*> before it or <*&*>
+      after it for <*CONSTTYPE*>, <*REFTYPE*> and <*CONSTREFTYPE*>
+    - <*static_assert(x, "message")*> for <*poco_static_assert(x)*>
+    - <*static_assert(std::is_pointer_v<T>, "message")*> for <*poco_static_assert_ptr(T)*>, which
+      also accepted pointers to members and <*std::nullptr_t*>
+  - GH #5943 Public templates state what they require of a type as a constraint, which concepts and
+    overload resolution see. Almost all types that are rejected did not compile before either.
+    These are new restrictions:
+    - <*Poco::Buffer*> and <*Poco::BasicFIFOBuffer*> accept only trivially copyable elements,
+      because they copy bytes. Use <*std::vector*> for others.
+    - The class given to <*Poco::HMACEngine*> and <*Poco::PBKDF2Engine*> derives publicly from
+      <*Poco::DigestEngine*>, and that of <*Poco::Net::ParallelSocketReactor*> from
+      <*Poco::Net::SocketReactor*>.
+    - The class given to these three and to <*Poco::Net::ParallelSocketAcceptor*> is complete where
+      the template is named: include its header before. <*AutoPtr*> and <*SharedPtr*> accept forward
+      declared types as before; the derived class is complete before the first call that considers
+      the conversion of its pointer.
+    - The Data keywords <*use()*>, <*in()*>, <*out()*> and <*io()*> reject a <*const*> value at the
+      call: use <*bind()*>, which copies it, or <*useRef()*>. <*use()*> and <*in()*> reject a
+      temporary <*Nullable*>, which they stored as null: use <*bind()*>.
+    - A handler for <*Poco::Dynamic::Visitor::addHandler()*> is copyable; hold a member that can
+      only be moved in a <*std::shared_ptr*>. <*Var::emplace<T>()*> takes a T that is no reference,
+      pointer, array, <*const*> type or <*Var*>.
+    - <*cDataType<T>()*> and <*sqlDataType<T>()*> of <*Poco::Data::ODBC::TypeInfo*> are
+      <*consteval*>: their address cannot be taken.
 
 !!Bug Fixes and Improvements
 

@@ -1106,9 +1106,9 @@ Property::Property(const std::string& name, const std::string& value)
 
 #### Rule 90
 
-In new code, every constructor that can be called with a single argument (including constructors with default
-arguments), other than copy and move constructors, is declared `explicit`, unless the implicit conversion is part of
-the documented interface. Conversion operators are covered by Recommendation 34.
+Every constructor that can be called with a single argument (including constructors with default arguments), other than
+copy and move constructors, is declared `explicit`, unless the implicit conversion is part of the documented interface.
+Conversion operators are covered by Recommendation 34.
 
 #### Recommendation 69
 
@@ -1322,7 +1322,9 @@ of a class defined there. The requirement is a `static_assert` at the beginning 
 (Rule 112), in these cases:
 
 - the argument of a class template can be an incomplete type where the template is named, as in
-  `using ScopedLock = Poco::ScopedLock<Mutex>` in the class `Mutex`, and the requirement needs a complete type;
+  `using ScopedLock = Poco::ScopedLock<Mutex>` in the class `Mutex`, and the requirement needs a complete type. If the
+  template can also be instantiated there, for example as the base of a nested class, the `static_assert` stands in the
+  member function that needs the complete type;
 - the template belongs to the implementation (the namespace `Impl`, a private member, an implementation file), and the
   public templates that use it have constrained the argument;
 - the message tells the caller how to correct the call, which the report of a failed constraint cannot
@@ -1552,6 +1554,13 @@ Exception: the name of an unused function argument can be omitted, both in the d
 
 A parameter or variable that is used only in some build configurations (for example only in debug builds or only on
 some platforms) is declared `[[maybe_unused]]`. Casts to `void` to silence unused warnings are not used.
+
+Exception: the result of a `[[nodiscard]]` function that is ignored on purpose is discarded with
+`static_cast<void>(f());`, with a comment where the reason is not obvious. The cast is written only where a compiler
+reports the ignored result, and never for a result that reports an error the caller has to handle.
+
+> NOTE: GCC ignores a cast to `void` for functions that the C library declares with `warn_unused_result`, such as
+> `write()`. Such a result is assigned to a `[[maybe_unused]]` variable.
 
 ### 9.4 Return Types and Values
 
@@ -1833,8 +1842,9 @@ the type reference to pointer (e.g. `char*&`).
 #### Rule 65
 
 Use C++ style casts (`static_cast<>`, `dynamic_cast<>`, `const_cast<>`, `reinterpret_cast<>`) instead of old-style C
-casts for all type conversions, including conversions between arithmetic types. This makes type conversions more
-explicit and easy to find.
+casts for all type conversions, including conversions between arithmetic types and to `void`. The functional form
+(`int(x)`) is a C cast as well for arithmetic, enumeration and pointer types. This makes type conversions more explicit
+and easy to find.
 
 #### Rule 66
 
@@ -2168,14 +2178,18 @@ C++11 allows the use of the `using` keyword to define type aliases, which makes 
 
 #### Rule 100
 
-New type aliases are declared with `using`, not `typedef`. The reference-counted pointer alias of a class is named
+Type aliases are declared with `using`, not `typedef`. The reference-counted pointer alias of a class is named
 `Ptr` (`using Ptr = Poco::AutoPtr<Channel>;`).
 
 #### Rule 101
 
-New enumerations are declared as `enum class`, with an explicit underlying type when the values are stored or
-transmitted. Exceptions: a set of bit flags that are combined with bitwise operators, and new values added to an
-existing plain `enum`.
+Enumerations are declared as `enum class`, with an explicit underlying type when the values are stored or transmitted.
+Exceptions: a set of bit flags that are combined with bitwise operators, and an enumeration that only names integers of
+an `int` interface, a C interface or a protocol, such as `Poco::Net::HTTPResponse::HTTPStatus`.
+
+A public enumeration of a class whose enumerators carry a prefix is followed by `using enum <Name>;` in the same access
+section, so that `Path::PATH_UNIX` names the enumerator. In a class template the enumerators are qualified instead,
+because `using enum` does not accept a dependent type.
 
 #### Rule 102
 
@@ -2649,30 +2663,14 @@ dedicated changes (Rule 106).
 
 | Pattern in existing code | Rule to follow |
 |---|---|
-| Pointers tested through their conversion to `bool` (`if (p)`, `if (!_pImpl)`, `poco_assert (p)`) | Rule 97 |
-| Plain `enum` declarations | Rule 101 |
-| `typedef` for type aliases | Rule 100 |
-| `virtual` on destructors and member functions of derived classes instead of `override` | Rule 91 |
-| `NULL` or `0` as a null pointer constant | Rule 64 |
-| C-style casts, also for arithmetic conversions | Rule 65 |
 | Raw owning pointers managed with `new` and `delete` | Rule 75 |
-| Iterator loops (`std::string::const_iterator it = ...`) where a range-based `for` would do | Recommendation 49 |
-| Empty constructor and destructor bodies instead of `= default` | Rule 47 |
-| Copy constructors, assignment operators and default constructors declared private without a definition instead of `= delete` | Rules 44, 49, 88 |
 | Classes that declare some, but not all five, of the copy, move and destroy functions, other than a virtual or overriding destructor alone | Rule 44 |
-| Move operations without `noexcept` | Rule 89 |
-| `enum` used to name integer constants | Rule 96 |
-| Casts to `void` to silence unused-variable warnings | Rule 93 |
-| Nested namespaces opened one per line and closed with `} } // namespace` | Recommendation 61 |
 | Functions in anonymous namespaces that return a result without `[[nodiscard]]` | Rule 94 |
-| Copy operations declared `= delete` in the private section | Rule 88 |
 | Type aliases at namespace scope, e.g. `RecvMessageCallback` and `CloseCallback` in Net | Rule 35 |
-| Requirements of public templates without a check, or with a `static_assert` that only restates them (the converting constructors of `Poco::AutoPtr` and `Poco::SharedPtr`, `Poco::Net::TCPServerConnectionFactoryImpl`, `Poco::Net::Socket::checkImpl()`) | Rule 92 |
-| `requires` clauses on the line of the `template` keyword in `Dynamic/Var.h` and `Dynamic/Struct.h` | Rule 39 |
-| Concept names without a verb, e.g. `Poco::Impl::Character`, `Poco::Dynamic::Impl::NumericValue` | Rule 110 |
-| `std::enable_if` in templates (`CppUnit::TestCase::assertEquals()`, the string constructors of `Poco::Data::LOB`, `Poco::MongoDB::Document::add()`) | Rule 92 |
-| Type traits in a `static_assert`, a `requires` clause or a concept definition where a standard concept exists (`std::is_base_of_v` in `Poco::Net::Socket::checkImpl()`, `std::is_same_v` in the concepts of `Poco::Dynamic`) | Rule 111 |
-| A requirement written out in several templates or defined twice (the constructor and assignment operator templates of `Poco::Any`; the concepts `ConvertsFromVar` and `ConversionTarget`; the checks of the CRC update functions) | Rule 108 |
-| `static_assert` without a message in library code; `poco_static_assert()` and `poco_static_assert_ptr()` | Rule 112 |
-| `static_assert` messages that describe the failure (`"Page size value mismatch"`, `"TypeInfo::cDataType(): Unknown SQL type."`) | Rule 112 |
+| Requirements of public templates without a check (the functions of `Poco/NumericString.h` and `Poco/Data/Range.h`, `Poco::Prometheus::AtomicFloat`) | Rule 92 |
+| `requires` clauses on the line of the `template` keyword in `Dynamic/Struct.h` | Rule 39 |
+| Type traits in a `static_assert`, a `requires` clause or a concept definition where a standard concept exists (`std::is_convertible_v` and `std::is_same_v` in `Dynamic/Struct.h` and BSON) | Rule 111 |
+| A requirement written out in several templates (the checks of the CRC update functions) | Rule 108 |
+| `static_assert` without a message in library code (the calls of `Impl::rejectNullopt()` in BSON) | Rule 112 |
+| `static_assert` messages that describe the failure (`"Page size value mismatch"`) | Rule 112 |
 | `inline constexpr bool` predicates on types that are not specialized (`HAS_VALUE_TRAITS` in BSON, `IS_VAR_SEQUENCE`) | Recommendation 89 |
