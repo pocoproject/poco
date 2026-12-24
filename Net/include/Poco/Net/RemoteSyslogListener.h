@@ -95,6 +95,9 @@ class Net_API RemoteSyslogListener: public Poco::SplitterChannel
 	/// in UTC or in a time zone given with its offset. A message with the
 	/// NILVALUE for a timestamp, or with one that is not valid, has the
 	/// time at which it arrived.
+	///
+	/// The process id of the Poco::Message created for a "new" syslog
+	/// message is its PROCID if that is a number, otherwise 0.
 {
 public:
 	RemoteSyslogListener();

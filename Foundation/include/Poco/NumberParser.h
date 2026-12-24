@@ -61,7 +61,7 @@ public:
 	[[nodiscard]] static bool tryParse(const std::string& s, int& value, char thousandSeparator = ',');
 		/// Parses an integer value in decimal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 	[[nodiscard]] static unsigned int parseUnsigned(const std::string& s, char thousandSeparator = ',');
 		/// Parses an unsigned integer value in decimal notation from the given string.
@@ -70,7 +70,7 @@ public:
 	[[nodiscard]] static bool tryParseUnsigned(const std::string& s, unsigned& value, char thousandSeparator = ',');
 		/// Parses an unsigned integer value in decimal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 	[[nodiscard]] static unsigned int parseHex(const std::string& s);
 		/// Parses an integer value in hexadecimal notation from the given string.
@@ -80,7 +80,7 @@ public:
 	[[nodiscard]] static bool tryParseHex(const std::string& s, unsigned& value);
 		/// Parses an unsigned integer value in hexadecimal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 	[[nodiscard]] static unsigned int parseOct(const std::string& s);
 		/// Parses an integer value in octal notation from the given string.
@@ -90,7 +90,7 @@ public:
 	[[nodiscard]] static bool tryParseOct(const std::string& s, unsigned& value);
 		/// Parses an unsigned integer value in octal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 #if defined(POCO_HAVE_INT64)
 
@@ -101,7 +101,7 @@ public:
 	[[nodiscard]] static bool tryParse64(const std::string& s, Int64& value, char thousandSeparator = ',');
 		/// Parses a 64-bit integer value in decimal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 	[[nodiscard]] static UInt64 parseUnsigned64(const std::string& s, char thousandSeparator = ',');
 		/// Parses an unsigned 64-bit integer value in decimal notation from the given string.
@@ -110,7 +110,7 @@ public:
 	[[nodiscard]] static bool tryParseUnsigned64(const std::string& s, UInt64& value, char thousandSeparator = ',');
 		/// Parses an unsigned 64-bit integer value in decimal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 	[[nodiscard]] static UInt64 parseHex64(const std::string& s);
 		/// Parses a 64 bit-integer value in hexadecimal notation from the given string.
@@ -119,7 +119,7 @@ public:
 	[[nodiscard]] static bool tryParseHex64(const std::string& s, UInt64& value);
 		/// Parses an unsigned 64-bit integer value in hexadecimal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 	[[nodiscard]] static UInt64 parseOct64(const std::string& s);
 		/// Parses a 64 bit-integer value in octal notation from the given string.
@@ -128,7 +128,7 @@ public:
 	[[nodiscard]] static bool tryParseOct64(const std::string& s, UInt64& value);
 		/// Parses an unsigned 64-bit integer value in octal notation from the given string.
 		/// Returns true if a valid integer has been found, false otherwise.
-		/// If parsing was not successful, value is undefined.
+		/// If parsing was not successful, value is not changed.
 
 #endif // defined(POCO_HAVE_INT64)
 

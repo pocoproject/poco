@@ -803,6 +803,43 @@ void SyslogTest::testTimestamp()
 }
 
 
+void SyslogTest::testProcId()
+{
+	struct Sample
+	{
+		const char* procId;
+		long pid;
+	};
+	constexpr Sample samples[] =
+	{
+		{"77", 77},
+		{"-", 0},
+		{"ab", 0},
+		{"12ab", 0}
+	};
+
+	Poco::AutoPtr<RemoteSyslogListener> listener = new RemoteSyslogListener(0);
+	listener->open();
+	auto pCL = Poco::makeAuto<CollectingChannel>();
+	listener->addChannel(pCL);
+	for (const Sample& sample: samples)
+	{
+		listener->enqueueMessage(std::string("<34>1 - ahost anapp ") + sample.procId + " asource - " + sample.procId, SocketAddress("127.0.0.1", 514));
+	}
+	const bool arrived = pCL->waitFor(std::size(samples));
+	listener->close();
+	assertTrue (arrived);
+
+	const std::vector<Poco::Message> msgs = pCL->messages();
+	assertEqual (std::size(samples), msgs.size());
+	for (std::size_t i = 0; i < msgs.size(); ++i)
+	{
+		assertEqual (std::string(samples[i].procId), msgs[i].getText());
+		assertEqual (samples[i].pid, msgs[i].getPid());
+	}
+}
+
+
 void SyslogTest::testTCPOctetCounting()
 {
 	TCPListener listener;
@@ -2093,6 +2130,7 @@ CppUnit::Test* SyslogTest::suite()
 	CppUnit_addTest(pSuite, SyslogTest, testStructuredData);
 	CppUnit_addTest(pSuite, SyslogTest, testBSDWithoutTimestamp);
 	CppUnit_addTest(pSuite, SyslogTest, testTimestamp);
+	CppUnit_addTest(pSuite, SyslogTest, testProcId);
 	CppUnit_addTest(pSuite, SyslogTest, testTCPOctetCounting);
 	CppUnit_addTest(pSuite, SyslogTest, testTCPNewline);
 	CppUnit_addTest(pSuite, SyslogTest, testTCPMixedFraming);
