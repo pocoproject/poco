@@ -18,6 +18,9 @@
 #include <iostream>
 #include <fstream>
 #include <cstdlib>
+#include <functional>
+#include <thread>
+#include <utility>
 #include <vector>
 #include <signal.h>
 
@@ -546,20 +549,27 @@ class ReleaseLoggingChannel: public Poco::Channel
 public:
 	ReleaseLoggingChannel() = delete;
 
-	explicit ReleaseLoggingChannel(Poco::Channel::Ptr pChannel);
+	ReleaseLoggingChannel(Poco::Channel::Ptr pChannel, long delay);
+		/// The delay is the time in milliseconds that a message takes.
 
 	void log(const Poco::Message& msg) override;
+
+	void waitForMessage();
+		/// Returns when a message is on its way.
 
 protected:
 	~ReleaseLoggingChannel() override;
 
 private:
 	Poco::Channel::Ptr _pChannel;
+	long _delay;
+	Poco::Event _arrived;
 };
 
 
-ReleaseLoggingChannel::ReleaseLoggingChannel(Poco::Channel::Ptr pChannel):
-	_pChannel(pChannel)
+ReleaseLoggingChannel::ReleaseLoggingChannel(Poco::Channel::Ptr pChannel, long delay):
+	_pChannel(pChannel),
+	_delay(delay)
 {
 }
 
@@ -579,10 +589,75 @@ ReleaseLoggingChannel::~ReleaseLoggingChannel()
 
 void ReleaseLoggingChannel::log(const Poco::Message& msg)
 {
-	// Keeps the AsyncChannel's worker within the FormattingChannel, which
-	// reads its parts with a DeferredRelease reader, when main() returns.
-	Poco::Thread::sleep(1);
+	// Keeps the thread that logs within the channel in front of this one,
+	// where it is a DeferredRelease reader, when main() returns.
+	_arrived.set();
+	Poco::Thread::sleep(_delay);
 	_pChannel->log(msg);
+}
+
+
+void ReleaseLoggingChannel::waitForMessage()
+{
+	_arrived.wait();
+}
+
+
+class ExitingChannel: public Poco::Channel
+	/// Ends the program when a message arrives.
+{
+public:
+	ExitingChannel() = default;
+
+	void log(const Poco::Message&) override;
+
+protected:
+	~ExitingChannel() override = default;
+};
+
+
+void ExitingChannel::log(const Poco::Message&)
+{
+	std::exit(0);
+}
+
+
+class CallingChannel: public Poco::Channel
+	/// Calls one function for every message, and another one when it is
+	/// destroyed.
+{
+public:
+	CallingChannel() = delete;
+
+	CallingChannel(std::function<void()> logCall, std::function<void()> lastCall);
+
+	void log(const Poco::Message&) override;
+
+protected:
+	~CallingChannel() override;
+
+private:
+	std::function<void()> _logCall;
+	std::function<void()> _lastCall;
+};
+
+
+CallingChannel::CallingChannel(std::function<void()> logCall, std::function<void()> lastCall):
+	_logCall(std::move(logCall)),
+	_lastCall(std::move(lastCall))
+{
+}
+
+
+CallingChannel::~CallingChannel()
+{
+	if (_lastCall != nullptr) _lastCall();
+}
+
+
+void CallingChannel::log(const Poco::Message&)
+{
+	if (_logCall != nullptr) _logCall();
 }
 
 
@@ -595,7 +670,7 @@ void logAsync(const std::string& path, int count, bool replaced)
 	/// it after the last message.
 {
 	Poco::Logger& root = Poco::Logger::root();
-	Poco::Channel::Ptr pFormatting = new Poco::FormattingChannel(new Poco::PatternFormatter("%t"), new ReleaseLoggingChannel(new Poco::FileChannel(path)));
+	Poco::Channel::Ptr pFormatting = new Poco::FormattingChannel(new Poco::PatternFormatter("%t"), new ReleaseLoggingChannel(new Poco::FileChannel(path), 1));
 	Poco::Channel::Ptr pChannel = new Poco::AsyncChannel(pFormatting);
 	if (replaced) pChannel = new Poco::FormattingChannel(nullptr, pChannel);
 	root.setChannel(pChannel);
@@ -604,6 +679,73 @@ void logAsync(const std::string& path, int count, bool replaced)
 		root.information("message %d", i);
 	}
 	if (replaced) root.setChannel(new Poco::NullChannel);
+}
+
+
+void logWhileExiting(const std::string& path)
+	/// Returns while another thread is in the middle of a message to the file
+	/// at path. The last line, "released", is written when the channel is
+	/// destroyed.
+{
+	Poco::Logger& root = Poco::Logger::root();
+	Poco::AutoPtr<ReleaseLoggingChannel> pChannel = new ReleaseLoggingChannel(new Poco::FileChannel(path), 200);
+	root.setChannel(pChannel);
+	std::thread([&root] { root.information("message"); }).detach();
+	pChannel->waitForMessage();
+}
+
+
+void releaseWhileExiting(const std::string& path)
+	/// Logs a message to the file at path and ends the program. Another thread
+	/// is in the middle of a message then, which gets through while the channel
+	/// of the first logger is released. The channel of the second logger takes a
+	/// while to be destroyed, and writes the last line, "released", at the end.
+{
+	constexpr long TIMEOUT = 10000;
+	constexpr long WHILE = 200;
+
+	struct Shared
+	{
+		Poco::Event logging;
+		Poco::Event exiting;
+		Poco::Event releasing;
+		Poco::Channel::Ptr pOther;
+	};
+	// Never destroyed: the thread and the channels use it at exit.
+	static Shared& shared = *new Shared;
+
+	Poco::Channel::Ptr pFile = new Poco::FileChannel(path);
+	pFile->log(Poco::Message("TestApp", "message", Poco::Message::PRIO_INFORMATION));
+
+	Poco::Logger::get("First").setChannel(new CallingChannel(nullptr, []
+	{
+		shared.exiting.set();
+		shared.releasing.tryWait(WHILE);
+	}));
+	Poco::Logger::get("Second").setChannel(new CallingChannel(nullptr, [pFile]() mutable
+	{
+		shared.releasing.set();
+		Poco::Thread::sleep(WHILE);
+		pFile->log(Poco::Message("TestApp", "released", Poco::Message::PRIO_INFORMATION));
+	}));
+	Poco::Logger& other = Poco::Logger::get("Other");
+	shared.pOther = new CallingChannel([]
+	{
+		shared.logging.set();
+		shared.exiting.tryWait(TIMEOUT);
+	}, nullptr);
+	other.setChannel(shared.pOther);
+
+	// Nothing waits for the message of the other thread if the program ends in
+	// the destructor of a channel, which saves the test three seconds.
+	Poco::Logger& root = Poco::Logger::root();
+	root.setChannel(new CallingChannel(nullptr, [&other]
+	{
+		std::thread([&other] { other.information("message"); }).detach();
+		shared.logging.wait();
+		std::exit(0);
+	}));
+	root.setChannel(nullptr);
 }
 
 
@@ -668,6 +810,23 @@ int main(int argc, char** argv)
 		{
 			logAsync(argv[2], Poco::NumberParser::parse(argv[3]), arg == "-log-async-replaced");
 			return 0;
+		}
+		else if (arg == "-log-async-exit" && argc > 3)
+		{
+			logAsync(argv[2], Poco::NumberParser::parse(argv[3]), false);
+			Poco::Logger::get("Exiting").setChannel(new ExitingChannel);
+			Poco::Logger::get("Exiting").fatal("exit");
+			return 1;
+		}
+		else if (arg == "-log-while-exiting" && argc > 2)
+		{
+			logWhileExiting(argv[2]);
+			return 0;
+		}
+		else if (arg == "-release-while-exiting" && argc > 2)
+		{
+			releaseWhileExiting(argv[2]);
+			return 1;
 		}
 		else if (arg == "-echo-args")
 		{

@@ -73,10 +73,14 @@ class Foundation_API Logger: public Channel
 	/// destroyed; setProperty() with the channel property may not, because it looks
 	/// up the channel in the LoggingRegistry, which is destroyed at exit.
 	/// Loggers are not freed at exit; their channels are detached and released
-	/// by the thread that destroys the static objects. An AsyncChannel delivers
-	/// the messages in its queue then, except in a Windows DLL build, where the
-	/// system has ended its background thread before: call shutdown() there
-	/// before the program ends.
+	/// by the thread that destroys the static objects, which waits for the
+	/// messages that other threads are logging, for three seconds at most.
+	/// An AsyncChannel delivers the messages in its queue then, except in a
+	/// Windows DLL build, where the system has ended the other threads before:
+	/// call shutdown() there before the program ends. An AsyncChannel that was
+	/// replaced shortly before may be released by another thread (see
+	/// setChannel()). At exit that thread has three seconds left for it; only
+	/// shutdown() waits until the messages are delivered.
 	///
 	/// There are also convenience macros available that wrap the actual
 	/// logging statement into a check whether the Logger's log level
@@ -480,7 +484,8 @@ public:
 		/// Waits for the messages of other threads for three seconds at
 		/// most, and not at all if it is called by a channel while that
 		/// logs or is destroyed: the channels are then released later,
-		/// when the messages are through.
+		/// when the messages are through or, except in a Windows DLL
+		/// build, at exit.
 		///
 		/// The release of a channel has no time limit, since an AsyncChannel
 		/// may have many messages in its queue. That includes a channel
@@ -554,7 +559,8 @@ private:
 		/// Attaches the given Channel and returns the one that was
 		/// attached. A thread that logs may still use that one: the
 		/// caller lets go of it with DeferredRelease, where it holds
-		/// no mutex. Only at exit are the channels let go of directly.
+		/// no mutex. Only when a Windows DLL build ends, where no other
+		/// thread is left, are the channels let go of directly.
 
 	[[nodiscard]] static Mutex& mapMutex();
 		/// Returns the mutex of the logger map, which is built on

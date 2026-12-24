@@ -57,6 +57,7 @@ public:
 	void testAsyncChannelReplacedWhileTargetLogs();
 	void testBackgroundThread();
 	void testChannelsReleasedAtExit();
+	void testMessageOnItsWayAtExit();
 
 	void setUp() override;
 	void tearDown() override;
@@ -67,9 +68,9 @@ private:
 	template <typename ThreadFactory>
 	std::string doTestFormatThreadName(ThreadFactory makeThread);
 
-	void doTestReleasedAtExit(const std::string& option);
-		/// Runs TestApp with the option, and tests that at its exit the
-		/// messages are delivered and the channels are released.
+	void doTestReleasedAtExit(const std::string& option, int count);
+		/// Runs TestApp with the option, and tests that at its exit count
+		/// messages are delivered and then the channels are released.
 };
 
 
