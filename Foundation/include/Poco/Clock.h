@@ -19,6 +19,7 @@
 
 
 #include "Poco/Foundation.h"
+#include <compare>
 #include <limits>
 
 
@@ -77,12 +78,8 @@ public:
 	void update();
 		/// Updates the Clock with the current system clock.
 
-	[[nodiscard]] bool operator == (const Clock& ts) const;
-	[[nodiscard]] bool operator != (const Clock& ts) const;
-	[[nodiscard]] bool operator >  (const Clock& ts) const;
-	[[nodiscard]] bool operator >= (const Clock& ts) const;
-	[[nodiscard]] bool operator <  (const Clock& ts) const;
-	[[nodiscard]] bool operator <= (const Clock& ts) const;
+	[[nodiscard]] bool operator == (const Clock& ts) const = default;
+	[[nodiscard]] auto operator <=> (const Clock& ts) const = default;
 
 	Clock  operator +  (ClockDiff d) const;
 	Clock  operator -  (ClockDiff d) const;
@@ -129,42 +126,6 @@ private:
 //
 // inlines
 //
-inline bool Clock::operator == (const Clock& ts) const
-{
-	return _clock == ts._clock;
-}
-
-
-inline bool Clock::operator != (const Clock& ts) const
-{
-	return _clock != ts._clock;
-}
-
-
-inline bool Clock::operator >  (const Clock& ts) const
-{
-	return _clock > ts._clock;
-}
-
-
-inline bool Clock::operator >= (const Clock& ts) const
-{
-	return _clock >= ts._clock;
-}
-
-
-inline bool Clock::operator <  (const Clock& ts) const
-{
-	return _clock < ts._clock;
-}
-
-
-inline bool Clock::operator <= (const Clock& ts) const
-{
-	return _clock <= ts._clock;
-}
-
-
 inline Clock Clock::operator + (Clock::ClockDiff d) const
 {
 	return Clock(_clock + d);

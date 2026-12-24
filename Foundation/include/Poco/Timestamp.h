@@ -19,6 +19,7 @@
 
 
 #include "Poco/Foundation.h"
+#include <compare>
 #include <ctime>
 #include <limits>
 
@@ -87,12 +88,8 @@ public:
 	void update();
 		/// Updates the Timestamp with the current time.
 
-	[[nodiscard]] bool operator == (const Timestamp& ts) const;
-	[[nodiscard]] bool operator != (const Timestamp& ts) const;
-	[[nodiscard]] bool operator >  (const Timestamp& ts) const;
-	[[nodiscard]] bool operator >= (const Timestamp& ts) const;
-	[[nodiscard]] bool operator <  (const Timestamp& ts) const;
-	[[nodiscard]] bool operator <= (const Timestamp& ts) const;
+	[[nodiscard]] bool operator == (const Timestamp& ts) const = default;
+	[[nodiscard]] auto operator <=> (const Timestamp& ts) const = default;
 
 	Timestamp  operator +  (TimeDiff d) const;
 	Timestamp  operator +  (const Timespan& span) const;
@@ -157,42 +154,6 @@ private:
 //
 // inlines
 //
-inline bool Timestamp::operator == (const Timestamp& ts) const
-{
-	return _ts == ts._ts;
-}
-
-
-inline bool Timestamp::operator != (const Timestamp& ts) const
-{
-	return _ts != ts._ts;
-}
-
-
-inline bool Timestamp::operator >  (const Timestamp& ts) const
-{
-	return _ts > ts._ts;
-}
-
-
-inline bool Timestamp::operator >= (const Timestamp& ts) const
-{
-	return _ts >= ts._ts;
-}
-
-
-inline bool Timestamp::operator <  (const Timestamp& ts) const
-{
-	return _ts < ts._ts;
-}
-
-
-inline bool Timestamp::operator <= (const Timestamp& ts) const
-{
-	return _ts <= ts._ts;
-}
-
-
 inline Timestamp Timestamp::operator + (Timestamp::TimeDiff d) const
 {
 	return Timestamp(_ts + d);

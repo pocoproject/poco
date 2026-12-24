@@ -13,6 +13,7 @@
 #include "CppUnit/TestSuite.h"
 #include "Poco/Clock.h"
 #include "Poco/Thread.h"
+#include <compare>
 #include <iostream>
 
 
@@ -46,6 +47,9 @@ void ClockTest::testClock()
 	assertTrue (!(t2 != t3));
 	assertTrue (t2 >= t3);
 	assertTrue (t2 <= t3);
+	assertTrue ((t1 <=> t2) == std::strong_ordering::less);
+	assertTrue ((t2 <=> t1) == std::strong_ordering::greater);
+	assertTrue ((t2 <=> t3) == std::strong_ordering::equal);
 	Clock::ClockDiff d = (t2 - t1);
 	assertTrue (d >= 180000 && d <= 300000);
 
