@@ -35,6 +35,7 @@ Logger::ExitGuard::~ExitGuard()
 {
 	try
 	{
+		DeferredRelease::prepareExit();
 		for (const bool all: {false, true})
 		{
 			std::vector<DeferredRelease::Ptr> detached = detachChannels(all);

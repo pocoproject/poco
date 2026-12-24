@@ -833,6 +833,8 @@ Bug Fixes and Improvements:
 - GH #5967 Poco::AsyncChannel delivers its queue when a Poco::Logger lets go of it.
   Logger::shutdown() and the end of a program wait for the messages that other threads are logging,
   a few seconds at most. See the documentation of Poco::Logger.
+- GH #5967 The target of a Poco::AsyncChannel can call exit(): the thread of the channel waited for
+  itself for ever. The messages left in the queue are lost. See the documentation for the limits.
 - GH #5967 Poco::LoggingRegistry releases a channel after it has unlocked its mutex. The thread of
   an AsyncChannel that asked the registry for something at that moment waited for ever.
 - GH #5526 Poco::RemotingNG::TCP::ConnectionManager: a connection whose handshake fails is reported
