@@ -1166,6 +1166,39 @@ void FileChannelTest::testPurgeByCountSameTime()
 }
 
 
+void FileChannelTest::testPurgeOtherFiles()
+{
+	const std::string name = filename();
+	const std::vector<std::string> archives = {".0", ".12.gz", ".20050929081500", ".20050929081500123",
+		".20050929081500123.0", ".20050929081500123.1.gz"};
+	const std::vector<std::string> others = {".conf", ".debug", ".debug.0", ".debug.1.gz", ".0.txt", ".1a", ".gz", ".0.1.2"};
+	const Timestamp now;
+	const Timestamp lastYear = now - 365*Poco::Timespan::DAYS;
+	const Timestamp nextYear = now + 365*Poco::Timespan::DAYS;
+	try
+	{
+		for (const auto& suffix: archives) writeFile(name + suffix, "archive", lastYear);
+		for (const auto& suffix: others) writeFile(name + suffix, "other", lastYear);
+		Poco::PurgeByCountStrategy(1).purge(name);
+		for (const auto& suffix: archives) assertEqual (suffix == ".0", File(name + suffix).exists());
+		for (const auto& suffix: others) assertTrue (File(name + suffix).exists());
+
+		for (const auto& suffix: archives) writeFile(name + suffix, "archive", lastYear);
+		writeFile(name + ".conf", "other", nextYear);
+		Poco::PurgeByAgeStrategy(Poco::Timespan::DAYS).purge(name);
+		for (const auto& suffix: archives) assertFalse (File(name + suffix).exists());
+		for (const auto& suffix: others) assertTrue (File(name + suffix).exists());
+		assertTrue (File(name + ".conf").getLastModified() > nextYear - Poco::Timespan::DAYS);
+	}
+	catch (...)
+	{
+		remove(name);
+		throw;
+	}
+	remove(name);
+}
+
+
 void FileChannelTest::testRotateAtTimeInvalid()
 {
 	// The rotation is set on another thread, so that a rotation time that
@@ -1816,6 +1849,7 @@ CppUnit::Test* FileChannelTest::suite()
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountAfterClockJumpBack);
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountByTimestampAfterClockJumpBack);
 	CppUnit_addTest(pSuite, FileChannelTest, testPurgeByCountSameTime);
+	CppUnit_addTest(pSuite, FileChannelTest, testPurgeOtherFiles);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateAtTimeInvalid);
 	CppUnit_addTest(pSuite, FileChannelTest, testRotateByStrategy);
 	CppUnit_addTest(pSuite, FileChannelTest, testArchive);

@@ -67,6 +67,8 @@ public:
 		/// Checks that purge by count keeps the newest timestamp archives after the clock goes back.
 	void testPurgeByCountSameTime();
 		/// Checks that of files with the same time the highest numbers are purged.
+	void testPurgeOtherFiles();
+		/// Checks that files with other names than the archives of the log file are not purged.
 	void testRotateAtTimeInvalid();
 	void testRotateByStrategy();
 	void testArchive();
