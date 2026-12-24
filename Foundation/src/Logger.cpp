@@ -234,7 +234,7 @@ void Logger::setProperty(const std::string& loggerName, const std::string& prope
 				{
 					// Looked up once, for the first logger: an exception later on would
 					// destroy the channels replaced so far, which others may be using.
-					if (pChannel == nullptr) pChannel = LoggingRegistry::defaultRegistry().channelForName(value);
+					if (replaced.empty()) pChannel = LoggingRegistry::defaultRegistry().channelForName(value);
 					replaced.push_back(p.second->exchangeChannel(pChannel));
 				}
 				else
