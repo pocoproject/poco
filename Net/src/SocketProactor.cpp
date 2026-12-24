@@ -18,6 +18,8 @@
 #include "Poco/Net/SocketDefs.h"
 #include "Poco/Thread.h"
 #include "Poco/Exception.h"
+#include <algorithm>
+#include <limits>
 
 
 using Poco::Exception;
@@ -25,6 +27,18 @@ using Poco::ErrorHandler;
 
 
 namespace Poco::Net {
+
+
+namespace
+{
+	[[nodiscard]] long wholeMilliseconds(const Poco::Timespan& timeout)
+		/// Returns the timeout in milliseconds. A negative one counts as zero,
+		/// because PollSet::poll() would wait without a limit.
+	{
+		constexpr Poco::Timespan::TimeDiff MAX_TIMEOUT_MS = std::numeric_limits<int>::max();
+		return static_cast<long>(std::clamp<Poco::Timespan::TimeDiff>(timeout.totalMilliseconds(), 0, MAX_TIMEOUT_MS));
+	}
+}
 
 
 //
@@ -224,6 +238,7 @@ SocketProactor::SocketProactor(bool worker):
 	_isRunning(false),
 	_timeout(0),
 	_maxTimeout(DEFAULT_MAX_TIMEOUT_MS),
+	_requestedTimeout(DEFAULT_MAX_TIMEOUT_MS*Poco::Timespan::MILLISECONDS),
 	_pThread(nullptr),
 	_ioCompletion(_maxTimeout),
 	_pWorker(worker ? new Worker : nullptr)
@@ -234,7 +249,8 @@ SocketProactor::SocketProactor(bool worker):
 SocketProactor::SocketProactor(const Poco::Timespan& timeout, bool worker):
 	_isRunning(false),
 	_timeout(0),
-	_maxTimeout(static_cast<long>(timeout.totalMilliseconds())),
+	_maxTimeout(wholeMilliseconds(timeout)),
+	_requestedTimeout(timeout),
 	_pThread(nullptr),
 	_ioCompletion(_maxTimeout),
 	_pWorker(worker ? new Worker : nullptr)
@@ -723,7 +739,8 @@ void SocketProactor::wakeUp()
 void SocketProactor::setTimeout(const Poco::Timespan& timeout)
 {
 	Poco::FastMutex::ScopedLock lock(_timeoutMutex);
-	_maxTimeout = static_cast<long>(timeout.totalMilliseconds());
+	_requestedTimeout = timeout;
+	_maxTimeout = wholeMilliseconds(timeout);
 	_timeout = _maxTimeout;
 }
 
@@ -731,7 +748,7 @@ void SocketProactor::setTimeout(const Poco::Timespan& timeout)
 Poco::Timespan SocketProactor::getTimeout() const
 {
 	Poco::FastMutex::ScopedLock lock(_timeoutMutex);
-	return Poco::Timespan(_maxTimeout*Poco::Timespan::MILLISECONDS);
+	return _requestedTimeout;
 }
 
 

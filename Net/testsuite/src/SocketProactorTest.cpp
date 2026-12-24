@@ -28,6 +28,7 @@
 #include <iostream>
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <system_error>
@@ -630,10 +631,23 @@ void SocketProactorTest::testReleasesUnsentDatagram()
 
 void SocketProactorTest::testTimeout()
 {
+	constexpr Timespan::TimeDiff FRACTIONAL_TIMEOUT = 1500;
+	constexpr Timespan::TimeDiff SHORT_TIMEOUT = 500;
+	constexpr Timespan::TimeDiff NEGATIVE_TIMEOUT = -1000;
+
 	const Timespan defaultTimeout(250*Timespan::MILLISECONDS);
 	const Timespan timeout(50*Timespan::MILLISECONDS);
 	assertTrue (SocketProactor(false).getTimeout() == defaultTimeout);
 	assertTrue (SocketProactor(timeout, false).getTimeout() == timeout);
+	for (const Timespan::TimeDiff microseconds: {FRACTIONAL_TIMEOUT, SHORT_TIMEOUT, NEGATIVE_TIMEOUT, std::numeric_limits<Timespan::TimeDiff>::max()})
+	{
+		const Timespan unusual(microseconds);
+		SocketProactor unusualProactor(unusual, false);
+		assertTrue (unusualProactor.getTimeout() == unusual);
+		unusualProactor.setTimeout(timeout);
+		unusualProactor.setTimeout(unusual);
+		assertTrue (unusualProactor.getTimeout() == unusual);
+	}
 
 	// Without a timeout, run() polls all the time.
 	SocketProactor proactor(Timespan(0), false);
@@ -653,6 +667,15 @@ void SocketProactorTest::testTimeout()
 	assertTrue (completed);
 	assertTrue (proactor.getTimeout() == timeout);
 	assertTrue (idleAfterCompletion);
+
+	// With a negative timeout, run() does not wait for a socket without a limit.
+	SocketProactor noSockets(false);
+	noSockets.setTimeout(Timespan(NEGATIVE_TIMEOUT));
+	const bool runs = startAndWait(runner, noSockets);
+	noSockets.stop();
+	if (!runs) noSockets.addSocket(sender, SocketProactor::POLL_WRITE); // ends the wait
+	runner.join();
+	assertTrue (runs);
 }
 
 
