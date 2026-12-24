@@ -34,6 +34,7 @@ public:
 	void testParseError();
 	void testParseErrorMessages();
 	void testWhiteSpaceAroundNumbers();
+	void testInvalidIntegerKeepsValue();
 	void testAcceptedInput();
 	void testFloatSuffix();
 	void testFloatSignAndRange();

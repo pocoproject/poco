@@ -559,6 +559,33 @@ void NumberParserTest::testWhiteSpaceAroundNumbers()
 }
 
 
+void NumberParserTest::testInvalidIntegerKeepsValue()
+{
+	int i = 5;
+	assertFalse (NumberParser::tryParse("12ab", i));
+	assertFalse (NumberParser::tryParse("-7x", i));
+	assertFalse (NumberParser::tryParse("1,23", i));
+	assertFalse (NumberParser::tryParse("2147483648", i));
+	assertFalse (NumberParser::tryParse("2,147,483,648", i));
+	assertEqual (5, i);
+	unsigned u = 5;
+	assertFalse (NumberParser::tryParseUnsigned("12ab", u));
+	assertFalse (NumberParser::tryParseHex("12xy", u));
+	assertFalse (NumberParser::tryParseOct("178", u));
+	assertEqual (5u, u);
+#if defined(POCO_HAVE_INT64)
+	Int64 i64 = 5;
+	assertFalse (NumberParser::tryParse64("-5000000000x", i64));
+	assertTrue (i64 == 5);
+	UInt64 u64 = 5;
+	assertFalse (NumberParser::tryParseUnsigned64("5000000000x", u64));
+	assertFalse (NumberParser::tryParseHex64("12xy", u64));
+	assertFalse (NumberParser::tryParseOct64("178", u64));
+	assertTrue (u64 == 5);
+#endif
+}
+
+
 void NumberParserTest::testAcceptedInput()
 {
 #if defined(POCO_HAVE_INT64) && !defined(POCO_NO_FPENVIRONMENT)
@@ -847,6 +874,7 @@ CppUnit::Test* NumberParserTest::suite()
 	CppUnit_addTest(pSuite, NumberParserTest, testParseError);
 	CppUnit_addTest(pSuite, NumberParserTest, testParseErrorMessages);
 	CppUnit_addTest(pSuite, NumberParserTest, testWhiteSpaceAroundNumbers);
+	CppUnit_addTest(pSuite, NumberParserTest, testInvalidIntegerKeepsValue);
 	CppUnit_addTest(pSuite, NumberParserTest, testAcceptedInput);
 	CppUnit_addTest(pSuite, NumberParserTest, testFloatSuffix);
 	CppUnit_addTest(pSuite, NumberParserTest, testFloatSignAndRange);

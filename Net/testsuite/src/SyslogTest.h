@@ -33,6 +33,7 @@ public:
 	void testStructuredData();
 	void testBSDWithoutTimestamp();
 	void testTimestamp();
+	void testProcId();
 	void testTCPOctetCounting();
 	void testTCPNewline();
 	void testTCPMixedFraming();

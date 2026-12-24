@@ -224,7 +224,7 @@ template <typename I>
 	/// For hexadecimal numbers, the case of the digits is not relevant.
 	///
 	/// Function returns true if successful. If parsing was unsuccessful,
-	/// the return value is false with the result value undetermined.
+	/// the return value is false and outResult is not changed.
 {
 	poco_assert_dbg (base == 2 || base == 8 || base == 10 || base == 16);
 
@@ -239,9 +239,14 @@ template <typename I>
 	if (start != begin && *start == '-') return false; // reject a sign after '+'
 
 	// Try std::from_chars -- handles sign, overflow, and all bases.
-	const auto [ptr, ec] = std::from_chars(start, end, outResult, base);
+	// It stores the leading digits also when it stops before the end.
+	I value = 0;
+	const auto [ptr, ec] = std::from_chars(start, end, value, base);
 	if (ec == std::errc() && ptr == end)
+	{
+		outResult = value;
 		return true;
+	}
 
 	// If from_chars reported overflow, invalid input, or no thSep is configured,
 	// there's nothing the slow path can do differently.
