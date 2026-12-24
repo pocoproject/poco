@@ -314,6 +314,8 @@ void SocketAddress::init(Family fam, const std::string& address)
 	else
 #endif
 	{
+		if (address.empty()) throw InvalidArgumentException("Empty address");
+
 		std::string host;
 		std::string port;
 		std::string::const_iterator it  = address.begin();

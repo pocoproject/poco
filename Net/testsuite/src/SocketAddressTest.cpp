@@ -224,6 +224,32 @@ void SocketAddressTest::testPortNumberDigitsOnly()
 }
 
 
+void SocketAddressTest::testEmptyAddressWithFamily()
+{
+	try
+	{
+		SocketAddress sa(SocketAddress::IPv4, "");
+		fail("empty IPv4 address - must throw");
+	}
+	catch (InvalidArgumentException& exc)
+	{
+		assertTrue (exc.message().starts_with("Empty address"));
+	}
+
+#ifdef POCO_HAVE_IPv6
+	try
+	{
+		SocketAddress sa(SocketAddress::IPv6, "");
+		fail("empty IPv6 address - must throw");
+	}
+	catch (InvalidArgumentException& exc)
+	{
+		assertTrue (exc.message().starts_with("Empty address"));
+	}
+#endif
+}
+
+
 void SocketAddressTest::testSocketAddress6()
 {
 	SocketAddress sa1("FE80::E6CE:8FFF:FE4A:EDD0", 100);
@@ -439,6 +465,7 @@ CppUnit::Test* SocketAddressTest::suite()
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddress);
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketRelationals);
 	CppUnit_addTest(pSuite, SocketAddressTest, testPortNumberDigitsOnly);
+	CppUnit_addTest(pSuite, SocketAddressTest, testEmptyAddressWithFamily);
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddress6);
 	CppUnit_addTest(pSuite, SocketAddressTest, testSocketAddressUnixLocal);
 	CppUnit_addTest(pSuite, SocketAddressTest, testMoveNoexcept);
