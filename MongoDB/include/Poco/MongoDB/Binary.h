@@ -66,45 +66,6 @@ inline void ElementTraits<Binary::Ptr>::append(BSON::Writer& writer, const std::
 }
 
 
-inline Binary::Ptr BSONReader::readBinary(Int32& available)
-{
-	need(5, available, "binary header");
-	Int32 size = 0;
-	unsigned char subtype = 0;
-	_reader >> size >> subtype;
-	checkStream();
-	available -= 5;
-	if (size < 0)
-		throw DataFormatException("Invalid BSON binary size: " + std::to_string(size));
-	need(size, available, "binary");
-	Binary::Ptr binary = new Binary(size, subtype);
-	if (size > 0)
-	{
-		_reader.readRaw(reinterpret_cast<char*>(binary->buffer().begin()), size);
-		checkStream();
-	}
-	available -= size;
-	return binary;
-}
-
-
-template<>
-inline void BSONReader::read<Binary::Ptr>(Binary::Ptr& to)
-{
-	Int32 available = MAX_MESSAGE_SIZE_BYTES;
-	to = readBinary(available);
-}
-
-
-template<>
-inline void BSONWriter::write<Binary::Ptr>(const Binary::Ptr& from)
-{
-	_writer << static_cast<Poco::Int32>(from->buffer().size());
-	_writer << from->subtype();
-	_writer.writeRaw(reinterpret_cast<const char*>(from->buffer().begin()), from->buffer().size());
-}
-
-
 } // namespace Poco::MongoDB
 
 

@@ -51,22 +51,6 @@ struct ElementTraits<ObjectId::Ptr>
 };
 
 
-template<>
-inline void BSONReader::read<ObjectId::Ptr>(ObjectId::Ptr& to)
-{
-	unsigned char bytes[ObjectId::SIZE] = {};
-	_reader.readRaw(reinterpret_cast<char*>(bytes), ObjectId::SIZE);
-	to = new ObjectId(bytes);
-}
-
-
-template<>
-inline void BSONWriter::write<ObjectId::Ptr>(const ObjectId::Ptr& from)
-{
-	_writer.writeRaw(reinterpret_cast<const char*>(from->bytes().data()), ObjectId::SIZE);
-}
-
-
 } // namespace Poco::MongoDB
 
 

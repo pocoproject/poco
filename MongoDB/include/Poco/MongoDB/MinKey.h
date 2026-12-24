@@ -47,18 +47,6 @@ struct ElementTraits<MinKey>
 };
 
 
-template<>
-inline void BSONReader::read<MinKey>(MinKey& /*to*/)
-{
-}
-
-
-template<>
-inline void BSONWriter::write<MinKey>(const MinKey& /*from*/)
-{
-}
-
-
 } // namespace Poco::MongoDB
 
 

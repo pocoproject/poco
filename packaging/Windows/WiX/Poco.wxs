@@ -1452,8 +1452,6 @@
                                 <Component Win64="$(var.Win64)" Id="Poco.MongoDB.inc" DiskId="1" Guid="CAB8C38E-05F0-4C91-9BDD-801DEEFEE806">
                                     <File Id="ARRAY.H_2" Name="Array.h" Source="$(var.POCO)\MongoDB\include\Poco\MongoDB\Array.h" />
                                     <File Id="BINARY.H" Name="Binary.h" Source="$(var.POCO)\MongoDB\include\Poco\MongoDB\Binary.h" />
-                                    <File Id="BSONREADER.H" Name="BSONReader.h" Source="$(var.POCO)\MongoDB\include\Poco\MongoDB\BSONReader.h" />
-                                    <File Id="BSONWRITER.H" Name="BSONWriter.h" Source="$(var.POCO)\MongoDB\include\Poco\MongoDB\BSONWriter.h" />
                                     <File Id="CONNECTION.H" Name="Connection.h" Source="$(var.POCO)\MongoDB\include\Poco\MongoDB\Connection.h" />
                                     <File Id="CURSOR.H" Name="Cursor.h" Source="$(var.POCO)\MongoDB\include\Poco\MongoDB\Cursor.h" />
                                     <File Id="DATABASE.H" Name="Database.h" Source="$(var.POCO)\MongoDB\include\Poco\MongoDB\Database.h" />
@@ -2284,8 +2282,6 @@
                         </Component>
                         <Component Win64="$(var.Win64)" Id="POCO.MONGODB.HTML" DiskId="1" Guid="5C2424E0-7FD7-4F01-8B80-08A8A4803917">
                             <File Id="POCO.MONGODB.ARRAY.HTML" Name="Poco.MongoDB.Array.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.Array.html" />
-                            <File Id="POCO.MONGODB.BSONREADER.HTML" Name="Poco.MongoDB.BSONReader.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.BSONReader.html" />
-                            <File Id="POCO.MONGODB.BSONWRITER.HTML" Name="Poco.MongoDB.BSONWriter.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.BSONWriter.html" />
                             <File Id="POCO.MONGODB.CONCRETEELEMENT.HTML" Name="Poco.MongoDB.ConcreteElement.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.ConcreteElement.html" />
                             <File Id="POCO.MONGODB.CONNECTION.HTML" Name="Poco.MongoDB.Connection.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.Connection.html" />
                             <File Id="POCO.MONGODB.CURSOR.HTML" Name="Poco.MongoDB.Cursor.html" Source="$(var.POCO)\releases\poco-$(var.VERSION)-all-doc\Poco.MongoDB.Cursor.html" />

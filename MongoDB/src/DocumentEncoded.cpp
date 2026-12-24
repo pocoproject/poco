@@ -89,7 +89,7 @@ Element::Ptr Document::makeElement(const BSON::ElementView& element) const
 		return valueElement<std::string>(std::move(name), element);
 	case BSON::ElementType::BINARY:
 		{
-			// The data of the old binary subtype keeps its inner length field, as BSONReader reads it.
+			// The data of the old binary subtype keeps its inner length field, as Binary holds it.
 			const std::span<const char> data = element.value().subspan(BSON::Impl::BINARY_OVERHEAD);
 			return new ConcreteElement<Binary::Ptr>(std::move(name),
 				Binary::Ptr(new Binary(data.data(), static_cast<Int32>(data.size()), element.binarySubtype())));

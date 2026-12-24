@@ -1476,7 +1476,7 @@ void BSONTest::testComplexDocumentSerialization()
 }
 
 
-void BSONTest::testDocumentSameBytesAsBSONWriter()
+void BSONTest::testDocumentSameBytesAsWriter()
 {
 	static constexpr std::array<unsigned char, 3> DATA = {1, 2, 3};
 	const Poco::UUID uuid("550e8400-e29b-41d4-a716-446655440000");
@@ -2426,8 +2426,7 @@ void BSONTest::testDocumentReadDepth()
 
 void BSONTest::testDocumentReadWithTextEncoding()
 {
-	// BSONReader and BSONWriter copy the given reader and writer; the copies
-	// share their TextConverter instead of deleting it a second time.
+	// A reader and a writer with a text encoding read and write the same bytes as without one.
 	Document doc;
 	doc.add("i"s, 1);
 	doc.add("j"s, 2);
@@ -2440,8 +2439,8 @@ void BSONTest::testDocumentReadWithTextEncoding()
 	assertEqual(2, copy.get<Poco::Int32>("j"s));
 
 	std::ostringstream ostr;
-	const Poco::BinaryWriter writer(ostr, encoding, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
-	BSONWriter(writer).write(Document::Ptr(new Document(doc)));
+	Poco::BinaryWriter writer(ostr, encoding, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	doc.write(writer);
 	assertEqual(serialize(doc), ostr.str());
 }
 
@@ -2503,27 +2502,6 @@ void BSONTest::testRegularExpressionAndJavaScriptRoundTrip()
 	assertEqual("^a.*z$"s, copy.get<RegularExpression::Ptr>("r"s)->getPattern());
 	assertEqual("im"s, copy.get<RegularExpression::Ptr>("r"s)->getOptions());
 	assertEqual("function() { return 1; }"s, copy.get<JavaScriptCode::Ptr>("c"s)->getCode());
-}
-
-
-void BSONTest::testBinaryReadTruncated()
-{
-	// The length of a binary that is not there must not size the buffer.
-	for (const std::string& data: {""s, "\xff\xff\xff"s})
-	{
-		std::istringstream istr(data);
-		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-		Binary::Ptr binary = new Binary();
-		try
-		{
-			BSONReader(reader).read(binary);
-			fail("truncated binary accepted");
-		}
-		catch (Poco::DataFormatException&)
-		{
-		}
-		assertEqual(0, static_cast<int>(binary->buffer().size()));
-	}
 }
 
 
@@ -2941,73 +2919,6 @@ void BSONTest::testLargeDocumentRemoveAndAdd()
 	for (int i = changes; i < count; ++i)
 		assertEqual(i, doc.get<Poco::Int32>("n"s + std::to_string(i)));
 	assertEqual(static_cast<std::size_t>(count), doc.size());
-}
-
-
-void BSONTest::testBSONReaderBounds()
-{
-	// The public readers bound every length, also outside a document.
-	const std::string strings[] = {
-		// Shorter than its length, without a terminator, of 2 GiB
-		int32LE(8) + "abcdef\0"s,
-		int32LE(3) + "abc"s,
-		int32LE(0x7FFFFFFF) + "ab"s
-	};
-	for (const auto& data: strings)
-	{
-		std::istringstream istr(data);
-		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-		std::string value;
-		try
-		{
-			BSONReader(reader).read(value);
-			fail("malformed BSON string accepted: " + value);
-		}
-		catch (Poco::DataFormatException&)
-		{
-		}
-	}
-
-	const std::string binaries[] = {
-		// Longer than a message, and shorter than its length
-		int32LE(MAX_MESSAGE_SIZE_BYTES + 1) + "\0ab"s,
-		int32LE(16) + "\0abc"s
-	};
-	for (const auto& data: binaries)
-	{
-		std::istringstream istr(data);
-		Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-		Binary::Ptr binary;
-		try
-		{
-			BSONReader(reader).read(binary);
-			fail("malformed BSON binary accepted");
-		}
-		catch (Poco::DataFormatException&)
-		{
-		}
-	}
-
-	// A null target is allocated when the binary is complete.
-	std::istringstream complete(int32LE(2) + "\0ab"s);
-	Poco::BinaryReader completeReader(complete, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-	Binary::Ptr binary;
-	BSONReader(completeReader).read(binary);
-	assertFalse(binary.isNull());
-	assertEqual("ab"s, binary->toRawString());
-
-	// A cstring that is not terminated before the end of the stream
-	std::istringstream cstring("abc"s);
-	Poco::BinaryReader cstringReader(cstring, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
-	BSONReader bsonReader(cstringReader);
-	try
-	{
-		(void) bsonReader.readCString();
-		fail("unterminated BSON cstring accepted");
-	}
-	catch (Poco::DataFormatException&)
-	{
-	}
 }
 
 
@@ -5191,7 +5102,7 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentDeserialization);
 	CppUnit_addTest(pSuite, BSONTest, testArraySerialization);
 	CppUnit_addTest(pSuite, BSONTest, testComplexDocumentSerialization);
-	CppUnit_addTest(pSuite, BSONTest, testDocumentSameBytesAsBSONWriter);
+	CppUnit_addTest(pSuite, BSONTest, testDocumentSameBytesAsWriter);
 
 	// toString tests
 	CppUnit_addTest(pSuite, BSONTest, testSimpleDocumentToString);
@@ -5225,7 +5136,6 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testDocumentReadWithTextEncoding);
 	CppUnit_addTest(pSuite, BSONTest, testDateTimeOutsideTimestampRange);
 	CppUnit_addTest(pSuite, BSONTest, testRegularExpressionAndJavaScriptRoundTrip);
-	CppUnit_addTest(pSuite, BSONTest, testBinaryReadTruncated);
 
 	CppUnit_addTest(pSuite, BSONTest, testDocumentWriteRejectsInvalidStructure);
 	CppUnit_addTest(pSuite, BSONTest, testDocumentWriteFailureKeepsWriter);
@@ -5240,7 +5150,6 @@ CppUnit::Test* BSONTest::suite()
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendReadRoundTrip);
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgSendRejectsChecksumFlag);
 	CppUnit_addTest(pSuite, BSONTest, testLargeDocumentRemoveAndAdd);
-	CppUnit_addTest(pSuite, BSONTest, testBSONReaderBounds);
 
 	// Raw requests and reply views
 	CppUnit_addTest(pSuite, BSONTest, testOpMsgRawRequestSameBytes);
