@@ -35,6 +35,9 @@ public:
 	void testEncryptDecryptDESECB();
 	void testEncryptDecryptGCM();
 	void testEncryptDecryptGCMIVLength();
+	void testEncryptDecryptXTS();
+	void testEncryptDecryptErrors();
+	void testEncryptDecryptStreamErrors();
 	void testLegacyProviderErrorQueue();
 	void testStreams();
 	void testStreamBufferTooSmall();

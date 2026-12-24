@@ -738,6 +738,16 @@ New Components:
 
 Bug Fixes and Improvements:
 
+- Poco::Crypto::Cipher: encrypt(), encryptString(), decrypt() and decryptString() throw if the
+  cipher, the decoding of Base64 or BinHex text, the source or the sink fails. They returned an
+  empty or truncated result, for example encryptString() without padding when the size is not a
+  multiple of the block size, and decryptString() for a damaged Base64 text with AES-CTR.
+- Poco::Crypto: in XTS mode, Cipher encrypts and decrypts 16 to 4096 bytes, and one call of
+  CryptoTransform::transform() up to 16 MiB. A second call of transform() throws an
+  IllegalStateException: it started again with the same IV, so the result was not XTS, and
+  encryptString() returned data that decryptString() could not decrypt. Such data must be decrypted
+  in the same pieces, each with a new decryptor: 4096 bytes each for CryptoOutputStream; 4093, 2046,
+  1023, 512, ... bytes for encryptString() and CryptoInputStream.
 - GH #5963 Poco::Net::SocketProactor does not keep a CPU busy after its first I/O, and run() runs
   again after a stop(). No completion is lost or leaked when the proactor is stopped or a handler
   throws. setTimeout() lasts longer than the next I/O, and getTimeout() returns what has been set.

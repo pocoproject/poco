@@ -79,6 +79,14 @@ class Crypto_API Cipher: public Poco::RefCountedObject
 	///     // Always close output streams to flush all internal buffers
 	///     encryptor.close();
 	///     sink.close();
+	///
+	/// The encrypt and decrypt functions throw an exception if the encryption,
+	/// the decryption, the decoding, or an access to the source or the sink fails.
+	/// The sink can then contain a part of the output.
+	///
+	/// NOTE: In XTS mode, the encrypt and decrypt functions accept 16 to 4096 bytes
+	/// of data. Larger data, up to 16 MiB, must be passed to
+	/// CryptoTransform::transform() in one call.
 {
 public:
 	using Ptr = Poco::AutoPtr<Cipher>;
