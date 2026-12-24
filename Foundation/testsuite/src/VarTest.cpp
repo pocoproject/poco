@@ -2005,6 +2005,42 @@ void VarTest::testExtractTypeWithoutTypeId()
 }
 
 
+void VarTest::testExtractIf()
+{
+	static_assert(noexcept(std::declval<const Var&>().extractIf<int>()));
+
+	const Var number(3);
+	const int* pNumber = number.extractIf<int>();
+	assertTrue (pNumber == &number.extract<int>());
+	assertTrue (number.extractIf<long>() == nullptr);
+	assertTrue (number.extractIf<CopyCounter>() == nullptr);
+	assertTrue (number.extractIf<OrderedDynamicStruct>() == nullptr);
+	assertTrue (Var().extractIf<int>() == nullptr);
+	assertTrue (Var().extractIf<CopyCounter>() == nullptr);
+
+	const Var counter = CopyCounter(4);
+	const CopyCounter* pCounter = counter.extractIf<CopyCounter>();
+	assertTrue (pCounter != nullptr);
+	assertTrue (pCounter->value() == 4);
+	assertTrue (counter.extractIf<int>() == nullptr);
+
+	OrderedDynamicStruct ordered;
+	ordered["k"] = 1;
+	const Var orderedVar = ordered;
+	const OrderedDynamicStruct* pOrdered = orderedVar.extractIf<OrderedDynamicStruct>();
+	assertTrue (pOrdered != nullptr);
+	assertTrue (pOrdered->size() == 1);
+	assertTrue (orderedVar.extractIf<DynamicStruct>() == nullptr);
+
+	// Holders without a type id: derived from VarHolderImpl<T>, or returning typeid(int) from type().
+	const Var extended = ExtendedStruct();
+	assertTrue (extended.extractIf<ExtendedStruct>() != nullptr);
+	assertTrue (extended.extractIf<DynamicStruct>() == nullptr);
+	const Var impostor(Impostor{7});
+	assertTrue (impostor.extractIf<int>() == nullptr);
+}
+
+
 void VarTest::testDerivedHolderHasNoTypeId()
 {
 	Placeholder<VarHolder> placeholder;
@@ -2125,6 +2161,14 @@ void VarTest::testTypeIdValues()
 	assertEqual (161, static_cast<int>(ValueTypeId::DATA_TIME));
 	assertEqual (162, static_cast<int>(ValueTypeId::DATA_BLOB));
 	assertEqual (163, static_cast<int>(ValueTypeId::DATA_CLOB));
+	assertEqual (192, static_cast<int>(ValueTypeId::BSON_OBJECT_ID));
+	assertEqual (193, static_cast<int>(ValueTypeId::BSON_BINARY));
+	assertEqual (194, static_cast<int>(ValueTypeId::BSON_DECIMAL128));
+	assertEqual (195, static_cast<int>(ValueTypeId::BSON_TIMESTAMP));
+	assertEqual (196, static_cast<int>(ValueTypeId::BSON_REGULAR_EXPRESSION));
+	assertEqual (197, static_cast<int>(ValueTypeId::BSON_JAVASCRIPT_CODE));
+	assertEqual (198, static_cast<int>(ValueTypeId::BSON_MIN_KEY));
+	assertEqual (199, static_cast<int>(ValueTypeId::BSON_MAX_KEY));
 
 	assertEqual (0, static_cast<int>(Poco::Impl::TYPE_ID_OTHER));
 }
@@ -2132,9 +2176,17 @@ void VarTest::testTypeIdValues()
 
 void VarTest::testTypeIdsAreAssignedByPoco()
 {
-	// The JSON and Data types are only declared here.
+	// The JSON, Data and BSON types are only declared here.
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<SharedPtr<JSON::Object>>, SharedPtr<JSON::Object>>() == 130);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<Data::Date>, Data::Date>() == 160);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::ObjectId>, BSON::ObjectId>() == 192);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::Binary>, BSON::Binary>() == 193);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::Decimal128>, BSON::Decimal128>() == 194);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::BSONTimestamp>, BSON::BSONTimestamp>() == 195);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::RegularExpression>, BSON::RegularExpression>() == 196);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::JavaScriptCode>, BSON::JavaScriptCode>() == 197);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::MinKey>, BSON::MinKey>() == 198);
+	static_assert(VarHolder::holderTypeId<VarHolderImpl<BSON::MaxKey>, BSON::MaxKey>() == 199);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<ForeignNumber>, ForeignNumber>() == Poco::Impl::TYPE_ID_OTHER);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<ExtendedStruct>, ExtendedStruct>() == Poco::Impl::TYPE_ID_OTHER);
 	static_assert(VarHolder::holderTypeId<VarHolderImpl<OrderedDynamicStruct>, OrderedDynamicStruct>() ==
@@ -2726,6 +2778,7 @@ CppUnit::Test* VarTest::suite()
 	CppUnit_addTest(pSuite, VarTest, testExtractPredefinedTypes);
 	CppUnit_addTest(pSuite, VarTest, testExtractRejectsSimilarTypes);
 	CppUnit_addTest(pSuite, VarTest, testExtractTypeWithoutTypeId);
+	CppUnit_addTest(pSuite, VarTest, testExtractIf);
 	CppUnit_addTest(pSuite, VarTest, testDerivedHolderHasNoTypeId);
 	CppUnit_addTest(pSuite, VarTest, testPlaceholderTypeId);
 	CppUnit_addTest(pSuite, VarTest, testTypeIdsAreDistinct);
