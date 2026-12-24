@@ -13,10 +13,23 @@
 
 
 #include "Poco/Channel.h"
+#include "DeferredRelease.h"
 #include "Poco/Message.h"
 
 
 namespace Poco {
+
+
+Channel::BackgroundThread::BackgroundThread(const Channel& channel):
+	_pFormerOwner(DeferredRelease::setOwner(&channel))
+{
+}
+
+
+Channel::BackgroundThread::~BackgroundThread()
+{
+	(void) DeferredRelease::setOwner(_pFormerOwner);
+}
 
 
 Channel::Channel()

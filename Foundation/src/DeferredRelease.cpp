@@ -15,7 +15,10 @@
 #include "DeferredRelease.h"
 #include "Poco/Types.h"
 #include "Poco/Bugcheck.h"
+#include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <forward_list>
 #include <limits>
@@ -34,10 +37,17 @@ namespace
 	// share a cache line that one of them writes.
 	constexpr std::size_t CACHE_LINE = 128;
 
+	constexpr std::chrono::seconds READER_TIMEOUT{3};
+		/// How long releaseAll() waits for readers to go. A program with a
+		/// thread that is stuck waits twice, in Logger::shutdown() and at
+		/// exit, and is commonly killed if it has not ended ten seconds
+		/// after it was asked to.
+
 
 	struct alignas(CACHE_LINE) ThreadRecord
 		/// What a thread tells the others: whether it is reading, and
-		/// since when. Only its thread writes it.
+		/// since when, and which object waits for it. Only its thread
+		/// writes it.
 	{
 		std::atomic<Poco::UInt64> reading{0};
 			/// 0, or the epoch at which the outermost reader of the
@@ -45,6 +55,9 @@ namespace
 
 		bool taken = false;
 			/// A thread has the record. Guarded by the mutex of the domain.
+
+		std::atomic<const RefCountedObject*> pOwner{nullptr};
+			/// The object whose destructor waits for the thread, or null.
 	};
 
 
@@ -55,12 +68,20 @@ namespace
 
 		std::atomic<std::size_t> pending{0};
 			/// The number of objects that wait for their readers to go.
+
+		std::atomic<bool> leftOver{false};
+			/// A thread was done with some of them and did not release them.
 	};
 
 
 	Shared shared;
 		/// Has no destructor to speak of, so that a thread may read
 		/// while the static objects of the process are destroyed.
+
+
+	thread_local unsigned releasing = 0;
+		/// The objects that the thread is releasing, one within the
+		/// destructor of the other.
 
 
 	class Domain
@@ -101,62 +122,19 @@ namespace
 			record.taken = false;
 		}
 
-		void retire(DeferredRelease::Ptr* pObjects, std::size_t count)
-			/// Takes the objects, and leaves null pointers in their place.
-		{
-			// Readers that began at this epoch or before may use the
-			// objects; those that begin from now on cannot have loaded them.
-			const Poco::UInt64 stamp = shared.epoch.fetch_add(1);
+		void release(DeferredRelease::Ptr* pObjects, std::size_t count, bool background);
+			/// Takes the objects, leaves null pointers in their place, and
+			/// then does the same as reclaim().
 
-			std::lock_guard<std::mutex> lock(_mutex);
-			for (std::size_t i = 0; i < count; ++i)
-			{
-				if (!pObjects[i]) continue;
-				try
-				{
-					_retired.emplace_back();
-				}
-				catch (...)
-				{
-					// There is no room to note the object. It is left alone
-					// for good rather than released under a reader.
-					(void) pObjects[i].duplicate();
-					pObjects[i].reset();
-					continue;
-				}
-				_retired.back().pObject.swap(pObjects[i]);
-				_retired.back().stamp = stamp;
-			}
-			shared.pending.store(_retired.size());
-		}
+		void reclaim(bool background);
+			/// Releases the objects that no reader can use any more, except
+			/// those that a thread in releaseAll() waits for. A background
+			/// thread leaves them all over for another thread.
 
-		void reclaim()
-			/// Releases the objects that no reader can use any more.
-		{
-			std::list<Retired> released;
-			{
-				std::lock_guard<std::mutex> lock(_mutex);
-				if (_retired.empty()) return;
-
-				Poco::UInt64 oldest = std::numeric_limits<Poco::UInt64>::max();
-				for (const auto& record: _records)
-				{
-					const Poco::UInt64 reading = record.reading.load();
-					if (reading != 0 && reading < oldest) oldest = reading;
-				}
-				// an object is kept for a reader that began at its epoch or before
-				for (auto it = _retired.begin(); it != _retired.end();)
-				{
-					if (it->stamp < oldest)
-						released.splice(released.end(), _retired, it++);
-					else
-						++it;
-				}
-				shared.pending.store(_retired.size());
-			}
-			// The objects are released here, with the mutex free again:
-			// a destructor may read, or hand over an object of its own.
-		}
+		void releaseAll(DeferredRelease::Ptr* pObjects, std::size_t count);
+			/// Takes the objects like release(), and returns when they and all
+			/// that were handed over before are released, or when some still have
+			/// readers after the timeout.
 
 	private:
 		struct Retired
@@ -164,14 +142,221 @@ namespace
 			DeferredRelease::Ptr pObject;
 			Poco::UInt64 stamp = 0;
 				/// The epoch at which the object was handed over.
+			bool taken = false;
+				/// A thread is releasing the object. No other one touches it.
+		};
+
+		struct Readers
+			/// The epochs at which the oldest readers began.
+		{
+			static constexpr Poco::UInt64 NONE = std::numeric_limits<Poco::UInt64>::max();
+
+			[[nodiscard]] bool mayUse(const Retired& retired) const;
+				/// Returns true if a reader may still use the object.
+
+			Poco::UInt64 oldest = NONE;
+			const RefCountedObject* pOwner = nullptr;
+				/// The object whose destructor waits for the thread of that
+				/// reader, or null.
+			Poco::UInt64 oldestOther = NONE;
+				/// The oldest reader in a thread that this object's
+				/// destructor does not wait for.
 		};
 
 		Domain() = default;
 
+		Poco::UInt64 retire(DeferredRelease::Ptr* pObjects, std::size_t count);
+			/// Takes the objects, and leaves null pointers in their place.
+			/// Returns the epoch at which they were handed over. The caller
+			/// holds the mutex.
+
+		void reclaim(std::unique_lock<std::mutex>& lock, bool background);
+			/// The same as the other one, for a caller that holds the mutex.
+
+		[[nodiscard]] bool releaseUpTo(std::unique_lock<std::mutex>& lock, Poco::UInt64 stamp);
+			/// Releases the objects that no reader can use any more, among those
+			/// that were handed over not later than at the epoch. Returns true if
+			/// none of those is left, in the hands of another thread either.
+
+		[[nodiscard]] bool isReleasing(Poco::UInt64 stamp) const;
+			/// Returns true if a thread is just releasing one of these objects.
+
+		[[nodiscard]] Readers readers() const;
+			/// Returns the oldest readers there are.
+
+		bool releaseUnused(std::unique_lock<std::mutex>& lock, Poco::UInt64 after, Poco::UInt64 last);
+			/// Releases the objects that no reader can use any more, among
+			/// those that were handed over later than at the epoch after, but
+			/// not later than at the epoch last, which must be over. Unlocks
+			/// the mutex meanwhile. Returns false if there is no such object.
+
 		std::mutex _mutex;
 		std::forward_list<ThreadRecord> _records;
 		std::list<Retired> _retired;
+			/// In the order of their epochs.
+
+		unsigned _waiting = 0;
+			/// The number of threads in releaseAll().
+
+		Poco::UInt64 _awaited = 0;
+			/// The last epoch whose objects these threads wait for.
+
+		std::condition_variable _changed;
+			/// Wakes these threads up.
 	};
+
+
+	void Domain::release(DeferredRelease::Ptr* pObjects, std::size_t count, bool background)
+	{
+		std::unique_lock<std::mutex> lock(_mutex);
+		retire(pObjects, count);
+		reclaim(lock, background);
+	}
+
+
+	void Domain::reclaim(bool background)
+	{
+		std::unique_lock<std::mutex> lock(_mutex);
+		reclaim(lock, background);
+	}
+
+
+	void Domain::releaseAll(DeferredRelease::Ptr* pObjects, std::size_t count)
+	{
+		std::unique_lock<std::mutex> lock(_mutex);
+		const Poco::UInt64 stamp = retire(pObjects, count);
+		++_waiting;
+		_awaited = stamp;
+		bool result = _changed.wait_for(lock, READER_TIMEOUT, [this, &lock, stamp] { return releaseUpTo(lock, stamp); });
+		// The limit is for a reader that is stuck. A thread that is releasing an
+		// AsyncChannel delivers its queue, however long that takes.
+		while (!result && isReleasing(stamp))
+		{
+			_changed.wait(lock);
+			result = releaseUpTo(lock, stamp);
+		}
+		if (--_waiting == 0) _awaited = 0;
+		// The others have left alone what this thread was waiting for.
+		if (!_retired.empty()) shared.leftOver.store(true);
+	}
+
+
+	bool Domain::releaseUpTo(std::unique_lock<std::mutex>& lock, Poco::UInt64 stamp)
+	{
+		// Again after a release: a reader may have gone meanwhile.
+		bool released = true;
+		while (released) released = releaseUnused(lock, 0, stamp);
+		return _retired.empty() || _retired.front().stamp > stamp;
+	}
+
+
+	bool Domain::isReleasing(Poco::UInt64 stamp) const
+	{
+		return std::ranges::any_of(_retired, [stamp](const Retired& retired)
+		{
+			return retired.taken && retired.stamp <= stamp;
+		});
+	}
+
+
+	Poco::UInt64 Domain::retire(DeferredRelease::Ptr* pObjects, std::size_t count)
+	{
+		// Readers that began at this epoch or before may use the
+		// objects; those that begin from now on cannot have loaded them.
+		const Poco::UInt64 stamp = shared.epoch.fetch_add(1);
+
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			if (pObjects[i] == nullptr) continue;
+			try
+			{
+				_retired.emplace_back();
+			}
+			catch (...)
+			{
+				// There is no room to note the object. It is left alone
+				// for good rather than released under a reader.
+				(void) pObjects[i].duplicate();
+				pObjects[i].reset();
+				continue;
+			}
+			_retired.back().pObject.swap(pObjects[i]);
+			_retired.back().stamp = stamp;
+		}
+		shared.pending.store(_retired.size());
+		return stamp;
+	}
+
+
+	void Domain::reclaim(std::unique_lock<std::mutex>& lock, bool background)
+	{
+		if (_retired.empty()) return;
+
+		// A thread in releaseAll() may wait for the reader that has gone.
+		if (_waiting != 0) _changed.notify_all();
+
+		shared.leftOver.store(background);
+		if (!background) releaseUnused(lock, _awaited, shared.epoch.load() - 1);
+	}
+
+
+	bool Domain::Readers::mayUse(const Retired& retired) const
+	{
+		// An object is kept for a reader that began at its epoch or before,
+		// but not for one in a thread that its destructor waits for.
+		return retired.stamp >= (retired.pObject.get() == pOwner ? oldestOther : oldest);
+	}
+
+
+	Domain::Readers Domain::readers() const
+	{
+		Readers result;
+		for (const auto& record: _records)
+		{
+			const Poco::UInt64 reading = record.reading.load();
+			if (reading == 0) continue;
+
+			const RefCountedObject* const pOwner = record.pOwner.load();
+			const bool other = pOwner != result.pOwner;
+			if (reading < result.oldest)
+			{
+				if (other) result.oldestOther = result.oldest;
+				result.oldest = reading;
+				result.pOwner = pOwner;
+			}
+			else if (other && reading < result.oldestOther) result.oldestOther = reading;
+		}
+		return result;
+	}
+
+
+	bool Domain::releaseUnused(std::unique_lock<std::mutex>& lock, Poco::UInt64 after, Poco::UInt64 last)
+	{
+		bool released = false;
+		const Readers current = readers();
+		auto it = _retired.begin();
+		while (it != _retired.end() && it->stamp <= last)
+		{
+			if (it->taken || it->stamp <= after || current.mayUse(*it))
+			{
+				++it;
+				continue;
+			}
+			// The mutex is free while the object is released: a destructor may
+			// read, or hand over an object of its own.
+			it->taken = true;
+			lock.unlock();
+			++releasing;
+			it->pObject.reset();
+			--releasing;
+			lock.lock();
+			it = _retired.erase(it);
+			_changed.notify_all();
+			released = true;
+		}
+		shared.pending.store(_retired.size());
+		return released;
+	}
 }
 
 
@@ -208,13 +393,19 @@ public:
 		if (--_depth == 0)
 		{
 			_pRecord->reading.store(0);
-			// An object that was handed over since this reader began may
-			// have waited for it. A reader that began later is not what
-			// an object waits for, and leaves the mutex alone.
-			const bool awaited = shared.pending.load() != 0 && _began < shared.epoch.load();
-			if (awaited || _ended) leaveWithWork(awaited);
+			if (shared.pending.load() != 0 || _ended) leaveWithWork();
 		}
 	}
+
+	[[nodiscard]] const RefCountedObject* setOwner(const RefCountedObject* pOwner);
+		/// Sets the object whose destructor waits for the thread, and
+		/// returns the one that was set before.
+
+	[[nodiscard]] bool isBackground() const;
+		/// Returns true if the destructor of an object waits for the thread.
+
+	[[nodiscard]] bool isReading() const;
+		/// Returns true if the thread has a reader.
 
 private:
 	void takeRecord()
@@ -256,8 +447,14 @@ private:
 		if (_depth == 0 && _pRecord) giveRecordBack();
 	}
 
-	void leaveWithWork(bool awaited) noexcept
+	void leaveWithWork() noexcept
 	{
+		// An object that was handed over since this reader began may
+		// have waited for it. A reader that began later is not what
+		// an object waits for, and leaves the mutex alone, unless
+		// something was left over that its thread can release.
+		const bool awaited = shared.pending.load() != 0 &&
+			(_began < shared.epoch.load() || (shared.leftOver.load() && !isBackground()));
 		// A reader in a thread that is ending: nobody would give the
 		// record back later.
 		if (_ended) giveRecordBack();
@@ -265,7 +462,7 @@ private:
 		{
 			try
 			{
-				Domain::instance().reclaim();
+				Domain::instance().reclaim(isBackground());
 			}
 			catch (...)
 			{
@@ -288,6 +485,25 @@ private:
 };
 
 
+const RefCountedObject* DeferredRelease::Reader::ThreadState::setOwner(const RefCountedObject* pOwner)
+{
+	if (_pRecord == nullptr) takeRecord();
+	return _pRecord->pOwner.exchange(pOwner);
+}
+
+
+bool DeferredRelease::Reader::ThreadState::isBackground() const
+{
+	return _pRecord != nullptr && _pRecord->pOwner != nullptr;
+}
+
+
+bool DeferredRelease::Reader::ThreadState::isReading() const
+{
+	return _depth != 0;
+}
+
+
 DeferredRelease::Reader::Reader():
 	_thread(ThreadState::current())
 {
@@ -301,13 +517,11 @@ DeferredRelease::Reader::~Reader()
 }
 
 
-void DeferredRelease::release(Ptr pObject)
+void DeferredRelease::releaseObject(Ptr pObject)
 {
 	if (!pObject) return;
 
-	Domain& domain = Domain::instance();
-	domain.retire(&pObject, 1);
-	domain.reclaim();
+	Domain::instance().release(&pObject, 1, Reader::ThreadState::current().isBackground());
 }
 
 
@@ -315,10 +529,30 @@ void DeferredRelease::release(std::vector<Ptr>& objects)
 {
 	if (objects.empty()) return;
 
-	Domain& domain = Domain::instance();
-	domain.retire(objects.data(), objects.size());
+	Domain::instance().release(objects.data(), objects.size(), Reader::ThreadState::current().isBackground());
 	objects.clear();
-	domain.reclaim();
+}
+
+
+void DeferredRelease::releaseAll(std::vector<Ptr>& objects)
+{
+	const Reader::ThreadState& thread = Reader::ThreadState::current();
+	if (thread.isReading() || thread.isBackground() || releasing != 0)
+	{
+		// The thread would wait for itself, or for one that waits for it.
+		release(objects);
+	}
+	else
+	{
+		Domain::instance().releaseAll(objects.data(), objects.size());
+		objects.clear();
+	}
+}
+
+
+const RefCountedObject* DeferredRelease::setOwner(const RefCountedObject* pOwner)
+{
+	return Reader::ThreadState::current().setOwner(pOwner);
 }
 
 

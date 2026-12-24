@@ -31,6 +31,7 @@
 #include "Poco/File.h"
 #include "Poco/Logger.h"
 #include "Poco/Message.h"
+#include "Poco/NullChannel.h"
 #include "Poco/NumberParser.h"
 #include "Poco/PatternFormatter.h"
 #include "Poco/Process.h"
@@ -588,19 +589,24 @@ void ReleaseLoggingChannel::log(const Poco::Message& msg)
 }
 
 
-void logAsync(const std::string& path, int count)
+void logAsync(const std::string& path, int count, bool replaced)
 	/// Logs count numbered messages to the file at path through an
 	/// AsyncChannel and a FormattingChannel and returns without
 	/// Logger::shutdown(). The last line, "released", is written only if
-	/// the AsyncChannel is destroyed at exit.
+	/// the AsyncChannel is destroyed at exit. If replaced is true, another
+	/// channel is in front of the AsyncChannel, and the logger lets go of
+	/// it after the last message.
 {
 	Poco::Logger& root = Poco::Logger::root();
 	Poco::Channel::Ptr pFormatting = new Poco::FormattingChannel(new Poco::PatternFormatter("%t"), new ReleaseLoggingChannel(new Poco::FileChannel(path)));
-	root.setChannel(new Poco::AsyncChannel(pFormatting));
+	Poco::Channel::Ptr pChannel = new Poco::AsyncChannel(pFormatting);
+	if (replaced) pChannel = new Poco::FormattingChannel(nullptr, pChannel);
+	root.setChannel(pChannel);
 	for (int i = 0; i < count; ++i)
 	{
 		root.information("message %d", i);
 	}
+	if (replaced) root.setChannel(new Poco::NullChannel);
 }
 
 
@@ -661,9 +667,9 @@ int main(int argc, char** argv)
 		{
 			return signalInvalidPids();
 		}
-		else if (arg == "-log-async" && argc > 3)
+		else if ((arg == "-log-async" || arg == "-log-async-replaced") && argc > 3)
 		{
-			logAsync(argv[2], Poco::NumberParser::parse(argv[3]));
+			logAsync(argv[2], Poco::NumberParser::parse(argv[3]), arg == "-log-async-replaced");
 			return 0;
 		}
 		else if (arg == "-echo-args")

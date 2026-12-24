@@ -80,6 +80,38 @@ public:
 		/// Throws a PropertyNotSupportedException.
 
 protected:
+	class Foundation_API BackgroundThread
+		/// Marks the calling thread as a background thread of a channel for
+		/// as long as the object exists.
+		///
+		/// It is for a channel that passes its messages on in a thread of
+		/// its own, like the AsyncChannel. That thread creates the object
+		/// before it passes on the first message, and the destructor of the
+		/// channel waits for the thread.
+		///
+		/// A channel that a Logger or a FormattingChannel lets go of is
+		/// released by the thread that is the last to use it. A background
+		/// thread leaves this to another thread: if its own channel were
+		/// destroyed that way, the thread would wait for itself.
+	{
+	public:
+		BackgroundThread() = delete;
+
+		POCO_NODISCARD_CTOR explicit BackgroundThread(const Channel& channel);
+			/// Marks the calling thread as a background thread of the channel.
+
+		BackgroundThread(const BackgroundThread&) = delete;
+		BackgroundThread(BackgroundThread&&) = delete;
+		BackgroundThread& operator = (const BackgroundThread&) = delete;
+		BackgroundThread& operator = (BackgroundThread&&) = delete;
+
+		~BackgroundThread();
+			/// Makes the thread again what it was before.
+
+	private:
+		const RefCountedObject* const _pFormerOwner;
+	};
+
 	~Channel() override;
 
 private:
