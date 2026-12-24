@@ -386,12 +386,12 @@ bool GenUtility::isTemplateType(const std::string& resolvedType)
 
 bool GenUtility::isPtrType(const std::string& type)
 {
-	return type.compare(0, 7, "AutoPtr") == 0
-	    || type.compare(0, 13, "Poco::AutoPtr") == 0
-	    || type.compare(0, 9, "SharedPtr") == 0
-	    || type.compare(0, 15, "Poco::SharedPtr") == 0
-	    || type.compare(0, 9, "std::shared_ptr") == 0
-	    || type.compare(0, 15, "std::unique_ptr") == 0;
+	return type.starts_with("AutoPtr")
+	    || type.starts_with("Poco::AutoPtr")
+	    || type.starts_with("SharedPtr")
+	    || type.starts_with("Poco::SharedPtr")
+	    || type.starts_with("std::shared_ptr")
+	    || type.starts_with("std::unique_ptr");
 }
 
 
