@@ -124,6 +124,28 @@ void EnvelopeTest::testRSAMultiTransfer()
 	}
 }
 
+
+void EnvelopeTest::testSealWithoutKey()
+{
+	Envelope env(Envelope::EVPPKeyVec(), NID_aes_256_cbc);
+	try
+	{
+		env.seal("text");
+		fail("no recipient key - must throw");
+	}
+	catch (const Poco::IllegalStateException&)
+	{
+	}
+
+	const EVPPKey key(EVP_PKEY_RSA, 2048);
+	env.addKey(key);
+	env.seal("text");
+	assertTrue (env.openAsString(key, env.keys()[0]) == "text");
+	env.seal("");
+	assertTrue (env.openAsString(key, env.keys()[0]).empty());
+}
+
+
 void EnvelopeTest::setUp()
 {
 }
@@ -142,6 +164,7 @@ CppUnit::Test* EnvelopeTest::suite()
 	CppUnit_addTest(pSuite, EnvelopeTest, testMultiKeyRSA);
 	CppUnit_addTest(pSuite, EnvelopeTest, testRSATransfer);
 	CppUnit_addTest(pSuite, EnvelopeTest, testRSAMultiTransfer);
+	CppUnit_addTest(pSuite, EnvelopeTest, testSealWithoutKey);
 
 	return pSuite;
 }

@@ -13,6 +13,8 @@
 
 
 #include "Poco/Crypto/Envelope.h"
+#include "Poco/Exception.h"
+
 
 namespace Poco::Crypto {
 
@@ -67,35 +69,25 @@ void Envelope::addKey(const EVPPKey& key)
 
 const Envelope::ByteVec& Envelope::seal(const ByteVec& plainData)
 {
-	std::vector<Byte *> pEncKeys(_encKeys.size(), nullptr);
-	std::vector<int> encKeysSizes(_encKeys.size(), 0);
-	std::size_t i = 0;
-	for (const auto& k : _encKeys)
-		pEncKeys[i++] = new Byte[k.size()];
+	if (_pubKeys.empty())
+		throw Poco::IllegalStateException("Envelope::seal(): no public key");
+
+	EncKeyVec encKeys(_encKeys);
+	std::vector<Byte*> pEncKeys;
+	for (auto& k : encKeys) pEncKeys.push_back(k.data());
+	std::vector<int> encKeysSizes(encKeys.size(), 0);
 
 	int noOfKeys = static_cast<int>(_pubKeys.size());
-	if (static_cast<int>(_encKeys.size()) != EVP_SealInit(_pCtx, _pCipher, &pEncKeys[0], &encKeysSizes[0], &_iv[0], &_pubKeys[0], noOfKeys))
-	{
-		i = 0;
-		for (; i < _encKeys.size(); ++i) delete [] pEncKeys[i];
+	if (noOfKeys != EVP_SealInit(_pCtx, _pCipher, pEncKeys.data(), encKeysSizes.data(), _iv.data(), _pubKeys.data(), noOfKeys))
 		handleErrors(std::string("Envelope::seal():EVP_SealInit()"));
-	}
-	i = 0;
-	for (auto& k : _encKeys)
-	{
-		if (static_cast<std::size_t>(encKeysSizes[i]) != k.size())
-			k.resize(encKeysSizes[i]);
-		std::memcpy(&k[0], pEncKeys[i], encKeysSizes[i]);
-		++i;
-	}
 
-	i = 0;
-	for (; i < _encKeys.size(); ++i) delete [] pEncKeys[i];
+	for (std::size_t i = 0; i < encKeys.size(); ++i) encKeys[i].resize(encKeysSizes[i]);
+	_encKeys = std::move(encKeys);
 
 	int cipherTextLen = 0, len = 0;
 	int plainDataSize = static_cast<int>(plainData.size());
 	_encContent.resize(plainDataSize + blockSize());
-	if (1 != EVP_SealUpdate(_pCtx, &_encContent[0], &len, &plainData[0], plainDataSize))
+	if (1 != EVP_SealUpdate(_pCtx, &_encContent[0], &len, plainData.data(), plainDataSize))
 		handleErrors(std::string("Envelope::seal():EVP_SealUpdate()"));
 
 	cipherTextLen = len;
