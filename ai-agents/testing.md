@@ -140,6 +140,9 @@ DataMySQL, DataPostgreSQL, DataODBC, Redis and MongoDB tests need a running serv
 containers, never against shared or production servers. The `data-test-*` jobs in `.github/workflows/ci.yml` show the
 images (for example `mysql:8.1.0`, `postgres:16.0`, `mongo:8`), ports and credentials the suites expect.
 
+The ApacheConnector tests start the installed Apache httpd themselves, on a free port of the loopback interface. In an
+ASan or TSan build, run them through CTest only: it sets `LD_PRELOAD` to the sanitizer runtime, which httpd needs.
+
 ## Test quality
 
 - A test for a fix fails without the fix. Check this by reverting the fix, or by removing each new check, and running
