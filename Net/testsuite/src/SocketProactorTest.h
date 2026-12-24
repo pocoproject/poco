@@ -40,6 +40,7 @@ public:
 	void testDestructorCallsNoHandler();
 	void testRunsAgainAfterStop();
 	void testStopWhileStopping();
+	void testNoCompletionWithoutIO();
 	void testIdleAfterCompletion();
 	void testIdleWhileRunning();
 	void testReleasesUnsentDatagram();

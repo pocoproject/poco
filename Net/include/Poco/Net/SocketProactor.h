@@ -27,6 +27,7 @@
 #include "Poco/AutoPtr.h"
 #include "Poco/Mutex.h"
 #include "Poco/Activity.h"
+#include "Poco/Event.h"
 #include "Poco/NotificationQueue.h"
 #include "Poco/ErrorHandler.h"
 #include <unordered_map>
@@ -308,12 +309,12 @@ private:
 			/// Stops the I/O completion execution.
 		{
 			_activity.stop();
-			_nq.wakeUpAll();
+			_ready.set();
 		}
 
 		void abandon();
-			/// Stops the I/O completion execution for good. Calls no
-			/// other completion handler.
+			/// Stops the I/O completion execution for good and waits
+			/// for its end. Calls no other completion handler.
 
 		void wait()
 			/// Blocks until I/O execution completely stops.
@@ -325,6 +326,7 @@ private:
 			/// Enqueues I/O completion.
 		{
 			_nq.enqueueNotification(std::move(pNotification));
+			_ready.set();
 		}
 
 		[[nodiscard]] int queueSize() const
@@ -333,49 +335,16 @@ private:
 		}
 
 	private:
-		bool runOne()
-			/// Runs the next I/O completion handler in the queue.
-		{
-			Notification::Ptr pNf(_nq.waitDequeueNotification());
-			auto* pIONf = dynamic_cast<IONotification*>(pNf.get());
-			if (pIONf != nullptr && !_abandoned)
-			{
-				try
-				{
-					pIONf->call();
-					return true;
-				}
-				catch (Exception& exc)
-				{
-					ErrorHandler::handle(exc);
-				}
-				catch (std::exception& exc)
-				{
-					ErrorHandler::handle(exc);
-				}
-				catch (...)
-				{
-					ErrorHandler::handle();
-				}
-			}
-			return false;
-		}
+		bool runOne(Notification& nf);
+			/// Runs the I/O completion handler, unless the execution
+			/// has been abandoned.
 
-		void run()
+		void run();
 			/// Continuously runs enqueued completion handlers.
-		{
-			// wakeUpAll() in stop() keeps the queue woken up until a notification is
-			// enqueued. The first runOne() takes this one out again.
-			_nq.enqueueUrgentNotification(new Notification);
-			do
-			{
-				runOne();
-			}
-			while (!_activity.isStopped());
-		}
 
 		Activity<IOCompletion> _activity;
 		NotificationQueue _nq;
+		Event _ready; // set by every enqueue() and stop()
 		std::atomic<bool> _abandoned{false};
 	};
 
@@ -521,6 +490,48 @@ inline void SocketProactor::IOCompletion::abandon()
 {
 	_abandoned = true;
 	stop();
+	// Released only after the last handler has returned. It may use what they hold.
+	const std::deque<Notification::Ptr> uncalled = _nq.dequeueAll();
+	wait();
+}
+
+
+inline bool SocketProactor::IOCompletion::runOne(Notification& nf)
+{
+	auto* pIONf = dynamic_cast<IONotification*>(&nf);
+	if (pIONf != nullptr && !_abandoned)
+	{
+		try
+		{
+			pIONf->call();
+			return true;
+		}
+		catch (Exception& exc)
+		{
+			ErrorHandler::handle(exc);
+		}
+		catch (std::exception& exc)
+		{
+			ErrorHandler::handle(exc);
+		}
+		catch (...)
+		{
+			ErrorHandler::handle();
+		}
+	}
+	return false;
+}
+
+
+inline void SocketProactor::IOCompletion::run()
+{
+	Notification::Ptr pNf;
+	while (!_activity.isStopped())
+	{
+		pNf = _nq.dequeueNotification();
+		if (pNf != nullptr) runOne(*pNf);
+		else _ready.wait();
+	}
 }
 
 
