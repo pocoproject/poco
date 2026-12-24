@@ -102,6 +102,14 @@ public:
 	void testCursorUsesNamespaceOfReply();
 	void testCursorKeepsCollectionWithoutUsableNamespace();
 	void testKillWithMalformedReplyReleasesCursor();
+	void testCursorRequestsCarryReadPreference();
+	void testSentBodyShowsReadPreference();
+	void testOtherRequestsCarryReadPreference();
+	void testReadPreferenceOfRequestKept();
+	void testRejectedCredentialsNotSentAgain();
+	void testRejectedCredentialsReportedByPooledConnection();
+	void testAuthenticationErrorSentAgain();
+	void testMalformedAuthenticationReplyNotSentAgain();
 
 	void setUp() override;
 	void tearDown() override;

@@ -60,8 +60,8 @@ seeds.
 <table>
 <tr><th>Member of <tt>Config</tt></th><th>URI option</th><th>Default</th><th>Meaning</th></tr>
 <tr><td><tt>seeds</tt></td><td>the hosts</td><td>required</td><td>servers that are asked for the members</td></tr>
-<tr><td><tt>setName</tt></td><td><tt>replicaSet</tt></td><td>name of the first set found</td><td>name of the replica set; servers that report another name are not used</td></tr>
-<tr><td><tt>readPreference</tt></td><td><tt>readPreference</tt></td><td><tt>primary</tt></td><td>stored for the program, see the note below</td></tr>
+<tr><td><tt>setName</tt></td><td><tt>replicaSet</tt></td><td>name of the first set found</td><td>name of the replica set; servers that report another name or none are removed from the topology</td></tr>
+<tr><td><tt>readPreference</tt></td><td><tt>readPreference</tt>, <tt>readPreferenceTags</tt>, <tt>maxStalenessSeconds</tt></td><td><tt>primary</tt></td><td>stored for the program, see the note below</td></tr>
 <tr><td><tt>connectTimeoutSeconds</tt></td><td><tt>connectTimeoutMS</tt></td><td>10 s</td><td>connect timeout; 0: none</td></tr>
 <tr><td><tt>socketTimeoutSeconds</tt></td><td><tt>socketTimeoutMS</tt></td><td>30 s</td><td>send and receive timeout; 0: the timeouts of the socket are not changed</td></tr>
 <tr><td><tt>heartbeatFrequencySeconds</tt></td><td><tt>heartbeatFrequencyMS</tt></td><td>10 s</td><td>interval of the monitoring; at least 500 ms in a URI</td></tr>
@@ -71,6 +71,9 @@ seeds.
 <tr><td><tt>lazyDiscovery</tt></td><td><tt>lazyDiscovery</tt></td><td><tt>false</tt></td><td>the constructor contacts no server, see "Discovery and Monitoring"</td></tr>
 <tr><td><tt>tls</tt></td><td><tt>tls</tt>, <tt>ssl</tt></td><td><tt>false</tt></td><td>connections must use TLS, see "TLS and Authentication"</td></tr>
 <tr><td><tt>socketFactory</tt></td><td>-</td><td>none</td><td>creates the sockets; required for TLS</td></tr>
+<tr><td><tt>username</tt>, <tt>password</tt></td><td>the user information</td><td>none</td><td>credentials for the connections of the program, see "TLS and Authentication"</td></tr>
+<tr><td><tt>authSource</tt></td><td><tt>authSource</tt>, otherwise the database in the path</td><td><tt>admin</tt></td><td>database of the user</td></tr>
+<tr><td><tt>authMechanism</tt></td><td><tt>authMechanism</tt></td><td>reported by the server</td><td><tt>SCRAM-SHA-256</tt> or <tt>SCRAM-SHA-1</tt></td></tr>
 </table>
 %>
 
@@ -91,24 +94,30 @@ The URI has the form
     An empty host, as in <*:27017*>, a host with a control character or a <*#*>, and a port that
     is not a number from 1 to 65535, throw <[Poco::SyntaxException]>.
   - <[ReplicaSet]> rounds the times up to whole seconds.
-  - <[ReplicaSetURI]> reads the user name, the password, the database, <*authSource*> and
-    <*authMechanism*>. <[ReplicaSet]> does not use them. An empty <*authSource*>, credentials
-    without a user name, an <*authMechanism*> that is not supported in a URI with a user name,
-    and a SCRAM mechanism in a URI without one throw <[Poco::SyntaxException]>. Another
-    <*authMechanism*> in a URI without a user name is ignored.
+  - With a user name, <[ReplicaSet]> authenticates its connections; see "TLS and
+    Authentication". An empty <*authSource*>, credentials without a user name, an
+    <*authMechanism*> that is not supported in a URI with a user name, and a SCRAM mechanism in a
+    URI without one throw <[Poco::SyntaxException]>. Another <*authMechanism*> in a URI without a
+    user name is ignored.
   - The characters <*@*>, <*:*>, <*/*>, <*?*> and <*%*> of a user name or a password must be
     percent-encoded, and so must an <*@*> in the database name. A <*#*> does not start a
     fragment: it is a character of the user name, the password, the database name or an option.
-  - <*lazyDiscovery*>, <*tls*> and <*ssl*> take <*true*> or <*false*>, the integer options only
-    decimal digits. Another value throws <[Poco::SyntaxException]>. One of these options with an
-    empty value is ignored.
+  - <*lazyDiscovery*>, <*tls*> and <*ssl*> take <*true*> or <*false*>, the integer options,
+    except <*maxStalenessSeconds*>, only decimal digits. Another value throws
+    <[Poco::SyntaxException]>. One of these options with an empty value is ignored.
   - An unknown or empty <*readPreference*> throws <[Poco::SyntaxException]>.
+  - <*readPreferenceTags*> is one tag set, as in <*dc:east,rack:1*>; an empty value stands for no
+    tags. A tag without <*:*> throws <[Poco::SyntaxException]>.
+  - <*maxStalenessSeconds*> is a positive number, or <*-1*> for no limit; an empty value is
+    ignored. Another value throws <[Poco::SyntaxException]>.
+  - Tags or a positive <*maxStalenessSeconds*> need a <*readPreference*> other than
+    <*primary*>, the default; otherwise <[Poco::SyntaxException]> is thrown.
   - Options are separated by <*&*> or <*;*>; their names are not case-sensitive, and a <*;*> of a
-    value is percent-encoded. If an option is given more than once, its last value applies, except
-    that values of <*tls*> and <*ssl*> that are not all equal throw <[Poco::SyntaxException]>.
-    Options that are not in the table are ignored without an error, among them
-    <*readPreferenceTags*> and <*maxStalenessSeconds*>. An option without <*=*> throws
-    <[Poco::SyntaxException]>.
+    value is percent-encoded. If an option is given more than once, its last value applies, with
+    two exceptions: values of <*tls*> and <*ssl*> that are not all equal throw
+    <[Poco::SyntaxException]>, and a second <*readPreferenceTags*> throws
+    <[Poco::NotImplementedException]>. Options that are not in the table are ignored without an
+    error. An option without <*=*> throws <[Poco::SyntaxException]>.
   - The URI starts with <*mongodb://*>, in lower case. Any other text, such as <*mongodb+srv://*>,
     throws <[Poco::UnknownURISchemeException]>.
 
@@ -128,12 +137,12 @@ The URI has the form
 
     ReplicaSet replicaSet(uri);
 
-<[toString()]> leaves out options with their default values. For a read preference other than
-<[Primary]> that has tags or a maximum staleness, it writes a value of <*readPreference*> that
-<[ReplicaSetURI]> does not accept. <[setReadPreference()]> with an unknown mode, a heartbeat
-interval below 500 ms and <[toString()]> of a URI without servers throw
-<[Poco::InvalidArgumentException]>. The text of an exception for a URI contains no part of it, and
-<[parse()]> leaves the object unchanged when it throws.
+<[toString()]> leaves out options with their default values. <[setReadPreference()]> with an
+unknown mode, a heartbeat interval below 500 ms and <[toString()]> of a URI without servers throw
+<[Poco::InvalidArgumentException]>, and so does <[toString()]> for a tag that a URI cannot
+express: a value that is not a string or contains <*,*>, or a name that contains <*,*> or <*:*>.
+The text of an exception for a URI contains no part of it, and <[parse()]> leaves the object
+unchanged when it throws.
 
 <[username()]>, <[password()]> and <[database()]> return decoded text, and their setters take plain
 text. <[toString()]> writes <*<redacted>*> in place of the user name and of the password: with
@@ -159,30 +168,51 @@ The modes of <[ReadPreference]> are those of the
 several eligible members, one is selected at random. For <[Nearest]>, the eligible members are
 those with a round-trip time of at most 15 ms above the lowest one.
 
-A standalone server counts as a primary, so the same program works with a single server.
+Hidden members, arbiters, and members that are starting up, recovering or not initiated are not
+eligible.
+
+A standalone server counts as a primary, so the same program works with a single server. It is not
+used if the name of the replica set is configured. If the name is known from a member, the
+standalone server is removed at its next reply; one that answered before the name was known can be
+selected until then.
 
 
 !!Reading from a Secondary
 
-A secondary rejects a request that does not allow it, with the error code 13435. The library does
-not change the request: the program adds
-[[https://github.com/mongodb/specifications/blob/master/source/message/OP_MSG.md $readPreference]]
-to every request that may reach a secondary.
+A secondary accepts a read only if the request allows it with the member
+[[https://github.com/mongodb/specifications/blob/master/source/message/OP_MSG.md $readPreference]].
+The program passes the read preference to the <[ReplicaSetConnection]>, to <[getConnection()]> or to
+the factory of a pool, and the connection adds <*$readPreference*> to every request:
 
     ReplicaSetConnection connection(replicaSet,
         ReadPreference(ReadPreference::SecondaryPreferred));
 
     OpMsgMessage request("shop", "orders");
     request.setCommandName(OpMsgMessage::CMD_FIND);
-    request.body().addNewDocument("$readPreference").add("mode", "secondaryPreferred");
 
     OpMsgMessage response;
     connection.sendRequest(request, response);
 
-The modes are <*primaryPreferred*>, <*secondary*>, <*secondaryPreferred*> and <*nearest*>. For a
-cursor, <*$readPreference*> is added to <[query().body()]>.
+<*$readPreference*> contains the mode and, if they are set, the tags and the maximum staleness.
+It is not added for the mode <[Primary]> and on a connection to a standalone server. The
+<[body()]> of the request does not change; <[bodyView()]> of a sent request shows
+<*$readPreference*>. The requests of cursors and of <[Database]> carry it as well, and so do
+writes. With <*$readPreference*>, a secondary accepts an
+<*aggregate*> with a <*$out*> or <*$merge*> stage: it reads the documents and sends the writes to
+the primary. It rejects other writes, such as <*insert*> and <*update*>, with the error code 10107.
 
-Note: <[Database::count()]> does not add it and returns -1 on a secondary.
+Note: The program does not add <*$readPreference*> itself on such a connection: the server rejects
+a request that has it twice, with the error code 40413.
+
+A member is selected when a connection is opened, not for each request. A
+<[ReplicaSetConnection]> keeps its member while requests succeed, also if the role of the member
+changes. <[matchesReadPreference()]> tells whether the member is still eligible, and <[reconnect()]>
+selects a member again. A pool makes this check when a connection is returned.
+
+A <[Connection]> that the program opens itself sends no <*$readPreference*>. To read from a
+secondary through it, the program adds <*$readPreference*> to each request:
+
+    request.body().addNewDocument("$readPreference").add("mode", "secondaryPreferred");
 
 
 !!Tags and Maximum Staleness
@@ -196,22 +226,25 @@ seconds:
     tags.add("dc", "east");
     ReadPreference preference(ReadPreference::Nearest, tags, 120);
 
-An empty document stands for no tags. Neither limit applies to the mode <[Primary]> or to a
-primary that <[PrimaryPreferred]> and <[SecondaryPreferred]> select.
+An empty document stands for no tags. Neither limit applies to a primary that
+<[PrimaryPreferred]> and <[SecondaryPreferred]> select.
 
-Note: The library does not check the minimum that MongoDB requires for the maximum staleness.
+The maximum staleness is at least 90 seconds and at least the heartbeat interval plus 10 seconds,
+or <[ReadPreference::NO_MAX_STALENESS]> for no limit. In a replica set, another value makes
+<[getConnection()]> and the requests of a <[ReplicaSetConnection]> throw
+<[Poco::InvalidArgumentException]>, and so do tags or a positive maximum staleness with the mode
+<[Primary]> in every topology.
 
 
 !!!Connections
 
 <[ReplicaSetConnection]> is the usual way to send requests. It connects with the first request,
-uses the connection as long as it is open, and selects a member again after a failure. It does not
-authenticate; see "TLS and Authentication". Further arguments of its constructor and of
-<[getConnection()]> set the timeouts of the connection in place of the configured ones; a socket
-timeout of 0 stands for the configured one in the constructor, and leaves the timeouts of the
-socket unchanged in <[getConnection()]>.
+uses the connection as long as it is open, and selects a member again after a failure. Further
+arguments of its constructor and of <[getConnection()]> set the timeouts of the connection in
+place of the configured ones; a socket timeout of 0 stands for the configured one in the
+constructor, and leaves the timeouts of the socket unchanged in <[getConnection()]>.
 
-<[ReplicaSet]> also returns plain connections, for example to authenticate them:
+<[ReplicaSet]> also returns plain connections:
 
     Connection::Ptr primary = replicaSet.getPrimaryConnection();
     Connection::Ptr other = replicaSet.getConnection(
@@ -219,8 +252,12 @@ socket unchanged in <[getConnection()]>.
     if (primary.isNull() || other.isNull())
         throw Poco::IOException("No suitable MongoDB server");
 
-Every call opens a connection. The result is null if no member is eligible, and a failure to
-connect throws. <[waitForServerAvailability()]> is called after <[getConnection()]> has returned
+Every call opens a connection and authenticates it if the <[ReplicaSet]> has credentials. The
+result is null if no member is eligible, and a failure to connect or to authenticate throws. The
+program does not connect the returned <[Connection]> to another server: it keeps its read
+preference.
+
+<[waitForServerAvailability()]> is called after <[getConnection()]> has returned
 null: it waits for <[serverReconnectDelaySeconds]>, refreshes the topology and tries again, up to
 <[serverReconnectRetries]> times, and then returns null.
 
@@ -254,7 +291,8 @@ does no harm. Requests are of three kinds:
 <%
 <table>
 <tr><th>Failure</th><th>Reads</th><th>Cursor commands</th><th>Other commands</th></tr>
-<tr><td>Cannot connect</td><td>next attempt</td><td>next attempt</td><td>next attempt</td></tr>
+<tr><td>Cannot connect, or the authentication fails with a network error, a timeout or a <tt>Poco::ProtocolException</tt></td><td>next attempt</td><td>next attempt</td><td>next attempt</td></tr>
+<tr><td>The server rejects the credentials</td><td>throws</td><td>throws</td><td>throws</td></tr>
 <tr><td>Network error or timeout while sending or receiving</td><td>sent again</td><td>throws</td><td>throws</td></tr>
 <tr><td>Reply that the member is not the primary; the command was not executed (codes 10107, 13435, 13436, 10058)</td><td>sent again</td><td>throws</td><td>sent again</td></tr>
 <tr><td>Reply that the command was interrupted, or that the server shuts down or has a network error; the command may have been executed (codes 11600, 11602, 189, 91, 6, 7, 89, 9001)</td><td>sent again</td><td>throws</td><td>throws</td></tr>
@@ -268,14 +306,20 @@ more. There is no increasing delay between the attempts. The exceptions are:
   - <[Poco::IOException]>: a network error, or a timeout while sending or receiving, that was not
     followed by another attempt.
   - <[Poco::TimeoutException]>: a timeout while connecting in the last attempt.
+  - <[Poco::NoPermissionException]>: the server rejects the credentials.
+  - <[Poco::ProtocolException]>, an <[IOException]>: another error reply, or a reply that fails the
+    checks of the mechanism, during the authentication in the last attempt.
+  - Another exception derived from <[Poco::Exception]>: a reply of the authentication that lacks a
+    member of the mechanism, or has a malformed one; the request is not sent again.
   - <[Poco::IOException]> with the text <*"MongoDB server error: ..."*>: one of the error replies in
     the table; <[response]> contains the reply.
   - <[Poco::IOException]> with the text <*"No suitable server found in replica set"*>: no member was
-    eligible until the end of the waits. The failure of the previous attempt is the
+    eligible until the end of the waits. The failure of the previous attempt, if any, is the
     <[nested()]> exception.
   - <[Poco::DataFormatException]> and <[Poco::NotImplementedException]>: a malformed reply or an
     element of a deprecated type; the request is not sent again.
-  - <[Poco::InvalidArgumentException]>: a request that cannot be sent, such as one that is too large.
+  - <[Poco::InvalidArgumentException]>: a request that cannot be sent, such as one that is too
+    large, or a read preference that is not valid, see "Tags and Maximum Staleness".
 
 Note: After a network error, a write may have been executed. The program decides whether it can be
 sent again; the library does not use the
@@ -283,7 +327,8 @@ sent again; the library does not use the
 
 A request can wait for a long time if no member is available: each attempt waits up to
 <[serverReconnectRetries]> times for <[serverReconnectDelaySeconds]> and a refresh of the
-topology, in addition to its timeouts. Several threads wait one after the other. A one-way request
+topology, in addition to its timeouts. Several threads wait at the same time and share the
+refreshes. A one-way request
 is sent once and does not wait for a member.
 
 
@@ -306,6 +351,13 @@ Threads share replica set connections through a <[Poco::ObjectPool]> with the fa
 
 The pool works as for a [[00100-MongoDBOverview.html single server]]. It also discards a returned
 connection whose member is not eligible, for example a former primary.
+A connection is opened and authenticated while it is taken from the pool, and other threads that
+take or return a connection wait during that time. A failure to connect or to authenticate is not
+reported then: the first request selects a member again. If the server rejects the credentials,
+that request throws <[Poco::NoPermissionException]>. A one-way request does not wait for a member,
+and with <[serverReconnectRetries]> 0 no request does: if no member is eligible, the request throws
+<[Poco::IOException]> with the text <*"No suitable server found in replica set"*>, and <[error()]>
+of the server names the cause.
 The <[ReplicaSet]> must exist as long as the factory and the pool.
 
 
@@ -332,6 +384,12 @@ asked in the same refresh. A server that does not answer is kept with the type <
 asked again at the next refresh. A refresh ends when every server has answered or timed out, so a
 server that does not answer delays the constructor by up to the connect timeout, or the socket
 timeout if it accepts the connection and does not reply.
+
+If the name of the replica set is configured, or known from the reply of a member, a server that
+reports another name or none is removed from the topology, for example a standalone server. It is
+asked again only if a member lists it. A <[ReplicaSet]> without servers does not ask any server
+again. A member that is not initiated, or that was removed from the set, is kept with the type
+<[RsGhost]>; its set name and hosts are not used.
 
 With <[lazyDiscovery]>, the constructor contacts no server; the URI constructors still resolve the
 host names. The first call of <[getConnection()]>, <[getPrimaryConnection()]>,
@@ -363,10 +421,10 @@ The type of the topology follows from the types of the servers:
 <table>
 <tr><th>Topology type</th><th>Servers</th></tr>
 <tr><td><tt>ReplicaSetWithPrimary</tt></td><td>members of a replica set, one of them the primary</td></tr>
-<tr><td><tt>ReplicaSetNoPrimary</tt></td><td>members without a primary; also no answer yet if the name of the set is configured</td></tr>
+<tr><td><tt>ReplicaSetNoPrimary</tt></td><td>members without a primary; if the name of the set is known, also no answer yet or no server left</td></tr>
 <tr><td><tt>Single</tt></td><td>one standalone server and no other</td></tr>
 <tr><td><tt>Sharded</tt></td><td><tt>mongos</tt> routers</td></tr>
-<tr><td><tt>Unknown</tt></td><td>no server has answered, or the types do not belong together, such as two standalone servers</td></tr>
+<tr><td><tt>Unknown</tt></td><td>no server has answered, except members of the type <tt>RsGhost</tt>, or the servers do not belong together, such as a standalone server beside any other server</td></tr>
 </table>
 %>
 
@@ -384,7 +442,8 @@ starts it again.
 
 <[ReplicaSet]> posts a <[TopologyChangeNotification]> to the default
 <[Poco::NotificationCenter]> when a refresh finds a change of the topology type, or of the
-servers, their types or their errors.
+servers, their types or their errors, since the last notification. A failure to connect in
+<[getConnection()]> is reported by the next refresh, unless the server answers that refresh.
 
     class TopologyObserver
     {
@@ -420,17 +479,17 @@ servers, their types or their errors.
 
 The observer is called by the thread that refreshes the topology: the background thread, or the
 thread that calls the constructor, <[refreshTopology()]>, <[waitForServerAvailability()]>, the
-first <[getConnection()]> of a lazy set, or a function that sends a request. A slow observer delays
-that thread.
+first <[getConnection()]> of a lazy set, or a function that sends a request. Several of these
+threads can call the observer at the same time. A slow observer delays the thread that calls it,
+and <[stopMonitoring()]> and the destructor of the <[ReplicaSet]> wait for an observer
+that runs in the background thread.
 
-Note: An observer may read the state with <[topology()]>, open a connection with
-<[getConnection()]> and call <[stopMonitoring()]>. It must not send requests through a
-<[ReplicaSetConnection]> or call <[waitForServerAvailability()]>: the thread that calls the
-observer can hold the lock that these functions wait for. <[refreshTopology()]> in an observer can
-call the observer again.
+An observer may call the functions of the <[ReplicaSet]>, <[waitForServerAvailability()]> included,
+and send requests through a <[ReplicaSetConnection]> of its own. If such a call refreshes the
+topology and finds a further change, the observer is called again.
 
-If a connection to the primary fails before the refresh, the notification can have the description
-<*Topology updated*> instead of <*Primary lost*>.
+Note: An observer must not take a connection from a pool of the same <[ReplicaSet]>: the pool is
+locked while it opens a connection, and with <[lazyDiscovery]> the first one calls the observer.
 
 
 !!!TLS and Authentication
@@ -459,32 +518,65 @@ that it receives; the <[ReplicaSet]> sets the send and receive timeouts. The fac
 asked for a secure socket, also without <*tls=true*>, is called by several threads, and must exist
 as long as the <[ReplicaSet]>.
 
-A <[ReplicaSet]> does not authenticate. The monitoring does not need it, because servers answer
-<*hello*> without authentication. The program authenticates the connections that it takes from the
-<[ReplicaSet]>:
+With a user name, in the URI or in <[Config::username]>, every connection that <[getConnection()]>
+returns or a <[ReplicaSetConnection]> opens is authenticated with SCRAM before its first request:
 
-    Connection::Ptr connection = replicaSet.getPrimaryConnection();
-    if (connection.isNull())
-        throw Poco::IOException("No primary");
-    if (!Database("admin").authenticate(*connection, "app", "secret"))
-        throw Poco::NoPermissionException("MongoDB access denied");
+    ReplicaSet replicaSet(std::string("mongodb://app:secret@mongo1:27017,mongo2:27017/"
+        "?replicaSet=rs0&tls=true&authSource=admin"), factory);
 
-Note: <[ReplicaSetConnection]> opens connections by itself, and these are not authenticated. With
-access control, use connections from <[getConnection()]>, and select a member and authenticate
-again after a failure.
+The connections of the monitoring are not authenticated, because servers answer <*hello*> without
+authentication. A new connection needs three more round trips and one key derivation, and a fourth
+round trip if no mechanism is configured, because the server is asked for it.
+
+If the server rejects the credentials, <[getConnection()]> throws
+<[Poco::NoPermissionException]>. Any failure of the authentication sets the type of the server to
+<[Unknown]> until the next refresh, and its <[error()]> names the exception. While the server is
+<[Unknown]>, a pool discards a connection to it when the connection is returned; idle connections
+stay in the pool.
+
+The constructors check the credentials, also with <[lazyDiscovery]>. The text of a URI is read
+first, with the exceptions of "Connection URI". The check throws:
+
+  - <[Poco::InvalidArgumentException]>: a user name without a password, a password or a mechanism
+    without a user name, or a mechanism that is not supported,
+  - <[Poco::NotImplementedException]>: a password with characters other than ASCII, unless the
+    mechanism is <*SCRAM-SHA-1*>.
+
+Note: Every selected member, also one that another member has reported, receives the user name and
+a proof that is computed from the password. Use credentials only with <*tls=true*> and a socket
+factory that verifies the certificates.
+
+Note: <[ReplicaSet::configuration()]> and <[ReplicaSetURI::toStringWithCredentials()]> contain the
+password.
 
 
 !!!Differences from the MongoDB Specifications
 
 The library follows the
-[[https://github.com/mongodb/specifications/blob/master/source/server-discovery-and-monitoring/server-discovery-and-monitoring.md Server Discovery and Monitoring]]
-and [[https://github.com/mongodb/specifications/blob/master/source/server-selection/server-selection.md Server Selection]]
+[[https://github.com/mongodb/specifications/blob/master/source/server-discovery-and-monitoring/server-discovery-and-monitoring.md Server Discovery and Monitoring]],
+[[https://github.com/mongodb/specifications/blob/master/source/server-selection/server-selection.md Server Selection]],
+[[https://github.com/mongodb/specifications/blob/master/source/connection-string/connection-string-spec.md Connection String]]
+and [[https://github.com/mongodb/specifications/blob/master/source/auth/auth.md Authentication]]
 specifications, with these differences:
 
-  - The read preference is not added to requests; see "Reading from a Secondary" above.
-  - A server is never removed from the topology, also when the primary does not list it.
-  - A server that reports no set name counts as a standalone server and as a primary, also when
-    <[setName]> is configured.
+  - The read preference belongs to a connection: a member is selected when the connection is
+    opened, not for each request, and every request carries <*$readPreference*>, also writes,
+    <*getMore*> and <*killCursors*>, unless the mode is <[Primary]> or the server is a standalone
+    server. The read preference in a transaction is not checked.
+  - A <[Connection]> that the program opens to a member sends no <*$readPreference*>.
+  - A server that the primary does not list is not removed from the topology.
+  - The servers that a member other than the primary lists are added to the topology also
+    while a primary is known.
+  - In a topology of <*mongos*> routers, servers of other types are kept.
+  - Without a configured name, a standalone server among several seeds is kept until a member has
+    reported the name of the set, and is removed at its next reply; until then it can be selected
+    as a primary. The name is taken from a member also when the topology has another type, such as
+    <[Sharded]>.
+  - The type of a <[TopologyDescription]> with a set name is <[Unknown]> until its first server is
+    added.
+  - <[TopologyDescription::updateServer()]> adds a server that is not in the topology.
+  - A failure to connect in <[getConnection()]> sets the type of the server to <[Unknown]>.
+  - A change of the topology between two refreshes is reported by the second one.
   - <*setVersion*> and <*electionId*> are not compared, so after a network partition a former
     primary can be selected until it reports its changed role.
   - The address that a member reports for itself (<*me*>) is not compared with the address that it
@@ -492,6 +584,21 @@ specifications, with these differences:
   - The round-trip time is the last value, not a moving average, and limits the selection only for
     <[Nearest]>.
   - A read preference has one tag set, not a list of them.
+  - The tags are applied before the maximum staleness. Without a primary, the staleness is
+    measured against the newest secondary that matches the tags, not the newest of the set.
+  - An invalid value of a URI option throws; it is not ignored with a warning. An option that
+    is not supported is ignored without a warning, and a repeated option causes no warning.
+  - <[Connection::connect()]> with a URI checks the values of <*readPreferenceTags*> and
+    <*maxStalenessSeconds*> and does not use them. It accepts tags or a positive
+    <*maxStalenessSeconds*> with the mode <*primary*>, which the specifications do not allow.
+  - An <*@*> in the path of a URI that is not percent-encoded throws; the specification reads it
+    as a part of the database name.
+  - There is no connection pool for each server. After a failed authentication, idle connections
+    to the server stay in a <[Poco::ObjectPool]>.
+  - Error labels of a reply are not read: every error reply during the authentication sets the
+    type of the server to <[Unknown]>.
+  - <*SCRAM-SHA-256*> and <*SCRAM-SHA-1*> are the only mechanisms. The derived keys are not
+    cached, an empty password is rejected, and passwords are not normalized (SASLprep).
   - <*logicalSessionTimeoutMinutes*> is not read.
 
 Note: Because a server is trusted for the hosts that it reports, use TLS with verified
@@ -503,10 +610,12 @@ certificates in a network that is not trusted.
 <%
 <table>
 <tr><th>Symptom</th><th>Check</th></tr>
-<tr><td><tt>No suitable server found in replica set</tt></td><td>Print the topology as above. <tt>error()</tt> of each server names the reason: a connection that was refused, a certificate, or another name of the replica set. Without an error, no member is eligible for the read preference.</td></tr>
+<tr><td><tt>No suitable server found in replica set</tt></td><td>Print the topology as above. <tt>error()</tt> of each server names the reason, such as a connection that was refused or a certificate. A seed that is missing has reported another name of the replica set, or none. Without an error, no member is eligible for the read preference.</td></tr>
 <tr><td>The seeds answer, but other members stay <tt>UNKNOWN</tt> or are missing</td><td>The program must be able to resolve and reach the host names in the replica set configuration. This is often not the case with containers.</td></tr>
-<tr><td>Error code 13435 from a secondary</td><td>Add <tt>$readPreference</tt> to the request, see "Reading from a Secondary".</td></tr>
-<tr><td>Error code 13, <tt>requires authentication</tt></td><td>Authenticate the connection, see "TLS and Authentication".</td></tr>
+<tr><td>Error code 13435 from a secondary</td><td>The connection has the read preference <tt>Primary</tt> and its member is no longer the primary, or the program opened the <tt>Connection</tt> itself, see "Reading from a Secondary".</td></tr>
+<tr><td>Error code 40413</td><td>Remove <tt>$readPreference</tt> from the request, see "Reading from a Secondary".</td></tr>
+<tr><td>Error code 13, <tt>requires authentication</tt></td><td>Pass a user name and a password in the URI or the <tt>Config</tt>, see "TLS and Authentication".</td></tr>
+<tr><td><tt>Access to MongoDB database ... denied for user ...</tt></td><td>Check the user name, the password and <tt>authSource</tt>, the database in which the user is defined.</td></tr>
 <tr><td><tt>Replica set with tls=true requires a SocketFactory</tt></td><td>Pass the socket factory to the constructor, see "TLS and Authentication".</td></tr>
 <tr><td><tt>Replica set URI must contain at least one host</tt></td><td>No host in the URI has a port and can be resolved.</td></tr>
 </table>

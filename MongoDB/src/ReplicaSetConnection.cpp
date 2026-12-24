@@ -306,7 +306,7 @@ Connection::Ptr ReplicaSetConnection::selectConnection(bool waitForServer)
 
 	if (connection.isNull() && waitForServer)
 	{
-		// ReplicaSet coordinates the sleep and refresh cycle across threads.
+		// ReplicaSet sleeps and refreshes; threads that wait at the same time share the refreshes.
 		connection = _hasTimeouts
 			? _replicaSet.waitForServerAvailability(_readPreference, _connectTimeout, _socketTimeout)
 			: _replicaSet.waitForServerAvailability(_readPreference);

@@ -33,6 +33,12 @@ public:
 	void testServerDescriptionWithHosts();
 	void testServerDescriptionErrorHandling();
 	void testServerDescriptionReset();
+	void testServerDescriptionHidden();
+	void testServerDescriptionPassive();
+	void testServerDescriptionRecovering();
+	void testServerDescriptionGhost();
+	void testServerDescriptionSetNameCleared();
+	void testServerDescriptionMarkErrorResets();
 
 	void testTopologyEmpty();
 	void testTopologyAddServers();
@@ -58,6 +64,11 @@ public:
 	void testTopologyMixedStandaloneAndSecondary();
 	void testTopologyTransitions();
 	void testTopologyReplicaSetNoPrimaryWithSetName();
+	void testTopologyForeignServerRemoved();
+	void testTopologyMemberBecomesStandalone();
+	void testTopologyGhost();
+	void testTopologyRemoveLastServerWithSetName();
+	void testTopologyUnreadableReplyChangesNothing();
 
 	void testReadPreferencePrimary();
 	void testReadPreferencePrimaryPreferred();
@@ -65,10 +76,14 @@ public:
 	void testReadPreferenceSecondaryPreferred();
 	void testReadPreferenceNearest();
 	void testReadPreferenceWithTags();
+	void testReadPreferenceHiddenNotSelected();
 
 	void testReplicaSetURIParsing();
 	void testReplicaSetURIClass();
 	void testReplicaSetURIToString();
+	void testReplicaSetURIReadPreferenceRoundTrip();
+	void testReplicaSetURIParseReadPreference();
+	void testReplicaSetURITagsNotWritten();
 	void testReplicaSetURIToStringRedactsCredentials();
 	void testReplicaSetURIRoundTrip();
 	void testReplicaSetURIParseReplacesCredentials();
@@ -109,6 +124,32 @@ public:
 	void testMonitorCheckReportsReplyTimeout();
 	void testLazyWaitForServerAvailabilityUsesDiscovery();
 	void testObserverStopsMonitoringDuringStop();
+	void testWaitForServerAvailabilityConcurrent();
+	void testWaitForServerAvailabilityOtherPreference();
+	void testWaitForServerAvailabilityRefreshesAfterEarlierRefresh();
+	void testObserverWaitsForServerAvailability();
+	void testObserverSendsRequest();
+	void testFailedConnectionReportedByRefresh();
+	void testFailedConnectionWithoutChange();
+	void testStandaloneWithSetNameNotSelected();
+	void testRemovedServerReported();
+	void testSeedsNotReportedAsAdded();
+	void testStandaloneSeedRemovedAfterSetNameLearned();
+	void testRemovedServerListedByMember();
+
+	void testReadPreferenceSent();
+	void testReadPreferenceSentToPrimary();
+	void testReadPreferenceNotSentToStandalone();
+	void testInvalidReadPreferenceRejected();
+	void testMaxStalenessMinimumNeedsReplicaSet();
+	void testConnectionWithoutSocketTimeout();
+	void testConcurrentConnectionsWithTags();
+	void testIncompleteCredentialsRejected();
+	void testConnectionAuthenticates();
+	void testURICredentialsUsed();
+	void testFailedAuthenticationMarksServerUnknown();
+	void testMonitoringSendsNoCredentials();
+	void testCredentialsSentToSelectedServerOnly();
 
 	void setUp() override;
 	void tearDown() override;

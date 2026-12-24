@@ -45,9 +45,10 @@ class MongoDB_API ReplicaSetConnection
 	/// executed. The page "MongoDB Replica Sets" of the user guide lists the
 	/// commands and replies, with examples.
 	///
-	/// The read preference only selects the server. A request that may reach a
-	/// secondary needs the member $readPreference in its body; otherwise the
-	/// secondary rejects it.
+	/// The read preference selects the server when a connection is opened, and is
+	/// sent with every request unless its mode is Primary or the server is a
+	/// standalone server, see ReplicaSet::getConnection(). The server rejects a
+	/// request that then has the element $readPreference twice.
 	///
 	/// THREAD SAFETY:
 	/// This class is NOT thread-safe, just like Connection. Each thread must
@@ -85,6 +86,13 @@ public:
 		/// server error: ...") for a listed reply that is not re-sent or ends the
 		/// last attempt, which response holds; IOException("No suitable server
 		/// found in replica set"), with the previous failure, if any, nested;
+		/// NoPermissionException if the server rejects the credentials of the
+		/// ReplicaSet; ProtocolException for another error reply, or a reply that
+		/// fails the checks of the mechanism, during the authentication in the last
+		/// attempt; another exception derived from Poco::Exception, without a further
+		/// attempt, for a reply of the authentication that lacks an element or has a
+		/// malformed one; InvalidArgumentException for a read preference that
+		/// ReplicaSet::getConnection() rejects;
 		/// DataFormatException or NotImplementedException for a malformed reply
 		/// or an unsupported BSON element type (see OpMsgMessage::read() for what
 		/// is checked when); InvalidArgumentException for a one-way request, as
@@ -97,7 +105,10 @@ public:
 		/// Note: One-way requests are not re-sent on failure.
 		///
 		/// Throws InvalidArgumentException for a request that would get a reply,
-		/// as Connection::sendRequest(request) does.
+		/// as Connection::sendRequest(request) does. Opening the connection throws
+		/// the exceptions of ReplicaSet::getConnection(), and
+		/// IOException("No suitable server found in replica set") if no server
+		/// matches the read preference.
 
 	void readResponse(OpMsgMessage& response);
 		/// Reads a response for a previously sent request.
@@ -116,6 +127,9 @@ public:
 	void reconnect();
 		/// Forces reconnection by selecting a new server from the replica set.
 		/// Useful if you detect an error and want to send the request again.
+		/// Throws the exceptions of ReplicaSet::getConnection(), and
+		/// IOException("No suitable server found in replica set") if no server
+		/// matches the read preference.
 
 	[[nodiscard]] bool isConnected() const noexcept;
 		/// Returns true if currently connected to a server.

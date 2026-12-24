@@ -406,6 +406,38 @@ Breaking Changes:
   and a # as text, not as the start of a fragment; a # in a host throws.
 - Poco::MongoDB::ReplicaSetURI::toString() writes <redacted> in place of the user name and of the
   password; toStringWithCredentials() returns the complete connection string. See the release notes.
+- Poco::MongoDB::ReplicaSet and TopologyDescription with a set name, given or taken from the reply of
+  a member, remove a server that reports another set name or none; it is asked again only if a member
+  lists it. A server of the type RsGhost is kept. A ReplicaSet with a configured set name gives no
+  connection to a standalone server.
+  TopologyDescription::updateServer() returns ServerDescription by value. The topology type after the
+  last server was removed, also through removeServer(), is ReplicaSetNoPrimary if there is a set name.
+- Poco::MongoDB::ServerDescription: a hidden member and a recovering member have the type RsOther and
+  are not selected. A member that is not initiated has the type RsGhost; the set name of a ghost is
+  empty, and a ghost does not change the topology type. markError() resets the description, including
+  round-trip time, set name, tags and last write date.
+- Poco::MongoDB::ReplicaSet: every request on a connection that was selected with a read preference
+  other than Primary ends with $readPreference, except on a connection to a standalone server. Reads
+  work on a secondary, and a secondary accepts an aggregate with $out or $merge, whose writes it
+  sends to the primary. OpMsgMessage::bodyView() of a sent request shows the element, body() does
+  not. A program that adds $readPreference itself removes it: the server rejects a request that has
+  it twice with the error code 40413.
+- Poco::MongoDB::ReplicaSet::getConnection(), waitForServerAvailability() and ReplicaSetConnection
+  throw InvalidArgumentException for the read preference Primary with tags or a positive maximum
+  staleness, and in a replica set for another one with a maximum staleness, other than
+  NO_MAX_STALENESS, below 90 seconds or below the heartbeat interval plus 10 seconds.
+- Poco::MongoDB::ReplicaSet uses the credentials of a URI: it authenticates every connection that it
+  returns, with three or four more round trips and one key derivation. Rejected credentials throw
+  NoPermissionException; a connection from a pool throws it at the first request, if
+  serverReconnectRetries is not 0. Any failure of the authentication marks the server Unknown. A
+  program removes its call of Database::authenticate() for these connections, or the credentials
+  from the URI. The constructors throw for a user name without a password and for a non-ASCII
+  password without authMechanism=SCRAM-SHA-1.
+- Poco::MongoDB::ReplicaSetURI reads the options readPreferenceTags and maxStalenessSeconds. It
+  throws for a tag without :, for a second readPreferenceTags, for a maxStalenessSeconds that is not
+  a positive number, -1 or empty, and for tags or a positive maxStalenessSeconds without a
+  readPreference other than primary. toString() throws InvalidArgumentException for tags that a URI
+  cannot express.
 
 Security Fixes:
 
@@ -558,6 +590,11 @@ Features:
   Documents write themselves straight into a Poco::BSON::Writer, and OpMsgMessage writes them into
   the message buffer. Document::ownBytes() gives a document its own copy of the bytes of the reply
   it was read from. See the release notes.
+- Poco::MongoDB::ReplicaSetURI reads and writes the options readPreferenceTags, with one tag set,
+  and maxStalenessSeconds.
+- Poco::MongoDB::ReplicaSet::Config has the members username, password, authSource and
+  authMechanism, with which a ReplicaSet authenticates the connections that it returns. A URI sets
+  them.
 
 New Components:
 
@@ -738,6 +775,12 @@ Bug Fixes and Improvements:
   percent-encodes user name, password, database and the replica set name when it writes them, and
   parse() leaves the object unchanged when it throws. Both ignore an integer or boolean option with
   an empty value.
+- Poco::MongoDB::ReplicaSet::waitForServerAvailability(): threads wait at the same time and share the
+  topology refreshes, and an observer of TopologyChangeNotification may call it.
+- Poco::MongoDB::TopologyChangeNotification describes the change since the last notification: the
+  refresh after a failed connection to the primary reports "Primary lost" if the primary does not
+  answer it, and "Primary elected" is reported only if the primary was not known or was reported as
+  lost.
 - GH #5751 Poco::BSON::filtered() parses the selected nested members of its source once instead of
   twice.
 - PR #5925 POCO_MSVS_VERSION and POCO_MSVC_VERSION are 2026 and 145 with Visual Studio 2026.

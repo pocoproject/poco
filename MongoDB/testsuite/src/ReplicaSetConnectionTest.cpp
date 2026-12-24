@@ -48,11 +48,13 @@
 #include "Poco/MongoDB/ReadPreference.h"
 #include "Poco/MongoDB/ReplicaSet.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
+#include "Poco/MongoDB/ReplicaSetPoolableConnectionFactory.h"
 #include "Poco/MongoDB/TopologyDescription.h"
 #include "Poco/Net/NetException.h"
 #include "Poco/Net/ServerSocket.h"
 #include "Poco/Net/SocketAddress.h"
 #include "Poco/Net/StreamSocket.h"
+#include "Poco/ObjectPool.h"
 #include "Poco/TemporaryFile.h"
 #include "Poco/Timespan.h"
 #include "Poco/UUID.h"
@@ -396,6 +398,36 @@ namespace
 		body->elementNames(names);
 		return static_cast<int>(std::ranges::count(names, name));
 	}
+
+
+	[[nodiscard]] std::string lastElement(const Document::Ptr& body)
+		/// Returns the name of the last element of body.
+	{
+		std::vector<std::string> names;
+		body->elementNames(names);
+		return names.empty() ? std::string() : names.back();
+	}
+
+
+	void setSecondary(const Servers& servers)
+	{
+		for (auto* server: servers)
+			server->setPrimary(false);
+	}
+
+
+	[[nodiscard]] ReplicaSet::Config makeConfigWithCredentials(MongoDBTestServer& server, const std::string& password)
+		/// The server knows the user "user" with the password "pass".
+	{
+		server.addUser("user"s, "pass"s);
+		auto config = makeConfig({&server});
+		config.username = "user"s;
+		config.password = password;
+		config.authMechanism = Database::AUTH_SCRAM_SHA256;
+		config.serverReconnectRetries = 1;
+		return config;
+	}
+
 
 	[[nodiscard]] Document sessionAndApiElements()
 		/// Returns the elements of the first command of a transaction with the Stable API,
@@ -2043,6 +2075,205 @@ void ReplicaSetConnectionTest::testKillWithMalformedReplyReleasesCursor()
 }
 
 
+void ReplicaSetConnectionTest::testCursorRequestsCarryReadPreference()
+{
+	Fixture fx(1, ReadPreference::Secondary, setSecondary);
+	scriptCursor(fx.server());
+	scriptReply(fx.server(), "getMore"s, MongoDBTestServer::cursorReply("db.c"s, CURSOR_ID, {}, false));
+
+	OpMsgCursor cursor("db"s, "c"s);
+	cursor.query().setCommandName(OpMsgMessage::CMD_FIND);
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	assertFalse(cursor.query().body().exists("$readPreference"s));
+	assertTrue(cursor.next(fx.connection()).responseOk());
+	cursor.kill(fx.connection());
+
+	for (const std::string& command: { "find"s, "getMore"s, "killCursors"s })
+	{
+		assertEqual(1, fx.server().commandCount(command));
+		const Document::Ptr request = fx.server().lastRequest(command);
+		assertEqual(1, countElements(request, "$readPreference"s));
+		assertEqual("$readPreference"s, lastElement(request));
+		assertEqual("secondary"s, request->get<Document::Ptr>("$readPreference"s)->get<std::string>("mode"s));
+	}
+}
+
+
+void ReplicaSetConnectionTest::testSentBodyShowsReadPreference()
+{
+	Fixture fx(1, ReadPreference::Secondary, setSecondary);
+	Request request(OpMsgMessage::CMD_FIND);
+	request.body().add("limit"s, 1);
+	const std::string body = serialize(request.body());
+
+	// The second request does not repeat the element of the first.
+	for (int count = 1; count <= 2; ++count)
+	{
+		assertTrue(fx.send(request).responseOk());
+		assertEqual(count, fx.server().commandCount("find"s));
+		assertEqual(1, countElements(fx.server().lastRequest("find"s), "$readPreference"s));
+		assertTrue(request.bodyView().exists("$readPreference"));
+		assertEqual(body, serialize(request.body()));
+	}
+
+	// The element belongs to the connection, not to the request.
+	Connection connection;
+	connection.connect(fx.server().address(), CONNECT_TIMEOUT, SOCKET_TIMEOUT);
+	connection.sendRequest(request, fx.response());
+	assertEqual(3, fx.server().commandCount("find"s));
+	assertEqual(0, countElements(fx.server().lastRequest("find"s), "$readPreference"s));
+}
+
+
+void ReplicaSetConnectionTest::testOtherRequestsCarryReadPreference()
+{
+	Fixture fx(1, ReadPreference::Secondary, setSecondary);
+
+	OpMsgMessage raw = rawAggregate(false, ""s);
+	assertTrue(fx.send(raw).responseOk());
+	Document::Ptr aggregate = fx.server().lastRequest("aggregate"s);
+	assertTrue(!aggregate.isNull());
+	assertEqual(1, countElements(aggregate, "pipeline"s));
+	std::vector<std::string> names;
+	aggregate->elementNames(names);
+	assertEqual("aggregate"s, names.front());
+	assertEqual("$readPreference"s, names.back());
+
+	Document::Ptr count = new Document();
+	count->add("n"s, Poco::Int32(3));
+	scriptReply(fx.server(), "aggregate"s, MongoDBTestServer::cursorReply("db.c"s, 0, { count }));
+	Connection::Ptr connection = fx.replicaSet().getConnection(ReadPreference(ReadPreference::Secondary));
+	assertEqual(Poco::Int64(3), Database("db"s).count(*connection, "c"s));
+	assertEqual(2, fx.server().commandCount("aggregate"s));
+	aggregate = fx.server().lastRequest("aggregate"s);
+	assertEqual("$readPreference"s, lastElement(aggregate));
+
+	InsertRequest insert;
+	fx.connection().sendRequest(insert);
+	// The reply read after the ping shows that the server has processed the one-way request.
+	Request ping(OpMsgMessage::CMD_PING, "admin"s, ""s);
+	assertTrue(fx.send(ping).responseOk());
+	assertEqual(1, fx.server().commandCount("insert"s));
+	assertEqual("$readPreference"s, lastElement(fx.server().lastRequest("insert"s)));
+	assertEqual(1, static_cast<int>(fx.server().lastDocuments("insert"s).size()));
+	assertEqual(0, fx.server().errorCount());
+}
+
+
+void ReplicaSetConnectionTest::testReadPreferenceOfRequestKept()
+{
+	Fixture fx(1, ReadPreference::Secondary, setSecondary);
+	Request request(OpMsgMessage::CMD_FIND);
+	request.body().addNewDocument("$readPreference"s).add("mode"s, "nearest"s);
+	assertTrue(fx.send(request).responseOk());
+	assertEqual(2, countElements(fx.server().lastRequest("find"s), "$readPreference"s));
+}
+
+
+void ReplicaSetConnectionTest::testRejectedCredentialsNotSentAgain()
+{
+	MongoDBTestServer server;
+	ReplicaSet replicaSet(makeConfigWithCredentials(server, "wrong"s));
+	ReplicaSetConnection connection(replicaSet, ReadPreference(ReadPreference::Primary));
+	Request request(OpMsgMessage::CMD_FIND);
+	OpMsgMessage response;
+	expectThrows<Poco::NoPermissionException>([&]() { connection.sendRequest(request, response); },
+		"rejected credentials must be reported"s);
+
+	assertEqual(1, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertEqual(0, server.commandCount("find"s));
+	assertFalse(connection.isConnected());
+	const ServerDescription description = replicaSet.topology().getServer(server.address());
+	assertEqual(static_cast<int>(ServerDescription::Unknown), static_cast<int>(description.type()));
+	assertEqual("Connection failed: No permission"s, description.error());
+}
+
+
+void ReplicaSetConnectionTest::testRejectedCredentialsReportedByPooledConnection()
+{
+	MongoDBTestServer server;
+	ReplicaSet replicaSet(makeConfigWithCredentials(server, "wrong"s));
+	Poco::PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(
+		replicaSet, ReadPreference(ReadPreference::Primary));
+	Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 1, 1);
+
+	PooledReplicaSetConnection connection(pool);
+	assertEqual(1, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertFalse(connection->isConnected());
+
+	Request request(OpMsgMessage::CMD_FIND);
+	OpMsgMessage response;
+	expectThrows<Poco::NoPermissionException>([&]() { connection->sendRequest(request, response); },
+		"the first request must report rejected credentials"s);
+	assertEqual(2, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertEqual(0, server.commandCount("find"s));
+}
+
+
+void ReplicaSetConnectionTest::testAuthenticationErrorSentAgain()
+{
+	MongoDBTestServer server;
+	ReplicaSet replicaSet(makeConfigWithCredentials(server, "pass"s));
+	ReplicaSetConnection connection(replicaSet, ReadPreference(ReadPreference::Primary));
+	Request request(OpMsgMessage::CMD_FIND);
+	OpMsgMessage response;
+
+	scriptError(server, OpMsgMessage::CMD_SASL_START, 91, "ShutdownInProgress"s, "The server is in quiesce mode."s);
+	const int connections = server.totalConnections();
+	connection.sendRequest(request, response);
+	assertTrue(response.responseOk());
+	assertEqual(2, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertEqual(1, server.commandCount("find"s));
+	// Two connections of the request and one of the refresh between them.
+	assertEqual(connections + 3, server.totalConnections());
+
+	scriptError(server, OpMsgMessage::CMD_SASL_START, 91, "ShutdownInProgress"s, "The server is in quiesce mode."s, MAX_ATTEMPTS);
+	ReplicaSetConnection failing(replicaSet, ReadPreference(ReadPreference::Primary));
+	try
+	{
+		failing.sendRequest(request, response);
+		fail("the error reply of the last attempt must be reported"s);
+	}
+	catch (const Poco::ProtocolException& e)
+	{
+		assertMessageEqual("The server is in quiesce mode."s, e.message());
+		assertEqual(91, e.code());
+	}
+	assertEqual(2 + MAX_ATTEMPTS, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertEqual(1, server.commandCount("find"s));
+}
+
+
+void ReplicaSetConnectionTest::testMalformedAuthenticationReplyNotSentAgain()
+{
+	MongoDBTestServer server;
+	ReplicaSet replicaSet(makeConfigWithCredentials(server, "pass"s));
+	ReplicaSetConnection connection(replicaSet, ReadPreference(ReadPreference::Primary));
+	Request request(OpMsgMessage::CMD_FIND);
+	OpMsgMessage response;
+
+	// The reply has no payload and no conversationId.
+	Document::Ptr reply = new Document();
+	reply->add("ok"s, 1.0);
+	scriptReply(server, OpMsgMessage::CMD_SASL_START, reply, MAX_ATTEMPTS);
+	try
+	{
+		connection.sendRequest(request, response);
+		fail("a reply without payload and conversationId must throw"s);
+	}
+	catch (const Poco::IOException& e)
+	{
+		fail("the exception must not be a Poco::IOException: "s + e.displayText());
+	}
+	catch (const Poco::Exception&)
+	{
+	}
+	assertEqual(1, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertEqual(0, server.commandCount("find"s));
+	assertFalse(connection.isConnected());
+}
+
+
 void ReplicaSetConnectionTest::testCustomSocketFactoryDiscovery()
 {
 	MongoDBTestServer server;
@@ -2361,6 +2592,14 @@ CppUnit::Test* ReplicaSetConnectionTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorUsesNamespaceOfReply);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorKeepsCollectionWithoutUsableNamespace);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testKillWithMalformedReplyReleasesCursor);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCursorRequestsCarryReadPreference);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testSentBodyShowsReadPreference);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testOtherRequestsCarryReadPreference);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testReadPreferenceOfRequestKept);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRejectedCredentialsNotSentAgain);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testRejectedCredentialsReportedByPooledConnection);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testAuthenticationErrorSentAgain);
+	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testMalformedAuthenticationReplyNotSentAgain);
 
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryDiscovery);
 	CppUnit_addTest(pSuite, ReplicaSetConnectionTest, testCustomSocketFactoryConnections);

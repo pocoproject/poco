@@ -23,6 +23,7 @@
 #include "Poco/Net/StreamSocket.h"
 #include "Poco/Timespan.h"
 #include <string>
+#include <vector>
 
 
 namespace Poco::MongoDB {
@@ -233,15 +234,21 @@ protected:
 	void connect();
 
 private:
+	friend class ReplicaSet;
+
 	void authenticate(const std::string& database, const std::string& username, const std::string& password, const std::string& mechanism);
 		/// Authenticates with Database::authenticate() against the database, "admin" if
 		/// it is empty. Throws Poco::NoPermissionException if the credentials are rejected.
+
+	void setReadPreferenceElement(std::vector<char> element);
+		/// Sets the encoded element $readPreference that every request carries; empty: none.
 
 	void writeRequest(OpMsgMessage& request);
 		/// Writes the request; closes the connection and throws IOException if it cannot be sent.
 
 	Poco::Net::SocketAddress _address;
 	Poco::Net::StreamSocket _socket;
+	std::vector<char> _readPreferenceElement;
 };
 
 

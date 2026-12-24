@@ -10,6 +10,7 @@
 
 #include "ReplicaSetTest.h"
 #include "MongoDBTestServer.h"
+#include "TestDocuments.h"
 #include "CppUnit/TestCaller.h"
 #include "CppUnit/TestSuite.h"
 #include "Poco/MongoDB/ServerDescription.h"
@@ -27,11 +28,16 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <utility>
 #include <vector>
+#include "Poco/BinaryReader.h"
 #include "Poco/Exception.h"
+#include "Poco/MemoryStream.h"
+#include "Poco/MongoDB/Binary.h"
 #include "Poco/MongoDB/Connection.h"
+#include "Poco/MongoDB/Database.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
 #include "Poco/MongoDB/PoolableConnectionFactory.h"
 #include "Poco/MongoDB/ReplicaSetConnection.h"
@@ -43,6 +49,7 @@
 #include "Poco/NotificationCenter.h"
 #include "Poco/ObjectPool.h"
 #include "Poco/Timespan.h"
+#include "Poco/Timestamp.h"
 
 using namespace Poco::MongoDB;
 using namespace Poco::Net;
@@ -457,6 +464,132 @@ void ReplicaSetTest::testServerDescriptionReset()
 }
 
 
+void ReplicaSetTest::testServerDescriptionHidden()
+{
+	Document::Ptr helloResponse = createHelloResponse(
+		false, // isWritablePrimary
+		true,  // isSecondary
+		"rs0"s,
+		"localhost:27020"s,
+		{"localhost:27017"s, "localhost:27018"s},
+		{},    // arbiters
+		{},    // passives
+		nullptr, // tags
+		false, // arbiterOnly
+		true   // hidden
+	);
+	helloResponse->add("passive"s, true);
+
+	ServerDescription server(SocketAddress("localhost:27020"s));
+	const auto hosts = server.updateFromHelloResponse(*helloResponse, 1000);
+
+	assertEqual(static_cast<int>(ServerDescription::RsOther), static_cast<int>(server.type()));
+	assertFalse(server.isSecondary());
+	assertEqual("rs0"s, server.setName());
+	assertEqual(2, static_cast<int>(hosts.size()));
+}
+
+
+void ReplicaSetTest::testServerDescriptionPassive()
+{
+	Document::Ptr helloResponse = createSecondaryHelloResponse();
+	helloResponse->add("passive"s, true);
+
+	ServerDescription server(SocketAddress("localhost:27018"s));
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 1000));
+
+	assertEqual(static_cast<int>(ServerDescription::RsSecondary), static_cast<int>(server.type()));
+}
+
+
+void ReplicaSetTest::testServerDescriptionRecovering()
+{
+	Document::Ptr helloResponse = createHelloResponse(
+		false, // isWritablePrimary
+		false, // isSecondary
+		"rs0"s,
+		"localhost:27018"s,
+		{"localhost:27017"s, "localhost:27018"s}
+	);
+
+	ServerDescription server(SocketAddress("localhost:27018"s));
+	const auto hosts = server.updateFromHelloResponse(*helloResponse, 1000);
+
+	assertEqual(static_cast<int>(ServerDescription::RsOther), static_cast<int>(server.type()));
+	assertEqual("rs0"s, server.setName());
+	assertEqual(2, static_cast<int>(hosts.size()));
+}
+
+
+void ReplicaSetTest::testServerDescriptionGhost()
+{
+	// A member that is not initiated reports no set name, a removed one still does.
+	Document::Ptr notInitiated = createHelloResponse(false, false);
+	notInitiated->add("isreplicaset"s, true);
+	Document::Ptr removed = createSecondaryHelloResponse();
+	removed->add("isreplicaset"s, true);
+
+	for (const auto& helloResponse: {notInitiated, removed})
+	{
+		ServerDescription server(SocketAddress("localhost:27018"s));
+		const auto hosts = server.updateFromHelloResponse(*helloResponse, 1000);
+
+		assertEqual(static_cast<int>(ServerDescription::RsGhost), static_cast<int>(server.type()));
+		assertTrue(server.setName().empty());
+		assertTrue(hosts.empty());
+		assertFalse(server.isPrimary());
+		assertFalse(server.isWritable());
+		assertFalse(server.isSecondary());
+		assertFalse(server.hasError());
+	}
+}
+
+
+void ReplicaSetTest::testServerDescriptionSetNameCleared()
+{
+	ServerDescription server(SocketAddress("localhost:27017"s));
+	static_cast<void>(server.updateFromHelloResponse(*createPrimaryHelloResponse(), 1000));
+	assertEqual("rs0"s, server.setName());
+
+	static_cast<void>(server.updateFromHelloResponse(*createStandaloneHelloResponse(), 1000));
+
+	assertEqual(static_cast<int>(ServerDescription::Standalone), static_cast<int>(server.type()));
+	assertTrue(server.setName().empty());
+}
+
+
+void ReplicaSetTest::testServerDescriptionMarkErrorResets()
+{
+	constexpr Poco::Int64 LAST_WRITE_DATE = 1700000000000000;
+	const SocketAddress address("localhost:27018"s);
+	Document::Ptr lastWrite = new Document();
+	lastWrite->add("lastWriteDate"s, Poco::Timestamp(LAST_WRITE_DATE));
+	Document::Ptr helloResponse = createTaggedSecondaryHelloResponse();
+	helloResponse->add("lastWrite"s, lastWrite);
+
+	ServerDescription server(address);
+	static_cast<void>(server.updateFromHelloResponse(*helloResponse, 1000));
+	assertEqual(LAST_WRITE_DATE, server.lastWriteDate());
+
+	server.markError("Connection timeout"s);
+
+	const ServerDescription unknown(address);
+	assertEqual(static_cast<int>(ServerDescription::Unknown), static_cast<int>(server.type()));
+	assertTrue(server.address() == address);
+	assertEqual(unknown.roundTripTime(), server.roundTripTime());
+	assertEqual(unknown.lastWriteDate(), server.lastWriteDate());
+	assertEqual(unknown.setName(), server.setName());
+	assertTrue(server.tags().empty());
+	assertTrue(server.hasError());
+	assertEqual("Connection timeout"s, server.error());
+	assertTrue(server.lastUpdateTime() != Poco::Timestamp(0));
+
+	// The message can be the error of the description itself.
+	server.markError(server.error());
+	assertEqual("Connection timeout"s, server.error());
+}
+
+
 // ============================================================================
 // TopologyDescription Tests
 // ============================================================================
@@ -805,24 +938,19 @@ void ReplicaSetTest::testTopologySetNameMismatch()
 	SocketAddress addr("localhost:27017");
 
 	// Update server with mismatched set name
-	const ServerDescription& server = topology.updateServer(addr, *wrongSetResponse, 5000);
+	const ServerDescription server = topology.updateServer(addr, *wrongSetResponse, 5000);
 
 	// Original set name is preserved (set in constructor)
 	assertEqual("rs0"s, topology.setName());
 
-	// Server is added to topology
-	assertEqual(1, static_cast<int>(topology.serverCount()));
+	// The returned description is that of the reply
+	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(server.type()));
+	assertEqual("differentSet"s, server.setName());
+	assertTrue(server.address() == addr);
 
-	// Server should be marked as Unknown due to set name mismatch
-	assertEqual(static_cast<int>(ServerDescription::Unknown), static_cast<int>(server.type()));
-	assertTrue(server.hasError());
-	assertTrue(server.error().find("Replica set name mismatch") != std::string::npos);
-	assertTrue(server.error().find("expected 'rs0'") != std::string::npos);
-	assertTrue(server.error().find("but server reports 'differentSet'") != std::string::npos);
-
-	// Discovered hosts from mismatched server should NOT be added (prevent cross-contamination)
-	// Only the queried server itself should be in topology
-	assertEqual(1, static_cast<int>(topology.serverCount()));
+	// Neither the server nor its hosts are in the topology
+	assertEqual(0, static_cast<int>(topology.serverCount()));
+	assertFalse(topology.hasPrimary());
 }
 
 
@@ -967,27 +1095,23 @@ void ReplicaSetTest::testTopologyMixedStandaloneAndPrimary()
 
 void ReplicaSetTest::testTopologyMultipleStandaloneWithSetName()
 {
-	// Test that multiple standalones with setName configured still results in Unknown
-	// This is the critical bug fix from CodeQL analysis
 	TopologyDescription topology("rs0"s);  // setName configured
 
-	// Add first standalone server
 	SocketAddress addr1("localhost:27017");
-	topology.updateServer(addr1, *createStandaloneHelloResponse(), 1000);
-
-	// Single standalone should be "Single" topology even with setName
-	assertEqual(static_cast<int>(TopologyDescription::Single), static_cast<int>(topology.type()));
-	assertEqual(1, static_cast<int>(topology.serverCount()));
-
-	// Add second standalone server
 	SocketAddress addr2("localhost:27018");
-	topology.updateServer(addr2, *createStandaloneHelloResponse(), 2000);
+	topology.addServer(addr1);
+	topology.addServer(addr2);
 
-	// Multiple standalone servers should result in Unknown topology
-	// CRITICAL: Should be Unknown even though setName is configured
-	// Previous buggy logic would return ReplicaSetNoPrimary due to !_setName.empty()
-	assertEqual(static_cast<int>(TopologyDescription::Unknown), static_cast<int>(topology.type()));
-	assertEqual(2, static_cast<int>(topology.serverCount()));
+	// Every standalone server is removed when it replies
+	topology.updateServer(addr1, *createStandaloneHelloResponse(), 1000);
+	assertFalse(topology.hasServer(addr1));
+	assertEqual(1, static_cast<int>(topology.serverCount()));
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(topology.type()));
+
+	topology.updateServer(addr2, *createStandaloneHelloResponse(), 2000);
+	assertEqual(0, static_cast<int>(topology.serverCount()));
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(topology.type()));
+	assertFalse(topology.hasPrimary());
 }
 
 
@@ -1110,6 +1234,166 @@ void ReplicaSetTest::testTopologyReplicaSetNoPrimaryWithSetName()
 	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(topology.type()));
 	assertFalse(topology.hasPrimary());
 	assertTrue(topology.findSecondaries().empty());  // Arbiters are not secondaries
+}
+
+
+void ReplicaSetTest::testTopologyForeignServerRemoved()
+{
+	const SocketAddress member("localhost:27018"s);
+	const SocketAddress foreign("localhost:27021"s);
+	const std::vector<std::string> foreignHosts = {"localhost:27021"s, "localhost:27022"s};
+	const std::vector<std::pair<Document::Ptr, ServerDescription::ServerType>> replies =
+	{
+		{createStandaloneHelloResponse(), ServerDescription::Standalone},
+		{createMongosHelloResponse(), ServerDescription::Mongos},
+		{createHelloResponse(true, false, "rs1"s, ""s, foreignHosts), ServerDescription::RsPrimary},
+		{createHelloResponse(false, true, "rs1"s, ""s, foreignHosts), ServerDescription::RsSecondary},
+		{createHelloResponse(false, false, "rs1"s, ""s, foreignHosts, {}, {}, nullptr, true), ServerDescription::RsArbiter},
+		{createHelloResponse(false, false, "rs1"s, ""s, foreignHosts), ServerDescription::RsOther}
+	};
+
+	for (const auto& [reply, type]: replies)
+	{
+		TopologyDescription configured("rs0"s);
+		configured.addServer(foreign);
+		const ServerDescription server = configured.updateServer(foreign, *reply, 1000);
+
+		assertEqual(static_cast<int>(type), static_cast<int>(server.type()));
+		assertEqual(reply->get<std::string>("setName"s, ""s), server.setName());
+		assertFalse(server.hasError());
+		assertEqual(0, static_cast<int>(configured.serverCount()));
+		assertEqual("rs0"s, configured.setName());
+		assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(configured.type()));
+
+		// The set name comes from the reply of a member.
+		TopologyDescription learned;
+		learned.updateServer(member, *createSecondaryHelloResponse(), 1000);
+		assertEqual(3, static_cast<int>(learned.serverCount()));
+		learned.addServer(foreign);
+		learned.updateServer(foreign, *reply, 1000);
+
+		assertFalse(learned.hasServer(foreign));
+		assertEqual(3, static_cast<int>(learned.serverCount()));
+		assertEqual("rs0"s, learned.setName());
+		assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(learned.type()));
+	}
+}
+
+
+void ReplicaSetTest::testTopologyMemberBecomesStandalone()
+{
+	const SocketAddress primary("localhost:27017"s);
+	const SocketAddress secondary("localhost:27018"s);
+	TopologyDescription topology;
+	topology.updateServer(primary, *createPrimaryHelloResponse(), 1000);
+	topology.updateServer(secondary, *createSecondaryHelloResponse(), 1000);
+	assertEqual(3, static_cast<int>(topology.serverCount()));
+
+	topology.updateServer(primary, *createStandaloneHelloResponse(), 1000);
+
+	assertFalse(topology.hasServer(primary));
+	assertEqual(2, static_cast<int>(topology.serverCount()));
+	assertFalse(topology.hasPrimary());
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(topology.type()));
+
+	// A member that lists the server adds it again, and its next reply decides.
+	topology.updateServer(secondary, *createSecondaryHelloResponse(), 1000);
+	assertTrue(topology.hasServer(primary));
+	assertEqual(static_cast<int>(ServerDescription::Unknown), static_cast<int>(topology.getServer(primary).type()));
+
+	topology.updateServer(primary, *createPrimaryHelloResponse(), 1000);
+	assertTrue(topology.hasPrimary());
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetWithPrimary), static_cast<int>(topology.type()));
+}
+
+
+void ReplicaSetTest::testTopologyGhost()
+{
+	const SocketAddress address("localhost:27021"s);
+	Document::Ptr ghost = createHelloResponse(false, false);
+	ghost->add("isreplicaset"s, true);
+	Document::Ptr foreignGhost = createHelloResponse(false, false, "rs1"s, ""s, {"localhost:27022"s});
+	foreignGhost->add("isreplicaset"s, true);
+
+	for (const auto& reply: {ghost, foreignGhost})
+	{
+		TopologyDescription topology;
+		topology.updateServer(address, *reply, 1000);
+		assertEqual(1, static_cast<int>(topology.serverCount()));
+		assertEqual(static_cast<int>(ServerDescription::RsGhost), static_cast<int>(topology.getServer(address).type()));
+		assertEqual(static_cast<int>(TopologyDescription::Unknown), static_cast<int>(topology.type()));
+		assertTrue(topology.setName().empty());
+		assertFalse(topology.hasPrimary());
+
+		TopologyDescription configured("rs0"s);
+		configured.updateServer(address, *reply, 1000);
+		assertEqual(1, static_cast<int>(configured.serverCount()));
+		assertFalse(configured.getServer(address).hasError());
+		assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(configured.type()));
+
+		// The set name is that of the first member, and the ghost stays.
+		topology.updateServer(SocketAddress("localhost:27017"s), *createPrimaryHelloResponse(), 1000);
+		assertEqual("rs0"s, topology.setName());
+		assertEqual(static_cast<int>(TopologyDescription::ReplicaSetWithPrimary), static_cast<int>(topology.type()));
+		topology.updateServer(address, *reply, 1000);
+		assertEqual(static_cast<int>(ServerDescription::RsGhost), static_cast<int>(topology.getServer(address).type()));
+		assertEqual(4, static_cast<int>(topology.serverCount()));
+	}
+}
+
+
+void ReplicaSetTest::testTopologyRemoveLastServerWithSetName()
+{
+	const SocketAddress address("localhost:27017"s);
+	TopologyDescription topology("rs0"s);
+	topology.addServer(address);
+
+	topology.removeServer(address);
+
+	assertEqual(0, static_cast<int>(topology.serverCount()));
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetNoPrimary), static_cast<int>(topology.type()));
+
+	topology.clear();
+	assertEqual(static_cast<int>(TopologyDescription::Unknown), static_cast<int>(topology.type()));
+}
+
+
+void ReplicaSetTest::testTopologyUnreadableReplyChangesNothing()
+{
+	const SocketAddress primary("localhost:27017"s);
+	const SocketAddress absent("localhost:27021"s);
+	Document::Ptr unreadable = createSecondaryHelloResponse();
+	unreadable->add("lastWrite"s, 5);
+	TopologyDescription topology("rs0"s);
+	topology.updateServer(primary, *createPrimaryHelloResponse(), 1000);
+	assertEqual(3, static_cast<int>(topology.serverCount()));
+
+	try
+	{
+		topology.updateServer(absent, *unreadable, 2000);
+		fail("an unreadable reply must throw"s);
+	}
+	catch (const Poco::BadCastException&)
+	{
+	}
+	assertFalse(topology.hasServer(absent));
+	assertEqual(3, static_cast<int>(topology.serverCount()));
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetWithPrimary), static_cast<int>(topology.type()));
+
+	try
+	{
+		topology.updateServer(primary, *unreadable, 2000);
+		fail("an unreadable reply must throw"s);
+	}
+	catch (const Poco::BadCastException&)
+	{
+	}
+	const ServerDescription server = topology.getServer(primary);
+	assertEqual(static_cast<int>(ServerDescription::RsPrimary), static_cast<int>(server.type()));
+	assertEqual("rs0"s, server.setName());
+	assertEqual(1000, server.roundTripTime());
+	assertTrue(topology.hasPrimary());
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetWithPrimary), static_cast<int>(topology.type()));
 }
 
 
@@ -1307,6 +1591,24 @@ void ReplicaSetTest::testReadPreferenceWithTags()
 }
 
 
+void ReplicaSetTest::testReadPreferenceHiddenNotSelected()
+{
+	const SocketAddress primary("localhost:27017"s);
+	Document::Ptr hidden = createSecondaryHelloResponse();
+	hidden->add("hidden"s, true);
+
+	TopologyDescription topology;
+	topology.updateServer(primary, *createPrimaryHelloResponse(), 5000);
+	topology.updateServer(SocketAddress("localhost:27020"s), *hidden, 1000);
+
+	assertTrue(ReadPreference(ReadPreference::Secondary).selectServers(topology).empty());
+
+	const auto nearest = ReadPreference(ReadPreference::Nearest).selectServers(topology);
+	assertEqual(1, static_cast<int>(nearest.size()));
+	assertTrue(nearest[0].address() == primary);
+}
+
+
 // ============================================================================
 // ReplicaSet URI Parsing Tests
 // ============================================================================
@@ -1489,6 +1791,116 @@ void ReplicaSetTest::testReplicaSetURIToString()
 }
 
 
+void ReplicaSetTest::testReplicaSetURIReadPreferenceRoundTrip()
+{
+	Document tags;
+	tags.add("dc"s, "east"s);
+	tags.add("rack"s, "1"s);
+	ReplicaSetURI uri;
+	uri.addServer("db7.example:27017"s);
+	uri.setReadPreference(ReadPreference(ReadPreference::SecondaryPreferred, tags, 120));
+	uri.setReplicaSet("rs0"s);
+	uri.setTLS(true);
+
+	const std::string text = "mongodb://db7.example:27017/?replicaSet=rs0&readPreference=secondaryPreferred"
+		"&readPreferenceTags=dc:east,rack:1&maxStalenessSeconds=120&tls=true"s;
+	assertEqual(text, uri.toString());
+	assertEqual(text, uri.toStringWithCredentials());
+	const ReplicaSetURI parsed(text);
+	assertEqual(static_cast<int>(ReadPreference::SecondaryPreferred), static_cast<int>(parsed.readPreference().mode()));
+	assertEqual("east"s, parsed.readPreference().tags().get<std::string>("dc"s));
+	assertEqual("1"s, parsed.readPreference().tags().get<std::string>("rack"s));
+	assertEqual(Poco::Int64(120), parsed.readPreference().maxStalenessSeconds());
+	assertEqual(text, parsed.toString());
+
+	Document reservedTags;
+	reservedTags.add("a&b=%"s, "c:d#e+ f"s);
+	reservedTags.add("empty"s, ""s);
+	uri.setReadPreference(ReadPreference(ReadPreference::Nearest, reservedTags));
+	assertTrue(uri.toString().find("&readPreferenceTags=a%26b%3D%25:c%3Ad%23e%2B%20f,empty:&tls=true"s) != std::string::npos);
+	const ReadPreference reserved = ReplicaSetURI(uri.toString()).readPreference();
+	assertEqual("c:d#e+ f"s, reserved.tags().get<std::string>("a&b=%"s));
+	assertEqual(""s, reserved.tags().get<std::string>("empty"s, "none"s));
+	assertEqual(ReadPreference::NO_MAX_STALENESS, reserved.maxStalenessSeconds());
+
+	uri.setReadPreference(ReadPreference(ReadPreference::Nearest, Document(), 0));
+	assertEqual("mongodb://db7.example:27017/?replicaSet=rs0&readPreference=nearest&tls=true"s, uri.toString());
+
+	Document oneTag;
+	oneTag.add("dc"s, "east"s);
+	ReplicaSetURI tagsOnly;
+	tagsOnly.addServer("db7.example:27017"s);
+	tagsOnly.setReadPreference(ReadPreference(ReadPreference::Primary, oneTag));
+	assertEqual("mongodb://db7.example:27017/?readPreferenceTags=dc:east"s, tagsOnly.toString());
+}
+
+
+void ReplicaSetTest::testReplicaSetURIParseReadPreference()
+{
+	ReplicaSetURI uri("mongodb://db7.example/?maxStalenessSeconds=120&readPreferenceTags=dc:east:1,rack:&readPreference=secondary"s);
+	assertEqual("east:1"s, uri.readPreference().tags().get<std::string>("dc"s));
+	assertEqual(""s, uri.readPreference().tags().get<std::string>("rack"s, "none"s));
+
+	// An option that the URI does not set keeps its value; readPreference replaces all three.
+	uri.parse("mongodb://db8.example"s);
+	assertEqual(static_cast<int>(ReadPreference::Secondary), static_cast<int>(uri.readPreference().mode()));
+	assertEqual("east:1"s, uri.readPreference().tags().get<std::string>("dc"s));
+	assertEqual(Poco::Int64(120), uri.readPreference().maxStalenessSeconds());
+
+	uri.parse("mongodb://db8.example/?readPreferenceTags=dc:west"s);
+	assertEqual("west"s, uri.readPreference().tags().get<std::string>("dc"s));
+	assertFalse(uri.readPreference().tags().exists("rack"s));
+	assertEqual(Poco::Int64(120), uri.readPreference().maxStalenessSeconds());
+
+	uri.parse("mongodb://db8.example/?maxStalenessSeconds=-1"s);
+	assertEqual(static_cast<int>(ReadPreference::Secondary), static_cast<int>(uri.readPreference().mode()));
+	assertEqual("west"s, uri.readPreference().tags().get<std::string>("dc"s));
+	assertEqual(ReadPreference::NO_MAX_STALENESS, uri.readPreference().maxStalenessSeconds());
+
+	uri.parse("mongodb://db8.example/?readPreferenceTags="s);
+	assertEqual(static_cast<int>(ReadPreference::Secondary), static_cast<int>(uri.readPreference().mode()));
+	assertTrue(uri.readPreference().tags().empty());
+
+	uri.parse("mongodb://db8.example/?readPreferenceTags=dc:east,dc:west"s);
+	assertEqual(1, static_cast<int>(uri.readPreference().tags().size()));
+	assertEqual("west"s, uri.readPreference().tags().get<std::string>("dc"s));
+
+	uri.parse("mongodb://db8.example/?readPreferenceTags=dc:west&maxStalenessSeconds=90"s);
+	uri.parse("mongodb://db8.example/?readPreference=primary"s);
+	assertEqual(static_cast<int>(ReadPreference::Primary), static_cast<int>(uri.readPreference().mode()));
+	assertTrue(uri.readPreference().tags().empty());
+	assertEqual(ReadPreference::NO_MAX_STALENESS, uri.readPreference().maxStalenessSeconds());
+}
+
+
+void ReplicaSetTest::testReplicaSetURITagsNotWritten()
+{
+	std::vector<Document> rejected(4);
+	rejected[0].add("rack"s, 1);
+	rejected[1].add("dc"s, "east,west"s);
+	rejected[2].add("d,c"s, "east"s);
+	rejected[3].add("d:c"s, "east"s);
+	for (const auto& tags: rejected)
+	{
+		ReplicaSetURI uri;
+		uri.addServer("db7.example:27017"s);
+		uri.setReadPreference(ReadPreference(ReadPreference::Nearest, tags));
+		for (const bool withCredentials: { false, true })
+		{
+			try
+			{
+				const std::string text = withCredentials ? uri.toStringWithCredentials() : uri.toString();
+				fail("a tag that a URI cannot express must throw Poco::InvalidArgumentException: "s + text);
+			}
+			catch (const Poco::InvalidArgumentException& e)
+			{
+				assertMessageEqual("The read preference tags cannot be written to a MongoDB URI"s, e.message());
+			}
+		}
+	}
+}
+
+
 void ReplicaSetTest::testReplicaSetURIToStringRedactsCredentials()
 {
 	ReplicaSetURI uri;
@@ -1592,7 +2004,8 @@ void ReplicaSetTest::testReplicaSetURIFailedParseKeepsObject()
 	const std::vector<std::pair<std::string, std::string>> rejected {
 		{ "mongodb://other:secret@db8.example:27018/store?replicaSet=rs1&connectTimeoutMS=7000&authSource=users&tls=yes"s, "Syntax error"s },
 		{ "mongodb://other:sec/ret@db8.example:27018/store"s, "Syntax error"s },
-		{ "mongodb://other:secret@db8.example:27018/store?replicaSet=rs1&heartbeatFrequencyMS=100"s, "Invalid argument"s }
+		{ "mongodb://other:secret@db8.example:27018/store?replicaSet=rs1&heartbeatFrequencyMS=100"s, "Invalid argument"s },
+		{ "mongodb://other:secret@db8.example:27018/store?replicaSet=rs1&maxStalenessSeconds=120"s, "Syntax error"s }
 	};
 	for (const auto& [rejectedText, error]: rejected)
 	{
@@ -1732,6 +2145,7 @@ namespace
 		std::string replicaSet{};
 		std::string authMechanism{};
 		ReadPreference::Mode readPreference = ReadPreference::Primary;
+		Poco::Int64 maxStalenessSeconds = ReadPreference::NO_MAX_STALENESS;
 	};
 
 
@@ -1748,6 +2162,8 @@ namespace
 	const std::string DATABASE_ERROR("Syntax error: Invalid auth database in the MongoDB URI");
 	const std::string OPTION_ERROR("Syntax error: Invalid option in the MongoDB URI");
 	const std::string OPTION_VALUE_ERROR("Syntax error: Invalid value of the MongoDB URI option ");
+	const std::string REPEATED_TAGS_ERROR("Not implemented: The MongoDB URI option readPreferenceTags is supported once");
+	const std::string PRIMARY_MODE_ERROR("Syntax error: The MongoDB URI options readPreferenceTags and maxStalenessSeconds need a readPreference other than primary");
 	const std::string TLS_CONFLICT_ERROR("Syntax error: Conflicting values of the MongoDB URI options tls and ssl");
 	const std::string MECHANISM_WITHOUT_USER_ERROR("Syntax error: The MongoDB URI option authMechanism needs a user name");
 	const std::string NO_PASSWORD_ERROR("Invalid argument: MongoDB credentials need a password");
@@ -1889,10 +2305,18 @@ void ReplicaSetTest::testURIRejected()
 		{ "db7.example/?reconnectRetries=-1"s, { "db7"s, "-1"s }, OPTION_VALUE_ERROR + "reconnectRetries"s },
 		{ "db7.example/?reconnectDelay=abc"s, { "db7"s, "abc"s }, OPTION_VALUE_ERROR + "reconnectDelay"s },
 		{ "db7.example/?lazyDiscovery=yes"s, { "db7"s, "yes"s }, OPTION_VALUE_ERROR + "lazyDiscovery"s },
+		{ "db7.example/?readPreferenceTags=zeast"s, { "db7"s, "zeast"s }, OPTION_VALUE_ERROR + "readPreferenceTags"s },
+		{ "db7.example/?readPreference=nearest&readPreferenceTags=zeast"s, { "db7"s, "zeast"s }, OPTION_VALUE_ERROR + "readPreferenceTags"s },
+		{ "db7.example/?readPreference=nearest&readPreferenceTags=dc:zeast,"s, { "db7"s, "zeast"s }, OPTION_VALUE_ERROR + "readPreferenceTags"s },
+		{ "db7.example/?maxStalenessSeconds=0"s, { "db7"s, "0"s }, OPTION_VALUE_ERROR + "maxStalenessSeconds"s },
+		{ "db7.example/?readPreference=nearest&maxStalenessSeconds=0"s, { "db7"s, "0"s }, OPTION_VALUE_ERROR + "maxStalenessSeconds"s },
+		{ "db7.example/?readPreference=nearest&maxStalenessSeconds=-2"s, { "db7"s, "-2"s }, OPTION_VALUE_ERROR + "maxStalenessSeconds"s },
+		{ "db7.example/?readPreference=nearest&maxStalenessSeconds=abc"s, { "db7"s, "abc"s }, OPTION_VALUE_ERROR + "maxStalenessSeconds"s },
 
 		// rejected before the rules of one reader are checked
 		{ "db7.example:27017,db8.example:27018/?tls=yes"s, { "db7"s, "db8"s, "yes"s }, OPTION_VALUE_ERROR + "tls"s },
-		{ "db7.example/?heartbeatFrequencyMS=100&tls=yes"s, { "db7"s, "100"s, "yes"s }, OPTION_VALUE_ERROR + "tls"s }
+		{ "db7.example/?heartbeatFrequencyMS=100&tls=yes"s, { "db7"s, "100"s, "yes"s }, OPTION_VALUE_ERROR + "tls"s },
+		{ "db7.example/?readPreferenceTags=dc:zeast&readPreferenceTags=bogus"s, { "db7"s, "zeast"s, "bogus"s }, OPTION_VALUE_ERROR + "readPreferenceTags"s }
 	};
 	for (const auto& row: rows)
 	{
@@ -1943,20 +2367,35 @@ void ReplicaSetTest::testURIRejected()
 		assertEqual(2, static_cast<int>(ReplicaSetURI(URI_SCHEME + row.text).servers().size()));
 	}
 
-	// Connection::connect() does not use the heartbeat frequency.
-	const RejectedURI shortHeartbeat { "db7.example/?heartbeatFrequencyMS=100"s, { "db7"s, "100"s },
-		"Invalid argument: heartbeatFrequencyMS must be at least 500 milliseconds per MongoDB SDAM specification"s };
-	checkReplicaSetURI(URI_SCHEME + shortHeartbeat.text, shortHeartbeat);
-	RecordingSocketFactory factory;
-	try
+	// Connection::connect() does not use the heartbeat frequency or the read preference.
+	const std::string heartbeatError = "Invalid argument: heartbeatFrequencyMS must be at least 500 milliseconds per MongoDB SDAM specification"s;
+	const std::vector<RejectedURI> replicaSetRules {
+		{ "db7.example/?heartbeatFrequencyMS=100"s, { "db7"s, "100"s }, heartbeatError },
+		{ "db7.example/?readPreference=nearest&readPreferenceTags=dc:zeast&readPreferenceTags="s, { "db7"s, "zeast"s }, REPEATED_TAGS_ERROR },
+		{ "db7.example/?readPreference=nearest&readPreferenceTags=&readPreferenceTags=dc:zeast"s, { "db7"s, "zeast"s }, REPEATED_TAGS_ERROR },
+		{ "db7.example/?readPreferenceTags=dc:zeast"s, { "db7"s, "zeast"s }, PRIMARY_MODE_ERROR },
+		{ "db7.example/?readPreferenceTags=dc:zeast&readPreference=primary"s, { "db7"s, "zeast"s }, PRIMARY_MODE_ERROR },
+		{ "db7.example/?maxStalenessSeconds=120"s, { "db7"s, "120"s }, PRIMARY_MODE_ERROR },
+		{ "db7.example/?readPreference=primary&maxStalenessSeconds=120"s, { "db7"s, "120"s }, PRIMARY_MODE_ERROR },
+
+		// the first rule that fails is reported
+		{ "db7.example/?readPreferenceTags=dc:zeast&readPreferenceTags=dc:zwest&heartbeatFrequencyMS=100"s, { "db7"s, "zeast"s, "zwest"s, "100"s }, heartbeatError },
+		{ "db7.example/?maxStalenessSeconds=120&readPreferenceTags=dc:zeast&readPreferenceTags=dc:zwest"s, { "db7"s, "120"s, "zeast"s, "zwest"s }, REPEATED_TAGS_ERROR }
+	};
+	for (const auto& row: replicaSetRules)
 	{
-		Connection connection(URI_SCHEME + shortHeartbeat.text, factory);
-		fail("the socket factory must be called"s);
+		checkReplicaSetURI(URI_SCHEME + row.text, row);
+		RecordingSocketFactory factory;
+		try
+		{
+			Connection connection(URI_SCHEME + row.text, factory);
+			fail("the socket factory must be called: "s + row.text);
+		}
+		catch (const ConnectionRefusedException&)
+		{
+		}
+		assertEqual(1, factory.calls());
 	}
-	catch (const ConnectionRefusedException&)
-	{
-	}
-	assertEqual(1, factory.calls());
 }
 
 
@@ -1982,6 +2421,12 @@ void ReplicaSetTest::testURIAccepted()
 		{ .text = "db7.example/?ReplicaSet=rs0"s, .replicaSet = "rs0"s },
 		{ .text = "db7.example/?READPREFERENCE=secondary"s, .readPreference = ReadPreference::Secondary },
 		{ .text = "db7.example/?readPreference=nearest"s, .readPreference = ReadPreference::Nearest },
+		{ .text = "db7.example/?readPreference=primary&maxStalenessSeconds=-1"s },
+		{ .text = "db7.example/?readPreference=primary&readPreferenceTags="s },
+		{ .text = "db7.example/?maxStalenessSeconds="s },
+		{ .text = "db7.example/?readPreference=nearest&maxStalenessSeconds="s, .readPreference = ReadPreference::Nearest },
+		{ .text = "db7.example/?readPreference=nearest&maxStalenessSeconds=30"s, .readPreference = ReadPreference::Nearest, .maxStalenessSeconds = 30 },
+		{ .text = "db7.example/?MAXSTALENESSSECONDS=120&readPreference=secondary"s, .readPreference = ReadPreference::Secondary, .maxStalenessSeconds = 120 },
 		{ .text = "db7.example/?authMechanism=PLAIN"s },
 		{ .text = "db7.example/?a=1&&b=2"s },
 		{ .text = "db7.example/?connectTimeoutMS=1500;tls=true"s, .tls = true, .connectTimeoutMS = 1500 },
@@ -2029,6 +2474,8 @@ void ReplicaSetTest::testURIAccepted()
 		assertEqual(row.replicaSet, replicaSetURI.replicaSet());
 		assertEqual(row.authMechanism, replicaSetURI.authMechanism());
 		assertEqual(static_cast<int>(row.readPreference), static_cast<int>(replicaSetURI.readPreference().mode()));
+		assertEqual(row.maxStalenessSeconds, replicaSetURI.readPreference().maxStalenessSeconds());
+		assertTrue(replicaSetURI.readPreference().tags().empty());
 		assertEqual(row.tls, replicaSetURI.tls());
 		const unsigned int connectTimeoutMS = row.connectTimeoutMS == 0 ? ReplicaSetURI::DEFAULT_CONNECT_TIMEOUT_MS : row.connectTimeoutMS;
 		assertEqual(connectTimeoutMS, replicaSetURI.connectTimeoutMS());
@@ -2363,13 +2810,18 @@ namespace
 		TopologyObserver(TopologyObserver&&) = delete;
 		TopologyObserver& operator = (TopologyObserver&&) = delete;
 
-		void handle(const Poco::AutoPtr<TopologyChangeNotification>&);
+		void handle(const Poco::AutoPtr<TopologyChangeNotification>& notification);
 
 		[[nodiscard]] int count() const;
+
+		[[nodiscard]] std::string lastChange() const;
+			/// Returns the changeDescription of the last notification.
 
 	private:
 		Handler _handler;
 		std::atomic<int> _count{0};
+		mutable std::mutex _mutex;
+		std::string _lastChange;
 	};
 
 
@@ -2386,8 +2838,12 @@ namespace
 	}
 
 
-	void TopologyObserver::handle(const Poco::AutoPtr<TopologyChangeNotification>&)
+	void TopologyObserver::handle(const Poco::AutoPtr<TopologyChangeNotification>& notification)
 	{
+		{
+			std::lock_guard<std::mutex> lock(_mutex);
+			_lastChange = notification->data()["changeDescription"s].toString();
+		}
 		++_count;
 		_handler();
 	}
@@ -2396,6 +2852,13 @@ namespace
 	int TopologyObserver::count() const
 	{
 		return _count.load();
+	}
+
+
+	std::string TopologyObserver::lastChange() const
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+		return _lastChange;
 	}
 
 
@@ -2435,6 +2898,120 @@ namespace
 	bool CountingSocketFactory::lastSecure() const
 	{
 		return _lastSecure.load();
+	}
+
+
+	[[nodiscard]] MongoDBTestServer::Behaviour generatedReply()
+	{
+		MongoDBTestServer::Behaviour behaviour;
+		behaviour.action = MongoDBTestServer::Action::Generated;
+		return behaviour;
+	}
+
+
+	[[nodiscard]] MongoDBTestServer::Behaviour helloBehaviour(const Document::Ptr& reply)
+	{
+		MongoDBTestServer::Behaviour behaviour;
+		behaviour.reply = reply;
+		return behaviour;
+	}
+
+
+	void addMemberTags(MongoDBTestServer& server, bool isPrimary)
+		/// The server reports the tags { dc: "east", rack: "1" }.
+	{
+		Document::Ptr tags = new Document();
+		tags->add("dc"s, "east"s);
+		tags->add("rack"s, "1"s);
+		server.setDefaultBehaviour("hello"s, helloBehaviour(
+			createHelloResponse(isPrimary, !isPrimary, "rs0"s, ""s, {server.hostAndPort()}, {}, {}, tags)));
+	}
+
+
+	[[nodiscard]] Document::Ptr sentReadPreference(Connection::Ptr connection, const MongoDBTestServer& server)
+		/// Sends a ping over the connection and returns the member $readPreference that the
+		/// server received with it, or null if there was none.
+	{
+		const int pings = server.commandCount("ping"s);
+		OpMsgMessage request("admin"s, ""s);
+		request.setCommandName(OpMsgMessage::CMD_PING);
+		OpMsgMessage response;
+		connection->sendRequest(request, response);
+		poco_assert (server.commandCount("ping"s) == pings + 1);
+		return server.lastRequest("ping"s)->get<Document::Ptr>("$readPreference"s, Document::Ptr());
+	}
+
+
+	[[nodiscard]] std::string credentialsURI(const std::string& userInfo, const MongoDBTestServer& server, const std::string& databaseAndOptions = "?"s)
+		/// Returns a URI for the server, with timeouts of one second appended to the options.
+	{
+		return "mongodb://"s + userInfo + "@"s + server.hostAndPort() + "/"s + databaseAndOptions +
+			"&replicaSet=rs0&connectTimeoutMS=1000&socketTimeoutMS=1000"s;
+	}
+
+
+	[[nodiscard]] std::string lastMember(const MongoDBTestServer& server, const std::string& command, const std::string& name)
+		/// Returns the string member name of the last request for the command, or an empty string.
+	{
+		const Document::Ptr request = server.lastRequest(command);
+		return request.isNull() ? std::string() : request->get<std::string>(name, std::string());
+	}
+
+
+	[[nodiscard]] bool waitSucceedsWithObserver(const std::function<bool(ReplicaSet&)>& call)
+		/// Waits for a primary with an observer that runs call for the first change, which the
+		/// refresh of the wait finds. Returns true if call returns true and the wait returns
+		/// a connection within a limit.
+	{
+		// Everything the threads use is on the heap, so that a blocked wait
+		// fails the test and its thread can be detached.
+		struct State
+		{
+			MongoDBTestServer server;
+			std::unique_ptr<ReplicaSet> rs;
+			std::function<bool(ReplicaSet&)> call;
+			std::atomic<bool> entered{false};
+			std::atomic<bool> callSucceeded{false};
+			std::promise<bool> connected;
+			std::unique_ptr<TopologyObserver> observer;
+		};
+		const auto state = std::make_shared<State>();
+		state->call = call;
+		state->server.setPrimary(false);
+
+		ReplicaSet::Config config = fakeServerConfig(state->server);
+		config.enableMonitoring = false;
+		config.serverReconnectRetries = 1;
+		config.serverReconnectDelaySeconds = 0;
+		state->rs = std::make_unique<ReplicaSet>(config);
+		State* const raw = state.get();
+		state->observer = std::make_unique<TopologyObserver>([raw]() {
+			if (!raw->entered.exchange(true))
+			{
+				raw->callSucceeded.store(raw->call(*raw->rs));
+			}
+		});
+
+		state->server.setPrimary(true);
+		std::future<bool> connected = state->connected.get_future();
+		std::thread waiter([state]() {
+			bool success = false;
+			try
+			{
+				success = state->rs->waitForServerAvailability(ReadPreference(ReadPreference::Primary)) != nullptr;
+			}
+			catch (...)
+			{
+			}
+			state->connected.set_value(success);
+		});
+		if (connected.wait_for(std::chrono::seconds(10)) != std::future_status::ready)
+		{
+			waiter.detach();
+			return false;
+		}
+		waiter.join();
+		return connected.get() && state->callSucceeded.load();
 	}
 }
 
@@ -3014,7 +3591,7 @@ void ReplicaSetTest::testStopMonitoringCancelsHelloWait()
 	assertTrue(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
 
 	// The cancelled refresh did not discover, so the first selection does.
-	server.setDefaultBehaviour("hello"s, MongoDBTestServer::Behaviour());
+	server.setDefaultBehaviour("hello"s, generatedReply());
 	assertTrue(rs.getPrimaryConnection() != nullptr);
 	assertEqual(2, server.commandCount("hello"s));
 }
@@ -3189,6 +3766,836 @@ void ReplicaSetTest::testObserverStopsMonitoringDuringStop()
 }
 
 
+void ReplicaSetTest::testWaitForServerAvailabilityConcurrent()
+{
+	MongoDBTestServer server;
+	server.setPrimary(false);
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.serverReconnectRetries = 1;
+	config.serverReconnectDelaySeconds = 1;
+	ReplicaSet rs(config);
+	assertEqual(1, server.commandCount("hello"s));
+
+	constexpr int THREAD_COUNT = 4;
+	std::promise<void> go;
+	const std::shared_future<void> started = go.get_future().share();
+	std::vector<std::future<bool>> waits;
+	waits.reserve(THREAD_COUNT);
+	for (int i = 0; i < THREAD_COUNT; ++i)
+	{
+		waits.push_back(std::async(std::launch::async, [&rs, started]() {
+			started.wait();
+			return rs.waitForServerAvailability(ReadPreference(ReadPreference::Primary)) != nullptr;
+		}));
+	}
+	go.set_value();
+	int connections = 0;
+	for (auto& connected: waits)
+	{
+		if (connected.get())
+		{
+			++connections;
+		}
+	}
+
+	// One refresh serves the round of all threads.
+	assertEqual(0, connections);
+	assertEqual(2, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testWaitForServerAvailabilityOtherPreference()
+{
+	MongoDBTestServer server;
+	server.setDefaultBehaviour("hello"s, helloBehaviour(
+		createHelloResponse(false, false, "rs0"s, ""s, {server.hostAndPort()})));
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.serverReconnectRetries = 10;
+	config.serverReconnectDelaySeconds = 1;
+	ReplicaSet rs(config);
+	assertEqual(1, server.commandCount("hello"s));
+
+	std::future<Connection::Ptr> secondary = std::async(std::launch::async, [&rs]() {
+		return rs.waitForServerAvailability(ReadPreference(ReadPreference::Secondary));
+	});
+	assertTrue(waitUntil([&server]() { return server.commandCount("hello"s) >= 2; }, std::chrono::seconds(5)));
+
+	// The wait for a primary does not depend on the wait for a secondary, which goes on.
+	server.setDefaultBehaviour("hello"s, generatedReply());
+	assertTrue(rs.waitForServerAvailability(ReadPreference(ReadPreference::Primary)) != nullptr);
+	assertTrue(server.commandCount("hello"s) < 10);
+
+	server.setPrimary(false);
+	assertTrue(secondary.get() != nullptr);
+}
+
+
+void ReplicaSetTest::testWaitForServerAvailabilityRefreshesAfterEarlierRefresh()
+{
+	MongoDBTestServer server;
+	MongoDBTestServer slowServer;
+	const std::vector<std::string> hosts = {server.hostAndPort(), slowServer.hostAndPort()};
+	server.setPrimary(false);
+	server.setHosts(hosts);
+	MongoDBTestServer::Behaviour slow;
+	slow.replyFor = [hosts](const Document&) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(300));
+		return createHelloResponse(false, true, "rs0"s, ""s, hosts);
+	};
+	slowServer.setDefaultBehaviour("hello"s, slow);
+
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.seeds.push_back(slowServer.address());
+	config.enableMonitoring = false;
+	config.serverReconnectRetries = 1;
+	config.serverReconnectDelaySeconds = 1;
+	ReplicaSet rs(config);
+	const int base = server.commandCount("hello"s);
+
+	std::future<void> refresh = std::async(std::launch::async, [&rs]() { rs.refreshTopology(); });
+	const bool refreshStarted = waitUntil([&server, base]() { return server.commandCount("hello"s) == base + 1; }, std::chrono::seconds(3));
+	const Connection::Ptr connection = rs.waitForServerAvailability(ReadPreference(ReadPreference::Primary));
+	refresh.get();
+
+	// The refresh that started before the wait does not serve its round.
+	assertTrue(refreshStarted);
+	assertTrue(connection == nullptr);
+	assertEqual(base + 2, server.commandCount("hello"s));
+}
+
+
+void ReplicaSetTest::testObserverWaitsForServerAvailability()
+{
+	assertTrue(waitSucceedsWithObserver([](ReplicaSet& rs) {
+		return rs.waitForServerAvailability(ReadPreference(ReadPreference::Secondary)) == nullptr;
+	}));
+}
+
+
+void ReplicaSetTest::testObserverSendsRequest()
+{
+	assertTrue(waitSucceedsWithObserver([](ReplicaSet& rs) {
+		ReplicaSetConnection connection(rs, ReadPreference(ReadPreference::Secondary));
+		OpMsgMessage request("admin"s, ""s);
+		request.setCommandName(OpMsgMessage::CMD_PING);
+		OpMsgMessage response;
+		try
+		{
+			connection.sendRequest(request, response);
+		}
+		catch (const Poco::IOException&)
+		{
+			return true;
+		}
+		return false;
+	}));
+}
+
+
+void ReplicaSetTest::testFailedConnectionReportedByRefresh()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+	assertTrue(rs.hasPrimary());
+
+	TopologyObserver observer([]() {});
+	server.stopListening();
+	try
+	{
+		rs.getPrimaryConnection();
+		fail("a connection to a closed port must throw"s);
+	}
+	catch (const Poco::Net::NetException&)
+	{
+	}
+	assertFalse(rs.hasPrimary());
+	assertEqual(0, observer.count());
+
+	rs.refreshTopology();
+
+	assertEqual(1, observer.count());
+	assertTrue(observer.lastChange().find("Primary lost: "s + server.hostAndPort()) != std::string::npos);
+}
+
+
+void ReplicaSetTest::testFailedConnectionWithoutChange()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+
+	TopologyObserver observer([]() {});
+	RecordingSocketFactory refusingFactory;
+	rs.setSocketFactory(&refusingFactory);
+	try
+	{
+		rs.getPrimaryConnection();
+		fail("the exception of the socket factory must propagate"s);
+	}
+	catch (const ConnectionRefusedException&)
+	{
+	}
+	assertFalse(rs.hasPrimary());
+
+	rs.setSocketFactory(nullptr);
+	rs.refreshTopology();
+
+	// The topology is the one of the last notification again.
+	assertTrue(rs.hasPrimary());
+	assertEqual(0, observer.count());
+}
+
+
+void ReplicaSetTest::testStandaloneWithSetNameNotSelected()
+{
+	MongoDBTestServer server;
+	server.setDefaultBehaviour("hello"s, helloBehaviour(createStandaloneHelloResponse()));
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+
+	ReplicaSet rs(config);
+	assertTrue(rs.getPrimaryConnection() == nullptr);
+	rs.refreshTopology();
+	assertEqual(1, server.commandCount("hello"s));
+	assertEqual(0, static_cast<int>(rs.topology().serverCount()));
+	assertTrue(rs.getConnection(ReadPreference(ReadPreference::Nearest)) == nullptr);
+
+	config.setName.clear();
+	ReplicaSet withoutSetName(config);
+	assertTrue(withoutSetName.getPrimaryConnection() != nullptr);
+}
+
+
+void ReplicaSetTest::testRemovedServerReported()
+{
+	MongoDBTestServer server;
+	server.setDefaultBehaviour("hello"s, helloBehaviour(createStandaloneHelloResponse()));
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.lazyDiscovery = true;
+	ReplicaSet rs(config);
+
+	TopologyObserver observer([]() {});
+	rs.refreshTopology();
+
+	assertEqual(1, observer.count());
+	assertEqual("Servers: 1 -> 0"s, observer.lastChange());
+
+	ReplicaSet fromURI("mongodb://"s + server.hostAndPort() +
+		"/?replicaSet=rs0&connectTimeoutMS=3000&socketTimeoutMS=3000&lazyDiscovery=true"s);
+	fromURI.refreshTopology();
+
+	assertEqual(2, observer.count());
+	assertEqual("Servers: 1 -> 0"s, observer.lastChange());
+}
+
+
+void ReplicaSetTest::testSeedsNotReportedAsAdded()
+{
+	MongoDBTestServer server;
+	TopologyObserver observer([]() {});
+
+	ReplicaSet rs(std::vector<SocketAddress>{server.address()});
+
+	assertEqual(1, observer.count());
+	assertEqual("Type: Unknown -> Replica Set (with Primary); Primary elected: "s + server.hostAndPort(), observer.lastChange());
+}
+
+
+void ReplicaSetTest::testStandaloneSeedRemovedAfterSetNameLearned()
+{
+	MongoDBTestServer standalone;
+	MongoDBTestServer primary;
+	MongoDBTestServer secondary;
+	standalone.setDefaultBehaviour("hello"s, helloBehaviour(createStandaloneHelloResponse()));
+	const std::vector<std::string> hosts = {primary.hostAndPort(), secondary.hostAndPort()};
+	primary.setHosts(hosts);
+	secondary.setHosts(hosts);
+	secondary.setPrimary(false);
+
+	ReplicaSet::Config config = fakeServerConfig(primary);
+	config.seeds = {standalone.address(), primary.address(), secondary.address()};
+	config.setName.clear();
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+	assertEqual("rs0"s, rs.setName());
+
+	// The reply of the standalone seed can be the first one, before the set name is known.
+	rs.refreshTopology();
+
+	const TopologyDescription topology = rs.topology();
+	assertFalse(topology.hasServer(standalone.address()));
+	assertEqual(2, static_cast<int>(topology.serverCount()));
+	assertEqual(static_cast<int>(TopologyDescription::ReplicaSetWithPrimary), static_cast<int>(topology.type()));
+}
+
+
+void ReplicaSetTest::testRemovedServerListedByMember()
+{
+	MongoDBTestServer member;
+	MongoDBTestServer standalone;
+	member.setHosts({member.hostAndPort(), standalone.hostAndPort()});
+	standalone.setDefaultBehaviour("hello"s, helloBehaviour(createStandaloneHelloResponse()));
+
+	ReplicaSet::Config config = fakeServerConfig(member);
+	config.seeds.push_back(standalone.address());
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+
+	for (int refresh = 1; refresh <= 3; ++refresh)
+	{
+		// The server is absent or Unknown, depending on the order of the replies.
+		assertEqual(refresh, standalone.commandCount("hello"s));
+		assertEqual(static_cast<int>(ServerDescription::Unknown), static_cast<int>(rs.topology().getServer(standalone.address()).type()));
+
+		Connection::Ptr connection = rs.getConnection(ReadPreference(ReadPreference::Nearest));
+		assertTrue(connection != nullptr);
+		assertTrue(connection->address() == member.address());
+		rs.refreshTopology();
+	}
+}
+
+
+void ReplicaSetTest::testReadPreferenceSent()
+{
+	struct Row
+	{
+		ReadPreference::Mode mode;
+		std::string name;
+	};
+	const std::vector<Row> rows {
+		{ ReadPreference::PrimaryPreferred, "primaryPreferred"s },
+		{ ReadPreference::Secondary, "secondary"s },
+		{ ReadPreference::SecondaryPreferred, "secondaryPreferred"s },
+		{ ReadPreference::Nearest, "nearest"s }
+	};
+	Document tags;
+	tags.add("rack"s, "1"s);
+	tags.add("dc"s, "east"s);
+
+	MongoDBTestServer server;
+	addMemberTags(server, false);
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+	for (const auto& row: rows)
+	{
+		const Document::Ptr modeOnly = sentReadPreference(rs.getConnection(ReadPreference(row.mode)), server);
+		assertTrue(!modeOnly.isNull());
+		assertEqual(1, static_cast<int>(modeOnly->size()));
+		assertEqual(row.name, modeOnly->get<std::string>("mode"s));
+
+		const Document::Ptr complete = sentReadPreference(rs.getConnection(ReadPreference(row.mode, tags, 120)), server);
+		assertTrue(!complete.isNull());
+		std::vector<std::string> names;
+		complete->elementNames(names);
+		const std::vector<std::string> expectedNames { "mode"s, "tags"s, "maxStalenessSeconds"s };
+		assertTrue(names == expectedNames);
+		assertEqual(row.name, complete->get<std::string>("mode"s));
+		assertTrue(complete->isType<Poco::Int64>("maxStalenessSeconds"s));
+		assertEqual(Poco::Int64(120), complete->get<Poco::Int64>("maxStalenessSeconds"s));
+		const Array::Ptr tagSets = complete->get<Array::Ptr>("tags"s);
+		assertEqual(1, static_cast<int>(tagSets->size()));
+		assertEqual(serialize(tags), serialize(*tagSets->get<Document::Ptr>(0)));
+	}
+	assertEqual(0, server.errorCount());
+}
+
+
+void ReplicaSetTest::testReadPreferenceSentToPrimary()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+	for (const auto mode: { ReadPreference::PrimaryPreferred, ReadPreference::SecondaryPreferred, ReadPreference::Nearest })
+	{
+		const ReadPreference readPref(mode);
+		assertTrue(!sentReadPreference(rs.getConnection(readPref), server).isNull());
+		assertTrue(!sentReadPreference(rs.getConnection(readPref, Poco::Timespan(3, 0), Poco::Timespan(3, 0)), server).isNull());
+	}
+	assertTrue(sentReadPreference(rs.getPrimaryConnection(), server).isNull());
+	assertTrue(sentReadPreference(rs.getConnection(ReadPreference(ReadPreference::Primary)), server).isNull());
+
+	server.setPrimary(false);
+	rs.refreshTopology();
+	assertTrue(!sentReadPreference(rs.getSecondaryConnection(), server).isNull());
+}
+
+
+void ReplicaSetTest::testReadPreferenceNotSentToStandalone()
+{
+	MongoDBTestServer server;
+	server.setDefaultBehaviour("hello"s, helloBehaviour(createStandaloneHelloResponse()));
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.setName.clear();
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+
+	const Connection::Ptr connection = rs.getConnection(ReadPreference(ReadPreference::SecondaryPreferred));
+	assertTrue(connection != nullptr);
+	assertTrue(sentReadPreference(connection, server).isNull());
+}
+
+
+void ReplicaSetTest::testInvalidReadPreferenceRejected()
+{
+	struct Row
+	{
+		ReadPreference readPreference;
+		unsigned int heartbeatSeconds;
+		std::string error;
+			/// Empty: a connection is returned.
+	};
+	const std::string primaryError = "The read preference primary takes no tags and no maximum staleness"s;
+	const std::string stalenessError = "The maximum staleness is below the minimum"s;
+	Document tags;
+	tags.add("dc"s, "east"s);
+	const Document noTags;
+	const std::vector<Row> rows {
+		{ ReadPreference(ReadPreference::Primary, tags), 10, primaryError },
+		{ ReadPreference(ReadPreference::Primary, noTags, 120), 10, primaryError },
+		{ ReadPreference(ReadPreference::Primary, noTags, 0), 10, ""s },
+		{ ReadPreference(ReadPreference::Nearest, noTags, 30), 10, stalenessError },
+		{ ReadPreference(ReadPreference::Nearest, noTags, 0), 10, stalenessError },
+		{ ReadPreference(ReadPreference::Nearest, noTags, -2), 10, stalenessError },
+		{ ReadPreference(ReadPreference::Nearest, noTags, 89), 10, stalenessError },
+		{ ReadPreference(ReadPreference::Nearest, noTags, 90), 81, stalenessError },
+		{ ReadPreference(ReadPreference::PrimaryPreferred, noTags, 90), 85, stalenessError },
+		{ ReadPreference(ReadPreference::Nearest, noTags, 90), 80, ""s },
+		{ ReadPreference(ReadPreference::SecondaryPreferred, noTags, 95), 85, ""s }
+	};
+
+	for (const auto& row: rows)
+	{
+		MongoDBTestServer server;
+		ReplicaSet::Config config = fakeServerConfig(server);
+		config.enableMonitoring = false;
+		config.heartbeatFrequencySeconds = row.heartbeatSeconds;
+		config.serverReconnectDelaySeconds = 0;
+		config.readPreference = row.readPreference;
+		ReplicaSet rs(config);
+		const std::vector<std::function<Connection::Ptr()>> calls {
+			[&]() { return rs.getConnection(rs.readPreference()); },
+			[&]() { return rs.getConnection(rs.readPreference(), Poco::Timespan(3, 0), Poco::Timespan(3, 0)); },
+			[&]() { return rs.waitForServerAvailability(rs.readPreference()); }
+		};
+		for (const auto& call: calls)
+		{
+			try
+			{
+				const Connection::Ptr connection = call();
+				assertTrue(connection != nullptr);
+				assertTrue(row.error.empty());
+			}
+			catch (const Poco::InvalidArgumentException& e)
+			{
+				assertMessageEqual(row.error, e.message());
+			}
+		}
+		assertTrue(rs.hasPrimary());
+	}
+
+	// No round of waiting reaches getConnection().
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.serverReconnectRetries = 0;
+	ReplicaSet rs(config);
+	try
+	{
+		static_cast<void>(rs.waitForServerAvailability(ReadPreference(ReadPreference::Primary, tags)));
+		fail("waitForServerAvailability() must throw Poco::InvalidArgumentException"s);
+	}
+	catch (const Poco::InvalidArgumentException& e)
+	{
+		assertMessageEqual(primaryError, e.message());
+	}
+
+	// No constructor checks the maximum staleness against its minimum.
+	config.readPreference = ReadPreference(ReadPreference::Nearest, noTags, 30);
+	config.lazyDiscovery = true;
+	const ReplicaSet lazy(config);
+	assertEqual(Poco::Int64(30), lazy.readPreference().maxStalenessSeconds());
+}
+
+
+void ReplicaSetTest::testMaxStalenessMinimumNeedsReplicaSet()
+{
+	MongoDBTestServer server;
+	server.stopListening();
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	const ReadPreference readPref(ReadPreference::Nearest, Document(), 30);
+
+	// The type of the topology is ReplicaSetNoPrimary with a configured set name, Unknown without.
+	ReplicaSet rs(config);
+	try
+	{
+		static_cast<void>(rs.getConnection(readPref));
+		fail("a maximum staleness of 30 seconds must throw Poco::InvalidArgumentException"s);
+	}
+	catch (const Poco::InvalidArgumentException& e)
+	{
+		assertMessageEqual("The maximum staleness is below the minimum"s, e.message());
+	}
+
+	config.setName.clear();
+	ReplicaSet withoutSetName(config);
+	assertTrue(withoutSetName.getConnection(readPref) == nullptr);
+}
+
+
+void ReplicaSetTest::testConnectionWithoutSocketTimeout()
+{
+	MongoDBTestServer server;
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+	const ReadPreference readPref(ReadPreference::Nearest);
+	CountingSocketFactory factory;
+	const std::vector<Connection::SocketFactory*> factories { nullptr, &factory };
+	for (auto* pFactory: factories)
+	{
+		rs.setSocketFactory(pFactory);
+		assertTrue(rs.getConnection(readPref, Poco::Timespan(3, 0), Poco::Timespan())->socket().getReceiveTimeout() == 0);
+		assertTrue(rs.getConnection(readPref)->socket().getReceiveTimeout() == Poco::Timespan(3, 0));
+	}
+	assertEqual(2, factory.calls());
+}
+
+
+void ReplicaSetTest::testConcurrentConnectionsWithTags()
+{
+	MongoDBTestServer primary;
+	MongoDBTestServer secondary;
+	const std::vector<std::string> hosts = {primary.hostAndPort(), secondary.hostAndPort()};
+	primary.setHosts(hosts);
+	// The first lookups in a document with many members build an index in it.
+	constexpr int TAG_COUNT = 20;
+	Document::Ptr memberTags = new Document();
+	for (int i = 0; i < TAG_COUNT; ++i)
+	{
+		memberTags->add("tag"s + std::to_string(i), "value"s + std::to_string(i));
+	}
+	secondary.setDefaultBehaviour("hello"s, helloBehaviour(
+		createHelloResponse(false, true, "rs0"s, ""s, hosts, {}, {}, memberTags)));
+	ReplicaSet::Config config = fakeServerConfig(primary);
+	config.enableMonitoring = false;
+	ReplicaSet rs(config);
+
+	const std::string bytes = serialize(*memberTags);
+	Poco::MemoryInputStream istr(bytes.data(), bytes.size());
+	Poco::BinaryReader reader(istr, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+	Document tags;
+	tags.read(reader);
+	const ReadPreference readPref(ReadPreference::SecondaryPreferred, tags);
+
+	constexpr int THREAD_COUNT = 4;
+	constexpr int CONNECTIONS_PER_THREAD = 5;
+	std::promise<void> go;
+	const std::shared_future<void> started = go.get_future().share();
+	std::vector<std::future<int>> counts;
+	counts.reserve(THREAD_COUNT);
+	for (int i = 0; i < THREAD_COUNT; ++i)
+	{
+		counts.push_back(std::async(std::launch::async, [&rs, &readPref, started]() {
+			started.wait();
+			int connections = 0;
+			for (int j = 0; j < CONNECTIONS_PER_THREAD; ++j)
+			{
+				if (rs.getConnection(readPref) != nullptr)
+				{
+					++connections;
+				}
+			}
+			return connections;
+		}));
+	}
+	go.set_value();
+	for (auto& count: counts)
+	{
+		assertEqual(CONNECTIONS_PER_THREAD, count.get());
+	}
+
+	const Document::Ptr sent = sentReadPreference(rs.getConnection(readPref), secondary);
+	assertTrue(!sent.isNull());
+	assertEqual(bytes, serialize(*sent->get<Array::Ptr>("tags"s)->get<Document::Ptr>(0)));
+}
+
+
+void ReplicaSetTest::testIncompleteCredentialsRejected()
+{
+	struct Row
+	{
+		std::string username;
+		std::string password;
+		std::string mechanism;
+		std::string error;
+			/// Empty: the constructor succeeds.
+	};
+	const std::vector<Row> rows {
+		{ ""s, "secret"s, ""s, "Invalid argument: MongoDB credentials need a user name"s },
+		{ ""s, ""s, "SCRAM-SHA-1"s, "Invalid argument: MongoDB credentials need a user name"s },
+		{ "user"s, ""s, ""s, NO_PASSWORD_ERROR },
+		{ "user"s, "secret"s, "PLAIN"s, "Invalid argument: Unsupported MongoDB authentication mechanism"s },
+		{ "user"s, "p\xC3\xA9ss"s, ""s, PASSWORD_ENCODING_ERROR },
+		{ "user"s, "p\xC3\xA9ss"s, "SCRAM-SHA-1"s, ""s }
+	};
+
+	MongoDBTestServer server;
+	CountingSocketFactory factory;
+	const auto check = [&](const std::function<void()>& construct, const std::string& error)
+	{
+		const int connections = server.totalConnections();
+		try
+		{
+			construct();
+			if (!error.empty())
+			{
+				fail("the constructor must throw: "s + error);
+			}
+		}
+		catch (const Poco::Exception& e)
+		{
+			assertMessageEqual(error, e.displayText());
+			assertEqual(connections, server.totalConnections());
+		}
+	};
+
+	for (const bool lazyDiscovery: { false, true })
+	{
+		for (const auto& row: rows)
+		{
+			ReplicaSet::Config config = fakeServerConfig(server);
+			config.enableMonitoring = false;
+			config.lazyDiscovery = lazyDiscovery;
+			config.username = row.username;
+			config.password = row.password;
+			config.authMechanism = row.mechanism;
+			check([&]() { ReplicaSet rs(config); }, row.error);
+
+			ReplicaSetURI uri;
+			uri.addServer(server.hostAndPort());
+			uri.setLazyDiscovery(lazyDiscovery);
+			uri.setConnectTimeoutMS(1000);
+			uri.setSocketTimeoutMS(1000);
+			uri.setUsername(row.username);
+			uri.setPassword(row.password);
+			uri.setAuthMechanism(row.mechanism);
+			check([&]() { ReplicaSet rs(uri); }, row.error);
+			check([&]() { ReplicaSet rs(uri, factory); }, row.error);
+		}
+
+		const std::string options = lazyDiscovery ? "?lazyDiscovery=true"s : "?lazyDiscovery=false"s;
+		check([&]() { ReplicaSet rs(credentialsURI("u"s, server, options)); }, NO_PASSWORD_ERROR);
+		check([&]() { ReplicaSet rs(credentialsURI("u:"s, server, options)); }, NO_PASSWORD_ERROR);
+		check([&]() { ReplicaSet rs(credentialsURI("u"s, server, options), factory); }, NO_PASSWORD_ERROR);
+	}
+}
+
+
+void ReplicaSetTest::testConnectionAuthenticates()
+{
+	MongoDBTestServer server;
+	server.addUser("us@er"s, "p%41ss"s);
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.enableMonitoring = false;
+	config.username = "us@er"s;
+	config.password = "p%41ss"s;
+	ReplicaSet rs(config);
+	assertEqual(1, server.commandCount("hello"s));
+	assertEqual(0, server.commandCount(OpMsgMessage::CMD_SASL_START));
+
+	const Connection::Ptr connection = rs.getConnection(ReadPreference(ReadPreference::Nearest));
+	assertTrue(connection != nullptr);
+	assertEqual(2, server.commandCount("hello"s));
+	assertEqual("admin.us@er"s, lastMember(server, "hello"s, "saslSupportedMechs"s));
+	assertEqual(1, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertEqual("admin"s, lastMember(server, OpMsgMessage::CMD_SASL_START, "$db"s));
+	assertEqual("SCRAM-SHA-256"s, lastMember(server, OpMsgMessage::CMD_SASL_START, "mechanism"s));
+
+	// The read preference is sent after the authentication, on the same connection.
+	assertFalse(server.lastRequest(OpMsgMessage::CMD_SASL_START)->exists("$readPreference"s));
+	assertTrue(!sentReadPreference(connection, server).isNull());
+	assertEqual(2, server.totalConnections());
+
+	config.authSource = "accounts"s;
+	config.authMechanism = Database::AUTH_SCRAM_SHA1;
+	ReplicaSet withMechanism(config);
+	assertTrue(withMechanism.getPrimaryConnection() != nullptr);
+	assertEqual(3, server.commandCount("hello"s));
+	assertEqual(2, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertEqual("accounts"s, lastMember(server, OpMsgMessage::CMD_SASL_START, "$db"s));
+	assertEqual("SCRAM-SHA-1"s, lastMember(server, OpMsgMessage::CMD_SASL_START, "mechanism"s));
+	assertEqual(0, server.errorCount());
+}
+
+
+void ReplicaSetTest::testURICredentialsUsed()
+{
+	MongoDBTestServer server;
+	server.addUser("us@er"s, "p%41ss"s);
+	const std::vector<std::pair<std::string, std::string>> databases {
+		{ "?authMechanism=SCRAM-SHA-1"s, "admin"s },
+		{ "shop?authMechanism=SCRAM-SHA-1"s, "shop"s },
+		{ "shop?authSource=accounts&authMechanism=SCRAM-SHA-1"s, "accounts"s }
+	};
+	int authentications = 0;
+	for (const auto& [databaseAndOptions, authDatabase]: databases)
+	{
+		ReplicaSet rs(credentialsURI("us%40er:p%2541ss"s, server, databaseAndOptions));
+		assertTrue(rs.getPrimaryConnection() != nullptr);
+		assertEqual(++authentications, server.commandCount(OpMsgMessage::CMD_SASL_START));
+		assertEqual(authDatabase, lastMember(server, OpMsgMessage::CMD_SASL_START, "$db"s));
+		assertEqual("SCRAM-SHA-1"s, lastMember(server, OpMsgMessage::CMD_SASL_START, "mechanism"s));
+		assertEqual("us@er"s, rs.configuration().username);
+		assertEqual("p%41ss"s, rs.configuration().password);
+	}
+}
+
+
+void ReplicaSetTest::testFailedAuthenticationMarksServerUnknown()
+{
+	MongoDBTestServer server;
+	server.addUser("user"s, "pass"s);
+
+	ReplicaSet rejected(credentialsURI("user:wrong"s, server, "shop?"s));
+	rejected.stopMonitoring();
+	try
+	{
+		static_cast<void>(rejected.getPrimaryConnection());
+		fail("rejected credentials must throw Poco::NoPermissionException"s);
+	}
+	catch (const Poco::NoPermissionException& e)
+	{
+		assertMessageEqual("Access to MongoDB database shop denied for user user"s, e.message());
+	}
+	assertEqual(1, server.commandCount(OpMsgMessage::CMD_SASL_START));
+	assertFalse(rejected.hasPrimary());
+	assertEqual("Connection failed: No permission"s, rejected.topology().getServer(server.address()).error());
+
+	MongoDBTestServer::Behaviour wrongSignature;
+	wrongSignature.reply = new Document();
+	wrongSignature.reply->add("conversationId"s, Poco::Int32(1))
+		.add("done"s, false)
+		.add<Binary::Ptr>("payload"s, new Binary("v=c2lnbmF0dXJl"s))
+		.add("ok"s, 1.0);
+	server.addBehaviour(OpMsgMessage::CMD_SASL_CONTINUE, wrongSignature);
+	ReplicaSet rs(credentialsURI("user:pass"s, server));
+	rs.stopMonitoring();
+	try
+	{
+		static_cast<void>(rs.getPrimaryConnection());
+		fail("a wrong server signature must throw Poco::ProtocolException"s);
+	}
+	catch (const Poco::ProtocolException& e)
+	{
+		assertMessageEqual("server signature verification failed"s, e.message());
+	}
+	assertEqual("Connection failed: Protocol error"s, rs.topology().getServer(server.address()).error());
+
+	MongoDBTestServer::Behaviour incomplete;
+	incomplete.reply = new Document();
+	incomplete.reply->add("ok"s, 1.0);
+	server.addBehaviour(OpMsgMessage::CMD_SASL_START, incomplete);
+	rs.refreshTopology();
+	assertTrue(rs.hasPrimary());
+	try
+	{
+		static_cast<void>(rs.getPrimaryConnection());
+		fail("a reply without payload and conversationId must throw"s);
+	}
+	catch (const Poco::Exception&)
+	{
+	}
+	assertEqual(static_cast<int>(ServerDescription::Unknown), static_cast<int>(rs.topology().getServer(server.address()).type()));
+
+	rs.refreshTopology();
+	assertTrue(rs.getPrimaryConnection() != nullptr);
+	assertEqual(0, server.errorCount());
+}
+
+
+void ReplicaSetTest::testMonitoringSendsNoCredentials()
+{
+	MongoDBTestServer server;
+	server.addUser("user"s, "pass"s);
+	ReplicaSet::Config config = fakeServerConfig(server);
+	config.heartbeatFrequencySeconds = 1;
+	config.readPreference = ReadPreference(ReadPreference::Nearest);
+	config.username = "user"s;
+	config.password = "pass"s;
+	ReplicaSet rs(config);
+
+	// The hello that asks for the mechanism has saslSupportedMechs, those of the monitoring do not.
+	assertTrue(rs.getConnection(rs.readPreference()) != nullptr);
+	const int hellos = server.commandCount("hello"s);
+	assertTrue(waitUntil([&server, hellos]() { return server.commandCount("hello"s) > hellos; }, std::chrono::seconds(5)));
+	rs.stopMonitoring();
+	assertFalse(server.lastRequest("hello"s)->exists("saslSupportedMechs"s));
+	assertFalse(server.lastRequest("hello"s)->exists("$readPreference"s));
+
+	rs.refreshTopology();
+	assertFalse(server.lastRequest("hello"s)->exists("saslSupportedMechs"s));
+	assertFalse(server.lastRequest("hello"s)->exists("$readPreference"s));
+	assertEqual(1, server.commandCount(OpMsgMessage::CMD_SASL_START));
+}
+
+
+void ReplicaSetTest::testCredentialsSentToSelectedServerOnly()
+{
+	MongoDBTestServer member;
+	MongoDBTestServer standalone;
+	member.addUser("user"s, "pass"s);
+	standalone.addUser("user"s, "pass"s);
+	standalone.setDefaultBehaviour("hello"s, helloBehaviour(createStandaloneHelloResponse()));
+	ReplicaSet::Config config = fakeServerConfig(member);
+	config.seeds.push_back(standalone.address());
+	config.enableMonitoring = false;
+	config.username = "user"s;
+	config.password = "pass"s;
+	config.authMechanism = Database::AUTH_SCRAM_SHA256;
+	ReplicaSet rs(config);
+	assertFalse(rs.topology().hasServer(standalone.address()));
+
+	for (int i = 1; i <= 3; ++i)
+	{
+		assertTrue(rs.getConnection(ReadPreference(ReadPreference::Nearest)) != nullptr);
+		assertEqual(i, member.commandCount(OpMsgMessage::CMD_SASL_START));
+	}
+	assertEqual(0, standalone.commandCount(OpMsgMessage::CMD_SASL_START));
+
+	// The credentials are sent on the socket of the factory, and nowhere if it throws.
+	CountingSocketFactory factory;
+	rs.setSocketFactory(&factory);
+	const int connections = member.totalConnections();
+	assertTrue(rs.getPrimaryConnection() != nullptr);
+	assertEqual(1, factory.calls());
+	assertEqual(connections + 1, member.totalConnections());
+	assertEqual(4, member.commandCount(OpMsgMessage::CMD_SASL_START));
+
+	RecordingSocketFactory refusingFactory;
+	rs.setSocketFactory(&refusingFactory);
+	try
+	{
+		static_cast<void>(rs.getPrimaryConnection());
+		fail("the exception of the socket factory must propagate"s);
+	}
+	catch (const ConnectionRefusedException&)
+	{
+	}
+	assertEqual(1, refusingFactory.calls());
+	assertEqual(connections + 1, member.totalConnections());
+	assertEqual(4, member.commandCount(OpMsgMessage::CMD_SASL_START));
+}
+
+
 CppUnit::Test* ReplicaSetTest::suite()
 {
 	auto* pSuite = new CppUnit::TestSuite("ReplicaSetTest");
@@ -3203,6 +4610,12 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionWithHosts);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionErrorHandling);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionReset);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionHidden);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionPassive);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionRecovering);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionGhost);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionSetNameCleared);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testServerDescriptionMarkErrorResets);
 
 	// TopologyDescription tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyEmpty);
@@ -3229,6 +4642,11 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyMixedStandaloneAndSecondary);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyTransitions);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyReplicaSetNoPrimaryWithSetName);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyForeignServerRemoved);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyMemberBecomesStandalone);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyGhost);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyRemoveLastServerWithSetName);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testTopologyUnreadableReplyChangesNothing);
 
 	// ReadPreference tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferencePrimary);
@@ -3237,6 +4655,7 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferenceSecondaryPreferred);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferenceNearest);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferenceWithTags);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferenceHiddenNotSelected);
 
 	// ReplicaSet URI parsing tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIParsing);
@@ -3244,6 +4663,9 @@ CppUnit::Test* ReplicaSetTest::suite()
 	// ReplicaSetURI class tests
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIClass);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIToString);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIReadPreferenceRoundTrip);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIParseReadPreference);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURITagsNotWritten);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIToStringRedactsCredentials);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIRoundTrip);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testReplicaSetURIParseReplacesCredentials);
@@ -3286,6 +4708,33 @@ CppUnit::Test* ReplicaSetTest::suite()
 	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitorCheckReportsReplyTimeout);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testLazyWaitForServerAvailabilityUsesDiscovery);
 	CppUnit_addTest(pSuite, ReplicaSetTest, testObserverStopsMonitoringDuringStop);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testWaitForServerAvailabilityConcurrent);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testWaitForServerAvailabilityOtherPreference);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testWaitForServerAvailabilityRefreshesAfterEarlierRefresh);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testObserverWaitsForServerAvailability);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testObserverSendsRequest);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testFailedConnectionReportedByRefresh);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testFailedConnectionWithoutChange);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testStandaloneWithSetNameNotSelected);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testRemovedServerReported);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testSeedsNotReportedAsAdded);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testStandaloneSeedRemovedAfterSetNameLearned);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testRemovedServerListedByMember);
+
+	// Read preference and authentication of connections
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferenceSent);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferenceSentToPrimary);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testReadPreferenceNotSentToStandalone);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testInvalidReadPreferenceRejected);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testMaxStalenessMinimumNeedsReplicaSet);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testConnectionWithoutSocketTimeout);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testConcurrentConnectionsWithTags);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testIncompleteCredentialsRejected);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testConnectionAuthenticates);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testURICredentialsUsed);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testFailedAuthenticationMarksServerUnknown);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testMonitoringSendsNoCredentials);
+	CppUnit_addTest(pSuite, ReplicaSetTest, testCredentialsSentToSelectedServerOnly);
 
 	return pSuite;
 }

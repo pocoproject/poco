@@ -42,8 +42,9 @@ class MongoDB_API ReadPreference
 	/// - SecondaryPreferred: Read from secondary, fallback to primary
 	/// - Nearest: Read from a member (primary or secondary) with a low round-trip time
 	///
-	/// The read preference selects a server; it is not added to requests. A
-	/// secondary accepts a read only with the member $readPreference in its body.
+	/// The read preference selects a server. A connection of a ReplicaSet sends it
+	/// with every request, as the element $readPreference of the body, unless the mode
+	/// is Primary or the server is a standalone server.
 	///
 	/// Additional constraints:
 	/// - Tag sets: Target specific replica set members by tags
@@ -55,7 +56,10 @@ class MongoDB_API ReadPreference
 	/// See the page "MongoDB Replica Sets" of the user guide for examples.
 	///
 	/// THREAD SAFETY:
-	/// This class is immutable after construction and therefore thread-safe.
+	/// An object is not changed after construction. Without tags it can be used by
+	/// several threads at the same time. With tags, several threads can pass it to the
+	/// functions of one ReplicaSet at the same time; any other use of the object by
+	/// several threads, a copy included, is not safe, as for a Document.
 {
 public:
 	enum Mode
