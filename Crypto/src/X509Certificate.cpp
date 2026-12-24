@@ -54,6 +54,16 @@ std::string toString(const unsigned char* pData, int length)
 	return std::string(reinterpret_cast<const char*>(pData), static_cast<std::size_t>(length));
 }
 
+[[nodiscard]] std::string toString(const ASN1_STRING* pString)
+{
+#if POCO_OPENSSL_VERSION_PREREQ(4, 1, 0)
+	const int length = static_cast<int>(ASN1_STRING_get_length(pString));
+#else
+	const int length = ASN1_STRING_length(pString);
+#endif
+	return toString(ASN1_STRING_get0_data(pString), length);
+}
+
 // Returns the first entry of pName with the given NID as UTF-8, or as it is
 // stored if OpenSSL cannot convert it; empty if there is no such entry.
 std::string nameEntryText(const X509_NAME* pName, int nid)
@@ -78,7 +88,7 @@ std::string nameEntryText(const X509_NAME* pName, int nid)
 	const int length = ASN1_STRING_to_UTF8(&pConverted, pData);
 	ERR_pop_to_mark();
 	const std::unique_ptr<unsigned char, OpenSSLFree> pUTF8(pConverted);
-	if (length < 0) return toString(ASN1_STRING_get0_data(pData), ASN1_STRING_length(pData));
+	if (length < 0) return toString(pData);
 
 	return toString(pUTF8.get(), length);
 }
@@ -344,9 +354,7 @@ void X509Certificate::extractNames(std::string& cmnName, std::set<std::string>& 
 			const GENERAL_NAME* name = sk_GENERAL_NAME_value(names, i);
 			if (name->type == GEN_DNS)
 			{
-				const char* data = reinterpret_cast<const char*>(ASN1_STRING_get0_data(name->d.ia5));
-				std::size_t len = ASN1_STRING_length(name->d.ia5);
-				domainNames.insert(std::string(data, len));
+				domainNames.insert(toString(name->d.ia5));
 			}
 		}
 		GENERAL_NAMES_free(names);
@@ -369,7 +377,7 @@ Poco::DateTime X509Certificate::validFrom() const
 {
 	const ASN1_TIME* certTime = X509_get0_notBefore(checkedCertificate());
 	auto certTimeType = ASN1_STRING_type(certTime);
-	std::string dateTime(reinterpret_cast<const char*>(ASN1_STRING_get0_data(certTime)), ASN1_STRING_length(certTime));
+	std::string dateTime = toString(certTime);
 	int tzd;
 	if (certTimeType == V_ASN1_UTCTIME)
 	{
@@ -390,7 +398,7 @@ Poco::DateTime X509Certificate::expiresOn() const
 {
 	const ASN1_TIME* certTime = X509_get0_notAfter(checkedCertificate());
 	auto certTimeType = ASN1_STRING_type(certTime);
-	std::string dateTime(reinterpret_cast<const char*>(ASN1_STRING_get0_data(certTime)), ASN1_STRING_length(certTime));
+	std::string dateTime = toString(certTime);
 	int tzd;
 	if (certTimeType == V_ASN1_UTCTIME)
 	{
