@@ -57,13 +57,15 @@ class Data_API AbstractBinder
 public:
 	using Ptr = SharedPtr<AbstractBinder>;
 
-	enum Direction
+	enum class Direction
 		/// Binding direction for a parameter.
 	{
 		PD_IN,
 		PD_OUT,
 		PD_IN_OUT
 	};
+
+	using enum Direction;
 
 	AbstractBinder(Poco::TextEncoding::Ptr pFromEncoding = nullptr,
 		Poco::TextEncoding::Ptr pDBEncoding = nullptr);

@@ -57,7 +57,7 @@ public:
 		{
 			Poco::MemoryInputStream istr(pFrame->payloadBegin(), pFrame->getPayloadSize());
 			Poco::BinaryReader reader(istr, Poco::BinaryReader::NETWORK_BYTE_ORDER);
-			Poco::UInt8 state = AuthenticateResult::AUTH_FAILED;
+			Poco::UInt8 state = static_cast<Poco::UInt8>(AuthenticateResult::AUTH_FAILED);
 			reader >> state;
 			Poco::UInt32 conversationID = 0;
 			reader >> conversationID;
@@ -71,8 +71,9 @@ public:
 				reader >> key >> value;
 				creds.setAttribute(key, value);
 			}
+			const AuthenticateResult result(static_cast<AuthenticateResult::State>(state), creds, conversationID);
 			Poco::UInt64 token = 0;
-			if (state == AuthenticateResult::AUTH_DONE)
+			if (result.done())
 			{
 				reader >> token;
 			}
@@ -81,7 +82,7 @@ public:
 			Response response;
 			if (reader.good())
 			{
-				response = {AuthenticateResult(static_cast<AuthenticateResult::State>(state), creds, conversationID), token};
+				response = {result, token};
 			}
 			{
 				Poco::FastMutex::ScopedLock lock(_mutex);

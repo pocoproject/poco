@@ -43,8 +43,8 @@ static void fuzzPath(FuzzedDataProvider& dataProvider)
 		Path path3 = path1.absolute(Path("/fuzz/base/dir/"));
 		Path path4 = Path::expand(dataProvider.ConsumeRandomLengthString());
 
-		const auto style1 = dataProvider.ConsumeIntegralInRange<char>(Path::PATH_UNIX, Path::PATH_GUESS);
-		const auto style2 = dataProvider.ConsumeIntegralInRange<char>(Path::PATH_UNIX, Path::PATH_GUESS);
+		const auto style1 = dataProvider.ConsumeIntegralInRange<char>(static_cast<char>(Path::PATH_UNIX), static_cast<char>(Path::PATH_GUESS));
+		const auto style2 = dataProvider.ConsumeIntegralInRange<char>(static_cast<char>(Path::PATH_UNIX), static_cast<char>(Path::PATH_GUESS));
 		path3.assign(path4.toString(static_cast<Path::Style>(style1)), static_cast<Path::Style>(style2));
 	}
 	catch (const std::exception&)

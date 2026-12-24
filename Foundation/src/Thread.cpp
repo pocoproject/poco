@@ -114,7 +114,7 @@ Thread::~Thread()
 
 void Thread::setPriority(Priority prio)
 {
-	setPriorityImpl(prio);
+	setPriorityImpl(static_cast<int>(prio));
 }
 
 

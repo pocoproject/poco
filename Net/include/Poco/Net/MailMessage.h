@@ -53,19 +53,23 @@ class Net_API MailMessage: public MessageHeader
 public:
 	using Recipients = std::vector<MailRecipient>;
 
-	enum ContentDisposition
+	enum class ContentDisposition
 	{
 		CONTENT_INLINE,
 		CONTENT_ATTACHMENT
 	};
 
-	enum ContentTransferEncoding
+	using enum ContentDisposition;
+
+	enum class ContentTransferEncoding
 	{
 		ENCODING_7BIT,
 		ENCODING_8BIT,
 		ENCODING_QUOTED_PRINTABLE,
 		ENCODING_BASE64
 	};
+
+	using enum ContentTransferEncoding;
 
 	enum class WordEncoding
 		/// The encoding of RFC 2047 encoded words.

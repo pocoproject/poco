@@ -48,7 +48,7 @@ class MongoDB_API ServerDescription
 	/// if instances are accessed from multiple threads.
 {
 public:
-	enum ServerType
+	enum class ServerType
 		/// MongoDB server type enumeration
 	{
 		Unknown,       /// Server type not yet determined
@@ -60,6 +60,8 @@ public:
 		RsGhost,       /// Ghost member (removed or not yet initialized)
 		Mongos         /// MongoDB sharding router
 	};
+
+	using enum ServerType;
 
 	ServerDescription();
 		/// Creates an Unknown server description.

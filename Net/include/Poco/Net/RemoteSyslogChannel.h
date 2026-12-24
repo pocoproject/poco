@@ -231,17 +231,21 @@ protected:
 		/// exception or an empty name means that the name cannot be told.
 
 private:
-	enum Transport
+	enum class Transport
 	{
 		TRANSPORT_UDP,
 		TRANSPORT_TCP
 	};
 
-	enum Framing
+	using enum Transport;
+
+	enum class Framing
 	{
 		FRAMING_NEWLINE,
 		FRAMING_OCTET_COUNTING
 	};
+
+	using enum Framing;
 
 	struct HostNameLookup;
 

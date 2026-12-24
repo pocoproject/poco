@@ -36,7 +36,7 @@ public:
 	using Keys = std::vector<std::string>;
 	using Values = std::vector<std::string>;
 
-	enum Type
+	enum class Type
 	{
 		REGT_NONE = 0,
 		REGT_STRING = 1,
@@ -51,6 +51,8 @@ public:
 		REGT_RESOURCE_REQUIREMENTS_LIST = 10,
 		REGT_QWORD = 11
 	};
+
+	using enum Type;
 
 	WinRegistryKey(const std::string& key, bool readOnly = false, REGSAM extraSam = 0);
 		/// Creates the WinRegistryKey.

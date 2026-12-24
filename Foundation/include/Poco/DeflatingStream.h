@@ -38,11 +38,13 @@ class Foundation_API DeflatingStreamBuf: public BufferedStreamBuf
 	/// A compression level (0 to 9) can be specified in the constructor.
 {
 public:
-	enum StreamType
+	enum class StreamType
 	{
 		STREAM_ZLIB, /// Create a zlib header, use Adler-32 checksum.
 		STREAM_GZIP  /// Create a gzip header, use CRC-32 checksum.
 	};
+
+	using enum StreamType;
 
 	enum CompressionLevel
 		/// Constants for compression levels.

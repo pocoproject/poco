@@ -36,12 +36,14 @@ class SessionParameters
 	/// PostgreSQL session parameters
 {
 public:
-	enum HowToDisplay
+	enum class HowToDisplay
 	{
 		HTD_ASIS,   // as is
 		HTD_HIDE,   // do not display (e.g. passwords)
 		HID_DEBUG   // debug use only
 	};
+
+	using enum HowToDisplay;
 
 	SessionParameters(const std::string& aKeyword,
 		const std::string& anEnvironmentVariable,

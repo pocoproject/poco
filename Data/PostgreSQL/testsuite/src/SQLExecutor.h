@@ -21,17 +21,21 @@
 class SQLExecutor: public CppUnit::TestCase
 {
 public:
-	enum DataBinding
+	enum class DataBinding
 	{
 		PB_IMMEDIATE,
 		PB_AT_EXEC
 	};
 
-	enum DataExtraction
+	using enum DataBinding;
+
+	enum class DataExtraction
 	{
 		DE_MANUAL,
 		DE_BOUND
 	};
+
+	using enum DataExtraction;
 
 	SQLExecutor(const std::string& name, Poco::Data::Session* _pSession);
 	~SQLExecutor() override;

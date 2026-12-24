@@ -148,7 +148,7 @@ public:
 		/// properties.
 
 protected:
-	enum Color
+	enum class Color
 	{
 		CC_DEFAULT      = 0x0027,
 		CC_BLACK        = 0x001e,
@@ -168,6 +168,8 @@ protected:
 		CC_LIGHTCYAN    = 0x0124,
 		CC_WHITE        = 0x0125
 	};
+
+	using enum Color;
 
 	~ColorConsoleChannel() override;
 	[[nodiscard]] Color parseColor(const std::string& color) const;

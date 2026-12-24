@@ -44,11 +44,13 @@ class Foundation_API Event: private EventImpl
 	/// for an event to become signalled.
 {
 public:
-	enum EventType
+	enum class EventType
 	{
 		EVENT_MANUALRESET, /// Manual reset event
 		EVENT_AUTORESET    /// Auto-reset event
 	};
+
+	using enum EventType;
 
 	explicit Event(EventType type = EVENT_AUTORESET);
 		/// Creates the event. If type is EVENT_AUTORESET,

@@ -50,7 +50,7 @@ class Data_API StatementImpl
 public:
 	using Ptr = Poco::SharedPtr<StatementImpl>;
 
-	enum State
+	enum class State
 	{
 		ST_INITIALIZED,
 		ST_COMPILED,
@@ -60,7 +60,9 @@ public:
 		ST_RESET
 	};
 
-	enum Storage
+	using enum State;
+
+	enum class Storage
 	{
 		STORAGE_DEQUE_IMPL,
 		STORAGE_VECTOR_IMPL,
@@ -68,7 +70,9 @@ public:
 		STORAGE_UNKNOWN_IMPL
 	};
 
-	enum BulkType
+	using enum Storage;
+
+	enum class BulkType
 	{
 		BULK_UNDEFINED,
 			/// Bulk mode not defined yet.
@@ -85,6 +89,8 @@ public:
 			/// Happens when the statement has already been
 			/// configured as non-bulk.
 	};
+
+	using enum BulkType;
 
 	static const std::string DEQUE;
 	static const std::string VECTOR;

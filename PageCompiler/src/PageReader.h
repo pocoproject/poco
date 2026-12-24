@@ -45,7 +45,7 @@ public:
 		/// Enables writing of #line directives to generated code.
 
 protected:
-	enum ParsingState
+	enum class ParsingState
 	{
 		STATE_MARKUP,
 		STATE_IMPLDECL,
@@ -57,6 +57,8 @@ protected:
 		STATE_COMMENT,
 		STATE_ATTR
 	};
+
+	using enum ParsingState;
 
 	static const std::string MARKUP_BEGIN;
 	static const std::string MARKUP_END;

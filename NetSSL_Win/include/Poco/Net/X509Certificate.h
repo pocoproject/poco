@@ -34,7 +34,7 @@ class NetSSL_Win_API X509Certificate
 	/// This class represents a X509 Certificate.
 {
 public:
-	enum NID
+	enum class NID
 		/// Name identifier for extracting information from
 		/// a certificate subject's or issuer's distinguished name.
 	{
@@ -45,6 +45,8 @@ public:
 		NID_ORGANIZATION_NAME,
 		NID_ORGANIZATION_UNIT_NAME
 	};
+
+	using enum NID;
 
 	explicit X509Certificate(const std::string& certPath);
 		/// Creates the X509Certificate object by reading

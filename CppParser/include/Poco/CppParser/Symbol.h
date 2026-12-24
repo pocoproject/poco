@@ -37,7 +37,7 @@ class CppParser_API Symbol
 	/// may be null).
 {
 public:
-	enum Kind
+	enum class Kind
 	{
 		SYM_ENUM,       /// An enumeration
 		SYM_ENUM_VALUE, /// An enumeration value
@@ -52,12 +52,16 @@ public:
 		SYM_CONCEPT     /// A concept
 	};
 
-	enum Access
+	using enum Kind;
+
+	enum class Access
 	{
 		ACC_PUBLIC,     /// public access
 		ACC_PROTECTED,  /// protected access
 		ACC_PRIVATE     /// private access
 	};
+
+	using enum Access;
 
 	Symbol();
 		/// Creates the Symbol and assigns the symbol

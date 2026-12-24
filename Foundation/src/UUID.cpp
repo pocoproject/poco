@@ -74,7 +74,7 @@ UUID::UUID(const char* bytes, Version version)
 	std::memcpy(_node, bytes, sizeof(_node));
 
 	_timeHiAndVersion &= 0x0FFF;
-	_timeHiAndVersion |= (version << 12);
+	_timeHiAndVersion |= (static_cast<int>(version) << 12);
 	_clockSeq &= 0x3FFF;
 	_clockSeq |= 0x8000;
 }

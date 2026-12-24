@@ -386,7 +386,7 @@ struct AddressFamily
 	/// AddressFamily::Family replaces the previously used IPAddress::Family
 	/// enumeration and is now used for IPAddress::Family and SocketAddress::Family.
 {
-	enum Family
+	enum class Family
 		/// Possible address families for socket addresses.
 	{
 		UNKNOWN = AF_UNSPEC,
@@ -400,6 +400,8 @@ struct AddressFamily
 		IPv6 = AF_INET6
 			/// IPv6 address family.
 	};
+
+	using enum Family;
 };
 
 

@@ -34,12 +34,14 @@ class XSDTypes_API AbstractAttribute: public AttributeContent
 public:
 	using Ptr = AutoPtr<AbstractAttribute>;
 
-	enum Usage
+	enum class Usage
 	{
 		USE_OPTIONAL = 0,
 		USE_PROHIBITED,
 		USE_REQUIRED
 	};
+
+	using enum Usage;
 
 	AbstractAttribute(const std::string& id, const std::string& name);
 		/// Creates the AbstractAttribute.

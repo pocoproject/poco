@@ -192,7 +192,7 @@ void ThreadPoolTest::testStartWithPriorityFailure()
 {
 	// Not a Thread::Priority value, but within the range of the enumeration: setting it
 	// on a pooled thread fails (POSIX: mapPrio() rejects it; Windows: SetThreadPriority() fails).
-	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(Thread::PRIO_HIGHEST + 1);
+	constexpr auto NO_SUCH_PRIORITY = static_cast<Thread::Priority>(static_cast<int>(Thread::PRIO_HIGHEST) + 1);
 
 	_event.set(); // a target that starts although it must not does not block
 	ThreadPool pool(1, 1);

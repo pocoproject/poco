@@ -33,12 +33,14 @@ class Foundation_API UTF32Encoding: public TextEncoding
 	/// are not combined into one Unicode character.
 {
 public:
-	enum ByteOrderType
+	enum class ByteOrderType
 	{
 		BIG_ENDIAN_BYTE_ORDER,
 		LITTLE_ENDIAN_BYTE_ORDER,
 		NATIVE_BYTE_ORDER
 	};
+
+	using enum ByteOrderType;
 
 	UTF32Encoding(ByteOrderType byteOrder = NATIVE_BYTE_ORDER);
 		/// Creates and initializes the encoding for the given byte order.

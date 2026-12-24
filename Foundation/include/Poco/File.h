@@ -59,12 +59,14 @@ class Foundation_API File: private FileImpl
 public:
 	using FileSize = FileSizeImpl;
 
-	enum LinkType
+	enum class LinkType
 		/// Type of link for linkTo().
 	{
 		LINK_HARD     = 0, /// hard link
 		LINK_SYMBOLIC = 1  /// symbolic link
 	};
+
+	using enum LinkType;
 
 	enum Options
 		/// Options for File Copy/Movement

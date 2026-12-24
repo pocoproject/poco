@@ -76,13 +76,15 @@ public:
 	typedef std::vector<char*> CharArray;
 	typedef SharedPtr<Preparator> Ptr;
 
-	enum DataExtraction
+	enum class DataExtraction
 	{
 		DE_MANUAL,
 		DE_BOUND
 	};
 
-	enum DataType
+	using enum DataExtraction;
+
+	enum class DataType
 	{
 		DT_BOOL,
 		DT_BOOL_ARRAY,
@@ -96,6 +98,8 @@ public:
 		DT_TIME,
 		DT_DATETIME
 	};
+
+	using enum DataType;
 
 	Preparator(const StatementHandle& rStmt,
 		const std::string& statement,

@@ -60,13 +60,15 @@ public:
 	using NameVecPtr = RowFormatter::NameVecPtr;
 	using ValueVec = RowFormatter::ValueVec;
 
-	enum ComparisonType
+	enum class ComparisonType
 	{
 		COMPARE_AS_EMPTY,
 		COMPARE_AS_INTEGER,
 		COMPARE_AS_FLOAT,
 		COMPARE_AS_STRING
 	};
+
+	using enum ComparisonType;
 
 	using SortTuple = Tuple<std::size_t, ComparisonType>;
 	using SortMap = std::vector<SortTuple>;

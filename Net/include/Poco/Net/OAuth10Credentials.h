@@ -88,12 +88,14 @@ class Net_API OAuth10Credentials
 	///      obtain the callback URI provided by the client.
 {
 public:
-	enum SignatureMethod
+	enum class SignatureMethod
 		/// OAuth 1.0A Signature Method.
 	{
 		SIGN_PLAINTEXT, /// OAuth 1.0A PLAINTEXT signature method
 		SIGN_HMAC_SHA1  /// OAuth 1.0A HMAC-SHA1 signature method
 	};
+
+	using enum SignatureMethod;
 
 	OAuth10Credentials();
 		/// Creates an empty OAuth10Credentials object.

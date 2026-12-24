@@ -33,13 +33,15 @@ struct Content
 	///     Complex   yes         no        ignored
 	///     Mixed     yes         yes       preserved
 {
-	enum value
+	enum class value
 	{
 		Empty,
 		Simple,
 		Complex,
 		Mixed
 	};
+
+	using enum value;
 
 	Content(value v)
 		: _v(v)

@@ -69,7 +69,7 @@ class RemotingNGTCP_API Connection: public Poco::Runnable, public Poco::Remoting
 public:
 	using Ptr = Poco::AutoPtr<Connection>;
 
-	enum ConnectionMode
+	enum class ConnectionMode
 	{
 		MODE_CLIENT,
 			/// A connection created by a client.
@@ -78,7 +78,9 @@ public:
 			/// A connection created by a server.
 	};
 
-	enum ConnectionState
+	using enum ConnectionMode;
+
+	enum class ConnectionState
 	{
 		STATE_PRE_HANDSHAKE,
 			/// The connection has been established, but no handshake
@@ -107,6 +109,8 @@ public:
 		STATE_CLOSED
 			/// The connection has been orderly closed.
 	};
+
+	using enum ConnectionState;
 
 	Poco::BasicEvent<Connection::Ptr> connectionEstablished;
 		/// Fired after the handshake is complete and the

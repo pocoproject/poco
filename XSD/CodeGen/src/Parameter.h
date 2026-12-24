@@ -18,12 +18,14 @@
 class Parameter: public Variable
 {
 public:
-	enum Direction
+	enum class Direction
 	{
 		DIR_IN,
 		DIR_OUT,
 		DIR_INOUT
 	};
+
+	using enum Direction;
 	
 	Parameter(const std::string& name, 
 		const TypeInfo& type, 

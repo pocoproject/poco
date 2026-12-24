@@ -122,7 +122,7 @@ int main(int argc, char** argv)
 	// JSON formatting example (uses the JSONRowFormatter provided by framework)
 	std::cout << std::endl << "JSON formatting:" << std::endl << std::endl;
 	JSONRowFormatter jsonRowFormatter;
-	jsonRowFormatter.setJSONMode((RowFormatter::Mode)(JSONRowFormatter::JSON_FMT_MODE_ROW_COUNT | JSONRowFormatter::JSON_FMT_MODE_COLUMN_NAMES));
+	jsonRowFormatter.setJSONMode(JSONRowFormatter::JSON_FMT_MODE_ROW_COUNT | JSONRowFormatter::JSON_FMT_MODE_COLUMN_NAMES);
 	std::cout << RecordSet(session, "SELECT * FROM Simpsons", jsonRowFormatter);
 
 	return 0;

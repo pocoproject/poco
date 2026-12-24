@@ -39,7 +39,7 @@ public:
 	using Ptr = Poco::AutoPtr<CipherKeyImpl>;
 	using ByteVec = std::vector<unsigned char>;
 
-	enum Mode
+	enum class Mode
 		/// Cipher mode of operation. This mode determines how multiple blocks
 		/// are connected; this is essential to improve security.
 	{
@@ -52,6 +52,8 @@ public:
 		MODE_GCM,           /// Galois/Counter mode
 		MODE_CCM            /// Counter with CBC-MAC
 	};
+
+	using enum Mode;
 
 	CipherKeyImpl(const std::string& name,
 		const std::string& passphrase,

@@ -45,11 +45,13 @@ namespace
 	public:
 		using ByteVec = Cipher::ByteVec;
 
-		enum Direction
+		enum class Direction
 		{
 			DIR_ENCRYPT,
 			DIR_DECRYPT
 		};
+
+		using enum Direction;
 
 		CryptoTransformImpl(
 			const EVP_CIPHER* pCipher,

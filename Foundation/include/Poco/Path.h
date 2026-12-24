@@ -41,7 +41,7 @@ class Foundation_API Path
 	/// character is rejected with a PathSyntaxException.
 {
 public:
-	enum Style
+	enum class Style
 	{
 		PATH_UNIX,    /// Unix-style path
 		PATH_URI = PATH_UNIX, /// URI-style path, same as Unix-style
@@ -50,6 +50,8 @@ public:
 		PATH_NATIVE,  /// The current platform's native style
 		PATH_GUESS    /// Guess the style by examining the path
 	};
+
+	using enum Style;
 
 	using StringVec = std::vector<std::string>;
 

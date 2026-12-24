@@ -91,7 +91,7 @@ class XML_API XMLStreamParser
 	///     }
 {
 public:
-	enum EventType
+	enum class EventType
 		/// Parsing events.
 	{
 		EV_START_ELEMENT,
@@ -103,6 +103,8 @@ public:
 		EV_END_NAMESPACE_DECL,
 		EV_EOF
 	};
+
+	using enum EventType;
 
 	using FeatureType = unsigned short;
 		/// If both receive_attributes_event and RECEIVE_ATTRIBUTE_MAP are
@@ -294,11 +296,13 @@ private:
 	_data;
 #endif
 
-	enum ParserState
+	enum class ParserState
 	{
 		state_next, 
 		state_peek 
 	};
+
+	using enum ParserState;
 
 	std::size_t _size;
 	const std::string _inputName;

@@ -79,7 +79,7 @@ void ColorConsoleChannel::log(const Message& msg)
 
 	if (_enableColors)
 	{
-		int color = _colors[msg.getPriority()];
+		int color = static_cast<int>(_colors[msg.getPriority()]);
 		if (color & 0x100)
 		{
 			_str << CSI << "1m";

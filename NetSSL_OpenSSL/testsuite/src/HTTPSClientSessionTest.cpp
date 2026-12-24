@@ -145,7 +145,7 @@ class TLSConnectProxy: public Poco::Runnable
 	/// port on this host and the bytes from there back.
 {
 public:
-	enum Tunnel
+	enum class Tunnel
 	{
 		TUNNEL_RELAY,
 			/// The proxy relays the bytes in both directions.
@@ -162,6 +162,8 @@ public:
 			/// from the target and then closes the TLS connection with a
 			/// close_notify alert.
 	};
+
+	using enum Tunnel;
 
 	explicit TLSConnectProxy(Poco::UInt16 targetPort, Tunnel tunnel = TUNNEL_RELAY):
 		_socket(SocketAddress("127.0.0.1", 0)),

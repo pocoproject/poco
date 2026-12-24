@@ -654,13 +654,13 @@ void ConnectionTest::testTruncatedAuthenticationRequest()
 
 	Poco::AutoPtr<CountingAuthenticator> pAuthenticator = new CountingAuthenticator;
 	Endpoint endpoint(pAuthenticator);
-	std::atomic<int> state{0};
+	std::atomic<AuthenticateResult::State> state{};
 	Poco::Event answered;
 	Client client;
 	Connection::Ptr pConnection = client.manager().getConnection(endpoint.uri());
 	pConnection->pushFrameHandler(new AuthenticationHandler([&state, &answered](Connection&, const Frame& frame)
 	{
-		state = static_cast<Poco::UInt8>(*frame.payloadBegin());
+		state = static_cast<AuthenticateResult::State>(*frame.payloadBegin());
 		answered.set();
 	}));
 

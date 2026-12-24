@@ -46,13 +46,15 @@ class MongoDB_API MessageHeader
 public:
 	static constexpr Int32 MSG_HEADER_SIZE = 16;
 
-	enum OpCode : Int32
+	enum class OpCode : Int32
 		/// Fixed underlying type: MessageHeader::read() stores any value received.
 	{
 		/// Opcodes supported in MongoDB 5.1 and later
 		OP_COMPRESSED = 2012,
 		OP_MSG = 2013
 	};
+
+	using enum OpCode;
 
 	explicit MessageHeader(OpCode);
 		/// Creates the MessageHeader using the given OpCode.

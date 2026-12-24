@@ -89,13 +89,15 @@ protected:
 	[[nodiscard]] std::string getThread(const Message& message) const;
 	[[nodiscard]] static const std::string& getPriorityName(int prio);
 
-	enum ThreadFormat
+	enum class ThreadFormat
 	{
 		JSONF_THREAD_NONE = 0,
 		JSONF_THREAD_NAME = 1,
 		JSONF_THREAD_ID = 2,
 		JSONF_THREAD_OS_ID = 3
 	};
+
+	using enum ThreadFormat;
 
 private:
 	bool _localTime = false;

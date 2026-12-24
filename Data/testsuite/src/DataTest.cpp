@@ -121,6 +121,23 @@ namespace
 
 	static_assert(IsFormatArgument<SimpleRowFormatter>);
 	static_assert(!IsFormatArgument<std::string>);
+
+	enum PlainEnum
+	{
+		PLAIN_VALUE
+	};
+
+	enum class ScopedEnum
+	{
+		SCOPED_VALUE
+	};
+
+	template <typename T>
+	concept IsStatementOperand = requires (Statement& statement, T value) { statement , value; };
+
+	static_assert(IsStatementOperand<int>);
+	static_assert(IsStatementOperand<PlainEnum>);
+	static_assert(!IsStatementOperand<ScopedEnum>, "the built-in comma operator must not discard a scoped enumerator");
 }
 
 

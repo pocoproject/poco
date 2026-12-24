@@ -32,6 +32,8 @@
 #include "Poco/Format.h"
 #include "Poco/Optional.h"
 #include <algorithm>
+#include <concepts>
+#include <type_traits>
 
 #ifndef POCO_DATA_NO_SQL_PARSER
 
@@ -106,13 +108,15 @@ public:
 
 	static constexpr int WAIT_FOREVER = -1;
 
-	enum Storage
+	enum class Storage
 	{
-		STORAGE_DEQUE   = StatementImpl::STORAGE_DEQUE_IMPL,
-		STORAGE_VECTOR  = StatementImpl::STORAGE_VECTOR_IMPL,
-		STORAGE_LIST    = StatementImpl::STORAGE_LIST_IMPL,
-		STORAGE_UNKNOWN = StatementImpl::STORAGE_UNKNOWN_IMPL
+		STORAGE_DEQUE   = static_cast<int>(StatementImpl::STORAGE_DEQUE_IMPL),
+		STORAGE_VECTOR  = static_cast<int>(StatementImpl::STORAGE_VECTOR_IMPL),
+		STORAGE_LIST    = static_cast<int>(StatementImpl::STORAGE_LIST_IMPL),
+		STORAGE_UNKNOWN = static_cast<int>(StatementImpl::STORAGE_UNKNOWN_IMPL)
 	};
+
+	using enum Storage;
 
 	Statement(StatementImpl::Ptr pImpl);
 		/// Creates the Statement.
@@ -318,6 +322,13 @@ public:
 
 	Statement& operator , (const char* value);
 		/// Adds the value to the list of values to be supplied to the SQL string formatting function.
+
+	template <typename E>
+		requires (std::is_enum_v<E> && !std::convertible_to<E, int>)
+	Statement& operator , (E value) = delete;
+		/// A scoped enumerator does not convert to a number: cast it to int.
+		/// Without this overload the built-in comma operator would discard it and
+		/// everything that follows, and the statement would not be executed.
 
 	[[nodiscard]] const std::string& toString() const;
 		/// Creates a string from the accumulated SQL statement.

@@ -56,7 +56,7 @@ class MongoDB_API TopologyDescription
 	/// synchronization to protect the topology state.
 {
 public:
-	enum TopologyType
+	enum class TopologyType
 		/// MongoDB topology type enumeration
 	{
 		Unknown,                  /// Topology not yet determined
@@ -65,6 +65,8 @@ public:
 		ReplicaSetWithPrimary,    /// Replica set with primary
 		Sharded                   /// Sharded cluster
 	};
+
+	using enum TopologyType;
 
 	TopologyDescription();
 		/// Creates an empty topology description.

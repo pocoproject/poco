@@ -41,7 +41,7 @@ public:
 	static constexpr Poco::UInt32 ZIP64_MAGIC		= 0xFFFFFFFF;
 	static constexpr std::size_t MAX_SYMBOLIC_LINK_TARGET_SIZE = 4096; // Longest symbolic link target that Compress stores and Decompress creates
 
-	enum CompressionMethod: int
+	enum class CompressionMethod: int
 	{
 		CM_STORE   = 0,
 		CM_SHRUNK  = 1,
@@ -74,7 +74,9 @@ public:
 		CM_AUTO = 255 /// automatically select CM_DEFLATE or CM_STORE based on file type (extension)
 	};
 
-	enum CompressionLevel
+	using enum CompressionMethod;
+
+	enum class CompressionLevel
 	{
 		CL_NORMAL    = 0,
 		CL_MAXIMUM   = 1,
@@ -82,7 +84,9 @@ public:
 		CL_SUPERFAST = 3
 	};
 
-	enum HostSystem: int
+	using enum CompressionLevel;
+
+	enum class HostSystem: int
 	{
 		HS_FAT = 0,  // + PKZIPW 2.50 VFAT, NTFS
 		HS_AMIGA = 1,
@@ -106,11 +110,15 @@ public:
 		HS_OSX = 19
 	};
 
-	enum FileType
+	using enum HostSystem;
+
+	enum class FileType
 	{
 		FT_BINARY= 0,
 		FT_ASCII = 1
 	};
+
+	using enum FileType;
 
 	[[nodiscard]] static bool isValidPath(const std::string& path);
 		/// Checks whether the given path is valid (does

@@ -65,11 +65,13 @@ public:
 
 	static constexpr size_t DEFAULT_PARAM_SIZE = 1024;
 
-	enum ParameterBinding
+	enum class ParameterBinding
 	{
 		PB_IMMEDIATE,
 		PB_AT_EXEC
 	};
+
+	using enum ParameterBinding;
 
 	Binder(const StatementHandle& rStmt,
 		std::size_t maxFieldSize,

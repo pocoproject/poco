@@ -36,7 +36,7 @@ class Foundation_API SHA2Engine: public DigestEngine
 	/// (FIPS 180-4, see http://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
 {
 public:
-	enum ALGORITHM
+	enum class ALGORITHM
 	{
 		SHA_224 = 1,
 		SHA_256,
@@ -45,6 +45,8 @@ public:
 		SHA_512_224,
 		SHA_512_256
 	};
+
+	using enum ALGORITHM;
 
 	SHA2Engine(ALGORITHM algorithm = SHA_256);
 	~SHA2Engine() override;

@@ -41,7 +41,7 @@ class Foundation_API Task: public Runnable, public RefCountedObject
 	/// lifecycle of a Task.
 {
 public:
-	enum TaskState
+	enum class TaskState
 	{
 		TASK_IDLE,
 		TASK_STARTING,
@@ -49,6 +49,8 @@ public:
 		TASK_CANCELLING,
 		TASK_FINISHED
 	};
+
+	using enum TaskState;
 
 	Task(const std::string& name);
 		/// Creates the Task.

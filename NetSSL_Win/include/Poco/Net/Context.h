@@ -52,13 +52,15 @@ class NetSSL_Win_API Context: public Poco::RefCountedObject
 public:
 	using Ptr = Poco::AutoPtr<Context>;
 
-	enum Usage
+	enum class Usage
 	{
 		TLS_CLIENT_USE,     /// Context is used by a client for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 		TLS_SERVER_USE      /// Context is used by a server for TLSv1 or higher. Use requireMinimumProtocol() or disableProtocols() to disable undesired older versions.
 	};
 
-	enum VerificationMode
+	using enum Usage;
+
+	enum class VerificationMode
 	{
 		VERIFY_NONE    = 0,
 			/// Server: The server will not send a client certificate
@@ -102,6 +104,8 @@ public:
 			/// Same as VERIFY_RELAXED (provided for interface compatibility with
 			/// the OpenSSL implementation.
 	};
+
+	using enum VerificationMode;
 
 	enum Protocols
 	{

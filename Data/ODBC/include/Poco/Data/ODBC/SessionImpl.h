@@ -40,19 +40,23 @@ class ODBC_API SessionImpl: public Poco::Data::AbstractSessionImpl<SessionImpl>
 public:
 	static constexpr std::size_t ODBC_MAX_FIELD_SIZE = 1024u;
 
-	enum TransactionCapability
+	enum class TransactionCapability
 	{
 		ODBC_TXN_CAPABILITY_UNKNOWN = -1,
 		ODBC_TXN_CAPABILITY_FALSE = 0,
 		ODBC_TXN_CAPABILITY_TRUE = 1
 	};
 
-	enum CursorUse
+	using enum TransactionCapability;
+
+	enum class CursorUse
 	{
 		ODBC_CURSOR_USE_ALWAYS = Poco::Data::SessionImpl::CURSOR_USE_ALWAYS,
 		ODBC_CURSOR_USE_IF_NEEDED = Poco::Data::SessionImpl::CURSOR_USE_IF_NEEDED,
 		ODBC_CURSOR_USE_NEVER = Poco::Data::SessionImpl::CURSOR_USE_NEVER
 	};
+
+	using enum CursorUse;
 
 	SessionImpl(const std::string& connect,
 		std::size_t loginTimeout,

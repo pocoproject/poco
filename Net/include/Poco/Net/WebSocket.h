@@ -68,11 +68,13 @@ class Net_API WebSocket: public StreamSocket
 	/// WebSocket frames.
 {
 public:
-	enum Mode
+	enum class Mode
 	{
 		WS_SERVER, /// Server-side WebSocket.
 		WS_CLIENT  /// Client-side WebSocket.
 	};
+
+	using enum Mode;
 
 	enum FrameFlags
 		/// Frame header flags.

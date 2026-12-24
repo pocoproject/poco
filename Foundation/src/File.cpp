@@ -372,7 +372,7 @@ void File::renameTo(const std::string& path, int options)
 void File::linkTo(const std::string& path, LinkType type) const
 {
 	rejectEmbeddedNul(path);
-	linkToImpl(path, type);
+	linkToImpl(path, static_cast<int>(type));
 }
 
 

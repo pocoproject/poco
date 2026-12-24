@@ -48,7 +48,7 @@ class Data_API RowFilter: public RefCountedObject
 	/// by rewinding them to the first position.
 {
 public:
-	enum Comparison
+	enum class Comparison
 	{
 		VALUE_LESS_THAN,
 		VALUE_LESS_THAN_OR_EQUAL,
@@ -59,12 +59,16 @@ public:
 		VALUE_IS_NULL
 	};
 
-	enum LogicOperator
+	using enum Comparison;
+
+	enum class LogicOperator
 	{
 		OP_AND,
 		OP_OR,
 		OP_NOT
 	};
+
+	using enum LogicOperator;
 
 	typedef bool (*CompT)(const Poco::Dynamic::Var&, const Poco::Dynamic::Var&);
 	using Ptr = AutoPtr<RowFilter>;

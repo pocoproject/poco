@@ -360,7 +360,7 @@ class HysteresisFilter: public EventFilter<T>
 	/// or rises above the upper threshold. This can be used to implement
 	/// a "thermostat"-like behavior.
 {
-	enum State
+	enum class State
 	{
 		STATE_INITIAL, /// initial state, before current value is known
 		STATE_ON,      /// i.e. temperature below lower threshold, turn heating on
@@ -371,14 +371,14 @@ public:
 	HysteresisFilter(const T& lowerThreshold, const T& upperThreshold):
 		_lowerThreshold(lowerThreshold),
 		_upperThreshold(upperThreshold),
-		_state(STATE_INITIAL)
+		_state(State::STATE_INITIAL)
 	{
 	}
 
 	HysteresisFilter(const T& lowerThreshold, const T& upperThreshold, const T& currentValue):
 		_lowerThreshold(lowerThreshold),
 		_upperThreshold(upperThreshold),
-		_state(STATE_INITIAL)
+		_state(State::STATE_INITIAL)
 	{
 		(void) accept(currentValue);
 	}
@@ -388,35 +388,35 @@ public:
 	{
 		switch (_state)
 		{
-		case STATE_INITIAL:
+		case State::STATE_INITIAL:
 			if (value < _lowerThreshold)
 			{
-				_state = STATE_ON;
+				_state = State::STATE_ON;
 				return true;
 			}
 			else if (value > _upperThreshold)
 			{
-				_state = STATE_OFF;
+				_state = State::STATE_OFF;
 				return true;
 			}
 			else
 			{
-				_state = STATE_ON;
+				_state = State::STATE_ON;
 				return false;
 			}
 		
-		case STATE_OFF:
+		case State::STATE_OFF:
 			if (value < _lowerThreshold)
 			{
-				_state = STATE_ON;
+				_state = State::STATE_ON;
 				return true;
 			}
 			else return false;
 			
-		case STATE_ON:
+		case State::STATE_ON:
 			if (value > _upperThreshold)
 			{
-				_state = STATE_OFF;
+				_state = State::STATE_OFF;
 				return true;
 			}
 			else return false;
