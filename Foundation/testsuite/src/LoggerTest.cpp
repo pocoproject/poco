@@ -1351,6 +1351,21 @@ void LoggerTest::testShutdownDeliversToLogger()
 	const Found found = callWhileHeld(Logger::shutdown, *pTarget, *pTarget);
 	assertEqual (MESSAGES, found.messages);
 	assertTrue (found.destroyed);
+
+	// The same for an AsyncChannel that the registry has let go of before.
+	auto pRegistered = std::make_shared<Watch>();
+	target.setChannel(new WatchedChannel(pRegistered));
+	LoggingRegistry::defaultRegistry().registerChannel("LoggerTest.Async", new AsyncChannel(Channel::Ptr(&target, true)));
+	logger.setChannel(LoggingRegistry::defaultRegistry().channelForName("LoggerTest.Async"));
+	assertTrue (logMessages(logger, *pRegistered));
+	const auto shutDown = []
+	{
+		LoggingRegistry::defaultRegistry().clear();
+		Logger::shutdown();
+	};
+	const Found registered = callWhileHeld(shutDown, *pRegistered, *pRegistered);
+	assertEqual (MESSAGES, registered.messages);
+	assertTrue (registered.destroyed);
 }
 
 

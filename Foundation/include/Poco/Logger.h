@@ -483,9 +483,9 @@ public:
 		/// nobody else has a reference to has then delivered the
 		/// messages in its queue. The LoggingRegistry has a reference
 		/// to each of its channels, which include those of a logging
-		/// configuration: a program that uses it also calls
-		/// LoggingRegistry::defaultRegistry().clear(), after shutdown().
-		/// Util::Application calls both.
+		/// configuration: a program that uses it has to call
+		/// LoggingRegistry::defaultRegistry().clear() before shutdown(),
+		/// and both before main() returns, as Util::Application does.
 		///
 		/// A Logger that something has a reference to, for example the
 		/// AsyncChannel whose target it is, lets go of its channel after

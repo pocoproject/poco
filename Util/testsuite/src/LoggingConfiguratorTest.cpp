@@ -1110,8 +1110,8 @@ void LoggingConfiguratorTest::testAsyncChannelShutdown()
 
 	// Simulate what LoggingSubsystem::uninitialize() does.
 	// This must not deadlock.
-	Logger::shutdown();
 	LoggingRegistry::defaultRegistry().clear();
+	Logger::shutdown();
 }
 
 

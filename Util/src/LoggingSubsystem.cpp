@@ -49,8 +49,11 @@ void LoggingSubsystem::initialize(Application& app)
 
 void LoggingSubsystem::uninitialize()
 {
-	Logger::shutdown();
+	// In this order: an AsyncChannel delivers its queue when the last reference
+	// to it is gone, and the registry has one. If the target is a logger, that
+	// logger still needs its own channel then.
 	LoggingRegistry::defaultRegistry().clear();
+	Logger::shutdown();
 }
 
 
