@@ -276,7 +276,7 @@ Batches of statements are supported. They return multiple sets of data,
 so into() call needs and additional parameter to determine which data
 set it belongs to:
 
-    typedef Tuple<std::string, std::string, std::string, int> Person;
+    using Person = Tuple<std::string, std::string, std::string, int>;
     std::vector<Person> people;
     Person pHomer, pLisa;
     int aHomer(42), aLisa(10), aBart(0);
@@ -335,7 +335,7 @@ here's an Oracle ODBC example:
 
 Stored procedures are allowed to return data sets (a.k.a. cursors):
 
-    typedef Tuple<std::string, std::string, std::string, int> Person;
+    using Person = Tuple<std::string, std::string, std::string, int>;
     std::vector<Person> people;
     int age = 13;
     session << "CREATE OR REPLACE "
@@ -646,7 +646,7 @@ here that this data structure allows for convenient and type-safe mix of
 different data types resulting in a perfect C++ match for the table row.
 Here's the code to clarify the point:
 
-    typedef Poco::Tuple<std::string, std::string, int> Person;
+    using Person = Poco::Tuple<std::string, std::string, int>;
     Person person("Bart Simpson", "Springfield", 12)
     session << "INSERT INTO Person VALUES(?, ?, ?)", use(person), now;
 ----
@@ -660,8 +660,8 @@ I can already see the reader wondering if it's possible to put tuples in
 a container and kill more than one bird with one stone. As usual,
 POCO Data will not disappoint you:
 
-    typedef Poco::Tuple<std::string, std::string, int> Person;
-    typedef std::vector<Person> People;
+    using Person = Poco::Tuple<std::string, std::string, int>;
+    using People = std::vector<Person>;
     People people;
     people.push_back(Person("Bart Simpson", "Springfield", 12));
     people.push_back(Person("Lisa Simpson", "Springfield", 10));

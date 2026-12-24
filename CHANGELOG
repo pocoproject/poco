@@ -466,6 +466,29 @@ Breaking Changes:
   returned the client to the pool a second time, and two borrowers then got the same connection.
 - GH #5751 Poco::MongoDB::BSONReader and BSONWriter are removed; Poco::BSON::DocumentView,
   Poco::BSON::Writer, the BSON builder and Poco::BSON::decode() replace them.
+- GH #5904 Constructors that can be called with one argument are explicit, those of the exception
+  classes included: File f = path; becomes File f(path);. Conversions that stay say so in the
+  documentation of the constructor. See the release notes.
+- GH #5904 Poco::Timestamp and Poco::Clock do not convert from a number: write Timestamp(0) and
+  Clock(0) in comparisons, arguments and return values. std::vector<Timestamp> v{0} still compiles
+  and is an empty vector, because 0 is the size; other containers and DateTime behave the same.
+- GH #5904 Enumerations are scoped (enum class), except sets of flags and those that name integers
+  of a protocol or a C interface. The enumerators keep their names, values and scope
+  (Path::PATH_UNIX), and need a static_cast where an integer is expected.
+- GH #5904 Constants that were enumerators of unnamed enumerations are static constexpr members,
+  most of them of type int. An overload or a template sees that type.
+- GH #5904 More functions are [[nodiscard]]. The result of a call that is ignored on purpose is
+  discarded with static_cast<void>(f()); an override in user code needs its own attribute.
+- GH #5904 Removed: the conversions of Poco::Nullable to NullType (use isNull()) and of
+  Poco::Data::SQLite::MemoryDB to Session (use session()), Poco::XML::Content::value,
+  Poco::Tuple::TupleLengthType, Poco::Data::Limit::Type and the unused Poco::Impl::Ptr.
+- GH #5943 Poco/MetaProgramming.h and the macros poco_static_assert() and poco_static_assert_ptr()
+  are removed; use <type_traits> and static_assert. The replacements are in the release notes.
+- GH #5943 Public templates state what they require of a type as a constraint, and concepts and
+  overload resolution see it. Almost all types that are rejected did not compile before either.
+- GH #5943 Poco::Buffer and Poco::BasicFIFOBuffer accept only trivially copyable element types;
+  use std::vector for others. The class given to HMACEngine, PBKDF2Engine and
+  ParallelSocketReactor must be complete and derive publicly from the required base class.
 
 Security Fixes:
 
@@ -644,6 +667,11 @@ Features:
   nullptr if the Var holds another type. A Var holding a BSON value class converts to a string,
   its canonical Extended JSON v2 text, so toString() of a decoded struct gives JSON; two such Vars
   of one class compare by that text. See the BSON Literals page, section Dynamic Values.
+- GH #5943 Poco::AutoPtr and Poco::SharedPtr convert only from a pointer to a class whose pointer
+  converts, so std::is_convertible_v and the choice between overloads are right.
+- GH #5904 Poco::CppParser reads using enum and opaque enumeration declarations, and parentheses
+  and braces in the value of an enumerator or in the size of an array. NameSpace::lookup() finds an
+  enumerator through the name of its enumeration, and Enum::findValue() by its own name.
 
 New Components:
 
@@ -775,6 +803,8 @@ Bug Fixes and Improvements:
 - GH #5656 Poco::Crypto::X509Certificate does not use the functions deprecated in OpenSSL 4.1.
 - Poco::Net::SecureSocketImpl (NetSSL_Win): a certificate chain is released when the
   ClientVerificationError handler ignores the error.
+- GH #5904 Poco::AtomicFlag can be used on Windows with POCO built as DLLs. The Foundation DLL did
+  not export it, and the program did not link.
 - GH #5963 Poco::Net::SocketProactor does not keep a CPU busy after its first I/O, and run() runs
   again after a stop(). No completion is lost or leaked when the proactor is stopped or a handler
   throws. setTimeout() lasts longer than the next I/O, and getTimeout() returns what has been set.
@@ -1166,3 +1196,8 @@ Bug Fixes and Improvements:
   MySQL before 8.0, where it threw an InvalidArgumentException.
 - GH #5973 Poco::Timezone on Windows: when the time zone cannot be read, utcOffset() keeps the last
   offset that was read, or 0, and the names are empty. They came from uninitialized memory.
+- GH #5904 Poco::CppParser: the alias of a function pointer has the name of the alias, a class
+  constant with the name of a symbol in an enclosing scope is no longer left out, and explicit with
+  a condition is parsed.
+- GH #5904 RemoteGenNG: std::shared_ptr is mapped to the type it points to in XML schema, WSDL and
+  OpenAPI documents, like Poco::SharedPtr. It stopped with an error for such a type.
