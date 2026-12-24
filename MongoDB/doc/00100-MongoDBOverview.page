@@ -27,9 +27,9 @@ JSON text and how results are read into variables, without <[Document]> objects.
 [[00300-MongoDBServerFeatures.html MongoDB Server Features]] page lists which features of the server
 the library supports.
 
-The library needs MongoDB 3.6 or later, the first version with the
-[[https://www.mongodb.com/docs/manual/reference/mongodb-wire-protocol/ OP_MSG]] message format,
-which is the only one that it sends and accepts. Replica sets need MongoDB 5.1 or later.
+The library supports MongoDB 5.1 or later, the first version without the legacy messages of the wire
+protocol. It sends and accepts only the
+[[https://www.mongodb.com/docs/manual/reference/mongodb-wire-protocol/ OP_MSG]] message format.
 
 Dependencies: Foundation, Net, [[00100-BSONOverview.html BSON]]. TLS connections also need
 NetSSL.

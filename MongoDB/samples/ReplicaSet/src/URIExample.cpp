@@ -12,6 +12,7 @@
 
 #include "Poco/MongoDB/MongoDB.h"
 #include "Poco/MongoDB/ReplicaSet.h"
+#include "Poco/MongoDB/ReplicaSetURI.h"
 #include "Poco/MongoDB/Connection.h"
 #include "Poco/MongoDB/Database.h"
 #include "Poco/MongoDB/OpMsgMessage.h"
@@ -30,14 +31,19 @@ void printUsage()
 	std::cout << "Usage: URIExample <uri>" << std::endl;
 	std::cout << std::endl;
 	std::cout << "URI Format:" << std::endl;
-	std::cout << "  mongodb://host1:port1,host2:port2,.../?options" << std::endl;
+	std::cout << "  mongodb://[user:password@]host1:port1,host2:port2,.../?options" << std::endl;
 	std::cout << std::endl;
 	std::cout << "Supported Options:" << std::endl;
 	std::cout << "  replicaSet=name              Replica set name" << std::endl;
 	std::cout << "  readPreference=mode          primary|primaryPreferred|secondary|secondaryPreferred|nearest" << std::endl;
+	std::cout << "  readPreferenceTags=tags      Tag set, name:value,name:value" << std::endl;
+	std::cout << "  maxStalenessSeconds=seconds  Maximum staleness of a secondary in seconds" << std::endl;
 	std::cout << "  connectTimeoutMS=ms          Connection timeout in milliseconds" << std::endl;
 	std::cout << "  socketTimeoutMS=ms           Socket timeout in milliseconds" << std::endl;
 	std::cout << "  heartbeatFrequencyMS=ms      Heartbeat frequency in milliseconds" << std::endl;
+	std::cout << "  authSource=database          Database of the user" << std::endl;
+	std::cout << "  authMechanism=mechanism      SCRAM-SHA-256|SCRAM-SHA-1" << std::endl;
+	std::cout << "  tls=true|false               Use TLS; true needs a socket factory, which this sample does not set" << std::endl;
 	std::cout << std::endl;
 	std::cout << "Examples:" << std::endl;
 	std::cout << "  URIExample 'mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0'" << std::endl;
@@ -59,15 +65,17 @@ int main(int argc, char** argv)
 
 	std::cout << "Parsing MongoDB Replica Set URI" << std::endl;
 	std::cout << std::string(80, '=') << std::endl;
-	std::cout << "URI: " << uri << std::endl;
-	std::cout << std::endl;
 
 	try
 	{
-		// Create replica set from URI
-		ReplicaSet rs(uri);
+		const ReplicaSetURI parsed(uri);
+		std::cout << "URI: " << parsed.toString() << std::endl;
+		std::cout << std::endl;
 
-		std::cout << "✓ URI parsed successfully!" << std::endl;
+		// Create replica set from URI
+		ReplicaSet rs(parsed);
+
+		std::cout << "URI parsed successfully!" << std::endl;
 		std::cout << std::endl;
 
 		// Display configuration
@@ -100,11 +108,11 @@ int main(int argc, char** argv)
 		Connection::Ptr conn = rs.getPrimaryConnection();
 		if (conn.isNull())
 		{
-			std::cerr << "✗ Failed: No primary server available" << std::endl;
+			std::cerr << "Failed: No primary server available" << std::endl;
 			return 1;
 		}
 
-		std::cout << "✓ Connected to primary: " << conn->address().toString() << std::endl;
+		std::cout << "Connected to primary: " << conn->address().toString() << std::endl;
 		std::cout << std::endl;
 
 		// Query server information
@@ -121,6 +129,10 @@ int main(int argc, char** argv)
 		}
 
 		std::cout << std::endl;
+
+		// The topology can have changed since the first snapshot
+		topology = rs.topology();
+		servers = topology.servers();
 
 		// Display full topology
 		std::cout << "Replica Set Topology:" << std::endl;
@@ -147,7 +159,10 @@ int main(int argc, char** argv)
 				std::cout << " [" << (server.hasError() ? "ERROR" : "UNKNOWN") << "]";
 			}
 
-			std::cout << " RTT: " << (server.roundTripTime() / 1000.0) << " ms";
+			if (server.type() != ServerDescription::Unknown)
+			{
+				std::cout << " RTT: " << (server.roundTripTime() / 1000.0) << " ms";
+			}
 
 			if (server.hasError())
 			{
@@ -158,27 +173,27 @@ int main(int argc, char** argv)
 		}
 
 		std::cout << std::endl;
-		std::cout << "✓ Success!" << std::endl;
+		std::cout << "Success!" << std::endl;
 
 		return 0;
 	}
 	catch (const Poco::SyntaxException& e)
 	{
-		std::cerr << "✗ URI Syntax Error: " << e.displayText() << std::endl;
+		std::cerr << "URI Syntax Error: " << e.displayText() << std::endl;
 		std::cerr << std::endl;
 		std::cerr << "Please check your URI format." << std::endl;
 		return 1;
 	}
 	catch (const Poco::UnknownURISchemeException& e)
 	{
-		std::cerr << "✗ Invalid URI Scheme: " << e.displayText() << std::endl;
+		std::cerr << "Invalid URI Scheme: " << e.displayText() << std::endl;
 		std::cerr << std::endl;
 		std::cerr << "URI must start with 'mongodb://'" << std::endl;
 		return 1;
 	}
 	catch (const Exception& e)
 	{
-		std::cerr << "✗ Error: " << e.displayText() << std::endl;
+		std::cerr << "Error: " << e.displayText() << std::endl;
 		return 1;
 	}
 }

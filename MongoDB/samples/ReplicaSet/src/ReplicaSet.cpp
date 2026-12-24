@@ -224,11 +224,10 @@ void failoverExample()
 		ReplicaSet::Config config;
 		config.setName = setName;
 		config.seeds = parseHosts(hostsStr);
-		config.readPreference = ReadPreference(ReadPreference::PrimaryPreferred);
 		ReplicaSet rs(config);
 
 		// Create a replica set connection; a request is re-sent only when that is safe
-		ReplicaSetConnection::Ptr rsConn = new ReplicaSetConnection(rs, ReadPreference(ReadPreference::PrimaryPreferred));
+		ReplicaSetConnection::Ptr rsConn = new ReplicaSetConnection(rs, ReadPreference(ReadPreference::Primary));
 
 		std::cout << "Using ReplicaSetConnection: safe reads are re-sent, an insert only after a not-primary reply" << std::endl;
 		std::cout << std::endl;
@@ -304,7 +303,7 @@ void poolExample()
 		std::cout << std::endl;
 
 		// Create connection pool
-		PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference(ReadPreference::PrimaryPreferred));
+		PoolableObjectFactory<ReplicaSetConnection, ReplicaSetConnection::Ptr> factory(*rs, ReadPreference(ReadPreference::Primary));
 		ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 5, 10);
 
 		// Use pooled connections
@@ -399,7 +398,10 @@ void topologyExample()
 			}
 			std::cout << std::endl;
 
-			std::cout << "      RTT: " << (server.roundTripTime() / 1000.0) << " ms" << std::endl;
+			if (server.type() != ServerDescription::Unknown)
+			{
+				std::cout << "      RTT: " << (server.roundTripTime() / 1000.0) << " ms" << std::endl;
+			}
 
 			if (server.hasError())
 			{

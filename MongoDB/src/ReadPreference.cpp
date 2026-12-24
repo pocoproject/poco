@@ -257,7 +257,7 @@ std::vector<ServerDescription> ReadPreference::filterByMaxStaleness(
 		return servers;  // No filtering needed
 	}
 
-	// MongoDB Server Selection Specification — maxStalenessSeconds
+	// MongoDB Server Selection Specification - maxStalenessSeconds
 	// See: https://github.com/mongodb/specifications/blob/master/source/server-selection/server-selection.md#maxstalenessseconds
 	//
 	// When a primary is known:
@@ -273,7 +273,7 @@ std::vector<ServerDescription> ReadPreference::filterByMaxStaleness(
 
 	if (primary.type() != ServerDescription::Unknown && primary.lastWriteDate() != 0)
 	{
-		// Primary is known — use the primary-based formula
+		// Primary is known - use the primary-based formula
 		const Poco::Int64 primaryIdleUs =
 			primary.lastUpdateTime().epochMicroseconds() - primary.lastWriteDate();
 
@@ -299,7 +299,7 @@ std::vector<ServerDescription> ReadPreference::filterByMaxStaleness(
 	}
 	else
 	{
-		// No primary known — use the secondary-max-based formula.
+		// No primary known - use the secondary-max-based formula.
 		// Find the secondary with the most recent lastWriteDate.
 		Poco::Int64 maxWriteDateUs = 0;
 		for (const auto& server : servers)

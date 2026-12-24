@@ -533,7 +533,7 @@ void BSONTest::testString()
 	doc->add("withSpecial", "!@#$%^&*()"s);
 	doc->add("withNewline", "line1\nline2"s);
 	doc->add("withTab", "col1\tcol2"s);
-	doc->add("unicode", "Hello 世界"s);
+	doc->add("unicode", "Hello \xE4\xB8\x96\xE7\x95\x8C"s);
 
 	// Using const char* overload
 	doc->add("literal", "test");
@@ -544,7 +544,7 @@ void BSONTest::testString()
 	assertEqual(doc->get<std::string>("withSpecial"), "!@#$%^&*()");
 	assertEqual(doc->get<std::string>("withNewline"), "line1\nline2");
 	assertEqual(doc->get<std::string>("withTab"), "col1\tcol2");
-	assertEqual(doc->get<std::string>("unicode"), "Hello 世界");
+	assertEqual(doc->get<std::string>("unicode"), "Hello \xE4\xB8\x96\xE7\x95\x8C");
 	assertEqual(doc->get<std::string>("literal"), "test");
 
 	assertTrue(doc->isType<std::string>("simple"));

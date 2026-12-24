@@ -3023,7 +3023,7 @@ namespace
 
 void ReplicaSetTest::testConnectionTimeoutWithUnreachableServer()
 {
-	// Use TEST-NET-1 (RFC 5737) — a non-routable IP that will always time out
+	// Use TEST-NET-1 (RFC 5737) - a non-routable IP that will always time out
 	// This verifies that Connection::connect() with a timeout does not hang
 	SocketAddress unreachable("192.0.2.1:27017");
 
@@ -3078,7 +3078,7 @@ void ReplicaSetTest::testReplicaSetConstructionTimeout()
 	auto start = std::chrono::steady_clock::now();
 
 	// Construction calls updateTopologyFromAllServers() which connects to each
-	// seed sequentially. With 2 unreachable seeds × 1s connect timeout = ~2s
+	// seed sequentially. With 2 unreachable seeds * 1s connect timeout = ~2s
 	// for the initial pass. serverReconnectRetries is not used during construction
 	// itself, but is configured for later getConnection/waitForServerAvailability.
 	ReplicaSet rs(config);
@@ -3086,7 +3086,7 @@ void ReplicaSetTest::testReplicaSetConstructionTimeout()
 	auto elapsed = std::chrono::steady_clock::now() - start;
 	auto elapsedSeconds = std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
 
-	// 2 seeds × 1s timeout = ~2s expected; allow margin
+	// 2 seeds * 1s timeout = ~2s expected; allow margin
 	assertTrue(elapsedSeconds < 15);
 
 	// Topology should show all servers as unknown/errored
@@ -3129,14 +3129,14 @@ void ReplicaSetTest::testConnectionPoolTimeoutWithUnreachableServers()
 	// does not hang when all servers are unreachable.
 	//
 	// The factory passes connectTimeout/socketTimeout to ReplicaSetConnection,
-	// which uses them in ensureConnection() → getConnection(readPref, timeouts).
-	// On failure, executeWithRetry() → waitForServerAvailability() loops through
+	// which uses them in ensureConnection() -> getConnection(readPref, timeouts).
+	// On failure, executeWithRetry() -> waitForServerAvailability() loops through
 	// serverReconnectRetries from the ReplicaSet config.
 	//
 	// Expected worst-case time:
-	//   construction:  2 seeds × 1s = ~2s
-	//   sendRequest:   retries × (delay + seeds × connectTimeout)
-	//                  = 2 × (1 + 2 × 1) = ~6s
+	//   construction:  2 seeds * 1s = ~2s
+	//   sendRequest:   retries * (delay + seeds * connectTimeout)
+	//                  = 2 * (1 + 2 * 1) = ~6s
 	//   total:         ~8s
 	ReplicaSet::Config config;
 	config.seeds = {
@@ -3155,7 +3155,7 @@ void ReplicaSetTest::testConnectionPoolTimeoutWithUnreachableServers()
 
 	ReplicaSet rs(config);
 
-	// Create pool factory with explicit timeouts — these are passed to
+	// Create pool factory with explicit timeouts - these are passed to
 	// ReplicaSetConnection and used for each connection attempt
 	ReadPreference readPref = ReadPreference::primary();
 	Poco::Timespan connectTimeout(1, 0);
@@ -3164,7 +3164,7 @@ void ReplicaSetTest::testConnectionPoolTimeoutWithUnreachableServers()
 		rs, readPref, connectTimeout, socketTimeout);
 	Poco::ObjectPool<ReplicaSetConnection, ReplicaSetConnection::Ptr> pool(factory, 2, 5);
 
-	// Use PooledReplicaSetConnection (RAII) — borrow is automatic, return on scope exit
+	// Use PooledReplicaSetConnection (RAII) - borrow is automatic, return on scope exit
 	bool exceptionThrown = false;
 	try
 	{
@@ -3189,7 +3189,7 @@ void ReplicaSetTest::testConnectionPoolTimeoutWithUnreachableServers()
 	auto elapsed = std::chrono::steady_clock::now() - start;
 	auto elapsedSeconds = std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
 
-	// With 2 retries × (1s delay + 2 seeds × 1s timeout) = ~6s for the retry loop,
+	// With 2 retries * (1s delay + 2 seeds * 1s timeout) = ~6s for the retry loop,
 	// plus ~2s for construction. Total ~8s expected. Allow generous margin for
 	// CI variability, but it must not hang (which would be minutes/infinite).
 	assertTrue(elapsedSeconds < 60);
@@ -3210,7 +3210,7 @@ void ReplicaSetTest::testPlainConnectionPoolTimeoutWithUnreachableServer()
 
 	auto start = std::chrono::steady_clock::now();
 
-	// Use PooledConnection (RAII) — borrowObject is called in the constructor.
+	// Use PooledConnection (RAII) - borrowObject is called in the constructor.
 	// With an unreachable server, createObject() will throw after ~2 seconds.
 	bool exceptionThrown = false;
 	try
