@@ -15,11 +15,13 @@
 #include "Poco/AsyncChannel.h"
 #include "Poco/AutoPtr.h"
 #include "Poco/Clock.h"
+#include "Poco/Exception.h"
 #include "TestChannel.h"
 #include "Poco/Thread.h"
 #include "Poco/Event.h"
 #include "Poco/PatternFormatter.h"
 #include "Poco/FormattingChannel.h"
+#include "Poco/LoggingRegistry.h"
 #include "Poco/NullChannel.h"
 #include "Poco/SplitterChannel.h"
 #include "Poco/FileStream.h"
@@ -31,6 +33,7 @@
 #include <functional>
 #include <thread>
 #include <memory>
+#include <string>
 #include <vector>
 
 using Poco::Logger;
@@ -42,6 +45,8 @@ using Poco::AutoPtr;
 using Poco::Clock;
 using Poco::PatternFormatter;
 using Poco::FormattingChannel;
+using Poco::LoggingRegistry;
+using Poco::NotFoundException;
 using Poco::NullChannel;
 using Poco::SplitterChannel;
 using Poco::Event;
@@ -1432,6 +1437,55 @@ void LoggerTest::testShutdownByDestructor()
 }
 
 
+void LoggerTest::testSetPropertyChannelGone()
+{
+	// If the channel that setProperty() is to attach to the loggers of a group
+	// is taken out of the registry meanwhile, the call attaches it to all of
+	// them, or to none and throws. This is a stress test: whether the channel
+	// goes just while the call is busy with the loggers is left to chance.
+	constexpr int ROUNDS = 2000;
+	constexpr int LOGGERS = 50;
+
+	const std::string group = "TestLogger.SetProperty";
+	const std::string name = "LoggerTest.ChannelGone";
+	std::vector<Logger*> loggers;
+	for (int i = 0; i < LOGGERS; ++i) loggers.push_back(&Logger::get(group + ".Logger" + std::to_string(i)));
+
+	std::atomic<bool> stop{false};
+	const Channel::Ptr pChannel = new NullChannel;
+	Sender registering([&stop, &name, &pChannel]
+	{
+		while (!stop)
+		{
+			LoggingRegistry::defaultRegistry().registerChannel(name, pChannel);
+			Thread::yield();
+			LoggingRegistry::defaultRegistry().unregisterChannel(name);
+		}
+	});
+
+	int halfDone = 0;
+	for (int round = 0; round < ROUNDS && halfDone == 0; ++round)
+	{
+		Logger::setChannel(group, nullptr);
+		try
+		{
+			Logger::setProperty(group, "channel", name);
+		}
+		catch (const NotFoundException&)
+		{
+			for (const Logger* pLogger: loggers)
+			{
+				if (pLogger->getChannel() != nullptr) ++halfDone;
+			}
+		}
+	}
+	stop = true;
+	registering.join();
+	Logger::setChannel(group, nullptr);
+	assertEqual (0, halfDone);
+}
+
+
 void LoggerTest::testReplacedAsyncChannelDeliversQueued()
 {
 	// An AsyncChannel that is replaced in a logger has delivered what was
@@ -1704,6 +1758,7 @@ CppUnit::Test* LoggerTest::suite()
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownWithMessageStuck);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownByChannel);
 	CppUnit_addTest(pSuite, LoggerTest, testShutdownByDestructor);
+	CppUnit_addTest(pSuite, LoggerTest, testSetPropertyChannelGone);
 	CppUnit_addTest(pSuite, LoggerTest, testReplacedAsyncChannelDeliversQueued);
 	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelBehindReplaced);
 	CppUnit_addTest(pSuite, LoggerTest, testAsyncChannelReplacedByItsTarget);

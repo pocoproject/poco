@@ -49,6 +49,7 @@ public:
 	void testShutdownWithMessageStuck();
 	void testShutdownByChannel();
 	void testShutdownByDestructor();
+	void testSetPropertyChannelGone();
 	void testReplacedAsyncChannelDeliversQueued();
 	void testAsyncChannelBehindReplaced();
 	void testAsyncChannelReplacedByItsTarget();

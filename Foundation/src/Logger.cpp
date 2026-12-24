@@ -232,12 +232,18 @@ void Logger::setProperty(const std::string& loggerName, const std::string& prope
 		LoggerMap& map = loggerMap();
 		replaced.reserve(map.size());
 		std::string::size_type len = loggerName.length();
+		Channel::Ptr pChannel;
 		for (auto& p: map)
 		{
 			if (len == 0 || (p.first.compare(0, len, loggerName) == 0 && (p.first.length() == len || p.first[len] == '.')))
 			{
 				if (propertyName == "channel")
-					replaced.push_back(p.second->exchangeChannel(LoggingRegistry::defaultRegistry().channelForName(value)));
+				{
+					// Looked up once, for the first logger: an exception later on would
+					// destroy the channels replaced so far, which others may be using.
+					if (pChannel == nullptr) pChannel = LoggingRegistry::defaultRegistry().channelForName(value);
+					replaced.push_back(p.second->exchangeChannel(pChannel));
+				}
 				else
 					p.second->setProperty(propertyName, value);
 			}
