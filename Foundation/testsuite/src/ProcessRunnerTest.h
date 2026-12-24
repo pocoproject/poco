@@ -42,6 +42,7 @@ public:
 	void testResultOfNewRun();
 	void testResultOfFailedStart();
 	void testSlowLaunch();
+	void testSlowLaunchOfTree();
 
 	void setUp() override;
 	void tearDown() override;
